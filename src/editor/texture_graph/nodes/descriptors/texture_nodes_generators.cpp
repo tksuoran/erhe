@@ -1,5 +1,7 @@
 #include "texture_graph/nodes/texture_node_builder.hpp"
 
+#include "texture_graph/nodes/texture_node_includes.hpp"
+
 #include "erhe_texgen/node_descriptor.hpp"
 
 #include <string>
@@ -1430,6 +1432,32 @@ auto build_shard_fbm() -> Node_descriptor
     return d;
 }
 
+// Curve - ported from Material Maker curve.mmg as bezier_curve (MIT).
+auto build_bezier_curve() -> Node_descriptor
+{
+    Node_descriptor d{};
+    d.name     = "bezier_curve";
+    d.label    = "Bezier Curve";
+    d.category = "Generators";
+    add_input(d, "in", Value_type::rgba, "vec4(vec3(step(abs($uv.y-0.5), 0.4999)), 1.0)");
+    add_float(d, "ax", "AX", -0.4f, -0.5f, 0.5f, 0.01f);
+    add_float(d, "ay", "AY", -0.3f, -0.5f, 0.5f, 0.01f);
+    add_float(d, "bx", "BX", 0.0f, -0.5f, 0.5f, 0.01f);
+    add_float(d, "by", "BY", 0.5f, -0.5f, 0.5f, 0.01f);
+    add_float(d, "cx", "CX", 0.4f, -0.5f, 0.5f, 0.01f);
+    add_float(d, "cy", "CY", -0.3f, -0.5f, 0.5f, 0.01f);
+    add_float(d, "width", "Width", 0.05f, 0.0f, 0.5f, 0.01f);
+    add_float(d, "repeat", "Repeat", 1.0f, 1.0f, 16.0f, 1.0f);
+    d.includes = {&mm_include_curve()};
+    d.code =
+        "vec2 $(name_uv)_bezier = sdBezier($uv, vec2($ax+0.5, $ay+0.5), vec2($bx+0.5, $by+0.5), vec2($cx+0.5, $cy+0.5));\n"
+        "vec2 $(name_uv)_uv = vec2($(name_uv)_bezier.x, $(name_uv)_bezier.y/$width+0.5);\n"
+        "vec2 $(name_uv)_uvtest = step(vec2(0.5), abs($(name_uv)_uv-vec2(0.5)));\n"
+        "$(name_uv)_uv = mix(vec2(fract($repeat*$(name_uv)_uv.x), $(name_uv)_uv.y), vec2(0.0), max($(name_uv)_uvtest.x, $(name_uv)_uvtest.y));\n";
+    add_output(d, Value_type::rgba, "$in($(name_uv)_uv)"); // Output
+    return d;
+}
+
 } // anonymous namespace
 
 void register_texture_nodes_generators(Texture_node_registry& registry)
@@ -1449,6 +1477,7 @@ void register_texture_nodes_generators(Texture_node_registry& registry)
     registry.add(build_perlin_color(), Palette_visibility::visible, "generators");
     registry.add(build_shard_fbm(), Palette_visibility::visible, "generators");
     registry.add(build_uniform_greyscale(), Palette_visibility::visible, "generators");
+    registry.add(build_bezier_curve(), Palette_visibility::visible, "generators");
 }
 
 } // namespace editor

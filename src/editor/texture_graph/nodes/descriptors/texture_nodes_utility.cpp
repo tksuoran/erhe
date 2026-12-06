@@ -78,6 +78,19 @@ auto build_reroute() -> Node_descriptor
     return d;
 }
 
+// Optional - ported from Material Maker optional.mmg (MIT).
+auto build_optional() -> Node_descriptor
+{
+    Node_descriptor d{};
+    d.name     = "optional";
+    d.label    = "Optional";
+    d.category = "Utility";
+    add_input(d, "in", Value_type::rgba, "$d");
+    add_color(d, "d", "d", 0.0f, 0.0f, 0.0f, 0.0f);
+    add_output(d, Value_type::rgba, "$in($uv)");
+    return d;
+}
+
 } // anonymous namespace
 
 void register_texture_nodes_utility(Texture_node_registry& registry)
@@ -86,6 +99,7 @@ void register_texture_nodes_utility(Texture_node_registry& registry)
     registry.add(build_switch("switch_grayscale", "Switch (Grayscale)", Value_type::grayscale, "0.0"), Palette_visibility::visible, "utility");
     registry.add(build_switch("switch_rgb",       "Switch (RGB)",       Value_type::rgb,       "vec3(0.0)"), Palette_visibility::visible, "utility");
     registry.add(build_reroute(), Palette_visibility::visible, "utility");
+    registry.add(build_optional(), Palette_visibility::visible, "utility");
 }
 
 } // namespace editor
