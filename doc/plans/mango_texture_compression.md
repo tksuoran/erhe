@@ -67,7 +67,7 @@ Each blocker is an upstream issue; the step that resolves it opens the PR.
 | B4 | mango calls Vulkan through the `<vulkan/vulkan.h>` prototypes; inside a volk application the same symbols are function pointers | t0rakka/mango#56 | M4 |
 | B5 | `mango::vulkan::Allocator` always creates its own `VmaAllocator` and compiles `VMA_IMPLEMENTATION` (duplicate `vma*` symbols in a static link) | t0rakka/mango#57 | M5 |
 | B6 | mango submits with `vkQueueSubmit` + `vkQueueWaitIdle` on the caller's queue, bypassing the caller's queue lock | t0rakka/mango#58 | M6 |
-| B7 | `compress/block_image.hpp` says "For internal use only"; the `info/LICENSE-*.md` files the shaders cite are absent | t0rakka/mango#59 | upstream answers; see "Open decisions" |
+| B7 | `compress/block_image.hpp` says "For internal use only"; the `info/LICENSE-*.md` files the shaders cite are absent | t0rakka/mango#59 | upstream answers; no step waits for it ("Decisions" D1) |
 
 ## Harness
 
@@ -128,7 +128,7 @@ The step tables name the coder of each step.
 | R1 | M3 | the CMake stack (M1 - M3) | Standalone behavior unchanged; option names and defaults; no file dropped from or added to a target; generator expressions and install rules still valid |
 | R2 | M6 | the Vulkan stack (M4 - M6) | Default build calls the same Vulkan functions as before; no path creates a second `VmaAllocator` when one is adopted; every submit goes through the hook; fence lifetime; no behavior change for `VulkanContext` users |
 | R3 | E3 | the erhe backend commits | `AGENTS.md` rules (class, explicit types, no boolean arguments, logging, no per-frame work); queue mutex held only for the submit; resource lifetime against the device frame; non-Vulkan backends build and report unavailable |
-| R4 | E5 | the erhe user commits and documents | Compression is driven by the bake and load events, never polled; format choice per slot; fallbacks; documents state the present |
+| R4 | E5 | the erhe user commits and documents | Compression is driven by the load bake and the command, never polled; the slot policy function is the only place that names formats; an edit restores the uncompressed state; documents state the present |
 
 ## Phase M: mango (fork clone, branches off `upstream/main`)
 
@@ -162,7 +162,7 @@ upstream `main` carries everything, then pins upstream.
 | E2 | `erhe::graphics` gains a block compressor: a backend-neutral class (create info: device; request: source `Texture` level or RGBA8 pixels, target `erhe::dataformat::Format`; result: block bytes) with `is_available()`. The Vulkan implementation owns one `mango::vulkan::Allocator` adopting the device's `VmaAllocator` and one `TextureCompressor` on the device's graphics queue, with the submit hook locking `get_queue_mutex()`. Output is `Blocks`. Other backends report unavailable. `CHANGELOG.md` line | opus | G-erhe-build |
 | E3 | Tests in `erhe_graphics_tests`: for BC7 and ASTC 4x4, encode a generated image on the GPU, upload the blocks, sample back and compare against the source with a PSNR floor; the unavailable path on non-Vulkan backends | opus (same agent) | G-erhe-test for the new cases, `ctest -L gpu` filtered to them |
 | R3 | Review | fable medium | |
-| E4 | Texture graph: the output nodes compress their bake when the graph was baked by a scene load, and keep the uncompressed bake while the graph is being edited. The compress call sits at the bake completion site. Format per slot semantics and device support (see "Open decisions"). The compressed texture replaces the bake through `notify_referenced_texture_changed()` | opus | The compression group added to `scripts/texture_graph_smoke_test.py`: after load the material slot's texture format is the block format and the rendered image matches the uncompressed reference within a threshold |
+| E4 | Texture graph: an output node compresses its bake on two events: the bake that a scene load triggers, and the explicit compress command (an editor command on the selected `Graph_texture`, and the MCP tool `compress_graph_texture`). Every other bake stays uncompressed. The compress call sits at the bake completion site of the load and in the command. Format and channel layout come from the slot policy function (D2), which also sets the material's normal map encoding and texture channel indices. The compressed texture replaces the bake through `notify_referenced_texture_changed()`; the next edit bake replaces it with an uncompressed one and restores the material's encoding and channel indices | opus | The compression group added to `scripts/texture_graph_smoke_test.py`: after a load, and after the MCP command, each material slot's texture format is the policy's block format and the rendered image matches the uncompressed reference within a threshold; after an edit the slot is uncompressed again |
 | E5 | glTF load-time reduction uses the GPU compressor on Vulkan when available, per mip level, in place of the CPU encoders; the encoded texture cache keeps its key. Load time of the Sponza base scene recorded against the CPU figures | opus | `erhe_gltf` reduction test cases; the measurement is in "Measurements" |
 | R4 | Review | fable medium | |
 | E6 | Documents: `doc/erhe/graphics.md` (the compressor, its threading and limits), `doc/editor/graph_texture.md` (when a bake is compressed), `doc/plans/memory_budget.md` (encoder step), this plan reduced to what remains. Final pass | orchestrator | G-erhe-final |
@@ -174,21 +174,44 @@ Filled by M0 and E5.
 | Codec | First use (ms) | 1024 x 1024 encode (ms) | Driver |
 |---|---|---|---|
 
-## Open decisions
+## Decisions
 
-1. B7: whether erhe `main` may depend on the compressor before upstream
-   answers t0rakka/mango#59. Until the user rules, phase E lands on a
-   branch from E2 on.
-2. E4 formats: proposed base color and emissive BC7 sRGB, metallic-roughness
-   and occlusion BC7 UNORM, normal BC5; ASTC 4x4 where the device samples no
-   BC. BC5 normals need the shader to reconstruct z; confirm or use BC7.
-3. E4 trigger: proposed "on scene load, and when the graph editor window
-   closes"; the alternative is a per-graph setting.
-4. Later, not planned here: `CompressOutput::Image` with the image adopted
-   by an erhe `Texture` (needs B5 and an owning wrap), a destination image
-   and mip level in `CompressRequest`, a SPIR-V and pipeline cache for the
-   codec shaders (decided from the M0 first-use numbers).
+User rulings of 2026-12-06.
+
+- D1 (B7). The header of `compress/block_image.hpp` is taken as an
+  accident that upstream fixes in time. No step waits for
+  t0rakka/mango#59; phase E lands on `main` like any other work.
+- D2 (formats). One function in the editor maps an output slot and the
+  device's format support to a block format and a channel layout; E4 and
+  nothing else calls it, so a different choice is an edit of that function.
+  Its table follows the BC5 packing of the glTF extension draft
+  `IDK_BC5_normal_metallicRoughness` (BoyBaykiller/IDKEngine):
+
+  | Slot | Format | Layout |
+  |---|---|---|
+  | Base color, emissive | BC7 sRGB | RGBA |
+  | Normal | BC5 UNORM | X in R, Y in G, Z reconstructed (`Normalmap_encoding` two channel RG) |
+  | Metallic-roughness | BC5 UNORM | metallic in R, roughness in G (`material.texture_channels`) |
+  | Occlusion | BC4 UNORM | R |
+  | Any slot, device samples no BC | ASTC 4x4 (sRGB for base color and emissive) | the uncompressed bake's layout |
+
+  The standard shader already reads both layouts: the normal map encoding
+  selects the two channel RG decode, and the per-material channel indices
+  select the metallic, roughness and occlusion channels. For a BC5 or BC4
+  target the compressor's source is a two or one channel view of the bake.
+- D3 (trigger). A bake is compressed on scene load and on an explicit
+  command from the user or from MCP (step E4). Edit bakes stay
+  uncompressed.
+
+## Later
+
+Not planned here: `CompressOutput::Image` with the image adopted by an erhe
+`Texture` (needs B5 and an owning wrap), a destination image and mip level
+in `CompressRequest`, a SPIR-V and pipeline cache for the codec shaders
+(decided from the M0 first-use numbers), compressing when the graph editor
+window closes.
 
 ## State
 
-Nothing is built. The seven upstream issues are filed.
+Nothing is built. The seven upstream issues are filed and the user has
+ruled on D1 - D3.
