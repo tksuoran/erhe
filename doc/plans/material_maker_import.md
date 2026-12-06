@@ -2,9 +2,9 @@
 
 Status: in progress
 
-Written 2026-12-06, revised the same day after the user's rulings. Units
-I0 - I4, N1, N2, M1 - M3, B1 and B2 are built; the remaining units are in
-"Execution" > "Units".
+Written 2026-12-06, revised the same day after the user's rulings. Every
+unit is built, and the reviews K1 - K3 are closed; the final pass of
+"Verification" remains.
 
 This plan extends `doc/editor/texture_graph.md` ("Library groups",
 "Following Material Maker upstream", "Known gaps"),
@@ -43,8 +43,9 @@ decisions."
   nodes created from the palette.
 - R9 (U8, user, 2026-12-06: "8-entry table") The importer numbers the
   distinct color values 0 - 7 and `sdf_render` returns the original value
-  from an 8-entry table; a ninth value shares the nearest id and is
-  reported.
+  from an 8-entry table. Id 0 is reserved for the value 0 (a ray miss and
+  an uncolored shape both give 0), so the eighth nonzero value shares the
+  nearest id and is reported.
 
 ## Source facts
 
@@ -527,6 +528,10 @@ After each commit the orchestrator removes the done unit's row from
 
 ## Later
 
+- Generic `sdf3d_translate`, `sdf3d_rotate`, `sdf3d_scale`,
+  `sdf3d_scale_xyz` at arity above 1 (one node per port, as
+  `sdf3d_color_v`) and `sdf3d_boolean_v` above arity 1 (a chain); generic
+  `mwf_mix` and `mwf_mix_maps` above arity 1; `mul_detect`.
 - Import from `https://www.materialmaker.org` (R3). The site answers
   without an account: `GET /api/getMaterials` (one JSON array of all 1880
   assets: `id`, `name`, `type` with 0 a material and 3 a node, `author`,
