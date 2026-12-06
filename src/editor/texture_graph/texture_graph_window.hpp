@@ -184,6 +184,10 @@ public:
     // Properties window headlessly.
     void select_canvas_nodes(const std::vector<std::size_t>& node_ids);
 
+    // The canvas clipboard (Ctrl+C, Ctrl+V) for MCP texture_graph_clipboard; paste returns the new node ids.
+    void copy_nodes_to_clipboard(const std::vector<std::shared_ptr<Graph_editor_node>>& nodes);
+    [[nodiscard]] auto paste_clipboard_nodes(const ImVec2& position) -> std::vector<std::size_t>;
+
     // Group asset editing (doc/editor/texture_graph.md "Groups"): while a group
     // asset is open the window edits it instead of the scene's Graph_texture.
     void new_group_asset  ();
@@ -230,6 +234,7 @@ private:
     // Implements the Graph_editor_window_base clipboard hooks (Cut / Copy /
     // Paste / Duplicate in the canvas context menus and shortcuts).
     [[nodiscard]] auto clipboard_kind() const -> const char* override;
+    void write_clipboard_extras(nlohmann::json& root, const std::vector<std::shared_ptr<Graph_editor_node>>& nodes) override;
     [[nodiscard]] auto get_current_graph() -> erhe::graph::Graph* override;
     auto paste_nodes(const nlohmann::json& clipboard, const ImVec2& position) -> std::vector<std::size_t> override;
     void remove_nodes(const std::vector<std::shared_ptr<Graph_editor_node>>& nodes) override;

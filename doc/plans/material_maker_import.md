@@ -411,7 +411,6 @@ above (generated descriptor and table text is not counted).
 | Unit | Content | Size | Coder | Needs |
 |---|---|---|---|---|
 | I5 | D12 | S | `sonnet` | I4 |
-| C1 | D9 in the graph: descriptors owned by a Graph Texture, the factory path, `descriptors` in the graph JSON (read, write, the glTF and USD graph records carry it), the model-to-descriptor function; `Embedded_descriptor.*` | L | `opus` | I2 |
 | C2 | D9 in the importer, the limits, the `inline` group of the verify script | S | `sonnet` | C1, I4 |
 | B3 | D15 and its use of D16: the node, the reference, the subscription, the uniforms, R8; the `sdf_render` section of `scripts/texture_graph_smoke_test.py` (the height of a sphere against its analytic value, a float edit in the geometry graph changing the image with no new program, a topology edit, removal and undo of the Graph Mesh, scene close) | L | `opus` | B1, B2 |
 | B4 | D17 - D19 with R9: the geometry rows of the type map, the second graph in the importer and in the undo entry, `Material_maker_import_sdf.*`, the `sdf` group of the verify script | L | `opus` | B3, I4 |
@@ -445,7 +444,6 @@ documents are written by the orchestrator at integration.
 | Unit | Model | Question |
 |---|---|---|
 | I2 | `sonnet` | The pins and parameters of `Texture_material_output_node` and of the `buffer` node, and the JSON form `Texture_descriptor_node::write_parameters()` writes per parameter kind |
-| C1 | `sonnet` | Every place that resolves a node type to a descriptor (`get_texture_node_descriptor` callers), and who owns a `Compose_node`'s descriptor pointer over a graph's life, a copy / paste and an undo |
 | B3 | `haiku` | Every way a geometry graph node reads a texture or a Graph Texture today; how `Texture_image_node` subscribes to `items_removed` and resolves its name |
 | B4 | `sonnet` | The JSON a geometry graph asset is read from (node types, parameters, links) and the function that creates a Graph Mesh from it; the parameter names of the `erhe::sdf` descriptors against the `sdf3d_*.mmg` parameter names, listing every difference |
 

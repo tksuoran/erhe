@@ -1326,6 +1326,29 @@ is generated from `REPLACEMENTS` and `INNER_TYPES` in `mmg_convert.py`:
 `--type-map` writes it and `--type-map --check` exits 1 when the committed
 file differs; neither needs a Material Maker checkout. A commit that changes
 either table runs `--type-map` in the same commit.
+### Embedded descriptors
+
+A Graph Texture owns node descriptors built from Material Maker inline
+shader nodes (`embedded_descriptor.{hpp,cpp}`, `make_embedded_descriptor()`,
+the C++ counterpart of `mmg_convert.py --descriptor` for one node). The
+factory resolves a type name in the graph's own table before the registered
+types, and a node holds its descriptor (`shared_ptr`), so a node kept by the
+undo stack stays valid after the table changes.
+
+- The graph JSON lists the descriptors the live nodes use under
+  `descriptors` (`{name, shader_model, parameters}`); USD carries the same
+  text as `erhe:graph:descriptors`. A refused entry fails the graph load.
+- Refused: an unknown include, an io type outside `f`, `rgb`, `rgba`,
+  `sdf2d`, `fill`, a field of `UNSUPPORTED_MODEL_FIELDS`, an unknown
+  parameter type, an enum with no values, no output, over 64 KiB of GLSL,
+  over 20000 entries.
+- The clipboard carries the descriptors of the copied nodes; a paste with a
+  different descriptor under a name the target already holds is refused.
+- MCP: `texture_graph_clipboard {action: copy|paste, node_ids, position}`;
+  `get_graph_textures` lists `embedded_descriptors`.
+- An embedded node has no registered properties, so Node Properties draws
+  its parameters through the unregistered-parameters path.
+
 ### Material Maker import
 
 `import_material_maker_graph()` (`material_maker_import.{hpp,cpp}`) turns a

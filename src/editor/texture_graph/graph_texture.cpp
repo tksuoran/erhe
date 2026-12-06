@@ -69,4 +69,14 @@ void Graph_texture::set_attribution(const Graph_attribution& attribution)
     m_attribution = attribution;
 }
 
+auto Graph_texture::get_embedded_descriptors() const -> const Embedded_descriptor_table&
+{
+    return m_embedded_descriptors;
+}
+
+void Graph_texture::set_embedded_descriptors(Embedded_descriptor_table&& table)
+{
+    m_embedded_descriptors = std::move(table);
+}
+
 } // namespace editor

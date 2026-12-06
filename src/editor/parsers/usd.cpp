@@ -39,7 +39,9 @@ auto is_usd_file_extension(const std::filesystem::path& path) -> bool
 #include "geometry_graph/geometry_graph_node_factory.hpp"
 #include "geometry_graph/geometry_payload.hpp"
 #include "geometry_graph/graph_mesh.hpp"
+#include "texture_graph/embedded_descriptor.hpp"
 #include "texture_graph/graph_texture.hpp"
+#include "texture_graph/graph_texture_serialization.hpp"
 #include "texture_graph/texture_graph.hpp"
 #include "texture_graph/texture_graph_node.hpp"
 #include "texture_graph/texture_graph_node_factory.hpp"
@@ -1620,9 +1622,27 @@ void resolve_usd_node_graphs(
         const char*                  item_type = nullptr;
         if (record.format == erhe::usd::c_texture_graph_format) {
             const std::shared_ptr<Graph_texture> graph_texture = std::make_shared<Graph_texture>(record.name);
+            // The graph's own node descriptors come before its nodes, which may be of their types.
+            if (!record.descriptors.empty()) {
+                const nlohmann::json descriptors = nlohmann::json::parse(record.descriptors, nullptr, false);
+                Embedded_descriptor_table embedded;
+                const std::string refusal = descriptors.is_discarded()
+                    ? std::string{"the text is no JSON"}
+                    : embedded.read_json(descriptors);
+                if (refusal.empty()) {
+                    graph_texture->set_embedded_descriptors(std::move(embedded));
+                } else {
+                    log_parsers->warn(
+                        "USD node graph '{}': the node descriptors it carries are not read ({}) - nodes of their types become no node",
+                        record.stage_path, refusal
+                    );
+                }
+            }
             rebuild_usd_graph_asset<Graph_texture, Texture_graph_node>(
                 context, graph_texture, record,
-                &make_texture_graph_node,
+                [&graph_texture](App_context& node_context, const std::string& type_name) {
+                    return make_texture_graph_node(node_context, graph_texture->get_embedded_descriptors(), type_name);
+                },
                 [](Texture_graph_node& node, const std::shared_ptr<Graph_texture>& owner) {
                     node.set_owning_graph_texture(owner);
                 }
@@ -1894,14 +1914,17 @@ void collect_usd_node_graphs(
             continue;
         }
         written_graphs[static_cast<const erhe::graphics::Texture_reference*>(graph_texture.get())] = graph_texture;
-        out_node_graphs.push_back(
-            make_usd_node_graph_record<Graph_texture, Texture_graph_node>(
-                graph_texture,
-                erhe::usd::c_texture_graph_format,
-                Usd_tuple_form::color,
-                &usd_texture_pin_type
-            )
+        erhe::usd::Usd_save_node_graph record = make_usd_node_graph_record<Graph_texture, Texture_graph_node>(
+            graph_texture,
+            erhe::usd::c_texture_graph_format,
+            Usd_tuple_form::color,
+            &usd_texture_pin_type
         );
+        const nlohmann::json descriptors = write_embedded_descriptors_json(graph_texture->nodes());
+        if (!descriptors.empty()) {
+            record.descriptors = descriptors.dump();
+        }
+        out_node_graphs.push_back(std::move(record));
     }
     for (const std::shared_ptr<Graph_mesh>& graph_mesh : content_library.get_all<Graph_mesh>()) {
         if (!graph_mesh) {

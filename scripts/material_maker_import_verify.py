@@ -17,7 +17,12 @@ ones named by --only-<group>):
   the content library and redo brings it back with its nodes.
 - roundtrip: an imported graph with an attribution saved to a .glb and
   loaded back has the same nodes (types, parameters, positions), links and
-  attribution.
+  attribution. A graph given an embedded node descriptor (a `descriptors`
+  entry and a node of its type written into a saved .gltf) loads with the
+  node, exports an image of it, is copied into a second Graph Texture
+  (texture_graph_clipboard), survives undo and redo of the paste, and
+  keeps both graphs' descriptors and nodes through a .glb save and load; the
+  node pasted into a USD scene keeps them through a .usda save and load.
 - render: <material-maker>/material_maker/examples/rusted_metal.ptex (or,
   without a Material Maker checkout, the basic fixture) imported and
   exported with texture_graph_export_material: every channel image has
@@ -329,6 +334,166 @@ def run_roundtrip(editor, work_dir):
     editor.close(loaded)
 
 
+EMBEDDED_TYPE = "inline_test"
+EMBEDDED_DESCRIPTOR = {
+    "name": EMBEDDED_TYPE,
+    "shader_model": {
+        "name": "Inline Test",
+        "global": "",
+        "instance": "",
+        "code": "",
+        "inputs": [],
+        "outputs": [{"rgba": "vec4($uv.x * $gain, $uv.y, 0.25, 1.0)", "type": "rgba"}],
+        "parameters": [{"name": "gain", "label": "Gain", "type": "float", "default": 1.0, "min": 0.0, "max": 2.0, "step": 0.01}],
+    },
+}
+
+
+def find_key(value, key):
+    """The first value of key in a nested JSON value."""
+    if isinstance(value, dict):
+        if key in value:
+            return value[key]
+        children = value.values()
+    elif isinstance(value, list):
+        children = value
+    else:
+        return None
+    for child in children:
+        found = find_key(child, key)
+        if found is not None:
+            return found
+    return None
+
+
+def graph_lines(graph):
+    """Node types with parameters and the link count; node names and positions differ between formats."""
+    if graph is None:
+        return None
+    return sorted(json.dumps({"type": n.get("type"), "parameters": n.get("parameters")}, sort_keys=True) for n in graph["nodes"]), len(graph["links"])
+
+
+def texture_graph_nodes(editor, scene, name):
+    editor.call("set_texture_graph_target", {"scene_name": scene, "graph_texture": name})
+    editor.wait_frames(2)
+    return editor.call("get_texture_graph")["nodes"]
+
+
+def export_has_content(editor, node_id, path):
+    reply = editor.call("texture_graph_export_png", {"node_id": node_id, "path": path, "width": 64, "height": 64}, timeout_s=120.0)
+    if not os.path.isfile(path):
+        return False, json.dumps(reply)[:200]
+    colors = distinct_colors(path)
+    return colors > 1, f"{colors} colors"
+
+
+def run_roundtrip_embedded(editor, work_dir):
+    scene = editor.new_scene()
+    editor.import_ptex(scene, fixture("basic"), name="Embedded")
+    gltf_path = os.path.join(work_dir, "embedded.gltf")
+    editor.save(scene, gltf_path)
+    editor.close(scene)
+    with open(gltf_path, "r", encoding="utf-8") as handle:
+        gltf = json.load(handle)
+    graph_textures = find_key(gltf, "graph_textures")
+    entry = next((g for g in (graph_textures or []) if g.get("name") == "Embedded"), None)
+    if not check("roundtrip embedded: the saved .gltf carries the Graph Texture", entry is not None):
+        return
+    entry["graph"]["descriptors"] = [EMBEDDED_DESCRIPTOR]
+    entry["graph"]["nodes"].append({"type": EMBEDDED_TYPE, "parameters": {"gain": 0.75}, "x": 0.0, "y": -400.0})
+    with open(gltf_path, "w", encoding="utf-8") as handle:
+        json.dump(gltf, handle)
+
+    loaded = editor.load(gltf_path)
+    before = editor.node_graph(loaded, "Embedded")
+    check("roundtrip embedded: the loaded graph owns the descriptor",
+          editor.graph_textures(loaded).get("Embedded", {}).get("embedded_descriptors") == [EMBEDDED_TYPE],
+          json.dumps(editor.graph_textures(loaded).get("Embedded", {}).get("embedded_descriptors")))
+    embedded_nodes = [n for n in (before or {"nodes": []})["nodes"] if n.get("type") == EMBEDDED_TYPE]
+    check("roundtrip embedded: the node of the embedded type is in the graph with its parameter",
+          (len(embedded_nodes) == 1) and (embedded_nodes[0]["parameters"].get("gain") == 0.75),
+          json.dumps(embedded_nodes)[:200])
+    nodes = texture_graph_nodes(editor, loaded, "Embedded")
+    node = next((n for n in nodes if n.get("type") == EMBEDDED_TYPE), None)
+    if not check("roundtrip embedded: the window shows the node", node is not None):
+        editor.close(loaded)
+        return
+    ok, detail = export_has_content(editor, node["id"], os.path.join(work_dir, "embedded_node.png"))
+    check("roundtrip embedded: an image of the node exports with content", ok, detail)
+
+    # Copy into a second graph, which lacks the descriptor; undo and redo the paste.
+    editor.call("texture_graph_clipboard", {"action": "copy", "node_ids": [node["id"]]})
+    editor.call("create_graph_texture", {"scene_name": loaded, "name": "Target"})
+    editor.wait_idle()
+    texture_graph_nodes(editor, loaded, "Target")
+    undo_before = editor.undo_count()
+    pasted = editor.call("texture_graph_clipboard", {"action": "paste", "position": [100.0, 100.0]})
+    editor.wait_idle()
+    target = editor.graph_textures(loaded).get("Target", {})
+    check("roundtrip embedded: the paste adds the node and the descriptor to the second graph",
+          (len(pasted.get("node_ids", [])) == 1) and (target.get("node_count") == 1) and (target.get("embedded_descriptors") == [EMBEDDED_TYPE]),
+          json.dumps(target))
+    check("roundtrip embedded: the paste is one undo entry", editor.undo_count() == undo_before + 1)
+    editor.call("undo")
+    editor.wait_idle()
+    check("roundtrip embedded: undo takes the pasted node out",
+          editor.graph_textures(loaded).get("Target", {}).get("node_count") == 0)
+    editor.call("redo")
+    editor.wait_idle()
+    nodes = texture_graph_nodes(editor, loaded, "Target")
+    node = next((n for n in nodes if n.get("type") == EMBEDDED_TYPE), None)
+    check("roundtrip embedded: redo brings the node back with its parameter",
+          (node is not None) and (node.get("parameters", {}).get("gain") == 0.75), json.dumps(node)[:200])
+    if node is not None:
+        ok, detail = export_has_content(editor, node["id"], os.path.join(work_dir, "pasted_node.png"))
+        check("roundtrip embedded: an image of the pasted node exports with content", ok, detail)
+
+    expected = {name: graph_lines(editor.node_graph(loaded, name)) for name in ("Embedded", "Target")}
+    path = os.path.join(work_dir, "embedded_roundtrip.glb")
+    editor.save(loaded, path)
+    reloaded = editor.load(path)
+    graph_textures = editor.graph_textures(reloaded)
+    for name in ("Embedded", "Target"):
+        check(f"roundtrip embedded .glb: '{name}' keeps its descriptor",
+              graph_textures.get(name, {}).get("embedded_descriptors") == [EMBEDDED_TYPE],
+              json.dumps(graph_textures.get(name, {}).get("embedded_descriptors")))
+        after = graph_lines(editor.node_graph(reloaded, name))
+        check(f"roundtrip embedded .glb: '{name}' has the same nodes and links", after == expected[name],
+              f"{len(expected[name][0]) if expected[name] else None} / {len(after[0]) if after else None} nodes")
+    editor.close(reloaded)
+    editor.close(loaded)
+
+    # USD: only a USD-backed scene saves as USDA, so the node is pasted (still on the clipboard) into a USD scene.
+    usd_source = os.path.join(REPO_ROOT, "src", "erhe", "usd", "test", "data", "cube.usda")
+    try:
+        probe = json.dumps(editor.call("describe_usd_file", {"path": usd_source}))
+    except RuntimeError as error:
+        probe = str(error)
+    if "USD support not built" in probe:
+        print("roundtrip embedded: the editor is built without USD (ERHE_USD_LIBRARY=none); the .usda leg is skipped", flush=True)
+        return
+    usd_scene = editor.load(usd_source)
+    editor.call("create_graph_texture", {"scene_name": usd_scene, "name": "UsdTarget"})
+    editor.wait_idle()
+    texture_graph_nodes(editor, usd_scene, "UsdTarget")
+    pasted = editor.call("texture_graph_clipboard", {"action": "paste", "position": [0.0, 0.0]})
+    editor.wait_idle()
+    check("roundtrip embedded: the node pastes into a Graph Texture of another scene", len(pasted.get("node_ids", [])) == 1)
+    expected_usd = graph_lines(editor.node_graph(usd_scene, "UsdTarget"))
+    usda_path = os.path.join(work_dir, "embedded_roundtrip.usda")
+    editor.save(usd_scene, usda_path)
+    editor.close(usd_scene)
+    text = open(usda_path, "r", encoding="utf-8").read() if os.path.isfile(usda_path) else ""
+    check("roundtrip embedded .usda: the graph prim carries erhe:graph:descriptors", "erhe:graph:descriptors" in text)
+    reloaded = editor.load(usda_path)
+    target = editor.graph_textures(reloaded).get("UsdTarget", {})
+    check("roundtrip embedded .usda: 'UsdTarget' keeps its descriptor", target.get("embedded_descriptors") == [EMBEDDED_TYPE],
+          json.dumps(target.get("embedded_descriptors")))
+    after = graph_lines(editor.node_graph(reloaded, "UsdTarget"))
+    check("roundtrip embedded .usda: 'UsdTarget' has the same nodes and links", after == expected_usd, f"{expected_usd} / {after}")
+    editor.close(reloaded)
+
+
 def run_render(editor, material_maker_dir, out_dir):
     source = os.path.join(material_maker_dir, "material_maker", "examples", "rusted_metal.ptex")
     if not os.path.isfile(source):
@@ -387,6 +552,7 @@ def main():
             run_undo(editor)
         if "roundtrip" in selected:
             run_roundtrip(editor, work_dir)
+            run_roundtrip_embedded(editor, work_dir)
         if "render" in selected:
             run_render(editor, args.material_maker, os.path.abspath(args.out))
     finally:

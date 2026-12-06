@@ -4,6 +4,7 @@
 
 #include "erhe_texgen/compose_node.hpp"
 
+#include <memory>
 #include <vector>
 
 namespace erhe::texgen {
@@ -12,6 +13,8 @@ namespace erhe::texgen {
 }
 
 namespace editor {
+
+class Embedded_descriptor;
 
 // Deterministic reseed value for a node id (monotonic counter mixed with the
 // id; no C++ RNG, per the environment's determinism rule). Shared by the
@@ -52,6 +55,11 @@ class Texture_descriptor_node : public Texture_graph_node
 {
 public:
     explicit Texture_descriptor_node(const erhe::texgen::Node_descriptor& descriptor);
+    // A node of a descriptor its graph owns; the node keeps the descriptor alive (undo, clipboard).
+    explicit Texture_descriptor_node(const std::shared_ptr<const Embedded_descriptor>& embedded);
+
+    // Null for a node of a registered descriptor.
+    [[nodiscard]] auto get_embedded_descriptor() const -> const std::shared_ptr<const Embedded_descriptor>&;
 
     // Implements Texture_graph_node
     void evaluate (Texture_graph& graph) override;
@@ -82,6 +90,7 @@ public:
     void set_seed(const float seed) { m_seed = seed; }
 
 private:
+    std::shared_ptr<const Embedded_descriptor>   m_embedded;          // owns m_descriptor when set
     const erhe::texgen::Node_descriptor&         m_descriptor;
     std::vector<erhe::texgen::Parameter_value>   m_parameter_values; // parallel to m_descriptor.parameters
     float                                        m_seed{0.0f};        // feeds $seed when the descriptor is seeded

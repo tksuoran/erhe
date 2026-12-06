@@ -1264,6 +1264,13 @@ auto Mcp_server::query_graph_textures(const json& args) -> std::string
             if (!graph_texture->get_attribution().is_empty()) {
                 graph_textures.back()["attribution"] = graph_texture->get_attribution().to_json();
             }
+            json descriptors = json::array();
+            for (const std::shared_ptr<const Embedded_descriptor>& entry : graph_texture->get_embedded_descriptors().get_entries()) {
+                descriptors.push_back(entry->name);
+            }
+            if (!descriptors.empty()) {
+                graph_textures.back()["embedded_descriptors"] = std::move(descriptors);
+            }
         }
     };
     if (!scene_name.empty()) {
@@ -2415,6 +2422,53 @@ auto Mcp_server::action_texture_graph_select_nodes(const json& args) -> std::str
     json result;
     result["selected_count"] = node_ids.size();
     return make_json_content(result).dump();
+}
+
+auto Mcp_server::action_texture_graph_clipboard(const json& args) -> std::string
+{
+    Texture_graph_window* window = m_context.texture_graph_window;
+    if (window == nullptr) {
+        return make_error_content("Texture graph window not available");
+    }
+    const std::string action = args.value("action", "");
+    if (action == "copy") {
+        std::vector<std::shared_ptr<Graph_editor_node>> nodes;
+        if (args.contains("node_ids") && args["node_ids"].is_array()) {
+            for (const json& value : args["node_ids"]) {
+                if (!value.is_number_integer()) {
+                    return make_error_content("texture_graph_clipboard: 'node_ids' entries must be node ids (integers); nothing was copied");
+                }
+                Texture_graph_node* node = find_texture_graph_node(window->get_nodes(), value.get<std::size_t>());
+                if (node == nullptr) {
+                    return make_error_content("texture_graph_clipboard: node not found: " + std::to_string(value.get<std::size_t>()) + "; nothing was copied");
+                }
+                nodes.push_back(std::dynamic_pointer_cast<Graph_editor_node>(node->node_from_this()));
+            }
+        }
+        if (nodes.empty()) {
+            return make_error_content("texture_graph_clipboard: copy needs 'node_ids'; nothing was copied");
+        }
+        window->copy_nodes_to_clipboard(nodes);
+        json result;
+        result["copied_count"] = nodes.size();
+        return make_json_content(result).dump();
+    }
+    if (action == "paste") {
+        ImVec2 position{0.0f, 0.0f};
+        if (args.contains("position") && args["position"].is_array() && (args["position"].size() == 2) &&
+            args["position"][0].is_number() && args["position"][1].is_number())
+        {
+            position = ImVec2{args["position"][0].get<float>(), args["position"][1].get<float>()};
+        }
+        const std::vector<std::size_t> pasted = window->paste_clipboard_nodes(position);
+        if (pasted.empty()) {
+            return make_error_content("texture_graph_clipboard: nothing was pasted (no target graph, no texture graph content on the clipboard, or the paste was refused; see the log)");
+        }
+        json result;
+        result["node_ids"] = pasted;
+        return make_json_content(result).dump();
+    }
+    return make_error_content("texture_graph_clipboard: 'action' must be copy or paste");
 }
 
 auto Mcp_server::action_texture_graph_set_node_layout(const json& args) -> std::string

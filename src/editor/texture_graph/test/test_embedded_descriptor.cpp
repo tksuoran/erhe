@@ -1,0 +1,258 @@
+// Embedded node descriptors (doc/plans/material_maker_import.md D9): the
+// model-to-descriptor function, its limits, and the graph JSON "descriptors" form.
+
+#include "texture_graph/embedded_descriptor.hpp"
+
+#include "erhe_texgen/node_descriptor.hpp"
+#include "erhe_texgen/value_type.hpp"
+
+#include <gtest/gtest.h>
+#include <nlohmann/json.hpp>
+
+#include <string>
+
+namespace editor {
+namespace {
+
+using erhe::texgen::Parameter_kind;
+using erhe::texgen::Value_type;
+using json = nlohmann::json;
+
+// An inline shader node as a .ptex holds it: generic ports, an include, every parameter kind.
+auto shader_node() -> json
+{
+    return json::parse(R"json({
+        "name": "node_7",
+        "type": "shader",
+        "node_position": {"x": 10, "y": 20},
+        "parameters": {"amount": 0.25, "mode": 1, "tint": {"r": 1, "g": 0.5, "b": 0, "a": 1, "type": "Color"}, "steps": 9},
+        "shader_model": {
+            "name": "My Inline Node",
+            "includes": ["blend", ""],
+            "global": ["float my_inline_helper(float x) {", "    return x * 2.0;", "}"],
+            "instance": "",
+            "code": "#forfloat $(name_uv)_v = $in#($uv).r;#end",
+            "inputs": [
+                {"name": "in#", "label": "Input #", "type": "rgba", "default": "0.5"},
+                {"name": "mask", "type": "f", "default": "1.0", "function": true},
+                {"name": "color", "type": "rgb", "default": "vec4(0.2)"}
+            ],
+            "outputs": [
+                {"f": "my_inline_helper($(name_uv)_v) * $amount", "type": "f"},
+                {"rgba": "vec4($tint.rgb, 1.0)"}
+            ],
+            "parameters": [
+                {"name": "amount", "label": "2:Amount", "type": "float", "default": 0.5, "min": 0, "max": 2, "step": 0.1},
+                {"name": "mode", "label": "", "shortdesc": "Mode", "type": "enum", "default": 0,
+                 "values": [{"name": "A", "value": "a"}, {"name": "B", "value": "b"}]},
+                {"name": "tint", "type": "color", "default": {"r": 0, "g": 0, "b": 0, "a": 1}},
+                {"name": "flag", "type": "boolean", "default": true},
+                {"name": "steps", "type": "size", "first": 4, "last": 10, "default": 6},
+                {"name": "ramp", "type": "gradient", "default": {"interpolation": 2,
+                 "points": [{"pos": 0, "r": 0, "g": 0, "b": 0, "a": 1}, {"pos": 1, "r": 1, "g": 1, "b": 1, "a": 1}]}},
+                {"name": "shape", "type": "curve", "default": {"points": [{"x": 0, "y": 0, "ls": 0, "rs": 1}, {"x": 1, "y": 1, "ls": 1, "rs": 0}]}},
+                {"name": "outline", "type": "polygon", "default": {"points": [{"x": 0.1, "y": 0.1}, {"x": 0.9, "y": 0.1}, {"x": 0.5, "y": 0.9}]}}
+            ]
+        }
+    })json");
+}
+
+auto refusal_of(const json& node) -> std::string
+{
+    const Embedded_descriptor_result result = make_embedded_descriptor("inline_node", node);
+    EXPECT_FALSE(result.embedded);
+    return result.refusal;
+}
+
+TEST(Embedded_descriptor, valid_model)
+{
+    const Embedded_descriptor_result result = make_embedded_descriptor("inline_node", shader_node());
+    ASSERT_TRUE(result.embedded) << result.refusal;
+    const erhe::texgen::Node_descriptor& d = result.embedded->descriptor;
+    EXPECT_EQ(d.name, "inline_node");
+    EXPECT_EQ(d.label, "My Inline Node");
+    ASSERT_EQ(d.includes.size(), 1u);
+    EXPECT_EQ(d.includes[0]->name, "blend");
+    EXPECT_EQ(d.global, "float my_inline_helper(float x) {\n    return x * 2.0;\n}");
+    // Generic ports at arity 1.
+    EXPECT_EQ(d.code, "float $(name_uv)_v = $in1($uv).r;");
+    ASSERT_EQ(d.inputs.size(), 3u);
+    EXPECT_EQ(d.inputs[0].name, "in1");
+    EXPECT_EQ(d.inputs[0].type, Value_type::rgba);
+    EXPECT_EQ(d.inputs[0].default_expression, "vec4(0.5)");
+    EXPECT_EQ(d.inputs[1].type, Value_type::grayscale);
+    EXPECT_TRUE(d.inputs[1].function);
+    EXPECT_EQ(d.inputs[2].default_expression, "vec3(0.2)");
+    ASSERT_EQ(d.outputs.size(), 2u);
+    EXPECT_EQ(d.outputs[0].type, Value_type::grayscale);
+    EXPECT_EQ(d.outputs[1].type, Value_type::rgba);
+    EXPECT_EQ(d.outputs[1].expression, "vec4($tint.rgb, 1.0)");
+
+    ASSERT_EQ(d.parameters.size(), 8u);
+    EXPECT_EQ(d.parameters[0].kind, Parameter_kind::float_parameter);
+    EXPECT_EQ(d.parameters[0].label, "Amount");
+    EXPECT_FLOAT_EQ(d.parameters[0].default_float, 0.25f); // the instance block's value
+    EXPECT_FLOAT_EQ(d.parameters[0].max_value, 2.0f);
+    EXPECT_EQ(d.parameters[1].kind, Parameter_kind::enum_parameter);
+    EXPECT_EQ(d.parameters[1].label, "Mode");
+    EXPECT_EQ(d.parameters[1].default_enum_index, 1u);
+    EXPECT_EQ(d.parameters[1].enum_values[1].code, "b");
+    EXPECT_EQ(d.parameters[2].kind, Parameter_kind::color_parameter);
+    EXPECT_FLOAT_EQ(d.parameters[2].default_color[1], 0.5f);
+    EXPECT_EQ(d.parameters[3].kind, Parameter_kind::bool_parameter);
+    EXPECT_TRUE(d.parameters[3].default_bool);
+    EXPECT_EQ(d.parameters[4].kind, Parameter_kind::size_parameter);
+    EXPECT_EQ(d.parameters[4].default_size_exponent, 9);
+    EXPECT_EQ(d.parameters[4].max_size_exponent, 10);
+    EXPECT_EQ(d.parameters[5].kind, Parameter_kind::gradient_parameter);
+    EXPECT_EQ(d.parameters[5].default_gradient_stops.size(), 2u);
+    EXPECT_EQ(d.parameters[5].default_gradient_interpolation, erhe::texgen::Gradient_interpolation::smoothstep);
+    EXPECT_EQ(d.parameters[6].kind, Parameter_kind::curve_parameter);
+    EXPECT_FLOAT_EQ(d.parameters[6].default_curve_points[0].right_slope, 1.0f);
+    EXPECT_EQ(d.parameters[7].kind, Parameter_kind::polygon_parameter);
+    EXPECT_TRUE(d.parameters[7].polygon_closed);
+    EXPECT_EQ(d.parameters[7].default_polygon_points.size(), 3u);
+
+    // The saved source is the shader_model and the instance values, nothing of the node's placement.
+    EXPECT_TRUE(result.embedded->source.contains("shader_model"));
+    EXPECT_TRUE(result.embedded->source.contains("parameters"));
+    EXPECT_FALSE(result.embedded->source.contains("node_position"));
+}
+
+TEST(Embedded_descriptor, limits_refused_with_reason)
+{
+    {
+        json node = shader_node();
+        node["shader_model"]["includes"] = json::array({"no_such_include"});
+        EXPECT_NE(refusal_of(node).find("include 'no_such_include'"), std::string::npos);
+    }
+    {
+        json node = shader_node();
+        node["shader_model"]["inputs"][1]["type"] = "sdf3d";
+        EXPECT_NE(refusal_of(node).find("input 'mask' has type 'sdf3d'"), std::string::npos);
+    }
+    {
+        json node = shader_node();
+        node["shader_model"]["outputs"] = json::array({json{{"sdf3d", "length($uv)"}}});
+        EXPECT_NE(refusal_of(node).find("output has type 'sdf3d'"), std::string::npos);
+    }
+    for (const char* field : {"custom", "exports", "preview_shader", "template"}) {
+        json node = shader_node();
+        node["shader_model"][field] = "something";
+        EXPECT_NE(refusal_of(node).find(std::string{"shader_model field '"} + field + "'"), std::string::npos) << field;
+    }
+    {
+        // An empty unsupported field is no use of it (mmg_convert.py tests truthiness).
+        json node = shader_node();
+        node["shader_model"]["custom"] = "";
+        EXPECT_TRUE(make_embedded_descriptor("inline_node", node).embedded);
+    }
+    {
+        json node = shader_node();
+        node["shader_model"]["global"] = std::string(embedded_descriptor_max_glsl_bytes + 1, ' ');
+        EXPECT_NE(refusal_of(node).find("bytes of GLSL, over the limit"), std::string::npos);
+    }
+    {
+        json node = shader_node();
+        node["shader_model"]["parameters"][0]["type"] = "file";
+        EXPECT_NE(refusal_of(node).find("parameter 'amount' has type 'file'"), std::string::npos);
+    }
+    {
+        json node = shader_node();
+        node["shader_model"]["parameters"][1]["values"] = json::array();
+        EXPECT_NE(refusal_of(node).find("enum parameter 'mode' has no values"), std::string::npos);
+    }
+    {
+        json node = shader_node();
+        node["shader_model"]["outputs"] = json::array();
+        EXPECT_NE(refusal_of(node).find("no output"), std::string::npos);
+    }
+    EXPECT_NE(refusal_of(json{{"name", "x"}}).find("no shader_model"), std::string::npos);
+    EXPECT_NE(refusal_of(json::array()).find("no shader_model"), std::string::npos);
+    {
+        json node = shader_node();
+        node["shader_model"]["inputs"] = "not an array";
+        EXPECT_NE(refusal_of(node).find("'inputs' is not an array"), std::string::npos);
+    }
+    EXPECT_NE(make_embedded_descriptor("", shader_node()).refusal.find("name is empty"), std::string::npos);
+    EXPECT_NE(make_embedded_descriptor("bad name", shader_node()).refusal.find("has a character"), std::string::npos);
+    EXPECT_NE(make_embedded_descriptor(std::string(embedded_descriptor_max_name_bytes + 1, 'a'), shader_node()).refusal.find("over"), std::string::npos);
+}
+
+TEST(Embedded_descriptor, graph_json_roundtrip)
+{
+    const Embedded_descriptor_result result = make_embedded_descriptor("G/inline_node", shader_node());
+    ASSERT_TRUE(result.embedded) << result.refusal;
+    const json descriptors = json::array({embedded_descriptor_json(*result.embedded)});
+    EXPECT_EQ(descriptors[0]["name"], "G/inline_node");
+
+    // Through the text a graph JSON is saved as.
+    const json read_back = json::parse(descriptors.dump());
+    Embedded_descriptor_table table;
+    ASSERT_EQ(table.read_json(read_back), "");
+    ASSERT_EQ(table.get_entries().size(), 1u);
+    const std::shared_ptr<const Embedded_descriptor> loaded = table.find("G/inline_node");
+    ASSERT_TRUE(loaded);
+    EXPECT_EQ(loaded->source, result.embedded->source);
+    EXPECT_EQ(json::array({embedded_descriptor_json(*loaded)}), descriptors);
+
+    const erhe::texgen::Node_descriptor& a = result.embedded->descriptor;
+    const erhe::texgen::Node_descriptor& b = loaded->descriptor;
+    EXPECT_EQ(a.name, b.name);
+    EXPECT_EQ(a.label, b.label);
+    EXPECT_EQ(a.global, b.global);
+    EXPECT_EQ(a.code, b.code);
+    EXPECT_EQ(a.instance, b.instance);
+    EXPECT_EQ(a.includes, b.includes);
+    ASSERT_EQ(a.inputs.size(), b.inputs.size());
+    for (std::size_t i = 0; i < a.inputs.size(); ++i) {
+        EXPECT_EQ(a.inputs[i].name, b.inputs[i].name);
+        EXPECT_EQ(a.inputs[i].default_expression, b.inputs[i].default_expression);
+    }
+    ASSERT_EQ(a.parameters.size(), b.parameters.size());
+    for (std::size_t i = 0; i < a.parameters.size(); ++i) {
+        EXPECT_EQ(a.parameters[i].name, b.parameters[i].name);
+        EXPECT_EQ(a.parameters[i].kind, b.parameters[i].kind);
+    }
+    ASSERT_EQ(a.outputs.size(), b.outputs.size());
+    EXPECT_EQ(a.outputs[0].expression, b.outputs[0].expression);
+}
+
+TEST(Embedded_descriptor, table_names_and_refusals)
+{
+    const Embedded_descriptor_result first = make_embedded_descriptor("inline_node", shader_node());
+    ASSERT_TRUE(first.embedded);
+    Embedded_descriptor_table table;
+    std::string refusal;
+    EXPECT_EQ(table.add(first.embedded, refusal), first.embedded);
+
+    // The same source under the same name is the held entry (a paste into the graph it was copied from).
+    const Embedded_descriptor_result same = make_embedded_descriptor("inline_node", shader_node());
+    EXPECT_EQ(table.add(same.embedded, refusal), first.embedded);
+    EXPECT_TRUE(refusal.empty());
+
+    // Another source under a held name is refused.
+    json other_node = shader_node();
+    other_node["shader_model"]["code"] = "";
+    const Embedded_descriptor_result other = make_embedded_descriptor("inline_node", other_node);
+    EXPECT_FALSE(table.add(other.embedded, refusal));
+    EXPECT_NE(refusal.find("differs"), std::string::npos);
+    EXPECT_EQ(table.get_entries().size(), 1u);
+
+    // A refused array leaves the table as it was.
+    json bad_entry = embedded_descriptor_json(*other.embedded);
+    bad_entry["name"] = "second";
+    bad_entry["shader_model"]["includes"] = json::array({"no_such_include"});
+    const json descriptors = json::array({embedded_descriptor_json(*same.embedded), bad_entry});
+    EXPECT_NE(table.read_json(descriptors).find("no_such_include"), std::string::npos);
+    EXPECT_EQ(table.get_entries().size(), 1u);
+    EXPECT_FALSE(table.find("second"));
+
+    EXPECT_NE(table.read_json(json::object()).find("not an array"), std::string::npos);
+    EXPECT_NE(table.read_json(json::array({json{{"shader_model", json::object()}}})).find("no name"), std::string::npos);
+    const json too_many(json::array_t(embedded_descriptor_max_count + 1, json::object()));
+    EXPECT_NE(table.read_json(too_many).find("over the limit"), std::string::npos);
+}
+
+} // anonymous namespace
+} // namespace editor

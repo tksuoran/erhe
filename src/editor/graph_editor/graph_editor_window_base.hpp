@@ -247,8 +247,8 @@ protected:
     // Whether the clipboard holds content this editor kind can paste.
     [[nodiscard]] auto can_paste() const -> bool;
     // Pastes the clipboard with the block's top-left corner at the given
-    // canvas position (no-op when can_paste() is false).
-    void paste_clipboard(const ImVec2& canvas_position);
+    // canvas position (no-op when can_paste() is false); returns the new node ids.
+    auto paste_clipboard(const ImVec2& canvas_position) -> std::vector<std::size_t>;
     // Copy + paste slightly offset, without touching the shared clipboard.
     void duplicate_nodes(const std::vector<std::shared_ptr<Graph_editor_node>>& nodes);
 
@@ -256,6 +256,8 @@ protected:
     // Tags clipboard content ("geometry_graph" / "texture_graph") so paste
     // only accepts content from the same editor kind.
     [[nodiscard]] virtual auto clipboard_kind() const -> const char* = 0;
+    // Adds what the copied nodes need beside their types and parameters; the base adds nothing.
+    virtual void write_clipboard_extras(nlohmann::json& root, const std::vector<std::shared_ptr<Graph_editor_node>>& nodes);
     // The currently edited graph, or nullptr in the empty state.
     [[nodiscard]] virtual auto get_current_graph() -> erhe::graph::Graph* = 0;
     // Rebuilds clipboard-format JSON as one undo step (paste_graph_nodes with

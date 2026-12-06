@@ -1,4 +1,5 @@
 #include "texture_graph/nodes/texture_descriptor_node.hpp"
+#include "texture_graph/embedded_descriptor.hpp"
 #include "texture_graph/texture_graph_properties.hpp"
 #include "texture_graph/texture_payload.hpp"
 #include "texture_graph/texture_graph_widgets.hpp"
@@ -190,6 +191,17 @@ Texture_descriptor_node::Texture_descriptor_node(const erhe::texgen::Node_descri
     }
 }
 
+Texture_descriptor_node::Texture_descriptor_node(const std::shared_ptr<const Embedded_descriptor>& embedded)
+    : Texture_descriptor_node{embedded->descriptor}
+{
+    m_embedded = embedded;
+}
+
+auto Texture_descriptor_node::get_embedded_descriptor() const -> const std::shared_ptr<const Embedded_descriptor>&
+{
+    return m_embedded;
+}
+
 void Texture_descriptor_node::evaluate(Texture_graph&)
 {
     // Step 2: composition happens at sinks in Step 3; here evaluate() only
@@ -332,6 +344,9 @@ void Texture_descriptor_node::imgui()
 
 auto Texture_descriptor_node::has_unregistered_parameters() const -> bool
 {
+    if (m_embedded && (!m_descriptor.parameters.empty() || m_descriptor.uses_seed())) {
+        return true;
+    }
     for (const erhe::texgen::Parameter_descriptor& parameter : m_descriptor.parameters) {
         if (!texture_parameter_has_property(parameter.kind)) {
             return true;
@@ -346,8 +361,9 @@ void Texture_descriptor_node::unregistered_parameters_imgui(App_context& context
     if (m_committed_parameters.empty()) {
         m_committed_parameters = dump_parameters();
     }
+    // Properties are registered at startup only, so an embedded descriptor's parameters are all drawn here.
     for (std::size_t i = 0, end = m_descriptor.parameters.size(); i < end; ++i) {
-        if (texture_parameter_has_property(m_descriptor.parameters[i].kind)) {
+        if (!m_embedded && texture_parameter_has_property(m_descriptor.parameters[i].kind)) {
             continue;
         }
         ImGui::PushID(static_cast<int>(i));
@@ -356,6 +372,12 @@ void Texture_descriptor_node::unregistered_parameters_imgui(App_context& context
             m_parameter_edit_in_progress = true;
         }
         ImGui::PopID();
+    }
+    if (m_embedded && m_descriptor.uses_seed()) {
+        if (ImGui::DragFloat("Seed", &m_seed, 1.0f)) {
+            mark_dirty();
+            m_parameter_edit_in_progress = true;
+        }
     }
     commit_parameter_edit(context);
 }

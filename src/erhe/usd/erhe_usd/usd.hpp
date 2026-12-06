@@ -651,6 +651,10 @@ public:
     // of its nodes: the value a material slot can name (R2).
     std::vector<Usd_node_graph_pin>    outputs;
     std::vector<Usd_node_graph_node>   nodes;
+    // The `erhe:graph:descriptors` string: the JSON text of the node
+    // descriptors the graph owns (a texture graph's "descriptors" array);
+    // empty when the prim carries none.
+    std::string                        descriptors;
     // The evaluated geometry of a geometry graph: the prim's child
     // `def Mesh "result"`, converted the way a brush's geometry child is, so
     // a viewer without erhe sees what the graph makes. Null for a texture
@@ -1147,6 +1151,8 @@ public:
     // The nodes in the order they are written, which is the order a reload
     // reads them back in (R4).
     std::vector<Usd_node_graph_node>       nodes;
+    // Written as the `erhe:graph:descriptors` string when not empty.
+    std::string                            descriptors;
     // The evaluated geometry of a geometry graph, written as the child
     // `def Mesh "result"` a brush's geometry is written as. A texture graph
     // and a geometry graph that has evaluated nothing hand over none, and

@@ -1230,6 +1230,7 @@ auto Mcp_server::get_dispatch_table() -> std::span<const Mcp_server::Tool_dispat
         { "texture_graph_export_png",       &Mcp_server::action_texture_graph_export_png      },
         { "texture_graph_export_material",  &Mcp_server::action_texture_graph_export_material },
         { "texture_graph_select_nodes",     &Mcp_server::action_texture_graph_select_nodes    },
+        { "texture_graph_clipboard",        &Mcp_server::action_texture_graph_clipboard       },
         { "texture_graph_set_node_layout",  &Mcp_server::action_texture_graph_set_node_layout },
         { "texture_graph_group_asset",      &Mcp_server::action_texture_graph_group_asset     },
         { "open_geometry_graph_window",     &Mcp_server::action_open_geometry_graph_window    },

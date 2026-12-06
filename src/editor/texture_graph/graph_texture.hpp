@@ -1,5 +1,6 @@
 #pragma once
 
+#include "texture_graph/embedded_descriptor.hpp"
 #include "texture_graph/graph_attribution.hpp"
 #include "texture_graph/texture_graph.hpp"
 #include "editor_item_bits.hpp"
@@ -70,9 +71,15 @@ public:
     [[nodiscard]] auto get_attribution() const -> const Graph_attribution&;
     void set_attribution(const Graph_attribution& attribution);
 
+    // The node descriptors this graph owns (doc/editor/texture_graph.md "Embedded descriptors"); the factory
+    // resolves a type name here first. A node holds its own descriptor, so replacing the table leaves nodes valid.
+    [[nodiscard]] auto get_embedded_descriptors() const -> const Embedded_descriptor_table&;
+    void set_embedded_descriptors(Embedded_descriptor_table&& table);
+
 private:
     std::vector<erhe::graphics::Texture_reference_user*> m_users;
     Graph_attribution                                    m_attribution;
+    Embedded_descriptor_table                            m_embedded_descriptors;
 };
 
 } // namespace editor

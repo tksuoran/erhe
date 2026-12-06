@@ -3905,6 +3905,11 @@ private:
         lightusd::Attribute format;
         format.set_value(lightusd::value::token{record.format});
         graph.props.emplace(std::string{c_node_graph_format_attribute}, lightusd::Property{std::move(format), true});
+        if (!record.descriptors.empty()) {
+            lightusd::Attribute descriptors;
+            descriptors.set_value(record.descriptors);
+            graph.props.emplace(std::string{c_node_graph_descriptors_attribute}, lightusd::Property{std::move(descriptors), true});
+        }
         for (const Usd_node_graph_pin& output : record.outputs) {
             graph.props.emplace(
                 std::string{c_node_graph_output_prefix} + output.name,

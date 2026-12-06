@@ -951,6 +951,7 @@ auto Graph_editor_window_base::serialize_nodes_json(const std::vector<std::share
         links_json.push_back(link_json);
     }
     root["links"] = links_json;
+    write_clipboard_extras(root, nodes);
     return root;
 }
 
@@ -969,15 +970,20 @@ auto Graph_editor_window_base::can_paste() const -> bool
     return !s_clipboard_kind.empty() && (s_clipboard_kind == clipboard_kind());
 }
 
-void Graph_editor_window_base::paste_clipboard(const ImVec2& canvas_position)
+auto Graph_editor_window_base::paste_clipboard(const ImVec2& canvas_position) -> std::vector<std::size_t>
 {
     if (!can_paste()) {
-        return;
+        return {};
     }
     std::vector<std::size_t> pasted = paste_nodes(s_clipboard, canvas_position);
     if (!pasted.empty()) {
-        m_pending_canvas_selection = std::move(pasted);
+        m_pending_canvas_selection = pasted;
     }
+    return pasted;
+}
+
+void Graph_editor_window_base::write_clipboard_extras(nlohmann::json&, const std::vector<std::shared_ptr<Graph_editor_node>>&)
+{
 }
 
 void Graph_editor_window_base::duplicate_nodes(const std::vector<std::shared_ptr<Graph_editor_node>>& nodes)

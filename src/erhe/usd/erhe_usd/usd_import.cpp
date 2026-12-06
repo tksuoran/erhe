@@ -6869,6 +6869,10 @@ private:
             if (name == c_node_graph_format_attribute) {
                 continue;
             }
+            if (name == c_node_graph_descriptors_attribute) {
+                record.descriptors = attribute_literal(attribute);
+                continue;
+            }
             if (name.compare(0, c_node_graph_output_prefix.size(), c_node_graph_output_prefix) != 0) {
                 continue;
             }
