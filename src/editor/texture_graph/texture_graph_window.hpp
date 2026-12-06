@@ -155,7 +155,7 @@ public:
     // Imgui_windows queue entry. report.error is set when nothing could be compressed.
     void compress_graph_texture(Graph_texture& graph_texture, Bake_compression_report& report);
 
-    // Created lazily; null without a graphics device. Main thread.
+    // The editor's compressor (App_context::block_compressor); null without a graphics device.
     [[nodiscard]] auto get_block_compressor() -> erhe::graphics::Block_compressor*;
     // The renderer's compile tasks whose programs are not installed yet; a term of get_async_status.
     [[nodiscard]] auto get_pending_program_count() const -> std::size_t;
@@ -300,8 +300,6 @@ private:
     std::unique_ptr<Texture_renderer>                m_renderer;
     std::uint64_t                                    m_woken_program_generation{0};
     std::size_t                                      m_iteration_run_count{0};
-    // Created on the first compress request, like m_renderer.
-    std::unique_ptr<erhe::graphics::Block_compressor> m_block_compressor;
     std::unique_ptr<ax::NodeEditor::EditorContext>   m_node_editor;
     // One-shot "bring this window to the front of its dock tab" request, set by
     // set_node_editor_zoom() so a headless zoom capture actually shows the graph.

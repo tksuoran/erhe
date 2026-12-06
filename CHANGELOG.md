@@ -459,6 +459,10 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
   `get_color_blend()`, `has_color_blend_attachments()` and the `color_blend_attachments` argument of
   `Base_render_pipeline::get_pipeline_for()`; `device.hpp` - `Device_info::independent_blend`
   (`doc/erhe/graphics.md`).
+- `erhe::graphics`: `reduce_rgba8_image()` takes an optional `Block_compressor*` and encodes the mip
+  levels on the GPU with it (`doc/erhe/graphics.md` "Image reduction"); `erhe::gltf`:
+  `Gltf_device_options::block_compressor` and `Gltf_image_residency::block_compressor` pass it to the
+  decode workers.
 - `erhe::gltf`: `Gltf_export_arguments::material_override` with `Gltf_material_override` and
   `Gltf_slot_texture_item` - per material, the channel layout and slot Texture items an export writes in
   place of the material's own (`doc/erhe/gltf.md` "Material overrides"); `ERHE_material` carries

@@ -228,7 +228,14 @@ normal map, PSNR over RGB against the source: ASTC `High` 68.55 dB,
 extent blocks; `Fast` and the CPU encoder write none. Same figures on
 both drivers.
 
-E5 adds the Sponza load times.
+E5, Sponza base scene (`res/editor/assets/sponza/base/NewSponza_Main_glTF_003.gltf`,
+72 images of 4096 x 4096, all reduced to BC7 under the 3072 MiB budget),
+`scripts/scene_load_profile.py` with `open_scene`, windowed Debug
+`build_xcode_vulkan` on MoltenVK, M4 Pro, `ERHE_DETERMINISTIC_CLOCK=1`,
+`ERHE_DEFAULT_LAYOUT=1`, encoded texture cache and editor asset sidecar
+removed before each run: GPU encoder 197.2 s, CPU encoders (compressor
+pointer forced null) 601.9 s, open to idle. Both runs include the Debug
+PNG decode and CPU mip halving of every image (not split out).
 
 ## Decisions
 
@@ -287,7 +294,12 @@ window closes.
 
 ## State
 
-Next step: E5 (design coder, opus), then R4. E4 and E4q are done
+Next step: R4 (reviewer, fable medium), then E6. E5 is done: the
+editor owns one `Block_compressor` (`App_context::block_compressor`),
+which `reduce_rgba8_image()` uses on the glTF decode workers. Open for
+R4 from E5: an OpenXR runtime submits to the graphics queue inside
+`xrEndFrame` without erhe's queue mutex (older than this plan; the
+compressor's submits from decode workers now overlap XR frames). E4 and E4q are done
 (`src/editor/texture_graph/bake_compression.*`, `graph_bake_export.*`;
 smoke test section `compression`, 20 checks on MoltenVK;
 `prepared_asset_verify.py --only-graph-textures`, 21 checks on headless

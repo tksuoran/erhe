@@ -1,6 +1,7 @@
 #include "erhe_graphics/image_encoder.hpp"
 
 #include "erhe_dataformat/dataformat.hpp"
+#include "erhe_graphics/block_compressor.hpp"
 #include "erhe_graphics/graphics_log.hpp"
 #include "erhe_graphics/texture.hpp"
 #include "erhe_profile/profile.hpp"
@@ -192,6 +193,61 @@ private:
     return (format == erhe::dataformat::Format::format_8_vec4_srgb) || (format == erhe::dataformat::Format::format_8_vec4_unorm);
 }
 
+[[nodiscard]] auto has_alpha_below_one(const std::vector<std::uint8_t>& pixels) -> bool
+{
+    for (std::size_t i = 3, end = pixels.size(); i < end; i += 4) {
+        if (pixels[i] != 255) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// The GPU ASTC encoders write no alpha (t0rakka/mango#69), so such sources stay on the CPU.
+[[nodiscard]] auto can_encode_on_gpu(
+    Block_compressor* const           block_compressor,
+    const erhe::dataformat::Format    format,
+    const std::vector<std::uint8_t>&  base_level
+) -> bool
+{
+    if ((block_compressor == nullptr) || !block_compressor->is_available() || !block_compressor->can_encode(format)) {
+        return false;
+    }
+    const bool astc = (format == erhe::dataformat::Format::format_astc_4x4_srgb) || (format == erhe::dataformat::Format::format_astc_4x4_unorm);
+    return !astc || !has_alpha_below_one(base_level);
+}
+
+// Host pixels are encoded as stored codes, so sRGB data reaches the sRGB target unchanged.
+[[nodiscard]] auto encode_level_on_gpu(
+    Block_compressor&                 block_compressor,
+    const std::vector<std::uint8_t>&  pixels,
+    const int                         width,
+    const int                         height,
+    const erhe::dataformat::Format    format,
+    std::vector<std::uint8_t>&        out
+) -> bool
+{
+    const Block_compression_result result = block_compressor.compress(
+        Block_compression_request{
+            .pixels = std::span<const std::uint8_t>{pixels.data(), pixels.size()},
+            .width  = width,
+            .height = height,
+            .format = format,
+            .effort = Block_compression_effort::high
+        }
+    );
+    const std::size_t level_bytes = erhe::dataformat::get_image_level_size_bytes(format, static_cast<std::size_t>(width), static_cast<std::size_t>(height));
+    if ((result.status != Block_compression_status::ready) || (result.format != format) || (result.blocks.size() != level_bytes)) {
+        log_texture->warn(
+            "GPU encode of a {} x {} level to {} failed ({}, {} bytes); the CPU encodes the rest of the chain",
+            width, height, erhe::dataformat::c_str(format), c_str(result.status), result.blocks.size()
+        );
+        return false;
+    }
+    out.insert(out.end(), result.blocks.begin(), result.blocks.end());
+    return true;
+}
+
 } // anonymous namespace
 
 auto is_identity(const Image_reduction& reduction) -> bool
@@ -220,7 +276,8 @@ auto reduce_rgba8_image(
     std::span<const std::uint8_t> source_pixels,
     const Image_reduction&        reduction,
     Image_info&                   out_info,
-    std::vector<std::uint8_t>&    out_pixels
+    std::vector<std::uint8_t>&    out_pixels,
+    Block_compressor* const       block_compressor
 ) -> bool
 {
     ERHE_PROFILE_FUNCTION();
@@ -260,10 +317,8 @@ auto reduce_rgba8_image(
     out_info.format      = get_encoded_format(reduction.encode_format, srgb);
     out_pixels.reserve(get_reduced_byte_count(source_info, reduction));
 
+    bool use_gpu = can_encode_on_gpu(block_compressor, out_info.format, level);
     std::optional<Astc_encoder> astc_encoder;
-    if (reduction.encode_format == Block_encode_format::astc_4x4) {
-        astc_encoder.emplace(srgb);
-    }
     int level_width  = width;
     int level_height = height;
     for (int level_index = 0; level_index < level_count; ++level_index) {
@@ -273,9 +328,20 @@ auto reduce_rgba8_image(
             level_height = std::max(1, level_height / 2);
             std::swap(level, next);
         }
+        if (use_gpu) {
+            use_gpu = encode_level_on_gpu(*block_compressor, level, level_width, level_height, out_info.format, out_pixels);
+            if (use_gpu) {
+                continue;
+            }
+        }
         if (reduction.encode_format == Block_encode_format::bc7) {
             encode_bc7_level(level, level_width, level_height, srgb, out_pixels);
-        } else if (!astc_encoder->encode_level(level, level_width, level_height, out_pixels)) {
+            continue;
+        }
+        if (!astc_encoder.has_value()) {
+            astc_encoder.emplace(srgb);
+        }
+        if (!astc_encoder->encode_level(level, level_width, level_height, out_pixels)) {
             return false;
         }
     }

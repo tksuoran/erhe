@@ -772,13 +772,7 @@ auto Texture_graph_window::get_renderer() -> Texture_renderer*
 
 auto Texture_graph_window::get_block_compressor() -> erhe::graphics::Block_compressor*
 {
-    erhe::utility::Thread_roles::assert_main_thread();
-    if (!m_block_compressor && (m_app_context.graphics_device != nullptr)) {
-        m_block_compressor = std::make_unique<erhe::graphics::Block_compressor>(
-            erhe::graphics::Block_compressor_create_info{.device = *m_app_context.graphics_device}
-        );
-    }
-    return m_block_compressor.get();
+    return m_app_context.block_compressor;
 }
 
 void Texture_graph_window::compress_graph_texture(Graph_texture& graph_texture, Bake_compression_report& report)

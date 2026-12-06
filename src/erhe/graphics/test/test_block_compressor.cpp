@@ -8,6 +8,7 @@
 #include "erhe_graphics/command_buffer.hpp"
 #include "erhe_graphics/device.hpp"
 #include "erhe_graphics/enums.hpp"
+#include "erhe_graphics/image_encoder.hpp"
 #include "erhe_graphics/sampler.hpp"
 #include "erhe_graphics/texture.hpp"
 
@@ -17,6 +18,7 @@
 #include <mango/image/compression.hpp>
 #include <mango/image/surface.hpp>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -508,6 +510,74 @@ TEST_F(Block_compressor_test, invalid_source_and_unsupported_format)
     const Block_compression_result uncompressed = compress_pixels(source, Format::format_8_vec4_unorm, Block_compression_effort::high);
     EXPECT_EQ(uncompressed.status, Block_compression_status::unsupported_format);
     EXPECT_TRUE(uncompressed.blocks.empty());
+}
+
+// reduce_rgba8_image with the compressor: level 0 is the GPU encode of the source, the chain runs down to 1 x 1.
+TEST_F(Block_compressor_test, reduction_encodes_levels_on_the_gpu)
+{
+    if (!m_compressor->is_available()) {
+        GTEST_SKIP() << "no GPU block encoder on this backend";
+    }
+    const std::vector<std::uint8_t> source = make_color_image();
+    for (const Block_encode_format encode_format : {Block_encode_format::bc7, Block_encode_format::astc_4x4}) {
+        const Format format = (encode_format == Block_encode_format::bc7) ? Format::format_bc7_srgb : Format::format_astc_4x4_srgb;
+        ASSERT_TRUE(m_compressor->can_encode(format)) << erhe::dataformat::c_str(format);
+        const Image_info source_info{
+            .width       = c_size,
+            .height      = c_size,
+            .depth       = 1,
+            .level_count = 1,
+            .row_stride  = c_size * 4,
+            .format      = Format::format_8_vec4_srgb
+        };
+        const Image_reduction reduction{.encode_format = encode_format};
+
+        Image_info                gpu_info{};
+        std::vector<std::uint8_t> gpu_chain;
+        ASSERT_TRUE(reduce_rgba8_image(source_info, source, reduction, gpu_info, gpu_chain, m_compressor.get()));
+        EXPECT_EQ(gpu_info.format, format);
+        EXPECT_EQ(gpu_info.level_count, get_texture_level_count(c_size, c_size));
+        EXPECT_EQ(gpu_chain.size(), get_reduced_byte_count(source_info, reduction));
+
+        const Block_compression_result direct = compress_pixels(source, format, Block_compression_effort::high);
+        ASSERT_EQ(direct.status, Block_compression_status::ready) << direct.error;
+        ASSERT_GE(gpu_chain.size(), direct.blocks.size());
+        EXPECT_TRUE(std::equal(direct.blocks.begin(), direct.blocks.end(), gpu_chain.begin())) << erhe::dataformat::c_str(format) << " level 0";
+
+        Image_info                cpu_info{};
+        std::vector<std::uint8_t> cpu_chain;
+        ASSERT_TRUE(reduce_rgba8_image(source_info, source, reduction, cpu_info, cpu_chain));
+        EXPECT_EQ(cpu_info.format, gpu_info.format);
+        EXPECT_EQ(cpu_chain.size(), gpu_chain.size());
+        EXPECT_NE(cpu_chain, gpu_chain) << "the CPU and GPU encoders write the same bytes";
+    }
+}
+
+// ASTC with alpha below one: the GPU encoders write no alpha (t0rakka/mango#69), so the CPU encodes.
+TEST_F(Block_compressor_test, reduction_keeps_astc_with_alpha_on_the_cpu)
+{
+    if (!m_compressor->is_available()) {
+        GTEST_SKIP() << "no GPU block encoder on this backend";
+    }
+    std::vector<std::uint8_t> source = make_color_image();
+    source[3] = 128;
+    const Image_info source_info{
+        .width       = c_size,
+        .height      = c_size,
+        .depth       = 1,
+        .level_count = 1,
+        .row_stride  = c_size * 4,
+        .format      = Format::format_8_vec4_unorm
+    };
+    const Image_reduction reduction{.encode_format = Block_encode_format::astc_4x4};
+    Image_info                with_compressor_info{};
+    std::vector<std::uint8_t> with_compressor;
+    ASSERT_TRUE(reduce_rgba8_image(source_info, source, reduction, with_compressor_info, with_compressor, m_compressor.get()));
+    Image_info                cpu_info{};
+    std::vector<std::uint8_t> cpu_chain;
+    ASSERT_TRUE(reduce_rgba8_image(source_info, source, reduction, cpu_info, cpu_chain));
+    EXPECT_EQ(with_compressor_info.format, Format::format_astc_4x4_unorm);
+    EXPECT_EQ(with_compressor, cpu_chain);
 }
 
 } // namespace erhe::graphics::test

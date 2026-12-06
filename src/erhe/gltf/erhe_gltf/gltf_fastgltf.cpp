@@ -4021,6 +4021,7 @@ public:
         m_data_out.image_residency.block_encode_format         = m_arguments.device_options.block_encode_format;
         m_data_out.image_residency.texture_byte_budget         = m_arguments.device_options.texture_byte_budget;
         m_data_out.image_residency.reduction_cache_directory   = m_arguments.device_options.texture_cache_directory;
+        m_data_out.image_residency.block_compressor            = m_arguments.device_options.block_compressor;
         m_data_out.image_residency.content_hashes              = m_arguments.content_hashes;
         m_data_out.image_residency.decode_executor             = &m_arguments.executor;
         m_data_out.image_residency.parallel_decode             = m_arguments.parallel;
@@ -6979,12 +6980,17 @@ namespace {
 }
 
 // See get_planned_texture_byte_count() for what each kind of image becomes.
-void apply_image_reduction(const erhe::graphics::Image_reduction& reduction, erhe::graphics::Image_info& info, std::vector<std::uint8_t>& pixels)
+void apply_image_reduction(
+    const erhe::graphics::Image_reduction& reduction,
+    erhe::graphics::Block_compressor*      block_compressor,
+    erhe::graphics::Image_info&            info,
+    std::vector<std::uint8_t>&             pixels
+)
 {
     if (is_single_level_rgba8(info)) {
         erhe::graphics::Image_info reduced_info{};
         std::vector<std::uint8_t>  reduced_pixels;
-        if (erhe::graphics::reduce_rgba8_image(info, pixels, reduction, reduced_info, reduced_pixels)) {
+        if (erhe::graphics::reduce_rgba8_image(info, pixels, reduction, reduced_info, reduced_pixels, block_compressor)) {
             info   = reduced_info;
             pixels = std::move(reduced_pixels);
         }
@@ -7031,6 +7037,7 @@ void run_image_decode(
     const erhe::graphics::Transcode_format_preference transcode_format_preference,
     const erhe::graphics::Astc_support              astc_support,
     const erhe::graphics::Image_reduction           reduction,
+    erhe::graphics::Block_compressor* const         block_compressor,
     const std::filesystem::path&                    cache_directory,
     const std::string&                              name,
     const Gltf_content_hash_load                    content_hashes,
@@ -7108,7 +7115,7 @@ void run_image_decode(
         log_gltf->error("Image '{}': decode failed", name);
         pixels = std::vector<std::uint8_t>{};
     } else if (!from_cache && !erhe::graphics::is_identity(reduction)) {
-        apply_image_reduction(reduction, info, pixels);
+        apply_image_reduction(reduction, block_compressor, info, pixels);
         if (use_cache) {
             store_reduced_image(cache_directory, cache_key, info, pixels);
         }
@@ -7506,8 +7513,8 @@ void Gltf_image_residency::schedule_decodes(const std::size_t max_decoded_bytes_
         ++queue->m_running_count;
         erhe::task::spawn(
             *decode_executor,
-            [queue, i, source = decoded.source, linear = decoded.linear, preference = transcode_format_preference, astc = astc_support, reduction = decoded.reduction, cache = reduction_cache_directory, name = decoded.name, hashes = content_hashes, header = decoded.header_malformed ? Gltf_image_header::malformed : Gltf_image_header::unchecked]() {
-                run_image_decode(queue, i, source, linear, preference, astc, reduction, cache, name, hashes, header);
+            [queue, i, source = decoded.source, linear = decoded.linear, preference = transcode_format_preference, astc = astc_support, reduction = decoded.reduction, compressor = block_compressor, cache = reduction_cache_directory, name = decoded.name, hashes = content_hashes, header = decoded.header_malformed ? Gltf_image_header::malformed : Gltf_image_header::unchecked]() {
+                run_image_decode(queue, i, source, linear, preference, astc, reduction, compressor, cache, name, hashes, header);
             }
         );
     }
@@ -7558,7 +7565,7 @@ void Gltf_image_residency::decode_inline(const std::size_t image_index)
     const Gltf_decoded_image& decoded = decoded_images[image_index];
     // Inline decodes run one at a time with nothing else in flight, so the
     // reservation always fits and the task never gives its turn back.
-    run_image_decode(queue, image_index, decoded.source, decoded.linear, transcode_format_preference, astc_support, decoded.reduction, reduction_cache_directory, decoded.name, content_hashes, decoded.header_malformed ? Gltf_image_header::malformed : Gltf_image_header::unchecked);
+    run_image_decode(queue, image_index, decoded.source, decoded.linear, transcode_format_preference, astc_support, decoded.reduction, block_compressor, reduction_cache_directory, decoded.name, content_hashes, decoded.header_malformed ? Gltf_image_header::malformed : Gltf_image_header::unchecked);
     collect_decoded();
 }
 

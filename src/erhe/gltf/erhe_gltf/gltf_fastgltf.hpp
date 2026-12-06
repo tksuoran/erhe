@@ -308,6 +308,7 @@ public:
     std::size_t                                texture_byte_budget{0}; // 0: no budget
     erhe::graphics::Block_encode_format        block_encode_format{erhe::graphics::Block_encode_format::none};
     std::filesystem::path                      reduction_cache_directory; // empty: reduced images are not cached
+    erhe::graphics::Block_compressor*          block_compressor{nullptr}; // null: the CPU encodes; called from decode workers
     Gltf_content_hash_load                     content_hashes{Gltf_content_hash_load::none}; // the decode sets each image source's content hash
 
     // Sets each image's reduction once, before the first decode.
@@ -589,6 +590,8 @@ public:
     erhe::graphics::Block_encode_format block_encode_format{erhe::graphics::Block_encode_format::none};
     std::size_t                         texture_byte_budget{0};
     std::filesystem::path               texture_cache_directory;
+    // Encodes the reduction's levels on the GPU; outlives the load and its decode workers. Null: CPU encoders.
+    erhe::graphics::Block_compressor*   block_compressor{nullptr};
 };
 
 [[nodiscard]] auto query_gltf_device_options(erhe::graphics::Device& graphics_device) -> Gltf_device_options;

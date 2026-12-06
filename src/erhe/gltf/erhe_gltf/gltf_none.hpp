@@ -271,6 +271,7 @@ public:
     erhe::graphics::Block_encode_format block_encode_format{erhe::graphics::Block_encode_format::none};
     std::size_t                         texture_byte_budget{0};
     std::filesystem::path               texture_cache_directory;
+    erhe::graphics::Block_compressor*   block_compressor{nullptr};
 };
 
 [[nodiscard]] auto query_gltf_device_options(erhe::graphics::Device& graphics_device) -> Gltf_device_options;

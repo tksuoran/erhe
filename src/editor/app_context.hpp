@@ -11,6 +11,7 @@
 
 namespace erhe::graphics {
     class Command_buffer;
+    class Block_compressor;
     class Device;
     class Swapchain;
 }
@@ -315,6 +316,8 @@ public:
     // mcp_server_tests fixture this way); Editor::run() reads it.
     bool                                    close_requested       {false};
     erhe::graphics::Device*                 graphics_device       {nullptr};
+    // GPU block encodes: graph bakes (main thread) and glTF load reductions (decode workers).
+    erhe::graphics::Block_compressor*       block_compressor      {nullptr};
     erhe::imgui::Imgui_renderer*            imgui_renderer        {nullptr};
     erhe::imgui::Imgui_windows*             imgui_windows         {nullptr};
     erhe::imgui::Performance_window*        performance_window    {nullptr};

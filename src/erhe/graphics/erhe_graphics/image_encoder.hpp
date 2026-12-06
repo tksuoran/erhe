@@ -8,6 +8,8 @@
 
 namespace erhe::graphics {
 
+class Block_compressor;
+
 // Target of a load-time texture reduction (doc/plans/memory_budget.md).
 enum class Block_encode_format : unsigned int {
     none = 0, // keep RGBA8
@@ -28,12 +30,14 @@ public:
 [[nodiscard]] auto get_reduced_byte_count(const Image_info& source_info, const Image_reduction& reduction) -> std::size_t;
 
 // False unless source_info is a single-level RGBA8 image (doc/plans/memory_budget.md step 6).
+// block_compressor: encodes the levels on the GPU where it can (doc/erhe/graphics.md "Image reduction").
 [[nodiscard]] auto reduce_rgba8_image(
     const Image_info&             source_info,
     std::span<const std::uint8_t> source_pixels,
     const Image_reduction&        reduction,
     Image_info&                   out_info,
-    std::vector<std::uint8_t>&    out_pixels
+    std::vector<std::uint8_t>&    out_pixels,
+    Block_compressor*             block_compressor = nullptr
 ) -> bool;
 
 } // namespace erhe::graphics

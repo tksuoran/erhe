@@ -1385,6 +1385,25 @@ compressor is destroyed before its `Device`. Plan:
 `doc/plans/mango_texture_compression.md`. Tests: `erhe_graphics_gpu_tests`
 `Block_compressor_test.*`.
 
+## Image reduction
+
+`reduce_rgba8_image()` (`erhe_graphics/image_encoder.hpp`) turns a
+single-level RGBA8 image into a downscaled and, with an encode format, block
+encoded mip chain (BC7 or ASTC 4x4, `doc/plans/memory_budget.md` step 6).
+The levels are halved on the CPU (box filter, sRGB averaged in linear
+light). Given a `Block_compressor` that can encode the target format, each
+level is encoded on the GPU from host pixels with the `high` effort, sRGB
+codes going to the sRGB target unchanged; ASTC sources with alpha below one
+stay on the CPU encoders (bc7e ultrafast, astc-encoder fastest), since the
+GPU ASTC encoders write no alpha (t0rakka/mango#69). A failed GPU encode is
+logged and the CPU encodes the rest of the chain. The glTF decode workers
+call it with `Gltf_device_options::block_compressor`, concurrently;
+`compress()` serializes them. The two encoders write different bytes of the
+same format and size, so a cached reduction (`erhe_gltf`
+`image_reduction_cache`) is valid whichever encoder made it. Tests:
+`erhe_graphics_tests` `Image_encoder.*` (CPU), `erhe_graphics_gpu_tests`
+`Block_compressor_test.reduction_*` (GPU).
+
 ## Dependencies
 - **erhe libraries (interface target, public):** `erhe::circular_ring_buffer`, `erhe::dataformat`, `erhe::frame_pacing`, `erhe::item`, `erhe::math`
 - **erhe libraries (backend target):** `erhe::window` (public; the surface and swapchain backends), `erhe::gl` (private, OpenGL backend only)

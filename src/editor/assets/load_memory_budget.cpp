@@ -57,6 +57,7 @@ auto make_gltf_device_options(App_context& context, erhe::graphics::Device& grap
     erhe::gltf::Gltf_device_options options = erhe::gltf::query_gltf_device_options(graphics_device);
     options.texture_byte_budget     = get_remaining_texture_byte_budget(context, graphics_device);
     options.texture_cache_directory = std::filesystem::path{"cache"} / "texture_encode";
+    options.block_compressor        = context.block_compressor;
     return options;
 }
 

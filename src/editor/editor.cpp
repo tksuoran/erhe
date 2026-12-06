@@ -1,6 +1,7 @@
 ﻿#include "editor.hpp"
 
 #include "ai_driver.hpp"
+#include "erhe_graphics/block_compressor.hpp"
 #include "erhe_graphics/shader_monitor.hpp"
 #include "erhe_version/version.hpp"
 #include "erhe_graphics/surface.hpp"
@@ -3089,6 +3090,9 @@ public:
                     "Window output transfer: {}",
                     erhe::graphics::c_str(m_graphics_device->get_surface_output_transfer())
                 );
+                m_block_compressor = std::make_unique<erhe::graphics::Block_compressor>(
+                    erhe::graphics::Block_compressor_create_info{.device = *m_graphics_device}
+                );
             }
 
             // RenderDoc capture is auto-initialized by Device based on Graphics_config
@@ -4749,6 +4753,7 @@ public:
 
         m_app_context.commands                 = m_commands              .get();
         m_app_context.graphics_device          = m_graphics_device       .get();
+        m_app_context.block_compressor         = m_block_compressor      .get();
         m_app_context.imgui_renderer           = m_imgui_renderer        .get();
         m_app_context.imgui_windows            = m_imgui_windows         .get();
         m_app_context.debug_renderer           = m_debug_renderer        .get();
@@ -6079,6 +6084,8 @@ public:
     std::unique_ptr<Viewport_context_menu                  > m_viewport_context_menu;
     std::unique_ptr<erhe::window::Context_window           > m_window;
     std::unique_ptr<erhe::graphics::Device                 > m_graphics_device;
+    // Destroyed before the device, after ~Editor has drained the executors whose decode tasks use it.
+    std::unique_ptr<erhe::graphics::Block_compressor       > m_block_compressor;
     // Frame pacing observer mode (implementation plan step P2.1): the pacer
     // fed by real inputs, enforcing nothing; decisions go to log_frame_pacing.
     erhe::frame_pacing::Frame_pacing_observer                m_frame_pacing_observer;
