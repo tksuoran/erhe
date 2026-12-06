@@ -22,6 +22,7 @@
 #include "operations/library_attach_operation.hpp"
 #include "operations/operation_stack.hpp"
 #include "scene/scene_root.hpp"
+#include "texture_graph/bake_compression.hpp"
 #include "texture_graph/graph_texture.hpp"
 #include "texture_graph/material_maker_import_window.hpp"
 #include "texture_graph/texture_graph.hpp"
@@ -2345,6 +2346,42 @@ auto Mcp_server::action_texture_graph_export_png(const json& args) -> std::strin
         result["nonfinite_texels"] = nonfinite_texels;
     }
     return make_json_content(result).dump();
+}
+
+auto Mcp_server::action_compress_graph_texture(const json& args) -> std::string
+{
+    Texture_graph_window* window = m_context.texture_graph_window;
+    if (window == nullptr) {
+        return make_error_content("Texture graph window not available");
+    }
+    const std::string name       = args.value("graph_texture", "");
+    const std::string scene_name = args.value("scene_name", "");
+    if (name.empty()) {
+        return make_error_content("Missing 'graph_texture'");
+    }
+    const std::shared_ptr<Graph_texture> graph_texture = find_content_library_asset<Graph_texture>(m_context, scene_name, name);
+    if (!graph_texture) {
+        return make_error_content("Graph texture not found: " + name);
+    }
+    // The dispatch runs before this frame's bakes, so every bake it reads was submitted with an earlier frame.
+    Bake_compression_report report{};
+    window->compress_graph_texture(*graph_texture, report);
+    if (!report.error.empty()) {
+        return make_error_content("compress_graph_texture: " + report.error);
+    }
+    json compressed = json::array();
+    for (const Compressed_bake& bake : report.compressed) {
+        compressed.push_back({
+            {"slot",    c_str(bake.slot)},
+            {"format",  erhe::dataformat::c_str(bake.format)},
+            {"texture", bake.texture_name}
+        });
+    }
+    return make_json_content({
+        {"graph_texture", name},
+        {"family",        c_str(report.family)},
+        {"compressed",    compressed}
+    }).dump();
 }
 
 auto Mcp_server::action_texture_graph_export_material(const json& args) -> std::string

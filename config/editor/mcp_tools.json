@@ -13013,6 +13013,26 @@
     "name": "texture_graph_export_material"
   },
   {
+    "description": "Compress the bakes of a Graph Texture's output nodes with the GPU block compressor and bind the compressed textures in their place (doc/editor/graph_texture.md \"Compressed bakes\"). The block format and channel layout of each bake follow the material slot it feeds: base color and emissive BC7 sRGB, normal and metallic-roughness BC5 (X/Y and metallic/roughness in R/G), occlusion BC4; ASTC 4x4 instead where the device does not sample BC. The material's normal map encoding and metallic / roughness / occlusion channels are set to read that layout. The next edit of the graph bakes uncompressed again and restores those settings. A scene load compresses the load's bakes the same way. Result: graph_texture, family (bc / astc_4x4), compressed [{slot, format, texture}]. An error (bakes left uncompressed) when the backend has no GPU block compressor (OpenGL, Metal) or nothing was compressed.",
+    "inputSchema": {
+      "properties": {
+        "graph_texture": {
+          "description": "Name of the Graph Texture asset",
+          "type": "string"
+        },
+        "scene_name": {
+          "description": "Scene whose content library holds the asset (default: search every scene)",
+          "type": "string"
+        }
+      },
+      "required": [
+        "graph_texture"
+      ],
+      "type": "object"
+    },
+    "name": "compress_graph_texture"
+  },
+  {
     "description": "Open a new Geometry Graph window (in addition to the primary one), optionally targeting a named Graph Mesh asset. Multiple windows can target different assets at once (issue #252).",
     "inputSchema": {
       "properties": {

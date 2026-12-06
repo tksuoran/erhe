@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <memory>
 #include <mutex>
+#include <span>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -195,6 +196,22 @@ public:
         const std::vector<erhe::texgen::Sampler_binding>& sampler_decls = {},
         const std::vector<Texture_sample_binding>&        sampler_bindings = {}
     ) -> bool;
+
+    // Level 0 of an uncompressed texture as tightly packed rows, with a
+    // self-contained submit + wait like render_and_read_rgba8(). The writes to
+    // texture must have been submitted (doc/editor/graph_texture.md
+    // "Compressed bakes").
+    [[nodiscard]] auto read_level_0(const erhe::graphics::Texture& texture, std::vector<std::uint8_t>& out_pixels) -> bool;
+
+    // A new single-level sampled texture holding data (tightly packed rows or
+    // blocks), uploaded with a self-contained submit + wait.
+    [[nodiscard]] auto make_texture(
+        erhe::dataformat::Format      format,
+        int                           width,
+        int                           height,
+        std::span<const std::uint8_t> data,
+        const std::string&            name
+    ) -> std::shared_ptr<erhe::graphics::Texture>;
 
     // The compiler's message for a composition whose program failed to build;
     // empty when it built or was never rendered.

@@ -12,6 +12,7 @@
 #include "erhe_item/item.hpp"
 #include "erhe_graphics/texture_reference.hpp"
 
+#include <span>
 #include <string_view>
 #include <vector>
 
@@ -67,6 +68,14 @@ public:
     // record was built from.
     void notify_referenced_texture_changed();
 
+    // The holders registered through add_user() (the bound material slots).
+    [[nodiscard]] auto get_users() const -> std::span<erhe::graphics::Texture_reference_user* const>;
+
+    // Scene load: the next bake of this graph is compressed (doc/editor/graph_texture.md "Compressed bakes").
+    void request_compression_after_next_bake();
+    // True once per request; the bake site that consumes it compresses.
+    [[nodiscard]] auto take_compression_request() -> bool;
+
     // Saved with the graph JSON; shown by the texture graph window and written beside an exported material.
     [[nodiscard]] auto get_attribution() const -> const Graph_attribution&;
     void set_attribution(const Graph_attribution& attribution);
@@ -78,6 +87,7 @@ public:
 
 private:
     std::vector<erhe::graphics::Texture_reference_user*> m_users;
+    bool                                                 m_compress_after_next_bake{false};
     Graph_attribution                                    m_attribution;
     Embedded_descriptor_table                            m_embedded_descriptors;
 };

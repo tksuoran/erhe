@@ -3080,6 +3080,13 @@ auto Mcp_server::query_material_details(const json& args) -> std::string
                     entry["graph_texture_id"]   = nullptr;
                     entry["graph_texture_name"] = nullptr;
                 }
+                // The texture the reference resolves to now (a Graph_texture: its current bake).
+                const erhe::graphics::Texture* resolved = s.texture_reference ? s.texture_reference->get_referenced_texture() : nullptr;
+                if (resolved != nullptr) {
+                    entry["texture_format"] = erhe::dataformat::c_str(resolved->get_pixelformat());
+                } else {
+                    entry["texture_format"] = nullptr;
+                }
                 return entry;
             };
             json result = {
@@ -3094,6 +3101,10 @@ auto Mcp_server::query_material_details(const json& args) -> std::string
                 {"ior",                        d.ior},
                 {"transmission",               d.transmission},
                 {"normal_texture_scale",       d.normal_texture_scale},
+                {"normalmap_encoding",         erhe::primitive::c_str(d.normalmap_encoding)},
+                {"metallic_channel",           texture_channel_name(d.metallic_channel)},
+                {"roughness_channel",          texture_channel_name(d.roughness_channel)},
+                {"occlusion_channel",          texture_channel_name(d.occlusion_channel)},
                 {"occlusion_texture_strength", d.occlusion_texture_strength},
                 {"bxdf_model",
                     (d.bxdf_model == erhe::primitive::Bxdf_model::unlit)                    ? "unlit" :

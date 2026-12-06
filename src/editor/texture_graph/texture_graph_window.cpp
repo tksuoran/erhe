@@ -3,6 +3,7 @@
 #endif
 
 #include "texture_graph/texture_graph_window.hpp"
+#include "texture_graph/bake_compression.hpp"
 #include "texture_graph/embedded_descriptor.hpp"
 #include "texture_graph/graph_texture.hpp"
 #include "texture_graph/graph_texture_serialization.hpp"
@@ -15,7 +16,9 @@
 #include "texture_graph/nodes/texture_descriptor_node.hpp"
 #include "texture_graph/nodes/texture_group_node.hpp"
 #include "texture_graph/nodes/texture_iterate_node.hpp"
+#include "texture_graph/nodes/texture_material_output_node.hpp"
 #include "texture_graph/nodes/texture_node_descriptors.hpp"
+#include "texture_graph/nodes/texture_output_node.hpp"
 
 #include "app_context.hpp"
 #include "app_message_bus.hpp"
@@ -34,8 +37,10 @@
 #include "erhe_graph/pin.hpp"
 #include "erhe_imgui/imgui_node_editor.h"
 #include "erhe_imgui/imgui_windows.hpp"
+#include "erhe_graphics/block_compressor.hpp"
 #include "erhe_graphics/command_buffer.hpp"
 #include "erhe_profile/profile.hpp"
+#include "erhe_utility/thread_roles.hpp"
 #include "erhe_texgen/node_descriptor.hpp"
 #include "erhe_window/window.hpp"
 
@@ -250,6 +255,7 @@ void Texture_graph_window::evaluate_and_render(Graph_texture& graph_texture, con
     // Render in topological order (the graph is sorted by evaluate_if_dirty()),
     // so a buffer node renders its texture before any downstream consumer that
     // samples it - including a buffer feeding another buffer.
+    bool rendered = false;
     for (erhe::graph::Node* graph_node : graph_texture.graph().get_nodes()) {
         Texture_graph_node* node = dynamic_cast<Texture_graph_node*>(graph_node);
         // preview_render_pending: composition changed, or (display-scaled
@@ -262,7 +268,27 @@ void Texture_graph_window::evaluate_and_render(Graph_texture& graph_texture, con
             if (m_renderer->get_deferred_render_count() != deferred_before) {
                 node->mark_program_wait();
             }
+            rendered = true;
         }
+    }
+
+    // The bake a scene load triggers is compressed once its frame is submitted:
+    // the queue runs at the start of the next frame.
+    if (rendered && graph_texture.take_compression_request() && (m_app_context.imgui_windows != nullptr)) {
+        const std::weak_ptr<Graph_texture> weak_graph_texture = std::dynamic_pointer_cast<Graph_texture>(graph_texture.shared_from_this());
+        m_app_context.imgui_windows->queue(
+            [this, weak_graph_texture]() {
+                const std::shared_ptr<Graph_texture> target = weak_graph_texture.lock();
+                if (!target || !m_app_context.app_scenes->is_host_registered(target->get_item_host())) {
+                    return; // removed or its scene closed since the bake
+                }
+                Bake_compression_report report{};
+                compress_graph_texture(*target, report);
+                if (!report.error.empty()) {
+                    log_textures->info("Texture graph compression after load: '{}': {}", target->get_name(), report.error);
+                }
+            }
+        );
     }
 }
 
@@ -742,6 +768,47 @@ auto Texture_graph_window::get_renderer() -> Texture_renderer*
         m_renderer = std::make_unique<Texture_renderer>(*m_app_context.graphics_device, m_app_context.foreground_executor);
     }
     return m_renderer.get();
+}
+
+void Texture_graph_window::compress_graph_texture(Graph_texture& graph_texture, Bake_compression_report& report)
+{
+    erhe::utility::Thread_roles::assert_main_thread();
+    Texture_renderer* renderer = get_renderer();
+    if (renderer == nullptr) {
+        report.error = "no graphics device";
+        return;
+    }
+    if (!m_block_compressor) {
+        m_block_compressor = std::make_unique<erhe::graphics::Block_compressor>(
+            erhe::graphics::Block_compressor_create_info{.device = *m_app_context.graphics_device}
+        );
+    }
+    if (!m_block_compressor->is_available()) {
+        report.error = "the GPU block compressor is unavailable on this graphics backend; the bakes stay uncompressed";
+        return;
+    }
+    const std::optional<Block_family> family = get_block_family(*m_app_context.graphics_device);
+    if (!family.has_value()) {
+        report.error = "the device samples neither the BC nor the ASTC 4x4 formats of the bake policy; the bakes stay uncompressed";
+        return;
+    }
+    report.family = family.value();
+
+    Bake_compressor compressor{*renderer, *m_block_compressor, family.value(), report};
+    for (const std::shared_ptr<Texture_graph_node>& node : graph_texture.nodes()) {
+        if (Texture_output_node* output = dynamic_cast<Texture_output_node*>(node.get()); output != nullptr) {
+            output->compress(compressor);
+        } else if (Texture_material_output_node* material_output = dynamic_cast<Texture_material_output_node*>(node.get()); material_output != nullptr) {
+            material_output->compress(compressor);
+        }
+    }
+    if (report.compressed.empty()) {
+        report.error = "no bake was compressed (no output node has a bake bound to a material slot, or every encode failed; see the log)";
+    }
+    log_textures->info(
+        "Texture graph compression: '{}' {} bake(s) compressed ({})",
+        graph_texture.get_name(), report.compressed.size(), c_str(report.family)
+    );
 }
 
 void Texture_graph_window::reseed_all()

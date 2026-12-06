@@ -1,10 +1,12 @@
 #pragma once
 
 #include "assets/asset_reference.hpp"
+#include "texture_graph/bake_compression.hpp"
 #include "texture_graph/texture_graph_node.hpp"
 
 #include <memory>
 #include <string>
+#include <vector>
 
 namespace erhe::graphics  { class Sampler; class Texture; }
 namespace erhe::primitive { class Material; }
@@ -48,10 +50,15 @@ public:
     // never display-scaled.
     [[nodiscard]] auto uses_display_scaled_preview() const -> bool override { return false; }
 
-    // The most recently baked output texture (what is registered in the content
-    // library), or nullptr when nothing has been baked yet. Used by the owning
-    // Graph_texture asset to expose the graph's output as a Texture_reference.
+    // The compressed bake when there is one, else the most recently baked output
+    // texture (what is registered in the content library), or nullptr when
+    // nothing has been baked yet. Used by the owning Graph_texture asset to
+    // expose the graph's output as a Texture_reference.
     [[nodiscard]] auto get_baked_texture() const -> const erhe::graphics::Texture*;
+
+    // Replaces the bake with a block-compressed copy in the layout of the material
+    // slots bound to the owning Graph_texture (doc/editor/graph_texture.md "Compressed bakes").
+    void compress(Bake_compressor& compressor);
 
 private:
     // Index (0..3) of the connected input pin to bake, preferring the highest
@@ -60,6 +67,8 @@ private:
     void register_texture();
     void unregister_texture();
     void notify_referenced_texture_changed();
+    // Back to the uncompressed bake, with the bound materials' layout settings restored.
+    void drop_compression();
     void assign_to_material();
     // The scene whose content library receives the baked texture: the stored
     // selection when set and still registered, else re-resolved through the
@@ -80,6 +89,8 @@ private:
     std::weak_ptr<Scene_root>                  m_scene_root;
     Asset_reference                            m_material_reference;
     std::shared_ptr<erhe::graphics::Texture>   m_registered_texture; // what is currently in the content library
+    std::shared_ptr<erhe::graphics::Texture>   m_compressed_texture; // also in the content library while set
+    std::vector<Material_layout_snapshot>      m_layout_snapshots;   // one per material bound when compressed
     std::string                                m_texture_name{"Texture Graph"};
     int                                        m_size_index{2};      // 0:256 1:512 2:1024 3:2048
     bool                                       m_assign_to_material{false};

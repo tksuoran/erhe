@@ -781,6 +781,7 @@ private:
     auto query_texture_graph_list_node_types  (const nlohmann::json& args) -> std::string;
     auto action_texture_graph_export_png      (const nlohmann::json& args) -> std::string;
     auto action_texture_graph_export_material (const nlohmann::json& args) -> std::string;
+    auto action_compress_graph_texture        (const nlohmann::json& args) -> std::string;
     auto action_texture_graph_select_nodes    (const nlohmann::json& args) -> std::string;
     auto action_texture_graph_clipboard       (const nlohmann::json& args) -> std::string;
     auto action_texture_graph_set_node_layout (const nlohmann::json& args) -> std::string;

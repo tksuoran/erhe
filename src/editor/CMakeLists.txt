@@ -895,6 +895,8 @@ erhe_target_sources_grouped(
     scene/viewport_scene_view.hpp
     scene/viewport_scene_views.cpp
     scene/viewport_scene_views.hpp
+    texture_graph/bake_compression.cpp
+    texture_graph/bake_compression.hpp
     texture_graph/graph_attribution.hpp
     texture_graph/graph_texture.cpp
     texture_graph/graph_texture.hpp

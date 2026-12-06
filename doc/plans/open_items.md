@@ -142,7 +142,7 @@ waits for the user's HDR decisions.
     preview: phases 1 - 8 built (8b is `doc/plans/geometry_graph/nanovdb_preview.md`);
     phase 9 (material ids) is future work (`doc/plans/geometry_graph/sdf3d.md` "Execution").
 36. mango as an external dependency and GPU texture compression: phase M
-    and E1 - E3 are done on worktree branch `worktree-mango`; next is E4
+    and E1 - E4 are done on worktree branch `worktree-mango`; next is E4q
     (`doc/plans/mango_texture_compression.md` "State").
 
 ## MoltenVK retirement

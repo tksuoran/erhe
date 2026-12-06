@@ -28,6 +28,9 @@ namespace erhe::graph {
     class Graph;
     class Pin;
 }
+namespace erhe::graphics {
+    class Block_compressor;
+}
 namespace erhe::imgui {
     class Imgui_renderer;
     class Imgui_windows;
@@ -39,6 +42,7 @@ namespace ax::NodeEditor {
 namespace editor {
 
 class App_context;
+class Bake_compression_report;
 class Graph_texture;
 class Texture_graph_node;
 
@@ -144,6 +148,12 @@ public:
     // during construction). Returns nullptr only when no graphics device exists.
     // Used by the in-editor MCP server's texture_graph_export_png tool.
     [[nodiscard]] auto get_renderer() -> Texture_renderer*;
+
+    // Replaces the bakes of graph_texture's output nodes with block-compressed
+    // copies (doc/editor/graph_texture.md "Compressed bakes"). Main thread, where
+    // the frames that recorded the bakes were submitted: the MCP dispatch or an
+    // Imgui_windows queue entry. report.error is set when nothing could be compressed.
+    void compress_graph_texture(Graph_texture& graph_texture, Bake_compression_report& report);
 
     // The renderer's compile tasks whose programs are not installed yet; a term of get_async_status.
     [[nodiscard]] auto get_pending_program_count() const -> std::size_t;
@@ -288,6 +298,8 @@ private:
     std::unique_ptr<Texture_renderer>                m_renderer;
     std::uint64_t                                    m_woken_program_generation{0};
     std::size_t                                      m_iteration_run_count{0};
+    // Created on the first compress request, like m_renderer.
+    std::unique_ptr<erhe::graphics::Block_compressor> m_block_compressor;
     std::unique_ptr<ax::NodeEditor::EditorContext>   m_node_editor;
     // One-shot "bring this window to the front of its dock tab" request, set by
     // set_node_editor_zoom() so a headless zoom capture actually shows the graph.

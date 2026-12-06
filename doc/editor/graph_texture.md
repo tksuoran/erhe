@@ -104,6 +104,64 @@ construction.
 The graph undo operations and the graph (de)serialization operate on a
 `Graph_texture`, with the window supplying only the canvas positions.
 
+## Compressed bakes
+
+A bake is block-compressed on two events, and on no other:
+
+- the bake a scene load triggers: the glTF and USD loaders call
+  `Graph_texture::request_compression_after_next_bake()` on every loaded
+  asset, and `Texture_graph_window::evaluate_and_render()` consumes the
+  request after that graph's first bake;
+- the compress command: the editor command `texture_graph.compress` (menu
+  Edit > Compress Graph Texture) on the selected `Graph_texture`, and the MCP
+  tool `compress_graph_texture`.
+
+Every other bake - every edit - is uncompressed: each output node's
+`render_products()` first drops its compressed textures, binds the
+uncompressed bakes again and restores the material settings the compression
+changed.
+
+`Texture_graph_window::compress_graph_texture()` runs the compression. It
+reads each bake back to host pixels (`Texture_renderer::read_level_0()`, a
+self-contained submit and wait), so it runs where the frames that recorded
+the bakes were submitted: the MCP dispatch, which precedes the frame's bakes,
+and an `Imgui_windows::queue()` entry, which runs at the start of the next
+frame (the load request and the menu command queue one). The pixels go to
+`erhe::graphics::Block_compressor` as host pixels, never as a texture source:
+the bake is UNORM while the color slots compress to sRGB, and the two channel
+layouts are rearranged on the host. Each compressed level is uploaded into a
+new single-level texture.
+
+The slot a bake feeds decides its format and layout through
+`get_bake_slot_policy()` (`texture_graph/bake_compression.hpp`), the one place
+that names block formats (decision D2 of
+`doc/plans/mango_texture_compression.md`). The family is BC where the device
+samples every BC format of the policy, else ASTC 4x4:
+
+| Slot | BC | ASTC | Layout | Material setting |
+|---|---|---|---|---|
+| Base color, emissive | BC7 sRGB | ASTC 4x4 sRGB | RGB + alpha, the linear bake values stored as their sRGB codes | - |
+| Normal | BC5 | ASTC 4x4 | X in R, Y in G, B zero | normal map encoding two channel RG, handedness kept |
+| Metallic-roughness | BC5 | ASTC 4x4 | metallic in R, roughness in G, B zero | metallic channel R, roughness channel G |
+| Occlusion | BC4 | ASTC 4x4 | occlusion in R, G and B | occlusion channel R |
+
+The two channel sources are read from the channels the material reads before
+the change (the Material output node's ORM bake: roughness G, metallic B,
+occlusion R). An ASTC target whose source has alpha below one is encoded on
+the CPU (`reduce_rgba8_image`), since the GPU ASTC encoders write no alpha.
+
+- The Material output node compresses each of its bakes that its assigned
+  material's slot holds, and binds the compressed texture into that slot.
+- The Output node compresses its bake for the kind of material slot bound to
+  its `Graph_texture` (base color when none is bound) and exposes it through
+  `get_referenced_texture()`, announced with
+  `notify_referenced_texture_changed()`. A graph bound to slots of different
+  kinds, or to materials that read different channels, stays uncompressed.
+- A compressed texture is a content-library texture without
+  `Item_flags::show_in_ui`, like the bake it replaces.
+- Off Vulkan the compressor is unavailable: the command reports so, and the
+  bakes stay uncompressed.
+
 ## Persistence
 
 Materials round-trip through the companion glTF of a scene bundle, and glTF
@@ -124,7 +182,9 @@ stored in the texture-graph JSON format.
 - `scripts/texture_graph_smoke_test.py` creates and selects a named
   `Graph_texture` per section and threads that selector through its mutation
   and query helpers, and it covers material binding and the save/reload round
-  trip.
+  trip. Its `compression` section checks the compressed formats and material
+  settings after `compress_graph_texture` and after a load, the render
+  against the uncompressed one, and the uncompressed state after an edit.
 - End-to-end over the in-editor MCP server on the headless Vulkan build: create
   a graph texture, edit it, bind a material slot, confirm the mesh renders the
   graph output (`capture_screenshot`), edit the graph again and see the render
@@ -138,4 +198,4 @@ stored in the texture-graph JSON format.
   shared `Texture_renderer`; both run whether or not the window is open and
   belong in a dedicated non-window part.
 - [plans/mango_texture_compression.md](../plans/mango_texture_compression.md) -
-  block compression of the baked output when a scene loads (step E4).
+  the Quest prepared assets store the bakes ASTC compressed (step E4q).

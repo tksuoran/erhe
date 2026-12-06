@@ -1647,6 +1647,7 @@ void resolve_usd_node_graphs(
                     node.set_owning_graph_texture(owner);
                 }
             );
+            graph_texture->request_compression_after_next_bake(); // doc/editor/graph_texture.md "Compressed bakes"
             texture_graphs_by_path[record.stage_path] = graph_texture;
             asset     = graph_texture;
             item_type = "graph_texture";

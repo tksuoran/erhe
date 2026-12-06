@@ -251,6 +251,17 @@ private:
     Make_mesh_config m_make_mesh_config{};
 };
 
+// Compresses the bakes of the selected Graph_texture (doc/editor/graph_texture.md "Compressed bakes").
+class Compress_graph_texture_command : public erhe::commands::Command
+{
+public:
+    Compress_graph_texture_command(erhe::commands::Commands& commands, App_context& context);
+    auto try_call() -> bool override;
+
+private:
+    App_context& m_context;
+};
+
 class Scene_commands
 {
 public:
@@ -393,6 +404,7 @@ private:
     Add_curved_shapes_command       m_add_curved_shapes_command;
     Add_chain_command               m_add_chain_command;
     Add_toruses_command             m_add_toruses_command;
+    Compress_graph_texture_command  m_compress_graph_texture_command;
 
     Bone_pose                       m_pose_buffer;
 

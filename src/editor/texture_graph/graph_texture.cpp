@@ -59,6 +59,23 @@ void Graph_texture::notify_referenced_texture_changed()
     }
 }
 
+auto Graph_texture::get_users() const -> std::span<erhe::graphics::Texture_reference_user* const>
+{
+    return std::span<erhe::graphics::Texture_reference_user* const>{m_users.data(), m_users.size()};
+}
+
+void Graph_texture::request_compression_after_next_bake()
+{
+    m_compress_after_next_bake = true;
+}
+
+auto Graph_texture::take_compression_request() -> bool
+{
+    const bool requested = m_compress_after_next_bake;
+    m_compress_after_next_bake = false;
+    return requested;
+}
+
 auto Graph_texture::get_attribution() const -> const Graph_attribution&
 {
     return m_attribution;

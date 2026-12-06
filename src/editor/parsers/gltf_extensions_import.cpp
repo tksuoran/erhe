@@ -519,6 +519,7 @@ void import_node_graphs(
             if (!read_graph_texture_graph(*graph_texture, entry["graph"], context)) {
                 log_parsers->warn("glTF editor state: Graph Texture '{}' graph failed to load", name);
             }
+            graph_texture->request_compression_after_next_bake(); // doc/editor/graph_texture.md "Compressed bakes"
             graph_textures.push_back(graph_texture);
             operations.push_back(
                 make_library_attach_operation(

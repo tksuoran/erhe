@@ -37,6 +37,7 @@
 #include "scene/scene_root.hpp"
 #include "scene/viewport_scene_view.hpp"
 #include "scene/viewport_scene_views.hpp"
+#include "texture_graph/bake_compression.hpp"
 #include "texture_graph/graph_texture.hpp"
 #include "texture_graph/texture_graph_window.hpp"
 #include "tools/selection_tool.hpp"
@@ -48,6 +49,7 @@
 #include "erhe_graphics/device.hpp"
 #include "erhe_graphics/render_command_encoder.hpp"
 #include "erhe_graphics/render_pass.hpp"
+#include "erhe_imgui/imgui_windows.hpp"
 #include "erhe_math/math_util.hpp"
 #include "erhe_physics/collision_filter.hpp"
 #include "erhe_physics/icollision_shape.hpp"
@@ -354,6 +356,37 @@ void Add_toruses_command::apply_args(const Make_mesh_args& args)
     m_make_mesh_config.detail         = args.detail;
     m_make_mesh_config.mass_scale     = args.mass_scale;
 }
+
+Compress_graph_texture_command::Compress_graph_texture_command(erhe::commands::Commands& commands, App_context& context)
+    : Command  {commands, "texture_graph.compress"}
+    , m_context{context}
+{
+}
+
+auto Compress_graph_texture_command::try_call() -> bool
+{
+    const std::shared_ptr<Graph_texture> graph_texture = m_context.selection->get_last_selected<Graph_texture>();
+    if (!graph_texture || (m_context.texture_graph_window == nullptr) || (m_context.imgui_windows == nullptr)) {
+        log_textures->warn("Compress Graph Texture: select a Graph Texture first");
+        return false;
+    }
+    // Encoding records GPU work, which a menu (ImGui iteration) defers to the next frame start.
+    const std::weak_ptr<Graph_texture> weak_graph_texture = graph_texture;
+    m_context.imgui_windows->queue(
+        [this, weak_graph_texture]() {
+            const std::shared_ptr<Graph_texture> target = weak_graph_texture.lock();
+            if (!target || !m_context.app_scenes->is_host_registered(target->get_item_host())) {
+                return;
+            }
+            Bake_compression_report report{};
+            m_context.texture_graph_window->compress_graph_texture(*target, report);
+            if (!report.error.empty()) {
+                log_textures->warn("Compress Graph Texture '{}': {}", target->get_name(), report.error);
+            }
+        }
+    );
+    return true;
+}
 #pragma endregion Command
 
 Scene_commands::Scene_commands(erhe::commands::Commands& commands, App_context& context, App_message_bus& app_message_bus)
@@ -374,6 +407,7 @@ Scene_commands::Scene_commands(erhe::commands::Commands& commands, App_context& 
     , m_add_curved_shapes_command      {commands, context}
     , m_add_chain_command              {commands, context}
     , m_add_toruses_command            {commands, context}
+    , m_compress_graph_texture_command {commands, context}
 {
     commands.register_command   (&m_create_new_scene_command);
     commands.register_command   (&m_create_new_camera_command);
@@ -391,6 +425,7 @@ Scene_commands::Scene_commands(erhe::commands::Commands& commands, App_context& 
     commands.register_command   (&m_add_curved_shapes_command);
     commands.register_command   (&m_add_chain_command);
     commands.register_command   (&m_add_toruses_command);
+    commands.register_command   (&m_compress_graph_texture_command);
     commands.bind_command_to_key(&m_create_new_xform_command,        erhe::window::Key_f3);
     commands.bind_command_to_key(&m_create_new_light_command,        erhe::window::Key_f4);
     commands.bind_command_to_key(&m_create_new_rendertarget_command, erhe::window::Key_f5);
@@ -402,6 +437,7 @@ Scene_commands::Scene_commands(erhe::commands::Commands& commands, App_context& 
     commands.bind_command_to_menu(&m_create_new_light_command,        "Create.Light");
     commands.bind_command_to_menu(&m_create_new_rendertarget_command, "Create.Rendertarget");
     commands.bind_command_to_menu(&m_create_new_joint_command,        "Create.Joint");
+    commands.bind_command_to_menu(&m_compress_graph_texture_command,  "Edit.Compress Graph Texture");
 
     m_create_scene_subscription = app_message_bus.create_scene.subscribe(
         [this](Create_scene_message&) {

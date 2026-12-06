@@ -30,6 +30,7 @@ get_texture_graph after a mutation reads settled state with no async barrier.
 import argparse
 import json
 import math
+import os
 import pathlib
 import struct
 import sys
@@ -3385,6 +3386,213 @@ def section_generic_arity():
     call("set_texture_graph_target", {"graph_texture": graph_name, "scene_name": scene_name})
 
 
+# The block format of each material slot per block family: decision D2 of
+# doc/plans/mango_texture_compression.md (doc/editor/graph_texture.md "Compressed bakes").
+COMPRESSION_POLICY = {
+    "bc": {
+        "base_color": "format_bc7_srgb", "emissive": "format_bc7_srgb", "normal": "format_bc5_unorm",
+        "metallic_roughness": "format_bc5_unorm", "occlusion": "format_bc4_unorm",
+    },
+    "astc_4x4": {
+        "base_color": "format_astc_4x4_srgb", "emissive": "format_astc_4x4_srgb", "normal": "format_astc_4x4_unorm",
+        "metallic_roughness": "format_astc_4x4_unorm", "occlusion": "format_astc_4x4_unorm",
+    },
+}
+UNCOMPRESSED_FORMAT = "format_8_vec4_unorm"
+# Mean absolute RGB difference (0..255) a compressed render may have against the uncompressed one.
+COMPRESSION_RENDER_THRESHOLD = 3.0
+
+
+def wait_until(probe, timeout_s=60.0):
+    """Loop on probe() -> (done, value), one editor frame per attempt, until done or timeout."""
+    deadline = time.monotonic() + timeout_s
+    done, value = probe()
+    while not done and time.monotonic() < deadline:
+        call("wait_frames", {"frames": 1})
+        done, value = probe()
+    return done, value
+
+
+def mesh_used_material(scene_name):
+    """(material name, mesh node name) of a material a mesh of the scene uses; ("", "") when none."""
+    for node in call("get_scene_nodes", {"scene_name": scene_name}).get("nodes", []):
+        if node.get("type") != "Mesh":
+            continue
+        details = call("get_node_details", {"scene_name": scene_name, "node_name": node["name"]})
+        for name in (details.get("mesh") or {}).get("materials", []):
+            if name and name != "(none)":
+                return name, node["name"]
+    return "", ""
+
+
+def mean_abs_rgb_difference(path_a, path_b):
+    wa, ha, ca, buf_a = decode_png(pathlib.Path(path_a))
+    wb, hb, cb, buf_b = decode_png(pathlib.Path(path_b))
+    if (wa, ha) != (wb, hb):
+        return None
+    total = 0
+    for y in range(ha):
+        for x in range(wa):
+            pa = pixel(wa, ca, buf_a, x, y)
+            pb = pixel(wb, cb, buf_b, x, y)
+            total += abs(pa[0] - pb[0]) + abs(pa[1] - pb[1]) + abs(pa[2] - pb[2])
+    return total / float(wa * ha * 3)
+
+
+def section_compression():
+    """Bake compression (doc/editor/graph_texture.md "Compressed bakes"): compress_graph_texture and
+    a scene load bind block-compressed bakes in the policy's formats with the material's normal map
+    encoding and channels set for them, the render matches the uncompressed one within a threshold,
+    and the next edit bakes uncompressed again with the material's settings restored."""
+    S = "compression"
+    TMP_DIR.mkdir(parents=True, exist_ok=True)
+    scene_name = _get_scene_name()
+    suffix = os.getpid()  # names unique to this run: scenes of earlier loads keep theirs
+
+    def open_scenes():
+        return [s.get("name") for s in call("list_scenes").get("scenes", [])]
+
+    original_material_name, mesh_node = mesh_used_material(scene_name)
+    check(S, "a mesh-used material exists", bool(original_material_name), original_material_name)
+    if not original_material_name:
+        return
+    # A material key resolves to the first scene that names it, and scenes earlier sections
+    # loaded (also closed ones the asset manager pins) carry copies of this scene's materials.
+    material_name = f"Compression Smoke Material {suffix}"
+    material_id = call("get_material_details", {"scene_name": scene_name, "material_name": original_material_name}).get("id")
+    mutate("set_item_property", {"item_id": material_id, "property": "name", "value": material_name})
+    renamed, _ = wait_until(lambda: (any(m.get("name") == material_name for m in call("get_scene_materials", {"scene_name": scene_name}).get("materials", [])), None))
+    check(S, "the material takes a name unique to this run", renamed, material_name)
+    if not renamed:
+        return
+    # Frame the mesh so its textured surface fills most of the image.
+    aabb = call("get_node_details", {"scene_name": scene_name, "node_name": mesh_node}).get("subtree_world_aabb") or {}
+    low  = aabb.get("min", [-0.5, -0.5, -0.5])
+    high = aabb.get("max", [0.5, 0.5, 0.5])
+    center = [(low[i] + high[i]) * 0.5 for i in range(3)]
+    extent = max(high[i] - low[i] for i in range(3))
+    camera = {"eye": [center[0] + 0.6 * extent, center[1] + 0.5 * extent, center[2] + 1.0 * extent], "target": center, "fov_y_degrees": 50}
+
+    graph_name = f"Compression Smoke {suffix}"
+    mutate("create_graph_texture", {"name": graph_name, "scene_name": scene_name})
+    mat = add_node("material_output")["id"]
+    perlin = add_node("perlin")["id"]
+    colorize = add_node("colorize")["id"]
+    set_param(colorize, {"gradient": {"interpolation": 1, "stops": [
+        {"pos": 0.0, "color": [0.1, 0.2, 0.5, 1.0]},
+        {"pos": 1.0, "color": [0.9, 0.6, 0.2, 1.0]}]}})
+    connect(perlin, 0, colorize, 0)
+    connect(colorize, 0, mat, 0)          # albedo
+    connect(add_node("shape")["id"], 0, mat, 4)    # roughness
+    connect(add_node("bricks")["id"], 0, mat, 2)   # metallic
+    connect(add_node("voronoi")["id"], 0, mat, 8)  # occlusion
+    perlin2 = add_node("perlin")["id"]
+    nmap = add_node("normal_map")["id"]
+    connect(perlin2, 0, nmap, 0)
+    connect(nmap, 0, mat, 6)              # normal
+    material_parameters = {"name": "Compression Mat", "size": 256, "assign": True, "material": material_name}
+    set_param(mat, material_parameters)
+
+    slots = ("base_color", "normal", "metallic_roughness", "occlusion")
+
+    def details(scene):
+        return call("get_material_details", {"scene_name": scene, "material_name": material_name})
+
+    def formats(scene):
+        samplers = details(scene).get("texture_samplers", {})
+        return {slot: samplers.get(slot, {}).get("texture_format") for slot in slots}
+
+    def wait_formats(scene, expected):
+        return wait_until(lambda: (lambda f: (f == expected, f))(formats(scene)))
+
+    def bound_names(scene):
+        samplers = details(scene).get("texture_samplers", {})
+        return {slot: samplers.get(slot, {}).get("texture_name") for slot in slots}
+
+    # This graph's bakes, not those of another graph bound to the same material earlier.
+    own_bakes = {"base_color": "Compression Mat Albedo", "normal": "Compression Mat Normal",
+                 "metallic_roughness": "Compression Mat ORM", "occlusion": "Compression Mat ORM"}
+    ok, seen = wait_until(lambda: (lambda n: (n == own_bakes, n))(bound_names(scene_name)))
+    check(S, "the material slots hold this graph's bakes", ok, f"names={seen}")
+    uncompressed = {slot: UNCOMPRESSED_FORMAT for slot in slots}
+    ok, seen = wait_formats(scene_name, uncompressed)
+    check(S, "edit bakes are uncompressed", ok, f"formats={seen}")
+    before = details(scene_name)
+    layout_keys = ("normalmap_encoding", "metallic_channel", "roughness_channel", "occlusion_channel")
+    original_layout = {key: before.get(key) for key in layout_keys}
+
+    def render(scene, name):
+        path = TMP_DIR / f"compression_{name}.png"
+        call("render_scene_image", {"scene": scene, "camera": camera, "width": 256, "height": 256, "path": str(path)})
+        return path
+
+    def check_render(name, reference, image):
+        difference = mean_abs_rgb_difference(reference, image)
+        check(S, f"{name}: render matches the uncompressed render", (difference is not None) and (difference <= COMPRESSION_RENDER_THRESHOLD),
+              f"mean abs difference={difference} threshold={COMPRESSION_RENDER_THRESHOLD}")
+        print(f"  {name}: mean abs RGB difference {difference}")
+
+    def check_compressed(name, scene, family):
+        expected = {slot: COMPRESSION_POLICY.get(family, {}).get(slot) for slot in slots}
+        ok, seen = wait_formats(scene, expected)
+        check(S, f"{name}: each slot has the policy's block format", ok, f"family={family} formats={seen} expected={expected}")
+        d = details(scene)
+        check(S, f"{name}: normal map encoding reads X/Y from R/G", "(RG)" in str(d.get("normalmap_encoding")), str(d.get("normalmap_encoding")))
+        check(S, f"{name}: metallic in R, roughness in G", (d.get("metallic_channel") == "r") and (d.get("roughness_channel") == "g"),
+              f"metallic={d.get('metallic_channel')} roughness={d.get('roughness_channel')}")
+
+    def edit_and_check_uncompressed(name, scene):
+        set_param(mat_id[0], material_parameters)  # same values: an edit bake of the same image
+        ok, seen = wait_formats(scene, uncompressed)
+        check(S, f"{name}: the edit bake is uncompressed", ok, f"formats={seen}")
+        d = details(scene)
+        restored = {key: d.get(key) for key in layout_keys}
+        check(S, f"{name}: the edit restores encoding and channels", restored == original_layout, f"restored={restored} original={original_layout}")
+
+    mat_id = [mat]
+    loaded_scene = f"compression_roundtrip_{suffix}"
+    try:
+        reference = render(scene_name, "reference")
+
+        # --- The MCP command.
+        reply = call("compress_graph_texture", {"graph_texture": graph_name, "scene_name": scene_name})
+        family = reply.get("family") if isinstance(reply, dict) else None
+        compressed_slots = sorted(entry.get("slot") for entry in reply.get("compressed", [])) if isinstance(reply, dict) else []
+        check(S, "compress_graph_texture compressed the four bound slots", compressed_slots == sorted(slots), str(reply))
+        check_compressed("command", scene_name, family)
+        check_render("command", reference, render(scene_name, "command"))
+        edit_and_check_uncompressed("command", scene_name)
+
+        # --- A scene load.
+        scene_path = TMP_DIR / f"{loaded_scene}.glb"
+        saved = wait_for_save(call, mutate("save_scene", {"scene_name": scene_name, "path": str(scene_path)}))
+        check(S, "save wrote the scene file", scene_path.is_file(), str(saved))
+        if not scene_path.is_file():
+            return
+        mutate("load_scene", {"path": str(scene_path)})
+        loaded, _ = wait_until(lambda: (any(s.get("name") == loaded_scene for s in call("list_scenes").get("scenes", [])), None))
+        check(S, "loaded scene appears", loaded)
+        if not loaded:
+            return
+        check_compressed("load", loaded_scene, family)
+        loaded_compressed = render(loaded_scene, "load_compressed")
+        mutate("set_texture_graph_target", {"graph_texture": graph_name, "scene_name": loaded_scene})
+        loaded_mat = next((n["id"] for n in get_graph()["nodes"] if n.get("type") == "material_output"), None)
+        check(S, "loaded graph has its material output node", loaded_mat is not None)
+        if loaded_mat is None:
+            return
+        mat_id[0] = loaded_mat
+        edit_and_check_uncompressed("load", loaded_scene)
+        check_render("load", render(loaded_scene, "load_uncompressed"), loaded_compressed)
+    finally:
+        # Unbind the original scene's material, so a later run or section binds it alone.
+        mutate("set_texture_graph_target", {"graph_texture": graph_name, "scene_name": scene_name})
+        mutate("texture_graph_remove_node", {"node_id": mat})
+        mutate("set_item_property", {"item_id": material_id, "property": "name", "value": original_material_name})
+        if loaded_scene in open_scenes():
+            mutate("close_scene", {"scene_name": loaded_scene})
+
+
 def main():
     sections = [
         section_every_node_type,
@@ -3424,6 +3632,7 @@ def main():
         section_export_pending_render,
         section_sdf_render,
         section_generic_arity,
+        section_compression,
     ]
     parser = argparse.ArgumentParser(description="Texture graph smoke test")
     parser.add_argument("--editor", default=DEFAULT_EDITOR, help="headless editor to launch (default as texture_graph_node_verify.py)")

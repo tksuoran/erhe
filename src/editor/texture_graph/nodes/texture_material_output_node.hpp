@@ -1,6 +1,7 @@
 #pragma once
 
 #include "assets/asset_reference.hpp"
+#include "texture_graph/bake_compression.hpp"
 #include "texture_graph/texture_graph_node.hpp"
 
 #include "erhe_primitive/material.hpp"
@@ -94,7 +95,16 @@ public:
     [[nodiscard]] auto build_channel_exports() const -> std::vector<Material_channel_export>;
     [[nodiscard]] auto get_base_name() const -> const std::string&;
 
+    // Binds block-compressed copies of the bakes into the assigned material's
+    // slots (doc/editor/graph_texture.md "Compressed bakes").
+    void compress(Bake_compressor& compressor);
+
 private:
+    // The bake a material slot of this node samples, null when that channel has none.
+    [[nodiscard]] auto get_slot_bake(Bake_slot slot) const -> const std::shared_ptr<erhe::graphics::Texture>&;
+    // Back to the uncompressed bakes, with the material's layout settings restored.
+    void drop_compression();
+
     // A separately-baked channel (albedo / normal / emissive): its persistent
     // render target and the texture currently registered in the content library.
     class Baked_texture
@@ -153,6 +163,9 @@ private:
     std::array<Baked_texture, static_cast<std::size_t>(Separate_channel::count)> m_separate;
     std::shared_ptr<erhe::graphics::Texture>                            m_orm_target;
     std::shared_ptr<erhe::graphics::Texture>                            m_orm_registered;
+    // Indexed by Bake_slot; each also in the content library while set.
+    std::array<std::shared_ptr<erhe::graphics::Texture>, 5>             m_compressed;
+    Material_layout_snapshot                                            m_layout_snapshot;
     std::string                                                         m_base_name{"Material"};
     int                                                                 m_size_index{2}; // 0:256 1:512 2:1024 3:2048
     bool                                                                m_assign_to_material{true};

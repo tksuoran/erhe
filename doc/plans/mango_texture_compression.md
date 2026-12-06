@@ -278,8 +278,16 @@ window closes.
 
 ## State
 
-Next step: E4 (design coder, opus), then E4q. E1, E2, E3 and review
-R3 are done on branch `worktree-mango` (not pushed):
+Next step: E4q (scout first, then design coder, opus). E4 is done
+(`src/editor/texture_graph/bake_compression.*`, smoke test section
+`compression`, 20 checks on MoltenVK). Open from E4, for R4 and E4q:
+the ASTC paths (GPU and the CPU alpha fallback) have not run in the
+editor, since the M4 Pro samples BC; saving a scene with compressed
+bakes is untested; one early run hit a MoltenVK device loss in an
+edit-wait loop that two later runs did not repeat; a material name key
+resolves to the first scene naming it, closed scenes included (a
+pre-existing defect the smoke section avoids with per-run names).
+E1, E2, E3 and review R3 are done on branch `worktree-mango` (not pushed):
 `erhe::graphics::Block_compressor` with its tests
 (`Block_compressor_test.*` in `erhe_graphics_gpu_tests`; 8 pass on
 MoltenVK, `unavailable_off_vulkan` runs only off Vulkan and has not run

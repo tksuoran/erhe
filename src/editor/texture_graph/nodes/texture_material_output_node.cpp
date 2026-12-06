@@ -23,6 +23,7 @@
 #include "erhe_texgen/node_descriptor.hpp"
 #include "erhe_texgen/shader_code.hpp"
 
+#include <fmt/format.h>
 #include <glm/glm.hpp>
 #include <imgui/imgui.h>
 #include <imgui/misc/cpp/imgui_stdlib.h>
@@ -164,6 +165,26 @@ enum class Material_channel_kind : unsigned int { color = 0, normal = 1 };
     return true;
 }
 
+constexpr std::array<Bake_slot, 5> c_bake_slots{Bake_slot::base_color, Bake_slot::emissive, Bake_slot::normal, Bake_slot::metallic_roughness, Bake_slot::occlusion};
+
+[[nodiscard]] auto get_slot_sampler(const erhe::primitive::Material& material, const Bake_slot slot) -> const erhe::primitive::Material_texture_sampler&
+{
+    const erhe::primitive::Material_texture_samplers& samplers = material.get_data().texture_samplers;
+    switch (slot) {
+        case Bake_slot::emissive:           return samplers.emissive;
+        case Bake_slot::normal:             return samplers.normal;
+        case Bake_slot::metallic_roughness: return samplers.metallic_roughness;
+        case Bake_slot::occlusion:          return samplers.occlusion;
+        case Bake_slot::base_color:
+        default:                            return samplers.base_color;
+    }
+}
+
+[[nodiscard]] auto holds(const erhe::primitive::Material_texture_sampler& sampler, const erhe::graphics::Texture* texture) -> bool
+{
+    return (texture != nullptr) && (sampler.texture_reference.get() == static_cast<const erhe::graphics::Texture_reference*>(texture));
+}
+
 } // namespace
 
 Texture_material_output_node::Texture_material_output_node(App_context& context)
@@ -190,6 +211,7 @@ Texture_material_output_node::Texture_material_output_node(App_context& context)
 
 Texture_material_output_node::~Texture_material_output_node() noexcept
 {
+    drop_compression();
     for (Baked_texture& slot : m_separate) {
         unregister_texture(slot);
     }
@@ -232,6 +254,7 @@ void Texture_material_output_node::resolve_reference()
 
 void Texture_material_output_node::on_removed_from_graph()
 {
+    drop_compression();
     for (Baked_texture& slot : m_separate) {
         unregister_texture(slot);
     }
@@ -543,6 +566,7 @@ void Texture_material_output_node::render_products(App_context& context, Texture
         return;
     }
     resolve_reference(); // main thread; deferred material key resolves here at the latest
+    drop_compression();  // a bake is uncompressed until a scene load or the compress command compresses it
 
     const int size = render_target_size();
 
@@ -561,6 +585,80 @@ void Texture_material_output_node::render_products(App_context& context, Texture
     if (!m_separate[static_cast<std::size_t>(Separate_channel::albedo)].target) {
         m_preview_texture = m_orm_target;
     }
+}
+
+auto Texture_material_output_node::get_slot_bake(const Bake_slot slot) const -> const std::shared_ptr<erhe::graphics::Texture>&
+{
+    switch (slot) {
+        case Bake_slot::emissive:           return m_separate[static_cast<std::size_t>(Separate_channel::emissive)].target;
+        case Bake_slot::normal:             return m_separate[static_cast<std::size_t>(Separate_channel::normal)].target;
+        case Bake_slot::metallic_roughness: return m_orm_target;
+        case Bake_slot::occlusion:          return m_orm_target;
+        case Bake_slot::base_color:
+        default:                            return m_separate[static_cast<std::size_t>(Separate_channel::albedo)].target;
+    }
+}
+
+void Texture_material_output_node::compress(Bake_compressor& compressor)
+{
+    drop_compression();
+    const std::shared_ptr<erhe::primitive::Material> material = get_material();
+    if (!m_assign_to_material || !material) {
+        return;
+    }
+
+    // The bake channels the material reads, taken before any slot changes its layout.
+    std::array<std::array<erhe::primitive::Texture_channel, 2>, c_bake_slots.size()> channels{};
+    channels.fill({erhe::primitive::Texture_channel::r, erhe::primitive::Texture_channel::g});
+    channels[static_cast<std::size_t>(Bake_slot::metallic_roughness)] = {material->get_metallic_channel(), material->get_roughness_channel()};
+    channels[static_cast<std::size_t>(Bake_slot::occlusion)]          = {material->get_occlusion_channel(), material->get_occlusion_channel()};
+
+    std::array<std::shared_ptr<erhe::graphics::Texture>, c_bake_slots.size()> compressed{};
+    for (const Bake_slot slot : c_bake_slots) {
+        const std::size_t                               i    = static_cast<std::size_t>(slot);
+        const std::shared_ptr<erhe::graphics::Texture>& bake = get_slot_bake(slot);
+        if (!holds(get_slot_sampler(*material, slot), bake.get())) {
+            continue; // unconnected channel, or the slot holds another texture
+        }
+        compressed[i] = compressor.compress(*bake, slot, channels[i], fmt::format("{} {} compressed", m_base_name, c_str(slot)));
+    }
+
+    const std::shared_ptr<Content_library> library = get_content_library();
+    for (const Bake_slot slot : c_bake_slots) {
+        const std::size_t i = static_cast<std::size_t>(slot);
+        if (!compressed[i]) {
+            continue;
+        }
+        compressed[i]->disable_flag_bits(erhe::Item_flags::show_in_ui);
+        if (library) {
+            library->add(compressed[i]);
+        }
+        m_compressed[i] = compressed[i];
+        m_layout_snapshot.capture(material);
+        apply_compressed_layout(*material, slot);
+        material->set_slot_texture(get_slot_sampler(*material, slot), compressed[i]);
+    }
+}
+
+void Texture_material_output_node::drop_compression()
+{
+    const std::shared_ptr<erhe::primitive::Material> material   = get_material();
+    const std::shared_ptr<Scene_root>                scene_root = m_scene_root.lock();
+    const std::shared_ptr<Content_library>           library    = scene_root ? scene_root->get_content_library() : std::shared_ptr<Content_library>{};
+    for (const Bake_slot slot : c_bake_slots) {
+        std::shared_ptr<erhe::graphics::Texture>& compressed = m_compressed[static_cast<std::size_t>(slot)];
+        if (!compressed) {
+            continue;
+        }
+        if (library) {
+            library->remove(compressed);
+        }
+        if (material && holds(get_slot_sampler(*material, slot), compressed.get())) {
+            material->set_slot_texture(get_slot_sampler(*material, slot), get_slot_bake(slot));
+        }
+        compressed.reset();
+    }
+    m_layout_snapshot.restore();
 }
 
 auto Texture_material_output_node::build_channel_exports() const -> std::vector<Material_channel_export>

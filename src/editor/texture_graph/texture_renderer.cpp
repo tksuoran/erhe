@@ -40,6 +40,34 @@ namespace editor {
 
 namespace {
 
+// Self-contained submits use this thread slot, not the editor frame's slot 0,
+// whose command buffer may be open while they run.
+constexpr unsigned int c_standalone_thread_slot = 7;
+
+[[nodiscard]] auto make_host_buffer(
+    erhe::graphics::Device&            device,
+    const std::size_t                  byte_count,
+    const erhe::graphics::Buffer_usage usage,
+    const char*                        label
+) -> std::shared_ptr<erhe::graphics::Buffer>
+{
+    return std::make_shared<erhe::graphics::Buffer>(
+        device,
+        erhe::graphics::Buffer_create_info{
+            .capacity_byte_count                    = byte_count,
+            .memory_allocation_create_flag_bit_mask = erhe::graphics::Memory_allocation_create_flag_bit_mask::mapped,
+            .usage                                  = usage,
+            .required_memory_property_bit_mask      =
+                erhe::graphics::Memory_property_flag_bit_mask::host_read |
+                erhe::graphics::Memory_property_flag_bit_mask::host_write,
+            .preferred_memory_property_bit_mask     =
+                erhe::graphics::Memory_property_flag_bit_mask::host_coherent |
+                erhe::graphics::Memory_property_flag_bit_mask::host_persistent,
+            .debug_label = erhe::utility::Debug_label{label}
+        }
+    );
+}
+
 // Fullscreen-triangle vertex shader emitting a [0,1] v_uv varying, matching
 // erhe::texgen's uv_source_expression "v_uv".
 //
@@ -979,31 +1007,15 @@ auto Texture_renderer::render_and_read_rgba8(
     const std::size_t byte_count     = bytes_per_row * static_cast<std::size_t>(clamped_height);
 
     // Host-visible readback buffer for the texture->buffer blit.
-    std::shared_ptr<erhe::graphics::Buffer> readback = std::make_shared<erhe::graphics::Buffer>(
-        m_device,
-        erhe::graphics::Buffer_create_info{
-            .capacity_byte_count                    = byte_count,
-            .memory_allocation_create_flag_bit_mask = erhe::graphics::Memory_allocation_create_flag_bit_mask::mapped,
-            .usage                                  = erhe::graphics::Buffer_usage::transfer_dst | erhe::graphics::Buffer_usage::storage,
-            .required_memory_property_bit_mask      =
-                erhe::graphics::Memory_property_flag_bit_mask::host_read |
-                erhe::graphics::Memory_property_flag_bit_mask::host_write,
-            .preferred_memory_property_bit_mask     =
-                erhe::graphics::Memory_property_flag_bit_mask::host_coherent |
-                erhe::graphics::Memory_property_flag_bit_mask::host_persistent,
-            .debug_label = erhe::utility::Debug_label{"texture graph export readback"}
-        }
+    std::shared_ptr<erhe::graphics::Buffer> readback = make_host_buffer(
+        m_device, byte_count, erhe::graphics::Buffer_usage::transfer_dst | erhe::graphics::Buffer_usage::storage, "texture graph export readback"
     );
 
     // Recycle the UBO ring slot for this standalone "mini-frame" so render_into
     // can push its uniform buffer (kept alive until this slot is recycled again).
     begin_frame();
 
-    // A dedicated thread slot (not the editor frame's slot 0) so this
-    // self-contained submit does not disturb the frame command buffer that is
-    // still open on slot 0 while the MCP dispatch runs.
-    constexpr unsigned int export_thread_slot = 7;
-    erhe::graphics::Command_buffer& command_buffer = m_device.get_command_buffer(export_thread_slot);
+    erhe::graphics::Command_buffer& command_buffer = m_device.get_command_buffer(c_standalone_thread_slot);
     command_buffer.begin();
 
     // Passing a null target makes render_into create a fresh texture (with
@@ -1035,6 +1047,102 @@ auto Texture_renderer::render_and_read_rgba8(
     std::memcpy(out_pixels.data(), mapped.data(), byte_count);
     readback->unmap();
     return true;
+}
+
+auto Texture_renderer::read_level_0(const erhe::graphics::Texture& texture, std::vector<std::uint8_t>& out_pixels) -> bool
+{
+    const erhe::dataformat::Format format = texture.get_pixelformat();
+    if (erhe::dataformat::is_block_compressed(format)) {
+        return false;
+    }
+    const int         width         = texture.get_width();
+    const int         height        = texture.get_height();
+    const std::size_t bytes_per_row = static_cast<std::size_t>(width) * erhe::dataformat::get_format_size_bytes(format);
+    const std::size_t byte_count    = bytes_per_row * static_cast<std::size_t>(height);
+    if (byte_count == 0) {
+        return false;
+    }
+
+    std::shared_ptr<erhe::graphics::Buffer> readback = make_host_buffer(
+        m_device, byte_count, erhe::graphics::Buffer_usage::transfer_dst, "texture graph bake readback"
+    );
+    erhe::graphics::Command_buffer& command_buffer = m_device.get_command_buffer(c_standalone_thread_slot);
+    command_buffer.begin();
+    {
+        erhe::graphics::Blit_command_encoder blit = m_device.make_blit_command_encoder(command_buffer);
+        blit.copy_from_texture(
+            erhe::graphics::Texture_location{.texture = &texture, .slice = 0, .level = 0, .origin = glm::ivec3{0, 0, 0}},
+            glm::ivec3{width, height, 1},
+            erhe::graphics::Buffer_texel_location{.buffer = readback.get(), .offset = 0, .bytes_per_row = static_cast<std::uintptr_t>(bytes_per_row), .bytes_per_image = static_cast<std::uintptr_t>(byte_count)}
+        );
+    }
+    command_buffer.end();
+    erhe::graphics::Command_buffer* command_buffers[] = { &command_buffer };
+    m_device.submit_command_buffers(std::span<erhe::graphics::Command_buffer* const>{command_buffers});
+    m_device.wait_idle();
+
+    const std::span<std::byte> mapped = readback->map_bytes(0, byte_count);
+    out_pixels.resize(byte_count);
+    std::memcpy(out_pixels.data(), mapped.data(), byte_count);
+    readback->unmap();
+    return true;
+}
+
+auto Texture_renderer::make_texture(
+    const erhe::dataformat::Format      format,
+    const int                           width,
+    const int                           height,
+    const std::span<const std::uint8_t> data,
+    const std::string&                  name
+) -> std::shared_ptr<erhe::graphics::Texture>
+{
+    const std::size_t byte_count = erhe::dataformat::get_image_level_size_bytes(format, static_cast<std::size_t>(width), static_cast<std::size_t>(height));
+    if ((byte_count == 0) || (data.size() < byte_count)) {
+        log_textures->warn("Texture graph: '{}' has {} bytes, {} needs {}", name, data.size(), erhe::dataformat::c_str(format), byte_count);
+        return {};
+    }
+    std::shared_ptr<erhe::graphics::Texture> texture = std::make_shared<erhe::graphics::Texture>(
+        m_device,
+        erhe::graphics::Texture_create_info{
+            .device      = m_device,
+            .usage_mask  =
+                erhe::graphics::Image_usage_flag_bit_mask::sampled |
+                erhe::graphics::Image_usage_flag_bit_mask::transfer_dst,
+            .type        = erhe::graphics::Texture_type::texture_2d,
+            .pixelformat = format,
+            .width       = width,
+            .height      = height,
+            .level_count = 1,
+            .debug_label = erhe::utility::Debug_label{name}
+        }
+    );
+    texture->set_name(name);
+
+    std::shared_ptr<erhe::graphics::Buffer> staging = make_host_buffer(
+        m_device, byte_count, erhe::graphics::Buffer_usage::transfer_src, "texture graph compressed bake staging"
+    );
+    const std::span<std::byte> mapped = staging->map_bytes(0, byte_count);
+    std::memcpy(mapped.data(), data.data(), byte_count);
+    staging->flush_and_unmap_bytes(byte_count);
+
+    const bool        is_compressed = erhe::dataformat::is_block_compressed(format);
+    const std::size_t bytes_per_row = is_compressed ? 0 : (static_cast<std::size_t>(width) * erhe::dataformat::get_format_size_bytes(format));
+    erhe::graphics::Command_buffer& command_buffer = m_device.get_command_buffer(c_standalone_thread_slot);
+    command_buffer.begin();
+    {
+        // Leaves the level in shader read layout.
+        erhe::graphics::Blit_command_encoder blit = m_device.make_blit_command_encoder(command_buffer);
+        blit.copy_from_buffer(
+            erhe::graphics::Buffer_texel_location{.buffer = staging.get(), .offset = 0, .bytes_per_row = static_cast<std::uintptr_t>(bytes_per_row), .bytes_per_image = static_cast<std::uintptr_t>(byte_count)},
+            glm::ivec3{width, height, 1},
+            erhe::graphics::Texture_location{.texture = texture.get(), .slice = 0, .level = 0, .origin = glm::ivec3{0, 0, 0}}
+        );
+    }
+    command_buffer.end();
+    erhe::graphics::Command_buffer* command_buffers[] = { &command_buffer };
+    m_device.submit_command_buffers(std::span<erhe::graphics::Command_buffer* const>{command_buffers});
+    m_device.wait_idle();
+    return texture;
 }
 
 } // namespace editor
