@@ -25,6 +25,8 @@ public:
     using Asset  = Graph_texture;
     using Node   = Texture_graph_node;
     static constexpr const char* label = "Texture graph";
+    // An edit cancels the owning asset's load compression request (D3).
+    static void on_parameters_edited(Texture_graph_node& node);
 };
 
 using Texture_graph_link_record                  = Graph_link_record<Texture_graph_node>;

@@ -464,11 +464,16 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
   `Gltf_device_options::block_compressor` and `Gltf_image_residency::block_compressor` pass it to the
   decode workers.
 - `erhe::gltf`: `Gltf_export_arguments::material_override` with `Gltf_material_override` and
-  `Gltf_slot_texture_item` - per material, the channel layout and slot Texture items an export writes in
+  `Gltf_slot_texture_item` (with a `mipmap_mode` for its sampler) - per material, the channel layout and slot Texture items an export writes in
   place of the material's own (`doc/erhe/gltf.md` "Material overrides"); `ERHE_material` carries
   `metallic_channel`, `roughness_channel` and `occlusion_channel`.
 - `erhe::graphics`: `ktx2_container.hpp` - `ktx2_vk_format_bc4_unorm`; `write_ktx2_raw_blocks()` and
   `get_ktx2_raw_block_format()` handle BC4.
+- `erhe::graphics`: `Block_encode_format::bc5` and `bc4` - `reduce_rgba8_image()` encodes them with the GPU
+  compressor only; `Image_reduction::max_level_count` limits the encoded chain (`doc/erhe/graphics.md`
+  "Image reduction").
+- `erhe::graphics`: `Texture_normal_encoding::two_component_rg` - a two component normal map with X in R and Y
+  in G, whatever the format's channel count.
 - `erhe::primitive`: `enums.hpp` - `Bxdf_model::leaf`; `material.hpp` - the leaf BxDF values of
   `Material` and `Material_values` (`back_base_color`, `back_roughness`, `back_reflectance`,
   `diffuse_transmission`, `diffuse_transmission_color`, `thickness`, each with its `*_property`, getter and

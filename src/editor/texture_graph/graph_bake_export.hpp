@@ -25,6 +25,8 @@ public:
     std::shared_ptr<erhe::graphics::Texture>        bake;     // uncompressed; null: the graph has not baked
     std::array<erhe::primitive::Texture_channel, 2> channels{erhe::primitive::Texture_channel::r, erhe::primitive::Texture_channel::g}; // the bake channels the material reads
     std::string                                     graph_texture_name;
+    std::uint64_t                                   bake_serial{0};
+    Bake_layout_hash_cache*                         hash_cache{nullptr}; // the owning node's
 };
 
 // Appends the slots of material bound to a Graph_texture, or holding a bake (or its compressed

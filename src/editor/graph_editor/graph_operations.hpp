@@ -25,7 +25,9 @@ class App_context;
 //   static constexpr const char* label;              ("Geometry graph" / ...)
 // The Window must expose insert_node / erase_node / connect_pins /
 // disconnect_pins / get_node_position / set_node_position taking (Asset&, ...)
-// (see doc/editor/graph_editor.md C5). The per-editor headers instantiate
+// (see doc/editor/graph_editor.md C5). An optional
+//   static void on_parameters_edited(Node&);
+// runs after each parameter execute, undo and redo. The per-editor headers instantiate
 // these under the original concrete operation names via using-aliases, so
 // distinct Traits give distinct instantiations - the templates sidestep the ODR
 // clash that would otherwise force the identically-shaped classes apart.
@@ -217,6 +219,7 @@ public:
             // The new values are already live; just record the committed state.
             m_first_execute = false;
             m_node->set_committed_parameters(m_after_parameters);
+            notify_edited();
         } else {
             apply(m_after_parameters);
         }
@@ -231,6 +234,14 @@ private:
         const nlohmann::json in = nlohmann::json::parse(parameters);
         m_node->read_parameters(in); // marks the node dirty
         m_node->set_committed_parameters(parameters);
+        notify_edited();
+    }
+
+    void notify_edited()
+    {
+        if constexpr (requires(Node& node) { Traits::on_parameters_edited(node); }) {
+            Traits::on_parameters_edited(*m_node);
+        }
     }
 
     Window&               m_window;

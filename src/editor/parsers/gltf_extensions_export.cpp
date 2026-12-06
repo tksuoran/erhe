@@ -844,7 +844,7 @@ void add_gltf_editor_state(
         }
         if (!overrides->empty()) {
             arguments.material_override = [overrides](const erhe::primitive::Material& material) -> std::optional<erhe::gltf::Gltf_material_override> {
-                const auto i = overrides->find(&material);
+                const Override_map::const_iterator i = overrides->find(&material);
                 return (i != overrides->end()) ? std::optional<erhe::gltf::Gltf_material_override>{i->second} : std::nullopt;
             };
         }

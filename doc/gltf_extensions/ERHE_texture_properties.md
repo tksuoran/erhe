@@ -50,7 +50,7 @@ glTF) takes its properties, once, from the first material slot that uses it
 | `images` | array | one entry per image |
 | `images[].image` | integer | index into `images` |
 | `images[].transfer_function` | string | `srgb` (color data) or `linear` (data textures); the decode and the transcode read the image in this color space |
-| `images[].normal_encoding` | string | `none` (not a normal map), `three_component`, `two_component` (X and Y stored, Z reconstructed; BC5 / the ASTC X+Y layout when transcoded) |
+| `images[].normal_encoding` | string | `none` (not a normal map), `three_component`, `two_component` (X and Y stored, Z reconstructed; BC5 / the ASTC X+Y layout when transcoded), `two_component_rg` (X in R, Y in G in every format, Z reconstructed; the encoded texture graph bakes) |
 | `images[].generate_mipmaps` | boolean | true: the mip levels the image does not carry are made at load |
 | `images[].wrap_u`, `images[].wrap_v` | string | `repeat`, `clamp_to_edge` or `mirrored_repeat`: the wrap mode mipmap generation filters with at the image's edges |
 

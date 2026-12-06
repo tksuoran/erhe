@@ -142,9 +142,10 @@ public:
     std::string                                 stamp;
     // graph_bake: content_hash is of the encoder input (the bake in its slot's layout).
     erhe::dataformat::Format                    block_format{erhe::dataformat::Format::format_undefined};
-    std::uint32_t                               width {0};
-    std::uint32_t                               height{0};
-    std::string                                 encoder; // "gpu" or "cpu"
+    std::uint32_t                               width      {0};
+    std::uint32_t                               height     {0};
+    std::uint32_t                               level_count{0};
+    std::uint32_t                               recipe     {0}; // c_bake_encode_recipe_version
 };
 
 [[nodiscard]] auto make_texture_key(const Texture_key_inputs& inputs) -> erhe::asset_store::Key;

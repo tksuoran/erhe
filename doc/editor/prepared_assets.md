@@ -157,9 +157,11 @@ Records (`doc/erhe/asset_store.md` "Container"):
   - `graph_bake` (a texture graph bake under `graph_textures` `prepare`):
     the XXH3-128 of the encoder input (the bake's level 0 read back and put
     into its slot's layout, so the material's channels are in it), a
-    `source` = `graph_bake` field, the block format, width and height, the
-    encoder (`gpu`: `erhe::graphics::Block_compressor`; `cpu`: the
-    astc-encoder) and the same transcode inputs.
+    `source` = `graph_bake` field, the block format, width, height and
+    level count (the full mip chain), the recipe version
+    `c_bake_encode_recipe_version` (the mip filter and encoder settings) and
+    the same transcode inputs. The key names no encoder: the GPU compressor
+    and the CPU astc-encoder write interchangeable items.
 - Basis texture key (`make_basis_texture_key`, `Basis_texture_key_inputs`):
   kind `basis_texture`, code version `c_basis_texture_code_version`, the
   format stamp, the content hash of the source image, all five texture
@@ -355,9 +357,15 @@ follow it.
    failed encode or transcode, a build without the encoder) are written
    inside the Scene item as the source bytes (logged with the reason and
    counted as `inline_image_count`). A graph bake's missing Texture item is
-   its encoded blocks (from the GPU at step 1, else the CPU astc-encoder
-   here) as a raw block KTX2 file of one level, supercompressed as
-   `texture_supercompression` says, `put` like a transcoded one.
+   its mip chain encoded here (`encode_bake()`: levels halved on the CPU,
+   each encoded by the GPU compressor, or by the CPU astc-encoder for ASTC
+   with alpha or without the compressor) as a raw block KTX2 file,
+   supercompressed as `texture_supercompression` says, `put` like a
+   transcoded one. A graph bake item that is not made fails the Export: its
+   slot has no source image to write inside the Scene item. A Texture item
+   is present when the store holds its record and its meta reads back
+   (`read_present_texture_meta()`), the one test of step 1 and of this
+   step.
 4. With `pvs_mode` `rebake`, the PVS bake ("PVS" below): the worker loads
    the world-space form from the World-space mesh items, the main thread
    installs it and bakes the PVS on it over frames, and the bake stores the
@@ -430,21 +438,28 @@ of doc/editor/graph_texture.md, is undone in what is written). The export
 setting `graph_textures` (D5 of doc/plans/mango_texture_compression.md)
 says what Export does with them:
 
-- `prepare` (the default): step 1, on the main thread, reads each bake back
-  (`Texture_renderer::read_level_0()`), puts it into the layout of its slot's
-  policy for the target's block family - ASTC 4x4 for `quest`, BC for `pc`,
-  whatever the device samples (`get_bake_slot_policy()`, decision D2) - and
-  keys it ("Keys"); an Export encodes it there on the GPU, except an ASTC
-  bake with alpha or one on a backend without the GPU compressor, which the
-  CPU astc-encoder encodes at step 3 when its item is missing. A BC bake on
-  a backend without the GPU compressor fails the Export ("... needs the GPU
-  block compressor, unavailable on this graphics backend - export on Vulkan,
-  or choose graph_textures load"). Each slot is written against its Texture
+- `prepare` (the default): step 1, on the main thread, keys each bake in
+  the layout of its slot's policy for the target's block family - ASTC 4x4
+  for `quest`, BC for `pc`, whatever the device samples
+  (`get_bake_slot_policy()`, decision D2; "Keys"). The layout's content hash
+  is kept with the bake (`Bake_layout_hash_cache` of its output node, valid
+  until the node bakes again), so a bake is read back
+  (`Texture_renderer::read_level_0()`) only when its hash is not kept, or
+  when an Export finds its item missing from the editor asset; step 3
+  encodes only those. An Export waits, like for any operation in flight,
+  until no graph has a bake pending (`Scene_save_service::is_scene_quiescent()`).
+  A BC bake whose
+  format the GPU compressor does not encode (`can_encode_bake()`) fails the
+  Export ("... needs the GPU block compressor, which does not encode it on
+  this graphics backend - export on Vulkan, or choose graph_textures load"). Each slot is written against its Texture
   item (stamp `ktx2;blocks=astc_4x4` or `ktx2;blocks=bc`; the ORM bake of a
   Material output node is two items, metallic-roughness and occlusion), its
   image carrying the policy's texture properties (transfer function sRGB
-  for base color and emissive, else linear; normal encoding two component
-  for the normal map; no mip generation), and the material with the
+  for base color and emissive, else linear; normal encoding
+  `two_component_rg` for the normal map, X in R and Y in G in every format;
+  no mip generation, the item holds the full mip chain, which the slot's
+  sampler samples trilinear - the bake sampler with mipmap mode `linear` -,
+  keeping its wrap modes), and the material with the
   policy's normal map encoding (X / Y from R / G) and channels (metallic R,
   roughness G, occlusion R) in `ERHE_material`
   (`Gltf_export_arguments::material_override`). The Scene item holds no
@@ -457,8 +472,8 @@ says what Export does with them:
 
 Each Export with such slots logs "<verb> of '<scene>': graph_textures
 <value>: <n> material slot(s) sample graph bakes; <k> Texture item key(s),
-<e> slot(s) written empty". A status job reads the bakes back to key them;
-it encodes nothing.
+<e> slot(s) written empty; <r> bake(s) read back". A status job keys the
+bakes the same way and encodes nothing.
 
 ## PVS
 
@@ -1265,12 +1280,13 @@ any failure:
   resolves to the first scene naming it, so each scene that binds the
   material runs in a process of its own): under `prepare` the quest Export
   makes and writes four Texture items (target quest, stamp
-  `ktx2;blocks=astc_4x4`, one ASTC 4x4 sRGB and three UNORM, one level) the
-  Scene item's four images name, logs four slots, four keys and none
-  written empty, and its Scene item holds no graph textures and no
-  `material_bindings` and a material reading metallic R, roughness G,
-  occlusion R and the normal map's X / Y from R / G; a second Export makes
-  nothing; the prepared run (source away, ASTC decoded on the host) holds no
+  `ktx2;blocks=astc_4x4`, one ASTC 4x4 sRGB and three UNORM, 256 x 256 with
+  9 levels) the Scene item's four images name, the normal map's image
+  `two_component_rg`, logs four slots, four keys and none written empty,
+  and its Scene item holds no graph textures and no `material_bindings` and
+  a material reading metallic R, roughness G, occlusion R and the normal
+  map's X / Y from R / G; a second Export makes nothing and reads no bake
+  back, and the quest status matches and reads none; the prepared run (source away, ASTC decoded on the host) holds no
   graph texture and renders within a mean 3 / 255 of the source scene from
   two cameras. Under `load` the Export makes no Texture item, the Scene item
   holds the graph texture and a material without slot textures in glTF's

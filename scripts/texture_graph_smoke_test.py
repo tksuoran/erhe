@@ -3549,6 +3549,61 @@ def section_compression():
         restored = {key: d.get(key) for key in layout_keys}
         check(S, f"{name}: the edit restores encoding and channels", restored == original_layout, f"restored={restored} original={original_layout}")
 
+    def check_independent_slots(scene, family):
+        """Two Output graphs compress two slots of one material: an edit of one restores only the
+        settings of its own slot, and binding a compressed graph to another slot kind drops its compression."""
+        fix_material = f"Compression Fix Material {suffix}"
+        mutate("create_material", {"scene_name": scene, "name": fix_material})
+
+        def make_graph(name, slot, color):
+            mutate("create_graph_texture", {"name": name, "scene_name": scene})
+            mutate("set_texture_graph_target", {"graph_texture": name, "scene_name": scene})
+            uniform = add_node("uniform")["id"]
+            output  = add_node("output")["id"]
+            set_param(uniform, {"color": color})
+            set_param(output, {"name": f"{name} Bake", "size": 256})
+            connect(uniform, 0, output, 2)
+            mutate("set_material_texture_source", {"material_name": fix_material, "slot": slot, "graph_texture": name, "scene_name": scene})
+            return uniform
+
+        def fix_details():
+            return call("get_material_details", {"scene_name": scene, "material_name": fix_material})
+
+        def fix_format(slot):
+            return fix_details().get("texture_samplers", {}).get(slot, {}).get("texture_format")
+
+        normal_graph = f"Compression Fix Normal {suffix}"
+        orm_graph    = f"Compression Fix ORM {suffix}"
+        normal_uniform = make_graph(normal_graph, "normal", [0.5, 0.5, 1.0, 1.0])
+        make_graph(orm_graph, "metallic_roughness", [0.2, 0.6, 0.9, 1.0])
+        ok, _ = wait_until(lambda: (fix_format("normal") == UNCOMPRESSED_FORMAT and fix_format("metallic_roughness") == UNCOMPRESSED_FORMAT, None))
+        check(S, "two Output graphs bake into the fix material's normal and metallic-roughness slots", ok)
+        before = fix_details()
+        original = {key: before.get(key) for key in layout_keys}
+        call("compress_graph_texture", {"graph_texture": normal_graph, "scene_name": scene})
+        call("compress_graph_texture", {"graph_texture": orm_graph, "scene_name": scene})
+        expected = COMPRESSION_POLICY.get(family, {})
+        ok, seen = wait_until(lambda: (lambda f: (f == (expected.get("normal"), expected.get("metallic_roughness")), f))((fix_format("normal"), fix_format("metallic_roughness"))))
+        check(S, "both Output graphs compressed", ok, f"formats={seen}")
+
+        mutate("set_texture_graph_target", {"graph_texture": normal_graph, "scene_name": scene})
+        set_param(normal_uniform, {"color": [0.5, 0.5, 1.0, 1.0]})
+        ok, seen = wait_until(lambda: (fix_format("normal") == UNCOMPRESSED_FORMAT, fix_format("normal")))
+        check(S, "the normal graph's edit bakes uncompressed", ok, f"format={seen}")
+        d = fix_details()
+        check(S, "the normal graph's edit restores the normal map encoding only (metallic R, roughness G stay)",
+              (d.get("normalmap_encoding") == original["normalmap_encoding"]) and (d.get("metallic_channel") == "r") and (d.get("roughness_channel") == "g") and
+              (fix_format("metallic_roughness") == expected.get("metallic_roughness")),
+              f"encoding={d.get('normalmap_encoding')} metallic={d.get('metallic_channel')} roughness={d.get('roughness_channel')} orm={fix_format('metallic_roughness')}")
+
+        mutate("set_material_texture_source", {"material_name": fix_material, "slot": "base_color", "graph_texture": orm_graph, "scene_name": scene})
+        ok, seen = wait_until(lambda: (fix_format("metallic_roughness") == UNCOMPRESSED_FORMAT, fix_format("metallic_roughness")))
+        check(S, "binding the compressed graph to another slot kind drops its compression", ok, f"format={seen}")
+        d = fix_details()
+        check(S, "the dropped compression restores metallic and roughness channels",
+              (d.get("metallic_channel") == original["metallic_channel"]) and (d.get("roughness_channel") == original["roughness_channel"]),
+              f"metallic={d.get('metallic_channel')} roughness={d.get('roughness_channel')} original={original}")
+
     mat_id = [mat]
     loaded_scene = f"compression_roundtrip_{suffix}"
     try:
@@ -3561,7 +3616,21 @@ def section_compression():
         check(S, "compress_graph_texture compressed the four bound slots", compressed_slots == sorted(slots), str(reply))
         check_compressed("command", scene_name, family)
         check_render("command", reference, render(scene_name, "command"))
+
+        # Changing the node's material while compressed gives the old material its uncompressed bakes back.
+        set_param(mat_id[0], {"material": f"Compression Missing Material {suffix}"})
+        ok, seen = wait_formats(scene_name, uncompressed)
+        check(S, "material change: the old material gets its uncompressed bakes back", ok, f"formats={seen}")
+        d = details(scene_name)
+        restored = {key: d.get(key) for key in layout_keys}
+        check(S, "material change: the old material's encoding and channels are restored", restored == original_layout, f"restored={restored} original={original_layout}")
+        set_param(mat_id[0], material_parameters)
+        ok, seen = wait_until(lambda: (lambda n: (n == own_bakes, n))(bound_names(scene_name)))
+        check(S, "material change back: the slots hold this graph's bakes", ok, f"names={seen}")
         edit_and_check_uncompressed("command", scene_name)
+
+        check_independent_slots(scene_name, family)
+        mutate("set_texture_graph_target", {"graph_texture": graph_name, "scene_name": scene_name})
 
         # --- A scene load.
         scene_path = TMP_DIR / f"{loaded_scene}.glb"

@@ -22,8 +22,9 @@ enum class Texture_transfer_function : unsigned int
 enum class Texture_normal_encoding : unsigned int
 {
     none            = 0, // not a normal map
-    three_component = 1, // X, Y and Z stored
-    two_component   = 2  // X and Y stored, Z reconstructed
+    three_component  = 1, // X, Y and Z stored
+    two_component    = 2, // X and Y stored, Z reconstructed (BC5 X / Y in R / G; four channels X in RGB, Y in A)
+    two_component_rg = 3  // X in R, Y in G in every format, Z reconstructed
 };
 
 class Texture_properties
@@ -73,7 +74,7 @@ public:
 [[nodiscard]] auto derive_texture_properties(std::span<const Texture_use> uses) -> Texture_property_derivation;
 
 [[nodiscard]] auto c_str(Texture_transfer_function value) -> const char*; // "srgb", "linear"
-[[nodiscard]] auto c_str(Texture_normal_encoding value) -> const char*;   // "none", "three_component", "two_component"
+[[nodiscard]] auto c_str(Texture_normal_encoding value) -> const char*;   // "none", "three_component", "two_component", "two_component_rg"
 [[nodiscard]] auto c_str(Texture_use_slot value) -> const char*;
 [[nodiscard]] auto c_str_wrap(Sampler_address_mode value) -> const char*; // "repeat", "clamp_to_edge", "mirrored_repeat"
 [[nodiscard]] auto parse_texture_transfer_function(std::string_view text) -> std::optional<Texture_transfer_function>;

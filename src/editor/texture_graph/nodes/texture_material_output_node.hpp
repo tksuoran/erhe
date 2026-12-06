@@ -107,6 +107,8 @@ public:
     ) const -> bool;
     // Puts back into values the layout settings a compression changed on material.
     void apply_source_layout(const erhe::primitive::Material& material, erhe::primitive::Material_values& values) const;
+    [[nodiscard]] auto get_bake_serial() const -> std::uint64_t;
+    [[nodiscard]] auto get_bake_hash_cache() -> Bake_layout_hash_cache&;
 
 private:
     // The bake a material slot of this node samples, null when that channel has none.
@@ -175,6 +177,8 @@ private:
     // Indexed by Bake_slot; each also in the content library while set.
     std::array<std::shared_ptr<erhe::graphics::Texture>, 5>             m_compressed;
     Material_layout_snapshot                                            m_layout_snapshot;
+    std::uint64_t                                                       m_bake_serial{0}; // of every bake of the last render_products()
+    Bake_layout_hash_cache                                              m_bake_hash_cache;
     std::string                                                         m_base_name{"Material"};
     int                                                                 m_size_index{2}; // 0:256 1:512 2:1024 3:2048
     bool                                                                m_assign_to_material{true};

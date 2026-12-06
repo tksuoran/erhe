@@ -40,6 +40,7 @@ constexpr erhe::property::Enum_entry c_normal_encoding_entries[] = {
     {"Not A Normal Map", static_cast<int32_t>(Texture_normal_encoding::none)},
     {"Three Component",  static_cast<int32_t>(Texture_normal_encoding::three_component)},
     {"Two Component",    static_cast<int32_t>(Texture_normal_encoding::two_component)},
+    {"Two Component RG", static_cast<int32_t>(Texture_normal_encoding::two_component_rg)},
 };
 constexpr erhe::property::Enum_entry c_wrap_entries[] = {
     {"Repeat", static_cast<int32_t>(Sampler_address_mode::repeat)},
@@ -90,6 +91,7 @@ auto c_str(const Texture_normal_encoding value) -> const char*
         case Texture_normal_encoding::none:            return "none";
         case Texture_normal_encoding::three_component: return "three_component";
         case Texture_normal_encoding::two_component:   return "two_component";
+        case Texture_normal_encoding::two_component_rg: return "two_component_rg";
         default:                                       return "?";
     }
 }
@@ -130,7 +132,7 @@ auto parse_texture_transfer_function(const std::string_view text) -> std::option
 
 auto parse_texture_normal_encoding(const std::string_view text) -> std::optional<Texture_normal_encoding>
 {
-    for (const Texture_normal_encoding value : {Texture_normal_encoding::none, Texture_normal_encoding::three_component, Texture_normal_encoding::two_component}) {
+    for (const Texture_normal_encoding value : {Texture_normal_encoding::none, Texture_normal_encoding::three_component, Texture_normal_encoding::two_component, Texture_normal_encoding::two_component_rg}) {
         if (text == c_str(value)) {
             return value;
         }

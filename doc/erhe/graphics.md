@@ -1389,7 +1389,10 @@ compressor is destroyed before its `Device`. Plan:
 
 `reduce_rgba8_image()` (`erhe_graphics/image_encoder.hpp`) turns a
 single-level RGBA8 image into a downscaled and, with an encode format, block
-encoded mip chain (BC7 or ASTC 4x4, `doc/plans/memory_budget.md` step 6).
+encoded mip chain (BC7 or ASTC 4x4, `doc/plans/memory_budget.md` step 6;
+BC5 and BC4, which only the GPU compressor encodes, for the texture graph
+bakes of doc/editor/graph_texture.md); `max_level_count` stops the chain
+after that many levels.
 The levels are halved on the CPU (box filter, sRGB averaged in linear
 light). Given a `Block_compressor` that can encode the target format, each
 level is encoded on the GPU from host pixels with the `high` effort, sRGB

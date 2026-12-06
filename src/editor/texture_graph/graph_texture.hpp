@@ -12,7 +12,7 @@
 #include "erhe_item/item.hpp"
 #include "erhe_graphics/texture_reference.hpp"
 
-#include <span>
+#include <mutex>
 #include <string_view>
 #include <vector>
 
@@ -60,21 +60,30 @@ public:
     // reach - the material slots bound to this graph. A holder registers
     // while it holds the reference (erhe::primitive::Material does it from
     // its slot texture property), so the pointers are those of live objects.
+    // Material registers from its copy, assignment and destructor, so these
+    // only record the change; the main thread drops the compression.
     void add_user   (erhe::graphics::Texture_reference_user& user) override;
     void remove_user(erhe::graphics::Texture_reference_user& user) override;
+    // True once after add_user() / remove_user(); main thread.
+    [[nodiscard]] auto take_users_changed() -> bool;
+    // The Output nodes go back to their uncompressed bakes; main thread.
+    void drop_output_compression();
+    // An evaluation or an output node's bake waits for Texture_graph_window::update().
+    [[nodiscard]] auto has_pending_bake() const -> bool;
 
     // The output node calls this when the texture get_referenced_texture()
     // returns becomes a different object, which is what every holder's
     // record was built from.
     void notify_referenced_texture_changed();
 
-    // The holders registered through add_user() (the bound material slots).
-    [[nodiscard]] auto get_users() const -> std::span<erhe::graphics::Texture_reference_user* const>;
+    // Copies the holders registered through add_user() (the bound material slots).
+    void get_users(std::vector<erhe::graphics::Texture_reference_user*>& out_users) const;
 
-    // Scene load: the next bake of this graph is compressed (doc/editor/graph_texture.md "Compressed bakes").
+    // Scene load: a bake of this graph is compressed (doc/editor/graph_texture.md "Compressed bakes").
     void request_compression_after_next_bake();
-    // True once per request; the bake site that consumes it compresses.
-    [[nodiscard]] auto take_compression_request() -> bool;
+    [[nodiscard]] auto has_compression_request() const -> bool;
+    // A compression ran, or a user edit cancels the request.
+    void clear_compression_request();
 
     // Saved with the graph JSON; shown by the texture graph window and written beside an exported material.
     [[nodiscard]] auto get_attribution() const -> const Graph_attribution&;
@@ -86,7 +95,9 @@ public:
     void set_embedded_descriptors(Embedded_descriptor_table&& table);
 
 private:
-    std::vector<erhe::graphics::Texture_reference_user*> m_users;
+    mutable std::mutex                                   m_users_mutex;
+    std::vector<erhe::graphics::Texture_reference_user*> m_users;         // guarded by m_users_mutex
+    bool                                                 m_users_changed{false}; // guarded by m_users_mutex
     bool                                                 m_compress_after_next_bake{false};
     Graph_attribution                                    m_attribution;
     Embedded_descriptor_table                            m_embedded_descriptors;

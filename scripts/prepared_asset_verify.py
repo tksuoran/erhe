@@ -2318,10 +2318,10 @@ def phase_graph_textures(args, work):
         items, records = read_store(quest)
         texture_items = {key: value for key, value in items.items() if value[0] == KIND_TEXTURE}
         metas = {key: json.loads(value[3]) for key, value in texture_items.items()}
-        check("prepare: the Texture items are target quest, stamp ktx2;blocks=astc_4x4: one ASTC 4x4 sRGB and three UNORM, one 256x256 level",
+        check("prepare: the Texture items are target quest, stamp ktx2;blocks=astc_4x4: one ASTC 4x4 sRGB and three UNORM, 256x256 with the 9 level mip chain",
               (len(texture_items) == 4) and all((value[1] == "quest") and (value[2] == "ktx2;blocks=astc_4x4") for value in texture_items.values()) and
               (sorted(meta.get("format") for meta in metas.values()) == sorted(GRAPH_ASTC_FORMATS.values())) and
-              all((meta.get("levelCount") == 1) and (meta.get("width") == 256) and (meta.get("height") == 256) for meta in metas.values()),
+              all((meta.get("levelCount") == 9) and (meta.get("width") == 256) and (meta.get("height") == 256) for meta in metas.values()),
               json.dumps([(value[1], value[2], metas[key].get("format"), metas[key].get("width"), metas[key].get("levelCount")) for key, value in texture_items.items()]))
         scene_item = items[records["prepared.scene_key"]][4]
         document = scene_item_document(scene_item)
@@ -2334,12 +2334,26 @@ def phase_graph_textures(args, work):
               (erhe_material.get("metallic_channel") == "r") and (erhe_material.get("roughness_channel") == "g") and
               (erhe_material.get("occlusion_channel") == "r") and ("two_channel_rg" in str(erhe_material.get("normalmap_encoding"))),
               json.dumps(erhe_material))
+        image_properties = document.get("extensions", {}).get("ERHE_texture_properties", {}).get("images", [])
+        normal_encodings = sorted(entry.get("normal_encoding", "none") for entry in image_properties)
+        check("prepare: the normal map item's image is two_component_rg (X in R, Y in G), the others no normal map",
+              normal_encodings == ["none", "none", "none", "two_component_rg"], json.dumps(image_properties))
         buffers = scene_item_image_buffers(scene_item)
         check("prepare: the Scene item's four images are views of the Texture items' erhe-item: buffers",
               (len(buffers) == 4) and all(uri.startswith(ITEM_URI) and (uri[len(ITEM_URI):] in texture_items) for uri in buffers), json.dumps(buffers))
+        log_mark = len(read_log())
         status = editor.export(scene, "quest")
-        check("prepare: a second Export makes nothing",
-              (status.get("state") == "done") and all(made == 0 for made, _, _ in kind_counts(status).values()), counts_text(status))
+        summary = [line for line in read_log()[log_mark:].splitlines() if "graph_textures prepare:" in line]
+        check("prepare: a second Export makes nothing, reads no bake back and encodes none (keys kept with the bakes, items present)",
+              (status.get("state") == "done") and all(made == 0 for made, _, _ in kind_counts(status).values()) and
+              bool(summary) and summary[-1].rstrip().endswith("; 0 bake(s) read back"),
+              counts_text(status) + " " + (summary[-1].strip() if summary else "no graph_textures line"))
+        log_mark = len(read_log())
+        prepared_status = editor.status(scene, target="quest")
+        summary = [line for line in read_log()[log_mark:].splitlines() if "graph_textures prepare:" in line]
+        check("prepare: the status matches and reads no bake back",
+              (prepared_status.get("matches") is True) and bool(summary) and summary[-1].rstrip().endswith("; 0 bake(s) read back"),
+              status_text(prepared_status) + " " + (summary[-1].strip() if summary else "no graph_textures line"))
         shutil.copyfile(quest, os.path.join(prepare_dir, "graph.quest.erhe_prepared"))
 
         # load: the Scene item keeps the graph textures; the device bakes them.
@@ -2368,6 +2382,10 @@ def phase_graph_textures(args, work):
         run = editor.load(os.path.join(prepare_dir, "graph.quest.erhe_prepared"))
         graphs = [entry.get("name") for entry in editor.call("get_graph_textures").get("graph_textures", [])]
         check("prepare: the prepared run holds no graph texture", GRAPH_NAME not in graphs, json.dumps(graphs))
+        samplers = editor.call("get_material_details", {"scene_name": run, "material_name": GRAPH_MATERIAL}).get("texture_samplers", {})
+        mipmap_modes = {slot: samplers.get(slot, {}).get("mipmap_mode") for slot in GRAPH_BAKES}
+        check("prepare: the prepared run's material samples each graph slot's mip chain (mipmap mode linear)",
+              all(mode == "linear" for mode in mipmap_modes.values()), json.dumps(mipmap_modes))
         check_graph_renders("prepare: the quest prepared run on the host (ASTC decoded)", source_images, render_textures(editor, run, images_dir, "graph_prepare_run"))
     finally:
         editor.stop()

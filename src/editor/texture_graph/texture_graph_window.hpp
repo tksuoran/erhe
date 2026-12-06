@@ -149,11 +149,11 @@ public:
     // Used by the in-editor MCP server's texture_graph_export_png tool.
     [[nodiscard]] auto get_renderer() -> Texture_renderer*;
 
-    // Replaces the bakes of graph_texture's output nodes with block-compressed
-    // copies (doc/editor/graph_texture.md "Compressed bakes"). Main thread, where
-    // the frames that recorded the bakes were submitted: the MCP dispatch or an
-    // Imgui_windows queue entry. report.error is set when nothing could be compressed.
+    // Main thread, after the bakes were submitted (doc/editor/graph_texture.md "Compressed bakes"); sets report.error on failure.
     void compress_graph_texture(Graph_texture& graph_texture, Bake_compression_report& report);
+
+    // Whether a Graph_texture of an open scene has a bake pending (Graph_texture::has_pending_bake()).
+    [[nodiscard]] auto has_pending_bakes() const -> bool;
 
     // The editor's compressor (App_context::block_compressor); null without a graphics device.
     [[nodiscard]] auto get_block_compressor() -> erhe::graphics::Block_compressor*;

@@ -13,7 +13,7 @@
                 "properties": {
                     "image":             {"type": "integer", "minimum": 0, "description": "index into images"},
                     "transfer_function": {"enum": ["srgb", "linear"]},
-                    "normal_encoding":   {"enum": ["none", "three_component", "two_component"]},
+                    "normal_encoding":   {"enum": ["none", "three_component", "two_component", "two_component_rg"]},
                     "generate_mipmaps":  {"type": "boolean"},
                     "wrap_u":            {"enum": ["repeat", "clamp_to_edge", "mirrored_repeat"]},
                     "wrap_v":            {"enum": ["repeat", "clamp_to_edge", "mirrored_repeat"]}

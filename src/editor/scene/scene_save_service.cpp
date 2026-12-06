@@ -5,6 +5,7 @@
 #include "assets/prepared_keys.hpp"
 #include "editor_log.hpp"
 #include "game/scene_characters.hpp"
+#include "texture_graph/texture_graph_window.hpp"
 #include "operations/operation_stack.hpp"
 #include "parsers/usd.hpp"
 #include "renderers/pvs_baker.hpp"
@@ -216,6 +217,10 @@ auto Scene_save_service::is_scene_quiescent() const -> bool
         return false;
     }
     if ((m_context.time != nullptr) && m_context.time->has_transform_animations()) {
+        return false;
+    }
+    // An Export reads the graph bakes back (doc/editor/prepared_assets.md "Graph textures").
+    if ((m_context.texture_graph_window != nullptr) && m_context.texture_graph_window->has_pending_bakes()) {
         return false;
     }
     return true;

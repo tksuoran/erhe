@@ -225,7 +225,8 @@ auto make_texture_key(const Texture_key_inputs& inputs) -> erhe::asset_store::Ke
         builder.add_text_setting("block_format", erhe::dataformat::c_str(inputs.block_format));
         builder.add_uint_setting("width",        inputs.width);
         builder.add_uint_setting("height",       inputs.height);
-        builder.add_text_setting("encoder",      inputs.encoder);
+        builder.add_uint_setting("level_count",  inputs.level_count);
+        builder.add_uint_setting("recipe",       inputs.recipe);
     }
     builder.add_text_setting("transfer_function", erhe::graphics::c_str(inputs.transfer_function));
     builder.add_text_setting("normal_encoding",   erhe::graphics::c_str(inputs.normal_encoding));

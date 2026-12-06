@@ -110,8 +110,12 @@ A bake is block-compressed on two events, and on no other:
 
 - the bake a scene load triggers: the glTF and USD loaders call
   `Graph_texture::request_compression_after_next_bake()` on every loaded
-  asset, and `Texture_graph_window::evaluate_and_render()` consumes the
-  request after that graph's first bake;
+  asset; after each bake of that graph `Texture_graph_window::evaluate_and_render()`
+  queues a compression while the request stands. The request ends when a
+  compression ran or could not run, or when a user edit of the graph (a
+  parameter, node or link operation, its undo and redo) cancels it; a
+  compression refused for a pending bake keeps it (logged at warn) for the
+  next bake;
 - the compress command: the editor command `texture_graph.compress` (menu
   Edit > Compress Graph Texture) on the selected `Graph_texture`, and the MCP
   tool `compress_graph_texture`.
@@ -119,18 +123,27 @@ A bake is block-compressed on two events, and on no other:
 Every other bake - every edit - is uncompressed: each output node's
 `render_products()` first drops its compressed textures, binds the
 uncompressed bakes again and restores the material settings the compression
-changed.
+changed. So do a change of an output node's material or scene
+(dropped against the old material and library, before the change) and a
+change of a `Graph_texture`'s users (the compressed copy is in the layout of
+the holders it was made for). `add_user()` / `remove_user()` run from
+`Material`'s copy, assignment and destructor, so they only record the change
+under a mutex; `evaluate_and_render()` drops the compression on the main
+thread, after the graph's bakes.
 
 `Texture_graph_window::compress_graph_texture()` runs the compression. It
 reads each bake back to host pixels (`Texture_renderer::read_level_0()`, a
 self-contained submit and wait), so it runs where the frames that recorded
 the bakes were submitted: the MCP dispatch, which precedes the frame's bakes,
 and an `Imgui_windows::queue()` entry, which runs at the start of the next
-frame (the load request and the menu command queue one). The pixels go to
+frame (the load request and the menu command queue one). A graph with a bake
+pending (`Graph_texture::has_pending_bake()`) is not compressed: the command
+reports "bake pending". The pixels go to
 `erhe::graphics::Block_compressor` as host pixels, never as a texture source:
 the bake is UNORM while the color slots compress to sRGB, and the two channel
-layouts are rearranged on the host. Each compressed level is uploaded into a
-new single-level texture.
+layouts are rearranged on the host. Level 0 alone is encoded
+(`Bake_levels::level_0`) and uploaded into a new single-level texture, as the
+bake sampler samples one level.
 
 The slot a bake feeds decides its format and layout through
 `get_bake_slot_policy()` (`texture_graph/bake_compression.hpp`), the one place
@@ -161,9 +174,10 @@ the CPU (`reduce_rgba8_image`), since the GPU ASTC encoders write no alpha.
   `Item_flags::show_in_ui`, like the bake it replaces.
 - Off Vulkan the compressor is unavailable: the command reports so, and the
   bakes stay uncompressed.
-- Each output node keeps the material settings the compression changed
-  (`Material_layout_snapshot`), so a save writes the uncompressed layout
-  ("Saving and Export").
+- Each output node keeps, per material, the settings its compression of each
+  slot changed (`Material_layout_snapshot`, only those of the slot), so two
+  nodes compressing different slots of one material restore only their own,
+  and a save writes the uncompressed layout ("Saving and Export").
 
 The encoding is `make_bake_layout_pixels()` (the bake in its slot's layout)
 and `encode_bake()` (the GPU compressor, or the CPU astc-encoder), which the
@@ -209,7 +223,11 @@ stored in the texture-graph JSON format.
   and query helpers, and it covers material binding and the save/reload round
   trip. Its `compression` section checks the compressed formats and material
   settings after `compress_graph_texture` and after a load, the render
-  against the uncompressed one, and the uncompressed state after an edit.
+  against the uncompressed one, and the uncompressed state after an edit,
+  after a change of the Material output node's material (the old material
+  restored), after an edit of one of two Output graphs compressing two slots
+  of one material (only its settings restored) and after binding a
+  compressed graph to another slot kind.
 - End-to-end over the in-editor MCP server on the headless Vulkan build: create
   a graph texture, edit it, bind a material slot, confirm the mesh renders the
   graph output (`capture_screenshot`), edit the graph again and see the render

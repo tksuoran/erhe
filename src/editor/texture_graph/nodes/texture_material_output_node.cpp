@@ -566,6 +566,8 @@ void Texture_material_output_node::render_products(App_context& context, Texture
         size
     );
 
+    m_bake_serial = next_bake_serial();
+
     // If albedo is unconnected, fall back to the ORM texture for the thumbnail.
     if (!m_separate[static_cast<std::size_t>(Separate_channel::albedo)].target) {
         m_preview_texture = m_orm_target;
@@ -619,7 +621,7 @@ void Texture_material_output_node::compress(Bake_compressor& compressor)
             library->add(compressed[i]);
         }
         m_compressed[i] = compressed[i];
-        m_layout_snapshot.capture(material);
+        m_layout_snapshot.capture(material, slot);
         apply_compressed_layout(*material, slot);
         material->set_slot_texture(get_bake_slot_sampler(*material, slot), compressed[i]);
     }
@@ -648,9 +650,20 @@ void Texture_material_output_node::apply_source_layout(const erhe::primitive::Ma
     m_layout_snapshot.apply_captured(material, values);
 }
 
+auto Texture_material_output_node::get_bake_serial() const -> std::uint64_t
+{
+    return m_bake_serial;
+}
+
+auto Texture_material_output_node::get_bake_hash_cache() -> Bake_layout_hash_cache&
+{
+    return m_bake_hash_cache;
+}
+
 void Texture_material_output_node::drop_compression()
 {
-    const std::shared_ptr<erhe::primitive::Material> material   = get_material();
+    // The material the compression was applied to, which the reference may no longer name.
+    const std::shared_ptr<erhe::primitive::Material> material   = m_layout_snapshot.get_material();
     const std::shared_ptr<Scene_root>                scene_root = m_scene_root.lock();
     const std::shared_ptr<Content_library>           library    = scene_root ? scene_root->get_content_library() : std::shared_ptr<Content_library>{};
     for (const Bake_slot slot : c_bake_slots) {
@@ -725,6 +738,7 @@ void Texture_material_output_node::imgui()
             }
         }
         if (imgui_index_stepper("scene", scene_index, static_cast<int>(scene_roots.size()))) {
+            drop_compression(); // against the old material and library
             for (Baked_texture& slot : m_separate) {
                 unregister_texture(slot);
             }
@@ -765,6 +779,7 @@ void Texture_material_output_node::imgui()
                     }
                 }
                 if (imgui_index_stepper("material", material_index, static_cast<int>(materials.size()))) {
+                    drop_compression(); // against the old material
                     m_material_reference.adopt(*m_context.asset_manager, materials.at(static_cast<std::size_t>(material_index)));
                     mark_dirty();
                 }
@@ -787,6 +802,7 @@ void Texture_material_output_node::imgui()
                 erhe::primitive::Material_create_info{.name = m_base_name}
             );
             library->add(new_material);
+            drop_compression(); // against the old material
             m_material_reference.adopt(*m_context.asset_manager, new_material);
             mark_dirty();
         }
@@ -815,6 +831,7 @@ void Texture_material_output_node::write_parameters(nlohmann::json& out) const
 
 void Texture_material_output_node::read_parameters(const nlohmann::json& in)
 {
+    drop_compression(); // against the material and scene before the parameters change them
     m_base_name = in.value("name", m_base_name);
     if (in.contains("size")) {
         const int size = in["size"].get<int>();

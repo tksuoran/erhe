@@ -1,5 +1,6 @@
 #include "texture_graph/graph_texture.hpp"
 #include "texture_graph/texture_graph_node.hpp"
+#include "texture_graph/nodes/texture_material_output_node.hpp"
 #include "texture_graph/nodes/texture_output_node.hpp"
 
 #include "erhe_graph/link.hpp"
@@ -41,27 +42,66 @@ void Graph_texture::add_user(erhe::graphics::Texture_reference_user& user)
 {
     // A material that binds the same graph into two slots registers twice and
     // unregisters twice, so the list holds one entry per binding.
+    const std::lock_guard<std::mutex> lock{m_users_mutex};
     m_users.push_back(&user);
+    m_users_changed = true;
 }
 
 void Graph_texture::remove_user(erhe::graphics::Texture_reference_user& user)
 {
+    const std::lock_guard<std::mutex> lock{m_users_mutex};
     const std::vector<erhe::graphics::Texture_reference_user*>::iterator i = std::find(m_users.begin(), m_users.end(), &user);
     if (i != m_users.end()) {
         m_users.erase(i);
+    }
+    m_users_changed = true;
+}
+
+auto Graph_texture::take_users_changed() -> bool
+{
+    const std::lock_guard<std::mutex> lock{m_users_mutex};
+    const bool changed = m_users_changed;
+    m_users_changed = false;
+    return changed;
+}
+
+auto Graph_texture::has_pending_bake() const -> bool
+{
+    if (graph().is_evaluation_needed()) {
+        return true;
+    }
+    for (const std::shared_ptr<Texture_graph_node>& node : nodes()) {
+        const bool output = (dynamic_cast<const Texture_output_node*>(node.get()) != nullptr) || (dynamic_cast<const Texture_material_output_node*>(node.get()) != nullptr);
+        if (output && node->preview_needs_render()) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void Graph_texture::drop_output_compression()
+{
+    // The compressed copy is in the layout of the holders it was made for (doc/editor/graph_texture.md "Compressed bakes").
+    for (const std::shared_ptr<Texture_graph_node>& node : nodes()) {
+        Texture_output_node* const output_node = dynamic_cast<Texture_output_node*>(node.get());
+        if (output_node != nullptr) {
+            output_node->drop_compression();
+        }
     }
 }
 
 void Graph_texture::notify_referenced_texture_changed()
 {
+    const std::lock_guard<std::mutex> lock{m_users_mutex};
     for (erhe::graphics::Texture_reference_user* user : m_users) {
         user->on_referenced_texture_changed();
     }
 }
 
-auto Graph_texture::get_users() const -> std::span<erhe::graphics::Texture_reference_user* const>
+void Graph_texture::get_users(std::vector<erhe::graphics::Texture_reference_user*>& out_users) const
 {
-    return std::span<erhe::graphics::Texture_reference_user* const>{m_users.data(), m_users.size()};
+    const std::lock_guard<std::mutex> lock{m_users_mutex};
+    out_users = m_users;
 }
 
 void Graph_texture::request_compression_after_next_bake()
@@ -69,11 +109,14 @@ void Graph_texture::request_compression_after_next_bake()
     m_compress_after_next_bake = true;
 }
 
-auto Graph_texture::take_compression_request() -> bool
+auto Graph_texture::has_compression_request() const -> bool
 {
-    const bool requested = m_compress_after_next_bake;
+    return m_compress_after_next_bake;
+}
+
+void Graph_texture::clear_compression_request()
+{
     m_compress_after_next_bake = false;
-    return requested;
 }
 
 auto Graph_texture::get_attribution() const -> const Graph_attribution&

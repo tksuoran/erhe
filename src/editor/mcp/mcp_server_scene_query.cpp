@@ -3080,6 +3080,7 @@ auto Mcp_server::query_material_details(const json& args) -> std::string
                     entry["graph_texture_id"]   = nullptr;
                     entry["graph_texture_name"] = nullptr;
                 }
+                entry["mipmap_mode"] = erhe::graphics::c_str(s.sampler.mipmap_mode);
                 // The texture the reference resolves to now (a Graph_texture: its current bake).
                 const erhe::graphics::Texture* resolved = s.texture_reference ? s.texture_reference->get_referenced_texture() : nullptr;
                 if (resolved != nullptr) {

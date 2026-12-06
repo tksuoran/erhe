@@ -197,10 +197,7 @@ public:
         const std::vector<Texture_sample_binding>&        sampler_bindings = {}
     ) -> bool;
 
-    // Level 0 of an uncompressed texture as tightly packed rows, with a
-    // self-contained submit + wait like render_and_read_rgba8(). The writes to
-    // texture must have been submitted (doc/editor/graph_texture.md
-    // "Compressed bakes").
+    // Level 0 of a submitted uncompressed texture, tightly packed (doc/editor/graph_texture.md "Compressed bakes").
     [[nodiscard]] auto read_level_0(const erhe::graphics::Texture& texture, std::vector<std::uint8_t>& out_pixels) -> bool;
 
     // A new single-level sampled texture holding data (tightly packed rows or

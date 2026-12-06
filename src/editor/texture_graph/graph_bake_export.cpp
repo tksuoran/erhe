@@ -37,8 +37,10 @@ void collect_graph_bake_slots(
         if (const Graph_texture* const graph_texture = dynamic_cast<const Graph_texture*>(reference); graph_texture != nullptr) {
             entry.graph_texture_name = graph_texture->get_name();
             for (const std::shared_ptr<Texture_graph_node>& node : graph_texture->nodes()) {
-                if (const Texture_output_node* const output = dynamic_cast<const Texture_output_node*>(node.get()); output != nullptr) {
-                    entry.bake = output->get_export_bake();
+                if (Texture_output_node* const output = dynamic_cast<Texture_output_node*>(node.get()); output != nullptr) {
+                    entry.bake        = output->get_export_bake();
+                    entry.bake_serial = output->get_bake_serial();
+                    entry.hash_cache  = &output->get_bake_hash_cache();
                     break;
                 }
             }
@@ -47,9 +49,11 @@ void collect_graph_bake_slots(
         // A Material output node binds its bakes into its material's slots itself.
         for (std::size_t i = 0, end = graph_textures.size(); !found && (i < end); ++i) {
             for (const std::shared_ptr<Texture_graph_node>& node : graph_textures[i]->nodes()) {
-                const Texture_material_output_node* const material_output = dynamic_cast<const Texture_material_output_node*>(node.get());
+                Texture_material_output_node* const material_output = dynamic_cast<Texture_material_output_node*>(node.get());
                 if ((material_output != nullptr) && material_output->get_export_bake(material, slot, entry.bake)) {
                     entry.graph_texture_name = graph_textures[i]->get_name();
+                    entry.bake_serial        = material_output->get_bake_serial();
+                    entry.hash_cache         = &material_output->get_bake_hash_cache();
                     found = true;
                     break;
                 }

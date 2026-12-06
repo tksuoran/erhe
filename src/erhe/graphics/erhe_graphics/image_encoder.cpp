@@ -184,6 +184,8 @@ private:
     switch (encode_format) {
         case Block_encode_format::bc7:      return srgb ? erhe::dataformat::Format::format_bc7_srgb      : erhe::dataformat::Format::format_bc7_unorm;
         case Block_encode_format::astc_4x4: return srgb ? erhe::dataformat::Format::format_astc_4x4_srgb : erhe::dataformat::Format::format_astc_4x4_unorm;
+        case Block_encode_format::bc5:      return erhe::dataformat::Format::format_bc5_unorm;
+        case Block_encode_format::bc4:      return erhe::dataformat::Format::format_bc4_unorm;
         default:                            return srgb ? erhe::dataformat::Format::format_8_vec4_srgb   : erhe::dataformat::Format::format_8_vec4_unorm;
     }
 }
@@ -263,11 +265,15 @@ auto get_reduced_byte_count(const Image_info& source_info, const Image_reduction
     const erhe::dataformat::Format format = (reduction.encode_format == Block_encode_format::none)
         ? source_info.format
         : get_encoded_format(reduction.encode_format, srgb);
+    const int full_level_count = get_texture_level_count(width, height);
+    const int level_count      = ((reduction.encode_format != Block_encode_format::none) && (reduction.max_level_count > 0))
+        ? std::min(reduction.max_level_count, full_level_count)
+        : full_level_count;
     return erhe::dataformat::get_mip_chain_byte_count(
         format,
         static_cast<std::size_t>(width),
         static_cast<std::size_t>(height),
-        static_cast<std::size_t>(get_texture_level_count(width, height))
+        static_cast<std::size_t>(level_count)
     );
 }
 
@@ -311,7 +317,8 @@ auto reduce_rgba8_image(
         return true;
     }
 
-    const int level_count = get_texture_level_count(width, height);
+    const int full_level_count = get_texture_level_count(width, height);
+    const int level_count      = (reduction.max_level_count > 0) ? std::min(reduction.max_level_count, full_level_count) : full_level_count;
     out_info.level_count = level_count;
     out_info.row_stride  = 0;
     out_info.format      = get_encoded_format(reduction.encode_format, srgb);
@@ -337,6 +344,10 @@ auto reduce_rgba8_image(
         if (reduction.encode_format == Block_encode_format::bc7) {
             encode_bc7_level(level, level_width, level_height, srgb, out_pixels);
             continue;
+        }
+        if ((reduction.encode_format == Block_encode_format::bc5) || (reduction.encode_format == Block_encode_format::bc4)) {
+            log_texture->warn("{} has no CPU encoder; it needs the GPU block compressor", erhe::dataformat::c_str(out_info.format));
+            return false;
         }
         if (!astc_encoder.has_value()) {
             astc_encoder.emplace(srgb);

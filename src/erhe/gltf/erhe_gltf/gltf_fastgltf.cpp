@@ -8893,7 +8893,7 @@ auto parse_gltf(const Gltf_parse_arguments& arguments) -> Gltf_data
                 const auto read_channel = [&extension_object, &material](const char* key, const erhe::property::Property<erhe::primitive::Texture_channel>& property) {
                     std::string_view channel_value;
                     if (extension_object.at_key(key).get_string().get(channel_value) == simdjson::SUCCESS) {
-                        if (const auto parsed = texture_channel_from_string(channel_value); parsed.has_value()) {
+                        if (const std::optional<erhe::primitive::Texture_channel> parsed = texture_channel_from_string(channel_value); parsed.has_value()) {
                             material->set_value(property, parsed.value());
                         }
                     }
@@ -12833,7 +12833,11 @@ private:
             if (!image_index.has_value()) {
                 return false;
             }
-            texture_index = process_image_texture(image_index.value(), slot.sampler);
+            erhe::primitive::Material_sampler_state sampler = slot.sampler;
+            if (slot_item->value().mipmap_mode.has_value()) {
+                sampler.mipmap_mode = slot_item->value().mipmap_mode.value();
+            }
+            texture_index = process_image_texture(image_index.value(), sampler);
         } else {
             if (!slot.texture_reference) {
                 return false;

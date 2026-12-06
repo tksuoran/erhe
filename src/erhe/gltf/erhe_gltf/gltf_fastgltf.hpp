@@ -1028,9 +1028,10 @@ public:
 class Gltf_slot_texture_item
 {
 public:
-    Gltf_item_reference                item;
-    std::string                        image_name;
-    erhe::graphics::Texture_properties properties; // its image's ERHE_texture_properties
+    Gltf_item_reference                               item;
+    std::string                                       image_name;
+    erhe::graphics::Texture_properties                properties;  // its image's ERHE_texture_properties
+    std::optional<erhe::graphics::Sampler_mipmap_mode> mipmap_mode; // replaces the slot sampler's
 };
 
 // What an export writes for a material in place of its own channel layout and

@@ -1038,9 +1038,7 @@ auto Texture_renderer::render_and_read_rgba8(
     );
     command_buffer.end();
 
-    erhe::graphics::Command_buffer* command_buffers[] = { &command_buffer };
-    m_device.submit_command_buffers(std::span<erhe::graphics::Command_buffer* const>{command_buffers});
-    m_device.wait_idle();
+    m_device.submit_command_buffer_and_wait(command_buffer); // mid-frame safe, unlike wait_idle()
 
     const std::span<std::byte> mapped = readback->map_bytes(0, byte_count);
     out_pixels.resize(byte_count);
@@ -1077,9 +1075,7 @@ auto Texture_renderer::read_level_0(const erhe::graphics::Texture& texture, std:
         );
     }
     command_buffer.end();
-    erhe::graphics::Command_buffer* command_buffers[] = { &command_buffer };
-    m_device.submit_command_buffers(std::span<erhe::graphics::Command_buffer* const>{command_buffers});
-    m_device.wait_idle();
+    m_device.submit_command_buffer_and_wait(command_buffer); // mid-frame safe, unlike wait_idle()
 
     const std::span<std::byte> mapped = readback->map_bytes(0, byte_count);
     out_pixels.resize(byte_count);
@@ -1139,9 +1135,7 @@ auto Texture_renderer::make_texture(
         );
     }
     command_buffer.end();
-    erhe::graphics::Command_buffer* command_buffers[] = { &command_buffer };
-    m_device.submit_command_buffers(std::span<erhe::graphics::Command_buffer* const>{command_buffers});
-    m_device.wait_idle();
+    m_device.submit_command_buffer_and_wait(command_buffer); // mid-frame safe, unlike wait_idle()
     return texture;
 }
 

@@ -657,7 +657,8 @@ occlusion channels (`ERHE_material`), and each PBR slot (`base_color`,
 `Gltf_slot_texture_item` with a `uri` writes the slot against that Texture
 item as `texture_item_provider` does, one image per `uri`, named
 `image_name` and carrying `properties` in `ERHE_texture_properties`, with the
-slot's own sampler, texture coordinates and transform; an empty `uri`
+slot's own sampler (its mipmap mode replaced by `mipmap_mode` when set),
+texture coordinates and transform; an empty `uri`
 writes the slot empty. A slot without a value is written from the texture
 it holds. The editor writes the slots of texture graph bakes this way
 (`doc/editor/graph_texture.md` "Saving and Export").

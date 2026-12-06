@@ -143,6 +143,7 @@ void Texture_output_node::render_products(App_context& context, Texture_renderer
     if (!ok) {
         return; // compose error / buffer texture not ready - keep the previous texture
     }
+    m_bake_serial = next_bake_serial();
 
     register_texture();
     if (m_assign_to_material) {
@@ -203,6 +204,16 @@ auto Texture_output_node::get_export_bake() const -> const std::shared_ptr<erhe:
     return m_registered_texture;
 }
 
+auto Texture_output_node::get_bake_serial() const -> std::uint64_t
+{
+    return m_bake_serial;
+}
+
+auto Texture_output_node::get_bake_hash_cache() -> Bake_layout_hash_cache&
+{
+    return m_bake_hash_cache;
+}
+
 void Texture_output_node::apply_source_layout(const erhe::primitive::Material& material, erhe::primitive::Material_values& values) const
 {
     for (const Material_layout_snapshot& snapshot : m_layout_snapshots) {
@@ -223,7 +234,9 @@ void Texture_output_node::compress(Bake_compressor& compressor)
     std::vector<std::shared_ptr<erhe::primitive::Material>> materials;
     std::optional<Bake_slot> slot;
     bool conflict = false;
-    for (erhe::graphics::Texture_reference_user* const user : owning->get_users()) {
+    std::vector<erhe::graphics::Texture_reference_user*> users;
+    owning->get_users(users);
+    for (erhe::graphics::Texture_reference_user* const user : users) {
         erhe::primitive::Material* const material = dynamic_cast<erhe::primitive::Material*>(user);
         if (material == nullptr) {
             continue;
@@ -281,7 +294,7 @@ void Texture_output_node::compress(Bake_compressor& compressor)
     m_compressed_texture = compressed;
     for (const std::shared_ptr<erhe::primitive::Material>& material : materials) {
         Material_layout_snapshot& snapshot = m_layout_snapshots.emplace_back();
-        snapshot.capture(material);
+        snapshot.capture(material, bake_slot);
         apply_compressed_layout(*material, bake_slot);
     }
     notify_referenced_texture_changed();
@@ -390,6 +403,7 @@ void Texture_output_node::imgui()
             }
         }
         if (imgui_index_stepper("scene", scene_index, static_cast<int>(scene_roots.size()))) {
+            drop_compression(); // against the old scene and its library
             unregister_texture();
             current_scene_root = scene_roots.at(static_cast<std::size_t>(scene_index));
             m_scene_root = current_scene_root;
@@ -427,6 +441,7 @@ void Texture_output_node::imgui()
                     }
                 }
                 if (imgui_index_stepper("material", material_index, static_cast<int>(materials.size()))) {
+                    drop_compression(); // against the old material
                     m_material_reference.adopt(*m_context.asset_manager, materials.at(static_cast<std::size_t>(material_index)));
                     mark_dirty();
                 }
@@ -465,6 +480,7 @@ void Texture_output_node::write_parameters(nlohmann::json& out) const
 
 void Texture_output_node::read_parameters(const nlohmann::json& in)
 {
+    drop_compression(); // against the material and scene before the parameters change them
     m_texture_name = in.value("name", m_texture_name);
     if (in.contains("size")) {
         const int size = in["size"].get<int>();

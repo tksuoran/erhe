@@ -294,26 +294,18 @@ window closes.
 
 ## State
 
-Next step: R4 (reviewer, fable medium), then E6. E5 is done: the
-editor owns one `Block_compressor` (`App_context::block_compressor`),
-which `reduce_rgba8_image()` uses on the glTF decode workers. Open for
-R4 from E5: an OpenXR runtime submits to the graphics queue inside
-`xrEndFrame` without erhe's queue mutex (older than this plan; the
-compressor's submits from decode workers now overlap XR frames). E4 and E4q are done
-(`src/editor/texture_graph/bake_compression.*`, `graph_bake_export.*`;
-smoke test section `compression`, 20 checks on MoltenVK;
-`prepared_asset_verify.py --only-graph-textures`, 21 checks on headless
-Metal and on MoltenVK). E4q added `Gltf_export_arguments::material_override`
-in `erhe::gltf`, the channel indices in `ERHE_material` and BC4 in the KTX2
-writer; a save writes graph bake slots empty with the uncompressed layout.
-Open for R4: the `pc` target under `prepare` (BC7 / BC5 / BC4) has not
-run; the GPU ASTC path in the editor has run only in the export (the M4
-Pro samples BC, so E4 picks BC); a material whose layout settings come
-from a style gets the defaults back on restore; one early E4 run hit a
-MoltenVK device loss in an edit-wait loop that later runs did not
-repeat; a material name key resolves to the first scene naming it,
-closed scenes included (a pre-existing defect the smoke section avoids
-with per-run names).
+Next step: E6 (orchestrator): documents, then G-erhe-final. E4, E4q,
+E5 and review R4 (two fix rounds) are done on `worktree-mango`. Open
+points for E6: the `pc` target under `prepare` (BC7 / BC5 / BC4) has
+not run; the GPU ASTC path in the editor has run only in the export (the
+M4 Pro samples BC); a material whose layout settings come from a style
+gets the defaults back on restore; an OpenXR runtime submits to the
+graphics queue inside `xrEndFrame` without erhe's queue mutex (older than
+this plan; compressor submits from workers now overlap XR frames); a
+material name key resolves to the first scene naming it, closed scenes
+included (pre-existing). The MoltenVK device losses seen during E4 and
+R4 were whole-GPU restarts caused by other processes
+(`doc/agents/debugging.md` "GPU faults").
 E1, E2, E3 and review R3 are done on branch `worktree-mango` (not pushed):
 `erhe::graphics::Block_compressor` with its tests
 (`Block_compressor_test.*` in `erhe_graphics_gpu_tests`; 8 pass on

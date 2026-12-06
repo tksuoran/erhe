@@ -2,6 +2,7 @@
 
 #include "erhe_dataformat/dataformat.hpp"
 #include "erhe_graphics/texture_properties.hpp"
+#include "erhe_hash/content_hash.hpp"
 #include "erhe_primitive/enums.hpp"
 #include "erhe_property/property_value.hpp"
 
@@ -62,8 +63,11 @@ inline constexpr std::array<Bake_slot, 5> c_bake_slots{Bake_slot::base_color, Ba
 // Decision D2 of doc/plans/mango_texture_compression.md; the only place that names block formats.
 [[nodiscard]] auto get_bake_slot_policy(Bake_slot slot, Block_family family) -> Bake_slot_policy;
 
+// Whether the device samples (with filtering) every format of the policy in family.
+[[nodiscard]] auto samples_block_family(const erhe::graphics::Device& device, Block_family family) -> bool;
+
 // BC when the device samples every BC format of the policy, else ASTC 4x4 when it samples those; nullopt otherwise.
-[[nodiscard]] auto get_block_family(erhe::graphics::Device& device) -> std::optional<Block_family>;
+[[nodiscard]] auto get_block_family(const erhe::graphics::Device& device) -> std::optional<Block_family>;
 
 // The material settings that read a compressed slot in the policy's layout.
 void apply_compressed_layout(erhe::primitive::Material& material, Bake_slot slot);
@@ -77,10 +81,10 @@ class Bake_layout_pixels
 {
 public:
     Bake_slot_policy          policy;
+    Block_family              family   {Block_family::bc};
     int                       width    {0};
     int                       height   {0};
-    bool                      has_alpha{false}; // an alpha below one (rgba layout)
-    std::vector<std::uint8_t> pixels;           // RGBA8; sRGB codes for an sRGB policy format
+    std::vector<std::uint8_t> pixels; // RGBA8; sRGB codes for an sRGB policy format
 };
 
 // bake_pixels: RGBA8 UNORM level 0 (Texture_renderer::read_level_0()); source_channels: one per
@@ -95,33 +99,88 @@ void make_bake_layout_pixels(
     Bake_layout_pixels&                               out
 );
 
-// True where encode_bake() runs the CPU astc-encoder: ASTC with alpha (B8 of
-// doc/plans/mango_texture_compression.md), or ASTC without a GPU compressor.
-[[nodiscard]] auto is_cpu_bake_encode(const Bake_layout_pixels& layout, bool gpu_compressor_available) -> bool;
+// A new serial per bake a node renders (main thread); 0 is no bake.
+[[nodiscard]] auto next_bake_serial() -> std::uint64_t;
 
-// Level 0 blocks in the policy format; block_compressor null or unavailable leaves the CPU
-// astc-encoder, which writes ASTC only. Thread-safe on the CPU path.
+class Bake_layout_hash
+{
+public:
+    erhe::hash::Content_hash hash; // of Bake_layout_pixels::pixels
+};
+
+// The layout hashes of a node's bakes, so an unchanged bake is keyed without a read back.
+class Bake_layout_hash_cache
+{
+public:
+    [[nodiscard]] auto find(
+        std::uint64_t                                   bake_serial,
+        const erhe::graphics::Texture*                  bake,
+        Bake_slot                                       slot,
+        Block_family                                    family,
+        std::array<erhe::primitive::Texture_channel, 2> channels
+    ) const -> std::optional<Bake_layout_hash>;
+    // Drops the entries of other bake serials.
+    void store(
+        std::uint64_t                                   bake_serial,
+        const erhe::graphics::Texture*                  bake,
+        Bake_slot                                       slot,
+        Block_family                                    family,
+        std::array<erhe::primitive::Texture_channel, 2> channels,
+        const Bake_layout_hash&                         value
+    );
+
+private:
+    class Entry
+    {
+    public:
+        std::uint64_t                                   bake_serial{0};
+        const erhe::graphics::Texture*                  bake{nullptr};
+        Bake_slot                                       slot{Bake_slot::base_color};
+        Block_family                                    family{Block_family::bc};
+        std::array<erhe::primitive::Texture_channel, 2> channels{};
+        Bake_layout_hash                                value;
+    };
+    std::vector<Entry> m_entries;
+};
+
+// Bumped when encode_bake() writes other bytes for the same input (mip filter, encoder settings).
+inline constexpr std::uint32_t c_bake_encode_recipe_version = 1;
+
+// True where encode_bake() can encode format: BC needs the GPU block compressor, ASTC does not.
+[[nodiscard]] auto can_encode_bake(const erhe::graphics::Block_compressor* block_compressor, erhe::dataformat::Format format) -> bool;
+
+enum class Bake_levels : unsigned int
+{
+    level_0 = 0, // what a bound compressed bake samples
+    mip_chain    // a prepared Texture item
+};
+
+// The levels in the policy format, halved on the CPU (reduce_rgba8_image()), largest first;
+// false where can_encode_bake() is, or where a level fails on every encoder.
 [[nodiscard]] auto encode_bake(
     const Bake_layout_pixels&         layout,
+    Bake_levels                       levels,
     erhe::graphics::Block_compressor* block_compressor,
     std::vector<std::uint8_t>&        out_blocks,
+    int&                              out_level_count,
     std::string&                      out_error
 ) -> bool;
 
-// The material's local values of the settings apply_compressed_layout() writes, put back by restore().
+// One material's local values of the settings apply_compressed_layout() writes for the
+// slots captured, put back by restore(); a setting is captured once, before its first change.
 class Material_layout_snapshot
 {
 public:
-    // No-op once captured, so the state before the first apply_compressed_layout() is kept.
-    void capture(const std::shared_ptr<erhe::primitive::Material>& material);
+    void capture(const std::shared_ptr<erhe::primitive::Material>& material, Bake_slot slot);
     void restore();
     // Writes the captured settings into values (a setting not set locally as its default) when material is the captured one.
     void apply_captured(const erhe::primitive::Material& material, erhe::primitive::Material_values& values) const;
+    [[nodiscard]] auto get_material() const -> std::shared_ptr<erhe::primitive::Material>;
 
 private:
     std::weak_ptr<erhe::primitive::Material>                        m_material;
     std::array<std::optional<erhe::property::Property_value>, 4>   m_values;
-    bool                                                            m_captured{false};
+    std::array<bool, 4>                                             m_captured{};
 };
 
 class Compressed_bake
@@ -136,6 +195,7 @@ class Bake_compression_report
 {
 public:
     std::string                  error;
+    bool                         bake_pending{false}; // refused until the graph's pending bake has run
     Block_family                 family{Block_family::bc};
     std::vector<Compressed_bake> compressed;
 };

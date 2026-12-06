@@ -14,7 +14,9 @@ class Block_compressor;
 enum class Block_encode_format : unsigned int {
     none = 0, // keep RGBA8
     bc7,
-    astc_4x4
+    astc_4x4,
+    bc5, // R and G; the GPU compressor only
+    bc4  // R; the GPU compressor only
 };
 
 class Image_reduction
@@ -22,6 +24,7 @@ class Image_reduction
 public:
     Block_encode_format encode_format   {Block_encode_format::none};
     int                 downscale_levels{0}; // halvings of the source before anything else
+    int                 max_level_count {0}; // encoded levels at most; 0 for the full chain
 };
 
 [[nodiscard]] auto is_identity(const Image_reduction& reduction) -> bool;
