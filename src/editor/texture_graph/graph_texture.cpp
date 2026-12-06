@@ -59,4 +59,14 @@ void Graph_texture::notify_referenced_texture_changed()
     }
 }
 
+auto Graph_texture::get_attribution() const -> const Graph_attribution&
+{
+    return m_attribution;
+}
+
+void Graph_texture::set_attribution(const Graph_attribution& attribution)
+{
+    m_attribution = attribution;
+}
+
 } // namespace editor

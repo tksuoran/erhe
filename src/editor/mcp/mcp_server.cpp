@@ -1212,6 +1212,7 @@ auto Mcp_server::get_dispatch_table() -> std::span<const Mcp_server::Tool_dispat
         { "geometry_graph_select_nodes",    &Mcp_server::action_geometry_graph_select_nodes   },
         { "geometry_graph_set_node_layout", &Mcp_server::action_geometry_graph_set_node_layout},
         { "create_graph_texture",           &Mcp_server::action_create_graph_texture          },
+        { "texture_graph_import_material_maker", &Mcp_server::action_texture_graph_import_material_maker },
         { "set_material_texture_source",    &Mcp_server::action_set_material_texture_source   },
         { "get_graph_textures",             &Mcp_server::query_graph_textures                 },
         { "get_scene_node_graphs",          &Mcp_server::query_scene_node_graphs              },

@@ -1632,6 +1632,9 @@ private:
         report().node_count = nodes.size();
         report().link_count = links.size();
         m_result.texture_graph = nlohmann::json{{"version", 1}, {"nodes", std::move(nodes)}, {"links", std::move(links)}};
+        if (!m_options.attribution.is_empty()) {
+            m_result.texture_graph["attribution"] = m_options.attribution.to_json();
+        }
         bool has_material = false;
         for (const Mm_node& node : m_mm_nodes) {
             has_material = has_material || (node.kind == Mm_node_kind::material);

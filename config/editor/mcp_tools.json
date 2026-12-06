@@ -12523,6 +12523,35 @@
     "name": "create_graph_texture"
   },
   {
+    "description": "Import a Material Maker graph file (.ptex) into a new Graph Texture of a scene's content library, as one undo entry, and point the Texture Graph window at it (doc/editor/texture_graph.md \"Material Maker import\"). Nodes keep their Material Maker canvas positions. A node or link erhe cannot express is left out and listed in the report; a file that is not a Material Maker graph (or is over 16 MiB) is refused with an error and nothing is added. Returns status complete|partial, the asset's name and id, its node and link counts, the Material Output node's id (null when the graph has no material node) and the import report {complete, source_node_count, source_link_count, node_count, link_count, left_out[{name, mm_type, reason, detail, lost_inputs}], approximate[{name, mm_type, erhe_type, reason}], left_out_links[{from, from_port, to, to_port, reason, detail}], notes[{node, text}]}.",
+    "inputSchema": {
+      "properties": {
+        "attribution": {
+          "description": "Where the graph came from, saved with the graph, shown in the Texture Graph window and written beside an exported material: {name, author, license, url} (all strings, each optional)",
+          "type": "object"
+        },
+        "name": {
+          "description": "Name of the new Graph Texture (default: the file's stem); a name already used in the scene gets a number appended",
+          "type": "string"
+        },
+        "path": {
+          "description": "Path of the .ptex file (absolute, or relative to the editor's working directory)",
+          "type": "string"
+        },
+        "scene_name": {
+          "description": "Target scene",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "scene_name"
+      ],
+      "type": "object"
+    },
+    "name": "texture_graph_import_material_maker"
+  },
+  {
     "description": "Bind a Material texture slot to a Graph Texture asset so the material samples the graph's baked output (the material->graph back-reference; editing the graph updates the material live). Each slot holds a single texture reference, so binding replaces any previously assigned texture. Omit or empty 'graph_texture' to clear the slot entirely.",
     "inputSchema": {
       "properties": {

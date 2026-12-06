@@ -1,5 +1,278 @@
 #include "texture_graph/material_maker_import_window.hpp"
 
+#include "texture_graph/graph_texture.hpp"
+#include "texture_graph/graph_texture_serialization.hpp"
+#include "texture_graph/texture_graph_window.hpp"
+#include "texture_graph/texture_group_library.hpp"
+#include "app_context.hpp"
+#include "app_message_bus.hpp"
+#include "app_scenes.hpp"
+#include "editor_log.hpp"
+#include "content_library/content_library.hpp"
+#include "operations/library_attach_operation.hpp"
+#include "operations/operation_stack.hpp"
+#include "scene/scene_root.hpp"
+#include "tools/selection_tool.hpp"
+
+#include "erhe_file/file.hpp"
+#include "erhe_window/window.hpp"
+
+#if defined(ERHE_WINDOW_LIBRARY_SDL)
+#   include <SDL3/SDL_dialog.h>
+#endif
+
+#include <fmt/format.h>
+#include <imgui/imgui.h>
+
+#include <cstdint>
+#include <system_error>
+
 namespace editor {
+
+namespace {
+
+// D9's file limit, checked before the file is read.
+constexpr std::uintmax_t c_max_ptex_file_size = 16u * 1024u * 1024u;
+
+[[nodiscard]] auto has_graph_texture_named(const Content_library& library, const std::string& name) -> bool
+{
+    for (const std::shared_ptr<Graph_texture>& item : library.get_all<Graph_texture>()) {
+        if (item->get_name() == name) {
+            return true;
+        }
+    }
+    return false;
+}
+
+[[nodiscard]] auto make_unique_graph_texture_name(const Content_library& library, const std::string& base) -> std::string
+{
+    if (!has_graph_texture_named(library, base)) {
+        return base;
+    }
+    for (int i = 2; ; ++i) {
+        std::string candidate = fmt::format("{} {}", base, i);
+        if (!has_graph_texture_named(library, candidate)) {
+            return candidate;
+        }
+    }
+}
+
+#if defined(ERHE_WINDOW_LIBRARY_SDL)
+void s_ptex_open_callback(void* userdata, const char* const* filelist, int)
+{
+    if ((filelist == nullptr) || (*filelist == nullptr)) {
+        return; // an error or nothing chosen
+    }
+    App_message_bus* app_message_bus = static_cast<App_message_bus*>(userdata);
+    app_message_bus->material_maker_file_chosen.queue_message(
+        Material_maker_file_chosen_message{.path = std::filesystem::path{*filelist}}
+    );
+}
+#endif
+
+} // anonymous namespace
+
+auto import_material_maker_file(
+    App_context&                         context,
+    Scene_root&                          scene_root,
+    const Material_maker_import_request& request
+) -> Material_maker_import_outcome
+{
+    Material_maker_import_outcome outcome;
+    const std::string path_string = erhe::file::to_string(request.path);
+    const std::shared_ptr<Content_library> library = scene_root.get_content_library();
+    if (!library) {
+        outcome.error = "the scene has no content library";
+        return outcome;
+    }
+    std::error_code error_code;
+    const std::uintmax_t file_size = std::filesystem::file_size(request.path, error_code);
+    if (error_code) {
+        outcome.error = fmt::format("cannot read '{}': {}", path_string, error_code.message());
+        return outcome;
+    }
+    if (file_size > c_max_ptex_file_size) {
+        outcome.error = fmt::format("'{}' is {} bytes, over the limit of {}", path_string, file_size, c_max_ptex_file_size);
+        return outcome;
+    }
+    const std::optional<std::string> text = erhe::file::read("Material Maker graph", request.path);
+    if (!text.has_value()) {
+        outcome.error = fmt::format("cannot read '{}'", path_string);
+        return outcome;
+    }
+
+    const std::string base_name = request.name.empty() ? erhe::file::to_string(request.path.stem()) : request.name;
+    const std::string name      = make_unique_graph_texture_name(*library, base_name.empty() ? std::string{"Material Maker"} : base_name);
+
+    Material_maker_import_options options;
+    options.name        = name;
+    options.attribution = request.attribution;
+    options.find_library_group = [](const std::string_view type_name) -> const nlohmann::json* {
+        const Texture_group_library_entry* entry = find_texture_group_library_entry(type_name);
+        if (entry == nullptr) {
+            return nullptr;
+        }
+        std::string read_error;
+        return read_texture_group_library_asset(*entry, read_error); // a failed read is logged once by the library
+    };
+    Material_maker_import_result result = import_material_maker_graph_text(text.value(), options);
+    outcome.report = std::move(result.report);
+    if (!result.error.empty()) {
+        outcome.error = fmt::format("'{}' refused: {}", path_string, result.error);
+        log_graph_editor->warn("Material Maker import: {}", outcome.error);
+        return outcome;
+    }
+
+    const std::shared_ptr<Graph_texture> graph_texture = std::make_shared<Graph_texture>(name);
+    if (!read_graph_texture_graph(*graph_texture, result.texture_graph, context)) {
+        outcome.error = fmt::format("the graph imported from '{}' did not load (logged above)", path_string);
+        log_graph_editor->error("Material Maker import: {}", outcome.error);
+        return outcome;
+    }
+    const std::shared_ptr<Operation> operation = make_resource_insert_operation(context, library, graph_texture, {});
+    const Operation_outcome operation_outcome = context.operation_stack->execute_now(operation);
+    if (operation_outcome == Operation_outcome::refused) {
+        outcome.error = fmt::format("adding the Graph Texture was refused: {}", operation->get_error());
+        log_graph_editor->warn("Material Maker import: {}", outcome.error);
+        return outcome;
+    }
+    outcome.graph_texture = graph_texture;
+
+    log_graph_editor->info(
+        "Material Maker import '{}' -> '{}': {} erhe nodes and {} links from {} nodes and {} links; {} left out, {} links left out, {} approximate, {} notes",
+        path_string, name,
+        outcome.report.node_count, outcome.report.link_count,
+        outcome.report.source_node_count, outcome.report.source_link_count,
+        outcome.report.left_out.size(), outcome.report.left_out_links.size(),
+        outcome.report.approximate.size(), outcome.report.notes.size()
+    );
+    for (const Material_maker_left_out_node& node : outcome.report.left_out) {
+        log_graph_editor->info("Material Maker import: left out {} ({}): {} {}", node.name, node.mm_type, c_str(node.reason), node.detail);
+    }
+    for (const Material_maker_left_out_link& link : outcome.report.left_out_links) {
+        log_graph_editor->info("Material Maker import: left out link {}:{} -> {}:{}: {} {}", link.from, link.from_port, link.to, link.to_port, c_str(link.reason), link.detail);
+    }
+    for (const Material_maker_approximate_node& node : outcome.report.approximate) {
+        log_graph_editor->info("Material Maker import: approximate {} ({} as {}): {}", node.name, node.mm_type, node.erhe_type, node.reason);
+    }
+    for (const Material_maker_note& note : outcome.report.notes) {
+        log_graph_editor->info("Material Maker import: note {}: {}", note.node.empty() ? std::string{"graph"} : note.node, note.text);
+    }
+
+    if (context.texture_graph_window != nullptr) {
+        context.texture_graph_window->set_target(graph_texture);
+    }
+    return outcome;
+}
+
+Material_maker_import_window::Material_maker_import_window(
+    erhe::imgui::Imgui_renderer& imgui_renderer,
+    erhe::imgui::Imgui_windows&  imgui_windows,
+    App_context&                 context,
+    App_message_bus&             app_message_bus
+)
+    : erhe::imgui::Imgui_window{imgui_renderer, imgui_windows, "Material Maker Import", "material_maker_import"}
+    , m_context                {context}
+{
+    set_default_visibility(erhe::imgui::Window_visibility::hidden);
+    m_file_chosen_subscription = app_message_bus.material_maker_file_chosen.subscribe(
+        [this](Material_maker_file_chosen_message& message) {
+            on_file_chosen(message);
+        }
+    );
+}
+
+void Material_maker_import_window::show_file_dialog()
+{
+#if defined(ERHE_WINDOW_LIBRARY_SDL)
+    SDL_DialogFileFilter filters[2];
+    filters[0].name    = "Material Maker graphs";
+    filters[0].pattern = "ptex";
+    filters[1].name    = "All files";
+    filters[1].pattern = "*";
+    SDL_Window* window = (m_context.context_window != nullptr) ? static_cast<SDL_Window*>(m_context.context_window->get_sdl_window()) : nullptr;
+    SDL_ShowOpenFileDialog(s_ptex_open_callback, m_context.app_message_bus, window, filters, 2, nullptr, false);
+#else
+    m_has_report = true;
+    m_path.clear();
+    m_graph_name.clear();
+    m_error  = "This build has no native file dialog; import with the MCP tool texture_graph_import_material_maker";
+    m_report = Material_maker_import_report{};
+    show_window();
+#endif
+}
+
+// Runs in the message bus pump, outside the ImGui iteration.
+void Material_maker_import_window::on_file_chosen(const Material_maker_file_chosen_message& message)
+{
+    m_has_report = true;
+    m_path       = erhe::file::to_string(message.path);
+    m_graph_name.clear();
+    m_error.clear();
+    m_report = Material_maker_import_report{};
+
+    std::shared_ptr<Scene_root> scene_root = (m_context.selection != nullptr) ? m_context.selection->get_active_scene_root() : std::shared_ptr<Scene_root>{};
+    if (!scene_root && (m_context.app_scenes != nullptr) && !m_context.app_scenes->get_scene_roots().empty()) {
+        scene_root = m_context.app_scenes->get_scene_roots().front();
+    }
+    if (!scene_root) {
+        m_error = "No scene to import into";
+    } else {
+        Material_maker_import_outcome outcome = import_material_maker_file(m_context, *scene_root, Material_maker_import_request{.path = message.path});
+        m_error  = std::move(outcome.error);
+        m_report = std::move(outcome.report);
+        if (outcome.graph_texture) {
+            m_graph_name = outcome.graph_texture->get_name();
+        }
+    }
+    show_window();
+}
+
+void Material_maker_import_window::imgui()
+{
+    if (!m_has_report) {
+        ImGui::TextUnformatted("No import yet. Import Material Maker Graph... in the Texture Graph window starts one.");
+        return;
+    }
+    ImGui::TextWrapped("File: %s", m_path.c_str());
+    if (!m_error.empty()) {
+        ImGui::TextWrapped("Not imported: %s", m_error.c_str());
+        return;
+    }
+    ImGui::Text("Graph Texture: %s", m_graph_name.c_str());
+    ImGui::Text("%s", m_report.is_complete() ? "Complete" : "Partial");
+    ImGui::Text(
+        "erhe nodes: %zu, links: %zu   Material Maker nodes: %zu, links: %zu",
+        m_report.node_count, m_report.link_count, m_report.source_node_count, m_report.source_link_count
+    );
+    if (!m_report.left_out.empty() && ImGui::CollapsingHeader("Left-out nodes", ImGuiTreeNodeFlags_DefaultOpen)) {
+        for (const Material_maker_left_out_node& node : m_report.left_out) {
+            ImGui::BulletText("%s (%s): %s %s", node.name.c_str(), node.mm_type.c_str(), c_str(node.reason), node.detail.c_str());
+            for (const std::string& lost_input : node.lost_inputs) {
+                ImGui::Indent();
+                ImGui::Text("lost input %s", lost_input.c_str());
+                ImGui::Unindent();
+            }
+        }
+    }
+    if (!m_report.left_out_links.empty() && ImGui::CollapsingHeader("Left-out links", ImGuiTreeNodeFlags_DefaultOpen)) {
+        for (const Material_maker_left_out_link& link : m_report.left_out_links) {
+            ImGui::BulletText(
+                "%s:%d -> %s:%d: %s %s",
+                link.from.c_str(), link.from_port, link.to.c_str(), link.to_port, c_str(link.reason), link.detail.c_str()
+            );
+        }
+    }
+    if (!m_report.approximate.empty() && ImGui::CollapsingHeader("Approximate nodes", ImGuiTreeNodeFlags_DefaultOpen)) {
+        for (const Material_maker_approximate_node& node : m_report.approximate) {
+            ImGui::BulletText("%s (%s as %s): %s", node.name.c_str(), node.mm_type.c_str(), node.erhe_type.c_str(), node.reason.c_str());
+        }
+    }
+    if (!m_report.notes.empty() && ImGui::CollapsingHeader("Notes", ImGuiTreeNodeFlags_DefaultOpen)) {
+        for (const Material_maker_note& note : m_report.notes) {
+            ImGui::BulletText("%s: %s", note.node.empty() ? "graph" : note.node.c_str(), note.text.c_str());
+        }
+    }
+}
 
 } // namespace editor

@@ -425,7 +425,6 @@ above (generated descriptor and table text is not counted).
 | Unit | Content | Size | Coder | Needs |
 |---|---|---|---|---|
 | M3 | The rest of M1 - M2: a float value map and a one-to-many parameter map in the type map (`warp_dilation` enum `mode` to the float `angle`; `weave` `width` to `width_x` and `width_y`); `texture_graph_node_verify.py` support for a group output that passes a group input through, and the `mwf_output` library group (`--group mwf_output --stem workflow`; its constants in `CONSTANT_BY_DEFINITION`) | S | `sonnet` | M2 |
-| I4 | D10, D11: the MCP tool, the undo entry, node positions, the menu item, the report window; `scripts/material_maker_import_verify.py` (groups `import`, `undo`, `roundtrip`, `render`) | M | `opus` | I3 |
 | I5 | D12 | S | `sonnet` | I4 |
 | C1 | D9 in the graph: descriptors owned by a Graph Texture, the factory path, `descriptors` in the graph JSON (read, write, the glTF and USD graph records carry it), the model-to-descriptor function; `Embedded_descriptor.*` | L | `opus` | I2 |
 | C2 | D9 in the importer, the limits, the `inline` group of the verify script | S | `sonnet` | C1, I4 |
@@ -468,7 +467,6 @@ documents are written by the orchestrator at integration.
 | Unit | Model | Question |
 |---|---|---|
 | I2 | `sonnet` | The pins and parameters of `Texture_material_output_node` and of the `buffer` node, and the JSON form `Texture_descriptor_node::write_parameters()` writes per parameter kind |
-| I4 | `haiku` | Where `create_graph_texture` (MCP) and the scene command create a Graph Texture and which operation makes it undoable; where the texture graph window's menu is drawn; the native file dialog call of `erhe::file`; how canvas positions of a graph that is not open are kept until it is opened |
 | C1 | `sonnet` | Every place that resolves a node type to a descriptor (`get_texture_node_descriptor` callers), and who owns a `Compose_node`'s descriptor pointer over a graph's life, a copy / paste and an undo |
 | B1 | `sonnet` | How a texture program's parameter data is laid out and updated (the `params` block: who declares it, how a float uniform gets its offset, what an edit writes), and where `Sdf_glsl_emitter` writes `sdf_node_`, `sdf_map` and the slot expressions |
 | B2 | `sonnet` | What starts an evaluation run of a Graph Mesh's graph (load, edit, a scene node using it, the window being open), and the code path from `Sdf_raymarch_node::take_evaluated()` to `Graph_mesh::set_sdf_raymarch_source()` |

@@ -390,4 +390,11 @@ public:
     Texture_group_file_action action{Texture_group_file_action::open};
 };
 
+// A .ptex chosen in the Material Maker import's native dialog (the dialog's callback may run on another thread).
+class Material_maker_file_chosen_message
+{
+public:
+    std::filesystem::path path{};
+};
+
 }

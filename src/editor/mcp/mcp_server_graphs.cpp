@@ -23,6 +23,7 @@
 #include "operations/operation_stack.hpp"
 #include "scene/scene_root.hpp"
 #include "texture_graph/graph_texture.hpp"
+#include "texture_graph/material_maker_import_window.hpp"
 #include "texture_graph/texture_graph.hpp"
 #include "texture_graph/texture_graph_compose.hpp"
 #include "texture_graph/texture_graph_node_factory.hpp"
@@ -44,6 +45,7 @@
 #include "erhe_graph/pin.hpp"
 #include "erhe_graphics/image_writer.hpp"
 #include "erhe_dataformat/dataformat.hpp"
+#include "erhe_file/file.hpp"
 #include "erhe_graphics/texture.hpp"
 #include "erhe_imgui/imgui_node_editor.h"
 #include "erhe_math/math_util.hpp"
@@ -1137,6 +1139,53 @@ auto Mcp_server::action_create_graph_texture(const json& args) -> std::string
     }).dump();
 }
 
+// doc/plans/material_maker_import.md D11: one undo entry; the reply serves the survey (D12).
+auto Mcp_server::action_texture_graph_import_material_maker(const json& args) -> std::string
+{
+    const std::string scene_name = args.value("scene_name", "");
+    Scene_root* sr = find_scene(scene_name);
+    if (sr == nullptr) {
+        return make_error_content("Scene not found: " + scene_name);
+    }
+    const std::string path = args.value("path", "");
+    if (path.empty()) {
+        return make_error_content("path is required");
+    }
+    Material_maker_import_request request{
+        .path = erhe::file::from_string(path),
+        .name = args.value("name", "")
+    };
+    if (args.contains("attribution")) {
+        if (!args["attribution"].is_object()) {
+            return make_error_content("attribution must be an object {name, author, license, url}");
+        }
+        request.attribution = Graph_attribution::from_json(args["attribution"]);
+    }
+    const Material_maker_import_outcome outcome = import_material_maker_file(m_context, *sr, request);
+    if (!outcome.graph_texture) {
+        return make_error_content("texture_graph_import_material_maker: " + outcome.error);
+    }
+    json material_output_node_id = nullptr;
+    for (const std::shared_ptr<Texture_graph_node>& node : outcome.graph_texture->nodes()) {
+        if (dynamic_cast<const Texture_material_output_node*>(node.get()) != nullptr) {
+            material_output_node_id = node->get_id();
+            break;
+        }
+    }
+    return make_json_content({
+        {"imported",                true},
+        {"status",                  outcome.report.is_complete() ? "complete" : "partial"},
+        {"path",                    path},
+        {"scene_name",              sr->get_name()},
+        {"name",                    outcome.graph_texture->get_name()},
+        {"id",                      outcome.graph_texture->get_id()},
+        {"node_count",              outcome.graph_texture->nodes().size()},
+        {"link_count",              outcome.graph_texture->graph().get_links().size()},
+        {"material_output_node_id", material_output_node_id},
+        {"report",                  outcome.report.to_json()}
+    }).dump();
+}
+
 auto Mcp_server::action_set_material_texture_source(const json& args) -> std::string
 {
     const std::string scene_name         = args.value("scene_name", "");
@@ -1212,6 +1261,9 @@ auto Mcp_server::query_graph_textures(const json& args) -> std::string
                 {"node_count", graph_texture->nodes().size()},
                 {"has_output", graph_texture->get_referenced_texture() != nullptr}
             });
+            if (!graph_texture->get_attribution().is_empty()) {
+                graph_textures.back()["attribution"] = graph_texture->get_attribution().to_json();
+            }
         }
     };
     if (!scene_name.empty()) {
@@ -2300,11 +2352,26 @@ auto Mcp_server::action_texture_graph_export_material(const json& args) -> std::
         written.push_back(path.string());
     }
 
-    return make_json_content({
+    json result{
         {"files",  written},
         {"width",  width},
         {"height", height}
-    }).dump();
+    };
+    // D10: the attribution travels beside the exported images.
+    const std::shared_ptr<Graph_texture>& graph_texture = window->get_current_graph_texture();
+    if (graph_texture && !graph_texture->get_attribution().is_empty()) {
+        const Graph_attribution& attribution = graph_texture->get_attribution();
+        const std::filesystem::path path = std::filesystem::path{dir} / (base_name + "_attribution.txt");
+        const std::string text = fmt::format(
+            "Name: {}\nAuthor: {}\nLicense: {}\nURL: {}\n",
+            attribution.name, attribution.author, attribution.license, attribution.url
+        );
+        if (!erhe::file::write_file(path, text)) {
+            return make_error_content("Failed to write '" + path.string() + "'");
+        }
+        result["attribution_file"] = path.string();
+    }
+    return make_json_content(result).dump();
 }
 
 auto Mcp_server::action_texture_graph_select_nodes(const json& args) -> std::string

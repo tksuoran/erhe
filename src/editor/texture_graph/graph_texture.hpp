@@ -1,5 +1,6 @@
 #pragma once
 
+#include "texture_graph/graph_attribution.hpp"
 #include "texture_graph/texture_graph.hpp"
 #include "editor_item_bits.hpp"
 // Complete type needed: Graph_asset::set_item_host (a virtual, instantiated
@@ -65,8 +66,13 @@ public:
     // record was built from.
     void notify_referenced_texture_changed();
 
+    // Saved with the graph JSON; shown by the texture graph window and written beside an exported material.
+    [[nodiscard]] auto get_attribution() const -> const Graph_attribution&;
+    void set_attribution(const Graph_attribution& attribution);
+
 private:
     std::vector<erhe::graphics::Texture_reference_user*> m_users;
+    Graph_attribution                                    m_attribution;
 };
 
 } // namespace editor

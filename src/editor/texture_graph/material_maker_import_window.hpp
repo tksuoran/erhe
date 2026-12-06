@@ -1,5 +1,79 @@
 #pragma once
 
+#include "app_message.hpp"
+#include "texture_graph/graph_attribution.hpp"
+#include "texture_graph/material_maker_import.hpp"
+
+#include "erhe_imgui/imgui_window.hpp"
+#include "erhe_message_bus/message_bus.hpp"
+
+#include <filesystem>
+#include <memory>
+#include <string>
+
+namespace erhe::imgui {
+    class Imgui_renderer;
+    class Imgui_windows;
+}
+
 namespace editor {
+
+class App_context;
+class App_message_bus;
+class Graph_texture;
+class Scene_root;
+
+class Material_maker_import_request
+{
+public:
+    std::filesystem::path path;
+    std::string           name;        // the Graph Texture's name; empty takes the file's stem
+    Graph_attribution     attribution;
+};
+
+class Material_maker_import_outcome
+{
+public:
+    std::string                    error;         // non-empty: nothing was imported
+    std::shared_ptr<Graph_texture> graph_texture; // the new asset in the scene's content library
+    Material_maker_import_report   report;
+};
+
+// Imports a .ptex into a new Graph Texture of scene_root's content library as one undo entry
+// (doc/plans/material_maker_import.md D11). Main thread, outside the ImGui iteration.
+[[nodiscard]] auto import_material_maker_file(
+    App_context&                         context,
+    Scene_root&                          scene_root,
+    const Material_maker_import_request& request
+) -> Material_maker_import_outcome;
+
+// The report of the last import started from the texture graph window (D7, D11).
+class Material_maker_import_window : public erhe::imgui::Imgui_window
+{
+public:
+    Material_maker_import_window(
+        erhe::imgui::Imgui_renderer& imgui_renderer,
+        erhe::imgui::Imgui_windows&  imgui_windows,
+        App_context&                 context,
+        App_message_bus&             app_message_bus
+    );
+
+    // Implements Imgui_window
+    void imgui() override;
+
+    // Opens the native file dialog; the chosen file is imported in the message bus pump.
+    void show_file_dialog();
+
+private:
+    void on_file_chosen(const Material_maker_file_chosen_message& message);
+
+    App_context&                                                        m_context;
+    erhe::message_bus::Subscription<Material_maker_file_chosen_message> m_file_chosen_subscription;
+    bool                                                                m_has_report{false};
+    std::string                                                         m_path;
+    std::string                                                         m_graph_name;
+    std::string                                                         m_error;
+    Material_maker_import_report                                        m_report;
+};
 
 } // namespace editor

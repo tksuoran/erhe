@@ -1355,6 +1355,14 @@ state, and library groups arrive through
 - `switch` becomes one erhe switch per output, typed by its producers, all
   sharing one `source`. `iterate_buffer` becomes an iteration zone
   (`iterate_begin` / `iterate_end`).
+- `texture_graph_import_material_maker {path, scene_name, name,
+  attribution}` (MCP) and the Texture Graph window's "Import Material Maker
+  Graph..." toolbar button import a `.ptex` into a new Graph Texture as one
+  undo entry (`import_material_maker_file()`); nodes keep the Material Maker
+  positions, and the report is logged, returned and shown in the Material
+  Maker Import window. A graph's `attribution` {name, author, license, url}
+  is saved in its graph JSON, shown in the window, and written as
+  `<base>_attribution.txt` by `texture_graph_export_material`.
 - The report lists left-out nodes (with the inputs they fed), left-out
   links (cycle, duplicate input, dangling end, old output, incompatible
   pins), the approximate type map rows used, and notes.

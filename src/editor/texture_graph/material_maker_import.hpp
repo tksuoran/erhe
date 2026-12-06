@@ -1,5 +1,7 @@
 #pragma once
 
+#include "texture_graph/graph_attribution.hpp"
+
 #include <nlohmann/json.hpp>
 
 #include <cstddef>
@@ -99,6 +101,7 @@ public:
     std::string name; // the material_output node's name; empty keeps erhe's default
     // The asset JSON of a texture library group by type name, or nullptr. Unset: no library groups.
     std::function<const nlohmann::json*(std::string_view name)> find_library_group;
+    Graph_attribution attribution; // written into the graph JSON when not empty (D10)
 };
 
 class Material_maker_import_result

@@ -4,6 +4,7 @@
 
 #include "texture_graph/texture_graph_window.hpp"
 #include "texture_graph/graph_texture.hpp"
+#include "texture_graph/material_maker_import_window.hpp"
 #include "texture_graph/texture_graph_node.hpp"
 #include "texture_graph/texture_graph_node_factory.hpp"
 #include "texture_graph/texture_graph_operations.hpp"
@@ -880,6 +881,12 @@ void Texture_graph_window::imgui()
         ImGui::TextUnformatted("No target Graph Texture. Pick one above, or 'Open Editor' on a Graph Texture in the Content Library.");
         return;
     }
+    if (const Graph_attribution& attribution = m_graph_texture->get_attribution(); !attribution.is_empty()) {
+        ImGui::Text(
+            "Attribution: %s by %s, %s %s",
+            attribution.name.c_str(), attribution.author.c_str(), attribution.license.c_str(), attribution.url.c_str()
+        );
+    }
 
     if (m_group_document) {
         if (ImGui::BeginChild("group_panel", ImVec2{22.0f * ImGui::GetFontSize(), 0.0f}, ImGuiChildFlags_Borders | ImGuiChildFlags_ResizeX)) {
@@ -1380,6 +1387,13 @@ void Texture_graph_window::group_toolbar_imgui()
 {
     if (!m_group_document) {
         target_selector_imgui();
+        if (m_app_context.material_maker_import_window != nullptr) {
+            ImGui::SameLine();
+            if (ImGui::Button("Import Material Maker Graph...")) {
+                m_app_context.material_maker_import_window->show_file_dialog();
+            }
+            ImGui::SetItemTooltip("Import a Material Maker .ptex into a new Graph Texture of the active scene");
+        }
     }
     ImGui::TextUnformatted("Group asset");
     ImGui::SameLine();

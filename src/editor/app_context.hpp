@@ -106,6 +106,7 @@ class Icon_set;
 class Id_renderer;
 class Imgui_window_scene_views;
 class Inventory_window;
+class Material_maker_import_window;
 class Input_bindings_store;
 class Item_tree_state_store;
 class Input_bindings_window;
@@ -449,6 +450,7 @@ public:
     Sdf_raymarch_renderer*             sdf_raymarch_renderer{nullptr};
     Sheet_window*                      sheet_window         {nullptr};
     Texture_graph_window*              texture_graph_window {nullptr};
+    Material_maker_import_window*      material_maker_import_window{nullptr};
     Texture_file_loader*               texture_file_loader  {nullptr};
     Thumbnails*                        thumbnails           {nullptr};
     Time*                              time                 {nullptr};

@@ -156,6 +156,7 @@
 #include "texture_graph/graph_texture.hpp"
 #include "texture_graph/texture_graph_properties.hpp"
 #include "texture_graph/texture_graph_window.hpp"
+#include "texture_graph/material_maker_import_window.hpp"
 #include "tools/bone_visualization.hpp"
 #include "tools/weight_display.hpp"
 #include "tools/weight_paint_tool.hpp"
@@ -3722,6 +3723,7 @@ public:
                 m_geometry_graph_palette_window = std::make_unique<Graph_editor_palette_window>(*m_imgui_renderer.get(), *m_imgui_windows.get(), *m_geometry_graph_window.get(), "Geometry Graph Palette", "geometry_graph_palette");
                 m_texture_graph_window   = std::make_unique<Texture_graph_window            >(*m_imgui_renderer.get(), *m_imgui_windows.get(),  m_app_context);
                 m_texture_graph_palette_window  = std::make_unique<Graph_editor_palette_window>(*m_imgui_renderer.get(), *m_imgui_windows.get(), *m_texture_graph_window.get(), "Texture Graph Palette", "texture_graph_palette");
+                m_material_maker_import_window = std::make_unique<Material_maker_import_window>(*m_imgui_renderer.get(), *m_imgui_windows.get(), m_app_context, *m_app_message_bus.get());
                 m_graph_window           = std::make_unique<Graph_window                    >(*m_commands.get(),       *m_imgui_renderer.get(), *m_imgui_windows.get(),  m_app_context, *m_app_message_bus.get());
                 m_node_properties_window = std::make_unique<Node_properties_window          >(*m_imgui_renderer.get(), *m_imgui_windows.get(),  m_app_context, *m_app_message_bus.get());
                 m_gradient_editor        = std::make_unique<Gradient_editor                 >(*m_imgui_renderer.get(), *m_imgui_windows.get());
@@ -4809,6 +4811,7 @@ public:
         m_app_context.geometry_graph_window    = m_geometry_graph_window .get();
         m_app_context.rendergraph_window       = m_rendergraph_window    .get();
         m_app_context.texture_graph_window     = m_texture_graph_window  .get();
+        m_app_context.material_maker_import_window = m_material_maker_import_window.get();
         m_app_context.navigation_gizmo_tool    = m_navigation_gizmo_tool .get();
         m_app_context.grid_tool                = m_grid_tool             .get();
 #if defined(ERHE_XR_LIBRARY_OPENXR)
@@ -6194,6 +6197,7 @@ public:
     std::unique_ptr<Geometry_graph_window           >        m_geometry_graph_window;
     std::unique_ptr<Graph_editor_palette_window     >        m_geometry_graph_palette_window;
     std::unique_ptr<Texture_graph_window            >        m_texture_graph_window;
+    std::unique_ptr<Material_maker_import_window    >        m_material_maker_import_window;
     std::unique_ptr<Graph_editor_palette_window     >        m_texture_graph_palette_window;
     std::unique_ptr<Graph_window                    >        m_graph_window;
     std::unique_ptr<Node_properties_window          >        m_node_properties_window;

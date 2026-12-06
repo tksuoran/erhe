@@ -107,7 +107,12 @@ The MCP-driven verify scripts (`scripts/level_tools_verify.py`,
 `scripts/level_shape_render.py`, `scripts/foliage_wind_verify.py`, `scripts/terrain_verify.py`,
 `scripts/character_verify.py`, `scripts/sdf_function_verify.py`,
 `scripts/texture_graph_node_verify.py`, `scripts/texture_graph_smoke_test.py`) launch their headless editor through
-`prepared_asset_verify.Editor`. The editor runs on its deterministic clock
+`prepared_asset_verify.Editor`. `scripts/material_maker_import_verify.py`
+(groups `--only-import`, `--only-undo`, `--only-roundtrip`, `--only-render`;
+`--material-maker` or `MATERIAL_MAKER_DIR` names the Material Maker
+checkout, else the repository fixture is imported) launches through its own
+`Editor` with `--workdir`, a working directory where `config/` is the
+committed one. The editor runs on its deterministic clock
 and every wait reads the condition it waits for (AGENTS.md "Waiting for the
 editor: no time-based sleeps"):
 

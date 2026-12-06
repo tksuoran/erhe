@@ -13,7 +13,11 @@ namespace editor {
 
 auto write_graph_texture_graph(Graph_texture& graph_texture) -> nlohmann::json
 {
-    return write_graph_asset_json<Texture_graph_node>(graph_texture.nodes(), graph_texture.graph());
+    nlohmann::json root = write_graph_asset_json<Texture_graph_node>(graph_texture.nodes(), graph_texture.graph());
+    if (!graph_texture.get_attribution().is_empty()) {
+        root["attribution"] = graph_texture.get_attribution().to_json();
+    }
+    return root;
 }
 
 auto read_graph_texture_graph(Graph_texture& graph_texture, const nlohmann::json& root, App_context& context) -> bool
@@ -29,6 +33,7 @@ auto read_graph_texture_graph(Graph_texture& graph_texture, const nlohmann::json
     );
     if (loaded) {
         pair_texture_iteration_zones(graph_texture.nodes());
+        graph_texture.set_attribution(Graph_attribution::from_json(root.value("attribution", nlohmann::json{})));
     }
     return loaded;
 }

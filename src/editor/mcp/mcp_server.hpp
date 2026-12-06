@@ -763,6 +763,7 @@ private:
     auto action_geometry_graph_select_nodes   (const nlohmann::json& args) -> std::string;
     auto action_geometry_graph_set_node_layout(const nlohmann::json& args) -> std::string;
     auto action_create_graph_texture          (const nlohmann::json& args) -> std::string;
+    auto action_texture_graph_import_material_maker(const nlohmann::json& args) -> std::string;
     auto action_set_material_texture_source    (const nlohmann::json& args) -> std::string;
     auto query_graph_textures                 (const nlohmann::json& args) -> std::string;
     auto query_scene_node_graphs              (const nlohmann::json& args) -> std::string;
