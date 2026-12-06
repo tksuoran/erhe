@@ -19,7 +19,7 @@ for the user's test. Item 26 waits for the user's ruling. Item 27 waits for
 the user's review. Item 30 waits for the user's test. Items 31 and 32 are
 being built and wait for the user's review of their rulings. Item 33
 is being built and waits for the user's review of its rulings. Item 34
-waits for the user's HDR decisions. Item 36 waits for the user's rulings.
+waits for the user's HDR decisions. Item 36 is ready to build.
 
 1. Quest session follow-ups: "Quest session follow-ups" below
    (`doc/agents/quest.md` "Bistro scene data on the device").
@@ -141,9 +141,9 @@ waits for the user's HDR decisions. Item 36 waits for the user's rulings.
 35. Analytic 3D SDF nodes in the geometry graph, with the raymarched
     preview: phases 1 - 8 built (8b is `doc/plans/geometry_graph/nanovdb_preview.md`);
     phase 9 (material ids) is future work (`doc/plans/geometry_graph/sdf3d.md` "Execution").
-36. Material Maker material import (`.ptex` files, then materialmaker.org):
-    planned, nothing built; waits for the user's rulings U1 - U6
-    (`doc/plans/material_maker_import.md` "Open decisions", "Execution").
+36. Material Maker `.ptex` import with an SDF bridge to the geometry graph:
+    planned, nothing built; starts at unit I0; U7 and U8 wait for the user
+    before B3 and B4 (`doc/plans/material_maker_import.md` "Execution").
 
 ## MoltenVK retirement
 
