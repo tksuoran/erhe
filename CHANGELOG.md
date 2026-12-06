@@ -512,6 +512,11 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
   (NVIDIA OpenGL; shaders get `#pragma optionNV(unroll none)`; `doc/erhe/shader_workarounds.md`).
 - `erhe::graphics`: `glsl_format_source.hpp` - `format_info_log_locations()`: the source lines around
   each location a shader info log reports.
+- `erhe::graphics`: `block_compressor.hpp` - `Block_compressor` (`Block_compressor_create_info`,
+  `Block_compression_request`, `Block_compression_result`, `Block_compression_effort`,
+  `Block_compression_status`, `c_str()`): GPU block compression of a texture level or RGBA8 pixels to
+  BC / ASTC block bytes through mango on Vulkan; `is_available()` is false on the other backends
+  (`doc/erhe/graphics.md` "GPU block compressor").
 - `erhe::scene_renderer`: `pvs_page_streamer.hpp` - `Pvs_page_streamer::get_counts()`
   (`Pvs_page_streamer_counts`: requests queued, the read running, finished reads not taken)
   and `Draw_list_scene::get_pvs_page_streamer_counts()` (`doc/erhe/draw_list_renderer.md` Q6).

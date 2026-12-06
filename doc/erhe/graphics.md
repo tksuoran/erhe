@@ -1349,9 +1349,20 @@ encodes), scalar (no SSE 4.1, OpenCL or astcenc inside basisu). Without it
 `get_basis_encoder_version()` empty and the encode returns nothing (logged).
 Tests: `erhe_graphics_tests` `Basis_encoder.*`.
 
-Future work: [plans/mango_texture_compression.md](../plans/mango_texture_compression.md)
-(GPU block compression through mango on the Vulkan backend; mango fetched as an
-external dependency in place of the vendored subset).
+## GPU block compressor
+
+`Block_compressor` (`erhe_graphics/block_compressor.hpp`) encodes one level
+to block bytes on the GPU: the source is a `Texture` level (layer 0, in
+`SHADER_READ_ONLY_OPTIMAL`, written by commands already submitted) or RGBA8
+host pixels, the target an `erhe::dataformat::Format` (`can_encode()`), the
+effort `fast` or `high`. On Vulkan it owns one `mango::vulkan::Allocator`
+adopting the device's `VmaAllocator` and one `mango::vulkan::TextureCompressor`
+on the graphics queue, whose submits take `get_queue_mutex()` for the
+`vkQueueSubmit` only; `compress()` blocks until its fence signals, and calls
+are serialized. Each codec compiles its shaders on its first encode. On
+OpenGL, Metal and none `is_available()` is false and `compress()` returns
+`unavailable`. The compressor is destroyed before its `Device`. Plan:
+`doc/plans/mango_texture_compression.md`.
 
 ## Dependencies
 - **erhe libraries (interface target, public):** `erhe::circular_ring_buffer`, `erhe::dataformat`, `erhe::frame_pacing`, `erhe::item`, `erhe::math`

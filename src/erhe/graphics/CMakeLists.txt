@@ -30,6 +30,7 @@ erhe_target_sources_grouped(
     erhe_graphics/acceleration_structure.hpp
     erhe_graphics/bind_group_layout.hpp
     erhe_graphics/blit_command_encoder.hpp
+    erhe_graphics/block_compressor.hpp
     erhe_graphics/buffer.hpp
     erhe_graphics/buffer_transfer_queue.cpp
     erhe_graphics/buffer_transfer_queue.hpp
@@ -411,6 +412,7 @@ erhe_target_sources_grouped(
     erhe_graphics/acceleration_structure.cpp
     erhe_graphics/bind_group_layout.cpp
     erhe_graphics/blit_command_encoder.cpp
+    erhe_graphics/block_compressor.cpp
     erhe_graphics/buffer.cpp
     erhe_graphics/command_buffer.cpp
     erhe_graphics/compute_command_encoder.cpp
@@ -542,6 +544,8 @@ if (ERHE_GRAPHICS_API_VULKAN)
         erhe_graphics/vulkan/vulkan_render_pipeline.hpp
         erhe_graphics/vulkan/vulkan_blit_command_encoder.cpp
         erhe_graphics/vulkan/vulkan_blit_command_encoder.hpp
+        erhe_graphics/vulkan/vulkan_block_compressor.cpp
+        erhe_graphics/vulkan/vulkan_block_compressor.hpp
         erhe_graphics/vulkan/vulkan_buffer.cpp
         erhe_graphics/vulkan/vulkan_buffer.hpp
         erhe_graphics/vulkan/vulkan_command_buffer.cpp
@@ -617,6 +621,8 @@ if (ERHE_GRAPHICS_API_VULKAN)
         PRIVATE
             volk::volk
             GPUOpen::VulkanMemoryAllocator
+            # Block_compressor (vulkan_block_compressor.cpp)
+            mango-vulkan-codec
     )
 endif ()
 if (ERHE_GRAPHICS_API_METAL4)
