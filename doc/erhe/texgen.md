@@ -283,6 +283,13 @@ from 1 to `max_generic_arity` (16).
   Material Maker has the same limitation. Node authors must keep comments out
   of expression templates that flow through input coordinates or $rnd
   arguments.
+- **Substitution inside comments.** `replace_variables` substitutes `$name`
+  inside `//` and `/* */` comments, as Material Maker does (`gen_shader.gd`
+  `replace_variables`). An occurrence there that does not resolve (an
+  unknown name, an input without coordinates or without a sampler source)
+  is written as its plain name, without the `(error: ...)` marker that the
+  editor takes for a composition failure; Material Maker writes the marker
+  into the comment.
 - **Right-to-left `replace_variables` shuffle.** Each resolved `$` prepends the
   processed suffix to a growing `tail` string (`tail = head.substr(...) +
   tail`), an O(n) copy per occurrence, so a template with `k` variables is

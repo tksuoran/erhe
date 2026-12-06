@@ -1027,7 +1027,9 @@ kind above the targets, and the MCP node listing and
 `statement`; the node listing also
 reports each target's current `value`, after its map. A configuration is an enum of the configuration labels; its
 value writes the configuration's values to their targets, at load and at
-each edit. Parameters apply in their order in the array.
+each edit. Parameters apply in their order in the array. A target or a
+configuration value cannot name `arity` (an arity change rebuilds the pins
+of a node whose links the asset holds); such an asset fails to load.
 
 **The group node's parameters** are `path`, `interface` (the
 `{inputs, outputs}` pin names and types, written so a graph whose asset
@@ -1392,11 +1394,16 @@ undo stack stays valid after the table changes.
   after a built-in function (`round`, `floor`, ...;
   `c_glsl_builtin_functions`) that the model also calls becomes
   `mm_<name>` at every use that is no call. A function the `global` defines
-  becomes `<function>_<descriptor name>` (non-identifier characters as `_`)
-  in every text of the model, so an old inline copy of a library function
+  becomes `<descriptor name>_<function>` (non-identifier characters as `_`,
+  `mm_` first when the name starts with a digit) in every text of the
+  model, a call name built from a placeholder (`uvmirror_$direction`)
+  included, so an old inline copy of a library function
   (`adjust_levels` of an older `tones`) does not collide with another text;
   built-in functions and the functions of the model's includes keep their
   names.
+- A model that uses Godot's constants `PI`, `TAU` or `E` without declaring
+  them gets an include chunk per constant (`mm_godot_<name>`), so a
+  composition defines each once.
 - The renames read code only: the identifier scan skips `//` and `/* */`
   comments, the function-definition scan reads the text with its comments
   blanked, and a control-flow word (`if`, `for`, `return`, ...) is never a

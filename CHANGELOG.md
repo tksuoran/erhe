@@ -739,6 +739,7 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Changed
 
+- `erhe::texgen`: `Composer` writes an unresolved `$name` (an unknown variable, an input without coordinates or without a sampler source) inside a `//` or `/* */` comment as its plain name, not as an `(error: ...)` marker (`doc/erhe/texgen.md`).
 - `erhe::texgen`: composed shaders carry Material Maker's seed variation: input helpers and `instance` functions
   take `float _seed_variation_`, `$seed` is `(p_o<id>_seed + fract(_seed_variation_))`, the entry point declares
   `_seed_variation_ = 0.0`, and `$input.variation(coord, seed)` calls the input's helper with that seed

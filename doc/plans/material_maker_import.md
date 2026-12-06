@@ -3,8 +3,8 @@
 Status: in progress
 
 Written 2026-12-06, revised the same day after the user's rulings. Every
-unit up to B4, G1, G2, F4, F5 and K4F is built and the reviews K1 - K3 are closed; F6,
-F6b, F7 and the final pass of "Verification" remain ("State").
+unit is built and the reviews K1 - K4 are closed; the final pass of
+"Verification" remains ("State").
 
 This plan extends `doc/editor/texture_graph.md` ("Library groups",
 "Following Material Maker upstream", "Known gaps"),
@@ -541,21 +541,17 @@ After each commit the orchestrator removes the done unit's row from
 
 Next, in this order:
 
-1. F6 (`opus`, main clone): the texgen composer substitutes `$name`
-   inside GLSL comments, so Material Maker's Mingle nodes fail with
-   `(error: mingle_strength not found)` (16 of the 21 failed programs in
-   the sample); F6b: a group parameter target named `arity` is refused.
-   F7 (`sonnet`, worker worktree): compile errors in imported buffers,
-   `PI` undeclared (1205, 1683), `uvmirror_h` / `uvmirror_v` overloads
-   (170, 269), an inline `voronoi` overload (77).
-2. K4 is done and its fixes K4F are in; the group target fix is F6b.
-3. The final pass of "Verification", including the survey over the
+1. The final pass of "Verification", including the survey over the
    stored sample, whose table replaces S7's. Survey at G2 (0bab7bda1): 104 of
    200 whole, 91 partial, 5 timed out (`get_async_status` request timeout:
    1105, 1181, 1217, 1595, 170; GPU-bound Debug frames,
    `doc/plans/open_items.md`), 1 failed program (1064, fixed by F5), 23 export
    readback failures (F4: each a buffer whose own composition or compile
-   failed; at ed0f27712 they count as 21 failed programs, F6 and F7); left out: unported 44, engine 34, 3d 32,
+   failed; at ed0f27712 they count as 21 failed programs; F6 and F7
+   leave about 4: 77 (its `voronoi` takes an `int` seed and `$seed` is a
+   float, in Material Maker too), 170 (a `;` missing in the source GLSL),
+   1700 (`(error: input in used without coordinates)`, an
+   `$in.iteration`-like form, not yet traced), 1111); left out: unported 44, engine 34, 3d 32,
    inline_shader 24, website 16, profile 5, generic_arity 2, switch_arity
    1. Examples: 33 of 43 whole, 10 partial, 0 failed programs. (At
    d64059063: 82 whole, 116 partial, 2 timed out.)
