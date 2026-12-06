@@ -82,6 +82,7 @@ Each blocker is an upstream issue; the step that resolves it opens the PR.
 | B5 | `mango::vulkan::Allocator` always creates its own `VmaAllocator` and compiles `VMA_IMPLEMENTATION` (duplicate `vma*` symbols in a static link) | t0rakka/mango#57 | M5 |
 | B6 | mango submits with `vkQueueSubmit` + `vkQueueWaitIdle` on the caller's queue, bypassing the caller's queue lock | t0rakka/mango#58 | M6 |
 | B9 | mango-core and mango-image require zlib, zstd, libdeflate and lcms2 with no option to turn them off, and look fmt up with `find_package` even when the consumer has an `fmt::fmt` target (two fmt versions in one binary) | t0rakka/mango#66 | resolved upstream (#67) |
+| B10 | `CompressRequest::sourceLinear` is documented but never read, so an sRGB device source is encoded from linear values. erhe refuses sRGB texture sources and passes host pixels instead; no step waits for a fix (user, 2026-12-06: left to the maintainer) | t0rakka/mango#68 | none |
 | B8 | The ASTC encoders write no alpha (no RGBA or luminance-alpha endpoint modes). Not filed upstream. Until mango encodes alpha, an ASTC target whose source has alpha below one goes to erhe's CPU astc-encoder path (D2) | none | E4 fallback |
 | B7 | `compress/block_image.hpp` says "For internal use only"; the `info/LICENSE-*.md` files the shaders cite are absent | t0rakka/mango#59 | upstream answers; no step waits for it ("Decisions" D1) |
 
@@ -368,7 +369,8 @@ Android CI of the erhe branch have not run yet (G-erhe-final). Phase M is done: 
 - Per-machine facts (mango fork clone, Vulkan SDK, Ninja) belong in
   `memory-bank/local/context.md` of the main erhe clone under `mango`,
   but are not written there yet: a worktree-isolated session cannot
-  write the main clone. The mango clone sits beside the erhe clone
+  write the main clone (the session's auto-memory holds a copy to move
+  there). The mango clone sits beside the erhe clone
   (`<your clone>/../mango`, work directory `../mango_work`).
 - G-ci: `ci.yml` triggers on pushes and pull requests to `main` /
   `master` and on `workflow_dispatch`; a pushed step branch is run with
