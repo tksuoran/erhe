@@ -141,9 +141,6 @@ waits for the user's HDR decisions.
 35. Analytic 3D SDF nodes in the geometry graph, with the raymarched
     preview: phases 1 - 8 built (8b is `doc/plans/geometry_graph/nanovdb_preview.md`);
     phase 9 (material ids) is future work (`doc/plans/geometry_graph/sdf3d.md` "Execution").
-36. Material Maker `.ptex` import with an SDF bridge to the geometry graph:
-    being built; G2, F4, review K4 and the final pass remain
-    (`doc/plans/material_maker_import.md` "Execution" > "State").
 
 ## MoltenVK retirement
 
@@ -262,7 +259,7 @@ Plans: `doc/plans/prepared_assets_design.md` (D8 per-step "Open" notes),
   (seen 2026-12-06 while fixing the scene-close courtesy unload; suspect
   `Material_reference_parameter` name resolution across scenes).
 - The Material Maker import survey times out on the largest site graphs
-  (site ids 1105, 1181, 1693) in the Debug Metal build: frames are
+  (site ids 1105, 1181) in the Debug Metal build: frames are
   GPU-bound (`wait_for_frame_gpu_completion`, 5 s main loop stalls), not
   hung; not yet measured in Release.
 - `Device_impl::create_graphics_pipeline` (Vulkan, `vulkan_device.cpp`

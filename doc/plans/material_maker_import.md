@@ -1,10 +1,12 @@
 # Material Maker material import
 
-Status: in progress
+Status: proposed
+
+The import is built; what is proposed is the work of "Later".
 
 Written 2026-12-06, revised the same day after the user's rulings. Every
-unit is built and the reviews K1 - K4 are closed; the final pass of
-"Verification" remains ("State").
+unit is built, the reviews K1 - K4 are closed and the final pass of
+"Verification" ran on 2026-12-07 ("State").
 
 This plan extends `doc/editor/texture_graph.md` ("Library groups",
 "Following Material Maker upstream", "Known gaps"),
@@ -118,6 +120,22 @@ site on 2026-12-06.
   parameter ranges and compile results are what the survey of I5 adds. Of
   the 43 graphs of `<material-maker>/material_maker/examples/` 25 import
   whole with today's types.
+
+  Measured by the survey after the final pass (2026-12-07, Debug Metal,
+  `material_maker_survey.py`, which also renders each material):
+
+  | Graphs | Whole | Partial | Refused | Failed programs | Not rendered | Nodes kept |
+  |---|---|---|---|---|---|---|
+  | 200 sampled site materials | 105 | 93 | 2 | 4 | 2 | 18072 of 22174 (81.5 %) |
+  | 43 examples | 33 | 10 | 0 | 0 | 0 | 1006 of 1246 (80.7 %) |
+
+  The refused two (1105, 1181) time out on GPU-bound Debug frames. The
+  failed programs: 77 (its `voronoi` takes an `int` seed, `$seed` is a
+  float, in Material Maker too), 170 (a `;` missing in the source GLSL),
+  1700 and 1925 (a buffer in a group does not render; not traced). Not
+  rendered: 1016 and 1018 have no connected material input. Left out in
+  the sample, by reason: engine 50, unported 44, 3d 32, inline_shader 24,
+  website 16, profile 5, generic_arity 2, switch_arity 1.
 - S8 Older versions in the sample and the erhe node each maps onto
   (materials of 200 that hold one):
 
@@ -539,22 +557,14 @@ N2), `run_group()` and `--diff` in `mmg_convert.py` (I1), M1's rows (M2),
 After each commit the orchestrator removes the done unit's row from
 "Units" and "Lanes" and keeps this plan's status line current.
 
-Next, in this order:
-
-1. The final pass of "Verification", including the survey over the
-   stored sample, whose table replaces S7's. Survey at G2 (0bab7bda1): 104 of
-   200 whole, 91 partial, 5 timed out (`get_async_status` request timeout:
-   1105, 1181, 1217, 1595, 170; GPU-bound Debug frames,
-   `doc/plans/open_items.md`), 1 failed program (1064, fixed by F5), 23 export
-   readback failures (F4: each a buffer whose own composition or compile
-   failed; at ed0f27712 they count as 21 failed programs; F6 and F7
-   leave about 4: 77 (its `voronoi` takes an `int` seed and `$seed` is a
-   float, in Material Maker too), 170 (a `;` missing in the source GLSL),
-   1700 (`(error: input in used without coordinates)`, an
-   `$in.iteration`-like form, not yet traced), 1111); left out: unported 44, engine 34, 3d 32,
-   inline_shader 24, website 16, profile 5, generic_arity 2, switch_arity
-   1. Examples: 33 of 43 whole, 10 partial, 0 failed programs. (At
-   d64059063: 82 whole, 116 partial, 2 timed out.)
+The final pass ran on 2026-12-07 at 46ede9034 (F8 followed, test-only):
+every unit test executable, `ctest` (3786), `mcp_server_tests`,
+`texture_graph_node_verify.py` and `texture_graph_smoke_test.py` on
+Metal and on KosmicKrisp (where `skewed_bricks` and
+`clouds_noise2_tiler_3` differ as `doc/editor/texture_graph.md` "Known
+gaps" states), `sdf_function_verify.py`, `material_maker_import_verify.py`,
+`mmg_convert.py --type-map --check`, the `none` build and
+`check_doc_links.py` pass; the survey is S7's second table.
 
 ## Later
 
