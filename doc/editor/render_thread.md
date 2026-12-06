@@ -175,7 +175,8 @@ F uses slot `F % N`. The editor's frame bracket spans both roles:
   or writes resources the render phase records with calls
   `App_context::join_render_phase` first: with pipelining that joins the
   outstanding frame as the next kick would; in the serial schedule it is a
-  no-op. The lightmap baker and streamer use it.
+  no-op. The lightmap baker and streamer and the texture graph exports
+  (`texture_graph_export_png`, `texture_graph_export_material`) use it.
 - Every device entry point both roles reach is guarded by a mutex held only
   for bookkeeping (the queue mutex is the one held across a Vulkan call), a
   split per frame-in-flight slot, or one owning role; the table is

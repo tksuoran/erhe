@@ -177,6 +177,7 @@ public:
     // dispatch, which runs mid-frame with the frame cb merely recording). Intended
     // for infrequent diagnostic export (texture_graph_export_png), not the hot
     // path. A pending program is waited for, an absent one is compiled in place.
+    // A caller sampling frame-rendered targets first calls App_context::join_render_phase.
     // Returns true on success; false on shader compile failure.
     [[nodiscard]] auto render_and_read_rgba8(
         int                                               width,

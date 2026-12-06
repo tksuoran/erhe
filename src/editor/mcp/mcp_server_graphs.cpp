@@ -1954,7 +1954,7 @@ namespace {
     };
 }
 
-// A library group (D13 of doc/plans/texture_graph.md): pins and exposed parameters from an instance.
+// A library group (doc/editor/texture_graph.md "Library groups"): pins and exposed parameters from an instance.
 [[nodiscard]] auto library_group_type_json(const Texture_group_node& node, const Texture_group_library_entry& entry) -> json
 {
     // An unlinked group input reads as the default expressions of the inner inputs it feeds.
@@ -2156,6 +2156,10 @@ auto Mcp_server::action_texture_graph_export_png(const json& args) -> std::strin
         return {};
     }
 
+    // The sampled targets rendered in a frame whose render phase may still be in flight (frame pipelining).
+    if (m_context.join_render_phase) {
+        m_context.join_render_phase();
+    }
     std::vector<Texture_sample_binding> sampler_bindings;
     make_texture_sample_bindings(dag, sampler_bindings); // the buffers' rendered textures, as the editor binds them
     std::vector<std::uint8_t> pixels;
@@ -2255,6 +2259,11 @@ auto Mcp_server::action_texture_graph_export_material(const json& args) -> std::
         }
         m_defer_current_request = true;
         return {};
+    }
+
+    // As texture_graph_export_png: the sampled targets' render phase may still be in flight.
+    if (m_context.join_render_phase) {
+        m_context.join_render_phase();
     }
 
     std::error_code ec;
