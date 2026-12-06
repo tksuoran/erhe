@@ -1326,6 +1326,31 @@ is generated from `REPLACEMENTS` and `INNER_TYPES` in `mmg_convert.py`:
 `--type-map` writes it and `--type-map --check` exits 1 when the committed
 file differs; neither needs a Material Maker checkout. A commit that changes
 either table runs `--type-map` in the same commit.
+### SDF render node
+
+`sdf_render` (`Texture_sdf_render_node`, palette "SDF") renders a 3D SDF
+function that a Graph Mesh publishes (`doc/editor/geometry_nodes.md` "SDF
+function output"). It has no input; its outputs are height (`f`), normal
+(`rgb`) and color index (`f`); its parameters are `graph_mesh`, `output`,
+`flip_v` (on for palette nodes, off for imports) and `color_index_0` -
+`color_index_7` (default `i`).
+
+- It emits the published function with the suffix `_r<graph id>` into a
+  descriptor of its own: the library functions as includes,
+  `function_source` as global, and Material Maker's `raymarching.mmg` march
+  and normal as instance functions. The slots are the uniform
+  `params.sdf_slots_r<id>`, so a slot edit recomposes with no compile and a
+  topology edit builds a new program.
+- It resolves the Graph Mesh by name in its scene's library when it
+  evaluates, and `Graph_mesh_sdf_function_message` marks it dirty. A Graph
+  Mesh that enters a host (also by undo) re-announces its published names.
+  On `items_removed` and on leaving the graph the node drops the Graph Mesh
+  and keeps the name.
+- Failed states: an unsupported node, over 256 slots, a grid function.
+- MCP: `get_texture_graph` reports `sdf_render {state, error,
+  graph_mesh_resolved, source_hash, slot_count, name_suffix}` per node and
+  `program_count`.
+
 ### Embedded descriptors
 
 A Graph Texture owns node descriptors built from Material Maker inline

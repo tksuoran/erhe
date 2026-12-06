@@ -92,6 +92,7 @@ void Graph_mesh::set_sdf_function_output(
     const std::shared_ptr<const erhe::sdf::Sdf_function>& function
 )
 {
+    m_sdf_function_message_bus = &message_bus;
     const std::vector<Graph_mesh_sdf_function_output>::iterator i = std::find_if(
         m_sdf_function_outputs.begin(), m_sdf_function_outputs.end(),
         [node_id](const Graph_mesh_sdf_function_output& entry) { return entry.node_id == node_id; }
@@ -152,6 +153,22 @@ auto Graph_mesh::get_sdf_function_outputs() const -> const std::vector<Graph_mes
 auto Graph_mesh::get_sdf_function_output_revision() const -> uint64_t
 {
     return m_sdf_function_output_revision;
+}
+
+void Graph_mesh::set_item_host(erhe::Item_host* const item_host)
+{
+    const bool arrives = (get_item_host() == nullptr) && (item_host != nullptr);
+    Graph_asset<Graph_mesh, Geometry_graph, Geometry_graph_node>::set_item_host(item_host);
+    if (!arrives || (m_sdf_function_message_bus == nullptr)) {
+        return;
+    }
+    // The publications are main-thread state; only a Graph Mesh that published has the bus.
+    const std::shared_ptr<Graph_mesh> self = std::static_pointer_cast<Graph_mesh>(shared_from_this());
+    for (const Graph_mesh_sdf_function_output& entry : m_sdf_function_outputs) {
+        m_sdf_function_message_bus->graph_mesh_sdf_function.queue_message(
+            Graph_mesh_sdf_function_message{.graph_mesh = self, .name = entry.name}
+        );
+    }
 }
 
 } // namespace editor

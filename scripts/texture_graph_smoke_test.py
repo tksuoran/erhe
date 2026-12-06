@@ -29,6 +29,7 @@ get_texture_graph after a mutation reads settled state with no async barrier.
 
 import argparse
 import json
+import math
 import pathlib
 import struct
 import sys
@@ -2959,6 +2960,205 @@ def section_export_pending_render():
     check(S, "a material export in the frame of a group edit waits or shows the edit", stale_free, f"pixel={actual} error={error}")
 
 
+SDF_RENDER_MESH = "SDF Render Mesh"
+
+
+def sdf_render_entry(node_id):
+    node = node_by_id(get_graph(), node_id)
+    return (node or {}).get("sdf_render", {})
+
+
+def geometry(tool, args):
+    return call(tool, args)
+
+
+def graph_mesh_publications(scene):
+    for entry in call("get_graph_meshes", {"scene_name": scene}).get("graph_meshes", []):
+        if entry["name"] == SDF_RENDER_MESH:
+            return {output["name"] for output in entry.get("sdf_function_outputs", [])}
+    return None
+
+
+def wait_publication(scene, condition, timeout_s=120.0):
+    """Frames until the Graph Mesh's published names meet the condition (None: no Graph Mesh)."""
+    call("get_geometry_graph", timeout=600)  # the evaluation barrier
+    deadline = time.monotonic() + timeout_s
+    names = graph_mesh_publications(scene)
+    while not condition(names) and (time.monotonic() < deadline):
+        wait_frames(1)
+        names = graph_mesh_publications(scene)
+    return names
+
+
+def wait_sdf_render(node_id, condition, timeout_s=120.0):
+    """Frames until the node's sdf_render entry meets the condition; the message reaches it a frame after the publication."""
+    deadline = time.monotonic() + timeout_s
+    entry = sdf_render_entry(node_id)
+    while not condition(entry) and (time.monotonic() < deadline):
+        wait_frames(1)
+        entry = sdf_render_entry(node_id)
+    settle()
+    return sdf_render_entry(node_id)
+
+
+def gray_image(node_id, name, size=64, output_slot=0):
+    path = TMP_DIR / name
+    export_png(node_id, path, size=size, output_slot=output_slot)
+    return decode_png(path)
+
+
+def sdf_render_center(node_id, name):
+    w, h, ch, buf = gray_image(node_id, name, size=8)
+    return pixel(w, ch, buf, w // 2, h // 2)[0]
+
+
+def program_count():
+    return get_graph().get("program_count", -1)
+
+
+def section_sdf_render():
+    """sdf_render renders a function a Graph Mesh publishes (doc/editor/texture_graph.md "SDF render node"):
+    the height of a sphere against its analytic value, a float edit in the geometry graph changes the image
+    with no new program, a topology edit re-emits, two functions in one program, removal and undo of the
+    node and of the Graph Mesh, and a scene close that leaves nothing alive."""
+    S = "sdf-render"
+    TMP_DIR.mkdir(parents=True, exist_ok=True)
+    before = {scene["name"] for scene in call("list_scenes")["scenes"]}
+    mutate("create_scene")
+    deadline = time.monotonic() + 300.0
+    scene = None
+    while (scene is None) and (time.monotonic() < deadline):
+        added = [s["name"] for s in call("list_scenes")["scenes"] if s["name"] not in before]
+        scene = added[0] if added else None
+        if scene is None:
+            wait_frames(1)
+    check(S, "create_scene opens a scene", scene is not None)
+    if scene is None:
+        return
+
+    # The node first: the Graph Mesh arrives after it and resolves through the message.
+    mutate("create_graph_texture", {"name": "SDF Render Texture", "scene_name": scene})
+    render = add_node("sdf_render")
+    r1 = render["id"]
+    check(S, "sdf_render: no input, outputs f, rgb, f",
+          (value_types(render["inputs"]) == []) and (value_types(render["outputs"]) == ["f", "rgb", "f"]), str(render))
+    check(S, "a palette node flips v", params_of(r1).get("flip_v") is True, str(params_of(r1)))
+    set_param(r1, {"graph_mesh": SDF_RENDER_MESH, "output": "shape"})
+    entry = sdf_render_entry(r1)
+    check(S, "before the Graph Mesh exists the node is missing", entry.get("state") == "missing", str(entry))
+
+    mutate("create_graph_mesh", {"name": SDF_RENDER_MESH, "scene_name": scene})
+    call("set_geometry_graph_target", {"graph_mesh": SDF_RENDER_MESH, "scene_name": scene})
+    sphere = geometry("geometry_graph_add_node", {"type": "sdf3d_sphere"})["id"]
+    out1 = geometry("geometry_graph_add_node", {"type": "sdf_function_output"})["id"]
+    geometry("geometry_graph_set_parameter", {"node_id": out1, "parameters": {"name": "shape"}})
+    geometry("geometry_graph_connect", {"source_node_id": sphere, "source_slot": 0, "sink_node_id": out1, "sink_slot": 0})
+    names = wait_publication(scene, lambda n: (n is not None) and ("shape" in n))
+    check(S, "the Graph Mesh publishes 'shape'", (names is not None) and ("shape" in names), str(names))
+    call("set_texture_graph_target", {"graph_texture": "SDF Render Texture", "scene_name": scene})
+    entry = wait_sdf_render(r1, lambda e: e.get("state") == "rendering")
+    check(S, "the Graph Mesh that arrives later resolves through the message", (entry.get("state") == "rendering") and entry.get("graph_mesh_resolved"), str(entry))
+
+    # Height: a sphere of radius 0.4 at the origin seen from z = 1: sqrt(r^2 - x^2 - y^2).
+    size = 64
+    w, h, ch, buf = gray_image(r1, "sdf_render_height.png", size=size)
+    worst = 0
+    for (px, py) in ((32, 32), (40, 32), (32, 20), (44, 44), (20, 40), (2, 2), (60, 33)):
+        x = ((px + 0.5) / size) - 0.5
+        y = ((py + 0.5) / size) - 0.5
+        expected = math.sqrt(max(0.0, (0.4 * 0.4) - (x * x) - (y * y)))
+        actual = pixel(w, ch, buf, px, py)[0]
+        error = abs(actual - (expected * 255.0))
+        worst = max(worst, error)
+        if error > 3.0:
+            print(f"  height at ({px}, {py}): {actual} expected {expected * 255.0:.1f}")
+    check(S, "the sphere's height matches sqrt(r^2 - x^2 - y^2) within 3/255", worst <= 3.0, f"worst={worst:.1f}")
+    export_png(r1, TMP_DIR / "sdf_render_normal.png", size=256, output_slot=1)
+    nw, nh, nch, nbuf = gray_image(r1, "sdf_render_normal_64.png", size=size, output_slot=1)
+    center_normal = pixel(nw, nch, nbuf, 32, 32)[:3]
+    check(S, "the normal at the sphere's top is Material Maker's (0.5, 0.5, 0)",
+          all(abs(center_normal[i] - [128, 128, 0][i]) <= 6 for i in range(3)), f"normal={center_normal}")
+
+    settle()
+    count_before = program_count()
+    hash_before = sdf_render_entry(r1).get("source_hash")
+    geometry("geometry_graph_set_parameter", {"node_id": sphere, "parameters": {"r": 0.3}})
+    call("get_geometry_graph", timeout=600)
+    deadline = time.monotonic() + 120.0
+    # The center texel of an 8 x 8 export is at x = y = 1/16.
+    sphere_center = 255.0 * math.sqrt((0.3 * 0.3) - (2.0 * (1.0 / 16.0) ** 2))
+    center = sdf_render_center(r1, "sdf_render_r03.png")
+    while (abs(center - sphere_center) > 3) and (time.monotonic() < deadline):
+        wait_frames(1)
+        center = sdf_render_center(r1, "sdf_render_r03.png")
+    settle()
+    check(S, "a radius edit in the geometry graph changes the height (radius 0.3)", abs(center - sphere_center) <= 3, f"center={center} expected={sphere_center:.1f}")
+    entry = sdf_render_entry(r1)
+    check(S, "a radius edit keeps the emitted source", entry.get("source_hash") == hash_before, f"{hash_before} -> {entry.get('source_hash')}")
+    check(S, "a radius edit compiles no new program", program_count() == count_before, f"{count_before} -> {program_count()}")
+
+    box = geometry("geometry_graph_add_node", {"type": "sdf3d_box"})["id"]
+    geometry("geometry_graph_disconnect", {"source_node_id": sphere, "source_slot": 0, "sink_node_id": out1, "sink_slot": 0})
+    geometry("geometry_graph_connect", {"source_node_id": box, "source_slot": 0, "sink_node_id": out1, "sink_slot": 0})
+    call("get_geometry_graph", timeout=600)
+    entry = wait_sdf_render(r1, lambda e: (e.get("state") == "rendering") and (e.get("source_hash") != hash_before))
+    check(S, "a topology edit re-emits the source", (entry.get("state") == "rendering") and (entry.get("source_hash") != hash_before), str(entry))
+    center = sdf_render_center(r1, "sdf_render_box.png")
+    check(S, "the box's height is its size z (0.25)", abs(center - 64) <= 3, f"center={center}")
+    check(S, "a topology edit compiles a new program", program_count() > count_before, f"{count_before} -> {program_count()}")
+
+    # Two functions in one program: the sphere under 'shape2' plus the box, summed.
+    out2 = geometry("geometry_graph_add_node", {"type": "sdf_function_output"})["id"]
+    geometry("geometry_graph_set_parameter", {"node_id": out2, "parameters": {"name": "shape2"}})
+    geometry("geometry_graph_connect", {"source_node_id": sphere, "source_slot": 0, "sink_node_id": out2, "sink_slot": 0})
+    wait_publication(scene, lambda n: (n is not None) and ("shape2" in n))
+    r2 = add_node("sdf_render")["id"]
+    set_param(r2, {"graph_mesh": SDF_RENDER_MESH, "output": "shape2"})
+    add = add_node("math")["id"]
+    connect(r1, 0, add, 0)
+    connect(r2, 0, add, 1)
+    entry2 = wait_sdf_render(r2, lambda e: e.get("state") == "rendering")
+    check(S, "two nodes carry different name suffixes", entry2.get("name_suffix") != sdf_render_entry(r1).get("name_suffix"), str(entry2))
+    add_node_json = node_by_id(get_graph(), add)
+    check(S, "a program with two functions composes", (add_node_json or {}).get("composable") is True, str(add_node_json))
+    center = sdf_render_center(add, "sdf_render_sum.png")
+    check(S, "the sum of the box's and the sphere's heights", abs(center - (64.0 + sphere_center)) <= 4, f"center={center} expected={64.0 + sphere_center:.1f}")
+
+    remove_error = None
+    try:
+        mutate("texture_graph_remove_node", {"node_id": r2})
+    except RuntimeError as error:
+        remove_error = str(error)
+    check(S, "the second node is removed", remove_error is None, str(remove_error))
+    undo()
+    entry2 = wait_sdf_render(r2, lambda e: e.get("state") == "rendering")
+    check(S, "undoing the node's removal renders its function again", entry2.get("state") == "rendering", str(entry2))
+
+    mutate("delete_nodes", {"scene_name": scene, "names": [SDF_RENDER_MESH]})
+    wait_publication(scene, lambda n: n is None)
+    entry = wait_sdf_render(r1, lambda e: e.get("state") == "missing")
+    check(S, "deleting the Graph Mesh drops it from the node", (entry.get("state") == "missing") and not entry.get("graph_mesh_resolved"), str(entry))
+    error = call_expect_error("texture_graph_export_png", {"node_id": r1, "path": str(TMP_DIR / "sdf_render_none.png"), "width": 8, "height": 8})
+    check(S, "a node without its Graph Mesh has no composable output", error is not None, str(error))
+    check(S, "the node keeps the Graph Mesh's name", params_of(r1).get("graph_mesh") == SDF_RENDER_MESH, str(params_of(r1)))
+    undo()
+    wait_publication(scene, lambda n: (n is not None) and ("shape" in n))
+    entry = wait_sdf_render(r1, lambda e: e.get("state") == "rendering")
+    check(S, "undoing the deletion resolves the Graph Mesh again", (entry.get("state") == "rendering") and entry.get("graph_mesh_resolved"), str(entry))
+    center = sdf_render_center(r1, "sdf_render_undo.png")
+    check(S, "after the undo the box renders again", abs(center - 64) <= 3, f"center={center}")
+
+    leaks_before = log_count("scene-close leak")
+    released_before = log_count("tracked items of closed scene")
+    check(S, "close_scene closes the scene", close_scene_and_wait(scene))
+    deadline = time.monotonic() + 120.0
+    while (log_count("tracked items of closed scene") == released_before) and (log_count("scene-close leak") == leaks_before) and (time.monotonic() < deadline):
+        wait_frames(10)
+    leak_lines = [line for line in LOG_PATH.read_text(encoding="utf-8", errors="replace").splitlines() if "scene-close leak" in line]
+    check(S, "the scene close leaves no item alive", log_count("scene-close leak") == leaks_before, "\n".join(leak_lines[-5:]))
+    check(S, "the leak watchdog reports all released", log_count("tracked items of closed scene") > released_before)
+
+
 def main():
     sections = [
         section_every_node_type,
@@ -2995,6 +3195,7 @@ def main():
         section_iterate_chained_zones,
         section_iterate_nested_bypass,
         section_export_pending_render,
+        section_sdf_render,
     ]
     parser = argparse.ArgumentParser(description="Texture graph smoke test")
     parser.add_argument("--editor", default=DEFAULT_EDITOR, help="headless editor to launch (default as texture_graph_node_verify.py)")

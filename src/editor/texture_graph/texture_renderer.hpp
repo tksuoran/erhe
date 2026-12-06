@@ -133,6 +133,8 @@ public:
 
     // Compile tasks whose programs are not installed yet. Any thread.
     [[nodiscard]] auto get_pending_program_count() const -> std::size_t;
+    // Programs in the cache, built or failed; main thread. A value edit adds none.
+    [[nodiscard]] auto get_program_count() const -> std::size_t;
 
     // Main thread. Grows each time a render or request found its program pending, or
     // note_deferred_render() was called: a caller compares it around a render.

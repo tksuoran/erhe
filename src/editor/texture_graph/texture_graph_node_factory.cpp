@@ -9,6 +9,7 @@
 #include "texture_graph/nodes/texture_iterate_node.hpp"
 #include "texture_graph/nodes/texture_node_descriptors.hpp"
 #include "texture_graph/nodes/texture_output_node.hpp"
+#include "texture_graph/nodes/texture_sdf_render_node.hpp"
 #include "texture_graph/nodes/texture_material_output_node.hpp"
 
 #include "erhe_texgen/node_descriptor.hpp"
@@ -85,6 +86,11 @@ enum class Node_defaults : unsigned int
     }
     if (type_name == "image") {
         std::shared_ptr<Texture_graph_node> node = std::make_shared<Texture_image_node>(context);
+        node->set_factory_type_name(type_name);
+        return node;
+    }
+    if (type_name == "sdf_render") {
+        std::shared_ptr<Texture_graph_node> node = std::make_shared<Texture_sdf_render_node>(context);
         node->set_factory_type_name(type_name);
         return node;
     }

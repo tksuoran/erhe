@@ -68,7 +68,7 @@ constexpr std::string_view c_json_extension{".json"};
 [[nodiscard]] auto is_reserved_type_name(const std::string_view name) -> bool
 {
     static constexpr std::string_view c_bespoke_types[] = {
-        "output", "material_output", "buffer", "image",
+        "output", "material_output", "buffer", "image", "sdf_render",
         texture_group_type, texture_group_input_type, texture_group_output_type,
         texture_iterate_palette_type, texture_iterate_begin_type, texture_iterate_end_type
     };

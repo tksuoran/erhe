@@ -631,6 +631,11 @@ auto Texture_renderer::get_pending_program_count() const -> std::size_t
     return m_jobs.size();
 }
 
+auto Texture_renderer::get_program_count() const -> std::size_t
+{
+    return m_cache.size();
+}
+
 auto Texture_renderer::get_deferred_render_count() const -> std::uint64_t
 {
     return m_deferred_render_count;

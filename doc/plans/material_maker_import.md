@@ -410,7 +410,6 @@ above (generated descriptor and table text is not counted).
 
 | Unit | Content | Size | Coder | Needs |
 |---|---|---|---|---|
-| B3 | D15 and its use of D16: the node, the reference, the subscription, the uniforms, R8; the `sdf_render` section of `scripts/texture_graph_smoke_test.py` (the height of a sphere against its analytic value, a float edit in the geometry graph changing the image with no new program, a topology edit, removal and undo of the Graph Mesh, scene close) | L | `opus` | B1, B2 |
 | B4 | D17 - D19 with R9: the geometry rows of the type map, the second graph in the importer and in the undo entry, `Material_maker_import_sdf.*`, the `sdf` group of the verify script | L | `opus` | B3, I4 |
 
 `sonnet` units are the ones this plan specifies down to the interface;
@@ -424,7 +423,6 @@ Lanes (main clone and one worker worktree; at most two coders at once):
 
 | Step | Lane A | Lane B |
 |---|---|---|
-| 8 | C2 | B3 |
 | 9 | B4 | - |
 
 The files of two units in one step do not overlap: N1 and N2 have their
@@ -441,7 +439,6 @@ documents are written by the orchestrator at integration.
 | Unit | Model | Question |
 |---|---|---|
 | I2 | `sonnet` | The pins and parameters of `Texture_material_output_node` and of the `buffer` node, and the JSON form `Texture_descriptor_node::write_parameters()` writes per parameter kind |
-| B3 | `haiku` | Every way a geometry graph node reads a texture or a Graph Texture today; how `Texture_image_node` subscribes to `items_removed` and resolves its name |
 | B4 | `sonnet` | The JSON a geometry graph asset is read from (node types, parameters, links) and the function that creates a Graph Mesh from it; the parameter names of the `erhe::sdf` descriptors against the `sdf3d_*.mmg` parameter names, listing every difference |
 
 ### Build trees

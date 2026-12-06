@@ -834,6 +834,8 @@ void Texture_graph_window::build_palette()
     find_or_add_category("Generators").entries.push_back(Palette_entry{.type_name = "image", .label = "Image"});
     find_or_add_category("Utility").entries.push_back(Palette_entry{.type_name = "buffer", .label = "Buffer"});
     find_or_add_category("Utility").entries.push_back(Palette_entry{.type_name = std::string{texture_iterate_palette_type}, .label = "Iterate"});
+    // Renders a function a Graph Mesh publishes (doc/editor/texture_graph.md "SDF render node").
+    find_or_add_category("SDF").entries.push_back(Palette_entry{.type_name = "sdf_render", .label = "SDF Render"});
 
     // Node groups (doc/editor/texture_graph.md "Groups").
     find_or_add_category("Group").entries.push_back(Palette_entry{.type_name = std::string{texture_group_type},        .label = "Group"});

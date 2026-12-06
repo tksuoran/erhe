@@ -123,6 +123,10 @@ public:
     // Advances with every message set_sdf_function_output() queues.
     [[nodiscard]] auto get_sdf_function_output_revision() const -> uint64_t;
 
+    // Overrides Graph_asset: a Graph Mesh entering a host (an undone deletion) queues the
+    // message for each name it publishes, so a renderer that dropped it on removal resolves it again.
+    void set_item_host(erhe::Item_host* item_host) override;
+
     // Per-node mesh preview thumbnails are an editor-global setting now
     // (Editor_settings_config::graph_node_previews); see
     // Geometry_graph_window::set_node_previews_enabled.
@@ -135,6 +139,7 @@ private:
     std::vector<Sdf_raymarch_source>                  m_sdf_raymarch_sources;
     uint64_t                                          m_sdf_raymarch_revision{0};
     std::vector<Graph_mesh_sdf_function_output>       m_sdf_function_outputs;
+    App_message_bus*                                  m_sdf_function_message_bus{nullptr}; // the bus the publications are announced on
     uint64_t                                          m_sdf_function_output_revision{0};
 };
 

@@ -38,6 +38,7 @@
 
 #include "texture_graph/nodes/texture_material_output_node.hpp"
 #include "texture_graph/nodes/texture_node_descriptors.hpp"
+#include "texture_graph/nodes/texture_sdf_render_node.hpp"
 #include "windows/editor_windows.hpp"
 
 #include "erhe_geometry/geometry.hpp"
@@ -1000,6 +1001,17 @@ namespace {
     if (!node.get_link_error().empty()) {
         result["link_error"] = node.get_link_error();
     }
+    // The function an sdf_render node renders (doc/editor/texture_graph.md "SDF render node").
+    if (const Texture_sdf_render_node* sdf_render = dynamic_cast<const Texture_sdf_render_node*>(&node); sdf_render != nullptr) {
+        result["sdf_render"] = json{
+            {"state",               c_str(sdf_render->get_state())},
+            {"error",               sdf_render->get_error()},
+            {"graph_mesh_resolved", sdf_render->is_graph_mesh_resolved()},
+            {"source_hash",         fmt::format("{:016x}", sdf_render->get_source_hash())},
+            {"slot_count",          sdf_render->get_slot_count()},
+            {"name_suffix",         sdf_render->get_name_suffix()}
+        };
+    }
     // A group's asset state and its exposed parameters (doc/editor/texture_graph.md "Groups").
     if (const Texture_group_node* group = dynamic_cast<const Texture_group_node*>(&node); group != nullptr) {
         static constexpr const char* c_state_names[] = {"empty", "loaded", "failed"};
@@ -1628,6 +1640,9 @@ auto Mcp_server::query_texture_graph(const json& args) -> std::string
     result["selected"]           = true;
     result["graph_texture_name"] = current->get_name();
     result["graph_texture_id"]   = current->get_id();
+    // Programs the renderer holds, built or failed: a uniform value edit adds none.
+    const Texture_renderer* renderer = window->get_renderer();
+    result["program_count"] = (renderer != nullptr) ? renderer->get_program_count() : std::size_t{0};
     result["nodes"] = nodes;
     result["links"] = links;
     return make_json_content(result).dump();

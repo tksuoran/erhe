@@ -17,7 +17,7 @@ namespace editor {
 namespace {
 
 constexpr const char* c_builtin_types[] = {
-    "output", "material_output", "buffer", "image", "group", "group_input", "group_output", "iterate_begin", "iterate_end"
+    "output", "material_output", "buffer", "image", "sdf_render", "group", "group_input", "group_output", "iterate_begin", "iterate_end"
 };
 
 // The pins and parameters of an erhe type: a descriptor, a built-in type or a library group.
