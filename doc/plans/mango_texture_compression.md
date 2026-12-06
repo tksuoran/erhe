@@ -93,7 +93,8 @@ this plan sets differently to keep token use low.
 
 | Role | Agent | Used for |
 |---|---|---|
-| Orchestrator | the interactive session | Briefs, gate re-runs, commits, PRs, this document |
+| Orchestrator | the interactive session, `opus` | Briefs, gate re-runs, commits, PRs, this document |
+| Advisor | `general-purpose`, `model: fable`, for one question | A design question the orchestrator cannot settle from this document, or a coder stuck on a gate; the answer goes back to the coder with `SendMessage` |
 | Scout | `Explore`, `model: haiku` | A lookup whose answer is a list of locations |
 | Mechanical coder | `general-purpose`, `model: sonnet` | Steps whose result a script proves: CMake rewrites, list conversion, dependency switch, file removal, measurement runs |
 | Design coder | `general-purpose`, `model: opus` | Steps with API or threading decisions: Vulkan entry points, allocator, queue hook, the erhe backend class, the texture graph and glTF users |
@@ -120,7 +121,12 @@ The step tables name the coder of each step.
   the same reviewer checks the fix diff only.
 - Build and test output stays with the coder. The orchestrator re-runs one
   gate per review point, the one with a one-line result.
-- mango builds use Ninja and build only the targets a step names.
+- mango builds use Ninja where it is installed, else Unix Makefiles, and
+  build only the targets a step names. glslang and the Vulkan headers come
+  from the Vulkan SDK (`CMAKE_PREFIX_PATH`; the SDK path of the machine is
+  in `memory-bank/local/`).
+- The session runs in the main clone, not in a worktree session: its git
+  commands reach the mango fork clone as well.
 - Controlled handoff points (`/clear` after writing "State"): after M7 and
   after E3.
 
@@ -131,7 +137,8 @@ The step tables name the coder of each step.
 | G-standalone | mango configures and builds at top level with its default options, static and shared |
 | G-fileset | The set of compiled source files per target, read from `compile_commands.json`, equals the set before the step (a Python script in the fork, `tools/` or `tests/`, prints the difference; empty passes) |
 | G-consumer | `tests/consumer/` in mango: a CMake project that fetches glslang and volk as targets, sets `VK_NO_PROTOTYPES`, does `add_subdirectory(<mango>)` with only the codec target, compiles its own `VMA_IMPLEMENTATION`, and links a program that constructs `TextureCompressor`. It configures, builds and links with no duplicate or undefined symbols, and its build tree contains no example, tool or test of mango |
-| G-encode | The consumer program, on a device it creates itself through volk, encodes a 256 x 256 gradient to BC7 and ASTC 4x4 in `Blocks` mode and the block bytes equal those of mango's own `examples/vulkan/vkcompress` path for the same input |
+| G-encode | The encode program of M0, built as the step under test builds it, encodes its generated images to BC7, BC5 and ASTC 4x4 in `Blocks` mode and the block bytes equal the reference bytes M0 stored for the same device |
+| G-ci | The fork's `ci.yml` run of the pushed branch is green (the Windows and Linux builds no local gate covers) |
 | G-erhe-build | `editor`, `example`, `hello_swap`, `hextiles` build in `build_xcode_vulkan` and `build_xcode_metal_headless` |
 | G-erhe-test | The named `erhe_graphics_tests` cases pass (`--gtest_filter`) |
 | G-erhe-final | `ctest -L "gpu|editor"`, `scripts/texture_graph_smoke_test.py`, `scripts/check_doc_links.py`, and the CI workflows (`build.yml`, `tests.yml`) on the pushed branch for Windows, Linux and Android |
@@ -154,15 +161,15 @@ branches stack (M4 <- M5 <- M6) on M3, because they edit the same files.
 
 | Step | Work | Coder | Gate |
 |---|---|---|---|
-| M0 | Baseline, no code change. Build mango standalone and run `examples/vulkan/vkcompress` on this machine's Vulkan driver. Record per codec: first-use time (shader compile + pipeline) and encode time for 1024 x 1024, into "Measurements". For ASTC 4x4 `High`, also encode a normal map stored as X in R, Y in G and record its PSNR against `Fast` and against the CPU astc-encoder, and the share of dual plane blocks in the output. Record the per-target compiled file sets for G-fileset | sonnet | The numbers are in this document |
+| M0 | Baseline, on a branch of its own that every later branch starts from. `examples/vulkan/vkcompress` is a windowed viewer, so M0 adds a headless encode program (`tests/consumer/encode`, built against unmodified mango with its default Vulkan binding): it creates its own instance and device, generates its test images (a color gradient, a two channel normal map stored as X in R, Y in G), encodes them in `Blocks` mode and prints per codec the first-use time (shader compile + pipeline) and the encode time for 1024 x 1024. Its output goes into "Measurements"; the block bytes of the 256 x 256 images are stored as the G-encode reference. For ASTC 4x4 `High` on the normal map it also prints the PSNR against `Fast` and against the CPU astc-encoder, and the share of dual plane blocks. M0 records the per-target compiled file sets for G-fileset | sonnet | The numbers are in this document; a codec that fails to compile or encode on this driver is listed in "State" before M1 starts |
 | M1 | #53. `MANGO_`-prefixed options whose defaults come from top-level detection; `BUILD_SHARED_LIBS` left to the consumer; existing targets used before `find_package`; install rules optional; `tests/consumer/` created with a core-only link | sonnet | G-standalone, G-fileset, G-consumer (core only) |
 | M2 | #54. Every `FILE(GLOB)` replaced by an explicit list per target, generated from the M0 file sets; platform and option files in `if()` blocks | sonnet (same agent) | G-standalone, G-fileset |
 | M3 | #55. A window-free codec target (allocator, compiler, staging arena, texture compressor, texture decoder, JPEG compute, `compress/*`) depending on mango-core and mango-image; `mango-vulkan` links it; `compress/*.hpp` include only what they use | sonnet (same agent) | G-standalone, G-fileset (union unchanged), G-consumer builds the codec target alone |
-| R1 | Review, then the three CMake PRs are opened, each naming its issue | fable medium | |
+| R1 | Review, then the three CMake PRs are opened, each naming its issue | fable medium | G-ci |
 | M4 | #56. A build option naming the Vulkan header (default `<vulkan/vulkan.h>`); `VK_NO_PROTOTYPES` honored; VMA given its functions explicitly in that configuration | opus | G-standalone, G-consumer with volk, G-encode |
 | M5 | #57. `Allocator` constructor adopting a `VmaAllocator`; build option that skips the vendored `VMA_IMPLEMENTATION` | opus (same agent) | G-consumer with its own VMA, G-encode |
 | M6 | #58. Fence wait in place of `vkQueueWaitIdle`; optional submit hook in the compressor and decoder configs | opus (same agent) | G-encode with a hook that takes a mutex and counts calls; count equals the number of submits |
-| R2 | Review, then the three Vulkan PRs are opened | fable medium | |
+| R2 | Review, then the three Vulkan PRs are opened | fable medium | G-ci |
 | M7 | Integration branch `erhe` in the fork: `upstream/main` plus every open PR branch. All gates run on it. Its commit is what erhe pins | orchestrator | G-standalone, G-consumer, G-encode |
 
 A PR that upstream changes or declines is reworked on its branch and the
