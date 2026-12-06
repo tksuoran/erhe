@@ -3,8 +3,8 @@
 Status: in progress
 
 Written 2026-12-06, revised the same day after the user's rulings. Every
-unit up to B4 and G1 is built and the reviews K1 - K3 are closed; G2,
-F4, the review K4 and the final pass of "Verification" remain ("State").
+unit up to B4, G1 and G2 is built and the reviews K1 - K3 are closed; F4,
+F5, the review K4 and the final pass of "Verification" remain ("State").
 
 This plan extends `doc/editor/texture_graph.md` ("Library groups",
 "Following Material Maker upstream", "Known gaps"),
@@ -436,7 +436,6 @@ above (generated descriptor and table text is not counted).
 
 | Unit | Content | Size | Coder | Needs |
 |---|---|---|---|---|
-| G2 | D21 in the importer: a node's `generic_size` sets the arity of its erhe node (descriptors and embedded descriptors) instead of leaving it out as `unported`; `blend2` with any layer count imports; the survey over the examples and the stored 200-material sample, compared with the run before G1 | M | `sonnet` | G1 |
 
 `sonnet` units are the ones this plan specifies down to the interface;
 when one stops on something the plan did not foresee, the orchestrator
@@ -540,22 +539,28 @@ After each commit the orchestrator removes the done unit's row from
 
 Next, in this order:
 
-1. G2 (row above). G1 caps the arity at 16 per type, lower where pins
-   exceed `erhe::graph::max_pin_count` (16 per side: `blend` and
-   `normal_blend2` reach 7, `mwf_mix` 3); the 2 of 1569 sampled `blend2`
-   nodes at 8 layers are left out with reason `generic_arity` (orchestrator
-   ruling, 2026-12-06: the pin count stays 16).
-2. F4 (`opus`, may run beside G2): 14 of the 200 sampled site materials
+1. F4 (`opus`, in progress in the main clone): 14 of the 200 sampled site materials
    import but `texture_graph_export_material` fails with "Render /
    readback failed for channel ... a sampled buffer has not rendered yet".
    Find whether the export reads a buffer before its render pass ran
    (an ordering bug in the export) or the survey exports too early; fix
    the cause.
+2. F5 (`sonnet`): `function_definitions()` in `embedded_descriptor.cpp`
+   (regex `(\w+)\s+(\w+)\s*\(...\)\s*[{;]`) does not strip comments and
+   takes `root\n if(dis > 0.0) {` (a comment word, then an `if`) for a
+   definition of `if`, so the renamed `if_mm_inline_<hash>` fails to
+   compile (sample `1064.json`). Strip comments before matching and never
+   take a keyword as a function name; an `Embedded_descriptor.*` case.
 3. K4 (Fable, medium), per "Review".
 4. The final pass of "Verification", including the survey over the
-   stored sample, whose table replaces S7's. Survey at d64059063: 82 of
-   200 whole, 116 partial, 2 timed out (1105, 1693: GPU-bound Debug
-   frames, `doc/plans/open_items.md`), 0 failed programs.
+   stored sample, whose table replaces S7's. Survey at G2 (0bab7bda1): 104 of
+   200 whole, 91 partial, 5 timed out (`get_async_status` request timeout:
+   1105, 1181, 1217, 1595, 170; GPU-bound Debug frames,
+   `doc/plans/open_items.md`), 1 failed program (1064, F5), 23 export
+   readback failures (F4); left out: unported 44, engine 34, 3d 32,
+   inline_shader 24, website 16, profile 5, generic_arity 2, switch_arity
+   1. Examples: 33 of 43 whole, 10 partial, 0 failed programs. (At
+   d64059063: 82 whole, 116 partial, 2 timed out.)
 
 ## Later
 

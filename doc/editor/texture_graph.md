@@ -1473,6 +1473,13 @@ state, and library groups arrive through
   a `seed_locked` one (`gen_base.gd` `get_seed()`). A `"$name"` parameter
   takes the value of the enclosing graph's named parameter, following a
   value that is itself `"$name"` up one level per step.
+- A node's `generic_size` is the arity of its erhe node ("Ports that
+  grow"), for descriptors and embedded descriptors, written as the `arity`
+  parameter above 1; Material Maker's port index is the erhe pin slot of
+  the expansion. A size above the type's largest arity is left out with
+  reason `generic_arity`, a size above 1 on a type without generic ports
+  as `unported`, and a size that is not an integer of at least 1 as
+  `malformed`.
 - `switch` becomes one erhe switch per output, typed by its producers, all
   sharing one `source`. `iterate_buffer` becomes an iteration zone
   (`iterate_begin` / `iterate_end`).
