@@ -1669,7 +1669,7 @@ erhe node except those "Scope" leaves out and these:
   whose name ends in `#` repeats per index and `#for` ... `#end` repeats
   lines of `code`; `mmg_convert.py` expands them at arity 1. It needs pin
   sets that change on a live node in the node class, the undo operations
-  and the serialization.
+  and the serialization. Planned: `doc/plans/material_maker_import.md` D21.
 - "Group selected nodes" as one undoable step in the window.
 - A library group's own seed: Material Maker adds the compound's seed to
   every unlocked inner seed, so reseeding an instance varies it; the

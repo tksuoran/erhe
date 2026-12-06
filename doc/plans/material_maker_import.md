@@ -3,8 +3,9 @@
 Status: in progress
 
 Written 2026-12-06, revised the same day after the user's rulings. Every
-unit is built, and the reviews K1 - K3 are closed; the final pass of
-"Verification" remains.
+unit up to B4 is built and the reviews K1 - K3 are closed; G1 and G2
+(ports that grow, D21) and the review K4 remain, then the final pass of
+"Verification".
 
 This plan extends `doc/editor/texture_graph.md` ("Library groups",
 "Following Material Maker upstream", "Known gaps"),
@@ -320,6 +321,16 @@ site on 2026-12-06.
   because its pins are `f` and `rgb` and its compound uses nodes erhe has;
   it needs no 3D type.
 
+- D21 Ports that grow (user, 2026-12-06: "Include improved blend2 layer
+  support in the plan"). Material Maker's generic nodes repeat a port set
+  per index up to the node's `generic_size`; `blend2` is the most common
+  (it blocks 54 of the 200 sampled site materials). erhe keeps the generic
+  template in the descriptor and an `arity` on the node, so one node type
+  serves every layer count, as in Material Maker. The arity has an upper
+  bound the coder of G1 states (the largest `generic_size` in the stored
+  sample and the examples, rounded up); an import above it is left out
+  with reason `generic_arity`.
+
 ### SDF bridge
 
 - D13 What crosses the graph boundary is the function, not an image: the
@@ -426,6 +437,8 @@ above (generated descriptor and table text is not counted).
 
 | Unit | Content | Size | Coder | Needs |
 |---|---|---|---|---|
+| G1 | D21: ports that grow. `mmg_convert.py --descriptor` keeps a generic node's repeat markers (ports and parameters whose name ends in `#`, `#for` ... `#end` in `code`) as a template instead of expanding it at arity 1, and regenerates every generic descriptor (`blend`, `color_pick`, `normal_blend2`, `sdboolean_v`, `sdsmoothboolean_v`, `sdtranslate`, `sdrotate`, `sdscale`, `sdscalexy`, `mwf_mix`, `mwf_mix_maps`) with an unchanged arity-1 result; a descriptor node holds an `arity`, builds its pins and parameters from the template, writes `arity` in the graph JSON (absent means 1), and changes it through one undoable operation that removes the links of dropped pins and restores them on undo; Node Properties shows the arity of a generic node; `embedded_descriptor.cpp` `expand_generic` uses the same template; tests `Generic_arity.*`, a `generic_arity` section of `texture_graph_smoke_test.py` (blend at 3 layers renders as three chained blends, arity edit with undo and redo, save and load) | L | `opus` | - |
+| G2 | D21 in the importer: a node's `generic_size` sets the arity of its erhe node (descriptors and embedded descriptors) instead of leaving it out as `unported`; `blend2` with any layer count imports; the survey over the examples and the stored 200-material sample, compared with the run before G1 | M | `sonnet` | G1 |
 
 `sonnet` units are the ones this plan specifies down to the interface;
 when one stops on something the plan did not foresee, the orchestrator
@@ -498,13 +511,14 @@ of `ctest` reaches the network.
 The orchestrator (Opus) reviews every unit's diff by the gates of the
 harness document and re-runs the unit's riskiest check. A Fable reviewer
 (a fresh `general-purpose` agent, `model: fable`, medium effort) runs at
-three checkpoints only:
+four checkpoints only:
 
 | Checkpoint | After | Given | Asked |
 |---|---|---|---|
 | K1 nodes, maps, importer | N1, N2, I1 - I5, M1, M2 integrated | `git diff <I0 parent>..<head> -- src/editor scripts` without the generated table and descriptor text; S1 - S8, D1 - D8, D10 - D12, D20; the survey output | Does the importer equal `Group_converter` where both apply (port maps, value conversion, seeds, switch, zones)? Five version map rows checked by hand against the two `.mmg` files, their fidelity included; every path that drops or approximates a node is in the report; flattening against nested groups, unlinked group inputs and name collisions; malformed input (missing keys, wrong types, cycles, dangling connections) cannot crash or hang; the undo entry |
 | K2 embedded descriptors and the bridge | C1, C2, B1 - B3 integrated | `git diff <K1 head>..<head> -- src scripts`; S12 - S14, D9, D13 - D16; R8 | The embedded descriptor's ownership over copy, paste, undo, save and scene close; a hostile `shader_model` against D9's limits. The bridge: which thread publishes and which reads the tree; the subscription against node removal, undo, Graph Mesh removal and scene close; nothing looked up or re-emitted per frame; a slot edit without a compile; two functions in one program; name collisions; the cycle refusal; the failed states of D13; the `none` build |
 | K3 SDF import, before the final pass | B4 integrated | `git diff <K2 head>..<head>`, and `git diff <I0 parent>..<head> --stat` with the files it picks; D17 - D19, S11, S13; R9; the survey before and after | Each deviation of S13 applied in the geometry rows (operand order, profile offset); the id table; a node in both graphs; one undo entry for both assets; whether the survey's remaining left-out types match S7; anything this plan states that the code does not do; `AGENTS.md` rules across the series |
+| K4 ports that grow | G1, G2 integrated | `git diff <before G1>..<head> -- src scripts` without generated descriptor text; D21 | The template expansion against Material Maker's generic rules (`#` names, `#for` blocks, index substitution); arity 1 unchanged byte for byte; the undo of an arity change with links; serialization without `arity`; the embedded path; the importer's mapping and its bound |
 
 A Fable review returns at most 40 lines: findings with `file:line`, each
 marked blocking, should fix or note, and one verdict line. The orchestrator
@@ -530,8 +544,8 @@ After each commit the orchestrator removes the done unit's row from
 
 - Generic `sdf3d_translate`, `sdf3d_rotate`, `sdf3d_scale`,
   `sdf3d_scale_xyz` at arity above 1 (one node per port, as
-  `sdf3d_color_v`) and `sdf3d_boolean_v` above arity 1 (a chain); generic
-  `mwf_mix` and `mwf_mix_maps` above arity 1; `mul_detect`.
+  `sdf3d_color_v`) and `sdf3d_boolean_v` above arity 1 (a chain) in the
+  geometry graph; `mul_detect`.
 - Import from `https://www.materialmaker.org` (R3). The site answers
   without an account: `GET /api/getMaterials` (one JSON array of all 1880
   assets: `id`, `name`, `type` with 0 a material and 3 a node, `author`,
