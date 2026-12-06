@@ -251,5 +251,26 @@ window closes.
 
 ## State
 
-Nothing is built. The seven upstream issues are filed and the user has
-ruled on D1 - D4.
+Next step: M0. Nothing is built; no branch exists in the mango fork clone
+beyond `main`, which is at upstream `9cc6fbfe`.
+
+- The seven upstream issues are filed (t0rakka/mango 53 - 59) and the
+  user has ruled on D1 - D4. B8 (ASTC alpha) is recorded here only; the
+  user has not decided whether it becomes an upstream issue.
+- This plan lives on the local branch of the erhe worktree the session
+  runs in, not yet on `main`. Phase E commits go on the same branch.
+- Per-machine facts (mango fork clone, Vulkan SDK, Ninja) are in
+  `memory-bank/local/context.md` of the main erhe clone under `mango`;
+  a worktree has no `memory-bank/local/`, so read that file there.
+- Unverified before M0: the `glslang-config.cmake` redirect against
+  unmodified mango; whether the ASTC `High` shader compiles and runs on
+  MoltenVK (KosmicKrisp is the second driver to try); whether the fork's
+  `ci.yml` runs on pushed branches or only on pull requests (G-ci).
+- A git command a worktree session runs in the mango clone is a single
+  plain `git -C <mango clone> ...`: the session guard refuses command
+  substitution, heredocs and chained commands that name another
+  repository. Commit messages go through `-F <file>`.
+- The mango clone's checkout moves between the step branches; the user
+  has been told and has not asked for a separate mango worktree.
+- Pull requests to t0rakka/mango are opened at R1 and R2, and the plan is
+  the user's standing instruction to open them.
