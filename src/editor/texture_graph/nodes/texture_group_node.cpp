@@ -671,6 +671,10 @@ auto Texture_group_node::prepare_asset(const nlohmann::json& root, const std::st
         if (!node_parameters.contains(out_parameter)) {
             return fmt::format("node {} ({}) has no parameter '{}'", out_node, nodes[out_node]->get_factory_type_name(), out_parameter);
         }
+        // An arity change rebuilds the node's pins, which a linked node inside the asset cannot take.
+        if (out_parameter == "arity") {
+            return fmt::format("node {} ({}): 'arity' is the node's arity, not a parameter a group sets", out_node, nodes[out_node]->get_factory_type_name());
+        }
         return {};
     };
     for (const nlohmann::json& parameter_json : parameters_json) {

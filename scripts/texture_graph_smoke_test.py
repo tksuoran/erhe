@@ -2482,7 +2482,8 @@ def section_group_robustness():
     load with the saved pins and links and save back unchanged; undo of a
     disconnect refuses a pin that a reload retyped; a reload composes the same
     shaders (no new program); removing a buffer and a group releases their
-    targets and undo renders them again."""
+    targets and undo renders them again; a group parameter or configuration
+    that names a node's 'arity' is refused."""
     global _scene_name_cache
     S = "group-robustness"
     TMP_DIR.mkdir(parents=True, exist_ok=True)
@@ -2530,6 +2531,30 @@ def section_group_robustness():
           f"nodes {resaved.get('nodes')} vs {original['nodes']}")
     _scene_name_cache = scene_name
     check(S, "the loaded scene closes", close_scene_and_wait(first.stem))
+
+    # A group parameter cannot target a node's arity: a set would rebuild the pins of a linked node.
+    for kind, parameter in (
+        ("target", {"name": "layers", "label": "Layers", "targets": [{"node": 1, "parameter": "arity"}]}),
+        ("configuration", {"name": "layers", "label": "Layers", "default": 0,
+                           "configurations": [{"label": "three", "values": [{"node": 1, "parameter": "arity", "value": 3}]}]}),
+    ):
+        arity_asset = TMP_DIR / f"arity_{kind}_group.json"
+        nodes = [
+            {"type": "uniform", "parameters": {"color": [0.2, 0.4, 0.6, 1.0]}},
+            {"type": "blend", "parameters": {"arity": 2}},
+            {"type": "group_output", "parameters": {"name": "out", "type": "rgba", "order": 0}},
+        ]
+        links = [
+            {"source_node": 0, "source_slot": 0, "sink_node": 1, "sink_slot": 0},
+            {"source_node": 1, "source_slot": 0, "sink_node": 2, "sink_slot": 0},
+        ]
+        arity_asset.write_text(json.dumps({"version": 1, "nodes": nodes, "links": links, "parameters": [parameter]}, indent=1), encoding="utf-8")
+        fresh_graph()
+        group = add_node("group")["id"]
+        error = call_expect_error("texture_graph_set_parameter", {"node_id": group, "parameters": {"path": str(arity_asset)}})
+        entry = group_entry(group)
+        refused = ("'arity'" in (error or "")) or ((entry.get("state") == "failed") and ("'arity'" in entry.get("error", "")))
+        check(S, f"a group asset whose {kind} names 'arity' is refused", refused, f"error={error} entry={entry}")
 
     # Undo of a disconnect after a reload retyped the pin.
     write_group_asset(asset, [("in", "rgba")], [("out", "rgba")])
