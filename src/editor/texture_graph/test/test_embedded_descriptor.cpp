@@ -3,6 +3,8 @@
 
 #include "texture_graph/embedded_descriptor.hpp"
 
+#include "erhe_texgen/compose_node.hpp"
+#include "erhe_texgen/composer.hpp"
 #include "erhe_texgen/node_descriptor.hpp"
 #include "erhe_texgen/value_type.hpp"
 
@@ -74,8 +76,8 @@ TEST(Embedded_descriptor, valid_model)
     ASSERT_EQ(d.includes.size(), 1u);
     EXPECT_EQ(d.includes[0]->name, "blend");
     // A function the global defines takes the descriptor's name as a suffix.
-    EXPECT_EQ(d.global, "float my_inline_helper_inline_node(float x) {\n    return x * 2.0;\n}");
-    EXPECT_EQ(d.outputs[0].expression, "my_inline_helper_inline_node($(name_uv)_v) * $amount");
+    EXPECT_EQ(d.global, "float inline_node_my_inline_helper(float x) {\n    return x * 2.0;\n}");
+    EXPECT_EQ(d.outputs[0].expression, "inline_node_my_inline_helper($(name_uv)_v) * $amount");
     // Generic ports at arity 1.
     EXPECT_EQ(d.code, "float $(name_uv)_v = $in1($uv).r;");
     ASSERT_EQ(d.inputs.size(), 3u);
@@ -233,8 +235,8 @@ TEST(Embedded_descriptor, glsl_reserved_words_renamed)
     const Embedded_descriptor_result result = make_embedded_descriptor("inline_node", node);
     ASSERT_TRUE(result.embedded) << result.refusal;
     const erhe::texgen::Node_descriptor& d = result.embedded->descriptor;
-    EXPECT_EQ(d.global, "vec4 adjust_inline_node(vec4 mm_input, float sample1) {\n\tmm_input = mm_input * 2.0e1;\n\treturn mm_input;\n}");
-    EXPECT_EQ(d.code, "vec4 $(name_uv)_output = adjust_inline_node($input($uv), 1.0);");
+    EXPECT_EQ(d.global, "vec4 inline_node_adjust(vec4 mm_input, float sample1) {\n\tmm_input = mm_input * 2.0e1;\n\treturn mm_input;\n}");
+    EXPECT_EQ(d.code, "vec4 $(name_uv)_output = inline_node_adjust($input($uv), 1.0);");
     EXPECT_EQ(d.inputs[2].name, "input");
     EXPECT_EQ(d.outputs[1].expression, "$(name_uv)_output + vec4($tint.rgb, $(input)(0.0).r) /* this */"); // a comment keeps its words
     EXPECT_EQ(d.parameters[1].enum_values[0].code, "mm_filter(x)");
@@ -260,16 +262,16 @@ TEST(Embedded_descriptor, global_functions_renamed)
     const erhe::texgen::Node_descriptor& d = result.embedded->descriptor;
     // Built-ins and the functions of an include ("blend") keep their names; members are no calls.
     EXPECT_EQ(d.global,
-        "vec4 adjust_levels_mm_inline_0123_x(vec4 c);\n"
-        "vec4 adjust_levels_mm_inline_0123_x(vec4 c) { return clamp(c, 0.0, 1.0); }\n"
+        "vec4 mm_inline_0123_x_adjust_levels(vec4 c);\n"
+        "vec4 mm_inline_0123_x_adjust_levels(vec4 c) { return clamp(c, 0.0, 1.0); }\n"
         "float max(float a, float b, float c) { return max(a, max(b, c)); }\n"
         "float blend_normal(float a) { return a; }");
-    EXPECT_EQ(d.code, "vec4 $(name_uv)_l = adjust_levels_mm_inline_0123_x($in1($uv)); float $(name_uv)_s = $in1.adjust_levels;");
+    EXPECT_EQ(d.code, "vec4 $(name_uv)_l = mm_inline_0123_x_adjust_levels($in1($uv)); float $(name_uv)_s = $in1.adjust_levels;");
 
-    node["shader_model"]["instance"] = "float adjust_levels_mm_inline_0123_x;";
+    node["shader_model"]["instance"] = "float mm_inline_0123_x_adjust_levels;";
     const Embedded_descriptor_result taken = make_embedded_descriptor("mm_inline_0123:x", node);
     EXPECT_FALSE(taken.embedded);
-    EXPECT_NE(taken.refusal.find("cannot be renamed 'adjust_levels_mm_inline_0123_x'"), std::string::npos) << taken.refusal;
+    EXPECT_NE(taken.refusal.find("cannot be renamed 'mm_inline_0123_x_adjust_levels'"), std::string::npos) << taken.refusal;
 }
 
 TEST(Embedded_descriptor, global_function_scan_ignores_comments)
@@ -294,11 +296,53 @@ TEST(Embedded_descriptor, global_function_scan_ignores_comments)
     ASSERT_TRUE(result.embedded) << result.refusal;
     const erhe::texgen::Node_descriptor& d = result.embedded->descriptor;
     // Only bar is a function; no word before an if is one, and a comment's foo is no definition.
-    EXPECT_NE(d.global.find("float bar_mm_inline_0123_x(float a) {"), std::string::npos) << d.global;
-    EXPECT_EQ(d.global.find("if_mm_inline"), std::string::npos) << d.global;
-    EXPECT_EQ(d.global.find("foo_mm_inline"), std::string::npos) << d.global;
-    EXPECT_EQ(d.global.find("foo2_mm_inline"), std::string::npos) << d.global;
-    EXPECT_EQ(d.code, "float $(name_uv)_f = bar_mm_inline_0123_x(1.0) + foo + foo2;");
+    EXPECT_NE(d.global.find("float mm_inline_0123_x_bar(float a) {"), std::string::npos) << d.global;
+    EXPECT_EQ(d.global.find("mm_inline_0123_x_if"), std::string::npos) << d.global;
+    EXPECT_EQ(d.global.find("mm_inline_0123_x_foo"), std::string::npos) << d.global;
+    EXPECT_EQ(d.global.find("mm_inline_0123_x_foo2"), std::string::npos) << d.global;
+    EXPECT_EQ(d.code, "float $(name_uv)_f = mm_inline_0123_x_bar(1.0) + foo + foo2;");
+}
+
+// A model that builds a function's name from a placeholder (Mirror+: uvmirror_$direction).
+TEST(Embedded_descriptor, composed_function_names_are_renamed_with_their_functions)
+{
+    json node = shader_node();
+    node["shader_model"]["global"] =
+        "vec2 uvmirror_h(vec2 uv, float offset) { return vec2(abs(uv.x - offset), uv.y); }\n"
+        "vec2 uvmirror_v(vec2 uv, float offset) { return vec2(uv.x, abs(uv.y - offset)); }";
+    node["shader_model"]["code"] = "vec2 $(name_uv)_m = uvmirror_$mode($uv, $amount);";
+    const Embedded_descriptor_result result = make_embedded_descriptor("mm_inline_0123", node);
+    ASSERT_TRUE(result.embedded) << result.refusal;
+    const erhe::texgen::Node_descriptor& d = result.embedded->descriptor;
+    EXPECT_NE(d.global.find("vec2 mm_inline_0123_uvmirror_h("), std::string::npos) << d.global;
+    EXPECT_NE(d.global.find("vec2 mm_inline_0123_uvmirror_v("), std::string::npos) << d.global;
+    EXPECT_EQ(d.code, "vec2 $(name_uv)_m = mm_inline_0123_uvmirror_$mode($uv, $amount);");
+}
+
+// Godot's PI, TAU and E: an include chunk for each one a model uses and does not declare.
+TEST(Embedded_descriptor, godot_constants_come_from_include_chunks)
+{
+    json node = shader_node();
+    node["shader_model"]["code"] = "float $(name_uv)_a = $amount * PI * TAU; // E is only a comment word";
+    node["shader_model"]["global"] = "const float TAU = 6.0;\n";
+    const Embedded_descriptor_result result = make_embedded_descriptor("constants", node);
+    ASSERT_TRUE(result.embedded) << result.refusal;
+    const erhe::texgen::Node_descriptor& d = result.embedded->descriptor;
+    ASSERT_EQ(d.includes.size(), 2u); // the model's own include, then PI; TAU is declared and E is unused
+    EXPECT_NE(d.includes[1]->code.find("const float PI ="), std::string::npos);
+    for (const erhe::texgen::Global_chunk* chunk : d.includes) {
+        EXPECT_EQ(chunk->code.find("TAU"), std::string::npos);
+        EXPECT_EQ(chunk->code.find("const float E "), std::string::npos);
+    }
+
+    // Two nodes of one model compose with the constant declared once.
+    const erhe::texgen::Composer composer{};
+    const erhe::texgen::Compose_node compose_node{d, 1};
+    const std::string fragment = composer.assemble_fragment(composer.compose(compose_node, 0));
+    EXPECT_EQ(fragment.find("(error:"), std::string::npos);
+    const std::size_t first = fragment.find("const float PI =");
+    ASSERT_NE(first, std::string::npos);
+    EXPECT_EQ(fragment.find("const float PI =", first + 1), std::string::npos);
 }
 
 TEST(Embedded_descriptor, shadowed_builtins_renamed)
@@ -317,12 +361,12 @@ TEST(Embedded_descriptor, shadowed_builtins_renamed)
     const erhe::texgen::Node_descriptor& d = result.embedded->descriptor;
     // floor is declared but never called: it keeps its name.
     EXPECT_EQ(d.global,
-        "float bricks_shape_inline_node(vec2 uv, float mortar, float mm_round, float floor) {\n"
+        "float inline_node_bricks_shape(vec2 uv, float mortar, float mm_round, float floor) {\n"
         "\tfloat f = round(uv.x);\n"
         "\tvec2 d = vec2(mm_round+mortar) + vec2(floor);\n"
         "\treturn f - mm_round * s.round;\n"
         "}");
-    EXPECT_EQ(d.code, "float $(name_uv)_b = bricks_shape_inline_node($uv, 0.1, $round, 0.0);");
+    EXPECT_EQ(d.code, "float $(name_uv)_b = inline_node_bricks_shape($uv, 0.1, $round, 0.0);");
 
     node["shader_model"]["instance"] = "float mm_round;";
     EXPECT_NE(refusal_of(node).find("the variable 'round' hides the GLSL built-in function and its rename 'mm_round' is taken"), std::string::npos) << refusal_of(node);

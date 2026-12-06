@@ -406,9 +406,8 @@ void rename_tokens(const std::vector<std::string*>& texts, New_name&& new_name)
     return names;
 }
 
-// Gives the functions the model's global defines the name <function>_<descriptor name>, so a
-// copy of a function under the name another text defines differently (an old inline tones'
-// adjust_levels beside erhe's tones) does not collide. Built-ins and include functions keep theirs.
+// Renames the global's functions <descriptor name>_<function> (doc/editor/texture_graph.md "Embedded
+// descriptors"); a prefix, so a call name built from a placeholder (uvmirror_$direction) takes it too.
 [[nodiscard]] auto rename_global_functions(const erhe::texgen::Node_descriptor& descriptor, const std::vector<std::string*>& texts) -> std::string
 {
     std::unordered_set<std::string> functions = function_definitions(descriptor.global);
@@ -421,19 +420,61 @@ void rename_tokens(const std::vector<std::string*>& texts, New_name&& new_name)
     if (functions.empty()) {
         return {};
     }
-    std::string suffix = descriptor.name;
-    std::replace_if(suffix.begin(), suffix.end(), [](const char c) { return !is_word_char(c); }, '_');
+    std::string infix = descriptor.name;
+    std::replace_if(infix.begin(), infix.end(), [](const char c) { return !is_word_char(c); }, '_');
+    const std::string prefix = (std::isdigit(static_cast<unsigned char>(infix.front())) != 0) ? fmt::format("mm_{}_", infix) : (infix + "_");
     const std::unordered_set<std::string> identifiers = collect_identifiers(texts);
     for (const std::string& function : functions) {
-        if (identifiers.contains(function + "_" + suffix)) {
-            return fmt::format("the global function '{}' cannot be renamed '{}_{}', which is taken", function, function, suffix);
+        if (identifiers.contains(prefix + function)) {
+            return fmt::format("the global function '{}' cannot be renamed '{}{}', which is taken", function, prefix, function);
         }
     }
+    const auto is_function_prefix = [&functions](const std::string& token) -> bool {
+        return std::any_of(functions.begin(), functions.end(), [&token](const std::string& function) { return function.starts_with(token); });
+    };
     rename_tokens(texts, [&](const std::string_view text, const std::size_t position, const std::size_t length) -> std::string {
         const std::string token{text.substr(position, length)};
-        return (functions.contains(token) && !is_member(text, position)) ? (token + "_" + suffix) : std::string{};
+        if (is_member(text, position)) {
+            return {};
+        }
+        const bool function = functions.contains(token);
+        const bool composed = token.ends_with('_') && ((position + length) < text.size()) && (text[position + length] == '$') && is_function_prefix(token);
+        return (function || composed) ? (prefix + token) : std::string{};
     });
     return {};
+}
+
+// Godot's shading language has the constants PI, TAU and E; Material Maker's shaders use them and GLSL has none.
+// One include chunk per constant a model uses and does not declare; a composition holds each once.
+void add_godot_constants(const std::vector<std::string*>& texts, erhe::texgen::Node_descriptor& descriptor)
+{
+    class Constant
+    {
+    public:
+        std::string_view            name;
+        erhe::texgen::Global_chunk  chunk;
+    };
+    static const Constant constants[] = {
+        {"PI",  {.name = "mm_godot_PI",  .code = "const float PI = 3.14159265358979323846;\n"}},
+        {"TAU", {.name = "mm_godot_TAU", .code = "const float TAU = 6.28318530717958647692;\n"}},
+        {"E",   {.name = "mm_godot_E",   .code = "const float E = 2.71828182845904523536;\n"}}
+    };
+    for (const Constant& constant : constants) {
+        bool used     = false;
+        bool declared = false;
+        for (const std::string* text : texts) {
+            const std::string_view view{*text};
+            for_each_plain_identifier(view, [&](const std::size_t position, const std::size_t length) {
+                if ((view.substr(position, length) != constant.name) || is_member(view, position)) {
+                    return;
+                }
+                (is_glsl_type_word(previous_word(view, position)) ? declared : used) = true;
+            });
+        }
+        if (used && !declared) {
+            descriptor.includes.push_back(&constant.chunk);
+        }
+    }
 }
 
 // The working copy of a shader_model (mmg_convert.py Node_model).
@@ -906,6 +947,7 @@ auto make_embedded_descriptor(const std::string_view name, const json& shader_no
     if (std::string reason = rename_global_functions(descriptor, glsl_texts); !reason.empty()) {
         return refused(name, std::move(reason));
     }
+    add_godot_constants(glsl_texts, descriptor);
     // A #for block repeats per arity: the limit is measured on the largest expansion.
     if (const std::size_t bytes = glsl_bytes(erhe::texgen::expand_generic(descriptor, texture_node_max_arity(descriptor))); bytes > embedded_descriptor_max_glsl_bytes) {
         return refused(name, fmt::format("{} bytes of GLSL, over the limit of {}", bytes, embedded_descriptor_max_glsl_bytes));
