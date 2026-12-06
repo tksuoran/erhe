@@ -80,7 +80,7 @@ target_link_libraries(${_target}
         erhe::utility
 )
 
-target_link_libraries(${_target} PUBLIC mango)
+target_link_libraries(${_target} PUBLIC mango-core)
 
 # Codegen for window visibility config
 set(_imgui_defs "${CMAKE_CURRENT_SOURCE_DIR}/definitions")

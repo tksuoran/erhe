@@ -159,7 +159,7 @@ target_link_libraries(${_interface_target}
         erhe::math
         fmt::fmt
         glm::glm-header-only
-        mango
+        mango-core
         # Buffer_transfer_queue entries carry an erhe::utility::Memory_budget_lease
         erhe::utility
     PRIVATE

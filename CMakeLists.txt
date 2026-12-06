@@ -709,6 +709,58 @@ elseif (${ERHE_GRAPHICS_API} STREQUAL "none")
     add_definitions(-DERHE_GRAPHICS_API_NONE)
 endif ()
 
+# LIBRARY_ASTC OFF: mango's vendored astcenc would duplicate erhe's astcenc symbols.
+if (ERHE_GRAPHICS_API_VULKAN)
+    set(ERHE_MANGO_VULKAN_CODEC ON)
+else ()
+    set(ERHE_MANGO_VULKAN_CODEC OFF)
+endif ()
+CPMAddPackage(
+    NAME              mango
+    GITHUB_REPOSITORY t0rakka/mango
+    GIT_TAG           5a5a66e934252084d55aaa635b4c51b53775d08d
+    OPTIONS
+        "MANGO_BUILD_OPENGL OFF"
+        "MANGO_BUILD_VULKAN OFF"
+        "MANGO_BUILD_VULKAN_CODEC ${ERHE_MANGO_VULKAN_CODEC}"
+        "MANGO_BUILD_IMPORT3D OFF"
+        "MANGO_BUILD_EXAMPLES OFF"
+        "MANGO_BUILD_TOOLS OFF"
+        "MANGO_BUILD_TESTS OFF"
+        "MANGO_INSTALL OFF"
+        "MANGO_VULKAN_HEADER <volk.h>"
+        "MANGO_VULKAN_TARGET volk"
+        "MANGO_VMA_IMPLEMENTATION OFF"
+        "LIBRARY_BZIP2 OFF"
+        "LIBRARY_LZ4 OFF"
+        "LIBRARY_LZMA OFF"
+        "LIBRARY_LZFSE OFF"
+        "LIBRARY_ISAL OFF"
+        "LIBRARY_ASTC OFF"
+        "LIBRARY_FREETYPE OFF"
+        "LIBRARY_HARFBUZZ OFF"
+        "IMAGE_FORMAT_IFF OFF"
+        "IMAGE_FORMAT_EXR OFF"
+        "IMAGE_FORMAT_TIFF OFF"
+        "IMAGE_FORMAT_PSD OFF"
+        "IMAGE_FORMAT_JXR OFF"
+        "IMAGE_FORMAT_JXL OFF"
+        "IMAGE_FORMAT_JP2 OFF"
+        "IMAGE_FORMAT_WEBP OFF"
+        "IMAGE_FORMAT_WP2 OFF"
+        "IMAGE_FORMAT_AVIF OFF"
+        "IMAGE_FORMAT_HEIF OFF"
+        "IMAGE_FORMAT_CAMERA OFF"
+        "IMAGE_FORMAT_RETRO OFF"
+        "IMAGE_FORMAT_KTX2 OFF"
+)
+if (ERHE_TARGET_OS_ANDROID)
+    # mango's cpuinfo.cpp includes <cpu-features.h> (doc/android.md).
+    set(ERHE_ANDROID_CPUFEATURES_DIR "${ANDROID_NDK}/sources/android/cpufeatures")
+    target_sources(mango-core PRIVATE "${ERHE_ANDROID_CPUFEATURES_DIR}/cpu-features.c")
+    target_include_directories(mango-core PRIVATE "${ERHE_ANDROID_CPUFEATURES_DIR}")
+endif ()
+
 CPMAddPackage(
     NAME              nlohmann_json
     VERSION           3.12.0

@@ -142,10 +142,11 @@ the files exist before Java compilation runs. Note the CPM package name is
   Microsoft Store stub, so Gradle resolves the real interpreter with
   `py -3 -c "import sys; print(sys.executable)"` and forwards it as
   `-DPython3_EXECUTABLE=...`.
-- **mango**: `source/mango/core/cpuinfo.cpp` includes `<cpu-features.h>` on
-  Android, so `src/mango/CMakeLists.txt` compiles
-  `${ANDROID_NDK}/sources/android/cpufeatures/cpu-features.c` and adds the
-  matching include path under `if (ANDROID)`.
+- **mango**: upstream `source/mango/core/cpuinfo.cpp` includes
+  `<cpu-features.h>` on Android and its CMake does not supply it, so the root
+  `CMakeLists.txt` adds
+  `${ANDROID_NDK}/sources/android/cpufeatures/cpu-features.c` and the matching
+  include path to the `mango-core` target after fetching mango.
 - **erhe::net**: `net_os.hpp` and `src/erhe/net/CMakeLists.txt` enable the
   Linux / macOS POSIX socket path on `ERHE_OS_ANDROID` /
   `ERHE_TARGET_OS_ANDROID` as well.

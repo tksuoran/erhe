@@ -13,7 +13,7 @@ if (MSVC)
     # Suppress the injection for this source tree so /external:W3 is the
     # single external warning level here. The CPM dependencies are added
     # from the root scope and keep CMake's default W0; the vendored
-    # third-party under src/ (imgui, mango, ...) receives no SYSTEM
+    # third-party under src/ (imgui, ...) receives no SYSTEM
     # includes, so this is a no-op for it.
     # The variable is internal before CMake 4 (VS 2022's bundled CMake 3.30
     # reads _CMAKE_INCLUDE_SYSTEM_FLAG_CXX_WARNING); clear both spellings.
@@ -23,7 +23,7 @@ endif ()
 
 if (WIN32)
     # Dependency targets export Windows-version/charset macros PUBLIC to
-    # their consumers (mango: UNICODE; Tracy under clang: WINVER=0x0A00 +
+    # their consumers (mango-core: UNICODE; Tracy under clang: WINVER=0x0A00 +
     # _WIN32_WINNT=0x0A00), so most -- but not all -- targets in this tree
     # compiled with them, while erhe_pch (whose erhe_windows.hpp includes
     # <windows.h>, i.e. sdkddkver.h) did not. clang-cl's PCH validation
@@ -58,7 +58,6 @@ add_subdirectory(RectangleBinPack)
 #add_subdirectory(taskflow)
 add_subdirectory(tinyexpr)
 
-add_subdirectory(mango)
 add_subdirectory(quickhull)
 
 add_subdirectory(erhe)
