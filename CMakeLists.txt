@@ -717,8 +717,8 @@ else ()
 endif ()
 CPMAddPackage(
     NAME              mango
-    GITHUB_REPOSITORY t0rakka/mango
-    GIT_TAG           6fd95d4948473c6befbd6e4a898f6f72ce40a157
+    GITHUB_REPOSITORY tksuoran/mango
+    GIT_TAG           4959d088e58901f8e5adf703ecb06ce1237fd991 # branch erhe: upstream 6fd95d49 + FMT_UNICODE guard
     OPTIONS
         "LIBRARY_ZLIB OFF"
         "LIBRARY_ZSTD OFF"

@@ -11,7 +11,9 @@ Extends `doc/erhe/graphics.md` ("GPU block compressor", "Image reduction"),
 On branch `worktree-mango` of the erhe worktree `.claude/worktrees/mango`,
 not yet on `main`:
 
-- erhe fetches mango (upstream `t0rakka/mango` at `6fd95d49`) with CPM:
+- erhe fetches mango with CPM from the fork `tksuoran/mango` at `4959d088`
+  (branch `erhe`: upstream `6fd95d49` plus the `FMT_UNICODE` guard, until
+  upstream carries it, then upstream again):
   mango-core, mango-image and, on Vulkan, `mango-vulkan-codec`; the
   vendored `src/mango/` is gone.
 - `erhe::graphics::Block_compressor` (Vulkan; unavailable elsewhere),
@@ -60,6 +62,7 @@ No step waits for these; erhe works around each.
 |---|---|---|
 | t0rakka/mango#68 | `CompressRequest::sourceLinear` is never read: an sRGB device source is encoded from linear values | `Block_compressor` refuses sRGB texture sources; callers pass host pixels |
 | t0rakka/mango#69 | The ASTC encoders write no alpha | ASTC sources with alpha below one go to the CPU astc-encoder |
+| fork branch `fmt-unicode-guard` (no upstream PR yet) | `core/string.hpp` defines `FMT_UNICODE 0` on MSVC unconditionally: C4005 when fmt comes first, an error under warnings-as-errors | erhe pins the fork branch `erhe`, which carries the guard |
 | t0rakka/mango#59 | `compress/block_image.hpp` says "For internal use only"; the shader license files are absent | Used as is (D1) |
 
 ## Measurements
