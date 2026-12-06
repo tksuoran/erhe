@@ -1376,6 +1376,16 @@ undo stack stays valid after the table changes.
   by token, `$name` and `$(name)` placeholders excepted; the saved source
   keeps Material Maker's text. A model where `mm_<word>` is taken already is
   refused.
+- Godot renames user identifiers, GLSL does not; two more renames follow,
+  each refused when the new name is taken. A variable or parameter named
+  after a built-in function (`round`, `floor`, ...;
+  `c_glsl_builtin_functions`) that the model also calls becomes
+  `mm_<name>` at every use that is no call. A function the `global` defines
+  becomes `<function>_<descriptor name>` (non-identifier characters as `_`)
+  in every text of the model, so an old inline copy of a library function
+  (`adjust_levels` of an older `tones`) does not collide with another text;
+  built-in functions and the functions of the model's includes keep their
+  names.
 - The clipboard carries the descriptors of the copied nodes; a paste with a
   different descriptor under a name a live node of the target uses is
   refused. The paste rebuilds the target's table from its live nodes, so an

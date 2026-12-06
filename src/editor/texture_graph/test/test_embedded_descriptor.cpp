@@ -73,7 +73,9 @@ TEST(Embedded_descriptor, valid_model)
     EXPECT_EQ(d.label, "My Inline Node");
     ASSERT_EQ(d.includes.size(), 1u);
     EXPECT_EQ(d.includes[0]->name, "blend");
-    EXPECT_EQ(d.global, "float my_inline_helper(float x) {\n    return x * 2.0;\n}");
+    // A function the global defines takes the descriptor's name as a suffix.
+    EXPECT_EQ(d.global, "float my_inline_helper_inline_node(float x) {\n    return x * 2.0;\n}");
+    EXPECT_EQ(d.outputs[0].expression, "my_inline_helper_inline_node($(name_uv)_v) * $amount");
     // Generic ports at arity 1.
     EXPECT_EQ(d.code, "float $(name_uv)_v = $in1($uv).r;");
     ASSERT_EQ(d.inputs.size(), 3u);
@@ -231,8 +233,8 @@ TEST(Embedded_descriptor, glsl_reserved_words_renamed)
     const Embedded_descriptor_result result = make_embedded_descriptor("inline_node", node);
     ASSERT_TRUE(result.embedded) << result.refusal;
     const erhe::texgen::Node_descriptor& d = result.embedded->descriptor;
-    EXPECT_EQ(d.global, "vec4 adjust(vec4 mm_input, float sample1) {\n\tmm_input = mm_input * 2.0e1;\n\treturn mm_input;\n}");
-    EXPECT_EQ(d.code, "vec4 $(name_uv)_output = adjust($input($uv), 1.0);");
+    EXPECT_EQ(d.global, "vec4 adjust_inline_node(vec4 mm_input, float sample1) {\n\tmm_input = mm_input * 2.0e1;\n\treturn mm_input;\n}");
+    EXPECT_EQ(d.code, "vec4 $(name_uv)_output = adjust_inline_node($input($uv), 1.0);");
     EXPECT_EQ(d.inputs[2].name, "input");
     EXPECT_EQ(d.outputs[1].expression, "$(name_uv)_output + vec4($tint.rgb, $(input)(0.0).r) /* mm_this */");
     EXPECT_EQ(d.parameters[1].enum_values[0].code, "mm_filter(x)");
@@ -241,6 +243,60 @@ TEST(Embedded_descriptor, glsl_reserved_words_renamed)
 
     node["shader_model"]["instance"] = "float mm_input;";
     EXPECT_NE(refusal_of(node).find("reserved word 'input' is an identifier and its rename 'mm_input' is taken"), std::string::npos) << refusal_of(node);
+}
+
+TEST(Embedded_descriptor, global_functions_renamed)
+{
+    // An old inline copy of tones defines adjust_levels with another text than erhe's tones.
+    json node = shader_node();
+    node["shader_model"]["global"] =
+        "vec4 adjust_levels(vec4 c);\n"
+        "vec4 adjust_levels(vec4 c) { return clamp(c, 0.0, 1.0); }\n"
+        "float max(float a, float b, float c) { return max(a, max(b, c)); }\n"
+        "float blend_normal(float a) { return a; }";
+    node["shader_model"]["code"] = "vec4 $(name_uv)_l = adjust_levels($in1($uv)); float $(name_uv)_s = $in1.adjust_levels;";
+    const Embedded_descriptor_result result = make_embedded_descriptor("mm_inline_0123:x", node);
+    ASSERT_TRUE(result.embedded) << result.refusal;
+    const erhe::texgen::Node_descriptor& d = result.embedded->descriptor;
+    // Built-ins and the functions of an include ("blend") keep their names; members are no calls.
+    EXPECT_EQ(d.global,
+        "vec4 adjust_levels_mm_inline_0123_x(vec4 c);\n"
+        "vec4 adjust_levels_mm_inline_0123_x(vec4 c) { return clamp(c, 0.0, 1.0); }\n"
+        "float max(float a, float b, float c) { return max(a, max(b, c)); }\n"
+        "float blend_normal(float a) { return a; }");
+    EXPECT_EQ(d.code, "vec4 $(name_uv)_l = adjust_levels_mm_inline_0123_x($in1($uv)); float $(name_uv)_s = $in1.adjust_levels;");
+
+    node["shader_model"]["instance"] = "float adjust_levels_mm_inline_0123_x;";
+    const Embedded_descriptor_result taken = make_embedded_descriptor("mm_inline_0123:x", node);
+    EXPECT_FALSE(taken.embedded);
+    EXPECT_NE(taken.refusal.find("cannot be renamed 'adjust_levels_mm_inline_0123_x'"), std::string::npos) << taken.refusal;
+}
+
+TEST(Embedded_descriptor, shadowed_builtins_renamed)
+{
+    // Material Maker's Skewed Uneven Bricks: a parameter 'round' and calls of round() in one function.
+    json node = shader_node();
+    node["shader_model"]["global"] =
+        "float bricks_shape(vec2 uv, float mortar, float round, float floor) {\n"
+        "\tfloat f = round(uv.x);\n"
+        "\tvec2 d = vec2(round+mortar) + vec2(floor);\n"
+        "\treturn f - round * s.round;\n"
+        "}";
+    node["shader_model"]["code"] = "float $(name_uv)_b = bricks_shape($uv, 0.1, $round, 0.0);";
+    const Embedded_descriptor_result result = make_embedded_descriptor("inline_node", node);
+    ASSERT_TRUE(result.embedded) << result.refusal;
+    const erhe::texgen::Node_descriptor& d = result.embedded->descriptor;
+    // floor is declared but never called: it keeps its name.
+    EXPECT_EQ(d.global,
+        "float bricks_shape_inline_node(vec2 uv, float mortar, float mm_round, float floor) {\n"
+        "\tfloat f = round(uv.x);\n"
+        "\tvec2 d = vec2(mm_round+mortar) + vec2(floor);\n"
+        "\treturn f - mm_round * s.round;\n"
+        "}");
+    EXPECT_EQ(d.code, "float $(name_uv)_b = bricks_shape_inline_node($uv, 0.1, $round, 0.0);");
+
+    node["shader_model"]["instance"] = "float mm_round;";
+    EXPECT_NE(refusal_of(node).find("the variable 'round' hides the GLSL built-in function and its rename 'mm_round' is taken"), std::string::npos) << refusal_of(node);
 }
 
 TEST(Embedded_descriptor, graph_json_roundtrip)

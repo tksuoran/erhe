@@ -10,6 +10,7 @@
 #include <initializer_list>
 #include <iterator>
 #include <optional>
+#include <regex>
 #include <string_view>
 #include <unordered_set>
 
@@ -204,44 +205,206 @@ void for_each_plain_identifier(const std::string_view text, Visit&& visit)
     }
 }
 
-// Renames each GLSL reserved word used as an identifier to mm_<word>; Godot accepts them.
-// Returns a refusal when mm_<word> is an identifier of the model already.
-[[nodiscard]] auto rename_glsl_reserved_words(const std::vector<std::string*>& texts) -> std::string
+// GLSL built-in functions a Material Maker model may shadow with a variable or parameter of that name.
+constexpr std::string_view c_glsl_builtin_functions[] = {
+    "abs", "acos", "acosh", "all", "any", "asin", "asinh", "atan", "atanh", "bitCount", "bitfieldExtract",
+    "bitfieldInsert", "bitfieldReverse", "ceil", "clamp", "cos", "cosh", "cross", "dFdx", "dFdy", "degrees",
+    "determinant", "distance", "dot", "equal", "exp", "exp2", "faceforward", "findLSB", "findMSB",
+    "floatBitsToInt", "floatBitsToUint", "floor", "fma", "fract", "frexp", "fwidth", "greaterThan",
+    "greaterThanEqual", "intBitsToFloat", "inverse", "inversesqrt", "isinf", "isnan", "ldexp", "length",
+    "lessThan", "lessThanEqual", "log", "log2", "matrixCompMult", "max", "min", "mix", "mod", "modf",
+    "normalize", "not", "notEqual", "outerProduct", "pow", "radians", "reflect", "refract", "round",
+    "roundEven", "sign", "sin", "sinh", "smoothstep", "sqrt", "step", "tan", "tanh", "texelFetch", "texture",
+    "textureGrad", "textureLod", "textureSize", "transpose", "trunc", "uintBitsToFloat"
+};
+
+[[nodiscard]] auto is_glsl_builtin_function(const std::string_view word) -> bool
 {
-    std::unordered_set<std::string> identifiers;
-    std::unordered_set<std::string> reserved;
-    for (const std::string* text : texts) {
-        for_each_plain_identifier(*text, [&](const std::size_t position, const std::size_t length) {
-            const std::string_view token = std::string_view{*text}.substr(position, length);
-            identifiers.emplace(token);
-            if (is_glsl_reserved_word(token)) {
-                reserved.emplace(token);
-            }
-        });
+    return std::find(std::begin(c_glsl_builtin_functions), std::end(c_glsl_builtin_functions), word) != std::end(c_glsl_builtin_functions);
+}
+
+// A scalar, vector or matrix type name: what precedes a declared variable or parameter.
+[[nodiscard]] auto is_glsl_type_word(const std::string_view word) -> bool
+{
+    if ((word == "float") || (word == "int") || (word == "uint") || (word == "bool") || (word == "double")) {
+        return true;
     }
-    for (const std::string& word : reserved) {
-        if (identifiers.contains("mm_" + word)) {
-            return fmt::format("the GLSL reserved word '{}' is an identifier and its rename 'mm_{}' is taken", word, word);
+    for (const std::string_view prefix : {std::string_view{"vec"}, std::string_view{"ivec"}, std::string_view{"uvec"}, std::string_view{"bvec"}, std::string_view{"dvec"}, std::string_view{"mat"}, std::string_view{"dmat"}}) {
+        if (word.starts_with(prefix) && (word.size() > prefix.size()) && (std::isdigit(static_cast<unsigned char>(word[prefix.size()])) != 0)) {
+            return true;
         }
     }
-    if (reserved.empty()) {
-        return {};
+    return false;
+}
+
+// A token followed by '(' is a call (or a definition).
+[[nodiscard]] auto is_call(const std::string_view text, const std::size_t end) -> bool
+{
+    std::size_t i = end;
+    while ((i < text.size()) && (std::isspace(static_cast<unsigned char>(text[i])) != 0)) {
+        ++i;
     }
+    return (i < text.size()) && (text[i] == '(');
+}
+
+[[nodiscard]] auto is_member(const std::string_view text, const std::size_t position) -> bool
+{
+    return (position >= 1) && (text[position - 1] == '.');
+}
+
+[[nodiscard]] auto previous_word(const std::string_view text, const std::size_t position) -> std::string_view
+{
+    std::size_t end = position;
+    while ((end > 0) && (std::isspace(static_cast<unsigned char>(text[end - 1])) != 0)) {
+        --end;
+    }
+    std::size_t begin = end;
+    while ((begin > 0) && is_word_char(text[begin - 1])) {
+        --begin;
+    }
+    return text.substr(begin, end - begin);
+}
+
+[[nodiscard]] auto collect_identifiers(const std::vector<std::string*>& texts) -> std::unordered_set<std::string>
+{
+    std::unordered_set<std::string> identifiers;
+    for (const std::string* text : texts) {
+        for_each_plain_identifier(*text, [&](const std::size_t position, const std::size_t length) {
+            identifiers.emplace(std::string_view{*text}.substr(position, length));
+        });
+    }
+    return identifiers;
+}
+
+// Replaces each plain identifier token for which new_name(text, position, length) is not empty.
+template <typename New_name>
+void rename_tokens(const std::vector<std::string*>& texts, New_name&& new_name)
+{
     for (std::string* text : texts) {
         std::string renamed;
         renamed.reserve(text->size());
         std::size_t copied = 0;
         for_each_plain_identifier(*text, [&](const std::size_t position, const std::size_t length) {
-            if (is_glsl_reserved_word(std::string_view{*text}.substr(position, length))) {
+            const std::string replacement = new_name(std::string_view{*text}, position, length);
+            if (!replacement.empty()) {
                 renamed.append(*text, copied, position - copied);
-                renamed += "mm_";
-                renamed.append(*text, position, length);
+                renamed += replacement;
                 copied = position + length;
             }
         });
         renamed.append(*text, copied, std::string::npos);
         *text = std::move(renamed);
     }
+}
+
+// Renames each GLSL reserved word used as an identifier to mm_<word>; Godot accepts them.
+// Returns a refusal when mm_<word> is an identifier of the model already.
+[[nodiscard]] auto rename_glsl_reserved_words(const std::vector<std::string*>& texts) -> std::string
+{
+    const std::unordered_set<std::string> identifiers = collect_identifiers(texts);
+    bool any = false;
+    for (const std::string& word : identifiers) {
+        if (is_glsl_reserved_word(word)) {
+            any = true;
+            if (identifiers.contains("mm_" + word)) {
+                return fmt::format("the GLSL reserved word '{}' is an identifier and its rename 'mm_{}' is taken", word, word);
+            }
+        }
+    }
+    if (any) {
+        rename_tokens(texts, [](const std::string_view text, const std::size_t position, const std::size_t length) -> std::string {
+            const std::string_view token = text.substr(position, length);
+            return is_glsl_reserved_word(token) ? ("mm_" + std::string{token}) : std::string{};
+        });
+    }
+    return {};
+}
+
+// A variable or parameter named after a built-in function hides the function in GLSL, not in
+// Godot (which renames user identifiers): when the model also calls that function, the
+// variable becomes mm_<name> at its declaration and every use that is no call.
+[[nodiscard]] auto rename_shadowed_builtins(const std::vector<std::string*>& texts) -> std::string
+{
+    std::unordered_set<std::string> declared;
+    std::unordered_set<std::string> called;
+    for (const std::string* text : texts) {
+        const std::string_view view{*text};
+        for_each_plain_identifier(view, [&](const std::size_t position, const std::size_t length) {
+            const std::string_view token = view.substr(position, length);
+            if (!is_glsl_builtin_function(token) || is_member(view, position)) {
+                return;
+            }
+            if (is_call(view, position + length)) {
+                called.emplace(token);
+            } else if (is_glsl_type_word(previous_word(view, position))) {
+                declared.emplace(token);
+            }
+        });
+    }
+    std::unordered_set<std::string> shadowed;
+    for (const std::string& word : declared) {
+        if (called.contains(word)) {
+            shadowed.insert(word);
+        }
+    }
+    if (shadowed.empty()) {
+        return {};
+    }
+    const std::unordered_set<std::string> identifiers = collect_identifiers(texts);
+    for (const std::string& word : shadowed) {
+        if (identifiers.contains("mm_" + word)) {
+            return fmt::format("the variable '{}' hides the GLSL built-in function and its rename 'mm_{}' is taken", word, word);
+        }
+    }
+    rename_tokens(texts, [&](const std::string_view text, const std::size_t position, const std::size_t length) -> std::string {
+        const std::string token{text.substr(position, length)};
+        const bool rename = shadowed.contains(token) && !is_member(text, position) && !is_call(text, position + length);
+        return rename ? ("mm_" + token) : std::string{};
+    });
+    return {};
+}
+
+// The functions GLSL text defines or declares, by name.
+[[nodiscard]] auto function_definitions(const std::string& text) -> std::unordered_set<std::string>
+{
+    static const std::regex definition{R"((\w+)\s+(\w+)\s*\([^()]*\)\s*[{;])"};
+    std::unordered_set<std::string> names;
+    for (std::sregex_iterator i{text.begin(), text.end(), definition}, end{}; i != end; ++i) {
+        const std::string keyword = (*i).str(1);
+        if ((keyword != "return") && (keyword != "else") && (keyword != "define")) {
+            names.insert((*i).str(2));
+        }
+    }
+    return names;
+}
+
+// Gives the functions the model's global defines the name <function>_<descriptor name>, so a
+// copy of a function under the name another text defines differently (an old inline tones'
+// adjust_levels beside erhe's tones) does not collide. Built-ins and include functions keep theirs.
+[[nodiscard]] auto rename_global_functions(const erhe::texgen::Node_descriptor& descriptor, const std::vector<std::string*>& texts) -> std::string
+{
+    std::unordered_set<std::string> functions = function_definitions(descriptor.global);
+    for (const erhe::texgen::Global_chunk* chunk : descriptor.includes) {
+        for (const std::string& include_function : function_definitions(chunk->code)) {
+            functions.erase(include_function);
+        }
+    }
+    std::erase_if(functions, [](const std::string& function) { return is_glsl_builtin_function(function); });
+    if (functions.empty()) {
+        return {};
+    }
+    std::string suffix = descriptor.name;
+    std::replace_if(suffix.begin(), suffix.end(), [](const char c) { return !is_word_char(c); }, '_');
+    const std::unordered_set<std::string> identifiers = collect_identifiers(texts);
+    for (const std::string& function : functions) {
+        if (identifiers.contains(function + "_" + suffix)) {
+            return fmt::format("the global function '{}' cannot be renamed '{}_{}', which is taken", function, function, suffix);
+        }
+    }
+    rename_tokens(texts, [&](const std::string_view text, const std::size_t position, const std::size_t length) -> std::string {
+        const std::string token{text.substr(position, length)};
+        return (functions.contains(token) && !is_member(text, position)) ? (token + "_" + suffix) : std::string{};
+    });
     return {};
 }
 
@@ -770,6 +933,12 @@ auto make_embedded_descriptor(const std::string_view name, const json& shader_no
         }
     }
     if (std::string reason = rename_glsl_reserved_words(glsl_texts); !reason.empty()) {
+        return refused(name, std::move(reason));
+    }
+    if (std::string reason = rename_shadowed_builtins(glsl_texts); !reason.empty()) {
+        return refused(name, std::move(reason));
+    }
+    if (std::string reason = rename_global_functions(descriptor, glsl_texts); !reason.empty()) {
         return refused(name, std::move(reason));
     }
     if (const std::size_t bytes = glsl_bytes(descriptor); bytes > embedded_descriptor_max_glsl_bytes) {
