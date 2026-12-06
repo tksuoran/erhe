@@ -276,7 +276,12 @@ window closes.
 
 ## State
 
-Next step: M7. M1 - M6, R1 and R2 are done. Upstream squash-merged
+Next step: E1, pinning `tksuoran/mango` branch `erhe` at `3129b573`
+(M7: upstream `c0cc1ea1` plus #62 - #65; its tree is the one every
+phase M gate passed on). Phase M is done: M1 - M6, R1 and R2. While
+phase E runs, the orchestrator checks the open PRs at each step
+(`gh pr list -R t0rakka/mango`); a merge or a requested change
+rebuilds `erhe` and moves the pin. Upstream squash-merged
 t0rakka/mango#60 (#53) and #61 (#54) into `main` (`c0cc1ea1`); open
 are #62 (#55), #63 (#56), #64 (#57), #65 (#58), stacked in that order
 on `main`, from fork branches `pr-55-codec-target`,
