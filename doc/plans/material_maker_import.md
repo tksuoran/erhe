@@ -2,9 +2,9 @@
 
 Status: in progress
 
-Written 2026-12-06, revised the same day after the user's rulings. Nothing
-is built. U7 and U8 of "Open decisions" wait for the user; they block units
-B3 and B4 only.
+Written 2026-12-06, revised the same day after the user's rulings. Units
+I0 - I4, N1, N2, M1 - M3, B1 and B2 are built; the remaining units are in
+"Execution" > "Units".
 
 This plan extends `doc/editor/texture_graph.md` ("Library groups",
 "Following Material Maker upstream", "Known gaps"),
@@ -38,27 +38,13 @@ decisions."
   graph (D5).
 - R7 (U3, orchestrator) Inline shader nodes are imported as descriptors
   owned by the graph, with the limits of D9.
-
-## Open decisions
-
-Raised by the bridge; each needs the user's ruling before the unit it
-names starts.
-
-- U7 Orientation of `sdf_render` (B3). Material Maker's `raymarching` maps
-  texture uv to the function's xy with v growing along +y (S12), so a
-  shape that is Y up in the geometry graph appears upside down in the
-  texture compared with the viewport. An imported graph needs Material
-  Maker's mapping to look the same. Recommended: `sdf_render` keeps
-  Material Maker's mapping and has a `flip_v` parameter, off for an import
-  and on for a node the user adds from the palette. Alternative: one fixed
-  mapping.
-- U8 Color indices (B4). `sdf3d_color` in Material Maker takes a float in
-  [0, 1] and any number of distinct values; erhe's `sdf3d_color` has the
-  ids 0 - 7 (`doc/erhe/sdf.md`). Recommended: the importer numbers the
-  distinct values 0 - 7 and `sdf_render` returns the Material Maker value
-  of the id from an 8-entry table (D17); a ninth distinct value shares
-  the nearest one's id and is reported. Alternative: raise the id count of
-  `erhe::sdf` first.
+- R8 (U7, user, 2026-12-06: "flip_v param") `sdf_render` keeps Material
+  Maker's mapping and has a `flip_v` parameter, off for imports and on for
+  nodes created from the palette.
+- R9 (U8, user, 2026-12-06: "8-entry table") The importer numbers the
+  distinct color values 0 - 7 and `sdf_render` returns the original value
+  from an 8-entry table; a ninth value shares the nearest id and is
+  reported.
 
 ## Source facts
 
@@ -427,8 +413,8 @@ above (generated descriptor and table text is not counted).
 | I5 | D12 | S | `sonnet` | I4 |
 | C1 | D9 in the graph: descriptors owned by a Graph Texture, the factory path, `descriptors` in the graph JSON (read, write, the glTF and USD graph records carry it), the model-to-descriptor function; `Embedded_descriptor.*` | L | `opus` | I2 |
 | C2 | D9 in the importer, the limits, the `inline` group of the verify script | S | `sonnet` | C1, I4 |
-| B3 | D15 and its use of D16: the node, the reference, the subscription, the uniforms, U7; the `sdf_render` section of `scripts/texture_graph_smoke_test.py` (the height of a sphere against its analytic value, a float edit in the geometry graph changing the image with no new program, a topology edit, removal and undo of the Graph Mesh, scene close) | L | `opus` | B1, B2 |
-| B4 | D17 - D19 with U8: the geometry rows of the type map, the second graph in the importer and in the undo entry, `Material_maker_import_sdf.*`, the `sdf` group of the verify script | L | `opus` | B3, I4 |
+| B3 | D15 and its use of D16: the node, the reference, the subscription, the uniforms, R8; the `sdf_render` section of `scripts/texture_graph_smoke_test.py` (the height of a sphere against its analytic value, a float edit in the geometry graph changing the image with no new program, a topology edit, removal and undo of the Graph Mesh, scene close) | L | `opus` | B1, B2 |
+| B4 | D17 - D19 with R9: the geometry rows of the type map, the second graph in the importer and in the undo entry, `Material_maker_import_sdf.*`, the `sdf` group of the verify script | L | `opus` | B3, I4 |
 
 `sonnet` units are the ones this plan specifies down to the interface;
 when one stops on something the plan did not foresee, the orchestrator
@@ -441,11 +427,6 @@ Lanes (main clone and one worker worktree; at most two coders at once):
 
 | Step | Lane A | Lane B |
 |---|---|---|
-| 2 | I1 | N1 |
-| 3 | M1 | N2 |
-| 4 | I2 | M2 |
-| 5 | I3 | B1 |
-| 6 | I4 | B2 |
 | 7 | C1 | I5 |
 | 8 | C2 | B3 |
 | 9 | B4 | - |
@@ -516,8 +497,8 @@ three checkpoints only:
 | Checkpoint | After | Given | Asked |
 |---|---|---|---|
 | K1 nodes, maps, importer | N1, N2, I1 - I5, M1, M2 integrated | `git diff <I0 parent>..<head> -- src/editor scripts` without the generated table and descriptor text; S1 - S8, D1 - D8, D10 - D12, D20; the survey output | Does the importer equal `Group_converter` where both apply (port maps, value conversion, seeds, switch, zones)? Five version map rows checked by hand against the two `.mmg` files, their fidelity included; every path that drops or approximates a node is in the report; flattening against nested groups, unlinked group inputs and name collisions; malformed input (missing keys, wrong types, cycles, dangling connections) cannot crash or hang; the undo entry |
-| K2 embedded descriptors and the bridge | C1, C2, B1 - B3 integrated | `git diff <K1 head>..<head> -- src scripts`; S12 - S14, D9, D13 - D16; U7's ruling | The embedded descriptor's ownership over copy, paste, undo, save and scene close; a hostile `shader_model` against D9's limits. The bridge: which thread publishes and which reads the tree; the subscription against node removal, undo, Graph Mesh removal and scene close; nothing looked up or re-emitted per frame; a slot edit without a compile; two functions in one program; name collisions; the cycle refusal; the failed states of D13; the `none` build |
-| K3 SDF import, before the final pass | B4 integrated | `git diff <K2 head>..<head>`, and `git diff <I0 parent>..<head> --stat` with the files it picks; D17 - D19, S11, S13; U8's ruling; the survey before and after | Each deviation of S13 applied in the geometry rows (operand order, profile offset); the id table; a node in both graphs; one undo entry for both assets; whether the survey's remaining left-out types match S7; anything this plan states that the code does not do; `AGENTS.md` rules across the series |
+| K2 embedded descriptors and the bridge | C1, C2, B1 - B3 integrated | `git diff <K1 head>..<head> -- src scripts`; S12 - S14, D9, D13 - D16; R8 | The embedded descriptor's ownership over copy, paste, undo, save and scene close; a hostile `shader_model` against D9's limits. The bridge: which thread publishes and which reads the tree; the subscription against node removal, undo, Graph Mesh removal and scene close; nothing looked up or re-emitted per frame; a slot edit without a compile; two functions in one program; name collisions; the cycle refusal; the failed states of D13; the `none` build |
+| K3 SDF import, before the final pass | B4 integrated | `git diff <K2 head>..<head>`, and `git diff <I0 parent>..<head> --stat` with the files it picks; D17 - D19, S11, S13; R9; the survey before and after | Each deviation of S13 applied in the geometry rows (operand order, profile offset); the id table; a node in both graphs; one undo entry for both assets; whether the survey's remaining left-out types match S7; anything this plan states that the code does not do; `AGENTS.md` rules across the series |
 
 A Fable review returns at most 40 lines: findings with `file:line`, each
 marked blocking, should fix or note, and one verdict line. The orchestrator

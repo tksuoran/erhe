@@ -142,8 +142,8 @@ waits for the user's HDR decisions. Item 36 is ready to build.
     preview: phases 1 - 8 built (8b is `doc/plans/geometry_graph/nanovdb_preview.md`);
     phase 9 (material ids) is future work (`doc/plans/geometry_graph/sdf3d.md` "Execution").
 36. Material Maker `.ptex` import with an SDF bridge to the geometry graph:
-    planned, nothing built; starts at unit I0; U7 and U8 wait for the user
-    before B3 and B4 (`doc/plans/material_maker_import.md` "Execution").
+    being built; the next units are C1, I5, C2, B3, B4 and the reviews K1 - K3
+    (`doc/plans/material_maker_import.md` "Execution").
 
 ## MoltenVK retirement
 
