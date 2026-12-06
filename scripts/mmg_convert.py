@@ -363,6 +363,14 @@ def call_arguments(text, function):
 
 INTEGER_LITERAL = re.compile(r"^[-+]?\d+$")
 
+# embedded_descriptor.cpp c_glsl_reserved_words: GLSL keywords and reserved words Godot takes as identifiers.
+GLSL_RESERVED_WORDS = frozenset("""
+    active asm atomic_uint attribute buffer cast centroid class coherent common enum extern external filter fixed
+    fvec2 fvec3 fvec4 goto half hvec2 hvec3 hvec4 inline input interface invariant layout long namespace noinline
+    noperspective output partition patch precise public readonly resource restrict sample sampler3DRect shared short
+    sizeof static subroutine superp template this typedef union unsigned using volatile writeonly
+""".split())
+
 
 def scan_glsl(findings, node, where, text):
     """GLSL that Godot accepts and glslang rejects."""
@@ -374,6 +382,8 @@ def scan_glsl(findings, node, where, text):
             findings.add(node, f"{where}: integer literal argument of clamp (an error when the value is a float): {call}")
     for match in re.finditer(r"\w+\s*\[\s*\w*\s*\]\s*=\s*\{|\w+\s+\w+\s*\[\s*\w*\s*\]\s*=\s*\{", text):
         findings.add(node, f"{where}: brace-initialized array: {match.group(0)}")
+    for word in sorted({m.group(2) for m in re.finditer(r"(\$\(?)?\b([A-Za-z_]\w*)", text) if (m.group(1) is None) and (m.group(2) in GLSL_RESERVED_WORDS)}):
+        findings.add(node, f"{where}: GLSL reserved word '{word}' as an identifier")
     if "$?" in text:
         findings.add(node, f"{where}: controlled variation ($?1 - $?4; doc/erhe/texgen.md \"Variations\")")
     if ".variation(" in text:

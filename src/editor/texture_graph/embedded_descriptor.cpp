@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstdint>
 #include <initializer_list>
+#include <iterator>
 #include <optional>
 #include <string_view>
 #include <unordered_set>
@@ -156,6 +157,92 @@ void replace_all(std::string& text, const std::string_view from, const std::stri
         result += block;
     }
     return result;
+}
+
+// GLSL 4.60 keywords and reserved words that Godot's shading language takes as identifiers.
+constexpr std::string_view c_glsl_reserved_words[] = {
+    "active", "asm", "atomic_uint", "attribute", "buffer", "cast", "centroid", "class", "coherent", "common",
+    "enum", "extern", "external", "filter", "fixed", "fvec2", "fvec3", "fvec4", "goto", "half", "hvec2", "hvec3",
+    "hvec4", "inline", "input", "interface", "invariant", "layout", "long", "namespace", "noinline",
+    "noperspective", "output", "partition", "patch", "precise", "public", "readonly", "resource", "restrict",
+    "sample", "sampler3DRect", "shared", "short", "sizeof", "static", "subroutine", "superp", "template", "this",
+    "typedef", "union", "unsigned", "using", "volatile", "writeonly"
+};
+
+[[nodiscard]] auto is_glsl_reserved_word(const std::string_view word) -> bool
+{
+    return std::find(std::begin(c_glsl_reserved_words), std::end(c_glsl_reserved_words), word) != std::end(c_glsl_reserved_words);
+}
+
+[[nodiscard]] auto is_word_char(const char c) -> bool
+{
+    return (std::isalnum(static_cast<unsigned char>(c)) != 0) || (c == '_');
+}
+
+// Calls visit(position, length) for each identifier token of GLSL text that is no
+// $placeholder ($name, $(name)) and no part of a number literal.
+template <typename Visit>
+void for_each_plain_identifier(const std::string_view text, Visit&& visit)
+{
+    std::size_t i = 0;
+    while (i < text.size()) {
+        const char c = text[i];
+        if (!is_word_char(c)) {
+            ++i;
+            continue;
+        }
+        std::size_t end = i;
+        while ((end < text.size()) && is_word_char(text[end])) {
+            ++end;
+        }
+        const bool number      = (std::isdigit(static_cast<unsigned char>(c)) != 0);
+        const bool placeholder = ((i >= 1) && (text[i - 1] == '$')) || ((i >= 2) && (text[i - 1] == '(') && (text[i - 2] == '$'));
+        if (!number && !placeholder) {
+            visit(i, end - i);
+        }
+        i = end;
+    }
+}
+
+// Renames each GLSL reserved word used as an identifier to mm_<word>; Godot accepts them.
+// Returns a refusal when mm_<word> is an identifier of the model already.
+[[nodiscard]] auto rename_glsl_reserved_words(const std::vector<std::string*>& texts) -> std::string
+{
+    std::unordered_set<std::string> identifiers;
+    std::unordered_set<std::string> reserved;
+    for (const std::string* text : texts) {
+        for_each_plain_identifier(*text, [&](const std::size_t position, const std::size_t length) {
+            const std::string_view token = std::string_view{*text}.substr(position, length);
+            identifiers.emplace(token);
+            if (is_glsl_reserved_word(token)) {
+                reserved.emplace(token);
+            }
+        });
+    }
+    for (const std::string& word : reserved) {
+        if (identifiers.contains("mm_" + word)) {
+            return fmt::format("the GLSL reserved word '{}' is an identifier and its rename 'mm_{}' is taken", word, word);
+        }
+    }
+    if (reserved.empty()) {
+        return {};
+    }
+    for (std::string* text : texts) {
+        std::string renamed;
+        renamed.reserve(text->size());
+        std::size_t copied = 0;
+        for_each_plain_identifier(*text, [&](const std::size_t position, const std::size_t length) {
+            if (is_glsl_reserved_word(std::string_view{*text}.substr(position, length))) {
+                renamed.append(*text, copied, position - copied);
+                renamed += "mm_";
+                renamed.append(*text, position, length);
+                copied = position + length;
+            }
+        });
+        renamed.append(*text, copied, std::string::npos);
+        *text = std::move(renamed);
+    }
+    return {};
 }
 
 // Which text of an item generic_range() reads.
@@ -670,6 +757,21 @@ auto make_embedded_descriptor(const std::string_view name, const json& shader_no
     descriptor.global   = model.global_text;
     descriptor.code     = model.code;
     descriptor.instance = model.instance;
+    std::vector<std::string*> glsl_texts{&descriptor.global, &descriptor.code, &descriptor.instance};
+    for (erhe::texgen::Input_descriptor& input : descriptor.inputs) {
+        glsl_texts.push_back(&input.default_expression);
+    }
+    for (erhe::texgen::Output_descriptor& output : descriptor.outputs) {
+        glsl_texts.push_back(&output.expression);
+    }
+    for (Parameter_descriptor& parameter : descriptor.parameters) {
+        for (erhe::texgen::Enum_value& value : parameter.enum_values) {
+            glsl_texts.push_back(&value.code);
+        }
+    }
+    if (std::string reason = rename_glsl_reserved_words(glsl_texts); !reason.empty()) {
+        return refused(name, std::move(reason));
+    }
     if (const std::size_t bytes = glsl_bytes(descriptor); bytes > embedded_descriptor_max_glsl_bytes) {
         return refused(name, fmt::format("{} bytes of GLSL, over the limit of {}", bytes, embedded_descriptor_max_glsl_bytes));
     }

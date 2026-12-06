@@ -219,6 +219,30 @@ TEST(Embedded_descriptor, item_names_refused_with_reason)
     }
 }
 
+TEST(Embedded_descriptor, glsl_reserved_words_renamed)
+{
+    // Material Maker's Levels: 'input' is an identifier in Godot and reserved in GLSL.
+    json node = shader_node();
+    node["shader_model"]["global"] = "vec4 adjust(vec4 input, float sample1) {\n\tinput = input * 2.0e1;\n\treturn input;\n}";
+    node["shader_model"]["code"]   = "vec4 $(name_uv)_output = adjust($input($uv), 1.0);";
+    node["shader_model"]["inputs"][2]["name"] = "input";
+    node["shader_model"]["outputs"][1]["rgba"] = "$(name_uv)_output + vec4($tint.rgb, $(input)(0.0).r) /* this */";
+    node["shader_model"]["parameters"][1]["values"][0]["value"] = "filter(x)";
+    const Embedded_descriptor_result result = make_embedded_descriptor("inline_node", node);
+    ASSERT_TRUE(result.embedded) << result.refusal;
+    const erhe::texgen::Node_descriptor& d = result.embedded->descriptor;
+    EXPECT_EQ(d.global, "vec4 adjust(vec4 mm_input, float sample1) {\n\tmm_input = mm_input * 2.0e1;\n\treturn mm_input;\n}");
+    EXPECT_EQ(d.code, "vec4 $(name_uv)_output = adjust($input($uv), 1.0);");
+    EXPECT_EQ(d.inputs[2].name, "input");
+    EXPECT_EQ(d.outputs[1].expression, "$(name_uv)_output + vec4($tint.rgb, $(input)(0.0).r) /* mm_this */");
+    EXPECT_EQ(d.parameters[1].enum_values[0].code, "mm_filter(x)");
+    // The saved source keeps Material Maker's text.
+    EXPECT_EQ(result.embedded->source["shader_model"]["global"].get<std::string>().find("mm_"), std::string::npos);
+
+    node["shader_model"]["instance"] = "float mm_input;";
+    EXPECT_NE(refusal_of(node).find("reserved word 'input' is an identifier and its rename 'mm_input' is taken"), std::string::npos) << refusal_of(node);
+}
+
 TEST(Embedded_descriptor, graph_json_roundtrip)
 {
     const Embedded_descriptor_result result = make_embedded_descriptor("G/inline_node", shader_node());

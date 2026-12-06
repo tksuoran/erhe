@@ -621,8 +621,8 @@ precedent; it is unrelated to this feature despite the name.
    The script changes no GLSL; it prints a `finding <node>: ...` line for
    each trap it recognizes: an instance-block default that differs from the
    `shader_model` default or lies outside the range, an integer literal
-   argument of `pow` or `clamp` and a brace-initialized array (Godot accepts
-   them, glslang does not), a `global` that defines a function another
+   argument of `pow` or `clamp`, a brace-initialized array and a GLSL reserved
+   word as an identifier (Godot accepts them, glslang does not), a `global` that defines a function another
    erhe text defines differently (the self-check below would report it), an
    include with no chunk, a value or parameter type erhe lacks (the
    parameter is left out with a comment), `$in.variation` and `$?n`,
@@ -1370,6 +1370,12 @@ undo stack stays valid after the table changes.
   parameter type, an enum with no values, no output, over 64 KiB of GLSL,
   over 20000 entries, an input or parameter name that is no identifier
   (`[A-Za-z_][A-Za-z0-9_]*`) or that another input or parameter holds.
+- A GLSL keyword or reserved word that Godot takes as an identifier
+  (`input`, `output`, `sample`, `filter`, `this`, ...;
+  `c_glsl_reserved_words`) is renamed `mm_<word>` in the GLSL texts, token
+  by token, `$name` and `$(name)` placeholders excepted; the saved source
+  keeps Material Maker's text. A model where `mm_<word>` is taken already is
+  refused.
 - The clipboard carries the descriptors of the copied nodes; a paste with a
   different descriptor under a name a live node of the target uses is
   refused. The paste rebuilds the target's table from its live nodes, so an

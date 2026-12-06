@@ -8,7 +8,8 @@ holds one) of --dir with texture_graph_import_material_maker and prints per
 file: complete, partial or refused, the left-out types, the approximate
 types and, unless --no-render, the shader programs that failed to compile
 when the graph's Material Output renders (texture_graph_export_material at a
-small size; the editor log's "failed to compile" lines). Then the totals:
+small size; its "Shader compile failed" error, which names the first channel
+that fails). Then the totals:
 whole, partial and refused imports, the most common left-out types and
 reasons, the approximate rows used, the failed renders.
 
@@ -48,7 +49,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from material_maker_import_verify import DEFAULT_EDITOR, Editor, REPO_ROOT  # noqa: E402
 
 SITE = "https://www.materialmaker.org"
-FAILED_PATTERN = "fragment shader failed to compile"
+# The texture_graph_export_material error of a channel whose program fails to compile.
+EXPORT_COMPILE_ERROR = "Shader compile failed"
 
 
 def fetch_sample(directory, count, seed):
@@ -157,23 +159,24 @@ def main():
             failed_text = ""
             node_id = reply.get("material_output_node_id")
             if (not args.no_render) and (node_id is not None):
-                before = editor.read_log().count(FAILED_PATTERN)
+                out_dir = os.path.join(scratch, "images")
+                export_error = None
                 try:
-                    out_dir = os.path.join(scratch, "images")
                     editor.call("texture_graph_export_material",
                                 {"node_id": node_id, "dir": out_dir, "width": args.render_size, "height": args.render_size}, timeout_s=300.0)
-                    shutil.rmtree(out_dir, ignore_errors=True)
-                    failed = editor.read_log().count(FAILED_PATTERN) - before
-                    failed_text = f", {failed} failed programs" if failed > 0 else ""
-                    if failed > 0:
-                        failed_renders.append((name, failed))
                 except RuntimeError as error:
                     if editor_exited(editor):
                         crashed.append(name)
                         print(f"{name}: {reply['status']}; the editor exited with {editor.process.returncode} while rendering (see {editor.log_path})", flush=True)
                         return
+                    export_error = str(error)
+                shutil.rmtree(out_dir, ignore_errors=True)
+                if (export_error is not None) and (EXPORT_COMPILE_ERROR in export_error):
+                    failed_renders.append(name)
+                    failed_text = ", failed program: " + " | ".join(export_error[export_error.find(EXPORT_COMPILE_ERROR):].split("\n")[:3])[:240]
+                elif export_error is not None:
                     not_rendered.append(name)
-                    failed_text = f", not rendered: {str(error)[:80]}"
+                    failed_text = f", not rendered: {export_error[:80]}"
             left_summary = ", ".join(sorted({n["mm_type"] for n in left}))
             approx_summary = ", ".join(sorted({n["mm_type"] for n in approx}))
             geometry_text = f" + {report['geometry_node_count']} in the Graph Mesh" if report.get("geometry_node_count", 0) > 0 else ""
@@ -204,10 +207,10 @@ def main():
     print(f"| refused | {share(len(refused))} |")
     print(f"| total | {total} |")
     if not args.no_render:
-        print(f"Not rendered (no connected material input): {len(not_rendered)} files; editor exited while rendering: {len(crashed)} files"
+        print(f"Not rendered (no connected material input, or the render failed): {len(not_rendered)} files; editor exited while rendering: {len(crashed)} files"
               + (": " + ", ".join(crashed) if crashed else ""))
         print(f"Renders with failed programs: {len(failed_renders)} files"
-              + (": " + ", ".join(f"{n} ({c})" for n, c in failed_renders[:20]) if failed_renders else ""))
+              + (": " + ", ".join(failed_renders[:20]) if failed_renders else ""))
     print(f"Nodes kept: {kept_nodes} of {source_nodes} ({100.0 * kept_nodes / max(source_nodes, 1):.1f} %)")
     print("\n| Left-out type | Nodes |\n|---|---|")
     for key, count in left_types.most_common(args.top):
