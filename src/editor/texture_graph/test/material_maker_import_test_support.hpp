@@ -177,34 +177,40 @@ inline auto value_type_of(const std::string& name) -> erhe::texgen::Value_type
     return erhe::texgen::Value_type::rgba;
 }
 
-inline auto pins_of(const std::string& type) -> std::optional<Pins>;
+inline auto pins_of(const std::string& type, std::size_t arity = 1) -> std::optional<Pins>;
 
-inline auto pins_of(const std::string& type, const Embedded_descriptor_table& embedded) -> std::optional<Pins>
+inline auto pins_of_descriptor(const erhe::texgen::Node_descriptor& descriptor) -> Pins
 {
-    if (const std::shared_ptr<const Embedded_descriptor> held = embedded.find(type); held) {
-        Pins pins;
-        for (const erhe::texgen::Input_descriptor& input : held->descriptor.inputs) {
-            pins.inputs.push_back(input.type);
-        }
-        for (const erhe::texgen::Output_descriptor& output : held->descriptor.outputs) {
-            pins.outputs.push_back(output.type);
-        }
-        return pins;
+    Pins pins;
+    for (const erhe::texgen::Input_descriptor& input : descriptor.inputs) {
+        pins.inputs.push_back(input.type);
     }
-    return pins_of(type);
+    for (const erhe::texgen::Output_descriptor& output : descriptor.outputs) {
+        pins.outputs.push_back(output.type);
+    }
+    return pins;
 }
 
-inline auto pins_of(const std::string& type) -> std::optional<Pins>
+// The pins of a node of a type at its arity (a generic type repeats its ports; arity 1 is the descriptor itself).
+inline auto pins_of(const std::string& type, const Embedded_descriptor_table& embedded, const std::size_t arity = 1) -> std::optional<Pins>
+{
+    if (const std::shared_ptr<const Embedded_descriptor> held = embedded.find(type); held) {
+        if ((arity > 1) && held->generic_template.has_value()) {
+            return pins_of_descriptor(erhe::texgen::expand_generic(held->generic_template.value(), arity));
+        }
+        return pins_of_descriptor(held->descriptor);
+    }
+    return pins_of(type, arity);
+}
+
+inline auto pins_of(const std::string& type, const std::size_t arity) -> std::optional<Pins>
 {
     if (const erhe::texgen::Node_descriptor* descriptor = get_texture_node_descriptor(type); descriptor != nullptr) {
-        Pins pins;
-        for (const erhe::texgen::Input_descriptor& input : descriptor->inputs) {
-            pins.inputs.push_back(input.type);
+        const Texture_node_generic_info* generic_info = (arity > 1) ? get_texture_node_generic_info(type) : nullptr;
+        if ((generic_info != nullptr) && (arity <= generic_info->get_max_arity())) {
+            return pins_of_descriptor(generic_info->above_arity_1[arity - 2]);
         }
-        for (const erhe::texgen::Output_descriptor& output : descriptor->outputs) {
-            pins.outputs.push_back(output.type);
-        }
-        return pins;
+        return pins_of_descriptor(*descriptor);
     }
     if (type == "material_output") {
         return Pins{.inputs = {
@@ -263,7 +269,9 @@ inline void expect_loadable(const nlohmann::json& graph, const std::string& what
     }
     std::vector<Pins> pins;
     for (const nlohmann::json& node : nodes) {
-        const std::optional<Pins> node_pins = pins_of(node.at("type").get<std::string>(), embedded);
+        const nlohmann::json& node_parameters = node.at("parameters");
+        const std::size_t     arity           = node_parameters.contains("arity") ? node_parameters.at("arity").get<std::size_t>() : std::size_t{1};
+        const std::optional<Pins> node_pins = pins_of(node.at("type").get<std::string>(), embedded, arity);
         ASSERT_TRUE(node_pins.has_value()) << what << ": unknown type " << node.at("type");
         ASSERT_TRUE(node.at("parameters").is_object()) << what;
         pins.push_back(node_pins.value());

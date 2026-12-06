@@ -344,6 +344,30 @@ TEST(Material_maker_import, generic_size_is_the_arity)
     EXPECT_EQ(find_node(graph, "blend", 100, 300), -1);
 }
 
+TEST(Material_maker_import, links_into_the_ports_of_a_grown_node_stay_in_range)
+{
+    // mwf_mix repeats five inputs (h, c, orm, em, nm) per layer: at arity 2 the second layer's h is port 5 and port 10 is past the last.
+    const Material_maker_import_result result = import_json(R"({"nodes": [
+        {"name": "g", "type": "uniform_greyscale", "node_position": {"x": 0, "y": 0}},
+        {"name": "mix", "type": "mwf_mix", "generic_size": 2, "node_position": {"x": 100, "y": 0}}
+    ], "connections": [
+        {"from": "g", "from_port": 0, "to": "mix", "to_port": 5},
+        {"from": "g", "from_port": 0, "to": "mix", "to_port": 10}
+    ]})");
+    ASSERT_TRUE(result.error.empty()) << result.error;
+    expect_loadable(result.texture_graph, "grown mwf_mix");
+    const nlohmann::json& graph = result.texture_graph;
+    const int mix = find_node(graph, "mwf_mix", 100, 0);
+    ASSERT_GE(mix, 0);
+    EXPECT_EQ(parameters_of(graph, mix).at("arity"), 2);
+    EXPECT_TRUE(has_link(graph, find_node(graph, "uniform_greyscale", 0, 0), 0, mix, 5));
+    EXPECT_EQ(graph.at("links").size(), 1u);
+    const Material_maker_left_out_link* past = find_link(result.report, "g", "mix");
+    ASSERT_NE(past, nullptr);
+    EXPECT_EQ(past->to_port, 10);
+    EXPECT_EQ(past->reason, Material_maker_link_reason::dangling);
+}
+
 TEST(Material_maker_import, generic_size_on_a_node_without_generic_ports)
 {
     const Material_maker_import_result result = import_json(R"({"nodes": [
