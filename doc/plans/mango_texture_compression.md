@@ -26,18 +26,18 @@ not yet on `main`:
 ## Remaining
 
 1. G-erhe-final, the CI part: `build.yml` and `tests.yml` for Windows,
-   Linux and Android on the pushed branch. The local part passed on
+   Linux and Android on the pushed branch (user, 2026-12-06: CI on a
+   pushed branch first, then `main`). The local part passed on
    2026-12-06 (macOS, M4 Pro): `ctest -L "gpu|editor"` on
    `build_xcode_vulkan` 113 of 113, `scripts/texture_graph_smoke_test.py`
    656 of 656, `scripts/check_doc_links.py` clean, every target built in
    `build_xcode_vulkan` and `build_xcode_metal_headless`, and
    `erhe_graphics_gpu_tests` `Block_compressor_test.*` on `build_xcode_metal`
    (`unavailable_off_vulkan` passes, the Vulkan cases skip).
-2. Before the branch reaches `main`: move the content of
-   `memory-bank/local/mango.md` into the main clone's
-   `memory-bank/local/context.md`, drop the commit that adds that file
-   (committed only on this branch; user, 2026-12-06), then cherry-pick or
-   fast-forward into `main` and remove the worktree.
+2. After CI passes: fast-forward `main` to the branch, push `main`,
+   delete the CI branch from the remote, and remove the worktree and its
+   branch. The per-machine notes of this plan go into the main clone's
+   gitignored `memory-bank/local/context.md` (`[MANGO]`).
 3. Open points, each unverified or outside this plan's steps:
    - the `pc` target under `graph_textures` `prepare` (BC7 / BC5 / BC4)
      has not run; the verify group covers `quest`;
