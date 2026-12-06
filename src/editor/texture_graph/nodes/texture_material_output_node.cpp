@@ -116,6 +116,7 @@ enum class Material_channel_kind : unsigned int { color = 0, normal = 1 };
     make_texture_sample_bindings(dag, out.sampler_bindings);
     out.sampled_texture_waits   = texture_dag_waits_for_program(dag);
     out.sampled_texture_pending = out.sampled_texture_waits || texture_dag_samples_pending_texture(dag);
+    out.sampled_texture_error   = describe_missing_sampled_texture(dag);
     return true;
 }
 

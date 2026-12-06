@@ -9,7 +9,8 @@ file: complete, partial or refused, the left-out types, the approximate
 types and, unless --no-render, the shader programs that failed to compile
 when the graph's Material Output renders (texture_graph_export_material at a
 small size; its "Shader compile failed" error, which names the first channel
-that fails). Then the totals:
+that fails, or "Sampled texture failed", which names the buffer whose own
+composition or program failed). Then the totals:
 whole, partial and refused imports, the most common left-out types and
 reasons, the approximate rows used, the failed renders.
 
@@ -49,8 +50,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from material_maker_import_verify import DEFAULT_EDITOR, Editor, REPO_ROOT  # noqa: E402
 
 SITE = "https://www.materialmaker.org"
-# The texture_graph_export_material error of a channel whose program fails to compile.
-EXPORT_COMPILE_ERROR = "Shader compile failed"
+# The texture_graph_export_material errors of a channel whose program fails to compile, and of a
+# channel sampling a buffer whose own composition or program failed.
+EXPORT_PROGRAM_ERRORS = ("Shader compile failed", "Sampled texture failed")
 
 
 def fetch_sample(directory, count, seed):
@@ -171,9 +173,10 @@ def main():
                         return
                     export_error = str(error)
                 shutil.rmtree(out_dir, ignore_errors=True)
-                if (export_error is not None) and (EXPORT_COMPILE_ERROR in export_error):
+                program_error = next((e for e in EXPORT_PROGRAM_ERRORS if (export_error is not None) and (e in export_error)), None)
+                if program_error is not None:
                     failed_renders.append(name)
-                    failed_text = ", failed program: " + " | ".join(export_error[export_error.find(EXPORT_COMPILE_ERROR):].split("\n")[:3])[:240]
+                    failed_text = ", failed program: " + " | ".join(export_error[export_error.find(program_error):].split("\n")[:3])[:240]
                 elif export_error is not None:
                     not_rendered.append(name)
                     failed_text = f", not rendered: {export_error[:80]}"

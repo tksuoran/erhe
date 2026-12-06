@@ -2292,6 +2292,10 @@ auto Mcp_server::action_texture_graph_export_png(const json& args) -> std::strin
     if (m_context.join_render_phase) {
         m_context.join_render_phase();
     }
+    // Current, yet without an image: the sampled node's own render failed.
+    if (const std::string sampled_error = describe_missing_sampled_texture(dag); !sampled_error.empty()) {
+        return make_error_content("Sampled texture failed: " + sampled_error);
+    }
     std::vector<Texture_sample_binding> sampler_bindings;
     make_texture_sample_bindings(dag, sampler_bindings); // the buffers' rendered textures, as the editor binds them
     std::vector<std::uint8_t> pixels;
@@ -2300,7 +2304,7 @@ auto Mcp_server::action_texture_graph_export_png(const json& args) -> std::strin
         if (!compile_error.empty()) {
             return make_error_content("Shader compile failed: " + compile_error);
         }
-        return make_error_content("Render / readback failed (a sampled buffer has not rendered yet)");
+        return make_error_content("Render / readback failed");
     }
 
     std::unique_ptr<erhe::graphics::Image_writer> writer = erhe::graphics::Image_writer::create();
@@ -2403,6 +2407,12 @@ auto Mcp_server::action_texture_graph_export_material(const json& args) -> std::
 
     const std::string base_name = material_node->get_base_name();
     json written = json::array();
+    // Current, yet without an image: the sampled node's own render failed.
+    for (const Material_channel_export& channel : exports) {
+        if (!channel.sampled_texture_error.empty()) {
+            return make_error_content("Sampled texture failed for channel '" + channel.suffix + "': " + channel.sampled_texture_error);
+        }
+    }
     for (const Material_channel_export& channel : exports) {
         std::vector<std::uint8_t> pixels;
         if (!renderer->render_and_read_rgba8(width, height, channel.fragment, channel.uniforms, pixels, channel.sampler_decls, channel.sampler_bindings)) {
@@ -2410,7 +2420,7 @@ auto Mcp_server::action_texture_graph_export_material(const json& args) -> std::
             if (!compile_error.empty()) {
                 return make_error_content("Shader compile failed for channel '" + channel.suffix + "': " + compile_error);
             }
-            return make_error_content("Render / readback failed for channel '" + channel.suffix + "' (a sampled buffer has not rendered yet)");
+            return make_error_content("Render / readback failed for channel '" + channel.suffix + "'");
         }
         const std::filesystem::path path = std::filesystem::path{dir} / (base_name + "_" + channel.suffix + ".png");
         std::unique_ptr<erhe::graphics::Image_writer> writer = erhe::graphics::Image_writer::create();

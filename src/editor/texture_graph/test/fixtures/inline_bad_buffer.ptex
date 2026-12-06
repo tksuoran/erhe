@@ -1,0 +1,19 @@
+{
+	"connections": [
+		{ "from": "inline_a", "from_port": 0, "to": "buffer_a", "to_port": 0 },
+		{ "from": "buffer_a", "from_port": 0, "to": "buffer_b", "to_port": 0 },
+		{ "from": "buffer_b", "from_port": 0, "to": "Material", "to_port": 0 }
+	],
+	"label": "inline_bad_buffer",
+	"name": "inline_bad_buffer",
+	"nodes": [
+		{ "name": "Material", "type": "material", "node_position": { "x": 600, "y": 0 }, "parameters": { "size": 8 } },
+		{ "name": "buffer_a", "type": "buffer", "node_position": { "x": 200, "y": 0 }, "version": 2, "parameters": { "size": 8 } },
+		{ "name": "buffer_b", "type": "buffer", "node_position": { "x": 400, "y": 0 }, "version": 2, "parameters": { "size": 8 } },
+		{ "name": "inline_a", "type": "shader", "node_position": { "x": 0, "y": 0 }, "parameters": {},
+		  "shader_model": { "code": "", "global": "", "inputs": [], "instance": "", "name": "Inline", "outputs": [ { "rgba": "vec4(no_such_function($uv), 1.0)", "type": "rgba" } ],
+		                    "parameters": [] } }
+	],
+	"parameters": {},
+	"type": "graph"
+}

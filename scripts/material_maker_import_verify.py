@@ -34,7 +34,9 @@ ones named by --only-<group>):
   texture_graph_export_material have content, and the descriptor survives
   a .glb save and load. With the bad GLSL the node still imports, the
   export of the channel that needs it fails with the compile error, and
-  another node of the graph still renders (S6).
+  another node of the graph still renders (S6). With the bad GLSL behind two
+  buffers (inline_bad_buffer.ptex) the export names the channel, the
+  buffers that did not render and the compile error.
 - sdf: a graph with 3D SDF nodes and raymarching (sdf.ptex) imports into a
   Graph Texture and a Graph Mesh "<name> SDF" (D17) as one undo entry: undo
   takes both out of the content library, redo brings both back. The Graph
@@ -523,6 +525,16 @@ def run_inline(editor, work_dir):
     if check("inline bad: the window shows the graph's other node", perlin is not None):
         ok, detail = export_has_content(editor, perlin["id"], os.path.join(work_dir, "inline_bad_perlin.png"))
         check("inline bad: the rest of the graph still renders with content", ok, detail)
+    editor.close(scene)
+
+    scene = editor.new_scene()
+    reply = editor.import_ptex(scene, fixture("inline_bad_buffer"), name="InlineBadBuffer")
+    error = editor.refusal("texture_graph_export_material", {
+        "node_id": reply["material_output_node_id"], "dir": os.path.join(work_dir, "inline_bad_buffer_images"), "width": 64, "height": 64})
+    check("inline bad buffer: the export names the channel and the buffers that did not render, with the compile error",
+          (error is not None) and ("Sampled texture failed for channel 'albedo'" in error) and
+          ("sampled 'Buffer' did not render: sampled 'Buffer' did not render: shader compile failed" in error) and ("no_such_function" in error),
+          (error or "succeeded")[:300])
     editor.close(scene)
 
 def sdf_render_node(editor, scene, graph_texture):

@@ -197,6 +197,10 @@ public:
     // Why an input's link cannot compose (an input read as $in.texture fed by a non-buffer), or empty.
     [[nodiscard]] auto get_link_error() const -> const std::string&;
 
+    // Why the last render_dag() of this node rendered nothing (composition or compile failure,
+    // or a sampled texture that did not render); empty after a render or while a program is pending.
+    [[nodiscard]] auto get_render_error() const -> const std::string&;
+
     // The Graph_texture asset this node belongs to (set when the node is added
     // to a graph). A sink node uses it so an in-window "assign to material" binds
     // the material to the owning asset (a live, persisted texture_reference) rather
@@ -279,6 +283,7 @@ protected:
     float                                    m_preview_display_size{96.0f}; // screen px, zoom-scaled
     Texture_graph_node*                      m_enclosing_group{nullptr};
     std::string                              m_link_error;
+    std::string                              m_render_error;
 
 private:
     void draw_preview(App_context& context);
@@ -286,6 +291,9 @@ private:
 
 // Resolves each sampler source of dag to its rendered texture and sampler options (clears out first).
 void make_texture_sample_bindings(const Texture_compose_dag& dag, std::vector<Texture_sample_binding>& out);
+
+// Names the first sampler source of dag without a texture and its render error; empty when every one has a texture.
+[[nodiscard]] auto describe_missing_sampled_texture(const Texture_compose_dag& dag) -> std::string;
 
 // Whether a texture dag samples waits for a program.
 [[nodiscard]] auto texture_dag_waits_for_program(const Texture_compose_dag& dag) -> bool;

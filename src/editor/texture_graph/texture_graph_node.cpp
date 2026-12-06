@@ -70,6 +70,11 @@ auto Texture_graph_node::get_link_error() const -> const std::string&
     return m_link_error;
 }
 
+auto Texture_graph_node::get_render_error() const -> const std::string&
+{
+    return m_render_error;
+}
+
 void Texture_graph_node::set_link_error(std::string&& error)
 {
     if (error == m_link_error) {
@@ -402,13 +407,18 @@ auto Texture_graph_node::render_dag(
     const erhe::texgen::Composer    composer{texture_graph_compose_options()};
     const erhe::texgen::Shader_code shader_code = composer.compose(*dag.sink, dag.sink_output_index);
     const std::string               fragment    = composer.assemble_fragment(shader_code);
-    if (fragment.find("(error:") != std::string::npos) {
-        return false; // composition failed (cycle / depth) - keep the previous texture
+    const std::size_t error_position = fragment.find("(error:");
+    if (error_position != std::string::npos) {
+        // Composition failed (an unresolved name, a cycle, the depth limit): keep the previous texture.
+        const std::size_t error_end = fragment.find(')', error_position);
+        m_render_error = "composition failed: " + fragment.substr(error_position, (error_end == std::string::npos) ? std::string::npos : (error_end + 1 - error_position));
+        return false;
     }
     if (texture_dag_waits_for_program(dag)) {
         // Starts the compile; the render follows the sampled texture's.
         static_cast<void>(renderer.request_program(fragment, shader_code.get_uniforms(), shader_code.get_samplers(), target_options, target));
         renderer.note_deferred_render();
+        m_render_error.clear();
         return false;
     }
     // Resolve each sampler source to its texture. This only allocates
@@ -416,7 +426,7 @@ auto Texture_graph_node::render_dag(
     // nodes), so it stays off the hot path.
     std::vector<Texture_sample_binding> sampler_bindings;
     make_texture_sample_bindings(dag, sampler_bindings);
-    return renderer.render_into(
+    const bool rendered = renderer.render_into(
         *context.current_command_buffer,
         target,
         size,
@@ -427,6 +437,31 @@ auto Texture_graph_node::render_dag(
         sampler_bindings,
         target_options
     );
+    if (rendered) {
+        m_render_error.clear();
+        return true;
+    }
+    // Not rendered: a failed compile, a sampled texture without an image, or a pending program (no error).
+    const std::string compile_error = renderer.get_compile_error(fragment, shader_code.get_uniforms(), shader_code.get_samplers());
+    m_render_error = compile_error.empty() ? describe_missing_sampled_texture(dag) : ("shader compile failed: " + compile_error);
+    return false;
+}
+
+auto describe_missing_sampled_texture(const Texture_compose_dag& dag) -> std::string
+{
+    for (const Texture_sampler_source& sampler_source : dag.sampler_sources) {
+        const Texture_graph_node* node = sampler_source.source_node;
+        if ((node == nullptr) || (node->get_sampled_texture() != nullptr)) {
+            continue;
+        }
+        const Texture_graph_node* group      = node->get_enclosing_group();
+        const std::string         group_text = (group != nullptr) ? fmt::format(" in group '{}'", group->get_name()) : std::string{};
+        const std::string&        error      = node->get_render_error();
+        return error.empty()
+            ? fmt::format("sampled '{}'{} has no image", node->get_name(), group_text)
+            : fmt::format("sampled '{}'{} did not render: {}", node->get_name(), group_text, error);
+    }
+    return {};
 }
 
 namespace {
