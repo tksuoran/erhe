@@ -111,6 +111,7 @@ CATEGORIES = [
     ("Transform",                "Transform"),
     ("Miscellaneous/Variations", "Variations"),
     ("Miscellaneous",            "Utility"),
+    ("Workflow",                 "Workflow"),
 ]
 
 # Newer Material Maker node -> the erhe factory name it replaces: erhe registers
@@ -1156,6 +1157,48 @@ INNER_TYPES = {
                                        reason="the color hashes the seed and the bounding box with rand3(vec2), the new node with rand3_4d"),
     # sdversica.mmg is sdvesica.mmg with only its "name" changed.
     "sdversica": Inner_map("sdvesica"),
+    # sdboolean.mmg: in1, in2, op; sdboolean_v.mmg: b, s1, op1 and "$op1 $s1($uv), b)" - the old in1 is s1 (slot 1), in2 is b (slot 0).
+    "sdboolean": Inner_map("sdboolean_v", inputs={0: 1, 1: 0}, parameters={"op": "op1"}),
+    # sdsmoothboolean.mmg: sdSmooth$op(in1, in2, k); sdsmoothboolean_v.mmg: sdSmooth$op1(s1, b, k1), the same functions.
+    "sdsmoothboolean": Inner_map("sdsmoothboolean_v", inputs={0: 1, 1: 0}, parameters={"op": "op1", "k": "k1"}),
+    # sdline.mmg has a profile curve parameter (default constant 1); sdline2.mmg has a profile input (default 1.0).
+    "sdline": Inner_map("sdline2", parameters={"profile": None}, fidelity="approximate",
+                        reason="the profile curve is dropped (a constant 1, the old default, is reproduced), and sdline2 samples its profile input at (t, 0.5)"),
+    # directional_blur2.mmg adds the "32 Bits" parameter (param4) and clamps sigma to 1e-5 (the old node divides by zero at 0).
+    "directional_blur": Inner_map("directional_blur2", added={"param4": 0}, fidelity="approximate",
+                                  reason="sigma is clamped to 1e-5, where the old node divides by zero at 0"),
+    # emboss2.mmg is emboss.mmg with the "32 Bits" parameter.
+    "emboss": Inner_map("emboss2", added={"param4": 0}),
+    # warp_dilation3.mmg adds param1 ("32 Bits") to warp_dilation2.mmg's parameters, with the same graph.
+    "warp_dilation2": Inner_map("warp_dilation3", added={"param1": 0}),
+    # morphology3.mmg adds the f32 parameter ("32 Bits") to morphology2.mmg.
+    "morphology2": Inner_map("morphology3", added={"f32": 0}),
+    # kaleidoscope.mmg returns the variation index unscaled, kaleidoscope2.mmg divides it by count.
+    "kaleidoscope": Inner_map("kaleidoscope", fidelity="approximate", reason="the variation index is not divided by count"),
+    # noise.mmg hashes floor(uv*size)/size, noise2.mmg floor(uv*size).
+    "noise": Inner_map("noise", fidelity="approximate", reason="the cell hash input is floor(uv*size)/size, not floor(uv*size)"),
+    # wavelet_noise2.mmg offset: 0 to 1, times 2*pi; wavelet_noise.mmg offset: -1 to 1, used as given.
+    "wavelet_noise": Inner_map("wavelet_noise", fidelity="approximate", reason="the offset is used as radians, wavelet_noise2 scales it by 2*pi"),
+    # japanese_glyphs2.mmg multiplies the bevel by rad.
+    "japanese_glyphs": Inner_map("japanese_glyphs", fidelity="approximate", reason="the bevel is not multiplied by rad"),
+    # roman_numerals3.mmg inserts number_map (slot 0) before bevel_map; its default 1.0 leaves the number as it was.
+    "roman_numerals2": Inner_map("roman_numerals", inputs={0: 1}),
+    # normal_blend.mmg: s1 (layer), s2 (base), a; normal_blend2.mmg at arity 1: b (base), l1 (layer), a1, the same normal_blend().
+    "normal_blend": Inner_map("normal_blend2", inputs={0: 1, 1: 0, 2: 2}, parameters={"amount": "amount1"}),
+    # bricks2.mmg is bricks3.mmg with rgba for fill outputs and the old pattern labels (the same indices).
+    "bricks2": Inner_map("bricks"),
+    # bricks_uneven2.mmg and bricks_uneven3.mmg are bricks_uneven2_2.mmg and bricks_uneven3_2.mmg with rgba for fill outputs.
+    "bricks_uneven2": Inner_map("bricks_uneven2_2"),
+    "bricks_uneven3": Inner_map("bricks_uneven3_2"),
+    # bricks_uneven.mmg: oldbrick2 (no brick height scale), no tiling offset, outputs pattern, random color, x, y, brick uv, corner uv, direction.
+    "bricks_uneven": Inner_map("bricks_uneven2_2", outputs={0: 0, 1: Inserted_output(1, "fill_to_random_color3")}, fidelity="approximate",
+                               reason="mortar, bevel and round do not scale by the brick height, the pattern does not tile; the random color is fill_to_random_color3 of the brick fill; the x, y, brick uv, corner uv and direction outputs are not reached"),
+    # beehive.mmg outputs: pattern, random color, uv map. beehive2.mmg: pattern, fill.
+    "beehive": Inner_map("beehive", outputs={0: 0, 1: Inserted_output(1, "fill_to_random_color3")}, fidelity="approximate",
+                         reason="the random color is fill_to_random_color3 of the fill output, another hash, and the uv map output is not reached"),
+    # occlusion.mmg: gaussian blur (sigma 50) of a buffer at param0; occlusion2.mmg: fast_blur (radius param1, quality param3) and fract($uv).
+    "occlusion": Inner_map("occlusion2", added={"param1": 20, "param3": 1}, fidelity="approximate",
+                           reason="the blur is occlusion2's fast blur (radius 20) where the old node used a gaussian blur with sigma 50"),
 }
 
 

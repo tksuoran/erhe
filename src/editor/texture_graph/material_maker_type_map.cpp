@@ -9,6 +9,11 @@ namespace editor {
 
 namespace {
 
+constexpr Material_maker_output_map k_beehive_outputs[] = {
+    { .from = 0, .slot = 0 },
+    { .from = 1, .slot = 1, .inserted_type = "fill_to_random_color3", .inserted_input = 0, .inserted_output = 0 },
+};
+
 constexpr Material_maker_input_map k_blend_inputs[] = {
     { .from = 0, .to = 1 },
     { .from = 1, .to = 0 },
@@ -37,8 +42,21 @@ constexpr Material_maker_value_map k_bricks_values[] = {
     { .parameter = "pattern", .entries = k_bricks_pattern_values },
 };
 
+constexpr Material_maker_output_map k_bricks_uneven_outputs[] = {
+    { .from = 0, .slot = 0 },
+    { .from = 1, .slot = 1, .inserted_type = "fill_to_random_color3", .inserted_input = 0, .inserted_output = 0 },
+};
+
 constexpr Material_maker_added_value k_custom_uv_added[] = {
     { .parameter = "mode", .value = 0.0 },
+};
+
+constexpr Material_maker_added_value k_directional_blur_added[] = {
+    { .parameter = "param4", .value = 0.0 },
+};
+
+constexpr Material_maker_added_value k_emboss_added[] = {
+    { .parameter = "param4", .value = 0.0 },
 };
 
 constexpr Material_maker_value_entry k_fbm_noise_values[] = {
@@ -113,8 +131,22 @@ constexpr Material_maker_added_value k_fill_added[] = {
     { .parameter = "remove_edges", .value = 0.0 },
 };
 
+constexpr Material_maker_added_value k_morphology2_added[] = {
+    { .parameter = "f32", .value = 0.0 },
+};
+
 constexpr Material_maker_added_value k_multi_warp_added[] = {
     { .parameter = "param4", .value = 0.0 },
+};
+
+constexpr Material_maker_input_map k_normal_blend_inputs[] = {
+    { .from = 0, .to = 1 },
+    { .from = 1, .to = 0 },
+    { .from = 2, .to = 2 },
+};
+
+constexpr Material_maker_parameter_rename k_normal_blend_parameters[] = {
+    { .from = "amount", .to = "amount1" },
 };
 
 constexpr Material_maker_parameter_rename k_normal_map_parameters[] = {
@@ -126,6 +158,38 @@ constexpr Material_maker_parameter_rename k_normal_map_parameters[] = {
 
 constexpr Material_maker_added_value k_normal_map_added[] = {
     { .parameter = "param2", .value = 0.0 },
+};
+
+constexpr Material_maker_added_value k_occlusion_added[] = {
+    { .parameter = "param1", .value = 20.0 },
+    { .parameter = "param3", .value = 1.0 },
+};
+
+constexpr Material_maker_input_map k_roman_numerals2_inputs[] = {
+    { .from = 0, .to = 1 },
+};
+
+constexpr Material_maker_input_map k_sdboolean_inputs[] = {
+    { .from = 0, .to = 1 },
+    { .from = 1, .to = 0 },
+};
+
+constexpr Material_maker_parameter_rename k_sdboolean_parameters[] = {
+    { .from = "op", .to = "op1" },
+};
+
+constexpr Material_maker_parameter_rename k_sdline_parameters[] = {
+    { .from = "profile", .to = "" },
+};
+
+constexpr Material_maker_input_map k_sdsmoothboolean_inputs[] = {
+    { .from = 0, .to = 1 },
+    { .from = 1, .to = 0 },
+};
+
+constexpr Material_maker_parameter_rename k_sdsmoothboolean_parameters[] = {
+    { .from = "k", .to = "k1" },
+    { .from = "op", .to = "op1" },
 };
 
 constexpr Material_maker_added_value k_slope_blur_added[] = {
@@ -152,8 +216,21 @@ constexpr Material_maker_output_map k_voronoi_outputs[] = {
     { .from = 3, .slot = 2 },
 };
 
+constexpr Material_maker_added_value k_warp_dilation2_added[] = {
+    { .parameter = "param1", .value = 0.0 },
+};
+
 // Sorted by mm_type.
 constexpr Material_maker_type_row k_rows[] = {
+    {
+        .mm_type = "beehive",
+        .erhe_type = "beehive",
+        .graph = Material_maker_graph::texture,
+        .output_policy = Material_maker_output_policy::listed,
+        .outputs = k_beehive_outputs,
+        .fidelity = Material_maker_fidelity::approximate,
+        .reason = "the random color is fill_to_random_color3 of the fill output, another hash, and the uv map output is not reached",
+    },
     {
         .mm_type = "beehive2",
         .erhe_type = "beehive",
@@ -185,8 +262,35 @@ constexpr Material_maker_type_row k_rows[] = {
         .reason = "mortar, bevel and round scale by 1/rows, not the brick's smaller side; the random color is fill_to_random_color3 of the brick fill; the y, z, brick uv, corner uv and f outputs are not reached",
     },
     {
+        .mm_type = "bricks2",
+        .erhe_type = "bricks",
+        .graph = Material_maker_graph::texture,
+        .fidelity = Material_maker_fidelity::exact,
+    },
+    {
         .mm_type = "bricks3",
         .erhe_type = "bricks",
+        .graph = Material_maker_graph::texture,
+        .fidelity = Material_maker_fidelity::exact,
+    },
+    {
+        .mm_type = "bricks_uneven",
+        .erhe_type = "bricks_uneven2_2",
+        .graph = Material_maker_graph::texture,
+        .output_policy = Material_maker_output_policy::listed,
+        .outputs = k_bricks_uneven_outputs,
+        .fidelity = Material_maker_fidelity::approximate,
+        .reason = "mortar, bevel and round do not scale by the brick height, the pattern does not tile; the random color is fill_to_random_color3 of the brick fill; the x, y, brick uv, corner uv and direction outputs are not reached",
+    },
+    {
+        .mm_type = "bricks_uneven2",
+        .erhe_type = "bricks_uneven2_2",
+        .graph = Material_maker_graph::texture,
+        .fidelity = Material_maker_fidelity::exact,
+    },
+    {
+        .mm_type = "bricks_uneven3",
+        .erhe_type = "bricks_uneven3_2",
         .graph = Material_maker_graph::texture,
         .fidelity = Material_maker_fidelity::exact,
     },
@@ -202,6 +306,21 @@ constexpr Material_maker_type_row k_rows[] = {
         .erhe_type = "custom_uv2",
         .graph = Material_maker_graph::texture,
         .added = k_custom_uv_added,
+        .fidelity = Material_maker_fidelity::exact,
+    },
+    {
+        .mm_type = "directional_blur",
+        .erhe_type = "directional_blur2",
+        .graph = Material_maker_graph::texture,
+        .added = k_directional_blur_added,
+        .fidelity = Material_maker_fidelity::approximate,
+        .reason = "sigma is clamped to 1e-5, where the old node divides by zero at 0",
+    },
+    {
+        .mm_type = "emboss",
+        .erhe_type = "emboss2",
+        .graph = Material_maker_graph::texture,
+        .added = k_emboss_added,
         .fidelity = Material_maker_fidelity::exact,
     },
     {
@@ -290,15 +409,36 @@ constexpr Material_maker_type_row k_rows[] = {
         .fidelity = Material_maker_fidelity::exact,
     },
     {
+        .mm_type = "japanese_glyphs",
+        .erhe_type = "japanese_glyphs",
+        .graph = Material_maker_graph::texture,
+        .fidelity = Material_maker_fidelity::approximate,
+        .reason = "the bevel is not multiplied by rad",
+    },
+    {
         .mm_type = "japanese_glyphs2",
         .erhe_type = "japanese_glyphs",
         .graph = Material_maker_graph::texture,
         .fidelity = Material_maker_fidelity::exact,
     },
     {
+        .mm_type = "kaleidoscope",
+        .erhe_type = "kaleidoscope",
+        .graph = Material_maker_graph::texture,
+        .fidelity = Material_maker_fidelity::approximate,
+        .reason = "the variation index is not divided by count",
+    },
+    {
         .mm_type = "kaleidoscope2",
         .erhe_type = "kaleidoscope",
         .graph = Material_maker_graph::texture,
+        .fidelity = Material_maker_fidelity::exact,
+    },
+    {
+        .mm_type = "morphology2",
+        .erhe_type = "morphology3",
+        .graph = Material_maker_graph::texture,
+        .added = k_morphology2_added,
         .fidelity = Material_maker_fidelity::exact,
     },
     {
@@ -309,9 +449,24 @@ constexpr Material_maker_type_row k_rows[] = {
         .fidelity = Material_maker_fidelity::exact,
     },
     {
+        .mm_type = "noise",
+        .erhe_type = "noise",
+        .graph = Material_maker_graph::texture,
+        .fidelity = Material_maker_fidelity::approximate,
+        .reason = "the cell hash input is floor(uv*size)/size, not floor(uv*size)",
+    },
+    {
         .mm_type = "noise2",
         .erhe_type = "noise",
         .graph = Material_maker_graph::texture,
+        .fidelity = Material_maker_fidelity::exact,
+    },
+    {
+        .mm_type = "normal_blend",
+        .erhe_type = "normal_blend2",
+        .graph = Material_maker_graph::texture,
+        .inputs = k_normal_blend_inputs,
+        .parameters = k_normal_blend_parameters,
         .fidelity = Material_maker_fidelity::exact,
     },
     {
@@ -327,6 +482,21 @@ constexpr Material_maker_type_row k_rows[] = {
         .mm_type = "normal_map2",
         .erhe_type = "normal_map",
         .graph = Material_maker_graph::texture,
+        .fidelity = Material_maker_fidelity::exact,
+    },
+    {
+        .mm_type = "occlusion",
+        .erhe_type = "occlusion2",
+        .graph = Material_maker_graph::texture,
+        .added = k_occlusion_added,
+        .fidelity = Material_maker_fidelity::approximate,
+        .reason = "the blur is occlusion2's fast blur (radius 20) where the old node used a gaussian blur with sigma 50",
+    },
+    {
+        .mm_type = "roman_numerals2",
+        .erhe_type = "roman_numerals",
+        .graph = Material_maker_graph::texture,
+        .inputs = k_roman_numerals2_inputs,
         .fidelity = Material_maker_fidelity::exact,
     },
     {
@@ -346,6 +516,30 @@ constexpr Material_maker_type_row k_rows[] = {
         .mm_type = "scratches2",
         .erhe_type = "scratches",
         .graph = Material_maker_graph::texture,
+        .fidelity = Material_maker_fidelity::exact,
+    },
+    {
+        .mm_type = "sdboolean",
+        .erhe_type = "sdboolean_v",
+        .graph = Material_maker_graph::texture,
+        .inputs = k_sdboolean_inputs,
+        .parameters = k_sdboolean_parameters,
+        .fidelity = Material_maker_fidelity::exact,
+    },
+    {
+        .mm_type = "sdline",
+        .erhe_type = "sdline2",
+        .graph = Material_maker_graph::texture,
+        .parameters = k_sdline_parameters,
+        .fidelity = Material_maker_fidelity::approximate,
+        .reason = "the profile curve is dropped (a constant 1, the old default, is reproduced), and sdline2 samples its profile input at (t, 0.5)",
+    },
+    {
+        .mm_type = "sdsmoothboolean",
+        .erhe_type = "sdsmoothboolean_v",
+        .graph = Material_maker_graph::texture,
+        .inputs = k_sdsmoothboolean_inputs,
+        .parameters = k_sdsmoothboolean_parameters,
         .fidelity = Material_maker_fidelity::exact,
     },
     {
@@ -395,6 +589,20 @@ constexpr Material_maker_type_row k_rows[] = {
         .erhe_type = "voronoi",
         .graph = Material_maker_graph::texture,
         .fidelity = Material_maker_fidelity::exact,
+    },
+    {
+        .mm_type = "warp_dilation2",
+        .erhe_type = "warp_dilation3",
+        .graph = Material_maker_graph::texture,
+        .added = k_warp_dilation2_added,
+        .fidelity = Material_maker_fidelity::exact,
+    },
+    {
+        .mm_type = "wavelet_noise",
+        .erhe_type = "wavelet_noise",
+        .graph = Material_maker_graph::texture,
+        .fidelity = Material_maker_fidelity::approximate,
+        .reason = "the offset is used as radians, wavelet_noise2 scales it by 2*pi",
     },
     {
         .mm_type = "wavelet_noise2",
