@@ -424,12 +424,9 @@ above (generated descriptor and table text is not counted).
 
 | Unit | Content | Size | Coder | Needs |
 |---|---|---|---|---|
-| M3 | The rest of M1 - M2: a float value map and a one-to-many parameter map in the type map (`warp_dilation` enum `mode` to the float `angle`; `weave` `width` to `width_x` and `width_y`); `texture_graph_node_verify.py` support for a group output that passes a group input through, and the `mwf_output` library group (`--group mwf_output --stem workflow`; its constants in `CONSTANT_BY_DEFINITION`) | S | `sonnet` | M2 |
 | I5 | D12 | S | `sonnet` | I4 |
 | C1 | D9 in the graph: descriptors owned by a Graph Texture, the factory path, `descriptors` in the graph JSON (read, write, the glTF and USD graph records carry it), the model-to-descriptor function; `Embedded_descriptor.*` | L | `opus` | I2 |
 | C2 | D9 in the importer, the limits, the `inline` group of the verify script | S | `sonnet` | C1, I4 |
-| B1 | D16: the emitter options, the texgen `vec4` array uniform, the renames, `Sdf_texgen_names.no_collisions`, `Sdf_glsl_emit.options_*` | M | `opus` | I0 |
-| B2 | D14: the sink node, the publication, the message, the evaluation trigger; the `output` group of `scripts/sdf_function_verify.py` | M | `opus` | - |
 | B3 | D15 and its use of D16: the node, the reference, the subscription, the uniforms, U7; the `sdf_render` section of `scripts/texture_graph_smoke_test.py` (the height of a sphere against its analytic value, a float edit in the geometry graph changing the image with no new program, a topology edit, removal and undo of the Graph Mesh, scene close) | L | `opus` | B1, B2 |
 | B4 | D17 - D19 with U8: the geometry rows of the type map, the second graph in the importer and in the undo entry, `Material_maker_import_sdf.*`, the `sdf` group of the verify script | L | `opus` | B3, I4 |
 
@@ -468,8 +465,6 @@ documents are written by the orchestrator at integration.
 |---|---|---|
 | I2 | `sonnet` | The pins and parameters of `Texture_material_output_node` and of the `buffer` node, and the JSON form `Texture_descriptor_node::write_parameters()` writes per parameter kind |
 | C1 | `sonnet` | Every place that resolves a node type to a descriptor (`get_texture_node_descriptor` callers), and who owns a `Compose_node`'s descriptor pointer over a graph's life, a copy / paste and an undo |
-| B1 | `sonnet` | How a texture program's parameter data is laid out and updated (the `params` block: who declares it, how a float uniform gets its offset, what an edit writes), and where `Sdf_glsl_emitter` writes `sdf_node_`, `sdf_map` and the slot expressions |
-| B2 | `sonnet` | What starts an evaluation run of a Graph Mesh's graph (load, edit, a scene node using it, the window being open), and the code path from `Sdf_raymarch_node::take_evaluated()` to `Graph_mesh::set_sdf_raymarch_source()` |
 | B3 | `haiku` | Every way a geometry graph node reads a texture or a Graph Texture today; how `Texture_image_node` subscribes to `items_removed` and resolves its name |
 | B4 | `sonnet` | The JSON a geometry graph asset is read from (node types, parameters, links) and the function that creates a Graph Mesh from it; the parameter names of the `erhe::sdf` descriptors against the `sdf3d_*.mmg` parameter names, listing every difference |
 

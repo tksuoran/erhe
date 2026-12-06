@@ -309,6 +309,7 @@ mapping, and that a Buffer node round-trips it unchanged.
 | `mwf_mix`             | Workflow   | `mwf_mix.mmg`                | Full at arity 1. |
 | `mwf_mix_smooth`      | Workflow   | `mwf_mix_smooth.mmg`         | Full. |
 | `mwf_mix_maps`        | Workflow   | `mwf_mix_maps.mmg`           | Full at arity 1. |
+| `mwf_output`          | Workflow   | `mwf_output.mmg`             | Library group (`workflow`); the Albedo and Emission outputs pass their inputs through, so they compose nothing while the input is unlinked. Its normal_map uses the Sobel algorithm, the old default. |
 | `output`              | Output     | (none)                       | erhe-specific: bakes one texture into `Content_library`, optional assign-to-material. MM's nearest concept is the material node. |
 | `material_output`     | Output     | `material.mmg`               | PBR channel bake. MM also has `material_3d`, `material_unlit`, `material_dynamic`, `material_tesselated`, `material_raymarching` variants. |
 
