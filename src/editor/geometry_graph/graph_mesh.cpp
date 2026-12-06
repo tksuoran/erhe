@@ -1,5 +1,6 @@
 #include "geometry_graph/graph_mesh.hpp"
 #include "geometry_graph/geometry_graph_node.hpp"
+#include "app_message_bus.hpp"
 
 #include "erhe_graph/link.hpp"
 #include "erhe_graph/node.hpp"
@@ -82,6 +83,75 @@ auto Graph_mesh::get_sdf_raymarch_sources() const -> const std::vector<Sdf_rayma
 auto Graph_mesh::get_sdf_raymarch_revision() const -> uint64_t
 {
     return m_sdf_raymarch_revision;
+}
+
+void Graph_mesh::set_sdf_function_output(
+    App_message_bus&                                      message_bus,
+    const std::size_t                                     node_id,
+    const std::string_view                                name,
+    const std::shared_ptr<const erhe::sdf::Sdf_function>& function
+)
+{
+    const std::vector<Graph_mesh_sdf_function_output>::iterator i = std::find_if(
+        m_sdf_function_outputs.begin(), m_sdf_function_outputs.end(),
+        [node_id](const Graph_mesh_sdf_function_output& entry) { return entry.node_id == node_id; }
+    );
+    if (i == m_sdf_function_outputs.end()) {
+        if (!function) {
+            return;
+        }
+    } else if ((i->function == function) && (i->name == name)) {
+        return;
+    }
+
+    // A rename touches two names: the one the node published under and the new one.
+    const std::string old_name = (i != m_sdf_function_outputs.end()) ? i->name : std::string{name};
+    const std::shared_ptr<const erhe::sdf::Sdf_function> old_tree_of_old_name = get_sdf_function_output(old_name);
+    const std::shared_ptr<const erhe::sdf::Sdf_function> old_tree_of_name     = get_sdf_function_output(name);
+
+    if (!function) {
+        m_sdf_function_outputs.erase(i);
+    } else if (i == m_sdf_function_outputs.end()) {
+        m_sdf_function_outputs.push_back(Graph_mesh_sdf_function_output{.node_id = node_id, .name = std::string{name}, .function = function});
+    } else {
+        i->name     = name;
+        i->function = function;
+    }
+
+    const std::shared_ptr<Graph_mesh> self = std::static_pointer_cast<Graph_mesh>(shared_from_this());
+    const auto send_if_changed = [&](const std::string_view changed_name, const std::shared_ptr<const erhe::sdf::Sdf_function>& before) {
+        if (get_sdf_function_output(changed_name) == before) {
+            return;
+        }
+        ++m_sdf_function_output_revision;
+        message_bus.graph_mesh_sdf_function.queue_message(
+            Graph_mesh_sdf_function_message{.graph_mesh = self, .name = std::string{changed_name}}
+        );
+    };
+    send_if_changed(name, old_tree_of_name);
+    if (old_name != name) {
+        send_if_changed(old_name, old_tree_of_old_name);
+    }
+}
+
+auto Graph_mesh::get_sdf_function_output(const std::string_view name) const -> std::shared_ptr<const erhe::sdf::Sdf_function>
+{
+    for (const Graph_mesh_sdf_function_output& entry : m_sdf_function_outputs) {
+        if (entry.name == name) {
+            return entry.function;
+        }
+    }
+    return {};
+}
+
+auto Graph_mesh::get_sdf_function_outputs() const -> const std::vector<Graph_mesh_sdf_function_output>&
+{
+    return m_sdf_function_outputs;
+}
+
+auto Graph_mesh::get_sdf_function_output_revision() const -> uint64_t
+{
+    return m_sdf_function_output_revision;
 }
 
 } // namespace editor

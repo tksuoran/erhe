@@ -159,7 +159,17 @@ the camera and the SDF hovers the box. 4. A pick at the sphere then selects the
 bound node (mouse_click, the selection tool's click). 5. With the bound node
 hidden the pixel hovers the ground behind it.
 
-Usage: python3 scripts/sdf_function_verify.py [--editor <path>] [--only-nodes] [--only-rasterize] [--only-preview] [--only-profiles] [--only-grids] [--only-curves] [--only-responsive] [--only-materials] [--only-shadows] [--only-lit] [--only-pick] [--image <png>] [--preview-dir <dir>]
+Group output (--only-output; doc/editor/geometry_nodes.md "SDF"): an
+sdf3d_sphere feeds an sdf_function_output of a Graph Mesh that no scene node
+uses (get_graph_meshes reports the publication). The node publishes the
+sphere's function under its name after evaluation; a radius edit republishes
+the new tree; a rename publishes under the new name and withdraws the old one
+(two messages); removing the node withdraws the publication and undo restores
+it; deleting the Graph Mesh takes it and its publication out of the scene and
+undo brings both back. The scene saved and loaded back publishes again with
+no window targeting the reloaded Graph Mesh.
+
+Usage: python3 scripts/sdf_function_verify.py [--editor <path>] [--only-nodes] [--only-rasterize] [--only-preview] [--only-profiles] [--only-grids] [--only-curves] [--only-responsive] [--only-materials] [--only-shadows] [--only-lit] [--only-pick] [--only-output] [--image <png>] [--preview-dir <dir>]
 Exit code 0 = every check passed.
 """
 
@@ -195,6 +205,7 @@ PROFILE_INPUT_TYPES = ("sdf3d_revolution", "sdf3d_extrusion")
 # The five probe points see no difference between the x and y extrusion of the default box profile, so its edit check uses d.
 EDITED_PARAMETER = {"sdf3d_extrusion": "d"}
 CURVE_BOUND_TYPES = ("sdf2d_from_curve",)
+SINK_TYPES = ("sdf_function_output",)  # no function output: the output group covers it
 
 
 BARRIER_TIMEOUT = 120.0
@@ -380,6 +391,8 @@ def run_nodes(editor):
     for type_name in types:
         if type_name in CURVE_BOUND_TYPES:
             continue  # its output needs a bound scene curve: the curves group covers it
+        if type_name in SINK_TYPES:
+            continue
         added = graph.add(type_name)
         node_id = added["id"]
         outputs = added["outputs"]
@@ -1538,6 +1551,119 @@ def run_materials(editor):
         shutil.rmtree(work_directory, ignore_errors=True)
 
 
+OUTPUT_GRAPH_NAME   = "SDF Function Output"
+OUTPUT_WAIT_TIMEOUT = 60.0
+
+
+def graph_mesh_entry(editor, scene, graph_name):
+    for entry in editor.call("get_graph_meshes", {"scene_name": scene})["graph_meshes"]:
+        if entry["name"] == graph_name:
+            return entry
+    return None
+
+
+def published(entry):
+    """{name: probe samples} of a get_graph_meshes entry's sdf_function_outputs."""
+    if entry is None:
+        return {}
+    return {
+        output["name"]: [output["function"].get("probe_distances", []), output["function"].get("probe_ids", [])]
+        for output in entry.get("sdf_function_outputs", [])
+    }
+
+
+def wait_graph_mesh(editor, scene, graph_name, condition, timeout=OUTPUT_WAIT_TIMEOUT):
+    """Reads get_graph_meshes frame by frame until the condition holds on the entry (None when the
+    Graph Mesh is not in the scene); returns the last entry."""
+    deadline = time.monotonic() + timeout
+    entry = graph_mesh_entry(editor, scene, graph_name)
+    while not condition(entry) and (time.monotonic() < deadline):
+        editor.wait_frames(1)
+        entry = graph_mesh_entry(editor, scene, graph_name)
+    return entry
+
+
+def revision(entry):
+    return entry.get("sdf_function_output_revision", 0) if entry else 0
+
+
+def run_output(editor):
+    editor.call("reset_editor_state")
+    editor.wait_idle()
+    scene = new_scene(editor)
+    editor.call("create_graph_mesh", {"name": OUTPUT_GRAPH_NAME, "scene_name": scene})
+    graph = Graph(editor)
+
+    check("palette category 'SDF Function' lists sdf_function_output", "sdf_function_output" in palette_types(editor))
+    sphere_added = graph.add("sdf3d_sphere")
+    sphere = sphere_added["id"]
+    added = graph.add("sdf_function_output")
+    sink = added["id"]
+    check("sdf_function_output: one sdf_function input, no output",
+          ([pin["key"] for pin in added["inputs"]] == [SDF_FUNCTION_KEY]) and (len(added["outputs"]) == 0),
+          f"inputs={added['inputs']} outputs={added['outputs']}")
+    graph.set_parameters(sink, {"name": "shape"})
+    graph.connect(sphere, 0, sink, 0)
+    sphere_samples = probe_samples(graph.node(sphere))
+    entry = wait_graph_mesh(editor, scene, OUTPUT_GRAPH_NAME, lambda e: "shape" in published(e))
+    check("the node publishes the sphere under its name after evaluation, with no scene node using the Graph Mesh",
+          same_values(published(entry), {"shape": sphere_samples}) and (revision(entry) >= 1),
+          f"published={published(entry)} sphere={sphere_samples} revision={revision(entry)}")
+    first_revision = revision(entry)
+
+    parameter = next(iter(sphere_added["parameters"]))
+    graph.set_parameters(sphere, {parameter: edited_value(sphere_added["parameters"][parameter])})
+    edited_samples = probe_samples(graph.node(sphere))
+    entry = wait_graph_mesh(editor, scene, OUTPUT_GRAPH_NAME, lambda e: revision(e) > first_revision)
+    check(f"an edit of the sphere's {parameter} republishes the new tree (one message)",
+          same_values(published(entry), {"shape": edited_samples}) and not same_values(edited_samples, sphere_samples)
+          and (revision(entry) == first_revision + 1),
+          f"published={published(entry)} edited={edited_samples} revision {first_revision} -> {revision(entry)}")
+    edited_revision = revision(entry)
+
+    graph.set_parameters(sink, {"name": "renamed"})
+    entry = wait_graph_mesh(editor, scene, OUTPUT_GRAPH_NAME, lambda e: "renamed" in published(e))
+    check("a rename publishes under the new name and withdraws the old one (two messages)",
+          same_values(published(entry), {"renamed": edited_samples}) and (revision(entry) == edited_revision + 2),
+          f"published={published(entry)} revision {edited_revision} -> {revision(entry)}")
+    renamed_revision = revision(entry)
+
+    editor.call("geometry_graph_remove_node", {"node_id": sink})
+    entry = wait_graph_mesh(editor, scene, OUTPUT_GRAPH_NAME, lambda e: not published(e))
+    check("removing the node withdraws the publication (one message)",
+          (published(entry) == {}) and (revision(entry) == renamed_revision + 1),
+          f"published={published(entry)} revision {renamed_revision} -> {revision(entry)}")
+    editor.call("undo")
+    entry = wait_graph_mesh(editor, scene, OUTPUT_GRAPH_NAME, lambda e: "renamed" in published(e))
+    check("undoing the removal publishes the same function again",
+          same_values(published(entry), {"renamed": edited_samples}), f"published={published(entry)}")
+
+    editor.call("delete_nodes", {"scene_name": scene, "names": [OUTPUT_GRAPH_NAME]})
+    editor.wait_idle()
+    entry = wait_graph_mesh(editor, scene, OUTPUT_GRAPH_NAME, lambda e: e is None)
+    check("deleting the Graph Mesh takes its publication out of the scene", entry is None, f"{entry}")
+    editor.call("undo")
+    editor.wait_idle()
+    entry = wait_graph_mesh(editor, scene, OUTPUT_GRAPH_NAME, lambda e: "renamed" in published(e))
+    check("undoing the deletion brings the Graph Mesh back with its publication",
+          same_values(published(entry), {"renamed": edited_samples}), f"{entry}")
+
+    work_directory = tempfile.mkdtemp(prefix="sdf_function_verify_output_")
+    try:
+        path = os.path.join(work_directory, "sdf_function_output.glb")
+        job = wait_for_save(editor.call, editor.call("save_scene", {"scene_name": scene, "path": path}))
+        check("save_scene writes the scene", isinstance(job, dict) and (job.get("state") == "done") and os.path.isfile(path), f"{job}")
+        editor.call("load_scene", {"path": path})
+        loaded = wait_scene(editor, "sdf_function_output")
+        check("load_scene opens the saved scene", loaded, f"{editor.scene_names()}")
+        if loaded:
+            entry = wait_graph_mesh(editor, "sdf_function_output", OUTPUT_GRAPH_NAME, lambda e: "renamed" in published(e))
+            check("the loaded Graph Mesh evaluates and publishes with no window targeting it",
+                  same_values(published(entry), {"renamed": edited_samples}), f"{entry}")
+    finally:
+        shutil.rmtree(work_directory, ignore_errors=True)
+
+
 LIT_CAMERA        = {"eye": [0.0, 0.4, 2.2], "target": [0.0, 0.0, 0.0], "fov_y_degrees": 40.0, "near": 0.05, "far": 50.0}
 LIT_SIZE          = (320, 240)
 LIT_COVERAGE_MODE = 37
@@ -2588,12 +2714,13 @@ def main():
     parser.add_argument("--only-shadows", action="store_true", help="run only the shadows group")
     parser.add_argument("--only-lit", action="store_true", help="run only the lit group")
     parser.add_argument("--only-pick", action="store_true", help="run only the pick group")
+    parser.add_argument("--only-output", action="store_true", help="run only the output group")
     parser.add_argument("--preview-dir", default=tempfile.gettempdir(),
                         help="where the preview group writes its render_scene_image PNGs")
     parser.add_argument("--image", default=os.path.join(tempfile.gettempdir(), "sdf_function_verify_smooth_union.png"),
                         help="where the rasterize group writes its render_scene_image PNG")
     args = parser.parse_args()
-    run_all = not (args.only_nodes or args.only_rasterize or args.only_preview or args.only_profiles or args.only_grids or args.only_curves or args.only_responsive or args.only_materials or args.only_shadows or args.only_lit or args.only_pick)
+    run_all = not (args.only_nodes or args.only_rasterize or args.only_preview or args.only_profiles or args.only_grids or args.only_curves or args.only_responsive or args.only_materials or args.only_shadows or args.only_lit or args.only_pick or args.only_output)
 
     cold_problems = cold_start_problems()
     editor = Editor(args.editor)
@@ -2620,6 +2747,8 @@ def main():
             run_lit(editor, args.preview_dir)
         if run_all or args.only_pick:
             run_pick(editor, args.preview_dir)
+        if run_all or args.only_output:
+            run_output(editor)
     finally:
         editor.stop()
     failed = [label for label, ok in pav.RESULTS if not ok]

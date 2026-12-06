@@ -1547,13 +1547,24 @@ auto Mcp_server::query_graph_meshes(const json& args) -> std::string
             return;
         }
         for (const std::shared_ptr<Graph_mesh>& graph_mesh : library->get_all<Graph_mesh>()) {
+            // The trees the sdf_function_output nodes publish (doc/editor/geometry_nodes.md "SDF").
+            json sdf_function_outputs = json::array();
+            for (const Graph_mesh_sdf_function_output& output : graph_mesh->get_sdf_function_outputs()) {
+                sdf_function_outputs.push_back({
+                    {"name",     output.name},
+                    {"node_id",  output.node_id},
+                    {"function", geometry_payload_json(Geometry_payload{.value = output.function})}
+                });
+            }
             graph_meshes.push_back({
                 {"name",           graph_mesh->get_name()},
                 {"id",             graph_mesh->get_id()},
                 {"scene",          scene_root.get_name()},
                 {"node_count",     graph_mesh->nodes().size()},
                 {"baked_revision", graph_mesh->get_baked_revision()},
-                {"has_bake",       static_cast<bool>(graph_mesh->get_baked_products().primitive)}
+                {"has_bake",       static_cast<bool>(graph_mesh->get_baked_products().primitive)},
+                {"sdf_function_outputs",         sdf_function_outputs},
+                {"sdf_function_output_revision", graph_mesh->get_sdf_function_output_revision()}
             });
         }
     };

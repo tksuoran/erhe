@@ -11,12 +11,15 @@
 #include "erhe_item/item.hpp"
 #include "erhe_physics/irigid_body.hpp"
 
+#include <cstddef>
 #include <memory>
+#include <string>
 #include <string_view>
 #include <vector>
 
 namespace erhe::geometry  { class Geometry; }
 namespace erhe::physics   { class ICollision_shape; }
+namespace erhe::sdf       { class Sdf_function; }
 namespace erhe::primitive {
     class Material;
     class Primitive;
@@ -24,6 +27,16 @@ namespace erhe::primitive {
 
 namespace editor {
 
+class App_message_bus;
+
+// What one sdf_function_output node publishes (doc/editor/geometry_nodes.md "SDF").
+class Graph_mesh_sdf_function_output
+{
+public:
+    std::size_t                                    node_id{0};
+    std::string                                    name;
+    std::shared_ptr<const erhe::sdf::Sdf_function> function; // immutable, shared with its readers
+};
 
 // The products of the most recent evaluation of a Graph_mesh's output
 // node: everything a bound node needs to materialize the graph's result.
@@ -100,6 +113,16 @@ public:
     [[nodiscard]] auto get_sdf_raymarch_sources () const -> const std::vector<Sdf_raymarch_source>&;
     [[nodiscard]] auto get_sdf_raymarch_revision() const -> uint64_t;
 
+    // The functions the graph's sdf_function_output nodes publish by name, one per node id; a null
+    // function withdraws the node's. Main thread. Queues Graph_mesh_sdf_function_message for each
+    // name whose tree (get_sdf_function_output()) becomes another object.
+    void set_sdf_function_output(App_message_bus& message_bus, std::size_t node_id, std::string_view name, const std::shared_ptr<const erhe::sdf::Sdf_function>& function);
+    // Main thread: the tree published under the name (the first such node when several share it), or null.
+    [[nodiscard]] auto get_sdf_function_output (std::string_view name) const -> std::shared_ptr<const erhe::sdf::Sdf_function>;
+    [[nodiscard]] auto get_sdf_function_outputs() const -> const std::vector<Graph_mesh_sdf_function_output>&;
+    // Advances with every message set_sdf_function_output() queues.
+    [[nodiscard]] auto get_sdf_function_output_revision() const -> uint64_t;
+
     // Per-node mesh preview thumbnails are an editor-global setting now
     // (Editor_settings_config::graph_node_previews); see
     // Geometry_graph_window::set_node_previews_enabled.
@@ -111,6 +134,8 @@ private:
     std::vector<std::size_t>                          m_sdf_raymarch_node_ids; // parallel to m_sdf_raymarch_sources
     std::vector<Sdf_raymarch_source>                  m_sdf_raymarch_sources;
     uint64_t                                          m_sdf_raymarch_revision{0};
+    std::vector<Graph_mesh_sdf_function_output>       m_sdf_function_outputs;
+    uint64_t                                          m_sdf_function_output_revision{0};
 };
 
 } // namespace editor

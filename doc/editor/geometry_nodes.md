@@ -763,6 +763,22 @@ of `erhe::graph`, unrelated to this feature despite the similar shape.
 - [plans/geometry_graph/creation_tools.md](../plans/geometry_graph/creation_tools.md) -
   the authoring tools the AI creations still lack.
 
+### SDF function output
+
+`sdf_function_output` ("SDF Function Output", category "SDF Function", every
+build) has one 3D function input and a `name`. When an evaluation run
+finishes, it publishes its input tree to its Graph Mesh under that name
+(`Graph_mesh::get_sdf_function_output(name)`); a 2D input warns and
+publishes nothing. Removing the node withdraws the publication, and undo
+publishes it again. When the published tree of a name becomes another
+object or none, the Graph Mesh queues `Graph_mesh_sdf_function_message
+{graph_mesh, name}` (a rename sends one for each name). The tree is built
+on the evaluation worker and published and read on the main thread. A Graph
+Mesh in a scene's content library evaluates when it is loaded or edited,
+whether or not a scene node uses it or the window is open.
+`get_graph_meshes` (MCP) reports `sdf_function_outputs` and
+`sdf_function_output_revision`.
+
 ### Raymarched SDF shading
 
 The lit raymarched SDF ("Viewport preview") leaves these for later:

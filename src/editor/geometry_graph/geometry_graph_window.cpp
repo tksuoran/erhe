@@ -624,11 +624,12 @@ void Geometry_graph_window::build_palette()
         std::move(conway_category)
     );
 
-    // "SDF Function" before "Values", one entry per erhe::sdf descriptor in table order.
+    // "SDF Function" before "Values", one entry per erhe::sdf descriptor in table order, then the sink.
     Palette_category sdf_function_category{.name = "SDF Function", .entries = {}};
     for (const erhe::sdf::Sdf_function_descriptor& descriptor : erhe::sdf::get_sdf_function_descriptors()) {
         sdf_function_category.entries.push_back(Palette_entry{.type_name = descriptor.name, .label = descriptor.label});
     }
+    sdf_function_category.entries.push_back(Palette_entry{.type_name = "sdf_function_output", .label = "SDF Function Output"});
     const std::vector<Palette_category>::iterator values_it = std::find_if(
         m_palette_categories.begin(), m_palette_categories.end(),
         [](const Palette_category& category) { return category.name == "Values"; }

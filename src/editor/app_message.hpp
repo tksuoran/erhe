@@ -18,6 +18,7 @@ struct Graphics_preset_entry;
 
 namespace editor {
 
+class Graph_mesh;
 class Prepared_open;
 class Scene_root;
 class Scene_view;
@@ -199,6 +200,15 @@ public:
 // A geometry-graph binding, designation or node set changed (doc/editor/geometry_graph_mesh.md).
 class Graph_mesh_binding_changed_message
 {
+};
+
+// The tree a Graph_mesh publishes under the name of an sdf_function_output node became another
+// object or none (doc/editor/geometry_nodes.md "SDF"); read it with Graph_mesh::get_sdf_function_output().
+class Graph_mesh_sdf_function_message
+{
+public:
+    std::weak_ptr<Graph_mesh> graph_mesh;
+    std::string               name;
 };
 
 // A lit program, caster form or pipeline variant a raymarched SDF draw requested failed to build
