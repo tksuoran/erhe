@@ -257,6 +257,14 @@ Plans: `doc/plans/prepared_assets_design.md` (D8 per-step "Open" notes),
 
 ## Editor defects found in passing
 
+- A geometry graph output node given the material name "Titanium" in a
+  new scene resolved to the Default Scene's Titanium, not the new scene's
+  (seen 2026-12-06 while fixing the scene-close courtesy unload; suspect
+  `Material_reference_parameter` name resolution across scenes).
+- The Material Maker import survey times out on the largest site graphs
+  (site ids 1105, 1181, 1693) in the Debug Metal build: frames are
+  GPU-bound (`wait_for_frame_gpu_completion`, 5 s main loop stalls), not
+  hung; not yet measured in Release.
 - `Device_impl::create_graphics_pipeline` (Vulkan, `vulkan_device.cpp`
   595 - 617) stores `m_pipeline_map[hash]` without a re-check, so two
   threads recording encoders at once would leak a `VkPipeline`; the
