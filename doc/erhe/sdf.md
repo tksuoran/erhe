@@ -191,6 +191,15 @@ requires a band above 0.
 `vec2 sdf_map(vec3 p)` that calls the root. Every node function returns the
 id; a node without ids returns 0, as `evaluate()` does.
 
+`emit(root, options)`: `Sdf_glsl_emit_options::name_suffix` is appended to
+every `sdf_node_<n>` and to `sdf_map`, and `slot_array` (default
+`sdf_parameters.slots`) is the GLSL `vec4` array the slot expressions read;
+the defaults give the raymarch preview's source. `library_functions` lists
+each `global` text under its name, and `source` is those texts followed by
+`function_source`. Library names that the texture graph also defines with
+other text carry the prefix `sdf3d_`; `Sdf_texgen_names.no_collisions`
+guards this.
+
 A node's `emit_glsl()` writes its function through the emitter:
 `emit_child(child)` returns the name of a child's function and emits it on
 first use, so a shared subtree (the same `Sdf_function` object) is emitted

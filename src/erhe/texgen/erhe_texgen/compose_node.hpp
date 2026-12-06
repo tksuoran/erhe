@@ -4,6 +4,8 @@
 
 #include <array>
 #include <cstddef>
+#include <span>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -36,6 +38,14 @@ public:
     int                        lattice_size_x {1};
     int                        lattice_size_y {1};
     std::vector<Point_2d>      lattice_points {};
+};
+
+// A vec4 array uniform a node carries beside its descriptor parameters (doc/erhe/texgen.md).
+class Vec4_array_uniform
+{
+public:
+    std::string                       name  {};
+    std::vector<std::array<float, 4>> values{};
 };
 
 // Binding of one input to an upstream node output.
@@ -114,6 +124,12 @@ public:
     void set_seed(float seed);
     [[nodiscard]] auto get_seed() const -> float;
 
+    // Registers the uniform `vec4 <name>[values.size()]` when the node is composed, under the
+    // name as given (the caller keeps it unique in a program); a second call with the name
+    // replaces the values. Descriptor nodes only; values must not be empty.
+    void set_vec4_array_uniform(std::string_view name, std::span<const std::array<float, 4>> values);
+    [[nodiscard]] auto get_vec4_array_uniforms() const -> const std::vector<Vec4_array_uniform>&;
+
 private:
     [[nodiscard]] auto get_checked_parameter(std::string_view name, Parameter_kind kind) -> Parameter_value&;
 
@@ -122,6 +138,7 @@ private:
     float                        m_seed      {0.0f};
     std::vector<Parameter_value> m_parameters; // parallel to descriptor parameters
     std::vector<Input_binding>   m_inputs;     // parallel to descriptor inputs
+    std::vector<Vec4_array_uniform> m_vec4_array_uniforms;
 
     // Sampler-source state (m_descriptor is nullptr when this is set).
     bool       m_is_sampler_source{false};

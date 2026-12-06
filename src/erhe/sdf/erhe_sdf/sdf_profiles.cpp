@@ -70,13 +70,13 @@ auto profile_bounds(const glm::vec2 center, const glm::vec2 half_size) -> erhe::
 // ---------------------------------------------------------------- GLSL library (the .mmg `global` text)
 
 constexpr const char* c_glsl_sd_box =
-    "float sd_box(vec2 uv, vec2 size) {\n"
+    "float sdf3d_sd_box(vec2 uv, vec2 size) {\n"
     "    vec2 d = abs(uv) - size;\n"
     "    return length(max(d, vec2(0))) + min(max(d.x, d.y), 0.0);\n"
     "}\n";
 
 constexpr const char* c_glsl_circle_repeat_transform_2d =
-    "vec2 circle_repeat_transform_2d(vec2 p, float count) {\n"
+    "vec2 sdf3d_circle_repeat_transform_2d(vec2 p, float count) {\n"
     "    float r = 6.28318530718 / count;\n"
     "    float pa = atan(p.x, p.y);\n"
     "    float a = mod(pa + 0.5 * r, r) - 0.5 * r;\n"
@@ -89,8 +89,8 @@ constexpr const char* c_glsl_circle_repeat_transform_2d =
     "}\n";
 
 constexpr const char* c_glsl_sd_ngon =
-    "float sdNgon(vec2 p, float r, float n) {\n"
-    "    p = circle_repeat_transform_2d(p, n);\n"
+    "float sdf3d_sdNgon(vec2 p, float r, float n) {\n"
+    "    p = sdf3d_circle_repeat_transform_2d(p, n);\n"
     "    vec2 d = abs(p) - vec2(r * tan(3.14159265359 / n), r);\n"
     "    return p.y < r ? p.y - r : length(max(d, vec2(0))) + min(max(d.x, d.y), 0.0);\n"
     "}\n";
@@ -179,12 +179,12 @@ public:
     }
     void emit_glsl(Sdf_glsl_emitter& emitter) const override
     {
-        emitter.add_library_function("sd_box", c_glsl_sd_box);
+        emitter.add_library_function("sdf3d_sd_box", c_glsl_sd_box);
         const std::string w  = emitter.add_float_parameter(m_size.x);
         const std::string h  = emitter.add_float_parameter(m_size.y);
         const std::string cx = emitter.add_float_parameter(m_center.x);
         const std::string cy = emitter.add_float_parameter(m_center.y);
-        emitter.set_body("    return vec2(sd_box(p.xy - vec2(" + cx + ", " + cy + "), vec2(" + w + ", " + h + ")), 0.0);\n");
+        emitter.set_body("    return vec2(sdf3d_sd_box(p.xy - vec2(" + cx + ", " + cy + "), vec2(" + w + ", " + h + ")), 0.0);\n");
     }
 
 private:
@@ -260,8 +260,8 @@ public:
     }
     void emit_glsl(Sdf_glsl_emitter& emitter) const override
     {
-        emitter.add_library_function("circle_repeat_transform_2d", c_glsl_circle_repeat_transform_2d);
-        emitter.add_library_function("sdNgon", c_glsl_sd_ngon);
+        emitter.add_library_function("sdf3d_circle_repeat_transform_2d", c_glsl_circle_repeat_transform_2d);
+        emitter.add_library_function("sdf3d_sdNgon", c_glsl_sd_ngon);
         const std::string n        = emitter.add_float_parameter(m_n);
         const std::string r        = emitter.add_float_parameter(m_r);
         const std::string rotation = emitter.add_float_parameter(m_rotation);
@@ -272,7 +272,7 @@ public:
             "    float c = cos(" + rotation + ");\n"
             "    float s = sin(" + rotation + ");\n"
             "    vec2 q = vec2(uv.x * c + uv.y * s, -uv.x * s + uv.y * c);\n"
-            "    return vec2(sdNgon(q, " + r + ", " + n + "), 0.0);\n"
+            "    return vec2(sdf3d_sdNgon(q, " + r + ", " + n + "), 0.0);\n"
         );
     }
 

@@ -110,7 +110,7 @@ constexpr const char* c_glsl_sdf3d_smooth_boolean =
 
 // rotate.mmg, which twist.mmg includes
 constexpr const char* c_glsl_rotate =
-    "vec2 rotate(vec2 uv, float rotate) {\n"
+    "vec2 sdf3d_rotate(vec2 uv, float rotate) {\n"
     "    vec2 rv;\n"
     "    rv.x = cos(rotate) * uv.x + sin(rotate) * uv.y;\n"
     "    rv.y = -sin(rotate) * uv.x + cos(rotate) * uv.y;\n"
@@ -810,14 +810,14 @@ public:
     }
     void emit_glsl(Sdf_glsl_emitter& emitter) const override
     {
-        emitter.add_library_function("rotate", c_glsl_rotate);
+        emitter.add_library_function("sdf3d_rotate", c_glsl_rotate);
         static constexpr std::array<const char*, 3> c_planes{"yz", "zx", "xy"}; // the .mmg axis values
         static constexpr std::array<const char*, 3> c_axes  {"x", "y", "z"};
         const std::size_t axis  = static_cast<std::size_t>(m_axis);
         const std::string child = emitter.emit_child(*m_child);
         const std::string rate  = emitter.add_float_parameter(m_rate);
         emitter.set_body(
-            std::string{"    vec3 q = p;\n    q."} + c_planes[axis] + " = rotate(q." + c_planes[axis] + ", q." + c_axes[axis] + " * " + rate + ");\n"
+            std::string{"    vec3 q = p;\n    q."} + c_planes[axis] + " = sdf3d_rotate(q." + c_planes[axis] + ", q." + c_axes[axis] + " * " + rate + ");\n"
             "    return " + child + "(q);\n"
         );
     }

@@ -1077,6 +1077,12 @@ auto Compose_engine::compose_node(
         scope.variables["seed"] = fmt::format("({} + fract(_seed_variation_))", seed_uniform);
     }
 
+    if (generate_declarations) {
+        for (const Vec4_array_uniform& array_uniform : node.get_vec4_array_uniforms()) {
+            rv.add_uniform(Uniform{.name = array_uniform.name, .kind = Uniform_kind::vec4_array_uniform, .array_value = array_uniform.values});
+        }
+    }
+
     // Parameters
     for (std::size_t i = 0, end = descriptor.parameters.size(); i < end; ++i) {
         const Parameter_descriptor& parameter = descriptor.parameters[i];
@@ -1303,6 +1309,19 @@ auto Composer::assemble_fragment(const Shader_code& shader_code) const -> std::s
                         "uniform vec4 {} = vec4({:.9f}, {:.9f}, {:.9f}, {:.9f});\n",
                         uniform.name, uniform.value[0], uniform.value[1], uniform.value[2], uniform.value[3]
                     );
+                    break;
+                }
+                case Uniform_kind::vec4_array_uniform: {
+                    const std::size_t size = uniform.array_value.size();
+                    body += fmt::format("uniform vec4 {}[{}] = vec4[{}](", uniform.name, size, size);
+                    for (std::size_t i = 0; i < size; ++i) {
+                        const std::array<float, 4>& element = uniform.array_value[i];
+                        body += fmt::format(
+                            "{}vec4({:.9f}, {:.9f}, {:.9f}, {:.9f})",
+                            (i == 0) ? "" : ", ", element[0], element[1], element[2], element[3]
+                        );
+                    }
+                    body += ");\n";
                     break;
                 }
                 default: {

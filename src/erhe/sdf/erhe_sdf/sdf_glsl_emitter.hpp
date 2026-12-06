@@ -44,11 +44,29 @@ public:
     std::size_t                                 word_offset{0};
 };
 
-// Emitted GLSL of one function tree; source and source_hash depend on the topology only.
+// Names the emitted source uses; the defaults give the source of the raymarch preview.
+class Sdf_glsl_emit_options
+{
+public:
+    std::string name_suffix{}; // appended to every sdf_node_<n> and to sdf_map; identifier characters only
+    std::string slot_array {std::string{c_sdf_glsl_parameter_block} + "." + c_sdf_glsl_parameter_member}; // GLSL vec4 array of the slots
+};
+
+// One Material Maker `global` text the program uses, under the name it was added with.
+class Sdf_glsl_library_function
+{
+public:
+    std::string name  {};
+    std::string source{};
+};
+
+// Emitted GLSL of one function tree; source and source_hash depend on the topology and the options only.
 class Sdf_glsl_program
 {
 public:
     std::string            source         {}; // library functions, node functions, vec2 sdf_map(vec3 p)
+    std::vector<Sdf_glsl_library_function> library_functions{}; // in emission order; each followed by a newline in source
+    std::string            function_source{}; // the node functions and sdf_map: source after the library functions
     std::uint64_t          source_hash    {0};
     std::vector<glm::vec4> parameter_slots{}; // block contents in tree order; may exceed the capacity
     bool                   over_capacity  {false};
@@ -65,6 +83,7 @@ class Sdf_glsl_array_parameter
 public:
     std::size_t first_slot{0};
     std::size_t capacity  {0};
+    std::string slot_array{}; // Sdf_glsl_emit_options::slot_array of the emission
 
     // GLSL expression of the vec4 at the GLSL int expression `index`.
     [[nodiscard]] auto get_element(std::string_view index) const -> std::string;
@@ -74,7 +93,7 @@ public:
 class Sdf_glsl_emitter
 {
 public:
-    [[nodiscard]] auto emit(const Sdf_function& root) -> Sdf_glsl_program;
+    [[nodiscard]] auto emit(const Sdf_function& root, const Sdf_glsl_emit_options& options = {}) -> Sdf_glsl_program;
 
     // For Sdf_function::emit_glsl(): name of the `vec2 f(vec3 p)` of a child, emitting it once.
     [[nodiscard]] auto emit_child(const Sdf_function& child) -> std::string;
@@ -107,8 +126,9 @@ public:
 private:
     [[nodiscard]] auto get_slot_expression(std::size_t slot, std::size_t component, std::size_t component_count) const -> std::string;
 
+    Sdf_glsl_emit_options                                m_options;
     std::unordered_map<const Sdf_function*, std::string> m_function_names;
-    std::vector<std::string>                             m_library_names;
+    std::vector<Sdf_glsl_library_function>               m_library_functions;
     std::string                                          m_library_source;
     std::string                                          m_function_source;
     std::vector<std::string>                             m_body_stack;

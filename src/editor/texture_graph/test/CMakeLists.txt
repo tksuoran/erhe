@@ -5,6 +5,7 @@ add_executable(${_target}
     test_material_maker_import.cpp
     test_material_maker_import_structure.cpp
     test_material_maker_type_map.cpp
+    test_sdf_texgen_names.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../material_maker_import.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../material_maker_import_structure.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../material_maker_type_map.cpp

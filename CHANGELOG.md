@@ -9,6 +9,9 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::sdf`: `Sdf_glsl_emit_options` (name suffix, slot array) for `Sdf_glsl_emitter::emit()`; `Sdf_glsl_program::library_functions` and `function_source`;
+  `Sdf_glsl_array_parameter::slot_array`. The library functions `rotate`, `sd_box`, `circle_repeat_transform_2d` and `sdNgon` are renamed with the prefix `sdf3d_` (`doc/erhe/sdf.md`).
+- `erhe::texgen`: `Uniform_kind::vec4_array_uniform`, `Uniform::array_value`, `Vec4_array_uniform`, `Compose_node::set_vec4_array_uniform()` / `get_vec4_array_uniforms()` (`doc/erhe/texgen.md`).
 - `erhe::texgen`: `Node_descriptor::input_needs_sampler_source()` and `references_input_member()` (`doc/erhe/texgen.md`).
 - `erhe::texgen`: `$in.texture` and `$in.size` for an input linked to a sampler source (`doc/erhe/texgen.md`).
 - `erhe::texgen`: the controlled variation: helpers and instance functions take `vec4 _controlled_variation_`; `$?1` - `$?4`; `$in.variation(coord, seed, controlled)`.

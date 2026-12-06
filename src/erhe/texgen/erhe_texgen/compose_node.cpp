@@ -293,6 +293,25 @@ void Compose_node::set_seed(const float seed)
     m_seed = seed;
 }
 
+void Compose_node::set_vec4_array_uniform(const std::string_view name, const std::span<const std::array<float, 4>> values)
+{
+    ERHE_VERIFY(!m_is_sampler_source);
+    ERHE_VERIFY(!name.empty());
+    ERHE_VERIFY(!values.empty());
+    for (Vec4_array_uniform& uniform : m_vec4_array_uniforms) {
+        if (uniform.name == name) {
+            uniform.values.assign(values.begin(), values.end());
+            return;
+        }
+    }
+    m_vec4_array_uniforms.push_back(Vec4_array_uniform{.name = std::string{name}, .values = {values.begin(), values.end()}});
+}
+
+auto Compose_node::get_vec4_array_uniforms() const -> const std::vector<Vec4_array_uniform>&
+{
+    return m_vec4_array_uniforms;
+}
+
 auto Compose_node::get_seed() const -> float
 {
     return m_seed;

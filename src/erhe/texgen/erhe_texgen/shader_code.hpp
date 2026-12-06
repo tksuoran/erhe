@@ -10,8 +10,9 @@
 namespace erhe::texgen {
 
 enum class Uniform_kind : unsigned int {
-    float_uniform = 0, // GLSL float - scalar parameters and per-node seeds
-    vec4_uniform  = 1  // GLSL vec4  - color parameters
+    float_uniform      = 0, // GLSL float - scalar parameters and per-node seeds
+    vec4_uniform       = 1, // GLSL vec4  - color parameters
+    vec4_array_uniform = 2  // GLSL vec4[array_value.size()] - a node's vec4 array (Compose_node::set_vec4_array_uniform)
 };
 
 // One live-editable shader parameter produced by composition.
@@ -24,6 +25,7 @@ public:
     std::string          name {};
     Uniform_kind         kind {Uniform_kind::float_uniform};
     std::array<float, 4> value{0.0f, 0.0f, 0.0f, 0.0f}; // float uniforms use value[0] only
+    std::vector<std::array<float, 4>> array_value{};     // vec4_array_uniform only; the size is the GLSL array size
 };
 
 // One sampler2D binding required by the composed shader. A "sampler source"

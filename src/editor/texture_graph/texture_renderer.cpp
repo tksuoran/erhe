@@ -100,6 +100,7 @@ constexpr const char* c_fragment_varying = "layout(location = 0) in vec2 v_uv;\n
     for (const erhe::texgen::Uniform& uniform : uniforms) {
         combine(std::hash<std::string>{}(uniform.name));
         combine(static_cast<std::size_t>(uniform.kind));
+        combine(uniform.array_value.size());
     }
     for (const erhe::texgen::Sampler_binding& sampler : sampler_decls) {
         combine(std::hash<std::string>{}(sampler.name));
@@ -372,10 +373,13 @@ auto Texture_renderer::make_stages_job(
             }
         );
         for (const erhe::texgen::Uniform& uniform : uniforms) {
-            erhe::graphics::Shader_resource* member =
-                (uniform.kind == erhe::texgen::Uniform_kind::vec4_uniform)
-                    ? job->ubo_block->add_vec4 (uniform.name)
-                    : job->ubo_block->add_float(uniform.name);
+            erhe::graphics::Shader_resource* member = nullptr;
+            switch (uniform.kind) {
+                case erhe::texgen::Uniform_kind::float_uniform:      member = job->ubo_block->add_float(uniform.name); break;
+                case erhe::texgen::Uniform_kind::vec4_uniform:       member = job->ubo_block->add_vec4 (uniform.name); break;
+                case erhe::texgen::Uniform_kind::vec4_array_uniform: member = job->ubo_block->add_vec4 (uniform.name, uniform.array_value.size()); break;
+                default: ERHE_FATAL("Texture_renderer: unsupported uniform kind");
+            }
             compiled.member_offsets.push_back(member->get_offset_in_parent());
         }
         compiled.ubo_bytes = job->ubo_block->get_size_bytes(erhe::graphics::Shader_resource::Layout::std140);
@@ -879,7 +883,12 @@ auto Texture_renderer::render_into(
         for (std::size_t i = 0, end = uniforms.size(); i < end; ++i) {
             const erhe::texgen::Uniform& uniform = uniforms[i];
             const std::size_t            offset  = compiled->member_offsets[i];
-            const std::size_t            count   = (uniform.kind == erhe::texgen::Uniform_kind::vec4_uniform) ? 4u : 1u;
+            if (uniform.kind == erhe::texgen::Uniform_kind::vec4_array_uniform) {
+                // std140 vec4 array: 16-byte stride, the same as the packed elements
+                std::memcpy(mapped.data() + offset, uniform.array_value.data(), uniform.array_value.size() * sizeof(std::array<float, 4>));
+                continue;
+            }
+            const std::size_t count = (uniform.kind == erhe::texgen::Uniform_kind::vec4_uniform) ? 4u : 1u;
             std::memcpy(mapped.data() + offset, uniform.value.data(), count * sizeof(float));
         }
         ubo->unmap();

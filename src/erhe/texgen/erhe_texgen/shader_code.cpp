@@ -30,6 +30,7 @@ void Shader_code::add_uniform(const Uniform& uniform)
             // different uniforms collided on one name - e.g. duplicate node
             // ids - and silently dropping it would hide that bug.
             ERHE_VERIFY(existing_uniform.kind == uniform.kind);
+            ERHE_VERIFY(existing_uniform.array_value.size() == uniform.array_value.size());
             return;
         }
     }

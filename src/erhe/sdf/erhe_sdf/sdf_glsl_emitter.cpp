@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <bit>
+#include <cctype>
 #include <mutex>
 
 namespace erhe::sdf {
@@ -30,10 +31,18 @@ auto make_sdf_glsl_buffer_data(std::vector<std::uint32_t> words) -> std::shared_
     return std::make_shared<const Sdf_glsl_buffer_data>(Sdf_glsl_buffer_data{.words = std::move(words), .id = id});
 }
 
-auto Sdf_glsl_emitter::emit(const Sdf_function& root) -> Sdf_glsl_program
+auto Sdf_glsl_emitter::emit(const Sdf_function& root, const Sdf_glsl_emit_options& options) -> Sdf_glsl_program
 {
+    ERHE_VERIFY(
+        std::all_of(
+            options.name_suffix.begin(), options.name_suffix.end(),
+            [](const char c) { return (std::isalnum(static_cast<unsigned char>(c)) != 0) || (c == '_'); }
+        )
+    );
+    ERHE_VERIFY(!options.slot_array.empty());
+    m_options = options;
     m_function_names.clear();
-    m_library_names.clear();
+    m_library_functions.clear();
     m_library_source.clear();
     m_function_source.clear();
     m_body_stack.clear();
@@ -47,9 +56,11 @@ auto Sdf_glsl_emitter::emit(const Sdf_function& root) -> Sdf_glsl_program
     const std::string root_name = emit_child(root);
 
     Sdf_glsl_program program;
+    program.function_source = m_function_source;
+    program.function_source += "vec2 sdf_map" + m_options.name_suffix + "(vec3 p)\n{\n    return " + root_name + "(p);\n}\n";
     program.source = m_library_source;
-    program.source += m_function_source;
-    program.source += "vec2 sdf_map(vec3 p)\n{\n    return " + root_name + "(p);\n}\n";
+    program.source += program.function_source;
+    program.library_functions = m_library_functions;
     program.source_hash     = sdf_glsl_hash(program.source);
     program.parameter_slots = m_slots;
     program.over_capacity   = (m_slots.size() > sdf_glsl_parameter_capacity);
@@ -83,7 +94,7 @@ auto Sdf_glsl_emitter::emit_child(const Sdf_function& child) -> std::string
     ERHE_VERIFY(!body.empty()); // emit_glsl() must call set_body()
 
     // Named in post order, so the source depends on the topology only.
-    const std::string name = "sdf_node_" + std::to_string(m_function_names.size());
+    const std::string name = "sdf_node_" + std::to_string(m_function_names.size()) + m_options.name_suffix;
     m_function_source += "vec2 " + name + "(vec3 p)\n{\n" + body + "}\n\n";
     m_function_names.emplace(&child, name);
     return name;
@@ -98,19 +109,21 @@ void Sdf_glsl_emitter::set_unsupported(const std::string_view reason)
 
 void Sdf_glsl_emitter::add_library_function(const std::string_view name, const std::string_view source)
 {
-    if (std::find(m_library_names.begin(), m_library_names.end(), name) != m_library_names.end()) {
-        return;
+    for (const Sdf_glsl_library_function& function : m_library_functions) {
+        if (function.name == name) {
+            return;
+        }
     }
-    m_library_names.emplace_back(name);
+    m_library_functions.push_back(Sdf_glsl_library_function{.name = std::string{name}, .source = std::string{source}});
     m_library_source += source;
     m_library_source += "\n";
 }
 
 auto Sdf_glsl_emitter::find_library_function(const std::string_view name_prefix) const -> std::string_view
 {
-    for (const std::string& name : m_library_names) {
-        if (name.starts_with(name_prefix)) {
-            return name;
+    for (const Sdf_glsl_library_function& function : m_library_functions) {
+        if (function.name.starts_with(name_prefix)) {
+            return function.name;
         }
     }
     return {};
@@ -123,9 +136,7 @@ auto Sdf_glsl_emitter::get_slot_expression(
 ) const -> std::string
 {
     static constexpr std::string_view components = "xyzw";
-    return
-        std::string{c_sdf_glsl_parameter_block} + "." + c_sdf_glsl_parameter_member +
-        "[" + std::to_string(slot) + "]." + std::string{components.substr(component, component_count)};
+    return m_options.slot_array + "[" + std::to_string(slot) + "]." + std::string{components.substr(component, component_count)};
 }
 
 auto Sdf_glsl_emitter::add_float_parameter(const float value) -> std::string
@@ -157,7 +168,7 @@ auto Sdf_glsl_emitter::add_int_parameter(const int value) -> std::string
 auto Sdf_glsl_emitter::add_vec4_array_parameter(const std::span<const glm::vec4> values, const std::size_t capacity) -> Sdf_glsl_array_parameter
 {
     ERHE_VERIFY(values.size() <= capacity);
-    const Sdf_glsl_array_parameter array{.first_slot = m_slots.size(), .capacity = capacity};
+    const Sdf_glsl_array_parameter array{.first_slot = m_slots.size(), .capacity = capacity, .slot_array = m_options.slot_array};
     m_slots.insert(m_slots.end(), values.begin(), values.end());
     m_slots.resize(array.first_slot + capacity, glm::vec4{0.0f});
     return array;
@@ -165,9 +176,7 @@ auto Sdf_glsl_emitter::add_vec4_array_parameter(const std::span<const glm::vec4>
 
 auto Sdf_glsl_array_parameter::get_element(const std::string_view index) const -> std::string
 {
-    return
-        std::string{c_sdf_glsl_parameter_block} + "." + c_sdf_glsl_parameter_member +
-        "[" + std::to_string(first_slot) + " + (" + std::string{index} + ")]";
+    return slot_array + "[" + std::to_string(first_slot) + " + (" + std::string{index} + ")]";
 }
 
 auto Sdf_glsl_emitter::add_buffer_data(std::shared_ptr<const Sdf_glsl_buffer_data> data) -> std::string

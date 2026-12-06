@@ -433,3 +433,80 @@ TEST(Sdf_glsl_emit, buffer_reserved_prefixes_not_used_by_descriptors)
         }
     }
 }
+
+TEST(Sdf_glsl_emit, options_default_names)
+{
+    const Function_ptr     sphere    = make("sdf3d_sphere", {}, {});
+    const Function_ptr     translate = make("sdf3d_translate", {sphere}, {{"x", float_value(0.5f)}});
+    Sdf_glsl_emitter       emitter;
+    const Sdf_glsl_program defaulted = emitter.emit(*translate);
+    const Sdf_glsl_program explicit_defaults = emitter.emit(*translate, erhe::sdf::Sdf_glsl_emit_options{});
+    EXPECT_EQ(defaulted.source, explicit_defaults.source);
+    EXPECT_EQ(
+        defaulted.source,
+        "vec2 sdf_node_0(vec3 p)\n{\n    return vec2(length(p) - sdf_parameters.slots[0].x, 0.0);\n}\n\n"
+        "vec2 sdf_node_1(vec3 p)\n{\n    return sdf_node_0(p - sdf_parameters.slots[1].xyz);\n}\n\n"
+        "vec2 sdf_map(vec3 p)\n{\n    return sdf_node_1(p);\n}\n"
+    );
+    EXPECT_EQ(defaulted.function_source, defaulted.source); // no library function
+    EXPECT_TRUE(defaulted.library_functions.empty());
+}
+
+TEST(Sdf_glsl_emit, options_suffix_and_slot_array)
+{
+    const Function_ptr box   = make("sdf3d_box", {}, {});
+    const Function_ptr unite = make("sdf3d_boolean", {box, make("sdf3d_translate", {make("sdf3d_sphere", {}, {})}, {})}, {});
+
+    const Sdf_glsl_program plain = emit(*unite);
+    Sdf_glsl_emitter       emitter;
+    const Sdf_glsl_program named = emitter.emit(*unite, erhe::sdf::Sdf_glsl_emit_options{.name_suffix = "_a7", .slot_array = "params.slots_a7"});
+
+    EXPECT_EQ(count_occurrences(named.source, "vec2 sdf_map_a7(vec3 p)"), 1u) << named.source;
+    EXPECT_EQ(count_occurrences(named.source, "sdf_map("), 0u);
+    EXPECT_EQ(count_occurrences(named.source, "vec2 sdf_node_"), 4u);
+    EXPECT_EQ(count_occurrences(named.source, "vec2 sdf_node_"), count_occurrences(named.source, "_a7(vec3 p)") - 1u); // and sdf_map_a7
+    EXPECT_EQ(count_occurrences(named.source, "sdf_parameters"), 0u);
+    EXPECT_EQ(count_occurrences(named.source, "params.slots_a7["), count_occurrences(plain.source, "sdf_parameters.slots["));
+    EXPECT_EQ(named.parameter_slots, plain.parameter_slots);
+
+    // The library functions keep their names and text; the source is them, then function_source.
+    ASSERT_EQ(named.library_functions.size(), plain.library_functions.size());
+    std::string library_text;
+    for (std::size_t i = 0, end = named.library_functions.size(); i < end; ++i) {
+        EXPECT_EQ(named.library_functions[i].name,   plain.library_functions[i].name);
+        EXPECT_EQ(named.library_functions[i].source, plain.library_functions[i].source);
+        library_text += named.library_functions[i].source + "\n";
+    }
+    EXPECT_FALSE(named.library_functions.empty());
+    EXPECT_EQ(named.source, library_text + named.function_source);
+    EXPECT_EQ(named.function_source.find("float box3d("), std::string::npos);
+
+    // The emitter does not keep the options of an earlier emission.
+    EXPECT_EQ(emitter.emit(*unite).source, plain.source);
+}
+
+TEST(Sdf_glsl_emit, options_slot_array_reaches_array_parameter)
+{
+    const std::vector<glm::vec2> triangle{{0.0f, 0.0f}, {1.0f, 0.0f}, {0.0f, 1.0f}};
+    Sdf_glsl_array_parameter     array;
+    const Function_ptr           polyline = std::make_shared<Test_polyline_function>(triangle, array);
+    Sdf_glsl_emitter             emitter;
+    const Sdf_glsl_program       program = emitter.emit(*polyline, erhe::sdf::Sdf_glsl_emit_options{.name_suffix = "", .slot_array = "params.s"});
+    EXPECT_EQ(array.get_element("i / 2"), "params.s[1 + (i / 2)]");
+    EXPECT_EQ(count_occurrences(program.source, "params.s[1 + (i / 2)]"), 1u) << program.source;
+    EXPECT_EQ(count_occurrences(program.source, "sdf_parameters"), 0u);
+}
+
+TEST(Sdf_glsl_emit, options_two_functions_in_one_source)
+{
+    // Two functions with different suffixes define no name twice, apart from the shared library functions.
+    const Function_ptr     a = make("sdf3d_boolean", {make("sdf3d_box", {}, {}), make("sdf3d_sphere", {}, {})}, {});
+    const Function_ptr     b = make("sdf3d_translate", {make("sdf3d_box", {}, {})}, {});
+    Sdf_glsl_emitter       emitter;
+    const Sdf_glsl_program program_a = emitter.emit(*a, erhe::sdf::Sdf_glsl_emit_options{.name_suffix = "_0", .slot_array = "slots_0"});
+    const Sdf_glsl_program program_b = emitter.emit(*b, erhe::sdf::Sdf_glsl_emit_options{.name_suffix = "_1", .slot_array = "slots_1"});
+    const std::string      combined  = program_a.function_source + program_b.function_source;
+    for (const std::string_view name : {"vec2 sdf_node_0_0(", "vec2 sdf_node_0_1(", "vec2 sdf_map_0(", "vec2 sdf_map_1("}) {
+        EXPECT_EQ(count_occurrences(combined, name), 1u) << name << "\n" << combined;
+    }
+}

@@ -62,6 +62,11 @@ the editor's node graph bridges to this library.
 - `value_type_slot(type) -> int`, `is_link_compatible(from, to) -> bool`
 - `to_preview(expression, type) -> std::string`, `preview_function_glsl(type)`
   -- the vec4 a sink writes for a value of `type`
+- `Compose_node::set_vec4_array_uniform(name, values)` registers
+  `vec4 name[values.size()]` (`Uniform_kind::vec4_array_uniform`,
+  `Uniform::array_value`) when the node is composed. The name is used as
+  given, so a global can name it; the caller keeps it unique, and nodes that
+  use the same name share one uniform. A value edit changes no source.
 
 ## Substitution grammar (in descriptor template strings)
 - `$param` / `$(param)` -- float/color parameters become uniform references
