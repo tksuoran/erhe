@@ -1,5 +1,118 @@
 #pragma once
 
+#include <nlohmann/json.hpp>
+
+#include <cstddef>
+#include <functional>
+#include <string>
+#include <string_view>
+#include <vector>
+
 namespace editor {
+
+// Material Maker graph (.ptex) import: a pure JSON-to-JSON function with no editor state
+// (doc/plans/material_maker_import.md D1, D3, D4, D6, D7, D8).
+
+// Why a node was left out (D7).
+enum class Material_maker_left_out_reason : unsigned int
+{
+    unported,      // no erhe node type for it (and no type map row)
+    three_d,       // a 3D type ("3d")
+    engine,        // an engine node erhe has no counterpart for
+    website,       // a website:<id> node
+    inline_shader, // an inline shader_model node
+    switch_arity,  // a switch erhe cannot express
+    profile,       // a revolution or extrusion profile erhe cannot express
+    malformed      // the node's JSON is not a node
+};
+
+// Why a link was left out.
+enum class Material_maker_link_reason : unsigned int
+{
+    old_output,   // an output of an older version the newer erhe node lacks
+    dangling,     // an end names no node, or a port the node lacks
+    incompatible, // pin types no conversion node bridges
+    cycle,        // the link would close a cycle
+    duplicate,    // a second link into one input
+    malformed     // the connection's JSON is not a connection
+};
+
+[[nodiscard]] auto c_str(Material_maker_left_out_reason reason) -> const char*;
+[[nodiscard]] auto c_str(Material_maker_link_reason reason) -> const char*;
+
+class Material_maker_left_out_node
+{
+public:
+    std::string                    name;
+    std::string                    mm_type;
+    Material_maker_left_out_reason reason{Material_maker_left_out_reason::unported};
+    std::string                    detail;
+    std::vector<std::string>       lost_inputs; // "<node>:<port>" of imported nodes that lost an input
+};
+
+class Material_maker_approximate_node
+{
+public:
+    std::string name;
+    std::string mm_type;
+    std::string erhe_type;
+    std::string reason; // the type map row's one line
+};
+
+class Material_maker_left_out_link
+{
+public:
+    std::string                from;
+    int                        from_port{0};
+    std::string                to;
+    int                        to_port{0};
+    Material_maker_link_reason reason{Material_maker_link_reason::dangling};
+    std::string                detail;
+};
+
+class Material_maker_note
+{
+public:
+    std::string node; // empty for the graph
+    std::string text;
+};
+
+class Material_maker_import_report
+{
+public:
+    std::vector<Material_maker_left_out_node>    left_out;
+    std::vector<Material_maker_approximate_node> approximate;
+    std::vector<Material_maker_left_out_link>    left_out_links;
+    std::vector<Material_maker_note>             notes;
+    std::size_t                                  source_node_count{0};
+    std::size_t                                  source_link_count{0};
+    std::size_t                                  node_count       {0}; // erhe nodes written, inserted ones included
+    std::size_t                                  link_count       {0}; // erhe links written
+
+    [[nodiscard]] auto is_complete() const -> bool; // no node and no link left out
+    [[nodiscard]] auto to_json    () const -> nlohmann::json;
+};
+
+class Material_maker_import_options
+{
+public:
+    std::string name; // the material_output node's name; empty keeps erhe's default
+    // The asset JSON of a texture library group by type name, or nullptr. Unset: no library groups.
+    std::function<const nlohmann::json*(std::string_view name)> find_library_group;
+};
+
+class Material_maker_import_result
+{
+public:
+    std::string                  error;          // non-empty: the file was refused and nothing was imported
+    nlohmann::json               texture_graph;  // erhe texture graph JSON, version 1 (graph_texture_serialization.hpp)
+    nlohmann::json               geometry_graph; // null: the 3D SDF bridge (B4) is not imported yet
+    Material_maker_import_report report;
+};
+
+[[nodiscard]] auto import_material_maker_graph(const nlohmann::json& ptex, const Material_maker_import_options& options) -> Material_maker_import_result;
+
+// Parses .ptex text, which Godot's JSON lets carry a comma before a closing bracket, then imports it.
+[[nodiscard]] auto import_material_maker_graph_text(std::string_view ptex_text, const Material_maker_import_options& options) -> Material_maker_import_result;
 
 } // namespace editor

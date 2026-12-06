@@ -425,7 +425,6 @@ above (generated descriptor and table text is not counted).
 | Unit | Content | Size | Coder | Needs |
 |---|---|---|---|---|
 | M3 | The rest of M1 - M2: a float value map and a one-to-many parameter map in the type map (`warp_dilation` enum `mode` to the float `angle`; `weave` `width` to `width_x` and `width_y`); `texture_graph_node_verify.py` support for a group output that passes a group input through, and the `mwf_output` library group (`--group mwf_output --stem workflow`; its constants in `CONSTANT_BY_DEFINITION`) | S | `sonnet` | M2 |
-| I2 | D1, D3, D4 (`buffer`, `reroute`, the dropped nodes), D6, D7, the row fields of D8 applied, for a graph without inline graphs; fixtures written by the coder under `src/editor/texture_graph/test/fixtures/`; `Material_maker_import.*` | L | `opus` | I1 |
 | I3 | D5, and of D4 `switch`, `iterate_buffer` and `portal`; the seed sum of D3; `Material_maker_import_structure.*` | M | `opus` | I2 |
 | I4 | D10, D11: the MCP tool, the undo entry, node positions, the menu item, the report window; `scripts/material_maker_import_verify.py` (groups `import`, `undo`, `roundtrip`, `render`) | M | `opus` | I3 |
 | I5 | D12 | S | `sonnet` | I4 |

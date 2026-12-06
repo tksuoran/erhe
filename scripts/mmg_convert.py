@@ -1157,6 +1157,8 @@ INNER_TYPES = {
                                        reason="the color hashes the seed and the bounding box with rand3(vec2), the new node with rand3_4d"),
     # sdversica.mmg is sdvesica.mmg with only its "name" changed.
     "sdversica": Inner_map("sdvesica"),
+    # erhe's curve is the tone curve; curve.mmg is ported verbatim as bezier_curve.
+    "curve": Inner_map("bezier_curve"),
     # sdboolean.mmg: in1, in2, op; sdboolean_v.mmg: b, s1, op1 and "$op1 $s1($uv), b)" - the old in1 is s1 (slot 1), in2 is b (slot 0).
     "sdboolean": Inner_map("sdboolean_v", inputs={0: 1, 1: 0}, parameters={"op": "op1"}),
     # sdsmoothboolean.mmg: sdSmooth$op(in1, in2, k); sdsmoothboolean_v.mmg: sdSmooth$op1(s1, b, k1), the same functions.

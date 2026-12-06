@@ -1,0 +1,36 @@
+{
+	"connections": [
+		{ "from": "uniform", "from_port": 0, "to": "fill_to_uv", "to_port": 0 },
+		{ "from": "voronoi", "from_port": 2, "to": "blend", "to_port": 0 },
+		{ "from": "perlin", "from_port": 0, "to": "buffer", "to_port": 0 },
+		{ "from": "buffer", "from_port": 0, "to": "colorize", "to_port": 0 },
+		{ "from": "perlin", "from_port": 0, "to": "reroute_f", "to_port": 0 },
+		{ "from": "reroute_f", "from_port": 0, "to": "colorize2", "to_port": 0 },
+		{ "from": "voronoi", "from_port": 2, "to": "reroute_fill", "to_port": 0 },
+		{ "from": "reroute_fill", "from_port": 0, "to": "reroute_fill2", "to_port": 0 },
+		{ "from": "reroute_fill2", "from_port": 0, "to": "fill_to_uv2", "to_port": 0 },
+		{ "from": "sdcircle", "from_port": 0, "to": "colorize3", "to_port": 0 },
+		{ "from": "voronoi", "from_port": 2, "to": "big_buffer", "to_port": 0 }
+	],
+	"label": "Conversions fixture",
+	"name": "conversions",
+	"nodes": [
+		{ "name": "uniform", "type": "uniform", "node_position": { "x": 0, "y": 0 }, "parameters": {} },
+		{ "name": "fill_to_uv", "type": "fill_to_uv", "node_position": { "x": 200, "y": 0 }, "parameters": { "mode": 1 } },
+		{ "name": "voronoi", "type": "voronoi2", "node_position": { "x": 0, "y": 100 }, "parameters": {} },
+		{ "name": "blend", "type": "blend2", "node_position": { "x": 200, "y": 100 }, "parameters": {} },
+		{ "name": "perlin", "type": "perlin", "node_position": { "x": 0, "y": 200 }, "parameters": {} },
+		{ "name": "buffer", "type": "buffer", "node_position": { "x": 200, "y": 200 }, "version": 1, "parameters": { "size": 12, "f32": true, "filter": false } },
+		{ "name": "big_buffer", "type": "buffer", "node_position": { "x": 200, "y": 300 }, "version": 2, "parameters": { "size": 10 } },
+		{ "name": "colorize", "type": "colorize", "node_position": { "x": 400, "y": 200 }, "parameters": {} },
+		{ "name": "reroute_f", "type": "reroute", "node_position": { "x": 200, "y": 400 }, "parameters": {} },
+		{ "name": "colorize2", "type": "colorize", "node_position": { "x": 400, "y": 400 }, "parameters": {} },
+		{ "name": "reroute_fill", "type": "reroute", "node_position": { "x": 200, "y": 500 }, "parameters": {} },
+		{ "name": "reroute_fill2", "type": "reroute", "node_position": { "x": 300, "y": 500 }, "parameters": {} },
+		{ "name": "fill_to_uv2", "type": "fill_to_uv2", "node_position": { "x": 400, "y": 500 }, "parameters": {} },
+		{ "name": "sdcircle", "type": "sdcircle", "node_position": { "x": 0, "y": 600 }, "parameters": {} },
+		{ "name": "colorize3", "type": "colorize", "node_position": { "x": 200, "y": 600 }, "parameters": {} }
+	],
+	"parameters": {},
+	"type": "graph"
+}

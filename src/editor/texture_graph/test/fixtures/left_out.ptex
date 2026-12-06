@@ -1,0 +1,36 @@
+{
+	"connections": [
+		{ "from": "website_node", "from_port": 0, "to": "colorize", "to_port": 0 },
+		{ "from": "sdf", "from_port": 0, "to": "raymarching", "to_port": 0 },
+		{ "from": "raymarching", "from_port": 0, "to": "colorize2", "to_port": 0 },
+		{ "from": "inline_shader", "from_port": 0, "to": "Material", "to_port": 0 },
+		{ "from": "image", "from_port": 0, "to": "Material", "to_port": 3 },
+		{ "from": "unknown", "from_port": 0, "to": "Material", "to_port": 1 },
+		{ "from": "voronoi_old", "from_port": 2, "to": "Unlit", "to_port": 0 },
+		{ "from": "voronoi_old", "from_port": 3, "to": "fill_to_uv", "to_port": 0 },
+		{ "from": "fbm2", "from_port": 0, "to": "mix", "to_port": 0 },
+		{ "from": "inline_graph", "from_port": 0, "to": "Material", "to_port": 4 }
+	],
+	"label": "Left out fixture",
+	"name": "left_out",
+	"nodes": [
+		{ "name": "Material", "type": "material", "node_position": { "x": 400, "y": 0 }, "parameters": {} },
+		{ "name": "Unlit", "type": "material_unlit", "node_position": { "x": 400, "y": 300 }, "parameters": { "blend": 1 } },
+		{ "name": "website_node", "type": "website:12345", "node_position": { "x": 0, "y": 0 }, "parameters": {} },
+		{ "name": "colorize", "type": "colorize", "node_position": { "x": 200, "y": 0 }, "parameters": {} },
+		{ "name": "sdf", "type": "sdf3d_sphere", "node_position": { "x": 0, "y": 100 }, "parameters": { "r": 0.4 } },
+		{ "name": "raymarching", "type": "raymarching", "node_position": { "x": 100, "y": 100 }, "parameters": {} },
+		{ "name": "colorize2", "type": "colorize", "node_position": { "x": 200, "y": 100 }, "parameters": {} },
+		{ "name": "inline_shader", "type": "shader", "node_position": { "x": 0, "y": 200 },
+		  "shader_model": { "code": "", "global": "", "inputs": [], "instance": "", "name": "Inline", "outputs": [ { "rgb": "vec3($uv, 0.0)", "type": "rgb" } ], "parameters": [] } },
+		{ "name": "image", "type": "image", "node_position": { "x": 0, "y": 250 }, "parameters": { "image": "C:/somewhere/file.png" } },
+		{ "name": "unknown", "type": "no_such_node_type", "node_position": { "x": 0, "y": 300 }, "parameters": {} },
+		{ "name": "voronoi_old", "type": "voronoi", "node_position": { "x": 0, "y": 400 }, "parameters": {} },
+		{ "name": "fill_to_uv", "type": "fill_to_uv", "node_position": { "x": 200, "y": 400 }, "parameters": {} },
+		{ "name": "fbm2", "type": "fbm2", "node_position": { "x": 0, "y": 500 }, "parameters": { "noise": 3 } },
+		{ "name": "mix", "type": "blend2", "generic_size": 2, "node_position": { "x": 200, "y": 500 }, "parameters": {} },
+		{ "name": "inline_graph", "type": "graph", "node_position": { "x": 0, "y": 600 }, "nodes": [], "connections": [], "parameters": {} }
+	],
+	"parameters": {},
+	"type": "graph"
+}

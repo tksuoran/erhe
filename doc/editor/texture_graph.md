@@ -1325,6 +1325,28 @@ is generated from `REPLACEMENTS` and `INNER_TYPES` in `mmg_convert.py`:
 `--type-map` writes it and `--type-map --check` exits 1 when the committed
 file differs; neither needs a Material Maker checkout. A commit that changes
 either table runs `--type-map` in the same commit.
+### Material Maker import
+
+`import_material_maker_graph()` (`material_maker_import.{hpp,cpp}`) turns a
+`.ptex` into the version 1 graph JSON plus a report; it reads no editor
+state, and library groups arrive through
+`Material_maker_import_options::find_library_group`. The plan is
+`doc/plans/material_maker_import.md`.
+
+- A node maps through its type map row, else by identity onto the
+  descriptor or library group of the same name. Parameters convert by the
+  erhe parameter's kind; a `"$name"` value takes the remote's value. A
+  float or size is kept as Material Maker stored it, also outside erhe's
+  slider range; an enum value with no erhe counterpart keeps the default
+  and gets a note.
+- A `fill` link to or from an `f`, `rgb` or `rgba` pin gets `fill_to_rgba`
+  or `rgba_to_fill`. Material Maker's buffer becomes erhe's buffer: the
+  input pin follows the producer's type and the output is `rgba`. A
+  reroute that carries `fill` or `sdf2d` becomes a direct link.
+- The report lists left-out nodes (with the inputs they fed), left-out
+  links (cycle, duplicate input, dangling end, old output, incompatible
+  pins), the approximate type map rows used, and notes.
+
 ---
 
 ## Verification Strategy

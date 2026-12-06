@@ -302,6 +302,12 @@ constexpr Material_maker_type_row k_rows[] = {
         .reason = "its inner fbm2 nodes are fbm4 (per-octave seeds), and one inner fbm offset is 0.01 instead of 0",
     },
     {
+        .mm_type = "curve",
+        .erhe_type = "bezier_curve",
+        .graph = Material_maker_graph::texture,
+        .fidelity = Material_maker_fidelity::exact,
+    },
+    {
         .mm_type = "custom_uv",
         .erhe_type = "custom_uv2",
         .graph = Material_maker_graph::texture,

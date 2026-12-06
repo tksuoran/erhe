@@ -2,7 +2,9 @@ set(_target "editor_texture_graph_tests")
 add_executable(${_target}
     main.cpp
     test_material_maker_placeholder.cpp
+    test_material_maker_import.cpp
     test_material_maker_type_map.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../material_maker_import.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../material_maker_type_map.cpp
     # The editor sources under test are compiled directly into the test executable (the editor is an executable, not a library).
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/texture_node_descriptors.cpp
@@ -49,7 +51,10 @@ target_link_libraries(${_target}
         nlohmann_json::nlohmann_json
 )
 
-target_compile_definitions(${_target} PRIVATE "ERHE_TEXTURE_LIBRARY_DIR=\"${CMAKE_SOURCE_DIR}/res/editor/texture_graph/library\"")
+target_compile_definitions(${_target} PRIVATE
+    "ERHE_TEXTURE_LIBRARY_DIR=\"${CMAKE_SOURCE_DIR}/res/editor/texture_graph/library\""
+    "ERHE_TEXTURE_GRAPH_TEST_FIXTURES_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/fixtures\""
+)
 
 erhe_target_settings(${_target} "erhe/tests")
 
