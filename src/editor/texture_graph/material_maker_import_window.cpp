@@ -4,11 +4,14 @@
 #include "texture_graph/graph_texture_serialization.hpp"
 #include "texture_graph/texture_graph_window.hpp"
 #include "texture_graph/texture_group_library.hpp"
+#include "geometry_graph/graph_mesh.hpp"
+#include "geometry_graph/graph_mesh_serialization.hpp"
 #include "app_context.hpp"
 #include "app_message_bus.hpp"
 #include "app_scenes.hpp"
 #include "editor_log.hpp"
 #include "content_library/content_library.hpp"
+#include "operations/compound_operation.hpp"
 #include "operations/library_attach_operation.hpp"
 #include "operations/operation_stack.hpp"
 #include "scene/scene_root.hpp"
@@ -34,24 +37,23 @@ namespace {
 // D9's file limit, checked before the file is read.
 constexpr std::uintmax_t c_max_ptex_file_size = 16u * 1024u * 1024u;
 
-[[nodiscard]] auto has_graph_texture_named(const Content_library& library, const std::string& name) -> bool
+template <typename T>
+[[nodiscard]] auto make_unique_library_name(const Content_library& library, const std::string& base) -> std::string
 {
-    for (const std::shared_ptr<Graph_texture>& item : library.get_all<Graph_texture>()) {
-        if (item->get_name() == name) {
-            return true;
+    const auto taken = [&library](const std::string& name) {
+        for (const std::shared_ptr<T>& item : library.get_all<T>()) {
+            if (item->get_name() == name) {
+                return true;
+            }
         }
-    }
-    return false;
-}
-
-[[nodiscard]] auto make_unique_graph_texture_name(const Content_library& library, const std::string& base) -> std::string
-{
-    if (!has_graph_texture_named(library, base)) {
+        return false;
+    };
+    if (!taken(base)) {
         return base;
     }
     for (int i = 2; ; ++i) {
         std::string candidate = fmt::format("{} {}", base, i);
-        if (!has_graph_texture_named(library, candidate)) {
+        if (!taken(candidate)) {
             return candidate;
         }
     }
@@ -102,11 +104,12 @@ auto import_material_maker_file(
     }
 
     const std::string base_name = request.name.empty() ? erhe::file::to_string(request.path.stem()) : request.name;
-    const std::string name      = make_unique_graph_texture_name(*library, base_name.empty() ? std::string{"Material Maker"} : base_name);
+    const std::string name      = make_unique_library_name<Graph_texture>(*library, base_name.empty() ? std::string{"Material Maker"} : base_name);
 
     Material_maker_import_options options;
-    options.name        = name;
-    options.attribution = request.attribution;
+    options.name            = name;
+    options.attribution     = request.attribution;
+    options.graph_mesh_name = make_unique_library_name<Graph_mesh>(*library, fmt::format("{} SDF", name)); // D17
     options.find_library_group = [](const std::string_view type_name) -> const nlohmann::json* {
         const Texture_group_library_entry* entry = find_texture_group_library_entry(type_name);
         if (entry == nullptr) {
@@ -129,19 +132,38 @@ auto import_material_maker_file(
         log_graph_editor->error("Material Maker import: {}", outcome.error);
         return outcome;
     }
-    const std::shared_ptr<Operation> operation = make_resource_insert_operation(context, library, graph_texture, {});
+    // The 3D SDF nodes: a Graph Mesh the sdf_render nodes name, not placed in the scene (D17).
+    std::shared_ptr<Graph_mesh> graph_mesh;
+    if (!result.geometry_graph.is_null()) {
+        graph_mesh = std::make_shared<Graph_mesh>(options.graph_mesh_name);
+        if (!read_graph_mesh_graph(*graph_mesh, result.geometry_graph, context)) {
+            outcome.error = fmt::format("the geometry graph imported from '{}' did not load (logged above)", path_string);
+            log_graph_editor->error("Material Maker import: {}", outcome.error);
+            return outcome;
+        }
+    }
+    // One undo entry adds both assets (D11); the Graph Mesh first, so the texture's first evaluation finds it.
+    Compound_operation::Parameters compound{};
+    if (graph_mesh) {
+        compound.operations.push_back(make_resource_insert_operation(context, library, graph_mesh, {}));
+    }
+    compound.operations.push_back(make_resource_insert_operation(context, library, graph_texture, {}));
+    const std::shared_ptr<Operation> operation = (compound.operations.size() == 1)
+        ? compound.operations.front()
+        : std::static_pointer_cast<Operation>(std::make_shared<Compound_operation>(std::move(compound)));
     const Operation_outcome operation_outcome = context.operation_stack->execute_now(operation);
     if (operation_outcome == Operation_outcome::refused) {
-        outcome.error = fmt::format("adding the Graph Texture was refused: {}", operation->get_error());
+        outcome.error = fmt::format("adding the imported assets was refused: {}", operation->get_error());
         log_graph_editor->warn("Material Maker import: {}", outcome.error);
         return outcome;
     }
     outcome.graph_texture = graph_texture;
+    outcome.graph_mesh    = graph_mesh;
 
     log_graph_editor->info(
-        "Material Maker import '{}' -> '{}': {} erhe nodes and {} links from {} nodes and {} links; {} left out, {} links left out, {} approximate, {} notes",
-        path_string, name,
-        outcome.report.node_count, outcome.report.link_count,
+        "Material Maker import '{}' -> '{}'{}: {} erhe nodes and {} links ({} and {} in the geometry graph) from {} nodes and {} links; {} left out, {} links left out, {} approximate, {} notes",
+        path_string, name, graph_mesh ? fmt::format(" and '{}'", graph_mesh->get_name()) : std::string{},
+        outcome.report.node_count, outcome.report.link_count, outcome.report.geometry_node_count, outcome.report.geometry_link_count,
         outcome.report.source_node_count, outcome.report.source_link_count,
         outcome.report.left_out.size(), outcome.report.left_out_links.size(),
         outcome.report.approximate.size(), outcome.report.notes.size()
@@ -220,6 +242,7 @@ void Material_maker_import_window::on_file_chosen(const Material_maker_file_chos
     m_has_report = true;
     m_path       = erhe::file::to_string(message.path);
     m_graph_name.clear();
+    m_graph_mesh_name.clear();
     m_error.clear();
     m_report = Material_maker_import_report{};
 
@@ -235,6 +258,9 @@ void Material_maker_import_window::on_file_chosen(const Material_maker_file_chos
         m_report = std::move(outcome.report);
         if (outcome.graph_texture) {
             m_graph_name = outcome.graph_texture->get_name();
+        }
+        if (outcome.graph_mesh) {
+            m_graph_mesh_name = outcome.graph_mesh->get_name();
         }
     }
     show_window();
@@ -252,6 +278,9 @@ void Material_maker_import_window::imgui()
         return;
     }
     ImGui::Text("Graph Texture: %s", m_graph_name.c_str());
+    if (!m_graph_mesh_name.empty()) {
+        ImGui::Text("Graph Mesh (3D SDF nodes): %s, nodes: %zu, links: %zu", m_graph_mesh_name.c_str(), m_report.geometry_node_count, m_report.geometry_link_count);
+    }
     ImGui::Text("%s", m_report.is_complete() ? "Complete" : "Partial");
     ImGui::Text(
         "erhe nodes: %zu, links: %zu   Material Maker nodes: %zu, links: %zu",

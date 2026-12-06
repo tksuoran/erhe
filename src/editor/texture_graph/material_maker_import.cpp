@@ -4,6 +4,7 @@
 #include "texture_graph/embedded_descriptor.hpp"
 #include "texture_graph/nodes/texture_node_descriptors.hpp"
 
+#include "erhe_sdf/sdf_descriptor.hpp"
 #include "erhe_texgen/node_descriptor.hpp"
 #include "erhe_texgen/value_type.hpp"
 
@@ -18,6 +19,8 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
+#include <span>
 #include <utility>
 
 namespace editor {
@@ -71,6 +74,8 @@ auto Material_maker_import_report::to_json() const -> nlohmann::json
     root["source_link_count"] = source_link_count;
     root["node_count"]        = node_count;
     root["link_count"]        = link_count;
+    root["geometry_node_count"] = geometry_node_count;
+    root["geometry_link_count"] = geometry_link_count;
     nlohmann::json left_out_json = nlohmann::json::array();
     for (const Material_maker_left_out_node& node : left_out) {
         left_out_json.push_back({
@@ -165,7 +170,74 @@ constexpr const char* c_silently_dropped_types[] = { "comment", "comment_line", 
 constexpr const char* c_engine_types[] = {
     "material_export", "image", "text", "meshmap", "sdf", "webcam"
 };
-constexpr const char* c_three_d_types[] = { "raymarching", "raymarching_preview", "variations_sdf3dc", "material_raymarching" };
+constexpr const char* c_three_d_types[] = { "raymarching_preview", "variations_sdf3dc", "material_raymarching" };
+
+// The 2D profiles a revolution or extrusion takes (D18): the texture node, its erhe::sdf copy and the .mmg defaults.
+class Profile_type
+{
+public:
+    const char*                                  mm_type;
+    const char*                                  erhe_type;
+    std::span<const Material_maker_added_value>  defaults;
+};
+constexpr Material_maker_added_value c_sdcircle_defaults[] = { {.parameter = "cx", .value = 0.0}, {.parameter = "cy", .value = 0.0}, {.parameter = "r", .value = 0.5} };
+constexpr Material_maker_added_value c_sdbox_defaults[]    = { {.parameter = "cx", .value = 0.0}, {.parameter = "cy", .value = 0.0}, {.parameter = "h", .value = 1.0}, {.parameter = "w", .value = 0.5} };
+constexpr Material_maker_added_value c_sdngon_defaults[]   = { {.parameter = "cx", .value = 0.0}, {.parameter = "cy", .value = 0.0}, {.parameter = "n", .value = 3.0}, {.parameter = "r", .value = 0.5}, {.parameter = "rot", .value = 0.0} };
+constexpr Profile_type c_profile_types[] = {
+    {.mm_type = "sdcircle", .erhe_type = "sdf2d_circle", .defaults = c_sdcircle_defaults},
+    {.mm_type = "sdbox",    .erhe_type = "sdf2d_box",    .defaults = c_sdbox_defaults},
+    {.mm_type = "sdngon",   .erhe_type = "sdf2d_ngon",   .defaults = c_sdngon_defaults}
+};
+
+[[nodiscard]] auto find_profile_type(const std::string& mm_type) -> const Profile_type*
+{
+    for (const Profile_type& profile : c_profile_types) {
+        if (mm_type == profile.mm_type) {
+            return &profile;
+        }
+    }
+    return nullptr;
+}
+
+// Generic ports of a geometry node of the .ptex (sdf3d_color_v) are bounded as the file is.
+constexpr int c_max_generic_size = 64;
+
+// sdf_render's color index table (doc/plans/material_maker_import.md R9).
+constexpr std::size_t c_color_index_count = 8;
+
+// An inline shader_model pin type the texture graph has no form for (D19).
+[[nodiscard]] auto has_3d_pin(const nlohmann::json& shader_model) -> bool
+{
+    if (!shader_model.is_object()) {
+        return false;
+    }
+    for (const char* key : {"inputs", "outputs"}) {
+        const nlohmann::json::const_iterator pins = shader_model.find(key);
+        if ((pins == shader_model.end()) || !pins->is_array()) {
+            continue;
+        }
+        for (const nlohmann::json& pin : *pins) {
+            const std::string type = material_maker_string(pin, "type", "");
+            if (type.starts_with("sdf3d") || type.starts_with("tex3d")) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+// erhe::sdf's int seed from Material Maker's seed (a fraction, or a position hash): the hash differs anyway (D17).
+[[nodiscard]] auto geometry_seed(const nlohmann::json& node) -> int
+{
+    const double seed = std::abs(material_maker_own_seed(node));
+    if (!std::isfinite(seed)) {
+        return 0;
+    }
+    const double clamped  = std::min(seed, 1.0e15);
+    const double whole    = std::floor(clamped);
+    const double fraction = clamped - whole;
+    return (static_cast<int>(std::fmod(whole, 65536.0)) ^ static_cast<int>(fraction * 65536.0)) & 0xffff;
+}
 
 template <std::size_t N>
 [[nodiscard]] auto is_one_of(const std::string& value, const char* const (&list)[N]) -> bool
@@ -646,7 +718,9 @@ enum class Mm_node_kind : unsigned int
     buffer,
     reroute,
     switch_node, // one erhe switch per output
-    iterate      // an iterate_begin / iterate_end zone
+    iterate,     // an iterate_begin / iterate_end zone
+    geometry,    // a 3D SDF node of the geometry graph (D17)
+    profile      // a 2D profile that feeds only revolutions and extrusions: in the geometry graph only (D18)
 };
 
 // Where a Material Maker port lands.
@@ -658,7 +732,8 @@ enum class Port_status : unsigned int
     no_channel,   // a material input erhe's material_output has no pin for
     unlinked,     // a bypassed reroute with nothing linked into it
     left_out,     // a bypassed reroute fed by a left-out node
-    no_switch     // a switch output erhe's switch cannot carry (fill, sdf2d)
+    no_switch,    // a switch output erhe's switch cannot carry (fill, sdf2d)
+    geometry      // an output of a node of the geometry graph
 };
 
 class Port_end
@@ -695,6 +770,29 @@ public:
     int                            switch_choices{0};
     std::vector<std::optional<std::size_t>> switch_nodes; // the erhe switch of each output; nullopt: left out
     std::size_t                    iterate_begin {0};     // erhe_index is the zone's iterate_end
+    int                            geometry_ports{1};     // sdf3d_color_v: one sdf3d_color per generic port
+    std::vector<std::size_t>       geometry_nodes;        // Geo_node indices; raymarching: its sdf_function_output
+    bool                           sdf_render    {false}; // raymarching: sdf_render here, sdf_function_output there
+};
+
+class Geo_node
+{
+public:
+    std::string    type;
+    nlohmann::json parameters = nlohmann::json::object();
+    double         x{0.0};
+    double         y{0.0};
+    std::size_t    function_inputs{0}; // the function pins come first (Sdf_function_node)
+};
+
+// A geometry node's map from Material Maker: a type map row, or a profile type.
+class Geometry_map
+{
+public:
+    std::string_view                                 erhe_type;
+    std::span<const Material_maker_parameter_rename> renames {};
+    std::span<const Material_maker_added_value>      added   {};
+    std::span<const Material_maker_added_value>      defaults{};
 };
 
 class Out_node
@@ -740,8 +838,11 @@ class Importer
 {
 public:
     Importer(const nlohmann::json& root, const Material_maker_import_options& options)
-        : m_root   {root}
-        , m_options{options}
+        : m_root           {root}
+        , m_options        {options}
+        , m_graph_mesh_name{
+            !options.graph_mesh_name.empty() ? options.graph_mesh_name : fmt::format("{} SDF", options.name.empty() ? std::string{"Material Maker"} : options.name)
+        }
     {
     }
 
@@ -768,12 +869,18 @@ public:
             return std::move(m_result);
         }
         m_flat = flatten_material_maker_graph(m_root, report());
+        find_geometry_only_profiles();
         read_nodes();
         read_connections();
+        decide_profiles();
+        assign_color_ids();
+        convert_geometry_nodes();
         convert_switches();
         decide_reroutes();
         convert_links();
+        convert_geometry_links();
         write_graph();
+        write_geometry_graph();
         return std::move(m_result);
     }
 
@@ -899,6 +1006,10 @@ private:
     {
         const nlohmann::json& json = *node.json;
         if (json.contains("shader_model")) {
+            if (has_3d_pin(json["shader_model"])) {
+                leave_out(node, Material_maker_left_out_reason::three_d, "inline shader node with a 3D pin type");
+                return;
+            }
             const bool material = json["shader_model"].is_object() && json["shader_model"].contains("preview_shader");
             if (material) {
                 leave_out(node, Material_maker_left_out_reason::inline_shader, "inline material node");
@@ -922,6 +1033,18 @@ private:
         }
         if (node.mm_type.starts_with("website:")) {
             leave_out(node, Material_maker_left_out_reason::website, "a node shared on the Material Maker site");
+            return;
+        }
+        if (node.mm_type == "raymarching") {
+            convert_raymarching(node);
+            return;
+        }
+        if (const Material_maker_type_row* row = find_material_maker_type_row(node.mm_type); (row != nullptr) && (row->graph == Material_maker_graph::geometry)) {
+            classify_geometry(node, *row);
+            return;
+        }
+        if (m_geometry_only_profiles.contains(node.name) && (find_profile_type(node.mm_type) != nullptr)) {
+            node.kind = Mm_node_kind::profile;
             return;
         }
         if (node.mm_type.starts_with("sdf3d_") || node.mm_type.starts_with("tex3d_") || is_one_of(node.mm_type, c_three_d_types)) {
@@ -953,6 +1076,542 @@ private:
             return;
         }
         convert_typed(node);
+    }
+
+    // --- The geometry graph (D17 - D19) ---
+
+    [[nodiscard]] static auto is_profile_consumer(const std::string_view erhe_type) -> bool
+    {
+        return (erhe_type == "sdf3d_revolution") || (erhe_type == "sdf3d_extrusion");
+    }
+
+    [[nodiscard]] static auto is_generic_color(const Mm_node& node) -> bool
+    {
+        return node.mm_type == "sdf3d_color_v";
+    }
+
+    [[nodiscard]] static auto is_color_node(const Mm_node& node) -> bool
+    {
+        return (node.kind == Mm_node_kind::geometry) && (node.row->erhe_type == "sdf3d_color");
+    }
+
+    // D18: a profile whose every link goes into a revolution or extrusion is in the geometry graph only.
+    void find_geometry_only_profiles()
+    {
+        std::map<std::string, std::string> types; // flat node name -> Material Maker type
+        for (const Material_maker_flat_node& flat_node : m_flat.nodes) {
+            types.emplace(flat_node.name, material_maker_string(flat_node.json, "type", ""));
+        }
+        std::set<std::string> profile_consumers;
+        std::set<std::string> other_consumers;
+        for (const Material_maker_connection& connection : m_flat.connections) {
+            const std::map<std::string, std::string>::const_iterator from = types.find(connection.from);
+            if ((from == types.end()) || (find_profile_type(from->second) == nullptr)) {
+                continue;
+            }
+            const std::map<std::string, std::string>::const_iterator to = types.find(connection.to);
+            const Material_maker_type_row* row = (to != types.end()) ? find_material_maker_type_row(to->second) : nullptr;
+            const bool takes_profile =
+                (row != nullptr) && (row->graph == Material_maker_graph::geometry) && is_profile_consumer(row->erhe_type) &&
+                (connection.from_port == 0) && (connection.to_port == 0);
+            (takes_profile ? profile_consumers : other_consumers).insert(connection.from);
+        }
+        for (const std::string& name : profile_consumers) {
+            if (!other_consumers.contains(name)) {
+                m_geometry_only_profiles.insert(name);
+            }
+        }
+    }
+
+    // raymarching is sdf_render in the texture graph and an sdf_function_output named after it in the geometry graph.
+    void convert_raymarching(Mm_node& node)
+    {
+        const nlohmann::json& json = *node.json;
+        node.kind       = Mm_node_kind::typed;
+        node.sdf_render = true;
+        node.erhe_index = add_out_node("sdf_render", json, 0.0);
+        Out_node& out = m_out_nodes[node.erhe_index];
+        out.outputs = {Value_type::grayscale, Value_type::rgb, Value_type::grayscale}; // height, normal, color index
+        out.parameters["graph_mesh"] = m_graph_mesh_name;
+        out.parameters["output"]     = node.name;
+        out.parameters["flip_v"]     = false; // R8: Material Maker's mapping
+        const std::size_t output = add_geo_node("sdf_function_output", json, 0.0, 1);
+        m_geo_nodes[output].parameters["name"] = node.name;
+        node.geometry_nodes.push_back(output);
+        m_sdf_renders.push_back(node.erhe_index);
+    }
+
+    void classify_geometry(Mm_node& node, const Material_maker_type_row& row)
+    {
+        const nlohmann::json& json = *node.json;
+        node.row = &row;
+        const double generic_size = material_maker_number(json, "generic_size", 1.0);
+        if (is_generic_color(node)) {
+            if ((generic_size < 1.0) || (generic_size > static_cast<double>(c_max_generic_size)) || (std::floor(generic_size) != generic_size)) {
+                leave_out(node, Material_maker_left_out_reason::malformed, fmt::format("generic_size {} is not a port count of 1 - {}", generic_size, c_max_generic_size));
+                return;
+            }
+            node.geometry_ports = static_cast<int>(generic_size);
+        } else if (generic_size != 1.0) {
+            leave_out(node, Material_maker_left_out_reason::unported, fmt::format("generic_size {} (erhe ports have arity 1)", generic_size));
+            return;
+        }
+        if (erhe::sdf::find_sdf_function_descriptor(row.erhe_type) == nullptr) {
+            leave_out(node, Material_maker_left_out_reason::unported, fmt::format("erhe::sdf has no descriptor '{}'", row.erhe_type));
+            return;
+        }
+        node.kind = Mm_node_kind::geometry;
+    }
+
+    class Producer
+    {
+    public:
+        std::size_t node{0};
+        int         port{0};
+    };
+
+    // The first producer upstream of a connection that is not a reroute; nullopt: dangling or unlinked.
+    [[nodiscard]] auto resolve_producer(const Material_maker_connection& connection) -> std::optional<Producer>
+    {
+        const std::optional<std::size_t> producer = find_mm_node_index(connection.from);
+        if (!producer.has_value()) {
+            return std::nullopt;
+        }
+        if (m_mm_nodes[producer.value()].kind != Mm_node_kind::reroute) {
+            return Producer{.node = producer.value(), .port = connection.from_port};
+        }
+        const Reroute_chain& chain = reroute_chain(producer.value());
+        if ((chain.end != Chain_end::node) || chain.nonzero_port || (connection.from_port != 0)) {
+            return std::nullopt;
+        }
+        return Producer{.node = chain.node, .port = chain.port};
+    }
+
+    // D18: a revolution or extrusion keeps a profile of c_profile_types; another profile leaves it out.
+    void decide_profiles()
+    {
+        for (Mm_node& node : m_mm_nodes) {
+            if ((node.kind != Mm_node_kind::geometry) || !is_profile_consumer(node.row->erhe_type)) {
+                continue;
+            }
+            const std::map<std::pair<std::string, int>, std::size_t>::const_iterator incoming = m_incoming.find(std::make_pair(node.name, 0));
+            if (incoming == m_incoming.end()) {
+                continue;
+            }
+            const std::optional<Producer> producer = resolve_producer(m_connections[incoming->second]);
+            if (!producer.has_value()) {
+                continue; // convert_geometry_links() reports a dangling link
+            }
+            const Mm_node& source = m_mm_nodes[producer->node];
+            const bool profile =
+                (producer->port == 0) && (find_profile_type(source.mm_type) != nullptr) &&
+                ((source.kind == Mm_node_kind::typed) || (source.kind == Mm_node_kind::profile));
+            if (!profile) {
+                leave_out(node, Material_maker_left_out_reason::profile, fmt::format("the profile is '{}' ({}); erhe takes sdcircle, sdbox or sdngon", source.name, source.mm_type));
+            }
+        }
+    }
+
+    [[nodiscard]] static auto color_key(const Mm_node& node, const int port) -> std::string
+    {
+        return is_generic_color(node) ? fmt::format("c{}", port + 1) : std::string{"c"};
+    }
+
+    // A color node's value at a port: its parameter, else the .mmg default 0; nullopt when it is not a number.
+    [[nodiscard]] static auto color_value(const Mm_node& node, const int port) -> std::optional<double>
+    {
+        const nlohmann::json parameters = node.json->value("parameters", nlohmann::json::object());
+        const std::string key = color_key(node, port);
+        if (!parameters.is_object() || !parameters.contains(key)) {
+            return 0.0;
+        }
+        return as_number(parameters[key]);
+    }
+
+    // R9: id 0 keeps the value 0 of an uncolored shape; the first 7 other distinct values, in ascending order, take
+    // ids 1 - 7. A further value shares the id of the nearest one (color_id()).
+    void assign_color_ids()
+    {
+        std::vector<double> others;
+        for (const Mm_node& node : m_mm_nodes) {
+            if (!is_color_node(node)) {
+                continue;
+            }
+            for (int port = 0; port < node.geometry_ports; ++port) {
+                const std::optional<double> value = color_value(node, port);
+                const bool new_value =
+                    value.has_value() && (value.value() != 0.0) && (std::find(others.begin(), others.end(), value.value()) == others.end());
+                if (new_value && (others.size() < (c_color_index_count - 1))) {
+                    others.push_back(value.value());
+                }
+            }
+        }
+        std::sort(others.begin(), others.end());
+        m_color_values.assign(1, 0.0);
+        m_color_values.insert(m_color_values.end(), others.begin(), others.end());
+        for (const std::size_t index : m_sdf_renders) {
+            for (std::size_t id = 0; id < m_color_values.size(); ++id) {
+                m_out_nodes[index].parameters[fmt::format("color_index_{}", id)] = static_cast<float>(m_color_values[id]);
+            }
+        }
+    }
+
+    // The id of a color value: its own, or the nearest value's (second: false).
+    [[nodiscard]] auto color_id(const double value) const -> std::pair<int, bool>
+    {
+        std::size_t nearest = 0;
+        for (std::size_t id = 0; id < m_color_values.size(); ++id) {
+            if (m_color_values[id] == value) {
+                return {static_cast<int>(id), true};
+            }
+            if (std::abs(m_color_values[id] - value) < std::abs(m_color_values[nearest] - value)) {
+                nearest = id;
+            }
+        }
+        return {static_cast<int>(nearest), false};
+    }
+
+    auto add_geo_node(const std::string_view type, const nlohmann::json& mm_node, const double y_offset, const std::size_t function_inputs) -> std::size_t
+    {
+        const nlohmann::json position = mm_node.value("node_position", nlohmann::json::object());
+        m_geo_nodes.push_back(Geo_node{
+            .type            = std::string{type},
+            .x               = material_maker_number(position, "x", 0.0),
+            .y               = material_maker_number(position, "y", 0.0) + y_offset,
+            .function_inputs = function_inputs
+        });
+        return m_geo_nodes.size() - 1;
+    }
+
+    void convert_geometry_nodes()
+    {
+        for (Mm_node& node : m_mm_nodes) {
+            if (node.kind != Mm_node_kind::geometry) {
+                continue;
+            }
+            const erhe::sdf::Sdf_function_descriptor& descriptor = *erhe::sdf::find_sdf_function_descriptor(node.row->erhe_type);
+            const Note_sink notes{.report = report(), .node = node.name, .mm_type = node.mm_type, .erhe_type = descriptor.name};
+            if (is_color_node(node)) {
+                convert_color(node, descriptor, notes);
+                continue;
+            }
+            const std::size_t index = add_geo_node(descriptor.name, *node.json, 0.0, descriptor.inputs.size());
+            node.geometry_nodes.push_back(index);
+            nlohmann::json parameters = nlohmann::json::object();
+            convert_geometry_parameters(
+                node,
+                Geometry_map{.erhe_type = node.row->erhe_type, .renames = node.row->parameters, .added = node.row->added, .defaults = node.row->defaults},
+                descriptor, notes, parameters
+            );
+            m_geo_nodes[index].parameters = std::move(parameters);
+            if (node.row->fidelity == Material_maker_fidelity::approximate) {
+                report().approximate.push_back(Material_maker_approximate_node{
+                    .name = node.name, .mm_type = node.mm_type, .erhe_type = descriptor.name, .reason = std::string{node.row->reason}
+                });
+            }
+        }
+    }
+
+    // sdf3d_color takes the R9 id of c; sdf3d_color_v is one sdf3d_color per generic port.
+    void convert_color(Mm_node& node, const erhe::sdf::Sdf_function_descriptor& descriptor, const Note_sink& notes)
+    {
+        const nlohmann::json parameters = node.json->value("parameters", nlohmann::json::object());
+        std::set<std::string> color_keys;
+        for (int port = 0; port < node.geometry_ports; ++port) {
+            const std::string key   = color_key(node, port);
+            const std::size_t index = add_geo_node(descriptor.name, *node.json, 80.0 * port, descriptor.inputs.size());
+            node.geometry_nodes.push_back(index);
+            color_keys.insert(key);
+            const std::optional<double> value = color_value(node, port);
+            if (!value.has_value()) {
+                notes.drop(key, fmt::format("parameter '{}' value {} is not a number; id 0 is kept", key, format_value(parameters.value(key, nlohmann::json{}))));
+                continue;
+            }
+            const auto [id, exact] = color_id(value.value());
+            m_geo_nodes[index].parameters["id"] = id;
+            if (!exact) {
+                notes.drop(key, fmt::format(
+                    "color index {} is beyond the {} values sdf_render's table holds; it shares id {} (value {})",
+                    value.value(), c_color_index_count, id, m_color_values[static_cast<std::size_t>(id)]
+                ));
+            }
+        }
+        if (!parameters.is_object()) {
+            return;
+        }
+        for (const auto& [key, value] : parameters.items()) {
+            if ((key != "seed") && !color_keys.contains(key)) {
+                notes.add(fmt::format("parameter '{}' is not a parameter of erhe's {}; dropped", key, descriptor.name));
+            }
+        }
+    }
+
+    void convert_geometry_parameters(
+        const Mm_node&                            node,
+        const Geometry_map&                       map,
+        const erhe::sdf::Sdf_function_descriptor& descriptor,
+        const Note_sink&                          notes,
+        nlohmann::json&                           out
+    )
+    {
+        nlohmann::json parameters = node.json->value("parameters", nlohmann::json::object());
+        if (!parameters.is_object()) {
+            notes.drop("parameters", "'parameters' is not an object; Material Maker's defaults are used");
+            parameters = nlohmann::json::object();
+        }
+        // erhe's defaults are not the .mmg's: a parameter the node does not store takes the .mmg value.
+        for (const Material_maker_added_value& entry : map.defaults) {
+            const std::string key{entry.parameter};
+            if (!parameters.contains(key)) {
+                parameters[key] = entry.value;
+            }
+        }
+        std::vector<std::string> targets;
+        for (const auto& [mm_key, value] : parameters.items()) {
+            if (mm_key == "seed") {
+                continue;
+            }
+            targets.clear();
+            bool dropped = false;
+            for (const Material_maker_parameter_rename& rename : map.renames) {
+                if (rename.from != mm_key) {
+                    continue;
+                }
+                if (rename.to.empty()) {
+                    dropped = true;
+                } else {
+                    targets.push_back(std::string{rename.to});
+                }
+            }
+            if (dropped) {
+                notes.add(fmt::format("parameter '{}' has no counterpart on erhe's {}; dropped", mm_key, descriptor.name));
+                continue;
+            }
+            if (targets.empty()) {
+                targets.push_back(mm_key);
+            }
+            for (const std::string& target : targets) {
+                convert_sdf_value(descriptor, mm_key, target, value, notes, out);
+            }
+        }
+        for (const Material_maker_added_value& entry : map.added) {
+            const std::string key{entry.parameter};
+            convert_sdf_value(descriptor, key, key, nlohmann::json(entry.value), notes, out);
+        }
+        if (descriptor.find_parameter("seed").has_value()) {
+            out["seed"] = geometry_seed(*node.json);
+        }
+    }
+
+    // The value in the JSON form of Sdf_function_node::write_parameters(); erhe clamps a loaded value into the
+    // descriptor's range, so a value outside it is reported.
+    static void convert_sdf_value(
+        const erhe::sdf::Sdf_function_descriptor& descriptor,
+        const std::string&                        mm_key,
+        const std::string&                        erhe_key,
+        const nlohmann::json&                     value,
+        const Note_sink&                          notes,
+        nlohmann::json&                           out
+    )
+    {
+        using erhe::sdf::Sdf_parameter_type;
+        const std::optional<std::size_t> index = descriptor.find_parameter(erhe_key);
+        if (!index.has_value()) {
+            notes.add(fmt::format("parameter '{}' is not a parameter of erhe's {}; dropped", mm_key, descriptor.name));
+            return;
+        }
+        const erhe::sdf::Sdf_parameter_descriptor& parameter = descriptor.parameters[index.value()];
+        const std::optional<double> number = as_number(value);
+        if (!number.has_value()) {
+            notes.drop(mm_key, value.is_string()
+                ? fmt::format("parameter '{}' is the expression {}, which is not imported; erhe's default is kept", mm_key, format_value(value))
+                : fmt::format("parameter '{}' value {} is not a finite number; erhe's default is kept", mm_key, format_value(value)));
+            return;
+        }
+        const double v = number.value();
+        switch (parameter.type) {
+            case Sdf_parameter_type::float_type:
+            case Sdf_parameter_type::int_type: {
+                const double low     = static_cast<double>(parameter.min_value);
+                const double high    = static_cast<double>(parameter.max_value);
+                const bool   integer = (parameter.type == Sdf_parameter_type::int_type);
+                const double clamped = std::clamp(integer ? std::round(v) : v, low, high);
+                if (clamped != v) {
+                    notes.drop(mm_key, fmt::format("parameter '{}' value {} is outside erhe's {} - {}{}; imported as {}", mm_key, v, low, high, integer ? " (an integer)" : "", clamped));
+                }
+                if (integer) {
+                    out[erhe_key] = static_cast<int>(clamped);
+                } else {
+                    out[erhe_key] = static_cast<float>(clamped);
+                }
+                return;
+            }
+            case Sdf_parameter_type::enum_type: {
+                if ((v < 0.0) || (v >= static_cast<double>(parameter.enum_labels.size())) || (std::floor(v) != v)) {
+                    notes.drop(mm_key, fmt::format("parameter '{}' enum index {} is not among erhe's {} values; erhe's default is kept", mm_key, v, parameter.enum_labels.size()));
+                    return;
+                }
+                out[erhe_key] = static_cast<int>(v);
+                return;
+            }
+            case Sdf_parameter_type::bool_type: {
+                out[erhe_key] = (v != 0.0);
+                return;
+            }
+            default: {
+                notes.drop(mm_key, fmt::format("parameter '{}' is of a kind the importer has no form for; erhe's default is kept", mm_key));
+                return;
+            }
+        }
+    }
+
+    // The geometry copy of a 2D profile, made once per profile node (D18).
+    [[nodiscard]] auto profile_copy(const std::size_t producer) -> std::optional<std::size_t>
+    {
+        const std::map<std::size_t, std::size_t>::const_iterator found = m_profile_copies.find(producer);
+        if (found != m_profile_copies.end()) {
+            return found->second;
+        }
+        const Mm_node& node = m_mm_nodes[producer];
+        const Profile_type* profile = find_profile_type(node.mm_type);
+        const erhe::sdf::Sdf_function_descriptor* descriptor = (profile != nullptr) ? erhe::sdf::find_sdf_function_descriptor(profile->erhe_type) : nullptr;
+        if (descriptor == nullptr) {
+            return std::nullopt;
+        }
+        const Note_sink notes{.report = report(), .node = node.name, .mm_type = node.mm_type, .erhe_type = descriptor->name};
+        nlohmann::json parameters = nlohmann::json::object();
+        convert_geometry_parameters(node, Geometry_map{.erhe_type = profile->erhe_type, .defaults = profile->defaults}, *descriptor, notes, parameters);
+        const std::size_t index = add_geo_node(descriptor->name, *node.json, 0.0, descriptor->inputs.size());
+        m_geo_nodes[index].parameters = std::move(parameters);
+        m_profile_copies.emplace(producer, index);
+        return index;
+    }
+
+    class Geo_end
+    {
+    public:
+        std::size_t node{0};
+        std::size_t slot{0};
+    };
+
+    [[nodiscard]] auto geometry_sink(const Mm_node& node, const int port) const -> std::optional<Geo_end>
+    {
+        if (node.geometry_nodes.empty() || (port < 0)) {
+            return std::nullopt;
+        }
+        if (node.sdf_render) {
+            return (port == 0) ? std::optional<Geo_end>{Geo_end{.node = node.geometry_nodes[0], .slot = 0}} : std::nullopt;
+        }
+        if (is_generic_color(node)) {
+            return (static_cast<std::size_t>(port) < node.geometry_nodes.size()) ? std::optional<Geo_end>{Geo_end{.node = node.geometry_nodes[port], .slot = 0}} : std::nullopt;
+        }
+        int slot = port;
+        for (const Material_maker_input_map& input : node.row->inputs) {
+            if (input.from == port) {
+                slot = input.to;
+            }
+        }
+        const std::size_t geo = node.geometry_nodes[0];
+        if ((slot < 0) || (static_cast<std::size_t>(slot) >= m_geo_nodes[geo].function_inputs)) {
+            return std::nullopt;
+        }
+        return Geo_end{.node = geo, .slot = static_cast<std::size_t>(slot)};
+    }
+
+    [[nodiscard]] auto geometry_source(const Mm_node& node, const int port) const -> std::optional<Geo_end>
+    {
+        if ((node.kind != Mm_node_kind::geometry) || node.geometry_nodes.empty() || (port < 0)) {
+            return std::nullopt;
+        }
+        if (is_generic_color(node)) {
+            return (static_cast<std::size_t>(port) < node.geometry_nodes.size()) ? std::optional<Geo_end>{Geo_end{.node = node.geometry_nodes[port], .slot = 0}} : std::nullopt;
+        }
+        return (port == 0) ? std::optional<Geo_end>{Geo_end{.node = node.geometry_nodes[0], .slot = 0}} : std::nullopt;
+    }
+
+    // The links into geometry nodes and sdf_render, set aside by convert_links().
+    void convert_geometry_links()
+    {
+        for (const std::size_t connection_index : m_geometry_connections) {
+            const Material_maker_connection& connection = m_connections[connection_index];
+            const Mm_node& to   = *find_mm_node(connection.to);
+            const Mm_node& from = *find_mm_node(connection.from);
+            if (from.kind == Mm_node_kind::dropped) {
+                leave_out_link(connection, Material_maker_link_reason::dangling, fmt::format("'{}' is a {} node, which has no outputs", from.name, from.mm_type));
+                continue;
+            }
+            const std::optional<Geo_end> sink = geometry_sink(to, connection.to_port);
+            if (!sink.has_value()) {
+                leave_out_link(connection, Material_maker_link_reason::dangling, fmt::format("'{}' ({}) has no 3D SDF input {} in erhe", to.name, to.mm_type, connection.to_port));
+                continue;
+            }
+            if ((from.kind == Mm_node_kind::reroute) && !from.bypassed) {
+                leave_out_link(connection, Material_maker_link_reason::incompatible, fmt::format("the reroute '{}' carries a texture value into a 3D SDF input", from.name));
+                continue;
+            }
+            const std::optional<Producer> producer = resolve_producer(connection);
+            if (!producer.has_value()) {
+                continue; // an unlinked reroute: the input reads its default, as in Material Maker
+            }
+            const Mm_node& source_node = m_mm_nodes[producer->node];
+            if (source_node.kind == Mm_node_kind::left_out) {
+                report().left_out[source_node.left_out_index].lost_inputs.push_back(fmt::format("{}:{}", connection.to, connection.to_port));
+                continue;
+            }
+            std::optional<Geo_end> source = geometry_source(source_node, producer->port);
+            const bool profile_link =
+                !to.sdf_render && (to.kind == Mm_node_kind::geometry) && is_profile_consumer(to.row->erhe_type) && (sink->slot == 0) &&
+                (producer->port == 0) && (find_profile_type(source_node.mm_type) != nullptr) &&
+                ((source_node.kind == Mm_node_kind::typed) || (source_node.kind == Mm_node_kind::profile));
+            if (profile_link) {
+                const std::optional<std::size_t> copy = profile_copy(producer->node);
+                if (copy.has_value()) {
+                    source = Geo_end{.node = copy.value(), .slot = 0};
+                }
+            }
+            if (!source.has_value()) {
+                leave_out_link(
+                    connection,
+                    (source_node.kind == Mm_node_kind::geometry) ? Material_maker_link_reason::dangling : Material_maker_link_reason::incompatible,
+                    (source_node.kind == Mm_node_kind::geometry)
+                        ? fmt::format("'{}' ({}) has no output {}", source_node.name, source_node.mm_type, producer->port)
+                        : fmt::format("output {} of '{}' ({}) is a texture value, not a 3D SDF", producer->port, source_node.name, source_node.mm_type)
+                );
+                continue;
+            }
+            m_geo_pending.push_back(Pending_link{
+                .source_node = source->node, .source_slot = source->slot, .sink_node = sink->node, .sink_slot = sink->slot, .connection = connection_index
+            });
+        }
+        const std::vector<bool> dropped = find_cycle_links(m_geo_nodes.size(), m_geo_pending);
+        std::vector<Pending_link> kept;
+        kept.reserve(m_geo_pending.size());
+        for (std::size_t i = 0; i < m_geo_pending.size(); ++i) {
+            if (dropped[i]) {
+                leave_out_link(m_connections[m_geo_pending[i].connection], Material_maker_link_reason::cycle, "the link closes a cycle");
+                continue;
+            }
+            kept.push_back(m_geo_pending[i]);
+        }
+        m_geo_pending = std::move(kept);
+    }
+
+    void write_geometry_graph()
+    {
+        if (m_geo_nodes.empty()) {
+            return;
+        }
+        nlohmann::json nodes = nlohmann::json::array();
+        for (const Geo_node& node : m_geo_nodes) {
+            nodes.push_back({{"type", node.type}, {"parameters", node.parameters}, {"x", node.x}, {"y", node.y}});
+        }
+        nlohmann::json links = nlohmann::json::array();
+        for (const Pending_link& link : m_geo_pending) {
+            links.push_back({{"source_node", link.source_node}, {"source_slot", link.source_slot}, {"sink_node", link.sink_node}, {"sink_slot", link.sink_slot}});
+        }
+        report().geometry_node_count = nodes.size();
+        report().geometry_link_count = links.size();
+        m_result.geometry_graph = nlohmann::json{{"version", 1}, {"nodes", std::move(nodes)}, {"links", std::move(links)}};
     }
 
     void convert_material(Mm_node& node)
@@ -1543,6 +2202,12 @@ private:
             if (node.kind != Mm_node_kind::reroute) {
                 continue;
             }
+            // A 3D SDF value through a reroute: its consumers in the geometry graph link to the producer.
+            const Reroute_chain& chain = reroute_chain(index);
+            if ((chain.end == Chain_end::node) && (m_mm_nodes[chain.node].row != nullptr) && (m_mm_nodes[chain.node].row->graph == Material_maker_graph::geometry)) {
+                node.bypassed = true;
+                continue;
+            }
             const std::optional<Value_type> type = reroute_value_type(index);
             if (type.has_value() && !is_slot0(type.value())) {
                 node.bypassed = true;
@@ -1568,6 +2233,10 @@ private:
             case Mm_node_kind::iterate: {
                 return (port == 0) ? Port_end{.status = Port_status::ok, .node = node.erhe_index,    .slot = 0} :
                        (port == 1) ? Port_end{.status = Port_status::ok, .node = node.iterate_begin, .slot = 0} : Port_end{};
+            }
+            case Mm_node_kind::geometry:
+            case Mm_node_kind::profile: {
+                return Port_end{.status = Port_status::geometry};
             }
             case Mm_node_kind::switch_node: {
                 if (static_cast<std::size_t>(port) >= node.switch_nodes.size()) {
@@ -1713,6 +2382,10 @@ private:
                 leave_out_link(connection, Material_maker_link_reason::duplicate, "the input is already linked");
                 continue;
             }
+            if ((to->kind == Mm_node_kind::geometry) || to->sdf_render) {
+                m_geometry_connections.push_back(connection_index); // convert_geometry_links()
+                continue;
+            }
             if ((to->kind == Mm_node_kind::reroute) && to->bypassed) {
                 continue; // the reroute's consumers link to its producer
             }
@@ -1746,6 +2419,10 @@ private:
             }
             if (source.status == Port_status::no_switch) {
                 leave_out_link(connection, Material_maker_link_reason::incompatible, fmt::format("output {} of '{}' carries fill or sdf2d, which erhe's switch has no form for", connection.from_port, from->name));
+                continue;
+            }
+            if (source.status == Port_status::geometry) {
+                leave_out_link(connection, Material_maker_link_reason::incompatible, fmt::format("output {} of '{}' is a 3D SDF, which a texture node does not take", connection.from_port, from->name));
                 continue;
             }
             if (source.status == Port_status::old_output) {
@@ -1790,16 +2467,15 @@ private:
     }
 
     // Material Maker refuses cycles; a file that has one loses each link a depth-first walk finds closing one.
-    void drop_cycles()
+    [[nodiscard]] static auto find_cycle_links(const std::size_t count, const std::vector<Pending_link>& links) -> std::vector<bool>
     {
         enum class Mark : unsigned char { unvisited, on_stack, done };
-        const std::size_t count = m_out_nodes.size();
-        std::vector<std::vector<std::size_t>> successors(count); // pending link indices by source node, in file order
-        for (std::size_t i = 0; i < m_pending.size(); ++i) {
-            successors[m_pending[i].source_node].push_back(i);
+        std::vector<std::vector<std::size_t>> successors(count); // link indices by source node, in file order
+        for (std::size_t i = 0; i < links.size(); ++i) {
+            successors[links[i].source_node].push_back(i);
         }
         std::vector<Mark>        marks(count, Mark::unvisited);
-        std::vector<bool>        dropped(m_pending.size(), false);
+        std::vector<bool>        dropped(links.size(), false);
         std::vector<std::pair<std::size_t, std::size_t>> stack; // node, next successor
         for (std::size_t root = 0; root < count; ++root) {
             if (marks[root] != Mark::unvisited) {
@@ -1815,7 +2491,7 @@ private:
                     continue;
                 }
                 const std::size_t link_index = successors[top.first][top.second++];
-                const std::size_t sink       = m_pending[link_index].sink_node;
+                const std::size_t sink       = links[link_index].sink_node;
                 if (marks[sink] == Mark::on_stack) {
                     dropped[link_index] = true;
                 } else if (marks[sink] == Mark::unvisited) {
@@ -1824,6 +2500,12 @@ private:
                 }
             }
         }
+        return dropped;
+    }
+
+    void drop_cycles()
+    {
+        const std::vector<bool> dropped = find_cycle_links(m_out_nodes.size(), m_pending);
         std::vector<Pending_link> kept;
         kept.reserve(m_pending.size());
         for (std::size_t i = 0; i < m_pending.size(); ++i) {
@@ -1908,6 +2590,7 @@ private:
 
     const nlohmann::json&                                      m_root;
     const Material_maker_import_options&                       m_options;
+    std::string                                                m_graph_mesh_name;
     Material_maker_flat_graph                                  m_flat;
     Material_maker_import_result                               m_result;
     std::vector<Mm_node>                                       m_mm_nodes;
@@ -1920,6 +2603,13 @@ private:
     std::vector<Reroute_chain>                                 m_chains;       // by Mm_node index, filled by reroute_chain()
     std::vector<unsigned char>                                 m_chain_visits; // reroute_chain()'s Visit
     std::vector<std::pair<std::size_t, bool>>                  m_chain_path;
+    std::set<std::string>                                      m_geometry_only_profiles; // D18
+    std::vector<Geo_node>                                      m_geo_nodes;
+    std::vector<Pending_link>                                  m_geo_pending;
+    std::vector<std::size_t>                                   m_geometry_connections;   // into geometry nodes and sdf_render
+    std::map<std::size_t, std::size_t>                         m_profile_copies;         // Mm_node index -> Geo_node index
+    std::vector<std::size_t>                                   m_sdf_renders;            // Out_node indices
+    std::vector<double>                                        m_color_values;           // R9: value by id
 };
 
 // Godot's JSON accepts a comma before a closing bracket (S1); nlohmann does not. nullopt: the text nests brackets

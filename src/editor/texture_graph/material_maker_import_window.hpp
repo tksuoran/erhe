@@ -20,6 +20,7 @@ namespace editor {
 
 class App_context;
 class App_message_bus;
+class Graph_mesh;
 class Graph_texture;
 class Scene_root;
 
@@ -36,11 +37,12 @@ class Material_maker_import_outcome
 public:
     std::string                    error;         // non-empty: nothing was imported
     std::shared_ptr<Graph_texture> graph_texture; // the new asset in the scene's content library
+    std::shared_ptr<Graph_mesh>    graph_mesh;    // the Graph Mesh of the file's 3D SDF nodes, or null (D17)
     Material_maker_import_report   report;
 };
 
-// Imports a .ptex into a new Graph Texture of scene_root's content library as one undo entry
-// (doc/plans/material_maker_import.md D11). Main thread, outside the ImGui iteration.
+// Imports a .ptex into a new Graph Texture, and a Graph Mesh when it has 3D SDF nodes, of scene_root's content
+// library as one undo entry (doc/plans/material_maker_import.md D11, D17). Main thread, outside the ImGui iteration.
 [[nodiscard]] auto import_material_maker_file(
     App_context&                         context,
     Scene_root&                          scene_root,
@@ -72,6 +74,7 @@ private:
     bool                                                                m_has_report{false};
     std::string                                                         m_path;
     std::string                                                         m_graph_name;
+    std::string                                                         m_graph_mesh_name;
     std::string                                                         m_error;
     Material_maker_import_report                                        m_report;
 };

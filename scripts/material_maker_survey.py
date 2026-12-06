@@ -147,7 +147,7 @@ def main():
             left = report["left_out"]
             approx = report["approximate"]
             source_nodes += report["source_node_count"]
-            kept_nodes += report["node_count"]
+            kept_nodes += report["node_count"] + report.get("geometry_node_count", 0)
             (whole if reply["status"] == "complete" else partial).append(name)
             for node in left:
                 left_types[node["mm_type"]] += 1
@@ -176,7 +176,8 @@ def main():
                     failed_text = f", not rendered: {str(error)[:80]}"
             left_summary = ", ".join(sorted({n["mm_type"] for n in left}))
             approx_summary = ", ".join(sorted({n["mm_type"] for n in approx}))
-            print(f"{name}: {reply['status']}, {report['node_count']}/{report['source_node_count']} nodes"
+            geometry_text = f" + {report['geometry_node_count']} in the Graph Mesh" if report.get("geometry_node_count", 0) > 0 else ""
+            print(f"{name}: {reply['status']}, {report['node_count']}{geometry_text}/{report['source_node_count']} nodes"
                   f"; left out [{left_summary}]; approximate [{approx_summary}]{failed_text}", flush=True)
             editor.close(scene)
 

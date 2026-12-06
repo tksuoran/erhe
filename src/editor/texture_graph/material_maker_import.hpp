@@ -13,7 +13,7 @@
 namespace editor {
 
 // Material Maker graph (.ptex) import: a pure JSON-to-JSON function with no editor state
-// (doc/plans/material_maker_import.md D1, D3, D4, D6, D7, D8).
+// (doc/plans/material_maker_import.md D1, D3, D4, D6, D7, D8, D17 - D19).
 
 // Why a node was left out (D7).
 enum class Material_maker_left_out_reason : unsigned int
@@ -91,6 +91,8 @@ public:
     std::size_t                                  source_link_count{0};
     std::size_t                                  node_count       {0}; // erhe nodes written, inserted ones included
     std::size_t                                  link_count       {0}; // erhe links written
+    std::size_t                                  geometry_node_count{0}; // nodes of the geometry graph (D17)
+    std::size_t                                  geometry_link_count{0};
 
     [[nodiscard]] auto is_complete() const -> bool; // no node, link or parameter value left out
     [[nodiscard]] auto to_json    () const -> nlohmann::json;
@@ -103,6 +105,7 @@ public:
     // The asset JSON of a texture library group by type name, or nullptr. Unset: no library groups.
     std::function<const nlohmann::json*(std::string_view name)> find_library_group;
     Graph_attribution attribution; // written into the graph JSON when not empty (D10)
+    std::string graph_mesh_name; // the Graph Mesh the sdf_render nodes name; empty: "<name> SDF" (D17)
 };
 
 class Material_maker_import_result
@@ -110,7 +113,7 @@ class Material_maker_import_result
 public:
     std::string                  error;          // non-empty: the file was refused and nothing was imported
     nlohmann::json               texture_graph;  // erhe texture graph JSON, version 1 (graph_texture_serialization.hpp)
-    nlohmann::json               geometry_graph; // null: the 3D SDF bridge (B4) is not imported yet
+    nlohmann::json               geometry_graph; // geometry graph JSON, version 1 (graph_mesh_serialization.hpp); null: no 3D SDF node
     Material_maker_import_report report;
 };
 

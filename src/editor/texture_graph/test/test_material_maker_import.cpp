@@ -536,6 +536,9 @@ TEST(Material_maker_import, material_maker_examples)
         const Material_maker_import_result result = import_material_maker_graph_text(read_text(path), options());
         ASSERT_TRUE(result.error.empty()) << path.filename().string() << ": " << result.error;
         expect_loadable(result.texture_graph, path.filename().string());
+        if (!result.geometry_graph.is_null()) {
+            expect_geometry_loadable(result.geometry_graph, path.filename().string());
+        }
         complete += result.report.is_complete() ? 1 : 0;
         std::string left_out;
         for (const Material_maker_left_out_node& node : result.report.left_out) {
@@ -550,8 +553,9 @@ TEST(Material_maker_import, material_maker_examples)
         testing::Test::RecordProperty(
             path.stem().string(),
             fmt::format(
-                "nodes {} -> {}, links {} -> {}, approximate {}, notes {}, left out:{}, dropped parameters:{}",
-                result.report.source_node_count, result.report.node_count, result.report.source_link_count, result.report.link_count,
+                "nodes {} -> {} + {} geometry, links {} -> {} + {} geometry, approximate {}, notes {}, left out:{}, dropped parameters:{}",
+                result.report.source_node_count, result.report.node_count, result.report.geometry_node_count,
+                result.report.source_link_count, result.report.link_count, result.report.geometry_link_count,
                 result.report.approximate.size(), result.report.notes.size(), left_out, dropped
             )
         );

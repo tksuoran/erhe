@@ -31,12 +31,14 @@ commits, never a build step.
   --type-map [--out <file>] | --type-map --check [--material-maker <dir>]
       Writes the Material Maker type map (D2 of doc/plans/material_maker_import.md):
       src/editor/texture_graph/material_maker_type_map.cpp, one row per
-      REPLACEMENTS and INNER_TYPES entry with its fidelity (exact or approximate)
-      and added parameter values, and the erhe types ported from a .mmg of
-      another name, onto which the importer maps no node without a row. --check
-      compares the committed file, exit code 1 when it differs. Needs no
-      Material Maker checkout; with one, exit code 1 also when a .mmg named as
-      such an erhe type has no row.
+      REPLACEMENTS, INNER_TYPES and GEOMETRY_TYPES entry with its graph (texture,
+      or geometry for the 3D SDF nodes), its fidelity (exact or approximate),
+      added parameter values and, for geometry rows, the .mmg defaults, and the
+      erhe types ported from a .mmg of another name, onto which the importer
+      maps no node without a row. --check compares the committed file, exit
+      code 1 when it differs. Needs no Material Maker checkout; with one, exit
+      code 1 also when a .mmg named as such an erhe type has no row, or when a
+      geometry row's defaults are not its .mmg's.
 
   --group <name>[,<name>...] [--library-graph "<display name>"[,...]] [--stem <stem>] [--out <file>] [--dry-run]
       Converts a compound (.mmg of type "graph") to the library group asset
@@ -1093,8 +1095,11 @@ class Inner_map:
     A dict value is a slot, or an Inserted_output: the slot feeds an inserted node whose output is the old port.
     parameters: old name -> erhe name, None (dropped) or a list of erhe names (the value feeds each)."""
 
-    def __init__(self, erhe_type, inputs=None, outputs=None, parameters=None, values=None, added=None, fidelity="exact", reason="", float_values=None):
+    def __init__(self, erhe_type, inputs=None, outputs=None, parameters=None, values=None, added=None, fidelity="exact", reason="", float_values=None,
+                 graph="texture", defaults=None):
         self.erhe_type  = erhe_type
+        self.graph      = graph          # "texture" or "geometry" (an erhe::sdf descriptor, D17)
+        self.defaults   = defaults or {} # the .mmg default of a parameter, for a node that does not store it (geometry rows)
         self.inputs     = inputs or {}
         self.outputs    = outputs
         self.parameters = parameters or {}
@@ -1104,6 +1109,7 @@ class Inner_map:
         self.fidelity   = fidelity       # "exact" (same GLSL text after the map) or "approximate" (reason says how it differs)
         self.reason     = reason
         assert (fidelity in ("exact", "approximate")) and ((fidelity == "exact") == (reason == "")), erhe_type
+        assert graph in ("texture", "geometry"), erhe_type
 
     def targets(self, key):
         """The erhe parameters an old parameter feeds: a rename, None (dropped) or a list of names (one to many)."""
@@ -1228,6 +1234,73 @@ INNER_TYPES = {
 }
 
 
+# 3D SDF nodes onto the erhe::sdf descriptors of the geometry graph (doc/plans/material_maker_import.md D17,
+# doc/plans/geometry_graph/sdf3d.md D4). erhe's defaults differ from the .mmg ones, so every row carries the
+# .mmg defaults; --type-map --check --material-maker compares them with the .mmg files.
+def _geometry(erhe_type, defaults, **kwargs):
+    return Inner_map(erhe_type, graph="geometry", defaults=defaults, **kwargs)
+
+
+# sdf3dc_sub(a, b) is b minus a and erhe's subtraction is a minus b: in1 is erhe's b (slot 1), in2 its a (slot 0).
+# The ids follow (doc/erhe/sdf.md "Descriptors"), so the swap is exact.
+_BOOLEAN_SWAP = {0: 1, 1: 0}
+_HASH_REASON = "erhe's integer hash replaces rand3, so the random values differ"
+
+GEOMETRY_TYPES = {
+    "sdf3d_angle":         _geometry("sdf3d_angle",         {"axis": 0, "angle": 180}),
+    "sdf3d_bend":          _geometry("sdf3d_bend",          {"r": 0}),
+    "sdf3d_boolean":       _geometry("sdf3d_boolean",       {"op": 2}, inputs=_BOOLEAN_SWAP),
+    # sdf3d_boolean_v at arity 1: b = op1(s1, b); sdf3dc_sub(s1, b) is b minus s1, erhe's a minus b with a = b.
+    "sdf3d_boolean_v":     _geometry("sdf3d_boolean",       {"op1": 0}, parameters={"op1": "op"}),
+    "sdf3d_box":           _geometry("sdf3d_box",           {"sx": 0.5, "sy": 0.5, "sz": 0.5, "r": 0.5}),
+    "sdf3d_box_frame":     _geometry("sdf3d_box_frame",     {"sx": 0.3, "sy": 0.25, "sz": 0.25, "t": 0.4, "r": 0}),
+    "sdf3d_capsule":       _geometry("sdf3d_capsule",       {"axis": 1, "l": 0.25, "r": 0.2}, parameters={"r": ["r0", "r1"], "profile": None},
+                                     fidelity="approximate", reason="the profile curve is dropped; the end radii reproduce a constant profile (the default)"),
+    "sdf3d_capsule2":      _geometry("sdf3d_capsule",       {"axis": 1, "l": 0.25, "r": 0.2}, parameters={"r": ["r0", "r1"]},
+                                     fidelity="approximate", reason="the profile input is not imported; the end radii reproduce a constant profile (its default 1.0)"),
+    "sdf3d_circle_repeat": _geometry("sdf3d_circle_repeat", {"c": 4}, parameters={"variations": None}),
+    "sdf3d_color":         _geometry("sdf3d_color",         {"c": 0}),
+    # One sdf3d_color per port of the generic node; the importer reads c1, c2, ... (R9 numbers the values).
+    "sdf3d_color_v":       _geometry("sdf3d_color",         {}),
+    "sdf3d_cone":          _geometry("sdf3d_cone",          {"axis": 5, "a": 30}),
+    "sdf3d_cone2":         _geometry("sdf3d_cone2",         {"r": 0.5, "h": 1}),
+    "sdf3d_cut_sphere":    _geometry("sdf3d_cut_sphere",    {"r": 0.4, "h": 0.5}),
+    "sdf3d_cylinder":      _geometry("sdf3d_cylinder",      {"axis": 2, "l": 0.5, "r": 0.2}),
+    "sdf3d_ellipsoid":     _geometry("sdf3d_ellipsoid",     {"sx": 0.5, "sy": 0.5, "sz": 0.5}),
+    "sdf3d_elongation":    _geometry("sdf3d_elongation",    {"x": 0, "y": 0, "z": 0}),
+    # sdf3d_extrusion.mmg extrudes along y (uv.xz is the profile plane): the axis Y of sdf3d_extrusion2.mmg.
+    "sdf3d_extrusion":     _geometry("sdf3d_extrusion",     {"d": 0.3}, added={"axis": 1}),
+    "sdf3d_extrusion2":    _geometry("sdf3d_extrusion",     {"axis": 1, "d": 0.3}),
+    "sdf3d_fbm":           _geometry("sdf3d_fbm",           {"mode": 1, "iterations": 5, "smoothness": 0.3, "scaling": 0},
+                                     fidelity="approximate", reason=_HASH_REASON),
+    # sdf3d_fbm2.mmg is sdf3d_fbm.mmg with the mode argument renamed.
+    "sdf3d_fbm2":          _geometry("sdf3d_fbm",           {"mode": 1, "iterations": 5, "smoothness": 0.3, "scaling": 0},
+                                     fidelity="approximate", reason=_HASH_REASON),
+    "sdf3d_hex_prism":     _geometry("sdf3d_hex_prism",     {"r": 0.36, "h": 0.25}),
+    "sdf3d_link":          _geometry("sdf3d_link",          {"le": 0.19, "R": 0.15, "r": 0.07}),
+    "sdf3d_morph":         _geometry("sdf3d_morph",         {"amount": 0.5}),
+    "sdf3d_octahedron":    _geometry("sdf3d_octahedron",    {"r": 0.5}),
+    "sdf3d_plane":         _geometry("sdf3d_plane",         {"axis": 2}),
+    "sdf3d_pyramid":       _geometry("sdf3d_pyramid",       {"axis": 2, "r": 0.5, "b": 0.5}),
+    "sdf3d_repeat":        _geometry("sdf3d_repeat",        {"rx": 4, "ry": 4, "r": 0.5}, parameters={"variations": None},
+                                     fidelity="approximate", reason=_HASH_REASON + ", and z passes through where Material Maker computes mod(z, 0)"),
+    # sdf3d_revolution.mmg revolves uv.xy about z: the axis Z of sdf3d_revolution2.mmg.
+    "sdf3d_revolution":    _geometry("sdf3d_revolution",    {"d": 0.25}, added={"axis": 2}),
+    "sdf3d_revolution2":   _geometry("sdf3d_revolution",    {"axis": 2, "d": 0.25}),
+    "sdf3d_rotate":        _geometry("sdf3d_rotate",        {"ax": 0, "ay": 0, "az": 0}),
+    "sdf3d_rounded":       _geometry("sdf3d_rounded",       {"r": 0}),
+    "sdf3d_scale":         _geometry("sdf3d_scale",         {"s": 1}),
+    "sdf3d_scale_xyz":     _geometry("sdf3d_scale_xyz",     {"s": 1, "sx": 1, "sy": 1, "sz": 1}),
+    "sdf3d_smoothboolean": _geometry("sdf3d_smoothboolean", {"op": 2, "k": 0}, inputs=_BOOLEAN_SWAP),
+    "sdf3d_smoothboolean_v": _geometry("sdf3d_smoothboolean", {"op1": 0, "k1": 0}, parameters={"op1": "op", "k1": "k"}),
+    "sdf3d_solid_angle":   _geometry("sdf3d_solid_angle",   {"a": 90, "r": 0.4}),
+    "sdf3d_sphere":        _geometry("sdf3d_sphere",        {"r": 0.5}),
+    "sdf3d_torus":         _geometry("sdf3d_torus",         {"axis": 2, "R": 0.5, "r": 0.1}),
+    "sdf3d_translate":     _geometry("sdf3d_translate",     {"x": 0, "y": 0, "z": 0}),
+    "twist":               _geometry("twist",               {"axis": 2, "angle": 0}),
+}
+
+
 # --- Type map (D2) ----------------------------------------------------------------
 
 TYPE_MAP_PATH = os.path.join(REPO_ROOT, "src", "editor", "texture_graph", "material_maker_type_map.cpp")
@@ -1246,6 +1319,8 @@ def type_map_rows():
     """[(mm_type, Inner_map)] sorted by mm_type: a newer .mmg is an identity row onto the erhe node it replaces."""
     rows = {mmg: Inner_map(erhe) for mmg, erhe in REPLACEMENTS.items()}
     rows.update(INNER_TYPES)
+    assert not (set(rows) & set(GEOMETRY_TYPES)), sorted(set(rows) & set(GEOMETRY_TYPES))
+    rows.update(GEOMETRY_TYPES)
     return sorted(rows.items())
 
 
@@ -1263,7 +1338,7 @@ def emit_type_map():
 
     for mm_type, inner in type_map_rows():
         prefix = f"k_{mm_type}"
-        fields = [f'.mm_type = "{mm_type}"', f'.erhe_type = "{inner.erhe_type}"', ".graph = Material_maker_graph::texture"]
+        fields = [f'.mm_type = "{mm_type}"', f'.erhe_type = "{inner.erhe_type}"', f".graph = Material_maker_graph::{inner.graph}"]
         if inner.inputs:
             fields.append(".inputs = " + array(prefix + "_inputs", "Material_maker_input_map", [f"{{ .from = {a}, .to = {b} }}" for a, b in sorted(inner.inputs.items())]))
         if inner.outputs is not None:
@@ -1296,13 +1371,16 @@ def emit_type_map():
         if inner.added:
             items = [f'{{ .parameter = "{a}", .value = {cpp_number(v)} }}' for a, v in sorted(inner.added.items())]
             fields.append(".added = " + array(prefix + "_added", "Material_maker_added_value", items))
+        if inner.defaults:
+            items = [f'{{ .parameter = "{a}", .value = {cpp_number(v)} }}' for a, v in sorted(inner.defaults.items())]
+            fields.append(".defaults = " + array(prefix + "_defaults", "Material_maker_added_value", items))
         fields.append(f".fidelity = Material_maker_fidelity::{inner.fidelity}")
         if inner.reason:
             fields.append(f'.reason = "{inner.reason}"')
         row_lines.append("    {\n" + "".join(f"        {f},\n" for f in fields) + "    },")
 
     lines = [
-        "// Generated by scripts/mmg_convert.py --type-map from REPLACEMENTS and INNER_TYPES; do not edit.",
+        "// Generated by scripts/mmg_convert.py --type-map from REPLACEMENTS, INNER_TYPES and GEOMETRY_TYPES; do not edit.",
         "// doc/editor/texture_graph.md \"Following Material Maker upstream\".",
         "",
         '#include "texture_graph/material_maker_type_map.hpp"',
@@ -1361,12 +1439,37 @@ def unmapped_ported_types(material_maker_dir):
             if (name not in rows) and os.path.isfile(os.path.join(nodes_dir, name + ".mmg"))]
 
 
+def stale_geometry_defaults(material_maker_dir):
+    """[(mm_type, message)] for each geometry row whose defaults are not its .mmg's numeric parameter defaults."""
+    nodes_dir = os.path.join(material_maker_dir, "addons", "material_maker", "nodes")
+    stale = []
+    for mm_type, inner in sorted(GEOMETRY_TYPES.items()):
+        path = os.path.join(nodes_dir, mm_type + ".mmg")
+        if not os.path.isfile(path):
+            stale.append((mm_type, "has no .mmg"))
+            continue
+        with open(path, encoding="utf-8") as file:
+            parameters = json.load(file).get("shader_model", {}).get("parameters", [])
+        expected = {p["name"]: p["default"] for p in parameters
+                    if ("#" not in p["name"]) and isinstance(p.get("default"), (int, float)) and not isinstance(p.get("default"), bool)}
+        if mm_type.endswith("_v"):
+            # Generic parameters at arity 1: op# is op1.
+            expected.update({p["name"].replace("#", "1"): p["default"] for p in parameters
+                             if ("#" in p["name"]) and isinstance(p.get("default"), (int, float)) and (mm_type != "sdf3d_color_v")})
+        if {k: float(v) for k, v in inner.defaults.items()} != {k: float(v) for k, v in expected.items()}:
+            stale.append((mm_type, f"defaults {inner.defaults} differ from the .mmg's {expected}"))
+    return stale
+
+
 def run_type_map(out, check, material_maker_dir=""):
     if material_maker_dir:
         unmapped = unmapped_ported_types(material_maker_dir)
         for name, mmg in unmapped:
             print(f"type-map: {name}.mmg has no row, and erhe's {name} is ported from {mmg}.mmg; add an INNER_TYPES row")
-        if unmapped:
+        stale = stale_geometry_defaults(material_maker_dir)
+        for mm_type, message in stale:
+            print(f"type-map: geometry row {mm_type}: {message}")
+        if unmapped or stale:
             return 1
     text = emit_type_map()
     if check:

@@ -1,6 +1,7 @@
 #include "texture_graph/material_maker_type_map.hpp"
 #include "texture_graph/nodes/texture_node_descriptors.hpp"
 
+#include "erhe_sdf/sdf_descriptor.hpp"
 #include "erhe_texgen/node_descriptor.hpp"
 
 #include <gtest/gtest.h>
@@ -52,9 +53,23 @@ auto library_group_info(const std::string& name) -> Erhe_type_info
     return info;
 }
 
-auto erhe_type_info(const std::string& name) -> Erhe_type_info
+// A geometry row's type is an erhe::sdf descriptor: its function inputs and one output.
+auto erhe_type_info(const std::string& name, const Material_maker_graph graph = Material_maker_graph::texture) -> Erhe_type_info
 {
     Erhe_type_info info;
+    if (graph == Material_maker_graph::geometry) {
+        const erhe::sdf::Sdf_function_descriptor* descriptor = erhe::sdf::find_sdf_function_descriptor(name);
+        if (descriptor != nullptr) {
+            info.found        = true;
+            info.has_pins     = true;
+            info.input_count  = static_cast<int>(descriptor->inputs.size());
+            info.output_count = 1;
+            for (const erhe::sdf::Sdf_parameter_descriptor& parameter : descriptor->parameters) {
+                info.parameters.push_back(parameter.name);
+            }
+        }
+        return info;
+    }
     const erhe::texgen::Node_descriptor* descriptor = get_texture_node_descriptor(name);
     if (descriptor != nullptr) {
         info.found        = true;
@@ -92,7 +107,7 @@ TEST(Material_maker_type_map, rows_are_sorted_and_unique)
 TEST(Material_maker_type_map, every_erhe_type_exists)
 {
     for (const Material_maker_type_row& row : get_material_maker_type_rows()) {
-        EXPECT_TRUE(erhe_type_info(std::string{row.erhe_type}).found) << row.mm_type << " -> " << row.erhe_type;
+        EXPECT_TRUE(erhe_type_info(std::string{row.erhe_type}, row.graph).found) << row.mm_type << " -> " << row.erhe_type;
         for (const Material_maker_output_map& output : row.outputs) {
             if (!output.inserted_type.empty()) {
                 EXPECT_TRUE(erhe_type_info(std::string{output.inserted_type}).found) << row.mm_type << " inserts " << output.inserted_type;
@@ -104,7 +119,7 @@ TEST(Material_maker_type_map, every_erhe_type_exists)
 TEST(Material_maker_type_map, port_indices_are_in_range)
 {
     for (const Material_maker_type_row& row : get_material_maker_type_rows()) {
-        const Erhe_type_info info = erhe_type_info(std::string{row.erhe_type});
+        const Erhe_type_info info = erhe_type_info(std::string{row.erhe_type}, row.graph);
         if (!info.has_pins) {
             continue;
         }
@@ -128,7 +143,7 @@ TEST(Material_maker_type_map, port_indices_are_in_range)
 TEST(Material_maker_type_map, parameter_names_exist)
 {
     for (const Material_maker_type_row& row : get_material_maker_type_rows()) {
-        const Erhe_type_info info = erhe_type_info(std::string{row.erhe_type});
+        const Erhe_type_info info = erhe_type_info(std::string{row.erhe_type}, row.graph);
         if (!info.has_pins) {
             continue;
         }
@@ -173,7 +188,7 @@ TEST(Material_maker_type_map, value_maps_reach_enum_values)
 TEST(Material_maker_type_map, float_values_and_one_to_many_parameters_exist)
 {
     for (const Material_maker_type_row& row : get_material_maker_type_rows()) {
-        const Erhe_type_info info = erhe_type_info(std::string{row.erhe_type});
+        const Erhe_type_info info = erhe_type_info(std::string{row.erhe_type}, row.graph);
         if (!info.has_pins) {
             continue;
         }

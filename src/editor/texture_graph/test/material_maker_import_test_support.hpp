@@ -4,6 +4,7 @@
 #include "texture_graph/material_maker_import.hpp"
 #include "texture_graph/nodes/texture_node_descriptors.hpp"
 
+#include "erhe_sdf/sdf_descriptor.hpp"
 #include "erhe_texgen/node_descriptor.hpp"
 #include "erhe_texgen/value_type.hpp"
 
@@ -214,6 +215,9 @@ inline auto pins_of(const std::string& type) -> std::optional<Pins>
     if (type == "iterate_begin") {
         return Pins{.outputs = {erhe::texgen::Value_type::rgba}};
     }
+    if (type == "sdf_render") {
+        return Pins{.outputs = {erhe::texgen::Value_type::grayscale, erhe::texgen::Value_type::rgb, erhe::texgen::Value_type::grayscale}};
+    }
     if (type == "iterate_end") {
         return Pins{.inputs = {erhe::texgen::Value_type::rgba, erhe::texgen::Value_type::rgba}, .outputs = {erhe::texgen::Value_type::rgba}};
     }
@@ -316,6 +320,50 @@ inline void expect_loadable(const nlohmann::json& graph, const std::string& what
         }
     }
     EXPECT_EQ(visited, nodes.size()) << what << ": the links form a cycle";
+}
+
+// What read_graph_mesh_graph() checks of an imported geometry graph: erhe::sdf descriptors and sdf_function_output,
+// links from output slot 0 into function input slots, one link into a single-link input.
+inline void expect_geometry_loadable(const nlohmann::json& graph, const std::string& what)
+{
+    ASSERT_EQ(graph.at("version"), 1) << what;
+    const nlohmann::json& nodes = graph.at("nodes");
+    std::vector<const erhe::sdf::Sdf_function_descriptor*> descriptors;
+    for (const nlohmann::json& node : nodes) {
+        const std::string type = node.at("type").get<std::string>();
+        const erhe::sdf::Sdf_function_descriptor* descriptor = erhe::sdf::find_sdf_function_descriptor(type);
+        ASSERT_TRUE((descriptor != nullptr) || (type == "sdf_function_output")) << what << ": unknown type " << type;
+        ASSERT_TRUE(node.at("parameters").is_object()) << what;
+        if (descriptor != nullptr) {
+            for (const auto& [key, value] : node.at("parameters").items()) {
+                const std::optional<std::size_t> index = descriptor->find_parameter(key);
+                ASSERT_TRUE(index.has_value()) << what << ": " << type << " has no parameter " << key;
+                const erhe::sdf::Sdf_parameter_descriptor& parameter = descriptor->parameters[index.value()];
+                if ((parameter.type == erhe::sdf::Sdf_parameter_type::float_type) || (parameter.type == erhe::sdf::Sdf_parameter_type::int_type)) {
+                    EXPECT_GE(value.get<double>(), parameter.min_value) << what << ": " << type << "." << key;
+                    EXPECT_LE(value.get<double>(), parameter.max_value) << what << ": " << type << "." << key;
+                }
+            }
+        }
+        descriptors.push_back(descriptor);
+    }
+    std::map<std::pair<int, int>, int> sinks;
+    for (const nlohmann::json& link : graph.at("links")) {
+        const int source    = link.at("source_node").get<int>();
+        const int sink      = link.at("sink_node").get<int>();
+        const int sink_slot = link.at("sink_slot").get<int>();
+        ASSERT_GE(source, 0) << what;
+        ASSERT_GE(sink, 0) << what;
+        ASSERT_LT(static_cast<std::size_t>(source), nodes.size()) << what;
+        ASSERT_LT(static_cast<std::size_t>(sink), nodes.size()) << what;
+        ASSERT_NE(nodes[source].at("type"), "sdf_function_output") << what;
+        EXPECT_EQ(link.at("source_slot"), 0) << what;
+        const erhe::sdf::Sdf_function_descriptor* descriptor = descriptors[sink];
+        const std::size_t function_inputs = (descriptor != nullptr) ? descriptor->inputs.size() : 1;
+        ASSERT_LT(static_cast<std::size_t>(sink_slot), function_inputs) << what << " " << link.dump();
+        const bool multi = (descriptor != nullptr) && (descriptor->inputs[sink_slot].link_mode == erhe::sdf::Sdf_link_mode::multi_link);
+        EXPECT_TRUE(multi || sinks.emplace(std::make_pair(sink, sink_slot), source).second) << what << " two links into " << link.dump();
+    }
 }
 
 inline auto descriptor_parameter(const std::string& type, const std::string& name) -> const erhe::texgen::Parameter_descriptor*

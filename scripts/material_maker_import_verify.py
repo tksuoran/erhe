@@ -31,6 +31,14 @@ ones named by --only-<group>):
   a .glb save and load. With the bad GLSL the node still imports, the
   export of the channel that needs it fails with the compile error, and
   another node of the graph still renders (S6).
+- sdf: a graph with 3D SDF nodes and raymarching (sdf.ptex) imports into a
+  Graph Texture and a Graph Mesh "<name> SDF" (D17) as one undo entry: undo
+  takes both out of the content library, redo brings both back. The Graph
+  Mesh publishes the raymarching node's function, the sdf_render node
+  renders it, its height output exports with content, and a float edit in
+  the Graph Mesh (the translate's x) changes the image. With a Material
+  Maker checkout, pile_of_bricks.ptex (raymarched) is imported and its
+  material exported; the images stay in <--out>_sdf.
 - render: <material-maker>/material_maker/examples/rusted_metal.ptex (or,
   without a Material Maker checkout, the basic fixture) imported and
   exported with texture_graph_export_material: every channel image has
@@ -63,8 +71,8 @@ from prepared_asset_verify import decode_png, distinct_colors  # noqa: E402
 
 REPO_ROOT    = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FIXTURE_DIR  = os.path.join(REPO_ROOT, "src", "editor", "texture_graph", "test", "fixtures")
-FIXTURES     = ("basic", "conversions", "engine_nodes", "left_out", "nested")
-GROUPS       = ("import", "undo", "roundtrip", "inline", "render")
+FIXTURES     = ("basic", "conversions", "engine_nodes", "left_out", "nested", "sdf")
+GROUPS       = ("import", "undo", "roundtrip", "inline", "sdf", "render")
 RENDER_SIZE  = 256
 
 if sys.platform == "win32":
@@ -106,6 +114,9 @@ class Editor(prepared_asset_verify.Editor):
             if (graph.get("format") == "erhe_texture_graph") and (graph.get("name") == name):
                 return graph
         return None
+
+    def graph_meshes(self, scene):
+        return {g["name"]: g for g in self.call("get_graph_meshes", {"scene_name": scene})["graph_meshes"]}
 
     def undo_count(self):
         return len(self.call("get_undo_redo_stack").get("undo", []))
@@ -442,6 +453,139 @@ def run_inline(editor, work_dir):
         check("inline bad: the rest of the graph still renders with content", ok, detail)
     editor.close(scene)
 
+def sdf_render_node(editor, scene, graph_texture):
+    """The sdf_render node of a Graph Texture, as get_texture_graph reports it (with its sdf_render state)."""
+    nodes = texture_graph_nodes(editor, scene, graph_texture)
+    return next((n for n in nodes if n.get("type") == "sdf_render"), None)
+
+
+def wait_condition(editor, read, condition, timeout_s=120.0):
+    """read() each frame until condition(value) holds or the timeout passes; returns the last value."""
+    deadline = time.monotonic() + timeout_s
+    value = read()
+    while (not condition(value)) and (time.monotonic() < deadline):
+        editor.wait_frames(1)
+        value = read()
+    return value
+
+
+def wait_programs_idle(editor, timeout_s=600.0):
+    deadline = time.monotonic() + timeout_s
+    while time.monotonic() < deadline:
+        status = editor.call("get_async_status")
+        if (status.get("texture_programs", 0) == 0) and (status.get("texture_iteration_runs", 0) == 0):
+            return
+        editor.wait_frames(1)
+
+
+def wait_rendering(editor, scene, graph_mesh, graph_texture, output):
+    """Frames until the Graph Mesh publishes output and the Graph Texture's sdf_render node renders it."""
+    editor.call("set_geometry_graph_target", {"scene_name": scene, "graph_mesh": graph_mesh})
+    editor.call("get_geometry_graph", timeout_s=600.0)  # the evaluation barrier
+    published = wait_condition(
+        editor,
+        lambda: [o["name"] for o in editor.graph_meshes(scene).get(graph_mesh, {}).get("sdf_function_outputs", [])],
+        lambda names: output in names
+    )
+    node = wait_condition(
+        editor,
+        lambda: sdf_render_node(editor, scene, graph_texture),
+        lambda n: (n is not None) and (n.get("sdf_render", {}).get("state") == "rendering")
+    )
+    wait_programs_idle(editor)
+    return published, node
+
+
+def export_bytes(editor, node_id, path, size=64, output_slot=0):
+    editor.call("texture_graph_export_png", {"node_id": node_id, "path": path, "width": size, "height": size, "output_slot": output_slot}, timeout_s=120.0)
+    with open(path, "rb") as handle:
+        return handle.read()
+
+
+def run_sdf(editor, material_maker_dir, out_dir, work_dir):
+    scene = editor.new_scene()
+    undo_before = editor.undo_count()
+    reply = editor.import_ptex(scene, fixture("sdf"), name="Sdf")
+    report = reply["report"]
+    graph_mesh = (reply.get("graph_mesh") or {}).get("name")
+    check("sdf: the import is complete", reply["status"] == "complete", json.dumps(report["left_out"] + report["left_out_links"])[:200])
+    check("sdf: the reply names the Graph Mesh 'Sdf SDF'", graph_mesh == "Sdf SDF", json.dumps(reply.get("graph_mesh")))
+    check("sdf: both assets are in the content library",
+          ("Sdf" in editor.graph_textures(scene)) and ("Sdf SDF" in editor.graph_meshes(scene)))
+    mesh_nodes = editor.graph_meshes(scene).get("Sdf SDF", {}).get("node_count")
+    check("sdf: the Graph Mesh has the geometry nodes of the report", mesh_nodes == report["geometry_node_count"],
+          f"{mesh_nodes} / {report['geometry_node_count']}")
+    check("sdf: the import of both assets is one undo entry", editor.undo_count() == undo_before + 1, f"{undo_before} -> {editor.undo_count()}")
+    editor.call("undo")
+    editor.wait_idle()
+    check("sdf undo: both assets left the content library",
+          ("Sdf" not in editor.graph_textures(scene)) and ("Sdf SDF" not in editor.graph_meshes(scene)))
+    editor.call("redo")
+    editor.wait_idle()
+    textures, meshes = editor.graph_textures(scene), editor.graph_meshes(scene)
+    check("sdf redo: both assets are back with their nodes",
+          (textures.get("Sdf", {}).get("node_count") == reply["node_count"]) and (meshes.get("Sdf SDF", {}).get("node_count") == mesh_nodes),
+          f"texture {textures.get('Sdf', {}).get('node_count')}, mesh {meshes.get('Sdf SDF', {}).get('node_count')}")
+
+    published, node = wait_rendering(editor, scene, "Sdf SDF", "Sdf", "raymarching")
+    check("sdf: the Graph Mesh publishes 'raymarching'", "raymarching" in published, str(published))
+    state = (node or {}).get("sdf_render", {})
+    check("sdf: the sdf_render node renders the published function", state.get("state") == "rendering", json.dumps(state))
+    if node is None:
+        editor.close(scene)
+        return
+    os.makedirs(out_dir, exist_ok=True)
+    height_path = os.path.join(out_dir, "sdf_height.png")
+    before = export_bytes(editor, node["id"], height_path)
+    colors = distinct_colors(height_path)
+    check("sdf: the height output has content", colors > 1, f"{colors} colors")
+    normal_path = os.path.join(out_dir, "sdf_normal.png")
+    export_bytes(editor, node["id"], normal_path, size=256, output_slot=1)
+    check("sdf: the normal output has content", distinct_colors(normal_path) > 1, f"{distinct_colors(normal_path)} colors")
+
+    geometry = editor.call("get_geometry_graph", timeout_s=600.0)
+    move = next((n for n in geometry.get("nodes", []) if n.get("type") == "sdf3d_translate"), None)
+    if check("sdf: the Graph Mesh holds the translate node", move is not None):
+        editor.call("geometry_graph_set_parameter", {"node_id": move["id"], "parameters": {"x": -0.2}})
+        editor.call("get_geometry_graph", timeout_s=600.0)
+        edited_path = os.path.join(out_dir, "sdf_height_edited.png")
+
+        def edited_image():
+            wait_programs_idle(editor)
+            return export_bytes(editor, node["id"], edited_path)
+        after = wait_condition(editor, edited_image, lambda image: image != before)
+        check("sdf: a float edit in the Graph Mesh changes the image", after != before)
+    editor.close(scene)
+
+    source = os.path.join(material_maker_dir, "material_maker", "examples", "pile_of_bricks.ptex")
+    if not os.path.isfile(source):
+        print(f"sdf: no {source}; the raymarched example is skipped", flush=True)
+        return
+    scene = editor.new_scene()
+    reply = editor.import_ptex(scene, source)
+    name = reply["name"]
+    graph_mesh = (reply.get("graph_mesh") or {}).get("name")
+    print(f"sdf: pile_of_bricks: {reply['status']}, {reply['report']['node_count']} texture and {reply['report']['geometry_node_count']} geometry nodes, "
+          f"{len(reply['report']['left_out'])} left out, {len(reply['report']['approximate'])} approximate", flush=True)
+    if not check("sdf pile_of_bricks: a Graph Mesh is imported", graph_mesh is not None):
+        editor.close(scene)
+        return
+    _, node = wait_rendering(editor, scene, graph_mesh, name, "raymarching")
+    check("sdf pile_of_bricks: the sdf_render node renders", (node is not None) and (node.get("sdf_render", {}).get("state") == "rendering"),
+          json.dumps((node or {}).get("sdf_render")))
+    images_dir = os.path.join(out_dir, "pile_of_bricks")
+    if os.path.isdir(images_dir):
+        shutil.rmtree(images_dir)
+    export = editor.call("texture_graph_export_material",
+                         {"node_id": reply["material_output_node_id"], "dir": images_dir, "width": RENDER_SIZE, "height": RENDER_SIZE}, timeout_s=300.0)
+    images = {os.path.basename(path): distinct_colors(path) for path in export.get("files", [])}
+    # The albedo is a uniform color; the normal, occlusion and roughness come from the raymarched pile.
+    raymarched = {name: colors for name, colors in images.items() if "albedo" not in name}
+    check("sdf pile_of_bricks: the channels from the raymarched pile have content",
+          (len(raymarched) >= 3) and all(c > 1 for c in raymarched.values()), json.dumps(images))
+    print(f"sdf: images in {images_dir}", flush=True)
+    editor.close(scene)
+
 
 def run_render(editor, material_maker_dir, out_dir):
     source = os.path.join(material_maker_dir, "material_maker", "examples", "rusted_metal.ptex")
@@ -504,6 +648,8 @@ def main():
             run_roundtrip_embedded(editor, work_dir)
         if "inline" in selected:
             run_inline(editor, work_dir)
+        if "sdf" in selected:
+            run_sdf(editor, args.material_maker, os.path.abspath(args.out) + "_sdf", work_dir)
         if "render" in selected:
             run_render(editor, args.material_maker, os.path.abspath(args.out))
     finally:

@@ -1194,6 +1194,7 @@ auto Mcp_server::action_texture_graph_import_material_maker(const json& args) ->
         {"node_count",              outcome.graph_texture->nodes().size()},
         {"link_count",              outcome.graph_texture->graph().get_links().size()},
         {"material_output_node_id", material_output_node_id},
+        {"graph_mesh",              outcome.graph_mesh ? json{{"name", outcome.graph_mesh->get_name()}, {"id", outcome.graph_mesh->get_id()}} : json(nullptr)},
         {"report",                  outcome.report.to_json()}
     }).dump();
 }
