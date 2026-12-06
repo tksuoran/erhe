@@ -1,6 +1,6 @@
 # Material Maker material import
 
-Status: proposed
+Status: in progress
 
 Written 2026-12-06, revised the same day after the user's rulings. Nothing
 is built. U7 and U8 of "Open decisions" wait for the user; they block units
@@ -421,7 +421,6 @@ above (generated descriptor and table text is not counted).
 
 | Unit | Content | Size | Coder | Needs |
 |---|---|---|---|---|
-| I0 | File lists: the empty sources of I1 - I4, C1, B2, B3 and the stem files `texture_nodes_shapes_3d.cpp` and `texture_nodes_workflow.cpp` in `src/editor/CMakeLists.txt`; `src/editor/texture_graph/test/` with `editor_texture_graph_tests` (the descriptor sources, texgen, `erhe::sdf`, one placeholder case); `add_subdirectory` | S | `sonnet` | - |
 | N1 | D20: `sphere`, `box`, `optional`, `bezier_curve`, `sdversica`, `pixels`, `pixels_smooth`; reference statistics | M | `sonnet` | I0 |
 | N2 | D20: the five `mwf_*` descriptors and the `mwf_output` library group; reference statistics | M | `sonnet` | I0 |
 | I1 | D2: `--type-map` and `--type-map --check` in `mmg_convert.py` with the rows `REPLACEMENTS` and `INNER_TYPES` give today, the `fidelity` and added-value fields of D8, the generated file, the lookup function, `Material_maker_type_map.*` (every row's erhe type is a registered descriptor, a built-in type or named as a library group; every port index is in range) | M | `sonnet` | I0 |
@@ -449,7 +448,6 @@ Lanes (main clone and one worker worktree; at most two coders at once):
 
 | Step | Lane A | Lane B |
 |---|---|---|
-| 1 | I0 | - |
 | 2 | I1 | N1 |
 | 3 | M1 | N2 |
 | 4 | I2 | M2 |

@@ -60,6 +60,8 @@ public:
         register_texture_nodes_groups_warp(registry);
         register_texture_nodes_groups_noise(registry);
         register_texture_nodes_groups_iterate(registry);
+        register_texture_nodes_shapes_3d(registry);
+        register_texture_nodes_workflow(registry);
         const std::vector<Texture_node_registry::Entry>& entries = registry.get_entries();
         descriptors.reserve(entries.size());
         for (const Texture_node_registry::Entry& entry : entries) {

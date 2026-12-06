@@ -243,5 +243,7 @@ void register_texture_nodes_groups_height(Texture_node_registry& registry);
 void register_texture_nodes_groups_warp(Texture_node_registry& registry);
 void register_texture_nodes_groups_noise(Texture_node_registry& registry);
 void register_texture_nodes_groups_iterate(Texture_node_registry& registry);
+void register_texture_nodes_shapes_3d(Texture_node_registry& registry);
+void register_texture_nodes_workflow(Texture_node_registry& registry);
 
 } // namespace editor

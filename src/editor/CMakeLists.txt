@@ -349,6 +349,8 @@ erhe_target_sources_grouped(
     geometry_graph/nodes/sdf_curve_profile_node.hpp
     geometry_graph/nodes/sdf_function_node.cpp
     geometry_graph/nodes/sdf_function_node.hpp
+    geometry_graph/nodes/sdf_function_output_node.cpp
+    geometry_graph/nodes/sdf_function_output_node.hpp
     geometry_graph/nodes/sdf_raymarch_node.cpp
     geometry_graph/nodes/sdf_raymarch_node.hpp
     geometry_graph/nodes/subdivide_node.cpp
@@ -897,6 +899,16 @@ erhe_target_sources_grouped(
     texture_graph/graph_texture.hpp
     texture_graph/graph_texture_serialization.cpp
     texture_graph/graph_texture_serialization.hpp
+    texture_graph/embedded_descriptor.cpp
+    texture_graph/embedded_descriptor.hpp
+    texture_graph/material_maker_import.cpp
+    texture_graph/material_maker_import.hpp
+    texture_graph/material_maker_import_structure.cpp
+    texture_graph/material_maker_import_structure.hpp
+    texture_graph/material_maker_import_window.cpp
+    texture_graph/material_maker_import_window.hpp
+    texture_graph/material_maker_type_map.cpp
+    texture_graph/material_maker_type_map.hpp
     texture_graph/texture_graph.cpp
     texture_graph/texture_graph.hpp
     texture_graph/texture_graph_compose.cpp
@@ -937,6 +949,8 @@ erhe_target_sources_grouped(
     texture_graph/nodes/texture_node_includes.hpp
     texture_graph/nodes/texture_target_tables.cpp
     texture_graph/nodes/texture_target_tables.hpp
+    texture_graph/nodes/texture_sdf_render_node.cpp
+    texture_graph/nodes/texture_sdf_render_node.hpp
     texture_graph/nodes/descriptors/texture_nodes_generators.cpp
     texture_graph/nodes/descriptors/texture_nodes_gradients.cpp
     texture_graph/nodes/descriptors/texture_nodes_patterns.cpp
@@ -962,6 +976,8 @@ erhe_target_sources_grouped(
     texture_graph/nodes/descriptors/texture_nodes_groups_warp.cpp
     texture_graph/nodes/descriptors/texture_nodes_groups_noise.cpp
     texture_graph/nodes/descriptors/texture_nodes_groups_iterate.cpp
+    texture_graph/nodes/descriptors/texture_nodes_shapes_3d.cpp
+    texture_graph/nodes/descriptors/texture_nodes_workflow.cpp
     texture_graph/nodes/texture_node_descriptors.cpp
     texture_graph/nodes/texture_node_descriptors.hpp
     texture_graph/nodes/texture_output_node.cpp
@@ -1897,5 +1913,6 @@ if (${ERHE_BUILD_TESTS})
     endif ()
     add_subdirectory(renderers/test)
     add_subdirectory(rig/test)
+    add_subdirectory(texture_graph/test)
     add_subdirectory(transform/test)
 endif ()
