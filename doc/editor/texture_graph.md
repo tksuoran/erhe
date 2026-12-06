@@ -1310,6 +1310,12 @@ out at it:
    nodes on every backend tree.
 6. Move the pinned commit in "Porting a Material Maker node" and update the
    coverage tables.
+
+The importer's type map, `src/editor/texture_graph/material_maker_type_map.cpp`,
+is generated from `REPLACEMENTS` and `INNER_TYPES` in `mmg_convert.py`:
+`--type-map` writes it and `--type-map --check` exits 1 when the committed
+file differs; neither needs a Material Maker checkout. A commit that changes
+either table runs `--type-map` in the same commit.
 ---
 
 ## Verification Strategy

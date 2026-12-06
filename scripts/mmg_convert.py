@@ -28,6 +28,13 @@ commits, never a build step.
       "diff: <n> identical, <m> differ: <names>". Only line-end whitespace
       and comment lines are ignored. Exit code 0.
 
+  --type-map [--out <file>] | --type-map --check
+      Writes the Material Maker type map (D2 of doc/plans/material_maker_import.md):
+      src/editor/texture_graph/material_maker_type_map.cpp, one row per
+      REPLACEMENTS and INNER_TYPES entry with its fidelity (exact or approximate)
+      and added parameter values. --check compares the committed file, exit code
+      1 when it differs. Needs no Material Maker checkout.
+
   --group <name>[,<name>...] [--library-graph "<display name>"[,...]] [--stem <stem>] [--out <file>] [--dry-run]
       Converts a compound (.mmg of type "graph") to the library group asset
       res/editor/texture_graph/library/<name>.json (doc/editor/texture_graph.md
@@ -1081,12 +1088,16 @@ class Inner_map:
     outputs: None keeps every output port; a dict lists the ports the newer node has, a link from another fails.
     A dict value is a slot, or an Inserted_output: the slot feeds an inserted node whose output is the old port."""
 
-    def __init__(self, erhe_type, inputs=None, outputs=None, parameters=None, values=None):
+    def __init__(self, erhe_type, inputs=None, outputs=None, parameters=None, values=None, added=None, fidelity="exact", reason=""):
         self.erhe_type  = erhe_type
         self.inputs     = inputs or {}
         self.outputs    = outputs
         self.parameters = parameters or {}
         self.values     = values or {}   # old parameter -> {old value: erhe enum index}
+        self.added      = added or {}    # newer node's parameter -> value that reproduces the old node (D8)
+        self.fidelity   = fidelity       # "exact" (same GLSL text after the map) or "approximate" (reason says how it differs)
+        self.reason     = reason
+        assert (fidelity in ("exact", "approximate")) and ((fidelity == "exact") == (reason == "")), erhe_type
 
     def output_slot(self, port):
         if self.outputs is None:
@@ -1099,16 +1110,133 @@ class Inner_map:
 INNER_TYPES = {
     "blend": Inner_map("blend", inputs={0: 1, 1: 0, 2: 2}, parameters={"blend_type": "blend_type1", "amount": "amount1"}),
     # voronoi.mmg: f nodes, f borders, rgb random color, rgba fill; voronoi2.mmg drops the color and outputs a fill.
-    "voronoi": Inner_map("voronoi", outputs={0: 0, 1: 1}),
+    "voronoi": Inner_map("voronoi", outputs={0: 0, 1: 1}, fidelity="approximate",
+                         reason="the old random color and fill outputs are not reached (old_output)"),
     # transform.mmg: bool repeat; transform2.mmg: enum mode Clamp, Repeat, Extend. The code is the same (fract or clamp).
     "transform": Inner_map("transform", parameters={"repeat": "mode"}, values={"repeat": {False: 0, True: 1}}),
     # bricks.mmg outputs: x, random color, y, z, brick uv, corner uv, f. bricks3.mmg: x, brick fill, corner fill.
     # x is the same node output; the random color is a fill_to_random_color3 of the fill (bricks3's own workflow).
-    "bricks": Inner_map("bricks", outputs={0: 0, 1: Inserted_output(1, "fill_to_random_color3")}),
+    "bricks": Inner_map("bricks", outputs={0: 0, 1: Inserted_output(1, "fill_to_random_color3")}, fidelity="approximate",
+                        reason="the old random color is computed from the brick fill, and the old y, z, brick uv, corner uv and f outputs are not reached"),
     # normal_map.mmg: param0 size, param1 strength, param2 format, param4 buffer; normal_map2.mmg (the library group
     # normal_map) has no format: its param2 is the algorithm. The old default format is the new default.
-    "normal_map": Inner_map("normal_map", parameters={"param0": "size", "param1": "strength", "param2": None, "param4": "buffer"}),
+    "normal_map": Inner_map("normal_map", parameters={"param0": "size", "param1": "strength", "param2": None, "param4": "buffer"},
+                           fidelity="approximate", reason="the old format parameter is dropped"),
 }
+
+
+# --- Type map (D2) ----------------------------------------------------------------
+
+TYPE_MAP_PATH = os.path.join(REPO_ROOT, "src", "editor", "texture_graph", "material_maker_type_map.cpp")
+
+
+def type_map_rows():
+    """[(mm_type, Inner_map)] sorted by mm_type: a newer .mmg is an identity row onto the erhe node it replaces."""
+    rows = {mmg: Inner_map(erhe) for mmg, erhe in REPLACEMENTS.items()}
+    rows.update(INNER_TYPES)
+    return sorted(rows.items())
+
+
+def cpp_number(value):
+    return repr(float(value))
+
+
+def emit_type_map():
+    arrays = []
+    row_lines = []
+
+    def array(name, element, items):
+        arrays.append(f"constexpr {element} {name}[] = {{\n" + "".join(f"    {item},\n" for item in items) + "};")
+        return name
+
+    for mm_type, inner in type_map_rows():
+        prefix = f"k_{mm_type}"
+        fields = [f'.mm_type = "{mm_type}"', f'.erhe_type = "{inner.erhe_type}"', ".graph = Material_maker_graph::texture"]
+        if inner.inputs:
+            fields.append(".inputs = " + array(prefix + "_inputs", "Material_maker_input_map", [f"{{ .from = {a}, .to = {b} }}" for a, b in sorted(inner.inputs.items())]))
+        if inner.outputs is not None:
+            fields.append(".output_policy = Material_maker_output_policy::listed")
+            items = []
+            for port, target in sorted(inner.outputs.items()):
+                if isinstance(target, Inserted_output):
+                    items.append(f'{{ .from = {port}, .slot = {target.slot}, .inserted_type = "{target.erhe_type}", .inserted_input = {target.input_slot}, .inserted_output = {target.output_slot} }}')
+                else:
+                    items.append(f"{{ .from = {port}, .slot = {target} }}")
+            if items:
+                fields.append(".outputs = " + array(prefix + "_outputs", "Material_maker_output_map", items))
+        if inner.parameters:
+            items = [f'{{ .from = "{a}", .to = "{b or ""}" }}' for a, b in sorted(inner.parameters.items())]
+            fields.append(".parameters = " + array(prefix + "_parameters", "Material_maker_parameter_rename", items))
+        if inner.values:
+            maps = []
+            for parameter, mapping in sorted(inner.values.items()):
+                entries = [f"{{ .from = {cpp_number(old)}, .index = {index} }}" for old, index in sorted(mapping.items())]
+                maps.append(array(f"{prefix}_{parameter}_values", "Material_maker_value_entry", entries))
+            items = [f'{{ .parameter = "{parameter}", .entries = {name} }}' for (parameter, _), name in zip(sorted(inner.values.items()), maps)]
+            fields.append(".values = " + array(prefix + "_values", "Material_maker_value_map", items))
+        if inner.added:
+            items = [f'{{ .parameter = "{a}", .value = {cpp_number(v)} }}' for a, v in sorted(inner.added.items())]
+            fields.append(".added = " + array(prefix + "_added", "Material_maker_added_value", items))
+        fields.append(f".fidelity = Material_maker_fidelity::{inner.fidelity}")
+        if inner.reason:
+            fields.append(f'.reason = "{inner.reason}"')
+        row_lines.append("    {\n" + "".join(f"        {f},\n" for f in fields) + "    },")
+
+    lines = [
+        "// Generated by scripts/mmg_convert.py --type-map from REPLACEMENTS and INNER_TYPES; do not edit.",
+        "// doc/editor/texture_graph.md \"Following Material Maker upstream\".",
+        "",
+        '#include "texture_graph/material_maker_type_map.hpp"',
+        "",
+        "#include <algorithm>",
+        "",
+        "namespace editor {",
+        "",
+        "namespace {",
+        "",
+    ]
+    for text in arrays:
+        lines += [text, ""]
+    lines += ["// Sorted by mm_type.", "constexpr Material_maker_type_row k_rows[] = {"] + row_lines + ["};", "", "} // namespace", ""]
+    lines += [
+        "auto get_material_maker_type_rows() -> std::span<const Material_maker_type_row>",
+        "{",
+        "    return k_rows;",
+        "}",
+        "",
+        "auto find_material_maker_type_row(const std::string_view mm_type) -> const Material_maker_type_row*",
+        "{",
+        "    const Material_maker_type_row* end = std::end(k_rows);",
+        "    const Material_maker_type_row* row = std::lower_bound(",
+        "        std::begin(k_rows), end, mm_type,",
+        "        [](const Material_maker_type_row& candidate, const std::string_view type) { return candidate.mm_type < type; }",
+        "    );",
+        "    return ((row != end) && (row->mm_type == mm_type)) ? row : nullptr;",
+        "}",
+        "",
+        "} // namespace editor",
+        "",
+    ]
+    return "\n".join(lines)
+
+
+def run_type_map(out, check):
+    text = emit_type_map()
+    if check:
+        committed = None
+        if os.path.exists(out):
+            with open(out, encoding="ascii", newline="") as file:
+                committed = file.read()
+        if committed == text:
+            print(f"type-map: {out} is up to date ({len(type_map_rows())} rows)")
+            return 0
+        print(f"type-map: {out} differs from the tables of mmg_convert.py; run --type-map to regenerate it")
+        return 1
+    with open(out, "w", encoding="ascii", newline="\n") as file:
+        file.write(text)
+    print(f"wrote {len(type_map_rows())} type map row(s) to {out}")
+    return 0
+
 
 # Conversions of a linked parameter's value per target ("Groups"); the names and the exponent range mirror
 # Texture_group_target_map and apply_texture_group_target_map() in texture_group_node.cpp, which refuses
@@ -1864,10 +1992,11 @@ def split_names(text):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--material-maker", required=True, help="Material Maker checkout")
+    parser.add_argument("--material-maker", default="", help="Material Maker checkout (not needed by --type-map)")
     parser.add_argument("--descriptor", default="", help="comma-separated node names")
     parser.add_argument("--includes", default="", help="comma-separated include names, or 'library'")
-    parser.add_argument("--check", default="", help="comma-separated node names erhe has")
+    parser.add_argument("--check", nargs="?", const="*", default="", help="comma-separated node names erhe has; with --type-map no value: compare the committed file")
+    parser.add_argument("--type-map", action="store_true", help="write the Material Maker type map (to --out, default the committed material_maker_type_map.cpp); with --check only compare it")
     parser.add_argument("--diff", default="", help="comma-separated node names: committed build_<name>() against the generator")
     parser.add_argument("--diff-stem", default="", help="--diff for every node a stem file registers")
     parser.add_argument("--editor", default="", help="headless editor for --check")
@@ -1879,6 +2008,12 @@ def main():
     parser.add_argument("--out", default="", help="output file (--descriptor, --group companions) or directory (--includes)")
     args = parser.parse_args()
 
+    if args.type_map:
+        return run_type_map(args.out or TYPE_MAP_PATH, args.check == "*")
+    if args.check == "*":
+        parser.error("--check needs node names (or --type-map)")
+    if not args.material_maker:
+        parser.error("--material-maker is required")
     material_maker = Material_maker(args.material_maker)
     findings = Findings()
     if not (args.descriptor or args.includes or args.library_graph or args.check or args.diff or args.diff_stem or args.group):
