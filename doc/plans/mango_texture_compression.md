@@ -83,7 +83,7 @@ Each blocker is an upstream issue; the step that resolves it opens the PR.
 | B6 | mango submits with `vkQueueSubmit` + `vkQueueWaitIdle` on the caller's queue, bypassing the caller's queue lock | t0rakka/mango#58 | M6 |
 | B9 | mango-core and mango-image require zlib, zstd, libdeflate and lcms2 with no option to turn them off, and look fmt up with `find_package` even when the consumer has an `fmt::fmt` target (two fmt versions in one binary) | t0rakka/mango#66 | resolved upstream (#67) |
 | B10 | `CompressRequest::sourceLinear` is documented but never read, so an sRGB device source is encoded from linear values. erhe refuses sRGB texture sources and passes host pixels instead; no step waits for a fix (user, 2026-12-06: left to the maintainer) | t0rakka/mango#68 | none |
-| B8 | The ASTC encoders write no alpha (no RGBA or luminance-alpha endpoint modes). Not filed upstream. Until mango encodes alpha, an ASTC target whose source has alpha below one goes to erhe's CPU astc-encoder path (D2) | none | E4 fallback |
+| B8 | The ASTC encoders write no alpha (no RGBA or luminance-alpha endpoint modes). Until mango encodes alpha, an ASTC target whose source has alpha below one goes to erhe's CPU astc-encoder path (D2); no step waits for a fix (user, 2026-12-06: left to the maintainer) | t0rakka/mango#69 | E4 fallback |
 | B7 | `compress/block_image.hpp` says "For internal use only"; the `info/LICENSE-*.md` files the shaders cite are absent | t0rakka/mango#59 | upstream answers; no step waits for it ("Decisions" D1) |
 
 ## Harness
@@ -365,9 +365,9 @@ Android CI of the erhe branch have not run yet (G-erhe-final). Phase M is done: 
   remove that need. `tests/encode` builds the CPU astc-encoder into a
   shared library of its own, since mango-image vendors astcenc and a
   static link of both duplicates symbols.
-- The seven upstream issues are filed (t0rakka/mango 53 - 59) and the
-  user has ruled on D1 - D4. B8 (ASTC alpha) is recorded here only; the
-  user has not decided whether it becomes an upstream issue.
+- The upstream issues t0rakka/mango 53 - 59 are filed and the
+  user has ruled on D1 - D4. B8 is filed as t0rakka/mango#69 and B10 as
+  #68; neither is part of this plan's work.
 - This plan lives on the local branch of the erhe worktree the session
   runs in, not yet on `main`. Phase E commits go on the same branch.
 - Per-machine facts (mango fork clone, Vulkan SDK, Ninja) belong in
