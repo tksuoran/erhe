@@ -277,12 +277,23 @@ window closes.
 
 ## State
 
-Next step: E3 (E2 is built). E1 is built: erhe fetches mango with CPM
-and `src/mango/` is removed. The pin is upstream `t0rakka/mango` at
-`6fd95d49` (#67 merged, B9 resolved), with `LIBRARY_ZLIB`,
-`LIBRARY_ZSTD`, `LIBRARY_DEFLATE` and `LIBRARY_LCMS2` OFF; mango then
-links only erhe's `fmt::fmt`. Windows, Linux and Android CI of the erhe branch have not run yet
-(G-erhe-final). Phase M is done: upstream merged #60 - #65 at
+Next step: E4 (design coder, opus), then E4q. E1, E2, E3 and review
+R3 are done on branch `worktree-mango` (not pushed):
+`erhe::graphics::Block_compressor` with its tests
+(`Block_compressor_test.*` in `erhe_graphics_gpu_tests`; 8 pass on
+MoltenVK, `unavailable_off_vulkan` runs only off Vulkan and has not run
+yet: the Metal headless tree has no GPU test target). The compressor
+refuses sRGB texture sources (mango ignores `sourceLinear`), so E4
+gives an sRGB slot's bake as host pixels, or bakes it UNORM; its
+texture source contract (submitted writes, recording thread) is in
+`doc/erhe/graphics.md` "GPU block compressor"; nothing checks it, so
+review R4 checks the E4 call site against it. The final pass also
+builds `erhe_graphics_gpu_tests` in a non-Vulkan tree (it links
+mango-image on every backend). The pin is upstream
+`t0rakka/mango` at `6fd95d49` (#67 merged, B9 resolved), with
+`LIBRARY_ZLIB`, `LIBRARY_ZSTD`, `LIBRARY_DEFLATE` and `LIBRARY_LCMS2`
+OFF; mango then links only erhe's `fmt::fmt`. Windows, Linux and
+Android CI of the erhe branch have not run yet (G-erhe-final). Phase M is done: upstream merged #60 - #65 at
 `5a5a66e9`. B1 - B6 are resolved upstream, and so is the
 `block_image.hpp` header of B7.
 
