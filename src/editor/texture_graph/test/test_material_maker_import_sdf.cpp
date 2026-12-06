@@ -157,6 +157,24 @@ TEST(Material_maker_import_sdf, ninth_color_value_shares_the_nearest_id)
     EXPECT_NEAR(render.at("color_index_7").get<double>(), 0.7, 1e-6);
 }
 
+TEST(Material_maker_import_sdf, color_value_outside_the_table_range_is_reported)
+{
+    nlohmann::json nodes = nlohmann::json::array();
+    nlohmann::json connections = nlohmann::json::array();
+    nodes.push_back(mm_node("sphere", "sdf3d_sphere", 0.0, nlohmann::json::object()));
+    nodes.push_back(mm_node("inside", "sdf3d_color", 100.0, {{"c", 0.5}}));
+    nodes.push_back(mm_node("outside", "sdf3d_color", 200.0, {{"c", 12.0}}));
+    connections.push_back(mm_link("sphere", 0, "inside", 0));
+    connections.push_back(mm_link("sphere", 0, "outside", 0));
+    nodes.push_back(mm_node("raymarching", "raymarching", 2000.0, nlohmann::json::object()));
+    connections.push_back(mm_link("outside", 0, "raymarching", 0));
+    const Material_maker_import_result result = import_json(make_ptex(nodes, connections));
+    ASSERT_TRUE(result.error.empty()) << result.error;
+    EXPECT_TRUE(has_dropped(result.report, "outside", "c", "outside sdf_render's color_index range"));
+    EXPECT_FALSE(has_dropped(result.report, "inside", "c", ""));
+    EXPECT_FALSE(result.report.is_complete());
+}
+
 TEST(Material_maker_import_sdf, color_v_is_one_color_node_per_port)
 {
     nlohmann::json nodes = nlohmann::json::array({

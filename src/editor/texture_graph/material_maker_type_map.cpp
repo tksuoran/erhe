@@ -673,6 +673,12 @@ constexpr Material_maker_type_row k_rows[] = {
         .fidelity = Material_maker_fidelity::exact,
     },
     {
+        .mm_type = "fill_to_position",
+        .erhe_type = "fill_to_position2",
+        .graph = Material_maker_graph::texture,
+        .fidelity = Material_maker_fidelity::exact,
+    },
+    {
         .mm_type = "fill_to_random_color",
         .erhe_type = "fill_to_random_color3",
         .graph = Material_maker_graph::texture,
@@ -881,7 +887,7 @@ constexpr Material_maker_type_row k_rows[] = {
         .parameters = k_sdf3d_capsule_parameters,
         .defaults = k_sdf3d_capsule_defaults,
         .fidelity = Material_maker_fidelity::approximate,
-        .reason = "the profile curve is dropped; the end radii reproduce a constant profile (the default)",
+        .reason = "the profile curve is dropped; the end radii give a constant profile, so a non-constant profile is imported as a constant radius",
     },
     {
         .mm_type = "sdf3d_capsule2",

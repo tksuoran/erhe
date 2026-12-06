@@ -171,7 +171,7 @@ constexpr const char* c_silently_dropped_types[] = { "comment", "comment_line", 
 constexpr const char* c_engine_types[] = {
     "material_export", "image", "text", "meshmap", "sdf", "webcam"
 };
-constexpr const char* c_three_d_types[] = { "raymarching_preview", "variations_sdf3dc", "material_raymarching" };
+constexpr const char* c_three_d_types[] = { "raymarching_preview", "variations_sdf3dc", "variations_tex3d", "material_raymarching" };
 
 // The 2D profiles a revolution or extrusion takes (D18): the texture node, its erhe::sdf copy and the .mmg defaults.
 class Profile_type
@@ -1334,6 +1334,13 @@ private:
                 notes.drop(key, fmt::format(
                     "color index {} is beyond the {} values sdf_render's table holds; it shares id {} (value {})",
                     value.value(), c_color_index_count, id, m_color_values[static_cast<std::size_t>(id)]
+                ));
+            }
+            const double table_value = m_color_values[static_cast<std::size_t>(id)];
+            if ((table_value < 0.0) || (table_value > static_cast<double>(c_color_index_count - 1))) {
+                notes.drop(key, fmt::format(
+                    "color value {} is outside sdf_render's color_index range 0 - {}; it is clamped there",
+                    table_value, c_color_index_count - 1
                 ));
             }
         }

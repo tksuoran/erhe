@@ -1162,6 +1162,7 @@ INNER_TYPES = {
     "fill": Inner_map("fill2", parameters={"param0": "size", "param1": None}, added={"remove_edges": 0, "adjust": 0}, fidelity="approximate",
                       reason="fill2 iterates up to 50 times on an unfiltered buffer where fill iterated param1 times on a filtered one"),
     # The old fill_to_* nodes take the fill as rgba; the newer ones are the same GLSL with a fill input.
+    "fill_to_position": Inner_map("fill_to_position2"),
     "fill_to_uv": Inner_map("fill_to_uv2"),
     "fill_to_random_grey": Inner_map("fill_to_random_grey2"),
     "fill_to_gradient": Inner_map("fill_to_gradient2"),
@@ -1255,7 +1256,7 @@ GEOMETRY_TYPES = {
     "sdf3d_box":           _geometry("sdf3d_box",           {"sx": 0.5, "sy": 0.5, "sz": 0.5, "r": 0.5}),
     "sdf3d_box_frame":     _geometry("sdf3d_box_frame",     {"sx": 0.3, "sy": 0.25, "sz": 0.25, "t": 0.4, "r": 0}),
     "sdf3d_capsule":       _geometry("sdf3d_capsule",       {"axis": 1, "l": 0.25, "r": 0.2}, parameters={"r": ["r0", "r1"], "profile": None},
-                                     fidelity="approximate", reason="the profile curve is dropped; the end radii reproduce a constant profile (the default)"),
+                                     fidelity="approximate", reason="the profile curve is dropped; the end radii give a constant profile, so a non-constant profile is imported as a constant radius"),
     "sdf3d_capsule2":      _geometry("sdf3d_capsule",       {"axis": 1, "l": 0.25, "r": 0.2}, parameters={"r": ["r0", "r1"]},
                                      fidelity="approximate", reason="the profile input is not imported; the end radii reproduce a constant profile (its default 1.0)"),
     "sdf3d_circle_repeat": _geometry("sdf3d_circle_repeat", {"c": 4}, parameters={"variations": None}),

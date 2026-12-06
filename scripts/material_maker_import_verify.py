@@ -599,6 +599,20 @@ def run_sdf(editor, material_maker_dir, out_dir, work_dir):
           (textures.get("Sdf", {}).get("node_count") == reply["node_count"]) and (meshes.get("Sdf SDF", {}).get("node_count") == mesh_nodes),
           f"texture {textures.get('Sdf', {}).get('node_count')}, mesh {meshes.get('Sdf SDF', {}).get('node_count')}")
 
+    # A second import of the same file: unique names, and its sdf_render node names the second Graph Mesh.
+    second = editor.import_ptex(scene, fixture("sdf"), name="Sdf")
+    second_texture = second["name"]
+    second_mesh = (second.get("graph_mesh") or {}).get("name")
+    check("sdf second import: the texture and the Graph Mesh get unique names",
+          (second_texture == "Sdf 2") and (second_mesh == "Sdf 2 SDF") and ("Sdf SDF" in editor.graph_meshes(scene)),
+          f"{second_texture!r} / {second_mesh!r}")
+    second_nodes = [n for n in texture_graph_nodes(editor, scene, second_texture) if n.get("type") == "sdf_render"]
+    named = {n.get("parameters", {}).get("graph_mesh") for n in second_nodes}
+    check("sdf second import: its sdf_render nodes name the second Graph Mesh", bool(second_nodes) and (named == {second_mesh}), str(named))
+    first_nodes = [n for n in texture_graph_nodes(editor, scene, "Sdf") if n.get("type") == "sdf_render"]
+    check("sdf second import: the first texture's sdf_render nodes still name the first Graph Mesh",
+          bool(first_nodes) and ({n.get("parameters", {}).get("graph_mesh") for n in first_nodes} == {"Sdf SDF"}))
+
     published, node = wait_rendering(editor, scene, "Sdf SDF", "Sdf", "raymarching")
     check("sdf: the Graph Mesh publishes 'raymarching'", "raymarching" in published, str(published))
     state = (node or {}).get("sdf_render", {})
