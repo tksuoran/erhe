@@ -132,7 +132,11 @@ build of every mesh, not the BVH, dominates what a load keeps.
    `ASTCENC_DECOMPRESS_ONLY`). Tests: `erhe_graphics_tests` `Image_encoder`.
    Cost on this machine, 1024 x 1024 with mips, one thread: BC7 236 ms,
    ASTC 746 ms; the Sponza base scene took about 95 s to load with every
-   texture encoded - hence step 7.
+   texture encoded - hence step 7. On Vulkan the levels are encoded on the
+   GPU by `erhe::graphics::Block_compressor` (mango) where it can encode the
+   format; ASTC with alpha below one stays on the CPU
+   (`doc/erhe/graphics.md` "Image reduction",
+   `doc/plans/mango_texture_compression.md` "Measurements").
 7. **Encoded texture cache.** `erhe_gltf/image_reduction_cache.{hpp,cpp}`.
    A decode task with a reduction for a single-level RGBA8 image looks the
    result up before decoding; a hit replaces both the decode and the encode, a
