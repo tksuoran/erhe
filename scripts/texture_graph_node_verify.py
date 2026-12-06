@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Per-node checks of the texture graph node types (doc/editor/texture_graph.md
-"Verification Strategy", decision D20 of doc/plans/texture_graph.md).
+"Verification Strategy").
 
 Launches its own headless editor through prepared_asset_verify.Editor
 (doc/testing.md "Verify scripts"), lists the node types with
@@ -1072,10 +1072,10 @@ def main():
     node_count = 0
     try:
         listing = editor.call("texture_graph_list_node_types")
-        results.record("descriptor self-check", "D19", list(listing["self_check_failures"]))
-        # Descriptor nodes and library groups (D13), whose pins and parameters the list reports from an instance.
+        results.record("descriptor self-check", "list", list(listing["self_check_failures"]))
+        # Descriptor nodes and library groups, whose pins and parameters the list reports from an instance.
         types = [t for t in listing["types"] if t["descriptor"] or t.get("library", False)]
-        results.record("library groups", "D13", [
+        results.record("library groups", "list", [
             f"{t['type']}: {t['state']}: {t['error']}" for t in types if t.get("library", False) and (t["state"] != "loaded")
         ])
         known = {t["type"] for t in types}

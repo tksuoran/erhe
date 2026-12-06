@@ -109,7 +109,7 @@ public:
 inline constexpr int texture_group_min_size_exponent = 7;
 inline constexpr int texture_group_max_size_exponent = 11;
 
-// A conversion of the value a linked parameter writes to one target (D12, R11); mmg_convert.py TARGET_MAPS mirrors the names.
+// A conversion of the value a linked parameter writes (doc/editor/texture_graph.md "Groups"); mmg_convert.py TARGET_MAPS mirrors the names.
 enum class Texture_group_target_map : unsigned int
 {
     none       = 0,
@@ -156,7 +156,7 @@ enum class Texture_group_parameter_kind : unsigned int
     configuration = 1
 };
 
-// One exposed parameter of a group asset (D12 of doc/plans/texture_graph.md).
+// One exposed parameter of a group asset (doc/editor/texture_graph.md "Groups").
 class Texture_group_parameter
 {
 public:
@@ -228,7 +228,7 @@ public:
     // Loads a group asset from its JSON; asset_key names it in the nesting guard and the log.
     void load_asset(const nlohmann::json& root, const std::string& asset_key, const nlohmann::json& saved_interface);
 
-    // Makes this node an instance of a library group (D13) and loads its asset; called once, by the factory.
+    // Makes this node an instance of a library group and loads its asset; called once, by the factory.
     void set_library_entry(const Texture_group_library_entry& entry);
 
     // Makes this node a failed stand-in for a saved library group whose type the library lacks; called once, by graph load.

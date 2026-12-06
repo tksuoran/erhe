@@ -133,5 +133,7 @@ stored in the texture-graph JSON format.
 
 ## Future work
 
-- [plans/texture_graph.md](../plans/texture_graph.md) - a dedicated non-window
-  home for the per-frame bake driver and the shared `Texture_renderer`.
+- A home for the bake driver. `Texture_graph_window::update()` evaluates
+  and bakes every `Graph_texture` of every scene and the window owns the
+  shared `Texture_renderer`; both run whether or not the window is open and
+  belong in a dedicated non-window part.

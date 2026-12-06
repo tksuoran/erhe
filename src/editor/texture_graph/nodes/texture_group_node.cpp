@@ -651,7 +651,7 @@ auto Texture_group_node::prepare_asset(const nlohmann::json& root, const std::st
         return "the asset's interface differs from the linked pins; disconnect them first";
     }
 
-    // Exposed parameters (D12): {name, label, targets} or {name, label, configurations, default}.
+    // Exposed parameters: {name, label, targets} or {name, label, configurations, default}.
     std::vector<Texture_group_parameter> parameters;
     const nlohmann::json parameters_json = root.value("parameters", nlohmann::json::array());
     if (!parameters_json.is_array()) {

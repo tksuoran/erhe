@@ -141,9 +141,10 @@ waits for the user's HDR decisions.
 35. Analytic 3D SDF nodes in the geometry graph, with the raymarched
     preview: phases 1 - 8 built (8b is `doc/plans/geometry_graph/nanovdb_preview.md`);
     phase 9 (material ids) is future work (`doc/plans/geometry_graph/sdf3d.md` "Execution").
-36. Texture graph, the remaining Material Maker features: every unit and
-    the K1 - K4 reviews are built; resume at the final pass
-    (`doc/plans/texture_graph.md` "Execution" > "State").
+36. Texture graph on KosmicKrisp: K6 (`precise` hash arithmetic) and K7
+    (iteration zones run across frames), the user's rulings of 2026-12-06,
+    then D20 over all nodes on every backend (`doc/editor/texture_graph.md`
+    "Known gaps").
 
 ## MoltenVK retirement
 
@@ -542,6 +543,10 @@ Plans: `doc/plans/prepared_assets_design.md` (D8 per-step "Open" notes),
   Move tool Effector Orientation combo, chain / root / pole visualization
   during drag) (`doc/plans/rigging/interactive_test_pass.md`).
 
+- Texture graph, windowed: the point-list widgets (drag, double-click add
+  and remove, lattice size; `doc/editor/texture_graph.md` "Point-list
+  parameters") and a lit `normal_map` (the handedness of Material Maker's
+  normal convention, "Material output").
 - Level tools, windowed Metal: a path stairs control point drag shows no
   stale staircase geometry (the mesh upload order is verified headless
   only).
@@ -622,6 +627,12 @@ Plans: `doc/plans/culling.md`, `doc/plans/occlusion_culling.md`.
 - In-place uploads in `doc/plans/mesh_memory.md` keep their write-after-read
   gap.
 - Metal: `MTLBinaryArchive` (audit item 18).
+- KosmicKrisp: after a GPU command timeout (`MTL_COMMAND_QUEUE_ERROR_TIMEOUT`,
+  `VK_ERROR_DEVICE_LOST` from `kk_queue.c`) `vkWaitSemaphores` with an
+  infinite timeout never returns (`kk_timeline_wait`), so the editor hangs
+  in `acquire_frame_slot` instead of aborting; SIGTERM does not end it
+  (2026-12-06, a 2048 x 50 texture graph iteration zone in one command
+  buffer). To report to Mesa.
 - Frame pacing on Linux stays at 2 vsyncs per frame after the window was
   unfocused (user report, 120 Hz display, Radeon 890M, 2026-11-27): the
   unfocused frame rate cap drops the pacer to N = 2, the measured stage
@@ -751,6 +762,10 @@ carrying 1,000 items.
   of the navigation and walkability tool groups takes longer than the
   client's 10 s request timeout (2026-11-30). The groups pass with a longer
   timeout; the script needs one of its own for that call.
+- `scripts/texture_graph_smoke_test.py` `settle()` waits a fixed number of
+  frames before most exports. An export already waits for the programs and
+  renders it samples, so the calls can go; run the whole script after
+  removing them.
 - `scripts/viewport_input_focus_verify.py` needs `--launch`: without it
   the script attaches to whatever editor holds port 3743.
 - `Mcp_test.property_row_is_addressable_by_its_label` fails in the
@@ -858,6 +873,19 @@ carrying 1,000 items.
   not.
 
 ## Editor features
+
+- Texture graph, for the user to review (`doc/editor/texture_graph.md`):
+  closing a group asset open in the window (Close, Scene Graph, a new
+  target) drops its unsaved edits without asking; an iteration zone in
+  16-bit float drifts on Metal, whose float16 writes round toward zero (50
+  iterations of +0.1 give 4.96; 32-bit float is exact); the image node
+  samples an sRGB texture decoded to linear, as a material slot reads it,
+  where Material Maker reads the stored values; an image node whose texture
+  comes back to the content library while the node is not drawn stays
+  unresolved until it is drawn or edited (the library announces no
+  additions); a new buffer defaults to mipmap off where Material Maker
+  defaults it on; the buffer node's own preview uses linear filtering,
+  which a device without 32-bit float filtering does not allow.
 
 - Kit items, further targets and sources (`doc/editor/level_tools.md`
   "Dragging a kit item"): the foliage tool palette accepts a dragged kit item

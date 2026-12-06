@@ -269,5 +269,13 @@ Port of Material Maker's seed variation (`gen_shader.gd`
 
 ## Future work
 
-- [plans/texture_graph.md](../plans/texture_graph.md) - uniform-array gradient and
-  curve control points, so a value edit skips the recompile.
+- Uniform-array gradient and curve control points. The control points are
+  baked into the emitted helper as GLSL constants, so a value edit
+  recomposes and recompiles. Emitting them as std140 uniform-array members,
+  as float and color parameters are, lets a value edit skip the recompile;
+  a structural edit still recompiles. It costs an array-uniform layout and
+  an upload path, and it would carry the point-list parameters too.
+- Composition performance, measured first: the O(d^2) `Shader_code` merge
+  (one accumulator threaded through the recursion, hashed de-duplication)
+  and the O(n*k) right-to-left `replace_variables` shuffle, whose re-scan
+  order is load-bearing ("Performance notes / Known limitations").

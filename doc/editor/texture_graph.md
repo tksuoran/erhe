@@ -20,7 +20,8 @@ ported from it carry an attribution comment). Referred to below as
 4. [Architecture Decisions](#architecture-decisions)
 5. [Verification Strategy](#verification-strategy)
 6. [Key Files Reference](#key-files-reference)
-7. [Future work](#future-work)
+7. [Known gaps](#known-gaps)
+8. [Future work](#future-work)
 
 ---
 
@@ -29,14 +30,25 @@ ported from it carry an attribution comment). Referred to below as
 Compared against Material Maker master: 392 `.mmg` node definitions under
 `addons/material_maker/nodes/` plus ~19 engine-level node types in
 `engine/nodes/gen_*.gd` (buffer, switch, image, text, graph/group, remote,
-comment, export, iterate_buffer, ...). erhe has 83 node types: 79 descriptors
-in `src/editor/texture_graph/nodes/descriptors/` plus the
-descriptor-less `output`, `material_output`, `buffer`, `image`, `iterate_begin`
-and `iterate_end` nodes
-(`texture_graph_node_factory.cpp`). The 392 count includes internal companion
-sub-nodes of compound graphs (`edge_detect_1..3`, `fill_preprocess`, ...), so
-the user-visible Material Maker library is somewhat smaller than the raw file
-count.
+comment, export, iterate_buffer, ...). erhe has 294 descriptor node types
+in `src/editor/texture_graph/nodes/descriptors/` (101 of them hidden
+companions of the library groups), the descriptor-less `output`,
+`material_output`, `buffer`, `image`, `iterate_begin` and `iterate_end`
+nodes (`texture_graph_node_factory.cpp`) and 40 library groups under
+`res/editor/texture_graph/library/` ("Library groups"). The 392 count
+includes internal companion sub-nodes of compound graphs (`edge_detect_1..3`,
+`fill_preprocess`, ...), so the user-visible Material Maker library is
+somewhat smaller than the raw file count.
+
+**Scope.** Every node of `material_maker/library/base.json` outside its 3D
+and Workflow sections is ported, except: `text`, `custom` (a node whose
+GLSL the user types), `pixels` and `pixels_smooth` ("Future work"); and,
+out of scope, the 3D SDF and raymarching, `tex3d_*`, workflow (`mwf_*`),
+mesh map (`meshmap`, `mesh_triplanar`) and painting families,
+`variations_sdf3dc`, `variations_tex3d`, `remote` (exposed group
+parameters replace it, "Groups"), `comment`, `comment_line`, `export`,
+`autoexport`, `debug`, `portal`, `webcam` and Easy SDF (`sdf`, an embedded
+shape editor).
 
 **Vertical orientation.** The texgen fullscreen triangle's vertex shader takes
 the uv sign from `device.get_info().coordinate_conventions.texture_origin`, as
@@ -56,10 +68,10 @@ mapping, and that a Buffer node round-trips it unchanged.
 |-----------------------|------------|------------------------------|----------------|
 | `uniform`             | Generators | `uniform.mmg`                | Full. |
 | `uniform_greyscale`   | Generators | `uniform_greyscale.mmg`      | Full. |
-| `perlin`              | Generators | `perlin.mmg`                 | Full grayscale port. MM also has `perlin_color`. |
+| `perlin`              | Generators | `perlin.mmg`                 | Full grayscale port; the color variant is `perlin_color`. |
 | `voronoi`             | Generators | `voronoi2.mmg`               | Full, including the `fill` output. |
 | `bricks`              | Patterns   | `bricks3.mmg`                | Full: mortar, bevel and round map inputs, 6 bonds, brick and corner `fill` outputs. |
-| `shape`               | Generators | `shape.mmg`                  | 3 of 5 shapes (circle, polygon, star); curved-star and rays shapes plus size/edge map inputs dropped. |
+| `shape`               | Generators | `shape.mmg`                  | Partial: 3 of 5 shapes (circle, polygon, star); the curved-star and rays shapes and the radius and edge map inputs are missing ("Known gaps"). |
 | `fbm`                 | Generators | `fbm4.mmg`                   | Full. |
 | `noise`               | Generators | `noise2.mmg`                 | Full. |
 | `color_noise`         | Generators | `color_noise.mmg`            | Full. |
@@ -75,8 +87,8 @@ mapping, and that a Buffer node round-trips it unchanged.
 | `spiral_gradient`     | Gradients  | `spiral_gradient.mmg`        | Full; MM's bare `circular_gradient` helper renamed `mm_spiral_angle`. |
 | `multigradient`       | Gradients  | `multigradient.mmg`          | Full (rgb input warps uv and offsets the seed). |
 | `sine_wave`           | Patterns   | `sine_wave.mmg`              | Full. |
-| `truchet`             | Patterns   | `truchet.mmg`                | Line and circle tiles. MM also has `truchet_generic`. |
-| `weave`               | Patterns   | `weave2.mmg`                 | Full; Width Map input; outputs Output, Horizontal mask, Vertical mask; Width X / Width Y and Stitch. MM also has `diagonal_weave`, `weave_random`. |
+| `truchet`             | Patterns   | `truchet.mmg`                | Full (line and circle tiles). |
+| `weave`               | Patterns   | `weave2.mmg`                 | Full; Width Map input; outputs Output, Horizontal mask, Vertical mask; Width X / Width Y and Stitch. |
 | `pattern`             | Patterns   | `pattern.mmg`                | Full (6 waveforms x 6 combiners). `wave_*` / `mix_*` prefixed `pat_`. |
 | `beehive`             | Patterns   | `beehive2.mmg`               | Full, including the `fill` output. |
 | `cairo`               | Patterns   | `cairo.mmg`                  | Full, including the `fill` output. |
@@ -88,9 +100,9 @@ mapping, and that a Buffer node round-trips it unchanged.
 | `scratches`           | Patterns   | `scratches2.mmg`             | Full; Angle parameter. |
 | `profile`             | Patterns   | `profile.mmg`                | Full (both styles), using the existing gradient parameter widget. |
 | `japanese_glyphs`     | Patterns   | `japanese_glyphs2.mmg`       | Full (46 hiragana + 46 katakana, single glyph or grid); Bevel Map input; uses the `curve` / `sdline2` / `sdbox` chunks. |
-| `blend`               | Filters    | `blend2.mmg`                 | Full; one layer (R3 of `doc/plans/texture_graph.md`). |
+| `blend`               | Filters    | `blend2.mmg`                 | Full; one layer (ports that grow: "Future work"). |
 | `colorize`            | Filters    | `colorize.mmg`               | Full, including gradient widget codegen. |
-| `curve`               | Filters    | `curve.mmg` (widget)         | Hermite tone curve per RGB channel, alpha pass-through. |
+| `curve`               | Filters    | (erhe)                       | erhe's own Hermite tone curve per RGB channel, alpha pass-through, using Material Maker's curve parameter type. Not Material Maker's `curve.mmg`, a Bezier curve generator ("Known gaps"). |
 | `transform`           | Filters    | `transform2.mmg`             | Full. |
 | `rotate`              | Transform  | `rotate.mmg`                 | Full. |
 | `scale`               | Transform  | `scale.mmg`                  | Full. |
@@ -102,16 +114,16 @@ mapping, and that a Buffer node round-trips it unchanged.
 | `spherize`            | Transform  | `spherize.mmg`               | Full, including the mask and field outputs. |
 | `magnify`             | Transform  | `magnify.mmg`                | Full. |
 | `kaleidoscope`        | Transform  | `kaleidoscope2.mmg`          | Full, including Variations. |
-| `warp`                | Transform  | `warp.mmg`                   | Full (both modes). MM's `$(name)_slope` instance helper is written inline - erhe descriptors have no instance stanza. |
+| `warp`                | Transform  | `warp.mmg`                   | Full (both modes). MM's `$(name)_slope` instance helper is written inline (an early port, from before descriptors had `instance`). |
 | `directional_warp`    | Transform  | `directional_warp.mmg`       | Full. |
 | `refract`             | Transform  | `refract.mmg`                | Full; instance helper inlined as for `warp`. |
 | `brightness_contrast` | Filters    | `brightness_contrast.mmg`    | Full. |
 | `normal_map`          | Filters    | `normal_map2.mmg`            | Library group (`groups_height`); replaces the descriptor `normal_map`; writes Material Maker's normal encoding, which the material output converts ("Material output"). |
-| `gaussian_blur`       | Filters    | `gaussian_blur.mmg`          | Library group (`groups_blur`); replaces the descriptor `blur` (D15 of `doc/plans/texture_graph.md`). |
-| `math`                | Filters    | `math.mmg`                   | Full (37 operations). MM also has `math_v3` for vec3. |
+| `gaussian_blur`       | Filters    | `gaussian_blur.mmg`          | Library group (`groups_blur`); replaces the descriptor `blur`. |
+| `math`                | Filters    | `math.mmg`                   | Full (37 operations); the vec3 variant is `math_v3`. |
 | `invert`              | Filters    | `invert.mmg`                 | Full. |
 | `quantize`            | Filters    | `quantize.mmg`               | Full. |
-| `adjust_hsv`          | Filters    | `adjust_hsv.mmg`             | Full. MM also has `alter_hsv`. |
+| `adjust_hsv`          | Filters    | `adjust_hsv.mmg`             | Full; `alter_hsv` is the variant with offsets. |
 | `remap`               | Filters    | `remap.mmg`                  | Full. |
 | `combine`             | Channels   | `combine.mmg`                | Full. |
 | `decompose`           | Channels   | `decompose.mmg`              | Full (4 grayscale outputs). |
@@ -156,8 +168,8 @@ mapping, and that a Buffer node round-trips it unchanged.
 | `make_tileable`       | Filters    | `make_tileable.mmg`          | Full. |
 | `supersample`         | Filters    | `supersample.mmg`            | Full. |
 | `normal2height_simple`| Filters    | `normal2height_simple.mmg`   | Full. |
-| `height_to_angle`     | Transform  | `height_to_angle.mmg`        | Full. |
-| `height_to_offset`    | Transform  | `height_to_offset.mmg`       | Full. |
+| `height_to_angle`     | Transform  | `height_to_angle.mmg`        | Full; a zero gradient gives angle 0, where MM's `atan(0, 0)` is undefined GLSL. |
+| `height_to_offset`    | Transform  | `height_to_offset.mmg`       | Full; a zero gradient gives offset 0, where MM divides 0 by 0. |
 | `crop`                | Transform  | `crop.mmg`                   | Full. |
 | `sixteen_segment`     | Generators | `sixteen_segment.mmg`        | Full; integer `clamp` bounds written as floats. |
 | `mesh`                | Patterns   | `mesh.mmg`                   | Full. Default Shape 1 as in the instance block (shader_model says Input). |
@@ -208,7 +220,7 @@ mapping, and that a Buffer node round-trips it unchanged.
 | `sdscale`             | SDF        | `sdscale.mmg`                | Full at arity 1. |
 | `sdscalexy`           | SDF        | `sdscalexy.mmg`              | Full at arity 1. |
 | `sdshow`              | SDF        | `sdshow.mmg`                 | Full. |
-| `sdshow2`             | SDF        | `sdshow2.mmg`                | Full. |
+| `sdshow2`             | SDF        | `sdshow2.mmg`                | Full; a flat distance field (zero gradient) divides by 1e-10, where MM divides by 0. |
 | `fill_to_position2`   | Fill       | `fill_to_position2.mmg`      | Full. |
 | `fill_to_size2`       | Fill       | `fill_to_size2.mmg`          | Full. |
 | `fill_to_color2`      | Fill       | `fill_to_color2.mmg`         | Full. |
@@ -309,9 +321,8 @@ highest first:
 Cost and benefit scores are the estimates made when the family was first
 ranked and are deliberately not restated afterwards, so a family erhe has
 since ported shows what it was predicted to take. Ported families keep their
-row rather than being deleted, so the table stays a complete comparison; the
-ones still missing are the backlog, prioritized in
-`doc/plans/texture_graph.md`.
+row rather than being deleted, so the table stays a complete comparison; what
+is still missing is in "Future work".
 
 | Material Maker family        | ~Count | Representative nodes | Cost | Benefit | Score | erhe status |
 |------------------------------|--------|----------------------|------|---------|-------|-------------|
@@ -322,14 +333,14 @@ ones still missing are the backlog, prioritized in
 | Color / tone filters         | 18     | `auto_tones`, `tonality`, `tones`, `tones_map/range/step`, `palettize`, `colormap`, `convert_colorspace`, `greyscale`, `ensure_greyscale`, `ensure_rgba`, `default_color`, `compare` | 2 | 4 | 2.0 | 14 nodes ported as descriptors; `auto_tones` is a library group (`groups_iterate`), as are `convert_from_rgb`, `convert_to_rgb` and `colorspace_roundtrip` (`groups_plain`). `tones` needed no levels widget after all: it is five color parameters. |
 | Noise variants               | 15     | `voronoi2`, `voronoi_triangle`, `clouds_noise`, `wavelet_noise`, `noise_anisotropic`, `noise_white`, `directional_noise`, `perlin_color`, `crystal`, `shard_fbm`, `fbm2..4` | 2 | 3 | 1.5 | 6 nodes ported as descriptors. `voronoi2` replaces the `voronoi` node. `clouds_noise2`, `directional_noise` and `crystal` are library groups (`groups_noise`, `groups_noise`, `groups_plain`). `fbm4` replaces the `fbm` node with all its bases; `fbm2` and `fbm3` are its older versions. |
 | Deterministic patterns       | 20     | `pattern`, `arc_pavement`, `beehive`, `cairo`, `iching`, `runes`, `japanese_glyphs`, `roman_numerals`, `seven_segment`, `scratches`, `splines`, `polycurve`, `profile`, `dirt` | 2 | 3 | 1.5 | 13 nodes ported, `splines` and `polycurve` with the point-list parameters ("Point-list parameters"). `dirt` is a library group (`groups_noise`), as is `fibers` (`groups_plain`). |
-| 2D SDF                       | 51     | `sdcircle`, `sdbox`, `sdline`, `sdpolygon`, `sdstar`, `sdboolean`, `sdsmoothboolean`, `sdrepeat`, `sdmorph`, `sdshow` | 3 | 4 | 1.3 | The `sdf2d` value type, 30 shapes, 11 operators, `sdrepeat`, `sdcirclerepeat` and `variations_sdf2d` ported (N6 - N8, N13 of `doc/plans/texture_graph.md`); `sdpolygon` is ported with the point-list parameters. New value type up front, then many tiny nodes; crisp resolution-independent shape authoring. |
+| 2D SDF                       | 51     | `sdcircle`, `sdbox`, `sdline`, `sdpolygon`, `sdstar`, `sdboolean`, `sdsmoothboolean`, `sdrepeat`, `sdmorph`, `sdshow` | 3 | 4 | 1.3 | The `sdf2d` value type, 30 shapes, 11 operators, `sdrepeat`, `sdcirclerepeat` and `variations_sdf2d` ported; `sdpolygon` is ported with the point-list parameters. New value type up front, then many tiny nodes; crisp resolution-independent shape authoring. |
 | Height / normal / AO         | 12     | `normal2height`, `normal_blend`, `normal_map2`, `normal_map_convert`, `height_to_angle`, `height_to_offset`, `occlusion`, `hbao`, `slope`, `smooth_curvature` | 3 | 4 | 1.3 | Descriptors: `normal_map_convert`, `normal_blend2`, `height_to_angle`, `height_to_offset`, `normal2height_simple`. Library groups (`groups_height`): `normal_map`, `normal2height`, `occlusion2` (with its hidden inner graph `occlusion2_fast_blur`), `hbao`, `slope`, `smooth_curvature`, `smooth_curvature2`. |
 | Brick / weave variants       | 13     | `bricks2`, `bricks3`, `bricks_uneven*`, `skewed_bricks`, `weave2`, `diagonal_weave`, `weave_random` | 2 | 2 | 1.0 | `bricks3` and `weave2` replace `bricks` and `weave`; the uneven and skewed variants and `custom_tiles` are ported. |
-| Tiling / splatter            | 10     | `tiler`, `tiler_advanced`, `splatter`, `circle_splatter`, `tile2x2`, `make_tileable` | 4 | 4 | 1.0 | `tiler`, `tiler_color`, `tiler_advanced`, `tiler_advanced_color`, `splatter`, `splatter_color`, `circle_splatter`, `circle_splatter_color` and `tile2x2_variations` ported (N12 of `doc/plans/texture_graph.md`); `tile2x2` and `make_tileable` were ported before. |
+| Tiling / splatter            | 10     | `tiler`, `tiler_advanced`, `splatter`, `circle_splatter`, `tile2x2`, `make_tileable` | 4 | 4 | 1.0 | `tiler`, `tiler_color`, `tiler_advanced`, `tiler_advanced_color`, `splatter`, `splatter_color`, `circle_splatter`, `circle_splatter_color` and `tile2x2_variations` ported; `tile2x2` and `make_tileable` were ported before. |
 | Bit packing                  | 4      | `pack_1x32_to_2x16`, `pack_2x16_to_1x32`, ... | 1 | 1 | 1.0 | The four `pack_*` nodes ported. |
 | Image-processing filters     | 30     | `sharpen`, `emboss`, `edge_detect`, `dilate`, `morphology`, `denoiser`, `*_kuwahara`, `symmetric_nearest_neighbor`, `pixelize`, `supersample`, `fast_blur`, `directional_blur`, `slope_blur`, `bevel` | 4 | 3 | 0.75 | Descriptors: `sharpen`, `edge_detect*`, `pixelize`, `supersample`. Library groups: the blurs (`gaussian_blur`, `gaussian_blur_hq`, `fast_blur`, `directional_blur2`, `slope_blur2`, `emboss2`, `binary_smooth`, `denoiser`; `groups_blur`), `dilate` and `bevel` (`groups_height`), the Kuwahara filters (`classic_kuwahara`, `generalized_kuwahara`, `anisotropic_kuwahara`; `groups_warp`) and `symmetric_nearest_neighbor` (`groups_iterate`). `make_tileable_square` is a library group (`groups_plain`). |
 | Node groups (subgraphs)      | 1      | `graph` (engine, `gen_graph.gd`) | 4 | 3 | 0.75 | Groups with interface pins, exposed parameters and asset editing in the window ("Groups"). The Material Maker compounds are converted to library group assets (`res/editor/texture_graph/library/`); each names its companion stem in `stem`, and `hidden` marks an inner graph that is not a palette entry. |
-| Fill family                  | 25     | `fill`, `fill_to_color`, `fill_to_gradient`, `fill_to_position`, `fill_to_random_color`, `fill_to_size`, `fill_to_uv`, `rgba_to_fill` | 5 | 3 | 0.6 | The `fill` value type and 11 consumers are ported (N9 of `doc/plans/texture_graph.md`); `fill2` and `fill_from_colors` (derive a fill from an image) and `sd_mask_to_sdf` are library groups (`groups_iterate`) that run all 50 iterations, since `autostop` is not ported. |
+| Fill family                  | 25     | `fill`, `fill_to_color`, `fill_to_gradient`, `fill_to_position`, `fill_to_random_color`, `fill_to_size`, `fill_to_uv`, `rgba_to_fill` | 5 | 3 | 0.6 | The `fill` value type and 11 consumers are ported; `fill2` and `fill_from_colors` (derive a fill from an image) and `sd_mask_to_sdf` are library groups (`groups_iterate`) that run all 50 iterations, since `autostop` is not ported. |
 | Variations / randomization   | 11     | `variations_*`, `randomize`, `controlled_variations`, `iterate_variations`, `layer_variations` | 4 | 2 | 0.5 | All ported: `variations_greyscale`, `variations_color`, `variations_rgba`, `variations_sdf2d`, `custom_uv2`, `randomize`, and with the controlled variation `controlled_variations`, `iterate_variations`, `layer_variations` and `layer_variations_color` (`doc/erhe/texgen.md`). |
 | Editor conveniences          | ~8     | `comment`, `remote`, `export`, `portal`, `text`, `webcam` (engine) | 2 | 1 | 0.5 | Missing; low value in erhe (PNG export and MCP scripting already cover the main uses). |
 | 3D SDF + raymarching         | 42     | `sdf3d_sphere`, `sdf3d_box`, `sdf3d_boolean`, `sdf3d_revolution`, `raymarching`, `material_raymarching` | 5 | 2 | 0.4 | Out of scope for the texture graph (no `sdf3d` type planned); the shape and operation nodes are planned as geometry graph nodes in `doc/plans/geometry_graph/sdf3d.md`. |
@@ -549,7 +560,15 @@ precedent; it is unrelated to this feature despite the name.
 
    **Porting a Material Maker node.** `scripts/mmg_convert.py
    --material-maker <material-maker>` writes the C++ a port starts from; its
-   output is edited and committed, the script is not a build step.
+   output is edited and committed, the script is not a build step. The
+   ported nodes and library groups were converted from Material Maker master
+   at commit `842d7e17cdf1060793b4ae57d70d98f1b7b972a6` (2026-11-28); a
+   later port diffs upstream against that commit. A newer Material Maker
+   version of a node erhe has replaces it under the unversioned erhe name
+   (`bricks` is `bricks3`, `blend` is `blend2`, the library group
+   `normal_map` is `normal_map2`, the group `gaussian_blur` replaces
+   `blur`; `REPLACEMENTS` in the script); graphs saved with the replaced
+   node are not migrated.
    - `--descriptor <name>[,...] --out <file>`: per node the attribution
      comment, `build_<name>()` in the builder helpers, the register line and
      a coverage row for the table above. Label is the `shader_model` name,
@@ -1203,12 +1222,47 @@ a readback never shows another program's image. `texture_graph_export_png`
 and `texture_graph_export_material` answer on a later frame while a texture
 they sample is not current (`texture_dag_samples_pending_texture()`): it
 waits for a program, it or its enclosing group waits for a requested render,
-or a node upstream of it changed and is not evaluated yet. Inside `batch`
-such an export reports that it cannot wait. `get_async_status` reports
+or a node upstream of it changed and is not evaluated yet. Before its
+readback an export joins the render phase in flight
+(`App_context::join_render_phase`), so the targets it samples are rendered
+on the GPU, not only recorded. Inside `batch` such an export reports that
+it cannot wait. `get_async_status` reports
 the jobs not yet taken as `texture_programs`, a term of `idle`
 (`App_context::get_async_in_flight_count()`), so a script's idle wait covers
 the compiles.
 
+
+### Following Material Maker upstream
+
+The ports track Material Maker at the commit named in "Porting a Material
+Maker node". To take a newer Material Maker, with `<material-maker>` checked
+out at it:
+
+1. `git diff --stat <pinned commit>..HEAD -- addons/material_maker/nodes
+   material_maker/library/base.json` in `<material-maker>` lists the
+   changed and new `.mmg` files and library entries.
+2. A changed descriptor node: `mmg_convert.py --diff <names>` (or
+   `--diff-stem <stem>`) shows the generated function against the committed
+   one; carry the upstream change into
+   `src/editor/texture_graph/nodes/descriptors/texture_nodes_<stem>.cpp`
+   and keep erhe's own edits (glslang fixes, renamed collisions), which
+   show as the committed side of the diff. `--check <names> --editor
+   <headless editor>` lists pin and parameter differences.
+3. A changed or new compound: `--group <name> --dry-run` reports the inner
+   types erhe lacks; `--group <name>` rewrites the asset under
+   `res/editor/texture_graph/library/` and its companion descriptors.
+4. A new library entry: `--descriptor <name>` or `--group <name>`, by its
+   type; a new include chunk: `--includes <name>`. A newer version of a
+   node erhe has goes into `REPLACEMENTS` and replaces the node under its
+   name.
+5. Build, then `texture_graph_node_verify.py --only-stem <stem> --sheet`
+   (`--only-nodes` for groups) until every check passes. Material Maker's
+   `material_maker/doc/images/` are node screenshots, not default renders,
+   so the `--diff` list is what a reviewer reads; `--record` once the sheet
+   looks right, then a run without it. Before committing, the check over all
+   nodes on every backend tree.
+6. Move the pinned commit in "Porting a Material Maker node" and update the
+   coverage tables.
 ---
 
 ## Verification Strategy
@@ -1362,8 +1416,81 @@ erhe (this feature):
   library group assets ("Porting a Material Maker node", "Library groups")
 - `res/editor/texture_graph/library/` - the library group assets
 
+## Known gaps
+
+Measured against Material Maker at the pinned commit ("Porting a Material
+Maker node") with `mmg_convert.py --diff` and `--check` over every
+descriptor. Every 2D entry of `material_maker/library/base.json` has an
+erhe node except those "Scope" leaves out and these:
+
+- `curve` (Simple/Curve): a quadratic Bezier curve drawn along a pattern
+  input (`ax` - `cy`, `width`, `repeat`), not ported. The name is taken by
+  erhe's tone curve `curve`, so a port needs another erhe name.
+- `shape`: the Curved Star and Rays shapes (the library entries
+  Simple/Shape/Curved Star and Simple/Shape/Rays) and the `radius_map` and
+  `edge_map` inputs.
+- On-preview controls. A Material Maker parameter can carry a `control`, a
+  handle dragged on the node's preview (`P1.x`, `Radius1.r`, `Angle1.a`,
+  `Scale1.x`): the centers, radii, angles and scales of `rotate`, `scale`,
+  `swirl`, `spherize`, `magnify`, `gradient`, `spiral_gradient`,
+  `directional_warp` and `sixteen_segment`. erhe edits them as parameter
+  rows only.
+- Descriptions: the inputs' `shortdesc` and the nodes' and parameters'
+  `longdesc` (Material Maker's tooltips) are not carried.
+- `splines` has no linked points (`point_groups`), and a locked seed
+  (`seed_locked`) is not carried.
+- Defaults and ranges of the early hand-written ports differ from the
+  values a new Material Maker node starts with (the `.mmg`'s instance
+  block): `uniform` color (MM `(0, 0.416, 1)`), `sine_wave` amplitude 0.5
+  and frequency 1 (MM 0.25, 4), `arc_pavement` rows, mortar and bevel (MM
+  12, 0.05, 0.2), `profile` style, width and gradient (MM style 1, width
+  0.01), `skew` amount (MM -0.175), `swirl` angle 0 in -720 - 720 (MM 360
+  in -360 - 360), `magnify` scale 1 and center range +-1 (MM 1.98, +-0.5),
+  `warp` amount and eps (MM 0.1, 0.1), `refract` 1 (MM 1.2), `color_noise`
+  size 4 (MM 9), `noise_white` size range 2 - 12 (MM 4 - 13), `palettize`
+  size 8 from 1 (MM 16 from 0), `tones_step` width 1 (MM 0.1), `tones`
+  out-black alpha 1 (MM 0), `convert_colorspace` colorspace HSV (MM RGB),
+  `remap` min 0 (MM -1).
+- Pin types: `palettize` takes and gives `rgba` where Material Maker's are
+  `rgb`; `greyscale` takes `rgba`; `ensure_greyscale` and `ensure_rgba` are
+  re-purposed as conversion bridges ("Pin types and conversions").
+- Seeded images on KosmicKrisp: the hash helpers (`rand`, `rand2`, `rand3`
+  of the common library) amplify a 1 ULP difference of their dot product,
+  which drivers contract into a multiply-add differently, so about 27
+  seeded nodes differ from Metal there. K6 makes the hash arithmetic
+  `precise` (`doc/plans/open_items.md` "Work order").
+- An iteration zone records all its iterations in one frame: a 2048 x 50
+  zone (`fill2` at its largest size) exceeds Metal's GPU command timeout
+  under KosmicKrisp. K7 runs a zone's iterations across frames.
+- In "Future work": `text`, `custom`, `pixels`, `pixels_smooth`, ports that
+  grow (the generic nodes have arity 1), `autostop` and a library group's
+  own seed.
+
 ## Future work
 
-- [plans/texture_graph.md](../plans/texture_graph.md) - the missing Material
-  Maker families, async shader compilation, node groups and the uniform-array
-  gradient / curve control points.
+- `autostop` of an iteration zone: it needs the largest difference of two
+  iterations read back from the GPU. Until then `fill2`, `fill_from_colors`
+  and `sd_mask_to_sdf` run all 50 iterations.
+- The nodes left out: `text` (a string rasterized into a texture),
+  `custom`, `pixels`, `pixels_smooth`.
+- Ports that grow as in Material Maker: an input, output or parameter set
+  that follows a count on the node, which lifts the fixed arity of the
+  generic nodes (`blend` has one layer). In a `.mmg` a port or parameter
+  whose name ends in `#` repeats per index and `#for` ... `#end` repeats
+  lines of `code`; `mmg_convert.py` expands them at arity 1. It needs pin
+  sets that change on a live node in the node class, the undo operations
+  and the serialization.
+- "Group selected nodes" as one undoable step in the window.
+- A library group's own seed: Material Maker adds the compound's seed to
+  every unlocked inner seed, so reseeding an instance varies it; the
+  converter writes the inner seeds and a group node has no seed.
+- Import of Material Maker graphs (`.ptex`) in the editor (user,
+  2026-12-05). `scripts/mmg_convert.py` is a porting tool, not a build
+  step; an importer carries its node type, parameter and enum mapping
+  (`--group`) into the editor in C++, maps each node to its erhe port or
+  library group, and reports the nodes left out.
+- Edit cost: a drag upstream of an iteration zone re-runs all its
+  iterations each frame (50 iterations at 2048 x 2048 take 145 - 258 ms
+  for `symmetric_nearest_neighbor`, Debug Metal), and a lattice resize
+  resamples at every drag step.
+- A failed pipeline of one target format marks the whole program invalid.

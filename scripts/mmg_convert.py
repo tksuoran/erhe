@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Material Maker node converter for the texture graph (doc/editor/texture_graph.md
-"Porting a Material Maker node", decision D14 of doc/plans/texture_graph.md).
+"Porting a Material Maker node").
 
 Reads the .mmg node files of a Material Maker checkout and writes C++ in the
 form of src/editor/texture_graph/nodes/: a starting point the coder edits and
@@ -106,9 +106,8 @@ CATEGORIES = [
     ("Miscellaneous",            "Utility"),
 ]
 
-# Newer Material Maker node -> the erhe factory name it replaces (D15 of
-# doc/plans/texture_graph.md): erhe registers the newer .mmg's descriptor under
-# the unversioned name. Every replacement of S3, ported or not yet.
+# Newer Material Maker node -> the erhe factory name it replaces: erhe registers
+# the newer .mmg's descriptor under the unversioned name.
 REPLACEMENTS = {
     "japanese_glyphs2": "japanese_glyphs", "seven_segment2": "seven_segment",
     "roman_numerals3": "roman_numerals", "scratches2": "scratches", "weave2": "weave",
@@ -123,7 +122,7 @@ def erhe_name_of(mmg_name):
     return REPLACEMENTS.get(mmg_name, mmg_name)
 
 
-# Library sections whose nodes the texture graph ports (R1 of doc/plans/texture_graph.md).
+# Library sections the texture graph does not port (out of scope, doc/editor/texture_graph.md).
 LIBRARY_SKIP_SECTIONS = ("3D", "Workflow")
 
 # Fields of a shader_model the descriptor carries no equivalent of.
@@ -353,7 +352,7 @@ INTEGER_LITERAL = re.compile(r"^[-+]?\d+$")
 
 
 def scan_glsl(findings, node, where, text):
-    """S14: GLSL that Godot accepts and glslang rejects."""
+    """GLSL that Godot accepts and glslang rejects."""
     for call, arguments in call_arguments(text, "pow"):
         if any(INTEGER_LITERAL.match(argument) for argument in arguments):
             findings.add(node, f"{where}: integer literal argument of pow: {call}")
@@ -363,9 +362,9 @@ def scan_glsl(findings, node, where, text):
     for match in re.finditer(r"\w+\s*\[\s*\w*\s*\]\s*=\s*\{|\w+\s+\w+\s*\[\s*\w*\s*\]\s*=\s*\{", text):
         findings.add(node, f"{where}: brace-initialized array: {match.group(0)}")
     if "$?" in text:
-        findings.add(node, f"{where}: controlled variation ($?1 - $?4), left out by R7")
+        findings.add(node, f"{where}: controlled variation ($?1 - $?4; doc/erhe/texgen.md \"Variations\")")
     if ".variation(" in text:
-        findings.add(node, f"{where}: input variation ($in.variation), needs D7 of doc/plans/texture_graph.md")
+        findings.add(node, f"{where}: input variation ($in.variation; doc/erhe/texgen.md \"Variations\")")
     for marker in ("@NOCODE", "@KEEPTYPE"):
         if marker in text:
             findings.add(node, f"{where}: {marker} marker, which the descriptor does not interpret")
@@ -374,7 +373,7 @@ def scan_glsl(findings, node, where, text):
 
 
 def scan_collisions(findings, node, own_global, includes, erhe_globals):
-    """S14: a function the node's global defines that another, different text defines too."""
+    """A function the node's global defines that another, different text defines too."""
     chunks = read_chunks()
     own_names = function_definitions(own_global)
     included_texts = {chunks[name] for name in includes if name in chunks}
@@ -474,7 +473,7 @@ class Node_model:
         first_output, last_out  = self.generic_range(self.outputs, "*type")
         if (first_input == -1) and (first_parameter == -1):
             return
-        findings.add(self.name, "generic ports expanded at arity 1 (R3)")
+        findings.add(self.name, "generic ports expanded at arity 1")
         for item in self.inputs:
             if "#" in item["name"]:
                 for key in ("name", "label", "shortdesc"):
@@ -520,7 +519,7 @@ def item_label(item):
 
 
 def instance_value(model, parameter, findings):
-    """S14: the instance block holds the value a new node starts with."""
+    """The instance block holds the value a new node starts with."""
     name = parameter["name"]
     model_default = parameter.get("default")
     if name not in model.instance_values:
@@ -566,7 +565,7 @@ def parameter_records(model, findings):
         kind = PARAMETER_KINDS.get(parameter.get("type"))
         record = {"name": parameter["name"], "label": item_label(parameter), "mm_type": parameter.get("type"), "kind": kind}
         if kind is None:
-            findings.add(model.name, f"parameter '{parameter['name']}' of type '{parameter.get('type')}' has no Parameter_kind (D8), not written")
+            findings.add(model.name, f"parameter '{parameter['name']}' of type '{parameter.get('type')}' has no Parameter_kind, not written")
             records.append(record)
             continue
         value = instance_value(model, parameter, findings)
@@ -753,7 +752,7 @@ def emit_descriptor(model, findings, erhe_globals):
         kind = record["kind"]
         pname = cpp_string(record["name"])
         if kind is None:
-            out.append(f"    // Not written: parameter {record['name']} of type {record['mm_type']} (D8).")
+            out.append(f"    // Not written: parameter {record['name']} of type {record['mm_type']}.")
         elif kind == "float":
             out.append(f"    add_float(d, {pname}, {label}, {cpp_float(record['default'])}, {cpp_float(record['min'])}, "
                        f"{cpp_float(record['max'])}, {cpp_float(record['step'])});")
@@ -1057,7 +1056,7 @@ def run_diff(material_maker, names, erhe_globals):
     print(f"diff: {len(identical)} identical, {len(differ)} differ: {', '.join(differ)}")
 
 
-# --- --group: compounds as library groups (D13, D14) -------------------------------
+# --- --group: compounds as library groups ("Library groups") -------------------------------
 
 LIBRARY_DIR = os.path.join(REPO_ROOT, "res", "editor", "texture_graph", "library")
 
@@ -1107,11 +1106,11 @@ INNER_TYPES = {
     # x is the same node output; the random color is a fill_to_random_color3 of the fill (bricks3's own workflow).
     "bricks": Inner_map("bricks", outputs={0: 0, 1: Inserted_output(1, "fill_to_random_color3")}),
     # normal_map.mmg: param0 size, param1 strength, param2 format, param4 buffer; normal_map2.mmg (the library group
-    # normal_map, D15) has no format: its param2 is the algorithm. The old default format is the new default.
+    # normal_map) has no format: its param2 is the algorithm. The old default format is the new default.
     "normal_map": Inner_map("normal_map", parameters={"param0": "size", "param1": "strength", "param2": None, "param4": "buffer"}),
 }
 
-# Conversions of a linked parameter's value per target (D12, R11); the names and the exponent range mirror
+# Conversions of a linked parameter's value per target ("Groups"); the names and the exponent range mirror
 # Texture_group_target_map and apply_texture_group_target_map() in texture_group_node.cpp, which refuses
 # an exponent outside the range.
 TARGET_SIZE_EXPONENTS = (7, 11)
@@ -1226,7 +1225,7 @@ class Group_converter:
     def __init__(self, material_maker, name, erhe, stem, findings, parent=None):
         self.mm        = material_maker
         self.source    = name                # the .mmg (or inline graph) it is converted from
-        self.name      = erhe_name_of(name)  # the asset and the companion prefix (D15)
+        self.name      = erhe_name_of(name)  # the asset and the companion prefix
         self.parent    = parent              # the converter of the compound an inline graph is a node of
         self.inline_assets = {}              # asset name -> (Group_converter, asset) of the inline graphs of this compound
         self.erhe      = erhe
@@ -1237,7 +1236,7 @@ class Group_converter:
         self.links     = []
         self.parameters = []
         self.companions = []     # Node_model
-        self.shared_companions = {}  # mm type -> Node_model of a companion .mmg (S1)
+        self.shared_companions = {}  # mm type -> Node_model of a companion .mmg
         self.out_map   = {}      # (mm node, port) -> (index, slot)
         self.in_map    = {}
         self.param_map = {}      # (mm node, mm parameter) -> (index, erhe parameter, record)
@@ -1359,7 +1358,7 @@ class Group_converter:
                 self.in_map[(node["name"], port)] = (index, 0)
 
     def target_options(self, parameters, complex_defaults, where):
-        """size, format, filter, mipmap of a Material Maker buffer (gen_buffer.gd): 16-bit float unless f32 (S9)."""
+        """size, format, filter, mipmap of a Material Maker buffer (gen_buffer.gd): 16-bit float unless f32."""
         exponent = int(parameters.get("size", 9))
         size = 1 << exponent
         clamped = min(max(size, TARGET_SIZES[0]), TARGET_SIZES[-1])
@@ -1464,7 +1463,7 @@ class Group_converter:
         if any(entry.get("type") == mm_type for entry in self.mm.library):
             return None, None, f"library node {mm_type}.mmg, not ported yet (a descriptor unit ports it)"
         if mm_kind in (None, "shader") and (self.model_of(mm_type) is not None):
-            # A shader .mmg the library does not name is a companion of compounds (S1): a hidden descriptor of its own name.
+            # A shader .mmg the library does not name is a companion of compounds: a hidden descriptor of its own name.
             if mm_type not in self.shared_companions:
                 model = Node_model(self.mm, mm_type, self.findings)
                 model.category_override = self.category
@@ -1477,7 +1476,7 @@ class Group_converter:
         name = node["name"]
         generic_size = int(node.get("generic_size", 1))
         if generic_size != 1:
-            self.lack(mm_type, f"node {name} at generic_size {generic_size} (R3: arity 1)")
+            self.lack(mm_type, f"node {name} at generic_size {generic_size} (arity 1)")
             return
         values = node.get("parameters") or {}
         expressions = {k: v for k, v in values.items() if isinstance(v, str) and not re.fullmatch(r"\$\w+", v.strip())}
@@ -1602,7 +1601,7 @@ class Group_converter:
         parameters["seed"] = self.seed_value(node)
 
     def add_companion(self, model, node, what):
-        """A hidden descriptor <group>_<inner name> (D13): an inline shader, or a typed node whose expression parameters are substituted."""
+        """A hidden descriptor <group>_<inner name>: an inline shader, or a typed node whose expression parameters are substituted."""
         name = node["name"]
         companion = f"{self.name}_{re.sub(r'[^A-Za-z0-9_]', '_', name)}"
         for key, value in list(model.instance_values.items()):
