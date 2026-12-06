@@ -121,12 +121,18 @@ The step tables name the coder of each step.
   the same reviewer checks the fix diff only.
 - Build and test output stays with the coder. The orchestrator re-runs one
   gate per review point, the one with a one-line result.
-- mango builds use Ninja where it is installed, else Unix Makefiles, and
-  build only the targets a step names. glslang and the Vulkan headers come
-  from the Vulkan SDK (`CMAKE_PREFIX_PATH`; the SDK path of the machine is
-  in `memory-bank/local/`).
-- The session runs in the main clone, not in a worktree session: its git
-  commands reach the mango fork clone as well.
+- mango builds use Ninja and build only the targets a step names. The
+  Vulkan headers and loader come from the Vulkan SDK (`CMAKE_PREFIX_PATH`;
+  the SDK path of the machine is in `memory-bank/local/`). glslang comes
+  from CPM, as in erhe: the same repository and commit as the top-level
+  `CMakeLists.txt` of erhe, with `ENABLE_OPT OFF` unless mango's compiler
+  needs the optimizer.
+- The session runs in an erhe worktree on a local feature branch, and
+  phase M runs on feature branches of the mango fork clone, reached with
+  `git -C <mango clone>` and absolute paths. Nothing reaches erhe `main`
+  until G-erhe-final passes; the feature branch is then cherry-picked or
+  fast-forwarded into `main`. During phase E the erhe build reads mango
+  from the fork clone (`CPM_mango_SOURCE`) until M7 gives a commit to pin.
 - Controlled handoff points (`/clear` after writing "State"): after M7 and
   after E3.
 
@@ -137,7 +143,7 @@ The step tables name the coder of each step.
 | G-standalone | mango configures and builds at top level with its default options, static and shared |
 | G-fileset | The set of compiled source files per target, read from `compile_commands.json`, equals the set before the step (a Python script in the fork, `tools/` or `tests/`, prints the difference; empty passes) |
 | G-consumer | `tests/consumer/` in mango: a CMake project that fetches glslang and volk as targets, sets `VK_NO_PROTOTYPES`, does `add_subdirectory(<mango>)` with only the codec target, compiles its own `VMA_IMPLEMENTATION`, and links a program that constructs `TextureCompressor`. It configures, builds and links with no duplicate or undefined symbols, and its build tree contains no example, tool or test of mango |
-| G-encode | The encode program of M0, built as the step under test builds it, encodes its generated images to BC7, BC5 and ASTC 4x4 in `Blocks` mode and the block bytes equal the reference bytes M0 stored for the same device |
+| G-encode | `mango_encode_check --compare <dir>` of M0, built as the step under test builds it, exits 0 against the reference bytes M0 wrote on the same device |
 | G-ci | The fork's `ci.yml` run of the pushed branch is green (the Windows and Linux builds no local gate covers) |
 | G-erhe-build | `editor`, `example`, `hello_swap`, `hextiles` build in `build_xcode_vulkan` and `build_xcode_metal_headless` |
 | G-erhe-test | The named `erhe_graphics_tests` cases pass (`--gtest_filter`) |
@@ -161,7 +167,7 @@ branches stack (M4 <- M5 <- M6) on M3, because they edit the same files.
 
 | Step | Work | Coder | Gate |
 |---|---|---|---|
-| M0 | Baseline, on a branch of its own that every later branch starts from. `examples/vulkan/vkcompress` is a windowed viewer, so M0 adds a headless encode program (`tests/consumer/encode`, built against unmodified mango with its default Vulkan binding): it creates its own instance and device, generates its test images (a color gradient, a two channel normal map stored as X in R, Y in G), encodes them in `Blocks` mode and prints per codec the first-use time (shader compile + pipeline) and the encode time for 1024 x 1024. Its output goes into "Measurements"; the block bytes of the 256 x 256 images are stored as the G-encode reference. For ASTC 4x4 `High` on the normal map it also prints the PSNR against `Fast` and against the CPU astc-encoder, and the share of dual plane blocks. M0 records the per-target compiled file sets for G-fileset | sonnet | The numbers are in this document; a codec that fails to compile or encode on this driver is listed in "State" before M1 starts |
+| M0 | Baseline, on a branch of its own that every later branch starts from. `examples/vulkan/vkcompress` is a windowed viewer, so M0 adds `tests/encode/`, a CMake project of its own (not part of mango's build) with three executables over one small static library (instance and device creation, generated test images: a color gradient, a two channel normal map stored as X in R, Y in G). `mango_encode_bench` prints per codec the first-use time (shader compile + pipeline) and the `Blocks` encode time for 1024 x 1024. `mango_encode_check` encodes the 256 x 256 images to BC7, BC5 and ASTC 4x4 and either writes the block bytes (`--write <dir>`) or compares them (`--compare <dir>`, exit code 0 on equality). `mango_encode_quality` prints, for ASTC 4x4 `High` on the normal map, the PSNR against `Fast` and against the CPU astc-encoder (fetched with CPM as in erhe) and the share of dual plane blocks. The project fetches glslang with CPM and does `add_subdirectory(<mango>)`; because unmodified mango calls `find_package(glslang CONFIG REQUIRED)`, the project writes a `glslang-config.cmake` into `CMAKE_FIND_PACKAGE_REDIRECTS_DIR` that maps the call to the fetched targets (M1 removes the need). M0 records the per-target compiled file sets for G-fileset | sonnet | The bench and quality numbers are in "Measurements"; the reference bytes are written to an untracked directory named in "State"; a codec that fails to compile or encode on this driver is listed in "State" before M1 starts |
 | M1 | #53. `MANGO_`-prefixed options whose defaults come from top-level detection; `BUILD_SHARED_LIBS` left to the consumer; existing targets used before `find_package`; install rules optional; `tests/consumer/` created with a core-only link | sonnet | G-standalone, G-fileset, G-consumer (core only) |
 | M2 | #54. Every `FILE(GLOB)` replaced by an explicit list per target, generated from the M0 file sets; platform and option files in `if()` blocks | sonnet (same agent) | G-standalone, G-fileset |
 | M3 | #55. A window-free codec target (allocator, compiler, staging arena, texture compressor, texture decoder, JPEG compute, `compress/*`) depending on mango-core and mango-image; `mango-vulkan` links it; `compress/*.hpp` include only what they use | sonnet (same agent) | G-standalone, G-fileset (union unchanged), G-consumer builds the codec target alone |
