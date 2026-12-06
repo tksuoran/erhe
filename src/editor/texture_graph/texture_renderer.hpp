@@ -139,6 +139,11 @@ public:
     [[nodiscard]] auto get_deferred_render_count() const -> std::uint64_t;
     void note_deferred_render();
 
+    // Main thread. An iteration zone notes each render after which its run continues on the next frame;
+    // take returns the count since the last take and resets it.
+    void note_continuing_iteration_run();
+    [[nodiscard]] auto take_continuing_iteration_runs() -> std::size_t;
+
     // Main thread. The state of the composition's program for a target with target_options;
     // starts its compile when it is neither built nor pending. requester is the target
     // variable a render_into() of the program writes; its address names the requester.
@@ -326,6 +331,7 @@ private:
     std::vector<Compile_job*>                                       m_spawn_scratch;    // main thread
     std::uint64_t                                                   m_program_generation{0};
     std::uint64_t                                                   m_deferred_render_count{0};
+    std::size_t                                                     m_continuing_iteration_runs{0};
     std::array<std::vector<std::shared_ptr<erhe::graphics::Buffer>>, s_frame_ring> m_ubo_ring;
     std::size_t                                                     m_current_slot{0};
 };

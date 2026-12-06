@@ -99,13 +99,15 @@ public:
     [[nodiscard]] auto preview_needs_render() const -> bool;
     void clear_preview_needs_render();
     // Re-renders the products once without re-evaluating (a sampled texture changed, the composition did not).
-    void request_preview_render();
+    virtual void request_preview_render();
 
     // The window marks a node whose render found a program pending; the mark holds
     // off its re-render until a program arrives or the node is marked dirty.
     void mark_program_wait();
     // Whether this node's texture, or its enclosing group's, waits for a program.
     [[nodiscard]] virtual auto is_waiting_for_program() const -> bool;
+    // Whether this node's texture is the published result of an iteration run that continues on later frames.
+    [[nodiscard]] virtual auto has_run_in_progress() const -> bool;
     // The programs a render of this node as a group's or zone's inner target needs,
     // requested; ready for a node that renders none there.
     [[nodiscard]] virtual auto request_programs(Texture_renderer& renderer) -> Texture_program_state;
@@ -289,7 +291,8 @@ void make_texture_sample_bindings(const Texture_compose_dag& dag, std::vector<Te
 [[nodiscard]] auto texture_dag_waits_for_program(const Texture_compose_dag& dag) -> bool;
 
 // Whether a texture dag samples is not current: it waits for a program, it or its enclosing
-// group waits for a requested render, or a node upstream of it changed and is not evaluated.
+// group waits for a requested render, it or a node upstream of it has an iteration run in
+// progress, or a node upstream of it changed and is not evaluated.
 [[nodiscard]] auto texture_dag_samples_pending_texture(const Texture_compose_dag& dag) -> bool;
 
 } // namespace editor

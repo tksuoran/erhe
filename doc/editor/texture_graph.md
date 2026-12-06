@@ -654,7 +654,9 @@ precedent; it is unrelated to this feature despite the name.
    subtrees. Each node caches its composed `Shader_code`. Preview rendering
    and output baking are recorded during the editor frame (the window's
    render hook), never blocking on GPU readback. Programs compile off the
-   main thread ("Program compilation").
+   main thread ("Program compilation"). An iteration zone records a bounded
+   part of its run per frame and continues it on the next frames; its result
+   arrives when the run completes ("Iteration").
 
 ### Pin types and conversions
 
@@ -886,29 +888,70 @@ step, and copy, cut and duplicate take the other node along
 (`Graph_editor_window_base::complete_node_set()`); undo re-inserts the same
 node objects, which keep their pairing.
 
-When the end is dirty, its `render_products()` renders `init` into target A
-at `size`, then for each iteration binds A as the begin's image, renders the
-`loop` subtree into target B and swaps the two. With `shrink` iteration `i`
-renders at `size >> i`, at least 1 x 1, as Material Maker does (which stops
-at 4 x 4); the loop subtree is composed by uv, so it reads the previous,
-larger image through the sampler at the smaller size. All iterations are
-recorded in the frame of the dirty pass (decision 8), always the full count.
-A buffer or a nested zone inside the loop subtree that depends on the begin
-renders again in each iteration, before the loop subtree. Targets are
+A run of the zone renders `init` into target A at `size`, then for each
+iteration binds A as the begin's image, renders the `loop` subtree into
+target B and swaps the two, always the full count. With `shrink` iteration
+`i` renders at `size >> i`, at least 1 x 1, as Material Maker does (which
+stops at 4 x 4); the loop subtree is composed by uv, so it reads the
+previous, larger image through the sampler at the smaller size. A buffer
+or a nested zone inside the loop subtree that depends on the begin renders
+again in each iteration, before the loop subtree; a nested zone renders its
+whole run there (`render_whole_run()`), inside one step of the outer run.
+The budget does not split a nested zone's run: a large nested zone (2048 x
+50) still records all its iterations into one frame's command buffer.
+
+**Runs across frames.** One render of the end records at most
+`c_iteration_texel_budget` texels of the run (2048 x 2048, one iteration at
+the largest size) and always at least one step, so a run advances on every
+frame. A step costs its target's area plus the area of each buffer and the
+whole run of each nested zone in the loop subtree; init is a step of its
+own. A run whose total fits the budget (a 256 x 50 zone) completes in the
+render that starts it; a 2048 x 50 zone takes 51 frames (init, then one
+iteration per frame). The budget counts texels, not time, so a frame's
+command buffer stays bounded (50 iterations at 2048 in one command buffer
+exceed Metal's GPU command timeout under KosmicKrisp) and a run takes the
+same frames on every machine. The run keeps its next iteration and the
+target that holds its current image; a render after which the run
+continues requests the end's render for the next frame
+(`request_preview_render()`, which reaches an enclosing group too), so a
+run is driven by its own request and a steady graph renders nothing.
+`mark_dirty()` of the end (an edit of the zone or of anything upstream, an
+undo) and a render request from outside the zone (a sampled texture
+upstream re-rendered, such as another zone completing its run) abandon the
+run, and the next render starts one from init: a drag
+upstream of a large zone renders init and the first steps each frame, and
+the result arrives once the drag stops. Removing the zone ends its run and
+releases its targets.
+
+Until a run completes, the end's sampled texture is the result of the last
+completed run and the begin's image outside the loop is that run's last
+input, so no consumer samples a half-finished image. A run that fits one
+render renders into the published pair of targets; a run that spans frames
+renders into a second pair and publishes it at completion, then releases
+the pair it replaced (the backend frees it when the frames using it
+complete), so a zone holds four targets of its size only during a run that
+spans frames. Targets are
 re-created only when their size, format or mip chain changes, as for the
-buffer node, so a shrinking zone allocates in its dirty pass; a steady frame
-renders nothing.
+buffer node. The node shows "Iteration k / n" while a run is in progress,
+and the MCP node listing reports the end's `iteration_run` (`active`,
+`next_iteration`, `runs_started`, `runs_completed`, `last_run_renders`).
 
 The begin has no image while `init` renders, so an `init` subtree that
-samples it does not render. After the iterations the begin keeps the input
-of the last iteration; a node that samples the begin outside the loop reads
-that image. The previews of the begin's downstream nodes rendered earlier in
-the frame with the previous images, so the end requests one more render of
-each of them (`request_preview_render()`, without marking them dirty);
-they render on the next frame. The walk enters a group the begin feeds
-through its `group_input`, so the group's inner buffers render again too;
-the buffers and zones of the loop subtree rendered from the last
-iteration's input already and get no request. An end without a paired begin iterates a
+samples it does not render. After a run the begin keeps the input of the
+last iteration; a node that samples the begin outside the loop reads that
+image. At completion the end requests one more render of the begin's
+downstream nodes and of its own (`request_preview_render()`, without
+marking them dirty), which rendered earlier with the previous images; they
+render later in the frame or on the next one. The walk enters a group a
+node feeds through its `group_input` and leaves a group through its
+`group_output` to the group's consumers, so inner buffers and the nodes
+behind a group render again too; the buffers and zones of the loop subtree,
+at every nesting depth, rendered from the last iteration's input already
+and get no request. A nested zone's whole run requests nothing, since a
+request could reach the outer zone and abandon its run; the outermost zone,
+when it publishes, walks the consumers of each zone nested in its loop and
+of their begins.
+An end without a paired begin iterates a
 loop subtree that does not read the previous image; a begin without an end
 has no image. `texture_graph_export_png` of the end exports its result, and
 the node listing reports the size of a sampler source's texture as
@@ -1209,8 +1252,8 @@ wake, `mark_dirty()` or `request_preview_render()`, and a node whose
 composition samples a waiting texture (a buffer, a zone, a group's inner
 buffer) waits too, so it is not drawn from an image of the previous
 program. An iteration zone requests the programs of its init, loop and
-interior targets first and renders none of its iterations while any is
-pending; a group does the same for its inner targets and its preview.
+interior targets before each render of its run and records no step while
+any is pending (the run waits); a group does the same for its inner targets and its preview.
 `Texture_material_output_node` renders each channel on its own: a channel
 whose program or sampled texture waits keeps its previous texture while the
 other channels render, so the material can mix old and new channels until
@@ -1222,14 +1265,18 @@ a readback never shows another program's image. `texture_graph_export_png`
 and `texture_graph_export_material` answer on a later frame while a texture
 they sample is not current (`texture_dag_samples_pending_texture()`): it
 waits for a program, it or its enclosing group waits for a requested render,
-or a node upstream of it changed and is not evaluated yet. Before its
-readback an export joins the render phase in flight
-(`App_context::join_render_phase`), so the targets it samples are rendered
-on the GPU, not only recorded. Inside `batch` such an export reports that
-it cannot wait. `get_async_status` reports
-the jobs not yet taken as `texture_programs`, a term of `idle`
+it or a node upstream of it is an iteration zone with a run in progress
+(`has_run_in_progress()`), or a node upstream of it changed and is not
+evaluated yet. Before its readback an export joins the render phase in
+flight (`App_context::join_render_phase`), so the targets it samples are
+rendered on the GPU, not only recorded. Inside `batch` such an export
+reports that it cannot wait. `get_async_status` reports the jobs not yet
+taken as `texture_programs` and the zones whose run continued in the last
+rendered frame as `texture_iteration_runs`, both terms of `idle`
 (`App_context::get_async_in_flight_count()`), so a script's idle wait covers
-the compiles.
+the compiles and the runs. A deferred export marks its request as making
+progress while either is nonzero, so a run of many frames does not expire
+the MCP request timeout.
 
 
 ### Following Material Maker upstream
@@ -1459,9 +1506,6 @@ erhe node except those "Scope" leaves out and these:
   which drivers contract into a multiply-add differently, so about 27
   seeded nodes differ from Metal there. K6 makes the hash arithmetic
   `precise` (`doc/plans/open_items.md` "Work order").
-- An iteration zone records all its iterations in one frame: a 2048 x 50
-  zone (`fill2` at its largest size) exceeds Metal's GPU command timeout
-  under KosmicKrisp. K7 runs a zone's iterations across frames.
 - In "Future work": `text`, `custom`, `pixels`, `pixels_smooth`, ports that
   grow (the generic nodes have arity 1), `autostop` and a library group's
   own seed.
@@ -1489,8 +1533,12 @@ erhe node except those "Scope" leaves out and these:
   step; an importer carries its node type, parameter and enum mapping
   (`--group`) into the editor in C++, maps each node to its erhe port or
   library group, and reports the nodes left out.
-- Edit cost: a drag upstream of an iteration zone re-runs all its
-  iterations each frame (50 iterations at 2048 x 2048 take 145 - 258 ms
-  for `symmetric_nearest_neighbor`, Debug Metal), and a lattice resize
-  resamples at every drag step.
+- Edit cost: a drag upstream of an iteration zone restarts its run each
+  frame, so a zone beyond the per-frame texel budget shows its last
+  completed result until the drag stops (a zone within the budget still
+  re-runs every iteration each frame); a lattice resize resamples at every
+  drag step.
+- A nested zone renders its whole run inside one step of its outer zone,
+  so a large nested zone still records all its iterations into one
+  frame's command buffer ("Iteration").
 - A failed pipeline of one target format marks the whole program invalid.

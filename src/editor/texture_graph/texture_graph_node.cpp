@@ -273,6 +273,11 @@ auto Texture_graph_node::is_waiting_for_program() const -> bool
     return (m_enclosing_group != nullptr) && m_enclosing_group->is_waiting_for_program();
 }
 
+auto Texture_graph_node::has_run_in_progress() const -> bool
+{
+    return false;
+}
+
 auto Texture_graph_node::request_programs(Texture_renderer&) -> Texture_program_state
 {
     return Texture_program_state::ready;
@@ -296,7 +301,7 @@ namespace {
         return false;
     }
     visited.push_back(&node);
-    if (node.is_dirty()) {
+    if (node.is_dirty() || node.has_run_in_progress()) {
         return true;
     }
     // The compose inputs cross group boundaries.

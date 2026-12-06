@@ -3595,7 +3595,8 @@ auto Mcp_server::query_async_status(const json& args) -> std::string
     // counts asset load tasks in flight, which change the scene when they
     // publish. raymarch_variants counts the SDF raymarch pipeline variants a
     // draw requested (doc/editor/geometry_nodes.md "Viewport preview"); texture_programs counts the
-    // texture graph programs being compiled (doc/editor/texture_graph.md "Program compilation"). Idle means all seven are zero. An in-flight lightmap prepare
+    // texture graph programs being compiled (doc/editor/texture_graph.md "Program compilation") and
+    // texture_iteration_runs the iteration zones whose run continues ("Iteration"). Idle means all eight are zero. An in-flight lightmap prepare
     // holds pending for its whole flight and is detailed in the
     // lightmap_prepare sub-object. The terms are reported individually
     // for diagnosis; "idle" is the verdict, and it comes from the single
@@ -3609,6 +3610,7 @@ auto Mcp_server::query_async_status(const json& args) -> std::string
         {"asset_loads",           (m_context.asset_manager      != nullptr) ? m_context.asset_manager->get_load_task_count()    : 0u},
         {"raymarch_variants",     (m_context.sdf_raymarch_renderer != nullptr) ? m_context.sdf_raymarch_renderer->get_pending_variant_count() : 0u},
         {"texture_programs",      (m_context.texture_graph_window  != nullptr) ? m_context.texture_graph_window->get_pending_program_count()  : 0u},
+        {"texture_iteration_runs", (m_context.texture_graph_window != nullptr) ? m_context.texture_graph_window->get_iteration_run_count()    : 0u},
         {"idle",                  !m_context.is_scene_load_in_flight()}
     };
     // Background work is reported per owner and has a verdict of its own; it is not part of idle.

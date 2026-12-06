@@ -205,11 +205,20 @@ void Texture_graph_window::update()
     if (m_group_document) {
         evaluate_and_render(*m_group_document->graph, wake);
     }
+    // Only a frame that rendered tells which runs continue; another keeps the last count.
+    if (m_renderer && (command_buffer != nullptr) && command_buffer->is_recording()) {
+        m_iteration_run_count = m_renderer->take_continuing_iteration_runs();
+    }
 }
 
 auto Texture_graph_window::get_pending_program_count() const -> std::size_t
 {
     return m_renderer ? m_renderer->get_pending_program_count() : 0u;
+}
+
+auto Texture_graph_window::get_iteration_run_count() const -> std::size_t
+{
+    return m_iteration_run_count;
 }
 
 void Texture_graph_window::evaluate_and_render(Graph_texture& graph_texture, const Texture_program_wake wake)

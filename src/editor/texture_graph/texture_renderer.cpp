@@ -637,6 +637,18 @@ void Texture_renderer::note_deferred_render()
     ++m_deferred_render_count;
 }
 
+void Texture_renderer::note_continuing_iteration_run()
+{
+    ++m_continuing_iteration_runs;
+}
+
+auto Texture_renderer::take_continuing_iteration_runs() -> std::size_t
+{
+    const std::size_t count = m_continuing_iteration_runs;
+    m_continuing_iteration_runs = 0;
+    return count;
+}
+
 auto Texture_renderer::has_job(const std::size_t key) const -> bool
 {
     for (const std::unique_ptr<Compile_job>& job : m_jobs) {

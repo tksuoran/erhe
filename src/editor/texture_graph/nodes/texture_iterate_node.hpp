@@ -4,6 +4,7 @@
 
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <span>
 #include <string_view>
@@ -34,6 +35,8 @@ public:
     void on_removed_from_graph() override;
     // Also while the zone's iterate_end waits: the begin's image is the end's.
     [[nodiscard]] auto is_waiting_for_program     () const -> bool override;
+    // The zone's run, whose last input the begin publishes.
+    [[nodiscard]] auto has_run_in_progress        () const -> bool override;
     [[nodiscard]] auto is_sampler_source          () const -> bool override;
     [[nodiscard]] auto get_target_options         () const -> Texture_target_options override;
     [[nodiscard]] auto preview_output_index       () const -> int override;
@@ -55,7 +58,26 @@ private:
     std::size_t                       m_saved_zone    {0};
 };
 
-// End of an iteration zone: renders `init`, then `iterations` times the `loop` subtree.
+// A zone's run state, as the MCP node listing reports it.
+class Texture_iteration_run_status
+{
+public:
+    bool          active          {false};
+    int           next_iteration  {0}; // of the run in progress; 0 before init
+    std::uint64_t runs_started    {0};
+    std::uint64_t runs_completed  {0};
+    std::uint64_t last_run_renders{0}; // renders (frames, unless an outer zone renders it) the last completed run took
+};
+
+// How much of a zone's run one render records.
+enum class Texture_iteration_budget : unsigned int
+{
+    per_frame = 0, // c_iteration_texel_budget; the rest of the run continues on later frames
+    whole_run = 1  // every iteration: a zone inside another zone's loop
+};
+
+// End of an iteration zone: renders `init`, then `iterations` times the `loop` subtree,
+// spread across frames (doc/editor/texture_graph.md "Iteration").
 class Texture_iterate_end_node : public Texture_graph_node
 {
 public:
@@ -64,10 +86,15 @@ public:
     // Implements Texture_graph_node
     void evaluate        (Texture_graph& graph) override;
     void imgui           () override;
+    // Records the next part of the run; requests its own render for the next frame until the run completes.
     void render_products (App_context& context, Texture_renderer& renderer) override;
     void write_parameters(nlohmann::json& out) const override;
     void read_parameters (const nlohmann::json& in) override;
     void on_removed_from_graph() override;
+    // Both abandon a run in progress: the next render starts from init (a sampled texture changed).
+    void mark_dirty      () override;
+    void request_preview_render() override;
+    [[nodiscard]] auto has_run_in_progress        () const -> bool override;
     // Init, loop and every interior target's program.
     [[nodiscard]] auto request_programs           (Texture_renderer& renderer) -> Texture_program_state override;
     [[nodiscard]] auto is_sampler_source          () const -> bool override;
@@ -81,13 +108,30 @@ public:
     [[nodiscard]] auto get_begin() const -> std::shared_ptr<Texture_iterate_begin_node>;
     [[nodiscard]] auto get_saved_zone() const -> std::size_t;
 
+    [[nodiscard]] auto get_run_status() const -> Texture_iteration_run_status;
+
+    // Renders every iteration now, abandoning a run in progress (an outer zone's interior render).
+    void render_whole_run(App_context& context, Texture_renderer& renderer);
+
+    // Texels one whole run renders: init and each iteration with its interior targets (from the last collected interior).
+    [[nodiscard]] auto get_run_texels() const -> std::uint64_t;
+
 private:
+    void render_run(App_context& context, Texture_renderer& renderer, Texture_iteration_budget budget);
+    // Texels one iteration of index (1-based) renders, its interior targets included.
+    [[nodiscard]] auto get_iteration_texels(int iteration) const -> std::uint64_t;
+    // Ends the run: its targets become the published result and the begin's image.
+    void publish_run(Texture_iterate_begin_node* begin, int iterations, Texture_iteration_budget budget);
     // Adds the buffers and zones upstream of node that depend on begin to m_interior, dependencies first; returns whether node depends on begin.
     auto collect_interior(Texture_graph_node& node, Texture_iterate_begin_node& begin) -> bool;
-    // Consumers of the begin node, inside the groups it feeds too, re-render with the final images.
-    void request_begin_consumer_previews(Texture_iterate_begin_node& begin);
+    // Consumers of start, inside the groups it feeds and outside the groups it leaves too, re-render with the final images.
+    void request_consumer_previews(Texture_graph_node& start);
+    // Adds the interior of zone and of the zones nested in it to m_walk_skip.
+    void add_walk_skip(const Texture_iterate_end_node& zone);
+    // request_consumer_previews() of each zone nested in zone's loop, at any depth, and of its begin.
+    void request_nested_consumer_previews(const Texture_iterate_end_node& zone);
     // Requests one more render of node (none for an interior node) and walks its consumers.
-    void visit_begin_consumer(Texture_graph_node* node);
+    void visit_consumer(Texture_graph_node* node);
     // Fills m_interior for the zone's loop input.
     void collect_zone_interior(Texture_iterate_begin_node* begin, const Texture_input& loop);
 
@@ -100,10 +144,24 @@ private:
     Texture_target_format                                 m_format        {Texture_target_format::float16};
     Texture_target_filter                                 m_filter        {Texture_target_filter::linear};
     Texture_target_mipmap                                 m_mipmap        {Texture_target_mipmap::none};
-    std::array<std::shared_ptr<erhe::graphics::Texture>, 2> m_targets;
+    // Two pairs of ping-pong targets: a run that spans frames renders into the pair that is not published.
+    std::array<std::shared_ptr<erhe::graphics::Texture>, 4> m_targets;
+    std::size_t                                           m_published_pair{0};
+    // The begin's image of the published run (its last iteration's input); m_preview_texture is its result.
+    std::shared_ptr<erhe::graphics::Texture>              m_published_input;
+    // The run in progress: the pair it renders into, the target of its current image, the next iteration (0: init).
+    bool                                                  m_run_active    {false};
+    std::size_t                                           m_run_pair      {0};
+    std::size_t                                           m_run_current   {0};
+    int                                                   m_run_next      {0};
+    std::uint64_t                                         m_run_renders   {0};
+    std::uint64_t                                         m_runs_started  {0};
+    std::uint64_t                                         m_runs_completed{0};
+    std::uint64_t                                         m_last_run_renders{0};
     // Scratch of the dirty pass, cleared at use.
     std::vector<Texture_sample_binding>                   m_sample_bindings;
     std::vector<Texture_graph_node*>                      m_interior;
+    std::vector<Texture_graph_node*>                      m_walk_skip; // interiors at every depth, not requested at publish
     std::unordered_set<Texture_graph_node*>               m_visited;
     std::unordered_set<Texture_graph_node*>               m_depends_on_begin;
     std::vector<Texture_graph_node*>                      m_pending;

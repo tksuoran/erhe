@@ -35,8 +35,17 @@ using namespace texture_target_tables;
 constexpr int c_min_iterations = 1;
 constexpr int c_max_iterations = 50;
 
+// Texels one frame records of a zone's run: one iteration at the largest size, and a 256 x 50 zone whole.
+// Counting texels, not time, keeps a frame's command buffer bounded (a GPU command timeout) and the result the same everywhere.
+constexpr std::uint64_t c_iteration_texel_budget = 2048u * 2048u;
+
 constexpr std::size_t c_init_input = 0;
 constexpr std::size_t c_loop_input = 1;
+
+[[nodiscard]] auto square_texels(const int size) -> std::uint64_t
+{
+    return static_cast<std::uint64_t>(size) * static_cast<std::uint64_t>(size);
+}
 
 [[nodiscard]] auto read_zone(const nlohmann::json& in, const std::size_t current) -> std::size_t
 {
@@ -102,6 +111,12 @@ auto Texture_iterate_begin_node::is_waiting_for_program() const -> bool
     }
     const std::shared_ptr<Texture_graph_node> end = m_end.lock();
     return end && end->is_waiting_for_program();
+}
+
+auto Texture_iterate_begin_node::has_run_in_progress() const -> bool
+{
+    const std::shared_ptr<Texture_graph_node> end = m_end.lock();
+    return end && end->has_run_in_progress();
 }
 
 auto Texture_iterate_begin_node::is_sampler_source() const -> bool
@@ -213,6 +228,9 @@ void Texture_iterate_end_node::imgui()
         m_mipmap = mipmap ? Texture_target_mipmap::generated : Texture_target_mipmap::none;
         mark_dirty();
     }
+    if (m_run_active) {
+        ImGui::Text("Iteration %d / %d", std::max(0, m_run_next - 1), m_iterations);
+    }
 }
 
 void Texture_iterate_end_node::write_parameters(nlohmann::json& out) const
@@ -267,13 +285,33 @@ void Texture_iterate_end_node::read_parameters(const nlohmann::json& in)
 void Texture_iterate_end_node::on_removed_from_graph()
 {
     // The undo stack may keep this node; an undo re-inserts it dirty, so it renders again.
-    if (m_targets[0] || m_targets[1]) {
+    if (std::any_of(m_targets.begin(), m_targets.end(), [](const std::shared_ptr<erhe::graphics::Texture>& target) { return static_cast<bool>(target); })) {
         log_graph_editor->info("Texture graph: iteration zone '{}' released its targets", get_name());
     }
-    m_targets[0].reset();
-    m_targets[1].reset();
+    for (std::shared_ptr<erhe::graphics::Texture>& target : m_targets) {
+        target.reset();
+    }
+    m_published_input.reset();
+    m_published_pair = 0;
     m_preview_texture.reset();
-    mark_dirty();
+    mark_dirty(); // also ends a run in progress
+}
+
+void Texture_iterate_end_node::mark_dirty()
+{
+    Texture_graph_node::mark_dirty();
+    m_run_active = false;
+}
+
+void Texture_iterate_end_node::request_preview_render()
+{
+    Texture_graph_node::request_preview_render();
+    m_run_active = false;
+}
+
+auto Texture_iterate_end_node::has_run_in_progress() const -> bool
+{
+    return m_run_active;
 }
 
 auto Texture_iterate_end_node::is_sampler_source() const -> bool
@@ -340,26 +378,56 @@ auto Texture_iterate_end_node::collect_interior(Texture_graph_node& node, Textur
     return depends;
 }
 
-void Texture_iterate_end_node::visit_begin_consumer(Texture_graph_node* const node)
+void Texture_iterate_end_node::visit_consumer(Texture_graph_node* const node)
 {
     if ((node == nullptr) || (node == this) || !m_visited.insert(node).second) {
         return;
     }
-    // The interior rendered from the last iteration's input already.
-    if (std::find(m_interior.begin(), m_interior.end(), node) == m_interior.end()) {
+    // The interior, at every depth, rendered from the last iteration's input already.
+    if (std::find(m_walk_skip.begin(), m_walk_skip.end(), node) == m_walk_skip.end()) {
         node->request_preview_render();
     }
     m_pending.push_back(node);
 }
 
-void Texture_iterate_end_node::request_begin_consumer_previews(Texture_iterate_begin_node& begin)
+void Texture_iterate_end_node::add_walk_skip(const Texture_iterate_end_node& zone)
+{
+    for (Texture_graph_node* node : zone.m_interior) {
+        m_walk_skip.push_back(node);
+        if (const Texture_iterate_end_node* nested = dynamic_cast<const Texture_iterate_end_node*>(node); nested != nullptr) {
+            add_walk_skip(*nested);
+        }
+    }
+}
+
+void Texture_iterate_end_node::request_nested_consumer_previews(const Texture_iterate_end_node& zone)
+{
+    for (Texture_graph_node* node : zone.m_interior) {
+        Texture_iterate_end_node* nested = dynamic_cast<Texture_iterate_end_node*>(node);
+        if (nested == nullptr) {
+            continue;
+        }
+        const std::shared_ptr<Texture_iterate_begin_node> nested_begin = nested->m_begin_in_graph ? nested->m_begin.lock() : nullptr;
+        if (nested_begin) {
+            request_consumer_previews(*nested_begin);
+        }
+        request_consumer_previews(*nested);
+        request_nested_consumer_previews(*nested);
+    }
+}
+
+void Texture_iterate_end_node::request_consumer_previews(Texture_graph_node& start)
 {
     m_visited.clear();
     m_pending.clear();
-    m_pending.push_back(&begin);
+    m_pending.push_back(&start);
     while (!m_pending.empty()) {
         Texture_graph_node* node = m_pending.back();
         m_pending.pop_back();
+        // A group's consumers read its inner output through its group_output.
+        if (dynamic_cast<const Texture_group_output_node*>(node) != nullptr) {
+            visit_consumer(node->get_enclosing_group());
+        }
         for (erhe::graph::Pin& pin : node->get_output_pins()) {
             for (erhe::graph::Link* link : pin.get_links()) {
                 Texture_graph_node* sink = dynamic_cast<Texture_graph_node*>(link->get_sink()->get_owner_node());
@@ -368,10 +436,10 @@ void Texture_iterate_end_node::request_begin_consumer_previews(Texture_iterate_b
                     const std::vector<Texture_group_input_node*>& input_nodes = group->get_input_nodes();
                     const std::size_t                             slot        = link->get_sink()->get_slot();
                     if (slot < input_nodes.size()) {
-                        visit_begin_consumer(input_nodes[slot]);
+                        visit_consumer(input_nodes[slot]);
                     }
                 }
-                visit_begin_consumer(sink);
+                visit_consumer(sink);
             }
         }
     }
@@ -408,57 +476,163 @@ auto Texture_iterate_end_node::request_programs(Texture_renderer& renderer) -> T
 
 void Texture_iterate_end_node::render_products(App_context& context, Texture_renderer& renderer)
 {
+    render_run(context, renderer, Texture_iteration_budget::per_frame);
+}
+
+void Texture_iterate_end_node::render_whole_run(App_context& context, Texture_renderer& renderer)
+{
+    // This render replaces the run in progress and its request for the next frame.
+    m_run_active = false;
+    clear_preview_needs_render();
+    render_run(context, renderer, Texture_iteration_budget::whole_run);
+}
+
+auto Texture_iterate_end_node::get_run_status() const -> Texture_iteration_run_status
+{
+    return Texture_iteration_run_status{
+        .active           = m_run_active,
+        .next_iteration   = m_run_next,
+        .runs_started     = m_runs_started,
+        .runs_completed   = m_runs_completed,
+        .last_run_renders = m_last_run_renders
+    };
+}
+
+auto Texture_iterate_end_node::get_iteration_texels(const int iteration) const -> std::uint64_t
+{
+    const int size = render_target_size();
+    std::uint64_t texels = square_texels(m_shrink ? std::max(1, size >> iteration) : size);
+    for (const Texture_graph_node* node : m_interior) {
+        if (const Texture_iterate_end_node* zone = dynamic_cast<const Texture_iterate_end_node*>(node); zone != nullptr) {
+            texels += zone->get_run_texels();
+        } else {
+            texels += square_texels(node->render_target_size());
+        }
+    }
+    return texels;
+}
+
+auto Texture_iterate_end_node::get_run_texels() const -> std::uint64_t
+{
+    std::uint64_t texels = square_texels(render_target_size());
+    for (int i = 1; i <= m_iterations; ++i) {
+        texels += get_iteration_texels(i);
+    }
+    return texels;
+}
+
+void Texture_iterate_end_node::publish_run(Texture_iterate_begin_node* const begin, const int iterations, const Texture_iteration_budget budget)
+{
+    const std::size_t base = 2 * m_run_pair;
+    m_run_active      = false;
+    m_published_pair  = m_run_pair;
+    // Four targets live only during a run that spans frames; the backend frees them when the frames using them complete.
+    const std::size_t other = 2 * (1 - m_run_pair);
+    m_targets[other].reset();
+    m_targets[other + 1].reset();
+    m_last_run_renders = m_run_renders;
+    ++m_runs_completed;
+    m_preview_texture = m_targets[base + m_run_current];
+    // The input of the last iteration; init when none ran.
+    m_published_input = (iterations > 0) ? m_targets[base + (1 - m_run_current)] : m_targets[base];
+    if (begin != nullptr) {
+        begin->set_loop_texture(m_published_input, get_target_options());
+    }
+    // Inside an outer zone's step a request could reach the outer zone and abandon its run:
+    // the outermost zone requests the consumers of every nested zone once it publishes.
+    if (budget == Texture_iteration_budget::per_frame) {
+        m_walk_skip.clear();
+        add_walk_skip(*this);
+        if (begin != nullptr) {
+            request_consumer_previews(*begin);
+        }
+        request_consumer_previews(*this);
+        request_nested_consumer_previews(*this);
+    }
+    log_graph_editor->trace(
+        "Texture graph: '{}' ran {} iterations, result {} x {}",
+        get_name(), iterations, m_preview_texture->get_width(), m_preview_texture->get_height()
+    );
+}
+
+void Texture_iterate_end_node::render_run(App_context& context, Texture_renderer& renderer, const Texture_iteration_budget budget)
+{
     if (context.current_command_buffer == nullptr) {
         return;
     }
-    // Every iteration renders with ready programs, or none does (the previous images stay).
+    // Every iteration renders with ready programs, or none does (the previous images stay; the run waits).
     if (request_programs(renderer) == Texture_program_state::pending) {
         return;
     }
     const std::shared_ptr<Texture_iterate_begin_node> begin = m_begin_in_graph ? m_begin.lock() : nullptr;
     const Texture_target_options options = get_target_options();
-    const std::shared_ptr<erhe::graphics::Texture> previous_loop_texture = begin ? begin->get_preview_texture() : nullptr;
+    const int                    size    = render_target_size();
 
-    // The begin node has no image before the first iteration, so an init subtree that samples it does not render.
-    if (begin) {
-        begin->set_loop_texture({}, options);
+    if (!m_run_active) {
+        // A run that spans frames keeps the published pair for the consumers until it completes.
+        const bool fits_one_render = (budget == Texture_iteration_budget::whole_run) || (get_run_texels() <= c_iteration_texel_budget);
+        m_run_pair    = fits_one_render ? m_published_pair : (1 - m_published_pair);
+        m_run_current = 0;
+        m_run_next    = 0;
+        m_run_renders = 0;
+        m_run_active  = true;
     }
-    const Texture_input       init     = typed_input_from_links(c_init_input);
-    const Texture_compose_dag init_dag = build_texture_input_dag(init);
-    const int                 size     = render_target_size();
-    const bool init_rendered = (init.source.source_node == nullptr)
-        ? render_unsourced(context, renderer, m_targets[0], size, options)
-        : render_dag(context, renderer, init_dag, m_targets[0], size, options);
-    if (!init_rendered) {
+    ++m_run_renders;
+    const std::size_t base   = 2 * m_run_pair;
+    std::uint64_t     texels = 0;
+
+    if (m_run_next == 0) {
+        // The begin node has no image before the first iteration, so an init subtree that samples it does not render.
         if (begin) {
-            begin->set_loop_texture(previous_loop_texture, options); // keep the previous images
+            begin->set_loop_texture({}, options);
         }
-        return;
+        const Texture_input init = typed_input_from_links(c_init_input);
+        const bool init_rendered = (init.source.source_node == nullptr)
+            ? render_unsourced(context, renderer, m_targets[base], size, options)
+            : render_dag(context, renderer, build_texture_input_dag(init), m_targets[base], size, options);
+        if (!init_rendered) {
+            m_run_active = false;
+            if (begin) {
+                begin->set_loop_texture(m_published_input, options); // keep the previous images
+            }
+            return;
+        }
+        texels     = square_texels(size);
+        m_run_next = 1;
+        ++m_runs_started;
     }
 
-    std::size_t current    = 0;
-    int         iterations = 0;
-    std::shared_ptr<erhe::graphics::Texture> last_input = m_targets[0];
     const Texture_input       loop     = typed_input_from_links(c_loop_input);
     const Texture_compose_dag loop_dag = build_texture_input_dag(loop);
-    if (loop_dag.ok && (loop_dag.sink != nullptr)) {
+    bool loop_renders = loop_dag.ok && (loop_dag.sink != nullptr);
+    if (loop_renders) {
         const erhe::texgen::Composer    composer{texture_graph_compose_options()};
         const erhe::texgen::Shader_code shader_code = composer.compose(*loop_dag.sink, loop_dag.sink_output_index);
         const std::string               fragment    = composer.assemble_fragment(shader_code);
-        if (fragment.find("(error:") == std::string::npos) {
+        loop_renders = (fragment.find("(error:") == std::string::npos);
+        if (loop_renders) {
             collect_zone_interior(begin.get(), loop);
-            for (int i = 1; i <= m_iterations; ++i) {
-                const int iteration_size = m_shrink ? std::max(1, size >> i) : size;
+            while (m_run_next <= m_iterations) {
+                const std::uint64_t iteration_texels = get_iteration_texels(m_run_next);
+                // At least one step per render, so a run always advances.
+                if ((budget == Texture_iteration_budget::per_frame) && (texels != 0) && ((texels + iteration_texels) > c_iteration_texel_budget)) {
+                    break;
+                }
+                const int iteration_size = m_shrink ? std::max(1, size >> m_run_next) : size;
                 if (begin) {
-                    begin->set_loop_texture(m_targets[current], options);
+                    begin->set_loop_texture(m_targets[base + m_run_current], options);
                 }
                 for (Texture_graph_node* node : m_interior) {
-                    node->render_products(context, renderer);
+                    if (Texture_iterate_end_node* zone = dynamic_cast<Texture_iterate_end_node*>(node); zone != nullptr) {
+                        zone->render_whole_run(context, renderer);
+                    } else {
+                        node->render_products(context, renderer);
+                    }
                 }
                 make_texture_sample_bindings(loop_dag, m_sample_bindings);
                 const bool rendered = renderer.render_into(
                     *context.current_command_buffer,
-                    m_targets[1 - current],
+                    m_targets[base + (1 - m_run_current)],
                     iteration_size,
                     iteration_size,
                     fragment,
@@ -468,24 +642,27 @@ void Texture_iterate_end_node::render_products(App_context& context, Texture_ren
                     options
                 );
                 if (!rendered) {
+                    loop_renders = false;
                     break;
                 }
-                last_input = m_targets[current];
-                current    = 1 - current;
-                ++iterations;
+                m_run_current = 1 - m_run_current;
+                ++m_run_next;
+                texels += iteration_texels;
             }
         }
     }
 
-    m_preview_texture = m_targets[current];
-    if (begin) {
-        begin->set_loop_texture(last_input, options);
-        request_begin_consumer_previews(*begin);
+    if (!loop_renders || (m_run_next > m_iterations)) {
+        publish_run(begin.get(), m_run_next - 1, budget);
+        return;
     }
-    log_graph_editor->trace(
-        "Texture graph: '{}' ran {} iterations, result {} x {}",
-        get_name(), iterations, m_preview_texture->get_width(), m_preview_texture->get_height()
-    );
+    // Until the run completes the begin shows the published image, and the run renders again next frame.
+    if (begin) {
+        begin->set_loop_texture(m_published_input, options);
+    }
+    // Only this request continues the run; a request from outside restarts it.
+    Texture_graph_node::request_preview_render();
+    renderer.note_continuing_iteration_run();
 }
 
 void pair_texture_iteration_zones(const std::span<const std::shared_ptr<Texture_graph_node>> nodes)

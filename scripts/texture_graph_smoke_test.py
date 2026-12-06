@@ -2567,10 +2567,12 @@ def section_lattice_bounds():
 
 
 def wait_programs_idle(timeout_s=600.0):
-    """Frames until no compile job is pending (get_async_status texture_programs)."""
+    """Frames until no compile job is pending and no iteration run continues
+    (get_async_status texture_programs, texture_iteration_runs)."""
     deadline = time.monotonic() + timeout_s
     while time.monotonic() < deadline:
-        if call("get_async_status").get("texture_programs", 0) == 0:
+        status = call("get_async_status")
+        if (status.get("texture_programs", 0) == 0) and (status.get("texture_iteration_runs", 0) == 0):
             return True
         wait_frames(1)
     return False
@@ -2693,6 +2695,185 @@ def section_iterate_group_boundary():
     check(S, "the buffer behind the group re-renders from the inner begin's new image", ok, f"pixel={actual} expected~{expected}")
 
 
+def zone_run(node_id):
+    """The iteration_run entry and the sampled texture width of an iterate_end in the node listing."""
+    node = node_by_id(get_graph(), node_id) or {}
+    return node.get("iteration_run", {}), node.get("sampled_texture", {}).get("width")
+
+
+def section_iterate_across_frames():
+    """An iteration zone runs its iterations across frames (K7): a 256 x 50 zone completes
+    in its dirty frame, a 2048 x 50 zone over several, meanwhile its consumers keep the last
+    completed result and get_async_status counts the run; an edit mid-run restarts it from
+    init, and the export waits for the final result."""
+    S = "iterate-across-frames"
+    TMP_DIR.mkdir(parents=True, exist_ok=True)
+    c0 = [0.2, 0.3, 0.1, 1.0]
+    c1 = [0.4, 0.1, 0.25, 1.0]
+    step = 0.01
+    iterations = 50
+    fresh_graph()
+    uni = add_node("uniform")["id"]
+    set_param(uni, {"color": c0})
+    end = add_node("iterate")["id"]
+    begin = params_of(end)["zone"]
+    add = add_node("brightness_contrast")["id"]
+    set_param(add, {"brightness": step, "contrast": 1.0})
+    connect(uni, 0, end, 0)
+    connect(begin, 0, add, 0)
+    connect(add, 0, end, 1)
+    set_param(end, {"iterations": iterations, "size": 256, "format": "float32"})
+    settle()
+    run, width = zone_run(end)
+    print(f"  256 x {iterations}: {run}")
+    check(S, "a 256 x 50 zone completes in one render", run.get("runs_completed", 0) >= 1 and run.get("last_run_renders") == 1 and not run.get("active"), str(run))
+    ok, expected = rgb_near(center_rgb(end, "iaf_256.png"), [c + (step * iterations) for c in c0[:3]])
+    check(S, "the 256 x 50 result has every iteration", ok, f"expected~{expected}")
+
+    # Precondition: the budget gives a 2048 x 50 run 51 renders (one step per frame), which outlasts
+    # the few frames of the polls and the batch below; a run that completes first fails at once.
+    completed_before = run.get("runs_completed", 0)
+    set_param(end, {"size": 2048})
+    observed = None
+    deadline = time.monotonic() + 600.0
+    while time.monotonic() < deadline:
+        run, _ = zone_run(end)
+        if run.get("runs_completed", 0) > completed_before:
+            break
+        if run.get("active") and run.get("next_iteration", 0) >= 3:
+            observed = run
+            break
+        wait_frames(1)
+    check(S, "a 2048 x 50 run is observed in progress (it must outlast two round trips)", observed is not None, f"run completed or not observed: {run}")
+    if observed is None:
+        return
+    # One frame: the state mid-run, then an edit upstream of the zone.
+    reply = rpc("tools/call", {"name": "batch", "arguments": {"calls": [
+        {"tool": "get_texture_graph", "arguments": {}},
+        {"tool": "get_async_status", "arguments": {}},
+        {"tool": "texture_graph_set_parameter", "arguments": {"node_id": uni, "parameters": {"color": c1}}},
+    ]}})
+    text = reply.get("result", {}).get("content", [{}])[0].get("text", "")
+    results = json.loads(text).get("results", [])
+    graph = results[0].get("result", {}) if len(results) > 0 else {}
+    status = results[1].get("result", {}) if len(results) > 1 else {}
+    mid_node = node_by_id(graph, end) or {}
+    mid = mid_node.get("iteration_run", {})
+    mid_width = mid_node.get("sampled_texture", {}).get("width")
+    print(f"  mid-run: {mid} sampled width={mid_width} async={status}")
+    check(S, "mid-run the zone is active", mid.get("active") is True, str(mid))
+    check(S, "mid-run consumers sample the last completed (256) result", mid_width == 256, f"width={mid_width}")
+    check(S, "mid-run get_async_status counts the run and is not idle",
+          status.get("texture_iteration_runs", 0) >= 1 and status.get("idle") is False, str(status))
+    check(S, "the edit in the batch applied", len(results) > 2 and results[2].get("ok", False), str(results[2:]))
+
+    actual = center_rgb(end, "iaf_2048.png")
+    ok, expected = rgb_near(actual, [c + (step * iterations) for c in c1[:3]])
+    check(S, "the export waits for the restarted run's final result", ok, f"pixel={actual} expected~{expected}")
+    run, width = zone_run(end)
+    print(f"  after: {run} sampled width={width}")
+    check(S, "the edit abandoned the run and started one new run",
+          run.get("runs_started") == mid.get("runs_started", -10) + 1 and run.get("runs_completed") == mid.get("runs_completed", -10) + 1, f"mid={mid} after={run}")
+    check(S, "the restarted 2048 x 50 run took several renders", (run.get("last_run_renders") or 0) > 1 and not run.get("active"), str(run))
+    check(S, "consumers sample the 2048 result", width == 2048, f"width={width}")
+    settle()
+    check(S, "a completed run leaves get_async_status idle", call("get_async_status").get("texture_iteration_runs", -1) == 0)
+    run2, _ = zone_run(end)
+    check(S, "a steady graph starts no run", run2.get("runs_started") == run.get("runs_started"), f"before={run} after={run2}")
+
+
+def section_iterate_chained_zones():
+    """Zone A feeds zone B's init, both span frames and B outlasts A (K7): one upstream edit
+    restarts both, and A's completion restarts B, so B's result is built from A's new result."""
+    S = "iterate-chained-zones"
+    TMP_DIR.mkdir(parents=True, exist_ok=True)
+    c0 = [0.2, 0.3, 0.1, 1.0]
+    c1 = [0.4, 0.1, 0.25, 1.0]
+    step_a, iterations_a = 0.01, 20
+    step_b, iterations_b = 0.002, 50
+    fresh_graph()
+    uni = add_node("uniform")["id"]
+    set_param(uni, {"color": c0})
+    zones = []
+    for step, iterations, source in ((step_a, iterations_a, uni), (step_b, iterations_b, None)):
+        end = add_node("iterate")["id"]
+        begin = params_of(end)["zone"]
+        add = add_node("brightness_contrast")["id"]
+        set_param(add, {"brightness": step, "contrast": 1.0})
+        connect(source if source is not None else zones[-1], 0, end, 0)
+        connect(begin, 0, add, 0)
+        connect(add, 0, end, 1)
+        set_param(end, {"iterations": iterations, "size": 2048, "format": "float32"})
+        zones.append(end)
+    end_a, end_b = zones
+    settle()
+    total = (step_a * iterations_a) + (step_b * iterations_b)
+    ok, expected = rgb_near(center_rgb(end_b, "icz_0.png"), [c + total for c in c0[:3]])
+    check(S, "B holds A's result plus B's iterations", ok, f"expected~{expected}")
+    run_b, _ = zone_run(end_b)
+    check(S, "B spans frames and outlasts A", (run_b.get("last_run_renders") or 0) > iterations_a + 1, str(run_b))
+    set_param(uni, {"color": c1})
+    actual = center_rgb(end_b, "icz_1.png")
+    ok, expected = rgb_near(actual, [c + total for c in c1[:3]])
+    check(S, "after one upstream edit B's export is built from A's new result", ok, f"pixel={actual} expected~{expected}")
+
+
+def section_iterate_nested_bypass():
+    """A zone nested in an outer zone's loop, whose loop node also feeds the outer loop past
+    the inner end (K7a): the inner zone's whole run inside an outer step must not restart the
+    outer run, so the outer run completes in its expected renders and then stays steady."""
+    S = "iterate-nested-bypass"
+    TMP_DIR.mkdir(parents=True, exist_ok=True)
+    c0 = [0.2, 0.3, 0.1, 1.0]
+    step, inner_iterations, outer_iterations = 0.02, 5, 3
+    fresh_graph()
+    uni = add_node("uniform")["id"]
+    set_param(uni, {"color": c0})
+    outer = add_node("iterate")["id"]
+    outer_begin = params_of(outer)["zone"]
+    inner = add_node("iterate")["id"]
+    inner_begin = params_of(inner)["zone"]
+    add = add_node("brightness_contrast")["id"]
+    set_param(add, {"brightness": step, "contrast": 1.0})
+    mix = add_node("blend")["id"]
+    set_param(mix, {"blend_type1": 0, "amount1": 0.0})  # reads the bypass, outputs the inner end
+    connect(uni, 0, outer, 0)
+    connect(outer_begin, 0, inner, 0)
+    connect(inner_begin, 0, add, 0)
+    connect(add, 0, inner, 1)
+    connect(inner, 0, mix, 0)
+    connect(add, 0, mix, 1)
+    connect(mix, 0, outer, 1)
+    set_param(inner, {"iterations": inner_iterations, "size": 256, "format": "float32"})
+    settle()
+    before, _ = zone_run(outer)
+    # Precondition by state: an outer step costs more than the budget, so one outer iteration per render.
+    set_param(outer, {"iterations": outer_iterations, "size": 2048, "format": "float32"})
+    restarted = False
+    run = before
+    deadline = time.monotonic() + 600.0
+    while time.monotonic() < deadline:
+        run, _ = zone_run(outer)
+        if run.get("runs_started", 0) > before.get("runs_started", 0) + 1:
+            restarted = True
+            break
+        if not run.get("active") and run.get("runs_completed", 0) > before.get("runs_completed", 0):
+            break
+        wait_frames(1)
+    print(f"  outer before={before} after={run}")
+    check(S, "the nested zone does not restart the outer run", not restarted, f"before={before} after={run}")
+    if restarted:
+        return
+    check(S, "the outer run completes in init plus one render per outer iteration",
+          run.get("last_run_renders") == outer_iterations + 1 and not run.get("active"), str(run))
+    actual = center_rgb(outer, "inb.png")
+    ok, expected = rgb_near(actual, [c + (step * inner_iterations * outer_iterations) for c in c0[:3]])
+    check(S, "the outer export answers with every nested iteration", ok, f"pixel={actual} expected~{expected}")
+    settle()
+    after, _ = zone_run(outer)
+    check(S, "a steady graph starts no further outer run", after.get("runs_started") == run.get("runs_started"), f"run={run} after={after}")
+
+
 def write_buffer_group_asset(path):
     """A group: exposed color -> uniform -> buffer -> group output."""
     nodes = [
@@ -2810,6 +2991,9 @@ def main():
         section_lattice_bounds,
         section_program_supersede,
         section_iterate_group_boundary,
+        section_iterate_across_frames,
+        section_iterate_chained_zones,
+        section_iterate_nested_bypass,
         section_export_pending_render,
     ]
     parser = argparse.ArgumentParser(description="Texture graph smoke test")

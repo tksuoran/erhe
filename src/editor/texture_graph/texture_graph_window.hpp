@@ -143,6 +143,8 @@ public:
 
     // The renderer's compile tasks whose programs are not installed yet; a term of get_async_status.
     [[nodiscard]] auto get_pending_program_count() const -> std::size_t;
+    // Iteration zones whose run continued in the last rendered frame; a term of get_async_status.
+    [[nodiscard]] auto get_iteration_run_count() const -> std::size_t;
 
     // Shows the window, brings it to the front of its dock tab and sets the
     // node-editor zoom immediately (no animation). Drives the
@@ -276,6 +278,7 @@ private:
     std::shared_ptr<Graph_texture>                   m_graph_texture;
     std::unique_ptr<Texture_renderer>                m_renderer;
     std::uint64_t                                    m_woken_program_generation{0};
+    std::size_t                                      m_iteration_run_count{0};
     std::unique_ptr<ax::NodeEditor::EditorContext>   m_node_editor;
     // One-shot "bring this window to the front of its dock tab" request, set by
     // set_node_editor_zoom() so a headless zoom capture actually shows the graph.

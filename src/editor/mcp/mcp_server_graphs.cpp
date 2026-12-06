@@ -1042,6 +1042,16 @@ namespace {
             {"parameters", group_parameters}
         };
     }
+    if (const Texture_iterate_end_node* zone = dynamic_cast<const Texture_iterate_end_node*>(&node); zone != nullptr) {
+        const Texture_iteration_run_status run = zone->get_run_status();
+        result["iteration_run"] = json{
+            {"active",           run.active},
+            {"next_iteration",   run.next_iteration},
+            {"runs_started",     run.runs_started},
+            {"runs_completed",   run.runs_completed},
+            {"last_run_renders", run.last_run_renders}
+        };
+    }
     // The texture a sampler source (buffer, image, iteration zone) binds downstream.
     const erhe::graphics::Texture* sampled_texture = node.is_sampler_source() ? node.get_sampled_texture() : nullptr;
     if (sampled_texture != nullptr) {
@@ -2149,8 +2159,8 @@ auto Mcp_server::action_texture_graph_export_png(const json& args) -> std::strin
     }
     // A sampled texture that waits for a program or a render is a previous image: answer once it renders.
     if (texture_dag_samples_pending_texture(dag)) {
-        if (renderer->get_pending_program_count() != 0) {
-            mark_current_request_progress(); // a compile running is progress
+        if ((renderer->get_pending_program_count() != 0) || (window->get_iteration_run_count() != 0)) {
+            mark_current_request_progress(); // a compile running or an iteration run continuing is progress
         }
         m_defer_current_request = true;
         return {};
@@ -2254,8 +2264,8 @@ auto Mcp_server::action_texture_graph_export_material(const json& args) -> std::
         [](const Material_channel_export& channel) -> bool { return channel.sampled_texture_pending; }
     );
     if (sampled_texture_pending) {
-        if (renderer->get_pending_program_count() != 0) {
-            mark_current_request_progress(); // a compile running is progress
+        if ((renderer->get_pending_program_count() != 0) || (window->get_iteration_run_count() != 0)) {
+            mark_current_request_progress(); // a compile running or an iteration run continuing is progress
         }
         m_defer_current_request = true;
         return {};
