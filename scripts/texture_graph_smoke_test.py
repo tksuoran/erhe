@@ -2401,6 +2401,13 @@ def section_usd_output_pin_names():
     S = "usd-pin-names"
     # A USD save needs a USD-backed scene: open a small usda and put the graph in it.
     source = pathlib.Path(REPO_ROOT) / "src" / "erhe" / "usd" / "test" / "data" / "cube.usda"
+    try:
+        probe = json.dumps(call_once("describe_usd_file", {"path": str(source)}))
+    except RuntimeError as error:
+        probe = str(error)
+    if "USD support not built" in probe:
+        print(f"[SKIP] {S}: the editor is built without USD (ERHE_USD_LIBRARY=none)", flush=True)
+        return
     mutate("load_scene", {"path": str(source)})
     scene_name = source.stem
     if not wait_for_scene(scene_name):
