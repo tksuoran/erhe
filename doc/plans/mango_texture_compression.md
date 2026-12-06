@@ -276,19 +276,18 @@ window closes.
 
 ## State
 
-Next step: E1, pinning `tksuoran/mango` branch `erhe` at `546ceebe`
-(M7: upstream `a269ce55`, which carries #60 - #62 and the B7 header
-fix, plus the open #63 - #65; every phase M gate passed on it). The
+Next step: E1, pinning `tksuoran/mango` branch `erhe` at `c2301f7d`
+(M7: upstream `c6712c1d`, which carries #60 - #63 and the B7 header
+fix, plus the open #64, #65; every phase M gate passed on its tree). The
 user gave a standing OK to force-push `erhe` (and the open PR branches)
 after each upstream merge rebuild. Phase M is done: M1 - M6, R1 and R2. While
 phase E runs, the orchestrator checks the open PRs at each step
 (`gh pr list -R t0rakka/mango`); a merge or a requested change
 rebuilds `erhe` and moves the pin. Upstream squash-merged
-t0rakka/mango#60 (#53), #61 (#54) and #62 (#55) into `main`; open
-are #63 (#56), #64 (#57), #65 (#58), stacked in that order on `main`,
-from fork branches `pr-56-vulkan-header`, `pr-57-adopt-vma`,
-`pr-58-submit-hook`; upstream approved #63 and #64. The clone's local
-branches `erhe-56-vulkan-header` ... `erhe-58-submit-hook` hold the
+t0rakka/mango#60 (#53), #61 (#54), #62 (#55) and #63 (#56) into
+`main`; open are #64 (#57, approved) and #65 (#58, stacked on #64),
+from fork branches `pr-57-adopt-vma`, `pr-58-submit-hook`. The clone's
+local branches `erhe-57-adopt-vma`, `erhe-58-submit-hook` hold the
 same commits; `erhe-baseline` is
 `erhe-58-submit-hook` plus the local `tests/encode` commits (M0 tools,
 `fileset.py`, the volk, own VMA and `--hook` modes of the check). After
