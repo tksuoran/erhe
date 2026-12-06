@@ -217,7 +217,7 @@ auto build_sdshow2() -> Node_descriptor
         "\tfloat e = 0.0001;\n"
         "\tfloat d = $in(uv);\n"
         "\tfloat k = length(vec2($in(uv+vec2(e, 0.0))-d, $in(uv+vec2(0.0, e))-d))/e;\n"
-        "\treturn d/k;\n"
+        "\treturn d/max(k, 1.0e-10);\n"
         "}\n";
     add_output(d, Value_type::grayscale, "clamp($base-$(name)_d($uv)/max($bevel, 0.00001), 0.0, 1.0)"); // Output
     return d;

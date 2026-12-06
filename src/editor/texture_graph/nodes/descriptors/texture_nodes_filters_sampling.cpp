@@ -255,7 +255,7 @@ auto build_height_to_angle() -> Node_descriptor
         "\tdh += vec2(0.0, 1.0)*$in(uv+e.zx);\n"
         "\tdh -= vec2(1.0, 0.0)*$in(uv-e.xz);\n"
         "\tdh -= vec2(0.0, 1.0)*$in(uv-e.zx);\n"
-        "\treturn atan(dh.y, dh.x)/3.141592;\n"
+        "\treturn (dh == vec2(0.0)) ? 0.0 : (atan(dh.y, dh.x)/3.141592);\n"
         "}";
     add_output(d, Value_type::grayscale, "$(name)_fct($uv, 0.001)+$angle/180.0"); // Output
     return d;
@@ -280,7 +280,8 @@ auto build_height_to_offset() -> Node_descriptor
         "\tdh -= vec2(1.0, 0.0)*$in(uv-e.xz);\n"
         "\tdh -= vec2(0.0, 1.0)*$in(uv-e.zx);\n"
         "\tdh /= 2.0*epsilon;\n"
-        "\treturn 16.0*dh/dot(dh,dh)*(target-start);\n"
+        "\tfloat dh2 = dot(dh, dh);\n"
+        "\treturn (dh2 == 0.0) ? vec2(0.0) : (16.0*dh/dh2*(target-start));\n"
         "}";
     d.code =
         "vec2 $(name_uv)_xy = $(name)_fct($uv, $target, 0.001);\n";
