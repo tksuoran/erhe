@@ -204,6 +204,15 @@ auto compile_spirv_to_mtl_function(
                     rb.msl_sampler = argument.sampler_id;
                     compiler.add_msl_resource_binding(rb);
                     ++fragment_argument_count;
+                } else if ((bind_group_layout != nullptr) && !bind_group_layout->get_impl().has_metal_sampler_slot(binding)) {
+                    // A fragment-only dedicated sampler, declared in every
+                    // function of the layout: it has no direct binding.
+                    if (active_variables.count(resource_ptr->id) != 0) {
+                        const std::string error_msg = fmt::format("SPIR-V -> MSL {} compilation failed for '{}': sampler '{}' is declared for the fragment stage only", stage_name, shader_name, resource_ptr->name);
+                        log_program->error("{}", error_msg);
+                        device.shader_error(error_msg, "");
+                        return nullptr;
+                    }
                 } else {
                     // Dedicated sampler: keep in discrete set 0 with a direct
                     // [[texture(N)]]/[[sampler(M)]] binding.

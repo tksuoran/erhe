@@ -91,7 +91,6 @@ void Render_command_encoder_impl::set_sampled_image(uint32_t binding_point, cons
     // M <= 15, so dedicated samplers are allocated a separate compact index by
     // the bind group layout, which the shader-compile path pins to match.
     const uint32_t glsl_binding = binding_point + m_bind_group_layout->get_sampler_binding_offset();
-    const uint32_t sampler_slot = m_bind_group_layout->get_impl().get_metal_sampler_slot(glsl_binding);
 
     MTL::Texture*      mtl_texture = texture.get_impl().get_mtl_texture();
     MTL::SamplerState* mtl_sampler = sampler.get_impl().get_mtl_sampler();
@@ -106,6 +105,7 @@ void Render_command_encoder_impl::set_sampled_image(uint32_t binding_point, cons
     ERHE_VERIFY((stage_flags & (Shader_stage_flags::vertex | Shader_stage_flags::fragment)) != 0);
     if ((stage_flags & Shader_stage_flags::vertex) != 0) {
         argument_table->setTexture     (mtl_texture->gpuResourceID(), static_cast<NS::UInteger>(glsl_binding));
+        const uint32_t sampler_slot = m_bind_group_layout->get_impl().get_metal_sampler_slot(glsl_binding);
         argument_table->setSamplerState(mtl_sampler->gpuResourceID(), static_cast<NS::UInteger>(sampler_slot));
     }
     if ((stage_flags & Shader_stage_flags::fragment) != 0) {

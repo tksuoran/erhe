@@ -162,9 +162,11 @@ Bind_group_layout_impl::Bind_group_layout_impl(Device& device, const Bind_group_
         }
     }
 
-    // Allocate the compact Metal sampler index for every dedicated sampler.
-    // See Bind_group_layout_impl::get_metal_sampler_slot for why the GLSL
-    // binding number cannot be reused as the [[sampler(N)]] index.
+    // Allocate the compact Metal sampler index for every dedicated sampler
+    // bound directly: those read by a stage other than fragment. Fragment-only
+    // samplers live in the fragment argument buffer (below), outside the
+    // [[sampler(N)]] index space. See Bind_group_layout_impl::get_metal_sampler_slot
+    // for why the GLSL binding number cannot be reused as the [[sampler(N)]] index.
     {
         std::vector<std::pair<uint32_t, uint32_t>> dedicated_sampler_bindings; // GLSL binding, stage flags
         for (const Bind_group_layout_binding& binding : create_info.bindings) {
@@ -175,11 +177,15 @@ Bind_group_layout_impl::Bind_group_layout_impl(Device& device, const Bind_group_
         std::sort(dedicated_sampler_bindings.begin(), dedicated_sampler_bindings.end());
         uint32_t next_slot = 0;
         for (const std::pair<uint32_t, uint32_t>& entry : dedicated_sampler_bindings) {
-            m_dedicated_samplers[entry.first] = Dedicated_sampler{.sampler_slot = next_slot, .stage_flags = entry.second};
-            ++next_slot;
+            std::optional<uint32_t> sampler_slot{};
+            if (entry.second != Shader_stage_flags::fragment) {
+                sampler_slot = next_slot;
+                ++next_slot;
+            }
+            m_dedicated_samplers[entry.first] = Dedicated_sampler{.sampler_slot = sampler_slot, .stage_flags = entry.second};
         }
-        // Metal caps [[sampler(N)]] at N < 16 per stage. A layout that declares
-        // more dedicated samplers than that cannot be expressed, and would
+        // Metal caps [[sampler(N)]] at N < 16 per stage. A layout that binds
+        // more samplers directly than that cannot be expressed, and would
         // otherwise surface as an opaque MSL compile error ("'sampler'
         // attribute parameter is out of bounds") much later, in every shader
         // built from this layout.
@@ -287,7 +293,14 @@ auto Bind_group_layout_impl::get_dedicated_sampler(const uint32_t glsl_binding) 
 
 auto Bind_group_layout_impl::get_metal_sampler_slot(const uint32_t glsl_binding) const -> uint32_t
 {
-    return get_dedicated_sampler(glsl_binding).sampler_slot;
+    const std::optional<uint32_t> sampler_slot = get_dedicated_sampler(glsl_binding).sampler_slot;
+    ERHE_VERIFY(sampler_slot.has_value());
+    return sampler_slot.value();
+}
+
+auto Bind_group_layout_impl::has_metal_sampler_slot(const uint32_t glsl_binding) const -> bool
+{
+    return get_dedicated_sampler(glsl_binding).sampler_slot.has_value();
 }
 
 auto Bind_group_layout_impl::get_sampler_stage_flags(const uint32_t glsl_binding) const -> uint32_t

@@ -174,7 +174,13 @@ stages the binding's `stage_flags` declare: `setVertexTexture` /
 `setVertexSamplerState` at the same N and M for `Shader_stage_flags::vertex`
 (e.g. `s_shadow_no_compare`, which `shadow_debug.vert` samples), the
 fragment argument buffer table for `fragment`, both for both. A binding
-with neither stage is a configuration error (VERIFY).
+with neither stage is a configuration error (VERIFY). Only the dedicated
+samplers a stage other than fragment reads get a compact slot, so the
+16-slot limit of `[[sampler(M)]]` (VERIFY at layout creation) counts those
+alone; a fragment-only sampler lives in the fragment argument buffer and
+any number of them fit (the texture graph samples one buffer texture per
+sampler, over 20 in some imported Material Maker graphs). A vertex or
+compute function that uses a fragment-only sampler fails compilation.
 
 **Fragment argument buffer.** A render pipeline that executes indirect
 command buffers (`Indirect_count_draw_support::enabled`, "Multi-Draw

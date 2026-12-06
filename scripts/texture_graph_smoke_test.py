@@ -1874,6 +1874,41 @@ def section_buffer():
 
 
 
+def section_many_samplers():
+    """One composition sampling 18 distinct buffers: more samplers than
+    Metal's 16 direct [[sampler(N)]] slots (doc/erhe/metal_backend.md
+    "Two Sampler Binding Paths"). The program must compile and render."""
+    S = "many-samplers"
+    TMP_DIR.mkdir(parents=True, exist_ok=True)
+    fresh_graph()
+    count = 18
+    value = 0.05
+    uni = add_node("uniform")["id"]
+    set_param(uni, {"color": [value, value, value, 1.0]})
+    buffers = []
+    for _ in range(count):
+        buf = add_node("buffer")["id"]
+        connect(uni, 0, buf, 2)
+        buffers.append(buf)
+    # A chain of A+B math nodes inlines into one program that samples every buffer.
+    total = buffers[0]
+    for buf in buffers[1:]:
+        add = add_node("math")["id"]
+        set_param(add, {"op": 0, "clamp": False})
+        connect(total, 0, add, 0)
+        connect(buf, 0, add, 1)
+        total = add
+    get_graph()
+    png = TMP_DIR / "many_samplers.png"
+    result = export_png(total, png, size=16)
+    check(S, f"sum of {count} buffers exports", isinstance(result, dict) and result.get("width") == 16, f"result={result}")
+    w, h, ch, pbuf = decode_png(png)
+    red = pixel(w, ch, pbuf, 8, 8)[0]
+    expected = round(count * value * 255)
+    check(S, f"sum of {count} buffers reads {count} x {value}", abs(red - expected) <= 8, f"red={red} expected={expected}")
+    check(S, "editor still answers after the render", isinstance(get_graph(), dict))
+
+
 def section_iterate_unsourced_init():
     """An iteration zone whose init is unlinked and whose loop is the begin itself:
     the unsourced init renders transparent black and the loop copies it, so the result is all zero."""
@@ -3180,6 +3215,7 @@ def main():
         section_switch,
         section_buffer,
         section_buffer_format,
+        section_many_samplers,
         section_iterate_unsourced_init,
         section_blur,
         section_reseed,

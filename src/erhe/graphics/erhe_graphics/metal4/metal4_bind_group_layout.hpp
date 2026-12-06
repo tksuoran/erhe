@@ -44,10 +44,14 @@ public:
     // sampler state to the same slot. Texture-heap samplers live in the
     // argument buffer and do not consume a direct sampler slot.
     //
+    // A dedicated sampler read only by the fragment stage lives in the
+    // fragment argument buffer (below) and gets no compact index.
+    //
     // The argument is the GLSL binding number (user-facing binding_point plus
     // get_sampler_binding_offset()). Asserts if the binding is not a dedicated
-    // sampler of this layout.
+    // sampler of this layout with a compact index.
     [[nodiscard]] auto get_metal_sampler_slot(uint32_t glsl_binding) const -> uint32_t;
+    [[nodiscard]] auto has_metal_sampler_slot(uint32_t glsl_binding) const -> bool;
 
     // The Shader_stage_flags the dedicated sampler at glsl_binding declared
     // (Bind_group_layout_binding::stage_flags): the render stages
@@ -88,8 +92,8 @@ private:
     class Dedicated_sampler
     {
     public:
-        uint32_t sampler_slot{0};
-        uint32_t stage_flags {0};
+        std::optional<uint32_t> sampler_slot{};
+        uint32_t                stage_flags {0};
     };
     [[nodiscard]] auto get_dedicated_sampler(uint32_t glsl_binding) const -> const Dedicated_sampler&;
 
