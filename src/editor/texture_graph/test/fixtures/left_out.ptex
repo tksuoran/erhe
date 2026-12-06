@@ -28,7 +28,7 @@
 		{ "name": "voronoi_old", "type": "voronoi", "node_position": { "x": 0, "y": 400 }, "parameters": {} },
 		{ "name": "fill_to_uv", "type": "fill_to_uv", "node_position": { "x": 200, "y": 400 }, "parameters": {} },
 		{ "name": "fbm2", "type": "fbm2", "node_position": { "x": 0, "y": 500 }, "parameters": { "noise": 3 } },
-		{ "name": "mix", "type": "blend2", "generic_size": 2, "node_position": { "x": 200, "y": 500 }, "parameters": {} },
+		{ "name": "mix", "type": "blend2", "generic_size": 9, "node_position": { "x": 200, "y": 500 }, "parameters": {} },
 		{ "name": "inline_graph", "type": "graph", "node_position": { "x": 0, "y": 600 }, "nodes": [], "connections": [], "parameters": {} }
 	],
 	"parameters": {},

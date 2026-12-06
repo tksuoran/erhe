@@ -312,6 +312,77 @@ TEST(Material_maker_import, reroute)
     EXPECT_EQ(find_link(result.report, "reroute_fill2", "fill_to_uv2"), nullptr);
 }
 
+TEST(Material_maker_import, generic_size_is_the_arity)
+{
+    // blend2 at 3 layers: pins b, l1, a1, l2, a2, l3, a3; its generic parameters keep Material Maker's names.
+    const Material_maker_import_result result = import_json(R"({"nodes": [
+        {"name": "bg", "type": "uniform", "node_position": {"x": 0, "y": 0}},
+        {"name": "top", "type": "uniform", "node_position": {"x": 0, "y": 100}},
+        {"name": "mask", "type": "uniform", "node_position": {"x": 0, "y": 200}},
+        {"name": "mix", "type": "blend2", "generic_size": 3, "node_position": {"x": 100, "y": 0},
+         "parameters": {"amount1": 0.25, "amount3": 0.75, "blend_type3": 2}},
+        {"name": "wide", "type": "blend2", "generic_size": 9, "node_position": {"x": 100, "y": 300}}
+    ], "connections": [
+        {"from": "bg", "from_port": 0, "to": "mix", "to_port": 0},
+        {"from": "top", "from_port": 0, "to": "mix", "to_port": 5},
+        {"from": "mask", "from_port": 0, "to": "mix", "to_port": 6}
+    ]})");
+    ASSERT_TRUE(result.error.empty()) << result.error;
+    const nlohmann::json& graph = result.texture_graph;
+    const int mix = find_node(graph, "blend", 100, 0);
+    ASSERT_GE(mix, 0);
+    EXPECT_EQ(parameters_of(graph, mix).at("arity"), 3);
+    EXPECT_EQ(parameters_of(graph, mix).at("amount1"), 0.25);
+    EXPECT_EQ(parameters_of(graph, mix).at("amount3"), 0.75);
+    EXPECT_EQ(parameters_of(graph, mix).at("blend_type3"), 2);
+    EXPECT_TRUE(has_link(graph, find_node(graph, "uniform", 0, 0),   0, mix, 0));
+    EXPECT_TRUE(has_link(graph, find_node(graph, "uniform", 0, 100), 0, mix, 5));
+    EXPECT_TRUE(has_link(graph, find_node(graph, "uniform", 0, 200), 0, mix, 6));
+    const Material_maker_left_out_node* wide = find_left_out(result.report, "wide");
+    ASSERT_NE(wide, nullptr);
+    EXPECT_EQ(wide->reason, Material_maker_left_out_reason::generic_arity);
+    EXPECT_EQ(find_node(graph, "blend", 100, 300), -1);
+}
+
+TEST(Material_maker_import, generic_size_on_a_node_without_generic_ports)
+{
+    const Material_maker_import_result result = import_json(R"({"nodes": [
+        {"name": "c", "type": "colorize", "generic_size": 2}
+    ]})");
+    ASSERT_TRUE(result.error.empty()) << result.error;
+    const Material_maker_left_out_node* node = find_left_out(result.report, "c");
+    ASSERT_NE(node, nullptr);
+    EXPECT_EQ(node->reason, Material_maker_left_out_reason::unported);
+}
+
+TEST(Material_maker_import, inline_shader_generic_size_is_the_arity)
+{
+    const std::string shader = R"json({"name": "Inline", "global": "", "code": "vec4 $(name_uv)_s = vec4(0.0);\n#for\n$(name_uv)_s += $in#($uv);\n#end\n",
+        "instance": "", "inputs": [{"name": "in#", "type": "rgba", "default": "vec4(0.0)"}],
+        "outputs": [{"rgba": "$(name_uv)_s", "type": "rgba"}], "parameters": []})json";
+    const Material_maker_import_result result = import_json(R"({"nodes": [
+        {"name": "a", "type": "uniform", "node_position": {"x": 0, "y": 0}},
+        {"name": "b", "type": "uniform", "node_position": {"x": 0, "y": 100}},
+        {"name": "sum", "type": "shader", "generic_size": 2, "node_position": {"x": 100, "y": 0}, "parameters": {}, "shader_model": )" + shader + R"(},
+        {"name": "huge", "type": "shader", "generic_size": 17, "node_position": {"x": 100, "y": 100}, "parameters": {}, "shader_model": )" + shader + R"(}
+    ], "connections": [
+        {"from": "a", "from_port": 0, "to": "sum", "to_port": 0},
+        {"from": "b", "from_port": 0, "to": "sum", "to_port": 1}
+    ]})");
+    ASSERT_TRUE(result.error.empty()) << result.error;
+    const nlohmann::json& graph = result.texture_graph;
+    ASSERT_EQ(result.texture_graph.at("descriptors").size(), 1u);
+    const std::string name = result.texture_graph.at("descriptors")[0].at("name").get<std::string>();
+    const int sum = find_node(graph, name, 100, 0);
+    ASSERT_GE(sum, 0);
+    EXPECT_EQ(parameters_of(graph, sum).at("arity"), 2);
+    EXPECT_TRUE(has_link(graph, find_node(graph, "uniform", 0, 0),   0, sum, 0));
+    EXPECT_TRUE(has_link(graph, find_node(graph, "uniform", 0, 100), 0, sum, 1));
+    const Material_maker_left_out_node* huge = find_left_out(result.report, "huge");
+    ASSERT_NE(huge, nullptr);
+    EXPECT_EQ(huge->reason, Material_maker_left_out_reason::generic_arity);
+}
+
 TEST(Material_maker_import, inline_shader_nodes)
 {
     const Material_maker_import_result result = import_fixture("inline.ptex");
@@ -396,7 +467,7 @@ TEST(Material_maker_import, dropped_and_left_out_nodes)
         {"inline_shader", Material_maker_left_out_reason::inline_shader, {"Material:0"}},
         {"image",         Material_maker_left_out_reason::engine,        {"Material:3"}},
         {"unknown",       Material_maker_left_out_reason::unported,      {"Material:1"}},
-        {"mix",           Material_maker_left_out_reason::unported,      {}},
+        {"mix",           Material_maker_left_out_reason::generic_arity, {}},
     };
     EXPECT_EQ(report.left_out.size(), std::size(expected));
     for (const Expected& entry : expected) {

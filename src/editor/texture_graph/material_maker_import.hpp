@@ -19,6 +19,7 @@ namespace editor {
 enum class Material_maker_left_out_reason : unsigned int
 {
     unported,      // no erhe node type for it (and no type map row)
+    generic_arity, // its generic_size is above the arity erhe's node takes
     three_d,       // a 3D type ("3d")
     engine,        // an engine node erhe has no counterpart for
     website,       // a website:<id> node

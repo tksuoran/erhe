@@ -35,6 +35,7 @@ auto c_str(const Material_maker_left_out_reason reason) -> const char*
 {
     switch (reason) {
         case Material_maker_left_out_reason::unported:      return "unported";
+        case Material_maker_left_out_reason::generic_arity: return "generic_arity";
         case Material_maker_left_out_reason::three_d:       return "3d";
         case Material_maker_left_out_reason::engine:        return "engine";
         case Material_maker_left_out_reason::website:       return "website";
@@ -1957,8 +1958,9 @@ private:
     {
         const nlohmann::json& json = *node.json;
 
-        if (json.contains("generic_size") && (material_maker_number(json, "generic_size", 1.0) != 1.0)) {
-            leave_out(node, Material_maker_left_out_reason::unported, fmt::format("generic_size {} (erhe ports have arity 1)", format_value(json["generic_size"])));
+        const double generic_size = material_maker_number(json, "generic_size", 1.0);
+        if ((generic_size < 1.0) || (std::floor(generic_size) != generic_size)) {
+            leave_out(node, Material_maker_left_out_reason::malformed, fmt::format("generic_size {} is not a port count", generic_size));
             return;
         }
 
@@ -1980,13 +1982,41 @@ private:
         }
         const Note_sink notes{.report = report(), .node = node.name, .mm_type = node.mm_type, .erhe_type = erhe_name};
         std::string type_error;
-        const std::optional<Erhe_type> type = (embedded != nullptr) ? std::optional<Erhe_type>{descriptor_type(embedded->descriptor)} : find_erhe_type(erhe_name, type_error);
+        std::optional<Erhe_type> type = (embedded != nullptr) ? std::optional<Erhe_type>{descriptor_type(embedded->descriptor)} : find_erhe_type(erhe_name, type_error);
         if (!type.has_value()) {
             leave_out(
                 node, Material_maker_left_out_reason::unported,
                 type_error.empty() ? fmt::format("erhe has no node type '{}'", erhe_name) : fmt::format("library group '{}': {}", erhe_name, type_error)
             );
             return;
+        }
+        // D21: generic_size is the arity of the erhe node; its pins and parameters are the template's expansion.
+        std::optional<Node_descriptor> expansion; // owns type->descriptor above arity 1 of an embedded descriptor
+        std::size_t                    arity = 1;
+        if (generic_size > 1.0) {
+            std::size_t max_arity = 1;
+            if (embedded != nullptr) {
+                if (embedded->generic_template.has_value()) {
+                    max_arity = texture_node_max_arity(embedded->generic_template.value());
+                }
+            } else if (const Texture_node_generic_info* generic_info = get_texture_node_generic_info(erhe_name); generic_info != nullptr) {
+                max_arity = generic_info->get_max_arity();
+            }
+            if (max_arity == 1) {
+                leave_out(node, Material_maker_left_out_reason::unported, fmt::format("generic_size {} (erhe's {} has no generic ports)", generic_size, erhe_name));
+                return;
+            }
+            if (generic_size > static_cast<double>(max_arity)) {
+                leave_out(node, Material_maker_left_out_reason::generic_arity, fmt::format("generic_size {} (erhe's {} takes up to {})", generic_size, erhe_name, max_arity));
+                return;
+            }
+            arity = static_cast<std::size_t>(generic_size);
+            if (embedded != nullptr) {
+                expansion = erhe::texgen::expand_generic(embedded->generic_template.value(), arity);
+                type      = descriptor_type(expansion.value());
+            } else {
+                type = descriptor_type(get_texture_node_generic_info(erhe_name)->above_arity_1[arity - 2]);
+            }
         }
 
         nlohmann::json parameters = nlohmann::json::object();
@@ -2011,6 +2041,9 @@ private:
         }
         if ((type->descriptor != nullptr) && type->descriptor->uses_seed()) {
             parameters["seed"] = material_maker_own_seed(json);
+        }
+        if (arity > 1) {
+            parameters["arity"] = arity;
         }
 
         node.kind       = Mm_node_kind::typed;
