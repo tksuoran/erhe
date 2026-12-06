@@ -42,6 +42,13 @@ the editor's node graph bridges to this library.
   the final fragment-shader body string.
 - `common_library_glsl()` -- rand/hash/param_rnd/hsv GLSL library ported from
   Material Maker's shader_functions.tres (MIT attribution in the source).
+  The hashes `rand`, `rand2`, `rand3` and `rand3_4d` keep Material Maker's
+  formulas but spell out each `dot()` as multiply-adds in a `precise`
+  variable: a driver may otherwise contract a different product into an
+  fma (KosmicKrisp does, unlike Metal and MoltenVK), and the hash turns that
+  1 ULP difference into an unrelated value. The dot product is then the
+  same on every driver; `mod`, `cos` and `sin` after it are the driver's
+  own, so other drivers may still differ in the last bits of the result.
 
 ## Public API
 - `Composer::compose(const Compose_node& sink, std::size_t output_index) -> Shader_code`

@@ -1351,9 +1351,10 @@ auto build_perlin_color() -> Node_descriptor
 // adapted from https://www.shadertoy.com/view/dlKyWw by @ENDESGA. Both map
 // inputs default to their matching parameter, as in Material Maker.
 //
-// One fix against the .mmg: its output calls pow(2, ...) with an int literal.
+// Two fixes against the .mmg: its output calls pow(2, ...) with an int literal.
 // Godot's compiler accepts that; glslang is stricter about pow's genType
-// arguments, so it is written pow(2.0, ...).
+// arguments, so it is written pow(2.0, ...). shard_hash spells out its dot()
+// products as precise multiply-adds, as the common library hashes do.
 auto build_shard_fbm() -> Node_descriptor
 {
     Node_descriptor d{};
@@ -1365,8 +1366,8 @@ auto build_shard_fbm() -> Node_descriptor
         "\n"
         "vec3 shard_hash(vec3 p)\n"
         "{\n"
-        "    p = vec3(dot(p, vec3(127.1, 311.7, 74.7)), dot(p, vec3(269.5,183.3,246.1)), dot(p, vec3(113.5, 271.9, 124.6)));\n"
-        "    p = fract(sin(p) * 43758.5453123);\n"
+        "    precise vec3 d = vec3(((p.x * 127.1) + (p.y * 311.7)) + (p.z * 74.7), ((p.x * 269.5) + (p.y * 183.3)) + (p.z * 246.1), ((p.x * 113.5) + (p.y * 271.9)) + (p.z * 124.6));\n"
+        "    p = fract(sin(d) * 43758.5453123);\n"
         "    return p;\n"
         "}\n"
         "\n"

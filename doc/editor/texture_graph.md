@@ -80,7 +80,7 @@ mapping, and that a Buffer node round-trips it unchanged.
 | `wavelet_noise`       | Generators | `wavelet_noise2.mmg`         | Full. |
 | `noise_anisotropic`   | Generators | `noise_anisotropic.mmg`      | Full. |
 | `noise_white`         | Generators | `noise_white.mmg`            | Full; MM's instance wrapper written directly (one call site). |
-| `shard_fbm`           | Generators | `shard_fbm.mmg`              | Full; `hash` renamed `shard_hash`, and `pow(2, ...)` corrected to `pow(2.0, ...)` for glslang. |
+| `shard_fbm`           | Generators | `shard_fbm.mmg`              | Full; `hash` renamed `shard_hash` and its dot product made `precise`, and `pow(2, ...)` corrected to `pow(2.0, ...)` for glslang. |
 | `gradient`            | Gradients  | `gradient.mmg`               | Full (repeat / rotate / mirror + gradient widget). |
 | `circular_gradient`   | Gradients  | `circular_gradient.mmg`      | Full. |
 | `radial_gradient`     | Gradients  | `radial_gradient.mmg`        | Full. |
@@ -1378,7 +1378,10 @@ out at it:
      and check 3 images match `scripts/texture_graph_reference/<stem>.json`
      within 0.05, and the 4 x 4 block averages of the check 1 and check 2
      images within 0.08, which catches a flipped image (new nodes have seed
-     0, so seeded nodes render the same every run). The file carries
+     0, so seeded nodes render the same every run; the hashes - the common
+     library's and `shard_fbm`'s `shard_hash` - compute their dot products
+     as `precise` multiply-adds, so a driver's fma contraction does not
+     change the hash, `doc/erhe/texgen.md` "Key Types"). The file carries
      `"format": 3` and per node a `default`, for a node with inputs a
      `connected` entry per output, and a `sweep` entry per sweep state; a
      missing entry, an entry for a node the list does not report under the
