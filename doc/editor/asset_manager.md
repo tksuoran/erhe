@@ -316,7 +316,12 @@ from hosting or from a library listing. Consequences and rules:
   durable file key exists, so the reference can always be serialized and
   re-resolved. Session-only scene assets are rejected for cross-scene use.
 - **Scene close issues a courtesy unload** of the scene's own container
-  record after every close subscriber has run: closing a scene frees its
+  record once the closed `Scene_root` is destroyed - after every close
+  subscriber has run and after the render views of the frames in flight,
+  which hold the `Scene_root` a few frames past the close, have released
+  it. Until then the scene's own content (library entries, a Graph Mesh
+  output node's material reference) still declares usership, so the
+  unload sees only external users: closing a scene frees its
   assets exactly when nothing else uses them, while a refusal (slots,
   other scenes' listings, debug holds, undo history) is normal
   and leaves the container loaded - the record survives the scene as a

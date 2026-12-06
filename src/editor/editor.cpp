@@ -5325,7 +5325,6 @@ public:
     // as info, not warnings.
     void update_scene_close_leak_watches()
     {
-        std::vector<std::uint64_t> courtesy_unload_records;
         for (const std::shared_ptr<Scene_root>& scene_root : m_scene_roots_pending_close_watch) {
             Scene_close_leak_watch watch;
             watch.scene_name       = scene_root->get_name();
@@ -5350,29 +5349,23 @@ public:
                     return true;
                 }
             );
-            m_scene_close_leak_watches.push_back(std::move(watch));
-
             // R5.6: sever the record's scene identity while the Scene_root
             // is still alive (the pointers must not dangle past the clear()
-            // below) and queue the courtesy unload (plan resolution 4).
+            // below); the courtesy unload waits for the Scene_root to die.
             if (m_asset_manager) {
-                const std::uint64_t record_id = m_asset_manager->detach_scene_record(scene_root.get());
-                if (record_id != 0) {
-                    courtesy_unload_records.push_back(record_id);
-                }
+                watch.courtesy_unload_record = m_asset_manager->detach_scene_record(scene_root.get());
             }
+            m_scene_close_leak_watches.push_back(std::move(watch));
         }
-        // In the clean case this destroys the Scene_root: the content
-        // library's nodes release their entry userships here, so the
-        // courtesy unload below sees only EXTERNAL users.
         m_scene_roots_pending_close_watch.clear();
-        // Courtesy unload (R5.6, plan resolution 4): success means closing a
-        // scene frees its assets (memory behavior matches the pre-flip
-        // library ownership); refusal (slots, other scenes' reference
-        // entries, debug holds) is normal and keeps the container loaded -
-        // its assets then report below as manager-pinned info, not leaks.
-        for (const std::uint64_t record_id : courtesy_unload_records) {
-            m_asset_manager->courtesy_unload_container(record_id);
+
+        // Courtesy unload once the closed Scene_root is gone (in-flight render views hold it a few frames;
+        // doc/editor/asset_manager.md "The ownership flip"); polled because a last release sends no message.
+        for (Scene_close_leak_watch& watch : m_scene_close_leak_watches) {
+            if ((watch.courtesy_unload_record != 0) && watch.scene_root.expired()) {
+                m_asset_manager->courtesy_unload_container(watch.courtesy_unload_record);
+                watch.courtesy_unload_record = 0;
+            }
         }
 
         for (std::size_t i = 0; i < m_scene_close_leak_watches.size(); ) {
@@ -6059,6 +6052,7 @@ public:
         int                                         frames_remaining{0};
         std::weak_ptr<Scene_root>                   scene_root;
         std::vector<std::weak_ptr<erhe::Item_base>> items;
+        std::uint64_t                               courtesy_unload_record{0}; // 0: none pending
     };
     // Scenes closed this frame, waiting for their watch to be armed after
     // the message bus pump (the shared_ptr keeps the scene alive until the

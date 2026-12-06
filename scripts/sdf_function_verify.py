@@ -167,7 +167,9 @@ the new tree; a rename publishes under the new name and withdraws the old one
 (two messages); removing the node withdraws the publication and undo restores
 it; deleting the Graph Mesh takes it and its publication out of the scene and
 undo brings both back. The scene saved and loaded back publishes again with
-no window targeting the reloaded Graph Mesh.
+no window targeting the reloaded Graph Mesh. A Graph Mesh whose output node
+names a material of a new scene bakes with it, and closing that scene leaves
+no item alive (the scene-close leak watchdog reports all released).
 
 Usage: python3 scripts/sdf_function_verify.py [--editor <path>] [--only-nodes] [--only-rasterize] [--only-preview] [--only-profiles] [--only-grids] [--only-curves] [--only-responsive] [--only-materials] [--only-shadows] [--only-lit] [--only-pick] [--only-output] [--image <png>] [--preview-dir <dir>]
 Exit code 0 = every check passed.
@@ -1551,8 +1553,9 @@ def run_materials(editor):
         shutil.rmtree(work_directory, ignore_errors=True)
 
 
-OUTPUT_GRAPH_NAME   = "SDF Function Output"
-OUTPUT_WAIT_TIMEOUT = 60.0
+OUTPUT_GRAPH_NAME     = "SDF Function Output"
+OUTPUT_WAIT_TIMEOUT   = 60.0
+OUTPUT_CLOSE_MATERIAL = "Output Close Material"
 
 
 def graph_mesh_entry(editor, scene, graph_name):
@@ -1662,6 +1665,41 @@ def run_output(editor):
                   same_values(published(entry), {"renamed": edited_samples}), f"{entry}")
     finally:
         shutil.rmtree(work_directory, ignore_errors=True)
+
+    run_output_material_close(editor)
+
+
+def run_output_material_close(editor):
+    """A Graph Mesh whose output node names a material of its scene; closing the scene frees everything
+    (doc/editor/asset_manager.md "The ownership flip": the courtesy unload waits for the Scene_root)."""
+    scene = new_scene(editor)
+    editor.call("create_graph_mesh", {"name": OUTPUT_GRAPH_NAME, "scene_name": scene})
+    editor.call("create_material", {"scene_name": scene, "name": OUTPUT_CLOSE_MATERIAL})
+    editor.wait_idle()
+    graph = Graph(editor)
+    box = graph.add("box")["id"]
+    mesh_output = graph.add("output")["id"]
+    graph.set_parameters(mesh_output, {"material": OUTPUT_CLOSE_MATERIAL})
+    graph.connect(box, 0, mesh_output, 0)
+    graph.get()
+    entry = wait_graph_mesh(editor, scene, OUTPUT_GRAPH_NAME, lambda e: (e or {}).get("baked_material") == OUTPUT_CLOSE_MATERIAL)
+    check("the Graph Mesh bakes with the material its output node names",
+          (entry or {}).get("baked_material") == OUTPUT_CLOSE_MATERIAL, f"{entry}")
+
+    log_offset = len(pav.read_log())
+    editor.call("close_scene", {"scene_name": scene})
+    deadline = time.monotonic() + OUTPUT_WAIT_TIMEOUT
+    while (scene in editor.scene_names()) and (time.monotonic() < deadline):
+        editor.wait_frames(1)
+    released_line = f"tracked items of closed scene '{scene}' released"
+    leak_line     = f"of closed scene '{scene}' is still alive"
+    new_log = pav.read_log()[log_offset:]
+    while (released_line not in new_log) and (leak_line not in new_log) and (time.monotonic() < deadline):
+        editor.wait_frames(10)
+        new_log = pav.read_log()[log_offset:]
+    leaks = [line for line in new_log.splitlines() if "scene-close leak" in line]
+    check("closing the scene leaves no item alive and the leak watchdog reports all released",
+          (released_line in new_log) and not leaks, "\n".join(leaks[:5]))
 
 
 LIT_CAMERA        = {"eye": [0.0, 0.4, 2.2], "target": [0.0, 0.0, 0.0], "fov_y_degrees": 40.0, "near": 0.05, "far": 50.0}
