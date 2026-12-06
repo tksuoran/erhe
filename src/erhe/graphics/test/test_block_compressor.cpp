@@ -1,51 +1,392 @@
 #include "gpu_test_fixture.hpp"
 
+#include "erhe_dataformat/dataformat.hpp"
+#include "erhe_graphics/bind_group_layout.hpp"
+#include "erhe_graphics/blit_command_encoder.hpp"
 #include "erhe_graphics/block_compressor.hpp"
+#include "erhe_graphics/buffer.hpp"
+#include "erhe_graphics/command_buffer.hpp"
 #include "erhe_graphics/device.hpp"
+#include "erhe_graphics/enums.hpp"
+#include "erhe_graphics/sampler.hpp"
+#include "erhe_graphics/texture.hpp"
 
+#include <astcenc.h>
+#include <glm/glm.hpp>
 #include <gtest/gtest.h>
 
+#include <array>
+#include <cmath>
+#include <cstddef>
 #include <cstdint>
+#include <cstring>
+#include <limits>
+#include <memory>
+#include <span>
+#include <string>
 #include <vector>
+
+// GPU block compressor (doc/erhe/graphics.md "GPU block compressor"): encode a
+// generated image, decode it (GPU texelFetch where the device samples the
+// format, astc-encoder on the CPU for ASTC) and compare against the source.
+// PSNR floors sit a few dB under the values measured on MoltenVK (Apple M4 Pro).
 
 namespace erhe::graphics::test {
 
-// Smoke test: host pixels to BC7 blocks, or the unavailable status off Vulkan.
-TEST_F(Gpu_test, block_compressor_pixels_to_bc7)
+namespace {
+
+using erhe::dataformat::Format;
+
+constexpr int c_size = 128;
+
+enum class Psnr_channels : unsigned int { rgb, rg };
+
+// Smooth gradients with a sine pattern in blue and a small high contrast checker.
+[[nodiscard]] auto make_color_image() -> std::vector<std::uint8_t>
 {
-    constexpr int width  = 64;
-    constexpr int height = 64;
-    std::vector<std::uint8_t> pixels(static_cast<std::size_t>(width * height * 4));
-    for (int y = 0; y < height; ++y) {
-        for (int x = 0; x < width; ++x) {
-            const std::size_t offset = static_cast<std::size_t>(((y * width) + x) * 4);
-            pixels[offset + 0] = static_cast<std::uint8_t>(x * 4);
-            pixels[offset + 1] = static_cast<std::uint8_t>(y * 4);
-            pixels[offset + 2] = 128;
+    std::vector<std::uint8_t> pixels(static_cast<std::size_t>(c_size) * c_size * 4);
+    for (int y = 0; y < c_size; ++y) {
+        for (int x = 0; x < c_size; ++x) {
+            const std::size_t offset  = ((static_cast<std::size_t>(y) * c_size) + x) * 4;
+            const bool        checker = (x >= 96) && (y >= 96) && ((((x / 4) + (y / 4)) % 2) == 0);
+            const double      wave    = 0.5 + (0.5 * std::sin((static_cast<double>(x) + (2.0 * y)) * 0.11));
+            pixels[offset + 0] = static_cast<std::uint8_t>(checker ? 255 : (x * 2));
+            pixels[offset + 1] = static_cast<std::uint8_t>(checker ? 255 : (y * 2));
+            pixels[offset + 2] = static_cast<std::uint8_t>(std::lround(wave * 255.0));
             pixels[offset + 3] = 255;
         }
     }
+    return pixels;
+}
 
-    Block_compressor compressor{Block_compressor_create_info{.device = device()}};
-    const Block_compression_result result = compressor.compress(
+// Two channel normal map of a bumpy height field: X in R, Y in G, B zero.
+[[nodiscard]] auto make_normal_image() -> std::vector<std::uint8_t>
+{
+    constexpr double two_pi = 6.283185307179586;
+    std::vector<std::uint8_t> pixels(static_cast<std::size_t>(c_size) * c_size * 4);
+    for (int y = 0; y < c_size; ++y) {
+        for (int x = 0; x < c_size; ++x) {
+            const double fx = two_pi * static_cast<double>(x) / 32.0;
+            const double fy = two_pi * static_cast<double>(y) / 48.0;
+            const double dx = 1.5 * std::cos(fx) * std::cos(fy);
+            const double dy = -1.5 * std::sin(fx) * std::sin(fy) * (32.0 / 48.0);
+            const double length = std::sqrt((dx * dx) + (dy * dy) + 1.0);
+            const double nx = -dx / length;
+            const double ny = -dy / length;
+            const std::size_t offset = ((static_cast<std::size_t>(y) * c_size) + x) * 4;
+            pixels[offset + 0] = static_cast<std::uint8_t>(std::lround(((nx * 0.5) + 0.5) * 255.0));
+            pixels[offset + 1] = static_cast<std::uint8_t>(std::lround(((ny * 0.5) + 0.5) * 255.0));
+            pixels[offset + 2] = 0;
+            pixels[offset + 3] = 255;
+        }
+    }
+    return pixels;
+}
+
+[[nodiscard]] auto psnr(std::span<const std::uint8_t> reference, std::span<const std::uint8_t> decoded, const Psnr_channels channels) -> double
+{
+    const std::size_t channel_count = (channels == Psnr_channels::rgb) ? 3 : 2;
+    double      squared_error = 0.0;
+    std::size_t sample_count  = 0;
+    for (std::size_t texel = 0; (texel * 4) < reference.size(); ++texel) {
+        for (std::size_t channel = 0; channel < channel_count; ++channel) {
+            const double difference = static_cast<double>(reference[(texel * 4) + channel]) - static_cast<double>(decoded[(texel * 4) + channel]);
+            squared_error += difference * difference;
+            ++sample_count;
+        }
+    }
+    if (squared_error == 0.0) {
+        return std::numeric_limits<double>::infinity();
+    }
+    const double mse = squared_error / static_cast<double>(sample_count);
+    return 10.0 * std::log10((255.0 * 255.0) / mse);
+}
+
+[[nodiscard]] auto decode_astc_on_cpu(std::span<const std::uint8_t> blocks, const int width, const int height) -> std::vector<std::uint8_t>
+{
+    std::vector<std::uint8_t> decoded(static_cast<std::size_t>(width) * height * 4);
+    astcenc_config config{};
+    EXPECT_EQ(astcenc_config_init(ASTCENC_PRF_LDR, 4, 4, 1, ASTCENC_PRE_FASTEST, ASTCENC_FLG_DECOMPRESS_ONLY, &config), ASTCENC_SUCCESS);
+    astcenc_context* context = nullptr;
+    EXPECT_EQ(astcenc_context_alloc(&config, 1, &context), ASTCENC_SUCCESS);
+    if (context == nullptr) {
+        return decoded;
+    }
+    void* slices[1] = { decoded.data() };
+    astcenc_image image{
+        .dim_x     = static_cast<unsigned int>(width),
+        .dim_y     = static_cast<unsigned int>(height),
+        .dim_z     = 1,
+        .data_type = ASTCENC_TYPE_U8,
+        .data      = slices
+    };
+    const astcenc_swizzle swizzle{ASTCENC_SWZ_R, ASTCENC_SWZ_G, ASTCENC_SWZ_B, ASTCENC_SWZ_A};
+    EXPECT_EQ(astcenc_decompress_image(context, blocks.data(), blocks.size(), &image, &swizzle, 0), ASTCENC_SUCCESS);
+    astcenc_context_free(context);
+    return decoded;
+}
+
+// Share of the non void extent ASTC blocks whose block mode sets the dual plane bit (ASTC spec, block mode).
+[[nodiscard]] auto dual_plane_share(std::span<const std::uint8_t> blocks) -> double
+{
+    std::size_t counted = 0;
+    std::size_t dual    = 0;
+    for (std::size_t offset = 0; (offset + 16) <= blocks.size(); offset += 16) {
+        const unsigned int mode = static_cast<unsigned int>(blocks[offset]) | (static_cast<unsigned int>(blocks[offset + 1]) << 8u);
+        if ((mode & 0x1ffu) == 0x1fcu) {
+            continue; // void extent
+        }
+        if (((mode & 0x3u) == 0u) && ((mode & 0xcu) == 0u)) {
+            continue; // reserved
+        }
+        ++counted;
+        const bool no_d_bit = ((mode & 0x3u) == 0u) && (((mode >> 7u) & 0x3u) == 0x2u);
+        if (!no_d_bit && (((mode >> 10u) & 0x1u) != 0u)) {
+            ++dual;
+        }
+    }
+    return (counted == 0) ? 0.0 : (static_cast<double>(dual) / static_cast<double>(counted));
+}
+
+constexpr const char* c_fetch_source = R"glsl(
+void main()
+{
+    out_color = texelFetch(s_texture, ivec2(floor(IMAGE_POSITION)), 0);
+}
+)glsl";
+
+} // namespace
+
+class Block_compressor_test : public Gpu_test
+{
+protected:
+    void SetUp() override
+    {
+        Gpu_test::SetUp();
+        m_compressor = std::make_unique<Block_compressor>(Block_compressor_create_info{.device = device()});
+    }
+
+    void TearDown() override
+    {
+        m_compressor.reset();
+        Gpu_test::TearDown();
+    }
+
+    [[nodiscard]] auto compress_pixels(std::span<const std::uint8_t> pixels, const Format format, const Block_compression_effort effort) -> Block_compression_result
+    {
+        return m_compressor->compress(
+            Block_compression_request{
+                .pixels = pixels,
+                .width  = c_size,
+                .height = c_size,
+                .format = format,
+                .effort = effort
+            }
+        );
+    }
+
+    [[nodiscard]] auto can_sample(const Format format) -> bool
+    {
+        return device().probe_image_format_support(
+            format,
+            Image_usage_flag_bit_mask::sampled | Image_usage_flag_bit_mask::transfer_dst
+        );
+    }
+
+    // Uploads the blocks to a texture of their format and reads it back through texelFetch, in image rows.
+    [[nodiscard]] auto decode_on_gpu(const Block_compression_result& result) -> std::vector<std::uint8_t>
+    {
+        Device& graphics_device = device();
+        const std::shared_ptr<Texture> texture = std::make_shared<Texture>(
+            graphics_device,
+            Texture_create_info{
+                .device      = graphics_device,
+                .usage_mask  = Image_usage_flag_bit_mask::sampled | Image_usage_flag_bit_mask::transfer_dst,
+                .type        = Texture_type::texture_2d,
+                .pixelformat = result.format,
+                .width       = result.width,
+                .height      = result.height,
+                .debug_label = erhe::utility::Debug_label{"block compressor decode"}
+            }
+        );
+        const std::size_t byte_count    = result.blocks.size();
+        const std::size_t bytes_per_row = static_cast<std::size_t>(result.width / 4) * erhe::dataformat::get_block_size_bytes(result.format);
+        const std::shared_ptr<Buffer> source = make_host_buffer(byte_count, Buffer_usage::transfer_src, "block compressor blocks");
+        {
+            const std::span<std::byte> mapped = source->map_bytes(0, byte_count);
+            std::memcpy(mapped.data(), result.blocks.data(), byte_count);
+            source->unmap();
+        }
+        submit_and_wait(
+            [&](Command_buffer& command_buffer) {
+                Blit_command_encoder blit = graphics_device.make_blit_command_encoder(command_buffer);
+                blit.copy_from_buffer(
+                    Buffer_texel_location{.buffer = source.get(), .offset = 0, .bytes_per_row = static_cast<std::uintptr_t>(bytes_per_row), .bytes_per_image = static_cast<std::uintptr_t>(byte_count)},
+                    glm::ivec3{result.width, result.height, 1},
+                    Texture_location{.texture = texture.get(), .slice = 0, .level = 0, .origin = glm::ivec3{0, 0, 0}}
+                );
+            }
+        );
+
+        const Sampler sampler{
+            graphics_device,
+            Sampler_create_info{
+                .min_filter   = Filter::nearest,
+                .mag_filter   = Filter::nearest,
+                .mipmap_mode  = Sampler_mipmap_mode::not_mipmapped,
+                .address_mode = {Sampler_address_mode::clamp_to_edge, Sampler_address_mode::clamp_to_edge, Sampler_address_mode::clamp_to_edge},
+                .debug_label  = erhe::utility::Debug_label{"block compressor decode sampler"}
+            }
+        };
+        const Bind_group_layout layout{
+            graphics_device,
+            Bind_group_layout_create_info{
+                .bindings = {
+                    Bind_group_layout_binding{
+                        .binding_point = 0,
+                        .type          = Binding_type::combined_image_sampler,
+                        .name          = "s_texture",
+                        .glsl_type     = Glsl_type::sampler_2d,
+                        .stage_flags   = Shader_stage_flags::fragment
+                    }
+                },
+                .debug_label       = erhe::utility::Debug_label{"block compressor decode layout"},
+                .uses_texture_heap = false
+            }
+        };
+        const std::array<Sampled_image, 1> images{Sampled_image{.binding_point = 0, .texture = texture.get(), .sampler = &sampler}};
+        const std::shared_ptr<Texture> output = render_fullscreen_pass(layout, c_fetch_source, {}, images, result.width, result.height);
+        const std::vector<std::uint8_t> pixels = read_texture_rgba8(*output);
+        return memory_rows_to_image_rows(pixels, static_cast<std::size_t>(result.width) * 4, result.height);
+    }
+
+    // Encodes, decodes every available way and checks each PSNR against the floor; returns the lowest.
+    auto expect_psnr_floor(
+        std::span<const std::uint8_t> source,
+        const Format                  format,
+        const Block_compression_effort effort,
+        const Psnr_channels           channels,
+        const double                  floor
+    ) -> double
+    {
+        const Block_compression_result result = compress_pixels(source, format, effort);
+        EXPECT_EQ(result.status, Block_compression_status::ready) << result.error;
+        if (result.status != Block_compression_status::ready) {
+            return 0.0;
+        }
+        EXPECT_EQ(result.blocks.size(), erhe::dataformat::get_image_level_size_bytes(result.format, c_size, c_size));
+
+        const bool is_astc = (format == Format::format_astc_4x4_unorm) || (format == Format::format_astc_4x4_srgb);
+        double lowest = std::numeric_limits<double>::infinity();
+        bool   decoded = false;
+        if (can_sample(result.format)) {
+            const double gpu_psnr = psnr(source, decode_on_gpu(result), channels);
+            EXPECT_GE(gpu_psnr, floor) << erhe::dataformat::c_str(format) << " GPU decode";
+            lowest  = std::min(lowest, gpu_psnr);
+            decoded = true;
+        }
+        if (is_astc) {
+            const double cpu_psnr = psnr(source, decode_astc_on_cpu(result.blocks, result.width, result.height), channels);
+            EXPECT_GE(cpu_psnr, floor) << erhe::dataformat::c_str(format) << " astc-encoder decode";
+            lowest  = std::min(lowest, cpu_psnr);
+            decoded = true;
+        }
+        if (!decoded) {
+            ADD_FAILURE() << erhe::dataformat::c_str(format) << ": no decoder (device does not sample it)";
+        }
+        return lowest;
+    }
+
+    std::unique_ptr<Block_compressor> m_compressor;
+};
+
+TEST_F(Block_compressor_test, unavailable_off_vulkan)
+{
+    if (m_compressor->is_available()) {
+        GTEST_SKIP() << "the backend has a GPU block encoder";
+    }
+    const std::vector<std::uint8_t> pixels = make_color_image();
+    const Block_compression_result result = compress_pixels(pixels, Format::format_bc7_unorm, Block_compression_effort::high);
+    EXPECT_EQ(result.status, Block_compression_status::unavailable);
+    EXPECT_TRUE(result.blocks.empty());
+    EXPECT_FALSE(m_compressor->can_encode(Format::format_bc7_unorm));
+}
+
+TEST_F(Block_compressor_test, bc7_color)
+{
+    if (!m_compressor->is_available()) {
+        GTEST_SKIP() << "no GPU block encoder on this backend";
+    }
+    const std::vector<std::uint8_t> source = make_color_image();
+    static_cast<void>(expect_psnr_floor(source, Format::format_bc7_unorm, Block_compression_effort::high, Psnr_channels::rgb, 40.0));
+}
+
+TEST_F(Block_compressor_test, bc5_normal)
+{
+    if (!m_compressor->is_available()) {
+        GTEST_SKIP() << "no GPU block encoder on this backend";
+    }
+    const std::vector<std::uint8_t> source = make_normal_image();
+    static_cast<void>(expect_psnr_floor(source, Format::format_bc5_unorm, Block_compression_effort::high, Psnr_channels::rg, 41.0));
+}
+
+TEST_F(Block_compressor_test, astc_4x4_color)
+{
+    if (!m_compressor->is_available()) {
+        GTEST_SKIP() << "no GPU block encoder on this backend";
+    }
+    const std::vector<std::uint8_t> source = make_color_image();
+    static_cast<void>(expect_psnr_floor(source, Format::format_astc_4x4_unorm, Block_compression_effort::high, Psnr_channels::rgb, 44.0));
+}
+
+// High effort may pick dual plane blocks; the single plane Fast encoder is the evidence that the floor needs them.
+TEST_F(Block_compressor_test, astc_4x4_normal_dual_plane)
+{
+    if (!m_compressor->is_available()) {
+        GTEST_SKIP() << "no GPU block encoder on this backend";
+    }
+    const std::vector<std::uint8_t> source = make_normal_image();
+    constexpr double floor = 45.0;
+    const double high = expect_psnr_floor(source, Format::format_astc_4x4_unorm, Block_compression_effort::high, Psnr_channels::rg, floor);
+
+    const Block_compression_result high_result = compress_pixels(source, Format::format_astc_4x4_unorm, Block_compression_effort::high);
+    ASSERT_EQ(high_result.status, Block_compression_status::ready) << high_result.error;
+    const double high_dual_share = dual_plane_share(high_result.blocks);
+    EXPECT_GE(high_dual_share, 0.5);
+
+    const Block_compression_result fast = compress_pixels(source, Format::format_astc_4x4_unorm, Block_compression_effort::fast);
+    ASSERT_EQ(fast.status, Block_compression_status::ready) << fast.error;
+    const double fast_psnr = psnr(source, decode_astc_on_cpu(fast.blocks, fast.width, fast.height), Psnr_channels::rg);
+    EXPECT_LT(fast_psnr, floor) << "single plane Fast reaches the floor; the floor does not show dual plane";
+    EXPECT_EQ(dual_plane_share(fast.blocks), 0.0);
+    EXPECT_GT(high, fast_psnr) << "high " << high << " fast " << fast_psnr;
+}
+
+// A texture level as source: the same blocks as the host pixel source of the same texels.
+TEST_F(Block_compressor_test, texture_source_matches_pixels)
+{
+    if (!m_compressor->is_available()) {
+        GTEST_SKIP() << "no GPU block encoder on this backend";
+    }
+    const std::vector<std::uint8_t> source = make_color_image();
+    const std::shared_ptr<Texture> texture = make_sampled_texture(Texture_type::texture_2d, c_size, c_size, 1, 0, "block compressor source");
+    seed_subresource_rgba8(*texture, 0, 0, source);
+
+    const Block_compression_result from_texture = m_compressor->compress(
         Block_compression_request{
-            .pixels = pixels,
-            .width  = width,
-            .height = height,
-            .format = erhe::dataformat::Format::format_bc7_unorm,
-            .effort = Block_compression_effort::high
+            .texture       = texture.get(),
+            .texture_level = 0,
+            .format        = Format::format_bc7_unorm,
+            .effort        = Block_compression_effort::high
         }
     );
+    ASSERT_EQ(from_texture.status, Block_compression_status::ready) << from_texture.error;
+    EXPECT_EQ(from_texture.width,  c_size);
+    EXPECT_EQ(from_texture.height, c_size);
 
-    if (!compressor.is_available()) {
-        EXPECT_EQ(result.status, Block_compression_status::unavailable);
-        return;
-    }
-    ASSERT_EQ(result.status, Block_compression_status::ready) << result.error;
-    EXPECT_EQ(result.format, erhe::dataformat::Format::format_bc7_unorm);
-    EXPECT_EQ(result.width,  width);
-    EXPECT_EQ(result.height, height);
-    EXPECT_EQ(result.blocks.size(), static_cast<std::size_t>((width / 4) * (height / 4) * 16));
+    const Block_compression_result from_pixels = compress_pixels(source, Format::format_bc7_unorm, Block_compression_effort::high);
+    ASSERT_EQ(from_pixels.status, Block_compression_status::ready) << from_pixels.error;
+    EXPECT_EQ(from_texture.blocks, from_pixels.blocks);
 }
 
 } // namespace erhe::graphics::test

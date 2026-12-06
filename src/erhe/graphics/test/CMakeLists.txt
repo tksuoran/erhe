@@ -211,6 +211,9 @@ if (_gpu_tests_supported)
             GTest::gtest
     )
 
+    # test_block_compressor decodes ASTC with the astcenc package erhe::graphics compiles in.
+    target_include_directories(${_gpu_target} SYSTEM PRIVATE "${astcenc_SOURCE_DIR}/Source")
+
     erhe_target_settings(${_gpu_target} "erhe/tests")
 
     # One ctest test, or one per case with ERHE_GPU_TESTS_PER_PROCESS
