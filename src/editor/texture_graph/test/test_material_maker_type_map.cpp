@@ -9,6 +9,8 @@
 #include <algorithm>
 #include <fstream>
 #include <string>
+#include <string_view>
+#include <vector>
 
 namespace editor {
 
@@ -141,6 +143,33 @@ TEST(Material_maker_type_map, parameter_names_exist)
     }
 }
 
+TEST(Material_maker_type_map, value_maps_reach_enum_values)
+{
+    for (const Material_maker_type_row& row : get_material_maker_type_rows()) {
+        const erhe::texgen::Node_descriptor* descriptor = get_texture_node_descriptor(std::string{row.erhe_type});
+        if ((descriptor == nullptr) || row.values.empty()) {
+            continue;
+        }
+        for (const Material_maker_value_map& value_map : row.values) {
+            std::string_view erhe_name = value_map.parameter;
+            for (const Material_maker_parameter_rename& rename : row.parameters) {
+                if (rename.from == value_map.parameter) {
+                    erhe_name = rename.to;
+                }
+            }
+            const std::vector<erhe::texgen::Parameter_descriptor>::const_iterator parameter = std::find_if(
+                descriptor->parameters.begin(), descriptor->parameters.end(),
+                [erhe_name](const erhe::texgen::Parameter_descriptor& candidate) { return candidate.name == erhe_name; }
+            );
+            ASSERT_NE(parameter, descriptor->parameters.end()) << row.mm_type << " maps values of " << value_map.parameter;
+            for (const Material_maker_value_entry& entry : value_map.entries) {
+                EXPECT_GE(entry.index, 0) << row.mm_type << " " << value_map.parameter;
+                EXPECT_LT(static_cast<std::size_t>(entry.index), parameter->enum_values.size()) << row.mm_type << " " << value_map.parameter;
+            }
+        }
+    }
+}
+
 TEST(Material_maker_type_map, approximate_rows_state_a_reason)
 {
     for (const Material_maker_type_row& row : get_material_maker_type_rows()) {
@@ -162,6 +191,17 @@ TEST(Material_maker_type_map, lookup)
     row = find_material_maker_type_row("bricks");
     ASSERT_NE(row, nullptr);
     EXPECT_EQ(row->fidelity, Material_maker_fidelity::approximate);
+
+    row = find_material_maker_type_row("fbm3");
+    ASSERT_NE(row, nullptr);
+    EXPECT_EQ(row->erhe_type, "fbm");
+    EXPECT_EQ(row->fidelity, Material_maker_fidelity::exact);
+    ASSERT_EQ(row->added.size(), 1u);
+    EXPECT_EQ(row->added[0].parameter, "lacunarity");
+
+    row = find_material_maker_type_row("fill_to_uv");
+    ASSERT_NE(row, nullptr);
+    EXPECT_EQ(row->erhe_type, "fill_to_uv2");
 
     EXPECT_EQ(find_material_maker_type_row("no_such_type"), nullptr);
     EXPECT_EQ(find_material_maker_type_row(""), nullptr);

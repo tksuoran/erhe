@@ -1109,19 +1109,53 @@ class Inner_map:
 # blend.mmg: s1 (layer), s2 (base), a; blend2.mmg at arity 1: b (base), l1 (layer), a1.
 INNER_TYPES = {
     "blend": Inner_map("blend", inputs={0: 1, 1: 0, 2: 2}, parameters={"blend_type": "blend_type1", "amount": "amount1"}),
-    # voronoi.mmg: f nodes, f borders, rgb random color, rgba fill; voronoi2.mmg drops the color and outputs a fill.
-    "voronoi": Inner_map("voronoi", outputs={0: 0, 1: 1}, fidelity="approximate",
-                         reason="the old random color and fill outputs are not reached (old_output)"),
+    # voronoi.mmg: f nodes, f borders, rgb random color, rgba fill; voronoi2.mmg: nodes, borders, the same fill as type fill.
+    "voronoi": Inner_map("voronoi", outputs={0: 0, 1: 1, 2: Inserted_output(2, "fill_to_random_color3"), 3: 2}, fidelity="approximate",
+                         reason="the old random color output is fill_to_random_color3 of the fill output, another hash"),
     # transform.mmg: bool repeat; transform2.mmg: enum mode Clamp, Repeat, Extend. The code is the same (fract or clamp).
     "transform": Inner_map("transform", parameters={"repeat": "mode"}, values={"repeat": {False: 0, True: 1}}),
     # bricks.mmg outputs: x, random color, y, z, brick uv, corner uv, f. bricks3.mmg: x, brick fill, corner fill.
-    # x is the same node output; the random color is a fill_to_random_color3 of the fill (bricks3's own workflow).
-    "bricks": Inner_map("bricks", outputs={0: 0, 1: Inserted_output(1, "fill_to_random_color3")}, fidelity="approximate",
-                        reason="the old random color is computed from the brick fill, and the old y, z, brick uv, corner uv and f outputs are not reached"),
+    # bricks3 inserts Flemish Bond (rb3) at pattern index 2, and scales mortar, bevel and round by 1/rows.
+    "bricks": Inner_map("bricks", outputs={0: 0, 1: Inserted_output(1, "fill_to_random_color3")},
+                        values={"pattern": {0: 0, 1: 1, 2: 3, 3: 4, 4: 5}}, fidelity="approximate",
+                        reason="mortar, bevel and round scale by 1/rows, not the brick's smaller side; the random color is fill_to_random_color3 of the brick fill; the y, z, brick uv, corner uv and f outputs are not reached"),
     # normal_map.mmg: param0 size, param1 strength, param2 format, param4 buffer; normal_map2.mmg (the library group
-    # normal_map) has no format: its param2 is the algorithm. The old default format is the new default.
+    # normal_map): param2 is the algorithm, whose Sobel (0) is the old Default format.
     "normal_map": Inner_map("normal_map", parameters={"param0": "size", "param1": "strength", "param2": None, "param4": "buffer"},
-                           fidelity="approximate", reason="the old format parameter is dropped"),
+                           added={"param2": 0}, fidelity="approximate",
+                           reason="the OpenGL and DirectX formats are not reproduced (Sobel is the old Default), and the buffer stores 32-bit floats"),
+    # fbm4.mmg adds lacunarity (2 reproduces the old size *= 2.0) and inserts Cellular 7, 8 before Voronoise and Gabor.
+    "fbm3": Inner_map("fbm", added={"lacunarity": 2}, values={"noise": {i: (11 if i == 9 else i) for i in range(10)}}),
+    "fbm2": Inner_map("fbm", added={"lacunarity": 2}, values={"noise": {i: (11 if i == 9 else i) for i in range(10)}},
+                      fidelity="approximate", reason="every octave uses the same seed (fbm4 adds the octave index), and simplex gradients ignore the seed"),
+    # fbm.mmg: Value, Perlin, Cellular - Cellular 6; no offset input or parameter.
+    "fbm": Inner_map("fbm", added={"lacunarity": 2, "offset": 0}, values={"noise": {0: 0, 1: 1, 2: 3, 3: 4, 4: 5, 5: 6, 6: 7, 7: 8}},
+                     fidelity="approximate", reason="other noise functions (fbm4 passes the random values through the offset sine) and the same seed for every octave"),
+    # The compounds' new "32 Bits" parameter: off is the old buffer (16 bits, filter and mipmap on).
+    "multi_warp": Inner_map("multi_warp2", added={"param4": 0}),
+    "slope_blur": Inner_map("slope_blur2", added={"param2": 0}),
+    # clouds_noise2.mmg: the same graph with fbm4 for fbm2 and one fbm offset 0.01 where clouds_noise has 0.
+    "clouds_noise": Inner_map("clouds_noise2", fidelity="approximate",
+                              reason="its inner fbm2 nodes are fbm4 (per-octave seeds), and one inner fbm offset is 0.01 instead of 0"),
+    # custom_uv.mmg clamps the tile UV: custom_uv2 mode Clamp (0) is the same code.
+    "custom_uv": Inner_map("custom_uv2", added={"mode": 0}),
+    # scratches.mmg: border = 10.0*min(...) and returns v; scratches2.mmg: border = min(...) and returns v * 2.0.
+    "scratches": Inner_map("scratches", fidelity="approximate", reason="the old output is 5 times the new one"),
+    # fill.mmg: param0 size, param1 iterations; fill2.mmg iterates 50 times on an unfiltered buffer, outputs a fill.
+    "fill": Inner_map("fill2", parameters={"param0": "size", "param1": None}, added={"remove_edges": 0, "adjust": 0}, fidelity="approximate",
+                      reason="fill2 iterates up to 50 times on an unfiltered buffer where fill iterated param1 times on a filtered one"),
+    # The old fill_to_* nodes take the fill as rgba; the newer ones are the same GLSL with a fill input.
+    "fill_to_uv": Inner_map("fill_to_uv2"),
+    "fill_to_random_grey": Inner_map("fill_to_random_grey2"),
+    "fill_to_gradient": Inner_map("fill_to_gradient2"),
+    "fill_to_size": Inner_map("fill_to_size2"),
+    "fill_to_color": Inner_map("fill_to_color2"),
+    "fill_to_random_color": Inner_map("fill_to_random_color3", fidelity="approximate",
+                                      reason="the color hashes the seed and the bounding box with rand3(vec2), the new node with rand3_4d"),
+    "fill_to_random_color2": Inner_map("fill_to_random_color3", fidelity="approximate",
+                                       reason="the color hashes the seed and the bounding box with rand3(vec2), the new node with rand3_4d"),
+    # sdversica.mmg is sdvesica.mmg with only its "name" changed.
+    "sdversica": Inner_map("sdvesica"),
 }
 
 
@@ -1657,6 +1691,10 @@ class Group_converter:
                 if enum_index is None:
                     return
                 parameters[erhe_key] = enum_index
+        for erhe_key, value in (inner.added.items() if inner else []):
+            record = records.get(erhe_key)
+            where = f"{self.name} node {name} added '{erhe_key}'"
+            parameters[erhe_key] = self.target_value(record, value, where) if (group_records is not None) else convert_value(record, value, self.findings, where)
         self.write_seed(node, model, parameters)
         self.add_node(erhe_type, parameters, node)
         mm_outputs = model.outputs if model else []

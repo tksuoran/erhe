@@ -25,11 +25,111 @@ constexpr Material_maker_output_map k_bricks_outputs[] = {
     { .from = 1, .slot = 1, .inserted_type = "fill_to_random_color3", .inserted_input = 0, .inserted_output = 0 },
 };
 
+constexpr Material_maker_value_entry k_bricks_pattern_values[] = {
+    { .from = 0.0, .index = 0 },
+    { .from = 1.0, .index = 1 },
+    { .from = 2.0, .index = 3 },
+    { .from = 3.0, .index = 4 },
+    { .from = 4.0, .index = 5 },
+};
+
+constexpr Material_maker_value_map k_bricks_values[] = {
+    { .parameter = "pattern", .entries = k_bricks_pattern_values },
+};
+
+constexpr Material_maker_added_value k_custom_uv_added[] = {
+    { .parameter = "mode", .value = 0.0 },
+};
+
+constexpr Material_maker_value_entry k_fbm_noise_values[] = {
+    { .from = 0.0, .index = 0 },
+    { .from = 1.0, .index = 1 },
+    { .from = 2.0, .index = 3 },
+    { .from = 3.0, .index = 4 },
+    { .from = 4.0, .index = 5 },
+    { .from = 5.0, .index = 6 },
+    { .from = 6.0, .index = 7 },
+    { .from = 7.0, .index = 8 },
+};
+
+constexpr Material_maker_value_map k_fbm_values[] = {
+    { .parameter = "noise", .entries = k_fbm_noise_values },
+};
+
+constexpr Material_maker_added_value k_fbm_added[] = {
+    { .parameter = "lacunarity", .value = 2.0 },
+    { .parameter = "offset", .value = 0.0 },
+};
+
+constexpr Material_maker_value_entry k_fbm2_noise_values[] = {
+    { .from = 0.0, .index = 0 },
+    { .from = 1.0, .index = 1 },
+    { .from = 2.0, .index = 2 },
+    { .from = 3.0, .index = 3 },
+    { .from = 4.0, .index = 4 },
+    { .from = 5.0, .index = 5 },
+    { .from = 6.0, .index = 6 },
+    { .from = 7.0, .index = 7 },
+    { .from = 8.0, .index = 8 },
+    { .from = 9.0, .index = 11 },
+};
+
+constexpr Material_maker_value_map k_fbm2_values[] = {
+    { .parameter = "noise", .entries = k_fbm2_noise_values },
+};
+
+constexpr Material_maker_added_value k_fbm2_added[] = {
+    { .parameter = "lacunarity", .value = 2.0 },
+};
+
+constexpr Material_maker_value_entry k_fbm3_noise_values[] = {
+    { .from = 0.0, .index = 0 },
+    { .from = 1.0, .index = 1 },
+    { .from = 2.0, .index = 2 },
+    { .from = 3.0, .index = 3 },
+    { .from = 4.0, .index = 4 },
+    { .from = 5.0, .index = 5 },
+    { .from = 6.0, .index = 6 },
+    { .from = 7.0, .index = 7 },
+    { .from = 8.0, .index = 8 },
+    { .from = 9.0, .index = 11 },
+};
+
+constexpr Material_maker_value_map k_fbm3_values[] = {
+    { .parameter = "noise", .entries = k_fbm3_noise_values },
+};
+
+constexpr Material_maker_added_value k_fbm3_added[] = {
+    { .parameter = "lacunarity", .value = 2.0 },
+};
+
+constexpr Material_maker_parameter_rename k_fill_parameters[] = {
+    { .from = "param0", .to = "size" },
+    { .from = "param1", .to = "" },
+};
+
+constexpr Material_maker_added_value k_fill_added[] = {
+    { .parameter = "adjust", .value = 0.0 },
+    { .parameter = "remove_edges", .value = 0.0 },
+};
+
+constexpr Material_maker_added_value k_multi_warp_added[] = {
+    { .parameter = "param4", .value = 0.0 },
+};
+
 constexpr Material_maker_parameter_rename k_normal_map_parameters[] = {
     { .from = "param0", .to = "size" },
     { .from = "param1", .to = "strength" },
     { .from = "param2", .to = "" },
     { .from = "param4", .to = "buffer" },
+};
+
+constexpr Material_maker_added_value k_normal_map_added[] = {
+    { .parameter = "param2", .value = 0.0 },
+};
+
+constexpr Material_maker_added_value k_slope_blur_added[] = {
+    { .parameter = "param2", .value = 0.0 },
 };
 
 constexpr Material_maker_parameter_rename k_transform_parameters[] = {
@@ -48,6 +148,8 @@ constexpr Material_maker_value_map k_transform_values[] = {
 constexpr Material_maker_output_map k_voronoi_outputs[] = {
     { .from = 0, .slot = 0 },
     { .from = 1, .slot = 1 },
+    { .from = 2, .slot = 2, .inserted_type = "fill_to_random_color3", .inserted_input = 0, .inserted_output = 0 },
+    { .from = 3, .slot = 2 },
 };
 
 // Sorted by mm_type.
@@ -78,8 +180,9 @@ constexpr Material_maker_type_row k_rows[] = {
         .graph = Material_maker_graph::texture,
         .output_policy = Material_maker_output_policy::listed,
         .outputs = k_bricks_outputs,
+        .values = k_bricks_values,
         .fidelity = Material_maker_fidelity::approximate,
-        .reason = "the old random color is computed from the brick fill, and the old y, z, brick uv, corner uv and f outputs are not reached",
+        .reason = "mortar, bevel and round scale by 1/rows, not the brick's smaller side; the random color is fill_to_random_color3 of the brick fill; the y, z, brick uv, corner uv and f outputs are not reached",
     },
     {
         .mm_type = "bricks3",
@@ -88,8 +191,101 @@ constexpr Material_maker_type_row k_rows[] = {
         .fidelity = Material_maker_fidelity::exact,
     },
     {
+        .mm_type = "clouds_noise",
+        .erhe_type = "clouds_noise2",
+        .graph = Material_maker_graph::texture,
+        .fidelity = Material_maker_fidelity::approximate,
+        .reason = "its inner fbm2 nodes are fbm4 (per-octave seeds), and one inner fbm offset is 0.01 instead of 0",
+    },
+    {
+        .mm_type = "custom_uv",
+        .erhe_type = "custom_uv2",
+        .graph = Material_maker_graph::texture,
+        .added = k_custom_uv_added,
+        .fidelity = Material_maker_fidelity::exact,
+    },
+    {
+        .mm_type = "fbm",
+        .erhe_type = "fbm",
+        .graph = Material_maker_graph::texture,
+        .values = k_fbm_values,
+        .added = k_fbm_added,
+        .fidelity = Material_maker_fidelity::approximate,
+        .reason = "other noise functions (fbm4 passes the random values through the offset sine) and the same seed for every octave",
+    },
+    {
+        .mm_type = "fbm2",
+        .erhe_type = "fbm",
+        .graph = Material_maker_graph::texture,
+        .values = k_fbm2_values,
+        .added = k_fbm2_added,
+        .fidelity = Material_maker_fidelity::approximate,
+        .reason = "every octave uses the same seed (fbm4 adds the octave index), and simplex gradients ignore the seed",
+    },
+    {
+        .mm_type = "fbm3",
+        .erhe_type = "fbm",
+        .graph = Material_maker_graph::texture,
+        .values = k_fbm3_values,
+        .added = k_fbm3_added,
+        .fidelity = Material_maker_fidelity::exact,
+    },
+    {
         .mm_type = "fbm4",
         .erhe_type = "fbm",
+        .graph = Material_maker_graph::texture,
+        .fidelity = Material_maker_fidelity::exact,
+    },
+    {
+        .mm_type = "fill",
+        .erhe_type = "fill2",
+        .graph = Material_maker_graph::texture,
+        .parameters = k_fill_parameters,
+        .added = k_fill_added,
+        .fidelity = Material_maker_fidelity::approximate,
+        .reason = "fill2 iterates up to 50 times on an unfiltered buffer where fill iterated param1 times on a filtered one",
+    },
+    {
+        .mm_type = "fill_to_color",
+        .erhe_type = "fill_to_color2",
+        .graph = Material_maker_graph::texture,
+        .fidelity = Material_maker_fidelity::exact,
+    },
+    {
+        .mm_type = "fill_to_gradient",
+        .erhe_type = "fill_to_gradient2",
+        .graph = Material_maker_graph::texture,
+        .fidelity = Material_maker_fidelity::exact,
+    },
+    {
+        .mm_type = "fill_to_random_color",
+        .erhe_type = "fill_to_random_color3",
+        .graph = Material_maker_graph::texture,
+        .fidelity = Material_maker_fidelity::approximate,
+        .reason = "the color hashes the seed and the bounding box with rand3(vec2), the new node with rand3_4d",
+    },
+    {
+        .mm_type = "fill_to_random_color2",
+        .erhe_type = "fill_to_random_color3",
+        .graph = Material_maker_graph::texture,
+        .fidelity = Material_maker_fidelity::approximate,
+        .reason = "the color hashes the seed and the bounding box with rand3(vec2), the new node with rand3_4d",
+    },
+    {
+        .mm_type = "fill_to_random_grey",
+        .erhe_type = "fill_to_random_grey2",
+        .graph = Material_maker_graph::texture,
+        .fidelity = Material_maker_fidelity::exact,
+    },
+    {
+        .mm_type = "fill_to_size",
+        .erhe_type = "fill_to_size2",
+        .graph = Material_maker_graph::texture,
+        .fidelity = Material_maker_fidelity::exact,
+    },
+    {
+        .mm_type = "fill_to_uv",
+        .erhe_type = "fill_to_uv2",
         .graph = Material_maker_graph::texture,
         .fidelity = Material_maker_fidelity::exact,
     },
@@ -106,6 +302,13 @@ constexpr Material_maker_type_row k_rows[] = {
         .fidelity = Material_maker_fidelity::exact,
     },
     {
+        .mm_type = "multi_warp",
+        .erhe_type = "multi_warp2",
+        .graph = Material_maker_graph::texture,
+        .added = k_multi_warp_added,
+        .fidelity = Material_maker_fidelity::exact,
+    },
+    {
         .mm_type = "noise2",
         .erhe_type = "noise",
         .graph = Material_maker_graph::texture,
@@ -116,8 +319,9 @@ constexpr Material_maker_type_row k_rows[] = {
         .erhe_type = "normal_map",
         .graph = Material_maker_graph::texture,
         .parameters = k_normal_map_parameters,
+        .added = k_normal_map_added,
         .fidelity = Material_maker_fidelity::approximate,
-        .reason = "the old format parameter is dropped",
+        .reason = "the OpenGL and DirectX formats are not reproduced (Sobel is the old Default), and the buffer stores 32-bit floats",
     },
     {
         .mm_type = "normal_map2",
@@ -132,8 +336,21 @@ constexpr Material_maker_type_row k_rows[] = {
         .fidelity = Material_maker_fidelity::exact,
     },
     {
+        .mm_type = "scratches",
+        .erhe_type = "scratches",
+        .graph = Material_maker_graph::texture,
+        .fidelity = Material_maker_fidelity::approximate,
+        .reason = "the old output is 5 times the new one",
+    },
+    {
         .mm_type = "scratches2",
         .erhe_type = "scratches",
+        .graph = Material_maker_graph::texture,
+        .fidelity = Material_maker_fidelity::exact,
+    },
+    {
+        .mm_type = "sdversica",
+        .erhe_type = "sdvesica",
         .graph = Material_maker_graph::texture,
         .fidelity = Material_maker_fidelity::exact,
     },
@@ -141,6 +358,13 @@ constexpr Material_maker_type_row k_rows[] = {
         .mm_type = "seven_segment2",
         .erhe_type = "seven_segment",
         .graph = Material_maker_graph::texture,
+        .fidelity = Material_maker_fidelity::exact,
+    },
+    {
+        .mm_type = "slope_blur",
+        .erhe_type = "slope_blur2",
+        .graph = Material_maker_graph::texture,
+        .added = k_slope_blur_added,
         .fidelity = Material_maker_fidelity::exact,
     },
     {
@@ -164,7 +388,7 @@ constexpr Material_maker_type_row k_rows[] = {
         .output_policy = Material_maker_output_policy::listed,
         .outputs = k_voronoi_outputs,
         .fidelity = Material_maker_fidelity::approximate,
-        .reason = "the old random color and fill outputs are not reached (old_output)",
+        .reason = "the old random color output is fill_to_random_color3 of the fill output, another hash",
     },
     {
         .mm_type = "voronoi2",

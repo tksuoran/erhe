@@ -264,7 +264,10 @@ site on 2026-12-06.
   nodes to compare against Material Maker. An old output the newer node
   lacks is reached through an inserted node where one computes it (the
   old `bricks` random color); otherwise that link is left out with the
-  reason `old_output`. An old `rgba` fill links to the newer `fill` pin.
+  reason `old_output`. A link between an `rgba` and a `fill` pin is not
+  accepted (`is_link_compatible()`): the importer inserts `rgba_to_fill` or
+  `fill_to_rgba` by pin type at each such link (`$in($uv)`, so a row stays
+  exact).
   The unit that writes a row decides its fidelity by diffing the two
   `.mmg` files, never by the version number.
 - D9 Inline shader nodes (R7) become embedded descriptors: a
@@ -422,7 +425,6 @@ above (generated descriptor and table text is not counted).
 | Unit | Content | Size | Coder | Needs |
 |---|---|---|---|---|
 | N2 | D20: the five `mwf_*` descriptors and the `mwf_output` library group; reference statistics | M | `sonnet` | I0 |
-| M1 | D8 rows for the types that block the most materials: `fbm2`, `fbm3`, `fbm`, `multi_warp`, `custom_uv`, `slope_blur`, `scratches`, `clouds_noise`, `fill` and the six old `fill_to_*` nodes, `fill_to_random_color2`; each row's fidelity from the `.mmg` diff | M | `opus` | I1 |
 | M2 | D8 rows for the rest of S8, following M1's rows: `occlusion`, the old `voronoi` and `bricks` outputs, `sdsmoothboolean`, `sdboolean`, `directional_blur`, `emboss`, `warp_dilation`, `warp_dilation2`, `kaleidoscope`, `wavelet_noise`, `morphology2`, `normal_blend`, `bricks2`, `noise`, `japanese_glyphs`, `roman_numerals2`, `weave`, `sdline`, `bricks_uneven`, `bricks_uneven3`, `beehive` | M | `sonnet` | M1 |
 | I2 | D1, D3, D4 (`buffer`, `reroute`, the dropped nodes), D6, D7, the row fields of D8 applied, for a graph without inline graphs; fixtures written by the coder under `src/editor/texture_graph/test/fixtures/`; `Material_maker_import.*` | L | `opus` | I1 |
 | I3 | D5, and of D4 `switch`, `iterate_buffer` and `portal`; the seed sum of D3; `Material_maker_import_structure.*` | M | `opus` | I2 |
@@ -468,7 +470,6 @@ documents are written by the orchestrator at integration.
 
 | Unit | Model | Question |
 |---|---|---|
-| M1 | `haiku` | Whether a link from an `rgba` output to a `fill` input is accepted, and which node converts one to the other (`doc/editor/texture_graph.md` "Pin types and conversions", the pin compatibility function) |
 | I2 | `sonnet` | The pins and parameters of `Texture_material_output_node` and of the `buffer` node, and the JSON form `Texture_descriptor_node::write_parameters()` writes per parameter kind |
 | I3 | `sonnet` | How `Group_converter` builds an iteration zone and its switches (the functions and their order), and the JSON of `iterate_begin` / `iterate_end` in a saved graph |
 | I4 | `haiku` | Where `create_graph_texture` (MCP) and the scene command create a Graph Texture and which operation makes it undoable; where the texture graph window's menu is drawn; the native file dialog call of `erhe::file`; how canvas positions of a graph that is not open are kept until it is opened |
