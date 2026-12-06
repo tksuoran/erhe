@@ -258,6 +258,12 @@ Plans: `doc/plans/prepared_assets_design.md` (D8 per-step "Open" notes),
 
 ## Editor defects found in passing
 
+- `Mcp_test.get_async_status_reports_background_work` failed once in a
+  full `ctest -L "gpu|editor"` run on `build_xcode_vulkan` with
+  KosmicKrisp (2026-12-07, mango merge): `background_idle` stayed false for
+  its 60 s; it passed alone, in two runs of the `Mcp_test` group and in
+  the next full run. The busy owner was not captured (no
+  `--output-on-failure`).
 - A geometry graph output node given the material name "Titanium" in a
   new scene resolved to the Default Scene's Titanium, not the new scene's
   (seen 2026-12-06 while fixing the scene-close courtesy unload; suspect
