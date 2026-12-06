@@ -23,7 +23,7 @@ Extends `doc/erhe/graphics.md` (image encoders, Vulkan backend) and
    dual plane blocks where two channels are independent (normal,
    metallic-roughness). Quest data is built on the desktop by the headless
    editor (`doc/editor/prepared_assets.md`, target `quest`); the device
-   never encodes.
+   encodes only graph textures kept under the export setting of D5.
 
 ## Facts the steps rely on
 
@@ -193,7 +193,7 @@ upstream `main` carries everything, then pins upstream.
 | E3 | Tests in `erhe_graphics_tests`: for BC7, BC5 and ASTC 4x4 (high effort), encode a generated image on the GPU and compare against the source with a PSNR floor - sampled back on the GPU where the device samples the format, decoded on the CPU (astc-encoder) where it does not; an ASTC case with a two channel normal image whose floor a single plane encode misses; the unavailable path on non-Vulkan backends | opus (same agent) | G-erhe-test for the new cases, `ctest -L gpu` filtered to them |
 | R3 | Review | fable medium | |
 | E4 | Texture graph: an output node compresses its bake on two events: the bake that a scene load triggers, and the explicit compress command (an editor command on the selected `Graph_texture`, and the MCP tool `compress_graph_texture`). Every other bake stays uncompressed. The compress call sits at the bake completion site of the load and in the command. Format and channel layout come from the slot policy function (D2), called with the block family of the running device, which also sets the material's normal map encoding and texture channel indices. The compressed texture replaces the bake through `notify_referenced_texture_changed()`; the next edit bake replaces it with an uncompressed one and restores the material's encoding and channel indices | opus | The compression group added to `scripts/texture_graph_smoke_test.py`: after a load, and after the MCP command, each material slot's texture format is the policy's block format and the rendered image matches the uncompressed reference within a threshold; after an edit the slot is uncompressed again |
-| E4q | Quest data: the `quest` target of the prepared assets writes each graph bake as an ASTC 4x4 Texture item (`ktx2;blocks=astc_4x4`), encoded on the desktop by the compressor in block output with the policy's ASTC column, with the normal map encoding and channel indices of that column in the item's texture properties. A scout (sonnet) first reports how the `quest` target treats graph bakes today | opus | The prepared assets verify group for the `quest` target: the items exist with the ASTC stamp, and a copy loaded with ASTC decoded renders within the group's threshold of the source scene |
+| E4q | Graph textures in prepared assets (D5): the export setting with `prepare` and `load`. Under `prepare` the `quest` target writes each graph bake as an ASTC 4x4 Texture item (`ktx2;blocks=astc_4x4`), encoded on the desktop by the compressor in block output with the policy's ASTC column, with the normal map encoding and channel indices of that column in the item's texture properties, and drops the graph textures and bindings; the `pc` target does the same with the BC column. Under `load` the Scene item keeps the graph textures and bindings | opus | A verify group in `scripts/prepared_asset_verify.py` for both values on the `quest` target: under `prepare` the items exist with the ASTC stamp and a copy loaded with ASTC decoded renders within the group's threshold of the source scene; under `load` the loaded copy holds the graph textures bound to their slots |
 | E5 | glTF load-time reduction uses the GPU compressor on Vulkan when available, per mip level, in place of the CPU encoders; the encoded texture cache keeps its key. Load time of the Sponza base scene recorded against the CPU figures | opus | `erhe_gltf` reduction test cases; the measurement is in "Measurements" |
 | R4 | Review | fable medium | |
 | E6 | Documents: `doc/erhe/graphics.md` (the compressor, its threading and limits), `doc/editor/graph_texture.md` (when a bake is compressed), `doc/plans/memory_budget.md` (encoder step), this plan reduced to what remains. Final pass | orchestrator | G-erhe-final |
@@ -267,6 +267,15 @@ User rulings of 2026-12-06.
 - D4 (Quest). Quest is the primary target: dual plane ASTC is the
   alternative of the BC formats wherever the plan names a block format
   (goal 4, the ASTC column of D2, step E4q).
+- D5 (graph textures in prepared assets; user, 2026-12-06). An export
+  setting chooses: `prepare` - each graph bake bound to a material slot
+  is encoded at prepare time to the target's block family (ASTC 4x4 for
+  `quest`) and written as a Texture item that the slot binds, and the
+  prepared assets carry no `Graph_texture` assets or bindings; `load` -
+  the prepared assets keep the graph textures and their bindings, and
+  the device bakes them and compresses on load (E4). The user left the
+  default open; `prepare` is the default, since it keeps encoding off
+  the device.
 
 ## Later
 
@@ -278,7 +287,7 @@ window closes.
 
 ## State
 
-Next step: E4q (scout first, then design coder, opus). E4 is done
+Next step: E4q (design coder, opus; the scout has reported, D5 decided). E4 is done
 (`src/editor/texture_graph/bake_compression.*`, smoke test section
 `compression`, 20 checks on MoltenVK). Open from E4, for R4 and E4q:
 the ASTC paths (GPU and the CPU alpha fallback) have not run in the
