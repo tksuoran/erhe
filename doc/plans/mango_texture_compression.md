@@ -1,0 +1,194 @@
+# mango as an external dependency, GPU texture compression
+
+Status: proposed
+
+Extends `doc/erhe/graphics.md` (image encoders, Vulkan backend) and
+`doc/editor/graph_texture.md` (the baked output of a texture graph).
+
+## Goal
+
+1. mango (upstream `t0rakka/mango`, fork `tksuoran/mango`) is usable from
+   an external CMake project the way erhe uses its other dependencies:
+   fetched with CPM, built as a subproject, static, with only the targets
+   the consumer asks for.
+2. erhe fetches mango that way and the vendored subset `src/mango/` is
+   removed.
+3. erhe compresses textures on the GPU with
+   `mango::vulkan::TextureCompressor`, running on the instance, device and
+   graphics queue that `erhe::graphics` created. First user: the baked
+   output of a texture graph, compressed when a scene loads. Second user:
+   the glTF load-time reduction (`reduce_rgba8_image`).
+
+## Facts the steps rely on
+
+mango (read at upstream `9cc6fbfe`):
+
+- `mango::vulkan::TextureCompressor` has a constructor taking
+  `VkPhysicalDevice`, `VkDevice`, `VkQueue`, the queue family index and a
+  `mango::vulkan::Allocator`. It creates its own command pool, compute
+  pipelines, descriptor pools and samplers.
+- `CompressRequest` takes a source `VkImage` + view in
+  `SHADER_READ_ONLY_OPTIMAL` or host pixels, and encodes one level per call.
+  `CompressOutput::Image` returns a `VkImage` + `VmaAllocation`;
+  `CompressOutput::Blocks` returns the block bytes.
+- Formats: BC1, BC3, BC4, BC5, BC6H, BC7 (mode 6), ETC2, EAC, ASTC
+  (`CompressEffort::Fast`: 4x4 single partition; `High`: the Arm encoder).
+- Each codec compiles its GLSL with glslang on first use
+  (`mango::vulkan::Compiler`); pipelines are created without a pipeline cache.
+- The compressor needs from the rest of mango: `Time::us` (mango-core) and
+  `image::TextureCompression::getBlockBytes` (mango-image).
+- All codecs share one shader interface: binding 0 `sampler2D`, binding 1 a
+  storage buffer of blocks, push constants `{width, height, blocksX, ...}`.
+
+erhe:
+
+- `src/mango/` is a trimmed old copy (core, filesystem, math, simd) with a
+  hand-written `CMakeLists.txt`. Its one user is
+  `erhe_graphics/image_loader_wuffs.cpp` (`mango::filesystem::File`).
+  `doc/android.md` records the Android patch in that CMake file.
+- The Vulkan backend loads Vulkan with volk (`VK_NO_PROTOTYPES`), owns one
+  `VmaAllocator` (`vma_usage.cpp` compiles `VMA_IMPLEMENTATION`) and guards
+  its single graphics queue with `Device_impl::get_queue_mutex()`.
+- `Texture_create_info::wrap_texture_name` wraps an external `VkImage`
+  without owning it.
+- The texture graph output node bakes a single-level texture.
+- CPU encoders today (`doc/plans/memory_budget.md` step 6): 1024 x 1024 with
+  mips on one thread, BC7 236 ms, ASTC 4x4 746 ms.
+
+## Blockers
+
+Each blocker is an upstream issue; the step that resolves it opens the PR.
+
+| Id | Blocker | Issue | Step |
+|---|---|---|---|
+| B1 | The top-level CMake file assumes mango is the top-level project: `BUILD_SHARED_LIBS` default ON, unprefixed options, examples / tools / tests ON, `find_package(glslang CONFIG REQUIRED)` | t0rakka/mango#53 | M1 |
+| B2 | Sources are collected with `FILE(GLOB)` (42 calls), so a target is "every file in the directory" | t0rakka/mango#54 | M2 |
+| B3 | `mango-vulkan` contains and links the window system, swapchain and fonts; the compressor cannot be taken alone | t0rakka/mango#55 | M3 |
+| B4 | mango calls Vulkan through the `<vulkan/vulkan.h>` prototypes; inside a volk application the same symbols are function pointers | t0rakka/mango#56 | M4 |
+| B5 | `mango::vulkan::Allocator` always creates its own `VmaAllocator` and compiles `VMA_IMPLEMENTATION` (duplicate `vma*` symbols in a static link) | t0rakka/mango#57 | M5 |
+| B6 | mango submits with `vkQueueSubmit` + `vkQueueWaitIdle` on the caller's queue, bypassing the caller's queue lock | t0rakka/mango#58 | M6 |
+| B7 | `compress/block_image.hpp` says "For internal use only"; the `info/LICENSE-*.md` files the shaders cite are absent | t0rakka/mango#59 | upstream answers; see "Open decisions" |
+
+## Harness
+
+`doc/agents/orchestration_harness.md` applies. This section states what
+this plan sets differently to keep token use low.
+
+### Roles and models
+
+| Role | Agent | Used for |
+|---|---|---|
+| Orchestrator | the interactive session | Briefs, gate re-runs, commits, PRs, this document |
+| Scout | `Explore`, `model: haiku` | A lookup whose answer is a list of locations |
+| Mechanical coder | `general-purpose`, `model: sonnet` | Steps whose result a script proves: CMake rewrites, list conversion, dependency switch, file removal, measurement runs |
+| Design coder | `general-purpose`, `model: opus` | Steps with API or threading decisions: Vulkan entry points, allocator, queue hook, the erhe backend class, the texture graph and glTF users |
+| Reviewer | `general-purpose`, `model: fable`, `effort: medium`, report only | The four reviews of "Review points" |
+
+The step tables name the coder of each step.
+
+### Token rules
+
+- The orchestrator reads no mango source. A brief carries the step text,
+  the issue number (`gh issue view <n> -R t0rakka/mango`) and the gate
+  commands; "Facts the steps rely on" holds what the briefs need.
+- A brief is at most 30 lines; a coder report at most 40 (harness format).
+- Stacked steps go to one agent: the coder of M1 receives M2 and M3 with
+  `SendMessage`, the coder of M4 receives M5 and M6, the coder of E2
+  receives E3. The agent keeps the files it has read; a new agent starts
+  only where the table changes the model.
+- Every step has a gate that a command decides (below). A step whose gate
+  passes is committed on its branch without a model review; reviews happen
+  only at the review points.
+- The reviewer receives the branch range (`git diff <base>..<head>`), the
+  issue numbers and the checklist of its review point, and returns ranked
+  findings in at most 30 lines. Fixes go to the coder with `SendMessage`;
+  the same reviewer checks the fix diff only.
+- Build and test output stays with the coder. The orchestrator re-runs one
+  gate per review point, the one with a one-line result.
+- mango builds use Ninja and build only the targets a step names.
+- Controlled handoff points (`/clear` after writing "State"): after M7 and
+  after E3.
+
+### Gates
+
+| Gate | Command result that passes |
+|---|---|
+| G-standalone | mango configures and builds at top level with its default options, static and shared |
+| G-fileset | The set of compiled source files per target, read from `compile_commands.json`, equals the set before the step (a Python script in the fork, `tools/` or `tests/`, prints the difference; empty passes) |
+| G-consumer | `tests/consumer/` in mango: a CMake project that fetches glslang and volk as targets, sets `VK_NO_PROTOTYPES`, does `add_subdirectory(<mango>)` with only the codec target, compiles its own `VMA_IMPLEMENTATION`, and links a program that constructs `TextureCompressor`. It configures, builds and links with no duplicate or undefined symbols, and its build tree contains no example, tool or test of mango |
+| G-encode | The consumer program, on a device it creates itself through volk, encodes a 256 x 256 gradient to BC7 and ASTC 4x4 in `Blocks` mode and the block bytes equal those of mango's own `examples/vulkan/vkcompress` path for the same input |
+| G-erhe-build | `editor`, `example`, `hello_swap`, `hextiles` build in `build_xcode_vulkan` and `build_xcode_metal_headless` |
+| G-erhe-test | The named `erhe_graphics_tests` cases pass (`--gtest_filter`) |
+| G-erhe-final | `ctest -L "gpu|editor"`, `scripts/texture_graph_smoke_test.py`, `scripts/check_doc_links.py`, and the CI workflows (`build.yml`, `tests.yml`) on the pushed branch for Windows, Linux and Android |
+
+### Review points
+
+| Review | After | Range | Checklist |
+|---|---|---|---|
+| R1 | M3 | the CMake stack (M1 - M3) | Standalone behavior unchanged; option names and defaults; no file dropped from or added to a target; generator expressions and install rules still valid |
+| R2 | M6 | the Vulkan stack (M4 - M6) | Default build calls the same Vulkan functions as before; no path creates a second `VmaAllocator` when one is adopted; every submit goes through the hook; fence lifetime; no behavior change for `VulkanContext` users |
+| R3 | E3 | the erhe backend commits | `AGENTS.md` rules (class, explicit types, no boolean arguments, logging, no per-frame work); queue mutex held only for the submit; resource lifetime against the device frame; non-Vulkan backends build and report unavailable |
+| R4 | E5 | the erhe user commits and documents | Compression is driven by the bake and load events, never polled; format choice per slot; fallbacks; documents state the present |
+
+## Phase M: mango (fork clone, branches off `upstream/main`)
+
+Work happens in the fork's clone (`doc/cmake_conventions.md` "Fork work
+happens in the dedicated clone"). One branch per issue, pushed to
+`tksuoran/mango`; the CMake branches stack (M1 <- M2 <- M3) and the Vulkan
+branches stack (M4 <- M5 <- M6) on M3, because they edit the same files.
+
+| Step | Work | Coder | Gate |
+|---|---|---|---|
+| M0 | Baseline, no code change. Build mango standalone and run `examples/vulkan/vkcompress` on this machine's Vulkan driver. Record per codec: first-use time (shader compile + pipeline) and encode time for 1024 x 1024, into "Measurements". Record the per-target compiled file sets for G-fileset | sonnet | The numbers are in this document |
+| M1 | #53. `MANGO_`-prefixed options whose defaults come from top-level detection; `BUILD_SHARED_LIBS` left to the consumer; existing targets used before `find_package`; install rules optional; `tests/consumer/` created with a core-only link | sonnet | G-standalone, G-fileset, G-consumer (core only) |
+| M2 | #54. Every `FILE(GLOB)` replaced by an explicit list per target, generated from the M0 file sets; platform and option files in `if()` blocks | sonnet (same agent) | G-standalone, G-fileset |
+| M3 | #55. A window-free codec target (allocator, compiler, staging arena, texture compressor, texture decoder, JPEG compute, `compress/*`) depending on mango-core and mango-image; `mango-vulkan` links it; `compress/*.hpp` include only what they use | sonnet (same agent) | G-standalone, G-fileset (union unchanged), G-consumer builds the codec target alone |
+| R1 | Review, then the three CMake PRs are opened, each naming its issue | fable medium | |
+| M4 | #56. A build option naming the Vulkan header (default `<vulkan/vulkan.h>`); `VK_NO_PROTOTYPES` honored; VMA given its functions explicitly in that configuration | opus | G-standalone, G-consumer with volk, G-encode |
+| M5 | #57. `Allocator` constructor adopting a `VmaAllocator`; build option that skips the vendored `VMA_IMPLEMENTATION` | opus (same agent) | G-consumer with its own VMA, G-encode |
+| M6 | #58. Fence wait in place of `vkQueueWaitIdle`; optional submit hook in the compressor and decoder configs | opus (same agent) | G-encode with a hook that takes a mutex and counts calls; count equals the number of submits |
+| R2 | Review, then the three Vulkan PRs are opened | fable medium | |
+| M7 | Integration branch `erhe` in the fork: `upstream/main` plus every open PR branch. All gates run on it. Its commit is what erhe pins | orchestrator | G-standalone, G-consumer, G-encode |
+
+A PR that upstream changes or declines is reworked on its branch and the
+`erhe` branch is rebuilt; erhe keeps pinning the `erhe` branch until
+upstream `main` carries everything, then pins upstream.
+
+## Phase E: erhe
+
+| Step | Work | Coder | Gate |
+|---|---|---|---|
+| E1 | `CPMAddPackage` for `tksuoran/mango` at the M7 commit with the options that build mango-core, mango-image and the codec target only (codec only when `ERHE_GRAPHICS_API_VULKAN`). `src/mango/` and its `add_subdirectory` are removed; `erhe_graphics` and `erhe_imgui` link the mango targets; the Android note in `doc/android.md` and the dependency line in `doc/erhe/graphics.md` are rewritten | sonnet | G-erhe-build; G-erhe-test for the image loader cases; CI for Windows, Linux, Android |
+| E2 | `erhe::graphics` gains a block compressor: a backend-neutral class (create info: device; request: source `Texture` level or RGBA8 pixels, target `erhe::dataformat::Format`; result: block bytes) with `is_available()`. The Vulkan implementation owns one `mango::vulkan::Allocator` adopting the device's `VmaAllocator` and one `TextureCompressor` on the device's graphics queue, with the submit hook locking `get_queue_mutex()`. Output is `Blocks`. Other backends report unavailable. `CHANGELOG.md` line | opus | G-erhe-build |
+| E3 | Tests in `erhe_graphics_tests`: for BC7 and ASTC 4x4, encode a generated image on the GPU, upload the blocks, sample back and compare against the source with a PSNR floor; the unavailable path on non-Vulkan backends | opus (same agent) | G-erhe-test for the new cases, `ctest -L gpu` filtered to them |
+| R3 | Review | fable medium | |
+| E4 | Texture graph: the output nodes compress their bake when the graph was baked by a scene load, and keep the uncompressed bake while the graph is being edited. The compress call sits at the bake completion site. Format per slot semantics and device support (see "Open decisions"). The compressed texture replaces the bake through `notify_referenced_texture_changed()` | opus | The compression group added to `scripts/texture_graph_smoke_test.py`: after load the material slot's texture format is the block format and the rendered image matches the uncompressed reference within a threshold |
+| E5 | glTF load-time reduction uses the GPU compressor on Vulkan when available, per mip level, in place of the CPU encoders; the encoded texture cache keeps its key. Load time of the Sponza base scene recorded against the CPU figures | opus | `erhe_gltf` reduction test cases; the measurement is in "Measurements" |
+| R4 | Review | fable medium | |
+| E6 | Documents: `doc/erhe/graphics.md` (the compressor, its threading and limits), `doc/editor/graph_texture.md` (when a bake is compressed), `doc/plans/memory_budget.md` (encoder step), this plan reduced to what remains. Final pass | orchestrator | G-erhe-final |
+
+## Measurements
+
+Filled by M0 and E5.
+
+| Codec | First use (ms) | 1024 x 1024 encode (ms) | Driver |
+|---|---|---|---|
+
+## Open decisions
+
+1. B7: whether erhe `main` may depend on the compressor before upstream
+   answers t0rakka/mango#59. Until the user rules, phase E lands on a
+   branch from E2 on.
+2. E4 formats: proposed base color and emissive BC7 sRGB, metallic-roughness
+   and occlusion BC7 UNORM, normal BC5; ASTC 4x4 where the device samples no
+   BC. BC5 normals need the shader to reconstruct z; confirm or use BC7.
+3. E4 trigger: proposed "on scene load, and when the graph editor window
+   closes"; the alternative is a per-graph setting.
+4. Later, not planned here: `CompressOutput::Image` with the image adopted
+   by an erhe `Texture` (needs B5 and an owning wrap), a destination image
+   and mip level in `CompressRequest`, a SPIR-V and pipeline cache for the
+   codec shaders (decided from the M0 first-use numbers).
+
+## State
+
+Nothing is built. The seven upstream issues are filed.

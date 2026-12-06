@@ -137,3 +137,5 @@ stored in the texture-graph JSON format.
   and bakes every `Graph_texture` of every scene and the window owns the
   shared `Texture_renderer`; both run whether or not the window is open and
   belong in a dedicated non-window part.
+- [plans/mango_texture_compression.md](../plans/mango_texture_compression.md) -
+  block compression of the baked output when a scene loads (step E4).

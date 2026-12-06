@@ -1349,6 +1349,10 @@ encodes), scalar (no SSE 4.1, OpenCL or astcenc inside basisu). Without it
 `get_basis_encoder_version()` empty and the encode returns nothing (logged).
 Tests: `erhe_graphics_tests` `Basis_encoder.*`.
 
+Future work: [plans/mango_texture_compression.md](../plans/mango_texture_compression.md)
+(GPU block compression through mango on the Vulkan backend; mango fetched as an
+external dependency in place of the vendored subset).
+
 ## Dependencies
 - **erhe libraries (interface target, public):** `erhe::circular_ring_buffer`, `erhe::dataformat`, `erhe::frame_pacing`, `erhe::item`, `erhe::math`
 - **erhe libraries (backend target):** `erhe::window` (public; the surface and swapchain backends), `erhe::gl` (private, OpenGL backend only)
