@@ -79,6 +79,7 @@ public:
     [[nodiscard]] auto get_texture_type          () const -> Texture_type;
     [[nodiscard]] auto is_layered                () const -> bool;
     [[nodiscard]] auto is_sparse                 () const -> bool;
+    [[nodiscard]] auto get_usage_mask            () const -> uint64_t; // Texture_create_info::usage_mask
 
     [[nodiscard]] auto get_vma_allocation        () const -> VmaAllocation;
     [[nodiscard]] auto get_vk_image              () const -> VkImage;
@@ -148,6 +149,7 @@ private:
     std::vector<Cached_image_view> m_cached_image_views;
 
     Texture_type               m_type                  {Texture_type::texture_2d};
+    uint64_t                   m_usage_mask            {0};
     erhe::dataformat::Format   m_pixelformat           {erhe::dataformat::Format::format_8_vec4_srgb};
     bool                       m_fixed_sample_locations{true};
     bool                       m_is_sparse             {false};

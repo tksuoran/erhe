@@ -57,6 +57,7 @@ Texture_impl::Texture_impl(Texture_impl&& other) noexcept
     , m_vk_image              {other.m_vk_image}
     , m_vk_image_usage        {other.m_vk_image_usage}
     , m_cached_image_views    {std::move(other.m_cached_image_views)}
+    , m_usage_mask            {other.m_usage_mask}
     , m_is_view               {other.m_is_view}
     , m_view_base_array_layer {other.m_view_base_array_layer}
     , m_view_base_level       {other.m_view_base_level}
@@ -126,6 +127,7 @@ Texture_impl::~Texture_impl() noexcept
 Texture_impl::Texture_impl(Device& device, const Texture_create_info& create_info)
     : m_device_impl           {device.get_impl()}
     , m_type                  {create_info.type}
+    , m_usage_mask            {create_info.usage_mask}
     , m_pixelformat           {create_info.pixelformat}
     , m_fixed_sample_locations{create_info.fixed_sample_locations}
     , m_view_base_array_layer {create_info.view_base_array_layer}
@@ -269,6 +271,11 @@ Texture_impl::Texture_impl(Device& device, const Texture_create_info& create_inf
 auto Texture_impl::is_sparse() const -> bool
 {
     return m_is_sparse;
+}
+
+auto Texture_impl::get_usage_mask() const -> uint64_t
+{
+    return m_usage_mask;
 }
 
 auto Texture_impl::get_debug_label() const -> erhe::utility::Debug_label

@@ -1352,17 +1352,38 @@ Tests: `erhe_graphics_tests` `Basis_encoder.*`.
 ## GPU block compressor
 
 `Block_compressor` (`erhe_graphics/block_compressor.hpp`) encodes one level
-to block bytes on the GPU: the source is a `Texture` level (layer 0, in
-`SHADER_READ_ONLY_OPTIMAL`, written by commands already submitted) or RGBA8
-host pixels, the target an `erhe::dataformat::Format` (`can_encode()`), the
-effort `fast` or `high`. On Vulkan it owns one `mango::vulkan::Allocator`
-adopting the device's `VmaAllocator` and one `mango::vulkan::TextureCompressor`
-on the graphics queue, whose submits take `get_queue_mutex()` for the
-`vkQueueSubmit` only; `compress()` blocks until its fence signals, and calls
-are serialized. Each codec compiles its shaders on its first encode. On
-OpenGL, Metal and none `is_available()` is false and `compress()` returns
-`unavailable`. The compressor is destroyed before its `Device`. Plan:
-`doc/plans/mango_texture_compression.md`.
+to block bytes on the GPU. The target is an `erhe::dataformat::Format`
+(`can_encode()`: BC1, BC3, BC4, BC5, BC6H, BC7 and ASTC 4x4, the only ASTC
+footprint `erhe::dataformat` names), the effort `fast` or `high`. The source
+is one of:
+
+- RGBA8 host pixels, encoded as stored codes: the target format names their
+  color space, so sRGB data reaches an sRGB target this way.
+- A `Texture` level of layer 0: a 2D, single sample texture with sampled
+  usage, an uncompressed UNORM, SNORM or float color format (not sRGB, whose
+  sampling would hand the encoder linear values; not integer or scaled), and
+  the level tracked in `SHADER_READ_ONLY_OPTIMAL`. Any extent is accepted;
+  partial edge blocks are encoded. The tracked layout advances when a
+  barrier is recorded, not when it is submitted, and nothing records which
+  command buffers wrote a texture, so the caller keeps this contract:
+  `compress()` runs on the thread that recorded the writes (or one ordered
+  after it by a handoff), after the command buffer holding them was
+  submitted (`submit_command_buffers()` / `submit_command_buffer_and_wait()`
+  returned, or the frame that recorded them ended), and no other thread
+  records commands for the texture until `compress()` returns. Submission
+  order on the graphics queue then makes the writes visible to the encode.
+
+A refused source returns `invalid_source`, a format the encoder cannot
+write `unsupported_format`, each with a logged warning. On Vulkan the
+compressor owns one `mango::vulkan::Allocator` adopting the device's
+`VmaAllocator` and one `mango::vulkan::TextureCompressor` on the graphics
+queue, whose submits take `get_queue_mutex()` for the `vkQueueSubmit` only;
+`compress()` blocks until its fence signals, and calls are serialized. Each
+codec compiles its shaders on its first encode. On OpenGL, Metal and none
+`is_available()` is false and `compress()` returns `unavailable`. The
+compressor is destroyed before its `Device`. Plan:
+`doc/plans/mango_texture_compression.md`. Tests: `erhe_graphics_gpu_tests`
+`Block_compressor_test.*`.
 
 ## Dependencies
 - **erhe libraries (interface target, public):** `erhe::circular_ring_buffer`, `erhe::dataformat`, `erhe::frame_pacing`, `erhe::item`, `erhe::math`

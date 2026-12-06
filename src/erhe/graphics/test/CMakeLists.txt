@@ -213,6 +213,8 @@ if (_gpu_tests_supported)
 
     # test_block_compressor decodes ASTC with the astcenc package erhe::graphics compiles in.
     target_include_directories(${_gpu_target} SYSTEM PRIVATE "${astcenc_SOURCE_DIR}/Source")
+    # ... and BC with mango-image.
+    target_link_libraries(${_gpu_target} PRIVATE mango-image)
 
     erhe_target_settings(${_gpu_target} "erhe/tests")
 

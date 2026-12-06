@@ -3,6 +3,7 @@
 #include "erhe_graphics/vulkan/vulkan_helpers.hpp"
 #include "erhe_graphics/vulkan/vulkan_texture.hpp"
 #include "erhe_graphics/device.hpp"
+#include "erhe_graphics/enums.hpp"
 #include "erhe_graphics/graphics_log.hpp"
 #include "erhe_graphics/texture.hpp"
 #include "erhe_profile/profile.hpp"
@@ -11,6 +12,9 @@
 #include <mango/vulkan/texture_compressor.hpp>
 
 #include <fmt/format.h>
+
+#include <string>
+#include <utility>
 
 namespace erhe::graphics {
 
@@ -34,6 +38,24 @@ namespace {
         .blocks = {},
         .error  = std::move(error)
     };
+}
+
+[[nodiscard]] auto is_scaled(const erhe::dataformat::Format format) -> bool
+{
+    using erhe::dataformat::Format;
+    switch (format) {
+        case Format::format_8_scalar_uscaled:  case Format::format_8_scalar_sscaled:
+        case Format::format_8_vec2_uscaled:    case Format::format_8_vec2_sscaled:
+        case Format::format_8_vec3_uscaled:    case Format::format_8_vec3_sscaled:
+        case Format::format_8_vec4_uscaled:    case Format::format_8_vec4_sscaled:
+        case Format::format_16_scalar_uscaled: case Format::format_16_scalar_sscaled:
+        case Format::format_16_vec2_uscaled:   case Format::format_16_vec2_sscaled:
+        case Format::format_16_vec3_uscaled:   case Format::format_16_vec3_sscaled:
+        case Format::format_16_vec4_uscaled:   case Format::format_16_vec4_sscaled:
+            return true;
+        default:
+            return false;
+    }
 }
 
 [[nodiscard]] auto to_mango(const Block_compression_effort effort) -> mango::vulkan::CompressEffort
@@ -114,6 +136,7 @@ auto Block_compressor_impl::is_available() const -> bool
 
 auto Block_compressor_impl::can_encode(const erhe::dataformat::Format format) const -> bool
 {
+    // erhe::dataformat names ASTC 4x4 only, the one footprint both efforts encode.
     const VkFormat vk_format = to_vulkan(format);
     return (vk_format != VK_FORMAT_UNDEFINED) && m_compressor->canEncode(vk_format);
 }
@@ -155,7 +178,6 @@ auto Block_compressor_impl::compress_pixels(const Block_compression_request& req
     mango_request.output       = mango::vulkan::CompressOutput::Blocks;
     mango_request.width        = static_cast<uint32_t>(request.width);
     mango_request.height       = static_cast<uint32_t>(request.height);
-    mango_request.sourceLinear = false;
     mango_request.pixels       = request.pixels.data();
     mango_request.stride       = 0;
     mango_request.pixelFormat  = VK_FORMAT_R8G8B8A8_UNORM;
@@ -176,13 +198,22 @@ auto Block_compressor_impl::compress_texture(const Block_compression_request& re
     if (static_cast<int>(request.texture_level) >= texture.get_level_count()) {
         return make_failure(request, Block_compression_status::invalid_source, "the level is out of range");
     }
-    if (erhe::dataformat::is_block_compressed(texture_format) || !erhe::dataformat::has_color(texture_format)) {
-        return make_failure(request, Block_compression_status::invalid_source, "the texture format is not an uncompressed color format");
+    if ((texture_impl.get_usage_mask() & Image_usage_flag_bit_mask::sampled) == 0) {
+        return make_failure(request, Block_compression_status::invalid_source, "the texture has no sampled usage");
     }
-    // Sampling an sRGB view yields linear values, which an sRGB target would encode twice.
-    if (erhe::dataformat::is_srgb(texture_format) && erhe::dataformat::is_srgb(request.format)) {
-        return make_failure(request, Block_compression_status::invalid_source, "an sRGB target needs a UNORM source holding sRGB codes");
+    if (
+        erhe::dataformat::is_block_compressed(texture_format) ||
+        !erhe::dataformat::has_color(texture_format) ||
+        (erhe::dataformat::get_format_kind(texture_format) != erhe::dataformat::Format_kind::format_kind_float) ||
+        is_scaled(texture_format)
+    ) {
+        return make_failure(request, Block_compression_status::invalid_source, "the texture format is not an uncompressed normalized or float color format");
     }
+    // The encoders take the sampled values as stored codes; an sRGB view would hand them linear values.
+    if (erhe::dataformat::is_srgb(texture_format)) {
+        return make_failure(request, Block_compression_status::invalid_source, "an sRGB texture cannot be a source; give its RGBA8 codes as pixels");
+    }
+    // Unlocked like every reader of the tracked layout: the caller is ordered after the recording thread.
     const VkImageLayout layout = texture_impl.get_layout(request.texture_level, 0);
     if (layout != VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL) {
         return make_failure(
@@ -227,7 +258,6 @@ auto Block_compressor_impl::compress_texture(const Block_compression_request& re
     mango_request.height       = static_cast<uint32_t>(texture.get_height(request.texture_level));
     mango_request.source       = texture_impl.get_vk_image();
     mango_request.sourceView   = view;
-    mango_request.sourceLinear = erhe::dataformat::is_srgb(texture_format);
 
     // The encode has waited for its fence when compress() returns, so the view is idle.
     mango::vulkan::CompressResult mango_result = m_compressor->compress(mango_request);

@@ -39,12 +39,13 @@ public:
 class Block_compression_request
 {
 public:
-    // Sampled as the hardware does, in SHADER_READ_ONLY_OPTIMAL; the commands
-    // that wrote it are submitted. Width and height come from the level.
+    // 2D, sampled usage, level in shader-read layout, UNORM / SNORM / float, not sRGB; extent from the level.
+    // Contract (unchecked): compress() runs on the thread that recorded the writes, or one ordered
+    // after it, once their command buffer is submitted, and nothing records to the texture meanwhile.
     const Texture*                texture      {nullptr};
     unsigned int                  texture_level{0};
 
-    // RGBA8 codes, tightly packed rows; encoded unchanged for UNORM and sRGB targets.
+    // RGBA8 codes, tightly packed rows; encoded unchanged, so sRGB data goes to an sRGB target this way.
     std::span<const std::uint8_t> pixels{};
     int                           width {0};
     int                           height{0};
