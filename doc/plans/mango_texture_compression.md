@@ -81,6 +81,7 @@ Each blocker is an upstream issue; the step that resolves it opens the PR.
 | B4 | mango calls Vulkan through the `<vulkan/vulkan.h>` prototypes; inside a volk application the same symbols are function pointers | t0rakka/mango#56 | M4 |
 | B5 | `mango::vulkan::Allocator` always creates its own `VmaAllocator` and compiles `VMA_IMPLEMENTATION` (duplicate `vma*` symbols in a static link) | t0rakka/mango#57 | M5 |
 | B6 | mango submits with `vkQueueSubmit` + `vkQueueWaitIdle` on the caller's queue, bypassing the caller's queue lock | t0rakka/mango#58 | M6 |
+| B9 | mango-core and mango-image require zlib, zstd, libdeflate and lcms2 with no option to turn them off, and look fmt up with `find_package` even when the consumer has an `fmt::fmt` target (two fmt versions in one binary) | t0rakka/mango#66 | PR t0rakka/mango#67 |
 | B8 | The ASTC encoders write no alpha (no RGBA or luminance-alpha endpoint modes). Not filed upstream. Until mango encodes alpha, an ASTC target whose source has alpha below one goes to erhe's CPU astc-encoder path (D2) | none | E4 fallback |
 | B7 | `compress/block_image.hpp` says "For internal use only"; the `info/LICENSE-*.md` files the shaders cite are absent | t0rakka/mango#59 | upstream answers; no step waits for it ("Decisions" D1) |
 
@@ -276,11 +277,26 @@ window closes.
 
 ## State
 
-Next step: E1, pinning upstream `t0rakka/mango` at `5a5a66e9`. Phase
-M is done: upstream merged all six PRs (#60 - #65, squashed), and
-`main` at `5a5a66e9` has the tree every phase M gate passed on. The
-fork branch `erhe` is no longer needed for the pin. B1 - B6 are
-resolved upstream, and so is the `block_image.hpp` header of B7.
+Next step: E2. E1 is built: erhe fetches mango with CPM and
+`src/mango/` is removed. The pin is `tksuoran/mango` at `a34aca17`,
+the head of fork branch `pr-optional-compression-libs` (PR
+t0rakka/mango#67 for B9), with `LIBRARY_ZLIB`, `LIBRARY_ZSTD`,
+`LIBRARY_DEFLATE` and `LIBRARY_LCMS2` OFF; mango then links only
+erhe's `fmt::fmt`. When #67 merges, the pin moves to upstream `main`.
+Windows, Linux and Android CI of the erhe branch have not run yet
+(G-erhe-final). Phase M is done: upstream merged #60 - #65 at
+`5a5a66e9`. B1 - B6 are resolved upstream, and so is the
+`block_image.hpp` header of B7.
+
+- The plan's work runs in erhe worktree `.claude/worktrees/mango`,
+  branch `worktree-mango`. A shell `cd` out of that worktree moves the
+  session's working directory, after which the worktree guard refuses
+  commands; use absolute paths and `git -C` instead of `cd`.
+- On macOS mango's lcms2 probe needs `LCMS2_INCLUDE_DIRS` /
+  `LCMS2_LIBRARIES` by hand only when `LIBRARY_LCMS2` is ON (top-level
+  mango builds); erhe's configure no longer probes it.
+- `scripts/configure_xcode_metal_headless.sh` ignores extra arguments,
+  unlike the Vulkan wrapper.
 
 - The clone's local branch `erhe-baseline` is upstream `main` plus the
   local `tests/encode` commits (M0 tools, `fileset.py`, the volk, own
@@ -340,9 +356,11 @@ resolved upstream, and so is the `block_image.hpp` header of B7.
   user has not decided whether it becomes an upstream issue.
 - This plan lives on the local branch of the erhe worktree the session
   runs in, not yet on `main`. Phase E commits go on the same branch.
-- Per-machine facts (mango fork clone, Vulkan SDK, Ninja) are in
-  `memory-bank/local/context.md` of the main erhe clone under `mango`;
-  a worktree has no `memory-bank/local/`, so read that file there.
+- Per-machine facts (mango fork clone, Vulkan SDK, Ninja) belong in
+  `memory-bank/local/context.md` of the main erhe clone under `mango`,
+  but are not written there yet: a worktree-isolated session cannot
+  write the main clone. The mango clone sits beside the erhe clone
+  (`<your clone>/../mango`, work directory `../mango_work`).
 - G-ci: `ci.yml` triggers on pushes and pull requests to `main` /
   `master` and on `workflow_dispatch`; a pushed step branch is run with
   `gh workflow run ci.yml -R tksuoran/mango --ref <branch>`.

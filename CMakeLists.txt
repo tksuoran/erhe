@@ -717,9 +717,13 @@ else ()
 endif ()
 CPMAddPackage(
     NAME              mango
-    GITHUB_REPOSITORY t0rakka/mango
-    GIT_TAG           5a5a66e934252084d55aaa635b4c51b53775d08d
+    GITHUB_REPOSITORY tksuoran/mango
+    GIT_TAG           a34aca1725c339d35773c73d1cb68483497f1c03
     OPTIONS
+        "LIBRARY_ZLIB OFF"
+        "LIBRARY_ZSTD OFF"
+        "LIBRARY_DEFLATE OFF"
+        "LIBRARY_LCMS2 OFF"
         "MANGO_BUILD_OPENGL OFF"
         "MANGO_BUILD_VULKAN OFF"
         "MANGO_BUILD_VULKAN_CODEC ${ERHE_MANGO_VULKAN_CODEC}"
