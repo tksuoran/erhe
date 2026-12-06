@@ -421,7 +421,6 @@ above (generated descriptor and table text is not counted).
 
 | Unit | Content | Size | Coder | Needs |
 |---|---|---|---|---|
-| N1 | D20: `sphere`, `box`, `optional`, `bezier_curve`, `sdversica`, `pixels`, `pixels_smooth`; reference statistics | M | `sonnet` | I0 |
 | N2 | D20: the five `mwf_*` descriptors and the `mwf_output` library group; reference statistics | M | `sonnet` | I0 |
 | M1 | D8 rows for the types that block the most materials: `fbm2`, `fbm3`, `fbm`, `multi_warp`, `custom_uv`, `slope_blur`, `scratches`, `clouds_noise`, `fill` and the six old `fill_to_*` nodes, `fill_to_random_color2`; each row's fidelity from the `.mmg` diff | M | `opus` | I1 |
 | M2 | D8 rows for the rest of S8, following M1's rows: `occlusion`, the old `voronoi` and `bricks` outputs, `sdsmoothboolean`, `sdboolean`, `directional_blur`, `emboss`, `warp_dilation`, `warp_dilation2`, `kaleidoscope`, `wavelet_noise`, `morphology2`, `normal_blend`, `bricks2`, `noise`, `japanese_glyphs`, `roman_numerals2`, `weave`, `sdline`, `bricks_uneven`, `bricks_uneven3`, `beehive` | M | `sonnet` | M1 |

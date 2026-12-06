@@ -102,7 +102,7 @@ mapping, and that a Buffer node round-trips it unchanged.
 | `japanese_glyphs`     | Patterns   | `japanese_glyphs2.mmg`       | Full (46 hiragana + 46 katakana, single glyph or grid); Bevel Map input; uses the `curve` / `sdline2` / `sdbox` chunks. |
 | `blend`               | Filters    | `blend2.mmg`                 | Full; one layer (ports that grow: "Future work"). |
 | `colorize`            | Filters    | `colorize.mmg`               | Full, including gradient widget codegen. |
-| `curve`               | Filters    | (erhe)                       | erhe's own Hermite tone curve per RGB channel, alpha pass-through, using Material Maker's curve parameter type. Not Material Maker's `curve.mmg`, a Bezier curve generator ("Known gaps"). |
+| `curve`               | Filters    | (erhe)                       | erhe's own Hermite tone curve per RGB channel, alpha pass-through, using Material Maker's curve parameter type. Not Material Maker's `curve.mmg`, which is `bezier_curve`. |
 | `transform`           | Filters    | `transform2.mmg`             | Full. |
 | `rotate`              | Transform  | `rotate.mmg`                 | Full. |
 | `scale`               | Transform  | `scale.mmg`                  | Full. |
@@ -300,6 +300,10 @@ mapping, and that a Buffer node round-trips it unchanged.
 | `warp_1`              | Generators | `warp_1.mmg`                 | Library group (`groups_plain`). |
 | `warp_2`              | Generators | `warp_2.mmg`                 | Library group (`groups_plain`). |
 | `warp_dilation3`      | Transform  | `warp_dilation3.mmg`         | Library group (`groups_warp`). |
+| `sphere`              | Generators | `sphere.mmg`                 | Full (`shapes_3d`). |
+| `box`                 | Generators | `box.mmg`                    | Full (`shapes_3d`); global `box` renamed `mm_box_3d`, since `japanese_glyphs` has a different `box`. |
+| `optional`            | Utility    | `optional.mmg`               | Full. |
+| `bezier_curve`        | Generators | `curve.mmg`                  | Full; erhe name `bezier_curve` (`curve` is erhe's tone curve), shares the `curve` include chunk. |
 | `output`              | Output     | (none)                       | erhe-specific: bakes one texture into `Content_library`, optional assign-to-material. MM's nearest concept is the material node. |
 | `material_output`     | Output     | `material.mmg`               | PBR channel bake. MM also has `material_3d`, `material_unlit`, `material_dynamic`, `material_tesselated`, `material_raymarching` variants. |
 
@@ -1479,9 +1483,6 @@ Maker node") with `mmg_convert.py --diff` and `--check` over every
 descriptor. Every 2D entry of `material_maker/library/base.json` has an
 erhe node except those "Scope" leaves out and these:
 
-- `curve` (Simple/Curve): a quadratic Bezier curve drawn along a pattern
-  input (`ax` - `cy`, `width`, `repeat`), not ported. The name is taken by
-  erhe's tone curve `curve`, so a port needs another erhe name.
 - `shape`: the Curved Star and Rays shapes (the library entries
   Simple/Shape/Curved Star and Simple/Shape/Rays) and the `radius_map` and
   `edge_map` inputs.
