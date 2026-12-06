@@ -202,15 +202,29 @@ site on 2026-12-06.
   own tables and `<material-maker>`, one row per Material Maker type the
   importer accepts: the erhe type, the graph it belongs to (texture or
   geometry), the input and output port maps, the parameter renames, value
-  maps and added values, an inserted node (`Inserted_output`), per enum
-  parameter the index remap where erhe's value list differs from the
-  `.mmg`'s, and the fidelity of D8. `--type-map --check` reports a
-  committed file that differs from what the tables give; it joins the
-  steps of "Following Material Maker upstream". The Python tables stay the
-  one place a mapping is written.
+  maps and added values, an inserted node (`Inserted_output`), and the
+  fidelity of D8. Enum value maps are hand-written in a row (`values=`);
+  there is no generated enum remap, and a node mapped by its own name takes
+  the index as stored. Of the same-name nodes only `shape` has another enum
+  list: erhe's `shape` keeps Circle, Polygon and Star of `shape.mmg`'s five
+  values, so a Curved Star or Rays index is a dropped parameter (D3). The
+  file also lists the erhe types ported from a `.mmg` of another name
+  (`seven_segment` from `seven_segment2.mmg`); the importer maps a node of
+  such a name only through a row and leaves it out otherwise, as
+  `Group_converter.erhe_type_of()` does. `--type-map --check` reports a
+  committed file that differs from what the tables give, and with
+  `--material-maker` also a `.mmg` named as such an erhe type that has no
+  row; it joins the steps of "Following Material Maker upstream". The
+  Python tables stay the one place a mapping is written.
 - D3 Parameters convert by the erhe parameter's kind as `convert_value()`
-  does; a value outside the erhe range is clamped with a report note; an
-  enum index without a remap target keeps the erhe default with a note. A
+  does. A float or size outside erhe's slider range is kept as Material
+  Maker stored it (erhe's texture graph enforces no range either). A value
+  the importer cannot take - an expression, an enum index with no
+  counterpart, a value map without an entry, a value of the wrong form or
+  not finite - keeps erhe's default and is listed under `approximate`
+  with its parameter, which makes the import partial. A key that is no
+  parameter of the erhe type gets a note: erhe's types have the
+  parameters of their `.mmg`, so Material Maker ignores the key too. A
   node whose descriptor uses its seed gets `seed_int / 2^32`, `seed`, or
   the position rule, plus the seeds of its enclosing graphs unless
   `seed_locked` (S3).
@@ -265,7 +279,8 @@ site on 2026-12-06.
   `texture_node_includes`; a model with an unknown include, an io type
   outside `f`, `rgb`, `rgba`, `sdf2d`, `fill`, or a field of
   `UNSUPPORTED_MODEL_FIELDS` is left out (D7). Limits on a file: 16 MiB,
-  20000 nodes, 64 KiB of GLSL per node; a file over a limit is refused.
+  20000 nodes (counted before flattening), JSON nested 256 levels deep,
+  64 KiB of GLSL per node; a file over a limit is refused.
   Imported GLSL reaches the driver only through the texture program
   compile path, which validates it first (S6).
 - D10 Attribution travels with the graph: its JSON holds `attribution`

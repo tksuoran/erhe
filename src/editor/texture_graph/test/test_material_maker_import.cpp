@@ -91,7 +91,7 @@ TEST(Material_maker_import, value_maps)
     EXPECT_EQ(parameters.at("mode"), 1); // repeat true -> Repeat
     EXPECT_EQ(parameters.at("rotate"), 45.0);
     EXPECT_FALSE(parameters.contains("translate_x")); // an expression keeps erhe's default
-    EXPECT_TRUE(has_note(result.report, "transform", "expression"));
+    EXPECT_TRUE(has_dropped(result.report, "transform", "translate_x", "expression"));
     EXPECT_TRUE(has_note(result.report, "transform", "'unknown_key' is not a parameter"));
 
     const int bricks = find_node(graph, "bricks", 0, 200);
@@ -104,7 +104,7 @@ TEST(Material_maker_import, value_maps)
     const int unmapped_bricks = find_node(unmapped.texture_graph, "bricks", 0, 0);
     ASSERT_GE(unmapped_bricks, 0);
     EXPECT_FALSE(parameters_of(unmapped.texture_graph, unmapped_bricks).contains("pattern"));
-    EXPECT_TRUE(has_note(unmapped.report, "b", "has no counterpart"));
+    EXPECT_TRUE(has_dropped(unmapped.report, "b", "pattern", "has no counterpart"));
 }
 
 TEST(Material_maker_import, added_values)
@@ -156,7 +156,7 @@ TEST(Material_maker_import, float_value_map_and_one_to_many_parameters)
     const Material_maker_import_result unmapped = import_json(R"({"nodes": [
         {"name": "w", "type": "warp_dilation", "parameters": {"mode": 5}}
     ], "connections": []})");
-    EXPECT_TRUE(has_note(unmapped.report, "w", "has no counterpart"));
+    EXPECT_TRUE(has_dropped(unmapped.report, "w", "mode", "has no counterpart"));
 }
 
 TEST(Material_maker_import, inserted_output_node)
@@ -462,9 +462,9 @@ TEST(Material_maker_import, malformed_nodes_and_connections)
     EXPECT_EQ(link_reasons[Material_maker_link_reason::dangling], 5);
     EXPECT_EQ(link_reasons[Material_maker_link_reason::duplicate], 1);
 
-    EXPECT_TRUE(has_note(report, "a", "'parameters' is not an object"));
-    EXPECT_TRUE(has_note(report, "x", "is not a gradient"));
-    EXPECT_TRUE(has_note(report, "z", "is not a color"));
+    EXPECT_TRUE(has_dropped(report, "a", "parameters", "is not an object"));
+    EXPECT_TRUE(has_dropped(report, "x", "gradient", "is not a gradient"));
+    EXPECT_TRUE(has_dropped(report, "z", "color", "is not a color"));
     EXPECT_TRUE(has_note(report, "m", "size"));
     EXPECT_EQ(find_node(result.texture_graph, "perlin", 0, 0), 0);
 }
@@ -541,16 +541,164 @@ TEST(Material_maker_import, material_maker_examples)
         for (const Material_maker_left_out_node& node : result.report.left_out) {
             left_out += " " + node.mm_type + "(" + c_str(node.reason) + ")";
         }
+        std::string dropped;
+        for (const Material_maker_approximate_node& node : result.report.approximate) {
+            if (!node.parameter.empty()) {
+                dropped += " " + node.mm_type + "." + node.parameter;
+            }
+        }
         testing::Test::RecordProperty(
             path.stem().string(),
             fmt::format(
-                "nodes {} -> {}, links {} -> {}, approximate {}, notes {}, left out:{}",
+                "nodes {} -> {}, links {} -> {}, approximate {}, notes {}, left out:{}, dropped parameters:{}",
                 result.report.source_node_count, result.report.node_count, result.report.source_link_count, result.report.link_count,
-                result.report.approximate.size(), result.report.notes.size(), left_out
+                result.report.approximate.size(), result.report.notes.size(), left_out, dropped
             )
         );
     }
     testing::Test::RecordProperty("complete", fmt::format("{} of {} examples import whole", complete, files.size()));
+}
+
+TEST(Material_maker_import, older_versions_of_ported_nodes)
+{
+    // seven_segment2.mmg and roman_numerals3.mmg insert number_map before bevel_map.
+    const Material_maker_import_result result = import_json(R"({"nodes": [
+        {"name": "u", "type": "uniform_greyscale", "node_position": {"x": 0, "y": 0}},
+        {"name": "s", "type": "seven_segment", "node_position": {"x": 100, "y": 0}},
+        {"name": "r", "type": "roman_numerals", "node_position": {"x": 200, "y": 0}},
+        {"name": "c", "type": "bezier_curve", "node_position": {"x": 300, "y": 0}}
+    ], "connections": [
+        {"from": "u", "from_port": 0, "to": "s", "to_port": 0},
+        {"from": "u", "from_port": 0, "to": "r", "to_port": 0}
+    ]})");
+    ASSERT_TRUE(result.error.empty()) << result.error;
+    expect_loadable(result.texture_graph, "older versions");
+    const nlohmann::json& graph = result.texture_graph;
+    const int uniform = find_node(graph, "uniform_greyscale", 0, 0);
+    const int seven   = find_node(graph, "seven_segment", 100, 0);
+    const int roman   = find_node(graph, "roman_numerals", 200, 0);
+    ASSERT_GE(uniform, 0);
+    ASSERT_GE(seven, 0);
+    ASSERT_GE(roman, 0);
+    EXPECT_TRUE(has_link(graph, uniform, 0, seven, 1)); // bevel_map
+    EXPECT_TRUE(has_link(graph, uniform, 0, roman, 1));
+    EXPECT_FALSE(is_approximate(result.report, "s"));
+    EXPECT_TRUE(is_approximate(result.report, "r"));
+    // erhe's bezier_curve is ported from curve.mmg: the same name alone maps nothing.
+    const Material_maker_left_out_node* curve = find_left_out(result.report, "c");
+    ASSERT_NE(curve, nullptr);
+    EXPECT_EQ(curve->reason, Material_maker_left_out_reason::unported);
+}
+
+TEST(Material_maker_import, deep_json_is_refused)
+{
+    constexpr int levels = 100000;
+    std::string brackets = R"({"nodes": [{"name": "u", "type": "uniform", "parameters": {"color": )";
+    brackets.append(levels, '[');
+    brackets.append(levels, ']');
+    brackets += "}}]}";
+    const Material_maker_import_result in_parameter = import_json(brackets);
+    EXPECT_NE(in_parameter.error.find("deeper"), std::string::npos) << in_parameter.error;
+
+    std::string graphs;
+    for (int i = 0; i < levels; ++i) {
+        graphs += R"({"name": "g", "type": "graph", "nodes": [)";
+    }
+    for (int i = 0; i < levels; ++i) {
+        graphs += "]}";
+    }
+    const Material_maker_import_result nested = import_json(R"({"nodes": [)" + graphs + "]}");
+    EXPECT_NE(nested.error.find("deeper"), std::string::npos) << nested.error;
+
+    // The JSON entry point refuses a deep value too (built without the recursion a parse of text would avoid).
+    nlohmann::json deep = nlohmann::json::array();
+    for (int i = 0; i < 300; ++i) {
+        deep = nlohmann::json::array({std::move(deep)});
+    }
+    const Material_maker_import_result value = import_material_maker_graph(nlohmann::json{{"nodes", nlohmann::json::array({deep})}}, options());
+    EXPECT_NE(value.error.find("deeper"), std::string::npos) << value.error;
+}
+
+TEST(Material_maker_import, hostile_sizes_end_quickly)
+{
+    // Nodes of inline graphs count before flattening.
+    nlohmann::json inner = nlohmann::json::array();
+    for (int i = 0; i < 12000; ++i) {
+        inner.push_back({{"name", fmt::format("n{}", i)}, {"type", "uniform"}});
+    }
+    const nlohmann::json two_graphs{{"nodes", {
+        {{"name", "a"}, {"type", "graph"}, {"nodes", inner}},
+        {{"name", "b"}, {"type", "graph"}, {"nodes", inner}}
+    }}};
+    EXPECT_NE(import_material_maker_graph(two_graphs, options()).error.find("more than"), std::string::npos);
+
+    // A ring of reroutes, each read by a switch and a colorize, and a loop through group boundaries.
+    constexpr int ring = 4000;
+    nlohmann::json nodes = nlohmann::json::array();
+    nlohmann::json connections = nlohmann::json::array();
+    for (int i = 0; i < ring; ++i) {
+        nodes.push_back({{"name", fmt::format("r{}", i)}, {"type", "reroute"}});
+        nodes.push_back({{"name", fmt::format("s{}", i)}, {"type", "switch"}, {"parameters", {{"outputs", 1}, {"choices", 2}}}});
+        nodes.push_back({{"name", fmt::format("c{}", i)}, {"type", "colorize"}});
+        connections.push_back({{"from", fmt::format("r{}", (i + 1) % ring)}, {"from_port", 0}, {"to", fmt::format("r{}", i)}, {"to_port", 0}});
+        connections.push_back({{"from", fmt::format("r{}", i)}, {"from_port", 0}, {"to", fmt::format("s{}", i)}, {"to_port", 0}});
+        connections.push_back({{"from", fmt::format("r{}", i)}, {"from_port", 0}, {"to", fmt::format("c{}", i)}, {"to_port", 0}});
+    }
+    nlohmann::json loop_nodes = nlohmann::json::array({{{"name", "gen_inputs"}, {"type", "ios"}}, {{"name", "gen_outputs"}, {"type", "ios"}}});
+    nlohmann::json loop_connections = nlohmann::json::array({{{"from", "gen_inputs"}, {"from_port", 0}, {"to", "gen_outputs"}, {"to_port", 0}}});
+    nodes.push_back({{"name", "G"}, {"type", "graph"}, {"nodes", loop_nodes}, {"connections", loop_connections}});
+    connections.push_back({{"from", "G"}, {"from_port", 0}, {"to", "G"}, {"to_port", 0}});
+    for (int i = 0; i < ring; ++i) {
+        nodes.push_back({{"name", fmt::format("g{}", i)}, {"type", "colorize"}});
+        connections.push_back({{"from", "G"}, {"from_port", 0}, {"to", fmt::format("g{}", i)}, {"to_port", 0}});
+    }
+    const Material_maker_import_result result = import_material_maker_graph(nlohmann::json{{"nodes", nodes}, {"connections", connections}}, options());
+    ASSERT_TRUE(result.error.empty()) << result.error;
+    expect_loadable(result.texture_graph, "hostile");
+}
+
+TEST(Material_maker_import, non_finite_numbers_and_utf8_cuts)
+{
+    // "nan" and "inf" parse through from_chars; nlohmann refuses 1e999 in the text.
+    const Material_maker_import_result result = import_json(R"({"nodes": [
+        {"name": "p", "type": "perlin", "parameters": {"scale_x": "nan", "scale_y": "inf", "iterations": "-inf"}},
+        {"name": "f", "type": "perlin", "parameters": {"scale_x": 1e300}},
+        {"name": "b", "type": "buffer", "parameters": {"size": "inf"}},
+        {"name": "i", "type": "iterate_buffer", "parameters": {"size": 1e300, "iterations": "1e300"}},
+        {"name": "c", "type": "colorize", "parameters": {"gradient": {"interpolation": 1e300, "points": [{"pos": 1e300, "r": 1, "g": 0, "b": 0, "a": 1}]}}},
+        {"name": "u", "type": "uniform", "parameters": {"color": "x\u00e4\u00e4\u00e4\u00e4\u00e4\u00e4\u00e4\u00e4\u00e4\u00e4\u00e4\u00e4\u00e4\u00e4\u00e4\u00e4\u00e4\u00e4\u00e4\u00e4\u00e4\u00e4\u00e4\u00e4\u00e4\u00e4\u00e4\u00e4\u00e4\u00e4\u00e4\u00e4\u00e4\u00e4\u00e4\u00e4\u00e4\u00e4\u00e4\u00e4"}}
+    ], "connections": [{"from": "x\u00e4\u00e4\u00e4\u00e4\u00e4\u00e4\u00e4\u00e4\u00e4\u00e4\u00e4\u00e4\u00e4\u00e4\u00e4\u00e4\u00e4\u00e4\u00e4\u00e4\u00e4\u00e4\u00e4\u00e4\u00e4\u00e4\u00e4\u00e4\u00e4\u00e4", "from_port": -1, "to": "u", "to_port": 0}]})");
+    ASSERT_TRUE(result.error.empty()) << result.error;
+    expect_loadable(result.texture_graph, "non-finite");
+    EXPECT_TRUE(has_dropped(result.report, "p", "scale_x", "nan"));
+    EXPECT_TRUE(has_dropped(result.report, "p", "scale_y", "inf"));
+    EXPECT_TRUE(has_dropped(result.report, "f", "scale_x", "float range"));
+    EXPECT_TRUE(has_dropped(result.report, "u", "color", "is not a color"));
+    EXPECT_FALSE(result.report.is_complete());
+    // The report's texts cut a multi-byte value on a code point boundary, so the report dumps as valid UTF-8.
+    EXPECT_NO_THROW(static_cast<void>(result.report.to_json().dump()));
+}
+
+TEST(Material_maker_import, dropped_parameter_makes_the_import_partial)
+{
+    const Material_maker_import_result kept = import_json(R"({"nodes": [{"name": "p", "type": "perlin", "parameters": {"scale_x": 4}}]})");
+    EXPECT_TRUE(kept.report.is_complete());
+    const Material_maker_import_result dropped = import_json(R"({"nodes": [{"name": "p", "type": "perlin", "parameters": {"scale_x": "$time"}}]})");
+    EXPECT_FALSE(dropped.report.is_complete());
+    EXPECT_TRUE(has_dropped(dropped.report, "p", "scale_x", "expression"));
+    EXPECT_EQ(dropped.report.to_json().at("approximate").at(0).at("parameter"), "scale_x");
+}
+
+TEST(Material_maker_import, stale_key_of_a_renamed_parameter)
+{
+    // normal_map.mmg's size is param0; a file may still carry a 'size' key, which Material Maker ignores.
+    const Material_maker_import_result result = import_json(R"({"nodes": [
+        {"name": "n", "type": "normal_map", "parameters": {"param0": 9, "size": 5}}
+    ]})");
+    ASSERT_TRUE(result.error.empty()) << result.error;
+    ASSERT_EQ(result.texture_graph.at("nodes").size(), 1u);
+    EXPECT_EQ(parameters_of(result.texture_graph, 0).at("size"), 9); // param0, not the stale size
+    EXPECT_TRUE(has_note(result.report, "n", "'size' is not a parameter of Material Maker's normal_map"));
 }
 
 } // namespace editor

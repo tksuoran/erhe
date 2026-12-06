@@ -57,7 +57,10 @@ auto c_str(const Material_maker_link_reason reason) -> const char*
 
 auto Material_maker_import_report::is_complete() const -> bool
 {
-    return left_out.empty() && left_out_links.empty();
+    const bool dropped_parameter = std::any_of(approximate.begin(), approximate.end(), [](const Material_maker_approximate_node& node) {
+        return !node.parameter.empty();
+    });
+    return left_out.empty() && left_out_links.empty() && !dropped_parameter;
 }
 
 auto Material_maker_import_report::to_json() const -> nlohmann::json
@@ -78,7 +81,7 @@ auto Material_maker_import_report::to_json() const -> nlohmann::json
     root["left_out"] = std::move(left_out_json);
     nlohmann::json approximate_json = nlohmann::json::array();
     for (const Material_maker_approximate_node& node : approximate) {
-        approximate_json.push_back({{"name", node.name}, {"mm_type", node.mm_type}, {"erhe_type", node.erhe_type}, {"reason", node.reason}});
+        approximate_json.push_back({{"name", node.name}, {"mm_type", node.mm_type}, {"erhe_type", node.erhe_type}, {"parameter", node.parameter}, {"reason", node.reason}});
     }
     root["approximate"] = std::move(approximate_json);
     nlohmann::json links_json = nlohmann::json::array();
@@ -99,8 +102,8 @@ auto Material_maker_import_report::to_json() const -> nlohmann::json
 
 namespace {
 
-// gen_base.gd MAX_SEED: seed_int is the seed in [0, 1) times this.
-constexpr double c_max_seed = 4294967296.0;
+// Deeper JSON is refused before anything copies it: the importer and nlohmann copy and dump values recursively.
+constexpr std::size_t c_max_json_depth = 256;
 
 // Texture_buffer_node target sizes; Material Maker's buffer holds an exponent.
 constexpr int c_buffer_min_size = 128;
@@ -186,11 +189,12 @@ template <std::size_t N>
     return std::nullopt;
 }
 
-// A value Material Maker writes as a number; a bool counts as 0 or 1.
+// A finite value Material Maker writes as a number; a bool counts as 0 or 1.
 [[nodiscard]] auto as_number(const nlohmann::json& value) -> std::optional<double>
 {
     if (value.is_number()) {
-        return value.get<double>();
+        const double number = value.get<double>();
+        return std::isfinite(number) ? std::optional<double>{number} : std::nullopt;
     }
     if (value.is_boolean()) {
         return value.get<bool>() ? 1.0 : 0.0;
@@ -202,7 +206,7 @@ template <std::size_t N>
         const char* begin = text.data();
         const char* end   = text.data() + text.size();
         const std::from_chars_result result = std::from_chars(begin, end, parsed);
-        if ((result.ec == std::errc{}) && (result.ptr == end) && (begin != end)) {
+        if ((result.ec == std::errc{}) && (result.ptr == end) && (begin != end) && std::isfinite(parsed)) {
             return parsed;
         }
     }
@@ -211,11 +215,22 @@ template <std::size_t N>
 
 [[nodiscard]] auto format_value(const nlohmann::json& value) -> std::string
 {
-    std::string text = value.dump();
-    if (text.size() > 60) {
-        text = text.substr(0, 57) + "...";
+    return truncate_material_maker_text(value.dump(), 60);
+}
+
+[[nodiscard]] auto finite_number_or(const nlohmann::json& value, const double fallback) -> double
+{
+    if (!value.is_number()) {
+        return fallback;
     }
-    return text;
+    const double number = value.get<double>();
+    return std::isfinite(number) ? number : fallback;
+}
+
+// A double cast to int after clamping into [low, high]; the cast of a value outside int's range is undefined.
+[[nodiscard]] auto clamped_int(const double value, const int low, const int high) -> int
+{
+    return static_cast<int>(std::clamp(value, static_cast<double>(low), static_cast<double>(high)));
 }
 
 // --- Parameter conversion (D3: by the erhe parameter's kind, as mmg_convert.py convert_value()) ---
@@ -225,10 +240,20 @@ class Note_sink
 public:
     Material_maker_import_report& report;
     const std::string&            node;
+    std::string                   mm_type  {};
+    std::string                   erhe_type{};
 
     void add(std::string&& text) const
     {
         report.notes.push_back(Material_maker_note{.node = node, .text = std::move(text)});
+    }
+
+    // A parameter value that is not imported: the node keeps erhe's value, so the import is not complete (D7).
+    void drop(const std::string& parameter, std::string&& reason) const
+    {
+        report.approximate.push_back(Material_maker_approximate_node{
+            .name = node, .mm_type = mm_type, .erhe_type = erhe_type, .reason = std::move(reason), .parameter = parameter
+        });
     }
 };
 
@@ -264,7 +289,7 @@ public:
 ) -> std::optional<nlohmann::json>
 {
     const auto refuse = [&](const char* expected) -> std::optional<nlohmann::json> {
-        notes.add(fmt::format("parameter '{}' value {} is not {}; erhe's default is kept", mm_key, format_value(value), expected));
+        notes.drop(mm_key, fmt::format("parameter '{}' value {} is not {}; erhe's default is kept", mm_key, format_value(value), expected));
         return std::nullopt;
     };
     switch (parameter.kind) {
@@ -272,14 +297,15 @@ public:
             const std::optional<double> number = as_number(value);
             if (!number.has_value()) {
                 if (value.is_string()) {
-                    notes.add(fmt::format("parameter '{}' is the expression {}, which is not imported; erhe's default is kept", mm_key, format_value(value)));
+                    // Group_converter substitutes an expression into a companion's GLSL; the importer has no .mmg model to do that.
+                    notes.drop(mm_key, fmt::format("parameter '{}' is the expression {}, which is not imported; erhe's default is kept", mm_key, format_value(value)));
                     return std::nullopt;
                 }
-                return refuse("a number");
+                return refuse("a finite number");
             }
             const double v = number.value();
-            if (!std::isfinite(v)) {
-                return refuse("a finite number");
+            if (std::abs(v) > static_cast<double>(std::numeric_limits<float>::max())) {
+                return refuse("a number within float range");
             }
             // Material Maker's min / max are a slider range; erhe's texture graph enforces none either, so the value is kept.
             return nlohmann::json(static_cast<float>(v));
@@ -298,7 +324,7 @@ public:
             }
             const double index = number.value();
             if ((index < 0.0) || (index >= static_cast<double>(parameter.enum_values.size()))) {
-                notes.add(fmt::format("parameter '{}' enum index {} is not among erhe's {} values; erhe's default is kept", mm_key, index, parameter.enum_values.size()));
+                notes.drop(mm_key, fmt::format("parameter '{}' enum index {} is not among erhe's {} values; erhe's default is kept", mm_key, index, parameter.enum_values.size()));
                 return std::nullopt;
             }
             return nlohmann::json(static_cast<int>(index));
@@ -314,11 +340,11 @@ public:
         }
         case Parameter_kind::size_parameter: {
             const std::optional<double> number = as_number(value);
-            if (!number.has_value() || !std::isfinite(number.value())) {
+            if (!number.has_value()) {
                 return refuse("a size exponent");
             }
             // Kept outside the widget's exponent range, as for floats.
-            return nlohmann::json(static_cast<int>(std::clamp(number.value(), -1000.0, 1000.0)));
+            return nlohmann::json(clamped_int(number.value(), -1000, 1000));
         }
         case Parameter_kind::gradient_parameter: {
             if (!value.is_object()) {
@@ -333,7 +359,7 @@ public:
                     });
                 }
             }
-            const int interpolation = std::clamp(static_cast<int>(material_maker_number(value, "interpolation", 1.0)), 0, 3);
+            const int interpolation = clamped_int(material_maker_number(value, "interpolation", 1.0), 0, 3);
             return nlohmann::json{{"interpolation", interpolation}, {"stops", stops}};
         }
         case Parameter_kind::curve_parameter: {
@@ -365,7 +391,7 @@ public:
             std::vector<double> values;
             if (value.contains("values") && value["values"].is_array()) {
                 for (const nlohmann::json& v : value["values"]) {
-                    values.push_back(v.is_number() ? v.get<double>() : 0.0);
+                    values.push_back(finite_number_or(v, 0.0));
                 }
             }
             const std::size_t count = 16 * (values.size() / 16);
@@ -381,7 +407,7 @@ public:
             }
             const nlohmann::json size = value.value("size", nlohmann::json::object());
             return nlohmann::json{
-                {"size",   {static_cast<int>(material_maker_number(size, "x", 1.0)), static_cast<int>(material_maker_number(size, "y", 1.0))}},
+                {"size",   {clamped_int(material_maker_number(size, "x", 1.0), -1000000, 1000000), clamped_int(material_maker_number(size, "y", 1.0), -1000000, 1000000)}},
                 {"points", points_json(value)}
             };
         }
@@ -487,7 +513,7 @@ public:
             out_error = "the library asset has an interface node of an unknown type";
             return std::nullopt;
         }
-        const int order = static_cast<int>(material_maker_number(parameters, "order", 0.0));
+        const int order = clamped_int(material_maker_number(parameters, "order", 0.0), -1000000, 1000000);
         ((node_type == "group_input") ? inputs : outputs).push_back(Interface_entry{.order = order, .type = value_type.value()});
     }
     const auto by_order = [](const Interface_entry& lhs, const Interface_entry& rhs) { return lhs.order < rhs.order; };
@@ -521,7 +547,7 @@ public:
                 if (!target.is_object() || target.contains("map")) {
                     continue;
                 }
-                const int index = static_cast<int>(material_maker_number(target, "node", -1.0));
+                const int index = clamped_int(material_maker_number(target, "node", -1.0), -1, 1000000000);
                 if ((index < 0) || (static_cast<std::size_t>(index) >= nodes.size()) || !nodes[index].is_object()) {
                     break;
                 }
@@ -559,16 +585,16 @@ public:
         }
         case Group_parameter_form::configuration: {
             if (!number.has_value() || (number.value() < 0.0) || (number.value() >= static_cast<double>(record.configuration_count)) || (std::floor(number.value()) != number.value())) {
-                notes.add(fmt::format("parameter '{}' value {} is not one of the group's {} configurations; erhe's default is kept", mm_key, format_value(value), record.configuration_count));
+                notes.drop(mm_key, fmt::format("parameter '{}' value {} is not one of the group's {} configurations; erhe's default is kept", mm_key, format_value(value), record.configuration_count));
                 return std::nullopt;
             }
             return nlohmann::json(static_cast<int>(number.value()));
         }
         case Group_parameter_form::target_size: {
-            if (!number.has_value() || !std::isfinite(number.value())) {
+            if (!number.has_value()) {
                 break;
             }
-            const int exponent = static_cast<int>(std::clamp(number.value(), -1000.0, 1000.0));
+            const int exponent = clamped_int(number.value(), -1000, 1000);
             const int clamped  = std::clamp(exponent, c_group_min_size_exponent, c_group_max_size_exponent);
             if (clamped != exponent) {
                 notes.add(fmt::format("parameter '{}' size exponent {} clamped to {} (target sizes 2^{} - 2^{})", mm_key, exponent, clamped, c_group_min_size_exponent, c_group_max_size_exponent));
@@ -582,10 +608,10 @@ public:
             return nlohmann::json(number.value() != 0.0);
         }
         case Group_parameter_form::stated_size: {
-            if (!number.has_value() || !std::isfinite(number.value())) {
+            if (!number.has_value()) {
                 break;
             }
-            return nlohmann::json(static_cast<int>(std::clamp(number.value(), -1000.0, 1000.0)));
+            return nlohmann::json(clamped_int(number.value(), -1000, 1000));
         }
         case Group_parameter_form::stated_float:
         case Group_parameter_form::as_is:
@@ -593,17 +619,23 @@ public:
             if (value.is_boolean()) {
                 return value;
             }
-            if (!number.has_value() || !std::isfinite(number.value())) {
+            if (!number.has_value()) {
                 break;
             }
             return nlohmann::json(number.value());
         }
     }
-    notes.add(fmt::format("parameter '{}' value {} does not fit the group parameter; erhe's default is kept", mm_key, format_value(value)));
+    notes.drop(mm_key, fmt::format("parameter '{}' value {} does not fit the group parameter; erhe's default is kept", mm_key, format_value(value)));
     return std::nullopt;
 }
 
 // --- The import ---
+
+enum class Mipmap_default : unsigned int
+{
+    off,
+    on
+};
 
 enum class Mm_node_kind : unsigned int
 {
@@ -684,6 +716,24 @@ public:
     std::size_t sink_node  {0};
     std::size_t sink_slot  {0};
     std::size_t connection {std::numeric_limits<std::size_t>::max()}; // max: an inserted node's own link
+    std::size_t owner      {0};                                       // the Mm_node an inserted node's own link belongs to
+};
+
+// Where a chain of reroutes reads from: the first producer upstream that is not a reroute.
+enum class Chain_end : unsigned int
+{
+    node,     // node, port
+    unlinked, // a reroute with nothing linked into it, or linked from a missing node
+    cycle     // the chain runs in a cycle of reroutes
+};
+
+class Reroute_chain
+{
+public:
+    Chain_end   end         {Chain_end::unlinked};
+    std::size_t node        {0};
+    int         port        {0};
+    bool        nonzero_port{false}; // a reroute on the way reads from another reroute's output other than 0
 };
 
 class Importer
@@ -697,6 +747,10 @@ public:
 
     auto run() -> Material_maker_import_result
     {
+        if (json_depth_exceeds(m_root, c_max_json_depth)) {
+            m_result.error = fmt::format("the file nests JSON deeper than {} levels", c_max_json_depth);
+            return std::move(m_result);
+        }
         if (!m_root.is_object()) {
             m_result.error = "the file is not a JSON object";
             return std::move(m_result);
@@ -709,11 +763,11 @@ public:
             m_result.error = "'connections' is neither an array nor an object";
             return std::move(m_result);
         }
-        m_flat = flatten_material_maker_graph(m_root, report());
-        if (m_flat.nodes.size() > embedded_descriptor_max_count) {
-            m_result.error = fmt::format("the file has {} nodes, over the limit of {}", m_flat.nodes.size(), embedded_descriptor_max_count);
+        if (raw_node_count_exceeds(m_root, embedded_descriptor_max_count)) {
+            m_result.error = fmt::format("the file has more than {} nodes", embedded_descriptor_max_count);
             return std::move(m_result);
         }
+        m_flat = flatten_material_maker_graph(m_root, report());
         read_nodes();
         read_connections();
         convert_switches();
@@ -725,6 +779,51 @@ public:
 
 private:
     [[nodiscard]] auto report() -> Material_maker_import_report& { return m_result.report; }
+
+    // Iterative, so a deep value cannot exhaust the stack before it is refused.
+    [[nodiscard]] static auto json_depth_exceeds(const nlohmann::json& root, const std::size_t max_depth) -> bool
+    {
+        std::vector<std::pair<const nlohmann::json*, std::size_t>> stack{{&root, 1}};
+        while (!stack.empty()) {
+            const auto [value, depth] = stack.back();
+            stack.pop_back();
+            if (!value->is_structured()) {
+                continue;
+            }
+            if (depth > max_depth) {
+                return true;
+            }
+            for (const nlohmann::json& child : *value) {
+                stack.emplace_back(&child, depth + 1);
+            }
+        }
+        return false;
+    }
+
+    // The nodes of the root and of every inline graph, counted before flattening copies any of them.
+    [[nodiscard]] static auto raw_node_count_exceeds(const nlohmann::json& root, const std::size_t limit) -> bool
+    {
+        std::size_t count = 0;
+        std::vector<const nlohmann::json*> graphs{&root};
+        while (!graphs.empty()) {
+            const nlohmann::json* graph = graphs.back();
+            graphs.pop_back();
+            const nlohmann::json::const_iterator nodes = graph->find("nodes");
+            if ((nodes == graph->end()) || !nodes->is_array()) {
+                continue;
+            }
+            count += nodes->size();
+            if (count > limit) {
+                return true;
+            }
+            for (const nlohmann::json& node : *nodes) {
+                if (node.is_object()) {
+                    graphs.push_back(&node);
+                }
+            }
+        }
+        return false;
+    }
 
     void leave_out(Mm_node& node, const Material_maker_left_out_reason reason, std::string&& detail)
     {
@@ -780,6 +879,10 @@ private:
             }
             if (node.name.empty()) {
                 leave_out(node, Material_maker_left_out_reason::malformed, "the node has no name");
+                continue;
+            }
+            if (!flat_node.malformed.empty()) {
+                leave_out(node, Material_maker_left_out_reason::malformed, std::string{flat_node.malformed});
                 continue;
             }
             if (m_by_name.contains(node.name)) {
@@ -879,7 +982,7 @@ private:
         }
         if (parameters.contains("size")) {
             const std::optional<double> exponent = as_number(parameters["size"]);
-            if (exponent.has_value() && std::isfinite(exponent.value())) {
+            if (exponent.has_value()) {
                 const int e    = static_cast<int>(std::clamp(exponent.value(), 0.0, 30.0));
                 const int size = std::clamp(1 << e, c_material_min_size, c_material_max_size);
                 if (size != (1 << e)) {
@@ -920,7 +1023,7 @@ private:
             parameters = nlohmann::json::object();
         }
         // gen_buffer.gd: version 2 buffers create mipmaps by default (mmg_convert.py target_options()).
-        nlohmann::json options = target_options(parameters, material_maker_number(json, "version", 0.0) == 2.0, notes);
+        nlohmann::json options = target_options(parameters, (material_maker_number(json, "version", 0.0) == 2.0) ? Mipmap_default::on : Mipmap_default::off, notes);
         options["pause"] = false;
 
         node.kind       = Mm_node_kind::buffer;
@@ -933,7 +1036,7 @@ private:
     }
 
     // The size, format, filter and mipmap of a Material Maker buffer (gen_buffer.gd): size 2^9 when absent, 16-bit unless f32.
-    [[nodiscard]] static auto target_options(const nlohmann::json& parameters, const bool mipmap_default, const Note_sink& notes) -> nlohmann::json
+    [[nodiscard]] static auto target_options(const nlohmann::json& parameters, const Mipmap_default mipmap_default, const Note_sink& notes) -> nlohmann::json
     {
         const double exponent = std::clamp(as_number(parameters.value("size", nlohmann::json(9))).value_or(9.0), 0.0, 30.0);
         const int    size     = 1 << static_cast<int>(exponent);
@@ -943,7 +1046,7 @@ private:
         }
         const bool f32    = as_number(parameters.value("f32",    nlohmann::json(false))).value_or(0.0) != 0.0;
         const bool filter = as_number(parameters.value("filter", nlohmann::json(true))).value_or(1.0) != 0.0;
-        const bool mipmap = as_number(parameters.value("mipmap", nlohmann::json(mipmap_default))).value_or(0.0) != 0.0;
+        const bool mipmap = as_number(parameters.value("mipmap", nlohmann::json(mipmap_default == Mipmap_default::on))).value_or(0.0) != 0.0;
         nlohmann::json options = nlohmann::json::object();
         options["size"]   = clamped;
         options["format"] = f32 ? "float32" : "float16";
@@ -967,8 +1070,8 @@ private:
         }
         // Unsigned: read_zone() of texture_iterate_node.cpp takes only an unsigned zone.
         const std::size_t zone = 1 + static_cast<std::size_t>(std::count_if(m_out_nodes.begin(), m_out_nodes.end(), [](const Out_node& out) { return out.type == "iterate_begin"; }));
-        const nlohmann::json options = target_options(parameters, false, notes);
-        const int iterations = static_cast<int>(std::clamp(as_number(parameters.value("iterations", nlohmann::json(5))).value_or(5.0), -1.0e6, 1.0e6));
+        const nlohmann::json options = target_options(parameters, Mipmap_default::off, notes);
+        const int iterations = clamped_int(as_number(parameters.value("iterations", nlohmann::json(5))).value_or(5.0), -1000000, 1000000);
         if ((iterations < 1) || (iterations > 50)) {
             notes.add(fmt::format("iterations {} is outside erhe's 1 - 50; erhe runs the nearest count", iterations));
         }
@@ -990,23 +1093,86 @@ private:
         end.outputs = {Value_type::rgba};
     }
 
+    [[nodiscard]] auto find_mm_node_index(const std::string& name) const -> std::optional<std::size_t>
+    {
+        const std::map<std::string, std::size_t>::const_iterator i = m_by_name.find(name);
+        return (i == m_by_name.end()) ? std::nullopt : std::optional<std::size_t>{i->second};
+    }
+
+    // The chain of a reroute. Each reroute is walked once over all calls: the result is kept for every reroute on the way.
+    [[nodiscard]] auto reroute_chain(const std::size_t reroute) -> const Reroute_chain&
+    {
+        enum class Visit : unsigned char { unvisited, on_path, done };
+        if (m_chains.size() != m_mm_nodes.size()) {
+            m_chains.assign(m_mm_nodes.size(), Reroute_chain{});
+            m_chain_visits.assign(m_mm_nodes.size(), static_cast<unsigned char>(Visit::unvisited));
+        }
+        std::vector<std::pair<std::size_t, bool>>& path = m_chain_path; // reroute, whether it reads a reroute's nonzero output
+        path.clear();
+        std::size_t   current = reroute;
+        Reroute_chain tail{};
+        for (;;) {
+            const Visit visit = static_cast<Visit>(m_chain_visits[current]);
+            if (visit == Visit::done) {
+                tail = m_chains[current];
+                break;
+            }
+            if (visit == Visit::on_path) {
+                // Every reroute of the ring reads each port of the ring.
+                tail = Reroute_chain{.end = Chain_end::cycle};
+                const std::vector<std::pair<std::size_t, bool>>::const_iterator ring = std::find_if(
+                    path.begin(), path.end(), [current](const std::pair<std::size_t, bool>& entry) { return entry.first == current; }
+                );
+                tail.nonzero_port = std::any_of(ring, path.cend(), [](const std::pair<std::size_t, bool>& entry) { return entry.second; });
+                break;
+            }
+            m_chain_visits[current] = static_cast<unsigned char>(Visit::on_path);
+            path.emplace_back(current, false);
+            const std::map<std::pair<std::string, int>, std::size_t>::const_iterator i = m_incoming.find(std::make_pair(m_mm_nodes[current].name, 0));
+            if (i == m_incoming.end()) {
+                break;
+            }
+            const Material_maker_connection& connection = m_connections[i->second];
+            const std::optional<std::size_t> producer = find_mm_node_index(connection.from);
+            if (!producer.has_value()) {
+                break;
+            }
+            if (m_mm_nodes[producer.value()].kind != Mm_node_kind::reroute) {
+                tail = Reroute_chain{.end = Chain_end::node, .node = producer.value(), .port = connection.from_port};
+                break;
+            }
+            path.back().second = (connection.from_port != 0);
+            current = producer.value();
+        }
+        bool nonzero_port = tail.nonzero_port;
+        for (std::vector<std::pair<std::size_t, bool>>::const_reverse_iterator i = path.crbegin(); i != path.crend(); ++i) {
+            nonzero_port = nonzero_port || i->second;
+            Reroute_chain chain = tail;
+            chain.nonzero_port = nonzero_port;
+            m_chains[i->first]       = chain;
+            m_chain_visits[i->first] = static_cast<unsigned char>(Visit::done);
+        }
+        return m_chains[reroute];
+    }
+
     // The type a connection's producer outputs, through reroutes; nullopt when not known yet.
     [[nodiscard]] auto producer_type(const Material_maker_connection& connection) -> std::optional<Value_type>
     {
-        const Mm_node* producer = find_mm_node(connection.from);
-        int port = connection.from_port;
-        for (std::size_t steps = 0; (producer != nullptr) && (producer->kind == Mm_node_kind::reroute) && (steps <= m_mm_nodes.size()); ++steps) {
-            const std::map<std::pair<std::string, int>, std::size_t>::const_iterator i = m_incoming.find(std::make_pair(producer->name, 0));
-            if (i == m_incoming.end()) {
-                return std::nullopt;
-            }
-            port     = m_connections[i->second].from_port;
-            producer = find_mm_node(m_connections[i->second].from);
-        }
-        if ((producer == nullptr) || (producer->kind == Mm_node_kind::reroute)) {
+        const std::optional<std::size_t> producer_index = find_mm_node_index(connection.from);
+        if (!producer_index.has_value()) {
             return std::nullopt;
         }
-        const Port_end end = output_end(*producer, port);
+        std::size_t producer = producer_index.value();
+        int         port     = connection.from_port;
+        if (m_mm_nodes[producer].kind == Mm_node_kind::reroute) {
+            const Reroute_chain& chain = reroute_chain(producer);
+            if (chain.end != Chain_end::node) {
+                return std::nullopt;
+            }
+            producer = chain.node;
+            port     = chain.port;
+        }
+        const Port_end end = output_end(m_mm_nodes[producer], port);
         if (end.status != Port_status::ok) {
             return std::nullopt;
         }
@@ -1027,7 +1193,7 @@ private:
     void convert_switch(Mm_node& node)
     {
         const nlohmann::json& json = *node.json;
-        const Note_sink notes{report(), node.name};
+        const Note_sink notes{.report = report(), .node = node.name, .mm_type = node.mm_type, .erhe_type = "switch"};
         nlohmann::json parameters = json.value("parameters", nlohmann::json::object());
         if (!parameters.is_object()) {
             notes.add("'parameters' is not an object; Material Maker's defaults are used");
@@ -1052,16 +1218,23 @@ private:
         node.switch_choices = static_cast<int>(choices.value());
         const bool source_valid = source.has_value() && (source.value() >= 0.0) && (source.value() < 4.0) && (std::floor(source.value()) == source.value());
         if (!source_valid) {
-            notes.add(fmt::format("source {} is not one of erhe's 4 switch inputs; erhe's default is kept", format_value(parameters.value("source", nlohmann::json{}))));
+            notes.drop("source", fmt::format("source {} is not one of erhe's 4 switch inputs; erhe's default is kept", format_value(parameters.value("source", nlohmann::json{}))));
         }
+        std::vector<std::size_t> feeding; // the connections into the inputs of one output, in file order
         for (int output = 0; output < node.switch_outputs; ++output) {
+            feeding.clear();
+            for (int choice = 0; choice < node.switch_choices; ++choice) {
+                const std::map<std::pair<std::string, int>, std::size_t>::const_iterator i = m_incoming.find(std::make_pair(node.name, (choice * node.switch_outputs) + output));
+                if (i != m_incoming.end()) {
+                    feeding.push_back(i->second);
+                }
+            }
+            std::sort(feeding.begin(), feeding.end());
             std::optional<Value_type> type;
-            for (const Material_maker_connection& connection : m_connections) {
-                if ((connection.to == node.name) && ((connection.to_port % node.switch_outputs) == output)) {
-                    type = producer_type(connection);
-                    if (type.has_value()) {
-                        break;
-                    }
+            for (const std::size_t connection : feeding) {
+                type = producer_type(m_connections[connection]);
+                if (type.has_value()) {
+                    break;
                 }
             }
             if (type.has_value() && !is_slot0(type.value())) {
@@ -1128,7 +1301,6 @@ private:
     void convert_typed(Mm_node& node, const Embedded_descriptor* embedded = nullptr)
     {
         const nlohmann::json& json = *node.json;
-        const Note_sink notes{report(), node.name};
 
         if (json.contains("generic_size") && (material_maker_number(json, "generic_size", 1.0) != 1.0)) {
             leave_out(node, Material_maker_left_out_reason::unported, fmt::format("generic_size {} (erhe ports have arity 1)", format_value(json["generic_size"])));
@@ -1141,6 +1313,17 @@ private:
             return;
         }
         const std::string erhe_name = (embedded != nullptr) ? embedded->name : ((row != nullptr) ? std::string{row->erhe_type} : node.mm_type);
+        if ((embedded == nullptr) && (row == nullptr)) {
+            // The identity map is only safe onto an erhe node ported from the .mmg of the same name (D8).
+            if (const Material_maker_ported_type* ported = find_material_maker_ported_type(erhe_name); ported != nullptr) {
+                leave_out(
+                    node, Material_maker_left_out_reason::unported,
+                    fmt::format("erhe's {} is ported from {}.mmg, and the type map has no row for {}.mmg", erhe_name, ported->source_mmg, node.mm_type)
+                );
+                return;
+            }
+        }
+        const Note_sink notes{.report = report(), .node = node.name, .mm_type = node.mm_type, .erhe_type = erhe_name};
         std::string type_error;
         const std::optional<Erhe_type> type = (embedded != nullptr) ? std::optional<Erhe_type>{descriptor_type(embedded->descriptor)} : find_erhe_type(erhe_name, type_error);
         if (!type.has_value()) {
@@ -1154,7 +1337,7 @@ private:
         nlohmann::json parameters = nlohmann::json::object();
         const nlohmann::json mm_parameters = json.value("parameters", nlohmann::json::object());
         if (!mm_parameters.is_object()) {
-            notes.add("'parameters' is not an object; erhe's defaults are kept");
+            notes.drop("parameters", "'parameters' is not an object; erhe's defaults are kept");
         } else {
             for (const auto& [mm_key, mm_value] : mm_parameters.items()) {
                 convert_parameter(node, row, type.value(), mm_key, mm_value, parameters);
@@ -1203,7 +1386,8 @@ private:
                 }
                 m_pending.push_back(Pending_link{
                     .source_node = node.erhe_index, .source_slot = static_cast<std::size_t>(output.slot),
-                    .sink_node = index, .sink_slot = static_cast<std::size_t>(output.inserted_input)
+                    .sink_node = index, .sink_slot = static_cast<std::size_t>(output.inserted_input),
+                    .owner = static_cast<std::size_t>(&node - m_mm_nodes.data())
                 });
                 node.inserted.push_back(Inserted_port{.from = output.from, .node = index, .slot = static_cast<std::size_t>(output.inserted_output)});
             }
@@ -1219,7 +1403,7 @@ private:
         nlohmann::json&                parameters
     )
     {
-        const Note_sink notes{report(), node.name};
+        const Note_sink notes{.report = report(), .node = node.name, .mm_type = node.mm_type, .erhe_type = type.name};
         if (mm_key == "seed") {
             return;
         }
@@ -1235,6 +1419,16 @@ private:
                     return;
                 }
                 erhe_keys.push_back(std::string{rename.to});
+            }
+        }
+        if (erhe_keys.empty() && (row != nullptr)) {
+            // The old node has no parameter of a renamed one's new name (normal_map: param0 is normal_map2's size).
+            const bool renamed_to = std::any_of(row->parameters.begin(), row->parameters.end(), [&mm_key](const Material_maker_parameter_rename& rename) {
+                return rename.to == mm_key;
+            });
+            if (renamed_to) {
+                notes.add(fmt::format("parameter '{}' is not a parameter of Material Maker's {}; dropped", mm_key, node.mm_type));
+                return;
             }
         }
         if (erhe_keys.empty()) {
@@ -1268,7 +1462,7 @@ private:
                         return;
                     }
                 }
-                notes.add(fmt::format("parameter '{}' value {} has no counterpart on erhe's {}.{}; erhe's default is kept", mm_key, format_value(mm_value), type.name, erhe_key));
+                notes.drop(mm_key, fmt::format("parameter '{}' value {} has no counterpart on erhe's {}.{}; erhe's default is kept", mm_key, format_value(mm_value), type.name, erhe_key));
                 return;
             }
             for (const Material_maker_float_map& float_map : row->float_values) {
@@ -1282,7 +1476,7 @@ private:
                         return;
                     }
                 }
-                notes.add(fmt::format("parameter '{}' value {} has no counterpart on erhe's {}.{}; erhe's default is kept", mm_key, format_value(mm_value), type.name, erhe_key));
+                notes.drop(mm_key, fmt::format("parameter '{}' value {} has no counterpart on erhe's {}.{}; erhe's default is kept", mm_key, format_value(mm_value), type.name, erhe_key));
                 return;
             }
         }
@@ -1304,6 +1498,7 @@ private:
         } else if (const Group_parameter_record* record = type.find_group_parameter(erhe_key); record != nullptr) {
             converted = convert_group_value(*record, value, mm_key, notes);
         } else {
+            // erhe's types have the parameters of their .mmg, so Material Maker ignores such a key too: a note, not a loss.
             notes.add(fmt::format("parameter '{}' is not a parameter of erhe's {}; dropped", mm_key, type.name));
             return;
         }
@@ -1327,39 +1522,28 @@ private:
     }
 
     // The value type a reroute carries: the type of the first producer upstream that is not a reroute.
-    [[nodiscard]] auto reroute_value_type(const Mm_node& reroute) -> std::optional<Value_type>
+    [[nodiscard]] auto reroute_value_type(const std::size_t reroute) -> std::optional<Value_type>
     {
-        const Mm_node* node = &reroute;
-        for (std::size_t steps = 0; steps <= m_mm_nodes.size(); ++steps) {
-            const std::map<std::pair<std::string, int>, std::size_t>::const_iterator i = m_incoming.find(std::make_pair(node->name, 0));
-            if (i == m_incoming.end()) {
-                return std::nullopt;
-            }
-            const Material_maker_connection& connection = m_connections[i->second];
-            const Mm_node* producer = find_mm_node(connection.from);
-            if (producer == nullptr) {
-                return std::nullopt;
-            }
-            if (producer->kind != Mm_node_kind::reroute) {
-                const Port_end end = output_end(*producer, connection.from_port);
-                if (end.status != Port_status::ok) {
-                    return std::nullopt;
-                }
-                return m_out_nodes[end.node].outputs[end.slot];
-            }
-            node = producer;
+        const Reroute_chain& chain = reroute_chain(reroute);
+        if (chain.end != Chain_end::node) {
+            return std::nullopt;
         }
-        return std::nullopt; // a cycle of reroutes
+        const Port_end end = output_end(m_mm_nodes[chain.node], chain.port);
+        if (end.status != Port_status::ok) {
+            return std::nullopt;
+        }
+        return m_out_nodes[end.node].outputs[end.slot];
     }
 
     // erhe's reroute is rgba: a reroute that carries fill or sdf2d is replaced by direct links.
     void decide_reroutes()
     {
-        for (Mm_node& node : m_mm_nodes) {
+        for (std::size_t index = 0; index < m_mm_nodes.size(); ++index) {
+            Mm_node& node = m_mm_nodes[index];
             if (node.kind != Mm_node_kind::reroute) {
                 continue;
             }
-            const std::optional<Value_type> type = reroute_value_type(node);
+            const std::optional<Value_type> type = reroute_value_type(index);
             if (type.has_value() && !is_slot0(type.value())) {
                 node.bypassed = true;
                 continue;
@@ -1420,33 +1604,32 @@ private:
         }
     }
 
-    // The erhe source end of a connection's source, through bypassed reroutes.
-    [[nodiscard]] auto source_end(const Mm_node& from, const int port) -> Port_end
+    // The erhe source end of a connection's source, through bypassed reroutes. The reroutes of one chain share its
+    // producer, so they are bypassed alike (decide_reroutes()).
+    [[nodiscard]] auto source_end(const std::size_t from, const int port) -> Port_end
     {
-        const Mm_node* node = &from;
-        int node_port = port;
-        for (std::size_t steps = 0; steps <= m_mm_nodes.size(); ++steps) {
-            if ((node->kind != Mm_node_kind::reroute) || !node->bypassed) {
-                if (node->kind == Mm_node_kind::left_out) {
-                    return Port_end{.status = Port_status::left_out, .left_out_index = node->left_out_index};
-                }
-                return output_end(*node, node_port);
+        const Mm_node& node = m_mm_nodes[from];
+        if ((node.kind != Mm_node_kind::reroute) || !node.bypassed) {
+            if (node.kind == Mm_node_kind::left_out) {
+                return Port_end{.status = Port_status::left_out, .left_out_index = node.left_out_index};
             }
-            if (node_port != 0) {
-                return Port_end{};
-            }
-            const std::map<std::pair<std::string, int>, std::size_t>::const_iterator i = m_incoming.find(std::make_pair(node->name, 0));
-            if (i == m_incoming.end()) {
-                return Port_end{.status = Port_status::unlinked};
-            }
-            const Mm_node* producer = find_mm_node(m_connections[i->second].from);
-            if (producer == nullptr) {
-                return Port_end{.status = Port_status::unlinked};
-            }
-            node_port = m_connections[i->second].from_port;
-            node      = producer;
+            return output_end(node, port);
         }
-        return Port_end{.status = Port_status::unlinked};
+        if (port != 0) {
+            return Port_end{};
+        }
+        const Reroute_chain& chain = reroute_chain(from);
+        if (chain.nonzero_port) {
+            return Port_end{};
+        }
+        if (chain.end != Chain_end::node) {
+            return Port_end{.status = Port_status::unlinked};
+        }
+        const Mm_node& producer = m_mm_nodes[chain.node];
+        if (producer.kind == Mm_node_kind::left_out) {
+            return Port_end{.status = Port_status::left_out, .left_out_index = producer.left_out_index};
+        }
+        return output_end(producer, chain.port);
     }
 
     [[nodiscard]] auto sink_end(const Mm_node& node, const int port) const -> Port_end
@@ -1553,7 +1736,7 @@ private:
                 leave_out_link(connection, Material_maker_link_reason::dangling, fmt::format("'{}' ({}) has no input {}", to->name, to->mm_type, connection.to_port));
                 continue;
             }
-            const Port_end source = source_end(*from, connection.from_port);
+            const Port_end source = source_end(find_mm_node_index(connection.from).value(), connection.from_port);
             if (source.status == Port_status::left_out) {
                 report().left_out[source.left_out_index].lost_inputs.push_back(fmt::format("{}:{}", connection.to, connection.to_port));
                 continue;
@@ -1592,73 +1775,63 @@ private:
         drop_cycles();
     }
 
-    [[nodiscard]] auto is_acyclic(const std::vector<Pending_link>& links) const -> bool
+    // A pending link that is not written: a file connection, or an inserted node's own link.
+    void leave_out_pending(const Pending_link& link, const Material_maker_link_reason reason, std::string&& detail)
     {
-        const std::size_t count = m_out_nodes.size();
-        std::vector<std::size_t>              in_degree(count, 0);
-        std::vector<std::vector<std::size_t>> successors(count);
-        for (const Pending_link& link : links) {
-            successors[link.source_node].push_back(link.sink_node);
-            ++in_degree[link.sink_node];
-        }
-        std::vector<std::size_t> ready;
-        for (std::size_t i = 0; i < count; ++i) {
-            if (in_degree[i] == 0) {
-                ready.push_back(i);
-            }
-        }
-        std::size_t visited = 0;
-        while (!ready.empty()) {
-            const std::size_t node = ready.back();
-            ready.pop_back();
-            ++visited;
-            for (const std::size_t next : successors[node]) {
-                if (--in_degree[next] == 0) {
-                    ready.push_back(next);
-                }
-            }
-        }
-        return visited == count;
-    }
-
-    // Material Maker refuses cycles; a file that has one loses each link that closes it.
-    void drop_cycles()
-    {
-        if (is_acyclic(m_pending)) {
+        if (link.connection < m_connections.size()) {
+            leave_out_link(m_connections[link.connection], reason, std::move(detail));
             return;
         }
-        std::vector<std::vector<std::size_t>> successors(m_out_nodes.size());
-        std::vector<Pending_link> kept;
-        std::vector<std::size_t>  stack;
-        std::vector<bool>         seen(m_out_nodes.size(), false);
-        for (const Pending_link& link : m_pending) {
-            // Does the sink reach the source already?
-            std::fill(seen.begin(), seen.end(), false);
-            stack.assign(1, link.sink_node);
-            bool closes = false;
-            while (!stack.empty() && !closes) {
-                const std::size_t node = stack.back();
-                stack.pop_back();
-                if (node == link.source_node) {
-                    closes = true;
-                    break;
-                }
-                if (seen[node]) {
-                    continue;
-                }
-                seen[node] = true;
-                for (const std::size_t next : successors[node]) {
-                    stack.push_back(next);
-                }
-            }
-            if (closes) {
-                if (link.connection < m_connections.size()) {
-                    leave_out_link(m_connections[link.connection], Material_maker_link_reason::cycle, "the link closes a cycle");
-                }
+        const Mm_node& owner = m_mm_nodes[link.owner];
+        report().left_out_links.push_back(Material_maker_left_out_link{
+            .from = owner.name, .from_port = static_cast<int>(link.source_slot), .to = m_out_nodes[link.sink_node].type, .to_port = static_cast<int>(link.sink_slot),
+            .reason = reason, .detail = fmt::format("the link into the {} node inserted for {}: {}", m_out_nodes[link.sink_node].type, owner.name, detail)
+        });
+    }
+
+    // Material Maker refuses cycles; a file that has one loses each link a depth-first walk finds closing one.
+    void drop_cycles()
+    {
+        enum class Mark : unsigned char { unvisited, on_stack, done };
+        const std::size_t count = m_out_nodes.size();
+        std::vector<std::vector<std::size_t>> successors(count); // pending link indices by source node, in file order
+        for (std::size_t i = 0; i < m_pending.size(); ++i) {
+            successors[m_pending[i].source_node].push_back(i);
+        }
+        std::vector<Mark>        marks(count, Mark::unvisited);
+        std::vector<bool>        dropped(m_pending.size(), false);
+        std::vector<std::pair<std::size_t, std::size_t>> stack; // node, next successor
+        for (std::size_t root = 0; root < count; ++root) {
+            if (marks[root] != Mark::unvisited) {
                 continue;
             }
-            successors[link.source_node].push_back(link.sink_node);
-            kept.push_back(link);
+            marks[root] = Mark::on_stack;
+            stack.emplace_back(root, 0);
+            while (!stack.empty()) {
+                std::pair<std::size_t, std::size_t>& top = stack.back();
+                if (top.second == successors[top.first].size()) {
+                    marks[top.first] = Mark::done;
+                    stack.pop_back();
+                    continue;
+                }
+                const std::size_t link_index = successors[top.first][top.second++];
+                const std::size_t sink       = m_pending[link_index].sink_node;
+                if (marks[sink] == Mark::on_stack) {
+                    dropped[link_index] = true;
+                } else if (marks[sink] == Mark::unvisited) {
+                    marks[sink] = Mark::on_stack;
+                    stack.emplace_back(sink, 0); // top is not used after this
+                }
+            }
+        }
+        std::vector<Pending_link> kept;
+        kept.reserve(m_pending.size());
+        for (std::size_t i = 0; i < m_pending.size(); ++i) {
+            if (dropped[i]) {
+                leave_out_pending(m_pending[i], Material_maker_link_reason::cycle, "the link closes a cycle");
+                continue;
+            }
+            kept.push_back(m_pending[i]);
         }
         m_pending = std::move(kept);
     }
@@ -1683,12 +1856,10 @@ private:
         }
         const Node_descriptor* converter = (converter_type != nullptr) ? get_texture_node_descriptor(converter_type) : nullptr;
         if (converter == nullptr) {
-            if (link.connection < m_connections.size()) {
-                leave_out_link(
-                    m_connections[link.connection], Material_maker_link_reason::incompatible,
-                    fmt::format("{} output to {} input", erhe::texgen::value_type_name(source_type), erhe::texgen::value_type_name(sink_type))
-                );
-            }
+            leave_out_pending(
+                link, Material_maker_link_reason::incompatible,
+                fmt::format("{} output to {} input", erhe::texgen::value_type_name(source_type), erhe::texgen::value_type_name(sink_type))
+            );
             return;
         }
         const Out_node& source = m_out_nodes[link.source_node];
@@ -1746,15 +1917,20 @@ private:
     std::vector<Out_node>                                      m_out_nodes;
     std::vector<Pending_link>                                  m_pending;
     Embedded_descriptor_table                                  m_embedded;
+    std::vector<Reroute_chain>                                 m_chains;       // by Mm_node index, filled by reroute_chain()
+    std::vector<unsigned char>                                 m_chain_visits; // reroute_chain()'s Visit
+    std::vector<std::pair<std::size_t, bool>>                  m_chain_path;
 };
 
-// Godot's JSON accepts a comma before a closing bracket (S1); nlohmann does not.
-[[nodiscard]] auto strip_trailing_commas(const std::string_view text) -> std::string
+// Godot's JSON accepts a comma before a closing bracket (S1); nlohmann does not. nullopt: the text nests brackets
+// deeper than max_depth, refused before nlohmann builds the value.
+[[nodiscard]] auto strip_trailing_commas(const std::string_view text, const std::size_t max_depth) -> std::optional<std::string>
 {
     std::string result;
     result.reserve(text.size());
-    bool in_string = false;
-    bool escaped   = false;
+    bool        in_string = false;
+    bool        escaped   = false;
+    std::size_t depth     = 0;
     for (std::size_t i = 0; i < text.size(); ++i) {
         const char c = text[i];
         if (in_string) {
@@ -1770,6 +1946,12 @@ private:
         }
         if (c == '"') {
             in_string = true;
+        } else if ((c == '[') || (c == '{')) {
+            if (++depth > max_depth) {
+                return std::nullopt;
+            }
+        } else if ((c == ']') || (c == '}')) {
+            depth = (depth > 0) ? (depth - 1) : 0;
         } else if (c == ',') {
             std::size_t next = i + 1;
             while ((next < text.size()) && ((text[next] == ' ') || (text[next] == '\t') || (text[next] == '\n') || (text[next] == '\r'))) {
@@ -1794,7 +1976,13 @@ auto import_material_maker_graph(const nlohmann::json& ptex, const Material_make
 
 auto import_material_maker_graph_text(const std::string_view ptex_text, const Material_maker_import_options& options) -> Material_maker_import_result
 {
-    const nlohmann::json root = nlohmann::json::parse(strip_trailing_commas(ptex_text), nullptr, false);
+    const std::optional<std::string> text = strip_trailing_commas(ptex_text, c_max_json_depth);
+    if (!text.has_value()) {
+        Material_maker_import_result result;
+        result.error = fmt::format("the file nests JSON deeper than {} levels", c_max_json_depth);
+        return result;
+    }
+    const nlohmann::json root = nlohmann::json::parse(text.value(), nullptr, false);
     if (root.is_discarded()) {
         Material_maker_import_result result;
         result.error = "the file is not valid JSON";

@@ -239,4 +239,19 @@ TEST(Material_maker_import_structure, malformed_structure)
     EXPECT_EQ(deep_result.report.left_out[0].reason, Material_maker_left_out_reason::malformed);
 }
 
+TEST(Material_maker_import_structure, real_node_named_as_an_inline_graph)
+{
+    const Material_maker_import_result result = import_json(R"({"nodes": [
+        {"name": "G", "type": "graph", "nodes": [{"name": "u", "type": "uniform"}]},
+        {"name": "G", "type": "colorize"}
+    ]})");
+    ASSERT_TRUE(result.error.empty()) << result.error;
+    const Material_maker_left_out_node* duplicate = find_left_out(result.report, "G");
+    ASSERT_NE(duplicate, nullptr);
+    EXPECT_EQ(duplicate->reason, Material_maker_left_out_reason::malformed);
+    EXPECT_EQ(duplicate->mm_type, "colorize");
+    EXPECT_EQ(count_type(result.texture_graph, "uniform"), 1);
+}
+
 } // namespace editor
+

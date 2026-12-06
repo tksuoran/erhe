@@ -53,14 +53,12 @@ import json
 import os
 import re
 import shutil
-import signal
-import subprocess
 import sys
 import tempfile
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from erhe_mcp import McpClient  # noqa: E402
+import prepared_asset_verify  # noqa: E402
 from prepared_asset_verify import decode_png, distinct_colors  # noqa: E402
 
 REPO_ROOT    = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -86,85 +84,8 @@ def check(label, condition, detail=""):
     return bool(condition)
 
 
-class Editor:
-    """One headless editor launched in workdir; stopped by its own pid."""
-
-    def __init__(self, exe, workdir):
-        self.exe = exe if os.path.isabs(exe) else os.path.join(REPO_ROOT, exe)
-        if not os.path.isfile(self.exe):
-            raise RuntimeError(f"no editor at {self.exe}")
-        self.log_path = os.path.join(workdir, "logs", "log.txt")
-        os.makedirs(os.path.dirname(self.log_path), exist_ok=True)
-        open(self.log_path, "w").close()
-        env = dict(os.environ, ERHE_AI_DRIVER="1")
-        env.setdefault("ERHE_DETERMINISTIC_CLOCK", "1")
-        env.setdefault("ERHE_DEFAULT_LAYOUT", "1")
-        flags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
-        self.process = subprocess.Popen([self.exe], cwd=workdir, env=env, creationflags=flags,
-                                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        pattern = re.compile(r"MCP server: listening on 127\.0\.0\.1:(\d+) \(pid (\d+)")
-        deadline = time.monotonic() + 300.0
-        while time.monotonic() < deadline:
-            if self.process.poll() is not None:
-                raise RuntimeError(f"editor exited with {self.process.returncode} during startup; see {self.log_path}")
-            text = self.read_log()
-            ports = [int(m.group(1)) for m in pattern.finditer(text) if int(m.group(2)) == self.process.pid]
-            if ports and ("Main loop: completed frame 12" in text):
-                self.client = McpClient(ports[0])
-                return
-            # Before the MCP server answers, the log is the only report: wait on the process itself.
-            try:
-                self.process.wait(timeout=0.1)
-            except subprocess.TimeoutExpired:
-                pass
-        self.process.kill()
-        raise RuntimeError("editor did not become ready")
-
-    def read_log(self):
-        try:
-            with open(self.log_path, "r", encoding="utf-8", errors="replace") as handle:
-                return handle.read()
-        except OSError:
-            return ""
-
-    def call(self, tool, arguments=None, timeout_s=10.0):
-        return self.client.call(tool, arguments or {}, timeout_s)
-
-    def refusal(self, tool, arguments):
-        """The error text of a call that must fail; None when it succeeded."""
-        try:
-            self.call(tool, arguments)
-        except RuntimeError as error:
-            return str(error)
-        return None
-
-    def wait_frames(self, frames=1):
-        self.call("wait_frames", {"frames": frames})
-
-    def wait_idle(self, timeout=600.0):
-        """Returns once get_async_status reads settled in three consecutive frames."""
-        deadline = time.monotonic() + timeout
-        idle_count = 0
-        while time.monotonic() < deadline:
-            status = self.call("get_async_status")
-            settled = status.get("idle", False) and all(
-                status.get(field, 0) == 0 for field in ("pending_scene_commits", "queued_operations", "asset_loads")
-            )
-            idle_count = (idle_count + 1) if settled else 0
-            if idle_count >= 3:
-                return
-        raise RuntimeError("editor not idle")
-
-    def scene_names(self):
-        return [scene["name"] for scene in self.call("list_scenes")["scenes"]]
-
-    def wait_scene(self, name, timeout=600.0):
-        deadline = time.monotonic() + timeout
-        while time.monotonic() < deadline:
-            if name in self.scene_names():
-                self.wait_idle()
-                return
-        raise RuntimeError(f"no scene {name}; scenes {self.scene_names()}")
+class Editor(prepared_asset_verify.Editor):
+    """prepared_asset_verify's headless editor with the texture graph queries of these checks."""
 
     def new_scene(self):
         before = set(self.scene_names())
@@ -176,24 +97,6 @@ class Editor:
                 self.wait_idle()
                 return added[0]
         raise RuntimeError("create_scene: no new scene")
-
-    def close(self, scene):
-        self.call("close_scene", {"scene_name": scene})
-        deadline = time.monotonic() + 120.0
-        while scene in self.scene_names():
-            if time.monotonic() > deadline:
-                raise RuntimeError(f"scene {scene} did not close")
-        self.wait_idle()
-
-    def save(self, scene, path):
-        job = self.client.save("save_scene", {"scene_name": scene, "path": path})
-        if job.get("state") != "done":
-            raise RuntimeError(f"save_scene {path} failed: {json.dumps(job)[:400]}")
-
-    def load(self, path):
-        reply = self.call("load_scene", {"path": path})
-        self.wait_scene(reply["scene_name"])
-        return reply["scene_name"]
 
     def graph_textures(self, scene):
         return {g["name"]: g for g in self.call("get_graph_textures", {"scene_name": scene})["graph_textures"]}
@@ -216,15 +119,6 @@ class Editor:
         reply = self.call("texture_graph_import_material_maker", arguments, timeout_s=120.0)
         self.wait_idle()
         return reply
-
-    def stop(self):
-        if self.process.poll() is None:
-            self.process.send_signal(signal.SIGTERM)
-            try:
-                self.process.wait(120)
-            except subprocess.TimeoutExpired:
-                self.process.kill()
-                self.process.wait()
 
 
 def fixture(name):

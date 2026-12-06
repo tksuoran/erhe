@@ -58,7 +58,8 @@ public:
     std::string name;
     std::string mm_type;
     std::string erhe_type;
-    std::string reason; // the type map row's one line
+    std::string reason;    // the type map row's one line, or why the parameter's value is not imported
+    std::string parameter; // the Material Maker parameter whose value is not imported; empty: an approximate type map row
 };
 
 class Material_maker_left_out_link
@@ -91,7 +92,7 @@ public:
     std::size_t                                  node_count       {0}; // erhe nodes written, inserted ones included
     std::size_t                                  link_count       {0}; // erhe links written
 
-    [[nodiscard]] auto is_complete() const -> bool; // no node and no link left out
+    [[nodiscard]] auto is_complete() const -> bool; // no node, link or parameter value left out
     [[nodiscard]] auto to_json    () const -> nlohmann::json;
 };
 

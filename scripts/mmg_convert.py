@@ -28,12 +28,15 @@ commits, never a build step.
       "diff: <n> identical, <m> differ: <names>". Only line-end whitespace
       and comment lines are ignored. Exit code 0.
 
-  --type-map [--out <file>] | --type-map --check
+  --type-map [--out <file>] | --type-map --check [--material-maker <dir>]
       Writes the Material Maker type map (D2 of doc/plans/material_maker_import.md):
       src/editor/texture_graph/material_maker_type_map.cpp, one row per
       REPLACEMENTS and INNER_TYPES entry with its fidelity (exact or approximate)
-      and added parameter values. --check compares the committed file, exit code
-      1 when it differs. Needs no Material Maker checkout.
+      and added parameter values, and the erhe types ported from a .mmg of
+      another name, onto which the importer maps no node without a row. --check
+      compares the committed file, exit code 1 when it differs. Needs no
+      Material Maker checkout; with one, exit code 1 also when a .mmg named as
+      such an erhe type has no row.
 
   --group <name>[,<name>...] [--library-graph "<display name>"[,...]] [--stem <stem>] [--out <file>] [--dry-run]
       Converts a compound (.mmg of type "graph") to the library group asset
@@ -1200,6 +1203,12 @@ INNER_TYPES = {
     "japanese_glyphs": Inner_map("japanese_glyphs", fidelity="approximate", reason="the bevel is not multiplied by rad"),
     # roman_numerals3.mmg inserts number_map (slot 0) before bevel_map; its default 1.0 leaves the number as it was.
     "roman_numerals2": Inner_map("roman_numerals", inputs={0: 1}),
+    # roman_numerals.mmg: numbers up to 40 drawn from the origin; roman_numerals3.mmg adds M, D, C, the align a,
+    # and scales r, s and bevel by the glyph size. number_map is inserted before bevel_map as in roman_numerals2.
+    "roman_numerals": Inner_map("roman_numerals", inputs={0: 1}, fidelity="approximate",
+                                reason="other glyph shapes; radius, spacing and bevel scale with the glyph size, and the number is aligned by a"),
+    # seven_segment2.mmg inserts number_map (slot 0) before bevel_map, the same GLSL otherwise.
+    "seven_segment": Inner_map("seven_segment", inputs={0: 1}),
     # normal_blend.mmg: s1 (layer), s2 (base), a; normal_blend2.mmg at arity 1: b (base), l1 (layer), a1, the same normal_blend().
     "normal_blend": Inner_map("normal_blend2", inputs={0: 1, 1: 0, 2: 2}, parameters={"amount": "amount1"}),
     # bricks2.mmg is bricks3.mmg with rgba for fill outputs and the old pattern labels (the same indices).
@@ -1222,6 +1231,15 @@ INNER_TYPES = {
 # --- Type map (D2) ----------------------------------------------------------------
 
 TYPE_MAP_PATH = os.path.join(REPO_ROOT, "src", "editor", "texture_graph", "material_maker_type_map.cpp")
+
+
+def ported_types():
+    """[(erhe type, source .mmg)] sorted: the erhe node types ported from a .mmg of another name. The importer
+    leaves a Material Maker node of such a name out unless a type map row maps it (Group_converter.erhe_type_of())."""
+    ported = {name: mmg for name, mmg in Erhe_types(LIBRARY_DIR).source_mmg.items() if name != mmg}
+    for mmg, erhe in REPLACEMENTS.items():
+        ported.setdefault(erhe, mmg)
+    return sorted(ported.items())
 
 
 def type_map_rows():
@@ -1298,7 +1316,10 @@ def emit_type_map():
     ]
     for text in arrays:
         lines += [text, ""]
-    lines += ["// Sorted by mm_type.", "constexpr Material_maker_type_row k_rows[] = {"] + row_lines + ["};", "", "} // namespace", ""]
+    lines += ["// Sorted by mm_type.", "constexpr Material_maker_type_row k_rows[] = {"] + row_lines + ["};", ""]
+    lines += ["// Sorted by erhe_type.", "constexpr Material_maker_ported_type k_ported[] = {"]
+    lines += [f'    {{ .erhe_type = "{name}", .source_mmg = "{mmg}" }},' for name, mmg in ported_types()]
+    lines += ["};", "", "} // namespace", ""]
     lines += [
         "auto get_material_maker_type_rows() -> std::span<const Material_maker_type_row>",
         "{",
@@ -1315,13 +1336,38 @@ def emit_type_map():
         "    return ((row != end) && (row->mm_type == mm_type)) ? row : nullptr;",
         "}",
         "",
+        "auto find_material_maker_ported_type(const std::string_view erhe_type) -> const Material_maker_ported_type*",
+        "{",
+        "    const Material_maker_ported_type* end = std::end(k_ported);",
+        "    const Material_maker_ported_type* entry = std::lower_bound(",
+        "        std::begin(k_ported), end, erhe_type,",
+        "        [](const Material_maker_ported_type& candidate, const std::string_view type) { return candidate.erhe_type < type; }",
+        "    );",
+        "    return ((entry != end) && (entry->erhe_type == erhe_type)) ? entry : nullptr;",
+        "}",
+        "",
         "} // namespace editor",
         "",
     ]
     return "\n".join(lines)
 
 
-def run_type_map(out, check):
+def unmapped_ported_types(material_maker_dir):
+    """The erhe types ported from another .mmg whose own name is a Material Maker node without a type map row:
+    the importer leaves such a node out. Empty when every one has a row."""
+    rows = dict(type_map_rows())
+    nodes_dir = os.path.join(material_maker_dir, "addons", "material_maker", "nodes")
+    return [(name, mmg) for name, mmg in ported_types()
+            if (name not in rows) and os.path.isfile(os.path.join(nodes_dir, name + ".mmg"))]
+
+
+def run_type_map(out, check, material_maker_dir=""):
+    if material_maker_dir:
+        unmapped = unmapped_ported_types(material_maker_dir)
+        for name, mmg in unmapped:
+            print(f"type-map: {name}.mmg has no row, and erhe's {name} is ported from {mmg}.mmg; add an INNER_TYPES row")
+        if unmapped:
+            return 1
     text = emit_type_map()
     if check:
         committed = None
@@ -2109,7 +2155,7 @@ def split_names(text):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--material-maker", default="", help="Material Maker checkout (not needed by --type-map)")
+    parser.add_argument("--material-maker", default="", help="Material Maker checkout (--type-map: optional; given, every same-named .mmg of a node erhe ported from another .mmg must have a row)")
     parser.add_argument("--descriptor", default="", help="comma-separated node names")
     parser.add_argument("--includes", default="", help="comma-separated include names, or 'library'")
     parser.add_argument("--check", nargs="?", const="*", default="", help="comma-separated node names erhe has; with --type-map no value: compare the committed file")
@@ -2126,7 +2172,7 @@ def main():
     args = parser.parse_args()
 
     if args.type_map:
-        return run_type_map(args.out or TYPE_MAP_PATH, args.check == "*")
+        return run_type_map(args.out or TYPE_MAP_PATH, args.check == "*", args.material_maker)
     if args.check == "*":
         parser.error("--check needs node names (or --type-map)")
     if not args.material_maker:

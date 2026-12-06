@@ -146,17 +146,29 @@ auto import_material_maker_file(
         outcome.report.left_out.size(), outcome.report.left_out_links.size(),
         outcome.report.approximate.size(), outcome.report.notes.size()
     );
+    // The full report is in the reply and the window; the log gets its first entries.
+    constexpr std::size_t max_logged = 20;
+    std::size_t logged = 0;
+    const auto log_entry = [&logged](auto&& write) {
+        if (logged < max_logged) {
+            write();
+        }
+        ++logged;
+    };
     for (const Material_maker_left_out_node& node : outcome.report.left_out) {
-        log_graph_editor->info("Material Maker import: left out {} ({}): {} {}", node.name, node.mm_type, c_str(node.reason), node.detail);
+        log_entry([&] { log_graph_editor->info("Material Maker import: left out {} ({}): {} {}", node.name, node.mm_type, c_str(node.reason), node.detail); });
     }
     for (const Material_maker_left_out_link& link : outcome.report.left_out_links) {
-        log_graph_editor->info("Material Maker import: left out link {}:{} -> {}:{}: {} {}", link.from, link.from_port, link.to, link.to_port, c_str(link.reason), link.detail);
+        log_entry([&] { log_graph_editor->info("Material Maker import: left out link {}:{} -> {}:{}: {} {}", link.from, link.from_port, link.to, link.to_port, c_str(link.reason), link.detail); });
     }
     for (const Material_maker_approximate_node& node : outcome.report.approximate) {
-        log_graph_editor->info("Material Maker import: approximate {} ({} as {}): {}", node.name, node.mm_type, node.erhe_type, node.reason);
+        log_entry([&] { log_graph_editor->info("Material Maker import: approximate {} ({} as {}): {}", node.name, node.mm_type, node.erhe_type, node.reason); });
     }
     for (const Material_maker_note& note : outcome.report.notes) {
-        log_graph_editor->info("Material Maker import: note {}: {}", note.node.empty() ? std::string{"graph"} : note.node, note.text);
+        log_entry([&] { log_graph_editor->info("Material Maker import: note {}: {}", note.node.empty() ? std::string{"graph"} : note.node, note.text); });
+    }
+    if (logged > max_logged) {
+        log_graph_editor->info("Material Maker import: {} more report entries are in the Material Maker Import window and the MCP reply", logged - max_logged);
     }
 
     if (context.texture_graph_window != nullptr) {

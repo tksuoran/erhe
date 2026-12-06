@@ -144,6 +144,14 @@ inline auto has_note(const Material_maker_import_report& report, const std::stri
     });
 }
 
+// A parameter value the import did not take: an approximate entry naming the parameter.
+inline auto has_dropped(const Material_maker_import_report& report, const std::string& node, const std::string& parameter, const std::string& reason_part) -> bool
+{
+    return std::any_of(report.approximate.begin(), report.approximate.end(), [&](const Material_maker_approximate_node& entry) {
+        return (entry.name == node) && (entry.parameter == parameter) && (entry.reason.find(reason_part) != std::string::npos);
+    });
+}
+
 inline auto is_approximate(const Material_maker_import_report& report, const std::string& name) -> bool
 {
     return std::any_of(report.approximate.begin(), report.approximate.end(), [&name](const Material_maker_approximate_node& node) {

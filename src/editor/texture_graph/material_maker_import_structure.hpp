@@ -28,6 +28,7 @@ class Material_maker_flat_node
 public:
     std::string    name;
     nlohmann::json json;
+    std::string    malformed; // non-empty: the importer leaves the node out as malformed with this detail
 };
 
 class Material_maker_flat_graph
@@ -45,8 +46,11 @@ public:
 // gen_base.gd _deserialize(): the seed of a node's own JSON (seed_int / 2^32, seed, seed_value, else from its position).
 [[nodiscard]] auto material_maker_own_seed(const nlohmann::json& node) -> double;
 
-// A number under key, or fallback when object is not an object or the value is not a number.
+// A finite number under key, or fallback when object is not an object or the value is not a finite number.
 [[nodiscard]] auto material_maker_number(const nlohmann::json& object, const char* key, double fallback) -> double;
+
+// text cut to at most max_bytes on a UTF-8 code point boundary, with "..." when cut.
+[[nodiscard]] auto truncate_material_maker_text(std::string text, std::size_t max_bytes) -> std::string;
 
 // A string under key, or fallback.
 [[nodiscard]] auto material_maker_string(const nlohmann::json& object, const char* key, const char* fallback) -> std::string;

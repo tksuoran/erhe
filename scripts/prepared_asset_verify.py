@@ -194,14 +194,17 @@ def check(label, condition, detail=""):
 # --- Editor processes -----------------------------------------------------------
 
 class Editor:
-    """One headless editor launched by this script; stopped by its own pid."""
+    """One headless editor launched by this script in workdir (where it reads config/ and res/ and writes
+    logs/log.txt); stopped by its own pid. Other verify scripts launch theirs through it too."""
 
-    def __init__(self, exe):
+    def __init__(self, exe, workdir=REPO_ROOT):
         self.exe = exe if os.path.isabs(exe) else os.path.join(REPO_ROOT, exe)
         if not os.path.isfile(self.exe):
             raise RuntimeError(f"no editor at {self.exe}")
-        os.makedirs(os.path.dirname(LOG_PATH), exist_ok=True)
-        open(LOG_PATH, "w").close()
+        self.workdir  = workdir
+        self.log_path = os.path.join(workdir, "logs", "log.txt")
+        os.makedirs(os.path.dirname(self.log_path), exist_ok=True)
+        open(self.log_path, "w").close()
         env = dict(os.environ, ERHE_AI_DRIVER="1")
         # The deterministic clock (doc/testing.md "Verify scripts"): ImGui, animation and simulation
         # advance a fixed step per frame, so a run times the same on every machine.
@@ -209,15 +212,15 @@ class Editor:
         # The default dock layout, not the one a windowed session left in the per-user .ini.
         env.setdefault("ERHE_DEFAULT_LAYOUT", "1")
         flags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
-        self.process = subprocess.Popen([self.exe], cwd=REPO_ROOT, env=env, creationflags=flags,
+        self.process = subprocess.Popen([self.exe], cwd=workdir, env=env, creationflags=flags,
                                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         LAUNCHED.append(self)
         pattern = re.compile(r"MCP server: listening on 127\.0\.0\.1:(\d+) \(pid (\d+)")
         deadline = time.monotonic() + 300.0
         while time.monotonic() < deadline:
             if self.process.poll() is not None:
-                raise RuntimeError(f"editor exited with {self.process.returncode} during startup; see logs/log.txt")
-            text = read_log()
+                raise RuntimeError(f"editor exited with {self.process.returncode} during startup; see {self.log_path}")
+            text = self.read_log()
             ports = [int(m.group(1)) for m in pattern.finditer(text) if int(m.group(2)) == self.process.pid]
             if ports and ("Main loop: completed frame 12" in text):
                 self.client = McpClient(ports[0])
@@ -233,6 +236,9 @@ class Editor:
                 pass
         self.process.kill()
         raise RuntimeError("editor did not become ready")
+
+    def read_log(self):
+        return read_log(self.log_path)
 
     def call(self, tool, arguments=None, timeout_s=10.0):
         return self.client.call(tool, arguments or {}, timeout_s)
@@ -250,12 +256,12 @@ class Editor:
             except subprocess.TimeoutExpired:
                 self.process.kill()
                 self.process.wait()
-            scan_file_parse_reads(read_log())
+            scan_file_parse_reads(self.read_log())
 
     def kill(self):
         self.process.send_signal(signal.SIGKILL)
         self.process.wait()
-        scan_file_parse_reads(read_log())
+        scan_file_parse_reads(self.read_log())
 
     # Scenes
 
@@ -395,9 +401,9 @@ def check_no_file_parse_reads():
           FILE_PARSE_READS == [], "; ".join(FILE_PARSE_READS[:5]))
 
 
-def read_log():
+def read_log(path=LOG_PATH):
     try:
-        with open(LOG_PATH, "r", encoding="utf-8", errors="replace") as handle:
+        with open(path, "r", encoding="utf-8", errors="replace") as handle:
             return handle.read()
     except OSError:
         return ""

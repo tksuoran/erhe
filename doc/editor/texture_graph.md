@@ -1383,11 +1383,15 @@ state, and library groups arrive through
 `doc/plans/material_maker_import.md`.
 
 - A node maps through its type map row, else by identity onto the
-  descriptor or library group of the same name. Parameters convert by the
-  erhe parameter's kind; a `"$name"` value takes the remote's value. A
-  float or size is kept as Material Maker stored it, also outside erhe's
-  slider range; an enum value with no erhe counterpart keeps the default
-  and gets a note.
+  descriptor or library group of the same name, unless that erhe type is
+  ported from a `.mmg` of another name (the type map's ported list): such
+  a node is left out as `unported`. Parameters convert by the erhe
+  parameter's kind; a `"$name"` value takes the remote's value. A float or
+  size is kept as Material Maker stored it, also outside erhe's slider
+  range. A value the importer cannot take (an expression, an enum index
+  with no counterpart, a value of the wrong form or not finite) keeps
+  erhe's default and is listed as an approximate entry naming the
+  parameter; a key that is no parameter of the erhe type gets a note.
 - A `fill` link to or from an `f`, `rgb` or `rgba` pin gets `fill_to_rgba`
   or `rgba_to_fill`. Material Maker's buffer becomes erhe's buffer: the
   input pin follows the producer's type and the output is `rgba`. A
@@ -1416,12 +1420,18 @@ state, and library groups arrive through
   descriptors") named `mm_inline_<node name>`; nodes with identical shader
   models share one entry. A refused model is left out with reason
   `inline_shader` and the refusal as detail; inline material nodes stay
-  left out. A file with over 20000 nodes, or over 16 MiB, is refused. A
+  left out. A file with over 20000 nodes (inline graphs included), over
+  16 MiB, or JSON nested over 256 levels deep is refused. A
   channel whose program includes an inline node that fails to compile
   fails to export; channels without that node render.
-- The report lists left-out nodes (with the inputs they fed), left-out
-  links (cycle, duplicate input, dangling end, old output, incompatible
-  pins), the approximate type map rows used, and notes.
+- The report lists left-out nodes (with the inputs they fed; a node whose
+  name an earlier node or inline graph has is left out as `malformed`),
+  left-out links (cycle, duplicate input, dangling end, old output,
+  incompatible pins, an inserted node's own link included), the
+  approximate entries (type map rows used, parameter values not taken),
+  and notes. The import is complete when no node, link or parameter value
+  is left out. The editor log gets a summary line and the first 20
+  entries.
 
 ---
 

@@ -8,6 +8,8 @@
 #include <cstdint>
 #include <limits>
 #include <map>
+#include <optional>
+#include <set>
 #include <utility>
 
 namespace editor {
@@ -21,7 +23,23 @@ auto material_maker_number(const nlohmann::json& object, const char* key, const 
     if ((i == object.end()) || !i->is_number()) {
         return fallback;
     }
-    return i->get<double>();
+    const double value = i->get<double>();
+    return std::isfinite(value) ? value : fallback; // a value built through the JSON API may be infinite
+}
+
+auto truncate_material_maker_text(std::string text, const std::size_t max_bytes) -> std::string
+{
+    if (text.size() <= max_bytes) {
+        return text;
+    }
+    std::size_t end = (max_bytes > 3) ? (max_bytes - 3) : 0;
+    // Back up over UTF-8 continuation bytes so the cut lands on a code point boundary.
+    while ((end > 0) && ((static_cast<unsigned char>(text[end]) & 0xc0u) == 0x80u)) {
+        --end;
+    }
+    text.resize(end);
+    text += "...";
+    return text;
 }
 
 auto material_maker_string(const nlohmann::json& object, const char* key, const char* fallback) -> std::string
@@ -236,7 +254,12 @@ private:
                 m_nodes.emplace(full_name, level_node);
             }
             if (level_node.kind == Level_node_kind::real) {
-                m_result.nodes.push_back(Material_maker_flat_node{.name = full_name, .json = flat_json(level_index, node, full_name)});
+                // A later node of a taken name (an inline graph's too) is left out: links by that name reach the first.
+                m_result.nodes.push_back(Material_maker_flat_node{
+                    .name      = full_name,
+                    .json      = flat_json(level_index, node, full_name),
+                    .malformed = first ? std::string{} : std::string{"another node has the same name"}
+                });
             }
         }
         read_connections(level_index, graph);
@@ -338,7 +361,7 @@ private:
                 read_material_maker_port(json, "to_port",   connection.to_port);
             if (!valid) {
                 m_report.left_out_links.push_back(Material_maker_left_out_link{
-                    .reason = Material_maker_link_reason::malformed, .detail = fmt::format("connection {} in '{}'", json.dump().substr(0, 60), prefix)
+                    .reason = Material_maker_link_reason::malformed, .detail = fmt::format("connection {} in '{}'", truncate_material_maker_text(json.dump(), 60), prefix)
                 });
                 continue;
             }
@@ -355,45 +378,78 @@ private:
         return (i == m_incoming.end()) ? nullptr : &m_connections[i->second];
     }
 
-    // The flat producer of an output, through graph boundaries and portals.
-    [[nodiscard]] auto resolve(std::string name, int port) const -> Resolved
+    // One step from an output towards its flat producer; nullopt: the step continues at out_name, out_port.
+    [[nodiscard]] auto resolve_step(const std::string& name, const int port, std::string& out_name, int& out_port) const -> std::optional<Resolved>
     {
-        for (std::size_t steps = 0; steps <= m_nodes.size(); ++steps) {
-            const std::map<std::string, Level_node>::const_iterator i = m_nodes.find(name);
-            if (i == m_nodes.end()) {
-                return Resolved{.status = Resolved::Status::dangling, .detail = fmt::format("no node '{}'", name)};
-            }
-            const Level_node& node = i->second;
-            const Material_maker_connection* upstream = nullptr;
-            switch (node.kind) {
-                case Level_node_kind::real: {
-                    return Resolved{.status = Resolved::Status::node, .name = name, .port = port};
-                }
-                case Level_node_kind::graph: {
-                    upstream = incoming(name + "/gen_outputs", port);
-                    break;
-                }
-                case Level_node_kind::inputs: {
-                    const std::string& graph_name = m_levels[node.level].graph_name;
-                    upstream = graph_name.empty() ? nullptr : incoming(graph_name, port);
-                    break;
-                }
-                case Level_node_kind::portal_out: {
-                    const std::map<std::pair<std::size_t, std::string>, std::string>::const_iterator portal = m_portal_inputs.find(std::make_pair(node.level, node.link));
-                    upstream = ((port != 0) || (portal == m_portal_inputs.end())) ? nullptr : incoming(portal->second, 0);
-                    break;
-                }
-                default: {
-                    return Resolved{.status = Resolved::Status::dangling, .detail = fmt::format("'{}' has no outputs", name)};
-                }
-            }
-            if (upstream == nullptr) {
-                return Resolved{.status = Resolved::Status::unlinked}; // the consumer reads its default
-            }
-            name = upstream->from;
-            port = upstream->from_port;
+        const std::map<std::string, Level_node>::const_iterator i = m_nodes.find(name);
+        if (i == m_nodes.end()) {
+            return Resolved{.status = Resolved::Status::dangling, .detail = fmt::format("no node '{}'", name)};
         }
-        return Resolved{.status = Resolved::Status::dangling, .detail = "the link runs in a cycle through group boundaries"};
+        const Level_node& node = i->second;
+        const Material_maker_connection* upstream = nullptr;
+        switch (node.kind) {
+            case Level_node_kind::real: {
+                return Resolved{.status = Resolved::Status::node, .name = name, .port = port};
+            }
+            case Level_node_kind::graph: {
+                upstream = incoming(name + "/gen_outputs", port);
+                break;
+            }
+            case Level_node_kind::inputs: {
+                const std::string& graph_name = m_levels[node.level].graph_name;
+                upstream = graph_name.empty() ? nullptr : incoming(graph_name, port);
+                break;
+            }
+            case Level_node_kind::portal_out: {
+                const std::map<std::pair<std::size_t, std::string>, std::string>::const_iterator portal = m_portal_inputs.find(std::make_pair(node.level, node.link));
+                upstream = ((port != 0) || (portal == m_portal_inputs.end())) ? nullptr : incoming(portal->second, 0);
+                break;
+            }
+            default: {
+                return Resolved{.status = Resolved::Status::dangling, .detail = fmt::format("'{}' has no outputs", name)};
+            }
+        }
+        if (upstream == nullptr) {
+            return Resolved{.status = Resolved::Status::unlinked}; // the consumer reads its default
+        }
+        out_name = upstream->from;
+        out_port = upstream->from_port;
+        return std::nullopt;
+    }
+
+    // The flat producer of an output, through graph boundaries and portals. Each forwarding output is walked once
+    // over all calls: the result is kept for every output on the way.
+    [[nodiscard]] auto resolve(const std::string& name, const int port) -> Resolved
+    {
+        using Key = std::pair<std::string, int>;
+        std::vector<Key>& path = m_resolve_path;
+        path.clear();
+        Key key{name, port};
+        Resolved result;
+        for (;;) {
+            const std::map<Key, Resolved>::const_iterator known = m_resolved.find(key);
+            if (known != m_resolved.end()) {
+                result = known->second;
+                break;
+            }
+            if (!m_resolving.insert(key).second) {
+                result = Resolved{.status = Resolved::Status::dangling, .detail = "the link runs in a cycle through group boundaries"};
+                break;
+            }
+            path.push_back(key);
+            Key next;
+            const std::optional<Resolved> end = resolve_step(key.first, key.second, next.first, next.second);
+            if (end.has_value()) {
+                result = end.value();
+                break;
+            }
+            key = std::move(next);
+        }
+        for (const Key& on_path : path) {
+            m_resolving.erase(on_path);
+            m_resolved.emplace(on_path, result);
+        }
+        return result;
     }
 
     void link()
@@ -429,6 +485,9 @@ private:
     std::vector<Material_maker_connection>                        m_connections;
     std::map<std::pair<std::string, int>, std::size_t>            m_incoming;
     std::map<std::pair<std::size_t, std::string>, std::string>    m_portal_inputs;
+    std::map<std::pair<std::string, int>, Resolved>               m_resolved;
+    std::set<std::pair<std::string, int>>                         m_resolving;
+    std::vector<std::pair<std::string, int>>                      m_resolve_path;
 };
 
 } // namespace

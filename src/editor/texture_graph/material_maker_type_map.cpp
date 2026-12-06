@@ -165,6 +165,10 @@ constexpr Material_maker_added_value k_occlusion_added[] = {
     { .parameter = "param3", .value = 1.0 },
 };
 
+constexpr Material_maker_input_map k_roman_numerals_inputs[] = {
+    { .from = 0, .to = 1 },
+};
+
 constexpr Material_maker_input_map k_roman_numerals2_inputs[] = {
     { .from = 0, .to = 1 },
 };
@@ -190,6 +194,10 @@ constexpr Material_maker_input_map k_sdsmoothboolean_inputs[] = {
 constexpr Material_maker_parameter_rename k_sdsmoothboolean_parameters[] = {
     { .from = "k", .to = "k1" },
     { .from = "op", .to = "op1" },
+};
+
+constexpr Material_maker_input_map k_seven_segment_inputs[] = {
+    { .from = 0, .to = 1 },
 };
 
 constexpr Material_maker_added_value k_slope_blur_added[] = {
@@ -526,6 +534,14 @@ constexpr Material_maker_type_row k_rows[] = {
         .reason = "the blur is occlusion2's fast blur (radius 20) where the old node used a gaussian blur with sigma 50",
     },
     {
+        .mm_type = "roman_numerals",
+        .erhe_type = "roman_numerals",
+        .graph = Material_maker_graph::texture,
+        .inputs = k_roman_numerals_inputs,
+        .fidelity = Material_maker_fidelity::approximate,
+        .reason = "other glyph shapes; radius, spacing and bevel scale with the glyph size, and the number is aligned by a",
+    },
+    {
         .mm_type = "roman_numerals2",
         .erhe_type = "roman_numerals",
         .graph = Material_maker_graph::texture,
@@ -579,6 +595,13 @@ constexpr Material_maker_type_row k_rows[] = {
         .mm_type = "sdversica",
         .erhe_type = "sdvesica",
         .graph = Material_maker_graph::texture,
+        .fidelity = Material_maker_fidelity::exact,
+    },
+    {
+        .mm_type = "seven_segment",
+        .erhe_type = "seven_segment",
+        .graph = Material_maker_graph::texture,
+        .inputs = k_seven_segment_inputs,
         .fidelity = Material_maker_fidelity::exact,
     },
     {
@@ -670,6 +693,26 @@ constexpr Material_maker_type_row k_rows[] = {
     },
 };
 
+// Sorted by erhe_type.
+constexpr Material_maker_ported_type k_ported[] = {
+    { .erhe_type = "beehive", .source_mmg = "beehive2" },
+    { .erhe_type = "bezier_curve", .source_mmg = "curve" },
+    { .erhe_type = "blend", .source_mmg = "blend2" },
+    { .erhe_type = "bricks", .source_mmg = "bricks3" },
+    { .erhe_type = "fbm", .source_mmg = "fbm4" },
+    { .erhe_type = "japanese_glyphs", .source_mmg = "japanese_glyphs2" },
+    { .erhe_type = "kaleidoscope", .source_mmg = "kaleidoscope2" },
+    { .erhe_type = "noise", .source_mmg = "noise2" },
+    { .erhe_type = "normal_map", .source_mmg = "normal_map2" },
+    { .erhe_type = "roman_numerals", .source_mmg = "roman_numerals3" },
+    { .erhe_type = "scratches", .source_mmg = "scratches2" },
+    { .erhe_type = "seven_segment", .source_mmg = "seven_segment2" },
+    { .erhe_type = "transform", .source_mmg = "transform2" },
+    { .erhe_type = "voronoi", .source_mmg = "voronoi2" },
+    { .erhe_type = "wavelet_noise", .source_mmg = "wavelet_noise2" },
+    { .erhe_type = "weave", .source_mmg = "weave2" },
+};
+
 } // namespace
 
 auto get_material_maker_type_rows() -> std::span<const Material_maker_type_row>
@@ -685,6 +728,16 @@ auto find_material_maker_type_row(const std::string_view mm_type) -> const Mater
         [](const Material_maker_type_row& candidate, const std::string_view type) { return candidate.mm_type < type; }
     );
     return ((row != end) && (row->mm_type == mm_type)) ? row : nullptr;
+}
+
+auto find_material_maker_ported_type(const std::string_view erhe_type) -> const Material_maker_ported_type*
+{
+    const Material_maker_ported_type* end = std::end(k_ported);
+    const Material_maker_ported_type* entry = std::lower_bound(
+        std::begin(k_ported), end, erhe_type,
+        [](const Material_maker_ported_type& candidate, const std::string_view type) { return candidate.erhe_type < type; }
+    );
+    return ((entry != end) && (entry->erhe_type == erhe_type)) ? entry : nullptr;
 }
 
 } // namespace editor

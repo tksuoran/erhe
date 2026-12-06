@@ -113,10 +113,22 @@ public:
     std::string_view                                  reason        {}; // one line, empty when exact
 };
 
+// An erhe node type ported from a .mmg of another name (seven_segment from seven_segment2.mmg): a Material Maker
+// node of the erhe type's name is mapped only through a row.
+class Material_maker_ported_type
+{
+public:
+    std::string_view erhe_type {};
+    std::string_view source_mmg{};
+};
+
 // Every row, sorted by mm_type.
 [[nodiscard]] auto get_material_maker_type_rows() -> std::span<const Material_maker_type_row>;
 
 // The row of a Material Maker type, or nullptr when the importer has no map for it.
 [[nodiscard]] auto find_material_maker_type_row(std::string_view mm_type) -> const Material_maker_type_row*;
+
+// The entry of an erhe type ported from a .mmg of another name, or nullptr.
+[[nodiscard]] auto find_material_maker_ported_type(std::string_view erhe_type) -> const Material_maker_ported_type*;
 
 } // namespace editor
