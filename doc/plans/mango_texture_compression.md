@@ -276,19 +276,33 @@ window closes.
 
 ## State
 
-Next step: M4. M1 - M3 and R1 are done: the CMake stack is open
-upstream as t0rakka/mango#60 (#53), #61 (#54, stacked on #60) and #62
-(#55, stacked on #61), from fork branches `pr-53-cmake-options`,
-`pr-54-explicit-sources`, `pr-55-codec-target`, G-ci green on all
-three. The local branches of the same commits in the clone are
-`erhe-53-cmake-options`, `erhe-54-explicit-sources`,
-`erhe-55-codec-target`; `erhe-baseline` is `erhe-55-codec-target` plus
-the `tests/encode` commits (M0 tools, `fileset.py compare --union` and
-`moved`), which stay local. M4 branches from `erhe-55-codec-target`.
+Next step: M7. M1 - M6, R1 and R2 are done. Upstream squash-merged
+t0rakka/mango#60 (#53) and #61 (#54) into `main` (`c0cc1ea1`); open
+are #62 (#55), #63 (#56), #64 (#57), #65 (#58), stacked in that order
+on `main`, from fork branches `pr-55-codec-target`,
+`pr-56-vulkan-header`, `pr-57-adopt-vma`, `pr-58-submit-hook`, G-ci
+green. The clone's local branches `erhe-55-codec-target` ...
+`erhe-58-submit-hook` hold the same commits; `erhe-baseline` is
+`erhe-58-submit-hook` plus the local `tests/encode` commits (M0 tools,
+`fileset.py`, the volk, own VMA and `--hook` modes of the check). After
+an upstream merge, the remaining branches are rebased onto the new
+`upstream/main` and force-pushed (the user approved this for the PR
+branches on 2026-12-06).
 
-- The fork also holds the first pushes `erhe-53-cmake-options`,
-  `erhe-54-explicit-sources`, `erhe-55-codec-target`, which predate a fix
-  (replacing them would have needed a force push); they can be deleted.
+- The fork also holds stale first pushes `erhe-53-cmake-options`,
+  `erhe-54-explicit-sources`, `erhe-55-codec-target`; they can be
+  deleted.
+- Commits in the mango clone use the repo-local `user.email` of the
+  erhe clone; before it was set, the clone had none and git used a
+  host-derived address.
+- Vulkan options (#56 - #58): `MANGO_VULKAN_HEADER` (e.g. `<volk.h>`)
+  and `MANGO_VULKAN_TARGET` (e.g. `volk`), subproject builds only;
+  `MANGO_VMA_IMPLEMENTATION OFF` (static builds only) with
+  `Allocator(VmaAllocator, VkDevice)` adopting the application's
+  allocator, which compiles against VMA 3.3.0 (erhe's) and 3.4.0;
+  `TextureCompressorConfig::submit` takes the queue hook
+  (`VkResult(VkQueue, uint32_t, const VkSubmitInfo*, VkFence)`), which
+  must submit before it returns. Each encode submits 3 times.
 - Codec target: `mango-vulkan-codec`, option `MANGO_BUILD_VULKAN_CODEC`
   (default OFF; `MANGO_BUILD_VULKAN` turns it on). A consumer sets
   `MANGO_BUILD_VULKAN_CODEC ON` and links `mango-vulkan-codec`.
