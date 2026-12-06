@@ -141,10 +141,6 @@ waits for the user's HDR decisions.
 35. Analytic 3D SDF nodes in the geometry graph, with the raymarched
     preview: phases 1 - 8 built (8b is `doc/plans/geometry_graph/nanovdb_preview.md`);
     phase 9 (material ids) is future work (`doc/plans/geometry_graph/sdf3d.md` "Execution").
-36. Texture graph on KosmicKrisp: K6 (`precise` hash arithmetic, the
-    user's ruling of 2026-12-06; K7 is built), then D20 over all nodes on
-    every backend (`doc/editor/texture_graph.md`
-    "Known gaps").
 
 ## MoltenVK retirement
 

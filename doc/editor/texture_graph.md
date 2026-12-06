@@ -1504,11 +1504,11 @@ erhe node except those "Scope" leaves out and these:
 - Pin types: `palettize` takes and gives `rgba` where Material Maker's are
   `rgb`; `greyscale` takes `rgba`; `ensure_greyscale` and `ensure_rgba` are
   re-purposed as conversion bridges ("Pin types and conversions").
-- Seeded images on KosmicKrisp: the hash helpers (`rand`, `rand2`, `rand3`
-  of the common library) amplify a 1 ULP difference of their dot product,
-  which drivers contract into a multiply-add differently, so about 27
-  seeded nodes differ from Metal there. K6 makes the hash arithmetic
-  `precise` (`doc/plans/open_items.md` "Work order").
+- Two seeded nodes on KosmicKrisp: `skewed_bricks` (output 4) and
+  `clouds_noise2_tiler_3` (`n_scale` at a non-integer value) differ from
+  Metal beyond the check 5 tolerance. Their hash arguments come from a
+  division, `fract` or `mod` in the node code, which KosmicKrisp rounds
+  differently from Metal before the hash; the hash itself is `precise`.
 - In "Future work": `text`, `custom`, `pixels`, `pixels_smooth`, ports that
   grow (the generic nodes have arity 1), `autostop` and a library group's
   own seed.
