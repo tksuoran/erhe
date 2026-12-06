@@ -1432,6 +1432,21 @@ state, and library groups arrive through
   16 MiB, or JSON nested over 256 levels deep is refused. A
   channel whose program includes an inline node that fails to compile
   fails to export; channels without that node render.
+- 3D SDF nodes import into a Graph Mesh named `<name> SDF`, added with the
+  Graph Texture in one undo entry (not placed in the scene). The type map's
+  geometry rows (`GEOMETRY_TYPES` in `mmg_convert.py`) map `sdf3d_*` onto
+  `erhe::sdf` with the `.mmg` defaults and the deviations of the plan's S13
+  (boolean operand swap, revolution / extrusion axis, capsule radii, hash
+  rows approximate). `raymarching` becomes an `sdf_render` in the texture
+  graph (`flip_v` off) and an `sdf_function_output` of the same name in the
+  Graph Mesh. An `sdcircle`, `sdbox` or `sdngon` profile of a revolution or
+  extrusion is copied as `sdf2d_*`; another profile leaves the node out with
+  reason `profile`. Color values become ids: 0 stays 0, the first seven
+  other distinct values take 1 - 7 in ascending order, a further value
+  shares the nearest id and is reported, and `sdf_render`'s
+  `color_index_<id>` returns the original value. A geometry value outside
+  erhe's range is clamped and reported. `tex3d_*` nodes and inline shaders
+  with a 3D pin are left out with reason `3d`.
 - The report lists left-out nodes (with the inputs they fed; a node whose
   name an earlier node or inline graph has is left out as `malformed`),
   left-out links (cycle, duplicate input, dangling end, old output,

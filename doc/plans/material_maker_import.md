@@ -425,7 +425,6 @@ above (generated descriptor and table text is not counted).
 
 | Unit | Content | Size | Coder | Needs |
 |---|---|---|---|---|
-| B4 | D17 - D19 with R9: the geometry rows of the type map, the second graph in the importer and in the undo entry, `Material_maker_import_sdf.*`, the `sdf` group of the verify script | L | `opus` | B3, I4 |
 
 `sonnet` units are the ones this plan specifies down to the interface;
 when one stops on something the plan did not foresee, the orchestrator
@@ -438,7 +437,6 @@ Lanes (main clone and one worker worktree; at most two coders at once):
 
 | Step | Lane A | Lane B |
 |---|---|---|
-| 9 | B4 | - |
 
 The files of two units in one step do not overlap: N1 and N2 have their
 stem files, library assets and reference statistics; I1, M1 and M2 have
