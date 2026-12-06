@@ -1,5 +1,6 @@
 #include "texture_graph/nodes/texture_descriptor_node.hpp"
 #include "texture_graph/embedded_descriptor.hpp"
+#include "texture_graph/nodes/texture_node_descriptors.hpp"
 #include "texture_graph/texture_graph_properties.hpp"
 #include "texture_graph/texture_payload.hpp"
 #include "texture_graph/texture_graph_widgets.hpp"
@@ -8,7 +9,9 @@
 #include "editor_log.hpp"
 
 #include "erhe_texgen/node_descriptor.hpp"
+#include "erhe_verify/verify.hpp"
 
+#include <fmt/format.h>
 #include <imgui/imgui.h>
 #include <nlohmann/json.hpp>
 
@@ -143,13 +146,24 @@ auto texture_graph_next_reseed_value(const std::size_t node_id) -> float
 
 Texture_descriptor_node::Texture_descriptor_node(const erhe::texgen::Node_descriptor& descriptor)
     : Texture_graph_node{descriptor.label.c_str()}
-    , m_descriptor      {descriptor}
+    , m_generic_info    {get_texture_node_generic_info(descriptor.name)}
+    , m_descriptor      {&descriptor}
 {
+    if (m_generic_info != nullptr) {
+        m_generic_layout = m_generic_info->layout;
+        m_max_arity      = m_generic_info->get_max_arity();
+    }
     build_pins_from_descriptor(descriptor);
+    init_parameter_values();
+}
 
+void Texture_descriptor_node::init_parameter_values()
+{
+    const erhe::texgen::Node_descriptor& descriptor = *m_descriptor;
     // Initialize the live parameter values from the descriptor defaults. The
     // field of Parameter_value that matters is the one matching the parameter
     // kind; the others stay at their harmless zero defaults.
+    m_parameter_values.clear();
     m_parameter_values.resize(descriptor.parameters.size());
     for (std::size_t i = 0, end = descriptor.parameters.size(); i < end; ++i) {
         const erhe::texgen::Parameter_descriptor& parameter = descriptor.parameters[i];
@@ -195,6 +209,54 @@ Texture_descriptor_node::Texture_descriptor_node(const std::shared_ptr<const Emb
     : Texture_descriptor_node{embedded->descriptor}
 {
     m_embedded = embedded;
+    // A registered type of the same name says nothing about the graph's own descriptor.
+    m_generic_info   = nullptr;
+    m_generic_layout = erhe::texgen::Generic_layout{};
+    m_max_arity      = 1;
+    if (embedded->generic_template.has_value()) {
+        m_generic_layout = erhe::texgen::get_generic_layout(embedded->generic_template.value());
+        m_max_arity      = texture_node_max_arity(embedded->generic_template.value());
+    }
+}
+
+auto Texture_descriptor_node::get_arity() const -> std::size_t
+{
+    return m_arity;
+}
+
+auto Texture_descriptor_node::get_max_arity() const -> std::size_t
+{
+    return m_max_arity;
+}
+
+auto Texture_descriptor_node::get_generic_layout() const -> const erhe::texgen::Generic_layout&
+{
+    return m_generic_layout;
+}
+
+void Texture_descriptor_node::set_arity(const std::size_t arity)
+{
+    ERHE_VERIFY((arity >= 1) && (arity <= m_max_arity));
+    if (arity == m_arity) {
+        return;
+    }
+    nlohmann::json values = nlohmann::json::object();
+    write_parameters(values);
+    if (m_embedded) {
+        m_embedded_expansion = (arity == 1)
+            ? std::shared_ptr<const erhe::texgen::Node_descriptor>{}
+            : std::make_shared<const erhe::texgen::Node_descriptor>(erhe::texgen::expand_generic(m_embedded->generic_template.value(), arity));
+        m_descriptor = m_embedded_expansion ? m_embedded_expansion.get() : &m_embedded->descriptor;
+    } else {
+        ERHE_VERIFY(m_generic_info != nullptr);
+        m_descriptor = (arity == 1) ? get_texture_node_descriptor(m_descriptor->name) : &m_generic_info->above_arity_1[arity - 2];
+    }
+    m_arity = arity;
+    clear_pins();
+    build_pins_from_descriptor(*m_descriptor);
+    init_parameter_values();
+    values.erase("arity");
+    read_parameters(values); // the parameters both arities have keep their values; marks the node dirty
 }
 
 auto Texture_descriptor_node::get_embedded_descriptor() const -> const std::shared_ptr<const Embedded_descriptor>&
@@ -209,12 +271,12 @@ void Texture_descriptor_node::evaluate(Texture_graph&)
     // their producer, so downstream nodes and (Step 3) sinks can walk upstream
     // via the payload references with correct types.
     pull_inputs();
-    update_sampler_input_error(m_descriptor);
-    for (std::size_t i = 0, end = m_descriptor.outputs.size(); i < end; ++i) {
+    update_sampler_input_error(*m_descriptor);
+    for (std::size_t i = 0, end = m_descriptor->outputs.size(); i < end; ++i) {
         Texture_payload payload{};
         payload.source_node  = this;
         payload.output_index = i;
-        payload.value_type   = m_descriptor.outputs[i].type;
+        payload.value_type   = m_descriptor->outputs[i].type;
         set_output(i, payload);
     }
 }
@@ -318,15 +380,15 @@ auto texture_parameter_widget(
 
 void Texture_descriptor_node::imgui()
 {
-    for (std::size_t i = 0, end = m_descriptor.parameters.size(); i < end; ++i) {
+    for (std::size_t i = 0, end = m_descriptor->parameters.size(); i < end; ++i) {
         ImGui::PushID(static_cast<int>(i));
-        if (texture_parameter_widget(m_descriptor.parameters[i], m_parameter_values[i], content_scale())) {
+        if (texture_parameter_widget(m_descriptor->parameters[i], m_parameter_values[i], content_scale())) {
             mark_dirty();
         }
         ImGui::PopID();
     }
 
-    if (m_descriptor.uses_seed()) {
+    if (m_descriptor->uses_seed()) {
         ImGui::TextUnformatted("Seed");
         ImGui::SetNextItemWidth(140.0f * content_scale());
         if (ImGui::DragFloat("##seed", &m_seed, 1.0f)) {
@@ -344,10 +406,10 @@ void Texture_descriptor_node::imgui()
 
 auto Texture_descriptor_node::has_unregistered_parameters() const -> bool
 {
-    if (m_embedded && (!m_descriptor.parameters.empty() || m_descriptor.uses_seed())) {
+    if (m_embedded && (!m_descriptor->parameters.empty() || m_descriptor->uses_seed())) {
         return true;
     }
-    for (const erhe::texgen::Parameter_descriptor& parameter : m_descriptor.parameters) {
+    for (const erhe::texgen::Parameter_descriptor& parameter : m_descriptor->parameters) {
         if (!texture_parameter_has_property(parameter.kind)) {
             return true;
         }
@@ -362,18 +424,18 @@ void Texture_descriptor_node::unregistered_parameters_imgui(App_context& context
         m_committed_parameters = dump_parameters();
     }
     // Properties are registered at startup only, so an embedded descriptor's parameters are all drawn here.
-    for (std::size_t i = 0, end = m_descriptor.parameters.size(); i < end; ++i) {
-        if (!m_embedded && texture_parameter_has_property(m_descriptor.parameters[i].kind)) {
+    for (std::size_t i = 0, end = m_descriptor->parameters.size(); i < end; ++i) {
+        if (!m_embedded && texture_parameter_has_property(m_descriptor->parameters[i].kind)) {
             continue;
         }
         ImGui::PushID(static_cast<int>(i));
-        if (texture_parameter_widget(m_descriptor.parameters[i], m_parameter_values[i], 1.0f)) {
+        if (texture_parameter_widget(m_descriptor->parameters[i], m_parameter_values[i], 1.0f)) {
             mark_dirty();
             m_parameter_edit_in_progress = true;
         }
         ImGui::PopID();
     }
-    if (m_embedded && m_descriptor.uses_seed()) {
+    if (m_embedded && m_descriptor->uses_seed()) {
         if (ImGui::DragFloat("Seed", &m_seed, 1.0f)) {
             mark_dirty();
             m_parameter_edit_in_progress = true;
@@ -384,12 +446,12 @@ void Texture_descriptor_node::unregistered_parameters_imgui(App_context& context
 
 auto Texture_descriptor_node::descriptor() const -> const erhe::texgen::Node_descriptor*
 {
-    return &m_descriptor;
+    return m_descriptor;
 }
 
 auto Texture_descriptor_node::get_property_owner_type() const -> erhe::property::Owner_type
 {
-    return texture_descriptor_owner_type(&m_descriptor);
+    return texture_descriptor_owner_type(m_descriptor);
 }
 
 auto Texture_descriptor_node::parameter_value(const std::size_t index) -> erhe::texgen::Parameter_value&
@@ -404,12 +466,16 @@ auto Texture_descriptor_node::parameter_value(const std::size_t index) const -> 
 
 auto Texture_descriptor_node::is_seeded() const -> bool
 {
-    return m_descriptor.uses_seed();
+    return m_descriptor->uses_seed();
 }
 
 auto Texture_descriptor_node::refuse_parameters(const nlohmann::json& in) const -> std::string
 {
-    for (const erhe::texgen::Parameter_descriptor& parameter : m_descriptor.parameters) {
+    // An arity change rebuilds the pins, so it is its own operation that handles the links.
+    if (in.contains("arity") && (!in["arity"].is_number_integer() || (in["arity"].get<std::int64_t>() != static_cast<std::int64_t>(m_arity)))) {
+        return fmt::format("'arity' changes through texture_graph_set_arity, not as a parameter (the node's arity is {})", m_arity);
+    }
+    for (const erhe::texgen::Parameter_descriptor& parameter : m_descriptor->parameters) {
         if (!in.contains(parameter.name)) {
             continue;
         }
@@ -423,8 +489,8 @@ auto Texture_descriptor_node::refuse_parameters(const nlohmann::json& in) const 
 
 void Texture_descriptor_node::configure(erhe::texgen::Compose_node& compose_node) const
 {
-    for (std::size_t i = 0, end = m_descriptor.parameters.size(); i < end; ++i) {
-        const erhe::texgen::Parameter_descriptor& parameter = m_descriptor.parameters[i];
+    for (std::size_t i = 0, end = m_descriptor->parameters.size(); i < end; ++i) {
+        const erhe::texgen::Parameter_descriptor& parameter = m_descriptor->parameters[i];
         const erhe::texgen::Parameter_value&      value     = m_parameter_values[i];
         switch (parameter.kind) {
             case erhe::texgen::Parameter_kind::float_parameter: compose_node.set_float        (parameter.name, value.float_value);   break;
@@ -440,15 +506,18 @@ void Texture_descriptor_node::configure(erhe::texgen::Compose_node& compose_node
             default: break;
         }
     }
-    if (m_descriptor.uses_seed()) {
+    if (m_descriptor->uses_seed()) {
         compose_node.set_seed(m_seed);
     }
 }
 
 void Texture_descriptor_node::write_parameters(nlohmann::json& out) const
 {
-    for (std::size_t i = 0, end = m_descriptor.parameters.size(); i < end; ++i) {
-        const erhe::texgen::Parameter_descriptor& parameter = m_descriptor.parameters[i];
+    if (m_arity != 1) {
+        out["arity"] = m_arity; // absent means 1, so a graph without a generic node above arity 1 is written as before
+    }
+    for (std::size_t i = 0, end = m_descriptor->parameters.size(); i < end; ++i) {
+        const erhe::texgen::Parameter_descriptor& parameter = m_descriptor->parameters[i];
         const erhe::texgen::Parameter_value&      value     = m_parameter_values[i];
         const std::string&                        name      = parameter.name;
         switch (parameter.kind) {
@@ -490,15 +559,26 @@ void Texture_descriptor_node::write_parameters(nlohmann::json& out) const
             default: break;
         }
     }
-    if (m_descriptor.uses_seed()) {
+    if (m_descriptor->uses_seed()) {
         out["seed"] = m_seed;
     }
 }
 
 void Texture_descriptor_node::read_parameters(const nlohmann::json& in)
 {
-    for (std::size_t i = 0, end = m_descriptor.parameters.size(); i < end; ++i) {
-        const erhe::texgen::Parameter_descriptor& parameter = m_descriptor.parameters[i];
+    // A graph load or a paste applies the arity before the node has links; set_arity() verifies that.
+    if (in.contains("arity")) {
+        const nlohmann::json& arity = in["arity"];
+        // A USD file carries it as a signed int.
+        const std::int64_t value = arity.is_number_integer() ? arity.get<std::int64_t>() : std::int64_t{0};
+        if ((value >= 1) && (value <= static_cast<std::int64_t>(m_max_arity))) {
+            set_arity(static_cast<std::size_t>(value));
+        } else {
+            log_graph_editor->warn("Texture graph: node '{}' arity {} ignored: the type takes 1 to {}", get_name(), arity.dump(), m_max_arity);
+        }
+    }
+    for (std::size_t i = 0, end = m_descriptor->parameters.size(); i < end; ++i) {
+        const erhe::texgen::Parameter_descriptor& parameter = m_descriptor->parameters[i];
         erhe::texgen::Parameter_value&            value     = m_parameter_values[i];
         const std::string&                        name      = parameter.name;
 
@@ -621,7 +701,7 @@ void Texture_descriptor_node::read_parameters(const nlohmann::json& in)
             default: break;
         }
     }
-    if (m_descriptor.uses_seed() && in.contains("seed")) {
+    if (m_descriptor->uses_seed() && in.contains("seed")) {
         m_seed = in["seed"].get<float>();
     }
     mark_dirty();

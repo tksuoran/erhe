@@ -210,6 +210,35 @@ Port of Material Maker's seed variation (`gen_shader.gd`
   function call are rewritten too; a definition's parameter list is matched
   without parentheses, across lines.
 
+## Ports that grow
+
+Port of Material Maker's generic nodes (`gen_shader.gd` `is_generic`,
+`get_generic_range`, `expand_generic`, `expand_generic_code`). A descriptor
+is a template when an input or parameter name holds `#`
+(`Node_descriptor::is_generic()`); a node uses its expansion at an arity
+from 1 to `max_generic_arity` (16).
+- `get_generic_layout()` finds, per list, the run of items that repeats:
+  inputs and parameters by `#` in the name, outputs by `#` in the
+  expression. A list with two such runs has none (Material Maker's
+  "incorrect generic inputs").
+- `expand_generic(template, arity)` repeats each run `arity` times with `#`
+  replaced by the index 1, 2, ... in the name (and the label) of an input or
+  parameter and in the expression of an output; the items after a run follow
+  it. In `code` and `instance`, `#count` becomes the arity and each
+  `#for` ... `#end` block repeats with `#` as the index (a block without
+  `#end` runs to the end); text outside the blocks is kept. `global`, input
+  default expressions and enum code are not expanded. A repeated parameter
+  takes the template's default at every index.
+- `expand_generic_code(code, arity)` is the code rule alone;
+  `Generic_range::map_slot(slot, from_arity, to_arity)` is the slot an
+  item of one expansion has in another, or none when the item is a repeat
+  the smaller arity drops.
+- Deviations from Material Maker: a parameter at index 2 and above takes
+  the template's default, which a port writes from the instance value of
+  index 1 (Material Maker gives it the `shader_model` default); a repeated
+  parameter's label takes the index (Material Maker numbers the
+  `shortdesc`, which a port's label falls back to, and not the `label`).
+
 ## Composition model
 - Every node output is evaluated into a local
   `o{id}_{output_index}_{variant}_{typekey}` declared in the inline code;

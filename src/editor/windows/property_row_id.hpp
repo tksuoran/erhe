@@ -462,6 +462,7 @@ enum class Property_row_id : uint32_t
     graph_continuity,
     graph_bias,
     graph_mid_points,
+    graph_arity,
 
     // grid
     grid_grid,

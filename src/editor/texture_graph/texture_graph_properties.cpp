@@ -170,7 +170,11 @@ void register_texture_graph_properties()
         return;
     }
     registration_state.registered = true;
-    for (const erhe::texgen::Node_descriptor* descriptor : all_texture_node_descriptors()) {
+    // A generic descriptor has an owner type per arity: its parameter list follows the arity.
+    std::vector<const erhe::texgen::Node_descriptor*> descriptors = all_texture_node_descriptors();
+    const std::vector<const erhe::texgen::Node_descriptor*>& above_arity_1 = all_texture_node_descriptors_above_arity_1();
+    descriptors.insert(descriptors.end(), above_arity_1.begin(), above_arity_1.end());
+    for (const erhe::texgen::Node_descriptor* descriptor : descriptors) {
         const erhe::property::Owner_type owner = erhe::property::allocate_owner_type(Texture_descriptor_node::property_owner_type(), descriptor->name);
         registration_state.owner_types.emplace(descriptor, owner);
         for (std::size_t i = 0, end = descriptor->parameters.size(); i < end; ++i) {

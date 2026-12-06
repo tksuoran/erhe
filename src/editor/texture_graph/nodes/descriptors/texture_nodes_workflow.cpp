@@ -69,51 +69,51 @@ auto build_mwf_mix() -> Node_descriptor
     d.name     = "mwf_mix";
     d.label    = "Mix";
     d.category = "Workflow";
-    add_input(d, "h1", Value_type::grayscale, "0.0");
-    add_input(d, "c1", Value_type::rgb, "vec3(0.0)", true);
-    add_input(d, "orm1", Value_type::rgb, "vec3(0.0)", true);
-    add_input(d, "em1", Value_type::rgb, "vec3(0.0)", true);
-    add_input(d, "nm1", Value_type::rgb, "vec3(0.5, 0.5, 1.0)", true);
+    add_input(d, "h#", Value_type::grayscale, "0.0");
+    add_input(d, "c#", Value_type::rgb, "vec3(0.0)", true);
+    add_input(d, "orm#", Value_type::rgb, "vec3(0.0)", true);
+    add_input(d, "em#", Value_type::rgb, "vec3(0.0)", true);
+    add_input(d, "nm#", Value_type::rgb, "vec3(0.5, 0.5, 1.0)", true);
     d.instance =
         "vec3 mix_c_$name(vec2 uv, int i) {\n"
-        "\n"
-        "\tif (i == 1) {\n"
-        "\t\treturn $c1(uv);\n"
+        "#for\n"
+        "\tif (i == #) {\n"
+        "\t\treturn $c#(uv);\n"
         "\t} else\n"
-        "\n"
+        "#end\n"
         "\t{\n"
         "\t\treturn vec3(0.0);\n"
         "\t}\n"
         "}\n"
         "\n"
         "vec3 mix_orm_$name(vec2 uv, int i) {\n"
-        "\n"
-        "\tif (i == 1) {\n"
-        "\t\treturn $orm1(uv);\n"
+        "#for\n"
+        "\tif (i == #) {\n"
+        "\t\treturn $orm#(uv);\n"
         "\t} else\n"
-        "\n"
+        "#end\n"
         "\t{\n"
         "\t\treturn vec3(0.0);\n"
         "\t}\n"
         "}\n"
         "\n"
         "vec3 mix_em_$name(vec2 uv, int i) {\n"
-        "\n"
-        "\tif (i == 1) {\n"
-        "\t\treturn $em1(uv);\n"
+        "#for\n"
+        "\tif (i == #) {\n"
+        "\t\treturn $em#(uv);\n"
         "\t} else\n"
-        "\n"
+        "#end\n"
         "\t{\n"
         "\t\treturn vec3(0.0);\n"
         "\t}\n"
         "}\n"
         "\n"
         "vec3 mix_nm_$name(vec2 uv, int i) {\n"
-        "\n"
-        "\tif (i == 1) {\n"
-        "\t\treturn $nm1(uv);\n"
+        "#for\n"
+        "\tif (i == #) {\n"
+        "\t\treturn $nm#(uv);\n"
         "\t} else\n"
-        "\n"
+        "#end\n"
         "\t{\n"
         "\t\treturn vec3(0.5, 0.5, 1.0);\n"
         "\t}\n"
@@ -123,12 +123,13 @@ auto build_mwf_mix() -> Node_descriptor
     d.code =
         "float $(name_uv)_h = 0.0;\n"
         "int $(name_uv)_i = 0;\n"
-        "\n"
-        "float $(name_uv)_h1 = $h1($uv);\n"
-        "if ($(name_uv)_h1 > $(name_uv)_h) {\n"
-        "\t$(name_uv)_h = $(name_uv)_h1;\n"
-        "\t$(name_uv)_i = 1;\n"
-        "}\n";
+        "#for\n"
+        "float $(name_uv)_h# = $h#($uv);\n"
+        "if ($(name_uv)_h# > $(name_uv)_h) {\n"
+        "\t$(name_uv)_h = $(name_uv)_h#;\n"
+        "\t$(name_uv)_i = #;\n"
+        "}\n"
+        "#end";
     add_output(d, Value_type::grayscale, "$(name_uv)_h"); // Height
     add_output(d, Value_type::rgb, "mix_c_$name($uv, $(name_uv)_i)"); // Albedo
     add_output(d, Value_type::rgb, "mix_orm_$name($uv, $(name_uv)_i)"); // ORM
@@ -174,14 +175,15 @@ auto build_mwf_mix_maps() -> Node_descriptor
     d.name     = "mwf_mix_maps";
     d.label    = "Mix Maps";
     d.category = "Workflow";
-    add_input(d, "in1", Value_type::rgb, "vec3(0.0)");
+    add_input(d, "in#", Value_type::rgb, "vec3(0.0)");
     d.code =
         "vec3 $(name_uv)_out = vec3(-1.0);\n"
-        "\n"
-        "vec3 $(name_uv)_in1 = $in1($uv);\n"
-        "if ($(name_uv)_in1.x > $(name_uv)_out.x) {\n"
-        "\t$(name_uv)_out = $(name_uv)_in1;\n"
-        "}\n";
+        "#for\n"
+        "vec3 $(name_uv)_in# = $in#($uv);\n"
+        "if ($(name_uv)_in#.x > $(name_uv)_out.x) {\n"
+        "\t$(name_uv)_out = $(name_uv)_in#;\n"
+        "}\n"
+        "#end";
     add_output(d, Value_type::rgb, "$(name_uv)_out"); // Output
     return d;
 }

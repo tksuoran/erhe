@@ -2,6 +2,7 @@ set(_target "editor_texture_graph_tests")
 add_executable(${_target}
     main.cpp
     test_embedded_descriptor.cpp
+    test_generic_arity.cpp
     test_material_maker_placeholder.cpp
     test_material_maker_import.cpp
     test_material_maker_import_sdf.cpp
@@ -50,6 +51,7 @@ target_include_directories(${_target} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../..)
 
 target_link_libraries(${_target}
     PRIVATE
+        erhe::graph
         erhe::hash
         erhe::sdf
         erhe::texgen

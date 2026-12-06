@@ -1,5 +1,6 @@
 #include "graph/node_properties.hpp"
 #include "editor_item_bits.hpp"
+#include "editor_log.hpp"
 #include "graph/shader_graph_node.hpp"
 
 #include "app_context.hpp"
@@ -10,6 +11,7 @@
 #include "items.hpp"
 #include "scene/scene_root.hpp"
 #include "texture_graph/texture_graph_window.hpp"
+#include "texture_graph/nodes/texture_descriptor_node.hpp"
 #include "tools/selection_tool.hpp"
 #include "windows/editor_windows.hpp"
 
@@ -338,6 +340,29 @@ void Node_properties_window::graph_editor_node_properties(Graph_editor_window_ba
             ImGui::EndCombo();
         }
     });
+    // Ports that grow (doc/editor/texture_graph.md): the change is an undoable operation, run out of the ImGui iteration.
+    Texture_graph_window* texture_window = dynamic_cast<Texture_graph_window*>(&window);
+    const std::shared_ptr<Texture_descriptor_node> descriptor_node = std::dynamic_pointer_cast<Texture_descriptor_node>(node);
+    if ((texture_window != nullptr) && descriptor_node && (descriptor_node->get_max_arity() > 1)) {
+        m_property_editor.add_entry(Property_row_id::graph_arity, "Arity", [this, texture_window, descriptor_node]() {
+            int arity = static_cast<int>(descriptor_node->get_arity());
+            const int max_arity = static_cast<int>(descriptor_node->get_max_arity());
+            if (ImGui::InputInt("##arity", &arity, 1, 1, ImGuiInputTextFlags_EnterReturnsTrue)) {
+                arity = std::clamp(arity, 1, max_arity);
+                if (static_cast<std::size_t>(arity) != descriptor_node->get_arity()) {
+                    m_context.imgui_windows->queue([texture_window, descriptor_node, arity]() {
+                        std::string refusal;
+                        if (texture_window->set_node_arity(descriptor_node, static_cast<std::size_t>(arity), refusal) == Operation_outcome::refused) {
+                            log_graph_editor->warn("Texture graph: arity of '{}' not changed: {}", descriptor_node->get_name(), refusal);
+                        }
+                    });
+                }
+            }
+            if (ImGui::IsItemHovered()) {
+                ImGui::SetTooltip("Repeats of the node's ports and parameters, 1 to %d", max_arity);
+            }
+        });
+    }
     if (node->get_property_owner_type() != Graph_editor_node::property_owner_type()) {
         // Registered parameter properties (D27) draw as generic rows: value
         // source, reset to default, expressions, Property_set_operation

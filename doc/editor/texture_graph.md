@@ -100,7 +100,7 @@ mapping, and that a Buffer node round-trips it unchanged.
 | `scratches`           | Patterns   | `scratches2.mmg`             | Full; Angle parameter. |
 | `profile`             | Patterns   | `profile.mmg`                | Full (both styles), using the existing gradient parameter widget. |
 | `japanese_glyphs`     | Patterns   | `japanese_glyphs2.mmg`       | Full (46 hiragana + 46 katakana, single glyph or grid); Bevel Map input; uses the `curve` / `sdline2` / `sdbox` chunks. |
-| `blend`               | Filters    | `blend2.mmg`                 | Full; one layer (ports that grow: "Future work"). |
+| `blend`               | Filters    | `blend2.mmg`                 | Full; 1 to 7 layers ("Ports that grow"). |
 | `colorize`            | Filters    | `colorize.mmg`               | Full, including gradient widget codegen. |
 | `curve`               | Filters    | (erhe)                       | erhe's own Hermite tone curve per RGB channel, alpha pass-through, using Material Maker's curve parameter type. Not Material Maker's `curve.mmg`, which is `bezier_curve`. |
 | `transform`           | Filters    | `transform2.mmg`             | Full. |
@@ -153,8 +153,8 @@ mapping, and that a Buffer node round-trips it unchanged.
 | `color_conversion`    | Filters    | `color_conversion.mmg`        | Full. |
 | `normal_map_convert`  | Filters    | `normal_map_convert.mmg`      | Full. |
 | `pixelize`            | Filters    | `pixelize.mmg`                | Full. |
-| `color_pick`          | Filters    | `color_pick.mmg`              | Full at arity 1. |
-| `normal_blend2`       | Filters    | `normal_blend2.mmg`           | Full at arity 1. |
+| `color_pick`          | Filters    | `color_pick.mmg`              | Full ("Ports that grow"). |
+| `normal_blend2`       | Filters    | `normal_blend2.mmg`           | Full ("Ports that grow"). |
 | `randomize`           | Utility    | `randomize.mmg`               | Full. |
 | `pack_1x32_to_2x16`   | Utility    | `pack_1x32_to_2x16.mmg`       | Full; the four pack nodes share the `pack_1x32_to_2x16` include. |
 | `pack_2x16_to_1x32`   | Utility    | `pack_2x16_to_1x32.mmg`       | Full. |
@@ -210,15 +210,15 @@ mapping, and that a Buffer node round-trips it unchanged.
 | `sdtriangle`          | SDF        | `sdtriangle.mmg`             | Full. |
 | `sdunevencapsule`     | SDF        | `sdunevencapsule.mmg`        | Full. |
 | `sdvesica`            | SDF        | `sdvesica.mmg`               | Full. |
-| `sdboolean_v`         | SDF        | `sdboolean_v.mmg`            | Full at arity 1. |
-| `sdsmoothboolean_v`   | SDF        | `sdsmoothboolean_v.mmg`      | Full at arity 1. |
+| `sdboolean_v`         | SDF        | `sdboolean_v.mmg`            | Full ("Ports that grow"). |
+| `sdsmoothboolean_v`   | SDF        | `sdsmoothboolean_v.mmg`      | Full ("Ports that grow"). |
 | `sdroundedshape`      | SDF        | `sdroundedshape.mmg`         | Full. |
 | `sdannularshape`      | SDF        | `sdannularshape.mmg`         | Full. |
 | `sdmorph`             | SDF        | `sdmorph.mmg`                | Full. |
-| `sdtranslate`         | SDF        | `sdtranslate.mmg`            | Full at arity 1. |
-| `sdrotate`            | SDF        | `sdrotate.mmg`               | Full at arity 1. |
-| `sdscale`             | SDF        | `sdscale.mmg`                | Full at arity 1. |
-| `sdscalexy`           | SDF        | `sdscalexy.mmg`              | Full at arity 1. |
+| `sdtranslate`         | SDF        | `sdtranslate.mmg`            | Full ("Ports that grow"). |
+| `sdrotate`            | SDF        | `sdrotate.mmg`               | Full ("Ports that grow"). |
+| `sdscale`             | SDF        | `sdscale.mmg`                | Full ("Ports that grow"). |
+| `sdscalexy`           | SDF        | `sdscalexy.mmg`              | Full ("Ports that grow"). |
 | `sdshow`              | SDF        | `sdshow.mmg`                 | Full. |
 | `sdshow2`             | SDF        | `sdshow2.mmg`                | Full; a flat distance field (zero gradient) divides by 1e-10, where MM divides by 0. |
 | `fill_to_position2`   | Fill       | `fill_to_position2.mmg`      | Full. |
@@ -306,9 +306,9 @@ mapping, and that a Buffer node round-trips it unchanged.
 | `bezier_curve`        | Generators | `curve.mmg`                  | Full; erhe name `bezier_curve` (`curve` is erhe's tone curve), shares the `curve` include chunk. |
 | `mwf_create_map`      | Workflow   | `mwf_create_map.mmg`         | Full. |
 | `mwf_map`             | Workflow   | `mwf_map.mmg`                | Full. |
-| `mwf_mix`             | Workflow   | `mwf_mix.mmg`                | Full at arity 1. |
+| `mwf_mix`             | Workflow   | `mwf_mix.mmg`                | Full ("Ports that grow"). |
 | `mwf_mix_smooth`      | Workflow   | `mwf_mix_smooth.mmg`         | Full. |
-| `mwf_mix_maps`        | Workflow   | `mwf_mix_maps.mmg`           | Full at arity 1. |
+| `mwf_mix_maps`        | Workflow   | `mwf_mix_maps.mmg`           | Full ("Ports that grow"). |
 | `mwf_output`          | Workflow   | `mwf_output.mmg`             | Library group (`workflow`); the Albedo and Emission outputs pass their inputs through, so they compose nothing while the input is unlinked. Its normal_map uses the Sobel algorithm, the old default. |
 | `output`              | Output     | (none)                       | erhe-specific: bakes one texture into `Content_library`, optional assign-to-material. MM's nearest concept is the material node. |
 | `material_output`     | Output     | `material.mmg`               | PBR channel bake. MM also has `material_3d`, `material_unlit`, `material_dynamic`, `material_tesselated`, `material_raymarching` variants. |
@@ -585,9 +585,10 @@ precedent; it is unrelated to this feature despite the name.
      category from the node's section of `material_maker/library/base.json`
      (or that of its newest version), parameter labels from `label` without
      its `N:` row prefix (else `shortdesc`, else the name). Defaults are the
-     values of the `.mmg`'s instance `parameters` block; generic ports
-     (`#`) are expanded at arity 1. GLSL, enum code and labels are copied
-     verbatim; a non-ASCII character is written as its UTF-8 `\x` escapes.
+     values of the `.mmg`'s instance `parameters` block; a generic node is
+     written as its template ("Ports that grow"). GLSL, enum code and labels
+     are copied verbatim; a non-ASCII character is written as its UTF-8 `\x`
+     escapes.
    - `--includes <name>[,...] --out <directory>`: writes
      `texture_node_includes.hpp` and `.cpp` with the named chunks added to
      those already committed; `--includes library` names every include of
@@ -627,7 +628,7 @@ precedent; it is unrelated to this feature despite the name.
    include with no chunk, a value or parameter type erhe lacks (the
    parameter is left out with a comment), `$in.variation` and `$?n`,
    `shader_model` fields with no descriptor equivalent (`custom`, `exports`,
-   `preview_shader`), the generic expansion, every non-ASCII character, an
+   `preview_shader`), a generic template, every non-ASCII character, an
    input's `label` and `shortdesc`, a parameter's `control`, the instance's
    `seed` and `seed_locked`, a splines value's `point_groups`, the `@NOCODE` and `@KEEPTYPE` markers and the
    `$in.size` / `$in.texture` suffixes. Ignored without a finding:
@@ -1395,6 +1396,51 @@ undo stack stays valid after the table changes.
   `get_graph_textures` lists `embedded_descriptors`.
 - An embedded node has no registered properties, so Node Properties draws
   its parameters through the unregistered-parameters path.
+- A generic inline shader keeps its template ("Ports that grow");
+  `descriptor` is its arity 1 expansion.
+
+### Ports that grow
+
+A generic node of Material Maker (a `.mmg` whose port or parameter name ends
+in `#`) repeats a set of ports and parameters per index up to its
+`generic_size`. erhe keeps the template once and gives each node an arity.
+
+- Template: the registered descriptor holds the `#` names and the `#for`
+  ... `#end` blocks as `mmg_convert.py --descriptor` writes them;
+  `erhe::texgen::expand_generic()` makes the descriptor of an arity
+  (`doc/erhe/texgen.md` "Ports that grow"). The generic types are `blend`,
+  `color_pick`, `normal_blend2`, `sdboolean_v`, `sdsmoothboolean_v`,
+  `sdtranslate`, `sdrotate`, `sdscale`, `sdscalexy`, `mwf_mix` and
+  `mwf_mix_maps`; a new node has arity 1, whose descriptor is the one these
+  types had before.
+- Bound: an arity is 1 to `max_generic_arity` (16), lowered per type to the
+  largest arity whose pins fit `erhe::graph::max_pin_count` (16 per side):
+  `blend` and `normal_blend2` 7, `mwf_mix` 3, `sdboolean_v` and
+  `sdsmoothboolean_v` 15, the others 16 (`texture_node_max_arity()`). The
+  largest `generic_size` in Material Maker's examples is 4 and in the 200
+  stored site materials 9 (an inline shader; `blend2` and `sdboolean_v`
+  reach 8).
+- Expansion: the registry expands each generic type at every arity at
+  startup (`get_texture_node_generic_info()`), and registers the properties
+  of each arity as an owner type of its own; `get_texture_node_descriptor()`
+  and the palette give arity 1. A node of an embedded descriptor expands its
+  `Embedded_descriptor::generic_template` when its arity changes; the
+  embedded names are checked at arity 1 and 16.
+- Node state: `Texture_descriptor_node` holds the arity and the descriptor
+  of it. `set_arity()` rebuilds the pins and parameters; a parameter both
+  arities have keeps its value, a new one takes the template's default.
+- Undo: `Texture_graph_arity_operation` (`set_node_arity()` of the window)
+  removes the node's links, sets the arity, and connects again each link
+  whose pin the new arity keeps, at its new slot
+  (`Generic_range::map_slot()`); undo restores the arity, the parameter
+  values and every link.
+- Serialization: the node's parameters hold `arity` when it is not 1; a
+  graph load, a paste and a USD load apply it before the links. An `arity`
+  in `texture_graph_set_parameter` other than the node's is refused.
+- UI and MCP: Node Properties shows an "Arity" row for a generic node, run
+  out of the ImGui iteration; `texture_graph_set_arity {node_id, arity}`;
+  `get_texture_graph` reports `arity` and `max_arity` per generic node and
+  `texture_graph_list_node_types` `max_arity` per generic type.
 
 ### Material Maker import
 
@@ -1668,9 +1714,8 @@ erhe node except those "Scope" leaves out and these:
   Metal beyond the check 5 tolerance. Their hash arguments come from a
   division, `fract` or `mod` in the node code, which KosmicKrisp rounds
   differently from Metal before the hash; the hash itself is `precise`.
-- In "Future work": `text`, `custom`, `pixels`, `pixels_smooth`, ports that
-  grow (the generic nodes have arity 1), `autostop` and a library group's
-  own seed.
+- In "Future work": `text`, `custom`, `pixels`, `pixels_smooth`,
+  `autostop` and a library group's own seed.
 
 ## Future work
 
@@ -1679,13 +1724,6 @@ erhe node except those "Scope" leaves out and these:
   and `sd_mask_to_sdf` run all 50 iterations.
 - The nodes left out: `text` (a string rasterized into a texture),
   `custom`, `pixels`, `pixels_smooth`.
-- Ports that grow as in Material Maker: an input, output or parameter set
-  that follows a count on the node, which lifts the fixed arity of the
-  generic nodes (`blend` has one layer). In a `.mmg` a port or parameter
-  whose name ends in `#` repeats per index and `#for` ... `#end` repeats
-  lines of `code`; `mmg_convert.py` expands them at arity 1. It needs pin
-  sets that change on a live node in the node class, the undo operations
-  and the serialization. Planned: `doc/plans/material_maker_import.md` D21.
 - "Group selected nodes" as one undoable step in the window.
 - A library group's own seed: Material Maker adds the compound's seed to
   every unlocked inner seed, so reseeding an instance varies it; the

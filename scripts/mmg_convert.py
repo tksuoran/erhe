@@ -10,8 +10,9 @@ commits, never a build step.
       For each node: the attribution comment, build_<name>() in the builder
       helpers of texture_node_builder.hpp, the register line and the coverage
       row for doc/editor/texture_graph.md. Parameter defaults are the values
-      of the .mmg's instance "parameters" block; generic ports ('#') are
-      expanded at arity 1. GLSL is copied verbatim.
+      of the .mmg's instance "parameters" block; a generic node's ports and
+      parameters ('#') and its #for blocks are written as the template a
+      node expands at its arity. GLSL is copied verbatim.
   --includes <name>[,<name>...] --out <directory>
       Writes texture_node_includes.hpp and .cpp: one mm_include_<name>()
       per Material Maker include, whose code is that node's "global"
@@ -78,6 +79,7 @@ Every construct the script recognizes as a porting trap is printed as a
 
 import argparse
 import ast
+import copy
 import difflib
 import json
 import math
@@ -411,7 +413,10 @@ def scan_collisions(findings, node, own_global, includes, erhe_globals):
 # --- Node model -------------------------------------------------------------------
 
 class Node_model:
-    """A shader_model after generic expansion at arity 1, with the instance defaults."""
+    """A shader_model after generic expansion at arity 1, with the instance defaults.
+
+    A generic node also keeps its template (template: a Node_model with the '#' names and the
+    #for blocks), which --descriptor writes; the expansion serves --check and --group."""
 
     def __init__(self, material_maker, name, findings, data=None):
         """data: an inline shader node of a compound instead of <name>.mmg."""
@@ -452,7 +457,17 @@ class Node_model:
                     if key in VALUE_TYPES or key in ("sdf3d", "sdf3dc", "tex3d", "tex3d_gs"):
                         output_type = key
                 output["type"] = output_type
+        self.template = None
+        if self.is_generic():
+            self.template = copy.copy(self)
+            for key in ("inputs", "outputs", "parameters"):
+                setattr(self.template, key, [dict(item) for item in getattr(self, key)])
+            findings.add(name, "generic ports kept as a template (arity 1 to 16)")
         self.expand_generic(findings)
+
+    def is_generic(self):
+        """gen_shader.gd is_generic(): an input or parameter name holds '#'."""
+        return any("#" in item["name"] for item in self.inputs + self.parameters)
 
     # gen_shader.gd get_generic_range / expand_generic / expand_generic_code at generic_size 1.
     @staticmethod
@@ -496,7 +511,6 @@ class Node_model:
         first_output, last_out  = self.generic_range(self.outputs, "*type")
         if (first_input == -1) and (first_parameter == -1):
             return
-        findings.add(self.name, "generic ports expanded at arity 1")
         for item in self.inputs:
             if "#" in item["name"]:
                 for key in ("name", "label", "shortdesc"):
@@ -543,7 +557,7 @@ def item_label(item):
 
 def instance_value(model, parameter, findings):
     """The instance block holds the value a new node starts with."""
-    name = parameter["name"]
+    name = parameter["name"].replace("#", "1")  # a template's generic parameter takes the value of index 1
     model_default = parameter.get("default")
     if name not in model.instance_values:
         return model_default
@@ -726,6 +740,8 @@ def cpp_float(value):
 
 
 def emit_descriptor(model, findings, erhe_globals):
+    if model.template is not None:
+        model = model.template  # a generic node's descriptor is its template (doc/erhe/texgen.md "Ports that grow")
     name = model.name
     erhe_name = model.erhe_name
     inputs = input_records(model, findings)

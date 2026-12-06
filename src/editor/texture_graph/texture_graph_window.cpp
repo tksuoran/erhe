@@ -486,6 +486,30 @@ auto Texture_graph_window::set_node_parameters(const std::shared_ptr<Texture_gra
     return outcome;
 }
 
+auto Texture_graph_window::set_node_arity(const std::shared_ptr<Texture_graph_node>& node, const std::size_t arity, std::string& out_refusal) -> Operation_outcome
+{
+    const std::shared_ptr<Graph_texture>& graph_texture = get_current_graph_texture();
+    if (!graph_texture) {
+        out_refusal = "no target graph";
+        return Operation_outcome::refused;
+    }
+    const std::shared_ptr<Texture_descriptor_node> descriptor_node = std::dynamic_pointer_cast<Texture_descriptor_node>(node);
+    if (!descriptor_node || (descriptor_node->get_max_arity() == 1)) {
+        out_refusal = fmt::format("node '{}' has no ports that grow", node ? node->get_name() : std::string{});
+        return Operation_outcome::refused;
+    }
+    if ((arity < 1) || (arity > descriptor_node->get_max_arity())) {
+        out_refusal = fmt::format("node '{}' takes an arity of 1 to {}, not {}", node->get_name(), descriptor_node->get_max_arity(), arity);
+        return Operation_outcome::refused;
+    }
+    const std::shared_ptr<Operation> operation = std::make_shared<Texture_graph_arity_operation>(*this, graph_texture, descriptor_node, arity);
+    const Operation_outcome outcome = m_app_context.operation_stack->execute_now(operation);
+    if (outcome == Operation_outcome::refused) {
+        out_refusal = operation->get_error();
+    }
+    return outcome;
+}
+
 auto Texture_graph_window::make_node(const std::string& type_name) -> std::shared_ptr<Texture_graph_node>
 {
     const std::shared_ptr<Graph_texture>& graph_texture = get_current_graph_texture();

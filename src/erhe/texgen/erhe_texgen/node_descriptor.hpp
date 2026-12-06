@@ -4,6 +4,7 @@
 
 #include <array>
 #include <cstddef>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -178,7 +179,44 @@ public:
 
     // True when a template reads input input_index as $in.texture or $in.size: the input needs a sampler source.
     [[nodiscard]] auto input_needs_sampler_source(std::size_t input_index) const -> bool;
+
+    // True when an input or parameter name holds '#': the descriptor is a template of
+    // ports that repeat per index (gen_shader.gd is_generic()); expand_generic() makes a node's descriptor.
+    [[nodiscard]] auto is_generic() const -> bool;
 };
+
+// The largest arity of a generic node (doc/erhe/texgen.md "Ports that grow").
+inline constexpr std::size_t max_generic_arity = 16;
+
+// The run of template items that repeats per index: items [first, first + count); count 0 when none repeats.
+class Generic_range
+{
+public:
+    std::size_t first{0};
+    std::size_t count{0};
+
+    // The slot an item of an expansion at from_arity has at to_arity; nullopt for a dropped repeat.
+    [[nodiscard]] auto map_slot(std::size_t slot, std::size_t from_arity, std::size_t to_arity) const -> std::optional<std::size_t>;
+};
+
+// The repeated runs of a template's inputs and parameters (by name) and outputs (by expression).
+class Generic_layout
+{
+public:
+    Generic_range inputs;
+    Generic_range parameters;
+    Generic_range outputs;
+};
+
+// gen_shader.gd get_generic_range() for each list; all ranges empty for a descriptor that is not generic.
+[[nodiscard]] auto get_generic_layout(const Node_descriptor& generic_template) -> Generic_layout;
+
+// gen_shader.gd expand_generic_code(): "#count" is the arity, each "#for" ... "#end" block repeats with '#' as the index.
+[[nodiscard]] auto expand_generic_code(std::string_view code, std::size_t arity) -> std::string;
+
+// gen_shader.gd expand_generic(): the descriptor of a node at arity (1 to max_generic_arity), indices from 1.
+// A template that is not generic is returned unchanged.
+[[nodiscard]] auto expand_generic(const Node_descriptor& generic_template, std::size_t arity) -> Node_descriptor;
 
 // True when text references input input_name as "$input_name.member" (spaces allowed around the dot).
 [[nodiscard]] auto references_input_member(std::string_view text, std::string_view input_name, std::string_view member) -> bool;

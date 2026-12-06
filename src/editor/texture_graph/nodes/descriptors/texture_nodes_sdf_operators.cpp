@@ -16,9 +16,9 @@ auto build_sdboolean_v() -> Node_descriptor
     d.label    = "sdBoolean";
     d.category = "SDF";
     add_input(d, "b", Value_type::sdf2d, "0.0");
-    add_input(d, "s1", Value_type::sdf2d, "0.0");
+    add_input(d, "s#", Value_type::sdf2d, "0.0");
     add_enum(
-        d, "op1", "Operation",
+        d, "op#", "Operation",
         {
             Enum_value{"Union", "min("},
             Enum_value{"Subtraction", "max(-"},
@@ -29,8 +29,9 @@ auto build_sdboolean_v() -> Node_descriptor
     d.code =
         "float $(name_uv)_b = $b($uv);\n"
         "\n"
-        "\n"
-        "$(name_uv)_b = $op1 $s1($uv), $(name_uv)_b);\n";
+        "#for\n"
+        "$(name_uv)_b = $op# $s#($uv), $(name_uv)_b);\n"
+        "#end";
     add_output(d, Value_type::sdf2d, "$(name_uv)_b"); // Output
     return d;
 }
@@ -43,9 +44,9 @@ auto build_sdsmoothboolean_v() -> Node_descriptor
     d.label    = "sdSmoothBoolean";
     d.category = "SDF";
     add_input(d, "b", Value_type::sdf2d, "0.0");
-    add_input(d, "s1", Value_type::sdf2d, "0.0");
+    add_input(d, "s#", Value_type::sdf2d, "0.0");
     add_enum(
-        d, "op1", "Operation1",
+        d, "op#", "Operation#",
         {
             Enum_value{"Union", "Union"},
             Enum_value{"Subtraction", "Subtraction"},
@@ -53,7 +54,7 @@ auto build_sdsmoothboolean_v() -> Node_descriptor
         },
         0
     );
-    add_float(d, "k1", "Smoothness1", 0.15f, 0.0f, 1.0f, 0.01f);
+    add_float(d, "k#", "Smoothness#", 0.15f, 0.0f, 1.0f, 0.01f);
     d.global =
         "float sdSmoothUnion( float d1, float d2, float k ) {\n"
         "\tfloat h = clamp( 0.5 + 0.5*(d2-d1)/k, 0.0, 1.0 );\n"
@@ -69,8 +70,9 @@ auto build_sdsmoothboolean_v() -> Node_descriptor
     d.code =
         "float $(name_uv)_b = $b($uv);\n"
         "\n"
-        "\n"
-        "$(name_uv)_b = sdSmooth$op1($s1($uv), $(name_uv)_b, $k1);\n";
+        "#for\n"
+        "$(name_uv)_b = sdSmooth$op#($s#($uv), $(name_uv)_b, $k#);\n"
+        "#end";
     add_output(d, Value_type::sdf2d, "$(name_uv)_b"); // Output
     return d;
 }
@@ -130,10 +132,10 @@ auto build_sdtranslate() -> Node_descriptor
     d.name     = "sdtranslate";
     d.label    = "Translate";
     d.category = "SDF";
-    add_input(d, "in1", Value_type::sdf2d, "0.0");
+    add_input(d, "in#", Value_type::sdf2d, "0.0");
     add_float(d, "x", "X", 0.0f, -1.0f, 1.0f, 0.01f);
     add_float(d, "y", "Y", 0.0f, -1.0f, 1.0f, 0.01f);
-    add_output(d, Value_type::sdf2d, "$in1($uv-vec2($x, $y))"); // Output#
+    add_output(d, Value_type::sdf2d, "$in#($uv-vec2($x, $y))"); // Output#
     return d;
 }
 
@@ -144,7 +146,7 @@ auto build_sdrotate() -> Node_descriptor
     d.name     = "sdrotate";
     d.label    = "Rotate";
     d.category = "SDF";
-    add_input(d, "in1", Value_type::sdf2d, "0.0");
+    add_input(d, "in#", Value_type::sdf2d, "0.0");
     add_float(d, "a", "Angle", 0.0f, -180.0f, 180.0f, 1.0f);
     d.global =
         "vec2 sdf2d_rotate(vec2 uv, float a) {\n"
@@ -156,7 +158,7 @@ auto build_sdrotate() -> Node_descriptor
         "\trv.y = -uv.x*s+uv.y*c;\n"
         "\treturn rv+vec2(0.5);\n"
         "}\n";
-    add_output(d, Value_type::sdf2d, "$in1(sdf2d_rotate($uv, $a*0.01745329251))"); // Output#
+    add_output(d, Value_type::sdf2d, "$in#(sdf2d_rotate($uv, $a*0.01745329251))"); // Output#
     return d;
 }
 
@@ -167,9 +169,9 @@ auto build_sdscale() -> Node_descriptor
     d.name     = "sdscale";
     d.label    = "Scale";
     d.category = "SDF";
-    add_input(d, "in1", Value_type::sdf2d, "0.0");
+    add_input(d, "in#", Value_type::sdf2d, "0.0");
     add_float(d, "s", "Scale", 1.0f, 0.0f, 5.0f, 0.01f);
-    add_output(d, Value_type::sdf2d, "$in1(($uv-vec2(0.5))/$s+vec2(0.5))*$s"); // Output#
+    add_output(d, Value_type::sdf2d, "$in#(($uv-vec2(0.5))/$s+vec2(0.5))*$s"); // Output#
     return d;
 }
 
@@ -180,11 +182,11 @@ auto build_sdscalexy() -> Node_descriptor
     d.name     = "sdscalexy";
     d.label    = "Scale XY";
     d.category = "SDF";
-    add_input(d, "in1", Value_type::sdf2d, "0.0");
+    add_input(d, "in#", Value_type::sdf2d, "0.0");
     add_float(d, "s", "Scale", 1.0f, 0.0f, 5.0f, 0.001f);
     add_float(d, "sx", "Scale X", 1.0f, 0.0f, 5.0f, 0.001f);
     add_float(d, "sy", "Scale Y", 1.0f, 0.0f, 5.0f, 0.001f);
-    add_output(d, Value_type::sdf2d, "$in1(vec2(($uv.x-0.5)/($sx*$s),($uv.y-0.5)/($sy*$s))+vec2(0.5))*min(abs($sx*$s),abs($sy*$s))"); // Output#
+    add_output(d, Value_type::sdf2d, "$in#(vec2(($uv.x-0.5)/($sx*$s),($uv.y-0.5)/($sy*$s))+vec2(0.5))*min(abs($sx*$s),abs($sy*$s))"); // Output#
     return d;
 }
 

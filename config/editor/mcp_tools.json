@@ -12914,6 +12914,27 @@
     "name": "texture_graph_set_parameter"
   },
   {
+    "description": "Set the arity of a texture graph node whose ports grow (Material Maker's generic nodes: blend, normal_blend2, color_pick, sdboolean_v, ..., and embedded descriptors with '#' ports): the node repeats its template's ports and parameters arity times. Links to pins the new arity drops are removed, a kept pin keeps its links; parameters the node keeps keep their values. get_texture_graph reports arity and max_arity per such node, texture_graph_list_node_types max_arity per type. Saved in the node's parameters as 'arity' (absent means 1). Undoable as one step that restores the links and parameter values.",
+    "inputSchema": {
+      "properties": {
+        "arity": {
+          "description": "The new arity, 1 to the node's max_arity",
+          "type": "integer"
+        },
+        "node_id": {
+          "description": "Id of the node",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "node_id",
+        "arity"
+      ],
+      "type": "object"
+    },
+    "name": "texture_graph_set_arity"
+  },
+  {
     "description": "List every texture graph node type the factory creates, in registration order: type (the name texture_graph_add_node takes), label, category, stem (the descriptor source file texture_nodes_<stem>.cpp; empty for the descriptor-less output, material_output and buffer nodes), palette ('visible' or 'hidden'), descriptor (false for the descriptor-less nodes), seeded (whether the node has a per-node seed, set as parameter 'seed'), inputs (name, type f / rgb / rgba, function flag), outputs (type) and parameters (name, label, kind float / color / enum / bool / size / gradient / curve / polygon / polyline / splines / lattice, default, min / max / step for float, min / max exponent for size, enum_labels for enum).",
     "inputSchema": {
       "properties": {},

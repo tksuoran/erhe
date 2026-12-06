@@ -137,29 +137,6 @@ void replace_all(std::string& text, const std::string_view from, const std::stri
     }
 }
 
-// gen_shader.gd expand_generic_code at generic_size 1.
-[[nodiscard]] auto expand_generic_code(std::string code) -> std::string
-{
-    replace_all(code, "#count", "1");
-    std::string result;
-    std::string_view rest{code};
-    while (!rest.empty()) {
-        const std::size_t position = rest.find("#for");
-        if (position == std::string_view::npos) {
-            result += rest;
-            break;
-        }
-        result += rest.substr(0, position);
-        rest = rest.substr(position + 4);
-        const std::size_t end = rest.find("#end");
-        std::string block{(end == std::string_view::npos) ? rest : rest.substr(0, end)};
-        rest = (end == std::string_view::npos) ? std::string_view{} : rest.substr(end + 4);
-        replace_all(block, "#", "1");
-        result += block;
-    }
-    return result;
-}
-
 // GLSL 4.60 keywords and reserved words that Godot's shading language takes as identifiers.
 constexpr std::string_view c_glsl_reserved_words[] = {
     "active", "asm", "atomic_uint", "attribute", "buffer", "cast", "centroid", "class", "coherent", "common",
@@ -408,13 +385,6 @@ void rename_tokens(const std::vector<std::string*>& texts, New_name&& new_name)
     return {};
 }
 
-// Which text of an item generic_range() reads.
-enum class Generic_text : unsigned int
-{
-    name,       // inputs and parameters
-    output_text // outputs: the text under the item's type key
-};
-
 // The working copy of a shader_model (mmg_convert.py Node_model).
 class Model
 {
@@ -425,74 +395,6 @@ public:
     std::string       global_text;
     std::string       code;
     std::string       instance;
-
-    // The text an output item holds under its type key ("*type" in generic_range()).
-    [[nodiscard]] static auto output_text(const json& item) -> std::string
-    {
-        return string_member(item, string_member(item, "type"));
-    }
-
-    // gen_shader.gd get_generic_range: the first run of items whose text holds '#'.
-    [[nodiscard]] static auto generic_range(const std::vector<json>& items, const Generic_text generic_text) -> std::pair<int, int>
-    {
-        int first = -1;
-        int last  = -1;
-        for (std::size_t i = 0, end = items.size(); i < end; ++i) {
-            const std::string text = (generic_text == Generic_text::output_text) ? output_text(items[i]) : string_member(items[i], "name");
-            if (text.find('#') != std::string::npos) {
-                if (first == -1) {
-                    first = static_cast<int>(i);
-                } else if (last != -1) {
-                    return {-1, -1};
-                }
-            } else if ((first != -1) && (last == -1)) {
-                last = static_cast<int>(i);
-            }
-        }
-        if ((first != -1) && (last == -1)) {
-            last = static_cast<int>(items.size());
-        }
-        return {first, last};
-    }
-
-    void expand_generic()
-    {
-        const std::pair<int, int> input_range     = generic_range(inputs, Generic_text::name);
-        const std::pair<int, int> parameter_range = generic_range(parameters, Generic_text::name);
-        const std::pair<int, int> output_range    = generic_range(outputs, Generic_text::output_text);
-        if ((input_range.first == -1) && (parameter_range.first == -1)) {
-            return;
-        }
-        const auto expand_keys = [](json& item, std::initializer_list<const char*> keys) {
-            if (string_member(item, "name").find('#') == std::string::npos) {
-                return;
-            }
-            for (const char* key : keys) {
-                if (item.contains(key) && item[key].is_string()) {
-                    std::string text = item[key].get<std::string>();
-                    replace_all(text, "#", "1");
-                    item[key] = text;
-                }
-            }
-        };
-        for (json& item : inputs) {
-            expand_keys(item, {"name", "label", "shortdesc"});
-        }
-        for (json& item : parameters) {
-            expand_keys(item, {"name", "shortdesc"});
-        }
-        if (output_range.first != -1) {
-            for (int i = output_range.first; i < output_range.second; ++i) {
-                json&             item = outputs[static_cast<std::size_t>(i)];
-                const std::string key  = string_member(item, "type");
-                std::string       text = output_text(item);
-                replace_all(text, "#", "1");
-                item[key] = text;
-            }
-        }
-        code     = expand_generic_code(code);
-        instance = expand_generic_code(instance);
-    }
 };
 
 [[nodiscard]] auto read_items(const json& model, const std::string_view key, std::vector<json>& out) -> std::string
@@ -631,7 +533,9 @@ public:
     const std::string name      = string_member(item, "name");
     const std::string type_name = string_member(item, "type");
     const json*       model_default = member(item, "default");
-    const json*       instance  = member(instance_values, name);
+    std::string       instance_name = name;
+    replace_all(instance_name, "#", "1"); // a template's generic parameter takes the instance value of index 1
+    const json*       instance  = member(instance_values, instance_name);
     const json*       value     = (instance != nullptr) ? instance : model_default;
     const json        null_value{};
     const json&       value_ref = (value != nullptr) ? *value : null_value;
@@ -855,11 +759,11 @@ auto make_embedded_descriptor(const std::string_view name, const json& shader_no
         }
         output["type"] = type_name;
     }
-    model.expand_generic();
 
     Embedded_descriptor embedded{};
     embedded.name = std::string{name};
-    erhe::texgen::Node_descriptor& descriptor = embedded.descriptor;
+    // The template keeps the generic ports and #for blocks; embedded.descriptor is its arity 1 expansion.
+    erhe::texgen::Node_descriptor descriptor{};
     descriptor.name     = embedded.name;
     descriptor.label    = string_member(model_object, "name").empty() ? embedded.name : string_member(model_object, "name");
     descriptor.category = "Embedded";
@@ -894,13 +798,20 @@ auto make_embedded_descriptor(const std::string_view name, const json& shader_no
             return refused(name, std::move(reason));
         }
     }
-    std::unordered_set<std::string_view> item_names;
-    item_names.reserve(descriptor.inputs.size() + descriptor.parameters.size());
-    if (std::string reason = check_item_names(descriptor.inputs, "input", item_names); !reason.empty()) {
-        return refused(name, std::move(reason));
-    }
-    if (std::string reason = check_item_names(descriptor.parameters, "parameter", item_names); !reason.empty()) {
-        return refused(name, std::move(reason));
+    // The names of every arity: those of the largest hold those of each smaller one.
+    for (const std::size_t arity : {std::size_t{1}, erhe::texgen::max_generic_arity}) {
+        const erhe::texgen::Node_descriptor expanded = erhe::texgen::expand_generic(descriptor, arity);
+        std::unordered_set<std::string_view> item_names;
+        item_names.reserve(expanded.inputs.size() + expanded.parameters.size());
+        if (std::string reason = check_item_names(expanded.inputs, "input", item_names); !reason.empty()) {
+            return refused(name, std::move(reason));
+        }
+        if (std::string reason = check_item_names(expanded.parameters, "parameter", item_names); !reason.empty()) {
+            return refused(name, std::move(reason));
+        }
+        if (!descriptor.is_generic()) {
+            break;
+        }
     }
     for (const json& item : model.outputs) {
         const std::string type_name = string_member(item, "type");
@@ -943,6 +854,10 @@ auto make_embedded_descriptor(const std::string_view name, const json& shader_no
     }
     if (const std::size_t bytes = glsl_bytes(descriptor); bytes > embedded_descriptor_max_glsl_bytes) {
         return refused(name, fmt::format("{} bytes of GLSL, over the limit of {}", bytes, embedded_descriptor_max_glsl_bytes));
+    }
+    embedded.descriptor = erhe::texgen::expand_generic(descriptor, 1);
+    if (descriptor.is_generic()) {
+        embedded.generic_template = std::move(descriptor);
     }
 
     embedded.source = json::object();

@@ -3241,6 +3241,118 @@ def section_sdf_render():
     check(S, "the leak watchdog reports all released", log_count("tracked items of closed scene") > released_before)
 
 
+def section_generic_arity():
+    """Ports that grow (doc/editor/texture_graph.md): a blend at 3 layers renders as three chained
+    blends of 1 layer; an arity edit drops the links of the dropped pins and keeps the others, its
+    undo restores the links and the dropped parameter values, its redo drops them again; the arity is
+    no parameter edit; a save and load keeps the arity, the parameters and the links."""
+    global _scene_name_cache
+    S = "generic-arity"
+    types = {t["type"]: t for t in call("texture_graph_list_node_types")["types"]}
+    check(S, "blend lists its largest arity", types.get("blend", {}).get("max_arity") == 7, str(types.get("blend", {}).get("max_arity")))
+    check(S, "a node without ports that grow lists none", "max_arity" not in types.get("perlin", {"max_arity": 0}))
+
+    fresh_graph()
+    graph_name = call("get_texture_graph").get("graph_texture_name")
+    colors = [[0.2, 0.4, 0.6, 1.0], [0.9, 0.1, 0.1, 1.0], [0.1, 0.9, 0.1, 1.0], [0.1, 0.1, 0.9, 1.0]]
+    uniforms = []
+    for color in colors:
+        uniform = add_node("uniform")["id"]
+        set_param(uniform, {"color": color})
+        uniforms.append(uniform)
+    layered = add_node("blend")
+    check(S, "a new blend has arity 1", (layered.get("arity") == 1) and (layered.get("max_arity") == 7) and (len(layered["inputs"]) == 3), str(layered.get("arity")))
+    layered = layered["id"]
+    grown = call("texture_graph_set_arity", {"node_id": layered, "arity": 3})
+    check(S, "arity 3 gives b and three l, a pairs",
+          [pin.get("name") for pin in grown["inputs"]] == ["b", "l1", "a1", "l2", "a2", "l3", "a3"], str([pin.get("name") for pin in grown["inputs"]]))
+    check(S, "arity 3 gives three parameter sets", all(f"amount{i}" in grown["parameters"] for i in (1, 2, 3)) and (grown["parameters"].get("arity") == 3),
+          str(grown["parameters"]))
+    set_param(layered, {"blend_type2": 2, "amount3": 0.75})
+    connect(uniforms[0], 0, layered, 0)
+    connect(uniforms[1], 0, layered, 1)
+    connect(uniforms[2], 0, layered, 3)
+    connect(uniforms[3], 0, layered, 5)
+    downstream = add_node("invert")["id"]
+    connect(layered, 0, downstream, 0)
+
+    # The same blend as three chained one-layer blends.
+    chain = []
+    previous = uniforms[0]
+    for index, parameters in enumerate(({}, {"blend_type1": 2}, {"amount1": 0.75})):
+        node = add_node("blend")["id"]
+        if parameters:
+            set_param(node, parameters)
+        connect(previous, 0, node, 0)
+        connect(uniforms[index + 1], 0, node, 1)
+        chain.append(node)
+        previous = node
+    layered_pixel = export_center(layered, "generic_arity_layered")
+    chained_pixel = export_center(chain[-1], "generic_arity_chained")
+    check(S, "blend at 3 layers renders as three chained blends",
+          all(abs(a - b) <= 1 for a, b in zip(layered_pixel, chained_pixel)), f"layered={layered_pixel} chained={chained_pixel}")
+    check(S, "the blend differs from its background", layered_pixel != export_center(uniforms[0], "generic_arity_background"), str(layered_pixel))
+
+    def node_links(node_id):
+        return sorted((link["source_node_id"], link["source_slot"], link["sink_node_id"], link["sink_slot"])
+                      for link in get_graph()["links"] if node_id in (link["source_node_id"], link["sink_node_id"]))
+
+    links_at_3 = node_links(layered)
+    refused = call_expect_error("texture_graph_set_parameter", {"node_id": layered, "parameters": {"arity": 2}})
+    check(S, "the arity is no parameter edit", (refused is not None) and ("texture_graph_set_arity" in refused), str(refused))
+    depth = undo_depth()
+    shrunk = call("texture_graph_set_arity", {"node_id": layered, "arity": 2})
+    check(S, "the arity edit is one undo step", undo_depth() == depth + 1, f"{depth} -> {undo_depth()}")
+    check(S, "arity 2 drops l3 and a3", [pin.get("name") for pin in shrunk["inputs"]] == ["b", "l1", "a1", "l2", "a2"], str(shrunk["inputs"]))
+    check(S, "arity 2 drops the parameters of index 3", "amount3" not in shrunk["parameters"], str(shrunk["parameters"]))
+    expected_at_2 = sorted(link for link in links_at_3 if link != (uniforms[3], 0, layered, 5))
+    check(S, "arity 2 drops the link of l3 and keeps the others", node_links(layered) == expected_at_2, f"{node_links(layered)} expected {expected_at_2}")
+    undo()
+    restored = node_by_id(get_graph(), layered)
+    check(S, "undo restores arity 3", (restored or {}).get("arity") == 3, str((restored or {}).get("arity")))
+    check(S, "undo restores the link of l3", node_links(layered) == links_at_3, f"{node_links(layered)} expected {links_at_3}")
+    check(S, "undo restores the dropped parameter value", approx((restored or {}).get("parameters", {}).get("amount3", 0.0), 0.75),
+          str((restored or {}).get("parameters")))
+    redo()
+    check(S, "redo drops the link of l3 again", node_links(layered) == expected_at_2, f"{node_links(layered)} expected {expected_at_2}")
+    undo()
+    check(S, "a second undo restores the links again", node_links(layered) == links_at_3, str(node_links(layered)))
+    check(S, "an arity above the largest is refused", call_expect_error("texture_graph_set_arity", {"node_id": layered, "arity": 8}) is not None)
+    check(S, "a node without ports that grow refuses an arity", call_expect_error("texture_graph_set_arity", {"node_id": downstream, "arity": 2}) is not None)
+
+    # Save and load: the arity is in the node's parameters, absent at arity 1.
+    scene_name = _get_scene_name()
+    TMP_DIR.mkdir(parents=True, exist_ok=True)
+    scene_path = TMP_DIR / "generic_arity.glb"
+    wait_for_save(call, mutate("save_scene", {"scene_name": scene_name, "path": str(scene_path)}))
+    check(S, "save wrote the scene file", scene_path.is_file(), str(scene_path))
+    if not scene_path.is_file():
+        return
+    saved = next((g for g in read_glb_json(scene_path).get("extensions", {}).get("ERHE_node_graphs", {}).get("graph_textures", [])
+                  if g.get("name") == graph_name), None)
+    saved_nodes = (saved or {}).get("graph", {}).get("nodes", [])
+    saved_blends = [node for node in saved_nodes if node.get("type") == "blend"]
+    check(S, "the file writes arity 3 for the layered blend and no arity at arity 1",
+          sorted(node.get("parameters", {}).get("arity", 1) for node in saved_blends) == [1, 1, 1, 3]
+          and sum(1 for node in saved_blends if "arity" in node.get("parameters", {})) == 1, str([n.get("parameters") for n in saved_blends]))
+    mutate("load_scene", {"path": str(scene_path)})
+    check(S, "the scene loads", wait_for_scene("generic_arity"))
+    call("set_texture_graph_target", {"graph_texture": graph_name, "scene_name": "generic_arity"})
+    loaded = get_graph()
+    loaded_layered = next((node for node in loaded["nodes"] if (node.get("type") == "blend") and (node.get("arity") == 3)), None)
+    check(S, "the loaded blend has arity 3", loaded_layered is not None, str([n.get("arity") for n in loaded["nodes"]]))
+    if loaded_layered is not None:
+        loaded_links = [link for link in loaded["links"] if link["sink_node_id"] == loaded_layered["id"]]
+        check(S, "the loaded blend keeps its four input links", sorted(link["sink_slot"] for link in loaded_links) == [0, 1, 3, 5], str(loaded_links))
+        check(S, "the loaded blend keeps its parameters",
+              (loaded_layered["parameters"].get("blend_type2") == 2) and approx(loaded_layered["parameters"].get("amount3", 0.0), 0.75),
+              str(loaded_layered["parameters"]))
+        check(S, "the loaded blend renders as before",
+              all(abs(a - b) <= 1 for a, b in zip(export_center(loaded_layered["id"], "generic_arity_loaded"), layered_pixel)))
+    check(S, "the loaded scene closes", close_scene_and_wait("generic_arity"))
+    call("set_texture_graph_target", {"graph_texture": graph_name, "scene_name": scene_name})
+
+
 def main():
     sections = [
         section_every_node_type,
@@ -3279,6 +3391,7 @@ def main():
         section_iterate_nested_bypass,
         section_export_pending_render,
         section_sdf_render,
+        section_generic_arity,
     ]
     parser = argparse.ArgumentParser(description="Texture graph smoke test")
     parser.add_argument("--editor", default=DEFAULT_EDITOR, help="headless editor to launch (default as texture_graph_node_verify.py)")

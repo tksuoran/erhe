@@ -6,6 +6,7 @@
 
 #include <cstddef>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -22,9 +23,10 @@ inline constexpr std::size_t embedded_descriptor_max_name_bytes = 256;
 class Embedded_descriptor
 {
 public:
-    std::string                   name;       // the factory type name of its nodes within the graph
-    nlohmann::json                source;     // {"shader_model", "parameters"}: what the graph JSON saves
-    erhe::texgen::Node_descriptor descriptor;
+    std::string                                  name;             // the factory type name of its nodes within the graph
+    nlohmann::json                               source;           // {"shader_model", "parameters"}: what the graph JSON saves
+    erhe::texgen::Node_descriptor                descriptor;       // at arity 1
+    std::optional<erhe::texgen::Node_descriptor> generic_template; // what a node at another arity expands; none when not generic
 };
 
 class Embedded_descriptor_result
@@ -36,7 +38,7 @@ public:
 
 // The C++ port of mmg_convert.py Node_model, parameter_records(), input_records()
 // and output_records() for one Material Maker shader node (its "shader_model" and
-// its instance "parameters"); generic ports are expanded at arity 1.
+// its instance "parameters"); generic ports stay a template (erhe::texgen::expand_generic()).
 [[nodiscard]] auto make_embedded_descriptor(std::string_view name, const nlohmann::json& shader_node) -> Embedded_descriptor_result;
 
 // One entry of a graph JSON "descriptors" array.

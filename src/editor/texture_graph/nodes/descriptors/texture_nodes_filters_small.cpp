@@ -266,10 +266,10 @@ auto build_color_pick() -> Node_descriptor
     d.label    = "Color Pick";
     d.category = "Filters";
     add_input(d, "in", Value_type::rgb, "vec3(1.0)");
-    add_color(d, "color1", "Color 1", 1.0f, 1.0f, 1.0f, 1.0f);
+    add_color(d, "color#", "Color #", 1.0f, 1.0f, 1.0f, 1.0f);
     add_float(d, "threshold", "Threshold", 0.01f, 0.0f, 1.0f, 0.01f);
     add_float(d, "falloff", "Falloff", 0.0f, 0.0f, 1.0f, 0.01f);
-    add_output(d, Value_type::grayscale, "1.0 - clamp((dot(abs($in($uv) - $color1.rgb), vec3(1.0/3.0)) - $threshold) / max($falloff, 0.00001), 0.0, 1.0)"); // Output #
+    add_output(d, Value_type::grayscale, "1.0 - clamp((dot(abs($in($uv) - $color#.rgb), vec3(1.0/3.0)) - $threshold) / max($falloff, 0.00001), 0.0, 1.0)"); // Output #
     return d;
 }
 
@@ -282,9 +282,9 @@ auto build_normal_blend2() -> Node_descriptor
     d.label    = "Normal Blend";
     d.category = "Filters";
     add_input(d, "b", Value_type::rgb, "vec3(0.5, 0.5, 0.0)");
-    add_input(d, "l1", Value_type::rgb, "vec3(0.5, 0.5, 0.0)");
-    add_input(d, "a1", Value_type::grayscale, "1.0");
-    add_float(d, "amount1", "amount1", 0.5f, 0.0f, 1.0f, 0.01f);
+    add_input(d, "l#", Value_type::rgb, "vec3(0.5, 0.5, 0.0)");
+    add_input(d, "a#", Value_type::grayscale, "1.0");
+    add_float(d, "amount#", "amount#", 0.5f, 0.0f, 1.0f, 0.01f);
     d.global =
         "vec3 normal_blend(vec2 uv, vec3 n1, vec3 n2, float opacity) {\n"
         "\tn1.z = 1.0 - n1.z; // inverting z channel before calculations\n"
@@ -299,10 +299,11 @@ auto build_normal_blend2() -> Node_descriptor
         "vec3 $(name_uv)_b = $b($uv);\n"
         "vec3 $(name_uv)_l;\n"
         "float $(name_uv)_a;\n"
-        "\n"
-        "$(name_uv)_l = $l1($uv);\n"
-        "$(name_uv)_a = $amount1 * $a1($uv);\n"
-        "$(name_uv)_b = normal_blend($uv, $(name_uv)_l, $(name_uv)_b, $(name_uv)_a);\n";
+        "#for\n"
+        "$(name_uv)_l = $l#($uv);\n"
+        "$(name_uv)_a = $amount# * $a#($uv);\n"
+        "$(name_uv)_b = normal_blend($uv, $(name_uv)_l, $(name_uv)_b, $(name_uv)_a);\n"
+        "#end";
     add_output(d, Value_type::rgb, "$(name_uv)_b");
     return d;
 }

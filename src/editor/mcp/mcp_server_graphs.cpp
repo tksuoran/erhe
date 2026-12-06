@@ -1001,6 +1001,11 @@ namespace {
     if (!node.get_link_error().empty()) {
         result["link_error"] = node.get_link_error();
     }
+    // Ports that grow (doc/editor/texture_graph.md).
+    if (const Texture_descriptor_node* descriptor_node = dynamic_cast<const Texture_descriptor_node*>(&node); (descriptor_node != nullptr) && (descriptor_node->get_max_arity() > 1)) {
+        result["arity"]     = descriptor_node->get_arity();
+        result["max_arity"] = descriptor_node->get_max_arity();
+    }
     // The function an sdf_render node renders (doc/editor/texture_graph.md "SDF render node").
     if (const Texture_sdf_render_node* sdf_render = dynamic_cast<const Texture_sdf_render_node*>(&node); sdf_render != nullptr) {
         result["sdf_render"] = json{
@@ -1820,6 +1825,31 @@ auto Mcp_server::action_texture_graph_set_parameter(const json& args) -> std::st
     return make_json_content(texture_graph_node_json(*window, *node)).dump();
 }
 
+auto Mcp_server::action_texture_graph_set_arity(const json& args) -> std::string
+{
+    Texture_graph_window* window = m_context.texture_graph_window;
+    if (window == nullptr) {
+        return make_error_content("Texture graph window not available");
+    }
+    const std::size_t node_id = args.value("node_id", std::size_t{0});
+    Texture_graph_node* node = find_texture_graph_node(window->get_nodes(), node_id);
+    if (node == nullptr) {
+        return make_error_content("Node not found");
+    }
+    if (!args.contains("arity") || !args["arity"].is_number_integer()) {
+        return make_error_content("Missing integer 'arity'");
+    }
+    const std::int64_t arity = args["arity"].get<std::int64_t>();
+    std::string refusal;
+    const Operation_outcome outcome = (arity < 1)
+        ? Operation_outcome::refused
+        : window->set_node_arity(std::dynamic_pointer_cast<Texture_graph_node>(node->node_from_this()), static_cast<std::size_t>(arity), refusal);
+    if (outcome == Operation_outcome::refused) {
+        return make_error_content(fmt::format("texture_graph_set_arity: refused: {}; nothing was changed", refusal.empty() ? fmt::format("arity {} is below 1", arity) : refusal));
+    }
+    return make_json_content(texture_graph_node_json(*window, *node)).dump();
+}
+
 auto Mcp_server::action_texture_graph_connect(const json& args) -> std::string
 {
     Texture_graph_window* window = m_context.texture_graph_window;
@@ -2002,7 +2032,7 @@ namespace {
     for (const erhe::texgen::Parameter_descriptor& parameter : descriptor.parameters) {
         parameters.push_back(texture_parameter_json(parameter));
     }
-    return json{
+    json result{
         {"type",       descriptor.name},
         {"label",      descriptor.label},
         {"category",   descriptor.category},
@@ -2014,6 +2044,11 @@ namespace {
         {"outputs",    outputs},
         {"parameters", parameters}
     };
+    // A generic type: its pins and parameters above are those of arity 1.
+    if (const Texture_node_generic_info* generic_info = get_texture_node_generic_info(descriptor.name); generic_info != nullptr) {
+        result["max_arity"] = generic_info->get_max_arity();
+    }
+    return result;
 }
 
 // A node without a descriptor (output, material_output, buffer): pins from an instance.

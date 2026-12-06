@@ -119,6 +119,10 @@ public:
     // A refused change (a live edit is open) is applied back; out_refusal names the reason.
     [[nodiscard]] auto set_node_parameters(const std::shared_ptr<Texture_graph_node>& node, const nlohmann::json& parameters, std::string& out_refusal) -> Operation_outcome;
 
+    // Undoable arity change of a generic node (Texture_graph_arity_operation); refused for a node
+    // that is not generic, an arity outside 1 to its largest, or no target graph.
+    [[nodiscard]] auto set_node_arity(const std::shared_ptr<Texture_graph_node>& node, std::size_t arity, std::string& out_refusal) -> Operation_outcome;
+
     // Sets / clears the explicit target Graph_texture this window edits
     // (issue #252). Stored as a weak_ptr so a deleted asset clears the
     // target automatically. Passing null clears the target (empty state).

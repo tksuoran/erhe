@@ -3,18 +3,15 @@
 #include "texture_graph/texture_graph_node.hpp"
 
 #include "erhe_texgen/compose_node.hpp"
+#include "erhe_texgen/node_descriptor.hpp"
 
 #include <memory>
 #include <vector>
 
-namespace erhe::texgen {
-    class Node_descriptor;
-    class Parameter_descriptor;
-}
-
 namespace editor {
 
 class Embedded_descriptor;
+class Texture_node_generic_info;
 
 // Deterministic reseed value for a node id (monotonic counter mixed with the
 // id; no C++ RNG, per the environment's determinism rule). Shared by the
@@ -61,6 +58,16 @@ public:
     // Null for a node of a registered descriptor.
     [[nodiscard]] auto get_embedded_descriptor() const -> const std::shared_ptr<const Embedded_descriptor>&;
 
+    // Ports that grow (doc/editor/texture_graph.md): a generic node repeats its template's ports and
+    // parameters arity times. get_max_arity() is 1 for a node that is not generic.
+    [[nodiscard]] auto get_arity    () const -> std::size_t;
+    [[nodiscard]] auto get_max_arity() const -> std::size_t;
+    // The repeated runs of the template, which map a pin slot from one arity to another.
+    [[nodiscard]] auto get_generic_layout() const -> const erhe::texgen::Generic_layout&;
+    // Rebuilds the pins and parameters for arity (1 to get_max_arity()); a kept parameter keeps
+    // its value. The pins must have no links: Texture_graph_arity_operation removes and restores them.
+    void set_arity(std::size_t arity);
+
     // Implements Texture_graph_node
     void evaluate (Texture_graph& graph) override;
     void imgui    () override;
@@ -90,10 +97,17 @@ public:
     void set_seed(const float seed) { m_seed = seed; }
 
 private:
-    std::shared_ptr<const Embedded_descriptor>   m_embedded;          // owns m_descriptor when set
-    const erhe::texgen::Node_descriptor&         m_descriptor;
-    std::vector<erhe::texgen::Parameter_value>   m_parameter_values; // parallel to m_descriptor.parameters
-    float                                        m_seed{0.0f};        // feeds $seed when the descriptor is seeded
+    void init_parameter_values();
+
+    std::shared_ptr<const Embedded_descriptor>           m_embedded;          // owns m_descriptor at arity 1 when set
+    std::shared_ptr<const erhe::texgen::Node_descriptor> m_embedded_expansion; // owns m_descriptor for an embedded node above arity 1
+    const Texture_node_generic_info*                     m_generic_info{nullptr}; // a registered generic type
+    erhe::texgen::Generic_layout                         m_generic_layout;
+    const erhe::texgen::Node_descriptor*                 m_descriptor;
+    std::size_t                                          m_arity    {1};
+    std::size_t                                          m_max_arity{1};
+    std::vector<erhe::texgen::Parameter_value>           m_parameter_values; // parallel to m_descriptor->parameters
+    float                                                m_seed{0.0f};        // feeds $seed when the descriptor is seeded
 };
 
 } // namespace editor

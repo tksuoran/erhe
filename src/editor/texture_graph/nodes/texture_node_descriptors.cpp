@@ -3,6 +3,7 @@
 #include "texture_graph/nodes/texture_node_builder.hpp"
 #include "texture_graph/nodes/texture_node_includes.hpp"
 
+#include "erhe_graph/node.hpp"
 #include "erhe_texgen/compose_node.hpp"
 #include "erhe_texgen/common_library.hpp"
 #include "erhe_texgen/composer.hpp"
@@ -23,14 +24,17 @@ namespace editor {
 namespace {
 
 // Descriptors live in a vector that is fully populated before any pointer into
-// it is taken, so the pointer lists stay valid.
+// it is taken, so the pointer lists stay valid. A generic template is held as its
+// expansions: arity 1 in descriptors, the higher arities in above_arity_1.
 class Descriptor_registry
 {
 public:
-    std::vector<Node_descriptor>        descriptors;
-    std::vector<const Node_descriptor*> ordered;
-    std::vector<const Node_descriptor*> palette;
-    std::vector<Texture_node_type>      types;
+    std::vector<Node_descriptor>              descriptors;
+    std::vector<Texture_node_generic_info>    generic_infos; // parallel to descriptors; empty for one that is not generic
+    std::vector<const Node_descriptor*>       ordered;
+    std::vector<const Node_descriptor*>       palette;
+    std::vector<const Node_descriptor*>       ordered_above_arity_1;
+    std::vector<Texture_node_type>            types;
 
     Descriptor_registry()
     {
@@ -64,8 +68,19 @@ public:
         register_texture_nodes_workflow(registry);
         const std::vector<Texture_node_registry::Entry>& entries = registry.get_entries();
         descriptors.reserve(entries.size());
-        for (const Texture_node_registry::Entry& entry : entries) {
-            descriptors.push_back(entry.descriptor);
+        generic_infos.resize(entries.size());
+        for (std::size_t i = 0, end = entries.size(); i < end; ++i) {
+            const Node_descriptor& generic_template = entries[i].descriptor;
+            descriptors.push_back(erhe::texgen::expand_generic(generic_template, 1));
+            generic_infos[i].layout = erhe::texgen::get_generic_layout(generic_template);
+            for (std::size_t arity = 2, max_arity = texture_node_max_arity(generic_template); arity <= max_arity; ++arity) {
+                generic_infos[i].above_arity_1.push_back(erhe::texgen::expand_generic(generic_template, arity));
+            }
+        }
+        for (const Texture_node_generic_info& generic_info : generic_infos) {
+            for (const Node_descriptor& expansion : generic_info.above_arity_1) {
+                ordered_above_arity_1.push_back(&expansion);
+            }
         }
         ordered.reserve(descriptors.size());
         types.reserve(descriptors.size());
@@ -154,6 +169,43 @@ auto get_texture_node_descriptor(const std::string_view type_name) -> const Node
     return nullptr;
 }
 
+auto get_texture_node_generic_info(const std::string_view type_name) -> const Texture_node_generic_info*
+{
+    const Descriptor_registry& descriptor_registry = registry();
+    for (std::size_t i = 0, end = descriptor_registry.descriptors.size(); i < end; ++i) {
+        if (descriptor_registry.descriptors[i].name == type_name) {
+            const Texture_node_generic_info& generic_info = descriptor_registry.generic_infos[i];
+            return generic_info.above_arity_1.empty() ? nullptr : &generic_info;
+        }
+    }
+    return nullptr;
+}
+
+auto texture_node_max_arity(const Node_descriptor& generic_template) -> std::size_t
+{
+    const erhe::texgen::Generic_layout layout = erhe::texgen::get_generic_layout(generic_template);
+    const bool repeats = (layout.inputs.count > 0) || (layout.parameters.count > 0) || (layout.outputs.count > 0);
+    if (!repeats) {
+        return 1;
+    }
+    // The pins of one node are a fixed-capacity array (erhe::graph::max_pin_count).
+    std::size_t max_arity = erhe::texgen::max_generic_arity;
+    while (max_arity > 1) {
+        const std::size_t input_count  = generic_template.inputs.size()  + (layout.inputs.count  * (max_arity - 1));
+        const std::size_t output_count = generic_template.outputs.size() + (layout.outputs.count * (max_arity - 1));
+        if ((input_count <= erhe::graph::max_pin_count) && (output_count <= erhe::graph::max_pin_count)) {
+            break;
+        }
+        --max_arity;
+    }
+    return max_arity;
+}
+
+auto all_texture_node_descriptors_above_arity_1() -> const std::vector<const Node_descriptor*>&
+{
+    return registry().ordered_above_arity_1;
+}
+
 auto all_texture_node_descriptors() -> const std::vector<const Node_descriptor*>&
 {
     return registry().ordered;
@@ -173,7 +225,14 @@ auto check_texture_node_descriptors() -> std::vector<std::string>
 {
     std::vector<std::string> failures;
     const erhe::texgen::Composer composer{};
-    for (const Node_descriptor* descriptor : registry().ordered) {
+    // Each descriptor at arity 1 and a generic one also at its largest arity.
+    std::vector<const Node_descriptor*> composed = registry().ordered;
+    for (const Texture_node_generic_info& generic_info : registry().generic_infos) {
+        if (!generic_info.above_arity_1.empty()) {
+            composed.push_back(&generic_info.above_arity_1.back());
+        }
+    }
+    for (const Node_descriptor* descriptor : composed) {
         for (std::size_t output_index = 0, end = descriptor->outputs.size(); output_index < end; ++output_index) {
             // A lone node composes every template with the inputs' default expressions,
             // except an input read as $in.texture / $in.size, which gets a sampler source.
@@ -189,7 +248,10 @@ auto check_texture_node_descriptors() -> std::vector<std::string>
             const std::string               fragment    = composer.assemble_fragment(shader_code);
             if (fragment.find("(error:") != std::string::npos) {
                 failures.push_back(
-                    fmt::format("node '{}' output {} ({})", descriptor->name, output_index, erhe::texgen::value_type_name(descriptor->outputs[output_index].type))
+                    fmt::format(
+                        "node '{}' ({} inputs) output {} ({})",
+                        descriptor->name, descriptor->inputs.size(), output_index, erhe::texgen::value_type_name(descriptor->outputs[output_index].type)
+                    )
                 );
             }
         }

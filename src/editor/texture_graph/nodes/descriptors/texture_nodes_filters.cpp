@@ -23,10 +23,10 @@ auto build_blend() -> Node_descriptor
     d.category = "Filters";
     d.includes = {&mm_include_blend(), &mm_include_adjust_hsv()};
     add_input(d, "b", Value_type::rgba, "vec4($uv.x, 1.0, 1.0, 1.0)");
-    add_input(d, "l1", Value_type::rgba, "vec4(1.0, $uv.y, 1.0, 1.0)");
-    add_input(d, "a1", Value_type::grayscale, "1.0");
+    add_input(d, "l#", Value_type::rgba, "vec4(1.0, $uv.y, 1.0, 1.0)");
+    add_input(d, "a#", Value_type::grayscale, "1.0");
     add_enum(
-        d, "blend_type1", "Blend mode",
+        d, "blend_type#", "Blend mode",
         {
             Enum_value{"Normal", "normal"},
             Enum_value{"Dissolve", "dissolve"},
@@ -54,7 +54,7 @@ auto build_blend() -> Node_descriptor
         },
         0
     );
-    add_float(d, "amount1", "Opacity", 0.5f, 0.0f, 1.0f, 0.01f);
+    add_float(d, "amount#", "Opacity", 0.5f, 0.0f, 1.0f, 0.01f);
     d.global =
         "float blend_linear_light_f(float c1, float c2) {\n"
         "\treturn (c1 + 2.0 * c2) - 1.0;\n"
@@ -161,11 +161,11 @@ auto build_blend() -> Node_descriptor
         "vec4 $(name_uv)_b = $b($uv);\n"
         "vec4 $(name_uv)_l;\n"
         "float $(name_uv)_a;\n"
-        "\n"
-        "$(name_uv)_l = $l1($uv);\n"
-        "$(name_uv)_a = $amount1*$a1($uv);\n"
-        "$(name_uv)_b = vec4(blend_$blend_type1($uv, $(name_uv)_l.rgb, $(name_uv)_b.rgb, $(name_uv)_a*$(name_uv)_l.a), min(1.0, $(name_uv)_b.a+$(name_uv)_a*$(name_uv)_l.a));\n"
-        "\n";
+        "#for\n"
+        "$(name_uv)_l = $l#($uv);\n"
+        "$(name_uv)_a = $amount#*$a#($uv);\n"
+        "$(name_uv)_b = vec4(blend_$blend_type#($uv, $(name_uv)_l.rgb, $(name_uv)_b.rgb, $(name_uv)_a*$(name_uv)_l.a), min(1.0, $(name_uv)_b.a+$(name_uv)_a*$(name_uv)_l.a));\n"
+        "#end\n";
     add_output(d, Value_type::rgba, "$(name_uv)_b"); // Output
     return d;
 }
