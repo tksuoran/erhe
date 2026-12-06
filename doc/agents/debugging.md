@@ -199,6 +199,14 @@ noticed it. The run-book, in order:
    A short repro that survives is evidence, not proof: confirm against the
    full scenario before calling a change a fix.
 
+On macOS, first check whether the loss came from another process: a
+MoltenVK loss naming `kIOGPUCommandBufferCallbackErrorInnocentVictim`
+follows a whole-GPU restart, which
+`log show --last 10m --predicate 'eventMessage CONTAINS "GPURestartBegin"'`
+shows with the process blamed for the hang. Another editor or a GPU-heavy
+script running beside the run is then the cause; re-run with the GPU to
+itself before starting the run-book.
+
 Precedent: the point-light cube shadow fault of 2026-10-04
 (`doc/erhe/shadows.md` "Point-light cube-map shadows").
 
