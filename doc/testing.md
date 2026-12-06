@@ -112,7 +112,13 @@ The MCP-driven verify scripts (`scripts/level_tools_verify.py`,
 `--material-maker` or `MATERIAL_MAKER_DIR` names the Material Maker
 checkout, else the repository fixture is imported) launches through its own
 `Editor` with `--workdir`, a working directory where `config/` is the
-committed one. The editor runs on its deterministic clock
+committed one. `scripts/material_maker_survey.py --dir <graphs>
+[--workdir <dir>]` imports every `.ptex` or site-API JSON of a directory
+through the same `Editor`, renders each graph and prints whole, partial
+and refused imports, the most common left-out types and reasons, the
+approximate rows used and failed or crashed renders; it makes no network
+access unless `--fetch-sample N --seed S` asks for a sequential download,
+cached in `--dir` outside `res/` and never committed. The editor runs on its deterministic clock
 and every wait reads the condition it waits for (AGENTS.md "Waiting for the
 editor: no time-based sleeps"):
 

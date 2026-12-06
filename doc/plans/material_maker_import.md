@@ -410,7 +410,6 @@ above (generated descriptor and table text is not counted).
 
 | Unit | Content | Size | Coder | Needs |
 |---|---|---|---|---|
-| I5 | D12 | S | `sonnet` | I4 |
 | B3 | D15 and its use of D16: the node, the reference, the subscription, the uniforms, R8; the `sdf_render` section of `scripts/texture_graph_smoke_test.py` (the height of a sphere against its analytic value, a float edit in the geometry graph changing the image with no new program, a topology edit, removal and undo of the Graph Mesh, scene close) | L | `opus` | B1, B2 |
 | B4 | D17 - D19 with R9: the geometry rows of the type map, the second graph in the importer and in the undo entry, `Material_maker_import_sdf.*`, the `sdf` group of the verify script | L | `opus` | B3, I4 |
 
