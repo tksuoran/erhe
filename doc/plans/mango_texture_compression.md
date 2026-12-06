@@ -298,6 +298,10 @@ Android CI of the erhe branch have not run yet (G-erhe-final). Phase M is done: 
 `5a5a66e9`. B1 - B6 are resolved upstream, and so is the
 `block_image.hpp` header of B7.
 
+- Before the branch reaches `main`, drop the commit that adds
+  `memory-bank/local/mango.md` (per-machine notes, committed only on
+  this branch; user, 2026-12-06) after moving its content into the
+  main clone's `memory-bank/local/context.md`.
 - The plan's work runs in erhe worktree `.claude/worktrees/mango`,
   branch `worktree-mango`. A shell `cd` out of that worktree moves the
   session's working directory, after which the worktree guard refuses
