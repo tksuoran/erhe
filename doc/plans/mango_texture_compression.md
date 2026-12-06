@@ -81,7 +81,7 @@ Each blocker is an upstream issue; the step that resolves it opens the PR.
 | B4 | mango calls Vulkan through the `<vulkan/vulkan.h>` prototypes; inside a volk application the same symbols are function pointers | t0rakka/mango#56 | M4 |
 | B5 | `mango::vulkan::Allocator` always creates its own `VmaAllocator` and compiles `VMA_IMPLEMENTATION` (duplicate `vma*` symbols in a static link) | t0rakka/mango#57 | M5 |
 | B6 | mango submits with `vkQueueSubmit` + `vkQueueWaitIdle` on the caller's queue, bypassing the caller's queue lock | t0rakka/mango#58 | M6 |
-| B9 | mango-core and mango-image require zlib, zstd, libdeflate and lcms2 with no option to turn them off, and look fmt up with `find_package` even when the consumer has an `fmt::fmt` target (two fmt versions in one binary) | t0rakka/mango#66 | PR t0rakka/mango#67 |
+| B9 | mango-core and mango-image require zlib, zstd, libdeflate and lcms2 with no option to turn them off, and look fmt up with `find_package` even when the consumer has an `fmt::fmt` target (two fmt versions in one binary) | t0rakka/mango#66 | resolved upstream (#67) |
 | B8 | The ASTC encoders write no alpha (no RGBA or luminance-alpha endpoint modes). Not filed upstream. Until mango encodes alpha, an ASTC target whose source has alpha below one goes to erhe's CPU astc-encoder path (D2) | none | E4 fallback |
 | B7 | `compress/block_image.hpp` says "For internal use only"; the `info/LICENSE-*.md` files the shaders cite are absent | t0rakka/mango#59 | upstream answers; no step waits for it ("Decisions" D1) |
 
@@ -277,13 +277,11 @@ window closes.
 
 ## State
 
-Next step: E2. E1 is built: erhe fetches mango with CPM and
-`src/mango/` is removed. The pin is `tksuoran/mango` at `a34aca17`,
-the head of fork branch `pr-optional-compression-libs` (PR
-t0rakka/mango#67 for B9), with `LIBRARY_ZLIB`, `LIBRARY_ZSTD`,
-`LIBRARY_DEFLATE` and `LIBRARY_LCMS2` OFF; mango then links only
-erhe's `fmt::fmt`. When #67 merges, the pin moves to upstream `main`.
-Windows, Linux and Android CI of the erhe branch have not run yet
+Next step: E3 (E2 is built). E1 is built: erhe fetches mango with CPM
+and `src/mango/` is removed. The pin is upstream `t0rakka/mango` at
+`6fd95d49` (#67 merged, B9 resolved), with `LIBRARY_ZLIB`,
+`LIBRARY_ZSTD`, `LIBRARY_DEFLATE` and `LIBRARY_LCMS2` OFF; mango then
+links only erhe's `fmt::fmt`. Windows, Linux and Android CI of the erhe branch have not run yet
 (G-erhe-final). Phase M is done: upstream merged #60 - #65 at
 `5a5a66e9`. B1 - B6 are resolved upstream, and so is the
 `block_image.hpp` header of B7.
