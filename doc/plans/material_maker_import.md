@@ -4,7 +4,7 @@ Status: in progress
 
 Written 2026-12-06, revised the same day after the user's rulings. Every
 unit up to B4, G1, G2 and F5 is built and the reviews K1 - K3 are closed; F4,
-the review K4 and the final pass of "Verification" remain ("State").
+the K4 fixes and the final pass of "Verification" remain ("State").
 
 This plan extends `doc/editor/texture_graph.md` ("Library groups",
 "Following Material Maker upstream", "Known gaps"),
@@ -326,9 +326,11 @@ site on 2026-12-06.
   (it blocks 54 of the 200 sampled site materials). erhe keeps the generic
   template in the descriptor and an `arity` on the node, so one node type
   serves every layer count, as in Material Maker. The arity has an upper
-  bound the coder of G1 states (the largest `generic_size` in the stored
-  sample and the examples, rounded up); an import above it is left out
-  with reason `generic_arity`.
+  bound of 16, lowered per type to what fits `erhe::graph::max_pin_count`
+  (16 pins per side; orchestrator ruling, 2026-12-06: the pin count stays
+  16, so `blend2` takes 7 layers and the 2 of 1569 sampled `blend2` nodes
+  at 8 layers are left out); an import above it is left out with reason
+  `generic_arity`.
 
 ### SDF bridge
 
@@ -545,7 +547,15 @@ Next, in this order:
    Find whether the export reads a buffer before its render pass ran
    (an ordering bug in the export) or the survey exports too early; fix
    the cause.
-2. K4 (Fable, medium), per "Review".
+2. K4 is done (no blocking finding). Its fixes: K4F (`sonnet`, in
+   progress in the worker worktree): the embedded GLSL size limit measured
+   at the largest arity, a parameter named `arity` refused in an embedded
+   descriptor, a test that an expression on a parameter after the repeated
+   run (`color_pick` `threshold`) survives an arity change. After F4
+   integrates (it changes `texture_group_node.cpp`): a group parameter
+   target or configuration value named `arity` is refused
+   (`texture_group_node.cpp` ~669, ~906; today it reaches
+   `set_arity()` on a linked node and its `ERHE_VERIFY`).
 3. The final pass of "Verification", including the survey over the
    stored sample, whose table replaces S7's. Survey at G2 (0bab7bda1): 104 of
    200 whole, 91 partial, 5 timed out (`get_async_status` request timeout:
