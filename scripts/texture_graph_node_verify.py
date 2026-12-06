@@ -138,9 +138,20 @@ CONSTANT_BY_DEFINITION = {
     "colorspace_roundtrip": "white defaults survive the round trip",
     "normal_map":           "with Buffer on and the input unconnected, the buffer holds transparent black (as in Material Maker), so the alone render is the normal of a constant",
     "occlusion2":           "the input is unconnected, so the buffer of the inner blur holds transparent black and the occlusion of a constant is one value",
+    "mwf_output":           "Metallic, Roughness, Normal and Occlusion (outputs 1, 2, 4, 5) are constants while the inputs are unconnected: the ORM defaults are constants and Normal is the normal map of the constant Height; the Albedo and Emission outputs are the pass-throughs of PASSTHROUGH_OUTPUTS",
     "tiler_advanced":       "output 0 is the tiled input, whose default is 0; the color map defaults read $uv but feed only the instance maps",
     "tiler_advanced_color": "output 0 is the tiled input, whose default is 1; the color map defaults read $uv but feed only the instance maps",
 }
+
+# Group outputs that pass a group input through: the output exports only while that input is linked. An unlinked
+# group input has no value of its own in erhe (its default is that of the inner inputs it feeds, and a pass-through
+# feeds none), so the export of the output fails with "no composable output", as that of an unconnected sink does.
+# key "<type>:<output slot>" -> input name.
+PASSTHROUGH_OUTPUTS = {
+    "mwf_output:0": "Albedo",
+    "mwf_output:3": "Emission",
+}
+NO_COMPOSABLE_OUTPUT = "no composable output"
 
 # Parameters set for checks 2 - 4 (enum values by label), so the inputs and the other parameters reach the image.
 CONNECTED_PARAMETERS = {
@@ -376,7 +387,7 @@ EXCEPTION_TABLES = {
     "INPUT_SAME_OK": INPUT_SAME_OK, "OUTPUT_SAME_OK": OUTPUT_SAME_OK, "FLAT_OK": FLAT_OK,
     "ENUM_SAME_OK": ENUM_SAME_OK, "ENUM_ALL_DISTINCT": ENUM_ALL_DISTINCT, "EXTREME_SAME_OK": EXTREME_SAME_OK,
     "NONFINITE_OK": NONFINITE_OK, "DEFAULT_NONFINITE_OK": DEFAULT_NONFINITE_OK, "RESEED_SAME_OK": RESEED_SAME_OK,
-    "NOT_STANDALONE": NOT_STANDALONE,
+    "NOT_STANDALONE": NOT_STANDALONE, "PASSTHROUGH_OUTPUTS": PASSTHROUGH_OUTPUTS,
 }
 
 
@@ -527,6 +538,8 @@ class Session:
         self.results  = results
         self.counter  = 0
         self.sources  = {}
+        self.linked   = set()   # (node id, input slot) of the links made through connect()
+        self.passthrough = {}   # output slot -> input slot of the node under check, from PASSTHROUGH_OUTPUTS
 
     def call(self, tool, arguments=None, timeout_s=10.0):
         return self.editor.call(tool, arguments, timeout_s)
@@ -559,6 +572,13 @@ class Session:
         self.nonfinite = False
         for slot in range(output_count):
             exported = self.export(node_id, slot, size, count_nonfinite=True)
+            if slot in self.passthrough:
+                open_input = (node_id, self.passthrough[slot]) not in self.linked
+                if open_input and isinstance(exported, str) and (NO_COMPOSABLE_OUTPUT in exported):
+                    continue
+                if open_input and not isinstance(exported, str):
+                    failures.append(f"{label}output {slot}: exports with its input unlinked, but it is in PASSTHROUGH_OUTPUTS")
+                    continue
             if isinstance(exported, str):
                 failures.append(f"{label}output {slot}: {exported}")
                 continue
@@ -586,12 +606,16 @@ class Session:
         _, error = self.try_call("texture_graph_connect", {
             "source_node_id": source[0], "source_slot": source[1], "sink_node_id": node_id, "sink_slot": slot
         })
+        if error is None:
+            self.linked.add((node_id, slot))
         return error
 
     def disconnect(self, source, node_id, slot):
         _, error = self.try_call("texture_graph_disconnect", {
             "source_node_id": source[0], "source_slot": source[1], "sink_node_id": node_id, "sink_slot": slot
         })
+        if error is None:
+            self.linked.discard((node_id, slot))
         return error
 
     def source(self, value_type, variant, node_type=""):
@@ -776,6 +800,11 @@ def run_node(session, info, results, reference, recorded, sheet_rows):
     added       = session.call("texture_graph_add_node", {"type": node_type})
     node_id     = added["id"]
     with_sheet  = sheet_rows is not None
+    input_slots = {pin["name"]: slot for slot, pin in enumerate(inputs)}
+    session.passthrough = {}
+    for key, input_name in PASSTHROUGH_OUTPUTS.items():
+        if key.split(":")[0] == node_type:
+            session.passthrough[int(key.split(":")[1])] = input_slots[input_name]
     sheet_cells = {slot: [] for slot in range(len(outputs))}
     complete    = True
 
@@ -786,7 +815,7 @@ def run_node(session, info, results, reference, recorded, sheet_rows):
     for slot, (_, _, rows) in default_images.items():
         if is_constant(rows) and not constant_allowed(info):
             failures.append(f"output {slot}: constant image {list(rows[0][0:4])}, and an input default reads $uv")
-    complete = complete and (len(default_images) == len(outputs))
+    complete = complete and (len(default_images) == (len(outputs) - len(session.passthrough))) # a pass-through output has no image while its input is unlinked
     results.record(node_type, 1, failures)
     if with_sheet:
         for slot, rows in session.export_sheet(node_id, len(outputs)).items():
@@ -838,7 +867,8 @@ def run_node(session, info, results, reference, recorded, sheet_rows):
             error = session.disconnect(source, node_id, slot)
             if error is not None:
                 failures.append(f"input {pin['name']}: disconnect: {error}")
-            changed = {s for s in images if (s in state_images) and images_differ(images[s][2], state_images[s][2])}
+            # A pass-through output exists only while its input is linked: it appears, which is a change.
+            changed = {s for s in images if ((s not in state_images) and (s in session.passthrough)) or ((s in state_images) and images_differ(images[s][2], state_images[s][2]))}
             changed_outputs |= changed
             key = f"{node_type}:{pin['name']}"
             two_sided(failures, key in INPUT_SAME_OK, not changed,

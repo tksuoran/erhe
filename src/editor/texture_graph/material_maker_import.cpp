@@ -1173,19 +1173,39 @@ private:
         if (mm_key == "seed") {
             return;
         }
-        std::string erhe_key = mm_key;
+        // Every rename entry of the old name is a target; none means the name is unchanged.
+        std::vector<std::string> erhe_keys;
         if (row != nullptr) {
             for (const Material_maker_parameter_rename& rename : row->parameters) {
-                if (rename.from == mm_key) {
-                    if (rename.to.empty()) {
-                        notes.add(fmt::format("parameter '{}' has no counterpart on erhe's {}; dropped", mm_key, type.name));
-                        return;
-                    }
-                    erhe_key = std::string{rename.to};
+                if (rename.from != mm_key) {
+                    continue;
                 }
+                if (rename.to.empty()) {
+                    notes.add(fmt::format("parameter '{}' has no counterpart on erhe's {}; dropped", mm_key, type.name));
+                    return;
+                }
+                erhe_keys.push_back(std::string{rename.to});
             }
         }
+        if (erhe_keys.empty()) {
+            erhe_keys.push_back(mm_key);
+        }
         const nlohmann::json& mm_value = mm_value_in; // "$name" values are resolved by flatten_material_maker_graph()
+        for (const std::string& erhe_key : erhe_keys) {
+            convert_parameter_target(row, type, mm_key, erhe_key, mm_value, notes, parameters);
+        }
+    }
+
+    static void convert_parameter_target(
+        const Material_maker_type_row* row,
+        const Erhe_type&               type,
+        const std::string&             mm_key,
+        const std::string&             erhe_key,
+        const nlohmann::json&          mm_value,
+        const Note_sink&               notes,
+        nlohmann::json&                parameters
+    )
+    {
         if (row != nullptr) {
             for (const Material_maker_value_map& value_map : row->values) {
                 if (value_map.parameter != mm_key) {
@@ -1195,6 +1215,20 @@ private:
                 for (const Material_maker_value_entry& entry : value_map.entries) {
                     if (number.has_value() && (entry.from == number.value())) {
                         parameters[erhe_key] = entry.index;
+                        return;
+                    }
+                }
+                notes.add(fmt::format("parameter '{}' value {} has no counterpart on erhe's {}.{}; erhe's default is kept", mm_key, format_value(mm_value), type.name, erhe_key));
+                return;
+            }
+            for (const Material_maker_float_map& float_map : row->float_values) {
+                if (float_map.parameter != mm_key) {
+                    continue;
+                }
+                const std::optional<double> number = as_number(mm_value);
+                for (const Material_maker_float_entry& entry : float_map.entries) {
+                    if (number.has_value() && (entry.from == number.value())) {
+                        convert_erhe_parameter(type, mm_key, erhe_key, nlohmann::json(entry.value), notes, parameters);
                         return;
                     }
                 }

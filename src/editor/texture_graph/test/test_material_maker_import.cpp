@@ -121,6 +121,44 @@ TEST(Material_maker_import, added_values)
     EXPECT_FALSE(is_approximate(result.report, "fbm3"));
 }
 
+TEST(Material_maker_import, float_value_map_and_one_to_many_parameters)
+{
+    const Material_maker_import_result result = import_json(R"({"nodes": [
+        {"name": "w", "type": "warp_dilation", "parameters": {"mode": 1, "d": 0.25}},
+        {"name": "s", "type": "warp_dilation", "parameters": {"mode": 2}},
+        {"name": "u", "type": "weave", "parameters": {"width": 0.6, "columns": 3}}
+    ], "connections": []})");
+    const nlohmann::json& graph = result.texture_graph;
+    const int cw = find_node(graph, "warp_dilation3", 0, 0);
+    ASSERT_GE(cw, 0);
+    EXPECT_EQ(parameters_of(graph, cw).at("angle"), -90.0); // Contour (ccw)
+    EXPECT_EQ(parameters_of(graph, cw).at("d"), 0.25);
+    EXPECT_FALSE(parameters_of(graph, cw).contains("mode"));
+    EXPECT_TRUE(is_approximate(result.report, "w"));
+    const nlohmann::json& warps = graph.at("nodes");
+    int slope = -1;
+    for (std::size_t i = 0; i < warps.size(); ++i) {
+        if ((warps[i].at("type") == "warp_dilation3") && (static_cast<int>(i) != cw)) {
+            slope = static_cast<int>(i);
+        }
+    }
+    ASSERT_GE(slope, 0);
+    EXPECT_EQ(parameters_of(graph, slope).at("angle"), 0.0); // Slope
+
+    const int weave = find_node(graph, "weave", 0, 0);
+    ASSERT_GE(weave, 0);
+    EXPECT_EQ(parameters_of(graph, weave).at("width_x").get<float>(), 0.6f);
+    EXPECT_EQ(parameters_of(graph, weave).at("width_y").get<float>(), 0.6f);
+    EXPECT_EQ(parameters_of(graph, weave).at("columns"), 3.0);
+    EXPECT_EQ(parameters_of(graph, weave).at("stitch"), 1.0);
+    EXPECT_FALSE(parameters_of(graph, weave).contains("width"));
+
+    const Material_maker_import_result unmapped = import_json(R"({"nodes": [
+        {"name": "w", "type": "warp_dilation", "parameters": {"mode": 5}}
+    ], "connections": []})");
+    EXPECT_TRUE(has_note(unmapped.report, "w", "has no counterpart"));
+}
+
 TEST(Material_maker_import, inserted_output_node)
 {
     const Material_maker_import_result result = import_fixture("basic.ptex");

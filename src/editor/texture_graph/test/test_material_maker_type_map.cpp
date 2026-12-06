@@ -170,6 +170,38 @@ TEST(Material_maker_type_map, value_maps_reach_enum_values)
     }
 }
 
+TEST(Material_maker_type_map, float_values_and_one_to_many_parameters_exist)
+{
+    for (const Material_maker_type_row& row : get_material_maker_type_rows()) {
+        const Erhe_type_info info = erhe_type_info(std::string{row.erhe_type});
+        if (!info.has_pins) {
+            continue;
+        }
+        for (const Material_maker_float_map& float_map : row.float_values) {
+            bool renamed = false;
+            for (const Material_maker_parameter_rename& rename : row.parameters) {
+                if (rename.from == float_map.parameter) {
+                    renamed = true;
+                    EXPECT_TRUE(has_parameter(info, rename.to)) << row.mm_type << " " << float_map.parameter;
+                }
+            }
+            EXPECT_TRUE(renamed || has_parameter(info, float_map.parameter)) << row.mm_type << " " << float_map.parameter;
+        }
+    }
+    const Material_maker_type_row* row = find_material_maker_type_row("warp_dilation");
+    ASSERT_NE(row, nullptr);
+    EXPECT_EQ(row->erhe_type, "warp_dilation3");
+    ASSERT_EQ(row->float_values.size(), 1u);
+    EXPECT_EQ(row->float_values[0].entries.size(), 3u);
+    row = find_material_maker_type_row("weave");
+    ASSERT_NE(row, nullptr);
+    std::size_t width_targets = 0;
+    for (const Material_maker_parameter_rename& rename : row->parameters) {
+        width_targets += (rename.from == "width") ? 1u : 0u;
+    }
+    EXPECT_EQ(width_targets, 2u);
+}
+
 TEST(Material_maker_type_map, approximate_rows_state_a_reason)
 {
     for (const Material_maker_type_row& row : get_material_maker_type_rows()) {

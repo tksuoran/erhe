@@ -1087,18 +1087,25 @@ class Inserted_output:
 class Inner_map:
     """An older .mmg version erhe has only as its newer version: the erhe type, port and parameter renames.
     outputs: None keeps every output port; a dict lists the ports the newer node has, a link from another fails.
-    A dict value is a slot, or an Inserted_output: the slot feeds an inserted node whose output is the old port."""
+    A dict value is a slot, or an Inserted_output: the slot feeds an inserted node whose output is the old port.
+    parameters: old name -> erhe name, None (dropped) or a list of erhe names (the value feeds each)."""
 
-    def __init__(self, erhe_type, inputs=None, outputs=None, parameters=None, values=None, added=None, fidelity="exact", reason=""):
+    def __init__(self, erhe_type, inputs=None, outputs=None, parameters=None, values=None, added=None, fidelity="exact", reason="", float_values=None):
         self.erhe_type  = erhe_type
         self.inputs     = inputs or {}
         self.outputs    = outputs
         self.parameters = parameters or {}
         self.values     = values or {}   # old parameter -> {old value: erhe enum index}
+        self.float_values = float_values or {}   # old parameter -> {old value: erhe float value}
         self.added      = added or {}    # newer node's parameter -> value that reproduces the old node (D8)
         self.fidelity   = fidelity       # "exact" (same GLSL text after the map) or "approximate" (reason says how it differs)
         self.reason     = reason
         assert (fidelity in ("exact", "approximate")) and ((fidelity == "exact") == (reason == "")), erhe_type
+
+    def targets(self, key):
+        """The erhe parameters an old parameter feeds: a rename, None (dropped) or a list of names (one to many)."""
+        target = self.parameters.get(key, key)
+        return list(target) if isinstance(target, (list, tuple)) else [target]
 
     def output_slot(self, port):
         if self.outputs is None:
@@ -1173,8 +1180,16 @@ INNER_TYPES = {
     "emboss": Inner_map("emboss2", added={"param4": 0}),
     # warp_dilation3.mmg adds param1 ("32 Bits") to warp_dilation2.mmg's parameters, with the same graph.
     "warp_dilation2": Inner_map("warp_dilation3", added={"param1": 0}),
+    # warp_dilation.mmg: enum mode "-dy,dx", "dy, -dx", "dx,dy" (cw, ccw contour, slope); warp_dilation2.mmg: the float angle
+    # cos(a)*(dx,dy)+sin(a)*(-dy,dx), so 90, -90 and 0. The old slope uses an epsilon of 0.0001, the new one the step 1/s.
+    "warp_dilation": Inner_map("warp_dilation3", parameters={"mode": "angle"}, float_values={"mode": {0: 90, 1: -90, 2: 0}}, added={"param1": 0},
+                               fidelity="approximate",
+                               reason="the slope is sampled one step (1/s) apart where the old node used 0.0001, and the path stops where the slope is zero"),
     # morphology3.mmg adds the f32 parameter ("32 Bits") to morphology2.mmg.
     "morphology2": Inner_map("morphology3", added={"f32": 0}),
+    # weave.mmg: one width; weave2.mmg: width_x and width_y and the stitch length (1 is the old pattern).
+    "weave": Inner_map("weave", parameters={"width": ["width_x", "width_y"]}, added={"stitch": 1}, fidelity="approximate",
+                       reason="the sine weights 0.25 and 0.75 (0.5 and 0.5 in the old node), so the over and under levels differ"),
     # kaleidoscope.mmg returns the variation index unscaled, kaleidoscope2.mmg divides it by count.
     "kaleidoscope": Inner_map("kaleidoscope", fidelity="approximate", reason="the variation index is not divided by count"),
     # noise.mmg hashes floor(uv*size)/size, noise2.mmg floor(uv*size).
@@ -1244,7 +1259,7 @@ def emit_type_map():
             if items:
                 fields.append(".outputs = " + array(prefix + "_outputs", "Material_maker_output_map", items))
         if inner.parameters:
-            items = [f'{{ .from = "{a}", .to = "{b or ""}" }}' for a, b in sorted(inner.parameters.items())]
+            items = [f'{{ .from = "{a}", .to = "{b or ""}" }}' for a, bs in sorted(inner.parameters.items()) for b in (list(bs) if isinstance(bs, (list, tuple)) else [bs])]
             fields.append(".parameters = " + array(prefix + "_parameters", "Material_maker_parameter_rename", items))
         if inner.values:
             maps = []
@@ -1253,6 +1268,13 @@ def emit_type_map():
                 maps.append(array(f"{prefix}_{parameter}_values", "Material_maker_value_entry", entries))
             items = [f'{{ .parameter = "{parameter}", .entries = {name} }}' for (parameter, _), name in zip(sorted(inner.values.items()), maps)]
             fields.append(".values = " + array(prefix + "_values", "Material_maker_value_map", items))
+        if inner.float_values:
+            maps = []
+            for parameter, mapping in sorted(inner.float_values.items()):
+                entries = [f"{{ .from = {cpp_number(old)}, .value = {cpp_number(value)} }}" for old, value in sorted(mapping.items())]
+                maps.append(array(f"{prefix}_{parameter}_float_values", "Material_maker_float_entry", entries))
+            items = [f'{{ .parameter = "{parameter}", .entries = {name} }}' for (parameter, _), name in zip(sorted(inner.float_values.items()), maps)]
+            fields.append(".float_values = " + array(prefix + "_float_values", "Material_maker_float_map", items))
         if inner.added:
             items = [f'{{ .parameter = "{a}", .value = {cpp_number(v)} }}' for a, v in sorted(inner.added.items())]
             fields.append(".added = " + array(prefix + "_added", "Material_maker_added_value", items))
@@ -1678,6 +1700,45 @@ class Group_converter:
             return mm_type, None, None
         return None, None, f"{mm_type}.mmg of type '{mm_kind}', which erhe has no node for"
 
+    def convert_parameter(self, inner, mm_type, erhe_type, name, key, erhe_key, value, records, group_records, index, parameters):
+        """Converts one old parameter onto one erhe parameter; False when the node has no counterpart for its value."""
+        if erhe_key is None:
+            self.findings.add(self.name, f"node {name}: parameter '{key}' of {mm_type}.mmg has no counterpart on erhe's {erhe_type}, dropped")
+            return True
+        record = records.get(erhe_key)
+        if records and record is None:
+            self.findings.add(self.name, f"node {name}: parameter '{key}' is not a parameter of erhe's {erhe_type}, dropped")
+            return True
+        self.param_map.setdefault((name, key), []).append((index, erhe_key, record))
+        if isinstance(value, str):
+            named = value.strip()[1:]
+            if named not in self.remote_values:
+                self.lack(mm_type, f"node {name}: parameter '{key}' reads '{value}', which the compound's remote does not define")
+                return True
+            value = self.remote_values[named]
+        if inner and (key in inner.values):
+            if value not in inner.values[key]:
+                self.lack(mm_type, f"node {name}: {key} value {value!r} has no counterpart on erhe's {erhe_type}.{erhe_key}")
+                return False
+            parameters[erhe_key] = inner.values[key][value]
+            return True
+        if inner and (key in inner.float_values):
+            if value not in inner.float_values[key]:
+                self.lack(mm_type, f"node {name}: {key} value {value!r} has no counterpart on erhe's {erhe_type}.{erhe_key}")
+                return False
+            parameters[erhe_key] = inner.float_values[key][value]
+            return True
+        if group_records is not None:
+            parameters[erhe_key] = self.target_value(record, value, f"{self.name} node {name} '{key}'")
+            return True
+        parameters[erhe_key] = convert_value(record, value, self.findings, f"{self.name} node {name} '{key}'")
+        if (record or {}).get("kind") == "enum":
+            enum_index = self.enum_index(mm_type, key, erhe_type, erhe_key, parameters[erhe_key], name)
+            if enum_index is None:
+                return False
+            parameters[erhe_key] = enum_index
+        return True
+
     def convert_typed(self, node):
         mm_type = node["type"]
         name = node["name"]
@@ -1706,36 +1767,9 @@ class Group_converter:
         parameters = {}
         index = len(self.nodes)
         for key, value in values.items():
-            erhe_key = inner.parameters.get(key, key) if inner else key
-            if erhe_key is None:
-                self.findings.add(self.name, f"node {name}: parameter '{key}' of {mm_type}.mmg has no counterpart on erhe's {erhe_type}, dropped")
-                continue
-            record = records.get(erhe_key)
-            if records and record is None:
-                self.findings.add(self.name, f"node {name}: parameter '{key}' is not a parameter of erhe's {erhe_type}, dropped")
-                continue
-            self.param_map[(name, key)] = (index, erhe_key, record)
-            if isinstance(value, str):
-                named = value.strip()[1:]
-                if named not in self.remote_values:
-                    self.lack(mm_type, f"node {name}: parameter '{key}' reads '{value}', which the compound's remote does not define")
-                    continue
-                value = self.remote_values[named]
-            if inner and (key in inner.values):
-                if value not in inner.values[key]:
-                    self.lack(mm_type, f"node {name}: {key} value {value!r} has no counterpart on erhe's {erhe_type}.{erhe_key}")
+            for erhe_key in (inner.targets(key) if inner else [key]):
+                if not self.convert_parameter(inner, mm_type, erhe_type, name, key, erhe_key, value, records, group_records, index, parameters):
                     return
-                parameters[erhe_key] = inner.values[key][value]
-                continue
-            if group_records is not None:
-                parameters[erhe_key] = self.target_value(record, value, f"{self.name} node {name} '{key}'")
-                continue
-            parameters[erhe_key] = convert_value(record, value, self.findings, f"{self.name} node {name} '{key}'")
-            if (record or {}).get("kind") == "enum":
-                enum_index = self.enum_index(mm_type, key, erhe_type, erhe_key, parameters[erhe_key], name)
-                if enum_index is None:
-                    return
-                parameters[erhe_key] = enum_index
         for erhe_key, value in (inner.added.items() if inner else []):
             record = records.get(erhe_key)
             where = f"{self.name} node {name} added '{erhe_key}'"

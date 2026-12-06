@@ -216,8 +216,35 @@ constexpr Material_maker_output_map k_voronoi_outputs[] = {
     { .from = 3, .slot = 2 },
 };
 
+constexpr Material_maker_parameter_rename k_warp_dilation_parameters[] = {
+    { .from = "mode", .to = "angle" },
+};
+
+constexpr Material_maker_float_entry k_warp_dilation_mode_float_values[] = {
+    { .from = 0.0, .value = 90.0 },
+    { .from = 1.0, .value = -90.0 },
+    { .from = 2.0, .value = 0.0 },
+};
+
+constexpr Material_maker_float_map k_warp_dilation_float_values[] = {
+    { .parameter = "mode", .entries = k_warp_dilation_mode_float_values },
+};
+
+constexpr Material_maker_added_value k_warp_dilation_added[] = {
+    { .parameter = "param1", .value = 0.0 },
+};
+
 constexpr Material_maker_added_value k_warp_dilation2_added[] = {
     { .parameter = "param1", .value = 0.0 },
+};
+
+constexpr Material_maker_parameter_rename k_weave_parameters[] = {
+    { .from = "width", .to = "width_x" },
+    { .from = "width", .to = "width_y" },
+};
+
+constexpr Material_maker_added_value k_weave_added[] = {
+    { .parameter = "stitch", .value = 1.0 },
 };
 
 // Sorted by mm_type.
@@ -597,6 +624,16 @@ constexpr Material_maker_type_row k_rows[] = {
         .fidelity = Material_maker_fidelity::exact,
     },
     {
+        .mm_type = "warp_dilation",
+        .erhe_type = "warp_dilation3",
+        .graph = Material_maker_graph::texture,
+        .parameters = k_warp_dilation_parameters,
+        .float_values = k_warp_dilation_float_values,
+        .added = k_warp_dilation_added,
+        .fidelity = Material_maker_fidelity::approximate,
+        .reason = "the slope is sampled one step (1/s) apart where the old node used 0.0001, and the path stops where the slope is zero",
+    },
+    {
         .mm_type = "warp_dilation2",
         .erhe_type = "warp_dilation3",
         .graph = Material_maker_graph::texture,
@@ -615,6 +652,15 @@ constexpr Material_maker_type_row k_rows[] = {
         .erhe_type = "wavelet_noise",
         .graph = Material_maker_graph::texture,
         .fidelity = Material_maker_fidelity::exact,
+    },
+    {
+        .mm_type = "weave",
+        .erhe_type = "weave",
+        .graph = Material_maker_graph::texture,
+        .parameters = k_weave_parameters,
+        .added = k_weave_added,
+        .fidelity = Material_maker_fidelity::approximate,
+        .reason = "the sine weights 0.25 and 0.75 (0.5 and 0.5 in the old node), so the over and under levels differ",
     },
     {
         .mm_type = "weave2",

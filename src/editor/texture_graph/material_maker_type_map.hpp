@@ -47,7 +47,8 @@ public:
     int              inserted_output{0};
 };
 
-// Old parameter name -> erhe name. An empty `to` drops the parameter.
+// Old parameter name -> erhe name. An empty `to` drops the parameter. Several entries with the
+// same `from` feed the one old value to each `to` (weave: width to width_x and width_y).
 class Material_maker_parameter_rename
 {
 public:
@@ -71,6 +72,22 @@ public:
     std::span<const Material_maker_value_entry>   entries  {};
 };
 
+// Old value -> erhe float value (warp_dilation: the enum mode to the float angle).
+class Material_maker_float_entry
+{
+public:
+    double from {0.0};
+    double value{0.0};
+};
+
+// Float value map of one old parameter, keyed by its old name.
+class Material_maker_float_map
+{
+public:
+    std::string_view                            parameter{};
+    std::span<const Material_maker_float_entry> entries  {};
+};
+
 // A parameter the newer node added, with the value that reproduces the old node.
 class Material_maker_added_value
 {
@@ -90,6 +107,7 @@ public:
     std::span<const Material_maker_output_map>        outputs       {};
     std::span<const Material_maker_parameter_rename>  parameters    {};
     std::span<const Material_maker_value_map>         values        {};
+    std::span<const Material_maker_float_map>         float_values  {};
     std::span<const Material_maker_added_value>       added         {};
     Material_maker_fidelity                           fidelity      {Material_maker_fidelity::exact};
     std::string_view                                  reason        {}; // one line, empty when exact

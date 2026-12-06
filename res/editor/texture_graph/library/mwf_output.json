@@ -1,0 +1,313 @@
+{
+    "version": 1,
+    "label": "Output",
+    "category": "Workflow",
+    "stem": "workflow",
+    "attribution": "Converted by scripts/mmg_convert.py from Material Maker mwf_output.mmg (MIT license, LICENSE.md in this directory)",
+    "nodes": [
+        {
+            "type": "colorize",
+            "parameters": {
+                "gradient": {
+                    "interpolation": 1,
+                    "stops": [
+                        {
+                            "pos": 0.0,
+                            "color": [
+                                1.0,
+                                1.0,
+                                1.0,
+                                1.0
+                            ]
+                        },
+                        {
+                            "pos": 1.0,
+                            "color": [
+                                0.0,
+                                0.0,
+                                0.0,
+                                1.0
+                            ]
+                        }
+                    ]
+                }
+            },
+            "x": -939.637451,
+            "y": 871.842407
+        },
+        {
+            "type": "occlusion2",
+            "parameters": {
+                "param0": 10,
+                "param2": 1,
+                "param1": 20,
+                "param3": 1
+            },
+            "x": -994.845825,
+            "y": 786.968262
+        },
+        {
+            "type": "decompose",
+            "parameters": {},
+            "x": -924.371338,
+            "y": 570.25
+        },
+        {
+            "type": "blend",
+            "parameters": {
+                "amount1": 1.0,
+                "blend_type1": 4
+            },
+            "x": -931.305542,
+            "y": 677.328491
+        },
+        {
+            "type": "group_input",
+            "parameters": {
+                "name": "Height",
+                "type": "f",
+                "order": 0
+            },
+            "x": -1626.805542,
+            "y": 608.758606
+        },
+        {
+            "type": "group_input",
+            "parameters": {
+                "name": "Albedo",
+                "type": "rgb",
+                "order": 1
+            },
+            "x": -1626.805542,
+            "y": 688.758606
+        },
+        {
+            "type": "group_input",
+            "parameters": {
+                "name": "ORM",
+                "type": "rgb",
+                "order": 2
+            },
+            "x": -1626.805542,
+            "y": 768.758606
+        },
+        {
+            "type": "group_input",
+            "parameters": {
+                "name": "Emission",
+                "type": "rgb",
+                "order": 3
+            },
+            "x": -1626.805542,
+            "y": 848.758606
+        },
+        {
+            "type": "group_input",
+            "parameters": {
+                "name": "Normal",
+                "type": "rgb",
+                "order": 4
+            },
+            "x": -1626.805542,
+            "y": 928.758606
+        },
+        {
+            "type": "group_output",
+            "parameters": {
+                "name": "Albedo",
+                "type": "rgb",
+                "order": 0
+            },
+            "x": -635.305542,
+            "y": 597.758606
+        },
+        {
+            "type": "group_output",
+            "parameters": {
+                "name": "Metallic",
+                "type": "f",
+                "order": 1
+            },
+            "x": -635.305542,
+            "y": 677.758606
+        },
+        {
+            "type": "group_output",
+            "parameters": {
+                "name": "Roughness",
+                "type": "f",
+                "order": 2
+            },
+            "x": -635.305542,
+            "y": 757.758606
+        },
+        {
+            "type": "group_output",
+            "parameters": {
+                "name": "Emission",
+                "type": "rgb",
+                "order": 3
+            },
+            "x": -635.305542,
+            "y": 837.758606
+        },
+        {
+            "type": "group_output",
+            "parameters": {
+                "name": "Normal",
+                "type": "rgb",
+                "order": 4
+            },
+            "x": -635.305542,
+            "y": 917.758606
+        },
+        {
+            "type": "group_output",
+            "parameters": {
+                "name": "Occlusion",
+                "type": "f",
+                "order": 5
+            },
+            "x": -635.305542,
+            "y": 997.758606
+        },
+        {
+            "type": "group_output",
+            "parameters": {
+                "name": "Depth",
+                "type": "f",
+                "order": 6
+            },
+            "x": -635.305542,
+            "y": 1077.7586059999999
+        },
+        {
+            "type": "brightness_contrast",
+            "parameters": {
+                "brightness": 0.0,
+                "contrast": 1.0
+            },
+            "x": -1177.223877,
+            "y": 677.062317
+        },
+        {
+            "type": "normal_map",
+            "parameters": {
+                "size": 10,
+                "strength": 1.02,
+                "buffer": 1,
+                "param2": 0
+            },
+            "x": -1152.5,
+            "y": 544.75
+        }
+    ],
+    "links": [
+        {
+            "source_node": 0,
+            "source_slot": 0,
+            "sink_node": 15,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 4,
+            "source_slot": 0,
+            "sink_node": 0,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 4,
+            "source_slot": 0,
+            "sink_node": 1,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 1,
+            "source_slot": 0,
+            "sink_node": 14,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 6,
+            "source_slot": 0,
+            "sink_node": 2,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 2,
+            "source_slot": 1,
+            "sink_node": 11,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 2,
+            "source_slot": 2,
+            "sink_node": 10,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 3,
+            "source_slot": 0,
+            "sink_node": 13,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 5,
+            "source_slot": 0,
+            "sink_node": 9,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 7,
+            "source_slot": 0,
+            "sink_node": 12,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 16,
+            "source_slot": 0,
+            "sink_node": 3,
+            "sink_slot": 1
+        },
+        {
+            "source_node": 8,
+            "source_slot": 0,
+            "sink_node": 16,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 4,
+            "source_slot": 0,
+            "sink_node": 17,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 17,
+            "source_slot": 0,
+            "sink_node": 3,
+            "sink_slot": 0
+        }
+    ],
+    "parameters": [
+        {
+            "name": "param2",
+            "label": "Occlusion",
+            "targets": [
+                {
+                    "node": 1,
+                    "parameter": "param2"
+                }
+            ]
+        },
+        {
+            "name": "param0",
+            "label": "Mat Normal",
+            "targets": [
+                {
+                    "node": 3,
+                    "parameter": "amount1"
+                }
+            ]
+        }
+    ]
+}
