@@ -18,6 +18,12 @@ Extends `doc/erhe/graphics.md` (image encoders, Vulkan backend) and
    graphics queue that `erhe::graphics` created. First user: the baked
    output of a texture graph, compressed when a scene loads. Second user:
    the glTF load-time reduction (`reduce_rgba8_image`).
+4. Quest is the primary target. Every user of the compressor takes the
+   block family as a parameter, BC or ASTC 4x4, and the ASTC results use
+   dual plane blocks where two channels are independent (normal,
+   metallic-roughness). Quest data is built on the desktop by the headless
+   editor (`doc/editor/prepared_assets.md`, target `quest`); the device
+   never encodes.
 
 ## Facts the steps rely on
 
@@ -33,6 +39,14 @@ mango (read at upstream `9cc6fbfe`):
   `CompressOutput::Blocks` returns the block bytes.
 - Formats: BC1, BC3, BC4, BC5, BC6H, BC7 (mode 6), ETC2, EAC, ASTC
   (`CompressEffort::Fast`: 4x4 single partition; `High`: the Arm encoder).
+- ASTC `High` (`astc_arm_compute.cpp`) searches one partition, two
+  partitions and one partition with dual weight planes, the second plane on
+  one of R, G, B, and keeps the lowest error; a caller does not force a
+  mode. `Fast` (`astc_niepp_compute.cpp`) is single plane only. Both encode
+  RGB only: the Arm shader is built with `HAS_ALPHA 0`, endpoint modes CEM 8
+  and CEM 9, so alpha decodes as one.
+- `CompressOutput::Blocks` needs only `canEncode`, so a desktop device that
+  does not sample ASTC still produces ASTC blocks.
 - Each codec compiles its GLSL with glslang on first use
   (`mango::vulkan::Compiler`); pipelines are created without a pipeline cache.
 - The compressor needs from the rest of mango: `Time::us` (mango-core) and
@@ -67,6 +81,7 @@ Each blocker is an upstream issue; the step that resolves it opens the PR.
 | B4 | mango calls Vulkan through the `<vulkan/vulkan.h>` prototypes; inside a volk application the same symbols are function pointers | t0rakka/mango#56 | M4 |
 | B5 | `mango::vulkan::Allocator` always creates its own `VmaAllocator` and compiles `VMA_IMPLEMENTATION` (duplicate `vma*` symbols in a static link) | t0rakka/mango#57 | M5 |
 | B6 | mango submits with `vkQueueSubmit` + `vkQueueWaitIdle` on the caller's queue, bypassing the caller's queue lock | t0rakka/mango#58 | M6 |
+| B8 | The ASTC encoders write no alpha (no RGBA or luminance-alpha endpoint modes). Not filed upstream. Until mango encodes alpha, an ASTC target whose source has alpha below one goes to erhe's CPU astc-encoder path (D2) | none | E4 fallback |
 | B7 | `compress/block_image.hpp` says "For internal use only"; the `info/LICENSE-*.md` files the shaders cite are absent | t0rakka/mango#59 | upstream answers; no step waits for it ("Decisions" D1) |
 
 ## Harness
@@ -139,7 +154,7 @@ branches stack (M4 <- M5 <- M6) on M3, because they edit the same files.
 
 | Step | Work | Coder | Gate |
 |---|---|---|---|
-| M0 | Baseline, no code change. Build mango standalone and run `examples/vulkan/vkcompress` on this machine's Vulkan driver. Record per codec: first-use time (shader compile + pipeline) and encode time for 1024 x 1024, into "Measurements". Record the per-target compiled file sets for G-fileset | sonnet | The numbers are in this document |
+| M0 | Baseline, no code change. Build mango standalone and run `examples/vulkan/vkcompress` on this machine's Vulkan driver. Record per codec: first-use time (shader compile + pipeline) and encode time for 1024 x 1024, into "Measurements". For ASTC 4x4 `High`, also encode a normal map stored as X in R, Y in G and record its PSNR against `Fast` and against the CPU astc-encoder, and the share of dual plane blocks in the output. Record the per-target compiled file sets for G-fileset | sonnet | The numbers are in this document |
 | M1 | #53. `MANGO_`-prefixed options whose defaults come from top-level detection; `BUILD_SHARED_LIBS` left to the consumer; existing targets used before `find_package`; install rules optional; `tests/consumer/` created with a core-only link | sonnet | G-standalone, G-fileset, G-consumer (core only) |
 | M2 | #54. Every `FILE(GLOB)` replaced by an explicit list per target, generated from the M0 file sets; platform and option files in `if()` blocks | sonnet (same agent) | G-standalone, G-fileset |
 | M3 | #55. A window-free codec target (allocator, compiler, staging arena, texture compressor, texture decoder, JPEG compute, `compress/*`) depending on mango-core and mango-image; `mango-vulkan` links it; `compress/*.hpp` include only what they use | sonnet (same agent) | G-standalone, G-fileset (union unchanged), G-consumer builds the codec target alone |
@@ -159,10 +174,11 @@ upstream `main` carries everything, then pins upstream.
 | Step | Work | Coder | Gate |
 |---|---|---|---|
 | E1 | `CPMAddPackage` for `tksuoran/mango` at the M7 commit with the options that build mango-core, mango-image and the codec target only (codec only when `ERHE_GRAPHICS_API_VULKAN`). `src/mango/` and its `add_subdirectory` are removed; `erhe_graphics` and `erhe_imgui` link the mango targets; the Android note in `doc/android.md` and the dependency line in `doc/erhe/graphics.md` are rewritten | sonnet | G-erhe-build; G-erhe-test for the image loader cases; CI for Windows, Linux, Android |
-| E2 | `erhe::graphics` gains a block compressor: a backend-neutral class (create info: device; request: source `Texture` level or RGBA8 pixels, target `erhe::dataformat::Format`; result: block bytes) with `is_available()`. The Vulkan implementation owns one `mango::vulkan::Allocator` adopting the device's `VmaAllocator` and one `TextureCompressor` on the device's graphics queue, with the submit hook locking `get_queue_mutex()`. Output is `Blocks`. Other backends report unavailable. `CHANGELOG.md` line | opus | G-erhe-build |
-| E3 | Tests in `erhe_graphics_tests`: for BC7 and ASTC 4x4, encode a generated image on the GPU, upload the blocks, sample back and compare against the source with a PSNR floor; the unavailable path on non-Vulkan backends | opus (same agent) | G-erhe-test for the new cases, `ctest -L gpu` filtered to them |
+| E2 | `erhe::graphics` gains a block compressor: a backend-neutral class (create info: device; request: source `Texture` level or RGBA8 pixels, target `erhe::dataformat::Format`, effort; result: block bytes) with `is_available()`. The Vulkan implementation owns one `mango::vulkan::Allocator` adopting the device's `VmaAllocator` and one `TextureCompressor` on the device's graphics queue, with the submit hook locking `get_queue_mutex()`. Output is `Blocks`. Other backends report unavailable. `CHANGELOG.md` line | opus | G-erhe-build |
+| E3 | Tests in `erhe_graphics_tests`: for BC7, BC5 and ASTC 4x4 (high effort), encode a generated image on the GPU and compare against the source with a PSNR floor - sampled back on the GPU where the device samples the format, decoded on the CPU (astc-encoder) where it does not; an ASTC case with a two channel normal image whose floor a single plane encode misses; the unavailable path on non-Vulkan backends | opus (same agent) | G-erhe-test for the new cases, `ctest -L gpu` filtered to them |
 | R3 | Review | fable medium | |
-| E4 | Texture graph: an output node compresses its bake on two events: the bake that a scene load triggers, and the explicit compress command (an editor command on the selected `Graph_texture`, and the MCP tool `compress_graph_texture`). Every other bake stays uncompressed. The compress call sits at the bake completion site of the load and in the command. Format and channel layout come from the slot policy function (D2), which also sets the material's normal map encoding and texture channel indices. The compressed texture replaces the bake through `notify_referenced_texture_changed()`; the next edit bake replaces it with an uncompressed one and restores the material's encoding and channel indices | opus | The compression group added to `scripts/texture_graph_smoke_test.py`: after a load, and after the MCP command, each material slot's texture format is the policy's block format and the rendered image matches the uncompressed reference within a threshold; after an edit the slot is uncompressed again |
+| E4 | Texture graph: an output node compresses its bake on two events: the bake that a scene load triggers, and the explicit compress command (an editor command on the selected `Graph_texture`, and the MCP tool `compress_graph_texture`). Every other bake stays uncompressed. The compress call sits at the bake completion site of the load and in the command. Format and channel layout come from the slot policy function (D2), called with the block family of the running device, which also sets the material's normal map encoding and texture channel indices. The compressed texture replaces the bake through `notify_referenced_texture_changed()`; the next edit bake replaces it with an uncompressed one and restores the material's encoding and channel indices | opus | The compression group added to `scripts/texture_graph_smoke_test.py`: after a load, and after the MCP command, each material slot's texture format is the policy's block format and the rendered image matches the uncompressed reference within a threshold; after an edit the slot is uncompressed again |
+| E4q | Quest data: the `quest` target of the prepared assets writes each graph bake as an ASTC 4x4 Texture item (`ktx2;blocks=astc_4x4`), encoded on the desktop by the compressor in block output with the policy's ASTC column, with the normal map encoding and channel indices of that column in the item's texture properties. A scout (sonnet) first reports how the `quest` target treats graph bakes today | opus | The prepared assets verify group for the `quest` target: the items exist with the ASTC stamp, and a copy loaded with ASTC decoded renders within the group's threshold of the source scene |
 | E5 | glTF load-time reduction uses the GPU compressor on Vulkan when available, per mip level, in place of the CPU encoders; the encoded texture cache keeps its key. Load time of the Sponza base scene recorded against the CPU figures | opus | `erhe_gltf` reduction test cases; the measurement is in "Measurements" |
 | R4 | Review | fable medium | |
 | E6 | Documents: `doc/erhe/graphics.md` (the compressor, its threading and limits), `doc/editor/graph_texture.md` (when a bake is compressed), `doc/plans/memory_budget.md` (encoder step), this plan reduced to what remains. Final pass | orchestrator | G-erhe-final |
@@ -187,13 +203,19 @@ User rulings of 2026-12-06.
   Its table follows the BC5 packing of the glTF extension draft
   `IDK_BC5_normal_metallicRoughness` (BoyBaykiller/IDKEngine):
 
-  | Slot | Format | Layout |
-  |---|---|---|
-  | Base color, emissive | BC7 sRGB | RGBA |
-  | Normal | BC5 UNORM | X in R, Y in G, Z reconstructed (`Normalmap_encoding` two channel RG) |
-  | Metallic-roughness | BC5 UNORM | metallic in R, roughness in G (`material.texture_channels`) |
-  | Occlusion | BC4 UNORM | R |
-  | Any slot, device samples no BC | ASTC 4x4 (sRGB for base color and emissive) | the uncompressed bake's layout |
+  | Slot | BC family | ASTC family (Quest) | Layout, both families |
+  |---|---|---|---|
+  | Base color, emissive | BC7 sRGB | ASTC 4x4 sRGB | RGB + alpha |
+  | Normal | BC5 UNORM | ASTC 4x4 UNORM, dual plane | X in R, Y in G, Z reconstructed (`Normalmap_encoding` two channel RG) |
+  | Metallic-roughness | BC5 UNORM | ASTC 4x4 UNORM, dual plane | metallic in R, roughness in G (`material.texture_channels`) |
+  | Occlusion | BC4 UNORM | ASTC 4x4 UNORM | R |
+
+  ASTC targets use the high effort encoder, the one with dual plane
+  candidates; the two channel sources leave B at zero, so the second plane
+  falls on G. An ASTC target whose source has alpha below one is encoded by
+  erhe's CPU astc-encoder (`reduce_rgba8_image`) until mango encodes alpha
+  (B8). The family is BC where the running device samples BC, else ASTC
+  4x4; the `quest` target of the prepared assets always asks for ASTC.
 
   The standard shader already reads both layouts: the normal map encoding
   selects the two channel RG decode, and the per-material channel indices
@@ -202,6 +224,9 @@ User rulings of 2026-12-06.
 - D3 (trigger). A bake is compressed on scene load and on an explicit
   command from the user or from MCP (step E4). Edit bakes stay
   uncompressed.
+- D4 (Quest). Quest is the primary target: dual plane ASTC is the
+  alternative of the BC formats wherever the plan names a block format
+  (goal 4, the ASTC column of D2, step E4q).
 
 ## Later
 
@@ -214,4 +239,4 @@ window closes.
 ## State
 
 Nothing is built. The seven upstream issues are filed and the user has
-ruled on D1 - D3.
+ruled on D1 - D4.
