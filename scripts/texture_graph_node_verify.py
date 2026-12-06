@@ -247,6 +247,14 @@ INPUT_SAME_OK = {
     "fill_from_colors_fill_iterate:colors": "the unconnected in input is the zero-size fill vec4(0.0), for which the code returns before it reads colors",
     "fill_from_colors_fill_preprocess:trigger": "Material Maker's code does not read trigger; the link only orders the preprocess after the input buffer",
     "sd_mask_to_sdf_6520:mask": "the unconnected in input gives the distance sqrt(2), which the SDF preview draws black (1 - d * d < 0) whatever sign the mask gives it",
+    "mwf_mix:c1": "h1 is unconnected, 0, so the index stays 0 and the output is the else-branch constant whatever the channel input",
+    "mwf_mix:orm1": "h1 is unconnected, 0, so the index stays 0 and the output is the else-branch constant whatever the channel input",
+    "mwf_mix:em1": "h1 is unconnected, 0, so the index stays 0 and the output is the else-branch constant whatever the channel input",
+    "mwf_mix:nm1": "h1 is unconnected, 0, so the index stays 0 and the output is the else-branch constant whatever the channel input",
+    "mwf_mix_smooth:c2": "h1 and h2 are unconnected, 0, so the mix factor is smoothstep(0) = 0 and the output is the first input whatever the second",
+    "mwf_mix_smooth:orm2": "h1 and h2 are unconnected, 0, so the mix factor is smoothstep(0) = 0 and the output is the first input whatever the second",
+    "mwf_mix_smooth:em2": "h1 and h2 are unconnected, 0, so the mix factor is smoothstep(0) = 0 and the output is the first input whatever the second",
+    "mwf_mix_smooth:nm2": "h1 and h2 are unconnected, 0, so the mix factor is smoothstep(0) = 0 and the output is the first input whatever the second",
 }
 # "<node>:<slot>": no input linked alone changes the output.
 OUTPUT_SAME_OK = {
@@ -256,6 +264,10 @@ OUTPUT_SAME_OK = {
     "decompose:3":       "the alpha of the rgb standard source is 1",
     "colorspace_roundtrip:4": "the source alpha, as decompose:3",
     "bricks:1":          "the brick rectangle does not read the maps",
+    "mwf_mix:1": "no input linked alone changes it: h1 alone picks the else-branch constant, and the channel inputs alone do not pick a channel",
+    "mwf_mix:2": "no input linked alone changes it: h1 alone picks the else-branch constant, and the channel inputs alone do not pick a channel",
+    "mwf_mix:3": "no input linked alone changes it: h1 alone picks the else-branch constant, and the channel inputs alone do not pick a channel",
+    "mwf_mix:4": "no input linked alone changes it: h1 alone picks the else-branch constant, and the channel inputs alone do not pick a channel",
     "bricks_uneven2_2:1":   "the brick rectangle does not read the maps",
     "bricks_uneven3_2:1":   "the brick rectangle does not read the maps",
     "bricks_uneven4:1":     "the brick rectangle does not read the maps",
