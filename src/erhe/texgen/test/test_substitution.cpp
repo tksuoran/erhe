@@ -252,6 +252,59 @@ TEST(Substitution, unknown_variable_substitutes_error_marker)
     EXPECT_NE(shader_code.get_code().find("(error: nosuch not found)"), std::string::npos);
 }
 
+namespace {
+
+[[nodiscard]] auto compose_code(const std::string& code, const std::string& expression) -> std::string
+{
+    Node_descriptor descriptor = make_expression_descriptor(Value_type::grayscale, expression);
+    descriptor.code = code;
+    Input_descriptor in{};
+    in.name               = "in";
+    in.type               = Value_type::rgba;
+    in.default_expression = "vec4(1.0)";
+    descriptor.inputs.push_back(in);
+    const Compose_node node{descriptor, 1};
+    const Composer composer{};
+    return composer.compose(node, 0).get_code();
+}
+
+} // anonymous namespace
+
+TEST(Substitution, unknown_variable_in_line_comment_is_written_as_its_name)
+{
+    const std::string code = compose_code("// vec2 m = vec2($strength*$u);\n", "0.5");
+    EXPECT_EQ(code.find("(error:"), std::string::npos) << code;
+    EXPECT_NE(code.find("// vec2 m = vec2(strength*u);"), std::string::npos) << code;
+}
+
+TEST(Substitution, unknown_variable_in_block_comment_is_written_as_its_name)
+{
+    const std::string code = compose_code("/* uses\n $strength */\n", "0.5");
+    EXPECT_EQ(code.find("(error:"), std::string::npos) << code;
+    EXPECT_NE(code.find("/* uses\n strength */"), std::string::npos) << code;
+}
+
+TEST(Substitution, unresolved_input_forms_in_comment_are_written_as_their_names)
+{
+    const std::string code = compose_code("// $in.texture, $in\n", "0.5");
+    EXPECT_EQ(code.find("(error:"), std::string::npos) << code;
+    EXPECT_NE(code.find("// in.texture, in"), std::string::npos) << code;
+}
+
+TEST(Substitution, known_variable_in_comment_is_substituted)
+{
+    // As Material Maker: substitution does not skip comments.
+    const std::string code = compose_code("// node $name\n", "0.5");
+    EXPECT_NE(code.find("// node o1"), std::string::npos) << code;
+}
+
+TEST(Substitution, unknown_variable_after_a_comment_still_substitutes_error_marker)
+{
+    EXPECT_NE(compose_code("// note\nfloat $(name_uv)_x = $nosuch;\n", "0.5").find("(error: nosuch not found)"), std::string::npos);
+    EXPECT_NE(compose_code("/* note */ float $(name_uv)_x = $nosuch;\n", "0.5").find("(error: nosuch not found)"), std::string::npos);
+    EXPECT_NE(compose_code("", "$in").find("(error: input in used without coordinates)"), std::string::npos);
+}
+
 TEST(Substitution, rnd_rewrites_to_param_rnd_with_seed_offset)
 {
     const Node_descriptor descriptor = make_expression_descriptor(Value_type::grayscale, "$rnd(0.0, 1.0)");

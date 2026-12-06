@@ -42,6 +42,30 @@ namespace {
     return (c == ' ') || (c == '\t') || (c == '\r') || (c == '\n');
 }
 
+// Whether position lies inside a // or /* */ comment of text.
+[[nodiscard]] auto is_inside_comment(const std::string& text, const std::size_t position) -> bool
+{
+    std::size_t i = 0;
+    while (i < position) {
+        if ((text[i] == '/') && ((i + 1) < text.length()) && (text[i + 1] == '/')) {
+            const std::size_t line_end = text.find('\n', i + 2);
+            if ((line_end == std::string::npos) || (line_end >= position)) {
+                return true;
+            }
+            i = line_end + 1;
+        } else if ((text[i] == '/') && ((i + 1) < text.length()) && (text[i + 1] == '*')) {
+            const std::size_t block_end = text.find("*/", i + 2);
+            if ((block_end == std::string::npos) || ((block_end + 2) > position)) {
+                return true;
+            }
+            i = block_end + 2;
+        } else {
+            ++i;
+        }
+    }
+    return false;
+}
+
 // Returns the index of the parenthesis closing the one at open_position,
 // or std::string::npos when unbalanced.
 [[nodiscard]] auto find_matching_parenthesis(const std::string& text, const std::size_t open_position) -> std::size_t
@@ -776,6 +800,9 @@ auto Compose_engine::replace_variables(
         }
         tail = head.substr(variable_end) + tail;
         head = head.substr(0, dollar_position);
+        // Material Maker writes its error text into a comment too, where GLSL ignores it; an
+        // occurrence in a comment that does not resolve is written as its name, no "(error:" marker.
+        const auto in_comment = [&head]() -> bool { return is_inside_comment(head, head.length()); };
 
         const auto input_iterator = scope.inputs.find(variable);
         if (input_iterator != scope.inputs.end()) {
@@ -799,7 +826,9 @@ auto Compose_engine::replace_variables(
                     // $input.texture / $input.size: the sampler of a sampler source, no coordinates.
                     const Compose_node* source = scope.node->get_input(input_iterator->second).source;
                     if ((source == nullptr) || !source->is_sampler_source()) {
-                        head += fmt::format("(error: {}.{} needs an input linked to a buffer)", variable, suffix);
+                        head += in_comment()
+                            ? fmt::format("{}.{}", variable, suffix)
+                            : fmt::format("(error: {}.{} needs an input linked to a buffer)", variable, suffix);
                     } else {
                         const std::string sampler_name = fmt::format("tex_{}", source->get_sampler_binding());
                         rv.add_sampler(Sampler_binding{.name = sampler_name, .binding = source->get_sampler_binding()});
@@ -813,12 +842,12 @@ auto Compose_engine::replace_variables(
                 }
             }
             if ((open_position >= tail.length()) || (tail[open_position] != '(')) {
-                head += fmt::format("(error: input {} used without coordinates)", variable);
+                head += in_comment() ? variable : fmt::format("(error: input {} used without coordinates)", variable);
                 continue;
             }
             const std::size_t close_position = find_matching_parenthesis(tail, open_position);
             if (close_position == std::string::npos) {
-                head += fmt::format("(error: unterminated coordinates for input {})", variable);
+                head += in_comment() ? variable : fmt::format("(error: unterminated coordinates for input {})", variable);
                 continue;
             }
             // Keep the surrounding parentheses so the coordinate expression
@@ -839,6 +868,8 @@ auto Compose_engine::replace_variables(
         const auto variable_iterator = scope.variables.find(variable);
         if (variable_iterator != scope.variables.end()) {
             head += variable_iterator->second;
+        } else if (in_comment()) {
+            head += variable;
         } else {
             head += fmt::format("(error: {} not found)", variable);
         }
