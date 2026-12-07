@@ -14,12 +14,14 @@
 #include "content_library/content_library.hpp"
 #include "operations/compound_operation.hpp"
 #include "operations/library_attach_operation.hpp"
+#include "operations/mesh_material_assign_operation.hpp"
 #include "operations/operation_stack.hpp"
 #include "scene/scene_root.hpp"
 #include "tools/selection_tool.hpp"
 
 #include "erhe_file/file.hpp"
 #include "erhe_primitive/material.hpp"
+#include "erhe_scene/mesh.hpp"
 #include "erhe_window/window.hpp"
 
 #if defined(ERHE_WINDOW_LIBRARY_SDL)
@@ -173,6 +175,21 @@ auto import_material_maker_file(
         compound.operations.push_back(make_resource_insert_operation(context, library, material, {}));
     }
     compound.operations.push_back(make_resource_insert_operation(context, library, graph_texture, {}));
+    // D6: after the Material insert, so the library holds the Material when the assignment runs.
+    bool assigns = false;
+    if (request.assign_mesh) {
+        if (!material) {
+            outcome.report.notes.push_back(Material_maker_note{.node = {}, .text = "the assignment target is ignored: no Material is created"});
+        } else {
+            const std::shared_ptr<Mesh_material_assign_operation> assign = request.assign_primitive.has_value()
+                ? make_mesh_material_assign_operation(request.assign_mesh, request.assign_primitive.value(), material)
+                : make_mesh_material_assign_operation_for_all_primitives(request.assign_mesh, material);
+            if (assign) {
+                compound.operations.push_back(assign);
+                assigns = true;
+            }
+        }
+    }
     const std::shared_ptr<Operation> operation = (compound.operations.size() == 1)
         ? compound.operations.front()
         : std::static_pointer_cast<Operation>(std::make_shared<Compound_operation>(std::move(compound)));
@@ -185,6 +202,7 @@ auto import_material_maker_file(
     outcome.graph_texture = graph_texture;
     outcome.graph_mesh    = graph_mesh;
     outcome.material      = material;
+    outcome.assigned      = assigns;
 
     log_graph_editor->info(
         "Material Maker import '{}' -> '{}'{}{}: {} erhe nodes and {} links ({} and {} in the geometry graph) from {} nodes and {} links; {} left out, {} links left out, {} approximate, {} notes",

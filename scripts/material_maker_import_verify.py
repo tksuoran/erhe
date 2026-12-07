@@ -26,6 +26,14 @@ ones named by --only-<group>):
   report notes it; with two material nodes (left_out.ptex) the first drives
   the Material and the other gets a note. material "none" replies with
   material null and adds no Material.
+- assign: basic.ptex imported with material "create" and assign_to {node,
+  primitive: 0} onto a cube: get_node_details names the Material on the
+  primitive, a render shows the mesh with the baked material, and undo
+  restores the former material and removes the assets in the one undo entry
+  (redo reassigns). primitive "all" assigns every primitive. assign_to with
+  material "none", or a graph without a material node, imports and notes
+  that the target is ignored; a missing node or an out-of-range primitive is
+  refused with nothing imported.
 - roundtrip: an imported graph with an attribution saved to a .glb and
   loaded back has the same nodes (types, parameters, positions), links and
   attribution. A graph given an embedded node descriptor (a `descriptors`
@@ -99,7 +107,7 @@ from prepared_asset_verify import decode_png, distinct_colors  # noqa: E402
 REPO_ROOT    = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FIXTURE_DIR  = os.path.join(REPO_ROOT, "src", "editor", "texture_graph", "test", "fixtures")
 FIXTURES     = ("basic", "conversions", "engine_nodes", "left_out", "nested", "sdf")
-GROUPS       = ("import", "undo", "material", "roundtrip", "inline", "sdf", "render", "browser_row", "browser_tooltip")
+GROUPS       = ("import", "undo", "material", "assign", "roundtrip", "inline", "sdf", "render", "browser_row", "browser_tooltip")
 BROWSER_DIR  = os.path.join("res", "editor", "assets", "material_maker_verify")
 RENDER_SIZE  = 256
 
@@ -345,6 +353,89 @@ def normalized_graph(graph):
     nodes = sorted(node_line(n) for n in graph["nodes"])
     links = sorted(json.dumps(link, sort_keys=True) for link in graph["links"])
     return nodes, links
+
+
+def mesh_materials(editor, scene, node):
+    """The material names of the mesh node's primitives."""
+    details = editor.call("get_node_details", {"scene_name": scene, "node_name": node})
+    names = []
+    for mesh in details.get("meshes") or ([details["mesh"]] if details.get("mesh") else []):
+        names.extend(mesh.get("materials", []))
+    return names
+
+
+def run_assign(editor, out_dir):
+    scene = editor.new_scene()
+    editor.call("create_light", {"scene_name": scene, "name": "Sun", "type": "directional", "intensity": 3.0, "position": [2.0, 3.0, 4.0]})
+    editor.call("create_material", {"scene_name": scene, "name": "Former", "base_color": [0.9, 0.1, 0.1]})
+    editor.call("create_shape", {"scene_name": scene, "shape": "box", "name": "Target", "material_name": "Former", "motion_mode": "none", "position": [0.0, 0.0, 0.0]})
+    editor.wait_idle()
+    before = mesh_materials(editor, scene, "Target")
+    print(f"  primitive materials before: {before}", flush=True)
+    if not check("assign: the cube starts with the Former material", before and (set(before) == {"Former"}), str(before)):
+        editor.close(scene)
+        return
+
+    undo_before = editor.undo_count()
+    arguments = {"scene_name": scene, "path": fixture("basic"), "name": "Assigned", "material": "create",
+                 "assign_to": {"node": "Target", "primitive": 0}}
+    reply = editor.call("texture_graph_import_material_maker", arguments, timeout_s=120.0)
+    editor.wait_idle()
+    check("assign primitive 0: the reply says assigned", reply.get("assigned") is True, json.dumps(reply.get("assigned")))
+    check("assign primitive 0: one undo entry", editor.undo_count() == undo_before + 1, f"{undo_before} -> {editor.undo_count()}")
+    after = mesh_materials(editor, scene, "Target")
+    print(f"  primitive materials after: {after}", flush=True)
+    check("assign primitive 0: the primitive names the new Material", after[:1] == ["Assigned"], str(after))
+    wait_programs_idle(editor)
+    wait_condition(editor, lambda: slot_textures(editor, scene, "Assigned"),
+                   lambda slots: all(texture_id is not None for texture_id, _ in slots.values()))
+    editor.wait_idle()
+    os.makedirs(out_dir, exist_ok=True)
+    image = os.path.join(out_dir, "assign.png")
+    camera = {"eye": [1.8, 1.4, 2.6], "target": [0.0, 0.0, 0.0], "fov_y_degrees": 45.0, "near": 0.05, "far": 100.0}
+    editor.call("render_scene_image", {"scene": scene, "camera": camera, "width": 384, "height": 384, "path": image}, timeout_s=120.0)
+    print(f"  render: {image}", flush=True)
+
+    editor.call("undo")
+    editor.wait_idle()
+    restored = mesh_materials(editor, scene, "Target")
+    check("assign undo: the former material is back", restored == before, str(restored))
+    check("assign undo: one step removed the Material and the Graph Texture",
+          ("Assigned" not in material_names(editor, scene)) and ("Assigned" not in editor.graph_textures(scene)) and (editor.undo_count() == undo_before),
+          f"materials {material_names(editor, scene)}, undo count {editor.undo_count()}")
+    editor.call("redo")
+    editor.wait_idle()
+    check("assign redo: the Material is assigned again", mesh_materials(editor, scene, "Target")[:1] == ["Assigned"], str(mesh_materials(editor, scene, "Target")))
+    editor.call("undo")
+    editor.wait_idle()
+
+    reply = editor.call("texture_graph_import_material_maker", {**arguments, "name": "AllPrims", "assign_to": {"node": "Target", "primitive": "all"}}, timeout_s=120.0)
+    editor.wait_idle()
+    after = mesh_materials(editor, scene, "Target")
+    check("assign all: every primitive names the new Material", bool(after) and all(name == "AllPrims" for name in after), str(after))
+    editor.call("undo")
+    editor.wait_idle()
+    check("assign all undo: the former material is back", mesh_materials(editor, scene, "Target") == before, str(mesh_materials(editor, scene, "Target")))
+
+    undo_before = editor.undo_count()
+    reply = editor.call("texture_graph_import_material_maker", {**arguments, "name": "NoMaterial", "material": "none"}, timeout_s=120.0)
+    editor.wait_idle()
+    notes = [note["text"] for note in reply["report"]["notes"]]
+    check("assign with material none: imports and notes the target is ignored",
+          reply.get("imported") and (reply.get("assigned") is False) and any("assignment target is ignored" in text for text in notes), str(notes))
+    check("assign with material none: the primitive keeps its material", mesh_materials(editor, scene, "Target") == before, str(mesh_materials(editor, scene, "Target")))
+
+    undo_before = editor.undo_count()
+    for label, assign_to in (("a missing node", {"node": "Nope", "primitive": 0}), ("an out-of-range primitive", {"node": "Target", "primitive": 99})):
+        try:
+            editor.call("texture_graph_import_material_maker", {**arguments, "name": "Refused", "assign_to": assign_to}, timeout_s=120.0)
+            refused = False
+        except Exception as error:  # the client raises on an error reply
+            refused = True
+            print(f"  {label}: {str(error)[:120]}", flush=True)
+        check(f"assign with {label}: refused", refused)
+    check("assign refusals: nothing was imported", ("Refused" not in editor.graph_textures(scene)) and (editor.undo_count() == undo_before))
+    editor.close(scene)
 
 
 def run_roundtrip(editor, work_dir):
@@ -1076,6 +1167,8 @@ def main():
             run_undo(editor)
         if "material" in selected:
             run_material(editor)
+        if "assign" in selected:
+            run_assign(editor, os.path.abspath(args.out) + "_assign")
         if "roundtrip" in selected:
             run_roundtrip(editor, work_dir)
             run_roundtrip_embedded(editor, work_dir)

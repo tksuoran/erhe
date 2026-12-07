@@ -1522,7 +1522,13 @@ state, and library groups arrive through
   undo entry, inserted before the Graph Texture, and names it in the first
   material node's `material` parameter with `assign` on; a graph without a
   material node creates none and the report notes it. The reply carries
-  `material {name, id}` or null.
+  `material {name, id}` or null. `assign_to` {node, primitive} (a mesh
+  node by name or id; a primitive index or `"all"`) with a created Material
+  appends the assignment of the Material to the mesh primitives to the same
+  undo entry, so undo restores the former material; the reply's `assigned`
+  says whether it ran. Without a created Material the target is ignored
+  and the report notes it; an unknown node or an out-of-range primitive is
+  refused with nothing imported.
 - An inline shader node imports as an embedded descriptor ("Embedded
   descriptors") named `mm_inline_<hash>`, the first 16 hex digits of the
   XXH3-128 hash of its source (`shader_model` and `parameters`); identical

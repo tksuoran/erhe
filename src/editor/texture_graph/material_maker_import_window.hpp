@@ -8,7 +8,9 @@
 #include "erhe_message_bus/message_bus.hpp"
 
 #include <filesystem>
+#include <cstddef>
 #include <memory>
+#include <optional>
 #include <string>
 
 namespace erhe::imgui {
@@ -17,6 +19,9 @@ namespace erhe::imgui {
 }
 namespace erhe::primitive {
     class Material;
+}
+namespace erhe::scene {
+    class Mesh;
 }
 
 namespace editor {
@@ -41,6 +46,8 @@ public:
     std::string                    name;        // the Graph Texture's name; empty takes the file's stem
     Graph_attribution              attribution;
     Material_maker_import_material material{Material_maker_import_material::none};
+    std::shared_ptr<erhe::scene::Mesh> assign_mesh;       // D6: the mesh that gets the created Material; null for none
+    std::optional<std::size_t>         assign_primitive;  // its primitive; empty means all primitives
 };
 
 class Material_maker_import_outcome
@@ -50,6 +57,7 @@ public:
     std::shared_ptr<Graph_texture>             graph_texture; // the new asset in the scene's content library
     std::shared_ptr<Graph_mesh>                graph_mesh;    // the Graph Mesh of the file's 3D SDF nodes, or null (D17)
     std::shared_ptr<erhe::primitive::Material> material;      // the Material the material_output node drives, or null (D5)
+    bool                                       assigned{false}; // the Material was assigned to the request's target
     Material_maker_import_report               report;
 };
 

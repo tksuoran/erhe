@@ -12553,9 +12553,33 @@
     "name": "create_graph_texture"
   },
   {
-    "description": "Import a Material Maker graph file (.ptex) into a new Graph Texture of a scene's content library, as one undo entry, and point the Texture Graph window at it (doc/editor/texture_graph.md \"Material Maker import\"). Nodes keep their Material Maker canvas positions. A node or link erhe cannot express is left out and listed in the report; a file that is not a Material Maker graph (or is over 16 MiB) is refused with an error and nothing is added. Returns status complete|partial, the asset's name and id, its node and link counts, the Material Output node's id (null when the graph has no material node), graph_mesh {name, id} of the Graph Mesh that holds the file's 3D SDF nodes (added in the same undo entry; null when there are none), material {name, id} of the Material the import created (null without material \"create\" or when the graph has no material node) and the import report {complete, source_node_count, source_link_count, node_count, link_count, geometry_node_count, geometry_link_count, left_out[{name, mm_type, reason, detail, lost_inputs}], approximate[{name, mm_type, erhe_type, reason}], left_out_links[{from, from_port, to, to_port, reason, detail}], notes[{node, text}]}.",
+    "description": "Import a Material Maker graph file (.ptex) into a new Graph Texture of a scene's content library, as one undo entry, and point the Texture Graph window at it (doc/editor/texture_graph.md \"Material Maker import\"). Nodes keep their Material Maker canvas positions. A node or link erhe cannot express is left out and listed in the report; a file that is not a Material Maker graph (or is over 16 MiB) is refused with an error and nothing is added. Returns status complete|partial, the asset's name and id, its node and link counts, the Material Output node's id (null when the graph has no material node), graph_mesh {name, id} of the Graph Mesh that holds the file's 3D SDF nodes (added in the same undo entry; null when there are none), material {name, id} of the Material the import created (null without material \"create\" or when the graph has no material node) and assigned (whether the Material went onto the assign_to primitives) and the import report {complete, source_node_count, source_link_count, node_count, link_count, geometry_node_count, geometry_link_count, left_out[{name, mm_type, reason, detail, lost_inputs}], approximate[{name, mm_type, erhe_type, reason}], left_out_links[{from, from_port, to, to_port, reason, detail}], notes[{node, text}]}.",
     "inputSchema": {
       "properties": {
+        "assign_to": {
+          "description": "With material \"create\": the mesh primitive(s) that get the created Material, in the same undo entry (undo restores the former material). Without a created Material the report notes that the target is ignored",
+          "properties": {
+            "node": {
+              "description": "Name (string) or id (integer) of the mesh node in the scene",
+              "type": [
+                "string",
+                "integer"
+              ]
+            },
+            "primitive": {
+              "description": "A primitive index, or \"all\"",
+              "type": [
+                "integer",
+                "string"
+              ]
+            }
+          },
+          "required": [
+            "node",
+            "primitive"
+          ],
+          "type": "object"
+        },
         "attribution": {
           "description": "Where the graph came from, saved with the graph, shown in the Texture Graph window and written beside an exported material: {name, author, license, url} (all strings, each optional)",
           "type": "object"

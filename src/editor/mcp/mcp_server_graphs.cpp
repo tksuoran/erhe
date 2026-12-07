@@ -1185,6 +1185,43 @@ auto Mcp_server::action_texture_graph_import_material_maker(const json& args) ->
     } else if (material != "none") {
         return make_error_content("material must be \"none\" or \"create\"");
     }
+    if (args.contains("assign_to") && !args["assign_to"].is_null()) {
+        const json& assign_to = args["assign_to"];
+        if (!assign_to.is_object() || !assign_to.contains("node") || !assign_to.contains("primitive")) {
+            return make_error_content("assign_to must be an object {node, primitive}");
+        }
+        const json& node_key = assign_to["node"];
+        json node_args = json::object();
+        if (node_key.is_number_unsigned()) {
+            node_args["id"] = node_key;
+        } else if (node_key.is_string()) {
+            node_args["name"] = node_key;
+        } else {
+            return make_error_content("assign_to.node must be a node name or id");
+        }
+        const std::shared_ptr<erhe::scene::Node> node = find_node_in_scene(*sr, node_args, "id", "name");
+        if (!node) {
+            return make_error_content("assign_to.node not found in scene: " + node_key.dump());
+        }
+        request.assign_mesh = erhe::scene::get_mesh(node.get());
+        if (!request.assign_mesh) {
+            return make_error_content("assign_to.node has no mesh: " + node->get_name());
+        }
+        if (const std::optional<std::string> refusal = read_only_part_refusal(*request.assign_mesh); refusal.has_value()) {
+            return make_error_content("texture_graph_import_material_maker: " + refusal.value() + "; nothing was imported");
+        }
+        const json& primitive = assign_to["primitive"];
+        if (primitive.is_number_unsigned()) {
+            const std::size_t primitive_index = primitive.get<std::size_t>();
+            const std::size_t primitive_count = request.assign_mesh->get_primitives().size();
+            if (primitive_index >= primitive_count) {
+                return make_error_content(fmt::format("assign_to.primitive {} out of range for mesh '{}' ({} primitives)", primitive_index, request.assign_mesh->get_name(), primitive_count));
+            }
+            request.assign_primitive = primitive_index;
+        } else if (!(primitive.is_string() && (primitive.get<std::string>() == "all"))) {
+            return make_error_content("assign_to.primitive must be an index or \"all\"");
+        }
+    }
     const Material_maker_import_outcome outcome = import_material_maker_file(m_context, *sr, request);
     if (!outcome.graph_texture) {
         return make_error_content("texture_graph_import_material_maker: " + outcome.error);
@@ -1208,6 +1245,7 @@ auto Mcp_server::action_texture_graph_import_material_maker(const json& args) ->
         {"material_output_node_id", material_output_node_id},
         {"graph_mesh",              outcome.graph_mesh ? json{{"name", outcome.graph_mesh->get_name()}, {"id", outcome.graph_mesh->get_id()}} : json(nullptr)},
         {"material",                outcome.material ? json{{"name", outcome.material->get_name()}, {"id", outcome.material->get_id()}} : json(nullptr)},
+        {"assigned",                outcome.assigned},
         {"report",                  outcome.report.to_json()}
     }).dump();
 }
