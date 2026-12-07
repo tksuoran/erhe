@@ -808,6 +808,36 @@ graph that binds an `output` node's texture to a material's normal slot
 puts `normal_map_convert` ("From/To OpenGL", the same conversion) before
 the output.
 
+### Color encoding
+
+Graph values are what Material Maker computes and shows: a color is
+sRGB-encoded, so the value 0.5 displays as the 8-bit code 128 and an
+exported PNG holds the values as they are. Ported shaders compute on these
+values unchanged; the graph never converts between linear and sRGB inside a
+composition. Where the values leave the graph, each consumer reads them by
+that convention:
+
+- Node previews draw with `erhe::imgui::Texel_transfer::srgb`: the ImGui
+  shader decodes the stored values of a `unorm8` or float target before its
+  linear blending, as it decodes an sRGB texture, so a preview shows what
+  Material Maker shows. Data maps (normals, roughness) preview the same way,
+  as in Material Maker.
+- A bake a material samples as a color (base color, emissive) renders into
+  an `srgb8` target (`Texture_target_format::srgb8`, `get_bake_format()`):
+  `Texture_renderer` gives that program a `main()` that decodes
+  `out_color` before the hardware encodes it again, so the target stores the
+  composed values and a material sampling it reads them as sRGB colors. The
+  Material output node bakes albedo and emissive this way and normal and ORM
+  into `unorm8`; an Output node bakes for the kind of the material slots
+  bound to its Graph Texture (base color when unbound) and bakes again when
+  a binding changes the kind. A Graph Texture bound to slots of both kinds
+  keeps the format its bake has.
+- The Image node passes an sRGB texture's stored codes to the graph (see
+  "Image node").
+
+The composer's entry point is `texture_graph_main()`; `Texture_renderer`
+writes `main()`, and an srgb8 target makes another program.
+
 ### Image node
 
 `Texture_image_node` (`image`) has no input, one `rgba` output and one
@@ -817,8 +847,11 @@ by-name references of graph nodes; the node writes the texture's current
 name, so a rename carries into the next save. It composes like a buffer: a
 sampler source whose texture `make_texture_sample_bindings()` binds,
 sampled with linear filtering and with the texture's mip levels when it has
-them. It reads the values a shader sees: an sRGB texture is decoded to
-linear values, so its export is darker than the source image.
+them. An sRGB texture reaches the graph as its stored codes, as Material
+Maker reads an image: the node renders a `unorm8` copy of it (sampled
+through the hardware decode and encoded again, exact at 8 bits, with mip
+levels) and binds the copy, so its export equals the source image. A linear
+texture is bound as it is.
 
 The picker lists the textures shown in the UI; the hidden bake of a Graph
 Texture is not listed, since a graph shares its result through the Graph

@@ -58,6 +58,9 @@ public:
     void compress(Bake_compressor& compressor);
     // Back to the uncompressed bake, with the bound materials' layout settings restored; no-op when uncompressed.
     void drop_compression();
+    // The material slots bound to the owning Graph_texture changed: drops the
+    // compression, and bakes again when the bake format of the slot kind changed.
+    void on_users_changed();
 
     // The uncompressed bake; null when the graph has not baked.
     [[nodiscard]] auto get_export_bake() const -> const std::shared_ptr<erhe::graphics::Texture>&;
@@ -67,6 +70,18 @@ public:
     void apply_source_layout(const erhe::primitive::Material& material, erhe::primitive::Material_values& values) const;
 
 private:
+    class Bound_slots
+    {
+    public:
+        std::optional<Bake_slot>                                slot;     // unbound: none
+        bool                                                    conflict{false}; // bound to slots of different kinds
+        std::vector<std::shared_ptr<erhe::primitive::Material>> materials;
+    };
+    // The material slots bound to the owning Graph_texture.
+    void get_bound_slots(Bound_slots& out) const;
+    // The format of the bake: that of the bound slot kind; unbound, base color.
+    [[nodiscard]] auto get_bake_target_options() const -> Texture_target_options;
+
     // Index (0..3) of the connected input pin to bake, preferring the highest
     // channel count (rgba > rgb > f); -1 when nothing is connected.
     [[nodiscard]] auto connected_input_index() const -> int;

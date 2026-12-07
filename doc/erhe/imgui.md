@@ -23,7 +23,7 @@ management system that tracks, registers, and dispatches input events to ImGui w
 - Create an `Imgui_renderer`, then create `Imgui_host` subclasses (each gets its own ImGuiContext).
 - Derive from `Imgui_window` and register with `Imgui_windows` to add UI panels.
 - Per frame: `Imgui_windows::begin_frame(frame_index)` -> draw windows -> `Imgui_windows::end_frame()` (copies each host's draw data) -> per host `update_draw_data_textures()` and `render_draw_data(encoder, pass, host.get_draw_data())` -> `next_frame()`.
-- `image()` / `image_button()` for rendering GPU textures in ImGui.
+- `image()` / `image_button()` for rendering GPU textures in ImGui. The ImGui shader blends in linear space: it decodes an sRGB-format texture through the sampler and treats other texels as linear. `Draw_texture_parameters::texel_transfer = Texel_transfer::srgb` names the stored values sRGB-encoded, and the shader decodes them when the format does not (a texture graph target, which holds Material Maker style values).
 - `Imgui_windows::set_window_contents_disabled(true)` draws every window's contents inside `ImGui::BeginDisabled()` until cleared (the editor sets it for a running scene save).
 
 ## Dependencies

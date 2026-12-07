@@ -9,6 +9,7 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::imgui`: `Texel_transfer` and `Draw_texture_parameters::texel_transfer`: an image whose stored values are sRGB-encoded in a format without sRGB decode is decoded in the ImGui shader (`doc/erhe/imgui.md` "Public API"); `Erhe_ImTextureID::texel_transfer` carries it.
 - `erhe::frame_pacing`: `Frame_pacing_observer::request_frame_rate_cap()`, `get_frame_rate_cap()` and `get_frame_rate_cap_vsyncs()` (`doc/erhe/frame_pacing.md` "Key types").
 - `erhe::frame_pacing`: `Frame_pacer::set_frame_rate_cap()` and `get_frame_rate_cap_vsyncs()`, an application frame rate cap whose release returns to the cadence held before it (`doc/frame_pacing/behavior.md` scenario 9b).
 - `erhe::frame_pacing`: `Frame_time_record::event_wait_begin` / `event_wait_end`, the application's timed wait for window events, subtracted in `cpu_service_time()` and counted in `release_wait_time()` (`doc/frame_pacing/inputs.md` section 3.2).

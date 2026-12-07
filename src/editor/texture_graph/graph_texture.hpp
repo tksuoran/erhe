@@ -68,8 +68,9 @@ public:
     void remove_user(erhe::graphics::Texture_reference_user& user) override;
     // True once after add_user() / remove_user(); main thread.
     [[nodiscard]] auto take_users_changed() -> bool;
-    // The Output nodes go back to their uncompressed bakes; main thread.
-    void drop_output_compression();
+    // The bound material slots changed: the Output nodes go back to their
+    // uncompressed bakes and bake again for a new slot kind; main thread.
+    void on_users_changed();
     // An evaluation, an output node's bake or its program, or an iteration run waits for Texture_graph_window::update().
     [[nodiscard]] auto has_pending_bake() const -> bool;
 

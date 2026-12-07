@@ -144,8 +144,11 @@ node's render or its program, or an iteration run in progress) is not
 compressed: the command
 reports "bake pending". The pixels go to
 `erhe::graphics::Block_compressor` as host pixels, never as a texture source:
-the bake is UNORM while the color slots compress to sRGB, and the two channel
-layouts are rearranged on the host. Level 0 alone is encoded
+the two channel layouts are rearranged on the host. A bake is in its slot's
+format (`get_bake_format()`: sRGB for the color slots, UNORM for the data
+slots; `doc/editor/texture_graph.md` "Color encoding"), so the encoder takes
+its codes as stored; a bake in another format is left uncompressed with a
+warning. Level 0 alone is encoded
 (`Bake_levels::level_0`) and uploaded into a new single-level texture, as the
 bake sampler samples one level.
 
@@ -157,7 +160,7 @@ samples every BC format of the policy, else ASTC 4x4:
 
 | Slot | BC | ASTC | Layout | Material setting |
 |---|---|---|---|---|
-| Base color, emissive | BC7 sRGB | ASTC 4x4 sRGB | RGB + alpha, the linear bake values stored as their sRGB codes | - |
+| Base color, emissive | BC7 sRGB | ASTC 4x4 sRGB | RGB + alpha, the codes of the srgb8 bake as stored | - |
 | Normal | BC5 | ASTC 4x4 | X in R, Y in G, B zero | normal map encoding two channel RG, handedness kept |
 | Metallic-roughness | BC5 | ASTC 4x4 | metallic in R, roughness in G, B zero | metallic channel R, roughness channel G |
 | Occlusion | BC4 | ASTC 4x4 | occlusion in R, G and B | occlusion channel R |

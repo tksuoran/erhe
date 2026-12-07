@@ -1495,7 +1495,7 @@ void Scene_export::Impl::collect_graph_bakes(
                 const std::pair<std::unordered_map<const erhe::graphics::Texture*, std::vector<std::uint8_t>>::iterator, bool> pixels = bake_pixels.try_emplace(slot.bake.get());
                 if (pixels.second) {
                     ++read_back_count;
-                    if ((slot.bake->get_pixelformat() != Texture_renderer::color_format()) || !renderer->read_level_0(*slot.bake, pixels.first->second)) {
+                    if ((slot.bake->get_pixelformat() != get_bake_format(slot.slot)) || !renderer->read_level_0(*slot.bake, pixels.first->second)) {
                         error = fmt::format("{} of '{}' failed: the bake of graph texture '{}' could not be read back", verb, scene_name, slot.graph_texture_name);
                         return false;
                     }

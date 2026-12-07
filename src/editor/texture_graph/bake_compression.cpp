@@ -45,21 +45,6 @@ using erhe::dataformat::Format;
     }
 }
 
-// The bake stores linear values in UNORM; an sRGB target stores their sRGB codes.
-[[nodiscard]] auto linear_to_srgb_codes() -> const std::array<std::uint8_t, 256>&
-{
-    static const std::array<std::uint8_t, 256> table = []() {
-        std::array<std::uint8_t, 256> result{};
-        for (std::size_t i = 0; i < result.size(); ++i) {
-            const float l = static_cast<float>(i) / 255.0f;
-            const float s = (l <= 0.0031308f) ? (l * 12.92f) : ((1.055f * std::pow(l, 1.0f / 2.4f)) - 0.055f);
-            result[i] = static_cast<std::uint8_t>(std::clamp(std::lround(s * 255.0f), 0L, 255L));
-        }
-        return result;
-    }();
-    return table;
-}
-
 [[nodiscard]] auto is_left_handed(const erhe::primitive::Normalmap_encoding encoding) -> bool
 {
     return
@@ -120,6 +105,12 @@ auto c_str(const Block_family family) -> const char*
         case Block_family::astc_4x4: return "astc_4x4";
         default:                     return "?";
     }
+}
+
+auto get_bake_format(const Bake_slot slot) -> erhe::dataformat::Format
+{
+    const bool color = (slot == Bake_slot::base_color) || (slot == Bake_slot::emissive);
+    return color ? erhe::dataformat::Format::format_8_vec4_srgb : erhe::dataformat::Format::format_8_vec4_unorm;
 }
 
 auto get_bake_slot_policy(const Bake_slot slot, const Block_family family) -> Bake_slot_policy
@@ -269,10 +260,6 @@ auto Bake_compressor::read_source(const erhe::graphics::Texture& source) -> bool
         return true;
     }
     m_read_source = nullptr;
-    if (source.get_pixelformat() != Texture_renderer::color_format()) {
-        log_textures->warn("Texture graph compression: bake '{}' is {}, not {}", source.get_name(), erhe::dataformat::c_str(source.get_pixelformat()), erhe::dataformat::c_str(Texture_renderer::color_format()));
-        return false;
-    }
     if (!m_renderer.read_level_0(source, m_source_pixels)) {
         log_textures->warn("Texture graph compression: reading back bake '{}' failed", source.get_name());
         return false;
@@ -288,6 +275,14 @@ auto Bake_compressor::compress(
     const std::string&                                      name
 ) -> std::shared_ptr<erhe::graphics::Texture>
 {
+    // The encoder takes the bytes as stored, so the bake must be in the slot's own transfer.
+    if (source.get_pixelformat() != get_bake_format(slot)) {
+        log_textures->warn(
+            "Texture graph compression: bake '{}' is {}, the {} slot samples {}",
+            source.get_name(), erhe::dataformat::c_str(source.get_pixelformat()), c_str(slot), erhe::dataformat::c_str(get_bake_format(slot))
+        );
+        return {};
+    }
     if (!read_source(source)) {
         return {};
     }
@@ -362,11 +357,9 @@ void make_bake_layout_pixels(
     const std::size_t pixel_count = static_cast<std::size_t>(width) * static_cast<std::size_t>(height);
     ERHE_VERIFY(bake_pixels.size() >= (pixel_count * 4));
 
-    // The encoder takes sRGB codes as stored, and the rg / r layouts take their
-    // channels from the bake channels the material reads.
+    // The bake is in the slot's transfer (get_bake_format), so the encoder takes the
+    // codes as stored; the rg / r layouts take their channels from the bake channels the material reads.
     out.pixels.resize(pixel_count * 4);
-    const std::array<std::uint8_t, 256>& to_srgb = linear_to_srgb_codes();
-    const bool srgb = erhe::dataformat::is_srgb(out.policy.format);
     const auto channel_index = [&source_channels](const std::size_t i) -> std::size_t {
         const erhe::primitive::Texture_channel channel = (i < source_channels.size()) ? source_channels[i] : erhe::primitive::Texture_channel::r;
         return (channel == erhe::primitive::Texture_channel::none) ? 0 : static_cast<std::size_t>(channel);
@@ -379,7 +372,7 @@ void make_bake_layout_pixels(
         switch (out.policy.layout) {
             case Bake_channel_layout::rgba: {
                 for (std::size_t c = 0; c < 3; ++c) {
-                    pixel[c] = srgb ? to_srgb[in[c]] : in[c];
+                    pixel[c] = in[c];
                 }
                 pixel[3] = in[3];
                 break;

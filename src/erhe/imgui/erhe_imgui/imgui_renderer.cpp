@@ -11,6 +11,7 @@
 # include "erhe_gl/wrapper_functions.hpp"
 #endif
 
+#include "erhe_dataformat/dataformat.hpp"
 #include "erhe_file/file.hpp"
 
 #include "erhe_graphics/blit_command_encoder.hpp"
@@ -66,6 +67,7 @@ layout(location = 2) flat out uvec2 v_texture;
 layout(location = 2) flat out uint v_texture_id;
 layout(location = 3) flat out uint v_array_layer;
 #endif
+layout(location = 4) flat out uint v_texel_decode;
 
 out gl_PerVertex {
     vec4  gl_Position;
@@ -116,6 +118,7 @@ void main()
     v_texture_id       = draw.draw_parameters[ERHE_PRIMITIVE_INDEX].texture.x;
     v_array_layer      = draw.draw_parameters[ERHE_PRIMITIVE_INDEX].array_layer;
 #endif
+    v_texel_decode     = draw.draw_parameters[ERHE_PRIMITIVE_INDEX].texel_decode;
     v_color            = vec4(srgb_to_linear(a_color_0.rgb), a_color_0.a);
 }
 )NUL";
@@ -130,6 +133,16 @@ layout(location = 2) flat in uvec2 v_texture;
 layout(location = 2) flat in uint v_texture_id;
 layout(location = 3) flat in uint v_array_layer;
 #endif
+layout(location = 4) flat in uint v_texel_decode;
+
+vec3 srgb_to_linear(vec3 c)
+{
+    return mix(
+        c / 12.92,
+        pow((c + 0.055) / 1.055, vec3(2.4)),
+        greaterThan(c, vec3(0.04045))
+    );
+}
 
 vec3 linear_to_srgb(vec3 c)
 {
@@ -180,6 +193,9 @@ void main()
         texture_sample = texture(s_textures[v_texture_id], v_texcoord.st);
     }
 #endif
+    if (v_texel_decode == 1u) {
+        texture_sample.rgb = srgb_to_linear(max(texture_sample.rgb, vec3(0.0)));
+    }
     out_color = v_color * texture_sample;
     out_color.rgb *= draw.output_transfer.x;
     if (draw.output_transfer.y == 1.0) {
@@ -217,7 +233,7 @@ Imgui_program_interface::Imgui_program_interface(erhe::graphics::Device& graphic
         .clip_rect   = draw_parameter_struct.add_vec4 ("clip_rect")   ->get_offset_in_parent(),
         .texture     = draw_parameter_struct.add_uvec2("texture")     ->get_offset_in_parent(),
         .array_layer = draw_parameter_struct.add_uint  ("array_layer")->get_offset_in_parent(),
-        .padding     = draw_parameter_struct.add_uint  ("padding")    ->get_offset_in_parent()
+        .texel_decode = draw_parameter_struct.add_uint ("texel_decode")->get_offset_in_parent()
     }
     , block_offsets{
         .scale                       = draw_parameter_block.add_vec4  ("scale"        )->get_offset_in_parent(),
@@ -995,6 +1011,7 @@ auto Imgui_renderer::image(Draw_texture_parameters&& parameters) -> bool
                 .mipmap_mode       = static_cast<unsigned int>(parameters.mipmap_mode),
                 .array_layer       = parameters.array_layer,
                 .lod               = parameters.lod,
+                .texel_transfer    = static_cast<unsigned int>(parameters.texel_transfer),
                 .debug_label       = parameters.debug_label.string_view()
             },
             ImVec2{static_cast<float>(parameters.width), static_cast<float>(parameters.height)},
@@ -1047,6 +1064,7 @@ auto Imgui_renderer::image_button(Draw_texture_parameters&& parameters) -> bool
             .mipmap_mode       = static_cast<unsigned int>(parameters.mipmap_mode),
             .array_layer       = parameters.array_layer,
             .lod               = parameters.lod,
+            .texel_transfer    = static_cast<unsigned int>(parameters.texel_transfer),
             .debug_label       = parameters.debug_label.string_view()
         },
         ImVec2{static_cast<float>(parameters.width), static_cast<float>(parameters.height)},
@@ -1612,7 +1630,11 @@ void Imgui_renderer::render_draw_data(
                                 shader_handle = m_texture_heap->get_shader_handle(texture, &sampler);
                                 array_layer   = 0xFFFFFFFFu; // sentinel: use s_textures[v_texture_id]
                             }
-                            const uint32_t padding{0};
+                            // sRGB-encoded texels of an sRGB format are decoded by the sampler already.
+                            const uint32_t texel_decode =
+                                ((texture_id.texel_transfer == static_cast<unsigned int>(Texel_transfer::srgb)) && !erhe::dataformat::is_srgb(texture->get_pixelformat()))
+                                    ? 1u
+                                    : 0u;
 
                             write(
                                 draw_parameter_gpu_data,
@@ -1626,8 +1648,8 @@ void Imgui_renderer::render_draw_data(
                             );
                             write(
                                 draw_parameter_gpu_data,
-                                draw_parameter_write_offset + draw_parameter_struct_offsets.padding,
-                                erhe::graphics::as_span(padding)
+                                draw_parameter_write_offset + draw_parameter_struct_offsets.texel_decode,
+                                erhe::graphics::as_span(texel_decode)
                             );
                         }
 

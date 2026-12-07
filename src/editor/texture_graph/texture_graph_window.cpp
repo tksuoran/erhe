@@ -278,7 +278,7 @@ void Texture_graph_window::evaluate_and_render(Graph_texture& graph_texture, con
 
     // After the bakes: a bake binds materials, which registers users too.
     if (graph_texture.take_users_changed()) {
-        graph_texture.drop_output_compression();
+        graph_texture.on_users_changed();
     }
 
     // The load request is compressed once a bake's frame is submitted: the

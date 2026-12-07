@@ -3399,6 +3399,9 @@ COMPRESSION_POLICY = {
     },
 }
 UNCOMPRESSED_FORMAT = "format_8_vec4_unorm"
+# The uncompressed bake of a color slot stores the sRGB-encoded graph values in an sRGB format
+# (doc/editor/texture_graph.md "Color encoding").
+UNCOMPRESSED_COLOR_FORMAT = "format_8_vec4_srgb"
 # Mean absolute RGB difference (0..255) a compressed render may have against the uncompressed one.
 COMPRESSION_RENDER_THRESHOLD = 3.0
 
@@ -3514,7 +3517,7 @@ def section_compression():
                  "metallic_roughness": "Compression Mat ORM", "occlusion": "Compression Mat ORM"}
     ok, seen = wait_until(lambda: (lambda n: (n == own_bakes, n))(bound_names(scene_name)))
     check(S, "the material slots hold this graph's bakes", ok, f"names={seen}")
-    uncompressed = {slot: UNCOMPRESSED_FORMAT for slot in slots}
+    uncompressed = {slot: (UNCOMPRESSED_COLOR_FORMAT if slot in ("base_color", "emissive") else UNCOMPRESSED_FORMAT) for slot in slots}
     ok, seen = wait_formats(scene_name, uncompressed)
     check(S, "edit bakes are uncompressed", ok, f"formats={seen}")
     before = details(scene_name)

@@ -139,7 +139,7 @@ void Texture_output_node::render_products(App_context& context, Texture_renderer
     }
 
     const Texture_compose_dag dag = build_texture_input_dag(input);
-    const bool ok = render_dag(context, renderer, dag, get_preview_texture_ref(), render_target_size());
+    const bool ok = render_dag(context, renderer, dag, get_preview_texture_ref(), render_target_size(), get_bake_target_options());
     if (!ok) {
         return; // compose error / buffer texture not ready - keep the previous texture
     }
@@ -212,46 +212,14 @@ void Texture_output_node::compress(Bake_compressor& compressor)
         return;
     }
 
-    // The slot kind is that of the material slots bound to the owning asset; unbound, base color.
-    const erhe::graphics::Texture_reference* const reference = owning.get();
-    std::vector<std::shared_ptr<erhe::primitive::Material>> materials;
-    std::optional<Bake_slot> slot;
-    bool conflict = false;
-    std::vector<erhe::graphics::Texture_reference_user*> users;
-    owning->get_users(users);
-    for (erhe::graphics::Texture_reference_user* const user : users) {
-        erhe::primitive::Material* const material = dynamic_cast<erhe::primitive::Material*>(user);
-        if (material == nullptr) {
-            continue;
-        }
-        const erhe::primitive::Material_texture_samplers& samplers = material->get_data().texture_samplers;
-        const std::array<std::pair<const erhe::primitive::Material_texture_sampler*, std::optional<Bake_slot>>, 6> bindings{{
-            {&samplers.base_color,         Bake_slot::base_color},
-            {&samplers.emissive,           Bake_slot::emissive},
-            {&samplers.normal,             Bake_slot::normal},
-            {&samplers.metallic_roughness, Bake_slot::metallic_roughness},
-            {&samplers.occlusion,          Bake_slot::occlusion},
-            {&samplers.detail_blend,       std::nullopt}
-        }};
-        for (const std::pair<const erhe::primitive::Material_texture_sampler*, std::optional<Bake_slot>>& binding : bindings) {
-            if (binding.first->texture_reference.get() != reference) {
-                continue;
-            }
-            if (!binding.second.has_value() || (slot.has_value() && (slot.value() != binding.second.value()))) {
-                conflict = true;
-            }
-            slot = binding.second;
-        }
-        const std::shared_ptr<erhe::primitive::Material> shared = std::dynamic_pointer_cast<erhe::primitive::Material>(material->shared_from_this());
-        if (shared && (std::find(materials.begin(), materials.end(), shared) == materials.end())) {
-            materials.push_back(shared);
-        }
-    }
-    if (conflict) {
+    Bound_slots bound;
+    get_bound_slots(bound);
+    if (bound.conflict) {
         log_textures->warn("Texture graph compression: '{}' is bound to slots without one block format; left uncompressed", owning->get_name());
         return;
     }
-    const Bake_slot bake_slot = slot.value_or(Bake_slot::base_color);
+    const std::vector<std::shared_ptr<erhe::primitive::Material>>& materials = bound.materials;
+    const Bake_slot bake_slot = bound.slot.value_or(Bake_slot::base_color);
 
     // The bake channels the bound materials read; they must agree.
     std::array<erhe::primitive::Texture_channel, 2> channels{erhe::primitive::Texture_channel::r, erhe::primitive::Texture_channel::g};
@@ -277,6 +245,73 @@ void Texture_output_node::compress(Bake_compressor& compressor)
         apply_compressed_layout(*material, bake_slot);
     }
     notify_referenced_texture_changed();
+}
+
+void Texture_output_node::get_bound_slots(Bound_slots& out) const
+{
+    out = Bound_slots{};
+    const std::shared_ptr<Graph_texture> owning = get_owning_graph_texture();
+    if (!owning) {
+        return;
+    }
+    const erhe::graphics::Texture_reference* const reference = owning.get();
+    std::vector<erhe::graphics::Texture_reference_user*> users;
+    owning->get_users(users);
+    for (erhe::graphics::Texture_reference_user* const user : users) {
+        erhe::primitive::Material* const material = dynamic_cast<erhe::primitive::Material*>(user);
+        if (material == nullptr) {
+            continue;
+        }
+        const erhe::primitive::Material_texture_samplers& samplers = material->get_data().texture_samplers;
+        const std::array<std::pair<const erhe::primitive::Material_texture_sampler*, std::optional<Bake_slot>>, 6> bindings{{
+            {&samplers.base_color,         Bake_slot::base_color},
+            {&samplers.emissive,           Bake_slot::emissive},
+            {&samplers.normal,             Bake_slot::normal},
+            {&samplers.metallic_roughness, Bake_slot::metallic_roughness},
+            {&samplers.occlusion,          Bake_slot::occlusion},
+            {&samplers.detail_blend,       std::nullopt}
+        }};
+        for (const std::pair<const erhe::primitive::Material_texture_sampler*, std::optional<Bake_slot>>& binding : bindings) {
+            if (binding.first->texture_reference.get() != reference) {
+                continue;
+            }
+            if (!binding.second.has_value() || (out.slot.has_value() && (out.slot.value() != binding.second.value()))) {
+                out.conflict = true;
+            }
+            if (!out.slot.has_value()) {
+                out.slot = binding.second;
+            }
+        }
+        const std::shared_ptr<erhe::primitive::Material> shared = std::dynamic_pointer_cast<erhe::primitive::Material>(material->shared_from_this());
+        if (shared && (std::find(out.materials.begin(), out.materials.end(), shared) == out.materials.end())) {
+            out.materials.push_back(shared);
+        }
+    }
+}
+
+auto Texture_output_node::get_bake_target_options() const -> Texture_target_options
+{
+    Bound_slots bound;
+    get_bound_slots(bound);
+    if (bound.conflict && m_registered_texture) {
+        // No one format serves slots of both kinds: the bake keeps the one it has.
+        log_textures->warn("Texture graph: '{}' is bound to color and data material slots; its bake keeps {}", m_texture_name, erhe::dataformat::c_str(m_registered_texture->get_pixelformat()));
+        const bool srgb = erhe::dataformat::is_srgb(m_registered_texture->get_pixelformat());
+        return Texture_target_options{.format = srgb ? Texture_target_format::srgb8 : Texture_target_format::unorm8};
+    }
+    const bool srgb = erhe::dataformat::is_srgb(get_bake_format(bound.slot.value_or(Bake_slot::base_color)));
+    return Texture_target_options{.format = srgb ? Texture_target_format::srgb8 : Texture_target_format::unorm8};
+}
+
+void Texture_output_node::on_users_changed()
+{
+    drop_compression();
+    if (!m_registered_texture) {
+        return;
+    }
+    if (m_registered_texture->get_pixelformat() != to_dataformat(get_bake_target_options().format)) {
+        request_preview_render(); // the bake changes format with the slot kind; the graph values stay
+    }
 }
 
 void Texture_output_node::drop_compression()

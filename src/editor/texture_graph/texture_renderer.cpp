@@ -114,18 +114,37 @@ constexpr unsigned int c_standalone_thread_slot = 7;
 constexpr const char* c_fragment_varying =
     "layout(location = 0) in vec2 v_uv;\n";
 
+// The composed body defines texture_graph_main(); main() calls it. An srgb8
+// target stores what the composition writes: the hardware sRGB-encodes the
+// fragment output, so main() decodes it first.
+constexpr const char* c_fragment_main =
+    "void main()\n"
+    "{\n"
+    "    texture_graph_main();\n"
+    "}\n";
+constexpr const char* c_fragment_main_srgb_target =
+    "void main()\n"
+    "{\n"
+    "    texture_graph_main();\n"
+    "    vec3 c = max(out_color.rgb, vec3(0.0));\n"
+    "    out_color.rgb = mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), greaterThan(c, vec3(0.04045)));\n"
+    "}\n";
+
 // The program's UBO block and sampler layout come from the lists, so equal
-// text with other lists (unreferenced uniforms in another order) is another program.
+// text with other lists (unreferenced uniforms in another order) is another
+// program; an srgb8 target has its own main(), so it is another program too.
 [[nodiscard]] auto program_key(
     const std::string&                                fragment_body,
     const std::vector<erhe::texgen::Uniform>&         uniforms,
-    const std::vector<erhe::texgen::Sampler_binding>& sampler_decls
+    const std::vector<erhe::texgen::Sampler_binding>& sampler_decls,
+    const Texture_target_format                       format
 ) -> std::size_t
 {
     std::size_t hash = std::hash<std::string>{}(fragment_body);
     const auto combine = [&hash](const std::size_t value) {
         hash ^= value + 0x9e3779b97f4a7c15ull + (hash << 6) + (hash >> 2);
     };
+    combine((format == Texture_target_format::srgb8) ? 1u : 0u);
     for (const erhe::texgen::Uniform& uniform : uniforms) {
         combine(std::hash<std::string>{}(uniform.name));
         combine(static_cast<std::size_t>(uniform.kind));
@@ -156,6 +175,7 @@ auto to_dataformat(const Texture_target_format format) -> erhe::dataformat::Form
         case Texture_target_format::unorm8:  return erhe::dataformat::Format::format_8_vec4_unorm;
         case Texture_target_format::float16: return erhe::dataformat::Format::format_16_vec4_float;
         case Texture_target_format::float32: return erhe::dataformat::Format::format_32_vec4_float;
+        case Texture_target_format::srgb8:   return erhe::dataformat::Format::format_8_vec4_srgb;
         default:                             return erhe::dataformat::Format::format_8_vec4_unorm;
     }
 }
@@ -340,7 +360,7 @@ auto Texture_renderer::make_stages_job(
     std::unique_ptr<Compile_job> job = std::make_unique<Compile_job>();
     job->key             = key;
     job->format          = format;
-    job->fragment_source = std::string{c_fragment_varying} + fragment_body;
+    job->fragment_source = std::string{c_fragment_varying} + fragment_body + ((format == Texture_target_format::srgb8) ? c_fragment_main_srgb_target : c_fragment_main);
     job->stages          = std::make_unique<Compiled>();
     Compiled& compiled = *job->stages;
     compiled.has_ubo      = !uniforms.empty();
@@ -743,7 +763,7 @@ auto Texture_renderer::request_compiled(
 ) -> Texture_program_state
 {
     out_compiled = nullptr;
-    const std::size_t key = program_key(fragment_body, uniforms, sampler_decls);
+    const std::size_t key = program_key(fragment_body, uniforms, sampler_decls, format);
     const bool use_task = (site == Compile_site::task) && (m_executor != nullptr) && m_device.supports_worker_contexts();
     std::unique_ptr<Compile_job> job;
     const std::unordered_map<std::size_t, Compiled>::iterator it = m_cache.find(key);
@@ -810,10 +830,11 @@ auto Texture_renderer::request_program(
 auto Texture_renderer::get_compile_error(
     const std::string&                                fragment_body,
     const std::vector<erhe::texgen::Uniform>&         uniforms,
-    const std::vector<erhe::texgen::Sampler_binding>& sampler_decls
+    const std::vector<erhe::texgen::Sampler_binding>& sampler_decls,
+    const Texture_target_format                       format
 ) const -> std::string
 {
-    const auto it = m_cache.find(program_key(fragment_body, uniforms, sampler_decls));
+    const auto it = m_cache.find(program_key(fragment_body, uniforms, sampler_decls, format));
     if ((it == m_cache.end()) || it->second.valid) {
         return {};
     }
@@ -989,7 +1010,7 @@ auto Texture_renderer::render_and_read_rgba8(
 {
     // Never an image of another program: wait for a pending one, compile an absent one in place.
     {
-        const std::size_t key = program_key(fragment_body, uniforms, sampler_decls);
+        const std::size_t key = program_key(fragment_body, uniforms, sampler_decls, Texture_target_format::unorm8);
         if (has_job(key)) {
             wait_for_jobs(key);
         }

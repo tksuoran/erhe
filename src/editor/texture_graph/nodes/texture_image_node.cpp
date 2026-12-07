@@ -11,11 +11,16 @@
 #include "content_library/content_library.hpp"
 #include "scene/scene_root.hpp"
 
+#include "erhe_dataformat/dataformat.hpp"
 #include "erhe_graphics/texture.hpp"
+#include "erhe_texgen/shader_code.hpp"
 #include "erhe_texgen/value_type.hpp"
 
 #include <imgui/imgui.h>
 #include <nlohmann/json.hpp>
+
+#include <string>
+#include <vector>
 
 namespace editor {
 
@@ -33,6 +38,9 @@ auto Texture_image_node::is_sampler_source() const -> bool
 
 auto Texture_image_node::get_sampled_texture() const -> const erhe::graphics::Texture*
 {
+    if (m_texture && erhe::dataformat::is_srgb(m_texture->get_pixelformat())) {
+        return m_codes.get();
+    }
     return m_texture.get();
 }
 
@@ -104,6 +112,7 @@ void Texture_image_node::release_texture()
         m_texture_name = m_texture->get_name(); // the current name (a rename follows), so the texture resolves again
     }
     m_texture.reset();
+    m_codes.reset();
 }
 
 void Texture_image_node::on_removed_from_graph()
@@ -126,11 +135,50 @@ void Texture_image_node::evaluate(Texture_graph&)
     set_output(0, payload);
 }
 
+auto Texture_image_node::render_codes(App_context& context, Texture_renderer& renderer) -> bool
+{
+    if (!erhe::dataformat::is_srgb(m_texture->get_pixelformat())) {
+        m_codes.reset();
+        return true;
+    }
+    // The hardware decodes the sample; encoding it again gives the stored codes, exact at 8 bits.
+    static const std::string fragment =
+        "void texture_graph_main()\n"
+        "{\n"
+        "    vec4 c = texture(tex_0, v_uv);\n"
+        "    vec3 l = clamp(c.rgb, vec3(0.0), vec3(1.0));\n"
+        "    out_color = vec4(mix(l * 12.92, (1.055 * pow(l, vec3(1.0 / 2.4))) - 0.055, greaterThan(l, vec3(0.0031308))), c.a);\n"
+        "}\n";
+    static const std::vector<erhe::texgen::Uniform>         uniforms{};
+    static const std::vector<erhe::texgen::Sampler_binding> sampler_decls{erhe::texgen::Sampler_binding{.name = "tex_0", .binding = 0}};
+    const Texture_target_options options{
+        .format = Texture_target_format::unorm8,
+        .filter = Texture_target_filter::nearest,
+        .mipmap = Texture_target_mipmap::generated
+    };
+    const std::vector<Texture_sample_binding> sampler_bindings{
+        Texture_sample_binding{
+            .binding = 0,
+            .name    = "tex_0",
+            .texture = m_texture.get(),
+            .options = Texture_target_options{.format = Texture_target_format::unorm8, .filter = Texture_target_filter::nearest, .mipmap = Texture_target_mipmap::none}
+        }
+    };
+    return renderer.render_into(
+        *context.current_command_buffer, m_codes, m_texture->get_width(), m_texture->get_height(),
+        fragment, uniforms, sampler_decls, sampler_bindings, options
+    );
+}
+
 void Texture_image_node::render_products(App_context& context, Texture_renderer& renderer)
 {
     if (!m_texture) {
+        m_codes.reset();
         m_preview_texture.reset();
         return;
+    }
+    if ((context.current_command_buffer == nullptr) || !render_codes(context, renderer)) {
+        return; // the copy's program is pending; the window renders the node again when it is ready
     }
     const Texture_compose_dag dag = build_texture_compose_dag(*this, 0);
     static_cast<void>(render_dag(context, renderer, dag, m_preview_texture, get_preview_desired_texture_size()));

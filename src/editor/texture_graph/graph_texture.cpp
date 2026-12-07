@@ -114,13 +114,14 @@ auto Graph_texture::has_pending_bake() const -> bool
     return false;
 }
 
-void Graph_texture::drop_output_compression()
+void Graph_texture::on_users_changed()
 {
-    // The compressed copy is in the layout of the holders it was made for (doc/editor/graph_texture.md "Compressed bakes").
+    // The compressed copy is in the layout of the holders it was made for (doc/editor/graph_texture.md
+    // "Compressed bakes"), and the bake format follows the slot kind.
     for (const std::shared_ptr<Texture_graph_node>& node : nodes()) {
         Texture_output_node* const output_node = dynamic_cast<Texture_output_node*>(node.get());
         if (output_node != nullptr) {
-            output_node->drop_compression();
+            output_node->on_users_changed();
         }
     }
 }

@@ -155,13 +155,14 @@ enum class Material_channel_kind : unsigned int { color = 0, normal = 1 };
 [[nodiscard]] auto defer_for_sampled_texture(
     Texture_renderer&                               renderer,
     const Material_channel_export&                  composed,
-    const std::shared_ptr<erhe::graphics::Texture>& target
+    const std::shared_ptr<erhe::graphics::Texture>& target,
+    const Texture_target_options&                   target_options
 ) -> bool
 {
     if (!composed.sampled_texture_waits) {
         return false;
     }
-    static_cast<void>(renderer.request_program(composed.fragment, composed.uniforms, composed.sampler_decls, Texture_target_options{}, target));
+    static_cast<void>(renderer.request_program(composed.fragment, composed.uniforms, composed.sampler_decls, target_options, target));
     renderer.note_deferred_render();
     return true;
 }
@@ -421,12 +422,17 @@ void Texture_material_output_node::render_separate_channel(
     if (m_context.current_command_buffer == nullptr) {
         return;
     }
-    if (defer_for_sampled_texture(renderer, composed, slot.target)) {
+    // Albedo and emissive are colors, stored sRGB-encoded as Material Maker writes them; normals are data.
+    const Texture_target_options target_options{
+        .format = (channel == Separate_channel::normal) ? Texture_target_format::unorm8 : Texture_target_format::srgb8
+    };
+    if (defer_for_sampled_texture(renderer, composed, slot.target, target_options)) {
         return; // keeps the previous texture / assignment; the window wakes the node
     }
     const bool ok = renderer.render_into(
         *m_context.current_command_buffer, slot.target, size, size,
-        composed.fragment, composed.uniforms, composed.sampler_decls, composed.sampler_bindings
+        composed.fragment, composed.uniforms, composed.sampler_decls, composed.sampler_bindings,
+        target_options
     );
     if (!ok) {
         return; // compile failure or a sampled buffer without its texture - keep the previous texture / assignment
@@ -483,7 +489,7 @@ void Texture_material_output_node::render_orm(
     if (m_context.current_command_buffer == nullptr) {
         return;
     }
-    if (defer_for_sampled_texture(renderer, composed, m_orm_target)) {
+    if (defer_for_sampled_texture(renderer, composed, m_orm_target, Texture_target_options{})) {
         return; // keeps the previous texture / assignment; the window wakes the node
     }
     const bool ok = renderer.render_into(

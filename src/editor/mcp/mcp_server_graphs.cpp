@@ -2493,7 +2493,7 @@ auto Mcp_server::action_texture_graph_export_png(const json& args) -> std::strin
         const erhe::texgen::Shader_code value_code = value_composer.compose(*dag.sink, dag.sink_output_index);
         const std::string mask_fragment =
             value_composer.assemble_fragment(value_code) +
-            "void main() {\n"
+            "void texture_graph_main() {\n"
             "    texture_graph_value();\n"
             "    uvec4 exponent = floatBitsToUint(out_color) & uvec4(0x7f800000u);\n"
             "    out_color = any(equal(exponent, uvec4(0x7f800000u))) ? vec4(1.0) : vec4(0.0, 0.0, 0.0, 1.0);\n"

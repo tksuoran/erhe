@@ -125,7 +125,7 @@ public:
     std::size_t clip_rect   {0}; // vec4
     std::size_t texture     {0}; // uvec2
     std::size_t array_layer {0}; // uint
-    std::size_t padding     {0}; // uint
+    std::size_t texel_decode{0}; // uint: 1 = decode sRGB-encoded texels in the shader
 };
 
 class Imgui_program_interface
@@ -141,6 +141,15 @@ public:
 
     erhe::graphics::Fragment_outputs fragment_outputs;
     erhe::dataformat::Vertex_format  vertex_format;
+};
+
+// How the values a texture stores are encoded. sRGB-encoded values in a
+// format without sRGB decode (authored like an 8-bit image, e.g. a texture
+// graph result) are decoded in the ImGui shader.
+enum class Texel_transfer : unsigned int
+{
+    linear = 0,
+    srgb   = 1
 };
 
 class Draw_texture_parameters
@@ -163,6 +172,7 @@ public:
     erhe::graphics::Sampler_mipmap_mode                mipmap_mode      {erhe::graphics::Sampler_mipmap_mode::not_mipmapped};
     int                                                array_layer      {-1}; // -1 = sampler2D, >= 0 = sampler2DArray layer
     int                                                lod              {-1}; // -1 = use mipmap_mode as-is, >= 0 = snap to exact mip via sampler min_lod == max_lod
+    Texel_transfer                                     texel_transfer   {Texel_transfer::linear};
     erhe::utility::Debug_label                         debug_label      {};
 };
 

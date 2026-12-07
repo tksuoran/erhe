@@ -60,6 +60,10 @@ inline constexpr std::array<Bake_slot, 5> c_bake_slots{Bake_slot::base_color, Ba
 [[nodiscard]] auto c_str(Bake_slot slot) -> const char*;
 [[nodiscard]] auto c_str(Block_family family) -> const char*;
 
+// The format of the bake a slot samples: an sRGB format for the color slots,
+// whose graph values are sRGB-encoded, else UNORM (doc/editor/texture_graph.md "Color encoding").
+[[nodiscard]] auto get_bake_format(Bake_slot slot) -> erhe::dataformat::Format;
+
 // Decision D2 of doc/plans/mango_texture_compression.md; the only place that names block formats.
 [[nodiscard]] auto get_bake_slot_policy(Bake_slot slot, Block_family family) -> Bake_slot_policy;
 

@@ -194,6 +194,7 @@ public:
     unsigned int                       mipmap_mode      {0u};
     int                                array_layer      {-1}; // -1 = sampler2D, >= 0 = sampler2DArray layer
     int                                lod              {-1}; // -1 = no clamp, >= 0 = force exact mip via sampler min_lod == max_lod
+    unsigned int                       texel_transfer   {0u}; // erhe::imgui::Texel_transfer: 0 = linear values, 1 = sRGB-encoded values
     std::string_view                   debug_label      {};
 
     auto operator==(const Erhe_ImTextureID& other) const -> bool {
@@ -202,7 +203,8 @@ public:
             (filter == other.filter) &&
             (mipmap_mode == other.mipmap_mode) &&
             (array_layer == other.array_layer) &&
-            (lod == other.lod);
+            (lod == other.lod) &&
+            (texel_transfer == other.texel_transfer);
     }
     auto operator!=(const Erhe_ImTextureID& other) const -> bool {
         return !(*this == other);
@@ -211,7 +213,7 @@ public:
 
 #define ImTextureID Erhe_ImTextureID
 
-inline const ImTextureID c_ImTextureID_Invalid = Erhe_ImTextureID{nullptr, 0u, 0u, -1, -1};
+inline const ImTextureID c_ImTextureID_Invalid = Erhe_ImTextureID{nullptr, 0u, 0u, -1, -1, 0u};
 
 #define ImTextureID_Invalid c_ImTextureID_Invalid
 

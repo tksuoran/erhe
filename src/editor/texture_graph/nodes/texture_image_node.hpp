@@ -39,10 +39,14 @@ private:
     void on_items_removed(Items_removed_message& message);
     // Drops the texture, keeping its current name to resolve it again.
     void release_texture();
+    // An sRGB texture is sampled through m_codes, a copy of its stored codes,
+    // since graph values are sRGB-encoded as in Material Maker; false while it renders.
+    [[nodiscard]] auto render_codes(App_context& context, Texture_renderer& renderer) -> bool;
 
     App_context&                                          m_context;
     std::string                                           m_texture_name;
     std::shared_ptr<erhe::graphics::Texture>              m_texture;
+    std::shared_ptr<erhe::graphics::Texture>              m_codes;
     erhe::message_bus::Subscription<Items_removed_message> m_items_removed_subscription;
     bool                                                  m_subscribed{false};
 };

@@ -712,6 +712,7 @@ void Texture_graph_node::draw_preview(App_context& app_context)
             .uv1               = app_context.imgui_renderer->get_rtt_uv1(),
             .filter            = erhe::graphics::Filter::linear,
             .mipmap_mode       = erhe::graphics::Sampler_mipmap_mode::not_mipmapped,
+            .texel_transfer    = erhe::imgui::Texel_transfer::srgb, // graph values are display-encoded, as in Material Maker
             .debug_label       = "Texture_graph_node preview"
         }
     );

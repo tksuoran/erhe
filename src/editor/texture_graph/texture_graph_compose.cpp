@@ -20,7 +20,7 @@ namespace editor {
 auto texture_graph_compose_options() -> erhe::texgen::Compose_options
 {
     erhe::texgen::Compose_options options{};
-    options.function_name           = "main";
+    options.function_name           = "texture_graph_main"; // Texture_renderer writes main()
     options.output_variable_name     = "out_color";
     options.uv_source_expression     = "v_uv";
     options.uniform_declaration_mode = erhe::texgen::Uniform_declaration_mode::none;

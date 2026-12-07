@@ -34,13 +34,18 @@ namespace editor {
 
 // Options of a render target and of the sampler that reads it downstream
 // (the buffer node's format, filter and mipmap; doc/editor/texture_graph.md "Buffer node").
+// Graph values are sRGB-encoded where they are colors, as in Material Maker.
+// srgb8 stores them unchanged in an sRGB format, so a sampler decodes them to
+// linear: the target of a bake a material samples as a color
+// (doc/editor/texture_graph.md "Color encoding").
 enum class Texture_target_format : unsigned int
 {
     unorm8  = 0,
     float16 = 1,
-    float32 = 2
+    float32 = 2,
+    srgb8   = 3
 };
-static constexpr std::size_t texture_target_format_count = 3;
+static constexpr std::size_t texture_target_format_count = 4;
 
 enum class Texture_target_filter : unsigned int
 {
@@ -215,10 +220,11 @@ public:
     [[nodiscard]] auto get_compile_error(
         const std::string&                                fragment_body,
         const std::vector<erhe::texgen::Uniform>&         uniforms,
-        const std::vector<erhe::texgen::Sampler_binding>& sampler_decls = {}
+        const std::vector<erhe::texgen::Sampler_binding>& sampler_decls = {},
+        Texture_target_format                             format        = Texture_target_format::unorm8
     ) const -> std::string;
 
-    // Format of the exported pixels and of preview and bake targets (linear rgba8).
+    // Format of the exported pixels and of the default preview and bake targets (rgba8, values as stored).
     [[nodiscard]] static auto color_format() -> erhe::dataformat::Format;
 
     // The options a target gets on this device: a format without linear
