@@ -1171,6 +1171,53 @@ expiry, the scene id's creation timestamp, and the windowed builds' window
 system (SDL event timestamps and the session lock probe, the debug fly camera
 input synthesizer and its path recording).
 
+### Power save
+
+The editor renders at a reduced rate while its window does not need the full
+one. Each main loop iteration classifies the window (`Frame_activity`):
+
+- `active`: focused and visible; full rate.
+- `unfocused`: visible without input focus; at most `unfocused_fps` (30).
+- `hidden`: minimized, occluded or otherwise not visible, the session
+  locked, or an unfocused fullscreen window; at most `hidden_fps` (10), with
+  no rendering and the simulation paused.
+
+The settings are `power_save` (on by default), `unfocused_fps` and
+`hidden_fps` in `config/editor/window.json`, shown in the Settings window
+under Startup Configuration; they take effect at the next start. `power_save` off keeps the window `active` while unfocused
+or not visible; the locked session and the unfocused fullscreen window stay
+`hidden` regardless, since their presents cannot reach the display. The
+environment variable `ERHE_DISABLE_POWER_SAVE=1` turns power save off for one
+run without touching the file: a windowed editor a script launches in the
+background is unfocused, and each script decides whether it wants the
+reduced rate (`doc/testing.md` "Verify scripts"). OpenXR runs are never
+reduced (the desktop window only mirrors the headset).
+
+Who holds the unfocused rate depends on the frame pacer
+(`doc/frame_pacing/capability_tiers.md` section 3):
+
+- Frame pacing enforced on tier W or M: the pacer holds the rate as its
+  cadence, `ceil(refresh rate / unfocused_fps)` refresh periods per frame,
+  at most 8 (`doc/frame_pacing/behavior.md` scenario 9b). At 60 Hz the
+  default is 30 fps; at 120 Hz 4 periods, 30 fps; at 144 Hz 5 periods,
+  28.8 fps; a lower `unfocused_fps` than the refresh rate / 8 gives the
+  refresh rate / 8. Input events do not raise the rate. When focus returns,
+  the pacer returns at once to the cadence it held before.
+- Elsewhere (tier S, OpenGL and the other tier OFF paths,
+  `frame_pacing_enforce` off, the first presents while the display refresh
+  is calibrated): the main loop's timed wait for window events holds the
+  rate, so it limits the idle rate only - any input event, such as the mouse
+  moving over the window, ends the wait early.
+
+The hidden rate is always the timed wait. The wait is recorded in the
+frame time record as an involuntary wait (`event_wait_begin` /
+`event_wait_end`), so the pacer does not read it as load.
+`get_frame_pacing_status` reports `frame_activity` and `rate_cap` (the fps
+requested of the pacer, its refresh periods, and whether the pacer holds
+it); `set_frame_activity_override` sets the activity for checks
+(`scripts/frame_pacing_live_gate.py --power-save-cycle`, `doc/testing.md`
+"Frame pacing live gate").
+
 ### Initialization Order
 
 Initialization is serial: `Editor::Editor()` constructs the parts in 25 named steps (`ERHE_INIT_STEP_BEGIN("<name>")` / `ERHE_INIT_STEP_END`), each a profile scope and a line on the init status display. Restoring parallel construction is planned (`doc/plans/parallel_editor_init.md`). Under OpenXR with a startup scene (`--scene`), the init status display stays up after init as the headset's loading screen, reading `Loading "<file name>"`: `Headset_view::set_loading_screen()` takes it over, and while the headset has no scene the render phase renders its frame (`Init_status_display::render_xr_multiview()`: transparent projection, the text on the world-placed quad) instead of an empty one; homing the headset in the opened scene releases it once the frames in flight completed. A failed load of the file turns it into `Could not load "<file name>"` with the load's error, received from `Asset_load_failed_message` (`doc/editor/async_asset_loading.md` "Failed loads"); when no load is in flight 30 frames in and the headset still has no scene, it reports that no scene was opened.

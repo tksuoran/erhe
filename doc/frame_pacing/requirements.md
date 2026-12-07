@@ -26,7 +26,7 @@ The frame pacer shall:
 
 **FR1 - Frame duration decision.** Decide how many display refresh periods (vsyncs) each rendered frame shall be visible.
 
-- This decision is made solely by the frame pacing algorithm. The application shall not choose the frame rate directly; it may only set a *minimum* vsyncs-per-frame (e.g. a higher value for a paused screen).
+- This decision is made solely by the frame pacing algorithm. The application shall not choose the frame rate directly; it may only set a *minimum* vsyncs-per-frame (e.g. a higher value for a paused screen) and a frame rate cap (power save while unfocused, `doc/editor/editor.md` "Power save"); releasing the cap returns to the cadence held before it, without the upshift test, since frames at a commanded cadence are no evidence of the load (behavior scenario 9b).
 - The decision policy shall adapt to varying application load, on the CPU, on the GPU, or both.
 - Downshifting (increasing vsyncs per frame, reducing frame rate) shall happen quickly when load demands it.
 - Upshifting (decreasing vsyncs per frame, restoring frame rate) shall happen within a reasonable time once load again allows it, so that available refresh rate is not underutilized for an unreasonable duration. The time headroom must be sustained before upshifting is an adjustable parameter (see Tunable parameters).

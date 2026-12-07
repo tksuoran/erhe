@@ -9,6 +9,9 @@ adjustable simulated workload that drives the pacer through its scenarios. The
 The window is collected at the editor tick right after the pacing observer;
 its headless twins are the MCP tools `get_frame_pacing_status`,
 `get_frame_pacing_frames` and `set_frame_pacing_workload`.
+`get_frame_pacing_status` also reports the power save state, `frame_activity`
+and `rate_cap` (`doc/editor/editor.md` "Power save"), which the window does
+not show; `set_frame_activity_override` sets the activity for checks.
 
 Related documents: [requirements](requirements.md) (Data requirements section
 defines the frame records this UI consumes), [algorithm](algorithm.md)

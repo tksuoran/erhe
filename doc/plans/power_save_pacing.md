@@ -524,7 +524,7 @@ a missing MCP server, an unsettled focused cadence and a return slower than
 vsyncs, paced}` at the top level, not under `pacer` as D6 wrote. Not
 changed: an upshift shortly before a cap counts as survived while capped
 (the review's low finding 8; the backoff only prices the next probe).
-Units 7 and 8 are next. Editor checks run on the windowed Vulkan editor (user, 2026-12-07: frame pacing does not apply to the headless editor).
+Unit 7 is built; unit 8 is next. Editor checks run on the windowed Vulkan editor (user, 2026-12-07: frame pacing does not apply to the headless editor).
 
 Unit 2 built the settle rule of D2: without it
 `Frame_pacer_claims.c33_rate_cap_return_on_a_slow_governor` (the C26

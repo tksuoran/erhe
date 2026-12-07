@@ -45,6 +45,7 @@ There is no measurement-only or present-wait-only tier: a device either has the 
 | FR3 target present time | Requested at the chosen present stage, plus the C15 request holdback | `desiredPresentTime` ("no earlier than") | Not requested | Not requested |
 | FR4 prediction to app | Exact in steady state | Exact in steady state | EWMA of loop cadence | Best-effort wall clock, flagged unpaced |
 | FR5 queue clamp | `vkWaitForPresentKHR` hard invariant | `present_wait` if shipped, else tier is OFF (see section 2) | Implicit: plain-FIFO backpressure with the minimum image count | Not enforced |
+| Application frame rate cap (power save, scenario 9b) | Pacer cadence, direct return | Pacer cadence, direct return | The host's timed event wait | The host's timed event wait |
 | FR7 recovery behaviors | Full | Full | Multiplicative back-off on overshoot | n/a |
 | Frame records | Full incl. presentation feedback | Full incl. feedback (+`presentMargin`) | CPU events and GPU spans; no feedback | CPU events always; GPU if timestamps exist; no feedback |
 | Miss cascades after a spike | Shortened when `fifo_latest_ready` active (stale images dropped at vsync) | Same where available | n/a (plain FIFO blocks instead) | n/a |
