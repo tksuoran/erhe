@@ -46,10 +46,21 @@ void count_nodes(const nlohmann::json& nodes, Material_maker_scan_summary& summa
     }
 }
 
+[[nodiscard]] auto to_u8string(const std::string& text) -> std::u8string
+{
+    return std::u8string{reinterpret_cast<const char8_t*>(text.data()), text.size()};
+}
+
 // A record's 'file' as a path relative to the manifest's folder, empty when it is absolute or has a '..'.
 [[nodiscard]] auto record_relative_path(const std::string& file) -> std::filesystem::path
 {
-    const std::filesystem::path path = std::filesystem::path{file}.lexically_normal();
+    // Manifest text is UTF-8; a plain std::string path would go through the Windows ANSI code page.
+    std::filesystem::path path;
+    try {
+        path = std::filesystem::path{to_u8string(file)}.lexically_normal();
+    } catch (const std::system_error&) {
+        return {}; // text that is not valid UTF-8 on a platform that converts paths strictly
+    }
     if (path.empty() || path.is_absolute() || path.has_root_name()) {
         return {};
     }
@@ -63,6 +74,11 @@ void count_nodes(const nlohmann::json& nodes, Material_maker_scan_summary& summa
 
 [[nodiscard]] auto read_record(const std::filesystem::path& manifest_path, const std::filesystem::path& relative_file) -> std::optional<Material_maker_manifest_record>
 {
+    std::error_code error_code;
+    const std::uintmax_t manifest_size = std::filesystem::file_size(manifest_path, error_code);
+    if (error_code || (manifest_size > c_max_material_maker_manifest_size)) {
+        return std::nullopt;
+    }
     std::ifstream stream{manifest_path, std::ios::binary};
     if (!stream) {
         return std::nullopt;
@@ -71,7 +87,7 @@ void count_nodes(const nlohmann::json& nodes, Material_maker_scan_summary& summa
     if (!manifest.is_array()) {
         return std::nullopt;
     }
-    const std::string wanted = relative_file.generic_string();
+    const std::u8string wanted = relative_file.generic_u8string();
     for (const nlohmann::json& record : manifest) {
         if (!record.is_object()) {
             continue;
@@ -81,7 +97,7 @@ void count_nodes(const nlohmann::json& nodes, Material_maker_scan_summary& summa
             continue;
         }
         const std::filesystem::path relative_record = record_relative_path(file);
-        if (relative_record.empty() || (relative_record.generic_string() != wanted)) {
+        if (relative_record.empty() || (relative_record.generic_u8string() != wanted)) {
             continue;
         }
         Material_maker_manifest_record result;

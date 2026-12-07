@@ -118,6 +118,32 @@ TEST(Material_maker_file, manifest_record_in_the_files_folder)
     EXPECT_EQ(record->description, "the basic fixture");
 }
 
+TEST(Material_maker_file, manifest_record_non_ascii_name)
+{
+    Scratch_folder scratch;
+    const std::u8string name = u8"m\u00e4rkl\u00e4\u00df_\u30c6\u30b9\u30c8.ptex";
+    std::string        name_utf8{reinterpret_cast<const char*>(name.data()), name.size()};
+    write_text(
+        scratch.path / "manifest.json",
+        "[{\"name\": \"Non Ascii\", \"type\": \"material\", \"author\": \"A\", \"license\": \"CC0\", \"file\": \"" + name_utf8 + "\"}]"
+    );
+    const std::filesystem::path file = scratch.path / std::filesystem::path{name};
+    write_text(file, "{}");
+    const std::optional<Material_maker_manifest_record> record = find_material_maker_manifest_record(file);
+    ASSERT_TRUE(record.has_value());
+    EXPECT_EQ(record->attribution.name, "Non Ascii");
+}
+
+TEST(Material_maker_file, manifest_over_the_size_cap_gives_no_record)
+{
+    Scratch_folder scratch;
+    std::string manifest = c_manifest;
+    manifest.back() = ' ';
+    manifest += std::string(static_cast<std::size_t>(c_max_material_maker_manifest_size), ' ');
+    write_text(scratch.path / "manifest.json", manifest);
+    EXPECT_FALSE(find_material_maker_manifest_record(scratch.path / "material" / "a.ptex").has_value());
+}
+
 TEST(Material_maker_file, manifest_record_one_level_above)
 {
     Scratch_folder scratch;

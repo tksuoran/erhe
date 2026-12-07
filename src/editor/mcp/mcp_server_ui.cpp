@@ -1748,10 +1748,11 @@ namespace {
 
 // An item a query reports by default: one Dear ImGui did not clip away. The
 // window's own record (imgui.cpp registers every window as an item) carries no
-// ImGuiLastItemData and therefore no Visible bit, so it is kept as well.
+// ImGuiLastItemData and therefore no Visible bit, so it is kept as well; a
+// recorded text line carries its own clip test result.
 [[nodiscard]] auto is_item_visible(const erhe::imgui::Item_record& record) -> bool
 {
-    if (!record.has_item_data) {
+    if (!record.has_item_data && !record.has_clip_test) {
         return true;
     }
     return (record.status_flags & ImGuiItemStatusFlags_Visible) != 0;

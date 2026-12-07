@@ -51,6 +51,9 @@ public:
 // Over this size a file is refused without being read (the limit of the import).
 inline constexpr std::uintmax_t c_max_material_maker_file_size = 16u * 1024u * 1024u;
 
+// A manifest.json over this gives no record; the real one is ~0.6 MiB for ~1800 records.
+inline constexpr std::uintmax_t c_max_material_maker_manifest_size = 8u * 1024u * 1024u;
+
 // Summary of .ptex text parsed with the importer's lenient JSON rules.
 [[nodiscard]] auto scan_material_maker_graph_text(std::string_view text) -> Material_maker_scan_summary;
 

@@ -9,7 +9,7 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
-- `erhe::imgui`: `recorded_text()` draws a text line and records it as an item labelled by its text for `get_imgui_items` (`doc/erhe/imgui.md` "Item recorder").
+- `erhe::imgui`: `recorded_text()` draws a text line and records it as an item labelled by its text for `get_imgui_items` (`doc/erhe/imgui.md` "Item recorder"); `Imgui_item_recorder::on_text_add()` and `Item_record::has_clip_test` carry the line's clip test result.
 - `erhe::usd`: `Usd_node_graph::descriptors` and `Usd_save_node_graph::descriptors`, written as `erhe:graph:descriptors` on the NodeGraph prim (`doc/editor/texture_graph.md` "Embedded descriptors").
 - `erhe::sdf`: `Sdf_glsl_emit_options` (name suffix, slot array) for `Sdf_glsl_emitter::emit()`; `Sdf_glsl_program::library_functions` and `function_source`;
   `Sdf_glsl_array_parameter::slot_array`. The library functions `rotate`, `sd_box`, `circle_repeat_transform_2d` and `sdNgon` are renamed with the prefix `sdf3d_` (`doc/erhe/sdf.md`).

@@ -121,6 +121,21 @@ void Imgui_item_recorder::on_item_add(
     m_records.push_back(record);
 }
 
+void Imgui_item_recorder::on_text_add(const ImGuiID id, const ImGuiID window_id, const ImRect& bb, const int clip_status_flags)
+{
+    ++m_hook_call_count;
+    Item_record record;
+    record.id            = id;
+    record.window_id     = window_id;
+    record.x0            = bb.Min.x;
+    record.y0            = bb.Min.y;
+    record.x1            = bb.Max.x;
+    record.y1            = bb.Max.y;
+    record.status_flags  = clip_status_flags;
+    record.has_clip_test = true;
+    m_records.push_back(record);
+}
+
 void Imgui_item_recorder::on_item_info(const ImGuiID id, const char* label, const int status_flags)
 {
     ++m_hook_call_count;
@@ -338,8 +353,8 @@ void recorded_text(const std::string_view text)
     const ImGuiID       id     = ImGui::GetID(begin, end);
     const ImGuiWindow*  window = ImGui::GetCurrentWindow();
     const ImRect        rect{ImGui::GetItemRectMin(), ImGui::GetItemRectMax()};
-    const int           clip_status_flags = rect.Overlaps(window->ClipRect) ? ImGuiItemStatusFlags_Visible : 0;
-    recorder->on_item_add(id, window->ID, rect, nullptr, clip_status_flags);
+    const int           clip_status_flags = rect.Overlaps(window->ClipRect) ? static_cast<int>(ImGuiItemStatusFlags_Visible) : 0;
+    recorder->on_text_add(id, window->ID, rect, clip_status_flags);
     recorder->set_item_label(id, text);
 }
 

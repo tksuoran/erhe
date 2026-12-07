@@ -51,6 +51,7 @@ public:
     uint32_t role_offset    {c_no_label}; // into the label arena; see set_item_debug_role()
     bool     has_item_data  {false};      // ItemAdd carried an ImGuiLastItemData
     bool     has_status     {false};      // ItemInfo filled status_flags
+    bool     has_clip_test  {false};      // status_flags carries a clip test result without ImGuiLastItemData (recorded_text)
 };
 
 class Imgui_item_recorder
@@ -85,6 +86,7 @@ public:
 
     // Called by the four extern hook functions.
     void on_item_add (ImGuiID id, ImGuiID window_id, const ImRect& bb, const ImGuiLastItemData* item_data, int clip_status_flags);
+    void on_text_add (ImGuiID id, ImGuiID window_id, const ImRect& bb, int clip_status_flags);
     void on_item_info(ImGuiID id, const char* label, int status_flags);
     void on_log      ();
 

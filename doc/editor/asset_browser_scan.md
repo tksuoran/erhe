@@ -46,7 +46,8 @@ window's tree, a hovered file's tooltip), so none counts as `ready`.
   node. The `.ptex` tooltip shows the file name, the record of the nearest
   downloader `manifest.json` in the file's folder or up to four folders
   above (name, author, license, type; `find_material_maker_manifest_record()`,
-  a malformed manifest or a `file` leaving its folder gives no record),
+  a malformed manifest, one over 8 MiB or a `file` leaving its folder
+  gives no record; `file` is matched as UTF-8),
   and the graph summary (label, node count with inline graphs, material
   node type, 3D SDF and website node counts, size), or the error.
 

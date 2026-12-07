@@ -201,7 +201,9 @@ what Dear ImGui submitted in one frame, which is what the editor's
   `erhe::imgui::recorded_text(text)` draws the same line and, on a recorded
   frame, records it with an ID hashed from the text in the current ID stack,
   the line's rectangle and the text as its label; equal lines of one window
-  share the ID as separate records. On other frames it costs one branch.
+  share the ID as separate records. The record carries its own clip test
+  (`Item_record::has_clip_test`), so a `visible_only` query drops a clipped
+  line. On other frames it costs one branch.
   Text that a verify script asserts on goes through it.
 - **Clipped items are recorded in full.** For the recorded frame the host
   sets `ImGuiContext::ItemUnclipByLog` (restoring its previous value after),

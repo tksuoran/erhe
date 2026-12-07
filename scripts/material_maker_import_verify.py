@@ -260,9 +260,14 @@ def material_names(editor, scene):
     return [m["name"] for m in editor.call("get_scene_materials", {"scene_name": scene})["materials"]]
 
 
+def scene_texture_list(editor, scene):
+    """Every texture of the content library, the hidden bakes included, one entry each (names may repeat)."""
+    return editor.call("get_scene_textures", {"scene_name": scene})["textures"]
+
+
 def scene_textures(editor, scene):
-    """Every texture of the content library, the hidden bakes included: {name: entry}."""
-    return {t["name"]: t for t in editor.call("get_scene_textures", {"scene_name": scene})["textures"]}
+    """{id: entry} of scene_texture_list."""
+    return {t["id"]: t for t in scene_texture_list(editor, scene)}
 
 
 def slot_textures(editor, scene, material):
@@ -271,8 +276,9 @@ def slot_textures(editor, scene, material):
     return {slot: (samplers[slot].get("texture_id"), samplers[slot].get("texture_name")) for slot in MATERIAL_SLOTS}
 
 
-def bakes_of(textures, name):
-    return sorted(t for t in textures if t.startswith(f"{name} "))
+def bakes_of(editor, scene, graph_texture_id):
+    """The bakes of a Graph Texture, the textures whose parent is it: [(id, name)] sorted by id."""
+    return sorted((t["id"], t["name"]) for t in scene_texture_list(editor, scene) if t.get("parent_id") == graph_texture_id)
 
 
 def run_material(editor):
@@ -280,6 +286,7 @@ def run_material(editor):
     materials_before = material_names(editor, scene)
 
     reply = editor.import_ptex(scene, fixture("basic"), name="Plain")
+    plain_id = editor.graph_textures(scene)["Plain"]["id"]
     check("material none: the reply's material is null", ("material" in reply) and (reply["material"] is None), json.dumps(reply.get("material")))
     check("material none: no Material added", material_names(editor, scene) == materials_before, str(material_names(editor, scene)))
 
@@ -295,28 +302,31 @@ def run_material(editor):
         lambda: slot_textures(editor, scene, "Bound"),
         lambda slots: all(texture_id is not None for texture_id, _ in slots.values())
     )
-    textures = scene_textures(editor, scene)
-    bakes = bakes_of(textures, "Bound")
+    bound_id = editor.graph_textures(scene)["Bound"]["id"]
+    bakes = bakes_of(editor, scene, bound_id)
+    plain_bakes = bakes_of(editor, scene, plain_id)
+    bake_ids = {texture_id for texture_id, _ in bakes}
+    slot_ids = [texture_id for texture_id, _ in bound.values()]
     print(f"  slots after the bake: {bound}", flush=True)
-    print(f"  bakes listed by get_scene_textures: {bakes}", flush=True)
-    check("material create: the slots sample the node's bakes",
-          all((texture_id is not None) and (texture_name in textures) and (texture_name in bakes) for texture_id, texture_name in bound.values()),
-          json.dumps(bound))
+    print(f"  bakes (id, name) of Graph Texture {bound_id}: {bakes}", flush=True)
+    check("material create: the slots sample the node's bakes (by id)", set(slot_ids) <= bake_ids, f"slots {slot_ids}, bakes {bakes}")
+    names = sorted(name for _, name in bakes)
+    check("material create: exactly the four channel bakes, no twin or stale bake",
+          names == ["Bound Albedo", "Bound Emissive", "Bound Normal", "Bound ORM"], str(bakes))
 
     editor.call("undo")
     editor.wait_idle()
-    textures = scene_textures(editor, scene)
+    listed_ids = set(scene_textures(editor, scene))
     check("undo: the Graph Texture left the content library", "Bound" not in editor.graph_textures(scene))
     check("undo: the Material left the content library", "Bound" not in material_names(editor, scene), str(material_names(editor, scene)))
-    check("undo: the bakes left the content library", not bakes_of(textures, "Bound"), str(bakes_of(textures, "Bound")))
-    check("undo: the other import's bakes stay", bool(bakes_of(textures, "Plain")), str(bakes_of(textures, "Plain")))
+    check("undo: the bakes left the content library", not (listed_ids & bake_ids), str(sorted(listed_ids & bake_ids)))
+    check("undo: the other import's bakes stay", bakes_of(editor, scene, plain_id) == plain_bakes, str(bakes_of(editor, scene, plain_id)))
 
     editor.call("redo")
     editor.wait_idle()
-    textures = scene_textures(editor, scene)
     check("redo: the Graph Texture is back", "Bound" in editor.graph_textures(scene))
     check("redo: the Material is back", "Bound" in material_names(editor, scene))
-    check("redo: the bakes are back", bakes_of(textures, "Bound") == bakes, str(bakes_of(textures, "Bound")))
+    check("redo: the same bakes are back, ids and names", bakes_of(editor, scene, bound_id) == bakes, str(bakes_of(editor, scene, bound_id)))
     redone = slot_textures(editor, scene, "Bound")
     check("redo: the slots sample the same bakes", redone == bound, json.dumps(redone))
 
@@ -326,7 +336,7 @@ def run_material(editor):
     wait_programs_idle(editor)
     resized = wait_condition(
         editor,
-        lambda: {slot: scene_textures(editor, scene).get(name, {}).get("width") for slot, (_, name) in slot_textures(editor, scene, "Bound").items()},
+        lambda: {slot: scene_textures(editor, scene).get(texture_id, {}).get("width") for slot, (texture_id, _) in slot_textures(editor, scene, "Bound").items()},
         lambda widths: all(width == 512 for width in widths.values())
     )
     check("redo: a size edit re-bakes into the slots", all(width == 512 for width in resized.values()), json.dumps(resized))
@@ -350,7 +360,7 @@ def run_material(editor):
 
 def bake_ids_of(editor, scene, graph_texture_id):
     """The ids of the textures whose parent prim is the Graph Texture."""
-    return sorted(t["id"] for t in scene_textures(editor, scene).values() if t.get("parent_id") == graph_texture_id)
+    return [texture_id for texture_id, _ in bakes_of(editor, scene, graph_texture_id)]
 
 
 def run_material_delete(editor, scene):
@@ -364,7 +374,7 @@ def run_material_delete(editor, scene):
 
     editor.call("delete_nodes", {"scene_name": scene, "ids": [graph_texture_id]})
     editor.wait_idle()
-    listed_ids = {t["id"] for t in scene_textures(editor, scene).values()}
+    listed_ids = set(scene_textures(editor, scene))
     check("delete: the Graph Texture left the content library", "Bound" not in editor.graph_textures(scene))
     check("delete: its bakes left the content library", not (listed_ids & set(bake_ids)), str(sorted(listed_ids & set(bake_ids))))
     check("delete: the Material stays", "Bound" in material_names(editor, scene))
@@ -389,7 +399,7 @@ def run_material_delete(editor, scene):
 
     editor.call("redo")
     editor.wait_idle()
-    listed_ids = {t["id"] for t in scene_textures(editor, scene).values()}
+    listed_ids = set(scene_textures(editor, scene))
     check("delete redo: the Graph Texture and all its children left again",
           ("Bound" not in editor.graph_textures(scene)) and not (listed_ids & set(children)), str(sorted(listed_ids & set(children))))
     editor.call("undo")
@@ -432,6 +442,13 @@ def run_assign(editor, out_dir):
         editor.close(scene)
         return
 
+    os.makedirs(out_dir, exist_ok=True)
+    camera = {"eye": [1.8, 1.4, 2.6], "target": [0.0, 0.0, 0.0], "fov_y_degrees": 45.0, "near": 0.05, "far": 100.0}
+    former_image = os.path.join(out_dir, "assign_former.png")
+    editor.call("render_scene_image", {"scene": scene, "camera": camera, "width": 384, "height": 384, "path": former_image}, timeout_s=120.0)
+    former_colors = distinct_colors(former_image)
+    print(f"  render of the Former: {former_image}, {former_colors} colors", flush=True)
+
     undo_before = editor.undo_count()
     arguments = {"scene_name": scene, "path": fixture("basic"), "name": "Assigned", "material": "create",
                  "assign_to": {"node": "Target", "primitive": 0}}
@@ -446,11 +463,12 @@ def run_assign(editor, out_dir):
     wait_condition(editor, lambda: slot_textures(editor, scene, "Assigned"),
                    lambda slots: all(texture_id is not None for texture_id, _ in slots.values()))
     editor.wait_idle()
-    os.makedirs(out_dir, exist_ok=True)
     image = os.path.join(out_dir, "assign.png")
-    camera = {"eye": [1.8, 1.4, 2.6], "target": [0.0, 0.0, 0.0], "fov_y_degrees": 45.0, "near": 0.05, "far": 100.0}
     editor.call("render_scene_image", {"scene": scene, "camera": camera, "width": 384, "height": 384, "path": image}, timeout_s=120.0)
     print(f"  render: {image}", flush=True)
+    assigned_colors = distinct_colors(image)
+    check("assign: the render shows the baked material, more colors than the flat Former", assigned_colors > former_colors,
+          f"{assigned_colors} colors vs {former_colors} of the Former")
 
     editor.call("undo")
     editor.wait_idle()
@@ -482,14 +500,13 @@ def run_assign(editor, out_dir):
     check("assign with material none: the primitive keeps its material", mesh_materials(editor, scene, "Target") == before, str(mesh_materials(editor, scene, "Target")))
 
     undo_before = editor.undo_count()
-    for label, assign_to in (("a missing node", {"node": "Nope", "primitive": 0}), ("an out-of-range primitive", {"node": "Target", "primitive": 99})):
-        try:
-            editor.call("texture_graph_import_material_maker", {**arguments, "name": "Refused", "assign_to": assign_to}, timeout_s=120.0)
-            refused = False
-        except Exception as error:  # the client raises on an error reply
-            refused = True
-            print(f"  {label}: {str(error)[:120]}", flush=True)
-        check(f"assign with {label}: refused", refused)
+    for label, assign_to, expected in (
+        ("a missing node", {"node": "Nope", "primitive": 0}, "assign_to.node not found in scene"),
+        ("an out-of-range primitive", {"node": "Target", "primitive": 99}, "assign_to.primitive 99 out of range for mesh"),
+    ):
+        error = editor.refusal("texture_graph_import_material_maker", {**arguments, "name": "Refused", "assign_to": assign_to})  # the tool's error reply only
+        print(f"  {label}: {str(error)[:120]}", flush=True)
+        check(f"assign with {label}: refused with '{expected}'", (error is not None) and (expected in error), str(error))
     check("assign refusals: nothing was imported", ("Refused" not in editor.graph_textures(scene)) and (editor.undo_count() == undo_before))
     editor.close(scene)
 
@@ -1178,10 +1195,10 @@ def wait_tooltip_line(editor, file_name, prefix, timeout_s=30.0):
     while time.monotonic() < deadline:
         editor.call("imgui_hover", {"window": BROWSER_WINDOW, "label": file_name})
         editor.wait_frames(2)
-        # The tooltip is a window of its own, so the query names no window.
+        # A tooltip is a window of its own named ##Tooltip_<nn>; window filters match exact names, so the items are filtered here.
         items = editor.call("get_imgui_items", {"visible_only": True, "limit": 5000, "label_contains": prefix}).get("items", [])
         for item in items:
-            if str(item_label(item)).startswith(prefix):
+            if item.get("window", "").startswith("##Tooltip_") and str(item_label(item)).startswith(prefix):
                 return True
     return False
 
