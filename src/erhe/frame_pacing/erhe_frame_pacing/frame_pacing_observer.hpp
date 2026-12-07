@@ -78,6 +78,14 @@ public:
     // the pacer at the next tick() and survives pacer recreation.
     void               request_min_vsyncs(int min_vsyncs);
 
+    // Application frame rate cap (power save; behavior doc scenario 9b), 0 =
+    // none. Main thread, at the change; applied at the next tick(), converted
+    // with the pacer's refresh period, and again to a recreated pacer.
+    void               request_frame_rate_cap(double frames_per_second);
+    [[nodiscard]] auto get_frame_rate_cap    () const -> double { return m_rate_cap_request; }
+    // The cap in vsyncs the pacer applies; 0 = none or no pacer yet.
+    [[nodiscard]] auto get_frame_rate_cap_vsyncs() const -> int;
+
     // Where the pacer's deadline offset comes from (Frame_pacer_tunables);
     // the host knows its presentation path. Main thread; a change recreates
     // the pacer at the next tick().
@@ -133,6 +141,8 @@ private:
     Schedule_decision            m_last_decision{};
     std::atomic<int>             m_min_vsyncs_request{1};
     int                          m_min_vsyncs_applied{1};
+    double                       m_rate_cap_request{0.0};
+    double                       m_rate_cap_applied{0.0};
     std::array<Delivery, s_delivery_ring> m_delivery{};
     std::deque<std::string>      m_log_lines;
 

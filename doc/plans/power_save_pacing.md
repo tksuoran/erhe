@@ -511,7 +511,7 @@ settle rule of D2 and a finding about the load at N = 1 on that GPU.
 
 ## State
 
-Rulings O1 - O4 are made ("Rulings"). Units 1 and 2 are built.
+Rulings O1 - O4 are made ("Rulings"). Units 1 - 3 are built.
 
 Unit 2 built the settle rule of D2: without it
 `Frame_pacer_claims.c33_rate_cap_return_on_a_slow_governor` (the C26

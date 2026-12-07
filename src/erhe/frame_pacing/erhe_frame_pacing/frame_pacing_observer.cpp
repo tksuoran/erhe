@@ -68,6 +68,7 @@ void Frame_pacing_observer::tick(Frame_time_recorder& recorder, const double now
         m_pacer_max_refresh_interval  = m_max_refresh_interval;
         m_pacer_refresh_granularity   = m_refresh_granularity;
         m_min_vsyncs_applied = 1; // fresh pacer starts at the default floor
+        m_rate_cap_applied   = 0.0; // ... and without a frame rate cap
         // C32: a granularity the pacer ignores (no tick grid finer than the
         // period) is logged with its value.
         const std::string granularity_note =
@@ -96,6 +97,21 @@ void Frame_pacing_observer::tick(Frame_time_recorder& recorder, const double now
             m_min_vsyncs_applied = requested_min_vsyncs;
             m_log_lines.push_back(format_line("frame pacing: set_min_vsyncs(%d)", requested_min_vsyncs));
         }
+    }
+    // The application frame rate cap (scenario 9b).
+    if (m_rate_cap_request != m_rate_cap_applied) {
+        m_pacer->set_frame_rate_cap(m_rate_cap_request);
+        m_rate_cap_applied = m_rate_cap_request;
+        const int    cap_vsyncs = m_pacer->get_frame_rate_cap_vsyncs();
+        const double unclamped  = (m_rate_cap_request > 0.0) ? (1.0 / (refresh_period * m_rate_cap_request)) : 0.0;
+        m_log_lines.push_back(
+            format_line(
+                "frame pacing: frame rate cap %.1f fps = %d vsyncs per frame%s",
+                m_rate_cap_request,
+                cap_vsyncs,
+                (unclamped > static_cast<double>(m_pacer->get_tunables().max_vsyncs)) ? " (clamped to the longest cadence)" : ""
+            )
+        );
     }
 
     const std::int64_t current_frame_id = recorder.get_latest_frame_id();
@@ -279,6 +295,16 @@ void Frame_pacing_observer::request_min_vsyncs(const int min_vsyncs)
 {
     const int clamped = std::max(1, std::min(min_vsyncs, 8)); // Frame_pacer_tunables max_vsyncs default
     m_min_vsyncs_request.store(clamped, std::memory_order_relaxed);
+}
+
+void Frame_pacing_observer::request_frame_rate_cap(const double frames_per_second)
+{
+    m_rate_cap_request = std::max(0.0, frames_per_second);
+}
+
+auto Frame_pacing_observer::get_frame_rate_cap_vsyncs() const -> int
+{
+    return (m_pacer != nullptr) ? m_pacer->get_frame_rate_cap_vsyncs() : 0;
 }
 
 void Frame_pacing_observer::set_deadline_ceiling_callback(std::function<void(double deadline_offset)> callback)
