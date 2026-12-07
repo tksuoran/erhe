@@ -173,10 +173,15 @@ undo, ownership across scene close, the expression translation against
 
 ## State
 
-E1, E2 and E3 are built ("Embedded groups" and "Material Maker import" in
-`doc/editor/texture_graph.md`). Over the library, keep mode keeps 6570
-graphs in 5244 assets and flattens 130 with a note; flatten mode's graphs
-are unchanged. E1's `.usda` round trip has not run: no build tree with USD exists on the
+E1, E2 and E3 are built, with the fixes of the first Fable review
+("Embedded groups" and "Material Maker import" in
+`doc/editor/texture_graph.md`). Over the library, keep mode keeps 6597
+graphs in 5375 assets and flattens 103 with a note; flatten mode's graphs
+are unchanged. Flatten mode keeps the inner stored value of a
+`linked_control` target where Material Maker applies the graph's value
+(73 library widgets), so the equivalence check of "Verification" counts
+those files as kept-correct, and flatten mode takes the graph's value in
+E7, which reads these values. E1's `.usda` round trip has not run: no build tree with USD exists on the
 Linux machine; the final pass runs it on a USD tree. E4 limits its
 instance reload to the owning Graph Texture: `embedded:<name>` is unique
 within one graph only, and `reload_group_instances()` matches the asset
