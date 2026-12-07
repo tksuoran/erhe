@@ -165,6 +165,21 @@ public:
     [[nodiscard]] static constexpr auto get_static_type() -> uint64_t { return editor::Editor_item_types::asset_file_texture; }
 };
 
+// A Material Maker graph file (.ptex).
+class Asset_file_material_maker : public erhe::Item<erhe::Item_base, Asset_node, Asset_file_material_maker>
+{
+public:
+    explicit Asset_file_material_maker(const Asset_file_material_maker& src);
+    Asset_file_material_maker& operator=(const Asset_file_material_maker& src);
+    ~Asset_file_material_maker() noexcept override;
+
+    explicit Asset_file_material_maker(const std::filesystem::path& path);
+
+    // Implements Item_base
+    static constexpr std::string_view static_type_name{"Asset_file_material_maker"};
+    [[nodiscard]] static constexpr auto get_static_type() -> uint64_t { return editor::Editor_item_types::asset_file_material_maker; }
+};
+
 class Asset_file_other : public erhe::Item<erhe::Item_base, Asset_node, Asset_file_other>
 {
 public:
@@ -206,6 +221,7 @@ enum class Asset_node_kind
     geogram,
     usd,
     texture,
+    material_maker,
     other
 };
 

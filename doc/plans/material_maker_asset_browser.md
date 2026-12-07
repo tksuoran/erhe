@@ -288,7 +288,6 @@ one build runs at a time.
 
 | Unit | Content | Size | Coder | Needs |
 |---|---|---|---|---|
-| A1 | D1, D2: the kind, the node class, the type bit, name and icon, the classification | S | `sonnet` | A0 |
 | A2 | D3, D4, D14: `material_maker_file.{hpp,cpp}`, the scan request, the tooltip; CMake lists of the editor and of `editor_texture_graph_tests` | M | `sonnet` | A1, U5 |
 | B1 | D5, D7, D8 (`material`): the request and outcome, the Material in the compound, the MCP argument and reply | M | `opus` | scout B1 |
 | B2 | D6, D8 (`assign_to`): the assignment target and its operation in the compound | S | `sonnet` | B1, scout B2 |

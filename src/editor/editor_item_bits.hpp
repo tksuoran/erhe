@@ -155,6 +155,7 @@ public:
     static constexpr uint64_t index_asset_file_usd         = erhe::Item_type::application_index(21);
     // The `editor::Terrain` item (doc/editor/terrain.md).
     static constexpr uint64_t index_terrain                = erhe::Item_type::application_index(22);
+    static constexpr uint64_t index_asset_file_material_maker = erhe::Item_type::application_index(23);
 
     static constexpr uint64_t brush                  = (uint64_t{1} << index_brush                 );
     static constexpr uint64_t composer               = (uint64_t{1} << index_composer              );
@@ -179,6 +180,7 @@ public:
     static constexpr uint64_t style                  = (uint64_t{1} << index_style                 );
     static constexpr uint64_t asset_file_usd         = (uint64_t{1} << index_asset_file_usd        );
     static constexpr uint64_t terrain                = (uint64_t{1} << index_terrain               );
+    static constexpr uint64_t asset_file_material_maker = (uint64_t{1} << index_asset_file_material_maker);
 };
 
 // The persistent editor flag bits that are authored as bridged boolean

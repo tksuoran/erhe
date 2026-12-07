@@ -20,6 +20,7 @@
 #include <taskflow/taskflow.hpp>
 
 #include "erhe_scene_renderer/mesh_memory.hpp"
+#include "texture_graph/material_maker_file.hpp"
 #include "scene/scene_builder.hpp"
 #include "scene/scene_root.hpp"
 #include "scene/viewport_scene_view.hpp"
@@ -78,6 +79,11 @@ Asset_file_texture& Asset_file_texture::operator=(const Asset_file_texture&) = d
 Asset_file_texture::~Asset_file_texture() noexcept                           = default;
 Asset_file_texture::Asset_file_texture(const std::filesystem::path& path) : Item{path} {}
 
+Asset_file_material_maker::Asset_file_material_maker(const Asset_file_material_maker&)            = default;
+Asset_file_material_maker& Asset_file_material_maker::operator=(const Asset_file_material_maker&) = default;
+Asset_file_material_maker::~Asset_file_material_maker() noexcept                                  = default;
+Asset_file_material_maker::Asset_file_material_maker(const std::filesystem::path& path) : Item{path} {}
+
 Asset_file_other::Asset_file_other(const Asset_file_other&)            = default;
 Asset_file_other& Asset_file_other::operator=(const Asset_file_other&) = default;
 Asset_file_other::~Asset_file_other() noexcept                         = default;
@@ -116,6 +122,9 @@ namespace {
     if (is_texture_file_extension(path)) {
         return Asset_node_kind::texture;
     }
+    if (is_material_maker_file_extension(path)) {
+        return Asset_node_kind::material_maker;
+    }
     return Asset_node_kind::other;
 }
 
@@ -153,6 +162,7 @@ auto make_node(
         case Asset_node_kind::geogram: new_node = std::make_shared<Asset_file_geogram>(path); break;
         case Asset_node_kind::usd:     new_node = std::make_shared<Asset_file_usd>    (path); break;
         case Asset_node_kind::texture: new_node = std::make_shared<Asset_file_texture>(path); break;
+        case Asset_node_kind::material_maker: new_node = std::make_shared<Asset_file_material_maker>(path); break;
         case Asset_node_kind::other:
         default:                       new_node = std::make_shared<Asset_file_other>  (path); break;
     }

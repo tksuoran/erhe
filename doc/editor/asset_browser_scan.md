@@ -45,7 +45,9 @@ window's tree, a hovered file's tooltip), so none counts as `ready`.
 - D1. `Asset_scan_entry` is the walk's unit of output: the entry path, the
   path key of its parent (empty for the synthetic root), and the node kind
   the walk classified (`Asset_node_kind`: folder, gltf, geogram, usd,
-  texture, other). The walk classifies with the same extension tests
+  texture, material_maker, other; a `.ptex` file is `material_maker`, an
+  `Asset_file_material_maker` row, by `is_material_maker_file_extension()`
+  in `texture_graph/material_maker_file.hpp`). The walk classifies with the same extension tests
   `make_node` uses today; `make_node` takes the kind as an argument instead
   of calling `is_directory`, so both a walk publication and a single-file
   refresh construct nodes through it (the refresh classifies with one
