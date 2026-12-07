@@ -718,7 +718,7 @@ endif ()
 CPMAddPackage(
     NAME              mango
     GITHUB_REPOSITORY tksuoran/mango
-    GIT_TAG           4959d088e58901f8e5adf703ecb06ce1237fd991 # branch erhe: upstream 6fd95d49 + FMT_UNICODE guard
+    GIT_TAG           de944e4a1a04f748bd93267e7f73c25bf1505f1b # branch erhe: upstream 6fd95d49 + FMT_UNICODE guard + vulkan_api NOMINMAX
     OPTIONS
         "LIBRARY_ZLIB OFF"
         "LIBRARY_ZSTD OFF"
