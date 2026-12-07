@@ -107,7 +107,8 @@ scale 0.2 x 0.84), but shows as two unrelated nodes.
   - Import (E7). Every expression without `$uv` or `$time` imports as an
     expression of the parameter, constants included (`"1.0/16.0"` stays a
     formula). `$<n>` naming a named parameter of the enclosing kept group
-    is a reference to that group node's parameter `<n>`; one of a flattened
+    is a reference to that group node's parameter `<n>` (`{../<n>}`, "Parameter
+    expressions" in `doc/editor/texture_graph.md`); one of a flattened
     graph or of the root is replaced by its value. Godot function names map
     to the expression functions of `erhe::property` (`fract` -> `frac`,
     ...); a function without a counterpart leaves the parameter
@@ -123,8 +124,11 @@ scale 0.2 x 0.84), but shows as two unrelated nodes.
     (`make_embedded_descriptor()`, named `mm_expr_<hash>` of its model)
     with the parameter's uses replaced by `(<text>)`; `$uv`, `$time` and
     `$seed` are the composer's variables, and a `$<n>` in it becomes a
-    float parameter `<n>` of the descriptor, which holds an expression
-    reference to the group's parameter (kept) or the value.
+    float parameter `<n>` of the descriptor, a target of the kept group's
+    linked parameter `<n>` or holding the value. An expression on a
+    parameter of an embedded descriptor node (an inline shader) goes into
+    that descriptor's GLSL the same way, since embedded descriptor
+    parameters are no properties.
   - A parameter whose erhe counterpart takes the value through a value
     map, or a parameter of a library group node, stays approximate.
   - The import report lists the expressions it could not translate, by
@@ -158,7 +162,6 @@ its row's checks (`AGENTS.md` "When to run the slow test suites").
 
 | Unit | Model | Builds | Checks |
 |---|---|---|---|
-| E6 texture graph expressions | opus | G9 first item, in `erhe::property` and `src/editor/texture_graph/`; settles the arity item of `doc/plans/material_maker_import.md` "Later" | new `editor_texture_graph_tests` / `erhe_property` cases: an expression referencing a group's parameter re-evaluates on its edit and survives save and load, undo, copy and paste, an arity change; an MCP `set_expression` on a node parameter re-renders |
 | E7 importer expressions | opus | G9 import items; after E2 and E6 | `editor_texture_graph_tests --gtest_filter=Material_maker_import*` with new cases (a constant, a kept-group reference, a flattened reference, a function mapping, `$rnd` against values computed from Material Maker's GLSL, `$uv` and `$time` descriptors); the approximate entries of the library survey counted before and after |
 
 Fable (medium) reviews after E2 (the format and the conversion against
@@ -171,7 +174,7 @@ undo, ownership across scene close, the expression translation against
 
 ## State
 
-E1 - E5 are built, with the fixes of the first Fable review
+E1 - E6 are built, with the fixes of the first Fable review
 ("Embedded groups" and "Material Maker import" in
 `doc/editor/texture_graph.md`). Over the library, keep mode keeps 6597
 graphs in 5375 assets and flattens 103 with a note; flatten mode's graphs
