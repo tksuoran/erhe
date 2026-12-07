@@ -1179,6 +1179,12 @@ auto Mcp_server::action_texture_graph_import_material_maker(const json& args) ->
         }
         request.attribution = Graph_attribution::from_json(args["attribution"]);
     }
+    const std::string material = args.value("material", "none");
+    if (material == "create") {
+        request.material = Material_maker_import_material::create;
+    } else if (material != "none") {
+        return make_error_content("material must be \"none\" or \"create\"");
+    }
     const Material_maker_import_outcome outcome = import_material_maker_file(m_context, *sr, request);
     if (!outcome.graph_texture) {
         return make_error_content("texture_graph_import_material_maker: " + outcome.error);
@@ -1201,6 +1207,7 @@ auto Mcp_server::action_texture_graph_import_material_maker(const json& args) ->
         {"link_count",              outcome.graph_texture->graph().get_links().size()},
         {"material_output_node_id", material_output_node_id},
         {"graph_mesh",              outcome.graph_mesh ? json{{"name", outcome.graph_mesh->get_name()}, {"id", outcome.graph_mesh->get_id()}} : json(nullptr)},
+        {"material",                outcome.material ? json{{"name", outcome.material->get_name()}, {"id", outcome.material->get_id()}} : json(nullptr)},
         {"report",                  outcome.report.to_json()}
     }).dump();
 }

@@ -210,6 +210,11 @@ public:
     [[nodiscard]] auto get_owning_graph_texture() const -> std::shared_ptr<Graph_texture>;
 
 protected:
+    // A bake is a child prim of the owning Graph Texture, so it enters and leaves the content library with it
+    // (insert, remove, undo, redo). False when the node has no owning asset.
+    [[nodiscard]] auto attach_bake(const std::shared_ptr<erhe::graphics::Texture>& bake) const -> bool;
+    static void detach_bake(const std::shared_ptr<erhe::graphics::Texture>& bake);
+
     // Composes `dag` (its sink), binds every sampler-source texture the
     // composition samples (from dag.sampler_sources), and renders the result
     // into `target` at `size`. Returns render_into's success. Shared by the

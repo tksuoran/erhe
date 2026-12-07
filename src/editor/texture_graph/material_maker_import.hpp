@@ -107,6 +107,7 @@ public:
     std::function<const nlohmann::json*(std::string_view name)> find_library_group;
     Graph_attribution attribution; // written into the graph JSON when not empty (D10)
     std::string graph_mesh_name; // the Graph Mesh the sdf_render nodes name; empty: "<name> SDF" (D17)
+    std::string material_name;   // the Material the first material_output node drives; empty: none
 };
 
 class Material_maker_import_result

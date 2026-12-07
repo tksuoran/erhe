@@ -1636,6 +1636,15 @@ private:
         if (!m_options.name.empty()) {
             out.parameters["name"] = m_options.name;
         }
+        if (!m_options.material_name.empty()) {
+            if (m_material_bound) {
+                notes.add(fmt::format("not bound to the Material '{}'; the graph's first material node drives it", m_options.material_name));
+            } else {
+                out.parameters["material"] = m_options.material_name;
+                out.parameters["assign"]   = true;
+                m_material_bound           = true;
+            }
+        }
         const nlohmann::json parameters = json.value("parameters", nlohmann::json::object());
         if (!parameters.is_object()) {
             notes.add("'parameters' is not an object; erhe's defaults are kept");
@@ -2620,6 +2629,7 @@ private:
     const nlohmann::json&                                      m_root;
     const Material_maker_import_options&                       m_options;
     std::string                                                m_graph_mesh_name;
+    bool                                                       m_material_bound{false}; // a material_output node names options.material_name
     Material_maker_flat_graph                                  m_flat;
     Material_maker_import_result                               m_result;
     std::vector<Mm_node>                                       m_mm_nodes;

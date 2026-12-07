@@ -110,6 +110,8 @@ The MCP-driven verify scripts (`scripts/level_tools_verify.py`,
 `prepared_asset_verify.Editor`. `scripts/material_maker_import_verify.py`
 (groups `--only-import`, `--only-undo`, `--only-roundtrip`, `--only-render`,
 `--only-inline`, `--only-sdf` with images in `<--out>_sdf`,
+`--only-material` (an import with a created Material; undo and redo of
+the Graph Texture, the Material and the bakes),
 `--only-browser_row` and `--only-browser_tooltip`, which write their
 fixtures and a manifest into `res/editor/assets/material_maker_verify/` and
 remove it, the tooltip group writing `<--out>_tooltip_*.png`;

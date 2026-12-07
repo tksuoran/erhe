@@ -15,6 +15,17 @@ ones named by --only-<group>):
   is the asset's.
 - undo: one import is one undo entry; undo takes the Graph Texture out of
   the content library and redo brings it back with its nodes.
+- material: basic.ptex imported with material "create" adds a Material named
+  as the Graph Texture in the same undo entry; once the bakes are done the
+  Material's base color, normal and metallic_roughness slots sample the
+  material_output node's bakes (hidden textures listed by
+  get_scene_textures). Undo takes the Graph Texture, the Material and the
+  bakes out of the content library; redo brings all back with the slots
+  bound to the same bakes, and a size edit of the node re-bakes into them.
+  A graph without a material node (conversions.ptex) creates none and the
+  report notes it; with two material nodes (left_out.ptex) the first drives
+  the Material and the other gets a note. material "none" replies with
+  material null and adds no Material.
 - roundtrip: an imported graph with an attribution saved to a .glb and
   loaded back has the same nodes (types, parameters, positions), links and
   attribution. A graph given an embedded node descriptor (a `descriptors`
@@ -88,7 +99,7 @@ from prepared_asset_verify import decode_png, distinct_colors  # noqa: E402
 REPO_ROOT    = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FIXTURE_DIR  = os.path.join(REPO_ROOT, "src", "editor", "texture_graph", "test", "fixtures")
 FIXTURES     = ("basic", "conversions", "engine_nodes", "left_out", "nested", "sdf")
-GROUPS       = ("import", "undo", "roundtrip", "inline", "sdf", "render", "browser_row", "browser_tooltip")
+GROUPS       = ("import", "undo", "material", "roundtrip", "inline", "sdf", "render", "browser_row", "browser_tooltip")
 BROWSER_DIR  = os.path.join("res", "editor", "assets", "material_maker_verify")
 RENDER_SIZE  = 256
 
@@ -138,12 +149,14 @@ class Editor(prepared_asset_verify.Editor):
     def undo_count(self):
         return len(self.call("get_undo_redo_stack").get("undo", []))
 
-    def import_ptex(self, scene, path, name=None, attribution=None):
+    def import_ptex(self, scene, path, name=None, attribution=None, material=None):
         arguments = {"scene_name": scene, "path": path}
         if name is not None:
             arguments["name"] = name
         if attribution is not None:
             arguments["attribution"] = attribution
+        if material is not None:
+            arguments["material"] = material
         reply = self.call("texture_graph_import_material_maker", arguments, timeout_s=120.0)
         self.wait_idle()
         return reply
@@ -225,6 +238,99 @@ def run_undo(editor):
     check("redo: the Graph Texture is back with its nodes",
           ("Undo" in graph_textures) and (graph_textures["Undo"]["node_count"] == reply["node_count"]),
           json.dumps(graph_textures.get("Undo")))
+    editor.close(scene)
+
+
+MATERIAL_SLOTS = ("base_color", "normal", "metallic_roughness")  # the channels basic.ptex connects
+
+
+def material_names(editor, scene):
+    return [m["name"] for m in editor.call("get_scene_materials", {"scene_name": scene})["materials"]]
+
+
+def scene_textures(editor, scene):
+    """Every texture of the content library, the hidden bakes included: {name: entry}."""
+    return {t["name"]: t for t in editor.call("get_scene_textures", {"scene_name": scene})["textures"]}
+
+
+def slot_textures(editor, scene, material):
+    """{slot: (texture_id, texture_name)} of the Material's slots in MATERIAL_SLOTS."""
+    samplers = editor.call("get_material_details", {"scene_name": scene, "material_name": material})["texture_samplers"]
+    return {slot: (samplers[slot].get("texture_id"), samplers[slot].get("texture_name")) for slot in MATERIAL_SLOTS}
+
+
+def bakes_of(textures, name):
+    return sorted(t for t in textures if t.startswith(f"{name} "))
+
+
+def run_material(editor):
+    scene = editor.new_scene()
+    materials_before = material_names(editor, scene)
+
+    reply = editor.import_ptex(scene, fixture("basic"), name="Plain")
+    check("material none: the reply's material is null", ("material" in reply) and (reply["material"] is None), json.dumps(reply.get("material")))
+    check("material none: no Material added", material_names(editor, scene) == materials_before, str(material_names(editor, scene)))
+
+    undo_before = editor.undo_count()
+    reply = editor.import_ptex(scene, fixture("basic"), name="Bound", material="create")
+    material = reply.get("material") or {}
+    check("material create: the reply names the Material as the Graph Texture", material.get("name") == "Bound", json.dumps(reply.get("material")))
+    check("material create: one undo entry", editor.undo_count() == undo_before + 1, f"{undo_before} -> {editor.undo_count()}")
+    check("material create: get_scene_materials holds the Material", "Bound" in material_names(editor, scene))
+    wait_programs_idle(editor)
+    bound = wait_condition(
+        editor,
+        lambda: slot_textures(editor, scene, "Bound"),
+        lambda slots: all(texture_id is not None for texture_id, _ in slots.values())
+    )
+    textures = scene_textures(editor, scene)
+    bakes = bakes_of(textures, "Bound")
+    print(f"  slots after the bake: {bound}", flush=True)
+    print(f"  bakes listed by get_scene_textures: {bakes}", flush=True)
+    check("material create: the slots sample the node's bakes",
+          all((texture_id is not None) and (texture_name in textures) and (texture_name in bakes) for texture_id, texture_name in bound.values()),
+          json.dumps(bound))
+
+    editor.call("undo")
+    editor.wait_idle()
+    textures = scene_textures(editor, scene)
+    check("undo: the Graph Texture left the content library", "Bound" not in editor.graph_textures(scene))
+    check("undo: the Material left the content library", "Bound" not in material_names(editor, scene), str(material_names(editor, scene)))
+    check("undo: the bakes left the content library", not bakes_of(textures, "Bound"), str(bakes_of(textures, "Bound")))
+    check("undo: the other import's bakes stay", bool(bakes_of(textures, "Plain")), str(bakes_of(textures, "Plain")))
+
+    editor.call("redo")
+    editor.wait_idle()
+    textures = scene_textures(editor, scene)
+    check("redo: the Graph Texture is back", "Bound" in editor.graph_textures(scene))
+    check("redo: the Material is back", "Bound" in material_names(editor, scene))
+    check("redo: the bakes are back", bakes_of(textures, "Bound") == bakes, str(bakes_of(textures, "Bound")))
+    redone = slot_textures(editor, scene, "Bound")
+    check("redo: the slots sample the same bakes", redone == bound, json.dumps(redone))
+
+    editor.call("set_texture_graph_target", {"scene_name": scene, "graph_texture": "Bound"})  # undo cleared the target
+    editor.call("texture_graph_set_parameter", {"node_id": reply["material_output_node_id"], "parameters": {"size": 512}})
+    editor.wait_idle()
+    wait_programs_idle(editor)
+    resized = wait_condition(
+        editor,
+        lambda: {slot: scene_textures(editor, scene).get(name, {}).get("width") for slot, (_, name) in slot_textures(editor, scene, "Bound").items()},
+        lambda widths: all(width == 512 for width in widths.values())
+    )
+    check("redo: a size edit re-bakes into the slots", all(width == 512 for width in resized.values()), json.dumps(resized))
+
+    materials_before = material_names(editor, scene)
+    reply = editor.import_ptex(scene, fixture("conversions"), name="NoMaterialNode", material="create")
+    notes = [note["text"] for note in reply["report"]["notes"]]
+    check("material create without a material node: no Material", (reply["material"] is None) and (material_names(editor, scene) == materials_before),
+          json.dumps(reply["material"]))
+    check("material create without a material node: the report notes it", "no Material is created: the graph has no material node" in notes, str(notes))
+
+    reply = editor.import_ptex(scene, fixture("left_out"), name="TwoMaterials", material="create")
+    notes = [(note["node"], note["text"]) for note in reply["report"]["notes"]]
+    check("material create with two material nodes: one Material", (reply["material"] or {}).get("name") == "TwoMaterials", json.dumps(reply["material"]))
+    check("material create with two material nodes: the second is noted",
+          any((node == "Unlit") and ("first material node drives it" in text) for node, text in notes), str(notes))
     editor.close(scene)
 
 
@@ -968,6 +1074,8 @@ def main():
             run_import(editor, work_dir)
         if "undo" in selected:
             run_undo(editor)
+        if "material" in selected:
+            run_material(editor)
         if "roundtrip" in selected:
             run_roundtrip(editor, work_dir)
             run_roundtrip_embedded(editor, work_dir)

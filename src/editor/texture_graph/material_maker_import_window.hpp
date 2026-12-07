@@ -15,6 +15,9 @@ namespace erhe::imgui {
     class Imgui_renderer;
     class Imgui_windows;
 }
+namespace erhe::primitive {
+    class Material;
+}
 
 namespace editor {
 
@@ -24,25 +27,35 @@ class Graph_mesh;
 class Graph_texture;
 class Scene_root;
 
+// Whether the import creates a Material that the graph's material_output node drives
+// (doc/plans/material_maker_asset_browser.md D5).
+enum class Material_maker_import_material : unsigned int {
+    none = 0,
+    create
+};
+
 class Material_maker_import_request
 {
 public:
-    std::filesystem::path path;
-    std::string           name;        // the Graph Texture's name; empty takes the file's stem
-    Graph_attribution     attribution;
+    std::filesystem::path          path;
+    std::string                    name;        // the Graph Texture's name; empty takes the file's stem
+    Graph_attribution              attribution;
+    Material_maker_import_material material{Material_maker_import_material::none};
 };
 
 class Material_maker_import_outcome
 {
 public:
-    std::string                    error;         // non-empty: nothing was imported
-    std::shared_ptr<Graph_texture> graph_texture; // the new asset in the scene's content library
-    std::shared_ptr<Graph_mesh>    graph_mesh;    // the Graph Mesh of the file's 3D SDF nodes, or null (D17)
-    Material_maker_import_report   report;
+    std::string                                error;         // non-empty: nothing was imported
+    std::shared_ptr<Graph_texture>             graph_texture; // the new asset in the scene's content library
+    std::shared_ptr<Graph_mesh>                graph_mesh;    // the Graph Mesh of the file's 3D SDF nodes, or null (D17)
+    std::shared_ptr<erhe::primitive::Material> material;      // the Material the material_output node drives, or null (D5)
+    Material_maker_import_report               report;
 };
 
-// Imports a .ptex into a new Graph Texture, and a Graph Mesh when it has 3D SDF nodes, of scene_root's content
-// library as one undo entry (doc/plans/material_maker_import.md D11, D17). Main thread, outside the ImGui iteration.
+// Imports a .ptex into a new Graph Texture, and a Graph Mesh when it has 3D SDF nodes and a Material when asked, of
+// scene_root's content library as one undo entry (doc/editor/texture_graph.md "Material Maker import"). Main thread,
+// outside the ImGui iteration.
 [[nodiscard]] auto import_material_maker_file(
     App_context&                         context,
     Scene_root&                          scene_root,

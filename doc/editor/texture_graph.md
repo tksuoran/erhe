@@ -785,6 +785,11 @@ a channel with a buffer, an image node or an iteration zone behind it,
 directly or inside a group, renders the same in the bake, in the material
 binding and in `texture_graph_export_material`.
 
+A bake of the `output` and `material_output` nodes, plain or compressed,
+is a hidden child prim of the owning Graph Texture
+(`Texture_graph_node::attach_bake()`), so it enters and leaves the
+content library with the graph on insert, remove, undo, redo and delete.
+
 The normal pin takes Material Maker's normal encoding, in which a flat
 normal is (0.5, 0.5, 0.0) (`normal_map`, `normal_blend2` and every other
 ported node). The node converts it as Material Maker's `material.mmg`
@@ -1512,6 +1517,12 @@ state, and library groups arrive through
   Maker Import window. A graph's `attribution` {name, author, license, url}
   is saved in its graph JSON, shown in the window, and written as
   `<base>_attribution.txt` by `texture_graph_export_material`.
+  `material` (`none`, the default, or `create`) with `create` adds a
+  Material named as the Graph Texture (numbered when taken) to the same
+  undo entry, inserted before the Graph Texture, and names it in the first
+  material node's `material` parameter with `assign` on; a graph without a
+  material node creates none and the report notes it. The reply carries
+  `material {name, id}` or null.
 - An inline shader node imports as an embedded descriptor ("Embedded
   descriptors") named `mm_inline_<hash>`, the first 16 hex digits of the
   XXH3-128 hash of its source (`shader_model` and `parameters`); identical

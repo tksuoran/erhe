@@ -296,7 +296,6 @@ one build runs at a time.
 
 | Unit | Content | Size | Coder | Needs |
 |---|---|---|---|---|
-| B1 | D5, D7, D8 (`material`): the request and outcome, the Material in the compound, the MCP argument and reply | M | `opus` | scout B1 |
 | B2 | D6, D8 (`assign_to`): the assignment target and its operation in the compound | S | `sonnet` | B1, scout B2 |
 | C1 | D9 - D11: the message, the window's report, the two context menu verbs with the shared scene layout | M | `sonnet` | A2, B2, U2, U3, U6 |
 | C2 | D12, D13: the viewport and hierarchy drop targets | M | `opus` | C1, U4 |

@@ -66,9 +66,10 @@ public:
 //
 // Like Texture_output_node, baking runs on the main thread from
 // render_products() (driven by Texture_graph_window per dirty node): assemble +
-// compile + render into persistent Textures, (re)register them in the target
-// scene's Content_library, and - when "Assign to material" is on and a material
-// is selected - drive the material's texture samplers and scalar fallbacks.
+// compile + render into persistent Textures, attach them under the owning Graph
+// Texture (hidden items of its content library), and - when "Assign to
+// material" is on and a material is selected - drive the material's texture
+// samplers and scalar fallbacks.
 // Disconnecting a channel drops its texture and reverts that slot; removing the
 // node unregisters every texture and clears the assignments.
 class Texture_material_output_node : public Texture_graph_node
@@ -117,12 +118,12 @@ private:
     void drop_compression();
 
     // A separately-baked channel (albedo / normal / emissive): its persistent
-    // render target and the texture currently registered in the content library.
+    // render target and the texture currently attached under the owning Graph Texture.
     class Baked_texture
     {
     public:
         std::shared_ptr<erhe::graphics::Texture> target;     // persistent render target (reused / resized)
-        std::shared_ptr<erhe::graphics::Texture> registered; // what is currently in the content library
+        std::shared_ptr<erhe::graphics::Texture> registered; // what is currently attached under the owning asset
     };
 
     enum class Separate_channel : std::size_t { albedo = 0, normal = 1, emissive = 2, count = 3 };
@@ -148,10 +149,10 @@ private:
     void register_texture  (Baked_texture& slot, const std::string& name);
     void unregister_texture(Baked_texture& slot);
     void unregister_orm    ();
-    // The scene whose content library receives the baked textures: the
-    // stored selection when set and still registered, else re-resolved
-    // through the owning asset's host (single-scene fallback). The
-    // resolved scene is stored back into m_scene_root.
+    // The scene whose content library holds the material: the stored
+    // selection when set and still registered, else re-resolved through the
+    // owning asset's host (single-scene fallback). The resolved scene is
+    // stored back into m_scene_root.
     [[nodiscard]] auto resolve_scene_root() -> std::shared_ptr<Scene_root>;
     // resolve_scene_root()'s content library; null when no scene resolves
     // or the library has no textures folder.
@@ -174,7 +175,7 @@ private:
     std::array<Baked_texture, static_cast<std::size_t>(Separate_channel::count)> m_separate;
     std::shared_ptr<erhe::graphics::Texture>                            m_orm_target;
     std::shared_ptr<erhe::graphics::Texture>                            m_orm_registered;
-    // Indexed by Bake_slot; each also in the content library while set.
+    // Indexed by Bake_slot; each also attached under the owning asset while set.
     std::array<std::shared_ptr<erhe::graphics::Texture>, 5>             m_compressed;
     Material_layout_snapshot                                            m_layout_snapshot;
     std::uint64_t                                                       m_bake_serial{0}; // of every bake of the last render_products()

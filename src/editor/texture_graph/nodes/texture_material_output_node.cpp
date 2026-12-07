@@ -345,44 +345,25 @@ void Texture_material_output_node::register_texture(Baked_texture& slot, const s
     }
     slot.target->set_name(name);
     slot.target->disable_flag_bits(erhe::Item_flags::show_in_ui); // a bake is internal; the node binds it itself
-    const std::shared_ptr<Content_library> library = get_content_library();
-    if (!library) {
-        return;
-    }
     if (slot.registered == slot.target) {
         return; // same object, only its contents were re-rendered
     }
-    if (slot.registered) {
-        library->remove(slot.registered);
+    detach_bake(slot.registered);
+    slot.registered.reset();
+    if (attach_bake(slot.target)) {
+        slot.registered = slot.target;
     }
-    library->add(slot.target);
-    slot.registered = slot.target;
 }
 
 void Texture_material_output_node::unregister_texture(Baked_texture& slot)
 {
-    // Unregister from the scene the texture was registered into (the stored
-    // selection), without re-resolving; a scene that is already gone has
-    // nothing to unregister from.
-    const std::shared_ptr<Scene_root> scene_root = m_scene_root.lock();
-    if (slot.registered && scene_root) {
-        const std::shared_ptr<Content_library> library = scene_root->get_content_library();
-        if (library) {
-            library->remove(slot.registered);
-        }
-    }
+    detach_bake(slot.registered);
     slot.registered.reset();
 }
 
 void Texture_material_output_node::unregister_orm()
 {
-    const std::shared_ptr<Scene_root> scene_root = m_scene_root.lock();
-    if (m_orm_registered && scene_root) {
-        const std::shared_ptr<Content_library> library = scene_root->get_content_library();
-        if (library) {
-            library->remove(m_orm_registered);
-        }
-    }
+    detach_bake(m_orm_registered);
     m_orm_registered.reset();
 }
 
@@ -509,13 +490,10 @@ void Texture_material_output_node::render_orm(
     if (m_orm_target) {
         m_orm_target->set_name(m_base_name + " ORM");
         m_orm_target->disable_flag_bits(erhe::Item_flags::show_in_ui); // a bake is internal; the node binds it itself
-        const std::shared_ptr<Content_library> library = get_content_library();
-        if (library) {
-            if (m_orm_registered != m_orm_target) {
-                if (m_orm_registered) {
-                    library->remove(m_orm_registered);
-                }
-                library->add(m_orm_target);
+        if (m_orm_registered != m_orm_target) {
+            detach_bake(m_orm_registered);
+            m_orm_registered.reset();
+            if (attach_bake(m_orm_target)) {
                 m_orm_registered = m_orm_target;
             }
         }
@@ -610,16 +588,13 @@ void Texture_material_output_node::compress(Bake_compressor& compressor)
         compressed[i] = compressor.compress(*bake, slot, channels[i], fmt::format("{} {} compressed", m_base_name, c_str(slot)));
     }
 
-    const std::shared_ptr<Content_library> library = get_content_library();
     for (const Bake_slot slot : c_bake_slots) {
         const std::size_t i = static_cast<std::size_t>(slot);
         if (!compressed[i]) {
             continue;
         }
         compressed[i]->disable_flag_bits(erhe::Item_flags::show_in_ui);
-        if (library) {
-            library->add(compressed[i]);
-        }
+        static_cast<void>(attach_bake(compressed[i])); // without an owning asset the copy is bound but not listed
         m_compressed[i] = compressed[i];
         m_layout_snapshot.capture(material, slot);
         apply_compressed_layout(*material, slot);
@@ -663,17 +638,13 @@ auto Texture_material_output_node::get_bake_hash_cache() -> Bake_layout_hash_cac
 void Texture_material_output_node::drop_compression()
 {
     // The material the compression was applied to, which the reference may no longer name.
-    const std::shared_ptr<erhe::primitive::Material> material   = m_layout_snapshot.get_material();
-    const std::shared_ptr<Scene_root>                scene_root = m_scene_root.lock();
-    const std::shared_ptr<Content_library>           library    = scene_root ? scene_root->get_content_library() : std::shared_ptr<Content_library>{};
+    const std::shared_ptr<erhe::primitive::Material> material = m_layout_snapshot.get_material();
     for (const Bake_slot slot : c_bake_slots) {
         std::shared_ptr<erhe::graphics::Texture>& compressed = m_compressed[static_cast<std::size_t>(slot)];
         if (!compressed) {
             continue;
         }
-        if (library) {
-            library->remove(compressed);
-        }
+        detach_bake(compressed);
         if (material && holds(get_bake_slot_sampler(*material, slot), compressed.get())) {
             material->set_slot_texture(get_bake_slot_sampler(*material, slot), get_slot_bake(slot));
         }
@@ -729,7 +700,7 @@ void Texture_material_output_node::imgui()
     // Scene selection (only when several scenes exist).
     const std::vector<std::shared_ptr<Scene_root>>& scene_roots = m_context.app_scenes->get_scene_roots();
     if (scene_roots.size() > 1) {
-        std::shared_ptr<Scene_root> current_scene_root = m_scene_root.lock();
+        std::shared_ptr<Scene_root> current_scene_root = resolve_scene_root();
         int scene_index = 0;
         for (std::size_t i = 0, end = scene_roots.size(); i < end; ++i) {
             if (scene_roots[i] == current_scene_root) {
@@ -738,11 +709,7 @@ void Texture_material_output_node::imgui()
             }
         }
         if (imgui_index_stepper("scene", scene_index, static_cast<int>(scene_roots.size()))) {
-            drop_compression(); // against the old material and library
-            for (Baked_texture& slot : m_separate) {
-                unregister_texture(slot);
-            }
-            unregister_orm();
+            drop_compression(); // against the old material
             current_scene_root = scene_roots.at(static_cast<std::size_t>(scene_index));
             m_scene_root = current_scene_root;
             m_material_reference.set_key(Asset_key{});
@@ -762,10 +729,7 @@ void Texture_material_output_node::imgui()
     }
 
     // Material selection.
-    std::shared_ptr<Scene_root> selection_root = m_scene_root.lock();
-    if (!selection_root) {
-        selection_root = m_context.app_scenes->get_single_scene_root();
-    }
+    const std::shared_ptr<Scene_root> selection_root = resolve_scene_root();
     if (selection_root) {
         const std::shared_ptr<Content_library> library = selection_root->get_content_library();
         if (library) {

@@ -2,6 +2,7 @@
 
 #include "texture_graph/graph_texture.hpp"
 #include "texture_graph/graph_texture_serialization.hpp"
+#include "texture_graph/nodes/texture_material_output_node.hpp"
 #include "texture_graph/texture_graph_window.hpp"
 #include "texture_graph/texture_group_library.hpp"
 #include "geometry_graph/graph_mesh.hpp"
@@ -18,6 +19,7 @@
 #include "tools/selection_tool.hpp"
 
 #include "erhe_file/file.hpp"
+#include "erhe_primitive/material.hpp"
 #include "erhe_window/window.hpp"
 
 #if defined(ERHE_WINDOW_LIBRARY_SDL)
@@ -27,6 +29,7 @@
 #include <fmt/format.h>
 #include <imgui/imgui.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <system_error>
 
@@ -110,6 +113,9 @@ auto import_material_maker_file(
     options.name            = name;
     options.attribution     = request.attribution;
     options.graph_mesh_name = make_unique_library_name<Graph_mesh>(*library, fmt::format("{} SDF", name)); // D17
+    if (request.material == Material_maker_import_material::create) {
+        options.material_name = make_unique_library_name<erhe::primitive::Material>(*library, name);
+    }
     options.find_library_group = [](const std::string_view type_name) -> const nlohmann::json* {
         const Texture_group_library_entry* entry = find_texture_group_library_entry(type_name);
         if (entry == nullptr) {
@@ -142,10 +148,29 @@ auto import_material_maker_file(
             return outcome;
         }
     }
-    // One undo entry adds both assets (D11); the Graph Mesh first, so the texture's first evaluation finds it.
+    // The Material the importer named in the material_output node; none for a graph without one.
+    std::shared_ptr<erhe::primitive::Material> material;
+    if (!options.material_name.empty()) {
+        const bool has_material_output = std::any_of(
+            graph_texture->nodes().begin(), graph_texture->nodes().end(),
+            [](const std::shared_ptr<Texture_graph_node>& node) {
+                return dynamic_cast<const Texture_material_output_node*>(node.get()) != nullptr;
+            }
+        );
+        if (has_material_output) {
+            material = std::make_shared<erhe::primitive::Material>(erhe::primitive::Material_create_info{.name = options.material_name});
+        } else {
+            outcome.report.notes.push_back(Material_maker_note{.node = {}, .text = "no Material is created: the graph has no material node"});
+        }
+    }
+    // One undo entry adds every asset (D11); the Graph Mesh and the Material first, so the texture's first
+    // evaluation finds them.
     Compound_operation::Parameters compound{};
     if (graph_mesh) {
         compound.operations.push_back(make_resource_insert_operation(context, library, graph_mesh, {}));
+    }
+    if (material) {
+        compound.operations.push_back(make_resource_insert_operation(context, library, material, {}));
     }
     compound.operations.push_back(make_resource_insert_operation(context, library, graph_texture, {}));
     const std::shared_ptr<Operation> operation = (compound.operations.size() == 1)
@@ -159,10 +184,12 @@ auto import_material_maker_file(
     }
     outcome.graph_texture = graph_texture;
     outcome.graph_mesh    = graph_mesh;
+    outcome.material      = material;
 
     log_graph_editor->info(
-        "Material Maker import '{}' -> '{}'{}: {} erhe nodes and {} links ({} and {} in the geometry graph) from {} nodes and {} links; {} left out, {} links left out, {} approximate, {} notes",
+        "Material Maker import '{}' -> '{}'{}{}: {} erhe nodes and {} links ({} and {} in the geometry graph) from {} nodes and {} links; {} left out, {} links left out, {} approximate, {} notes",
         path_string, name, graph_mesh ? fmt::format(" and '{}'", graph_mesh->get_name()) : std::string{},
+        material ? fmt::format(" and Material '{}'", material->get_name()) : std::string{},
         outcome.report.node_count, outcome.report.link_count, outcome.report.geometry_node_count, outcome.report.geometry_link_count,
         outcome.report.source_node_count, outcome.report.source_link_count,
         outcome.report.left_out.size(), outcome.report.left_out_links.size(),

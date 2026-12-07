@@ -629,6 +629,25 @@ auto Texture_graph_node::get_owning_graph_texture() const -> std::shared_ptr<Gra
     return m_owning_graph_texture.lock();
 }
 
+auto Texture_graph_node::attach_bake(const std::shared_ptr<erhe::graphics::Texture>& bake) const -> bool
+{
+    const std::shared_ptr<Graph_texture> owning = get_owning_graph_texture();
+    if (!bake || !owning) {
+        return false;
+    }
+    if (bake->get_parent().lock() != owning) {
+        bake->set_parent(std::static_pointer_cast<erhe::Hierarchy>(owning));
+    }
+    return true;
+}
+
+void Texture_graph_node::detach_bake(const std::shared_ptr<erhe::graphics::Texture>& bake)
+{
+    if (bake && bake->get_parent().lock()) {
+        bake->set_parent(std::shared_ptr<erhe::Hierarchy>{});
+    }
+}
+
 void Texture_graph_node::draw_preview(App_context& app_context)
 {
     // Issue #251: the preview thumbnail is display geometry (an ImGui image

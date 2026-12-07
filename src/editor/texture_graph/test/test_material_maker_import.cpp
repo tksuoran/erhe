@@ -227,6 +227,26 @@ TEST(Material_maker_import, material_output)
     EXPECT_TRUE(has_note(none.report, "", "no material node"));
 }
 
+TEST(Material_maker_import, material_name_binds_the_first_material_node)
+{
+    Material_maker_import_options with_material = options();
+    with_material.material_name = "Imported Material";
+    const std::string basic_text = read_text(std::filesystem::path{ERHE_TEXTURE_GRAPH_TEST_FIXTURES_DIR} / "basic.ptex");
+    const Material_maker_import_result basic = import_material_maker_graph_text(basic_text, with_material);
+    const nlohmann::json& material_parameters = parameters_of(basic.texture_graph, find_node(basic.texture_graph, "material_output", 400, 0));
+    EXPECT_EQ(material_parameters.at("material"), "Imported Material");
+    EXPECT_EQ(material_parameters.at("assign"), true);
+
+    const std::string left_out_text = read_text(std::filesystem::path{ERHE_TEXTURE_GRAPH_TEST_FIXTURES_DIR} / "left_out.ptex");
+    const Material_maker_import_result left_out = import_material_maker_graph_text(left_out_text, with_material);
+    EXPECT_EQ(parameters_of(left_out.texture_graph, find_node(left_out.texture_graph, "material_output", 400, 0)).at("material"), "Imported Material");
+    EXPECT_FALSE(parameters_of(left_out.texture_graph, find_node(left_out.texture_graph, "material_output", 400, 300)).contains("material"));
+    EXPECT_TRUE(has_note(left_out.report, "Unlit", "first material node drives it"));
+
+    const Material_maker_import_result without = import_fixture("basic.ptex");
+    EXPECT_FALSE(parameters_of(without.texture_graph, find_node(without.texture_graph, "material_output", 400, 0)).contains("material"));
+}
+
 TEST(Material_maker_import, rgba_fill_converter_insertion)
 {
     const Material_maker_import_result result = import_fixture("conversions.ptex");

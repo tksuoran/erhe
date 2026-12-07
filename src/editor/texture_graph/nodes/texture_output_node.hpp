@@ -28,8 +28,8 @@ class Scene_root;
 //
 // Baking runs on the main thread from Texture_graph_window::update() via the
 // overridden render_products(): assemble + compile + render into a persistent
-// Texture, (re)register it in the target scene's Content_library under the
-// editable name, and - when "Assign to material base color" is on and a
+// Texture, attach it under the owning Graph Texture (a hidden item of its
+// content library) with the editable name, and - when "Assign to material base color" is on and a
 // material is selected - set that material's base_color sampler. A disconnected
 // input keeps the last baked texture (no crash).
 class Texture_output_node : public Texture_graph_node
@@ -74,7 +74,7 @@ private:
     void unregister_texture();
     void notify_referenced_texture_changed();
     void assign_to_material();
-    // The scene whose content library receives the baked texture: the stored
+    // The scene whose content library holds the material: the stored
     // selection when set and still registered, else re-resolved through the
     // owning asset's host (single-scene fallback); stored back on resolve.
     [[nodiscard]] auto resolve_scene_root() -> std::shared_ptr<Scene_root>;
@@ -92,8 +92,8 @@ private:
     // The scene is not an asset; the material reference is (R4).
     std::weak_ptr<Scene_root>                  m_scene_root;
     Asset_reference                            m_material_reference;
-    std::shared_ptr<erhe::graphics::Texture>   m_registered_texture; // what is currently in the content library
-    std::shared_ptr<erhe::graphics::Texture>   m_compressed_texture; // also in the content library while set
+    std::shared_ptr<erhe::graphics::Texture>   m_registered_texture; // what is currently attached under the owning asset
+    std::shared_ptr<erhe::graphics::Texture>   m_compressed_texture; // also attached under the owning asset while set
     std::vector<Material_layout_snapshot>      m_layout_snapshots;   // one per material bound when compressed
     std::uint64_t                              m_bake_serial{0};
     Bake_layout_hash_cache                     m_bake_hash_cache;
