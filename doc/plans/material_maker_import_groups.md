@@ -100,6 +100,28 @@ The user ruled on 2026-12-07:
   edit saved from one reaches every instance; parameter values stay per
   node.
 
+## Units
+
+One coder at a time in the main clone, in this order; the coder builds
+`build/Ninja_Vulkan_Headless_Debug_clang` (`cmake --build --preset
+local-Ninja_Vulkan_Headless_Debug_clang --target <target>`) and runs only
+its row's checks (`AGENTS.md` "When to run the slow test suites").
+
+| Unit | Model | Builds | Checks |
+|---|---|---|---|
+| E1 embedded group table | opus | G1: graph JSON `groups`, USD `erhe:graph:groups`, factory resolution after the descriptor table, the `embedded:<name>` key, nested resolution in the owning table, clipboard carry and refusal, `get_graph_textures` lists `embedded_groups` | new `editor_texture_graph_tests` cases (a graph JSON with a shared embedded asset loads, nests, saves back unchanged; a refused entry fails the load); `material_maker_import_verify.py --only-roundtrip` |
+| E2 importer keeps groups | opus | G2 - G7 in `material_maker_import.cpp` / `_structure.cpp`; `Material_maker_import_options` gets the group mode (keep, flatten); a hand-written fixture with the Ellipse structure and a nested group | `editor_texture_graph_tests --gtest_filter=Material_maker_import*`; the verification unit cases of "Verification" |
+| E3 option plumbing | sonnet | Q1: the import window's `Groups` combo, `groups` on the MCP import tools, the Asset Browser import (keep) | `material_maker_import_verify.py --only-import`; one MCP import with each mode |
+| E4 edit in place | opus | Q3 first half and Q4: `Open Group Asset` on an embedded group, `Save` into the owning table with the reload of every instance, `Save As...` to a file; `texture_graph_group_asset` on an embedded group | the group cases of `material_maker_import_verify.py` it adds |
+| E5 Ungroup | opus | Q3 second half: `Ungroup` in a group node's context menu and an MCP action; one undo step | the cases it adds; undo and redo |
+
+Fable (medium) reviews after E2 (the format and the conversion against
+Material Maker's `gen_graph.gd` / `gen_remote.gd`) and after E5 (editing,
+undo, ownership across scene close). The final pass runs
+`editor_texture_graph_tests`, `material_maker_import_verify.py`,
+`texture_graph_smoke_test.py`, the Verification equivalence check,
+`mcp_server_tests`, `ctest` and `check_doc_links.py`.
+
 ## Verification
 
 - Unit (`editor_texture_graph_tests`): the tiger stripes import has one
