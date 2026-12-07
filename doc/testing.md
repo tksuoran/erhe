@@ -115,7 +115,10 @@ the Graph Texture, the Material and the bakes), `--only-assign` (an import
 with `assign_to` onto a cube: primitive 0 and `"all"`, undo and redo in one
 entry, the target ignored with material `none`, refusals; the render is
 `<--out>_assign/assign.png`),
-`--only-browser_row` and `--only-browser_tooltip`, which write their
+`--only-browser_row`, `--only-browser_tooltip` and `--only-browser_import`
+(the row's context menu verbs, one and two scenes, the "Not imported" line
+of the Material Maker Import window, a double click importing nothing;
+`<--out>_browser_menu.png`), which write their
 fixtures and a manifest into `res/editor/assets/material_maker_verify/` and
 remove it, the tooltip group writing `<--out>_tooltip_*.png`;
 `--material-maker` or `MATERIAL_MAKER_DIR` names the Material Maker

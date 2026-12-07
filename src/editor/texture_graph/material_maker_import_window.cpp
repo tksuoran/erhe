@@ -22,6 +22,7 @@
 #include "tools/selection_tool.hpp"
 
 #include "erhe_file/file.hpp"
+#include "erhe_imgui/imgui_item_recorder.hpp"
 #include "erhe_primitive/material.hpp"
 #include "erhe_scene/mesh.hpp"
 #include "erhe_window/window.hpp"
@@ -72,8 +73,8 @@ void s_ptex_open_callback(void* userdata, const char* const* filelist, int)
         return; // an error or nothing chosen
     }
     App_message_bus* app_message_bus = static_cast<App_message_bus*>(userdata);
-    app_message_bus->material_maker_file_chosen.queue_message(
-        Material_maker_file_chosen_message{.path = std::filesystem::path{*filelist}}
+    app_message_bus->material_maker_import.queue_message(
+        Material_maker_import_message{.path = std::filesystem::path{*filelist}}
     );
 }
 #endif
@@ -97,15 +98,18 @@ auto import_material_maker_file(
     const std::uintmax_t file_size = std::filesystem::file_size(request.path, error_code);
     if (error_code) {
         outcome.error = fmt::format("cannot read '{}': {}", path_string, error_code.message());
+        log_graph_editor->warn("Material Maker import: {}", outcome.error);
         return outcome;
     }
     if (file_size > c_max_material_maker_file_size) {
         outcome.error = fmt::format("'{}' is {} bytes, over the limit of {}", path_string, file_size, c_max_material_maker_file_size);
+        log_graph_editor->warn("Material Maker import: {}", outcome.error);
         return outcome;
     }
     const std::optional<std::string> text = erhe::file::read("Material Maker graph", request.path);
     if (!text.has_value()) {
         outcome.error = fmt::format("cannot read '{}'", path_string);
+        log_graph_editor->warn("Material Maker import: {}", outcome.error);
         return outcome;
     }
 
@@ -265,9 +269,9 @@ Material_maker_import_window::Material_maker_import_window(
     , m_context                {context}
 {
     set_default_visibility(erhe::imgui::Window_visibility::hidden);
-    m_file_chosen_subscription = app_message_bus.material_maker_file_chosen.subscribe(
-        [this](Material_maker_file_chosen_message& message) {
-            on_file_chosen(message);
+    m_import_subscription = app_message_bus.material_maker_import.subscribe(
+        [this](Material_maker_import_message& message) {
+            on_import_message(message);
         }
     );
 }
@@ -293,23 +297,41 @@ void Material_maker_import_window::show_file_dialog()
 }
 
 // Runs in the message bus pump, outside the ImGui iteration.
-void Material_maker_import_window::on_file_chosen(const Material_maker_file_chosen_message& message)
+void Material_maker_import_window::on_import_message(const Material_maker_import_message& message)
 {
     m_has_report = true;
     m_path       = erhe::file::to_string(message.path);
     m_graph_name.clear();
     m_graph_mesh_name.clear();
+    m_material_name.clear();
+    m_assigned = false;
     m_error.clear();
     m_report = Material_maker_import_report{};
 
-    std::shared_ptr<Scene_root> scene_root = (m_context.selection != nullptr) ? m_context.selection->get_active_scene_root() : std::shared_ptr<Scene_root>{};
+    std::shared_ptr<Scene_root> scene_root = message.scene_root;
+    if (!scene_root) {
+        scene_root = (m_context.selection != nullptr) ? m_context.selection->get_active_scene_root() : std::shared_ptr<Scene_root>{};
+    }
     if (!scene_root && (m_context.app_scenes != nullptr) && !m_context.app_scenes->get_scene_roots().empty()) {
         scene_root = m_context.app_scenes->get_scene_roots().front();
     }
     if (!scene_root) {
         m_error = "No scene to import into";
+        log_graph_editor->warn("Material Maker import: {}", m_error);
     } else {
-        Material_maker_import_outcome outcome = import_material_maker_file(m_context, *scene_root, Material_maker_import_request{.path = message.path});
+        Material_maker_import_request request{
+            .path             = message.path,
+            .material         = message.material,
+            .assign_mesh      = message.assign_mesh,
+            .assign_primitive = message.assign_primitive
+        };
+        // D7: the manifest record of the file's folder names and credits the asset.
+        const std::optional<Material_maker_manifest_record> record = find_material_maker_manifest_record(message.path);
+        if (record.has_value()) {
+            request.name        = record->attribution.name;
+            request.attribution = record->attribution;
+        }
+        Material_maker_import_outcome outcome = import_material_maker_file(m_context, *scene_root, request);
         m_error  = std::move(outcome.error);
         m_report = std::move(outcome.report);
         if (outcome.graph_texture) {
@@ -318,6 +340,10 @@ void Material_maker_import_window::on_file_chosen(const Material_maker_file_chos
         if (outcome.graph_mesh) {
             m_graph_mesh_name = outcome.graph_mesh->get_name();
         }
+        if (outcome.material) {
+            m_material_name = outcome.material->get_name();
+        }
+        m_assigned = outcome.assigned;
     }
     show_window();
 }
@@ -330,17 +356,25 @@ void Material_maker_import_window::imgui()
     }
     ImGui::TextWrapped("File: %s", m_path.c_str());
     if (!m_error.empty()) {
-        ImGui::TextWrapped("Not imported: %s", m_error.c_str());
+        ImGui::PushTextWrapPos(0.0f);
+        erhe::imgui::recorded_text(fmt::format("Not imported: {}", m_error));
+        ImGui::PopTextWrapPos();
         return;
     }
-    ImGui::Text("Graph Texture: %s", m_graph_name.c_str());
+    erhe::imgui::recorded_text(fmt::format("Graph Texture: {}", m_graph_name));
+    if (!m_material_name.empty()) {
+        erhe::imgui::recorded_text(fmt::format("Material: {}", m_material_name));
+        erhe::imgui::recorded_text(m_assigned ? "Material assigned to the target" : "Material not assigned");
+    }
     if (!m_graph_mesh_name.empty()) {
         ImGui::Text("Graph Mesh (3D SDF nodes): %s, nodes: %zu, links: %zu", m_graph_mesh_name.c_str(), m_report.geometry_node_count, m_report.geometry_link_count);
     }
-    ImGui::Text("%s", m_report.is_complete() ? "Complete" : "Partial");
-    ImGui::Text(
-        "erhe nodes: %zu, links: %zu   Material Maker nodes: %zu, links: %zu",
-        m_report.node_count, m_report.link_count, m_report.source_node_count, m_report.source_link_count
+    erhe::imgui::recorded_text(m_report.is_complete() ? "Complete" : "Partial");
+    erhe::imgui::recorded_text(
+        fmt::format(
+            "erhe nodes: {}, links: {}   Material Maker nodes: {}, links: {}",
+            m_report.node_count, m_report.link_count, m_report.source_node_count, m_report.source_link_count
+        )
     );
     if (!m_report.left_out.empty() && ImGui::CollapsingHeader("Left-out nodes", ImGuiTreeNodeFlags_DefaultOpen)) {
         for (const Material_maker_left_out_node& node : m_report.left_out) {

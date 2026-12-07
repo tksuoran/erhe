@@ -478,6 +478,7 @@ Asset_browser::Asset_browser(
             const std::shared_ptr<Asset_file_material_maker> material_maker = std::dynamic_pointer_cast<Asset_file_material_maker>(item);
             if (material_maker) {
                 ensure_scanned(*material_maker);
+                add_import_material_maker_menu_items(material_maker, close);
             }
             const std::shared_ptr<Asset_file_usd> usd = std::dynamic_pointer_cast<Asset_file_usd>(item);
             if (usd) {
@@ -915,40 +916,79 @@ void Asset_browser::add_import_texture_menu_items(
     if ((source_path == nullptr) || (m_context.app_scenes == nullptr)) {
         return;
     }
-    const std::vector<std::shared_ptr<Scene_root>>& scene_roots = m_context.app_scenes->get_scene_roots();
     App_context* const          context = &m_context;
     const std::filesystem::path path    = *source_path;
-    const auto queue_import = [context, &deferred_operations, &close, path](const std::shared_ptr<Scene_root>& scene_root) {
-        deferred_operations.push_back(
-            [context, scene_root, path]() {
-                import_texture_into_scene(*context, scene_root, path);
-            }
-        );
-        close = true;
-    };
+    add_per_scene_menu_item(
+        "Import to content library texture", close,
+        [context, &deferred_operations, path](const std::shared_ptr<Scene_root>& scene_root) {
+            deferred_operations.push_back(
+                [context, scene_root, path]() {
+                    import_texture_into_scene(*context, scene_root, path);
+                }
+            );
+        }
+    );
+}
 
+void Asset_browser::add_per_scene_menu_item(
+    const char* const                                                 label,
+    bool&                                                             close,
+    const std::function<void(const std::shared_ptr<Scene_root>&)>&    on_chosen
+)
+{
+    if (m_context.app_scenes == nullptr) {
+        return;
+    }
+    const std::vector<std::shared_ptr<Scene_root>>& scene_roots = m_context.app_scenes->get_scene_roots();
     if (scene_roots.empty()) {
         // Shown disabled rather than hidden, so the verb is discoverable
         // before a scene is open.
-        ImGui::MenuItem("Import to content library texture", nullptr, false, false);
+        ImGui::MenuItem(label, nullptr, false, false);
         return;
     }
     // One scene: a plain item targeting it. Several: a submenu to pick which
-    // scene's content library receives the texture.
+    // scene's content library receives the asset.
     if (scene_roots.size() == 1) {
-        if (ImGui::MenuItem("Import to content library texture")) {
-            queue_import(scene_roots.front());
+        if (ImGui::MenuItem(label)) {
+            on_chosen(scene_roots.front());
+            close = true;
         }
         return;
     }
-    if (ImGui::BeginMenu("Import to content library texture")) {
+    if (ImGui::BeginMenu(label)) {
         for (const std::shared_ptr<Scene_root>& scene_root : scene_roots) {
             if (scene_root && ImGui::MenuItem(scene_root->get_name().c_str())) {
-                queue_import(scene_root);
+                on_chosen(scene_root);
+                close = true;
             }
         }
         ImGui::EndMenu();
     }
+}
+
+void Asset_browser::add_import_material_maker_menu_items(
+    const std::shared_ptr<Asset_file_material_maker>& material_maker,
+    bool&                                             close
+)
+{
+    const std::filesystem::path* source_path = material_maker->get_source_path();
+    if ((source_path == nullptr) || (m_context.app_message_bus == nullptr)) {
+        return;
+    }
+    App_message_bus* const      bus  = m_context.app_message_bus;
+    const std::filesystem::path path = *source_path;
+    const auto add_verb = [&](const char* label, const Material_maker_import_material material) {
+        add_per_scene_menu_item(
+            label, close,
+            [bus, path, material](const std::shared_ptr<Scene_root>& scene_root) {
+                bus->material_maker_import.queue_message(
+                    Material_maker_import_message{.path = path, .scene_root = scene_root, .material = material}
+                );
+            }
+        );
+    };
+    add_verb("Import as Material",      Material_maker_import_material::create);
+    add_verb("Import as Graph Texture", Material_maker_import_material::none);
 }
 
 void Asset_browser::add_copy_path_menu_items(const std::shared_ptr<erhe::Item_base>& item, bool& close)

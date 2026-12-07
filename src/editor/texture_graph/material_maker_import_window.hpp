@@ -32,13 +32,6 @@ class Graph_mesh;
 class Graph_texture;
 class Scene_root;
 
-// Whether the import creates a Material that the graph's material_output node drives
-// (doc/plans/material_maker_asset_browser.md D5).
-enum class Material_maker_import_material : unsigned int {
-    none = 0,
-    create
-};
-
 class Material_maker_import_request
 {
 public:
@@ -70,7 +63,7 @@ public:
     const Material_maker_import_request& request
 ) -> Material_maker_import_outcome;
 
-// The report of the last import started from the texture graph window (D7, D11).
+// The report of the last import, started from the texture graph window or the Asset Browser (D7, D11).
 class Material_maker_import_window : public erhe::imgui::Imgui_window
 {
 public:
@@ -88,14 +81,16 @@ public:
     void show_file_dialog();
 
 private:
-    void on_file_chosen(const Material_maker_file_chosen_message& message);
+    void on_import_message(const Material_maker_import_message& message);
 
     App_context&                                                        m_context;
-    erhe::message_bus::Subscription<Material_maker_file_chosen_message> m_file_chosen_subscription;
+    erhe::message_bus::Subscription<Material_maker_import_message>      m_import_subscription;
     bool                                                                m_has_report{false};
     std::string                                                         m_path;
     std::string                                                         m_graph_name;
     std::string                                                         m_graph_mesh_name;
+    std::string                                                         m_material_name;
+    bool                                                                m_assigned{false};
     std::string                                                         m_error;
     Material_maker_import_report                                        m_report;
 };

@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <string>
 #include <unordered_set>
 #include <vector>
@@ -400,11 +401,23 @@ public:
     Texture_group_file_action action{Texture_group_file_action::open};
 };
 
-// A .ptex chosen in the Material Maker import's native dialog (the dialog's callback may run on another thread).
-class Material_maker_file_chosen_message
+// Whether the import creates a Material that the graph's material_output node drives
+// (doc/plans/material_maker_asset_browser.md D5).
+enum class Material_maker_import_material : unsigned int {
+    none = 0,
+    create
+};
+
+// A .ptex to import: from the native dialog (its callback may run on another thread), the Asset Browser's context
+// menu or a drop. The handler imports it in the message bus pump.
+class Material_maker_import_message
 {
 public:
-    std::filesystem::path path{};
+    std::filesystem::path              path{};
+    std::shared_ptr<Scene_root>        scene_root{};      // null: the active scene
+    Material_maker_import_material     material{Material_maker_import_material::none};
+    std::shared_ptr<erhe::scene::Mesh> assign_mesh{};     // null: no assignment
+    std::optional<std::size_t>         assign_primitive{}; // empty: all primitives
 };
 
 }

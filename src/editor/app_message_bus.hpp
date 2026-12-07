@@ -61,7 +61,7 @@ public:
     erhe::message_bus::Message_bus<Sdf_raymarch_draw_failed_message, queue> sdf_raymarch_draw_failed;
     erhe::message_bus::Message_bus<Graph_mesh_sdf_function_message, queue> graph_mesh_sdf_function;
     erhe::message_bus::Message_bus<Texture_group_file_chosen_message, queue> texture_group_file_chosen;
-    erhe::message_bus::Message_bus<Material_maker_file_chosen_message, queue> material_maker_file_chosen;
+    erhe::message_bus::Message_bus<Material_maker_import_message, queue> material_maker_import;
 };
 
 }

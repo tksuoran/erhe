@@ -31,7 +31,7 @@ void App_message_bus::update()
     sdf_raymarch_draw_failed.update();
     graph_mesh_sdf_function.update();
     texture_group_file_chosen.update();
-    material_maker_file_chosen.update();
+    material_maker_import.update();
 }
 
 }

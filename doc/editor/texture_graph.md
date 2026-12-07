@@ -1526,6 +1526,17 @@ state, and library groups arrive through
   Maker Import window. A graph's `attribution` {name, author, license, url}
   is saved in its graph JSON, shown in the window, and written as
   `<base>_attribution.txt` by `texture_graph_export_material`.
+  The window and the Asset Browser's `.ptex` row verbs ("Import as
+  Material", "Import as Graph Texture") reach the import by queueing
+  `Material_maker_import_message {path, scene_root, material, assign_mesh,
+  assign_primitive}` on `App_message_bus` (an empty scene is the active
+  scene); `Material_maker_import_window` is its one subscriber, imports in
+  the bus pump with the name and attribution of the file's manifest record
+  (`find_material_maker_manifest_record()`), and shows itself after every
+  import: a refusal as "Not imported: <reason>", else the Graph Texture,
+  the Material, the assignment and the report, drawn with
+  `erhe::imgui::recorded_text()`. The log holds the same summary under
+  `log_graph_editor`.
   `material` (`none`, the default, or `create`) with `create` adds a
   Material named as the Graph Texture (numbered when taken) to the same
   undo entry, inserted before the Graph Texture, and names it in the first

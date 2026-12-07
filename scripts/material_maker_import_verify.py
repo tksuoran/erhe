@@ -78,6 +78,15 @@ ones named by --only-<group>):
   scan's summary lines; hovering verify_not_a_graph.ptex shows the error
   line. The scan is awaited through get_async_status and the lines are asserted
   from the recorded text items (get_imgui_items); screenshots of both tooltips are written to <--out>_tooltip_*.png.
+- browser_import: the same folder; the context menu of the verify_basic.ptex
+  row holds "Import as Material" and "Import as Graph Texture". The first
+  adds the Material "Verify Basic" and a Graph Texture of that name carrying
+  the manifest's attribution; the second adds a Graph Texture and no Material.
+  With a second scene the entries are submenus naming both scenes and the
+  chosen scene receives the assets. verify_not_a_graph.ptex shows "Not
+  imported" in the Material Maker Import window, and a double click on a row
+  imports nothing. The window's lines are asserted from the recorded text
+  items; a screenshot of the menu is written to <--out>_browser_menu.png.
 - render: <material-maker>/material_maker/examples/rusted_metal.ptex (or,
   without a Material Maker checkout, the basic fixture) imported and
   exported with texture_graph_export_material: every channel image has
@@ -111,7 +120,7 @@ from prepared_asset_verify import decode_png, distinct_colors  # noqa: E402
 REPO_ROOT    = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FIXTURE_DIR  = os.path.join(REPO_ROOT, "src", "editor", "texture_graph", "test", "fixtures")
 FIXTURES     = ("basic", "conversions", "engine_nodes", "left_out", "nested", "sdf")
-GROUPS       = ("import", "undo", "material", "assign", "roundtrip", "inline", "sdf", "render", "browser_row", "browser_tooltip")
+GROUPS       = ("import", "undo", "material", "assign", "roundtrip", "inline", "sdf", "render", "browser_row", "browser_tooltip", "browser_import")
 BROWSER_DIR  = os.path.join("res", "editor", "assets", "material_maker_verify")
 RENDER_SIZE  = 256
 
@@ -1220,6 +1229,142 @@ def run_browser_tooltip(editor, workdir, screenshot_dir):
         shutil.rmtree(folder, ignore_errors=True)
 
 
+def popup_items(editor, label_contains):
+    items = editor.call("get_imgui_items", {"visible_only": True, "limit": 5000, "label_contains": label_contains}).get("items", [])
+    return [i for i in items if i.get("window", "").startswith("##Popup") or ("###Menu_" in i.get("window", ""))]
+
+
+def open_row_menu(editor, file_name):
+    """Right clicks the row and waits for the .ptex scan the open menu starts; returns when the menu
+    shows the verbs (they are offered with the scan, so the wait is on the item)."""
+    row = find_asset_row(editor, file_name)
+    if row is None:
+        return False
+    editor.call("imgui_click", {"window": BROWSER_WINDOW, "label": file_name, "button": "right"})
+    deadline = time.monotonic() + 30.0
+    while time.monotonic() < deadline:
+        if popup_items(editor, "Import as Material"):
+            return True
+        editor.wait_frames(1)
+    return False
+
+
+def click_popup_item(editor, label):
+    items = [i for i in popup_items(editor, label) if item_label(i) == label]
+    if not items:
+        return False
+    editor.call("imgui_click", {"id": items[0]["id"]})
+    editor.wait_frames(2)
+    return True
+
+
+def open_submenu(editor, label):
+    """Presses the submenu entry (a menu opens on a press or on hover) and waits a few frames."""
+    entry = [i for i in popup_items(editor, label) if item_label(i) == label][0]
+    editor.call("imgui_hover", {"id": entry["id"]})
+    editor.wait_frames(10)
+
+
+def import_window_lines(editor):
+    items = editor.call("get_imgui_items", {"window": "Material Maker Import", "visible_only": False, "limit": 500}).get("items", [])
+    return [str(item_label(i)) for i in items]
+
+
+def wait_import_line(editor, prefix, timeout_s=60.0):
+    deadline = time.monotonic() + timeout_s
+    while time.monotonic() < deadline:
+        lines = [line for line in import_window_lines(editor) if line.startswith(prefix)]
+        if lines:
+            return lines[0]
+        editor.wait_frames(1)
+    return None
+
+
+def wait_graph_texture(editor, scene, name, timeout_s=60.0):
+    deadline = time.monotonic() + timeout_s
+    while time.monotonic() < deadline:
+        found = editor.graph_textures(scene).get(name)
+        if found is not None:
+            return found
+        editor.wait_frames(1)
+    return None
+
+
+def run_browser_import(editor, workdir, screenshot_dir):
+    folder = write_browser_fixtures(workdir)
+    try:
+        rescan_browser(editor)
+        scene = editor.scene_names()[0]
+        materials_before = material_names(editor, scene)
+
+        # One scene: plain items, "Import as Material" first.
+        check("browser_import: the menu opens on the row", open_row_menu(editor, VERIFY_ROW))
+        verbs = [item_label(i) for i in popup_items(editor, "Import as")]
+        check("browser_import: the verbs are 'Import as Material' then 'Import as Graph Texture'",
+              verbs == ["Import as Material", "Import as Graph Texture"], str(verbs))
+        path = f"{screenshot_dir}_browser_menu.png"
+        editor.call("imgui_hover", {"id": popup_items(editor, "Import as Material")[0]["id"]})  # off the row, so its tooltip is gone
+        editor.wait_frames(3)
+        editor.call("capture_screenshot", {"path": path})
+        print(f"browser_import: screenshot {path}", flush=True)
+        check("browser_import: clicking Import as Material", click_popup_item(editor, "Import as Material"))
+        graph = wait_graph_texture(editor, scene, "Verify Basic")
+        check("browser_import: the Graph Texture 'Verify Basic' exists", graph is not None, str(sorted(editor.graph_textures(scene))))
+        if graph is not None:
+            print(f"browser_import: graph texture {json.dumps(graph)}", flush=True)
+            check("browser_import: the attribution names the manifest's author", "Fixture Author" in json.dumps(graph), json.dumps(graph))
+        check("browser_import: the Material 'Verify Basic' was added",
+              "Verify Basic" in material_names(editor, scene) and "Verify Basic" not in materials_before, str(material_names(editor, scene)))
+        line = wait_import_line(editor, "Material: ")
+        check("browser_import: the window names the Material", line == "Material: Verify Basic", str(line))
+        check("browser_import: the window names the Graph Texture", wait_import_line(editor, "Graph Texture: ") == "Graph Texture: Verify Basic")
+
+        # Graph Texture only.
+        materials = material_names(editor, scene)
+        check("browser_import: the menu opens again", open_row_menu(editor, VERIFY_ROW))
+        check("browser_import: clicking Import as Graph Texture", click_popup_item(editor, "Import as Graph Texture"))
+        graph2 = wait_graph_texture(editor, scene, "Verify Basic 2")
+        check("browser_import: a second Graph Texture 'Verify Basic 2' exists", graph2 is not None, str(sorted(editor.graph_textures(scene))))
+        check("browser_import: no Material was added", material_names(editor, scene) == materials, str(material_names(editor, scene)))
+        check("browser_import: the window shows no Material line", not [l for l in import_window_lines(editor) if l.startswith("Material: ")])
+
+        # Two scenes: a submenu naming both, the chosen one receives the assets.
+        second = editor.new_scene()
+        check("browser_import: a second scene exists", second != scene, f"{scene} {second}")
+        editor.call("imgui_click", {"window": BROWSER_WINDOW, "label": VERIFY_ROW, "button": "right"})
+        editor.wait_frames(3)
+        check("browser_import: 'Import as Graph Texture' is a submenu", bool(popup_items(editor, "Import as Graph Texture")))
+        open_submenu(editor, "Import as Graph Texture")
+        names = [item_label(i) for i in popup_items(editor, second)] + [item_label(i) for i in popup_items(editor, scene)]
+        check("browser_import: the submenu names both scenes", second in names and scene in names, str(names))
+        before_first = sorted(editor.graph_textures(scene))
+        check("browser_import: clicking the second scene's entry", click_popup_item(editor, second))
+        check("browser_import: the second scene received the Graph Texture", wait_graph_texture(editor, second, "Verify Basic") is not None,
+              str(sorted(editor.graph_textures(second))))
+        check("browser_import: the first scene did not", sorted(editor.graph_textures(scene)) == before_first, str(sorted(editor.graph_textures(scene))))
+        editor.call("key_press", {"key": "escape"})
+        editor.wait_frames(2)
+
+        # A file that is not a graph.
+        check("browser_import: the menu opens on the not-a-graph row", open_row_menu(editor, "verify_not_a_graph.ptex"))
+        count_before = len(editor.graph_textures(second))
+        open_submenu(editor, "Import as Graph Texture")
+        check("browser_import: choosing the second scene for the bad file", click_popup_item(editor, second))
+        line = wait_import_line(editor, "Not imported")
+        print(f"browser_import: window line {line}", flush=True)
+        check("browser_import: the window says 'Not imported' with the reason", (line is not None) and line.endswith("refused: the file is not valid JSON"), str(line))
+        check("browser_import: nothing was added", len(editor.graph_textures(second)) == count_before)
+
+        # R3: a double click does nothing.
+        before = (sorted(editor.graph_textures(scene)), sorted(editor.graph_textures(second)), material_names(editor, scene))
+        editor.call("imgui_click", {"window": BROWSER_WINDOW, "label": VERIFY_ROW, "double": True})
+        editor.wait_frames(10)
+        after = (sorted(editor.graph_textures(scene)), sorted(editor.graph_textures(second)), material_names(editor, scene))
+        check("browser_import: a double click on the row imports nothing", before == after, f"{before} -> {after}")
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--editor", default=DEFAULT_EDITOR)
@@ -1256,6 +1401,8 @@ def main():
             run_browser_row(editor, os.path.abspath(args.workdir))
         if "browser_tooltip" in selected:
             run_browser_tooltip(editor, os.path.abspath(args.workdir), os.path.abspath(args.out))
+        if "browser_import" in selected:
+            run_browser_import(editor, os.path.abspath(args.workdir), os.path.abspath(args.out))
     finally:
         editor.stop()
         shutil.rmtree(work_dir, ignore_errors=True)

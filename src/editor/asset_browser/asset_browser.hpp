@@ -382,6 +382,20 @@ private:
         bool&                                      close
     );
 
+    // One verb laid out by scene, shared by the image and .ptex verbs: a plain item for one open scene, a submenu of
+    // scenes for several, disabled for none. on_chosen gets the chosen scene; the menu closes.
+    void add_per_scene_menu_item(
+        const char*                                                    label,
+        bool&                                                          close,
+        const std::function<void(const std::shared_ptr<Scene_root>&)>& on_chosen
+    );
+
+    // "Import as Material" and "Import as Graph Texture" on a .ptex row.
+    void add_import_material_maker_menu_items(
+        const std::shared_ptr<Asset_file_material_maker>& material_maker,
+        bool&                                             close
+    );
+
     // Adds "Copy path to clipboard" / "Copy relative path to clipboard" context
     // menu items for any asset that has a source path (folders and all file-based
     // assets: gltf/glb, geogram, other).

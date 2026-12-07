@@ -296,7 +296,6 @@ one build runs at a time.
 
 | Unit | Content | Size | Coder | Needs |
 |---|---|---|---|---|
-| C1 | D9 - D11: the message, the window's report, the two context menu verbs with the shared scene layout | M | `sonnet` | A2, B2, U2, U3, U6 |
 | C2 | D12, D13: the viewport and hierarchy drop targets | M | `opus` | C1, U4 |
 
 A `sonnet` unit that stops on something the plan did not foresee goes,
