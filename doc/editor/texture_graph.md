@@ -1549,6 +1549,12 @@ state, and library groups arrive through
   says whether it ran. Without a created Material the target is ignored
   and the report notes it; an unknown node or an out-of-range primitive is
   refused with nothing imported.
+  A `.ptex` row of the Asset Browser dropped on a viewport imports into
+  that viewport's scene with a Material, assigned to the primitive under
+  the pointer at the drop (unassigned over no mesh); dropped on any row of
+  a scene's hierarchy window it imports into that scene with a Material
+  and no assignment. Both queue `Material_maker_import_message`; the
+  import runs in the message bus pump.
 - An inline shader node imports as an embedded descriptor ("Embedded
   descriptors") named `mm_inline_<hash>`, the first 16 hex digits of the
   XXH3-128 hash of its source (`shader_model` and `parameters`); identical

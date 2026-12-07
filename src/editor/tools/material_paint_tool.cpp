@@ -144,7 +144,12 @@ auto Material_paint_tool::get_hover_mesh() const -> const Hover_entry*
     if (!viewport_scene_view) {
         return nullptr;
     }
-    const Hover_entry* nearest_hover = viewport_scene_view->get_nearest_hover(
+    return get_hover_mesh(*viewport_scene_view);
+}
+
+auto Material_paint_tool::get_hover_mesh(const Scene_view& scene_view) -> const Hover_entry*
+{
+    const Hover_entry* nearest_hover = scene_view.get_nearest_hover(
         Hover_entry::content_bit | Hover_entry::rendertarget_bit
     );
     if (

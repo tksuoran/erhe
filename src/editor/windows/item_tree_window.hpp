@@ -89,6 +89,7 @@ public:
     // m_hovered_item / m_popup_item are reset only by the render path, so a
     // tree that stops rendering keeps whatever it last hovered alive.
     [[nodiscard]] auto get_popup_item      () const -> const std::shared_ptr<erhe::Item_base>&;
+    [[nodiscard]] auto get_drag_payload_item() const -> const std::shared_ptr<erhe::Item_base>&;
     [[nodiscard]] auto get_cached_row_count() const -> std::size_t;
 
     // Test hook: drives the hover / popup pin that only ImGui interaction
@@ -313,6 +314,8 @@ private:
     enum class Popup_target : unsigned int { none, item, root };
     std::shared_ptr<erhe::Item_base>   m_popup_item;
     Popup_target                       m_popup_target{Popup_target::none};
+    // The item whose raw pointer the active drag payload carries, kept alive until the drag ends.
+    std::shared_ptr<erhe::Item_base>   m_drag_payload_item;
     std::string                        m_popup_id_string;
     unsigned int                       m_popup_id{0};
     bool                               m_shift_down_range_selection_started{false};

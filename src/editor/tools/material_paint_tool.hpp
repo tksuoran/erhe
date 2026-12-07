@@ -22,6 +22,7 @@ class Headset_view;
 class Icon_set;
 class Material_paint_tool;
 class Operations;
+class Scene_view;
 class Scene_views;
 #if defined(ERHE_XR_LIBRARY_OPENXR)
 class Headset_view;
@@ -86,6 +87,9 @@ public:
     // Cached reference, for the MCP get_editor_references query
     // (doc/editor/import_undo_reference_clearing.md).
     [[nodiscard]] auto get_material() const -> const std::shared_ptr<erhe::Item_base>&;
+
+    // The mesh primitive under the pointer in scene_view; null over no mesh.
+    [[nodiscard]] static auto get_hover_mesh(const Scene_view& scene_view) -> const Hover_entry*;
 private:
     [[nodiscard]] auto get_hover_mesh() const -> const Hover_entry*;
 

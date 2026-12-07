@@ -694,6 +694,30 @@ auto Scene_root::make_browser_window(
                     }
                     return false;
                 }
+                // A .ptex imports into this scene with a Material, unassigned (doc/editor/texture_graph.md).
+                if ((payload_peek != nullptr) && payload_peek->IsDataType(Asset_file_material_maker::static_type_name.data())) {
+                    if (ImGui::BeginDragDropTarget()) {
+                        const ImGuiPayload* payload = ImGui::AcceptDragDropPayload(Asset_file_material_maker::static_type_name.data());
+                        if (payload != nullptr) {
+                            erhe::Item_base* payload_item_base = *(static_cast<erhe::Item_base**>(payload->Data)); // pinned by the source Item_tree
+                            const std::filesystem::path* source_path = (payload_item_base != nullptr)
+                                ? payload_item_base->get_source_path()
+                                : nullptr;
+                            if (source_path != nullptr) {
+                                context.app_message_bus->material_maker_import.queue_message(
+                                    Material_maker_import_message{
+                                        .path       = *source_path,
+                                        .scene_root = std::dynamic_pointer_cast<Scene_root>(shared_from_this()),
+                                        .material   = Material_maker_import_material::create
+                                    }
+                                );
+                            }
+                        }
+                        ImGui::EndDragDropTarget();
+                        return true;
+                    }
+                    return false;
+                }
             }
             return m_node_tree_window->drag_and_drop_target(item);
         }

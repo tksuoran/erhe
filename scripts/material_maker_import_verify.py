@@ -87,6 +87,17 @@ ones named by --only-<group>):
   imported" in the Material Maker Import window, and a double click on a row
   imports nothing. The window's lines are asserted from the recorded text
   items; a screenshot of the menu is written to <--out>_browser_menu.png.
+- browser_drag: the same folder; the verify_basic.ptex row dragged
+  (mouse_drag) onto the viewport at the pixel where a cube projects, checked
+  with pick_at, adds a Material and a Graph Texture to the viewport's scene
+  and assigns the Material to the cube's primitive (get_node_details), and a
+  render shows it (more colors than the flat former material). A drag to a
+  pixel over no mesh adds the Material with no assignment, and a drag onto
+  the scene's row of the Scene Hierarchy window imports into that scene with
+  no assignment. Each drop is one undo entry; one undo removes the new
+  Graph Texture and Material (by id) and restores the former material.
+  After the drags no Item_tree pins a drag payload item
+  (get_editor_references).
 - render: <material-maker>/material_maker/examples/rusted_metal.ptex (or,
   without a Material Maker checkout, the basic fixture) imported and
   exported with texture_graph_export_material: every channel image has
@@ -106,6 +117,7 @@ beside a res/ link. One line is printed per check, then the summary.
 
 import argparse
 import json
+import math
 import os
 import re
 import shutil
@@ -120,7 +132,7 @@ from prepared_asset_verify import decode_png, distinct_colors  # noqa: E402
 REPO_ROOT    = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FIXTURE_DIR  = os.path.join(REPO_ROOT, "src", "editor", "texture_graph", "test", "fixtures")
 FIXTURES     = ("basic", "conversions", "engine_nodes", "left_out", "nested", "sdf")
-GROUPS       = ("import", "undo", "material", "assign", "roundtrip", "inline", "sdf", "render", "browser_row", "browser_tooltip", "browser_import")
+GROUPS       = ("import", "undo", "material", "assign", "roundtrip", "inline", "sdf", "render", "browser_row", "browser_tooltip", "browser_import", "browser_drag")
 BROWSER_DIR  = os.path.join("res", "editor", "assets", "material_maker_verify")
 RENDER_SIZE  = 256
 
@@ -1365,6 +1377,177 @@ def run_browser_import(editor, workdir, screenshot_dir):
         shutil.rmtree(folder, ignore_errors=True)
 
 
+def material_ids(editor, scene):
+    return {m["id"]: m["name"] for m in editor.call("get_scene_materials", {"scene_name": scene})["materials"]}
+
+
+def graph_texture_ids(editor, scene):
+    return {g["id"]: name for name, g in editor.graph_textures(scene).items()}
+
+
+def project_to_window(viewport, point):
+    """The editor window pixel a world point projects to, from the camera frame get_viewports reports."""
+    m = viewport["camera_world_from_camera"]
+    right, up, back, origin = m[0:3], m[4:7], m[8:11], m[12:15]
+    d = [point[i] - origin[i] for i in range(3)]
+    depth = -sum(d[i] * back[i] for i in range(3))
+    tan_y = math.tan(0.5 * viewport["camera_fov_y"])
+    tan_x = tan_y * viewport["width"] / viewport["height"]
+    ndc_x = sum(d[i] * right[i] for i in range(3)) / (depth * tan_x)
+    ndc_y = sum(d[i] * up[i] for i in range(3)) / (depth * tan_y)
+    return (viewport["x"] + (0.5 + 0.5 * ndc_x) * viewport["width"],
+            viewport["y"] + (0.5 - 0.5 * ndc_y) * viewport["height"])
+
+
+def pick_mesh(editor, viewport, window_xy):
+    """The mesh name pick_at reports nearest at a window pixel (viewport pixels from its top-left, as on Vulkan)."""
+    x = window_xy[0] - viewport["x"]
+    y = window_xy[1] - viewport["y"]
+    reply = {}
+    for _ in range(3):  # the id-render readback lands a few frames after the first call
+        reply = editor.call("pick_at", {"viewport": viewport["title"], "x": x, "y": y})
+        editor.wait_frames(3)
+    nearest = reply.get("nearest") or {}
+    return nearest.get("mesh") or nearest.get("node"), reply
+
+
+def drag_row_to(editor, file_name, to):
+    row = find_asset_row(editor, file_name)
+    if row is None:
+        return False
+    # The drag starts only while the pointer is still on the row (erhe::imgui::begin_drag_drop_source() asks for the
+    # hover), so the first step of the gesture stays inside the row's half height.
+    frames = min(120, max(12, math.ceil(abs(to[1] - row["center_y"]) / (0.4 * row["height"]))))
+    editor.call("mouse_drag", {"from": [row["center_x"], row["center_y"]], "to": [round(to[0]), round(to[1])], "frames": frames})
+    editor.wait_idle()
+    return True
+
+
+def wait_new_ids(read, before, timeout_s=60.0, editor=None):
+    deadline = time.monotonic() + timeout_s
+    while time.monotonic() < deadline:
+        added = {k: v for k, v in read().items() if k not in before}
+        if added:
+            return added
+        editor.wait_frames(1)
+    return {}
+
+
+def check_drop(editor, label, scene, graphs_before, materials_before, undo_before):
+    """The one Graph Texture and one Material the drop added (by id), and the one undo entry."""
+    graphs = wait_new_ids(lambda: graph_texture_ids(editor, scene), graphs_before, editor=editor)
+    editor.wait_idle()
+    materials = {k: v for k, v in material_ids(editor, scene).items() if k not in materials_before}
+    check(f"browser_drag {label}: one Graph Texture was added", len(graphs) == 1, str(graphs))
+    check(f"browser_drag {label}: one Material was added", len(materials) == 1, str(materials))
+    check(f"browser_drag {label}: one undo entry", editor.undo_count() == undo_before + 1, f"{undo_before} -> {editor.undo_count()}")
+    return graphs, materials
+
+
+def check_undo(editor, label, scene, graphs, materials, before, undo_before):
+    if editor.undo_count() != undo_before + 1:
+        check(f"browser_drag {label} undo: skipped, the drop added no undo entry", False)
+        return
+    editor.call("undo")
+    editor.wait_idle()
+    left = [k for k in graphs if k in graph_texture_ids(editor, scene)] + [k for k in materials if k in material_ids(editor, scene)]
+    check(f"browser_drag {label} undo: one step removed the Graph Texture and the Material", (not left) and (editor.undo_count() == undo_before),
+          f"left {left}, undo count {editor.undo_count()}")
+    restored = mesh_materials(editor, scene, "Target")
+    check(f"browser_drag {label} undo: the cube has its former material", restored == before, str(restored))
+
+
+def run_browser_drag(editor, workdir, out_dir):
+    folder = write_browser_fixtures(workdir)
+    try:
+        rescan_browser(editor)
+        viewport = [v for v in editor.call("get_viewports")["viewports"] if v.get("kind") == "window" and v.get("scene")][0]
+        scene = viewport["scene"]
+        print(f"browser_drag: viewport {viewport['title']} shows {scene}", flush=True)
+        m = viewport["camera_world_from_camera"]
+        back, origin = m[8:11], m[12:15]
+        center = [origin[i] - 3.0 * back[i] for i in range(3)]  # 3 m in front of the viewport camera
+        editor.call("create_material", {"scene_name": scene, "name": "Former", "base_color": [0.9, 0.1, 0.1]})
+        editor.call("create_shape", {"scene_name": scene, "shape": "box", "name": "Target", "material_name": "Former", "motion_mode": "none", "position": center})
+        editor.call("create_light", {"scene_name": scene, "name": "Drag Sun", "type": "directional", "intensity": 3.0, "position": [center[0] + 2.0, center[1] + 3.0, center[2] + 4.0]})
+        editor.wait_idle()
+        before = mesh_materials(editor, scene, "Target")
+        check("browser_drag: the cube starts with the Former material", before and (set(before) == {"Former"}), str(before))
+
+        over_mesh = project_to_window(viewport, center)
+        hit, reply = pick_mesh(editor, viewport, over_mesh)
+        print(f"browser_drag: over-mesh pixel {over_mesh}: pick {json.dumps(reply.get('nearest'))}", flush=True)
+        check("browser_drag: pick_at finds the cube at the drop pixel", hit == "Target", str(hit))
+        off_mesh, hit_off = None, None
+        for fraction in (0.02, 0.05, 0.1, 0.15):  # the sky above the horizon, below the toolbar
+            off_mesh = (viewport["x"] + 0.3 * viewport["width"], viewport["y"] + fraction * viewport["height"])
+            hit_off, reply_off = pick_mesh(editor, viewport, off_mesh)
+            print(f"browser_drag: off-mesh pixel {off_mesh}: pick {json.dumps(reply_off.get('nearest'))}", flush=True)
+            if not hit_off:
+                break
+        check("browser_drag: pick_at finds no mesh at the off-mesh pixel", not hit_off, str(hit_off))
+
+        os.makedirs(out_dir, exist_ok=True)
+        camera = {"eye": [center[i] + [1.8, 1.4, 2.6][i] for i in range(3)], "target": center, "fov_y_degrees": 45.0, "near": 0.05, "far": 100.0}
+        former_image = os.path.join(out_dir, "drag_former.png")
+        editor.call("render_scene_image", {"scene": scene, "camera": camera, "width": 384, "height": 384, "path": former_image}, timeout_s=120.0)
+        former_colors = distinct_colors(former_image)
+
+        # Over the mesh: Material assigned to the hovered primitive.
+        graphs_before, materials_before, undo_before = graph_texture_ids(editor, scene), material_ids(editor, scene), editor.undo_count()
+        check("browser_drag over mesh: the row is dragged onto the cube", drag_row_to(editor, VERIFY_ROW, over_mesh))
+        graphs, materials = check_drop(editor, "over mesh", scene, graphs_before, materials_before, undo_before)
+        after = mesh_materials(editor, scene, "Target")
+        check("browser_drag over mesh: the primitive names the new Material", bool(materials) and (after[:1] == list(materials.values())[:1]), f"{after} vs {materials}")
+        if materials:
+            name = list(materials.values())[0]
+            wait_programs_idle(editor)
+            wait_condition(editor, lambda: slot_textures(editor, scene, name),
+                           lambda slots: all(texture_id is not None for texture_id, _ in slots.values()))
+            editor.wait_idle()
+            image = os.path.join(out_dir, "drag.png")
+            editor.call("render_scene_image", {"scene": scene, "camera": camera, "width": 384, "height": 384, "path": image}, timeout_s=120.0)
+            colors = distinct_colors(image)
+            print(f"browser_drag: render {image}", flush=True)
+            check("browser_drag over mesh: the render shows the baked material, more colors than the flat Former", colors > former_colors,
+                  f"{colors} colors vs {former_colors} of the Former")
+        check_undo(editor, "over mesh", scene, graphs, materials, before, undo_before)
+
+        # Over no mesh (R4): the Material, no assignment.
+        graphs_before, materials_before, undo_before = graph_texture_ids(editor, scene), material_ids(editor, scene), editor.undo_count()
+        check("browser_drag over no mesh: the row is dragged off the cube", drag_row_to(editor, VERIFY_ROW, off_mesh))
+        graphs, materials = check_drop(editor, "over no mesh", scene, graphs_before, materials_before, undo_before)
+        check("browser_drag over no mesh: the cube keeps its material", mesh_materials(editor, scene, "Target") == before, str(mesh_materials(editor, scene, "Target")))
+        check_undo(editor, "over no mesh", scene, graphs, materials, before, undo_before)
+
+        # The scene's row of the Scene Hierarchy window: the Material, no assignment.
+        windows = [w["name"] for w in editor.call("get_imgui_windows")["windows"] if w["name"].startswith("Scene Hierarchy")]
+        scene_rows = []
+        for window in windows:
+            # The hierarchy windows share a dock node; a tab behind another records no items.
+            editor.call("set_window_visibility", {"title": window, "visible": True, "focus": True})
+            editor.wait_frames(3)
+            scene_rows = [i for i in editor.call("get_imgui_items", {"window": window, "visible_only": True, "limit": 5000}).get("items", [])
+                          if item_label(i) == scene]
+            if scene_rows:
+                break
+        check("browser_drag hierarchy: the scene's row is found", bool(scene_rows), str(windows))
+        if scene_rows:
+            graphs_before, materials_before, undo_before = graph_texture_ids(editor, scene), material_ids(editor, scene), editor.undo_count()
+            check("browser_drag hierarchy: the row is dragged onto the scene row",
+                  drag_row_to(editor, VERIFY_ROW, (scene_rows[0]["center_x"], scene_rows[0]["center_y"])))
+            graphs, materials = check_drop(editor, "hierarchy", scene, graphs_before, materials_before, undo_before)
+            check("browser_drag hierarchy: the cube keeps its material", mesh_materials(editor, scene, "Target") == before, str(mesh_materials(editor, scene, "Target")))
+            check_undo(editor, "hierarchy", scene, graphs, materials, before, undo_before)
+
+        # The source tree pins the dragged row's node only while the drag is active.
+        editor.wait_frames(3)
+        pins = [t for t in editor.call("get_editor_references").get("item_trees", []) if t.get("drag_payload_item")]
+        check("browser_drag: no Item_tree pins a drag payload item after the drags", not pins, json.dumps(pins))
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--editor", default=DEFAULT_EDITOR)
@@ -1403,6 +1586,8 @@ def main():
             run_browser_tooltip(editor, os.path.abspath(args.workdir), os.path.abspath(args.out))
         if "browser_import" in selected:
             run_browser_import(editor, os.path.abspath(args.workdir), os.path.abspath(args.out))
+        if "browser_drag" in selected:
+            run_browser_drag(editor, os.path.abspath(args.workdir), os.path.abspath(args.out) + "_drag")
     finally:
         editor.stop()
         shutil.rmtree(work_dir, ignore_errors=True)

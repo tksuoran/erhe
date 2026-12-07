@@ -466,6 +466,30 @@ void Viewport_window::end_kit_item_drag_and_drop()
     m_app_context.imgui_windows->queue([brush_tool, viewport]() { brush_tool->end_kit_item_preview(viewport); });
 }
 
+// On delivery; the hover was updated for this frame's pointer before the ImGui iteration.
+void Viewport_window::material_maker_drop(const ImGuiPayload& payload)
+{
+    erhe::Item_base* const     item_base      = *(static_cast<erhe::Item_base**>(payload.Data)); // pinned by the source Item_tree
+    Asset_file_material_maker* material_maker = dynamic_cast<Asset_file_material_maker*>(item_base);
+    const std::shared_ptr<Viewport_scene_view> viewport_scene_view = m_viewport_scene_view.lock();
+    const std::shared_ptr<Scene_root>          scene_root          = viewport_scene_view ? viewport_scene_view->get_scene_root() : std::shared_ptr<Scene_root>{};
+    if ((material_maker == nullptr) || !scene_root || (material_maker->get_source_path() == nullptr)) {
+        return;
+    }
+    Material_maker_import_message message{
+        .path       = *material_maker->get_source_path(),
+        .scene_root = scene_root,
+        .material   = Material_maker_import_material::create
+    };
+    const Hover_entry* const hover_entry = Material_paint_tool::get_hover_mesh(*viewport_scene_view);
+    std::shared_ptr<erhe::scene::Mesh> mesh = (hover_entry != nullptr) ? hover_entry->scene_mesh_weak.lock() : std::shared_ptr<erhe::scene::Mesh>{};
+    if (mesh) {
+        message.assign_mesh      = std::move(mesh);
+        message.assign_primitive = hover_entry->scene_mesh_primitive_index;
+    }
+    m_app_context.app_message_bus->material_maker_import.queue_message(std::move(message));
+}
+
 void Viewport_window::drag_and_drop_target(float min_x, float min_y, float max_x, float max_y)
 {
     const ImGuiID drag_target_id = ImGui::GetID(static_cast<const void*>(this));
@@ -529,6 +553,13 @@ void Viewport_window::drag_and_drop_target(float min_x, float min_y, float max_x
                         *usd->get_source_path()
                     );
                 }
+            }
+            const ImGuiPayload* material_maker_payload = ImGui::AcceptDragDropPayload(
+                Asset_file_material_maker::static_type_name.data(),
+                ImGuiDragDropFlags_AcceptNoDrawDefaultRect
+            );
+            if (material_maker_payload != nullptr) {
+                material_maker_drop(*material_maker_payload);
             }
             cancel_brush_drag_and_drop();
             return;

@@ -296,7 +296,6 @@ one build runs at a time.
 
 | Unit | Content | Size | Coder | Needs |
 |---|---|---|---|---|
-| C2 | D12, D13: the viewport and hierarchy drop targets | M | `opus` | C1, U4 |
 
 A `sonnet` unit that stops on something the plan did not foresee goes,
 with the coder's finding, to an `opus` coder under the same brief. B1 is

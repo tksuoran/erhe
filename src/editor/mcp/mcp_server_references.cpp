@@ -221,6 +221,7 @@ auto Mcp_server::query_editor_references(const json& args) -> std::string
             {"label",            tree->get_tree_label()},
             {"hovered_item",     reference_json(tree->get_hovered_item())},
             {"popup_item",       reference_json(tree->get_popup_item())},
+            {"drag_payload_item", reference_json(tree->get_drag_payload_item())},
             {"cached_row_count", tree->get_cached_row_count()}
         });
     }

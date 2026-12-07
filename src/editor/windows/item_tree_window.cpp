@@ -224,6 +224,11 @@ auto Item_tree::get_popup_item() const -> const std::shared_ptr<erhe::Item_base>
     return m_popup_item;
 }
 
+auto Item_tree::get_drag_payload_item() const -> const std::shared_ptr<erhe::Item_base>&
+{
+    return m_drag_payload_item;
+}
+
 auto Item_tree::get_cached_row_count() const -> std::size_t
 {
     return m_flat_rows.size();
@@ -741,6 +746,8 @@ void Item_tree::drag_and_drop_source(const std::shared_ptr<erhe::Item_base>& ite
     if (erhe::imgui::begin_drag_drop_source(ImGuiDragDropFlags_SourceAllowNullID)) {
         erhe::Item_base* item_raw = item.get();
         ImGui::SetDragDropPayload(item->get_type_name().data(), &item_raw, sizeof(item_raw));
+        // A walk or refresh may replace the row's item during the drag; the payload's pointer must not dangle.
+        m_drag_payload_item = item;
 
         const auto& selection = m_context.selection->get_selected_items();
         if (is_in(item, selection)) {
@@ -2520,6 +2527,10 @@ void Item_tree::imgui_tree(float ui_scale)
     }
 
     m_hovered_item.reset();
+    // ImGui has no drag-end notification; the pin is released at the first draw after the drag.
+    if (m_drag_payload_item && !ImGui::IsDragDropActive()) {
+        m_drag_payload_item.reset();
+    }
 
     if (!m_root) {
         return;

@@ -93,6 +93,7 @@ private:
     // hovered surface point (content hit or grid, camera-front fallback),
     // with the AABB bottom-center snapped onto it when bounds are known.
     void gltf_drag_preview_and_drop(Asset_file_gltf& gltf, bool preview, bool delivery);
+    void material_maker_drop       (const ImGuiPayload& payload);
 
     App_context&                                       m_app_context;
     std::weak_ptr<Viewport_scene_view>                 m_viewport_scene_view;

@@ -115,7 +115,9 @@ the Graph Texture, the Material and the bakes), `--only-assign` (an import
 with `assign_to` onto a cube: primitive 0 and `"all"`, undo and redo in one
 entry, the target ignored with material `none`, refusals; the render is
 `<--out>_assign/assign.png`),
-`--only-browser_row`, `--only-browser_tooltip` and `--only-browser_import`
+`--only-browser_row`, `--only-browser_tooltip`, `--only-browser_import`
+and `--only-browser_drag` (drags onto a viewport over a mesh, over no mesh
+and onto a hierarchy row)
 (the row's context menu verbs, one and two scenes, the "Not imported" line
 of the Material Maker Import window, a double click importing nothing;
 `<--out>_browser_menu.png`), which write their
