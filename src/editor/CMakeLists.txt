@@ -930,6 +930,8 @@ erhe_target_sources_grouped(
     texture_graph/texture_graph_operations.hpp
     texture_graph/texture_graph_properties.cpp
     texture_graph/texture_graph_properties.hpp
+    texture_graph/texture_graph_ungroup.cpp
+    texture_graph/texture_graph_ungroup.hpp
     texture_graph/texture_graph_widgets.cpp
     texture_graph/texture_graph_widgets.hpp
     texture_graph/texture_graph_window.cpp

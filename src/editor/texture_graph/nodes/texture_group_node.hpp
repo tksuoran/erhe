@@ -258,6 +258,7 @@ public:
     [[nodiscard]] auto get_parameters() const -> const std::vector<Texture_group_parameter>&;
     [[nodiscard]] auto get_subgraph  () const -> const std::shared_ptr<Graph_texture>&;
     [[nodiscard]] auto get_input_nodes() const -> const std::vector<Texture_group_input_node*>&;
+    [[nodiscard]] auto get_output_nodes() const -> const std::vector<Texture_group_output_node*>&;
     // The library entry of a library group, nullptr for a group that references an asset by its path.
     [[nodiscard]] auto get_library_entry() const -> const Texture_group_library_entry*;
     // The table entry of an embedded group, null for a library or path group.

@@ -1125,7 +1125,8 @@ Configuration` records its current value in a configuration. A parameter
 list edit is one undo step (`Texture_group_parameters_operation`). The
 context menu of a group node in any graph has `Open Group Asset`
 (`open_group_asset_of_node()`): it opens the file of a path or library
-group, and the entry of an embedded group ("Embedded groups").
+group, and the entry of an embedded group ("Embedded groups"); and
+`Ungroup` (below).
 
 `Save` refuses an asset whose parameter names a node that is no longer in
 the graph or a parameter the node lacks. After the file is written, every
@@ -1158,6 +1159,33 @@ subgraph (an undo re-inserts the node with its pins) and releases its
 preview and the inner nodes' side effects: buffers and iteration zones drop
 their targets (logged as "released its target") and are marked dirty, so an
 undo renders them again.
+
+**Ungroup.** `Ungroup` in a group node's context menu (any loaded group:
+embedded, file or library) and the MCP tool `texture_graph_ungroup
+{node_id}` (`Texture_graph_window::ungroup_node()`) replace the node by
+its inner nodes in the graph the window edits (the target Graph Texture
+or the open group asset), as one undo step. The inner nodes except
+`group_input` and `group_output` are copied as a paste copies nodes,
+with their layout centered on the group node, their seeds and their
+current parameters, which hold the group's exposed parameter values
+already written to their targets through each target's map; nested
+groups stay group nodes. The embedded descriptors and groups the inner
+nodes use join the graph's tables under the paste's refusal rule. Each
+link into input pin i is connected to every inner consumer of that
+`group_input`, each link out of output pin j from the inner producer of
+that `group_output`, and a `group_input` linked to a `group_output`
+joins the two outer ends; an unlinked input leaves its consumers
+unlinked. An interface node composed as the identity of its type, so
+where the narrowest interface type a link crossed has fewer channels than
+both of its ends (`rgba` through `f` or `rgb`, `rgb` through `f`) the
+link runs through a typed switch at its first input (`switch_grayscale`,
+`switch_rgb`, `texture_ungroup_conversion()`), which converts as the
+interface node did; every other crossing reads the same value over the
+direct link. The rendered outputs therefore stay unchanged. Undo removes
+the copies and restores the group node with its links and parameter
+values; redo ungroups again. A group that is not loaded (failed, or with
+no asset) is refused, and so is one whose expansion would instantiate
+more than `texture_graph_max_instantiated_nodes`.
 
 **Undo across a reload.** A reload rebuilds the pins of an unlinked group,
 outside the undo history. Link records in the undo stack

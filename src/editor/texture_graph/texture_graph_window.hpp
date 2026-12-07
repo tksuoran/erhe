@@ -205,6 +205,10 @@ public:
     void copy_nodes_to_clipboard(const std::vector<std::shared_ptr<Graph_editor_node>>& nodes);
     [[nodiscard]] auto paste_clipboard_nodes(const ImVec2& position) -> std::vector<std::size_t>;
 
+    // Replaces a group node of the current graph by its inner nodes, links and parameter values as one undo
+    // step (doc/editor/texture_graph.md "Groups", Ungroup); returns the reason of a refusal, empty on success.
+    [[nodiscard]] auto ungroup_node(std::size_t node_id, std::vector<std::size_t>& out_node_ids) -> std::string;
+
     // Group asset editing (doc/editor/texture_graph.md "Groups"): while a group
     // asset is open the window edits it instead of the scene's Graph_texture.
     void new_group_asset  ();

@@ -1225,6 +1225,7 @@ auto Mcp_server::get_dispatch_table() -> std::span<const Mcp_server::Tool_dispat
         { "texture_graph_remove_node",      &Mcp_server::action_texture_graph_remove_node     },
         { "texture_graph_set_parameter",    &Mcp_server::action_texture_graph_set_parameter   },
         { "texture_graph_set_arity",        &Mcp_server::action_texture_graph_set_arity       },
+        { "texture_graph_ungroup",          &Mcp_server::action_texture_graph_ungroup         },
         { "texture_graph_connect",          &Mcp_server::action_texture_graph_connect         },
         { "texture_graph_disconnect",       &Mcp_server::action_texture_graph_disconnect      },
         { "texture_graph_list_node_types",  &Mcp_server::query_texture_graph_list_node_types  },

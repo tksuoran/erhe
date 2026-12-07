@@ -1909,6 +1909,25 @@ auto Mcp_server::action_texture_graph_set_arity(const json& args) -> std::string
     return make_json_content(texture_graph_node_json(*window, *node)).dump();
 }
 
+auto Mcp_server::action_texture_graph_ungroup(const json& args) -> std::string
+{
+    Texture_graph_window* window = m_context.texture_graph_window;
+    if (window == nullptr) {
+        return make_error_content("Texture graph window not available");
+    }
+    if (!args.contains("node_id") || !args["node_id"].is_number_integer()) {
+        return make_error_content("Missing integer 'node_id'");
+    }
+    std::vector<std::size_t> node_ids;
+    const std::string refusal = window->ungroup_node(args["node_id"].get<std::size_t>(), node_ids);
+    if (!refusal.empty()) {
+        return make_error_content(fmt::format("texture_graph_ungroup: refused: {}; nothing was changed", refusal));
+    }
+    json result;
+    result["node_ids"] = node_ids;
+    return make_json_content(result).dump();
+}
+
 auto Mcp_server::action_texture_graph_connect(const json& args) -> std::string
 {
     Texture_graph_window* window = m_context.texture_graph_window;

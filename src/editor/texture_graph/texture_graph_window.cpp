@@ -12,6 +12,8 @@
 #include "texture_graph/texture_graph_node.hpp"
 #include "texture_graph/texture_graph_node_factory.hpp"
 #include "texture_graph/texture_graph_operations.hpp"
+#include "texture_graph/texture_graph_ungroup.hpp"
+#include "texture_graph/texture_payload.hpp"
 #include "texture_graph/texture_group_library.hpp"
 #include "texture_graph/texture_renderer.hpp"
 #include "texture_graph/nodes/texture_descriptor_node.hpp"
@@ -28,6 +30,7 @@
 #include "items.hpp"
 #include "content_library/content_library.hpp"
 #include "graph_editor/graph_clipboard.hpp"
+#include "graph_editor/graph_serialization.hpp"
 #include "operations/compound_operation.hpp"
 #include "operations/operation_stack.hpp"
 #include "scene/scene_root.hpp"
@@ -55,6 +58,9 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <cfloat>
+#include <optional>
+#include <utility>
 #include <cctype>
 #include <fstream>
 #include <string>
@@ -620,6 +626,58 @@ auto Texture_graph_window::get_current_graph() -> erhe::graph::Graph*
     return graph_texture ? &graph_texture->graph() : nullptr;
 }
 
+namespace {
+
+// The tables of the target's live nodes merged with the embedded descriptors and groups a clipboard (or an ungrouped
+// subgraph) carries; returns the refusal. Entries no live node uses are dropped (nodes in the undo history hold their own).
+[[nodiscard]] auto merge_carried_tables(
+    const Graph_texture&       graph_texture,
+    const nlohmann::json&      carried,
+    Embedded_descriptor_table& out_descriptors,
+    Embedded_group_table&      out_groups
+) -> std::string
+{
+    std::string refusal;
+    if (
+        !make_live_embedded_descriptors(graph_texture, Unused_embedded_descriptors::drop, out_descriptors, refusal) ||
+        !make_live_embedded_groups     (graph_texture, Unused_embedded_descriptors::drop, out_groups,      refusal)
+    ) {
+        return refusal;
+    }
+    if (carried.is_object() && carried.contains("descriptors")) {
+        Embedded_descriptor_table carried_descriptors;
+        refusal = carried_descriptors.read_json(carried["descriptors"]);
+        for (const std::shared_ptr<const Embedded_descriptor>& entry : carried_descriptors.get_entries()) {
+            if (!refusal.empty()) {
+                break;
+            }
+            static_cast<void>(out_descriptors.add(entry, refusal));
+        }
+        if (!refusal.empty()) {
+            return refusal;
+        }
+    }
+    if (carried.is_object() && carried.contains("groups")) {
+        // The carried entries resolve the names their assets use in the merged descriptors and the target's groups.
+        Embedded_group_table carried_groups = out_groups;
+        refusal = carried_groups.read_json(carried["groups"], out_descriptors);
+        if (refusal.empty()) {
+            for (const std::shared_ptr<const Embedded_group>& entry : carried_groups.get_entries()) {
+                if (out_descriptors.find(entry->name)) {
+                    return fmt::format("embedded group '{}' takes the name of a descriptor of the graph", entry->name);
+                }
+            }
+        }
+        if (!refusal.empty()) {
+            return refusal;
+        }
+        out_groups = std::move(carried_groups);
+    }
+    return {};
+}
+
+} // anonymous namespace
+
 auto Texture_graph_window::paste_nodes(const nlohmann::json& clipboard, const ImVec2& position) -> std::vector<std::size_t>
 {
     const std::shared_ptr<Graph_texture> graph_texture = get_current_graph_texture();
@@ -627,49 +685,12 @@ auto Texture_graph_window::paste_nodes(const nlohmann::json& clipboard, const Im
         return {}; // empty state - no asset selected
     }
     // The clipboard carries the embedded descriptors and groups of its nodes; the target graph takes those it lacks
-    // when the paste succeeds. A different entry under a name a live node of the target uses refuses
-    // the paste; entries no live node uses are dropped here (nodes in the undo history hold their own).
+    // when the paste succeeds. A different entry under a name a live node of the target uses refuses the paste.
     Embedded_descriptor_table embedded;
     Embedded_group_table      groups;
-    if (
-        std::string refusal;
-        !make_live_embedded_descriptors(*graph_texture, Unused_embedded_descriptors::drop, embedded, refusal) ||
-        !make_live_embedded_groups     (*graph_texture, Unused_embedded_descriptors::drop, groups,   refusal)
-    ) {
-        log_graph_editor->error("Texture graph paste: {}; nothing was pasted", refusal);
+    if (const std::string refusal = merge_carried_tables(*graph_texture, clipboard, embedded, groups); !refusal.empty()) {
+        log_graph_editor->warn("Texture graph paste: {}; nothing was pasted", refusal);
         return {};
-    }
-    if (clipboard.is_object() && clipboard.contains("descriptors")) {
-        Embedded_descriptor_table pasted_descriptors;
-        std::string refusal = pasted_descriptors.read_json(clipboard["descriptors"]);
-        for (const std::shared_ptr<const Embedded_descriptor>& entry : pasted_descriptors.get_entries()) {
-            if (!refusal.empty()) {
-                break;
-            }
-            static_cast<void>(embedded.add(entry, refusal));
-        }
-        if (!refusal.empty()) {
-            log_graph_editor->warn("Texture graph paste: {}; nothing was pasted", refusal);
-            return {};
-        }
-    }
-    if (clipboard.is_object() && clipboard.contains("groups")) {
-        // The pasted entries resolve the names their assets use in the merged descriptors and the target's groups.
-        Embedded_group_table pasted_groups = groups;
-        std::string refusal = pasted_groups.read_json(clipboard["groups"], embedded);
-        if (refusal.empty()) {
-            for (const std::shared_ptr<const Embedded_group>& entry : pasted_groups.get_entries()) {
-                if (embedded.find(entry->name)) {
-                    refusal = fmt::format("embedded group '{}' takes the name of a descriptor of the graph", entry->name);
-                    break;
-                }
-            }
-        }
-        if (!refusal.empty()) {
-            log_graph_editor->warn("Texture graph paste: {}; nothing was pasted", refusal);
-            return {};
-        }
-        groups = std::move(pasted_groups);
     }
     std::vector<std::string> type_names = node_type_names(clipboard);
     for (const std::shared_ptr<Texture_graph_node>& node : graph_texture->nodes()) {
@@ -698,6 +719,318 @@ auto Texture_graph_window::paste_nodes(const nlohmann::json& clipboard, const Im
     }
     pair_texture_iteration_zones(pasted_nodes);
     return pasted;
+}
+
+namespace {
+
+enum class Ungroup_pin_side : unsigned int
+{
+    input  = 0,
+    output = 1
+};
+
+// One end of a link Ungroup makes: a pin of the enclosing graph, or a pin of the copy of an inner node.
+class Ungroup_endpoint
+{
+public:
+    erhe::graph::Pin* outer_pin {nullptr};
+    std::size_t       inner_node{0};
+    std::size_t       slot      {0};
+};
+
+// A link through the group's interface, made direct; conversion keeps what the interface nodes it crossed composed.
+class Ungroup_link
+{
+public:
+    Ungroup_endpoint                        source;
+    Ungroup_endpoint                        sink;
+    std::optional<erhe::texgen::Value_type> conversion{};
+};
+
+[[nodiscard]] auto pin_value_type(const erhe::graph::Pin& pin) -> erhe::texgen::Value_type
+{
+    return pin_key_to_value_type(pin.get_key());
+}
+
+[[nodiscard]] auto inner_index_of(const std::vector<std::shared_ptr<Texture_graph_node>>& inner_nodes, const erhe::graph::Node* node) -> std::optional<std::size_t>
+{
+    for (std::size_t i = 0, end = inner_nodes.size(); i < end; ++i) {
+        if (inner_nodes[i].get() == node) {
+            return i;
+        }
+    }
+    return std::nullopt;
+}
+
+} // anonymous namespace
+
+auto Texture_graph_window::ungroup_node(const std::size_t node_id, std::vector<std::size_t>& out_node_ids) -> std::string
+{
+    using Node_op = Texture_graph_node_insert_remove_operation;
+    using Link_op = Texture_graph_link_insert_remove_operation;
+
+    out_node_ids.clear();
+    const std::shared_ptr<Graph_texture> graph_texture = get_current_graph_texture();
+    if (!graph_texture) {
+        return "no target graph";
+    }
+    std::shared_ptr<Texture_group_node> group;
+    for (const std::shared_ptr<Texture_graph_node>& node : graph_texture->nodes()) {
+        if (node->get_id() == node_id) {
+            group = std::dynamic_pointer_cast<Texture_group_node>(node);
+            break;
+        }
+    }
+    if (!group) {
+        return fmt::format("node {} is no group node of the current graph", node_id);
+    }
+    const std::shared_ptr<Graph_texture>& subgraph = group->get_subgraph();
+    if ((group->get_state() != Texture_group_state::loaded) || !subgraph) {
+        return group->get_error().empty()
+            ? fmt::format("group '{}' has no subgraph to ungroup", group->get_name())
+            : fmt::format("group '{}' has no subgraph to ungroup: {}", group->get_name(), group->get_error());
+    }
+
+    // The inner nodes without the interface, carried as a clipboard carries them: their current parameters hold the
+    // group's exposed parameter values, already written to their targets through each target's map.
+    std::vector<std::shared_ptr<Texture_graph_node>> inner_nodes;
+    for (const std::shared_ptr<Texture_graph_node>& node : subgraph->nodes()) {
+        if (dynamic_cast<const Texture_group_interface_node*>(node.get()) == nullptr) {
+            inner_nodes.push_back(node);
+        }
+    }
+    nlohmann::json carried = write_graph_asset_json(inner_nodes, subgraph->graph());
+    {
+        std::string    refusal;
+        nlohmann::json descriptors = write_embedded_descriptors_json(inner_nodes, refusal);
+        nlohmann::json groups_json = descriptors.is_null() ? nlohmann::json{} : write_embedded_groups_json(inner_nodes, refusal);
+        if (descriptors.is_null() || groups_json.is_null()) {
+            return refusal;
+        }
+        if (!descriptors.empty()) {
+            carried["descriptors"] = std::move(descriptors);
+        }
+        if (!groups_json.empty()) {
+            carried["groups"] = std::move(groups_json);
+        }
+    }
+    Embedded_descriptor_table embedded;
+    Embedded_group_table      groups;
+    if (const std::string refusal = merge_carried_tables(*graph_texture, carried, embedded, groups); !refusal.empty()) {
+        return refusal;
+    }
+
+    // Each link into input pin i reaches every inner consumer of that group_input; each link out of output pin j
+    // leaves the inner producer of that group_output; a group_input feeding a group_output joins the two outer ends.
+    const std::vector<Texture_group_input_node*>&  input_nodes  = group->get_input_nodes();
+    const std::vector<Texture_group_output_node*>& output_nodes = group->get_output_nodes();
+    etl::vector<erhe::graph::Pin, erhe::graph::max_pin_count>& group_inputs  = group->get_input_pins();
+    etl::vector<erhe::graph::Pin, erhe::graph::max_pin_count>& group_outputs = group->get_output_pins();
+    std::vector<Ungroup_link> boundary_links;
+    const auto add_boundary_link = [&boundary_links](
+        const Ungroup_endpoint& source, const erhe::graph::Pin& source_pin, const std::vector<erhe::texgen::Value_type>& crossed,
+        const Ungroup_endpoint& sink,   const erhe::graph::Pin& sink_pin
+    ) {
+        boundary_links.push_back(
+            Ungroup_link{
+                .source     = source,
+                .sink       = sink,
+                .conversion = texture_ungroup_conversion(pin_value_type(source_pin), crossed, pin_value_type(sink_pin))
+            }
+        );
+    };
+    const auto output_index_of = [&output_nodes](const erhe::graph::Node* node) -> std::optional<std::size_t> {
+        for (std::size_t k = 0, end = output_nodes.size(); k < end; ++k) {
+            if (output_nodes[k] == node) {
+                return k;
+            }
+        }
+        return std::nullopt;
+    };
+    for (std::size_t i = 0, end = std::min(input_nodes.size(), group_inputs.size()); i < end; ++i) {
+        if (group_inputs[i].get_links().empty() || input_nodes[i]->get_output_pins().empty()) {
+            continue; // an unlinked group input leaves its inner consumers unlinked
+        }
+        erhe::graph::Pin* outer_source = group_inputs[i].get_links().front()->get_source();
+        const erhe::texgen::Value_type input_type = input_nodes[i]->get_value_type();
+        for (erhe::graph::Link* link : input_nodes[i]->get_output_pins().front().get_links()) {
+            erhe::graph::Pin* inner_sink = link->get_sink();
+            if (const std::optional<std::size_t> k = output_index_of(inner_sink->get_owner_node()); k.has_value()) {
+                if (k.value() >= group_outputs.size()) {
+                    continue;
+                }
+                for (erhe::graph::Link* outer_link : group_outputs[k.value()].get_links()) {
+                    add_boundary_link(
+                        Ungroup_endpoint{.outer_pin = outer_source}, *outer_source, {input_type, output_nodes[k.value()]->get_value_type()},
+                        Ungroup_endpoint{.outer_pin = outer_link->get_sink()}, *outer_link->get_sink()
+                    );
+                }
+                continue;
+            }
+            const std::optional<std::size_t> inner = inner_index_of(inner_nodes, inner_sink->get_owner_node());
+            if (inner.has_value()) {
+                add_boundary_link(
+                    Ungroup_endpoint{.outer_pin = outer_source}, *outer_source, {input_type},
+                    Ungroup_endpoint{.inner_node = inner.value(), .slot = inner_sink->get_slot()}, *inner_sink
+                );
+            }
+        }
+    }
+    for (std::size_t k = 0, end = std::min(output_nodes.size(), group_outputs.size()); k < end; ++k) {
+        if (group_outputs[k].get_links().empty() || output_nodes[k]->get_input_pins().empty() || output_nodes[k]->get_input_pins().front().get_links().empty()) {
+            continue;
+        }
+        erhe::graph::Pin* inner_source = output_nodes[k]->get_input_pins().front().get_links().front()->get_source();
+        const std::optional<std::size_t> inner = inner_index_of(inner_nodes, inner_source->get_owner_node());
+        if (!inner.has_value()) {
+            continue; // a group_input feeding this output: joined above
+        }
+        for (erhe::graph::Link* outer_link : group_outputs[k].get_links()) {
+            add_boundary_link(
+                Ungroup_endpoint{.inner_node = inner.value(), .slot = inner_source->get_slot()}, *inner_source, {output_nodes[k]->get_value_type()},
+                Ungroup_endpoint{.outer_pin = outer_link->get_sink()}, *outer_link->get_sink()
+            );
+        }
+    }
+
+    std::vector<std::string> type_names = node_type_names(carried);
+    for (const std::shared_ptr<Texture_graph_node>& node : graph_texture->nodes()) {
+        if (node != group) {
+            type_names.push_back(node->get_factory_type_name());
+        }
+    }
+    for (const Ungroup_link& link : boundary_links) {
+        if (link.conversion.has_value()) {
+            type_names.emplace_back(texture_ungroup_conversion_type_name(link.conversion.value()));
+        }
+    }
+    if (count_instantiated_nodes(type_names, groups) > texture_graph_max_instantiated_nodes) {
+        return fmt::format("the graph would instantiate more than {} nodes", texture_graph_max_instantiated_nodes);
+    }
+
+    // The copies, built before the graph changes, as a paste builds them.
+    std::vector<std::shared_ptr<Texture_graph_node>> new_nodes;
+    std::vector<ImVec2>                              positions;
+    const nlohmann::json& nodes_json = carried["nodes"];
+    for (std::size_t i = 0, end = nodes_json.size(); i < end; ++i) {
+        const nlohmann::json& node_json = nodes_json[i];
+        const std::string type_name = node_json.value("type", "");
+        const std::shared_ptr<Texture_graph_node> node = make_texture_graph_node(m_app_context, embedded, groups, type_name);
+        if (!node) {
+            return fmt::format("inner node type '{}' does not resolve in the graph", type_name);
+        }
+        node->read_parameters(node_json["parameters"]);
+        node->set_ui_size(node_json.value("width", 0.0f), node_json.value("height", 0.0f));
+        node->set_pin_label_width(node_json.value("pin_label_width", Graph_editor_node::default_pin_label_width));
+        node->set_input_pin_edge (node_json.value("input_edge",  Node_edge::left));
+        node->set_output_pin_edge(node_json.value("output_edge", Node_edge::right));
+        // An inner node never placed takes a grid cell.
+        positions.push_back(
+            (node_json.contains("x") && node_json.contains("y"))
+                ? ImVec2{node_json["x"].get<float>(), node_json["y"].get<float>()}
+                : ImVec2{static_cast<float>(i % 4) * 320.0f, static_cast<float>(i / 4) * 200.0f}
+        );
+        new_nodes.push_back(node);
+    }
+    pair_texture_iteration_zones(new_nodes);
+    const nlohmann::json& links_json = carried["links"];
+    for (const nlohmann::json& link_json : links_json) {
+        const std::size_t source_node = link_json.value("source_node", std::size_t{0});
+        const std::size_t source_slot = link_json.value("source_slot", std::size_t{0});
+        const std::size_t sink_node   = link_json.value("sink_node",   std::size_t{0});
+        const std::size_t sink_slot   = link_json.value("sink_slot",   std::size_t{0});
+        if (
+            (source_slot >= new_nodes[source_node]->get_output_pins().size()) ||
+            (sink_slot   >= new_nodes[sink_node  ]->get_input_pins ().size())
+        ) {
+            return fmt::format("the copy of inner node '{}' or '{}' has other pins than the inner node", new_nodes[source_node]->get_name(), new_nodes[sink_node]->get_name());
+        }
+    }
+    const auto resolve_endpoint = [&new_nodes](const Ungroup_endpoint& endpoint, const Ungroup_pin_side direction) -> erhe::graph::Pin* {
+        if (endpoint.outer_pin != nullptr) {
+            return endpoint.outer_pin;
+        }
+        etl::vector<erhe::graph::Pin, erhe::graph::max_pin_count>& pins = (direction == Ungroup_pin_side::output) ? new_nodes[endpoint.inner_node]->get_output_pins() : new_nodes[endpoint.inner_node]->get_input_pins();
+        return (endpoint.slot < pins.size()) ? &pins[endpoint.slot] : nullptr;
+    };
+
+    Compound_operation::Parameters parameters;
+    parameters.operations.push_back(std::make_shared<Node_op>(*this, graph_texture, group, Node_op::Mode::remove));
+    for (const std::shared_ptr<Texture_graph_node>& node : new_nodes) {
+        parameters.operations.push_back(std::make_shared<Node_op>(*this, graph_texture, node, Node_op::Mode::insert));
+    }
+    for (const nlohmann::json& link_json : links_json) {
+        parameters.operations.push_back(
+            std::make_shared<Link_op>(
+                *this, graph_texture,
+                &new_nodes[link_json.value("source_node", std::size_t{0})]->get_output_pins().at(link_json.value("source_slot", std::size_t{0})),
+                &new_nodes[link_json.value("sink_node",   std::size_t{0})]->get_input_pins ().at(link_json.value("sink_slot",   std::size_t{0})),
+                Link_op::Mode::insert
+            )
+        );
+    }
+    std::vector<std::shared_ptr<Texture_graph_node>> conversion_nodes;
+    std::vector<std::pair<erhe::graph::Pin*, erhe::graph::Pin*>> conversion_ends;
+    for (const Ungroup_link& link : boundary_links) {
+        erhe::graph::Pin* source_pin = resolve_endpoint(link.source, Ungroup_pin_side::output);
+        erhe::graph::Pin* sink_pin   = resolve_endpoint(link.sink,   Ungroup_pin_side::input);
+        if ((source_pin == nullptr) || (sink_pin == nullptr)) {
+            return "the copy of an inner node has other pins than the inner node";
+        }
+        if (!link.conversion.has_value()) {
+            parameters.operations.push_back(std::make_shared<Link_op>(*this, graph_texture, source_pin, sink_pin, Link_op::Mode::insert));
+            continue;
+        }
+        const std::shared_ptr<Texture_graph_node> conversion = make_texture_graph_node(
+            m_app_context, embedded, groups, std::string{texture_ungroup_conversion_type_name(link.conversion.value())}
+        );
+        if (!conversion || conversion->get_input_pins().empty() || conversion->get_output_pins().empty()) {
+            return fmt::format("no conversion node of type '{}'", texture_ungroup_conversion_type_name(link.conversion.value()));
+        }
+        parameters.operations.push_back(std::make_shared<Node_op>(*this, graph_texture, conversion, Node_op::Mode::insert));
+        parameters.operations.push_back(std::make_shared<Link_op>(*this, graph_texture, source_pin, &conversion->get_input_pins().front(), Link_op::Mode::insert));
+        parameters.operations.push_back(std::make_shared<Link_op>(*this, graph_texture, &conversion->get_output_pins().front(), sink_pin, Link_op::Mode::insert));
+        conversion_nodes.push_back(conversion);
+        conversion_ends.emplace_back(source_pin, sink_pin);
+    }
+
+    // The block keeps its layout, centered on the group node.
+    const ImVec2 anchor = get_node_position(*group);
+    ImVec2 low {FLT_MAX, FLT_MAX};
+    ImVec2 high{-FLT_MAX, -FLT_MAX};
+    for (const ImVec2& position : positions) {
+        low  = ImVec2{std::min(low.x,  position.x), std::min(low.y,  position.y)};
+        high = ImVec2{std::max(high.x, position.x), std::max(high.y, position.y)};
+    }
+    const ImVec2 center = positions.empty() ? anchor : ImVec2{0.5f * (low.x + high.x), 0.5f * (low.y + high.y)};
+
+    const std::shared_ptr<Operation> operation = std::make_shared<Compound_operation>(std::move(parameters));
+    if (m_app_context.operation_stack->execute_now(operation) == Operation_outcome::refused) {
+        return operation->get_error();
+    }
+    graph_texture->set_embedded_descriptors(std::move(embedded));
+    graph_texture->set_embedded_groups(std::move(groups));
+
+    for (std::size_t i = 0, end = new_nodes.size(); i < end; ++i) {
+        set_node_position(*new_nodes[i], ImVec2{anchor.x + (positions[i].x - center.x), anchor.y + (positions[i].y - center.y)});
+        out_node_ids.push_back(new_nodes[i]->get_id());
+    }
+    // A conversion node sits halfway between the ends it joins.
+    const auto position_of = [this](const erhe::graph::Pin* pin) -> ImVec2 {
+        const Graph_editor_node* node = dynamic_cast<const Graph_editor_node*>(pin->get_owner_node());
+        return (node != nullptr) ? get_node_position(*node) : ImVec2{0.0f, 0.0f};
+    };
+    for (std::size_t i = 0, end = conversion_nodes.size(); i < end; ++i) {
+        const ImVec2 source_position = position_of(conversion_ends[i].first);
+        const ImVec2 sink_position   = position_of(conversion_ends[i].second);
+        set_node_position(*conversion_nodes[i], ImVec2{0.5f * (source_position.x + sink_position.x), 0.5f * (source_position.y + sink_position.y)});
+        out_node_ids.push_back(conversion_nodes[i]->get_id());
+    }
+    log_graph_editor->info(
+        "Texture graph: ungrouped '{}' into {} nodes ({} conversions), {} links through its interface",
+        group->get_name(), new_nodes.size(), conversion_nodes.size(), boundary_links.size()
+    );
+    return {};
 }
 
 void Texture_graph_window::remove_nodes(const std::vector<std::shared_ptr<Graph_editor_node>>& nodes)
@@ -2098,6 +2431,18 @@ void Texture_graph_window::node_context_menu_extra_items(const std::size_t node_
         ImGui::Separator();
         if (ImGui::MenuItem("Open Group Asset")) {
             static_cast<void>(open_group_asset_of_node(node_id)); // the status line reports the outcome
+            return;
+        }
+    }
+    if (const Texture_group_node* group = dynamic_cast<const Texture_group_node*>(node); group != nullptr) {
+        ImGui::Separator();
+        if (ImGui::MenuItem("Ungroup", nullptr, false, group->get_state() == Texture_group_state::loaded)) {
+            std::vector<std::size_t> node_ids;
+            const std::string error = ungroup_node(node_id, node_ids);
+            if (!error.empty()) {
+                log_graph_editor->warn("Texture graph: Ungroup refused: {}", error);
+                m_group_status = error;
+            }
             return;
         }
     }

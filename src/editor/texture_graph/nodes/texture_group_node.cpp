@@ -601,6 +601,11 @@ auto Texture_group_node::get_input_nodes() const -> const std::vector<Texture_gr
     return m_input_nodes;
 }
 
+auto Texture_group_node::get_output_nodes() const -> const std::vector<Texture_group_output_node*>&
+{
+    return m_output_nodes;
+}
+
 void Texture_group_node::load_path(const nlohmann::json& saved_interface)
 {
     m_path_edit = m_path;

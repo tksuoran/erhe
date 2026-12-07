@@ -66,6 +66,16 @@ ones named by --only-<group>):
   save and load keeps the edit; save_as writes a file
   that a path group node loads; closing the scene while the asset is open
   closes the document.
+- ungroup: ellipse.ptex imported with its groups kept; texture_graph_ungroup
+  on the Ellipse node is one undo entry: the group node is gone, the inner
+  shape and transform nodes hold scale 0.2 / 0.84 and the edge from param0,
+  and the links run perlin -> shape -> transform -> material output. The
+  material images after Ungroup, after undo (the group node is back with
+  its links and values) and after redo equal the ones before, byte for
+  byte. The same for a library group (convert_to_rgb) and for a path group
+  whose f input sits between rgba ends (the ungrouped link runs through a
+  switch_grayscale), exported through an output node. A failed group is
+  refused.
 - inline: a graph with inline shader nodes (inline.ptex: two nodes of one
   shader model, one node of another file; inline_bad.ptex: GLSL that does
   not compile) imports with the node of its own type and the graph owning
@@ -150,7 +160,7 @@ from prepared_asset_verify import decode_png, distinct_colors  # noqa: E402
 REPO_ROOT    = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FIXTURE_DIR  = os.path.join(REPO_ROOT, "src", "editor", "texture_graph", "test", "fixtures")
 FIXTURES     = ("basic", "conversions", "engine_nodes", "left_out", "nested", "sdf")
-GROUPS       = ("import", "undo", "material", "assign", "roundtrip", "embedded_edit", "inline", "sdf", "render", "browser_row", "browser_tooltip", "browser_import", "browser_drag")
+GROUPS       = ("import", "undo", "material", "assign", "roundtrip", "embedded_edit", "ungroup", "inline", "sdf", "render", "browser_row", "browser_tooltip", "browser_import", "browser_drag")
 BROWSER_DIR  = os.path.join("res", "editor", "assets", "material_maker_verify")
 RENDER_SIZE  = 256
 
@@ -1094,6 +1104,154 @@ def run_embedded_edit(editor, work_dir):
     check("embedded_edit: closing the owning scene closes the document", not status.get("open"), json.dumps(status)[:200])
 
 
+def call_error(editor, tool, arguments):
+    """The error text of a refused tool call, None when it succeeds."""
+    try:
+        editor.call(tool, arguments)
+    except RuntimeError as error:
+        return str(error)
+    return None
+
+
+def material_bytes(editor, material_output_node_id, out_dir):
+    """{file name: bytes} of the material channel images."""
+    if os.path.isdir(out_dir):
+        shutil.rmtree(out_dir)
+    export = editor.call("texture_graph_export_material",
+                         {"node_id": material_output_node_id, "dir": out_dir, "width": 64, "height": 64}, timeout_s=300.0)
+    images = {}
+    for path in export.get("files", []):
+        if path.endswith(".png"):
+            with open(path, "rb") as handle:
+                images[os.path.basename(path)] = handle.read()
+    return images
+
+
+def has_link(graph, source_id, source_slot, sink_id, sink_slot):
+    return any((l["source_node_id"], l["source_slot"], l["sink_node_id"], l["sink_slot"]) == (source_id, source_slot, sink_id, sink_slot)
+               for l in graph["links"])
+
+
+def ungroup_and_compare(editor, label, group_id, export, check_after=None):
+    """Ungroups group_id, then checks the image after it, after undo and after redo against the one before."""
+    before = export()
+    graph_before = editor.call("get_texture_graph")
+    undo_before = editor.undo_count()
+    reply = editor.call("texture_graph_ungroup", {"node_id": group_id})
+    editor.wait_idle()
+    graph = editor.call("get_texture_graph")
+    ids = {n["id"] for n in graph["nodes"]}
+    check(f"ungroup {label}: one undo entry; the group node is gone and the new nodes are in the graph",
+          (editor.undo_count() == undo_before + 1) and (group_id not in ids) and set(reply.get("node_ids", [])) <= ids and reply.get("node_ids"),
+          json.dumps(reply))
+    if check_after is not None:
+        check_after(graph, reply)
+    check(f"ungroup {label}: the image after Ungroup equals the one before", bool(before) and (export() == before))
+    editor.call("undo")
+    editor.wait_idle()
+    restored = editor.call("get_texture_graph")
+    check(f"ungroup {label}: undo restores the group node with its links",
+          (group_id in {n["id"] for n in restored["nodes"]})
+          and (sorted(json.dumps(l, sort_keys=True) for l in restored["links"]) == sorted(json.dumps(l, sort_keys=True) for l in graph_before["links"])),
+          f"{len(restored['links'])} / {len(graph_before['links'])} links")
+    check(f"ungroup {label}: undo keeps the group's parameter values",
+          [n.get("parameters") for n in restored["nodes"] if n["id"] == group_id] == [n.get("parameters") for n in graph_before["nodes"] if n["id"] == group_id])
+    check(f"ungroup {label}: the image after undo equals the one before", export() == before)
+    editor.call("redo")
+    editor.wait_idle()
+    redone = editor.call("get_texture_graph")
+    redone_ids = {n["id"] for n in redone["nodes"]}
+    check(f"ungroup {label}: redo ungroups again", (group_id not in redone_ids) and set(reply.get("node_ids", [])) <= redone_ids
+          and (len(redone["links"]) == len(graph["links"])))
+    check(f"ungroup {label}: the image after redo equals the one before", export() == before)
+    return reply
+
+
+def run_ungroup(editor, work_dir):
+    """Ungroup (doc/editor/texture_graph.md "Groups"): an embedded, a library and a path group; undo and redo."""
+    scene = editor.new_scene()
+    reply = editor.import_ptex(scene, fixture("ellipse"), name="Ungroup", groups="keep")
+    nodes = texture_graph_nodes(editor, scene, "Ungroup")
+    groups = [n for n in nodes if n.get("group", {}).get("asset", "").startswith("embedded:")]
+    perlin = next((n["id"] for n in nodes if n.get("type") == "perlin"), None)
+    if not check("ungroup: ellipse.ptex imports with one embedded group node", (len(groups) == 1) and (perlin is not None)):
+        editor.close(scene)
+        return
+    material_output = reply["material_output_node_id"]
+    out_dir = os.path.join(work_dir, "ungroup_material")
+
+    def check_ellipse(graph, _reply):
+        shapes     = [n for n in graph["nodes"] if n.get("type") == "shape"]
+        transforms = [n for n in graph["nodes"] if n.get("type") == "transform"]
+        if not check("ungroup Ellipse: the inner shape and transform nodes are in the graph", (len(shapes) == 1) and (len(transforms) == 1)):
+            return
+        shape, transform = shapes[0], transforms[0]
+        values = (transform["parameters"].get("scale_x"), transform["parameters"].get("scale_y"), shape["parameters"].get("edge"))
+        check("ungroup Ellipse: the inner nodes hold the group's values (scale 0.2 / 0.84, edge from param0)",
+              all(isinstance(v, (int, float)) for v in values) and (abs(values[0] - 0.2) < 1e-6) and (abs(values[1] - 0.84) < 1e-6)
+              and (abs(values[2] - groups[0]["parameters"]["param0"]) < 1e-6), str(values))
+        check("ungroup Ellipse: the links run through (perlin -> shape, shape -> transform, transform -> material output)",
+              has_link(graph, perlin, 0, shape["id"], 1) and has_link(graph, shape["id"], 0, transform["id"], 0)
+              and has_link(graph, transform["id"], 0, material_output, 2), json.dumps(graph["links"]))
+
+    ungroup_and_compare(editor, "Ellipse", groups[0]["id"], lambda: material_bytes(editor, material_output, out_dir), check_ellipse)
+
+    # A library group between perlin and an output node.
+    library = editor.call("texture_graph_add_node", {"type": "convert_to_rgb"})
+    editor.wait_idle()
+    library_id = library.get("node_id", library.get("id"))
+    output = editor.call("texture_graph_add_node", {"type": "output"})
+    editor.wait_idle()
+    output_id = output.get("node_id", output.get("id"))
+    editor.call("texture_graph_connect", {"source_node_id": perlin, "source_slot": 0, "sink_node_id": library_id, "sink_slot": 0})
+    editor.call("texture_graph_connect", {"source_node_id": library_id, "source_slot": 0, "sink_node_id": output_id, "sink_slot": 0})
+    editor.wait_idle()
+    output_path = os.path.join(work_dir, "ungroup_output.png")
+    ungroup_and_compare(editor, "library convert_to_rgb", library_id, lambda: export_bytes(editor, output_id, output_path))
+
+    # A path group whose f input sits between rgba ends: the ungrouped link keeps the f conversion.
+    asset_path = os.path.join(work_dir, "ungroup_narrowing.json")
+    with open(asset_path, "w", encoding="utf-8") as handle:
+        json.dump({"version": 1, "nodes": [
+            {"type": "group_input",  "parameters": {"name": "in",  "type": "f",    "order": 0}, "x": 0.0,   "y": 0.0},
+            {"type": "reroute",      "parameters": {},                                         "x": 300.0, "y": 0.0},
+            {"type": "group_output", "parameters": {"name": "out", "type": "rgba", "order": 0}, "x": 600.0, "y": 0.0}
+        ], "links": [
+            {"source_node": 0, "source_slot": 0, "sink_node": 1, "sink_slot": 0},
+            {"source_node": 1, "source_slot": 0, "sink_node": 2, "sink_slot": 0}
+        ]}, handle)
+    uniform = editor.call("texture_graph_add_node", {"type": "uniform"})
+    uniform_id = uniform.get("node_id", uniform.get("id"))
+    editor.call("texture_graph_set_parameter", {"node_id": uniform_id, "parameters": {"color": [0.9, 0.2, 0.1, 1.0]}})
+    path_group = editor.call("texture_graph_add_node", {"type": "group"})
+    path_group_id = path_group.get("node_id", path_group.get("id"))
+    editor.call("texture_graph_set_parameter", {"node_id": path_group_id, "parameters": {"path": asset_path}})
+    editor.call("texture_graph_connect", {"source_node_id": uniform_id, "source_slot": 0, "sink_node_id": path_group_id, "sink_slot": 0})
+    editor.call("texture_graph_connect", {"source_node_id": path_group_id, "source_slot": 0, "sink_node_id": output_id, "sink_slot": 0})
+    editor.wait_idle()
+
+    def check_conversion(graph, reply):
+        switches = [n for n in graph["nodes"] if (n.get("type") == "switch_grayscale") and (n["id"] in reply.get("node_ids", []))]
+        check("ungroup narrowing: a switch_grayscale keeps the f conversion between the rgba ends",
+              (len(switches) == 1) and has_link(graph, uniform_id, 0, switches[0]["id"], 0), json.dumps(reply))
+        _, _, pixels = decode_png(output_path)
+        check("ungroup narrowing: the output stays grey (the red channel of the uniform color), not the color",
+              (pixels[0] == pixels[1] == pixels[2]) and (pixels[0] > 200), str(tuple(pixels[0:4])))
+
+    ungroup_and_compare(editor, "narrowing path group", path_group_id, lambda: export_bytes(editor, output_id, output_path), check_conversion)
+
+    failed = editor.call("texture_graph_add_node", {"type": "group"})
+    failed_id = failed.get("node_id", failed.get("id"))
+    editor.call("texture_graph_set_parameter", {"node_id": failed_id, "parameters": {"path": os.path.join(work_dir, "no_such_group.json")}})
+    editor.wait_idle()
+    state = [n.get("group", {}).get("state") for n in editor.call("get_texture_graph")["nodes"] if n["id"] == failed_id]
+    undo_before = editor.undo_count()
+    error = call_error(editor, "texture_graph_ungroup", {"node_id": failed_id})
+    check("ungroup: a failed group is refused with a reason and no undo entry",
+          (state == ["failed"]) and (error is not None) and ("no subgraph" in error) and (editor.undo_count() == undo_before), f"{state} {error}")
+    editor.close(scene)
+
+
 def run_inline(editor, work_dir):
     scene = editor.new_scene()
     reply = editor.import_ptex(scene, fixture("inline"), name="Inline")
@@ -1911,6 +2069,8 @@ def main():
             run_roundtrip_groups(editor, work_dir)
         if "embedded_edit" in selected:
             run_embedded_edit(editor, work_dir)
+        if "ungroup" in selected:
+            run_ungroup(editor, work_dir)
         if "inline" in selected:
             run_inline(editor, work_dir)
         if "sdf" in selected:
