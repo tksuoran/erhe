@@ -1185,6 +1185,12 @@ auto Mcp_server::action_texture_graph_import_material_maker(const json& args) ->
     } else if (material != "none") {
         return make_error_content("material must be \"none\" or \"create\"");
     }
+    const std::string groups = args.value("groups", "keep");
+    if (groups == "flatten") {
+        request.groups = Material_maker_group_mode::flatten;
+    } else if (groups != "keep") {
+        return make_error_content("groups must be \"keep\" or \"flatten\"");
+    }
     if (args.contains("assign_to") && !args["assign_to"].is_null()) {
         const json& assign_to = args["assign_to"];
         if (!assign_to.is_object() || !assign_to.contains("node") || !assign_to.contains("primitive")) {

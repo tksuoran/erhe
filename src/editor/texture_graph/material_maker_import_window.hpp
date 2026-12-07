@@ -39,6 +39,7 @@ public:
     std::string                    name;        // the Graph Texture's name; empty takes the file's stem
     Graph_attribution              attribution;
     Material_maker_import_material material{Material_maker_import_material::none};
+    Material_maker_group_mode      groups{Material_maker_group_mode::keep};
     std::shared_ptr<erhe::scene::Mesh> assign_mesh;       // D6: the mesh that gets the created Material; null for none
     std::optional<std::size_t>         assign_primitive;  // its primitive; empty means all primitives
 };
@@ -63,6 +64,14 @@ public:
     const Material_maker_import_request& request
 ) -> Material_maker_import_outcome;
 
+// Handed to the native file dialog's callback, which may run on another thread.
+class Dialog_user_data
+{
+public:
+    App_message_bus*          app_message_bus{nullptr};
+    Material_maker_group_mode groups{Material_maker_group_mode::keep};
+};
+
 // The report of the last import, started from the texture graph window or the Asset Browser (D7, D11).
 class Material_maker_import_window : public erhe::imgui::Imgui_window
 {
@@ -85,6 +94,8 @@ private:
 
     App_context&                                                        m_context;
     erhe::message_bus::Subscription<Material_maker_import_message>      m_import_subscription;
+    Material_maker_group_mode                                           m_groups{Material_maker_group_mode::keep};
+    Dialog_user_data                                                    m_dialog_user_data;
     bool                                                                m_has_report{false};
     std::string                                                         m_path;
     std::string                                                         m_graph_name;

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "texture_graph/material_maker_import.hpp"
+
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -416,6 +418,7 @@ public:
     std::filesystem::path              path{};
     std::shared_ptr<Scene_root>        scene_root{};      // null: the active scene
     Material_maker_import_material     material{Material_maker_import_material::none};
+    Material_maker_group_mode          groups{Material_maker_group_mode::keep};
     std::shared_ptr<erhe::scene::Mesh> assign_mesh{};     // null: no assignment
     std::optional<std::size_t>         assign_primitive{}; // empty: all primitives
 };

@@ -1532,6 +1532,7 @@ state, and library groups arrive through
   with no counterpart, a value of the wrong form or not finite) keeps
   erhe's default and is listed as an approximate entry naming the
   parameter; a key that is no parameter of the erhe type gets a note.
+- The import window's `Groups` combo (Keep, default; Flatten) and the MCP argument `groups` (`keep` default, `flatten`; another value is refused) of `texture_graph_import_material_maker` set `Material_maker_import_options::groups`.
 - A `fill` link to or from an `f`, `rgb` or `rgba` pin gets `fill_to_rgba`
   or `rgba_to_fill`. Material Maker's buffer becomes erhe's buffer: the
   input pin follows the producer's type and the output is `rgba`. A

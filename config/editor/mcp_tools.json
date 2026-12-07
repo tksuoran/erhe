@@ -12584,6 +12584,14 @@
           "description": "Where the graph came from, saved with the graph, shown in the Texture Graph window and written beside an exported material: {name, author, license, url} (all strings, each optional)",
           "type": "object"
         },
+        "groups": {
+          "description": "\"keep\" (default): an inline graph becomes a group node of an embedded group asset where possible; \"flatten\": its nodes join the enclosing graph",
+          "enum": [
+            "keep",
+            "flatten"
+          ],
+          "type": "string"
+        },
         "material": {
           "description": "\"none\" (default) or \"create\": a new Material of the scene's content library, named as the Graph Texture (numbered when taken) and added in the same undo entry, which the graph's first material node drives with its baked channels. A graph without a material node creates none, and the report notes it",
           "enum": [

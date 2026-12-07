@@ -188,7 +188,7 @@ class Editor(prepared_asset_verify.Editor):
     def undo_count(self):
         return len(self.call("get_undo_redo_stack").get("undo", []))
 
-    def import_ptex(self, scene, path, name=None, attribution=None, material=None):
+    def import_ptex(self, scene, path, name=None, attribution=None, material=None, groups=None):
         arguments = {"scene_name": scene, "path": path}
         if name is not None:
             arguments["name"] = name
@@ -196,6 +196,8 @@ class Editor(prepared_asset_verify.Editor):
             arguments["attribution"] = attribution
         if material is not None:
             arguments["material"] = material
+        if groups is not None:
+            arguments["groups"] = groups
         reply = self.call("texture_graph_import_material_maker", arguments, timeout_s=120.0)
         self.wait_idle()
         return reply
@@ -247,6 +249,15 @@ def run_import(editor, work_dir):
     attribution = {"name": "Basic", "author": "Fixture Author", "license": "CC0", "url": "https://example.invalid/basic"}
     reply = editor.import_ptex(scene, fixture("basic"), name="Attributed", attribution=attribution)
     check("import with attribution: the asset carries it", editor.graph_textures(scene)["Attributed"].get("attribution") == attribution)
+
+    reply = editor.import_ptex(scene, fixture("ellipse"), name="GroupsKeep", groups="keep")
+    check("import groups keep: the report counts one group", reply["report"]["group_count"] == 1, str(reply["report"]["group_count"]))
+    reply = editor.import_ptex(scene, fixture("ellipse"), name="GroupsFlatten", groups="flatten")
+    check("import groups flatten: the report counts no group", reply["report"]["group_count"] == 0, str(reply["report"]["group_count"]))
+    count_before = len(editor.graph_textures(scene))
+    error = editor.refusal("texture_graph_import_material_maker", {"scene_name": scene, "path": fixture("ellipse"), "name": "GroupsBogus", "groups": "bogus"})
+    check("import groups bogus: refused naming the values", (error is not None) and ("keep" in error) and ("flatten" in error), error or "succeeded")
+    check("import groups bogus: no asset added", len(editor.graph_textures(scene)) == count_before)
 
     not_a_graph = os.path.join(work_dir, "not_a_graph.ptex")
     with open(not_a_graph, "w", encoding="utf-8") as handle:

@@ -72,9 +72,9 @@ void s_ptex_open_callback(void* userdata, const char* const* filelist, int)
     if ((filelist == nullptr) || (*filelist == nullptr)) {
         return; // an error or nothing chosen
     }
-    App_message_bus* app_message_bus = static_cast<App_message_bus*>(userdata);
-    app_message_bus->material_maker_import.queue_message(
-        Material_maker_import_message{.path = std::filesystem::path{*filelist}}
+    const Dialog_user_data* user_data = static_cast<const Dialog_user_data*>(userdata);
+    user_data->app_message_bus->material_maker_import.queue_message(
+        Material_maker_import_message{.path = std::filesystem::path{*filelist}, .groups = user_data->groups}
     );
 }
 #endif
@@ -118,6 +118,7 @@ auto import_material_maker_file(
     const std::string name      = make_unique_library_name<Graph_texture>(*library, base_name.empty() ? std::string{"Material Maker"} : base_name);
 
     Material_maker_import_options options;
+    options.groups          = request.groups;
     options.name            = name;
     options.attribution     = request.attribution;
     options.graph_mesh_name = make_unique_library_name<Graph_mesh>(*library, fmt::format("{} SDF", name)); // D17
@@ -286,7 +287,8 @@ void Material_maker_import_window::show_file_dialog()
     filters[1].name    = "All files";
     filters[1].pattern = "*";
     SDL_Window* window = (m_context.context_window != nullptr) ? static_cast<SDL_Window*>(m_context.context_window->get_sdl_window()) : nullptr;
-    SDL_ShowOpenFileDialog(s_ptex_open_callback, m_context.app_message_bus, window, filters, 2, nullptr, false);
+    m_dialog_user_data = Dialog_user_data{.app_message_bus = m_context.app_message_bus, .groups = m_groups};
+    SDL_ShowOpenFileDialog(s_ptex_open_callback, &m_dialog_user_data, window, filters, 2, nullptr, false);
 #else
     m_has_report = true;
     m_path.clear();
@@ -332,6 +334,7 @@ void Material_maker_import_window::on_import_message(const Material_maker_import
         Material_maker_import_request request{
             .path             = message.path,
             .material         = message.material,
+            .groups           = message.groups,
             .assign_mesh      = message.assign_mesh,
             .assign_primitive = message.assign_primitive
         };
@@ -360,6 +363,11 @@ void Material_maker_import_window::on_import_message(const Material_maker_import
 
 void Material_maker_import_window::imgui()
 {
+    static const char* const c_group_labels[] = {"Keep", "Flatten"};
+    int group_index = (m_groups == Material_maker_group_mode::flatten) ? 1 : 0;
+    if (ImGui::Combo("Groups", &group_index, c_group_labels, 2)) {
+        m_groups = (group_index == 1) ? Material_maker_group_mode::flatten : Material_maker_group_mode::keep;
+    }
     if (!m_has_report) {
         ImGui::TextUnformatted("No import yet. Import Material Maker Graph... in the Texture Graph window starts one.");
         return;
