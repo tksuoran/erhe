@@ -3,8 +3,15 @@
 
 #include "erhe_verify/verify.hpp"
 
+#ifdef _MSC_VER
+#   pragma warning(push)
+#   pragma warning(disable : 4146) // unary minus on unsigned (nanovdb/tools/GridChecksum.h)
+#endif
 #include <nanovdb/NanoVDB.h>
 #include <nanovdb/tools/CreateNanoGrid.h>
+#ifdef _MSC_VER
+#   pragma warning(pop)
+#endif
 
 #include <cstddef>
 #include <cstdint>

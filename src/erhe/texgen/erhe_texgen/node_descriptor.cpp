@@ -148,23 +148,23 @@ auto Node_descriptor::input_needs_sampler_source(const std::size_t input_index) 
     if (input_index >= inputs.size()) {
         return false;
     }
-    const std::string& name = inputs[input_index].name;
-    if (references_sampler_member(code, name) || references_sampler_member(instance, name)) {
+    const std::string& input_name = inputs[input_index].name;
+    if (references_sampler_member(code, input_name) || references_sampler_member(instance, input_name)) {
         return true;
     }
     for (const Output_descriptor& output : outputs) {
-        if (references_sampler_member(output.expression, name)) {
+        if (references_sampler_member(output.expression, input_name)) {
             return true;
         }
     }
     for (const Input_descriptor& input : inputs) {
-        if (references_sampler_member(input.default_expression, name)) {
+        if (references_sampler_member(input.default_expression, input_name)) {
             return true;
         }
     }
     for (const Parameter_descriptor& parameter : parameters) {
         for (const Enum_value& enum_value : parameter.enum_values) {
-            if (references_sampler_member(enum_value.code, name)) {
+            if (references_sampler_member(enum_value.code, input_name)) {
                 return true;
             }
         }
