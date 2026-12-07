@@ -4,7 +4,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <cstdlib>
+#include <limits>
 #include <memory>
 #include <utility>
 
@@ -84,9 +86,15 @@ void replace_all(std::string& text, const std::string& from, const std::string& 
     }
 }
 
-// replace_rnd() with rndi false, replace_rndi() with rndi true.
-void replace_keyword_calls(std::string& text, const int rnd_offset, const bool rndi)
+enum class Rnd_keyword : unsigned int
 {
+    rnd, // gen_shader.gd replace_rnd()
+    rndi // gen_shader.gd replace_rndi()
+};
+
+void replace_keyword_calls(std::string& text, const int rnd_offset, const Rnd_keyword which)
+{
+    const bool             rndi     = (which == Rnd_keyword::rndi);
     const std::string_view keyword  = rndi ? "rndi" : "rnd";
     const std::string_view function = rndi ? "param_rndi" : "param_rnd";
     std::string arguments;
@@ -553,19 +561,71 @@ private:
         }
     }
 
+    // GLSL types a subexpression int when it is integer literals under + - * / % and unary - or +.
+    [[nodiscard]] static auto is_integer(const Formula& formula) -> bool
+    {
+        switch (formula.kind) {
+            case Formula_kind::number: return formula.integer;
+            case Formula_kind::unary:  return ((formula.text == "-") || (formula.text == "+")) && is_integer(*formula.children[0]);
+            case Formula_kind::binary: {
+                const std::string& op = formula.text;
+                const bool arithmetic = (op == "+") || (op == "-") || (op == "*") || (op == "/") || (op == "%");
+                return arithmetic && is_integer(*formula.children[0]) && is_integer(*formula.children[1]);
+            }
+            default: return false;
+        }
+    }
+
+    // The value of an is_integer() subexpression in GLSL's 32-bit int arithmetic; division truncates toward zero.
+    auto integer_value(const Formula& formula) -> std::optional<long long>
+    {
+        constexpr long long int_min = std::numeric_limits<std::int32_t>::min();
+        constexpr long long int_max = std::numeric_limits<std::int32_t>::max();
+        std::optional<long long> result;
+        if (formula.kind == Formula_kind::number) {
+            result = std::strtoll(formula.text.c_str(), nullptr, 10);
+        } else if (formula.kind == Formula_kind::unary) {
+            const std::optional<long long> operand = integer_value(*formula.children[0]);
+            if (!operand.has_value()) {
+                return std::nullopt;
+            }
+            result = (formula.text == "-") ? -operand.value() : operand.value();
+        } else {
+            const std::optional<long long> left  = integer_value(*formula.children[0]);
+            const std::optional<long long> right = left.has_value() ? integer_value(*formula.children[1]) : std::nullopt;
+            if (!right.has_value()) {
+                return std::nullopt;
+            }
+            const std::string& op = formula.text;
+            if (((op == "/") || (op == "%")) && (right.value() == 0)) {
+                static_cast<void>(fail("an integer division by zero"));
+                return std::nullopt;
+            }
+            result =
+                (op == "+") ? (left.value() + right.value()) :
+                (op == "-") ? (left.value() - right.value()) :
+                (op == "*") ? (left.value() * right.value()) :
+                (op == "/") ? (left.value() / right.value()) : (left.value() % right.value());
+        }
+        if ((result.value() < int_min) || (result.value() > int_max)) {
+            static_cast<void>(fail("an integer outside GLSL's int range"));
+            return std::nullopt;
+        }
+        return result;
+    }
+
     auto emit_binary(const Formula& formula) -> std::optional<Emitted>
     {
         const Formula& left_node  = *formula.children[0];
         const Formula& right_node = *formula.children[1];
         const std::string& op = formula.text;
-        if ((op == "/") && (left_node.kind == Formula_kind::number) && left_node.integer && (right_node.kind == Formula_kind::number) && right_node.integer) {
-            // GLSL and Godot divide two integers as integers.
-            const long long numerator   = std::strtoll(left_node.text.c_str(), nullptr, 10);
-            const long long denominator = std::strtoll(right_node.text.c_str(), nullptr, 10);
-            if (denominator == 0) {
-                return fail("an integer division by zero");
+        if ((op == "/") && is_integer(left_node) && is_integer(right_node)) {
+            // GLSL and Godot divide two ints as ints; erhe's expressions divide floats, so the quotient is written.
+            const std::optional<long long> quotient = integer_value(formula);
+            if (!quotient.has_value()) {
+                return std::nullopt;
             }
-            return Emitted{.text = fmt::format("{}", numerator / denominator), .precedence = Precedence::primary};
+            return Emitted{.text = material_maker_formula_number(static_cast<double>(quotient.value())), .precedence = Precedence::primary};
         }
         std::optional<Emitted> left  = emit_node(left_node);
         std::optional<Emitted> right = left.has_value() ? emit_node(right_node) : std::nullopt;
@@ -652,20 +712,24 @@ private:
     }
 
     // param_rnd's seed $seed+<offset>: GLSL adds the float32 offset, so the formula holds its exact value.
+    // replace_rndi() writes a negative offset as $seed+-<number>, a negated literal.
     auto emit_rnd_seed(const Formula& formula) -> std::optional<Emitted>
     {
-        const bool seed_plus_offset =
+        const bool seed_plus =
             (formula.kind == Formula_kind::binary) && (formula.text == "+") &&
-            (formula.children[0]->kind == Formula_kind::variable) && (formula.children[0]->text == "seed") &&
-            (formula.children[1]->kind == Formula_kind::number);
-        if (!seed_plus_offset) {
+            (formula.children[0]->kind == Formula_kind::variable) && (formula.children[0]->text == "seed");
+        const Formula* const addend  = seed_plus ? formula.children[1].get() : nullptr;
+        const bool           negated = (addend != nullptr) && (addend->kind == Formula_kind::unary) && (addend->text == "-") && (addend->children[0]->kind == Formula_kind::number);
+        const Formula* const number  = negated ? addend->children[0].get() : addend;
+        if ((number == nullptr) || (number->kind != Formula_kind::number)) {
             return emit_node(formula);
         }
         std::optional<Emitted> seed = emit_node(*formula.children[0]);
         if (!seed.has_value()) {
             return std::nullopt;
         }
-        const float offset = std::strtof(formula.children[1]->text.c_str(), nullptr);
+        const float magnitude = std::strtof(number->text.c_str(), nullptr);
+        const float offset    = negated ? -magnitude : magnitude;
         return Emitted{.text = fmt::format("{} + {}", seed->text, material_maker_formula_number(static_cast<double>(offset))), .precedence = Precedence::additive};
     }
 
@@ -678,8 +742,8 @@ private:
 auto material_maker_replace_rnd(const std::string_view text, const int rnd_offset) -> std::string
 {
     std::string result{text};
-    replace_keyword_calls(result, rnd_offset, false);
-    replace_keyword_calls(result, rnd_offset, true);
+    replace_keyword_calls(result, rnd_offset, Rnd_keyword::rnd);
+    replace_keyword_calls(result, rnd_offset, Rnd_keyword::rndi);
     return result;
 }
 

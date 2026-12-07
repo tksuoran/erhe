@@ -41,8 +41,11 @@ public:
     void node_editor(App_context& context, ax::NodeEditor::EditorContext& node_editor);
 
     [[nodiscard]] auto is_dirty() const -> bool;
-    // Virtual so the texture graph can also invalidate its preview cache.
-    virtual void mark_dirty ();
+    // Storage written outside a property write (a canvas widget, read_parameters): also re-evaluates
+    // every expression reading this node, as no single property is named.
+    void mark_dirty();
+    // Storage written by a property write (a bridge set): the property system notifies that property's readers.
+    void mark_dirty_by_property_write();
     void clear_dirty();
 
     // True while this node is the ax::NodeEditor hovered node (updated as
@@ -124,6 +127,10 @@ public:
     void set_committed_parameters(const std::string& parameters);
 
 protected:
+    // Both mark_dirty variants end here; the texture graph also invalidates its preview cache.
+    virtual void on_dirty();
+    // The funnel of mark_dirty(): re-evaluates every expression reading any property of this node.
+    void invalidate_expression_readers() const;
     // Issue #251: node content is authored directly in screen space at the
     // zoomed size; canvas-unit pixel metrics baked into node content must be
     // multiplied by this view scale. Set from EditorContext::GetCurrentZoom()

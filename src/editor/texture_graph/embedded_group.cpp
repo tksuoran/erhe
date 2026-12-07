@@ -444,6 +444,10 @@ auto replace_embedded_group(
 {
     out_table = Embedded_group_table{};
     out_replacements.clear();
+    const std::vector<std::shared_ptr<const Embedded_group>>& entries = table.get_entries();
+    if (std::find(entries.begin(), entries.end(), before) == entries.end()) {
+        return fmt::format("embedded group '{}' is no longer in the graph's table", before->name);
+    }
     Entry_replacer replacer{before, after};
     std::string refusal;
     for (const std::shared_ptr<const Embedded_group>& entry : table.get_entries()) {
@@ -455,15 +459,7 @@ auto replace_embedded_group(
             return refusal;
         }
     }
-    // An entry no longer in the table (no live node used it at a paste) still gets its replacement.
-    if (!out_table.find(after->name) && !out_table.add(after, refusal)) {
-        return refusal;
-    }
     replacer.collect(table, out_replacements);
-    const std::vector<std::shared_ptr<const Embedded_group>>& entries = table.get_entries();
-    if (std::find(entries.begin(), entries.end(), before) == entries.end()) {
-        out_replacements.push_back(Embedded_group_replacement{.before = before, .after = after});
-    }
     return {};
 }
 

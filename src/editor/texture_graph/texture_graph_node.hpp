@@ -95,8 +95,6 @@ public:
     void make_input_pin (std::size_t key, std::string_view name);
     void make_output_pin(std::size_t key, std::string_view name);
 
-    // Implements Graph_editor_node - also invalidates this node's preview cache.
-    void mark_dirty() override;
 
     // Preview / sink rendering (Phase 3 Step 3). The window drives a per-frame
     // refresh: a node whose composition changed (mark_dirty() set the flag)
@@ -222,6 +220,9 @@ public:
     [[nodiscard]] auto reads_time() const -> bool;
 
 protected:
+    // Implements Graph_editor_node - also invalidates this node's preview cache.
+    void on_dirty() override;
+
     // A bake is a child prim of the owning Graph Texture, so it enters and leaves the content library with it
     // (insert, remove, undo, redo). False when the node has no owning asset.
     [[nodiscard]] auto attach_bake(const std::shared_ptr<erhe::graphics::Texture>& bake) const -> bool;

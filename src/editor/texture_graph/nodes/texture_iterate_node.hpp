@@ -91,8 +91,7 @@ public:
     void write_parameters(nlohmann::json& out) const override;
     void read_parameters (const nlohmann::json& in) override;
     void on_removed_from_graph() override;
-    // Both abandon a run in progress: the next render starts from init (a sampled texture changed).
-    void mark_dirty      () override;
+    // Abandons a run in progress: the next render starts from init (a sampled texture changed).
     void request_preview_render() override;
     [[nodiscard]] auto has_run_in_progress        () const -> bool override;
     // Init, loop and every interior target's program.
@@ -115,6 +114,10 @@ public:
 
     // Texels one whole run renders: init and each iteration with its interior targets (from the last collected interior).
     [[nodiscard]] auto get_run_texels() const -> std::uint64_t;
+
+protected:
+    // Abandons a run in progress: the next render starts from init.
+    void on_dirty() override;
 
 private:
     void render_run(App_context& context, Texture_renderer& renderer, Texture_iteration_budget budget);
@@ -154,6 +157,7 @@ private:
     std::size_t                                           m_run_pair      {0};
     std::size_t                                           m_run_current   {0};
     int                                                   m_run_next      {0};
+    bool                                                  m_run_init_reads_time{false}; // the init renders on the run's first frame only
     std::uint64_t                                         m_run_renders   {0};
     std::uint64_t                                         m_runs_started  {0};
     std::uint64_t                                         m_runs_completed{0};

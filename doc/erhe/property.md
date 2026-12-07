@@ -168,7 +168,8 @@ inventory (and the owner's design section when the design changed).
   named object's `resolve_expression_source(name)`, an `Expression_source`
   {object, property}: its own registered property by default, another
   object's for an object whose referable values are no registrations of
-  its class (the editor's texture graph group node);
+  its class (the editor's texture graph group node), {null, null} for a
+  name it does not resolve;
   `resolve_expressions()` retries the unresolved references of an
   object's expressions. A resolved source keeps
   a dependent list and re-evaluates its targets from `deliver`, or from

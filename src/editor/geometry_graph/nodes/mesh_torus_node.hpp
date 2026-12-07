@@ -19,7 +19,7 @@ public:
     // Registered parameter properties (property-system D27), bridged over
     // the members below (D18): the members stay the storage, JSON stays
     // the serializer, and the generic rows / MCP / expressions write
-    // through the bridge, which ends in mark_dirty().
+    // through the bridge, which ends in mark_dirty_by_property_write().
     [[nodiscard]] static auto property_owner_type() -> erhe::property::Owner_type;
     [[nodiscard]] auto get_property_owner_type() const -> erhe::property::Owner_type override;
     static const erhe::property::Property<float> major_radius_property;

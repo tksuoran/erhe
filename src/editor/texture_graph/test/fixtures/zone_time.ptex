@@ -1,0 +1,26 @@
+{
+	"connections": [
+		{ "from": "g", "from_port": 0, "to": "Material", "to_port": 0 }
+	],
+	"label": "zone_time",
+	"name": "zone_time",
+	"nodes": [
+		{ "name": "Material", "type": "material", "node_position": { "x": 400, "y": 0 }, "parameters": { "size": 8 } },
+		{ "name": "g", "type": "graph", "label": "Timed Zone", "node_position": { "x": 0, "y": 0 }, "parameters": {},
+		  "connections": [
+			{ "from": "pulse", "from_port": 0, "to": "iterate", "to_port": 0 },
+			{ "from": "iterate", "from_port": 1, "to": "t", "to_port": 0 },
+			{ "from": "t", "from_port": 0, "to": "iterate", "to_port": 1 },
+			{ "from": "iterate", "from_port": 0, "to": "gen_outputs", "to_port": 0 }
+		  ],
+		  "nodes": [
+			{ "name": "gen_outputs", "type": "ios", "node_position": { "x": 600, "y": 0 }, "ports": [ { "name": "out", "type": "rgba" } ] },
+			{ "name": "pulse", "type": "uniform_greyscale", "node_position": { "x": 0, "y": 0 }, "parameters": { "color": "fract($time*0.5)" } },
+			{ "name": "iterate", "type": "iterate_buffer", "node_position": { "x": 200, "y": 0 }, "parameters": { "size": 11, "iterations": 3 } },
+			{ "name": "t", "type": "transform2", "node_position": { "x": 400, "y": 100 }, "parameters": {} }
+		  ]
+		}
+	],
+	"parameters": {},
+	"type": "graph"
+}

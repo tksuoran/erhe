@@ -9,6 +9,7 @@
 
 #include <glm/glm.hpp>
 
+#include <array>
 #include <deque>
 #include <unordered_map>
 #include <vector>
@@ -55,19 +56,52 @@ auto state() -> Registration_state&
         .set = [parameter_index, kind](erhe::property::Dependency_object& object, const erhe::property::Property_value& incoming) {
             Texture_descriptor_node&       node  = static_cast<Texture_descriptor_node&>(object);
             erhe::texgen::Parameter_value& value = node.parameter_value(parameter_index);
+            // An unchanged value marks nothing: an expression re-evaluated with the same result renders nothing again.
             switch (kind) {
-                case erhe::texgen::Parameter_kind::float_parameter: value.float_value = std::get<float>(incoming); break;
-                case erhe::texgen::Parameter_kind::color_parameter: {
-                    const glm::vec4 color = std::get<glm::vec4>(incoming);
-                    value.color_value = {color.x, color.y, color.z, color.w};
+                case erhe::texgen::Parameter_kind::float_parameter: {
+                    const float number = std::get<float>(incoming);
+                    if (value.float_value == number) {
+                        return;
+                    }
+                    value.float_value = number;
                     break;
                 }
-                case erhe::texgen::Parameter_kind::enum_parameter: value.enum_index    = static_cast<std::size_t>(std::get<erhe::property::Enum_value>(incoming).value); break;
-                case erhe::texgen::Parameter_kind::bool_parameter: value.bool_value    = std::get<bool>(incoming); break;
-                case erhe::texgen::Parameter_kind::size_parameter: value.size_exponent = std::get<int>(incoming); break;
+                case erhe::texgen::Parameter_kind::color_parameter: {
+                    const glm::vec4 color = std::get<glm::vec4>(incoming);
+                    const std::array<float, 4> color_value{color.x, color.y, color.z, color.w};
+                    if (value.color_value == color_value) {
+                        return;
+                    }
+                    value.color_value = color_value;
+                    break;
+                }
+                case erhe::texgen::Parameter_kind::enum_parameter: {
+                    const std::size_t enum_index = static_cast<std::size_t>(std::get<erhe::property::Enum_value>(incoming).value);
+                    if (value.enum_index == enum_index) {
+                        return;
+                    }
+                    value.enum_index = enum_index;
+                    break;
+                }
+                case erhe::texgen::Parameter_kind::bool_parameter: {
+                    const bool flag = std::get<bool>(incoming);
+                    if (value.bool_value == flag) {
+                        return;
+                    }
+                    value.bool_value = flag;
+                    break;
+                }
+                case erhe::texgen::Parameter_kind::size_parameter: {
+                    const int size_exponent = std::get<int>(incoming);
+                    if (value.size_exponent == size_exponent) {
+                        return;
+                    }
+                    value.size_exponent = size_exponent;
+                    break;
+                }
                 default: return;
             }
-            node.mark_dirty();
+            node.mark_dirty_by_property_write();
         }
     };
 }
@@ -194,8 +228,12 @@ void register_texture_graph_properties()
                         },
                         .set = [](erhe::property::Dependency_object& object, const erhe::property::Property_value& value) {
                             Texture_descriptor_node& node = static_cast<Texture_descriptor_node&>(object);
-                            node.set_seed(std::get<float>(value));
-                            node.mark_dirty();
+                            const float seed = std::get<float>(value);
+                            if (node.get_seed() == seed) {
+                                return;
+                            }
+                            node.set_seed(seed);
+                            node.mark_dirty_by_property_write();
                         }
                     }
                 }

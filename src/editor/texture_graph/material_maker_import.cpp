@@ -2677,6 +2677,36 @@ private:
         return options;
     }
 
+    // The value of a formula read once, as gen_base.gd calculate_float_parameter() reads one: the named values of the
+    // enclosing graphs substituted, then evaluated. Nullopt with the reason for any other name ($rnd, $seed, a group parameter).
+    [[nodiscard]] auto evaluate_constant_formula(const Mm_node& node, const std::string& text, std::string& out_error) const -> std::optional<double>
+    {
+        const Material_maker_flat_node& flat_node = m_flat.nodes[static_cast<std::size_t>(&node - m_mm_nodes.data())];
+        const Material_maker_variable_text variable = [&](const std::string& name, std::string& out_name_error) -> std::optional<std::string> {
+            const Formula_name resolved = resolve_formula_name(flat_node, name);
+            if (resolved.kind == Formula_name_kind::value) {
+                return material_maker_formula_number(resolved.value);
+            }
+            out_name_error = (resolved.kind == Formula_name_kind::group_parameter)
+                ? fmt::format("it reads the group parameter '{}', whose value differs per group node", resolved.group_name)
+                : fmt::format("it reads ${}, which names no value of the enclosing graph", name);
+            return std::nullopt;
+        };
+        std::string error;
+        const std::string translated = translate_material_maker_formula(text, variable, error);
+        if (translated.empty()) {
+            out_error = error;
+            return std::nullopt;
+        }
+        const std::unique_ptr<erhe::property::Expression> expression = erhe::property::Expression::compile(translated, erhe::property::Property_type::floating, error);
+        const std::optional<erhe::property::Property_value> value = expression ? expression->evaluate(nullptr) : std::nullopt;
+        if (!value.has_value() || !std::holds_alternative<float>(value.value()) || !std::isfinite(std::get<float>(value.value()))) {
+            out_error = fmt::format("its translation '{}' does not evaluate", translated);
+            return std::nullopt;
+        }
+        return static_cast<double>(std::get<float>(value.value()));
+    }
+
     // iterate_buffer as an iteration zone, as mmg_convert.py convert_iterate().
     void convert_iterate(Mm_node& node)
     {
@@ -2693,7 +2723,19 @@ private:
         // Unsigned: read_zone() of texture_iterate_node.cpp takes only an unsigned zone.
         const std::size_t zone = 1 + static_cast<std::size_t>(std::count_if(m_out_nodes.begin(), m_out_nodes.end(), [](const Out_node& out) { return out.type == "iterate_begin"; }));
         const nlohmann::json options = target_options(parameters, Mipmap_default::off, notes);
-        const int iterations = clamped_int(as_number(parameters.value("iterations", nlohmann::json(5))).value_or(5.0), -1000000, 1000000);
+        const nlohmann::json iterations_value = parameters.value("iterations", nlohmann::json(5));
+        double iterations_number = as_number(iterations_value).value_or(5.0);
+        if (is_formula(iterations_value)) {
+            std::string error;
+            const std::optional<double> evaluated = evaluate_constant_formula(node, iterations_value.get<std::string>(), error);
+            if (evaluated.has_value()) {
+                iterations_number = evaluated.value();
+                notes.add(fmt::format("iterations takes the value {} of its expression {}", iterations_number, format_value(iterations_value)));
+            } else {
+                notes.drop_expression("iterations", iterations_value.get<std::string>(), error);
+            }
+        }
+        const int iterations = clamped_int(iterations_number, -1000000, 1000000);
         if ((iterations < 1) || (iterations > 50)) {
             notes.add(fmt::format("iterations {} is outside erhe's 1 - 50; erhe runs the nearest count", iterations));
         }
@@ -3302,6 +3344,11 @@ private:
             for (std::string& text : texts) {
                 for (const auto& [parameter, formula] : replacements) {
                     std::string replaced = replace_material_maker_variable(text, parameter, "(" + formula + ")");
+                    // Formulas reading each other may double the text per pass; stop at the descriptor's GLSL limit.
+                    if (replaced.size() > embedded_descriptor_max_glsl_bytes) {
+                        out_error = fmt::format("the formulas substituted into the GLSL exceed {} bytes", embedded_descriptor_max_glsl_bytes);
+                        return std::nullopt;
+                    }
                     if (replaced != text) {
                         text    = std::move(replaced);
                         changed = true;

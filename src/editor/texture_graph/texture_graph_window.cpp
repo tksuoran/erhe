@@ -711,6 +711,7 @@ auto Texture_graph_window::paste_nodes(const nlohmann::json& clipboard, const Im
     if (!pasted.empty()) {
         graph_texture->set_embedded_descriptors(std::move(embedded));
         graph_texture->set_embedded_groups(std::move(groups));
+        keep_owner_tables(*graph_texture);
     }
     // The pasted iteration zones pair among the pasted nodes, by the zone ids the clipboard carries.
     std::vector<std::shared_ptr<Texture_graph_node>> pasted_nodes;
@@ -1024,6 +1025,7 @@ auto Texture_graph_window::ungroup_node(const std::size_t node_id, std::vector<s
     }
     graph_texture->set_embedded_descriptors(std::move(embedded));
     graph_texture->set_embedded_groups(std::move(groups));
+    keep_owner_tables(*graph_texture);
 
     for (std::size_t i = 0, end = new_nodes.size(); i < end; ++i) {
         set_node_position(*new_nodes[i], ImVec2{anchor.x + (positions[i].x - center.x), anchor.y + (positions[i].y - center.y)});
@@ -1840,6 +1842,17 @@ auto Texture_graph_window::save_embedded_group_asset() -> std::string
         m_group_status = "Save refused: the Graph Texture owning the embedded group is gone";
         return "the Graph Texture owning the embedded group is gone";
     }
+    // The document edits the entry it opened; one another Save replaced (or a rebuild dropped) has no instances to reload.
+    if (owner->get_embedded_groups().find(document.embedded->name) != document.embedded) {
+        const std::string refusal = fmt::format(
+            "embedded group '{}' is no longer in the table of '{}' (another Save replaced it, or no node uses it); "
+            "reopen it from its group node, or Save As... to a file",
+            document.embedded->name, owner->get_name()
+        );
+        m_group_status = fmt::format("Save refused: {}", refusal);
+        log_graph_editor->warn("Texture group asset: {}", m_group_status);
+        return refusal;
+    }
     std::string error;
     nlohmann::json asset = write_texture_group_document(document, error);
     if (!error.empty()) {
@@ -1989,6 +2002,17 @@ auto Texture_graph_window::open_embedded_group_asset(const std::shared_ptr<Graph
 auto Texture_graph_window::get_group_document_owner() const -> std::shared_ptr<Graph_texture>
 {
     return m_group_document ? m_group_document->owner.lock() : std::shared_ptr<Graph_texture>{};
+}
+
+void Texture_graph_window::keep_owner_tables(const Graph_texture& graph_texture)
+{
+    if (!m_group_document || (m_group_document->graph.get() != &graph_texture)) {
+        return;
+    }
+    const std::shared_ptr<Graph_texture> owner = m_group_document->owner.lock();
+    if (owner) {
+        share_owner_tables(*m_group_document, *owner);
+    }
 }
 
 void Texture_graph_window::reload_group_instances(Graph_texture& graph_texture, const nlohmann::json& root, const std::string& asset_key)

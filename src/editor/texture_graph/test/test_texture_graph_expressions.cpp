@@ -9,6 +9,7 @@
 #include <gtest/gtest.h>
 #include <nlohmann/json.hpp>
 
+#include <array>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -74,7 +75,128 @@ const Property<float> inner_scale_y = Property<float>::register_property(
     }
 );
 
+auto seeded_type() -> Owner_type { static const Owner_type id = erhe::property::allocate_owner_type(erhe::property::root_owner_type, "test_seeded"); return id; }
+
+constexpr std::size_t seeded_parameter_count = 10;
+
+enum class Bridge_dirty : int
+{
+    by_property_write, // Texture_descriptor_node's bridges: a changed value only, the property system notifies its readers
+    funnel_always      // the bridge before: every write ran Graph_editor_node::mark_dirty(), re-evaluating every reader of the node
+};
+
+// A seeded descriptor node: bridged parameters and seed, counting each bridge write (one per evaluation).
+class Test_seeded : public Dependency_object
+{
+public:
+    auto get_property_owner_type() const -> Owner_type override { return seeded_type(); }
+    void funnel() const
+    {
+        if (has_dependents()) {
+            invalidate_dependents();
+        }
+    }
+    // False when the write changes nothing and marks nothing.
+    [[nodiscard]] auto store(float& storage, const float value) const -> bool
+    {
+        if ((how == Bridge_dirty::by_property_write) && (storage == value)) {
+            return false;
+        }
+        storage = value;
+        if (how == Bridge_dirty::funnel_always) {
+            funnel();
+        }
+        return true;
+    }
+    Bridge_dirty                                  how{Bridge_dirty::by_property_write};
+    float                                         seed{0.0f};
+    std::array<float, seeded_parameter_count>     values{};
+    std::array<int, seeded_parameter_count>       evaluations{};
+};
+
+const Property<float> seeded_seed = Property<float>::register_property(
+    "seed", seeded_type(),
+    erhe::property::Property_metadata{
+        .bridge = erhe::property::Property_bridge{
+            .get = [](const Dependency_object& o) -> erhe::property::Property_value { return static_cast<const Test_seeded&>(o).seed; },
+            .set = [](Dependency_object& o, const erhe::property::Property_value& v) {
+                Test_seeded& node = static_cast<Test_seeded&>(o);
+                static_cast<void>(node.store(node.seed, std::get<float>(v)));
+            }
+        }
+    }
+);
+
+auto register_seeded_parameter(const std::size_t index) -> Property<float>
+{
+    static const char* const c_names[seeded_parameter_count] = {"p0", "p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8", "p9"};
+    return Property<float>::register_property(
+        c_names[index], seeded_type(),
+        erhe::property::Property_metadata{
+            .bridge = erhe::property::Property_bridge{
+                .get = [index](const Dependency_object& o) -> erhe::property::Property_value { return static_cast<const Test_seeded&>(o).values[index]; },
+                .set = [index](Dependency_object& o, const erhe::property::Property_value& v) {
+                    Test_seeded& node = static_cast<Test_seeded&>(o);
+                    ++node.evaluations[index];
+                    static_cast<void>(node.store(node.values[index], std::get<float>(v)));
+                }
+            }
+        }
+    );
+}
+
+auto seeded_parameters() -> const std::vector<Property<float>>&
+{
+    static const std::vector<Property<float>> s_parameters = [] {
+        std::vector<Property<float>> parameters;
+        for (std::size_t i = 0; i < seeded_parameter_count; ++i) {
+            parameters.push_back(register_seeded_parameter(i));
+        }
+        return parameters;
+    }();
+    return s_parameters;
+}
+
+// Installs "{seed} * (i + 1)" on the first count parameters and returns the total evaluations of one seed edit.
+auto evaluations_of_one_seed_edit(Test_seeded& node, const std::size_t count, const float seed) -> int
+{
+    for (std::size_t i = 0; i < count; ++i) {
+        EXPECT_TRUE(node.set_expression(seeded_parameters()[i].get(), "{seed} * " + std::to_string(i + 1)));
+    }
+    node.evaluations.fill(0);
+    node.set_value(seeded_seed, seed);
+    int total = 0;
+    for (std::size_t i = 0; i < count; ++i) {
+        EXPECT_FLOAT_EQ(node.values[i], seed * static_cast<float>(i + 1));
+        total += node.evaluations[i];
+    }
+    return total;
+}
+
 } // anonymous namespace
+
+TEST(Texture_graph_expressions, seed_edit_evaluates_each_reader_once)
+{
+    Test_seeded node;
+    EXPECT_EQ(evaluations_of_one_seed_edit(node, seeded_parameter_count, 0.25f), static_cast<int>(seeded_parameter_count));
+    for (std::size_t i = 0; i < seeded_parameter_count; ++i) {
+        EXPECT_EQ(node.evaluations[i], 1) << "p" << i;
+    }
+
+    // A storage write outside set_value (a canvas widget) announces itself through the all-properties funnel: once each.
+    node.evaluations.fill(0);
+    node.seed = 0.5f;
+    node.funnel();
+    for (std::size_t i = 0; i < seeded_parameter_count; ++i) {
+        EXPECT_EQ(node.evaluations[i], 1) << "p" << i;
+        EXPECT_FLOAT_EQ(node.values[i], 0.5f * static_cast<float>(i + 1));
+    }
+
+    // The count sees the fault: the old bridge re-evaluates every other reader at each write, nested (k = 6: 1956).
+    Test_seeded funnel_node;
+    funnel_node.how = Bridge_dirty::funnel_always;
+    EXPECT_GT(evaluations_of_one_seed_edit(funnel_node, 6, 0.75f), 1000);
+}
 
 TEST(Texture_graph_expressions, group_parameter_reference_follows_edits_and_reloads)
 {

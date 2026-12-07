@@ -1129,7 +1129,8 @@ void Texture_group_node::read_parameters(const nlohmann::json& in)
         }
         set_parameter_value(parameter, value);
     }
-    Texture_graph_node::mark_dirty();
+    Texture_graph_node::on_dirty();
+    invalidate_expression_readers();
 }
 
 auto Texture_group_node::refuse_parameters(const nlohmann::json& in) const -> std::string
@@ -1188,16 +1189,16 @@ void Texture_group_node::write_parameters(nlohmann::json& out) const
     }
 }
 
-void Texture_group_node::mark_dirty()
+void Texture_group_node::on_dirty()
 {
     // Any change from outside the subgraph may change what enters it.
     m_inputs_dirty = true;
-    Texture_graph_node::mark_dirty();
+    Texture_graph_node::on_dirty();
 }
 
 void Texture_group_node::on_inner_change()
 {
-    Texture_graph_node::mark_dirty();
+    Texture_graph_node::on_dirty();
 }
 
 void Texture_group_node::evaluate(Texture_graph&)

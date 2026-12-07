@@ -1555,7 +1555,16 @@ open group asset file is edited with that file.
   not: the document's own edits are undoable, and saving the asset again
   after undoing them restores the instances. Undo records keep resolving,
   since the nodes are updated in place and the replaced entries stay
-  valid.
+  valid; so an undo that brings back a node deleted before the save brings
+  it back with the old asset.
+- A save whose opened entry is no longer in the owner's table is refused
+  with a message to reopen the asset: another document's save replaced it
+  (one of the same entry, or of an entry it nests), or a rebuild of the
+  table dropped it as unused. Its instances, if any, hold the newer
+  entry, so the save would reload none.
+- A paste or Ungroup inside the document rebuilds its graph's tables from
+  its live nodes and then takes the owner's entries again
+  (`share_owner_tables()`), so the palette keeps offering them.
 - `Save As...` (`save_as`) writes the asset as a group file, with the
   entries and descriptors it uses as its own `groups` and `descriptors`; the
   document is that file's from then on.
@@ -1618,8 +1627,10 @@ size parameters and the seed of a registered node type are dependency
 properties bridged onto the node's `Parameter_value`
 (`texture_graph_properties.cpp`), so `set_expression` on one writes each
 evaluated value into the node through the bridge, which marks the node
-dirty; a change of a value it references re-evaluates it through the
-property system's dependent lists, at the change. Material Maker's
+dirty when the value changed (`mark_dirty_by_property_write()`); a change
+of a value it references re-evaluates it through the property system's
+dependent lists, at the change, so one edit of `{seed}` evaluates each
+expression reading it once. Material Maker's
 formulas drive floats; the other kinds take expressions as any property
 does (a color one formula or four, an enum result within its table). The
 parameters of an embedded descriptor, and gradient, curve and point-list
@@ -1706,7 +1717,9 @@ Texture, through their enclosing groups.
   whose last render composed a program reading `$time`
   (`Shader_code::reads_time()`, noted by `render_dag()`, the material
   output and the iteration loop; `Texture_graph_node::reads_time()`) dirty,
-  in the groups' subgraphs too; the nodes downstream follow through the
+  in the groups' subgraphs too; an iteration zone whose init read `$time`
+  notes it at every render of a run that spans frames, since only the
+  run's first render composes the init; the nodes downstream follow through the
   evaluation. A graph whose programs do not read `$time` renders nothing
   on the change.
 - Saving. The graph JSON holds `time` when it is not 0
@@ -1828,7 +1841,12 @@ state, and library groups arrive through
     17 per float parameter of the model, `replace_rndi()`'s offset outside
     `sin()`) and become `rnd(a, b, {seed} + <offset>)` / `rndi(...)` with
     the offset written as the double of its float value, so the value is
-    Material Maker's bit for bit (`doc/erhe/property.md` "Expression").
+    Material Maker's bit for bit (`doc/erhe/property.md` "Expression"); a
+    negative `replace_rndi()` offset (`$seed+-<number>`) is taken exactly
+    too. A known difference: a node mapped through a type map row counts
+    its float parameters in the erhe descriptor's order, so where that
+    order differs from the Material Maker model's, `rnd_offset` and with
+    it the value differ from Material Maker's.
   - Functions map onto erhe's: `fract` -> `frac`, `mix` / `lerp` ->
     `lerp`, `radians` / `deg_to_rad` -> `rad`, `degrees` / `rad_to_deg` ->
     `deg`, `log` -> `ln`, `atan(y, x)` -> `atan2`, `mod` / `fposmod` ->
@@ -1837,8 +1855,10 @@ state, and library groups arrive through
     atan atan2 ceil cos cosh exp floor pow sin sinh sqrt tan tanh min max
     clamp step smoothstep sign round` as they are; `PI` -> `pi`, `TAU` ->
     `2 * pi`. Comparisons, `&&`, `||`, `!` and `?:` become `lt le gt ge eq
-    ne and or not select`; two integer literals divide as integers, as in
-    GLSL.
+    ne and or not select`. A subexpression of integer literals under `+ -
+    * / %` and unary `-` or `+` is an int in GLSL: its division is written
+    as the int quotient, truncated toward zero (`-1/2` is 0, `2*3/4` and
+    `(1+1)/2` are 1).
   - A formula with `$uv` or `$time` varies per pixel or per frame and
     stays GLSL: the node becomes an embedded descriptor `mm_expr_<hash>`
     of its model (`make_shader_model_json()` of a registered descriptor)
@@ -1850,7 +1870,10 @@ state, and library groups arrive through
     parameter `<name>` of the descriptor, a target of the kept group's
     linked parameter or holding the value. An inline shader takes every
     formula into its GLSL this way, since an embedded descriptor's
-    parameters take no expression.
+    parameters take no expression. Formulas reading each other substitute
+    until none is left; a text growing past
+    `embedded_descriptor_max_glsl_bytes` on the way is refused and its
+    formulas are reported as not translated.
   - A formula on a kept group node's parameter takes its value when it
     reads only numbers; a formula on a parameter of a library group, of a
     value-mapped parameter, of an `erhe::sdf` node, of a group
@@ -1872,7 +1895,11 @@ state, and library groups arrive through
   `malformed`.
 - `switch` becomes one erhe switch per output, typed by its producers, all
   sharing one `source`. `iterate_buffer` becomes an iteration zone
-  (`iterate_begin` / `iterate_end`).
+  (`iterate_begin` / `iterate_end`). A formula as its `iterations` takes
+  its value at import, as `gen_base.gd` `calculate_float_parameter()`
+  reads it once: the enclosing graphs' named values substituted, then
+  evaluated; one reading anything else (`$rnd`, `$seed`, a kept group's
+  parameter) is not translated and the zone runs 5.
 - `texture_graph_import_material_maker {path, scene_name, name,
   attribution}` (MCP) and the Texture Graph window's "Import Material Maker
   Graph..." toolbar button import a `.ptex` into a new Graph Texture as one

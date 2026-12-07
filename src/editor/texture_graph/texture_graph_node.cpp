@@ -250,9 +250,9 @@ void Texture_graph_node::make_output_pin(const std::size_t key, const std::strin
     base_make_output_pin(key, name);
 }
 
-void Texture_graph_node::mark_dirty()
+void Texture_graph_node::on_dirty()
 {
-    Graph_editor_node::mark_dirty();
+    Graph_editor_node::on_dirty();
     m_preview_needs_render = true;
     m_program_wait         = false;
     if (m_enclosing_group != nullptr) {

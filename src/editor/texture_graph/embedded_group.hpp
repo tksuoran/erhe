@@ -78,6 +78,7 @@ public:
 
 // The table with before replaced by after; every entry nesting before, directly or through others, takes the new
 // names in its asset and is renamed by make_embedded_group_name(). out_replacements lists each replaced entry.
+// Refused when the table no longer holds before (another save replaced it, or a rebuild dropped it as unused).
 [[nodiscard]] auto replace_embedded_group(
     const Embedded_group_table&                  table,
     const std::shared_ptr<const Embedded_group>& before,

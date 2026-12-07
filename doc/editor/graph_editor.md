@@ -245,7 +245,13 @@ Design notes:
   -> color table), `commit_parameter_operation(...)` (build + push the concrete
   parameter undo op), and `after_node_content(...)` (optional extra content after
   the node's widgets - the texture graph draws its preview thumbnail here).
-  `mark_dirty()` is virtual so the texture node can additionally invalidate its
+  `mark_dirty()` marks the node dirty after a write of its storage outside a
+  property write (a canvas widget, `read_parameters()`) and re-evaluates every
+  expression reading any property of the node, since no single property is
+  named; a property bridge or `after_set` (`mark_node_dirty`) calls
+  `mark_dirty_by_property_write()` instead, only when the stored value changed,
+  since the property system re-evaluates that property's readers itself. Both
+  end in the virtual `on_dirty()`, where the texture node also invalidates its
   preview cache. The concrete `Geometry_graph_node` / `Texture_graph_node` add
   payload storage, input pulling, `evaluate()`, the owning-asset back-link, and
   these hooks - so the ~34 concrete node classes derive from them unchanged.

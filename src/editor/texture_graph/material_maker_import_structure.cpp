@@ -138,6 +138,13 @@ constexpr std::size_t c_no_level = std::numeric_limits<std::size_t>::max();
     return identifier ? name : std::string{};
 }
 
+// The kept graph being converted (its interface is its group node's parameters), or any other graph level.
+enum class Level_role : unsigned int
+{
+    converted_group,
+    other
+};
+
 enum class Level_node_kind : unsigned int
 {
     real,       // becomes a flat node
@@ -223,7 +230,8 @@ private:
             }
         }
         // The kept graph being converted takes its values as resolved in its enclosing graph.
-        const bool converted_group = (level_index == 0) && (m_options.group != nullptr);
+        const bool       converted_group = (level_index == 0) && (m_options.group != nullptr);
+        const Level_role role            = converted_group ? Level_role::converted_group : Level_role::other;
         nlohmann::json graph_parameters = converted_group ? m_options.group->parameters : graph.value("parameters", nlohmann::json{});
         if (!graph_parameters.is_object()) {
             graph_parameters = nlohmann::json::object();
@@ -239,7 +247,7 @@ private:
         for (const auto& [key, value] : widget_values.items()) {
             m_levels[level_index].named_values.emplace(key, value);
         }
-        read_linked_controls(level_index, nodes, graph_parameters, converted_group);
+        read_linked_controls(level_index, nodes, graph_parameters, role);
         std::shared_ptr<Material_maker_name_scope> scope = std::make_shared<Material_maker_name_scope>();
         scope->named_values    = m_levels[level_index].named_values;
         scope->parent          = (m_levels[level_index].parent != c_no_level) ? m_levels[m_levels[level_index].parent].scope : nullptr;
@@ -317,14 +325,14 @@ private:
 
     // gen_remote.gd set_parameter(): a linked_control writes its value to each linked widget when the graph loads.
     // The converted kept graph's own interface is its group node's parameters instead.
-    void read_linked_controls(const std::size_t level_index, const nlohmann::json& nodes, const nlohmann::json& graph_parameters, const bool converted_group)
+    void read_linked_controls(const std::size_t level_index, const nlohmann::json& nodes, const nlohmann::json& graph_parameters, const Level_role role)
     {
         for (const nlohmann::json& node : nodes) {
             if (!node.is_object() || !node.contains("widgets") || !node["widgets"].is_array()) {
                 continue;
             }
             const bool interface = (material_maker_string(node, "name", "") == "gen_parameters");
-            if (interface && converted_group) {
+            if (interface && (role == Level_role::converted_group)) {
                 continue;
             }
             const nlohmann::json remote_values = node.value("parameters", nlohmann::json::object());

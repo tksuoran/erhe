@@ -289,7 +289,7 @@ TEST(Embedded_group, replace_renames_the_entries_that_nest_the_edited_one)
     EXPECT_EQ(outer->groups[0], inner);
 }
 
-TEST(Embedded_group, replace_of_an_entry_the_table_dropped_adds_its_replacement)
+TEST(Embedded_group, replace_of_an_entry_the_table_no_longer_holds_is_refused)
 {
     Embedded_descriptor_table descriptors;
     const Embedded_group_table table = edit_table(descriptors);
@@ -300,11 +300,18 @@ TEST(Embedded_group, replace_of_an_entry_the_table_dropped_adds_its_replacement)
     ASSERT_EQ(make_embedded_group_entry(table, asset_of("perlin"), descriptors, edited), "");
     Embedded_group_table                    replaced;
     std::vector<Embedded_group_replacement> replacements;
-    ASSERT_EQ(replace_embedded_group(table, dropped, edited, descriptors, replaced, replacements), "");
-    EXPECT_EQ(replaced.get_entries().size(), 4u);
-    EXPECT_EQ(replaced.find(edited->name), edited);
-    ASSERT_EQ(replacements.size(), 1u);
-    EXPECT_EQ(replacements[0].before, dropped);
+    EXPECT_NE(replace_embedded_group(table, dropped, edited, descriptors, replaced, replacements).find("no longer in the graph's table"), std::string::npos);
+    EXPECT_TRUE(replacements.empty());
+
+    // A second save from a stale document: the first replaced inner_b (and renamed outer_a, which nests it).
+    const std::shared_ptr<const Embedded_group> inner = table.find("inner_b");
+    const std::shared_ptr<const Embedded_group> outer = table.find("outer_a");
+    ASSERT_EQ(replace_embedded_group(table, inner, edited, descriptors, replaced, replacements), "");
+    const Embedded_group_table after_first = replaced;
+    std::shared_ptr<const Embedded_group> outer_edit;
+    ASSERT_EQ(make_embedded_group_entry(after_first, asset_of("uniform"), descriptors, outer_edit), "");
+    EXPECT_NE(replace_embedded_group(after_first, outer, outer_edit, descriptors, replaced, replacements), "");
+    EXPECT_NE(replace_embedded_group(after_first, inner, outer_edit, descriptors, replaced, replacements), "");
 }
 
 // The Graph Texture's time in the graph JSON (doc/editor/texture_graph.md "Graph time").

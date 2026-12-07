@@ -297,9 +297,9 @@ void Texture_iterate_end_node::on_removed_from_graph()
     mark_dirty(); // also ends a run in progress
 }
 
-void Texture_iterate_end_node::mark_dirty()
+void Texture_iterate_end_node::on_dirty()
 {
-    Texture_graph_node::mark_dirty();
+    Texture_graph_node::on_dirty();
     m_run_active = false;
 }
 
@@ -600,6 +600,10 @@ void Texture_iterate_end_node::render_run(App_context& context, Texture_renderer
         texels     = square_texels(size);
         m_run_next = 1;
         ++m_runs_started;
+        // Each render request cleared the flag; until here this render noted only the init's read.
+        m_run_init_reads_time = reads_time();
+    } else if (m_run_init_reads_time) {
+        note_time_read();
     }
 
     const Texture_input       loop     = typed_input_from_links(c_loop_input);

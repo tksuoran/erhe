@@ -379,8 +379,12 @@ const erhe::property::Property<erhe::geometry::operation::Lattice_interpolation>
                 },
                 .set = [](erhe::property::Dependency_object& object, const erhe::property::Property_value& value) {
                     Lattice_node& node = static_cast<Lattice_node&>(object);
-                    node.m_interpolation = std::get<erhe::property::Enum_value>(value).value;
-                    node.mark_dirty();
+                    const int interpolation = std::get<erhe::property::Enum_value>(value).value;
+                    if (node.m_interpolation == interpolation) {
+                        return;
+                    }
+                    node.m_interpolation = interpolation;
+                    node.mark_dirty_by_property_write();
                 }
             }
         }

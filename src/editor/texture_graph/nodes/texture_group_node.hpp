@@ -219,7 +219,6 @@ public:
     void render_products      (App_context& context, Texture_renderer& renderer) override;
     void write_parameters     (nlohmann::json& out) const override;
     void read_parameters      (const nlohmann::json& in) override;
-    void mark_dirty           () override;
     void on_inner_change      () override;
     void on_removed_from_graph() override;
     void set_item_host        (erhe::Item_host* item_host) override;
@@ -266,6 +265,9 @@ public:
     [[nodiscard]] auto get_library_entry() const -> const Texture_group_library_entry*;
     // The table entry of an embedded group, null for a library or path group.
     [[nodiscard]] auto get_embedded_group() const -> const std::shared_ptr<const Embedded_group>&;
+
+protected:
+    void on_dirty() override;
 
 private:
     void load_path         (const nlohmann::json& saved_interface);

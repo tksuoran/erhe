@@ -114,10 +114,7 @@ public:
         return path.empty() ? const_cast<Dependency_object*>(this) : nullptr;
     }
 
-    // The source of a reference `{path/name}` once resolve_expression_object(path)
-    // named this object: by default this object's registered property `name`.
-    // An object whose referable values are no registrations of its class
-    // hands out another object's property. {nullptr, nullptr} = unresolved.
+    // The source a reference `{path/name}` reads once resolve_expression_object(path) named this object (doc/erhe/property.md "Expression").
     [[nodiscard]] virtual auto resolve_expression_source(std::string_view property_name) const -> Expression_source;
 
     // Object references (D28). get_reference_path() is the text form of a

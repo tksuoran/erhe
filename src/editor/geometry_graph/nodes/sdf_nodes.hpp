@@ -46,8 +46,12 @@ template <typename NodeT>
         },
         .set = [member](erhe::property::Dependency_object& object, const erhe::property::Property_value& value) {
             NodeT& node = static_cast<NodeT&>(object);
-            (node.*member).voxel_size = std::get<float>(value);
-            node.mark_dirty();
+            const float voxel_size = std::get<float>(value);
+            if ((node.*member).voxel_size == voxel_size) {
+                return;
+            }
+            (node.*member).voxel_size = voxel_size;
+            node.mark_dirty_by_property_write();
         }
     };
 }

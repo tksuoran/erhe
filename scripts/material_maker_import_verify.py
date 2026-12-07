@@ -97,7 +97,9 @@ ones named by --only-<group>):
   time (set_item_property 'time'): expressions.ptex's material images change
   at time 1.5 and come back byte for byte at 0; ellipse.ptex (groups kept),
   which reads no $time, exports the same images and its material output's bake_serial
-  stays; undo restores the time; a .glb save and load keeps it.
+  stays; undo restores the time; a .glb save and load keeps it. A group
+  holding an iteration zone whose init alone reads $time, with a run that
+  spans frames (zone_time.ptex), re-bakes its material at a time change.
 - inline: a graph with inline shader nodes (inline.ptex: two nodes of one
   shader model, one node of another file; inline_bad.ptex: GLSL that does
   not compile) imports with the node of its own type and the graph owning
@@ -1332,6 +1334,23 @@ def bake_serial(editor, scene, name, node_id):
     return next((n.get("bake_serial") for n in texture_graph_nodes(editor, scene, name) if n["id"] == node_id), None)
 
 
+def run_zone_time(editor, work_dir):
+    """A zone inside a group whose init alone reads $time, in a run spanning frames (2048 squared texels per step), renders again at a time change."""
+    scene = editor.new_scene()
+    reply = editor.import_ptex(scene, fixture("zone_time"), name="ZoneTime")
+    output = reply["material_output_node_id"]
+    images_dir = os.path.join(work_dir, "zone_time")
+    images_0 = target_material_bytes(editor, scene, "ZoneTime", output, images_dir)
+    editor.wait_idle()
+    serial = bake_serial(editor, scene, "ZoneTime", output)
+    set_graph_time(editor, scene, "ZoneTime", 1.5)
+    serial_after = wait_condition(editor, lambda: bake_serial(editor, scene, "ZoneTime", output), lambda value: value != serial, timeout_s=60.0)
+    check("time: a group whose inner zone reads $time in its init renders again", (serial is not None) and (serial_after != serial), f"{serial} -> {serial_after}")
+    images_15 = target_material_bytes(editor, scene, "ZoneTime", output, images_dir)
+    check("time: the images of that group change with time", bool(images_0) and (images_15 != images_0))
+    editor.close(scene)
+
+
 def run_graph_time(editor, work_dir):
     """The Graph Texture's time (doc/editor/texture_graph.md "Graph time"): $time reads it; a graph not reading it does not render again."""
     scene = editor.new_scene()
@@ -2333,6 +2352,7 @@ def main():
             run_expressions(editor, work_dir)
             run_imported_formulas(editor, work_dir)
             run_graph_time(editor, work_dir)
+            run_zone_time(editor, work_dir)
         if "inline" in selected:
             run_inline(editor, work_dir)
         if "sdf" in selected:

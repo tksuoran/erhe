@@ -250,6 +250,8 @@ private:
     void on_group_file_chosen(const Texture_group_file_chosen_message& message);
     void reload_group_instances(Graph_texture& graph_texture, const nlohmann::json& root, const std::string& asset_key);
     [[nodiscard]] auto save_embedded_group_asset() -> std::string;
+    // After a rebuild of graph_texture's tables from its live nodes: the open embedded document's graph takes the owner's entries again.
+    void keep_owner_tables(const Graph_texture& graph_texture);
     // Implements Graph_editor_window_base: expose / configuration items, and opening a group node's asset.
     void node_context_menu_extra_items(std::size_t node_id) override;
 

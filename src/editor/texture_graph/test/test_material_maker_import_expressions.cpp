@@ -79,6 +79,37 @@ TEST(Material_maker_import_expressions, replace_rnd_follows_gen_shader)
     EXPECT_EQ(material_maker_replace_rnd("$rndi(1,6)", 34), "param_rndi(1,6, $seed+34.000000)");
 }
 
+TEST(Material_maker_import_expressions, rndi_negative_offset_is_exact)
+{
+    // replace_rndi() at position 6: sin(6) + 0 = -0.279415, written "$seed+-0.279415".
+    const std::string replaced = material_maker_replace_rnd("1.0 + $rndi(1,6)", 0);
+    EXPECT_EQ(replaced, "1.0 + param_rndi(1,6, $seed+-0.279415)");
+    const Material_maker_variable_text seed = [](const std::string& name, std::string& out_error) -> std::optional<std::string> {
+        if (name == "seed") {
+            return std::string{"{seed}"};
+        }
+        out_error = "unexpected $" + name;
+        return std::nullopt;
+    };
+    std::string error;
+    EXPECT_EQ(
+        translate_material_maker_formula(replaced, seed, error),
+        "1.0 + rndi(1, 6, {seed} + " + material_maker_formula_number(static_cast<double>(-0.279415f)) + ")"
+    ) << error;
+}
+
+TEST(Material_maker_import_expressions, integer_subexpressions_divide_as_glsl_ints)
+{
+    std::string error;
+    EXPECT_EQ(translate_material_maker_formula("-1/2", no_variables(), error), "0") << error;
+    EXPECT_EQ(translate_material_maker_formula("2*3/4", no_variables(), error), "1") << error;
+    EXPECT_EQ(translate_material_maker_formula("(1+1)/2", no_variables(), error), "1") << error;
+    EXPECT_EQ(translate_material_maker_formula("-7/2 + 0.5", no_variables(), error), "(-3) + 0.5") << error;
+    EXPECT_EQ(translate_material_maker_formula("2*3/4.0", no_variables(), error), "2 * 3 / 4.0") << error;
+    EXPECT_TRUE(translate_material_maker_formula("1/(2-2)", no_variables(), error).empty());
+    EXPECT_NE(error.find("division by zero"), std::string::npos) << error;
+}
+
 TEST(Material_maker_import_expressions, function_mapping)
 {
     std::string error;
@@ -264,6 +295,51 @@ TEST(Material_maker_import_expressions, inline_shader_formula_goes_into_glsl)
     EXPECT_FALSE(parameters_of(result.texture_graph, shader).contains("a"));
     EXPECT_TRUE(result.report.is_complete());
     expect_loadable(result.texture_graph, "inline");
+}
+
+TEST(Material_maker_import_expressions, formulas_doubling_in_glsl_are_refused)
+{
+    // a<i> = "$a<i+1>+$a<i+1>": the substitution doubles per parameter, 2^40 copies of a39 unbounded.
+    constexpr int count = 40;
+    nlohmann::json parameters       = nlohmann::json::object();
+    nlohmann::json model_parameters = nlohmann::json::array();
+    for (int i = 0; i < count; ++i) {
+        const std::string name = fmt::format("a{}", i);
+        parameters[name] = (i + 1 < count) ? fmt::format("$a{0}+$a{0}", i + 1) : std::string{"$uv.x"};
+        model_parameters.push_back({{"name", name}, {"type", "float"}, {"default", 1}, {"min", 0}, {"max", 4}, {"step", 0.1}});
+    }
+    const nlohmann::json root = {{"nodes", nlohmann::json::array({
+        {{"name", "s"}, {"type", "shader"}, {"parameters", parameters},
+         {"shader_model", {{"name", "Doubling"}, {"inputs", nlohmann::json::array()},
+                           {"outputs", nlohmann::json::array({{{"f", "$a0"}, {"type", "f"}}})},
+                           {"parameters", model_parameters}}}}
+    })}};
+    const Material_maker_import_result result = import_json(root.dump());
+    EXPECT_EQ(find_type_prefix(result.texture_graph, "mm_expr_"), -1);
+    EXPECT_TRUE(has_dropped(result.report, "s", "a0", "exceed"));
+    EXPECT_FALSE(result.report.is_complete());
+}
+
+TEST(Material_maker_import_expressions, iterations_formula_takes_its_value)
+{
+    // gen_iterate_buffer.gd reads iterations with calculate_float_parameter(): the named values substituted, then evaluated.
+    const Material_maker_import_result result = import_json(R"json({"nodes": [
+        {"name": "remote", "type": "remote", "parameters": {"n": 3},
+         "widgets": [{"name": "n", "label": "N", "type": "named_parameter", "default": 1, "min": 0, "max": 10}]},
+        {"name": "i", "type": "iterate_buffer", "parameters": {"size": 8, "iterations": "$n*2+1"}},
+        {"name": "j", "type": "iterate_buffer", "parameters": {"size": 8, "iterations": "$rnd(1, 4)"}}
+    ]})json");
+    std::vector<int> iterations;
+    for (const nlohmann::json& node : result.texture_graph.at("nodes")) {
+        if (node.at("type") == "iterate_end") {
+            iterations.push_back(node.at("parameters").at("iterations").get<int>());
+        }
+    }
+    ASSERT_EQ(iterations.size(), 2u);
+    EXPECT_EQ(iterations[0], 7);
+    EXPECT_EQ(iterations[1], 5); // untranslated: erhe's default
+    EXPECT_FALSE(has_dropped(result.report, "i", "iterations", ""));
+    EXPECT_TRUE(has_dropped(result.report, "j", "iterations", "rnd"));
 }
 
 TEST(Material_maker_import_expressions, flatten_applies_linked_control_values)

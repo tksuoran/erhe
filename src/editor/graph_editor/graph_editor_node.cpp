@@ -23,13 +23,23 @@ auto Graph_editor_node::is_dirty() const -> bool
 
 void Graph_editor_node::mark_dirty()
 {
+    on_dirty();
+    invalidate_expression_readers();
+}
+
+void Graph_editor_node::mark_dirty_by_property_write()
+{
+    on_dirty();
+}
+
+void Graph_editor_node::on_dirty()
+{
     m_dirty = true;
-    // The storage-change funnel for the node's bridged parameter properties
-    // (canvas widget edits, read_parameters on undo / MCP / graph load):
-    // re-evaluate expressions reading this node, the way
-    // Node::handle_transform_update does for the transform (D22).
-    // Shadow evaluation clones never have dependents, so the worker-thread
-    // path stays one null check.
+}
+
+void Graph_editor_node::invalidate_expression_readers() const
+{
+    // Shadow evaluation clones never have dependents: the worker-thread path is one null check.
     if (has_dependents()) {
         invalidate_dependents();
     }
