@@ -16,7 +16,7 @@
     "sleep_margin": 0,
     "swap_interval": 0,
     "enable_joystick": false,
-    "power_save": false,
+    "power_save": true,
     "unfocused_fps": 30,
     "hidden_fps": 10
 }

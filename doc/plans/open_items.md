@@ -19,7 +19,7 @@ for the user's test. Item 26 waits for the user's ruling. Item 27 waits for
 the user's review. Item 30 waits for the user's test. Items 31 and 32 are
 being built and wait for the user's review of their rulings. Item 33
 is being built and waits for the user's review of its rulings. Item 34
-waits for the user's HDR decisions. Item 37 waits for the user's rulings.
+waits for the user's HDR decisions. Item 37 waits for the user's rulings. Item 39 waits for the user's test.
 
 1. Quest session follow-ups: "Quest session follow-ups" below
    (`doc/agents/quest.md` "Bistro scene data on the device").
@@ -151,9 +151,10 @@ waits for the user's HDR decisions. Item 37 waits for the user's rulings.
     time: built; the `.usda` round trips (a USD build tree) and the user's
     windowed test remain (`doc/plans/material_maker_import_groups.md`
     "State").
-39. Power save as an input of the frame pacer (turns frame pacing
-    enforcement back on): units 1 - 8, being built
-    (`doc/plans/power_save_pacing.md` "Units", "State").
+39. Power save as an input of the frame pacer: built, enforcement on; the
+    user's test on the Radeon 890M machine remains, including the frames
+    over 200 ms seen after focus returned (`doc/plans/power_save_pacing.md`
+    "User test").
 
 ## MoltenVK retirement
 
@@ -665,18 +666,6 @@ Plans: `doc/plans/culling.md`, `doc/plans/occlusion_culling.md`.
   in `acquire_frame_slot` instead of aborting; SIGTERM does not end it
   (2026-12-06, a 2048 x 50 texture graph iteration zone in one command
   buffer). To report to Mesa.
-- Frame pacing on Linux stays at 2 vsyncs per frame after the window was
-  unfocused (user report, 120 Hz display, Radeon 890M, 2026-11-27): the
-  unfocused frame rate cap drops the pacer to N = 2, the measured stage
-  time there (8.8 ms) stays above the 8.33 ms period, and each 31 frame
-  probe of N = 1 ends back at N = 2. The pacer has no CPU or GPU clock
-  ratio on Linux (`get_frame_pacing_status` shows 0), which is what lets it
-  upshift on Metal (`doc/frame_pacing/algorithm.md` item 19).
-  The same session ran at over 200 ms per frame for a time after the
-  window regained focus and recovered by itself; the cause is not found.
-  `frame_pacing_enforce` is false in `config/editor/erhe_graphics.json`
-  until this is diagnosed (user, 2026-11-27); turn it back on with the fix.
-  Plan: `doc/plans/power_save_pacing.md`.
 - Vulkan on Mesa (RADV, Radeon 890M):
   `Fragment_invocation_capture_test.counts_per_pipeline_bind_range` reads
   a quarter of the expected fragment shader invocations (64 for 256, 4 for
