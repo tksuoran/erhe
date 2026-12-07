@@ -262,6 +262,15 @@ Plans: `doc/plans/prepared_assets_design.md` (D8 per-step "Open" notes),
 
 ## Editor defects found in passing
 
+- `Mcp_test.scene_close_and_reset_with_mesh_operations_and_import_in_flight`
+  fails every run on the Linux headless Debug clang tree (2026-12-07):
+  the Debug editor is busy about 10 s on the 4x catmull_clark chain, the
+  queued `import_gltf` and `close_scene` requests expire ("dropped expired
+  'close_scene'"), and `reset_editor_state` times out with scenes left.
+- Two imports of `00061_forest_ground.ptex` (1199 nodes, about 6.6 GB of
+  VRAM each) in one scene exhaust a 12 GB GPU and the editor aborts with
+  `VK_ERROR_OUT_OF_DEVICE_MEMORY` instead of refusing the import or the
+  bakes (2026-12-07, Material Maker groups final pass).
 - `Mcp_test.get_async_status_reports_background_work` failed once in a
   full `ctest -L "gpu|editor"` run on `build_xcode_vulkan` with
   KosmicKrisp (2026-12-07, mango merge): `background_idle` stayed false for
