@@ -22,6 +22,10 @@ ones named by --only-<group>):
   get_scene_textures). Undo takes the Graph Texture, the Material and the
   bakes out of the content library; redo brings all back with the slots
   bound to the same bakes, and a size edit of the node re-bakes into them.
+  Deleting the Graph Texture (delete_nodes) takes its bakes out of the
+  content library; undo brings them back as its children (by texture id);
+  after a compression (no undo entry) redo takes the bakes and the
+  compressed copies out again, and undo brings all back under it.
   A graph without a material node (conversions.ptex) creates none and the
   report notes it; with two material nodes (left_out.ptex) the first drives
   the Material and the other gets a note. material "none" replies with
@@ -327,6 +331,8 @@ def run_material(editor):
     )
     check("redo: a size edit re-bakes into the slots", all(width == 512 for width in resized.values()), json.dumps(resized))
 
+    run_material_delete(editor, scene)
+
     materials_before = material_names(editor, scene)
     reply = editor.import_ptex(scene, fixture("conversions"), name="NoMaterialNode", material="create")
     notes = [note["text"] for note in reply["report"]["notes"]]
@@ -340,6 +346,56 @@ def run_material(editor):
     check("material create with two material nodes: the second is noted",
           any((node == "Unlit") and ("first material node drives it" in text) for node, text in notes), str(notes))
     editor.close(scene)
+
+
+def bake_ids_of(editor, scene, graph_texture_id):
+    """The ids of the textures whose parent prim is the Graph Texture."""
+    return sorted(t["id"] for t in scene_textures(editor, scene).values() if t.get("parent_id") == graph_texture_id)
+
+
+def run_material_delete(editor, scene):
+    """Deleting the Graph Texture (delete_nodes: Selection::make_delete_operation) takes its bakes along."""
+    graph_texture_id = editor.graph_textures(scene)["Bound"]["id"]
+    bake_ids = bake_ids_of(editor, scene, graph_texture_id)
+    slot_ids = sorted({texture_id for texture_id, _ in slot_textures(editor, scene, "Bound").values()})
+    print(f"  Graph Texture {graph_texture_id}, bake ids {bake_ids}, slot texture ids {slot_ids}", flush=True)
+    check("delete: the slots sample children of the Graph Texture", bool(bake_ids) and set(slot_ids) <= set(bake_ids),
+          f"bakes {bake_ids}, slots {slot_ids}")
+
+    editor.call("delete_nodes", {"scene_name": scene, "ids": [graph_texture_id]})
+    editor.wait_idle()
+    listed_ids = {t["id"] for t in scene_textures(editor, scene).values()}
+    check("delete: the Graph Texture left the content library", "Bound" not in editor.graph_textures(scene))
+    check("delete: its bakes left the content library", not (listed_ids & set(bake_ids)), str(sorted(listed_ids & set(bake_ids))))
+    check("delete: the Material stays", "Bound" in material_names(editor, scene))
+
+    editor.call("undo")
+    editor.wait_idle()
+    graph_textures = editor.graph_textures(scene)
+    check("delete undo: the Graph Texture is back", graph_textures.get("Bound", {}).get("id") == graph_texture_id, json.dumps(graph_textures.get("Bound")))
+    restored = bake_ids_of(editor, scene, graph_texture_id)
+    check("delete undo: the bakes are back as its children", restored == bake_ids, f"restored {restored}, before {bake_ids}")
+
+    # A compression is no operation: its copies attach after the delete was recorded, and the redo still takes them along.
+    undo_before = editor.undo_count()
+    editor.call("compress_graph_texture", {"graph_texture": "Bound", "scene_name": scene})
+    children = wait_condition(
+        editor,
+        lambda: bake_ids_of(editor, scene, graph_texture_id),
+        lambda ids: bool(set(ids) - set(bake_ids))
+    )
+    check("delete undo, compress: the compressed copies are children of the Graph Texture",
+          bool(set(children) - set(bake_ids)) and (editor.undo_count() == undo_before), f"children {children}")
+
+    editor.call("redo")
+    editor.wait_idle()
+    listed_ids = {t["id"] for t in scene_textures(editor, scene).values()}
+    check("delete redo: the Graph Texture and all its children left again",
+          ("Bound" not in editor.graph_textures(scene)) and not (listed_ids & set(children)), str(sorted(listed_ids & set(children))))
+    editor.call("undo")
+    editor.wait_idle()
+    restored = bake_ids_of(editor, scene, graph_texture_id)
+    check("delete undo again: all its children are back under it", restored == children, f"restored {restored}, before {children}")
 
 
 def normalized_graph(graph):

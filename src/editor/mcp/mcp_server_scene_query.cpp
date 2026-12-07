@@ -3176,12 +3176,15 @@ auto Mcp_server::query_scene_textures(const json& args) -> std::string
     json textures = json::array();
     const auto& tex_list = library->get_all<erhe::graphics::Texture>();
     for (const auto& tex : tex_list) {
+        const std::shared_ptr<erhe::Hierarchy> parent = tex->get_parent().lock();
         textures.push_back({
-            {"name",   tex->get_name()},
-            {"id",     tex->get_id()},
-            {"width",  tex->get_width()},
-            {"height", tex->get_height()},
-            {"format", erhe::dataformat::c_str(tex->get_pixelformat())}
+            {"name",      tex->get_name()},
+            {"id",        tex->get_id()},
+            {"width",     tex->get_width()},
+            {"height",    tex->get_height()},
+            {"format",    erhe::dataformat::c_str(tex->get_pixelformat())},
+            {"parent",    parent ? json(parent->get_name()) : json(nullptr)},
+            {"parent_id", parent ? json(parent->get_id()) : json(nullptr)}
         });
     }
 

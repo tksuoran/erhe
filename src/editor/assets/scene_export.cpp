@@ -1442,10 +1442,8 @@ void Scene_export::Impl::collect_graph_bakes(
     if (!content_library) {
         return;
     }
+    // Empty or not: a material may sample the bakes of a Graph_texture in another scene.
     const std::vector<std::shared_ptr<Graph_texture>> graph_textures = content_library->get_all<Graph_texture>();
-    if (graph_textures.empty()) {
-        return;
-    }
     const char* const verb = get_scene_export_verb(mode);
     graph_texture_export = settings.graph_textures;
     const bool prepare = (graph_texture_export == Graph_texture_export::prepare);

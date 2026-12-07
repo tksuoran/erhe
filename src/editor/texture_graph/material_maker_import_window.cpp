@@ -2,6 +2,7 @@
 
 #include "texture_graph/graph_texture.hpp"
 #include "texture_graph/graph_texture_serialization.hpp"
+#include "texture_graph/material_maker_file.hpp"
 #include "texture_graph/nodes/texture_material_output_node.hpp"
 #include "texture_graph/texture_graph_window.hpp"
 #include "texture_graph/texture_group_library.hpp"
@@ -17,6 +18,7 @@
 #include "operations/mesh_material_assign_operation.hpp"
 #include "operations/operation_stack.hpp"
 #include "scene/scene_root.hpp"
+#include "terrain/terrain.hpp"
 #include "tools/selection_tool.hpp"
 
 #include "erhe_file/file.hpp"
@@ -33,14 +35,13 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <optional>
+#include <string>
 #include <system_error>
 
 namespace editor {
 
 namespace {
-
-// D9's file limit, checked before the file is read.
-constexpr std::uintmax_t c_max_ptex_file_size = 16u * 1024u * 1024u;
 
 template <typename T>
 [[nodiscard]] auto make_unique_library_name(const Content_library& library, const std::string& base) -> std::string
@@ -98,8 +99,8 @@ auto import_material_maker_file(
         outcome.error = fmt::format("cannot read '{}': {}", path_string, error_code.message());
         return outcome;
     }
-    if (file_size > c_max_ptex_file_size) {
-        outcome.error = fmt::format("'{}' is {} bytes, over the limit of {}", path_string, file_size, c_max_ptex_file_size);
+    if (file_size > c_max_material_maker_file_size) {
+        outcome.error = fmt::format("'{}' is {} bytes, over the limit of {}", path_string, file_size, c_max_material_maker_file_size);
         return outcome;
     }
     const std::optional<std::string> text = erhe::file::read("Material Maker graph", request.path);
@@ -187,6 +188,16 @@ auto import_material_maker_file(
             if (assign) {
                 compound.operations.push_back(assign);
                 assigns = true;
+            } else {
+                // The Material is new, so no primitive already has it.
+                const std::size_t primitive_count = request.assign_mesh->get_primitives().size();
+                const std::optional<std::string> refusal = terrain_part_refusal(*request.assign_mesh);
+                const std::string reason = refusal.has_value()
+                    ? refusal.value()
+                    : (primitive_count == 0)
+                        ? fmt::format("mesh '{}' has no primitives", request.assign_mesh->get_name())
+                        : fmt::format("mesh '{}' has no primitive {} (it has {})", request.assign_mesh->get_name(), request.assign_primitive.value_or(0), primitive_count);
+                outcome.report.notes.push_back(Material_maker_note{.node = {}, .text = fmt::format("the Material is not assigned: {}", reason)});
             }
         }
     }

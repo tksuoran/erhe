@@ -30,7 +30,8 @@ public:
 };
 
 // Appends the slots of material bound to a Graph_texture, or holding a bake (or its compressed
-// copy) of a Material output node of one of graph_textures, and writes into out_source_values the
+// copy) of a Material output node of one of graph_textures or of the bake's owning Graph_texture
+// (a cross-scene binding), and writes into out_source_values the
 // material's values with its bakes uncompressed (the layout settings a compression changed put back).
 // Main thread.
 void collect_graph_bake_slots(

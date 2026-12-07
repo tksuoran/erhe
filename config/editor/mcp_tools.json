@@ -159,7 +159,7 @@
     "name": "get_material_details"
   },
   {
-    "description": "List all textures in a scene's content library",
+    "description": "List all textures in a scene's content library, the hidden texture graph bakes included; each has its parent prim (parent name and parent_id; a bake's parent is its Graph Texture).",
     "inputSchema": {
       "properties": {
         "scene_name": {

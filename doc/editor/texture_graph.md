@@ -789,6 +789,15 @@ A bake of the `output` and `material_output` nodes, plain or compressed,
 is a hidden child prim of the owning Graph Texture
 (`Texture_graph_node::attach_bake()`), so it enters and leaves the
 content library with the graph on insert, remove, undo, redo and delete.
+Deleting a Graph Texture removes it with its subtree
+(`Item_remove_children::keep`, as for a terrain), so bakes attached after
+the delete was recorded leave and return with it too. A node whose scene
+picker names another scene binds that scene's Material to the bakes under
+its Graph Texture, a cross-scene reference: `collect_graph_bake_slots()`
+finds a bound bake's owner through its parent, so a save of the Material's
+scene treats the slot as a graph bake. When the owner is gone (its scene
+closed, or the Graph Texture deleted) the slot keeps the last bake: it
+renders, and a save writes the slot empty.
 
 The normal pin takes Material Maker's normal encoding, in which a flat
 normal is (0.5, 0.5, 0.0) (`normal_map`, `normal_blend2` and every other

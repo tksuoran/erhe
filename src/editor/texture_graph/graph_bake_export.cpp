@@ -6,6 +6,9 @@
 #include "erhe_graphics/texture.hpp"
 #include "erhe_primitive/material.hpp"
 
+#include <algorithm>
+#include <vector>
+
 namespace editor {
 
 void collect_graph_bake_slots(
@@ -15,8 +18,23 @@ void collect_graph_bake_slots(
     erhe::primitive::Material_values&                     out_source_values
 )
 {
+    // A bake is a child of its Graph_texture, which may be in another scene
+    // than material (a cross-scene binding): that owner counts too.
+    std::vector<std::shared_ptr<Graph_texture>> owners{graph_textures.begin(), graph_textures.end()};
+    for (const Bake_slot slot : c_bake_slots) {
+        const erhe::graphics::Texture_reference* const reference = get_bake_slot_sampler(material, slot).texture_reference.get();
+        const erhe::graphics::Texture* const texture = dynamic_cast<const erhe::graphics::Texture*>(reference);
+        if (texture == nullptr) {
+            continue;
+        }
+        std::shared_ptr<Graph_texture> owner = std::dynamic_pointer_cast<Graph_texture>(texture->get_parent().lock());
+        if (owner && (std::find(owners.begin(), owners.end(), owner) == owners.end())) {
+            owners.push_back(std::move(owner));
+        }
+    }
+
     out_source_values = material.get_values();
-    for (const std::shared_ptr<Graph_texture>& graph_texture : graph_textures) {
+    for (const std::shared_ptr<Graph_texture>& graph_texture : owners) {
         for (const std::shared_ptr<Texture_graph_node>& node : graph_texture->nodes()) {
             if (const Texture_output_node* const output = dynamic_cast<const Texture_output_node*>(node.get()); output != nullptr) {
                 output->apply_source_layout(material, out_source_values);
@@ -47,11 +65,11 @@ void collect_graph_bake_slots(
             found = true;
         }
         // A Material output node binds its bakes into its material's slots itself.
-        for (std::size_t i = 0, end = graph_textures.size(); !found && (i < end); ++i) {
-            for (const std::shared_ptr<Texture_graph_node>& node : graph_textures[i]->nodes()) {
+        for (std::size_t i = 0, end = owners.size(); !found && (i < end); ++i) {
+            for (const std::shared_ptr<Texture_graph_node>& node : owners[i]->nodes()) {
                 Texture_material_output_node* const material_output = dynamic_cast<Texture_material_output_node*>(node.get());
                 if ((material_output != nullptr) && material_output->get_export_bake(material, slot, entry.bake)) {
-                    entry.graph_texture_name = graph_textures[i]->get_name();
+                    entry.graph_texture_name = owners[i]->get_name();
                     entry.bake_serial        = material_output->get_bake_serial();
                     entry.hash_cache         = &material_output->get_bake_hash_cache();
                     found = true;

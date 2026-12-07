@@ -655,7 +655,7 @@ void add_gltf_editor_state(
                         }
                     }
                     for (const std::shared_ptr<erhe::Hierarchy>& child : prim.get_children()) {
-                        // A resource prim holds no resources of its own; a session-only subtree is not saved.
+                        // A resource prim's children are not saved (a Graph Texture's bakes bake again at load); nor is a session-only subtree.
                         if (!content_library->has_item(*child) && !is_session_only(*child)) {
                             collect_prim(*child);
                         }

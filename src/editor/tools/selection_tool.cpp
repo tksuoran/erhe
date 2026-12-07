@@ -26,6 +26,7 @@
 #include "scene/viewport_scene_view.hpp"
 #include "scene/viewport_scene_views.hpp"
 #include "terrain/terrain.hpp"
+#include "texture_graph/graph_texture.hpp"
 #include "tools/clipboard.hpp"
 #include "tools/mesh_component_selection.hpp"
 #include "tools/tools.hpp"
@@ -629,6 +630,17 @@ auto Selection::delete_items(const std::vector<std::shared_ptr<erhe::Item_base>>
     return true;
 }
 
+namespace {
+
+// A terrain leaves with its parts, a Graph Texture with its bakes, in one remove
+// (doc/editor/terrain.md "Structure", doc/editor/texture_graph.md).
+[[nodiscard]] auto removes_with_subtree(const erhe::Hierarchy& item) -> bool
+{
+    return (dynamic_cast<const Terrain*>(&item) != nullptr) || (dynamic_cast<const Graph_texture*>(&item) != nullptr);
+}
+
+}
+
 auto Selection::make_delete_operation(const std::vector<std::shared_ptr<erhe::Item_base>>& items) -> std::shared_ptr<Operation>
 {
     if (items.empty()) {
@@ -666,8 +678,7 @@ auto Selection::make_delete_operation(const std::vector<std::shared_ptr<erhe::It
             return;
         }
         recursive_selection.push_back(item.shared_from_this());
-        // A terrain leaves with its parts in one remove (doc/editor/terrain.md "Structure").
-        if (dynamic_cast<const Terrain*>(&item) != nullptr) {
+        if (removes_with_subtree(item)) {
             return;
         }
         bool collect_subtree_unconditionally = inside_prefab_instance;
@@ -733,7 +744,7 @@ auto Selection::make_delete_operation(const std::vector<std::shared_ptr<erhe::It
                     .item     = hierarchy,
                     .parent   = hierarchy->get_parent().lock(),
                     .mode     = Item_insert_remove_operation::Mode::remove,
-                    .children = (dynamic_cast<const Terrain*>(hierarchy.get()) != nullptr)
+                    .children = removes_with_subtree(*hierarchy)
                         ? Item_remove_children::keep
                         : Item_remove_children::promote
                 }
