@@ -353,7 +353,7 @@ NODE_SPECS = {
     "perlin":              ([],                      ["f"],    {"scale_x": 4.0, "scale_y": 4.0, "iterations": 3.0, "persistence": 0.5}),
     "voronoi":             ([],                      ["f", "f", "fill"], {"scale_x": 4.0, "randomness": 0.85}),
     "bricks":              (["f", "f", "f"],         ["f", "fill", "fill"], {"pattern": 0, "rows": 6.0, "columns": 3.0}),
-    "shape":               ([],                      ["f"],    {"shape": 0, "sides": 6.0, "radius": 0.85}),
+    "shape":               (["f", "f"],              ["f"],    {"shape": 1, "sides": 6.0, "radius": 0.85, "edge": 0.1}),
     "fbm":                 (["f"],                   ["f"],    {"noise": 9, "scale_x": 2.0, "iterations": 5.0, "persistence": 0.5}),
     "noise":               (["f"],                   ["f"],    {"size": 4, "density": 0.5}),
     "color_noise":         ([],                      ["rgb"],  {"size": 4}),

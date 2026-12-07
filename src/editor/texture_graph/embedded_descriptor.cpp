@@ -14,6 +14,7 @@
 #include <optional>
 #include <regex>
 #include <string_view>
+#include <unordered_map>
 #include <unordered_set>
 
 namespace editor {
@@ -407,9 +408,108 @@ void rename_tokens(const std::vector<std::string*>& texts, New_name&& new_name)
     return names;
 }
 
+// The name of the placeholder whose '$' is at dollar ($name, $(name), a generic $name#); empty for none.
+[[nodiscard]] auto placeholder_name(const std::string_view text, const std::size_t dollar) -> std::string_view
+{
+    std::size_t begin = dollar + 1;
+    const bool parenthesized = (begin < text.size()) && (text[begin] == '(');
+    if (parenthesized) {
+        ++begin;
+    }
+    std::size_t end = begin;
+    while ((end < text.size()) && is_word_char(text[end])) {
+        ++end;
+    }
+    if (!parenthesized && (end < text.size()) && (text[end] == '#')) {
+        ++end;
+    }
+    if (parenthesized && ((end >= text.size()) || (text[end] != ')'))) {
+        return {};
+    }
+    return text.substr(begin, end - begin);
+}
+
+[[nodiscard]] auto find_enum_parameter(erhe::texgen::Node_descriptor& descriptor, const std::string_view name) -> Parameter_descriptor*
+{
+    for (Parameter_descriptor& parameter : descriptor.parameters) {
+        if ((parameter.name == name) && (parameter.kind == Parameter_kind::enum_parameter) && !parameter.enum_values.empty()) {
+            return &parameter;
+        }
+    }
+    return nullptr;
+}
+
+// How many of the names stem + <enum value> the global defines.
+[[nodiscard]] auto count_global_expansions(const std::string_view stem, const Parameter_descriptor& parameter, const std::unordered_set<std::string>& functions) -> std::size_t
+{
+    return static_cast<std::size_t>(std::count_if(parameter.enum_values.begin(), parameter.enum_values.end(), [&](const erhe::texgen::Enum_value& value) {
+        return functions.contains(std::string{stem} + value.code);
+    }));
+}
+
+// A call name stem$P whose enum P expands to functions of both the global and an include (blend_$blend_type)
+// becomes $P with each value stem + <value>, so the rename reaches exactly the global's expanded names.
+[[nodiscard]] auto split_mixed_composed_calls(
+    erhe::texgen::Node_descriptor&         descriptor,
+    const std::vector<std::string*>&       texts,
+    const std::unordered_set<std::string>& functions
+) -> std::string
+{
+    std::vector<std::pair<std::string, std::string>> mixed; // (stem, placeholder)
+    for (const std::string* text : texts) {
+        for_each_plain_identifier(*text, [&](const std::size_t position, const std::size_t length) {
+            const std::size_t end = position + length;
+            if ((text->at(end - 1) != '_') || (end >= text->size()) || ((*text)[end] != '$') || is_member(*text, position)) {
+                return;
+            }
+            const std::string_view       name      = placeholder_name(*text, end);
+            const Parameter_descriptor*  parameter = find_enum_parameter(descriptor, name);
+            if (parameter == nullptr) {
+                return;
+            }
+            const std::string_view stem   = std::string_view{*text}.substr(position, length);
+            const std::size_t      global = count_global_expansions(stem, *parameter, functions);
+            const std::pair<std::string, std::string> entry{std::string{stem}, std::string{name}};
+            if ((global > 0) && (global < parameter->enum_values.size()) && (std::find(mixed.begin(), mixed.end(), entry) == mixed.end())) {
+                mixed.push_back(entry);
+            }
+        });
+    }
+    for (const auto& [stem, name] : mixed) {
+        // Every use of the placeholder must be the call name: its values change.
+        for (std::string* text : texts) {
+            std::string result;
+            result.reserve(text->size());
+            std::size_t copied = 0;
+            for (std::size_t dollar = text->find('$'); dollar != std::string::npos; dollar = text->find('$', dollar + 1)) {
+                if (placeholder_name(*text, dollar) != name) {
+                    continue;
+                }
+                const bool after_stem =
+                    (dollar >= stem.size()) && (std::string_view{*text}.substr(dollar - stem.size(), stem.size()) == stem) &&
+                    ((dollar == stem.size()) || !is_word_char((*text)[dollar - stem.size() - 1]));
+                if (!after_stem) {
+                    return fmt::format(
+                        "the call name '{}${}' expands to functions of the global and of the includes, and '${}' has another use",
+                        stem, name, name
+                    );
+                }
+                result.append(*text, copied, dollar - stem.size() - copied);
+                copied = dollar;
+            }
+            result.append(*text, copied, std::string::npos);
+            *text = std::move(result);
+        }
+        for (erhe::texgen::Enum_value& value : find_enum_parameter(descriptor, name)->enum_values) {
+            value.code = stem + value.code;
+        }
+    }
+    return {};
+}
+
 // Renames the global's functions <descriptor name>_<function> (doc/editor/texture_graph.md "Embedded
 // descriptors"); a prefix, so a call name built from a placeholder (uvmirror_$direction) takes it too.
-[[nodiscard]] auto rename_global_functions(const erhe::texgen::Node_descriptor& descriptor, const std::vector<std::string*>& texts) -> std::string
+[[nodiscard]] auto rename_global_functions(erhe::texgen::Node_descriptor& descriptor, const std::vector<std::string*>& texts) -> std::string
 {
     std::unordered_set<std::string> functions = function_definitions(descriptor.global);
     for (const erhe::texgen::Global_chunk* chunk : descriptor.includes) {
@@ -430,19 +530,183 @@ void rename_tokens(const std::vector<std::string*>& texts, New_name&& new_name)
             return fmt::format("the global function '{}' cannot be renamed '{}{}', which is taken", function, prefix, function);
         }
     }
-    const auto is_function_prefix = [&functions](const std::string& token) -> bool {
-        return std::any_of(functions.begin(), functions.end(), [&token](const std::string& function) { return function.starts_with(token); });
+    if (std::string reason = split_mixed_composed_calls(descriptor, texts, functions); !reason.empty()) {
+        return reason;
+    }
+    // A call name built from an enum is renamed when the global defines every expanded name; one built
+    // from another placeholder, whose expansions are unknown here, when it is the start of a global function.
+    const auto is_global_composition = [&](const std::string& stem, const std::string_view text, const std::size_t dollar) -> bool {
+        if (const Parameter_descriptor* parameter = find_enum_parameter(descriptor, placeholder_name(text, dollar)); parameter != nullptr) {
+            return count_global_expansions(stem, *parameter, functions) == parameter->enum_values.size();
+        }
+        return std::any_of(functions.begin(), functions.end(), [&stem](const std::string& function) { return function.starts_with(stem); });
     };
     rename_tokens(texts, [&](const std::string_view text, const std::size_t position, const std::size_t length) -> std::string {
         const std::string token{text.substr(position, length)};
         if (is_member(text, position)) {
             return {};
         }
-        const bool function = functions.contains(token);
-        const bool composed = token.ends_with('_') && ((position + length) < text.size()) && (text[position + length] == '$') && is_function_prefix(token);
+        const std::size_t end      = position + length;
+        const bool        function = functions.contains(token);
+        const bool        composed = token.ends_with('_') && (end < text.size()) && (text[end] == '$') && is_global_composition(token, text, end);
         return (function || composed) ? (prefix + token) : std::string{};
     });
     return {};
+}
+
+// Function name to the parameter types of each overload.
+using Function_parameter_types = std::unordered_map<std::string, std::vector<std::vector<std::string>>>;
+
+// The parameter types of each function GLSL text defines.
+[[nodiscard]] auto function_parameter_types(const std::string& text) -> Function_parameter_types
+{
+    static const std::regex definition{R"((\w+)\s+(\w+)\s*\(([^()]*)\)\s*\{)"};
+    static const std::regex word{R"(\w+)"};
+    const std::string code = blank_comments(text);
+    Function_parameter_types functions;
+    for (std::sregex_iterator i{code.begin(), code.end(), definition}, end{}; i != end; ++i) {
+        if (is_control_word((*i).str(1)) || is_control_word((*i).str(2))) {
+            continue;
+        }
+        std::vector<std::string> types;
+        const std::string parameters = (*i).str(3);
+        std::size_t begin = 0;
+        while (begin <= parameters.size()) {
+            const std::size_t comma = std::min(parameters.find(',', begin), parameters.size());
+            const std::string declaration = parameters.substr(begin, comma - begin);
+            std::vector<std::string> words;
+            for (std::sregex_iterator w{declaration.begin(), declaration.end(), word}, w_end{}; w != w_end; ++w) {
+                words.push_back((*w).str());
+            }
+            if (words.size() >= 2) {
+                types.push_back(words[words.size() - 2]); // the word before the parameter name
+            }
+            begin = comma + 1;
+        }
+        functions[(*i).str(2)].push_back(std::move(types));
+    }
+    return functions;
+}
+
+// The top-level arguments of the call whose '(' is at open, trimmed.
+[[nodiscard]] auto call_arguments(const std::string_view text, const std::size_t open) -> std::vector<std::string_view>
+{
+    std::vector<std::string_view> arguments;
+    int         depth = 0;
+    std::size_t begin = open + 1;
+    const auto add = [&](const std::size_t end) -> void {
+        std::string_view argument = text.substr(begin, end - begin);
+        while (!argument.empty() && (std::isspace(static_cast<unsigned char>(argument.front())) != 0)) {
+            argument.remove_prefix(1);
+        }
+        while (!argument.empty() && (std::isspace(static_cast<unsigned char>(argument.back())) != 0)) {
+            argument.remove_suffix(1);
+        }
+        arguments.push_back(argument);
+        begin = end + 1;
+    };
+    for (std::size_t i = open; i < text.size(); ++i) {
+        const char c = text[i];
+        if ((c == '(') || (c == '[')) {
+            ++depth;
+        } else if ((c == ')') || (c == ']')) {
+            --depth;
+            if (depth == 0) {
+                add(i);
+                return arguments;
+            }
+        } else if ((c == ',') && (depth == 1)) {
+            add(i);
+        }
+    }
+    return {};
+}
+
+// Material Maker's $seed was an int (uniform int seed_<node>) from 2020-03 until 2021-09; a model of that
+// time passes $seed to an int parameter of a function of its global (voronoi_$(algo)(..., $seed) included).
+[[nodiscard]] auto uses_int_seed(const erhe::texgen::Node_descriptor& descriptor, const std::vector<std::string*>& texts) -> bool
+{
+    const Function_parameter_types functions = function_parameter_types(descriptor.global);
+    if (functions.empty()) {
+        return false;
+    }
+    const auto passes_int_seed = [](const std::vector<std::vector<std::string>>& overloads, const std::vector<std::string_view>& arguments) -> bool {
+        for (const std::vector<std::string>& types : overloads) {
+            for (std::size_t i = 0; (types.size() == arguments.size()) && (i < arguments.size()); ++i) {
+                if (((arguments[i] == "$seed") || (arguments[i] == "$(seed)")) && (types[i] == "int")) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    };
+    bool found = false;
+    for (const std::string* text : texts) {
+        for_each_plain_identifier(*text, [&](const std::size_t position, const std::size_t length) {
+            const std::string_view view{*text};
+            const std::string      token{view.substr(position, length)};
+            std::size_t            end = position + length;
+            if (found || is_member(view, position)) {
+                return;
+            }
+            // The functions the call may name: the token, or each a call name built from a placeholder may expand to.
+            std::vector<std::string> names;
+            if ((end < view.size()) && (view[end] == '$')) {
+                const std::string_view placeholder   = placeholder_name(view, end);
+                const bool             parenthesized = ((end + 1) < view.size()) && (view[end + 1] == '(');
+                const Parameter_descriptor* parameter = nullptr;
+                for (const Parameter_descriptor& candidate : descriptor.parameters) {
+                    if ((candidate.name == placeholder) && (candidate.kind == Parameter_kind::enum_parameter)) {
+                        parameter = &candidate;
+                    }
+                }
+                for (const auto& [name, overloads] : functions) {
+                    const bool expansion = (parameter != nullptr)
+                        ? std::any_of(parameter->enum_values.begin(), parameter->enum_values.end(), [&](const erhe::texgen::Enum_value& value) { return name == (token + value.code); })
+                        : name.starts_with(token);
+                    if (expansion) {
+                        names.push_back(name);
+                    }
+                }
+                end += 1 + placeholder.size() + (parenthesized ? 2 : 0);
+            } else {
+                names.push_back(token);
+            }
+            if (!is_call(view, end)) {
+                return;
+            }
+            const std::vector<std::string_view> arguments = call_arguments(view, view.find('(', end));
+            for (const std::string& name : names) {
+                const Function_parameter_types::const_iterator function = functions.find(name);
+                found = found || ((function != functions.end()) && passes_int_seed(function->second, arguments));
+            }
+        });
+    }
+    return found;
+}
+
+// The model's $seed and $(seed) become int($seed): erhe's seed is a float, as Material Maker's is since 2021-09.
+void make_seed_int(const std::vector<std::string*>& texts)
+{
+    for (std::string* text : texts) {
+        std::string result;
+        result.reserve(text->size());
+        std::size_t copied = 0;
+        for (std::size_t dollar = text->find('$'); dollar != std::string::npos; dollar = text->find('$', dollar + 1)) {
+            if (placeholder_name(*text, dollar) != "seed") {
+                continue;
+            }
+            const bool        parenthesized = ((dollar + 1) < text->size()) && ((*text)[dollar + 1] == '(');
+            const std::size_t end           = dollar + (parenthesized ? std::string_view{"$(seed)"}.size() : std::string_view{"$seed"}.size());
+            result.append(*text, copied, dollar - copied);
+            result += "int(";
+            result.append(*text, dollar, end - dollar);
+            result += ")";
+            copied = end;
+        }
+        result.append(*text, copied, std::string::npos);
+        *text = std::move(result);
+    }
 }
 
 // Godot's shading language has the constants PI, TAU and E; Material Maker's shaders use them and GLSL has none.
@@ -941,6 +1205,9 @@ auto make_embedded_descriptor(const std::string_view name, const json& shader_no
         for (erhe::texgen::Enum_value& value : parameter.enum_values) {
             glsl_texts.push_back(&value.code);
         }
+    }
+    if (uses_int_seed(descriptor, glsl_texts)) {
+        make_seed_int(glsl_texts);
     }
     if (std::string reason = rename_glsl_reserved_words(glsl_texts); !reason.empty()) {
         return refused(name, std::move(reason));

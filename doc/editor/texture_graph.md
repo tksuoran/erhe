@@ -1442,11 +1442,23 @@ undo stack stays valid after the table changes.
   `mm_<name>` at every use that is no call. A function the `global` defines
   becomes `<descriptor name>_<function>` (non-identifier characters as `_`,
   `mm_` first when the name starts with a digit) in every text of the
-  model, a call name built from a placeholder (`uvmirror_$direction`)
-  included, so an old inline copy of a library function
+  model, so an old inline copy of a library function
   (`adjust_levels` of an older `tones`) does not collide with another text;
   built-in functions and the functions of the model's includes keep their
-  names.
+  names. A call name built from an enum placeholder (`uvmirror_$direction`)
+  is renamed when the global defines the name each value expands to; when
+  the values expand to functions of both the global and an include
+  (`blend_$blend_type` of a Blend with a formula), the call becomes the
+  bare placeholder and each value the whole function name, renamed or not,
+  and the model is refused when the placeholder has another use. A call
+  name built from another placeholder is renamed when it starts the name
+  of a function of the global.
+- Material Maker's `$seed` was an int (`uniform int seed_<node>`) from
+  2020-03 until 2021-09, and a float since; a model of that time passes
+  `$seed` to an `int` parameter of a function of its global (an inline
+  `voronoi` of `00055_stone_brick_wall.ptex`). Such a model takes each
+  `$seed` and `$(seed)` as `int($seed)`; erhe's seed of a node imported
+  without one is the integer Material Maker derives from its position.
 - A model that uses Godot's constants `PI`, `TAU` or `E` without declaring
   them gets an include chunk per constant (`mm_godot_<name>`), so a
   composition defines each once.

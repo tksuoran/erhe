@@ -11,6 +11,7 @@
 #include <gtest/gtest.h>
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
 #include <string>
 
 namespace editor {
@@ -317,12 +318,74 @@ TEST(Embedded_descriptor, composed_function_names_are_renamed_with_their_functio
         "vec2 uvmirror_h(vec2 uv, float offset) { return vec2(abs(uv.x - offset), uv.y); }\n"
         "vec2 uvmirror_v(vec2 uv, float offset) { return vec2(uv.x, abs(uv.y - offset)); }";
     node["shader_model"]["code"] = "vec2 $(name_uv)_m = uvmirror_$mode($uv, $amount);";
+    node["shader_model"]["parameters"][1]["values"] = json::parse(R"json([{"name": "Horizontal", "value": "h"}, {"name": "Vertical", "value": "v"}])json");
     const Embedded_descriptor_result result = make_embedded_descriptor("mm_inline_0123", node);
     ASSERT_TRUE(result.embedded) << result.refusal;
     const erhe::texgen::Node_descriptor& d = result.embedded->descriptor;
     EXPECT_NE(d.global.find("vec2 mm_inline_0123_uvmirror_h("), std::string::npos) << d.global;
     EXPECT_NE(d.global.find("vec2 mm_inline_0123_uvmirror_v("), std::string::npos) << d.global;
     EXPECT_EQ(d.code, "vec2 $(name_uv)_m = mm_inline_0123_uvmirror_$mode($uv, $amount);");
+}
+
+// blend_$mode where the include defines blend_normal and the global blend_exclusion (Blend with a formula, G9).
+TEST(Embedded_descriptor, composed_function_names_rename_only_the_global_expansions)
+{
+    json node = shader_node();
+    node["shader_model"]["global"] = "vec3 blend_exclusion(vec2 uv, vec3 c1, vec3 c2, float opacity) { return c1 + c2 - 2.0 * c1 * c2; }";
+    node["shader_model"]["code"] = "vec3 $(name_uv)_b = blend_$mode($uv, vec3(0.5), vec3(0.25), $amount);";
+    node["shader_model"]["parameters"][1]["values"] = json::parse(R"json([{"name": "Normal", "value": "normal"}, {"name": "Exclusion", "value": "exclusion"}])json");
+    const Embedded_descriptor_result mixed = make_embedded_descriptor("mm_expr_0123", node);
+    ASSERT_TRUE(mixed.embedded) << mixed.refusal;
+    const erhe::texgen::Node_descriptor& d = mixed.embedded->descriptor;
+    EXPECT_NE(d.global.find("vec3 mm_expr_0123_blend_exclusion("), std::string::npos) << d.global;
+    EXPECT_EQ(d.code, "vec3 $(name_uv)_b = $mode($uv, vec3(0.5), vec3(0.25), $amount);");
+    const std::vector<erhe::texgen::Parameter_descriptor>::const_iterator mode = std::find_if(d.parameters.begin(), d.parameters.end(), [](const erhe::texgen::Parameter_descriptor& p) { return p.name == "mode"; });
+    ASSERT_NE(mode, d.parameters.end());
+    ASSERT_EQ(mode->enum_values.size(), 2u);
+    EXPECT_EQ(mode->enum_values[0].code, "blend_normal");
+    EXPECT_EQ(mode->enum_values[1].code, "mm_expr_0123_blend_exclusion");
+
+    // Every expansion an include function: the call name stays.
+    node["shader_model"]["parameters"][1]["values"] = json::parse(R"json([{"name": "Normal", "value": "normal"}, {"name": "Multiply", "value": "multiply"}])json");
+    const Embedded_descriptor_result included = make_embedded_descriptor("mm_expr_0123", node);
+    ASSERT_TRUE(included.embedded) << included.refusal;
+    EXPECT_EQ(included.embedded->descriptor.code, "vec3 $(name_uv)_b = blend_$mode($uv, vec3(0.5), vec3(0.25), $amount);");
+
+    // A mixed placeholder with another use cannot change its values.
+    node["shader_model"]["parameters"][1]["values"] = json::parse(R"json([{"name": "Normal", "value": "normal"}, {"name": "Exclusion", "value": "exclusion"}])json");
+    node["shader_model"]["code"] = "vec3 $(name_uv)_b = blend_$mode($uv, vec3(0.5), vec3(0.25), $amount); float $(name_uv)_m = $mode;";
+    const Embedded_descriptor_result refused = make_embedded_descriptor("mm_expr_0123", node);
+    EXPECT_FALSE(refused.embedded);
+    EXPECT_NE(refused.refusal.find("blend_$mode"), std::string::npos) << refused.refusal;
+}
+
+// A model of Material Maker's int $seed (2020-03 .. 2021-09: voronoi of 00055_stone_brick_wall) gets int($seed).
+TEST(Embedded_descriptor, int_seed_models_take_the_seed_as_int)
+{
+    json node = shader_node();
+    node["shader_model"]["global"] = "vec4 cells(vec2 uv, float randomness, int seed) { return vec4(uv, randomness, float(seed)); }";
+    node["shader_model"]["code"] = "vec4 $(name_uv)_c = cells($uv, $amount, $seed);";
+    node["shader_model"]["outputs"][0]["f"] = "$(name_uv)_c.w + float($(seed))";
+    const Embedded_descriptor_result old_seed = make_embedded_descriptor("mm_inline_0123", node);
+    ASSERT_TRUE(old_seed.embedded) << old_seed.refusal;
+    EXPECT_EQ(old_seed.embedded->descriptor.code, "vec4 $(name_uv)_c = mm_inline_0123_cells($uv, $amount, int($seed));");
+    EXPECT_EQ(old_seed.embedded->descriptor.outputs[0].expression, "$(name_uv)_c.w + float(int($(seed)))");
+
+    // A call name built from a placeholder (voronoi_$(algo) of 00059_bark).
+    node["shader_model"]["global"] = "vec4 cells_a(vec2 uv, float randomness, int seed) { return vec4(uv, randomness, float(seed)); }";
+    node["shader_model"]["code"] = "vec4 $(name_uv)_c = cells_$(mode)($uv, $amount, $seed);";
+    node["shader_model"]["parameters"][1]["values"] = json::parse(R"json([{"name": "A", "value": "a"}])json");
+    const Embedded_descriptor_result composed = make_embedded_descriptor("mm_inline_0123", node);
+    ASSERT_TRUE(composed.embedded) << composed.refusal;
+    EXPECT_EQ(composed.embedded->descriptor.code, "vec4 $(name_uv)_c = mm_inline_0123_cells_$(mode)($uv, $amount, int($seed));");
+
+    // A float seed parameter is today's model: $seed stays as it is.
+    node["shader_model"]["code"] = "vec4 $(name_uv)_c = cells($uv, $amount, $seed);";
+    node["shader_model"]["global"] = "vec4 cells(vec2 uv, float randomness, float seed) { return vec4(uv, randomness, seed); }";
+    const Embedded_descriptor_result new_seed = make_embedded_descriptor("mm_inline_0123", node);
+    ASSERT_TRUE(new_seed.embedded) << new_seed.refusal;
+    EXPECT_EQ(new_seed.embedded->descriptor.code, "vec4 $(name_uv)_c = mm_inline_0123_cells($uv, $amount, $seed);");
+    EXPECT_EQ(new_seed.embedded->descriptor.outputs[0].expression, "$(name_uv)_c.w + float($(seed))");
 }
 
 // Godot's PI, TAU and E: an include chunk for each one a model uses and does not declare.
