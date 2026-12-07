@@ -102,11 +102,13 @@ render thread) M3 runs before the kick and the frame is serial.
 locked, while an unfocused window is fullscreen, or with `power_save` while
 the window is not visible; `unfocused` with `power_save` while it is not
 focused; always `active` under OpenXR; the MCP tool
-`set_frame_activity_override` replaces the window state for checks), runs the
+`set_frame_activity_override` replaces the window state for checks; a
+change of activity requests the frame rate cap of the pacer,
+`on_frame_activity_changed()`), runs the
 frame start (`start_frame()`: `Device::wait_for_frame_start()`
 and the frame pacing steps of M1, so the pacing wait precedes the poll),
-polls window events with the wait time that activity implies (`hidden_fps` /
-`unfocused_fps`; the wait is stamped as the frame record's event wait, an
+polls window events with the wait time that activity implies (`hidden_fps`;
+`unfocused_fps` where the pacer does not hold the cap; the wait is stamped as the frame record's event wait, an
 involuntary wait the pacer does not read as load), marks the queued input
 events for dispatch and calls
 `frame()`. The poll is the only one per frame and the last thing before the

@@ -220,6 +220,8 @@ class Editor:
         env.setdefault("ERHE_DETERMINISTIC_CLOCK", "1")
         # The default dock layout, not the one a windowed session left in the per-user .ini.
         env.setdefault("ERHE_DEFAULT_LAYOUT", "1")
+        # A windowed editor launched in the background is unfocused: full rate, not the power save cap.
+        env.setdefault("ERHE_DISABLE_POWER_SAVE", "1")
         flags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
         self.process = subprocess.Popen([self.exe], cwd=workdir, env=env, creationflags=flags,
                                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

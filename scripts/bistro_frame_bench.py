@@ -622,7 +622,7 @@ def main():
 
 
 def run_and_analyze(args, capture_exe, csvexport_exe, editor):
-    env = dict(os.environ, ERHE_AI_DRIVER="1", ERHE_SPIRV_OPTIMIZATION=("1" if args.spirv_optimization == "on" else "0"))
+    env = dict(os.environ, ERHE_AI_DRIVER="1", ERHE_DISABLE_POWER_SAVE="1", ERHE_SPIRV_OPTIMIZATION=("1" if args.spirv_optimization == "on" else "0"))
     if args.port is not None:
         env["ERHE_MCP_PORT"] = str(args.port)
     creation_flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)

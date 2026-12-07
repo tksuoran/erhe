@@ -93,7 +93,7 @@ struct("Graphics_config",
             added_in=1,
             default="true",
             short_desc="Enforce Frame Pacing Decisions",
-            long_desc="When true, the frame pacer's decisions are enforced where the integration supports it; currently the present-wait clamp (FR5): before per-frame work the CPU blocks until the frame from Q*+1 frames ago has been displayed, bounding presented-image queueing and input latency. When false the pacer runs in observer mode only (computes and logs, enforces nothing) - the kill switch required by the frame pacing implementation plan. Effective only on capability tier W (Vulkan present id/wait/timing all available); otherwise pacing is off regardless.",
+            long_desc="When true, the frame pacer's decisions are enforced where the integration supports it; currently the present-wait clamp (FR5): before per-frame work the CPU blocks until the frame from Q*+1 frames ago has been displayed, bounding presented-image queueing and input latency. When false the pacer runs in observer mode only (computes and logs, enforces nothing) - the kill switch required by the frame pacing implementation plan. Observer mode throttles nothing: on tier W the swapchain presents FIFO_LATEST_READY, which drops superseded images, so the editor renders as fast as it can, and the power save rate cap falls back to the event wait. For a vsync-throttled editor without the pacer set frame_pacing_tier to s. Effective only on capability tier W (Vulkan present id/wait/timing all available); otherwise pacing is off regardless.",
             visible=True,
             developer=False
         ),

@@ -212,6 +212,9 @@ public:
     Frame_activity frame_activity                 {Frame_activity::active};
     bool           frame_activity_override_enabled{false};
     Frame_activity frame_activity_override        {Frame_activity::active};
+    // Main thread: the pacer holds the unfocused rate cap as its cadence
+    // (false: the timed event wait holds it).
+    bool           frame_rate_cap_paced           {false};
 
     Developer_config*       developer_config    {nullptr};
     Graphics_config*        graphics_config     {nullptr};

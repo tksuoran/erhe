@@ -511,7 +511,7 @@ settle rule of D2 and a finding about the load at N = 1 on that GPU.
 
 ## State
 
-Rulings O1 - O4 are made ("Rulings"). Units 1 - 4 are built. Editor checks run on the windowed Vulkan editor (user, 2026-12-07: frame pacing does not apply to the headless editor).
+Rulings O1 - O4 are made ("Rulings"). Units 1 - 5 are built. Editor checks run on the windowed Vulkan editor (user, 2026-12-07: frame pacing does not apply to the headless editor).
 
 Unit 2 built the settle rule of D2: without it
 `Frame_pacer_claims.c33_rate_cap_return_on_a_slow_governor` (the C26

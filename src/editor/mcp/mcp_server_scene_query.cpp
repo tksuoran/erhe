@@ -3929,6 +3929,13 @@ auto Mcp_server::query_frame_pacing_status(const json& args) -> std::string
     result["frame_activity"]          = c_str(m_context.frame_activity);
     result["frame_activity_override"] = m_context.frame_activity_override_enabled;
     if (m_context.frame_pacing_observer != nullptr) {
+        result["rate_cap"] = {
+            {"fps",     m_context.frame_pacing_observer->get_frame_rate_cap()},
+            {"vsyncs",  m_context.frame_pacing_observer->get_frame_rate_cap_vsyncs()},
+            {"paced",   m_context.frame_rate_cap_paced}
+        };
+    }
+    if (m_context.frame_pacing_observer != nullptr) {
         const erhe::frame_pacing::Frame_pacer* const pacer = m_context.frame_pacing_observer->get_pacer();
         if (pacer != nullptr) {
             const erhe::frame_pacing::Upshift_state upshift = pacer->get_upshift_state();

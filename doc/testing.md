@@ -145,6 +145,11 @@ editor: no time-based sleeps"):
   that measures wall time sets
   `ERHE_DETERMINISTIC_CLOCK=0` in its own environment before it constructs
   `Editor`.
+- `Editor` also sets `ERHE_DISABLE_POWER_SAVE=1`: a windowed editor a script
+  launches is unfocused, and power save would cap it at `unfocused_fps`
+  (`doc/editor/editor.md` "Power save"). Each script that launches an editor
+  itself decides the same; the wall-clock benchmarks (`bistro_frame_bench.py`,
+  `render_thread_bench.py`) and `frame_pacing_live_gate.py` set it.
 - The main loop serves the MCP queue once per frame, so each call of a client
   that waits for its reply lands in a later frame than the one before. A poll
   loop on an MCP query therefore reads once per frame without a sleep.

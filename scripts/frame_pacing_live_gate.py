@@ -199,6 +199,8 @@ def main():
         editor = REPO_ROOT / editor
     env = dict(os.environ)
     env["ERHE_AI_DRIVER"] = "1"
+    # The gate measures the focused rate; --power-save-cycle drives the activity through MCP.
+    env["ERHE_DISABLE_POWER_SAVE"] = "1"
     for item in args.env:
         key, _, value = item.partition("=")
         env[key] = value

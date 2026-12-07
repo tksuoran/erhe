@@ -239,6 +239,7 @@ def run_once(args: argparse.Namespace, runs_root: Path, config_name: str, index:
     editor = find_editor(args)
     env = dict(os.environ)
     env["ERHE_AI_DRIVER"] = "1"
+    env["ERHE_DISABLE_POWER_SAVE"] = "1"  # wall-clock measurement of an unfocused window
     env["ERHE_SPIRV_OPTIMIZATION"] = "1" if args.spirv_optimization == "on" else "0"
     if args.gpu:
         env["VK_DRIVER_FILES"] = find_icd(args.gpu)

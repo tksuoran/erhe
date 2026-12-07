@@ -2729,6 +2729,10 @@ public:
         m_app_context.sleep_margin = window_config.sleep_margin;
 
         m_app_context.power_save    = window_config.power_save;
+        if (const char* const value = std::getenv("ERHE_DISABLE_POWER_SAVE"); (value != nullptr) && (std::string_view{value} == "1")) {
+            log_startup->info("ERHE_DISABLE_POWER_SAVE = 1: power_save off (window.json not modified)");
+            m_app_context.power_save = false;
+        }
         m_app_context.unfocused_fps = window_config.unfocused_fps;
         m_app_context.hidden_fps    = window_config.hidden_fps;
 
@@ -5839,6 +5843,27 @@ public:
         log_startup->info("commands.json: startup script complete");
     }
 
+    // The pacer holds the unfocused rate as its cadence where its schedule is
+    // enforced; elsewhere the timed event wait of run() holds it.
+    [[nodiscard]] auto is_frame_rate_cap_paced() const -> bool
+    {
+        return
+            (m_frame_activity == Frame_activity::unfocused) &&
+            is_frame_pacing_enforced(erhe::graphics::Frame_pacing_tier::full) &&
+            !m_graphics_device->is_display_refresh_calibrating();
+    }
+
+    // Commands the pacer at the activity change, not per frame
+    // (doc/frame_pacing/behavior.md scenario 9b).
+    void on_frame_activity_changed()
+    {
+        const double cap_fps = (m_frame_activity == Frame_activity::unfocused)
+            ? static_cast<double>(std::max(1, m_app_context.unfocused_fps))
+            : 0.0;
+        m_frame_pacing_observer.request_frame_rate_cap(cap_fps);
+        log_frame_pacing->info("frame activity {}: frame rate cap {} fps", c_str(m_frame_activity), cap_fps);
+    }
+
     // OpenXR drives its own pacing (the desktop window is only a mirror), so
     // it is never throttled, not even by the MCP override.
     [[nodiscard]] auto classify_frame_activity() const -> Frame_activity
@@ -5911,13 +5936,18 @@ public:
 
             // The wait time of the poll caps the frame rate while unfocused
             // or hidden (doc/editor/editor.md "Power save").
+            const Frame_activity previous_activity = m_frame_activity;
             m_frame_activity = classify_frame_activity();
             m_app_context.frame_activity = m_frame_activity;
+            if (m_frame_activity != previous_activity) {
+                on_frame_activity_changed();
+            }
+            m_app_context.frame_rate_cap_paced = is_frame_rate_cap_paced();
             float wait_time = 0.0f;
             if (m_frame_activity == Frame_activity::hidden) {
                 const int fps = (m_app_context.hidden_fps > 0) ? m_app_context.hidden_fps : 1;
                 wait_time = 1.0f / static_cast<float>(fps);
-            } else if (m_frame_activity == Frame_activity::unfocused) {
+            } else if ((m_frame_activity == Frame_activity::unfocused) && !m_app_context.frame_rate_cap_paced) {
                 const int fps = (m_app_context.unfocused_fps > 0) ? m_app_context.unfocused_fps : 1;
                 wait_time = 1.0f / static_cast<float>(fps);
             }
