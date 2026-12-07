@@ -187,6 +187,14 @@ Coordinate model:
   rect: a canvas coordinate outside the widget's screen numeric range would
   otherwise cull a node's background and border while its content, submitted
   through a separate path, kept drawing.
+- The view zoom is restricted to whole-pixel node font sizes, zoom =
+  n / font px (`NavigateAction::SnapZoomToFontPixels`, applied in
+  `EditorContext::Begin` before the view reaches the canvas). ImGui rounds
+  font sizes to whole pixels, so at any other zoom the rows inside a node
+  would stay put for a few frames of a zoom animation and then jump while the
+  frames and links scale smoothly. The snap keeps the mouse-wheel anchor (or,
+  otherwise, the view center) fixed on screen, and a wheel step moves at least
+  one font pixel.
 - `NodeBuilder::Begin` places the cursor at `ToScreen(node_pos)`, pushes the
   font at `FontSizeBase * zoom` and pushes the layout-relevant style metrics
   (frame padding, item spacing, item inner spacing, indent spacing, frame

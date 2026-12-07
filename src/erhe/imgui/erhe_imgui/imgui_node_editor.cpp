@@ -1625,6 +1625,12 @@ void ed::EditorContext::Begin(const char* id, const ImVec2& size)
         m_NavigateAction.NavigateTo(m_Style, previousVisibleRect, Detail::NavigateAction::ZoomMode::Exact, 0.0f);
     }
 
+    // ImGui lays node text out at whole-pixel font sizes only; at any other
+    // zoom the node content would step behind the smoothly scaling canvas.
+    {
+        const ImGuiStyle& style = ImGui::GetStyle();
+        m_NavigateAction.SnapZoomToFontPixels(style.FontSizeBase * style.FontScaleMain * style.FontScaleDpi);
+    }
     m_Canvas.SetView(m_NavigateAction.GetView());
 
     // #debug #clip
@@ -3719,7 +3725,9 @@ ed::NavigateAction::NavigateAction(EditorContext* editor, ImGuiEx::Canvas& canva
     m_MovingOverEdge(false),
     m_MoveScreenOffset(0, 0),
     m_ZoomLevels(editor->GetConfig().CustomZoomLevels.Size > 0 ? editor->GetConfig().CustomZoomLevels.Data : s_DefaultZoomLevels),
-    m_ZoomLevelCount(editor->GetConfig().CustomZoomLevels.Size > 0 ? editor->GetConfig().CustomZoomLevels.Size : s_DefaultZoomLevelCount)
+    m_ZoomLevelCount(editor->GetConfig().CustomZoomLevels.Size > 0 ? editor->GetConfig().CustomZoomLevels.Size : s_DefaultZoomLevelCount),
+    m_ZoomAnchor(0.0f, 0.0f),
+    m_FontPixels(0.0f)
 {
 }
 
@@ -3857,6 +3865,20 @@ bool ed::NavigateAction::HandleZoom(const Control& control)
 
     auto mousePos = Editor->HitMouse(); // #251: canvas coord under cursor (was faked io.MousePos)
     auto newZoom  = GetNextZoom(io.MouseWheel);
+    m_ZoomAnchor  = mousePos;
+
+    // Whole-pixel font zoom (see SnapZoomToFontPixels()); a wheel step always
+    // moves at least one font pixel, also where one pixel exceeds the step.
+    if ((m_FontPixels > 0.0f) && (newZoom != m_Zoom))
+    {
+        const float minPixels     = ImMax(1.0f, ImCeil (m_ZoomLevels[0]                    * m_FontPixels));
+        const float maxPixels     = ImMax(1.0f, ImFloor(m_ZoomLevels[m_ZoomLevelCount - 1] * m_FontPixels));
+        const float currentPixels = IM_ROUND(m_Zoom  * m_FontPixels);
+        float       newPixels     = IM_ROUND(newZoom * m_FontPixels);
+        if (newPixels == currentPixels)
+            newPixels += (newZoom > m_Zoom) ? 1.0f : -1.0f;
+        newZoom = ImClamp(newPixels, minPixels, maxPixels) / m_FontPixels;
+    }
 
     if (newZoom != m_Zoom) {
         erhe::imgui::log_node_editor->trace("mouse-wheel zoom {:.3f} -> {:.3f} (anchored at canvas {:.1f},{:.1f})", m_Zoom, newZoom, mousePos.x, mousePos.y);
@@ -4007,6 +4029,23 @@ void ed::NavigateAction::SetWindow(ImVec2 position, ImVec2 size)
 {
     m_WindowScreenPos  = position;
     m_WindowScreenSize = size;
+}
+
+void ed::NavigateAction::SnapZoomToFontPixels(float fontPixels)
+{
+    m_FontPixels = fontPixels;
+    if (fontPixels <= 0.0f)
+        return;
+    const float snappedZoom = ImMax(1.0f, IM_ROUND(m_Zoom * fontPixels)) / fontPixels;
+    if (snappedZoom == m_Zoom)
+        return;
+
+    // screen = canvas * zoom - scroll: keep the anchor's screen position.
+    const bool   mouseZoom = m_Animation.IsPlaying() && (m_Reason == NavigationReason::MouseZoom);
+    const ImVec2 anchor    = mouseZoom ? m_ZoomAnchor : GetViewRect().GetCenter();
+    m_Scroll      = m_Scroll + anchor * (snappedZoom - m_Zoom);
+    m_Zoom        = snappedZoom;
+    m_VisibleRect = GetViewRect();
 }
 
 ImGuiEx::CanvasView ed::NavigateAction::GetView() const

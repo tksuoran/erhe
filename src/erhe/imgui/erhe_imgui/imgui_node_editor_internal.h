@@ -921,6 +921,10 @@ struct NavigateAction final: EditorAction
     void SetViewRect(const ImRect& rect);
     ImRect GetViewRect() const;
 
+    // Restricts the zoom to whole-pixel node font sizes (zoom = n / fontPixels),
+    // keeping the zoom anchor (mouse wheel) or the view center fixed on screen.
+    void SnapZoomToFontPixels(float fontPixels);
+
 private:
     ImGuiEx::Canvas&   m_Canvas;
     ImVec2             m_WindowScreenPos;
@@ -935,6 +939,8 @@ private:
 
     const float*       m_ZoomLevels;
     int                m_ZoomLevelCount;
+    ImVec2             m_ZoomAnchor;       // canvas point under the mouse at the last wheel zoom
+    float              m_FontPixels;       // node font size at zoom 1 (screen px), from the last Begin()
 
     bool HandleZoom(const Control& control);
 
