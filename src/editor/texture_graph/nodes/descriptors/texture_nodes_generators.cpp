@@ -297,51 +297,70 @@ auto build_bricks() -> Node_descriptor
 }
 
 
-// Shape - globals ported from Material Maker shape.mmg (MIT). Reduced to three
-// shapes (circle, polygon, star); the curved-star and rays shapes and the
-// size / edge map inputs are dropped.
+// Shape - ported from Material Maker shape.mmg (MIT).
 auto build_shape() -> Node_descriptor
 {
     Node_descriptor d{};
-    d.name   = "shape";
-    d.label  = "Shape";
+    d.name     = "shape";
+    d.label    = "Shape";
     d.category = "Generators";
-    d.global =
-        "float shape_circle(vec2 uv, float sides, float size, float edge) {\n"
-        "    uv = 2.0*uv-1.0;\n"
-        "    edge = max(edge, 1.0e-8);\n"
-        "    float distance = length(uv);\n"
-        "    return clamp((1.0-distance/size)/edge, 0.0, 1.0);\n"
-        "}\n"
-        "\n"
-        "float shape_polygon(vec2 uv, float sides, float size, float edge) {\n"
-        "    uv = 2.0*uv-1.0;\n"
-        "    edge = max(edge, 1.0e-8);\n"
-        "    float angle = atan(uv.x, uv.y)+3.14159265359;\n"
-        "    float slice = 6.28318530718/sides;\n"
-        "    return clamp((1.0-(cos(floor(0.5+angle/slice)*slice-angle)*length(uv))/size)/edge, 0.0, 1.0);\n"
-        "}\n"
-        "\n"
-        "float shape_star(vec2 uv, float sides, float size, float edge) {\n"
-        "    uv = 2.0*uv-1.0;\n"
-        "    edge = max(edge, 1.0e-8);\n"
-        "    float angle = atan(uv.x, uv.y);\n"
-        "    float slice = 6.28318530718/sides;\n"
-        "    return clamp((1.0-(cos(floor(angle*sides/6.28318530718-0.5+2.0*step(fract(angle*sides/6.28318530718), 0.5))*slice-angle)*length(uv))/size)/edge, 0.0, 1.0);\n"
-        "}\n";
+    add_input(d, "radius_map", Value_type::grayscale, "1.0");
+    add_input(d, "edge_map", Value_type::grayscale, "1.0");
     add_enum(
         d, "shape", "Shape",
         {
-            Enum_value{"Circle",  "circle"},
+            Enum_value{"Circle", "circle"},
             Enum_value{"Polygon", "polygon"},
-            Enum_value{"Star",    "star"}
+            Enum_value{"Star", "star"},
+            Enum_value{"Curved Star", "curved_star"},
+            Enum_value{"Rays", "rays"}
         },
-        0
+        1
     );
-    add_float(d, "sides",  "Sides",  6.0f,  2.0f, 32.0f, 1.0f);
-    add_float(d, "radius", "Radius", 0.85f, 0.0f,  1.0f, 0.01f);
-    add_float(d, "edge",   "Edge",   0.1f,  0.0f,  1.0f, 0.01f);
-    add_output(d, Value_type::grayscale, "shape_$shape($uv, $sides+1.0e-5, $radius, $edge)");
+    add_float(d, "sides", "Sides", 6.0f, 2.0f, 32.0f, 1.0f);
+    add_float(d, "radius", "Radius", 0.85f, 0.0f, 1.0f, 0.01f);
+    add_float(d, "edge", "Edge", 0.1f, 0.0f, 1.0f, 0.01f);
+    d.global =
+        "float shape_circle(vec2 uv, float sides, float size, float edge) {\n"
+        "\tuv = 2.0*uv-1.0;\n"
+        "\tedge = max(edge, 1.0e-8);\n"
+        "\tfloat distance = length(uv);\n"
+        "\treturn clamp((1.0-distance/size)/edge, 0.0, 1.0);\n"
+        "}\n"
+        "\n"
+        "float shape_polygon(vec2 uv, float sides, float size, float edge) {\n"
+        "\tuv = 2.0*uv-1.0;\n"
+        "\tedge = max(edge, 1.0e-8);\n"
+        "\tfloat angle = atan(uv.x, uv.y)+3.14159265359;\n"
+        "\tfloat slice = 6.28318530718/sides;\n"
+        "\treturn clamp((1.0-(cos(floor(0.5+angle/slice)*slice-angle)*length(uv))/size)/edge, 0.0, 1.0);\n"
+        "}\n"
+        "\n"
+        "float shape_star(vec2 uv, float sides, float size, float edge) {\n"
+        "\tuv = 2.0*uv-1.0;\n"
+        "\tedge = max(edge, 1.0e-8);\n"
+        "\tfloat angle = atan(uv.x, uv.y);\n"
+        "\tfloat slice = 6.28318530718/sides;\n"
+        "\treturn clamp((1.0-(cos(floor(angle*sides/6.28318530718-0.5+2.0*step(fract(angle*sides/6.28318530718), 0.5))*slice-angle)*length(uv))/size)/edge, 0.0, 1.0);\n"
+        "}\n"
+        "\n"
+        "float shape_curved_star(vec2 uv, float sides, float size, float edge) {\n"
+        "\tuv = 2.0*uv-1.0;\n"
+        "\tedge = max(edge, 1.0e-8);\n"
+        "\tfloat angle = 2.0*(atan(uv.x, uv.y)+3.14159265359);\n"
+        "\tfloat slice = 6.28318530718/sides;\n"
+        "\treturn clamp((1.0-cos(floor(0.5+0.5*angle/slice)*2.0*slice-angle)*length(uv)/size)/edge, 0.0, 1.0);\n"
+        "}\n"
+        "\n"
+        "float shape_rays(vec2 uv, float sides, float size, float edge) {\n"
+        "\tuv = 2.0*uv-1.0;\n"
+        "\tedge = 0.5*max(edge, 1.0e-8)*size;\n"
+        "\tfloat slice = 6.28318530718/sides;\n"
+        "\tfloat angle = mod(atan(uv.x, uv.y)+3.14159265359, slice)/slice;\n"
+        "\treturn clamp(min((size-angle)/edge, angle/edge), 0.0, 1.0);\n"
+        "}\n"
+        "\n";
+    add_output(d, Value_type::grayscale, "shape_$(shape)($(uv), $(sides)+1.0e-5, $(radius)*$radius_map($uv), $(edge)*$edge_map($uv))"); // Output
     return d;
 }
 

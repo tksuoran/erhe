@@ -224,10 +224,8 @@ site on 2026-12-06.
   maps and added values, an inserted node (`Inserted_output`), and the
   fidelity of D8. Enum value maps are hand-written in a row (`values=`);
   there is no generated enum remap, and a node mapped by its own name takes
-  the index as stored. Of the same-name nodes only `shape` has another enum
-  list: erhe's `shape` keeps Circle, Polygon and Star of `shape.mmg`'s five
-  values, so a Curved Star or Rays index is a dropped parameter (D3). The
-  file also lists the erhe types ported from a `.mmg` of another name
+  the index as stored; every same-name node has Material Maker's enum
+  list. The file also lists the erhe types ported from a `.mmg` of another name
   (`seven_segment` from `seven_segment2.mmg`); the importer maps a node of
   such a name only through a row and leaves it out otherwise, as
   `Group_converter.erhe_type_of()` does. `--type-map --check` reports a

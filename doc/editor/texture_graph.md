@@ -71,7 +71,7 @@ mapping, and that a Buffer node round-trips it unchanged.
 | `perlin`              | Generators | `perlin.mmg`                 | Full grayscale port; the color variant is `perlin_color`. |
 | `voronoi`             | Generators | `voronoi2.mmg`               | Full, including the `fill` output. |
 | `bricks`              | Patterns   | `bricks3.mmg`                | Full: mortar, bevel and round map inputs, 6 bonds, brick and corner `fill` outputs. |
-| `shape`               | Generators | `shape.mmg`                  | Partial: 3 of 5 shapes (circle, polygon, star); the curved-star and rays shapes and the radius and edge map inputs are missing ("Known gaps"). |
+| `shape`               | Generators | `shape.mmg`                  | Full. |
 | `fbm`                 | Generators | `fbm4.mmg`                   | Full. |
 | `noise`               | Generators | `noise2.mmg`                 | Full. |
 | `color_noise`         | Generators | `color_noise.mmg`            | Full. |
@@ -1752,9 +1752,6 @@ Maker node") with `mmg_convert.py --diff` and `--check` over every
 descriptor. Every 2D entry of `material_maker/library/base.json` has an
 erhe node except those "Scope" leaves out and these:
 
-- `shape`: the Curved Star and Rays shapes (the library entries
-  Simple/Shape/Curved Star and Simple/Shape/Rays) and the `radius_map` and
-  `edge_map` inputs.
 - On-preview controls. A Material Maker parameter can carry a `control`, a
   handle dragged on the node's preview (`P1.x`, `Radius1.r`, `Angle1.a`,
   `Scale1.x`): the centers, radii, angles and scales of `rotate`, `scale`,
