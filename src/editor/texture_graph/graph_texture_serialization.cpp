@@ -1,10 +1,12 @@
 #include "texture_graph/graph_texture_serialization.hpp"
 #include "texture_graph/embedded_descriptor.hpp"
+#include "texture_graph/embedded_group.hpp"
 #include "texture_graph/graph_texture.hpp"
 #include "texture_graph/texture_graph.hpp"
 #include "texture_graph/texture_graph_node.hpp"
 #include "texture_graph/texture_graph_node_factory.hpp"
 #include "texture_graph/nodes/texture_descriptor_node.hpp"
+#include "texture_graph/nodes/texture_group_node.hpp"
 #include "texture_graph/nodes/texture_iterate_node.hpp"
 
 #include "editor_log.hpp"
@@ -16,23 +18,67 @@
 
 namespace editor {
 
-auto write_embedded_descriptors_json(const std::vector<std::shared_ptr<Texture_graph_node>>& nodes) -> nlohmann::json
+namespace {
+
+// The embedded groups the nodes use and those they nest, each once, in node order.
+void collect_node_groups(const std::vector<std::shared_ptr<Texture_graph_node>>& nodes, std::vector<std::shared_ptr<const Embedded_group>>& out)
 {
-    nlohmann::json descriptors = nlohmann::json::array();
-    std::vector<const Embedded_descriptor*> written;
+    for (const std::shared_ptr<Texture_graph_node>& node : nodes) {
+        const Texture_group_node* group_node = dynamic_cast<const Texture_group_node*>(node.get());
+        if ((group_node != nullptr) && group_node->get_embedded_group()) {
+            collect_embedded_group_closure(group_node->get_embedded_group(), out);
+        }
+    }
+}
+
+// The embedded descriptors the nodes use, then those the nodes' embedded groups name.
+void collect_node_descriptors(const std::vector<std::shared_ptr<Texture_graph_node>>& nodes, std::vector<std::shared_ptr<const Embedded_descriptor>>& out)
+{
     for (const std::shared_ptr<Texture_graph_node>& node : nodes) {
         const Texture_descriptor_node* descriptor_node = dynamic_cast<const Texture_descriptor_node*>(node.get());
-        if ((descriptor_node == nullptr) || !descriptor_node->get_embedded_descriptor()) {
+        if ((descriptor_node != nullptr) && descriptor_node->get_embedded_descriptor()) {
+            out.push_back(descriptor_node->get_embedded_descriptor());
+        }
+    }
+    std::vector<std::shared_ptr<const Embedded_group>> groups;
+    collect_node_groups(nodes, groups);
+    for (const std::shared_ptr<const Embedded_group>& group : groups) {
+        out.insert(out.end(), group->descriptors.begin(), group->descriptors.end());
+    }
+}
+
+} // namespace
+
+auto write_embedded_descriptors_json(const std::vector<std::shared_ptr<Texture_graph_node>>& nodes) -> nlohmann::json
+{
+    std::vector<std::shared_ptr<const Embedded_descriptor>> used;
+    collect_node_descriptors(nodes, used);
+    nlohmann::json descriptors = nlohmann::json::array();
+    std::vector<std::string_view> written;
+    for (const std::shared_ptr<const Embedded_descriptor>& embedded : used) {
+        if (std::find(written.begin(), written.end(), embedded->name) != written.end()) {
             continue;
         }
-        const Embedded_descriptor* embedded = descriptor_node->get_embedded_descriptor().get();
-        if (std::find(written.begin(), written.end(), embedded) != written.end()) {
-            continue;
-        }
-        written.push_back(embedded);
+        written.push_back(embedded->name);
         descriptors.push_back(embedded_descriptor_json(*embedded));
     }
     return descriptors;
+}
+
+auto write_embedded_groups_json(const std::vector<std::shared_ptr<Texture_graph_node>>& nodes) -> nlohmann::json
+{
+    std::vector<std::shared_ptr<const Embedded_group>> used;
+    collect_node_groups(nodes, used);
+    nlohmann::json groups = nlohmann::json::array();
+    std::vector<std::string_view> written;
+    for (const std::shared_ptr<const Embedded_group>& group : used) {
+        if (std::find(written.begin(), written.end(), group->name) != written.end()) {
+            continue;
+        }
+        written.push_back(group->name);
+        groups.push_back(embedded_group_json(*group));
+    }
+    return groups;
 }
 
 auto make_live_embedded_descriptors(
@@ -43,17 +89,40 @@ auto make_live_embedded_descriptors(
 ) -> bool
 {
     out_table = Embedded_descriptor_table{};
-    for (const std::shared_ptr<Texture_graph_node>& node : graph_texture.nodes()) {
-        const Texture_descriptor_node* descriptor_node = dynamic_cast<const Texture_descriptor_node*>(node.get());
-        if ((descriptor_node == nullptr) || !descriptor_node->get_embedded_descriptor()) {
-            continue;
-        }
-        if (!out_table.add(descriptor_node->get_embedded_descriptor(), out_refusal)) {
+    std::vector<std::shared_ptr<const Embedded_descriptor>> used;
+    collect_node_descriptors(graph_texture.nodes(), used);
+    for (const std::shared_ptr<const Embedded_descriptor>& embedded : used) {
+        if (!out_table.add(embedded, out_refusal)) {
             return false;
         }
     }
     if (unused == Unused_embedded_descriptors::keep) {
         for (const std::shared_ptr<const Embedded_descriptor>& entry : graph_texture.get_embedded_descriptors().get_entries()) {
+            if (!out_table.find(entry->name)) {
+                static_cast<void>(out_table.add(entry, out_refusal));
+            }
+        }
+    }
+    return true;
+}
+
+auto make_live_embedded_groups(
+    const Graph_texture&              graph_texture,
+    const Unused_embedded_descriptors unused,
+    Embedded_group_table&             out_table,
+    std::string&                      out_refusal
+) -> bool
+{
+    out_table = Embedded_group_table{};
+    std::vector<std::shared_ptr<const Embedded_group>> used;
+    collect_node_groups(graph_texture.nodes(), used);
+    for (const std::shared_ptr<const Embedded_group>& group : used) {
+        if (!out_table.add(group, out_refusal)) {
+            return false;
+        }
+    }
+    if (unused == Unused_embedded_descriptors::keep) {
+        for (const std::shared_ptr<const Embedded_group>& entry : graph_texture.get_embedded_groups().get_entries()) {
             if (!out_table.find(entry->name)) {
                 static_cast<void>(out_table.add(entry, out_refusal));
             }
@@ -72,23 +141,30 @@ auto write_graph_texture_graph(Graph_texture& graph_texture) -> nlohmann::json
     if (!descriptors.empty()) {
         root["descriptors"] = std::move(descriptors);
     }
+    nlohmann::json groups = write_embedded_groups_json(graph_texture.nodes());
+    if (!groups.empty()) {
+        root["groups"] = std::move(groups);
+    }
     return root;
 }
 
-auto read_graph_texture_graph(Graph_texture& graph_texture, const nlohmann::json& root, App_context& context) -> bool
+auto read_graph_texture_graph(
+    Graph_texture&        graph_texture,
+    const nlohmann::json& root,
+    App_context&          context,
+    const Embedded_group* embedded_asset
+) -> bool
 {
     Embedded_descriptor_table embedded;
-    if (root.is_object() && root.contains("descriptors")) {
-        const std::string refusal = embedded.read_json(root["descriptors"]);
-        if (!refusal.empty()) {
-            log_graph_editor->warn("Graph texture load: {}", refusal);
-            return false;
-        }
+    Embedded_group_table      groups;
+    if (const std::string refusal = read_embedded_tables(root, embedded_asset, embedded, groups); !refusal.empty()) {
+        log_graph_editor->warn("Graph texture load: {}", refusal);
+        return false;
     }
     const bool loaded = read_graph_asset_json<Graph_texture, Texture_graph, Texture_graph_node>(
         graph_texture, root, context, "Graph texture",
-        [&embedded](App_context& node_context, const std::string& type_name, const nlohmann::json& parameters) {
-            return make_saved_texture_graph_node(node_context, embedded, type_name, parameters);
+        [&embedded, &groups](App_context& node_context, const std::string& type_name, const nlohmann::json& parameters) {
+            return make_saved_texture_graph_node(node_context, embedded, groups, type_name, parameters);
         },
         [](Texture_graph_node& node, const std::shared_ptr<Graph_texture>& owning) {
             node.set_owning_graph_texture(owning);
@@ -98,6 +174,7 @@ auto read_graph_texture_graph(Graph_texture& graph_texture, const nlohmann::json
         pair_texture_iteration_zones(graph_texture.nodes());
         graph_texture.set_attribution(Graph_attribution::from_json(root.value("attribution", nlohmann::json{})));
         graph_texture.set_embedded_descriptors(std::move(embedded));
+        graph_texture.set_embedded_groups(std::move(groups));
     }
     return loaded;
 }

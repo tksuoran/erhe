@@ -655,6 +655,9 @@ public:
     // descriptors the graph owns (a texture graph's "descriptors" array);
     // empty when the prim carries none.
     std::string                        descriptors;
+    // The `erhe:graph:groups` string: the JSON text of the group assets the
+    // graph owns (a texture graph's "groups" array); empty when the prim carries none.
+    std::string                        groups;
     // The evaluated geometry of a geometry graph: the prim's child
     // `def Mesh "result"`, converted the way a brush's geometry child is, so
     // a viewer without erhe sees what the graph makes. Null for a texture
@@ -1153,6 +1156,8 @@ public:
     std::vector<Usd_node_graph_node>       nodes;
     // Written as the `erhe:graph:descriptors` string when not empty.
     std::string                            descriptors;
+    // Written as the `erhe:graph:groups` string when not empty.
+    std::string                            groups;
     // The evaluated geometry of a geometry graph, written as the child
     // `def Mesh "result"` a brush's geometry is written as. A texture graph
     // and a geometry graph that has evaluated nothing hand over none, and

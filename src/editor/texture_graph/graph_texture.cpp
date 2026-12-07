@@ -142,4 +142,14 @@ void Graph_texture::set_embedded_descriptors(Embedded_descriptor_table&& table)
     m_embedded_descriptors = std::move(table);
 }
 
+auto Graph_texture::get_embedded_groups() const -> const Embedded_group_table&
+{
+    return m_embedded_groups;
+}
+
+void Graph_texture::set_embedded_groups(Embedded_group_table&& table)
+{
+    m_embedded_groups = std::move(table);
+}
+
 } // namespace editor

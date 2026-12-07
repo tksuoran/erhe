@@ -1,6 +1,7 @@
 #pragma once
 
 #include "texture_graph/embedded_descriptor.hpp"
+#include "texture_graph/embedded_group.hpp"
 #include "texture_graph/graph_attribution.hpp"
 #include "texture_graph/texture_graph.hpp"
 #include "editor_item_bits.hpp"
@@ -94,6 +95,11 @@ public:
     [[nodiscard]] auto get_embedded_descriptors() const -> const Embedded_descriptor_table&;
     void set_embedded_descriptors(Embedded_descriptor_table&& table);
 
+    // The group assets this graph owns (doc/editor/texture_graph.md "Embedded groups"); the factory resolves a
+    // type name here after the descriptors. A group node holds its own entry, as a descriptor node does.
+    [[nodiscard]] auto get_embedded_groups() const -> const Embedded_group_table&;
+    void set_embedded_groups(Embedded_group_table&& table);
+
 private:
     mutable std::mutex                                   m_users_mutex;
     std::vector<erhe::graphics::Texture_reference_user*> m_users;         // guarded by m_users_mutex
@@ -101,6 +107,7 @@ private:
     bool                                                 m_compress_after_next_bake{false};
     Graph_attribution                                    m_attribution;
     Embedded_descriptor_table                            m_embedded_descriptors;
+    Embedded_group_table                                 m_embedded_groups;
 };
 
 } // namespace editor

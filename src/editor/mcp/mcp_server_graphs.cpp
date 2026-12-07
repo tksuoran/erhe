@@ -1335,6 +1335,13 @@ auto Mcp_server::query_graph_textures(const json& args) -> std::string
             if (!descriptors.empty()) {
                 graph_textures.back()["embedded_descriptors"] = std::move(descriptors);
             }
+            json groups = json::array();
+            for (const std::shared_ptr<const Embedded_group>& entry : graph_texture->get_embedded_groups().get_entries()) {
+                groups.push_back(entry->name);
+            }
+            if (!groups.empty()) {
+                graph_textures.back()["embedded_groups"] = std::move(groups);
+            }
         }
     };
     if (!scene_name.empty()) {

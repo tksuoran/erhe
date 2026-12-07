@@ -1434,6 +1434,43 @@ undo stack stays valid after the table changes.
 - A generic inline shader keeps its template ("Ports that grow");
   `descriptor` is its arity 1 expansion.
 
+### Embedded groups
+
+A Graph Texture owns group assets as it owns embedded descriptors
+(`embedded_group.{hpp,cpp}`, `Embedded_group_table`). An entry is a name
+and an asset in the format of "Groups"; its group nodes have the name as
+their type, as a library group's nodes have the library name.
+
+- The graph JSON lists the entries the live nodes use, and the entries
+  those nest, under `groups` (`{name, asset}`); USD carries the same text
+  as `erhe:graph:groups`. The factory resolves a type name in the
+  descriptor table, then in the group table, then in the registered types.
+- A group node of an entry holds the entry (`shared_ptr`) and loads its
+  asset through `load_asset()` under the key `embedded:<name>`. It saves
+  `interface` and its parameter values and no `path`; a load whose asset
+  has other pins than the saved `interface` keeps the saved pins, as a
+  library group does. Every instance of one entry shares the entry's asset.
+- An asset carries no `groups` of its own: the types its nodes name resolve
+  in the graph's table, at every nesting level, and its nodes may also be
+  of the graph's descriptors (its own `descriptors` win). The graph writes
+  the descriptors its groups' nodes use with its own.
+- `make_embedded_group_name()` names an asset `mm_group_<hash>`, the first
+  16 hex digits of the XXH3-128 of its JSON text, so identical assets
+  share one entry.
+- Refused, failing the graph load: a name that is no identifier
+  (`[A-Za-z_][A-Za-z0-9_]*`, at most 256 bytes) or that a descriptor of the
+  graph holds, one name with two assets, an asset that is no version 1
+  graph with a `nodes` array or that holds `groups`, an entry that contains
+  itself directly or through other entries, nesting deeper than
+  `texture_group_max_depth` (8), over 20000 entries. An asset that is
+  well formed but fails to load leaves its nodes failed, as in "Groups".
+- The clipboard carries the entries of the copied group nodes and the
+  descriptors those use; a paste with a different asset under a name a live
+  node of the target uses, or with an entry named as a descriptor of the
+  target, is refused.
+- MCP: `get_graph_textures` lists `embedded_groups`; the node listing's
+  `group.asset` is `embedded:<name>`.
+
 ### Ports that grow
 
 A generic node of Material Maker (a `.mmg` whose port or parameter name ends

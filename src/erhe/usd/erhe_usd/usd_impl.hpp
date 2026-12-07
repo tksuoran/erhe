@@ -64,6 +64,7 @@ constexpr std::string_view c_brush_normal_style_value_name  {"Brush.normal_style
 constexpr std::string_view c_node_graph_prim_type_name     {"NodeGraph"};
 constexpr std::string_view c_node_graph_format_attribute   {"erhe:graph:format"};
 constexpr std::string_view c_node_graph_descriptors_attribute{"erhe:graph:descriptors"};
+constexpr std::string_view c_node_graph_groups_attribute     {"erhe:graph:groups"};
 constexpr std::string_view c_node_graph_position_attribute {"erhe:ui:position"};
 constexpr std::string_view c_node_graph_result_prim_name   {"result"};
 constexpr std::string_view c_node_graph_input_prefix       {"inputs:"};

@@ -1,5 +1,6 @@
 #include "texture_graph/texture_graph_node_factory.hpp"
 #include "texture_graph/embedded_descriptor.hpp"
+#include "texture_graph/embedded_group.hpp"
 #include "texture_graph/texture_graph_node.hpp"
 #include "texture_graph/texture_group_library.hpp"
 #include "texture_graph/nodes/texture_buffer_node.hpp"
@@ -30,6 +31,7 @@ enum class Node_defaults : unsigned int
 [[nodiscard]] auto make_node(
     App_context&                     context,
     const Embedded_descriptor_table& embedded,
+    const Embedded_group_table&      groups,
     const std::string&               type_name,
     const Node_defaults              defaults
 ) -> std::shared_ptr<Texture_graph_node>
@@ -39,6 +41,12 @@ enum class Node_defaults : unsigned int
         std::shared_ptr<Texture_graph_node> node = std::make_shared<Texture_descriptor_node>(embedded_descriptor);
         node->set_factory_type_name(type_name);
         return node;
+    }
+    if (const std::shared_ptr<const Embedded_group> embedded_group = groups.find(type_name); embedded_group) {
+        std::shared_ptr<Texture_group_node> group = std::make_shared<Texture_group_node>(context);
+        group->set_factory_type_name(type_name);
+        group->set_embedded_group(embedded_group);
+        return group;
     }
     // The output nodes are bespoke sinks (no descriptor of their own); every
     // other node type is a descriptor-driven Texture_descriptor_node.
@@ -117,28 +125,42 @@ enum class Node_defaults : unsigned int
     return empty;
 }
 
+[[nodiscard]] auto no_embedded_groups() -> const Embedded_group_table&
+{
+    static const Embedded_group_table empty{};
+    return empty;
+}
+
 } // namespace
 
 auto make_texture_graph_node(App_context& context, const std::string& type_name) -> std::shared_ptr<Texture_graph_node>
 {
-    return make_node(context, no_embedded_descriptors(), type_name, Node_defaults::new_node);
+    return make_node(context, no_embedded_descriptors(), no_embedded_groups(), type_name, Node_defaults::new_node);
 }
 
-auto make_texture_graph_node(App_context& context, const Embedded_descriptor_table& embedded, const std::string& type_name) -> std::shared_ptr<Texture_graph_node>
+auto make_texture_graph_node(
+    App_context&                     context,
+    const Embedded_descriptor_table& embedded,
+    const Embedded_group_table&      groups,
+    const std::string&               type_name
+) -> std::shared_ptr<Texture_graph_node>
 {
-    return make_node(context, embedded, type_name, Node_defaults::new_node);
+    return make_node(context, embedded, groups, type_name, Node_defaults::new_node);
 }
 
 auto make_saved_texture_graph_node(
     App_context&                     context,
     const Embedded_descriptor_table& embedded,
+    const Embedded_group_table&      groups,
     const std::string&               type_name,
     const nlohmann::json&            saved_parameters
 ) -> std::shared_ptr<Texture_graph_node>
 {
-    // A library group writes its interface and no path (doc/editor/texture_graph.md "Library groups").
+    // A library group writes its interface and no path (doc/editor/texture_graph.md "Library groups"), as an embedded group does.
     const bool saved_library_group =
         (type_name != texture_group_type) &&
+        !embedded.find(type_name) &&
+        !groups.find(type_name) &&
         saved_parameters.is_object() &&
         saved_parameters.contains("interface") &&
         !saved_parameters.contains("path");
@@ -152,7 +174,7 @@ auto make_saved_texture_graph_node(
         );
         return group;
     }
-    return make_node(context, embedded, type_name, Node_defaults::saved_graph);
+    return make_node(context, embedded, groups, type_name, Node_defaults::saved_graph);
 }
 
 } // namespace editor

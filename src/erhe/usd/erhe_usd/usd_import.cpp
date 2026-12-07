@@ -6873,6 +6873,10 @@ private:
                 record.descriptors = attribute_literal(attribute);
                 continue;
             }
+            if (name == c_node_graph_groups_attribute) {
+                record.groups = attribute_literal(attribute);
+                continue;
+            }
             if (name.compare(0, c_node_graph_output_prefix.size(), c_node_graph_output_prefix) != 0) {
                 continue;
             }

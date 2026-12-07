@@ -47,7 +47,13 @@ ones named by --only-<group>):
   keeps both graphs' descriptors and nodes through a .glb save and load; the
   node pasted into a USD scene keeps them through a .usda save and load. A
   paste of a different descriptor under a name a live node uses is
-  refused, and succeeds once that node is deleted.
+  refused, and succeeds once that node is deleted. A graph given embedded
+  groups (a `groups` table whose outer asset, used by two group nodes, nests
+  an inner one of an embedded descriptor) loads with both instances of the
+  shared asset loaded, exports an image of one, copies a group node into a
+  second Graph Texture with the entries it needs, and keeps both graphs'
+  groups, nodes and links through a .glb save and load, and the pasted node
+  in a USD scene through a .usda save and load (`erhe:graph:groups`).
 - inline: a graph with inline shader nodes (inline.ptex: two nodes of one
   shader model, one node of another file; inline_bad.ptex: GLSL that does
   not compile) imports with the node of its own type and the graph owning
@@ -764,6 +770,131 @@ def run_paste_unused_descriptor(editor, work_dir):
     check("paste unused: with the user's node deleted the paste succeeds",
           (len(pasted.get("node_ids", [])) == 1) and (target.get("embedded_descriptors") == [EMBEDDED_TYPE]), json.dumps(target)[:300])
     editor.close(loaded)
+
+
+GROUP_OUTER = "verify_group_outer"
+GROUP_INNER = "verify_group_inner"
+GROUP_INTERFACE = {"inputs": [], "outputs": [{"name": "out", "type": "rgba"}]}
+
+
+def group_asset(inner_type, inner_parameters):
+    """A group asset of one node of inner_type feeding one group output."""
+    return {
+        "version": 1,
+        "nodes": [
+            {"type": inner_type, "parameters": inner_parameters},
+            {"type": "group_output", "parameters": {"name": "out", "type": "rgba", "order": 0}},
+        ],
+        "links": [{"source_node": 0, "source_slot": 0, "sink_node": 1, "sink_slot": 0}],
+    }
+
+
+def group_nodes(editor, scene, name):
+    return [n for n in texture_graph_nodes(editor, scene, name) if n.get("type") == GROUP_OUTER]
+
+
+def run_roundtrip_groups(editor, work_dir):
+    """Embedded groups (doc/editor/texture_graph.md "Embedded groups"): load, nest, share, copy, save."""
+    scene = editor.new_scene()
+    editor.import_ptex(scene, fixture("basic"), name="Grouped")
+    gltf_path = os.path.join(work_dir, "groups.gltf")
+    editor.save(scene, gltf_path)
+    editor.close(scene)
+    with open(gltf_path, "r", encoding="utf-8") as handle:
+        gltf = json.load(handle)
+    entry = next((g for g in (find_key(gltf, "graph_textures") or []) if g.get("name") == "Grouped"), None)
+    if not check("roundtrip groups: the saved .gltf carries the Graph Texture", entry is not None):
+        return
+    entry["graph"]["descriptors"] = [EMBEDDED_DESCRIPTOR]
+    entry["graph"]["groups"] = [
+        {"name": GROUP_OUTER, "asset": group_asset(GROUP_INNER, {"interface": GROUP_INTERFACE})},
+        {"name": GROUP_INNER, "asset": group_asset(EMBEDDED_TYPE, {"gain": 0.5})},
+    ]
+    for y in (-400.0, -600.0):
+        entry["graph"]["nodes"].append({"type": GROUP_OUTER, "parameters": {"interface": GROUP_INTERFACE}, "x": 0.0, "y": y})
+    with open(gltf_path, "w", encoding="utf-8") as handle:
+        json.dump(gltf, handle)
+
+    loaded = editor.load(gltf_path)
+    graph = editor.graph_textures(loaded).get("Grouped", {})
+    check("roundtrip groups: the loaded graph owns both entries and the descriptor",
+          (graph.get("embedded_groups") == [GROUP_OUTER, GROUP_INNER]) and (graph.get("embedded_descriptors") == [EMBEDDED_TYPE]),
+          json.dumps({k: graph.get(k) for k in ("embedded_groups", "embedded_descriptors")}))
+    nodes = group_nodes(editor, loaded, "Grouped")
+    states = [(n.get("group", {}).get("state"), n.get("group", {}).get("asset"), n.get("group", {}).get("error")) for n in nodes]
+    check("roundtrip groups: both instances of the shared asset load",
+          (len(nodes) == 2) and all((state == "loaded") and (asset == f"embedded:{GROUP_OUTER}") for state, asset, _ in states),
+          json.dumps(states)[:300])
+    if len(nodes) != 2:
+        editor.close(loaded)
+        return
+    ok, detail = export_has_content(editor, nodes[0]["id"], os.path.join(work_dir, "group_node.png"))
+    check("roundtrip groups: an image of a group node exports with content", ok, detail)
+
+    editor.call("texture_graph_clipboard", {"action": "copy", "node_ids": [nodes[0]["id"]]})
+    editor.call("create_graph_texture", {"scene_name": loaded, "name": "GroupTarget"})
+    editor.wait_idle()
+    texture_graph_nodes(editor, loaded, "GroupTarget")
+    pasted = editor.call("texture_graph_clipboard", {"action": "paste", "position": [100.0, 100.0]})
+    editor.wait_idle()
+    target = editor.graph_textures(loaded).get("GroupTarget", {})
+    check("roundtrip groups: the paste adds the group node with the entries it nests and the descriptor",
+          (len(pasted.get("node_ids", [])) == 1) and (target.get("embedded_groups") == [GROUP_OUTER, GROUP_INNER])
+          and (target.get("embedded_descriptors") == [EMBEDDED_TYPE]),
+          json.dumps(target)[:300])
+    pasted_nodes = group_nodes(editor, loaded, "GroupTarget")
+    check("roundtrip groups: the pasted group loads",
+          (len(pasted_nodes) == 1) and (pasted_nodes[0].get("group", {}).get("state") == "loaded"), json.dumps(pasted_nodes)[:300])
+
+    expected = {name: graph_lines(editor.node_graph(loaded, name)) for name in ("Grouped", "GroupTarget")}
+    path = os.path.join(work_dir, "groups_roundtrip.glb")
+    editor.save(loaded, path)
+    reloaded = editor.load(path)
+    graph_textures = editor.graph_textures(reloaded)
+    for name in ("Grouped", "GroupTarget"):
+        check(f"roundtrip groups .glb: '{name}' keeps its entries",
+              graph_textures.get(name, {}).get("embedded_groups") == [GROUP_OUTER, GROUP_INNER],
+              json.dumps(graph_textures.get(name, {}).get("embedded_groups")))
+        after = graph_lines(editor.node_graph(reloaded, name))
+        check(f"roundtrip groups .glb: '{name}' has the same nodes and links", after == expected[name],
+              f"{len(expected[name][0]) if expected[name] else None} / {len(after[0]) if after else None} nodes")
+        reloaded_nodes = group_nodes(editor, reloaded, name)
+        check(f"roundtrip groups .glb: the group nodes of '{name}' load",
+              bool(reloaded_nodes) and all(n.get("group", {}).get("state") == "loaded" for n in reloaded_nodes))
+    editor.close(reloaded)
+    editor.close(loaded)
+
+    usd_source = os.path.join(REPO_ROOT, "src", "erhe", "usd", "test", "data", "cube.usda")
+    try:
+        probe = json.dumps(editor.call("describe_usd_file", {"path": usd_source}))
+    except RuntimeError as error:
+        probe = str(error)
+    if "USD support not built" in probe:
+        print("roundtrip groups: the editor is built without USD (ERHE_USD_LIBRARY=none); the .usda leg is skipped", flush=True)
+        return
+    usd_scene = editor.load(usd_source)
+    editor.call("create_graph_texture", {"scene_name": usd_scene, "name": "UsdGroups"})
+    editor.wait_idle()
+    texture_graph_nodes(editor, usd_scene, "UsdGroups")
+    pasted = editor.call("texture_graph_clipboard", {"action": "paste", "position": [0.0, 0.0]})
+    editor.wait_idle()
+    check("roundtrip groups: the group node pastes into a Graph Texture of a USD scene", len(pasted.get("node_ids", [])) == 1)
+    expected_usd = graph_lines(editor.node_graph(usd_scene, "UsdGroups"))
+    usda_path = os.path.join(work_dir, "groups_roundtrip.usda")
+    editor.save(usd_scene, usda_path)
+    editor.close(usd_scene)
+    text = open(usda_path, "r", encoding="utf-8").read() if os.path.isfile(usda_path) else ""
+    check("roundtrip groups .usda: the graph prim carries erhe:graph:groups", "erhe:graph:groups" in text)
+    reloaded = editor.load(usda_path)
+    target = editor.graph_textures(reloaded).get("UsdGroups", {})
+    check("roundtrip groups .usda: 'UsdGroups' keeps its entries", target.get("embedded_groups") == [GROUP_OUTER, GROUP_INNER],
+          json.dumps(target.get("embedded_groups")))
+    after = graph_lines(editor.node_graph(reloaded, "UsdGroups"))
+    check("roundtrip groups .usda: 'UsdGroups' has the same nodes and links", after == expected_usd, f"{expected_usd} / {after}")
+    reloaded_nodes = group_nodes(editor, reloaded, "UsdGroups")
+    check("roundtrip groups .usda: the group node loads",
+          (len(reloaded_nodes) == 1) and (reloaded_nodes[0].get("group", {}).get("state") == "loaded"), json.dumps(reloaded_nodes)[:300])
+    editor.close(reloaded)
 
 
 def run_inline(editor, work_dir):
@@ -1580,6 +1711,7 @@ def main():
             run_roundtrip(editor, work_dir)
             run_roundtrip_embedded(editor, work_dir)
             run_paste_unused_descriptor(editor, work_dir)
+            run_roundtrip_groups(editor, work_dir)
         if "inline" in selected:
             run_inline(editor, work_dir)
         if "sdf" in selected:

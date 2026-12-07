@@ -9,6 +9,7 @@ namespace editor {
 
 class App_context;
 class Embedded_descriptor_table;
+class Embedded_group_table;
 class Texture_graph_node;
 
 // Creates a texture graph node from its factory type name (the names used by
@@ -22,8 +23,13 @@ class Texture_graph_node;
 // name; the factory type name is set on the created node.
 [[nodiscard]] auto make_texture_graph_node(App_context& context, const std::string& type_name) -> std::shared_ptr<Texture_graph_node>;
 
-// Same, resolving a type name in the graph's own descriptors before the registered types.
-[[nodiscard]] auto make_texture_graph_node(App_context& context, const Embedded_descriptor_table& embedded, const std::string& type_name) -> std::shared_ptr<Texture_graph_node>;
+// Same, resolving a type name in the graph's own descriptors, then its own groups, before the registered types.
+[[nodiscard]] auto make_texture_graph_node(
+    App_context&                     context,
+    const Embedded_descriptor_table& embedded,
+    const Embedded_group_table&      groups,
+    const std::string&               type_name
+) -> std::shared_ptr<Texture_graph_node>;
 
 // Same, with the values a node of a saved graph has for parameters the file
 // does not carry (a graph saved before the parameter existed); used by graph load.
@@ -31,6 +37,7 @@ class Texture_graph_node;
 [[nodiscard]] auto make_saved_texture_graph_node(
     App_context&                     context,
     const Embedded_descriptor_table& embedded,
+    const Embedded_group_table&      groups,
     const std::string&               type_name,
     const nlohmann::json&            saved_parameters
 ) -> std::shared_ptr<Texture_graph_node>;

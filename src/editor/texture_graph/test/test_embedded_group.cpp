@@ -1,0 +1,204 @@
+// Embedded groups (doc/editor/texture_graph.md "Embedded groups"): the graph JSON "groups" table,
+// nested resolution in the owning table, the write back and the refusals that fail a graph load.
+
+#include "texture_graph/embedded_descriptor.hpp"
+#include "texture_graph/embedded_group.hpp"
+
+#include <gtest/gtest.h>
+#include <nlohmann/json.hpp>
+
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace editor {
+namespace {
+
+using json = nlohmann::json;
+
+auto descriptor_entry() -> json
+{
+    return json::parse(R"json({
+        "name": "inline_test",
+        "shader_model": {
+            "name": "Inline Test", "global": "", "instance": "", "code": "",
+            "inputs": [],
+            "outputs": [{"rgba": "vec4($uv.x * $gain, $uv.y, 0.25, 1.0)", "type": "rgba"}],
+            "parameters": [{"name": "gain", "label": "Gain", "type": "float", "default": 1.0, "min": 0.0, "max": 2.0, "step": 0.01}]
+        }
+    })json");
+}
+
+// An asset of one node of type_name feeding one group output.
+auto asset_of(const std::string& type_name) -> json
+{
+    json asset = json::parse(R"json({
+        "version": 1,
+        "nodes": [
+            {"type": "", "parameters": {}},
+            {"type": "group_output", "parameters": {"name": "out", "type": "rgba", "order": 0}}
+        ],
+        "links": [{"source_node": 0, "source_slot": 0, "sink_node": 1, "sink_slot": 0}]
+    })json");
+    asset["nodes"][0]["type"] = type_name;
+    return asset;
+}
+
+auto group_node(const std::string& type_name) -> json
+{
+    json node = json::parse(R"json({"parameters": {"interface": {"inputs": [], "outputs": [{"name": "out", "type": "rgba"}]}}})json");
+    node["type"] = type_name;
+    return node;
+}
+
+// outer_a (used by two nodes) nests inner_b, whose node is of the graph's descriptor inline_test.
+auto shared_nested_graph() -> json
+{
+    json root{{"version", 1}};
+    root["descriptors"] = json::array({descriptor_entry()});
+    root["groups"] = json::array({
+        json{{"name", "outer_a"}, {"asset", asset_of("inner_b")}},
+        json{{"name", "inner_b"}, {"asset", asset_of("inline_test")}}
+    });
+    root["nodes"] = json::array({group_node("outer_a"), group_node("outer_a")});
+    root["links"] = json::array();
+    return root;
+}
+
+auto read_refusal(const json& root) -> std::string
+{
+    Embedded_descriptor_table descriptors;
+    Embedded_group_table      groups;
+    const std::string refusal = read_embedded_tables(root, nullptr, descriptors, groups);
+    if (!refusal.empty()) {
+        EXPECT_TRUE(groups.get_entries().empty());
+    }
+    return refusal;
+}
+
+auto graph_with_groups(const json& groups) -> json
+{
+    json root{{"version", 1}, {"nodes", json::array()}, {"links", json::array()}};
+    root["groups"] = groups;
+    return root;
+}
+
+TEST(Embedded_group, shared_nested_asset_resolves_and_writes_back)
+{
+    const json root = shared_nested_graph();
+    Embedded_descriptor_table descriptors;
+    Embedded_group_table      groups;
+    ASSERT_EQ(read_embedded_tables(root, nullptr, descriptors, groups), "");
+
+    // Both group nodes resolve to the one entry.
+    std::vector<std::shared_ptr<const Embedded_group>> resolved;
+    for (const json& node : root["nodes"]) {
+        resolved.push_back(groups.find(node["type"].get<std::string>()));
+    }
+    ASSERT_EQ(resolved.size(), 2u);
+    ASSERT_TRUE(resolved[0]);
+    EXPECT_EQ(resolved[0], resolved[1]);
+
+    const std::shared_ptr<const Embedded_group> outer = groups.find("outer_a");
+    const std::shared_ptr<const Embedded_group> inner = groups.find("inner_b");
+    ASSERT_TRUE(outer && inner);
+    ASSERT_EQ(outer->groups.size(), 1u);
+    EXPECT_EQ(outer->groups[0], inner);
+    EXPECT_TRUE(outer->descriptors.empty());
+    ASSERT_EQ(inner->descriptors.size(), 1u);
+    EXPECT_EQ(inner->descriptors[0], descriptors.find("inline_test"));
+
+    // The asset of outer_a resolves inner_b in the owning table, and inner_b's asset the graph's descriptor.
+    Embedded_descriptor_table outer_descriptors;
+    Embedded_group_table      outer_groups;
+    ASSERT_EQ(read_embedded_tables(outer->asset, outer.get(), outer_descriptors, outer_groups), "");
+    EXPECT_EQ(outer_groups.find("inner_b"), inner);
+    Embedded_descriptor_table inner_descriptors;
+    Embedded_group_table      inner_groups;
+    ASSERT_EQ(read_embedded_tables(inner->asset, inner.get(), inner_descriptors, inner_groups), "");
+    EXPECT_EQ(inner_descriptors.find("inline_test"), descriptors.find("inline_test"));
+    EXPECT_TRUE(inner_groups.get_entries().empty());
+
+    // The graph writes back the same entries: the closure of the nodes' entries, each once.
+    std::vector<std::shared_ptr<const Embedded_group>> closure;
+    for (const std::shared_ptr<const Embedded_group>& entry : resolved) {
+        collect_embedded_group_closure(entry, closure);
+    }
+    json written = json::array();
+    for (const std::shared_ptr<const Embedded_group>& entry : closure) {
+        written.push_back(embedded_group_json(*entry));
+    }
+    EXPECT_EQ(written, root["groups"]);
+}
+
+TEST(Embedded_group, name_is_a_hash_of_the_asset_text)
+{
+    const std::string name = make_embedded_group_name(asset_of("uniform"));
+    EXPECT_EQ(name.rfind("mm_group_", 0), 0u);
+    EXPECT_EQ(name.size(), std::string{"mm_group_"}.size() + 16);
+    EXPECT_EQ(name, make_embedded_group_name(json::parse(asset_of("uniform").dump())));
+    EXPECT_NE(name, make_embedded_group_name(asset_of("perlin")));
+}
+
+TEST(Embedded_group, add_shares_the_same_asset_and_refuses_another)
+{
+    Embedded_group_table table;
+    std::string refusal;
+    const std::shared_ptr<const Embedded_group> first  = std::make_shared<const Embedded_group>(Embedded_group{.name = "g", .asset = asset_of("uniform"), .groups = {}, .descriptors = {}});
+    const std::shared_ptr<const Embedded_group> same   = std::make_shared<const Embedded_group>(Embedded_group{.name = "g", .asset = asset_of("uniform"), .groups = {}, .descriptors = {}});
+    const std::shared_ptr<const Embedded_group> other  = std::make_shared<const Embedded_group>(Embedded_group{.name = "g", .asset = asset_of("perlin"),  .groups = {}, .descriptors = {}});
+    EXPECT_EQ(table.add(first, refusal), first);
+    EXPECT_EQ(table.add(same, refusal), first);
+    EXPECT_FALSE(table.add(other, refusal));
+    EXPECT_NE(refusal.find("differs"), std::string::npos) << refusal;
+    EXPECT_EQ(table.get_entries().size(), 1u);
+}
+
+TEST(Embedded_group, refused_entries_fail_the_graph_load)
+{
+    // Not a valid asset.
+    EXPECT_NE(read_refusal(graph_with_groups(json::array({json{{"name", "g"}, {"asset", 5}}}))), "");
+    EXPECT_NE(read_refusal(graph_with_groups(json::array({json{{"name", "g"}, {"asset", json{{"version", 1}}}}}))).find("nodes"), std::string::npos);
+    EXPECT_NE(read_refusal(graph_with_groups(json::array({json{{"name", "g"}}}))).find("no asset"), std::string::npos);
+    EXPECT_NE(read_refusal(graph_with_groups(json::array({json{{"name", "not a name"}, {"asset", asset_of("uniform")}}}))), "");
+    EXPECT_NE(read_refusal(graph_with_groups(json{{"g", 1}})), "");
+
+    // A self-nesting cycle through the table, direct and through another entry.
+    const std::string self = read_refusal(graph_with_groups(json::array({json{{"name", "a"}, {"asset", asset_of("a")}}})));
+    EXPECT_NE(self.find("contains itself"), std::string::npos) << self;
+    const std::string cycle = read_refusal(graph_with_groups(json::array({
+        json{{"name", "a"}, {"asset", asset_of("b")}},
+        json{{"name", "b"}, {"asset", asset_of("a")}}
+    })));
+    EXPECT_NE(cycle.find("contains itself"), std::string::npos) << cycle;
+
+    // A chain deeper than texture_group_max_depth.
+    json chain = json::array();
+    for (std::size_t i = 0; i <= texture_group_max_depth; ++i) {
+        const std::string nested = (i == texture_group_max_depth) ? std::string{"uniform"} : ("g" + std::to_string(i + 1));
+        chain.push_back(json{{"name", "g" + std::to_string(i)}, {"asset", asset_of(nested)}});
+    }
+    const std::string deep = read_refusal(graph_with_groups(chain));
+    EXPECT_NE(deep.find("deeper"), std::string::npos) << deep;
+    chain.erase(chain.begin());
+    EXPECT_EQ(read_refusal(graph_with_groups(chain)), "");
+
+    // One name, two assets.
+    EXPECT_NE(read_refusal(graph_with_groups(json::array({
+        json{{"name", "g"}, {"asset", asset_of("uniform")}},
+        json{{"name", "g"}, {"asset", asset_of("perlin")}}
+    }))).find("different"), std::string::npos);
+
+    // A group named as a descriptor of the graph.
+    json collision = shared_nested_graph();
+    collision["groups"][1]["name"] = "inline_test";
+    EXPECT_NE(read_refusal(collision).find("descriptor"), std::string::npos);
+
+    // An embedded asset carries no table of its own.
+    json own_groups = asset_of("uniform");
+    own_groups["groups"] = json::array();
+    EXPECT_NE(read_refusal(graph_with_groups(json::array({json{{"name", "g"}, {"asset", own_groups}}}))).find("groups"), std::string::npos);
+}
+
+} // namespace
+} // namespace editor

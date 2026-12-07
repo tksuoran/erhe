@@ -5,6 +5,7 @@
 #include "texture_graph/texture_graph_window.hpp"
 #include "texture_graph/bake_compression.hpp"
 #include "texture_graph/embedded_descriptor.hpp"
+#include "texture_graph/embedded_group.hpp"
 #include "texture_graph/graph_texture.hpp"
 #include "texture_graph/graph_texture_serialization.hpp"
 #include "texture_graph/material_maker_import_window.hpp"
@@ -563,11 +564,16 @@ auto Texture_graph_window::make_node(const std::string& type_name) -> std::share
         return make_texture_graph_node(m_app_context, type_name);
     }
     Embedded_descriptor_table embedded;
-    if (std::string refusal; !make_live_embedded_descriptors(*graph_texture, Unused_embedded_descriptors::keep, embedded, refusal)) {
+    Embedded_group_table      groups;
+    std::string               refusal;
+    if (
+        !make_live_embedded_descriptors(*graph_texture, Unused_embedded_descriptors::keep, embedded, refusal) ||
+        !make_live_embedded_groups     (*graph_texture, Unused_embedded_descriptors::keep, groups,   refusal)
+    ) {
         log_graph_editor->error("Texture graph: no node of type '{}': {}", type_name, refusal);
         return {};
     }
-    return make_texture_graph_node(m_app_context, embedded, type_name);
+    return make_texture_graph_node(m_app_context, embedded, groups, type_name);
 }
 
 void Texture_graph_window::write_clipboard_extras(nlohmann::json& root, const std::vector<std::shared_ptr<Graph_editor_node>>& nodes)
@@ -581,6 +587,10 @@ void Texture_graph_window::write_clipboard_extras(nlohmann::json& root, const st
     nlohmann::json descriptors = write_embedded_descriptors_json(texture_nodes);
     if (!descriptors.empty()) {
         root["descriptors"] = std::move(descriptors);
+    }
+    nlohmann::json groups = write_embedded_groups_json(texture_nodes);
+    if (!groups.empty()) {
+        root["groups"] = std::move(groups);
     }
 }
 
@@ -611,11 +621,16 @@ auto Texture_graph_window::paste_nodes(const nlohmann::json& clipboard, const Im
     if (!graph_texture) {
         return {}; // empty state - no asset selected
     }
-    // The clipboard carries the embedded descriptors of its nodes; the target graph takes those it lacks
-    // when the paste succeeds. A different descriptor under a name a live node of the target uses refuses
+    // The clipboard carries the embedded descriptors and groups of its nodes; the target graph takes those it lacks
+    // when the paste succeeds. A different entry under a name a live node of the target uses refuses
     // the paste; entries no live node uses are dropped here (nodes in the undo history hold their own).
     Embedded_descriptor_table embedded;
-    if (std::string refusal; !make_live_embedded_descriptors(*graph_texture, Unused_embedded_descriptors::drop, embedded, refusal)) {
+    Embedded_group_table      groups;
+    if (
+        std::string refusal;
+        !make_live_embedded_descriptors(*graph_texture, Unused_embedded_descriptors::drop, embedded, refusal) ||
+        !make_live_embedded_groups     (*graph_texture, Unused_embedded_descriptors::drop, groups,   refusal)
+    ) {
         log_graph_editor->error("Texture graph paste: {}; nothing was pasted", refusal);
         return {};
     }
@@ -633,14 +648,33 @@ auto Texture_graph_window::paste_nodes(const nlohmann::json& clipboard, const Im
             return {};
         }
     }
+    if (clipboard.is_object() && clipboard.contains("groups")) {
+        // The pasted entries resolve the names their assets use in the merged descriptors and the target's groups.
+        Embedded_group_table pasted_groups = groups;
+        std::string refusal = pasted_groups.read_json(clipboard["groups"], embedded);
+        if (refusal.empty()) {
+            for (const std::shared_ptr<const Embedded_group>& entry : pasted_groups.get_entries()) {
+                if (embedded.find(entry->name)) {
+                    refusal = fmt::format("embedded group '{}' takes the name of a descriptor of the graph", entry->name);
+                    break;
+                }
+            }
+        }
+        if (!refusal.empty()) {
+            log_graph_editor->warn("Texture graph paste: {}; nothing was pasted", refusal);
+            return {};
+        }
+        groups = std::move(pasted_groups);
+    }
     const std::vector<std::size_t> pasted = paste_graph_nodes<Texture_graph_op_traits>(
         *this, m_app_context, graph_texture, clipboard, position,
-        [&embedded](App_context& context, const std::string& type_name) {
-            return make_texture_graph_node(context, embedded, type_name);
+        [&embedded, &groups](App_context& context, const std::string& type_name) {
+            return make_texture_graph_node(context, embedded, groups, type_name);
         }
     );
     if (!pasted.empty()) {
         graph_texture->set_embedded_descriptors(std::move(embedded));
+        graph_texture->set_embedded_groups(std::move(groups));
     }
     // The pasted iteration zones pair among the pasted nodes, by the zone ids the clipboard carries.
     std::vector<std::shared_ptr<Texture_graph_node>> pasted_nodes;

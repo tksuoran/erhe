@@ -517,6 +517,10 @@ void Texture_group_node::fail(std::string&& error, const nlohmann::json& saved_i
         if (first_library_failure(get_factory_type_name(), m_error)) {
             log_graph_editor->error("Texture group: saved library group '{}' fails to load: {}", get_factory_type_name(), m_error);
         }
+    } else if (m_embedded) {
+        if (first_library_failure(m_asset_key, m_error)) {
+            log_graph_editor->error("Texture group: embedded group '{}' fails to load: {}", m_asset_key, m_error);
+        }
     } else if (m_library == nullptr) {
         log_graph_editor->warn("Texture group: asset '{}' refused: {}", m_path, m_error);
     } else if (first_library_failure(m_asset_key, m_error)) {
@@ -557,6 +561,18 @@ void Texture_group_node::set_library_entry(const Texture_group_library_entry& en
         return;
     }
     load_asset(*root, entry.key, nlohmann::json{});
+}
+
+void Texture_group_node::set_embedded_group(const std::shared_ptr<const Embedded_group>& entry)
+{
+    m_embedded  = entry;
+    m_asset_key = fmt::format("embedded:{}", entry->name);
+    load_asset(entry->asset, m_asset_key, nlohmann::json{});
+}
+
+auto Texture_group_node::get_embedded_group() const -> const std::shared_ptr<const Embedded_group>&
+{
+    return m_embedded;
 }
 
 void Texture_group_node::set_missing_library_type(std::string&& error)
@@ -612,7 +628,7 @@ auto Texture_group_node::prepare_asset(const nlohmann::json& root, const std::st
     std::shared_ptr<Graph_texture> subgraph = std::make_shared<Graph_texture>(fmt::format("Group {}", asset_key));
     {
         const Loading_asset_scope scope{asset_key};
-        if (!read_graph_texture_graph(*subgraph, root, m_context)) {
+        if (!read_graph_texture_graph(*subgraph, root, m_context, m_embedded.get())) {
             return "the asset is not a valid texture graph (the log names the error)";
         }
     }
@@ -623,7 +639,7 @@ auto Texture_group_node::prepare_asset(const nlohmann::json& root, const std::st
     for (const std::shared_ptr<Texture_graph_node>& node : nodes) {
         if (const Texture_group_node* inner_group = dynamic_cast<const Texture_group_node*>(node.get()); inner_group != nullptr) {
             if (inner_group->get_state() == Texture_group_state::failed) {
-                return fmt::format("its group '{}' failed: {}", inner_group->get_path(), inner_group->get_error());
+                return fmt::format("its group '{}' failed: {}", inner_group->get_path().empty() ? inner_group->get_asset_key() : inner_group->get_path(), inner_group->get_error());
             }
         }
         if (Texture_group_interface_node* interface_node = dynamic_cast<Texture_group_interface_node*>(node.get()); interface_node != nullptr) {
@@ -862,7 +878,7 @@ auto Texture_group_node::saved_interface_mismatch(
     return fmt::format(
         "the asset's pins (inputs [{}], outputs [{}]) differ from the saved pins (inputs [{}], outputs [{}]); {}",
         describe_specs(inputs), describe_specs(outputs), describe_specs(saved_inputs), describe_specs(saved_outputs),
-        (m_library != nullptr) ? "replace the node to take the library's pins" : "disconnect the pins and set the path again to take the asset's"
+        (m_library != nullptr) ? "replace the node to take the library's pins" : (m_embedded ? "replace the node to take the embedded asset's pins" : "disconnect the pins and set the path again to take the asset's")
     );
 }
 
@@ -957,7 +973,7 @@ auto Texture_group_node::parameter_value_refusal(const Texture_group_parameter& 
 
 void Texture_group_node::read_parameters(const nlohmann::json& in)
 {
-    if ((m_library != nullptr) || m_missing_library_type) {
+    if ((m_library != nullptr) || m_missing_library_type || m_embedded) {
         // The type names the asset; a saved graph's pins are kept for an asset that failed or has other pins.
         if (in.contains("interface")) {
             if (m_state == Texture_group_state::failed) {
@@ -1015,6 +1031,9 @@ auto Texture_group_node::refuse_parameters(const nlohmann::json& in) const -> st
         if (m_library != nullptr) {
             return fmt::format("the asset of a library group is its type '{}'; 'path' does not apply", m_library->name);
         }
+        if (m_embedded) {
+            return fmt::format("the asset of an embedded group is its type '{}'; 'path' does not apply", m_embedded->name);
+        }
         if (!in["path"].is_string()) {
             return "'path' must be a string";
         }
@@ -1044,8 +1063,8 @@ auto Texture_group_node::write_interface() const -> nlohmann::json
 
 void Texture_group_node::write_parameters(nlohmann::json& out) const
 {
-    if ((m_library == nullptr) && !m_missing_library_type) {
-        out["path"] = m_path; // a library group's type names its asset
+    if ((m_library == nullptr) && !m_missing_library_type && !m_embedded) {
+        out["path"] = m_path; // a library or embedded group's type names its asset
     }
     out["interface"] = write_interface();
     for (const auto& [key, value] : m_failed_values.items()) {
@@ -1196,6 +1215,8 @@ void Texture_group_node::imgui()
         ImGui::Text("Library: %s", m_library->label.c_str());
     } else if (m_missing_library_type) {
         ImGui::Text("Library: %s", get_factory_type_name().c_str());
+    } else if (m_embedded) {
+        ImGui::Text("Embedded: %s", m_embedded->name.c_str());
     } else if (has_links()) {
         ImGui::TextUnformatted(m_path.c_str());
     } else {

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "texture_graph/embedded_group.hpp"
 #include "texture_graph/texture_graph_node.hpp"
 
 #include "erhe_texgen/node_descriptor.hpp"
@@ -25,9 +26,6 @@ class Texture_group_node;
 inline constexpr std::string_view texture_group_type       {"group"};
 inline constexpr std::string_view texture_group_input_type {"group_input"};
 inline constexpr std::string_view texture_group_output_type{"group_output"};
-
-// Nesting limit of group assets; a deeper chain is refused at load.
-inline constexpr std::size_t texture_group_max_depth = 8;
 
 enum class Texture_group_direction : unsigned int
 {
@@ -231,6 +229,9 @@ public:
     // Makes this node an instance of a library group and loads its asset; called once, by the factory.
     void set_library_entry(const Texture_group_library_entry& entry);
 
+    // Makes this node an instance of an embedded group of its graph and loads its asset; called once, by the factory.
+    void set_embedded_group(const std::shared_ptr<const Embedded_group>& entry);
+
     // Makes this node a failed stand-in for a saved library group whose type the library lacks; called once, by graph load.
     void set_missing_library_type(std::string&& error);
 
@@ -251,6 +252,8 @@ public:
     [[nodiscard]] auto get_input_nodes() const -> const std::vector<Texture_group_input_node*>&;
     // The library entry of a library group, nullptr for a group that references an asset by its path.
     [[nodiscard]] auto get_library_entry() const -> const Texture_group_library_entry*;
+    // The table entry of an embedded group, null for a library or path group.
+    [[nodiscard]] auto get_embedded_group() const -> const std::shared_ptr<const Embedded_group>&;
 
 private:
     void load_path         (const nlohmann::json& saved_interface);
@@ -269,6 +272,7 @@ private:
     App_context&                            m_context;
     const Texture_group_library_entry*      m_library{nullptr};
     bool                                    m_missing_library_type{false};
+    std::shared_ptr<const Embedded_group>   m_embedded;
     // Exposed parameter values the group holds while it is failed, written back by a save.
     nlohmann::json                          m_failed_values = nlohmann::json::object();
     std::string                             m_path;

@@ -1,0 +1,339 @@
+#include "texture_graph/embedded_group.hpp"
+
+#include "erhe_hash/content_hash.hpp"
+
+#include <fmt/format.h>
+
+#include <algorithm>
+#include <map>
+#include <span>
+
+namespace editor {
+
+namespace {
+
+using json = nlohmann::json;
+
+[[nodiscard]] auto is_identifier(const std::string& name) -> bool
+{
+    if (name.empty() || (name.size() > embedded_descriptor_max_name_bytes)) {
+        return false;
+    }
+    const auto is_alpha = [](const char c) { return ((c >= 'A') && (c <= 'Z')) || ((c >= 'a') && (c <= 'z')) || (c == '_'); };
+    const auto is_digit = [](const char c) { return (c >= '0') && (c <= '9'); };
+    if (!is_alpha(name.front())) {
+        return false;
+    }
+    return std::all_of(name.begin(), name.end(), [&](const char c) { return is_alpha(c) || is_digit(c); });
+}
+
+// The node type names of an asset its own descriptors do not hold, each once; the reason when the asset is no graph.
+[[nodiscard]] auto asset_type_names(const json& asset, std::vector<std::string>& out_type_names) -> std::string
+{
+    if (!asset.is_object()) {
+        return "the asset is not a JSON object";
+    }
+    if (!asset.contains("version") || (asset["version"] != 1)) {
+        return "the asset is not a version 1 texture graph";
+    }
+    if (asset.contains("groups")) {
+        return "the asset holds 'groups'; the groups it nests are entries of the graph's table";
+    }
+    std::vector<std::string> own_descriptors;
+    if (asset.contains("descriptors")) {
+        if (!asset["descriptors"].is_array()) {
+            return "the asset's 'descriptors' is not an array";
+        }
+        for (const json& entry : asset["descriptors"]) {
+            if (entry.is_object() && entry.contains("name") && entry["name"].is_string()) {
+                own_descriptors.push_back(entry["name"].get<std::string>());
+            }
+        }
+    }
+    if (!asset.contains("nodes") || !asset["nodes"].is_array()) {
+        return "the asset has no 'nodes' array";
+    }
+    if (asset.contains("links") && !asset["links"].is_array()) {
+        return "the asset's 'links' is not an array";
+    }
+    for (const json& node : asset["nodes"]) {
+        if (!node.is_object() || !node.contains("type") || !node["type"].is_string()) {
+            return "a node of the asset has no type";
+        }
+        std::string type_name = node["type"].get<std::string>();
+        if (
+            (std::find(own_descriptors.begin(), own_descriptors.end(), type_name) == own_descriptors.end()) &&
+            (std::find(out_type_names.begin(), out_type_names.end(), type_name) == out_type_names.end())
+        ) {
+            out_type_names.push_back(std::move(type_name));
+        }
+    }
+    return {};
+}
+
+[[nodiscard]] auto entry_depth(const Embedded_group& group, std::map<const Embedded_group*, std::size_t>& depths) -> std::size_t
+{
+    const std::map<const Embedded_group*, std::size_t>::const_iterator i = depths.find(&group);
+    if (i != depths.end()) {
+        return i->second;
+    }
+    std::size_t depth = 1;
+    for (const std::shared_ptr<const Embedded_group>& nested : group.groups) {
+        depth = std::max(depth, 1 + entry_depth(*nested, depths));
+    }
+    depths[&group] = depth;
+    return depth;
+}
+
+enum class Visit_state : unsigned int
+{
+    unvisited   = 0,
+    in_progress = 1,
+    done        = 2
+};
+
+class Pending_entry
+{
+public:
+    std::string                           name;
+    const json*                           asset{nullptr};
+    std::vector<std::string>              type_names;
+    Visit_state                           state{Visit_state::unvisited};
+    std::shared_ptr<const Embedded_group> built;
+};
+
+class Entry_builder
+{
+public:
+    Entry_builder(
+        std::vector<Pending_entry>&       pending,
+        const Embedded_group_table&       table,
+        const Embedded_descriptor_table&  descriptors
+    )
+        : m_pending    {pending}
+        , m_table      {table}
+        , m_descriptors{descriptors}
+    {
+        for (std::size_t i = 0, end = m_pending.size(); i < end; ++i) {
+            m_index[m_pending[i].name] = i;
+        }
+    }
+
+    [[nodiscard]] auto build(const std::size_t index) -> std::string
+    {
+        Pending_entry& entry = m_pending[index];
+        if (entry.state == Visit_state::done) {
+            return {};
+        }
+        if (entry.state == Visit_state::in_progress) {
+            std::string chain;
+            for (const std::string& name : m_chain) {
+                chain += name;
+                chain += " -> ";
+            }
+            chain += entry.name;
+            return fmt::format("embedded group '{}' contains itself ({})", entry.name, chain);
+        }
+        entry.state = Visit_state::in_progress;
+        m_chain.push_back(entry.name);
+        Embedded_group group{.name = entry.name, .asset = *entry.asset, .groups = {}, .descriptors = {}};
+        std::size_t depth = 1;
+        for (const std::string& type_name : entry.type_names) {
+            if (const std::map<std::string, std::size_t>::const_iterator i = m_index.find(type_name); i != m_index.end()) {
+                std::string refusal = build(i->second);
+                if (!refusal.empty()) {
+                    return refusal;
+                }
+                const std::shared_ptr<const Embedded_group>& nested = m_pending[i->second].built;
+                group.groups.push_back(nested);
+                depth = std::max(depth, 1 + entry_depth(*nested, m_depths));
+            } else if (const std::shared_ptr<const Embedded_group> held = m_table.find(type_name); held) {
+                group.groups.push_back(held);
+                depth = std::max(depth, 1 + entry_depth(*held, m_depths));
+            } else if (const std::shared_ptr<const Embedded_descriptor> descriptor = m_descriptors.find(type_name); descriptor) {
+                group.descriptors.push_back(descriptor);
+            }
+        }
+        if (depth > texture_group_max_depth) {
+            return fmt::format("embedded group '{}' nests groups deeper than {}", entry.name, texture_group_max_depth);
+        }
+        m_chain.pop_back();
+        entry.built = std::make_shared<const Embedded_group>(std::move(group));
+        entry.state = Visit_state::done;
+        return {};
+    }
+
+private:
+    std::vector<Pending_entry>&                    m_pending;
+    const Embedded_group_table&                    m_table;
+    const Embedded_descriptor_table&               m_descriptors;
+    std::map<std::string, std::size_t>             m_index;
+    std::map<const Embedded_group*, std::size_t>   m_depths;
+    std::vector<std::string>                       m_chain;
+};
+
+} // namespace
+
+auto make_embedded_group_name(const json& asset) -> std::string
+{
+    const std::string text = asset.dump();
+    const std::string hash = erhe::hash::Xxh3_128_hasher::hash(std::as_bytes(std::span{text.data(), text.size()})).to_hex();
+    return "mm_group_" + hash.substr(0, 16);
+}
+
+auto embedded_group_json(const Embedded_group& group) -> json
+{
+    return json{{"name", group.name}, {"asset", group.asset}};
+}
+
+void collect_embedded_group_closure(const std::shared_ptr<const Embedded_group>& group, std::vector<std::shared_ptr<const Embedded_group>>& out)
+{
+    if (std::find(out.begin(), out.end(), group) != out.end()) {
+        return;
+    }
+    out.push_back(group);
+    for (const std::shared_ptr<const Embedded_group>& nested : group->groups) {
+        collect_embedded_group_closure(nested, out);
+    }
+}
+
+auto Embedded_group_table::find(const std::string_view name) const -> std::shared_ptr<const Embedded_group>
+{
+    for (const std::shared_ptr<const Embedded_group>& entry : m_entries) {
+        if (entry->name == name) {
+            return entry;
+        }
+    }
+    return {};
+}
+
+auto Embedded_group_table::add(const std::shared_ptr<const Embedded_group>& group, std::string& out_refusal) -> std::shared_ptr<const Embedded_group>
+{
+    const std::shared_ptr<const Embedded_group> held = find(group->name);
+    if (!held) {
+        m_entries.push_back(group);
+        return group;
+    }
+    if (held->asset == group->asset) {
+        return held;
+    }
+    out_refusal = fmt::format("embedded group '{}' differs from the one of that name the graph holds", group->name);
+    return {};
+}
+
+auto Embedded_group_table::read_json(const json& groups, const Embedded_descriptor_table& descriptors) -> std::string
+{
+    if (!groups.is_array()) {
+        return "'groups' is not an array";
+    }
+    if (groups.size() > embedded_group_max_count) {
+        return fmt::format("'groups' holds {} entries, over the limit of {}", groups.size(), embedded_group_max_count);
+    }
+    // The array's order is kept, so a graph writes back the entries it read.
+    std::vector<Pending_entry>          pending;
+    std::vector<std::string>            order;
+    for (const json& entry : groups) {
+        if (!entry.is_object() || !entry.contains("name") || !entry["name"].is_string()) {
+            return "a 'groups' entry has no name";
+        }
+        const std::string name = entry["name"].get<std::string>();
+        if (!is_identifier(name)) {
+            return fmt::format("embedded group name '{}' is no identifier of at most {} bytes", name, embedded_descriptor_max_name_bytes);
+        }
+        if (descriptors.find(name)) {
+            return fmt::format("embedded group '{}' takes the name of a descriptor of the graph", name);
+        }
+        if (!entry.contains("asset")) {
+            return fmt::format("embedded group '{}' has no asset", name);
+        }
+        const json& asset = entry["asset"];
+        std::vector<std::string> type_names;
+        if (std::string reason = asset_type_names(asset, type_names); !reason.empty()) {
+            return fmt::format("embedded group '{}': {}", name, reason);
+        }
+        if (std::find(order.begin(), order.end(), name) != order.end()) {
+            const std::vector<Pending_entry>::const_iterator same = std::find_if(
+                pending.begin(), pending.end(), [&name](const Pending_entry& other) { return other.name == name; }
+            );
+            if ((same != pending.end()) && (*same->asset != asset)) {
+                return fmt::format("embedded group '{}' appears twice with different assets", name);
+            }
+            if (const std::shared_ptr<const Embedded_group> held = find(name); held && (held->asset != asset)) {
+                return fmt::format("embedded group '{}' differs from the one of that name the graph holds", name);
+            }
+            continue;
+        }
+        order.push_back(name);
+        if (const std::shared_ptr<const Embedded_group> held = find(name); held) {
+            if (held->asset != asset) {
+                return fmt::format("embedded group '{}' differs from the one of that name the graph holds", name);
+            }
+            continue; // the held entry serves
+        }
+        pending.push_back(Pending_entry{.name = name, .asset = &asset, .type_names = std::move(type_names), .state = Visit_state::unvisited, .built = {}});
+    }
+
+    Entry_builder builder{pending, *this, descriptors};
+    for (std::size_t i = 0, end = pending.size(); i < end; ++i) {
+        if (std::string refusal = builder.build(i); !refusal.empty()) {
+            return refusal;
+        }
+    }
+    for (const std::string& name : order) {
+        const std::vector<Pending_entry>::const_iterator built = std::find_if(
+            pending.begin(), pending.end(), [&name](const Pending_entry& entry) { return entry.name == name; }
+        );
+        if (built != pending.end()) {
+            m_entries.push_back(built->built);
+        }
+    }
+    return {};
+}
+
+auto Embedded_group_table::get_entries() const -> const std::vector<std::shared_ptr<const Embedded_group>>&
+{
+    return m_entries;
+}
+
+auto read_embedded_tables(
+    const json&                root,
+    const Embedded_group*      embedded_asset,
+    Embedded_descriptor_table& out_descriptors,
+    Embedded_group_table&      out_groups
+) -> std::string
+{
+    out_descriptors = Embedded_descriptor_table{};
+    out_groups      = Embedded_group_table{};
+    if (!root.is_object()) {
+        return {}; // the graph load names the error
+    }
+    if (root.contains("descriptors")) {
+        if (std::string refusal = out_descriptors.read_json(root["descriptors"]); !refusal.empty()) {
+            return refusal;
+        }
+    }
+    if (embedded_asset != nullptr) {
+        if (root.contains("groups")) {
+            return fmt::format("embedded group '{}' holds 'groups'; the groups it nests are entries of the graph's table", embedded_asset->name);
+        }
+        // The asset's own descriptors win over the graph's of the same name, which its nodes then do not name.
+        std::string refusal;
+        for (const std::shared_ptr<const Embedded_descriptor>& descriptor : embedded_asset->descriptors) {
+            if (!out_descriptors.find(descriptor->name) && !out_descriptors.add(descriptor, refusal)) {
+                return refusal;
+            }
+        }
+        for (const std::shared_ptr<const Embedded_group>& nested : embedded_asset->groups) {
+            if (!out_groups.add(nested, refusal)) {
+                return refusal;
+            }
+        }
+        return {};
+    }
+    if (root.contains("groups")) {
+        return out_groups.read_json(root["groups"], out_descriptors);
+    }
+    return {};
+}
+
+} // namespace editor

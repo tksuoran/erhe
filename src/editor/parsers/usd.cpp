@@ -40,6 +40,7 @@ auto is_usd_file_extension(const std::filesystem::path& path) -> bool
 #include "geometry_graph/geometry_payload.hpp"
 #include "geometry_graph/graph_mesh.hpp"
 #include "texture_graph/embedded_descriptor.hpp"
+#include "texture_graph/embedded_group.hpp"
 #include "texture_graph/graph_texture.hpp"
 #include "texture_graph/graph_texture_serialization.hpp"
 #include "texture_graph/texture_graph.hpp"
@@ -1638,10 +1639,26 @@ void resolve_usd_node_graphs(
                     );
                 }
             }
+            // The group assets resolve the names their nodes use in the descriptors read above.
+            if (!record.groups.empty()) {
+                const nlohmann::json groups = nlohmann::json::parse(record.groups, nullptr, false);
+                Embedded_group_table embedded_groups;
+                const std::string refusal = groups.is_discarded()
+                    ? std::string{"the text is no JSON"}
+                    : embedded_groups.read_json(groups, graph_texture->get_embedded_descriptors());
+                if (refusal.empty()) {
+                    graph_texture->set_embedded_groups(std::move(embedded_groups));
+                } else {
+                    log_parsers->warn(
+                        "USD node graph '{}': the group assets it carries are not read ({}) - nodes of their types become no node",
+                        record.stage_path, refusal
+                    );
+                }
+            }
             rebuild_usd_graph_asset<Graph_texture, Texture_graph_node>(
                 context, graph_texture, record,
                 [&graph_texture](App_context& node_context, const std::string& type_name) {
-                    return make_texture_graph_node(node_context, graph_texture->get_embedded_descriptors(), type_name);
+                    return make_texture_graph_node(node_context, graph_texture->get_embedded_descriptors(), graph_texture->get_embedded_groups(), type_name);
                 },
                 [](Texture_graph_node& node, const std::shared_ptr<Graph_texture>& owner) {
                     node.set_owning_graph_texture(owner);
@@ -1924,6 +1941,10 @@ void collect_usd_node_graphs(
         const nlohmann::json descriptors = write_embedded_descriptors_json(graph_texture->nodes());
         if (!descriptors.empty()) {
             record.descriptors = descriptors.dump();
+        }
+        const nlohmann::json groups = write_embedded_groups_json(graph_texture->nodes());
+        if (!groups.empty()) {
+            record.groups = groups.dump();
         }
         out_node_graphs.push_back(std::move(record));
     }
