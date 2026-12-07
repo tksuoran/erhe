@@ -2693,18 +2693,27 @@ auto import_material_maker_graph(const nlohmann::json& ptex, const Material_make
     return importer.run();
 }
 
-auto import_material_maker_graph_text(const std::string_view ptex_text, const Material_maker_import_options& options) -> Material_maker_import_result
+auto parse_material_maker_ptex_text(const std::string_view ptex_text, std::string& error) -> nlohmann::json
 {
     const std::optional<std::string> text = strip_trailing_commas(ptex_text, c_max_json_depth);
     if (!text.has_value()) {
-        Material_maker_import_result result;
-        result.error = fmt::format("the file nests JSON deeper than {} levels", c_max_json_depth);
-        return result;
+        error = fmt::format("the file nests JSON deeper than {} levels", c_max_json_depth);
+        return nlohmann::json::value_t::discarded;
     }
-    const nlohmann::json root = nlohmann::json::parse(text.value(), nullptr, false);
+    nlohmann::json root = nlohmann::json::parse(text.value(), nullptr, false);
+    if (root.is_discarded()) {
+        error = "the file is not valid JSON";
+    }
+    return root;
+}
+
+auto import_material_maker_graph_text(const std::string_view ptex_text, const Material_maker_import_options& options) -> Material_maker_import_result
+{
+    std::string          error;
+    const nlohmann::json root = parse_material_maker_ptex_text(ptex_text, error);
     if (root.is_discarded()) {
         Material_maker_import_result result;
-        result.error = "the file is not valid JSON";
+        result.error = error;
         return result;
     }
     return import_material_maker_graph(root, options);

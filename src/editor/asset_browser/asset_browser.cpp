@@ -474,6 +474,10 @@ Asset_browser::Asset_browser(
                 add_reference_material_menu_items(*gltf, deferred_operations, close);
                 }
             }
+            const std::shared_ptr<Asset_file_material_maker> material_maker = std::dynamic_pointer_cast<Asset_file_material_maker>(item);
+            if (material_maker) {
+                ensure_scanned(*material_maker);
+            }
             const std::shared_ptr<Asset_file_usd> usd = std::dynamic_pointer_cast<Asset_file_usd>(item);
             if (usd) {
                 if (try_load(usd) || try_import(usd)) {
@@ -715,6 +719,44 @@ void Asset_browser::ensure_scanned(Asset_file_gltf& gltf)
             request->bounding_box    = summary.bounding_box;
             request->material_names  = std::move(summary.material_names);
             request->material_uids   = std::move(summary.material_uids);
+            request->finished.store(true, std::memory_order_release);
+            counts->on_finished();
+        }
+    );
+}
+
+void Asset_browser::ensure_scanned(Asset_file_material_maker& material_maker)
+{
+    if (material_maker.is_scanned) {
+        return;
+    }
+    // Main thread only; the worker writes the request, never the node, so a refresh that
+    // replaces the node mid-scan leaves the request to finish and be dropped with the worker's reference.
+    if (material_maker.scan_request) {
+        if (!material_maker.scan_request->finished.load(std::memory_order_acquire)) {
+            return;
+        }
+        Material_maker_scan_request& request = *material_maker.scan_request;
+        material_maker.scan_summary  = std::move(request.summary);
+        material_maker.tooltip_lines = std::move(request.tooltip_lines);
+        material_maker.is_scanned    = true;
+        material_maker.scan_request.reset();
+        return;
+    }
+    const std::filesystem::path* source_path = material_maker.get_source_path();
+    if (source_path == nullptr) {
+        return;
+    }
+    std::shared_ptr<Material_maker_scan_request> request = std::make_shared<Material_maker_scan_request>();
+    material_maker.scan_request = request;
+    const std::filesystem::path path = *source_path;
+    m_scan_task_counts->on_spawned();
+    erhe::task::spawn(
+        m_executor,
+        [request, path, counts = m_scan_task_counts]() {
+            counts->on_started();
+            request->summary       = scan_material_maker_file(path);
+            request->tooltip_lines = make_material_maker_tooltip_lines(request->summary);
             request->finished.store(true, std::memory_order_release);
             counts->on_finished();
         }
@@ -1017,6 +1059,23 @@ auto Asset_browser::item_callback(const std::shared_ptr<erhe::Item_base>& item) 
                 }
                 ImGui::EndTooltip();
             }
+        }
+        return false;
+    }
+
+    const std::shared_ptr<Asset_file_material_maker> material_maker = std::dynamic_pointer_cast<Asset_file_material_maker>(item);
+    if (material_maker) {
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenBlockedByPopup)) {
+            ensure_scanned(*material_maker);
+            ImGui::BeginTooltip();
+            ImGui::TextUnformatted(material_maker->get_name().c_str());
+            if (!material_maker->is_scanned) {
+                ImGui::TextUnformatted("Scanning...");
+            }
+            for (const std::string& line : material_maker->tooltip_lines) {
+                ImGui::TextUnformatted(line.c_str());
+            }
+            ImGui::EndTooltip();
         }
         return false;
     }

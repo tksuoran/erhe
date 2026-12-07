@@ -50,6 +50,11 @@ ones named by --only-<group>):
   the downloaded library's folder is neither read nor opened) shows in the
   rescanned Asset Browser as a row found by file name, of the type
   Asset_file_material_maker, read through the Asset Browser's type filter.
+- browser_tooltip: the same folder; hovering the verify_basic.ptex row shows a
+  tooltip with the manifest's author line ("Fixture Author") and the worker
+  scan's summary lines; hovering verify_not_a_graph.ptex shows the error
+  line. The scan is awaited through get_async_status (tooltip text is no ImGui
+  item); screenshots of both tooltips are written to <--out>_tooltip_*.png.
 - render: <material-maker>/material_maker/examples/rusted_metal.ptex (or,
   without a Material Maker checkout, the basic fixture) imported and
   exported with texture_graph_export_material: every channel image has
@@ -83,7 +88,7 @@ from prepared_asset_verify import decode_png, distinct_colors  # noqa: E402
 REPO_ROOT    = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FIXTURE_DIR  = os.path.join(REPO_ROOT, "src", "editor", "texture_graph", "test", "fixtures")
 FIXTURES     = ("basic", "conversions", "engine_nodes", "left_out", "nested", "sdf")
-GROUPS       = ("import", "undo", "roundtrip", "inline", "sdf", "render", "browser_row")
+GROUPS       = ("import", "undo", "roundtrip", "inline", "sdf", "render", "browser_row", "browser_tooltip")
 BROWSER_DIR  = os.path.join("res", "editor", "assets", "material_maker_verify")
 RENDER_SIZE  = 256
 
@@ -866,6 +871,44 @@ def run_browser_row(editor, workdir):
         shutil.rmtree(folder, ignore_errors=True)
 
 
+def hover_row(editor, file_name):
+    editor.wait_frames(3)  # a tree just rebuilt by a rescan is recorded a few frames later
+    row = find_asset_row(editor, file_name)
+    if row is None:
+        return False
+    editor.call("imgui_hover", {"window": BROWSER_WINDOW, "label": file_name})
+    return True
+
+
+def wait_hover_scan(editor, timeout_s=60.0):
+    """Frames with the pointer held on the row, until the asset_browser task counters are idle: the
+    worker scan the hover started is done, and the frame after it picks the result up (tooltip text
+    is no ImGui item, so the lines themselves are read from the screenshot)."""
+    deadline = time.monotonic() + timeout_s
+    editor.wait_frames(3)  # the hover frame starts the scan
+    while time.monotonic() < deadline:
+        background = editor.call("get_async_status").get("background", {}).get("asset_browser", {})
+        if not any(background.get(field, 0) != 0 for field in ("queued", "running", "ready")):
+            editor.wait_frames(3)
+            return True
+        editor.wait_frames(1)
+    return False
+
+
+def run_browser_tooltip(editor, workdir, screenshot_dir):
+    folder = write_browser_fixtures(workdir)
+    try:
+        rescan_browser(editor)
+        for file_name, stem in ((VERIFY_ROW, "basic"), ("verify_not_a_graph.ptex", "not_a_graph")):
+            check(f"browser_tooltip: the {stem} row is hovered", hover_row(editor, file_name))
+            check(f"browser_tooltip: the {stem} row's worker scan finished", wait_hover_scan(editor))
+            path = f"{screenshot_dir}_tooltip_{stem}.png"
+            editor.call("capture_screenshot", {"path": path})
+            print(f"browser_tooltip: screenshot {path}", flush=True)
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--editor", default=DEFAULT_EDITOR)
@@ -896,6 +939,8 @@ def main():
             run_render(editor, args.material_maker, os.path.abspath(args.out))
         if "browser_row" in selected:
             run_browser_row(editor, os.path.abspath(args.workdir))
+        if "browser_tooltip" in selected:
+            run_browser_tooltip(editor, os.path.abspath(args.workdir), os.path.abspath(args.out))
     finally:
         editor.stop()
         shutil.rmtree(work_dir, ignore_errors=True)

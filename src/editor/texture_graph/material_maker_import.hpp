@@ -120,6 +120,10 @@ public:
 
 [[nodiscard]] auto import_material_maker_graph(const nlohmann::json& ptex, const Material_maker_import_options& options) -> Material_maker_import_result;
 
+// Parses .ptex text with the lenient rules of the importer (Godot's JSON accepts a comma before a closing bracket).
+// A discarded value, with error set, when the text is not JSON or nests too deep.
+[[nodiscard]] auto parse_material_maker_ptex_text(std::string_view ptex_text, std::string& error) -> nlohmann::json;
+
 // Parses .ptex text, which Godot's JSON lets carry a comma before a closing bracket, then imports it.
 [[nodiscard]] auto import_material_maker_graph_text(std::string_view ptex_text, const Material_maker_import_options& options) -> Material_maker_import_result;
 

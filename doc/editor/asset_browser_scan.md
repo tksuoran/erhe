@@ -38,7 +38,17 @@ window's tree, a hovered file's tooltip), so none counts as `ready`.
   file (or the file whose context menu is open), and its result is cached
   on the node so the peek runs once per node. The main thread picks each
   file's result up as it lands, independently of other files. This is
-  what `Asset_browser::ensure_scanned` / `Gltf_scan_request` do for glTF files.
+  what `Asset_browser::ensure_scanned` / `Gltf_scan_request` do for glTF files,
+  and `Material_maker_scan_request` for `.ptex` files: the worker runs
+  `scan_material_maker_file()` (`texture_graph/material_maker_file.hpp`;
+  files over 16 MiB are refused before the read) and builds the tooltip
+  lines, writing only the request; the main thread moves them into the
+  node. The `.ptex` tooltip shows the file name, the record of the nearest
+  downloader `manifest.json` in the file's folder or up to four folders
+  above (name, author, license, type; `find_material_maker_manifest_record()`,
+  a malformed manifest or a `file` leaving its folder gives no record),
+  and the graph summary (label, node count with inline graphs, material
+  node type, 3D SDF and website node counts, size), or the error.
 
 ## 2. Design
 

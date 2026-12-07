@@ -4,6 +4,7 @@
 #include "background_work.hpp"
 #include "editor_item_bits.hpp"
 
+#include "texture_graph/material_maker_file.hpp"
 #include "windows/item_tree_window.hpp"
 
 #include "erhe_item/hierarchy.hpp"
@@ -45,6 +46,15 @@ public:
     std::optional<erhe::math::Aabb> bounding_box;
     std::vector<std::string> material_names;
     std::vector<std::string> material_uids;
+};
+
+// An asynchronous .ptex scan in flight, shaped as Gltf_scan_request; the worker writes only the request.
+class Material_maker_scan_request
+{
+public:
+    std::atomic<bool>           finished{false};
+    Material_maker_scan_summary summary;
+    std::vector<std::string>    tooltip_lines;
 };
 
 class Asset_node
@@ -178,6 +188,11 @@ public:
     // Implements Item_base
     static constexpr std::string_view static_type_name{"Asset_file_material_maker"};
     [[nodiscard]] static constexpr auto get_static_type() -> uint64_t { return editor::Editor_item_types::asset_file_material_maker; }
+
+    bool                                         is_scanned{false};
+    Material_maker_scan_summary                  scan_summary;
+    std::vector<std::string>                     tooltip_lines; // built once with the summary
+    std::shared_ptr<Material_maker_scan_request> scan_request;  // non-null while a scan is in flight
 };
 
 class Asset_file_other : public erhe::Item<erhe::Item_base, Asset_node, Asset_file_other>
@@ -308,6 +323,9 @@ public:
     // is_scanned still false; a later call picks the result up. No-op once
     // scanned. Main thread (the tooltip and the context menu).
     void ensure_scanned(Asset_file_gltf& gltf);
+
+    // The same for a .ptex row (scan_material_maker_file() on a worker).
+    void ensure_scanned(Asset_file_material_maker& material_maker);
 
 private:
     // Change-driven refresh for one written file (#256): the freshly saved

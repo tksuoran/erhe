@@ -109,7 +109,10 @@ The MCP-driven verify scripts (`scripts/level_tools_verify.py`,
 `scripts/texture_graph_node_verify.py`, `scripts/texture_graph_smoke_test.py`) launch their headless editor through
 `prepared_asset_verify.Editor`. `scripts/material_maker_import_verify.py`
 (groups `--only-import`, `--only-undo`, `--only-roundtrip`, `--only-render`,
-`--only-inline`, `--only-sdf` with images in `<--out>_sdf`;
+`--only-inline`, `--only-sdf` with images in `<--out>_sdf`,
+`--only-browser_row` and `--only-browser_tooltip`, which write their
+fixtures and a manifest into `res/editor/assets/material_maker_verify/` and
+remove it, the tooltip group writing `<--out>_tooltip_*.png`;
 `--material-maker` or `MATERIAL_MAKER_DIR` names the Material Maker
 checkout, else the repository fixture is imported) launches through its own
 `Editor` with `--workdir`, a working directory where `config/` is the
