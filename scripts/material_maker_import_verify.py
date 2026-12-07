@@ -1307,6 +1307,7 @@ def run_browser_import(editor, workdir, screenshot_dir):
     try:
         rescan_browser(editor)
         scene = editor.scene_names()[0]
+        second = None
         materials_before = material_names(editor, scene)
 
         # One scene: plain items, "Import as Material" first.
@@ -1374,6 +1375,8 @@ def run_browser_import(editor, workdir, screenshot_dir):
         after = (sorted(editor.graph_textures(scene)), sorted(editor.graph_textures(second)), material_names(editor, scene))
         check("browser_import: a double click on the row imports nothing", before == after, f"{before} -> {after}")
     finally:
+        if second in editor.scene_names():  # its viewport tab would cover the first scene's viewport for the next group
+            editor.close(second)
         shutil.rmtree(folder, ignore_errors=True)
 
 
@@ -1464,6 +1467,9 @@ def run_browser_drag(editor, workdir, out_dir):
         viewport = [v for v in editor.call("get_viewports")["viewports"] if v.get("kind") == "window" and v.get("scene")][0]
         scene = viewport["scene"]
         print(f"browser_drag: viewport {viewport['title']} shows {scene}", flush=True)
+        # Viewports of several scenes share one dock node; only the front tab receives the drop.
+        editor.call("set_window_visibility", {"title": viewport["title"], "visible": True, "focus": True})
+        editor.wait_frames(3)
         m = viewport["camera_world_from_camera"]
         back, origin = m[8:11], m[12:15]
         center = [origin[i] - 3.0 * back[i] for i in range(3)]  # 3 m in front of the viewport camera
