@@ -474,6 +474,22 @@ directory; what it checks is in
 [`editor/prepared_assets.md`](editor/prepared_assets.md) "Verification".
 Unit tests: `erhe_asset_store_tests` and `editor_asset_tests`.
 
+## Frame pacing live gate
+
+`scripts/frame_pacing_live_gate.py` launches the windowed editor (frame pacing
+does not apply to the headless editor) and samples the pacer
+(`doc/plans/frame_pacing_metal.md` "Tools"). Its `--power-save-cycle` option
+checks the power save rate cap of `doc/editor/editor.md` "Power save":
+through `set_frame_activity_override` it holds the window active, unfocused
+and active again, and fails when the unfocused phase is not paced by the
+pacer, its frame interval is not the capped cadence, or the cadence does not
+return at once and hold:
+
+    python3 scripts/frame_pacing_live_gate.py --editor build/Ninja_Vulkan_Debug/bin/editor --runs 1 --power-save-cycle
+
+It needs `frame_pacing_enforce` true and a tier W or M device; with
+enforcement off it reports "not paced" and fails.
+
 ## Shader fp16 verification
 
 What is measured (paths, boundaries, gates G-display / G-finite / G-dark /

@@ -26,6 +26,17 @@ whether the log reported undisplayed drawables (an occluded window gives no
 presentation feedback). The editor window must be visible on the display; on macOS the script holds
 a caffeinate assertion (display and system awake) for the batch.
 
+--power-save-cycle runs, in place of the sampling, the power save check of
+doc/plans/power_save_pacing.md: through set_frame_activity_override it holds
+the activity active until the cadence N0 holds for 120 frames, switches to
+unfocused, and back to active. Per phase it prints the cadence, the median
+and p95 frame interval (CPU slot begin to begin; X11 gives no presentation
+feedback), the misses and the frames with an event wait. It fails when the
+unfocused phase is not paced (rate_cap.paced false, e.g. frame_pacing_enforce
+off: the event wait then holds the cap), its interval is not rate_cap.vsyncs
+refresh periods, or the cadence does not return to N0 at once and hold for
+600 frames. Every wait is a loop on MCP replies with a timeout.
+
 Measurement background and the plan this serves: doc/plans/frame_pacing_metal.md.
 """
 
@@ -173,6 +184,85 @@ def print_transitions(run, history):
         print(line)
 
 
+def power_save_cycle(port):
+    """Returns True when every phase passes (module docstring)."""
+    def status():
+        return mcp(port, "get_frame_pacing_status")
+
+    def cadence(reply):
+        return (reply.get("pacer") or {}).get("vsyncs_per_frame")
+
+    def wait_status(predicate, what, timeout_s=60.0):
+        deadline = time.monotonic() + timeout_s
+        reply = {}
+        while time.monotonic() < deadline:
+            reply = status()
+            if predicate(reply):
+                return reply
+        raise RuntimeError(f"timeout waiting for {what}")
+
+    def set_activity(activity):
+        mcp(port, "set_frame_activity_override", json.dumps({"activity": activity}))
+        return wait_status(lambda reply: reply.get("frame_activity") == activity, activity)
+
+    def hold(frame_count):
+        # The main loop serves one MCP call per frame: frame_count status reads span frame_count frames.
+        values = set()
+        for _ in range(frame_count):
+            values.add(cadence(status()))
+        return values
+
+    def phase(name, reply):
+        frames = [f for f in mcp(port, "get_frame_pacing_frames", json.dumps({"count": 121})).get("frames", []) if f.get("cpu_slot_begin", 0.0) > 0.0]
+        intervals = [(b["cpu_slot_begin"] - a["cpu_slot_begin"]) * 1000.0 for a, b in zip(frames, frames[1:])]
+        waits = sum(1 for f in frames if f.get("event_wait_end", 0.0) > f.get("event_wait_begin", 0.0))
+        misses = sum(1 for f in frames if f.get("self_miss", False))
+        median = quantile(intervals, 0.5) if intervals else 0.0
+        p95 = quantile(intervals, 0.95) if intervals else 0.0
+        print(f"  {name:10s} N={cadence(reply)} rate_cap={reply.get('rate_cap')} interval median {median:.2f} ms p95 {p95:.2f} ms, misses {misses}, event waits {waits} of {len(frames)}")
+        return median, waits
+
+    passed = True
+    period_ms = status().get("display_refresh_period_ms", 0.0)
+    set_activity("active")
+    n0 = None
+    stable = 0
+    deadline = time.monotonic() + 120.0
+    while (stable < 120) and (time.monotonic() < deadline):
+        n = cadence(status())
+        stable = (stable + 1) if (n == n0) else 0
+        n0 = n
+    reply = status()
+    phase("active", reply)
+    reply = set_activity("unfocused")
+    cap = reply.get("rate_cap") or {}
+    if not cap.get("paced", False):
+        print("  FAIL: not paced (the event wait holds the cap; is frame_pacing_enforce on and the tier W or M?)")
+        passed = False
+    else:
+        reply = wait_status(lambda r: cadence(r) == (r.get("rate_cap") or {}).get("vsyncs"), "the capped cadence")
+        hold(130)
+        median, waits = phase("unfocused", reply)
+        expected = cap.get("vsyncs", 0) * period_ms
+        if abs(median - expected) > (0.1 * period_ms):
+            print(f"  FAIL: capped interval {median:.2f} ms, expected {expected:.2f} ms")
+            passed = False
+        if waits > 0:
+            print("  FAIL: event waits under a paced cap")
+            passed = False
+    reply = set_activity("active")
+    if cadence(reply) != n0:
+        reply = wait_status(lambda r: cadence(r) == n0, "the return to N0", timeout_s=5.0)
+    values = hold(600)
+    phase("returned", status())
+    if values != {n0}:
+        print(f"  FAIL: cadence after the return {sorted(values)}, expected {n0}")
+        passed = False
+    mcp(port, "set_frame_activity_override", json.dumps({"activity": "auto"}))
+    print("  power save cycle:", "PASS" if passed else "FAIL")
+    return passed
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--editor", required=True, help="editor executable (relative to the repo root or absolute)")
@@ -186,6 +276,7 @@ def main():
     parser.add_argument("--history", type=int, default=0, help="also fetch the first N captured frames (startup history) and print the cadence transitions")
     parser.add_argument("--label", default="")
     parser.add_argument("--out", default=None, help="directory for the raw JSON of each run")
+    parser.add_argument("--power-save-cycle", action="store_true", help="run the power save check instead of the sampling (module docstring)")
     args = parser.parse_args()
 
     if sys.platform == "darwin":
@@ -215,12 +306,19 @@ def main():
     out_dir = pathlib.Path(args.out) if args.out else None
     if out_dir:
         out_dir.mkdir(parents=True, exist_ok=True)
+    failures = 0
     try:
         for run in range(1, args.runs + 1):
             process = subprocess.Popen([str(editor)], cwd=str(REPO_ROOT), env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             try:
                 if not wait_health(args.port, 120.0):
                     print(f"run {run}: MCP server did not come up")
+                    continue
+                if args.power_save_cycle:
+                    print(f"run {run}:")
+                    if not power_save_cycle(args.port):
+                        failures += 1
+                    mcp(args.port, "request_exit")
                     continue
                 time.sleep(args.settle)
                 if args.pin_min_vsyncs is not None:
@@ -250,6 +348,8 @@ def main():
     finally:
         if original_config is not None:
             GRAPHICS_CONFIG.write_text(original_config, encoding="utf-8")
+    if failures > 0:
+        sys.exit(1)
 
 
 if __name__ == "__main__":
