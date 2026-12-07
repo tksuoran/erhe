@@ -45,6 +45,11 @@ ones named by --only-<group>):
   the Graph Mesh (the translate's x) changes the image. With a Material
   Maker checkout, pile_of_bricks.ptex (raymarched) is imported and its
   material exported; the images stay in <--out>_sdf.
+- browser_row: a copy of basic.ptex written with a manifest into
+  res/editor/assets/material_maker_verify/material/ (removed afterwards;
+  the downloaded library's folder is neither read nor opened) shows in the
+  rescanned Asset Browser as a row found by file name, of the type
+  Asset_file_material_maker, read through the Asset Browser's type filter.
 - render: <material-maker>/material_maker/examples/rusted_metal.ptex (or,
   without a Material Maker checkout, the basic fixture) imported and
   exported with texture_graph_export_material: every channel image has
@@ -78,7 +83,8 @@ from prepared_asset_verify import decode_png, distinct_colors  # noqa: E402
 REPO_ROOT    = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FIXTURE_DIR  = os.path.join(REPO_ROOT, "src", "editor", "texture_graph", "test", "fixtures")
 FIXTURES     = ("basic", "conversions", "engine_nodes", "left_out", "nested", "sdf")
-GROUPS       = ("import", "undo", "roundtrip", "inline", "sdf", "render")
+GROUPS       = ("import", "undo", "roundtrip", "inline", "sdf", "render", "browser_row")
+BROWSER_DIR  = os.path.join("res", "editor", "assets", "material_maker_verify")
 RENDER_SIZE  = 256
 
 if sys.platform == "win32":
@@ -723,6 +729,143 @@ def run_render(editor, material_maker_dir, out_dir):
     editor.close(scene)
 
 
+# --- Asset Browser rows (F9) ----------------------------------------------------------
+
+BROWSER_WINDOW = "Asset Browser"
+VERIFY_ROW     = "verify_basic.ptex"
+# Folders opened on the way to the verify folder; the downloaded library's folder is never opened.
+OPEN_FOLDERS   = ("res", "editor", "assets", "material_maker_verify", "material")
+
+
+def item_status(item, field):
+    return item.get("status", {}).get(field, False)
+
+
+def item_label(item):
+    return item.get("display_label", item.get("label"))
+
+
+def browser_items(editor, label_contains=None):
+    arguments = {"window": BROWSER_WINDOW, "visible_only": False, "limit": 5000}
+    if label_contains:
+        arguments["label_contains"] = label_contains
+    return editor.call("get_imgui_items", arguments).get("items", [])
+
+
+def wait_browser_scan(editor, timeout_s=120.0):
+    """Waits for the walk's last publication: no asset_browser task and no 'Scanning...' label."""
+    deadline = time.monotonic() + timeout_s
+    while time.monotonic() < deadline:
+        background = editor.call("get_async_status").get("background", {})
+        busy = any(background.get("asset_browser", {}).get(field, 0) != 0 for field in ("queued", "running", "ready"))
+        if (not busy) and (not browser_items(editor, "Scanning...")):
+            return
+        editor.wait_frames(1)
+    raise RuntimeError("the Asset Browser scan did not finish")
+
+
+def rescan_browser(editor):
+    """Clicks Scan, then waits for the walk to land; returns the seconds the rescan took."""
+    wait_browser_scan(editor)
+    start = time.monotonic()
+    editor.call("imgui_click", {"window": BROWSER_WINDOW, "label": "Scan"})
+    wait_browser_scan(editor)
+    return time.monotonic() - start
+
+
+def find_asset_row(editor, file_name):
+    """The Asset Browser's item record of the row named file_name, or None. A row inside a closed
+    folder is not submitted, so the folders of OPEN_FOLDERS on the way are opened first."""
+    for _ in range(2 * len(OPEN_FOLDERS)):
+        rows = [i for i in browser_items(editor, file_name) if item_label(i) == file_name]
+        if rows:
+            return rows[0]
+        closed = [i for i in browser_items(editor)
+                  if item_status(i, "openable") and (not item_status(i, "opened")) and (item_label(i) in OPEN_FOLDERS)]
+        if not closed:
+            return None
+        # Only a press on the tree arrow opens a row; a click on its label or a double click does not.
+        editor.call("mouse_click", {"x": closed[0]["x"] + 8, "y": closed[0]["center_y"]})
+        editor.wait_frames(3)
+    return None
+
+
+def row_type_labels(editor, file_name):
+    """The type filter's labels ('Asset file other') under which the row is listed. The filter combo
+    holds one checkbox per type present; with only the folder type and one other shown, the row
+    appears exactly when it is of that type."""
+    # The combo records no label: it is the unnamed item left of the text filter.
+    filter_box = [i for i in browser_items(editor) if i.get("label") == "##Filter"][0]
+    combo = [i for i in browser_items(editor)
+             if (not i.get("label")) and (i["y"] == filter_box["y"]) and (i["x"] < filter_box["x"])][0]
+    editor.call("mouse_click", {"x": combo["center_x"], "y": combo["center_y"]})
+    editor.wait_frames(3)
+
+    def checkboxes():
+        items = editor.call("get_imgui_items", {"visible_only": True, "limit": 5000}).get("items", [])
+        return {item_label(i): i for i in items if item_status(i, "checkable") and i.get("window", "").startswith("##Combo")}
+
+    boxes = checkboxes()
+    if "All" not in boxes:
+        raise RuntimeError(f"type filter has no All checkbox: {sorted(boxes)}")
+    labels = [label for label in boxes if label not in ("All", "Asset folder")]
+    editor.call("imgui_click", {"id": boxes["All"]["id"]})
+    editor.wait_frames(2)
+    editor.call("imgui_click", {"id": boxes["Asset folder"]["id"]})
+    editor.wait_frames(2)
+    found = []
+    for label in labels:
+        editor.call("imgui_click", {"id": boxes[label]["id"]})
+        editor.wait_frames(3)
+        if any(item_label(i) == file_name for i in browser_items(editor, file_name)):
+            found.append(label)
+        editor.call("imgui_click", {"id": boxes[label]["id"]})
+        editor.wait_frames(2)
+    editor.call("imgui_click", {"id": boxes["All"]["id"]})
+    editor.wait_frames(2)
+    editor.call("key_press", {"key": "escape"})
+    editor.wait_frames(2)
+    return found, sorted(labels)
+
+
+def write_browser_fixtures(workdir):
+    """res/editor/assets/material_maker_verify/ in the downloader's layout (F11): material/<files> and a
+    manifest.json. Returns the folder."""
+    folder = os.path.join(workdir, BROWSER_DIR)
+    if os.path.isdir(folder):
+        shutil.rmtree(folder)  # left by a crashed run
+    material = os.path.join(folder, "material")
+    os.makedirs(material)
+    shutil.copyfile(fixture("basic"), os.path.join(material, VERIFY_ROW))
+    with open(os.path.join(material, "verify_not_a_graph.ptex"), "w", encoding="utf-8") as handle:
+        handle.write("this is not JSON")
+    manifest = [{
+        "id": 1, "name": "Verify Basic", "type": "material", "author": "Fixture Author", "license": "CC0",
+        "description": "the basic fixture", "tags": "verify",
+        "file": f"material/{VERIFY_ROW}", "url": "https://example.invalid/verify_basic",
+    }]
+    with open(os.path.join(folder, "manifest.json"), "w", encoding="utf-8") as handle:
+        json.dump(manifest, handle, indent=2)
+    return folder
+
+
+def run_browser_row(editor, workdir):
+    folder = write_browser_fixtures(workdir)
+    try:
+        seconds = rescan_browser(editor)
+        print(f"browser_row: rescan took {seconds:.2f} s", flush=True)
+        row = find_asset_row(editor, VERIFY_ROW)
+        check("browser_row: the row is found by file name", row is not None,
+              json.dumps(row) if row else "no row named " + VERIFY_ROW)
+        if row is None:
+            return
+        labels, present = row_type_labels(editor, VERIFY_ROW)
+        check("browser_row: the row's type is Asset_file_material_maker", labels == ["Asset file material maker"],
+              f"row listed under {labels}; types present {present}")
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--editor", default=DEFAULT_EDITOR)
@@ -751,6 +894,8 @@ def main():
             run_sdf(editor, args.material_maker, os.path.abspath(args.out) + "_sdf", work_dir)
         if "render" in selected:
             run_render(editor, args.material_maker, os.path.abspath(args.out))
+        if "browser_row" in selected:
+            run_browser_row(editor, os.path.abspath(args.workdir))
     finally:
         editor.stop()
         shutil.rmtree(work_dir, ignore_errors=True)

@@ -288,7 +288,6 @@ one build runs at a time.
 
 | Unit | Content | Size | Coder | Needs |
 |---|---|---|---|---|
-| A0 | The verify script's files of U1 (the folder, the fixtures, the manifest, the removal), its helper that finds an Asset Browser row by file name over MCP (F9), and a group `browser_row` that fails until A1 | S | `sonnet` | U1 |
 | A1 | D1, D2: the kind, the node class, the type bit, name and icon, the classification | S | `sonnet` | A0 |
 | A2 | D3, D4, D14: `material_maker_file.{hpp,cpp}`, the scan request, the tooltip; CMake lists of the editor and of `editor_texture_graph_tests` | M | `sonnet` | A1, U5 |
 | B1 | D5, D7, D8 (`material`): the request and outcome, the Material in the compound, the MCP argument and reply | M | `opus` | scout B1 |
