@@ -13,9 +13,9 @@
 
 #include <algorithm>
 #include <cctype>
-#include <charconv>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <limits>
 #include <map>
 #include <memory>
@@ -276,11 +276,11 @@ template <std::size_t N>
     if (value.is_string()) {
         // A float parameter may hold a plain number as text.
         const std::string& text = value.get_ref<const std::string&>();
-        double parsed = 0.0;
-        const char* begin = text.data();
-        const char* end   = text.data() + text.size();
-        const std::from_chars_result result = std::from_chars(begin, end, parsed);
-        if ((result.ec == std::errc{}) && (result.ptr == end) && (begin != end) && std::isfinite(parsed)) {
+        // Floating point std::from_chars is missing from the Android NDK libc++; std::string is null-terminated.
+        const char* begin  = text.c_str();
+        char*       end    = nullptr;
+        const double parsed = std::strtod(begin, &end);
+        if (!text.empty() && (std::isspace(static_cast<unsigned char>(text.front())) == 0) && (end == (begin + text.size())) && std::isfinite(parsed)) {
             return parsed;
         }
     }
