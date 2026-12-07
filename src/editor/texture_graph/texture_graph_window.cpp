@@ -9,6 +9,7 @@
 #include "texture_graph/graph_texture.hpp"
 #include "texture_graph/graph_texture_serialization.hpp"
 #include "texture_graph/material_maker_import_window.hpp"
+#include "texture_graph/texture_graph_expressions.hpp"
 #include "texture_graph/texture_graph_node.hpp"
 #include "texture_graph/texture_graph_node_factory.hpp"
 #include "texture_graph/texture_graph_operations.hpp"
@@ -800,6 +801,18 @@ auto Texture_graph_window::ungroup_node(const std::size_t node_id, std::vector<s
         }
     }
     nlohmann::json carried = write_graph_asset_json(inner_nodes, subgraph->graph());
+    // The group is gone after the ungroup: a reference to its parameter becomes the parameter's value.
+    {
+        nlohmann::json group_values = nlohmann::json::object();
+        for (const Texture_group_parameter& parameter : group->get_parameters()) {
+            group_values[parameter.name] = parameter.value;
+        }
+        for (nlohmann::json& node_json : carried["nodes"]) {
+            if (node_json.contains("parameters")) {
+                bake_enclosing_group_references(node_json["parameters"], group_values);
+            }
+        }
+    }
     {
         std::string    refusal;
         nlohmann::json descriptors = write_embedded_descriptors_json(inner_nodes, refusal);

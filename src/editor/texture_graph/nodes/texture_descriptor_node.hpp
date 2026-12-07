@@ -6,6 +6,7 @@
 #include "erhe_texgen/node_descriptor.hpp"
 
 #include <memory>
+#include <string_view>
 #include <vector>
 
 namespace editor {
@@ -96,8 +97,21 @@ public:
     [[nodiscard]] auto get_seed() const -> float { return m_seed; }
     void set_seed(const float seed) { m_seed = seed; }
 
+    // Parameter expressions (doc/editor/texture_graph.md "Parameter expressions"): the registered
+    // property of a parameter or of "seed", null for one without (an embedded descriptor's, a gradient).
+    [[nodiscard]] auto find_parameter_property(std::string_view name) const -> const erhe::property::Dependency_property*;
+    [[nodiscard]] auto has_parameter_expression(std::string_view name) const -> bool override;
+
 private:
     void init_parameter_values();
+    void update_parameter_properties();
+    void write_expressions(nlohmann::json& out) const;
+    void apply_expressions(const nlohmann::json& in);
+    [[nodiscard]] auto refuse_expressions(const nlohmann::json& in) const -> std::string;
+    // A value write that keeps the bridged storage: the parameter is no longer driven.
+    void clear_parameter_expressions();
+    void begin_driven_widget(const erhe::property::Dependency_property* property) const;
+    void end_driven_widget  (const erhe::property::Dependency_property* property) const;
 
     std::shared_ptr<const Embedded_descriptor>           m_embedded;          // owns m_descriptor at arity 1 when set
     std::shared_ptr<const erhe::texgen::Node_descriptor> m_embedded_expansion; // owns m_descriptor for an embedded node above arity 1
@@ -108,6 +122,8 @@ private:
     std::size_t                                          m_max_arity{1};
     std::vector<erhe::texgen::Parameter_value>           m_parameter_values; // parallel to m_descriptor->parameters
     float                                                m_seed{0.0f};        // feeds $seed when the descriptor is seeded
+    std::vector<const erhe::property::Dependency_property*> m_parameter_properties; // parallel to m_descriptor->parameters
+    const erhe::property::Dependency_property*           m_seed_property{nullptr};
 };
 
 } // namespace editor

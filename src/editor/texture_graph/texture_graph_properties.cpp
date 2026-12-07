@@ -1,4 +1,5 @@
 #include "texture_graph/texture_graph_properties.hpp"
+#include "texture_graph/texture_graph_expressions.hpp"
 #include "texture_graph/nodes/texture_descriptor_node.hpp"
 #include "texture_graph/nodes/texture_node_descriptors.hpp"
 
@@ -170,6 +171,7 @@ void register_texture_graph_properties()
         return;
     }
     registration_state.registered = true;
+    static_cast<void>(Texture_group_parameter_source::value_property());
     // A generic descriptor has an owner type per arity: its parameter list follows the arity.
     std::vector<const erhe::texgen::Node_descriptor*> descriptors = all_texture_node_descriptors();
     const std::vector<const erhe::texgen::Node_descriptor*>& above_arity_1 = all_texture_node_descriptors_above_arity_1();

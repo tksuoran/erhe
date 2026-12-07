@@ -1,6 +1,7 @@
 #include "texture_graph/embedded_descriptor.hpp"
 #include "texture_graph/nodes/texture_node_descriptors.hpp"
 #include "texture_graph/nodes/texture_node_includes.hpp"
+#include "texture_graph/texture_graph_expressions.hpp"
 
 #include <fmt/format.h>
 
@@ -759,6 +760,9 @@ template <typename T>
         }
         if ((what == "parameter") && (item.name == "arity")) {
             return "the parameter name 'arity' is reserved for the node's arity";
+        }
+        if ((what == "parameter") && (item.name == texture_expressions_key)) {
+            return "the parameter name 'expressions' is reserved for the node's parameter expressions";
         }
         if (!seen.insert(item.name).second) {
             return fmt::format("the {} name '{}' is taken by an earlier input or parameter", what, item.name);

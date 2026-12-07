@@ -1462,7 +1462,8 @@ undo stack stays valid after the table changes.
 - MCP: `texture_graph_clipboard {action: copy|paste, node_ids, position}`;
   `get_graph_textures` lists `embedded_descriptors`.
 - An embedded node has no registered properties, so Node Properties draws
-  its parameters through the unregistered-parameters path.
+  its parameters through the unregistered-parameters path and they take no
+  expression ("Parameter expressions").
 - A generic inline shader keeps its template ("Ports that grow");
   `descriptor` is its arity 1 expansion.
 
@@ -1593,7 +1594,8 @@ in `#`) repeats a set of ports and parameters per index up to its
   embedded names are checked at arity 1 and 16.
 - Node state: `Texture_descriptor_node` holds the arity and the descriptor
   of it. `set_arity()` rebuilds the pins and parameters; a parameter both
-  arities have keeps its value, a new one takes the template's default.
+  arities have keeps its value and its expression, a new one takes the
+  template's default ("Parameter expressions").
 - Undo: `Texture_graph_arity_operation` (`set_node_arity()` of the window)
   removes the node's links, sets the arity, and connects again each link
   whose pin the new arity keeps, at its new slot
@@ -1606,6 +1608,88 @@ in `#`) repeats a set of ports and parameters per index up to its
   out of the ImGui iteration; `texture_graph_set_arity {node_id, arity}`;
   `get_texture_graph` reports `arity` and `max_arity` per generic node and
   `texture_graph_list_node_types` `max_arity` per generic type.
+
+### Parameter expressions
+
+A parameter of a texture graph node can be driven by an expression of
+`erhe::property` (`doc/erhe/property.md` "Expression": a tinyexpr formula
+with `{[object/]property}` references). The float, color, enum, bool and
+size parameters and the seed of a registered node type are dependency
+properties bridged onto the node's `Parameter_value`
+(`texture_graph_properties.cpp`), so `set_expression` on one writes each
+evaluated value into the node through the bridge, which marks the node
+dirty; a change of a value it references re-evaluates it through the
+property system's dependent lists, at the change. Material Maker's
+formulas drive floats; the other kinds take expressions as any property
+does (a color one formula or four, an enum result within its table). The
+parameters of an embedded descriptor, and gradient, curve and point-list
+parameters, are no properties and take none.
+
+References (`texture_graph_expressions.{hpp,cpp}`):
+
+| Text | Names |
+|---|---|
+| `{<parameter>}` | a parameter of the node itself |
+| `{seed}` | the node's seed (a seeded type) |
+| `{../<name>}` | the exposed parameter `<name>` of the group node whose subgraph holds the node |
+
+`Texture_graph_node::resolve_expression_object("..")` is the enclosing
+group (`set_enclosing_group()`), and
+`Texture_group_node::resolve_expression_source(<name>)` hands out a
+`Texture_group_parameter_source`, one per exposed parameter, whose
+computed float `value` the group sets at each value change
+(`set_parameter_value()`), which re-evaluates the expressions reading it.
+A number reads as itself, a bool as 0 or 1 and a configuration as its
+index; a parameter whose value is no number (a color) is no source. A
+group asset edited on its own has no enclosing group, so its `{../...}`
+references stay unresolved until it is saved and its instances reload.
+
+- Loading. The sources are rebuilt with the subgraph (a load, a reload
+  after `Save`, a file reload). An inner node reads its expressions with
+  the asset, before the group takes the subgraph, so a group reference is
+  unresolved then and the parameter holds its saved value;
+  `commit_asset()` sets the enclosing group, the sources and their values,
+  then calls `resolve_expressions()` on every inner node and logs each
+  inner expression whose error remains. Releasing the sources leaves the
+  references that read them unresolved; nothing dangles.
+- Linked parameters. A linked parameter or a configuration does not write
+  a target that an expression drives (`has_parameter_expression()`): the
+  expression wins.
+- Storage. The node's parameters JSON holds `expressions`
+  (`{parameter: text}`) next to the values, which hold the last evaluated
+  values; graph JSON, group assets, USD (the `expressions` attribute holds
+  the object's JSON text, as any nested parameter), the clipboard and the
+  parameter undo operation carry it. `read_parameters()` writes the values,
+  then installs each named text (evaluating over the value); a value
+  given without an expression for its parameter, or an expression of null
+  or empty text, leaves the parameter undriven with its value. An embedded
+  descriptor refuses a parameter named `expressions`, and a linked
+  parameter refuses it as a target.
+- Errors. A syntax error, a parameter without a property or a text that
+  references its own target is refused by `refuse_parameters()` and
+  nothing changes; at a graph load `set_expression` logs it and the
+  parameter keeps its value. An unresolved reference or a failed
+  evaluation keeps the expression and the last value; the Node Properties
+  row and the MCP node listing show the error, and the log names it once
+  per load.
+- Editing. Node Properties edits the expression in the parameter's row as
+  for any property, one `Property_set_operation`; the canvas widget of a
+  driven parameter is disabled and its tooltip shows the expression and
+  its error.
+- Ungroup. The copies keep their expressions, with each `{../<name>}`
+  replaced by the group's value of `<name>` in parentheses
+  (`2 * {../scaleX}` becomes `2 * (0.2)`,
+  `bake_enclosing_group_references()`); an expression that references a
+  parameter without a number is dropped and the parameter keeps its value.
+- Arity. Each arity is an owner type of its own, so `set_arity()` clears
+  the node's expressions, rebuilds the parameters and installs the
+  expressions again by parameter name; one of a parameter the new arity
+  lacks stays in `Texture_graph_arity_operation`'s saved parameters, so
+  undo restores it.
+- MCP. `texture_graph_set_expression {node_id, parameter, expression}`
+  (null or empty clears; one undo step) on a node of the current graph;
+  the node listing reports `expressions` (`{parameter: {expression,
+  value, error}}`) and a group's entry `inner_expressions`.
 
 ### Material Maker import
 

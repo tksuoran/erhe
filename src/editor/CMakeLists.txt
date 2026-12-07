@@ -922,6 +922,8 @@ erhe_target_sources_grouped(
     texture_graph/texture_graph.hpp
     texture_graph/texture_graph_compose.cpp
     texture_graph/texture_graph_compose.hpp
+    texture_graph/texture_graph_expressions.cpp
+    texture_graph/texture_graph_expressions.hpp
     texture_graph/texture_graph_node.cpp
     texture_graph/texture_graph_node.hpp
     texture_graph/texture_graph_node_factory.cpp

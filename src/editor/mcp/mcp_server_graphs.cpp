@@ -27,6 +27,7 @@
 #include "texture_graph/material_maker_import_window.hpp"
 #include "texture_graph/texture_graph.hpp"
 #include "texture_graph/texture_graph_compose.hpp"
+#include "texture_graph/texture_graph_expressions.hpp"
 #include "texture_graph/texture_graph_node_factory.hpp"
 #include "texture_graph/texture_graph_node.hpp"
 #include "texture_graph/texture_graph_window.hpp"
@@ -963,6 +964,34 @@ namespace {
     return Texture_compose_dag{};
 }
 
+// A descriptor node's parameter expressions (doc/editor/texture_graph.md "Parameter expressions"):
+// {parameter: {expression, value, error}}, empty when no expression drives the node.
+[[nodiscard]] auto texture_node_expressions_json(const Texture_graph_node& node) -> json
+{
+    json result = json::object();
+    const Texture_descriptor_node* descriptor_node = dynamic_cast<const Texture_descriptor_node*>(&node);
+    if (descriptor_node == nullptr) {
+        return result;
+    }
+    json parameters = json::object();
+    descriptor_node->write_parameters(parameters);
+    if (!parameters.contains(texture_expressions_key)) {
+        return result;
+    }
+    for (const auto& [name, text] : parameters[texture_expressions_key].items()) {
+        json entry{{"expression", text}, {"value", parameters.value(name, json{})}};
+        const erhe::property::Dependency_property* property = descriptor_node->find_parameter_property(name);
+        if (property != nullptr) {
+            const std::string_view error = descriptor_node->get_expression_error(*property);
+            if (!error.empty()) {
+                entry["error"] = std::string{error};
+            }
+        }
+        result[name] = std::move(entry);
+    }
+    return result;
+}
+
 [[nodiscard]] auto texture_graph_node_json(Texture_graph_window& window, Texture_graph_node& node) -> json
 {
     json inputs = json::array();
@@ -1001,6 +1030,9 @@ namespace {
     };
     if (!node.get_link_error().empty()) {
         result["link_error"] = node.get_link_error();
+    }
+    if (json expressions = texture_node_expressions_json(node); !expressions.empty()) {
+        result["expressions"] = std::move(expressions);
     }
     // Ports that grow (doc/editor/texture_graph.md).
     if (const Texture_descriptor_node* descriptor_node = dynamic_cast<const Texture_descriptor_node*>(&node); (descriptor_node != nullptr) && (descriptor_node->get_max_arity() > 1)) {
@@ -1054,12 +1086,28 @@ namespace {
             }
             group_parameters.push_back(entry);
         }
+        // The inner nodes' expressions, by node index in the asset.
+        json inner_expressions = json::array();
+        if (group->get_subgraph()) {
+            const std::vector<std::shared_ptr<Texture_graph_node>>& inner_nodes = group->get_subgraph()->nodes();
+            for (std::size_t i = 0, end = inner_nodes.size(); i < end; ++i) {
+                const json expressions = texture_node_expressions_json(*inner_nodes[i]);
+                for (const auto& [name, entry] : expressions.items()) {
+                    json inner = entry;
+                    inner["node"]      = i;
+                    inner["node_name"] = inner_nodes[i]->get_name();
+                    inner["parameter"] = name;
+                    inner_expressions.push_back(std::move(inner));
+                }
+            }
+        }
         result["group"] = json{
-            {"state",      c_state_names[static_cast<std::size_t>(group->get_state())]},
-            {"error",      group->get_error()},
-            {"asset",      group->get_asset_key()},
-            {"node_count", group->get_subgraph() ? group->get_subgraph()->nodes().size() : std::size_t{0}},
-            {"parameters", group_parameters}
+            {"state",             c_state_names[static_cast<std::size_t>(group->get_state())]},
+            {"error",             group->get_error()},
+            {"asset",             group->get_asset_key()},
+            {"node_count",        group->get_subgraph() ? group->get_subgraph()->nodes().size() : std::size_t{0}},
+            {"parameters",        group_parameters},
+            {"inner_expressions", inner_expressions}
         };
     }
     if (const Texture_iterate_end_node* zone = dynamic_cast<const Texture_iterate_end_node*>(&node); zone != nullptr) {
@@ -1905,6 +1953,38 @@ auto Mcp_server::action_texture_graph_set_arity(const json& args) -> std::string
         : window->set_node_arity(std::dynamic_pointer_cast<Texture_graph_node>(node->node_from_this()), static_cast<std::size_t>(arity), refusal);
     if (outcome == Operation_outcome::refused) {
         return make_error_content(fmt::format("texture_graph_set_arity: refused: {}; nothing was changed", refusal.empty() ? fmt::format("arity {} is below 1", arity) : refusal));
+    }
+    return make_json_content(texture_graph_node_json(*window, *node)).dump();
+}
+
+auto Mcp_server::action_texture_graph_set_expression(const json& args) -> std::string
+{
+    Texture_graph_window* window = m_context.texture_graph_window;
+    if (window == nullptr) {
+        return make_error_content("Texture graph window not available");
+    }
+    const std::size_t node_id = args.value("node_id", std::size_t{0});
+    Texture_graph_node* node = find_texture_graph_node(window->get_nodes(), node_id);
+    if (node == nullptr) {
+        return make_error_content("Node not found");
+    }
+    if (!args.contains("parameter") || !args["parameter"].is_string()) {
+        return make_error_content("Missing string 'parameter'");
+    }
+    const json expression = args.value("expression", json{});
+    if (!expression.is_string() && !expression.is_null()) {
+        return make_error_content("'expression' must be a string, or null or empty to clear the parameter's expression");
+    }
+    json parameters = json::object();
+    parameters[texture_expressions_key][args["parameter"].get<std::string>()] = expression;
+    std::string refusal;
+    const Operation_outcome outcome = window->set_node_parameters(
+        std::dynamic_pointer_cast<Texture_graph_node>(node->node_from_this()),
+        parameters,
+        refusal
+    );
+    if (outcome == Operation_outcome::refused) {
+        return make_error_content("texture_graph_set_expression: refused: " + refusal + "; nothing was changed");
     }
     return make_json_content(texture_graph_node_json(*window, *node)).dump();
 }

@@ -496,6 +496,75 @@ void Texture_group_node::release_subgraph()
     m_input_nodes.clear();
     m_output_nodes.clear();
     m_parameters.clear();
+    m_parameter_sources.clear(); // the expressions reading them become unresolved
+}
+
+void Texture_group_node::make_parameter_sources()
+{
+    m_parameter_sources.clear();
+    for (const Texture_group_parameter& parameter : m_parameters) {
+        m_parameter_sources.push_back(std::make_unique<Texture_group_parameter_source>(parameter.name));
+    }
+}
+
+void Texture_group_node::update_parameter_source(const Texture_group_parameter& parameter)
+{
+    float number = 0.0f;
+    if (!texture_group_parameter_number(parameter.value, number)) {
+        return;
+    }
+    for (const std::unique_ptr<Texture_group_parameter_source>& source : m_parameter_sources) {
+        if (source->get_name() == parameter.name) {
+            source->set_number(number); // re-evaluates the inner expressions reading it
+            return;
+        }
+    }
+}
+
+auto Texture_group_node::resolve_expression_source(const std::string_view property_name) const -> erhe::property::Expression_source
+{
+    for (const Texture_group_parameter& parameter : m_parameters) {
+        if (parameter.name != property_name) {
+            continue;
+        }
+        float number = 0.0f;
+        if (!texture_group_parameter_number(parameter.value, number)) {
+            return {}; // a value that is no number (a color) has no source
+        }
+        for (const std::unique_ptr<Texture_group_parameter_source>& source : m_parameter_sources) {
+            if (source->get_name() == property_name) {
+                return erhe::property::Expression_source{.object = source.get(), .property = &Texture_group_parameter_source::value_property()};
+            }
+        }
+    }
+    return Texture_graph_node::resolve_expression_source(property_name);
+}
+
+void Texture_group_node::resolve_inner_expressions()
+{
+    for (const std::shared_ptr<Texture_graph_node>& node : m_subgraph->nodes()) {
+        node->resolve_expressions();
+        const Texture_descriptor_node* descriptor_node = dynamic_cast<const Texture_descriptor_node*>(node.get());
+        if (descriptor_node == nullptr) {
+            continue;
+        }
+        const erhe::texgen::Node_descriptor& descriptor = *descriptor_node->descriptor();
+        const auto report = [this, descriptor_node](const std::string& name) {
+            const erhe::property::Dependency_property* property = descriptor_node->find_parameter_property(name);
+            if (property == nullptr) {
+                return;
+            }
+            const std::optional<std::string_view> text = descriptor_node->get_expression(*property);
+            const std::string_view               error = descriptor_node->get_expression_error(*property);
+            if (text.has_value() && !error.empty()) {
+                log_graph_editor->warn("Texture group '{}': inner node '{}' expression '{}' for '{}': {}", m_asset_key, descriptor_node->get_name(), text.value(), name, error);
+            }
+        };
+        for (const erhe::texgen::Parameter_descriptor& parameter : descriptor.parameters) {
+            report(parameter.name);
+        }
+        report("seed");
+    }
 }
 
 void Texture_group_node::set_interface_pins(const std::vector<Texture_group_pin_spec>& inputs, const std::vector<Texture_group_pin_spec>& outputs)
@@ -703,6 +772,9 @@ auto Texture_group_node::prepare_asset(const nlohmann::json& root, const std::st
             return fmt::format("node {} ({}) has no parameter '{}'", out_node, nodes[out_node]->get_factory_type_name(), out_parameter);
         }
         // An arity change rebuilds the node's pins, which a linked node inside the asset cannot take.
+        if (out_parameter == texture_expressions_key) {
+            return fmt::format("node {} ({}): 'expressions' holds the node's expressions, not a parameter a group sets", out_node, nodes[out_node]->get_factory_type_name());
+        }
         if (out_parameter == "arity") {
             return fmt::format("node {} ({}): 'arity' is the node's arity, not a parameter a group sets", out_node, nodes[out_node]->get_factory_type_name());
         }
@@ -811,6 +883,7 @@ void Texture_group_node::commit_asset(Texture_group_prepared_asset&& prepared, c
         set_interface_pins(prepared.input_specs, prepared.output_specs);
     }
     m_parameters = std::move(prepared.parameters);
+    make_parameter_sources();
     for (Texture_group_parameter& parameter : m_parameters) {
         if ((parameter.kind == Texture_group_parameter_kind::linked) && !parameter.statement.is_null()) {
             const nlohmann::json default_value = parameter.statement["default"];
@@ -850,6 +923,7 @@ void Texture_group_node::commit_asset(Texture_group_prepared_asset&& prepared, c
     m_asset_key = asset_key;
     m_state     = Texture_group_state::loaded;
     m_error.clear();
+    resolve_inner_expressions();
     apply_failed_values();
     log_graph_editor->info(
         "Texture group: loaded '{}' ({} nodes, {} inputs, {} outputs, {} parameters)",
@@ -952,7 +1026,11 @@ void Texture_group_node::set_parameter_value(Texture_group_parameter& parameter,
     // The edit reaches every target at once; the targets mark the group dirty.
     if (parameter.kind == Texture_group_parameter_kind::linked) {
         parameter.value = value;
+        update_parameter_source(parameter);
         for (const Texture_group_parameter_target& target : parameter.targets) {
+            if (m_subgraph->nodes()[target.node]->has_parameter_expression(target.parameter)) {
+                continue; // the target's expression drives it
+            }
             nlohmann::json in = nlohmann::json::object();
             if (!apply_texture_group_target_map(target.map, value, in[target.parameter])) {
                 log_graph_editor->warn("Texture group '{}': {} does not take map {} of '{}'", m_asset_key, value.dump(), texture_group_target_map_name(target.map), parameter.name);
@@ -964,7 +1042,11 @@ void Texture_group_node::set_parameter_value(Texture_group_parameter& parameter,
     }
     const std::size_t index = value.get<std::size_t>();
     parameter.value = index;
+    update_parameter_source(parameter);
     for (const Texture_group_configuration_value& entry : parameter.configurations[index].values) {
+        if (m_subgraph->nodes()[entry.node]->has_parameter_expression(entry.parameter)) {
+            continue;
+        }
         nlohmann::json in = nlohmann::json::object();
         in[entry.parameter] = entry.value;
         m_subgraph->nodes()[entry.node]->read_parameters(in);

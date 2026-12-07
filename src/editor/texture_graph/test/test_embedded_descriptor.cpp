@@ -196,6 +196,12 @@ TEST(Embedded_descriptor, item_names_refused_with_reason)
         node["shader_model"]["inputs"][2]["name"] = "mask";
         EXPECT_NE(refusal_of(node).find("the input name 'mask' is taken"), std::string::npos) << refusal_of(node);
     }
+    {
+        // The node's parameters JSON holds its expressions under this key ("Parameter expressions").
+        json node = shader_node();
+        node["shader_model"]["parameters"][3]["name"] = "expressions";
+        EXPECT_NE(refusal_of(node).find("the parameter name 'expressions' is reserved"), std::string::npos) << refusal_of(node);
+    }
     for (const char* bad : {"a b", "a;}", "1st", "", "x-y", "p.q"}) {
         json node = shader_node();
         node["shader_model"]["parameters"][0]["name"] = bad;

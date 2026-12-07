@@ -76,6 +76,20 @@ ones named by --only-<group>):
   whose f input sits between rgba ends (the ungrouped link runs through a
   switch_grayscale), exported through an output node. A failed group is
   refused.
+- expressions: parameter expressions (doc/editor/texture_graph.md
+  "Parameter expressions"). ellipse.ptex imported with its groups kept;
+  the Ellipse asset opened through its group node gets the expression
+  `2 * {../scaleX}` on the inner transform's scale_y
+  (texture_graph_set_expression; unresolved while the asset is edited on
+  its own), and a syntax error is refused and changes nothing; Save
+  reloads the instance, whose inner expression evaluates to twice the
+  group's scaleX. An edit of scaleX re-evaluates it and changes the
+  material images; undo and redo restore both. A .glb save and load keeps
+  it. A top-level node's expression re-renders the material, survives a
+  copy and paste, and a refused syntax error keeps it. Ungroup replaces
+  the group reference by the group's value. A blend node at arity 2 with
+  expressions on amount2 and on amount1 (reading {amount2}) keeps amount1's
+  through arity 1 (unresolved there), and undo brings back both.
 - inline: a graph with inline shader nodes (inline.ptex: two nodes of one
   shader model, one node of another file; inline_bad.ptex: GLSL that does
   not compile) imports with the node of its own type and the graph owning
@@ -160,7 +174,7 @@ from prepared_asset_verify import decode_png, distinct_colors  # noqa: E402
 REPO_ROOT    = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FIXTURE_DIR  = os.path.join(REPO_ROOT, "src", "editor", "texture_graph", "test", "fixtures")
 FIXTURES     = ("basic", "conversions", "engine_nodes", "left_out", "nested", "sdf")
-GROUPS       = ("import", "undo", "material", "assign", "roundtrip", "embedded_edit", "ungroup", "inline", "sdf", "render", "browser_row", "browser_tooltip", "browser_import", "browser_drag")
+GROUPS       = ("import", "undo", "material", "assign", "roundtrip", "embedded_edit", "ungroup", "expressions", "inline", "sdf", "render", "browser_row", "browser_tooltip", "browser_import", "browser_drag")
 BROWSER_DIR  = os.path.join("res", "editor", "assets", "material_maker_verify")
 RENDER_SIZE  = 256
 
@@ -1252,6 +1266,158 @@ def run_ungroup(editor, work_dir):
     editor.close(scene)
 
 
+def node_by_id(editor, node_id):
+    return next((n for n in editor.call("get_texture_graph")["nodes"] if n["id"] == node_id), None)
+
+
+def inner_expression(group_node, node_type_name, parameter):
+    """The group's inner_expressions entry of parameter on the inner node named node_type_name, or None."""
+    for entry in group_node.get("group", {}).get("inner_expressions", []):
+        if (entry.get("parameter") == parameter) and (node_type_name.lower() in entry.get("node_name", "").lower()):
+            return entry
+    return None
+
+
+def group_value(group_node, name):
+    return next((p.get("value") for p in group_node.get("group", {}).get("parameters", []) if p["name"] == name), None)
+
+
+def close_to(a, b):
+    return isinstance(a, (int, float)) and isinstance(b, (int, float)) and (abs(a - b) < 1e-5)
+
+
+def run_expressions(editor, work_dir):
+    """Parameter expressions (doc/editor/texture_graph.md "Parameter expressions")."""
+    scene = editor.new_scene()
+    reply = editor.import_ptex(scene, fixture("ellipse"), name="Expressions", groups="keep")
+    material_output = reply["material_output_node_id"]
+    out_dir = os.path.join(work_dir, "expressions_material")
+    groups = [n for n in texture_graph_nodes(editor, scene, "Expressions") if n.get("group", {}).get("asset", "").startswith("embedded:")]
+    if not check("expressions: ellipse.ptex imports with one embedded group node", len(groups) == 1):
+        editor.close(scene)
+        return
+    group_id = groups[0]["id"]
+    scale_x = group_value(groups[0], "scaleX")
+
+    # The expression is set in the group asset, where ".." has no group yet.
+    group_asset_status(editor, {"action": "open", "node_id": group_id})
+    transform = next((n for n in editor.call("get_texture_graph")["nodes"] if n.get("type") == "transform"), None)
+    if not check("expressions: the Ellipse asset holds a transform node", transform is not None):
+        editor.close(scene)
+        return
+    set_reply = editor.call("texture_graph_set_expression", {"node_id": transform["id"], "parameter": "scale_y", "expression": "2 * {../scaleX}"})
+    editor.wait_idle()
+    entry = set_reply.get("expressions", {}).get("scale_y", {})
+    check("expressions: set on the inner transform, unresolved while the asset is edited on its own",
+          (entry.get("expression") == "2 * {../scaleX}") and ("unresolved" in entry.get("error", "")), json.dumps(entry))
+    undo_before = editor.undo_count()
+    error = call_error(editor, "texture_graph_set_expression", {"node_id": transform["id"], "parameter": "scale_y", "expression": "2 *"})
+    kept = node_by_id(editor, transform["id"])
+    check("expressions: a syntax error is refused and changes nothing",
+          (error is not None) and ("rejected" in error) and (editor.undo_count() == undo_before)
+          and (kept.get("expressions", {}).get("scale_y", {}).get("expression") == "2 * {../scaleX}"), str(error))
+    group_asset_status(editor, {"action": "save"})
+    group_asset_status(editor, {"action": "close"})
+
+    group = next(n for n in texture_graph_nodes(editor, scene, "Expressions") if n["id"] == group_id)
+    entry = inner_expression(group, "transform", "scale_y") or {}
+    check("expressions: after Save the instance's inner scale_y is twice the group's scaleX",
+          close_to(entry.get("value"), 2.0 * scale_x) and ("error" not in entry), f"scaleX {scale_x}, {json.dumps(entry)}")
+    images_before = material_bytes(editor, material_output, out_dir)
+
+    undo_before = editor.undo_count()
+    editor.call("texture_graph_set_parameter", {"node_id": group_id, "parameters": {"scaleX": 0.3}})
+    editor.wait_idle()
+    group = node_by_id(editor, group_id)
+    entry = inner_expression(group, "transform", "scale_y") or {}
+    check("expressions: an edit of the group's scaleX re-evaluates the inner scale_y", close_to(entry.get("value"), 0.6), json.dumps(entry))
+    images_edited = material_bytes(editor, material_output, out_dir)
+    check("expressions: the edit changes the material images", bool(images_edited) and (images_edited != images_before))
+    check("expressions: the edit is one undo entry", editor.undo_count() == undo_before + 1)
+    editor.call("undo")
+    editor.wait_idle()
+    entry = inner_expression(node_by_id(editor, group_id), "transform", "scale_y") or {}
+    check("expressions: undo restores the inner value and the images",
+          close_to(entry.get("value"), 2.0 * scale_x) and (material_bytes(editor, material_output, out_dir) == images_before), json.dumps(entry))
+    editor.call("redo")
+    editor.wait_idle()
+    entry = inner_expression(node_by_id(editor, group_id), "transform", "scale_y") or {}
+    check("expressions: redo re-applies the edit", close_to(entry.get("value"), 0.6) and (material_bytes(editor, material_output, out_dir) == images_edited),
+          json.dumps(entry))
+
+    # A top-level node: the expression re-renders, survives copy and paste; a syntax error keeps it.
+    perlin = next(n for n in editor.call("get_texture_graph")["nodes"] if n.get("type") == "perlin")
+    float_keys = sorted(k for k, v in perlin["parameters"].items() if isinstance(v, float) and (k != "seed"))
+    key = float_keys[0] if float_keys else None
+    if check("expressions: the perlin node has a float parameter", key is not None, json.dumps(perlin["parameters"])):
+        target_value = 0.75 if not close_to(perlin["parameters"][key], 0.75) else 0.5
+        set_reply = editor.call("texture_graph_set_expression", {"node_id": perlin["id"], "parameter": key, "expression": f"{target_value} * 2 / 2"})
+        editor.wait_idle()
+        entry = set_reply.get("expressions", {}).get(key, {})
+        check(f"expressions: set_expression on perlin.{key} evaluates", close_to(entry.get("value"), target_value) and ("error" not in entry), json.dumps(entry))
+        check("expressions: set_expression on a top-level node re-renders the material",
+              material_bytes(editor, material_output, out_dir) != images_edited)
+        error = call_error(editor, "texture_graph_set_expression", {"node_id": perlin["id"], "parameter": key, "expression": "1 +"})
+        kept = node_by_id(editor, perlin["id"]).get("expressions", {}).get(key, {})
+        check("expressions: a refused syntax error keeps the expression and its value",
+              (error is not None) and (kept.get("expression") == f"{target_value} * 2 / 2") and close_to(kept.get("value"), target_value), str(error))
+        editor.call("texture_graph_clipboard", {"action": "copy", "node_ids": [perlin["id"]]})
+        pasted = editor.call("texture_graph_clipboard", {"action": "paste", "position": [400.0, 400.0]})
+        editor.wait_idle()
+        pasted_ids = pasted.get("node_ids", [])
+        copy = node_by_id(editor, pasted_ids[0]) if pasted_ids else None
+        check("expressions: a pasted copy keeps the expression",
+              (copy is not None) and (copy.get("expressions", {}).get(key, {}).get("expression") == f"{target_value} * 2 / 2"),
+              json.dumps(copy.get("expressions") if copy else None))
+
+    path = os.path.join(work_dir, "expressions.glb")
+    editor.save(scene, path)
+    editor.close(scene)
+    loaded = editor.load(path)
+    nodes = texture_graph_nodes(editor, loaded, "Expressions")
+    loaded_group = next((n for n in nodes if n.get("group", {}).get("asset", "").startswith("embedded:")), None)
+    entry = inner_expression(loaded_group or {}, "transform", "scale_y") or {}
+    check(".glb expressions: the inner expression and its value load",
+          (entry.get("expression") == "2 * {../scaleX}") and close_to(entry.get("value"), 0.6) and ("error" not in entry), json.dumps(entry))
+    loaded_perlins = [n for n in nodes if (n.get("type") == "perlin") and n.get("expressions")]
+    check(".glb expressions: the top-level expressions load", (key is None) or (len(loaded_perlins) == 2), str(len(loaded_perlins)))
+
+    if loaded_group is not None:
+        ungrouped = editor.call("texture_graph_ungroup", {"node_id": loaded_group["id"]})
+        editor.wait_idle()
+        copies = [node_by_id(editor, i) for i in ungrouped.get("node_ids", [])]
+        transforms = [n for n in copies if (n is not None) and (n.get("type") == "transform")]
+        entry = transforms[0].get("expressions", {}).get("scale_y", {}) if transforms else {}
+        check("expressions: Ungroup replaces the group reference by the group's value",
+              (entry.get("expression") == "2 * (0.3)") and close_to(entry.get("value"), 0.6), json.dumps(entry))
+
+    # Arity: expressions move by name; one of a parameter the new arity lacks comes back with undo.
+    blend = editor.call("texture_graph_add_node", {"type": "blend"})
+    editor.wait_idle()
+    blend_id = blend.get("node_id", blend.get("id"))
+    editor.call("texture_graph_set_arity", {"node_id": blend_id, "arity": 2})
+    editor.wait_idle()
+    editor.call("texture_graph_set_expression", {"node_id": blend_id, "parameter": "amount2", "expression": "0.125 * 2"})
+    set_reply = editor.call("texture_graph_set_expression", {"node_id": blend_id, "parameter": "amount1", "expression": "{amount2} + 0.25"})
+    editor.wait_idle()
+    expressions = set_reply.get("expressions", {})
+    check("expressions: blend at arity 2 evaluates amount1 from its own amount2 without a cycle error",
+          close_to(expressions.get("amount1", {}).get("value"), 0.5) and ("error" not in expressions.get("amount1", {})), json.dumps(expressions))
+    editor.call("texture_graph_set_arity", {"node_id": blend_id, "arity": 1})
+    editor.wait_idle()
+    expressions = node_by_id(editor, blend_id).get("expressions", {})
+    check("expressions: at arity 1 amount1 keeps its expression (unresolved) and amount2's is gone",
+          (expressions.get("amount1", {}).get("expression") == "{amount2} + 0.25") and ("unresolved" in expressions.get("amount1", {}).get("error", ""))
+          and ("amount2" not in expressions) and close_to(expressions.get("amount1", {}).get("value"), 0.5), json.dumps(expressions))
+    editor.call("undo")
+    editor.wait_idle()
+    expressions = node_by_id(editor, blend_id).get("expressions", {})
+    check("expressions: undo of the arity change brings back both expressions",
+          (expressions.get("amount2", {}).get("expression") == "0.125 * 2") and close_to(expressions.get("amount1", {}).get("value"), 0.5)
+          and ("error" not in expressions.get("amount1", {})), json.dumps(expressions))
+    editor.close(loaded)
+
+
 def run_inline(editor, work_dir):
     scene = editor.new_scene()
     reply = editor.import_ptex(scene, fixture("inline"), name="Inline")
@@ -2071,6 +2237,8 @@ def main():
             run_embedded_edit(editor, work_dir)
         if "ungroup" in selected:
             run_ungroup(editor, work_dir)
+        if "expressions" in selected:
+            run_expressions(editor, work_dir)
         if "inline" in selected:
             run_inline(editor, work_dir)
         if "sdf" in selected:

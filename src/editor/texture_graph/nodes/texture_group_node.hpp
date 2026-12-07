@@ -1,6 +1,7 @@
 #pragma once
 
 #include "texture_graph/embedded_group.hpp"
+#include "texture_graph/texture_graph_expressions.hpp"
 #include "texture_graph/texture_graph_node.hpp"
 
 #include "erhe_texgen/node_descriptor.hpp"
@@ -223,6 +224,8 @@ public:
     void on_removed_from_graph() override;
     void set_item_host        (erhe::Item_host* item_host) override;
     [[nodiscard]] auto refuse_parameters(const nlohmann::json& in) const -> std::string override;
+    // An exposed parameter is the source of a reference {../<name>} of an inner node (doc/editor/texture_graph.md "Parameter expressions").
+    [[nodiscard]] auto resolve_expression_source(std::string_view property_name) const -> erhe::property::Expression_source override;
     [[nodiscard]] auto get_linked_output(std::size_t i) const -> Texture_payload override;
     [[nodiscard]] auto forwards_outputs () const -> bool override;
     [[nodiscard]] auto exports_input    () const -> bool override;
@@ -276,6 +279,10 @@ private:
     [[nodiscard]] auto parameter_value_refusal(const Texture_group_parameter& parameter, const nlohmann::json& value) const -> std::string;
     [[nodiscard]] auto saved_interface_mismatch(const nlohmann::json& saved_interface, const std::vector<Texture_group_pin_spec>& inputs, const std::vector<Texture_group_pin_spec>& outputs) const -> std::string;
     void apply_failed_values();
+    void make_parameter_sources();
+    void update_parameter_source(const Texture_group_parameter& parameter);
+    // The subgraph's expressions resolve ".." to this group once it holds the subgraph.
+    void resolve_inner_expressions();
     [[nodiscard]] auto write_interface() const -> nlohmann::json;
 
     App_context&                            m_context;
@@ -293,6 +300,8 @@ private:
     std::vector<Texture_group_input_node*>  m_input_nodes;
     std::vector<Texture_group_output_node*> m_output_nodes;
     std::vector<Texture_group_parameter>    m_parameters;
+    // One per exposed parameter with a number value, rebuilt with the subgraph.
+    std::vector<std::unique_ptr<Texture_group_parameter_source>> m_parameter_sources;
     bool                                    m_inputs_dirty{true};
 };
 

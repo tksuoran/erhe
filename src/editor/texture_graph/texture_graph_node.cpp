@@ -1,6 +1,7 @@
 #include "texture_graph/texture_graph_node.hpp"
 #include "texture_graph/graph_texture.hpp"
 #include "texture_graph/texture_graph_compose.hpp"
+#include "texture_graph/texture_graph_expressions.hpp"
 #include "texture_graph/texture_graph_operations.hpp"
 #include "texture_graph/texture_graph_window.hpp"
 #include "texture_graph/texture_renderer.hpp"
@@ -158,6 +159,19 @@ auto Texture_graph_node::get_enclosing_group() const -> Texture_graph_node*
 
 void Texture_graph_node::on_inner_change()
 {
+}
+
+auto Texture_graph_node::resolve_expression_object(const std::string_view path) const -> erhe::property::Dependency_object*
+{
+    if (path == texture_enclosing_group_path) {
+        return m_enclosing_group;
+    }
+    return Graph_editor_node::resolve_expression_object(path);
+}
+
+auto Texture_graph_node::has_parameter_expression(const std::string_view) const -> bool
+{
+    return false;
 }
 
 auto Texture_graph_node::refuse_parameters(const nlohmann::json&) const -> std::string

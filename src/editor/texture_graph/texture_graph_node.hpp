@@ -71,6 +71,12 @@ public:
     // A change inside this node's subgraph (groups only).
     virtual void on_inner_change();
 
+    // Expression references (doc/editor/texture_graph.md "Parameter expressions"): ".." is the enclosing group.
+    [[nodiscard]] auto resolve_expression_object(std::string_view path) const -> erhe::property::Dependency_object* override;
+
+    // Whether an expression drives the parameter; a group does not write a linked value to such a target.
+    [[nodiscard]] virtual auto has_parameter_expression(std::string_view name) const -> bool;
+
     // Why applying these parameters would break the node's links, or empty when they can be applied.
     [[nodiscard]] virtual auto refuse_parameters(const nlohmann::json& in) const -> std::string;
 

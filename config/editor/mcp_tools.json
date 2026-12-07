@@ -12975,6 +12975,31 @@
     "name": "texture_graph_set_arity"
   },
   {
+    "description": "Set or clear the expression that drives one parameter of a node of the current texture graph (doc/editor/texture_graph.md 'Parameter expressions'): a tinyexpr formula (doc/erhe/property.md 'Expression') whose result the parameter takes, re-evaluated when a value it references changes. References: {<parameter>} a parameter of the node itself, {seed} the node's seed, {../<name>} the exposed parameter <name> of the group node whose subgraph holds the node (a group asset edited on its own leaves it unresolved). Float, color (one formula, or four comma-separated), enum, bool and size parameters and the seed of a registered node type take one; an embedded descriptor's parameters do not. A syntax error or an unknown parameter is refused and nothing changes; an unresolved reference keeps the expression and the parameter's value and is reported as the expression's error. The node's parameters JSON holds the expressions under 'expressions' ({parameter: text}), so save, load, copy and paste, undo, Ungroup and an arity change keep them; a value set through texture_graph_set_parameter replaces the parameter's expression. One undo step. Returns the node as get_texture_graph lists it, with 'expressions' {parameter: {expression, value, error}}.",
+    "inputSchema": {
+      "properties": {
+        "expression": {
+          "description": "The formula, e.g. '2 * {../scaleX}'; null or empty clears the expression and the parameter keeps its current value",
+          "type": ["string", "null"]
+        },
+        "node_id": {
+          "description": "Id of the node",
+          "type": "integer"
+        },
+        "parameter": {
+          "description": "Name of the parameter, or 'seed'",
+          "type": "string"
+        }
+      },
+      "required": [
+        "node_id",
+        "parameter"
+      ],
+      "type": "object"
+    },
+    "name": "texture_graph_set_expression"
+  },
+  {
     "description": "Ungroup a group node (embedded, file or library) of the current texture graph: its inner nodes (without group_input / group_output) are copied into the graph around its position, keeping their layout, parameters (the group's exposed parameter values, written into their targets) and seeds; nested groups stay group nodes. Each link into a group input reaches every inner consumer of that input, each link out of a group output leaves the inner producer of that output; an unlinked input leaves its consumers unlinked. Where an interface type narrower than both ends converted the value (rgba through f, rgba through rgb), a typed switch node (switch_grayscale / switch_rgb) keeps that conversion. The embedded descriptors and groups the inner nodes use join the graph's tables (refused, as a paste, when one differs from an entry a live node uses). One undo step: undo restores the group node with its links and parameter values. A failed group, or one whose expansion exceeds the node budget, is refused. Returns node_ids, the new nodes (conversions last).",
     "inputSchema": {
       "properties": {
