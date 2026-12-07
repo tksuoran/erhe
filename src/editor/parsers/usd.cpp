@@ -1659,6 +1659,7 @@ void resolve_usd_node_graphs(
                     node.set_owning_graph_texture(owner);
                 }
             );
+            graph_texture->set_time(record.time);
             graph_texture->request_compression_after_next_bake(); // doc/editor/graph_texture.md "Compressed bakes"
             texture_graphs_by_path[record.stage_path] = graph_texture;
             asset     = graph_texture;
@@ -1946,6 +1947,7 @@ void collect_usd_node_graphs(
         if (!groups.empty()) {
             record.groups = groups.dump();
         }
+        record.time = graph_texture->get_time();
         out_node_graphs.push_back(std::move(record));
     }
     for (const std::shared_ptr<Graph_mesh>& graph_mesh : content_library.get_all<Graph_mesh>()) {

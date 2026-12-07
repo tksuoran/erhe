@@ -111,10 +111,8 @@ constexpr unsigned int c_standalone_thread_slot = 7;
 
 // The assembled fragment body reads the "v_uv" varying; erhe injects only
 // fragment outputs, so the input declaration is prepended to the body.
-// The composer's $time is elapsed_time: a texture graph renders once per change, at time 0.
 constexpr const char* c_fragment_varying =
-    "layout(location = 0) in vec2 v_uv;\n"
-    "const float elapsed_time = 0.0;\n";
+    "layout(location = 0) in vec2 v_uv;\n";
 
 // The program's UBO block and sampler layout come from the lists, so equal
 // text with other lists (unreferenced uniforms in another order) is another program.

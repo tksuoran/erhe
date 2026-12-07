@@ -215,6 +215,12 @@ public:
     void set_owning_graph_texture(const std::weak_ptr<Graph_texture>& graph_texture);
     [[nodiscard]] auto get_owning_graph_texture() const -> std::shared_ptr<Graph_texture>;
 
+    // The time of the outermost Graph Texture holding this node, through enclosing groups ($time).
+    [[nodiscard]] auto get_graph_time() const -> float;
+    // A composition this node rendered since its last render request read $time.
+    void note_time_read();
+    [[nodiscard]] auto reads_time() const -> bool;
+
 protected:
     // A bake is a child prim of the owning Graph Texture, so it enters and leaves the content library with it
     // (insert, remove, undo, redo). False when the node has no owning asset.
@@ -291,6 +297,7 @@ protected:
     std::shared_ptr<erhe::graphics::Texture> m_preview_texture;
     bool                                     m_preview_needs_render{true};
     bool                                     m_program_wait{false};
+    bool                                     m_reads_time{false};
     float                                    m_preview_display_size{96.0f}; // screen px, zoom-scaled
     Texture_graph_node*                      m_enclosing_group{nullptr};
     std::string                              m_link_error;

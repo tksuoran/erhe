@@ -6877,6 +6877,13 @@ private:
                 record.groups = attribute_literal(attribute);
                 continue;
             }
+            if (name == c_node_graph_time_attribute) {
+                float time = 0.0f;
+                if (attribute.get_value<float>(&time)) {
+                    record.time = time;
+                }
+                continue;
+            }
             if (name.compare(0, c_node_graph_output_prefix.size(), c_node_graph_output_prefix) != 0) {
                 continue;
             }

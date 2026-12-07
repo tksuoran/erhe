@@ -898,6 +898,7 @@ erhe_target_sources_grouped(
     texture_graph/bake_compression.cpp
     texture_graph/bake_compression.hpp
     texture_graph/graph_attribution.hpp
+    texture_graph/graph_time_json.hpp
     texture_graph/graph_bake_export.cpp
     texture_graph/graph_bake_export.hpp
     texture_graph/graph_texture.cpp

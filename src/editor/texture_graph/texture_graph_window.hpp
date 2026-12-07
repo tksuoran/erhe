@@ -15,6 +15,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -175,6 +176,9 @@ public:
     // undoable parameter change). Bound to the palette "Reseed all" button.
     void reseed_all();
 
+    // The target Graph Texture's time row: live writes during a drag, one undoable operation at its end.
+    void graph_time_imgui();
+
     // Non-undoable primitives, targeting a specific Graph_texture so undo/redo
     // stays correct even if the selection changes between an edit and its undo
     // (the operations bind the graph they were created for). Called by the
@@ -312,6 +316,7 @@ private:
     std::unique_ptr<Texture_renderer>                m_renderer;
     std::uint64_t                                    m_woken_program_generation{0};
     std::size_t                                      m_iteration_run_count{0};
+    std::optional<float>                             m_time_edit_before; // the time when the row's edit began
     std::unique_ptr<ax::NodeEditor::EditorContext>   m_node_editor;
     // One-shot "bring this window to the front of its dock tab" request, set by
     // set_node_editor_zoom() so a headless zoom capture actually shows the graph.

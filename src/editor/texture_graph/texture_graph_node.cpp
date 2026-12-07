@@ -268,6 +268,27 @@ auto Texture_graph_node::preview_needs_render() const -> bool
 void Texture_graph_node::clear_preview_needs_render()
 {
     m_preview_needs_render = false;
+    m_reads_time           = false; // the render that follows notes it again
+}
+
+auto Texture_graph_node::get_graph_time() const -> float
+{
+    const Texture_graph_node* outermost = this;
+    while (outermost->m_enclosing_group != nullptr) {
+        outermost = outermost->m_enclosing_group;
+    }
+    const std::shared_ptr<Graph_texture> graph_texture = outermost->get_owning_graph_texture();
+    return graph_texture ? graph_texture->get_time() : 0.0f;
+}
+
+void Texture_graph_node::note_time_read()
+{
+    m_reads_time = true;
+}
+
+auto Texture_graph_node::reads_time() const -> bool
+{
+    return m_reads_time;
 }
 
 void Texture_graph_node::request_preview_render()
@@ -418,9 +439,12 @@ auto Texture_graph_node::render_dag(
     if (!dag.ok || (dag.sink == nullptr) || (context.current_command_buffer == nullptr)) {
         return false;
     }
-    const erhe::texgen::Composer    composer{texture_graph_compose_options()};
+    const erhe::texgen::Composer    composer{texture_graph_compose_options(dag)};
     const erhe::texgen::Shader_code shader_code = composer.compose(*dag.sink, dag.sink_output_index);
     const std::string               fragment    = composer.assemble_fragment(shader_code);
+    if (shader_code.reads_time()) {
+        note_time_read();
+    }
     const std::size_t error_position = fragment.find("(error:");
     if (error_position != std::string::npos) {
         // Composition failed (an unresolved name, a cycle, the depth limit): keep the previous texture.
@@ -540,7 +564,7 @@ auto Texture_graph_node::request_dag_program(
     if (!dag.ok || (dag.sink == nullptr)) {
         return Texture_program_state::failed; // render_dag() renders nothing
     }
-    const erhe::texgen::Composer    composer{texture_graph_compose_options()};
+    const erhe::texgen::Composer    composer{texture_graph_compose_options(dag)};
     const erhe::texgen::Shader_code shader_code = composer.compose(*dag.sink, dag.sink_output_index);
     const std::string               fragment    = composer.assemble_fragment(shader_code);
     if (fragment.find("(error:") != std::string::npos) {

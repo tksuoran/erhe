@@ -12650,7 +12650,7 @@
     "name": "set_material_texture_source"
   },
   {
-    "description": "List the Graph Texture assets in a scene's content library (or all scenes when scene_name is omitted): name, id, scene, node_count, and has_output (whether the graph currently bakes an output texture).",
+    "description": "List the Graph Texture assets in a scene's content library (or all scenes when scene_name is omitted): name, id, scene, node_count, has_output (whether the graph currently bakes an output texture), and time (the value $time reads in the graph's nodes; set it with set_item_property property 'time' on the graph's id).",
     "inputSchema": {
       "properties": {
         "scene_name": {
@@ -12728,7 +12728,7 @@
     "name": "get_graph_meshes"
   },
   {
-    "description": "List the procedural texture node graph the Texture Graph window currently targets: the target asset name/id, nodes with ids, type labels, canvas positions, parameters, input pins (slot, value type, whether connected, source node id/slot) and output pins (slot, value type), plus a 'composable' flag per node, and all links. 'selected' is true when the window has a target. Texture graph evaluation is synchronous, so no wait is needed.",
+    "description": "List the procedural texture node graph the Texture Graph window currently targets: the target asset name/id, nodes with ids, type labels, canvas positions, parameters, input pins (slot, value type, whether connected, source node id/slot) and output pins (slot, value type), plus a 'composable' flag per node, a 'bake_serial' on output and material output nodes (it grows at each render of their bakes), and all links. 'selected' is true when the window has a target. Texture graph evaluation is synchronous, so no wait is needed.",
     "inputSchema": {
       "properties": {},
       "type": "object"

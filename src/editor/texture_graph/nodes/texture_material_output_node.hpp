@@ -37,6 +37,7 @@ public:
     bool                                       sampled_texture_waits  {false}; // a texture it samples waits for a program
     bool                                       sampled_texture_pending{false}; // texture_dag_samples_pending_texture()
     std::string                                sampled_texture_error;          // describe_missing_sampled_texture()
+    bool                                       reads_time{false};              // Shader_code::reads_time()
 };
 
 // Terminal PBR material node: its inputs are the physically-based channels

@@ -34,6 +34,7 @@
 #include "graph_editor/graph_serialization.hpp"
 #include "operations/compound_operation.hpp"
 #include "operations/operation_stack.hpp"
+#include "operations/property_set_operation.hpp"
 #include "scene/scene_root.hpp"
 #include "tools/selection_tool.hpp"
 #include "windows/item_reference.hpp"
@@ -1449,6 +1450,7 @@ void Texture_graph_window::controls_imgui()
         ImGui::Text("Editing group asset: %s", m_group_document->path.empty() ? "(not saved)" : m_group_document->path.c_str());
     } else {
         ImGui::Text("Editing: %s", m_graph_texture->get_name().c_str());
+        graph_time_imgui();
     }
     if (ImGui::Button("Reseed all")) {
         reseed_all();
@@ -1459,6 +1461,32 @@ void Texture_graph_window::controls_imgui()
     }
     ImGui::Separator();
     node_palette();
+}
+
+void Texture_graph_window::graph_time_imgui()
+{
+    const float before = m_graph_texture->get_time();
+    float       time   = before;
+    const bool  edited = ImGui::DragFloat("Time", &time, 0.01f);
+    if (ImGui::IsItemActivated() || (edited && !m_time_edit_before.has_value())) {
+        m_time_edit_before = before;
+    }
+    if (edited) {
+        m_graph_texture->set_time(time); // live: the graphs reading $time render again
+    }
+    if (ImGui::IsItemDeactivatedAfterEdit() && m_time_edit_before.has_value()) {
+        m_app_context.operation_stack->execute_now(
+            std::make_shared<Property_set_operation>(
+                m_graph_texture,
+                Graph_texture::time_property.get(),
+                std::optional<erhe::property::Property_value>{m_time_edit_before.value()},
+                std::optional<erhe::property::Property_value>{m_graph_texture->get_time()}
+            )
+        );
+    }
+    if (!ImGui::IsItemActive()) {
+        m_time_edit_before.reset();
+    }
 }
 
 void Texture_graph_window::set_node_editor_zoom(const float zoom)

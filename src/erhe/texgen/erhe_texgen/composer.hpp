@@ -38,6 +38,9 @@ public:
     // GLSL expression initializing "vec2 uv" at the top of the entry point.
     std::string uv_source_expression{"v_texcoord"};
 
+    // Value of the float uniform c_time_uniform_name, which $time reads.
+    float time{0.0f};
+
     Uniform_declaration_mode uniform_declaration_mode{Uniform_declaration_mode::plain_uniforms};
     Common_library_mode      common_library_mode     {Common_library_mode::when_referenced};
 };

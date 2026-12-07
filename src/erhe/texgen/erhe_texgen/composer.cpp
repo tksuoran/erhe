@@ -867,6 +867,9 @@ auto Compose_engine::replace_variables(
         }
         const auto variable_iterator = scope.variables.find(variable);
         if (variable_iterator != scope.variables.end()) {
+            if ((variable == "time") && !in_comment()) {
+                rv.add_uniform(Uniform{.name = std::string{c_time_uniform_name}, .kind = Uniform_kind::float_uniform, .value = {m_options.time, 0.0f, 0.0f, 0.0f}});
+            }
             head += variable_iterator->second;
         } else if (in_comment()) {
             head += variable;
@@ -1089,7 +1092,7 @@ auto Compose_engine::compose_node(
     scope.node     = &node;
     scope.analysis = &analysis;
     scope.variables["uv"]      = uv;
-    scope.variables["time"]    = "elapsed_time";
+    scope.variables["time"]    = m_options.uniform_accessor_prefix + std::string{c_time_uniform_name};
     scope.variables["name"]    = genname;
     scope.variables["node_id"] = std::to_string(node.get_id());
     scope.variables["?1"]      = "_controlled_variation_.x";

@@ -12,6 +12,7 @@ def Xform "World"
         def NodeGraph "Rust"
         {
             custom token erhe:graph:format = "erhe_texture_graph"
+            custom float erhe:graph:time = 1.5
             color4f outputs:rgba.connect = </World/Graph_Textures/Rust/Colorize.outputs:rgba>
 
             def Shader "Noise"

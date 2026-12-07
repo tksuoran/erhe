@@ -658,6 +658,8 @@ public:
     // The `erhe:graph:groups` string: the JSON text of the group assets the
     // graph owns (a texture graph's "groups" array); empty when the prim carries none.
     std::string                        groups;
+    // The `erhe:graph:time` float: the value a texture graph's `$time` reads; 0 when the prim carries none.
+    float                              time{0.0f};
     // The evaluated geometry of a geometry graph: the prim's child
     // `def Mesh "result"`, converted the way a brush's geometry child is, so
     // a viewer without erhe sees what the graph makes. Null for a texture
@@ -1158,6 +1160,8 @@ public:
     std::string                            descriptors;
     // Written as the `erhe:graph:groups` string when not empty.
     std::string                            groups;
+    // Written as the `erhe:graph:time` float when not 0.
+    float                                  time{0.0f};
     // The evaluated geometry of a geometry graph, written as the child
     // `def Mesh "result"` a brush's geometry is written as. A texture graph
     // and a geometry graph that has evaluated nothing hand over none, and

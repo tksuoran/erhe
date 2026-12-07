@@ -105,7 +105,7 @@ enum class Material_channel_kind : unsigned int { color = 0, normal = 1 };
     if (!dag.ok || (dag.sink == nullptr)) {
         return false;
     }
-    const erhe::texgen::Composer    composer{texture_graph_compose_options()};
+    const erhe::texgen::Composer    composer{texture_graph_compose_options(dag)};
     const erhe::texgen::Shader_code shader_code = composer.compose(*dag.sink, dag.sink_output_index);
     std::string                     fragment    = composer.assemble_fragment(shader_code);
     if (fragment.find("(error:") != std::string::npos) {
@@ -114,6 +114,7 @@ enum class Material_channel_kind : unsigned int { color = 0, normal = 1 };
     out.fragment      = std::move(fragment);
     out.uniforms      = shader_code.get_uniforms();
     out.sampler_decls = shader_code.get_samplers();
+    out.reads_time    = shader_code.reads_time();
     make_texture_sample_bindings(dag, out.sampler_bindings);
     out.sampled_texture_waits   = texture_dag_waits_for_program(dag);
     out.sampled_texture_pending = out.sampled_texture_waits || texture_dag_samples_pending_texture(dag);
@@ -399,6 +400,9 @@ void Texture_material_output_node::render_separate_channel(
 
     Material_channel_export composed{};
     const bool connected = compose_channel(input, (channel == Separate_channel::normal) ? Material_channel_kind::normal : Material_channel_kind::color, composed);
+    if (composed.reads_time) {
+        note_time_read();
+    }
     if (!connected) {
         // Unconnected (or failed compose): drop the baked texture and revert the
         // material slot to its scalar default.
@@ -458,6 +462,9 @@ void Texture_material_output_node::render_orm(
     const std::shared_ptr<erhe::primitive::Material> material = get_material();
     Material_channel_export composed{};
     const bool any = compose_orm(occlusion, roughness, metallic, composed);
+    if (composed.reads_time) {
+        note_time_read();
+    }
     if (!any) {
         unregister_orm();
         m_orm_target.reset();

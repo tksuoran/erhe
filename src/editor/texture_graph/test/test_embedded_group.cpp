@@ -3,6 +3,7 @@
 
 #include "texture_graph/embedded_descriptor.hpp"
 #include "texture_graph/embedded_group.hpp"
+#include "texture_graph/graph_time_json.hpp"
 
 #include <gtest/gtest.h>
 #include <nlohmann/json.hpp>
@@ -304,6 +305,23 @@ TEST(Embedded_group, replace_of_an_entry_the_table_dropped_adds_its_replacement)
     EXPECT_EQ(replaced.find(edited->name), edited);
     ASSERT_EQ(replacements.size(), 1u);
     EXPECT_EQ(replacements[0].before, dropped);
+}
+
+// The Graph Texture's time in the graph JSON (doc/editor/texture_graph.md "Graph time").
+TEST(Graph_time_json, round_trips_and_is_absent_at_zero)
+{
+    json root = json::object();
+    write_graph_time_json(root, 0.0f);
+    EXPECT_FALSE(root.contains("time"));
+    EXPECT_EQ(read_graph_time_json(root), 0.0f);
+
+    write_graph_time_json(root, 1.5f);
+    ASSERT_TRUE(root.contains("time"));
+    const json reread = json::parse(root.dump());
+    EXPECT_EQ(read_graph_time_json(reread), 1.5f);
+
+    EXPECT_EQ(read_graph_time_json(json{{"time", "1.5"}}), 0.0f);
+    EXPECT_EQ(read_graph_time_json(json::array()), 0.0f);
 }
 
 } // namespace

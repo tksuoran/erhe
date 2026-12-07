@@ -1,5 +1,6 @@
 #include "texture_graph/graph_texture.hpp"
 #include "texture_graph/texture_graph_node.hpp"
+#include "texture_graph/nodes/texture_group_node.hpp"
 #include "texture_graph/nodes/texture_material_output_node.hpp"
 #include "texture_graph/nodes/texture_output_node.hpp"
 
@@ -9,6 +10,37 @@
 #include <algorithm>
 
 namespace editor {
+
+namespace {
+
+void mark_time_readers_dirty(const std::vector<std::shared_ptr<Texture_graph_node>>& nodes)
+{
+    for (const std::shared_ptr<Texture_graph_node>& node : nodes) {
+        if (node->reads_time()) {
+            node->mark_dirty();
+        }
+        // An inner buffer renders on its own; the group's preview reads time through it or itself.
+        if (const Texture_group_node* group = dynamic_cast<const Texture_group_node*>(node.get()); group != nullptr) {
+            if (const std::shared_ptr<Graph_texture>& subgraph = group->get_subgraph(); subgraph) {
+                mark_time_readers_dirty(subgraph->nodes());
+            }
+        }
+    }
+}
+
+} // anonymous namespace
+
+const erhe::property::Property<float> Graph_texture::time_property = erhe::property::Property<float>::register_member(
+    "time", Graph_texture::property_owner_type(), &Graph_texture::m_time,
+    erhe::property::Property_metadata{
+        .default_value = 0.0f,
+        .flags         = erhe::property::Property_flags::none, // the graph JSON is the serializer
+        .ui            = erhe::property::Property_ui{.step = 0.01f, .group = "Texture Graph", .tooltip = "The value $time reads in this graph's nodes", .label = "Time"}
+    },
+    [](Graph_texture& graph_texture) {
+        graph_texture.on_time_changed();
+    }
+);
 
 Graph_texture::Graph_texture()
     : Graph_asset{"Graph Texture"}
@@ -130,6 +162,21 @@ auto Graph_texture::get_attribution() const -> const Graph_attribution&
 void Graph_texture::set_attribution(const Graph_attribution& attribution)
 {
     m_attribution = attribution;
+}
+
+auto Graph_texture::get_time() const -> float
+{
+    return m_time;
+}
+
+void Graph_texture::set_time(const float time)
+{
+    set_value(time_property, time);
+}
+
+void Graph_texture::on_time_changed()
+{
+    mark_time_readers_dirty(nodes());
 }
 
 auto Graph_texture::get_embedded_descriptors() const -> const Embedded_descriptor_table&

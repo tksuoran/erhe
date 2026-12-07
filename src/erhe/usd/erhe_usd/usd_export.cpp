@@ -3915,6 +3915,11 @@ private:
             groups.set_value(record.groups);
             graph.props.emplace(std::string{c_node_graph_groups_attribute}, lightusd::Property{std::move(groups), true});
         }
+        if (record.time != 0.0f) {
+            lightusd::Attribute time;
+            time.set_value(record.time);
+            graph.props.emplace(std::string{c_node_graph_time_attribute}, lightusd::Property{std::move(time), true});
+        }
         for (const Usd_node_graph_pin& output : record.outputs) {
             graph.props.emplace(
                 std::string{c_node_graph_output_prefix} + output.name,

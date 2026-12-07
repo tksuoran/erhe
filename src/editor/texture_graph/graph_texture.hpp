@@ -12,6 +12,7 @@
 
 #include "erhe_item/item.hpp"
 #include "erhe_graphics/texture_reference.hpp"
+#include "erhe_property/dependency_property.hpp"
 
 #include <mutex>
 #include <string_view>
@@ -90,6 +91,12 @@ public:
     [[nodiscard]] auto get_attribution() const -> const Graph_attribution&;
     void set_attribution(const Graph_attribution& attribution);
 
+    // $time of every composition of this graph and of its groups' subgraphs (doc/editor/texture_graph.md "Graph time").
+    static const erhe::property::Property<float> time_property;
+    [[nodiscard]] auto get_time() const -> float;
+    // Through time_property: a change marks the nodes whose last render read $time dirty.
+    void set_time(float time);
+
     // The node descriptors this graph owns (doc/editor/texture_graph.md "Embedded descriptors"); the factory
     // resolves a type name here first. A node holds its own descriptor, so replacing the table leaves nodes valid.
     [[nodiscard]] auto get_embedded_descriptors() const -> const Embedded_descriptor_table&;
@@ -105,7 +112,11 @@ private:
     std::vector<erhe::graphics::Texture_reference_user*> m_users;         // guarded by m_users_mutex
     bool                                                 m_users_changed{false}; // guarded by m_users_mutex
     bool                                                 m_compress_after_next_bake{false};
+    // Marks the nodes whose last render read $time dirty, in the groups' subgraphs too.
+    void on_time_changed();
+
     Graph_attribution                                    m_attribution;
+    float                                                m_time{0.0f};
     Embedded_descriptor_table                            m_embedded_descriptors;
     Embedded_group_table                                 m_embedded_groups;
 };

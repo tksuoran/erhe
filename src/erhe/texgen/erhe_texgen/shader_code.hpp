@@ -9,6 +9,9 @@
 
 namespace erhe::texgen {
 
+// The float uniform $time reads (doc/erhe/texgen.md "Substitution").
+constexpr std::string_view c_time_uniform_name{"elapsed_time"};
+
 enum class Uniform_kind : unsigned int {
     float_uniform      = 0, // GLSL float - scalar parameters and per-node seeds
     vec4_uniform       = 1, // GLSL vec4  - color parameters
@@ -82,6 +85,8 @@ public:
     [[nodiscard]] auto get_code             () const -> const std::string&;
     [[nodiscard]] auto get_output_expression() const -> const std::string&;
     [[nodiscard]] auto get_output_type      () const -> Value_type;
+    // Whether the composed code reads $time (holds the c_time_uniform_name uniform).
+    [[nodiscard]] auto reads_time           () const -> bool;
 
 private:
     std::vector<std::string>     m_globals;        // de-duplicated by exact content, registration order

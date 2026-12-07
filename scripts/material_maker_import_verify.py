@@ -93,7 +93,11 @@ ones named by --only-<group>):
   expressions.ptex (Material Maker formulas) imports complete: $rnd(2, 8)
   is an rnd() expression evaluating to Material Maker's value, the $time,
   $uv and inline shader formulas make mm_expr descriptor nodes, and the
-  material channels compile and export with content.
+  material channels compile and export with content. The Graph Texture's
+  time (set_item_property 'time'): expressions.ptex's material images change
+  at time 1.5 and come back byte for byte at 0; ellipse.ptex (groups kept),
+  which reads no $time, exports the same images and its material output's bake_serial
+  stays; undo restores the time; a .glb save and load keeps it.
 - inline: a graph with inline shader nodes (inline.ptex: two nodes of one
   shader model, one node of another file; inline_bad.ptex: GLSL that does
   not compile) imports with the node of its own type and the graph owning
@@ -1308,6 +1312,72 @@ def run_imported_formulas(editor, work_dir):
     editor.close(scene)
 
 
+def graph_time(editor, scene, name):
+    return editor.graph_textures(scene).get(name, {}).get("time")
+
+
+def set_graph_time(editor, scene, name, value):
+    editor.call("set_item_property", {"item_id": editor.graph_textures(scene)[name]["id"], "property": "time", "value": value})
+    editor.wait_idle()
+
+
+def target_material_bytes(editor, scene, name, node_id, out_dir):
+    """material_bytes of a node of the Graph Texture name, made the Texture Graph window's target."""
+    editor.call("set_texture_graph_target", {"scene_name": scene, "graph_texture": name})
+    editor.wait_frames(2)
+    return material_bytes(editor, node_id, out_dir)
+
+
+def bake_serial(editor, scene, name, node_id):
+    return next((n.get("bake_serial") for n in texture_graph_nodes(editor, scene, name) if n["id"] == node_id), None)
+
+
+def run_graph_time(editor, work_dir):
+    """The Graph Texture's time (doc/editor/texture_graph.md "Graph time"): $time reads it; a graph not reading it does not render again."""
+    scene = editor.new_scene()
+    timed = editor.import_ptex(scene, fixture("expressions"), name="Timed")
+    still = editor.import_ptex(scene, fixture("ellipse"), name="Still", groups="keep")
+    timed_dir = os.path.join(work_dir, "time_timed")
+    still_dir = os.path.join(work_dir, "time_still")
+    check("time: an imported Graph Texture has time 0", graph_time(editor, scene, "Timed") == 0.0, str(graph_time(editor, scene, "Timed")))
+    timed_0 = target_material_bytes(editor, scene, "Timed", timed["material_output_node_id"], timed_dir)
+
+    set_graph_time(editor, scene, "Timed", 1.5)
+    check("time: set_item_property sets it", close_to(graph_time(editor, scene, "Timed"), 1.5), str(graph_time(editor, scene, "Timed")))
+    timed_15 = target_material_bytes(editor, scene, "Timed", timed["material_output_node_id"], timed_dir)
+    check("time: the images of the graph reading $time change with time", bool(timed_0) and (timed_15 != timed_0))
+    set_graph_time(editor, scene, "Timed", 0.0)
+    check("time: time back to 0 gives the first images byte for byte", target_material_bytes(editor, scene, "Timed", timed["material_output_node_id"], timed_dir) == timed_0)
+
+    still_0      = target_material_bytes(editor, scene, "Still", still["material_output_node_id"], still_dir)
+    still_serial = bake_serial(editor, scene, "Still", still["material_output_node_id"])
+    set_graph_time(editor, scene, "Still", 1.5)
+    editor.wait_frames(3)
+    still_15 = target_material_bytes(editor, scene, "Still", still["material_output_node_id"], still_dir)
+    check("time: a graph not reading $time exports the same images", bool(still_0) and (still_15 == still_0))
+    serial_after = bake_serial(editor, scene, "Still", still["material_output_node_id"])
+    check("time: a graph not reading $time does not render again", (still_serial is not None) and (serial_after == still_serial), f"{still_serial} -> {serial_after}")
+    timed_serial = bake_serial(editor, scene, "Timed", timed["material_output_node_id"])
+    set_graph_time(editor, scene, "Timed", 1.5)
+    check("time: a graph reading $time renders again", bake_serial(editor, scene, "Timed", timed["material_output_node_id"]) != timed_serial)
+    editor.call("undo")
+    editor.wait_idle()
+    check("time: undo restores the time", graph_time(editor, scene, "Timed") == 0.0, str(graph_time(editor, scene, "Timed")))
+    editor.call("redo")
+    editor.wait_idle()
+
+    path = os.path.join(work_dir, "time.glb")
+    editor.save(scene, path)
+    editor.close(scene)
+    loaded = editor.load(path)
+    check(".glb time: the time loads", close_to(graph_time(editor, loaded, "Timed"), 1.5) and close_to(graph_time(editor, loaded, "Still"), 1.5),
+          f"{graph_time(editor, loaded, 'Timed')}, {graph_time(editor, loaded, 'Still')}")
+    loaded_output = next((n["id"] for n in texture_graph_nodes(editor, loaded, "Timed") if n.get("type") == "material_output"), None)
+    check(".glb time: the loaded graph renders the images of its time",
+          (loaded_output is not None) and (target_material_bytes(editor, loaded, "Timed", loaded_output, timed_dir) == timed_15))
+    editor.close(loaded)
+
+
 def run_expressions(editor, work_dir):
     """Parameter expressions (doc/editor/texture_graph.md "Parameter expressions")."""
     scene = editor.new_scene()
@@ -2262,6 +2332,7 @@ def main():
         if "expressions" in selected:
             run_expressions(editor, work_dir)
             run_imported_formulas(editor, work_dir)
+            run_graph_time(editor, work_dir)
         if "inline" in selected:
             run_inline(editor, work_dir)
         if "sdf" in selected:

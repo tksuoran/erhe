@@ -40,6 +40,7 @@
 
 #include "texture_graph/nodes/texture_material_output_node.hpp"
 #include "texture_graph/nodes/texture_node_descriptors.hpp"
+#include "texture_graph/nodes/texture_output_node.hpp"
 #include "texture_graph/nodes/texture_sdf_render_node.hpp"
 #include "windows/editor_windows.hpp"
 
@@ -1011,7 +1012,7 @@ namespace {
     bool composable = false;
     const Texture_compose_dag dag = build_texture_export_dag(node, 0);
     if (dag.ok && (dag.sink != nullptr)) {
-        const erhe::texgen::Composer    composer{texture_graph_compose_options()};
+        const erhe::texgen::Composer    composer{texture_graph_compose_options(dag)};
         const erhe::texgen::Shader_code shader_code = composer.compose(*dag.sink, dag.sink_output_index);
         const std::string               fragment    = composer.assemble_fragment(shader_code);
         composable = (fragment.find("(error:") == std::string::npos);
@@ -1033,6 +1034,12 @@ namespace {
     }
     if (json expressions = texture_node_expressions_json(node); !expressions.empty()) {
         result["expressions"] = std::move(expressions);
+    }
+    // Grows at each render of an output node's bakes.
+    if (const Texture_output_node* output_node = dynamic_cast<const Texture_output_node*>(&node); output_node != nullptr) {
+        result["bake_serial"] = output_node->get_bake_serial();
+    } else if (const Texture_material_output_node* material_node = dynamic_cast<const Texture_material_output_node*>(&node); material_node != nullptr) {
+        result["bake_serial"] = material_node->get_bake_serial();
     }
     // Ports that grow (doc/editor/texture_graph.md).
     if (const Texture_descriptor_node* descriptor_node = dynamic_cast<const Texture_descriptor_node*>(&node); (descriptor_node != nullptr) && (descriptor_node->get_max_arity() > 1)) {
@@ -1377,7 +1384,8 @@ auto Mcp_server::query_graph_textures(const json& args) -> std::string
                 {"id",         graph_texture->get_id()},
                 {"scene",      scene_root.get_name()},
                 {"node_count", graph_texture->nodes().size()},
-                {"has_output", graph_texture->get_referenced_texture() != nullptr}
+                {"has_output", graph_texture->get_referenced_texture() != nullptr},
+                {"time",       graph_texture->get_time()}
             });
             if (!graph_texture->get_attribution().is_empty()) {
                 graph_textures.back()["attribution"] = graph_texture->get_attribution().to_json();
@@ -2426,7 +2434,7 @@ auto Mcp_server::action_texture_graph_export_png(const json& args) -> std::strin
     if (!dag.ok || (dag.sink == nullptr)) {
         return make_error_content("Node has no composable output (unconnected sink or no descriptor)");
     }
-    const erhe::texgen::Composer    composer{texture_graph_compose_options()};
+    const erhe::texgen::Composer    composer{texture_graph_compose_options(dag)};
     const erhe::texgen::Shader_code shader_code = composer.compose(*dag.sink, dag.sink_output_index);
     const std::string               fragment    = composer.assemble_fragment(shader_code);
     if (fragment.find("(error:") != std::string::npos) {
@@ -2479,7 +2487,7 @@ auto Mcp_server::action_texture_graph_export_png(const json& args) -> std::strin
     };
     if (args.value("count_nonfinite", false)) {
         // The unorm target clamps NaN / Inf away, so a second render writes a mask of the float value's bits.
-        erhe::texgen::Compose_options value_options = texture_graph_compose_options();
+        erhe::texgen::Compose_options value_options = texture_graph_compose_options(dag);
         value_options.function_name = "texture_graph_value";
         const erhe::texgen::Composer    value_composer{value_options};
         const erhe::texgen::Shader_code value_code = value_composer.compose(*dag.sink, dag.sink_output_index);

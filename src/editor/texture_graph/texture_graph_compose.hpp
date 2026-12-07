@@ -22,7 +22,11 @@ namespace editor {
 // parameters live in a std140 UBO built from Shader_code::get_uniforms()).
 [[nodiscard]] auto texture_graph_compose_options() -> erhe::texgen::Compose_options;
 
+class Texture_compose_dag;
 class Texture_graph_node;
+
+// The options above with the time of the graph the dag was built from ($time).
+[[nodiscard]] auto texture_graph_compose_options(const Texture_compose_dag& dag) -> erhe::texgen::Compose_options;
 
 // Identity node with one input of `type`: the composer converts the linked
 // source to `type` at that input. Never registered in the factory or palette.
@@ -58,6 +62,8 @@ public:
     // Sampler sources reached during the walk (one entry per node, deduplicated);
     // each contributes a sampler2D binding the renderer fills with the node's texture.
     std::vector<Texture_sampler_source>                     sampler_sources;
+    // Texture_graph_node::get_graph_time() of the nodes walked; the composer's $time.
+    float                                                  time{0.0f};
     bool                                                   ok{false};
 };
 

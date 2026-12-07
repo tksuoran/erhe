@@ -227,6 +227,30 @@ TEST(Substitution, time_builtin_resolves_to_elapsed_time)
     const Composer composer{};
     const Shader_code shader_code = composer.compose(node, 0);
     EXPECT_EQ(shader_code.get_code(), "float o1_0_0_f = elapsed_time;\n");
+    EXPECT_TRUE(shader_code.reads_time());
+}
+
+TEST(Substitution, time_uniform_carries_the_options_time)
+{
+    const Node_descriptor descriptor = make_expression_descriptor(Value_type::grayscale, "$time");
+    const Compose_node node{descriptor, 1};
+    Compose_options options{};
+    options.uniform_accessor_prefix = "params.";
+    options.time                    = 1.5f;
+    const Composer composer{options};
+    const Shader_code shader_code = composer.compose(node, 0);
+    EXPECT_EQ(shader_code.get_code(), "float o1_0_0_f = params.elapsed_time;\n");
+    ASSERT_EQ(shader_code.get_uniforms().size(), 1u);
+    EXPECT_EQ(shader_code.get_uniforms()[0].name, "elapsed_time");
+    EXPECT_EQ(shader_code.get_uniforms()[0].value[0], 1.5f);
+}
+
+TEST(Substitution, no_time_uniform_without_time)
+{
+    const Node_descriptor descriptor = make_expression_descriptor(Value_type::grayscale, "0.5");
+    const Compose_node node{descriptor, 1};
+    const Composer composer{};
+    EXPECT_FALSE(composer.compose(node, 0).reads_time());
 }
 
 TEST(Substitution, seed_builtin_creates_per_node_seed_uniform)

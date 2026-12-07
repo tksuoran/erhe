@@ -103,7 +103,10 @@ with no std140 array-uniform layout or per-frame array upload.
   float uniform plus the seed variation, `(p_o{id}_seed +
   fract(_seed_variation_))`, see "Variations"), `$name` -> `o{id}`, `$name_uv` -> variant-unique
   `o{id}_{variant}` (only defined inside nodes with a `code` stanza),
-  `$time` -> `elapsed_time`, `$node_id` -> the raw id.
+  `$time` -> the float uniform `elapsed_time` (`c_time_uniform_name`,
+  prefixed like the parameters), registered with the value
+  `Compose_options::time` in a composition that reads it
+  (`Shader_code::reads_time()`), `$node_id` -> the raw id.
 - `$input_name(expr)` -- samples the input at `expr`: inline form composes
   the upstream subtree with `$uv` rebound to `(expr)` (one redundant
   parenthesis level is collapsed); function form (input has `function` flag)

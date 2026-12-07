@@ -15,6 +15,8 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 - `erhe::imgui`: `recorded_text()` draws a text line and records it as an item labelled by its text for `get_imgui_items` (`doc/erhe/imgui.md` "Item recorder"); `Imgui_item_recorder::on_text_add()` and `Item_record::has_clip_test` carry the line's clip test result.
 - `erhe::usd`: `Usd_node_graph::descriptors` and `Usd_save_node_graph::descriptors`, written as `erhe:graph:descriptors` on the NodeGraph prim (`doc/editor/texture_graph.md` "Embedded descriptors").
 - `erhe::usd`: `Usd_node_graph::groups` and `Usd_save_node_graph::groups`, written as `erhe:graph:groups` on the NodeGraph prim (`doc/editor/texture_graph.md` "Embedded groups").
+- `erhe::usd`: `Usd_node_graph::time` and `Usd_save_node_graph::time`, written as `erhe:graph:time` on the NodeGraph prim when not 0 (`doc/editor/texture_graph.md` "Graph time").
+- `erhe::texgen`: `Compose_options::time`, `c_time_uniform_name` and `Shader_code::reads_time()`: `$time` reads the float uniform `elapsed_time`, which a composition reading it registers (`doc/erhe/texgen.md`).
 - `erhe::sdf`: `Sdf_glsl_emit_options` (name suffix, slot array) for `Sdf_glsl_emitter::emit()`; `Sdf_glsl_program::library_functions` and `function_source`;
   `Sdf_glsl_array_parameter::slot_array`. The library functions `rotate`, `sd_box`, `circle_repeat_transform_2d` and `sdNgon` are renamed with the prefix `sdf3d_` (`doc/erhe/sdf.md`).
 - `erhe::texgen`: ports that grow: `Node_descriptor::is_generic()`, `max_generic_arity`, `Generic_range` (`map_slot()`), `Generic_layout`, `get_generic_layout()`, `expand_generic()` and `expand_generic_code()` (`doc/erhe/texgen.md` "Ports that grow").

@@ -28,6 +28,13 @@ auto texture_graph_compose_options() -> erhe::texgen::Compose_options
     return options;
 }
 
+auto texture_graph_compose_options(const Texture_compose_dag& dag) -> erhe::texgen::Compose_options
+{
+    erhe::texgen::Compose_options options = texture_graph_compose_options();
+    options.time = dag.time;
+    return options;
+}
+
 Texture_compose_dag::Texture_compose_dag() = default;
 Texture_compose_dag::~Texture_compose_dag() noexcept = default;
 Texture_compose_dag::Texture_compose_dag(Texture_compose_dag&&) noexcept = default;
@@ -169,6 +176,10 @@ public:
             return nullptr; // cycle - defensive; connect() already rejects cycles
         }
         m_visiting.insert(&node);
+        if (!m_has_time) {
+            m_dag.time = node.get_graph_time(); // every node of one composition has the same outermost graph
+            m_has_time = true;
+        }
 
         // Ids follow the walk, across group boundaries too, so the same graph composes to the same text.
         std::unique_ptr<erhe::texgen::Compose_node> owned = std::make_unique<erhe::texgen::Compose_node>(*descriptor, m_next_id++);
@@ -199,6 +210,7 @@ private:
     std::map<std::pair<Texture_graph_node*, std::size_t>, erhe::texgen::Compose_node*> m_sampler_by_slot;
     int                                                                m_next_id{1};
     int                                                                m_next_binding{0};
+    bool                                                               m_has_time{false};
 };
 
 } // namespace

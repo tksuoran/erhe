@@ -1691,6 +1691,35 @@ references stay unresolved until it is saved and its instances reload.
   the node listing reports `expressions` (`{parameter: {expression,
   value, error}}`) and a group's entry `inner_expressions`.
 
+### Graph time
+
+`$time` reads the `time` of the Graph Texture (`Graph_texture::time_property`,
+a float property, default 0). Every composition passes it to the composer
+(`texture_graph_compose_options(dag)`, the dag's `time` taken from
+`Texture_graph_node::get_graph_time()`), which declares the uniform
+`elapsed_time` in the `params` block of a program that reads `$time` and
+holds the value there, so a change of `time` uploads a new value and builds
+no program. A group's inner nodes read the time of the outermost Graph
+Texture, through their enclosing groups.
+
+- Change. A write of `time` (an effective change only) marks the nodes
+  whose last render composed a program reading `$time`
+  (`Shader_code::reads_time()`, noted by `render_dag()`, the material
+  output and the iteration loop; `Texture_graph_node::reads_time()`) dirty,
+  in the groups' subgraphs too; the nodes downstream follow through the
+  evaluation. A graph whose programs do not read `$time` renders nothing
+  on the change.
+- Saving. The graph JSON holds `time` when it is not 0
+  (`write_graph_time_json()`); USD writes it as the float `erhe:graph:time`
+  on the `NodeGraph` prim (`doc/erhe/usd_node_graphs.md`).
+- Editing. The Texture Graph window's Time row writes the value at each
+  drag step and records one `Property_set_operation` when the drag ends;
+  the Properties window lists the row for a selected Graph Texture.
+- MCP. `get_graph_textures` reports `time`; `set_item_property` with
+  `property` `time` on the Graph Texture's id sets it as one undo step.
+  `get_texture_graph` reports each output node's `bake_serial`, which grows
+  at each render of its bakes.
+
 ### Material Maker import
 
 `import_material_maker_graph()` (`material_maker_import.{hpp,cpp}`) turns a
@@ -1815,8 +1844,8 @@ state, and library groups arrive through
     of its model (`make_shader_model_json()` of a registered descriptor)
     with every use of the parameter replaced by `(<formula>)`, its other
     formulas too, `$rnd` rewritten as above and `$uv`, `$time` and `$seed`
-    left to the composer (`Texture_renderer` declares `elapsed_time` 0: a
-    texture graph renders once per change, so `$time` is 0). A `$<name>`
+    left to the composer (`$time` reads the Graph Texture's `time`, "Graph
+    time"). A `$<name>`
     of an enclosing graph becomes a float
     parameter `<name>` of the descriptor, a target of the kept group's
     linked parameter or holding the value. An inline shader takes every

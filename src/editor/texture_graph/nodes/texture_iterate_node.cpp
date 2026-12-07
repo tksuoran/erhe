@@ -606,9 +606,12 @@ void Texture_iterate_end_node::render_run(App_context& context, Texture_renderer
     const Texture_compose_dag loop_dag = build_texture_input_dag(loop);
     bool loop_renders = loop_dag.ok && (loop_dag.sink != nullptr);
     if (loop_renders) {
-        const erhe::texgen::Composer    composer{texture_graph_compose_options()};
+        const erhe::texgen::Composer    composer{texture_graph_compose_options(loop_dag)};
         const erhe::texgen::Shader_code shader_code = composer.compose(*loop_dag.sink, loop_dag.sink_output_index);
         const std::string               fragment    = composer.assemble_fragment(shader_code);
+        if (shader_code.reads_time()) {
+            note_time_read();
+        }
         loop_renders = (fragment.find("(error:") == std::string::npos);
         if (loop_renders) {
             collect_zone_interior(begin.get(), loop);

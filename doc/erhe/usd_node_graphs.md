@@ -81,6 +81,8 @@ def Material "Iron" {
   identifier rule of E1). `erhe:graph:format` is the marker
   R5 needs and takes the value the glTF `ERHE_node_graphs` `format`
   field takes, so both formats spell the graph kind the same way.
+  `erhe:graph:time`, a float written when not 0, is the texture graph's
+  `time` (`doc/editor/texture_graph.md` "Graph time").
 - A `Shader` prim is one node: its name the node's name (sibling-unique,
   M2), `info:id` the factory type name under the `erhe:texture:`
   prefix (`make_texture_graph_node` takes the same string back), and

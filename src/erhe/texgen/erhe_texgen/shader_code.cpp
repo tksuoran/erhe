@@ -37,6 +37,16 @@ void Shader_code::add_uniform(const Uniform& uniform)
     m_uniforms.push_back(uniform);
 }
 
+auto Shader_code::reads_time() const -> bool
+{
+    for (const Uniform& uniform : m_uniforms) {
+        if (uniform.name == c_time_uniform_name) {
+            return true;
+        }
+    }
+    return false;
+}
+
 void Shader_code::add_uniforms(const Shader_code& other)
 {
     for (const Uniform& uniform : other.m_uniforms) {

@@ -2,6 +2,7 @@
 #include "texture_graph/embedded_descriptor.hpp"
 #include "texture_graph/embedded_group.hpp"
 #include "texture_graph/graph_texture.hpp"
+#include "texture_graph/graph_time_json.hpp"
 #include "texture_graph/texture_graph.hpp"
 #include "texture_graph/texture_graph_node.hpp"
 #include "texture_graph/texture_graph_node_factory.hpp"
@@ -139,6 +140,7 @@ auto write_graph_texture_graph(Graph_texture& graph_texture, std::string& out_re
     if (!graph_texture.get_attribution().is_empty()) {
         root["attribution"] = graph_texture.get_attribution().to_json();
     }
+    write_graph_time_json(root, graph_texture.get_time());
     nlohmann::json descriptors = write_embedded_descriptors_json(graph_texture.nodes(), out_refusal);
     if (descriptors.is_null()) {
         return nlohmann::json{};
@@ -185,6 +187,7 @@ auto read_graph_texture_graph(
     if (loaded) {
         pair_texture_iteration_zones(graph_texture.nodes());
         graph_texture.set_attribution(Graph_attribution::from_json(root.value("attribution", nlohmann::json{})));
+        graph_texture.set_time(read_graph_time_json(root));
         graph_texture.set_embedded_descriptors(std::move(embedded));
         graph_texture.set_embedded_groups(std::move(groups));
     }

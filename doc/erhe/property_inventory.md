@@ -345,6 +345,14 @@ One owner type per descriptor, registered at startup: one `bridge` per
 float, color, enumeration, bool and size parameter plus the seed of a
 seeded descriptor. Gradient and curve parameters are not properties.
 
+### Graph_texture (`src/editor/texture_graph/graph_texture.cpp`)
+
+Group "Texture Graph".
+
+| Property | Storage | Notes |
+|---|---|---|
+| time | member | float, default 0; no serialize flag (the graph JSON and USD hold it); after_set marks the nodes whose programs read `$time` dirty (`doc/editor/texture_graph.md` "Graph time") |
+
 ## Not yet migrated
 
 The table is empty: every hand-written row of the Properties window that was

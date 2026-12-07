@@ -178,7 +178,8 @@ void build_save_scene(
                 .item    = item,
                 .format  = graph.format,
                 .outputs = graph.outputs,
-                .nodes   = graph.nodes
+                .nodes   = graph.nodes,
+                .time    = graph.time
             }
         );
     }
@@ -317,6 +318,13 @@ TEST_F(Node_graphs_import, the_graph_records_its_interface_output)
     EXPECT_EQ(graph->outputs[0].source_pin,  "rgba");
 }
 
+TEST_F(Node_graphs_import, the_graph_records_its_time)
+{
+    const erhe::usd::Usd_node_graph* graph = find_graph(loaded.data, "/World/Graph_Textures/Rust");
+    ASSERT_NE(graph, nullptr);
+    EXPECT_EQ(graph->time, 1.5f);
+}
+
 TEST_F(Node_graphs_import, a_material_input_connected_to_a_graph_is_a_slot_binding)
 {
     const std::size_t iron = material_index_of(loaded.data, "Iron");
@@ -413,6 +421,7 @@ TEST_F(Node_graphs_export, a_graph_record_is_written_as_a_marked_node_graph_prim
 {
     EXPECT_TRUE(has_line_with(lines, "def NodeGraph \"Rust\""));
     EXPECT_TRUE(has_line_with(lines, "custom token erhe:graph:format = \"erhe_texture_graph\""));
+    EXPECT_TRUE(has_line_with(lines, "custom float erhe:graph:time = 1.5"));
     EXPECT_TRUE(has_line_with(lines, "color4f outputs:rgba.connect = </World/Graph_Textures/Rust/Colorize.outputs:rgba>"));
 }
 
