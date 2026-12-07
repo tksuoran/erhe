@@ -150,7 +150,6 @@ its row's checks (`AGENTS.md` "When to run the slow test suites").
 
 | Unit | Model | Builds | Checks |
 |---|---|---|---|
-| E1 embedded group table | opus | G1: graph JSON `groups`, USD `erhe:graph:groups`, factory resolution after the descriptor table, the `embedded:<name>` key, nested resolution in the owning table, clipboard carry and refusal, `get_graph_textures` lists `embedded_groups` | new `editor_texture_graph_tests` cases (a graph JSON with a shared embedded asset loads, nests, saves back unchanged; a refused entry fails the load); `material_maker_import_verify.py --only-roundtrip` |
 | E2 importer keeps groups | opus | G2 - G7 in `material_maker_import.cpp` / `_structure.cpp`; `Material_maker_import_options` gets the group mode (keep, flatten); a hand-written fixture with the Ellipse structure and a nested group | `editor_texture_graph_tests --gtest_filter=Material_maker_import*`; the verification unit cases of "Verification" |
 | E3 option plumbing | sonnet | Q1: the import window's `Groups` combo, `groups` on the MCP import tools, the Asset Browser import (keep) | `material_maker_import_verify.py --only-import`; one MCP import with each mode |
 | E4 edit in place | opus | Q3 first half and Q4: `Open Group Asset` on an embedded group, `Save` into the owning table with the reload of every instance, `Save As...` to a file; `texture_graph_group_asset` on an embedded group | the group cases of `material_maker_import_verify.py` it adds |
@@ -165,6 +164,15 @@ undo, ownership across scene close, the expression translation against
 `editor_texture_graph_tests`, `material_maker_import_verify.py`,
 `texture_graph_smoke_test.py`, the Verification equivalence check,
 `mcp_server_tests`, `ctest` and `check_doc_links.py`.
+
+## State
+
+E1 is built ("Embedded groups" in `doc/editor/texture_graph.md`). Its
+`.usda` round trip has not run: no build tree with USD exists on the
+Linux machine; the final pass runs it on a USD tree. E4 limits its
+instance reload to the owning Graph Texture: `embedded:<name>` is unique
+within one graph only, and `reload_group_instances()` matches the asset
+key across every scene.
 
 ## Verification
 
