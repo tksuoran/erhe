@@ -378,10 +378,13 @@ class FramePacer:
             return
         if new_floor < old_floor and self.N_restore > 0 and self.N == old_floor:
             target = max(self.N_restore, new_floor)
-            still_capped = new_floor > self.N_restore
             self._change_cadence(target, upshift=True)
             self.cap_return_settling = True
-            if not still_capped:
+            # A miss streak of the capped cadence is no evidence at the returned one.
+            self.consec_miss = 0
+            self.streak_attr = float('inf')
+            # Invariant: a restore cadence exists only under a cap above it.
+            if self.N_cap == 0 or new_floor <= self.N_restore:
                 self.N_restore = 0
             return
         if self.N_cap == 0:
@@ -580,7 +583,7 @@ class FramePacer:
             self.streak_attr = float('inf')
         # C31: the queue backlog at the current cadence (leaky: a frame
         # within the period drains it by its slack).
-        if n_used == self.N:
+        if n_used == self.N and not cap_return_frame:
             excess = max(c, g) - self.N * self.period
             # Building: this frame added to a backlog earlier frames left (a
             # single frame's excess on an empty queue is an impulse).
@@ -736,8 +739,6 @@ class FramePacer:
         n_new = max(self._floor(), min(t.N_max, n_new))
         if n_new == self.N:
             return
-        if n_new > self._floor():
-            self.N_restore = 0  # C33: the load moved the cadence above the cap
         self.cap_return_settling = False
         old = self.N
         # C28: the seed is the estimate at the cadence left; the structural
@@ -3037,6 +3038,19 @@ def c33_frame_rate_cap():
     check("C33 load grown under the cap settles at N=2", st is not None and st <= 1.0 and
           {r.N for r in grown[last + 240:]} == {2},
           f"settle {st*1000:.0f} ms" if st else "did not settle")
+    hitch = arm(False, lambda k: 32.0 if first + 60 <= k < first + 120 else 0.0)
+    check("C33 a hitch above the cap keeps the direct return", hitch[last - 1].N == 4 and
+          {r.N for r in hitch[last:]} == {1}, f"N before the release {hitch[last - 1].N}, after {sorted({r.N for r in hitch[last:]})}")
+    pacer = FramePacer(Tunables(T=T))
+    pacer.set_frame_rate_cap(30.0)
+    pacer.set_min_vsyncs(2)
+    pacer.set_frame_rate_cap(0.0)
+    released_to = pacer.N
+    pacer.set_min_vsyncs(1)
+    pacer.set_frame_rate_cap(30.0)
+    pacer.set_frame_rate_cap(0.0)
+    check("C33 no restore cadence survives a release", released_to == 2 and pacer.N == 2,
+          f"first release {released_to}, second release {pacer.N}")
     heavy = arm(False, lambda k: 32.0 if k >= first + 60 else 0.0)
     check("C33 a cadence the load chose is left to the upshift test", heavy[last - 1].N == 5 and
           1 not in {r.N for r in heavy[last:]}, f"N before the release {heavy[last - 1].N}")
@@ -3048,6 +3062,15 @@ def c33_frame_rate_cap():
     recs_g, _ = run(sc)
     check("C33 the low clock after the return is no overload", {r.N for r in recs_g[last:]} == {1},
           f"N values after the release: {sorted({r.N for r in recs_g[last:]})}")
+    # The same on a VRR display (C30), where the backlog test is the only downshift.
+    sc = Scenario("c33 vrr", 2400, gauss_fn(random.Random(3321), 2.0, 0.2),
+                  gauss_fn(random.Random(3322), 5.0, 0.3),
+                  tun=Tunables(T=T, display='variable_refresh', max_refresh_interval=2.5 * T), dvfs=True,
+                  report_gpu_clock=False, cap=(60.0, first, last), vrr_min_interval=T, vrr_max_interval=2.5 * T)
+    recs_v, _ = run(sc)
+    check("C33 VRR: the low clock after the return is no overload",
+          recs_v[last - 1].N == 2 and {r.N for r in recs_v[last:]} == {1},
+          f"N before the release {recs_v[last - 1].N}, after {sorted({r.N for r in recs_v[last:]})}")
 
 
 def main():

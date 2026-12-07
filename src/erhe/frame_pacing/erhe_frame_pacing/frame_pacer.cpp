@@ -389,11 +389,14 @@ void Frame_pacer::set_frame_rate_cap(const double frames_per_second)
     if ((new_floor < old_floor) && (m_restore_vsyncs > 0) && (m_vsyncs == old_floor)) {
         // Frames at a commanded cadence are no evidence of the shorter
         // cadence's cost, so the return is direct, not an upshift probe.
-        const int  target       = std::max(m_restore_vsyncs, new_floor);
-        const bool still_capped = new_floor > m_restore_vsyncs;
+        const int target = std::max(m_restore_vsyncs, new_floor);
         change_cadence(target, true);
         m_cap_return_settling = true;
-        if (!still_capped) {
+        // A miss streak of the capped cadence is no evidence at the returned one.
+        m_consecutive_misses = 0;
+        m_streak_attribution = std::numeric_limits<double>::infinity();
+        // Invariant: a restore cadence exists only under a cap above it.
+        if ((m_rate_cap_vsyncs == 0) || (new_floor <= m_restore_vsyncs)) {
             m_restore_vsyncs = 0;
         }
         return;
@@ -647,7 +650,7 @@ void Frame_pacer::on_gpu_done(
     // C31: the queue backlog at the current cadence (leaky: a frame within
     // the period drains it by its slack). Building: this frame added to a
     // backlog earlier frames left.
-    if (n_used == m_vsyncs) {
+    if ((n_used == m_vsyncs) && !cap_return_frame) {
         const double excess = std::max(cpu_duration, gpu_duration) - (static_cast<double>(m_vsyncs) * m_grid_period);
         m_backlog_growing   = (excess > 0.0) && (m_backlog > 0.0);
         m_backlog           = std::max(0.0, m_backlog + excess);
@@ -863,11 +866,6 @@ void Frame_pacer::change_cadence(const int new_vsyncs, const bool is_upshift)
     const int clamped = std::clamp(new_vsyncs, floor_vsyncs(), m_tunables.max_vsyncs);
     if (clamped == m_vsyncs) {
         return;
-    }
-    if (clamped > floor_vsyncs()) {
-        // The load moved the cadence above the cap: the upshift test decides
-        // the way back from here.
-        m_restore_vsyncs = 0;
     }
     // The latency seed of the cadence entered (C28): the estimate at the
     // cadence left; the structural sum floors it only where that visit has

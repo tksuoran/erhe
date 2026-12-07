@@ -511,7 +511,20 @@ settle rule of D2 and a finding about the load at N = 1 on that GPU.
 
 ## State
 
-Rulings O1 - O4 are made ("Rulings"). Units 1 - 6 are built; the review checkpoint is next. Editor checks run on the windowed Vulkan editor (user, 2026-12-07: frame pacing does not apply to the headless editor).
+Rulings O1 - O4 are made ("Rulings"). Units 1 - 6 are built and reviewed (Fable, medium, 2026-12-07). Fixed from
+the review: the restore cadence survives a load visit above the cap (a
+hitch while unfocused no longer loses the direct return); no restore
+cadence survives a release; the miss streak is cleared at the return and
+the settle frames stay out of the VRR backlog (new VRR claim, which fails
+without it); the event wait is stamped on the frame id read before the
+poll; the release wait bound grows with the cadence's period (8 vsyncs at
+60 Hz paced at 133 ms with no "release gate capped"); the live gate counts
+a missing MCP server, an unsettled focused cadence and a return slower than
+8 frames as failures. The status reply names the cap `rate_cap {fps,
+vsyncs, paced}` at the top level, not under `pacer` as D6 wrote. Not
+changed: an upshift shortly before a cap counts as survived while capped
+(the review's low finding 8; the backoff only prices the next probe).
+Units 7 and 8 are next. Editor checks run on the windowed Vulkan editor (user, 2026-12-07: frame pacing does not apply to the headless editor).
 
 Unit 2 built the settle rule of D2: without it
 `Frame_pacer_claims.c33_rate_cap_return_on_a_slow_governor` (the C26

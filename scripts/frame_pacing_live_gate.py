@@ -232,6 +232,9 @@ def power_save_cycle(port):
         n = cadence(status())
         stable = (stable + 1) if (n == n0) else 0
         n0 = n
+    if stable < 120:
+        print("  FAIL: the focused cadence did not settle within 120 s")
+        return False
     reply = status()
     phase("active", reply)
     reply = set_activity("unfocused")
@@ -250,9 +253,16 @@ def power_save_cycle(port):
         if waits > 0:
             print("  FAIL: event waits under a paced cap")
             passed = False
-    reply = set_activity("active")
-    if cadence(reply) != n0:
-        reply = wait_status(lambda r: cadence(r) == n0, "the return to N0", timeout_s=5.0)
+    set_activity("active")
+    # The return is direct: N0 within the frames in flight, not after an upshift probe (0.5 s each).
+    returned_after = None
+    for read in range(8):
+        if cadence(status()) == n0:
+            returned_after = read
+            break
+    if returned_after is None:
+        print(f"  FAIL: the cadence did not return to {n0} within 8 frames")
+        passed = False
     values = hold(600)
     phase("returned", status())
     if values != {n0}:
@@ -313,6 +323,7 @@ def main():
             try:
                 if not wait_health(args.port, 120.0):
                     print(f"run {run}: MCP server did not come up")
+                    failures += 1
                     continue
                 if args.power_save_cycle:
                     print(f"run {run}:")

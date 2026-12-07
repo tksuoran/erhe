@@ -1219,16 +1219,20 @@ public:
             double release_wait_s = pacing_decision.release_time - erhe::frame_pacing::Frame_time_recorder::now();
             if (release_wait_s > 0.0) {
                 // A sane release sits at most one latency budget ahead (C14
-                // measured max ~15 ms); a wait this long means the schedule
-                // lost contact with reality - cap it so the app never stalls
-                // on a broken schedule (mirrors the clamp's 100 ms bound).
-                constexpr double s_max_release_wait_s = 0.1;
-                if (release_wait_s > s_max_release_wait_s) {
+                // measured max ~15 ms) after the cadence's frame period; a
+                // wait this long means the schedule lost contact with reality
+                // - cap it so the app never stalls on a broken schedule
+                // (mirrors the clamp's 100 ms bound).
+                const erhe::frame_pacing::Frame_pacer* const pacer = m_frame_pacing_observer.get_pacer();
+                const double max_release_wait_s = 0.1 + ((pacer != nullptr)
+                    ? (static_cast<double>(pacer->get_vsyncs_per_frame()) * pacer->get_grid_period())
+                    : 0.0);
+                if (release_wait_s > max_release_wait_s) {
                     log_frame_pacing->warn(
                         "release gate capped: frame {} release {:.1f} ms ahead",
                         pacing_decision.frame_id, release_wait_s * 1000.0
                     );
-                    release_wait_s = s_max_release_wait_s;
+                    release_wait_s = max_release_wait_s;
                 }
                 recorder.set(pacing_decision.frame_id, &erhe::frame_pacing::Frame_time_record::pacer_wait_begin, erhe::frame_pacing::Frame_time_recorder::now());
                 m_pacer_release_timer.wait_for(release_wait_s);
@@ -5942,6 +5946,7 @@ public:
             if (m_frame_activity != previous_activity) {
                 on_frame_activity_changed();
             }
+            // Read each iteration: enforcement and the refresh calibration change without a notification.
             m_app_context.frame_rate_cap_paced = is_frame_rate_cap_paced();
             float wait_time = 0.0f;
             if (m_frame_activity == Frame_activity::hidden) {
@@ -5953,11 +5958,14 @@ public:
             }
             start_frame();
             if ((wait_time > 0.0f) && m_frame_started) {
-                // The timed wait is involuntary: the pacer must not read it as load.
-                const double event_wait_begin = erhe::frame_pacing::Frame_time_recorder::now();
+                // The timed wait is involuntary: the pacer must not read it as
+                // load. The id is read before the poll, whose live-resize
+                // redraws can start further frames.
+                const std::int64_t frame_id         = static_cast<std::int64_t>(m_frame_packet.device_frame_id);
+                const double       event_wait_begin = erhe::frame_pacing::Frame_time_recorder::now();
                 m_window->poll_events(wait_time);
                 m_graphics_device->get_frame_time_recorder().set(
-                    static_cast<std::int64_t>(m_frame_packet.device_frame_id),
+                    frame_id,
                     &erhe::frame_pacing::Frame_time_record::event_wait_begin, event_wait_begin,
                     &erhe::frame_pacing::Frame_time_record::event_wait_end,   erhe::frame_pacing::Frame_time_recorder::now()
                 );
