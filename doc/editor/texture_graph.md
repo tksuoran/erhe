@@ -1798,6 +1798,8 @@ erhe node except those "Scope" leaves out and these:
   converter writes the inner seeds and a group node has no seed.
 - Import of Material Maker graphs (`.ptex`) in the editor, from a file and
   from materialmaker.org: `doc/plans/material_maker_import.md`.
+- Material Maker inline graphs imported as group nodes, embedded group
+  assets, `Ungroup`: `doc/plans/material_maker_import_groups.md`.
 - `.ptex` files as rows of the Asset Browser, imported with a Material
   from the context menu or by a drag:
   `doc/plans/material_maker_asset_browser.md`.

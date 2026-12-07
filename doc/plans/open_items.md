@@ -147,9 +147,8 @@ waits for the user's HDR decisions. Item 37 waits for the user's rulings.
 37. Material Maker materials in the Asset Browser: built; the user's
     windowed test is deferred, and one MCP test failure to settle
     (`doc/plans/material_maker_asset_browser.md` "State").
-38. Material Maker import mismatch: the "Ellipse" group of
-    `01986_tiger_stripes.ptex` imports as a plain Shape (Circle, one
-    Radius); diagnose first (`doc/plans/material_maker_import.md` "State").
+38. Material Maker groups kept on import as group nodes: rulings made,
+    to be built (`doc/plans/material_maker_import_groups.md`).
 
 ## MoltenVK retirement
 

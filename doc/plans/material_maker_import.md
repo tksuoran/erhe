@@ -564,22 +564,9 @@ gaps" states), `sdf_function_verify.py`, `material_maker_import_verify.py`,
 `mmg_convert.py --type-map --check`, the `none` build and
 `check_doc_links.py` pass; the survey is S7's second table.
 
-Open mismatch (reported by the user 2026-12-07, not diagnosed):
-`res/editor/assets/material_maker/material/01986_tiger_stripes.ptex`
-(downloaded library, `scripts/download_material_maker_materials.py`)
-shows an "Ellipse" node in Material Maker, with "Scale X Map" and
-"Scale Y Map" inputs; erhe's import shows a Shape node with Circle and a
-single Radius. In the file, `graph_2` is a group (`type: graph`, `label:
-Ellipse`) with named parameters `scaleX` 0.2, `scaleY` 0.84 and a linked
-control `param0` -> `shape.edge`; inside are `gen_inputs` (ports 0 and 1
-feed `transform2` ports 4 and 5, the scale maps; port 2 feeds
-`shape` port 1, the radius map), `shape`, `transform2` and
-`gen_outputs`. First check whether the importer flattens this group and
-drops its `transform2` scale or the named parameters (the
-`$scaleX` / `$scaleY` expressions), and whether erhe should keep it as a
-group node with the group's own interface (pins, exposed parameters)
-instead. Then survey the library for other labelled groups that show the
-same loss.
+The "Ellipse" group of `01986_tiger_stripes.ptex` imports exactly when
+flattened (Shape, Circle -> Transform, scale 0.2 x 0.84); keeping such a
+group as one group node is `doc/plans/material_maker_import_groups.md`.
 
 ## Later
 
@@ -617,8 +604,7 @@ same loss.
   geometry graph side.
 - A grid function (`sdf_function_from_grid`) through the bridge: the
   `sdf_buffer` block in a texture program.
-- Group structure kept on import (the alternative to R6), and a library
-  group's own seed.
+- A library group's own seed.
 - `text`, `image`, Easy SDF, a switch of more than 4 choices, ports that
   grow beyond arity 1 (`doc/editor/texture_graph.md` "Future work").
 - Export of a Graph Texture as `.ptex`.

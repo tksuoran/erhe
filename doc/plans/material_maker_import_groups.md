@@ -1,0 +1,116 @@
+# Material Maker groups kept on import
+
+Status: in progress
+
+This plan extends `doc/editor/texture_graph.md` "Material Maker import" and
+"Groups". It replaces the flattening of `doc/plans/material_maker_import.md`
+R6 / D5 for the inline graphs that G4 keeps: such a graph imports as one
+group node with Material Maker's interface (its label, its input and output
+pins, its exposed parameters), as Material Maker shows it.
+
+## Survey
+
+Over the 1796 `.ptex` files of the downloaded library
+(`scripts/download_material_maker_materials.py`), measured 2026-12-07:
+
+- 6700 inline graphs in 849 files; nesting depth 0: 3636, 1: 2102, 2: 736,
+  3: 192, 4: 34. Every one has a `remote` (its parameters).
+- 4228 distinct graphs (position and name ignored); 2472 instances repeat
+  another of their file or of another file.
+- 1679 hold a buffer, 582 an expression parameter (`"1.0/$tx"`), 78 a 3D
+  node (`sdf3d_*`, `tex3d_*`).
+- The most common labels: FBM Vec 690, HBAO 321, Graph 307, Gaussian Blur
+  HQ 250, Custom Input Switch 248, Is Valid 225.
+
+The user's example: `01986_tiger_stripes.ptex` node `graph_2`, label
+"Ellipse": inputs Scale X Map, Scale Y Map, Edge Map; inner `shape` and
+`transform2`; the named parameters `scaleX` 0.2 and `scaleY` 0.84 read by
+`transform2` as `"$scaleX"` / `"$scaleY"`, the linked control `param0` on
+`shape.edge`. Flattened, it imports exactly (Shape, Circle -> Transform,
+scale 0.2 x 0.84), but shows as two unrelated nodes.
+
+## Design
+
+- G1 Embedded group assets. A Graph Texture owns group assets as it owns
+  embedded descriptors ("Embedded descriptors"): the graph JSON lists them
+  under `groups` (`{name, asset}`, the asset in the group asset format of
+  "Groups"), USD carries the same text as `erhe:graph:groups`. The factory
+  resolves a type name in the graph's group table after its descriptor
+  table and before the registered types; the node loads the asset through
+  `Texture_group_node::load_asset()` under the key `embedded:<name>`. The
+  name is `mm_group_<hash>` of the asset text, so identical inline graphs
+  share one entry. Nested groups of an embedded asset resolve in the same
+  table: all levels of one import go into the root graph's table. The
+  clipboard carries the entries of the copied group nodes, with the refusal
+  rule of embedded descriptors for a different asset under a taken name.
+- G2 Conversion of one inline graph into an asset. Inner nodes convert with
+  the importer's per-node conversion (type map row, parameters, inserted
+  conversion nodes, inline shaders into the root's descriptor table). The
+  `gen_inputs` ports become `group_input` nodes and the `gen_outputs` ports
+  `group_output` nodes, one per port, with the port's name, its type and
+  `order` the port index. The `remote` widgets become the asset's
+  `parameters`:
+  - `named_parameter` `<n>`: a linked parameter whose targets are the inner
+    parameters whose value is `"$<n>"`, with `kind: float` and the widget's
+    `min`, `max` and `default` stated (a named parameter with no target is
+    kept, so the node shows it);
+  - `linked_control`: a linked parameter with the `linked_widgets` as
+    targets;
+  - `config_control`: a configuration.
+  The group node's values are the graph node's own `parameters`. A `$<n>`
+  value of an inner node of a nested graph that names a parameter of an
+  outer graph is a target of the inner group node's parameter, which the
+  outer asset links in turn.
+- G3 Seeds. The group's seed is added to the inner unlocked seeds at
+  conversion, as the flattener does, so the kept import renders as the
+  flattened one. The group node has no seed of its own
+  (`doc/editor/texture_graph.md` "Future work", the library group seed).
+- G4 Which graphs are kept. An inline graph is kept when every inner node
+  converts into the texture graph and the asset is within the limits of
+  "Groups" (16 inputs, 16 outputs, nesting depth 8). It is flattened as now,
+  with a report note naming the graph and the reason, when it holds a node
+  of the geometry graph (D13 - D19), a material node, a portal whose other
+  end is outside it, or when it exceeds a limit.
+- G5 Expressions. An inner parameter whose value is an expression other
+  than a plain `"$<n>"` converts as now: erhe's default, an approximate
+  entry naming the parameter.
+- G6 Label. The asset carries the inline graph's `label` (Material Maker's
+  `Graph` when absent); the group node shows it as its title.
+- G7 Report. `node_count` and `link_count` count the root graph; the report
+  adds `group_count` (kept graphs), `group_asset_count` (distinct assets)
+  and one note per flattened graph (G4).
+- G8 Editing an embedded group: Q3, Q4.
+
+## Rulings
+
+The user ruled on 2026-12-07:
+
+- Q1 ("Keep, flatten optional") Groups are kept by default; the import
+  window and the MCP import tools take `groups: keep | flatten`, and
+  `flatten` imports as R6 / D5.
+- Q2 ("Every keepable one") Every inline graph that G4 keeps becomes a group
+  node, a default `Graph` label included.
+- Q3 ("Can we have both separately?") Two commands. `Open Group Asset` on
+  an embedded group edits it in the Texture Graph window; `Save` writes it
+  back into the owning Graph Texture's table and every instance of that
+  asset reloads, as after a file save, and `Save As...` writes a group
+  file. `Ungroup` on a group node (embedded, file or library) replaces it
+  by its inner nodes, links and parameter values as one undo step.
+- Q4 ("Stay shared") Instances of one embedded asset stay one asset: an
+  edit saved from one reaches every instance; parameter values stay per
+  node.
+
+## Verification
+
+- Unit (`editor_texture_graph_tests`): the tiger stripes import has one
+  group node of label Ellipse with the three inputs and one output in
+  order, the parameters `scaleX` 0.2 and `scaleY` 0.84 targeting
+  `transform.scale_x` / `scale_y`, `param0` targeting `shape.edge`; nested
+  graphs, a shared asset, every G4 fallback with its note, a hostile asset
+  (a cycle of group names, a name collision with a descriptor).
+- Equivalence: for a sample of library files with groups, the kept import
+  and the flattened import bake the same `material_output` images
+  (byte compare at one size), through `material_maker_import_verify.py`.
+- Round trip: save to `.glb` and `.usda`, load, same nodes, groups and
+  links; undo and redo of the import; copy and paste of a group node into
+  another Graph Texture.
