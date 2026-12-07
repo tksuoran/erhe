@@ -152,6 +152,11 @@ The user ruled on 2026-12-07:
 - Q4 ("Stay shared") Instances of one embedded asset stay one asset: an
   edit saved from one reaches every instance; parameter values stay per
   node.
+- Q5 ("Now, time is a graph parameter, animating it future work") `$time`
+  in a texture graph reads a `time` value of the Graph Texture (default 0,
+  saved with the graph); a graph renders again when it changes, as at any
+  edit. Driving `time` every frame (an animated texture) is future work.
+
 
 ## Units
 
@@ -162,10 +167,10 @@ its row's checks (`AGENTS.md` "When to run the slow test suites").
 
 | Unit | Model | Builds | Checks |
 |---|---|---|---|
-| E7 importer expressions | opus | G9 import items; after E2 and E6 | `editor_texture_graph_tests --gtest_filter=Material_maker_import*` with new cases (a constant, a kept-group reference, a flattened reference, a function mapping, `$rnd` against values computed from Material Maker's GLSL, `$uv` and `$time` descriptors); the approximate entries of the library survey counted before and after |
+| E8 graph time | opus | Q5: the Graph Texture's `time` value (a property, so an expression or animation can drive it later), saved in the graph JSON and USD, edited in the Texture Graph window and through MCP; the composer's `elapsed_time` reads it as a uniform in place of the constant 0; a change re-renders only the graphs whose programs read it, through the change, not per frame | a unit case for serialization; `material_maker_import_verify.py --only-expressions` with a check that a `sin($time)` graph's export changes with `time` and not otherwise |
 
 Fable (medium) reviews after E2 (the format and the conversion against
-Material Maker's `gen_graph.gd` / `gen_remote.gd`) and after E7 (editing,
+Material Maker's `gen_graph.gd` / `gen_remote.gd`) and after E8 (editing,
 undo, ownership across scene close, the expression translation against
 `gen_base.gd` / `gen_shader.gd`). The final pass runs
 `editor_texture_graph_tests`, `material_maker_import_verify.py`,
@@ -174,7 +179,7 @@ undo, ownership across scene close, the expression translation against
 
 ## State
 
-E1 - E6 are built, with the fixes of the first Fable review
+E1 - E7 are built, with the fixes of the first Fable review
 ("Embedded groups" and "Material Maker import" in
 `doc/editor/texture_graph.md`). Over the library, keep mode keeps 6597
 graphs in 5375 assets and flattens 103 with a note; flatten mode's graphs
@@ -182,7 +187,10 @@ are unchanged. Flatten mode keeps the inner stored value of a
 `linked_control` target where Material Maker applies the graph's value
 (73 library widgets), so the equivalence check of "Verification" counts
 those files as kept-correct, and flatten mode takes the graph's value in
-E7, which reads these values. E1's `.usda` round trip has not run: no build tree with USD exists on the
+E7. Over the library E7 drops the approximate entries caused by formulas
+from 5616 to 666 (keep) and from 4373 to 263 (flatten). The final pass
+runs the material and render verify groups, which now render a `$time`
+transform of `basic.ptex` as `mm_expr`. E1's `.usda` round trip has not run: no build tree with USD exists on the
 Linux machine; the final pass runs it on a USD tree.
 
 ## Verification
