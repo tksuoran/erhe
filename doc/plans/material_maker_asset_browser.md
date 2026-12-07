@@ -1,9 +1,9 @@
 # Material Maker materials in the Asset Browser
 
-Status: proposed
+Status: in progress
 
-Written 2026-12-07. Nothing is built; the open decisions of "For the user
-to rule on" come first.
+Written 2026-12-07. The decisions are ruled ("Rulings"); the units of
+"Execution" run in table order.
 
 This plan extends `doc/editor/texture_graph.md` "Material Maker import",
 `doc/editor/asset_browser_scan.md` and `doc/editor/content_library.md`. It
@@ -49,6 +49,26 @@ is recorded here as `R<n>` under a "Rulings" heading.
   from the Texture Graph window; it is the one place a refusal and a
   partial import are visible. Alternative: shown for a refused or partial
   import only, a complete one logs.
+
+### Rulings
+
+User rulings of 2026-12-07:
+
+- R1 (U1): no `.ptex` file is committed. The user keeps the downloaded
+  library (`scripts/download_material_maker_materials.py`) in
+  `res/editor/assets/material_maker/`, ignored by git, for hands-on use.
+  The verify script works only on its own fixtures in
+  `res/editor/assets/material_maker_verify/`, which it creates and removes,
+  and never reads or writes `res/editor/assets/material_maker/`.
+- R2 (U2): two verbs, "Import as Material" first, "Import as Graph
+  Texture" second.
+- R3 (U3): double-click on a `.ptex` row does nothing.
+- R4 (U4): a viewport drop over no mesh imports with the Material and no
+  assignment.
+- R5 (U5): the tooltip holds the worker parse summary of D3; the dry run
+  stays in "Later".
+- R6 (U6): the Material Maker Import window shows itself after every
+  import.
 
 ## Source facts
 

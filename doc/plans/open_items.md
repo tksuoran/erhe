@@ -144,8 +144,8 @@ waits for the user's HDR decisions. Item 37 waits for the user's rulings.
 36. mango GPU texture compression, on `main`: the open points, the return
     to an upstream mango pin once t0rakka/mango#72 and #73 merge, and the
     worktree cleanup (`doc/plans/mango_texture_compression.md` "Remaining").
-37. Material Maker materials in the Asset Browser: the user's rulings U1 -
-    U6 first, then units A0 - C2 with an Opus orchestrator
+37. Material Maker materials in the Asset Browser: units A0 - C2 with an
+    Opus orchestrator, rulings recorded
     (`doc/plans/material_maker_asset_browser.md` "Execution").
 
 ## MoltenVK retirement
