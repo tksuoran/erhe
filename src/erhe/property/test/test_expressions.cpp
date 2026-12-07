@@ -754,3 +754,30 @@ TEST(Expressions, a_funnel_reached_by_the_evaluating_expression_is_no_cycle)
     EXPECT_EQ(o.value, 10.0f);
     EXPECT_TRUE(o.get_expression_error(funnel_value.get()).empty());
 }
+
+// Reference values computed by hand from Material Maker's GLSL (shader_functions.tres param_rnd, param_rndi and
+// rand) in float32, each operation rounded to float32 and cos rounded from double. The seeds are Material Maker's
+// "$seed+<offset>" with replace_rnd()'s offsets sin(position + rnd_offset) * 0.5 + 0.5 printed "%f" (0.500000 at
+// position 0, offset 0; 0.019301 at position 0, offset 17; 0.084113 at position 9, offset 34) and replace_rndi()'s
+// sin(position) + rnd_offset (17.000000, 34.412118), each written as the double of its float32 value.
+TEST(Expressions, rnd_and_rndi_compute_material_makers_param_rnd)
+{
+    Named_object o{"rnd_host"};
+    const auto evaluate = [&o](const std::string& seed, const std::string& text) -> float {
+        o.set_value(ex_source, std::stof(seed));
+        EXPECT_TRUE(o.set_expression(ex_float.get(), text)) << text;
+        return o.get_value(ex_float);
+    };
+    EXPECT_EQ(evaluate("0.25",        "rnd(0, 1, {ex_source} + 0.5)"),                    0.80078125f);
+    EXPECT_EQ(evaluate("0.25",        "rnd(-2, 3.5, {ex_source} + 0.5)"),                 2.404296875f);
+    EXPECT_EQ(evaluate("0.25",        "rnd(0, 1, {ex_source} + 0.019300999119877815)"),   0.984375f);
+    EXPECT_EQ(evaluate("0.5",         "rnd(0, 1, {ex_source} + 0.019300999119877815)"),   0.900390625f);
+    EXPECT_EQ(evaluate("0.5",         "rnd(-2, 3.5, {ex_source} + 0.08411300182342529)"), -0.32421875f);
+    EXPECT_EQ(evaluate("0.123456789", "rnd(0, 1, {ex_source} + 0.08411300182342529)"),    0.88720703125f);
+    EXPECT_EQ(evaluate("0.123456789", "rnd(-2, 3.5, {ex_source} + 0.019300999119877815)"), -0.28125f);
+    EXPECT_EQ(evaluate("0.25",        "rndi(0, 4, {ex_source} + 17)"),                    1.0f);
+    EXPECT_EQ(evaluate("0.5",         "rndi(0, 4, {ex_source} + 17)"),                    4.0f);
+    EXPECT_EQ(evaluate("0.5",         "rndi(1, 6, {ex_source} + 17)"),                    6.0f);
+    EXPECT_EQ(evaluate("0.5",         "rndi(1, 6, {ex_source} + 34.41211700439453)"),     4.0f);
+    EXPECT_EQ(evaluate("0.123456789", "rndi(1, 6, {ex_source} + 17)"),                    5.0f);
+}

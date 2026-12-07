@@ -166,6 +166,43 @@ auto fn_and   (const double a, const double b) -> double { return ((a != 0.0) &&
 auto fn_or    (const double a, const double b) -> double { return ((a != 0.0) || (b != 0.0)) ? 1.0 : 0.0; }
 auto fn_select(const double c, const double a, const double b) -> double { return (c != 0.0) ? a : b; }
 
+// Material Maker's rand(vec2(s)) (shader_functions.tres) in float32, one rounding per statement as GLSL does;
+// cos is the double one rounded to float, as GLSL leaves its precision to the implementation.
+auto material_maker_rand(const float seed) -> float
+{
+    const float a        = seed * 13.9898f;
+    const float b        = seed * 8.141f;
+    const float dot      = a + b;
+    const float quotient = dot / 3.14f;
+    const float whole    = std::floor(quotient);
+    const float multiple = 3.14f * whole;
+    const float modulo   = dot - multiple;
+    const float cosine   = static_cast<float>(std::cos(static_cast<double>(modulo)));
+    const float scaled   = cosine * 43758.5f;
+    return scaled - std::floor(scaled);
+}
+
+// param_rnd(minimum, maximum, seed) of shader_functions.tres.
+auto material_maker_param_rnd(const float minimum, const float maximum, const float seed) -> float
+{
+    const float span   = maximum - minimum;
+    const float random = material_maker_rand(seed);
+    const float offset = span * random;
+    return minimum + offset;
+}
+
+auto fn_rnd(const double minimum, const double maximum, const double seed) -> double
+{
+    return static_cast<double>(material_maker_param_rnd(static_cast<float>(minimum), static_cast<float>(maximum), static_cast<float>(seed)));
+}
+
+// param_rndi(minimum, maximum, seed): floor(param_rnd(minimum, maximum + 1.0, seed)).
+auto fn_rndi(const double minimum, const double maximum, const double seed) -> double
+{
+    const float upper = static_cast<float>(maximum) + 1.0f;
+    return static_cast<double>(std::floor(material_maker_param_rnd(static_cast<float>(minimum), upper, static_cast<float>(seed))));
+}
+
 const te_variable c_functions[] = {
     {"min",        reinterpret_cast<const void*>(&fn_min),        TE_FUNCTION2 | TE_FLAG_PURE, nullptr},
     {"max",        reinterpret_cast<const void*>(&fn_max),        TE_FUNCTION2 | TE_FLAG_PURE, nullptr},
@@ -188,6 +225,8 @@ const te_variable c_functions[] = {
     {"and",        reinterpret_cast<const void*>(&fn_and),        TE_FUNCTION2 | TE_FLAG_PURE, nullptr},
     {"or",         reinterpret_cast<const void*>(&fn_or),         TE_FUNCTION2 | TE_FLAG_PURE, nullptr},
     {"select",     reinterpret_cast<const void*>(&fn_select),     TE_FUNCTION3 | TE_FLAG_PURE, nullptr},
+    {"rnd",        reinterpret_cast<const void*>(&fn_rnd),        TE_FUNCTION3 | TE_FLAG_PURE, nullptr},
+    {"rndi",       reinterpret_cast<const void*>(&fn_rndi),       TE_FUNCTION3 | TE_FLAG_PURE, nullptr},
 };
 
 } // anonymous namespace

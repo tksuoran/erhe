@@ -9,6 +9,7 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::property`: the expression functions `rnd(a, b, s)` and `rndi(a, b, s)`, Material Maker's `param_rnd` / `param_rndi` in 32-bit float (`doc/erhe/property.md` "Expression").
 - `erhe::property`: `Expression_source`, `Dependency_object::resolve_expression_source()` (the property a reference names on the
   resolved object) and `Dependency_object::resolve_expressions()`; `Expression::is_evaluating()` (`doc/erhe/property.md` "Expression").
 - `erhe::imgui`: `recorded_text()` draws a text line and records it as an item labelled by its text for `get_imgui_items` (`doc/erhe/imgui.md` "Item recorder"); `Imgui_item_recorder::on_text_add()` and `Item_record::has_clip_test` carry the line's clip test result.

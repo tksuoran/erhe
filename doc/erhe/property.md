@@ -178,8 +178,14 @@ inventory (and the owner's design section when the design changed).
   progress, and a read made by an evaluation does not retry that
   expression's references. Beyond tinyexpr's own functions:
   `min`, `max`, `clamp`, `lerp`, `step`, `smoothstep`, `sign`, `round`,
-  `frac`, `deg`, `rad`, and the logic set `lt le gt ge eq ne not and or
-  select`. Depends on `tinyexpr` (private).
+  `frac`, `deg`, `rad`, the logic set `lt le gt ge eq ne not and or
+  select`, and `rnd(a, b, s)` / `rndi(a, b, s)`, Material Maker's
+  `param_rnd` / `param_rndi` (`shader_functions.tres`) computed in 32-bit
+  float: each argument is rounded to float, each operation of the GLSL is
+  one float operation and `cos` is the double one rounded to float. A seed
+  `s` that is a float seed plus an offset written as the double of its
+  float value rounds to the float sum GLSL adds, so the result is Material
+  Maker's bit for bit. Depends on `tinyexpr` (private).
 - **`Property_set`** - sorted bag of (property, value): local values of an
   object, clipboard payload, diff.
 - **`Property_style`** - a named, immutable `Property_set` shared through
