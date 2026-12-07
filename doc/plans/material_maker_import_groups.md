@@ -154,7 +154,6 @@ its row's checks (`AGENTS.md` "When to run the slow test suites").
 
 | Unit | Model | Builds | Checks |
 |---|---|---|---|
-| E3 option plumbing | sonnet | Q1: the import window's `Groups` combo, `groups` on the MCP import tools, the Asset Browser import (keep) | `material_maker_import_verify.py --only-import`; one MCP import with each mode |
 | E4 edit in place | opus | Q3 first half and Q4: `Open Group Asset` on an embedded group, `Save` into the owning table with the reload of every instance, `Save As...` to a file; `texture_graph_group_asset` on an embedded group | the group cases of `material_maker_import_verify.py` it adds |
 | E5 Ungroup | opus | Q3 second half: `Ungroup` in a group node's context menu and an MCP action; one undo step | the cases it adds; undo and redo |
 | E6 texture graph expressions | opus | G9 first item, in `erhe::property` and `src/editor/texture_graph/`; settles the arity item of `doc/plans/material_maker_import.md` "Later" | new `editor_texture_graph_tests` / `erhe_property` cases: an expression referencing a group's parameter re-evaluates on its edit and survives save and load, undo, copy and paste, an arity change; an MCP `set_expression` on a node parameter re-renders |
@@ -170,7 +169,7 @@ undo, ownership across scene close, the expression translation against
 
 ## State
 
-E1 and E2 are built ("Embedded groups" and "Material Maker import" in
+E1, E2 and E3 are built ("Embedded groups" and "Material Maker import" in
 `doc/editor/texture_graph.md`). Over the library, keep mode keeps 6570
 graphs in 5244 assets and flattens 130 with a note; flatten mode's graphs
 are unchanged. E1's `.usda` round trip has not run: no build tree with USD exists on the
