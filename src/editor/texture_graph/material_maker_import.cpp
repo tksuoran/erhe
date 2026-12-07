@@ -1838,8 +1838,8 @@ private:
     {
         const nlohmann::json position = mm_node.value("node_position", nlohmann::json::object());
         Out_node node{.type = type};
-        node.x = material_maker_number(position, "x", 0.0);
-        node.y = material_maker_number(position, "y", 0.0) + y_offset;
+        node.x = material_maker_position_scale * material_maker_number(position, "x", 0.0);
+        node.y = material_maker_position_scale * (material_maker_number(position, "y", 0.0) + y_offset);
         m_out_nodes.push_back(std::move(node));
         return m_out_nodes.size() - 1;
     }
@@ -2201,8 +2201,8 @@ private:
         const nlohmann::json position = mm_node.value("node_position", nlohmann::json::object());
         m_geo_nodes.push_back(Geo_node{
             .type            = std::string{type},
-            .x               = material_maker_number(position, "x", 0.0),
-            .y               = material_maker_number(position, "y", 0.0) + y_offset,
+            .x               = material_maker_position_scale * material_maker_number(position, "x", 0.0),
+            .y               = material_maker_position_scale * (material_maker_number(position, "y", 0.0) + y_offset),
             .function_inputs = function_inputs
         });
         return m_geo_nodes.size() - 1;

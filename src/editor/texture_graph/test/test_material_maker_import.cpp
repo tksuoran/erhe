@@ -89,7 +89,7 @@ TEST(Material_maker_import, value_maps)
     int transform = -1;
     for (std::size_t i = 0; i < graph.at("nodes").size(); ++i) {
         const nlohmann::json& node = graph.at("nodes").at(i);
-        if ((node.at("x") == 200.0) && (node.at("y") == -50.0)) {
+        if ((node.at("x") == (material_maker_position_scale * 200.0)) && (node.at("y") == (material_maker_position_scale * -50.0))) {
             transform = static_cast<int>(i);
         }
     }
@@ -215,7 +215,7 @@ TEST(Material_maker_import, material_output)
     EXPECT_EQ(parameters.at("name"), "Imported");
     const int transform = source_of(graph, material, 1); // albedo (rgb pin): transform, of an mm_expr descriptor (G9)
     ASSERT_GE(transform, 0);
-    EXPECT_EQ(graph.at("nodes").at(static_cast<std::size_t>(transform)).at("x"), 200.0);
+    EXPECT_EQ(graph.at("nodes").at(static_cast<std::size_t>(transform)).at("x"), material_maker_position_scale * 200.0);
     EXPECT_TRUE(graph.at("nodes").at(static_cast<std::size_t>(transform)).at("type").get<std::string>().starts_with("mm_expr_"));
     EXPECT_EQ(source_of(graph, material, 4), find_node(graph, "fbm", 0, 100));         // roughness
     EXPECT_EQ(source_of(graph, material, 6), find_node(graph, "normal_map", 200, 200)); // normal

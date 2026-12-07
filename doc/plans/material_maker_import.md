@@ -212,7 +212,8 @@ site on 2026-12-06.
   C++ port of `Group_converter` (S5) for a top-level graph. The editor
   command reads the file, calls it, loads the results into a new Graph
   Texture (and Graph Mesh) and sets the node positions from
-  `node_position`. The function depends on nlohmann/json, `erhe_texgen`,
+  `node_position` times `material_maker_position_scale` (2), since erhe's
+  graph nodes are larger than Material Maker's. The function depends on nlohmann/json, `erhe_texgen`,
   the `erhe::sdf` descriptor table and the texture descriptor tables, so
   `editor_texture_graph_tests` compiles it with those sources (S6) and
   tests it without an editor.

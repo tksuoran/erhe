@@ -15,6 +15,9 @@ namespace editor {
 // Material Maker graph (.ptex) import: a pure JSON-to-JSON function with no editor state
 // (doc/plans/material_maker_import.md D1, D3, D4, D6, D7, D8, D17 - D19).
 
+// Imported canvas positions are Material Maker's times this: erhe's graph nodes are larger (D1).
+constexpr double material_maker_position_scale = 2.0;
+
 // Why a node was left out (D7).
 enum class Material_maker_left_out_reason : unsigned int
 {

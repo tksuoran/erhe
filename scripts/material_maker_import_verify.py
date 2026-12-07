@@ -196,6 +196,7 @@ RENDER_SIZE  = 256
 LIBRARY_DIR  = os.path.join("res", "editor", "assets", "material_maker", "material")
 EQUIVALENCE_COUNT = 30
 EQUIVALENCE_SIZE  = 64
+MATERIAL_MAKER_POSITION_SCALE = 2.0  # material_maker_position_scale in material_maker_import.hpp
 
 if sys.platform == "win32":
     DEFAULT_EDITOR = "build_vs2026_vulkan_headless/bin/Debug/editor.exe"
@@ -287,13 +288,13 @@ def run_import(editor, work_dir):
         positions = [(n.get("x"), n.get("y")) for n in nodes]
         check(f"import {name}: every node has a canvas position", nodes and all(None not in p for p in positions))
 
-    # The Material Maker positions of the basic fixture reach the nodes.
+    # The Material Maker positions of the basic fixture reach the nodes, scaled.
     source_positions = {
-        (float(n["node_position"]["x"]), float(n["node_position"]["y"]))
+        (MATERIAL_MAKER_POSITION_SCALE * float(n["node_position"]["x"]), MATERIAL_MAKER_POSITION_SCALE * float(n["node_position"]["y"]))
         for n in read_ptex(fixture("basic"))["nodes"] if n.get("type") in ("material", "perlin", "colorize")
     }
     imported_positions = {(float(n["x"]), float(n["y"])) for n in editor.node_graph(scene, "basic")["nodes"]}
-    check("import basic: the material, perlin and colorize nodes sit at their Material Maker positions",
+    check("import basic: the material, perlin and colorize nodes sit at their scaled Material Maker positions",
           source_positions <= imported_positions, f"missing {sorted(source_positions - imported_positions)}")
 
     reply = editor.import_ptex(scene, fixture("left_out"), name="left_out")

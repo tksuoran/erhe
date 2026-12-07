@@ -85,12 +85,14 @@ inline auto import_flattened_fixture(const std::string& name) -> Material_maker_
     return import_flattened_json(read_text(std::filesystem::path{ERHE_TEXTURE_GRAPH_TEST_FIXTURES_DIR} / name));
 }
 
-// Index of the node of a type at a canvas position, or -1.
+// Index of the node of a type at a Material Maker canvas position, or -1.
 inline auto find_node(const nlohmann::json& graph, const std::string& type, const double x, const double y) -> int
 {
+    const double erhe_x = material_maker_position_scale * x;
+    const double erhe_y = material_maker_position_scale * y;
     const nlohmann::json& nodes = graph.at("nodes");
     for (std::size_t i = 0; i < nodes.size(); ++i) {
-        if ((nodes[i].at("type") == type) && (nodes[i].at("x").get<double>() == x) && (nodes[i].at("y").get<double>() == y)) {
+        if ((nodes[i].at("type") == type) && (nodes[i].at("x").get<double>() == erhe_x) && (nodes[i].at("y").get<double>() == erhe_y)) {
             return static_cast<int>(i);
         }
     }
