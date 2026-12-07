@@ -17,6 +17,14 @@ namespace erhe::property {
 
 class Dependency_object;
 
+// The object and property an expression reference reads (D22).
+class Expression_source
+{
+public:
+    Dependency_object*         object  {nullptr};
+    const Dependency_property* property{nullptr};
+};
+
 // Subscription to one property on one object. Move-only; unsubscribes on
 // destruction or release(). Outlives the object safely: the object's
 // destruction turns the token into a no-op.
@@ -105,6 +113,12 @@ public:
     {
         return path.empty() ? const_cast<Dependency_object*>(this) : nullptr;
     }
+
+    // The source of a reference `{path/name}` once resolve_expression_object(path)
+    // named this object: by default this object's registered property `name`.
+    // An object whose referable values are no registrations of its class
+    // hands out another object's property. {nullptr, nullptr} = unresolved.
+    [[nodiscard]] virtual auto resolve_expression_source(std::string_view property_name) const -> Expression_source;
 
     // Object references (D28). get_reference_path() is the text form of a
     // reference to this object, the inverse of resolve_expression_object
@@ -299,6 +313,11 @@ public:
     [[nodiscard]] auto read_local_state    (const Dependency_property& property) const -> std::optional<Local_state>;
     auto               apply_local_state   (const Dependency_property& property, const std::optional<Local_state>& state) -> bool;
 
+    // Retries the unresolved references of every expression on this object
+    // and re-evaluates each one; for an owner that made a reference target
+    // reachable after the expressions were installed (a scope set after load).
+    void resolve_expressions();
+
     // Re-evaluates every expression that reads `property` of this object.
     // For storage that changed outside set_value (a bridged property
     // written through its own member, e.g. Node::handle_transform_update);
@@ -309,6 +328,8 @@ public:
     // Re-evaluates every expression that reads any property of this object,
     // for a storage-change funnel that does not know which properties
     // changed (Graph_editor_node::mark_dirty). Guard with has_dependents().
+    // An expression whose evaluation is in progress up the stack is skipped:
+    // its own write reached the funnel, and its result is delivered already.
     void invalidate_dependents() const;
     [[nodiscard]] auto has_dependents() const -> bool { return static_cast<bool>(m_dependents) && !m_dependents->empty(); }
 

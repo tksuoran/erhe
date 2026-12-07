@@ -628,3 +628,129 @@ TEST(Expressions, asset_path_and_arrays_are_refused_as_expression_targets)
     EXPECT_TRUE(o.set_expression(ex_float.get(), "{ex_floats}"));
     EXPECT_NE(o.get_expression_error(ex_float.get()).find("is an array property"), std::string_view::npos);
 }
+
+namespace {
+
+auto type_g() -> Owner_type { static const Owner_type id = allocate_owner_type(root_owner_type, "type_g"); return id; } // expression tests, storage funnel
+
+// Hands out the values named in `sources` from other objects (resolve_expression_source), as a
+// texture graph group hands out its exposed parameters.
+class Scope_object : public Named_object
+{
+public:
+    explicit Scope_object(std::string name) : Named_object{std::move(name)} {}
+
+    auto resolve_expression_source(const std::string_view property_name) const -> Expression_source override
+    {
+        for (const std::pair<std::string, Named_object*>& source : sources) {
+            if (source.first == property_name) {
+                return Expression_source{.object = source.second, .property = &ex_source.get()};
+            }
+        }
+        return Named_object::resolve_expression_source(property_name);
+    }
+
+    std::vector<std::pair<std::string, Named_object*>> sources;
+};
+
+// Bridged storage whose every write announces itself through the broad funnel, as Graph_editor_node::mark_dirty does.
+class Funnel_object : public Named_object
+{
+public:
+    explicit Funnel_object(std::string name) : Named_object{std::move(name), type_g()} {}
+    void funnel() const
+    {
+        if (has_dependents()) {
+            invalidate_dependents();
+        }
+    }
+    float value{0.0f};
+    float input{0.0f};
+};
+
+const Property<float> funnel_value = Property<float>::register_property(
+    "funnel_value", type_g(),
+    Property_metadata{
+        .bridge = Property_bridge{
+            .get = [](const Dependency_object& o) -> Property_value { return static_cast<const Funnel_object&>(o).value; },
+            .set = [](Dependency_object& o, const Property_value& v) {
+                Funnel_object& f = static_cast<Funnel_object&>(o);
+                f.value = std::get<float>(v);
+                f.funnel();
+            }
+        }
+    }
+);
+const Property<float> funnel_input = Property<float>::register_property(
+    "funnel_input", type_g(),
+    Property_metadata{
+        .bridge = Property_bridge{
+            .get = [](const Dependency_object& o) -> Property_value { return static_cast<const Funnel_object&>(o).input; },
+            .set = [](Dependency_object& o, const Property_value& v) {
+                Funnel_object& f = static_cast<Funnel_object&>(o);
+                f.input = std::get<float>(v);
+                f.funnel();
+            }
+        }
+    }
+);
+
+} // anonymous namespace
+
+TEST(Expressions, an_object_hands_out_another_objects_property)
+{
+    Scope_object scope{"scope"};
+    Named_object width{"width_holder"};
+    width.set_value(ex_source, 3.0f);
+    scope.sources.emplace_back("width", &width);
+    Named_object target{"target"};
+    target.set_parent(&scope);
+
+    ASSERT_TRUE(target.set_expression(ex_float.get(), "2 * {../width}"));
+    EXPECT_EQ(target.get_value(ex_float), 6.0f);
+    width.set_value(ex_source, 4.0f);
+    EXPECT_EQ(target.get_value(ex_float), 8.0f);
+
+    // A name the scope does not hand out is its own registered property.
+    scope.set_value(ex_source, 5.0f);
+    ASSERT_TRUE(target.set_expression(ex_int.get(), "{../ex_source}"));
+    EXPECT_EQ(target.get_value(ex_int), 5);
+
+    // A name neither hands out stays unresolved.
+    ASSERT_TRUE(target.set_expression(ex_bool.get(), "{../missing}"));
+    EXPECT_NE(target.get_expression_error(ex_bool.get()).find("unresolved"), std::string_view::npos) << target.get_expression_error(ex_bool.get());
+}
+
+TEST(Expressions, resolve_expressions_after_the_source_appears)
+{
+    Named_object target{"target"};
+    ASSERT_TRUE(target.set_expression(ex_float.get(), "{appears_later/ex_source} + 1"));
+    EXPECT_FALSE(target.get_expression_error(ex_float.get()).empty());
+
+    Named_object later{"appears_later"};
+    later.set_value(ex_source, 4.0f);
+    target.resolve_expressions();
+    EXPECT_TRUE(target.get_expression_error(ex_float.get()).empty());
+    EXPECT_EQ(target.read_local_value(ex_float).value(), 5.0f);
+    later.set_value(ex_source, 6.0f);
+    EXPECT_EQ(target.read_local_value(ex_float).value(), 7.0f);
+}
+
+TEST(Expressions, a_funnel_reached_by_the_evaluating_expression_is_no_cycle)
+{
+    Funnel_object o{"funnel"};
+    o.input = 1.5f;
+    ASSERT_TRUE(o.set_expression(funnel_value.get(), "{funnel_input} * 2"));
+    EXPECT_TRUE(o.get_expression_error(funnel_value.get()).empty());
+    EXPECT_EQ(o.value, 3.0f);
+
+    o.set_value(funnel_input, 3.0f);
+    EXPECT_EQ(o.value, 6.0f);
+    EXPECT_TRUE(o.get_expression_error(funnel_value.get()).empty());
+
+    // Storage written outside set_value, announced through the funnel.
+    o.input = 5.0f;
+    o.funnel();
+    EXPECT_EQ(o.value, 10.0f);
+    EXPECT_TRUE(o.get_expression_error(funnel_value.get()).empty());
+}

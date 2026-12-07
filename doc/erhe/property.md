@@ -164,10 +164,19 @@ inventory (and the owner's design section when the design changed).
   `Value_source::expression` reports it, `Local_state` (value or
   `Expression_text`) is the exact local layer for undo. References resolve
   lazily through `resolve_expression_object` (Item_base: `""` self, `..`
-  parent, a path or a name via `Item_host::find_hosted_item`); a resolved source keeps
+  parent, a path or a name via `Item_host::find_hosted_item`) and the
+  named object's `resolve_expression_source(name)`, an `Expression_source`
+  {object, property}: its own registered property by default, another
+  object's for an object whose referable values are no registrations of
+  its class (the editor's texture graph group node);
+  `resolve_expressions()` retries the unresolved references of an
+  object's expressions. A resolved source keeps
   a dependent list and re-evaluates its targets from `deliver`, or from
   `invalidate_dependents` when its storage changed outside `set_value`
-  (`Node::handle_transform_update`). Beyond tinyexpr's own functions:
+  (`Node::handle_transform_update`); the all-properties
+  `invalidate_dependents()` skips an expression whose evaluation is in
+  progress, and a read made by an evaluation does not retry that
+  expression's references. Beyond tinyexpr's own functions:
   `min`, `max`, `clamp`, `lerp`, `step`, `smoothstep`, `sign`, `round`,
   `frac`, `deg`, `rad`, and the logic set `lt le gt ge eq ne not and or
   select`. Depends on `tinyexpr` (private).

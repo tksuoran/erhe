@@ -613,9 +613,10 @@ auto Dependency_object::get_base_value(const Dependency_property& property, Valu
 auto Dependency_object::get_effective_value(const Dependency_property& property, Value_source& out_source, const Animated_layer layer) const -> Property_value
 {
     const Effective_value_entry* entry = find_entry(property.get_index());
-    if ((entry != nullptr) && (entry->expression != nullptr) && entry->expression->has_unresolved_references()) {
+    if ((entry != nullptr) && (entry->expression != nullptr) && !entry->expression->is_evaluating() && entry->expression->has_unresolved_references()) {
         // Pull: a reference that could not be resolved earlier (a source
-        // created later, a loaded scene, a clone) is retried on read.
+        // created later, a loaded scene, a clone) is retried on read; a read
+        // by the evaluation in progress (its notification) is no retry.
         Dependency_object* self = const_cast<Dependency_object*>(this);
         self->evaluate_expression(*self->find_entry(property.get_index()), property);
         entry = find_entry(property.get_index());
@@ -1208,21 +1209,48 @@ auto Dependency_object::expression_reaches(const Dependency_object& object, cons
     return false;
 }
 
+auto Dependency_object::resolve_expression_source(const std::string_view property_name) const -> Expression_source
+{
+    return Expression_source{
+        .object   = const_cast<Dependency_object*>(this),
+        .property = Property_registry::get().find_for_object(get_property_owner_type(), property_name)
+    };
+}
+
+void Dependency_object::resolve_expressions()
+{
+    std::vector<uint16_t> pending;
+    for (const Effective_value_entry& entry : m_entries) {
+        if (entry.expression && entry.expression->has_unresolved_references()) {
+            pending.push_back(entry.index);
+        }
+    }
+    // Evaluation may add or remove entries; look each one up again.
+    const Property_registry& registry = Property_registry::get();
+    for (const uint16_t index : pending) {
+        Effective_value_entry* entry = find_entry(index);
+        if ((entry != nullptr) && entry->expression) {
+            evaluate_expression(*entry, registry.get(index));
+        }
+    }
+}
+
 void Dependency_object::resolve_references(Effective_value_entry& entry, const Dependency_property& property)
 {
-    const Property_registry& registry = Property_registry::get();
     for (Expression::Reference& reference : entry.expression->get_references()) {
         if (reference.is_resolved()) {
             continue;
         }
-        Dependency_object* object = resolve_expression_object(reference.object_path);
-        if (object == nullptr) {
+        const Dependency_object* named = resolve_expression_object(reference.object_path);
+        if (named == nullptr) {
             continue;
         }
-        const Dependency_property* source_property = registry.find_for_object(object->get_property_owner_type(), reference.property_name);
-        if (source_property == nullptr) {
+        const Expression_source source = named->resolve_expression_source(reference.property_name);
+        if ((source.object == nullptr) || (source.property == nullptr)) {
             continue;
         }
+        Dependency_object* const          object          = source.object;
+        const Dependency_property* const source_property = source.property;
         reference.object   = object;
         reference.property = source_property;
         object->add_dependent(
@@ -1372,7 +1400,7 @@ void Dependency_object::invalidate_dependents() const
     const Property_registry& registry = Property_registry::get();
     for (const Dependent& dependent : matching) {
         Effective_value_entry* entry = dependent.target->find_entry(dependent.target_index);
-        if ((entry == nullptr) || !entry->expression) {
+        if ((entry == nullptr) || !entry->expression || entry->expression->is_evaluating()) {
             continue;
         }
         dependent.target->evaluate_expression(*entry, registry.get(dependent.target_index));

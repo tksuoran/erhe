@@ -645,8 +645,16 @@ table, see D2a), and references to other objects (D28).
     `Scene_root` with the content library's materials), so a source is
     always hosted by the target's own host and evaluation runs under the
     target's item-host lock without a cross-host read order. A property
-    named in a reference is looked up by `find_for_type` on the resolved
-    object. tinyexpr binds each reference to a slot in a per-expression
+    named in a reference is the resolved object's answer to
+    `virtual auto resolve_expression_source(std::string_view name) const
+    -> Expression_source`: by default its own registered property of that
+    name (`find_for_object` on its owner type); an object whose referable
+    values are no registrations of its class hands out another object's
+    property (the editor's texture graph group node, whose exposed
+    parameters are per asset). `resolve_expressions()` retries the
+    unresolved references of every expression on an object, for an owner
+    that made a source reachable after the expressions were installed.
+    tinyexpr binds each reference to a slot in a per-expression
     value array (variables `ref0`, `ref1`, ... substituted in parentheses
     for the braces); the compiled tree is kept for the life of the
     expression.
@@ -1616,7 +1624,9 @@ committed JSON baseline when a parameter property changes outside a
 canvas gesture, and `Graph_editor_node::mark_dirty` re-runs expressions
 reading the node (`invalidate_dependents` behind a `has_dependents`
 check; shadow clones never have dependents, so the worker path stays one
-null check). A canvas drag on an expression-driven parameter is
+null check). That funnel skips an expression whose evaluation is in
+progress, so a formula reading another parameter of its own node is no
+cycle when its own write reaches the funnel. A canvas drag on an expression-driven parameter is
 overwritten at the next delivery, the same way the gizmo behaves on a
 driven translation (D22).
 

@@ -9,6 +9,8 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::property`: `Expression_source`, `Dependency_object::resolve_expression_source()` (the property a reference names on the
+  resolved object) and `Dependency_object::resolve_expressions()`; `Expression::is_evaluating()` (`doc/erhe/property.md` "Expression").
 - `erhe::imgui`: `recorded_text()` draws a text line and records it as an item labelled by its text for `get_imgui_items` (`doc/erhe/imgui.md` "Item recorder"); `Imgui_item_recorder::on_text_add()` and `Item_record::has_clip_test` carry the line's clip test result.
 - `erhe::usd`: `Usd_node_graph::descriptors` and `Usd_save_node_graph::descriptors`, written as `erhe:graph:descriptors` on the NodeGraph prim (`doc/editor/texture_graph.md` "Embedded descriptors").
 - `erhe::usd`: `Usd_node_graph::groups` and `Usd_save_node_graph::groups`, written as `erhe:graph:groups` on the NodeGraph prim (`doc/editor/texture_graph.md` "Embedded groups").
@@ -635,6 +637,9 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Fixed
 
+- `erhe::property`: an expression reading another property of its own object reports no cycle when its own write reaches
+  `Dependency_object::invalidate_dependents()`, and an expression whose references are unresolved reports the unresolved
+  reference, not a cycle, after `set_expression()` (`doc/erhe/property.md` "Expression").
 - `erhe::graphics`: each `Device` holds a `glslang::InitializeProcess()` reference for its lifetime, so glslang's
   built-in symbol tables live in its process pool instead of the first compiling thread's (`doc/erhe/vulkan_backend.md`).
 - `erhe::graphics`: `Base_render_pipeline::get_pipeline_for()` and `find_pipeline_for()` hash the variant key in place;

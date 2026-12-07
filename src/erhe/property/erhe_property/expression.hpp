@@ -79,6 +79,7 @@ public:
     // an evaluation of this expression is already in progress up the stack.
     [[nodiscard]] auto begin_evaluation() -> bool;
     void               end_evaluation  ();
+    [[nodiscard]] auto is_evaluating   () const -> bool { return m_evaluating; }
 
     // Evaluates with the resolved references. nullopt (and get_error())
     // when a reference is unresolved, a component is missing on a source,
