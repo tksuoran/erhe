@@ -151,6 +151,9 @@ waits for the user's HDR decisions. Item 37 waits for the user's rulings.
     time: built; the `.usda` round trips (a USD build tree) and the user's
     windowed test remain (`doc/plans/material_maker_import_groups.md`
     "State").
+39. Power save as an input of the frame pacer (turns frame pacing
+    enforcement back on): units 1 - 8, being built
+    (`doc/plans/power_save_pacing.md` "Units", "State").
 
 ## MoltenVK retirement
 
@@ -673,6 +676,7 @@ Plans: `doc/plans/culling.md`, `doc/plans/occlusion_culling.md`.
   window regained focus and recovered by itself; the cause is not found.
   `frame_pacing_enforce` is false in `config/editor/erhe_graphics.json`
   until this is diagnosed (user, 2026-11-27); turn it back on with the fix.
+  Plan: `doc/plans/power_save_pacing.md`.
 - Vulkan on Mesa (RADV, Radeon 890M):
   `Fragment_invocation_capture_test.counts_per_pipeline_bind_range` reads
   a quarter of the expected fragment shader invocations (64 for 256, 4 for

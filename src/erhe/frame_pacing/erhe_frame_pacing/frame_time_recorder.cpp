@@ -58,6 +58,7 @@ auto Frame_time_record::cpu_service_time() const -> double
     add_overlap(pacer_wait_begin, pacer_wait_end);
     add_overlap(present_wait_begin, present_wait_end);
     add_overlap(join_wait_begin, join_wait_end);
+    add_overlap(event_wait_begin, event_wait_end);
     return std::max(0.0, span - waits);
 }
 
@@ -75,6 +76,7 @@ auto Frame_time_record::release_wait_time(const double release) const -> double
     };
     add_after_release(present_wait_begin, present_wait_end);
     add_after_release(join_wait_begin, join_wait_end);
+    add_after_release(event_wait_begin, event_wait_end);
     add_after_release(acquire_begin, acquire_end);
     return waits;
 }

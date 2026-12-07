@@ -38,6 +38,8 @@ public:
     double present_wait_end     {0.0}; // FR5 present-wait clamp done
     double join_wait_begin      {0.0}; // the frame's main thread starts waiting for the previous frame's render phase
     double join_wait_end        {0.0}; // that wait done
+    double event_wait_begin     {0.0}; // the application's timed wait for window events starts (a power save rate cap)
+    double event_wait_end       {0.0}; // that wait done
     double fence_wait_duration  {0.0}; // accumulated vkWaitForFences inside the slot
     double acquire_begin        {0.0}; // just before vkAcquireNextImageKHR
     double acquire_end          {0.0}; // right after vkAcquireNextImageKHR
@@ -65,8 +67,8 @@ public:
 
     // Normative c_k for the pacer (doc/frame_pacing/inputs.md section 3.2):
     // CPU slot span minus the involuntary waits recorded inside it. The
-    // pacer wait, the present wait and the join wait are subtracted for the portion
-    // overlapping the slot.
+    // pacer wait, the present wait, the join wait and the event wait are
+    // subtracted for the portion overlapping the slot.
     [[nodiscard]] auto cpu_service_time() const -> double;
 
     // Normative g_k for the pacer (doc/frame_pacing/inputs.md section 3.3):
@@ -78,8 +80,8 @@ public:
 
     // The involuntary waits on the frame's path from its release to its
     // submit (doc/frame_pacing/inputs.md section 3.3, claim C28): the FR5
-    // present-wait clamp, the join wait, the swapchain acquire and the fence
-    // waits. They measure how early the frame was released, so the chain
+    // present-wait clamp, the join wait, the event wait, the swapchain
+    // acquire and the fence waits. They measure how early the frame was released, so the chain
     // latency L_k excludes them. The present-request holdback and blocking
     // inside the present call come after the submit and are not counted.
     [[nodiscard]] auto release_wait_time(double release) const -> double;

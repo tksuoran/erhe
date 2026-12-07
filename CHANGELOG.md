@@ -9,6 +9,7 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::frame_pacing`: `Frame_time_record::event_wait_begin` / `event_wait_end`, the application's timed wait for window events, subtracted in `cpu_service_time()` and counted in `release_wait_time()` (`doc/frame_pacing/inputs.md` section 3.2).
 - `erhe::property`: the expression functions `rnd(a, b, s)` and `rndi(a, b, s)`, Material Maker's `param_rnd` / `param_rndi` in 32-bit float (`doc/erhe/property.md` "Expression").
 - `erhe::property`: `Expression_source`, `Dependency_object::resolve_expression_source()` (the property a reference names on the
   resolved object) and `Dependency_object::resolve_expressions()`; `Expression::is_evaluating()` (`doc/erhe/property.md` "Expression").

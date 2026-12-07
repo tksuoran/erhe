@@ -4093,6 +4093,8 @@ auto Mcp_server::query_frame_pacing_frames(const json& args) -> std::string
             {"present_wait_end",      r.present_wait_end},
             {"join_wait_begin",       r.join_wait_begin},
             {"join_wait_end",         r.join_wait_end},
+            {"event_wait_begin",      r.event_wait_begin},
+            {"event_wait_end",        r.event_wait_end},
             {"fence_wait_ms",         r.fence_wait_duration * 1000.0},
             {"acquire_begin",         r.acquire_begin},
             {"acquire_end",           r.acquire_end},

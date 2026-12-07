@@ -62,6 +62,28 @@ TEST(Frame_time_recorder, release_wait_time_sums_waits_after_release)
     EXPECT_NEAR(record.release_wait_time(release), 0.006 + 0.0005 + 0.001 + 0.0002, 1e-9);
 }
 
+// The application's timed wait for window events (a power save rate cap)
+// is involuntary: subtracted where it overlaps the slot, and counted in the
+// chain latency's release waits after the release.
+TEST(Frame_time_recorder, event_wait_is_an_involuntary_wait)
+{
+    Frame_time_recorder recorder{8};
+    recorder.begin_frame(3, 3.0);
+    recorder.set(3, &Frame_time_record::event_wait_begin, 3.002, &Frame_time_record::event_wait_end, 3.035);
+    recorder.set(3, &Frame_time_record::cpu_slot_end, 3.040);
+    Frame_time_record record{};
+    ASSERT_TRUE(recorder.get(3, record));
+    EXPECT_NEAR(record.cpu_service_time(), 0.040 - 0.033, 1e-9);
+    EXPECT_NEAR(record.release_wait_time(3.012), 0.023, 1e-9);
+
+    // A wait that started before the slot counts only its overlap.
+    recorder.begin_frame(4, 4.0);
+    recorder.set(4, &Frame_time_record::event_wait_begin, 3.990, &Frame_time_record::event_wait_end, 4.010);
+    recorder.set(4, &Frame_time_record::cpu_slot_end, 4.015);
+    ASSERT_TRUE(recorder.get(4, record));
+    EXPECT_NEAR(record.cpu_service_time(), 0.005, 1e-9);
+}
+
 TEST(Frame_time_recorder, writes_to_unopened_or_evicted_records_are_ignored)
 {
     Frame_time_recorder recorder{4};
