@@ -90,6 +90,8 @@ public:
     // tree that stops rendering keeps whatever it last hovered alive.
     [[nodiscard]] auto get_popup_item      () const -> const std::shared_ptr<erhe::Item_base>&;
     [[nodiscard]] auto get_drag_payload_item() const -> const std::shared_ptr<erhe::Item_base>&;
+    // ImGui has no drag-end notification: every place a tree may stop drawing releases the pin.
+    void release_ended_drag_payload();
     [[nodiscard]] auto get_cached_row_count() const -> std::size_t;
 
     // Test hook: drives the hover / popup pin that only ImGui interaction

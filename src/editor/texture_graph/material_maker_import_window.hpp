@@ -91,6 +91,7 @@ private:
     std::string                                                         m_graph_mesh_name;
     std::string                                                         m_material_name;
     bool                                                                m_assigned{false};
+    bool                                                                m_assign_requested{false};
     std::string                                                         m_error;
     Material_maker_import_report                                        m_report;
 };

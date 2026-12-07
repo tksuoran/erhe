@@ -19,6 +19,7 @@
 #include "time.hpp"
 #include "tools/fly_camera_tool.hpp"
 
+#include "erhe_file/file.hpp"
 #include "erhe_math/math_util.hpp"
 
 #define IMVIEWGUIZMO_IMPLEMENTATION
@@ -466,14 +467,20 @@ void Viewport_window::end_kit_item_drag_and_drop()
     m_app_context.imgui_windows->queue([brush_tool, viewport]() { brush_tool->end_kit_item_preview(viewport); });
 }
 
-// On delivery; the hover was updated for this frame's pointer before the ImGui iteration.
+// On delivery. The hover is this frame's when the viewport was hovered the frame before;
+// a drop on the first hovered frame finds no hover and imports unassigned.
 void Viewport_window::material_maker_drop(const ImGuiPayload& payload)
 {
     erhe::Item_base* const     item_base      = *(static_cast<erhe::Item_base**>(payload.Data)); // pinned by the source Item_tree
     Asset_file_material_maker* material_maker = dynamic_cast<Asset_file_material_maker*>(item_base);
     const std::shared_ptr<Viewport_scene_view> viewport_scene_view = m_viewport_scene_view.lock();
     const std::shared_ptr<Scene_root>          scene_root          = viewport_scene_view ? viewport_scene_view->get_scene_root() : std::shared_ptr<Scene_root>{};
-    if ((material_maker == nullptr) || !scene_root || (material_maker->get_source_path() == nullptr)) {
+    if ((material_maker == nullptr) || (material_maker->get_source_path() == nullptr)) {
+        log_scene->warn("Dropped Material Maker row has no source file");
+        return;
+    }
+    if (!scene_root) {
+        log_scene->warn("Material Maker drop on a viewport without a scene: '{}' not imported", erhe::file::to_string(*material_maker->get_source_path()));
         return;
     }
     Material_maker_import_message message{

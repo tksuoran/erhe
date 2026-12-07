@@ -92,6 +92,7 @@ auto import_material_maker_file(
     const std::shared_ptr<Content_library> library = scene_root.get_content_library();
     if (!library) {
         outcome.error = "the scene has no content library";
+        log_graph_editor->warn("Material Maker import of '{}' refused: {}", path_string, outcome.error);
         return outcome;
     }
     std::error_code error_code;
@@ -305,6 +306,7 @@ void Material_maker_import_window::on_import_message(const Material_maker_import
     m_graph_mesh_name.clear();
     m_material_name.clear();
     m_assigned = false;
+    m_assign_requested = static_cast<bool>(message.assign_mesh);
     m_error.clear();
     m_report = Material_maker_import_report{};
 
@@ -315,8 +317,16 @@ void Material_maker_import_window::on_import_message(const Material_maker_import
     if (!scene_root && (m_context.app_scenes != nullptr) && !m_context.app_scenes->get_scene_roots().empty()) {
         scene_root = m_context.app_scenes->get_scene_roots().front();
     }
+    bool scene_open = false;
+    if (scene_root && (m_context.app_scenes != nullptr)) {
+        const std::vector<std::shared_ptr<Scene_root>>& open_scenes = m_context.app_scenes->get_scene_roots();
+        scene_open = (std::find(open_scenes.begin(), open_scenes.end(), scene_root) != open_scenes.end());
+    }
     if (!scene_root) {
         m_error = "No scene to import into";
+        log_graph_editor->warn("Material Maker import: {}", m_error);
+    } else if (!scene_open) {
+        m_error = fmt::format("the scene '{}' was closed", scene_root->get_name());
         log_graph_editor->warn("Material Maker import: {}", m_error);
     } else {
         Material_maker_import_request request{
@@ -364,7 +374,9 @@ void Material_maker_import_window::imgui()
     erhe::imgui::recorded_text(fmt::format("Graph Texture: {}", m_graph_name));
     if (!m_material_name.empty()) {
         erhe::imgui::recorded_text(fmt::format("Material: {}", m_material_name));
-        erhe::imgui::recorded_text(m_assigned ? "Material assigned to the target" : "Material not assigned");
+        if (m_assign_requested) {
+            erhe::imgui::recorded_text(m_assigned ? "Material assigned to the target" : "Material not assigned");
+        }
     }
     if (!m_graph_mesh_name.empty()) {
         ImGui::Text("Graph Mesh (3D SDF nodes): %s, nodes: %zu, links: %zu", m_graph_mesh_name.c_str(), m_report.geometry_node_count, m_report.geometry_link_count);

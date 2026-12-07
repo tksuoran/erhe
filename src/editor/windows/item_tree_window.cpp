@@ -192,6 +192,7 @@ void Item_tree::on_items_removed(const Removed_items& removed)
     if (m_hovered_item && removed.lookup.contains(m_hovered_item.get())) {
         m_hovered_item.reset();
     }
+    release_ended_drag_payload();
     if (m_popup_item && removed.lookup.contains(m_popup_item.get())) {
         m_popup_item.reset();
         m_popup_id_string.clear();
@@ -227,6 +228,13 @@ auto Item_tree::get_popup_item() const -> const std::shared_ptr<erhe::Item_base>
 auto Item_tree::get_drag_payload_item() const -> const std::shared_ptr<erhe::Item_base>&
 {
     return m_drag_payload_item;
+}
+
+void Item_tree::release_ended_drag_payload()
+{
+    if (m_drag_payload_item && !ImGui::IsDragDropActive()) {
+        m_drag_payload_item.reset();
+    }
 }
 
 auto Item_tree::get_cached_row_count() const -> std::size_t
@@ -2527,10 +2535,7 @@ void Item_tree::imgui_tree(float ui_scale)
     }
 
     m_hovered_item.reset();
-    // ImGui has no drag-end notification; the pin is released at the first draw after the drag.
-    if (m_drag_payload_item && !ImGui::IsDragDropActive()) {
-        m_drag_payload_item.reset();
-    }
+    release_ended_drag_payload();
 
     if (!m_root) {
         return;
@@ -2877,6 +2882,7 @@ void Item_tree_window::hidden()
     // Drop cached rows so a hidden tree does not keep deleted items alive
     // through the cached shared_ptrs; rebuilt when the window is shown again.
     clear_cached_rows();
+    release_ended_drag_payload();
 }
 
 void Item_tree_window::imgui()
