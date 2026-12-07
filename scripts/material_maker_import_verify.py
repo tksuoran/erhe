@@ -54,6 +54,18 @@ ones named by --only-<group>):
   second Graph Texture with the entries it needs, and keeps both graphs'
   groups, nodes and links through a .glb save and load, and the pasted node
   in a USD scene through a .usda save and load (`erhe:graph:groups`).
+- embedded_edit: groups.ptex (one asset, Shared, used by two group nodes)
+  imports with its groups kept; texture_graph_group_asset opens the asset
+  through one instance (status names the owning Graph Texture and the
+  entry), an inner node parameter is changed and save writes it into the
+  table: the entry is renamed by its new content, both instances reload with
+  it and keep their own parameter values, and the other instance's asset
+  shows the change. A second Graph Texture importing the file keeps the
+  original entry. A nested entry opened from its outer asset's document
+  saves with the outer entry renamed too and its instance reloaded. A .glb
+  save and load keeps the edit; save_as writes a file
+  that a path group node loads; closing the scene while the asset is open
+  closes the document.
 - inline: a graph with inline shader nodes (inline.ptex: two nodes of one
   shader model, one node of another file; inline_bad.ptex: GLSL that does
   not compile) imports with the node of its own type and the graph owning
@@ -138,7 +150,7 @@ from prepared_asset_verify import decode_png, distinct_colors  # noqa: E402
 REPO_ROOT    = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FIXTURE_DIR  = os.path.join(REPO_ROOT, "src", "editor", "texture_graph", "test", "fixtures")
 FIXTURES     = ("basic", "conversions", "engine_nodes", "left_out", "nested", "sdf")
-GROUPS       = ("import", "undo", "material", "assign", "roundtrip", "inline", "sdf", "render", "browser_row", "browser_tooltip", "browser_import", "browser_drag")
+GROUPS       = ("import", "undo", "material", "assign", "roundtrip", "embedded_edit", "inline", "sdf", "render", "browser_row", "browser_tooltip", "browser_import", "browser_drag")
 BROWSER_DIR  = os.path.join("res", "editor", "assets", "material_maker_verify")
 RENDER_SIZE  = 256
 
@@ -906,6 +918,180 @@ def run_roundtrip_groups(editor, work_dir):
     check("roundtrip groups .usda: the group node loads",
           (len(reloaded_nodes) == 1) and (reloaded_nodes[0].get("group", {}).get("state") == "loaded"), json.dumps(reloaded_nodes)[:300])
     editor.close(reloaded)
+
+
+def embedded_instances(editor, scene, name):
+    """{asset key: [group nodes]} of the embedded group nodes of a Graph Texture."""
+    instances = {}
+    for node in texture_graph_nodes(editor, scene, name):
+        asset = node.get("group", {}).get("asset", "")
+        if asset.startswith("embedded:"):
+            instances.setdefault(asset, []).append(node)
+    return instances
+
+
+def group_asset_status(editor, arguments=None):
+    reply = editor.call("texture_graph_group_asset", arguments or {"action": "status"})
+    editor.wait_idle()
+    return reply
+
+
+def inner_parameter_of(editor, status):
+    """(node_id, key, value) of a number parameter of an inner node that no exposed parameter targets."""
+    targeted = {(t["node_id"], t["parameter"]) for p in status.get("parameters", []) for t in p.get("targets", [])}
+    candidates = []
+    for node in editor.call("get_texture_graph")["nodes"]:
+        if node.get("type") in ("group_input", "group_output"):
+            continue
+        for key, value in sorted((node.get("parameters") or {}).items()):
+            if isinstance(value, (int, float)) and not isinstance(value, bool) and ((node["id"], key) not in targeted) and (key != "seed"):
+                candidates.append((not isinstance(value, float), node["id"], key, value))  # a float first
+    return min(candidates)[1:] if candidates else None
+
+
+def doc_parameter(editor, node_type, key):
+    for node in editor.call("get_texture_graph")["nodes"]:
+        if node.get("type") == node_type:
+            return (node.get("parameters") or {}).get(key)
+    return None
+
+
+def instance_values(nodes):
+    return sorted(json.dumps({p["name"]: p.get("value") for p in n.get("group", {}).get("parameters", [])}, sort_keys=True) for n in nodes)
+
+
+def run_embedded_edit(editor, work_dir):
+    """Editing an embedded group in place (doc/editor/texture_graph.md "Embedded groups", "Editing a group asset")."""
+    scene = editor.new_scene()
+    editor.import_ptex(scene, fixture("groups"), name="EditA", groups="keep")
+    shared = [(asset, nodes) for asset, nodes in embedded_instances(editor, scene, "EditA").items() if len(nodes) == 2]
+    if not check("embedded_edit: groups.ptex has one embedded asset used by two group nodes", len(shared) == 1, str([a for a, _ in shared])):
+        editor.close(scene)
+        return
+    old_key, old_nodes = shared[0]
+    old_name = old_key[len("embedded:"):]
+    values_before = instance_values(old_nodes)
+
+    status = group_asset_status(editor, {"action": "open", "node_id": old_nodes[0]["id"]})
+    check("embedded_edit: open through an instance names the owning graph and the entry",
+          status.get("open") and (status.get("embedded") == {"graph": "EditA", "entry": old_name}), json.dumps(status.get("embedded")))
+    picked = inner_parameter_of(editor, status)
+    if not check("embedded_edit: the asset has an inner number parameter no exposed parameter targets", picked is not None):
+        editor.close(scene)
+        return
+    node_id, key, value = picked
+    node_type = next(n["type"] for n in editor.call("get_texture_graph")["nodes"] if n["id"] == node_id)
+    # An integer is an enum index: the next one.
+    new_value = (value + 1) if isinstance(value, int) else (0.375 if value != 0.375 else 0.625)
+    editor.call("texture_graph_set_parameter", {"node_id": node_id, "parameters": {key: new_value}})
+    editor.wait_idle()
+    status = group_asset_status(editor, {"action": "save"})
+    new_name = (status.get("embedded") or {}).get("entry", "")
+    reloads = status.get("reloads", [])
+    print(f"  edited {node_type}.{key} {value} -> {new_value}; entry {old_name} -> {new_name}", flush=True)
+    check("embedded_edit: save into the table renames the entry by its new content", new_name.startswith("mm_group_") and (new_name != old_name), new_name)
+    check("embedded_edit: save reloads both instances",
+          (len(reloads) == 2) and all(r.get("reloaded") and (r.get("graph") == "EditA") for r in reloads), json.dumps(reloads))
+    group_asset_status(editor, {"action": "close"})
+
+    instances = embedded_instances(editor, scene, "EditA")
+    new_nodes = instances.get(f"embedded:{new_name}", [])
+    check("embedded_edit: both instances use the edited entry and load",
+          (len(new_nodes) == 2) and all(n.get("group", {}).get("state") == "loaded" for n in new_nodes) and (old_key not in instances),
+          json.dumps(sorted(instances.keys())))
+    check("embedded_edit: the instances keep their own parameter values", instance_values(new_nodes) == values_before,
+          f"{values_before} / {instance_values(new_nodes)}")
+    groups_a = editor.graph_textures(scene).get("EditA", {}).get("embedded_groups", [])
+    check("embedded_edit: the table holds the edited entry, not the old one", (new_name in groups_a) and (old_name not in groups_a), json.dumps(groups_a))
+    if len(new_nodes) == 2:
+        group_asset_status(editor, {"action": "open", "node_id": new_nodes[1]["id"]})
+        check("embedded_edit: the other instance's asset shows the edit", doc_parameter(editor, node_type, key) == new_value,
+              str(doc_parameter(editor, node_type, key)))
+        group_asset_status(editor, {"action": "close"})
+
+    # A nested entry, opened from its outer asset: the outer entry takes the new name and its instance reloads.
+    outer = None
+    for asset, nodes in embedded_instances(editor, scene, "EditA").items():
+        if asset == f"embedded:{new_name}":
+            continue
+        group_asset_status(editor, {"action": "open", "node_id": nodes[0]["id"]})
+        nested = [n for n in editor.call("get_texture_graph")["nodes"] if n.get("group", {}).get("asset", "").startswith("embedded:")]
+        if nested:
+            outer = (asset, nodes[0]["id"], nested[0])
+            break
+        group_asset_status(editor, {"action": "close"})
+    if check("embedded_edit: groups.ptex has an embedded asset nesting another", outer is not None):
+        outer_key, outer_id, nested_node = outer
+        status = group_asset_status(editor, {"action": "open", "node_id": nested_node["id"]})
+        check("embedded_edit: a nested group opens as an entry of the same graph",
+              status.get("embedded") == {"graph": "EditA", "entry": nested_node["group"]["asset"][len("embedded:"):]}, json.dumps(status.get("embedded")))
+        nested_pick = inner_parameter_of(editor, status)
+        if nested_pick is not None:
+            nested_id, nested_key, nested_value = nested_pick
+            editor.call("texture_graph_set_parameter", {"node_id": nested_id, "parameters": {nested_key: (nested_value + 1) if isinstance(nested_value, int) else (nested_value + 0.125)}})
+            editor.wait_idle()
+            status = group_asset_status(editor, {"action": "save"})
+            reloads = status.get("reloads", [])
+            check("embedded_edit: saving the nested entry reloads the outer asset's instance",
+                  [(r.get("node_id"), r.get("reloaded")) for r in reloads] == [(outer_id, True)], json.dumps(reloads))
+            group_asset_status(editor, {"action": "close"})
+            after = [n for n in texture_graph_nodes(editor, scene, "EditA") if n["id"] == outer_id]
+            check("embedded_edit: the outer instance takes the renamed outer entry and loads",
+                  bool(after) and (after[0]["group"]["asset"] != outer_key) and (after[0]["group"]["state"] == "loaded"),
+                  json.dumps(after[0]["group"] if after else None)[:200])
+        else:
+            check("embedded_edit: the nested asset has an inner number parameter", False)
+
+    editor.import_ptex(scene, fixture("groups"), name="EditB", groups="keep")
+    groups_b = editor.graph_textures(scene).get("EditB", {}).get("embedded_groups", [])
+    other = embedded_instances(editor, scene, "EditB").get(old_key, [])
+    check("embedded_edit: a second Graph Texture importing the file keeps its own original entry",
+          (old_name in groups_b) and (new_name not in groups_b) and (len(other) == 2), json.dumps(groups_b))
+    if other:
+        group_asset_status(editor, {"action": "open", "node_id": other[0]["id"]})
+        check("embedded_edit: the second graph's asset is unedited", doc_parameter(editor, node_type, key) == value,
+              str(doc_parameter(editor, node_type, key)))
+        group_asset_status(editor, {"action": "close"})
+
+    path = os.path.join(work_dir, "embedded_edit.glb")
+    editor.save(scene, path)
+    editor.close(scene)
+    loaded = editor.load(path)
+    loaded_nodes = embedded_instances(editor, loaded, "EditA").get(f"embedded:{new_name}", [])
+    check(".glb embedded_edit: the instances load with the edited entry and their own values",
+          (len(loaded_nodes) == 2) and all(n.get("group", {}).get("state") == "loaded" for n in loaded_nodes)
+          and (instance_values(loaded_nodes) == values_before), json.dumps(instance_values(loaded_nodes)))
+    if not loaded_nodes:
+        editor.close(loaded)
+        return
+    group_asset_status(editor, {"action": "open", "node_id": loaded_nodes[0]["id"]})
+    check(".glb embedded_edit: the loaded asset keeps the edit", doc_parameter(editor, node_type, key) == new_value,
+          str(doc_parameter(editor, node_type, key)))
+
+    file_path = os.path.join(work_dir, "embedded_edit_group.json")
+    status = group_asset_status(editor, {"action": "save_as", "path": file_path})
+    check("embedded_edit: save_as writes a group file and the document becomes the file's",
+          os.path.isfile(file_path) and (status.get("embedded") is None) and (status.get("path") == file_path), json.dumps(status.get("embedded")))
+    group_asset_status(editor, {"action": "close"})
+    editor.call("create_graph_texture", {"scene_name": loaded, "name": "PathGroup"})
+    editor.wait_idle()
+    texture_graph_nodes(editor, loaded, "PathGroup")
+    added = editor.call("texture_graph_add_node", {"type": "group"})
+    editor.wait_idle()
+    path_node_id = added.get("node_id", added.get("id"))
+    editor.call("texture_graph_set_parameter", {"node_id": path_node_id, "parameters": {"path": file_path}})
+    editor.wait_idle()
+    path_nodes = [n for n in editor.call("get_texture_graph")["nodes"] if n["id"] == path_node_id]
+    path_group = path_nodes[0].get("group", {}) if path_nodes else {}
+    check("embedded_edit: a path group node loads the saved file", (path_group.get("state") == "loaded") and (path_group.get("node_count", 0) > 0),
+          json.dumps(path_group)[:300])
+
+    texture_graph_nodes(editor, loaded, "EditA")
+    status = group_asset_status(editor, {"action": "open", "node_id": loaded_nodes[0]["id"]})
+    check("embedded_edit: the asset opens again before the scene closes", bool(status.get("open")) and (status.get("embedded") is not None))
+    editor.close(loaded)
+    status = group_asset_status(editor)
+    check("embedded_edit: closing the owning scene closes the document", not status.get("open"), json.dumps(status)[:200])
 
 
 def run_inline(editor, work_dir):
@@ -1723,6 +1909,8 @@ def main():
             run_roundtrip_embedded(editor, work_dir)
             run_paste_unused_descriptor(editor, work_dir)
             run_roundtrip_groups(editor, work_dir)
+        if "embedded_edit" in selected:
+            run_embedded_edit(editor, work_dir)
         if "inline" in selected:
             run_inline(editor, work_dir)
         if "sdf" in selected:

@@ -56,12 +56,27 @@ class Texture_group_document
 {
 public:
     std::shared_ptr<Graph_texture>                graph{};
-    std::string                                   path{}; // empty for a new asset not saved yet
+    std::string                                   path{}; // empty for a new asset not saved yet, and for an embedded one
+    std::string                                   label{}; // the asset's label, written back when not empty
     std::vector<Texture_group_document_parameter> parameters{};
+    // An embedded asset: the Graph Texture whose table holds it, and its entry there; empty for a file asset.
+    std::weak_ptr<Graph_texture>                  owner{};
+    std::shared_ptr<const Embedded_group>         embedded{};
 };
 
 // Reads an asset file into a new document; null with the reason in out_error.
 [[nodiscard]] auto open_texture_group_document(const std::string& path, App_context& context, std::string& out_error) -> std::shared_ptr<Texture_group_document>;
+
+// Reads an embedded group of owner into a new document whose nodes resolve their types in owner's tables; null with the reason in out_error.
+[[nodiscard]] auto open_embedded_texture_group_document(
+    const std::shared_ptr<Graph_texture>&        owner,
+    const std::shared_ptr<const Embedded_group>& entry,
+    App_context&                                 context,
+    std::string&                                 out_error
+) -> std::shared_ptr<Texture_group_document>;
+
+// Gives the document's graph the owner's descriptors and groups it lacks, except the open entry itself, so the palette and a paste resolve them.
+void share_owner_tables(Texture_group_document& document, const Graph_texture& owner);
 
 [[nodiscard]] auto make_texture_group_document(App_context& context) -> std::shared_ptr<Texture_group_document>;
 

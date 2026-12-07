@@ -202,3 +202,109 @@ TEST(Embedded_group, refused_entries_fail_the_graph_load)
 
 } // namespace
 } // namespace editor
+
+namespace editor {
+namespace {
+
+// outer_a nests inner_b; other_c nests nothing (doc/editor/texture_graph.md "Embedded groups", editing in place).
+auto edit_table(Embedded_descriptor_table& descriptors) -> Embedded_group_table
+{
+    json root = shared_nested_graph();
+    root["groups"].push_back(json{{"name", "other_c"}, {"asset", asset_of("uniform")}});
+    Embedded_group_table groups;
+    EXPECT_EQ(read_embedded_tables(root, nullptr, descriptors, groups), "");
+    return groups;
+}
+
+TEST(Embedded_group, edited_entry_is_named_by_its_content)
+{
+    Embedded_descriptor_table descriptors;
+    const Embedded_group_table table = edit_table(descriptors);
+    std::shared_ptr<const Embedded_group> entry;
+    ASSERT_EQ(make_embedded_group_entry(table, asset_of("perlin"), descriptors, entry), "");
+    ASSERT_TRUE(entry);
+    EXPECT_EQ(entry->name, make_embedded_group_name(asset_of("perlin")));
+    EXPECT_EQ(table.get_entries().size(), 3u) << "the table itself is unchanged";
+
+    // Nested names resolve in the table, and the same asset again is the held entry.
+    std::shared_ptr<const Embedded_group> nesting;
+    ASSERT_EQ(make_embedded_group_entry(table, asset_of("inner_b"), descriptors, nesting), "");
+    ASSERT_EQ(nesting->groups.size(), 1u);
+    EXPECT_EQ(nesting->groups[0], table.find("inner_b"));
+    Embedded_group_table with_entry = table;
+    std::string refusal;
+    ASSERT_TRUE(with_entry.add(entry, refusal));
+    std::shared_ptr<const Embedded_group> again;
+    ASSERT_EQ(make_embedded_group_entry(with_entry, asset_of("perlin"), descriptors, again), "");
+    EXPECT_EQ(again, entry);
+
+    // An asset holding its own table is refused.
+    json own_groups = asset_of("uniform");
+    own_groups["groups"] = json::array();
+    std::shared_ptr<const Embedded_group> refused;
+    EXPECT_NE(make_embedded_group_entry(table, own_groups, descriptors, refused), "");
+    EXPECT_FALSE(refused);
+}
+
+TEST(Embedded_group, replace_renames_the_entries_that_nest_the_edited_one)
+{
+    Embedded_descriptor_table descriptors;
+    const Embedded_group_table table = edit_table(descriptors);
+    const std::shared_ptr<const Embedded_group> outer = table.find("outer_a");
+    const std::shared_ptr<const Embedded_group> inner = table.find("inner_b");
+    const std::shared_ptr<const Embedded_group> other = table.find("other_c");
+
+    std::shared_ptr<const Embedded_group> edited;
+    ASSERT_EQ(make_embedded_group_entry(table, asset_of("perlin"), descriptors, edited), "");
+    Embedded_group_table                    replaced;
+    std::vector<Embedded_group_replacement> replacements;
+    ASSERT_EQ(replace_embedded_group(table, inner, edited, descriptors, replaced, replacements), "");
+
+    // inner_b is the edited entry; outer_a takes its new name and is renamed by its new content; other_c stays.
+    ASSERT_EQ(replacements.size(), 2u);
+    EXPECT_FALSE(replaced.find("inner_b"));
+    EXPECT_FALSE(replaced.find("outer_a"));
+    EXPECT_EQ(replaced.find("other_c"), other);
+    EXPECT_EQ(replaced.find(edited->name), edited);
+    std::shared_ptr<const Embedded_group> new_outer;
+    for (const Embedded_group_replacement& replacement : replacements) {
+        if (replacement.before == outer) {
+            new_outer = replacement.after;
+        } else {
+            EXPECT_EQ(replacement.before, inner);
+            EXPECT_EQ(replacement.after, edited);
+        }
+    }
+    ASSERT_TRUE(new_outer);
+    EXPECT_EQ(new_outer->asset["nodes"][0]["type"], edited->name);
+    EXPECT_EQ(new_outer->name, make_embedded_group_name(new_outer->asset));
+    ASSERT_EQ(new_outer->groups.size(), 1u);
+    EXPECT_EQ(new_outer->groups[0], edited);
+    EXPECT_EQ(replaced.find(new_outer->name), new_outer);
+    EXPECT_EQ(table.find("inner_b"), inner) << "the source table is unchanged";
+
+    // The old entries stay as they were, for the nodes and undo records that hold them.
+    EXPECT_EQ(outer->asset["nodes"][0]["type"], "inner_b");
+    EXPECT_EQ(outer->groups[0], inner);
+}
+
+TEST(Embedded_group, replace_of_an_entry_the_table_dropped_adds_its_replacement)
+{
+    Embedded_descriptor_table descriptors;
+    const Embedded_group_table table = edit_table(descriptors);
+    const std::shared_ptr<const Embedded_group> dropped = std::make_shared<const Embedded_group>(
+        Embedded_group{.name = "dropped_d", .asset = asset_of("uniform"), .groups = {}, .descriptors = {}}
+    );
+    std::shared_ptr<const Embedded_group> edited;
+    ASSERT_EQ(make_embedded_group_entry(table, asset_of("perlin"), descriptors, edited), "");
+    Embedded_group_table                    replaced;
+    std::vector<Embedded_group_replacement> replacements;
+    ASSERT_EQ(replace_embedded_group(table, dropped, edited, descriptors, replaced, replacements), "");
+    EXPECT_EQ(replaced.get_entries().size(), 4u);
+    EXPECT_EQ(replaced.find(edited->name), edited);
+    ASSERT_EQ(replacements.size(), 1u);
+    EXPECT_EQ(replacements[0].before, dropped);
+}
+
+} // namespace
+} // namespace editor

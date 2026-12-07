@@ -2658,9 +2658,11 @@ auto Mcp_server::action_texture_graph_group_asset(const json& args) -> std::stri
     if (action == "new") {
         window->new_group_asset();
     } else if (action == "open") {
-        error = window->open_group_asset(path);
+        error = args.contains("node_id") ? window->open_group_asset_of_node(node_id) : window->open_group_asset(path);
     } else if (action == "save") {
         error = window->save_group_asset(path);
+    } else if (action == "save_as") {
+        error = path.empty() ? std::string{"save_as needs 'path'"} : window->save_group_asset(path);
     } else if (action == "close") {
         window->close_group_asset();
     } else if (action == "expose") {
@@ -2681,7 +2683,14 @@ auto Mcp_server::action_texture_graph_group_asset(const json& args) -> std::stri
     result["open"] = static_cast<bool>(document);
     if (document) {
         result["path"]       = document->path;
+        result["label"]      = document->label;
         result["node_count"] = document->graph->nodes().size();
+        if (document->embedded) {
+            const std::shared_ptr<Graph_texture> owner = document->owner.lock();
+            result["embedded"] = json{{"graph", owner ? owner->get_name() : std::string{}}, {"entry", document->embedded->name}};
+        } else {
+            result["embedded"] = nullptr;
+        }
         json interface_json = json::array();
         for (const std::shared_ptr<Texture_graph_node>& node : document->graph->nodes()) {
             const Texture_group_interface_node* interface_node = dynamic_cast<const Texture_group_interface_node*>(node.get());

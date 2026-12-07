@@ -59,6 +59,34 @@ private:
     std::vector<std::shared_ptr<const Embedded_group>> m_entries;
 };
 
+// An entry an edit replaced, and its replacement.
+class Embedded_group_replacement
+{
+public:
+    std::shared_ptr<const Embedded_group> before;
+    std::shared_ptr<const Embedded_group> after;
+};
+
+// The entry of an edited asset, named by make_embedded_group_name(), its nodes resolved in table and descriptors as
+// read_json() resolves them: the held entry when the table holds that asset; null with the refusal otherwise.
+[[nodiscard]] auto make_embedded_group_entry(
+    const Embedded_group_table&            table,
+    const nlohmann::json&                  asset,
+    const Embedded_descriptor_table&       descriptors,
+    std::shared_ptr<const Embedded_group>& out_entry
+) -> std::string;
+
+// The table with before replaced by after; every entry nesting before, directly or through others, takes the new
+// names in its asset and is renamed by make_embedded_group_name(). out_replacements lists each replaced entry.
+[[nodiscard]] auto replace_embedded_group(
+    const Embedded_group_table&                  table,
+    const std::shared_ptr<const Embedded_group>& before,
+    const std::shared_ptr<const Embedded_group>& after,
+    const Embedded_descriptor_table&             descriptors,
+    Embedded_group_table&                        out_table,
+    std::vector<Embedded_group_replacement>&     out_replacements
+) -> std::string;
+
 // One node per type name plus the nodes each embedded group of that name instantiates at every nesting level,
 // counted from the table without building a subgraph; saturates above texture_graph_max_instantiated_nodes.
 [[nodiscard]] auto count_instantiated_nodes(const std::vector<std::string>& type_names, const Embedded_group_table& groups) -> std::size_t;

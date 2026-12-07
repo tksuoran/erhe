@@ -43,6 +43,7 @@ namespace editor {
 
 class App_context;
 class Bake_compression_report;
+class Embedded_group;
 class Graph_texture;
 class Texture_graph_node;
 
@@ -210,8 +211,14 @@ public:
     void close_group_asset();
     // Each returns the reason of a refusal, empty on success.
     [[nodiscard]] auto open_group_asset(const std::string& path) -> std::string;
-    // Writes the open asset to path (the asset's own path when empty), then reloads the group nodes that use it.
+    // Opens the asset of a group node of the current graph: its file, or its entry of the owning Graph Texture's table.
+    [[nodiscard]] auto open_group_asset_of_node(std::size_t node_id) -> std::string;
+    [[nodiscard]] auto open_embedded_group_asset(const std::shared_ptr<Graph_texture>& owner, const std::shared_ptr<const Embedded_group>& entry) -> std::string;
+    // Writes the open asset to path, or with an empty path to its own place (its file, or the owning table for an
+    // embedded asset), then reloads the group nodes that use it. A path makes an embedded asset that file's.
     [[nodiscard]] auto save_group_asset(const std::string& path) -> std::string;
+    // The Graph Texture owning the open embedded asset; null for a file asset or none.
+    [[nodiscard]] auto get_group_document_owner() const -> std::shared_ptr<Graph_texture>;
     // Adds a linked parameter for the node's parameter, or a target to the linked parameter named into.
     [[nodiscard]] auto expose_parameter(std::size_t node_id, const std::string& parameter, const std::string& into) -> std::string;
     // Adds the node parameter's current value to a configuration of a configuration parameter.
@@ -234,6 +241,7 @@ private:
     void show_group_file_dialog(Texture_group_file_action action);
     void on_group_file_chosen(const Texture_group_file_chosen_message& message);
     void reload_group_instances(Graph_texture& graph_texture, const nlohmann::json& root, const std::string& asset_key);
+    [[nodiscard]] auto save_embedded_group_asset() -> std::string;
     // Implements Graph_editor_window_base: expose / configuration items, and opening a group node's asset.
     void node_context_menu_extra_items(std::size_t node_id) override;
 

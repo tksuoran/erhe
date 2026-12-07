@@ -1106,7 +1106,7 @@ arrives through the `texture_group_file_chosen` queue message, since SDL
 may call back on another thread. An open asset is a
 `Texture_group_document` (`texture_group_document.{hpp,cpp}`): a
 `Graph_texture` of its own, read with the asset's key on the nesting
-guard's stack and evaluated by the window's `update()`, its path and its
+guard's stack and evaluated by the window's `update()`, its path, its `label` (written back by `Save`) and its
 parameter list, whose targets name nodes by id while the asset is edited
 and by index in the file. Every edit of the graph is the usual undoable
 edit; while the asset is open on its own a `group_input` forwards nothing,
@@ -1123,7 +1123,9 @@ Parameter` makes a linked parameter of one of the node's parameters,
 `Add as Target of` adds the parameter to a linked parameter, `Add to
 Configuration` records its current value in a configuration. A parameter
 list edit is one undo step (`Texture_group_parameters_operation`). The
-context menu of a group node in any graph has `Open Group Asset`.
+context menu of a group node in any graph has `Open Group Asset`
+(`open_group_asset_of_node()`): it opens the file of a path or library
+group, and the entry of an embedded group ("Embedded groups").
 
 `Save` refuses an asset whose parameter names a node that is no longer in
 the graph or a parameter the node lacks. After the file is written, every
@@ -1134,10 +1136,12 @@ parameters that still exist with the same kind. A refused reload (the
 interface changed while the group's pins are linked) leaves the node with
 its previous asset; the panel's "Last save" section and the log name each
 group node with its outcome. The MCP tool `texture_graph_group_asset`
-(actions `new`, `open`, `save`, `close`, `expose`,
+(actions `new`, `open` (a `path`, or the `node_id` of a group node of the
+current graph), `save`, `save_as`, `close`, `expose`,
 `new_configuration_parameter`, `add_configuration_value`, `status`) calls
-the same window functions and returns the asset's interface, parameters
-and the last save's reloads.
+the same window functions and returns the asset's path, label, `embedded`
+(`{graph, entry}` of an open embedded asset, else null), interface,
+parameters and the last save's reloads.
 
 **Dirty propagation.** An inner node marks its group dirty at the change
 (`on_inner_change()`), and that group its own enclosing group. A change from
@@ -1482,6 +1486,55 @@ their type, as a library group's nodes have the library name.
   target, is refused.
 - MCP: `get_graph_textures` lists `embedded_groups`; the node listing's
   `group.asset` is `embedded:<name>`.
+
+**Editing an embedded group.** `Open Group Asset` on an embedded group node
+opens its entry in the Texture Graph window as a `Texture_group_document`
+whose `owner` (a `weak_ptr`) is the Graph Texture holding the entry and
+whose `embedded` is the entry (`open_embedded_texture_group_document()`).
+The asset reads with its nesting guard key on the stack and its nodes
+resolve in the entries the group names; `share_owner_tables()` then gives
+the document's graph the owner's descriptors and the owner's other entries,
+so the palette and a paste resolve them as in the owner. A group node inside
+the open asset opens as an entry of the same owner; an embedded group of an
+open group asset file is edited with that file.
+
+- `Save` (the toolbar, or `texture_graph_group_asset` `save` with no
+  path) writes the asset back into the owner's table
+  (`save_embedded_group_asset()`). The written asset holds no `groups`, and
+  of its `descriptors` only those the owner's table does not hold equal.
+  The edited asset becomes a new entry named by its content
+  (`make_embedded_group_entry()`, `mm_group_<hash>`), validated as a graph
+  load validates entries; an unchanged asset is the held entry and the save
+  does nothing.
+- The entry name stays a content hash: `replace_embedded_group()` replaces
+  the old entry in the table by the new one, and every entry that nests
+  it, directly or through others, takes the new name in its asset and is
+  renamed by its own new hash. A later import of the same `.ptex` names
+  the original asset and so never collides with the edited entry; the old
+  entries stay unchanged for the nodes, undo records and clipboard copies
+  that hold them, under their old names, so a graph never holds two
+  different entries under one name. A save that would exceed
+  `texture_graph_max_instantiated_nodes` is refused.
+- Each group node of the owner whose entry was replaced takes the
+  replacement (`Texture_group_node::replace_embedded_group()`): its type
+  becomes the new name and its asset reloads as after a file save, keeping
+  its own parameter values; a refused reload leaves the node with its
+  previous entry. Only the owner's nodes reload, since an entry name is
+  unique within one graph's table; another Graph Texture holding an equal
+  entry keeps it. "Last save" and the tool's `reloads` list the nodes.
+- The save is not an undo step of the owning graph, as a file save is
+  not: the document's own edits are undoable, and saving the asset again
+  after undoing them restores the instances. Undo records keep resolving,
+  since the nodes are updated in place and the replaced entries stay
+  valid.
+- `Save As...` (`save_as`) writes the asset as a group file, with the
+  entries and descriptors it uses as its own `groups` and `descriptors`; the
+  document is that file's from then on.
+- The document closes when its owner's scene closes and when the owner is
+  removed from its content library: `Editor`'s close-scene and
+  items-removed handlers call `close_group_asset()` for a window whose
+  `get_group_document_owner()` is affected, so the document never writes
+  into a closed scene's table.
 
 ### Ports that grow
 

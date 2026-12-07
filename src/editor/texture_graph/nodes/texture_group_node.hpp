@@ -185,8 +185,12 @@ enum class Texture_group_state : unsigned int
 // The key naming the asset at path in the nesting guard: its weakly canonical path.
 [[nodiscard]] auto texture_group_asset_key(const std::string& path) -> std::string;
 
-// Reads an asset's graph into graph_texture with asset_key on the nesting guard's stack.
-[[nodiscard]] auto read_texture_group_asset_graph(Graph_texture& graph_texture, const nlohmann::json& root, const std::string& asset_key, App_context& context) -> bool;
+// Reads an asset's graph into graph_texture with asset_key on the nesting guard's stack; an embedded asset
+// (embedded_asset non-null) resolves its nodes in the entries the group names.
+[[nodiscard]] auto read_texture_group_asset_graph(Graph_texture& graph_texture, const nlohmann::json& root, const std::string& asset_key, App_context& context, const Embedded_group* embedded_asset) -> bool;
+
+// The nesting guard key of an embedded asset: its name and its table's entry, so an equal name in another table differs.
+[[nodiscard]] auto embedded_group_guard_key(const Embedded_group& entry) -> std::string;
 
 // A group asset read and checked, not yet applied to a group node.
 class Texture_group_prepared_asset
@@ -237,6 +241,10 @@ public:
 
     // Loads a changed asset again, keeping the values of parameters it still has; a refused asset leaves the node as it was and the reason is returned.
     [[nodiscard]] auto reload_asset(const nlohmann::json& root, const std::string& asset_key) -> std::string;
+
+    // An embedded group takes the entry that replaced its own (an edit saved into the table): its type becomes the
+    // entry's name and it reloads as reload_asset(); a refused asset leaves the node with its previous entry.
+    [[nodiscard]] auto replace_embedded_group(const std::shared_ptr<const Embedded_group>& entry) -> std::string;
 
     // Renders the subgraph's buffers and iteration zones that need it, a nested group's before later ones.
     void render_inner_targets(App_context& context, Texture_renderer& renderer);

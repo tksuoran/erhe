@@ -1093,7 +1093,13 @@ void Texture_graph_window::controls_imgui()
         ImGui::TextUnformatted("Pick one in the Texture Graph window's Target selector, or 'Open Editor' on a Graph Texture in the Content Library.");
         return;
     }
-    if (m_group_document) {
+    if (m_group_document && m_group_document->embedded) {
+        const std::shared_ptr<Graph_texture> owner = m_group_document->owner.lock();
+        ImGui::Text(
+            "Editing embedded group: %s (%s) of %s",
+            m_group_document->label.c_str(), m_group_document->embedded->name.c_str(), owner ? owner->get_name().c_str() : "(gone)"
+        );
+    } else if (m_group_document) {
         ImGui::Text("Editing group asset: %s", m_group_document->path.empty() ? "(not saved)" : m_group_document->path.c_str());
     } else {
         ImGui::Text("Editing: %s", m_graph_texture->get_name().c_str());
@@ -1393,6 +1399,9 @@ auto Texture_graph_window::save_group_asset(const std::string& path) -> std::str
     if (!m_group_document) {
         return "no group asset is open";
     }
+    if (path.empty() && m_group_document->embedded) {
+        return save_embedded_group_asset();
+    }
     const std::string target_path = path.empty() ? m_group_document->path : path;
     if (target_path.empty()) {
         m_group_status = "Save: type the asset path first";
@@ -1420,6 +1429,9 @@ auto Texture_graph_window::save_group_asset(const std::string& path) -> std::str
     }
     m_group_document->path = target_path;
     m_group_path_edit      = target_path;
+    // Save As of an embedded asset: the document is the file's from now on.
+    m_group_document->owner.reset();
+    m_group_document->embedded.reset();
 
     // Every group node using the asset, in every scene's graphs and nested in their groups, loads it again.
     m_reload_results.clear();
@@ -1444,6 +1456,165 @@ auto Texture_graph_window::save_group_asset(const std::string& path) -> std::str
     m_group_status = fmt::format("Saved '{}'; {} group nodes reloaded, {} refused", target_path, m_reload_results.size() - refused, refused);
     log_graph_editor->info("Texture group asset: {}", m_group_status);
     return {};
+}
+
+auto Texture_graph_window::save_embedded_group_asset() -> std::string
+{
+    Texture_group_document& document = *m_group_document;
+    const std::shared_ptr<Graph_texture> owner = document.owner.lock();
+    if (!owner) {
+        m_group_status = "Save refused: the Graph Texture owning the embedded group is gone";
+        return "the Graph Texture owning the embedded group is gone";
+    }
+    std::string error;
+    nlohmann::json asset = write_texture_group_document(document, error);
+    if (!error.empty()) {
+        m_group_status = fmt::format("Save refused: {}", error);
+        return error;
+    }
+    // The nested groups and the owner's descriptors resolve in the owner's tables; the asset keeps only its own descriptors.
+    asset.erase("groups");
+    const Embedded_descriptor_table& owner_descriptors = owner->get_embedded_descriptors();
+    if (asset.contains("descriptors")) {
+        nlohmann::json own_descriptors = nlohmann::json::array();
+        for (const nlohmann::json& descriptor : asset["descriptors"]) {
+            const std::shared_ptr<const Embedded_descriptor> held = owner_descriptors.find(descriptor.value("name", std::string{}));
+            if (!held || (embedded_descriptor_json(*held) != descriptor)) {
+                own_descriptors.push_back(descriptor);
+            }
+        }
+        if (own_descriptors.empty()) {
+            asset.erase("descriptors");
+        } else {
+            asset["descriptors"] = std::move(own_descriptors);
+        }
+    }
+
+    const std::shared_ptr<const Embedded_group> before = document.embedded;
+    std::shared_ptr<const Embedded_group>       after;
+    error = make_embedded_group_entry(owner->get_embedded_groups(), asset, owner_descriptors, after);
+    if (error.empty() && (after == before)) {
+        m_reload_results.clear();
+        m_group_status = fmt::format("Saved embedded group '{}': unchanged", before->name);
+        return {};
+    }
+    Embedded_group_table                    table;
+    std::vector<Embedded_group_replacement> replacements;
+    if (error.empty()) {
+        error = replace_embedded_group(owner->get_embedded_groups(), before, after, owner_descriptors, table, replacements);
+    }
+    if (error.empty()) {
+        std::vector<std::string> type_names;
+        for (const std::shared_ptr<Texture_graph_node>& node : owner->nodes()) {
+            std::string type_name = node->get_factory_type_name();
+            for (const Embedded_group_replacement& replacement : replacements) {
+                if (replacement.before->name == type_name) {
+                    type_name = replacement.after->name;
+                }
+            }
+            type_names.push_back(std::move(type_name));
+        }
+        if (count_instantiated_nodes(type_names, table) > texture_graph_max_instantiated_nodes) {
+            error = fmt::format("the graph would instantiate more than {} nodes", texture_graph_max_instantiated_nodes);
+        }
+    }
+    if (!error.empty()) {
+        m_group_status = fmt::format("Save refused: {}", error);
+        log_graph_editor->warn("Texture group asset: save of embedded group '{}' refused: {}", before->name, error);
+        return error;
+    }
+    owner->set_embedded_groups(std::move(table));
+
+    // Only the owner's instances: an entry name is unique within one graph's table.
+    m_reload_results.clear();
+    for (const std::shared_ptr<Texture_graph_node>& node : owner->nodes()) {
+        Texture_group_node* group = dynamic_cast<Texture_group_node*>(node.get());
+        if ((group == nullptr) || !group->get_embedded_group()) {
+            continue;
+        }
+        for (const Embedded_group_replacement& replacement : replacements) {
+            if (group->get_embedded_group() == replacement.before) {
+                std::string reload_error = group->replace_embedded_group(replacement.after);
+                m_reload_results.push_back(
+                    Texture_group_reload_result{.graph = owner->get_name(), .node_id = group->get_id(), .error = std::move(reload_error)}
+                );
+                break;
+            }
+        }
+    }
+    document.embedded = after;
+    share_owner_tables(document, *owner);
+
+    std::size_t refused = 0;
+    for (const Texture_group_reload_result& result : m_reload_results) {
+        if (!result.error.empty()) {
+            ++refused;
+        }
+    }
+    m_group_status = fmt::format(
+        "Saved embedded group '{}' as '{}' into '{}'; {} group nodes reloaded, {} refused",
+        before->name, after->name, owner->get_name(), m_reload_results.size() - refused, refused
+    );
+    log_graph_editor->info("Texture group asset: {}", m_group_status);
+    return {};
+}
+
+auto Texture_graph_window::open_group_asset_of_node(const std::size_t node_id) -> std::string
+{
+    resolve_target();
+    const Texture_group_node* group = nullptr;
+    if (m_graph_texture) {
+        for (const std::shared_ptr<Texture_graph_node>& node : m_graph_texture->nodes()) {
+            if (node->get_id() == node_id) {
+                group = dynamic_cast<const Texture_group_node*>(node.get());
+                break;
+            }
+        }
+    }
+    if (group == nullptr) {
+        return fmt::format("node {} is no group node of the current graph", node_id);
+    }
+    if (const std::shared_ptr<const Embedded_group>& entry = group->get_embedded_group(); entry) {
+        // A nested group of an open embedded asset is an entry of the same owner.
+        std::shared_ptr<Graph_texture> owner = m_graph_texture;
+        if (m_group_document) {
+            if (!m_group_document->embedded) {
+                return fmt::format("group '{}' is embedded in the open group asset file; it is edited with that file", entry->name);
+            }
+            owner = m_group_document->owner.lock();
+        }
+        if (!owner) {
+            return "the Graph Texture owning the embedded group is gone";
+        }
+        return open_embedded_group_asset(owner, entry);
+    }
+    if (group->get_path().empty()) {
+        return fmt::format("group node {} has no asset", node_id);
+    }
+    return open_group_asset(group->get_path());
+}
+
+auto Texture_graph_window::open_embedded_group_asset(const std::shared_ptr<Graph_texture>& owner, const std::shared_ptr<const Embedded_group>& entry) -> std::string
+{
+    std::string error;
+    std::shared_ptr<Texture_group_document> document = open_embedded_texture_group_document(owner, entry, m_app_context, error);
+    if (!document) {
+        m_group_status = fmt::format("Open failed: {}", error);
+        log_graph_editor->warn("Texture group asset: open of embedded group '{}' failed: {}", entry->name, error);
+        return error;
+    }
+    m_group_document = std::move(document);
+    m_group_path_edit.clear();
+    m_reload_results.clear();
+    m_group_status = fmt::format("Opened embedded group '{}' of '{}'; Save writes it back into the graph", entry->name, owner->get_name());
+    resolve_target();
+    request_automatic_layout();
+    return {};
+}
+
+auto Texture_graph_window::get_group_document_owner() const -> std::shared_ptr<Graph_texture>
+{
+    return m_group_document ? m_group_document->owner.lock() : std::shared_ptr<Graph_texture>{};
 }
 
 void Texture_graph_window::reload_group_instances(Graph_texture& graph_texture, const nlohmann::json& root, const std::string& asset_key)
@@ -1672,10 +1843,17 @@ void Texture_graph_window::group_toolbar_imgui()
     ImGui::SetItemTooltip("Edit a new, empty group asset");
     if (m_group_document) {
         ImGui::SameLine();
-        if (ImGui::Button("Save")) {
-            static_cast<void>(save_group_asset(m_group_path_edit));
+        if (m_group_document->embedded) {
+            if (ImGui::Button("Save")) {
+                static_cast<void>(save_group_asset({}));
+            }
+            ImGui::SetItemTooltip("Write the asset back into its Graph Texture and reload the group nodes that use it");
+        } else {
+            if (ImGui::Button("Save")) {
+                static_cast<void>(save_group_asset(m_group_path_edit));
+            }
+            ImGui::SetItemTooltip("Write the asset to the path and reload the group nodes that use it");
         }
-        ImGui::SetItemTooltip("Write the asset to the path and reload the group nodes that use it");
         ImGui::SameLine();
         if (ImGui::Button("Save As...")) {
             show_group_file_dialog(Texture_group_file_action::save_as);
@@ -1916,10 +2094,10 @@ void Texture_graph_window::node_context_menu_extra_items(const std::size_t node_
     if (node == nullptr) {
         return;
     }
-    if (const Texture_group_node* group = dynamic_cast<const Texture_group_node*>(node); (group != nullptr) && !group->get_path().empty()) {
+    if (const Texture_group_node* group = dynamic_cast<const Texture_group_node*>(node); (group != nullptr) && (!group->get_path().empty() || group->get_embedded_group())) {
         ImGui::Separator();
         if (ImGui::MenuItem("Open Group Asset")) {
-            static_cast<void>(open_group_asset(group->get_path()));
+            static_cast<void>(open_group_asset_of_node(node_id)); // the status line reports the outcome
             return;
         }
     }

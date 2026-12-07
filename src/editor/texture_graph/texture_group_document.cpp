@@ -82,6 +82,12 @@ namespace {
     return {};
 }
 
+[[nodiscard]] auto read_label(const nlohmann::json& root) -> std::string
+{
+    const nlohmann::json::const_iterator label = root.find("label");
+    return ((label != root.end()) && label->is_string()) ? label->get<std::string>() : std::string{};
+}
+
 } // namespace
 
 auto make_texture_group_document(App_context&) -> std::shared_ptr<Texture_group_document>
@@ -100,7 +106,7 @@ auto open_texture_group_document(const std::string& path, App_context& context, 
     std::shared_ptr<Texture_group_document> document = std::make_shared<Texture_group_document>();
     document->graph = std::make_shared<Graph_texture>(std::filesystem::path{path}.filename().string());
     document->path  = path;
-    if (!read_texture_group_asset_graph(*document->graph, root, texture_group_asset_key(path), context)) {
+    if (!read_texture_group_asset_graph(*document->graph, root, texture_group_asset_key(path), context, nullptr)) {
         out_error = fmt::format("'{}' is not a valid texture graph (the log names the error)", path);
         return {};
     }
@@ -108,7 +114,53 @@ auto open_texture_group_document(const std::string& path, App_context& context, 
     if (!out_error.empty()) {
         return {};
     }
+    document->label = read_label(root);
     return document;
+}
+
+auto open_embedded_texture_group_document(
+    const std::shared_ptr<Graph_texture>&        owner,
+    const std::shared_ptr<const Embedded_group>& entry,
+    App_context&                                 context,
+    std::string&                                 out_error
+) -> std::shared_ptr<Texture_group_document>
+{
+    const nlohmann::json& root = entry->asset;
+    std::shared_ptr<Texture_group_document> document = std::make_shared<Texture_group_document>();
+    document->label    = read_label(root);
+    document->graph    = std::make_shared<Graph_texture>(document->label.empty() ? entry->name : document->label);
+    document->owner    = owner;
+    document->embedded = entry;
+    if (!read_texture_group_asset_graph(*document->graph, root, embedded_group_guard_key(*entry), context, entry.get())) {
+        out_error = fmt::format("embedded group '{}' is not a valid texture graph (the log names the error)", entry->name);
+        return {};
+    }
+    out_error = read_parameters(root.value("parameters", nlohmann::json::array()), document->graph->nodes(), document->parameters);
+    if (!out_error.empty()) {
+        return {};
+    }
+    share_owner_tables(*document, *owner);
+    return document;
+}
+
+void share_owner_tables(Texture_group_document& document, const Graph_texture& owner)
+{
+    std::string refusal;
+    Embedded_descriptor_table descriptors = document.graph->get_embedded_descriptors();
+    for (const std::shared_ptr<const Embedded_descriptor>& descriptor : owner.get_embedded_descriptors().get_entries()) {
+        if (!descriptors.find(descriptor->name)) {
+            static_cast<void>(descriptors.add(descriptor, refusal));
+        }
+    }
+    Embedded_group_table groups = document.graph->get_embedded_groups();
+    for (const std::shared_ptr<const Embedded_group>& group : owner.get_embedded_groups().get_entries()) {
+        const bool open_entry = document.embedded && (group->name == document.embedded->name);
+        if (!open_entry && !groups.find(group->name) && !descriptors.find(group->name)) {
+            static_cast<void>(groups.add(group, refusal));
+        }
+    }
+    document.graph->set_embedded_descriptors(std::move(descriptors));
+    document.graph->set_embedded_groups(std::move(groups));
 }
 
 auto find_texture_group_document_node(const Texture_group_document& document, const std::size_t node_id) -> std::shared_ptr<Texture_graph_node>
@@ -200,6 +252,9 @@ auto write_texture_group_document(Texture_group_document& document, std::string&
         parameters_json.push_back(std::move(entry));
     }
     root["parameters"] = std::move(parameters_json);
+    if (!document.label.empty()) {
+        root["label"] = document.label;
+    }
     return root;
 }
 

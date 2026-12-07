@@ -5164,6 +5164,11 @@ public:
                 }
             },
             [&removed](Texture_graph_window& window) {
+                // An open embedded group asset writes into its owner's table; it closes with the owner.
+                const std::shared_ptr<Graph_texture> owner = window.get_group_document_owner();
+                if (owner && removed.lookup.contains(owner.get())) {
+                    window.close_group_asset();
+                }
                 const std::shared_ptr<Graph_texture> target = window.get_target();
                 if (target && removed.lookup.contains(target.get())) {
                     window.set_target({});
@@ -5266,6 +5271,10 @@ public:
                     }
                 },
                 [closing_host](Texture_graph_window& window) {
+                    const std::shared_ptr<Graph_texture> owner = window.get_group_document_owner();
+                    if (owner && (owner->get_item_host() == closing_host)) {
+                        window.close_group_asset();
+                    }
                     const std::shared_ptr<Graph_texture> target = window.get_target();
                     if (target && (target->get_item_host() == closing_host)) {
                         window.set_target({});

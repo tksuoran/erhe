@@ -257,10 +257,15 @@ auto texture_group_asset_key(const std::string& path) -> std::string
     return error_code ? path : canonical.string();
 }
 
-auto read_texture_group_asset_graph(Graph_texture& graph_texture, const nlohmann::json& root, const std::string& asset_key, App_context& context) -> bool
+auto read_texture_group_asset_graph(Graph_texture& graph_texture, const nlohmann::json& root, const std::string& asset_key, App_context& context, const Embedded_group* embedded_asset) -> bool
 {
     const Loading_asset_scope scope{asset_key};
-    return read_graph_texture_graph(graph_texture, root, context);
+    return read_graph_texture_graph(graph_texture, root, context, embedded_asset);
+}
+
+auto embedded_group_guard_key(const Embedded_group& entry) -> std::string
+{
+    return fmt::format("embedded:{}@{}", entry.name, static_cast<const void*>(&entry));
 }
 
 auto read_texture_group_asset_file(const std::filesystem::path& path, nlohmann::json& out_root, std::string& out_error) -> bool
@@ -622,8 +627,7 @@ void Texture_group_node::load_path(const nlohmann::json& saved_interface)
 
 auto Texture_group_node::prepare_asset(const nlohmann::json& root, const std::string& asset_key, Texture_group_prepared_asset& out) const -> std::string
 {
-    // An embedded name is unique within its table only; the entry names the table's own asset.
-    const std::string guard_key = m_embedded ? fmt::format("{}@{}", asset_key, static_cast<const void*>(m_embedded.get())) : asset_key;
+    const std::string guard_key = m_embedded ? embedded_group_guard_key(*m_embedded) : asset_key;
     if (std::find(t_loading_assets.begin(), t_loading_assets.end(), guard_key) != t_loading_assets.end()) {
         return fmt::format("the group asset contains itself ({})", loading_chain(guard_key));
     }
@@ -921,6 +925,21 @@ auto Texture_group_node::reload_asset(const nlohmann::json& root, const std::str
     mark_dirty();
     set_committed_parameters(dump_parameters()); // the baseline of the next parameter undo
     return {};
+}
+
+auto Texture_group_node::replace_embedded_group(const std::shared_ptr<const Embedded_group>& entry) -> std::string
+{
+    // prepare_asset() resolves the nested entries and the guard key through m_embedded.
+    const std::shared_ptr<const Embedded_group> previous = m_embedded;
+    const std::string previous_type = get_factory_type_name();
+    m_embedded = entry;
+    set_factory_type_name(entry->name);
+    std::string error = reload_asset(entry->asset, fmt::format("embedded:{}", entry->name));
+    if (!error.empty()) {
+        m_embedded = previous;
+        set_factory_type_name(previous_type);
+    }
+    return error;
 }
 
 void Texture_group_node::set_parameter_value(Texture_group_parameter& parameter, const nlohmann::json& value)

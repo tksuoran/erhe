@@ -357,6 +357,116 @@ auto Embedded_group_table::get_entries() const -> const std::vector<std::shared_
     return m_entries;
 }
 
+auto make_embedded_group_entry(
+    const Embedded_group_table&            table,
+    const json&                            asset,
+    const Embedded_descriptor_table&       descriptors,
+    std::shared_ptr<const Embedded_group>& out_entry
+) -> std::string
+{
+    out_entry.reset();
+    const std::string name = make_embedded_group_name(asset);
+    Embedded_group_table scratch = table;
+    if (std::string refusal = scratch.read_json(json::array({json{{"name", name}, {"asset", asset}}}), descriptors); !refusal.empty()) {
+        return refusal;
+    }
+    out_entry = scratch.find(name);
+    return {};
+}
+
+namespace {
+
+class Entry_replacer
+{
+public:
+    Entry_replacer(const std::shared_ptr<const Embedded_group>& before, const std::shared_ptr<const Embedded_group>& after)
+    {
+        m_rebuilt[before.get()] = after;
+    }
+
+    // The entry itself when nothing it nests was replaced; depth is bounded by texture_group_max_depth.
+    [[nodiscard]] auto rebuild(const std::shared_ptr<const Embedded_group>& entry) -> std::shared_ptr<const Embedded_group>
+    {
+        const std::map<const Embedded_group*, std::shared_ptr<const Embedded_group>>::const_iterator known = m_rebuilt.find(entry.get());
+        if (known != m_rebuilt.end()) {
+            return known->second;
+        }
+        std::vector<std::shared_ptr<const Embedded_group>> groups;
+        json asset   = entry->asset;
+        bool changed = false;
+        for (const std::shared_ptr<const Embedded_group>& nested : entry->groups) {
+            std::shared_ptr<const Embedded_group> rebuilt = rebuild(nested);
+            if (rebuilt != nested) {
+                changed = true;
+                for (json& node : asset["nodes"]) {
+                    if (node.is_object() && node.contains("type") && (node["type"] == nested->name)) {
+                        node["type"] = rebuilt->name;
+                    }
+                }
+            }
+            groups.push_back(std::move(rebuilt));
+        }
+        std::shared_ptr<const Embedded_group> result = entry;
+        if (changed) {
+            std::string name = make_embedded_group_name(asset);
+            result = std::make_shared<const Embedded_group>(
+                Embedded_group{.name = std::move(name), .asset = std::move(asset), .groups = std::move(groups), .descriptors = entry->descriptors}
+            );
+        }
+        m_rebuilt[entry.get()] = result;
+        return result;
+    }
+
+    void collect(const Embedded_group_table& table, std::vector<Embedded_group_replacement>& out) const
+    {
+        for (const std::shared_ptr<const Embedded_group>& entry : table.get_entries()) {
+            const std::map<const Embedded_group*, std::shared_ptr<const Embedded_group>>::const_iterator i = m_rebuilt.find(entry.get());
+            if ((i != m_rebuilt.end()) && (i->second != entry)) {
+                out.push_back(Embedded_group_replacement{.before = entry, .after = i->second});
+            }
+        }
+    }
+
+private:
+    std::map<const Embedded_group*, std::shared_ptr<const Embedded_group>> m_rebuilt;
+};
+
+} // namespace
+
+auto replace_embedded_group(
+    const Embedded_group_table&                  table,
+    const std::shared_ptr<const Embedded_group>& before,
+    const std::shared_ptr<const Embedded_group>& after,
+    const Embedded_descriptor_table&             descriptors,
+    Embedded_group_table&                        out_table,
+    std::vector<Embedded_group_replacement>&     out_replacements
+) -> std::string
+{
+    out_table = Embedded_group_table{};
+    out_replacements.clear();
+    Entry_replacer replacer{before, after};
+    std::string refusal;
+    for (const std::shared_ptr<const Embedded_group>& entry : table.get_entries()) {
+        const std::shared_ptr<const Embedded_group> rebuilt = replacer.rebuild(entry);
+        if ((rebuilt != entry) && descriptors.find(rebuilt->name)) {
+            return fmt::format("embedded group '{}' would take the name of a descriptor of the graph", rebuilt->name);
+        }
+        if (!out_table.add(rebuilt, refusal)) {
+            return refusal;
+        }
+    }
+    // An entry no longer in the table (no live node used it at a paste) still gets its replacement.
+    if (!out_table.find(after->name) && !out_table.add(after, refusal)) {
+        return refusal;
+    }
+    replacer.collect(table, out_replacements);
+    const std::vector<std::shared_ptr<const Embedded_group>>& entries = table.get_entries();
+    if (std::find(entries.begin(), entries.end(), before) == entries.end()) {
+        out_replacements.push_back(Embedded_group_replacement{.before = before, .after = after});
+    }
+    return {};
+}
+
 auto read_embedded_tables(
     const json&                root,
     const Embedded_group*      embedded_asset,
