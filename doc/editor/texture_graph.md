@@ -1462,8 +1462,20 @@ their type, as a library group's nodes have the library name.
   graph holds, one name with two assets, an asset that is no version 1
   graph with a `nodes` array or that holds `groups`, an entry that contains
   itself directly or through other entries, nesting deeper than
-  `texture_group_max_depth` (8), over 20000 entries. An asset that is
+  `texture_group_max_depth` (8, checked before descending), over 20000
+  entries, a graph whose nodes and their groups' nodes at every nesting
+  level exceed `texture_graph_max_instantiated_nodes` (200000; counted
+  from the table by `count_instantiated_nodes()` before any subgraph is
+  built, also for a paste). An asset that is
   well formed but fails to load leaves its nodes failed, as in "Groups".
+  A USD node graph whose descriptor or group table is refused becomes no
+  asset, as the JSON load fails.
+- Writing the graph JSON, USD or the clipboard refuses two different
+  entries under one name (the save logs the graph and leaves it out; the
+  group asset document's `Save` reports it).
+- The nesting guard key of an embedded asset names its table's entry as
+  well as its name, so an equal name in another table (a path group's
+  file) is no false "contains itself".
 - The clipboard carries the entries of the copied group nodes and the
   descriptors those use; a paste with a different asset under a name a live
   node of the target uses, or with an entry named as a descriptor of the
@@ -1550,14 +1562,34 @@ state, and library groups arrive through
   groups") and one group node of it, innermost graphs first. The asset
   holds the inner nodes, converted as in the root, one `group_input` per
   `gen_inputs` port and one `group_output` per `gen_outputs` port (the
-  port's name and type, `order` the port index), the graph's `label`
-  (`Graph` when absent) and the remote's widgets as `parameters`: a
+  port's name, `order` the port index), the graph's `label`
+  (`Graph` when absent) and the widgets of its `gen_parameters` remote as
+  `parameters`. A pin takes the type of the value that crosses it, as
+  Material Maker converts nothing at a port: a `group_output` its inner
+  producer's, a `group_input` the type the instance links in (an unlinked
+  input the declared type), so a kept graph converts again for each set
+  of input types its instances link, and only the assets the graph uses
+  are written. A widget's value is the graph's parameter, else the
+  remote's, else the widget's `default` (`gen_remote.gd`). Other remotes
+  of a graph are internal: their `linked_control` and `config_control`
+  values are written to their targets in the asset, their named
+  parameters resolve `"$<name>"` as when flattened, and none is exposed.
+  A
   `named_parameter` is a linked parameter of `kind: float` with the
   widget's `default` and its `min` / `max` widened to take the default and
   the instance's value, targeting the inner parameters whose value is
   `"$<name>"` (a named parameter with no target is kept); a
   `linked_control` targets its `linked_widgets`; a `config_control` is a
-  configuration (labels in key order, `default` 0). A target holds the
+  configuration (labels in key order, `default` the remote's index, else
+  0). A `switch`'s `source` and a buffer's or iteration zone's `size`,
+  `f32`, `filter`, `mipmap` (and `iterations`, `shrink`) take
+  configuration values converted as the importer converts them (`size`
+  to pixels, `f32` to a format); as linked targets `size` takes the map
+  `pow2` and `f32` the map `f32_format`, after the targets without a map,
+  and a parameter whose targets all carry one states `kind` (`size` with
+  `min` 7 and `max` 11, or `bool`) with the remote's value as `default`;
+  `filter` is no linked target. A widget named `seed` is reported as an
+  approximate entry: the group node's seed is no parameter. A target holds the
   default, so instances of one graph share an asset; the group node holds
   the instance's values. A `"$<name>"` read through a type map value map is
   no target and keeps the instance's value, with a note. An inner group
@@ -1573,7 +1605,8 @@ state, and library groups arrive through
   when a portal of its own pairs with a portal outside it, when a port has
   a type a group pin lacks or a port list exceeds 16, when its widgets
   repeat a name or use `path`, `interface` or `arity`, or when its kept
-  groups would nest deeper than `texture_group_max_depth`. A link into a
+  groups would nest deeper than `texture_group_max_depth`, counting the
+  nesting the library groups among its nodes add at load. A link into a
   `gen_outputs` port beyond its first is ignored, as when flattened.
 - A group node of an embedded group shows its asset's `label` as its
   title.

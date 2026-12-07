@@ -1630,14 +1630,12 @@ void resolve_usd_node_graphs(
                 const std::string refusal = descriptors.is_discarded()
                     ? std::string{"the text is no JSON"}
                     : embedded.read_json(descriptors);
-                if (refusal.empty()) {
-                    graph_texture->set_embedded_descriptors(std::move(embedded));
-                } else {
-                    log_parsers->warn(
-                        "USD node graph '{}': the node descriptors it carries are not read ({}) - nodes of their types become no node",
-                        record.stage_path, refusal
-                    );
+                if (!refusal.empty()) {
+                    // As the graph JSON load: a refused table fails the graph.
+                    log_parsers->error("USD node graph '{}': its node descriptors are refused ({}) - it becomes no asset", record.stage_path, refusal);
+                    continue;
                 }
+                graph_texture->set_embedded_descriptors(std::move(embedded));
             }
             // The group assets resolve the names their nodes use in the descriptors read above.
             if (!record.groups.empty()) {
@@ -1646,14 +1644,11 @@ void resolve_usd_node_graphs(
                 const std::string refusal = groups.is_discarded()
                     ? std::string{"the text is no JSON"}
                     : embedded_groups.read_json(groups, graph_texture->get_embedded_descriptors());
-                if (refusal.empty()) {
-                    graph_texture->set_embedded_groups(std::move(embedded_groups));
-                } else {
-                    log_parsers->warn(
-                        "USD node graph '{}': the group assets it carries are not read ({}) - nodes of their types become no node",
-                        record.stage_path, refusal
-                    );
+                if (!refusal.empty()) {
+                    log_parsers->error("USD node graph '{}': its group assets are refused ({}) - it becomes no asset", record.stage_path, refusal);
+                    continue;
                 }
+                graph_texture->set_embedded_groups(std::move(embedded_groups));
             }
             rebuild_usd_graph_asset<Graph_texture, Texture_graph_node>(
                 context, graph_texture, record,
@@ -1938,11 +1933,16 @@ void collect_usd_node_graphs(
             Usd_tuple_form::color,
             &usd_texture_pin_type
         );
-        const nlohmann::json descriptors = write_embedded_descriptors_json(graph_texture->nodes());
+        std::string          refusal;
+        const nlohmann::json descriptors = write_embedded_descriptors_json(graph_texture->nodes(), refusal);
+        const nlohmann::json groups      = descriptors.is_null() ? nlohmann::json{} : write_embedded_groups_json(graph_texture->nodes(), refusal);
+        if (descriptors.is_null() || groups.is_null()) {
+            log_parsers->error("USD save: Graph Texture '{}' is not written: {}", graph_texture->get_name(), refusal);
+            continue;
+        }
         if (!descriptors.empty()) {
             record.descriptors = descriptors.dump();
         }
-        const nlohmann::json groups = write_embedded_groups_json(graph_texture->nodes());
         if (!groups.empty()) {
             record.groups = groups.dump();
         }

@@ -49,7 +49,11 @@ scale 0.2 x 0.84), but shows as two unrelated nodes.
   conversion nodes, inline shaders into the root's descriptor table). The
   `gen_inputs` ports become `group_input` nodes and the `gen_outputs` ports
   `group_output` nodes, one per port, with the port's name, its type and
-  `order` the port index. The `remote` widgets become the asset's
+  `order` the port index. Material Maker converts nothing at a port
+  (`gen_ios.gd`), so an interface pin takes the type of the value that
+  crosses it at import: a `group_output` the type of its inner producer, a
+  `group_input` the type of the instance's outer producer (an unlinked
+  input keeps the declared port type). The `remote` widgets become the asset's
   `parameters`:
   - `named_parameter` `<n>`: a linked parameter whose targets are the inner
     parameters whose value is `"$<n>"`, with `kind: float` and the widget's

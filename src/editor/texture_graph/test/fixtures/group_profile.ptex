@@ -9,7 +9,7 @@
 		  "parameters": { "radius": 0.08 },
 		  "nodes": [
 			{ "name": "gen_outputs", "type": "ios", "parameters": {}, "ports": [ { "name": "profile", "type": "sdf2d" } ] },
-			{ "name": "remote", "type": "remote", "parameters": { "radius": 0.08 },
+			{ "name": "gen_parameters", "type": "remote", "parameters": { "radius": 0.08 },
 			  "widgets": [ { "name": "radius", "label": "Radius", "type": "named_parameter", "default": 0.1, "min": 0.0, "max": 0.5 } ] },
 			{ "name": "circle", "type": "sdcircle", "node_position": { "x": 0, "y": 0 }, "parameters": { "r": "$radius", "cx": 0, "cy": 0 } }
 		  ],

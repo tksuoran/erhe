@@ -622,16 +622,18 @@ void Texture_group_node::load_path(const nlohmann::json& saved_interface)
 
 auto Texture_group_node::prepare_asset(const nlohmann::json& root, const std::string& asset_key, Texture_group_prepared_asset& out) const -> std::string
 {
-    if (std::find(t_loading_assets.begin(), t_loading_assets.end(), asset_key) != t_loading_assets.end()) {
-        return fmt::format("the group asset contains itself ({})", loading_chain(asset_key));
+    // An embedded name is unique within its table only; the entry names the table's own asset.
+    const std::string guard_key = m_embedded ? fmt::format("{}@{}", asset_key, static_cast<const void*>(m_embedded.get())) : asset_key;
+    if (std::find(t_loading_assets.begin(), t_loading_assets.end(), guard_key) != t_loading_assets.end()) {
+        return fmt::format("the group asset contains itself ({})", loading_chain(guard_key));
     }
     if (t_loading_assets.size() >= texture_group_max_depth) {
-        return fmt::format("group assets nest deeper than {} ({})", texture_group_max_depth, loading_chain(asset_key));
+        return fmt::format("group assets nest deeper than {} ({})", texture_group_max_depth, loading_chain(guard_key));
     }
 
     std::shared_ptr<Graph_texture> subgraph = std::make_shared<Graph_texture>(fmt::format("Group {}", asset_key));
     {
-        const Loading_asset_scope scope{asset_key};
+        const Loading_asset_scope scope{guard_key};
         if (!read_graph_texture_graph(*subgraph, root, m_context, m_embedded.get())) {
             return "the asset is not a valid texture graph (the log names the error)";
         }
@@ -1016,7 +1018,7 @@ void Texture_group_node::read_parameters(const nlohmann::json& in)
         const nlohmann::json& value = in[parameter.name];
         const std::string refusal = parameter_value_refusal(parameter, value);
         if (!refusal.empty()) {
-            log_graph_editor->warn("Texture group '{}': {}", m_path, refusal);
+            log_graph_editor->warn("Texture group '{}': {}", m_path.empty() ? m_asset_key : m_path, refusal);
             continue;
         }
         set_parameter_value(parameter, value);

@@ -134,6 +134,10 @@ public:
             chain += entry.name;
             return fmt::format("embedded group '{}' contains itself ({})", entry.name, chain);
         }
+        // Refused before descending, so the recursion stays within the nesting limit.
+        if (m_chain.size() >= texture_group_max_depth) {
+            return fmt::format("embedded group '{}' nests groups deeper than {}", m_chain.front(), texture_group_max_depth);
+        }
         entry.state = Visit_state::in_progress;
         m_chain.push_back(entry.name);
         Embedded_group group{.name = entry.name, .asset = *entry.asset, .groups = {}, .descriptors = {}};
@@ -288,6 +292,64 @@ auto Embedded_group_table::read_json(const json& groups, const Embedded_descript
         }
     }
     return {};
+}
+
+namespace {
+
+constexpr std::size_t c_count_cap = texture_graph_max_instantiated_nodes + 1;
+
+[[nodiscard]] auto saturating_add(const std::size_t lhs, const std::size_t rhs) -> std::size_t
+{
+    return std::min(c_count_cap, lhs + std::min(rhs, c_count_cap));
+}
+
+// The nodes one instance of an entry builds, its nested instances included.
+[[nodiscard]] auto entry_node_count(const Embedded_group& group, std::map<const Embedded_group*, std::size_t>& counts) -> std::size_t
+{
+    const std::map<const Embedded_group*, std::size_t>::const_iterator known = counts.find(&group);
+    if (known != counts.end()) {
+        return known->second;
+    }
+    std::size_t count = 0;
+    for (const json& node : group.asset.value("nodes", json::array())) {
+        count = saturating_add(count, 1);
+        const std::string type_name = (node.is_object() && node.contains("type") && node["type"].is_string()) ? node["type"].get<std::string>() : std::string{};
+        for (const std::shared_ptr<const Embedded_group>& nested : group.groups) {
+            if (nested->name == type_name) {
+                count = saturating_add(count, entry_node_count(*nested, counts)); // depth is bounded by texture_group_max_depth
+                break;
+            }
+        }
+    }
+    counts[&group] = count;
+    return count;
+}
+
+} // namespace
+
+auto count_instantiated_nodes(const std::vector<std::string>& type_names, const Embedded_group_table& groups) -> std::size_t
+{
+    std::map<const Embedded_group*, std::size_t> counts;
+    std::size_t count = 0;
+    for (const std::string& type_name : type_names) {
+        count = saturating_add(count, 1);
+        if (const std::shared_ptr<const Embedded_group> group = groups.find(type_name); group) {
+            count = saturating_add(count, entry_node_count(*group, counts));
+        }
+    }
+    return count;
+}
+
+auto node_type_names(const json& graph) -> std::vector<std::string>
+{
+    std::vector<std::string> names;
+    if (!graph.is_object() || !graph.contains("nodes") || !graph["nodes"].is_array()) {
+        return names;
+    }
+    for (const json& node : graph["nodes"]) {
+        names.push_back((node.is_object() && node.contains("type") && node["type"].is_string()) ? node["type"].get<std::string>() : std::string{});
+    }
+    return names;
 }
 
 auto Embedded_group_table::get_entries() const -> const std::vector<std::shared_ptr<const Embedded_group>>&

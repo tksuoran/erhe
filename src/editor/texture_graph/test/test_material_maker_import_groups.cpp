@@ -307,4 +307,193 @@ TEST(Material_maker_import_groups, hostile_input)
     EXPECT_NE(taken_table.read_json(taken, descriptors).find("name of a descriptor"), std::string::npos);
 }
 
+TEST(Material_maker_import_groups, pins_take_the_crossing_type)
+{
+    // Material Maker converts nothing at a port (gen_ios.gd): an rgba value through an 'f' port stays rgba.
+    const Material_maker_import_result result = import_fixture("group_parameters.ptex");
+    ASSERT_TRUE(result.error.empty()) << result.error;
+    const nlohmann::json& graph = result.texture_graph;
+    expect_loadable(graph, "group_parameters");
+    const std::string types = group_type_by_label(graph, "Types");
+    ASSERT_FALSE(types.empty());
+    const nlohmann::json& asset = group_asset(graph, types);
+    const std::vector<int> inputs  = nodes_of_type(asset, "group_input");
+    const std::vector<int> outputs = nodes_of_type(asset, "group_output");
+    ASSERT_EQ(inputs.size(), 2u);
+    ASSERT_EQ(outputs.size(), 1u);
+    EXPECT_EQ(parameters_of(asset, inputs[0]).at("type"), "rgba");  // colorize links rgba into the declared 'f'
+    EXPECT_EQ(parameters_of(asset, inputs[1]).at("type"), "rgb");   // unlinked: the declared type
+    EXPECT_EQ(parameters_of(asset, outputs[0]).at("type"), "rgba"); // the inner blend's type
+    EXPECT_EQ(count_type(asset, "rgba_to_fill") + count_type(asset, "fill_to_rgba"), 0);
+    // The asset written is the retyped one only.
+    EXPECT_EQ(result.report.group_asset_count, graph.at("groups").size());
+    EXPECT_EQ(result.report.group_count, 2u);
+}
+
+TEST(Material_maker_import_groups, chain_of_groups_passes_the_type_on)
+{
+    // Ten sibling groups, each an 'f' port passing its input on: colorize's rgba crosses every one. The file
+    // lists them downstream first, so node order alone would take ten passes.
+    nlohmann::json nodes = nlohmann::json::array({
+        {{"name", "perlin"}, {"type", "perlin"}, {"parameters", nlohmann::json::object()}},
+        {{"name", "colorize"}, {"type", "colorize"}, {"parameters", nlohmann::json::object()}}
+    });
+    nlohmann::json connections = nlohmann::json::array({{{"from", "perlin"}, {"from_port", 0}, {"to", "colorize"}, {"to_port", 0}}});
+    std::string previous = "colorize";
+    for (int i = 0; i < 10; ++i) {
+        const std::string name = fmt::format("G{}", i);
+        nodes.insert(nodes.begin() + 2, nlohmann::json{
+            {"name", name}, {"type", "graph"}, {"label", "Pass"}, {"parameters", nlohmann::json::object()},
+            {"nodes", {
+                {{"name", "gen_inputs"},  {"type", "ios"}, {"parameters", nlohmann::json::object()}, {"ports", {{{"name", "in"},  {"type", "f"}}}}},
+                {{"name", "gen_outputs"}, {"type", "ios"}, {"parameters", nlohmann::json::object()}, {"ports", {{{"name", "out"}, {"type", "f"}}}}}
+            }},
+            {"connections", {{{"from", "gen_inputs"}, {"from_port", 0}, {"to", "gen_outputs"}, {"to_port", 0}}}}
+        });
+        connections.push_back({{"from", previous}, {"from_port", 0}, {"to", name}, {"to_port", 0}});
+        previous = name;
+    }
+    const Material_maker_import_result result = import_json(nlohmann::json{{"nodes", nodes}, {"connections", connections}}.dump());
+    ASSERT_TRUE(result.error.empty()) << result.error;
+    const nlohmann::json& graph = result.texture_graph;
+    expect_loadable(graph, "chain");
+    EXPECT_EQ(result.report.group_count, 10u);
+    std::size_t instances = 0;
+    for (const nlohmann::json& node : graph.at("nodes")) {
+        const std::string type = node.at("type").get<std::string>();
+        if (!type.starts_with("mm_group_")) {
+            continue;
+        }
+        ++instances;
+        const Pins pins = pins_of_group_asset(group_asset(graph, type));
+        ASSERT_EQ(pins.inputs.size(), 1u);
+        ASSERT_EQ(pins.outputs.size(), 1u);
+        EXPECT_EQ(pins.inputs[0],  erhe::texgen::Value_type::rgba);
+        EXPECT_EQ(pins.outputs[0], erhe::texgen::Value_type::rgba);
+    }
+    EXPECT_EQ(instances, 10u);
+    EXPECT_EQ(graph.at("groups").size(), 1u); // every instance shares the rgba asset
+}
+
+TEST(Material_maker_import_groups, widget_values_and_internal_remotes)
+{
+    const Material_maker_import_result result = import_fixture("group_parameters.ptex");
+    ASSERT_TRUE(result.error.empty()) << result.error;
+    const nlohmann::json& graph = result.texture_graph;
+    const std::string types = group_type_by_label(graph, "Types");
+    const nlohmann::json& asset = group_asset(graph, types);
+    // gen_remote.gd _enter_tree(): the graph's value, else the remote's, else the widget's default.
+    const nlohmann::json& values = parameters_of(graph, nodes_of_type(graph, types).at(0));
+    EXPECT_FLOAT_EQ(values.at("a").get<float>(), 0.3f);
+    EXPECT_FLOAT_EQ(values.at("b").get<float>(), 0.6f);
+    // An internal remote is no interface; its linked value reaches its target.
+    EXPECT_EQ(find_parameter(asset, "k"), nullptr);
+    ASSERT_NE(find_parameter(asset, "a"), nullptr);
+    const std::vector<int> blends = nodes_of_type(asset, "blend");
+    ASSERT_EQ(blends.size(), 2u);
+    bool internal_applied = false;
+    for (const int blend : blends) {
+        internal_applied = internal_applied || (parameters_of(asset, blend).at("amount1") == 0.125f);
+    }
+    EXPECT_TRUE(internal_applied);
+}
+
+TEST(Material_maker_import_groups, config_and_linked_controls_on_switch_and_buffer)
+{
+    const Material_maker_import_result result = import_fixture("group_parameters.ptex");
+    ASSERT_TRUE(result.error.empty()) << result.error;
+    const nlohmann::json& graph = result.texture_graph;
+    const std::string switches = group_type_by_label(graph, "Switches");
+    ASSERT_FALSE(switches.empty());
+    const nlohmann::json& asset = group_asset(graph, switches);
+    const int switch_node = nodes_of_type(asset, "switch").at(0);
+    const int buffer_node = nodes_of_type(asset, "buffer").at(0);
+
+    const nlohmann::json* mode = find_parameter(asset, "mode");
+    ASSERT_NE(mode, nullptr);
+    EXPECT_EQ(mode->at("default"), 0); // the remote's value
+    const nlohmann::json& configurations = mode->at("configurations");
+    ASSERT_EQ(configurations.size(), 2u);
+    EXPECT_EQ(configurations[0].at("label"), "A");
+    EXPECT_EQ(configurations[0].at("values"), nlohmann::json::parse(fmt::format(
+        R"([{{"node": {0}, "parameter": "source", "value": 0}}, {{"node": {1}, "parameter": "size", "value": 256}}])", switch_node, buffer_node
+    )));
+    EXPECT_EQ(configurations[1].at("values"), nlohmann::json::parse(fmt::format(
+        R"([{{"node": {0}, "parameter": "source", "value": 1}}, {{"node": {1}, "parameter": "format", "value": "float32"}}])", switch_node, buffer_node
+    )));
+
+    const nlohmann::json* res = find_parameter(asset, "res");
+    ASSERT_NE(res, nullptr);
+    EXPECT_EQ(res->at("targets"), nlohmann::json::parse(fmt::format(R"([{{"node": {}, "parameter": "size", "map": "pow2"}}])", buffer_node)));
+    EXPECT_EQ(res->at("kind"), "size");
+    EXPECT_EQ(res->at("default"), 9);
+
+    const nlohmann::json& values = parameters_of(graph, nodes_of_type(graph, switches).at(0));
+    EXPECT_EQ(values.at("mode"), 1);
+    EXPECT_EQ(values.at("res"), 10);
+    expect_loadable(graph, "switches");
+}
+
+TEST(Material_maker_import_groups, library_nesting_counts)
+{
+    // mwf_output is a library group 3 deep: with 5 kept graphs around it the outermost would nest 9 deep.
+    nlohmann::json graph = {
+        {"name", "G5"}, {"type", "graph"}, {"parameters", nlohmann::json::object()},
+        {"nodes", {{{"name", "output"}, {"type", "mwf_output"}, {"parameters", nlohmann::json::object()}}}}
+    };
+    for (int i = 4; i >= 0; --i) {
+        graph = {{"name", fmt::format("G{}", i)}, {"type", "graph"}, {"parameters", nlohmann::json::object()}, {"nodes", {graph}}};
+    }
+    const Material_maker_import_result result = import_json(nlohmann::json{{"nodes", {graph}}}.dump());
+    ASSERT_TRUE(result.error.empty()) << result.error;
+    EXPECT_EQ(result.report.group_count, 5u);
+    EXPECT_TRUE(has_note_text(result.report, "G0", "deeper than 8"));
+    expect_loadable(result.texture_graph, "library nesting");
+}
+
+TEST(Embedded_group_limits, deep_chain_is_refused_without_recursing)
+{
+    nlohmann::json groups = nlohmann::json::array();
+    for (int i = 0; i < 20000; ++i) {
+        const nlohmann::json node  = {{"type", fmt::format("g{}", i + 1)}, {"parameters", nlohmann::json::object()}};
+        const nlohmann::json asset = {{"version", 1}, {"nodes", nlohmann::json::array({node})}};
+        groups.push_back({{"name", fmt::format("g{}", i)}, {"asset", asset}});
+    }
+    Embedded_descriptor_table descriptors;
+    Embedded_group_table      table;
+    const std::string refusal = table.read_json(groups, descriptors);
+    EXPECT_NE(refusal.find("deeper than 8"), std::string::npos) << refusal;
+}
+
+TEST(Embedded_group_limits, instantiated_node_budget)
+{
+    // Eight levels of 16 instances each instantiate 16^8 nodes from a small table.
+    nlohmann::json groups = nlohmann::json::array();
+    for (int i = 0; i < 8; ++i) {
+        nlohmann::json nodes = nlohmann::json::array();
+        for (int j = 0; j < 16; ++j) {
+            nodes.push_back({{"type", (i < 7) ? fmt::format("g{}", i + 1) : std::string{"perlin"}}, {"parameters", nlohmann::json::object()}});
+        }
+        groups.push_back({{"name", fmt::format("g{}", i)}, {"asset", {{"version", 1}, {"nodes", nodes}}}});
+    }
+    Embedded_descriptor_table descriptors;
+    Embedded_group_table      table;
+    ASSERT_TRUE(table.read_json(groups, descriptors).empty());
+    EXPECT_GT(count_instantiated_nodes({"g0"}, table), texture_graph_max_instantiated_nodes);
+    EXPECT_EQ(count_instantiated_nodes({"g6", "perlin"}, table), 1u + 16u + (16u * 16u) + 1u);
+}
+
+TEST(Embedded_group_limits, one_name_two_assets_is_refused)
+{
+    const Material_maker_import_result result = import_fixture("ellipse.ptex");
+    Embedded_descriptor_table descriptors;
+    Embedded_group_table      table;
+    ASSERT_TRUE(table.read_json(result.texture_graph.at("groups"), descriptors).empty());
+    Embedded_group other = *table.get_entries().front();
+    other.asset["label"] = "Other";
+    std::string refusal;
+    EXPECT_FALSE(table.add(std::make_shared<const Embedded_group>(std::move(other)), refusal));
+    EXPECT_NE(refusal.find("differs"), std::string::npos);
+}
+
 } // namespace editor

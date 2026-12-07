@@ -16,10 +16,12 @@ class Graph_texture;
 class Texture_graph_node;
 
 // The graph JSON "descriptors" array: the embedded descriptors the nodes and their embedded groups use, each once.
-[[nodiscard]] auto write_embedded_descriptors_json(const std::vector<std::shared_ptr<Texture_graph_node>>& nodes) -> nlohmann::json;
+// Null with out_refusal when two of them differ under one name.
+[[nodiscard]] auto write_embedded_descriptors_json(const std::vector<std::shared_ptr<Texture_graph_node>>& nodes, std::string& out_refusal) -> nlohmann::json;
 
 // The graph JSON "groups" array: the embedded groups the nodes use and the groups those nest, each once.
-[[nodiscard]] auto write_embedded_groups_json(const std::vector<std::shared_ptr<Texture_graph_node>>& nodes) -> nlohmann::json;
+// Null with out_refusal when two of them differ under one name.
+[[nodiscard]] auto write_embedded_groups_json(const std::vector<std::shared_ptr<Texture_graph_node>>& nodes, std::string& out_refusal) -> nlohmann::json;
 
 enum class Unused_embedded_descriptors : unsigned int
 {
@@ -50,14 +52,15 @@ enum class Unused_embedded_descriptors : unsigned int
 // positions are not included (they live in the editor window's ax::NodeEditor
 // context, not the asset); a scene-loaded graph lays its nodes out on the spawn
 // grid when first opened. Used by scene serialization to persist a Graph_texture.
-[[nodiscard]] auto write_graph_texture_graph(Graph_texture& graph_texture) -> nlohmann::json;
+// Null with out_refusal when two embedded entries differ under one name.
+[[nodiscard]] auto write_graph_texture_graph(Graph_texture& graph_texture, std::string& out_refusal) -> nlohmann::json;
 
 // Rebuild graph_texture's node graph from JSON produced by
-// write_graph_texture_graph (or the editor's file format). Clears any existing
-// content first; the graph's embedded descriptors and groups become those of the JSON. The asset of an
+// write_graph_texture_graph (or the editor's file format), replacing its
+// content; the graph's embedded descriptors and groups become those of the JSON. The asset of an
 // embedded group (embedded_asset) resolves its nodes in the entries the group names. Validates version, node types, pin slots and keys; a bad link
-// is refused by the acyclic graph rather than accepted. Returns false (leaving
-// the graph empty) on a structural error. Not undoable - for scene load only.
+// is refused by the acyclic graph rather than accepted. Returns false, leaving
+// the graph as it was, on a structural error or a refused table. Not undoable - for scene load only.
 auto read_graph_texture_graph(
     Graph_texture&        graph_texture,
     const nlohmann::json& root,

@@ -49,33 +49,35 @@ void collect_node_descriptors(const std::vector<std::shared_ptr<Texture_graph_no
 
 } // namespace
 
-auto write_embedded_descriptors_json(const std::vector<std::shared_ptr<Texture_graph_node>>& nodes) -> nlohmann::json
+auto write_embedded_descriptors_json(const std::vector<std::shared_ptr<Texture_graph_node>>& nodes, std::string& out_refusal) -> nlohmann::json
 {
     std::vector<std::shared_ptr<const Embedded_descriptor>> used;
     collect_node_descriptors(nodes, used);
-    nlohmann::json descriptors = nlohmann::json::array();
-    std::vector<std::string_view> written;
+    Embedded_descriptor_table table;
     for (const std::shared_ptr<const Embedded_descriptor>& embedded : used) {
-        if (std::find(written.begin(), written.end(), embedded->name) != written.end()) {
-            continue;
+        if (!table.add(embedded, out_refusal)) {
+            return nlohmann::json{};
         }
-        written.push_back(embedded->name);
+    }
+    nlohmann::json descriptors = nlohmann::json::array();
+    for (const std::shared_ptr<const Embedded_descriptor>& embedded : table.get_entries()) {
         descriptors.push_back(embedded_descriptor_json(*embedded));
     }
     return descriptors;
 }
 
-auto write_embedded_groups_json(const std::vector<std::shared_ptr<Texture_graph_node>>& nodes) -> nlohmann::json
+auto write_embedded_groups_json(const std::vector<std::shared_ptr<Texture_graph_node>>& nodes, std::string& out_refusal) -> nlohmann::json
 {
     std::vector<std::shared_ptr<const Embedded_group>> used;
     collect_node_groups(nodes, used);
-    nlohmann::json groups = nlohmann::json::array();
-    std::vector<std::string_view> written;
+    Embedded_group_table table;
     for (const std::shared_ptr<const Embedded_group>& group : used) {
-        if (std::find(written.begin(), written.end(), group->name) != written.end()) {
-            continue;
+        if (!table.add(group, out_refusal)) {
+            return nlohmann::json{};
         }
-        written.push_back(group->name);
+    }
+    nlohmann::json groups = nlohmann::json::array();
+    for (const std::shared_ptr<const Embedded_group>& group : table.get_entries()) {
         groups.push_back(embedded_group_json(*group));
     }
     return groups;
@@ -131,17 +133,23 @@ auto make_live_embedded_groups(
     return true;
 }
 
-auto write_graph_texture_graph(Graph_texture& graph_texture) -> nlohmann::json
+auto write_graph_texture_graph(Graph_texture& graph_texture, std::string& out_refusal) -> nlohmann::json
 {
     nlohmann::json root = write_graph_asset_json<Texture_graph_node>(graph_texture.nodes(), graph_texture.graph());
     if (!graph_texture.get_attribution().is_empty()) {
         root["attribution"] = graph_texture.get_attribution().to_json();
     }
-    nlohmann::json descriptors = write_embedded_descriptors_json(graph_texture.nodes());
+    nlohmann::json descriptors = write_embedded_descriptors_json(graph_texture.nodes(), out_refusal);
+    if (descriptors.is_null()) {
+        return nlohmann::json{};
+    }
     if (!descriptors.empty()) {
         root["descriptors"] = std::move(descriptors);
     }
-    nlohmann::json groups = write_embedded_groups_json(graph_texture.nodes());
+    nlohmann::json groups = write_embedded_groups_json(graph_texture.nodes(), out_refusal);
+    if (groups.is_null()) {
+        return nlohmann::json{};
+    }
     if (!groups.empty()) {
         root["groups"] = std::move(groups);
     }
@@ -159,6 +167,10 @@ auto read_graph_texture_graph(
     Embedded_group_table      groups;
     if (const std::string refusal = read_embedded_tables(root, embedded_asset, embedded, groups); !refusal.empty()) {
         log_graph_editor->warn("Graph texture load: {}", refusal);
+        return false;
+    }
+    if (const std::size_t count = count_instantiated_nodes(node_type_names(root), groups); count > texture_graph_max_instantiated_nodes) {
+        log_graph_editor->warn("Graph texture load: its groups instantiate more than {} nodes", texture_graph_max_instantiated_nodes);
         return false;
     }
     const bool loaded = read_graph_asset_json<Graph_texture, Texture_graph, Texture_graph_node>(

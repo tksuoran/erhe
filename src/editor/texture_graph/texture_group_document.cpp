@@ -144,7 +144,12 @@ auto write_texture_group_document(Texture_group_document& document, std::string&
         return false;
     };
 
-    nlohmann::json root = write_graph_texture_graph(*document.graph);
+    std::string    refusal;
+    nlohmann::json root = write_graph_texture_graph(*document.graph, refusal);
+    if (root.is_null()) {
+        out_error = refusal;
+        return {};
+    }
     nlohmann::json parameters_json = nlohmann::json::array();
     for (const Texture_group_document_parameter& parameter : document.parameters) {
         nlohmann::json entry = nlohmann::json::object();

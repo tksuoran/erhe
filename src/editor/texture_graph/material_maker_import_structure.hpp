@@ -43,6 +43,7 @@ public:
     std::string                        malformed; // non-empty: the importer leaves the node out as malformed with this detail
     Material_maker_flat_role           role{Material_maker_flat_role::node};
     std::string                        group_type;       // role group
+    const nlohmann::json*              group_json{nullptr}; // role group: the inline graph, in the flattened root
     std::map<std::string, std::string> group_references; // parameter key -> the converted graph's named parameter its "$name" reads
 };
 
@@ -90,6 +91,10 @@ public:
     Material_maker_import_report&         report,
     const Material_maker_flatten_options& options
 ) -> Material_maker_flat_graph;
+
+// The values of a graph's gen_parameters widgets (gen_remote.gd _enter_tree()): the graph's parameter, else the
+// remote's, else the widget's default; only widgets with a value appear.
+[[nodiscard]] auto material_maker_widget_values(const nlohmann::json& graph) -> nlohmann::json;
 
 // The flat node name of a port of the kept graph being converted.
 [[nodiscard]] auto material_maker_port_node_name(const std::string& prefix, Material_maker_flat_role role, std::size_t port) -> std::string;

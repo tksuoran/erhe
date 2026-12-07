@@ -757,10 +757,16 @@ void add_gltf_editor_state(
     // (no string-in-string escaping, unlike scene.json).
     if (content_library && texture_graphs) {
         for (const std::shared_ptr<Graph_texture>& graph_texture : content_library->get_all<Graph_texture>()) {
+            std::string    refusal;
+            nlohmann::json graph = write_graph_texture_graph(*graph_texture, refusal);
+            if (graph.is_null()) {
+                log_parsers->error("glTF export: Graph Texture '{}' is not written: {}", graph_texture->get_name(), refusal);
+                continue;
+            }
             data->graph_textures.push_back(
                 nlohmann::json{
                     {"name",  graph_texture->get_name()},
-                    {"graph", write_graph_texture_graph(*graph_texture)},
+                    {"graph", std::move(graph)},
                 }
             );
         }

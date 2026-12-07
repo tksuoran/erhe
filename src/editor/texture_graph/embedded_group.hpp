@@ -17,6 +17,9 @@ inline constexpr std::size_t texture_group_max_depth = 8;
 
 inline constexpr std::size_t embedded_group_max_count = 20000;
 
+// Nodes one graph may instantiate, its groups' nodes at every nesting level included; a larger load or paste is refused.
+inline constexpr std::size_t texture_graph_max_instantiated_nodes = 200000;
+
 // A group asset owned by one Graph Texture (doc/editor/texture_graph.md "Embedded groups").
 class Embedded_group
 {
@@ -55,6 +58,13 @@ public:
 private:
     std::vector<std::shared_ptr<const Embedded_group>> m_entries;
 };
+
+// One node per type name plus the nodes each embedded group of that name instantiates at every nesting level,
+// counted from the table without building a subgraph; saturates above texture_graph_max_instantiated_nodes.
+[[nodiscard]] auto count_instantiated_nodes(const std::vector<std::string>& type_names, const Embedded_group_table& groups) -> std::size_t;
+
+// The type names of a graph JSON's "nodes".
+[[nodiscard]] auto node_type_names(const nlohmann::json& graph) -> std::vector<std::string>;
 
 // The descriptor and group tables a graph JSON's nodes resolve in: its "descriptors" and "groups";
 // for the asset of an embedded group, its own "descriptors" and the entries the group names.

@@ -246,10 +246,12 @@ private:
                     nlohmann::json shell = node;
                     shell.erase("nodes");
                     shell.erase("connections");
+                    shell["parameters"] = material_maker_widget_values(node);
                     Material_maker_flat_node flat_node{.name = full_name, .json = {}};
                     flat_node.json       = flat_json(level_index, shell, full_name, flat_node.group_references);
                     flat_node.role       = Material_maker_flat_role::group;
                     flat_node.group_type = kept->second;
+                    flat_node.group_json = &node;
                     m_result.nodes.push_back(std::move(flat_node));
                     continue;
                 }
@@ -313,10 +315,9 @@ private:
                 .depth  = (parent == 0) ? std::size_t{1} : ((*m_survey)[parent - 1].depth + 1),
                 .seed   = m_levels.back().seed
             };
-            if (graph.contains("parameters") && graph["parameters"].is_object()) {
-                for (const auto& [key, value] : graph["parameters"].items()) {
-                    record.parameters[key] = resolve_named(parent, value, nullptr);
-                }
+            const nlohmann::json values = material_maker_widget_values(graph);
+            for (const auto& [key, value] : values.items()) {
+                record.parameters[key] = resolve_named(parent, value, nullptr);
             }
             m_survey->push_back(std::move(record)); // level i is survey entry i - 1
         }
@@ -626,6 +627,33 @@ auto survey_material_maker_inline_graphs(const nlohmann::json& root, Material_ma
     Flattener flattener{scratch, options, &survey};
     out_flat = flattener.run(root);
     return survey;
+}
+
+auto material_maker_widget_values(const nlohmann::json& graph) -> nlohmann::json
+{
+    nlohmann::json values = (graph.contains("parameters") && graph["parameters"].is_object()) ? graph["parameters"] : nlohmann::json::object();
+    if (!graph.contains("nodes") || !graph["nodes"].is_array()) {
+        return values;
+    }
+    for (const nlohmann::json& node : graph["nodes"]) {
+        if (!node.is_object() || (material_maker_string(node, "name", "") != "gen_parameters") || !node.contains("widgets") || !node["widgets"].is_array()) {
+            continue;
+        }
+        const nlohmann::json remote = node.value("parameters", nlohmann::json::object());
+        for (const nlohmann::json& widget : node["widgets"]) {
+            const std::string name = material_maker_string(widget, "name", "");
+            if (name.empty() || values.contains(name)) {
+                continue;
+            }
+            if (remote.is_object() && remote.contains(name)) {
+                values[name] = remote[name];
+            } else if (widget.is_object() && widget.contains("default")) {
+                values[name] = widget["default"];
+            }
+        }
+        break;
+    }
+    return values;
 }
 
 auto material_maker_port_node_name(const std::string& prefix, const Material_maker_flat_role role, const std::size_t port) -> std::string

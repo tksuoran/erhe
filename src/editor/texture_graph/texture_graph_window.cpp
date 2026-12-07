@@ -584,11 +584,16 @@ void Texture_graph_window::write_clipboard_extras(nlohmann::json& root, const st
             texture_nodes.push_back(std::move(texture_node));
         }
     }
-    nlohmann::json descriptors = write_embedded_descriptors_json(texture_nodes);
+    std::string    refusal;
+    nlohmann::json descriptors = write_embedded_descriptors_json(texture_nodes, refusal);
+    nlohmann::json groups      = descriptors.is_null() ? nlohmann::json{} : write_embedded_groups_json(texture_nodes, refusal);
+    if (descriptors.is_null() || groups.is_null()) {
+        log_graph_editor->error("Texture graph copy: {}; the copy carries no embedded entries, so a paste refuses their nodes", refusal);
+        return;
+    }
     if (!descriptors.empty()) {
         root["descriptors"] = std::move(descriptors);
     }
-    nlohmann::json groups = write_embedded_groups_json(texture_nodes);
     if (!groups.empty()) {
         root["groups"] = std::move(groups);
     }
@@ -665,6 +670,14 @@ auto Texture_graph_window::paste_nodes(const nlohmann::json& clipboard, const Im
             return {};
         }
         groups = std::move(pasted_groups);
+    }
+    std::vector<std::string> type_names = node_type_names(clipboard);
+    for (const std::shared_ptr<Texture_graph_node>& node : graph_texture->nodes()) {
+        type_names.push_back(node->get_factory_type_name());
+    }
+    if (count_instantiated_nodes(type_names, groups) > texture_graph_max_instantiated_nodes) {
+        log_graph_editor->warn("Texture graph paste: the graph would instantiate more than {} nodes; nothing was pasted", texture_graph_max_instantiated_nodes);
+        return {};
     }
     const std::vector<std::size_t> pasted = paste_graph_nodes<Texture_graph_op_traits>(
         *this, m_app_context, graph_texture, clipboard, position,

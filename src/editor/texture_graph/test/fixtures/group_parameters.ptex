@@ -1,0 +1,64 @@
+{
+	"name": "group_parameters",
+	"type": "graph",
+	"node_position": { "x": 0, "y": 0 },
+	"seed_int": 0,
+	"parameters": {},
+	"nodes": [
+		{ "name": "perlin", "type": "perlin", "node_position": { "x": -900, "y": 0 }, "seed_int": 0, "parameters": {} },
+		{ "name": "colorize", "type": "colorize", "node_position": { "x": -700, "y": 0 }, "parameters": {} },
+		{ "name": "Types", "type": "graph", "label": "Types", "node_position": { "x": -400, "y": 0 }, "seed_int": 0,
+		  "parameters": {},
+		  "nodes": [
+			{ "name": "gen_inputs", "type": "ios", "parameters": {}, "ports": [ { "name": "in", "type": "f" }, { "name": "unlinked", "type": "rgb" } ] },
+			{ "name": "gen_outputs", "type": "ios", "parameters": {}, "ports": [ { "name": "out", "type": "f" } ] },
+			{ "name": "gen_parameters", "type": "remote", "parameters": { "a": 0.3 },
+			  "widgets": [
+				{ "name": "a", "label": "A", "type": "named_parameter", "default": 0.5, "min": 0.0, "max": 1.0 },
+				{ "name": "b", "label": "B", "type": "named_parameter", "default": 0.6, "min": 0.0, "max": 1.0 }
+			  ] },
+			{ "name": "internal", "type": "remote", "parameters": { "k": 0.125 },
+			  "widgets": [ { "name": "k", "label": "K", "type": "linked_control", "linked_widgets": [ { "node": "blend_k", "widget": "amount1" } ] } ] },
+			{ "name": "blend", "type": "blend2", "node_position": { "x": 10, "y": 60 }, "parameters": { "amount1": "$a" } },
+			{ "name": "blend_k", "type": "blend2", "node_position": { "x": 10, "y": 160 }, "parameters": { "amount1": 0.9 } }
+		  ],
+		  "connections": [
+			{ "from": "gen_inputs", "from_port": 0, "to": "blend", "to_port": 0 },
+			{ "from": "gen_inputs", "from_port": 1, "to": "blend", "to_port": 1 },
+			{ "from": "blend", "from_port": 0, "to": "blend_k", "to_port": 0 },
+			{ "from": "blend_k", "from_port": 0, "to": "gen_outputs", "to_port": 0 }
+		  ] },
+		{ "name": "Switches", "type": "graph", "label": "Switches", "node_position": { "x": -400, "y": 400 }, "seed_int": 0,
+		  "parameters": { "mode": 1, "res": 10 },
+		  "nodes": [
+			{ "name": "gen_outputs", "type": "ios", "parameters": {}, "ports": [ { "name": "out", "type": "rgba" } ] },
+			{ "name": "gen_parameters", "type": "remote", "parameters": { "mode": 0, "res": 9 },
+			  "widgets": [
+				{ "name": "mode", "label": "Mode", "type": "config_control",
+				  "linked_widgets": [ { "node": "switch", "widget": "source" }, { "node": "buffer", "widget": "size" } ],
+				  "configurations": {
+					"A": [ { "node": "switch", "widget": "source", "value": 0 }, { "node": "buffer", "widget": "size", "value": 8 } ],
+					"B": [ { "node": "switch", "widget": "source", "value": 1 }, { "node": "buffer", "widget": "f32", "value": true } ]
+				  } },
+				{ "name": "res", "label": "Resolution", "type": "linked_control", "linked_widgets": [ { "node": "buffer", "widget": "size" } ] }
+			  ] },
+			{ "name": "colorize", "type": "colorize", "node_position": { "x": 0, "y": 0 }, "parameters": {} },
+			{ "name": "colorize_2", "type": "colorize", "node_position": { "x": 0, "y": 100 }, "parameters": {} },
+			{ "name": "switch", "type": "switch", "node_position": { "x": 100, "y": 0 }, "parameters": { "outputs": 1, "choices": 2, "source": 0 } },
+			{ "name": "buffer", "type": "buffer", "version": 2, "node_position": { "x": 200, "y": 0 }, "parameters": { "size": 9 } }
+		  ],
+		  "connections": [
+			{ "from": "colorize", "from_port": 0, "to": "switch", "to_port": 0 },
+			{ "from": "colorize_2", "from_port": 0, "to": "switch", "to_port": 1 },
+			{ "from": "switch", "from_port": 0, "to": "buffer", "to_port": 0 },
+			{ "from": "buffer", "from_port": 0, "to": "gen_outputs", "to_port": 0 }
+		  ] },
+		{ "name": "Material", "type": "material", "node_position": { "x": 400, "y": 0 }, "parameters": {} }
+	],
+	"connections": [
+		{ "from": "perlin", "from_port": 0, "to": "colorize", "to_port": 0 },
+		{ "from": "colorize", "from_port": 0, "to": "Types", "to_port": 0 },
+		{ "from": "Types", "from_port": 0, "to": "Material", "to_port": 0 },
+		{ "from": "Switches", "from_port": 0, "to": "Material", "to_port": 3 }
+	]
+}
