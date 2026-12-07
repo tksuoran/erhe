@@ -568,6 +568,8 @@ gaps" states), `sdf_function_verify.py`, `material_maker_import_verify.py`,
 
 ## Later
 
+- `.ptex` files in the Asset Browser (the row, its tooltip, import with a
+  Material, drag onto a mesh): `doc/plans/material_maker_asset_browser.md`.
 - Generic `sdf3d_translate`, `sdf3d_rotate`, `sdf3d_scale`,
   `sdf3d_scale_xyz` at arity above 1 (one node per port, as
   `sdf3d_color_v`) and `sdf3d_boolean_v` above arity 1 (a chain) in the

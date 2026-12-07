@@ -503,6 +503,7 @@ flowchart TD
 - [plans/metal_backend.md](plans/metal_backend.md) (in progress): Metal backend: parity work
 - [plans/mcp_image_resolution.md](plans/mcp_image_resolution.md) (proposed): MCP image tools: requested resolution
 - [plans/mesh_component_selection.md](plans/mesh_component_selection.md) (proposed): Mesh component selection: outstanding work
+- [plans/material_maker_asset_browser.md](plans/material_maker_asset_browser.md) (proposed): Material Maker `.ptex` files in the Asset Browser: the row and its tooltip, import as a Graph Texture with a bound Material, drag onto a mesh; open decisions, units with coder models, review checkpoints
 - [plans/material_maker_import.md](plans/material_maker_import.md) (in progress): Material Maker material import: the missing 2D nodes and the maps of older node versions, `.ptex` file import into a Graph Texture (type map, flattening, inline shader nodes), the SDF bridge (a geometry graph function rendered by a texture graph node) for the 3D SDF nodes; measured node coverage, units, review checkpoints, open decisions; the site import deferred
 - [plans/memory_budget.md](plans/memory_budget.md) (in progress): Texture / mesh memory budget for scene loads: Sponza memory analysis, oversize staging fix, dedicated large textures, load-time BC7 / ASTC encoding and downscaling to fit
 - [plans/mesh_memory.md](plans/mesh_memory.md) (proposed): Mesh memory and primitive shapes: outstanding work

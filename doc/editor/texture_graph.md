@@ -1758,6 +1758,9 @@ erhe node except those "Scope" leaves out and these:
   converter writes the inner seeds and a group node has no seed.
 - Import of Material Maker graphs (`.ptex`) in the editor, from a file and
   from materialmaker.org: `doc/plans/material_maker_import.md`.
+- `.ptex` files as rows of the Asset Browser, imported with a Material
+  from the context menu or by a drag:
+  `doc/plans/material_maker_asset_browser.md`.
 - Edit cost: a drag upstream of an iteration zone restarts its run each
   frame, so a zone beyond the per-frame texel budget shows its last
   completed result until the drag stops (a zone within the budget still
