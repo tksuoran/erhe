@@ -136,8 +136,12 @@ reads each bake back to host pixels (`Texture_renderer::read_level_0()`, a
 self-contained submit and wait), so it runs where the frames that recorded
 the bakes were submitted: the MCP dispatch, which precedes the frame's bakes,
 and an `Imgui_windows::queue()` entry, which runs at the start of the next
-frame (the load request and the menu command queue one). A graph with a bake
-pending (`Graph_texture::has_pending_bake()`) is not compressed: the command
+frame (the load request and the menu command queue one). Before the readback
+it joins the render phase in flight (`App_context::join_render_phase`), as
+the texture graph exports do. A graph with a bake
+pending (`Graph_texture::has_pending_bake()`: an evaluation, an output
+node's render or its program, or an iteration run in progress) is not
+compressed: the command
 reports "bake pending". The pixels go to
 `erhe::graphics::Block_compressor` as host pixels, never as a texture source:
 the bake is UNORM while the color slots compress to sRGB, and the two channel

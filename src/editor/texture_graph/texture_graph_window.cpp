@@ -839,6 +839,11 @@ void Texture_graph_window::compress_graph_texture(Graph_texture& graph_texture, 
     }
     report.family = family.value();
 
+    // The bakes rendered in a frame whose render phase may still be in flight (frame pipelining).
+    if (m_app_context.join_render_phase) {
+        m_app_context.join_render_phase();
+    }
+
     Bake_compressor compressor{*renderer, *block_compressor, family.value(), report};
     for (const std::shared_ptr<Texture_graph_node>& node : graph_texture.nodes()) {
         if (Texture_output_node* output = dynamic_cast<Texture_output_node*>(node.get()); output != nullptr) {

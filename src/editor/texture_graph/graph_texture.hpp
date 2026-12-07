@@ -68,7 +68,7 @@ public:
     [[nodiscard]] auto take_users_changed() -> bool;
     // The Output nodes go back to their uncompressed bakes; main thread.
     void drop_output_compression();
-    // An evaluation or an output node's bake waits for Texture_graph_window::update().
+    // An evaluation, an output node's bake or its program, or an iteration run waits for Texture_graph_window::update().
     [[nodiscard]] auto has_pending_bake() const -> bool;
 
     // The output node calls this when the texture get_referenced_texture()
