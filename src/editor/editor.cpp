@@ -5839,6 +5839,49 @@ public:
         log_startup->info("commands.json: startup script complete");
     }
 
+    // OpenXR drives its own pacing (the desktop window is only a mirror), so
+    // it is never throttled, not even by the MCP override.
+    [[nodiscard]] auto classify_frame_activity() const -> Frame_activity
+    {
+        if (m_app_context.OpenXR) {
+            return Frame_activity::active;
+        }
+        if (m_app_context.frame_activity_override_enabled) {
+            return m_app_context.frame_activity_override;
+        }
+        if (m_window->is_session_locked()) {
+            // Session locked: presents cannot reach the display at all.
+            // Pause presentation deliberately instead of waiting for the
+            // swapchain to react to errors (with present timing active the
+            // per-swapchain timing queue stops draining and
+            // vkQueuePresentKHR is eventually rejected with
+            // VK_ERROR_PRESENT_TIMING_QUEUE_FULL_EXT; observed live on a
+            // locked session). Resumes by itself on unlock - the state is
+            // polled, so no unlock event needs to arrive.
+            return Frame_activity::hidden;
+        }
+        if (m_window->is_fullscreen() && !m_window->is_focused()) {
+            // Fullscreen without input focus (alt-tabbed away): hidden
+            // REGARDLESS of power_save. An exclusive-fullscreen swapchain
+            // cannot reach the display in this state; presenting into it
+            // stops draining present-timing feedback until the timing queue
+            // fills and vkQueuePresentKHR dies with
+            // VK_ERROR_PRESENT_TIMING_QUEUE_FULL_EXT (observed live on
+            // alt-tab). Skipping rendering also releases the GPU to the
+            // foreground application.
+            return Frame_activity::hidden;
+        }
+        if (m_app_context.power_save) {
+            if (!m_window->is_visible()) {
+                return Frame_activity::hidden;
+            }
+            if (!m_window->is_focused()) {
+                return Frame_activity::unfocused;
+            }
+        }
+        return Frame_activity::active;
+    }
+
     void run()
     {
         ERHE_PROFILE_FUNCTION();
@@ -5866,54 +5909,31 @@ public:
             // (Metal; a no-op elsewhere). See Scoped_transient_object_pool.
             erhe::graphics::Scoped_transient_object_pool object_pool{};
 
-            // Classify window activity for power saving and derive the
-            // poll_events wait timeout. While unfocused or not visible we block
-            // on events with a timeout instead of busy-spinning, which caps the
-            // frame rate and yields the CPU. OpenXR drives its own pacing (the
-            // desktop window is only a mirror), so never throttle under OpenXR.
+            // The wait time of the poll caps the frame rate while unfocused
+            // or hidden (doc/editor/editor.md "Power save").
+            m_frame_activity = classify_frame_activity();
+            m_app_context.frame_activity = m_frame_activity;
             float wait_time = 0.0f;
-            m_frame_activity = Frame_activity::active;
-            if (!m_app_context.OpenXR && m_window->is_session_locked()) {
-                // Session locked: presents cannot reach the display at all.
-                // Pause presentation deliberately instead of waiting for the
-                // swapchain to react to errors (with present timing active
-                // the per-swapchain timing queue stops draining and
-                // vkQueuePresentKHR is eventually rejected with
-                // VK_ERROR_PRESENT_TIMING_QUEUE_FULL_EXT; observed live on a
-                // locked session). Resumes by itself on unlock - the state
-                // is polled, so no unlock event needs to arrive.
-                m_frame_activity = Frame_activity::hidden;
+            if (m_frame_activity == Frame_activity::hidden) {
                 const int fps = (m_app_context.hidden_fps > 0) ? m_app_context.hidden_fps : 1;
                 wait_time = 1.0f / static_cast<float>(fps);
-            } else if (!m_app_context.OpenXR && m_window->is_fullscreen() && !m_window->is_focused()) {
-                // Fullscreen without input focus (alt-tabbed away): treat as
-                // hidden REGARDLESS of power_save. An exclusive-fullscreen
-                // swapchain cannot reach the display in this state; presenting
-                // into it stops draining present-timing feedback until the
-                // timing queue fills and vkQueuePresentKHR dies with
-                // VK_ERROR_PRESENT_TIMING_QUEUE_FULL_EXT (observed live on
-                // alt-tab). Skipping rendering also releases the GPU to the
-                // foreground application.
-                m_frame_activity = Frame_activity::hidden;
-                const int fps = (m_app_context.hidden_fps > 0) ? m_app_context.hidden_fps : 1;
+            } else if (m_frame_activity == Frame_activity::unfocused) {
+                const int fps = (m_app_context.unfocused_fps > 0) ? m_app_context.unfocused_fps : 1;
                 wait_time = 1.0f / static_cast<float>(fps);
-            } else if (m_app_context.power_save && !m_app_context.OpenXR) {
-                if (!m_window->is_visible()) {
-                    m_frame_activity = Frame_activity::hidden;
-                    const int fps = (m_app_context.hidden_fps > 0) ? m_app_context.hidden_fps : 1;
-                    wait_time = 1.0f / static_cast<float>(fps);
-                } else if (!m_window->is_focused()) {
-                    m_frame_activity = Frame_activity::unfocused;
-                    const int fps = (m_app_context.unfocused_fps > 0) ? m_app_context.unfocused_fps : 1;
-                    wait_time = 1.0f / static_cast<float>(fps);
-                }
             }
-            // The frame start (device frame start, pacing wait) precedes
-            // the poll: the poll is the last thing before frame(), so the
-            // input M2 dispatches is the newest. A paused Android loop
-            // iteration keeps the started frame for the next one.
             start_frame();
-            m_window->poll_events(wait_time);
+            if ((wait_time > 0.0f) && m_frame_started) {
+                // The timed wait is involuntary: the pacer must not read it as load.
+                const double event_wait_begin = erhe::frame_pacing::Frame_time_recorder::now();
+                m_window->poll_events(wait_time);
+                m_graphics_device->get_frame_time_recorder().set(
+                    static_cast<std::int64_t>(m_frame_packet.device_frame_id),
+                    &erhe::frame_pacing::Frame_time_record::event_wait_begin, event_wait_begin,
+                    &erhe::frame_pacing::Frame_time_record::event_wait_end,   erhe::frame_pacing::Frame_time_recorder::now()
+                );
+            } else {
+                m_window->poll_events(wait_time);
+            }
 #if defined(ERHE_OS_ANDROID)
             // Skip render while the activity is in the background. SDL's
             // Java side blocks the event loop on pause via
@@ -5968,11 +5988,6 @@ public:
     // Window-activity classification for power saving (see run()). Computed
     // once per loop iteration and read by frame() to pause the simulation and
     // skip rendering while the window is not visible.
-    enum class Frame_activity {
-        active,    // focused and visible    -> full rate
-        unfocused, // visible but not focused -> reduced rate
-        hidden     // not visible             -> reduced rate, no render, sim paused
-    };
     Frame_activity m_frame_activity{Frame_activity::active};
 
     // Main-loop stall watchdog. The main thread executes frame() with

@@ -401,7 +401,7 @@
     "name": "set_window_visibility"
   },
   {
-    "description": "Frame pacing snapshot: display refresh period, pacer state (cadence N, margin, vsync grid phase), upshift state (dwell and the dwell required, the last upshift test's stage time against N-1's period, the GPU / CPU clock ratio N-1 is judged at for the last frame's workload - 0 when N-1 has no samples of that workload - and the pre-warm fill), latest schedule decision, enforcement flag, simulated workload knob, and capture bounds (first/latest frame id). All times are seconds in the frame-record reference clock unless suffixed _ms. present_calibration (when the backend calibrates: Metal tier M, Vulkan VK_GOOGLE_display_timing) holds the compositor's request window and deadline with every raw sample, its source ('measured' in this process, 'cached' from the present calibration cache, 'none' after a display change without a cached entry), the cache file name, and the cache key fields (CGDisplay vendor / model / serial, display mode, NSScreen refresh range, window mode, OS version and build, GPU name, present path, calibration version).",
+    "description": "Frame pacing snapshot: display refresh period, pacer state (cadence N, margin, vsync grid phase), upshift state (dwell and the dwell required, the last upshift test's stage time against N-1's period, the GPU / CPU clock ratio N-1 is judged at for the last frame's workload - 0 when N-1 has no samples of that workload - and the pre-warm fill), latest schedule decision, enforcement flag, frame_activity (active, unfocused or hidden: the power save classification of the current loop iteration) and frame_activity_override (set_frame_activity_override in effect), simulated workload knob, and capture bounds (first/latest frame id). All times are seconds in the frame-record reference clock unless suffixed _ms. present_calibration (when the backend calibrates: Metal tier M, Vulkan VK_GOOGLE_display_timing) holds the compositor's request window and deadline with every raw sample, its source ('measured' in this process, 'cached' from the present calibration cache, 'none' after a display change without a cached entry), the cache file name, and the cache key fields (CGDisplay vendor / model / serial, display mode, NSScreen refresh range, window mode, OS version and build, GPU name, present path, calibration version).",
     "inputSchema": {
       "properties": {},
       "type": "object"
@@ -481,6 +481,22 @@
       "type": "object"
     },
     "name": "set_frame_pacing_min_vsyncs"
+  },
+  {
+    "description": "Test hook: replace the window state the editor's power save reads (doc/editor/editor.md 'Power save'). 'auto' (default) classifies from the window; 'active', 'unfocused' or 'hidden' sets the frame activity directly, whatever power_save says (never under OpenXR). Headless builds never lose focus and a script cannot defocus a windowed editor, so checks of the unfocused and hidden rates use this. get_frame_pacing_status reports frame_activity.",
+    "inputSchema": {
+      "properties": {
+        "activity": {
+          "description": "auto, active, unfocused or hidden",
+          "type": "string"
+        }
+      },
+      "required": [
+        "activity"
+      ],
+      "type": "object"
+    },
+    "name": "set_frame_activity_override"
   },
   {
     "description": "Set the Frame Pacing window's simulated CPU workload (U2 sliders, headless twin): each frame busy-waits a duration drawn uniformly from [min_ms, max_ms] inside the measured CPU slot, so the pacer sees it as real load. Clamped to [0, 60] ms, min <= max. 0/0 disables. Use for induced-load scenarios (P3.1) and W-response checks.",

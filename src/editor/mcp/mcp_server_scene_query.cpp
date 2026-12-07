@@ -3926,6 +3926,8 @@ auto Mcp_server::query_frame_pacing_status(const json& args) -> std::string
     if (m_context.graphics_config != nullptr) {
         result["frame_pacing_enforce"] = m_context.graphics_config->frame_pacing_enforce;
     }
+    result["frame_activity"]          = c_str(m_context.frame_activity);
+    result["frame_activity_override"] = m_context.frame_activity_override_enabled;
     if (m_context.frame_pacing_observer != nullptr) {
         const erhe::frame_pacing::Frame_pacer* const pacer = m_context.frame_pacing_observer->get_pacer();
         if (pacer != nullptr) {
@@ -4011,6 +4013,27 @@ auto Mcp_server::action_set_frame_pacing_min_vsyncs(const json& args) -> std::st
     m_context.frame_pacing_observer->request_min_vsyncs(min_vsyncs);
     json result;
     result["min_vsyncs"] = m_context.frame_pacing_observer->get_min_vsyncs();
+    return make_json_content(result).dump();
+}
+
+auto Mcp_server::action_set_frame_activity_override(const json& args) -> std::string
+{
+    const std::string activity = args.value("activity", std::string{"auto"});
+    if (activity == "auto") {
+        m_context.frame_activity_override_enabled = false;
+    } else if ((activity == "active") || (activity == "unfocused") || (activity == "hidden")) {
+        m_context.frame_activity_override_enabled = true;
+        m_context.frame_activity_override =
+            (activity == "active")    ? Frame_activity::active :
+            (activity == "unfocused") ? Frame_activity::unfocused :
+                                        Frame_activity::hidden;
+    } else {
+        json r = make_text_content("activity must be auto, active, unfocused or hidden");
+        r["isError"] = true;
+        return r.dump();
+    }
+    json result;
+    result["activity"] = activity;
     return make_json_content(result).dump();
 }
 

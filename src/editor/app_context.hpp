@@ -172,6 +172,16 @@ class Transform_tool;
 class Transform_update_stats_tracker;
 class Scene_views;
 
+// Window activity for power saving (doc/editor/editor.md "Power save").
+enum class Frame_activity : unsigned int
+{
+    active,    // focused and visible     -> full rate
+    unfocused, // visible but not focused -> reduced rate
+    hidden     // not visible             -> reduced rate, no render, sim paused
+};
+
+[[nodiscard]] auto c_str(Frame_activity activity) -> const char*;
+
 class App_context
 {
 public:
@@ -197,6 +207,11 @@ public:
     bool  power_save    {true}; // master enable
     int   unfocused_fps {30};   // frame cap while visible but unfocused
     int   hidden_fps    {10};   // frame cap while not visible (also pauses sim + skips render)
+    // Main thread: the activity of the current loop iteration, and the MCP
+    // test hook that replaces the window's state (set_frame_activity_override).
+    Frame_activity frame_activity                 {Frame_activity::active};
+    bool           frame_activity_override_enabled{false};
+    Frame_activity frame_activity_override        {Frame_activity::active};
 
     Developer_config*       developer_config    {nullptr};
     Graphics_config*        graphics_config     {nullptr};

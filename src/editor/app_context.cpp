@@ -27,6 +27,16 @@
 
 namespace editor {
 
+auto c_str(const Frame_activity activity) -> const char*
+{
+    switch (activity) {
+        case Frame_activity::active:    return "active";
+        case Frame_activity::unfocused: return "unfocused";
+        case Frame_activity::hidden:    return "hidden";
+        default:                        return "?";
+    }
+}
+
 void App_context::on_item_property_changed(erhe::Item_base& item, const erhe::property::Dependency_property& property)
 {
     using erhe::property::Property_flags;

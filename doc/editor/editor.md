@@ -98,13 +98,17 @@ N+1. Without the overlap (`threading.imgui_overlap` off, or no dedicated
 render thread) M3 runs before the kick and the frame is serial.
 
 **`run()`.** Each iteration classifies the window activity
-(`Frame_activity`: `hidden` while the session is locked, while an unfocused
-window is fullscreen, or with `power_save` while the window is not visible;
-`unfocused` with `power_save` while it is not focused; never throttled under
-OpenXR), runs the frame start (`start_frame()`: `Device::wait_for_frame_start()`
+(`classify_frame_activity()`, `Frame_activity`: `hidden` while the session is
+locked, while an unfocused window is fullscreen, or with `power_save` while
+the window is not visible; `unfocused` with `power_save` while it is not
+focused; always `active` under OpenXR; the MCP tool
+`set_frame_activity_override` replaces the window state for checks), runs the
+frame start (`start_frame()`: `Device::wait_for_frame_start()`
 and the frame pacing steps of M1, so the pacing wait precedes the poll),
 polls window events with the wait time that activity implies (`hidden_fps` /
-`unfocused_fps`), marks the queued input events for dispatch and calls
+`unfocused_fps`; the wait is stamped as the frame record's event wait, an
+involuntary wait the pacer does not read as load), marks the queued input
+events for dispatch and calls
 `frame()`. The poll is the only one per frame and the last thing before the
 frame, so the input M2 dispatches is the newest; a frame started before a
 poll that ran no frame is kept for the next iteration (on Android a paused

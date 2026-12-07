@@ -822,6 +822,7 @@ auto Mcp_server::get_dispatch_table() -> std::span<const Mcp_server::Tool_dispat
         { "get_executor_status",            &Mcp_server::query_executor_status                },
         { "recalibrate_present",            &Mcp_server::action_recalibrate_present           },
         { "set_frame_pacing_min_vsyncs",    &Mcp_server::action_set_frame_pacing_min_vsyncs   },
+        { "set_frame_activity_override",    &Mcp_server::action_set_frame_activity_override   },
         { "set_frame_pacing_workload",      &Mcp_server::action_set_frame_pacing_workload     },
         { "set_frame_pacing_capture",       &Mcp_server::action_set_frame_pacing_capture      },
         { "get_selection",                  &Mcp_server::query_selection                      },
