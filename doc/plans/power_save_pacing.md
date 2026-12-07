@@ -524,7 +524,15 @@ a missing MCP server, an unsettled focused cadence and a return slower than
 vsyncs, paced}` at the top level, not under `pacer` as D6 wrote. Not
 changed: an upshift shortly before a cap counts as survived while capped
 (the review's low finding 8; the backoff only prices the next probe).
-Units 7 and 8 are built: `frame_pacing_enforce` and `power_save` are true in the committed configuration. The final pass and the user test remain. Editor checks run on the windowed Vulkan editor (user, 2026-12-07: frame pacing does not apply to the headless editor).
+Units 7 and 8 are built: `frame_pacing_enforce` and `power_save` are true in the committed configuration. Final pass (2026-12-07, Linux, windowed Vulkan Debug, Dell at 60 Hz):
+`erhe_frame_pacing_tests` 48/48, `scripts/frame_pacing_sim.py` 146/146;
+the editor, `example`, `hello_swap` and `hextiles` build in the Vulkan
+tree, the editor in the OpenGL and headless trees; `--power-save-cycle`
+PASS; the plain gate shows N=1 with a short N=2 visit about every 1.8 s
+after 2 misses (Debug, while the gate itself fetches 120 frame records
+over MCP every 1.2 s; not compared with a build before the series);
+`check_doc_links.py` clean. `ctest` and `mcp_server_tests` run before the
+push. The user test remains. Editor checks run on the windowed Vulkan editor (user, 2026-12-07: frame pacing does not apply to the headless editor).
 
 Unit 2 built the settle rule of D2: without it
 `Frame_pacer_claims.c33_rate_cap_return_on_a_slow_governor` (the C26
