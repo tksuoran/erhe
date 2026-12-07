@@ -167,6 +167,9 @@ public:
     double                                x     {0.0};
     double                                y     {0.0};
     std::map<std::string, nlohmann::json> named_values; // the remote's values, then the graph node's parameters
+    std::map<std::pair<std::string, std::string>, nlohmann::json> linked_values; // (node, parameter) -> a linked_control's value
+    nlohmann::json                        overrides = nlohmann::json::object(); // the graph node's parameters the enclosing linked_controls set
+    std::shared_ptr<const Material_maker_name_scope> scope;
 };
 
 class Resolved
@@ -220,12 +223,28 @@ private:
             }
         }
         // The kept graph being converted takes its values as resolved in its enclosing graph.
-        const nlohmann::json& graph_parameters = ((level_index == 0) && (m_options.group != nullptr)) ? m_options.group->parameters : graph.value("parameters", nlohmann::json{});
-        if (graph_parameters.is_object()) {
-            for (const auto& [key, value] : graph_parameters.items()) {
-                m_levels[level_index].named_values[key] = value;
-            }
+        const bool converted_group = (level_index == 0) && (m_options.group != nullptr);
+        nlohmann::json graph_parameters = converted_group ? m_options.group->parameters : graph.value("parameters", nlohmann::json{});
+        if (!graph_parameters.is_object()) {
+            graph_parameters = nlohmann::json::object();
         }
+        for (const auto& [key, value] : m_levels[level_index].overrides.items()) {
+            graph_parameters[key] = value;
+        }
+        for (const auto& [key, value] : graph_parameters.items()) {
+            m_levels[level_index].named_values[key] = value;
+        }
+        // A widget without a value takes its default (gen_remote.gd), as material_maker_widget_values() reads it.
+        const nlohmann::json widget_values = material_maker_widget_values(graph);
+        for (const auto& [key, value] : widget_values.items()) {
+            m_levels[level_index].named_values.emplace(key, value);
+        }
+        read_linked_controls(level_index, nodes, graph_parameters, converted_group);
+        std::shared_ptr<Material_maker_name_scope> scope = std::make_shared<Material_maker_name_scope>();
+        scope->named_values    = m_levels[level_index].named_values;
+        scope->parent          = (m_levels[level_index].parent != c_no_level) ? m_levels[m_levels[level_index].parent].scope : nullptr;
+        scope->converted_group = converted_group;
+        m_levels[level_index].scope = std::move(scope);
 
         for (const nlohmann::json& node : nodes) {
             if (!node.is_object() || !node.contains("name") || !node["name"].is_string()) {
@@ -250,6 +269,7 @@ private:
                     Material_maker_flat_node flat_node{.name = full_name, .json = {}};
                     flat_node.json       = flat_json(level_index, shell, full_name, flat_node.group_references);
                     flat_node.role       = Material_maker_flat_role::group;
+                    flat_node.scope      = m_levels[level_index].scope;
                     flat_node.group_type = kept->second;
                     flat_node.group_json = &node;
                     m_result.nodes.push_back(std::move(flat_node));
@@ -287,11 +307,48 @@ private:
                     .json      = {},
                     .malformed = first ? std::string{} : std::string{"another node has the same name"}
                 };
-                flat_node.json = flat_json(level_index, node, full_name, flat_node.group_references);
+                flat_node.json  = flat_json(level_index, node, full_name, flat_node.group_references);
+                flat_node.scope = m_levels[level_index].scope;
                 m_result.nodes.push_back(std::move(flat_node));
             }
         }
         read_connections(level_index, graph);
+    }
+
+    // gen_remote.gd set_parameter(): a linked_control writes its value to each linked widget when the graph loads.
+    // The converted kept graph's own interface is its group node's parameters instead.
+    void read_linked_controls(const std::size_t level_index, const nlohmann::json& nodes, const nlohmann::json& graph_parameters, const bool converted_group)
+    {
+        for (const nlohmann::json& node : nodes) {
+            if (!node.is_object() || !node.contains("widgets") || !node["widgets"].is_array()) {
+                continue;
+            }
+            const bool interface = (material_maker_string(node, "name", "") == "gen_parameters");
+            if (interface && converted_group) {
+                continue;
+            }
+            const nlohmann::json remote_values = node.value("parameters", nlohmann::json::object());
+            for (const nlohmann::json& widget : node["widgets"]) {
+                if (material_maker_string(widget, "type", "") != "linked_control") {
+                    continue;
+                }
+                const std::string name = material_maker_string(widget, "name", "");
+                const nlohmann::json* value =
+                    (interface && graph_parameters.contains(name))                 ? &graph_parameters[name] :
+                    (remote_values.is_object() && remote_values.contains(name))   ? &remote_values[name] :
+                    (interface && widget.is_object() && widget.contains("default")) ? &widget["default"] : nullptr;
+                if (value == nullptr) {
+                    continue;
+                }
+                for (const nlohmann::json& reference : widget.value("linked_widgets", nlohmann::json::array())) {
+                    const std::string target_node   = material_maker_string(reference, "node", "");
+                    const std::string target_widget = material_maker_string(reference, "widget", "");
+                    if (!target_node.empty() && !target_widget.empty()) {
+                        m_levels[level_index].linked_values[std::make_pair(target_node, target_widget)] = *value;
+                    }
+                }
+            }
+        }
     }
 
     auto add_level(const std::size_t parent, const std::string& graph_name, const nlohmann::json& graph) -> std::size_t
@@ -306,6 +363,12 @@ private:
             .x          = parent_level.x + material_maker_number(position, "x", 0.0),
             .y          = parent_level.y + material_maker_number(position, "y", 0.0)
         };
+        const std::string short_name = material_maker_string(graph, "name", "");
+        for (const auto& [target, value] : parent_level.linked_values) {
+            if (target.first == short_name) {
+                level.overrides[target.second] = value;
+            }
+        }
         m_levels.push_back(std::move(level));
         if (m_survey != nullptr) {
             Material_maker_inline_graph record{
@@ -315,7 +378,10 @@ private:
                 .depth  = (parent == 0) ? std::size_t{1} : ((*m_survey)[parent - 1].depth + 1),
                 .seed   = m_levels.back().seed
             };
-            const nlohmann::json values = material_maker_widget_values(graph);
+            nlohmann::json values = material_maker_widget_values(graph);
+            for (const auto& [key, value] : m_levels.back().overrides.items()) {
+                values[key] = value;
+            }
             for (const auto& [key, value] : values.items()) {
                 record.parameters[key] = resolve_named(parent, value, nullptr);
             }
@@ -387,6 +453,12 @@ private:
         const Level& level = m_levels[level_index];
         nlohmann::json json = node;
         json["name"] = full_name;
+        const std::string short_name = material_maker_string(node, "name", "");
+        for (const auto& [target, value] : level.linked_values) {
+            if ((target.first == short_name) && (!json.contains("parameters") || json["parameters"].is_object())) {
+                json["parameters"][target.second] = value;
+            }
+        }
         if (json.contains("parameters") && json["parameters"].is_object()) {
             for (auto& [key, value] : json["parameters"].items()) {
                 std::string root_name;
@@ -654,6 +726,11 @@ auto material_maker_widget_values(const nlohmann::json& graph) -> nlohmann::json
         break;
     }
     return values;
+}
+
+auto material_maker_named_reference(const nlohmann::json& value) -> std::string
+{
+    return named_reference(value);
 }
 
 auto material_maker_port_node_name(const std::string& prefix, const Material_maker_flat_role role, const std::size_t port) -> std::string

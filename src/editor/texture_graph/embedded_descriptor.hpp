@@ -41,6 +41,10 @@ public:
 // its instance "parameters"); generic ports stay a template (erhe::texgen::expand_generic()).
 [[nodiscard]] auto make_embedded_descriptor(std::string_view name, const nlohmann::json& shader_node) -> Embedded_descriptor_result;
 
+// The Material Maker shader_model a descriptor reads back from through make_embedded_descriptor(), its parameter
+// values as defaults; null with out_refusal for a pin type or include a shader_model cannot name.
+[[nodiscard]] auto make_shader_model_json(const erhe::texgen::Node_descriptor& descriptor, std::string& out_refusal) -> nlohmann::json;
+
 // One entry of a graph JSON "descriptors" array.
 [[nodiscard]] auto embedded_descriptor_json(const Embedded_descriptor& embedded) -> nlohmann::json;
 

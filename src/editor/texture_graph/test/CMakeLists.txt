@@ -8,6 +8,7 @@ add_executable(${_target}
     test_material_maker_file.cpp
     test_material_maker_import.cpp
     test_material_maker_import_groups.cpp
+    test_material_maker_import_expressions.cpp
     test_material_maker_import_sdf.cpp
     test_material_maker_import_structure.cpp
     test_material_maker_type_map.cpp
@@ -16,6 +17,7 @@ add_executable(${_target}
     test_texture_graph_ungroup.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../embedded_descriptor.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../embedded_group.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../material_maker_expression.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../material_maker_file.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../material_maker_import.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../material_maker_import_structure.cpp

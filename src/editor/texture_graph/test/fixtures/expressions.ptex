@@ -1,0 +1,26 @@
+{
+	"connections": [
+		{ "from": "perlin", "from_port": 0, "to": "Material", "to_port": 0 },
+		{ "from": "pulse", "from_port": 0, "to": "Material", "to_port": 1 },
+		{ "from": "ramp", "from_port": 0, "to": "Material", "to_port": 2 },
+		{ "from": "inline", "from_port": 0, "to": "Material", "to_port": 5 }
+	],
+	"label": "expressions",
+	"name": "expressions",
+	"nodes": [
+		{ "name": "Material", "type": "material", "node_position": { "x": 400, "y": 0 }, "parameters": { "size": 8 } },
+		{ "name": "remote", "type": "remote", "node_position": { "x": -400, "y": -300 }, "parameters": { "tiles": 8 },
+		  "widgets": [ { "label": "Tiles", "name": "tiles", "type": "named_parameter", "default": 4, "min": 1, "max": 32 } ] },
+		{ "name": "perlin", "type": "perlin", "node_position": { "x": -200, "y": -100 }, "seed": 0.25,
+		  "parameters": { "iterations": 3, "persistence": "1.0/2.0", "scale_x": "$tiles/2.0", "scale_y": "$rnd(2, 8)" } },
+		{ "name": "pulse", "type": "uniform_greyscale", "node_position": { "x": -200, "y": 0 },
+		  "parameters": { "color": "fract($time*0.5+$rnd(0,1))" } },
+		{ "name": "ramp", "type": "math", "node_position": { "x": -200, "y": 100 },
+		  "parameters": { "clamp": false, "default_in1": 0.5, "default_in2": "$uv.y", "op": 2 } },
+		{ "name": "inline", "type": "shader", "node_position": { "x": 0, "y": 200 }, "parameters": { "gain": "$tiles*0.1" },
+		  "shader_model": { "code": "", "global": "", "inputs": [], "instance": "", "name": "Gain", "outputs": [ { "f": "$uv.x * $gain", "type": "f" } ],
+		                    "parameters": [ { "name": "gain", "label": "Gain", "type": "float", "default": 1.0, "min": 0.0, "max": 2.0, "step": 0.01 } ] } }
+	],
+	"parameters": {},
+	"type": "graph"
+}

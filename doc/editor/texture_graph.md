@@ -1705,10 +1705,11 @@ state, and library groups arrive through
   a node is left out as `unported`. Parameters convert by the erhe
   parameter's kind; a `"$name"` value takes the remote's value. A float or
   size is kept as Material Maker stored it, also outside erhe's slider
-  range. A value the importer cannot take (an expression, an enum index
-  with no counterpart, a value of the wrong form or not finite) keeps
-  erhe's default and is listed as an approximate entry naming the
-  parameter; a key that is no parameter of the erhe type gets a note.
+  range. A value the importer cannot take (a formula it does not
+  translate, an enum index with no counterpart, a value of the wrong form
+  or not finite) keeps erhe's default and is listed as an approximate entry
+  naming the parameter; a key that is no parameter of the erhe type gets a
+  note. Formulas: "Parameter formulas" below.
 - The import window's `Groups` combo (Keep, default; Flatten) and the MCP argument `groups` (`keep` default, `flatten`; another value is refused) of `texture_graph_import_material_maker` set `Material_maker_import_options::groups`.
 - A `fill` link to or from an `f`, `rgb` or `rgba` pin gets `fill_to_rgba`
   or `rgba_to_fill`. Material Maker's buffer becomes erhe's buffer: the
@@ -1722,7 +1723,11 @@ state, and library groups arrive through
   through `gen_inputs`, `gen_outputs` and portal pairs (matched by `link`
   within one graph) become direct links. An unlinked group input or portal
   leaves the consumer's input unlinked. Flatten mode flattens every inline
-  graph; keep mode the ones it does not keep.
+  graph; keep mode the ones it does not keep. A `linked_control` writes its
+  value to its linked widgets at every level (`gen_remote.gd`
+  `set_parameter()`), the graph's parameter for a widget of
+  `gen_parameters`, so flatten and keep agree; the kept graph being
+  converted takes them through its group parameters instead.
 - Keep mode makes each kept inline graph an embedded group ("Embedded
   groups") and one group node of it, innermost graphs first. The asset
   holds the inner nodes, converted as in the root, one `group_input` per
@@ -1775,6 +1780,56 @@ state, and library groups arrive through
   `gen_outputs` port beyond its first is ignored, as when flattened.
 - A group node of an embedded group shows its asset's `label` as its
   title.
+- Parameter formulas (`doc/plans/material_maker_import_groups.md` G9,
+  `material_maker_expression.{hpp,cpp}`). A float parameter holding text
+  Material Maker does not read as a number is a formula, GLSL in Material
+  Maker (`gen_shader.gd` `process_parameters()`):
+  - Without `$uv` or `$time` it becomes a parameter expression of the node
+    ("Parameter expressions"), constants included (`"1.0/16.0"` stays
+    `1.0 / 16.0`); the node's parameters JSON holds the expression and its
+    value at import. `$<name>` reads the node's own float parameter as
+    `{<name>}` (its erhe name after a type map rename), `$seed` the node's
+    seed as `{seed}` (its value for a type without one), and a named value
+    of the enclosing graph as `{../<name>}` when it is a named parameter of
+    the kept graph being converted, else as its number (a flattened graph,
+    the root), following a `"$<name>"` value up one level per step.
+  - `$rnd(a, b)` and `$rndi(a, b)` are rewritten as `replace_rnd()` and
+    `replace_rndi()` do (`material_maker_replace_rnd()`: the offset of the
+    first position of a call text for every identical call, `rnd_offset`
+    17 per float parameter of the model, `replace_rndi()`'s offset outside
+    `sin()`) and become `rnd(a, b, {seed} + <offset>)` / `rndi(...)` with
+    the offset written as the double of its float value, so the value is
+    Material Maker's bit for bit (`doc/erhe/property.md` "Expression").
+  - Functions map onto erhe's: `fract` -> `frac`, `mix` / `lerp` ->
+    `lerp`, `radians` / `deg_to_rad` -> `rad`, `degrees` / `rad_to_deg` ->
+    `deg`, `log` -> `ln`, `atan(y, x)` -> `atan2`, `mod` / `fposmod` ->
+    `x - y * floor(x / y)`, `fmod` -> `%`, `log2`, `exp2`, `inversesqrt`,
+    `trunc`, `int` and `float` as formulas of erhe's, and `abs acos asin
+    atan atan2 ceil cos cosh exp floor pow sin sinh sqrt tan tanh min max
+    clamp step smoothstep sign round` as they are; `PI` -> `pi`, `TAU` ->
+    `2 * pi`. Comparisons, `&&`, `||`, `!` and `?:` become `lt le gt ge eq
+    ne and or not select`; two integer literals divide as integers, as in
+    GLSL.
+  - A formula with `$uv` or `$time` varies per pixel or per frame and
+    stays GLSL: the node becomes an embedded descriptor `mm_expr_<hash>`
+    of its model (`make_shader_model_json()` of a registered descriptor)
+    with every use of the parameter replaced by `(<formula>)`, its other
+    formulas too, `$rnd` rewritten as above and `$uv`, `$time` and `$seed`
+    left to the composer (`Texture_renderer` declares `elapsed_time` 0: a
+    texture graph renders once per change, so `$time` is 0). A `$<name>`
+    of an enclosing graph becomes a float
+    parameter `<name>` of the descriptor, a target of the kept group's
+    linked parameter or holding the value. An inline shader takes every
+    formula into its GLSL this way, since an embedded descriptor's
+    parameters take no expression.
+  - A formula on a kept group node's parameter takes its value when it
+    reads only numbers; a formula on a parameter of a library group, of a
+    value-mapped parameter, of an `erhe::sdf` node, of a group
+    configuration value, one with an unmapped function, a member or
+    swizzle, or a `$<name>` naming nothing is not translated: the
+    approximate entry names the node and the parameter and carries the
+    formula as `expression`. A formula on a parameter of another kind
+    converts as any value does.
 - A node's seed is its own plus its enclosing graphs', root included, up to
   a `seed_locked` one (`gen_base.gd` `get_seed()`). A `"$name"` parameter
   takes the value of the enclosing graph's named parameter, following a

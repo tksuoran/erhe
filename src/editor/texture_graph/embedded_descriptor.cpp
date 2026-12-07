@@ -969,6 +969,154 @@ auto make_embedded_descriptor(const std::string_view name, const json& shader_no
     return Embedded_descriptor_result{.embedded = std::make_shared<const Embedded_descriptor>(std::move(embedded)), .refusal = {}};
 }
 
+auto make_shader_model_json(const erhe::texgen::Node_descriptor& descriptor, std::string& out_refusal) -> json
+{
+    const auto type_name = [](const Value_type type) -> const char* {
+        switch (type) {
+            case Value_type::grayscale: return "f";
+            case Value_type::rgb:       return "rgb";
+            case Value_type::rgba:      return "rgba";
+            case Value_type::sdf2d:     return "sdf2d";
+            case Value_type::fill:      return "fill";
+            default:                    return nullptr;
+        }
+    };
+    json model = json::object();
+    model["name"] = descriptor.label;
+    json includes = json::array();
+    for (const erhe::texgen::Global_chunk* chunk : descriptor.includes) {
+        if (find_include(chunk->name) == nullptr) {
+            out_refusal = fmt::format("include '{}' has no chunk in texture_node_includes", chunk->name);
+            return json{};
+        }
+        includes.push_back(chunk->name);
+    }
+    model["includes"] = std::move(includes);
+    json inputs = json::array();
+    for (const erhe::texgen::Input_descriptor& input : descriptor.inputs) {
+        const char* type = type_name(input.type);
+        if (type == nullptr) {
+            out_refusal = fmt::format("input '{}' has a type a shader_model cannot name", input.name);
+            return json{};
+        }
+        json item = {{"name", input.name}, {"type", type}, {"default", input.default_expression}};
+        if (input.function) {
+            item["function"] = true;
+        }
+        inputs.push_back(std::move(item));
+    }
+    model["inputs"] = std::move(inputs);
+    json outputs = json::array();
+    for (const erhe::texgen::Output_descriptor& output : descriptor.outputs) {
+        const char* type = type_name(output.type);
+        if (type == nullptr) {
+            out_refusal = "an output has a type a shader_model cannot name";
+            return json{};
+        }
+        outputs.push_back({{"type", type}, {type, output.expression}});
+    }
+    model["outputs"] = std::move(outputs);
+    json parameters = json::array();
+    for (const Parameter_descriptor& parameter : descriptor.parameters) {
+        json item = {{"name", parameter.name}, {"label", parameter.label}};
+        switch (parameter.kind) {
+            case Parameter_kind::float_parameter: {
+                item["type"]    = "float";
+                item["default"] = parameter.default_float;
+                item["min"]     = parameter.min_value;
+                item["max"]     = parameter.max_value;
+                item["step"]    = parameter.step;
+                break;
+            }
+            case Parameter_kind::color_parameter: {
+                item["type"]    = "color";
+                item["default"] = {{"r", parameter.default_color[0]}, {"g", parameter.default_color[1]}, {"b", parameter.default_color[2]}, {"a", parameter.default_color[3]}};
+                break;
+            }
+            case Parameter_kind::enum_parameter: {
+                json values = json::array();
+                for (const erhe::texgen::Enum_value& value : parameter.enum_values) {
+                    values.push_back({{"name", value.label}, {"value", value.code}});
+                }
+                item["type"]    = "enum";
+                item["values"]  = std::move(values);
+                item["default"] = parameter.default_enum_index;
+                break;
+            }
+            case Parameter_kind::bool_parameter: {
+                item["type"]    = "boolean";
+                item["default"] = parameter.default_bool;
+                break;
+            }
+            case Parameter_kind::size_parameter: {
+                item["type"]    = "size";
+                item["first"]   = parameter.min_size_exponent;
+                item["last"]    = parameter.max_size_exponent;
+                item["default"] = parameter.default_size_exponent;
+                break;
+            }
+            case Parameter_kind::gradient_parameter: {
+                json points = json::array();
+                for (const erhe::texgen::Gradient_stop& stop : parameter.default_gradient_stops) {
+                    points.push_back({{"pos", stop.position}, {"r", stop.color[0]}, {"g", stop.color[1]}, {"b", stop.color[2]}, {"a", stop.color[3]}});
+                }
+                item["type"]    = "gradient";
+                item["default"] = {{"interpolation", static_cast<int>(parameter.default_gradient_interpolation)}, {"points", std::move(points)}};
+                break;
+            }
+            case Parameter_kind::curve_parameter: {
+                json points = json::array();
+                for (const erhe::texgen::Curve_point& point : parameter.default_curve_points) {
+                    points.push_back({{"x", point.x}, {"y", point.y}, {"ls", point.left_slope}, {"rs", point.right_slope}});
+                }
+                item["type"]    = "curve";
+                item["default"] = {{"points", std::move(points)}};
+                break;
+            }
+            case Parameter_kind::polygon_parameter: {
+                json points = json::array();
+                for (const erhe::texgen::Point_2d& point : parameter.default_polygon_points) {
+                    points.push_back({{"x", point.x}, {"y", point.y}});
+                }
+                item["type"]    = parameter.polygon_closed ? "polygon" : "polyline";
+                item["default"] = {{"points", std::move(points)}};
+                break;
+            }
+            case Parameter_kind::splines_parameter: {
+                json values = json::array();
+                for (const erhe::texgen::Spline_point& point : parameter.default_splines_points) {
+                    values.push_back(point.x);
+                    values.push_back(point.y);
+                    values.push_back(point.width);
+                    values.push_back(point.offset);
+                }
+                item["type"]    = "splines";
+                item["default"] = {{"values", std::move(values)}};
+                break;
+            }
+            case Parameter_kind::lattice_parameter: {
+                json points = json::array();
+                for (const erhe::texgen::Point_2d& point : parameter.default_lattice_points) {
+                    points.push_back({{"x", point.x}, {"y", point.y}});
+                }
+                item["type"]    = "lattice";
+                item["default"] = {{"size", {{"x", parameter.default_lattice_size_x}, {"y", parameter.default_lattice_size_y}}}, {"points", std::move(points)}};
+                break;
+            }
+            default: {
+                out_refusal = fmt::format("parameter '{}' has a kind a shader_model cannot name", parameter.name);
+                return json{};
+            }
+        }
+        parameters.push_back(std::move(item));
+    }
+    model["parameters"] = std::move(parameters);
+    model["global"]     = descriptor.global;
+    model["code"]       = descriptor.code;
+    model["instance"]   = descriptor.instance;
+    return model;
+}
+
 auto embedded_descriptor_json(const Embedded_descriptor& embedded) -> json
 {
     json entry = embedded.source;

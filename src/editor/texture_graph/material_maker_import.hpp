@@ -61,6 +61,7 @@ public:
     std::string erhe_type;
     std::string reason;    // the type map row's one line, or why the parameter's value is not imported
     std::string parameter; // the Material Maker parameter whose value is not imported; empty: an approximate type map row
+    std::string expression; // the formula the import could not translate; empty: no formula
 };
 
 class Material_maker_left_out_link

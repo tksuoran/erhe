@@ -1,12 +1,15 @@
 #include "texture_graph/material_maker_import.hpp"
+#include "texture_graph/material_maker_expression.hpp"
 #include "texture_graph/material_maker_import_structure.hpp"
 #include "texture_graph/material_maker_type_map.hpp"
 #include "texture_graph/embedded_descriptor.hpp"
 #include "texture_graph/embedded_group.hpp"
+#include "texture_graph/texture_graph_expressions.hpp"
 #include "texture_graph/nodes/texture_node_descriptors.hpp"
 
 #include "erhe_graph/node.hpp"
 #include "erhe_hash/content_hash.hpp"
+#include "erhe_property/expression.hpp"
 #include "erhe_sdf/sdf_descriptor.hpp"
 #include "erhe_texgen/node_descriptor.hpp"
 #include "erhe_texgen/value_type.hpp"
@@ -92,7 +95,11 @@ auto Material_maker_import_report::to_json() const -> nlohmann::json
     root["left_out"] = std::move(left_out_json);
     nlohmann::json approximate_json = nlohmann::json::array();
     for (const Material_maker_approximate_node& node : approximate) {
-        approximate_json.push_back({{"name", node.name}, {"mm_type", node.mm_type}, {"erhe_type", node.erhe_type}, {"parameter", node.parameter}, {"reason", node.reason}});
+        nlohmann::json entry = {{"name", node.name}, {"mm_type", node.mm_type}, {"erhe_type", node.erhe_type}, {"parameter", node.parameter}, {"reason", node.reason}};
+        if (!node.expression.empty()) {
+            entry["expression"] = node.expression;
+        }
+        approximate_json.push_back(std::move(entry));
     }
     root["approximate"] = std::move(approximate_json);
     nlohmann::json links_json = nlohmann::json::array();
@@ -330,7 +337,20 @@ public:
     void drop(const std::string& parameter, std::string&& reason) const
     {
         report.approximate.push_back(Material_maker_approximate_node{
-            .name = node, .mm_type = mm_type, .erhe_type = erhe_type, .reason = std::move(reason), .parameter = parameter
+            .name = node, .mm_type = mm_type, .erhe_type = erhe_type, .reason = std::move(reason), .parameter = parameter, .expression = {}
+        });
+    }
+
+    // A formula the import does not translate (G9): listed by node and parameter with its text.
+    void drop_expression(const std::string& parameter, const std::string& text, const std::string& reason) const
+    {
+        report.approximate.push_back(Material_maker_approximate_node{
+            .name       = node,
+            .mm_type    = mm_type,
+            .erhe_type  = erhe_type,
+            .reason     = fmt::format("expression {} of parameter '{}' is not imported: {}; erhe's default is kept", truncate_material_maker_text(nlohmann::json(text).dump(), 60), parameter, reason),
+            .parameter  = parameter,
+            .expression = text
         });
     }
 };
@@ -375,8 +395,7 @@ public:
             const std::optional<double> number = as_number(value);
             if (!number.has_value()) {
                 if (value.is_string()) {
-                    // Group_converter substitutes an expression into a companion's GLSL; the importer has no .mmg model to do that.
-                    notes.drop(mm_key, fmt::format("parameter '{}' is the expression {}, which is not imported; erhe's default is kept", mm_key, format_value(value)));
+                    notes.drop_expression(mm_key, value.get<std::string>(), "a group configuration or linked value takes no expression");
                     return std::nullopt;
                 }
                 return refuse("a finite number");
@@ -493,6 +512,86 @@ public:
             return refuse("of a kind the importer knows");
         }
     }
+}
+
+// --- Parameter formulas (doc/plans/material_maker_import_groups.md G9) ---
+
+// A value Material Maker does not read as a number: a formula (gen_shader.gd process_parameters()).
+[[nodiscard]] auto is_formula(const nlohmann::json& value) -> bool
+{
+    return value.is_string() && !as_number(value).has_value();
+}
+
+// The variables the composer gives a GLSL text (gen_shader.gd get_common_replace_variables()).
+[[nodiscard]] auto is_composer_variable(const std::string& name) -> bool
+{
+    return
+        (name == "uv") || (name == "time") || (name == "seed") || (name == "name") || (name == "node_id") ||
+        (name == "?1") || (name == "?2") || (name == "?3") || (name == "?4");
+}
+
+// A formula that varies per pixel or per frame stays GLSL.
+[[nodiscard]] auto reads_uv_or_time(const std::string& text) -> bool
+{
+    const std::vector<Material_maker_variable_use> uses = material_maker_variables(text);
+    return std::any_of(uses.begin(), uses.end(), [](const Material_maker_variable_use& use) { return (use.name == "uv") || (use.name == "time"); });
+}
+
+// A shader_model text: a string, or an array of lines.
+[[nodiscard]] auto model_text(const nlohmann::json& value, std::string& out_text) -> bool
+{
+    out_text.clear();
+    if (value.is_string()) {
+        out_text = value.get<std::string>();
+        return true;
+    }
+    if (value.is_null()) {
+        return true;
+    }
+    if (!value.is_array()) {
+        return false;
+    }
+    for (std::size_t i = 0; i < value.size(); ++i) {
+        if (!value[i].is_string()) {
+            return false;
+        }
+        if (i > 0) {
+            out_text.push_back('\n');
+        }
+        out_text += value[i].get<std::string>();
+    }
+    return true;
+}
+
+// The position of a float parameter among the float parameters of a model: gen_shader.gd adds 17 to rnd_offset per one.
+[[nodiscard]] auto float_parameter_index(const nlohmann::json& parameters, const std::string& name) -> std::optional<std::size_t>
+{
+    std::size_t index = 0;
+    for (const nlohmann::json& parameter : parameters) {
+        if (material_maker_string(parameter, "type", "") != "float") {
+            continue;
+        }
+        if (material_maker_string(parameter, "name", "") == name) {
+            return index;
+        }
+        ++index;
+    }
+    return std::nullopt;
+}
+
+[[nodiscard]] auto float_parameter_index(const Node_descriptor& descriptor, const std::string& name) -> std::optional<std::size_t>
+{
+    std::size_t index = 0;
+    for (const Parameter_descriptor& parameter : descriptor.parameters) {
+        if (parameter.kind != Parameter_kind::float_parameter) {
+            continue;
+        }
+        if (parameter.name == name) {
+            return index;
+        }
+        ++index;
+    }
+    return std::nullopt;
 }
 
 // --- erhe node types ---
@@ -938,6 +1037,38 @@ class Group_target
 public:
     std::size_t node{0};
     std::string parameter;
+};
+
+enum class Formula_name_kind : unsigned int
+{
+    value,           // a number of an enclosing graph
+    group_parameter, // a named parameter of the kept graph being converted
+    unresolved
+};
+
+class Formula_name
+{
+public:
+    Formula_name_kind kind{Formula_name_kind::unresolved};
+    double            value{0.0};
+    std::string       group_name;
+};
+
+// A float parameter added to a descriptor for a $<name> its formulas read: a target of the group's parameter, or the value.
+class Added_parameter
+{
+public:
+    std::string name;
+    double      value{0.0};
+    std::string group_name;
+};
+
+class Glsl_formulas
+{
+public:
+    nlohmann::json               model;
+    std::vector<std::string>     taken; // the Material Maker keys whose formulas went into the GLSL
+    std::vector<Added_parameter> added;
 };
 
 class Importer
@@ -1429,8 +1560,8 @@ private:
         return entries;
     }
 
-    // An internal remote (not gen_parameters) is no interface: its linked_control and config_control values
-    // reach their targets in the asset; its named parameters resolved in the flattener.
+    // An internal remote (not gen_parameters) is no interface: its config_control values reach their targets in
+    // the asset; the flattener applied its linked_control values and resolved its named parameters.
     void apply_internal_remotes()
     {
         for (const nlohmann::json& node : m_root["nodes"]) {
@@ -1446,11 +1577,7 @@ private:
                 if (!values.is_object() || !values.contains(name)) {
                     continue;
                 }
-                if (type == "linked_control") {
-                    for (const nlohmann::json& reference : widget.value("linked_widgets", nlohmann::json::array())) {
-                        apply_route_value(reference, values[name], notes);
-                    }
-                } else if (type == "config_control") {
+                if (type == "config_control") {
                     const std::vector<std::pair<std::string, nlohmann::json>> entries = configuration_entries(widget);
                     const std::optional<double> index = as_number(values[name]);
                     if (!index.has_value() || (index.value() < 0.0) || (index.value() >= static_cast<double>(entries.size()))) {
@@ -2228,9 +2355,11 @@ private:
         const erhe::sdf::Sdf_parameter_descriptor& parameter = descriptor.parameters[index.value()];
         const std::optional<double> number = as_number(value);
         if (!number.has_value()) {
-            notes.drop(mm_key, value.is_string()
-                ? fmt::format("parameter '{}' is the expression {}, which is not imported; erhe's default is kept", mm_key, format_value(value))
-                : fmt::format("parameter '{}' value {} is not a finite number; erhe's default is kept", mm_key, format_value(value)));
+            if (value.is_string()) {
+                notes.drop_expression(mm_key, value.get<std::string>(), "erhe::sdf parameters take no expression");
+            } else {
+                notes.drop(mm_key, fmt::format("parameter '{}' value {} is not a finite number; erhe's default is kept", mm_key, format_value(value)));
+            }
             return;
         }
         const double v = number.value();
@@ -2764,6 +2893,33 @@ private:
     // The name is a hash of the source, so one model has one name in every graph and a paste between graphs merges.
     void convert_inline_shader(Mm_node& node)
     {
+        // G9: an inline shader's formulas go into its GLSL; the node then is of the descriptor mm_expr_<hash>.
+        const nlohmann::json mm_parameters = node.json->value("parameters", nlohmann::json::object());
+        const bool has_formula = mm_parameters.is_object() && std::any_of(mm_parameters.begin(), mm_parameters.end(), [](const nlohmann::json& value) { return is_formula(value); });
+        if (has_formula && (*node.json)["shader_model"].is_object()) {
+            std::string error;
+            std::optional<Glsl_formulas> glsl = move_formulas_into_glsl(node, nullptr, (*node.json)["shader_model"], mm_parameters, error);
+            std::shared_ptr<const Embedded_descriptor> shared;
+            if (glsl.has_value()) {
+                nlohmann::json shader_node = nlohmann::json::object();
+                shader_node["shader_model"] = glsl->model;
+                nlohmann::json parameters = mm_parameters;
+                for (const std::string& key : glsl->taken) {
+                    parameters.erase(key);
+                }
+                shader_node["parameters"] = parameters;
+                shared = add_formula_descriptor(shader_node, error);
+                if (shared) {
+                    // The node converts from the model and parameters its descriptor holds.
+                    Material_maker_flat_node& flat_node = m_flat.nodes[static_cast<std::size_t>(&node - m_mm_nodes.data())];
+                    flat_node.json["shader_model"] = glsl->model;
+                    flat_node.json["parameters"]   = std::move(parameters);
+                    convert_typed(node, shared.get(), nullptr, &glsl->added);
+                    return;
+                }
+            }
+            m_formula_errors[&node] = error;
+        }
         const Embedded_descriptor_result probe = make_embedded_descriptor("mm_inline", *node.json);
         if (!probe.embedded) {
             leave_out(node, Material_maker_left_out_reason::inline_shader, std::string{probe.refusal});
@@ -2788,7 +2944,8 @@ private:
     }
 
     // group: a kept inline graph, a node of that embedded group.
-    void convert_typed(Mm_node& node, const Embedded_descriptor* embedded = nullptr, const Import_group* group = nullptr)
+    // added: the float parameters move_formulas_into_glsl() gave the node's descriptor.
+    void convert_typed(Mm_node& node, const Embedded_descriptor* embedded = nullptr, const Import_group* group = nullptr, const std::vector<Added_parameter>* added = nullptr)
     {
         const nlohmann::json& json = *node.json;
 
@@ -2799,11 +2956,12 @@ private:
         }
 
         const Material_maker_type_row* row = ((embedded != nullptr) || (group != nullptr)) ? nullptr : find_material_maker_type_row(node.mm_type);
+        std::vector<Added_parameter> registered_added;
         if ((row != nullptr) && (row->graph == Material_maker_graph::geometry)) {
             leave_out(node, Material_maker_left_out_reason::three_d, "3D node");
             return;
         }
-        const std::string erhe_name = (group != nullptr) ? group->name : (embedded != nullptr) ? embedded->name : ((row != nullptr) ? std::string{row->erhe_type} : node.mm_type);
+        std::string erhe_name = (group != nullptr) ? group->name : (embedded != nullptr) ? embedded->name : ((row != nullptr) ? std::string{row->erhe_type} : node.mm_type);
         if ((embedded == nullptr) && (group == nullptr) && (row == nullptr)) {
             // The identity map is only safe onto an erhe node ported from the .mmg of the same name (D8).
             if (const Material_maker_ported_type* ported = find_material_maker_ported_type(erhe_name); ported != nullptr) {
@@ -2857,13 +3015,57 @@ private:
         }
 
         nlohmann::json parameters = nlohmann::json::object();
-        const nlohmann::json mm_parameters = json.value("parameters", nlohmann::json::object());
+        nlohmann::json mm_parameters = json.value("parameters", nlohmann::json::object());
+        // G9: a formula with $uv or $time stays GLSL, so a registered node holding one becomes an embedded descriptor.
+        std::shared_ptr<const Embedded_descriptor> formula_descriptor;
+        if ((embedded == nullptr) && (group == nullptr) && (type->descriptor != nullptr) && mm_parameters.is_object()) {
+            bool per_pixel = false;
+            for (const auto& [mm_key, mm_value] : mm_parameters.items()) {
+                const std::string           erhe_key  = renamed_key(row, mm_key);
+                const Parameter_descriptor* parameter = erhe_key.empty() ? nullptr : type->find_descriptor_parameter(erhe_key);
+                per_pixel = per_pixel || (
+                    is_formula(mm_value) && reads_uv_or_time(mm_value.get<std::string>()) && (parameter != nullptr) &&
+                    (parameter->kind == Parameter_kind::float_parameter) && !is_value_mapped(row, mm_key)
+                );
+            }
+            if (per_pixel) {
+                std::string error;
+                const nlohmann::json model = make_shader_model_json(*type->descriptor, error);
+                std::optional<Glsl_formulas> glsl = model.is_object() ? move_formulas_into_glsl(node, row, model, mm_parameters, error) : std::nullopt;
+                if (glsl.has_value()) {
+                    formula_descriptor = add_formula_descriptor(nlohmann::json{{"shader_model", glsl->model}}, error);
+                }
+                if (formula_descriptor) {
+                    for (const std::string& key : glsl->taken) {
+                        mm_parameters.erase(key);
+                    }
+                    registered_added = std::move(glsl->added);
+                    added     = &registered_added;
+                    embedded  = formula_descriptor.get();
+                    erhe_name = embedded->name;
+                    type      = descriptor_type(embedded->descriptor);
+                    arity     = 1;
+                    expansion.reset();
+                } else {
+                    m_formula_errors[&node] = error;
+                }
+            }
+        }
         if (!mm_parameters.is_object()) {
             notes.drop("parameters", "'parameters' is not an object; erhe's defaults are kept");
         } else {
             const std::size_t out_index = m_out_nodes.size(); // add_out_node() below
             for (const auto& [mm_key, mm_value] : mm_parameters.items()) {
                 convert_parameter(node, row, type.value(), mm_key, mm_value, parameters, out_index);
+            }
+            if (added != nullptr) {
+                Material_maker_flat_node& flat_node = m_flat.nodes[static_cast<std::size_t>(&node - m_mm_nodes.data())];
+                for (const Added_parameter& parameter : *added) {
+                    if (!parameter.group_name.empty()) {
+                        flat_node.group_references[parameter.name] = parameter.group_name;
+                    }
+                    convert_parameter(node, nullptr, type.value(), parameter.name, nlohmann::json(parameter.value), parameters, out_index);
+                }
             }
         }
         if (row != nullptr) {
@@ -2920,6 +3122,398 @@ private:
         }
     }
 
+    // --- Parameter formulas (doc/plans/material_maker_import_groups.md G9) ---
+
+    // What a $<name> of a formula reads in the node's enclosing graphs: a value that is itself "$<name>" names one a
+    // level up, as when flattened; in the kept graph being converted a named parameter is the group's parameter.
+    [[nodiscard]] auto resolve_formula_name(const Material_maker_flat_node& flat_node, const std::string& name) const -> Formula_name
+    {
+        const Material_maker_name_scope* scope   = flat_node.scope.get();
+        std::string                      current = name;
+        while (scope != nullptr) {
+            if (scope->converted_group && (m_group != nullptr) && (find_named(current) != nullptr)) {
+                return Formula_name{.kind = Formula_name_kind::group_parameter, .value = 0.0, .group_name = current};
+            }
+            const std::map<std::string, nlohmann::json>::const_iterator i = scope->named_values.find(current);
+            if (i == scope->named_values.end()) {
+                break;
+            }
+            if (const std::optional<double> number = as_number(i->second); number.has_value()) {
+                return Formula_name{.kind = Formula_name_kind::value, .value = number.value(), .group_name = {}};
+            }
+            current = material_maker_named_reference(i->second);
+            if (current.empty()) {
+                break;
+            }
+            scope = scope->parent.get();
+        }
+        return Formula_name{};
+    }
+
+    // The erhe parameter a Material Maker parameter lands on (its first rename); empty when the row drops it.
+    [[nodiscard]] static auto renamed_key(const Material_maker_type_row* row, const std::string& mm_key) -> std::string
+    {
+        if (row != nullptr) {
+            for (const Material_maker_parameter_rename& rename : row->parameters) {
+                if (rename.from == mm_key) {
+                    return std::string{rename.to};
+                }
+            }
+        }
+        return mm_key;
+    }
+
+    [[nodiscard]] static auto is_value_mapped(const Material_maker_type_row* row, const std::string& mm_key) -> bool
+    {
+        if (row == nullptr) {
+            return false;
+        }
+        return
+            std::any_of(row->values.begin(), row->values.end(), [&mm_key](const Material_maker_value_map& map) { return map.parameter == mm_key; }) ||
+            std::any_of(row->float_values.begin(), row->float_values.end(), [&mm_key](const Material_maker_float_map& map) { return map.parameter == mm_key; });
+    }
+
+    // The node's effective seed as GLSL holds it: a float uniform.
+    [[nodiscard]] static auto formula_seed(const Mm_node& node) -> double
+    {
+        return static_cast<double>(static_cast<float>(material_maker_number(*node.json, "seed", 0.0)));
+    }
+
+    // G9: the formulas of a model's float parameters go into its GLSL as (<formula>) at each use of the parameter, with
+    // $rnd as gen_shader.gd rewrites it; a $<name> of an enclosing graph becomes a float parameter <name>.
+    [[nodiscard]] auto move_formulas_into_glsl(
+        const Mm_node&                 node,
+        const Material_maker_type_row* row,
+        nlohmann::json                 model,
+        const nlohmann::json&          mm_parameters,
+        std::string&                   out_error
+    ) const -> std::optional<Glsl_formulas>
+    {
+        const Material_maker_flat_node& flat_node = m_flat.nodes[static_cast<std::size_t>(&node - m_mm_nodes.data())];
+        if (!model.contains("parameters") || !model["parameters"].is_array()) {
+            model["parameters"] = nlohmann::json::array();
+        }
+        nlohmann::json& model_parameters = model["parameters"];
+        std::set<std::string> model_names;
+        for (const char* key : {"inputs", "parameters"}) {
+            if (model.contains(key) && model[key].is_array()) {
+                for (const nlohmann::json& item : model[key]) {
+                    model_names.insert(material_maker_string(item, "name", ""));
+                }
+            }
+        }
+        // The GLSL texts of the model, made strings.
+        std::vector<nlohmann::json*> slots;
+        for (const char* key : {"code", "instance"}) {
+            if (model.contains(key)) {
+                slots.push_back(&model[key]);
+            }
+        }
+        for (const char* list : {"inputs", "outputs", "parameters"}) {
+            if (!model.contains(list) || !model[list].is_array()) {
+                continue;
+            }
+            for (nlohmann::json& item : model[list]) {
+                if (!item.is_object()) {
+                    continue;
+                }
+                if (std::string_view{list} == "inputs") {
+                    if (item.contains("default")) {
+                        slots.push_back(&item["default"]);
+                    }
+                } else if (std::string_view{list} == "outputs") {
+                    for (const char* type : {"f", "rgb", "rgba", "sdf2d", "fill"}) {
+                        if (item.contains(type)) {
+                            slots.push_back(&item[type]);
+                        }
+                    }
+                } else if (item.contains("values") && item["values"].is_array()) {
+                    for (nlohmann::json& value : item["values"]) {
+                        if (value.is_object() && value.contains("value")) {
+                            slots.push_back(&value["value"]);
+                        }
+                    }
+                }
+            }
+        }
+        std::vector<std::string> texts(slots.size());
+        for (std::size_t i = 0; i < slots.size(); ++i) {
+            if (!model_text(*slots[i], texts[i])) {
+                out_error = "the shader model has a text that is no string";
+                return std::nullopt;
+            }
+        }
+
+        Glsl_formulas result;
+        std::vector<std::pair<std::string, std::string>> replacements; // model parameter -> its formula
+        for (const auto& [mm_key, value] : mm_parameters.items()) {
+            if (!is_formula(value) || is_value_mapped(row, mm_key)) {
+                continue;
+            }
+            const std::string erhe_key = renamed_key(row, mm_key);
+            const std::optional<std::size_t> float_index = float_parameter_index(model_parameters, erhe_key);
+            if (erhe_key.empty() || !float_index.has_value()) {
+                continue;
+            }
+            std::string text = material_maker_replace_rnd(value.get<std::string>(), 17 * static_cast<int>(float_index.value()));
+            if (text.find_first_not_of(" \t\r\n") == std::string::npos) {
+                continue; // Material Maker's GLSL breaks only where the parameter is used; the report lists it
+            }
+            for (const Material_maker_variable_use& use : material_maker_variables(text)) {
+                if (is_composer_variable(use.name)) {
+                    continue;
+                }
+                const std::string own = renamed_key(row, use.name);
+                if (!own.empty() && model_names.contains(own)) {
+                    if (own != use.name) {
+                        text = replace_material_maker_variable(text, use.name, "$" + own);
+                    }
+                    continue;
+                }
+                if (use.call) {
+                    out_error = fmt::format("the formula of '{}' calls ${}(, which is no input", mm_key, use.name);
+                    return std::nullopt;
+                }
+                const Formula_name name = resolve_formula_name(flat_node, use.name);
+                if (name.kind == Formula_name_kind::unresolved) {
+                    out_error = fmt::format("the formula of '{}' reads ${}, which names no parameter", mm_key, use.name);
+                    return std::nullopt;
+                }
+                const bool held = std::any_of(result.added.begin(), result.added.end(), [&use](const Added_parameter& added) { return added.name == use.name; });
+                if (!held) {
+                    const Named_widget* named = (name.kind == Formula_name_kind::group_parameter) ? find_named(name.group_name) : nullptr;
+                    result.added.push_back(Added_parameter{
+                        .name       = use.name,
+                        .value      = (named != nullptr) ? named->default_value.get<double>() : name.value,
+                        .group_name = name.group_name
+                    });
+                }
+            }
+            replacements.emplace_back(erhe_key, text);
+            result.taken.push_back(mm_key);
+        }
+        if (replacements.empty()) {
+            out_error = "no formula of a float parameter";
+            return std::nullopt;
+        }
+        // A formula may read another parameter whose formula moves in too: substitute until none is left.
+        for (std::size_t pass = 0; pass <= replacements.size(); ++pass) {
+            bool changed = false;
+            for (std::string& text : texts) {
+                for (const auto& [parameter, formula] : replacements) {
+                    std::string replaced = replace_material_maker_variable(text, parameter, "(" + formula + ")");
+                    if (replaced != text) {
+                        text    = std::move(replaced);
+                        changed = true;
+                    }
+                }
+            }
+            if (!changed) {
+                break;
+            }
+            if (pass == replacements.size()) {
+                out_error = "the formulas read each other in a cycle";
+                return std::nullopt;
+            }
+        }
+        for (std::size_t i = 0; i < slots.size(); ++i) {
+            *slots[i] = texts[i];
+        }
+        nlohmann::json kept_parameters = nlohmann::json::array();
+        for (nlohmann::json& parameter : model_parameters) {
+            const std::string name = material_maker_string(parameter, "name", "");
+            const bool taken = std::any_of(replacements.begin(), replacements.end(), [&name](const std::pair<std::string, std::string>& entry) { return entry.first == name; });
+            if (!taken) {
+                kept_parameters.push_back(std::move(parameter));
+            }
+        }
+        for (const Added_parameter& added : result.added) {
+            kept_parameters.push_back({
+                {"name", added.name}, {"label", added.name}, {"type", "float"}, {"default", added.value},
+                {"min", std::min(0.0, added.value)}, {"max", std::max(1.0, added.value)}, {"step", 0.01}
+            });
+        }
+        model["parameters"] = std::move(kept_parameters);
+        result.model = std::move(model);
+        return result;
+    }
+
+    // The embedded descriptor mm_expr_<hash> of a shader node whose model holds formulas.
+    [[nodiscard]] auto add_formula_descriptor(const nlohmann::json& shader_node, std::string& out_error) -> std::shared_ptr<const Embedded_descriptor>
+    {
+        const Embedded_descriptor_result probe = make_embedded_descriptor("mm_expr", shader_node);
+        if (!probe.embedded) {
+            out_error = probe.refusal;
+            return {};
+        }
+        const std::string source = probe.embedded->source.dump();
+        const std::string hash   = erhe::hash::Xxh3_128_hasher::hash(std::as_bytes(std::span{source.data(), source.size()})).to_hex();
+        const Embedded_descriptor_result made = make_embedded_descriptor("mm_expr_" + hash.substr(0, 16), shader_node);
+        if (!made.embedded) {
+            out_error = made.refusal;
+            return {};
+        }
+        std::shared_ptr<const Embedded_descriptor> shared = m_shared.descriptors.add(made.embedded, out_error);
+        return shared;
+    }
+
+    // A formula as an erhe::property expression of parameter erhe_key (G9), and its value at import.
+    [[nodiscard]] auto translate_formula(
+        const Mm_node&                 node,
+        const Material_maker_type_row* row,
+        const Erhe_type&               type,
+        const std::string&             erhe_key,
+        const std::string&             text,
+        std::string&                   out_expression,
+        std::optional<float>&          out_value,
+        std::string&                   out_error
+    ) const -> bool
+    {
+        if (reads_uv_or_time(text)) {
+            out_error = fmt::format("it reads $uv or $time, which vary per pixel or frame, and erhe's {} cannot take it into GLSL{}", type.name, m_formula_errors.contains(&node) ? (": " + m_formula_errors.at(&node)) : std::string{});
+            return false;
+        }
+        const Material_maker_flat_node& flat_node = m_flat.nodes[static_cast<std::size_t>(&node - m_mm_nodes.data())];
+        const std::optional<std::size_t> float_index = float_parameter_index(*type.descriptor, erhe_key);
+        const std::string replaced = material_maker_replace_rnd(text, 17 * static_cast<int>(float_index.value_or(0)));
+        const bool seeded = type.descriptor->uses_seed();
+        const nlohmann::json mm_parameters = node.json->value("parameters", nlohmann::json::object());
+        // references: the expression; values: the same formula with every reference read now, for the saved value.
+        for (const bool references : {true, false}) {
+            const Material_maker_variable_text variable = [&](const std::string& name, std::string& out_name_error) -> std::optional<std::string> {
+                if (name == "seed") {
+                    return (references && seeded) ? std::string{"{seed}"} : material_maker_formula_number(formula_seed(node));
+                }
+                const std::string own = renamed_key(row, name);
+                const Parameter_descriptor* own_parameter = own.empty() ? nullptr : type.find_descriptor_parameter(own);
+                if (own_parameter != nullptr) {
+                    if ((own_parameter->kind != Parameter_kind::float_parameter) || is_value_mapped(row, name)) {
+                        out_name_error = fmt::format("it reads ${}, which is no float property of erhe's {}", name, type.name);
+                        return std::nullopt;
+                    }
+                    if (own == erhe_key) {
+                        out_name_error = "it reads its own parameter";
+                        return std::nullopt;
+                    }
+                    if (references) {
+                        return fmt::format("{{{}}}", own);
+                    }
+                    const nlohmann::json own_value = mm_parameters.value(name, nlohmann::json{});
+                    return material_maker_formula_number(as_number(own_value).value_or(static_cast<double>(own_parameter->default_float)));
+                }
+                const Formula_name resolved = resolve_formula_name(flat_node, name);
+                if (resolved.kind == Formula_name_kind::value) {
+                    return material_maker_formula_number(resolved.value);
+                }
+                if (resolved.kind == Formula_name_kind::group_parameter) {
+                    if (references) {
+                        return fmt::format("{{../{}}}", resolved.group_name);
+                    }
+                    return material_maker_formula_number(find_named(resolved.group_name)->default_value.get<double>());
+                }
+                out_name_error = fmt::format("it reads ${}, which names no parameter", name);
+                return std::nullopt;
+            };
+            std::string error;
+            const std::string translated = translate_material_maker_formula(replaced, variable, error);
+            if (translated.empty()) {
+                out_error = error;
+                return false;
+            }
+            std::unique_ptr<erhe::property::Expression> expression = erhe::property::Expression::compile(translated, erhe::property::Property_type::floating, error);
+            if (!expression) {
+                out_error = fmt::format("its translation '{}' does not compile: {}", translated, error);
+                return false;
+            }
+            if (references) {
+                out_expression = translated;
+                continue;
+            }
+            const std::optional<erhe::property::Property_value> value = expression->evaluate(nullptr);
+            if (value.has_value() && std::holds_alternative<float>(value.value()) && std::isfinite(std::get<float>(value.value()))) {
+                out_value = std::get<float>(value.value());
+            }
+        }
+        return true;
+    }
+
+    // A formula on a parameter (G9): an expression of a descriptor node's float parameter, or the value an embedded
+    // group's parameter takes; otherwise an approximate entry naming the formula.
+    void convert_formula(
+        const Mm_node&                 node,
+        const Material_maker_type_row* row,
+        const Erhe_type&               type,
+        const std::string&             mm_key,
+        const std::string&             erhe_key,
+        const std::string&             text,
+        const Note_sink&               notes,
+        nlohmann::json&                parameters
+    )
+    {
+        if (const Group_parameter_record* record = type.find_group_parameter(erhe_key); record != nullptr) {
+            if (!m_shared.group_index.contains(type.name)) {
+                notes.drop_expression(mm_key, text, fmt::format("a parameter of the library group {} takes no expression", type.name));
+                return;
+            }
+            // A group parameter is no property: a formula of constants and enclosing values takes its value.
+            const Material_maker_flat_node& flat_node = m_flat.nodes[static_cast<std::size_t>(&node - m_mm_nodes.data())];
+            const Material_maker_variable_text variable = [&](const std::string& name, std::string& out_name_error) -> std::optional<std::string> {
+                const Formula_name resolved = resolve_formula_name(flat_node, name);
+                if (resolved.kind == Formula_name_kind::value) {
+                    return material_maker_formula_number(resolved.value);
+                }
+                out_name_error = (resolved.kind == Formula_name_kind::group_parameter)
+                    ? fmt::format("it reads the group parameter '{}', and a group node's parameter takes no expression", resolved.group_name)
+                    : fmt::format("it reads ${}, which names no value of the enclosing graph", name);
+                return std::nullopt;
+            };
+            std::string error;
+            const std::string translated = reads_uv_or_time(text) ? std::string{} : translate_material_maker_formula(material_maker_replace_rnd(text, 0), variable, error);
+            if (translated.empty()) {
+                notes.drop_expression(mm_key, text, error.empty() ? std::string{"it reads $uv or $time, and a group node's parameter takes no expression"} : error);
+                return;
+            }
+            std::unique_ptr<erhe::property::Expression> expression = erhe::property::Expression::compile(translated, erhe::property::Property_type::floating, error);
+            const std::optional<erhe::property::Property_value> value = expression ? expression->evaluate(nullptr) : std::nullopt;
+            if (!value.has_value() || !std::holds_alternative<float>(value.value())) {
+                notes.drop_expression(mm_key, text, fmt::format("its translation '{}' does not evaluate", translated));
+                return;
+            }
+            std::optional<nlohmann::json> converted = convert_group_value(*record, nlohmann::json(std::get<float>(value.value())), mm_key, notes);
+            if (converted.has_value()) {
+                parameters[erhe_key] = std::move(converted.value());
+                notes.add(fmt::format("parameter '{}' takes the value {} of its expression {}", mm_key, std::get<float>(value.value()), format_value(nlohmann::json(text))));
+            }
+            return;
+        }
+        // Material Maker reads a formula for a float parameter only; any other value converts as it does.
+        const Parameter_descriptor* parameter = type.find_descriptor_parameter(erhe_key);
+        if ((parameter == nullptr) || (parameter->kind != Parameter_kind::float_parameter)) {
+            convert_parameter_target(row, type, mm_key, erhe_key, nlohmann::json(text), notes, parameters);
+            return;
+        }
+        if (is_value_mapped(row, mm_key)) {
+            notes.drop_expression(mm_key, text, fmt::format("erhe's {}.{} takes the value through a value map", type.name, erhe_key));
+            return;
+        }
+        if (m_shared.descriptors.find(type.name)) {
+            const std::map<const Mm_node*, std::string>::const_iterator error = m_formula_errors.find(&node);
+            notes.drop_expression(mm_key, text, fmt::format("an inline shader takes its formulas into its GLSL{}", (error != m_formula_errors.end()) ? (", which failed: " + error->second) : std::string{}));
+            return;
+        }
+        std::string          expression;
+        std::optional<float> value;
+        std::string          error;
+        if (!translate_formula(node, row, type, erhe_key, text, expression, value, error)) {
+            notes.drop_expression(mm_key, text, error);
+            return;
+        }
+        if (value.has_value()) {
+            parameters[erhe_key] = value.value();
+        }
+        parameters[std::string{texture_expressions_key}][erhe_key] = expression;
+    }
+
     void convert_parameter(
         const Mm_node&                 node,
         const Material_maker_type_row* row,
@@ -2966,9 +3560,14 @@ private:
             erhe_keys.push_back(mm_key);
         }
         const nlohmann::json& mm_value = mm_value_in; // "$name" values are resolved by flatten_material_maker_graph()
+        const bool formula = is_formula(mm_value);
         if (m_group == nullptr) {
             for (const std::string& erhe_key : erhe_keys) {
-                convert_parameter_target(row, type, mm_key, erhe_key, mm_value, notes, parameters);
+                if (formula) {
+                    convert_formula(node, row, type, mm_key, erhe_key, mm_value.get<std::string>(), notes, parameters);
+                } else {
+                    convert_parameter_target(row, type, mm_key, erhe_key, mm_value, notes, parameters);
+                }
             }
             return;
         }
@@ -2994,7 +3593,11 @@ private:
             if ((named != nullptr) && !target) {
                 notes.add(fmt::format("parameter '{}' reads the group parameter '{}', which does not drive erhe's {}.{}; it keeps this instance's value", mm_key, named->name, type.name, erhe_key));
             }
-            convert_parameter_target(row, type, mm_key, erhe_key, target ? named->default_value : mm_value, notes, parameters);
+            if (formula && !target) {
+                convert_formula(node, row, type, mm_key, erhe_key, mm_value.get<std::string>(), notes, parameters);
+            } else {
+                convert_parameter_target(row, type, mm_key, erhe_key, target ? named->default_value : mm_value, notes, parameters);
+            }
             if (target) {
                 m_named_targets[named->name].push_back(Group_target{.node = out_index, .parameter = erhe_key});
             }
@@ -3619,6 +4222,7 @@ private:
     std::map<std::size_t, std::size_t>                         m_profile_copies;         // Mm_node index -> Geo_node index
     std::vector<std::size_t>                                   m_sdf_renders;            // Out_node indices
     std::vector<double>                                        m_color_values;           // R9: value by id
+    std::map<const Mm_node*, std::string>                      m_formula_errors;         // why a node's formulas did not go into GLSL
 };
 
 // Godot's JSON accepts a comma before a closing bracket (S1); nlohmann does not. nullopt: the text nests brackets

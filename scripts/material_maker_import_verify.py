@@ -90,6 +90,10 @@ ones named by --only-<group>):
   the group reference by the group's value. A blend node at arity 2 with
   expressions on amount2 and on amount1 (reading {amount2}) keeps amount1's
   through arity 1 (unresolved there), and undo brings back both.
+  expressions.ptex (Material Maker formulas) imports complete: $rnd(2, 8)
+  is an rnd() expression evaluating to Material Maker's value, the $time,
+  $uv and inline shader formulas make mm_expr descriptor nodes, and the
+  material channels compile and export with content.
 - inline: a graph with inline shader nodes (inline.ptex: two nodes of one
   shader model, one node of another file; inline_bad.ptex: GLSL that does
   not compile) imports with the node of its own type and the graph owning
@@ -1286,6 +1290,24 @@ def close_to(a, b):
     return isinstance(a, (int, float)) and isinstance(b, (int, float)) and (abs(a - b) < 1e-5)
 
 
+def run_imported_formulas(editor, work_dir):
+    """Material Maker formulas (G9): expressions.ptex imports complete, and its $rnd and $time formulas compile and render."""
+    scene = editor.new_scene()
+    reply = editor.import_ptex(scene, fixture("expressions"), name="Formulas")
+    check("expressions import: expressions.ptex imports complete", reply.get("status") == "complete", json.dumps(reply.get("report", {}).get("approximate", []))[:300])
+    nodes = texture_graph_nodes(editor, scene, "Formulas")
+    perlin = next((n for n in nodes if n.get("type") == "perlin"), {})
+    scale_y = perlin.get("expressions", {}).get("scale_y", {})
+    check("expressions import: $rnd(2, 8) is an rnd() expression evaluating to Material Maker's 7.90625",
+          scale_y.get("expression", "").startswith("rnd(2, 8, {seed} + ") and close_to(scale_y.get("value"), 7.90625) and ("error" not in scale_y), json.dumps(scale_y))
+    descriptor_nodes = [n for n in nodes if str(n.get("type", "")).startswith("mm_expr_")]
+    check("expressions import: the $time, $uv and inline formulas make three mm_expr descriptor nodes", len(descriptor_nodes) == 3,
+          json.dumps([n.get("type") for n in nodes]))
+    images = export_material_images(editor, reply, os.path.join(work_dir, "formulas_images"))
+    check("expressions import: the material channels compile and render with content", (len(images) >= 3) and all(c > 1 for c in images.values()), json.dumps(images))
+    editor.close(scene)
+
+
 def run_expressions(editor, work_dir):
     """Parameter expressions (doc/editor/texture_graph.md "Parameter expressions")."""
     scene = editor.new_scene()
@@ -2239,6 +2261,7 @@ def main():
             run_ungroup(editor, work_dir)
         if "expressions" in selected:
             run_expressions(editor, work_dir)
+            run_imported_formulas(editor, work_dir)
         if "inline" in selected:
             run_inline(editor, work_dir)
         if "sdf" in selected:

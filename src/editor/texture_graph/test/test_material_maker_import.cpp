@@ -85,13 +85,21 @@ TEST(Material_maker_import, value_maps)
 {
     const Material_maker_import_result result = import_fixture("basic.ptex");
     const nlohmann::json& graph = result.texture_graph;
-    const int transform = find_node(graph, "transform", 200, -50);
+    // translate_x "$time*0.1" stays GLSL: the node is of an embedded descriptor of transform's model (G9).
+    int transform = -1;
+    for (std::size_t i = 0; i < graph.at("nodes").size(); ++i) {
+        const nlohmann::json& node = graph.at("nodes").at(i);
+        if ((node.at("x") == 200.0) && (node.at("y") == -50.0)) {
+            transform = static_cast<int>(i);
+        }
+    }
     ASSERT_GE(transform, 0);
+    EXPECT_TRUE(graph.at("nodes").at(static_cast<std::size_t>(transform)).at("type").get<std::string>().starts_with("mm_expr_"));
     const nlohmann::json& parameters = parameters_of(graph, transform);
     EXPECT_EQ(parameters.at("mode"), 1); // repeat true -> Repeat
     EXPECT_EQ(parameters.at("rotate"), 45.0);
-    EXPECT_FALSE(parameters.contains("translate_x")); // an expression keeps erhe's default
-    EXPECT_TRUE(has_dropped(result.report, "transform", "translate_x", "expression"));
+    EXPECT_FALSE(parameters.contains("translate_x")); // the formula took its place in the GLSL
+    EXPECT_FALSE(has_dropped(result.report, "transform", "translate_x", "expression"));
     EXPECT_TRUE(has_note(result.report, "transform", "'unknown_key' is not a parameter"));
 
     const int bricks = find_node(graph, "bricks", 0, 200);
@@ -205,7 +213,10 @@ TEST(Material_maker_import, material_output)
     const nlohmann::json& parameters = parameters_of(graph, material);
     EXPECT_EQ(parameters.at("size"), 1024);
     EXPECT_EQ(parameters.at("name"), "Imported");
-    EXPECT_EQ(source_of(graph, material, 1), find_node(graph, "transform", 200, -50));  // albedo (rgb pin)
+    const int transform = source_of(graph, material, 1); // albedo (rgb pin): transform, of an mm_expr descriptor (G9)
+    ASSERT_GE(transform, 0);
+    EXPECT_EQ(graph.at("nodes").at(static_cast<std::size_t>(transform)).at("x"), 200.0);
+    EXPECT_TRUE(graph.at("nodes").at(static_cast<std::size_t>(transform)).at("type").get<std::string>().starts_with("mm_expr_"));
     EXPECT_EQ(source_of(graph, material, 4), find_node(graph, "fbm", 0, 100));         // roughness
     EXPECT_EQ(source_of(graph, material, 6), find_node(graph, "normal_map", 200, 200)); // normal
     EXPECT_TRUE(has_note(result.report, "Material", "sss"));
@@ -827,7 +838,7 @@ TEST(Material_maker_import, dropped_parameter_makes_the_import_partial)
 {
     const Material_maker_import_result kept = import_json(R"({"nodes": [{"name": "p", "type": "perlin", "parameters": {"scale_x": 4}}]})");
     EXPECT_TRUE(kept.report.is_complete());
-    const Material_maker_import_result dropped = import_json(R"({"nodes": [{"name": "p", "type": "perlin", "parameters": {"scale_x": "$time"}}]})");
+    const Material_maker_import_result dropped = import_json(R"json({"nodes": [{"name": "p", "type": "perlin", "parameters": {"scale_x": "length(1.0)"}}]})json");
     EXPECT_FALSE(dropped.report.is_complete());
     EXPECT_TRUE(has_dropped(dropped.report, "p", "scale_x", "expression"));
     EXPECT_EQ(dropped.report.to_json().at("approximate").at(0).at("parameter"), "scale_x");

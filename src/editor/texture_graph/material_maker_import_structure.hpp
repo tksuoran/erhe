@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <limits>
 #include <map>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -33,6 +34,16 @@ enum class Material_maker_flat_role : unsigned int
     group_output  // a gen_outputs port of the kept graph being converted: one group_output node
 };
 
+// The values a formula's $<name> reads (gen_shader.gd get_common_replace_variables()): a graph's remote values and
+// parameters, then its enclosing graph's for a value that is itself "$<name>".
+class Material_maker_name_scope
+{
+public:
+    std::map<std::string, nlohmann::json>            named_values;
+    std::shared_ptr<const Material_maker_name_scope> parent;
+    bool                                             converted_group{false}; // the kept graph being converted: its named parameters are the group's
+};
+
 // A node of the flattened graph: its JSON with the path name ("<graph>/<node>"), the "$name" parameters resolved
 // and "seed" set to the effective seed (its own plus its enclosing graphs' unless seed_locked).
 class Material_maker_flat_node
@@ -45,6 +56,7 @@ public:
     std::string                        group_type;       // role group
     const nlohmann::json*              group_json{nullptr}; // role group: the inline graph, in the flattened root
     std::map<std::string, std::string> group_references; // parameter key -> the converted graph's named parameter its "$name" reads
+    std::shared_ptr<const Material_maker_name_scope> scope; // of the graph holding the node
 };
 
 class Material_maker_flat_graph
@@ -95,6 +107,9 @@ public:
 // The values of a graph's gen_parameters widgets (gen_remote.gd _enter_tree()): the graph's parameter, else the
 // remote's, else the widget's default; only widgets with a value appear.
 [[nodiscard]] auto material_maker_widget_values(const nlohmann::json& graph) -> nlohmann::json;
+
+// The name of a value "$name" alone, the form of a named parameter reference; empty for any other value.
+[[nodiscard]] auto material_maker_named_reference(const nlohmann::json& value) -> std::string;
 
 // The flat node name of a port of the kept graph being converted.
 [[nodiscard]] auto material_maker_port_node_name(const std::string& prefix, Material_maker_flat_role role, std::size_t port) -> std::string;

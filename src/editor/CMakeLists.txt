@@ -908,6 +908,8 @@ erhe_target_sources_grouped(
     texture_graph/embedded_descriptor.hpp
     texture_graph/embedded_group.cpp
     texture_graph/embedded_group.hpp
+    texture_graph/material_maker_expression.cpp
+    texture_graph/material_maker_expression.hpp
     texture_graph/material_maker_file.cpp
     texture_graph/material_maker_file.hpp
     texture_graph/material_maker_import.cpp
