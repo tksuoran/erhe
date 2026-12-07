@@ -158,7 +158,6 @@ its row's checks (`AGENTS.md` "When to run the slow test suites").
 
 | Unit | Model | Builds | Checks |
 |---|---|---|---|
-| E4 edit in place | opus | Q3 first half and Q4: `Open Group Asset` on an embedded group, `Save` into the owning table with the reload of every instance, `Save As...` to a file; `texture_graph_group_asset` on an embedded group | the group cases of `material_maker_import_verify.py` it adds |
 | E5 Ungroup | opus | Q3 second half: `Ungroup` in a group node's context menu and an MCP action; one undo step | the cases it adds; undo and redo |
 | E6 texture graph expressions | opus | G9 first item, in `erhe::property` and `src/editor/texture_graph/`; settles the arity item of `doc/plans/material_maker_import.md` "Later" | new `editor_texture_graph_tests` / `erhe_property` cases: an expression referencing a group's parameter re-evaluates on its edit and survives save and load, undo, copy and paste, an arity change; an MCP `set_expression` on a node parameter re-renders |
 | E7 importer expressions | opus | G9 import items; after E2 and E6 | `editor_texture_graph_tests --gtest_filter=Material_maker_import*` with new cases (a constant, a kept-group reference, a flattened reference, a function mapping, `$rnd` against values computed from Material Maker's GLSL, `$uv` and `$time` descriptors); the approximate entries of the library survey counted before and after |
@@ -173,7 +172,7 @@ undo, ownership across scene close, the expression translation against
 
 ## State
 
-E1, E2 and E3 are built, with the fixes of the first Fable review
+E1 - E4 are built, with the fixes of the first Fable review
 ("Embedded groups" and "Material Maker import" in
 `doc/editor/texture_graph.md`). Over the library, keep mode keeps 6597
 graphs in 5375 assets and flattens 103 with a note; flatten mode's graphs
@@ -182,10 +181,7 @@ are unchanged. Flatten mode keeps the inner stored value of a
 (73 library widgets), so the equivalence check of "Verification" counts
 those files as kept-correct, and flatten mode takes the graph's value in
 E7, which reads these values. E1's `.usda` round trip has not run: no build tree with USD exists on the
-Linux machine; the final pass runs it on a USD tree. E4 limits its
-instance reload to the owning Graph Texture: `embedded:<name>` is unique
-within one graph only, and `reload_group_instances()` matches the asset
-key across every scene.
+Linux machine; the final pass runs it on a USD tree.
 
 ## Verification
 
