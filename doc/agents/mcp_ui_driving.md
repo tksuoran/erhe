@@ -101,7 +101,7 @@ these rather than clicking at a guessed offset. See
 | --- | --- | --- |
 | `get_imgui_hosts` | - | The ImGui contexts (desktop host, rendertarget hosts): name, default flag, whether it renders, display size, window count, whether it holds a recorded frame, `hook_calls_total` |
 | `get_imgui_windows` | `host` | Windows of one host: name, `display_name`, id, rectangle, active / hidden / collapsed / child / docked / `dock_id` / focused |
-| `get_imgui_items` | `host`, `window`, `label_contains`, `visible_only`, `limit` | Items of one recorded frame: id, `label`, `display_label`, window, rectangle and center, `index`, status (`visible`, `hovered`, `active`, `edited`, `checkable`, `checked`, `openable`, `opened`, `inputable`, `disabled`). Reports `total` matched and the first `limit` |
+| `get_imgui_items` | `host`, `window`, `label_contains`, `visible_only`, `limit` | Items of one recorded frame: id, `label`, `display_label`, window, rectangle and center, `index`, status (`visible`, `hovered`, `active`, `edited`, `checkable`, `checked`, `openable`, `opened`, `inputable`, `disabled`). Reports `total` matched and the first `limit`. A text line drawn with `erhe::imgui::recorded_text()` is an item labelled by its text; a tooltip is its own window, so query it without `window` |
 | `get_imgui_item_rect` | `host`, `window`, `label` \| `id`, `index`, `visible_only` | One item's rectangle, center, status and `match_count` |
 | `imgui_click` | item selector, `button`, `modifiers`, `double` | Resolve, then click the item's center; returns `target` |
 | `imgui_hover` | item selector, `modifiers` | Resolve, then leave the pointer on the item's center; returns `target` |

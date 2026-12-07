@@ -296,7 +296,6 @@ one build runs at a time.
 
 | Unit | Content | Size | Coder | Needs |
 |---|---|---|---|---|
-| A3 | D15: recorded text lines; the browser's tooltip and "Scanning..." use them, and the `browser_row` and `browser_tooltip` checks assert the text | S | `sonnet` | A2 |
 | B1 | D5, D7, D8 (`material`): the request and outcome, the Material in the compound, the MCP argument and reply | M | `opus` | scout B1 |
 | B2 | D6, D8 (`assign_to`): the assignment target and its operation in the compound | S | `sonnet` | B1, scout B2 |
 | C1 | D9 - D11: the message, the window's report, the two context menu verbs with the shared scene layout | M | `sonnet` | A2, B2, U2, U3, U6 |

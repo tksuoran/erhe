@@ -53,8 +53,8 @@ ones named by --only-<group>):
 - browser_tooltip: the same folder; hovering the verify_basic.ptex row shows a
   tooltip with the manifest's author line ("Fixture Author") and the worker
   scan's summary lines; hovering verify_not_a_graph.ptex shows the error
-  line. The scan is awaited through get_async_status (tooltip text is no ImGui
-  item); screenshots of both tooltips are written to <--out>_tooltip_*.png.
+  line. The scan is awaited through get_async_status and the lines are asserted
+  from the recorded text items (get_imgui_items); screenshots of both tooltips are written to <--out>_tooltip_*.png.
 - render: <material-maker>/material_maker/examples/rusted_metal.ptex (or,
   without a Material Maker checkout, the basic fixture) imported and
   exported with texture_graph_export_material: every channel image has
@@ -757,16 +757,38 @@ def browser_items(editor, label_contains=None):
     return editor.call("get_imgui_items", arguments).get("items", [])
 
 
+def browser_idle(editor):
+    background = editor.call("get_async_status").get("background", {})
+    return not any(background.get("asset_browser", {}).get(field, 0) != 0 for field in ("queued", "running", "ready"))
+
+
 def wait_browser_scan(editor, timeout_s=120.0):
-    """Waits for the walk's last publication: no asset_browser task and no 'Scanning...' label."""
+    """Waits for the walk's last publication: no asset_browser task and no 'Scanning...' line."""
     deadline = time.monotonic() + timeout_s
     while time.monotonic() < deadline:
-        background = editor.call("get_async_status").get("background", {})
-        busy = any(background.get("asset_browser", {}).get(field, 0) != 0 for field in ("queued", "running", "ready"))
-        if (not busy) and (not browser_items(editor, "Scanning...")):
+        if browser_idle(editor) and (not browser_items(editor, "Scanning...")):
             return
         editor.wait_frames(1)
     raise RuntimeError("the Asset Browser scan did not finish")
+
+
+def wait_scanning_line(editor, timeout_s=60.0):
+    """After a Scan click: waits for the recorded 'Scanning...' line to appear and then go. Returns
+    (appeared, gone). The line can be missed when the scan ends between two polls; the completion
+    signal (idle task counters) then ends the wait with appeared False, and a caller does not treat
+    that as proof the line is drawn."""
+    deadline = time.monotonic() + timeout_s
+    appeared = False
+    while time.monotonic() < deadline:
+        present = bool(browser_items(editor, "Scanning..."))
+        if present:
+            appeared = True
+        elif appeared:
+            return True, True
+        elif browser_idle(editor):
+            return False, True
+        editor.wait_frames(1)
+    return appeared, False
 
 
 def rescan_browser(editor):
@@ -774,6 +796,9 @@ def rescan_browser(editor):
     wait_browser_scan(editor)
     start = time.monotonic()
     editor.call("imgui_click", {"window": BROWSER_WINDOW, "label": "Scan"})
+    appeared, gone = wait_scanning_line(editor)
+    print(f"browser_row: 'Scanning...' line appeared={appeared} gone={gone}", flush=True)
+    check("browser_row: the 'Scanning...' line is not stuck after the rescan", gone)
     wait_browser_scan(editor)
     return time.monotonic() - start
 
@@ -882,8 +907,7 @@ def hover_row(editor, file_name):
 
 def wait_hover_scan(editor, timeout_s=60.0):
     """Frames with the pointer held on the row, until the asset_browser task counters are idle: the
-    worker scan the hover started is done, and the frame after it picks the result up (tooltip text
-    is no ImGui item, so the lines themselves are read from the screenshot)."""
+    worker scan the hover started is done, and the frame after it picks the result up ."""
     deadline = time.monotonic() + timeout_s
     editor.wait_frames(3)  # the hover frame starts the scan
     while time.monotonic() < deadline:
@@ -895,13 +919,30 @@ def wait_hover_scan(editor, timeout_s=60.0):
     return False
 
 
+def wait_tooltip_line(editor, file_name, prefix, timeout_s=30.0):
+    """Hovers the row until a recorded tooltip line starts with prefix."""
+    deadline = time.monotonic() + timeout_s
+    while time.monotonic() < deadline:
+        editor.call("imgui_hover", {"window": BROWSER_WINDOW, "label": file_name})
+        editor.wait_frames(2)
+        # The tooltip is a window of its own, so the query names no window.
+        items = editor.call("get_imgui_items", {"visible_only": True, "limit": 5000, "label_contains": prefix}).get("items", [])
+        for item in items:
+            if str(item_label(item)).startswith(prefix):
+                return True
+    return False
+
+
 def run_browser_tooltip(editor, workdir, screenshot_dir):
     folder = write_browser_fixtures(workdir)
     try:
         rescan_browser(editor)
+        expected = {"basic": ["Author: Fixture Author", "Nodes: 11"], "not_a_graph": ["Error:"]}
         for file_name, stem in ((VERIFY_ROW, "basic"), ("verify_not_a_graph.ptex", "not_a_graph")):
             check(f"browser_tooltip: the {stem} row is hovered", hover_row(editor, file_name))
             check(f"browser_tooltip: the {stem} row's worker scan finished", wait_hover_scan(editor))
+            for line in expected[stem]:
+                check(f"browser_tooltip: the {stem} tooltip lists '{line}'", wait_tooltip_line(editor, file_name, line))
             path = f"{screenshot_dir}_tooltip_{stem}.png"
             editor.call("capture_screenshot", {"path": path})
             print(f"browser_tooltip: screenshot {path}", flush=True)

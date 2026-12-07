@@ -326,6 +326,23 @@ auto Imgui_item_recorder::find_label(const ImGuiID id) const -> const char*
     return nullptr;
 }
 
+void recorded_text(const std::string_view text)
+{
+    const char* const begin = text.data();
+    const char* const end   = begin + text.size();
+    ImGui::TextUnformatted(begin, end);
+    Imgui_item_recorder* const recorder = get_recording_recorder();
+    if (recorder == nullptr) {
+        return;
+    }
+    const ImGuiID       id     = ImGui::GetID(begin, end);
+    const ImGuiWindow*  window = ImGui::GetCurrentWindow();
+    const ImRect        rect{ImGui::GetItemRectMin(), ImGui::GetItemRectMax()};
+    const int           clip_status_flags = rect.Overlaps(window->ClipRect) ? ImGuiItemStatusFlags_Visible : 0;
+    recorder->on_item_add(id, window->ID, rect, nullptr, clip_status_flags);
+    recorder->set_item_label(id, text);
+}
+
 } // namespace erhe::imgui
 
 // The four functions Dear ImGui declares extern in imgui_internal.h

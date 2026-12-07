@@ -196,6 +196,13 @@ what Dear ImGui submitted in one frame, which is what the editor's
   box) never report ItemInfo, so the ItemAdd hook applies ItemAdd's own
   clipping test (the item rectangle against the window clip rectangle) and
   records the result; an ItemInfo that follows replaces the status flags.
+- **Text lines are recorded through `recorded_text()`.** Dear ImGui reports
+  no item without an ID, so a `TextUnformatted` line is not recorded.
+  `erhe::imgui::recorded_text(text)` draws the same line and, on a recorded
+  frame, records it with an ID hashed from the text in the current ID stack,
+  the line's rectangle and the text as its label; equal lines of one window
+  share the ID as separate records. On other frames it costs one branch.
+  Text that a verify script asserts on goes through it.
 - **Clipped items are recorded in full.** For the recorded frame the host
   sets `ImGuiContext::ItemUnclipByLog` (restoring its previous value after),
   the switch Dear ImGui's log capture uses: a widget outside its window's clip

@@ -167,4 +167,8 @@ void set_item_debug_role(std::string_view role);
 
 void set_recorded_item_labels(std::size_t first_index, std::string_view label);
 
+// ImGui::TextUnformatted that, while recording, also records the line as an
+// item labelled by its text (doc/erhe/imgui.md "Item recorder").
+void recorded_text(std::string_view text);
+
 } // namespace erhe::imgui

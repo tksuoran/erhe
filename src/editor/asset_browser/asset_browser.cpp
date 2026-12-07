@@ -28,6 +28,7 @@
 #include "windows/item_tree_window.hpp"
 
 #include "erhe_file/file.hpp"
+#include "erhe_imgui/imgui_item_recorder.hpp"
 #include "erhe_imgui/imgui_windows.hpp"
 #include "erhe_primitive/build_info.hpp"
 #include "erhe_primitive/material.hpp"
@@ -382,7 +383,7 @@ void Asset_browser_window::imgui()
     }
     if (m_asset_browser.is_scan_in_flight()) {
         ImGui::SameLine();
-        ImGui::TextUnformatted("Scanning...");
+        erhe::imgui::recorded_text("Scanning...");
     }
     Item_tree_window::imgui();
 }
@@ -459,7 +460,7 @@ Asset_browser::Asset_browser(
                     // Scan still on a worker; the open-vs-import branch below
                     // needs its result, so offer nothing this frame rather
                     // than the wrong thing. The menu re-evaluates every frame.
-                    ImGui::TextUnformatted("Scanning...");
+                    erhe::imgui::recorded_text("Scanning...");
                 } else {
                 const bool erhe_scene = is_erhe_scene(gltf->extensions_used);
                 if (erhe_scene && try_load(gltf)) {
@@ -1068,12 +1069,12 @@ auto Asset_browser::item_callback(const std::shared_ptr<erhe::Item_base>& item) 
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenBlockedByPopup)) {
             ensure_scanned(*material_maker);
             ImGui::BeginTooltip();
-            ImGui::TextUnformatted(material_maker->get_name().c_str());
+            erhe::imgui::recorded_text(material_maker->get_name());
             if (!material_maker->is_scanned) {
-                ImGui::TextUnformatted("Scanning...");
+                erhe::imgui::recorded_text("Scanning...");
             }
             for (const std::string& line : material_maker->tooltip_lines) {
-                ImGui::TextUnformatted(line.c_str());
+                erhe::imgui::recorded_text(line);
             }
             ImGui::EndTooltip();
         }
@@ -1091,7 +1092,7 @@ auto Asset_browser::item_callback(const std::shared_ptr<erhe::Item_base>& item) 
         ensure_scanned(*gltf);
         ImGui::BeginTooltip();
         if (!gltf->is_scanned) {
-            ImGui::TextUnformatted("Scanning...");
+            erhe::imgui::recorded_text("Scanning...");
         }
         for (const std::string& line : gltf->contents) {
             ImGui::TextUnformatted(line.c_str());
