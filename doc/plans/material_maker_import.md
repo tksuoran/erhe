@@ -608,10 +608,5 @@ group as one group node is `doc/plans/material_maker_import_groups.md`.
 - `text`, `image`, Easy SDF, a switch of more than 4 choices, ports that
   grow beyond arity 1 (`doc/editor/texture_graph.md` "Future work").
 - Export of a Graph Texture as `.ptex`.
-- An expression or value source on a parameter of a generic node survives
-  an arity change: each arity registers its own property owner type, so an
-  entry keyed by the old property index is orphaned (K4). No editor path
-  sets an expression on a texture graph node yet; `set_arity()` would move
-  the entries by name and keep the dropped ones for undo.
 - A node whose latest render failed still exports the older texture it
   holds.

@@ -6,7 +6,8 @@ This plan extends `doc/editor/texture_graph.md` "Material Maker import" and
 "Groups". It replaces the flattening of `doc/plans/material_maker_import.md`
 R6 / D5 for the inline graphs that G4 keeps: such a graph imports as one
 group node with Material Maker's interface (its label, its input and output
-pins, its exposed parameters), as Material Maker shows it.
+pins, its exposed parameters), as Material Maker shows it; parameter
+expressions import as native expressions (G9).
 
 ## Survey
 
@@ -71,15 +72,55 @@ scale 0.2 x 0.84), but shows as two unrelated nodes.
   with a report note naming the graph and the reason, when it holds a node
   of the geometry graph (D13 - D19), a material node, a portal whose other
   end is outside it, or when it exceeds a limit.
-- G5 Expressions. An inner parameter whose value is an expression other
-  than a plain `"$<n>"` converts as now: erhe's default, an approximate
-  entry naming the parameter.
+- G5 Expressions: G9.
 - G6 Label. The asset carries the inline graph's `label` (Material Maker's
   `Graph` when absent); the group node shows it as its title.
 - G7 Report. `node_count` and `link_count` count the root graph; the report
   adds `group_count` (kept graphs), `group_asset_count` (distinct assets)
   and one note per flattened graph (G4).
 - G8 Editing an embedded group: Q3, Q4.
+
+- G9 Parameter expressions (user, 2026-12-07: "We want to fix the
+  parameter expressions as well"; "support expressions natively" with
+  tinyexpr). A Material Maker float parameter that holds a string is a
+  formula (`gen_base.gd` `calculate_float_parameter()`, `gen_shader.gd`
+  `process_parameters()`). erhe holds it as a native property expression:
+  texture graph node parameters are dependency properties
+  (`texture_graph_properties.hpp`), and `erhe::property::Expression`
+  (`doc/erhe/property.md`) is a tinyexpr formula with `{[object/]property}`
+  references that re-evaluates when a referenced property changes.
+  - Texture graph parameters take expressions (E6): `set_expression` on a
+    node's parameter property drives its value; the graph JSON and USD keep
+    the expression text per parameter, so save, load, undo, the clipboard,
+    `Ungroup` (Q3) and an arity change ("Ports that grow") keep it; a group
+    node's exposed parameters are properties an inner node's expression
+    references; Node Properties shows and edits the expression as for
+    other properties.
+  - Import (E7). Every expression without `$uv` or `$time` imports as an
+    expression of the parameter, constants included (`"1.0/16.0"` stays a
+    formula). `$<n>` naming a named parameter of the enclosing kept group
+    is a reference to that group node's parameter `<n>`; one of a flattened
+    graph or of the root is replaced by its value. Godot function names map
+    to the expression functions of `erhe::property` (`fract` -> `frac`,
+    ...); a function without a counterpart leaves the parameter
+    approximate, as now. `$rnd(a, b)` and `$rndi(a, b)` become
+    `rnd(a, b, s)` and `rndi(a, b, s)`, functions added to
+    `erhe::property`'s set that compute Material Maker's `param_rnd` /
+    `param_rndi` (`shader_functions.tres`) bit-exactly in 32-bit float,
+    with `s` a reference to the node's seed plus Material Maker's offset
+    (`replace_rnd()`, `replace_rndi()`, `rnd_offset` advancing by 17 per
+    float parameter).
+  - An expression with `$uv` or `$time` varies per pixel or per frame, so
+    it stays GLSL: the node becomes an embedded descriptor
+    (`make_embedded_descriptor()`, named `mm_expr_<hash>` of its model)
+    with the parameter's uses replaced by `(<text>)`; `$uv`, `$time` and
+    `$seed` are the composer's variables, and a `$<n>` in it becomes a
+    float parameter `<n>` of the descriptor, which holds an expression
+    reference to the group's parameter (kept) or the value.
+  - A parameter whose erhe counterpart takes the value through a value
+    map, or a parameter of a library group node, stays approximate.
+  - The import report lists the expressions it could not translate, by
+    node and parameter.
 
 ## Rulings
 
@@ -114,10 +155,13 @@ its row's checks (`AGENTS.md` "When to run the slow test suites").
 | E3 option plumbing | sonnet | Q1: the import window's `Groups` combo, `groups` on the MCP import tools, the Asset Browser import (keep) | `material_maker_import_verify.py --only-import`; one MCP import with each mode |
 | E4 edit in place | opus | Q3 first half and Q4: `Open Group Asset` on an embedded group, `Save` into the owning table with the reload of every instance, `Save As...` to a file; `texture_graph_group_asset` on an embedded group | the group cases of `material_maker_import_verify.py` it adds |
 | E5 Ungroup | opus | Q3 second half: `Ungroup` in a group node's context menu and an MCP action; one undo step | the cases it adds; undo and redo |
+| E6 texture graph expressions | opus | G9 first item, in `erhe::property` and `src/editor/texture_graph/`; settles the arity item of `doc/plans/material_maker_import.md` "Later" | new `editor_texture_graph_tests` / `erhe_property` cases: an expression referencing a group's parameter re-evaluates on its edit and survives save and load, undo, copy and paste, an arity change; an MCP `set_expression` on a node parameter re-renders |
+| E7 importer expressions | opus | G9 import items; after E2 and E6 | `editor_texture_graph_tests --gtest_filter=Material_maker_import*` with new cases (a constant, a kept-group reference, a flattened reference, a function mapping, `$rnd` against values computed from Material Maker's GLSL, `$uv` and `$time` descriptors); the approximate entries of the library survey counted before and after |
 
 Fable (medium) reviews after E2 (the format and the conversion against
-Material Maker's `gen_graph.gd` / `gen_remote.gd`) and after E5 (editing,
-undo, ownership across scene close). The final pass runs
+Material Maker's `gen_graph.gd` / `gen_remote.gd`) and after E7 (editing,
+undo, ownership across scene close, the expression translation against
+`gen_base.gd` / `gen_shader.gd`). The final pass runs
 `editor_texture_graph_tests`, `material_maker_import_verify.py`,
 `texture_graph_smoke_test.py`, the Verification equivalence check,
 `mcp_server_tests`, `ctest` and `check_doc_links.py`.
