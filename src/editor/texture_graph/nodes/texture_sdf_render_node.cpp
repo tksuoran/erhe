@@ -1,4 +1,5 @@
 #include "texture_graph/nodes/texture_sdf_render_node.hpp"
+#include "graph_editor/graph_editor_widgets.hpp"
 
 #include "texture_graph/nodes/texture_descriptor_node.hpp"
 #include "texture_graph/texture_graph_compose.hpp"
@@ -414,16 +415,14 @@ void Texture_sdf_render_node::imgui()
         ImGui::TextUnformatted("(no scene)");
         return;
     }
-    ImGui::TextUnformatted("Graph Mesh");
     std::shared_ptr<Graph_mesh> selected = m_graph_mesh.lock();
-    ImGui::SetNextItemWidth(160.0f * content_scale());
+    graph_parameter_row("Graph Mesh");
     if (library->combo<Graph_mesh>(m_context, "##graph_mesh", selected, true)) {
         m_graph_mesh_name = selected ? selected->get_name() : std::string{};
         m_graph_mesh      = selected;
         mark_dirty();
     }
-    ImGui::TextUnformatted("Output");
-    ImGui::SetNextItemWidth(160.0f * content_scale());
+    graph_parameter_row("Output");
     ImGui::InputText("##output", &m_output_name);
     // Committed when the input defocuses, not on every keystroke.
     if (ImGui::IsItemDeactivatedAfterEdit()) {

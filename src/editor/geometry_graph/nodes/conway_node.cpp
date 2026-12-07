@@ -1,4 +1,5 @@
 #include "geometry_graph/nodes/conway_node.hpp"
+#include "graph_editor/graph_editor_widgets.hpp"
 #include "graph_editor/graph_node_property_bridge.hpp"
 
 #include "erhe_geometry/geometry.hpp"
@@ -180,26 +181,22 @@ void Conway_node::imgui()
     // operator's own parameter is editable.
     switch (m_operation) {
         case Conway_operation::kis: {
-            ImGui::TextUnformatted("Height");
-            ImGui::SetNextItemWidth(140.0f * content_scale());
+            graph_parameter_row("Height");
             if (ImGui::DragFloat("##height", &m_kis_height, 0.01f, -10.0f, 10.0f)) { mark_dirty(); }
             break;
         }
         case Conway_operation::truncate: {
-            ImGui::TextUnformatted("Ratio");
-            ImGui::SetNextItemWidth(140.0f * content_scale());
+            graph_parameter_row("Ratio");
             if (ImGui::DragFloat("##ratio", &m_truncate_ratio, 0.005f, 0.0f, 0.5f)) { mark_dirty(); }
             break;
         }
         case Conway_operation::chamfer: {
-            ImGui::TextUnformatted("Bevel ratio");
-            ImGui::SetNextItemWidth(140.0f * content_scale());
+            graph_parameter_row("Bevel ratio");
             if (ImGui::DragFloat("##bevel_ratio", &m_chamfer_ratio, 0.005f, 0.0f, 1.0f)) { mark_dirty(); }
             break;
         }
         case Conway_operation::gyro: {
-            ImGui::TextUnformatted("Ratio");
-            ImGui::SetNextItemWidth(140.0f * content_scale());
+            graph_parameter_row("Ratio");
             if (ImGui::DragFloat("##ratio", &m_gyro_ratio, 0.005f, 0.0f, 1.0f)) { mark_dirty(); }
             break;
         }

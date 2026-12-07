@@ -12475,7 +12475,7 @@
           "type": "string"
         },
         "pin_label_width": {
-          "description": "Pin label column width in canvas units (default 70; clamped to 20..400)",
+          "description": "Pin label column width in canvas units (default 0 = labels shown on pin hover only; below 20 is 0; at most 400)",
           "type": "number"
         },
         "position": {
@@ -12518,7 +12518,7 @@
           "type": "string"
         },
         "pin_label_width": {
-          "description": "Pin label column width in canvas units (default 70; clamped to 20..400)",
+          "description": "Pin label column width in canvas units (default 0 = labels shown on pin hover only; below 20 is 0; at most 400)",
           "type": "number"
         },
         "position": {

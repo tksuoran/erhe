@@ -1,4 +1,5 @@
 #include "graph_editor/graph_editor_node.hpp"
+#include "graph_editor/graph_editor_widgets.hpp"
 
 #include "erhe_defer/defer.hpp"
 #include "erhe_graph/pin.hpp"
@@ -86,7 +87,9 @@ void Graph_editor_node::properties_imgui(App_context& app_context)
         m_committed_parameters = dump_parameters(); // baseline for parameter undo
     }
     const bool was_dirty_before_widgets = is_dirty();
+    graph_parameter_rows_begin();
     imgui();
+    graph_parameter_rows_end();
     if (!was_dirty_before_widgets && is_dirty()) {
         m_parameter_edit_in_progress = true; // a widget changed a parameter this frame
     }
@@ -151,7 +154,7 @@ auto Graph_editor_node::get_pin_label_width() const -> float
 
 void Graph_editor_node::set_pin_label_width(const float width)
 {
-    m_pin_label_width = std::clamp(width, 20.0f, 400.0f);
+    m_pin_label_width = (width < min_pin_label_width) ? 0.0f : std::min(width, 400.0f);
 }
 
 auto Graph_editor_node::get_input_pin_edge() const -> int
@@ -231,7 +234,24 @@ void Graph_editor_node::commit_parameter_edit(App_context& app_context)
     }
 }
 
-void Graph_editor_node::node_editor(App_context& app_context, ax::NodeEditor::EditorContext& node_editor)
+namespace {
+
+[[nodiscard]] auto has_pin(
+    const etl::vector<erhe::graph::Pin, erhe::graph::max_pin_count>& pins,
+    const ax::NodeEditor::PinId                                      pin_id
+) -> bool
+{
+    for (const erhe::graph::Pin& pin : pins) {
+        if (ax::NodeEditor::PinId{&pin} == pin_id) {
+            return true;
+        }
+    }
+    return false;
+}
+
+} // anonymous namespace
+
+void Graph_editor_node::node_editor(App_context& app_context, ax::NodeEditor::EditorContext& node_editor, const ImU32 header_color)
 {
     ImGui::PushID(static_cast<int>(get_id()));
     ERHE_DEFER( ImGui::PopID(); );
@@ -251,21 +271,25 @@ void Graph_editor_node::node_editor(App_context& app_context, ax::NodeEditor::Ed
     // below the content.
     const float content_top_y = ImGui::GetCursorScreenPos().y;
 
+    // Pin label columns: the label width when labels are shown, else a gutter
+    // the pin rows still occupy (hidden labels show as an overlay on hover).
+    const bool   labels_shown     = (m_pin_label_width > 0.0f);
+    const float  pin_column_width = (labels_shown ? m_pin_label_width : 4.0f) * m_content_scale;
+
     // Node size (Node Properties "Size" row): a requested width stretches the
     // center column - content keeps its normal zoomed size, it just gets more
     // (or less, down to a minimum) room. NodePadding is part of the node's
     // outer extent, so subtract it to hit the requested canvas-unit width.
-    const ImVec4 node_padding    = node_editor.GetStyle().NodePadding; // canvas units: left, top, right, bottom
-    const float  pin_label_width = m_pin_label_width * m_content_scale;
-    float        center_width    = 150.0f * m_content_scale;
+    const ImVec4 node_padding = node_editor.GetStyle().NodePadding; // canvas units: left, top, right, bottom
+    float        center_width = 180.0f * m_content_scale;
     if (m_ui_width > 0.0f) {
         const float padding_width = (node_padding.x + node_padding.z) * m_content_scale;
         center_width = std::max(
-            (m_ui_width * m_content_scale) - (2.0f * pin_label_width) - padding_width,
+            (m_ui_width * m_content_scale) - (2.0f * pin_column_width) - padding_width,
             50.0f * m_content_scale
         );
     }
-    const ImVec2 node_table_size{center_width + (2.0f * pin_label_width), 0.0f};
+    const ImVec2 node_table_size{center_width + (2.0f * pin_column_width), 0.0f};
 
     // Bottom of the requested content extent, for the height pad below the
     // content and for get_preview_fit_size().
@@ -284,19 +308,37 @@ void Graph_editor_node::node_editor(App_context& app_context, ax::NodeEditor::Ed
     // this keeps pin X in sync with pin Y and with the node border.
     const ImVec2 node_position   = node_editor.GetNodePosition(node_id);
     const ImVec2 node_size       = node_editor.GetNodeSize(node_id);
-    const float  left_edge       = node_editor.CanvasToScreen(node_position).x;
+    const ImVec2 node_top_left   = node_editor.CanvasToScreen(node_position);
+    const float  left_edge       = node_top_left.x;
     const float  right_edge      = node_editor.CanvasToScreen(ImVec2{node_position.x + node_size.x, node_position.y}).x;
 
+    // Hidden labels of a whole edge show while one of its pins is hovered
+    // (the hover of the previous frame, like m_is_hovered).
+    const ax::NodeEditor::PinId hovered_pin = node_editor.GetHoveredPin();
+    const auto edge_label_display = [&](const int edge) -> Pin_label_display {
+        if (labels_shown) {
+            return Pin_label_display::column;
+        }
+        const bool hovered =
+            ((m_input_pin_edge  == edge) && has_pin(get_input_pins(),  hovered_pin)) ||
+            ((m_output_pin_edge == edge) && has_pin(get_output_pins(), hovered_pin));
+        return hovered ? Pin_label_display::overlay : Pin_label_display::hidden;
+    };
+    const Pin_label_display left_label_display  = edge_label_display(Node_edge::left);
+    const Pin_label_display right_label_display = edge_label_display(Node_edge::right);
+
     ImGui::BeginTable("##NodeTable", 3, ImGuiTableFlags_None, node_table_size);
-    ImGui::TableSetupColumn("lhs",    ImGuiTableColumnFlags_WidthFixed, pin_label_width);
+    ImGui::TableSetupColumn("lhs",    ImGuiTableColumnFlags_WidthFixed, pin_column_width);
     ImGui::TableSetupColumn("center", ImGuiTableColumnFlags_WidthFixed, center_width);
-    ImGui::TableSetupColumn("rhs",    ImGuiTableColumnFlags_WidthFixed, pin_label_width);
+    ImGui::TableSetupColumn("rhs",    ImGuiTableColumnFlags_WidthFixed, pin_column_width);
 
     // "Header" row
+    float header_bottom_y = 0.0f;
     {
         ImGui::TableNextRow();
         ImGui::TableSetColumnIndex(1);
         ImGui::TextUnformatted(m_name.c_str());
+        header_bottom_y = ImGui::GetItemRectMax().y + (0.5f * ImGui::GetStyle().ItemSpacing.y);
     }
 
     ImGui::TableNextRow();
@@ -308,7 +350,7 @@ void Graph_editor_node::node_editor(App_context& app_context, ax::NodeEditor::Ed
         node_editor.PushStyleVar(ax::NodeEditor::StyleVar_SourceDirection, ImVec2{ 1.0f, 0.0});
         node_editor.PushStyleVar(ax::NodeEditor::StyleVar_TargetDirection, ImVec2{-1.0f, 0.0});
         node_editor.PushStyleVar(ax::NodeEditor::StyleVar_PivotAlignment,  ImVec2{-0.75f, 0.5f});
-        show_pins(node_editor, *draw_list, get_input_pins(), left_edge, false);
+        show_pins(node_editor, *draw_list, get_input_pins(), left_edge, Node_edge::left, left_label_display);
         node_editor.PopStyleVar(3);
     }
     if (m_output_pin_edge == Node_edge::left) {
@@ -316,7 +358,7 @@ void Graph_editor_node::node_editor(App_context& app_context, ax::NodeEditor::Ed
         node_editor.PushStyleVar(ax::NodeEditor::StyleVar_TargetDirection, ImVec2{ 1.0f, 0.0});
         node_editor.PushStyleVar(ax::NodeEditor::StyleVar_PinArrowSize,  0.0f);
         node_editor.PushStyleVar(ax::NodeEditor::StyleVar_PinArrowWidth, 0.0f);
-        show_pins(node_editor, *draw_list, get_output_pins(), left_edge, false);
+        show_pins(node_editor, *draw_list, get_output_pins(), left_edge, Node_edge::left, left_label_display);
         node_editor.PopStyleVar(4);
     }
 
@@ -326,7 +368,9 @@ void Graph_editor_node::node_editor(App_context& app_context, ax::NodeEditor::Ed
         m_committed_parameters = dump_parameters(); // baseline for parameter undo
     }
     const bool was_dirty_before_widgets = is_dirty();
+    graph_parameter_rows_begin();
     imgui();
+    graph_parameter_rows_end();
     if (!was_dirty_before_widgets && is_dirty()) {
         m_parameter_edit_in_progress = true; // a widget changed a parameter this frame
     }
@@ -338,7 +382,7 @@ void Graph_editor_node::node_editor(App_context& app_context, ax::NodeEditor::Ed
         node_editor.PushStyleVar(ax::NodeEditor::StyleVar_SourceDirection, ImVec2{1.0f, 0.0});
         node_editor.PushStyleVar(ax::NodeEditor::StyleVar_TargetDirection, ImVec2{1.0f, 0.0});
         node_editor.PushStyleVar(ax::NodeEditor::StyleVar_PivotAlignment,  ImVec2{1.75f, 0.5f});
-        show_pins(node_editor, *draw_list, get_input_pins(), right_edge, true);
+        show_pins(node_editor, *draw_list, get_input_pins(), right_edge, Node_edge::right, right_label_display);
         node_editor.PopStyleVar(3);
     }
     if (m_output_pin_edge == Node_edge::right) {
@@ -346,7 +390,7 @@ void Graph_editor_node::node_editor(App_context& app_context, ax::NodeEditor::Ed
         node_editor.PushStyleVar(ax::NodeEditor::StyleVar_TargetDirection, ImVec2{1.0f, 0.0});
         node_editor.PushStyleVar(ax::NodeEditor::StyleVar_PinArrowSize,  0.0f);
         node_editor.PushStyleVar(ax::NodeEditor::StyleVar_PinArrowWidth, 0.0f);
-        show_pins(node_editor, *draw_list, get_output_pins(), right_edge, true);
+        show_pins(node_editor, *draw_list, get_output_pins(), right_edge, Node_edge::right, right_label_display);
         node_editor.PopStyleVar(4);
     }
 
@@ -364,6 +408,15 @@ void Graph_editor_node::node_editor(App_context& app_context, ax::NodeEditor::Ed
 
     node_editor.EndNode();
 
+    // Title row fill, behind the content and inside the node frame.
+    if ((header_color != 0) && (node_size.x > 0.0f)) {
+        ImDrawList* background = node_editor.GetNodeBackgroundDrawList(node_id);
+        if (background != nullptr) {
+            const float rounding = node_editor.GetStyle().NodeRounding * m_content_scale;
+            background->AddRectFilled(node_top_left, ImVec2{right_edge, header_bottom_y}, header_color, rounding, ImDrawFlags_RoundTop);
+        }
+    }
+
     commit_parameter_edit(app_context);
 
     // Issue #252: node selection lives purely in the ax::NodeEditor canvas.
@@ -379,7 +432,8 @@ void Graph_editor_node::show_pins(
     ImDrawList&                                                     draw_list,
     const etl::vector<erhe::graph::Pin, erhe::graph::max_pin_count>& pins,
     const float                                                     edge_x,
-    const bool                                                      right_edge
+    const int                                                       edge,
+    const Pin_label_display                                         label_display
 )
 {
     // Issue #251: pins are drawn and hit-tested in screen space at the zoomed
@@ -390,6 +444,7 @@ void Graph_editor_node::show_pins(
     // editor maps them back to screen and hit-tests in canvas space), so the
     // screen rect is mapped back with ScreenToCanvas.
     const float half_extent = 10.0f * m_content_scale;
+    const bool  right_edge  = (edge == Node_edge::right);
 
     // The socket squares escape their table cell's clip rect (see the draw
     // below), so they must be clipped to the canvas explicitly - otherwise a
@@ -413,13 +468,18 @@ void Graph_editor_node::show_pins(
     // overlap. "Outside" is left for the input edge, right for the output edge.
     const float pin_offset = 0.5f * half_extent;
     for (const erhe::graph::Pin& pin : pins) {
-        if (right_edge) {
-            const float column_width = ImGui::GetColumnWidth();
-            const float text_width   = ImGui::CalcTextSize(pin.get_name().data()).x;
-            const float padding      = column_width - text_width;
-            ImGui::SetCursorPosX(ImGui::GetCursorPosX() + padding);
+        const char* const name = pin.get_name().data();
+        if (label_display == Pin_label_display::column) {
+            if (right_edge) {
+                const float column_width = ImGui::GetColumnWidth();
+                const float text_width   = ImGui::CalcTextSize(name).x;
+                const float padding      = column_width - text_width;
+                ImGui::SetCursorPosX(ImGui::GetCursorPosX() + padding);
+            }
+            ImGui::TextUnformatted(name);
+        } else {
+            ImGui::Dummy(ImVec2{1.0f, ImGui::GetTextLineHeight()}); // the pin row, label hidden
         }
-        ImGui::TextUnformatted(pin.get_name().data());
 
         const ImVec2 cell_min      = ImGui::GetItemRectMin();
         const ImVec2 cell_max      = ImGui::GetItemRectMax();
@@ -448,6 +508,21 @@ void Graph_editor_node::show_pins(
         draw_list.AddRectFilled(min, max, pin_key_color(pin.get_key()), 4.0f * m_content_scale, ImDrawFlags_RoundAll);
         draw_list.AddRect      (min, max, 0xffcccccc, 4.0f * m_content_scale, 2.0f * m_content_scale, ImDrawFlags_RoundAll);
         draw_list.PopClipRect();
+
+        // Hover labels sit outside the node, past the socket, above links and other nodes.
+        if (label_display == Pin_label_display::overlay) {
+            const ImVec2 text_size = ImGui::CalcTextSize(name);
+            const float  gap       = 4.0f * m_content_scale;
+            const float  text_x    = right_edge ? (max.x + gap) : (min.x - gap - text_size.x);
+            const ImVec2 text_min{text_x, cell_center_y - (0.5f * text_size.y)};
+            const ImVec2 text_max{text_min.x + text_size.x, text_min.y + text_size.y};
+            const float  pad = 2.0f * m_content_scale;
+            ImDrawList* foreground = ImGui::GetForegroundDrawList();
+            foreground->PushClipRect(canvas_min, canvas_max, false);
+            foreground->AddRectFilled(ImVec2{text_min.x - pad, text_min.y - pad}, ImVec2{text_max.x + pad, text_max.y + pad}, IM_COL32(20, 20, 20, 220), 3.0f * m_content_scale);
+            foreground->AddText(text_min, ImGui::GetColorU32(ImGuiCol_Text), name);
+            foreground->PopClipRect();
+        }
     }
 }
 

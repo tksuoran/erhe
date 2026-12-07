@@ -104,15 +104,14 @@ void Math_node::imgui()
 {
     const char* operation_names[] = { "Add", "Subtract", "Multiply", "Divide", "Power", "Min", "Max", "Abs", "Sqrt", "Sin", "Cos" };
     int operation = static_cast<int>(m_operation);
+    graph_parameter_row("Operation");
     if (imgui_enum_combo("operation", operation, operation_names, IM_ARRAYSIZE(operation_names), content_scale())) {
         m_operation = static_cast<Math_operation>(operation);
         mark_dirty();
     }
-    ImGui::TextUnformatted("A");
-    ImGui::SetNextItemWidth(140.0f * content_scale());
+    graph_parameter_row("A");
     if (ImGui::DragFloat("##a", &m_a, 0.01f)) { mark_dirty(); }
-    ImGui::TextUnformatted("B");
-    ImGui::SetNextItemWidth(140.0f * content_scale());
+    graph_parameter_row("B");
     if (ImGui::DragFloat("##b", &m_b, 0.01f)) { mark_dirty(); }
     ImGui::Text("= %f", static_cast<double>(get_output(0).get_float()));
 }

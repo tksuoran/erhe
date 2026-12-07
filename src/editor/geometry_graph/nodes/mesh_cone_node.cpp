@@ -1,4 +1,5 @@
 #include "geometry_graph/nodes/mesh_cone_node.hpp"
+#include "graph_editor/graph_editor_widgets.hpp"
 #include "graph_editor/graph_node_property_bridge.hpp"
 
 #include "erhe_geometry/geometry.hpp"
@@ -101,18 +102,15 @@ void Mesh_cone_node::evaluate(Geometry_graph&)
 
 void Mesh_cone_node::imgui()
 {
-    ImGui::TextUnformatted("Height");
-    ImGui::SetNextItemWidth(140.0f * content_scale());
+    graph_parameter_row("Height");
     if (ImGui::DragFloat("##height", &m_height, 0.01f, 0.01f, 100.0f)) { mark_dirty(); }
-    ImGui::TextUnformatted("Radius");
-    ImGui::SetNextItemWidth(140.0f * content_scale());
+    graph_parameter_row("Radius");
     if (ImGui::DragFloat("##radius", &m_bottom_radius, 0.01f, 0.01f, 100.0f)) { mark_dirty(); }
-    if (ImGui::Checkbox("Bottom", &m_use_bottom)) { mark_dirty(); }
-    ImGui::TextUnformatted("Slices");
-    ImGui::SetNextItemWidth(140.0f * content_scale());
+    graph_parameter_row("Bottom");
+    if (ImGui::Checkbox("##bottom", &m_use_bottom)) { mark_dirty(); }
+    graph_parameter_row("Slices");
     if (ImGui::DragInt("##slices", &m_slice_count, 0.1f, 3, 128)) { mark_dirty(); }
-    ImGui::TextUnformatted("Stacks");
-    ImGui::SetNextItemWidth(140.0f * content_scale());
+    graph_parameter_row("Stacks");
     if (ImGui::DragInt("##stacks", &m_stack_division, 0.1f, 1, 128)) { mark_dirty(); }
 
     const std::shared_ptr<erhe::geometry::Geometry> geometry = get_output(0).get_geometry();

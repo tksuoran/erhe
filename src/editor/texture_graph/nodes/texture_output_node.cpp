@@ -360,6 +360,7 @@ void Texture_output_node::imgui()
     }
 
     // Output size (power-of-two stepper).
+    graph_parameter_row("Size");
     if (imgui_enum_combo("size", m_size_index, c_size_names, 4, content_scale())) {
         mark_dirty();
     }
@@ -426,7 +427,8 @@ void Texture_output_node::imgui()
         }
     }
 
-    if (ImGui::Checkbox("Assign to base color", &m_assign_to_material)) {
+    graph_parameter_row("Assign to base color");
+    if (ImGui::Checkbox("##assign_to_base_color", &m_assign_to_material)) {
         mark_dirty();
     }
 }

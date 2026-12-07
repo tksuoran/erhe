@@ -1,4 +1,5 @@
 #include "geometry_graph/nodes/mesh_torus_node.hpp"
+#include "graph_editor/graph_editor_widgets.hpp"
 #include "graph_editor/graph_node_property_bridge.hpp"
 
 #include "erhe_geometry/geometry.hpp"
@@ -92,15 +93,13 @@ void Mesh_torus_node::evaluate(Geometry_graph&)
 
 void Mesh_torus_node::imgui()
 {
-    ImGui::TextUnformatted("Major / minor radius");
-    ImGui::SetNextItemWidth(140.0f * content_scale());
+    graph_parameter_row("Major radius");
     if (ImGui::DragFloat("##major_radius", &m_major_radius, 0.01f, 0.01f, 100.0f)) { mark_dirty(); }
-    ImGui::SetNextItemWidth(140.0f * content_scale());
+    graph_parameter_row("Minor radius");
     if (ImGui::DragFloat("##minor_radius", &m_minor_radius, 0.01f, 0.01f, 100.0f)) { mark_dirty(); }
-    ImGui::TextUnformatted("Major / minor steps");
-    ImGui::SetNextItemWidth(140.0f * content_scale());
+    graph_parameter_row("Major steps");
     if (ImGui::DragInt("##major_steps", &m_major_steps, 0.1f, 3, 128)) { mark_dirty(); }
-    ImGui::SetNextItemWidth(140.0f * content_scale());
+    graph_parameter_row("Minor steps");
     if (ImGui::DragInt("##minor_steps", &m_minor_steps, 0.1f, 3, 128)) { mark_dirty(); }
 
     const std::shared_ptr<erhe::geometry::Geometry> geometry = get_output(0).get_geometry();

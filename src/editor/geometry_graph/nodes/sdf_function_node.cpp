@@ -397,8 +397,7 @@ void Sdf_function_node::imgui()
         switch (parameter.type) {
             case Sdf_parameter_type::float_type: {
                 float edited = current.float_value;
-                ImGui::TextUnformatted(label);
-                ImGui::SetNextItemWidth(140.0f * content_scale());
+                graph_parameter_row(label);
                 if (ImGui::DragFloat("##float", &edited, parameter.step, parameter.min_value, parameter.max_value)) {
                     set_parameter_value(i, erhe::sdf::Sdf_parameter_value{.float_value = edited});
                     mark_dirty();
@@ -407,8 +406,7 @@ void Sdf_function_node::imgui()
             }
             case Sdf_parameter_type::vec3_type: {
                 glm::vec3 edited = current.vec3_value;
-                ImGui::TextUnformatted(label);
-                ImGui::SetNextItemWidth(220.0f * content_scale());
+                graph_parameter_row(label);
                 if (ImGui::DragFloat3("##vec3", &edited.x, parameter.step, parameter.min_value, parameter.max_value)) {
                     set_parameter_value(i, erhe::sdf::Sdf_parameter_value{.vec3_value = edited});
                     mark_dirty();
@@ -417,8 +415,7 @@ void Sdf_function_node::imgui()
             }
             case Sdf_parameter_type::int_type: {
                 int edited = current.int_value;
-                ImGui::TextUnformatted(label);
-                ImGui::SetNextItemWidth(140.0f * content_scale());
+                graph_parameter_row(label);
                 if (ImGui::DragInt("##int", &edited, 0.1f, static_cast<int>(parameter.min_value), static_cast<int>(parameter.max_value))) {
                     set_parameter_value(i, erhe::sdf::Sdf_parameter_value{.int_value = edited});
                     mark_dirty();

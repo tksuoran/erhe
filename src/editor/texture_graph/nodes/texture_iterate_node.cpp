@@ -198,33 +198,34 @@ void Texture_iterate_end_node::evaluate(Texture_graph& graph)
 
 void Texture_iterate_end_node::imgui()
 {
-    ImGui::TextUnformatted("Resolution");
+    graph_parameter_row("Resolution");
     if (imgui_enum_combo("size", m_size_index, c_size_names, c_size_count, content_scale())) {
         mark_dirty();
     }
-    ImGui::TextUnformatted("Iterations");
-    ImGui::SetNextItemWidth(140.0f * content_scale());
+    graph_parameter_row("Iterations");
     if (ImGui::SliderInt("##iterations", &m_iterations, c_min_iterations, c_max_iterations)) {
         m_iterations = std::clamp(m_iterations, c_min_iterations, c_max_iterations);
         mark_dirty();
     }
-    if (ImGui::Checkbox("Shrink", &m_shrink)) {
+    graph_parameter_row("Shrink");
+    if (ImGui::Checkbox("##shrink", &m_shrink)) {
         mark_dirty();
     }
-    ImGui::TextUnformatted("Format");
+    graph_parameter_row("Format");
     int format_index = static_cast<int>(m_format);
     if (imgui_enum_combo("format", format_index, c_format_labels, c_format_count, content_scale())) {
         m_format = static_cast<Texture_target_format>(format_index);
         mark_dirty();
     }
-    ImGui::TextUnformatted("Filter");
+    graph_parameter_row("Filter");
     int filter_index = static_cast<int>(m_filter);
     if (imgui_enum_combo("filter", filter_index, c_filter_labels, c_filter_count, content_scale())) {
         m_filter = static_cast<Texture_target_filter>(filter_index);
         mark_dirty();
     }
     bool mipmap = (m_mipmap == Texture_target_mipmap::generated);
-    if (ImGui::Checkbox("Mipmap", &mipmap)) {
+    graph_parameter_row("Mipmap");
+    if (ImGui::Checkbox("##mipmap", &mipmap)) {
         m_mipmap = mipmap ? Texture_target_mipmap::generated : Texture_target_mipmap::none;
         mark_dirty();
     }

@@ -145,28 +145,30 @@ auto Texture_buffer_node::request_programs(Texture_renderer& renderer) -> Textur
 
 void Texture_buffer_node::imgui()
 {
-    ImGui::TextUnformatted("Resolution");
+    graph_parameter_row("Resolution");
     if (imgui_enum_combo("size", m_size_index, c_size_names, c_size_count, content_scale())) {
         mark_dirty();
     }
-    ImGui::TextUnformatted("Format");
+    graph_parameter_row("Format");
     int format_index = static_cast<int>(m_format);
     if (imgui_enum_combo("format", format_index, c_format_labels, c_format_count, content_scale())) {
         m_format = static_cast<Texture_target_format>(format_index);
         mark_dirty();
     }
-    ImGui::TextUnformatted("Filter");
+    graph_parameter_row("Filter");
     int filter_index = static_cast<int>(m_filter);
     if (imgui_enum_combo("filter", filter_index, c_filter_labels, c_filter_count, content_scale())) {
         m_filter = static_cast<Texture_target_filter>(filter_index);
         mark_dirty();
     }
     bool mipmap = (m_mipmap == Texture_target_mipmap::generated);
-    if (ImGui::Checkbox("Mipmap", &mipmap)) {
+    graph_parameter_row("Mipmap");
+    if (ImGui::Checkbox("##mipmap", &mipmap)) {
         m_mipmap = mipmap ? Texture_target_mipmap::generated : Texture_target_mipmap::none;
         mark_dirty();
     }
-    if (ImGui::Checkbox("Pause", &m_pause)) {
+    graph_parameter_row("Pause");
+    if (ImGui::Checkbox("##pause", &m_pause)) {
         mark_dirty();
     }
 }

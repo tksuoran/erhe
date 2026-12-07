@@ -26,10 +26,9 @@ void show_sdf_stats(const Geometry_payload& output)
 
 } // anonymous namespace
 
-auto Sdf_create_parameters::imgui(const float content_scale) -> bool
+auto Sdf_create_parameters::imgui() -> bool
 {
-    ImGui::TextUnformatted("Voxel size");
-    ImGui::SetNextItemWidth(140.0f * content_scale);
+    graph_parameter_row("Voxel size");
     return ImGui::DragFloat("##voxel_size", &voxel_size, 0.001f, sdf_min_voxel_size, sdf_max_voxel_size, "%.3f");
 }
 
@@ -128,12 +127,10 @@ void Sdf_sphere_node::evaluate(Geometry_graph&)
 
 void Sdf_sphere_node::imgui()
 {
-    if (m_create_parameters.imgui(content_scale())) { mark_dirty(); }
-    ImGui::TextUnformatted("Radius");
-    ImGui::SetNextItemWidth(140.0f * content_scale());
+    if (m_create_parameters.imgui()) { mark_dirty(); }
+    graph_parameter_row("Radius");
     if (ImGui::DragFloat("##radius", &m_radius, 0.01f, 0.001f, 1000.0f)) { mark_dirty(); }
-    ImGui::TextUnformatted("Center");
-    ImGui::SetNextItemWidth(220.0f * content_scale());
+    graph_parameter_row("Center");
     if (ImGui::DragFloat3("##center", &m_center.x, 0.01f)) { mark_dirty(); }
     show_sdf_stats(get_output(0));
 }
@@ -242,18 +239,14 @@ void Sdf_capsule_node::evaluate(Geometry_graph&)
 
 void Sdf_capsule_node::imgui()
 {
-    if (m_create_parameters.imgui(content_scale())) { mark_dirty(); }
-    ImGui::TextUnformatted("P0");
-    ImGui::SetNextItemWidth(220.0f * content_scale());
+    if (m_create_parameters.imgui()) { mark_dirty(); }
+    graph_parameter_row("P0");
     if (ImGui::DragFloat3("##p0", &m_p0.x, 0.01f)) { mark_dirty(); }
-    ImGui::TextUnformatted("P1");
-    ImGui::SetNextItemWidth(220.0f * content_scale());
+    graph_parameter_row("P1");
     if (ImGui::DragFloat3("##p1", &m_p1.x, 0.01f)) { mark_dirty(); }
-    ImGui::TextUnformatted("Radius 0 / 1");
-    ImGui::SetNextItemWidth(100.0f * content_scale());
+    graph_parameter_row("Radius 0");
     if (ImGui::DragFloat("##radius0", &m_radius0, 0.01f, 0.001f, 1000.0f)) { mark_dirty(); }
-    ImGui::SameLine();
-    ImGui::SetNextItemWidth(100.0f * content_scale());
+    graph_parameter_row("Radius 1");
     if (ImGui::DragFloat("##radius1", &m_radius1, 0.01f, 0.001f, 1000.0f)) { mark_dirty(); }
     show_sdf_stats(get_output(0));
 }
@@ -323,7 +316,7 @@ void Sdf_from_geometry_node::evaluate(Geometry_graph&)
 
 void Sdf_from_geometry_node::imgui()
 {
-    if (m_create_parameters.imgui(content_scale())) { mark_dirty(); }
+    if (m_create_parameters.imgui()) { mark_dirty(); }
     show_sdf_stats(get_output(0));
 }
 
@@ -386,8 +379,7 @@ void Sdf_to_geometry_node::evaluate(Geometry_graph&)
 
 void Sdf_to_geometry_node::imgui()
 {
-    ImGui::TextUnformatted("Adaptivity");
-    ImGui::SetNextItemWidth(140.0f * content_scale());
+    graph_parameter_row("Adaptivity");
     if (ImGui::DragFloat("##adaptivity", &m_adaptivity, 0.01f, 0.0f, 1.0f)) { mark_dirty(); }
     const std::shared_ptr<erhe::geometry::Geometry> geometry = get_output(0).get_geometry();
     if (geometry) {
@@ -485,6 +477,7 @@ void Sdf_boolean_node::imgui()
 {
     const char* operation_names[] = { "Union", "Intersection", "Difference" };
     int operation = static_cast<int>(m_operation);
+    graph_parameter_row("Operation");
     if (imgui_enum_combo("operation", operation, operation_names, IM_ARRAYSIZE(operation_names), content_scale())) {
         m_operation = static_cast<Boolean_operation>(operation);
         mark_dirty();
@@ -563,8 +556,7 @@ void Sdf_offset_node::evaluate(Geometry_graph&)
 
 void Sdf_offset_node::imgui()
 {
-    ImGui::TextUnformatted("Distance");
-    ImGui::SetNextItemWidth(140.0f * content_scale());
+    graph_parameter_row("Distance");
     // evaluate() clamps to 2x the grid background (unknown here), so keep
     // the widget range conservative for the default 0.05 voxel size.
     if (ImGui::DragFloat("##distance", &m_distance, 0.005f, -1.0f, 1.0f)) { mark_dirty(); }
@@ -630,8 +622,7 @@ void Sdf_smooth_node::evaluate(Geometry_graph&)
 
 void Sdf_smooth_node::imgui()
 {
-    ImGui::TextUnformatted("Iterations");
-    ImGui::SetNextItemWidth(140.0f * content_scale());
+    graph_parameter_row("Iterations");
     if (ImGui::DragInt("##iterations", &m_iterations, 0.1f, 0, 20)) { mark_dirty(); }
     show_sdf_stats(get_output(0));
 }

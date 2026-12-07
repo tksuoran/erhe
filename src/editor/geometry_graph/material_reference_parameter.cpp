@@ -71,6 +71,7 @@ void Material_reference_parameter::imgui(Geometry_graph_node& node)
             break;
         }
     }
+    graph_parameter_row("Material");
     if (imgui_index_stepper("material", material_index, static_cast<int>(materials.size()))) {
         m_reference.adopt(*m_context.asset_manager, materials.at(static_cast<std::size_t>(material_index)));
         node.mark_dirty();

@@ -422,13 +422,13 @@ void Lattice_node::transform_driver_imgui()
     resolve_transform_reference();
     {
         const std::shared_ptr<erhe::scene::Node> current = m_transform_node_reference.get_as<erhe::scene::Node>();
-        ImGui::TextUnformatted("Transform node");
+        graph_parameter_row("Transform node");
         const std::string label = current
             ? current->get_name()
             : (!m_transform_node_reference.get_key().name.empty()
                 ? "(unresolved: " + m_transform_node_reference.get_key().name + ")"
                 : "(drop a scene node)");
-        ImGui::Button(label.c_str(), ImVec2{140.0f * content_scale(), 0.0f});
+        ImGui::Button(label.c_str(), ImVec2{-FLT_MIN, 0.0f});
         if (ImGui::BeginDragDropTarget()) {
             // A hierarchy drag names the payload for the dragged prim's own
             // class, so a plain transform prim arrives as "Xform".
@@ -456,16 +456,14 @@ void Lattice_node::transform_driver_imgui()
 
 void Lattice_node::control_points_imgui()
 {
-    ImGui::TextUnformatted("Control point");
-    ImGui::SetNextItemWidth(140.0f * content_scale());
+    graph_parameter_row("Control point");
     if (ImGui::DragInt3("##selected_point", &m_selected_point.x, 0.1f, 0, max_divisions)) {
         m_selected_point = glm::clamp(m_selected_point, glm::ivec3{0}, m_divisions);
         // Selection is a UI affair - the output is unchanged, no mark_dirty()
     }
     m_selected_point = glm::clamp(m_selected_point, glm::ivec3{0}, m_divisions);
     glm::vec3& selected_offset = m_offsets[offset_index(m_divisions, m_selected_point.x, m_selected_point.y, m_selected_point.z)];
-    ImGui::TextUnformatted("Offset");
-    ImGui::SetNextItemWidth(140.0f * content_scale());
+    graph_parameter_row("Offset");
     if (ImGui::DragFloat3("##offset", &selected_offset.x, 0.01f)) { mark_dirty(); }
     if (ImGui::Button("Reset all offsets")) {
         std::fill(m_offsets.begin(), m_offsets.end(), glm::vec3{0.0f});
@@ -483,7 +481,8 @@ void Lattice_node::imgui()
 {
     transform_driver_imgui();
 
-    if (ImGui::Checkbox("Auto fit cage", &m_auto_fit)) {
+    graph_parameter_row("Auto fit cage");
+    if (ImGui::Checkbox("##auto_fit_cage", &m_auto_fit)) {
         if (!m_auto_fit) {
             // Freeze the fitted cage: keep deforming from the bounds the
             // lattice was authored against instead of tracking the input.
@@ -497,16 +496,13 @@ void Lattice_node::imgui()
         mark_dirty();
     }
     if (!m_auto_fit) {
-        ImGui::TextUnformatted("Cage min");
-        ImGui::SetNextItemWidth(140.0f * content_scale());
+        graph_parameter_row("Cage min");
         if (ImGui::DragFloat3("##cage_min", &m_cage_min.x, 0.01f)) { mark_dirty(); }
-        ImGui::TextUnformatted("Cage max");
-        ImGui::SetNextItemWidth(140.0f * content_scale());
+        graph_parameter_row("Cage max");
         if (ImGui::DragFloat3("##cage_max", &m_cage_max.x, 0.01f)) { mark_dirty(); }
     }
 
-    ImGui::TextUnformatted("Divisions");
-    ImGui::SetNextItemWidth(140.0f * content_scale());
+    graph_parameter_row("Divisions");
     glm::ivec3 divisions = m_divisions;
     if (ImGui::DragInt3("##divisions", &divisions.x, 0.1f, 1, max_divisions)) {
         const glm::ivec3             old_divisions = m_divisions;
@@ -517,12 +513,15 @@ void Lattice_node::imgui()
     }
 
     const char* interpolation_names[] = { "Trilinear", "Bezier" };
+    graph_parameter_row("Interpolation");
     if (imgui_enum_combo("interpolation", m_interpolation, interpolation_names, IM_ARRAYSIZE(interpolation_names), content_scale())) {
         mark_dirty();
     }
 
-    if (ImGui::Checkbox("Show cage",         &m_show_cage))             { mark_dirty(); }
-    if (ImGui::Checkbox("Regenerate normals", &m_regenerate_attributes)) { mark_dirty(); }
+    graph_parameter_row("Show cage");
+    if (ImGui::Checkbox("##show_cage",         &m_show_cage))             { mark_dirty(); }
+    graph_parameter_row("Regenerate normals");
+    if (ImGui::Checkbox("##regenerate_normals", &m_regenerate_attributes)) { mark_dirty(); }
 
     control_points_imgui();
 

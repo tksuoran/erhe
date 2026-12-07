@@ -120,7 +120,7 @@ void Transform_from_node::imgui()
     // multiplication here. Candidates (picker popup) stay empty on the
     // canvas: ax::NodeEditor popups need Suspend/Resume.
     resolve_transform_reference();
-    ImGui::TextUnformatted("Transform node");
+    graph_parameter_row("Transform node");
     std::shared_ptr<erhe::Item_base> value = m_transform_node_reference.get();
     const std::string none_text =
         !m_transform_node_reference.get_key().name.empty()
@@ -143,6 +143,7 @@ void Transform_from_node::imgui()
 
     const char* space_names[] = { "Local (parent-relative)", "World" };
     int space = static_cast<int>(m_space);
+    graph_parameter_row("Space");
     if (imgui_enum_combo("space", space, space_names, IM_ARRAYSIZE(space_names), content_scale())) {
         m_space = static_cast<Space>(space);
         capture_transform(); // re-capture under the new space

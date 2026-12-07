@@ -1,4 +1,5 @@
 #include "geometry_graph/nodes/sdf_rasterize_node.hpp"
+#include "graph_editor/graph_editor_widgets.hpp"
 
 #include "graph_editor/graph_node_property_bridge.hpp"
 
@@ -127,13 +128,12 @@ void Sdf_rasterize_node::evaluate(Geometry_graph&)
 
 void Sdf_rasterize_node::imgui()
 {
-    if (m_create_parameters.imgui(content_scale())) { mark_dirty(); }
-    if (ImGui::Checkbox("Auto box", &m_auto_box)) { mark_dirty(); }
-    ImGui::TextUnformatted("Box center");
-    ImGui::SetNextItemWidth(220.0f * content_scale());
+    if (m_create_parameters.imgui()) { mark_dirty(); }
+    graph_parameter_row("Auto box");
+    if (ImGui::Checkbox("##auto_box", &m_auto_box)) { mark_dirty(); }
+    graph_parameter_row("Box center");
     if (ImGui::DragFloat3("##center", &m_center.x, 0.01f)) { mark_dirty(); }
-    ImGui::TextUnformatted("Box size");
-    ImGui::SetNextItemWidth(220.0f * content_scale());
+    graph_parameter_row("Box size");
     if (ImGui::DragFloat3("##size", &m_size.x, 0.01f, c_min_box_size, 1000.0f)) { mark_dirty(); }
 
     const Plan& plan = m_plan;

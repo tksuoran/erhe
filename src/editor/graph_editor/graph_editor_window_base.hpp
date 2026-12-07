@@ -139,6 +139,9 @@ public:
     // The palette, built on first use (the get_geometry_graph_palette MCP tool).
     [[nodiscard]] auto get_palette_categories() -> const std::vector<Palette_category>&;
 
+    // Title row fill of a node: the color of its palette category (IM_COL32), 0 for a type outside the palette.
+    [[nodiscard]] auto get_node_header_color(const Graph_editor_node& node) -> unsigned int;
+
 protected:
 
     // Searchable, categorized node palette: a filter box and one collapsing
@@ -293,6 +296,7 @@ protected:
     virtual void node_context_menu_extra_items(std::size_t node_id);
 
     std::vector<Palette_category> m_palette_categories; // built lazily by build_palette()
+    std::unordered_map<std::string, unsigned int> m_node_header_colors; // factory type name -> title color, built from the palette
     std::string                   m_palette_filter;     // node-palette search text
     int                           m_instance_slot{1};   // primary singletons are slot 1
 

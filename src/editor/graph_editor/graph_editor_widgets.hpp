@@ -38,6 +38,17 @@ auto imgui_enum_combo(const char* id, int& index, const std::vector<std::string>
 // on any frame the picker reports a new color, so dragging updates live.
 auto imgui_color_edit(const char* id, float color[4], float scale = 1.0f) -> bool;
 
+// Parameter rows: a label on the left and its value editor on the right, the
+// value editors of one node aligned at the node's widest label (measured the
+// frame before, in font-size units so zoom does not disturb it). The node
+// brackets its imgui() with begin / end; outside them a row aligns at its own
+// label only. Labels wider than half the row are cut with an ellipsis.
+void graph_parameter_rows_begin();
+void graph_parameter_rows_end();
+// Draws the label and leaves the cursor at the value column with the next
+// item width set to fill the row.
+void graph_parameter_row(const char* label);
+
 // Left / right arrow buttons cycling index through [0, count). Kept for the
 // places where a dropdown is not wanted - a two-state toggle reads better as
 // arrows than as a two-item list.

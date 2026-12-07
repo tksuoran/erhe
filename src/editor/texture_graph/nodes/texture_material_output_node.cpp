@@ -700,6 +700,7 @@ void Texture_material_output_node::imgui()
         mark_dirty();
     }
 
+    graph_parameter_row("Size");
     if (imgui_enum_combo("size", m_size_index, c_size_names, 4, content_scale())) {
         mark_dirty();
     }
@@ -779,7 +780,8 @@ void Texture_material_output_node::imgui()
         }
     }
 
-    if (ImGui::Checkbox("Assign to material", &m_assign_to_material)) {
+    graph_parameter_row("Assign to material");
+    if (ImGui::Checkbox("##assign_to_material", &m_assign_to_material)) {
         mark_dirty();
     }
 }

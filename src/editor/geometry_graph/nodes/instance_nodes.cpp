@@ -1,4 +1,5 @@
 #include "geometry_graph/nodes/instance_nodes.hpp"
+#include "graph_editor/graph_editor_widgets.hpp"
 #include "graph_editor/graph_node_property_bridge.hpp"
 
 #include "erhe_geometry/geometry.hpp"
@@ -132,11 +133,9 @@ void Distribute_points_node::evaluate(Geometry_graph&)
 
 void Distribute_points_node::imgui()
 {
-    ImGui::TextUnformatted("Count");
-    ImGui::SetNextItemWidth(140.0f * content_scale());
+    graph_parameter_row("Count");
     if (ImGui::DragInt("##count", &m_count, 1.0f, 0, 100000)) { mark_dirty(); }
-    ImGui::TextUnformatted("Seed");
-    ImGui::SetNextItemWidth(140.0f * content_scale());
+    graph_parameter_row("Seed");
     if (ImGui::DragInt("##seed", &m_seed, 0.1f)) { mark_dirty(); }
 
     const std::shared_ptr<Point_cloud> points = get_output(0).get_points();
@@ -246,10 +245,10 @@ void Instance_on_points_node::evaluate(Geometry_graph&)
 
 void Instance_on_points_node::imgui()
 {
-    ImGui::TextUnformatted("Scale");
-    ImGui::SetNextItemWidth(140.0f * content_scale());
+    graph_parameter_row("Scale");
     if (ImGui::DragFloat("##scale", &m_scale, 0.01f, 0.0f, 100.0f)) { mark_dirty(); }
-    if (ImGui::Checkbox("Align to normal", &m_align_to_normal)) { mark_dirty(); }
+    graph_parameter_row("Align to normal");
+    if (ImGui::Checkbox("##align_to_normal", &m_align_to_normal)) { mark_dirty(); }
 
     const std::shared_ptr<Geometry_instances> instances = get_output(0).get_instances();
     if (instances) {

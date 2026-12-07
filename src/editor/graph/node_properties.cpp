@@ -308,9 +308,9 @@ void Node_properties_window::graph_editor_node_properties(Graph_editor_window_ba
     });
     m_property_editor.add_entry(Property_row_id::graph_pin_labels, "Pin labels", [node]() {
         // Width of the pin label columns on the node edges (canvas units);
-        // labels wider than this clip.
+        // labels wider than this clip. 0 shows the labels on pin hover only.
         float width = node->get_pin_label_width();
-        if (ImGui::DragFloat("##pin_label_width", &width, 1.0f, 20.0f, 400.0f, "%.0f")) {
+        if (ImGui::DragFloat("##pin_label_width", &width, 1.0f, 0.0f, 400.0f, (width > 0.0f) ? "%.0f" : "On hover")) {
             node->set_pin_label_width(width);
         }
     });

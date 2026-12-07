@@ -19,6 +19,7 @@
 #include <nlohmann/json.hpp>
 
 #include <cstdint>
+#include <cstdio>
 #include <initializer_list>
 #include <string>
 #include <vector>
@@ -484,15 +485,14 @@ auto texture_parameter_widget(
     const char* label = parameter.label.empty() ? parameter.name.c_str() : parameter.label.c_str();
     switch (parameter.kind) {
         case erhe::texgen::Parameter_kind::float_parameter: {
-            ImGui::TextUnformatted(label);
-            ImGui::SetNextItemWidth(140.0f * content_scale);
+            graph_parameter_row(label);
             if (ImGui::DragFloat("##float", &value.float_value, parameter.step, parameter.min_value, parameter.max_value)) {
                 changed = true;
             }
             break;
         }
         case erhe::texgen::Parameter_kind::color_parameter: {
-            ImGui::TextUnformatted(label);
+            graph_parameter_row(label);
             // A swatch that opens a real color picker. The picker is a
             // popup, illegal between BeginNode / EndNode, so the widget
             // defers it (see graph_editor_widgets.hpp).
@@ -508,6 +508,7 @@ auto texture_parameter_widget(
                 names.push_back(enum_value.label.c_str());
             }
             int index = static_cast<int>(value.enum_index);
+            graph_parameter_row(label);
             if (imgui_enum_combo(label, index, names.data(), static_cast<int>(names.size()), content_scale)) {
                 value.enum_index = static_cast<std::size_t>(index);
                 changed = true;
@@ -515,19 +516,20 @@ auto texture_parameter_widget(
             break;
         }
         case erhe::texgen::Parameter_kind::bool_parameter: {
-            if (ImGui::Checkbox(label, &value.bool_value)) {
+            graph_parameter_row(label);
+            if (ImGui::Checkbox("##bool", &value.bool_value)) {
                 changed = true;
             }
             break;
         }
         case erhe::texgen::Parameter_kind::size_parameter: {
-            ImGui::TextUnformatted(label);
-            ImGui::SetNextItemWidth(140.0f * content_scale);
-            if (ImGui::DragInt("##size", &value.size_exponent, 0.1f, parameter.min_size_exponent, parameter.max_size_exponent)) {
+            graph_parameter_row(label);
+            // The exponent drag shows the texture size it stands for.
+            char size_format[32];
+            std::snprintf(size_format, sizeof(size_format), "%d (2^%%d)", 1 << value.size_exponent);
+            if (ImGui::DragInt("##size", &value.size_exponent, 0.1f, parameter.min_size_exponent, parameter.max_size_exponent, size_format)) {
                 changed = true;
             }
-            ImGui::SameLine();
-            ImGui::Text("= %d", 1 << value.size_exponent);
             break;
         }
         case erhe::texgen::Parameter_kind::gradient_parameter: {
@@ -584,8 +586,10 @@ void Texture_descriptor_node::imgui()
     }
 
     if (m_descriptor->uses_seed()) {
-        ImGui::TextUnformatted("Seed");
-        ImGui::SetNextItemWidth(140.0f * content_scale());
+        graph_parameter_row("Seed");
+        const ImGuiStyle& style = ImGui::GetStyle();
+        const float reseed_width = ImGui::CalcTextSize("Reseed").x + (2.0f * style.FramePadding.x);
+        ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - reseed_width - style.ItemSpacing.x);
         begin_driven_widget(m_seed_property);
         if (ImGui::DragFloat("##seed", &m_seed, 1.0f)) {
             mark_dirty();

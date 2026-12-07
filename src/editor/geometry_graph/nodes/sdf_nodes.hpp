@@ -25,7 +25,7 @@ class Sdf_create_parameters
 {
 public:
     // Draws the voxel size widget; returns true when edited.
-    [[nodiscard]] auto imgui(float content_scale) -> bool;
+    [[nodiscard]] auto imgui() -> bool;
     void write(nlohmann::json& out) const;
     void read (const nlohmann::json& in);
     [[nodiscard]] auto get_create_info() const -> erhe::voxel::Grid_create_info; // voxel size clamped to the widget range

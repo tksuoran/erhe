@@ -161,26 +161,23 @@ void Transform_node::evaluate(Geometry_graph&)
 
 void Transform_node::imgui()
 {
-    ImGui::TextUnformatted("Translation");
-    ImGui::SetNextItemWidth(140.0f * content_scale());
+    graph_parameter_row("Translation");
     if (ImGui::DragFloat3("##translation", &m_translation.x, 0.01f)) { mark_dirty(); }
     const char* rotation_mode_names[] = { "Euler (deg)", "Quaternion" };
     int rotation_mode = static_cast<int>(m_rotation_mode);
+    graph_parameter_row("Rotation mode");
     if (imgui_enum_combo("rotation mode", rotation_mode, rotation_mode_names, IM_ARRAYSIZE(rotation_mode_names), content_scale())) {
         m_rotation_mode = static_cast<Rotation_mode>(rotation_mode);
         mark_dirty();
     }
     if (m_rotation_mode == Rotation_mode::quaternion) {
-        ImGui::TextUnformatted("Rotation (quat xyzw)");
-        ImGui::SetNextItemWidth(180.0f * content_scale());
+        graph_parameter_row("Rotation (quat xyzw)");
         if (ImGui::DragFloat4("##rotation_quaternion", &m_rotation_quaternion.x, 0.01f)) { mark_dirty(); }
     } else {
-        ImGui::TextUnformatted("Rotation (deg)");
-        ImGui::SetNextItemWidth(140.0f * content_scale());
+        graph_parameter_row("Rotation (deg)");
         if (ImGui::DragFloat3("##rotation", &m_rotation_degrees.x, 0.1f)) { mark_dirty(); }
     }
-    ImGui::TextUnformatted("Scale");
-    ImGui::SetNextItemWidth(140.0f * content_scale());
+    graph_parameter_row("Scale");
     if (ImGui::DragFloat3("##scale", &m_scale.x, 0.01f)) { mark_dirty(); }
 }
 

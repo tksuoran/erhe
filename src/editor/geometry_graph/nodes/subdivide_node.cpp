@@ -110,12 +110,12 @@ void Subdivide_node::imgui()
 {
     const char* mode_names[] = { "Catmull-Clark", "Sqrt3" };
     int mode = static_cast<int>(m_mode);
+    graph_parameter_row("Mode");
     if (imgui_enum_combo("mode", mode, mode_names, IM_ARRAYSIZE(mode_names), content_scale())) {
         m_mode = static_cast<Mode>(mode);
         mark_dirty();
     }
-    ImGui::TextUnformatted("Iterations");
-    ImGui::SetNextItemWidth(140.0f * content_scale());
+    graph_parameter_row("Iterations");
     if (ImGui::DragInt("##iterations", &m_iterations, 0.1f, 0, 6)) { mark_dirty(); }
 
     const std::shared_ptr<erhe::geometry::Geometry> geometry = get_output(0).get_geometry();

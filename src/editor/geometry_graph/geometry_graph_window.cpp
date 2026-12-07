@@ -1311,7 +1311,7 @@ void Geometry_graph_window::imgui()
     for (erhe::graph::Node* node : graph().get_nodes()) {
         Geometry_graph_node* geometry_graph_node = dynamic_cast<Geometry_graph_node*>(node);
         if (geometry_graph_node != nullptr) {
-            geometry_graph_node->node_editor(m_app_context, *m_node_editor.get());
+            geometry_graph_node->node_editor(m_app_context, *m_node_editor.get(), get_node_header_color(*geometry_graph_node));
         }
     }
 

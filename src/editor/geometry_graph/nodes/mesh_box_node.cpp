@@ -1,4 +1,5 @@
 #include "geometry_graph/nodes/mesh_box_node.hpp"
+#include "graph_editor/graph_editor_widgets.hpp"
 #include "graph_editor/graph_node_property_bridge.hpp"
 
 #include "erhe_geometry/geometry.hpp"
@@ -89,14 +90,11 @@ void Mesh_box_node::evaluate(Geometry_graph&)
 
 void Mesh_box_node::imgui()
 {
-    ImGui::TextUnformatted("Size");
-    ImGui::SetNextItemWidth(140.0f * content_scale());
+    graph_parameter_row("Size");
     if (ImGui::DragFloat3("##size", &m_size.x, 0.01f, 0.01f, 100.0f)) { mark_dirty(); }
-    ImGui::TextUnformatted("Subdivisions");
-    ImGui::SetNextItemWidth(140.0f * content_scale());
+    graph_parameter_row("Subdivisions");
     if (ImGui::DragInt3("##subdivisions", &m_subdivisions.x, 0.1f, 0, 16)) { mark_dirty(); }
-    ImGui::TextUnformatted("Power");
-    ImGui::SetNextItemWidth(140.0f * content_scale());
+    graph_parameter_row("Power");
     if (ImGui::DragFloat("##power", &m_power, 0.01f, 0.1f, 10.0f)) { mark_dirty(); }
 
     const std::shared_ptr<erhe::geometry::Geometry> geometry = get_output(0).get_geometry();

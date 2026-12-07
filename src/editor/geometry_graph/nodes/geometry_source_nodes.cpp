@@ -151,6 +151,7 @@ void Brush_geometry_node::imgui()
                         break;
                     }
                 }
+                graph_parameter_row("Brush");
                 if (imgui_index_stepper("brush", brush_index, static_cast<int>(brushes.size()))) {
                     set_brush(brushes.at(static_cast<std::size_t>(brush_index)));
                 }
@@ -348,6 +349,7 @@ void Scene_mesh_geometry_node::unregistered_parameters_imgui(App_context&)
                     break;
                 }
             }
+            graph_parameter_row("Mesh");
             if (imgui_index_stepper("mesh", mesh_index, static_cast<int>(meshes.size()))) {
                 set_mesh(meshes.at(static_cast<std::size_t>(mesh_index)));
             }
@@ -389,6 +391,7 @@ void Scene_mesh_geometry_node::imgui()
                     break;
                 }
             }
+            graph_parameter_row("Mesh");
             if (imgui_index_stepper("mesh", mesh_index, static_cast<int>(meshes.size()))) {
                 set_mesh(meshes.at(static_cast<std::size_t>(mesh_index)));
             }

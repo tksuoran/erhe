@@ -28,11 +28,50 @@
 #include <cstdio>
 #include <cstring>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 
 namespace editor {
 
 namespace {
+
+// Palette category -> node title color, grouped like Material Maker's library
+// (simple / 3D / pattern / filter / color / transform / workflow / misc).
+[[nodiscard]] auto category_header_color(const std::string_view category) -> ImU32
+{
+    class Category_color
+    {
+    public:
+        std::string_view category;
+        ImU32            color;
+    };
+    constexpr ImU32 simple    = IM_COL32( 46,  88, 150, 255);
+    constexpr ImU32 sdf       = IM_COL32( 30, 116, 116, 255);
+    constexpr ImU32 pattern   = IM_COL32(128, 112,  36, 255);
+    constexpr ImU32 filter    = IM_COL32(108,  56, 140, 255);
+    constexpr ImU32 color     = IM_COL32(146,  48, 112, 255);
+    constexpr ImU32 transform = IM_COL32( 48, 120,  56, 255);
+    constexpr ImU32 workflow  = IM_COL32(150,  88,  36, 255);
+    constexpr ImU32 misc      = IM_COL32( 82,  82,  94, 255);
+    static constexpr Category_color table[] = {
+        {"Generators",   simple   }, {"Primitives", simple   }, {"Sources",    simple   },
+        {"Gradients",    simple   }, {"Fill",       simple   },
+        {"SDF",          sdf      }, {"SDF Function", sdf    },
+        {"Patterns",     pattern  }, {"Variations", pattern  },
+        {"Filters",      filter   }, {"Channels",   filter   }, {"Operations", filter   }, {"Conway", filter},
+        {"Color",        color    },
+        {"Transform",    transform}, {"Points",     transform},
+        {"Workflow",     workflow }, {"Group",      workflow }, {"Groups",     workflow }, {"Output", workflow},
+        {"Combine",      workflow }, {"Library",    workflow },
+        {"Utility",      misc     }, {"Values",     misc     }
+    };
+    for (const Category_color& entry : table) {
+        if (entry.category == category) {
+            return entry.color;
+        }
+    }
+    return misc;
+}
 
 [[nodiscard]] auto to_lower_ascii(std::string text) -> std::string
 {
@@ -118,6 +157,21 @@ auto Graph_editor_window_base::get_palette_categories() -> const std::vector<Pal
 {
     build_palette();
     return m_palette_categories;
+}
+
+auto Graph_editor_window_base::get_node_header_color(const Graph_editor_node& node) -> unsigned int
+{
+    if (m_node_header_colors.empty()) {
+        build_palette();
+        for (const Palette_category& category : m_palette_categories) {
+            const ImU32 color = category_header_color(category.name);
+            for (const Palette_entry& entry : category.entries) {
+                m_node_header_colors.emplace(entry.type_name, color);
+            }
+        }
+    }
+    const auto i = m_node_header_colors.find(node.get_factory_type_name());
+    return (i != m_node_header_colors.end()) ? i->second : 0u;
 }
 
 void Graph_editor_window_base::add_all_palette_nodes()

@@ -1,4 +1,5 @@
 #include "geometry_graph/nodes/sdf_raymarch_node.hpp"
+#include "graph_editor/graph_editor_widgets.hpp"
 
 #include "app_scenes.hpp"
 #include "geometry_graph/geometry_graph.hpp"
@@ -337,15 +338,13 @@ void Sdf_raymarch_node::on_removed_from_graph()
 
 void Sdf_raymarch_node::imgui()
 {
-    ImGui::TextUnformatted("Voxel size");
-    ImGui::SetNextItemWidth(140.0f * content_scale());
+    graph_parameter_row("Voxel size");
     if (ImGui::DragFloat("##voxel_size", &m_voxel_size, 0.001f, sdf_min_voxel_size, sdf_max_voxel_size, "%.3f")) { mark_dirty(); }
-    if (ImGui::Checkbox("Auto box", &m_auto_box)) { mark_dirty(); }
-    ImGui::TextUnformatted("Box center");
-    ImGui::SetNextItemWidth(220.0f * content_scale());
+    graph_parameter_row("Auto box");
+    if (ImGui::Checkbox("##auto_box", &m_auto_box)) { mark_dirty(); }
+    graph_parameter_row("Box center");
     if (ImGui::DragFloat3("##center", &m_center.x, 0.01f)) { mark_dirty(); }
-    ImGui::TextUnformatted("Box size");
-    ImGui::SetNextItemWidth(220.0f * content_scale());
+    graph_parameter_row("Box size");
     if (ImGui::DragFloat3("##size", &m_size.x, 0.01f, sdf_min_box_size, 1000.0f)) { mark_dirty(); }
 
     const Sdf_box_plan& plan = m_plan;

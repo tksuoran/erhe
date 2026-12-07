@@ -1546,7 +1546,7 @@ void Texture_graph_window::imgui()
     for (erhe::graph::Node* node : graph().get_nodes()) {
         Texture_graph_node* texture_graph_node = dynamic_cast<Texture_graph_node*>(node);
         if (texture_graph_node != nullptr) {
-            texture_graph_node->node_editor(m_app_context, *m_node_editor.get());
+            texture_graph_node->node_editor(m_app_context, *m_node_editor.get(), get_node_header_color(*texture_graph_node));
         }
     }
 

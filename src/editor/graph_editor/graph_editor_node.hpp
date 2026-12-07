@@ -37,8 +37,9 @@ public:
     explicit Graph_editor_node(const char* label);
 
     // ax::NodeEditor rendering of the whole node (header row, pins, content,
-    // and the parameter-edit gesture -> undo commit).
-    void node_editor(App_context& context, ax::NodeEditor::EditorContext& node_editor);
+    // and the parameter-edit gesture -> undo commit). header_color fills the
+    // title row (IM_COL32; 0 = no fill).
+    void node_editor(App_context& context, ax::NodeEditor::EditorContext& node_editor, ImU32 header_color = 0);
 
     [[nodiscard]] auto is_dirty() const -> bool;
     // Storage written outside a property write (a canvas widget, read_parameters): also re-evaluates
@@ -92,11 +93,12 @@ public:
     void set_canvas_position(float x, float y);
 
     // Pin label column width in canvas units: the space reserved on each pin
-    // edge for the pin labels (labels wider than this clip). Editors whose
-    // pins carry longer names raise it (the rendergraph viewer). Adjusted
-    // from the Node Properties window "Pin labels" row; persisted in the
-    // graph JSON next to the node size.
-    static constexpr float default_pin_label_width = 70.0f;
+    // edge for the pin labels (labels wider than this clip). 0 hides the
+    // labels and shows those of a whole edge while one of its pins is hovered.
+    // Adjusted from the Node Properties window "Pin labels" row; persisted in
+    // the graph JSON next to the node size.
+    static constexpr float default_pin_label_width = 0.0f;
+    static constexpr float min_pin_label_width     = 20.0f;
     [[nodiscard]] auto get_pin_label_width() const -> float;
     void set_pin_label_width(float width);
 
@@ -144,12 +146,15 @@ protected:
     // the preview drawn last in the node content.
     [[nodiscard]] auto get_preview_fit_size() const -> float;
 
+    enum class Pin_label_display : unsigned int { hidden, column, overlay };
+
     void show_pins(
         ax::NodeEditor::EditorContext&                                  node_editor,
         ImDrawList&                                                     draw_list,
         const etl::vector<erhe::graph::Pin, erhe::graph::max_pin_count>& pins,
         float                                                           edge_x,
-        bool                                                            right_edge
+        int                                                             edge,
+        Pin_label_display                                               label_display
     );
 
     // Per-editor hooks.

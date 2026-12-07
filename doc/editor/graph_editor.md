@@ -56,6 +56,19 @@ Common to both the geometry and texture graph windows:
   its parameter widgets in the center. A zoom overlay shows the current zoom in
   the corner. Zoom is authored in screen space so frames, pins, text and widgets
   scale together - see [Canvas rendering](#canvas-rendering-native-resolution).
+- **Title colors.** The header row is filled with the color of the node's
+  palette category, grouped as in Material Maker's library: simple sources
+  (Generators, Gradients, Fill, Primitives, Sources), SDF, patterns, filters
+  (also Channels, Operations, Conway), color, transform (also Points),
+  workflow (Groups, Output, Combine, Library) and misc (Utility, Values).
+  `Graph_editor_window_base::get_node_header_color()` maps a node's factory
+  type through the palette; a type outside the palette (an embedded
+  Material Maker node) gets no fill.
+- **Pin labels on hover.** Pin labels are hidden by default; while a pin is
+  hovered, the labels of every pin on that node edge show outside the node,
+  beside their sockets. A node's Node Properties "Pin labels" width above 0
+  (at least 20) shows the labels in columns instead (the rendergraph viewer
+  uses 150).
 - **Node palette** (companion window). A searchable, categorized list - a filter
   box plus one collapsing header per category whose entries spawn a node. Lives
   in a separate `Graph_editor_palette_window` so the palette and the canvas can
@@ -71,6 +84,13 @@ Common to both the geometry and texture graph windows:
   link connect / disconnect, and parameter edits are each undoable operations on
   the shared `Operation_stack`. A parameter edit commits **one** operation per
   completed widget gesture (on widget deactivation).
+- **Parameter rows.** A parameter is one row: its label on the left, its
+  value editor on the right, the editors of one node aligned at the node's
+  widest label (measured the frame before, in font-size units). A label wider
+  than half the row ends in an ellipsis. Node `imgui()` code calls
+  `graph_parameter_row(label)` before each value widget; editors that need the
+  full width (gradient, curve, polygon, previews) keep their label on a line
+  of its own.
 - **Parameter widgets.** Node content uses ordinary ImGui widgets: drag
   floats / ints, `imgui_enum_combo` dropdowns, `imgui_color_edit` swatches with
   the real color picker, and (texture only) gradient and curve editors.
@@ -232,7 +252,7 @@ while the arrow steppers it replaced clamped, and the graph-file and MCP
 
 | File | Role |
 |------|------|
-| `graph_editor_widgets.{hpp,cpp}` | The dropdown / color / stepper widgets `imgui_enum_combo`, `imgui_color_edit`, `imgui_index_stepper` (ImGui-only, payload-agnostic), shared by every node's parameter UI. |
+| `graph_editor_widgets.{hpp,cpp}` | The parameter rows (`graph_parameter_row`) and the dropdown / color / stepper widgets `imgui_enum_combo`, `imgui_color_edit`, `imgui_index_stepper` (ImGui-only, payload-agnostic), shared by every node's parameter UI. |
 | `graph_asset.hpp` | `Graph_asset<Self, GraphT, NodeT>` - CRTP base for the content-library graph assets. Holds the graph + node vector + accessors + constructors + Item identity. |
 | `graph_serialization.hpp` (**C4**) | `write_graph_asset_json` / `read_graph_asset_json` function templates - the v1 node/link JSON format with graceful degradation, shared by both assets' serializers. |
 | `graph_operations.hpp` (**C5**) | Templated undo operations (`Graph_node_insert_remove_operation`, `Graph_parameter_operation`, `Graph_link_insert_remove_operation`) + link record, parameterized on a per-editor `Traits`. |

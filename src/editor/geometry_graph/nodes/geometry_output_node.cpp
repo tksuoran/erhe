@@ -356,14 +356,15 @@ void Geometry_output_node::imgui()
     m_material_parameter.imgui(*this);
 
     // Optional physics: convex hull collision shape + rigid body
-    if (ImGui::Checkbox("Physics", &m_physics_enabled)) {
+    graph_parameter_row("Physics");
+    if (ImGui::Checkbox("##physics", &m_physics_enabled)) {
         mark_dirty();
     }
     if (m_physics_enabled) {
-        ImGui::SameLine();
         int motion_index =
             (m_physics_motion_mode == erhe::physics::Motion_mode::e_dynamic            ) ? 2 :
             (m_physics_motion_mode == erhe::physics::Motion_mode::e_kinematic_physical ) ? 1 : 0;
+        graph_parameter_row("Motion");
         if (imgui_enum_combo("physics_motion", motion_index, c_physics_motion_names, 3, content_scale())) {
             m_physics_motion_mode =
                 (motion_index == 2) ? erhe::physics::Motion_mode::e_dynamic :

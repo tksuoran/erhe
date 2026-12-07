@@ -1,4 +1,5 @@
 #include "texture_graph/nodes/texture_image_node.hpp"
+#include "graph_editor/graph_editor_widgets.hpp"
 
 #include "texture_graph/texture_graph_compose.hpp"
 #include "texture_graph/texture_payload.hpp"
@@ -151,7 +152,7 @@ void Texture_image_node::imgui()
         return;
     }
     std::shared_ptr<erhe::graphics::Texture> selected = m_texture;
-    ImGui::SetNextItemWidth(160.0f * content_scale());
+    graph_parameter_row("Texture");
     const bool picked = library->combo<erhe::graphics::Texture>(m_context, "##texture", selected, true);
     // The combo lists shown textures only; a dropped graph bake is refused as resolve() would.
     if (picked && (!selected || selected->is_shown_in_ui())) {

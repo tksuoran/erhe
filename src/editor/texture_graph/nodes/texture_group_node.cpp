@@ -313,8 +313,7 @@ void Texture_group_interface_node::rebuild_pin()
 
 void Texture_group_interface_node::imgui()
 {
-    ImGui::TextUnformatted("Name");
-    ImGui::SetNextItemWidth(140.0f * content_scale());
+    graph_parameter_row("Name");
     ImGui::InputText("##name", &m_name_edit);
     if (ImGui::IsItemDeactivatedAfterEdit() && (m_name_edit != m_interface_name)) {
         m_interface_name = m_name_edit;
@@ -326,15 +325,14 @@ void Texture_group_interface_node::imgui()
         static constexpr const char* c_type_names[] = {"f", "rgb", "rgba", "sdf2d", "fill"};
         static_assert(std::size(c_type_names) == erhe::texgen::value_type_count);
         int type_index = static_cast<int>(m_value_type);
-        ImGui::TextUnformatted("Type");
+        graph_parameter_row("Type");
         if (imgui_enum_combo("type", type_index, c_type_names, static_cast<int>(erhe::texgen::value_type_count), content_scale())) {
             m_value_type = static_cast<erhe::texgen::Value_type>(type_index);
             rebuild_pin();
             mark_dirty();
         }
     }
-    ImGui::TextUnformatted("Order");
-    ImGui::SetNextItemWidth(140.0f * content_scale());
+    graph_parameter_row("Order");
     if (ImGui::DragInt("##order", &m_order, 0.1f)) {
         mark_dirty();
     }
@@ -1334,7 +1332,7 @@ void Texture_group_node::imgui()
     } else if (has_links()) {
         ImGui::TextUnformatted(m_path.c_str());
     } else {
-        ImGui::SetNextItemWidth(160.0f * content_scale());
+        ImGui::SetNextItemWidth(-FLT_MIN);
         ImGui::InputText("##path", &m_path_edit);
         if (ImGui::IsItemDeactivatedAfterEdit()) {
             if (m_path_edit != m_path) {
@@ -1356,6 +1354,7 @@ void Texture_group_node::imgui()
         ImGui::PushID(static_cast<int>(i));
         if (parameter.kind == Texture_group_parameter_kind::configuration) {
             int index = parameter.value.get<int>();
+            graph_parameter_row(parameter.label.c_str());
             if (imgui_enum_combo(parameter.label.c_str(), index, parameter.configuration_labels, content_scale())) {
                 set_parameter_value(parameter, nlohmann::json(index));
             }
@@ -1369,24 +1368,23 @@ void Texture_group_node::imgui()
             }
         } else if (parameter.value.is_boolean()) {
             bool value = parameter.value.get<bool>();
-            if (ImGui::Checkbox(parameter.label.c_str(), &value)) {
+            graph_parameter_row(parameter.label.c_str());
+            if (ImGui::Checkbox("##bool", &value)) {
                 set_parameter_value(parameter, nlohmann::json(value));
             }
         } else if (parameter.value.is_number_integer()) {
-            ImGui::TextUnformatted(parameter.label.c_str());
             int value = parameter.value.get<int>();
             const int min_value = parameter.statement.is_object() ? parameter.statement.value("min", 0) : 0;
             const int max_value = parameter.statement.is_object() ? parameter.statement.value("max", 0) : 0;
-            ImGui::SetNextItemWidth(140.0f * content_scale());
+            graph_parameter_row(parameter.label.c_str());
             if (ImGui::DragInt("##int", &value, 0.1f, min_value, max_value) && parameter_value_refusal(parameter, nlohmann::json(value)).empty()) {
                 set_parameter_value(parameter, nlohmann::json(value));
             }
         } else if (parameter.value.is_number()) {
-            ImGui::TextUnformatted(parameter.label.c_str());
             float value = parameter.value.get<float>();
             const float min_value = parameter.statement.is_object() ? parameter.statement.value("min", 0.0f) : 0.0f;
             const float max_value = parameter.statement.is_object() ? parameter.statement.value("max", 0.0f) : 0.0f;
-            ImGui::SetNextItemWidth(140.0f * content_scale());
+            graph_parameter_row(parameter.label.c_str());
             if (ImGui::DragFloat("##float", &value, 0.01f, min_value, max_value) && parameter_value_refusal(parameter, nlohmann::json(value)).empty()) {
                 set_parameter_value(parameter, nlohmann::json(value));
             }

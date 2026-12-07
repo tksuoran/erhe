@@ -286,7 +286,7 @@ namespace {
     }
     if (args.contains("pin_label_width")) {
         if (!args["pin_label_width"].is_number()) {
-            return make_error_content("'pin_label_width' must be a number (canvas units)");
+            return make_error_content("'pin_label_width' must be a number (canvas units; 0 = labels on pin hover only)");
         }
         node.set_pin_label_width(args["pin_label_width"].get<float>());
     }

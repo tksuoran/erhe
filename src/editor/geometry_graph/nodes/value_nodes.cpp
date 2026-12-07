@@ -1,4 +1,5 @@
 #include "geometry_graph/nodes/value_nodes.hpp"
+#include "graph_editor/graph_editor_widgets.hpp"
 #include "graph_editor/graph_node_property_bridge.hpp"
 
 #include <imgui/imgui.h>
@@ -83,7 +84,7 @@ void Float_value_node::evaluate(Geometry_graph&)
 
 void Float_value_node::imgui()
 {
-    ImGui::SetNextItemWidth(140.0f * content_scale());
+    graph_parameter_row("Value");
     if (ImGui::DragFloat("##value", &m_value, 0.01f)) { mark_dirty(); }
 }
 
@@ -111,7 +112,7 @@ void Integer_value_node::evaluate(Geometry_graph&)
 
 void Integer_value_node::imgui()
 {
-    ImGui::SetNextItemWidth(140.0f * content_scale());
+    graph_parameter_row("Value");
     if (ImGui::DragInt("##value", &m_value, 0.1f)) { mark_dirty(); }
 }
 
@@ -139,7 +140,7 @@ void Vector_value_node::evaluate(Geometry_graph&)
 
 void Vector_value_node::imgui()
 {
-    ImGui::SetNextItemWidth(140.0f * content_scale());
+    graph_parameter_row("Value");
     if (ImGui::DragFloat3("##value", &m_value.x, 0.01f)) { mark_dirty(); }
 }
 
