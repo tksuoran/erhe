@@ -141,10 +141,9 @@ waits for the user's HDR decisions.
 35. Analytic 3D SDF nodes in the geometry graph, with the raymarched
     preview: phases 1 - 8 built (8b is `doc/plans/geometry_graph/nanovdb_preview.md`);
     phase 9 (material ids) is future work (`doc/plans/geometry_graph/sdf3d.md` "Execution").
-36. mango as an external dependency and GPU texture compression: built on
-    worktree branch `worktree-mango`, being merged to `main`; next is the
-    CI run of the pushed branch
-    (`doc/plans/mango_texture_compression.md` "Remaining").
+36. mango GPU texture compression, on `main`: the open points, the return
+    to an upstream mango pin once t0rakka/mango#72 and #73 merge, and the
+    worktree cleanup (`doc/plans/mango_texture_compression.md` "Remaining").
 
 ## MoltenVK retirement
 

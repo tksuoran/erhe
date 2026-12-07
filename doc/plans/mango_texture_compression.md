@@ -8,8 +8,10 @@ Extends `doc/erhe/graphics.md` ("GPU block compressor", "Image reduction"),
 
 ## Built
 
-On branch `worktree-mango` of the erhe worktree `.claude/worktrees/mango`,
-not yet on `main`:
+On `main` since 2026-12-07 (3d6adbb3e). Verification: `ctest -L
+"gpu|editor"` on `build_xcode_vulkan` with KosmicKrisp 115 of 115,
+`scripts/texture_graph_smoke_test.py` 819 of 819, and every CI build job
+and the tests workflow green (Windows, Linux, macOS, Android).
 
 - erhe fetches mango with CPM from the fork `tksuoran/mango` at `de944e4a`
   (branch `erhe`: upstream `6fd95d49` plus the two fixes of "Upstream
@@ -27,19 +29,13 @@ not yet on `main`:
 
 ## Remaining
 
-1. G-erhe-final, the CI part: `build.yml` and `tests.yml` for Windows,
-   Linux and Android on the pushed branch (user, 2026-12-06: CI on a
-   pushed branch first, then `main`). The local part passed on
-   2026-12-06 (macOS, M4 Pro): `ctest -L "gpu|editor"` on
-   `build_xcode_vulkan` 113 of 113, `scripts/texture_graph_smoke_test.py`
-   656 of 656, `scripts/check_doc_links.py` clean, every target built in
-   `build_xcode_vulkan` and `build_xcode_metal_headless`, and
-   `erhe_graphics_gpu_tests` `Block_compressor_test.*` on `build_xcode_metal`
-   (`unavailable_off_vulkan` passes, the Vulkan cases skip).
-2. After CI passes: fast-forward `main` to the branch (rebased onto
-   `main`; history stays linear), push `main`, delete the CI branch from
-   the remote, and remove the worktree and its branch. The per-machine notes of this plan go into the main clone's
-   gitignored `memory-bank/local/context.md` (`[MANGO]`).
+1. When upstream merges t0rakka/mango#72 and #73 ("Upstream issues"),
+   pin erhe to upstream again and drop the fork branch `erhe` from the
+   pin.
+2. Remove the worktree `.claude/worktrees/mango`, its branch
+   `worktree-mango` and the backup branch `local/mango-tested-merge`. The
+   per-machine notes of this plan go into the main clone's gitignored
+   `memory-bank/local/context.md` (`[MANGO]`).
 3. Open points, each unverified or outside this plan's steps:
    - the `pc` target under `graph_textures` `prepare` (BC7 / BC5 / BC4)
      has not run; the verify group covers `quest`;

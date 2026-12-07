@@ -498,7 +498,7 @@ flowchart TD
 - [plans/lightmap/seam_driven_unwrap.md](plans/lightmap/seam_driven_unwrap.md) (in progress): Seam-driven lightmap unwrap (phases 2-4)
 - [plans/lightmap/tiling.md](plans/lightmap/tiling.md) (in progress): Lightmap spatial tiling and world-space partition
 - [plans/lod.md](plans/lod.md) (proposed): Mesh level of detail: generation, editor LOD window, Lod properties, runtime selection
-- [plans/mango_texture_compression.md](plans/mango_texture_compression.md) (in progress): mango as an external CMake dependency, GPU block compression of texture graph bakes and glTF textures; what remains before the merge to main
+- [plans/mango_texture_compression.md](plans/mango_texture_compression.md) (in progress): mango as an external CMake dependency, GPU block compression of texture graph bakes and glTF textures; on main, open points and the return to an upstream pin remain
 - [plans/lod_gpu_selection.md](plans/lod_gpu_selection.md) (in progress): Automatic LOD selection in the culling classification (CPU lanes and cull_classify.comp, bit-identical), shadows (D3), hysteresis, CPU consumers
 - [plans/metal_backend.md](plans/metal_backend.md) (in progress): Metal backend: parity work
 - [plans/mcp_image_resolution.md](plans/mcp_image_resolution.md) (proposed): MCP image tools: requested resolution
