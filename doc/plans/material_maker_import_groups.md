@@ -178,20 +178,34 @@ undo, ownership across scene close, the expression translation against
 
 ## State
 
-E1 - E8 are built, with the fixes of the first Fable review
-("Embedded groups" and "Material Maker import" in
-`doc/editor/texture_graph.md`). Over the library, keep mode keeps 6597
-graphs in 5375 assets and flattens 103 with a note; flatten mode's graphs
-are unchanged. Flatten mode keeps the inner stored value of a
-`linked_control` target where Material Maker applies the graph's value
-(73 library widgets), so the equivalence check of "Verification" counts
-those files as kept-correct, and flatten mode takes the graph's value in
-E7. Over the library E7 drops the approximate entries caused by formulas
-from 5616 to 666 (keep) and from 4373 to 263 (flatten). The final pass
-runs the material and render verify groups, which now render a `$time`
-transform of `basic.ptex` as `mm_expr`. The `.usda` round trips of E1 and E8 (`erhe:graph:groups`,
-`erhe:graph:time`) have not run, nor the E8 `erhe::usd` test cases: no
-build tree with USD exists on the Linux machine; the final pass runs it on a USD tree.
+E1 - E9 are built ("Embedded groups", "Parameter expressions", "Graph
+time" and "Material Maker import" in `doc/editor/texture_graph.md`). Over
+the library, keep mode keeps 6597 graphs in 5375 assets and flattens 103
+with a note; formulas leave 666 approximate entries in keep mode and 263
+in flatten mode.
+
+The final pass ran on 2026-12-07 on the Linux headless Debug clang tree
+(NVIDIA): the unit test executables, `ctest` (deviceless 3751 pass; the
+gpu / editor partition fails only
+`Mcp_test.scene_close_and_reset_with_mesh_operations_and_import_in_flight`,
+an open item of `doc/plans/open_items.md`), `material_maker_import_verify.py`
+with `--only-equivalence` (30 library files, kept and flattened bakes
+byte-equal), `texture_graph_smoke_test.py` (one failure:
+`sqrt(-1)` is not NaN on NVIDIA, where GLSL leaves it undefined),
+`sdf_function_verify.py`, `mmg_convert.py --type-map --check` and
+`check_doc_links.py`. `texture_graph_node_verify.py`'s reference
+statistics come from macOS GPUs; the noise family's hashes
+(`fract(cos(...)*43758.5)`) differ per GPU, so its check 5 fails on
+NVIDIA and on Intel with different numbers and is read on the GPU that
+recorded it.
+
+Open:
+- The `.usda` round trips of `erhe:graph:groups` and `erhe:graph:time`
+  and E8's `erhe::usd` test cases have not run or compiled: no build tree
+  with USD exists on the Linux machine. They run on a tree with
+  `ERHE_USD_LIBRARY` set.
+- The user's windowed test of kept groups, editing in place, Ungroup,
+  expressions and graph time.
 
 ## Verification
 

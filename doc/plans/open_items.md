@@ -147,8 +147,10 @@ waits for the user's HDR decisions. Item 37 waits for the user's rulings.
 37. Material Maker materials in the Asset Browser: built; the user's
     windowed test is deferred, and one MCP test failure to settle
     (`doc/plans/material_maker_asset_browser.md` "State").
-38. Material Maker groups kept on import as group nodes: rulings made,
-    to be built (`doc/plans/material_maker_import_groups.md`).
+38. Material Maker groups kept on import, parameter expressions, graph
+    time: built; the `.usda` round trips (a USD build tree) and the user's
+    windowed test remain (`doc/plans/material_maker_import_groups.md`
+    "State").
 
 ## MoltenVK retirement
 
