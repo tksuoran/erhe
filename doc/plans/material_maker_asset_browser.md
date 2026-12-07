@@ -2,8 +2,8 @@
 
 Status: in progress
 
-Written 2026-12-07. The decisions are ruled ("Rulings"); the units of
-"Execution" run in table order.
+Written 2026-12-07. Built; the user's windowed test is deferred. Units A0 - C2, A3 and the K1 / K2 fixes are on
+`main` (92a86a66c..a34f0ff8b); what remains is in "State".
 
 This plan extends `doc/editor/texture_graph.md` "Material Maker import",
 `doc/editor/asset_browser_scan.md` and `doc/editor/content_library.md`. It
@@ -384,6 +384,29 @@ verbs beside the image files), `doc/agents/mcp_server_usage.md` (D8),
 
 After each commit the orchestrator removes the done unit's row from
 "Units" and keeps this plan's status line current.
+
+The final pass ran on 2026-12-07 at a34f0ff8b in the headless Debug clang
+tree (`build/Ninja_Vulkan_Headless_Debug_clang`): the full build,
+`editor_texture_graph_tests` (96), `material_maker_import_verify.py` whole
+(209 checks) and `check_doc_links.py` pass; `ctest` passes 3815 of 3816.
+The one failure, in `ctest` and `mcp_server_tests`, is
+`Mcp_test.scene_close_and_reset_with_mesh_operations_and_import_in_flight`:
+`import_gltf` expires in the MCP queue behind four chained Catmull-Clark
+subdivisions, which take ~7 s per step in Debug; no code of this plan is
+on that path. Not yet shown to predate the series: build the parent
+92a86a66c in a worktree and run that one test to settle it.
+
+Remaining:
+
+- The user's windowed test (deferred by the user on 2026-12-07), in the
+  windowed Debug tree with the downloaded library in
+  `res/editor/assets/material_maker/`: the tooltip, both context menu
+  verbs, the viewport drop over a mesh and over no mesh, the hierarchy
+  drop, one undo each, and the double click doing nothing. A drag starts
+  only while the pointer is on the row (`erhe::imgui::begin_drag_drop_source()`
+  needs `IsItemHovered`).
+- When the test passes: remove item 37 of `doc/plans/open_items.md` "Work
+  order" and move the durable statements to the subsystem documents.
 
 ## Later
 
