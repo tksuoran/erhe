@@ -25,6 +25,7 @@ import urllib.request
 
 BASE_URL = "https://www.materialmaker.org"
 USER_AGENT = "erhe-material-maker-downloader/1.0"
+REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 # Low nibble of the site's "type" field; brushes carry feature bits above it.
 TYPE_NAMES = {0: "material", 1: "brush", 2: "environment"}
@@ -54,8 +55,8 @@ def slug(name: str) -> str:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--out", default="res/editor/assets/material_maker",
-                        help="output directory (default: gitignored res/editor/assets/material_maker)")
+    parser.add_argument("--out", default=str(REPO_ROOT / "res/editor/assets/material_maker"),
+                        help="output directory (default: <repo>/res/editor/assets/material_maker, gitignored)")
     parser.add_argument("--types", default="material",
                         help="comma-separated asset types: material, brush, environment, or 'all' (default: material)")
     parser.add_argument("--license", default="",
