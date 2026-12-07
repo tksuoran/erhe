@@ -201,6 +201,14 @@ Read from the erhe tree at a444d0608.
   lines, so the license is seen before an import. A file without a record
   has no attribution.
 
+- D15 Dear ImGui calls the item hooks only for an item with an ID, so a
+  `TextUnformatted` line is not in `get_imgui_items`. A helper of
+  `erhe::imgui` draws a text line and records it as an item labelled by its
+  text (an ID from the text, the line's rectangle), with no input
+  behavior. Text a verify group asserts on goes through it: the `.ptex`
+  tooltip lines, the Asset Browser's "Scanning...", and the Material Maker
+  Import window's outcome lines (C1).
+
 ### Import
 
 - D5 `Material_maker_import_request` gains `material`
@@ -288,6 +296,7 @@ one build runs at a time.
 
 | Unit | Content | Size | Coder | Needs |
 |---|---|---|---|---|
+| A3 | D15: recorded text lines; the browser's tooltip and "Scanning..." use them, and the `browser_row` and `browser_tooltip` checks assert the text | S | `sonnet` | A2 |
 | B1 | D5, D7, D8 (`material`): the request and outcome, the Material in the compound, the MCP argument and reply | M | `opus` | scout B1 |
 | B2 | D6, D8 (`assign_to`): the assignment target and its operation in the compound | S | `sonnet` | B1, scout B2 |
 | C1 | D9 - D11: the message, the window's report, the two context menu verbs with the shared scene layout | M | `sonnet` | A2, B2, U2, U3, U6 |
@@ -325,6 +334,7 @@ how the work leaves the ImGui iteration.
 | A0 | `material_maker_import_verify.py --only-browser_row` fails on the row's type, and reports the row found by name |
 | A1 | `--only-browser_row`: after the walk the fixture row exists with type `Asset_file_material_maker` in `get_imgui_items` and the type filter lists the class; one `capture_screenshot` of the Asset Browser read by the coder |
 | A2 | `editor_texture_graph_tests --gtest_filter='Material_maker_file.*'` (extension cases; a summary per fixture `basic`, `nested`, `sdf`, `left_out`; text that is not JSON; JSON that is not a graph; a manifest record found from the file's folder and from two levels above, a file without a record, a manifest that is not an array); `--only-browser_tooltip`: `imgui_hover` on the row, wait for the summary line and the author line in `get_imgui_items`, one screenshot read by the coder |
+| A3 | `--only-browser_row --only-browser_tooltip`: the rescan waits for "Scanning..." to appear and go; the tooltip group waits for "Author: Fixture Author" and "Nodes: 11" of the basic row and the error line of the other row in `get_imgui_items`; a unit test of the helper if `erhe_imgui` has a test target |
 | B1 | `--only-material`: import `basic.ptex` with `material: "create"`; `get_scene_materials` holds the Material; after `get_async_status` idle `get_material_details` shows the bound slots; `undo` removes the three assets and the bakes, `redo` restores them bound; `left_out.ptex` or a graph without a material node creates none and notes it; `material: "none"` equals today's reply |
 | B2 | `--only-assign`: a scene with one mesh, import with `assign_to`; `get_node_details` names the Material on the primitive; one `render_scene_image` read by the coder and by the orchestrator; `undo` restores the former material in one step (`get_undo_redo_stack`) |
 | C1 | `--only-browser_import`: right `imgui_click` on the row, click "Import as Material", wait for the Material in `get_scene_materials` under the manifest's name and for the attribution in `get_graph_textures`; the same for "Import as Graph Texture" (no Material); with two scenes the submenu names both and the chosen one receives the assets; a file that is not a graph, in the folder of U1, shows "Not imported" in the Material Maker Import window (`get_imgui_items`) |
