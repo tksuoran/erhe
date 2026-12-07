@@ -3643,6 +3643,13 @@ def section_compression():
         check(S, "loaded scene appears", loaded)
         if not loaded:
             return
+        # The source scene stays open: the copy binds in the scene it is loaded into, not the one it was saved from.
+        saved_graph = next((g["graph"] for g in read_glb_json(scene_path).get("extensions", {}).get("ERHE_node_graphs", {}).get("graph_textures", [])
+                            if g.get("name") == graph_name), {})
+        saved_scene = [n.get("parameters", {}).get("scene") for n in saved_graph.get("nodes", []) if n.get("type") == "material_output"]
+        check(S, "save writes the hosting scene as an empty scene name", saved_scene == [""], str(saved_scene))
+        ok, seen = wait_until(lambda: (lambda n: (all(n.values()), n))(bound_names(loaded_scene)))
+        check(S, "load: the loaded copy binds its bakes to the loaded scene's material", ok, f"names={seen}")
         check_compressed("load", loaded_scene, family)
         loaded_compressed = render(loaded_scene, "load_compressed")
         mutate("set_texture_graph_target", {"graph_texture": graph_name, "scene_name": loaded_scene})

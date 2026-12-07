@@ -467,10 +467,10 @@ void Texture_output_node::write_parameters(nlohmann::json& out) const
     out["name"]   = m_texture_name;
     out["size"]   = render_target_size();
     out["assign"] = m_assign_to_material;
+    // Empty means the scene hosting the graph, so a loaded copy binds in the scene it is loaded into.
     const std::shared_ptr<Scene_root> scene_root = m_scene_root.lock();
-    if (scene_root) {
-        out["scene"] = scene_root->get_name();
-    }
+    const bool other_scene = scene_root && (scene_root != get_hosting_scene_root(get_owning_graph_texture().get()));
+    out["scene"] = other_scene ? scene_root->get_name() : std::string{};
     // The key is written even while unresolved (R4: no silent loss).
     const std::string& material_name = m_material_reference.get_key().name;
     if (!material_name.empty()) {
@@ -493,12 +493,16 @@ void Texture_output_node::read_parameters(const nlohmann::json& in)
     }
     m_assign_to_material = in.value("assign", m_assign_to_material);
 
-    const std::string scene_name = in.value("scene", "");
-    if (!scene_name.empty()) {
-        for (const std::shared_ptr<Scene_root>& scene_root : m_context.app_scenes->get_scene_roots()) {
-            if (scene_root->get_name() == scene_name) {
-                m_scene_root = scene_root;
-                break;
+    if (in.contains("scene")) {
+        const std::string scene_name = in.value("scene", "");
+        if (scene_name.empty()) {
+            m_scene_root.reset(); // the hosting scene (resolve_scene_root())
+        } else {
+            for (const std::shared_ptr<Scene_root>& scene_root : m_context.app_scenes->get_scene_roots()) {
+                if (scene_root->get_name() == scene_name) {
+                    m_scene_root = scene_root;
+                    break;
+                }
             }
         }
     }

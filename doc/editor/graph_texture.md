@@ -217,6 +217,16 @@ The asset itself is serialized following the physics-asset model: file-local
 ids, orphan preservation through `get_all<Graph_texture>()`, and the graph
 stored in the texture-graph JSON format.
 
+The Output and Material output nodes bake into a scene: the scene hosting
+their `Graph_texture` unless the node's scene picker chose another open
+scene. Their `scene` parameter is empty for the hosting scene and names the
+scene only for such a choice, so a loaded copy binds its bakes in the scene
+it is loaded into, also while the scene it was saved from is open. An empty
+`scene` in `read_parameters()` (load, undo, MCP) selects the hosting scene;
+a name selects the open scene of that name and is ignored when none is
+open. Files written before this rule store the hosting scene's name too,
+which a load reads as a choice of that scene when one of that name is open.
+
 ## Verification
 
 - `scripts/prepared_asset_verify.py --only-graph-textures` exports a Material
