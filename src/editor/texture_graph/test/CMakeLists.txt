@@ -7,6 +7,7 @@ add_executable(${_target}
     test_material_maker_placeholder.cpp
     test_material_maker_file.cpp
     test_material_maker_import.cpp
+    test_material_maker_import_groups.cpp
     test_material_maker_import_sdf.cpp
     test_material_maker_import_structure.cpp
     test_material_maker_type_map.cpp

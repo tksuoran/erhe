@@ -1,6 +1,7 @@
 #pragma once
 
 #include "texture_graph/embedded_descriptor.hpp"
+#include "texture_graph/embedded_group.hpp"
 #include "texture_graph/material_maker_import.hpp"
 #include "texture_graph/nodes/texture_node_descriptors.hpp"
 
@@ -69,6 +70,19 @@ inline auto import_fixture(const std::string& name) -> Material_maker_import_res
 inline auto import_json(const std::string& text) -> Material_maker_import_result
 {
     return import_material_maker_graph_text(text, options());
+}
+
+// The import of inline graphs flattened into the root (R6, D5).
+inline auto import_flattened_json(const std::string& text) -> Material_maker_import_result
+{
+    Material_maker_import_options flatten_options = options();
+    flatten_options.groups = Material_maker_group_mode::flatten;
+    return import_material_maker_graph_text(text, flatten_options);
+}
+
+inline auto import_flattened_fixture(const std::string& name) -> Material_maker_import_result
+{
+    return import_flattened_json(read_text(std::filesystem::path{ERHE_TEXTURE_GRAPH_TEST_FIXTURES_DIR} / name));
 }
 
 // Index of the node of a type at a canvas position, or -1.
@@ -257,21 +271,87 @@ inline auto pins_of(const std::string& type, const std::size_t arity) -> std::op
     return pins;
 }
 
-// What read_graph_texture_graph() checks: known types, pin slots in range, compatible pin types, one link per input, no cycle.
+// The pins of a group asset: its group_input / group_output nodes by order.
+inline auto pins_of_group_asset(const nlohmann::json& asset) -> Pins
+{
+    std::vector<std::pair<int, erhe::texgen::Value_type>> inputs;
+    std::vector<std::pair<int, erhe::texgen::Value_type>> outputs;
+    for (const nlohmann::json& node : asset.at("nodes")) {
+        const std::string node_type = node.at("type").get<std::string>();
+        if ((node_type == "group_input") || (node_type == "group_output")) {
+            const nlohmann::json& parameters = node.at("parameters");
+            ((node_type == "group_input") ? inputs : outputs).emplace_back(parameters.value("order", 0), value_type_of(parameters.value("type", std::string{"rgba"})));
+        }
+    }
+    const auto by_order = [](const std::pair<int, erhe::texgen::Value_type>& lhs, const std::pair<int, erhe::texgen::Value_type>& rhs) { return lhs.first < rhs.first; };
+    std::stable_sort(inputs.begin(), inputs.end(), by_order);
+    std::stable_sort(outputs.begin(), outputs.end(), by_order);
+    Pins pins;
+    for (const std::pair<int, erhe::texgen::Value_type>& entry : inputs) {
+        pins.inputs.push_back(entry.second);
+    }
+    for (const std::pair<int, erhe::texgen::Value_type>& entry : outputs) {
+        pins.outputs.push_back(entry.second);
+    }
+    return pins;
+}
+
+inline void expect_graph_loadable(
+    const nlohmann::json&                        graph,
+    const Embedded_descriptor_table&             embedded,
+    const std::map<std::string, nlohmann::json>& groups,
+    const std::string&                           what
+);
+
+// What read_graph_texture_graph() checks: known types, pin slots in range, compatible pin types, one link per input, no
+// cycle; for each embedded group asset the same, and the group table loads.
 inline void expect_loadable(const nlohmann::json& graph, const std::string& what)
 {
     ASSERT_EQ(graph.at("version"), 1) << what;
-    const nlohmann::json& nodes = graph.at("nodes");
     Embedded_descriptor_table embedded;
     if (graph.contains("descriptors")) {
         const std::string refusal = embedded.read_json(graph.at("descriptors"));
         ASSERT_TRUE(refusal.empty()) << what << ": " << refusal;
     }
+    std::map<std::string, nlohmann::json> groups;
+    if (graph.contains("groups")) {
+        Embedded_group_table table;
+        const std::string refusal = table.read_json(graph.at("groups"), embedded);
+        ASSERT_TRUE(refusal.empty()) << what << ": " << refusal;
+        for (const nlohmann::json& entry : graph.at("groups")) {
+            groups[entry.at("name").get<std::string>()] = entry.at("asset");
+        }
+    }
+    expect_graph_loadable(graph, embedded, groups, what);
+    for (const auto& [name, asset] : groups) {
+        expect_graph_loadable(asset, embedded, groups, what + " group " + name);
+    }
+}
+
+inline void expect_graph_loadable(
+    const nlohmann::json&                        graph,
+    const Embedded_descriptor_table&             embedded,
+    const std::map<std::string, nlohmann::json>& groups,
+    const std::string&                           what
+)
+{
+    ASSERT_EQ(graph.at("version"), 1) << what;
+    const nlohmann::json& nodes = graph.at("nodes");
     std::vector<Pins> pins;
     for (const nlohmann::json& node : nodes) {
         const nlohmann::json& node_parameters = node.at("parameters");
         const std::size_t     arity           = node_parameters.contains("arity") ? node_parameters.at("arity").get<std::size_t>() : std::size_t{1};
-        const std::optional<Pins> node_pins = pins_of(node.at("type").get<std::string>(), embedded, arity);
+        const std::string     node_type       = node.at("type").get<std::string>();
+        std::optional<Pins>   node_pins;
+        if (const std::map<std::string, nlohmann::json>::const_iterator group = groups.find(node_type); group != groups.end()) {
+            node_pins = pins_of_group_asset(group->second);
+        } else if (node_type == "group_input") {
+            node_pins = Pins{.outputs = {value_type_of(node_parameters.at("type").get<std::string>())}};
+        } else if (node_type == "group_output") {
+            node_pins = Pins{.inputs = {value_type_of(node_parameters.at("type").get<std::string>())}};
+        } else {
+            node_pins = pins_of(node_type, embedded, arity);
+        }
         ASSERT_TRUE(node_pins.has_value()) << what << ": unknown type " << node.at("type");
         ASSERT_TRUE(node.at("parameters").is_object()) << what;
         pins.push_back(node_pins.value());

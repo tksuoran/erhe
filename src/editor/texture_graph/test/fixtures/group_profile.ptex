@@ -1,0 +1,34 @@
+{
+	"name": "group_profile",
+	"type": "graph",
+	"node_position": { "x": 0, "y": 0 },
+	"seed_int": 0,
+	"parameters": {},
+	"nodes": [
+		{ "name": "Profile", "type": "graph", "label": "Profile", "node_position": { "x": -600, "y": 0 }, "seed_int": 0,
+		  "parameters": { "radius": 0.08 },
+		  "nodes": [
+			{ "name": "gen_outputs", "type": "ios", "parameters": {}, "ports": [ { "name": "profile", "type": "sdf2d" } ] },
+			{ "name": "remote", "type": "remote", "parameters": { "radius": 0.08 },
+			  "widgets": [ { "name": "radius", "label": "Radius", "type": "named_parameter", "default": 0.1, "min": 0.0, "max": 0.5 } ] },
+			{ "name": "circle", "type": "sdcircle", "node_position": { "x": 0, "y": 0 }, "parameters": { "r": "$radius", "cx": 0, "cy": 0 } }
+		  ],
+		  "connections": [ { "from": "circle", "from_port": 0, "to": "gen_outputs", "to_port": 0 } ] },
+		{ "name": "Kept", "type": "graph", "label": "Kept", "node_position": { "x": -600, "y": 300 }, "seed_int": 0, "parameters": {},
+		  "nodes": [
+			{ "name": "gen_outputs", "type": "ios", "parameters": {}, "ports": [ { "name": "out", "type": "rgba" } ] },
+			{ "name": "colorize", "type": "colorize", "parameters": {} }
+		  ],
+		  "connections": [ { "from": "colorize", "from_port": 0, "to": "gen_outputs", "to_port": 0 } ] },
+		{ "name": "revolution", "type": "sdf3d_revolution", "node_position": { "x": -200, "y": 50 }, "parameters": { "d": 0.35 } },
+		{ "name": "raymarching", "type": "raymarching", "node_position": { "x": 0, "y": 0 }, "parameters": { } },
+		{ "name": "Material", "type": "material", "node_position": { "x": 400, "y": 0 }, "parameters": {} }
+	],
+	"connections": [
+		{ "from": "Profile", "from_port": 0, "to": "revolution", "to_port": 0 },
+		{ "from": "revolution", "from_port": 0, "to": "raymarching", "to_port": 0 },
+		{ "from": "raymarching", "from_port": 0, "to": "Material", "to_port": 1 },
+		{ "from": "Kept", "from_port": 0, "to": "Material", "to_port": 0 },
+		{ "from": "Kept", "from_port": 0, "to": "Material", "to_port": 0 }
+	]
+}

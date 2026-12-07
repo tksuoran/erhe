@@ -182,17 +182,24 @@ public:
 class Flattener
 {
 public:
-    explicit Flattener(Material_maker_import_report& report)
-        : m_report{report}
+    Flattener(Material_maker_import_report& report, const Material_maker_flatten_options& options, std::vector<Material_maker_inline_graph>* survey)
+        : m_report {report}
+        , m_options{options}
+        , m_survey {survey}
     {
     }
 
     auto run(const nlohmann::json& root) -> Material_maker_flat_graph
     {
         Level level{};
-        level.seed = material_maker_own_seed(root);
+        if (m_options.group != nullptr) {
+            level.prefix = m_options.group->path + "/";
+            level.seed   = m_options.group->seed;
+        } else {
+            level.seed = material_maker_own_seed(root);
+        }
         m_levels.push_back(std::move(level));
-        walk(0, root, 0);
+        walk(0, root, (m_options.group != nullptr) ? m_options.group->depth : 0); // the converted graph's depth in the file
         link();
         return std::move(m_result);
     }
@@ -212,8 +219,10 @@ private:
                 }
             }
         }
-        if (graph.contains("parameters") && graph["parameters"].is_object()) {
-            for (const auto& [key, value] : graph["parameters"].items()) {
+        // The kept graph being converted takes its values as resolved in its enclosing graph.
+        const nlohmann::json& graph_parameters = ((level_index == 0) && (m_options.group != nullptr)) ? m_options.group->parameters : graph.value("parameters", nlohmann::json{});
+        if (graph_parameters.is_object()) {
+            for (const auto& [key, value] : graph_parameters.items()) {
                 m_levels[level_index].named_values[key] = value;
             }
         }
@@ -231,6 +240,19 @@ private:
                 const bool well_formed =
                     node.contains("nodes") && node["nodes"].is_array() &&
                     (!node.contains("connections") || node["connections"].is_array() || node["connections"].is_object());
+                const std::map<const nlohmann::json*, std::string>::const_iterator kept = m_options.kept_groups.find(&node);
+                if (first && well_formed && (kept != m_options.kept_groups.end())) {
+                    m_nodes.emplace(full_name, level_node);
+                    nlohmann::json shell = node;
+                    shell.erase("nodes");
+                    shell.erase("connections");
+                    Material_maker_flat_node flat_node{.name = full_name, .json = {}};
+                    flat_node.json       = flat_json(level_index, shell, full_name, flat_node.group_references);
+                    flat_node.role       = Material_maker_flat_role::group;
+                    flat_node.group_type = kept->second;
+                    m_result.nodes.push_back(std::move(flat_node));
+                    continue;
+                }
                 if (first && well_formed && (depth < c_max_graph_depth)) {
                     level_node.kind = Level_node_kind::graph;
                     m_nodes.emplace(full_name, level_node);
@@ -243,6 +265,9 @@ private:
             } else if (type == "ios") {
                 const std::string name = node["name"].get<std::string>();
                 level_node.kind = (name == "gen_inputs") ? Level_node_kind::inputs : (name == "gen_outputs") ? Level_node_kind::outputs : Level_node_kind::absorbed;
+                if (first && (level_index == 0) && (m_options.group != nullptr) && (level_node.kind != Level_node_kind::absorbed)) {
+                    add_port_nodes(node, prefix, level_node.kind);
+                }
             } else if (type == "portal") {
                 level_node.kind = (material_maker_number(node, "io", 0.0) == 1.0) ? Level_node_kind::portal_out : Level_node_kind::portal_in;
                 level_node.link = material_maker_string(node.value("parameters", nlohmann::json::object()), "link", "aperture_1");
@@ -255,11 +280,13 @@ private:
             }
             if (level_node.kind == Level_node_kind::real) {
                 // A later node of a taken name (an inline graph's too) is left out: links by that name reach the first.
-                m_result.nodes.push_back(Material_maker_flat_node{
+                Material_maker_flat_node flat_node{
                     .name      = full_name,
-                    .json      = flat_json(level_index, node, full_name),
+                    .json      = {},
                     .malformed = first ? std::string{} : std::string{"another node has the same name"}
-                });
+                };
+                flat_node.json = flat_json(level_index, node, full_name, flat_node.group_references);
+                m_result.nodes.push_back(std::move(flat_node));
             }
         }
         read_connections(level_index, graph);
@@ -278,11 +305,58 @@ private:
             .y          = parent_level.y + material_maker_number(position, "y", 0.0)
         };
         m_levels.push_back(std::move(level));
+        if (m_survey != nullptr) {
+            Material_maker_inline_graph record{
+                .json   = &graph,
+                .path   = graph_name,
+                .parent = (parent == 0) ? material_maker_no_graph : (parent - 1),
+                .depth  = (parent == 0) ? std::size_t{1} : ((*m_survey)[parent - 1].depth + 1),
+                .seed   = m_levels.back().seed
+            };
+            if (graph.contains("parameters") && graph["parameters"].is_object()) {
+                for (const auto& [key, value] : graph["parameters"].items()) {
+                    record.parameters[key] = resolve_named(parent, value, nullptr);
+                }
+            }
+            m_survey->push_back(std::move(record)); // level i is survey entry i - 1
+        }
         return m_levels.size() - 1;
     }
 
+    // One flat node per port of the converted graph's gen_inputs or gen_outputs.
+    void add_port_nodes(const nlohmann::json& ios, const std::string& prefix, const Level_node_kind kind)
+    {
+        const bool                     inputs = (kind == Level_node_kind::inputs);
+        const Material_maker_flat_role role   = inputs ? Material_maker_flat_role::group_input : Material_maker_flat_role::group_output;
+        const nlohmann::json           ports  = ios.value("ports", nlohmann::json::array());
+        const nlohmann::json           position = ios.value("node_position", nlohmann::json::object());
+        std::size_t& count = inputs ? m_group_input_count : m_group_output_count;
+        count = ports.is_array() ? ports.size() : 0;
+        for (std::size_t i = 0; i < count; ++i) {
+            const std::string name = material_maker_port_node_name(prefix, role, i);
+            m_result.nodes.push_back(Material_maker_flat_node{
+                .name = name,
+                .json = {
+                    {"name", name},
+                    {"type", "ios"},
+                    {"parameters", {
+                        {"name",  material_maker_string(ports[i], "name", "")},
+                        {"type",  material_maker_string(ports[i], "type", "")},
+                        {"order", i}
+                    }},
+                    {"node_position", {
+                        {"x", material_maker_number(position, "x", 0.0)},
+                        {"y", material_maker_number(position, "y", 0.0) + (60.0 * static_cast<double>(i))}
+                    }}
+                },
+                .role = role
+            });
+        }
+    }
+
     // A "$name" value: the named parameter of the enclosing graph, whose value may itself name one a level up.
-    [[nodiscard]] auto resolve_named(std::size_t level_index, const nlohmann::json& value) const -> nlohmann::json
+    // out_root_name (optional) gets the name found in the root level's named values.
+    [[nodiscard]] auto resolve_named(std::size_t level_index, const nlohmann::json& value, std::string* out_root_name) const -> nlohmann::json
     {
         std::string name = named_reference(value);
         nlohmann::json result = value;
@@ -292,6 +366,9 @@ private:
             if (i == level.named_values.end()) {
                 break;
             }
+            if ((level_index == 0) && (out_root_name != nullptr)) {
+                *out_root_name = name;
+            }
             result      = i->second;
             name        = named_reference(result);
             level_index = level.parent;
@@ -299,14 +376,23 @@ private:
         return result;
     }
 
-    [[nodiscard]] auto flat_json(const std::size_t level_index, const nlohmann::json& node, const std::string& full_name) const -> nlohmann::json
+    [[nodiscard]] auto flat_json(
+        const std::size_t                   level_index,
+        const nlohmann::json&               node,
+        const std::string&                  full_name,
+        std::map<std::string, std::string>& out_group_references
+    ) const -> nlohmann::json
     {
         const Level& level = m_levels[level_index];
         nlohmann::json json = node;
         json["name"] = full_name;
         if (json.contains("parameters") && json["parameters"].is_object()) {
             for (auto& [key, value] : json["parameters"].items()) {
-                value = resolve_named(level_index, value);
+                std::string root_name;
+                value = resolve_named(level_index, value, (m_options.group != nullptr) ? &root_name : nullptr);
+                if (!root_name.empty()) {
+                    out_group_references[key] = root_name;
+                }
             }
         }
         json["seed"] = material_maker_own_seed(node) + (is_seed_locked(node) ? 0.0 : level.seed);
@@ -396,6 +482,12 @@ private:
                 break;
             }
             case Level_node_kind::inputs: {
+                if ((node.level == 0) && (m_options.group != nullptr)) {
+                    if (static_cast<std::size_t>(port) >= m_group_input_count) {
+                        return Resolved{.status = Resolved::Status::dangling, .detail = fmt::format("'{}' has no port {}", name, port)};
+                    }
+                    return Resolved{.status = Resolved::Status::node, .name = material_maker_port_node_name(m_levels[0].prefix, Material_maker_flat_role::group_input, static_cast<std::size_t>(port)), .port = 0};
+                }
                 const std::string& graph_name = m_levels[node.level].graph_name;
                 upstream = graph_name.empty() ? nullptr : incoming(graph_name, port);
                 break;
@@ -456,7 +548,9 @@ private:
     {
         for (const Material_maker_connection& connection : m_connections) {
             const std::map<std::string, Level_node>::const_iterator sink = m_nodes.find(connection.to);
-            if ((sink != m_nodes.end()) && (sink->second.kind != Level_node_kind::real)) {
+            const bool group_output =
+                (m_options.group != nullptr) && (sink != m_nodes.end()) && (sink->second.kind == Level_node_kind::outputs) && (sink->second.level == 0);
+            if ((sink != m_nodes.end()) && (sink->second.kind != Level_node_kind::real) && !group_output) {
                 continue; // forwarded: the consumers behind it link to the producer
             }
             if (sink == m_nodes.end()) {
@@ -474,11 +568,30 @@ private:
                 });
                 continue;
             }
+            if (group_output) {
+                if (incoming(connection.to, connection.to_port) != &connection) {
+                    continue; // a port takes its first link, as the flattened graph does
+                }
+                if (static_cast<std::size_t>(connection.to_port) >= m_group_output_count) {
+                    m_report.left_out_links.push_back(Material_maker_left_out_link{
+                        .from = connection.from, .from_port = connection.from_port, .to = connection.to, .to_port = connection.to_port,
+                        .reason = Material_maker_link_reason::dangling, .detail = fmt::format("'{}' has no port {}", connection.to, connection.to_port)
+                    });
+                    continue;
+                }
+                const std::string port_name = material_maker_port_node_name(m_levels[0].prefix, Material_maker_flat_role::group_output, static_cast<std::size_t>(connection.to_port));
+                m_result.connections.push_back(Material_maker_connection{.from = source.name, .from_port = source.port, .to = port_name, .to_port = 0});
+                continue;
+            }
             m_result.connections.push_back(Material_maker_connection{.from = source.name, .from_port = source.port, .to = connection.to, .to_port = connection.to_port});
         }
     }
 
     Material_maker_import_report&                                 m_report;
+    const Material_maker_flatten_options&                         m_options;
+    std::vector<Material_maker_inline_graph>*                     m_survey{nullptr};
+    std::size_t                                                   m_group_input_count {0};
+    std::size_t                                                   m_group_output_count{0};
     Material_maker_flat_graph                                     m_result;
     std::vector<Level>                                            m_levels;
     std::map<std::string, Level_node>                             m_nodes;
@@ -494,8 +607,30 @@ private:
 
 auto flatten_material_maker_graph(const nlohmann::json& root, Material_maker_import_report& report) -> Material_maker_flat_graph
 {
-    Flattener flattener{report};
+    const Material_maker_flatten_options options{};
+    Flattener flattener{report, options, nullptr};
     return flattener.run(root);
+}
+
+auto flatten_material_maker_graph(const nlohmann::json& root, Material_maker_import_report& report, const Material_maker_flatten_options& options) -> Material_maker_flat_graph
+{
+    Flattener flattener{report, options, nullptr};
+    return flattener.run(root);
+}
+
+auto survey_material_maker_inline_graphs(const nlohmann::json& root, Material_maker_flat_graph& out_flat) -> std::vector<Material_maker_inline_graph>
+{
+    Material_maker_import_report           scratch;
+    const Material_maker_flatten_options   options{};
+    std::vector<Material_maker_inline_graph> survey;
+    Flattener flattener{scratch, options, &survey};
+    out_flat = flattener.run(root);
+    return survey;
+}
+
+auto material_maker_port_node_name(const std::string& prefix, const Material_maker_flat_role role, const std::size_t port) -> std::string
+{
+    return fmt::format("{}{}:{}", prefix, (role == Material_maker_flat_role::group_input) ? "gen_inputs" : "gen_outputs", port);
 }
 
 } // namespace editor

@@ -2,8 +2,10 @@
 #include "texture_graph/material_maker_import_structure.hpp"
 #include "texture_graph/material_maker_type_map.hpp"
 #include "texture_graph/embedded_descriptor.hpp"
+#include "texture_graph/embedded_group.hpp"
 #include "texture_graph/nodes/texture_node_descriptors.hpp"
 
+#include "erhe_graph/node.hpp"
 #include "erhe_hash/content_hash.hpp"
 #include "erhe_sdf/sdf_descriptor.hpp"
 #include "erhe_texgen/node_descriptor.hpp"
@@ -78,6 +80,8 @@ auto Material_maker_import_report::to_json() const -> nlohmann::json
     root["link_count"]        = link_count;
     root["geometry_node_count"] = geometry_node_count;
     root["geometry_link_count"] = geometry_link_count;
+    root["group_count"]         = group_count;
+    root["group_asset_count"]   = group_asset_count;
     nlohmann::json left_out_json = nlohmann::json::array();
     for (const Material_maker_left_out_node& node : left_out) {
         left_out_json.push_back({
@@ -836,41 +840,144 @@ public:
     bool        nonzero_port{false}; // a reroute on the way reads from another reroute's output other than 0
 };
 
+// An embedded group asset the import made of a kept inline graph (G1, G2).
+class Import_group
+{
+public:
+    std::string                                              name;
+    nlohmann::json                                           asset;
+    Erhe_type                                                type;
+    std::vector<std::shared_ptr<const Parameter_descriptor>> widgets; // the parameters type.group_parameters point to
+};
+
+// What the root import and the conversions of its kept inline graphs share.
+class Import_shared
+{
+public:
+    Material_maker_import_report                 report;
+    Embedded_descriptor_table                    descriptors; // the root's; group assets use them (E1)
+    std::vector<Import_group>                    groups;      // in the order made, each asset once
+    std::map<std::string, std::size_t>           group_index;
+    std::map<const nlohmann::json*, std::string> kept_groups; // inline graph -> its group type
+};
+
+// Where a Material Maker parameter of a node of a kept graph lands: one erhe parameter.
+class Parameter_route
+{
+public:
+    std::size_t                           out_node{0};
+    std::string                           erhe_key;
+    std::string                           mm_key;
+    const Material_maker_type_row*        row{nullptr};
+    std::optional<Parameter_descriptor>   descriptor_parameter;
+    std::optional<Group_parameter_record> group_parameter;
+    bool                                  plain{true}; // no value map of the type map row: a group parameter writes its value as it is
+
+    [[nodiscard]] auto takes_float() const -> bool
+    {
+        if (!plain) {
+            return false;
+        }
+        if (descriptor_parameter.has_value()) {
+            return descriptor_parameter->kind == Parameter_kind::float_parameter;
+        }
+        if (group_parameter.has_value()) {
+            const Group_parameter_form form = group_parameter->form;
+            return
+                (form == Group_parameter_form::stated_float) || (form == Group_parameter_form::as_is) ||
+                ((form == Group_parameter_form::descriptor) && (group_parameter->parameter->kind == Parameter_kind::float_parameter));
+        }
+        return false;
+    }
+};
+
+// A named_parameter widget of the remote of the kept graph being converted.
+class Named_widget
+{
+public:
+    std::string    name;
+    nlohmann::json default_value;
+};
+
+class Group_target
+{
+public:
+    std::size_t node{0};
+    std::string parameter;
+};
+
 class Importer
 {
 public:
-    Importer(const nlohmann::json& root, const Material_maker_import_options& options)
+    // group: the kept inline graph root is, converted into a group asset by run_group(); null for the file's root.
+    Importer(const nlohmann::json& root, const Material_maker_import_options& options, Import_shared* shared, const Material_maker_inline_graph* group)
         : m_root           {root}
         , m_options        {options}
         , m_graph_mesh_name{
             !options.graph_mesh_name.empty() ? options.graph_mesh_name : fmt::format("{} SDF", options.name.empty() ? std::string{"Material Maker"} : options.name)
         }
+        , m_shared         {(shared != nullptr) ? *shared : m_own_shared}
+        , m_group          {group}
     {
     }
 
     auto run() -> Material_maker_import_result
     {
+        run_root();
+        m_result.report = std::move(m_shared.report);
+        return std::move(m_result);
+    }
+
+    // The group asset of the kept graph (G2): its nodes, links, interface nodes, exposed parameters and label (G6).
+    auto run_group() -> nlohmann::json
+    {
+        read_widgets();
+        convert_graph();
+        nlohmann::json asset = write_nodes_and_links();
+        asset["label"] = material_maker_string(m_root, "label", "Graph");
+        nlohmann::json parameters = write_group_parameters();
+        if (!parameters.empty()) {
+            asset["parameters"] = std::move(parameters);
+        }
+        return asset;
+    }
+
+private:
+    void run_root()
+    {
         if (json_depth_exceeds(m_root, c_max_json_depth)) {
             m_result.error = fmt::format("the file nests JSON deeper than {} levels", c_max_json_depth);
-            return std::move(m_result);
+            return;
         }
         if (!m_root.is_object()) {
             m_result.error = "the file is not a JSON object";
-            return std::move(m_result);
+            return;
         }
         if (!m_root.contains("nodes") || !m_root["nodes"].is_array()) {
             m_result.error = "the file has no 'nodes' array";
-            return std::move(m_result);
+            return;
         }
         if (m_root.contains("connections") && !m_root["connections"].is_array() && !m_root["connections"].is_object()) {
             m_result.error = "'connections' is neither an array nor an object";
-            return std::move(m_result);
+            return;
         }
         if (raw_node_count_exceeds(m_root, embedded_descriptor_max_count)) {
             m_result.error = fmt::format("the file has more than {} nodes", embedded_descriptor_max_count);
-            return std::move(m_result);
+            return;
         }
-        m_flat = flatten_material_maker_graph(m_root, report());
+        if (m_options.groups == Material_maker_group_mode::keep) {
+            convert_kept_groups();
+        }
+        convert_graph();
+        write_graph();
+        write_geometry_graph();
+        report().group_asset_count = m_shared.groups.size();
+    }
+
+    void convert_graph()
+    {
+        const Material_maker_flatten_options flatten_options{.kept_groups = m_shared.kept_groups, .group = m_group};
+        m_flat = flatten_material_maker_graph(m_root, report(), flatten_options);
         find_geometry_only_profiles();
         read_nodes();
         read_connections();
@@ -881,13 +988,373 @@ public:
         decide_reroutes();
         convert_links();
         convert_geometry_links();
-        write_graph();
-        write_geometry_graph();
-        return std::move(m_result);
     }
 
-private:
-    [[nodiscard]] auto report() -> Material_maker_import_report& { return m_result.report; }
+    [[nodiscard]] auto report() -> Material_maker_import_report& { return m_shared.report; }
+
+    // --- Kept inline graphs (doc/plans/material_maker_import_groups.md G2 - G7) ---
+
+    // Why G4 flattens an inline graph by its own nodes and ports; empty: they allow keeping it.
+    [[nodiscard]] static auto own_flatten_reason(const nlohmann::json& graph, std::string& out_bad_content) -> std::string
+    {
+        std::vector<std::string> widget_names;
+        for (const nlohmann::json& node : graph["nodes"]) {
+            if (!node.is_object()) {
+                continue;
+            }
+            const std::string type = material_maker_string(node, "type", "");
+            const std::string name = material_maker_string(node, "name", "");
+            const Material_maker_type_row* row = find_material_maker_type_row(type);
+            if (out_bad_content.empty() && (((row != nullptr) && (row->graph == Material_maker_graph::geometry)) || (type == "raymarching"))) {
+                out_bad_content = fmt::format("it holds '{}', a node of the geometry graph", name);
+            }
+            const bool material_model = node.contains("shader_model") && node["shader_model"].is_object() && node["shader_model"].contains("preview_shader");
+            if (out_bad_content.empty() && (material_model || (type == "material") || (type == "material_tesselated") || (type == "material_dynamic") || (type == "material_unlit"))) {
+                out_bad_content = fmt::format("it holds '{}', a material node", name);
+            }
+            if ((type == "ios") && ((name == "gen_inputs") || (name == "gen_outputs"))) {
+                const nlohmann::json ports = node.value("ports", nlohmann::json::array());
+                if (!ports.is_array()) {
+                    return fmt::format("its {} has no port list", name);
+                }
+                if (ports.size() > erhe::graph::max_pin_count) {
+                    return fmt::format("its {} has {} ports, over the group limit of {}", name, ports.size(), erhe::graph::max_pin_count);
+                }
+                for (const nlohmann::json& port : ports) {
+                    const std::string port_type = material_maker_string(port, "type", "");
+                    if (!value_type_from_name(port_type).has_value()) {
+                        return fmt::format("its {} has a port of type '{}', which a group pin cannot carry", name, port_type);
+                    }
+                }
+            }
+            if (node.contains("widgets") && node["widgets"].is_array()) {
+                for (const nlohmann::json& widget : node["widgets"]) {
+                    const std::string widget_name = material_maker_string(widget, "name", "");
+                    if (widget_name.empty() || (widget_name == "path") || (widget_name == "interface") || (widget_name == "arity")) {
+                        return fmt::format("its parameter name '{}' is empty or reserved", widget_name);
+                    }
+                    if (std::find(widget_names.begin(), widget_names.end(), widget_name) != widget_names.end()) {
+                        return fmt::format("its parameter '{}' is listed twice", widget_name);
+                    }
+                    widget_names.push_back(widget_name);
+                }
+            }
+        }
+        return {};
+    }
+
+    // The portal links of a graph's own nodes: link -> (has a portal_in, has a portal_out).
+    [[nodiscard]] static auto portal_ends(const nlohmann::json& graph) -> std::map<std::string, std::pair<bool, bool>>
+    {
+        std::map<std::string, std::pair<bool, bool>> ends;
+        for (const nlohmann::json& node : graph["nodes"]) {
+            if (!node.is_object() || (material_maker_string(node, "type", "") != "portal")) {
+                continue;
+            }
+            const std::string link = material_maker_string(node.value("parameters", nlohmann::json::object()), "link", "aperture_1");
+            std::pair<bool, bool>& end = ends[link];
+            if (material_maker_number(node, "io", 0.0) == 1.0) {
+                end.second = true;
+            } else {
+                end.first = true;
+            }
+        }
+        return ends;
+    }
+
+    // The inline graphs, by path, that hold a node upstream of a node of the geometry graph (D13 - D19): flattened,
+    // the node lands on the geometry side or feeds it across the bridge, which a group pin cannot carry.
+    [[nodiscard]] static auto find_geometry_feeders(const std::vector<Material_maker_inline_graph>& graphs, const Material_maker_flat_graph& flat) -> std::map<std::string, std::string>
+    {
+        std::map<std::string, std::vector<std::string>> sources; // flat node -> the flat nodes linked into it
+        for (const Material_maker_connection& connection : flat.connections) {
+            sources[connection.to].push_back(connection.from);
+        }
+        std::set<std::string> graph_paths;
+        for (const Material_maker_inline_graph& graph : graphs) {
+            graph_paths.insert(graph.path);
+        }
+        std::map<std::string, std::string> result;
+        std::set<std::string>              visited;
+        std::vector<std::string>           stack;
+        for (const Material_maker_flat_node& node : flat.nodes) {
+            const std::string type = material_maker_string(node.json, "type", "");
+            const Material_maker_type_row* row = find_material_maker_type_row(type);
+            const bool geometry = ((row != nullptr) && (row->graph == Material_maker_graph::geometry)) || (type == "raymarching");
+            if (!geometry || node.name.empty()) {
+                continue;
+            }
+            const std::string reason = fmt::format("its output feeds '{}', a node of the geometry graph", node.name);
+            stack.push_back(node.name);
+            while (!stack.empty()) {
+                const std::string name = std::move(stack.back());
+                stack.pop_back();
+                if (!visited.insert(name).second) {
+                    continue;
+                }
+                for (std::size_t slash = name.find('/'); slash != std::string::npos; slash = name.find('/', slash + 1)) {
+                    const std::string path = name.substr(0, slash);
+                    if (graph_paths.contains(path)) {
+                        result.emplace(path, reason);
+                    }
+                }
+                const std::map<std::string, std::vector<std::string>>::const_iterator upstream = sources.find(name);
+                if (upstream != sources.end()) {
+                    stack.insert(stack.end(), upstream->second.begin(), upstream->second.end());
+                }
+            }
+        }
+        return result;
+    }
+
+    // G4 for every inline graph, innermost first; then each kept graph becomes an embedded group asset.
+    void convert_kept_groups()
+    {
+        Material_maker_flat_graph                      flat;
+        const std::vector<Material_maker_inline_graph> graphs = survey_material_maker_inline_graphs(m_root, flat);
+        if (graphs.empty()) {
+            return;
+        }
+        const std::map<std::string, std::string> geometry_reach = find_geometry_feeders(graphs, flat);
+        std::vector<std::map<std::string, std::pair<bool, bool>>> portals;
+        std::map<std::string, std::pair<bool, bool>> all_portals = portal_ends(m_root);
+        for (const Material_maker_inline_graph& graph : graphs) {
+            portals.push_back(portal_ends(*graph.json));
+            for (const auto& [link, end] : portals.back()) {
+                std::pair<bool, bool>& all = all_portals[link];
+                all.first  = all.first  || end.first;
+                all.second = all.second || end.second;
+            }
+        }
+        std::vector<std::string> reasons     (graphs.size());
+        std::vector<std::string> bad_content (graphs.size());
+        std::vector<std::size_t> kept_depth  (graphs.size(), 0); // the depth of the kept groups it is or holds
+        std::vector<std::size_t> child_depth (graphs.size(), 0);
+        for (std::size_t i = graphs.size(); i-- > 0;) {
+            const Material_maker_inline_graph& graph = graphs[i];
+            std::string own_bad;
+            std::string reason = own_flatten_reason(*graph.json, own_bad);
+            if (!own_bad.empty()) {
+                bad_content[i] = own_bad;
+            }
+            if (reason.empty() && !bad_content[i].empty()) {
+                reason = bad_content[i];
+            }
+            if (const std::map<std::string, std::string>::const_iterator reach = geometry_reach.find(graph.path); reason.empty() && (reach != geometry_reach.end())) {
+                reason = reach->second;
+            }
+            if (reason.empty()) {
+                for (const auto& [link, end] : portals[i]) {
+                    const std::pair<bool, bool>& all = all_portals[link];
+                    if ((!end.first && all.first) || (!end.second && all.second)) {
+                        reason = fmt::format("its portal '{}' pairs with a portal outside it", link);
+                        break;
+                    }
+                }
+            }
+            if (reason.empty() && ((child_depth[i] + 1) > texture_group_max_depth)) {
+                reason = fmt::format("its groups would nest deeper than {}", texture_group_max_depth);
+            }
+            reasons[i]    = reason;
+            kept_depth[i] = reason.empty() ? (child_depth[i] + 1) : child_depth[i];
+            if (graph.parent != material_maker_no_graph) {
+                child_depth[graph.parent] = std::max(child_depth[graph.parent], kept_depth[i]);
+                if (bad_content[graph.parent].empty()) {
+                    bad_content[graph.parent] = bad_content[i];
+                }
+            }
+        }
+        for (std::size_t i = 0; i < graphs.size(); ++i) {
+            if (!reasons[i].empty()) {
+                report().notes.push_back(Material_maker_note{
+                    .node = graphs[i].path,
+                    .text = fmt::format("inline graph '{}' is flattened: {}", material_maker_string(*graphs[i].json, "label", "Graph"), reasons[i])
+                });
+            }
+        }
+        for (std::size_t i = graphs.size(); i-- > 0;) {
+            if (!reasons[i].empty()) {
+                continue;
+            }
+            Importer converter{*graphs[i].json, m_options, &m_shared, &graphs[i]};
+            nlohmann::json    asset = converter.run_group();
+            const std::string name  = make_embedded_group_name(asset);
+            if (!m_shared.group_index.contains(name)) {
+                std::string error;
+                std::optional<Erhe_type> type = group_type(name, asset, error);
+                if (!type.has_value()) {
+                    report().notes.push_back(Material_maker_note{.node = graphs[i].path, .text = fmt::format("inline graph is not kept: {}", error)});
+                    continue;
+                }
+                Import_group group{.name = name, .asset = std::move(asset), .type = std::move(type.value()), .widgets = {}};
+                converter.take_first_target_widgets(group);
+                m_shared.group_index.emplace(name, m_shared.groups.size());
+                m_shared.groups.push_back(std::move(group));
+            }
+            m_shared.kept_groups.emplace(graphs[i].json, name);
+            ++report().group_count;
+        }
+    }
+
+    // The named_parameter, linked_control and config_control widgets of the converted graph's remotes.
+    void read_widgets()
+    {
+        for (const nlohmann::json& node : m_root["nodes"]) {
+            if (!node.is_object() || !node.contains("widgets") || !node["widgets"].is_array()) {
+                continue;
+            }
+            const nlohmann::json remote_values = node.value("parameters", nlohmann::json::object());
+            for (const nlohmann::json& widget : node["widgets"]) {
+                m_widgets.push_back(widget);
+                if (material_maker_string(widget, "type", "") != "named_parameter") {
+                    continue;
+                }
+                const std::string name = material_maker_string(widget, "name", "");
+                const double remote_value = material_maker_number(remote_values, name.c_str(), 0.0);
+                m_named.push_back(Named_widget{.name = name, .default_value = material_maker_number(widget, "default", remote_value)});
+            }
+        }
+    }
+
+    // group_type() reads a linked parameter's widget from a registered descriptor only; the first target's route
+    // also knows an embedded descriptor's or an inner group's.
+    void take_first_target_widgets(Import_group& group) const
+    {
+        for (Group_parameter_record& record : group.type.group_parameters) {
+            const std::map<std::string, Parameter_route>::const_iterator first = m_first_targets.find(record.name);
+            if ((record.form != Group_parameter_form::as_is) || (first == m_first_targets.end())) {
+                continue;
+            }
+            if (first->second.descriptor_parameter.has_value()) {
+                std::shared_ptr<const Parameter_descriptor> widget = std::make_shared<const Parameter_descriptor>(first->second.descriptor_parameter.value());
+                record.form      = Group_parameter_form::descriptor;
+                record.parameter = widget.get();
+                group.widgets.push_back(std::move(widget));
+            } else if (first->second.group_parameter.has_value()) {
+                record.form                = first->second.group_parameter->form;
+                record.parameter           = first->second.group_parameter->parameter;
+                record.configuration_count = first->second.group_parameter->configuration_count;
+            }
+        }
+    }
+
+    [[nodiscard]] auto find_named(const std::string& name) const -> const Named_widget*
+    {
+        for (const Named_widget& named : m_named) {
+            if (named.name == name) {
+                return &named;
+            }
+        }
+        return nullptr;
+    }
+
+    [[nodiscard]] static auto widget_label(const nlohmann::json& widget, const std::string& name) -> std::string
+    {
+        std::string label = material_maker_string(widget, "label", "");
+        if (label.empty()) {
+            label = material_maker_string(widget, "shortdesc", "");
+        }
+        return label.empty() ? name : label;
+    }
+
+    [[nodiscard]] auto find_routes(const nlohmann::json& reference) const -> const std::vector<Parameter_route>*
+    {
+        const std::string node   = m_group->path + "/" + material_maker_string(reference, "node", "");
+        const std::string widget = material_maker_string(reference, "widget", "");
+        const std::map<std::pair<std::string, std::string>, std::vector<Parameter_route>>::const_iterator i = m_routes.find(std::make_pair(node, widget));
+        return (i == m_routes.end()) ? nullptr : &i->second;
+    }
+
+    // The asset's exposed parameters (G2): named_parameter and linked_control as linked parameters, config_control as a configuration.
+    [[nodiscard]] auto write_group_parameters() -> nlohmann::json
+    {
+        nlohmann::json parameters = nlohmann::json::array();
+        const std::string& path = m_group->path;
+        const Note_sink notes{.report = report(), .node = path, .mm_type = "graph", .erhe_type = {}};
+        for (const nlohmann::json& widget : m_widgets) {
+            const std::string type = material_maker_string(widget, "type", "");
+            const std::string name = material_maker_string(widget, "name", "");
+            if (type == "named_parameter") {
+                const Named_widget* named = find_named(name);
+                double default_value = named->default_value.get<double>();
+                double min_value     = material_maker_number(widget, "min", default_value);
+                double max_value     = material_maker_number(widget, "max", default_value);
+                // The range takes the default and this instance's value, which Material Maker lets lie outside the slider.
+                min_value = std::min(min_value, default_value);
+                max_value = std::max(max_value, default_value);
+                const std::optional<double> instance = as_number(m_group->parameters.value(name, nlohmann::json{}));
+                if (instance.has_value()) {
+                    min_value = std::min(min_value, instance.value());
+                    max_value = std::max(max_value, instance.value());
+                }
+                nlohmann::json targets = nlohmann::json::array();
+                const std::map<std::string, std::vector<Group_target>>::const_iterator found = m_named_targets.find(name);
+                if (found != m_named_targets.end()) {
+                    for (const Group_target& target : found->second) {
+                        targets.push_back({{"node", target.node}, {"parameter", target.parameter}});
+                    }
+                }
+                parameters.push_back({
+                    {"name", name}, {"label", widget_label(widget, name)}, {"kind", "float"},
+                    {"default", default_value}, {"min", min_value}, {"max", max_value}, {"targets", std::move(targets)}
+                });
+            } else if (type == "linked_control") {
+                nlohmann::json targets = nlohmann::json::array();
+                for (const nlohmann::json& reference : widget.value("linked_widgets", nlohmann::json::array())) {
+                    const std::vector<Parameter_route>* routes = find_routes(reference);
+                    if (routes == nullptr) {
+                        notes.add(fmt::format("parameter '{}': the linked widget {} is no imported parameter; it is not a target", name, truncate_material_maker_text(reference.dump(), 60)));
+                        continue;
+                    }
+                    for (const Parameter_route& route : *routes) {
+                        if (!route.plain) {
+                            notes.add(fmt::format("parameter '{}': the linked widget {} takes its value through a value map; it is not a target", name, truncate_material_maker_text(reference.dump(), 60)));
+                            continue;
+                        }
+                        if (targets.empty()) {
+                            m_first_targets.emplace(name, route);
+                        }
+                        targets.push_back({{"node", route.out_node}, {"parameter", route.erhe_key}});
+                    }
+                }
+                if (targets.empty()) {
+                    notes.add(fmt::format("parameter '{}' has no target erhe takes; it is not exposed", name));
+                    continue;
+                }
+                parameters.push_back({{"name", name}, {"label", widget_label(widget, name)}, {"targets", std::move(targets)}});
+            } else if (type == "config_control") {
+                nlohmann::json configurations = nlohmann::json::array();
+                const nlohmann::json source = widget.value("configurations", nlohmann::json::object());
+                if (source.is_object()) {
+                    for (const auto& [label, values] : source.items()) {
+                        nlohmann::json values_json = nlohmann::json::array();
+                        for (const nlohmann::json& value : (values.is_array() ? values : nlohmann::json::array())) {
+                            const std::vector<Parameter_route>* routes = find_routes(value);
+                            if ((routes == nullptr) || !value.contains("value")) {
+                                notes.add(fmt::format("parameter '{}' configuration '{}': {} is no imported parameter; dropped", name, label, truncate_material_maker_text(value.dump(), 60)));
+                                continue;
+                            }
+                            for (const Parameter_route& route : *routes) {
+                                std::optional<nlohmann::json> converted = convert_route_value(route, value["value"], notes);
+                                if (converted.has_value()) {
+                                    values_json.push_back({{"node", route.out_node}, {"parameter", route.erhe_key}, {"value", std::move(converted.value())}});
+                                }
+                            }
+                        }
+                        configurations.push_back({{"label", label}, {"values", std::move(values_json)}});
+                    }
+                }
+                if (configurations.empty()) {
+                    notes.add(fmt::format("parameter '{}' has no configurations; it is not exposed", name));
+                    continue;
+                }
+                parameters.push_back({{"name", name}, {"label", widget_label(widget, name)}, {"default", 0}, {"configurations", std::move(configurations)}});
+            } else {
+                notes.add(fmt::format("parameter '{}' is a {} widget, which erhe has no group parameter for", name, type));
+            }
+        }
+        return parameters;
+    }
 
     // Iterative, so a deep value cannot exhaust the stack before it is refused.
     [[nodiscard]] static auto json_depth_exceeds(const nlohmann::json& root, const std::size_t max_depth) -> bool
@@ -999,8 +1466,34 @@ private:
                 continue;
             }
             m_by_name.emplace(node.name, m_mm_nodes.size() - 1);
+            if (flat_node.role == Material_maker_flat_role::group) {
+                const std::map<std::string, std::size_t>::const_iterator group = m_shared.group_index.find(flat_node.group_type);
+                convert_typed(node, nullptr, &m_shared.groups[group->second]);
+                continue;
+            }
+            if ((flat_node.role == Material_maker_flat_role::group_input) || (flat_node.role == Material_maker_flat_role::group_output)) {
+                convert_interface(node, flat_node.role);
+                continue;
+            }
             classify(node);
         }
+    }
+
+    // A port of the converted graph: a group_input or group_output with the port's name, type and index as order.
+    void convert_interface(Mm_node& node, const Material_maker_flat_role role)
+    {
+        const nlohmann::json& parameters = (*node.json)["parameters"];
+        const std::optional<Value_type> type = value_type_from_name(parameters["type"].get<std::string>());
+        if (!type.has_value()) {
+            leave_out(node, Material_maker_left_out_reason::malformed, "a group port of a type erhe's group pins lack");
+            return;
+        }
+        const bool input = (role == Material_maker_flat_role::group_input);
+        node.kind       = Mm_node_kind::typed;
+        node.erhe_index = add_out_node(input ? "group_input" : "group_output", *node.json, 0.0);
+        Out_node& out = m_out_nodes[node.erhe_index];
+        out.parameters = parameters;
+        (input ? out.outputs : out.inputs).push_back(type.value());
     }
 
     // loader.gd create_gen(): the keys decide before the type (S2).
@@ -1955,7 +2448,7 @@ private:
         }
         // An identical shader model shares the entry of the first node that had it.
         std::string refusal;
-        const std::shared_ptr<const Embedded_descriptor> shared = m_embedded.add(made.embedded, refusal);
+        const std::shared_ptr<const Embedded_descriptor> shared = m_shared.descriptors.add(made.embedded, refusal);
         if (!shared) {
             leave_out(node, Material_maker_left_out_reason::inline_shader, std::move(refusal));
             return;
@@ -1963,7 +2456,8 @@ private:
         convert_typed(node, shared.get());
     }
 
-    void convert_typed(Mm_node& node, const Embedded_descriptor* embedded = nullptr)
+    // group: a kept inline graph, a node of that embedded group.
+    void convert_typed(Mm_node& node, const Embedded_descriptor* embedded = nullptr, const Import_group* group = nullptr)
     {
         const nlohmann::json& json = *node.json;
 
@@ -1973,13 +2467,13 @@ private:
             return;
         }
 
-        const Material_maker_type_row* row = (embedded != nullptr) ? nullptr : find_material_maker_type_row(node.mm_type);
+        const Material_maker_type_row* row = ((embedded != nullptr) || (group != nullptr)) ? nullptr : find_material_maker_type_row(node.mm_type);
         if ((row != nullptr) && (row->graph == Material_maker_graph::geometry)) {
             leave_out(node, Material_maker_left_out_reason::three_d, "3D node");
             return;
         }
-        const std::string erhe_name = (embedded != nullptr) ? embedded->name : ((row != nullptr) ? std::string{row->erhe_type} : node.mm_type);
-        if ((embedded == nullptr) && (row == nullptr)) {
+        const std::string erhe_name = (group != nullptr) ? group->name : (embedded != nullptr) ? embedded->name : ((row != nullptr) ? std::string{row->erhe_type} : node.mm_type);
+        if ((embedded == nullptr) && (group == nullptr) && (row == nullptr)) {
             // The identity map is only safe onto an erhe node ported from the .mmg of the same name (D8).
             if (const Material_maker_ported_type* ported = find_material_maker_ported_type(erhe_name); ported != nullptr) {
                 leave_out(
@@ -1991,7 +2485,10 @@ private:
         }
         const Note_sink notes{.report = report(), .node = node.name, .mm_type = node.mm_type, .erhe_type = erhe_name};
         std::string type_error;
-        std::optional<Erhe_type> type = (embedded != nullptr) ? std::optional<Erhe_type>{descriptor_type(embedded->descriptor)} : find_erhe_type(erhe_name, type_error);
+        std::optional<Erhe_type> type =
+            (group != nullptr)    ? std::optional<Erhe_type>{group->type} :
+            (embedded != nullptr) ? std::optional<Erhe_type>{descriptor_type(embedded->descriptor)} :
+                                    find_erhe_type(erhe_name, type_error);
         if (!type.has_value()) {
             leave_out(
                 node, Material_maker_left_out_reason::unported,
@@ -2033,8 +2530,9 @@ private:
         if (!mm_parameters.is_object()) {
             notes.drop("parameters", "'parameters' is not an object; erhe's defaults are kept");
         } else {
+            const std::size_t out_index = m_out_nodes.size(); // add_out_node() below
             for (const auto& [mm_key, mm_value] : mm_parameters.items()) {
-                convert_parameter(node, row, type.value(), mm_key, mm_value, parameters);
+                convert_parameter(node, row, type.value(), mm_key, mm_value, parameters, out_index);
             }
         }
         if (row != nullptr) {
@@ -2097,7 +2595,8 @@ private:
         const Erhe_type&               type,
         const std::string&             mm_key,
         const nlohmann::json&          mm_value_in,
-        nlohmann::json&                parameters
+        nlohmann::json&                parameters,
+        const std::size_t              out_index
     )
     {
         const Note_sink notes{.report = report(), .node = node.name, .mm_type = node.mm_type, .erhe_type = type.name};
@@ -2132,14 +2631,76 @@ private:
             erhe_keys.push_back(mm_key);
         }
         const nlohmann::json& mm_value = mm_value_in; // "$name" values are resolved by flatten_material_maker_graph()
-        for (const std::string& erhe_key : erhe_keys) {
-            convert_parameter_target(row, type, mm_key, erhe_key, mm_value, notes, parameters);
+        if (m_group == nullptr) {
+            for (const std::string& erhe_key : erhe_keys) {
+                convert_parameter_target(row, type, mm_key, erhe_key, mm_value, notes, parameters);
+            }
+            return;
         }
+        // In a kept graph a "$name" of a named parameter is a target of the group's parameter, which writes it (G2);
+        // the asset holds the parameter's default, so instances of one graph share it.
+        const Material_maker_flat_node& flat_node = m_flat.nodes[static_cast<std::size_t>(&node - m_mm_nodes.data())];
+        const std::map<std::string, std::string>::const_iterator reference = flat_node.group_references.find(mm_key);
+        const Named_widget* named = (reference != flat_node.group_references.end()) ? find_named(reference->second) : nullptr;
+        for (const std::string& erhe_key : erhe_keys) {
+            Parameter_route route{.out_node = out_index, .erhe_key = erhe_key, .mm_key = mm_key, .row = row};
+            if (const Parameter_descriptor* parameter = type.find_descriptor_parameter(erhe_key); parameter != nullptr) {
+                route.descriptor_parameter = *parameter;
+            } else if (const Group_parameter_record* record = type.find_group_parameter(erhe_key); record != nullptr) {
+                route.group_parameter = *record;
+            }
+            if (row != nullptr) {
+                const bool value_mapped =
+                    std::any_of(row->values.begin(), row->values.end(), [&mm_key](const Material_maker_value_map& map) { return map.parameter == mm_key; }) ||
+                    std::any_of(row->float_values.begin(), row->float_values.end(), [&mm_key](const Material_maker_float_map& map) { return map.parameter == mm_key; });
+                route.plain = !value_mapped;
+            }
+            const bool target = (named != nullptr) && route.takes_float();
+            if ((named != nullptr) && !target) {
+                notes.add(fmt::format("parameter '{}' reads the group parameter '{}', which does not drive erhe's {}.{}; it keeps this instance's value", mm_key, named->name, type.name, erhe_key));
+            }
+            convert_parameter_target(row, type, mm_key, erhe_key, target ? named->default_value : mm_value, notes, parameters);
+            if (target) {
+                m_named_targets[named->name].push_back(Group_target{.node = out_index, .parameter = erhe_key});
+            }
+            m_routes[std::make_pair(node.name, mm_key)].push_back(std::move(route));
+        }
+    }
+
+    // A value of a configuration converted as the parameter's own value is.
+    [[nodiscard]] static auto convert_route_value(const Parameter_route& route, const nlohmann::json& value, const Note_sink& notes) -> std::optional<nlohmann::json>
+    {
+        nlohmann::json parameters = nlohmann::json::object();
+        convert_route_target(
+            route.row, notes.erhe_type,
+            route.descriptor_parameter.has_value() ? &route.descriptor_parameter.value() : nullptr,
+            route.group_parameter.has_value()      ? &route.group_parameter.value()      : nullptr,
+            route.mm_key, route.erhe_key, value, notes, parameters
+        );
+        if (!parameters.contains(route.erhe_key)) {
+            return std::nullopt;
+        }
+        return parameters[route.erhe_key];
     }
 
     static void convert_parameter_target(
         const Material_maker_type_row* row,
         const Erhe_type&               type,
+        const std::string&             mm_key,
+        const std::string&             erhe_key,
+        const nlohmann::json&          mm_value,
+        const Note_sink&               notes,
+        nlohmann::json&                parameters
+    )
+    {
+        convert_route_target(row, type.name, type.find_descriptor_parameter(erhe_key), type.find_group_parameter(erhe_key), mm_key, erhe_key, mm_value, notes, parameters);
+    }
+
+    static void convert_route_target(
+        const Material_maker_type_row* row,
+        const std::string&             type_name,
+        const Parameter_descriptor*    descriptor_parameter,
+        const Group_parameter_record*  group_parameter,
         const std::string&             mm_key,
         const std::string&             erhe_key,
         const nlohmann::json&          mm_value,
@@ -2159,7 +2720,7 @@ private:
                         return;
                     }
                 }
-                notes.drop(mm_key, fmt::format("parameter '{}' value {} has no counterpart on erhe's {}.{}; erhe's default is kept", mm_key, format_value(mm_value), type.name, erhe_key));
+                notes.drop(mm_key, fmt::format("parameter '{}' value {} has no counterpart on erhe's {}.{}; erhe's default is kept", mm_key, format_value(mm_value), type_name, erhe_key));
                 return;
             }
             for (const Material_maker_float_map& float_map : row->float_values) {
@@ -2169,15 +2730,15 @@ private:
                 const std::optional<double> number = as_number(mm_value);
                 for (const Material_maker_float_entry& entry : float_map.entries) {
                     if (number.has_value() && (entry.from == number.value())) {
-                        convert_erhe_parameter(type, mm_key, erhe_key, nlohmann::json(entry.value), notes, parameters);
+                        convert_leaf(type_name, descriptor_parameter, group_parameter, mm_key, erhe_key, nlohmann::json(entry.value), notes, parameters);
                         return;
                     }
                 }
-                notes.drop(mm_key, fmt::format("parameter '{}' value {} has no counterpart on erhe's {}.{}; erhe's default is kept", mm_key, format_value(mm_value), type.name, erhe_key));
+                notes.drop(mm_key, fmt::format("parameter '{}' value {} has no counterpart on erhe's {}.{}; erhe's default is kept", mm_key, format_value(mm_value), type_name, erhe_key));
                 return;
             }
         }
-        convert_erhe_parameter(type, mm_key, erhe_key, mm_value, notes, parameters);
+        convert_leaf(type_name, descriptor_parameter, group_parameter, mm_key, erhe_key, mm_value, notes, parameters);
     }
 
     static void convert_erhe_parameter(
@@ -2189,14 +2750,28 @@ private:
         nlohmann::json&       parameters
     )
     {
+        convert_leaf(type.name, type.find_descriptor_parameter(erhe_key), type.find_group_parameter(erhe_key), mm_key, erhe_key, value, notes, parameters);
+    }
+
+    static void convert_leaf(
+        const std::string&            type_name,
+        const Parameter_descriptor*   descriptor_parameter,
+        const Group_parameter_record* group_parameter,
+        const std::string&            mm_key,
+        const std::string&            erhe_key,
+        const nlohmann::json&         value,
+        const Note_sink&              notes,
+        nlohmann::json&               parameters
+    )
+    {
         std::optional<nlohmann::json> converted;
-        if (const Parameter_descriptor* parameter = type.find_descriptor_parameter(erhe_key); parameter != nullptr) {
-            converted = convert_descriptor_value(*parameter, value, mm_key, notes);
-        } else if (const Group_parameter_record* record = type.find_group_parameter(erhe_key); record != nullptr) {
-            converted = convert_group_value(*record, value, mm_key, notes);
+        if (descriptor_parameter != nullptr) {
+            converted = convert_descriptor_value(*descriptor_parameter, value, mm_key, notes);
+        } else if (group_parameter != nullptr) {
+            converted = convert_group_value(*group_parameter, value, mm_key, notes);
         } else {
             // erhe's types have the parameters of their .mmg, so Material Maker ignores such a key too: a note, not a loss.
-            notes.add(fmt::format("parameter '{}' is not a parameter of erhe's {}; dropped", mm_key, type.name));
+            notes.add(fmt::format("parameter '{}' is not a parameter of erhe's {}; dropped", mm_key, type_name));
             return;
         }
         if (converted.has_value()) {
@@ -2416,9 +2991,12 @@ private:
             if ((to->kind == Mm_node_kind::left_out) || (to->kind == Mm_node_kind::dropped)) {
                 continue; // lost with the node
             }
-            if (m_incoming.at(std::make_pair(connection.to, connection.to_port)) != connection_index) {
-                leave_out_link(connection, Material_maker_link_reason::duplicate, "the input is already linked");
-                continue;
+            if (const std::size_t first = m_incoming.at(std::make_pair(connection.to, connection.to_port)); first != connection_index) {
+                const Material_maker_connection& kept = m_connections[first];
+                if ((kept.from != connection.from) || (kept.from_port != connection.from_port)) {
+                    leave_out_link(connection, Material_maker_link_reason::duplicate, "the input is already linked");
+                }
+                continue; // a repeat of the kept link carries nothing
             }
             if ((to->kind == Mm_node_kind::geometry) || to->sdf_render) {
                 m_geometry_connections.push_back(connection_index); // convert_geometry_links()
@@ -2594,7 +3172,7 @@ private:
         emit(index, 0, link.sink_node, link.sink_slot);
     }
 
-    void write_graph()
+    [[nodiscard]] auto write_nodes_and_links() -> nlohmann::json
     {
         nlohmann::json links = nlohmann::json::array();
         for (const Pending_link& link : m_pending) {
@@ -2604,15 +3182,27 @@ private:
         for (const Out_node& node : m_out_nodes) {
             nodes.push_back({{"type", node.type}, {"parameters", node.parameters}, {"x", node.x}, {"y", node.y}});
         }
-        report().node_count = nodes.size();
-        report().link_count = links.size();
-        m_result.texture_graph = nlohmann::json{{"version", 1}, {"nodes", std::move(nodes)}, {"links", std::move(links)}};
-        if (!m_embedded.get_entries().empty()) {
+        return nlohmann::json{{"version", 1}, {"nodes", std::move(nodes)}, {"links", std::move(links)}};
+    }
+
+    void write_graph()
+    {
+        m_result.texture_graph = write_nodes_and_links();
+        report().node_count = m_result.texture_graph["nodes"].size();
+        report().link_count = m_result.texture_graph["links"].size();
+        if (!m_shared.descriptors.get_entries().empty()) {
             nlohmann::json descriptors = nlohmann::json::array();
-            for (const std::shared_ptr<const Embedded_descriptor>& embedded : m_embedded.get_entries()) {
+            for (const std::shared_ptr<const Embedded_descriptor>& embedded : m_shared.descriptors.get_entries()) {
                 descriptors.push_back(embedded_descriptor_json(*embedded));
             }
             m_result.texture_graph["descriptors"] = std::move(descriptors);
+        }
+        if (!m_shared.groups.empty()) {
+            nlohmann::json groups = nlohmann::json::array();
+            for (const Import_group& group : m_shared.groups) {
+                groups.push_back({{"name", group.name}, {"asset", group.asset}});
+            }
+            m_result.texture_graph["groups"] = std::move(groups);
         }
         if (!m_options.attribution.is_empty()) {
             m_result.texture_graph["attribution"] = m_options.attribution.to_json();
@@ -2629,6 +3219,14 @@ private:
     const nlohmann::json&                                      m_root;
     const Material_maker_import_options&                       m_options;
     std::string                                                m_graph_mesh_name;
+    Import_shared                                              m_own_shared;
+    Import_shared&                                             m_shared;
+    const Material_maker_inline_graph*                         m_group{nullptr};
+    std::vector<nlohmann::json>                                m_widgets;       // the converted graph's remote widgets
+    std::vector<Named_widget>                                  m_named;
+    std::map<std::string, std::vector<Group_target>>           m_named_targets; // named parameter -> the inner parameters reading "$name"
+    std::map<std::pair<std::string, std::string>, std::vector<Parameter_route>> m_routes; // (node, Material Maker parameter) -> erhe parameters
+    std::map<std::string, Parameter_route>                     m_first_targets; // linked_control -> its first target
     bool                                                       m_material_bound{false}; // a material_output node names options.material_name
     Material_maker_flat_graph                                  m_flat;
     Material_maker_import_result                               m_result;
@@ -2638,7 +3236,6 @@ private:
     std::map<std::pair<std::string, int>, std::size_t>         m_incoming;
     std::vector<Out_node>                                      m_out_nodes;
     std::vector<Pending_link>                                  m_pending;
-    Embedded_descriptor_table                                  m_embedded;
     std::vector<Reroute_chain>                                 m_chains;       // by Mm_node index, filled by reroute_chain()
     std::vector<unsigned char>                                 m_chain_visits; // reroute_chain()'s Visit
     std::vector<std::pair<std::size_t, bool>>                  m_chain_path;
@@ -2699,7 +3296,7 @@ private:
 
 auto import_material_maker_graph(const nlohmann::json& ptex, const Material_maker_import_options& options) -> Material_maker_import_result
 {
-    Importer importer{ptex, options};
+    Importer importer{ptex, options, nullptr, nullptr};
     return importer.run();
 }
 

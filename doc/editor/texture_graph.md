@@ -1025,7 +1025,7 @@ each edit. A target whose node holds the value in another form names a
 A linked parameter may state its own `kind` (`bool`, `float` or `size`),
 `default` and, for `float` and `size`, `min` and `max`
 (`read_texture_group_parameter_statement()`); then those give its value,
-widget and range, and no target does. It must state them when every target
+widget and range, and no target does, so it may have no target. It must state them when every target
 carries a map (Material Maker's "32 bits", a bool written to buffer formats
 only). Otherwise the first target gives the kind and range, so it carries
 no map; an asset whose first target has a map and that states no kind, or
@@ -1536,11 +1536,46 @@ state, and library groups arrive through
   or `rgba_to_fill`. Material Maker's buffer becomes erhe's buffer: the
   input pin follows the producer's type and the output is `rgba`. A
   reroute that carries `fill` or `sdf2d` becomes a direct link.
+- `Material_maker_import_options::groups` decides what an inline graph
+  becomes: `keep` (the default) or `flatten`
+  (`doc/plans/material_maker_import_groups.md`).
 - `flatten_material_maker_graph()` flattens inline graphs into one level:
   inner nodes are named by their group path (`G/H/node`), and links
   through `gen_inputs`, `gen_outputs` and portal pairs (matched by `link`
   within one graph) become direct links. An unlinked group input or portal
-  leaves the consumer's input unlinked.
+  leaves the consumer's input unlinked. Flatten mode flattens every inline
+  graph; keep mode the ones it does not keep.
+- Keep mode makes each kept inline graph an embedded group ("Embedded
+  groups") and one group node of it, innermost graphs first. The asset
+  holds the inner nodes, converted as in the root, one `group_input` per
+  `gen_inputs` port and one `group_output` per `gen_outputs` port (the
+  port's name and type, `order` the port index), the graph's `label`
+  (`Graph` when absent) and the remote's widgets as `parameters`: a
+  `named_parameter` is a linked parameter of `kind: float` with the
+  widget's `default` and its `min` / `max` widened to take the default and
+  the instance's value, targeting the inner parameters whose value is
+  `"$<name>"` (a named parameter with no target is kept); a
+  `linked_control` targets its `linked_widgets`; a `config_control` is a
+  configuration (labels in key order, `default` 0). A target holds the
+  default, so instances of one graph share an asset; the group node holds
+  the instance's values. A `"$<name>"` read through a type map value map is
+  no target and keeps the instance's value, with a note. An inner group
+  node whose value is `"$<name>"` of the enclosing graph is a target, so
+  nesting links level by level. Inline shaders of a kept graph go into the
+  root's `descriptors`; library groups stay library group nodes. The
+  group's effective seed is added to the inner unlocked seeds, as when
+  flattened; the group node has no seed.
+- A graph is flattened instead, with a note naming it and the reason, when
+  it holds (at any depth) a node of the geometry graph or a material node,
+  when a node of it is upstream of a node of the geometry graph (a
+  revolution's or extrusion's profile),
+  when a portal of its own pairs with a portal outside it, when a port has
+  a type a group pin lacks or a port list exceeds 16, when its widgets
+  repeat a name or use `path`, `interface` or `arity`, or when its kept
+  groups would nest deeper than `texture_group_max_depth`. A link into a
+  `gen_outputs` port beyond its first is ignored, as when flattened.
+- A group node of an embedded group shows its asset's `label` as its
+  title.
 - A node's seed is its own plus its enclosing graphs', root included, up to
   a `seed_locked` one (`gen_base.gd` `get_seed()`). A `"$name"` parameter
   takes the value of the enclosing graph's named parameter, following a
@@ -1617,10 +1652,14 @@ state, and library groups arrive through
   `color_index_<id>` returns the original value. A geometry value outside
   erhe's range is clamped and reported. `tex3d_*` nodes and inline shaders
   with a 3D pin are left out with reason `3d`.
+- The report's `node_count` and `link_count` count the root graph;
+  `group_count` counts the kept inline graphs and `group_asset_count` the
+  distinct assets.
 - The report lists left-out nodes (with the inputs they fed; a node whose
   name an earlier node or inline graph has is left out as `malformed`),
   left-out links (cycle, duplicate input, dangling end, old output,
-  incompatible pins, an inserted node's own link included), the
+  incompatible pins, an inserted node's own link included; a repeat of a
+  link, same ends and ports, is dropped without an entry), the
   approximate entries (type map rows used, parameter values not taken),
   and notes. The import is complete when no node, link or parameter value
   is left out. The editor log gets a summary line and the first 20

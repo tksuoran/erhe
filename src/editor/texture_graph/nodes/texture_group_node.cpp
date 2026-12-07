@@ -567,6 +567,10 @@ void Texture_group_node::set_embedded_group(const std::shared_ptr<const Embedded
 {
     m_embedded  = entry;
     m_asset_key = fmt::format("embedded:{}", entry->name);
+    const nlohmann::json::const_iterator label = entry->asset.find("label");
+    if ((label != entry->asset.end()) && label->is_string() && !label->get_ref<const std::string&>().empty()) {
+        set_name(label->get<std::string>()); // the node's title (G6)
+    }
     load_asset(entry->asset, m_asset_key, nlohmann::json{});
 }
 
@@ -708,12 +712,13 @@ auto Texture_group_node::prepare_asset(const nlohmann::json& root, const std::st
         if (parameter_json.contains("targets")) {
             parameter.kind = Texture_group_parameter_kind::linked;
             const nlohmann::json& targets = parameter_json["targets"];
-            if (!targets.is_array() || targets.empty()) {
-                return fmt::format("parameter '{}' has no targets", parameter.name);
-            }
             const std::string statement_error = read_texture_group_parameter_statement(parameter_json, parameter.statement);
             if (!statement_error.empty()) {
                 return fmt::format("parameter '{}': {}", parameter.name, statement_error);
+            }
+            // A parameter that states its kind needs no target (an unused named parameter of Material Maker).
+            if (!targets.is_array() || (targets.empty() && parameter.statement.is_null())) {
+                return fmt::format("parameter '{}' has no targets", parameter.name);
             }
             for (const nlohmann::json& target_json : targets) {
                 Texture_group_parameter_target target{};

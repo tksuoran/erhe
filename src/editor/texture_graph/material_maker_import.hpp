@@ -94,14 +94,24 @@ public:
     std::size_t                                  link_count       {0}; // erhe links written
     std::size_t                                  geometry_node_count{0}; // nodes of the geometry graph (D17)
     std::size_t                                  geometry_link_count{0};
+    std::size_t                                  group_count        {0}; // inline graphs kept as group nodes (G7)
+    std::size_t                                  group_asset_count  {0}; // distinct embedded group assets
 
     [[nodiscard]] auto is_complete() const -> bool; // no node, link or parameter value left out
     [[nodiscard]] auto to_json    () const -> nlohmann::json;
 };
 
+// What becomes of an inline graph (doc/plans/material_maker_import_groups.md Q1).
+enum class Material_maker_group_mode : unsigned int
+{
+    keep,   // a group node of an embedded group asset, where G4 allows
+    flatten // its nodes join the enclosing graph (R6, D5)
+};
+
 class Material_maker_import_options
 {
 public:
+    Material_maker_group_mode groups{Material_maker_group_mode::keep};
     std::string name; // the material_output node's name; empty keeps erhe's default
     // The asset JSON of a texture library group by type name, or nullptr. Unset: no library groups.
     std::function<const nlohmann::json*(std::string_view name)> find_library_group;

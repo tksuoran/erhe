@@ -1,0 +1,41 @@
+{
+	"name": "ellipse",
+	"type": "graph",
+	"node_position": { "x": 0, "y": 0 },
+	"seed_int": 0,
+	"parameters": {},
+	"nodes": [
+		{ "name": "perlin", "type": "perlin", "node_position": { "x": -900, "y": 0 }, "seed_int": 0, "parameters": {} },
+		{ "name": "graph_2", "type": "graph", "label": "Ellipse", "node_position": { "x": -434.5, "y": 119.0 }, "seed_int": 0,
+		  "parameters": { "param0": 0.25, "scaleX": 0.2, "scaleY": 0.84 },
+		  "nodes": [
+			{ "name": "gen_inputs", "type": "ios", "node_position": { "x": -592.0, "y": 317.5 }, "seed_int": 0, "parameters": {},
+			  "ports": [ { "name": "Scale X Map", "type": "f" }, { "name": "Scale Y Map", "type": "f" }, { "name": "Edge Map", "type": "f" } ] },
+			{ "name": "gen_outputs", "type": "ios", "node_position": { "x": 370.0, "y": 168.5 }, "seed_int": 0, "parameters": {},
+			  "ports": [ { "name": "Output", "type": "f" } ] },
+			{ "name": "gen_parameters", "type": "remote", "node_position": { "x": -36.0, "y": 68.75 }, "seed_int": 0,
+			  "parameters": { "param0": 0.25, "scaleX": 0.2, "scaleY": 0.84 },
+			  "widgets": [
+				{ "name": "scaleX", "label": "", "type": "named_parameter", "default": 0.5, "min": 0.0, "max": 1.0, "step": 0.01 },
+				{ "name": "scaleY", "label": "", "type": "named_parameter", "default": 0.5, "min": 0.0, "max": 1.0, "step": 0.01 },
+				{ "name": "param0", "label": "", "type": "linked_control", "linked_widgets": [ { "node": "shape", "widget": "edge" } ] }
+			  ] },
+			{ "name": "shape", "type": "shape", "node_position": { "x": -184.75, "y": 170.0 }, "seed_int": 0,
+			  "parameters": { "edge": 0.25, "radius": 1.0, "shape": 0.0, "sides": 2.0 } },
+			{ "name": "transform2", "type": "transform2", "generic_size": 1, "node_position": { "x": 90.25, "y": 254.75 }, "seed_int": 0,
+			  "parameters": { "mode": 0.0, "rotate": 0.0, "scale_x": "$scaleX", "scale_y": "$scaleY", "translate_x": 0.0, "translate_y": 0.0 } }
+		  ],
+		  "connections": [
+			{ "from": "shape", "from_port": 0, "to": "transform2", "to_port": 0 },
+			{ "from": "gen_inputs", "from_port": 0, "to": "transform2", "to_port": 4 },
+			{ "from": "gen_inputs", "from_port": 1, "to": "transform2", "to_port": 5 },
+			{ "from": "gen_inputs", "from_port": 2, "to": "shape", "to_port": 1 },
+			{ "from": "transform2", "from_port": 0, "to": "gen_outputs", "to_port": 0 }
+		  ] },
+		{ "name": "Material", "type": "material", "node_position": { "x": 400, "y": 0 }, "parameters": {} }
+	],
+	"connections": [
+		{ "from": "perlin", "from_port": 0, "to": "graph_2", "to_port": 2 },
+		{ "from": "graph_2", "from_port": 0, "to": "Material", "to_port": 1 }
+	]
+}

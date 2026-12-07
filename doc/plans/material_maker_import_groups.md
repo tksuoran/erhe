@@ -71,7 +71,11 @@ scale 0.2 x 0.84), but shows as two unrelated nodes.
   "Groups" (16 inputs, 16 outputs, nesting depth 8). It is flattened as now,
   with a report note naming the graph and the reason, when it holds a node
   of the geometry graph (D13 - D19), a material node, a portal whose other
-  end is outside it, or when it exceeds a limit.
+  end is outside it, or when it exceeds a limit. It is also flattened when
+  any of its outputs, directly or through further groups and portals,
+  reaches a node of the geometry graph (a revolution's or extrusion's 2D
+  profile, the SDF bridge of D13 - D19), so its nodes land on the geometry
+  side as in flatten mode.
 - G5 Expressions: G9.
 - G6 Label. The asset carries the inline graph's `label` (Material Maker's
   `Graph` when absent); the group node shows it as its title.

@@ -600,7 +600,7 @@ TEST(Material_maker_import, malformed_nodes_and_connections)
     }
     EXPECT_EQ(link_reasons[Material_maker_link_reason::malformed], 5);
     EXPECT_EQ(link_reasons[Material_maker_link_reason::dangling], 5);
-    EXPECT_EQ(link_reasons[Material_maker_link_reason::duplicate], 1);
+    EXPECT_EQ(link_reasons[Material_maker_link_reason::duplicate], 0); // the repeat of a -> y is no loss
 
     EXPECT_TRUE(has_dropped(report, "a", "parameters", "is not an object"));
     EXPECT_TRUE(has_dropped(report, "x", "gradient", "is not a gradient"));

@@ -1,0 +1,95 @@
+{
+	"name": "groups",
+	"type": "graph",
+	"node_position": { "x": 0, "y": 0 },
+	"seed_int": 0,
+	"parameters": {},
+	"nodes": [
+		{ "name": "perlin", "type": "perlin", "node_position": { "x": -900, "y": 0 }, "seed_int": 0, "parameters": {} },
+		{ "name": "Outer", "type": "graph", "label": "Outer", "node_position": { "x": -400, "y": 0 }, "seed_int": 0,
+		  "parameters": { "aval": 0.75 },
+		  "nodes": [
+			{ "name": "gen_inputs", "type": "ios", "parameters": {}, "ports": [ { "name": "in", "type": "f" } ] },
+			{ "name": "gen_outputs", "type": "ios", "parameters": {}, "ports": [ { "name": "out", "type": "rgba" } ] },
+			{ "name": "remote", "type": "remote", "parameters": { "aval": 0.75 },
+			  "widgets": [ { "name": "aval", "label": "A value", "type": "named_parameter", "default": 0.5, "min": 0.0, "max": 1.0 } ] },
+			{ "name": "Inner", "type": "graph", "node_position": { "x": 100, "y": 0 }, "seed_int": 0,
+			  "parameters": { "bval": "$aval" },
+			  "nodes": [
+				{ "name": "gen_inputs", "type": "ios", "parameters": {}, "ports": [ { "name": "in", "type": "f" } ] },
+				{ "name": "gen_outputs", "type": "ios", "parameters": {}, "ports": [ { "name": "out", "type": "rgba" } ] },
+				{ "name": "remote", "type": "remote", "parameters": { "bval": 0.5 },
+				  "widgets": [ { "name": "bval", "label": "", "type": "named_parameter", "default": 0.5, "min": 0.0, "max": 1.0 } ] },
+				{ "name": "colorize", "type": "colorize", "node_position": { "x": 10, "y": 20 }, "parameters": {} },
+				{ "name": "blend", "type": "blend2", "node_position": { "x": 10, "y": 60 }, "parameters": { "amount1": "$bval" } }
+			  ],
+			  "connections": [
+				{ "from": "gen_inputs", "from_port": 0, "to": "colorize", "to_port": 0 },
+				{ "from": "colorize", "from_port": 0, "to": "blend", "to_port": 0 },
+				{ "from": "blend", "from_port": 0, "to": "gen_outputs", "to_port": 0 }
+			  ] }
+		  ],
+		  "connections": [
+			{ "from": "gen_inputs", "from_port": 0, "to": "Inner", "to_port": 0 },
+			{ "from": "Inner", "from_port": 0, "to": "gen_outputs", "to_port": 0 }
+		  ] },
+		{ "name": "Shared1", "type": "graph", "label": "Shared", "node_position": { "x": -400, "y": 300 }, "seed_int": 0,
+		  "parameters": { "amount": 0.25 },
+		  "nodes": [
+			{ "name": "gen_inputs", "type": "ios", "parameters": {}, "ports": [ { "name": "in", "type": "rgba" } ] },
+			{ "name": "gen_outputs", "type": "ios", "parameters": {}, "ports": [ { "name": "out", "type": "rgba" } ] },
+			{ "name": "remote", "type": "remote", "parameters": { "amount": 0.25 },
+			  "widgets": [ { "name": "amount", "label": "Amount", "type": "named_parameter", "default": 0.5, "min": 0.0, "max": 1.0 } ] },
+			{ "name": "blend", "type": "blend2", "node_position": { "x": 10, "y": 60 }, "parameters": { "amount1": "$amount" } }
+		  ],
+		  "connections": [
+			{ "from": "gen_inputs", "from_port": 0, "to": "blend", "to_port": 0 },
+			{ "from": "blend", "from_port": 0, "to": "gen_outputs", "to_port": 0 }
+		  ] },
+		{ "name": "Shared2", "type": "graph", "label": "Shared", "node_position": { "x": -400, "y": 600 }, "seed_int": 0,
+		  "parameters": { "amount": 0.875 },
+		  "nodes": [
+			{ "name": "gen_inputs", "type": "ios", "parameters": {}, "ports": [ { "name": "in", "type": "rgba" } ] },
+			{ "name": "gen_outputs", "type": "ios", "parameters": {}, "ports": [ { "name": "out", "type": "rgba" } ] },
+			{ "name": "remote", "type": "remote", "parameters": { "amount": 0.875 },
+			  "widgets": [ { "name": "amount", "label": "Amount", "type": "named_parameter", "default": 0.5, "min": 0.0, "max": 1.0 } ] },
+			{ "name": "blend", "type": "blend2", "node_position": { "x": 10, "y": 60 }, "parameters": { "amount1": "$amount" } }
+		  ],
+		  "connections": [
+			{ "from": "gen_inputs", "from_port": 0, "to": "blend", "to_port": 0 },
+			{ "from": "blend", "from_port": 0, "to": "gen_outputs", "to_port": 0 }
+		  ] },
+		{ "name": "WithMaterial", "type": "graph", "node_position": { "x": -400, "y": 900 }, "seed_int": 0, "parameters": {},
+		  "nodes": [
+			{ "name": "gen_inputs", "type": "ios", "parameters": {}, "ports": [ { "name": "in", "type": "rgba" } ] },
+			{ "name": "inner_material", "type": "material", "parameters": {} }
+		  ],
+		  "connections": [ { "from": "gen_inputs", "from_port": 0, "to": "inner_material", "to_port": 0 } ] },
+		{ "name": "WithGeometry", "type": "graph", "node_position": { "x": -400, "y": 1200 }, "seed_int": 0, "parameters": {},
+		  "nodes": [
+			{ "name": "sphere", "type": "sdf3d_sphere", "parameters": {} }
+		  ],
+		  "connections": [] },
+		{ "name": "WithPortal", "type": "graph", "node_position": { "x": -400, "y": 1500 }, "seed_int": 0, "parameters": {},
+		  "nodes": [
+			{ "name": "gen_outputs", "type": "ios", "parameters": {}, "ports": [ { "name": "out", "type": "f" } ] },
+			{ "name": "portal_out", "type": "portal", "io": 1, "parameters": { "link": "far_away" } }
+		  ],
+		  "connections": [ { "from": "portal_out", "from_port": 0, "to": "gen_outputs", "to_port": 0 } ] },
+		{ "name": "portal_in", "type": "portal", "io": 0, "node_position": { "x": -600, "y": 1500 }, "parameters": { "link": "far_away" } },
+		{ "name": "With3dPort", "type": "graph", "node_position": { "x": -400, "y": 1800 }, "seed_int": 0, "parameters": {},
+		  "nodes": [
+			{ "name": "gen_outputs", "type": "ios", "parameters": {}, "ports": [ { "name": "out", "type": "sdf3d" } ] }
+		  ],
+		  "connections": [] },
+		{ "name": "Material", "type": "material", "node_position": { "x": 400, "y": 0 }, "parameters": {} }
+	],
+	"connections": [
+		{ "from": "perlin", "from_port": 0, "to": "Outer", "to_port": 0 },
+		{ "from": "perlin", "from_port": 0, "to": "portal_in", "to_port": 0 },
+		{ "from": "Outer", "from_port": 0, "to": "Shared1", "to_port": 0 },
+		{ "from": "Shared1", "from_port": 0, "to": "Shared2", "to_port": 0 },
+		{ "from": "Shared2", "from_port": 0, "to": "Material", "to_port": 0 },
+		{ "from": "WithPortal", "from_port": 0, "to": "Material", "to_port": 1 }
+	]
+}

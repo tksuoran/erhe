@@ -92,7 +92,7 @@ TEST(Material_maker_import_structure, seeds_add_the_enclosing_graphs)
     EXPECT_EQ(find_flat(graph, "G/perlin_locked")->json.at("seed"), 0.375);
     EXPECT_EQ(find_flat(graph, "G/H/perlin")->json.at("seed"),      0.53125);
 
-    const Material_maker_import_result result = import_fixture("nested.ptex");
+    const Material_maker_import_result result = import_flattened_fixture("nested.ptex");
     const int perlin = find_node(result.texture_graph, "perlin", 1110, 2340);
     ASSERT_GE(perlin, 0);
     EXPECT_EQ(parameters_of(result.texture_graph, perlin).at("seed"), 0.53125);
@@ -107,7 +107,7 @@ TEST(Material_maker_import_structure, named_parameters_through_levels)
     // H's "$hval" is H's parameter "$amount", then G's "$outer", then 0.75.
     EXPECT_EQ(find_flat(graph, "G/H/blend")->json.at("parameters").at("amount1"), 0.75);
 
-    const Material_maker_import_result result = import_fixture("nested.ptex");
+    const Material_maker_import_result result = import_flattened_fixture("nested.ptex");
     ASSERT_TRUE(result.error.empty()) << result.error;
     expect_loadable(result.texture_graph, "nested");
     EXPECT_TRUE(result.report.is_complete());
@@ -190,7 +190,7 @@ TEST(Material_maker_import_structure, iterate_buffer_zone)
 
 TEST(Material_maker_import_structure, malformed_structure)
 {
-    const Material_maker_import_result result = import_json(R"({
+    const Material_maker_import_result result = import_flattened_json(R"({
         "nodes": [
             {"name": "u", "type": "uniform"},
             {"name": "bad_graph", "type": "graph", "nodes": 5},
@@ -233,7 +233,9 @@ TEST(Material_maker_import_structure, malformed_structure)
     for (int i = 0; i < 100; ++i) {
         deep = nlohmann::json{{"name", fmt::format("g{}", i)}, {"type", "graph"}, {"nodes", nlohmann::json::array({deep})}};
     }
-    const Material_maker_import_result deep_result = import_material_maker_graph(nlohmann::json{{"nodes", nlohmann::json::array({deep})}}, options());
+    Material_maker_import_options flatten_options = options();
+    flatten_options.groups = Material_maker_group_mode::flatten;
+    const Material_maker_import_result deep_result = import_material_maker_graph(nlohmann::json{{"nodes", nlohmann::json::array({deep})}}, flatten_options);
     ASSERT_TRUE(deep_result.error.empty());
     ASSERT_EQ(deep_result.report.left_out.size(), 1u);
     EXPECT_EQ(deep_result.report.left_out[0].reason, Material_maker_left_out_reason::malformed);
@@ -241,7 +243,7 @@ TEST(Material_maker_import_structure, malformed_structure)
 
 TEST(Material_maker_import_structure, real_node_named_as_an_inline_graph)
 {
-    const Material_maker_import_result result = import_json(R"({"nodes": [
+    const Material_maker_import_result result = import_flattened_json(R"({"nodes": [
         {"name": "G", "type": "graph", "nodes": [{"name": "u", "type": "uniform"}]},
         {"name": "G", "type": "colorize"}
     ]})");
