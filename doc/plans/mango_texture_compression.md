@@ -34,9 +34,9 @@ not yet on `main`:
    `build_xcode_vulkan` and `build_xcode_metal_headless`, and
    `erhe_graphics_gpu_tests` `Block_compressor_test.*` on `build_xcode_metal`
    (`unavailable_off_vulkan` passes, the Vulkan cases skip).
-2. After CI passes: fast-forward `main` to the branch, push `main`,
-   delete the CI branch from the remote, and remove the worktree and its
-   branch. The per-machine notes of this plan go into the main clone's
+2. After CI passes: fast-forward `main` to the branch (rebased onto
+   `main`; history stays linear), push `main`, delete the CI branch from
+   the remote, and remove the worktree and its branch. The per-machine notes of this plan go into the main clone's
    gitignored `memory-bank/local/context.md` (`[MANGO]`).
 3. Open points, each unverified or outside this plan's steps:
    - the `pc` target under `graph_textures` `prepare` (BC7 / BC5 / BC4)
