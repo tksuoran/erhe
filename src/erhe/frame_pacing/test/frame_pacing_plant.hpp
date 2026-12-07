@@ -89,6 +89,13 @@ public:
     std::int64_t                            forced_last {0};
     // Claim C7: swapchain recreation before this frame (<0: none).
     std::int64_t                            recreate_at_frame{-1};
+    // Claim C33: application frame rate cap - cap_fps from frame
+    // cap_first, released at frame cap_last (<0: never applied / released).
+    double                                  cap_fps  {0.0};
+    std::int64_t                            cap_first{-1};
+    std::int64_t                            cap_last {-1};
+    // Claim C33 control: N_min commanded at the same frames instead.
+    int                                     min_vsyncs_during_cap{0};
     // Claim C9: GPU measurements delivered via the lazy fence-read path
     // (frame k's data first visible at frame k+F's CPU start).
     bool                                    lazy_gpu_delivery{false};
@@ -323,6 +330,20 @@ inline auto run_scenario(const Scenario& scenario, Frame_pacer& pacer) -> std::v
         if (scenario.recreate_at_frame >= 0 && k == scenario.recreate_at_frame) {
             pacer.notify_swapchain_recreated();
         }
+        if ((scenario.cap_first >= 0) && (k == scenario.cap_first)) {
+            if (scenario.min_vsyncs_during_cap > 0) {
+                pacer.set_min_vsyncs(scenario.min_vsyncs_during_cap);
+            } else {
+                pacer.set_frame_rate_cap(scenario.cap_fps);
+            }
+        }
+        if ((scenario.cap_last >= 0) && (k == scenario.cap_last)) {
+            if (scenario.min_vsyncs_during_cap > 0) {
+                pacer.set_min_vsyncs(1);
+            } else {
+                pacer.set_frame_rate_cap(0.0);
+            }
+        }
         deliver(decision_time);
         const bool forced =
             scenario.has_forced_range &&
@@ -449,7 +470,7 @@ inline auto run_scenario(const Scenario& scenario, Frame_pacer& pacer) -> std::v
             // acquire / drawable pool; the FR5 clamp is inside the effective
             // release) - they measure how early the frame was released.
             event.latency  = ge - release_effective - ((cpu_start - release_effective) + (ce - (cpu_start + cpu_dur)));
-            event.gpu_clock = gpu_clock;
+            event.gpu_clock = (scenario.dvfs && !scenario.report_gpu_clock) ? 0.0 : gpu_clock; // C33: dvfs unreported
             event.cpu_clock = cpu_clock;
             if (scenario.lazy_gpu_delivery) {
                 pending_gpu[static_cast<std::size_t>(k)] = event;

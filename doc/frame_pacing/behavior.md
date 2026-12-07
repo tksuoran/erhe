@@ -100,6 +100,12 @@ Two distinct cases, distinguished by the miss taxonomy (design section 4):
 - Raising above the current `N` shall act as an immediate commanded downshift (next scheduled frame uses the new cadence). Lowering shall not change `N` directly - the normal upshift path (dwell + headroom) brings the cadence back down, so resuming from pause re-accelerates within `(N_pause - N_load) * T_up` plus detection.
 - All scenario behaviors above apply unchanged with `N` floored at `N_min`.
 
+**9b. Application frame rate cap (`set_frame_rate_cap`).** **Trigger:** the app caps its frame rate (the editor's power save while its window is unfocused, `doc/editor/editor.md` "Power save").
+
+- The cap is a floor `N_cap` of its own, composed with `N_min`: the cadence is never below `max(N_min, N_cap)`, and releasing one keeps the other.
+- Applying a cap above the current `N` shall act as an immediate commanded downshift; the load's downshift paths stay live under the cap.
+- Releasing the cap shall return to the cadence held before it at the next scheduled frame, without an upshift probe, when the cadence still equals the capped floor; a cadence the load chose above the cap is left to the upshift test. The first `clock_settle_time` (150 ms) of the return is not load evidence, so processors still clocked low from the capped cadence do not downshift it (C33).
+
 ## 10. Off mode
 
 **Trigger:** the resolved tier is OFF (see [capability_tiers.md](capability_tiers.md) section 2). The scenarios above describe tier W; tier S paces from backpressure alone and has no cadence, no grid and no display-time sensing, so only the cross-scenario invariants marked "Always" apply to it.
@@ -118,5 +124,5 @@ These hold in *every* scenario, including off mode where marked:
 | No negative-slack chase after any miss | All paced scenarios |
 | Cadence changes only via the three paths (reactive w/ attribution, predictive, dwell upshift) | All paced scenarios |
 | Frame records complete and monotonic in the reference clock | Always, including off mode |
-| `N >= N_min` | Always |
+| `N >= max(N_min, N_cap)` | Always |
 | Graceful degradation under delayed GPU-measurement delivery: steady state unaffected; step disruption bound relaxes to `M + 3F + 1`, settle bound unchanged, no oscillation | All paced scenarios (C9; nominal behavior assumes per-frame timestamp polling) |

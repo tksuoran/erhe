@@ -2294,3 +2294,177 @@ TEST(Frame_pacer_claims, c32_variable_refresh_ticks)
         EXPECT_EQ(Frame_pacer::get_usable_refresh_granularity(tunables), 0.0) << "fixed grid: ignored";
     }
 }
+
+// Claim C33: an application frame rate cap (power save while unfocused) is a
+// cadence floor whose release returns directly to the cadence held before it.
+
+TEST(Frame_pacer_claims, c33_rate_cap_vsyncs)
+{
+    const auto cap_vsyncs = [](const double refresh_hz, const double fps) -> int {
+        Frame_pacer_tunables tunables{};
+        tunables.refresh_period = 1.0 / refresh_hz;
+        Frame_pacer pacer{tunables};
+        pacer.set_frame_rate_cap(fps);
+        return pacer.get_frame_rate_cap_vsyncs();
+    };
+    EXPECT_EQ(cap_vsyncs(60.0, 30.0), 2);
+    EXPECT_EQ(cap_vsyncs(144.0, 30.0), 5);
+    EXPECT_EQ(cap_vsyncs(240.0, 10.0), 8) << "clamped to max_vsyncs";
+    EXPECT_EQ(cap_vsyncs(120.001, 30.0), 4) << "a period off by ppm keeps the cadence";
+    EXPECT_EQ(cap_vsyncs(120.0, 0.0), 0) << "0 = no cap";
+}
+
+TEST(Frame_pacer_claims, c33_rate_cap_commands)
+{
+    Frame_pacer_tunables tunables{};
+    tunables.refresh_period = 1.0 / 120.0;
+    {
+        // N_min and the cap compose; lowering N_min under the cap changes nothing.
+        Frame_pacer pacer{tunables};
+        pacer.set_min_vsyncs(2);
+        EXPECT_EQ(pacer.get_vsyncs_per_frame(), 2);
+        pacer.set_frame_rate_cap(30.0);
+        EXPECT_EQ(pacer.get_vsyncs_per_frame(), 4);
+        pacer.set_min_vsyncs(1);
+        EXPECT_EQ(pacer.get_vsyncs_per_frame(), 4);
+        pacer.set_frame_rate_cap(0.0);
+        EXPECT_EQ(pacer.get_vsyncs_per_frame(), 2) << "returns to the cadence held before the cap";
+    }
+    {
+        // A cap raised, lowered, released: the restore cadence is the one before the first cap.
+        Frame_pacer pacer{tunables};
+        pacer.set_frame_rate_cap(30.0);
+        EXPECT_EQ(pacer.get_vsyncs_per_frame(), 4);
+        pacer.set_frame_rate_cap(20.0);
+        EXPECT_EQ(pacer.get_vsyncs_per_frame(), 6);
+        pacer.set_frame_rate_cap(60.0);
+        EXPECT_EQ(pacer.get_vsyncs_per_frame(), 2);
+        pacer.set_frame_rate_cap(0.0);
+        EXPECT_EQ(pacer.get_vsyncs_per_frame(), 1);
+    }
+    {
+        // N_min raised above the cap: the release keeps N_min.
+        Frame_pacer pacer{tunables};
+        pacer.set_frame_rate_cap(30.0);
+        pacer.set_min_vsyncs(6);
+        EXPECT_EQ(pacer.get_vsyncs_per_frame(), 6);
+        pacer.set_frame_rate_cap(0.0);
+        EXPECT_EQ(pacer.get_vsyncs_per_frame(), 6);
+    }
+}
+
+namespace {
+
+constexpr std::int64_t c33_cap_first = 600;
+constexpr std::int64_t c33_cap_last  = 960; // 3 s at 30 fps after the cap settles
+
+// clock_down: the GPU of C25 without clock reporting (Vulkan), at N >= 2
+// clocked down to 41-97 percent, so frames measured at a long cadence
+// overstate the cost of N = 1. extra_load_ms(k): GPU work added at frame k.
+auto run_c33(
+    const bool                                  use_min_vsyncs,
+    const bool                                  clock_down,
+    const std::function<double(std::int64_t)>& extra_load_ms
+) -> std::vector<Frame_record>
+{
+    Scenario scenario;
+    scenario.frame_count                   = 2400;
+    scenario.plant.tunables.refresh_period = 1.0 / 120.0;
+    scenario.report_gpu_clock              = false;
+    scenario.report_cpu_clock              = false;
+    scenario.cap_fps                       = 30.0;
+    scenario.cap_first                     = c33_cap_first;
+    scenario.cap_last                      = c33_cap_last;
+    scenario.min_vsyncs_during_cap         = use_min_vsyncs ? 4 : 0;
+    scenario.cpu_duration                  = make_gauss(3301, 2.0, 0.2);
+    auto work_engine  = std::make_shared<std::mt19937>(3302);
+    auto clock_engine = std::make_shared<std::mt19937>(3303);
+    scenario.gpu_duration_at_cadence = [work_engine, extra_load_ms](const std::int64_t k, const int) mutable -> double {
+        std::normal_distribution<double> work{5.0, 0.3};
+        return (std::max(0.5, work(*work_engine)) + extra_load_ms(k)) * ms;
+    };
+    scenario.gpu_clock = [clock_engine, clock_down](const std::int64_t, const int vsyncs) mutable -> double {
+        if ((vsyncs <= 1) || !clock_down) {
+            std::normal_distribution<double> high{0.96, 0.015};
+            return std::clamp(high(*clock_engine), 0.9, 1.0);
+        }
+        std::uniform_real_distribution<double> spread{0.41, 0.97};
+        return spread(*clock_engine);
+    };
+    Frame_pacer pacer{scenario.plant.tunables};
+    return run_scenario(scenario, pacer);
+}
+
+} // anonymous namespace
+
+TEST(Frame_pacer_claims, c33_rate_cap_returns_directly)
+{
+    const auto no_extra = [](const std::int64_t) -> double { return 0.0; };
+    const std::vector<Frame_record> records = run_c33(false, true, no_extra);
+    const std::size_t first = static_cast<std::size_t>(c33_cap_first);
+    const std::size_t last  = static_cast<std::size_t>(c33_cap_last);
+    for (std::size_t i = 300; i < first; ++i) {
+        ASSERT_EQ(records[i].vsyncs, 1) << "premise: N = 1 before the cap";
+    }
+    ASSERT_EQ(records[first].vsyncs, 4) << "the cap is a commanded downshift";
+    const double t = 1.0 / 120.0;
+    std::size_t four_periods = 0;
+    for (std::size_t i = first + 4; i + 1 < last; ++i) {
+        EXPECT_EQ(records[i].vsyncs, 4);
+        if (std::abs((records[i + 1].display_time - records[i].display_time) - (4.0 * t)) < 1e-6) {
+            ++four_periods;
+        }
+    }
+    EXPECT_GE(four_periods, ((last - first - 5) * 99) / 100) << "each capped frame shows for 4 periods";
+    EXPECT_EQ(count_self_misses(records, first + 4, last), 0);
+    EXPECT_EQ(records[last].vsyncs, 1) << "the release returns at once";
+    EXPECT_EQ(vsync_values(records, last), (std::set<int>{1})) << "and stays";
+
+    // Control: the same plant through N_min. Frames at the long cadence are
+    // no evidence of N = 1's cost, so the upshift test does not get back.
+    const std::vector<Frame_record> control = run_c33(true, true, no_extra);
+    EXPECT_GE(control.back().vsyncs, 2) << "the upshift test alone keeps a longer cadence (why the cap returns directly)";
+}
+
+TEST(Frame_pacer_claims, c33_rate_cap_return_on_a_slow_governor)
+{
+    // The C26 governor without clock reporting: after the return the GPU
+    // still runs at the capped cadence's low clock and rises with its time
+    // constant; the cadence must stay at N = 1.
+    Scenario scenario;
+    scenario.frame_count                   = 2400;
+    scenario.plant.tunables.refresh_period = 1.0 / 120.0;
+    scenario.dvfs                          = true;
+    scenario.report_gpu_clock              = false;
+    scenario.cap_fps                       = 30.0;
+    scenario.cap_first                     = c33_cap_first;
+    scenario.cap_last                      = c33_cap_last;
+    scenario.cpu_duration                  = make_gauss(3311, 2.0, 0.2);
+    scenario.gpu_duration                  = make_gauss(3312, 5.0, 0.3);
+    Frame_pacer pacer{scenario.plant.tunables};
+    const std::vector<Frame_record> records = run_scenario(scenario, pacer);
+    ASSERT_EQ(records[static_cast<std::size_t>(c33_cap_last) - 1].vsyncs, 4);
+    EXPECT_EQ(vsync_values(records, static_cast<std::size_t>(c33_cap_last)), (std::set<int>{1})) << "the low clock after the return is no overload";
+}
+
+TEST(Frame_pacer_claims, c33_rate_cap_load_change)
+{
+    // The load grows during the cap to one that needs N = 2: after the
+    // return the downshift paths settle at 2.
+    const std::vector<Frame_record> grown = run_c33(false, false, [](const std::int64_t k) -> double {
+        return (k >= c33_cap_first + 60) ? 6.0 : 0.0;
+    });
+    const std::size_t last = static_cast<std::size_t>(c33_cap_last);
+    const double settle = settle_time(grown, last, 2);
+    EXPECT_GE(settle, 0.0);
+    EXPECT_LE(settle, 1.0) << "settle within 1 s (scenario 2)";
+    EXPECT_EQ(vsync_values(grown, last + 240), (std::set<int>{2}));
+
+    // The load needs N = 5 under a cap of 4: the cadence follows the load,
+    // and the release leaves it to the upshift test.
+    const std::vector<Frame_record> heavy = run_c33(false, false, [](const std::int64_t k) -> double {
+        return (k >= c33_cap_first + 60) ? 32.0 : 0.0;
+    });
+    EXPECT_EQ(heavy[last - 1].vsyncs, 5) << "the load is above the cap";
+    EXPECT_EQ(vsync_values(heavy, last).count(1), 0u) << "no direct return from a cadence the load chose";
+}

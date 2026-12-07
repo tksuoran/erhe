@@ -278,6 +278,10 @@ public:
     void on_present_feedback(std::int64_t frame_id, double achieved_present_time);
 
     void set_min_vsyncs           (int min_vsyncs);
+    // Application frame rate cap (power save), 0 = none: a cadence floor of
+    // its own whose release returns to the cadence held before it
+    // (doc/frame_pacing/behavior.md scenario 9b, C33).
+    void set_frame_rate_cap       (double frames_per_second);
     void notify_swapchain_recreated(double nominal_grid_phase = 0.0);
 
     // Introspection (tests, telemetry, overlay). The grid is DYNAMIC
@@ -285,6 +289,7 @@ public:
     // tracked from presentation feedback. Consumers drawing or predicting
     // vsync boundaries must use this pair, not the nominal refresh period.
     [[nodiscard]] auto get_vsyncs_per_frame() const -> int    { return m_vsyncs; }
+    [[nodiscard]] auto get_frame_rate_cap_vsyncs() const -> int { return m_rate_cap_vsyncs; }
     [[nodiscard]] auto get_margin          () const -> double { return m_margin; }
     [[nodiscard]] auto get_grid_phase      () const -> double { return m_grid_phase; }
     [[nodiscard]] auto get_grid_period     () const -> double { return m_grid_period; }
@@ -334,6 +339,7 @@ private:
     [[nodiscard]] auto entry_for            (std::int64_t frame_id) -> Frame_entry&;
     [[nodiscard]] auto find_entry           (std::int64_t frame_id) const -> const Frame_entry*;
     void               change_cadence       (int new_vsyncs, bool is_upshift);
+    [[nodiscard]] auto floor_vsyncs         () const -> int; // max(N_min, N_cap)
     void               on_pressure_downshift(double gpu_end_time);
     void               reset_dwell          ();
     void               update_deadline_offset(std::int64_t frame_id, double achieved_present_time, double previous_display_time);
@@ -383,6 +389,9 @@ private:
     // Outer loop state.
     int    m_vsyncs      {1};   // N
     int    m_min_vsyncs  {1};   // application-set floor
+    int    m_rate_cap_vsyncs{0}; // frame rate cap in vsyncs, 0 = none
+    int    m_restore_vsyncs {0}; // cadence the cap was applied over, 0 = none
+    bool   m_cap_return_settling{false}; // C33: within clock_settle_time of a cap return
     double m_dwell       {0.0}; // accumulated upshift headroom time
     std::size_t m_dwell_frames         {0}; // frames of the current dwell
     std::size_t m_dwell_frames_loaded  {0}; // of them without upshift headroom

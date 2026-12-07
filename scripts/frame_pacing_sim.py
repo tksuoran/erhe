@@ -178,6 +178,9 @@ class FramePacer:
         self.last_fb_slot_time = None     # (nearest_slot, t_present) of last feedback
         self.N = tun.N_min
         self.N_min_app = tun.N_min
+        self.N_cap = 0                    # C33: application frame rate cap in vsyncs (0 = none)
+        self.N_restore = 0                # C33: cadence the cap was applied over (0 = none)
+        self.cap_return_settling = False  # C33: within clock_settle of a cap return
         self.m = tun.m0
         self.c_win = deque(maxlen=tun.history)
         self.g_win = deque(maxlen=tun.history)
@@ -350,10 +353,39 @@ class FramePacer:
     def _W_cadence(self):
         return max(self._q(self.c_cad, 0.0), self._q(self.g_cad, 0.0)) + self._cadence_guard()
 
+    def _floor(self):
+        return min(max(self.N_min_app, self.N_cap), self.tun.N_max)
+
     def set_min_vsyncs(self, n):
         self.N_min_app = max(1, n)
-        if self.N < self.N_min_app:
-            self._change_cadence(self.N_min_app)
+        if self.N < self._floor():
+            self._change_cadence(self._floor())
+
+    def set_frame_rate_cap(self, fps):
+        # C33: from the nominal period, so ppm of tracking error cannot add a vsync.
+        cap = 0
+        if fps > 0.0:
+            cap = max(1, min(self.tun.N_max, math.ceil(1.0 / (self.tun.T * fps) - 0.01)))
+        if cap == self.N_cap:
+            return
+        old_floor = self._floor()
+        self.N_cap = cap
+        new_floor = self._floor()
+        if new_floor > self.N:
+            if self.N_restore == 0:
+                self.N_restore = self.N
+            self._change_cadence(new_floor)
+            return
+        if new_floor < old_floor and self.N_restore > 0 and self.N == old_floor:
+            target = max(self.N_restore, new_floor)
+            still_capped = new_floor > self.N_restore
+            self._change_cadence(target, upshift=True)
+            self.cap_return_settling = True
+            if not still_capped:
+                self.N_restore = 0
+            return
+        if self.N_cap == 0:
+            self.N_restore = 0
 
     def notify_swapchain_recreated(self, nominal_phase=0.0):
         # Reset presentation-side state; keep load estimates (model section 8).
@@ -492,12 +524,17 @@ class FramePacer:
         self.g_win.append(g)
         n_used = self.frame_N.get(frame_id, self.N)
         self.L_win.setdefault(n_used, deque(maxlen=t.history)).append(L)
-        if n_used == self.N:
-            self.c_cad.append(c)
-            self.g_cad.append(g)
         # C27: clock records only from the cadence's steady state.
         if (n_used == self.N) and (self.cadence_start is None):
             self.cadence_start = gpu_end
+        # C33: frames within clock_settle of a cap return run at the capped
+        # cadence's clock; they are no evidence of the load.
+        if self.cap_return_settling and n_used == self.N and (gpu_end - self.cadence_start) >= t.clock_settle:
+            self.cap_return_settling = False
+        cap_return_frame = self.cap_return_settling and n_used == self.N
+        if n_used == self.N and not cap_return_frame:
+            self.c_cad.append(c)
+            self.g_cad.append(g)
         clock_steady = (not t.steady_clock_records) or (
             (n_used == self.N) and
             ((gpu_end - self.cadence_start) >= t.clock_settle) and
@@ -523,7 +560,7 @@ class FramePacer:
                 self.m = min(t.m_max, self.m + t.d_inc)
             else:
                 self.m = max(t.m_min, self.m - t.d_dec)
-        if s < t.guard:
+        if s < t.guard and not cap_return_frame:
             self.last_pressure = self.completed  # deadline pressure evidence
             if n_used == self.N:
                 self.cadence_pressure = True
@@ -533,7 +570,9 @@ class FramePacer:
         # (min over streak of per-frame max) — a cascade miss behind a single
         # spike has normal stage times and breaks the attribution (C5).
         self_miss = s < 0.0
-        if self_miss:
+        if cap_return_frame:
+            pass  # neither extends nor breaks the streak
+        elif self_miss:
             self.consec_miss += 1
             self.streak_attr = min(self.streak_attr, max(c, g))
         else:
@@ -558,7 +597,7 @@ class FramePacer:
         # look feasible at a cadence it cannot sustain - and the reactive
         # path could never attribute the resulting misses (streak_attr +
         # guard stays below the inflated nominal budget).
-        n_req = max(self.N_min_app,
+        n_req = max(self._floor(),
                     min(t.N_max, math.ceil(W / self.period)))
         # The predictive downshift judges the current cadence by its own
         # stage times and pressure (C24): after an upshift the window still
@@ -567,7 +606,7 @@ class FramePacer:
         # guards the transition meanwhile.
         if t.cadence_scoped:
             cadence_known = len(self.g_cad) >= t.cadence_min_samples
-            n_req_cadence = max(self.N_min_app, min(t.N_max, math.ceil(self._W_cadence() / self.period))) \
+            n_req_cadence = max(self._floor(), min(t.N_max, math.ceil(self._W_cadence() / self.period))) \
                 if cadence_known else self.N
             pressure_here = self.cadence_pressure
         else:
@@ -610,7 +649,7 @@ class FramePacer:
             # margin AIMD surfaces overload as near-misses well before drops.
             self._on_pressure_downshift(gpu_end)
             self._change_cadence(n_req_cadence)
-        elif self.N > self.N_min_app:
+        elif self.N > self._floor():
             # Upshift headroom (deviation 15, C23): the q_up quantile of the
             # dwell's frames' max(c, g) within the next cadence's budget - at
             # most a 1 - q_up share of the frames since the dwell started
@@ -694,9 +733,12 @@ class FramePacer:
 
     def _change_cadence(self, n_new, upshift=False):
         t = self.tun
-        n_new = max(self.N_min_app, min(t.N_max, n_new))
+        n_new = max(self._floor(), min(t.N_max, n_new))
         if n_new == self.N:
             return
+        if n_new > self._floor():
+            self.N_restore = 0  # C33: the load moved the cadence above the cap
+        self.cap_return_settling = False
         old = self.N
         # C28: the seed is the estimate at the cadence left; the structural
         # sum floors it only where that visit has no measured estimate yet
@@ -998,6 +1040,8 @@ class Scenario:
                                          # tail p95 10.8 ms is the clock, the work stays 7.5 ms)
     forced_range: tuple = None           # (first, last) frames with corruption
     recreate_at: int = None              # swapchain recreation at this frame
+    cap: tuple = None                    # C33: (fps, first, last): frame rate cap from first, released at last
+    cap_with_min_vsyncs: int = 0         # C33 control: set_min_vsyncs(n) / (1) at the same frames instead
     lazy_gpu:    bool = False            # C9: GPU measurements delivered via the
                                          # lazy fence-read path (frame k's data
                                          # first visible at frame k+F's CPU
@@ -1202,6 +1246,16 @@ def run(sc: Scenario):
     for k in range(sc.n_frames):
         if sc.recreate_at is not None and k == sc.recreate_at:
             pacer.notify_swapchain_recreated()
+        if sc.cap is not None and k == sc.cap[1]:
+            if sc.cap_with_min_vsyncs > 0:
+                pacer.set_min_vsyncs(sc.cap_with_min_vsyncs)
+            else:
+                pacer.set_frame_rate_cap(sc.cap[0])
+        if sc.cap is not None and k == sc.cap[2]:
+            if sc.cap_with_min_vsyncs > 0:
+                pacer.set_min_vsyncs(1)
+            else:
+                pacer.set_frame_rate_cap(0.0)
         deliver(decision_t)
         pacer.forced = (0.0, 0.0) if (
             sc.forced_range and sc.forced_range[0] <= k <= sc.forced_range[1]
@@ -1289,7 +1343,7 @@ def run(sc: Scenario):
         # c and g are pure stage service times (waits excluded) — normative,
         # see frame_pacing_inputs.md section 3.2/3.3.
         L_input = (ge - r_eff) if sc.latency_includes_waits else (ge - r_eff - cpu_waits)
-        gpu_payload = (k, ge, c, g, L_input, clock, cpu_clock)
+        gpu_payload = (k, ge, c, g, L_input, 0.0 if (sc.dvfs and not sc.report_gpu_clock) else clock, cpu_clock)
         if sc.lazy_gpu:
             pending_gpu[k] = gpu_payload
         else:
@@ -2935,6 +2989,67 @@ def c32_variable_refresh_ticks():
           told_t == continuous(0.0), f"{len(told_t)} display times compared")
 
 
+def c33_frame_rate_cap():
+    print("C33 application frame rate cap returns directly")
+    # Power save while the window is unfocused: a cap is a cadence floor; its
+    # release returns to the cadence held before it instead of probing the
+    # way back with frames measured at the capped cadence.
+    T = 1.0 / 120.0
+    for hz, fps, expect in ((60.0, 30.0, 2), (144.0, 30.0, 5), (240.0, 10.0, 8), (120.001, 30.0, 4)):
+        pacer = FramePacer(Tunables(T=1.0 / hz))
+        pacer.set_frame_rate_cap(fps)
+        check(f"C33 cap {fps:g} fps at {hz:g} Hz", pacer.N_cap == expect, f"N_cap {pacer.N_cap}, expected {expect}")
+    pacer = FramePacer(Tunables(T=T))
+    pacer.set_min_vsyncs(2)
+    pacer.set_frame_rate_cap(30.0)
+    pacer.set_min_vsyncs(1)
+    n_capped = pacer.N
+    pacer.set_frame_rate_cap(0.0)
+    check("C33 cap and N_min compose", n_capped == 4 and pacer.N == 2, f"capped {n_capped}, released {pacer.N}")
+    first, last = 600, 960
+    def arm(clock_down, extra_ms, with_min_vsyncs=0, seed=3301):
+        tun = Tunables(T=T)
+        rng = random.Random(seed)
+        rw = random.Random(seed + 1)
+        rc = random.Random(seed + 2)
+        def work(k, n_used):
+            return (max(0.5, rw.gauss(5.0, 0.3)) + extra_ms(k)) * MS
+        def clock(k, n_used):
+            if n_used <= 1 or not clock_down:
+                return min(1.0, max(0.9, rc.gauss(0.96, 0.015)))
+            return rc.uniform(0.41, 0.97)
+        sc = Scenario("c33", 2400, gauss_fn(rng, 2.0, 0.2), None, tun=tun, g_at_cadence_fn=work,
+                      gpu_clock_fn=clock, report_gpu_clock=False, report_cpu_clock=False,
+                      cap=(30.0, first, last), cap_with_min_vsyncs=with_min_vsyncs)
+        recs, _ = run(sc)
+        return recs
+    no_extra = lambda k: 0.0
+    recs = arm(True, no_extra)
+    capped = {r.N for r in recs[first + 4:last]}
+    check("C33 the cap is the cadence", capped == {4}, f"N values under the cap: {capped}")
+    check("C33 the release returns at once and stays", {r.N for r in recs[last:]} == {1},
+          f"N values after the release: {sorted({r.N for r in recs[last:]})}")
+    control = arm(True, no_extra, with_min_vsyncs=4)
+    check("C33 control: the upshift test alone keeps a longer cadence", control[-1].N >= 2,
+          f"N_min 4 then 1: final N={control[-1].N}")
+    grown = arm(False, lambda k: 6.0 if k >= first + 60 else 0.0)
+    st = settle_time(grown, Tunables(T=T), last, 2)
+    check("C33 load grown under the cap settles at N=2", st is not None and st <= 1.0 and
+          {r.N for r in grown[last + 240:]} == {2},
+          f"settle {st*1000:.0f} ms" if st else "did not settle")
+    heavy = arm(False, lambda k: 32.0 if k >= first + 60 else 0.0)
+    check("C33 a cadence the load chose is left to the upshift test", heavy[last - 1].N == 5 and
+          1 not in {r.N for r in heavy[last:]}, f"N before the release {heavy[last - 1].N}")
+    # The C26 governor without clock reporting: the processors still run at
+    # the capped cadence's clock after the return.
+    sc = Scenario("c33 governor", 2400, gauss_fn(random.Random(3311), 2.0, 0.2),
+                  gauss_fn(random.Random(3312), 5.0, 0.3), tun=Tunables(T=T), dvfs=True,
+                  report_gpu_clock=False, cap=(30.0, first, last))
+    recs_g, _ = run(sc)
+    check("C33 the low clock after the return is no overload", {r.N for r in recs_g[last:]} == {1},
+          f"N values after the release: {sorted({r.N for r in recs_g[last:]})}")
+
+
 def main():
     c1_recs, tun = c1_steady()
     c2_step_up()
@@ -2968,6 +3083,7 @@ def main():
     c30_variable_refresh_display()
     c31_variable_refresh_borderline()
     c32_variable_refresh_ticks()
+    c33_frame_rate_cap()
     failed = [c for c, ok, _ in RESULTS if not ok]
     print()
     print(f"{len(RESULTS) - len(failed)}/{len(RESULTS)} checks passed")

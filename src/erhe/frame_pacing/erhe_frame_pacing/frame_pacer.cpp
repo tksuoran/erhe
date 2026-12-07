@@ -352,8 +352,54 @@ void Frame_pacer::set_forced_override(const bool enabled, const double forced_la
 void Frame_pacer::set_min_vsyncs(const int min_vsyncs)
 {
     m_min_vsyncs = std::max(1, min_vsyncs);
-    if (m_vsyncs < m_min_vsyncs) {
-        change_cadence(m_min_vsyncs, false);
+    if (m_vsyncs < floor_vsyncs()) {
+        change_cadence(floor_vsyncs(), false);
+    }
+}
+
+auto Frame_pacer::floor_vsyncs() const -> int
+{
+    return std::min(std::max(m_min_vsyncs, m_rate_cap_vsyncs), m_tunables.max_vsyncs);
+}
+
+void Frame_pacer::set_frame_rate_cap(const double frames_per_second)
+{
+    // From the nominal period: the tracked one differs by parts per million,
+    // which must not turn 4 vsyncs into 5.
+    int cap_vsyncs = 0;
+    if (frames_per_second > 0.0) {
+        const double vsyncs_per_frame = 1.0 / (m_tunables.refresh_period * frames_per_second);
+        cap_vsyncs = std::clamp(static_cast<int>(std::ceil(vsyncs_per_frame - 0.01)), 1, m_tunables.max_vsyncs);
+    }
+    if (cap_vsyncs == m_rate_cap_vsyncs) {
+        return;
+    }
+    const int old_floor = floor_vsyncs();
+    m_rate_cap_vsyncs   = cap_vsyncs;
+    const int new_floor = floor_vsyncs();
+    if (new_floor > m_vsyncs) {
+        // A commanded downshift (scenario 9); the cadence the load chose is
+        // where the release returns.
+        if (m_restore_vsyncs == 0) {
+            m_restore_vsyncs = m_vsyncs;
+        }
+        change_cadence(new_floor, false);
+        return;
+    }
+    if ((new_floor < old_floor) && (m_restore_vsyncs > 0) && (m_vsyncs == old_floor)) {
+        // Frames at a commanded cadence are no evidence of the shorter
+        // cadence's cost, so the return is direct, not an upshift probe.
+        const int  target       = std::max(m_restore_vsyncs, new_floor);
+        const bool still_capped = new_floor > m_restore_vsyncs;
+        change_cadence(target, true);
+        m_cap_return_settling = true;
+        if (!still_capped) {
+            m_restore_vsyncs = 0;
+        }
+        return;
+    }
+    if (m_rate_cap_vsyncs == 0) {
+        m_restore_vsyncs = 0;
     }
 }
 
@@ -527,14 +573,21 @@ void Frame_pacer::on_gpu_done(
     const Frame_entry* scheduled = find_entry(frame_id);
     const int          n_used    = (scheduled != nullptr) ? scheduled->vsyncs : m_vsyncs;
     m_latency_windows[static_cast<std::size_t>(std::clamp(n_used, 1, m_tunables.max_vsyncs))].push(latency);
-    if (n_used == m_vsyncs) {
-        m_cadence_cpu_window.push(cpu_duration);
-        m_cadence_gpu_window.push(gpu_duration);
-    }
     // Clock records only from the cadence's steady state (C27).
     if ((n_used == m_vsyncs) && !m_has_cadence_start) {
         m_has_cadence_start = true;
         m_cadence_start     = gpu_end_time;
+    }
+    // C33: after the return from a frame rate cap the processors still run
+    // at the capped cadence's clock for the governor's ramp; those frames are
+    // no evidence of the load.
+    if (m_cap_return_settling && (n_used == m_vsyncs) && ((gpu_end_time - m_cadence_start) >= m_tunables.clock_settle_time)) {
+        m_cap_return_settling = false;
+    }
+    const bool cap_return_frame = m_cap_return_settling && (n_used == m_vsyncs);
+    if ((n_used == m_vsyncs) && !cap_return_frame) {
+        m_cadence_cpu_window.push(cpu_duration);
+        m_cadence_gpu_window.push(gpu_duration);
     }
     const bool clock_steady =
         (n_used == m_vsyncs) &&
@@ -570,7 +623,7 @@ void Frame_pacer::on_gpu_done(
             m_margin = std::max(m_margin_min, m_margin - m_margin_decay);
         }
     }
-    if (slack < m_tunables.guard) {
+    if ((slack < m_tunables.guard) && !cap_return_frame) {
         m_last_pressure_frame = m_completed_frames; // deadline pressure evidence
         if (n_used == m_vsyncs) {
             m_cadence_pressure = true;
@@ -582,7 +635,9 @@ void Frame_pacer::on_gpu_done(
     // (min over streak of per-frame max) - a cascade miss behind a single
     // spike has normal stage times and breaks the attribution (claim C5).
     const bool self_miss = slack < 0.0;
-    if (self_miss) {
+    if (cap_return_frame) {
+        // Neither extends nor breaks the streak.
+    } else if (self_miss) {
         ++m_consecutive_misses;
         m_streak_attribution = std::min(m_streak_attribution, std::max(cpu_duration, gpu_duration));
     } else {
@@ -630,7 +685,7 @@ void Frame_pacer::on_gpu_done(
             std::max(m_cadence_cpu_window.quantile(p, 0.0), m_cadence_gpu_window.quantile(p, 0.0)) + cadence_guard();
         required_vsyncs_here = std::clamp(
             static_cast<int>(std::ceil(w_here / m_grid_period)),
-            m_min_vsyncs,
+            floor_vsyncs(),
             m_tunables.max_vsyncs
         );
     }
@@ -674,7 +729,7 @@ void Frame_pacer::on_gpu_done(
         // AIMD surfaces overload as near-misses well before drops.
         on_pressure_downshift(gpu_end_time);
         change_cadence(required_vsyncs_here, false);
-    } else if (m_vsyncs > m_min_vsyncs) {
+    } else if (m_vsyncs > floor_vsyncs()) {
         // Upshift headroom (deviation 15): a frame beyond the next cadence's
         // period resets the dwell; a frame inside the hysteresis band below
         // it (past the budget (N - 1) * period - H) is allowed for a
@@ -805,9 +860,14 @@ void Frame_pacer::on_pressure_downshift(const double gpu_end_time)
 
 void Frame_pacer::change_cadence(const int new_vsyncs, const bool is_upshift)
 {
-    const int clamped = std::clamp(new_vsyncs, m_min_vsyncs, m_tunables.max_vsyncs);
+    const int clamped = std::clamp(new_vsyncs, floor_vsyncs(), m_tunables.max_vsyncs);
     if (clamped == m_vsyncs) {
         return;
+    }
+    if (clamped > floor_vsyncs()) {
+        // The load moved the cadence above the cap: the upshift test decides
+        // the way back from here.
+        m_restore_vsyncs = 0;
     }
     // The latency seed of the cadence entered (C28): the estimate at the
     // cadence left; the structural sum floors it only where that visit has
@@ -820,6 +880,7 @@ void Frame_pacer::change_cadence(const int new_vsyncs, const bool is_upshift)
         seed = std::max(seed, m_cpu_window.quantile(p, 0.0) + m_gpu_window.quantile(p, 0.0));
     }
     m_vsyncs = clamped;
+    m_cap_return_settling = false;
     reset_dwell();
     m_prewarm_left      = 0;
     m_has_cadence_start = false;
