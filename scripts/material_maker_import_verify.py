@@ -155,6 +155,12 @@ ones named by --only-<group>):
   exported with texture_graph_export_material: every channel image has
   content and the attribution file is written beside the images. The
   images stay in --out for reading.
+- equivalence: the first EQUIVALENCE_COUNT library files (sorted) of
+  res/editor/assets/material_maker/material/ whose JSON holds an inline graph
+  node and whose keep import keeps a group import with material "create"
+  in keep mode and in flatten mode; once the bakes are done the material
+  channel images of both, exported at EQUIVALENCE_SIZE, are byte-equal. Skipped with a message when the
+  downloaded library is absent.
 
 <material-maker> is --material-maker, else $MATERIAL_MAKER_DIR, else
 ~/git/material-maker; the render group falls back to the fixture with a
@@ -184,9 +190,12 @@ from prepared_asset_verify import decode_png, distinct_colors  # noqa: E402
 REPO_ROOT    = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FIXTURE_DIR  = os.path.join(REPO_ROOT, "src", "editor", "texture_graph", "test", "fixtures")
 FIXTURES     = ("basic", "conversions", "engine_nodes", "left_out", "nested", "sdf")
-GROUPS       = ("import", "undo", "material", "assign", "roundtrip", "embedded_edit", "ungroup", "expressions", "inline", "sdf", "render", "browser_row", "browser_tooltip", "browser_import", "browser_drag")
+GROUPS       = ("import", "undo", "material", "assign", "roundtrip", "embedded_edit", "ungroup", "expressions", "inline", "sdf", "render", "browser_row", "browser_tooltip", "browser_import", "browser_drag", "equivalence")
 BROWSER_DIR  = os.path.join("res", "editor", "assets", "material_maker_verify")
 RENDER_SIZE  = 256
+LIBRARY_DIR  = os.path.join("res", "editor", "assets", "material_maker", "material")
+EQUIVALENCE_COUNT = 30
+EQUIVALENCE_SIZE  = 64
 
 if sys.platform == "win32":
     DEFAULT_EDITOR = "build_vs2026_vulkan_headless/bin/Debug/editor.exe"
@@ -633,6 +642,17 @@ EMBEDDED_DESCRIPTOR = {
 }
 
 
+def add_descriptor(graph, descriptor):
+    """Adds descriptor to the saved graph's own ones (an imported formula has one) and returns the sorted names of all."""
+    descriptors = graph.setdefault("descriptors", [])
+    descriptors.append(descriptor)
+    return sorted(d["name"] for d in descriptors)
+
+
+def descriptor_names(graph_texture):
+    return sorted(graph_texture.get("embedded_descriptors") or [])
+
+
 def find_key(value, key):
     """The first value of key in a nested JSON value."""
     if isinstance(value, dict):
@@ -683,7 +703,7 @@ def run_roundtrip_embedded(editor, work_dir):
     entry = next((g for g in (graph_textures or []) if g.get("name") == "Embedded"), None)
     if not check("roundtrip embedded: the saved .gltf carries the Graph Texture", entry is not None):
         return
-    entry["graph"]["descriptors"] = [EMBEDDED_DESCRIPTOR]
+    owned = add_descriptor(entry["graph"], EMBEDDED_DESCRIPTOR)
     entry["graph"]["nodes"].append({"type": EMBEDDED_TYPE, "parameters": {"gain": 0.75}, "x": 0.0, "y": -400.0})
     with open(gltf_path, "w", encoding="utf-8") as handle:
         json.dump(gltf, handle)
@@ -691,7 +711,7 @@ def run_roundtrip_embedded(editor, work_dir):
     loaded = editor.load(gltf_path)
     before = editor.node_graph(loaded, "Embedded")
     check("roundtrip embedded: the loaded graph owns the descriptor",
-          editor.graph_textures(loaded).get("Embedded", {}).get("embedded_descriptors") == [EMBEDDED_TYPE],
+          descriptor_names(editor.graph_textures(loaded).get("Embedded", {})) == owned,
           json.dumps(editor.graph_textures(loaded).get("Embedded", {}).get("embedded_descriptors")))
     embedded_nodes = [n for n in (before or {"nodes": []})["nodes"] if n.get("type") == EMBEDDED_TYPE]
     check("roundtrip embedded: the node of the embedded type is in the graph with its parameter",
@@ -737,9 +757,9 @@ def run_roundtrip_embedded(editor, work_dir):
     editor.save(loaded, path)
     reloaded = editor.load(path)
     graph_textures = editor.graph_textures(reloaded)
-    for name in ("Embedded", "Target"):
+    for name, names in (("Embedded", owned), ("Target", [EMBEDDED_TYPE])):
         check(f"roundtrip embedded .glb: '{name}' keeps its descriptor",
-              graph_textures.get(name, {}).get("embedded_descriptors") == [EMBEDDED_TYPE],
+              descriptor_names(graph_textures.get(name, {})) == names,
               json.dumps(graph_textures.get(name, {}).get("embedded_descriptors")))
         after = graph_lines(editor.node_graph(reloaded, name))
         check(f"roundtrip embedded .glb: '{name}' has the same nodes and links", after == expected[name],
@@ -799,11 +819,12 @@ def run_paste_unused_descriptor(editor, work_dir):
     graph_textures = find_key(gltf, "graph_textures") or []
     variant = json.loads(json.dumps(EMBEDDED_DESCRIPTOR))
     variant["shader_model"]["parameters"][0]["default"] = 1.5
+    owned = {}
     for name, descriptor in (("PasteA", EMBEDDED_DESCRIPTOR), ("PasteB", variant)):
         entry = next((g for g in graph_textures if g.get("name") == name), None)
         if not check(f"paste unused: the saved .gltf carries '{name}'", entry is not None):
             return
-        entry["graph"]["descriptors"] = [descriptor]
+        owned[name] = add_descriptor(entry["graph"], descriptor)
         entry["graph"]["nodes"].append({"type": EMBEDDED_TYPE, "parameters": {"gain": 0.5}, "x": 0.0, "y": -400.0})
     with open(gltf_path, "w", encoding="utf-8") as handle:
         json.dump(gltf, handle)
@@ -825,7 +846,7 @@ def run_paste_unused_descriptor(editor, work_dir):
     editor.wait_idle()
     target = editor.graph_textures(loaded).get("PasteB", {})
     check("paste unused: with the user's node deleted the paste succeeds",
-          (len(pasted.get("node_ids", [])) == 1) and (target.get("embedded_descriptors") == [EMBEDDED_TYPE]), json.dumps(target)[:300])
+          (len(pasted.get("node_ids", [])) == 1) and (descriptor_names(target) == owned["PasteB"]), json.dumps(target)[:300])
     editor.close(loaded)
 
 
@@ -862,7 +883,7 @@ def run_roundtrip_groups(editor, work_dir):
     entry = next((g for g in (find_key(gltf, "graph_textures") or []) if g.get("name") == "Grouped"), None)
     if not check("roundtrip groups: the saved .gltf carries the Graph Texture", entry is not None):
         return
-    entry["graph"]["descriptors"] = [EMBEDDED_DESCRIPTOR]
+    owned = add_descriptor(entry["graph"], EMBEDDED_DESCRIPTOR)
     entry["graph"]["groups"] = [
         {"name": GROUP_OUTER, "asset": group_asset(GROUP_INNER, {"interface": GROUP_INTERFACE})},
         {"name": GROUP_INNER, "asset": group_asset(EMBEDDED_TYPE, {"gain": 0.5})},
@@ -875,7 +896,7 @@ def run_roundtrip_groups(editor, work_dir):
     loaded = editor.load(gltf_path)
     graph = editor.graph_textures(loaded).get("Grouped", {})
     check("roundtrip groups: the loaded graph owns both entries and the descriptor",
-          (graph.get("embedded_groups") == [GROUP_OUTER, GROUP_INNER]) and (graph.get("embedded_descriptors") == [EMBEDDED_TYPE]),
+          (graph.get("embedded_groups") == [GROUP_OUTER, GROUP_INNER]) and (descriptor_names(graph) == owned),
           json.dumps({k: graph.get(k) for k in ("embedded_groups", "embedded_descriptors")}))
     nodes = group_nodes(editor, loaded, "Grouped")
     states = [(n.get("group", {}).get("state"), n.get("group", {}).get("asset"), n.get("group", {}).get("error")) for n in nodes]
@@ -2317,6 +2338,106 @@ def run_browser_drag(editor, workdir, out_dir):
         shutil.rmtree(folder, ignore_errors=True)
 
 
+# --- Keep / flatten equivalence (doc/plans/material_maker_import_groups.md "Verification") ---
+
+def has_inline_graph(value):
+    if isinstance(value, dict):
+        if (value.get("type") == "graph") and isinstance(value.get("nodes"), list):
+            return True
+        return any(has_inline_graph(v) for v in value.values())
+    if isinstance(value, list):
+        return any(has_inline_graph(v) for v in value)
+    return False
+
+
+def equivalence_files(workdir):
+    library = os.path.join(workdir, LIBRARY_DIR)
+    if not os.path.isdir(library):
+        return None
+    selected = []
+    for name in sorted(os.listdir(library)):
+        if not name.endswith(".ptex"):
+            continue
+        try:
+            graph = read_ptex(os.path.join(library, name))
+        except (OSError, ValueError):
+            continue
+        if any(has_inline_graph(node) for node in graph.get("nodes", [])):
+            selected.append(os.path.join(library, name))
+    return selected
+
+
+def equivalence_import(editor, scene, path, name, groups, out_dir):
+    """(report group_count, {channel suffix: bytes} or None, error or None) of one import with a Material, after its bakes."""
+    reply = editor.import_ptex(scene, path, name=name, material="create", groups=groups)
+    group_count = reply["report"].get("group_count")
+    node_id = reply.get("material_output_node_id")
+    if node_id is None:
+        return group_count, None, "no material output node"
+    wait_programs_idle(editor)
+    wait_condition(editor, lambda: bake_serial(editor, scene, name, node_id), lambda serial: bool(serial), timeout_s=600.0)
+    wait_programs_idle(editor)
+    editor.call("set_texture_graph_target", {"scene_name": scene, "graph_texture": name})
+    editor.wait_frames(2)
+    if os.path.isdir(out_dir):
+        shutil.rmtree(out_dir)
+    try:
+        export = editor.call("texture_graph_export_material",
+                             {"node_id": node_id, "dir": out_dir, "width": EQUIVALENCE_SIZE, "height": EQUIVALENCE_SIZE}, timeout_s=600.0)
+    except RuntimeError as error:
+        return group_count, None, str(error)
+    images = {}
+    for file_path in export.get("files", []):
+        if file_path.endswith(".png"):
+            file_name = os.path.basename(file_path)
+            channel = file_name[len(name) + 1:] if file_name.startswith(name + "_") else file_name
+            with open(file_path, "rb") as handle:
+                images[channel] = handle.read()
+    return group_count, images, None
+
+
+def run_equivalence(editor, workdir, work_dir):
+    files = equivalence_files(workdir)
+    if files is None:
+        print(f"equivalence: SKIPPED, no {os.path.join(workdir, LIBRARY_DIR)} (the downloaded library)", flush=True)
+        return
+    equal, differing, failed, no_groups = [], [], [], []
+    for index, path in enumerate(files):
+        if len(equal) + len(differing) + len(failed) == EQUIVALENCE_COUNT:
+            break
+        stem = os.path.splitext(os.path.basename(path))[0]
+        # One scene per import: a large library graph's render targets take several GB of device memory.
+        scene = editor.new_scene()
+        keep_groups, keep, keep_error = equivalence_import(editor, scene, path, f"Keep{index}", "keep", os.path.join(work_dir, f"eq_keep_{index}"))
+        editor.close(scene)
+        if not keep_groups:
+            # Only files whose keep import keeps a group are the sample.
+            no_groups.append(stem)
+            continue
+        scene = editor.new_scene()
+        flat_groups, flat, flat_error = equivalence_import(editor, scene, path, f"Flat{index}", "flatten", os.path.join(work_dir, f"eq_flat_{index}"))
+        editor.close(scene)
+        if (keep_error is not None) or (flat_error is not None):
+            failed.append((stem, "keep" if flat_error is None else ("flatten" if keep_error is None else "both")))
+            check(f"equivalence {stem} (keep groups {keep_groups}): both imports export", False,
+                  f"keep: {(keep_error or 'ok')[:300]} | flatten: {(flat_error or 'ok')[:300]}")
+            continue
+        channels = sorted(set(keep) | set(flat))
+        diff = [c for c in channels if keep.get(c) != flat.get(c)]
+        if diff:
+            differing.append((stem, diff))
+        else:
+            equal.append(stem)
+        check(f"equivalence {stem} (keep groups {keep_groups}, flatten groups {flat_groups}): channel images equal",
+              not diff, f"differing {diff}" if diff else f"{len(channels)} channels")
+    print(f"equivalence: {len(equal)} equal, {len(differing)} differing, {len(failed)} failed; "
+          f"{len(no_groups)} files with an inline graph kept no group ({', '.join(no_groups)})", flush=True)
+    for stem, diff in differing:
+        print(f"  differing: {stem}: {', '.join(diff)}", flush=True)
+    for stem, mode in failed:
+        print(f"  failed: {stem}: in {mode}", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--editor", default=DEFAULT_EDITOR)
@@ -2367,6 +2488,8 @@ def main():
             run_browser_import(editor, os.path.abspath(args.workdir), os.path.abspath(args.out))
         if "browser_drag" in selected:
             run_browser_drag(editor, os.path.abspath(args.workdir), os.path.abspath(args.out) + "_drag")
+        if "equivalence" in selected:
+            run_equivalence(editor, os.path.abspath(args.workdir), work_dir)
     finally:
         editor.stop()
         shutil.rmtree(work_dir, ignore_errors=True)
