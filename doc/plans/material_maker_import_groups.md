@@ -203,7 +203,9 @@ Open:
 - The `.usda` round trips of `erhe:graph:groups` and `erhe:graph:time`
   and E8's `erhe::usd` test cases have not run or compiled: no build tree
   with USD exists on the Linux machine. They run on a tree with
-  `ERHE_USD_LIBRARY` set.
+  `ERHE_USD_LIBRARY` set; the user chooses between a new Linux tree with
+  `ERHE_USD_LIBRARY=lightusd` (a full build) and a USD tree on another
+  machine.
 - The user's windowed test of kept groups, editing in place, Ungroup,
   expressions and graph time.
 
