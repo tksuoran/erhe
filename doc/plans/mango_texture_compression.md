@@ -62,8 +62,8 @@ No step waits for these; erhe works around each.
 |---|---|---|
 | t0rakka/mango#68 | `CompressRequest::sourceLinear` is never read: an sRGB device source is encoded from linear values | `Block_compressor` refuses sRGB texture sources; callers pass host pixels |
 | t0rakka/mango#69 | The ASTC encoders write no alpha | ASTC sources with alpha below one go to the CPU astc-encoder |
-| fork branch `vulkan-api-nominmax` (no upstream PR yet) | `vulkan/vulkan_api.hpp` includes the consumer's Vulkan header before any header that defines `NOMINMAX`; with `VK_USE_PLATFORM_WIN32_KHR` it pulls in `windows.h`, whose `min` / `max` macros break `std::min` in the codec on MSVC | erhe pins the fork branch `erhe`, which carries the fix |
-| fork branch `fmt-unicode-guard` (no upstream PR yet) | `core/string.hpp` defines `FMT_UNICODE 0` on MSVC unconditionally: C4005 when fmt comes first, an error under warnings-as-errors | erhe pins the fork branch `erhe`, which carries the guard |
+| t0rakka/mango#71 (PR #73) | `vulkan/vulkan_api.hpp` includes the consumer's Vulkan header before any header that defines `NOMINMAX`; with `VK_USE_PLATFORM_WIN32_KHR` it pulls in `windows.h`, whose `min` / `max` macros break `std::min` in the codec on MSVC | erhe pins the fork branch `erhe`, which carries the fix |
+| t0rakka/mango#70 (PR #72) | `core/string.hpp` defines `FMT_UNICODE 0` on MSVC unconditionally: C4005 when fmt comes first, an error under warnings-as-errors | erhe pins the fork branch `erhe`, which carries the guard |
 | t0rakka/mango#59 | `compress/block_image.hpp` says "For internal use only"; the shader license files are absent | Used as is (D1) |
 
 ## Measurements
