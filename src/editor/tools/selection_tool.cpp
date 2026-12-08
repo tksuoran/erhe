@@ -350,6 +350,10 @@ Selection_cut_command::Selection_cut_command(erhe::commands::Commands& commands,
 
 auto Selection_cut_command::try_call() -> bool
 {
+    Graph_editor_window_base* const graph_editor = m_context.selection->get_edit_focus_graph_editor();
+    if (graph_editor != nullptr) {
+        return graph_editor->cut_selected_items();
+    }
     // With a live selection in a mesh component mode Ctrl+X belongs to
     // Geometry.Dissolve.Selected (Operations), which dissolves the components.
     if ((m_context.mesh_component_selection != nullptr) && m_context.mesh_component_selection->has_live_mode_selection()) {
@@ -368,6 +372,10 @@ Selection_copy_command::Selection_copy_command(erhe::commands::Commands& command
 
 auto Selection_copy_command::try_call() -> bool
 {
+    Graph_editor_window_base* const graph_editor = m_context.selection->get_edit_focus_graph_editor();
+    if (graph_editor != nullptr) {
+        return graph_editor->copy_selected_items();
+    }
     return m_context.selection->copy_selection();
 }
 
@@ -381,6 +389,10 @@ Selection_duplicate_command::Selection_duplicate_command(erhe::commands::Command
 
 auto Selection_duplicate_command::try_call() -> bool
 {
+    Graph_editor_window_base* const graph_editor = m_context.selection->get_edit_focus_graph_editor();
+    if (graph_editor != nullptr) {
+        return graph_editor->duplicate_selected_items();
+    }
     return m_context.selection->duplicate_selection();
 }
 

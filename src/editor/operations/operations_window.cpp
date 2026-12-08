@@ -766,23 +766,18 @@ void Operations::async_for_selected_nodes_with_mesh(std::function<void(Mesh_oper
     async_for_nodes_with_mesh(m_context, items, op);
 }
 
-Delete_selected_components_command::Delete_selected_components_command(
+Scene_focus_key_command::Scene_focus_key_command(
     erhe::commands::Commands& commands,
     App_context&              context,
-    Operations&               operations
+    const std::string_view    name,
+    std::function<bool()>     callback
 )
-    : Command     {commands, "Geometry.Delete.Selected"}
-    , m_context   {context}
-    , m_operations{operations}
+    : Lambda_command{commands, name, std::move(callback)}
+    , m_context     {context}
 {
 }
 
-auto Delete_selected_components_command::try_call() -> bool
-{
-    return m_operations.delete_selected_components();
-}
-
-auto Delete_selected_components_command::try_call_with_input(erhe::commands::Input_arguments&) -> bool
+auto Scene_focus_key_command::try_call_with_input(erhe::commands::Input_arguments&) -> bool
 {
     if (m_context.selection->get_edit_focus_graph_editor() != nullptr) {
         return false;
@@ -841,12 +836,12 @@ Operations::Operations(
     , m_delete_faces_command               {commands, "Geometry.Delete.Faces",             [this]() -> bool { return delete_components(erhe::geometry::Delete_context::faces); } }
     , m_delete_only_edges_and_faces_command{commands, "Geometry.Delete.OnlyEdgesAndFaces", [this]() -> bool { return delete_components(erhe::geometry::Delete_context::only_edges_and_faces); } }
     , m_delete_only_faces_command          {commands, "Geometry.Delete.OnlyFaces",         [this]() -> bool { return delete_components(erhe::geometry::Delete_context::only_faces); } }
-    , m_delete_selected_command            {commands, app_context, *this}
+    , m_delete_selected_command            {commands, app_context, "Geometry.Delete.Selected",          [this]() -> bool { return delete_selected_components(); } }
     , m_dissolve_faces_command             {commands, "Geometry.Dissolve.Faces",           [this]() -> bool { return dissolve_faces   (m_dissolve_faces_options); } }
     , m_dissolve_edges_command             {commands, "Geometry.Dissolve.Edges",           [this]() -> bool { return dissolve_edges   (m_dissolve_edges_options); } }
     , m_dissolve_vertices_command          {commands, "Geometry.Dissolve.Vertices",        [this]() -> bool { return dissolve_vertices(m_dissolve_vertices_options); } }
     , m_dissolve_limited_command           {commands, "Geometry.Dissolve.Limited",         [this]() -> bool { return dissolve_limited (m_dissolve_limited_options); } }
-    , m_dissolve_selected_command          {commands, "Geometry.Dissolve.Selected",        [this]() -> bool { return dissolve_selected_components(); } }
+    , m_dissolve_selected_command          {commands, app_context, "Geometry.Dissolve.Selected",        [this]() -> bool { return dissolve_selected_components(); } }
     , m_merge_at_center_command            {commands, "Geometry.Merge.AtCenter",           [this]() -> bool { return merge_vertices(erhe::geometry::operation::Merge_type::at_center); } }
     , m_merge_at_cursor_command            {commands, "Geometry.Merge.AtCursor",           [this]() -> bool { return merge_vertices(erhe::geometry::operation::Merge_type::at_position); } }
     , m_merge_at_first_command             {commands, "Geometry.Merge.AtFirst",            [this]() -> bool { return merge_vertices(erhe::geometry::operation::Merge_type::at_first); } }

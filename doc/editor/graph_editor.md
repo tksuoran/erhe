@@ -85,10 +85,10 @@ Common to both the geometry and texture graph windows:
   its key color straddling the node border; its hit rect is the larger square
   around the disc. A link that would create a cycle is
   refused.
-- **Delete.** The Delete key and Edit > Delete, while the window holds the
-  edit focus, delete the selected nodes and links of its canvas as one undo
-  step and never touch the scene selection (`doc/editor/selection.md`
-  "Edit focus").
+- **Delete and clipboard keys.** Delete and Ctrl+X / C / V / D (and the Edit
+  menu items), while the window holds the edit focus, act on its canvas - the
+  selected nodes and links - and never touch the scene selection
+  (`doc/editor/selection.md` "Edit focus").
 - **Undo / redo.** Node add / delete (with its links and canvas position),
   link connect / disconnect, and parameter edits are each undoable operations on
   the shared `Operation_stack`. A parameter edit commits **one** operation per

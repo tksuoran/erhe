@@ -286,7 +286,7 @@ public:
     void on_scene_closed(const Scene_root& closed_scene_root);
 
     // Edit focus: the editor Delete acts on - the active scene, or the graph editor window focused last
-    // (doc/editor/selection.md "Edit focus"). Changes when a scene window or a graph editor gains focus.
+    // (doc/editor/selection.md "Edit focus"). A focused scene window or graph editor takes it.
     void set_edit_focus_scene       ();
     void set_edit_focus_graph_editor(Graph_editor_window_base& window);
     // Called by a graph editor window's destructor, so the edit focus never names a destroyed window.

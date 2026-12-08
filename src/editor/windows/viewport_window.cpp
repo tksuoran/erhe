@@ -616,7 +616,8 @@ void Viewport_window::imgui()
         // so this window must already report itself focused or the handler
         // would redundantly focus another window showing the same scene.
         m_was_focused = focused;
-        if (focus_gained && (m_app_context.selection != nullptr)) {
+        // A focused viewport holds the edit focus (doc/editor/selection.md "Edit focus").
+        if (focused && (m_app_context.selection != nullptr) && (m_app_context.selection->get_edit_focus_graph_editor() != nullptr)) {
             m_app_context.selection->set_edit_focus_scene();
         }
         if (focus_gained) {

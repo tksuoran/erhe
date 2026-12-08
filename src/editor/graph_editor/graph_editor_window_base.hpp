@@ -44,6 +44,14 @@ public:
     // delete_selected_graph_items. False when nothing was selected.
     auto delete_selected_items() -> bool;
 
+    // The clipboard keys and Edit menu items while this window holds the edit focus. Cut / copy / duplicate act on
+    // the selected nodes, or the hovered node when none is selected; false when there is none. Paste runs in this
+    // window's next frame, at the pointer when it is over the canvas, else at the canvas center.
+    auto cut_selected_items      () -> bool;
+    auto copy_selected_items     () -> bool;
+    auto duplicate_selected_items() -> bool;
+    auto request_paste           () -> bool;
+
     // The graph the canvas shows, or nullptr in the empty state.
     [[nodiscard]] virtual auto get_current_graph() -> erhe::graph::Graph* = 0;
 
@@ -244,10 +252,8 @@ protected:
     // ax::NodeEditor Begin/End, like node_background_context_menu().
     void node_context_menu(ax::NodeEditor::EditorContext& node_editor);
 
-    // The node editor's built-in Ctrl+X / Ctrl+C / Ctrl+V / Ctrl+D shortcuts
-    // on a focused canvas, routed to the same actions as the context menu.
-    // Call inside the ax::NodeEditor Begin/End.
-    void handle_clipboard_shortcuts(ax::NodeEditor::EditorContext& node_editor);
+    // Runs a paste request_paste() deferred; the rect is the canvas in screen space. Call after the canvas End().
+    void apply_pending_paste(ax::NodeEditor::EditorContext& node_editor, const ImVec2& rect_min, const ImVec2& rect_max);
 
     // Applies the canvas selection deferred by a paste / duplicate: the
     // editor context creates canvas nodes on first draw, so freshly pasted
@@ -277,7 +283,7 @@ protected:
     // Removes the nodes and the links as one undo step (remove_graph_nodes).
     virtual void remove_items(const std::vector<std::shared_ptr<Graph_editor_node>>& nodes, std::span<erhe::graph::Link* const> links) = 0;
 
-    // Makes this window the edit focus when it gains focus; call inside the window, at the top of imgui().
+    // Makes this window the edit focus while it has the ImGui focus; call inside the window, at the top of imgui().
     void update_edit_focus(App_context& context);
     // Adds the nodes an edit of nodes must take along (an iteration zone's other node); the base adds none.
     virtual void complete_node_set(std::vector<std::shared_ptr<Graph_editor_node>>& nodes);
@@ -358,7 +364,10 @@ private:
     std::size_t                                     m_context_menu_node_id{0}; // the node the open node context menu was opened on
     std::vector<erhe::graph::Link*>                 m_selected_links_scratch;
     App_context*                                    m_edit_focus_context{nullptr}; // set by update_edit_focus(), told of the destruction
-    bool                                            m_was_focused{false};
+    bool                                            m_paste_pending{false};
+
+    // Fills m_selected_nodes_scratch with the nodes cut / copy / duplicate act on.
+    void collect_action_nodes();
 };
 
 } // namespace editor

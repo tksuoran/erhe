@@ -113,20 +113,16 @@ enum class Operation_reference
     active_is_target
 };
 
-class Operations;
-
-// Geometry.Delete.Selected: the Delete key reaches it only while the edit focus is the scene, the menu always
-// (doc/editor/selection.md "Edit focus").
-class Delete_selected_components_command : public erhe::commands::Command
+// A mesh component command sharing a key with a graph editor action (Delete, Ctrl+X): the key reaches it only
+// while the edit focus is the scene, the menu always (doc/editor/selection.md "Edit focus").
+class Scene_focus_key_command : public erhe::commands::Lambda_command
 {
 public:
-    Delete_selected_components_command(erhe::commands::Commands& commands, App_context& context, Operations& operations);
-    auto try_call           () -> bool override;
+    Scene_focus_key_command(erhe::commands::Commands& commands, App_context& context, std::string_view name, std::function<bool()> callback);
     auto try_call_with_input(erhe::commands::Input_arguments& input) -> bool override;
 
 private:
     App_context& m_context;
-    Operations&  m_operations;
 };
 
 class Operations : public erhe::imgui::Imgui_window
@@ -515,12 +511,12 @@ private:
     erhe::commands::Lambda_command m_delete_faces_command;
     erhe::commands::Lambda_command m_delete_only_edges_and_faces_command;
     erhe::commands::Lambda_command m_delete_only_faces_command;
-    Delete_selected_components_command m_delete_selected_command;
+    Scene_focus_key_command        m_delete_selected_command;
     erhe::commands::Lambda_command m_dissolve_faces_command;
     erhe::commands::Lambda_command m_dissolve_edges_command;
     erhe::commands::Lambda_command m_dissolve_vertices_command;
     erhe::commands::Lambda_command m_dissolve_limited_command;
-    erhe::commands::Lambda_command m_dissolve_selected_command;
+    Scene_focus_key_command        m_dissolve_selected_command;
     erhe::commands::Lambda_command m_merge_at_center_command;
     erhe::commands::Lambda_command m_merge_at_cursor_command;
     erhe::commands::Lambda_command m_merge_at_first_command;

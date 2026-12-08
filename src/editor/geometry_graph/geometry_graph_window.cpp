@@ -100,8 +100,8 @@ Geometry_graph_window::Geometry_graph_window(
     // resulting size is adopted into the node's requested extent each frame
     // (apply_node_resize, after the canvas End()).
     m_node_editor->EnableNodeResize(true);
-    // Delete is routed by the edit focus (Selection.delete -> delete_selected_items()), not by hover.
-    m_node_editor->EnableDeleteKey(false);
+    // Delete and the clipboard keys are routed by the edit focus (doc/editor/selection.md "Edit focus").
+    m_node_editor->EnableEditKeys(false);
 }
 
 Geometry_graph_window::~Geometry_graph_window() noexcept
@@ -1334,10 +1334,6 @@ void Geometry_graph_window::imgui()
     handle_link_create();
     handle_deletions();
 
-    // Ctrl+X / Ctrl+C / Ctrl+V / Ctrl+D on the focused canvas (shared with
-    // the texture graph via Graph_editor_window_base).
-    handle_clipboard_shortcuts(*m_node_editor.get());
-
     // Right-click menus: Cut / Copy / Paste / Duplicate / Delete on a node,
     // Paste + "Add node" on the canvas background (shared with the texture
     // graph via Graph_editor_window_base).
@@ -1362,6 +1358,12 @@ void Geometry_graph_window::imgui()
     // Pending automatic layout (palette "Automatic Layout" button); waits
     // for stable measured node sizes, then frames the result.
     apply_automatic_layout();
+
+    apply_pending_paste(
+        *m_node_editor.get(),
+        canvas_screen_pos,
+        ImVec2{canvas_screen_pos.x + canvas_avail_size.x, canvas_screen_pos.y + canvas_avail_size.y}
+    );
 
     // Dropping a content-library brush on the canvas creates a Brush source
     // node at the drop position.

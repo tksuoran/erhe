@@ -219,7 +219,7 @@ Rendergraph_window::Rendergraph_window(erhe::imgui::Imgui_renderer& imgui_render
     style.PinArrowSize  = 14.0f;
     style.PinArrowWidth = 14.0f;
     m_node_editor->EnableNodeResize(true);
-    m_node_editor->EnableDeleteKey(false);
+    m_node_editor->EnableEditKeys(false);
 }
 
 Rendergraph_window::~Rendergraph_window() noexcept

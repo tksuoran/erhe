@@ -104,35 +104,45 @@ visible in either layout.
 
 ## Edit focus
 
-Delete acts on the editor the user worked in last: the scenes, or one graph
-editor window (`Graph_editor_window_base`: the geometry graph, texture graph
-and render graph windows). `Selection` holds it as
+Delete and the clipboard keys act on the editor the user worked in last: the
+scenes, or one graph editor window (`Graph_editor_window_base`: the geometry
+graph, texture graph and render graph windows). `Selection` holds it as
 `get_edit_focus_graph_editor()`, null while the scenes have it:
 
-- focusing a viewport window or an item tree window (scene hierarchy, content
+- a focused viewport window or item tree window (scene hierarchy, content
   library) gives it to the scenes (`set_edit_focus_scene()`);
-- focusing a graph editor window gives it to that window
+- a focused graph editor window gives it to that window
   (`Graph_editor_window_base::update_edit_focus()`, called at the top of the
   window's `imgui()`);
-- like the active scene it changes on focus gain only, so a click in another
-  window (Properties, the menu bar) keeps it; a destroyed graph editor window
-  clears it (`on_graph_editor_destroyed()`).
+- each of these windows checks while it is drawn whether it has the ImGui
+  focus and does not hold the edit focus yet. A focus gain edge would be
+  missed: a docked window is not drawn while its tab is behind another, so it
+  would still remember being focused when its tab comes back to the front;
+- any other window (Properties, the menu bar) leaves it as it is; a destroyed
+  graph editor window clears it (`on_graph_editor_destroyed()`).
 
-The Delete key and Edit > Delete run `Selection.delete`, which routes by the
-edit focus:
+The keys and the Edit menu items route by the edit focus:
 
-- a graph editor: `delete_selected_items()` deletes the nodes and links
-  selected on that window's canvas, in the graph it shows, as one undo step;
-  the scene selection is left alone;
-- the scenes: `delete_selection()` deletes the command target selection of
-  the active scene (the scene of the focused viewport or hierarchy window);
-  graph canvas selections are left alone.
+| Command | Keys | Graph editor | Scenes |
+|---|---|---|---|
+| `Selection.delete` | Delete | `delete_selected_items()`: the selected nodes and links | `delete_selection()` |
+| `Selection.cut` | Ctrl+X | `cut_selected_items()` | `cut_selection()` |
+| `Selection.copy` | Ctrl+C, Ctrl+Insert | `copy_selected_items()` | `copy_selection()` |
+| `Clipboard.paste` | Ctrl+V, Shift+Insert | `request_paste()` | `Clipboard::try_paste()` |
+| `Selection.duplicate` | Ctrl+D | `duplicate_selected_items()` | `duplicate_selection()` |
 
-The other Delete key bindings - `Geometry.Delete.Selected` (mesh components)
-and `Curve.remove_points` (curve points) - take the key only while the scenes
-have the edit focus; their menu items run regardless. The graph editors turn
-off the node editor's own Delete key (`EnableDeleteKey(false)`), which
-needed the pointer over the canvas, so one key press deletes once.
+A graph editor acts on its canvas, in the graph it shows, each action one undo
+step: cut, copy and duplicate take the selected nodes, or the hovered node when
+none is selected; paste runs in the window's next frame, at the pointer when it
+is over the canvas, else at the canvas center. The scene side acts on the
+active scene (the scene of the focused viewport or hierarchy window). Neither
+side touches the other's selection.
+
+`Geometry.Delete.Selected` (Delete) and `Geometry.Dissolve.Selected` (Ctrl+X)
+for mesh components, and `Curve.remove_points` (Delete) for curve points, take
+their key only while the scenes have the edit focus; their menu items run
+regardless. The graph editors turn off the node editor's own Delete and
+Ctrl+X / C / V / D (`EnableEditKeys(false)`), so one key press acts once.
 
 ## Transform gizmo
 

@@ -5,6 +5,7 @@
 #include "assets/asset_manager.hpp"
 #include "brushes/brush.hpp"
 #include "content_library/content_library.hpp"
+#include "graph_editor/graph_editor_window_base.hpp"
 #include "editor_log.hpp"
 #include "app_message_bus.hpp"
 #include "items.hpp"
@@ -185,6 +186,11 @@ void Clipboard_paste_command::try_ready()
 
 auto Clipboard_paste_command::try_call() -> bool
 {
+    // A graph editor holding the edit focus pastes its own clipboard (doc/editor/selection.md "Edit focus").
+    Graph_editor_window_base* const graph_editor = m_context.selection->get_edit_focus_graph_editor();
+    if (graph_editor != nullptr) {
+        return graph_editor->request_paste();
+    }
     return m_context.clipboard->try_paste();
 }
 

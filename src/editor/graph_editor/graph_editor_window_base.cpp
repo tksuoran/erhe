@@ -851,48 +851,74 @@ void Graph_editor_window_base::node_context_menu(ax::NodeEditor::EditorContext& 
     node_editor.Resume();
 }
 
-void Graph_editor_window_base::handle_clipboard_shortcuts(ax::NodeEditor::EditorContext& node_editor)
+void Graph_editor_window_base::collect_action_nodes()
 {
-    // The node editor's built-in Ctrl+X / Ctrl+C / Ctrl+V / Ctrl+D shortcuts
-    // (active while the canvas is focused). The action context for cut / copy /
-    // duplicate is the selection, or the hovered node when nothing is selected.
-    if (node_editor.BeginShortcut()) {
-        const bool accept_cut       = node_editor.AcceptCut();
-        const bool accept_copy      = node_editor.AcceptCopy();
-        const bool accept_paste     = node_editor.AcceptPaste();
-        const bool accept_duplicate = node_editor.AcceptDuplicate();
-        if (accept_cut || accept_copy || accept_duplicate) {
-            m_selected_nodes_scratch.clear();
-            const int context_size = node_editor.GetActionContextSize();
-            if (context_size > 0) {
-                // Shortcut triggers are rare (user key presses), so this
-                // temporary buffer is not a steady-state allocation.
-                std::vector<ax::NodeEditor::NodeId> context_node_ids(static_cast<std::size_t>(context_size));
-                const int node_count = node_editor.GetActionContextNodes(context_node_ids.data(), context_size);
-                for (int i = 0; i < node_count; ++i) {
-                    const std::shared_ptr<Graph_editor_node> node = find_graph_editor_node(static_cast<std::size_t>(context_node_ids[static_cast<std::size_t>(i)].Get()));
-                    if (node) {
-                        m_selected_nodes_scratch.push_back(node);
-                    }
-                }
+    m_selected_nodes_scratch.clear();
+    collect_selected_nodes(m_selected_nodes_scratch);
+    ax::NodeEditor::EditorContext* const node_editor = get_node_editor();
+    if (m_selected_nodes_scratch.empty() && (node_editor != nullptr)) {
+        const ax::NodeEditor::NodeId hovered = node_editor->GetHoveredNode();
+        if (hovered) {
+            const std::shared_ptr<Graph_editor_node> node = find_graph_editor_node(static_cast<std::size_t>(hovered.Get()));
+            if (node) {
+                m_selected_nodes_scratch.push_back(node);
             }
-            complete_node_set(m_selected_nodes_scratch);
-            if (!m_selected_nodes_scratch.empty()) {
-                if (accept_duplicate) {
-                    duplicate_nodes(m_selected_nodes_scratch);
-                } else {
-                    copy_nodes(m_selected_nodes_scratch);
-                    if (accept_cut) {
-                        remove_items(m_selected_nodes_scratch, {});
-                        node_editor.ClearSelection();
-                    }
-                }
-            }
-        } else if (accept_paste) {
-            paste_clipboard(node_editor.ScreenToCanvas(ImGui::GetMousePos()));
         }
     }
-    node_editor.EndShortcut();
+    complete_node_set(m_selected_nodes_scratch);
+}
+
+auto Graph_editor_window_base::cut_selected_items() -> bool
+{
+    collect_action_nodes();
+    if (m_selected_nodes_scratch.empty()) {
+        return false;
+    }
+    copy_nodes(m_selected_nodes_scratch);
+    remove_items(m_selected_nodes_scratch, {});
+    get_node_editor()->ClearSelection();
+    return true;
+}
+
+auto Graph_editor_window_base::copy_selected_items() -> bool
+{
+    collect_action_nodes();
+    if (m_selected_nodes_scratch.empty()) {
+        return false;
+    }
+    copy_nodes(m_selected_nodes_scratch);
+    return true;
+}
+
+auto Graph_editor_window_base::duplicate_selected_items() -> bool
+{
+    collect_action_nodes();
+    if (m_selected_nodes_scratch.empty()) {
+        return false;
+    }
+    duplicate_nodes(m_selected_nodes_scratch);
+    return true;
+}
+
+auto Graph_editor_window_base::request_paste() -> bool
+{
+    if ((get_current_graph() == nullptr) || !can_paste()) {
+        return false;
+    }
+    m_paste_pending = true;
+    return true;
+}
+
+void Graph_editor_window_base::apply_pending_paste(ax::NodeEditor::EditorContext& node_editor, const ImVec2& rect_min, const ImVec2& rect_max)
+{
+    if (!m_paste_pending) {
+        return;
+    }
+    m_paste_pending = false;
+    const ImVec2 mouse = ImGui::GetMousePos();
+    const bool   over  = (mouse.x >= rect_min.x) && (mouse.y >= rect_min.y) && (mouse.x < rect_max.x) && (mouse.y < rect_max.y);
+    const ImVec2 screen_position = over ? mouse : ImVec2{0.5f * (rect_min.x + rect_max.x), 0.5f * (rect_min.y + rect_max.y)};
+    paste_clipboard(node_editor.ScreenToCanvas(screen_position));
 }
 
 void Graph_editor_window_base::apply_pending_canvas_selection(ax::NodeEditor::EditorContext& node_editor)
@@ -919,12 +945,10 @@ Graph_editor_window_base::~Graph_editor_window_base() noexcept
 void Graph_editor_window_base::update_edit_focus(App_context& context)
 {
     m_edit_focus_context = &context;
-    // Edge-triggered, like the scene windows: focusing a scene window later takes the edit focus back.
-    const bool focused = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
-    if (focused && !m_was_focused) {
+    // Level, not edge: a window drawn only while its dock tab is in front would miss the focus gain of a tab switch.
+    if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && (context.selection->get_edit_focus_graph_editor() != this)) {
         context.selection->set_edit_focus_graph_editor(*this);
     }
-    m_was_focused = focused;
 }
 
 auto Graph_editor_window_base::delete_selected_items() -> bool
