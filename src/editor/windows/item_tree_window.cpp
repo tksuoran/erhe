@@ -2892,10 +2892,12 @@ void Item_tree_window::imgui()
     // Giving this scene's hierarchy window focus makes its scene the active
     // scene (edge-triggered: selection changes elsewhere may activate another
     // scene while this window stays focused, and must not be fought).
-    if (m_is_scene_hierarchy) {
+    // Any item tree (hierarchy or content library) takes the edit focus back from a graph editor.
+    {
         const bool focused = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
         if (focused && !m_was_focused) {
-            Scene_root* const scene_root = get_tree_scene_root();
+            m_context.selection->set_edit_focus_scene();
+            Scene_root* const scene_root = m_is_scene_hierarchy ? get_tree_scene_root() : nullptr;
             if (scene_root != nullptr) {
                 m_context.selection->set_active_scene_root(scene_root->shared_from_this());
             }

@@ -91,6 +91,8 @@ public:
     Curve_tool_command(erhe::commands::Commands& commands, const char* name, Curve_tool& tool, Curve_tool_action action);
     void try_ready() override;
     auto try_call () -> bool override;
+    // The Delete key removes points only while the edit focus is the scene (doc/editor/selection.md "Edit focus").
+    auto try_call_with_input(erhe::commands::Input_arguments& input) -> bool override;
 
 private:
     Curve_tool&       m_tool;
@@ -131,6 +133,8 @@ public:
     // Makes curve the only selected item and the tool's target, then sets its point selection.
     auto select_curve_points(const std::shared_ptr<erhe::scene::Curve>& curve, std::span<const Curve_point_ref> refs, Point_select select) -> bool;
     [[nodiscard]] auto can_run(Curve_tool_action action) const -> bool;
+    // False while a graph editor holds the edit focus: the Delete key is then the graph editor's.
+    [[nodiscard]] auto is_scene_edit_focus() const -> bool;
     auto run(Curve_tool_action action) -> bool;
 
     // Implements IPoint_set

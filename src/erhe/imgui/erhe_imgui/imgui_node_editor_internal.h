@@ -1455,6 +1455,8 @@ public:
     // resizable regardless of this flag.
     void EnableNodeResize(bool enable) { m_NodeResizeEnabled = enable; }
     bool IsNodeResizeEnabled() const   { return m_NodeResizeEnabled; }
+    void EnableDeleteKey(bool enable)  { m_DeleteKeyEnabled = enable; }
+    bool IsDeleteKeyEnabled() const    { return m_DeleteKeyEnabled; }
     bool GetNodeResize(NodeId& nodeId, ImVec2& position, ImVec2& size);
 
     Node* FindNodeAt(const ImVec2& p);
@@ -1675,6 +1677,7 @@ private:
 
     // Interactive resizing of plain nodes (see EnableNodeResize above).
     bool                m_NodeResizeEnabled = false;
+    bool                m_DeleteKeyEnabled  = true;
 
     EditorAction*       m_CurrentAction;
     NavigateAction      m_NavigateAction;

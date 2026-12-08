@@ -7,6 +7,7 @@
 #include "app_context.hpp"
 #include "geometry_graph/geometry_graph_window.hpp"
 #include "texture_graph/texture_graph_window.hpp"
+#include "tools/selection_tool.hpp"
 #include "windows/inventory_slot_payload.hpp"
 
 #include "erhe_graph/graph.hpp"
@@ -827,7 +828,7 @@ void Graph_editor_window_base::node_context_menu(ax::NodeEditor::EditorContext& 
         const bool has_nodes = !m_selected_nodes_scratch.empty();
         if (ImGui::MenuItem("Cut", "Ctrl+X", false, has_nodes)) {
             copy_nodes(m_selected_nodes_scratch);
-            remove_nodes(m_selected_nodes_scratch);
+            remove_items(m_selected_nodes_scratch, {});
             node_editor.ClearSelection(); // the selection held only the cut nodes
         }
         if (ImGui::MenuItem("Copy", "Ctrl+C", false, has_nodes)) {
@@ -841,7 +842,7 @@ void Graph_editor_window_base::node_context_menu(ax::NodeEditor::EditorContext& 
         }
         ImGui::Separator();
         if (ImGui::MenuItem("Delete", "Del", false, has_nodes)) {
-            remove_nodes(m_selected_nodes_scratch);
+            remove_items(m_selected_nodes_scratch, {});
             node_editor.ClearSelection();
         }
         node_context_menu_extra_items(m_context_menu_node_id);
@@ -882,7 +883,7 @@ void Graph_editor_window_base::handle_clipboard_shortcuts(ax::NodeEditor::Editor
                 } else {
                     copy_nodes(m_selected_nodes_scratch);
                     if (accept_cut) {
-                        remove_nodes(m_selected_nodes_scratch);
+                        remove_items(m_selected_nodes_scratch, {});
                         node_editor.ClearSelection();
                     }
                 }
@@ -906,6 +907,43 @@ void Graph_editor_window_base::apply_pending_canvas_selection(ax::NodeEditor::Ed
         node_editor.SelectNode(ax::NodeEditor::NodeId{node_id}, true);
     }
     m_pending_canvas_selection.clear();
+}
+
+Graph_editor_window_base::~Graph_editor_window_base() noexcept
+{
+    if (m_edit_focus_context != nullptr) {
+        m_edit_focus_context->selection->on_graph_editor_destroyed(*this);
+    }
+}
+
+void Graph_editor_window_base::update_edit_focus(App_context& context)
+{
+    m_edit_focus_context = &context;
+    // Edge-triggered, like the scene windows: focusing a scene window later takes the edit focus back.
+    const bool focused = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
+    if (focused && !m_was_focused) {
+        context.selection->set_edit_focus_graph_editor(*this);
+    }
+    m_was_focused = focused;
+}
+
+auto Graph_editor_window_base::delete_selected_items() -> bool
+{
+    ax::NodeEditor::EditorContext* const node_editor = get_node_editor();
+    if ((get_current_graph() == nullptr) || (node_editor == nullptr)) {
+        return false;
+    }
+    m_selected_nodes_scratch.clear();
+    collect_selected_nodes(m_selected_nodes_scratch);
+    complete_node_set(m_selected_nodes_scratch);
+    m_selected_links_scratch.clear();
+    collect_selected_links(m_selected_links_scratch);
+    if (m_selected_nodes_scratch.empty() && m_selected_links_scratch.empty()) {
+        return false;
+    }
+    remove_items(m_selected_nodes_scratch, m_selected_links_scratch);
+    node_editor->ClearSelection();
+    return true;
 }
 
 void Graph_editor_window_base::collect_selected_links(std::vector<erhe::graph::Link*>& out)

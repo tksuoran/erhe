@@ -17,6 +17,7 @@
 #include "input_state.hpp"
 #include "level/kit_layout.hpp"
 #include "level/kit_piece.hpp"
+#include "graph_editor/graph_editor_window_base.hpp"
 #include "graphics/icon_set.hpp"
 #include "operations/compound_operation.hpp"
 #include "operations/item_insert_remove_operation.hpp"
@@ -322,6 +323,11 @@ Selection_delete_command::Selection_delete_command(erhe::commands::Commands& com
 
 auto Selection_delete_command::try_call() -> bool
 {
+    // A graph editor holding the edit focus takes Delete for its own selection, never the scene's.
+    Graph_editor_window_base* const graph_editor = m_context.selection->get_edit_focus_graph_editor();
+    if (graph_editor != nullptr) {
+        return graph_editor->delete_selected_items();
+    }
     // With a live selection in a mesh component mode the Delete key belongs to
     // Geometry.Delete.Selected (Operations), which deletes the components.
     if ((m_context.mesh_component_selection != nullptr) && m_context.mesh_component_selection->has_live_mode_selection()) {
@@ -618,6 +624,33 @@ auto Selection::get_command_target_selection() -> const std::vector<std::shared_
 auto Selection::delete_selection() -> bool
 {
     return delete_items(get_command_target_selection());
+}
+
+auto Selection::delete_scene_selection(Scene_root& scene_root) -> bool
+{
+    return delete_items(get_hosted_selection(static_cast<erhe::Item_host*>(&scene_root)));
+}
+
+void Selection::set_edit_focus_scene()
+{
+    m_edit_focus_graph_editor = nullptr;
+}
+
+void Selection::set_edit_focus_graph_editor(Graph_editor_window_base& window)
+{
+    m_edit_focus_graph_editor = &window;
+}
+
+void Selection::on_graph_editor_destroyed(const Graph_editor_window_base& window)
+{
+    if (m_edit_focus_graph_editor == &window) {
+        m_edit_focus_graph_editor = nullptr;
+    }
+}
+
+auto Selection::get_edit_focus_graph_editor() const -> Graph_editor_window_base*
+{
+    return m_edit_focus_graph_editor;
 }
 
 auto Selection::delete_items(const std::vector<std::shared_ptr<erhe::Item_base>>& items) -> bool

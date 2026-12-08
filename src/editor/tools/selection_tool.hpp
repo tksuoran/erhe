@@ -34,6 +34,7 @@ namespace editor {
 class App_context;
 class App_message_bus;
 class App_scenes;
+class Graph_editor_window_base;
 class Icon_set;
 class Operation;
 class Scene_root;
@@ -284,6 +285,15 @@ public:
     // Runs after the closed scene left the open scenes and its views: the fallback's pick becomes active, announced.
     void on_scene_closed(const Scene_root& closed_scene_root);
 
+    // Edit focus: the editor Delete acts on - the active scene, or the graph editor window focused last
+    // (doc/editor/selection.md "Edit focus"). Changes when a scene window or a graph editor gains focus.
+    void set_edit_focus_scene       ();
+    void set_edit_focus_graph_editor(Graph_editor_window_base& window);
+    // Called by a graph editor window's destructor, so the edit focus never names a destroyed window.
+    void on_graph_editor_destroyed  (const Graph_editor_window_base& window);
+    // The graph editor holding the edit focus; null when the edit focus is the active scene.
+    [[nodiscard]] auto get_edit_focus_graph_editor() const -> Graph_editor_window_base*;
+
     template <typename T>
     [[nodiscard]] auto get_last_selected() const -> std::shared_ptr<T>;
 
@@ -322,6 +332,8 @@ public:
     auto on_viewport_select_xr       () -> bool;
 
     auto delete_selection   () -> bool;
+    // Queue a recursive delete of the selected items the given scene hosts (MCP delete_selected_scene_items).
+    auto delete_scene_selection(Scene_root& scene_root) -> bool;
     // Queue a recursive delete of the given items (the operation delete_selection
     // performs on the command target selection). Each item's subtree is deleted;
     // lock_edit items and their subtrees survive, except inside a prefab
@@ -370,6 +382,7 @@ private:
     std::unordered_map<erhe::Item_host*, std::vector<std::shared_ptr<erhe::Item_base>>> m_hosted_selection;
     std::vector<std::shared_ptr<erhe::Item_base>> m_command_target_selection; // get_command_target_selection() scratch
     std::weak_ptr<Scene_root>                     m_active_scene_root;
+    Graph_editor_window_base*                     m_edit_focus_graph_editor{nullptr};
     Range_selection                               m_range_selection;
     // The hovered content node: a mesh, or a light picked by its debug visualization.
     std::weak_ptr<erhe::scene::Node>              m_hover_node   {};

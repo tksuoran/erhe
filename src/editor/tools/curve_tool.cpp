@@ -256,6 +256,14 @@ auto Curve_tool_command::try_call() -> bool
     return m_tool.can_run(m_action) && m_tool.run(m_action);
 }
 
+auto Curve_tool_command::try_call_with_input(erhe::commands::Input_arguments&) -> bool
+{
+    if ((m_action == Curve_tool_action::remove_points) && !m_tool.is_scene_edit_focus()) {
+        return false;
+    }
+    return try_call();
+}
+
 Curve_tool::Curve_tool(
     erhe::commands::Commands& commands,
     App_context&              context,
@@ -949,6 +957,11 @@ auto Curve_tool::execute(const std::shared_ptr<Curve_set_operation>& operation) 
         return Operation_outcome::refused;
     }
     return m_context.operation_stack->execute_now(operation);
+}
+
+auto Curve_tool::is_scene_edit_focus() const -> bool
+{
+    return m_context.selection->get_edit_focus_graph_editor() == nullptr;
 }
 
 auto Curve_tool::can_run(const Curve_tool_action action) const -> bool

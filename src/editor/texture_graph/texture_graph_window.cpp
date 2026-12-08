@@ -109,6 +109,8 @@ Texture_graph_window::Texture_graph_window(
     // resulting size is adopted into the node's requested extent each frame
     // (apply_node_resize, after the canvas End()).
     m_node_editor->EnableNodeResize(true);
+    // Delete is routed by the edit focus (Selection.delete -> delete_selected_items()), not by hover.
+    m_node_editor->EnableDeleteKey(false);
 
     // Self-consistency check for the ported node descriptors: the editor has no
     // gtest target, so compose every MVP descriptor standalone once at startup
@@ -440,7 +442,7 @@ void Texture_graph_window::remove_node(const std::shared_ptr<Texture_graph_node>
     const std::vector<std::shared_ptr<Texture_graph_node>>& nodes = graph_texture->nodes();
     if (partner && (std::find(nodes.begin(), nodes.end(), partner) != nodes.end())) {
         // Either node of an iteration zone removes the zone, in one undo step.
-        remove_graph_nodes<Texture_graph_op_traits>(*this, m_app_context, graph_texture, {node, partner});
+        remove_graph_nodes<Texture_graph_op_traits>(*this, m_app_context, graph_texture, {node, partner}, {});
         return;
     }
     m_app_context.operation_stack->execute_now(
@@ -1049,7 +1051,7 @@ auto Texture_graph_window::ungroup_node(const std::size_t node_id, std::vector<s
     return {};
 }
 
-void Texture_graph_window::remove_nodes(const std::vector<std::shared_ptr<Graph_editor_node>>& nodes)
+void Texture_graph_window::remove_items(const std::vector<std::shared_ptr<Graph_editor_node>>& nodes, const std::span<erhe::graph::Link* const> links)
 {
     const std::shared_ptr<Graph_texture> graph_texture = get_current_graph_texture();
     if (!graph_texture) {
@@ -1057,7 +1059,7 @@ void Texture_graph_window::remove_nodes(const std::vector<std::shared_ptr<Graph_
     }
     std::vector<std::shared_ptr<Graph_editor_node>> zone_complete_nodes = nodes;
     complete_node_set(zone_complete_nodes);
-    remove_graph_nodes<Texture_graph_op_traits>(*this, m_app_context, graph_texture, zone_complete_nodes);
+    remove_graph_nodes<Texture_graph_op_traits>(*this, m_app_context, graph_texture, zone_complete_nodes, links);
 }
 
 void Texture_graph_window::complete_node_set(std::vector<std::shared_ptr<Graph_editor_node>>& nodes)
@@ -1502,6 +1504,8 @@ void Texture_graph_window::set_node_editor_zoom(const float zoom)
 
 void Texture_graph_window::imgui()
 {
+    update_edit_focus(m_app_context);
+
     // One-shot focus request (set by set_node_editor_zoom): bring this window
     // to the front of its dock tab so headless zoom captures show the graph.
     if (m_focus_requested) {

@@ -217,7 +217,7 @@ private:
     // the small pre-evaluation sizes overlaps.
     [[nodiscard]] auto is_layout_input_settled() -> bool override;
     auto paste_nodes(const nlohmann::json& clipboard, const ImVec2& position) -> std::vector<std::size_t> override;
-    void remove_nodes(const std::vector<std::shared_ptr<Graph_editor_node>>& nodes) override;
+    void remove_items(const std::vector<std::shared_ptr<Graph_editor_node>>& nodes, std::span<erhe::graph::Link* const> links) override;
     // Issue #252: the target-item selector row drawn at the top of the
     // window. Drag-drop a Graph_mesh asset onto it, pick from the popup, or
     // clear it. Bound to m_target.

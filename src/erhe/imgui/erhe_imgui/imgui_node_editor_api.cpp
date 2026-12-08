@@ -385,6 +385,11 @@ bool EditorContext::IsNodeResizeEnabled() const
     return m_impl->IsNodeResizeEnabled();
 }
 
+void EditorContext::EnableDeleteKey(bool enable)
+{
+    m_impl->EnableDeleteKey(enable);
+}
+
 bool EditorContext::GetNodeResize(NodeId& nodeId, ImVec2& position, ImVec2& size)
 {
     return m_impl->GetNodeResize(nodeId, position, size);

@@ -219,6 +219,7 @@ Rendergraph_window::Rendergraph_window(erhe::imgui::Imgui_renderer& imgui_render
     style.PinArrowSize  = 14.0f;
     style.PinArrowWidth = 14.0f;
     m_node_editor->EnableNodeResize(true);
+    m_node_editor->EnableDeleteKey(false);
 }
 
 Rendergraph_window::~Rendergraph_window() noexcept
@@ -305,7 +306,7 @@ auto Rendergraph_window::paste_nodes(const nlohmann::json&, const ImVec2&) -> st
     return {};
 }
 
-void Rendergraph_window::remove_nodes(const std::vector<std::shared_ptr<Graph_editor_node>>&)
+void Rendergraph_window::remove_items(const std::vector<std::shared_ptr<Graph_editor_node>>&, std::span<erhe::graph::Link* const>)
 {
     // The rendergraph is owned by the renderer, not editable from here.
 }
@@ -382,6 +383,8 @@ void Rendergraph_window::sync_proxy_nodes(erhe::rendergraph::Rendergraph& render
 
 void Rendergraph_window::imgui()
 {
+    update_edit_focus(m_context);
+
     erhe::rendergraph::Rendergraph& rendergraph = *m_context.rendergraph;
 
     sync_proxy_nodes(rendergraph);

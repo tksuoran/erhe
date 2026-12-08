@@ -271,7 +271,7 @@ private:
     void write_clipboard_extras(nlohmann::json& root, const std::vector<std::shared_ptr<Graph_editor_node>>& nodes) override;
     [[nodiscard]] auto get_current_graph() -> erhe::graph::Graph* override;
     auto paste_nodes(const nlohmann::json& clipboard, const ImVec2& position) -> std::vector<std::size_t> override;
-    void remove_nodes(const std::vector<std::shared_ptr<Graph_editor_node>>& nodes) override;
+    void remove_items(const std::vector<std::shared_ptr<Graph_editor_node>>& nodes, std::span<erhe::graph::Link* const> links) override;
     // Adds the other node of each iteration zone that has one node in nodes.
     void complete_node_set(std::vector<std::shared_ptr<Graph_editor_node>>& nodes) override;
     // Appends a paired iterate_begin and iterate_end, not yet in a graph.

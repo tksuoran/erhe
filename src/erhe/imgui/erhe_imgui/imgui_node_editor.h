@@ -365,6 +365,8 @@ public:
     // (canvas units); apply those to the node's own layout each frame.
     void EnableNodeResize(bool enable);
     bool IsNodeResizeEnabled() const;
+    // Delete key deletes the selection (default on); an application that routes Delete itself turns it off.
+    void EnableDeleteKey(bool enable);
     bool GetNodeResize(NodeId& nodeId, ImVec2& position, ImVec2& size);
     void CenterNodeOnScreen(NodeId nodeId);
     void SetNodeZPosition(NodeId nodeId, float z); // Sets node z position, nodes with higher value are drawn over nodes with lower value

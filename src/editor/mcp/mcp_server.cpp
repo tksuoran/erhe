@@ -933,6 +933,8 @@ auto Mcp_server::get_dispatch_table() -> std::span<const Mcp_server::Tool_dispat
         { "set_active_item",                &Mcp_server::action_set_active_item                },
         { "attach_selection_to_active",     &Mcp_server::action_attach_selection_to_active    },
         { "delete_nodes",                   &Mcp_server::action_delete_nodes                  },
+        { "delete_selected_scene_items",    &Mcp_server::action_delete_selected_scene_items   },
+        { "delete_selected_graph_items",    &Mcp_server::action_delete_selected_graph_items   },
         { "set_item_flags",                 &Mcp_server::action_set_item_flags                },
         { "lightmap_bake_gbuffer",          &Mcp_server::action_lightmap_bake_gbuffer         },
         { "lightmap_bake_direct",           &Mcp_server::action_lightmap_bake_direct          },

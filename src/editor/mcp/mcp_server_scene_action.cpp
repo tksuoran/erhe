@@ -851,6 +851,31 @@ auto Mcp_server::action_delete_nodes(const json& args) -> std::string
     }).dump();
 }
 
+// The Delete key of a viewport or hierarchy window, with the scene named instead of focused.
+auto Mcp_server::action_delete_selected_scene_items(const json& args) -> std::string
+{
+    const std::string scene_name = args.value("scene_name", "");
+    if (scene_name.empty()) {
+        return make_error_content("delete_selected_scene_items needs scene_name");
+    }
+    Scene_root* const sr = find_scene(scene_name);
+    if (sr == nullptr) {
+        return make_error_content("Scene not found: " + scene_name);
+    }
+    json selected = json::array();
+    for (const std::shared_ptr<erhe::Item_base>& item : m_context.selection->get_hosted_selection(static_cast<erhe::Item_host*>(sr))) {
+        selected.push_back({
+            {"id",   item->get_id()},
+            {"name", item->get_name()}
+        });
+    }
+    const bool queued = m_context.selection->delete_scene_selection(*sr);
+    return make_json_content({
+        {"queued",   queued},
+        {"selected", selected}
+    }).dump();
+}
+
 auto Mcp_server::action_set_item_flags(const json& args) -> std::string
 {
     const std::string scene_name = args.value("scene_name", "");

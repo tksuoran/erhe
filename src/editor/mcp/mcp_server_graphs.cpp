@@ -2688,6 +2688,66 @@ auto Mcp_server::action_texture_graph_select_nodes(const json& args) -> std::str
     return make_json_content(result).dump();
 }
 
+// The Delete key of a graph editor, with the graph named instead of focused: every window showing the graph
+// deletes its own canvas selection.
+auto Mcp_server::action_delete_selected_graph_items(const json& args) -> std::string
+{
+    const std::string graph_mesh_name    = args.value("graph_mesh", "");
+    const std::string graph_texture_name = args.value("graph_texture", "");
+    const std::string scene_name         = args.value("scene_name", "");
+    if (graph_mesh_name.empty() == graph_texture_name.empty()) {
+        return make_error_content("delete_selected_graph_items needs exactly one of graph_mesh / graph_texture");
+    }
+    erhe::graph::Graph*                    graph = nullptr;
+    std::vector<Graph_editor_window_base*> windows;
+    if (!graph_mesh_name.empty()) {
+        const std::shared_ptr<Graph_mesh> graph_mesh = find_content_library_asset<Graph_mesh>(m_context, scene_name, graph_mesh_name);
+        if (!graph_mesh) {
+            return make_error_content("Graph mesh not found: " + graph_mesh_name);
+        }
+        graph = &graph_mesh->graph();
+        windows.push_back(m_context.geometry_graph_window);
+        if (m_context.editor_windows != nullptr) {
+            for (const std::shared_ptr<Geometry_graph_window>& window : m_context.editor_windows->get_extra_geometry_graph_windows()) {
+                windows.push_back(window.get());
+            }
+        }
+    } else {
+        const std::shared_ptr<Graph_texture> graph_texture = find_content_library_asset<Graph_texture>(m_context, scene_name, graph_texture_name);
+        if (!graph_texture) {
+            return make_error_content("Graph texture not found: " + graph_texture_name);
+        }
+        graph = &graph_texture->graph();
+        windows.push_back(m_context.texture_graph_window);
+        if (m_context.editor_windows != nullptr) {
+            for (const std::shared_ptr<Texture_graph_window>& window : m_context.editor_windows->get_extra_texture_graph_windows()) {
+                windows.push_back(window.get());
+            }
+        }
+    }
+    const std::size_t node_count_before = graph->get_nodes().size();
+    const std::size_t link_count_before = graph->get_links().size();
+    std::size_t showing_window_count = 0;
+    bool        deleted              = false;
+    for (Graph_editor_window_base* window : windows) {
+        if ((window == nullptr) || (window->get_current_graph() != graph)) {
+            continue;
+        }
+        ++showing_window_count;
+        if (window->delete_selected_items()) {
+            deleted = true;
+        }
+    }
+    if (showing_window_count == 0) {
+        return make_error_content("No graph editor window shows this graph; target one first (set_geometry_graph_target / set_texture_graph_target)");
+    }
+    json result;
+    result["deleted"]       = deleted;
+    result["nodes_removed"] = node_count_before - graph->get_nodes().size();
+    result["links_removed"] = link_count_before - graph->get_links().size();
+    return make_json_content(result).dump();
+}
+
 auto Mcp_server::action_texture_graph_clipboard(const json& args) -> std::string
 {
     Texture_graph_window* window = m_context.texture_graph_window;

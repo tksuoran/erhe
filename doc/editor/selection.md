@@ -102,6 +102,38 @@ is the UI half: a window showing the active scene draws its title bar and its
 dock tab tinted toward the accent color, so which scene a command will hit is
 visible in either layout.
 
+## Edit focus
+
+Delete acts on the editor the user worked in last: the scenes, or one graph
+editor window (`Graph_editor_window_base`: the geometry graph, texture graph
+and render graph windows). `Selection` holds it as
+`get_edit_focus_graph_editor()`, null while the scenes have it:
+
+- focusing a viewport window or an item tree window (scene hierarchy, content
+  library) gives it to the scenes (`set_edit_focus_scene()`);
+- focusing a graph editor window gives it to that window
+  (`Graph_editor_window_base::update_edit_focus()`, called at the top of the
+  window's `imgui()`);
+- like the active scene it changes on focus gain only, so a click in another
+  window (Properties, the menu bar) keeps it; a destroyed graph editor window
+  clears it (`on_graph_editor_destroyed()`).
+
+The Delete key and Edit > Delete run `Selection.delete`, which routes by the
+edit focus:
+
+- a graph editor: `delete_selected_items()` deletes the nodes and links
+  selected on that window's canvas, in the graph it shows, as one undo step;
+  the scene selection is left alone;
+- the scenes: `delete_selection()` deletes the command target selection of
+  the active scene (the scene of the focused viewport or hierarchy window);
+  graph canvas selections are left alone.
+
+The other Delete key bindings - `Geometry.Delete.Selected` (mesh components)
+and `Curve.remove_points` (curve points) - take the key only while the scenes
+have the edit focus; their menu items run regardless. The graph editors turn
+off the node editor's own Delete key (`EnableDeleteKey(false)`), which
+needed the pointer over the canvas, so one key press deletes once.
+
 ## Transform gizmo
 
 The gizmo binds to the active scene rather than to a view. Its
@@ -129,11 +161,16 @@ MCP mirrors the user experience exactly: `get_active_scene` / `set_active_scene`
 are explicit tools, `select_items` follows the same activation and scoped-clear
 rules as a UI selection, `get_selection` reports each item's scene and the
 active scene, and the command-like tools (`transform_selection`, the mesh
-operations, the delete-style actions) target the active scene. There is no
-MCP-only per-call scene override: a script that wants another scene calls
-`set_active_scene` first, just as a user would click that scene's window.
-Headless verification therefore exercises the same code paths as an interactive
-user.
+operations) target the active scene. A script that wants another scene calls
+`set_active_scene` first, just as a user would click that scene's window, so
+headless verification exercises the same code paths as an interactive user.
+
+The Delete key has two MCP counterparts that name their target instead of
+reading the edit focus: `delete_selected_scene_items` (`scene_name`, required)
+deletes the selected items that scene hosts (`delete_scene_selection()`), and
+`delete_selected_graph_items` (`graph_mesh` or `graph_texture`, optional
+`scene_name`) runs `delete_selected_items()` on every graph editor window
+showing that graph.
 
 ## Headset selection
 

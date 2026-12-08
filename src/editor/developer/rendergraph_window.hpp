@@ -54,7 +54,7 @@ protected:
     [[nodiscard]] auto clipboard_kind() const -> const char* override;
     [[nodiscard]] auto get_current_graph() -> erhe::graph::Graph* override;
     auto paste_nodes(const nlohmann::json& clipboard, const ImVec2& position) -> std::vector<std::size_t> override;
-    void remove_nodes(const std::vector<std::shared_ptr<Graph_editor_node>>& nodes) override;
+    void remove_items(const std::vector<std::shared_ptr<Graph_editor_node>>& nodes, std::span<erhe::graph::Link* const> links) override;
     void build_palette() override;
     void add_node_from_palette(const std::string& type_name, const ImVec2* spawn_position) override;
 

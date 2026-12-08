@@ -100,6 +100,8 @@ Geometry_graph_window::Geometry_graph_window(
     // resulting size is adopted into the node's requested extent each frame
     // (apply_node_resize, after the canvas End()).
     m_node_editor->EnableNodeResize(true);
+    // Delete is routed by the edit focus (Selection.delete -> delete_selected_items()), not by hover.
+    m_node_editor->EnableDeleteKey(false);
 }
 
 Geometry_graph_window::~Geometry_graph_window() noexcept
@@ -495,13 +497,13 @@ auto Geometry_graph_window::paste_nodes(const nlohmann::json& clipboard, const I
     return paste_graph_nodes<Geometry_graph_op_traits>(*this, m_app_context, graph_mesh, clipboard, position, &make_geometry_graph_node);
 }
 
-void Geometry_graph_window::remove_nodes(const std::vector<std::shared_ptr<Graph_editor_node>>& nodes)
+void Geometry_graph_window::remove_items(const std::vector<std::shared_ptr<Graph_editor_node>>& nodes, const std::span<erhe::graph::Link* const> links)
 {
     const std::shared_ptr<Graph_mesh> graph_mesh = get_current_graph_mesh();
     if (!graph_mesh) {
         return; // empty state - no asset selected
     }
-    remove_graph_nodes<Geometry_graph_op_traits>(*this, m_app_context, graph_mesh, nodes);
+    remove_graph_nodes<Geometry_graph_op_traits>(*this, m_app_context, graph_mesh, nodes, links);
 }
 
 void Geometry_graph_window::build_palette()
@@ -1282,6 +1284,8 @@ void Geometry_graph_window::controls_imgui()
 
 void Geometry_graph_window::imgui()
 {
+    update_edit_focus(m_app_context);
+
     // One-shot focus request (set by set_node_editor_zoom): bring this window
     // to the front of its dock tab so headless zoom captures show the graph.
     if (m_focus_requested) {

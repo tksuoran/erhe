@@ -766,6 +766,30 @@ void Operations::async_for_selected_nodes_with_mesh(std::function<void(Mesh_oper
     async_for_nodes_with_mesh(m_context, items, op);
 }
 
+Delete_selected_components_command::Delete_selected_components_command(
+    erhe::commands::Commands& commands,
+    App_context&              context,
+    Operations&               operations
+)
+    : Command     {commands, "Geometry.Delete.Selected"}
+    , m_context   {context}
+    , m_operations{operations}
+{
+}
+
+auto Delete_selected_components_command::try_call() -> bool
+{
+    return m_operations.delete_selected_components();
+}
+
+auto Delete_selected_components_command::try_call_with_input(erhe::commands::Input_arguments&) -> bool
+{
+    if (m_context.selection->get_edit_focus_graph_editor() != nullptr) {
+        return false;
+    }
+    return try_call();
+}
+
 Operations::Operations(
     const Scene_config&          scene_config,
     erhe::commands::Commands&    commands,
@@ -817,7 +841,7 @@ Operations::Operations(
     , m_delete_faces_command               {commands, "Geometry.Delete.Faces",             [this]() -> bool { return delete_components(erhe::geometry::Delete_context::faces); } }
     , m_delete_only_edges_and_faces_command{commands, "Geometry.Delete.OnlyEdgesAndFaces", [this]() -> bool { return delete_components(erhe::geometry::Delete_context::only_edges_and_faces); } }
     , m_delete_only_faces_command          {commands, "Geometry.Delete.OnlyFaces",         [this]() -> bool { return delete_components(erhe::geometry::Delete_context::only_faces); } }
-    , m_delete_selected_command            {commands, "Geometry.Delete.Selected",          [this]() -> bool { return delete_selected_components(); } }
+    , m_delete_selected_command            {commands, app_context, *this}
     , m_dissolve_faces_command             {commands, "Geometry.Dissolve.Faces",           [this]() -> bool { return dissolve_faces   (m_dissolve_faces_options); } }
     , m_dissolve_edges_command             {commands, "Geometry.Dissolve.Edges",           [this]() -> bool { return dissolve_edges   (m_dissolve_edges_options); } }
     , m_dissolve_vertices_command          {commands, "Geometry.Dissolve.Vertices",        [this]() -> bool { return dissolve_vertices(m_dissolve_vertices_options); } }

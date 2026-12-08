@@ -113,6 +113,22 @@ enum class Operation_reference
     active_is_target
 };
 
+class Operations;
+
+// Geometry.Delete.Selected: the Delete key reaches it only while the edit focus is the scene, the menu always
+// (doc/editor/selection.md "Edit focus").
+class Delete_selected_components_command : public erhe::commands::Command
+{
+public:
+    Delete_selected_components_command(erhe::commands::Commands& commands, App_context& context, Operations& operations);
+    auto try_call           () -> bool override;
+    auto try_call_with_input(erhe::commands::Input_arguments& input) -> bool override;
+
+private:
+    App_context& m_context;
+    Operations&  m_operations;
+};
+
 class Operations : public erhe::imgui::Imgui_window
 {
 public:
@@ -499,7 +515,7 @@ private:
     erhe::commands::Lambda_command m_delete_faces_command;
     erhe::commands::Lambda_command m_delete_only_edges_and_faces_command;
     erhe::commands::Lambda_command m_delete_only_faces_command;
-    erhe::commands::Lambda_command m_delete_selected_command;
+    Delete_selected_components_command m_delete_selected_command;
     erhe::commands::Lambda_command m_dissolve_faces_command;
     erhe::commands::Lambda_command m_dissolve_edges_command;
     erhe::commands::Lambda_command m_dissolve_vertices_command;

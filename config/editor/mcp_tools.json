@@ -1316,6 +1316,43 @@
     "name": "delete_nodes"
   },
   {
+    "description": "Delete the nodes and links selected on the canvas of the graph editor windows that show one explicit graph - what the Delete key does in that graph editor. Name the graph with exactly one of graph_mesh (a geometry graph) or graph_texture (a texture graph). One undo step per window; the scene selection is left alone. Select first with geometry_graph_select_nodes / texture_graph_select_nodes.",
+    "inputSchema": {
+      "properties": {
+        "graph_mesh": {
+          "description": "Name of the Graph Mesh asset whose geometry graph is edited",
+          "type": "string"
+        },
+        "graph_texture": {
+          "description": "Name of the Graph Texture asset whose texture graph is edited",
+          "type": "string"
+        },
+        "scene_name": {
+          "description": "Scene whose content library holds the asset (default: all scenes)",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "name": "delete_selected_graph_items"
+  },
+  {
+    "description": "Delete the selected items of one explicit scene - what the Delete key does in that scene's viewport or hierarchy window. Each selected item's subtree is deleted through the recursive-delete path of Edit > Delete (one undo step); lock_edit items survive. Selected items of other scenes and graph editor canvas selections are left alone. Queued; settle before reading the result.",
+    "inputSchema": {
+      "properties": {
+        "scene_name": {
+          "description": "Name of the scene whose selected items are deleted",
+          "type": "string"
+        }
+      },
+      "required": [
+        "scene_name"
+      ],
+      "type": "object"
+    },
+    "name": "delete_selected_scene_items"
+  },
+  {
     "description": "Get the active scene: the scene that commands targeting scene-hosted items act on (the transform gizmo, mesh operations, delete/cut/duplicate). Follows selection changes and window focus; null when no scene is active.",
     "inputSchema": {
       "properties": {},

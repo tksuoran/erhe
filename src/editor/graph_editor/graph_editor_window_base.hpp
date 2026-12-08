@@ -8,6 +8,7 @@
 
 #include <cstddef>
 #include <memory>
+#include <span>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -36,6 +37,15 @@ class Graph_editor_window_base : public erhe::imgui::Imgui_window
 {
 public:
     using erhe::imgui::Imgui_window::Imgui_window;
+    ~Graph_editor_window_base() noexcept override;
+
+    // Deletes the nodes and links selected on this window's canvas as one undo step: the Delete key and
+    // Edit > Delete while this window holds the edit focus (doc/editor/selection.md "Edit focus"), and MCP
+    // delete_selected_graph_items. False when nothing was selected.
+    auto delete_selected_items() -> bool;
+
+    // The graph the canvas shows, or nullptr in the empty state.
+    [[nodiscard]] virtual auto get_current_graph() -> erhe::graph::Graph* = 0;
 
     // Draws the node palette (search box + categories). The companion
     // Graph_editor_palette_window forwards here so the palette and the canvas
@@ -261,13 +271,14 @@ protected:
     [[nodiscard]] virtual auto clipboard_kind() const -> const char* = 0;
     // Adds what the copied nodes need beside their types and parameters; the base adds nothing.
     virtual void write_clipboard_extras(nlohmann::json& root, const std::vector<std::shared_ptr<Graph_editor_node>>& nodes);
-    // The currently edited graph, or nullptr in the empty state.
-    [[nodiscard]] virtual auto get_current_graph() -> erhe::graph::Graph* = 0;
     // Rebuilds clipboard-format JSON as one undo step (paste_graph_nodes with
     // the concrete factory / operation types); returns the new node ids.
     virtual auto paste_nodes(const nlohmann::json& clipboard, const ImVec2& position) -> std::vector<std::size_t> = 0;
-    // Removes the nodes as one undo step (remove_graph_nodes).
-    virtual void remove_nodes(const std::vector<std::shared_ptr<Graph_editor_node>>& nodes) = 0;
+    // Removes the nodes and the links as one undo step (remove_graph_nodes).
+    virtual void remove_items(const std::vector<std::shared_ptr<Graph_editor_node>>& nodes, std::span<erhe::graph::Link* const> links) = 0;
+
+    // Makes this window the edit focus when it gains focus; call inside the window, at the top of imgui().
+    void update_edit_focus(App_context& context);
     // Adds the nodes an edit of nodes must take along (an iteration zone's other node); the base adds none.
     virtual void complete_node_set(std::vector<std::shared_ptr<Graph_editor_node>>& nodes);
 
@@ -345,6 +356,9 @@ private:
     // (cleared at point of use, capacity kept).
     std::vector<std::shared_ptr<Graph_editor_node>> m_selected_nodes_scratch;
     std::size_t                                     m_context_menu_node_id{0}; // the node the open node context menu was opened on
+    std::vector<erhe::graph::Link*>                 m_selected_links_scratch;
+    App_context*                                    m_edit_focus_context{nullptr}; // set by update_edit_focus(), told of the destruction
+    bool                                            m_was_focused{false};
 };
 
 } // namespace editor

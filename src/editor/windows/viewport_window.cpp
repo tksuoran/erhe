@@ -616,6 +616,9 @@ void Viewport_window::imgui()
         // so this window must already report itself focused or the handler
         // would redundantly focus another window showing the same scene.
         m_was_focused = focused;
+        if (focus_gained && (m_app_context.selection != nullptr)) {
+            m_app_context.selection->set_edit_focus_scene();
+        }
         if (focus_gained) {
             const std::shared_ptr<Viewport_scene_view> viewport_scene_view = m_viewport_scene_view.lock();
             const std::shared_ptr<Scene_root> scene_root = viewport_scene_view ? viewport_scene_view->get_scene_root() : std::shared_ptr<Scene_root>{};
