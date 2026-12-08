@@ -8,7 +8,7 @@
 		{ "from": "fbm3", "from_port": 0, "to": "Material", "to_port": 2 },
 		{ "from": "bricks", "from_port": 1, "to": "Material", "to_port": 3 },
 		{ "from": "bricks", "from_port": 0, "to": "normal_map", "to_port": 0 },
-		{ "from": "bricks", "from_port": 2, "to": "Material", "to_port": 5 },
+		{ "from": "bricks", "from_port": 5, "to": "Material", "to_port": 5 },
 		{ "from": "normal_map", "from_port": 0, "to": "Material", "to_port": 4 },
 		{ "from": "perlin", "from_port": 0, "to": "Material", "to_port": 8 },
 	],

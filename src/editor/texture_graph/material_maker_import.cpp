@@ -3138,7 +3138,7 @@ private:
         // An old output erhe has as a chain: the newer node's slot feeds an inserted node (D8).
         if (row != nullptr) {
             for (const Material_maker_output_map& output : row->outputs) {
-                if (output.inserted_type.empty()) {
+                if (output.inserted_type.empty() || !is_output_read(node.name, output.from)) {
                     continue;
                 }
                 const Node_descriptor* inserted = get_texture_node_descriptor(output.inserted_type);
@@ -3154,6 +3154,10 @@ private:
                 if (inserted->uses_seed()) {
                     out.parameters["seed"] = material_maker_own_seed(json);
                 }
+                for (const Material_maker_added_value& value : output.inserted_values) {
+                    const std::string key{value.parameter};
+                    convert_erhe_parameter(inserted_type, key, key, nlohmann::json(value.value), notes, out.parameters);
+                }
                 m_pending.push_back(Pending_link{
                     .source_node = node.erhe_index, .source_slot = static_cast<std::size_t>(output.slot),
                     .sink_node = index, .sink_slot = static_cast<std::size_t>(output.inserted_input),
@@ -3162,6 +3166,14 @@ private:
                 node.inserted.push_back(Inserted_port{.from = output.from, .node = index, .slot = static_cast<std::size_t>(output.inserted_output)});
             }
         }
+    }
+
+    // Runs in read_nodes(), before read_connections() takes m_flat.connections.
+    [[nodiscard]] auto is_output_read(const std::string& name, const int port) const -> bool
+    {
+        return std::any_of(m_flat.connections.begin(), m_flat.connections.end(), [&](const Material_maker_connection& connection) {
+            return (connection.from == name) && (connection.from_port == port);
+        });
     }
 
     // --- Parameter formulas (doc/plans/material_maker_import_groups.md G9) ---

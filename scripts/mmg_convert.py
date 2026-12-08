@@ -1106,13 +1106,14 @@ BESPOKE_TYPES = ("output", "material_output", "buffer", "image", "group", "group
 
 class Inserted_output:
     """An old output that erhe has as a chain: the newer node's slot, then an inserted node of erhe_type
-    (its input and output slots), whose output stands for the old output."""
+    (its input and output slots), whose output stands for the old output. values: the inserted node's parameter -> value."""
 
-    def __init__(self, slot, erhe_type, input_slot=0, output_slot=0):
+    def __init__(self, slot, erhe_type, input_slot=0, output_slot=0, values=None):
         self.slot        = slot
         self.erhe_type   = erhe_type
         self.input_slot  = input_slot
         self.output_slot = output_slot
+        self.values      = values or {}
 
 
 class Inner_map:
@@ -1157,11 +1158,15 @@ INNER_TYPES = {
                          reason="the old random color output is fill_to_random_color3 of the fill output, another hash"),
     # transform.mmg: bool repeat; transform2.mmg: enum mode Clamp, Repeat, Extend. The code is the same (fract or clamp).
     "transform": Inner_map("transform", parameters={"repeat": "mode"}, values={"repeat": {False: 0, True: 1}}),
-    # bricks.mmg outputs: x, random color, y, z, brick uv, corner uv, f. bricks3.mmg: x, brick fill, corner fill.
+    # bricks.mmg outputs: x, random color, y, z, brick uv, corner uv, direction. bricks3.mmg: x, brick fill, corner fill.
     # bricks3 inserts Flemish Bond (rb3) at pattern index 2, and scales mortar, bevel and round by 1/rows.
-    "bricks": Inner_map("bricks", outputs={0: 0, 1: Inserted_output(1, "fill_to_random_color3")},
+    # y, z are the brick center, which fill_to_position2 wraps into [0, 1); oldbrick_uv is fill_to_uv_square.
+    "bricks": Inner_map("bricks", outputs={0: 0, 1: Inserted_output(1, "fill_to_random_color3"),
+                                           2: Inserted_output(1, "fill_to_position2", values={"axis": 0}),
+                                           3: Inserted_output(1, "fill_to_position2", values={"axis": 1}),
+                                           4: Inserted_output(1, "fill_to_uv2", values={"mode": 1})},
                         values={"pattern": {0: 0, 1: 1, 2: 3, 3: 4, 4: 5}}, fidelity="approximate",
-                        reason="mortar, bevel and round scale by 1/rows, not the brick's smaller side; the random color is fill_to_random_color3 of the brick fill; the y, z, brick uv, corner uv and f outputs are not reached"),
+                        reason="mortar, bevel and round scale by 1/rows, not the brick's smaller side; the random color and the brick uv's random value are other hashes; the y and z of a brick across the edge wrap; the corner uv and direction outputs are not reached"),
     # normal_map.mmg: param0 size, param1 strength, param2 format, param4 buffer; normal_map2.mmg (the library group
     # normal_map): param2 is the algorithm, whose Sobel (0) is the old Default format.
     "normal_map": Inner_map("normal_map", parameters={"param0": "size", "param1": "strength", "param2": None, "param4": "buffer"},
@@ -1373,7 +1378,12 @@ def emit_type_map():
             items = []
             for port, target in sorted(inner.outputs.items()):
                 if isinstance(target, Inserted_output):
-                    items.append(f'{{ .from = {port}, .slot = {target.slot}, .inserted_type = "{target.erhe_type}", .inserted_input = {target.input_slot}, .inserted_output = {target.output_slot} }}')
+                    values = ""
+                    if target.values:
+                        values_array = array(f"{prefix}_output_{port}_values", "Material_maker_added_value",
+                                             [f'{{ .parameter = "{k}", .value = {cpp_number(v)} }}' for k, v in sorted(target.values.items())])
+                        values = f", .inserted_values = {values_array}"
+                    items.append(f'{{ .from = {port}, .slot = {target.slot}, .inserted_type = "{target.erhe_type}", .inserted_input = {target.input_slot}, .inserted_output = {target.output_slot}{values} }}')
                 else:
                     items.append(f"{{ .from = {port}, .slot = {target} }}")
             if items:
@@ -1965,6 +1975,9 @@ class Group_converter:
                 chain_parameters = {}
                 chain_model = self.model_of(self.erhe.source_mmg.get(slot.erhe_type) or slot.erhe_type)
                 self.write_seed(node, chain_model, chain_parameters)
+                chain_records = {r["name"]: r for r in parameter_records(chain_model, Findings())} if chain_model else {}
+                for key, value in slot.values.items():
+                    chain_parameters[key] = convert_value(chain_records.get(key), value, self.findings, f"{self.name} node {name} inserted '{key}'")
                 self.add_node(slot.erhe_type, chain_parameters, node, offset=1)
                 self.links.append({"source_node": index, "source_slot": slot.slot, "sink_node": chain, "sink_slot": slot.input_slot})
                 self.out_map[(name, port)] = (chain, slot.output_slot)

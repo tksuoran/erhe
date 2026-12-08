@@ -25,9 +25,24 @@ constexpr Material_maker_parameter_rename k_blend_parameters[] = {
     { .from = "blend_type", .to = "blend_type1" },
 };
 
+constexpr Material_maker_added_value k_bricks_output_2_values[] = {
+    { .parameter = "axis", .value = 0.0 },
+};
+
+constexpr Material_maker_added_value k_bricks_output_3_values[] = {
+    { .parameter = "axis", .value = 1.0 },
+};
+
+constexpr Material_maker_added_value k_bricks_output_4_values[] = {
+    { .parameter = "mode", .value = 1.0 },
+};
+
 constexpr Material_maker_output_map k_bricks_outputs[] = {
     { .from = 0, .slot = 0 },
     { .from = 1, .slot = 1, .inserted_type = "fill_to_random_color3", .inserted_input = 0, .inserted_output = 0 },
+    { .from = 2, .slot = 1, .inserted_type = "fill_to_position2", .inserted_input = 0, .inserted_output = 0, .inserted_values = k_bricks_output_2_values },
+    { .from = 3, .slot = 1, .inserted_type = "fill_to_position2", .inserted_input = 0, .inserted_output = 0, .inserted_values = k_bricks_output_3_values },
+    { .from = 4, .slot = 1, .inserted_type = "fill_to_uv2", .inserted_input = 0, .inserted_output = 0, .inserted_values = k_bricks_output_4_values },
 };
 
 constexpr Material_maker_value_entry k_bricks_pattern_values[] = {
@@ -549,7 +564,7 @@ constexpr Material_maker_type_row k_rows[] = {
         .outputs = k_bricks_outputs,
         .values = k_bricks_values,
         .fidelity = Material_maker_fidelity::approximate,
-        .reason = "mortar, bevel and round scale by 1/rows, not the brick's smaller side; the random color is fill_to_random_color3 of the brick fill; the y, z, brick uv, corner uv and f outputs are not reached",
+        .reason = "mortar, bevel and round scale by 1/rows, not the brick's smaller side; the random color and the brick uv's random value are other hashes; the y and z of a brick across the edge wrap; the corner uv and direction outputs are not reached",
     },
     {
         .mm_type = "bricks2",

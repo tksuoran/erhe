@@ -55,6 +55,7 @@ add_executable(${_target}
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/descriptors/texture_nodes_groups_iterate.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/descriptors/texture_nodes_shapes_3d.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/descriptors/texture_nodes_workflow.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/descriptors/texture_nodes_values.cpp
 )
 
 # "texture_graph/nodes/..." is reached relative to the editor source root.

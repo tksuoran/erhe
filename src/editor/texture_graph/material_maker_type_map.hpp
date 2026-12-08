@@ -34,19 +34,6 @@ public:
     int to  {0};
 };
 
-// Old output index -> erhe output slot, optionally through an inserted node:
-// the slot feeds inserted_input of a node of inserted_type, whose output
-// inserted_output stands for the old output.
-class Material_maker_output_map
-{
-public:
-    int              from           {0};
-    int              slot           {0};
-    std::string_view inserted_type  {};
-    int              inserted_input {0};
-    int              inserted_output{0};
-};
-
 // Old parameter name -> erhe name. An empty `to` drops the parameter. Several entries with the
 // same `from` feed the one old value to each `to` (weave: width to width_x and width_y).
 class Material_maker_parameter_rename
@@ -94,6 +81,20 @@ class Material_maker_added_value
 public:
     std::string_view parameter{};
     double           value    {0.0};
+};
+
+// Old output index -> erhe output slot, optionally through an inserted node:
+// the slot feeds inserted_input of a node of inserted_type, whose output
+// inserted_output stands for the old output.
+class Material_maker_output_map
+{
+public:
+    int                                         from           {0};
+    int                                         slot           {0};
+    std::string_view                            inserted_type  {};
+    int                                         inserted_input {0};
+    int                                         inserted_output{0};
+    std::span<const Material_maker_added_value> inserted_values{}; // parameters of the inserted node
 };
 
 class Material_maker_type_row

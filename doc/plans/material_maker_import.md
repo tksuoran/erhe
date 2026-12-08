@@ -281,8 +281,9 @@ site on 2026-12-06.
   report lists each such node with that line, so the user knows which
   nodes to compare against Material Maker. An old output the newer node
   lacks is reached through an inserted node where one computes it (the
-  old `bricks` random color); otherwise that link is left out with the
-  reason `old_output`. A link between an `rgba` and a `fill` pin is not
+  old `bricks` random color, position and brick UV, with the inserted
+  node's parameter values in the row), created only when a link reads that
+  output; otherwise that link is left out with the reason `old_output`. A link between an `rgba` and a `fill` pin is not
   accepted (`is_link_compatible()`): the importer inserts `rgba_to_fill` or
   `fill_to_rgba` by pin type at each such link (`$in($uv)`, so a row stays
   exact).

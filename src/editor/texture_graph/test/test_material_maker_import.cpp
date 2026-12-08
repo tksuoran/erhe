@@ -181,11 +181,37 @@ TEST(Material_maker_import, inserted_output_node)
     EXPECT_TRUE(has_link(graph, inserted, 0, material, 10)); // the old random color into emission
     EXPECT_TRUE(parameters_of(graph, inserted).contains("seed"));
 
-    // bricks.mmg output 2 (y) has no counterpart on bricks3.
+    // bricks.mmg output 5 (corner uv) has no counterpart on bricks3.
     const Material_maker_left_out_link* link = find_link(result.report, "bricks", "Material");
     ASSERT_NE(link, nullptr);
-    EXPECT_EQ(link->from_port, 2);
+    EXPECT_EQ(link->from_port, 5);
     EXPECT_EQ(link->reason, Material_maker_link_reason::old_output);
+}
+
+TEST(Material_maker_import, inserted_output_node_parameters)
+{
+    const Material_maker_import_result result = import_json(R"({"nodes": [
+        {"name": "b", "type": "bricks", "parameters": {}, "node_position": {"x": 0, "y": 0}},
+        {"name": "u", "type": "custom_uv", "parameters": {}, "node_position": {"x": 200, "y": 0}},
+        {"name": "p", "type": "math", "parameters": {}, "node_position": {"x": 200, "y": 100}}
+    ], "connections": [
+        {"from": "b", "from_port": 4, "to": "u", "to_port": 1},
+        {"from": "b", "from_port": 3, "to": "p", "to_port": 0}
+    ]})");
+    const nlohmann::json& graph = result.texture_graph;
+    const int bricks   = find_node(graph, "bricks", 0, 0);
+    const int uv       = find_node(graph, "fill_to_uv2", 0, 80);
+    const int position = find_node(graph, "fill_to_position2", 0, 80);
+    ASSERT_GE(bricks, 0);
+    ASSERT_GE(uv, 0);
+    ASSERT_GE(position, 0);
+    EXPECT_TRUE(has_link(graph, bricks, 1, uv, 0));
+    EXPECT_TRUE(has_link(graph, bricks, 1, position, 0));
+    EXPECT_EQ(parameters_of(graph, uv).at("mode"), 1);       // Square: oldbrick_uv
+    EXPECT_EQ(parameters_of(graph, position).at("axis"), 1); // Y
+    EXPECT_TRUE(result.report.left_out_links.empty());
+    EXPECT_EQ(count_type(graph, "fill_to_random_color3"), 0); // output 1 is read by no link
+    EXPECT_EQ(count_type(graph, "fill_to_position2"), 1);
 }
 
 TEST(Material_maker_import, approximate_rows_in_report)

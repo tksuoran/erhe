@@ -1281,7 +1281,7 @@ the `.mmg`, so a re-run writes the same file. An inner node maps to:
 | Material Maker | erhe |
 |---|---|
 | a node erhe has (`REPLACEMENTS` renames newer versions) | that type, its parameter values converted to erhe's JSON |
-| an older version erhe has only as the newer one | the newer type through the `INNER_TYPES` port and parameter map (`blend`; `transform`, whose `repeat` becomes `mode`; `voronoi` keeps its first two outputs and `bricks` its first, with its random color (output 1) through an inserted `fill_to_random_color3` of its fill; a link from the others is a `lacks` line) |
+| an older version erhe has only as the newer one | the newer type through the `INNER_TYPES` port and parameter map (`blend`; `transform`, whose `repeat` becomes `mode`; `voronoi` keeps its first two outputs and `bricks` its first, with its random color (output 1), brick position (outputs 2, 3) and brick UV (output 4) through an inserted `fill_to_random_color3`, `fill_to_position2` or `fill_to_uv2` (Square) of its fill; a link from the others is a `lacks` line) |
 | a shader `.mmg` the library does not name | a hidden companion descriptor of the `.mmg`'s own name |
 | an inline `shader`, or a node whose float parameter is an expression (`"1.0+$fw"`, `"$uv.x"`) | a hidden companion descriptor `<group>_<inner name>`; the expression is substituted for the parameter in its GLSL and each `$name` of a named parameter becomes a float parameter |
 | another compound | the library group of that name |
