@@ -62,7 +62,7 @@ public:
     std::string                                                            uid;        // a mesh's glTF uid, a terrain's storage id: names it in the saved item
     glm::mat4                                                              root_from_node{1.0f};
     std::vector<std::shared_ptr<const erhe::primitive::Primitive_render_shape>> shapes{}; // a mesh: parallel to its primitives
-    std::vector<Navigation_shape_hash>                                     shape_hashes; // parallel to shapes: their content hashes at the build
+    std::vector<Navigation_shape_hash>                                     shape_hashes{}; // parallel to shapes: their content hashes at the build
     bool                                                                   shapes_known{true}; // false: the opened shapes' hashes differ from the saved ones
     Navigation_shape_hash                                                  content_hash{}; // a terrain: hash_terrain_navigation_content() at the build
 };

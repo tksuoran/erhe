@@ -161,7 +161,7 @@ class Level_node
 public:
     Level_node_kind kind {Level_node_kind::real};
     std::size_t     level{0};
-    std::string     link;
+    std::string     link{};
 };
 
 class Level
@@ -173,10 +173,10 @@ public:
     double                                seed  {0.0};
     double                                x     {0.0};
     double                                y     {0.0};
-    std::map<std::string, nlohmann::json> named_values; // the remote's values, then the graph node's parameters
-    std::map<std::pair<std::string, std::string>, nlohmann::json> linked_values; // (node, parameter) -> a linked_control's value
+    std::map<std::string, nlohmann::json> named_values{}; // the remote's values, then the graph node's parameters
+    std::map<std::pair<std::string, std::string>, nlohmann::json> linked_values{}; // (node, parameter) -> a linked_control's value
     nlohmann::json                        overrides = nlohmann::json::object(); // the graph node's parameters the enclosing linked_controls set
-    std::shared_ptr<const Material_maker_name_scope> scope;
+    std::shared_ptr<const Material_maker_name_scope> scope{};
 };
 
 class Resolved
@@ -184,9 +184,9 @@ class Resolved
 public:
     enum class Status : unsigned int { node, unlinked, dangling };
     Status      status{Status::dangling};
-    std::string name;
+    std::string name{};
     int         port{0};
-    std::string detail;
+    std::string detail{};
 };
 
 class Flattener

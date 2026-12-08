@@ -89,10 +89,10 @@ public:
 class Sdf_raymarch_source
 {
 public:
-    std::shared_ptr<const Sdf_raymarch_input>  input;
-    std::shared_ptr<const Sdf_raymarch_buffer> buffer;
+    std::shared_ptr<const Sdf_raymarch_input>  input{};
+    std::shared_ptr<const Sdf_raymarch_buffer> buffer{};
     // By material id; null takes the scene's default material where the mesh system applies the source.
-    std::array<std::shared_ptr<erhe::primitive::Material>, sdf_raymarch_material_count> materials;
+    std::array<std::shared_ptr<erhe::primitive::Material>, sdf_raymarch_material_count> materials{};
 };
 
 // A thumbnail input: the box is the function's bounds plus a margin, [-1, 1]^3 when unbounded.

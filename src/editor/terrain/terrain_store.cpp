@@ -492,7 +492,7 @@ public:
         if ((rotation != height_map->end()) && !read_finite(*rotation, out.height_map.rotation)) {
             return "the height map rotation does not read";
         }
-        for (const std::pair<const char*, glm::vec2*> field : {std::pair<const char*, glm::vec2*>{"scale", &out.height_map.scale}, std::pair<const char*, glm::vec2*>{"offset", &out.height_map.offset}}) {
+        for (const std::pair<const char*, glm::vec2*>& field : {std::pair<const char*, glm::vec2*>{"scale", &out.height_map.scale}, std::pair<const char*, glm::vec2*>{"offset", &out.height_map.offset}}) {
             const nlohmann::json::const_iterator value = height_map->find(field.first);
             if (value == height_map->end()) {
                 continue;
@@ -505,7 +505,7 @@ public:
             return "the height map is outside its limits";
         }
     }
-    for (const std::pair<const char*, float*> field : {std::pair<const char*, float*>{"wet_roughness", &out.wetness.roughness}, std::pair<const char*, float*>{"wet_darkening", &out.wetness.darkening}}) {
+    for (const std::pair<const char*, float*>& field : {std::pair<const char*, float*>{"wet_roughness", &out.wetness.roughness}, std::pair<const char*, float*>{"wet_darkening", &out.wetness.darkening}}) {
         const nlohmann::json::const_iterator value = meta.find(field.first);
         if ((value != meta.end()) && !read_finite(*value, *field.second)) {
             return fmt::format("the {} does not read", field.first);
@@ -526,7 +526,7 @@ public:
             }
             out.macro_variation.mode = on->get<bool>() ? erhe::primitive::Macro_variation_mode::on : erhe::primitive::Macro_variation_mode::off;
         }
-        for (const std::pair<const char*, glm::vec3*> field : {std::pair<const char*, glm::vec3*>{"color_0", &out.macro_variation.color_0}, std::pair<const char*, glm::vec3*>{"color_1", &out.macro_variation.color_1}}) {
+        for (const std::pair<const char*, glm::vec3*>& field : {std::pair<const char*, glm::vec3*>{"color_0", &out.macro_variation.color_0}, std::pair<const char*, glm::vec3*>{"color_1", &out.macro_variation.color_1}}) {
             const nlohmann::json::const_iterator value = macro->find(field.first);
             if (value == macro->end()) {
                 continue;
@@ -535,7 +535,7 @@ public:
                 return fmt::format("the macro variation {} does not read", field.first);
             }
         }
-        for (const std::pair<const char*, float*> field : {std::pair<const char*, float*>{"scale_0", &out.macro_variation.scale_0}, std::pair<const char*, float*>{"scale_1", &out.macro_variation.scale_1}, std::pair<const char*, float*>{"strength", &out.macro_variation.strength}}) {
+        for (const std::pair<const char*, float*>& field : {std::pair<const char*, float*>{"scale_0", &out.macro_variation.scale_0}, std::pair<const char*, float*>{"scale_1", &out.macro_variation.scale_1}, std::pair<const char*, float*>{"strength", &out.macro_variation.strength}}) {
             const nlohmann::json::const_iterator value = macro->find(field.first);
             if ((value != macro->end()) && !read_finite(*value, *field.second)) {
                 return fmt::format("the macro variation {} does not read", field.first);

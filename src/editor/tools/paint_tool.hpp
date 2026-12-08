@@ -132,7 +132,7 @@ public:
     unsigned int         channel_mask{0};
     std::size_t          changed_vertices{0};
     bool                 recorded{false};
-    std::string          refusal;
+    std::string          refusal{};
 };
 
 class App_message_bus;

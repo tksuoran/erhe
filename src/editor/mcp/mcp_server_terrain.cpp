@@ -1037,7 +1037,7 @@ auto Mcp_server::action_terrain_set_surface(const json& args) -> std::string
     if (!read_float(args, "height_map_rotation", after.height_map.rotation, after.height_map.rotation, error)) {
         return make_error_content("terrain_set_surface: " + error);
     }
-    for (const std::pair<const char*, glm::vec2*> field : {std::pair<const char*, glm::vec2*>{"height_map_scale", &after.height_map.scale}, std::pair<const char*, glm::vec2*>{"height_map_offset", &after.height_map.offset}}) {
+    for (const std::pair<const char*, glm::vec2*>& field : {std::pair<const char*, glm::vec2*>{"height_map_scale", &after.height_map.scale}, std::pair<const char*, glm::vec2*>{"height_map_offset", &after.height_map.offset}}) {
         if (!args.contains(field.first)) {
             continue;
         }

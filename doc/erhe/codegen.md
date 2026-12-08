@@ -214,6 +214,8 @@ erhe_codegen_generate(
 
 All definition files must be listed explicitly in `DEFINITIONS` (no globbing). They appear in the IDE under "codegen definitions" source group and trigger regeneration on change. Generator source files are also tracked as dependencies.
 
+The custom command belongs to `TARGET`, so a target that links `TARGET` is built after the generated files exist. A target that compiles sources including the generated headers without linking `TARGET` (`editor_level_tests` compiles editor sources; the editor is an executable) needs an explicit order: `ORDER_TARGET <name>` creates a custom target that runs only the generator, and the consumer adds `add_dependencies(<consumer> <name>)`. Without it a clean build (`--clean-first` deletes the generated files) compiles the consumer before the headers are regenerated. The editor's config codegen provides `editor_config_codegen`.
+
 ### Unity translation unit
 
 A target compiles a directory of generated sources through `erhe_codegen_unity()`:

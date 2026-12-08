@@ -179,8 +179,8 @@ inline auto is_approximate(const Material_maker_import_report& report, const std
 class Pins
 {
 public:
-    std::vector<erhe::texgen::Value_type> inputs;
-    std::vector<erhe::texgen::Value_type> outputs;
+    std::vector<erhe::texgen::Value_type> inputs{};
+    std::vector<erhe::texgen::Value_type> outputs{};
 };
 
 inline auto value_type_of(const std::string& name) -> erhe::texgen::Value_type

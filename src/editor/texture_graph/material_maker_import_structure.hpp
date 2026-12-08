@@ -49,14 +49,14 @@ public:
 class Material_maker_flat_node
 {
 public:
-    std::string                        name;
+    std::string                        name{};
     nlohmann::json                     json;
-    std::string                        malformed; // non-empty: the importer leaves the node out as malformed with this detail
+    std::string                        malformed{}; // non-empty: the importer leaves the node out as malformed with this detail
     Material_maker_flat_role           role{Material_maker_flat_role::node};
-    std::string                        group_type;       // role group
+    std::string                        group_type{};     // role group
     const nlohmann::json*              group_json{nullptr}; // role group: the inline graph, in the flattened root
-    std::map<std::string, std::string> group_references; // parameter key -> the converted graph's named parameter its "$name" reads
-    std::shared_ptr<const Material_maker_name_scope> scope; // of the graph holding the node
+    std::map<std::string, std::string> group_references{}; // parameter key -> the converted graph's named parameter its "$name" reads
+    std::shared_ptr<const Material_maker_name_scope> scope{}; // of the graph holding the node
 };
 
 class Material_maker_flat_graph

@@ -623,9 +623,9 @@ class Erhe_type
 public:
     std::string                         name;
     const Node_descriptor*              descriptor{nullptr};
-    std::vector<Value_type>             inputs;
-    std::vector<Value_type>             outputs;
-    std::vector<Group_parameter_record> group_parameters;
+    std::vector<Value_type>             inputs{};
+    std::vector<Value_type>             outputs{};
+    std::vector<Group_parameter_record> group_parameters{};
 
     [[nodiscard]] auto find_descriptor_parameter(const std::string& parameter_name) const -> const Parameter_descriptor*
     {
@@ -907,8 +907,8 @@ public:
     nlohmann::json          parameters = nlohmann::json::object();
     double                  x{0.0};
     double                  y{0.0};
-    std::vector<Value_type> inputs;
-    std::vector<Value_type> outputs;
+    std::vector<Value_type> inputs{};
+    std::vector<Value_type> outputs{};
 };
 
 class Pending_link
@@ -988,8 +988,8 @@ public:
     std::string                           erhe_key;
     std::string                           mm_key;
     const Material_maker_type_row*        row{nullptr};
-    std::optional<Parameter_descriptor>   descriptor_parameter;
-    std::optional<Group_parameter_record> group_parameter;
+    std::optional<Parameter_descriptor>   descriptor_parameter{};
+    std::optional<Group_parameter_record> group_parameter{};
     bool                                  plain{true}; // no value map of the type map row: a group parameter writes its value as it is
     Route_form                            form {Route_form::parameter};
 

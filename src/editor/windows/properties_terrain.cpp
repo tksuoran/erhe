@@ -370,7 +370,7 @@ void Properties::terrain_properties(const std::shared_ptr<Terrain>& terrain)
         "Multiplies the base color by two colors driven by noise of the world position at two scales,\n"
         "with and without a palette; breaks the repetition of tiled textures seen from far away."
     );
-    for (const std::pair<Property_row_id, Terrain_blend_slider> row : {
+    for (const std::pair<Property_row_id, Terrain_blend_slider>& row : {
         std::pair<Property_row_id, Terrain_blend_slider>{Property_row_id::properties_terrain_macro_color_0, Terrain_blend_slider::macro_color_0},
         std::pair<Property_row_id, Terrain_blend_slider>{Property_row_id::properties_terrain_macro_color_1, Terrain_blend_slider::macro_color_1},
         std::pair<Property_row_id, Terrain_blend_slider>{Property_row_id::properties_terrain_macro_scale_0, Terrain_blend_slider::macro_scale_0},

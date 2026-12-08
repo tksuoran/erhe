@@ -131,6 +131,8 @@ add_executable(${_target}
 # "level/kit_shape.hpp" is reached relative to the editor source root, "config/generated/..." relative to its build root.
 target_include_directories(${_target} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../.. ${_config_out}/../..)
 erhe_codegen_source_settings(${_config_out}/surface_snap_rest.cpp ${_config_out}/surface_support.cpp)
+# The editor sources above include config/generated headers.
+add_dependencies(${_target} editor_config_codegen)
 
 target_link_libraries(${_target}
     PRIVATE

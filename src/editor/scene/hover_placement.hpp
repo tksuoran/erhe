@@ -39,11 +39,11 @@ public:
     glm::vec3                          position{0.0f};
     std::optional<glm::vec3>           normal;     // unit, toward the pointer ray's origin, in world
     Hover_placement_source             source{Hover_placement_source::surface};
-    std::shared_ptr<erhe::scene::Mesh> mesh;       // surface: the mesh owning the face
+    std::shared_ptr<erhe::scene::Mesh> mesh{};     // surface: the mesh owning the face
     std::size_t                        primitive_index{static_cast<std::size_t>(-1)}; // surface: the mesh primitive hit
     GEO::index_t                       facet{GEO::NO_INDEX};                          // surface: its facet, when known
-    std::shared_ptr<const Grid>        grid;       // grid: the grid and the plane it was hit in
-    Grid_frame                         grid_frame;
+    std::shared_ptr<const Grid>        grid{};     // grid: the grid and the plane it was hit in
+    Grid_frame                         grid_frame{};
 };
 
 // Moves the nodes together, each with its subtree, so that the first one's origin is at the point; with

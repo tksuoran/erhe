@@ -1688,6 +1688,7 @@ erhe_codegen_generate(
     TARGET          ${_target}
     DEFINITIONS_DIR "${_config_defs}"
     OUTPUT_DIR      "${_config_out}"
+    ORDER_TARGET    editor_config_codegen
     OUTPUTS         ${_config_sources}
     EXTRA_DEFINITIONS_DIRS
         "${_gfx_config_defs}:erhe_graphics/generated/"

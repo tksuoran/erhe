@@ -53,7 +53,7 @@ public:
     std::string                    mm_type;
     Material_maker_left_out_reason reason{Material_maker_left_out_reason::unported};
     std::string                    detail;
-    std::vector<std::string>       lost_inputs; // "<node>:<port>" of imported nodes that lost an input
+    std::vector<std::string>       lost_inputs{}; // "<node>:<port>" of imported nodes that lost an input
 };
 
 class Material_maker_approximate_node
@@ -63,16 +63,16 @@ public:
     std::string mm_type;
     std::string erhe_type;
     std::string reason;    // the type map row's one line, or why the parameter's value is not imported
-    std::string parameter; // the Material Maker parameter whose value is not imported; empty: an approximate type map row
-    std::string expression; // the formula the import could not translate; empty: no formula
+    std::string parameter{}; // the Material Maker parameter whose value is not imported; empty: an approximate type map row
+    std::string expression{}; // the formula the import could not translate; empty: no formula
 };
 
 class Material_maker_left_out_link
 {
 public:
-    std::string                from;
+    std::string                from{};
     int                        from_port{0};
-    std::string                to;
+    std::string                to{};
     int                        to_port{0};
     Material_maker_link_reason reason{Material_maker_link_reason::dangling};
     std::string                detail;
@@ -81,7 +81,7 @@ public:
 class Material_maker_note
 {
 public:
-    std::string node; // empty for the graph
+    std::string node{}; // empty for the graph
     std::string text;
 };
 

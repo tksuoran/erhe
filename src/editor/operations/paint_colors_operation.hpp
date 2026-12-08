@@ -45,9 +45,9 @@ public:
         std::shared_ptr<erhe::scene::Mesh>        mesh;
         std::size_t                               primitive_index{0};
         std::shared_ptr<erhe::geometry::Geometry> geometry;
-        std::vector<GEO::index_t>                 corners;       // touched geometry corners
-        std::vector<glm::vec4>                    before_colors; // parallel to corners
-        std::vector<glm::vec4>                    after_colors;  // parallel to corners
+        std::vector<GEO::index_t>                 corners{};       // touched geometry corners
+        std::vector<glm::vec4>                    before_colors{}; // parallel to corners
+        std::vector<glm::vec4>                    after_colors{};  // parallel to corners
         erhe::primitive::Build_info               build_info;
         erhe::primitive::Normal_style             normal_style{erhe::primitive::Normal_style::corner_normals};
     };

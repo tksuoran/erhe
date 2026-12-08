@@ -322,7 +322,7 @@ TEST(Terrain_chunk, walkability_overlay_is_the_class_of_each_sample)
     fill_plane(terrain, glm::ivec2{0, 0}, 0.5f, 0.0f);
     fill_plane(terrain, glm::ivec2{1, 0}, 2.0f, 0.0f);
     erhe::terrain::Walkability_dab_scratch dab_scratch;
-    for (const std::pair<glm::vec2, erhe::terrain::Walkability> disc : {
+    for (const std::pair<glm::vec2, erhe::terrain::Walkability>& disc : {
         std::pair{glm::vec2{20.0f, 20.0f}, erhe::terrain::Walkability::blocked},
         std::pair{glm::vec2{90.0f, 20.0f}, erhe::terrain::Walkability::walkable}
     }) {

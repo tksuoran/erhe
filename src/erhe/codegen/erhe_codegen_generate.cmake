@@ -90,7 +90,7 @@ function(erhe_codegen_unity)
 endfunction()
 
 function(erhe_codegen_generate)
-    cmake_parse_arguments(ARG "" "TARGET;DEFINITIONS_DIR;OUTPUT_DIR" "DEFINITIONS;OUTPUTS;EXTRA_DEFINITIONS_DIRS" ${ARGN})
+    cmake_parse_arguments(ARG "" "TARGET;DEFINITIONS_DIR;OUTPUT_DIR;ORDER_TARGET" "DEFINITIONS;OUTPUTS;EXTRA_DEFINITIONS_DIRS" ${ARGN})
 
     # Guard: detect stale generated files left in (or accidentally copied into)
     # the source tree at the mirror of OUTPUT_DIR. Consumers typically include
@@ -166,6 +166,13 @@ function(erhe_codegen_generate)
     )
     set_source_files_properties("${_stamp}" PROPERTIES GENERATED TRUE)
     target_sources(${ARG_TARGET} PRIVATE "${_stamp}" ${ARG_DEFINITIONS})
+
+    # ORDER_TARGET: a target that only runs the generator, for consumers that
+    # compile the generated headers without linking ARG_TARGET.
+    if (ARG_ORDER_TARGET)
+        add_custom_target(${ARG_ORDER_TARGET} DEPENDS "${_stamp}" ${ARG_OUTPUTS})
+        add_dependencies(${ARG_TARGET} ${ARG_ORDER_TARGET})
+    endif()
 
     # Organize in IDE: definitions go under their source tree, stamp is hidden
     source_group(TREE "${ARG_DEFINITIONS_DIR}" PREFIX "codegen definitions" FILES ${ARG_DEFINITIONS})

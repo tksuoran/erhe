@@ -36,12 +36,12 @@ class Material_maker_import_request
 {
 public:
     std::filesystem::path          path;
-    std::string                    name;        // the Graph Texture's name; empty takes the file's stem
-    Graph_attribution              attribution;
+    std::string                    name{};      // the Graph Texture's name; empty takes the file's stem
+    Graph_attribution              attribution{};
     Material_maker_import_material material{Material_maker_import_material::none};
     Material_maker_group_mode      groups{Material_maker_group_mode::keep};
-    std::shared_ptr<erhe::scene::Mesh> assign_mesh;       // D6: the mesh that gets the created Material; null for none
-    std::optional<std::size_t>         assign_primitive;  // its primitive; empty means all primitives
+    std::shared_ptr<erhe::scene::Mesh> assign_mesh{};       // D6: the mesh that gets the created Material; null for none
+    std::optional<std::size_t>         assign_primitive{};  // its primitive; empty means all primitives
 };
 
 class Material_maker_import_outcome
