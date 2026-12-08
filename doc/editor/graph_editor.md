@@ -77,7 +77,8 @@ Common to both the geometry and texture graph windows:
   be docked / sized independently.
 - **Canvas "Add node" context menu.** Right-click the canvas background for a
   submenu-per-category menu that spawns a node at the cursor. Shared by both
-  windows.
+  windows. Both list "Values", the constant of each value type. Labels are
+  unique within a category; an item's ImGui ID is its type name.
 - **Type-safe, color-coded pins.** Every pin has a *key*; pins only connect to
   pins with the same key, and each key has a fill color so legal connections are
   visible before a drag is even attempted. A pin shows as a filled disc of

@@ -13,7 +13,7 @@ auto build_variations_greyscale() -> Node_descriptor
 {
     Node_descriptor d{};
     d.name     = "variations_greyscale";
-    d.label    = "Variations";
+    d.label    = "Variations (Grayscale)";
     d.category = "Variations";
     add_input(d, "in", Value_type::grayscale, "1.0", true);
     add_float(d, "v1", "Seed modifier", 0.0f, 0.0f, 1.0f, 0.01f);
@@ -27,7 +27,7 @@ auto build_variations_color() -> Node_descriptor
 {
     Node_descriptor d{};
     d.name     = "variations_color";
-    d.label    = "Variations";
+    d.label    = "Variations (RGB)";
     d.category = "Variations";
     add_input(d, "in", Value_type::rgb, "vec3(0.0)", true);
     add_float(d, "v1", "Seed modifier", 0.0f, 0.0f, 1.0f, 0.01f);
@@ -49,7 +49,7 @@ auto build_variations_rgba() -> Node_descriptor
 {
     Node_descriptor d{};
     d.name     = "variations_rgba";
-    d.label    = "Variations";
+    d.label    = "Variations (RGBA)";
     d.category = "Variations";
     add_input(d, "in", Value_type::rgba, "vec4(0.0, 0.0, 0.0, 1.0)", true);
     add_float(d, "v1", "Seed modifier", 0.0f, 0.0f, 1.0f, 0.01f);
@@ -71,7 +71,7 @@ auto build_variations_sdf2d() -> Node_descriptor
 {
     Node_descriptor d{};
     d.name     = "variations_sdf2d";
-    d.label    = "Variations";
+    d.label    = "Variations (SDF)";
     d.category = "Variations";
     add_input(d, "in", Value_type::sdf2d, "1.0", true);
     add_float(d, "v1", "Seed modifier", 0.0f, 0.0f, 1.0f, 0.01f);
@@ -296,7 +296,7 @@ auto build_layer_variations() -> Node_descriptor
 {
     Node_descriptor d{};
     d.name     = "layer_variations";
-    d.label    = "Layer Variations";
+    d.label    = "Layer Variations (Grayscale)";
     d.category = "Variations";
     add_input(d, "in", Value_type::grayscale, "1.0", true);
     add_input(d, "mask", Value_type::grayscale, "0.0", true);
@@ -346,7 +346,7 @@ auto build_layer_variations_color() -> Node_descriptor
 {
     Node_descriptor d{};
     d.name     = "layer_variations_color";
-    d.label    = "Layer Variations";
+    d.label    = "Layer Variations (RGBA)";
     d.category = "Variations";
     add_input(d, "in", Value_type::rgba, "vec4(1.0)", true);
     add_enum(

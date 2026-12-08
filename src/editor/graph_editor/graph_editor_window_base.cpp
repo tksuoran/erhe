@@ -787,9 +787,11 @@ void Graph_editor_window_base::node_background_context_menu(ax::NodeEditor::Edit
         for (const Palette_category& category : m_palette_categories) {
             if (ImGui::BeginMenu(category.name.c_str())) {
                 for (const Palette_entry& entry : category.entries) {
+                    ImGui::PushID(entry.type_name.c_str());
                     if (ImGui::MenuItem(entry.label.c_str())) {
                         add_node_from_palette(entry.type_name, &spawn_position);
                     }
+                    ImGui::PopID();
                 }
                 ImGui::EndMenu();
             }

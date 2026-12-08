@@ -19,9 +19,9 @@ namespace {
 auto build_uniform() -> Node_descriptor
 {
     Node_descriptor d{};
-    d.name  = "uniform";
-    d.label = "Uniform Color";
-    d.category = "Generators";
+    d.name     = "uniform";
+    d.label    = "Color (RGBA)";
+    d.category = "Values";
     add_color(d, "color", "Color", 0.8f, 0.8f, 0.8f, 1.0f);
     add_output(d, Value_type::rgba, "$color");
     return d;
@@ -992,8 +992,8 @@ auto build_uniform_greyscale() -> Node_descriptor
 {
     Node_descriptor d{};
     d.name     = "uniform_greyscale";
-    d.label    = "Uniform Greyscale";
-    d.category = "Generators";
+    d.label    = "Float";
+    d.category = "Values";
     add_float(d, "color", "Value", 0.5f, 0.0f, 1.0f, 0.01f);
     add_output(d, Value_type::grayscale, "$color");
     return d;

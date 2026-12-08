@@ -66,8 +66,11 @@ mapping, and that a Buffer node round-trips it unchanged.
 
 | erhe node             | Category   | Material Maker source        | Coverage notes |
 |-----------------------|------------|------------------------------|----------------|
-| `uniform`             | Generators | `uniform.mmg`                | Full. |
-| `uniform_greyscale`   | Generators | `uniform_greyscale.mmg`      | Full. |
+| `uniform`             | Values     | `uniform.mmg`                | Full; palette label "Color (RGBA)". |
+| `uniform_greyscale`   | Values     | `uniform_greyscale.mmg`      | Full; palette label "Float". |
+| `uniform_rgb`         | Values     | none (erhe)                  | The `rgb` constant, "Color (RGB)". |
+| `uniform_sdf2d`       | Values     | none (erhe)                  | The `sdf2d` constant, "SDF Distance". |
+| `uniform_fill`        | Values     | none (erhe)                  | The `fill` constant, "Fill": one region, corner `x`, `y` and size `width`, `height`. |
 | `perlin`              | Generators | `perlin.mmg`                 | Full grayscale port; the color variant is `perlin_color`. |
 | `voronoi`             | Generators | `voronoi2.mmg`               | Full, including the `fill` output. |
 | `bricks`              | Patterns   | `bricks3.mmg`                | Full: mortar, bevel and round map inputs, 6 bonds, brick and corner `fill` outputs. |
