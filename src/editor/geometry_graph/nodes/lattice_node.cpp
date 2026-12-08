@@ -465,6 +465,7 @@ void Lattice_node::control_points_imgui()
     glm::vec3& selected_offset = m_offsets[offset_index(m_divisions, m_selected_point.x, m_selected_point.y, m_selected_point.z)];
     graph_parameter_row("Offset");
     if (ImGui::DragFloat3("##offset", &selected_offset.x, 0.01f)) { mark_dirty(); }
+    graph_line();
     if (ImGui::Button("Reset all offsets")) {
         std::fill(m_offsets.begin(), m_offsets.end(), glm::vec3{0.0f});
         mark_dirty();
@@ -502,8 +503,8 @@ void Lattice_node::imgui()
         if (ImGui::DragFloat3("##cage_max", &m_cage_max.x, 0.01f)) { mark_dirty(); }
     }
 
-    graph_parameter_row("Divisions");
     glm::ivec3 divisions = m_divisions;
+    graph_parameter_row("Divisions");
     if (ImGui::DragInt3("##divisions", &divisions.x, 0.1f, 1, max_divisions)) {
         const glm::ivec3             old_divisions = m_divisions;
         const std::vector<glm::vec3> old_offsets   = std::move(m_offsets);
@@ -528,6 +529,7 @@ void Lattice_node::imgui()
     const std::shared_ptr<erhe::geometry::Geometry> geometry = get_output(0).get_geometry();
     if (geometry) {
         const GEO::Mesh& mesh = geometry->get_mesh();
+        graph_text_line();
         ImGui::Text("Vertices: %u Facets: %u", mesh.vertices.nb(), mesh.facets.nb());
     }
 }

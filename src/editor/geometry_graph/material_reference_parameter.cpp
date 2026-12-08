@@ -64,25 +64,18 @@ void Material_reference_parameter::imgui(Geometry_graph_node& node)
     if (materials.empty()) {
         return;
     }
-    int material_index = 0;
-    for (std::size_t i = 0, end = materials.size(); i < end; ++i) {
-        if (materials[i] == current_material) {
-            material_index = static_cast<int>(i);
-            break;
-        }
-    }
+    char preview_buffer[128];
+    const char* preview = reference_preview(
+        preview_buffer,
+        current_material ? current_material->get_name().c_str() : nullptr,
+        m_reference.get_key().name,
+        "(no material)"
+    );
     graph_parameter_row("Material");
-    if (imgui_index_stepper("material", material_index, static_cast<int>(materials.size()))) {
-        m_reference.adopt(*m_context.asset_manager, materials.at(static_cast<std::size_t>(material_index)));
+    std::shared_ptr<erhe::primitive::Material> picked{};
+    if (imgui_item_combo("material", materials, current_material, preview, picked, node.content_scale(), dropped_item_as<erhe::primitive::Material>)) {
+        m_reference.adopt(*m_context.asset_manager, picked);
         node.mark_dirty();
-    }
-    ImGui::SameLine();
-    if (current_material) {
-        ImGui::TextUnformatted(current_material->get_name().c_str());
-    } else if (!m_reference.get_key().name.empty()) {
-        ImGui::Text("(unresolved: %s)", m_reference.get_key().name.c_str());
-    } else {
-        ImGui::TextUnformatted("(no material)");
     }
 }
 

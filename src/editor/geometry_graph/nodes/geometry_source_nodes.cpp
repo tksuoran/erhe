@@ -22,10 +22,17 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <cstdio>
 
 namespace editor {
 
 namespace {
+
+// A hierarchy drag carries the mesh itself or a node holding one.
+[[nodiscard]] auto dropped_scene_mesh(erhe::Item_base& item) -> std::shared_ptr<erhe::scene::Mesh>
+{
+    return erhe::scene::get_mesh(item.shared_from_this());
+}
 
 // Copy + graph-process a captured source geometry: the source is shared with
 // the referenced item (brush / mesh primitive) and must not be mutated, and
@@ -44,8 +51,10 @@ void show_geometry_stats(const std::shared_ptr<erhe::geometry::Geometry>& geomet
 {
     if (geometry) {
         const GEO::Mesh& mesh = geometry->get_mesh();
+        graph_text_line();
         ImGui::Text("Vertices: %u Facets: %u", mesh.vertices.nb(), mesh.facets.nb());
     } else {
+        graph_text_line();
         ImGui::TextUnformatted("(no geometry)");
     }
 }
@@ -144,32 +153,28 @@ void Brush_geometry_node::imgui()
         if (library) {
             const std::vector<std::shared_ptr<Brush>>& brushes = library->get_all<Brush>();
             if (!brushes.empty()) {
-                int brush_index = 0;
-                for (std::size_t i = 0, end = brushes.size(); i < end; ++i) {
-                    if (brushes[i] == current_brush) {
-                        brush_index = static_cast<int>(i);
-                        break;
-                    }
-                }
+                char preview_buffer[128];
+                const char* preview = reference_preview(
+                    preview_buffer,
+                    current_brush ? current_brush->get_name().c_str() : nullptr,
+                    m_brush_reference.get_key().name,
+                    "(no brush)"
+                );
                 graph_parameter_row("Brush");
-                if (imgui_index_stepper("brush", brush_index, static_cast<int>(brushes.size()))) {
-                    set_brush(brushes.at(static_cast<std::size_t>(brush_index)));
-                }
-                ImGui::SameLine();
-                if (current_brush) {
-                    ImGui::TextUnformatted(current_brush->get_name().c_str());
-                } else if (!m_brush_reference.get_key().name.empty()) {
-                    ImGui::Text("(unresolved: %s)", m_brush_reference.get_key().name.c_str());
-                } else {
-                    ImGui::TextUnformatted("(no brush)");
+                std::shared_ptr<Brush> picked{};
+                if (imgui_item_combo("brush", brushes, current_brush, preview, picked, content_scale(), dropped_item_as<Brush>)) {
+                    set_brush(picked);
                 }
             }
         }
     }
 
     // The captured geometry is a snapshot; re-capture on demand.
-    if (current_brush && ImGui::Button("Refresh")) {
-        set_brush(current_brush);
+    if (current_brush) {
+        graph_line();
+        if (ImGui::Button("Refresh")) {
+            set_brush(current_brush);
+        }
     }
     show_geometry_stats(m_source_geometry);
 }
@@ -342,29 +347,25 @@ void Scene_mesh_geometry_node::unregistered_parameters_imgui(App_context&)
         const erhe::scene::Mesh_layer* content_layer = scene_root->layers().content();
         if ((content_layer != nullptr) && !content_layer->meshes.empty()) {
             const std::vector<std::shared_ptr<erhe::scene::Mesh>>& meshes = content_layer->meshes;
-            int mesh_index = 0;
-            for (std::size_t i = 0, end = meshes.size(); i < end; ++i) {
-                if (meshes[i] == current_mesh) {
-                    mesh_index = static_cast<int>(i);
-                    break;
-                }
-            }
+            char preview_buffer[128];
+            const char* preview = reference_preview(
+                preview_buffer,
+                current_mesh ? current_mesh->get_name().c_str() : nullptr,
+                m_mesh_reference.get_key().name,
+                "(no mesh)"
+            );
             graph_parameter_row("Mesh");
-            if (imgui_index_stepper("mesh", mesh_index, static_cast<int>(meshes.size()))) {
-                set_mesh(meshes.at(static_cast<std::size_t>(mesh_index)));
-            }
-            ImGui::SameLine();
-            if (current_mesh) {
-                ImGui::TextUnformatted(current_mesh->get_name().c_str());
-            } else if (!m_mesh_reference.get_key().name.empty()) {
-                ImGui::Text("(unresolved: %s)", m_mesh_reference.get_key().name.c_str());
-            } else {
-                ImGui::TextUnformatted("(no mesh)");
+            std::shared_ptr<erhe::scene::Mesh> picked{};
+            if (imgui_item_combo("mesh", meshes, current_mesh, preview, picked, content_scale(), dropped_scene_mesh)) {
+                set_mesh(picked);
             }
         }
     }
-    if (current_mesh && ImGui::Button("Refresh")) {
-        set_mesh(current_mesh);
+    if (current_mesh) {
+        graph_line();
+        if (ImGui::Button("Refresh")) {
+            set_mesh(current_mesh);
+        }
     }
 }
 
@@ -384,24 +385,17 @@ void Scene_mesh_geometry_node::imgui()
         const erhe::scene::Mesh_layer* content_layer = scene_root->layers().content();
         if ((content_layer != nullptr) && !content_layer->meshes.empty()) {
             const std::vector<std::shared_ptr<erhe::scene::Mesh>>& meshes = content_layer->meshes;
-            int mesh_index = 0;
-            for (std::size_t i = 0, end = meshes.size(); i < end; ++i) {
-                if (meshes[i] == current_mesh) {
-                    mesh_index = static_cast<int>(i);
-                    break;
-                }
-            }
+            char preview_buffer[128];
+            const char* preview = reference_preview(
+                preview_buffer,
+                current_mesh ? current_mesh->get_name().c_str() : nullptr,
+                m_mesh_reference.get_key().name,
+                "(no mesh)"
+            );
             graph_parameter_row("Mesh");
-            if (imgui_index_stepper("mesh", mesh_index, static_cast<int>(meshes.size()))) {
-                set_mesh(meshes.at(static_cast<std::size_t>(mesh_index)));
-            }
-            ImGui::SameLine();
-            if (current_mesh) {
-                ImGui::TextUnformatted(current_mesh->get_name().c_str());
-            } else if (!m_mesh_reference.get_key().name.empty()) {
-                ImGui::Text("(unresolved: %s)", m_mesh_reference.get_key().name.c_str());
-            } else {
-                ImGui::TextUnformatted("(no mesh)");
+            std::shared_ptr<erhe::scene::Mesh> picked{};
+            if (imgui_item_combo("mesh", meshes, current_mesh, preview, picked, content_scale(), dropped_scene_mesh)) {
+                set_mesh(picked);
             }
         }
     }
@@ -413,18 +407,33 @@ void Scene_mesh_geometry_node::imgui()
     if (!m_source_geometries.empty()) {
         const int primitive_count = static_cast<int>(m_source_geometries.size());
         m_primitive_index = std::clamp(m_primitive_index, 0, primitive_count - 1);
-        if (imgui_index_stepper("primitive", m_primitive_index, primitive_count)) {
-            mark_dirty();
+        char preview[32];
+        snprintf(preview, sizeof(preview), "%d / %d", m_primitive_index + 1, primitive_count);
+        graph_parameter_row("Primitive");
+        ImGui::SetNextItemWidth(graph_next_item_width(content_scale()));
+        if (ImGui::BeginCombo("##primitive", preview)) {
+            for (int i = 0; i < primitive_count; ++i) {
+                char label[32];
+                snprintf(label, sizeof(label), "%d", i + 1);
+                ImGui::PushID(i);
+                if (ImGui::Selectable(label, i == m_primitive_index) && (i != m_primitive_index)) {
+                    m_primitive_index = i;
+                    mark_dirty();
+                }
+                ImGui::PopID();
+            }
+            ImGui::EndCombo();
         }
-        ImGui::SameLine();
-        ImGui::Text("Primitive %d / %d", m_primitive_index + 1, primitive_count);
         selected_geometry = m_source_geometries.at(static_cast<std::size_t>(m_primitive_index));
     }
 
     // The captured geometry is a snapshot; re-capture on demand (e.g. after
     // mesh edit operations).
-    if (current_mesh && ImGui::Button("Refresh")) {
-        set_mesh(current_mesh);
+    if (current_mesh) {
+        graph_line();
+        if (ImGui::Button("Refresh")) {
+            set_mesh(current_mesh);
+        }
     }
     show_geometry_stats(selected_geometry);
 }

@@ -140,6 +140,7 @@ void Distribute_points_node::imgui()
 
     const std::shared_ptr<Point_cloud> points = get_output(0).get_points();
     if (points) {
+        graph_text_line();
         ImGui::Text("Points: %zu", points->positions.size());
     }
 }
@@ -252,6 +253,7 @@ void Instance_on_points_node::imgui()
 
     const std::shared_ptr<Geometry_instances> instances = get_output(0).get_instances();
     if (instances) {
+        graph_text_line();
         ImGui::Text("Instances: %zu", instances->instance_count());
     }
 }
@@ -306,6 +308,7 @@ void Realize_instances_node::imgui()
     const std::shared_ptr<erhe::geometry::Geometry> geometry = get_output(0).get_geometry();
     if (geometry) {
         const GEO::Mesh& mesh = geometry->get_mesh();
+        graph_text_line();
         ImGui::Text("Vertices: %u Facets: %u", mesh.vertices.nb(), mesh.facets.nb());
     }
 }

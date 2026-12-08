@@ -412,6 +412,7 @@ void Texture_sdf_render_node::imgui()
     const std::shared_ptr<Scene_root> scene_root = get_hosting_scene_root(this);
     const std::shared_ptr<Content_library> library = scene_root ? scene_root->get_content_library() : std::shared_ptr<Content_library>{};
     if (!library) {
+        graph_text_line();
         ImGui::TextUnformatted("(no scene)");
         return;
     }
@@ -437,9 +438,7 @@ void Texture_sdf_render_node::imgui()
         ImGui::PopID();
     }
     if (!m_error.empty()) {
-        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + (160.0f * content_scale()));
-        ImGui::TextColored(ImVec4{1.0f, 0.5f, 0.2f, 1.0f}, "%s", m_error.c_str());
-        ImGui::PopTextWrapPos();
+        graph_wrapped_text(ImVec4{1.0f, 0.5f, 0.2f, 1.0f}, m_error.c_str());
     }
 }
 

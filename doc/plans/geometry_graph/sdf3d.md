@@ -239,8 +239,8 @@ table, so a new descriptor is covered without a new test function:
 
 The editor's `Sdf_function_node` is one `Geometry_graph_node` subclass
 instantiated per descriptor. It implements `imgui()` (drag widgets;
-`imgui_index_stepper` of `graph_editor/graph_editor_widgets.hpp` with the
-value label for an enum), `write_parameters` / `read_parameters`, the
+an `imgui_enum_combo` of `graph_editor/graph_editor_widgets.hpp` for an
+enum), `write_parameters` / `read_parameters`, the
 property bridge, and the UsdShade form (`doc/erhe/usd_node_graphs.md`) once
 for all descriptors. A `float` or `vec3` parameter also has an input pin of
 the matching value key, as the existing SDF nodes have. The nodes sit in a

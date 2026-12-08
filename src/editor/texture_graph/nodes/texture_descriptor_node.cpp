@@ -533,6 +533,7 @@ auto texture_parameter_widget(
             break;
         }
         case erhe::texgen::Parameter_kind::gradient_parameter: {
+            graph_text_line();
             ImGui::TextUnformatted(label);
             if (texture_gradient_editor("##gradient", value.gradient_stops, value.gradient_interpolation, content_scale)) {
                 changed = true;
@@ -540,6 +541,7 @@ auto texture_parameter_widget(
             break;
         }
         case erhe::texgen::Parameter_kind::curve_parameter: {
+            graph_text_line();
             ImGui::TextUnformatted(label);
             if (texture_curve_editor("##curve", value.curve_points, content_scale)) {
                 changed = true;
@@ -547,6 +549,7 @@ auto texture_parameter_widget(
             break;
         }
         case erhe::texgen::Parameter_kind::polygon_parameter: {
+            graph_text_line();
             ImGui::TextUnformatted(label);
             const Polygon_shape shape = parameter.polygon_closed ? Polygon_shape::closed : Polygon_shape::open;
             if (texture_polygon_editor("##polygon", value.polygon_points, shape, content_scale)) {
@@ -555,6 +558,7 @@ auto texture_parameter_widget(
             break;
         }
         case erhe::texgen::Parameter_kind::splines_parameter: {
+            graph_text_line();
             ImGui::TextUnformatted(label);
             if (texture_splines_editor("##splines", value.splines_points, content_scale)) {
                 changed = true;
@@ -562,6 +566,7 @@ auto texture_parameter_widget(
             break;
         }
         case erhe::texgen::Parameter_kind::lattice_parameter: {
+            graph_text_line();
             ImGui::TextUnformatted(label);
             if (texture_lattice_editor("##lattice", value.lattice_size_x, value.lattice_size_y, value.lattice_points, content_scale)) {
                 changed = true;
@@ -637,6 +642,7 @@ void Texture_descriptor_node::unregistered_parameters_imgui(App_context& context
         ImGui::PopID();
     }
     if (m_embedded && m_descriptor->uses_seed()) {
+        graph_line();
         if (ImGui::DragFloat("Seed", &m_seed, 1.0f)) {
             mark_dirty();
             m_parameter_edit_in_progress = true;

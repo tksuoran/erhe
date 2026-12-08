@@ -1,4 +1,5 @@
 #include "developer/rendergraph_window.hpp"
+#include "graph_editor/graph_editor_widgets.hpp"
 
 #include "app_context.hpp"
 #include "graph_editor/graph_editor_node.hpp"
@@ -132,8 +133,10 @@ public:
     void imgui() override
     {
         if (!m_rendergraph_node->is_enabled()) {
+            graph_text_line();
             ImGui::TextUnformatted("(disabled)");
         } else if (!m_rendergraph_node->is_active()) {
+            graph_text_line();
             ImGui::TextUnformatted("(no active consumer)");
         }
     }
@@ -178,16 +181,17 @@ protected:
                 );
                 continue;
             }
-            const float aspect = static_cast<float>(texture_width) / static_cast<float>(texture_height);
-            const float width  = get_preview_fit_size();
+            const float  aspect       = static_cast<float>(texture_width) / static_cast<float>(texture_height);
+            const float  canvas_width = graph_content_width();
+            const ImRect box          = graph_box(ImVec2{canvas_width, canvas_width / aspect});
             // Render-to-texture UV orientation (get_rtt_uv0/1), like the
             // texture graph previews - without it the thumbnails show
             // upside down on Vulkan.
             app_context.imgui_renderer->image(
                 erhe::imgui::Draw_texture_parameters{
                     .texture_reference = reference,
-                    .width             = static_cast<int>(width),
-                    .height            = static_cast<int>(width / aspect),
+                    .width             = static_cast<int>(box.GetWidth()),
+                    .height            = static_cast<int>(box.GetHeight()),
                     .uv0               = app_context.imgui_renderer->get_rtt_uv0(),
                     .uv1               = app_context.imgui_renderer->get_rtt_uv1(),
                     .debug_label       = erhe::utility::Debug_label{"Rendergraph_editor_node preview"}

@@ -9,6 +9,10 @@ namespace editor {
 
 class App_context;
 
+// The item of the in-flight drag when its payload names an item class (the
+// payload every item drag source sets), else null. Does not accept the payload.
+[[nodiscard]] auto get_dragged_item() -> erhe::Item_base*;
+
 // Options controlling an Item_reference field. All fields have sensible defaults.
 class Item_reference_options
 {

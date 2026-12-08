@@ -275,9 +275,10 @@ material payload as `{"type": "material", "name": ...}` and, for an
 `scripts/sdf_function_verify.py --only-materials` checks the pins, the
 names, the warning, undo and save / load.
 
-**No popups inside the node canvas.** ImGui `Combo` cannot be used inside
-ax::NodeEditor, so enum parameters use arrow-stepper widgets
-(`imgui_index_stepper` of `graph_editor/graph_editor_widgets.hpp`).
+**Dropdowns inside the node canvas.** Enum parameters and item references
+use the dropdowns of `graph_editor/graph_editor_widgets.hpp`
+(`imgui_enum_combo`, `imgui_item_combo`; `doc/editor/graph_editor.md`
+"Parameter widgets").
 
 ## Node types
 
@@ -361,7 +362,7 @@ ax::NodeEditor, so enum parameters use arrow-stepper widgets
   blend or fbm wider than the band, a morph between the ends) gives no
   output in the same way, with the warning "Parameters use up the narrow
   band of an input". Enum parameters use
-  `imgui_index_stepper` with the value label. `register_sdf_function_properties()`
+  an `imgui_enum_combo` dropdown. `register_sdf_function_properties()`
   (called from `run_editor()`) registers every descriptor parameter as a
   property of a per-descriptor owner subtype.
 - **`sdf2d_from_curve`** (`sdf_curve_profile_node`) binds a scene Curve by

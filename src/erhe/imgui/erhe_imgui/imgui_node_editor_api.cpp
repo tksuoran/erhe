@@ -151,6 +151,11 @@ void EditorContext::Group(const ImVec2& size)
     m_impl->GetNodeBuilder().Group(size);
 }
 
+void EditorContext::NodeLayoutSize(const ImVec2& canvasSize)
+{
+    m_impl->GetNodeBuilder().LayoutSize(canvasSize);
+}
+
 void EditorContext::EndNode()
 {
     m_impl->GetNodeBuilder().End();

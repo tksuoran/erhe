@@ -113,6 +113,7 @@ void Math_node::imgui()
     if (ImGui::DragFloat("##a", &m_a, 0.01f)) { mark_dirty(); }
     graph_parameter_row("B");
     if (ImGui::DragFloat("##b", &m_b, 0.01f)) { mark_dirty(); }
+    graph_text_line();
     ImGui::Text("= %f", static_cast<double>(get_output(0).get_float()));
 }
 

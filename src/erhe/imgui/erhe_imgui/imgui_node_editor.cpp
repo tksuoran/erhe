@@ -74,12 +74,19 @@ static const int c_LinkChannel_Links      = c_LinkStartChannel + 1;
 static const int c_LinkChannel_Flow       = c_LinkStartChannel + 2;
 static const int c_LinkChannel_NewLink    = c_LinkStartChannel + 3;
 
-static const int c_ChannelsPerNode           = 5;
+static const int c_ChannelsPerNode           = 6;
 static const int c_NodeBaseChannel           = 0;
 static const int c_NodeBackgroundChannel     = 1;
 static const int c_NodeUserBackgroundChannel = 2;
-static const int c_NodePinChannel            = 3;
-static const int c_NodeContentChannel        = 4;
+static const int c_NodeBorderChannel         = 3; // above user background fills (title rows)
+static const int c_NodePinChannel            = 4;
+static const int c_NodeContentChannel        = 5;
+
+// A canvas-unit layout metric in whole screen pixels at the given zoom.
+static float ScaledPixels(float canvasLength, float zoom)
+{
+    return ImFloor((canvasLength * zoom) + 0.5f);
+}
 
 static const float c_GroupSelectThickness       = 6.0f;  // canvas pixels
 static const float c_LinkSelectThickness        = 5.0f;  // canvas pixels
@@ -671,6 +678,7 @@ void ed::Node::Draw(ImDrawList* drawList, DrawFlags flags)
         drawRect(GetRegionBounds(NodeRegion::Header), IM_COL32(0, 255, 255, 64));
 # endif
 
+        drawList->ChannelsSetCurrent(m_Channel + c_NodeBorderChannel);
         DrawBorder(drawList, m_BorderColor, m_BorderWidth);
     }
     else if (flags & Selected)
@@ -6001,11 +6009,14 @@ void ed::NodeBuilder::Begin(NodeId nodeId)
     const float       indentSpacing   = style.IndentSpacing;
     const float       frameRounding   = style.FrameRounding;
     const float       grabMinSize     = style.GrabMinSize;
+    // Layout metrics are whole pixels: ImGui truncates the cursor after every
+    // line, so a fractional spacing loses its fraction once per row and rows
+    // drift against the node frame as the zoom changes.
     ImGui::PushFont(nullptr, fontBase * zoom);
-    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding,     ImVec2(framePadding.x      * zoom, framePadding.y      * zoom));
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,      ImVec2(itemSpacing.x       * zoom, itemSpacing.y       * zoom));
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemInnerSpacing, ImVec2(itemInnerSpacing.x  * zoom, itemInnerSpacing.y  * zoom));
-    ImGui::PushStyleVar(ImGuiStyleVar_IndentSpacing,    indentSpacing * zoom);
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding,     ImVec2(ScaledPixels(framePadding.x,     zoom), ScaledPixels(framePadding.y,     zoom)));
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,      ImVec2(ScaledPixels(itemSpacing.x,      zoom), ScaledPixels(itemSpacing.y,      zoom)));
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemInnerSpacing, ImVec2(ScaledPixels(itemInnerSpacing.x, zoom), ScaledPixels(itemInnerSpacing.y, zoom)));
+    ImGui::PushStyleVar(ImGuiStyleVar_IndentSpacing,    ScaledPixels(indentSpacing, zoom));
     ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding,    frameRounding * zoom);
     ImGui::PushStyleVar(ImGuiStyleVar_GrabMinSize,      grabMinSize   * zoom);
 
@@ -6016,7 +6027,7 @@ void ed::NodeBuilder::Begin(NodeId nodeId)
     // units, so scale it to screen space by zoom.
     if (editorStyle.NodePadding.x != 0 || editorStyle.NodePadding.y != 0 || editorStyle.NodePadding.z != 0 || editorStyle.NodePadding.w != 0)
     {
-        ImGui::SetCursorPos(ImGui::GetCursorPos() + ImVec2(editorStyle.NodePadding.x * zoom, editorStyle.NodePadding.y * zoom));
+        ImGui::SetCursorPos(ImGui::GetCursorPos() + ImVec2(ScaledPixels(editorStyle.NodePadding.x, zoom), ScaledPixels(editorStyle.NodePadding.y, zoom)));
         ImGui::BeginGroup();
     }
 }
@@ -6040,10 +6051,10 @@ void ed::NodeBuilder::End()
     if (editorStyle.NodePadding.x != 0 || editorStyle.NodePadding.y != 0 || editorStyle.NodePadding.z != 0 || editorStyle.NodePadding.w != 0)
     {
         ImGui::EndGroup();
-        ImGui::SameLine(0, editorStyle.NodePadding.z * zoom);
+        ImGui::SameLine(0, ScaledPixels(editorStyle.NodePadding.z, zoom));
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, 0.0f));
         ImGui::Dummy(ImVec2(0, 0)); // bump cursor at the end of the line and move to next one
-        ImGui::Dummy(ImVec2(0, editorStyle.NodePadding.w * zoom)); // apply padding
+        ImGui::Dummy(ImVec2(0, ScaledPixels(editorStyle.NodePadding.w, zoom))); // apply padding
         ImGui::PopStyleVar();
     }
 
@@ -6055,7 +6066,10 @@ void ed::NodeBuilder::End()
     // stored size (and therefore the drawn frame) does not jitter across zoom
     // levels where non-linear font metrics change the pixel size slightly.
     m_NodeRect = ImGui_GetItemRect();
-    const ImVec2 canvasSize = ImVec2(ImCeil(m_NodeRect.GetWidth() / zoom), ImCeil(m_NodeRect.GetHeight() / zoom));
+    const ImVec2 canvasSize = m_HasLayoutSize
+        ? m_LayoutSize
+        : ImVec2(ImCeil(m_NodeRect.GetWidth() / zoom), ImCeil(m_NodeRect.GetHeight() / zoom));
+    m_HasLayoutSize = false;
 
     if (m_CurrentNode->m_Bounds.GetSize() != canvasSize)
     {
@@ -6207,6 +6221,13 @@ void ed::NodeBuilder::PinPivotAlignment(const ImVec2& alignment)
 
     m_PivotAlignment = alignment;
     m_ResolvePivot   = true;
+}
+
+void ed::NodeBuilder::LayoutSize(const ImVec2& canvasSize)
+{
+    IM_ASSERT(nullptr != m_CurrentNode);
+    m_LayoutSize    = canvasSize;
+    m_HasLayoutSize = true;
 }
 
 void ed::NodeBuilder::Group(const ImVec2& size)

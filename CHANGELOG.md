@@ -9,6 +9,7 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::imgui`: `ax::NodeEditor::EditorContext::NodeLayoutSize()`, between `BeginNode` and `EndNode`, sets the node's canvas-unit size in place of the measured size of its ImGui content (`doc/editor/graph_editor.md` "Node layout").
 - `erhe::imgui`: `Texel_transfer` and `Draw_texture_parameters::texel_transfer`: an image whose stored values are sRGB-encoded in a format without sRGB decode is decoded in the ImGui shader (`doc/erhe/imgui.md` "Public API"); `Erhe_ImTextureID::texel_transfer` carries it.
 - `erhe::frame_pacing`: `Frame_pacing_observer::request_frame_rate_cap()`, `get_frame_rate_cap()` and `get_frame_rate_cap_vsyncs()` (`doc/erhe/frame_pacing.md` "Key types").
 - `erhe::frame_pacing`: `Frame_pacer::set_frame_rate_cap()` and `get_frame_rate_cap_vsyncs()`, an application frame rate cap whose release returns to the cadence held before it (`doc/frame_pacing/behavior.md` scenario 9b).

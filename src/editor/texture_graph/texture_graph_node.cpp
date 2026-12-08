@@ -1,4 +1,5 @@
 #include "texture_graph/texture_graph_node.hpp"
+#include "graph_editor/graph_editor_widgets.hpp"
 #include "texture_graph/graph_texture.hpp"
 #include "texture_graph/texture_graph_compose.hpp"
 #include "texture_graph/texture_graph_expressions.hpp"
@@ -61,6 +62,7 @@ void Texture_graph_node::commit_parameter_operation(App_context& app_context, st
 void Texture_graph_node::after_node_content(App_context& app_context)
 {
     if (!m_link_error.empty()) {
+        graph_text_line();
         ImGui::TextColored(ImVec4{1.0f, 0.4f, 0.3f, 1.0f}, "%s", m_link_error.c_str());
     }
     draw_preview(app_context);
@@ -697,10 +699,13 @@ void Texture_graph_node::draw_preview(App_context& app_context)
     // render_products), so a zoomed-in or enlarged node is not upscaled from
     // a low-resolution render. Bake / buffer textures keep their configured
     // resolution (uses_display_scaled_preview() == false).
-    const float size = get_preview_fit_size();
+    const float  canvas_size = graph_fit_square();
+    const ImRect box         = graph_box(ImVec2{canvas_size, canvas_size});
+    const float  size        = box.GetWidth();
     m_preview_display_size = size;
 
     if (!m_preview_texture || (app_context.imgui_renderer == nullptr)) {
+        ImGui::Dummy(box.GetSize()); // the reserved preview area is an item even before the first render
         return;
     }
     app_context.imgui_renderer->image(

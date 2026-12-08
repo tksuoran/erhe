@@ -1,4 +1,5 @@
 #include "geometry_graph/nodes/sdf_function_from_grid_node.hpp"
+#include "graph_editor/graph_editor_widgets.hpp"
 
 #include "erhe_voxel/grid_function.hpp"
 #include "erhe_voxel/voxel.hpp"
@@ -32,6 +33,7 @@ void Sdf_function_from_grid_node::imgui()
 {
     const std::shared_ptr<const erhe::sdf::Sdf_function> function = get_output(0).get_sdf_function();
     if (function) {
+        graph_text_line();
         ImGui::Text("Narrow band: %.3f", function->get_clamp_distance());
     }
 }

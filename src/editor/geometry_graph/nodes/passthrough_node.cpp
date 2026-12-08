@@ -1,4 +1,5 @@
 #include "geometry_graph/nodes/passthrough_node.hpp"
+#include "graph_editor/graph_editor_widgets.hpp"
 
 #include "erhe_geometry/geometry.hpp"
 
@@ -29,6 +30,7 @@ void Passthrough_node::imgui()
     const std::shared_ptr<erhe::geometry::Geometry> geometry = get_output(0).get_geometry();
     if (geometry) {
         const GEO::Mesh& mesh = geometry->get_mesh();
+        graph_text_line();
         ImGui::Text("Vertices: %u Facets: %u", mesh.vertices.nb(), mesh.facets.nb());
     }
 }

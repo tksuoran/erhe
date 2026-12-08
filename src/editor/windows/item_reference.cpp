@@ -27,32 +27,32 @@ namespace {
 
 [[nodiscard]] auto try_accept_item_payload(App_context& context, const uint64_t allowed_types) -> std::shared_ptr<erhe::Item_base>
 {
-    const ImGuiPayload* const payload = ImGui::GetDragDropPayload();
-    if ((payload == nullptr) || (payload->Data == nullptr) || (payload->DataSize != sizeof(erhe::Item_base*))) {
-        return {};
-    }
-    bool names_item_class = false;
-    for (uint64_t i = 1; i < erhe::Item_type::index_count; ++i) {
-        const char* const type_label = erhe::Item_type::label(i);
-        if ((type_label != nullptr) && payload->IsDataType(type_label)) {
-            names_item_class = true;
-            break;
-        }
-    }
-    if (!names_item_class) {
-        return {};
-    }
-    erhe::Item_base* const raw = *static_cast<erhe::Item_base* const*>(payload->Data);
+    erhe::Item_base* const raw = get_dragged_item();
     if ((raw == nullptr) || ((raw->get_type() & allowed_types) == 0) || !is_shown(context, *raw)) {
         return {};
     }
-    if (ImGui::AcceptDragDropPayload(payload->DataType) == nullptr) {
+    if (ImGui::AcceptDragDropPayload(ImGui::GetDragDropPayload()->DataType) == nullptr) {
         return {}; // hovered, not yet released
     }
     return raw->shared_from_this();
 }
 
 } // anonymous namespace
+
+auto get_dragged_item() -> erhe::Item_base*
+{
+    const ImGuiPayload* const payload = ImGui::GetDragDropPayload();
+    if ((payload == nullptr) || (payload->Data == nullptr) || (payload->DataSize != sizeof(erhe::Item_base*))) {
+        return nullptr;
+    }
+    for (uint64_t i = 1; i < erhe::Item_type::index_count; ++i) {
+        const char* const type_label = erhe::Item_type::label(i);
+        if ((type_label != nullptr) && payload->IsDataType(type_label)) {
+            return *static_cast<erhe::Item_base* const*>(payload->Data);
+        }
+    }
+    return nullptr;
+}
 
 auto item_reference_imgui(
     App_context&                      context,

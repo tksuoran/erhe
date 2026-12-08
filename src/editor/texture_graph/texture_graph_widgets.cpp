@@ -141,8 +141,10 @@ constexpr ImU32 c_handle_color    = IM_COL32(150, 150, 150, 255);
 // Draws the background and quarter grid and places the box's hit area.
 [[nodiscard]] auto begin_point_box(const float scale) -> Point_box
 {
-    ImDrawList* draw_list = ImGui::GetWindowDrawList();
-    const Point_box box{.origin = ImGui::GetCursorScreenPos(), .size = 150.0f * scale};
+    static_cast<void>(scale);
+    ImDrawList*  draw_list = ImGui::GetWindowDrawList();
+    const ImRect rect      = graph_box(ImVec2{150.0f, 150.0f});
+    const Point_box box{.origin = rect.Min, .size = rect.GetWidth()};
     const ImVec2 p1{box.origin.x + box.size, box.origin.y + box.size};
     draw_list->AddRectFilled(box.origin, p1, IM_COL32(24, 24, 24, 255));
     for (int i = 1; i < 4; ++i) {
@@ -321,10 +323,10 @@ auto texture_gradient_editor(
     const ImGuiID drag_key  = ImGui::GetID("##drag");
     int selected = storage->GetInt(sel_key, 0);
 
-    const float  width    = 150.0f * scale;
-    const float  bar_h    = 18.0f  * scale;
-    const float  handle_h = 8.0f   * scale;
-    const ImVec2 bar_p0   = ImGui::GetCursorScreenPos();
+    const ImRect bar_rect = graph_box(ImVec2{150.0f, 18.0f});
+    const float  width    = bar_rect.GetWidth();
+    const float  bar_h    = bar_rect.GetHeight();
+    const ImVec2 bar_p0   = bar_rect.Min;
 
     // Ramp.
     const int segments = 48;
@@ -365,8 +367,10 @@ auto texture_gradient_editor(
     // Handle strip below the bar - one InvisibleButton, manual drag of the
     // nearest stop (kept in ImGuiStorage across frames so a drag stays on one
     // stop even as the mouse crosses others).
-    const ImVec2 strip_p0 = ImGui::GetCursorScreenPos();
-    ImGui::InvisibleButton("##handles", ImVec2{width, handle_h + (2.0f * scale)});
+    const ImRect strip_rect = graph_box(ImVec2{150.0f, 10.0f});
+    const float  handle_h   = strip_rect.GetHeight() - (2.0f * scale);
+    const ImVec2 strip_p0   = strip_rect.Min;
+    ImGui::InvisibleButton("##handles", strip_rect.GetSize());
     const bool strip_active = ImGui::IsItemActive();
     if (ImGui::IsItemActivated() && !stops.empty()) {
         const float mx = (ImGui::GetIO().MousePos.x - strip_p0.x) / width;
@@ -410,6 +414,7 @@ auto texture_gradient_editor(
     // Interpolation stepper.
     static const char* const interpolation_names[] = {"Constant", "Linear", "Smoothstep", "Cubic"};
     int interpolation_index = static_cast<int>(interpolation);
+    graph_line();
     if (imgui_enum_combo("Interp", interpolation_index, interpolation_names, 4, scale)) {
         interpolation = static_cast<Gradient_interpolation>(interpolation_index);
         changed = true;
@@ -419,13 +424,17 @@ auto texture_gradient_editor(
     if ((selected >= 0) && (selected < static_cast<int>(stops.size()))) {
         Gradient_stop& stop = stops[static_cast<std::size_t>(selected)];
         // Swatch opening the deferred color picker, as for a color parameter.
+        graph_line();
         if (imgui_color_edit("##stop_color", stop.color.data(), scale)) {
             changed = true;
         }
-        if ((stops.size() > 1) && ImGui::SmallButton("Delete stop")) {
-            stops.erase(stops.begin() + selected);
-            selected = std::min(selected, static_cast<int>(stops.size()) - 1);
-            changed  = true;
+        if (stops.size() > 1) {
+            graph_text_line();
+            if (ImGui::SmallButton("Delete stop")) {
+                stops.erase(stops.begin() + selected);
+                selected = std::min(selected, static_cast<int>(stops.size()) - 1);
+                changed  = true;
+            }
         }
     }
 
@@ -449,9 +458,10 @@ auto texture_curve_editor(
     const ImGuiID drag_key  = ImGui::GetID("##drag");
     int selected = storage->GetInt(sel_key, -1);
 
-    const float  width  = 150.0f * scale;
-    const float  height = 90.0f  * scale;
-    const ImVec2 p0     = ImGui::GetCursorScreenPos();
+    const ImRect rect   = graph_box(ImVec2{150.0f, 90.0f});
+    const float  width  = rect.GetWidth();
+    const float  height = rect.GetHeight();
+    const ImVec2 p0     = rect.Min;
 
     // Box + quarter grid.
     draw_list->AddRectFilled(p0, ImVec2{p0.x + width, p0.y + height}, IM_COL32(24, 24, 24, 255));
@@ -686,10 +696,12 @@ auto texture_splines_editor(
 
     if ((selected >= 0) && (selected < static_cast<int>(points.size()))) {
         Spline_point& point = points[static_cast<std::size_t>(selected)];
+        graph_line();
         ImGui::SetNextItemWidth(100.0f * scale);
         if (ImGui::DragFloat("Width", &point.width, 0.001f, 0.0f, 0.5f)) {
             changed = true;
         }
+        graph_line();
         ImGui::SetNextItemWidth(100.0f * scale);
         if (ImGui::DragFloat("Offset", &point.offset, 0.01f)) {
             changed = true;
@@ -744,6 +756,7 @@ auto texture_lattice_editor(
 
     int new_size_x = size_x;
     int new_size_y = size_y;
+    graph_line();
     ImGui::SetNextItemWidth(70.0f * scale);
     const bool x_changed = ImGui::DragInt("##size_x", &new_size_x, 0.05f, 1, texture_lattice_max_size);
     ImGui::SameLine();

@@ -53,7 +53,7 @@ Common to both the geometry and texture graph windows:
 
 - **Node canvas.** A pannable / zoomable `ax::NodeEditor` canvas. Each node draws
   a header row, input pins on the left edge, output pins on the right edge, and
-  its parameter widgets in the center. A zoom overlay shows the current zoom in
+  its parameter widgets in the center ([Node layout](#node-layout)). A zoom overlay shows the current zoom in
   the corner. Zoom is authored in screen space so frames, pins, text and widgets
   scale together - see [Canvas rendering](#canvas-rendering-native-resolution).
 - **Title colors.** The header row is filled with the color of the node's
@@ -63,7 +63,9 @@ Common to both the geometry and texture graph windows:
   workflow (Groups, Output, Combine, Library) and misc (Utility, Values).
   `Graph_editor_window_base::get_node_header_color()` maps a node's factory
   type through the palette; a type outside the palette (an embedded
-  Material Maker node) gets no fill.
+  Material Maker node) gets no fill. The title text carries a drop shadow,
+  and the node border is drawn over the fill (`c_NodeBorderChannel` of the
+  node editor sits above the user background channel the fill goes to).
 - **Pin labels on hover.** Pin labels are hidden by default; while a pin is
   hovered, the labels of every pin on that node edge show outside the node,
   beside their sockets. A node's Node Properties "Pin labels" width above 0
@@ -78,7 +80,9 @@ Common to both the geometry and texture graph windows:
   windows.
 - **Type-safe, color-coded pins.** Every pin has a *key*; pins only connect to
   pins with the same key, and each key has a fill color so legal connections are
-  visible before a drag is even attempted. A link that would create a cycle is
+  visible before a drag is even attempted. A pin shows as a filled disc of
+  its key color straddling the node border; its hit rect is the larger square
+  around the disc. A link that would create a cycle is
   refused.
 - **Undo / redo.** Node add / delete (with its links and canvas position),
   link connect / disconnect, and parameter edits are each undoable operations on
@@ -93,10 +97,13 @@ Common to both the geometry and texture graph windows:
   of its own.
 - **Parameter widgets.** Node content uses ordinary ImGui widgets: drag
   floats / ints, `imgui_enum_combo` dropdowns, `imgui_color_edit` swatches with
-  the real color picker, and (texture only) gradient and curve editors.
-  `imgui_index_stepper` remains for the places a two-state toggle reads better
-  as arrows than as a two-item list. Every one of them takes a `scale` that the
-  nodes fill with `content_scale()`.
+  the real color picker, and (texture only) gradient and curve editors. A
+  reference to a scene item (material, brush, scene mesh, scene) is an
+  `imgui_item_combo` dropdown over the candidates; with a drop resolver it is
+  also a drop target for an item drag (item tree, content library, an item
+  reference field) whose item resolves to one of the candidates - a dragged
+  node resolves to its mesh for the Scene Mesh node. Every one of them takes a
+  `scale` that the nodes fill with `content_scale()`.
 - **Explicit per-window target asset (Issue #252).** Each window edits one
   explicit target asset (a `Graph_mesh` / `Graph_texture`), chosen with a target
   selector row at the top of the window (drag-drop, pick, or clear) - decoupled
@@ -219,16 +226,62 @@ Coordinate model:
   font at `FontSizeBase * zoom` and pushes the layout-relevant style metrics
   (frame padding, item spacing, item inner spacing, indent spacing, frame
   rounding, grab min size) and the node padding scaled by zoom, all balanced
-  in `End()`.
+  in `End()`. The scaled spacing and padding metrics are rounded to whole
+  pixels, since ImGui truncates the cursor to a pixel after every line.
 - Node CONTENT is authored in screen space at the zoomed size, so every
   hardcoded pixel constant a node uses - table column widths,
   `SetNextItemWidth`, pin half-extents, preview sizes - is multiplied by
   `Graph_editor_node::content_scale()`, which is the view zoom
   (`EditorContext::GetCurrentZoom()`, the view scale, not its reciprocal).
-  A pin rect is built in screen space from the node border and handed to
-  `PinRect` as `ScreenToCanvas(rect)`, because the editor stores and hit-tests
-  pins in canvas units; mixing the two spaces in one rect is what makes
-  sockets un-hittable.
+
+### Node layout
+
+`Graph_editor_node::node_editor()` lays out the node frame itself, in canvas
+units relative to the node position (`Graph_editor_node::Node_layout`), and
+maps every point to screen with the view transform, so the frame scales
+exactly with the zoom:
+
+- Width: node padding, two pin label columns (the "Pin labels" width, else a
+  4-unit gutter) and the center column (180, or what the Node Properties
+  "Size" width leaves).
+- Header: the title at the top padding, one base font size tall; the title
+  fill ends half an item spacing below it.
+- Body: starts one item spacing below the title. Pin rows sit on each edge
+  from the body top, one per pin (inputs then outputs when both sets are on
+  one edge), pitch = pin label font size (0.85 of the base) + item spacing.
+- Height: the taller of the pin rows and the content, plus the bottom
+  padding, at least the requested "Size" height, ceiled to whole canvas
+  units; handed to the node editor with `EditorContext::NodeLayoutSize`, which
+  replaces the measured size of the node's ImGui content.
+
+Pin rects go to `PinRect` in canvas units directly. Text (title with its
+drop shadow, pin labels) is drawn with `ImDrawList::AddText` at the font size
+times zoom, at the layout position snapped to a whole pixel.
+
+The parameter widgets are placed by the graph content layout
+(`graph_content_begin` / `graph_content_end` in `graph_editor_widgets`): a
+float cursor in canvas units that every line of node content advances. Node
+`imgui()` code starts each line with one call:
+
+- `graph_parameter_row(label)` - a label | value row of frame height;
+- `graph_line()` - a full-width line of frame height (a button, checkbox,
+  input), or of a given canvas height;
+- `graph_text_line()` - a line of text height;
+- `graph_wrapped_text(color, text)` - text wrapped to the content width,
+  measured in canvas units, placed and drawn;
+- `graph_box(size)` - a box of a canvas-unit size (previews, the gradient /
+  curve / point editors), returned as its snapped screen rect.
+
+Each call sets the ImGui cursor to the line's position, snapped to a pixel,
+and ImGui places the items within the line only (`SameLine` continues it).
+The content height is the cursor's final position, so the node height does
+not depend on ImGui's measured layout. `graph_fit_square()` gives the edge
+of the largest square preview that fits the rest of the content area. The
+widgets run in a one-column table that bounds their width. Outside the
+canvas (the Node Properties panel runs the same `imgui()`) the calls leave
+the ImGui flow alone.
+
+### Zoom
 
 Zoom is snapped to the discrete `NavigateAction::s_DefaultZoomLevels` set,
 which bounds how many distinct font sizes the atlas bakes. Zoom-under-cursor
@@ -243,8 +296,8 @@ Because there is no fake coordinate space, ordinary ImGui popups work inside
 node content: combos, color pickers and context menus are real popups with
 real screen coordinates and real mouse input. A combo preview must
 bounds-check its index, though - a combo indexes its name table directly,
-while the arrow steppers it replaced clamped, and the graph-file and MCP
-`set_parameter` paths can drive an enum out of range.
+and the graph-file and MCP `set_parameter` paths can drive an enum out of
+range.
 
 ---
 
@@ -252,7 +305,7 @@ while the arrow steppers it replaced clamped, and the graph-file and MCP
 
 | File | Role |
 |------|------|
-| `graph_editor_widgets.{hpp,cpp}` | The parameter rows (`graph_parameter_row`) and the dropdown / color / stepper widgets `imgui_enum_combo`, `imgui_color_edit`, `imgui_index_stepper` (ImGui-only, payload-agnostic), shared by every node's parameter UI. |
+| `graph_editor_widgets.{hpp,cpp}` | The parameter rows (`graph_parameter_row`) and the dropdown / color widgets `imgui_enum_combo`, `imgui_item_combo`, `imgui_color_edit`, shared by every node's parameter UI. |
 | `graph_asset.hpp` | `Graph_asset<Self, GraphT, NodeT>` - CRTP base for the content-library graph assets. Holds the graph + node vector + accessors + constructors + Item identity. |
 | `graph_serialization.hpp` (**C4**) | `write_graph_asset_json` / `read_graph_asset_json` function templates - the v1 node/link JSON format with graceful degradation, shared by both assets' serializers. |
 | `graph_operations.hpp` (**C5**) | Templated undo operations (`Graph_node_insert_remove_operation`, `Graph_parameter_operation`, `Graph_link_insert_remove_operation`) + link record, parameterized on a per-editor `Traits`. |
@@ -435,7 +488,7 @@ factory type name, no owning asset and no preview; its payload is a fixed
 4-int/4-float register (not a variant); `get_input` / `get_output` return by
 value; `show_pins` bundles its arguments in a `Node_context`; it still syncs the
 global selection (the behavior the geometry/texture graphs removed in Issue #252);
-and it supports 4-edge pin placement. It does not even use the stepper widgets. It
+and it supports 4-edge pin placement. It
 is intentionally **not** built on the shared layer. If it is ever modernized into
 an asset-homed graph it can adopt the shared pieces then; nothing depends on it
 doing so.

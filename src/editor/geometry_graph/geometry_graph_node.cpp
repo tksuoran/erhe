@@ -2,6 +2,7 @@
 #include "geometry_graph/geometry_graph_operations.hpp"
 #include "geometry_graph/geometry_graph_window.hpp"
 #include "geometry_graph/graph_mesh.hpp"
+#include "graph_editor/graph_editor_widgets.hpp"
 #include "app_context.hpp"
 #include "config/generated/editor_settings_config.hpp"
 #include "operations/operation_stack.hpp"
@@ -230,6 +231,7 @@ void Geometry_graph_node::after_node_content(App_context& context)
     const bool        is_ghost   = (ghost_id   == node_id);
 
     const ImVec2 badge_size{18.0f * m_content_scale, 18.0f * m_content_scale};
+    graph_line(18.0f);
 
     bool toggle_display = false;
     bool toggle_ghost   = false;
@@ -468,19 +470,19 @@ void Geometry_graph_node::draw_preview(App_context& context)
     // it too (quantized; see get_preview_desired_texture_size), so a
     // zoomed-in or enlarged node is not upscaled from a low-resolution
     // render.
-    const float size = get_preview_fit_size();
-    m_preview_display_size = size;
-
     if (m_preview_sdf.input && (m_preview_sdf_status != Sdf_raymarch_status::ready) && (m_preview_sdf_status != Sdf_raymarch_status::pending)) {
-        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + size);
-        ImGui::TextColored(ImVec4{1.0f, 0.5f, 0.2f, 1.0f}, "%s", get_sdf_raymarch_status_text(m_preview_sdf_status, *m_preview_sdf.input));
-        ImGui::PopTextWrapPos();
+        graph_wrapped_text(ImVec4{1.0f, 0.5f, 0.2f, 1.0f}, get_sdf_raymarch_status_text(m_preview_sdf_status, *m_preview_sdf.input));
         return;
     }
+    const float  canvas_size = graph_fit_square();
+    const ImRect box         = graph_box(ImVec2{canvas_size, canvas_size});
+    const float  size        = box.GetWidth();
+    m_preview_display_size = size;
     if (!m_preview_texture || (context.imgui_renderer == nullptr)) {
+        ImGui::Dummy(box.GetSize()); // the reserved preview area is an item even before the first render
         return;
     }
-    const ImVec2 image_top_left = ImGui::GetCursorScreenPos();
+    const ImVec2 image_top_left = box.Min;
     context.imgui_renderer->image(
         erhe::imgui::Draw_texture_parameters{
             .texture_reference = m_preview_texture,

@@ -349,22 +349,28 @@ void Sdf_raymarch_node::imgui()
 
     const Sdf_box_plan& plan = m_plan;
     if (plan.wrong_dimension) {
+        graph_text_line();
         ImGui::TextColored(c_warning_color, "%s", c_wrong_dimension_text);
     }
     if (plan.unbounded) {
+        graph_text_line();
         ImGui::TextColored(c_warning_color, "%s", c_unbounded_text);
     }
     if (plan.too_small) {
+        graph_text_line();
         ImGui::TextColored(c_warning_color, "%s", c_too_small_text);
     }
     if (m_published.input && (m_status != Sdf_raymarch_status::ready) && (m_status != Sdf_raymarch_status::pending)) {
+        graph_text_line();
         ImGui::TextColored(c_warning_color, "%s", get_sdf_raymarch_status_text(m_status, *m_published.input));
     }
     update_material_warnings();
     if (m_mixed_bxdf_warning.has_value()) {
+        graph_text_line();
         ImGui::TextColored(c_warning_color, "%s", m_mixed_bxdf_warning.value().c_str());
     }
     if (m_mixed_normal_warning.has_value()) {
+        graph_text_line();
         ImGui::TextColored(c_warning_color, "%s", m_mixed_normal_warning.value().c_str());
     }
 }

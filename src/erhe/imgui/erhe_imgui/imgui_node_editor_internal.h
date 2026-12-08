@@ -1291,6 +1291,9 @@ struct NodeBuilder
     ImRect m_GroupBounds;
     bool   m_IsGroup;
 
+    ImVec2 m_LayoutSize{0.0f, 0.0f};
+    bool   m_HasLayoutSize{false};
+
     ImDrawListSplitter m_Splitter;
     ImDrawListSplitter m_PinSplitter;
 
@@ -1310,6 +1313,7 @@ struct NodeBuilder
     void PinPivotAlignment(const ImVec2& alignment);
 
     void Group(const ImVec2& size);
+    void LayoutSize(const ImVec2& canvasSize);
 
     ImDrawList* GetUserBackgroundDrawList() const;
     ImDrawList* GetUserBackgroundDrawList(Node* node) const;

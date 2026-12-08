@@ -4,14 +4,12 @@
 
 #include "erhe_graph/node.hpp"
 
+#include <imgui/imgui.h>
 #include <nlohmann/json_fwd.hpp>
 
 #include <cstddef>
 #include <string>
 #include <string_view>
-
-struct ImDrawList;
-using ImU32 = unsigned int; // matches imgui.h's typedef; redeclaration to the same type is legal
 
 namespace ax::NodeEditor { class EditorContext; }
 
@@ -128,31 +126,42 @@ public:
     [[nodiscard]] auto get_committed_parameters() const -> const std::string&;
     void set_committed_parameters(const std::string& parameters);
 
+    // The view zoom while drawing on the canvas, 1 in the properties panel;
+    // canvas-unit pixel constants in node content are multiplied by it.
+    [[nodiscard]] auto content_scale() const -> float { return m_content_scale; }
+
 protected:
     // Both mark_dirty variants end here; the texture graph also invalidates its preview cache.
     virtual void on_dirty();
     // The funnel of mark_dirty(): re-evaluates every expression reading any property of this node.
     void invalidate_expression_readers() const;
-    // Issue #251: node content is authored directly in screen space at the
-    // zoomed size; canvas-unit pixel metrics baked into node content must be
-    // multiplied by this view scale. Set from EditorContext::GetCurrentZoom()
-    // at the top of node_editor().
-    [[nodiscard]] auto content_scale() const -> float { return m_content_scale; }
 
-    // The square edge (screen px) for a preview thumbnail that fills the
-    // node's available content space: the remaining center-column width,
-    // further limited by the remaining height when the node has a requested
-    // height (Node Properties "Size"). Call from after_node_content(), with
-    // the preview drawn last in the node content.
-    [[nodiscard]] auto get_preview_fit_size() const -> float;
 
     enum class Pin_label_display : unsigned int { hidden, column, overlay };
+
+    // Node frame layout in canvas units, relative to the node position.
+    class Node_layout
+    {
+    public:
+        [[nodiscard]] auto to_screen(ax::NodeEditor::EditorContext& node_editor, ImVec2 offset) const -> ImVec2;
+
+        ImVec2 position        {0.0f, 0.0f}; // node top-left on the canvas
+        float  zoom            {1.0f};
+        float  width           {0.0f};
+        float  padding_left    {0.0f};
+        float  padding_right   {0.0f};
+        float  pin_column_width{0.0f};
+        float  pin_font_size   {0.0f};
+        float  pin_pitch       {0.0f};
+        float  body_top        {0.0f}; // top of the content area and the first pin row
+    };
 
     void show_pins(
         ax::NodeEditor::EditorContext&                                  node_editor,
         ImDrawList&                                                     draw_list,
+        const Node_layout&                                              layout,
         const etl::vector<erhe::graph::Pin, erhe::graph::max_pin_count>& pins,
-        float                                                           edge_x,
+        std::size_t                                                     first_row,
         int                                                             edge,
         Pin_label_display                                               label_display
     );
@@ -182,10 +191,6 @@ protected:
     float       m_canvas_y{0.0f};
     bool        m_has_canvas_position{false};
     float       m_pin_label_width{default_pin_label_width}; // canvas units
-    // Bottom of the requested node content extent in screen space (0 = no
-    // requested height); set per frame by node_editor(), consumed by the
-    // height pad and by get_preview_fit_size().
-    float       m_content_target_bottom_y{0.0f};
     int         m_input_pin_edge {Node_edge::left};
     int         m_output_pin_edge{Node_edge::right};
     bool        m_dirty{true};

@@ -423,14 +423,9 @@ void Sdf_function_node::imgui()
                 break;
             }
             case Sdf_parameter_type::enum_type: {
-                int       edited = current.int_value;
-                const int count  = static_cast<int>(parameter.enum_labels.size());
-                ImGui::TextUnformatted(label);
-                const bool changed = imgui_index_stepper("##enum", edited, count);
-                ImGui::SameLine();
-                const bool in_range = (edited >= 0) && (edited < count);
-                ImGui::TextUnformatted(in_range ? parameter.enum_labels[static_cast<std::size_t>(edited)].c_str() : "?");
-                if (changed) {
+                int edited = current.int_value;
+                graph_parameter_row(label);
+                if (imgui_enum_combo("##enum", edited, parameter.enum_labels, content_scale())) {
                     set_parameter_value(i, erhe::sdf::Sdf_parameter_value{.int_value = edited});
                     mark_dirty();
                 }
@@ -438,6 +433,7 @@ void Sdf_function_node::imgui()
             }
             case Sdf_parameter_type::bool_type: {
                 bool flag = (current.int_value != 0);
+                graph_line();
                 if (ImGui::Checkbox(label, &flag)) {
                     set_parameter_value(i, erhe::sdf::Sdf_parameter_value{.int_value = flag ? 1 : 0});
                     mark_dirty();
@@ -454,12 +450,15 @@ void Sdf_function_node::imgui()
     if (m_dimension_problem.has_value()) {
         const erhe::sdf::Sdf_input_descriptor& input = m_descriptor.inputs[m_dimension_problem->input];
         if (m_dimension_problem->mixed) {
+            graph_text_line();
             ImGui::TextColored(c_warning_color, "Input %s mixes 2D and 3D functions", input_label(input).c_str());
         } else {
+            graph_text_line();
             ImGui::TextColored(c_warning_color, "Input %s needs %s", input_label(input).c_str(), expected_dimension_text(input));
         }
     }
     if (m_band_problem.has_value()) {
+        graph_text_line();
         ImGui::TextColored(c_warning_color, "%s of an input (%.3f)", c_band_problem_text, m_band_problem->band);
     }
 }

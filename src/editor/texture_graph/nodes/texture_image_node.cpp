@@ -196,6 +196,7 @@ void Texture_image_node::imgui()
     const std::shared_ptr<Scene_root> scene_root = get_hosting_scene_root(this);
     const std::shared_ptr<Content_library> library = scene_root ? scene_root->get_content_library() : std::shared_ptr<Content_library>{};
     if (!library) {
+        graph_text_line();
         ImGui::TextUnformatted("(no scene)");
         return;
     }
@@ -209,6 +210,7 @@ void Texture_image_node::imgui()
         mark_dirty();
     }
     if (!m_texture && !m_texture_name.empty()) {
+        graph_text_line();
         ImGui::Text("(missing: %s)", m_texture_name.c_str());
     }
 }

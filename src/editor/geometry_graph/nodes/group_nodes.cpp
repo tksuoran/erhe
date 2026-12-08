@@ -1,4 +1,5 @@
 #include "geometry_graph/nodes/group_nodes.hpp"
+#include "graph_editor/graph_editor_widgets.hpp"
 
 #include "geometry_graph/geometry_graph_node_factory.hpp"
 #include "geometry_graph/nodes/geometry_output_node.hpp"
@@ -47,6 +48,7 @@ void Group_input_node::evaluate(Geometry_graph&)
 
 void Group_input_node::imgui()
 {
+    graph_text_line();
     ImGui::TextUnformatted("(group interface)");
 }
 
@@ -68,8 +70,10 @@ void Group_output_node::imgui()
     const std::shared_ptr<erhe::geometry::Geometry> geometry = get_input(0).get_geometry();
     if (geometry) {
         const GEO::Mesh& mesh = geometry->get_mesh();
+        graph_text_line();
         ImGui::Text("Vertices: %u Facets: %u", mesh.vertices.nb(), mesh.facets.nb());
     } else {
+        graph_text_line();
         ImGui::TextUnformatted("(group interface)");
     }
 }
@@ -276,6 +280,7 @@ void Group_node::imgui()
 {
     // Group asset path; committed (and made undoable via the parameter
     // edit gesture) when the input defocuses, not on every keystroke.
+    graph_line();
     ImGui::SetNextItemWidth(-FLT_MIN);
     ImGui::InputText("##group_path", &m_path);
     if (ImGui::IsItemDeactivatedAfterEdit()) {
@@ -283,17 +288,21 @@ void Group_node::imgui()
         mark_dirty();
     }
     if (m_subgraph_nodes.empty()) {
+        graph_text_line();
         ImGui::TextUnformatted("(no group loaded)");
     } else {
+        graph_text_line();
         ImGui::Text("Nodes: %zu", m_subgraph_nodes.size());
     }
     if (m_has_sdf_raymarch) {
+        graph_text_line();
         ImGui::TextColored(ImVec4{1.0f, 0.5f, 0.2f, 1.0f}, "%s", c_sdf_raymarch_text);
     }
 
     const std::shared_ptr<erhe::geometry::Geometry> geometry = get_output(0).get_geometry();
     if (geometry) {
         const GEO::Mesh& mesh = geometry->get_mesh();
+        graph_text_line();
         ImGui::Text("Vertices: %u Facets: %u", mesh.vertices.nb(), mesh.facets.nb());
     }
 }

@@ -1,42 +1,74 @@
 #pragma once
 
+#include "windows/item_reference.hpp"
+
+#include <imgui/imgui.h>
+#include <imgui/imgui_internal.h> // ImRect
+
+#include <algorithm>
+#include <cstddef>
+#include <memory>
+#include <span>
 #include <string>
+#include <type_traits>
 #include <vector>
 
 namespace editor {
 
-// Canvas-safe dropdown / color widgets shared by every graph editor.
-//
-// These are real ImGui popups (BeginCombo, ColorEdit's picker) drawn directly
-// inside ax::NodeEditor's BeginNode / EndNode. That works because of the issue
-// #251 flip to native-resolution rendering (commit 908eb081): the vendored node
-// editor now authors node content directly in SCREEN space at the zoomed size
-// instead of laying out in a faked scaled-down local space, and no longer fakes
-// io.MousePos / the viewport / window->Pos. A popup opened in a node therefore
-// gets real screen coordinates and real mouse input. Before that flip popups
-// were genuinely broken here, which is why node content used arrow steppers and
-// a display-only swatch; the #251 Phase 5 pilot proved the fake space is gone,
-// and this is the broad conversion it deferred.
-//
-// All of them take a `scale` multiplying their fixed pixel sizes; nodes pass
-// Graph_editor_node::content_scale() (the view zoom), the properties panel 1.
-// The node editor pushes a zoom-scaled font and style vars, so only hardcoded
-// pixel constants need it - but they do need it (issue #251 Phase 6).
+// Dropdown / color widgets shared by every graph editor, drawn both inside
+// ax::NodeEditor nodes (real ImGui popups work there, doc/editor/graph_editor.md)
+// and in the properties panel. `scale` multiplies their fixed pixel sizes:
+// nodes pass Graph_editor_node::content_scale() (the view zoom), the panel 1.
 
 // Dropdown over a fixed name table. Returns true when a new index was picked.
 //
-// The preview is bounds-checked: a combo indexes names[index] directly, and the
-// graph-file / MCP set_parameter paths can drive an enum out of range - the old
-// arrow steppers clamped, so this was latent. An unchecked preview crashed the
-// #251 Phase 5 pilot (0xc0000005, plain out-of-bounds read).
+// The preview is bounds-checked: graph files and MCP set_parameter can drive
+// an enum out of range.
 auto imgui_enum_combo(const char* id, int& index, const char* const* names, int count, float scale = 1.0f) -> bool;
 
-// Same, for a runtime-built list (material / brush / mesh / scene pickers).
+// Same, for a runtime-built name list.
 auto imgui_enum_combo(const char* id, int& index, const std::vector<std::string>& names, float scale = 1.0f) -> bool;
 
 // Color swatch that opens ImGui's color picker (RGBA, alpha bar). Returns true
 // on any frame the picker reports a new color, so dragging updates live.
 auto imgui_color_edit(const char* id, float color[4], float scale = 1.0f) -> bool;
+
+// Node content layout on the canvas. Every line of node content is placed by
+// one of the calls below at a float cursor in canvas units, mapped to screen
+// with the view zoom and snapped to a pixel only where it is drawn, so the
+// content scales exactly with the zoom (ImGui places items within a line
+// only). Outside graph_content_begin / end (the properties panel) the calls
+// leave the ImGui flow alone.
+class Graph_content_frame
+{
+public:
+    ImVec2 origin         {0.0f, 0.0f}; // screen position of the content area's top-left
+    float  zoom           {1.0f};
+    float  width          {0.0f};       // canvas units, as are the members below
+    float  bottom         {0.0f};       // requested bottom of the content area, 0 = none
+    float  font_size      {0.0f};
+    float  frame_padding_y{0.0f};
+    ImVec2 item_spacing   {0.0f, 0.0f};
+};
+void graph_content_begin(const Graph_content_frame& frame);
+// Returns the content height in canvas units.
+[[nodiscard]] auto graph_content_end() -> float;
+// A line of frame height (a button, checkbox, drag, combo), or of the given canvas-unit height.
+void graph_line(float height = 0.0f);
+// A line of text height.
+void graph_text_line();
+// Text wrapped to the content width, placed and drawn.
+void graph_wrapped_text(const ImVec4& color, const char* text);
+// A box of a canvas-unit size at the start of a line; returns its snapped
+// screen rect, with the ImGui cursor at its top-left (screen px = canvas
+// units outside the canvas).
+[[nodiscard]] auto graph_box(ImVec2 size) -> ImRect;
+// Width of the content area in canvas units.
+[[nodiscard]] auto graph_content_width() -> float;
+// Edge of the largest square preview that fits the remaining content area, in canvas units.
+[[nodiscard]] auto graph_fit_square() -> float;
+// The view zoom while laying out on the canvas, else 1.
+[[nodiscard]] auto graph_content_zoom() -> float;
 
 // Parameter rows: a label on the left and its value editor on the right, the
 // value editors of one node aligned at the node's widest label (measured the
@@ -49,9 +81,70 @@ void graph_parameter_rows_end();
 // item width set to fill the row.
 void graph_parameter_row(const char* label);
 
-// Left / right arrow buttons cycling index through [0, count). Kept for the
-// places where a dropdown is not wanted - a two-state toggle reads better as
-// arrows than as a two-item list.
-auto imgui_index_stepper(const char* id, int& index, int count) -> bool;
+// The width a graph_parameter_row() set for the next item, else the default.
+[[nodiscard]] auto graph_next_item_width(float scale) -> float;
+
+// Closed-combo text of an asset reference: the item name when resolved, else
+// "(unresolved: <key_name>)" written to buffer, else none_text.
+[[nodiscard]] auto reference_preview(std::span<char> buffer, const char* item_name, const std::string& key_name, const char* none_text) -> const char*;
+
+// Dropdown over items (anything with get_name()). preview is the closed combo's
+// text. Returns true and sets out_picked when an item other than current was
+// picked. With a resolve_drop (Item_base& -> std::shared_ptr<T>) the closed
+// combo is also a drop target for item drags that resolve to one of the items.
+template <typename T, typename Resolve = std::nullptr_t>
+auto imgui_item_combo(
+    const char*                            id,
+    const std::vector<std::shared_ptr<T>>& items,
+    const std::shared_ptr<T>&              current,
+    const char*                            preview,
+    std::shared_ptr<T>&                    out_picked,
+    float                                  scale       = 1.0f,
+    Resolve&&                              resolve_drop = nullptr
+) -> bool
+{
+    bool picked = false;
+    ImGui::PushID(id);
+    ImGui::SetNextItemWidth(graph_next_item_width(scale));
+    const bool open = ImGui::BeginCombo("##combo", preview);
+    if (open) {
+        for (const std::shared_ptr<T>& item : items) {
+            const bool is_selected = (item == current);
+            ImGui::PushID(static_cast<const void*>(item.get()));
+            if (ImGui::Selectable(item->get_name().c_str(), is_selected) && !is_selected) {
+                out_picked = item;
+                picked     = true;
+            }
+            if (is_selected) {
+                ImGui::SetItemDefaultFocus();
+            }
+            ImGui::PopID();
+        }
+        ImGui::EndCombo();
+    }
+    if constexpr (!std::is_same_v<std::decay_t<Resolve>, std::nullptr_t>) {
+        if (!open && ImGui::BeginDragDropTarget()) {
+            erhe::Item_base* const dragged = get_dragged_item();
+            if (dragged != nullptr) {
+                const std::shared_ptr<T> resolved = resolve_drop(*dragged);
+                const bool listed = resolved && (std::find(items.begin(), items.end(), resolved) != items.end());
+                if (listed && (ImGui::AcceptDragDropPayload(ImGui::GetDragDropPayload()->DataType) != nullptr) && (resolved != current)) {
+                    out_picked = resolved;
+                    picked     = true;
+                }
+            }
+            ImGui::EndDragDropTarget();
+        }
+    }
+    ImGui::PopID();
+    return picked;
+}
+
+// resolve_drop for imgui_item_combo: the dragged item itself, when it is a T.
+template <typename T>
+[[nodiscard]] auto dropped_item_as(erhe::Item_base& item) -> std::shared_ptr<T>
+{
+    return std::dynamic_pointer_cast<T>(item.shared_from_this());
+}
 
 } // namespace editor

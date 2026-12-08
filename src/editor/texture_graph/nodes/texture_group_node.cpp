@@ -320,6 +320,7 @@ void Texture_group_interface_node::imgui()
         mark_dirty();
     }
     if (has_links()) {
+        graph_text_line();
         ImGui::Text("Type: %s", erhe::texgen::value_type_name(m_value_type));
     } else {
         static constexpr const char* c_type_names[] = {"f", "rgb", "rgba", "sdf2d", "fill"};
@@ -1322,16 +1323,22 @@ void Texture_group_node::set_item_host(erhe::Item_host* item_host)
 
 void Texture_group_node::imgui()
 {
+    graph_text_line();
     ImGui::TextUnformatted("Asset");
     if (m_library != nullptr) {
+        graph_text_line();
         ImGui::Text("Library: %s", m_library->label.c_str());
     } else if (m_missing_library_type) {
+        graph_text_line();
         ImGui::Text("Library: %s", get_factory_type_name().c_str());
     } else if (m_embedded) {
+        graph_text_line();
         ImGui::Text("Embedded: %s", m_embedded->name.c_str());
     } else if (has_links()) {
+        graph_text_line();
         ImGui::TextUnformatted(m_path.c_str());
     } else {
+        graph_line();
         ImGui::SetNextItemWidth(-FLT_MIN);
         ImGui::InputText("##path", &m_path_edit);
         if (ImGui::IsItemDeactivatedAfterEdit()) {
@@ -1344,9 +1351,9 @@ void Texture_group_node::imgui()
         }
     }
     switch (m_state) {
-        case Texture_group_state::empty:  ImGui::TextUnformatted("(no asset)"); break;
-        case Texture_group_state::loaded: ImGui::Text("Nodes: %zu", m_subgraph->nodes().size()); break;
-        case Texture_group_state::failed: ImGui::TextColored(ImVec4{1.0f, 0.4f, 0.3f, 1.0f}, "Failed: %s", m_error.c_str()); break;
+        case Texture_group_state::empty:  graph_text_line(); ImGui::TextUnformatted("(no asset)"); break;
+        case Texture_group_state::loaded: graph_text_line(); ImGui::Text("Nodes: %zu", m_subgraph->nodes().size()); break;
+        case Texture_group_state::failed: graph_text_line(); ImGui::TextColored(ImVec4{1.0f, 0.4f, 0.3f, 1.0f}, "Failed: %s", m_error.c_str()); break;
         default: break;
     }
     for (std::size_t i = 0, end = m_parameters.size(); i < end; ++i) {
@@ -1389,6 +1396,7 @@ void Texture_group_node::imgui()
                 set_parameter_value(parameter, nlohmann::json(value));
             }
         } else {
+            graph_text_line();
             ImGui::Text("%s (set over MCP)", parameter.label.c_str());
         }
         ImGui::PopID();

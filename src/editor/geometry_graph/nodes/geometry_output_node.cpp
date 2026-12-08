@@ -347,6 +347,7 @@ void Geometry_output_node::imgui()
 {
     // Product name; committed (and made undoable via the parameter edit
     // gesture) when the input defocuses, not on every keystroke.
+    graph_line();
     ImGui::SetNextItemWidth(-FLT_MIN);
     ImGui::InputText("##output_name", &m_name);
     if (ImGui::IsItemDeactivatedAfterEdit()) {
@@ -377,8 +378,10 @@ void Geometry_output_node::imgui()
     const std::shared_ptr<erhe::geometry::Geometry> geometry = get_input(0).get_geometry();
     if (geometry) {
         const GEO::Mesh& mesh = geometry->get_mesh();
+        graph_text_line();
         ImGui::Text("Vertices: %u Facets: %u", mesh.vertices.nb(), mesh.facets.nb());
     } else {
+        graph_text_line();
         ImGui::TextUnformatted("(no geometry)");
     }
 }

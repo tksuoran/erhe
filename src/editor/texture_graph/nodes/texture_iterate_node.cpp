@@ -79,6 +79,7 @@ void Texture_iterate_begin_node::evaluate(Texture_graph&)
 
 void Texture_iterate_begin_node::imgui()
 {
+    graph_text_line();
     ImGui::TextUnformatted("Previous iteration");
 }
 
@@ -230,6 +231,7 @@ void Texture_iterate_end_node::imgui()
         mark_dirty();
     }
     if (m_run_active) {
+        graph_text_line();
         ImGui::Text("Iteration %d / %d", std::max(0, m_run_next - 1), m_iterations);
     }
 }

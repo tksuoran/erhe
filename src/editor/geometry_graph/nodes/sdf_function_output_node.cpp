@@ -1,4 +1,5 @@
 #include "geometry_graph/nodes/sdf_function_output_node.hpp"
+#include "graph_editor/graph_editor_widgets.hpp"
 
 #include "app_context.hpp"
 #include "geometry_graph/graph_mesh.hpp"
@@ -87,12 +88,14 @@ void Sdf_function_output_node::on_removed_from_graph()
 void Sdf_function_output_node::imgui()
 {
     // Committed when the input defocuses, not on every keystroke.
+    graph_line();
     ImGui::SetNextItemWidth(-FLT_MIN);
     ImGui::InputText("##sdf_function_output_name", &m_name);
     if (ImGui::IsItemDeactivatedAfterEdit()) {
         mark_dirty();
     }
     if (m_wrong_dimension) {
+        graph_text_line();
         ImGui::TextColored(c_warning_color, "%s", c_wrong_dimension_text);
     }
 }

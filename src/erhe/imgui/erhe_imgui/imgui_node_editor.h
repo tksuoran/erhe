@@ -314,6 +314,9 @@ public:
     void PinPivotAlignment(const ImVec2& alignment);
     void EndPin();
     void Group(const ImVec2& size);
+    // Between BeginNode and EndNode: the node's size in canvas units, used
+    // instead of the measured size of its ImGui content.
+    void NodeLayoutSize(const ImVec2& canvasSize);
     void EndNode();
 
     bool BeginGroupHint(NodeId nodeId);

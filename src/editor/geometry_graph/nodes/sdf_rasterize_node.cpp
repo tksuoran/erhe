@@ -138,22 +138,28 @@ void Sdf_rasterize_node::imgui()
 
     const Plan& plan = m_plan;
     if (plan.wrong_dimension) {
+        graph_text_line();
         ImGui::TextColored(c_warning_color, "%s", c_wrong_dimension_text);
     }
     if (plan.unbounded) {
+        graph_text_line();
         ImGui::TextColored(c_warning_color, "%s", c_unbounded_text);
     }
     if (plan.too_small) {
+        graph_text_line();
         ImGui::TextColored(c_warning_color, "Box smaller than the narrow band (needs > %.3f m per axis)", plan.min_box_size);
     }
     if (plan.too_many_voxels) {
+        graph_text_line();
         ImGui::TextColored(c_warning_color, "Box too large for the voxel size: %.0f voxels (limit %.0f)", plan.voxel_count, c_max_box_voxel_count);
     }
     if (get_output(1).get_bool(false)) {
+        graph_text_line();
         ImGui::TextColored(c_warning_color, "%s", c_clipped_text);
     }
     const std::shared_ptr<erhe::voxel::Grid> sdf = get_output(0).get_sdf();
     if (sdf) {
+        graph_text_line();
         ImGui::Text("Voxels: %lld", static_cast<long long>(sdf->get_active_voxel_count()));
     }
 }

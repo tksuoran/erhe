@@ -700,6 +700,7 @@ auto Texture_material_output_node::build_channel_exports() const -> std::vector<
 void Texture_material_output_node::imgui()
 {
     // Base name (committed on defocus).
+    graph_line();
     ImGui::SetNextItemWidth(-FLT_MIN);
     ImGui::InputText("##base_name", &m_base_name);
     if (ImGui::IsItemDeactivatedAfterEdit()) {
@@ -714,23 +715,15 @@ void Texture_material_output_node::imgui()
     // Scene selection (only when several scenes exist).
     const std::vector<std::shared_ptr<Scene_root>>& scene_roots = m_context.app_scenes->get_scene_roots();
     if (scene_roots.size() > 1) {
-        std::shared_ptr<Scene_root> current_scene_root = resolve_scene_root();
-        int scene_index = 0;
-        for (std::size_t i = 0, end = scene_roots.size(); i < end; ++i) {
-            if (scene_roots[i] == current_scene_root) {
-                scene_index = static_cast<int>(i);
-                break;
-            }
-        }
-        if (imgui_index_stepper("scene", scene_index, static_cast<int>(scene_roots.size()))) {
+        const std::shared_ptr<Scene_root> current_scene_root = resolve_scene_root();
+        graph_parameter_row("Scene");
+        std::shared_ptr<Scene_root> picked_scene_root{};
+        if (imgui_item_combo("scene", scene_roots, current_scene_root, current_scene_root ? current_scene_root->get_name().c_str() : "(no scene)", picked_scene_root, content_scale())) {
             drop_compression(); // against the old material
-            current_scene_root = scene_roots.at(static_cast<std::size_t>(scene_index));
-            m_scene_root = current_scene_root;
+            m_scene_root = picked_scene_root;
             m_material_reference.set_key(Asset_key{});
             mark_dirty();
         }
-        ImGui::SameLine();
-        ImGui::TextUnformatted(current_scene_root ? current_scene_root->get_name().c_str() : "(no scene)");
     }
 
     // Per-frame retry of a deferred / broken reference while the node is
@@ -749,31 +742,28 @@ void Texture_material_output_node::imgui()
         if (library) {
             const std::vector<std::shared_ptr<erhe::primitive::Material>>& materials = library->get_all<erhe::primitive::Material>();
             if (!materials.empty()) {
-                int material_index = 0;
-                for (std::size_t i = 0, end = materials.size(); i < end; ++i) {
-                    if (materials[i] == current_material) {
-                        material_index = static_cast<int>(i);
-                        break;
-                    }
-                }
-                if (imgui_index_stepper("material", material_index, static_cast<int>(materials.size()))) {
+                char preview_buffer[128];
+                const char* preview = reference_preview(
+                    preview_buffer,
+                    current_material ? current_material->get_name().c_str() : nullptr,
+                    m_material_reference.get_key().name,
+                    "(no material)"
+                );
+                graph_parameter_row("Material");
+                std::shared_ptr<erhe::primitive::Material> picked{};
+                if (imgui_item_combo("material", materials, current_material, preview, picked, content_scale(), dropped_item_as<erhe::primitive::Material>)) {
                     drop_compression(); // against the old material
-                    m_material_reference.adopt(*m_context.asset_manager, materials.at(static_cast<std::size_t>(material_index)));
+                    m_material_reference.adopt(*m_context.asset_manager, picked);
                     mark_dirty();
-                }
-                ImGui::SameLine();
-                if (current_material) {
-                    ImGui::TextUnformatted(current_material->get_name().c_str());
-                } else if (!m_material_reference.get_key().name.empty()) {
-                    ImGui::Text("(unresolved: %s)", m_material_reference.get_key().name.c_str());
-                } else {
-                    ImGui::TextUnformatted("(no material)");
                 }
             }
         }
 
         // Create a fresh material and select it (not undoable; a content-library
         // edit, like the geometry output node's assignment side effects).
+        if (library) {
+            graph_line();
+        }
         if (library && ImGui::Button("New Material")) {
             std::shared_ptr<erhe::primitive::Material> new_material = m_context.asset_manager->create<erhe::primitive::Material>(
                 *selection_root,

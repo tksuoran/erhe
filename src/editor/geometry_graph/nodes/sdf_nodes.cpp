@@ -20,6 +20,7 @@ void show_sdf_stats(const Geometry_payload& output)
 {
     const std::shared_ptr<erhe::voxel::Grid> sdf = output.get_sdf();
     if (sdf) {
+        graph_text_line();
         ImGui::Text("Voxels: %lld", static_cast<long long>(sdf->get_active_voxel_count()));
     }
 }
@@ -384,6 +385,7 @@ void Sdf_to_geometry_node::imgui()
     const std::shared_ptr<erhe::geometry::Geometry> geometry = get_output(0).get_geometry();
     if (geometry) {
         const GEO::Mesh& mesh = geometry->get_mesh();
+        graph_text_line();
         ImGui::Text("Vertices: %u Facets: %u", mesh.vertices.nb(), mesh.facets.nb());
     }
 }
@@ -487,6 +489,7 @@ void Sdf_boolean_node::imgui()
     const std::shared_ptr<erhe::voxel::Grid> a = get_input(0).get_sdf();
     const std::shared_ptr<erhe::voxel::Grid> b = get_input(1).get_sdf();
     if (a && b && (a->get_voxel_size() != b->get_voxel_size())) {
+        graph_text_line();
         ImGui::TextColored(ImVec4{1.0f, 0.5f, 0.2f, 1.0f}, "Voxel size mismatch");
     }
     show_sdf_stats(get_output(0));

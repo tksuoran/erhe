@@ -4,8 +4,10 @@
 #include <imgui/imgui_internal.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cfloat>
 #include <cstddef>
+#include <cstdio>
 
 namespace editor {
 
@@ -22,16 +24,6 @@ namespace {
     return names[index];
 }
 
-// The width a graph_parameter_row() set for the next item, else the default.
-[[nodiscard]] auto next_item_width(const float scale) -> float
-{
-    const ImGuiContext& g = *ImGui::GetCurrentContext();
-    if ((g.NextItemData.HasFlags & ImGuiNextItemDataFlags_HasWidth) != 0) {
-        return g.NextItemData.Width;
-    }
-    return 140.0f * scale;
-}
-
 // The node whose parameter rows are being drawn; ImGui runs on one thread.
 class Parameter_rows
 {
@@ -42,7 +34,129 @@ public:
 };
 Parameter_rows s_parameter_rows{};
 
+// The node content being laid out on the canvas; inactive in the properties panel.
+class Content_layout
+{
+public:
+    bool   active       {false};
+    ImVec2 origin       {0.0f, 0.0f}; // screen position of the content area's top-left
+    float  zoom         {1.0f};
+    float  width        {0.0f};       // canvas units, as are the members below
+    float  cursor_y     {0.0f};
+    float  bottom       {0.0f};       // requested bottom of the content area, 0 = none
+    float  font_size    {0.0f};
+    float  frame_height {0.0f};
+    float  spacing_x    {0.0f};
+    float  spacing_y    {0.0f};
+};
+Content_layout s_content_layout{};
+
+[[nodiscard]] auto snap(const float value) -> float
+{
+    return std::floor(value + 0.5f);
+}
+
+// Places a full-width line of the given canvas height at the layout cursor
+// and returns its snapped screen top-left; flow position when inactive.
+auto place_line(const float height) -> ImVec2
+{
+    Content_layout& layout = s_content_layout;
+    if (!layout.active) {
+        return ImGui::GetCursorScreenPos();
+    }
+    const ImVec2 position{snap(layout.origin.x), snap(layout.origin.y + (layout.cursor_y * layout.zoom))};
+    ImGui::SetCursorScreenPos(position);
+    layout.cursor_y += height + layout.spacing_y;
+    return position;
+}
+
 } // anonymous namespace
+
+void graph_content_begin(const Graph_content_frame& frame)
+{
+    s_content_layout = Content_layout{
+        .active       = true,
+        .origin       = frame.origin,
+        .zoom         = frame.zoom,
+        .width        = frame.width,
+        .cursor_y     = 0.0f,
+        .bottom       = frame.bottom,
+        .font_size    = frame.font_size,
+        .frame_height = frame.font_size + (2.0f * frame.frame_padding_y),
+        .spacing_x    = frame.item_spacing.x,
+        .spacing_y    = frame.item_spacing.y
+    };
+}
+
+auto graph_content_end() -> float
+{
+    const Content_layout& layout = s_content_layout;
+    const float height = (layout.cursor_y > 0.0f) ? (layout.cursor_y - layout.spacing_y) : 0.0f;
+    s_content_layout = Content_layout{};
+    return height;
+}
+
+void graph_line(const float height)
+{
+    place_line((height > 0.0f) ? height : s_content_layout.frame_height);
+}
+
+void graph_text_line()
+{
+    place_line(s_content_layout.font_size);
+}
+
+void graph_wrapped_text(const ImVec4& color, const char* text)
+{
+    const Content_layout& layout = s_content_layout;
+    if (layout.active) {
+        const ImVec2 size = ImGui::GetFont()->CalcTextSizeA(layout.font_size, FLT_MAX, layout.width, text);
+        place_line(size.y);
+    }
+    ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + (layout.active ? (layout.width * layout.zoom) : ImGui::GetContentRegionAvail().x));
+    ImGui::PushStyleColor(ImGuiCol_Text, color);
+    ImGui::TextUnformatted(text);
+    ImGui::PopStyleColor();
+    ImGui::PopTextWrapPos();
+}
+
+auto graph_box(const ImVec2 size) -> ImRect
+{
+    const Content_layout& layout = s_content_layout;
+    if (!layout.active) {
+        const ImVec2 position = ImGui::GetCursorScreenPos();
+        return ImRect{position, ImVec2{position.x + size.x, position.y + size.y}};
+    }
+    const float  top_y    = layout.origin.y + (layout.cursor_y * layout.zoom);
+    const ImVec2 position = place_line(size.y);
+    return ImRect{
+        position,
+        ImVec2{snap(layout.origin.x + (size.x * layout.zoom)), snap(top_y + (size.y * layout.zoom))}
+    };
+}
+
+auto graph_content_width() -> float
+{
+    return s_content_layout.active ? s_content_layout.width : ImGui::GetContentRegionAvail().x;
+}
+
+auto graph_fit_square() -> float
+{
+    const Content_layout& layout = s_content_layout;
+    if (!layout.active) {
+        return std::max(ImGui::GetContentRegionAvail().x, 32.0f);
+    }
+    float size = layout.width;
+    if (layout.bottom > 0.0f) {
+        size = std::min(size, layout.bottom - layout.cursor_y);
+    }
+    return std::max(size, 32.0f);
+}
+
+auto graph_content_zoom() -> float
+{
+    return s_content_layout.active ? s_content_layout.zoom : 1.0f;
+}
 
 void graph_parameter_rows_begin()
 {
@@ -74,6 +188,20 @@ void graph_parameter_row(const char* label)
         storage.SetFloat(s_parameter_rows.next_label_width_id, widest);
         label_width = std::max(label_width, storage.GetFloat(s_parameter_rows.label_width_id, 0.0f) * font_size);
     }
+    const Content_layout& layout = s_content_layout;
+    if (layout.active) {
+        // Canvas-unit columns: label | spacing | value, the value snapped to a pixel.
+        const float  zoom   = layout.zoom;
+        const float  column = std::min(label_width / zoom, 0.5f * layout.width);
+        const ImVec2 pos    = place_line(layout.frame_height);
+        const float  text_y = snap(pos.y + ((0.5f * (layout.frame_height - layout.font_size)) * zoom));
+        const ImVec2 text_min{pos.x, text_y};
+        const ImVec2 text_max{snap(layout.origin.x + (column * zoom)), text_y + ImGui::GetFontSize()};
+        ImGui::RenderTextEllipsis(ImGui::GetWindowDrawList(), text_min, text_max, text_max.x, label, label_end, &label_size);
+        ImGui::SetCursorScreenPos(ImVec2{snap(layout.origin.x + ((column + layout.spacing_x) * zoom)), pos.y});
+        ImGui::SetNextItemWidth(-FLT_MIN);
+        return;
+    }
     const float  column = std::min(label_width, 0.5f * ImGui::GetContentRegionAvail().x);
     const ImVec2 pos    = ImGui::GetCursorScreenPos();
     const ImVec2 text_min{pos.x, pos.y + style.FramePadding.y};
@@ -83,28 +211,32 @@ void graph_parameter_row(const char* label)
     ImGui::SetNextItemWidth(-FLT_MIN);
 }
 
-auto imgui_index_stepper(const char* id, int& index, const int count) -> bool
+auto reference_preview(const std::span<char> buffer, const char* const item_name, const std::string& key_name, const char* const none_text) -> const char*
 {
-    bool changed = false;
-    ImGui::PushID(id);
-    if (ImGui::ArrowButton("##prev", ImGuiDir_Left) && (count > 0)) {
-        index = ((index + count) - 1) % count;
-        changed = true;
+    if (item_name != nullptr) {
+        return item_name;
     }
-    ImGui::SameLine();
-    if (ImGui::ArrowButton("##next", ImGuiDir_Right) && (count > 0)) {
-        index = (index + 1) % count;
-        changed = true;
+    if (key_name.empty() || buffer.empty()) {
+        return none_text;
     }
-    ImGui::PopID();
-    return changed;
+    snprintf(buffer.data(), buffer.size(), "(unresolved: %s)", key_name.c_str());
+    return buffer.data();
+}
+
+auto graph_next_item_width(const float scale) -> float
+{
+    const ImGuiContext& g = *ImGui::GetCurrentContext();
+    if ((g.NextItemData.HasFlags & ImGuiNextItemDataFlags_HasWidth) != 0) {
+        return g.NextItemData.Width;
+    }
+    return 140.0f * scale;
 }
 
 auto imgui_enum_combo(const char* id, int& index, const char* const* names, const int count, const float scale) -> bool
 {
     bool changed = false;
     ImGui::PushID(id);
-    ImGui::SetNextItemWidth(next_item_width(scale));
+    ImGui::SetNextItemWidth(graph_next_item_width(scale));
     if (ImGui::BeginCombo("##combo", safe_name(names, count, index))) {
         for (int i = 0; i < count; ++i) {
             const bool is_selected = (i == index);
@@ -130,7 +262,7 @@ auto imgui_enum_combo(const char* id, int& index, const std::vector<std::string>
     const char* preview = ((index >= 0) && (index < count)) ? names[static_cast<std::size_t>(index)].c_str() : "?";
     bool        changed = false;
     ImGui::PushID(id);
-    ImGui::SetNextItemWidth(next_item_width(scale));
+    ImGui::SetNextItemWidth(graph_next_item_width(scale));
     if (ImGui::BeginCombo("##combo", preview)) {
         for (int i = 0; i < count; ++i) {
             const bool is_selected = (i == index);
@@ -153,7 +285,7 @@ auto imgui_enum_combo(const char* id, int& index, const std::vector<std::string>
 auto imgui_color_edit(const char* id, float color[4], const float scale) -> bool
 {
     ImGui::PushID(id);
-    ImGui::SetNextItemWidth(next_item_width(scale));
+    ImGui::SetNextItemWidth(graph_next_item_width(scale));
     // NoInputs leaves just the swatch, which opens ImGui's picker popup on
     // click - the whole point here. AlphaPreviewHalf shows the alpha in the
     // swatch itself, since these colors are RGBA.

@@ -1,4 +1,5 @@
 #include "geometry_graph/nodes/sdf_curve_profile_node.hpp"
+#include "graph_editor/graph_editor_widgets.hpp"
 
 #include "app_context.hpp"
 #include "app_message_bus.hpp"
@@ -234,6 +235,7 @@ void Sdf_curve_profile_node::imgui()
 {
     // Per-frame retry of a deferred reference while the node is visible (the R2 slot-resolve cadence).
     resolve_reference();
+    graph_text_line();
     ImGui::TextUnformatted("Curve");
     std::shared_ptr<erhe::Item_base> value = m_curve_reference.get();
     // A stack buffer: the text is built every frame the node is drawn (a long name is truncated).
@@ -248,6 +250,7 @@ void Sdf_curve_profile_node::imgui()
     Item_reference_options options;
     options.none_text          = none_text;
     options.show_select_button = false; // node-editor content stays out of the global selection (issue #252)
+    graph_line();
     if (item_reference_imgui(m_context, "##sdf_curve", value, erhe::Item_type::curve, options)) {
         set_curve(std::dynamic_pointer_cast<erhe::scene::Curve>(value));
     }
@@ -258,15 +261,17 @@ void Sdf_curve_profile_node::imgui()
         }
     }
     if (!m_polyline.empty()) {
+        graph_text_line();
         ImGui::Text("Points: %zu", m_polyline.size());
     }
     const char* name = m_curve_reference.get_key().name.c_str();
     switch (m_capture_state) {
-        case Capture_state::missing:        ImGui::TextColored(c_warning_color, "Curve '%s' not found", name); break;
-        case Capture_state::not_a_curve:    ImGui::TextColored(c_warning_color, "'%s' is not a curve", name); break;
-        case Capture_state::open:           ImGui::TextColored(c_warning_color, "Curve '%s' is open; a profile needs a closed curve", name); break;
-        case Capture_state::too_few_points: ImGui::TextColored(c_warning_color, "Curve '%s' has fewer than 3 points", name); break;
+        case Capture_state::missing:        graph_text_line(); ImGui::TextColored(c_warning_color, "Curve '%s' not found", name); break;
+        case Capture_state::not_a_curve:    graph_text_line(); ImGui::TextColored(c_warning_color, "'%s' is not a curve", name); break;
+        case Capture_state::open:           graph_text_line(); ImGui::TextColored(c_warning_color, "Curve '%s' is open; a profile needs a closed curve", name); break;
+        case Capture_state::too_few_points: graph_text_line(); ImGui::TextColored(c_warning_color, "Curve '%s' has fewer than 3 points", name); break;
         case Capture_state::out_of_plane: {
+            graph_text_line();
             ImGui::TextColored(c_warning_color, "Curve '%s' leaves its local xy plane by %.4f; the profile is its projection", name, m_plane_deviation);
             break;
         }
