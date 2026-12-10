@@ -20,12 +20,6 @@ enum class Material_maker_fidelity : unsigned int
     approximate  // it differs; Material_maker_type_row::reason says how
 };
 
-enum class Material_maker_output_policy : unsigned int
-{
-    keep_all, // every old output is the erhe output of the same index
-    listed    // only the listed outputs exist; a link from another is left out (old_output)
-};
-
 // Old input index -> erhe input index. No entries: indices are unchanged.
 class Material_maker_input_map
 {
@@ -35,7 +29,7 @@ public:
 };
 
 // Old parameter name -> erhe name. An empty `to` drops the parameter. Several entries with the
-// same `from` feed the one old value to each `to` (weave: width to width_x and width_y).
+// same `from` feed the one old value to each `to` (sdf3d_capsule: r to r0 and r1).
 class Material_maker_parameter_rename
 {
 public:
@@ -83,20 +77,6 @@ public:
     double           value    {0.0};
 };
 
-// Old output index -> erhe output slot, optionally through an inserted node:
-// the slot feeds inserted_input of a node of inserted_type, whose output
-// inserted_output stands for the old output.
-class Material_maker_output_map
-{
-public:
-    int                                         from           {0};
-    int                                         slot           {0};
-    std::string_view                            inserted_type  {};
-    int                                         inserted_input {0};
-    int                                         inserted_output{0};
-    std::span<const Material_maker_added_value> inserted_values{}; // parameters of the inserted node
-};
-
 class Material_maker_type_row
 {
 public:
@@ -104,8 +84,6 @@ public:
     std::string_view                                  erhe_type     {};
     Material_maker_graph                              graph         {Material_maker_graph::texture};
     std::span<const Material_maker_input_map>         inputs        {};
-    Material_maker_output_policy                      output_policy {Material_maker_output_policy::keep_all};
-    std::span<const Material_maker_output_map>        outputs       {};
     std::span<const Material_maker_parameter_rename>  parameters    {};
     std::span<const Material_maker_value_map>         values        {};
     std::span<const Material_maker_float_map>         float_values  {};

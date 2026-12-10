@@ -9,11 +9,6 @@ namespace editor {
 
 namespace {
 
-constexpr Material_maker_output_map k_beehive_outputs[] = {
-    { .from = 0, .slot = 0 },
-    { .from = 1, .slot = 1, .inserted_type = "fill_to_random_color3", .inserted_input = 0, .inserted_output = 0 },
-};
-
 constexpr Material_maker_input_map k_blend_inputs[] = {
     { .from = 0, .to = 1 },
     { .from = 1, .to = 0 },
@@ -23,43 +18,6 @@ constexpr Material_maker_input_map k_blend_inputs[] = {
 constexpr Material_maker_parameter_rename k_blend_parameters[] = {
     { .from = "amount", .to = "amount1" },
     { .from = "blend_type", .to = "blend_type1" },
-};
-
-constexpr Material_maker_added_value k_bricks_output_2_values[] = {
-    { .parameter = "axis", .value = 0.0 },
-};
-
-constexpr Material_maker_added_value k_bricks_output_3_values[] = {
-    { .parameter = "axis", .value = 1.0 },
-};
-
-constexpr Material_maker_added_value k_bricks_output_4_values[] = {
-    { .parameter = "mode", .value = 1.0 },
-};
-
-constexpr Material_maker_output_map k_bricks_outputs[] = {
-    { .from = 0, .slot = 0 },
-    { .from = 1, .slot = 1, .inserted_type = "fill_to_random_color3", .inserted_input = 0, .inserted_output = 0 },
-    { .from = 2, .slot = 1, .inserted_type = "fill_to_position2", .inserted_input = 0, .inserted_output = 0, .inserted_values = k_bricks_output_2_values },
-    { .from = 3, .slot = 1, .inserted_type = "fill_to_position2", .inserted_input = 0, .inserted_output = 0, .inserted_values = k_bricks_output_3_values },
-    { .from = 4, .slot = 1, .inserted_type = "fill_to_uv2", .inserted_input = 0, .inserted_output = 0, .inserted_values = k_bricks_output_4_values },
-};
-
-constexpr Material_maker_value_entry k_bricks_pattern_values[] = {
-    { .from = 0.0, .index = 0 },
-    { .from = 1.0, .index = 1 },
-    { .from = 2.0, .index = 3 },
-    { .from = 3.0, .index = 4 },
-    { .from = 4.0, .index = 5 },
-};
-
-constexpr Material_maker_value_map k_bricks_values[] = {
-    { .parameter = "pattern", .entries = k_bricks_pattern_values },
-};
-
-constexpr Material_maker_output_map k_bricks_uneven_outputs[] = {
-    { .from = 0, .slot = 0 },
-    { .from = 1, .slot = 1, .inserted_type = "fill_to_random_color3", .inserted_input = 0, .inserted_output = 0 },
 };
 
 constexpr Material_maker_added_value k_custom_uv_added[] = {
@@ -72,47 +30,6 @@ constexpr Material_maker_added_value k_directional_blur_added[] = {
 
 constexpr Material_maker_added_value k_emboss_added[] = {
     { .parameter = "param4", .value = 0.0 },
-};
-
-constexpr Material_maker_value_entry k_fbm_noise_values[] = {
-    { .from = 0.0, .index = 0 },
-    { .from = 1.0, .index = 1 },
-    { .from = 2.0, .index = 3 },
-    { .from = 3.0, .index = 4 },
-    { .from = 4.0, .index = 5 },
-    { .from = 5.0, .index = 6 },
-    { .from = 6.0, .index = 7 },
-    { .from = 7.0, .index = 8 },
-};
-
-constexpr Material_maker_value_map k_fbm_values[] = {
-    { .parameter = "noise", .entries = k_fbm_noise_values },
-};
-
-constexpr Material_maker_added_value k_fbm_added[] = {
-    { .parameter = "lacunarity", .value = 2.0 },
-    { .parameter = "offset", .value = 0.0 },
-};
-
-constexpr Material_maker_value_entry k_fbm2_noise_values[] = {
-    { .from = 0.0, .index = 0 },
-    { .from = 1.0, .index = 1 },
-    { .from = 2.0, .index = 2 },
-    { .from = 3.0, .index = 3 },
-    { .from = 4.0, .index = 4 },
-    { .from = 5.0, .index = 5 },
-    { .from = 6.0, .index = 6 },
-    { .from = 7.0, .index = 7 },
-    { .from = 8.0, .index = 8 },
-    { .from = 9.0, .index = 11 },
-};
-
-constexpr Material_maker_value_map k_fbm2_values[] = {
-    { .parameter = "noise", .entries = k_fbm2_noise_values },
-};
-
-constexpr Material_maker_added_value k_fbm2_added[] = {
-    { .parameter = "lacunarity", .value = 2.0 },
 };
 
 constexpr Material_maker_value_entry k_fbm3_noise_values[] = {
@@ -178,10 +95,6 @@ constexpr Material_maker_added_value k_normal_map_added[] = {
 constexpr Material_maker_added_value k_occlusion_added[] = {
     { .parameter = "param1", .value = 20.0 },
     { .parameter = "param3", .value = 1.0 },
-};
-
-constexpr Material_maker_input_map k_roman_numerals_inputs[] = {
-    { .from = 0, .to = 1 },
 };
 
 constexpr Material_maker_input_map k_roman_numerals2_inputs[] = {
@@ -447,10 +360,6 @@ constexpr Material_maker_added_value k_sdf3d_translate_defaults[] = {
     { .parameter = "z", .value = 0.0 },
 };
 
-constexpr Material_maker_parameter_rename k_sdline_parameters[] = {
-    { .from = "profile", .to = "" },
-};
-
 constexpr Material_maker_input_map k_sdsmoothboolean_inputs[] = {
     { .from = 0, .to = 1 },
     { .from = 1, .to = 0 },
@@ -487,13 +396,6 @@ constexpr Material_maker_added_value k_twist_defaults[] = {
     { .parameter = "axis", .value = 2.0 },
 };
 
-constexpr Material_maker_output_map k_voronoi_outputs[] = {
-    { .from = 0, .slot = 0 },
-    { .from = 1, .slot = 1 },
-    { .from = 2, .slot = 2, .inserted_type = "fill_to_random_color3", .inserted_input = 0, .inserted_output = 0 },
-    { .from = 3, .slot = 2 },
-};
-
 constexpr Material_maker_parameter_rename k_warp_dilation_parameters[] = {
     { .from = "mode", .to = "angle" },
 };
@@ -516,25 +418,13 @@ constexpr Material_maker_added_value k_warp_dilation2_added[] = {
     { .parameter = "param1", .value = 0.0 },
 };
 
-constexpr Material_maker_parameter_rename k_weave_parameters[] = {
-    { .from = "width", .to = "width_x" },
-    { .from = "width", .to = "width_y" },
-};
-
-constexpr Material_maker_added_value k_weave_added[] = {
-    { .parameter = "stitch", .value = 1.0 },
-};
-
 // Sorted by mm_type.
 constexpr Material_maker_type_row k_rows[] = {
     {
         .mm_type = "beehive",
-        .erhe_type = "beehive",
+        .erhe_type = "beehive_legacy",
         .graph = Material_maker_graph::texture,
-        .output_policy = Material_maker_output_policy::listed,
-        .outputs = k_beehive_outputs,
-        .fidelity = Material_maker_fidelity::approximate,
-        .reason = "the random color is fill_to_random_color3 of the fill output, another hash, and the uv map output is not reached",
+        .fidelity = Material_maker_fidelity::exact,
     },
     {
         .mm_type = "beehive2",
@@ -558,13 +448,9 @@ constexpr Material_maker_type_row k_rows[] = {
     },
     {
         .mm_type = "bricks",
-        .erhe_type = "bricks",
+        .erhe_type = "bricks_legacy",
         .graph = Material_maker_graph::texture,
-        .output_policy = Material_maker_output_policy::listed,
-        .outputs = k_bricks_outputs,
-        .values = k_bricks_values,
-        .fidelity = Material_maker_fidelity::approximate,
-        .reason = "mortar, bevel and round scale by 1/rows, not the brick's smaller side; the random color and the brick uv's random value are other hashes; the y and z of a brick across the edge wrap; the corner uv and direction outputs are not reached",
+        .fidelity = Material_maker_fidelity::exact,
     },
     {
         .mm_type = "bricks2",
@@ -577,15 +463,6 @@ constexpr Material_maker_type_row k_rows[] = {
         .erhe_type = "bricks",
         .graph = Material_maker_graph::texture,
         .fidelity = Material_maker_fidelity::exact,
-    },
-    {
-        .mm_type = "bricks_uneven",
-        .erhe_type = "bricks_uneven2_2",
-        .graph = Material_maker_graph::texture,
-        .output_policy = Material_maker_output_policy::listed,
-        .outputs = k_bricks_uneven_outputs,
-        .fidelity = Material_maker_fidelity::approximate,
-        .reason = "mortar, bevel and round do not scale by the brick height, the pattern does not tile; the random color is fill_to_random_color3 of the brick fill; the x, y, brick uv, corner uv and direction outputs are not reached",
     },
     {
         .mm_type = "bricks_uneven2",
@@ -636,21 +513,9 @@ constexpr Material_maker_type_row k_rows[] = {
     },
     {
         .mm_type = "fbm",
-        .erhe_type = "fbm",
+        .erhe_type = "fbm_legacy",
         .graph = Material_maker_graph::texture,
-        .values = k_fbm_values,
-        .added = k_fbm_added,
-        .fidelity = Material_maker_fidelity::approximate,
-        .reason = "other noise functions (fbm4 passes the random values through the offset sine) and the same seed for every octave",
-    },
-    {
-        .mm_type = "fbm2",
-        .erhe_type = "fbm",
-        .graph = Material_maker_graph::texture,
-        .values = k_fbm2_values,
-        .added = k_fbm2_added,
-        .fidelity = Material_maker_fidelity::approximate,
-        .reason = "every octave uses the same seed (fbm4 adds the octave index), and simplex gradients ignore the seed",
+        .fidelity = Material_maker_fidelity::exact,
     },
     {
         .mm_type = "fbm3",
@@ -694,20 +559,6 @@ constexpr Material_maker_type_row k_rows[] = {
         .fidelity = Material_maker_fidelity::exact,
     },
     {
-        .mm_type = "fill_to_random_color",
-        .erhe_type = "fill_to_random_color3",
-        .graph = Material_maker_graph::texture,
-        .fidelity = Material_maker_fidelity::approximate,
-        .reason = "the color hashes the seed and the bounding box with rand3(vec2), the new node with rand3_4d",
-    },
-    {
-        .mm_type = "fill_to_random_color2",
-        .erhe_type = "fill_to_random_color3",
-        .graph = Material_maker_graph::texture,
-        .fidelity = Material_maker_fidelity::approximate,
-        .reason = "the color hashes the seed and the bounding box with rand3(vec2), the new node with rand3_4d",
-    },
-    {
         .mm_type = "fill_to_random_grey",
         .erhe_type = "fill_to_random_grey2",
         .graph = Material_maker_graph::texture,
@@ -727,10 +578,9 @@ constexpr Material_maker_type_row k_rows[] = {
     },
     {
         .mm_type = "japanese_glyphs",
-        .erhe_type = "japanese_glyphs",
+        .erhe_type = "japanese_glyphs_legacy",
         .graph = Material_maker_graph::texture,
-        .fidelity = Material_maker_fidelity::approximate,
-        .reason = "the bevel is not multiplied by rad",
+        .fidelity = Material_maker_fidelity::exact,
     },
     {
         .mm_type = "japanese_glyphs2",
@@ -740,10 +590,9 @@ constexpr Material_maker_type_row k_rows[] = {
     },
     {
         .mm_type = "kaleidoscope",
-        .erhe_type = "kaleidoscope",
+        .erhe_type = "kaleidoscope_legacy",
         .graph = Material_maker_graph::texture,
-        .fidelity = Material_maker_fidelity::approximate,
-        .reason = "the variation index is not divided by count",
+        .fidelity = Material_maker_fidelity::exact,
     },
     {
         .mm_type = "kaleidoscope2",
@@ -767,10 +616,9 @@ constexpr Material_maker_type_row k_rows[] = {
     },
     {
         .mm_type = "noise",
-        .erhe_type = "noise",
+        .erhe_type = "noise_legacy",
         .graph = Material_maker_graph::texture,
-        .fidelity = Material_maker_fidelity::approximate,
-        .reason = "the cell hash input is floor(uv*size)/size, not floor(uv*size)",
+        .fidelity = Material_maker_fidelity::exact,
     },
     {
         .mm_type = "noise2",
@@ -811,11 +659,9 @@ constexpr Material_maker_type_row k_rows[] = {
     },
     {
         .mm_type = "roman_numerals",
-        .erhe_type = "roman_numerals",
+        .erhe_type = "roman_numerals_legacy",
         .graph = Material_maker_graph::texture,
-        .inputs = k_roman_numerals_inputs,
-        .fidelity = Material_maker_fidelity::approximate,
-        .reason = "other glyph shapes; radius, spacing and bevel scale with the glyph size, and the number is aligned by a",
+        .fidelity = Material_maker_fidelity::exact,
     },
     {
         .mm_type = "roman_numerals2",
@@ -832,10 +678,9 @@ constexpr Material_maker_type_row k_rows[] = {
     },
     {
         .mm_type = "scratches",
-        .erhe_type = "scratches",
+        .erhe_type = "scratches_legacy",
         .graph = Material_maker_graph::texture,
-        .fidelity = Material_maker_fidelity::approximate,
-        .reason = "the old output is 5 times the new one",
+        .fidelity = Material_maker_fidelity::exact,
     },
     {
         .mm_type = "scratches2",
@@ -1146,14 +991,6 @@ constexpr Material_maker_type_row k_rows[] = {
         .fidelity = Material_maker_fidelity::exact,
     },
     {
-        .mm_type = "sdline",
-        .erhe_type = "sdline2",
-        .graph = Material_maker_graph::texture,
-        .parameters = k_sdline_parameters,
-        .fidelity = Material_maker_fidelity::approximate,
-        .reason = "the profile curve is dropped (a constant 1, the old default, is reproduced), and sdline2 samples its profile input at (t, 0.5)",
-    },
-    {
         .mm_type = "sdsmoothboolean",
         .erhe_type = "sdsmoothboolean_v",
         .graph = Material_maker_graph::texture,
@@ -1210,12 +1047,9 @@ constexpr Material_maker_type_row k_rows[] = {
     },
     {
         .mm_type = "voronoi",
-        .erhe_type = "voronoi",
+        .erhe_type = "voronoi_legacy",
         .graph = Material_maker_graph::texture,
-        .output_policy = Material_maker_output_policy::listed,
-        .outputs = k_voronoi_outputs,
-        .fidelity = Material_maker_fidelity::approximate,
-        .reason = "the old random color output is fill_to_random_color3 of the fill output, another hash",
+        .fidelity = Material_maker_fidelity::exact,
     },
     {
         .mm_type = "voronoi2",
@@ -1242,10 +1076,9 @@ constexpr Material_maker_type_row k_rows[] = {
     },
     {
         .mm_type = "wavelet_noise",
-        .erhe_type = "wavelet_noise",
+        .erhe_type = "wavelet_noise_legacy",
         .graph = Material_maker_graph::texture,
-        .fidelity = Material_maker_fidelity::approximate,
-        .reason = "the offset is used as radians, wavelet_noise2 scales it by 2*pi",
+        .fidelity = Material_maker_fidelity::exact,
     },
     {
         .mm_type = "wavelet_noise2",
@@ -1255,12 +1088,9 @@ constexpr Material_maker_type_row k_rows[] = {
     },
     {
         .mm_type = "weave",
-        .erhe_type = "weave",
+        .erhe_type = "weave_legacy",
         .graph = Material_maker_graph::texture,
-        .parameters = k_weave_parameters,
-        .added = k_weave_added,
-        .fidelity = Material_maker_fidelity::approximate,
-        .reason = "the sine weights 0.25 and 0.75 (0.5 and 0.5 in the old node), so the over and under levels differ",
+        .fidelity = Material_maker_fidelity::exact,
     },
     {
         .mm_type = "weave2",
@@ -1273,21 +1103,32 @@ constexpr Material_maker_type_row k_rows[] = {
 // Sorted by erhe_type.
 constexpr Material_maker_ported_type k_ported[] = {
     { .erhe_type = "beehive", .source_mmg = "beehive2" },
+    { .erhe_type = "beehive_legacy", .source_mmg = "beehive" },
     { .erhe_type = "bezier_curve", .source_mmg = "curve" },
     { .erhe_type = "blend", .source_mmg = "blend2" },
     { .erhe_type = "bricks", .source_mmg = "bricks3" },
+    { .erhe_type = "bricks_legacy", .source_mmg = "bricks" },
     { .erhe_type = "fbm", .source_mmg = "fbm4" },
+    { .erhe_type = "fbm_legacy", .source_mmg = "fbm" },
     { .erhe_type = "japanese_glyphs", .source_mmg = "japanese_glyphs2" },
+    { .erhe_type = "japanese_glyphs_legacy", .source_mmg = "japanese_glyphs" },
     { .erhe_type = "kaleidoscope", .source_mmg = "kaleidoscope2" },
+    { .erhe_type = "kaleidoscope_legacy", .source_mmg = "kaleidoscope" },
     { .erhe_type = "noise", .source_mmg = "noise2" },
+    { .erhe_type = "noise_legacy", .source_mmg = "noise" },
     { .erhe_type = "normal_map", .source_mmg = "normal_map2" },
     { .erhe_type = "roman_numerals", .source_mmg = "roman_numerals3" },
+    { .erhe_type = "roman_numerals_legacy", .source_mmg = "roman_numerals" },
     { .erhe_type = "scratches", .source_mmg = "scratches2" },
+    { .erhe_type = "scratches_legacy", .source_mmg = "scratches" },
     { .erhe_type = "seven_segment", .source_mmg = "seven_segment2" },
     { .erhe_type = "transform", .source_mmg = "transform2" },
     { .erhe_type = "voronoi", .source_mmg = "voronoi2" },
+    { .erhe_type = "voronoi_legacy", .source_mmg = "voronoi" },
     { .erhe_type = "wavelet_noise", .source_mmg = "wavelet_noise2" },
+    { .erhe_type = "wavelet_noise_legacy", .source_mmg = "wavelet_noise" },
     { .erhe_type = "weave", .source_mmg = "weave2" },
+    { .erhe_type = "weave_legacy", .source_mmg = "weave" },
 };
 
 } // namespace

@@ -316,6 +316,36 @@ mapping, and that a Buffer node round-trips it unchanged.
 | `output`              | Output     | (none)                       | erhe-specific: bakes one texture into `Content_library`, optional assign-to-material. MM's nearest concept is the material node. |
 | `material_output`     | Output     | `material.mmg`               | PBR channel bake. MM also has `material_3d`, `material_unlit`, `material_dynamic`, `material_tesselated`, `material_raymarching` variants. |
 
+### Legacy nodes
+
+Material Maker keeps the older version of a node beside the newer one, and a
+`.ptex` saved with the older version runs its own GLSL. erhe ports the older
+versions whose output the newer erhe node does not reproduce
+(`texture_nodes_legacy.cpp`), so the import of such a file is exact. A port
+keeps the `.mmg` name, or takes the suffix `_legacy` when the newer version
+holds that name. They are listed in the palette under "Legacy", labelled
+with their `.mmg` (`Bricks (bricks.mmg)`), and keep Material Maker's
+parameters, ports and GLSL verbatim.
+
+| erhe node | Material Maker source | Coverage notes |
+|---|---|---|
+| `beehive_legacy` | `beehive.mmg` | Full. |
+| `bricks_legacy` | `bricks.mmg` | Full; names the `bricks` include chunk, which `bricks_uneven` shares. |
+| `bricks_uneven` | `bricks_uneven.mmg` | Full. |
+| `fbm_legacy` | `fbm.mmg` | Full. |
+| `fbm2` | `fbm2.mmg` | Full. |
+| `fill_to_random_color` | `fill_to_random_color.mmg` | Full. |
+| `fill_to_random_color2` | `fill_to_random_color2.mmg` | Full. |
+| `japanese_glyphs_legacy` | `japanese_glyphs.mmg` | Full. |
+| `kaleidoscope_legacy` | `kaleidoscope.mmg` | Full ("Ports that grow"). |
+| `noise_legacy` | `noise.mmg` | Full. |
+| `roman_numerals_legacy` | `roman_numerals.mmg` | Full. |
+| `scratches_legacy` | `scratches.mmg` | Full. |
+| `sdline` | `sdline.mmg` | Full. |
+| `voronoi_legacy` | `voronoi.mmg` | Full. |
+| `wavelet_noise_legacy` | `wavelet_noise.mmg` | Full; globals `wavelet` and `wavelet_noise` renamed `old_wavelet`, `old_wavelet_noise`, since `wavelet_noise` defines them differently. |
+| `weave_legacy` | `weave.mmg` | Full. |
+
 ### Material Maker families beyond erhe's original node set
 
 Counts are approximate `.mmg` file counts per family. Each family is scored so
@@ -581,7 +611,8 @@ precedent; it is unrelated to this feature despite the name.
    (`bricks` is `bricks3`, `blend` is `blend2`, the library group
    `normal_map` is `normal_map2`, the group `gaussian_blur` replaces
    `blur`; `REPLACEMENTS` in the script); graphs saved with the replaced
-   node are not migrated.
+   node are not migrated. An older version whose output the newer one
+   does not reproduce is ported beside it ("Legacy nodes").
    - `--descriptor <name>[,...] --out <file>`: per node the attribution
      comment, `build_<name>()` in the builder helpers, the register line and
      a coverage row for the table above. Label is the `shader_model` name,
@@ -1281,7 +1312,8 @@ the `.mmg`, so a re-run writes the same file. An inner node maps to:
 | Material Maker | erhe |
 |---|---|
 | a node erhe has (`REPLACEMENTS` renames newer versions) | that type, its parameter values converted to erhe's JSON |
-| an older version erhe has only as the newer one | the newer type through the `INNER_TYPES` port and parameter map (`blend`; `transform`, whose `repeat` becomes `mode`; `voronoi` keeps its first two outputs and `bricks` its first, with its random color (output 1), brick position (outputs 2, 3) and brick UV (output 4) through an inserted `fill_to_random_color3`, `fill_to_position2` or `fill_to_uv2` (Square) of its fill; a link from the others is a `lacks` line) |
+| an older version erhe ports beside the newer one ("Legacy nodes") | that port, through its `INNER_TYPES` row when the name is the newer version's (`bricks` to `bricks_legacy`) |
+| an older version erhe has only as the newer one | the newer type through the `INNER_TYPES` port and parameter map (`blend`; `transform`, whose `repeat` becomes `mode`) |
 | a shader `.mmg` the library does not name | a hidden companion descriptor of the `.mmg`'s own name |
 | an inline `shader`, or a node whose float parameter is an expression (`"1.0+$fw"`, `"$uv.x"`) | a hidden companion descriptor `<group>_<inner name>`; the expression is substituted for the parameter in its GLSL and each `$name` of a named parameter becomes a float parameter |
 | another compound | the library group of that name |
@@ -2015,9 +2047,9 @@ state, and library groups arrive through
   distinct assets.
 - The report lists left-out nodes (with the inputs they fed; a node whose
   name an earlier node or inline graph has is left out as `malformed`),
-  left-out links (cycle, duplicate input, dangling end, old output,
-  incompatible pins, an inserted node's own link included; a repeat of a
-  link, same ends and ports, is dropped without an entry), the
+  left-out links (cycle, duplicate input, dangling end, incompatible
+  pins; a repeat of a link, same ends and ports, is dropped without an
+  entry), the
   approximate entries (type map rows used, parameter values not taken),
   and notes. The import is complete when no node, link or parameter value
   is left out. The editor log gets a summary line and the first 20

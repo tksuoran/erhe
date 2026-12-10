@@ -986,6 +986,7 @@ erhe_target_sources_grouped(
     texture_graph/nodes/descriptors/texture_nodes_bricks_more.cpp
     texture_graph/nodes/descriptors/texture_nodes_tilers.cpp
     texture_graph/nodes/descriptors/texture_nodes_values.cpp
+    texture_graph/nodes/descriptors/texture_nodes_legacy.cpp
     texture_graph/nodes/descriptors/texture_nodes_variations.cpp
     texture_graph/nodes/descriptors/texture_nodes_point_lists.cpp
     texture_graph/nodes/descriptors/texture_nodes_groups_plain.cpp

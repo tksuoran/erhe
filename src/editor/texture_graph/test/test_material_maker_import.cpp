@@ -78,7 +78,7 @@ TEST(Material_maker_import, renamed_parameters_and_port_remaps)
     EXPECT_EQ(group_parameters.at("buffer"), 1);
     EXPECT_EQ(group_parameters.at("param2"), 0); // the added value, not the dropped old format
     EXPECT_TRUE(has_note(result.report, "normal_map", "'param2' has no counterpart"));
-    EXPECT_TRUE(has_link(graph, find_node(graph, "bricks", 0, 200), 0, normal_map, 0));
+    EXPECT_TRUE(has_link(graph, find_node(graph, "bricks_legacy", 0, 200), 0, normal_map, 0));
 }
 
 TEST(Material_maker_import, value_maps)
@@ -102,17 +102,13 @@ TEST(Material_maker_import, value_maps)
     EXPECT_FALSE(has_dropped(result.report, "transform", "translate_x", "expression"));
     EXPECT_TRUE(has_note(result.report, "transform", "'unknown_key' is not a parameter"));
 
-    const int bricks = find_node(graph, "bricks", 0, 200);
-    ASSERT_GE(bricks, 0);
-    EXPECT_EQ(parameters_of(graph, bricks).at("pattern"), 3); // bricks3 inserts Flemish Bond at index 2
-
     const Material_maker_import_result unmapped = import_json(R"({"nodes": [
-        {"name": "b", "type": "bricks", "parameters": {"pattern": 7}}
+        {"name": "f", "type": "fbm3", "parameters": {"noise": 10}}
     ], "connections": []})");
-    const int unmapped_bricks = find_node(unmapped.texture_graph, "bricks", 0, 0);
-    ASSERT_GE(unmapped_bricks, 0);
-    EXPECT_FALSE(parameters_of(unmapped.texture_graph, unmapped_bricks).contains("pattern"));
-    EXPECT_TRUE(has_dropped(unmapped.report, "b", "pattern", "has no counterpart"));
+    const int unmapped_fbm = find_node(unmapped.texture_graph, "fbm", 0, 0);
+    ASSERT_GE(unmapped_fbm, 0);
+    EXPECT_FALSE(parameters_of(unmapped.texture_graph, unmapped_fbm).contains("noise"));
+    EXPECT_TRUE(has_dropped(unmapped.report, "f", "noise", "has no counterpart"));
 }
 
 TEST(Material_maker_import, added_values)
@@ -129,12 +125,11 @@ TEST(Material_maker_import, added_values)
     EXPECT_FALSE(is_approximate(result.report, "fbm3"));
 }
 
-TEST(Material_maker_import, float_value_map_and_one_to_many_parameters)
+TEST(Material_maker_import, float_value_map)
 {
     const Material_maker_import_result result = import_json(R"({"nodes": [
         {"name": "w", "type": "warp_dilation", "parameters": {"mode": 1, "d": 0.25}},
         {"name": "s", "type": "warp_dilation", "parameters": {"mode": 2}},
-        {"name": "u", "type": "weave", "parameters": {"width": 0.6, "columns": 3}}
     ], "connections": []})");
     const nlohmann::json& graph = result.texture_graph;
     const int cw = find_node(graph, "warp_dilation3", 0, 0);
@@ -153,80 +148,50 @@ TEST(Material_maker_import, float_value_map_and_one_to_many_parameters)
     ASSERT_GE(slope, 0);
     EXPECT_EQ(parameters_of(graph, slope).at("angle"), 0.0); // Slope
 
-    const int weave = find_node(graph, "weave", 0, 0);
-    ASSERT_GE(weave, 0);
-    EXPECT_EQ(parameters_of(graph, weave).at("width_x").get<float>(), 0.6f);
-    EXPECT_EQ(parameters_of(graph, weave).at("width_y").get<float>(), 0.6f);
-    EXPECT_EQ(parameters_of(graph, weave).at("columns"), 3.0);
-    EXPECT_EQ(parameters_of(graph, weave).at("stitch"), 1.0);
-    EXPECT_FALSE(parameters_of(graph, weave).contains("width"));
-
     const Material_maker_import_result unmapped = import_json(R"({"nodes": [
         {"name": "w", "type": "warp_dilation", "parameters": {"mode": 5}}
     ], "connections": []})");
     EXPECT_TRUE(has_dropped(unmapped.report, "w", "mode", "has no counterpart"));
 }
 
-TEST(Material_maker_import, inserted_output_node)
+TEST(Material_maker_import, legacy_versions)
 {
-    const Material_maker_import_result result = import_fixture("basic.ptex");
-    const nlohmann::json& graph = result.texture_graph;
-    const int bricks   = find_node(graph, "bricks", 0, 200);
-    const int inserted = find_node(graph, "fill_to_random_color3", 0, 280);
-    const int material = find_node(graph, "material_output", 400, 0);
-    ASSERT_GE(bricks, 0);
-    ASSERT_GE(inserted, 0);
-    ASSERT_GE(material, 0);
-    EXPECT_TRUE(has_link(graph, bricks, 1, inserted, 0));
-    EXPECT_TRUE(has_link(graph, inserted, 0, material, 10)); // the old random color into emission
-    EXPECT_TRUE(parameters_of(graph, inserted).contains("seed"));
-
-    // bricks.mmg output 5 (corner uv) has no counterpart on bricks3.
-    const Material_maker_left_out_link* link = find_link(result.report, "bricks", "Material");
-    ASSERT_NE(link, nullptr);
-    EXPECT_EQ(link->from_port, 5);
-    EXPECT_EQ(link->reason, Material_maker_link_reason::old_output);
-}
-
-TEST(Material_maker_import, inserted_output_node_parameters)
-{
+    // bricks.mmg is ported as bricks_legacy: every old output is reached, with the parameters as stored.
     const Material_maker_import_result result = import_json(R"({"nodes": [
-        {"name": "b", "type": "bricks", "parameters": {}, "node_position": {"x": 0, "y": 0}},
+        {"name": "b", "type": "bricks", "parameters": {"pattern": 2, "mortar": 0.15}, "node_position": {"x": 0, "y": 0}},
         {"name": "u", "type": "custom_uv", "parameters": {}, "node_position": {"x": 200, "y": 0}},
-        {"name": "p", "type": "math", "parameters": {}, "node_position": {"x": 200, "y": 100}}
+        {"name": "f", "type": "fbm2", "parameters": {"noise": 9}, "node_position": {"x": 0, "y": 100}}
     ], "connections": [
         {"from": "b", "from_port": 4, "to": "u", "to_port": 1},
-        {"from": "b", "from_port": 3, "to": "p", "to_port": 0}
+        {"from": "f", "from_port": 0, "to": "u", "to_port": 0}
     ]})");
     const nlohmann::json& graph = result.texture_graph;
-    const int bricks   = find_node(graph, "bricks", 0, 0);
-    const int uv       = find_node(graph, "fill_to_uv2", 0, 80);
-    const int position = find_node(graph, "fill_to_position2", 0, 80);
+    const int bricks = find_node(graph, "bricks_legacy", 0, 0);
+    const int uv     = find_node(graph, "custom_uv2", 200, 0);
+    const int fbm2   = find_node(graph, "fbm2", 0, 100);
     ASSERT_GE(bricks, 0);
     ASSERT_GE(uv, 0);
-    ASSERT_GE(position, 0);
-    EXPECT_TRUE(has_link(graph, bricks, 1, uv, 0));
-    EXPECT_TRUE(has_link(graph, bricks, 1, position, 0));
-    EXPECT_EQ(parameters_of(graph, uv).at("mode"), 1);       // Square: oldbrick_uv
-    EXPECT_EQ(parameters_of(graph, position).at("axis"), 1); // Y
+    ASSERT_GE(fbm2, 0);
+    EXPECT_TRUE(has_link(graph, bricks, 4, uv, 1));
+    EXPECT_TRUE(has_link(graph, fbm2, 0, uv, 0));
+    EXPECT_EQ(parameters_of(graph, bricks).at("pattern"), 2);
+    EXPECT_EQ(parameters_of(graph, fbm2).at("noise"), 9);
     EXPECT_TRUE(result.report.left_out_links.empty());
-    EXPECT_EQ(count_type(graph, "fill_to_random_color3"), 0); // output 1 is read by no link
-    EXPECT_EQ(count_type(graph, "fill_to_position2"), 1);
+    EXPECT_FALSE(is_approximate(result.report, "b"));
+    EXPECT_FALSE(is_approximate(result.report, "f"));
 }
 
 TEST(Material_maker_import, approximate_rows_in_report)
 {
     const Material_maker_import_result basic = import_fixture("basic.ptex");
-    EXPECT_TRUE(is_approximate(basic.report, "bricks"));
     EXPECT_TRUE(is_approximate(basic.report, "normal_map"));
+    EXPECT_FALSE(is_approximate(basic.report, "bricks"));
     EXPECT_FALSE(is_approximate(basic.report, "blend"));
-
-    const Material_maker_import_result left_out = import_fixture("left_out.ptex");
-    EXPECT_TRUE(is_approximate(left_out.report, "fbm2"));
-    EXPECT_TRUE(is_approximate(left_out.report, "voronoi_old"));
-    for (const Material_maker_approximate_node& node : left_out.report.approximate) {
+    for (const Material_maker_approximate_node& node : basic.report.approximate) {
         EXPECT_FALSE(node.reason.empty()) << node.name;
     }
+    const nlohmann::json approximate = basic.report.to_json().at("approximate");
+    EXPECT_TRUE(std::any_of(approximate.begin(), approximate.end(), [](const nlohmann::json& node) { return node.at("name") == "normal_map"; }));
 }
 
 TEST(Material_maker_import, material_output)
@@ -255,9 +220,10 @@ TEST(Material_maker_import, material_output)
     ASSERT_GE(unlit, 0);
     EXPECT_TRUE(has_note(left_out.report, "Unlit", "base color"));
     EXPECT_TRUE(has_note(left_out.report, "Unlit", "blend mode"));
-    const int random_color = source_of(left_out.texture_graph, unlit, 0);
-    ASSERT_GE(random_color, 0);
-    EXPECT_EQ(left_out.texture_graph.at("nodes")[random_color].at("type"), "fill_to_random_color3");
+    const int voronoi = source_of(left_out.texture_graph, unlit, 0);
+    ASSERT_GE(voronoi, 0);
+    EXPECT_EQ(left_out.texture_graph.at("nodes")[voronoi].at("type"), "voronoi_legacy");
+    EXPECT_TRUE(has_link(left_out.texture_graph, voronoi, 2, unlit, 0)); // the old random color output
 
     const Material_maker_import_result none = import_json(R"({"nodes": [{"name": "p", "type": "perlin", "parameters": {}}]})");
     EXPECT_EQ(count_type(none.texture_graph, "material_output"), 0);
@@ -575,7 +541,7 @@ TEST(Material_maker_import, dropped_and_left_out_nodes)
         found_3d = found_3d || (node.at("reason") == "3d");
     }
     EXPECT_TRUE(found_3d);
-    EXPECT_FALSE(report_json.at("approximate").empty());
+    EXPECT_TRUE(report_json.at("approximate").empty()); // fbm2 and voronoi.mmg are ported
 }
 
 TEST(Material_maker_import, malformed_files_are_refused)
@@ -742,7 +708,7 @@ TEST(Material_maker_import, material_maker_examples)
 
 TEST(Material_maker_import, older_versions_of_ported_nodes)
 {
-    // seven_segment2.mmg and roman_numerals3.mmg insert number_map before bevel_map.
+    // seven_segment2.mmg inserts number_map before bevel_map.
     const Material_maker_import_result result = import_json(R"({"nodes": [
         {"name": "u", "type": "uniform_greyscale", "node_position": {"x": 0, "y": 0}},
         {"name": "s", "type": "seven_segment", "node_position": {"x": 100, "y": 0}},
@@ -757,14 +723,14 @@ TEST(Material_maker_import, older_versions_of_ported_nodes)
     const nlohmann::json& graph = result.texture_graph;
     const int uniform = find_node(graph, "uniform_greyscale", 0, 0);
     const int seven   = find_node(graph, "seven_segment", 100, 0);
-    const int roman   = find_node(graph, "roman_numerals", 200, 0);
+    const int roman   = find_node(graph, "roman_numerals_legacy", 200, 0);
     ASSERT_GE(uniform, 0);
     ASSERT_GE(seven, 0);
     ASSERT_GE(roman, 0);
     EXPECT_TRUE(has_link(graph, uniform, 0, seven, 1)); // bevel_map
-    EXPECT_TRUE(has_link(graph, uniform, 0, roman, 1));
+    EXPECT_TRUE(has_link(graph, uniform, 0, roman, 0)); // roman_numerals.mmg is ported: its bevel_map is slot 0
     EXPECT_FALSE(is_approximate(result.report, "s"));
-    EXPECT_TRUE(is_approximate(result.report, "r"));
+    EXPECT_FALSE(is_approximate(result.report, "r"));
     // erhe's bezier_curve is ported from curve.mmg: the same name alone maps nothing.
     const Material_maker_left_out_node* curve = find_left_out(result.report, "c");
     ASSERT_NE(curve, nullptr);

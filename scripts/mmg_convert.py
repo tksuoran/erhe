@@ -1104,31 +1104,16 @@ BESPOKE_TYPES = ("output", "material_output", "buffer", "image", "group", "group
                  "iterate_begin", "iterate_end")
 
 
-class Inserted_output:
-    """An old output that erhe has as a chain: the newer node's slot, then an inserted node of erhe_type
-    (its input and output slots), whose output stands for the old output. values: the inserted node's parameter -> value."""
-
-    def __init__(self, slot, erhe_type, input_slot=0, output_slot=0, values=None):
-        self.slot        = slot
-        self.erhe_type   = erhe_type
-        self.input_slot  = input_slot
-        self.output_slot = output_slot
-        self.values      = values or {}
-
-
 class Inner_map:
-    """An older .mmg version erhe has only as its newer version: the erhe type, port and parameter renames.
-    outputs: None keeps every output port; a dict lists the ports the newer node has, a link from another fails.
-    A dict value is a slot, or an Inserted_output: the slot feeds an inserted node whose output is the old port.
+    """An older .mmg version erhe has only as its newer version: the erhe type, input port and parameter renames.
     parameters: old name -> erhe name, None (dropped) or a list of erhe names (the value feeds each)."""
 
-    def __init__(self, erhe_type, inputs=None, outputs=None, parameters=None, values=None, added=None, fidelity="exact", reason="", float_values=None,
+    def __init__(self, erhe_type, inputs=None, parameters=None, values=None, added=None, fidelity="exact", reason="", float_values=None,
                  graph="texture", defaults=None):
         self.erhe_type  = erhe_type
         self.graph      = graph          # "texture" or "geometry" (an erhe::sdf descriptor, D17)
         self.defaults   = defaults or {} # the .mmg default of a parameter, for a node that does not store it (geometry rows)
         self.inputs     = inputs or {}
-        self.outputs    = outputs
         self.parameters = parameters or {}
         self.values     = values or {}   # old parameter -> {old value: erhe enum index}
         self.float_values = float_values or {}   # old parameter -> {old value: erhe float value}
@@ -1143,30 +1128,25 @@ class Inner_map:
         target = self.parameters.get(key, key)
         return list(target) if isinstance(target, (list, tuple)) else [target]
 
-    def output_slot(self, port):
-        if self.outputs is None:
-            return port
-        return self.outputs.get(port)
-
 
 # Inner node types of compounds whose erhe node is a newer version with other ports or parameters.
 # blend.mmg: s1 (layer), s2 (base), a; blend2.mmg at arity 1: b (base), l1 (layer), a1.
 INNER_TYPES = {
+    # Old versions erhe ports verbatim as <name>_legacy, the newer version having the name (texture_nodes_legacy.cpp).
+    "beehive": Inner_map("beehive_legacy"),
+    "bricks": Inner_map("bricks_legacy"),
+    "fbm": Inner_map("fbm_legacy"),
+    "japanese_glyphs": Inner_map("japanese_glyphs_legacy"),
+    "kaleidoscope": Inner_map("kaleidoscope_legacy"),
+    "noise": Inner_map("noise_legacy"),
+    "roman_numerals": Inner_map("roman_numerals_legacy"),
+    "scratches": Inner_map("scratches_legacy"),
+    "voronoi": Inner_map("voronoi_legacy"),
+    "wavelet_noise": Inner_map("wavelet_noise_legacy"),
+    "weave": Inner_map("weave_legacy"),
     "blend": Inner_map("blend", inputs={0: 1, 1: 0, 2: 2}, parameters={"blend_type": "blend_type1", "amount": "amount1"}),
-    # voronoi.mmg: f nodes, f borders, rgb random color, rgba fill; voronoi2.mmg: nodes, borders, the same fill as type fill.
-    "voronoi": Inner_map("voronoi", outputs={0: 0, 1: 1, 2: Inserted_output(2, "fill_to_random_color3"), 3: 2}, fidelity="approximate",
-                         reason="the old random color output is fill_to_random_color3 of the fill output, another hash"),
     # transform.mmg: bool repeat; transform2.mmg: enum mode Clamp, Repeat, Extend. The code is the same (fract or clamp).
     "transform": Inner_map("transform", parameters={"repeat": "mode"}, values={"repeat": {False: 0, True: 1}}),
-    # bricks.mmg outputs: x, random color, y, z, brick uv, corner uv, direction. bricks3.mmg: x, brick fill, corner fill.
-    # bricks3 inserts Flemish Bond (rb3) at pattern index 2, and scales mortar, bevel and round by 1/rows.
-    # y, z are the brick center, which fill_to_position2 wraps into [0, 1); oldbrick_uv is fill_to_uv_square.
-    "bricks": Inner_map("bricks", outputs={0: 0, 1: Inserted_output(1, "fill_to_random_color3"),
-                                           2: Inserted_output(1, "fill_to_position2", values={"axis": 0}),
-                                           3: Inserted_output(1, "fill_to_position2", values={"axis": 1}),
-                                           4: Inserted_output(1, "fill_to_uv2", values={"mode": 1})},
-                        values={"pattern": {0: 0, 1: 1, 2: 3, 3: 4, 4: 5}}, fidelity="approximate",
-                        reason="mortar, bevel and round scale by 1/rows, not the brick's smaller side; the random color and the brick uv's random value are other hashes; the y and z of a brick across the edge wrap; the corner uv and direction outputs are not reached"),
     # normal_map.mmg: param0 size, param1 strength, param2 format, param4 buffer; normal_map2.mmg (the library group
     # normal_map): param2 is the algorithm, whose Sobel (0) is the old Default format.
     "normal_map": Inner_map("normal_map", parameters={"param0": "size", "param1": "strength", "param2": None, "param4": "buffer"},
@@ -1174,11 +1154,6 @@ INNER_TYPES = {
                            reason="the OpenGL and DirectX formats are not reproduced (Sobel is the old Default), and the buffer stores 32-bit floats"),
     # fbm4.mmg adds lacunarity (2 reproduces the old size *= 2.0) and inserts Cellular 7, 8 before Voronoise and Gabor.
     "fbm3": Inner_map("fbm", added={"lacunarity": 2}, values={"noise": {i: (11 if i == 9 else i) for i in range(10)}}),
-    "fbm2": Inner_map("fbm", added={"lacunarity": 2}, values={"noise": {i: (11 if i == 9 else i) for i in range(10)}},
-                      fidelity="approximate", reason="every octave uses the same seed (fbm4 adds the octave index), and simplex gradients ignore the seed"),
-    # fbm.mmg: Value, Perlin, Cellular - Cellular 6; no offset input or parameter.
-    "fbm": Inner_map("fbm", added={"lacunarity": 2, "offset": 0}, values={"noise": {0: 0, 1: 1, 2: 3, 3: 4, 4: 5, 5: 6, 6: 7, 7: 8}},
-                     fidelity="approximate", reason="other noise functions (fbm4 passes the random values through the offset sine) and the same seed for every octave"),
     # The compounds' new "32 Bits" parameter: off is the old buffer (16 bits, filter and mipmap on).
     "multi_warp": Inner_map("multi_warp2", added={"param4": 0}),
     "slope_blur": Inner_map("slope_blur2", added={"param2": 0}),
@@ -1187,8 +1162,6 @@ INNER_TYPES = {
                               reason="its inner fbm2 nodes are fbm4 (per-octave seeds), and one inner fbm offset is 0.01 instead of 0"),
     # custom_uv.mmg clamps the tile UV: custom_uv2 mode Clamp (0) is the same code.
     "custom_uv": Inner_map("custom_uv2", added={"mode": 0}),
-    # scratches.mmg: border = 10.0*min(...) and returns v; scratches2.mmg: border = min(...) and returns v * 2.0.
-    "scratches": Inner_map("scratches", fidelity="approximate", reason="the old output is 5 times the new one"),
     # fill.mmg: param0 size, param1 iterations; fill2.mmg iterates 50 times on an unfiltered buffer, outputs a fill.
     "fill": Inner_map("fill2", parameters={"param0": "size", "param1": None}, added={"remove_edges": 0, "adjust": 0}, fidelity="approximate",
                       reason="fill2 iterates up to 50 times on an unfiltered buffer where fill iterated param1 times on a filtered one"),
@@ -1199,10 +1172,6 @@ INNER_TYPES = {
     "fill_to_gradient": Inner_map("fill_to_gradient2"),
     "fill_to_size": Inner_map("fill_to_size2"),
     "fill_to_color": Inner_map("fill_to_color2"),
-    "fill_to_random_color": Inner_map("fill_to_random_color3", fidelity="approximate",
-                                      reason="the color hashes the seed and the bounding box with rand3(vec2), the new node with rand3_4d"),
-    "fill_to_random_color2": Inner_map("fill_to_random_color3", fidelity="approximate",
-                                       reason="the color hashes the seed and the bounding box with rand3(vec2), the new node with rand3_4d"),
     # sdversica.mmg is sdvesica.mmg with only its "name" changed.
     "sdversica": Inner_map("sdvesica"),
     # erhe's curve is the tone curve; curve.mmg is ported verbatim as bezier_curve.
@@ -1211,9 +1180,6 @@ INNER_TYPES = {
     "sdboolean": Inner_map("sdboolean_v", inputs={0: 1, 1: 0}, parameters={"op": "op1"}),
     # sdsmoothboolean.mmg: sdSmooth$op(in1, in2, k); sdsmoothboolean_v.mmg: sdSmooth$op1(s1, b, k1), the same functions.
     "sdsmoothboolean": Inner_map("sdsmoothboolean_v", inputs={0: 1, 1: 0}, parameters={"op": "op1", "k": "k1"}),
-    # sdline.mmg has a profile curve parameter (default constant 1); sdline2.mmg has a profile input (default 1.0).
-    "sdline": Inner_map("sdline2", parameters={"profile": None}, fidelity="approximate",
-                        reason="the profile curve is dropped (a constant 1, the old default, is reproduced), and sdline2 samples its profile input at (t, 0.5)"),
     # directional_blur2.mmg adds the "32 Bits" parameter (param4) and clamps sigma to 1e-5 (the old node divides by zero at 0).
     "directional_blur": Inner_map("directional_blur2", added={"param4": 0}, fidelity="approximate",
                                   reason="sigma is clamped to 1e-5, where the old node divides by zero at 0"),
@@ -1228,23 +1194,8 @@ INNER_TYPES = {
                                reason="the slope is sampled one step (1/s) apart where the old node used 0.0001, and the path stops where the slope is zero"),
     # morphology3.mmg adds the f32 parameter ("32 Bits") to morphology2.mmg.
     "morphology2": Inner_map("morphology3", added={"f32": 0}),
-    # weave.mmg: one width; weave2.mmg: width_x and width_y and the stitch length (1 is the old pattern).
-    "weave": Inner_map("weave", parameters={"width": ["width_x", "width_y"]}, added={"stitch": 1}, fidelity="approximate",
-                       reason="the sine weights 0.25 and 0.75 (0.5 and 0.5 in the old node), so the over and under levels differ"),
-    # kaleidoscope.mmg returns the variation index unscaled, kaleidoscope2.mmg divides it by count.
-    "kaleidoscope": Inner_map("kaleidoscope", fidelity="approximate", reason="the variation index is not divided by count"),
-    # noise.mmg hashes floor(uv*size)/size, noise2.mmg floor(uv*size).
-    "noise": Inner_map("noise", fidelity="approximate", reason="the cell hash input is floor(uv*size)/size, not floor(uv*size)"),
-    # wavelet_noise2.mmg offset: 0 to 1, times 2*pi; wavelet_noise.mmg offset: -1 to 1, used as given.
-    "wavelet_noise": Inner_map("wavelet_noise", fidelity="approximate", reason="the offset is used as radians, wavelet_noise2 scales it by 2*pi"),
-    # japanese_glyphs2.mmg multiplies the bevel by rad.
-    "japanese_glyphs": Inner_map("japanese_glyphs", fidelity="approximate", reason="the bevel is not multiplied by rad"),
     # roman_numerals3.mmg inserts number_map (slot 0) before bevel_map; its default 1.0 leaves the number as it was.
     "roman_numerals2": Inner_map("roman_numerals", inputs={0: 1}),
-    # roman_numerals.mmg: numbers up to 40 drawn from the origin; roman_numerals3.mmg adds M, D, C, the align a,
-    # and scales r, s and bevel by the glyph size. number_map is inserted before bevel_map as in roman_numerals2.
-    "roman_numerals": Inner_map("roman_numerals", inputs={0: 1}, fidelity="approximate",
-                                reason="other glyph shapes; radius, spacing and bevel scale with the glyph size, and the number is aligned by a"),
     # seven_segment2.mmg inserts number_map (slot 0) before bevel_map, the same GLSL otherwise.
     "seven_segment": Inner_map("seven_segment", inputs={0: 1}),
     # normal_blend.mmg: s1 (layer), s2 (base), a; normal_blend2.mmg at arity 1: b (base), l1 (layer), a1, the same normal_blend().
@@ -1254,12 +1205,6 @@ INNER_TYPES = {
     # bricks_uneven2.mmg and bricks_uneven3.mmg are bricks_uneven2_2.mmg and bricks_uneven3_2.mmg with rgba for fill outputs.
     "bricks_uneven2": Inner_map("bricks_uneven2_2"),
     "bricks_uneven3": Inner_map("bricks_uneven3_2"),
-    # bricks_uneven.mmg: oldbrick2 (no brick height scale), no tiling offset, outputs pattern, random color, x, y, brick uv, corner uv, direction.
-    "bricks_uneven": Inner_map("bricks_uneven2_2", outputs={0: 0, 1: Inserted_output(1, "fill_to_random_color3")}, fidelity="approximate",
-                               reason="mortar, bevel and round do not scale by the brick height, the pattern does not tile; the random color is fill_to_random_color3 of the brick fill; the x, y, brick uv, corner uv and direction outputs are not reached"),
-    # beehive.mmg outputs: pattern, random color, uv map. beehive2.mmg: pattern, fill.
-    "beehive": Inner_map("beehive", outputs={0: 0, 1: Inserted_output(1, "fill_to_random_color3")}, fidelity="approximate",
-                         reason="the random color is fill_to_random_color3 of the fill output, another hash, and the uv map output is not reached"),
     # occlusion.mmg: gaussian blur (sigma 50) of a buffer at param0; occlusion2.mmg: fast_blur (radius param1, quality param3) and fract($uv).
     "occlusion": Inner_map("occlusion2", added={"param1": 20, "param3": 1}, fidelity="approximate",
                            reason="the blur is occlusion2's fast blur (radius 20) where the old node used a gaussian blur with sigma 50"),
@@ -1373,21 +1318,6 @@ def emit_type_map():
         fields = [f'.mm_type = "{mm_type}"', f'.erhe_type = "{inner.erhe_type}"', f".graph = Material_maker_graph::{inner.graph}"]
         if inner.inputs:
             fields.append(".inputs = " + array(prefix + "_inputs", "Material_maker_input_map", [f"{{ .from = {a}, .to = {b} }}" for a, b in sorted(inner.inputs.items())]))
-        if inner.outputs is not None:
-            fields.append(".output_policy = Material_maker_output_policy::listed")
-            items = []
-            for port, target in sorted(inner.outputs.items()):
-                if isinstance(target, Inserted_output):
-                    values = ""
-                    if target.values:
-                        values_array = array(f"{prefix}_output_{port}_values", "Material_maker_added_value",
-                                             [f'{{ .parameter = "{k}", .value = {cpp_number(v)} }}' for k, v in sorted(target.values.items())])
-                        values = f", .inserted_values = {values_array}"
-                    items.append(f'{{ .from = {port}, .slot = {target.slot}, .inserted_type = "{target.erhe_type}", .inserted_input = {target.input_slot}, .inserted_output = {target.output_slot}{values} }}')
-                else:
-                    items.append(f"{{ .from = {port}, .slot = {target} }}")
-            if items:
-                fields.append(".outputs = " + array(prefix + "_outputs", "Material_maker_output_map", items))
         if inner.parameters:
             items = [f'{{ .from = "{a}", .to = "{b or ""}" }}' for a, bs in sorted(inner.parameters.items()) for b in (list(bs) if isinstance(bs, (list, tuple)) else [bs])]
             fields.append(".parameters = " + array(prefix + "_parameters", "Material_maker_parameter_rename", items))
@@ -1965,29 +1895,11 @@ class Group_converter:
         mm_outputs = model.outputs if model else []
         port_count = max([len(mm_outputs)] + [c["from_port"] + 1 for c in self.data.get("connections", []) if c["from"] == name])
         for port in range(port_count):
-            slot = inner.output_slot(port) if inner else port
-            if slot is None:
-                if any((c["from"] == name) and (c["from_port"] == port) for c in self.data.get("connections", [])):
-                    self.lack(mm_type, f"node {name}: output {port} of {mm_type}.mmg has no counterpart on erhe's {erhe_type}")
-                continue
-            if isinstance(slot, Inserted_output):
-                chain = len(self.nodes)
-                chain_parameters = {}
-                chain_model = self.model_of(self.erhe.source_mmg.get(slot.erhe_type) or slot.erhe_type)
-                self.write_seed(node, chain_model, chain_parameters)
-                chain_records = {r["name"]: r for r in parameter_records(chain_model, Findings())} if chain_model else {}
-                for key, value in slot.values.items():
-                    chain_parameters[key] = convert_value(chain_records.get(key), value, self.findings, f"{self.name} node {name} inserted '{key}'")
-                self.add_node(slot.erhe_type, chain_parameters, node, offset=1)
-                self.links.append({"source_node": index, "source_slot": slot.slot, "sink_node": chain, "sink_slot": slot.input_slot})
-                self.out_map[(name, port)] = (chain, slot.output_slot)
-                self.out_types[(name, port)] = mm_outputs[port].get("type") if port < len(mm_outputs) else None
-                continue
-            self.out_map[(name, port)] = (index, slot)
-            if slot < len(mm_outputs):
-                self.out_types[(name, port)] = mm_outputs[slot].get("type")
-            elif group_outputs and (slot < len(group_outputs)):
-                self.out_types[(name, port)] = group_outputs[slot]
+            self.out_map[(name, port)] = (index, port)
+            if port < len(mm_outputs):
+                self.out_types[(name, port)] = mm_outputs[port].get("type")
+            elif group_outputs and (port < len(group_outputs)):
+                self.out_types[(name, port)] = group_outputs[port]
         for connection in self.data.get("connections", []):
             if connection["to"] == name:
                 port = connection["to_port"]

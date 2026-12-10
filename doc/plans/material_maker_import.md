@@ -29,7 +29,10 @@ decisions."
 - R1 Order: the missing nodes and the maps of the older node versions come
   first (units N1, N2, M1, M2), before the importer.
 - R2 (U2) An older node version maps onto the newer erhe node through the
-  type map (D2, D8). No old `.mmg` version is ported.
+  type map (D2, D8). The user's request "Add support for old nodes"
+  (2026-12-08) ports the older versions the newer node does not
+  reproduce, beside the newer ones ("Legacy nodes" in
+  `doc/editor/texture_graph.md`).
 - R3 (U4) The site work (import by id or URL, the browser window) is
   deferred ("Later").
 - R4 (U5) erhe renders the thumbnails of site materials from their graphs;
@@ -222,8 +225,7 @@ site on 2026-12-06.
   own tables and `<material-maker>`, one row per Material Maker type the
   importer accepts: the erhe type, the graph it belongs to (texture or
   geometry), the input and output port maps, the parameter renames, value
-  maps and added values, an inserted node (`Inserted_output`), and the
-  fidelity of D8. Enum value maps are hand-written in a row (`values=`);
+  maps and added values, and the fidelity of D8. Enum value maps are hand-written in a row (`values=`);
   there is no generated enum remap, and a node mapped by its own name takes
   the index as stored; every same-name node has Material Maker's enum
   list. The file also lists the erhe types ported from a `.mmg` of another name
@@ -279,11 +281,10 @@ site on 2026-12-06.
   files is the same text after the map. `approximate`: it differs; the row
   states the difference in one line (S8's third to fifth rows), and the
   report lists each such node with that line, so the user knows which
-  nodes to compare against Material Maker. An old output the newer node
-  lacks is reached through an inserted node where one computes it (the
-  old `bricks` random color, position and brick UV, with the inserted
-  node's parameter values in the row), created only when a link reads that
-  output; otherwise that link is left out with the reason `old_output`. A link between an `rgba` and a `fill` pin is not
+  nodes to compare against Material Maker. An older version the newer node
+  does not reproduce is ported as its own node (R2) and its row maps it
+  there exactly, or no row is needed when the port keeps the `.mmg` name.
+  A link between an `rgba` and a `fill` pin is not
   accepted (`is_link_compatible()`): the importer inserts `rgba_to_fill` or
   `fill_to_rgba` by pin type at each such link (`$in($uv)`, so a row stays
   exact).

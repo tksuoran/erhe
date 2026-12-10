@@ -28,7 +28,6 @@ public:
     bool                     found       {false};
     bool                     has_pins    {false}; // false for a built-in type: its pins are not checked
     int                      input_count {0};
-    int                      output_count{0};
     std::vector<std::string> parameters  {};
 };
 
@@ -45,7 +44,6 @@ auto library_group_info(const std::string& name) -> Erhe_type_info
     for (const nlohmann::json& node : asset.at("nodes")) {
         const std::string type = node.at("type").get<std::string>();
         info.input_count  += (type == "group_input") ? 1 : 0;
-        info.output_count += (type == "group_output") ? 1 : 0;
     }
     for (const nlohmann::json& parameter : asset.at("parameters")) {
         info.parameters.push_back(parameter.at("name").get<std::string>());
@@ -63,7 +61,6 @@ auto erhe_type_info(const std::string& name, const Material_maker_graph graph = 
             info.found        = true;
             info.has_pins     = true;
             info.input_count  = static_cast<int>(descriptor->inputs.size());
-            info.output_count = 1;
             for (const erhe::sdf::Sdf_parameter_descriptor& parameter : descriptor->parameters) {
                 info.parameters.push_back(parameter.name);
             }
@@ -75,7 +72,6 @@ auto erhe_type_info(const std::string& name, const Material_maker_graph graph = 
         info.found        = true;
         info.has_pins     = true;
         info.input_count  = static_cast<int>(descriptor->inputs.size());
-        info.output_count = static_cast<int>(descriptor->outputs.size());
         for (const erhe::texgen::Parameter_descriptor& parameter : descriptor->parameters) {
             info.parameters.push_back(parameter.name);
         }
@@ -108,11 +104,6 @@ TEST(Material_maker_type_map, every_erhe_type_exists)
 {
     for (const Material_maker_type_row& row : get_material_maker_type_rows()) {
         EXPECT_TRUE(erhe_type_info(std::string{row.erhe_type}, row.graph).found) << row.mm_type << " -> " << row.erhe_type;
-        for (const Material_maker_output_map& output : row.outputs) {
-            if (!output.inserted_type.empty()) {
-                EXPECT_TRUE(erhe_type_info(std::string{output.inserted_type}).found) << row.mm_type << " inserts " << output.inserted_type;
-            }
-        }
     }
 }
 
@@ -126,16 +117,6 @@ TEST(Material_maker_type_map, port_indices_are_in_range)
         for (const Material_maker_input_map& input : row.inputs) {
             EXPECT_GE(input.to, 0) << row.mm_type;
             EXPECT_LT(input.to, info.input_count) << row.mm_type;
-        }
-        for (const Material_maker_output_map& output : row.outputs) {
-            EXPECT_GE(output.slot, 0) << row.mm_type;
-            EXPECT_LT(output.slot, info.output_count) << row.mm_type;
-            if (!output.inserted_type.empty()) {
-                const Erhe_type_info inserted = erhe_type_info(std::string{output.inserted_type});
-                ASSERT_TRUE(inserted.has_pins) << row.mm_type;
-                EXPECT_LT(output.inserted_input, inserted.input_count) << row.mm_type;
-                EXPECT_LT(output.inserted_output, inserted.output_count) << row.mm_type;
-            }
         }
     }
 }
@@ -208,13 +189,13 @@ TEST(Material_maker_type_map, float_values_and_one_to_many_parameters_exist)
     EXPECT_EQ(row->erhe_type, "warp_dilation3");
     ASSERT_EQ(row->float_values.size(), 1u);
     EXPECT_EQ(row->float_values[0].entries.size(), 3u);
-    row = find_material_maker_type_row("weave");
+    row = find_material_maker_type_row("sdf3d_capsule2");
     ASSERT_NE(row, nullptr);
-    std::size_t width_targets = 0;
+    std::size_t radius_targets = 0;
     for (const Material_maker_parameter_rename& rename : row->parameters) {
-        width_targets += (rename.from == "width") ? 1u : 0u;
+        radius_targets += (rename.from == "r") ? 1u : 0u;
     }
-    EXPECT_EQ(width_targets, 2u);
+    EXPECT_EQ(radius_targets, 2u);
 }
 
 TEST(Material_maker_type_map, approximate_rows_state_a_reason)
@@ -237,7 +218,10 @@ TEST(Material_maker_type_map, lookup)
 
     row = find_material_maker_type_row("bricks");
     ASSERT_NE(row, nullptr);
-    EXPECT_EQ(row->fidelity, Material_maker_fidelity::approximate);
+    EXPECT_EQ(row->erhe_type, "bricks_legacy");
+    EXPECT_EQ(row->fidelity, Material_maker_fidelity::exact);
+
+    EXPECT_EQ(find_material_maker_type_row("fbm2"), nullptr); // ported under its own name
 
     row = find_material_maker_type_row("fbm3");
     ASSERT_NE(row, nullptr);

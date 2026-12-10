@@ -67,6 +67,7 @@ public:
         register_texture_nodes_shapes_3d(registry);
         register_texture_nodes_workflow(registry);
         register_texture_nodes_values(registry);
+        register_texture_nodes_legacy(registry);
         const std::vector<Texture_node_registry::Entry>& entries = registry.get_entries();
         descriptors.reserve(entries.size());
         generic_infos.resize(entries.size());

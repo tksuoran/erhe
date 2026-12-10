@@ -55,7 +55,6 @@ auto c_str(const Material_maker_left_out_reason reason) -> const char*
 auto c_str(const Material_maker_link_reason reason) -> const char*
 {
     switch (reason) {
-        case Material_maker_link_reason::old_output:   return "old_output";
         case Material_maker_link_reason::dangling:     return "dangling";
         case Material_maker_link_reason::incompatible: return "incompatible";
         case Material_maker_link_reason::cycle:        return "cycle";
@@ -832,7 +831,6 @@ enum class Mm_node_kind : unsigned int
 enum class Port_status : unsigned int
 {
     ok,
-    old_output,   // a listed-output row lacks this old output
     out_of_range, // the node has no such port
     no_channel,   // a material input erhe's material_output has no pin for
     unlinked,     // a bypassed reroute with nothing linked into it
@@ -850,14 +848,6 @@ public:
     std::size_t left_out_index{0}; // Port_status::left_out
 };
 
-class Inserted_port
-{
-public:
-    int         from{0};
-    std::size_t node{0};
-    std::size_t slot{0};
-};
-
 class Mm_node
 {
 public:
@@ -868,7 +858,6 @@ public:
     std::size_t                    erhe_index    {0};
     std::size_t                    left_out_index{0};
     const Material_maker_type_row* row           {nullptr};
-    std::vector<Inserted_port>     inserted;
     bool                           material_unlit{false};
     bool                           bypassed      {false}; // a reroute replaced by direct links
     int                            switch_outputs{0};
@@ -918,8 +907,7 @@ public:
     std::size_t source_slot{0};
     std::size_t sink_node  {0};
     std::size_t sink_slot  {0};
-    std::size_t connection {std::numeric_limits<std::size_t>::max()}; // max: an inserted node's own link
-    std::size_t owner      {0};                                       // the Mm_node an inserted node's own link belongs to
+    std::size_t connection {0}; // index in m_connections
 };
 
 // Where a chain of reroutes reads from: the first producer upstream that is not a reroute.
@@ -3134,46 +3122,6 @@ private:
         m_out_nodes[node.erhe_index].parameters = std::move(parameters);
         m_out_nodes[node.erhe_index].inputs     = type->inputs;
         m_out_nodes[node.erhe_index].outputs    = type->outputs;
-
-        // An old output erhe has as a chain: the newer node's slot feeds an inserted node (D8).
-        if (row != nullptr) {
-            for (const Material_maker_output_map& output : row->outputs) {
-                if (output.inserted_type.empty() || !is_output_read(node.name, output.from)) {
-                    continue;
-                }
-                const Node_descriptor* inserted = get_texture_node_descriptor(output.inserted_type);
-                if (inserted == nullptr) {
-                    notes.add(fmt::format("the inserted node type '{}' does not exist; output {} is not reached", output.inserted_type, output.from));
-                    continue;
-                }
-                const std::size_t index = add_out_node(std::string{output.inserted_type}, json, 80.0);
-                Out_node& out = m_out_nodes[index];
-                const Erhe_type inserted_type = descriptor_type(*inserted);
-                out.inputs  = inserted_type.inputs;
-                out.outputs = inserted_type.outputs;
-                if (inserted->uses_seed()) {
-                    out.parameters["seed"] = material_maker_own_seed(json);
-                }
-                for (const Material_maker_added_value& value : output.inserted_values) {
-                    const std::string key{value.parameter};
-                    convert_erhe_parameter(inserted_type, key, key, nlohmann::json(value.value), notes, out.parameters);
-                }
-                m_pending.push_back(Pending_link{
-                    .source_node = node.erhe_index, .source_slot = static_cast<std::size_t>(output.slot),
-                    .sink_node = index, .sink_slot = static_cast<std::size_t>(output.inserted_input),
-                    .owner = static_cast<std::size_t>(&node - m_mm_nodes.data())
-                });
-                node.inserted.push_back(Inserted_port{.from = output.from, .node = index, .slot = static_cast<std::size_t>(output.inserted_output)});
-            }
-        }
-    }
-
-    // Runs in read_nodes(), before read_connections() takes m_flat.connections.
-    [[nodiscard]] auto is_output_read(const std::string& name, const int port) const -> bool
-    {
-        return std::any_of(m_flat.connections.begin(), m_flat.connections.end(), [&](const Material_maker_connection& connection) {
-            return (connection.from == name) && (connection.from_port == port);
-        });
     }
 
     // --- Parameter formulas (doc/plans/material_maker_import_groups.md G9) ---
@@ -3872,22 +3820,7 @@ private:
                 return index.has_value() ? Port_end{.status = Port_status::ok, .node = index.value(), .slot = 0} : Port_end{.status = Port_status::no_switch};
             }
             case Mm_node_kind::typed: {
-                for (const Inserted_port& inserted : node.inserted) {
-                    if (inserted.from == port) {
-                        return Port_end{.status = Port_status::ok, .node = inserted.node, .slot = inserted.slot};
-                    }
-                }
-                std::size_t slot = static_cast<std::size_t>(port);
-                if ((node.row != nullptr) && (node.row->output_policy == Material_maker_output_policy::listed)) {
-                    const std::span<const Material_maker_output_map>::iterator i = std::find_if(
-                        node.row->outputs.begin(), node.row->outputs.end(),
-                        [port](const Material_maker_output_map& output) { return output.from == port; }
-                    );
-                    if (i == node.row->outputs.end()) {
-                        return Port_end{.status = Port_status::old_output};
-                    }
-                    slot = static_cast<std::size_t>(i->slot);
-                }
+                const std::size_t slot = static_cast<std::size_t>(port);
                 if (slot >= m_out_nodes[node.erhe_index].outputs.size()) {
                     return Port_end{};
                 }
@@ -4054,10 +3987,6 @@ private:
                 leave_out_link(connection, Material_maker_link_reason::incompatible, fmt::format("output {} of '{}' is a 3D SDF, which a texture node does not take", connection.from_port, from->name));
                 continue;
             }
-            if (source.status == Port_status::old_output) {
-                leave_out_link(connection, Material_maker_link_reason::old_output, fmt::format("output {} of {} has no counterpart on erhe's {}", connection.from_port, from->mm_type, m_out_nodes[from->erhe_index].type));
-                continue;
-            }
             if (source.status != Port_status::ok) {
                 leave_out_link(connection, Material_maker_link_reason::dangling, fmt::format("'{}' ({}) has no output {}", from->name, from->mm_type, connection.from_port));
                 continue;
@@ -4079,20 +4008,6 @@ private:
             });
         }
         drop_cycles();
-    }
-
-    // A pending link that is not written: a file connection, or an inserted node's own link.
-    void leave_out_pending(const Pending_link& link, const Material_maker_link_reason reason, std::string&& detail)
-    {
-        if (link.connection < m_connections.size()) {
-            leave_out_link(m_connections[link.connection], reason, std::move(detail));
-            return;
-        }
-        const Mm_node& owner = m_mm_nodes[link.owner];
-        report().left_out_links.push_back(Material_maker_left_out_link{
-            .from = owner.name, .from_port = static_cast<int>(link.source_slot), .to = m_out_nodes[link.sink_node].type, .to_port = static_cast<int>(link.sink_slot),
-            .reason = reason, .detail = fmt::format("the link into the {} node inserted for {}: {}", m_out_nodes[link.sink_node].type, owner.name, detail)
-        });
     }
 
     // Material Maker refuses cycles; a file that has one loses each link a depth-first walk finds closing one.
@@ -4139,7 +4054,7 @@ private:
         kept.reserve(m_pending.size());
         for (std::size_t i = 0; i < m_pending.size(); ++i) {
             if (dropped[i]) {
-                leave_out_pending(m_pending[i], Material_maker_link_reason::cycle, "the link closes a cycle");
+                leave_out_link(m_connections[m_pending[i].connection], Material_maker_link_reason::cycle, "the link closes a cycle");
                 continue;
             }
             kept.push_back(m_pending[i]);
@@ -4167,8 +4082,8 @@ private:
         }
         const Node_descriptor* converter = (converter_type != nullptr) ? get_texture_node_descriptor(converter_type) : nullptr;
         if (converter == nullptr) {
-            leave_out_pending(
-                link, Material_maker_link_reason::incompatible,
+            leave_out_link(
+                m_connections[link.connection], Material_maker_link_reason::incompatible,
                 fmt::format("{} output to {} input", erhe::texgen::value_type_name(source_type), erhe::texgen::value_type_name(sink_type))
             );
             return;

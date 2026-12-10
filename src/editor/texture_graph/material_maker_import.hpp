@@ -35,7 +35,6 @@ enum class Material_maker_left_out_reason : unsigned int
 // Why a link was left out.
 enum class Material_maker_link_reason : unsigned int
 {
-    old_output,   // an output of an older version the newer erhe node lacks
     dangling,     // an end names no node, or a port the node lacks
     incompatible, // pin types no conversion node bridges
     cycle,        // the link would close a cycle

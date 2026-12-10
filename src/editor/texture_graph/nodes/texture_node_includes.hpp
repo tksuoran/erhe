@@ -10,6 +10,7 @@ namespace editor {
 
 [[nodiscard]] auto mm_include_adjust_hsv() -> const erhe::texgen::Global_chunk&;
 [[nodiscard]] auto mm_include_blend() -> const erhe::texgen::Global_chunk&;
+[[nodiscard]] auto mm_include_bricks() -> const erhe::texgen::Global_chunk&;
 [[nodiscard]] auto mm_include_bricks2() -> const erhe::texgen::Global_chunk&;
 [[nodiscard]] auto mm_include_curve() -> const erhe::texgen::Global_chunk&;
 [[nodiscard]] auto mm_include_custom_uv() -> const erhe::texgen::Global_chunk&;

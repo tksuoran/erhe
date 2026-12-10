@@ -135,10 +135,13 @@ TEST(Generic_arity, registered_expansions_hold_no_markers_and_compose)
     EXPECT_EQ(
         generic_types,
         (std::vector<std::string>{
-            "blend", "color_pick", "normal_blend2", "sdboolean_v", "sdsmoothboolean_v", "sdtranslate", "sdrotate", "sdscale", "sdscalexy", "mwf_mix", "mwf_mix_maps"
+            "blend", "color_pick", "normal_blend2", "sdboolean_v", "sdsmoothboolean_v", "sdtranslate", "sdrotate", "sdscale", "sdscalexy", "mwf_mix", "mwf_mix_maps",
+            "kaleidoscope_legacy"
         })
     );
-    EXPECT_TRUE(check_texture_node_descriptors().empty());
+    for (const std::string& failure : check_texture_node_descriptors()) {
+        ADD_FAILURE() << failure;
+    }
 }
 
 TEST(Generic_arity, max_arity_follows_the_pin_capacity)
