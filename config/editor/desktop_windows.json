@@ -33,6 +33,7 @@
         "lightmap_texture": false,
         "lod": false,
         "log_settings": false,
+        "material_maker_import": false,
         "network": false,
         "node_pproperties": false,
         "operation_stack": false,

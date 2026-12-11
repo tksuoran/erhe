@@ -1,5 +1,5 @@
 {
-    "_version": 22,
+    "_version": 27,
     "camera_controls": {
         "invert_x": false,
         "invert_y": false,
@@ -14,7 +14,7 @@
         "zoom_glide_direction": "follow_view"
     },
     "debug_visualizations_style": {
-        "_version": 17,
+        "_version": 18,
         "anti_aliased_lines": true,
         "shadow_fit_casters_color": [0.2,1,0.3,0.6],
         "shadow_fit_casters_culled_color": [1,0.2,0.2,0.4],
@@ -105,6 +105,8 @@
         "kit_layout_circle_width": -1.5,
         "foliage_paint_color": [0.35,0.95,0.35,1],
         "foliage_remove_color": [1,0.35,0.25,1],
+        "terrain_brush_color": [1,0.85,0.2,1],
+        "terrain_stroke_color": [1,0.45,0.1,1],
         "skin_bone_color_a": [0,1,1,1],
         "skin_bone_color_b": [1,0,1,1],
         "skin_bone_width": 7.1,
@@ -257,6 +259,7 @@
         "foveation_dynamic": true
     },
     "hotbar": {
+        "_version": 2,
         "enabled": true,
         "show": true,
         "use_radial": false,
@@ -264,7 +267,9 @@
         "z": -0.7,
         "anchor": "bottom",
         "height": 0.05,
-        "padding": 0
+        "padding": 0,
+        "xr_fov_margin": 0.06,
+        "xr_padding": 0.27
     },
     "hud": {
         "_version": 2,
@@ -412,6 +417,34 @@
         "seed": 1,
         "palette": ""
     },
+    "paint_brush": {
+        "target_kind": "weight",
+        "radius": 0.5,
+        "strength": 1,
+        "target": 1,
+        "blend": "mix",
+        "channel": "r"
+    },
+    "terrain_tool": {
+        "_version": 8,
+        "operation": "raise",
+        "right_operation": "lower",
+        "radius": 20,
+        "strength": 5,
+        "falloff": 0.5,
+        "entry": 0,
+        "right_entry": 1,
+        "spray_strength": 1,
+        "shape": "sphere",
+        "patch_anchor": "sample_grid",
+        "move_content": true,
+        "tint_color": [1,1,1]
+    },
+    "navigation_paint": {
+        "operation": "walkable",
+        "right_operation": "blocked",
+        "radius": 1
+    },
     "export_settings": {
         "_version": 7,
         "lod": {
@@ -437,6 +470,7 @@
         "world_piece_extent": 0,
         "texture_encoding": "target",
         "navigation": {
+            "_version": 3,
             "mode": "off",
             "cell_size": 0.15,
             "cell_height": 0.1,
@@ -455,6 +489,8 @@
             "tile_size": 19.2,
             "region_min": [0,0,0],
             "region_max": [0,0,0],
+            "terrain_slope_radius": 0.3,
+            "keep_span_tops": false,
             "seed_search_radius": 1,
             "seed_search_height": 3
         },
@@ -644,6 +680,15 @@
         "edge_color": [0,0,0,0.5],
         "selection_edge_color": [0,0,0,0.5]
     },
+    "wind": {
+        "_version": 2,
+        "enabled": true,
+        "direction_deg": 0,
+        "speed": 2,
+        "turbulence": 1,
+        "gust_strength": 0.5,
+        "gust_size": 20
+    },
     "graphics_preset_name": "Medium",
     "imgui": {
         "primary_font": "res/fonts/SourceSansPro-Regular.otf",
@@ -676,6 +721,7 @@
         "powervr_core": "PowerVR-BXM-8-256",
         "max_jobs": 2
     },
+    "mouse_wheel_direction": "platform_default",
     "post_processing": true,
     "use_draw_lists": true,
     "exclude_unlit_primitives": true,
