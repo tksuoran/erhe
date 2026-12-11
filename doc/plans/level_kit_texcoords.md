@@ -1045,11 +1045,15 @@ point or length), and adds the files' shapes to the enforcement list.
   `doc/editor/level_kit_shapes.md` "Shared construction"; the files'
   shapes enforced, `Kit_texcoords.c1_forms` checks the other forms.
 - C2 (`opus`, done) `kit_shapes_architecture.cpp`, `kit_shapes_medieval.cpp`:
-  `Relief_slab` projected per face, the arch's steps planar and its faces
-  on the stones' envelope with hard groove arrises, the tower's level faces
-  planar and string course whole tiles long, merlons planar, doorway jambs
-  `along`; the files' shapes enforced, `Kit_texcoords.c2_forms` checks the
-  other forms.
+  `Relief_slab` projected per face, the arch's steps planar and its faces'
+  t from the stones' envelope, the tower's level faces planar and string
+  course whole tiles long, merlons planar, doorway jambs `along`; the
+  files' shapes enforced but `architecture.arch`, `Kit_texcoords.c2_forms`
+  checks the other forms. Open: the arch's 24 K5 failures, where the cut
+  intrados (extrados) and the cut front (back) meet inside a groove within
+  the crease angle. Hard edges there need every sharp edge around their
+  vertices named, since `write()` averages a hard edge's vertex by sectors
+  whatever the angles, so the grooves would shade crisp: a user ruling.
 - R2 Review of B4, C1, C2: the recipes before the remaining files follow
   them.
 - C3 (`sonnet`) `kit_shapes_extra_01_08.cpp`, `kit_shapes_extra_09_16.cpp`:

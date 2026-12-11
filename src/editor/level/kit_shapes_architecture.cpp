@@ -161,9 +161,10 @@ void Relief_slab::build(Kit_mesh_builder& builder)
     const std::size_t rows       = m_ys.size() - 1;
     for (std::size_t iy = 0; iy <= rows; ++iy) {
         for (std::size_t ix = 0; ix <= columns; ++ix) {
+            // Each face projected along Z, unmirrored seen from its side (T3): a bevel stretches by its slope.
             const float z = m_half_thickness - m_depths[get_depth(ix, iy)];
-            m_front.push_back(builder.add_vertex(glm::vec3{m_xs[ix], m_ys[iy],  z}));
-            m_back .push_back(builder.add_vertex(glm::vec3{m_xs[ix], m_ys[iy], -z}));
+            m_front.push_back(builder.add_vertex(glm::vec3{m_xs[ix], m_ys[iy],  z}, glm::vec2{ m_xs[ix], -m_ys[iy]}));
+            m_back .push_back(builder.add_vertex(glm::vec3{m_xs[ix], m_ys[iy], -z}, glm::vec2{-m_xs[ix], -m_ys[iy]}));
         }
     }
     for (std::size_t iy = 0; iy < rows; ++iy) {
@@ -174,6 +175,8 @@ void Relief_slab::build(Kit_mesh_builder& builder)
             }
         }
     }
+    // The walls through the slab are literal faces on the faces' vertices: each maps by T4 from the piece's frame.
+    const uint32_t first_wall_facet = builder.get_facet_count();
     for (std::size_t iy = 0; iy < rows; ++iy) {
         for (std::size_t ix = 0; ix <= columns; ++ix) {
             const std::ptrdiff_t x     = static_cast<std::ptrdiff_t>(ix);
@@ -208,6 +211,7 @@ void Relief_slab::build(Kit_mesh_builder& builder)
             }
         }
     }
+    builder.map_planar(first_wall_facet, Kit_texture_frame{});
 }
 
 constexpr uint32_t door_wall_frame_slot = 1;
@@ -357,6 +361,8 @@ class Arch_section
 public:
     glm::vec2       inner{0.0f};
     glm::vec2       outer{0.0f};
+    float           inner_offset{0.0f}; // along the normal of the opening's curve from it
+    float           outer_offset{0.0f};
     float           half_depth{0.0f};
     int             station{0}; // sections at one place along the curve share it: a step between two stones
     Arch_profile profile{Arch_profile::proud};
@@ -402,11 +408,13 @@ auto Arch_form::make_section(const float angle_cos, const float angle_sin, const
     const glm::vec2 point  {half_span * angle_cos, rise * angle_sin};
     const glm::vec2 normal = glm::normalize(glm::vec2{rise * angle_cos, half_span * angle_sin});
     Arch_section section;
-    section.inner      = point + (((back ? recess : 0.0f) + cut) * normal);
-    section.outer      = point + ((thickness - (back ? drop : 0.0f) - cut) * normal);
-    section.half_depth = half_depth - (back ? inset : 0.0f) - cut;
-    section.station    = station;
-    section.profile    = profile;
+    section.inner_offset = (back ? recess : 0.0f) + cut;
+    section.outer_offset = thickness - (back ? drop : 0.0f) - cut;
+    section.inner        = point + (section.inner_offset * normal);
+    section.outer        = point + (section.outer_offset * normal);
+    section.half_depth   = half_depth - (back ? inset : 0.0f) - cut;
+    section.station      = station;
+    section.profile      = profile;
     return section;
 }
 
@@ -512,39 +520,78 @@ void generate_arch(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const auto is_groove = [&sections](const std::size_t i) -> bool {
         return (sections[i].station != sections[i + 1].station) && (sections[i].profile != sections[i + 1].profile);
     };
+    // A step's cells on the four faces are one flat face, the proud stone's side: each maps by T4, so they continue.
+    const auto is_step = [&sections](const std::size_t i) -> bool {
+        return sections[i].station == sections[i + 1].station;
+    };
 
-    // The four faces are strips (L7) between two rows, wound as add_strip() takes them; each face's vertices carry s
-    // along its first row over the whole arch and t across it, 0 on the second row, so the strips of one face continue
-    // each other across stones and grooves (M1).
+    // The four faces are strips (L7) between two rows, wound as add_strip() takes them. Their vertices carry (s, t)
+    // (M1): s the arc length along the face's measured row over the whole arch, its outer row on the front and the back
+    // (the widest edge, so the inner row tapers, U8); t across the face from the stones' envelope, so a stone recessed or
+    // cut back at a joint keeps its place across. The strips of one face continue each other across stones and grooves.
+    enum class Arch_face_kind : unsigned int { intrados = 0, extrados, front, back };
     class Arch_face
     {
     public:
         const std::vector<uint32_t>& first;
         const std::vector<uint32_t>& second;
-        bool                         grooved; // the front and the back
+        const std::vector<uint32_t>& measured;
+        Arch_face_kind               kind;
     };
     const std::array<Arch_face, 4> faces{{
-        {.first = inner_front, .second = inner_back,  .grooved = false}, // intrados
-        {.first = outer_back,  .second = outer_front, .grooved = false}, // extrados
-        {.first = outer_front, .second = inner_front, .grooved = true},  // front
-        {.first = inner_back,  .second = outer_back,  .grooved = true}   // back
+        {.first = inner_front, .second = inner_back,  .measured = inner_front, .kind = Arch_face_kind::intrados},
+        {.first = outer_back,  .second = outer_front, .measured = outer_back,  .kind = Arch_face_kind::extrados},
+        {.first = outer_front, .second = inner_front, .measured = outer_front, .kind = Arch_face_kind::front},
+        {.first = inner_back,  .second = outer_back,  .measured = outer_back,  .kind = Arch_face_kind::back}
     }};
     const std::vector<glm::vec3>& positions = builder.get_positions();
     for (const Arch_face& face : faces) {
-        float s = 0.0f;
+        const bool grooved = (face.kind == Arch_face_kind::front) || (face.kind == Arch_face_kind::back);
+        float      s       = 0.0f;
         for (std::size_t i = 0; i < count; ++i) {
+            const Arch_section& section = sections[i];
             if (i > 0) {
-                s += glm::length(positions[face.first[i]] - positions[face.first[i - 1]]);
+                s += glm::length(positions[face.measured[i]] - positions[face.measured[i - 1]]);
             }
-            builder.set_vertex_param(face.first[i],  glm::vec2{s, glm::length(positions[face.second[i]] - positions[face.first[i]])});
-            builder.set_vertex_param(face.second[i], glm::vec2{s, 0.0f});
+            switch (face.kind) {
+                case Arch_face_kind::intrados: {
+                    builder.set_vertex_param(inner_front[i], glm::vec2{s, form.half_depth + section.half_depth});
+                    builder.set_vertex_param(inner_back [i], glm::vec2{s, form.half_depth - section.half_depth});
+                    break;
+                }
+                case Arch_face_kind::extrados: {
+                    builder.set_vertex_param(outer_back [i], glm::vec2{s, form.half_depth + section.half_depth});
+                    builder.set_vertex_param(outer_front[i], glm::vec2{s, form.half_depth - section.half_depth});
+                    break;
+                }
+                case Arch_face_kind::front: {
+                    builder.set_vertex_param(outer_front[i], glm::vec2{s, section.outer_offset});
+                    builder.set_vertex_param(inner_front[i], glm::vec2{s, section.inner_offset});
+                    break;
+                }
+                case Arch_face_kind::back: {
+                    builder.set_vertex_param(inner_back[i], glm::vec2{s, form.thickness - section.inner_offset});
+                    builder.set_vertex_param(outer_back[i], glm::vec2{s, form.thickness - section.outer_offset});
+                    break;
+                }
+            }
         }
-        // Runs of cells of one slot, a groove cell ending a run.
+        // Runs of cells of one slot; a groove or step cell, added on its own, ends a run.
+        const auto is_single = [grooved, &is_groove, &is_step](const std::size_t i) -> bool {
+            return (grooved && is_groove(i)) || is_step(i);
+        };
         std::size_t run_start = 0;
         for (std::size_t i = 0; (i + 1) < count; ++i) {
-            const bool groove   = face.grooved && is_groove(i);
-            const bool run_ends = groove || ((i + 2) == count) || (get_cell_slot(i + 1) != get_cell_slot(i)) || (face.grooved && is_groove(i + 1));
-            if (!groove && run_ends) {
+            const bool groove   = grooved && is_groove(i);
+            const bool single   = is_single(i);
+            const bool run_ends = single || ((i + 2) == count) || (get_cell_slot(i + 1) != get_cell_slot(i)) || is_single(i + 1);
+            if (is_step(i)) {
+                const uint32_t step_facet = builder.get_facet_count();
+                builder.set_slot(get_cell_slot(i));
+                builder.add_quad(face.first[i], face.first[i + 1], face.second[i + 1], face.second[i]);
+                builder.map_planar(step_facet, Kit_texture_frame{});
+            }
+            if (!single && run_ends) {
                 const std::size_t length = i + 2 - run_start;
                 builder.set_slot(get_cell_slot(i));
                 builder.add_strip(

@@ -536,6 +536,44 @@ TEST(Kit_texcoords, c1_forms)
     }
 }
 
+// The forms the defaults leave out: the door wall at narrow jambs, a low header and thin, every merlon top, the tower
+// square and flat, without slits and unbattered, the pillar round.
+TEST(Kit_texcoords, c2_forms)
+{
+    class Form
+    {
+    public:
+        const char* shape_id;
+        const char* name;
+        const char* enum_value; // nullptr: number is the value
+        float       number;
+    };
+    const std::array<Form, 11> forms{{
+        {"architecture.door_wall",  "length",    nullptr,       2.0f},
+        {"architecture.door_wall",  "height",    nullptr,       2.6f},
+        {"architecture.door_wall",  "thickness", nullptr,       0.05f},
+        {"architecture.battlement", "merlon",    "swallowtail", 0.0f},
+        {"architecture.battlement", "merlon",    "pointed",     0.0f},
+        {"architecture.tower",      "profile",   "square",      0.0f},
+        {"architecture.tower",      "top",       "flat",        0.0f},
+        {"architecture.tower",      "slit_rows", nullptr,       0.0f},
+        {"architecture.tower",      "slit_rows", nullptr,       2.0f},
+        {"architecture.tower",      "batter",    nullptr,       0.0f},
+        {"architecture.pillar",     "profile",   "round",       0.0f}
+    }};
+    for (const Form& form : forms) {
+        const Kit_shape_definition&  shape  = get_shape(form.shape_id);
+        editor::Kit_parameter_values values = defaults(shape);
+        if (form.enum_value != nullptr) {
+            ASSERT_TRUE(values.set_enum(form.name, form.enum_value)) << form.shape_id << " " << form.name;
+        } else if (!values.set_float(form.name, form.number)) {
+            ASSERT_TRUE(values.set_int(form.name, static_cast<int>(form.number))) << form.shape_id << " " << form.name;
+        }
+        const Kit_texcoord_report report = editor::check_kit_shape_texcoords(values);
+        EXPECT_TRUE(report.is_valid()) << form.shape_id << " " << form.name << " " << ((form.enum_value != nullptr) ? std::string{form.enum_value} : fmt::format("{}", form.number)) << ": " << report.failure_count() << " failures, first: " << (report.problems.empty() ? std::string{"none"} : report.problems.front());
+    }
+}
+
 // Writes logs/kit_texcoord_survey.txt: the work list of the units that give shapes their coordinates.
 TEST(Kit_texcoords, DISABLED_survey)
 {
