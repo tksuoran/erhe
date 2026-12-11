@@ -10,7 +10,7 @@ construction" and `doc/editor/level_tools.md` "Kit brushes", and follows the
 conventions of `doc/erhe/geometry.md` "Shape texture coordinates".
 
 Done: A1 - A4 (with A3b), P0 - P15, R0 and R0F, R1 and R1F, B4, B5, C1,
-C2; Q1 - Q9 ruled (U5, U6, U9), U7 and U8 ruled. Next: R2F, C3 - C9 (R3 after C7), D1, D2, R4,
+C2, R2, R2F; Q1 - Q9 ruled (U5, U6, U9), U7, U8 and U10 ruled. Next: R2G, C3 - C9 (R3 after C7), D1, D2, R4,
 D3. Each unit's line under "Units" states its
 present state.
 
@@ -61,6 +61,12 @@ present state.
 - U9 (user, 2026-12-11) Q9: the user left the choice to the orchestrator
   ("you choose"), which took the recommended answer: the arch's grooves
   shade crisp, with every crease around them a named hard edge.
+
+- U10 (orchestrator, 2026-12-11, under the user's "make choices as best you
+  can") A fan's seam edge: T7 gives each apex corner the middle of its base
+  cell, so across the edge where the ring seam reaches the apex the ring
+  ends differ by the period and the apex corners by one cell less. That is
+  the fan's nature, not a defect: K5 counts the edge as `pole` (R2G).
 
 ## Source facts
 
@@ -1062,7 +1068,7 @@ point or length), and adds the files' shapes to the enforcement list.
 - R2 (Fable, done) Review of B4, C1, C2 and the Q9 hard edges: the arch,
   `Relief_slab`, the tower, merlons, wedge, stairs side walls and caps
   sound; ten findings, every one accepted with the reviewer's fix (R2F).
-- R2F (`opus`) The R2 findings: K5 fails a translation jump where either
+- R2F (`opus`, done) The R2 findings: K5 fails a translation jump where either
   facet is `planar`, and the curved ring roof maps unrolled (s along the
   eave, t the slope length over the rings); `add_kit_sweep()` maps wood by
   T8 (u around from the back point, v along from the top); K4 judges taper
@@ -1073,6 +1079,10 @@ point or length), and adds the files' shapes to the enforcement list.
   unrolled; the tests assert what they claim, the forms tests run
   `check_kit_mesh()`; the protocol comments move to
   `doc/editor/level_kit_shapes.md`.
+- R2G (`opus`) K5 at a fan's seam (U10): the edge from a fan apex to the
+  ring vertex where the fan's ring seam lies counts as `pole`, where the
+  apex passes the fan test and the ring ends differ by the seam's
+  translation; the nuts' tip failures of `nature.palm` go with it.
 - C3 (`sonnet`) `kit_shapes_extra_01_08.cpp`, `kit_shapes_extra_09_16.cpp`:
   the broken wall.
 - C4 (`sonnet`) `kit_shapes_extra_17_24.cpp`, `kit_shapes_extra_25_32.cpp`,
