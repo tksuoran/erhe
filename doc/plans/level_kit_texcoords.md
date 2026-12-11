@@ -991,6 +991,22 @@ Move pattern (from P3; a P4 - P15 brief cites it):
 After B4 the orchestrator runs the survey once and sizes the C units from
 it: a file without failing shapes needs only its enforcement lines.
 
+- B5 (`sonnet`) U8 applied to the two cases B4 found: a metric facet
+  denser than the tile in the around direction of an `around` or `along`
+  map (a ring narrower than the widest ring, T6) counts as `taper`, not
+  as a K4 failure, while stretch beyond the bounds still fails; an edge
+  that ends at a fan's apex point (T7, a pole) counts as `pole` in K5,
+  not as a discontinuity. Both get survey columns and tests.
+
+Survey after B4 (65 of 104 shapes fail; failure counts summed over the
+rows): machine_01_08 4374 (bolt 4058), build_17_20 4019 (bamboo 3199),
+nature_plants 3907 (palm clump, palm), extra_33_36 2304 (boat 2256),
+architecture 2444 (door wall 2400), build_21_24 2406 (shell 1920), roof
+864, nature 768, extra_17_24 503 (tunnel), extra_01_08 498 (broken
+wall), basic 444, build_13_16 419, machine_09_18 382, nature_rocks 272,
+medieval 268, classical 256, nature_terrain 246, extra_09_16 134,
+extra_25_32 124.
+
 ### C Generators
 
 Each C unit takes its files' rows of "Faces left hand-built" and the
