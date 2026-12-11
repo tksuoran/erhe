@@ -278,6 +278,16 @@ auto get_texcoord_enforced_shapes() -> const std::vector<std::string>&
         "basic.cylinder",
         "nature.land_mass",
         "prop.barrel",
+        "nature.palm_clump",
+        "ruin.rubble",
+        "prop.pot",
+        "prop.well",
+        "machine.nut",
+        "machine.connecting_rod",
+        "machine.follower",
+        "machine.camshaft",
+        "machine.washer",
+        "machine.pillow_block",
     };
     return enforced;
 }

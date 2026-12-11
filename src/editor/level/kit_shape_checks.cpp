@@ -689,8 +689,16 @@ auto check_kit_texcoords(const GEO::Mesh& mesh, const Kit_normal_style normal_st
             }
             outside = outside || (density.shear > c_kit_texcoord_planar_shear);
         } else {
-            outside = outside || (high > c_kit_texcoord_metric_factor) || (low < (1.0f / c_kit_texcoord_metric_factor));
-            if ((widest.x > (c_kit_texcoord_taper_factor * narrowest.x)) || (widest.y > (c_kit_texcoord_taper_factor * narrowest.y))) {
+            // U8: the around direction is the one with the smaller metres per tile; denser than the tile there, with
+            // the other direction in bounds and no extreme stretch, is a ring narrower than the widest ring (taper).
+            const bool dense_around = (low < (1.0f / c_kit_texcoord_metric_factor)) && (high <= c_kit_texcoord_metric_factor) && (high >= (1.0f / c_kit_texcoord_metric_factor)) && !extreme;
+            const bool stretched    = (high > c_kit_texcoord_metric_factor) || ((low < (1.0f / c_kit_texcoord_metric_factor)) && !dense_around);
+            outside = outside || stretched;
+            if (
+                dense_around ||
+                (widest.x > (c_kit_texcoord_taper_factor * narrowest.x)) ||
+                (widest.y > (c_kit_texcoord_taper_factor * narrowest.y))
+            ) {
                 ++report.taper;
             }
         }
@@ -712,6 +720,39 @@ auto check_kit_texcoords(const GEO::Mesh& mesh, const Kit_normal_style normal_st
     // K5: edges used by exactly two facets of one slot that shade smooth: the generator's corner normals agree at both
     // ends, or the facet normals are within the crease angle and no corner normals disagree.
     const float cos_limit = std::cos(glm::radians(crease_degrees));
+    // A fan apex (T7, a pole): every incident facet is a triangle (at least three), the corners share one coordinate
+    // (the along direction) and differ in the other (around).
+    std::vector<bool>      apex_candidate(mesh.vertices.nb(), true);
+    std::vector<uint32_t>  apex_count    (mesh.vertices.nb(), 0);
+    std::vector<glm::vec2> apex_min      (mesh.vertices.nb(), glm::vec2{0.0f});
+    std::vector<glm::vec2> apex_max      (mesh.vertices.nb(), glm::vec2{0.0f});
+    for (GEO::index_t f = 0, end = mesh.facets.nb(); f < end; ++f) {
+        const GEO::index_t count = mesh.facets.nb_vertices(f);
+        for (GEO::index_t c = 0; c < count; ++c) {
+            const GEO::index_t v = mesh.facets.vertex(f, c);
+            if (count != 3) {
+                apex_candidate[v] = false;
+                continue;
+            }
+            if (!facet_has_texcoords[f]) {
+                continue;
+            }
+            const glm::vec2 uv = texcoords.get(f, c);
+            apex_min[v] = (apex_count[v] == 0) ? uv : glm::min(apex_min[v], uv);
+            apex_max[v] = (apex_count[v] == 0) ? uv : glm::max(apex_max[v], uv);
+            ++apex_count[v];
+        }
+    }
+    const auto is_apex = [&](const GEO::index_t v) -> bool {
+        if (!apex_candidate[v] || (apex_count[v] < 3)) {
+            return false;
+        }
+        const glm::vec2 span  = apex_max[v] - apex_min[v];
+        const float     scale = std::max({1.0f, std::abs(apex_min[v].x), std::abs(apex_min[v].y), std::abs(apex_max[v].x), std::abs(apex_max[v].y)});
+        const bool      same_u = span.x <= (c_kit_texcoord_continuity * scale);
+        const bool      same_v = span.y <= (c_kit_texcoord_continuity * scale);
+        return same_u != same_v;
+    };
     std::unordered_map<uint64_t, std::vector<Edge_use>> edges;
     for (GEO::index_t f = 0, end = mesh.facets.nb(); f < end; ++f) {
         const GEO::index_t count = mesh.facets.nb_vertices(f);
@@ -778,6 +819,15 @@ auto check_kit_texcoords(const GEO::Mesh& mesh, const Kit_normal_style normal_st
             } else {
                 ++report.fractional_seams;
             }
+            continue;
+        }
+        // A pole edge: one end is an apex and the coordinates at the other (ring side) end agree across the edge.
+        if (is_apex(mesh.facets.vertex(first.facet, corners_first[0])) && near_value(a1, b1, c_kit_texcoord_continuity)) {
+            ++report.pole;
+            continue;
+        }
+        if (is_apex(mesh.facets.vertex(first.facet, corners_first[1])) && near_value(a0, b0, c_kit_texcoord_continuity)) {
+            ++report.pole;
             continue;
         }
         ++report.discontinuous;

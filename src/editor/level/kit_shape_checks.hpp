@@ -68,8 +68,9 @@ public:
     unsigned int             mirrored          {0}; // K3 facets
     unsigned int             density           {0}; // K4 planar and metric facets outside their band (includes the extreme ones)
     unsigned int             extreme_stretch   {0}; // K4 metric and planar facets beyond c_kit_texcoord_extreme_factor
-    unsigned int             taper             {0}; // K4 metric facets tapering beyond c_kit_texcoord_taper_factor (U8, not a failure)
+    unsigned int             taper             {0}; // K4 metric facets tapering beyond c_kit_texcoord_taper_factor (U8, not a failure; includes a ring narrower than the widest ring)
     unsigned int             discontinuous     {0}; // K5 smooth edges whose coordinates neither agree nor differ by a u translation
+    unsigned int             pole              {0}; // K5 smooth edges ending at a fan apex (T7; not a failure)
     unsigned int             whole_seams       {0}; // K5 smooth edges that are a u translation by whole tiles (not a failure)
     unsigned int             fractional_seams  {0}; // K5 smooth edges that are a u translation by a fraction of a tile (Q2; judged by the reader)
     unsigned int             tangents          {0}; // K6 corners of the processed geometry without a tangent from set 0, off square or mirrored

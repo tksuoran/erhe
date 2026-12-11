@@ -649,7 +649,12 @@ K1 - K5 and K7 read the generator's mesh; K6 reads the processed geometry.
   A `metric` facet is judged at its widest edge, the most (U8): within the
   factor 1.5; where the most and the least of a direction differ by more
   than the factor 1.5 it counts as `taper`, reported and not a failure.
-  Any facet beyond the factor 4 at its widest fails as extreme stretch. A
+  The around direction of a facet is its direction of fewer metres per
+  tile at the widest edge; denser than the tile by more than 1.5 there (a
+  ring narrower than the widest ring, T6), with the other direction
+  within 1.5 of the tile either way, is `taper` and no failure. Stretch
+  (metres per tile above 1.5) fails, as does a facet denser in both
+  directions. Any facet beyond the factor 4 at its widest fails as extreme stretch. A
   `fitted` facet passes K2 and K3 only.
 - K5 Continuity: an edge between two facets of one slot shades smooth
   where the generator's corner normals agree at both ends
@@ -661,6 +666,11 @@ K1 - K5 and K7 read the generator's mesh; K6 reads the processed geometry.
   and fractional seams apart. Q2 allows a fractional seam only where the
   length around is below two tiles; the check cannot see that length, so
   the survey reader judges the fractional seams.
+  An edge that would be a discontinuity but has an endpoint at a fan apex
+  counts as `pole`, not a failure: a vertex whose incident facets (at
+  least three) are all triangles, whose corner coordinates share one
+  coordinate and differ in the other (T7), and across the edge the
+  coordinates at its other end agree.
 - K6 Every corner has a tangent made from set 0 (no fallback basis), at
   right angles to its normal, with `w` = +1.
 - K7 The texture-space bounds of each slot over its `metric` and `fitted`
@@ -991,12 +1001,11 @@ Move pattern (from P3; a P4 - P15 brief cites it):
 After B4 the orchestrator runs the survey once and sizes the C units from
 it: a file without failing shapes needs only its enforcement lines.
 
-- B5 (`sonnet`) U8 applied to the two cases B4 found: a metric facet
-  denser than the tile in the around direction of an `around` or `along`
-  map (a ring narrower than the widest ring, T6) counts as `taper`, not
-  as a K4 failure, while stretch beyond the bounds still fails; an edge
-  that ends at a fan's apex point (T7, a pole) counts as `pole` in K5,
-  not as a discontinuity. Both get survey columns and tests.
+- B5 (`sonnet`, done) K4 counts a metric facet denser than the tile in
+  its around direction as `taper` (U8), K5 counts an edge ending at a fan
+  apex as `pole`; survey columns and tests added; 10 shapes enforced
+  (`nature.palm_clump`, `prop.pot`, `machine.nut` and others). Survey:
+  55 of 104 shapes still fail.
 
 Survey after B4 (65 of 104 shapes fail; failure counts summed over the
 rows): machine_01_08 4374 (bolt 4058), build_17_20 4019 (bamboo 3199),

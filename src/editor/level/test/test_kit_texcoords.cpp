@@ -122,7 +122,7 @@ TEST(Kit_texcoords, k4_density_by_kind)
     EXPECT_EQ(check(*make_quad(unit_params(0.0f, 1.4f), Kit_texture_kind::metric)).density, 0u);
     EXPECT_EQ(check(*make_quad(unit_params(0.0f, 1.0f / 1.4f), Kit_texture_kind::metric)).density, 0u);
     EXPECT_EQ(check(*make_quad(unit_params(0.0f, 2.0f), Kit_texture_kind::metric)).density, 1u);
-    const std::array<glm::vec2, 4> stretched_v{glm::vec2{0.0f, 0.0f}, glm::vec2{1.0f, 0.0f}, glm::vec2{1.0f, -2.0f}, glm::vec2{0.0f, -2.0f}};
+    const std::array<glm::vec2, 4> stretched_v{glm::vec2{0.0f, 0.0f}, glm::vec2{1.0f, 0.0f}, glm::vec2{1.0f, -0.4f}, glm::vec2{0.0f, -0.4f}};
     EXPECT_EQ(check(*make_quad(stretched_v, Kit_texture_kind::metric)).density, 1u);
     // Extreme: beyond the factor 4, counted in both.
     const Kit_texcoord_report extreme = check(*make_quad(unit_params(0.0f, 5.0f), Kit_texture_kind::metric));
@@ -173,6 +173,75 @@ TEST(Kit_texcoords, k4_taper_is_judged_at_the_widest_edge)
     const Kit_texcoord_report planar = check(*make_shaped_quad(trapezoid, unit_params(0.0f), Kit_texture_kind::planar));
     EXPECT_EQ(planar.taper,   0u);
     EXPECT_EQ(planar.density, 1u);
+}
+
+TEST(Kit_texcoords, k4_denser_around_is_taper_stretch_fails)
+{
+    const auto rectangle = [](const float width, const float height) -> std::array<glm::vec3, 4> {
+        return {glm::vec3{0.0f, 0.0f, 0.0f}, glm::vec3{width, 0.0f, 0.0f}, glm::vec3{width, height, 0.0f}, glm::vec3{0.0f, height, 0.0f}};
+    };
+    // U8: a metric facet 0.5 m per tile around (a ring narrower than the widest ring) is taper, not density.
+    const Kit_texcoord_report narrow = check(*make_shaped_quad(rectangle(0.5f, 1.0f), unit_params(0.0f), Kit_texture_kind::metric));
+    EXPECT_EQ(narrow.density, 0u) << (narrow.problems.empty() ? std::string{} : narrow.problems.front());
+    EXPECT_EQ(narrow.taper,   1u);
+    // The same facet along v (the smaller direction is the around direction).
+    const Kit_texcoord_report short_v = check(*make_shaped_quad(rectangle(1.0f, 0.5f), unit_params(0.0f), Kit_texture_kind::metric));
+    EXPECT_EQ(short_v.density, 0u);
+    EXPECT_EQ(short_v.taper,   1u);
+    // Stretch (above the tile) still fails; so does extreme density; denser around with the other direction stretched fails.
+    EXPECT_EQ(check(*make_shaped_quad(rectangle(2.0f, 1.0f), unit_params(0.0f), Kit_texture_kind::metric)).density, 1u);
+    EXPECT_EQ(check(*make_shaped_quad(rectangle(0.2f, 1.0f), unit_params(0.0f), Kit_texture_kind::metric)).density, 1u);
+    EXPECT_EQ(check(*make_shaped_quad(rectangle(0.5f, 2.0f), unit_params(0.0f), Kit_texture_kind::metric)).density, 1u);
+    // A planar facet is unaffected.
+    const Kit_texcoord_report planar = check(*make_shaped_quad(rectangle(0.5f, 1.0f), unit_params(0.0f), Kit_texture_kind::planar));
+    EXPECT_EQ(planar.density, 1u);
+    EXPECT_EQ(planar.taper,   0u);
+}
+
+TEST(Kit_texcoords, k5_fan_apex_is_a_pole)
+{
+    // A shallow open cone of three triangles around an apex at the middle of the base edges' u (T7).
+    Kit_mesh_builder builder;
+    const uint32_t apex = builder.add_vertex(glm::vec3{0.0f, 0.1f, 0.0f});
+    std::array<uint32_t, 4> base{};
+    for (std::size_t i = 0; i < 4; ++i) {
+        const float angle = static_cast<float>(i) * 0.7f;
+        base[i] = builder.add_vertex(glm::vec3{std::cos(angle), 0.0f, -std::sin(angle)});
+    }
+    for (std::size_t i = 0; i < 3; ++i) {
+        const float u0 = static_cast<float>(i);
+        builder.add_triangle(apex, base[i + 1], base[i]);
+        const std::array<glm::vec2, 3> params{glm::vec2{u0 + 0.5f, 0.0f}, glm::vec2{u0 + 1.0f, 1.0f}, glm::vec2{u0, 1.0f}};
+        builder.set_facet_params(params);
+    }
+    GEO::Mesh mesh{3, true};
+    builder.write(mesh);
+    const Kit_texcoord_report report = check(mesh, Kit_normal_style::smooth);
+    EXPECT_EQ(report.discontinuous, 0u) << (report.problems.empty() ? std::string{} : report.problems.front());
+    EXPECT_GT(report.pole, 0u);
+}
+
+TEST(Kit_texcoords, k5_wrong_interior_coordinate_is_not_a_pole)
+{
+    // A fan of four triangles around an interior vertex of a flat patch whose corner coordinates differ in u and v.
+    Kit_mesh_builder builder;
+    const uint32_t centre = builder.add_vertex(glm::vec3{0.0f, 0.0f, 0.0f});
+    const std::array<glm::vec3, 4> ring{glm::vec3{1.0f, 0.0f, 0.0f}, glm::vec3{0.0f, 1.0f, 0.0f}, glm::vec3{-1.0f, 0.0f, 0.0f}, glm::vec3{0.0f, -1.0f, 0.0f}};
+    std::array<uint32_t, 4> rim{};
+    for (std::size_t i = 0; i < 4; ++i) {
+        rim[i] = builder.add_vertex(ring[i]);
+    }
+    for (std::size_t i = 0; i < 4; ++i) {
+        builder.add_triangle(centre, rim[i], rim[(i + 1) % 4]);
+        const glm::vec2 c = (i == 2) ? glm::vec2{0.7f, -0.3f} : glm::vec2{0.0f, 0.0f};
+        const std::array<glm::vec2, 3> params{c, glm::vec2{ring[i].x, -ring[i].y}, glm::vec2{ring[(i + 1) % 4].x, -ring[(i + 1) % 4].y}};
+        builder.set_facet_params(params);
+    }
+    GEO::Mesh mesh{3, true};
+    builder.write(mesh);
+    const Kit_texcoord_report report = check(mesh, Kit_normal_style::smooth);
+    EXPECT_GT(report.discontinuous, 0u);
+    EXPECT_EQ(report.pole, 0u);
 }
 
 TEST(Kit_texcoords, k4_planar_shear_fails)
@@ -438,7 +507,7 @@ TEST(Kit_texcoords, DISABLED_survey)
     std::filesystem::create_directories("logs");
     std::FILE* file = std::fopen("logs/kit_texcoord_survey.txt", "wb");
     ASSERT_NE(file, nullptr);
-    const std::string header = "# id | row (batch index of the rows tables) | facets | K1 missing | K2 zero area | K3 mirrored | K4 density (extreme) | K4 taper | K5 discontinuous (whole seams, fractional seams) | K6 tangents | K7 bounds\n";
+    const std::string header = "# id | row (batch index of the rows tables) | facets | K1 missing | K2 zero area | K3 mirrored | K4 density (extreme) | K4 taper | K5 discontinuous (whole seams, fractional seams) | K5 pole | K6 tangents | K7 bounds\n";
     std::fwrite(header.data(), 1, header.size(), file);
     const std::vector<Kit_shape_rows>& batches = get_all_rows();
     for (std::size_t batch = 0; batch < batches.size(); ++batch) {
@@ -446,10 +515,10 @@ TEST(Kit_texcoords, DISABLED_survey)
             const Kit_shape_definition& shape  = get_shape(id.c_str());
             const Kit_texcoord_report   report = editor::check_kit_shape_texcoords(defaults(shape));
             const std::string line = fmt::format(
-                "{} | {} | {} | {} | {} | {} | {} ({}) | {} | {} ({}, {}) | {} | {}\n",
+                "{} | {} | {} | {} | {} | {} | {} ({}) | {} | {} ({}, {}) | {} | {} | {}\n",
                 id, batch, report.facet_count, report.missing, report.zero_area, report.mirrored,
                 report.density, report.extreme_stretch, report.taper,
-                report.discontinuous, report.whole_seams, report.fractional_seams, report.tangents, report.detail_bounds
+                report.discontinuous, report.whole_seams, report.fractional_seams, report.pole, report.tangents, report.detail_bounds
             );
             std::fwrite(line.data(), 1, line.size(), file);
         }
