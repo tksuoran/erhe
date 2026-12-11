@@ -51,6 +51,11 @@ is A1, P, A2 - A4, R1, B, C, D.
   method while a drag regenerates a brush and MikkTSpace when the drag
   ends, and accept the remaining cost (A3).
 
+- U8 (user, 2026-12-11) Tapered surfaces: T6 stays (every ring takes the
+  widest ring's tile count, so the map compresses toward an apex). K4
+  judges a `metric` facet at its widest edge; a corner disagreement above
+  the factor 1.5 counts as `taper` in the survey, not as a failure.
+
 ## Source facts
 
 Read from the tree at `1aa29c69d`.
@@ -728,18 +733,28 @@ Each unit is one commit. "Files" lists what it changes besides its tests.
   the unskinned one).
 - A4 Done: `--uv-check`, `--shader-debug <n>`, comma-separated `--only` in
   `scripts/level_shape_render.py` (`doc/editor/level_tools.md` "Shape images").
-- R1 Review of A1 - A4: the interface before the generators use it, the
-  check thresholds, the tangent order.
-
-### P Shared building blocks
-
-U4. A P unit moves generators onto the blocks of "Building blocks"; the
-blocks it adds state their parametric coordinates (M1) from the start, by
-T5 - T8 and the rulings on Q1 - Q5, Q7 and Q8. A move deletes the
-file-local helper it replaces and keeps the shape's faces except where
-the catalogue names a change; a site the catalogue lists that does not
-fit its block as stated stays as it is and is reported.
-
+- R1 (Fable, done) Mechanism and tangents sound; no preview brush leak.
+  - R1F (`opus`, before B4): K4 evaluates every corner triangle (min and
+    max per direction), `planar` also requires dP/du square to dP/dv,
+    taper per U8; K7 leaves `planar` facets out and compares with about 2 %
+    of the span; K5 splits seams into whole-tile and fractional (Q2) and
+    treats an edge as smooth where the generator's corner normals agree;
+    the s period only through `Kit_texture_scope` (or a span verify in
+    `finish_facet()`); per-facet corner offsets for the map functions;
+    `map_projected()` facing check; the grid texture gets a label per cell
+    and `level_shape_render.py` a repeat scale and `--shader-debug 4`
+    beside the grid; the `kit_geometry.cpp:117` comment.
+  - B4: `map_fitted()` takes the rim range from `add_leaf_shell()`.
+  - C1 recipes: a hand-built facet on vertices of two blocks inherits
+    their (s, t); state its coordinates explicitly.
+  - D1 / A3 follow-up: whole geometry of a multi-slot brush with
+    `Kit_tangents::none` if only hull and collision use it
+    (`brush.cpp:86,159`); `level_kit_window.cpp:251` builds the final
+    brush on each step of a placement-value drag; `run_flow_preview()`
+    outside the preview scope; `m_brush_tangents` ambient state; a test
+    that the piece's brush after `set_parameters()` and a layout commit is
+    the final one; glTF imports without UVs and the fallback tangent log;
+    `add_mesh()` source tiles as metres only while the tile is 1 m.
 - P0 (`sonnet`, done) The former builds and the former shape id mapping
   are removed (104 shapes). `scripts/level_tools_verify.py` (its shape
   counts and `--only-door-arch-runs`) is first run at D2.
