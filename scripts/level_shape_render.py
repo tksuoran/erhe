@@ -13,9 +13,10 @@ Usage:
                                           [--parameters <json object>] [--tag <name>] [--detail <x,y,z,distance>]
                                           [--azimuth <degrees>] [--elevation <degrees>]
                                           [--sun <intensity>] [--ambient <level>] [--light-shadows]
-                                          [--save <scene path>] [--keep-open]
+                                          [--uv-check] [--shader-debug <n>] [--save <scene path>] [--keep-open]
 
---only names one shape (machine.cam, not machine.camshaft) or an id prefix (basic.).
+--only names shapes: a comma-separated list of shape ids (machine.cam, not machine.camshaft)
+and id prefixes (basic.).
 --parameters gives every piece these values instead of its defaults (with --only
 naming the shape they belong to); --tag ends the image names with _<name>, so such
 a run keeps the default images. --detail renders a close-up instead: the camera
@@ -26,13 +27,17 @@ that carries lights of its own is otherwise lit by them alone. --light-shadows
 turns shadow casting on for every light node the pieces carry
 (doc/editor/level_tools.md "Lights on pieces"). --save writes the scene (a .gltf
 or .glb path) so the windowed editor can open it; --keep-open leaves the launched
-editor running with the scene and prints its pid.
+editor running with the scene and prints its pid. --uv-check gives every slot of every
+piece one material with the numbered, arrowed grid texture res/editor/images/uv_check_grid.png
+(scripts/make_uv_check_grid.py); --shader-debug <n> renders with that shader_debug value
+(4 tangent, 5 vertex_tangent_w, 6 bitangent, 7 texcoord_0).
 """
 
 import argparse
 import json
 import math
 import os
+import shutil
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -47,6 +52,8 @@ SIZE_CLASSES = (1.0, 1.5, 2.25, 3.5, 5.0, 7.5, 11.0, 16.0, 24.0, 36.0, 54.0, 80.
 PAD_MARGIN = 0.5
 PAD_THICKNESS = 0.1
 PAD_MATERIAL = "Kit Dark Rock"
+UV_MATERIAL = "UV Grid"
+UV_TEXTURE = os.path.join("res", "editor", "images", "uv_check_grid.png")
 PAD_TILE_MAX = 64.0  # the floor slab's largest width and depth
 IMAGE_WIDTH = 1600
 IMAGE_HEIGHT = 900
@@ -74,17 +81,19 @@ def list_rows(editor, scene, only):
     """(shape, seed) per row, in catalog order."""
     shapes = editor.call("level_get_kits", {"scene_name": scene})["shapes"]
     ids = {shape["id"] for shape in shapes}
+    terms = [term for term in only.split(",") if term]
 
     def selected(shape_id):
         # An id names that shape alone (machine.cam, not machine.camshaft); anything else is a prefix.
-        return (shape_id == only) if (only in ids) else shape_id.startswith(only)
+        return any(((shape_id == term) if (term in ids) else shape_id.startswith(term)) for term in terms)
 
     rows = []
     for shape in shapes:
         if not selected(shape["id"]):
             continue
         for seed in (SEEDS if shape["seeded"] else SEEDS[:1]):
-            rows.append({"shape": shape["id"], "seed": seed, "seeded": shape["seeded"]})
+            rows.append({"shape": shape["id"], "seed": seed, "seeded": shape["seeded"],
+                         "slots": [slot["slot"] for slot in shape.get("material_slots", [])]})
     return rows
 
 
@@ -160,12 +169,42 @@ def pad_tiles(pad, name):
     return tiles
 
 
-def build(editor, scene, rows, parameters):
+def add_uv_material(editor, scene):
+    """Makes the scene's material UV_MATERIAL: the grid texture, repeating, through a one-material glTF."""
+    directory = os.path.join(pav.REPO_ROOT, "logs", "uv_check")
+    os.makedirs(directory, exist_ok=True)
+    shutil.copyfile(os.path.join(pav.REPO_ROOT, UV_TEXTURE), os.path.join(directory, "uv_check_grid.png"))
+    builder = pav.Gltf_builder()
+    document = {
+        "asset": {"version": "2.0", "generator": "level_shape_render.py"},
+        "scene": 0, "scenes": [{"nodes": [0]}], "nodes": [{"name": "UV Grid Source", "mesh": 0}],
+        "meshes": [{"name": "uv_source", "primitives": [builder.primitive(pav.make_box(0.1, 0.1, 0.1), 0)]}],
+        "materials": [{"name": UV_MATERIAL, "pbrMetallicRoughness": {"baseColorTexture": {"index": 0}, "metallicFactor": 0.0, "roughnessFactor": 1.0}}],
+        "textures": [{"source": 0, "sampler": 0}],
+        "samplers": [{"magFilter": 9729, "minFilter": 9987, "wrapS": 10497, "wrapT": 10497}],
+        "images": [{"uri": "uv_check_grid.png"}],
+        "accessors": builder.accessors, "bufferViews": builder.views,
+    }
+    binary = builder.padded_binary()
+    document["buffers"] = [{"uri": "uv_check.bin", "byteLength": len(binary)}]
+    with open(os.path.join(directory, "uv_check.bin"), "wb") as handle:
+        handle.write(binary)
+    path = os.path.join(directory, "uv_check.gltf")
+    with open(path, "w", encoding="utf-8") as handle:
+        json.dump(document, handle)
+    editor.call("reference_asset_into_scene", {"scene_name": scene, "path": path, "name": UV_MATERIAL})
+    editor.wait_idle()
+
+
+def build(editor, scene, rows, parameters, uv_check):
     requests = []
     for row in rows:
         label = f"{row['shape']} seed {row['seed']}" if row["seeded"] else row["shape"]
         requests.extend(pad_tiles(row["pad"], f"pad {label}"))
-        requests.append({"shape": row["shape"], "position": [row["x"], 0.0, row["z"]], "name": label, "parameters": parameters_of(row, parameters)})
+        request = {"shape": row["shape"], "position": [row["x"], 0.0, row["z"]], "name": label, "parameters": parameters_of(row, parameters)}
+        if uv_check:
+            request["materials"] = {slot: UV_MATERIAL for slot in row["slots"]}
+        requests.append(request)
     placed = editor.call("level_place_pieces", {"scene_name": scene, "pieces": requests})["pieces"]
     editor.wait_idle()
     return placed
@@ -177,8 +216,10 @@ def render(editor, scene, row, view):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     if os.path.isfile(path):
         os.remove(path)
-    reply = editor.call("render_scene_image", {"scene": scene, "camera": camera_of(row, view), "width": IMAGE_WIDTH, "height": IMAGE_HEIGHT,
-                                               "output": "png", "path": path})
+    arguments = {"scene": scene, "camera": camera_of(row, view), "width": IMAGE_WIDTH, "height": IMAGE_HEIGHT, "output": "png", "path": path}
+    if view["shader_debug"] > 0:
+        arguments["shader_debug"] = view["shader_debug"]
+    reply = editor.call("render_scene_image", arguments)
     return path if (os.path.isfile(path) and (reply.get("width") == IMAGE_WIDTH)) else None
 
 
@@ -194,6 +235,8 @@ def main():
     parser.add_argument("--sun", type=float, default=0.0, help="intensity of a directional light added to the scene (0: none)")
     parser.add_argument("--ambient", type=float, default=-1.0, help="grey level of the scene's ambient light (negative: left as it is)")
     parser.add_argument("--light-shadows", action="store_true", help="turn shadow casting on for the pieces' light nodes")
+    parser.add_argument("--uv-check", action="store_true", help="every slot of every piece gets the numbered, arrowed grid texture")
+    parser.add_argument("--shader-debug", type=int, default=0, help="render_scene_image shader_debug value (4 tangent, 5 vertex_tangent_w, 6 bitangent, 7 texcoord_0)")
     parser.add_argument("--save", default="", help="save the comparison scene to this .gltf or .glb path")
     parser.add_argument("--keep-open", action="store_true", help="leave the launched editor running with the scene")
     args = parser.parse_args()
@@ -201,7 +244,7 @@ def main():
     failures = []
     editor = None
     parameters = json.loads(args.parameters)
-    view = {"tag": args.tag, "azimuth": args.azimuth, "elevation": args.elevation,
+    view = {"tag": args.tag, "shader_debug": args.shader_debug, "azimuth": args.azimuth, "elevation": args.elevation,
             "detail": [float(v) for v in args.detail.split(",")] if args.detail else None}
     try:
         editor = Editor(args.editor)
@@ -211,7 +254,9 @@ def main():
             raise RuntimeError(f"level_get_kits lists no shape whose id is or starts with '{args.only}'")
         measure(editor, scene, rows, parameters)
         lay_out(rows)
-        placed = build(editor, scene, rows, parameters)
+        if args.uv_check:
+            add_uv_material(editor, scene)
+        placed = build(editor, scene, rows, parameters, args.uv_check)
         if len(placed) < (2 * len(rows)):
             failures.append(f"placed {len(placed)} pieces for {len(rows)} rows")
         if args.sun > 0.0:

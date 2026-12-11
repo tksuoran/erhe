@@ -726,13 +726,8 @@ Each unit is one commit. "Files" lists what it changes besides its tests.
   (`Kit_tangents`), the `compute_mesh_tangents()` fixes and speedup;
   M9 confirmed (LOD levels index the same vertices; the wind format extends
   the unskinned one).
-- A4 (`sonnet`) Render tooling: `scripts/level_shape_render.py` takes
-  `--uv-check` (every slot of every piece gets one material with a
-  numbered, arrowed grid texture, so direction, mirroring and tile size
-  show), `--shader-debug <n>` (S11) and a comma-separated `--only`. A
-  scout first reports how a script gives a material a base color texture
-  over MCP; the texture graph tools are the fallback. Files: the script,
-  the grid texture, `doc/editor/level_tools.md` "Shape images".
+- A4 Done: `--uv-check`, `--shader-debug <n>`, comma-separated `--only` in
+  `scripts/level_shape_render.py` (`doc/editor/level_tools.md` "Shape images").
 - R1 Review of A1 - A4: the interface before the generators use it, the
   check thresholds, the tangent order.
 

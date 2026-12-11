@@ -122,10 +122,10 @@ rows in `kit_shape_rows_starter.cpp` and their tests in
 `scripts/level_shape_render.py [--editor <binary>] [--only <id or id
 prefix>] [--parameters <json object>] [--tag <name>] [--detail
 <x,y,z,distance>] [--azimuth <degrees>] [--elevation <degrees>] [--sun
-<intensity>] [--ambient <level>] [--light-shadows] [--save <path>]
-[--keep-open]` launches the editor and builds one scene with a row per shape
-of `level_get_kits` (or the shape `--only` names, or the shapes whose id
-starts with it) at the default values, each piece alone on a ground pad of
+<intensity>] [--ambient <level>] [--light-shadows] [--uv-check]
+[--shader-debug <n>] [--save <path>] [--keep-open]` launches the editor and builds one scene with a row per shape
+of `level_get_kits` (or the shapes `--only` names: a comma-separated list
+of shape ids and id prefixes) at the default values, each piece alone on a ground pad of
 its own (floor slabs, tiled where the pad is wider than a slab's 64 m); a
 seeded shape makes three rows, at seeds 1, 3 and 17. The rows run toward -Z.
 It writes one three-quarter view per row, `logs/shape_render_<id>.png` (a
@@ -141,7 +141,18 @@ distance (a negative x is written `--detail=-1,2,0,6`); `--azimuth` and
 and `--ambient <level>` sets the scene's ambient light: a scene whose only
 light is a piece's own renders everything that light does not reach black,
 so a lit shape is rendered with both; `--light-shadows` turns shadow casting
-on for the pieces' light nodes. `--save` writes the scene for the windowed
+on for the pieces' light nodes. `--uv-check` gives every slot of every piece
+one material, `UV Grid`, with the texture `res/editor/images/uv_check_grid.png`
+(made by `scripts/make_uv_check_grid.py`): one image is one texture repeat,
+so one tile; the numbers count the image's 8 cells, the green arrow points
+along +u, the blue arrow along +v (down the image: row 0 is at v = 0), the
+red corner marks row 0 column 0 and the F shows mirroring. A map that follows
+the texture conventions shows the F upright and unmirrored seen from
+outside. The material reaches the scene through a one-material glTF written
+to `logs/uv_check/` and `reference_asset_into_scene`; `level_place_pieces`
+names it per slot in `materials`. `--shader-debug <n>` renders with that
+`render_scene_image` `shader_debug` value (4 tangent, 5 vertex_tangent_w, 6
+bitangent, 7 texcoord_0; with 5 a white pixel is `w` = +1). `--save` writes the scene for the windowed
 editor to open; `--keep-open` leaves the launched editor running with the
 scene.
 
