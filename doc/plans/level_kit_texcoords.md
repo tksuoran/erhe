@@ -9,9 +9,10 @@ shape. This plan extends `doc/editor/level_kit_shapes.md` "Shared
 construction" and `doc/editor/level_tools.md` "Kit brushes", and follows the
 conventions of `doc/erhe/geometry.md` "Shape texture coordinates".
 
-Done: A1 - A4 (with A3b), P0 - P15, R0 and R0F, R1 and R1F, B4, B5, C1;
-Q1 - Q8 ruled (U5, U6), U7 and U8 ruled. Next: C2, then R2, C3 - C9 (R3
-after C7), D1, D2, R4, D3. Each unit's line under "Units" states its
+Done: A1 - A4 (with A3b), P0 - P15, R0 and R0F, R1 and R1F, B4, B5, C1,
+C2; Q1 - Q8 ruled (U5, U6), U7 and U8 ruled. Open for the user: Q9 (the
+arch grooves, "Decisions"). Next: R2, C3 - C9 (R3 after C7), D1, D2, R4,
+D3. Each unit's line under "Units" states its
 present state.
 
 ## Rulings
@@ -1131,3 +1132,12 @@ Ruled 2026-12-11: the recommended answers (U5), and Q7 by U6.
   a gear web, a window casing), since the map around stretches it by the
   ratio of its radii. The other choice keeps T6 on them and lets K4
   report the stretch.
+- Q9 (open) The arch's V-grooves: the cut intrados (extrados) and the cut
+  front (back) meet within the 45 degree crease angle, shade smooth and
+  carry different maps, so K5 fails there (24 edges) whatever the
+  coordinates. Recommended: name the groove arrises as hard edges, which
+  renders the grooves crisp instead of soft; that needs every sharp edge
+  around their vertices named, since `Kit_mesh_builder::write()` averages
+  a hard edge's vertex by sectors without an angle limit (naming only
+  some smeared dark wedges over the stones). The other choice keeps the
+  soft grooves and leaves `architecture.arch` unenforced for K5.
