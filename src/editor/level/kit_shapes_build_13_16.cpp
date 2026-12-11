@@ -26,20 +26,8 @@ namespace editor {
 namespace {
 
 constexpr float pi           = std::numbers::pi_v<float>;
-constexpr float two_pi       = 2.0f * pi;
 constexpr float golden_angle = 2.39996323f;
 constexpr glm::vec3 y_axis{0.0f, 1.0f, 0.0f};
-
-[[nodiscard]] auto next_signed(Kit_random& random) -> float
-{
-    return random.next_range(-1.0f, 1.0f);
-}
-
-// Unit vector at the angle around +Y, from +X toward -Z.
-[[nodiscard]] auto around_y(const float angle) -> glm::vec3
-{
-    return glm::vec3{std::cos(angle), 0.0f, -std::sin(angle)};
-}
 
 // The right arc of a pointed head: a circle about (-center, 0) from the foot to the crown at `rise`, heights scaled by
 // y_scale. A head lower than 1.2 of its half span is the head of that rise pressed down, so the arc never bulges.
@@ -93,7 +81,7 @@ auto make_kit_arch_head_points(
     }
     if (random != nullptr) {
         for (std::size_t i = 1; (i + 1) < points.size(); ++i) {
-            points[i] *= 1.0f + (jitter * next_signed(*random));
+            points[i] *= 1.0f + (jitter * draw_kit_signed(*random));
         }
     }
     return points;
@@ -958,7 +946,7 @@ void add_stem(
         .last_point    = glm::vec3{lean.x, top_y, lean.z},
         .cell          = Kit_loft_cell::diagonal_a,
         .hard_rings    = base_ring,
-        .around_length = two_pi * radius * widest,
+        .around_length = kit_two_pi * radius * widest,
         .seam_point    = get_kit_loft_seam_point(points, sides)
     });
 }
@@ -1002,15 +990,15 @@ void generate_succulent(const Kit_parameter_values& values, GEO::Mesh& mesh)
     Kit_mesh_builder builder;
 
     // The stem: a low core at the ground, or a yucca's trunk carrying the head.
-    const float turn       = random.next_range(0.0f, two_pi);
-    const float lean_angle = random.next_range(0.0f, two_pi);
+    const float turn       = random.next_range(0.0f, kit_two_pi);
+    const float lean_angle = random.next_range(0.0f, kit_two_pi);
     const float lean_share = random.next_range(0.02f, 0.10f);
     glm::vec3 crown{0.0f};
     float     core_radius = 0.0f;
     builder.set_slot(yucca ? succulent_bark_slot : succulent_foliage_slot);
     if (yucca) {
         const float     height = 0.5f * size;
-        const glm::vec3 lean   = (lean_share * size) * around_y(lean_angle);
+        const glm::vec3 lean   = (lean_share * size) * get_kit_around_y(lean_angle);
         core_radius = 0.06f * size;
         add_stem(builder, succulent_trunk, 7, core_radius, height, lean, height + (0.6f * core_radius), detail);
         crown = glm::vec3{lean.x, height, lean.z};
@@ -1028,11 +1016,11 @@ void generate_succulent(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const float floor_y = 0.012f * size;
     for (int k = 0; k < blades; ++k) {
         const float     rank       = (blades > 1) ? (static_cast<float>(k) / static_cast<float>(blades - 1)) : 1.0f; // 1: the youngest
-        const float     azimuth    = turn + (golden_angle * static_cast<float>(k)) + (0.15f * next_signed(random));
-        const float     length_var = 1.0f + (0.08f * next_signed(random));
-        const float     lean_var   = glm::radians(5.0f) * next_signed(random);
-        const float     roll       = 0.12f * next_signed(random);
-        const glm::vec3 out        = around_y(azimuth);
+        const float     azimuth    = turn + (golden_angle * static_cast<float>(k)) + (0.15f * draw_kit_signed(random));
+        const float     length_var = 1.0f + (0.08f * draw_kit_signed(random));
+        const float     lean_var   = glm::radians(5.0f) * draw_kit_signed(random);
+        const float     roll       = 0.12f * draw_kit_signed(random);
+        const glm::vec3 out        = get_kit_around_y(azimuth);
         const float     outer      = std::pow(1.0f - rank, 0.8f); // 1 for the outermost leaf
         Blade blade;
         blade.section  = Blade_section::thick;
@@ -1110,7 +1098,7 @@ void generate_succulent(const Kit_parameter_values& values, GEO::Mesh& mesh)
         .first_point   = crown - glm::vec3{0.0f, 0.32f * crown.y, 0.0f},
         .last_point    = crown + glm::vec3{0.0f, bud_height, 0.0f},
         .cell          = Kit_loft_cell::diagonal_a,
-        .around_length = two_pi * bud_radius,
+        .around_length = kit_two_pi * bud_radius,
         .seam_point    = get_kit_loft_seam_point(bud, bud_sides)
     });
     builder.write(mesh);
@@ -1146,18 +1134,18 @@ public:
 void add_tuft_blade(Kit_mesh_builder& builder, Kit_random& random, Kit_random& wind_random, const Tuft& tuft, const int k, const float reach, const float length, const float droop)
 {
     const float     share   = (static_cast<float>(k) + 0.5f) / static_cast<float>(tuft.blades);
-    const float     azimuth = tuft.turn + (golden_angle * static_cast<float>(k)) + (0.3f * next_signed(random));
+    const float     azimuth = tuft.turn + (golden_angle * static_cast<float>(k)) + (0.3f * draw_kit_signed(random));
     const float     lean    = glm::radians(6.0f + (58.0f * tuft.spread * share)) * random.next_range(0.8f, 1.15f);
     const float     bend    = droop * (0.35f + (0.65f * share)) * random.next_range(0.75f, 1.1f);
     const float     grow    = random.next_range(0.82f, 1.0f);
-    const float     roll    = 0.5f * next_signed(random);
-    const float     swing   = 0.35f * next_signed(random);
-    const glm::vec3 out     = around_y(azimuth);
+    const float     roll    = 0.5f * draw_kit_signed(random);
+    const float     swing   = 0.35f * draw_kit_signed(random);
+    const glm::vec3 out     = get_kit_around_y(azimuth);
     Blade blade;
     blade.stations        = grass_stations;
     blade.detail          = tuft.detail;
     blade.foot            = Blade_foot::on_ground;
-    blade.arc.out         = around_y(azimuth + swing);
+    blade.arc.out         = get_kit_around_y(azimuth + swing);
     blade.arc.base        = ((reach * std::sqrt(share)) * out) + glm::vec3{0.0f, 0.02f * tuft.height, 0.0f};
     blade.arc.length      = length * (1.05f - (0.35f * share)) * grow;
     blade.arc.elevation_0 = (0.5f * pi) - lean;
@@ -1187,12 +1175,12 @@ void add_tuft_stalk(
     const std::span<const Blade_station> stations
 )
 {
-    const float     azimuth = tuft.turn + 1.0f + (golden_angle * static_cast<float>(k)) + (0.3f * next_signed(random));
+    const float     azimuth = tuft.turn + 1.0f + (golden_angle * static_cast<float>(k)) + (0.3f * draw_kit_signed(random));
     const float     lean    = glm::radians(3.0f + (14.0f * tuft.spread * random.next_unit()));
     const float     grow    = random.next_range(0.84f, 1.0f);
     const float     roll    = random.next_range(0.0f, pi);
     const float     away    = 0.3f + (0.5f * random.next_unit());
-    const glm::vec3 out     = around_y(azimuth);
+    const glm::vec3 out     = get_kit_around_y(azimuth);
     Blade blade;
     blade.stations        = stations;
     blade.detail          = tuft.detail;
@@ -1228,11 +1216,11 @@ public:
 [[nodiscard]] auto add_reed_cane(Kit_mesh_builder& builder, Kit_random& random, Kit_random& wind_random, const Tuft& tuft, const int k, const int canes, const float reach) -> Reed_cane
 {
     const float     share   = (static_cast<float>(k) + 0.5f) / static_cast<float>(canes);
-    const float     azimuth = tuft.turn + (golden_angle * static_cast<float>(k)) + (0.3f * next_signed(random));
+    const float     azimuth = tuft.turn + (golden_angle * static_cast<float>(k)) + (0.3f * draw_kit_signed(random));
     const float     lean    = glm::radians(2.0f + (12.0f * tuft.spread * random.next_unit()));
     const float     grow    = random.next_range(0.72f, 0.86f);
-    const float     droop   = random.next_range(0.0f, two_pi);
-    const glm::vec3 out     = around_y(azimuth);
+    const float     droop   = random.next_range(0.0f, kit_two_pi);
+    const glm::vec3 out     = get_kit_around_y(azimuth);
     Blade cane;
     cane.stations        = cane_stations;
     cane.detail          = tuft.detail;
@@ -1257,7 +1245,7 @@ public:
     panicle.detail          = tuft.detail;
     panicle.least_stations  = static_cast<int>(panicle_stations.size());
     panicle.section         = Blade_section::thick;
-    panicle.arc.out         = around_y(droop);
+    panicle.arc.out         = get_kit_around_y(droop);
     panicle.arc.base        = blade_frame(cane.arc, 0.95f).center;
     panicle.arc.length      = 0.17f * tuft.height;
     panicle.arc.elevation_0 = glm::radians(78.0f);
@@ -1280,7 +1268,7 @@ void generate_grass_tuft(const Kit_parameter_values& values, GEO::Mesh& mesh)
     tuft.height = values.get_float("height");
     tuft.spread = values.get_float("spread");
     tuft.blades = values.get_int("blades");
-    tuft.turn   = random.next_range(0.0f, two_pi);
+    tuft.turn   = random.next_range(0.0f, kit_two_pi);
     tuft.detail = get_kit_detail_factor(values);
     Kit_mesh_builder builder;
     builder.set_slot(grass_blade_slot);
@@ -1297,13 +1285,13 @@ void generate_grass_tuft(const Kit_parameter_values& values, GEO::Mesh& mesh)
         for (int k = 0; k < tuft.blades; ++k) {
             const Reed_cane& reed    = reed_canes[static_cast<std::size_t>(k % canes)];
             const Blade_arc& cane    = reed.arc;
-            const float      level   = (static_cast<float>(k / canes) + 0.5f + (0.3f * next_signed(random))) / static_cast<float>(levels);
-            const float      azimuth = (golden_angle * static_cast<float>(k)) + (0.4f * next_signed(random));
+            const float      level   = (static_cast<float>(k / canes) + 0.5f + (0.3f * draw_kit_signed(random))) / static_cast<float>(levels);
+            const float      azimuth = (golden_angle * static_cast<float>(k)) + (0.4f * draw_kit_signed(random));
             const float      grow    = random.next_range(0.8f, 1.0f);
             Blade leaf;
             leaf.stations        = grass_stations;
             leaf.detail          = tuft.detail;
-            leaf.arc.out         = around_y(azimuth);
+            leaf.arc.out         = get_kit_around_y(azimuth);
             const float      on_cane = 0.2f + (0.6f * level);
             leaf.arc.base        = blade_frame(cane, on_cane).center;
             leaf.arc.length      = 0.36f * tuft.height * grow;
@@ -1362,7 +1350,7 @@ public:
         const std::size_t n = angles.size();
         for (std::size_t j = 0; j < n; ++j) {
             const std::size_t k   = (j + 1) % n;
-            const float       gap = (angles[k] - angles[j]) + ((k == 0) ? two_pi : 0.0f);
+            const float       gap = (angles[k] - angles[j]) + ((k == 0) ? kit_two_pi : 0.0f);
             m_cos[j]     = std::cos(angles[j]);
             m_sin[j]     = std::sin(angles[j]);
             m_cos_gap[j] = std::cos(gap);
@@ -1477,12 +1465,12 @@ void add_stone(Kit_mesh_builder& builder, Kit_random& random, const Stone_form& 
     std::vector<float> angles(side_count);
     for (std::size_t j = 0; j < side_count; ++j) {
         const float offset = random.next_range(-0.28f, 0.28f);
-        angles[j] = placement.turn + (two_pi * (static_cast<float>(j) + offset) / static_cast<float>(side_count));
+        angles[j] = placement.turn + (kit_two_pi * (static_cast<float>(j) + offset) / static_cast<float>(side_count));
     }
     const Stone_outline outline{angles};
 
     // The footprint: tangents of an ellipse, each moved in or out.
-    const float depth_draw = next_signed(random);
+    const float depth_draw = draw_kit_signed(random);
     const float half_x     = 0.5f * placement.size;
     const float half_z     = half_x * form.depth * (1.0f + (0.12f * depth_draw));
     std::vector<float> tangents (side_count);
@@ -1491,7 +1479,7 @@ void add_stone(Kit_mesh_builder& builder, Kit_random& random, const Stone_form& 
         const float local = angles[j] - placement.turn;
         const float a     = half_x * std::cos(local);
         const float b     = half_z * std::sin(local);
-        const float draw  = next_signed(random);
+        const float draw  = draw_kit_signed(random);
         tangents[j]  = std::sqrt((a * a) + (b * b));
         footprint[j] = tangents[j] * (1.0f + (form.variation * placement.roughness * draw));
     }
@@ -1506,7 +1494,7 @@ void add_stone(Kit_mesh_builder& builder, Kit_random& random, const Stone_form& 
         fracture[j]      = ((random.next_u32() % form.fracture_one_in) == 0u) ? 1u : 0u;
         fracture_foot[j] = random.next_range(0.94f, 1.02f);
         fracture_top[j]  = random.next_range(0.75f, 1.25f);
-        trend[j]         = next_signed(random);
+        trend[j]         = draw_kit_signed(random);
         chamfer[j]       = random.next_range(form.chamfer_min, form.chamfer_max);
     }
 
@@ -1522,10 +1510,10 @@ void add_stone(Kit_mesh_builder& builder, Kit_random& random, const Stone_form& 
         const float scale  = (r == 0) ? form.base_scale : form.stations[r - 1].scale;
         const float along  = std::max(t - first_station.t, 0.0f) / (1.0f - first_station.t);
         const float foot   = form.base_scale + ((first_station.scale - form.base_scale) * std::min(t / first_station.t, 1.0f));
-        const float y_draw = next_signed(random);
+        const float y_draw = draw_kit_signed(random);
         ring_y[r] = placement.height * (t + (((r > 0) && (r < station_count)) ? (0.015f * placement.roughness * y_draw) : 0.0f));
         for (std::size_t j = 0; j < side_count; ++j) {
-            const float noise    = next_signed(random);
+            const float noise    = draw_kit_signed(random);
             const float straight = (foot * fracture_foot[j]) + (along * ((last_station.scale * fracture_top[j]) - (foot * fracture_foot[j])));
             const float worn     = scale + (placement.roughness * form.variation * ((1.1f * trend[j] * along) + (0.25f * noise)));
             ring_base[j] = footprint[j] * scale;
@@ -1544,14 +1532,14 @@ void add_stone(Kit_mesh_builder& builder, Kit_random& random, const Stone_form& 
     // The strata dip and the stone leans: one affine map of the rings, so the faces stay planar. Its top face tilts by
     // itself within the room the last band gives it.
     const float     reach      = placement.size;
-    const float     dip_angle  = random.next_range(0.0f, two_pi);
+    const float     dip_angle  = random.next_range(0.0f, kit_two_pi);
     const float     dip_amount = std::min(form.dip * placement.roughness, (0.45f * ring_y[1]) / reach);
     const glm::vec2 dip        = dip_amount * glm::vec2{std::cos(dip_angle), std::sin(dip_angle)};
-    const float     lean_angle = random.next_range(0.0f, two_pi);
+    const float     lean_angle = random.next_range(0.0f, kit_two_pi);
     const float     lean_draw  = random.next_unit();
     const glm::vec2 lean       = (form.lean * placement.roughness * lean_draw) * glm::vec2{std::cos(lean_angle), std::sin(lean_angle)};
     const float     top_room   = ring_y[station_count] - ring_y[station_count - 1];
-    const float     tilt_angle = random.next_range(0.0f, two_pi);
+    const float     tilt_angle = random.next_range(0.0f, kit_two_pi);
     const float     tilt_draw  = random.next_range(0.5f, 1.0f);
     const float     tilt_slope = std::min(form.top_tilt * placement.roughness * tilt_draw, (0.45f * top_room) / (reach * last_station.scale));
     const glm::vec2 tilt       = tilt_slope * glm::vec2{std::cos(tilt_angle), std::sin(tilt_angle)};
@@ -1587,7 +1575,7 @@ void add_stone(Kit_mesh_builder& builder, Kit_random& random, const Stone_form& 
 
     if (placement.seat == Stone_seat::stacked) {
         // Turned about a level axis, then lifted so its lowest point rests at the origin's height.
-        const glm::vec3 axis   = around_y(placement.tilt_azimuth);
+        const glm::vec3 axis   = get_kit_around_y(placement.tilt_azimuth);
         const float     cosine = std::cos(placement.tilt);
         const float     sine   = std::sin(placement.tilt);
         float lowest = 1.0e6f;
@@ -1640,18 +1628,18 @@ void generate_boulder_cluster(const Kit_parameter_values& values, GEO::Mesh& mes
     Kit_mesh_builder builder;
 
     const float largest       = radius * (1.16f - (0.045f * static_cast<float>(count)));
-    const float first_azimuth = random.next_range(0.0f, two_pi);
+    const float first_azimuth = random.next_range(0.0f, kit_two_pi);
     glm::vec3 heart{0.0f};
     float     heart_height = 0.0f;
     for (int k = 0; k < count; ++k) {
         const uint32_t    form_draw    = random.next_u32() % 2u;
-        const float       size_draw    = next_signed(random);
-        const float       height_draw  = next_signed(random);
-        const float       azimuth_draw = next_signed(random);
+        const float       size_draw    = draw_kit_signed(random);
+        const float       height_draw  = draw_kit_signed(random);
+        const float       azimuth_draw = draw_kit_signed(random);
         const float       reach_draw   = random.next_unit();
-        const float       turn         = random.next_range(0.0f, two_pi);
+        const float       turn         = random.next_range(0.0f, kit_two_pi);
         const float       tilt         = random.next_range(0.15f, 0.4f);
-        const float       tilt_azimuth = random.next_range(0.0f, two_pi);
+        const float       tilt_azimuth = random.next_range(0.0f, kit_two_pi);
         const bool        worn         = (form_name == "worn") || ((form_name == "mixed") && (form_draw == 1u));
         const Stone_form& form         = worn ? stone_worn : stone_angular;
         const float       order        = (count > 1) ? (static_cast<float>(k) / static_cast<float>(count - 1)) : 0.0f;
@@ -1665,7 +1653,7 @@ void generate_boulder_cluster(const Kit_parameter_values& values, GEO::Mesh& mes
         placement.roughness = roughness;
         if (k == 0) {
             // The largest stone stands over the origin.
-            placement.origin = (0.06f * radius) * around_y(azimuth);
+            placement.origin = (0.06f * radius) * get_kit_around_y(azimuth);
             heart            = placement.origin;
             heart_height     = placement.height;
         } else if (stacked) {
@@ -1673,12 +1661,12 @@ void generate_boulder_cluster(const Kit_parameter_values& values, GEO::Mesh& mes
             placement.seat         = Stone_seat::stacked;
             placement.tilt         = tilt;
             placement.tilt_azimuth = tilt_azimuth;
-            placement.origin       = heart + ((0.22f * largest) * around_y(azimuth)) + glm::vec3{0.0f, 0.5f * heart_height, 0.0f};
+            placement.origin       = heart + ((0.22f * largest) * get_kit_around_y(azimuth)) + glm::vec3{0.0f, 0.5f * heart_height, 0.0f};
         } else {
             // The others lean on its flank, out to the footprint's edge.
             const float near_reach = 0.31f * (largest + size);
             const float far_reach  = std::max(radius - (0.5f * size), near_reach);
-            placement.origin = heart + ((near_reach + (0.4f * reach_draw * (far_reach - near_reach))) * around_y(azimuth));
+            placement.origin = heart + ((near_reach + (0.4f * reach_draw * (far_reach - near_reach))) * get_kit_around_y(azimuth));
         }
         add_stone(builder, random, form, placement);
     }
@@ -1692,7 +1680,7 @@ void generate_stepping_stone(const Kit_parameter_values& values, GEO::Mesh& mesh
     Stone_placement placement;
     placement.size      = values.get_float("diameter");
     placement.height    = values.get_float("thickness");
-    placement.turn      = random.next_range(0.0f, two_pi);
+    placement.turn      = random.next_range(0.0f, kit_two_pi);
     placement.roughness = 1.0f;
     placement.sides     = static_cast<uint32_t>(values.get_int("sides"));
     add_stone(builder, random, stone_stepping, placement);

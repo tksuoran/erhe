@@ -25,18 +25,11 @@ namespace editor {
 namespace {
 
 constexpr float pi     = std::numbers::pi_v<float>;
-constexpr float two_pi = 2.0f * pi;
 // Turned surfaces of eight or more segments shade round; hexagons, teeth and steps keep their edges.
 constexpr float machine_hard_edge_degrees = 50.0f;
 constexpr glm::vec3 x_axis{1.0f, 0.0f, 0.0f};
 constexpr glm::vec3 y_axis{0.0f, 1.0f, 0.0f};
 constexpr glm::vec3 z_axis{0.0f, 0.0f, 1.0f};
-
-// The unit direction at an angle about Y, from +X toward -Z.
-[[nodiscard]] auto around_y(const float angle) -> glm::vec3
-{
-    return glm::vec3{std::cos(angle), 0.0f, -std::sin(angle)};
-}
 
 // A ratio parameter within its own range.
 [[nodiscard]] auto make_share_parameter(const char* name, const char* description, const float default_value, const float min_value, const float max_value) -> Kit_parameter
@@ -149,7 +142,7 @@ public:
     // The angle of tooth i's middle: a quarter pitch before the mesh connector on +X.
     [[nodiscard]] auto get_tooth_angle(const int i) const -> float
     {
-        return (two_pi * (static_cast<float>(i) - 0.25f)) / static_cast<float>(teeth);
+        return (kit_two_pi * (static_cast<float>(i) - 0.25f)) / static_cast<float>(teeth);
     }
     [[nodiscard]] auto get_top() const -> float
     {
@@ -195,13 +188,13 @@ void generate_gear(const Kit_parameter_values& values, GEO::Mesh& mesh)
         const float half = std::min(0.5f * form.hub, form.module);
         for (int k = 0; k < form.spokes; ++k) {
             // A spoke is a long member along its frame's x.
-            const Kit_frame place = make_kit_frame_turned(glm::vec3{0.0f}, around_y(two_pi * static_cast<float>(k) / static_cast<float>(form.spokes)));
+            const Kit_frame place = make_kit_frame_turned(glm::vec3{0.0f}, get_kit_around_y(kit_two_pi * static_cast<float>(k) / static_cast<float>(form.spokes)));
             builder.add_box(place, glm::vec3{0.9f * form.hub, 0.25f * w, -half}, glm::vec3{form.rim + (0.3f * (form.root - form.rim)), 0.75f * w, half}, make_kit_box_map_along(Kit_axis::x));
         }
     }
     builder.set_slot(gear_metal_slot);
     for (int i = 0; i < form.teeth; ++i) {
-        const glm::vec3 out = around_y(form.get_tooth_angle(i));
+        const glm::vec3 out = get_kit_around_y(form.get_tooth_angle(i));
         add_gear_tooth(builder, form.pitch * out, out, form.module, 0.0f, w);
     }
     builder.write(mesh);
@@ -596,7 +589,7 @@ void generate_spring(const Kit_parameter_values& values, GEO::Mesh& mesh)
         const float start = -0.5f * pitch * static_cast<float>(spring.coils);
         for (int k = 0; k <= total; ++k) {
             const float     turn  = static_cast<float>(k) / static_cast<float>(spring_stretches);
-            const float     angle = two_pi * (turn + (0.5f / static_cast<float>(spring_stretches)));
+            const float     angle = kit_two_pi * (turn + (0.5f / static_cast<float>(spring_stretches)));
             const glm::vec3 out{0.0f, -std::cos(angle), -std::sin(angle)};
             points.push_back(Kit_wire_point{.center = glm::vec3{start + (pitch * turn), spring.axis_y, 0.0f} + (r * out), .up = x_axis, .side = out});
         }
@@ -630,8 +623,8 @@ void generate_spring(const Kit_parameter_values& values, GEO::Mesh& mesh)
         const float second      = half + (spring_closed * spring.wire);
         const float top         = spring.length - half;
         for (int k = 0; k <= total; ++k) {
-            const float     angle = two_pi * static_cast<float>(k) / static_cast<float>(spring_stretches);
-            const glm::vec3 out   = around_y(angle);
+            const float     angle = kit_two_pi * static_cast<float>(k) / static_cast<float>(spring_stretches);
+            const glm::vec3 out   = get_kit_around_y(angle);
             float y = half;
             if (k >= spring_stretches) {
                 if (compression) {
@@ -794,7 +787,7 @@ public:
     // The profile's distance from the axis at point j: the most at point 0, on +X.
     [[nodiscard]] auto get_reach(const int j) const -> float
     {
-        const float angle = two_pi * static_cast<float>(j) / static_cast<float>(cam_points);
+        const float angle = kit_two_pi * static_cast<float>(j) / static_cast<float>(cam_points);
         if (profile == "eccentric") {
             // A circle whose middle stands half the lift off the axis.
             const float off = 0.5f * lift;
@@ -897,7 +890,7 @@ auto get_kit_cam_pear_reach(const float radius, const float lift, const float an
     // The base circle and a nose circle on +X, joined by the two lines that touch both.
     const float nose  = 0.45f * radius;
     const float off   = radius + lift - nose;
-    const float theta = (angle > pi) ? (two_pi - angle) : angle;
+    const float theta = (angle > pi) ? (kit_two_pi - angle) : angle;
     const float touch = std::acos((radius - nose) / off); // where the lines leave the base circle
     const float onto  = std::atan2(nose * std::sin(touch), off + (nose * std::cos(touch)));
     if (theta >= touch) {

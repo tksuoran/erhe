@@ -208,6 +208,11 @@ void add_climb_connectors(std::vector<Kit_connector>& out_connectors, const floa
 
 } // anonymous namespace
 
+auto draw_kit_signed(Kit_random& random) -> float
+{
+    return random.next_range(-1.0f, 1.0f);
+}
+
 auto get_kit_circle_point(const int i, const int n) -> glm::vec2
 {
     if ((2 * i) > n) {

@@ -68,6 +68,16 @@ public:
     glm::vec3 up_axis{0.0f, 1.0f, 0.0f};
 };
 
+// The frame of Kit_mesh_builder::map_fitted(): a leaf's axis from its tip to its attachment and its half width across,
+// across at right angles to the axis; the upper face is the one whose normal is along cross(attachment - tip, across).
+class Kit_leaf_frame
+{
+public:
+    glm::vec3 attachment{0.0f};
+    glm::vec3 tip       {0.0f};
+    glm::vec3 across    {0.0f}; // the half width
+};
+
 // Where a part stands: a local point p lies at origin + p.x * x + p.y * y + p.z * z; the axes may be sheared and scaled.
 class Kit_frame
 {
@@ -223,6 +233,10 @@ public:
     // Maps the facets from first_facet to the last added in their own planes from the frame (T4 of
     // doc/plans/level_kit_texcoords.md), replacing their corner coordinates; never applied unless called.
     void map_planar         (uint32_t first_facet, const Kit_texture_frame& frame);
+    // Maps the facets from first_facet to the last added fitted (T8): u 0 to 1 across the frame's width, v 0 at the tip
+    // to 1 at the attachment, each face unmirrored seen from its own side; an edge-on facet (a rim wall) by T4 about the
+    // upper normal in the frame's units. Replaces their corner coordinates and marks them Kit_texture_kind::fitted.
+    void map_fitted         (uint32_t first_facet, const Kit_leaf_frame& frame);
     // The kind of the facets added after this call; metric until set.
     void set_texture_kind   (Kit_texture_kind kind);
     [[nodiscard]] auto get_facet_count() const -> uint32_t;
@@ -237,15 +251,6 @@ public:
     void add_box     (const glm::vec3& min_corner, const glm::vec3& max_corner);
     // The box [lo, hi] of the frame: 8 vertices, 6 quads in the order of add_box(lo, hi), mapped by the map.
     void add_box     (const Kit_frame& frame, const glm::vec3& lo, const glm::vec3& hi, const Kit_box_map& map = {});
-    // Regular prism around the Y axis; the first corner sits at phase_radians from +X toward -Z.
-    void add_prism   (int segments, float radius, float y0, float y1, float phase_radians);
-    // A solid of rings bottom to top, each of the segment count, its points counter-clockwise seen from above, closed by
-    // fans to the cap points (a flat cap's point lies in its ring's plane); two triangles per quad. Inside a branch
-    // scope station_w1, when given, is the w1 of each ring, the cap points taking their end ring's.
-    void add_ring_solid(std::span<const glm::vec3> ring_points, int segments, const glm::vec3& bottom_point, const glm::vec3& top_point, std::span<const float> station_w1 = {});
-    // As add_ring_solid(), the caps strips of quads pairing point i with point (segments - 1 - i) across the first and
-    // the last ring (an even count, each ring symmetric about x = 0 in z): a long narrow solid, where fans make slivers.
-    void add_ring_solid_paired_caps(std::span<const glm::vec3> ring_points, int segments);
     // The facets of a generated mesh (a sweep) under the current slot; a quad becomes two triangles, since a bent sweep's quads are not planar.
     // A facet whose corners all carry texture coordinate 0 takes them as its corner coordinates.
     void add_mesh    (const GEO::Mesh& mesh);

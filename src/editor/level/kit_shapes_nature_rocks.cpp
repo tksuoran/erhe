@@ -21,17 +21,11 @@ namespace {
 
 // The rock spire's topology follows from its integer values and integer draws alone; random floats only move vertices.
 
-constexpr float    two_pi            = 2.0f * std::numbers::pi_v<float>;
 constexpr uint32_t spire_rock_slot   = 0;
 constexpr uint32_t spire_turf_slot   = 1; // ledge tops and a flat top
 constexpr int      spire_strata_max  = 16;
 constexpr int      spire_ledge_max   = 3;
 constexpr int      spire_block_sides = 5;
-
-[[nodiscard]] auto next_signed(Kit_random& random) -> float
-{
-    return random.next_range(-1.0f, 1.0f);
-}
 
 enum class Spire_kind : unsigned int {
     pinnacle = 0,
@@ -157,17 +151,17 @@ public:
 // A fallen block on the ground about the center: a five-sided stump with an uneven top.
 void add_spire_block(Kit_mesh_builder& builder, Kit_random& random, const glm::vec3& center, const float size)
 {
-    const float     phase   = random.next_range(0.0f, two_pi);
-    const float     shift_x = next_signed(random);
-    const float     shift_z = next_signed(random);
+    const float     phase   = random.next_range(0.0f, kit_two_pi);
+    const float     shift_x = draw_kit_signed(random);
+    const float     shift_z = draw_kit_signed(random);
     const glm::vec3 shift   = (0.15f * size) * glm::vec3{shift_x, 0.0f, shift_z};
     std::array<glm::vec3, 2 * spire_block_sides> points{};
     for (int r = 0; r < 2; ++r) {
         for (int i = 0; i < spire_block_sides; ++i) {
-            const float angle_draw  = next_signed(random);
-            const float radius_draw = next_signed(random);
+            const float angle_draw  = draw_kit_signed(random);
+            const float radius_draw = draw_kit_signed(random);
             const float height_draw = random.next_range(0.45f, 0.85f);
-            const float angle       = phase + (two_pi * (static_cast<float>(i) + (0.25f * angle_draw)) / static_cast<float>(spire_block_sides));
+            const float angle       = phase + (kit_two_pi * (static_cast<float>(i) + (0.25f * angle_draw)) / static_cast<float>(spire_block_sides));
             const float radius      = size * ((r == 0) ? 0.6f : 0.42f) * (1.0f + (0.2f * radius_draw));
             const glm::vec3 point   = center + glm::vec3{radius * std::cos(angle), 0.0f, -radius * std::sin(angle)};
             points[static_cast<std::size_t>((r * spire_block_sides) + i)] = (r == 0) ? point : (point + shift + glm::vec3{0.0f, size * height_draw, 0.0f});
@@ -210,7 +204,7 @@ void generate_rock_spire(const Kit_parameter_values& values, GEO::Mesh& mesh)
     std::array<float, spire_strata_max + 1> along{};
     float weight_sum = 0.0f;
     for (int k = 1; k <= strata; ++k) {
-        const float draw = next_signed(random);
+        const float draw = draw_kit_signed(random);
         weight_sum += 1.0f + (0.45f * roughness * draw);
         along[static_cast<std::size_t>(k)] = weight_sum;
     }
@@ -255,12 +249,12 @@ void generate_rock_spire(const Kit_parameter_values& values, GEO::Mesh& mesh)
     }
 
     // The columns: unequal angles, a lobed plan, grooves, and a vertical shift of dipping beds broken by faults.
-    const float heading       = random.next_range(0.0f, two_pi);
-    const float phase_2       = random.next_range(0.0f, two_pi);
-    const float phase_3       = random.next_range(0.0f, two_pi);
-    const float dip_heading   = random.next_range(0.0f, two_pi);
-    const float notch_heading = random.next_range(0.0f, two_pi);
-    const float kink_heading  = random.next_range(0.0f, two_pi);
+    const float heading       = random.next_range(0.0f, kit_two_pi);
+    const float phase_2       = random.next_range(0.0f, kit_two_pi);
+    const float phase_3       = random.next_range(0.0f, kit_two_pi);
+    const float dip_heading   = random.next_range(0.0f, kit_two_pi);
+    const float notch_heading = random.next_range(0.0f, kit_two_pi);
+    const float kink_heading  = random.next_range(0.0f, kit_two_pi);
     const float kink_draw     = random.next_range(0.4f, 1.0f);
     std::vector<float> angles(n);
     std::vector<float> plan  (n); // radius factor of the column at every row
@@ -271,16 +265,16 @@ void generate_rock_spire(const Kit_parameter_values& values, GEO::Mesh& mesh)
     std::vector<float> shoulder_depth(n);
     float fault = 0.0f;
     for (uint32_t i = 0; i < n; ++i) {
-        const float    angle_draw  = next_signed(random);
-        const float    flute_draw  = next_signed(random);
-        const float    bias_draw   = next_signed(random);
-        const float    fault_draw  = next_signed(random);
-        const float    skirt_draw  = next_signed(random);
+        const float    angle_draw  = draw_kit_signed(random);
+        const float    flute_draw  = draw_kit_signed(random);
+        const float    bias_draw   = draw_kit_signed(random);
+        const float    fault_draw  = draw_kit_signed(random);
+        const float    skirt_draw  = draw_kit_signed(random);
         const float    depth_draw  = random.next_range(0.3f, 1.0f);
         const uint32_t shoulder    = cells.next_u32() % static_cast<uint32_t>(strata - 1);
         const uint32_t groove_draw = cells.next_u32() % 3u;
         const uint32_t fault_new   = cells.next_u32() % 3u;
-        const float    angle       = two_pi * (static_cast<float>(i) + (0.3f * roughness * angle_draw)) / static_cast<float>(n);
+        const float    angle       = kit_two_pi * (static_cast<float>(i) + (0.3f * roughness * angle_draw)) / static_cast<float>(n);
         const float    lobes       = 1.0f + (roughness * ((0.18f * std::sin((2.0f * angle) + phase_2)) + (0.10f * std::sin((3.0f * angle) + phase_3))));
         const float    flute       = (groove_draw == 0u) ? (1.0f - (0.34f * roughness)) : (1.0f + (0.12f * roughness * flute_draw));
         if ((i == 0) || (fault_new == 0u)) {
@@ -321,7 +315,7 @@ void generate_rock_spire(const Kit_parameter_values& values, GEO::Mesh& mesh)
         const float      nominal = row.t * height;
         const float      x       = std::clamp((row.t - foot_t) / (1.0f - foot_t), 0.0f, 1.0f);
         for (uint32_t i = 0; i < n; ++i) {
-            const float noise_draw = next_signed(random);
+            const float noise_draw = draw_kit_signed(random);
             float y     = (r == 0) ? 0.0f : (nominal + (freedom[r] * shift[i]));
             float reach = radius * row.scale * row.band * plan[i] * (1.0f + (bias[i] * (x - 0.4f)));
             if (r == 0) {
@@ -373,8 +367,8 @@ void generate_rock_spire(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const std::size_t last_row   = row_count - 1;
     const float       top_radius = radius * rows[last_row].scale;
     const float       top_y      = (rows[last_row].t * height) + freedom[last_row];
-    const float       apex_x     = next_signed(random);
-    const float       apex_z     = next_signed(random);
+    const float       apex_x     = draw_kit_signed(random);
+    const float       apex_z     = draw_kit_signed(random);
     const bool        point      = (form.top == Spire_top::point);
     const float       apex_y     = top_y + (point ? std::min((1.1f * top_radius) + (0.04f * radius), 0.25f * height) : std::min(0.05f * top_radius, 0.02f * height));
     const glm::vec2   apex_shift = (point ? (0.45f * top_radius * roughness) : 0.0f) * glm::vec2{apex_x, apex_z};
@@ -391,7 +385,7 @@ void generate_rock_spire(const Kit_parameter_values& values, GEO::Mesh& mesh)
         .cells         = loft_cells,
         .cell_slots    = cell_slots,
         .end_slots     = end_slots,
-        .around_length = two_pi * radius * widest_scale,
+        .around_length = kit_two_pi * radius * widest_scale,
         .seam_point    = get_kit_loft_seam_point(points, static_cast<int>(n))
     });
 
@@ -399,7 +393,7 @@ void generate_rock_spire(const Kit_parameter_values& values, GEO::Mesh& mesh)
     builder.set_slot(spire_rock_slot);
     const uint32_t block_count = form.block_min + (cells.next_u32() % form.block_range);
     for (uint32_t b = 0; b < block_count; ++b) {
-        const float angle = random.next_range(0.0f, two_pi);
+        const float angle = random.next_range(0.0f, kit_two_pi);
         const float reach = random.next_range(0.92f, 1.22f);
         const float size  = random.next_range(0.20f, 0.38f);
         add_spire_block(builder, random, (radius * reach) * glm::vec3{std::cos(angle), 0.0f, -std::sin(angle)}, radius * size);

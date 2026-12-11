@@ -26,20 +26,8 @@ namespace editor {
 namespace {
 
 constexpr float pi           = std::numbers::pi_v<float>;
-constexpr float two_pi       = 2.0f * pi;
 constexpr float golden_angle = 2.39996323f;
 constexpr glm::vec3 y_axis{0.0f, 1.0f, 0.0f};
-
-[[nodiscard]] auto next_signed(Kit_random& random) -> float
-{
-    return random.next_range(-1.0f, 1.0f);
-}
-
-// Unit vector at the angle around +Y, from +X toward -Z.
-[[nodiscard]] auto around_y(const float angle) -> glm::vec3
-{
-    return glm::vec3{std::cos(angle), 0.0f, -std::sin(angle)};
-}
 
 // A convex outline, counter-clockwise seen from +Z, from z_front back to z_back: a standing member (L5).
 void add_outline_prism(Kit_mesh_builder& builder, const std::span<const glm::vec2> outline, const float z_front, const float z_back)
@@ -513,7 +501,7 @@ void add_bamboo_twig(Kit_mesh_builder& builder, const glm::vec3& anchor, const g
 {
     std::array<glm::vec3, 3> foot{};
     for (std::size_t i = 0; i < 3; ++i) {
-        foot[2 - i] = anchor + (radius * around_y(turn + (two_pi * static_cast<float>(i) / 3.0f)));
+        foot[2 - i] = anchor + (radius * get_kit_around_y(turn + (kit_two_pi * static_cast<float>(i) / 3.0f)));
     }
     add_extrusion(builder, Kit_extrusion{.outline = foot, .apex = tip});
 }
@@ -553,7 +541,7 @@ void add_bamboo_cane(Kit_mesh_builder& builder, const Bamboo_cane& cane, const B
         widest = std::max(widest, ring_radius);
         ring_w1.push_back(length.get_share(station.x));
         for (uint32_t i = 0; i < n; ++i) {
-            points.push_back(center + (ring_radius * around_y(cane.phase + (two_pi * static_cast<float>(i) / static_cast<float>(n)))));
+            points.push_back(center + (ring_radius * get_kit_around_y(cane.phase + (kit_two_pi * static_cast<float>(i) / static_cast<float>(n)))));
         }
     }
     for (std::size_t r = 0; (r + 1) < stations.size(); ++r) {
@@ -566,7 +554,7 @@ void add_bamboo_cane(Kit_mesh_builder& builder, const Bamboo_cane& cane, const B
         .band_slots    = band_slots,
         .end_slots     = end_slots,
         .ring_w1       = ring_w1,
-        .around_length = two_pi * widest,
+        .around_length = kit_two_pi * widest,
         .seam_point    = get_kit_loft_seam_point(points, static_cast<int>(n))
     });
 
@@ -577,13 +565,13 @@ void add_bamboo_cane(Kit_mesh_builder& builder, const Bamboo_cane& cane, const B
         const bool      at_tip    = (s == 0);
         const int       node      = at_tip ? m : std::max(m - 1 - ((s - 1) / 2), 1);
         const float     t         = static_cast<float>(node) / static_cast<float>(m);
-        const float     azimuth   = cane.phase + (golden_angle * static_cast<float>(node)) + (((s % 2) == 0) ? 0.0f : pi) + (0.6f * next_signed(random));
+        const float     azimuth   = cane.phase + (golden_angle * static_cast<float>(node)) + (((s % 2) == 0) ? 0.0f : pi) + (0.6f * draw_kit_signed(random));
         const float     elevation = at_tip ? random.next_range(1.0f, 1.3f) : random.next_range(0.45f, 0.9f);
         const float     reach     = leaf_length * random.next_range(0.7f, 1.1f);
         const float     anchor_t  = t - (at_tip ? (0.3f * band) : 0.0f);
         const glm::vec3 anchor    = cane.get_center(anchor_t);
         branch.set_w1(length.get_share(anchor_t)); // the spray follows the cane at its node
-        const glm::vec3 level     = around_y(azimuth);
+        const glm::vec3 level     = get_kit_around_y(azimuth);
         const glm::vec3 tip       = anchor + (reach * ((std::cos(elevation) * level) + (std::sin(elevation) * y_axis)));
         builder.set_slot(bamboo_cane_slot);
         add_bamboo_twig(builder, anchor, tip, std::max(0.3f * cane.get_radius(t), 0.004f), azimuth);
@@ -592,8 +580,8 @@ void add_bamboo_cane(Kit_mesh_builder& builder, const Bamboo_cane& cane, const B
             // The last leaf leaves the twig's tip forward; the others leave it along its length to the left and the right.
             const bool      last   = ((k + 1) == detail.leaves);
             const float     share  = last ? 0.97f : (0.45f + (0.5f * static_cast<float>(k) / static_cast<float>(detail.leaves - 1)));
-            const float     turn   = last ? (0.3f * next_signed(random)) : ((((k % 2) == 0) ? 1.0f : -1.0f) * random.next_range(0.6f, 1.1f));
-            const glm::vec3 out    = around_y(azimuth + turn);
+            const float     turn   = last ? (0.3f * draw_kit_signed(random)) : ((((k % 2) == 0) ? 1.0f : -1.0f) * random.next_range(0.6f, 1.1f));
+            const glm::vec3 out    = get_kit_around_y(azimuth + turn);
             const float     size   = leaf_length * random.next_range(0.75f, 1.15f);
             const float     lift   = random.next_range(0.0f, 0.25f);
             const float     droop  = random.next_range(0.25f, 0.55f);
@@ -615,21 +603,21 @@ void generate_bamboo(const Kit_parameter_values& values, GEO::Mesh& mesh)
     Kit_random random{values.get_seed(), "bamboo"};
     Kit_random wind_random{values.get_seed(), "wind"};
     Kit_mesh_builder builder;
-    const float first_azimuth = random.next_range(0.0f, two_pi);
+    const float first_azimuth = random.next_range(0.0f, kit_two_pi);
     for (int c = 0; c < culms; ++c) {
         // The tallest cane stands at the origin, the others around it out to the radius.
         const float share   = std::sqrt(static_cast<float>(c) / static_cast<float>(std::max(culms - 1, 1)));
-        const float azimuth = first_azimuth + (golden_angle * static_cast<float>(c)) + (0.3f * next_signed(random));
+        const float azimuth = first_azimuth + (golden_angle * static_cast<float>(c)) + (0.3f * draw_kit_signed(random));
         const float reach   = radius * share * random.next_range(0.8f, 1.0f);
         const float size    = (c == 0) ? 1.0f : random.next_range(0.55f, 0.95f);
         Bamboo_cane cane;
-        cane.base   = reach * around_y(azimuth);
-        cane.out    = around_y(azimuth + (0.5f * next_signed(random)));
+        cane.base   = reach * get_kit_around_y(azimuth);
+        cane.out    = get_kit_around_y(azimuth + (0.5f * draw_kit_signed(random)));
         cane.height = height * size;
         cane.radius = 0.5f * cane_width * (0.55f + (0.45f * size)) * random.next_range(0.85f, 1.0f);
         cane.lean   = lean * (0.35f + (0.65f * share)) * random.next_range(0.6f, 1.0f);
         cane.arch   = (0.04f + (1.4f * lean)) * random.next_range(0.5f, 1.0f);
-        cane.phase  = random.next_range(0.0f, two_pi);
+        cane.phase  = random.next_range(0.0f, kit_two_pi);
         add_bamboo_cane(builder, cane, detail, random, wind_random);
     }
     builder.write(mesh);
@@ -1075,7 +1063,7 @@ public:
         const Kit_stairs_layout layout = get_stairs_layout(values);
         steps     = std::clamp(layout.step_count, 1, spiral_step_max);
         step_rise = rise / static_cast<float>(steps);
-        angle     = two_pi * step_rise / spiral_pitch;
+        angle     = kit_two_pi * step_rise / spiral_pitch;
         thickness = 1.35f * step_rise;
     }
 
@@ -1196,11 +1184,11 @@ void add_talus_rock(Kit_mesh_builder& builder, const glm::vec3& center, const fl
 {
     constexpr int sides = 6;
     std::array<glm::vec3, 2 * sides> points{};
-    const float     turn   = random.next_range(0.0f, two_pi);
+    const float     turn   = random.next_range(0.0f, kit_two_pi);
     const float     height = radius * random.next_range(0.7f, 1.1f);
-    const glm::vec3 lean   = (0.25f * radius) * around_y(random.next_range(0.0f, two_pi));
+    const glm::vec3 lean   = (0.25f * radius) * get_kit_around_y(random.next_range(0.0f, kit_two_pi));
     for (int i = 0; i < sides; ++i) {
-        const glm::vec3 out = around_y(turn + (two_pi * static_cast<float>(i) / static_cast<float>(sides)));
+        const glm::vec3 out = get_kit_around_y(turn + (kit_two_pi * static_cast<float>(i) / static_cast<float>(sides)));
         points[static_cast<std::size_t>(i)]         = center + ((radius * random.next_range(0.75f, 1.1f)) * out);
         const float top_radius = radius * random.next_range(0.5f, 0.8f);
         const float top_height = height * random.next_range(0.5f, 0.7f);
@@ -1273,12 +1261,12 @@ void generate_rock_arch(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const std::vector<glm::vec2>&        inner = frame.inner;
     const std::array<Rock_arch_side, 2>& sides = frame.sides;
     // A slow sway across the opening.
-    const float tilt       = 0.12f * roughness * next_signed(random); // one shoulder stands higher
-    const float sway_phase = random.next_range(0.0f, two_pi);
+    const float tilt       = 0.12f * roughness * draw_kit_signed(random); // one shoulder stands higher
+    const float sway_phase = random.next_range(0.0f, kit_two_pi);
     const float sway_turns = random.next_range(0.7f, 1.4f);
     std::array<float, rock_arch_section> ridge{}; // each line of points along the arch stands in or out
     for (float& factor : ridge) {
-        factor = 1.0f + (0.3f * roughness * next_signed(random));
+        factor = 1.0f + (0.3f * roughness * draw_kit_signed(random));
     }
 
     constexpr std::size_t section = rock_arch_section;
@@ -1296,24 +1284,24 @@ void generate_rock_arch(const Kit_parameter_values& values, GEO::Mesh& mesh)
         const glm::vec2 from  = inner[static_cast<std::size_t>(j)];
         const float     out_x = ((c < 0.0f) ? -1.0f : 1.0f) * side.reach * std::pow(low, side.corner);
         const float     out_y = is_foot ? 0.0f : (side.top * std::pow(s, side.corner) * (1.0f + (tilt * c)));
-        const float     noise = is_foot ? 0.0f : (0.2f * roughness * next_signed(random));
+        const float     noise = is_foot ? 0.0f : (0.2f * roughness * draw_kit_signed(random));
         const glm::vec2 to    = from + ((1.0f + noise) * (glm::vec2{out_x, out_y} - from));
-        const float     deep  = depth * (0.8f + (0.45f * low * low) + (0.14f * roughness * next_signed(random)));
+        const float     deep  = depth * (0.8f + (0.45f * low * low) + (0.14f * roughness * draw_kit_signed(random)));
         const float     sway  = 0.12f * depth * roughness * std::sin(sway_phase + (sway_turns * angle));
         const glm::vec3 center{0.5f * (from + to), sway};
         const glm::vec3 radial{0.5f * (to - from), 0.0f};
         if (is_foot) {
             centers[(j == 0) ? 0 : 1] = center;
         }
-        const float twist = is_foot ? 0.0f : (0.2f * roughness * next_signed(random));
+        const float twist = is_foot ? 0.0f : (0.2f * roughness * draw_kit_signed(random));
         for (std::size_t a = 0; a < section; ++a) {
             // From the opening's side over +Z to the outside and back over -Z; a squarish outline.
-            const float phi    = pi - (two_pi * static_cast<float>(a) / static_cast<float>(section)) + ((a == 0) ? 0.0f : twist);
+            const float phi    = pi - (kit_two_pi * static_cast<float>(a) / static_cast<float>(section)) + ((a == 0) ? 0.0f : twist);
             const float cp     = std::cos(phi);
             const float sp     = std::sin(phi);
             const float square = std::pow(std::pow(std::abs(cp), 3.2f) + std::pow(std::abs(sp), 3.2f), -1.0f / 3.2f);
             // The point on the opening's outline stays; its neighbours stand back from the opening.
-            const float grain  = (a == 0) ? 1.0f : (ridge[a] * (1.0f + (0.24f * roughness * next_signed(random))));
+            const float grain  = (a == 0) ? 1.0f : (ridge[a] * (1.0f + (0.24f * roughness * draw_kit_signed(random))));
             const float along  = (cp < 0.0f) ? std::min(grain, 1.0f) : grain;
             points.push_back(center + ((cp * square * along) * radial) + glm::vec3{0.0f, 0.0f, 0.5f * deep * sp * square * grain});
         }

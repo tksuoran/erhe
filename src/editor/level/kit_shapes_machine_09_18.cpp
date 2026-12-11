@@ -25,18 +25,11 @@ namespace editor {
 namespace {
 
 constexpr float pi     = std::numbers::pi_v<float>;
-constexpr float two_pi = 2.0f * pi;
 // Turned surfaces of eight or more segments shade round; hexagons, teeth and steps keep their edges.
 constexpr float machine_hard_edge_degrees = 50.0f;
 constexpr glm::vec3 x_axis{1.0f, 0.0f, 0.0f};
 constexpr glm::vec3 y_axis{0.0f, 1.0f, 0.0f};
 constexpr glm::vec3 z_axis{0.0f, 0.0f, 1.0f};
-
-// The unit direction at an angle about Y, from +X toward -Z.
-[[nodiscard]] auto around_y(const float angle) -> glm::vec3
-{
-    return glm::vec3{std::cos(angle), 0.0f, -std::sin(angle)};
-}
 
 [[nodiscard]] auto make_base_connector() -> Kit_connector
 {
@@ -114,7 +107,7 @@ void add_bored_plate(Kit_mesh_builder& builder, const Bored_plate& plate)
     std::vector<glm::vec2> outline;
     std::vector<glm::vec3> points(4 * count);
     for (std::size_t j = 0; j < count; ++j) {
-        const float     angle = plate.turn + (two_pi * static_cast<float>(j) / static_cast<float>(count));
+        const float     angle = plate.turn + (kit_two_pi * static_cast<float>(j) / static_cast<float>(count));
         const glm::vec3 out   = (std::cos(angle) * plate.e1) + (std::sin(angle) * plate.e2);
         const glm::vec3 top   = plate.thickness * plate.axis;
         outline.push_back(glm::vec2{std::cos(angle), -std::sin(angle)});
@@ -396,7 +389,7 @@ void generate_camshaft(const Kit_parameter_values& values, GEO::Mesh& mesh)
     add_x_bar(builder, glm::vec3{-0.5f * length, axis_y, 0.0f}, shaft, length, camshaft_steel_slot);
     std::array<float, camshaft_points> reach{};
     for (std::size_t j = 0; j < reach.size(); ++j) {
-        reach[j] = get_kit_cam_pear_reach(radius, lift, two_pi * static_cast<float>(j) / static_cast<float>(camshaft_points));
+        reach[j] = get_kit_cam_pear_reach(radius, lift, kit_two_pi * static_cast<float>(j) / static_cast<float>(camshaft_points));
     }
     builder.set_slot(camshaft_steel_slot);
     for (int k = 0; k < lobes; ++k) {
@@ -473,8 +466,8 @@ void generate_bevel_gear(const Kit_parameter_values& values, GEO::Mesh& mesh)
     for (int i = 0; i < bevel.teeth; ++i) {
         // A tooth narrows toward the cone's apex; its large end is a trapezoid across the cone, from a foot in the
         // body to a tip a module outside the pitch cone.
-        const float     angle  = (two_pi * (static_cast<float>(i) - 0.25f)) / static_cast<float>(bevel.teeth);
-        const glm::vec3 out    = around_y(angle);
+        const float     angle  = (kit_two_pi * (static_cast<float>(i) - 0.25f)) / static_cast<float>(bevel.teeth);
+        const glm::vec3 out    = get_kit_around_y(angle);
         const glm::vec3 along  = glm::cross(y_axis, out);
         const glm::vec3 normal = (std::cos(bevel.cone) * out) + (std::sin(bevel.cone) * y_axis);
         const glm::vec3 center = (bevel.pitch * out) + (bevel.foot * y_axis);
@@ -533,7 +526,7 @@ public:
         reach  = (0.5f * length) + (2.0f * shaft) + std::abs(shift);
         pitch  = 0.5f * module * static_cast<float>(teeth);
         width  = 1.2f * radius;
-        lean   = lead / (two_pi * radius);
+        lean   = lead / (kit_two_pi * radius);
     }
 
     bool  wheel {false};
@@ -574,7 +567,7 @@ void generate_worm(const Kit_parameter_values& values, GEO::Mesh& mesh)
         });
         builder.set_slot(worm_metal_slot);
         for (int i = 0; i < worm.teeth; ++i) {
-            const glm::vec3 out = around_y((two_pi * (static_cast<float>(i) - 0.25f)) / static_cast<float>(worm.teeth));
+            const glm::vec3 out = get_kit_around_y((kit_two_pi * (static_cast<float>(i) - 0.25f)) / static_cast<float>(worm.teeth));
             add_gear_tooth(builder, worm.pitch * out, out, worm.module, 0.0f, worm.width, worm.lean);
         }
     } else {
@@ -586,7 +579,7 @@ void generate_worm(const Kit_parameter_values& values, GEO::Mesh& mesh)
             std::vector<Kit_wire_point> points;
             for (int k = 0; k <= total; ++k) {
                 const float     turn  = static_cast<float>(k) / static_cast<float>(worm_stretches);
-                const float     angle = two_pi * (turn + (0.5f / static_cast<float>(worm_stretches)) + (static_cast<float>(start) / static_cast<float>(worm.starts)));
+                const float     angle = kit_two_pi * (turn + (0.5f / static_cast<float>(worm_stretches)) + (static_cast<float>(start) / static_cast<float>(worm.starts)));
                 const glm::vec3 out{0.0f, -std::cos(angle), -std::sin(angle)};
                 const float     x     = (-0.5f * worm.length) + worm.shift + (worm.lead * turn);
                 points.push_back(Kit_wire_point{.center = glm::vec3{x, worm.axis_y, 0.0f} + (worm.middle * out), .up = x_axis, .side = out});
@@ -627,7 +620,7 @@ void generate_pulley(const Kit_parameter_values& values, GEO::Mesh& mesh)
             .rings = rings, .segments = std::clamp(2 * teeth, 16, 48), .bottom = Kit_lathe_cap::loop, .top = Kit_lathe_cap::loop
         });
         for (int i = 0; i < teeth; ++i) {
-            const glm::vec3 out = around_y((two_pi * (static_cast<float>(i) - 0.25f)) / static_cast<float>(teeth));
+            const glm::vec3 out = get_kit_around_y((kit_two_pi * (static_cast<float>(i) - 0.25f)) / static_cast<float>(teeth));
             add_gear_tooth(builder, radius * out, out, module, 0.0f, plate, 0.0f);
         }
     } else {
@@ -683,7 +676,7 @@ void generate_washer(const Kit_parameter_values& values, GEO::Mesh& mesh)
         const float center = std::max(0.75f * d, (0.55f * d) + half); // the bore clears a bolt of the diameter
         std::vector<Kit_wire_point> points;
         for (int k = 0; k <= washer_stretches; ++k) {
-            const glm::vec3 out  = around_y(glm::radians(340.0f) * static_cast<float>(k) / static_cast<float>(washer_stretches));
+            const glm::vec3 out  = get_kit_around_y(glm::radians(340.0f) * static_cast<float>(k) / static_cast<float>(washer_stretches));
             const float     rise = (k <= washer_flat) ? 0.0f : (static_cast<float>(k - washer_flat) / static_cast<float>(washer_stretches - washer_flat));
             points.push_back(Kit_wire_point{.center = (center * out) + ((half + (rise * washer_rise * 2.0f * half)) * y_axis), .up = y_axis, .side = out});
         }
@@ -696,7 +689,7 @@ void generate_washer(const Kit_parameter_values& values, GEO::Mesh& mesh)
         if (form == "toothed") {
             const float half = (0.3f * pi * 1.1f * d) / static_cast<float>(teeth);
             for (int k = 0; k < teeth; ++k) {
-                const Kit_frame place = make_kit_frame_turned(glm::vec3{0.0f}, around_y(two_pi * (static_cast<float>(k) + 0.25f) / static_cast<float>(teeth)));
+                const Kit_frame place = make_kit_frame_turned(glm::vec3{0.0f}, get_kit_around_y(kit_two_pi * (static_cast<float>(k) + 0.25f) / static_cast<float>(teeth)));
                 builder.add_box(place, glm::vec3{d, 0.1f * t, -half}, glm::vec3{1.4f * d, 0.9f * t, half});
             }
         }

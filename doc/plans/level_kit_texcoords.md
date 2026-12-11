@@ -864,10 +864,17 @@ Move pattern (from P3; a P4 - P15 brief cites it):
   `kit_shapes_nature_terrain.cpp`: ring solids, polar grids, terrain grids
   and skirts (strips), basalt prisms and the dune (`paired`) are lofts;
   the land mass and the cliff are projected (Q6); geometry unchanged.
-- P13 (`opus`) L8 with its tests; `kit_shapes_nature_plants.cpp`: the
-  shells, and its `add_ring_solid()` sites onto L3 (the ribbons `fitted`).
-  Removes the builder's `add_ring_solid()`, `add_ring_solid_paired_caps()`
-  and `add_prism()`.
+- P13 (`opus`, done) L8 (`add_leaf_shell()`, `map_fitted()`,
+  `make_kit_leaf_frame()`) with tests `Kit_blocks.*`;
+  `kit_shapes_nature_plants.cpp`: shells and the fan leaf on L8 (rim and
+  end walls planar quads: palmetto 1246 to 1018 facets, triangles
+  unchanged), ribbons and the rachis lofts (`fitted`), stems lofts
+  (`around`), the clump's root ball `add_prism()`; the builder's ring
+  solids and prism are removed; `kit_two_pi`, `get_kit_around_y()` and
+  `draw_kit_signed()` are shared in `kit_shapes.hpp`. Deviations: a fitted
+  loft cell whose shares fall reads 1 - share (the folded back unmirrored,
+  P10's blades too); `map_fitted()` maps edge-on facets (rim walls) by T4
+  about the upper normal.
 - P14 (`opus`) `kit_shapes_architecture.cpp`, `kit_shapes_medieval.cpp`:
   the plan lathes, the station lofts (the medieval `add_prism()` and
   `add_sweep()` go), the arch and tower wall strips.
@@ -884,7 +891,8 @@ Move pattern (from P3; a P4 - P15 brief cites it):
   loft's measured mean `ring_t`, which moves with `detail` (N2 asks for
   lengths from dimensions; K7 will show it); `around_y`, `next_signed`
   and `two_pi` are still copied across the nature files (shared after
-  P13).
+  P13; done there); the plant stalks, croziers and rachis map `fitted`
+  as ribbons where T6 would treat them as wood.
 
 ### B Helpers
 

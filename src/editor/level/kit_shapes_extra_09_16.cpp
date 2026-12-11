@@ -25,22 +25,9 @@ namespace editor {
 
 namespace {
 
-constexpr float pi     = std::numbers::pi_v<float>;
-constexpr float two_pi = 2.0f * pi;
 constexpr glm::vec3 x_axis{1.0f, 0.0f, 0.0f};
 constexpr glm::vec3 y_axis{0.0f, 1.0f, 0.0f};
 constexpr glm::vec3 z_axis{0.0f, 0.0f, 1.0f};
-
-[[nodiscard]] auto next_signed(Kit_random& random) -> float
-{
-    return random.next_range(-1.0f, 1.0f);
-}
-
-// Unit vector at the angle around +Y, from +X toward -Z.
-[[nodiscard]] auto around_y(const float angle) -> glm::vec3
-{
-    return glm::vec3{std::cos(angle), 0.0f, -std::sin(angle)};
-}
 
 // One ring of a tube: where it stands (the placement's y along the tube), its radius and its place along that y.
 class Tube_ring
@@ -969,7 +956,7 @@ void generate_signpost(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const float length = values.get_float("arm_length");
     const int   arms   = std::clamp(values.get_int("arms"), 1, sign_arm_max);
     Kit_random random{values.get_seed()};
-    const float     heading = random.next_range(0.0f, two_pi);
+    const float     heading = random.next_range(0.0f, kit_two_pi);
     const float     slope   = std::tan(glm::radians(values.get_float("lean")));
     const glm::vec2 lean{slope * std::cos(heading), -slope * std::sin(heading)};
     const float     half    = std::clamp(0.022f * height, 0.035f, 0.07f);
@@ -988,11 +975,11 @@ void generate_signpost(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const float first = height - (3.0f * half) - (0.6f * board);
     const float pitch = std::min(1.25f * board, (first - (0.35f * height)) / static_cast<float>(sign_arm_max));
     for (int i = 0; i < arms; ++i) {
-        const float turn  = random.next_range(0.0f, two_pi);
-        const float shift = 0.1f * next_signed(random);
+        const float turn  = random.next_range(0.0f, kit_two_pi);
+        const float shift = 0.1f * draw_kit_signed(random);
         const float y     = first - (pitch * (static_cast<float>(i) + shift));
         // The board lies against the post's side, its point ahead.
-        const glm::vec3 ahead = around_y(turn);
+        const glm::vec3 ahead = get_kit_around_y(turn);
         const glm::vec3 aside = glm::cross(ahead, y_axis);
         // The square post's support distance along the board's side keeps the board off its corners.
         const float     reach = half * (std::abs(aside.x) + std::abs(aside.z));

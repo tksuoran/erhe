@@ -27,26 +27,14 @@ namespace editor {
 namespace {
 
 constexpr float pi           = std::numbers::pi_v<float>;
-constexpr float two_pi       = 2.0f * pi;
 constexpr float golden_angle = 2.39996323f;
 constexpr glm::vec3 x_axis{1.0f, 0.0f, 0.0f};
 constexpr glm::vec3 y_axis{0.0f, 1.0f, 0.0f};
 
-[[nodiscard]] auto next_signed(Kit_random& random) -> float
-{
-    return random.next_range(-1.0f, 1.0f);
-}
-
-// Unit vector at the angle around +Y, from +X toward -Z.
-[[nodiscard]] auto around_y(const float angle) -> glm::vec3
-{
-    return glm::vec3{std::cos(angle), 0.0f, -std::sin(angle)};
-}
-
 // Turned about the upright through base_center: local +X at the angle around +Y (a box's base centre and yaw).
 [[nodiscard]] auto make_turned_frame(const glm::vec3& base_center, const float yaw) -> Kit_frame
 {
-    return make_kit_frame_turned(base_center, around_y(yaw));
+    return make_kit_frame_turned(base_center, get_kit_around_y(yaw));
 }
 
 // Facets of a limb's bands that take a slot of their own: the bands from first_band, the strips from first_point.
@@ -612,7 +600,7 @@ enum class Log_form : unsigned int { log = 0, stump, driftwood };
 // point and the first.
 [[nodiscard]] auto get_lying_direction(const int i, const int n) -> glm::vec3
 {
-    const float angle = (-0.5f * pi) + ((static_cast<float>(i) + 0.5f) * two_pi / static_cast<float>(n));
+    const float angle = (-0.5f * pi) + ((static_cast<float>(i) + 0.5f) * kit_two_pi / static_cast<float>(n));
     return glm::vec3{0.0f, std::sin(angle), -std::cos(angle)};
 }
 
@@ -679,7 +667,7 @@ void add_log_stub(Kit_mesh_builder& builder, const Log_values& log, const glm::v
     std::vector<glm::vec3> points;
     for (std::size_t r = 0; r < ring_count; ++r) {
         for (int i = 0; i < log_stub_sides; ++i) {
-            const float angle = two_pi * static_cast<float>(i) / static_cast<float>(log_stub_sides);
+            const float angle = kit_two_pi * static_cast<float>(i) / static_cast<float>(log_stub_sides);
             points.push_back(root + (stations[r].x * direction) + ((radius * stations[r].y) * ((std::cos(angle) * u) + (std::sin(angle) * v))));
         }
     }
@@ -700,7 +688,7 @@ void add_log_stub(Kit_mesh_builder& builder, const Log_values& log, const glm::v
     for (int k = 0; k <= log_bands; ++k) {
         widest = std::max(widest, log.get_share((static_cast<float>(k) / static_cast<float>(log_bands)) - 0.5f));
     }
-    return two_pi * log.radius * widest;
+    return kit_two_pi * log.radius * widest;
 }
 
 void add_lying_trunk(Kit_mesh_builder& builder, const Log_values& log, Kit_random& random)
@@ -709,8 +697,8 @@ void add_lying_trunk(Kit_mesh_builder& builder, const Log_values& log, Kit_rando
     const std::size_t count  = static_cast<std::size_t>(n);
     const bool        is_log = (log.form == Log_form::log);
     // How the two cuts lean from square: the run of x per z.
-    const float                cut_start = 0.3f * next_signed(random);
-    const float                cut_end   = 0.3f * next_signed(random);
+    const float                cut_start = 0.3f * draw_kit_signed(random);
+    const float                cut_end   = 0.3f * draw_kit_signed(random);
     const std::array<float, 2> cut{cut_start, cut_end};
     std::vector<glm::vec3> outer;  // the rings of the trunk's surface
     std::vector<glm::vec3> centers;
@@ -721,15 +709,15 @@ void add_lying_trunk(Kit_mesh_builder& builder, const Log_values& log, Kit_rando
         glm::vec3 center = log.get_axis(s);
         float     share  = log.get_share(s);
         if (!is_end) {
-            center.x += 0.2f * (log.length / static_cast<float>(log_bands)) * next_signed(random);
+            center.x += 0.2f * (log.length / static_cast<float>(log_bands)) * draw_kit_signed(random);
         }
         if (!is_log && !plateau) {
-            share    *= 1.0f + (0.18f * next_signed(random));
-            center.z += 0.25f * log.radius * next_signed(random);
+            share    *= 1.0f + (0.18f * draw_kit_signed(random));
+            center.z += 0.25f * log.radius * draw_kit_signed(random);
         }
         centers.push_back(center);
         for (int i = 0; i < n; ++i) {
-            const float     radius = log.radius * share * (1.0f + (0.03f * next_signed(random)));
+            const float     radius = log.radius * share * (1.0f + (0.03f * draw_kit_signed(random)));
             const glm::vec3 out    = radius * get_lying_direction(i, n);
             glm::vec3 point = center + out;
             if (is_log && is_end) {
@@ -747,10 +735,10 @@ void add_lying_trunk(Kit_mesh_builder& builder, const Log_values& log, Kit_rando
         const float     reach = 0.06f * log.length;
         const float     start_x = -reach * random.next_range(0.6f, 1.2f);
         const float     start_y = 0.3f * log.radius * random.next_unit();
-        const float     start_z = 0.3f * log.radius * next_signed(random);
+        const float     start_z = 0.3f * log.radius * draw_kit_signed(random);
         const float     end_x   = reach * random.next_range(0.6f, 1.2f);
         const float     end_y   = 0.3f * log.radius * random.next_unit();
-        const float     end_z   = 0.3f * log.radius * next_signed(random);
+        const float     end_z   = 0.3f * log.radius * draw_kit_signed(random);
         const glm::vec3 start   = centers.front() + glm::vec3{start_x, start_y, start_z};
         const glm::vec3 end     = centers.back()  + glm::vec3{end_x, end_y, end_z};
         // A patch of bark is left on the upper side about the middle.
@@ -764,12 +752,12 @@ void add_lying_trunk(Kit_mesh_builder& builder, const Log_values& log, Kit_rando
     const auto add_cut_ring = [&](const std::size_t ring, const float share, const float irregular) {
         for (std::size_t i = 0; i < count; ++i) {
             const glm::vec3 out = outer[(ring * count) + i] - centers[ring];
-            points.push_back(centers[ring] + ((share * (1.0f + (irregular * next_signed(random)))) * out));
+            points.push_back(centers[ring] + ((share * (1.0f + (irregular * draw_kit_signed(random)))) * out));
         }
     };
     const auto get_pith = [&](const std::size_t ring, const std::size_t which) -> glm::vec3 {
-        const float z = 0.12f * log.radius * next_signed(random);
-        return centers[ring] + glm::vec3{cut[which] * z, 0.1f * log.radius * next_signed(random), z};
+        const float z = 0.12f * log.radius * draw_kit_signed(random);
+        return centers[ring] + glm::vec3{cut[which] * z, 0.1f * log.radius * draw_kit_signed(random), z};
     };
     const std::size_t last = static_cast<std::size_t>(log_bands);
     add_cut_ring(0, 0.5f,  0.12f);
@@ -792,7 +780,7 @@ void add_lying_stubs(Kit_mesh_builder& builder, const Log_values& log, Kit_rando
     const bool is_log = (log.form == Log_form::log);
     for (int j = 0; j < log.stubs; ++j) {
         // Along the middle of the trunk, on its upper half, to the two sides in turn and toward the trunk's end.
-        const float     s      = (0.6f * ((static_cast<float>(j) + 0.5f) / static_cast<float>(log.stubs))) - 0.3f + (0.05f * next_signed(random));
+        const float     s      = (0.6f * ((static_cast<float>(j) + 0.5f) / static_cast<float>(log.stubs))) - 0.3f + (0.05f * draw_kit_signed(random));
         const float     side   = ((j % 2) == 0) ? 1.0f : -1.0f;
         const float     angle  = (0.5f * pi) + (side * random.next_range(0.35f, 1.1f));
         const glm::vec3 radial {0.0f, std::sin(angle), -std::cos(angle)};
@@ -815,8 +803,8 @@ void add_stump(Kit_mesh_builder& builder, const Log_values& log, Kit_random& ran
 {
     const int       n      = log.sides;
     const float     height = get_stump_height(log);
-    const glm::vec3 lean   = std::min(0.3f * log.bend * height, 0.6f * log.radius) * around_y(random.next_range(0.0f, two_pi));
-    const float     phase  = random.next_range(0.0f, two_pi);
+    const glm::vec3 lean   = std::min(0.3f * log.bend * height, 0.6f * log.radius) * get_kit_around_y(random.next_range(0.0f, kit_two_pi));
+    const float     phase  = random.next_range(0.0f, kit_two_pi);
     // Every second line of points is a root; a root reaches out by its own share.
     std::vector<float> roots(static_cast<std::size_t>(n), 0.0f);
     for (int i = 0; i < n; ++i) {
@@ -824,7 +812,7 @@ void add_stump(Kit_mesh_builder& builder, const Log_values& log, Kit_random& ran
     }
     // The cut's rise per run; a low wide stump's cut is nearly level.
     const float     cut_tilt  = std::min(random.next_range(0.05f, 0.2f), 0.25f * height / log.radius);
-    const glm::vec3 cut_slope = cut_tilt * around_y(random.next_range(0.0f, two_pi));
+    const glm::vec3 cut_slope = cut_tilt * get_kit_around_y(random.next_range(0.0f, kit_two_pi));
     // (height share, radius share, a root's reach in radii, unevenness of the height)
     const std::array<glm::vec4, 5> stations{{
         {0.0f, 1.15f, 1.0f, 0.0f}, {0.12f, 1.06f, 0.45f, 0.03f}, {0.3f, 0.98f, 0.12f, 0.04f}, {0.65f, 0.94f, 0.0f, 0.03f}, {1.0f, 0.92f, 0.0f, 0.0f}
@@ -839,15 +827,15 @@ void add_stump(Kit_mesh_builder& builder, const Log_values& log, Kit_random& ran
         const bool       is_top  = ((r + 1) == stations.size());
         const glm::vec3  center  = get_center(station.x);
         for (int i = 0; i < n; ++i) {
-            const float     angle  = phase + (two_pi * static_cast<float>(i) / static_cast<float>(n));
-            const float     radius = log.radius * (station.y + (station.z * roots[static_cast<std::size_t>(i)])) * (1.0f + (0.04f * next_signed(random)));
-            const glm::vec3 out    = radius * around_y(angle);
+            const float     angle  = phase + (kit_two_pi * static_cast<float>(i) / static_cast<float>(n));
+            const float     radius = log.radius * (station.y + (station.z * roots[static_cast<std::size_t>(i)])) * (1.0f + (0.04f * draw_kit_signed(random)));
+            const glm::vec3 out    = radius * get_kit_around_y(angle);
             glm::vec3 point = center + out;
             if (is_top) {
                 point.y += glm::dot(cut_slope, out);
                 rim.push_back(out);
             } else {
-                point.y += station.w * height * next_signed(random);
+                point.y += station.w * height * draw_kit_signed(random);
             }
             points.push_back(point);
         }
@@ -855,24 +843,24 @@ void add_stump(Kit_mesh_builder& builder, const Log_values& log, Kit_random& ran
     const glm::vec3 top = get_center(1.0f);
     for (const float share : {0.86f, 0.5f}) {
         for (int i = 0; i < n; ++i) {
-            const float     irregular = (share < 0.6f) ? (1.0f + (0.12f * next_signed(random))) : 1.0f;
+            const float     irregular = (share < 0.6f) ? (1.0f + (0.12f * draw_kit_signed(random))) : 1.0f;
             const glm::vec3 out       = (share * irregular) * rim[static_cast<std::size_t>(i)];
             points.push_back(top + out + (glm::dot(cut_slope, out) * y_axis));
         }
     }
-    const float     pith_x = next_signed(random);
-    const float     pith_z = next_signed(random);
+    const float     pith_x = draw_kit_signed(random);
+    const float     pith_z = draw_kit_signed(random);
     const glm::vec3 pith   = (0.12f * log.radius) * glm::vec3{pith_x, 0.0f, pith_z};
     const std::array<uint32_t, 8> slots{
         log_bark_slot, log_bark_slot, log_bark_slot, log_bark_slot, log_bark_slot, log_bark_slot, log_sapwood_slot, log_heartwood_slot
     };
     // Around at the root flare's ring (N2: the point count follows the detail).
-    add_limb(builder, points, n, glm::vec3{0.0f}, top + pith + (glm::dot(cut_slope, pith) * y_axis), slots, Limb_patch{}, two_pi * log.radius * stations[0].y);
+    add_limb(builder, points, n, glm::vec3{0.0f}, top + pith + (glm::dot(cut_slope, pith) * y_axis), slots, Limb_patch{}, kit_two_pi * log.radius * stations[0].y);
 
     for (int j = 0; j < log.stubs; ++j) {
-        const float     share  = 0.4f + (0.4f * ((static_cast<float>(j) + 0.5f) / static_cast<float>(log.stubs))) + (0.04f * next_signed(random));
-        const float     angle  = phase + (golden_angle * static_cast<float>(j)) + (0.4f * next_signed(random));
-        const glm::vec3 radial = around_y(angle);
+        const float     share  = 0.4f + (0.4f * ((static_cast<float>(j) + 0.5f) / static_cast<float>(log.stubs))) + (0.04f * draw_kit_signed(random));
+        const float     angle  = phase + (golden_angle * static_cast<float>(j)) + (0.4f * draw_kit_signed(random));
+        const glm::vec3 radial = get_kit_around_y(angle);
         const glm::vec3 out    = glm::normalize(radial + (random.next_range(0.4f, 0.9f) * y_axis));
         const float     radius = std::min(log.radius * random.next_range(0.22f, 0.32f), 0.2f * height);
         const float     reach  = log.radius * random.next_range(0.5f, 1.0f);
@@ -935,7 +923,7 @@ void add_scallop(Kit_mesh_builder& builder, const float size, const int ribs, Ki
         const float side     = ((2 * j) < rays) ? -1.0f : 1.0f;
         // The valve is a circle through the umbo, so a ray's length falls with the cosine of its angle.
         float angle  = fan * ((2.0f * static_cast<float>(j - 2) / static_cast<float>(rays - 5)) - 1.0f);
-        float length = size * std::cos(angle) * (is_rib ? 1.0f : 0.94f) * (1.0f + (0.02f * next_signed(random)));
+        float length = size * std::cos(angle) * (is_rib ? 1.0f : 0.94f) * (1.0f + (0.02f * draw_kit_signed(random)));
         float high   = is_rib ? 1.0f : 0.58f;
         if (is_ear) {
             angle  = side * 0.5f * pi;
@@ -993,8 +981,8 @@ void add_starfish(Kit_mesh_builder& builder, const float size, const int arms, K
 {
     const int   n      = 4 * arms;
     const float disc   = 0.5f * size * (0.2f + (0.012f * static_cast<float>(arms)));
-    const float phase  = random.next_range(0.0f, two_pi);
-    const float sector = two_pi / static_cast<float>(arms);
+    const float phase  = random.next_range(0.0f, kit_two_pi);
+    const float sector = kit_two_pi / static_cast<float>(arms);
     // (height in sizes, the shoulders' half width share, the tip's place along the arm, the notch's radius share)
     const std::array<glm::vec4, 4> levels{{
         {0.0f, 0.96f, 0.97f, 0.98f}, {0.03f, 1.0f, 1.0f, 1.0f}, {0.075f, 0.6f, 0.93f, 0.8f}, {0.105f, 0.14f, 0.78f, 0.5f}
@@ -1003,15 +991,15 @@ void add_starfish(Kit_mesh_builder& builder, const float size, const int arms, K
     std::vector<glm::vec3> points(static_cast<std::size_t>(n) * levels.size());
     std::vector<glm::vec3> knobs;
     for (int a = 0; a < arms; ++a) {
-        const float     angle  = phase + (sector * static_cast<float>(a)) + (0.12f * sector * next_signed(random));
+        const float     angle  = phase + (sector * static_cast<float>(a)) + (0.12f * sector * draw_kit_signed(random));
         const float     reach  = 0.5f * size * random.next_range(0.82f, 1.0f);
-        const float     curl   = 0.35f * next_signed(random); // the outer arm turns aside
+        const float     curl   = 0.35f * draw_kit_signed(random); // the outer arm turns aside
         const float     lift   = 0.03f * size * random.next_unit();
-        const glm::vec3 out    = around_y(angle);
-        const glm::vec3 across = around_y(angle + (0.5f * pi));
-        const glm::vec3 turned = around_y(angle + curl);
+        const glm::vec3 out    = get_kit_around_y(angle);
+        const glm::vec3 across = get_kit_around_y(angle + (0.5f * pi));
+        const glm::vec3 turned = get_kit_around_y(angle + curl);
         const float     half   = 0.6f * disc * std::sin(0.5f * sector);
-        const glm::vec3 notch  = disc * around_y(phase + (sector * (static_cast<float>(a) - 0.5f)));
+        const glm::vec3 notch  = disc * get_kit_around_y(phase + (sector * (static_cast<float>(a) - 0.5f)));
         const glm::vec3 middle = (0.5f * reach) * out;
         for (std::size_t level = 0; level < levels.size(); ++level) {
             const glm::vec4&  at    = levels[level];
@@ -1071,7 +1059,7 @@ void add_starfish(Kit_mesh_builder& builder, const float size, const int arms, K
         std::array<glm::vec3, 4> foot{};
         std::array<glm::vec2, 4> plan{};
         for (std::size_t i = 0; i < 4; ++i) {
-            const glm::vec3 offset = knob * around_y(turn + (0.5f * pi * static_cast<float>(3 - i)));
+            const glm::vec3 offset = knob * get_kit_around_y(turn + (0.5f * pi * static_cast<float>(3 - i)));
             foot[i] = at + offset - ((1.2f * knob) * y_axis);
             plan[i] = glm::vec2{offset.x, offset.z};
         }
@@ -1079,9 +1067,9 @@ void add_starfish(Kit_mesh_builder& builder, const float size, const int arms, K
         add_extrusion(builder, Kit_extrusion{.outline = foot, .apex = at + ((1.5f * knob) * y_axis)});
     };
     for (const glm::vec3& at : knobs) {
-        add_knob(at, random.next_range(0.0f, two_pi));
+        add_knob(at, random.next_range(0.0f, kit_two_pi));
     }
-    add_knob(crown, random.next_range(0.0f, two_pi));
+    add_knob(crown, random.next_range(0.0f, kit_two_pi));
 }
 
 // A conch along X, its spire toward -X: rings about the axis from the spire's point over three stepped whorls with
@@ -1108,10 +1096,10 @@ void add_conch(Kit_mesh_builder& builder, const float size, const int ribs, Kit_
     std::vector<glm::vec3> points;
     for (const glm::vec4& station : stations) {
         for (int i = 0; i < n; ++i) {
-            const float     angle  = (-0.5f * pi) + ((static_cast<float>(i) + 0.5f) * two_pi / static_cast<float>(n));
+            const float     angle  = (-0.5f * pi) + ((static_cast<float>(i) + 0.5f) * kit_two_pi / static_cast<float>(n));
             const float     upper  = std::max(std::sin(angle), 0.0f); // knobs stand on the upper half
             const float     to_lip = std::max(1.0f - (std::abs(angle - lip_at) / 0.8f), 0.0f);
-            const float     knob   = (((i % 2) == 1) ? 1.0f : -0.12f) * station.z * upper * (1.0f - to_lip) * (1.0f + (0.3f * next_signed(random)));
+            const float     knob   = (((i % 2) == 1) ? 1.0f : -0.12f) * station.z * upper * (1.0f - to_lip) * (1.0f + (0.3f * draw_kit_signed(random)));
             const bool      inside = (i > first_aperture) && ((i + 1) < n); // the aperture's hollow
             const float     hollow = inside ? (1.0f - (0.35f * station.w)) : 1.0f;
             const float     radius = size * station.y * (1.0f + knob + (flare * station.w * to_lip * to_lip)) * hollow;
@@ -1197,7 +1185,7 @@ void add_canopy_block(Kit_mesh_builder& builder, const glm::vec3& base_center, c
     const uint32_t first = static_cast<uint32_t>(builder.get_positions().size());
     builder.set_slot(blocky_foliage_slot);
     builder.add_box(make_turned_frame(base_center, yaw), glm::vec3{-size.x, 0.0f, -size.z}, size);
-    const glm::vec3 ax = around_y(yaw);
+    const glm::vec3 ax = get_kit_around_y(yaw);
     const glm::vec3 az{std::sin(yaw), 0.0f, std::cos(yaw)};
     const float     least = std::min({size.x, 0.5f * size.y, size.z});
     {
@@ -1217,7 +1205,7 @@ void add_canopy_block(Kit_mesh_builder& builder, const glm::vec3& base_center, c
         const float     sign   = (face < 2u) ? 1.0f : -1.0f;
         const bool      on_x   = (face % 2u) == 0u;
         const float     bud    = least * random.next_range(0.3f, 0.45f);
-        const float     slide  = 0.55f * next_signed(random);
+        const float     slide  = 0.55f * draw_kit_signed(random);
         const float     up     = random.next_range(0.1f, 0.85f) * (size.y - (2.0f * bud));
         const glm::vec3 normal = on_x ? ((sign * size.x) * ax) : ((sign * size.z) * az);
         const glm::vec3 aside  = on_x ? ((slide * size.z) * az) : ((slide * size.x) * ax);
@@ -1247,7 +1235,7 @@ void generate_blocky_tree(const Kit_parameter_values& values, GEO::Mesh& mesh)
 
     const float trunk = std::min(std::max(0.13f * canopy, 0.1f), 0.25f * trunk_height); // half the trunk's width
     const float root  = std::min(0.14f * trunk_height, 1.2f * trunk);
-    const float turn  = 0.2f * next_signed(random);
+    const float turn  = 0.2f * draw_kit_signed(random);
     builder.set_slot(blocky_bark_slot);
     builder.add_box(make_turned_frame(glm::vec3{0.0f}, turn), glm::vec3{-1.5f * trunk, 0.0f, -1.5f * trunk}, glm::vec3{1.5f * trunk, root, 1.5f * trunk});
     builder.add_box(
@@ -1260,24 +1248,24 @@ void generate_blocky_tree(const Kit_parameter_values& values, GEO::Mesh& mesh)
         // A root block against one side of the foot.
         const float toward = turn + (0.5f * pi * static_cast<float>(random.next_u32() % 4u));
         const float size   = trunk * random.next_range(0.5f, 0.7f);
-        builder.add_box(make_turned_frame((1.5f * trunk) * around_y(toward), turn + 0.3f), glm::vec3{-size, 0.0f, -size}, glm::vec3{size, 0.7f * root, size});
+        builder.add_box(make_turned_frame((1.5f * trunk) * get_kit_around_y(toward), turn + 0.3f), glm::vec3{-size, 0.0f, -size}, glm::vec3{size, 0.7f * root, size});
     }
 
     const float yaw_range = 0.22f;
     if (form == Blocky_form::cube) {
         // A cube on the trunk and smaller ones around it, each higher than the one before.
         const float     main = canopy * ((blocks == 1) ? 0.5f : 0.3f); // half the main cube
-        const float     yaw  = turn + (yaw_range * next_signed(random));
+        const float     yaw  = turn + (yaw_range * draw_kit_signed(random));
         const glm::vec3 center{0.0f, trunk_height, 0.0f};
         add_canopy_block(builder, center, glm::vec3{main, 2.0f * main, main}, yaw, random);
-        const float first = random.next_range(0.0f, two_pi);
+        const float first = random.next_range(0.0f, kit_two_pi);
         for (int k = 1; k < blocks; ++k) {
             const float     half   = main * (0.78f - (0.08f * static_cast<float>(k))) * random.next_range(0.9f, 1.05f);
-            const float     angle  = first + (two_pi * static_cast<float>(k) / 3.0f) + (0.3f * next_signed(random));
-            const float     rise   = (2.0f * main) * ((0.3f * static_cast<float>(k - 1)) - 0.12f + (0.06f * next_signed(random)));
-            const glm::vec3 offset = (1.15f * main) * around_y(angle);
+            const float     angle  = first + (kit_two_pi * static_cast<float>(k) / 3.0f) + (0.3f * draw_kit_signed(random));
+            const float     rise   = (2.0f * main) * ((0.3f * static_cast<float>(k - 1)) - 0.12f + (0.06f * draw_kit_signed(random)));
+            const glm::vec3 offset = (1.15f * main) * get_kit_around_y(angle);
             // The lowest hangs under the main cube's foot, but stays off the ground.
-            add_canopy_block(builder, center + offset + (std::max(rise, -0.5f * trunk_height) * y_axis), glm::vec3{half, 2.0f * half, half}, yaw + (0.5f * next_signed(random)), random);
+            add_canopy_block(builder, center + offset + (std::max(rise, -0.5f * trunk_height) * y_axis), glm::vec3{half, 2.0f * half, half}, yaw + (0.5f * draw_kit_signed(random)), random);
         }
     } else if (form == Blocky_form::tiers) {
         // Slabs on one another, each smaller than the one below and turned against it.
@@ -1287,7 +1275,7 @@ void generate_blocky_tree(const Kit_parameter_values& values, GEO::Mesh& mesh)
             const float     half   = 0.5f * canopy * (1.0f - (0.21f * static_cast<float>(k))) * ((blocks == 1) ? 0.8f : 1.0f);
             const float     yaw    = turn + ((((k % 2) == 0) ? 1.0f : -1.0f) * random.next_range(0.08f, yaw_range));
             const float     offset_length = 0.06f * canopy * random.next_unit();
-            const glm::vec3 offset        = offset_length * around_y(random.next_range(0.0f, two_pi));
+            const glm::vec3 offset        = offset_length * get_kit_around_y(random.next_range(0.0f, kit_two_pi));
             const float     low    = trunk_height + (tier * static_cast<float>(k)) - ((k == 0) ? 0.0f : (0.12f * tier));
             const float     high   = trunk_height + (tier * static_cast<float>(k + 1));
             add_canopy_block(builder, glm::vec3{offset.x, low, offset.z}, glm::vec3{half, high - low, half}, yaw, random);
@@ -1296,17 +1284,17 @@ void generate_blocky_tree(const Kit_parameter_values& values, GEO::Mesh& mesh)
         // A cube on the trunk and one on a branch for each further block.
         const float     top = 0.3f * canopy; // half the top cube
         const glm::vec3 center{0.0f, trunk_height, 0.0f};
-        add_canopy_block(builder, center, glm::vec3{top, 2.0f * top, top}, turn + (yaw_range * next_signed(random)), random);
-        const float first = random.next_range(0.0f, two_pi);
+        add_canopy_block(builder, center, glm::vec3{top, 2.0f * top, top}, turn + (yaw_range * draw_kit_signed(random)), random);
+        const float first = random.next_range(0.0f, kit_two_pi);
         for (int k = 1; k < blocks; ++k) {
             const float     half  = canopy * random.next_range(0.17f, 0.23f);
-            const float     angle = first + (two_pi * static_cast<float>(k) / static_cast<float>(blocks - 1)) + (0.35f * next_signed(random));
+            const float     angle = first + (kit_two_pi * static_cast<float>(k) / static_cast<float>(blocks - 1)) + (0.35f * draw_kit_signed(random));
             const float     reach = (0.5f * canopy) - half + (0.1f * canopy * random.next_unit());
             const float     low   = trunk_height * random.next_range(0.5f, 0.85f);
-            const glm::vec3 out   = around_y(angle);
+            const glm::vec3 out   = get_kit_around_y(angle);
             const glm::vec3 base  = (reach * out) + (low * y_axis);
             const uint32_t  block_first = static_cast<uint32_t>(builder.get_positions().size());
-            add_canopy_block(builder, base, glm::vec3{half, 2.0f * half, half}, angle + (yaw_range * next_signed(random)), random);
+            add_canopy_block(builder, base, glm::vec3{half, 2.0f * half, half}, angle + (yaw_range * draw_kit_signed(random)), random);
             const uint32_t  block_end   = static_cast<uint32_t>(builder.get_positions().size());
             builder.set_slot(blocky_bark_slot);
             const float from = low * random.next_range(0.55f, 0.75f);

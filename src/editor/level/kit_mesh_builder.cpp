@@ -9,7 +9,6 @@
 #include <array>
 #include <cmath>
 #include <limits>
-#include <numbers>
 #include <optional>
 #include <unordered_map>
 
@@ -287,6 +286,47 @@ void Kit_mesh_builder::map_planar(const uint32_t first_facet, const Kit_texture_
     }
 }
 
+void Kit_mesh_builder::map_fitted(const uint32_t first_facet, const Kit_leaf_frame& frame)
+{
+    ERHE_VERIFY(first_facet <= m_facets.size());
+    const glm::vec3 axis    = frame.attachment - frame.tip;
+    const float     axis2   = glm::dot(axis, axis);
+    const float     across2 = glm::dot(frame.across, frame.across);
+    ERHE_VERIFY((axis2 > 0.0f) && (across2 > 0.0f));
+    const glm::vec3 upper = glm::normalize(glm::cross(axis, frame.across));
+    // An edge-on facet maps by T4 about the upper normal: u along the rim over the width, v across it over the length.
+    const Kit_texture_frame wall_frame{.origin = frame.tip, .x_axis = frame.across, .up_axis = upper};
+    const float             width  = 2.0f * std::sqrt(across2);
+    const float             length = std::sqrt(axis2);
+    std::size_t corner_offset = 0;
+    for (uint32_t f = 0; f < first_facet; ++f) {
+        corner_offset += m_facets[f].size();
+    }
+    for (std::size_t f = first_facet, end = m_facets.size(); f < end; ++f) {
+        const std::vector<uint32_t>& corners = m_facets[f];
+        const glm::vec3              normal  = get_facet_normal(m_positions, corners);
+        const float                  facing  = glm::dot(normal, upper);
+        if (std::abs(facing) < 0.5f) {
+            glm::vec3 u_dir{0.0f};
+            glm::vec3 v_dir{0.0f};
+            get_planar_directions(normal, wall_frame, u_dir, v_dir);
+            for (std::size_t c = 0; c < corners.size(); ++c) {
+                const glm::vec3 d = m_positions[corners[c]] - frame.tip;
+                m_corner_params[corner_offset + c] = glm::vec2{glm::dot(d, u_dir) / width, glm::dot(d, v_dir) / length};
+            }
+        } else {
+            // The underside reads u the other way, so both faces are unmirrored (T3).
+            const float side = (facing > 0.0f) ? 0.5f : -0.5f;
+            for (std::size_t c = 0; c < corners.size(); ++c) {
+                const glm::vec3 d = m_positions[corners[c]] - frame.tip;
+                m_corner_params[corner_offset + c] = glm::vec2{0.5f + (side * glm::dot(d, frame.across) / across2), glm::dot(d, axis) / axis2};
+            }
+        }
+        m_facet_texture_kinds[f] = Kit_texture_kind::fitted;
+        corner_offset += corners.size();
+    }
+}
+
 void Kit_mesh_builder::set_texture_kind(const Kit_texture_kind kind)
 {
     m_texture_kind = kind;
@@ -446,108 +486,6 @@ void Kit_mesh_builder::add_box_corners(const std::array<glm::vec3, 8>& corners, 
             m_corner_params[corner_base + c] = params[c];
         }
         corner_base += 4;
-    }
-}
-
-namespace {
-
-auto ring_point(const float radius, const float y, const float angle) -> glm::vec3
-{
-    return glm::vec3{radius * std::cos(angle), y, -radius * std::sin(angle)};
-}
-
-} // anonymous namespace
-
-void Kit_mesh_builder::add_prism(const int segments, const float radius, const float y0, const float y1, const float phase_radians)
-{
-    const uint32_t n     = static_cast<uint32_t>(segments);
-    const uint32_t base  = static_cast<uint32_t>(m_positions.size());
-    const float    step  = 2.0f * std::numbers::pi_v<float> / static_cast<float>(segments);
-    for (uint32_t i = 0; i < n; ++i) {
-        add_vertex(ring_point(radius, y0, phase_radians + (step * static_cast<float>(i))));
-    }
-    for (uint32_t i = 0; i < n; ++i) {
-        add_vertex(ring_point(radius, y1, phase_radians + (step * static_cast<float>(i))));
-    }
-    std::vector<uint32_t> top;
-    std::vector<uint32_t> bottom;
-    for (uint32_t i = 0; i < n; ++i) {
-        top.push_back(base + n + i);
-        bottom.push_back(base + (n - 1 - i));
-    }
-    add_polygon(top);
-    add_polygon(bottom);
-    for (uint32_t i = 0; i < n; ++i) {
-        const uint32_t j = (i + 1) % n;
-        add_quad(base + i, base + j, base + n + j, base + n + i);
-    }
-}
-
-namespace {
-
-// The rings' points and their bands, two triangles per quad; returns the first vertex index.
-auto add_ring_bands(Kit_mesh_builder& builder, const std::span<const glm::vec3> ring_points, const uint32_t n) -> uint32_t
-{
-    const uint32_t ring_count = static_cast<uint32_t>(ring_points.size()) / n;
-    uint32_t base = 0;
-    for (std::size_t i = 0; i < ring_points.size(); ++i) {
-        const uint32_t v = builder.add_vertex(ring_points[i]);
-        if (i == 0) {
-            base = v;
-        }
-    }
-    for (uint32_t r = 0; r + 1 < ring_count; ++r) {
-        const uint32_t a = base + (r * n);
-        const uint32_t b = a + n;
-        for (uint32_t i = 0; i < n; ++i) {
-            const uint32_t j = (i + 1) % n;
-            builder.add_triangle(a + i, a + j, b + j);
-            builder.add_triangle(a + i, b + j, b + i);
-        }
-    }
-    return base;
-}
-
-} // anonymous namespace
-
-void Kit_mesh_builder::add_ring_solid_paired_caps(const std::span<const glm::vec3> ring_points, const int segments)
-{
-    ERHE_VERIFY((segments >= 4) && ((segments % 2) == 0) && ((ring_points.size() % static_cast<std::size_t>(segments)) == 0) && (ring_points.size() >= 2 * static_cast<std::size_t>(segments)));
-    const uint32_t n    = static_cast<uint32_t>(segments);
-    const uint32_t base = add_ring_bands(*this, ring_points, n);
-    const uint32_t last = base + (static_cast<uint32_t>(ring_points.size()) - n);
-    for (uint32_t i = 0; i + 1 < n / 2; ++i) {
-        add_quad(base + (n - 1 - i), base + (n - 2 - i), base + i + 1, base + i);
-        add_quad(last + i, last + i + 1, last + (n - 2 - i), last + (n - 1 - i));
-    }
-}
-
-void Kit_mesh_builder::add_ring_solid(
-    const std::span<const glm::vec3> ring_points,
-    const int                        segments,
-    const glm::vec3&                 bottom_point,
-    const glm::vec3&                 top_point,
-    const std::span<const float>     station_w1
-)
-{
-    ERHE_VERIFY((segments >= 3) && ((ring_points.size() % static_cast<std::size_t>(segments)) == 0) && (ring_points.size() >= static_cast<std::size_t>(segments)));
-    const uint32_t n      = static_cast<uint32_t>(segments);
-    const uint32_t base   = add_ring_bands(*this, ring_points, n);
-    const uint32_t last   = base + (static_cast<uint32_t>(ring_points.size()) - n);
-    const uint32_t bottom = add_vertex(bottom_point);
-    const uint32_t top    = add_vertex(top_point);
-    if (!station_w1.empty()) {
-        ERHE_VERIFY(m_wind_branch.has_value() && (station_w1.size() * n == ring_points.size()));
-        for (uint32_t v = base; v < bottom; ++v) {
-            m_wind_vertices[v].branch_origin.w = station_w1[(v - base) / n];
-        }
-        m_wind_vertices[bottom].branch_origin.w = station_w1.front();
-        m_wind_vertices[top   ].branch_origin.w = station_w1.back();
-    }
-    for (uint32_t i = 0; i < n; ++i) {
-        const uint32_t j = (i + 1) % n;
-        add_triangle(bottom, base + j, base + i);
-        add_triangle(last + i, last + j, top);
     }
 }
 

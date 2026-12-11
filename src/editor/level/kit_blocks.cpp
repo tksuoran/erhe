@@ -4,8 +4,9 @@
 #include "erhe_verify/verify.hpp"
 
 #include <algorithm>
-#include <initializer_list>
 #include <cmath>
+#include <initializer_list>
+#include <limits>
 #include <numbers>
 
 namespace editor {
@@ -230,6 +231,15 @@ auto add_loft(Kit_mesh_builder& builder, const Kit_loft& loft) -> uint32_t
         const uint32_t j = (i + 1) % n;
         return (closed && !fitted && (j == loft.seam_point)) ? (around[j] + period) : around[j]; // fitted: as given, no period
     };
+    // The coordinates around of cell i's two points. A fitted cell whose shares fall is the folded back of a leaf: it
+    // reads them as 1 - share, so the back runs the other way and is unmirrored seen from its own side (T3).
+    const auto get_cell_around = [&](const uint32_t i) -> std::array<float, 2> {
+        const float next = get_next_around(i);
+        if (fitted && (next < around[i])) {
+            return std::array<float, 2>{1.0f - around[i], 1.0f - next};
+        }
+        return std::array<float, 2>{around[i], next};
+    };
     const auto make_param = [&](const float along_value, const float around_value) -> glm::vec2 {
         switch (loft.map) {
             case Kit_loft_map::around: return glm::vec2{around_value, along[ring_count - 1] - along_value};
@@ -288,11 +298,11 @@ auto add_loft(Kit_mesh_builder& builder, const Kit_loft& loft) -> uint32_t
                 const uint32_t run = static_cast<uint32_t>(loft.mirror_run);
                 cell = ((2u * (i % run)) < run) ? Kit_loft_cell::diagonal_b : Kit_loft_cell::diagonal_a;
             }
-            const float  next = get_next_around(i);
-            const Corner a{lower + i, make_param(along[band],     around[i])};
-            const Corner b{lower + j, make_param(along[band],     next)};
-            const Corner c{upper + j, make_param(along[band + 1], next)};
-            const Corner d{upper + i, make_param(along[band + 1], around[i])};
+            const std::array<float, 2> cell_around = get_cell_around(i);
+            const Corner a{lower + i, make_param(along[band],     cell_around[0])};
+            const Corner b{lower + j, make_param(along[band],     cell_around[1])};
+            const Corner c{upper + j, make_param(along[band + 1], cell_around[1])};
+            const Corner d{upper + i, make_param(along[band + 1], cell_around[0])};
             if (cell == Kit_loft_cell::diagonal_a) {
                 add_triangle(a, b, c);
                 add_triangle(a, c, d);
@@ -337,11 +347,11 @@ auto add_loft(Kit_mesh_builder& builder, const Kit_loft& loft) -> uint32_t
                     apex_along = along[ring] + ((along[ring] - along[inner]) * (reach / distance));
                 }
                 for (uint32_t i = 0; i < cell_count; ++i) {
-                    const uint32_t j    = (i + 1) % n;
-                    const float    next = get_next_around(i);
-                    const Corner   p{base + i, make_param(along[ring], around[i])};
-                    const Corner   q{base + j, make_param(along[ring], next)};
-                    const Corner   tip{apex, make_param(apex_along, 0.5f * (around[i] + next))};
+                    const uint32_t             j           = (i + 1) % n;
+                    const std::array<float, 2> cell_around = get_cell_around(i);
+                    const Corner p{base + i, make_param(along[ring], cell_around[0])};
+                    const Corner q{base + j, make_param(along[ring], cell_around[1])};
+                    const Corner tip{apex, make_param(apex_along, 0.5f * (cell_around[0] + cell_around[1]))};
                     if (is_first) {
                         add_triangle(tip, q, p);
                     } else {
@@ -660,6 +670,72 @@ auto add_sweep(Kit_mesh_builder& builder, const Kit_sweep& sweep) -> uint32_t
         .seam_point    = seam
     };
     return add_loft(builder, loft);
+}
+
+auto add_leaf_shell(Kit_mesh_builder& builder, const Kit_leaf_shell& shell) -> uint32_t
+{
+    const uint32_t count = static_cast<uint32_t>(shell.top.size());
+    const bool     open  = (shell.rim == Kit_shell_rim::open);
+    ERHE_VERIFY(count >= (open ? 3u : 4u));
+    const uint32_t hub = static_cast<uint32_t>(builder.get_positions().size());
+    for (const glm::vec3& point : shell.top) {
+        builder.add_vertex(point);
+    }
+    for (const glm::vec3& point : shell.top) {
+        builder.add_vertex(point + shell.offset);
+    }
+    const uint32_t under       = hub + count;
+    const uint32_t rim_count   = count - 1;
+    const uint32_t last        = rim_count;
+    const uint32_t spans       = open ? (rim_count - 1) : rim_count;
+    const uint32_t first_facet = builder.get_facet_count();
+    for (uint32_t i = 0; i < spans; ++i) {
+        const uint32_t a = 1 + i;
+        const uint32_t b = 1 + ((i + 1) % rim_count);
+        builder.add_triangle(hub, hub + a, hub + b);
+        builder.add_triangle(under, under + b, under + a);
+        builder.add_quad(hub + b, hub + a, under + a, under + b);
+    }
+    if (open) {
+        builder.add_quad(hub + 1, hub, under, under + 1);
+        builder.add_quad(hub, hub + last, under + last, under);
+    }
+    for (uint32_t i = 0; i < spans; ++i) {
+        const uint32_t a = 1 + i;
+        const uint32_t b = 1 + ((i + 1) % rim_count);
+        builder.add_hard_edge(hub + a, hub + b);
+        builder.add_hard_edge(under + a, under + b);
+    }
+    if (open) {
+        builder.add_hard_edge(hub, hub + 1);
+        builder.add_hard_edge(hub, hub + last);
+        builder.add_hard_edge(under, under + 1);
+        builder.add_hard_edge(under, under + last);
+    }
+    for (const uint32_t fold : shell.folds) {
+        ERHE_VERIFY((fold >= 1) && (fold < count));
+        builder.add_hard_edge(hub, hub + fold);
+        builder.add_hard_edge(under, under + fold);
+    }
+    builder.map_fitted(first_facet, shell.frame);
+    return hub;
+}
+
+auto make_kit_leaf_frame(const std::span<const glm::vec3> points, const glm::vec3& origin, const glm::vec3& direction, const glm::vec3& normal) -> Kit_leaf_frame
+{
+    ERHE_VERIFY(!points.empty());
+    const glm::vec3 side     = glm::cross(direction, normal);
+    float           nearest  = std::numeric_limits<float>::max();
+    float           farthest = std::numeric_limits<float>::lowest();
+    float           widest   = 0.0f;
+    for (const glm::vec3& point : points) {
+        const glm::vec3 d     = point - origin;
+        const float     along = glm::dot(d, direction);
+        nearest  = std::min(nearest, along);
+        farthest = std::max(farthest, along);
+        widest   = std::max(widest, std::abs(glm::dot(d, side)));
+    }
+    return Kit_leaf_frame{.attachment = origin + (nearest * direction), .tip = origin + (farthest * direction), .across = widest * side};
 }
 
 } // namespace editor

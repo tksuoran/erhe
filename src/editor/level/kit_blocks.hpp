@@ -192,4 +192,30 @@ public:
 // station's section; an open path's end rings are hard edges when it shades smooth. Returns the first vertex.
 auto add_sweep(Kit_mesh_builder& builder, const Kit_sweep& sweep) -> uint32_t;
 
+// L8.
+enum class Kit_shell_rim : unsigned int {
+    closed = 0, // the rim is a loop around the hub
+    open        // the rim runs from its first point to its last; walls close the two ends to the hub
+};
+
+class Kit_leaf_shell
+{
+public:
+    std::span<const glm::vec3> top{};          // the hub, then the rim points counter-clockwise about the upper face's normal
+    glm::vec3                  offset{0.0f};   // from the upper face to the underside
+    Kit_shell_rim              rim{Kit_shell_rim::closed};
+    std::span<const uint32_t>  folds{};        // rim points (indices into top) whose spokes are hard edges
+    Kit_leaf_frame             frame{};        // of map_fitted(); its upper face is the shell's
+};
+
+// A thin closed shell: a fan from the hub over the rim, the same moved by offset underneath, a wall of quads between
+// the two rims and on an open rim the two end walls; the rim and the folds are hard edges. Mapped by map_fitted().
+// Returns the first vertex: the upper points, then the underside's in the same order.
+auto add_leaf_shell(Kit_mesh_builder& builder, const Kit_leaf_shell& shell) -> uint32_t;
+
+// The frame of map_fitted() that bounds the points: along `direction` (unit, toward the tip) from the nearest to the
+// farthest, across symmetric about the axis through `origin` to the widest; its upper face faces `normal` (unit, at
+// right angles to the direction).
+[[nodiscard]] auto make_kit_leaf_frame(std::span<const glm::vec3> points, const glm::vec3& origin, const glm::vec3& direction, const glm::vec3& normal) -> Kit_leaf_frame;
+
 } // namespace editor

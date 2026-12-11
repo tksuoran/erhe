@@ -26,21 +26,9 @@ namespace editor {
 namespace {
 
 constexpr float pi     = std::numbers::pi_v<float>;
-constexpr float two_pi = 2.0f * pi;
 constexpr glm::vec3 x_axis{1.0f, 0.0f, 0.0f};
 constexpr glm::vec3 y_axis{0.0f, 1.0f, 0.0f};
 constexpr glm::vec3 z_axis{0.0f, 0.0f, 1.0f};
-
-[[nodiscard]] auto next_signed(Kit_random& random) -> float
-{
-    return random.next_range(-1.0f, 1.0f);
-}
-
-// Unit vector at the angle around +Y, from +X toward -Z.
-[[nodiscard]] auto around_y(const float angle) -> glm::vec3
-{
-    return glm::vec3{std::cos(angle), 0.0f, -std::sin(angle)};
-}
 
 // A ratio parameter within its own range.
 [[nodiscard]] auto make_share_parameter(const char* name, const char* description, const float default_value, const float min_value, const float max_value) -> Kit_parameter
@@ -112,24 +100,24 @@ void generate_broken_pillar(const Kit_parameter_values& values, GEO::Mesh& mesh)
     builder.set_slot(broken_pillar_slot);
     {
         const float steep = random.next_range(0.15f, 0.45f);
-        const float turn  = random.next_range(0.0f, two_pi);
+        const float turn  = random.next_range(0.0f, kit_two_pi);
         const float slope = std::min(steep, 0.6f * standing / radius);
         add_cut_prism(builder, Kit_frame{}, segments, Kit_lathe_phase::side, radius, 0.0f, standing, slope * glm::vec2{std::cos(turn), std::sin(turn)});
     }
     // Each drum lies on a side in its own sector about the stump, one end broken on a slant.
     const float axis_y = radius * get_kit_lathe_point(0, segments, Kit_lathe_phase::side).x;
-    const float start  = random.next_range(0.0f, two_pi);
+    const float start  = random.next_range(0.0f, kit_two_pi);
     for (int k = 0; k < fallen; ++k) {
-        const float     sway    = next_signed(random);
+        const float     sway    = draw_kit_signed(random);
         const float     away    = random.next_range(1.3f, 2.0f);
         const float     longer  = random.next_range(0.7f, 1.3f);
-        const float     heading = random.next_range(0.0f, two_pi);
+        const float     heading = random.next_range(0.0f, kit_two_pi);
         const float     steep   = random.next_range(0.1f, 0.35f);
-        const float     turn    = random.next_range(0.0f, two_pi);
+        const float     turn    = random.next_range(0.0f, kit_two_pi);
         const float     length  = longer * width;
-        const float     angle   = start + (two_pi * (static_cast<float>(k) + (0.25f * sway)) / static_cast<float>(fallen));
-        const glm::vec3 along   = around_y(heading);
-        const glm::vec3 center  = ((away * width) + (0.5f * length)) * around_y(angle);
+        const float     angle   = start + (kit_two_pi * (static_cast<float>(k) + (0.25f * sway)) / static_cast<float>(fallen));
+        const glm::vec3 along   = get_kit_around_y(heading);
+        const glm::vec3 center  = ((away * width) + (0.5f * length)) * get_kit_around_y(angle);
         const Kit_frame place{.origin = center - ((0.5f * length) * along) + (axis_y * y_axis), .x = -y_axis, .y = along, .z = glm::cross(-y_axis, along)};
         const float     slope   = std::min(steep, 0.4f * length / radius);
         add_cut_prism(builder, place, segments, Kit_lathe_phase::side, radius, 0.0f, length, slope * glm::vec2{std::cos(turn), std::sin(turn)});
@@ -406,13 +394,13 @@ void generate_fire(const Kit_parameter_values& values, GEO::Mesh& mesh)
         // Stones around embers under a tripod of three rods.
         builder.set_slot(fire_stone_slot);
         for (int k = 0; k < fire_stones; ++k) {
-            const float turn   = 0.3f * next_signed(random);
+            const float turn   = 0.3f * draw_kit_signed(random);
             const float longer = random.next_range(0.14f, 0.2f);
             const float higher = random.next_range(0.12f, 0.2f);
             const float deeper = random.next_range(0.1f, 0.14f);
-            const float angle  = two_pi * (static_cast<float>(k) + (0.5f * turn)) / static_cast<float>(fire_stones);
+            const float angle  = kit_two_pi * (static_cast<float>(k) + (0.5f * turn)) / static_cast<float>(fire_stones);
             // A stone lies across its radius.
-            const glm::vec3 out   = around_y(angle);
+            const glm::vec3 out   = get_kit_around_y(angle);
             const Kit_frame stone = make_kit_frame_turned((0.75f * s) * out, glm::cross(y_axis, out));
             builder.add_box(stone, glm::vec3{-longer * s, 0.0f, -deeper * s}, glm::vec3{longer * s, higher * s, deeper * s});
         }
@@ -439,8 +427,8 @@ void generate_fire(const Kit_parameter_values& values, GEO::Mesh& mesh)
         for (float& scale : scales) {
             scale = random.next_range(0.75f, 1.2f);
         }
-        const float lean_x = 0.5f * next_signed(random);
-        const float lean_z = 0.5f * next_signed(random);
+        const float lean_x = 0.5f * draw_kit_signed(random);
+        const float lean_z = 0.5f * draw_kit_signed(random);
         // The tip stands off the foot by up to half the flame's width.
         const Kit_frame place = make_kit_frame_leaning(glm::vec3{root.x, root.y, root.z}, (root.w / flame) * glm::vec2{lean_x, lean_z});
         const std::array<Kit_lathe_ring, 4> rings{{{0.55f * root.w, 0.0f}, {root.w, 0.22f * flame}, {0.78f * root.w, 0.5f * flame}, {0.4f * root.w, 0.78f * flame}}};
@@ -512,7 +500,7 @@ public:
         , height{get_buoy_height(form) * size}
     {
         Kit_random random{values.get_seed()};
-        const float heading = random.next_range(0.0f, two_pi);
+        const float heading = random.next_range(0.0f, kit_two_pi);
         const float slope   = std::tan(glm::radians(values.get_float("tilt")));
         place = make_kit_frame_leaning(glm::vec3{0.0f}, slope * glm::vec2{std::cos(heading), -std::sin(heading)});
     }

@@ -224,11 +224,11 @@ using editor::Kit_parameter_values;
 // emitted wind data.
 TEST(Kit_nature_wind, palm_shrub_and_leaf_plant_positions_unchanged)
 {
-    expect_fingerprint(variant_values("nature.palm_shrub", "species", "palmetto", 7), {0x1.538p+9, 0x1.378p+10, 0x1.018700b8cp+1, 0x1.aa6119399p+8, 0x1.d4a1c12e14p+5, 0x1.4fc516144p+9, 0x1.79e8fb4672f84p+18});
+    expect_fingerprint(variant_values("nature.palm_shrub", "species", "palmetto", 7), {0x1.538p+9, 0x1.fdp+9, 0x1.018700b8cp+1, 0x1.aa6119399p+8, 0x1.d4a1c12e14p+5, 0x1.4fc516144p+9, 0x1.79e8fb4672f84p+18});
     expect_fingerprint(variant_values("nature.palm_shrub", "species", "cycad",    7), {0x1.6p+10, 0x1.95p+10, -0x1.0c1ad168ep+5, 0x1.fc66e2b5ep+9, 0x1.4236c4a16p+4, 0x1.5841c08acp+10, 0x1.9c2947694b3eap+20});
-    expect_fingerprint(variant_values("nature.palm_shrub", "species", "seedling", 7), {0x1.bep+8, 0x1.8ap+9, -0x1.3e0b9292ep+4, 0x1.666e298dp+8, -0x1.588d2cef48p+3, 0x1.b5a2c3692p+8, 0x1.42a47f8d80e48p+17});
+    expect_fingerprint(variant_values("nature.palm_shrub", "species", "seedling", 7), {0x1.bep+8, 0x1.4ep+9, -0x1.3e0b9292ep+4, 0x1.666e298dp+8, -0x1.588d2cef48p+3, 0x1.b5a2c3692p+8, 0x1.42a47f8d80e48p+17});
     expect_fingerprint(variant_values("nature.leaf_plant", "form", "banana",     7), {0x1.ecp+7, 0x1.c8p+8, -0x1.3f0de98bp+1, 0x1.7475bfd28p+7, -0x1.d931bcf2cdp+2, 0x1.8d52226d4p+7, 0x1.7cb16b4251588p+15});
-    expect_fingerprint(variant_values("nature.leaf_plant", "form", "taro",       7), {0x1.fcp+7, 0x1.c4p+8, 0x1.de300fe13p+2, 0x1.16e975352p+7, 0x1.135b8bc4p-3, 0x1.5760a12aep+7, 0x1.3517d081236fp+15});
+    expect_fingerprint(variant_values("nature.leaf_plant", "form", "taro",       7), {0x1.fcp+7, 0x1.88p+8, 0x1.de300fe13p+2, 0x1.16e975352p+7, 0x1.135b8bc4p-3, 0x1.5760a12aep+7, 0x1.3517d081236fp+15});
     expect_fingerprint(variant_values("nature.leaf_plant", "form", "strelitzia", 7), {0x1.b4p+7, 0x1.94p+8, 0x1.e1db1daecp+0, 0x1.0c9e7dfb2p+7, -0x1.d91c72d8p-3, 0x1.20e9f293p+7, 0x1.fd8237d4605cp+14});
     expect_fingerprint(variant_values("nature.leaf_plant", "form", "fern",       7), {0x1.33p+9, 0x1.7cp+9, 0x1.a65612fd3p+5, 0x1.c41451398p+7, 0x1.a662c916bdp+3, 0x1.633120a46p+8, 0x1.6a9f81c96a77cp+17});
     expect_fingerprint(variant_values("nature.leaf_plant", "form", "tree_fern",  7), {0x1.748p+9, 0x1.d3p+9, 0x1.773b85704p+3, 0x1.4c92c4e85p+9, -0x1.22f0f692d28p+5, 0x1.6bbb989f4p+9, 0x1.05eddf956d5a6p+19});

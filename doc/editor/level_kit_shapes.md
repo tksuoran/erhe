@@ -117,7 +117,12 @@ the ceiling at its range maxima.
   hard edge, a cap). `map_planar(first_facet, frame)` maps the facets from
   `first_facet` on in their own planes from a `Kit_texture_frame` (T4 of
   `doc/plans/level_kit_texcoords.md`); it runs only where a generator calls
-  it. `set_texture_kind()` marks the facets added after it `metric` or
+  it. `map_fitted(first_facet, frame)` maps them `fitted` from a
+  `Kit_leaf_frame` (a leaf's tip, attachment and half width across): u 0 to
+  1 across, v 0 at the tip to 1 at the attachment, the upper face (the side
+  of `cross(attachment - tip, across)`) and the underside each unmirrored
+  from its own side, an edge-on facet (a rim wall) by T4 about the upper
+  normal in the frame's units. `set_texture_kind()` marks the facets added after it `metric` or
   `fitted` (a part spanning one image, a leaf), stored in the facet attribute
   `c_kit_texture_kind_attribute`. `Kit_texture_scope` saves the period and
   the kind and restores them when it ends; scopes nest. `write()` writes
@@ -126,7 +131,7 @@ the ceiling at its range maxima.
   facet without coordinates writes none. `add_mesh()` takes a source mesh's
   corner texture coordinate 0 as the parameters of a facet whose corners all
   have it, and `extract_kit_slot_mesh()` copies texture coordinate 0.
-- Building blocks (`kit_blocks.hpp`, L1 - L7 of
+- Building blocks (`kit_blocks.hpp`, L1 - L8 of
   `doc/plans/level_kit_texcoords.md`): shared solids that state their own
   parametric coordinates. A `Kit_frame` (`kit_mesh_builder.hpp`; origin and
   three axes that may be sheared and scaled) says where a part stands; the
@@ -147,7 +152,9 @@ the ceiling at its range maxima.
   slots per band, cell or end. It maps `around` (s around from the seam
   point, the length around a whole number of tiles from two tiles up, t
   from the last ring), `along` (s along the rings, t around at its true
-  length) or `fitted` (the given shares); polygon and paired ends and bands
+  length) or `fitted` (the given shares, a cell whose shares fall going
+  around read as 1 - share, so the folded back of a blade is unmirrored
+  from its own side); polygon and paired ends and bands
   whose two rings lie in one plane map by T4 from its `flat_frame`, fans
   continue the surface map to their point. `add_lathe()` makes the rings of
   a profile around a frame's y (a circle of a phase, or a plan outline,
@@ -172,8 +179,18 @@ the ceiling at its range maxima.
   count with quads, a triangle where a row repeats a vertex (a fan), open
   or closed; its facets take the parameters of their vertices, or `ruled`
   ones (s the arc length along the first row from index 0, t the length of
-  each ruling, 0 on the second row). A block keeps the builder's slot where
-  no slot list is given and restores it after.
+  each ruling, 0 on the second row). `add_leaf_shell()` is a thin closed
+  leaf: a fan from a hub over a rim (counter-clockwise about the upper
+  face's normal), its copy moved by an offset underneath, a wall of planar
+  quads between the two rims and, on an open rim, a quad end wall at each
+  end; the rims and the named spokes (folds) are hard edges, and it maps
+  by `map_fitted()` from its `Kit_leaf_frame`. `make_kit_leaf_frame()`
+  makes the frame that bounds a leaf's points along its direction and
+  across it. A block keeps the builder's slot where no slot list is given
+  and restores it after. The builder adds no ring solid or prism of its
+  own: rings are `add_loft()` and `add_lathe()` (`add_prism()`), boxes
+  `add_box()` and `add_beam()`, the rest `add_strip()`, `add_band()` and
+  `add_mesh()`.
 - Water is no snap to surface target (`doc/editor/level_tools.md` "Surface
   placement"): a buoy and a boat stand on their base and are sunk by hand.
 
@@ -1567,10 +1584,7 @@ The builder's other helpers (P4 of `doc/plans/level_kit_extra_shapes.md`):
 `add_beam(a, b, width, height)` adds a box from a to b (a and b distinct, a
 verified precondition), its width along the
 axis' horizontal normal and its height along the normal above it (the
-torii's tie beam and strut); `add_ring_solid(points, segments, bottom,
-top)` closes rings of equal point counts with fans to two cap points (the
-rock spire and ground patch), `add_ring_solid_paired_caps()` with strips (the
-dune); `add_band(first, first_keys, second,
+torii's tie beam and strut); `add_band(first, first_keys, second,
 second_keys)` triangulates between two polylines whose keys rise along each,
 advancing on the smaller next key (a closed ring repeats its first vertex a
 turn later): the tower's rings of different corners.
@@ -1625,8 +1639,10 @@ solids:
   midrib is the leaf's fold. A blade is a stalk widening into an oblong blade,
   its edges, midrib and keel hard edges, so each face is flat across and
   smooth along; a stalk or crozier has none and is round;
-- a shell (`add_shell()`): a fan of triangles from a hub over a rim, its copy
-  underneath and walls between. A palm's fan (`add_fan()`) has fingers that
+- a shell (`add_leaf_shell()`, "Shared construction"): a fan of triangles
+  from a hub over a rim, its copy underneath and walls between; a palm's
+  pleated fan leaf (`add_fan_leaf()`) is one too, its pleats the heights of
+  its rim points. A palm's fan (`add_fan()`) has fingers that
   are ridges from the hub to their tips between dropped clefts; a taro's blade
   (`add_heart()`) is a closed rim of ten points. `flatten_above()` scales a
   shell's heights about its hub (one affine map) where it would reach the
@@ -1635,7 +1651,11 @@ solids:
 - a frond (`add_frond()`): a three-sided rachis and pairs of leaflets, each a
   low tetrahedron whose ridge folds it, every edge a hard edge;
 - a stem (`add_stem()`): rings from the ground up, the base a fan about a
-  vertex on the origin.
+  vertex on the origin, mapped around (T6).
+
+Ribbons and a frond's rachis are lofts mapped `fitted` (u folded across
+the width, v 0 at the tip to 1 at the base), shells map fitted by
+`map_fitted()`, and stems map around.
 
 Leaf k of n has a rank from 0 (oldest, lowest, drooping most) to 1 (youngest,
 standing); leaves follow each other by the golden angle.
@@ -1768,7 +1788,7 @@ convex hull body; tag `walkable`.
   6 percent that fades out at the rim and the crest. The profile eases in at
   the foot and over the crest, straight between (its steepest rate 1.25).
 - The base and the crest are strips of quads pairing each point with its
-  mirror across x = 0 (`Kit_mesh_builder::add_ring_solid_paired_caps()`):
+  mirror across x = 0 (a `paired` end of `add_loft()`):
   a fan from one point over a long narrow ring makes slivers.
 - Walkability (R2.10): the next ring lies inside each ring by at least the
   half width times (0.94 less the drift), so the steepest slope is

@@ -27,21 +27,9 @@ namespace editor {
 namespace {
 
 constexpr float pi     = std::numbers::pi_v<float>;
-constexpr float two_pi = 2.0f * pi;
 constexpr glm::vec3 x_axis{1.0f, 0.0f, 0.0f};
 constexpr glm::vec3 y_axis{0.0f, 1.0f, 0.0f};
 constexpr glm::vec3 z_axis{0.0f, 0.0f, 1.0f};
-
-[[nodiscard]] auto next_signed(Kit_random& random) -> float
-{
-    return random.next_range(-1.0f, 1.0f);
-}
-
-// Unit vector at the angle around +Y, from +X toward -Z.
-[[nodiscard]] auto around_y(const float angle) -> glm::vec3
-{
-    return glm::vec3{std::cos(angle), 0.0f, -std::sin(angle)};
-}
 
 //
 // Crate: slats on four corner posts over a floor on two skids, under a lid of planks with two battens.
@@ -381,7 +369,7 @@ public:
         const float tooth = std::min(course, 0.6f * height / count);
         std::vector<float> u(static_cast<std::size_t>(columns) + 1, 0.0f);
         for (int i = 0; i <= columns; ++i) {
-            const float jitter = 0.38f * next_signed(random);
+            const float jitter = 0.38f * draw_kit_signed(random);
             const bool  inside = (i > 0) && (i < columns);
             u[static_cast<std::size_t>(i)] = (static_cast<float>(i) + (inside ? jitter : 0.0f)) / count;
             x.push_back(length * (u[static_cast<std::size_t>(i)] - 0.5f));
@@ -508,33 +496,33 @@ void generate_rubble(const Kit_parameter_values& values, GEO::Mesh& mesh)
         const float half_x = 0.5f * size * random.next_range(0.8f, 1.3f);
         const float half_y = 0.5f * size * random.next_range(0.4f, 0.7f);
         const float half_z = 0.5f * size * random.next_range(0.5f, 0.8f);
-        const float yaw    = random.next_range(0.0f, two_pi);
-        const float turn   = next_signed(random);
+        const float yaw    = random.next_range(0.0f, kit_two_pi);
+        const float turn   = draw_kit_signed(random);
         const float out    = random.next_unit();
         const float tilt   = random.next_range(0.15f, 0.55f);
-        const float roll   = random.next_range(0.0f, two_pi);
+        const float roll   = random.next_range(0.0f, kit_two_pi);
         const float sink   = random.next_unit();
         const float reach  = std::sqrt((half_x * half_x) + (half_z * half_z));
         Rubble_block block;
-        block.x = half_x * around_y(yaw);
-        block.z = half_z * glm::cross(around_y(yaw), y_axis);
+        block.x = half_x * get_kit_around_y(yaw);
+        block.z = half_z * glm::cross(get_kit_around_y(yaw), y_axis);
         block.y = half_y * y_axis;
         if (i < ground) {
-            const float angle    = two_pi * (static_cast<float>(i) + 0.5f + (0.3f * turn)) / static_cast<float>(ground);
+            const float angle    = kit_two_pi * (static_cast<float>(i) + 0.5f + (0.3f * turn)) / static_cast<float>(ground);
             const float distance = (radius - reach) * (0.5f + (0.5f * out));
-            block.center = (distance * around_y(angle)) + block.y;
+            block.center = (distance * get_kit_around_y(angle)) + block.y;
         } else {
             // Tilted about a level axis, half sunk into the mound.
             const float     angle    = (2.39996323f * static_cast<float>(i)) + turn;
             const float     distance = 0.6f * (radius - reach) * std::sqrt(out);
-            const glm::vec3 axis     = around_y(roll);
+            const glm::vec3 axis     = get_kit_around_y(roll);
             const float     c        = std::cos(tilt);
             const float     s        = std::sin(tilt);
             for (glm::vec3* const half : {&block.x, &block.y, &block.z}) {
                 *half = (c * (*half)) + (s * glm::cross(axis, *half)) + (((1.0f - c) * glm::dot(axis, *half)) * axis);
             }
             const float drop = std::abs(block.x.y) + std::abs(block.y.y) + std::abs(block.z.y);
-            block.center = (distance * around_y(angle)) + ((get_mound_height(distance) + (drop * (0.3f + (0.5f * sink)))) * y_axis);
+            block.center = (distance * get_kit_around_y(angle)) + ((get_mound_height(distance) + (drop * (0.3f + (0.5f * sink)))) * y_axis);
             // No corner under the ground.
             block.center.y = std::max(block.center.y, 1.05f * drop);
         }
@@ -795,8 +783,8 @@ void add_rope_coil(
 )
 {
     for (int turn = 0; turn < mooring_rope_turns; ++turn) {
-        const float tilt_x = 0.07f * next_signed(random);
-        const float tilt_z = 0.07f * next_signed(random);
+        const float tilt_x = 0.07f * draw_kit_signed(random);
+        const float tilt_z = 0.07f * draw_kit_signed(random);
         const float wide   = 1.0f + (0.06f * random.next_unit());
         const float y      = first_y + (2.0f * rope * static_cast<float>(turn));
         const float r      = radius * wide;
@@ -820,7 +808,7 @@ void generate_mooring(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const int          segments = std::max(values.get_int("segments"), 6);
     const float        rope     = 0.04f * s;
     Kit_random random{values.get_seed()};
-    const float     heading = random.next_range(0.0f, two_pi);
+    const float     heading = random.next_range(0.0f, kit_two_pi);
     const float     slope   = std::tan(glm::radians(values.get_float("lean")));
     const glm::vec2 lean{slope * std::cos(heading), -slope * std::sin(heading)};
     Kit_mesh_builder builder;
@@ -884,12 +872,12 @@ void generate_mooring(const Kit_parameter_values& values, GEO::Mesh& mesh)
         const float     r      = 0.2f * s;
         const float     spread = 0.34f * s;
         const float     top    = mooring_cluster_height * s;
-        const float     turn   = random.next_range(0.0f, two_pi);
-        const glm::vec3 ahead  = around_y(turn);
+        const float     turn   = random.next_range(0.0f, kit_two_pi);
+        const glm::vec3 ahead  = get_kit_around_y(turn);
         for (int k = 0; k < 3; ++k) {
             const float     short_by = 0.1f * random.next_unit();
-            const float     inward   = 0.55f + (0.1f * next_signed(random));
-            const glm::vec3 out      = around_y(turn + (two_pi * static_cast<float>(k) / 3.0f));
+            const float     inward   = 0.55f + (0.1f * draw_kit_signed(random));
+            const glm::vec3 out      = get_kit_around_y(turn + (kit_two_pi * static_cast<float>(k) / 3.0f));
             const float     pile_top = top * (1.0f - ((k == 0) ? 0.0f : short_by));
             const glm::vec2 pile_lean = lean - ((inward * spread / top) * glm::vec2{out.x, out.z});
             const Kit_frame place = make_kit_frame_leaning(spread * out, pile_lean);

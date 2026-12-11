@@ -393,7 +393,7 @@ TEST(Kit_blocks, fitted_map_takes_the_given_shares)
 
 TEST(Kit_blocks, fitted_map_folds_across_a_closed_loft)
 {
-    // Rings of three points folded across the width: 0, 1, then 0.5 on the underside; the closing cell ends at 0.
+    // Rings of three points folded across the width: 0, 1, then 0.5 on the underside.
     const std::vector<glm::vec3> points = {
         {1.0f, 0.0f, 0.0f}, {-1.0f, 0.0f, 0.0f}, {0.0f, -0.5f, 0.0f},
         {1.0f, 0.0f, 1.0f}, {-1.0f, 0.0f, 1.0f}, {0.0f, -0.5f, 1.0f}
@@ -407,8 +407,12 @@ TEST(Kit_blocks, fitted_map_folds_across_a_closed_loft)
     });
     const Written_mesh written{builder};
     ASSERT_EQ(written.facets.size(), 3u);
+    expect_mapped_unmirrored(written);
+    // The cells whose shares fall are the back, read as 1 - share: 0 at the second point, 1 at the first.
+    expect_near(written.facets[1][0].texcoord, glm::vec2{0.0f, 1.0f});
+    expect_near(written.facets[1][1].texcoord, glm::vec2{0.5f, 1.0f});
     expect_near(written.facets[2][0].texcoord, glm::vec2{0.5f, 1.0f});
-    expect_near(written.facets[2][1].texcoord, glm::vec2{0.0f, 1.0f});
+    expect_near(written.facets[2][1].texcoord, glm::vec2{1.0f, 1.0f});
 }
 
 TEST(Kit_blocks, flat_bands_and_polygon_caps_map_upright)
@@ -895,6 +899,109 @@ TEST(Kit_blocks, strip_counts_fans_and_ruled_map)
         expect_near(written.facets[0][0].texcoord, glm::vec2{5.0f, 1.0f});
         expect_near(written.facets[0][2].texcoord, glm::vec2{6.0f, 0.0f});
     }
+}
+
+
+// A flat leaf in the XZ plane facing +Y: the hub at the origin, its tip at +X, its back at x = -0.5, half a metre wide.
+auto make_diamond_leaf() -> std::array<glm::vec3, 5>
+{
+    return std::array<glm::vec3, 5>{
+        glm::vec3{0.0f, 0.0f, 0.0f}, glm::vec3{2.0f, 0.0f, 0.0f}, glm::vec3{0.5f, 0.0f, -0.5f}, glm::vec3{-0.5f, 0.0f, 0.0f}, glm::vec3{0.5f, 0.0f, 0.5f}
+    };
+}
+
+TEST(Kit_blocks, leaf_frame_bounds_the_points)
+{
+    const std::array<glm::vec3, 5> top   = make_diamond_leaf();
+    const Kit_leaf_frame           frame = make_kit_leaf_frame(top, glm::vec3{0.0f}, glm::vec3{1.0f, 0.0f, 0.0f}, glm::vec3{0.0f, 1.0f, 0.0f});
+    expect_near(glm::vec2{frame.tip.x, frame.attachment.x}, glm::vec2{2.0f, -0.5f});
+    EXPECT_NEAR(glm::length(frame.across), 0.5f, 1.0e-6f);
+    // The upper face is the one facing the given normal.
+    EXPECT_GT(glm::dot(glm::cross(frame.attachment - frame.tip, frame.across), glm::vec3{0.0f, 1.0f, 0.0f}), 0.0f);
+}
+
+TEST(Kit_blocks, leaf_shell_facet_counts_and_rim_quads)
+{
+    const std::array<glm::vec3, 5> top    = make_diamond_leaf();
+    const Kit_leaf_frame           frame  = make_kit_leaf_frame(top, glm::vec3{0.0f}, glm::vec3{1.0f, 0.0f, 0.0f}, glm::vec3{0.0f, 1.0f, 0.0f});
+    const glm::vec3                offset{0.0f, -0.1f, 0.0f};
+    {
+        // Closed: a fan over each face and a quad of the rim wall per span.
+        Kit_mesh_builder builder;
+        static_cast<void>(builder.add_vertex(glm::vec3{5.0f}));
+        const uint32_t first = add_leaf_shell(builder, Kit_leaf_shell{.top = top, .offset = offset, .rim = Kit_shell_rim::closed, .frame = frame});
+        EXPECT_EQ(first, 1u);
+        EXPECT_EQ(builder.get_positions().size(), 11u);
+        EXPECT_EQ(builder.get_positions()[first + 5 + 2], top[2] + offset);
+        const Written_mesh written{builder};
+        ASSERT_EQ(written.facets.size(), 12u);
+        EXPECT_EQ(written.get_triangle_count(), 16u);
+        EXPECT_EQ(std::count_if(written.facets.begin(), written.facets.end(), [](const std::vector<Written_corner>& facet) { return facet.size() == 4; }), 4);
+    }
+    {
+        // Open: the rim from its first point to its last, two spans, and a quad end wall at each end.
+        const std::array<glm::vec3, 4> fan{top[0], top[4], top[1], top[2]};
+        Kit_mesh_builder builder;
+        static_cast<void>(add_leaf_shell(builder, Kit_leaf_shell{.top = fan, .offset = offset, .rim = Kit_shell_rim::open, .frame = frame}));
+        const Written_mesh written{builder};
+        ASSERT_EQ(written.facets.size(), 8u);
+        EXPECT_EQ(written.get_triangle_count(), 12u);
+        EXPECT_EQ(std::count_if(written.facets.begin(), written.facets.end(), [](const std::vector<Written_corner>& facet) { return facet.size() == 4; }), 4);
+        expect_mapped_unmirrored(written);
+    }
+}
+
+TEST(Kit_blocks, leaf_shell_maps_fitted_on_both_faces)
+{
+    const std::array<glm::vec3, 5> top   = make_diamond_leaf();
+    const Kit_leaf_frame           frame = make_kit_leaf_frame(top, glm::vec3{0.0f}, glm::vec3{1.0f, 0.0f, 0.0f}, glm::vec3{0.0f, 1.0f, 0.0f});
+    Kit_mesh_builder builder;
+    static_cast<void>(add_leaf_shell(builder, Kit_leaf_shell{.top = top, .offset = glm::vec3{0.0f, -0.1f, 0.0f}, .rim = Kit_shell_rim::closed, .frame = frame}));
+    const Written_mesh written{builder};
+    expect_mapped_unmirrored(written); // both faces and the rim walls, each from its own side
+    for (const Kit_texture_kind kind : written.kinds) {
+        EXPECT_EQ(kind, Kit_texture_kind::fitted);
+    }
+    glm::vec2 lo{1.0e9f};
+    glm::vec2 hi{-1.0e9f};
+    for (const std::vector<Written_corner>& facet : written.facets) {
+        if (facet.size() != 3) {
+            continue; // a rim wall
+        }
+        // u 0 to 1 across the width, read the other way on the underside; v 0 at the tip, 1 at the back.
+        const bool upper = (facet[0].position.y == 0.0f);
+        for (const Written_corner& corner : facet) {
+            const float u = upper ? (0.5f + corner.position.z) : (0.5f - corner.position.z);
+            expect_near(corner.texcoord, glm::vec2{u, (2.0f - corner.position.x) / 2.5f});
+            lo = glm::min(lo, corner.texcoord);
+            hi = glm::max(hi, corner.texcoord);
+        }
+    }
+    expect_near(lo, glm::vec2{0.0f, 0.0f});
+    expect_near(hi, glm::vec2{1.0f, 1.0f});
+}
+
+TEST(Kit_blocks, map_fitted_maps_only_the_facets_from_the_first)
+{
+    Kit_mesh_builder builder;
+    builder.add_box(glm::vec3{-1.0f}, glm::vec3{-0.5f});
+    const uint32_t first_facet = builder.get_facet_count();
+    const uint32_t a = builder.add_vertex(glm::vec3{0.0f, 0.0f, 0.0f});
+    const uint32_t b = builder.add_vertex(glm::vec3{1.0f, 0.0f, 0.0f});
+    const uint32_t c = builder.add_vertex(glm::vec3{0.0f, 0.0f, -1.0f});
+    builder.add_triangle(a, b, c);
+    builder.add_triangle(a, c, b);
+    builder.map_fitted(first_facet, Kit_leaf_frame{.attachment = glm::vec3{0.0f}, .tip = glm::vec3{1.0f, 0.0f, 0.0f}, .across = glm::vec3{0.0f, 0.0f, 1.0f}});
+    const Written_mesh written{builder};
+    expect_mapped_unmirrored(written);
+    for (uint32_t f = 0; f < first_facet; ++f) {
+        EXPECT_EQ(written.kinds[f], Kit_texture_kind::metric);
+    }
+    EXPECT_EQ(written.kinds[first_facet], Kit_texture_kind::fitted);
+    EXPECT_EQ(written.kinds[first_facet + 1], Kit_texture_kind::fitted);
+    // The same point reads u = 0 on the face up and u = 1 on the face down.
+    expect_near(written.facets[first_facet][2].texcoord, glm::vec2{0.0f, 1.0f});
+    expect_near(written.facets[first_facet + 1][1].texcoord, glm::vec2{1.0f, 1.0f});
 }
 
 } // anonymous namespace

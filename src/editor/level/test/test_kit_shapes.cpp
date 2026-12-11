@@ -1768,10 +1768,10 @@ TEST(Kit_nature_wind, palm_and_palm_clump_positions_unchanged)
     expect_fingerprint(variant_values("nature.palm", "species", "coconut", 7), {0x1.738p+9, 0x1.4dcp+10, -0x1.4839dd986233p+8, 0x1.e93fed474p+12, 0x1.520eef866bp+9, 0x1.efa409a318p+12, 0x1.9f71e943b4692p+22});
     expect_fingerprint(variant_values("nature.palm", "species", "date",    7), {0x1.5dp+9, 0x1.3c8p+10, -0x1.9ac78664593fp+6, 0x1.dea4ecd9cp+12, 0x1.94845c067ap+7, 0x1.e27201dadp+12, 0x1.681fb21e8d41bp+22});
     expect_fingerprint(variant_values("nature.palm", "species", "royal",   7), {0x1.5ap+9, 0x1.37p+10, -0x1.9f0856eaec5afp+5, 0x1.cc13cedep+12, 0x1.3ee023e27p+6, 0x1.d0387204p+12, 0x1.4d81e48cf36dcp+22});
-    expect_fingerprint(variant_values("nature.palm", "species", "fan",     7), {0x1.87p+9, 0x1.138p+10, -0x1.61c5be56336cap+7, 0x1.03eb8d912p+13, 0x1.5dc3c8ed1p+8, 0x1.06f778d374p+13, 0x1.b317356e8ab8ep+22});
+    expect_fingerprint(variant_values("nature.palm", "species", "fan",     7), {0x1.87p+9, 0x1.138p+10, -0x1.61c5be56336cap+7, 0x1.03eb8d912p+13, 0x1.5dc3c8ed1p+8, 0x1.06f778d374p+13, 0x1.b313588d2cd4cp+22});
     expect_fingerprint(variant_values("nature.palm", "species", "bottle",  7), {0x1.6p+9, 0x1.3dp+10, -0x1.3f7e6fe0a78fap+6, 0x1.d34b775c6p+12, 0x1.19296ebff8p+7, 0x1.d7e1805e2p+12, 0x1.5e1de81ebf267p+22});
     expect_fingerprint(variant_values("nature.palm_clump", "species", "areca",  7), {0x1.d3p+9, 0x1.824p+10, 0x1.ca9267fa29p+6, 0x1.5d6d631f78p+11, -0x1.20f2c377ecp+6, 0x1.6e2f3677b8p+11, 0x1.33bdad82569fbp+21});
-    expect_fingerprint(variant_values("nature.palm_clump", "species", "rhapis", 7), {0x1.118p+10, 0x1.784p+10, 0x1.6621b492dp+6, 0x1.aa3756a6f8p+11, -0x1.8e36fc2fbp+5, 0x1.b5941dc0c2p+11, 0x1.bc220b61e5a5cp+21});
+    expect_fingerprint(variant_values("nature.palm_clump", "species", "rhapis", 7), {0x1.118p+10, 0x1.784p+10, 0x1.6621b492dp+6, 0x1.aa3756a6f8p+11, -0x1.8e36fc2fbp+5, 0x1.b5941dc0c2p+11, 0x1.bc243146ec43ep+21});
     expect_fingerprint(variant_values("nature.palm_clump", "species", "nipa",   7), {0x1.bfp+9, 0x1.6e4p+10, 0x1.c611bf5a4p+3, 0x1.6eadff927p+9, 0x1.de12e0588p+2, 0x1.ad4b914034p+9, 0x1.35bc96b943fa2p+19});
 }
 

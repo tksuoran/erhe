@@ -6,6 +6,8 @@
 #include <glm/glm.hpp>
 
 #include <array>
+#include <cmath>
+#include <numbers>
 #include <span>
 #include <string>
 #include <string_view>
@@ -59,6 +61,17 @@ enum class Kit_arch_head : unsigned int {
     float         jitter = 0.0f,
     Kit_random*   random = nullptr
 ) -> std::vector<glm::vec2>;
+
+constexpr float kit_two_pi = 2.0f * std::numbers::pi_v<float>;
+
+// The unit vector at the angle around +Y, from +X toward -Z.
+[[nodiscard]] inline auto get_kit_around_y(const float angle) -> glm::vec3
+{
+    return glm::vec3{std::cos(angle), 0.0f, -std::sin(angle)};
+}
+
+// A draw of the random stream in [-1, 1).
+[[nodiscard]] auto draw_kit_signed(Kit_random& random) -> float;
 
 // Point i of n on the unit circle, (x, z) from +X toward -Z; mirror images are equal to the bit and axis points exact.
 [[nodiscard]] auto get_kit_circle_point(int i, int n) -> glm::vec2;

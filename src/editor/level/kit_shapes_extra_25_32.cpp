@@ -27,21 +27,9 @@ namespace editor {
 namespace {
 
 constexpr float pi     = std::numbers::pi_v<float>;
-constexpr float two_pi = 2.0f * pi;
 constexpr glm::vec3 x_axis{1.0f, 0.0f, 0.0f};
 constexpr glm::vec3 y_axis{0.0f, 1.0f, 0.0f};
 constexpr glm::vec3 z_axis{0.0f, 0.0f, 1.0f};
-
-[[nodiscard]] auto next_signed(Kit_random& random) -> float
-{
-    return random.next_range(-1.0f, 1.0f);
-}
-
-// Unit vector at the angle around +Y, from +X toward -Z.
-[[nodiscard]] auto around_y(const float angle) -> glm::vec3
-{
-    return glm::vec3{std::cos(angle), 0.0f, -std::sin(angle)};
-}
 
 // A ratio parameter within its own range.
 [[nodiscard]] auto make_share_parameter(const char* name, const char* description, const float default_value, const float min_value, const float max_value) -> Kit_parameter
@@ -151,13 +139,13 @@ void generate_cargo(const Kit_parameter_values& values, GEO::Mesh& mesh)
         const float      foot = form.get_layer_foot(layer);
         const float      high = get_cargo_layer_height(kind) * w;
         for (int k = 0; k < 4; ++k) {
-            const float     off_x = offset * next_signed(random);
-            const float     off_z = offset * next_signed(random);
-            const float     turn  = most_turn * next_signed(random);
+            const float     off_x = offset * draw_kit_signed(random);
+            const float     off_z = offset * draw_kit_signed(random);
+            const float     turn  = most_turn * draw_kit_signed(random);
             const float     x     = ((k % 2) == 0) ? -apart : apart;
             const float     z     = (k < 2) ? -apart : apart;
             const glm::vec3 at{x + off_x, foot, z + off_z};
-            const Kit_frame place = make_kit_frame_turned(at, around_y(turn));
+            const Kit_frame place = make_kit_frame_turned(at, get_kit_around_y(turn));
             const float     half  = 0.5f * side;
             if (kind == Cargo_kind::crates) {
                 builder.set_slot(cargo_wood_slot);
@@ -180,8 +168,8 @@ void generate_cargo(const Kit_parameter_values& values, GEO::Mesh& mesh)
     }
     {
         // A folded tarp on the load.
-        const float turn = 0.3f * next_signed(random);
-        const Kit_frame place = make_kit_frame_turned(glm::vec3{0.0f, form.get_layer_foot(form.layers), 0.0f}, around_y(turn));
+        const float turn = 0.3f * draw_kit_signed(random);
+        const Kit_frame place = make_kit_frame_turned(glm::vec3{0.0f, form.get_layer_foot(form.layers), 0.0f}, get_kit_around_y(turn));
         builder.set_slot(cargo_cloth_slot);
         builder.add_box(place, glm::vec3{-0.7f * side, -0.002f, -0.45f * side}, glm::vec3{0.7f * side, form.tarp, 0.45f * side});
     }
@@ -207,7 +195,7 @@ public:
     {
         const float heading = glm::radians(values.get_float("jib_heading"));
         const float angle   = glm::radians(values.get_float("jib_angle"));
-        ahead = around_y(heading);
+        ahead = get_kit_around_y(heading);
         along = (std::cos(angle) * ahead) + (std::sin(angle) * y_axis);
         post  = std::clamp(0.035f * height, 0.1f, 0.4f);
         chord = std::clamp(0.012f * height, 0.05f, 0.15f);
@@ -761,7 +749,7 @@ void generate_vent(const Kit_parameter_values& values, GEO::Mesh& mesh)
         add_lathe(builder, Kit_frame{}, Kit_lathe{.rings = drum, .segments = vent_round});
         for (int k = 0; k < slats; ++k) {
             const float angle = pi * static_cast<float>(k) / static_cast<float>(slats);
-            const Kit_frame place = make_kit_frame_turned(glm::vec3{0.0f, 0.87f * h, 0.0f}, around_y(angle));
+            const Kit_frame place = make_kit_frame_turned(glm::vec3{0.0f, 0.87f * h, 0.0f}, get_kit_around_y(angle));
             builder.add_box(place, glm::vec3{-0.9f * hw, 0.0f, -0.03f * hw}, glm::vec3{0.9f * hw, (0.03f + (0.004f * static_cast<float>(k))) * h, 0.03f * hw}, make_kit_box_map_along(Kit_axis::x));
         }
         const std::array<Kit_lathe_ring, 2> hub{{{0.22f * hw, 0.86f * h}, {0.16f * hw, 0.97f * h}}};
@@ -832,9 +820,9 @@ void generate_antenna(const Kit_parameter_values& values, GEO::Mesh& mesh)
         add_lathe(builder, Kit_frame{}, Kit_lathe{.rings = rings, .segments = 6});
     }
     for (int k = 0; k < elements; ++k) {
-        const float     heading = random.next_range(0.0f, two_pi);
+        const float     heading = random.next_range(0.0f, kit_two_pi);
         const float     size    = random.next_range(0.6f, 1.0f);
-        const glm::vec3 ahead   = around_y(heading);
+        const glm::vec3 ahead   = get_kit_around_y(heading);
         if (form == "dish") {
             // A dish on the mast's side, its axis tilted up from the heading.
             const float     r     = std::min(std::clamp(0.1f * height, 0.15f, 0.7f), most_dish) * size;

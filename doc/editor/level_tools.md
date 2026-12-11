@@ -3325,9 +3325,9 @@ do not nest. Their w1 is the projection on root to tip, clamped to [0, 1],
 which fits a straight branch only: ring solids and curved blades state it,
 with the scope's `set_w1()` for the vertices added after it in a station
 loop or `Kit_mesh_builder::set_vertex_wind(vertex, w1, leaf_x)` on an
-added vertex. `add_ring_solid()` takes a per-station w1 span inside a
-scope: each ring takes its station's value and the cap points their end
-ring's, so a limb's whole root ring sits at w1 = 0.
+added vertex. `add_loft()` takes a per-ring w1 span (`ring_w1`) inside a
+scope: each ring takes its value and a fan end's point its end ring's, so
+a limb's whole root ring sits at w1 = 0.
 `Kit_mesh_builder::set_vertex_wind_branch(vertex, branch, w1)` puts an
 added vertex on a branch of its own outside any scope, for the radial
 branches of one ring solid or a part built before its branch is known; it

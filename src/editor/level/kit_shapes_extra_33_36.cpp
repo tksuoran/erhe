@@ -27,15 +27,9 @@ namespace editor {
 namespace {
 
 constexpr float pi     = std::numbers::pi_v<float>;
-constexpr float two_pi = 2.0f * pi;
 constexpr glm::vec3 x_axis{1.0f, 0.0f, 0.0f};
 constexpr glm::vec3 y_axis{0.0f, 1.0f, 0.0f};
 constexpr glm::vec3 z_axis{0.0f, 0.0f, 1.0f};
-
-[[nodiscard]] auto next_signed(Kit_random& random) -> float
-{
-    return random.next_range(-1.0f, 1.0f);
-}
 
 // A ratio parameter within its own range.
 [[nodiscard]] auto make_share_parameter(const char* name, const char* description, const float default_value, const float min_value, const float max_value) -> Kit_parameter
@@ -310,7 +304,7 @@ void generate_rope_bridge(const Kit_parameter_values& values, GEO::Mesh& mesh)
     bool before = false; // the plank before lies loose
     for (int i = 0; i < form.planks; ++i) {
         const float chance = random.next_unit();
-        const float shift  = 0.02f * next_signed(random);
+        const float shift  = 0.02f * draw_kit_signed(random);
         const float low    = 0.008f * random.next_unit();
         const float turn   = random.next_range(0.25f, 0.6f);
         const float way    = (random.next_unit() < 0.5f) ? -1.0f : 1.0f;
@@ -430,8 +424,8 @@ void generate_cracked_floor(const Kit_parameter_values& values, GEO::Mesh& mesh)
     // The cuts between rows: each from the slab's -X side to its +X side at seeded places.
     std::vector<glm::vec2> row_cuts; // z at -X and at +X
     for (int r = 0; r <= rows; ++r) {
-        const float left   = 0.22f * next_signed(random);
-        const float right  = 0.22f * next_signed(random);
+        const float left   = 0.22f * draw_kit_signed(random);
+        const float right  = 0.22f * draw_kit_signed(random);
         const bool  inside = (r > 0) && (r < rows);
         const float base   = static_cast<float>(r);
         const float count  = static_cast<float>(rows);
@@ -449,14 +443,14 @@ void generate_cracked_floor(const Kit_parameter_values& values, GEO::Mesh& mesh)
         // The cuts across the row: each from the row's near cut to its far cut at seeded places.
         std::vector<glm::vec2> cuts; // x on the near cut and on the far cut
         for (int k = 0; k <= cells; ++k) {
-            const float at_near = 0.22f * next_signed(random);
-            const float at_far  = 0.22f * next_signed(random);
+            const float at_near = 0.22f * draw_kit_signed(random);
+            const float at_far  = 0.22f * draw_kit_signed(random);
             const bool  inside = (k > 0) && (k < cells);
             const float base   = static_cast<float>(k);
             cuts.push_back((2.0f * half_w) * glm::vec2{((base + (inside ? at_near : 0.0f)) / count) - 0.5f, ((base + (inside ? at_far : 0.0f)) / count) - 0.5f});
         }
         for (int k = 0; k < cells; ++k) {
-            const float heading = random.next_range(0.0f, two_pi);
+            const float heading = random.next_range(0.0f, kit_two_pi);
             const float share   = random.next_range(0.3f, 1.0f);
             const float sink    = random.next_unit();
             const float chance  = random.next_unit();

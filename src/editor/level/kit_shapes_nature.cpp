@@ -10,7 +10,6 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <numbers>
 #include <span>
 #include <string>
 #include <string_view>
@@ -21,19 +20,6 @@
 namespace editor {
 
 namespace {
-
-constexpr float two_pi = 2.0f * std::numbers::pi_v<float>;
-
-// Unit vector at the angle around +Y, from +X toward -Z.
-[[nodiscard]] auto around_y(const float angle) -> glm::vec3
-{
-    return glm::vec3{std::cos(angle), 0.0f, -std::sin(angle)};
-}
-
-[[nodiscard]] auto next_signed(Kit_random& random) -> float
-{
-    return random.next_range(-1.0f, 1.0f);
-}
 
 // A closed solid of rings on the loft (L3): fans to the two cap points, two triangles to a cell, mapped around (T6) at
 // around_length (a ring's points follow detail, so it states the length from the solid's dimensions, N2), smooth
@@ -73,13 +59,13 @@ void make_lobes(Kit_random& random, const std::size_t n, const float depth, std:
     std::array<float, 3> weights{};
     float weight_sum = 0.0f;
     for (std::size_t k = 0; k < lobe_counts.size(); ++k) {
-        phases[k]  = random.next_range(0.0f, two_pi);
+        phases[k]  = random.next_range(0.0f, kit_two_pi);
         weights[k] = random.next_range(0.3f, 1.0f) / lobe_counts[k];
         weight_sum += weights[k];
     }
     out_factors.resize(n);
     for (std::size_t i = 0; i < n; ++i) {
-        const float angle = two_pi * static_cast<float>(i) / static_cast<float>(n);
+        const float angle = kit_two_pi * static_cast<float>(i) / static_cast<float>(n);
         float wave = 0.0f;
         for (std::size_t k = 0; k < lobe_counts.size(); ++k) {
             wave += weights[k] * std::cos((lobe_counts[k] * angle) + phases[k]);
@@ -150,7 +136,7 @@ public:
         const std::size_t n = angles.size();
         for (std::size_t j = 0; j < n; ++j) {
             const std::size_t k   = (j + 1) % n;
-            const float       gap = (angles[k] - angles[j]) + ((k == 0) ? two_pi : 0.0f);
+            const float       gap = (angles[k] - angles[j]) + ((k == 0) ? kit_two_pi : 0.0f);
             m_cos[j]     = std::cos(angles[j]);
             m_sin[j]     = std::sin(angles[j]);
             m_cos_gap[j] = std::cos(gap);
@@ -216,12 +202,12 @@ void add_rock_piece(Kit_mesh_builder& builder, Kit_random& random, const Rock_fo
     std::vector<float> angles(side_count);
     for (std::size_t j = 0; j < side_count; ++j) {
         const float offset = random.next_range(-0.3f, 0.3f);
-        angles[j] = piece.turn + (two_pi * (static_cast<float>(j) + offset) / static_cast<float>(side_count));
+        angles[j] = piece.turn + (kit_two_pi * (static_cast<float>(j) + offset) / static_cast<float>(side_count));
     }
     const Rock_outline outline{angles};
 
     // The footprint: tangents of an ellipse, each moved in or out.
-    const float depth_draw = next_signed(random);
+    const float depth_draw = draw_kit_signed(random);
     const float half_x     = 0.5f * piece.size;
     const float half_z     = half_x * form.depth * (1.0f + (0.15f * depth_draw));
     std::vector<float> tangents (side_count);
@@ -230,17 +216,17 @@ void add_rock_piece(Kit_mesh_builder& builder, Kit_random& random, const Rock_fo
         const float local = angles[j] - piece.turn;
         const float a     = half_x * std::cos(local);
         const float b     = half_z * std::sin(local);
-        const float draw  = next_signed(random);
+        const float draw  = draw_kit_signed(random);
         tangents[j]  = std::sqrt((a * a) + (b * b));
         footprint[j] = tangents[j] * (1.0f + (0.3f * piece.roughness * draw));
     }
     outline.limit(tangents, footprint, 0.5f);
 
-    const float height_draw = next_signed(random);
+    const float height_draw = draw_kit_signed(random);
     const float height      = form.height * piece.size * (1.0f + (0.15f * height_draw));
     std::vector<float> station_y(station_count);
     for (std::size_t s = 0; s < station_count; ++s) {
-        const float draw = next_signed(random);
+        const float draw = draw_kit_signed(random);
         const float t    = form.stations[s].t + (((s + 1) < station_count) ? (0.015f * piece.roughness * draw) : 0.0f);
         station_y[s] = t * height;
     }
@@ -253,7 +239,7 @@ void add_rock_piece(Kit_mesh_builder& builder, Kit_random& random, const Rock_fo
         fracture[j]      = ((random.next_u32() % form.fracture_one_in) == 0u) ? 1u : 0u;
         fracture_foot[j] = random.next_range(0.92f, 1.02f);
         fracture_top[j]  = random.next_range(0.75f, 1.30f);
-        trend[j]         = next_signed(random);
+        trend[j]         = draw_kit_signed(random);
     }
 
     const Rock_station& first_station = form.stations.front();
@@ -265,7 +251,7 @@ void add_rock_piece(Kit_mesh_builder& builder, Kit_random& random, const Rock_fo
         const Rock_station& station = form.stations[s];
         const float         along   = (station.t - first_station.t) / (1.0f - first_station.t);
         for (std::size_t j = 0; j < side_count; ++j) {
-            const float noise    = next_signed(random);
+            const float noise    = draw_kit_signed(random);
             const float straight = (first_station.scale * fracture_foot[j]) + (along * ((last_station.scale * fracture_top[j]) - (first_station.scale * fracture_foot[j])));
             ring_base[j] = footprint[j] * station.scale;
             const float worn = station.scale + (piece.roughness * ((0.35f * trend[j] * along) + (0.08f * noise)));
@@ -279,10 +265,10 @@ void add_rock_piece(Kit_mesh_builder& builder, Kit_random& random, const Rock_fo
 
     // The strata dip and the piece leans: one affine map of the rings, so the faces stay planar.
     const float     reach      = 1.8f * half_x;
-    const float     dip_angle  = random.next_range(0.0f, two_pi);
+    const float     dip_angle  = random.next_range(0.0f, kit_two_pi);
     const float     dip_amount = std::min(form.dip * piece.roughness, 0.6f * station_y.front() / reach);
     const glm::vec2 dip        = dip_amount * glm::vec2{std::cos(dip_angle), std::sin(dip_angle)};
-    const float     lean_angle = random.next_range(0.0f, two_pi);
+    const float     lean_angle = random.next_range(0.0f, kit_two_pi);
     const float     lean_draw  = random.next_unit();
     const glm::vec2 lean       = (form.lean * piece.roughness * lean_draw) * glm::vec2{std::cos(lean_angle), std::sin(lean_angle)};
     const auto place = [&piece, &dip, &lean](const glm::vec2 corner, const float y) -> glm::vec3 {
@@ -304,7 +290,7 @@ void add_rock_piece(Kit_mesh_builder& builder, Kit_random& random, const Rock_fo
     // The top face tilts by itself, within the room the last band gives it.
     const std::size_t top        = station_count - 1;
     const float       top_room   = station_y[top] - station_y[top - 1];
-    const float       tilt_angle = random.next_range(0.0f, two_pi);
+    const float       tilt_angle = random.next_range(0.0f, kit_two_pi);
     const float       tilt_draw  = random.next_range(0.5f, 1.0f);
     const float       tilt_slope = std::min(form.top_tilt * piece.roughness * tilt_draw, 0.6f * top_room / (reach * last_station.scale));
     const glm::vec2   tilt       = tilt_slope * glm::vec2{std::cos(tilt_angle), std::sin(tilt_angle)};
@@ -358,16 +344,16 @@ void generate_rock(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const int       pieces    = std::clamp(values.get_int("pieces"), 1, rock_piece_max);
     Kit_random random{values.get_seed()};
     Kit_mesh_builder builder;
-    const float turn = random.next_range(0.0f, two_pi);
+    const float turn = random.next_range(0.0f, kit_two_pi);
     add_rock_piece(builder, random, form, Rock_piece{.origin = glm::vec3{0.0f}, .size = size, .turn = turn, .roughness = roughness});
 
     // Smaller pieces against the largest one's flank, each about 137 degrees on from the last.
-    const float first_azimuth = random.next_range(0.0f, two_pi);
+    const float first_azimuth = random.next_range(0.0f, kit_two_pi);
     for (int k = 1; k < pieces; ++k) {
-        const float     azimuth_draw = next_signed(random);
+        const float     azimuth_draw = draw_kit_signed(random);
         const float     reach_draw   = random.next_range(0.95f, 1.2f);
-        const float     size_draw    = next_signed(random);
-        const float     piece_turn   = random.next_range(0.0f, two_pi);
+        const float     size_draw    = draw_kit_signed(random);
+        const float     piece_turn   = random.next_range(0.0f, kit_two_pi);
         const float     azimuth      = first_azimuth + (2.4f * static_cast<float>(k)) + (0.4f * azimuth_draw);
         const glm::vec2 local        = (0.5f * size * reach_draw) * glm::vec2{std::cos(azimuth), form.depth * std::sin(azimuth)};
         const glm::vec3 origin{
@@ -431,7 +417,7 @@ void generate_land_mass(const Kit_parameter_values& values, GEO::Mesh& mesh)
     for (uint32_t i = 0; i < n; ++i) {
         const float offset = random.next_range(-0.22f, 0.22f);
         gullies[i]    = random.next_unit();
-        directions[i] = around_y(two_pi * (static_cast<float>(i) + offset) / static_cast<float>(n));
+        directions[i] = get_kit_around_y(kit_two_pi * (static_cast<float>(i) + offset) / static_cast<float>(n));
     }
 
     // Two benches: columns within a window of the perimeter; 2 is a full bench, 1 its tapering end.
@@ -455,8 +441,8 @@ void generate_land_mass(const Kit_parameter_values& values, GEO::Mesh& mesh)
         const Land_ring& ring  = land_rings[r];
         const bool       worn  = (r >= 1) && (r <= 4); // the rock rings move with the draws; ground, soil and turf keep their lines
         for (uint32_t i = 0; i < n; ++i) {
-            const float radial_draw = next_signed(random);
-            const float height_draw = next_signed(random);
+            const float radial_draw = draw_kit_signed(random);
+            const float height_draw = draw_kit_signed(random);
             const float bench_inset = (r == 3) ? (land_bench_depth * 0.5f * static_cast<float>(bench[i])) : 0.0f;
             float radius = lobes[i] * (base_radius - (run * (ring.inset + bench_inset)));
             radius -= run * ring.gully * erosion * gullies[i];
@@ -551,20 +537,20 @@ public:
     std::vector<glm::vec3> rim(n);
     for (uint32_t i = 0; i < n; ++i) {
         const float offset = random.next_range(-0.15f, 0.15f);
-        rim[i] = (radius * lobes[i]) * around_y(two_pi * (static_cast<float>(i) + offset) / static_cast<float>(n));
+        rim[i] = (radius * lobes[i]) * get_kit_around_y(kit_two_pi * (static_cast<float>(i) + offset) / static_cast<float>(n));
     }
     // The crest stands toward one column's rim point; that side is the steep one.
     surface.steep_column = random.next_u32() % n;
     const float     crest_draw = random.next_range(0.08f, 0.18f);
     const glm::vec3 crest      = crest_draw * rim[surface.steep_column];
     // A spur: the flank stands higher along one direction and lower across it.
-    const float spur_phase = random.next_range(0.0f, two_pi);
+    const float spur_phase = random.next_range(0.0f, kit_two_pi);
     for (uint32_t r = 0; r < surface.rings; ++r) {
         const float t      = 1.0f - (static_cast<float>(r) / static_cast<float>(surface.rings));
         const float middle = 4.0f * t * t * (1.0f - t); // nothing at the rim, little near the crest, which stays the top
         for (uint32_t i = 0; i < n; ++i) {
-            const float draw = next_signed(random);
-            const float spur = std::cos((2.0f * two_pi * static_cast<float>(i) / static_cast<float>(n)) + spur_phase);
+            const float draw = draw_kit_signed(random);
+            const float spur = std::cos((2.0f * kit_two_pi * static_cast<float>(i) / static_cast<float>(n)) + spur_phase);
             const float y    = (r == 0) ? 0.0f : (height * hill_profile(t) * (1.0f + (middle * ((0.12f * spur) + (0.05f * draw)))));
             const glm::vec3 p = crest + (t * (rim[i] - crest));
             surface.points.push_back(glm::vec3{p.x, y, p.z});
@@ -631,7 +617,7 @@ void generate_hill(const Kit_parameter_values& values, GEO::Mesh& mesh)
         const uint32_t column    = (surface.steep_column + (n - 1) + static_cast<uint32_t>(k) + (rock_random.next_u32() % 2u)) % n;
         const uint32_t ring      = 1u + (rock_random.next_u32() % (surface.rings - 1u));
         const float    size_draw = rock_random.next_range(0.30f, 0.46f);
-        const float    turn      = rock_random.next_range(0.0f, two_pi);
+        const float    turn      = rock_random.next_range(0.0f, kit_two_pi);
         const float    size      = radius * size_draw / (1.0f + (0.25f * static_cast<float>(k)));
         const glm::vec3 at       = surface.points[(ring * n) + column];
         const glm::vec3 origin{at.x, std::max(0.0f, at.y - (0.42f * size)), at.z};
@@ -668,14 +654,14 @@ void add_clump(Kit_mesh_builder& builder, Kit_random& random, const glm::vec3& c
     constexpr std::array<Station, 4> flat_stations {{{ 0.00f, 0.80f}, {0.32f, 1.00f}, {0.66f, 0.78f}, {0.90f, 0.38f}}};
     const bool                        flat     = (base == Clump_base::flat);
     const std::array<Station, 4>&     stations = flat ? flat_stations : round_stations;
-    const float                       phase    = random.next_range(0.0f, two_pi);
+    const float                       phase    = random.next_range(0.0f, kit_two_pi);
     // The draws of the default detail's points, ring by ring, whatever the detail.
     std::array<std::array<float, clump_sides>, 4> radial_draws{};
     std::array<std::array<float, clump_sides>, 4> height_draws{};
     for (std::size_t r = 0; r < stations.size(); ++r) {
         for (int i = 0; i < clump_sides; ++i) {
-            radial_draws[r][static_cast<std::size_t>(i)] = next_signed(random);
-            height_draws[r][static_cast<std::size_t>(i)] = next_signed(random);
+            radial_draws[r][static_cast<std::size_t>(i)] = draw_kit_signed(random);
+            height_draws[r][static_cast<std::size_t>(i)] = draw_kit_signed(random);
         }
     }
     const int sides = kit_detail_count(detail, clump_sides, 4, 2 * clump_sides);
@@ -687,19 +673,19 @@ void add_clump(Kit_mesh_builder& builder, Kit_random& random, const glm::vec3& c
             const float     radial_draw = sample_ring(radial_draws[r], position);
             const float     height_draw = sample_ring(height_draws[r], position);
             const bool      on_ground   = flat && (r == 0);
-            const glm::vec3 direction   = around_y(phase + (two_pi * (position + (0.5f * static_cast<float>(r))) / static_cast<float>(clump_sides)));
+            const glm::vec3 direction   = get_kit_around_y(phase + (kit_two_pi * (position + (0.5f * static_cast<float>(r))) / static_cast<float>(clump_sides)));
             const float     reach       = stations[r].radius * (1.0f + (0.13f * radial_draw));
             const float     y           = on_ground ? 0.0f : (radii.y * (stations[r].y + (0.08f * height_draw)));
             points.push_back(center + glm::vec3{radii.x * reach * direction.x, y, radii.z * reach * direction.z});
         }
     }
-    const float     top_x  = next_signed(random);
-    const float     top_z  = next_signed(random);
+    const float     top_x  = draw_kit_signed(random);
+    const float     top_z  = draw_kit_signed(random);
     const glm::vec3 top    = center + glm::vec3{0.2f * radii.x * top_x, radii.y, 0.2f * radii.z * top_z};
     const glm::vec3 bottom = center + glm::vec3{0.0f, flat ? 0.0f : (-0.8f * radii.y), 0.0f};
     // A lump of leaves: round all over, the flat base on the ground a hard edge.
     constexpr std::array<uint32_t, 1> base_ring{0u};
-    add_rounded_solid(builder, points, sides, bottom, top, two_pi * std::max(radii.x, radii.z), flat ? std::span<const uint32_t>{base_ring} : std::span<const uint32_t>{});
+    add_rounded_solid(builder, points, sides, bottom, top, kit_two_pi * std::max(radii.x, radii.z), flat ? std::span<const uint32_t>{base_ring} : std::span<const uint32_t>{});
 }
 
 // The leaf coordinate of the clump added from first about center: 0 at its attachment, the clump's surface toward the
@@ -749,7 +735,7 @@ void add_limb(
     // Round however few its sides.
     add_rounded_solid(
         builder, points, sides, centers[0] - (radii[0] * start_along), centers[last] + ((2.0f * radii[last]) * end_along),
-        two_pi * *std::max_element(radii.begin(), radii.end()), {}, station_w1
+        kit_two_pi * *std::max_element(radii.begin(), radii.end()), {}, station_w1
     );
 }
 
@@ -794,7 +780,7 @@ void add_trunk(Kit_mesh_builder& builder, Kit_random& random, const Tree_trunk& 
     constexpr std::array<Station, 5> stations{{{0.00f, 1.75f, 0.30f}, {0.07f, 1.22f, 0.12f}, {0.24f, 1.00f, 0.0f}, {0.62f, 0.80f, 0.0f}, {1.00f, 0.50f, 0.0f}}};
     std::array<float, tree_trunk_sides> roots{};
     for (float& root : roots) {
-        root = next_signed(random);
+        root = draw_kit_signed(random);
     }
     const int sides = kit_detail_count(detail, tree_trunk_sides, 4, 2 * tree_trunk_sides);
     std::vector<glm::vec3> points;
@@ -810,7 +796,7 @@ void add_trunk(Kit_mesh_builder& builder, Kit_random& random, const Tree_trunk& 
     }
     const glm::vec3 top = trunk.center(1.0f) + glm::vec3{0.0f, trunk.radius, 0.0f};
     constexpr std::array<uint32_t, 1> base_ring{0u}; // the flat base on the ground
-    add_rounded_solid(builder, points, sides, glm::vec3{0.0f}, top, two_pi * trunk.radius * stations.front().radius, base_ring);
+    add_rounded_solid(builder, points, sides, glm::vec3{0.0f}, top, kit_two_pi * trunk.radius * stations.front().radius, base_ring);
 }
 
 // A limb from the trunk at the share t of its height out to the end, with an elbow lifted above the straight line.
@@ -850,23 +836,23 @@ void add_broadleaf(Kit_mesh_builder& builder, Kit_random& random, Kit_random& wi
     Tree_trunk trunk;
     trunk.height = trunk_height + (0.5f * canopy_height);
     trunk.radius = std::max(0.07f * canopy_size, 0.02f * (trunk_height + canopy_size));
-    const float bend_angle = random.next_range(0.0f, two_pi);
+    const float bend_angle = random.next_range(0.0f, kit_two_pi);
     const float bend_draw  = random.next_range(0.0f, 0.1f);
-    trunk.bend = (bend_draw * canopy_size) * around_y(bend_angle);
+    trunk.bend = (bend_draw * canopy_size) * get_kit_around_y(bend_angle);
     builder.set_slot(tree_bark_slot);
     add_trunk(builder, random, trunk, detail);
 
     const int       branch_count  = 3 + static_cast<int>(random.next_u32() % 2u);
-    const float     first_azimuth = random.next_range(0.0f, two_pi);
+    const float     first_azimuth = random.next_range(0.0f, kit_two_pi);
     const glm::vec3 crown         = trunk.center(1.0f);
     const float     trunk_share   = trunk_height / trunk.height;
     for (int b = 0; b < branch_count; ++b) {
-        const float azimuth_draw = next_signed(random);
+        const float azimuth_draw = draw_kit_signed(random);
         const float start_draw   = random.next_range(0.72f, 1.0f);
         const float reach_draw   = random.next_range(0.25f, 0.31f);
         const float rise_draw    = random.next_range(0.30f, 0.55f);
         const float size_draw    = random.next_range(0.85f, 1.15f);
-        const glm::vec3 out = around_y(first_azimuth + (two_pi * (static_cast<float>(b) + (0.3f * azimuth_draw)) / static_cast<float>(branch_count)));
+        const glm::vec3 out = get_kit_around_y(first_azimuth + (kit_two_pi * (static_cast<float>(b) + (0.3f * azimuth_draw)) / static_cast<float>(branch_count)));
         const glm::vec3 end{crown.x + (reach_draw * canopy_size * out.x), trunk_height + (rise_draw * canopy_height), crown.z + (reach_draw * canopy_size * out.z)};
         // The limb is a level 1 branch; its clump follows the limb's tip.
         const Tree_limb       limb = make_tree_limb(trunk, trunk_share * start_draw, end, 0.5f * trunk.radius, 0.06f * canopy_size);
@@ -882,10 +868,10 @@ void add_broadleaf(Kit_mesh_builder& builder, Kit_random& random, Kit_random& wi
     builder.set_slot(tree_foliage_slot);
     add_leaf_clump(builder, random, glm::vec3{crown.x, trunk_height + (0.70f * canopy_height), crown.z}, canopy_size * glm::vec3{0.34f, 0.25f, 0.34f}, Clump_base::round, detail, crown);
     for (int k = 0; k < 2; ++k) {
-        const float azimuth    = random.next_range(0.0f, two_pi);
+        const float azimuth    = random.next_range(0.0f, kit_two_pi);
         const float reach_draw = random.next_range(0.30f, 0.38f);
         const float rise_draw  = random.next_range(0.35f, 0.80f);
-        const glm::vec3 out    = around_y(azimuth);
+        const glm::vec3 out    = get_kit_around_y(azimuth);
         const glm::vec3 center{crown.x + (reach_draw * canopy_size * out.x), trunk_height + (rise_draw * canopy_height), crown.z + (reach_draw * canopy_size * out.z)};
         add_leaf_clump(builder, random, center, canopy_size * glm::vec3{0.17f, 0.13f, 0.17f}, Clump_base::round, detail, glm::vec3{crown.x, center.y, crown.z});
     }
@@ -896,14 +882,14 @@ void add_broadleaf(Kit_mesh_builder& builder, Kit_random& random, Kit_random& wi
 void add_conifer_tier(Kit_mesh_builder& builder, Kit_random& random, Kit_random& wind_random, const glm::vec3& base, const float radius, const float height, const float detail)
 {
     constexpr int own_sides = 9;
-    const float phase = random.next_range(0.0f, two_pi);
+    const float phase = random.next_range(0.0f, kit_two_pi);
     const float droop = std::min(0.12f * height, 0.7f * base.y);
     // The draws of the default detail's points, ring by ring, whatever the detail.
     std::array<std::array<float, own_sides>, 3> radial_draws{};
     std::array<std::array<float, own_sides>, 3> droop_draws{};
     for (std::size_t r = 0; r < 3; ++r) {
         for (std::size_t i = 0; i < own_sides; ++i) {
-            radial_draws[r][i] = next_signed(random);
+            radial_draws[r][i] = draw_kit_signed(random);
             droop_draws[r][i]  = random.next_unit();
         }
     }
@@ -915,7 +901,7 @@ void add_conifer_tier(Kit_mesh_builder& builder, Kit_random& random, Kit_random&
             const float     position    = static_cast<float>(i * own_sides) / static_cast<float>(sides);
             const float     radial_draw = sample_ring(radial_draws[static_cast<std::size_t>(r)], position);
             const float     droop_draw  = sample_ring(droop_draws[static_cast<std::size_t>(r)], position);
-            const glm::vec3 direction   = around_y(phase + (two_pi * position / static_cast<float>(own_sides)));
+            const glm::vec3 direction   = get_kit_around_y(phase + (kit_two_pi * position / static_cast<float>(own_sides)));
             float reach = 0.28f * radius;
             float y     = 0.10f * height;
             if (r == 1) {
@@ -930,7 +916,7 @@ void add_conifer_tier(Kit_mesh_builder& builder, Kit_random& random, Kit_random&
     }
     constexpr std::array<uint32_t, 1> rim_ring{1u}; // the drooping rim
     const uint32_t first = add_rounded_solid(
-        builder, points, sides, base + glm::vec3{0.0f, 0.16f * height, 0.0f}, base + glm::vec3{0.0f, height, 0.0f}, two_pi * radius, rim_ring
+        builder, points, sides, base + glm::vec3{0.0f, 0.16f * height, 0.0f}, base + glm::vec3{0.0f, height, 0.0f}, kit_two_pi * radius, rim_ring
     );
     // One turn of phase around the tier: neighbouring branches move nearly together. The caps stay on the trunk.
     // Every column has the tier's longest length, so resonance and amplitude scale are one around the closed skirt.
@@ -974,9 +960,9 @@ void add_conifer(Kit_mesh_builder& builder, Kit_random& random, Kit_random& wind
     Tree_trunk trunk;
     trunk.height = trunk_height + (0.9f * canopy_height);
     trunk.radius = std::max(0.055f * canopy_size, 0.015f * (trunk_height + canopy_height));
-    const float bend_angle = random.next_range(0.0f, two_pi);
+    const float bend_angle = random.next_range(0.0f, kit_two_pi);
     const float bend_draw  = random.next_range(0.0f, 0.04f);
-    trunk.bend = (bend_draw * canopy_size) * around_y(bend_angle);
+    trunk.bend = (bend_draw * canopy_size) * get_kit_around_y(bend_angle);
     builder.set_slot(tree_bark_slot);
     add_trunk(builder, random, trunk, detail);
 
@@ -985,7 +971,7 @@ void add_conifer(Kit_mesh_builder& builder, Kit_random& random, Kit_random& wind
     const float step       = 0.8f * canopy_height / static_cast<float>(tier_count);
     for (int k = 0; k < tier_count; ++k) {
         const float share       = static_cast<float>(k) / static_cast<float>(tier_count);
-        const float radius_draw = next_signed(random);
+        const float radius_draw = draw_kit_signed(random);
         const float y           = trunk_height + (static_cast<float>(k) * step);
         const float radius      = 0.5f * canopy_size * (1.0f - (0.78f * share)) * (1.0f + (0.08f * radius_draw));
         const float height      = ((k + 1) == tier_count) ? (trunk_height + canopy_height - y) : (1.75f * step);
@@ -1002,17 +988,17 @@ void add_bare_tree(Kit_mesh_builder& builder, Kit_random& random, Kit_random& wi
     Tree_trunk trunk;
     trunk.height = trunk_height + (0.85f * canopy_size);
     trunk.radius = std::max(0.07f * canopy_size, 0.02f * (trunk_height + canopy_size));
-    const float bend_angle = random.next_range(0.0f, two_pi);
+    const float bend_angle = random.next_range(0.0f, kit_two_pi);
     const float bend_draw  = random.next_range(0.04f, 0.14f);
-    trunk.bend = (bend_draw * canopy_size) * around_y(bend_angle);
+    trunk.bend = (bend_draw * canopy_size) * get_kit_around_y(bend_angle);
     builder.set_slot(tree_bark_slot);
     add_trunk(builder, random, trunk, detail);
 
-    const float first_azimuth = random.next_range(0.0f, two_pi);
+    const float first_azimuth = random.next_range(0.0f, kit_two_pi);
     const float trunk_share   = trunk_height / trunk.height;
     for (int b = 0; b < branch_count; ++b) {
         const float share        = static_cast<float>(b) / static_cast<float>(branch_count - 1);
-        const float azimuth_draw = next_signed(random);
+        const float azimuth_draw = draw_kit_signed(random);
         const float reach_draw   = random.next_range(0.32f, 0.46f);
         const float rise_draw    = random.next_range(0.25f, 0.45f);
         const float fork_turn    = random.next_range(0.5f, 0.9f);
@@ -1021,7 +1007,7 @@ void add_bare_tree(Kit_mesh_builder& builder, Kit_random& random, Kit_random& wi
         const float azimuth      = first_azimuth + (2.4f * static_cast<float>(b)) + (0.4f * azimuth_draw);
         const float reach        = reach_draw * canopy_size * (1.0f - (0.35f * share));
         const glm::vec3 start    = trunk.center(t);
-        const glm::vec3 out      = around_y(azimuth);
+        const glm::vec3 out      = get_kit_around_y(azimuth);
         const glm::vec3 end      = start + (reach * out) + glm::vec3{0.0f, rise_draw * canopy_size, 0.0f};
         // The limb is a level 1 branch; the fork and the tuft follow it where they leave it.
         const Tree_limb       limb = make_tree_limb(trunk, t, end, 0.42f * trunk.radius, 0.05f * canopy_size);
@@ -1031,7 +1017,7 @@ void add_bare_tree(Kit_mesh_builder& builder, Kit_random& random, Kit_random& wi
         branch.set_w1(limb.w1[1]);
         // The fork leaves the limb's elbow to one side.
         const glm::vec3 elbow      = start + (0.5f * (end - start)) + glm::vec3{0.0f, 0.05f * canopy_size, 0.0f};
-        const glm::vec3 fork_out   = around_y(azimuth + (fork_side * fork_turn));
+        const glm::vec3 fork_out   = get_kit_around_y(azimuth + (fork_side * fork_turn));
         const glm::vec3 fork_end   = elbow + ((0.6f * reach) * fork_out) + glm::vec3{0.0f, 0.75f * rise_draw * canopy_size, 0.0f};
         const glm::vec3 fork_side_normal = glm::normalize(glm::vec3{fork_out.z, 0.0f, -fork_out.x});
         const std::array<glm::vec3, 3> centers{elbow, elbow + (0.5f * (fork_end - elbow)) + glm::vec3{0.0f, 0.03f * canopy_size, 0.0f}, fork_end};
@@ -1081,13 +1067,13 @@ void generate_bush(const Kit_parameter_values& values, GEO::Mesh& mesh)
     builder.set_slot(bush_foliage_slot);
     add_leaf_clump(builder, random, glm::vec3{0.0f}, size * glm::vec3{0.30f, 0.56f, 0.30f}, Clump_base::flat, detail, glm::vec3{0.0f, -1.0f, 0.0f});
     const int   ring_count    = 4 + static_cast<int>(random.next_u32() % 2u);
-    const float first_azimuth = random.next_range(0.0f, two_pi);
+    const float first_azimuth = random.next_range(0.0f, kit_two_pi);
     for (int k = 0; k < ring_count; ++k) {
-        const float azimuth_draw = next_signed(random);
+        const float azimuth_draw = draw_kit_signed(random);
         const float reach_draw   = random.next_range(0.22f, 0.30f);
         const float width_draw   = random.next_range(0.20f, 0.27f);
         const float height_draw  = random.next_range(0.26f, 0.46f);
-        const glm::vec3 out = around_y(first_azimuth + (two_pi * (static_cast<float>(k) + (0.3f * azimuth_draw)) / static_cast<float>(ring_count)));
+        const glm::vec3 out = get_kit_around_y(first_azimuth + (kit_two_pi * (static_cast<float>(k) + (0.3f * azimuth_draw)) / static_cast<float>(ring_count)));
         // A level 1 branch up the clump from its base on the ground: w1 by height, so the base stays put.
         const glm::vec3       center = (reach_draw * size) * out;
         Kit_wind_branch_scope branch{
@@ -1097,21 +1083,21 @@ void generate_bush(const Kit_parameter_values& values, GEO::Mesh& mesh)
         add_leaf_clump(builder, random, center, size * glm::vec3{width_draw, height_draw, width_draw}, Clump_base::flat, detail, center - glm::vec3{0.0f, 1.0f, 0.0f});
     }
     for (int k = 0; k < 2; ++k) {
-        const float azimuth    = random.next_range(0.0f, two_pi);
+        const float azimuth    = random.next_range(0.0f, kit_two_pi);
         const float reach_draw = random.next_range(0.10f, 0.22f);
         const float rise_draw  = random.next_range(0.36f, 0.46f);
-        const glm::vec3 out    = around_y(azimuth);
+        const glm::vec3 out    = get_kit_around_y(azimuth);
         add_leaf_clump(builder, random, glm::vec3{reach_draw * size * out.x, rise_draw * size, reach_draw * size * out.z}, size * glm::vec3{0.14f, 0.12f, 0.14f}, Clump_base::round, detail, glm::vec3{0.0f});
     }
 
     // Twigs out of the heart, past the leaves.
     builder.set_slot(bush_bark_slot);
-    const float twig_azimuth = random.next_range(0.0f, two_pi);
+    const float twig_azimuth = random.next_range(0.0f, kit_two_pi);
     for (int k = 0; k < twigs; ++k) {
-        const float azimuth_draw = next_signed(random);
+        const float azimuth_draw = draw_kit_signed(random);
         const float rise_draw    = random.next_range(0.50f, 0.72f);
         const float reach_draw   = random.next_range(0.22f, 0.42f);
-        const glm::vec3 out   = around_y(twig_azimuth + (2.4f * static_cast<float>(k)) + (0.4f * azimuth_draw));
+        const glm::vec3 out   = get_kit_around_y(twig_azimuth + (2.4f * static_cast<float>(k)) + (0.4f * azimuth_draw));
         const glm::vec3 side  = glm::vec3{out.z, 0.0f, -out.x};
         const glm::vec3 start = glm::vec3{0.0f, 0.12f * size, 0.0f};
         const glm::vec3 end   = (reach_draw * size) * out + glm::vec3{0.0f, rise_draw * size, 0.0f};
