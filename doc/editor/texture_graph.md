@@ -83,7 +83,7 @@ mapping, and that a Buffer node round-trips it unchanged.
 | `wavelet_noise`       | Generators | `wavelet_noise2.mmg`         | Full. |
 | `noise_anisotropic`   | Generators | `noise_anisotropic.mmg`      | Full. |
 | `noise_white`         | Generators | `noise_white.mmg`            | Full; MM's instance wrapper written directly (one call site). |
-| `shard_fbm`           | Generators | `shard_fbm.mmg`              | Full; `hash` renamed `shard_hash` and its dot product made `precise`, and `pow(2, ...)` corrected to `pow(2.0, ...)` for glslang. |
+| `shard_fbm`           | Generators | `shard_fbm.mmg`              | Full; `hash` renamed `shard_hash`, and `pow(2, ...)` corrected to `pow(2.0, ...)` for glslang. |
 | `gradient`            | Gradients  | `gradient.mmg`               | Full (repeat / rotate / mirror + gradient widget). |
 | `circular_gradient`   | Gradients  | `circular_gradient.mmg`      | Full. |
 | `radial_gradient`     | Gradients  | `radial_gradient.mmg`        | Full. |
@@ -2170,10 +2170,9 @@ Maker's, node by node, for one `.ptex`:
      and check 3 images match `scripts/texture_graph_reference/<stem>.json`
      within 0.05, and the 4 x 4 block averages of the check 1 and check 2
      images within 0.08, which catches a flipped image (new nodes have seed
-     0, so seeded nodes render the same every run; the hashes - the common
-     library's and `shard_fbm`'s `shard_hash` - compute their dot products
-     as `precise` multiply-adds, so a driver's fma contraction does not
-     change the hash, `doc/erhe/texgen.md` "Key Types"). The file carries
+     0, so seeded nodes render the same every run on one driver; a driver
+     that contracts the hashes' dot products differently renders seeded
+     nodes differently, `doc/erhe/texgen.md` "Key Types"). The file carries
      `"format": 3` and per node a `default`, for a node with inputs a
      `connected` entry per output, and a `sweep` entry per sweep state; a
      missing entry, an entry for a node the list does not report under the
@@ -2294,7 +2293,9 @@ erhe node except those "Scope" leaves out and these:
   `clouds_noise2_tiler_3` (`n_scale` at a non-integer value) differ from
   Metal beyond the check 5 tolerance. Their hash arguments come from a
   division, `fract` or `mod` in the node code, which KosmicKrisp rounds
-  differently from Metal before the hash; the hash itself is `precise`.
+  differently from Metal before the hash. With the hashes as Material
+  Maker's text (`doc/erhe/texgen.md`), more seeded nodes may differ between
+  drivers that contract the hash differently.
 - In "Future work": `text`, `custom`, `pixels`, `pixels_smooth`,
   `autostop` and a library group's own seed.
 

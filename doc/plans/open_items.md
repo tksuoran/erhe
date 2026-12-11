@@ -767,6 +767,12 @@ carrying 1,000 items.
 
 ## Verify scripts
 
+- `scripts/texture_graph_node_verify.py` check 5: the references in
+  `scripts/texture_graph_reference/` were recorded on Metal with `precise`
+  hashes; the hashes are now Material Maker's text (`doc/erhe/texgen.md`),
+  so seeded nodes may differ from them on other drivers. The user handles
+  the Metal and cross-driver references separately (2026-12-11); not
+  re-recorded yet.
 - `erhe::scene::Physics_node_geometry::node` and the node-keyed path of
   `parsers/physics_import.cpp` are never filled since the fastgltf 1.0
   port (its collider geometry has no node): remove them or keep them for
