@@ -2081,7 +2081,10 @@ Maker's, node by node, for one `.ptex`:
 - The script imports the file into a running editor with groups flattened,
   so every Material Maker node is a root node, and renders each recorded
   output slot with `texture_graph_export_png` into `<out>/erhe`, with a
-  `manifest.json`.
+  `manifest.json`. Its `glsl_path` writes beside each image the fragment
+  shader as compiled, preceded by its uniform values in decimal and
+  hexfloat (`<key>.<port>.glsl`); the report links it and Material
+  Maker's shader of the same name.
 - Material Maker writes the same layout with
   `material_maker --export-nodes <file.ptex> -o <dir> --size <n>` (the
   Material Maker fork): `<node path with / as __>.<port>.png` and a

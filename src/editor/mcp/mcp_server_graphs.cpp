@@ -2488,6 +2488,26 @@ auto Mcp_server::action_texture_graph_export_png(const json& args) -> std::strin
         {"width",  width},
         {"height", height}
     };
+    if (const std::string glsl_path = args.value("glsl_path", ""); !glsl_path.empty()) {
+        // The fragment as compiled, preceded by the uniform values it is rendered with (hexfloat, bit exact).
+        std::string text = "// texture_graph_export_png: uniforms\n";
+        for (const erhe::texgen::Uniform& uniform : shader_code.get_uniforms()) {
+            if (uniform.kind == erhe::texgen::Uniform_kind::vec4_array_uniform) {
+                text += fmt::format("// {} = vec4[{}]\n", uniform.name, uniform.array_value.size());
+                for (const std::array<float, 4>& v : uniform.array_value) {
+                    text += fmt::format("//   ({:a}, {:a}, {:a}, {:a}) = ({}, {}, {}, {})\n", v[0], v[1], v[2], v[3], v[0], v[1], v[2], v[3]);
+                }
+            } else {
+                const std::array<float, 4>& v = uniform.value;
+                text += fmt::format("// {} = ({:a}, {:a}, {:a}, {:a}) = ({}, {}, {}, {})\n", uniform.name, v[0], v[1], v[2], v[3], v[0], v[1], v[2], v[3]);
+            }
+        }
+        text += fragment;
+        if (!erhe::file::write_file(std::filesystem::path{glsl_path}, text)) {
+            return make_error_content("Failed to write GLSL '" + glsl_path + "'");
+        }
+        result["glsl_path"] = glsl_path;
+    }
     if (args.value("count_nonfinite", false)) {
         // The unorm target clamps NaN / Inf away, so a second render writes a mask of the float value's bits.
         erhe::texgen::Compose_options value_options = texture_graph_compose_options(dag);

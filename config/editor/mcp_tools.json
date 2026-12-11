@@ -13108,6 +13108,10 @@
           "description": "Image height in pixels, 1..4096 (required)",
           "type": "integer"
         },
+        "glsl_path": {
+          "description": "Also write the fragment shader as compiled, preceded by its uniform values (decimal and hexfloat), to this file",
+          "type": "string"
+        },
         "count_nonfinite": {
           "description": "Also render a mask of the float values before the 8-bit store and report 'nonfinite_texels', the number of texels with a NaN or infinite channel (default false)",
           "type": "boolean"

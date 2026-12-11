@@ -78,6 +78,7 @@ def export_erhe(client: McpClient, ptex: pathlib.Path, out_dir: pathlib.Path, si
                 "port": port,
                 "value_type": node["outputs"][slot]["value_type"] if slot < len(node["outputs"]) else None,
                 "file": file_name,
+                "glsl": f"{file_key(source['node'])}.{port}.glsl",
                 "seed": node["parameters"].get("seed"),
                 "parameters": node["parameters"],
                 "erhe_node": {"id": node["id"], "name": node["name"], "type": node["type"], "slot": slot},
@@ -85,7 +86,10 @@ def export_erhe(client: McpClient, ptex: pathlib.Path, out_dir: pathlib.Path, si
             try:
                 client.call(
                     "texture_graph_export_png",
-                    {"node_id": node["id"], "output_slot": slot, "path": str(out_dir / file_name), "width": size, "height": size},
+                    {
+                        "node_id": node["id"], "output_slot": slot, "path": str(out_dir / file_name), "width": size, "height": size,
+                        "glsl_path": str(out_dir / entry["glsl"]),
+                    },
                     timeout_s=120.0,
                 )
             except RuntimeError as error:
@@ -172,13 +176,17 @@ def write_report(out_dir: pathlib.Path, rows: list[dict], mm_dir: pathlib.Path, 
         )
         mm_image = mm_dir / row["file"]
         erhe_image = erhe_dir / row["file"]
+        shader_links = []
+        for label, glsl in (("Material Maker GLSL", mm_dir / row["file"].replace(".png", ".glsl")), ("erhe GLSL", erhe_dir / row["file"].replace(".png", ".glsl"))):
+            if glsl.exists():
+                shader_links.append(f"<a href='{html.escape(os.path.relpath(glsl, out_dir))}'>{label}</a>")
         lines.append(
             f"<tr class='{row['verdict'].split()[0]}'>"
             f"<td><b>{html.escape(row['node'])}</b><br>port {row['port']}<br>{html.escape(row.get('type') or '')}<br>{html.escape(row.get('erhe') or '')}</td>"
             f"<td>{html.escape(row['verdict'])}</td><td><pre>{html.escape(metric_text)}</pre></td>"
             f"<td>{'<img src=' + repr(os.path.relpath(mm_image, out_dir)) + '>' if mm_image.exists() else '-'}</td>"
             f"<td>{'<img src=' + repr(os.path.relpath(erhe_image, out_dir)) + '>' if erhe_image.exists() else '-'}</td>"
-            f"<td>{diff_cell}</td><td><pre>{html.escape(row.get('notes', ''))}</pre></td></tr>"
+            f"<td>{diff_cell}</td><td><pre>{html.escape(row.get('notes', ''))}</pre>{'<br>'.join(shader_links)}</td></tr>"
         )
     lines.append("</table></body></html>")
     report = out_dir / "report.html"
