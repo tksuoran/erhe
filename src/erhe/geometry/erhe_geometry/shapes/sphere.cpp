@@ -1,6 +1,7 @@
 #include "erhe_geometry/shapes/sphere.hpp"
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_profile/profile.hpp"
+#include "erhe_verify/verify.hpp"
 
 #include <geogram/mesh/mesh.h>
 
@@ -288,6 +289,9 @@ private:
 
 void make_sphere(GEO::Mesh& mesh, const float radius, const unsigned int slice_count, const unsigned int stack_division)
 {
+    // Fewer stacks make the band quad count (stack_division - 2) * slice_count negative.
+    ERHE_VERIFY(slice_count    >= static_cast<unsigned int>(sphere_min_slice_count));
+    ERHE_VERIFY(stack_division >= static_cast<unsigned int>(sphere_min_stack_count));
     Sphere_builder builder{
         mesh,
         static_cast<Sphere_builder::scalar>(radius),

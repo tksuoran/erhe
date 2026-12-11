@@ -27,6 +27,7 @@
 #include "create/create_cone.hpp"
 #include "create/create_torus.hpp"
 #include "create/create_uv_sphere.hpp"
+#include "erhe_geometry/shapes/sphere.hpp"
 #include "app_message_bus.hpp"
 #include "app_rendering.hpp"
 #include "editor_log.hpp"
@@ -3179,6 +3180,15 @@ auto Mcp_server::action_create_shape(const json& args) -> std::string
         parameters.radius      = args.value("radius",      parameters.radius);
         parameters.slice_count = args.value("slice_count", parameters.slice_count);
         parameters.stack_count = args.value("stack_count", parameters.stack_count);
+        if ((parameters.slice_count < erhe::geometry::shapes::sphere_min_slice_count) ||
+            (parameters.stack_count < erhe::geometry::shapes::sphere_min_stack_count)) {
+            json r = make_text_content(fmt::format(
+                "create_shape (uv_sphere): needs slice_count >= {} and stack_count >= {}",
+                erhe::geometry::shapes::sphere_min_slice_count, erhe::geometry::shapes::sphere_min_stack_count
+            ));
+            r["isError"] = true;
+            return r.dump();
+        }
         if (args.contains("uv_scale")) {
             const json& uv_scale = args["uv_scale"];
             if (!uv_scale.is_array() || (uv_scale.size() != 2) || !uv_scale[0].is_number() || !uv_scale[1].is_number()) {

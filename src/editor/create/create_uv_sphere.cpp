@@ -25,19 +25,31 @@ void Create_uv_sphere::render_preview(const Create_preview_settings& preview_set
     }
 
     erhe::renderer::Primitive_renderer line_renderer = get_line_renderer(preview_settings);
-    line_renderer.add_sphere(
-        preview_settings.transform,
-        preview_settings.major_color,
-        preview_settings.minor_color,
-        preview_settings.major_thickness,
-        preview_settings.minor_thickness,
-        glm::vec3{0.0f, 0.0f,0.0f},
-        m_parameters.radius,
-        &camera_node->world_from_node_transform(),
-        preview_settings.ideal_shape // TODO Current preview only works for ideal shape
-            ? std::max(80, m_parameters.slice_count)
-            : m_parameters.slice_count
-    );
+    if (preview_settings.ideal_shape) {
+        line_renderer.add_sphere(
+            preview_settings.transform,
+            preview_settings.major_color,
+            preview_settings.minor_color,
+            preview_settings.major_thickness,
+            preview_settings.minor_thickness,
+            glm::vec3{0.0f, 0.0f, 0.0f},
+            m_parameters.radius,
+            &camera_node->world_from_node_transform(),
+            std::max(80, m_parameters.slice_count)
+        );
+    } else {
+        line_renderer.add_uv_sphere(
+            preview_settings.transform,
+            preview_settings.major_color,
+            preview_settings.minor_color,
+            preview_settings.major_thickness,
+            preview_settings.minor_thickness,
+            m_parameters.radius,
+            glm::vec3{camera_node->position_in_world()},
+            m_parameters.slice_count,
+            m_parameters.stack_count
+        );
+    }
 }
 
 void Create_uv_sphere::imgui()
@@ -45,8 +57,8 @@ void Create_uv_sphere::imgui()
     ImGui::Text("Sphere Parameters");
 
     ImGui::SliderFloat("Radius", &m_parameters.radius,      0.0f, 4.0f);
-    ImGui::SliderInt  ("Slices", &m_parameters.slice_count, 1, 100);
-    ImGui::SliderInt  ("Stacks", &m_parameters.stack_count, 1, 100);
+    ImGui::SliderInt  ("Slices", &m_parameters.slice_count, erhe::geometry::shapes::sphere_min_slice_count, 100);
+    ImGui::SliderInt  ("Stacks", &m_parameters.stack_count, erhe::geometry::shapes::sphere_min_stack_count, 100);
     ImGui::DragFloat2 ("UV Scale", &m_parameters.texcoord_scale.x, 0.05f, 0.0f, 64.0f);
 }
 
@@ -61,8 +73,8 @@ auto Create_uv_sphere::create_brush(Brush_data& brush_create_info, const Uv_sphe
     erhe::geometry::shapes::make_sphere(
         geometry->get_mesh(),
         parameters.radius,
-        std::max(1, parameters.slice_count), // slice count
-        std::max(1, parameters.stack_count)  // stack count
+        static_cast<unsigned int>(std::max(erhe::geometry::shapes::sphere_min_slice_count, parameters.slice_count)),
+        static_cast<unsigned int>(std::max(erhe::geometry::shapes::sphere_min_stack_count, parameters.stack_count))
     );
     if (parameters.texcoord_scale != glm::vec2{1.0f, 1.0f}) {
         erhe::geometry::Mesh_attributes attributes{geometry->get_mesh()};

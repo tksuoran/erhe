@@ -4601,7 +4601,7 @@
           "type": "array"
         },
         "slice_count": {
-          "description": "uv_sphere / cone / capsule: slice count",
+          "description": "uv_sphere / cone / capsule: slice count (uv_sphere: >= 3)",
           "type": "integer"
         },
         "spine": {
@@ -4621,7 +4621,7 @@
           "type": "integer"
         },
         "stack_count": {
-          "description": "uv_sphere / cone: stack count; capsule: hemisphere stack count",
+          "description": "uv_sphere / cone: stack count (uv_sphere: >= 2); capsule: hemisphere stack count",
           "type": "integer"
         },
         "start_cap": {

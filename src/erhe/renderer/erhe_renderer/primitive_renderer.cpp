@@ -406,6 +406,66 @@ void Primitive_renderer::add_bone(
     add_lines(transform, color, {{ start, end }} );
 }
 
+void Primitive_renderer::add_uv_sphere(
+    const erhe::scene::Transform& world_from_node,
+    const glm::vec4&              major_color,
+    const glm::vec4&              minor_color,
+    const float                   major_thickness,
+    const float                   minor_thickness,
+    const float                   radius,
+    const glm::vec3&              camera_position_in_world,
+    const int                     slice_count,
+    const int                     stack_count
+)
+{
+    if ((slice_count < 3) || (stack_count < 2)) {
+        return;
+    }
+    const glm::mat4 m                       = world_from_node.get_matrix();
+    const glm::vec3 camera_position_in_node = glm::vec3{world_from_node.get_inverse_matrix() * glm::vec4{camera_position_in_world, 1.0f}};
+
+    const bool         draw_minor          = (m_minor_lines == Minor_lines::draw);
+    Primitive_renderer minor_line_renderer = make_minor_line_renderer();
+
+    // The vertex positions of make_sphere(); stack 0 and stack_count are the poles.
+    const auto point = [&](const int slice, const int stack) -> glm::vec3 {
+        const float phi   = glm::two_pi<float>() * static_cast<float>(slice) / static_cast<float>(slice_count);
+        const float theta = (glm::pi<float>() * static_cast<float>(stack) / static_cast<float>(stack_count)) - glm::half_pi<float>();
+        return radius * glm::vec3{std::cos(theta) * std::cos(phi), std::sin(theta), std::cos(theta) * std::sin(phi)};
+    };
+    // A facet of the convex polyhedron is planar and symmetric about its
+    // centroid direction, which is therefore its normal.
+    const auto facet_faces_camera = [&](const int slice, const int stack) -> bool {
+        const glm::vec3 centroid =
+            0.25f * (point(slice, stack) + point(slice + 1, stack) + point(slice, stack + 1) + point(slice + 1, stack + 1));
+        return glm::dot(centroid, camera_position_in_node - centroid) > 0.0f;
+    };
+    const auto add_edge = [&](const bool edge_visible, const glm::vec3& p0, const glm::vec3& p1) {
+        if (edge_visible) {
+            set_thickness(major_thickness);
+            add_lines(m, major_color, { { p0, p1 } });
+        } else if (draw_minor) {
+            minor_line_renderer.set_thickness(minor_thickness);
+            minor_line_renderer.add_lines(m, minor_color, { { p0, p1 } });
+        }
+    };
+
+    for (int slice = 0; slice < slice_count; ++slice) {
+        for (int stack = 0; stack < stack_count; ++stack) {
+            // Meridian edge between facets (slice - 1, stack) and (slice, stack).
+            const bool meridian_visible =
+                facet_faces_camera(slice, stack) ||
+                facet_faces_camera((slice + slice_count - 1) % slice_count, stack);
+            add_edge(meridian_visible, point(slice, stack), point(slice, stack + 1));
+            if (stack > 0) {
+                // Parallel edge between facets (slice, stack - 1) and (slice, stack).
+                const bool parallel_visible = facet_faces_camera(slice, stack) || facet_faces_camera(slice, stack - 1);
+                add_edge(parallel_visible, point(slice, stack), point(slice + 1, stack));
+            }
+        }
+    }
+}
+
 void Primitive_renderer::add_sphere(
     const erhe::scene::Transform&       world_from_local,
     const glm::vec4&                    major_color,

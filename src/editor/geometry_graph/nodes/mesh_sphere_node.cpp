@@ -52,7 +52,7 @@ const Property<int> Mesh_sphere_node::stacks_property = Property<int>::register_
     Property_metadata{
         .default_value = 16,
         .flags         = erhe::property::Property_flags::none,
-        .ui            = Property_ui{.min = 1.0f, .max = 128.0f, .group = "Parameters", .label = "Stacks"}
+        .ui            = Property_ui{.min = 2.0f, .max = 128.0f, .group = "Parameters", .label = "Stacks"}
     },
     mark_node_dirty
 );
@@ -92,8 +92,8 @@ void Mesh_sphere_node::evaluate(Geometry_graph&)
 {
     pull_inputs();
     const float radius         = get_input(0).get_float(m_radius);
-    const int   slice_count    = std::max(3, get_input(1).get_int(m_slice_count));
-    const int   stack_division = std::max(1, get_input(2).get_int(m_stack_division));
+    const int   slice_count    = std::max(erhe::geometry::shapes::sphere_min_slice_count, get_input(1).get_int(m_slice_count));
+    const int   stack_division = std::max(erhe::geometry::shapes::sphere_min_stack_count, get_input(2).get_int(m_stack_division));
     const float uv_scale_u     = get_input(3).get_float(m_uv_scale_u);
     const float uv_scale_v     = get_input(4).get_float(m_uv_scale_v);
 
@@ -117,9 +117,9 @@ void Mesh_sphere_node::imgui()
     graph_parameter_row("Radius");
     if (ImGui::DragFloat("##radius", &m_radius, 0.01f, 0.01f, 100.0f)) { mark_dirty(); }
     graph_parameter_row("Slices");
-    if (ImGui::DragInt("##slices", &m_slice_count, 0.1f, 3, 128)) { mark_dirty(); }
+    if (ImGui::DragInt("##slices", &m_slice_count, 0.1f, erhe::geometry::shapes::sphere_min_slice_count, 128)) { mark_dirty(); }
     graph_parameter_row("Stacks");
-    if (ImGui::DragInt("##stacks", &m_stack_division, 0.1f, 1, 128)) { mark_dirty(); }
+    if (ImGui::DragInt("##stacks", &m_stack_division, 0.1f, erhe::geometry::shapes::sphere_min_stack_count, 128)) { mark_dirty(); }
     graph_parameter_row("UV Scale U");
     if (ImGui::DragFloat("##uv_scale_u", &m_uv_scale_u, 0.05f, 0.0f, 64.0f)) { mark_dirty(); }
     graph_parameter_row("UV Scale V");

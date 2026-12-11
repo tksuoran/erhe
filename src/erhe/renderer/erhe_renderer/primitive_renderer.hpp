@@ -174,6 +174,22 @@ public:
     // style and the silhouette is omitted. Sphere_lines::silhouette draws only
     // the silhouette circle (nothing without a camera or from inside the sphere).
     enum class Sphere_lines : unsigned int { all, silhouette };
+
+    // The edges of erhe::geometry::shapes::make_sphere()'s polyhedron
+    // (slice_count meridians, stack_count bands, centered on the node origin):
+    // an edge with a camera-facing facet in major style, the rest minor style.
+    void add_uv_sphere(
+        const erhe::scene::Transform& world_from_node,
+        const glm::vec4&              major_color,
+        const glm::vec4&              minor_color,
+        float                         major_thickness,
+        float                         minor_thickness,
+        float                         radius,
+        const glm::vec3&              camera_position_in_world,
+        int                           slice_count,
+        int                           stack_count
+    );
+
     void add_sphere(
         const erhe::scene::Transform& transform,
         const glm::vec4&              major_color,

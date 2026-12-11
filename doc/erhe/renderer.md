@@ -7,7 +7,7 @@ GPU rendering utilities for debug visualization and text overlay in 3D viewports
 
 ## Key Types
 - `Debug_renderer` -- Central coordinator for debug line/shape rendering. Manages a stack of views, dispatches compute shaders to expand lines into triangles, and renders the results.
-- `Primitive_renderer` -- Immediate-mode draw API obtained from `Debug_renderer::get()`. Provides `add_lines()`, `add_cube()`, `add_sphere()`, `add_cone()`, `add_capsule()`, `add_torus()`, `add_bone()` etc.
+- `Primitive_renderer` -- Immediate-mode draw API obtained from `Debug_renderer::get()`. Provides `add_lines()`, `add_cube()`, `add_sphere()`, `add_uv_sphere()` (the faceted edges of `erhe::geometry::shapes::make_sphere()`), `add_cone()`, `add_capsule()`, `add_torus()`, `add_bone()` etc.
 - `Debug_renderer_bucket` -- Groups draw calls by pipeline config (primitive type, stencil, visibility). Internally manages GPU ring buffers.
 - `Debug_renderer_config` -- Selects primitive type, stencil reference, visible/hidden draw flags, and x-ray mode (hidden pass blends at full strength instead of the dim constant factor) for a bucket.
 - `Text_renderer` -- Renders 2D text at 3D positions using a font atlas texture. Uses `erhe::ui::Font` for glyph layout.
@@ -77,7 +77,7 @@ GPU rendering utilities for debug visualization and text overlay in 3D viewports
 - Buckets use `etl::vector` (fixed capacity) so that element addresses remain stable.
 - `Primitive_renderer` is move-only; obtain one per frame per config.
 - `Primitive_renderer::set_minor_lines(Minor_lines::skip)` makes the shape
-  helpers (`add_sphere`, `add_cone`, `add_capsule`, `add_torus`) emit only
+  helpers (`add_sphere`, `add_uv_sphere`, `add_cone`, `add_capsule`, `add_torus`) emit only
   their self-visible, major-style lines and skip the minor-style parts behind
   the shape's own silhouette (default `draw`).
 - `Primitive_renderer::set_minor_line_renderer(other)` routes those

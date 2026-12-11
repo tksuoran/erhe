@@ -79,8 +79,8 @@ void Material_preview::make_preview_scene(erhe::scene_renderer::Mesh_memory& mes
     erhe::geometry::shapes::make_sphere(
         sphere_mesh,
         m_radius,
-        std::max(1, m_slice_count),
-        std::max(1, m_stack_count)
+        static_cast<unsigned int>(std::max(erhe::geometry::shapes::sphere_min_slice_count, m_slice_count)),
+        static_cast<unsigned int>(std::max(erhe::geometry::shapes::sphere_min_stack_count, m_stack_count))
     );
     // The preview mesh skips Geometry::process(), so seed the per-facet
     // circular-brushed-metal texture coordinates (texcoord set 1) here;

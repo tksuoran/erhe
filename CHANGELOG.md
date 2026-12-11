@@ -9,6 +9,8 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::renderer`: `Primitive_renderer::add_uv_sphere()` draws the edges of `erhe::geometry::shapes::make_sphere()`'s polyhedron, an edge with a camera-facing facet in major style (`doc/erhe/renderer.md`).
+- `erhe::geometry`: `shapes::sphere_min_slice_count` (3) and `shapes::sphere_min_stack_count` (2), the fewest slices and stacks `shapes::make_sphere()` accepts.
 - `erhe::geometry`: `scale_mesh_texture_coordinates()` multiplies one texture coordinate set (vertex and corner values) by a `glm::vec2` (`doc/erhe/geometry.md` "Shape texture coordinates").
 - `erhe::texgen`: `Compose_node`'s sampler-source constructor takes the stored type (`rgba` or `grayscale`, read from `.r`) and `get_sampler_stored_type()` (`doc/erhe/texgen.md`).
 - `erhe::imgui`: `Texel_channels` and `Draw_texture_parameters::texel_channels`; `red` draws a one-channel texture as grey. `Erhe_ImTextureID::texel_channels` carries it (`doc/editor/texture_graph.md` "Buffer node").
@@ -650,6 +652,7 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Fixed
 
+- `erhe::geometry`: `shapes::make_sphere()` verifies its slice and stack minimums; one stack made a negative band quad count that wrapped to billions of quads and exhausted memory.
 - `erhe::geometry`: `shapes::make_sphere()` texture coordinates put an image upright and unmirrored seen from outside (`v = 0` at the north pole, `u` growing eastward); they showed it rotated 180 degrees. Its tangent frame follows the new texcoords as `compute_mesh_tangents()` makes it (`doc/erhe/geometry.md` "Shape texture coordinates").
 - `erhe::property`: an expression reading another property of its own object reports no cycle when its own write reaches
   `Dependency_object::invalidate_dependents()`, and an expression whose references are unresolved reports the unresolved
