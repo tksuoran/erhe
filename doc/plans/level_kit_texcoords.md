@@ -9,8 +9,9 @@ shape. This plan extends `doc/editor/level_kit_shapes.md` "Shared
 construction" and `doc/editor/level_tools.md` "Kit brushes", and follows the
 conventions of `doc/erhe/geometry.md` "Shape texture coordinates".
 
-No unit is built. The open decisions Q1 - Q7 ("For the user to rule on")
-are answered before unit B1 starts; units A1 - A4 do not depend on them.
+Unit A1 is being built. The open decisions Q1 - Q6 ("For the user to rule
+on") are answered before unit P3 starts; P1, P2 and A1 - A4 do not depend
+on them. The order is A1, P, A2 - A4, R1, B, C, D.
 
 ## Rulings
 
@@ -28,6 +29,12 @@ are answered before unit B1 starts; units A1 - A4 do not depend on them.
   A flat-face projection is never the default: it is a helper a generator
   calls by choice for a face group (T4), and a facet that nobody gives
   coordinates has none, which check K1 reports.
+- U4 (user, 2026-12-11) Before coordinates are authored face by face, a
+  pre-step looks for reusable shared building blocks among the hand-built
+  faces and moves the generators onto them (units P). Kit shapes may change
+  through it: no content that matters is built from kit shapes, and no
+  older kit shape, former build or former shape id is kept for backward
+  compatibility.
 
 ## Source facts
 
@@ -224,7 +231,10 @@ specific to the plan.
 - H3 Per-unit gate, run by the coder: `editor_level_tests
   --gtest_filter=Kit_texcoords.*:<the suites of the unit's files>`; the
   survey lines of the unit's shapes show no failure; the vertex, facet and
-  triangle counts of the unit's rows are unchanged.
+  triangle counts of the unit's rows are unchanged in A, B and C units. A P
+  unit may change them (U4): it updates the rows, keeps every shape within
+  its kit's triangle ceiling and passing `check_kit_mesh()`, and lists the
+  changed shapes with a before / after contact sheet.
 - H4 Per-unit renders, by the coder: `python3 scripts/level_shape_render.py
   --editor build/Ninja_Vulkan_Debug_clang/bin/editor --only <ids>
   --uv-check --tag uv`, then the contact sheet. The coder reads the single
@@ -286,6 +296,39 @@ Each unit is one commit. "Files" lists what it changes besides its tests.
 - R1 Review of A1 - A4: the interface before the generators use it, the
   check thresholds, the tangent order.
 
+### P Shared building blocks
+
+U4. A P unit changes geometry only; the blocks it adds state their
+parametric coordinates (M1) from the start, by T5 - T8 and the rulings on
+Q1 - Q4.
+
+- P0 (`sonnet`) Removal (U4): the former builds (`<id>_old`,
+  `test/kit_shape_rows_former_builds.cpp`) and the former shape id
+  mapping (`doc/editor/level_tools.md` "Former shape ids", `former_ids`),
+  with every reference in sources, tests, scripts and documents;
+  `doc/plans/level_kit_shared_points.md` drops what this settles.
+- P1 (`sonnet` scouts, read only, run side by side since none builds)
+  Each scout takes a group of the S1 files and writes
+  `logs/kit_block_survey/<group>.md`: every recurring hand-built pattern
+  (strip between two polylines, extruded or swept section, lathe, fan to an
+  apex, band of quads, row of planks or slats, frame around an opening,
+  the S2 helpers), its call sites and face counts, how far the copies
+  differ, and the faces that fit no pattern.
+- P2 (Fable, medium effort) From the P1 reports, the block catalogue as a
+  section "Building blocks" of this plan: each block's signature, its
+  parametric directions, the call sites it replaces, the shapes that change
+  and how; the faces left hand-built after it, with their count. The S2
+  `add_lathe()` copies become one block here. The orchestrator gives the
+  catalogue to the user before P3.
+- P3 (`opus`) The catalogue's blocks in a new `kit_blocks.hpp` /
+  `kit_blocks.cpp` (or the builder where a block belongs there), with unit
+  tests, and the first file group moved onto them; sets the pattern of the
+  moves.
+- P4 - Pn (`sonnet`) The remaining file groups moved onto the blocks, a
+  group of the C units' size per unit.
+- R0 Review of P1 - Pn: the catalogue against the code it replaced, the
+  changed shapes' contact sheets.
+
 ### B Helpers
 
 - B1 (`opus`) The builder's own helpers by M7, each with its natural
@@ -293,13 +336,9 @@ Each unit is one commit. "Files" lists what it changes besides its tests.
   `add_beam()` (T5), `add_prism()`, `add_ring_solid()`,
   `add_ring_solid_paired_caps()`, `add_x_prism()`, `add_band()` (T6, T7).
   Files: `kit_mesh_builder.cpp`.
-- B2 (`sonnet`) The seven copies of `add_lathe()` with `Lathe` and
-  `Placement` (S2) become one in a new `kit_lathe.hpp` / `kit_lathe.cpp`.
-  The gate is the unchanged counts and bounds of every row of the seven
-  files. A copy whose body differs stays in its file and is named in the
-  report.
-- B3 (`sonnet`) The shared lathe, `add_tube` and `add_ring` map by T6 and
-  T7, after the pattern of B1.
+- B2 is folded into P2 - P3 (the `add_lathe()` copies become one block).
+- B3 (`sonnet`) Any S2 helper the catalogue keeps outside the blocks maps
+  by T6 and T7, after the pattern of B1.
 - B4 (`sonnet`) `kit_leaf.cpp` (`add_leaf()` by T8, `add_kit_sweep()` by
   T5), and the layout child meshes of `stairs_mesh.cpp` and
   `floor_polygon.cpp` by T4, which write texture coordinate 0 themselves
@@ -310,10 +349,11 @@ it: a file without failing shapes needs only its enforcement lines.
 
 ### C Generators
 
-Each C unit takes the failing shapes of its files from the survey, gives
-turned parts a frame (M2), turns the file-local strip helpers of S2 to
-surface state (M3), states explicit corners where neither fits (M4), and
-adds the files' shapes to the enforcement list.
+Each C unit takes the failing shapes of its files from the survey (after
+P, the faces the catalogue left hand-built), gives them parametric
+coordinates per vertex (M1) or explicit corners (M4), projects a face group
+by T4 where the shape calls for it (M2), and adds the files' shapes to the
+enforcement list.
 
 - C1 (`opus`) `kit_shapes_basic.cpp`, `kit_shapes_classical.cpp`,
   `kit_shapes_japanese.cpp`, `kit_shapes_roof.cpp`. Sets the patterns for
@@ -339,9 +379,6 @@ adds the files' shapes to the enforcement list.
   the plant shapes left by C6 and C7: T6 on wood, T8 on leaves, inside the
   wind branch scopes.
 
-The former builds (`<id>_old`, `test/kit_shape_rows_former_builds.cpp`)
-take what the helpers give them and stay outside the enforcement list
-(Q7).
 
 ### D Completion
 
@@ -384,5 +421,3 @@ take what the helpers give them and stay outside the enforcement list
   projection from its front, each within the extreme stretch bound of K4
   and with its stretch in the unit's report. The other choice is a box
   projection for these shapes alone.
-- Q7 Former builds. Recommended: no authored work and no enforcement, as
-  they wait for removal (`doc/plans/level_kit_shared_points.md`).
