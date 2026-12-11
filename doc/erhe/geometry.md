@@ -60,8 +60,13 @@ mapped on a shape reads upright and unmirrored from outside.
 clockwise about +Y; `u = 0` at +X) and `v = 0` at the north pole (+Y), `v = 1`
 at the south pole, as Godot's `SphereMesh` that Material Maker previews on.
 Its tangent frame is the one `compute_mesh_tangents()` makes from these
-texcoords: the tangent along `+u` (east), the bitangent along `+v` (south),
-the tangent `w` the sign of `dot(cross(N, T), B)`.
+texcoords: the tangent along `+u` (east), the bitangent along `-v` (north,
+the image's top), the tangent `w` the sign of `dot(cross(N, T), B)`, so
+`w = +1` on an unmirrored map. This is glTF's convention (and Godot's, which
+Material Maker's normal maps target): the shader's `B = cross(N, T) * w`
+carries a normal map's green channel toward the image's top.
+`compute_mesh_tangents()` feeds MikkTSpace `(u, -v)` for it, matching the
+tangents the glTF importer generates.
 `shapes::make_capsule()` (axis +Y) maps the same way, `v` following the
 profile's arc length from the top pole. `shapes::make_conical_frustum()`,
 `make_cone()` and `make_cylinder()` build along +X; turned onto +Y by a +90

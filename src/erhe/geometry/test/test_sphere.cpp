@@ -44,7 +44,7 @@ TEST(Sphere, texcoords_upright_and_eastward)
         const float expected_u = 1.0f - (phi / (2.0f * pi));
         EXPECT_NEAR(wrapped_distance(uv.x - std::floor(uv.x), expected_u - std::floor(expected_u)), 0.0f, 1.0e-5f) << "vertex " << vertex;
 
-        // The tangent frame follows the texcoords: T = dP/du (east), B = dP/dv (south).
+        // The tangent frame follows the texcoords: T along +u (east), B along -v (north, the image's top).
         const GEO::vec3f N    = attributes.vertex_normal.get(vertex);
         const GEO::vec4f T4   = attributes.vertex_tangent.get(vertex);
         const GEO::vec3f T    {T4.x, T4.y, T4.z};
@@ -52,7 +52,7 @@ TEST(Sphere, texcoords_upright_and_eastward)
         const GEO::vec3f east = GEO::normalize(GEO::cross(GEO::vec3f{0.0f, 1.0f, 0.0f}, N));
         EXPECT_GT(GEO::dot(T, east), 0.999f) << "vertex " << vertex;
         const GEO::vec3f north = GEO::cross(N, east);
-        EXPECT_LT(GEO::dot(B, north), -0.999f) << "vertex " << vertex;
+        EXPECT_GT(GEO::dot(B, north), 0.999f) << "vertex " << vertex;
         const float handedness = (GEO::dot(GEO::cross(N, T), B) < 0.0f) ? -1.0f : 1.0f;
         EXPECT_EQ(T4.w, handedness) << "vertex " << vertex;
         ++checked;

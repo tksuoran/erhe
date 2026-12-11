@@ -320,15 +320,15 @@ private:
             top_radius * cos_phi
         };
 
-        // T = dP/du and B = dP/dv directions, as compute_mesh_tangents() makes
-        // them: u runs against phi and v from the top (max_x) down the generatrix.
-        const GEO::vec3f B = GEO::normalize(bottom - top);
+        // T along +u and B along -v (up the generatrix to max_x, the image's
+        // top), as compute_mesh_tangents() makes them; u runs against phi.
+        const GEO::vec3f B = GEO::normalize(top - bottom);
         const GEO::vec3f T{
             0.0f,
             -cos_phi,
             sin_phi
         };
-        const GEO::vec3f N = GEO::normalize(GEO::cross(B, T));
+        const GEO::vec3f N = GEO::normalize(GEO::cross(T, B));
 
         const GEO::vec3f t_xyz = GEO::normalize(T - N * GEO::dot(N, T));
         const float      t_w   = (GEO::dot(GEO::cross(N, T), B) < 0.0f) ? -1.0f : 1.0f;

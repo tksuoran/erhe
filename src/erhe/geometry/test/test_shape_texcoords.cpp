@@ -154,7 +154,7 @@ TEST(Shape_texcoords, cone_frame_points_outward)
         const GEO::vec3f b = attributes.vertex_bitangent.get(vertex);
         EXPECT_GT(GEO::dot(n, GEO::vec3f{0.0f, p.y, p.z}), 0.0f) << "vertex " << vertex;
         EXPECT_EQ(t.w, (GEO::dot(GEO::cross(n, GEO::vec3f{t.x, t.y, t.z}), b) < 0.0f) ? -1.0f : 1.0f) << "vertex " << vertex;
-        EXPECT_LT(b.x, 0.0f) << "vertex " << vertex; // v runs from max_x down to min_x
+        EXPECT_GT(b.x, 0.0f) << "vertex " << vertex; // B points to max_x, the image's top
         ++checked;
     }
     EXPECT_GT(checked, 0);
@@ -177,6 +177,32 @@ TEST(Shape_texcoords, reflection_keeps_tangent_handedness)
         const GEO::vec3f b = attributes.vertex_bitangent.get(vertex);
         EXPECT_GT(GEO::dot(GEO::cross(n, GEO::vec3f{t.x, t.y, t.z}) * t.w, b), 0.99f) << "vertex " << vertex;
         ++checked;
+    }
+    EXPECT_GT(checked, 0);
+}
+
+// compute_mesh_tangents() and the shapes' own frames follow one convention:
+// B = cross(N, T) * w points at the image's top, w = +1 on an unmirrored map.
+TEST(Shape_texcoords, generated_tangents_match_shape_frames)
+{
+    GEO::Mesh mesh{3, true};
+    erhe::geometry::shapes::make_sphere(mesh, 1.0f, 16, 8);
+    erhe::geometry::Mesh_attributes attributes{mesh};
+    erhe::geometry::compute_mesh_tangents(mesh, {.orthonormalize = true, .make_facets_flat = false, .texcoord_usage_index = 0});
+    int checked = 0;
+    for (GEO::index_t facet : mesh.facets) {
+        for (GEO::index_t corner : mesh.facets.corners(facet)) {
+            const GEO::index_t vertex = mesh.facet_corners.vertex(corner);
+            if (!attributes.corner_tangent.has(corner) || !attributes.vertex_tangent.has(vertex)) {
+                continue;
+            }
+            const GEO::vec4f generated = attributes.corner_tangent.get(corner);
+            const GEO::vec4f analytic  = attributes.vertex_tangent.get(vertex);
+            EXPECT_EQ(generated.w, 1.0f) << "corner " << corner;
+            EXPECT_EQ(analytic.w,  1.0f) << "vertex " << vertex;
+            EXPECT_GT(GEO::dot(GEO::vec3f{generated.x, generated.y, generated.z}, GEO::vec3f{analytic.x, analytic.y, analytic.z}), 0.8f) << "corner " << corner;
+            ++checked;
+        }
     }
     EXPECT_GT(checked, 0);
 }

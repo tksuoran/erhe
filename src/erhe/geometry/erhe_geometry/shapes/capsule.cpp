@@ -278,14 +278,15 @@ private:
         const auto N_y = static_cast<float>(sin_theta);
         const auto N_z = static_cast<float>(cos_theta * sin_phi);
 
-        // T = dP/du and B = dP/dv directions, as compute_mesh_tangents() makes them;
-        // the profile is tangent to the cap spheres, so B is one formula everywhere.
+        // T along +u (east), B along -v (up the profile, the image's top), as
+        // compute_mesh_tangents() makes them; the profile is tangent to the cap
+        // spheres, so B is one formula everywhere.
         const GEO::vec3f N{N_x, N_y, N_z};
         const GEO::vec3f T{static_cast<float>(sin_phi), 0.0f, static_cast<float>(-cos_phi)};
         const GEO::vec3f B{
-            static_cast<float>(sin_theta * cos_phi),
-            static_cast<float>(-cos_theta),
-            static_cast<float>(sin_theta * sin_phi)
+            static_cast<float>(-sin_theta * cos_phi),
+            static_cast<float>(cos_theta),
+            static_cast<float>(-sin_theta * sin_phi)
         };
         const float handedness = (GEO::dot(GEO::cross(N, T), B) < 0.0f) ? -1.0f : 1.0f;
 

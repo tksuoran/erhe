@@ -304,9 +304,11 @@ auto compute_mesh_tangents(
         )
         {
             const Mesh_context* context = static_cast<Mesh_context*>(pContext->m_pUserData);
+            // MikkTSpace's bitangent follows +t; with t = -v it points at the
+            // image's top (row 0 at v = 0), glTF's convention for B = cross(N, T) * w.
             const GEO::vec2f uv = context->get_texcoord(iFace, iVert);
             fvTexcOut[0] = uv[0];
-            fvTexcOut[1] = uv[1];
+            fvTexcOut[1] = -uv[1];
         },
 
         .m_setTSpaceBasic = nullptr,
