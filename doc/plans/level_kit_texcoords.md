@@ -755,6 +755,16 @@ Each unit is one commit. "Files" lists what it changes besides its tests.
     that the piece's brush after `set_parameters()` and a layout commit is
     the final one; glTF imports without UVs and the fallback tangent log;
     `add_mesh()` source tiles as metres only while the tile is 1 m.
+
+### P Shared building blocks
+
+U4. A P unit moves generators onto the blocks of "Building blocks"; the
+blocks it adds state their parametric coordinates (M1) from the start, by
+T5 - T8 and the rulings on Q1 - Q5, Q7 and Q8. A move deletes the
+file-local helper it replaces and keeps the shape's faces except where
+the catalogue names a change; a site the catalogue lists that does not
+fit its block as stated stays as it is and is reported.
+
 - P0 (`sonnet`, done) The former builds and the former shape id mapping
   are removed (104 shapes). `scripts/level_tools_verify.py` (its shape
   counts and `--only-door-arch-runs`) is first run at D2.
