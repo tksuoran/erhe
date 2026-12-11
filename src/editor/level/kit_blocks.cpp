@@ -517,4 +517,117 @@ auto make_kit_ring_profile(const float inner_radius, const float outer_radius, c
     return std::array<Kit_lathe_ring, 4>{{{outer_radius, y0}, {outer_radius, y1}, {inner_radius, y1}, {inner_radius, y0}}};
 }
 
+auto add_extrusion(Kit_mesh_builder& builder, const Kit_extrusion& extrusion) -> uint32_t
+{
+    const std::size_t n        = extrusion.outline.size();
+    const bool        is_apex  = extrusion.apex.has_value();
+    ERHE_VERIFY(n >= 3);
+    ERHE_VERIFY(extrusion.back.empty() || ((extrusion.back.size() == n) && !is_apex));
+
+    // The outline's own length around, and each point's share of it from the first point.
+    std::vector<float> point_s(n, 0.0f);
+    float              length = 0.0f;
+    for (std::size_t i = 0; i < n; ++i) {
+        point_s[i] = length;
+        length += glm::length(extrusion.outline[(i + 1) % n] - extrusion.outline[i]);
+    }
+    for (float& s : point_s) {
+        s /= std::max(length, 1.0e-6f);
+    }
+
+    std::vector<glm::vec3> points;
+    points.reserve(2 * n);
+    if (!is_apex) {
+        for (std::size_t i = 0; i < n; ++i) {
+            points.push_back(extrusion.back.empty() ? (extrusion.outline[i] + extrusion.depth) : extrusion.back[i]);
+        }
+    }
+    points.insert(points.end(), extrusion.outline.begin(), extrusion.outline.end());
+
+    const Kit_loft loft{
+        .points        = points,
+        .point_count   = static_cast<int>(n),
+        .first_end     = is_apex ? Kit_loft_end::fan : Kit_loft_end::polygon,
+        .last_end      = Kit_loft_end::polygon,
+        .first_point   = extrusion.apex.value_or(glm::vec3{0.0f}),
+        .cap_pieces    = extrusion.cap_pieces,
+        .end_slots     = extrusion.end_slots,
+        .map           = (extrusion.map == Kit_extrusion_map::along) ? Kit_loft_map::along : Kit_loft_map::around,
+        .around_length = length,
+        .point_s       = point_s,
+        .seam_point    = 0,
+        .flat_frame    = extrusion.flat_frame
+    };
+    return add_loft(builder, loft);
+}
+
+auto add_sweep(Kit_mesh_builder& builder, const Kit_sweep& sweep) -> uint32_t
+{
+    const std::size_t station_count = sweep.stations.size();
+    const std::size_t n             = sweep.section.size();
+    const bool        closed        = (sweep.path == Kit_sweep_path::closed);
+    ERHE_VERIFY((station_count >= 2) && (n >= 3));
+
+    std::vector<glm::vec3> points;
+    points.reserve(station_count * n);
+    for (const Kit_sweep_station& station : sweep.stations) {
+        for (const glm::vec2& factor : sweep.section) {
+            points.push_back(station.center + (factor.x * station.side) + (factor.y * station.up));
+        }
+    }
+
+    // s: the arc length through the centres (a closed path: one more, back to the first).
+    std::vector<float> ring_t(closed ? (station_count + 1) : station_count, 0.0f);
+    for (std::size_t r = 1; r < ring_t.size(); ++r) {
+        ring_t[r] = ring_t[r - 1] + glm::length(sweep.stations[r % station_count].center - sweep.stations[r - 1].center);
+    }
+
+    // t: around the first station's section, at its true length.
+    std::vector<float> point_s(n, 0.0f);
+    float              length = 0.0f;
+    for (std::size_t i = 0; i < n; ++i) {
+        point_s[i] = length;
+        length += glm::length(points[(i + 1) % n] - points[i]);
+    }
+    for (float& s : point_s) {
+        s /= std::max(length, 1.0e-6f);
+    }
+
+    // The seam by the one rule of get_kit_seam_point(), from the first station's frame.
+    const Kit_sweep_station& first_station = sweep.stations.front();
+    glm::vec3 travel = sweep.stations[1].center - first_station.center;
+    if (glm::length(travel) < 1.0e-9f) {
+        travel = glm::cross(first_station.side, first_station.up);
+    }
+    const Kit_frame seam_frame{.origin = first_station.center, .x = first_station.side, .y = travel, .z = first_station.up};
+    const uint32_t  seam = get_kit_seam_point(seam_frame, sweep.section);
+
+    std::vector<float> ring_w1;
+    if (sweep.w1 == Kit_branch_w1::by_arc_length) {
+        const float total = std::max(ring_t[station_count - 1], 1.0e-6f);
+        for (std::size_t r = 0; r < station_count; ++r) {
+            ring_w1.push_back(ring_t[r] / total);
+        }
+    }
+    const std::array<uint32_t, 2> end_rings{0, static_cast<uint32_t>(station_count - 1)};
+    const bool hard_ends = !closed && (sweep.shading == Kit_loft_shading::smooth);
+
+    const Kit_loft loft{
+        .points        = points,
+        .point_count   = static_cast<int>(n),
+        .first_end     = closed ? Kit_loft_end::loop : Kit_loft_end::polygon,
+        .last_end      = closed ? Kit_loft_end::loop : Kit_loft_end::polygon,
+        .cell          = sweep.cell,
+        .hard_rings    = hard_ends ? std::span<const uint32_t>{end_rings} : std::span<const uint32_t>{},
+        .shading       = sweep.shading,
+        .ring_w1       = ring_w1,
+        .map           = Kit_loft_map::along,
+        .around_length = length,
+        .point_s       = point_s,
+        .ring_t        = ring_t,
+        .seam_point    = seam
+    };
+    return add_loft(builder, loft);
+}
+
 } // namespace editor

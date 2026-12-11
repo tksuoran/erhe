@@ -784,12 +784,13 @@ void generate_vent(const Kit_parameter_values& values, GEO::Mesh& mesh)
         // A duct up from a curb at the back, turning toward +Z to a mouth of slats.
         builder.add_box(Kit_frame{}, glm::vec3{-hw, 0.0f, -hw}, glm::vec3{hw, 0.08f * h, 0.1f * hw});
         // The riser and the arm, one solid of an L section.
-        const std::array<glm::vec2, 8> section{{
-            {-0.05f * hw, 0.05f * h}, {-0.9f * hw, 0.05f * h}, {-0.9f * hw, 0.5f * h}, {-0.9f * hw, h},
-            {-0.05f * hw, h}, {0.84f * hw, h}, {0.84f * hw, 0.5f * h}, {-0.05f * hw, 0.5f * h}
+        const float x = 0.8f * hw;
+        const std::array<glm::vec3, 8> outline{{
+            {x, 0.05f * h, -0.05f * hw}, {x, 0.05f * h, -0.9f * hw}, {x, 0.5f * h, -0.9f * hw}, {x, h, -0.9f * hw},
+            {x, h, -0.05f * hw}, {x, h, 0.84f * hw}, {x, 0.5f * h, 0.84f * hw}, {x, 0.5f * h, -0.05f * hw}
         }};
         const std::array<std::vector<uint32_t>, 3> pieces{{{0, 1, 2, 7}, {7, 2, 3, 4}, {6, 7, 4, 5}}};
-        builder.add_x_prism(-0.8f * hw, 0.8f * hw, section, pieces);
+        add_extrusion(builder, Kit_extrusion{.outline = outline, .depth = glm::vec3{-2.0f * x, 0.0f, 0.0f}, .cap_pieces = pieces, .map = Kit_extrusion_map::along});
         add_vent_slats(builder, slats, 0.74f * hw, 0.54f * h, 0.96f * h, 0.84f * hw, 1.0f, 0.16f * hw);
     } else {
         // A box on a curb under a cap, with slats on its faces toward +Z and -Z.

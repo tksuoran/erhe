@@ -551,33 +551,65 @@ void Kit_mesh_builder::add_ring_solid(
     }
 }
 
-void Kit_mesh_builder::add_x_prism(const float x0, const float x1, const std::span<const glm::vec2> section, const std::span<const std::vector<uint32_t>> cap_pieces)
+void Kit_mesh_builder::add_strip(
+    const std::span<const uint32_t> first,
+    const std::span<const uint32_t> second,
+    const Kit_strip_path            path,
+    const Kit_strip_map             map
+)
 {
-    ERHE_VERIFY((x0 < x1) && (section.size() >= 3));
-    const uint32_t n    = static_cast<uint32_t>(section.size());
-    const uint32_t base = static_cast<uint32_t>(m_positions.size());
-    for (const glm::vec2& p : section) {
-        add_vertex(glm::vec3{x0, p.y, p.x});
-    }
-    for (const glm::vec2& p : section) {
-        add_vertex(glm::vec3{x1, p.y, p.x});
-    }
-    for (uint32_t i = 0; i < n; ++i) {
-        const uint32_t j = (i + 1) % n;
-        add_quad(base + i, base + j, base + n + j, base + n + i);
-    }
-    std::vector<uint32_t> corners;
-    for (const std::vector<uint32_t>& piece : cap_pieces) {
-        corners.clear();
-        for (const uint32_t index : piece) {
-            corners.push_back(base + n + index);
+    const std::size_t count  = first.size();
+    const bool        closed = (path == Kit_strip_path::closed);
+    ERHE_VERIFY((count >= 2) && (second.size() == count));
+    const std::size_t cell_count = closed ? count : (count - 1);
+    const bool        ruled      = (map == Kit_strip_map::ruled);
+
+    // Ruled: s along the first row (entry count: a closed row back at index 0), t of each ruling.
+    std::vector<float> along;
+    std::vector<float> ruling;
+    if (ruled) {
+        along.resize(count + 1, 0.0f);
+        ruling.resize(count, 0.0f);
+        for (std::size_t i = 0; i < count; ++i) {
+            along[i + 1] = along[i] + glm::length(m_positions[first[(i + 1) % count]] - m_positions[first[i]]);
+            ruling[i]    = glm::length(m_positions[second[i]] - m_positions[first[i]]);
         }
-        add_polygon(corners);
-        corners.clear();
-        for (std::size_t k = piece.size(); k > 0; --k) {
-            corners.push_back(base + piece[k - 1]);
+    }
+    Kit_texture_scope texture_scope{*this};
+    if (ruled) {
+        set_texture_kind(Kit_texture_kind::metric);
+    }
+    for (std::size_t i = 0; i < cell_count; ++i) {
+        const std::size_t j = (i + 1) % count;
+        const uint32_t    a = first[i];
+        const uint32_t    b = first[j];
+        const uint32_t    c = second[j];
+        const uint32_t    d = second[i];
+        ERHE_VERIFY((a != b) || (c != d));
+        const float     middle = ruled ? (0.5f * (along[i] + along[i + 1])) : 0.0f;
+        const glm::vec2 pa{ruled ? along[i]     : 0.0f, ruled ? ruling[i] : 0.0f};
+        const glm::vec2 pb{ruled ? along[i + 1] : 0.0f, ruled ? ruling[j] : 0.0f};
+        const glm::vec2 pc{ruled ? along[i + 1] : 0.0f, 0.0f};
+        const glm::vec2 pd{ruled ? along[i]     : 0.0f, 0.0f};
+        if (a == b) {
+            add_triangle(a, c, d);
+            if (ruled) {
+                const std::array<glm::vec2, 3> params{glm::vec2{middle, pa.y}, pc, pd};
+                set_facet_params(params);
+            }
+        } else if (c == d) {
+            add_triangle(a, b, c);
+            if (ruled) {
+                const std::array<glm::vec2, 3> params{pa, pb, glm::vec2{middle, 0.0f}};
+                set_facet_params(params);
+            }
+        } else {
+            add_quad(a, b, c, d);
+            if (ruled) {
+                const std::array<glm::vec2, 4> params{pa, pb, pc, pd};
+                set_facet_params(params);
+            }
         }
-        add_polygon(corners);
     }
 }
 

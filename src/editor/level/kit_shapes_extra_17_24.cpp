@@ -155,12 +155,10 @@ void add_arch_arm(
     const bool                   broken_at_start
 )
 {
-    const std::size_t count = angles.size();
-    std::vector<uint32_t> inner_front(count);
-    std::vector<uint32_t> inner_back (count);
-    std::vector<uint32_t> outer_front(count);
-    std::vector<uint32_t> outer_back (count);
-    for (std::size_t i = 0; i < count; ++i) {
+    // A station on the ring's inner edge: side toward the front, up across the ring to its outer edge.
+    std::vector<Kit_sweep_station> stations;
+    stations.reserve(angles.size());
+    for (std::size_t i = 0, count = angles.size(); i < count; ++i) {
         const bool  is_foot = broken_at_start ? ((i + 1) == count) : (i == 0);
         const float angle   = angles[i];
         // A foot stands on the ground exactly.
@@ -169,21 +167,10 @@ void add_arch_arm(
         const glm::vec2 outer = is_foot
             ? glm::vec2{side * (half_span + thickness), 0.0f}
             : glm::vec2{(half_span + thickness) * std::cos(angle), (rise + thickness) * std::sin(angle)};
-        inner_front[i] = builder.add_vertex(glm::vec3{inner.x, inner.y,  half_depth});
-        inner_back [i] = builder.add_vertex(glm::vec3{inner.x, inner.y, -half_depth});
-        outer_front[i] = builder.add_vertex(glm::vec3{outer.x, outer.y,  half_depth});
-        outer_back [i] = builder.add_vertex(glm::vec3{outer.x, outer.y, -half_depth});
+        stations.push_back(Kit_sweep_station{.center = glm::vec3{inner, 0.0f}, .side = glm::vec3{0.0f, 0.0f, half_depth}, .up = glm::vec3{outer - inner, 0.0f}});
     }
-    for (std::size_t i = 0; (i + 1) < count; ++i) {
-        const std::size_t j = i + 1;
-        builder.add_quad(inner_front[i], outer_front[i], outer_front[j], inner_front[j]);
-        builder.add_quad(inner_back[i],  inner_back[j],  outer_back[j],  outer_back[i]);
-        builder.add_quad(inner_front[i], inner_front[j], inner_back[j],  inner_back[i]);
-        builder.add_quad(outer_front[i], outer_back[i],  outer_back[j],  outer_front[j]);
-    }
-    const std::size_t last = count - 1;
-    builder.add_quad(inner_front[0],    inner_back[0],    outer_back[0],    outer_front[0]);
-    builder.add_quad(outer_front[last], outer_back[last], inner_back[last], inner_front[last]);
+    const std::array<glm::vec2, 4> section{{{1.0f, 0.0f}, {1.0f, 1.0f}, {-1.0f, 1.0f}, {-1.0f, 0.0f}}};
+    add_sweep(builder, Kit_sweep{.stations = stations, .section = section});
 }
 
 // The angles the two arms end at: the gap's share of the ring about its center, each arm at least 0.08 of the ring.

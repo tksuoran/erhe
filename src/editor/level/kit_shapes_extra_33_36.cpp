@@ -37,24 +37,6 @@ constexpr glm::vec3 z_axis{0.0f, 0.0f, 1.0f};
     return random.next_range(-1.0f, 1.0f);
 }
 
-// A convex polygon, counter-clockwise seen from its front, and its copy moved by `depth` behind it.
-void add_prism_between(Kit_mesh_builder& builder, const std::span<const glm::vec3> front_points, const glm::vec3& depth)
-{
-    std::vector<uint32_t> front;
-    std::vector<uint32_t> back;
-    for (const glm::vec3& point : front_points) {
-        front.push_back(builder.add_vertex(point));
-        back .push_back(builder.add_vertex(point + depth));
-    }
-    builder.add_polygon(front);
-    const std::vector<uint32_t> reversed(back.rbegin(), back.rend());
-    builder.add_polygon(reversed);
-    for (std::size_t i = 0; i < front.size(); ++i) {
-        const std::size_t j = (i + 1) % front.size();
-        builder.add_quad(front[i], back[i], back[j], front[j]);
-    }
-}
-
 // A ratio parameter within its own range.
 [[nodiscard]] auto make_share_parameter(const char* name, const char* description, const float default_value, const float min_value, const float max_value) -> Kit_parameter
 {
@@ -70,33 +52,17 @@ void add_prism_between(Kit_mesh_builder& builder, const std::span<const glm::vec
 }
 
 // A rope along the centers: a tube of four corners (down, toward -Z, up, toward +Z) between two end faces. Each
-// stretch is a sheared box, so its faces are planar wherever the centers lie.
+// stretch is a sheared box, so its faces are planar wherever the centers lie; it shades round between its ends.
 void add_rope(Kit_mesh_builder& builder, const std::span<const glm::vec3> centers, const float half, const uint32_t slot)
 {
-    const uint32_t count = static_cast<uint32_t>(centers.size());
-    const uint32_t first = static_cast<uint32_t>(builder.get_positions().size());
+    std::vector<Kit_sweep_station> stations;
+    stations.reserve(centers.size());
     for (const glm::vec3& center : centers) {
-        builder.add_vertex(center - (half * y_axis));
-        builder.add_vertex(center - (half * z_axis));
-        builder.add_vertex(center + (half * y_axis));
-        builder.add_vertex(center + (half * z_axis));
+        stations.push_back(Kit_sweep_station{.center = center, .side = -half * z_axis, .up = half * y_axis});
     }
+    const std::array<glm::vec2, 4> section{{{0.0f, -1.0f}, {1.0f, 0.0f}, {0.0f, 1.0f}, {-1.0f, 0.0f}}};
     builder.set_slot(slot);
-    for (uint32_t r = 0; (r + 1) < count; ++r) {
-        const uint32_t lower = first + (4 * r);
-        const uint32_t upper = lower + 4;
-        for (uint32_t i = 0; i < 4; ++i) {
-            const uint32_t j = (i + 1) % 4;
-            builder.add_quad(lower + i, lower + j, upper + j, upper + i);
-        }
-    }
-    const uint32_t last = first + (4 * (count - 1));
-    builder.add_quad(first + 3, first + 2, first + 1, first);
-    builder.add_quad(last, last + 1, last + 2, last + 3);
-    // A tube of four sides: round between its end caps whatever its angles.
-    builder.set_smooth_from(first);
-    builder.add_hard_loop(first, 4);
-    builder.add_hard_loop(last, 4);
+    add_sweep(builder, Kit_sweep{.stations = stations, .section = section, .shading = Kit_loft_shading::smooth});
 }
 
 //
@@ -226,7 +192,7 @@ void generate_garland(const Kit_parameter_values& values, GEO::Mesh& mesh)
                 top + glm::vec3{-s, 0.3f * form.wire, 0.003f}, top + glm::vec3{0.0f, -form.depth, 0.003f}, top + glm::vec3{s, 0.3f * form.wire, 0.003f}
             }};
             builder.set_slot(garland_cloth_slot);
-            add_prism_between(builder, outline, glm::vec3{0.0f, 0.0f, -0.006f});
+            add_extrusion(builder, Kit_extrusion{.outline = outline, .depth = glm::vec3{0.0f, 0.0f, -0.006f}});
         } else {
             // A paper lantern on a cord under a cap.
             builder.set_slot(garland_metal_slot);
@@ -522,18 +488,14 @@ void generate_cracked_floor(const Kit_parameter_values& values, GEO::Mesh& mesh)
             const bool      is_missing = chance < missing;
             const float     middle     = is_missing ? (thickness - std::min(0.85f * thickness, cracked_missing)) : (thickness - rise - lower);
             const glm::vec2 fall       = is_missing ? glm::vec2{0.0f} : ((rise / reach) * glm::vec2{std::cos(heading), std::sin(heading)});
-            std::array<uint32_t, 4> bottom{};
-            std::array<uint32_t, 4> top{};
+            std::array<glm::vec3, 4> bottom{};
+            std::array<glm::vec3, 4> top{};
             for (std::size_t j = 0; j < 4; ++j) {
-                bottom[j] = builder.add_vertex(glm::vec3{corners[j].x, 0.0f, corners[j].y});
-                top[j]    = builder.add_vertex(glm::vec3{corners[j].x, middle + glm::dot(fall, corners[j] - center), corners[j].y});
+                bottom[j] = glm::vec3{corners[j].x, 0.0f, corners[j].y};
+                top[j]    = glm::vec3{corners[j].x, middle + glm::dot(fall, corners[j] - center), corners[j].y};
             }
-            builder.add_quad(top[0], top[1], top[2], top[3]);
-            builder.add_quad(bottom[3], bottom[2], bottom[1], bottom[0]);
-            for (std::size_t j = 0; j < 4; ++j) {
-                const std::size_t n = (j + 1) % 4;
-                builder.add_quad(bottom[j], bottom[n], top[n], top[j]);
-            }
+            // The top's map continues across the fragments: the caps by T4 from the piece's frame.
+            add_extrusion(builder, Kit_extrusion{.outline = top, .back = bottom});
         }
     }
     builder.write(mesh);
@@ -779,7 +741,7 @@ void generate_boat(const Kit_parameter_values& values, GEO::Mesh& mesh)
         if (end == 1.0f) {
             std::reverse(outline.begin(), outline.end());
         }
-        add_prism_between(builder, outline, glm::vec3{thick, 0.0f, 0.0f});
+        add_extrusion(builder, Kit_extrusion{.outline = outline, .depth = glm::vec3{thick, 0.0f, 0.0f}});
     }
     // The thwarts: boards across the hull at 0.6 of its depth.
     builder.set_slot(boat_wood_slot);

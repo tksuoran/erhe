@@ -110,6 +110,18 @@ public:
     return Kit_box_map{.mode = Kit_box_map_mode::along, .axis = axis};
 }
 
+// L7 of doc/plans/level_kit_texcoords.md: Kit_mesh_builder::add_strip().
+enum class Kit_strip_path : unsigned int {
+    open = 0,
+    closed    // a cell from the last vertices back to the first
+};
+
+enum class Kit_strip_map : unsigned int {
+    from_vertices = 0, // the parameters the vertices carry (M1)
+    ruled              // s the arc length along the first row, its seam at index 0; t the length of each ruling to
+                       // the second row, 0 on the second row (T3); a fan's point takes its cell's middle s (T7)
+};
+
 // Saves the builder's texture state (the s period and the texture kind) and restores it when it ends; scopes nest.
 class Kit_texture_scope
 {
@@ -234,15 +246,15 @@ public:
     // As add_ring_solid(), the caps strips of quads pairing point i with point (segments - 1 - i) across the first and
     // the last ring (an even count, each ring symmetric about x = 0 in z): a long narrow solid, where fans make slivers.
     void add_ring_solid_paired_caps(std::span<const glm::vec3> ring_points, int segments);
-    // A prism along X from x0 to x1 over a section of (z, y) points, counter-clockwise seen from +X; each end cap is the
-    // convex pieces of the section (indices into it), so a concave section closes with the pieces sharing their edges.
-    void add_x_prism (float x0, float x1, std::span<const glm::vec2> section, std::span<const std::vector<uint32_t>> cap_pieces);
     // The facets of a generated mesh (a sweep) under the current slot; a quad becomes two triangles, since a bent sweep's quads are not planar.
     // A facet whose corners all carry texture coordinate 0 takes them as its corner coordinates.
     void add_mesh    (const GEO::Mesh& mesh);
     // A box from a to b (P4), a != b: width along the horizontal normal of the axis, height along the normal above it;
     // mapped along a - b (T5).
     void add_beam    (const glm::vec3& a, const glm::vec3& b, float width, float height);
+    // Facets between two rows of added vertices of equal count, (first[i], first[i + 1], second[i + 1], second[i]); a
+    // cell whose two vertices of one row are one vertex is a triangle, so a row repeating one vertex makes a fan.
+    void add_strip   (std::span<const uint32_t> first, std::span<const uint32_t> second, Kit_strip_path path = Kit_strip_path::open, Kit_strip_map map = Kit_strip_map::from_vertices);
     // Triangles between two polylines whose keys rise along each, advancing on the smaller next key; they wind
     // (first[i], first[i + 1], second[j]). A closed ring repeats its first vertex at the end with its key plus a turn.
     void add_band    (std::span<const uint32_t> first, std::span<const float> first_keys, std::span<const uint32_t> second, std::span<const float> second_keys);

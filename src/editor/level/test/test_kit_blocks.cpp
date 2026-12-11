@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <numbers>
 #include <optional>
+#include <span>
 #include <vector>
 
 namespace {
@@ -565,6 +566,274 @@ TEST(Kit_blocks, sheared_box_carries_its_map)
     builder.add_box(leaning, glm::vec3{-0.1f, 0.0f, -0.1f}, glm::vec3{0.1f, 1.0f, 0.1f});
     const Written_mesh written{builder};
     expect_mapped_unmirrored(written);
+}
+
+// A square 0.6 m wide at y = 1, counter-clockwise seen from above.
+auto make_square_top() -> std::array<glm::vec3, 4>
+{
+    return std::array<glm::vec3, 4>{{{0.3f, 1.0f, 0.3f}, {0.3f, 1.0f, -0.3f}, {-0.3f, 1.0f, -0.3f}, {-0.3f, 1.0f, 0.3f}}};
+}
+
+TEST(Kit_blocks, extrusion_facet_counts_per_option)
+{
+    const std::array<glm::vec3, 4> top = make_square_top();
+    {
+        // A depth: the back ring first, then the outline; four sides and two caps.
+        Kit_mesh_builder builder;
+        builder.add_vertex(glm::vec3{9.0f});
+        builder.set_slot(5);
+        const uint32_t first = add_extrusion(builder, Kit_extrusion{.outline = top, .depth = glm::vec3{0.0f, -1.0f, 0.0f}});
+        EXPECT_EQ(first, 1u);
+        EXPECT_EQ(builder.get_facet_count(), 6u);
+        EXPECT_EQ(builder.get_positions().size(), 9u);
+        EXPECT_EQ(builder.get_positions()[first], glm::vec3(0.3f, 0.0f, 0.3f));
+        EXPECT_EQ(builder.get_positions()[first + 4], top[0]);
+        EXPECT_EQ(builder.get_slot(), 5u);
+        expect_mapped_unmirrored(Written_mesh{builder});
+    }
+    {
+        // Back points as given: a sloped top over a level bottom; end slots back, front.
+        std::array<glm::vec3, 4> bottom = make_square_top();
+        for (glm::vec3& p : bottom) {
+            p.y = -0.5f * p.x;
+        }
+        const std::array<uint32_t, 2> end_slots{2, 3};
+        Kit_mesh_builder builder;
+        add_extrusion(builder, Kit_extrusion{.outline = top, .back = bottom, .end_slots = end_slots});
+        EXPECT_EQ(builder.get_facet_count(), 6u);
+        EXPECT_EQ(builder.get_positions()[0], bottom[0]);
+        const Written_mesh written{builder};
+        expect_mapped_unmirrored(written);
+        std::vector<uint32_t> slots;
+        read_kit_facet_slots(written.mesh, slots);
+        EXPECT_EQ(slots[4], 2u);
+        EXPECT_EQ(slots[5], 3u);
+    }
+    {
+        // An apex behind the front: a pyramid of four triangles on its base polygon, facing out.
+        Kit_mesh_builder builder;
+        const uint32_t first = add_extrusion(builder, Kit_extrusion{.outline = top, .apex = glm::vec3{0.0f, 0.0f, 0.0f}});
+        EXPECT_EQ(builder.get_facet_count(), 5u);
+        EXPECT_EQ(builder.get_positions().size(), 5u);
+        EXPECT_EQ(builder.get_positions()[first], top[0]);
+        const Written_mesh written{builder};
+        expect_mapped_unmirrored(written);
+        // T7: each apex corner takes the middle s of its base edge.
+        const std::vector<Written_corner>& fan = written.facets[0];
+        EXPECT_NEAR(fan[0].texcoord.x, 0.5f * (fan[1].texcoord.x + fan[2].texcoord.x), 1.0e-5f);
+        const glm::vec3 normal = glm::cross(fan[1].position - fan[0].position, fan[2].position - fan[0].position);
+        EXPECT_GT(glm::dot(normal, ((fan[0].position + fan[1].position + fan[2].position) / 3.0f) - glm::vec3{0.0f, 0.5f, 0.0f}), 0.0f);
+    }
+    {
+        // A concave L outline closed by convex pieces at both ends: eight sides and three pieces a cap.
+        const std::array<glm::vec3, 8> outline{{
+            {1.0f, 0.0f, 0.0f}, {1.0f, 0.0f, -1.0f}, {1.0f, 0.5f, -1.0f}, {1.0f, 1.0f, -1.0f},
+            {1.0f, 1.0f, 0.0f}, {1.0f, 1.0f, 1.0f}, {1.0f, 0.5f, 1.0f}, {1.0f, 0.5f, 0.0f}
+        }};
+        const std::array<std::vector<uint32_t>, 3> pieces{{{0, 1, 2, 7}, {7, 2, 3, 4}, {6, 7, 4, 5}}};
+        Kit_mesh_builder builder;
+        add_extrusion(builder, Kit_extrusion{.outline = outline, .depth = glm::vec3{-2.0f, 0.0f, 0.0f}, .cap_pieces = pieces, .map = Kit_extrusion_map::along});
+        EXPECT_EQ(builder.get_facet_count(), 14u);
+        EXPECT_EQ(builder.get_positions()[0].x, -1.0f);
+        expect_mapped_unmirrored(Written_mesh{builder});
+    }
+}
+
+TEST(Kit_blocks, extrusion_maps_around_and_along)
+{
+    {
+        // Standing: s around from the first point, 2.4 m made two tiles; t down from the front; the top cap upright.
+        const std::array<glm::vec3, 4> top = make_square_top();
+        Kit_mesh_builder builder;
+        add_extrusion(builder, Kit_extrusion{.outline = top, .depth = glm::vec3{0.0f, -1.0f, 0.0f}});
+        const Written_mesh written{builder};
+        float lowest  = 1.0e9f;
+        float highest = -1.0e9f;
+        for (std::size_t f = 0; f < 4; ++f) {
+            for (const Written_corner& corner : written.facets[f]) {
+                EXPECT_NEAR(corner.texcoord.y, 1.0f - corner.position.y, 1.0e-5f);
+                if ((corner.vertex % 4) == 0) {
+                    lowest  = std::min(lowest, corner.texcoord.x);
+                    highest = std::max(highest, corner.texcoord.x);
+                }
+            }
+        }
+        EXPECT_NEAR(lowest, 0.0f, 1.0e-5f);
+        EXPECT_NEAR(highest, 2.0f, 1.0e-5f);
+        for (const Written_corner& corner : written.facets[5]) {
+            expect_near(corner.texcoord, glm::vec2{corner.position.x, corner.position.z});
+        }
+    }
+    {
+        // Lying along X from x = 0 to x = 3: s from the back, t around at its true length.
+        const std::array<glm::vec3, 4> outline{{{3.0f, -0.2f, -0.2f}, {3.0f, 0.2f, -0.2f}, {3.0f, 0.2f, 0.2f}, {3.0f, -0.2f, 0.2f}}};
+        Kit_mesh_builder builder;
+        add_extrusion(builder, Kit_extrusion{.outline = outline, .depth = glm::vec3{-3.0f, 0.0f, 0.0f}, .map = Kit_extrusion_map::along});
+        const Written_mesh written{builder};
+        expect_mapped_unmirrored(written);
+        for (std::size_t f = 0; f < 4; ++f) {
+            for (const Written_corner& corner : written.facets[f]) {
+                EXPECT_NEAR(corner.texcoord.x, corner.position.x, 1.0e-5f);
+                EXPECT_GE(corner.texcoord.y, -1.0e-5f);
+                EXPECT_LE(corner.texcoord.y, 1.6f + 1.0e-5f);
+            }
+        }
+    }
+}
+
+// Stations along +X at the x values, the path bent up by the bend at each; a square section 0.2 m wide.
+auto make_rope_stations(const std::span<const float> xs, const float bend) -> std::vector<Kit_sweep_station>
+{
+    std::vector<Kit_sweep_station> stations;
+    for (const float x : xs) {
+        stations.push_back(Kit_sweep_station{.center = glm::vec3{x, bend * x * x, 0.0f}, .side = glm::vec3{0.0f, 0.0f, -0.1f}, .up = glm::vec3{0.0f, 0.1f, 0.0f}});
+    }
+    return stations;
+}
+
+const std::array<glm::vec2, 4> c_rope_section{{{0.0f, -1.0f}, {1.0f, 0.0f}, {0.0f, 1.0f}, {-1.0f, 0.0f}}};
+
+TEST(Kit_blocks, sweep_facet_counts_and_along_map)
+{
+    const std::array<float, 4> xs{0.0f, 1.0f, 2.0f, 3.0f};
+    const std::vector<Kit_sweep_station> stations = make_rope_stations(xs, 0.0f);
+    {
+        Kit_mesh_builder builder;
+        const uint32_t first = add_sweep(builder, Kit_sweep{.stations = stations, .section = c_rope_section, .shading = Kit_loft_shading::smooth});
+        EXPECT_EQ(first, 0u);
+        EXPECT_EQ(builder.get_facet_count(), 14u);
+        EXPECT_EQ(builder.get_positions()[0], glm::vec3(0.0f, -0.1f, 0.0f)); // the section's first point, down
+        EXPECT_EQ(builder.get_positions()[1], glm::vec3(0.0f, 0.0f, -0.1f));
+        const Written_mesh written{builder};
+        expect_mapped_unmirrored(written);
+        // s the arc length along the path, t around from the seam point underneath at the section's true length.
+        for (std::size_t f = 0; f < 12; ++f) {
+            for (const Written_corner& corner : written.facets[f]) {
+                EXPECT_NEAR(corner.texcoord.x, corner.position.x, 1.0e-5f);
+                EXPECT_GE(corner.texcoord.y, -1.0e-5f);
+                EXPECT_LE(corner.texcoord.y, (4.0f * 0.1f * std::sqrt(2.0f)) + 1.0e-5f);
+            }
+        }
+        for (const glm::vec2& t : written.get_vertex_texcoords(0, 4)) {
+            EXPECT_NEAR(std::min(t.y, std::abs(t.y - (0.4f * std::sqrt(2.0f)))), 0.0f, 1.0e-5f);
+        }
+    }
+    {
+        // Closed: the last station joins the first, no ends; triangle cells.
+        Kit_mesh_builder builder;
+        add_sweep(builder, Kit_sweep{.stations = stations, .section = c_rope_section, .path = Kit_sweep_path::closed, .cell = Kit_loft_cell::diagonal_a});
+        EXPECT_EQ(builder.get_facet_count(), 32u);
+        expect_mapped_unmirrored(Written_mesh{builder});
+    }
+}
+
+TEST(Kit_blocks, sweep_seam_and_t_bounds_hold_across_station_counts)
+{
+    // A bent rope at two station counts: the same seam point and the same t range.
+    std::array<std::array<float, 2>, 2> t_range{};
+    for (const int count : {4, 12}) {
+        std::vector<float> xs;
+        for (int i = 0; i <= count; ++i) {
+            xs.push_back(2.0f * static_cast<float>(i) / static_cast<float>(count));
+        }
+        const std::vector<Kit_sweep_station> stations = make_rope_stations(xs, 0.2f);
+        Kit_mesh_builder builder;
+        add_sweep(builder, Kit_sweep{.stations = stations, .section = c_rope_section});
+        const Written_mesh written{builder};
+        expect_mapped_unmirrored(written);
+        float low  = 1.0e9f;
+        float high = -1.0e9f;
+        for (std::size_t f = 0, end = static_cast<std::size_t>(count) * 4; f < end; ++f) {
+            for (const Written_corner& corner : written.facets[f]) {
+                low  = std::min(low, corner.texcoord.y);
+                high = std::max(high, corner.texcoord.y);
+            }
+        }
+        t_range[(count == 4) ? 0 : 1] = {low, high};
+        float seam_t = 1.0e9f;
+        for (const glm::vec2& t : written.get_vertex_texcoords(0, 4)) {
+            seam_t = std::min(seam_t, t.y);
+        }
+        EXPECT_NEAR(seam_t, 0.0f, 1.0e-5f);
+    }
+    EXPECT_NEAR(t_range[0][0], t_range[1][0], 1.0e-5f);
+    EXPECT_NEAR(t_range[0][1], t_range[1][1], 1.0e-5f);
+}
+
+TEST(Kit_blocks, strip_counts_fans_and_ruled_map)
+{
+    // Two rows along +X at z = 0 and z = -1 on the ground, one metre apart; the second row 1 m behind.
+    const auto make_rows = [](Kit_mesh_builder& builder, std::array<uint32_t, 4>& first, std::array<uint32_t, 4>& second) {
+        for (uint32_t i = 0; i < 4; ++i) {
+            first[i] = builder.add_vertex(glm::vec3{static_cast<float>(i), 0.0f, 0.0f});
+        }
+        for (uint32_t i = 0; i < 4; ++i) {
+            second[i] = builder.add_vertex(glm::vec3{static_cast<float>(i), 0.0f, -1.0f});
+        }
+    };
+    {
+        Kit_mesh_builder builder;
+        std::array<uint32_t, 4> first{};
+        std::array<uint32_t, 4> second{};
+        make_rows(builder, first, second);
+        builder.add_strip(first, second, Kit_strip_path::open, Kit_strip_map::ruled);
+        EXPECT_EQ(builder.get_facet_count(), 3u);
+        const Written_mesh written{builder};
+        expect_mapped_unmirrored(written);
+        // s along the first row, t the ruling's length on the first row and 0 on the second.
+        for (const std::vector<Written_corner>& facet : written.facets) {
+            for (const Written_corner& corner : facet) {
+                expect_near(corner.texcoord, glm::vec2{corner.position.x, 1.0f + corner.position.z});
+            }
+        }
+    }
+    {
+        // A fan: the second row one repeated point; ruled, its corner at the middle s of each cell.
+        Kit_mesh_builder builder;
+        std::array<uint32_t, 4> first{};
+        std::array<uint32_t, 4> unused{};
+        make_rows(builder, first, unused);
+        const uint32_t apex = builder.add_vertex(glm::vec3{1.5f, 0.0f, -1.0f});
+        const std::array<uint32_t, 4> fan{apex, apex, apex, apex};
+        builder.add_strip(first, fan, Kit_strip_path::open, Kit_strip_map::ruled);
+        EXPECT_EQ(builder.get_facet_count(), 3u);
+        const Written_mesh written{builder};
+        EXPECT_EQ(written.get_triangle_count(), 3u);
+        expect_mapped_unmirrored(written);
+        expect_near(written.facets[1][2].texcoord, glm::vec2{1.5f, 0.0f});
+    }
+    {
+        // Closed rows of a square tube: a cell back to index 0, whose s is the whole length around.
+        const std::array<glm::vec3, 4> top = make_square_top();
+        Kit_mesh_builder builder;
+        std::array<uint32_t, 4> upper{};
+        std::array<uint32_t, 4> lower{};
+        for (uint32_t i = 0; i < 4; ++i) {
+            upper[i] = builder.add_vertex(top[i]);
+            lower[i] = builder.add_vertex(top[i] - glm::vec3{0.0f, 1.0f, 0.0f});
+        }
+        builder.add_strip(lower, upper, Kit_strip_path::closed, Kit_strip_map::ruled);
+        EXPECT_EQ(builder.get_facet_count(), 4u);
+        const Written_mesh written{builder};
+        expect_mapped_unmirrored(written);
+        EXPECT_NEAR(written.facets[3][1].texcoord.x, 2.4f, 1.0e-5f);
+        EXPECT_NEAR(written.facets[0][0].texcoord.x, 0.0f, 1.0e-5f);
+    }
+    {
+        // From the vertices: the parameters the generator gave them.
+        Kit_mesh_builder builder;
+        std::array<uint32_t, 2> first{};
+        std::array<uint32_t, 2> second{};
+        first[0]  = builder.add_vertex(glm::vec3{0.0f, 0.0f, 0.0f},  glm::vec2{5.0f, 1.0f});
+        first[1]  = builder.add_vertex(glm::vec3{1.0f, 0.0f, 0.0f},  glm::vec2{6.0f, 1.0f});
+        second[0] = builder.add_vertex(glm::vec3{0.0f, 0.0f, -1.0f}, glm::vec2{5.0f, 0.0f});
+        second[1] = builder.add_vertex(glm::vec3{1.0f, 0.0f, -1.0f}, glm::vec2{6.0f, 0.0f});
+        builder.add_strip(first, second);
+        const Written_mesh written{builder};
+        ASSERT_EQ(written.facets.size(), 1u);
+        expect_near(written.facets[0][0].texcoord, glm::vec2{5.0f, 1.0f});
+        expect_near(written.facets[0][2].texcoord, glm::vec2{6.0f, 0.0f});
+    }
 }
 
 } // anonymous namespace

@@ -6,6 +6,7 @@
 
 #include <array>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -136,5 +137,55 @@ auto add_lathe(Kit_mesh_builder& builder, const Kit_frame& frame, const Kit_lath
 auto add_prism(Kit_mesh_builder& builder, const Kit_frame& frame, int segments, float radius, float y0, float y1, Kit_lathe_phase phase = Kit_lathe_phase::point) -> uint32_t;
 // The profile of a ring of rectangular section for a loop lathe, from its outer lower corner.
 [[nodiscard]] auto make_kit_ring_profile(float inner_radius, float outer_radius, float y0, float y1) -> std::array<Kit_lathe_ring, 4>;
+
+// L5.
+enum class Kit_extrusion_map : unsigned int {
+    around = 0, // a standing solid: s around the outline from its first point, t from the front
+    along       // a lying solid: s from the back to the front, t around the outline from its first point
+};
+
+class Kit_extrusion
+{
+public:
+    std::span<const glm::vec3>             outline{};    // counter-clockwise seen from its front
+    glm::vec3                              depth{0.0f};  // the back is the outline moved by it,
+    std::span<const glm::vec3>             back{};       // or these points when given,
+    std::optional<glm::vec3>               apex{};       // or this point: a pyramid
+    std::span<const std::vector<uint32_t>> cap_pieces{}; // a concave outline: its convex pieces, as seen from the front
+    Kit_extrusion_map                      map{Kit_extrusion_map::around};
+    std::span<const uint32_t>              end_slots{};  // when given: the back's (or the apex fan's), the front's
+    Kit_texture_frame                      flat_frame{}; // of the caps (T4)
+};
+
+// Returns the first vertex: the back ring, then the outline; with an apex the outline, then the apex.
+auto add_extrusion(Kit_mesh_builder& builder, const Kit_extrusion& extrusion) -> uint32_t;
+
+// L6.
+class Kit_sweep_station
+{
+public:
+    glm::vec3 center{0.0f};
+    glm::vec3 side  {0.0f, 0.0f, 1.0f}; // scaled: a section factor of 1 reaches its end
+    glm::vec3 up    {0.0f, 1.0f, 0.0f};
+};
+
+enum class Kit_sweep_path : unsigned int { open = 0, closed };
+
+class Kit_sweep
+{
+public:
+    std::span<const Kit_sweep_station> stations{};
+    // (side, up) factors whose points run counter-clockwise seen from the path's end; with side = cross(up, travel)
+    // that is counter-clockwise in (side, up).
+    std::span<const glm::vec2>         section{};
+    Kit_sweep_path                     path   {Kit_sweep_path::open};
+    Kit_loft_cell                      cell   {Kit_loft_cell::quad};
+    Kit_loft_shading                   shading{Kit_loft_shading::by_angle};
+    Kit_branch_w1                      w1     {Kit_branch_w1::from_scope};
+};
+
+// The section along the stations, mapped along (T5): s the arc length through the centres, t around the first
+// station's section; an open path's end rings are hard edges when it shades smooth. Returns the first vertex.
+auto add_sweep(Kit_mesh_builder& builder, const Kit_sweep& sweep) -> uint32_t;
 
 } // namespace editor

@@ -42,24 +42,6 @@ constexpr glm::vec3 z_axis{0.0f, 0.0f, 1.0f};
     return glm::vec3{std::cos(angle), 0.0f, -std::sin(angle)};
 }
 
-// A convex polygon, counter-clockwise seen from its front, and its copy moved by `depth` behind it.
-void add_prism_between(Kit_mesh_builder& builder, const std::span<const glm::vec3> front_points, const glm::vec3& depth)
-{
-    std::vector<uint32_t> front;
-    std::vector<uint32_t> back;
-    for (const glm::vec3& point : front_points) {
-        front.push_back(builder.add_vertex(point));
-        back .push_back(builder.add_vertex(point + depth));
-    }
-    builder.add_polygon(front);
-    const std::vector<uint32_t> reversed(back.rbegin(), back.rend());
-    builder.add_polygon(reversed);
-    for (std::size_t i = 0; i < front.size(); ++i) {
-        const std::size_t j = (i + 1) % front.size();
-        builder.add_quad(front[i], back[i], back[j], front[j]);
-    }
-}
-
 // One ring of a tube: where it stands (the placement's y along the tube), its radius and its place along that y.
 class Tube_ring
 {
@@ -155,11 +137,12 @@ void generate_quay_wall(const Kit_parameter_values& values, GEO::Mesh& mesh)
     // face leaning out to its foot under the coping's overhang.
     const float face  = ht + (form.coping * form.slope);
     const float front = ht + 0.06f;
-    const std::array<glm::vec2, 8> section{{
-        {form.foot, 0.0f}, {-ht, 0.0f}, {-ht, top}, {-ht, form.height}, {face, form.height}, {front, form.height}, {front, top}, {face, top}
+    const std::array<glm::vec3, 8> outline{{
+        {hl, 0.0f, form.foot}, {hl, 0.0f, -ht}, {hl, top, -ht}, {hl, form.height, -ht}, {hl, form.height, face}, {hl, form.height, front},
+        {hl, top, front}, {hl, top, face}
     }};
     const std::array<std::vector<uint32_t>, 3> pieces{{{0, 1, 2, 7}, {7, 2, 3, 4}, {6, 7, 4, 5}}};
-    builder.add_x_prism(-hl, hl, section, pieces);
+    add_extrusion(builder, Kit_extrusion{.outline = outline, .depth = glm::vec3{-2.0f * hl, 0.0f, 0.0f}, .cap_pieces = pieces, .map = Kit_extrusion_map::along});
     builder.add_box(glm::vec3{-hl, 0.0f, ht - 0.05f}, glm::vec3{hl, plinth, form.foot + 0.06f});
     builder.set_slot(quay_wood_slot);
     builder.add_box(Kit_frame{}, glm::vec3{-hl, form.height - 0.01f, ht - form.kerb}, glm::vec3{hl, form.height + std::min(0.12f, 0.8f * form.kerb), ht + 0.03f}, make_kit_box_map_along(Kit_axis::x));
@@ -695,19 +678,19 @@ void generate_market_stall(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const float     edge     = form.get_cloth_top(form.reach);
     const float     valance  = edge - std::min(0.22f, 0.1f * form.height);
     constexpr float hem      = 0.016f; // the valance's depth
-    const auto      under    = [&form](const float z) -> glm::vec2 { return glm::vec2{z, form.get_cloth_top(z) - form.cloth}; };
-    const auto      over     = [&form](const float z) -> glm::vec2 { return glm::vec2{z, form.get_cloth_top(z)}; };
+    const auto      under    = [&form, hw](const float z) -> glm::vec3 { return glm::vec3{hw, form.get_cloth_top(z) - form.cloth, z}; };
+    const auto      over     = [&form, hw](const float z) -> glm::vec3 { return glm::vec3{hw, form.get_cloth_top(z), z}; };
     const float     r        = form.reach;
-    std::vector<glm::vec2>             section{glm::vec2{r, valance}, glm::vec2{r - hem, valance}, under(r - hem)};
+    std::vector<glm::vec3>             outline{glm::vec3{hw, valance, r}, glm::vec3{hw, valance, r - hem}, under(r - hem)};
     std::vector<std::vector<uint32_t>> pieces;
     if (form.awning == Stall_awning::peaked) {
-        section.insert(section.end(), {under(0.0f), under(-r), over(-r), over(0.0f), over(r)});
+        outline.insert(outline.end(), {under(0.0f), under(-r), over(-r), over(0.0f), over(r)});
         pieces = {{0, 1, 2, 7}, {2, 3, 6, 7}, {3, 4, 5, 6}};
     } else {
-        section.insert(section.end(), {under(-r), over(-r), over(r)});
+        outline.insert(outline.end(), {under(-r), over(-r), over(r)});
         pieces = {{0, 1, 2, 5}, {2, 3, 4, 5}};
     }
-    builder.add_x_prism(-hw, hw, section, pieces);
+    add_extrusion(builder, Kit_extrusion{.outline = outline, .depth = glm::vec3{-2.0f * hw, 0.0f, 0.0f}, .cap_pieces = pieces, .map = Kit_extrusion_map::along});
     builder.write(mesh);
 }
 
@@ -957,11 +940,12 @@ void generate_well(const Kit_parameter_values& values, GEO::Mesh& mesh)
             const float half  = form.post_x + (2.0f * p);
             const float ridge = form.beam_y + rise - slab;
             // Two slopes sharing the ridge along X, one solid.
-            const std::array<glm::vec2, 6> section{{
-                {run, ridge - rise}, {0.0f, ridge}, {-run, ridge - rise}, {-run, ridge - rise + slab}, {0.0f, ridge + slab}, {run, ridge - rise + slab}
+            const std::array<glm::vec3, 6> outline{{
+                {half, ridge - rise, run}, {half, ridge, 0.0f}, {half, ridge - rise, -run}, {half, ridge - rise + slab, -run}, {half, ridge + slab, 0.0f},
+                {half, ridge - rise + slab, run}
             }};
             const std::array<std::vector<uint32_t>, 2> pieces{{{0, 1, 4, 5}, {1, 2, 3, 4}}};
-            builder.add_x_prism(-half, half, section, pieces);
+            add_extrusion(builder, Kit_extrusion{.outline = outline, .depth = glm::vec3{-2.0f * half, 0.0f, 0.0f}, .cap_pieces = pieces, .map = Kit_extrusion_map::along});
             // A king post on the beam under the ridge at each end.
             for (const float side : {-1.0f, 1.0f}) {
                 const float x = side * form.post_x;
@@ -1020,7 +1004,7 @@ void generate_signpost(const Kit_parameter_values& values, GEO::Mesh& mesh)
             at + (x0 * ahead) - ((0.5f * board) * y_axis), at + (neck * ahead) - ((0.5f * board) * y_axis), at + (x1 * ahead),
             at + (neck * ahead) + ((0.5f * board) * y_axis), at + (x0 * ahead) + ((0.5f * board) * y_axis)
         }};
-        add_prism_between(builder, outline, -thick * aside);
+        add_extrusion(builder, Kit_extrusion{.outline = outline, .depth = -thick * aside});
     }
     builder.write(mesh);
 }

@@ -92,7 +92,7 @@ the ceiling at its range maxima.
   the vertices of the join; a fold along the join is a hard edge ("Hard
   edges"), so a smooth shaded shape keeps it sharp. A
   concave section is closed by convex pieces that share their edges
-  (`Kit_mesh_builder::add_x_prism()`). Parts that only reach into one another
+  (the `cap_pieces` of `add_extrusion()` and `add_loft()`). Parts that only reach into one another
   (a post into a beam) stay separate closed solids.
 - Hard edges: a generator names a designed sharp edge with
   `Kit_mesh_builder::add_hard_edge(a, b)` (a folded leaf's midrib, a leaf's
@@ -126,7 +126,7 @@ the ceiling at its range maxima.
   facet without coordinates writes none. `add_mesh()` takes a source mesh's
   corner texture coordinate 0 as the parameters of a facet whose corners all
   have it, and `extract_kit_slot_mesh()` copies texture coordinate 0.
-- Building blocks (`kit_blocks.hpp`, L1 - L4 of
+- Building blocks (`kit_blocks.hpp`, L1 - L7 of
   `doc/plans/level_kit_texcoords.md`): shared solids that state their own
   parametric coordinates. A `Kit_frame` (`kit_mesh_builder.hpp`; origin and
   three axes that may be sheared and scaled) says where a part stands; the
@@ -156,8 +156,24 @@ the ceiling at its range maxima.
   `segments`; its seam is the ring point nearest the piece's back (-Z), or
   nearest down on a lathe that lies. `add_prism()` is a lathe of two rings,
   `make_kit_ring_profile()` the profile of a ring of rectangular section
-  for a loop. A block keeps the builder's slot where no slot list is given
-  and restores it after.
+  for a loop. `add_extrusion()` lofts an outline (counter-clockwise seen
+  from its front) to its back, the outline moved by a depth or a list of
+  back points, or to an apex (a pyramid); a concave outline closes with
+  convex cap pieces. Its sides map `around` (a standing solid) or `along`
+  (a lying one, s from the back to the front), with the outline's own
+  length around and the seam at its first point, and its caps by T4 from
+  its `flat_frame`. `add_sweep()` carries a section of (side, up) factors
+  along stations that each hold a centre and scaled side and up vectors,
+  open between two polygon ends or closed; it maps along (s the arc length
+  through the centres, t around the first station's section), takes its
+  seam point by the lathe's rule from the first station's frame, and makes
+  the end rings hard edges when it shades smooth.
+  `Kit_mesh_builder::add_strip()` joins two rows of added vertices of equal
+  count with quads, a triangle where a row repeats a vertex (a fan), open
+  or closed; its facets take the parameters of their vertices, or `ruled`
+  ones (s the arc length along the first row from index 0, t the length of
+  each ruling, 0 on the second row). A block keeps the builder's slot where
+  no slot list is given and restores it after.
 - Water is no snap to surface target (`doc/editor/level_tools.md` "Surface
   placement"): a buoy and a boat stand on their base and are sunk by hand.
 
@@ -2195,7 +2211,7 @@ and `stall`.
   front; `peaked` two slopes falling by 0.18 of the height from a ridge along X
   at the height. A valance hangs flush from its front edge. The cloth and the
   valance are one solid: a prism along X whose section's end caps are convex
-  quads sharing their edges (`Kit_mesh_builder::add_x_prism()`).
+  quads sharing their edges (`add_extrusion()`, mapped along X).
 - The sides are the width apart: stalls join side to side by end and start.
 - The parts are 10 boxes and the awning.
 

@@ -792,7 +792,13 @@ Move pattern (from P3; a P4 - P15 brief cites it):
   y0, y1)`. L3 sites are `add_loft(builder, Kit_loft{...})`: rings
   counter-clockwise seen from the last ring's end, polygon ends as seen at
   the last end, a lying member `.map = Kit_loft_map::along` with
-  `seam_point` on its underside.
+  `seam_point` on its underside. L5 sites are `add_extrusion(builder,
+  Kit_extrusion{...})` with the outline at the front and its first point at
+  the back or underneath (an `add_x_prism()` section becomes the outline at
+  x1 with `.depth = {x0 - x1, 0, 0}`, `along`); L6 sites make
+  `Kit_sweep_station`s with side = cross(up, travel), both scaled to the
+  section, and call `add_sweep()`; L7 sites call `builder.add_strip(first,
+  second, path, map)`.
 - MP5 Gate: the file's suites plus `Kit_shape_library*` and
   `Kit_blocks.*`; counts and pins unchanged unless the catalogue names a
   change.
@@ -811,9 +817,16 @@ Move pattern (from P3; a P4 - P15 brief cites it):
   (`loop`). The nut gained the catalogue's rim points (default hex 72 to
   96 triangles, budget 100). `get_kit_cam_pear_reach()` is shared;
   `add_x_bar()` stays as a wrapper over `add_prism()`.
-- P7 (`opus`) L5 - L7 with their tests; the L5 and L6 sites of the five
-  `kit_shapes_extra_*` files (`add_prism_between()`, the builder's
-  `add_x_prism()`, `add_arch_arm()`, `add_rope()`, the cracked floor).
+- P7 (`opus`, done) L5 - L7 with tests `Kit_blocks.*`; the five
+  `kit_shapes_extra_*` files are on them with geometry unchanged
+  (`add_prism_between()` and the builder's `add_x_prism()` removed;
+  `add_rope()` and `add_arch_arm()` stay as wrappers that make stations).
+  Deviations: `Kit_extrusion` has a `flat_frame` for its caps and lofts
+  the back as ring 0 (the outline last); `add_sweep()` takes its seam by
+  `get_kit_seam_point()` from the first station's frame (side as x, travel
+  as y, up as z) and makes the end rings hard when it shades smooth; a
+  `ruled` strip has t 0 on the second row and the ruling's length on the
+  first (T3 with its winding).
 - P8 (`sonnet`) The L5 and L6 sites of the two `kit_shapes_machine_*`
   files (`add_flat_prism()`, the gear teeth, `add_wire()`).
 - P9 (`opus`) `kit_shapes_build_21_24.cpp`: the ring solid copies onto
