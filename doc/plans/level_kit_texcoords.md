@@ -895,21 +895,50 @@ Move pattern (from P3; a P4 - P15 brief cites it):
   (their vertices are shared with hand-built faces); triglyph bars and
   regula by `along` maps; geometry unchanged. The roof courses, caps,
   wedge, stairs side walls and entablature end caps stay hand-built (C).
-- R0 Review of P3 - P15: the blocks against the catalogue and the code
-  they replaced, the changed shapes' contact sheets.
-  Points the orchestrator collected for it: the conch's per-cell end
-  slots (an end `cell_slots` option would move it with no geometry
-  change); the spiral step's seam sits at its outline's first point, not
-  at the back (Q4); the rock arch maps `along` where T11 treats rocks as
-  one patch; the nature clump, trunk, limb and conifer tier take the
-  loft's measured mean `ring_t`, which moves with `detail` (N2 asks for
-  lengths from dimensions; K7 will show it); `around_y`, `next_signed`
-  and `two_pi` are still copied across the nature files (shared after
-  P13; done there); the plant stalks, croziers and rachis map `fitted`
-  as ribbons where T6 would treat them as wood.
-  The `ruled` closed strips (roof ring bands, entablature and stairs
-  outlines) put their seam at index 0, not at the back (Q4), and the roof
-  ring bands' s is not whole tiles around (Q2).
+- R0 (Fable, done) No regression in the moves (winding, slots, hard
+  edges, wind, geometry). The findings and where each goes:
+  - R0F (`opus`, the fix unit, before A2): `Kit_texture_kind::planar`
+    set by `map_planar()` and the upright box faces, and K4 reads its
+    0.1 % bound for that kind and the surface bound for `metric`;
+    `map_projected(first_facet, frame)` (one fixed u / v direction pair,
+    for C8); optional `station_s` on `Kit_sweep` and `ring_t` on
+    `Kit_lathe` (N2); a fan end whose point lies in its ring's plane maps
+    by T4 (N3); `add_loft()` sets the s period for `around` only;
+    `end_cell_slots` on `Kit_loft` (fan ends; for the conch in C7);
+    `get_kit_seam_point` / `get_kit_loft_seam_point` renamed
+    `get_kit_texture_seam_point` / `get_kit_loft_texture_seam_point`;
+    the file-local `make_kit_frame_along()` in `kit_shapes_extra_09_16.cpp`
+    deleted; the shared helpers declared in `kit_shapes.hpp`
+    (`add_kit_wire`, `add_kit_flat_prism`, `get_kit_cam_pear_reach`,
+    `draw_kit_signed`) defined in `kit_blocks.cpp`; `add_dentil` and
+    `add_outline_prism` one wrapper.
+  - C1: roof ring bands map by `map_planar()` per side (apex triangles
+    have zero texture area today).
+  - C2 / C7: long members still upright (bridge pier shaft and plinth,
+    drip course, gablet slab, doorway jambs); the stump's `around_length`
+    takes its root flare.
+  - C3 - C5: lying lathe caps take world up for their flat frame; the
+    literal along / leaning / rising `Kit_frame` copies use the makers;
+    sweeps and lofts whose length follows `detail` state it (spring,
+    worm, garland rope, arch arm, tube, cut prism); `Kit_wire_point`
+    becomes `Kit_sweep_station`.
+  - C6: window surround and casing state their lengths (N2).
+  - C7: the conch moves as an `around` loft with `end_cell_slots`.
+  - C8: land top and cliff face by `map_projected()`, the land's walls
+    `around`; hill and rock arch state lengths and the rock arch its
+    `seam_point` (the seam rule ties on its ground ring); the japanese
+    curved beam states its `seam_point` too.
+  - C9: clump, trunk, limb and conifer tier pass `ring_t` from the
+    profile; a fitted fan's point takes v = 1 or 0 exactly; stalks in a
+    bark or shoot slot map `around`, foliage stalks take a narrow u band
+    at the midrib.
+  - B4: `add_leaf_shell()` names its wall facets for `map_fitted()`.
+  - R4: per-file copies of `pi`, axis constants and `golden_angle`;
+    inline `{cos, 0, -sin}` and `next_range(-1, 1)`; dead `x_axis` /
+    `z_axis` (`extra_17_24`), `<span>` (`extra_25_32`), `<numbers>`
+    (`japanese`), the `run` argument of `add_lantern_ring`.
+  - Accepted: the spiral step's seam on a hard corner (L5: a prismatic
+    outline's seam lies on a hard corner); the rock arch `along`.
 
 ### B Helpers
 
