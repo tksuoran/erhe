@@ -10,7 +10,7 @@ construction" and `doc/editor/level_tools.md` "Kit brushes", and follows the
 conventions of `doc/erhe/geometry.md` "Shape texture coordinates".
 
 Done: A1 - A4 (with A3b), P0 - P15, R0 and R0F, R1 and R1F, B4, B5, C1,
-C2, C3, C4, C5, C6 (the plant and rock shapes of its files wait for C8 and C9), C7, R2, R2F, R2G; Q1 - Q9 ruled (U5, U6, U9), U7, U8 and U10 ruled. Next: R3, C8, C9, D1, D2, R4,
+C2, C3, C4, C5, C6 (the plant and rock shapes of its files wait for C8 and C9), C7, R2, R2F, R2G, R3; Q1 - Q9 ruled (U5, U6, U9), U7, U8, U10 - U14 ruled. Next: R3F, R3G, R3H, C8, C9, D1, D2, R4,
 D3. Each unit's line under "Units" states its
 present state.
 
@@ -67,6 +67,22 @@ present state.
   cell, so across the edge where the ring seam reaches the apex the ring
   ends differ by the period and the apex corners by one cell less. That is
   the fan's nature, not a defect: K5 counts the edge as `pole` (R2G).
+
+- U11 (orchestrator, 2026-12-12, from R3) K4's factor 4 bounds stretch
+  only. A `metric` facet denser than the tile, in one direction or both, is
+  `taper` at any ratio where its component has a facet within 1.5 of the
+  tile in each direction; alone it fails. The shape edits made to keep tip
+  rings inside the factor (C3 - C7) are reverted.
+- U12 (orchestrator, 2026-12-12, from R3) A band whose cells differ in
+  length along takes its longest cell at the tile, the rest denser; one
+  helper in `kit_blocks.cpp` holds the rule for lofts and sweeps. The
+  length around is the widest ring's (T6, factor 1); no shape scales it.
+- U13 (orchestrator, 2026-12-12, from R3) The tunnel bore maps `along` by
+  L5 (u along X, v around the outline), so its jambs stay upright beside
+  the wall faces.
+- U14 (orchestrator, 2026-12-12, from R3) The scallop maps `metric` like
+  the conch and the starfish in its slots: its upper valve is projected
+  from above (T11), its underside planar; the stretch is reported.
 
 ## Source facts
 
@@ -1187,7 +1203,30 @@ point or length), and adds the files' shapes to the enforcement list.
   flat fan, nearer than the block's flat test and the check's smooth test
   tell apart) and a bridge deck of sixteen courses and 32 m under smooth shading
   (K5).
-- R3 Review of C3 - C7.
+- R3 (Fable, done) Review of C3 - C7: thirteen findings, every one accepted
+  (U11 - U14). Many listed limits and shape changes came from K4's factor 4
+  applied to compression and from constants set just under the thresholds.
+- R3F (`opus`) R3 findings 1, 2 and 5: K4 by U11 and the C3 - C7 tip and
+  ring edits reverted (lamp post tips, `pot_neck_least`, the lantern and
+  lighthouse roof rings, the railing pyramid, the conch's end rings and
+  whorls, the stone lantern cap shares); the length along by U12 in one
+  helper, the per-shape factors removed (`window_band_stretch`,
+  `band_v_stretch`, `band_v_along`, `log_trunk_share`, `log_stump_flare`,
+  `shell_conch_share`, `lantern_cap_share`, `shell_star_bottom`); the forms
+  inside derive ranges re-run and either in the forms tests or reported.
+- R3G (`opus`) R3 findings 3, 4, 6, 10, 11 and the lying lathe caps of
+  finding 7: the cam, camshaft lobe and bored plate as two lofts and two
+  planar plates (`get_kit_rim_point_s()` removed); the cracked floor's walls
+  planar and its tilt clamp removed; the scallop by U14; `add_loft()` names
+  its flat ends' and flat bands' rings hard itself; the bolt through
+  `get_kit_around_length()`; the tunnel by `Kit_arc_length` and U13; a lying
+  lathe's caps take world up.
+- R3H (`sonnet`) R3 findings 7 (the literal frames by the makers,
+  `Kit_wire_point` renamed `Kit_sweep_station`), 8, 9, 12 and 13: the shape
+  document without history or check labels, `c3_forms` running
+  `check_kit_shape()`, a driftwood row, tests of the direction and seam
+  claims, one-line comments, and contact sheets of C3 - C7 re-rendered lit
+  from above, framed to each shape, labelled.
 - C8 (`opus`) `kit_shapes_nature_rocks.cpp`,
   `kit_shapes_nature_terrain.cpp` and the rock shapes left by C6: T11,
   the projections of Q6 over the lofts (N4).
