@@ -15,9 +15,6 @@ namespace editor {
 
 namespace {
 
-// Smooth shapes keep their base rims hard: an edge sharper than this is a crease.
-constexpr float c_smooth_crease_angle_degrees = 80.0f;
-
 // The angle of the facet at its corner, radians.
 [[nodiscard]] auto get_corner_angle(const GEO::Mesh& mesh, const GEO::index_t facet, const GEO::index_t local_corner) -> float
 {
@@ -88,7 +85,7 @@ void process_kit_geometry(const Kit_parameter_values& values, erhe::geometry::Ge
         }
     );
     if (style == Kit_normal_style::smooth) {
-        set_crease_corner_normals(geometry, c_smooth_crease_angle_degrees);
+        set_crease_corner_normals(geometry, c_kit_smooth_crease_angle_degrees);
     } else if (style == Kit_normal_style::smooth_with_hard_edges) {
         set_crease_corner_normals(geometry, values.get_shape()->hard_edge_angle_degrees);
     }

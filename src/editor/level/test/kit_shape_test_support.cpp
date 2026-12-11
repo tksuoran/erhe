@@ -236,6 +236,49 @@ auto make_mesh_pin(const std::string& name, const GEO::Mesh& mesh) -> Mesh_pin
     return pin;
 }
 
+auto get_texcoord_enforced_shapes() -> const std::vector<std::string>&
+{
+    static const std::vector<std::string> enforced{
+        "basic.block",
+        "basic.floor_slab",
+        "architecture.wall",
+        "architecture.pillar",
+        "architecture.torii",
+        "nature.cliff",
+        "nature.shore",
+        "nature.water",
+        "nature.basalt_columns",
+        "architecture.stepped_platform",
+        "architecture.timber_bay",
+        "architecture.spiral_stairs",
+        "architecture.buttress",
+        "nature.blocky_tree",
+        "prop.crate",
+        "traversal.ladder",
+        "harbour.pier",
+        "harbour.quay_wall",
+        "prop.table",
+        "prop.market_stall",
+        "prop.signpost",
+        "ruin.broken_pillar",
+        "traversal.trestle",
+        "traversal.scaffold",
+        "harbour.cargo",
+        "harbour.crane",
+        "industrial.truss",
+        "industrial.container",
+        "industrial.vent",
+        "traversal.rope_bridge",
+        "ruin.cracked_floor",
+        "machine.rack",
+        "machine.spring",
+        "machine.piston",
+        "machine.crankshaft",
+        "machine.cylinder",
+    };
+    return enforced;
+}
+
 auto get_all_rows() -> const std::vector<Kit_shape_rows>&
 {
     static const std::vector<Kit_shape_rows> all = [] {

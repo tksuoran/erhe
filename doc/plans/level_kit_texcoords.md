@@ -714,10 +714,9 @@ Each unit is one commit. "Files" lists what it changes besides its tests.
   `Kit_mesh_builder_texcoords.*`. No shape has coordinates yet. The leaf and
   sweep meshes of `kit_leaf.cpp` pass normalized 0 - 1 coordinates through
   `add_mesh()` as metric ones; B4 makes them metric or marks them fitted.
-- A2 (`sonnet`) Checks K1 - K5 and K7, the `Kit_texcoords` test, the
-  enforcement list (empty) and the survey. Files: `kit_shape_checks.hpp`,
-  `kit_shape_checks.cpp`, `test/kit_shape_test_support.*`, a new
-  `test/test_kit_texcoords.cpp`.
+- A2 (`sonnet`, done) Checks K1 - K5 and K7 (`Kit_texcoord_report`,
+  `check_kit_shape_texcoords()`), the `Kit_texcoords` test, its empty
+  enforcement list and the survey.
 - A3 (`opus`) M8 and M9 with check K6: tangents in `process_kit_geometry()`
   and the layout child brush path, in the order S6 needs for flat, smooth
   and creased shading. Reports the brush build time of the three shapes

@@ -43,4 +43,48 @@ public:
 // Generates the shape for the values and runs every check above that the definition states (R11.1).
 [[nodiscard]] auto check_kit_shape(const Kit_parameter_values& values) -> Kit_mesh_report;
 
+// Tolerances of the texture coordinate checks (doc/plans/level_kit_texcoords.md "Checks").
+constexpr float c_kit_texcoord_zero_area       = 1.0e-6f; // K2: |uv area| at most this times the squared uv diagonal of the facet
+constexpr float c_kit_texcoord_planar_density  = 1.0e-3f; // K4: a planar facet's metres per tile within this share of c_kit_metres_per_tile
+constexpr float c_kit_texcoord_metric_factor   = 1.5f;    // K4: a metric facet within this factor
+constexpr float c_kit_texcoord_extreme_factor  = 4.0f;    // K4: beyond this factor is extreme stretch
+constexpr float c_kit_texcoord_continuity      = 1.0e-4f; // K5: tiles, relative to max(1, |coordinate|)
+constexpr float c_kit_texcoord_bounds          = 1.0e-3f; // K7: tiles, relative to max(1, |bound|)
+constexpr float c_kit_texcoord_normal_agree    = 0.999f;  // K5: corner normals at a vertex whose dot is below this mark a hard edge
+
+// What the texture coordinate checks K1 - K5 and K7 found, per shape. Counts are facets (K1: corners, K5: edges,
+// K7: slots).
+class Kit_texcoord_report
+{
+public:
+    unsigned int             facet_count       {0};
+    unsigned int             missing           {0}; // K1 corners without a finite coordinate
+    unsigned int             zero_area         {0}; // K2 facets
+    unsigned int             mirrored          {0}; // K3 facets
+    unsigned int             density           {0}; // K4 planar and metric facets outside their band (includes the extreme ones)
+    unsigned int             extreme_stretch   {0}; // K4 metric and planar facets beyond c_kit_texcoord_extreme_factor
+    unsigned int             discontinuous     {0}; // K5 smooth edges whose coordinates neither agree nor differ by a u translation
+    unsigned int             seams             {0}; // K5 smooth edges that are a u translation seam (not a failure)
+    unsigned int             detail_bounds     {0}; // K7 slots whose bounds differ between detail values
+    std::vector<std::string> problems;              // the first few failures, as text
+
+    [[nodiscard]] auto failure_count() const -> unsigned int;
+    [[nodiscard]] auto is_valid() const -> bool;
+};
+
+// K1 - K5 of the mesh. K3 reads the sign of the facet's uv area against its winding: kit coordinates have v running
+// down the outward side (T4, map_fitted()), so an unmirrored facet, counter-clockwise outside, is clockwise in uv.
+// smooth_style and crease_degrees say which edges shade smooth, as process_kit_geometry() decides:
+// none for Kit_normal_style::faceted, else the edges whose facet normals are within the crease angle, except the edges
+// where the generator gave different corner normals (Kit_mesh_builder::add_hard_edge()). Only edges between facets of
+// one slot count.
+[[nodiscard]] auto check_kit_texcoords(const GEO::Mesh& mesh, Kit_normal_style normal_style, float crease_degrees) -> Kit_texcoord_report;
+
+// K7: the number of slots whose texture-space bounds differ between the two meshes (a slot present in one only counts).
+[[nodiscard]] auto count_kit_texcoord_bound_differences(const GEO::Mesh& lhs, const GEO::Mesh& rhs) -> unsigned int;
+
+// Generates the shape for the values and runs K1 - K5 on it, and K7 against the mesh at the least detail and at detail 1
+// when the shape follows the detail.
+[[nodiscard]] auto check_kit_shape_texcoords(const Kit_parameter_values& values) -> Kit_texcoord_report;
+
 } // namespace editor

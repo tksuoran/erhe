@@ -17,6 +17,9 @@ class Kit_parameter_values;
     const Kit_parameter_values&                             values,
     std::vector<std::shared_ptr<erhe::geometry::Geometry>>& out_parts
 ) -> std::string;
+// Smooth shapes keep their base rims hard: an edge sharper than this is a crease.
+constexpr float c_kit_smooth_crease_angle_degrees = 80.0f;
+
 // Corner normals averaged over the facets around each vertex within the crease angle of the corner's facet.
 void set_crease_corner_normals(erhe::geometry::Geometry& geometry, float crease_angle_degrees);
 

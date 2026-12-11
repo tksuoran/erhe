@@ -125,6 +125,10 @@ public:
 
 [[nodiscard]] auto get_all_rows() -> const std::vector<Kit_shape_rows>&;
 
+// Ids of the shapes whose texture coordinate checks (Kit_texcoord_report) must pass in Kit_texcoords.every_shape_of_the_rows;
+// each unit of doc/plans/level_kit_texcoords.md adds the shapes it finishes.
+[[nodiscard]] auto get_texcoord_enforced_shapes() -> const std::vector<std::string>&;
+
 // The concatenation of one table over every batch.
 template <typename T>
 [[nodiscard]] auto get_union(std::vector<T> Kit_shape_rows::* const table) -> std::vector<T>
