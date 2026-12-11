@@ -9,7 +9,7 @@ shape. This plan extends `doc/editor/level_kit_shapes.md` "Shared
 construction" and `doc/editor/level_tools.md` "Kit brushes", and follows the
 conventions of `doc/erhe/geometry.md` "Shape texture coordinates".
 
-Unit A1 is being built. The open decisions Q1 - Q6 ("For the user to rule
+Unit A1 is built. The open decisions Q1 - Q6 ("For the user to rule
 on") are answered before unit P3 starts; P1, P2 and A1 - A4 do not depend
 on them. The order is A1, P, A2 - A4, R1, B, C, D.
 
@@ -267,12 +267,15 @@ Each unit is one commit. "Files" lists what it changes besides its tests.
 
 ### A Foundation
 
-- A1 (`opus`) The builder mechanism M1 - M6 with the constant of T2, and
-  unit tests of each state on hand-made facets. No shape has coordinates
-  yet: blocks get theirs in B1. Files: `kit_mesh_builder.hpp`,
-  `kit_mesh_builder.cpp`, a new `test/test_kit_mesh_builder_texcoords.cpp`;
-  a "Texture coordinates" part in `doc/editor/level_kit_shapes.md` "Shared
-  construction".
+- A1 (`opus`, done) The builder mechanism by U3: per-vertex parameters
+  (`add_vertex(position, param)`, `set_vertex_param()`), the ring period
+  (`set_param_period()`), explicit corners (`set_facet_params()`), the
+  opt-in projection (`map_planar(first_facet, frame)`), the kind
+  (`set_texture_kind()`), `Kit_texture_scope`, `write()`, `add_mesh()` and
+  `extract_kit_slot_mesh()` carrying texture coordinate 0; tests
+  `Kit_mesh_builder_texcoords.*`. No shape has coordinates yet. The leaf and
+  sweep meshes of `kit_leaf.cpp` pass normalized 0 - 1 coordinates through
+  `add_mesh()` as metric ones; B4 makes them metric or marks them fitted.
 - A2 (`sonnet`) Checks K1 - K5 and K7, the `Kit_texcoords` test, the
   enforcement list (empty) and the survey. Files: `kit_shape_checks.hpp`,
   `kit_shape_checks.cpp`, `test/kit_shape_test_support.*`, a new

@@ -104,6 +104,28 @@ the ceiling at its range maxima.
   angles between their facets (a lumpy foliage clump, a limb of few sides).
   The shape's normal style fills the other corners
   (`doc/editor/level_tools.md` "Kit brushes"); a faceted shape uses neither.
+- Texture coordinates: the code that adds geometry gives its vertices
+  parametric coordinates (s, t), metres of surface distance along the
+  geometry's own two directions (`add_vertex(position, param)`,
+  `set_vertex_param()`). `Kit_mesh_builder` resolves a facet's corner
+  coordinates when the facet is added: the parameters of its vertices when
+  every vertex has them, else none. `set_param_period(s_period)` unwraps the
+  s of each facet added after it against the facet's first corner (a
+  difference above half the period moves by one period), so a ring closing
+  with `(i + 1) % n` needs no seam vertex. `set_facet_params()` replaces the
+  corners of the facet added last, for a vertex that takes two values (a
+  hard edge, a cap). `map_planar(first_facet, frame)` maps the facets from
+  `first_facet` on in their own planes from a `Kit_texture_frame` (T4 of
+  `doc/plans/level_kit_texcoords.md`); it runs only where a generator calls
+  it. `set_texture_kind()` marks the facets added after it `metric` or
+  `fitted` (a part spanning one image, a leaf), stored in the facet attribute
+  `c_kit_texture_kind_attribute`. `Kit_texture_scope` saves the period and
+  the kind and restores them when it ends; scopes nest. `write()` writes
+  corner texture coordinate 0 of every corner that has coordinates, a metric
+  one divided by `c_kit_metres_per_tile` (1 m), a fitted one as it is; a
+  facet without coordinates writes none. `add_mesh()` takes a source mesh's
+  corner texture coordinate 0 as the parameters of a facet whose corners all
+  have it, and `extract_kit_slot_mesh()` copies texture coordinate 0.
 - Former builds: a shape whose build was fixed keeps its former build for a
   side by side comparison as `<id>_old` ("<name> (old)", `add_former_build()`
   in `kit_shape_library.cpp`, the generator taking `Kit_build::former`), with

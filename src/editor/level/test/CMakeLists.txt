@@ -94,6 +94,7 @@ add_executable(${_target}
     test_kit_layout_outline.cpp
     test_kit_layout_values.cpp
     test_kit_light.cpp
+    test_kit_mesh_builder_texcoords.cpp
     test_kit_replace.cpp
     test_kit_shapes.cpp
     test_kit_shapes_architecture.cpp

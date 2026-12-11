@@ -46,6 +46,43 @@ public:
 
 class Kit_mesh_builder;
 
+// Metres of parametric coordinate per tile of texture coordinate 0 (doc/editor/level_kit_shapes.md "Texture coordinates").
+constexpr float c_kit_metres_per_tile = 1.0f;
+
+// The facet attribute of a generated mesh that holds each facet's Kit_texture_kind.
+constexpr const char* c_kit_texture_kind_attribute = "kit_texture_kind";
+
+// What the parametric coordinates of a facet measure: metric ones are metres of surface distance, written as tiles of
+// c_kit_metres_per_tile; fitted ones span one image across a part (a leaf, a blade) and are written as they are.
+enum class Kit_texture_kind : unsigned int {
+    metric = 0,
+    fitted
+};
+
+// The frame of Kit_mesh_builder::map_planar(), in piece coordinates; the axes need not be unit length.
+class Kit_texture_frame
+{
+public:
+    glm::vec3 origin {0.0f};
+    glm::vec3 x_axis {1.0f, 0.0f, 0.0f};
+    glm::vec3 up_axis{0.0f, 1.0f, 0.0f};
+};
+
+// Saves the builder's texture state (the s period and the texture kind) and restores it when it ends; scopes nest.
+class Kit_texture_scope
+{
+public:
+    explicit Kit_texture_scope(Kit_mesh_builder& builder);
+    ~Kit_texture_scope() noexcept;
+    Kit_texture_scope(const Kit_texture_scope&)            = delete;
+    Kit_texture_scope& operator=(const Kit_texture_scope&) = delete;
+
+private:
+    Kit_mesh_builder& m_builder;
+    float             m_s_period;
+    Kit_texture_kind  m_kind;
+};
+
 // How a generator helper's vertices take w1 inside a branch scope (doc/editor/level_tools.md "Wind data").
 enum class Kit_branch_w1 : unsigned int {
     from_scope = 0, // the scope's current w1: a part attached to the branch at one point, or a part outside any branch
@@ -119,7 +156,24 @@ public:
     // The material slot of the facets added after this call; 0 until set.
     void set_slot    (uint32_t slot);
 
+    // Parametric coordinates (s, t): metres of surface distance along the two directions of the geometry that adds
+    // them. A facet added when every vertex has them takes them on its corners; a facet without them writes no texture
+    // coordinate 0 (doc/editor/level_kit_shapes.md "Texture coordinates").
+    void set_vertex_param   (uint32_t vertex, const glm::vec2& param);
+    // The s period of the facets added after this call, 0 for none: each facet's s is unwrapped against its first
+    // corner, so a ring closing with (i + 1) % n needs no seam vertex.
+    void set_param_period   (float s_period);
+    // Replaces the corner coordinates of the facet added last, one per corner: a vertex with two values (a hard edge).
+    void set_facet_params   (std::span<const glm::vec2> params);
+    // Maps the facets from first_facet to the last added in their own planes from the frame (T4 of
+    // doc/plans/level_kit_texcoords.md), replacing their corner coordinates; never applied unless called.
+    void map_planar         (uint32_t first_facet, const Kit_texture_frame& frame);
+    // The kind of the facets added after this call; metric until set.
+    void set_texture_kind   (Kit_texture_kind kind);
+    [[nodiscard]] auto get_facet_count() const -> uint32_t;
+
     auto add_vertex  (const glm::vec3& position) -> uint32_t;
+    auto add_vertex  (const glm::vec3& position, const glm::vec2& param) -> uint32_t;
     void add_triangle(uint32_t a, uint32_t b, uint32_t c);
     void add_quad    (uint32_t a, uint32_t b, uint32_t c, uint32_t d);
     void add_polygon (std::span<const uint32_t> corners);
@@ -138,6 +192,7 @@ public:
     // convex pieces of the section (indices into it), so a concave section closes with the pieces sharing their edges.
     void add_x_prism (float x0, float x1, std::span<const glm::vec2> section, std::span<const std::vector<uint32_t>> cap_pieces);
     // The facets of a generated mesh (a sweep) under the current slot; a quad becomes two triangles, since a bent sweep's quads are not planar.
+    // A facet whose corners all carry texture coordinate 0 takes them as its corner coordinates.
     void add_mesh    (const GEO::Mesh& mesh);
     // A box from a to b (P4), a != b: width along the horizontal normal of the axis, height along the normal above it.
     void add_beam    (const glm::vec3& a, const glm::vec3& b, float width, float height);
@@ -153,7 +208,8 @@ public:
     // their corners normals as at a hard edge's vertex, split by the hard edges alone (a lumpy foliage clump).
     void set_smooth_from(uint32_t first);
 
-    // Writes the facets and their slots (c_kit_slot_attribute), the corner normals of every corner at a vertex of a
+    // Writes the facets, their slots (c_kit_slot_attribute) and texture kinds (c_kit_texture_kind_attribute), texture
+    // coordinate 0 of every corner that has coordinates, the corner normals of every corner at a vertex of a
     // hard edge or a smooth vertex (doc/editor/level_kit_shapes.md "Hard edges"), and when any vertex has a wind
     // branch the erhe::geometry vertex_wind_* attributes of every vertex.
     void write       (GEO::Mesh& mesh) const;
@@ -161,9 +217,17 @@ public:
     [[nodiscard]] auto get_positions() const -> const std::vector<glm::vec3>&;
 
 private:
-    std::vector<glm::vec3>             m_positions;
-    std::vector<std::vector<uint32_t>> m_facets;
-    std::vector<uint32_t>              m_facet_slots;
+    friend class Kit_texture_scope;
+    void finish_facet();
+
+    std::vector<glm::vec3>                m_positions;
+    std::vector<std::vector<uint32_t>>    m_facets;
+    std::vector<uint32_t>                 m_facet_slots;
+    std::vector<Kit_texture_kind>         m_facet_texture_kinds;
+    std::vector<std::optional<glm::vec2>> m_corner_params; // the corners of every facet in order
+    std::vector<std::optional<glm::vec2>> m_vertex_params; // parallel to m_positions once set
+    float                                 m_s_period{0.0f};
+    Kit_texture_kind                      m_texture_kind{Kit_texture_kind::metric};
     std::vector<uint64_t>              m_hard_edges; // (min vertex << 32) | max vertex
     std::vector<std::array<uint32_t, 2>> m_smooth_ranges; // [first, end) vertex ranges of set_smooth_from()
     uint32_t                           m_slot{0};
@@ -189,7 +253,11 @@ private:
 // The slot of every facet of a generated mesh; 0 for every facet of a mesh without c_kit_slot_attribute.
 void read_kit_facet_slots(const GEO::Mesh& mesh, std::vector<uint32_t>& out_slots);
 
-// The facets of one slot with the vertices they use, into an empty mesh.
+// The texture kind of every facet of a generated mesh; metric for every facet of a mesh without c_kit_texture_kind_attribute.
+void read_kit_facet_texture_kinds(const GEO::Mesh& mesh, std::vector<Kit_texture_kind>& out_kinds);
+
+// The facets of one slot with the vertices they use, their corner normals, texture coordinate 0 and wind attributes,
+// into an empty mesh.
 void extract_kit_slot_mesh(const GEO::Mesh& source, std::span<const uint32_t> facet_slots, uint32_t slot, GEO::Mesh& out_mesh);
 
 } // namespace editor

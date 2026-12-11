@@ -1,0 +1,329 @@
+#include "level/kit_mesh_builder.hpp"
+
+#include "erhe_geometry/geometry.hpp"
+
+#include <geogram/mesh/mesh.h>
+#include <glm/glm.hpp>
+#include <gtest/gtest.h>
+
+#include <array>
+#include <cmath>
+#include <cstdint>
+#include <vector>
+
+namespace {
+
+using editor::Kit_mesh_builder;
+using editor::Kit_texture_frame;
+using editor::Kit_texture_kind;
+using editor::Kit_texture_scope;
+using editor::c_kit_metres_per_tile;
+
+auto has_texcoord(const GEO::Mesh& mesh, const GEO::index_t facet, const GEO::index_t local_corner) -> bool
+{
+    GEO::AttributesManager& attributes = const_cast<GEO::Mesh&>(mesh).facet_corners.attributes();
+    if (!attributes.is_defined(erhe::geometry::Attribute_descriptors::s_texcoord_0.present_name)) {
+        return false;
+    }
+    const erhe::geometry::Attribute_present<GEO::vec2f> texcoord{attributes, erhe::geometry::Attribute_descriptors::s_texcoord_0};
+    return texcoord.has(mesh.facets.corner(facet, local_corner));
+}
+
+auto texcoord_at(const GEO::Mesh& mesh, const GEO::index_t facet, const GEO::index_t local_corner) -> glm::vec2
+{
+    GEO::AttributesManager& attributes = const_cast<GEO::Mesh&>(mesh).facet_corners.attributes();
+    const erhe::geometry::Attribute_present<GEO::vec2f> texcoord{attributes, erhe::geometry::Attribute_descriptors::s_texcoord_0};
+    const GEO::index_t corner = mesh.facets.corner(facet, local_corner);
+    EXPECT_TRUE(texcoord.has(corner)) << "facet " << facet << " corner " << local_corner;
+    if (!texcoord.has(corner)) {
+        return glm::vec2{0.0f};
+    }
+    const GEO::vec2f t = texcoord.get(corner);
+    return glm::vec2{t.x, t.y};
+}
+
+void expect_near(const glm::vec2& actual, const glm::vec2& expected)
+{
+    EXPECT_LT(glm::length(actual - expected), 1.0e-5f) << actual.x << " " << actual.y << " expected " << expected.x << " " << expected.y;
+}
+
+// The vertices and quads of Kit_mesh_builder::add_box(), built by hand so the test does not depend on the helper's mapping.
+auto add_plain_box(Kit_mesh_builder& builder, const glm::vec3& lo, const glm::vec3& hi) -> uint32_t
+{
+    const uint32_t first_facet = builder.get_facet_count();
+    const uint32_t v0 = builder.add_vertex({lo.x, lo.y, lo.z});
+    const uint32_t v1 = builder.add_vertex({hi.x, lo.y, lo.z});
+    const uint32_t v2 = builder.add_vertex({lo.x, hi.y, lo.z});
+    const uint32_t v3 = builder.add_vertex({lo.x, lo.y, hi.z});
+    const uint32_t v4 = builder.add_vertex({hi.x, hi.y, lo.z});
+    const uint32_t v5 = builder.add_vertex({hi.x, lo.y, hi.z});
+    const uint32_t v6 = builder.add_vertex({lo.x, hi.y, hi.z});
+    const uint32_t v7 = builder.add_vertex({hi.x, hi.y, hi.z});
+    builder.add_quad(v1, v4, v7, v5); // +x
+    builder.add_quad(v2, v6, v7, v4); // +y
+    builder.add_quad(v3, v5, v7, v6); // +z
+    builder.add_quad(v0, v3, v6, v2); // -x
+    builder.add_quad(v0, v1, v5, v3); // -y
+    builder.add_quad(v0, v2, v4, v1); // -z
+    return first_facet;
+}
+
+TEST(Kit_mesh_builder_texcoords, facet_without_params_has_no_texcoord)
+{
+    Kit_mesh_builder builder;
+    const uint32_t a = builder.add_vertex(glm::vec3{0.0f, 0.0f, 0.0f});
+    const uint32_t b = builder.add_vertex(glm::vec3{1.0f, 0.0f, 0.0f});
+    const uint32_t c = builder.add_vertex(glm::vec3{0.0f, 1.0f, 0.0f});
+    builder.add_triangle(a, b, c);
+    {
+        GEO::Mesh mesh{3, true};
+        builder.write(mesh);
+        EXPECT_FALSE(mesh.facet_corners.attributes().is_defined(erhe::geometry::Attribute_descriptors::s_texcoord_0.present_name));
+    }
+
+    // A facet with one vertex lacking coordinates gets none beside a facet that has them.
+    const uint32_t d = builder.add_vertex(glm::vec3{2.0f, 0.0f, 0.0f}, glm::vec2{2.0f, 0.0f});
+    const uint32_t e = builder.add_vertex(glm::vec3{3.0f, 0.0f, 0.0f}, glm::vec2{3.0f, 0.0f});
+    const uint32_t f = builder.add_vertex(glm::vec3{2.0f, 1.0f, 0.0f}, glm::vec2{2.0f, 1.0f});
+    builder.add_triangle(d, e, f);
+    builder.add_triangle(d, e, c);
+    GEO::Mesh mesh{3, true};
+    builder.write(mesh);
+    for (GEO::index_t k = 0; k < 3; ++k) {
+        EXPECT_FALSE(has_texcoord(mesh, 0, k)) << k;
+        EXPECT_TRUE (has_texcoord(mesh, 1, k)) << k;
+        EXPECT_FALSE(has_texcoord(mesh, 2, k)) << k;
+    }
+}
+
+TEST(Kit_mesh_builder_texcoords, vertex_params_become_tiles_and_kinds_are_written)
+{
+    Kit_mesh_builder builder;
+    const uint32_t a = builder.add_vertex(glm::vec3{0.0f, 0.0f, 0.0f});
+    const uint32_t b = builder.add_vertex(glm::vec3{2.0f, 0.0f, 0.0f}, glm::vec2{2.0f, 0.0f});
+    const uint32_t c = builder.add_vertex(glm::vec3{0.0f, 3.0f, 0.0f}, glm::vec2{0.0f, -3.0f});
+    builder.set_vertex_param(a, glm::vec2{0.0f, 0.0f});
+    builder.add_triangle(a, b, c);
+    builder.set_texture_kind(Kit_texture_kind::fitted);
+    builder.add_triangle(a, b, c);
+    GEO::Mesh mesh{3, true};
+    builder.write(mesh);
+    expect_near(texcoord_at(mesh, 0, 0), glm::vec2{0.0f, 0.0f});
+    expect_near(texcoord_at(mesh, 0, 1), glm::vec2{2.0f, 0.0f} / c_kit_metres_per_tile);
+    expect_near(texcoord_at(mesh, 0, 2), glm::vec2{0.0f, -3.0f} / c_kit_metres_per_tile);
+    expect_near(texcoord_at(mesh, 1, 1), glm::vec2{2.0f, 0.0f}); // fitted: as given
+
+    std::vector<Kit_texture_kind> kinds;
+    editor::read_kit_facet_texture_kinds(mesh, kinds);
+    ASSERT_EQ(kinds.size(), 2u);
+    EXPECT_EQ(kinds[0], Kit_texture_kind::metric);
+    EXPECT_EQ(kinds[1], Kit_texture_kind::fitted);
+}
+
+// A ring of four closing with (i + 1) % n: the closing quad's s unwraps against its first corner, no seam vertex.
+TEST(Kit_mesh_builder_texcoords, ring_unwraps_by_the_period)
+{
+    const float    period = 4.0f;
+    const uint32_t n      = 4;
+    Kit_mesh_builder builder;
+    builder.set_param_period(period);
+    std::array<uint32_t, 8> v{};
+    for (uint32_t i = 0; i < n; ++i) {
+        const float angle = 6.2831853f * static_cast<float>(i) / static_cast<float>(n);
+        const float s     = period * static_cast<float>(i) / static_cast<float>(n);
+        v[i]     = builder.add_vertex(glm::vec3{std::cos(angle), 0.0f, -std::sin(angle)}, glm::vec2{s, 1.0f});
+        v[n + i] = builder.add_vertex(glm::vec3{std::cos(angle), 1.0f, -std::sin(angle)}, glm::vec2{s, 0.0f});
+    }
+    for (uint32_t i = 0; i < n; ++i) {
+        const uint32_t j = (i + 1) % n;
+        builder.add_quad(v[i], v[j], v[n + j], v[n + i]);
+    }
+    GEO::Mesh mesh{3, true};
+    builder.write(mesh);
+    expect_near(texcoord_at(mesh, 0, 0), glm::vec2{0.0f, 1.0f});
+    expect_near(texcoord_at(mesh, 0, 1), glm::vec2{1.0f, 1.0f});
+    expect_near(texcoord_at(mesh, 3, 0), glm::vec2{3.0f, 1.0f});
+    expect_near(texcoord_at(mesh, 3, 1), glm::vec2{4.0f, 1.0f}); // vertex 0 at s = period
+    expect_near(texcoord_at(mesh, 3, 2), glm::vec2{4.0f, 0.0f});
+    expect_near(texcoord_at(mesh, 3, 3), glm::vec2{3.0f, 0.0f});
+    EXPECT_EQ(mesh.vertices.nb(), 8u);
+
+    // Without a period the closing quad runs back across the ring.
+    builder.set_param_period(0.0f);
+    builder.add_quad(v[3], v[0], v[n], v[n + 3]);
+    GEO::Mesh unwrapped{3, true};
+    builder.write(unwrapped);
+    expect_near(texcoord_at(unwrapped, 4, 1), glm::vec2{0.0f, 1.0f});
+}
+
+TEST(Kit_mesh_builder_texcoords, texture_scope_restores_the_state)
+{
+    Kit_mesh_builder builder;
+    const uint32_t a = builder.add_vertex(glm::vec3{0.0f, 0.0f, 0.0f}, glm::vec2{0.0f, 0.0f});
+    const uint32_t b = builder.add_vertex(glm::vec3{1.0f, 0.0f, 0.0f}, glm::vec2{3.0f, 0.0f});
+    const uint32_t c = builder.add_vertex(glm::vec3{0.0f, 1.0f, 0.0f}, glm::vec2{0.0f, 1.0f});
+    {
+        Kit_texture_scope outer{builder};
+        builder.set_param_period(4.0f);
+        builder.set_texture_kind(Kit_texture_kind::fitted);
+        {
+            Kit_texture_scope inner{builder};
+            builder.set_texture_kind(Kit_texture_kind::metric);
+            builder.set_param_period(0.0f);
+            builder.add_triangle(a, b, c); // 0: metric, no unwrap
+        }
+        builder.add_triangle(a, b, c);     // 1: fitted, unwrapped by 4
+    }
+    builder.add_triangle(a, b, c);         // 2: the defaults again
+    GEO::Mesh mesh{3, true};
+    builder.write(mesh);
+    std::vector<Kit_texture_kind> kinds;
+    editor::read_kit_facet_texture_kinds(mesh, kinds);
+    ASSERT_EQ(kinds.size(), 3u);
+    EXPECT_EQ(kinds[0], Kit_texture_kind::metric);
+    EXPECT_EQ(kinds[1], Kit_texture_kind::fitted);
+    EXPECT_EQ(kinds[2], Kit_texture_kind::metric);
+    expect_near(texcoord_at(mesh, 0, 1), glm::vec2{3.0f, 0.0f} / c_kit_metres_per_tile);
+    expect_near(texcoord_at(mesh, 1, 1), glm::vec2{-1.0f, 0.0f});
+    expect_near(texcoord_at(mesh, 2, 1), glm::vec2{3.0f, 0.0f} / c_kit_metres_per_tile);
+}
+
+// Explicit corners: a vertex with two values, as at a box's hard edge.
+TEST(Kit_mesh_builder_texcoords, explicit_corners_replace_the_last_facet)
+{
+    Kit_mesh_builder builder;
+    const uint32_t a = builder.add_vertex(glm::vec3{0.0f, 0.0f, 0.0f}, glm::vec2{0.0f, 0.0f});
+    const uint32_t b = builder.add_vertex(glm::vec3{1.0f, 0.0f, 0.0f}, glm::vec2{1.0f, 0.0f});
+    const uint32_t c = builder.add_vertex(glm::vec3{0.0f, 1.0f, 0.0f});
+    builder.add_triangle(a, b, c);
+    builder.add_triangle(a, b, c);
+    const std::array<glm::vec2, 3> params{glm::vec2{5.0f, 6.0f}, glm::vec2{7.0f, 6.0f}, glm::vec2{5.0f, 8.0f}};
+    builder.set_facet_params(params);
+    GEO::Mesh mesh{3, true};
+    builder.write(mesh);
+    EXPECT_FALSE(has_texcoord(mesh, 0, 0)); // c has none, so the first facet keeps none
+    for (GEO::index_t k = 0; k < 3; ++k) {
+        expect_near(texcoord_at(mesh, 1, k), params[k] / c_kit_metres_per_tile);
+    }
+}
+
+// map_planar() with the piece's frame gives the face table of the subdivided shapes::make_box() (doc/erhe/geometry.md).
+TEST(Kit_mesh_builder_texcoords, planar_map_follows_the_box_table)
+{
+    Kit_mesh_builder builder;
+    const glm::vec3  lo{-1.0f, 0.0f, -2.0f};
+    const glm::vec3  hi{ 3.0f, 2.0f,  1.0f};
+    add_plain_box(builder, glm::vec3{10.0f}, glm::vec3{11.0f}); // before first_facet: stays without coordinates
+    const uint32_t first_facet = add_plain_box(builder, lo, hi);
+    builder.map_planar(first_facet, Kit_texture_frame{});
+    GEO::Mesh mesh{3, true};
+    builder.write(mesh);
+    EXPECT_FALSE(has_texcoord(mesh, 0, 0));
+    const std::array<glm::vec2(*)(const glm::vec3&), 6> table{
+        [](const glm::vec3& p) { return glm::vec2{-p.z, -p.y}; }, // +x
+        [](const glm::vec3& p) { return glm::vec2{ p.x,  p.z}; }, // +y
+        [](const glm::vec3& p) { return glm::vec2{ p.x, -p.y}; }, // +z
+        [](const glm::vec3& p) { return glm::vec2{ p.z, -p.y}; }, // -x
+        [](const glm::vec3& p) { return glm::vec2{ p.x, -p.z}; }, // -y
+        [](const glm::vec3& p) { return glm::vec2{-p.x, -p.y}; }  // -z
+    };
+    for (GEO::index_t face = 0; face < 6; ++face) {
+        const GEO::index_t f = first_facet + face;
+        for (GEO::index_t k = 0; k < 4; ++k) {
+            const GEO::vec3f p = erhe::geometry::get_pointf(mesh.vertices, mesh.facets.vertex(f, k));
+            expect_near(texcoord_at(mesh, f, k), table[face](glm::vec3{p.x, p.y, p.z}) / c_kit_metres_per_tile);
+        }
+    }
+
+    // A slope rising toward -z: v runs down the slope, u along x; a moved origin moves the coordinates.
+    Kit_mesh_builder slope;
+    const uint32_t s0 = slope.add_vertex(glm::vec3{0.0f, 0.0f,  0.0f});
+    const uint32_t s1 = slope.add_vertex(glm::vec3{1.0f, 0.0f,  0.0f});
+    const uint32_t s2 = slope.add_vertex(glm::vec3{1.0f, 1.0f, -1.0f});
+    const uint32_t s3 = slope.add_vertex(glm::vec3{0.0f, 1.0f, -1.0f});
+    slope.add_quad(s0, s1, s2, s3);
+    slope.map_planar(0, Kit_texture_frame{.origin = glm::vec3{0.0f, 1.0f, -1.0f}});
+    GEO::Mesh slope_mesh{3, true};
+    slope.write(slope_mesh);
+    const float diagonal = std::sqrt(2.0f);
+    expect_near(texcoord_at(slope_mesh, 0, 3), glm::vec2{0.0f, 0.0f});
+    expect_near(texcoord_at(slope_mesh, 0, 2), glm::vec2{1.0f, 0.0f} / c_kit_metres_per_tile);
+    expect_near(texcoord_at(slope_mesh, 0, 0), glm::vec2{0.0f, diagonal} / c_kit_metres_per_tile);
+}
+
+// add_mesh() takes a source's corner texture coordinate 0, splitting quads; extract_kit_slot_mesh() copies it.
+TEST(Kit_mesh_builder_texcoords, add_mesh_and_extract_keep_texcoords)
+{
+    GEO::Mesh source{3, true};
+    source.vertices.create_vertices(5);
+    const std::array<glm::vec3, 5> points{
+        glm::vec3{0.0f, 0.0f, 0.0f}, glm::vec3{1.0f, 0.0f, 0.0f}, glm::vec3{1.0f, 1.0f, 0.0f}, glm::vec3{0.0f, 1.0f, 0.0f},
+        glm::vec3{0.5f, 2.0f, 0.0f}
+    };
+    for (GEO::index_t v = 0; v < 5; ++v) {
+        erhe::geometry::set_pointf(source.vertices, v, GEO::vec3f{points[v].x, points[v].y, points[v].z});
+    }
+    const GEO::index_t quad     = source.facets.create_quad(0, 1, 2, 3);
+    const GEO::index_t triangle = source.facets.create_triangle(3, 2, 4);
+    {
+        erhe::geometry::Attribute_present<GEO::vec2f> texcoord{source.facet_corners.attributes(), erhe::geometry::Attribute_descriptors::s_texcoord_0};
+        const std::array<GEO::vec2f, 4> quad_uv{GEO::vec2f{0.0f, 1.0f}, GEO::vec2f{1.0f, 1.0f}, GEO::vec2f{1.0f, 0.5f}, GEO::vec2f{0.0f, 0.5f}};
+        for (GEO::index_t k = 0; k < 4; ++k) {
+            texcoord.set(source.facets.corner(quad, k), quad_uv[k]);
+        }
+        const std::array<GEO::vec2f, 3> triangle_uv{GEO::vec2f{0.0f, 0.5f}, GEO::vec2f{1.0f, 0.5f}, GEO::vec2f{0.5f, 0.0f}};
+        for (GEO::index_t k = 0; k < 3; ++k) {
+            texcoord.set(source.facets.corner(triangle, k), triangle_uv[k]);
+        }
+    }
+
+    Kit_mesh_builder builder;
+    builder.set_slot(1);
+    builder.add_mesh(source);
+    builder.set_slot(0);
+    const uint32_t a = builder.add_vertex(glm::vec3{5.0f, 0.0f, 0.0f}, glm::vec2{0.0f, 0.0f});
+    const uint32_t b = builder.add_vertex(glm::vec3{6.0f, 0.0f, 0.0f}, glm::vec2{1.0f, 0.0f});
+    const uint32_t c = builder.add_vertex(glm::vec3{5.0f, 1.0f, 0.0f}, glm::vec2{0.0f, -1.0f});
+    builder.add_triangle(a, b, c);
+    GEO::Mesh mesh{3, true};
+    builder.write(mesh);
+    ASSERT_EQ(mesh.facets.nb(), 4u);
+    // The quad (0, 1, 2, 3) became (0, 1, 2) and (0, 2, 3).
+    const float tile = c_kit_metres_per_tile;
+    expect_near(texcoord_at(mesh, 0, 0), glm::vec2{0.0f, 1.0f}  / tile);
+    expect_near(texcoord_at(mesh, 0, 2), glm::vec2{1.0f, 0.5f}  / tile);
+    expect_near(texcoord_at(mesh, 1, 1), glm::vec2{1.0f, 0.5f}  / tile);
+    expect_near(texcoord_at(mesh, 1, 2), glm::vec2{0.0f, 0.5f}  / tile);
+    expect_near(texcoord_at(mesh, 2, 2), glm::vec2{0.5f, 0.0f}  / tile);
+    expect_near(texcoord_at(mesh, 3, 2), glm::vec2{0.0f, -1.0f} / tile);
+
+    std::vector<uint32_t> facet_slots;
+    editor::read_kit_facet_slots(mesh, facet_slots);
+    GEO::Mesh part{3, true};
+    editor::extract_kit_slot_mesh(mesh, facet_slots, 1, part);
+    ASSERT_EQ(part.facets.nb(), 3u);
+    for (GEO::index_t f = 0; f < 3; ++f) {
+        for (GEO::index_t k = 0; k < 3; ++k) {
+            expect_near(texcoord_at(part, f, k), texcoord_at(mesh, f, k));
+        }
+    }
+    GEO::Mesh other{3, true};
+    editor::extract_kit_slot_mesh(mesh, facet_slots, 0, other);
+    ASSERT_EQ(other.facets.nb(), 1u);
+    expect_near(texcoord_at(other, 0, 1), glm::vec2{1.0f, 0.0f} / tile);
+
+    // A source without texture coordinate 0 adds facets without them.
+    GEO::Mesh bare{3, true};
+    bare.vertices.create_vertices(3);
+    for (GEO::index_t v = 0; v < 3; ++v) {
+        erhe::geometry::set_pointf(bare.vertices, v, GEO::vec3f{points[v].x, points[v].y, points[v].z});
+    }
+    bare.facets.create_triangle(0, 1, 2);
+    Kit_mesh_builder bare_builder;
+    bare_builder.add_mesh(bare);
+    GEO::Mesh bare_mesh{3, true};
+    bare_builder.write(bare_mesh);
+    EXPECT_FALSE(has_texcoord(bare_mesh, 0, 0));
+}
+
+} // anonymous namespace
