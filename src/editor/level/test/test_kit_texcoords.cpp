@@ -1,8 +1,11 @@
 #include "kit_shape_test_support.hpp"
 
+#include "level/kit_geometry.hpp"
 #include "level/kit_mesh_builder.hpp"
 #include "level/kit_shape.hpp"
 #include "level/kit_shape_checks.hpp"
+
+#include "erhe_geometry/geometry.hpp"
 
 #include <fmt/format.h>
 #include <geogram/mesh/mesh.h>
@@ -11,12 +14,16 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <filesystem>
+#include <limits>
 #include <memory>
 #include <span>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -203,6 +210,123 @@ TEST(Kit_texcoords, k7_bounds_by_slot)
     EXPECT_EQ(editor::count_kit_texcoord_bound_differences(*a, two_slots), 1u);
 }
 
+namespace {
+
+// The builder's mesh processed as process_kit_geometry() does for a smooth piece: corner normals, then tangents.
+auto process_smooth(const Kit_mesh_builder& builder, const float crease_degrees = 80.0f) -> std::shared_ptr<erhe::geometry::Geometry>
+{
+    std::shared_ptr<erhe::geometry::Geometry> geometry = std::make_shared<erhe::geometry::Geometry>("k6");
+    builder.write(geometry->get_mesh());
+    geometry->process({.flags = erhe::geometry::Geometry::process_flag_connect | erhe::geometry::Geometry::process_flag_build_edges});
+    editor::set_crease_corner_normals(*geometry.get(), crease_degrees);
+    editor::set_kit_tangents(*geometry.get(), editor::Kit_tangents::final);
+    return geometry;
+}
+
+auto check_tangents(const erhe::geometry::Geometry& geometry, const Kit_normal_style style = Kit_normal_style::smooth) -> Kit_texcoord_report
+{
+    Kit_texcoord_report report;
+    editor::check_kit_tangents(geometry.get_mesh(), style, report);
+    return report;
+}
+
+} // anonymous namespace
+
+TEST(Kit_texcoords, k6_tangents_from_texcoord_0)
+{
+    Kit_mesh_builder builder;
+    add_quad_at(builder, 0.0f, unit_params(0.0f));
+    const std::shared_ptr<erhe::geometry::Geometry> geometry = process_smooth(builder);
+    const Kit_texcoord_report report = check_tangents(*geometry.get());
+    EXPECT_EQ(report.tangents, 0u) << (report.problems.empty() ? std::string{} : report.problems.front());
+    EXPECT_TRUE(report.is_valid());
+    // Faceted: the facet normal is the one checked.
+    EXPECT_EQ(check_tangents(*geometry.get(), Kit_normal_style::faceted).tangents, 0u);
+}
+
+TEST(Kit_texcoords, k6_smooth_bend_is_square_to_the_corner_normals)
+{
+    // Two quads folded 30 degrees along their shared edge: the shared corners take the averaged normal, the tangents
+    // run along u (across the fold) at right angles to it.
+    Kit_mesh_builder builder;
+    const float    s  = std::sin(glm::radians(30.0f));
+    const float    co = std::cos(glm::radians(30.0f));
+    const uint32_t a  = builder.add_vertex(glm::vec3{0.0f, 0.0f, 0.0f});
+    const uint32_t b  = builder.add_vertex(glm::vec3{1.0f, 0.0f, 0.0f});
+    const uint32_t c  = builder.add_vertex(glm::vec3{1.0f, 1.0f, 0.0f});
+    const uint32_t d  = builder.add_vertex(glm::vec3{0.0f, 1.0f, 0.0f});
+    const uint32_t e  = builder.add_vertex(glm::vec3{1.0f + co, 0.0f, -s});
+    const uint32_t f  = builder.add_vertex(glm::vec3{1.0f + co, 1.0f, -s});
+    builder.add_quad(a, b, c, d);
+    builder.set_facet_params(std::array<glm::vec2, 4>{glm::vec2{0.0f, 0.0f}, glm::vec2{1.0f, 0.0f}, glm::vec2{1.0f, -1.0f}, glm::vec2{0.0f, -1.0f}});
+    builder.add_quad(b, e, f, c);
+    builder.set_facet_params(std::array<glm::vec2, 4>{glm::vec2{1.0f, 0.0f}, glm::vec2{2.0f, 0.0f}, glm::vec2{2.0f, -1.0f}, glm::vec2{1.0f, -1.0f}});
+    const std::shared_ptr<erhe::geometry::Geometry> geometry = process_smooth(builder);
+    const Kit_texcoord_report report = check_tangents(*geometry.get());
+    EXPECT_EQ(report.tangents, 0u) << (report.problems.empty() ? std::string{} : report.problems.front());
+}
+
+TEST(Kit_texcoords, k6_missing_and_mirrored_fail)
+{
+    // No texture coordinate 0: no tangent, the facet's corners fail.
+    {
+        Kit_mesh_builder builder;
+        const uint32_t a = builder.add_vertex(glm::vec3{0.0f, 0.0f, 0.0f});
+        const uint32_t b = builder.add_vertex(glm::vec3{1.0f, 0.0f, 0.0f});
+        const uint32_t c = builder.add_vertex(glm::vec3{0.0f, 1.0f, 0.0f});
+        builder.add_triangle(a, b, c);
+        const std::shared_ptr<erhe::geometry::Geometry> geometry = process_smooth(builder);
+        EXPECT_FALSE(geometry->get_attributes().corner_tangent.has(geometry->get_mesh().facets.corner(0, 0)));
+        EXPECT_EQ(check_tangents(*geometry.get()).tangents, 3u);
+    }
+    // A mirrored map: w = -1 at every corner.
+    {
+        Kit_mesh_builder builder;
+        const std::array<glm::vec2, 4> flipped{glm::vec2{1.0f, 0.0f}, glm::vec2{0.0f, 0.0f}, glm::vec2{0.0f, -1.0f}, glm::vec2{1.0f, -1.0f}};
+        add_quad_at(builder, 0.0f, flipped);
+        const std::shared_ptr<erhe::geometry::Geometry> geometry = process_smooth(builder);
+        EXPECT_EQ(check_tangents(*geometry.get()).tangents, 4u);
+    }
+    // A tangent tilted off the normal plane, and one across u.
+    {
+        Kit_mesh_builder builder;
+        add_quad_at(builder, 0.0f, unit_params(0.0f));
+        const std::shared_ptr<erhe::geometry::Geometry> geometry = process_smooth(builder);
+        const GEO::Mesh& mesh = geometry->get_mesh();
+        const float r = std::sqrt(0.5f);
+        geometry->get_attributes().corner_tangent.set(mesh.facets.corner(0, 0), GEO::vec4f{r, 0.0f, r, 1.0f});
+        geometry->get_attributes().corner_tangent.set(mesh.facets.corner(0, 1), GEO::vec4f{0.0f, 1.0f, 0.0f, 1.0f});
+        EXPECT_EQ(check_tangents(*geometry.get()).tangents, 2u);
+    }
+}
+
+TEST(Kit_texcoords, k6_untextured_facet_leaves_its_neighbour_alone)
+{
+    // A textured quad beside one without coordinates, sharing an edge: the untextured quad gets no tangent (the
+    // renderer's fallback basis) and the textured quad's tangents are those it has alone.
+    Kit_mesh_builder alone;
+    add_quad_at(alone, 0.0f, unit_params(0.0f));
+    const std::shared_ptr<erhe::geometry::Geometry> reference = process_smooth(alone);
+
+    Kit_mesh_builder builder;
+    add_quad_at(builder, 0.0f, unit_params(0.0f));
+    const uint32_t e = builder.add_vertex(glm::vec3{2.0f, 0.0f, 0.0f});
+    const uint32_t f = builder.add_vertex(glm::vec3{2.0f, 1.0f, 0.0f});
+    builder.add_quad(2, e, f, 3); // the first quad's vertices 2 and 3 are at x = 1
+    const std::shared_ptr<erhe::geometry::Geometry> geometry = process_smooth(builder);
+    EXPECT_EQ(check_tangents(*geometry.get()).tangents, 4u);
+    const GEO::Mesh& mesh = geometry->get_mesh();
+    for (GEO::index_t c = 0; c < 4; ++c) {
+        EXPECT_FALSE(geometry->get_attributes().corner_tangent.has(mesh.facets.corner(1, c)));
+        const GEO::vec4f with  = geometry ->get_attributes().corner_tangent.get(mesh.facets.corner(0, c));
+        const GEO::vec4f lone  = reference->get_attributes().corner_tangent.get(reference->get_mesh().facets.corner(0, c));
+        EXPECT_NEAR(with.x, lone.x, 1.0e-6f);
+        EXPECT_NEAR(with.y, lone.y, 1.0e-6f);
+        EXPECT_NEAR(with.z, lone.z, 1.0e-6f);
+        EXPECT_EQ  (with.w, lone.w);
+    }
+}
+
 // The checks over the shapes of the rows at their defaults; the enforced shapes must pass.
 TEST(Kit_texcoords, every_shape_of_the_rows)
 {
@@ -222,7 +346,7 @@ TEST(Kit_texcoords, DISABLED_survey)
     std::filesystem::create_directories("logs");
     std::FILE* file = std::fopen("logs/kit_texcoord_survey.txt", "wb");
     ASSERT_NE(file, nullptr);
-    const std::string header = "# id | row (batch index of the rows tables) | facets | K1 missing | K2 zero area | K3 mirrored | K4 density (extreme) | K5 discontinuous (seams) | K7 bounds\n";
+    const std::string header = "# id | row (batch index of the rows tables) | facets | K1 missing | K2 zero area | K3 mirrored | K4 density (extreme) | K5 discontinuous (seams) | K6 tangents | K7 bounds\n";
     std::fwrite(header.data(), 1, header.size(), file);
     const std::vector<Kit_shape_rows>& batches = get_all_rows();
     for (std::size_t batch = 0; batch < batches.size(); ++batch) {
@@ -230,9 +354,53 @@ TEST(Kit_texcoords, DISABLED_survey)
             const Kit_shape_definition& shape  = get_shape(id.c_str());
             const Kit_texcoord_report   report = editor::check_kit_shape_texcoords(defaults(shape));
             const std::string line = fmt::format(
-                "{} | {} | {} | {} | {} | {} | {} ({}) | {} ({}) | {}\n",
+                "{} | {} | {} | {} | {} | {} | {} ({}) | {} ({}) | {} | {}\n",
                 id, batch, report.facet_count, report.missing, report.zero_area, report.mirrored,
-                report.density, report.extreme_stretch, report.discontinuous, report.seams, report.detail_bounds
+                report.density, report.extreme_stretch, report.discontinuous, report.seams, report.tangents, report.detail_bounds
+            );
+            std::fwrite(line.data(), 1, line.size(), file);
+        }
+    }
+    std::fclose(file);
+}
+
+// Writes logs/kit_brush_build_time.txt: the fastest of a few builds of the whole geometry and the part geometries of the
+// three shapes with the most triangles at their defaults, with final and with preview tangents (unit A3 of
+// doc/plans/level_kit_texcoords.md).
+TEST(Kit_texcoords, DISABLED_brush_build_time)
+{
+    constexpr int c_runs = 20;
+    std::vector<std::pair<unsigned int, const Kit_shape_definition*>> by_triangles;
+    for (const Kit_shape_definition& shape : get_library().get_shapes()) {
+        const std::unique_ptr<GEO::Mesh> mesh = generate(defaults(shape));
+        by_triangles.emplace_back(editor::count_kit_triangles(*mesh), &shape);
+    }
+    std::sort(by_triangles.begin(), by_triangles.end(), [](const std::pair<unsigned int, const Kit_shape_definition*>& lhs, const std::pair<unsigned int, const Kit_shape_definition*>& rhs) { return lhs.first > rhs.first; });
+    std::filesystem::create_directories("logs");
+    std::FILE* file = std::fopen("logs/kit_brush_build_time.txt", "wb");
+    ASSERT_NE(file, nullptr);
+    for (std::size_t i = 0; (i < 3) && (i < by_triangles.size()); ++i) {
+        const Kit_shape_definition&        shape  = *by_triangles[i].second;
+        const editor::Kit_parameter_values values = defaults(shape);
+        for (const editor::Kit_tangents tangents : {editor::Kit_tangents::final, editor::Kit_tangents::preview}) {
+            double best_whole = std::numeric_limits<double>::max();
+            double best_parts = std::numeric_limits<double>::max();
+            for (int run = 0; run < c_runs; ++run) {
+                const std::chrono::steady_clock::time_point t0 = std::chrono::steady_clock::now();
+                const std::shared_ptr<erhe::geometry::Geometry> geometry = editor::make_kit_geometry(values, tangents);
+                const std::chrono::steady_clock::time_point t1 = std::chrono::steady_clock::now();
+                std::vector<std::shared_ptr<erhe::geometry::Geometry>> parts;
+                if (shape.material_slots.size() > 1) {
+                    EXPECT_TRUE(editor::make_kit_part_geometries(values, parts, tangents).empty());
+                }
+                const std::chrono::steady_clock::time_point t2 = std::chrono::steady_clock::now();
+                best_whole = std::min(best_whole, std::chrono::duration<double, std::milli>(t1 - t0).count());
+                best_parts = std::min(best_parts, std::chrono::duration<double, std::milli>(t2 - t1).count());
+            }
+            const std::string line = fmt::format(
+                "{} | {} triangles | {} slots | {} | whole {:.2f} ms | parts {:.2f} ms | total {:.2f} ms\n",
+                shape.id, by_triangles[i].first, shape.material_slots.size(),
+                (tangents == editor::Kit_tangents::final) ? "final" : "preview", best_whole, best_parts, best_whole + best_parts
             );
             std::fwrite(line.data(), 1, line.size(), file);
         }

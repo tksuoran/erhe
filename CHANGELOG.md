@@ -9,6 +9,7 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::geometry`: `Tangent_method` and `Compute_tangents_parameters::method`; `Tangent_method::facet` makes per-facet tangents square to each corner normal in one pass over the corners (`doc/erhe/geometry.md` "Tangents").
 - `erhe::renderer`: `Primitive_renderer::add_uv_sphere()` draws the edges of `erhe::geometry::shapes::make_sphere()`'s polyhedron, an edge with a camera-facing facet in major style (`doc/erhe/renderer.md`).
 - `erhe::geometry`: `shapes::sphere_min_slice_count` (3) and `shapes::sphere_min_stack_count` (2), the fewest slices and stacks `shapes::make_sphere()` accepts.
 - `erhe::geometry`: `scale_mesh_texture_coordinates()` multiplies one texture coordinate set (vertex and corner values) by a `glm::vec2` (`doc/erhe/geometry.md` "Shape texture coordinates").
@@ -652,6 +653,7 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Fixed
 
+- `erhe::geometry`: `compute_mesh_tangents()` gave corner 0 of every triangle and quad the facet center, facet normal and mean texture coordinate instead of its own, and used a facet normal that was not unit length; a facet without texture coordinates of the set now gets no tangent instead of an arbitrary one (`doc/erhe/geometry.md` "Tangents").
 - `erhe::geometry`: the subdivided `shapes::make_box(mesh, size, subdivisions, p)` maps every face unmirrored (several faces were mirrored) and upright on the sides, and its tangent frame follows the texcoords (it was an orthonormal basis unrelated to them) (`doc/erhe/geometry.md` "Shape texture coordinates").
 - `erhe::geometry`: `compute_mesh_tangents()` (and `process_flag_generate_tangents`, `generate_tangents`) makes the bitangent point at the image's top (`w = +1` on an unmirrored map), glTF's convention and the glTF importer's; it pointed at the image's bottom, inverting a normal map's green channel. The analytic tangent frames of `shapes::make_sphere()`, `make_capsule()` and the cone family follow the same convention (`doc/erhe/geometry.md` "Shape texture coordinates").
 - `erhe::geometry`: `transform_mesh()` (and `transform()`, `bake_transform()`, `Geometry::copy_with_transform()`) with a reflection negates the tangent `w` of vertex, corner and facet tangents; it kept `w`, so `cross(N, T) * w` pointed against the bitangent and normal maps bent the wrong way on a mirrored mesh.

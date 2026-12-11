@@ -15,6 +15,7 @@
 #include <cstring>
 #include <limits>
 #include <map>
+#include <memory>
 #include <numeric>
 #include <optional>
 #include <set>
@@ -511,14 +512,14 @@ void get_uv_area(const Facet_texcoords& texcoords, const GEO::index_t facet, con
     out_diagonal_squared = glm::dot(hi - lo, hi - lo);
 }
 
-// Metres per unit of texture coordinate along u and v: the lengths of dP/du and dP/dv of the first fan triangle with
-// texture-space area; false when there is none.
-auto get_metres_per_tile(
+// dP/du and dP/dv of the first fan triangle with texture-space area; false when there is none.
+auto get_uv_gradient(
     const std::vector<glm::vec3>& positions,
     const GEO::Mesh&              mesh,
     const Facet_texcoords&        texcoords,
     const GEO::index_t            facet,
-    glm::vec2&                    out_metres
+    glm::dvec3&                   out_pu,
+    glm::dvec3&                   out_pv
 ) -> bool
 {
     const GEO::index_t count = mesh.facets.nb_vertices(facet);
@@ -534,12 +535,30 @@ auto get_metres_per_tile(
             continue;
         }
         // [Pu Pv] = [e1 e2] * inverse([d1 d2])
-        const glm::dvec3 pu = ((e1 * d2.y) - (e2 * d1.y)) / det;
-        const glm::dvec3 pv = ((e2 * d1.x) - (e1 * d2.x)) / det;
-        out_metres = glm::vec2{static_cast<float>(glm::length(pu)), static_cast<float>(glm::length(pv))};
+        out_pu = ((e1 * d2.y) - (e2 * d1.y)) / det;
+        out_pv = ((e2 * d1.x) - (e1 * d2.x)) / det;
         return true;
     }
     return false;
+}
+
+// Metres per unit of texture coordinate along u and v: the lengths of dP/du and dP/dv; false when the facet has no
+// texture-space area.
+auto get_metres_per_tile(
+    const std::vector<glm::vec3>& positions,
+    const GEO::Mesh&              mesh,
+    const Facet_texcoords&        texcoords,
+    const GEO::index_t            facet,
+    glm::vec2&                    out_metres
+) -> bool
+{
+    glm::dvec3 pu{0.0};
+    glm::dvec3 pv{0.0};
+    if (!get_uv_gradient(positions, mesh, texcoords, facet, pu, pv)) {
+        return false;
+    }
+    out_metres = glm::vec2{static_cast<float>(glm::length(pu)), static_cast<float>(glm::length(pv))};
+    return true;
 }
 
 auto near_value(const glm::vec2& a, const glm::vec2& b, const float tolerance) -> bool
@@ -559,7 +578,7 @@ public:
 
 auto Kit_texcoord_report::failure_count() const -> unsigned int
 {
-    return missing + zero_area + mirrored + density + discontinuous + detail_bounds;
+    return missing + zero_area + mirrored + density + discontinuous + tangents + detail_bounds;
 }
 
 auto Kit_texcoord_report::is_valid() const -> bool
@@ -704,6 +723,58 @@ auto check_kit_texcoords(const GEO::Mesh& mesh, const Kit_normal_style normal_st
     return report;
 }
 
+void check_kit_tangents(const GEO::Mesh& mesh, const Kit_normal_style normal_style, Kit_texcoord_report& report)
+{
+    const std::vector<glm::vec3> positions = read_positions(mesh);
+    const Facet_texcoords        texcoords{mesh};
+    const Corner_normals         corner_normals{mesh};
+    GEO::AttributesManager&      attributes = const_cast<GEO::Mesh&>(mesh).facet_corners.attributes();
+    std::optional<erhe::geometry::Attribute_present<GEO::vec4f>> tangent;
+    if (attributes.is_defined(erhe::geometry::Attribute_descriptors::s_tangent.present_name)) {
+        tangent.emplace(attributes, erhe::geometry::Attribute_descriptors::s_tangent);
+    }
+    for (GEO::index_t f = 0, end = mesh.facets.nb(); f < end; ++f) {
+        const GEO::index_t count = mesh.facets.nb_vertices(f);
+        const glm::vec3    n     = newell_normal(positions, facet_corners(mesh, f));
+        const glm::vec3    facet_normal = (glm::length(n) > 0.0f) ? glm::normalize(n) : glm::vec3{0.0f};
+        glm::dvec3 pu{0.0};
+        glm::dvec3 pv{0.0};
+        bool has_gradient = true;
+        for (GEO::index_t c = 0; c < count; ++c) {
+            has_gradient = has_gradient && texcoords.has(f, c);
+        }
+        has_gradient = has_gradient && get_uv_gradient(positions, mesh, texcoords, f, pu, pv);
+        for (GEO::index_t c = 0; c < count; ++c) {
+            const GEO::index_t corner = mesh.facets.corner(f, c);
+            if (!has_gradient || !tangent.has_value() || !tangent->has(corner)) {
+                ++report.tangents;
+                add_texcoord_problem(report, fmt::format("K6 facet {} corner {} has no tangent from texture coordinate 0", f, c));
+                continue;
+            }
+            // The normal the piece shades with: the facet's when faceted (polygon normals), else the corner's.
+            const std::optional<glm::vec3> corner_normal = (normal_style == Kit_normal_style::faceted) ? std::nullopt : corner_normals.get(mesh, f, c);
+            const glm::vec3  normal = corner_normal.has_value() ? corner_normal.value() : facet_normal;
+            const GEO::vec4f t4     = tangent->get(corner);
+            const glm::vec3  t      = glm::vec3{t4.x, t4.y, t4.z};
+            const glm::vec3  u_dir  = glm::vec3{pu} - (glm::dot(glm::vec3{pu}, normal) * normal);
+            const bool unit       = std::abs(glm::length(t) - 1.0f) <= c_kit_tangent_right_angle;
+            const bool square     = std::abs(glm::dot(t, normal)) <= c_kit_tangent_right_angle;
+            const bool along_u    = unit && (glm::length(u_dir) > 0.0f) && (glm::dot(t, glm::normalize(u_dir)) >= c_kit_tangent_along_u);
+            const bool unmirrored = t4.w > 0.0f;
+            if (!unit || !square || !along_u || !unmirrored) {
+                ++report.tangents;
+                add_texcoord_problem(
+                    report,
+                    fmt::format(
+                        "K6 facet {} corner {} tangent ({}, {}, {}, {}): unit {} square {} along u {} unmirrored {}",
+                        f, c, t4.x, t4.y, t4.z, t4.w, unit, square, along_u, unmirrored
+                    )
+                );
+            }
+        }
+    }
+}
+
 namespace {
 
 // Per slot: {min u, min v, max u, max v} over the corners that have coordinates; absent slots hold an empty marker.
@@ -773,6 +844,19 @@ auto check_kit_shape_texcoords(const Kit_parameter_values& values) -> Kit_texcoo
     const Kit_normal_style style  = get_kit_shading(values);
     const float            crease = (style == Kit_normal_style::smooth) ? c_kit_smooth_crease_angle_degrees : shape->hard_edge_angle_degrees;
     report = check_kit_texcoords(mesh, style, crease);
+    // K6 on the geometries the brush draws: the parts of a shape of several slots, else the whole geometry.
+    if (shape->material_slots.size() > 1) {
+        std::vector<std::shared_ptr<erhe::geometry::Geometry>> parts;
+        const std::string problem = make_kit_part_geometries(values, parts);
+        if (!problem.empty()) {
+            add_texcoord_problem(report, problem);
+        }
+        for (const std::shared_ptr<erhe::geometry::Geometry>& part : parts) {
+            check_kit_tangents(part->get_mesh(), style, report);
+        }
+    } else {
+        check_kit_tangents(make_kit_geometry(values)->get_mesh(), style, report);
+    }
     if (shape->detail_response == Kit_detail_response::fixed) {
         return report;
     }

@@ -731,7 +731,8 @@ public:
     // The default palette material names of the shape's slots, in slot order.
     void get_default_slot_materials(const Kit_shape_definition& shape, std::vector<std::string>& out_names) const;
 
-    // The cached brush of the values, made on first use; null when its geometry fails.
+    // The cached brush of the values, made on first use; null when its geometry fails. Within the step of a drag
+    // (m_brush_tangents preview) a brush with preview tangents, unless the final one is cached.
     [[nodiscard]] auto get_brush(const Kit_parameter_values& values) -> std::shared_ptr<Brush>;
 
     // The cached brushes still alive: held by a piece or by an operation of the undo history.
@@ -739,7 +740,7 @@ public:
 
     // A new placement brush of the values outside the cache, with its shape's physics body (D2.3) and every primitive
     // type; null when its geometry fails.
-    [[nodiscard]] auto make_brush(const Kit_parameter_values& values) -> std::shared_ptr<Brush>;
+    [[nodiscard]] auto make_brush(const Kit_parameter_values& values, Kit_tangents tangents = Kit_tangents::final) -> std::shared_ptr<Brush>;
 
     // The Level Kit window's shape thumbnails (doc/editor/level_tools.md "Shape thumbnails").
     [[nodiscard]] auto get_thumbnails() -> Kit_thumbnails&;
@@ -1532,6 +1533,9 @@ private:
     Kit_shape_library                           m_library;
     // Weak: pieces (Brush_placement.brush) and undo entries hold the brushes (doc/editor/level_tools.md).
     std::map<std::string, std::weak_ptr<Brush>> m_brushes;
+    // The brushes with preview tangents the steps of drags made; the step at the drag's end takes the final brush.
+    std::map<std::string, std::weak_ptr<Brush>> m_preview_brushes;
+    Kit_tangents                                m_brush_tangents{Kit_tangents::final}; // preview inside a drag's step
     // By palette material name.
     std::map<std::string, std::shared_ptr<erhe::primitive::Material>> m_preview_materials;
     std::unique_ptr<Kit_thumbnails>                                   m_thumbnails;

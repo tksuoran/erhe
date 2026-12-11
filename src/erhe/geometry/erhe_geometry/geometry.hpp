@@ -447,6 +447,13 @@ void transform_mesh(
     Mesh_attributes&       destination_attributes,
     const GEO::mat4f&      transform
 );
+// How compute_mesh_tangents() makes tangents (doc/erhe/geometry.md "Tangents").
+enum class Tangent_method : unsigned int
+{
+    mikktspace = 0, // MikkTSpace: welded vertices share one averaged tangent
+    facet      = 1  // each facet's dP/du made square to each corner normal: O(corners), no welding
+};
+
 // Parameters for compute_mesh_tangents(). Bundled into a struct (rather than a
 // positional list of booleans) so call sites read self-documentingly. Aggregate -
 // use designated initializers:
@@ -454,11 +461,13 @@ void transform_mesh(
 class Compute_tangents_parameters
 {
 public:
-    bool orthonormalize{false};
-    bool make_facets_flat{false};
+    bool orthonormalize{false};   // mikktspace only
+    bool make_facets_flat{false}; // mikktspace only
 
     // Corner/vertex texcoord slot (0 or 1) the tangent generation reads UVs from.
     std::size_t texcoord_usage_index{0};
+
+    Tangent_method method{Tangent_method::mikktspace};
 };
 
 void compute_facet_normals                   (GEO::Mesh& mesh, Mesh_attributes& attributes);

@@ -208,8 +208,10 @@ and the kit brush cache, reached as `App_context::level_kits`. The cache maps
 the mesh key - shape id plus canonical text, `Level_kits::get_mesh_key()` - to
 a `Brush`. `get_brush(values)` returns the cached brush or makes it:
 
-- The brush's geometry generator runs the shape's generator and
-  `Geometry::process()` (connect, edges, facet texture coordinates); this
+- The brush's geometry generator runs the shape's generator, which writes
+  texture coordinate 0 (`doc/plans/level_kit_texcoords.md`), and
+  `Geometry::process()` (connect, edges, and per-facet texture coordinates in
+  set 1, which serve the brushed metal effect); this
   whole geometry, of every slot, gives the brush's bounds, convex hull and
   triangle mesh collision shape. A shape of several slots also gives the
   brush one part geometry per slot (`Brush_data::part_geometries`,
@@ -223,7 +225,24 @@ a `Brush`. `get_brush(values)` returns the cached brush or makes it:
   the `shading` parameter at `faceted` makes the piece faceted. The averages weigh each facet by its angle at the
   vertex, so a quad split into two triangles counts as the quad. A corner the
   generator gave a normal at a hard edge keeps it
-  (`doc/editor/level_kit_shapes.md` "Hard edges").
+  (`doc/editor/level_kit_shapes.md` "Hard edges"); a faceted piece has no
+  corner normals. After the normals, `set_kit_tangents()` makes the corner
+  tangents from texture coordinate 0, at right angles to the normals
+  (`doc/erhe/geometry.md` "Tangents"); a facet without texture coordinate 0
+  has none and renders with the basis made from its normal. The geometry
+  of a triangle mesh collision shape gets no tangents.
+- Drag steps (`Kit_tangents`): a brush is made with MikkTSpace tangents
+  (`final`), except inside a step of a drag - `preview_parameters()` and the
+  steps of a live layout preview (`step_layout_preview()`,
+  `preview_layout_values()`) - which set `Kit_tangents::preview` for the step
+  (`Kit_tangents_scope`). There `get_brush()` returns the final brush when
+  the cache holds it, else a brush with per-facet tangents
+  (`Tangent_method::facet`) from a cache of its own. The drag's end is the
+  change site that takes the final brush: `set_parameters()` at the release
+  of a parameter row, and the gesture's commit after `end_layout_preview()`,
+  both outside a step, so the piece the undo entry records holds the
+  MikkTSpace brush. A stairs or floor child made in a layout preview step
+  takes the step's tangents the same way.
 - Collision: the kind at the values is `get_kit_collision()`: the shape's
   `get_collision` at the values when it states one, else its `collision`. A
   `convex_hull` shape takes the brush's convex hull; a

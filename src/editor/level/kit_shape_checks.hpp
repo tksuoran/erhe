@@ -51,8 +51,10 @@ constexpr float c_kit_texcoord_extreme_factor  = 4.0f;    // K4: beyond this fac
 constexpr float c_kit_texcoord_continuity      = 1.0e-4f; // K5: tiles, relative to max(1, |coordinate|)
 constexpr float c_kit_texcoord_bounds          = 1.0e-3f; // K7: tiles, relative to max(1, |bound|)
 constexpr float c_kit_texcoord_normal_agree    = 0.999f;  // K5: corner normals at a vertex whose dot is below this mark a hard edge
+constexpr float c_kit_tangent_right_angle      = 1.0e-3f; // K6: |dot(tangent, normal)| and |length(tangent) - 1| at most this
+constexpr float c_kit_tangent_along_u          = 0.5f;    // K6: the tangent's dot with the facet's dP/du in the normal plane at least this
 
-// What the texture coordinate checks K1 - K5 and K7 found, per shape. Counts are facets (K1: corners, K5: edges,
+// What the texture coordinate checks K1 - K7 found, per shape. Counts are facets (K1 and K6: corners, K5: edges,
 // K7: slots).
 class Kit_texcoord_report
 {
@@ -65,6 +67,7 @@ public:
     unsigned int             extreme_stretch   {0}; // K4 metric and planar facets beyond c_kit_texcoord_extreme_factor
     unsigned int             discontinuous     {0}; // K5 smooth edges whose coordinates neither agree nor differ by a u translation
     unsigned int             seams             {0}; // K5 smooth edges that are a u translation seam (not a failure)
+    unsigned int             tangents          {0}; // K6 corners of the processed geometry without a tangent from set 0, off square or mirrored
     unsigned int             detail_bounds     {0}; // K7 slots whose bounds differ between detail values
     std::vector<std::string> problems;              // the first few failures, as text
 
@@ -80,10 +83,15 @@ public:
 // one slot count.
 [[nodiscard]] auto check_kit_texcoords(const GEO::Mesh& mesh, Kit_normal_style normal_style, float crease_degrees) -> Kit_texcoord_report;
 
+// K6 of a processed geometry (make_kit_geometry(), make_kit_part_geometries()): adds the corners whose tangent is
+// missing, not made from texture coordinate 0 (not along the facet's dP/du), off the right angle to the normal the piece
+// shades with by normal_style, or has w other than +1.
+void check_kit_tangents(const GEO::Mesh& mesh, Kit_normal_style normal_style, Kit_texcoord_report& report);
+
 // K7: the number of slots whose texture-space bounds differ between the two meshes (a slot present in one only counts).
 [[nodiscard]] auto count_kit_texcoord_bound_differences(const GEO::Mesh& lhs, const GEO::Mesh& rhs) -> unsigned int;
 
-// Generates the shape for the values and runs K1 - K5 on it, and K7 against the mesh at the least detail and at detail 1
+// Generates the shape for the values and runs K1 - K5 on it, K6 on the geometries its brush draws, and K7 against the mesh at the least detail and at detail 1
 // when the shape follows the detail.
 [[nodiscard]] auto check_kit_shape_texcoords(const Kit_parameter_values& values) -> Kit_texcoord_report;
 

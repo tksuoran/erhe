@@ -1182,7 +1182,7 @@ auto Level_kits::snap_to_module(const glm::vec3& position, const float module) -
     };
 }
 
-auto Level_kits::make_brush(const Kit_parameter_values& values) -> std::shared_ptr<Brush>
+auto Level_kits::make_brush(const Kit_parameter_values& values, const Kit_tangents tangents) -> std::shared_ptr<Brush>
 {
     const Kit_shape_definition& shape = *values.get_shape();
     // A shape whose generator states wind branches builds with the wind vertex stream.
@@ -1204,14 +1204,14 @@ auto Level_kits::make_brush(const Kit_parameter_values& values) -> std::shared_p
                 : m_context.mesh_memory->make_primitive_buffer_info()
         },
         .normal_style       = get_kit_normal_style(values),
-        .geometry_generator = [values]() -> std::shared_ptr<erhe::geometry::Geometry> {
-            return make_kit_geometry(values);
+        .geometry_generator = [values, tangents]() -> std::shared_ptr<erhe::geometry::Geometry> {
+            return make_kit_geometry(values, tangents);
         },
         .density            = 1.0f
     };
     // Several slots make several parts, one mesh primitive each (D2.1); one slot is the whole geometry.
     if (shape.material_slots.size() > 1) {
-        const std::string problem = make_kit_part_geometries(values, brush_data.part_geometries);
+        const std::string problem = make_kit_part_geometries(values, brush_data.part_geometries, tangents);
         if (!problem.empty()) {
             log_scene->warn("Kit shape '{}' made no parts for {}: {}", shape.id, values.to_canonical_text(), problem);
             return {};
@@ -1225,7 +1225,7 @@ auto Level_kits::make_brush(const Kit_parameter_values& values) -> std::shared_p
     }
     if (collision == Kit_collision::triangle_mesh) {
         brush_data.collision_shape_generator = [values](const float scale) -> std::shared_ptr<erhe::physics::ICollision_shape> {
-            const std::shared_ptr<erhe::geometry::Geometry> geometry = make_kit_geometry(values);
+            const std::shared_ptr<erhe::geometry::Geometry> geometry = make_kit_geometry(values, Kit_tangents::none);
             return build_triangle_mesh_shape(geometry->get_mesh(), scale);
         };
     }
@@ -1315,6 +1315,7 @@ auto Level_kits::make_generated_child_insert(
     );
     // Faces meeting at more than the crease angle keep a hard edge (the stairs' treads and risers, a floor's sides).
     set_crease_corner_normals(*geometry.get(), child.crease_degrees);
+    set_kit_tangents(*geometry.get(), m_brush_tangents);
     Brush_data brush_data{
         .context      = m_context,
         .app_settings = *m_context.app_settings,
@@ -1364,23 +1365,32 @@ auto Level_kits::get_brush(const Kit_parameter_values& values) -> std::shared_pt
         return {};
     }
     const std::string key = get_mesh_key(values);
-    const std::map<std::string, std::weak_ptr<Brush>>::iterator i = m_brushes.find(key);
-    if (i != m_brushes.end()) {
-        std::shared_ptr<Brush> cached = i->second.lock();
+    const auto find_live = [&key](const std::map<std::string, std::weak_ptr<Brush>>& cache) -> std::shared_ptr<Brush> {
+        const std::map<std::string, std::weak_ptr<Brush>>::const_iterator i = cache.find(key);
+        return (i != cache.end()) ? i->second.lock() : std::shared_ptr<Brush>{};
+    };
+    std::shared_ptr<Brush> cached = find_live(m_brushes);
+    if (cached) {
+        return cached;
+    }
+    // A drag's step: the final brush when cached (above), else one with preview tangents.
+    std::map<std::string, std::weak_ptr<Brush>>& cache = (m_brush_tangents == Kit_tangents::preview) ? m_preview_brushes : m_brushes;
+    if (m_brush_tangents == Kit_tangents::preview) {
+        cached = find_live(m_preview_brushes);
         if (cached) {
             return cached;
         }
     }
-    std::shared_ptr<Brush> brush = make_brush(values);
+    std::shared_ptr<Brush> brush = make_brush(values, m_brush_tangents);
     if (!brush) {
         return {};
     }
     // The entries of released brushes go when a brush is made.
     std::erase_if(
-        m_brushes,
+        cache,
         [](const std::pair<const std::string, std::weak_ptr<Brush>>& entry) -> bool { return entry.second.expired(); }
     );
-    m_brushes.insert_or_assign(key, brush);
+    cache.insert_or_assign(key, brush);
     return brush;
 }
 
@@ -3175,6 +3185,8 @@ auto Level_kits::preview_parameters(const std::shared_ptr<erhe::scene::Node>& no
     if (!error.empty()) {
         return error;
     }
+    // A step of the drag: preview tangents; set_parameters() at the drag's end takes the final brush.
+    const Kit_tangents_scope   tangents_scope{m_brush_tangents, Kit_tangents::preview};
     std::shared_ptr<Brush>     brush  = get_brush(values);
     const Brush::Scaled* const scaled = brush ? brush->get_scaled(1.0) : nullptr;
     if (scaled == nullptr) {

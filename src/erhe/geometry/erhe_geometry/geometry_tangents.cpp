@@ -5,314 +5,257 @@
 #include "erhe_verify/verify.hpp"
 #include "mikktspace/mikktspace.hpp"
 
+#include <cmath>
+#include <cstdint>
+#include <optional>
+#include <vector>
+
 namespace erhe::geometry {
 
-auto compute_mesh_tangents(
-    GEO::Mesh&                         mesh,
-    const Compute_tangents_parameters& parameters
-) -> bool
+namespace {
+
+[[nodiscard]] auto get_texcoord_descriptor(const std::size_t usage_index) -> const Attribute_descriptor&
 {
-    const bool        orthonormalize       = parameters.orthonormalize;
-    const bool        make_facets_flat     = parameters.make_facets_flat;
-    const std::size_t texcoord_usage_index = parameters.texcoord_usage_index;
+    switch (usage_index) {
+        case 0:  return Attribute_descriptors::s_texcoord_0;
+        case 1:  return Attribute_descriptors::s_texcoord_1;
+        default: return Attribute_descriptors::s_texcoord_2;
+    }
+}
 
-    // compute_polygon_normals
-    // compute_polygon_centroids
-    // compute_point_normals c_point_normals_smooth
-    // generate_polygon_texture_coordinates
-
-    class Mesh_context
+// The attributes tangent generation reads and writes, bound once per call.
+class Tangent_attributes
+{
+public:
+    Tangent_attributes(GEO::Mesh& mesh, const std::size_t texcoord_usage_index)
+        : corner_normal   {mesh.facet_corners.attributes(), Attribute_descriptors::s_normal}
+        , vertex_normal   {mesh.vertices     .attributes(), Attribute_descriptors::s_normal}
+        , corner_texcoord {mesh.facet_corners.attributes(), get_texcoord_descriptor(texcoord_usage_index)}
+        , vertex_texcoord {mesh.vertices     .attributes(), get_texcoord_descriptor(texcoord_usage_index)}
+        , corner_tangent  {mesh.facet_corners.attributes(), Attribute_descriptors::s_tangent}
+        , corner_bitangent{mesh.facet_corners.attributes(), Attribute_descriptors::s_bitangent}
+        , facet_tangent   {mesh.facets       .attributes(), Attribute_descriptors::s_tangent}
+        , facet_bitangent {mesh.facets       .attributes(), Attribute_descriptors::s_bitangent}
     {
-    public:
-        explicit Mesh_context(GEO::Mesh& mesh, const bool orthonormalize, const std::size_t texcoord_usage_index)
-            : mesh           {mesh}
-            , attributes     {mesh}
-            , corner_texcoord{attributes.corner_texcoord(texcoord_usage_index)}
-            , vertex_texcoord{attributes.vertex_texcoord(texcoord_usage_index)}
-            , orthonormalize {orthonormalize}
-        {
-        }
-
-        GEO::Mesh&                     mesh;
-        Mesh_attributes                attributes;
-        Attribute_present<GEO::vec2f>& corner_texcoord;
-        Attribute_present<GEO::vec2f>& vertex_texcoord;
-        bool                           orthonormalize     {false};
-        int                            face_count         {0};
-        bool                           override_existing  {false};
-        int                            tangent_error_count{0};
-
-        // Polygons are triangulated.
-        class Face
-        {
-        public:
-            GEO::index_t geo_facet;
-            GEO::index_t virtual_triangle_offset;
-        };
-
-        std::vector<Face> faces;
-
-        [[nodiscard]] auto get_face(const int iFace) -> Face&
-        {
-            return faces.at(iFace);
-        }
-
-        [[nodiscard]] auto get_face(const int iFace) const -> const Face&
-        {
-            return faces.at(iFace);
-        }
-
-        [[nodiscard]] auto get_facet(const int iFace) const -> GEO::index_t
-        {
-            return get_face(iFace).geo_facet;
-        }
-
-        [[nodiscard]] auto get_corner(const int iFace, const int iVert) const -> GEO::index_t
-        {
-            const Face& face = get_face(iFace);
-            if (face.virtual_triangle_offset == GEO::NO_INDEX) {
-                return mesh.facets.corner(face.geo_facet, iVert);
-            }
-            ERHE_VERIFY(iVert > 0);
-            /*
-                   0________1
-                   /\1    2/\
-                  /2 \    / 1\
-                 /    \  /    \
-               5/1_____\/_____2\2
-                \2     /\     1/
-                 \    /  \    /
-                  \1 /    \ 2/
-                   \/2____1\/
-                   4        3
-            */
-            const GEO::index_t corner_count  = mesh.facets.nb_corners(face.geo_facet);
-            const uint32_t     corner_offset = (iVert - 1 + face.virtual_triangle_offset) % corner_count;
-            const GEO::index_t corner        = mesh.facets.corner(face.geo_facet, corner_offset);
-            return corner;
-        }
-
-        [[nodiscard]] auto get_vertex(const int iFace, const int iVert) const -> GEO::index_t
-        {
-            const GEO::index_t corner = get_corner(iFace, iVert);
-            const GEO::index_t vertex = mesh.facet_corners.vertex(corner);
-            return vertex;
-        }
-
-        [[nodiscard]] auto get_position(const int iFace, const int iVert) const -> GEO::vec3f
-        {
-            const GEO::index_t facet = get_facet(iFace);
-            if (iVert == 0) {
-                const GEO::vec3f position = mesh_facet_centerf(mesh, facet);
-                return position;
-            }
-            const GEO::index_t vertex   = get_vertex(iFace, iVert);
-            const GEO::vec3f   position = get_pointf(mesh.vertices, vertex);
-            return position;
-        }
-
-        [[nodiscard]] auto get_normal(const int iFace, const int iVert) const -> GEO::vec3f
-        {
-            if (iVert == 0) {
-                const GEO::index_t facet        = get_facet(iFace);
-                const GEO::vec3f   facet_normal = mesh_facet_normalf(mesh, facet);
-                return facet_normal;
-            }
-
-            const GEO::index_t              corner          = get_corner(iFace, iVert);
-            const std::optional<GEO::vec3f> corner_normal_0 = attributes.corner_normal.try_get(corner);
-            if (corner_normal_0.has_value()) {
-                return corner_normal_0.value();
-            }
-
-            const GEO::index_t              vertex        = get_vertex(iFace, iVert);
-            const std::optional<GEO::vec3f> vertex_normal = attributes.vertex_normal.try_get(vertex);
-            if (vertex_normal.has_value()) {
-                return vertex_normal.value();
-            }
-
-            // Degenerate
-            const GEO::index_t facet        = get_facet(iFace);
-            const GEO::vec3f   facet_normal = mesh_facet_normalf(mesh, facet);
-            return facet_normal;
-        }
-
-        [[nodiscard]] auto get_texcoord(const int iFace, const int iVert) const -> GEO::vec2f
-        {
-            auto get_facet_average_texcoord = [this, iFace]() -> GEO::vec2f {
-                // Calculate and return average texture coordinate from all polygon vertices
-                GEO::vec2f   texcoord_sum{0.0f, 0.0f};
-                GEO::index_t corner_count = 0;
-                const GEO::index_t facet        = get_facet(iFace);
-                for (GEO::index_t corner : mesh.facets.corners(facet)) {
-                    const std::optional<GEO::vec2f> corner_texcoord_value = corner_texcoord.try_get(corner);
-                    if (corner_texcoord_value.has_value()) {
-                        texcoord_sum += corner_texcoord_value.value();
-                        ++corner_count;
-                    } else {
-                        const GEO::index_t vertex = mesh.facet_corners.vertex(corner);
-                        const std::optional<GEO::vec2f> vertex_texcoord_value = vertex_texcoord.try_get(vertex);
-                        if (vertex_texcoord_value.has_value()) {
-                            texcoord_sum += vertex_texcoord_value.value();
-                            ++corner_count;
-                        }
-                    }
-                }
-                if (corner_count > 0) {
-                    const GEO::vec2f average_texcoord = texcoord_sum / static_cast<float>(corner_count);
-                    return average_texcoord;
-                } else {
-                    return GEO::vec2f{0.0f, 0.0f};
-                }
-            };
-            if (iVert == 0) {
-                return get_facet_average_texcoord();
-            }
-
-            const GEO::index_t              corner                = get_corner(iFace, iVert);
-            const std::optional<GEO::vec2f> corner_texcoord_value = corner_texcoord.try_get(corner);
-            if (corner_texcoord_value.has_value()) {
-                return corner_texcoord_value.value();
-            }
-
-            const GEO::index_t              vertex                = get_vertex(iFace, iVert);
-            const std::optional<GEO::vec2f> vertex_texcoord_value = vertex_texcoord.try_get(vertex);
-            if (vertex_texcoord_value.has_value()) {
-                return vertex_texcoord_value.value();
-            }
-
-            return get_facet_average_texcoord();
-        }
-
-        void set_tangent(
-            const int        iFace,
-            const int        iVert,
-            const GEO::vec3f tangent,
-            const float      sign
-        )
-        {
-            const GEO::index_t facet        = get_facet(iFace);
-            const GEO::index_t corner_count = mesh.facets.nb_corners(facet);
-            if ((corner_count > 4) && (iVert == 0)) {
-                return; // The center iVert is virtual, does not exist in Mesh
-            }
-            const GEO::index_t corner   = get_corner(iFace, iVert);
-            const GEO::vec4f   tangent4 = GEO::vec4f{tangent, sign};
-            attributes.facet_tangent .set(facet,  tangent4);
-            attributes.corner_tangent.set(corner, tangent4);
-        }
-
-        void set_bitangent(
-            const int        iFace,
-            const int        iVert,
-            const GEO::vec3f bitangent
-        )
-        {
-            const GEO::index_t facet        = get_facet(iFace);
-            const GEO::index_t corner_count = mesh.facets.nb_corners(facet);
-            if ((corner_count > 4) && (iVert == 0)) {
-                return; // The center iVert is virtual, does not exist in Mesh
-            }
-            const GEO::index_t corner = get_corner(iFace, iVert);
-            attributes.facet_bitangent .set(facet,  bitangent);
-            attributes.corner_bitangent.set(corner, bitangent);
-        }
-    };
-
-    Mesh_context mesh_context{mesh, orthonormalize, texcoord_usage_index};
-
-    // MikkTSpace can only handle triangles or quads.
-    // We triangulate face with more corners than 4 by adding a virtual polygon centroid
-    // and presenting N virtual triangles to MikkTSpace.
-    int         virtual_face_index = 0;
-    std::size_t face_count = 0;
-    for (GEO::index_t facet : mesh.facets) {
-        GEO::index_t corner_count = mesh.facets.nb_vertices(facet);
-        if (corner_count < 3) {
-            continue;
-        }
-        if ((corner_count == 3) || (corner_count == 4)) {
-            ++face_count;
-            continue;
-        }
-        face_count += static_cast<std::size_t>(corner_count);
     }
 
-    mesh_context.face_count = static_cast<int>(face_count);
-    mesh_context.faces.resize(face_count);
-    for (GEO::index_t facet : mesh.facets) {
-        const GEO::index_t corner_count = mesh.facets.nb_corners(facet);
-        if (corner_count < 3) {
+    // The corner's texture coordinate, the corner value first; false when it has none.
+    [[nodiscard]] auto get_texcoord(const GEO::Mesh& mesh, const GEO::index_t corner, GEO::vec2f& out_texcoord) const -> bool
+    {
+        if (corner_texcoord.has(corner)) {
+            out_texcoord = corner_texcoord.get(corner);
+            return true;
+        }
+        const GEO::index_t vertex = mesh.facet_corners.vertex(corner);
+        if (vertex_texcoord.has(vertex)) {
+            out_texcoord = vertex_texcoord.get(vertex);
+            return true;
+        }
+        return false;
+    }
+
+    // The corner normal, else the vertex normal, else the given unit facet normal.
+    [[nodiscard]] auto get_normal(const GEO::Mesh& mesh, const GEO::index_t corner, const GEO::vec3f facet_normal) const -> GEO::vec3f
+    {
+        if (corner_normal.has(corner)) {
+            return corner_normal.get(corner);
+        }
+        const GEO::index_t vertex = mesh.facet_corners.vertex(corner);
+        if (vertex_normal.has(vertex)) {
+            return vertex_normal.get(vertex);
+        }
+        return facet_normal;
+    }
+
+    Attribute_present<GEO::vec3f> corner_normal;
+    Attribute_present<GEO::vec3f> vertex_normal;
+    Attribute_present<GEO::vec2f> corner_texcoord;
+    Attribute_present<GEO::vec2f> vertex_texcoord;
+    Attribute_present<GEO::vec4f> corner_tangent;
+    Attribute_present<GEO::vec3f> corner_bitangent;
+    Attribute_present<GEO::vec4f> facet_tangent;
+    Attribute_present<GEO::vec3f> facet_bitangent;
+};
+
+[[nodiscard]] auto get_unit_facet_normal(const GEO::Mesh& mesh, const GEO::index_t facet) -> GEO::vec3f
+{
+    const GEO::vec3f n      = mesh_facet_normalf(mesh, facet);
+    const float      length = GEO::length(n);
+    return (length > 0.0f) ? (n / length) : n;
+}
+
+// What MikkTSpace reads of one vertex of one of its faces, gathered once before the run.
+class Face_vertex
+{
+public:
+    GEO::vec3f   position;
+    GEO::vec3f   normal;
+    GEO::vec2f   texcoord;
+    GEO::index_t corner; // GEO::NO_INDEX at the center of a facet of more than four corners
+};
+
+// MikkTSpace takes triangles and quads: a facet of more than four corners is presented as a fan of triangles around
+// its center, (center, corner i, corner i + 1).
+class Mikktspace_context
+{
+public:
+    Mikktspace_context(GEO::Mesh& mesh, Tangent_attributes& attributes, const bool orthonormalize)
+        : mesh          {mesh}
+        , attributes    {attributes}
+        , orthonormalize{orthonormalize}
+    {
+    }
+
+    [[nodiscard]] auto get_vertex(const int face, const int vertex) const -> const Face_vertex&
+    {
+        return vertices[face_first[static_cast<std::size_t>(face)] + static_cast<std::size_t>(vertex)];
+    }
+
+    GEO::Mesh&                mesh;
+    Tangent_attributes&       attributes;
+    bool                      orthonormalize{false};
+    std::vector<GEO::index_t> face_facet;
+    std::vector<uint32_t>     face_first;
+    std::vector<uint8_t>      face_vertex_count;
+    std::vector<Face_vertex>  vertices;
+};
+
+void set_tangent_space(
+    Mikktspace_context& context,
+    const int           face,
+    const int           vertex,
+    const GEO::vec3f    tangent,
+    const float         sign,
+    const GEO::vec3f    bitangent
+)
+{
+    const Face_vertex& face_vertex = context.get_vertex(face, vertex);
+    if (face_vertex.corner == GEO::NO_INDEX) {
+        return;
+    }
+    const GEO::index_t facet    = context.face_facet[static_cast<std::size_t>(face)];
+    const GEO::vec4f   tangent4 = GEO::vec4f{tangent, sign};
+    context.attributes.facet_tangent   .set(facet, tangent4);
+    context.attributes.corner_tangent  .set(face_vertex.corner, tangent4);
+    context.attributes.facet_bitangent .set(facet, bitangent);
+    context.attributes.corner_bitangent.set(face_vertex.corner, bitangent);
+}
+
+// Every corner of the facet has a texture coordinate of the set.
+[[nodiscard]] auto has_texcoords(const GEO::Mesh& mesh, const Tangent_attributes& attributes, const GEO::index_t facet) -> bool
+{
+    GEO::vec2f texcoord{0.0f, 0.0f};
+    for (const GEO::index_t corner : mesh.facets.corners(facet)) {
+        if (!attributes.get_texcoord(mesh, corner, texcoord)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+auto compute_mikktspace_tangents(GEO::Mesh& mesh, Tangent_attributes& attributes, const bool orthonormalize) -> bool
+{
+    Mikktspace_context context{mesh, attributes, orthonormalize};
+
+    std::size_t face_count   = 0;
+    std::size_t vertex_count = 0;
+    for (const GEO::index_t facet : mesh.facets) {
+        const GEO::index_t corner_count = mesh.facets.nb_vertices(facet);
+        if ((corner_count < 3) || !has_texcoords(mesh, attributes, facet)) {
             continue;
         }
-        if ((corner_count == 3) || (corner_count == 4)) {
-            mesh_context.faces[virtual_face_index++] = {facet, GEO::NO_INDEX};
+        face_count   += (corner_count <= 4) ? 1 : corner_count;
+        vertex_count += (corner_count <= 4) ? corner_count : (3 * corner_count);
+    }
+    // A facet without texture coordinates gets no tangent; with none left there is nothing to make.
+    if (face_count == 0) {
+        return true;
+    }
+    context.face_facet       .reserve(face_count);
+    context.face_first       .reserve(face_count);
+    context.face_vertex_count.reserve(face_count);
+    context.vertices         .reserve(vertex_count);
+
+    for (const GEO::index_t facet : mesh.facets) {
+        const GEO::index_t corner_count = mesh.facets.nb_vertices(facet);
+        if ((corner_count < 3) || !has_texcoords(mesh, attributes, facet)) {
             continue;
         }
-        for (GEO::index_t i = 0; i < corner_count; ++i) {
-            mesh_context.faces[virtual_face_index++] = {facet, i};
+        const GEO::vec3f facet_normal = get_unit_facet_normal(mesh, facet);
+        const auto corner_vertex = [&mesh, &attributes, facet, facet_normal](const GEO::index_t local_corner) -> Face_vertex {
+            const GEO::index_t corner = mesh.facets.corner(facet, local_corner);
+            GEO::vec2f texcoord{0.0f, 0.0f};
+            static_cast<void>(attributes.get_texcoord(mesh, corner, texcoord));
+            return Face_vertex{
+                .position = get_pointf(mesh.vertices, mesh.facet_corners.vertex(corner)),
+                .normal   = attributes.get_normal(mesh, corner, facet_normal),
+                .texcoord = texcoord,
+                .corner   = corner
+            };
+        };
+        if (corner_count <= 4) {
+            context.face_facet       .push_back(facet);
+            context.face_first       .push_back(static_cast<uint32_t>(context.vertices.size()));
+            context.face_vertex_count.push_back(static_cast<uint8_t>(corner_count));
+            for (GEO::index_t local_corner = 0; local_corner < corner_count; ++local_corner) {
+                context.vertices.push_back(corner_vertex(local_corner));
+            }
+            continue;
+        }
+        GEO::vec2f texcoord_sum{0.0f, 0.0f};
+        for (GEO::index_t local_corner = 0; local_corner < corner_count; ++local_corner) {
+            GEO::vec2f texcoord{0.0f, 0.0f};
+            static_cast<void>(attributes.get_texcoord(mesh, mesh.facets.corner(facet, local_corner), texcoord));
+            texcoord_sum += texcoord;
+        }
+        const Face_vertex center{
+            .position = mesh_facet_centerf(mesh, facet),
+            .normal   = facet_normal,
+            .texcoord = texcoord_sum / static_cast<float>(corner_count),
+            .corner   = GEO::NO_INDEX
+        };
+        for (GEO::index_t local_corner = 0; local_corner < corner_count; ++local_corner) {
+            context.face_facet       .push_back(facet);
+            context.face_first       .push_back(static_cast<uint32_t>(context.vertices.size()));
+            context.face_vertex_count.push_back(3);
+            context.vertices.push_back(center);
+            context.vertices.push_back(corner_vertex(local_corner));
+            context.vertices.push_back(corner_vertex((local_corner + 1) % corner_count));
         }
     }
 
     SMikkTSpaceInterface mikktspace{
         .m_getNumFaces = [](const SMikkTSpaceContext* pContext) -> int {
-            const auto* context   = static_cast<Mesh_context*>(pContext->m_pUserData);
-            const int   num_faces = context->face_count;
-            return num_faces;
+            const Mikktspace_context* c = static_cast<const Mikktspace_context*>(pContext->m_pUserData);
+            return static_cast<int>(c->face_facet.size());
         },
-
-        .m_getNumVerticesOfFace = [](const SMikkTSpaceContext* pContext, int32_t iFace) -> int {
-            Mesh_context*      context      = static_cast<Mesh_context*>(pContext->m_pUserData);
-            const GEO::index_t facet        = context->get_facet(iFace);
-            const GEO::index_t corner_count = context->mesh.facets.nb_corners(facet);
-            return static_cast<int>((corner_count <= 4) ? corner_count : 3);
+        .m_getNumVerticesOfFace = [](const SMikkTSpaceContext* pContext, const int32_t iFace) -> int {
+            const Mikktspace_context* c = static_cast<const Mikktspace_context*>(pContext->m_pUserData);
+            return static_cast<int>(c->face_vertex_count[static_cast<std::size_t>(iFace)]);
         },
-
-        .m_getPosition = [](
-            const SMikkTSpaceContext* pContext,
-            float                     fvPosOut[],
-            int32_t                   iFace,
-            int32_t                   iVert
-        )
-        {
-            const Mesh_context* context = static_cast<Mesh_context*>(pContext->m_pUserData);
-            const GEO::vec3f p = context->get_position(iFace, iVert);
-            fvPosOut[0] = p[0];
-            fvPosOut[1] = p[1];
-            fvPosOut[2] = p[2];
+        .m_getPosition = [](const SMikkTSpaceContext* pContext, float fvPosOut[], const int32_t iFace, const int32_t iVert) {
+            const Mikktspace_context* c = static_cast<const Mikktspace_context*>(pContext->m_pUserData);
+            const GEO::vec3f&         p = c->get_vertex(iFace, iVert).position;
+            fvPosOut[0] = p.x;
+            fvPosOut[1] = p.y;
+            fvPosOut[2] = p.z;
         },
-
-        .m_getNormal = [](
-            const SMikkTSpaceContext* pContext,
-            float                     fvNormOut[],
-            int32_t                   iFace,
-            int32_t                   iVert
-        )
-        {
-            const Mesh_context* context = static_cast<Mesh_context*>(pContext->m_pUserData);
-            const GEO::vec3f n = context->get_normal(iFace, iVert);
-            fvNormOut[0] = n[0];
-            fvNormOut[1] = n[1];
-            fvNormOut[2] = n[2];
+        .m_getNormal = [](const SMikkTSpaceContext* pContext, float fvNormOut[], const int32_t iFace, const int32_t iVert) {
+            const Mikktspace_context* c = static_cast<const Mikktspace_context*>(pContext->m_pUserData);
+            const GEO::vec3f&         n = c->get_vertex(iFace, iVert).normal;
+            fvNormOut[0] = n.x;
+            fvNormOut[1] = n.y;
+            fvNormOut[2] = n.z;
         },
-
-        .m_getTexCoord = [](
-            const SMikkTSpaceContext* pContext,
-            float                     fvTexcOut[],
-            int32_t                   iFace,
-            int32_t                   iVert
-        )
-        {
-            const Mesh_context* context = static_cast<Mesh_context*>(pContext->m_pUserData);
+        .m_getTexCoord = [](const SMikkTSpaceContext* pContext, float fvTexcOut[], const int32_t iFace, const int32_t iVert) {
+            const Mikktspace_context* c  = static_cast<const Mikktspace_context*>(pContext->m_pUserData);
+            const GEO::vec2f&         uv = c->get_vertex(iFace, iVert).texcoord;
             // MikkTSpace's bitangent follows +t; with t = -v it points at the
             // image's top (row 0 at v = 0), glTF's convention for B = cross(N, T) * w.
-            const GEO::vec2f uv = context->get_texcoord(iFace, iVert);
-            fvTexcOut[0] = uv[0];
-            fvTexcOut[1] = -uv[1];
+            fvTexcOut[0] = uv.x;
+            fvTexcOut[1] = -uv.y;
         },
-
         .m_setTSpaceBasic = nullptr,
-
         .m_setTSpace = [](
             const SMikkTSpaceContext* pContext,
             const float               fvTangent[],
@@ -326,170 +269,198 @@ auto compute_mesh_tangents(
         {
             static_cast<void>(fMagS);
             static_cast<void>(fMagT);
-            static_cast<void>(bIsOrientationPreserving);
-            Mesh_context*      context      = static_cast<Mesh_context*>(pContext->m_pUserData);
-            const GEO::index_t facet        = context->get_facet(iFace);
-            const GEO::index_t corner_count = context->mesh.facets.nb_corners(facet);
-            if ((corner_count > 4) && (iVert == 0)) {
-                return;
-            }
-
-            if (context->orthonormalize) {
-                const GEO::index_t corner = context->get_corner  (iFace, iVert); static_cast<void>(corner);
-                const GEO::vec3f   P      = context->get_position(iFace, iVert); static_cast<void>(P);
-                const GEO::vec3f   N      = context->get_normal  (iFace, iVert);
-                const GEO::vec3f   N_a    = context->get_normal  (iFace, 0); static_cast<void>(N_a);
-                const GEO::vec3f   N_b    = context->get_normal  (iFace, 1); static_cast<void>(N_b);
-                const GEO::vec3f   N_c    = context->get_normal  (iFace, 2); static_cast<void>(N_c);
-                const GEO::vec3f   T0     = GEO::vec3f{fvTangent  [0], fvTangent  [1], fvTangent  [2]};
-                const GEO::vec3f   B0     = GEO::vec3f{fvBiTangent[0], fvBiTangent[1], fvBiTangent[2]};
-                const float N_dot_T0 = GEO::dot(N, T0);
-                const float N_dot_B0 = GEO::dot(N, B0);
-                if (
-                    (std::abs(N_dot_T0) > 0.01f) ||
-                    (std::abs(N_dot_B0) > 0.01f)
-                ) {
-                    ++context->tangent_error_count;
-                }
-                const GEO::vec3f T   = GEO::normalize(T0 - N_dot_T0 * N);
-                const float      t_w = (GEO::dot(GEO::cross(N, T0), B0) < 0.0f) ? -1.0f : 1.0f;
-                const GEO::vec3f B   = GEO::normalize(B0 - N_dot_B0 * N);
-                context->set_tangent  (iFace, iVert, T, t_w);
-                context->set_bitangent(iFace, iVert, B);
+            Mikktspace_context* c  = static_cast<Mikktspace_context*>(pContext->m_pUserData);
+            const GEO::vec3f    T0 = GEO::vec3f{fvTangent  [0], fvTangent  [1], fvTangent  [2]};
+            const GEO::vec3f    B0 = GEO::vec3f{fvBiTangent[0], fvBiTangent[1], fvBiTangent[2]};
+            if (c->orthonormalize) {
+                const GEO::vec3f N        = c->get_vertex(iFace, iVert).normal;
+                const float      N_dot_T0 = GEO::dot(N, T0);
+                const float      N_dot_B0 = GEO::dot(N, B0);
+                const GEO::vec3f T        = GEO::normalize(T0 - N_dot_T0 * N);
+                const float      t_w      = (GEO::dot(GEO::cross(N, T0), B0) < 0.0f) ? -1.0f : 1.0f;
+                const GEO::vec3f B        = GEO::normalize(B0 - N_dot_B0 * N);
+                set_tangent_space(*c, iFace, iVert, T, t_w, B);
             } else {
-                const GEO::vec3f T = GEO::vec3f{fvTangent  [0], fvTangent  [1], fvTangent  [2]};
-                const GEO::vec3f B = GEO::vec3f{fvBiTangent[0], fvBiTangent[1], fvBiTangent[2]};
-                context->set_tangent  (iFace, iVert, T, bIsOrientationPreserving ? 1.0f : -1.0f);
-                context->set_bitangent(iFace, iVert, B);
+                set_tangent_space(*c, iFace, iVert, T0, bIsOrientationPreserving ? 1.0f : -1.0f, B0);
             }
         }
     };
 
-    SMikkTSpaceContext context {
+    SMikkTSpaceContext mikktspace_context{
         .m_pInterface = &mikktspace,
-        .m_pUserData  = &mesh_context
+        .m_pUserData  = &context
     };
-
-    {
-        const auto res = genTangSpaceDefault(&context);
-        if (res == 0) {
-            erhe::geometry::log_tangent_gen->error("genTangSpaceDefault() returned 0");
-            return false;
-        }
+    if (genTangSpaceDefault(&mikktspace_context) == 0) {
+        erhe::geometry::log_tangent_gen->error("genTangSpaceDefault() returned 0");
+        return false;
     }
+    return true;
+}
 
-    // Post processing: Pick one tangent for polygon
-    if (make_facets_flat) {
-        for (GEO::index_t facet : mesh.facets) {
-            const GEO::index_t corner_count = mesh.facets.nb_corners(facet);
-            if (corner_count < 3) {
+// Per facet, dP/du and dP/dv of its fan triangle (from corner 0) with the largest texture-space area; false when the
+// facet has none.
+[[nodiscard]] auto get_facet_uv_gradient(
+    const GEO::Mesh&          mesh,
+    const Tangent_attributes& attributes,
+    const GEO::index_t        facet,
+    GEO::vec3f&               out_pu,
+    GEO::vec3f&               out_pv
+) -> bool
+{
+    const GEO::index_t corner_count = mesh.facets.nb_vertices(facet);
+    const GEO::index_t c0           = mesh.facets.corner(facet, 0);
+    const GEO::vec3f   p0           = get_pointf(mesh.vertices, mesh.facet_corners.vertex(c0));
+    GEO::vec2f         t0{0.0f, 0.0f};
+    static_cast<void>(attributes.get_texcoord(mesh, c0, t0));
+    float best = 0.0f;
+    for (GEO::index_t local_corner = 1; (local_corner + 1) < corner_count; ++local_corner) {
+        const GEO::index_t c1 = mesh.facets.corner(facet, local_corner);
+        const GEO::index_t c2 = mesh.facets.corner(facet, local_corner + 1);
+        GEO::vec2f t1{0.0f, 0.0f};
+        GEO::vec2f t2{0.0f, 0.0f};
+        static_cast<void>(attributes.get_texcoord(mesh, c1, t1));
+        static_cast<void>(attributes.get_texcoord(mesh, c2, t2));
+        const GEO::vec3f e1  = get_pointf(mesh.vertices, mesh.facet_corners.vertex(c1)) - p0;
+        const GEO::vec3f e2  = get_pointf(mesh.vertices, mesh.facet_corners.vertex(c2)) - p0;
+        const GEO::vec2f d1  = t1 - t0;
+        const GEO::vec2f d2  = t2 - t0;
+        const float      det = (d1.x * d2.y) - (d1.y * d2.x);
+        if (std::abs(det) <= best) {
+            continue;
+        }
+        best = std::abs(det);
+        // [Pu Pv] = [e1 e2] * inverse([d1 d2])
+        out_pu = ((e1 * d2.y) - (e2 * d1.y)) / det;
+        out_pv = ((e2 * d1.x) - (e1 * d2.x)) / det;
+    }
+    return best > 0.0f;
+}
+
+void compute_facet_tangents(GEO::Mesh& mesh, Tangent_attributes& attributes)
+{
+    for (const GEO::index_t facet : mesh.facets) {
+        if ((mesh.facets.nb_vertices(facet) < 3) || !has_texcoords(mesh, attributes, facet)) {
+            continue;
+        }
+        GEO::vec3f pu{0.0f, 0.0f, 0.0f};
+        GEO::vec3f pv{0.0f, 0.0f, 0.0f};
+        if (!get_facet_uv_gradient(mesh, attributes, facet, pu, pv)) {
+            continue;
+        }
+        // The bitangent points at the image's top, -v (MikkTSpace fed (u, -v)).
+        const GEO::vec3f facet_normal = get_unit_facet_normal(mesh, facet);
+        const GEO::vec3f up           = -1.0f * pv;
+        for (const GEO::index_t corner : mesh.facets.corners(facet)) {
+            const GEO::vec3f N  = attributes.get_normal(mesh, corner, facet_normal);
+            const GEO::vec3f t  = pu - GEO::dot(pu, N) * N;
+            const GEO::vec3f b  = up - GEO::dot(up, N) * N;
+            const float      tl = GEO::length(t);
+            const float      bl = GEO::length(b);
+            if ((tl <= 0.0f) || (bl <= 0.0f)) {
                 continue;
             }
-
-            std::vector<std::optional<GEO::vec4f>> tangents;
-            std::vector<std::optional<GEO::vec3f>> bitangents;
-
-            std::optional<GEO::index_t> selected_tangent_corner_index;
-            std::optional<GEO::index_t> selected_bitangent_corner_index;
-            std::optional<GEO::index_t> selected_fallback_corner_index;
-            std::optional<GEO::vec4f>   tangent_sum;
-            std::optional<GEO::vec3f>   bitangent_sum;
-            for (GEO::index_t local_facet_corner = 0; local_facet_corner < corner_count; ++local_facet_corner) {
-                const GEO::index_t corner = mesh.facets.corner(facet, local_facet_corner);
-                std::optional<GEO::vec4f> tangent;
-                std::optional<GEO::vec3f> bitangent;
-                std::optional<GEO::vec4f> corner_tangent = mesh_context.attributes.corner_tangent.try_get(corner);
-                if (corner_tangent.has_value()) {
-                    tangent = corner_tangent.value();
-                    if (tangent_sum.has_value()) {
-                        tangent_sum = tangent_sum.value() + tangent.value();
-                    } else {
-                        tangent_sum = tangent.value();
-                    }
-                }
-                std::optional<GEO::vec3f> corner_bitangent = mesh_context.attributes.corner_bitangent.try_get(corner);
-                if (corner_bitangent.has_value()) {
-                    bitangent = corner_bitangent.value();
-                    if (bitangent_sum.has_value()) {
-                        bitangent_sum = bitangent_sum.value() + bitangent.value();
-                    } else {
-                        bitangent_sum = bitangent.value();
-                    }
-                }
-
-                if (tangent.has_value()) {
-                    const GEO::vec3f tangent3{tangent.value().x, tangent.value().y, tangent.value().z};
-                    for (const auto& other : tangents) {
-                        if (other.has_value()) {
-                            const GEO::vec3f other3{other.value().x, other.value().y, other.value().z};
-                            const float dot = GEO::dot(tangent3, other3);
-                            if (dot > 0.99f) {
-                                selected_tangent_corner_index = local_facet_corner;
-                            }
-                        }
-                    }
-                }
-                if (bitangent.has_value()) {
-                    for (const auto& other : bitangents) {
-                        if (other.has_value()) {
-                            const float dot = GEO::dot(bitangent.value(), other.value());
-                            if (dot > 0.99f) {
-                                selected_bitangent_corner_index = local_facet_corner;
-                            }
-                        }
-                    }
-                }
-                if (tangent.has_value() && bitangent.has_value()) {
-                    selected_fallback_corner_index = local_facet_corner;
-                }
-                tangents.  push_back(tangent);
-                bitangents.push_back(bitangent);
-            }
-
-            std::optional<GEO::vec4f> tangent;
-            std::optional<GEO::vec3f> bitangent;
-            if (
-                selected_tangent_corner_index.has_value() &&
-                selected_bitangent_corner_index.has_value() &&
-                selected_tangent_corner_index.value() == selected_bitangent_corner_index.value()
-            ) {
-                tangent   = tangents.  at(selected_tangent_corner_index.value());
-                bitangent = bitangents.at(selected_tangent_corner_index.value());
-            } else if (
-                selected_tangent_corner_index.has_value() &&
-                bitangents.at(selected_tangent_corner_index.value()).has_value()
-            ) {
-                tangent   = tangents.  at(selected_tangent_corner_index.value());
-                bitangent = bitangents.at(selected_tangent_corner_index.value());
-            } else if (
-                selected_bitangent_corner_index.has_value() &&
-                tangents.at(selected_bitangent_corner_index.value()).has_value()
-            ) {
-                tangent   = tangents.  at(selected_bitangent_corner_index.value());
-                bitangent = bitangents.at(selected_bitangent_corner_index.value());
-            } else if (selected_fallback_corner_index.has_value()) {
-                tangent   = tangents.  at(selected_fallback_corner_index.value());
-                bitangent = bitangents.at(selected_fallback_corner_index.value());
-            }
-
-            GEO::vec4f T = tangent.  has_value() ? tangent.  value() : GEO::vec4f{1.0f, 0.0f, 0.0f, 1.0f};
-            GEO::vec3f B = bitangent.has_value() ? bitangent.value() : GEO::vec3f{0.0f, 0.0f, 1.0f};
-
-            // Second pass - put tangent to all corners
-            mesh_context.attributes.facet_tangent  .set(facet, T);
-            mesh_context.attributes.facet_bitangent.set(facet, B);
-
-            for (GEO::index_t corner : mesh.facets.corners(facet)) {
-                mesh_context.attributes.corner_tangent  .set(corner, T);
-                mesh_context.attributes.corner_bitangent.set(corner, B);
-            }
+            const GEO::vec3f T = t / tl;
+            const float      w = (GEO::dot(GEO::cross(N, T), up) < 0.0f) ? -1.0f : 1.0f;
+            const GEO::vec4f tangent4{T, w};
+            attributes.corner_tangent  .set(corner, tangent4);
+            attributes.corner_bitangent.set(corner, b / bl);
+            attributes.facet_tangent   .set(facet,  tangent4);
+            attributes.facet_bitangent .set(facet,  b / bl);
         }
     }
+}
 
-    //// if (mesh_context.tangent_error_count != 0) {
-    ////     log_tangent_gen->warn("tangent errors (T or B collinear with N) count = {}", mesh_context.tangent_error_count);
-    //// }
+// One tangent per facet, put to all its corners.
+void make_facets_flat(GEO::Mesh& mesh, Tangent_attributes& attributes)
+{
+    std::vector<std::optional<GEO::vec4f>> tangents;
+    std::vector<std::optional<GEO::vec3f>> bitangents;
+    for (const GEO::index_t facet : mesh.facets) {
+        const GEO::index_t corner_count = mesh.facets.nb_corners(facet);
+        if ((corner_count < 3) || !has_texcoords(mesh, attributes, facet)) {
+            continue;
+        }
+        tangents  .clear();
+        bitangents.clear();
 
+        std::optional<GEO::index_t> selected_tangent_corner_index;
+        std::optional<GEO::index_t> selected_bitangent_corner_index;
+        std::optional<GEO::index_t> selected_fallback_corner_index;
+        for (GEO::index_t local_facet_corner = 0; local_facet_corner < corner_count; ++local_facet_corner) {
+            const GEO::index_t        corner    = mesh.facets.corner(facet, local_facet_corner);
+            std::optional<GEO::vec4f> tangent   = attributes.corner_tangent  .try_get(corner);
+            std::optional<GEO::vec3f> bitangent = attributes.corner_bitangent.try_get(corner);
+            if (tangent.has_value()) {
+                const GEO::vec3f tangent3{tangent.value().x, tangent.value().y, tangent.value().z};
+                for (const std::optional<GEO::vec4f>& other : tangents) {
+                    if (other.has_value()) {
+                        const GEO::vec3f other3{other.value().x, other.value().y, other.value().z};
+                        if (GEO::dot(tangent3, other3) > 0.99f) {
+                            selected_tangent_corner_index = local_facet_corner;
+                        }
+                    }
+                }
+            }
+            if (bitangent.has_value()) {
+                for (const std::optional<GEO::vec3f>& other : bitangents) {
+                    if (other.has_value() && (GEO::dot(bitangent.value(), other.value()) > 0.99f)) {
+                        selected_bitangent_corner_index = local_facet_corner;
+                    }
+                }
+            }
+            if (tangent.has_value() && bitangent.has_value()) {
+                selected_fallback_corner_index = local_facet_corner;
+            }
+            tangents  .push_back(tangent);
+            bitangents.push_back(bitangent);
+        }
+
+        std::optional<GEO::vec4f> tangent;
+        std::optional<GEO::vec3f> bitangent;
+        if (
+            selected_tangent_corner_index.has_value() &&
+            selected_bitangent_corner_index.has_value() &&
+            (selected_tangent_corner_index.value() == selected_bitangent_corner_index.value())
+        ) {
+            tangent   = tangents.  at(selected_tangent_corner_index.value());
+            bitangent = bitangents.at(selected_tangent_corner_index.value());
+        } else if (selected_tangent_corner_index.has_value() && bitangents.at(selected_tangent_corner_index.value()).has_value()) {
+            tangent   = tangents.  at(selected_tangent_corner_index.value());
+            bitangent = bitangents.at(selected_tangent_corner_index.value());
+        } else if (selected_bitangent_corner_index.has_value() && tangents.at(selected_bitangent_corner_index.value()).has_value()) {
+            tangent   = tangents.  at(selected_bitangent_corner_index.value());
+            bitangent = bitangents.at(selected_bitangent_corner_index.value());
+        } else if (selected_fallback_corner_index.has_value()) {
+            tangent   = tangents.  at(selected_fallback_corner_index.value());
+            bitangent = bitangents.at(selected_fallback_corner_index.value());
+        }
+
+        const GEO::vec4f T = tangent.  has_value() ? tangent.  value() : GEO::vec4f{1.0f, 0.0f, 0.0f, 1.0f};
+        const GEO::vec3f B = bitangent.has_value() ? bitangent.value() : GEO::vec3f{0.0f, 0.0f, 1.0f};
+        attributes.facet_tangent  .set(facet, T);
+        attributes.facet_bitangent.set(facet, B);
+        for (const GEO::index_t corner : mesh.facets.corners(facet)) {
+            attributes.corner_tangent  .set(corner, T);
+            attributes.corner_bitangent.set(corner, B);
+        }
+    }
+}
+
+} // anonymous namespace
+
+auto compute_mesh_tangents(GEO::Mesh& mesh, const Compute_tangents_parameters& parameters) -> bool
+{
+    Tangent_attributes attributes{mesh, parameters.texcoord_usage_index};
+    if (parameters.method == Tangent_method::facet) {
+        compute_facet_tangents(mesh, attributes);
+        return true;
+    }
+    if (!compute_mikktspace_tangents(mesh, attributes, parameters.orthonormalize)) {
+        return false;
+    }
+    if (parameters.make_facets_flat) {
+        make_facets_flat(mesh, attributes);
+    }
     return true;
 }
 

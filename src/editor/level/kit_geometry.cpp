@@ -71,9 +71,20 @@ void set_crease_corner_normals(erhe::geometry::Geometry& geometry, const float c
     }
 }
 
+void set_kit_tangents(erhe::geometry::Geometry& geometry, const Kit_tangents tangents)
+{
+    if (tangents == Kit_tangents::none) {
+        return;
+    }
+    const erhe::geometry::Tangent_method method = (tangents == Kit_tangents::preview)
+        ? erhe::geometry::Tangent_method::facet
+        : erhe::geometry::Tangent_method::mikktspace;
+    static_cast<void>(erhe::geometry::compute_mesh_tangents(geometry.get_mesh(), {.texcoord_usage_index = 0, .method = method}));
+}
+
 namespace {
 
-void process_kit_geometry(const Kit_parameter_values& values, erhe::geometry::Geometry& geometry)
+void process_kit_geometry(const Kit_parameter_values& values, erhe::geometry::Geometry& geometry, const Kit_tangents tangents)
 {
     const Kit_normal_style style = get_kit_shading(values);
     geometry.process(
@@ -88,13 +99,17 @@ void process_kit_geometry(const Kit_parameter_values& values, erhe::geometry::Ge
         set_crease_corner_normals(geometry, c_kit_smooth_crease_angle_degrees);
     } else if (style == Kit_normal_style::smooth_with_hard_edges) {
         set_crease_corner_normals(geometry, values.get_shape()->hard_edge_angle_degrees);
+    } else {
+        // A faceted piece shades with its facet normals (polygon normals): the generator's corner normals do not apply.
+        geometry.get_attributes().corner_normal.clear();
     }
+    set_kit_tangents(geometry, tangents);
 }
 
 } // anonymous namespace
 
 // The brush's geometry, hull and triangle mesh collision shape; a thumbnail's one part.
-auto make_kit_geometry(const Kit_parameter_values& values) -> std::shared_ptr<erhe::geometry::Geometry>
+auto make_kit_geometry(const Kit_parameter_values& values, const Kit_tangents tangents) -> std::shared_ptr<erhe::geometry::Geometry>
 {
     const Kit_shape_definition& shape = *values.get_shape();
     std::shared_ptr<erhe::geometry::Geometry> geometry = std::make_shared<erhe::geometry::Geometry>(shape.display_name);
@@ -104,13 +119,14 @@ auto make_kit_geometry(const Kit_parameter_values& values) -> std::shared_ptr<er
     if (mesh.facets.attributes().is_defined(c_kit_slot_attribute)) {
         mesh.facets.attributes().delete_attribute_store(c_kit_slot_attribute);
     }
-    process_kit_geometry(values, *geometry.get());
+    process_kit_geometry(values, *geometry.get(), tangents);
     return geometry;
 }
 
 auto make_kit_part_geometries(
     const Kit_parameter_values&                             values,
-    std::vector<std::shared_ptr<erhe::geometry::Geometry>>& out_parts
+    std::vector<std::shared_ptr<erhe::geometry::Geometry>>& out_parts,
+    const Kit_tangents                                      tangents
 ) -> std::string
 {
     const Kit_shape_definition& shape = *values.get_shape();
@@ -132,7 +148,7 @@ auto make_kit_part_geometries(
         if (part->get_mesh().facets.nb() == 0) {
             return fmt::format("slot '{}' has no facets", shape.material_slots[slot]);
         }
-        process_kit_geometry(values, *part.get());
+        process_kit_geometry(values, *part.get(), tangents);
         out_parts.push_back(std::move(part));
     }
     return {};

@@ -2029,6 +2029,8 @@ auto Level_kits::step_layout_preview_entries(const erhe::scene::Node* const valu
         return {};
     }
     const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
+    // A step of the drag: preview tangents; the gesture's commit after end_layout_preview() builds the final brushes.
+    const Kit_tangents_scope tangents_scope{m_brush_tangents, Kit_tangents::preview};
     hold_selection();
     m_flow_previewing = true; // a floor's follow-ups run its flow
     // The previous step's pieces are no surface for this step's, as the layout's children are none for the release's.

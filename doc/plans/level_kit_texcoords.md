@@ -47,6 +47,10 @@ is A1, P, A2 - A4, R1, B, C, D.
   of the map. A call site picks what its part needs; `set_facet_params()`
   overrides single faces after the call.
 
+- U7 (user, 2026-12-11) Tangent cost: speed MikkTSpace up, use a faster
+  method while a drag regenerates a brush and MikkTSpace when the drag
+  ends, and accept the remaining cost (A3).
+
 ## Source facts
 
 Read from the tree at `1aa29c69d`.
@@ -717,15 +721,11 @@ Each unit is one commit. "Files" lists what it changes besides its tests.
 - A2 (`sonnet`, done) Checks K1 - K5 and K7 (`Kit_texcoord_report`,
   `check_kit_shape_texcoords()`), the `Kit_texcoords` test, its empty
   enforcement list and the survey.
-- A3 (`opus`) M8 and M9 with check K6: tangents in `process_kit_geometry()`
-  and the layout child brush path, in the order S6 needs for flat, smooth
-  and creased shading. Reports the brush build time of the three shapes
-  with the most triangles before and after; a rise above 20 % on a shape
-  that is generated again during a drag stops the unit for the user.
-  Files: `kit_geometry.cpp`, `level_kits.cpp`, `kit_shape_checks.*`;
-  `doc/editor/level_tools.md` "Kit brushes" (the facet texture coordinates
-  statement). A change to an `erhe::geometry` header also updates
-  `doc/erhe/geometry.md` and `CHANGELOG.md`.
+- A3 (`opus`, done) M8, M9 and K6: MikkTSpace tangents after the corner
+  normals (`set_kit_tangents()`), per-facet tangents during drag steps
+  (`Kit_tangents`), the `compute_mesh_tangents()` fixes and speedup;
+  M9 confirmed (LOD levels index the same vertices; the wind format extends
+  the unskinned one).
 - A4 (`sonnet`) Render tooling: `scripts/level_shape_render.py` takes
   `--uv-check` (every slot of every piece gets one material with a
   numbered, arrowed grid texture, so direction, mirroring and tile size

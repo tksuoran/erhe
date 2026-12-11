@@ -89,6 +89,37 @@ tangents), so `bitangent = cross(N, T) * w` still holds. `test_shape_texcoords.c
 multiplies one texture coordinate set, vertex and corner values, by `scale`;
 a positive scale keeps the directions the tangent frame was built for.
 
+## Tangents
+
+`compute_mesh_tangents(mesh, Compute_tangents_parameters)` writes corner and
+facet tangents (`w` the handedness) and bitangents from one texture
+coordinate set (`texcoord_usage_index`; a corner value, else the vertex
+value), at right angles to the normal of each corner (the corner normal, else
+the vertex normal, else the unit facet normal). It feeds `(u, -v)`, so the
+frame follows the convention of "Shape texture coordinates". A facet with a
+corner that has no coordinate of the set gets no tangent, and its corners
+take the consumer's fallback (`erhe::primitive`'s basis made from the
+normal); its neighbours' tangents are those they have without it. A mesh
+where no facet has coordinates gets no tangent and the call returns `true`.
+`Compute_tangents_parameters::method` (`Tangent_method`) picks the algorithm:
+
+- `mikktspace` (the default): MikkTSpace, the tangents glTF assumes; the
+  corners of one vertex with equal position, normal and coordinates share
+  one averaged tangent. Triangles and quads are passed as they are; a facet
+  of more than four corners as a fan of triangles around its center.
+  `orthonormalize` and `make_facets_flat` apply to this method only. The
+  positions, normals and coordinates are gathered into flat arrays once
+  before the run.
+- `facet`: each facet's dP/du and dP/dv (of its fan triangle from corner 0
+  with the largest texture-space area), made square to each corner normal;
+  `w` is the sign of `dot(cross(N, T), -dP/dv)`, as MikkTSpace's. No
+  welding and no sorting: one pass over the corners. On a flat facet it
+  equals MikkTSpace's tangent; on a smooth surface it differs by up to half
+  the angle between neighbouring facets. The level kit uses it for the steps
+  of a drag (`doc/editor/level_tools.md` "Kit brushes").
+
+`test_shape_texcoords.cpp` compares the two methods on a box and a cylinder.
+
 ## Notes
 - All mesh data lives in Geogram's `GEO::Mesh`; erhe wraps it with typed accessors.
 - Conversion helpers exist between `glm` and `GEO` vector/matrix types.
