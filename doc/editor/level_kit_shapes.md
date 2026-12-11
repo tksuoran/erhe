@@ -285,6 +285,12 @@ the ceiling at its range maxima.
     wide against its coil (worm, spring, lock washer) takes `station_s` from
     its widest corner (`get_kit_wire_station_s()`); a cam or lobe plate takes
     its shares 0.6 of the rim's arc length, 0.4 even (`get_kit_rim_point_s()`).
+  - A flat face group (the window wall's wall faces, the pediment's body, the
+    stairs' flight body) maps by `map_planar()` from the piece's frame. A
+    window surround's `ring_t` comes from its rings' offsets, its longest
+    cell at 1.45 metres per tile, so a head's mitres and the segment count do
+    not move it; the rings the flat wall and the flat band meet are hard
+    rings, a pediment's rake ridges hard edges.
   - A seam of a fraction of a tile belongs to a ring shorter than two
     tiles around (Q2): the column's lathes and the torii's posts and
     sleeves.

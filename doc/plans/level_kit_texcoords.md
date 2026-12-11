@@ -10,7 +10,7 @@ construction" and `doc/editor/level_tools.md` "Kit brushes", and follows the
 conventions of `doc/erhe/geometry.md` "Shape texture coordinates".
 
 Done: A1 - A4 (with A3b), P0 - P15, R0 and R0F, R1 and R1F, B4, B5, C1,
-C2, C3, C4, C5, R2, R2F, R2G; Q1 - Q9 ruled (U5, U6, U9), U7, U8 and U10 ruled. Next: C6 - C9 (R3 after C7), D1, D2, R4,
+C2, C3, C4, C5, C6 (the plant and rock shapes of its files wait for C8 and C9), R2, R2F, R2G; Q1 - Q9 ruled (U5, U6, U9), U7, U8 and U10 ruled. Next: C7 - C9 (R3 after C7), D1, D2, R4,
 D3. Each unit's line under "Units" states its
 present state.
 
@@ -1134,9 +1134,25 @@ point or length), and adds the files' shapes to the enforcement list.
   extension spring whose wire is over a quarter of its coil diameter (the hook
   mitre), a lock washer thicker than half its bolt diameter, a snail cam
   lifting over two radii and a camshaft lifting over four radii fail K4.
-- C6 (`sonnet`) `kit_shapes_build_13_16.cpp`, `kit_shapes_build_17_20.cpp`
-  without their plant and rock shapes: the window wall, the pediment, the
-  flight body.
+- C6 (`sonnet`, done) `kit_shapes_build_13_16.cpp`, `kit_shapes_build_17_20.cpp`
+  without their plant and rock shapes: the window wall's wall faces and the
+  pediment's body are flat faces mapped by `map_planar()` from the piece's frame,
+  and so is the stairs' flight body (no stretch, no shear). The window surround
+  loft takes `ring_t` from its rings' offsets (its longest cell at 1.45 metres
+  per tile, so no head form stretches the sill, and the count of segments moves
+  no bound) and names as hard rings the wall's two rings and both sides of the
+  flat band; the pediment names the ridges of its rake risers and sides as hard
+  edges; the platform's chamfer tops and deck ring are hard rings, so the
+  shapes also pass under smooth shading. The window wall, pediment, railing and
+  stairs are enforced (the platform, timber bay and spiral stairs were) and
+  `Kit_texcoords.c6_forms` checks the other forms of all seven (about 130, a
+  third also smooth). No vertex, facet or triangle count changed. For the user to
+  review: a squat railing (height under twice the post width) keeps its post
+  pyramid a fifth of the post width high where a tenth of the height was less
+  (a pyramid lower than that stretched its end post's fan past the K4 factor 4);
+  no change at the defaults. Limits found: a window wall under smooth shading
+  and thinner than about 0.18 m (the groove shallower than 45 degrees) fails K6
+  on two facets (K5 under 0.03 m); it passes in the default faceted shading.
 - C7 (`sonnet`) `kit_shapes_build_21_24.cpp` without its plant shapes: the
   scallop, the starfish.
 - R3 Review of C3 - C7.

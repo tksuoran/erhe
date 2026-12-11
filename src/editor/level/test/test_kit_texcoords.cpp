@@ -1290,6 +1290,169 @@ TEST(Kit_texcoords, c5_forms)
     }
 }
 
+// The forms the defaults leave out of the window wall, pediment, platform, timber bay, railing and stairs: every enum
+// option, the count and length extremes, and the smooth shading of a faceted shape.
+TEST(Kit_texcoords, c6_forms)
+{
+    class Form
+    {
+    public:
+        const char*                                            shape_id;
+        std::vector<std::pair<const char*, const char*>>       values;
+    };
+    const std::vector<Form> forms{
+        {"architecture.window_wall", {{"head", "flat"}, {"mullions", "4"}, {"transoms", "3"}}},
+        {"architecture.window_wall", {{"head", "round"}, {"mullions", "4"}, {"transoms", "3"}}},
+        {"architecture.window_wall", {{"head", "pointed"}, {"mullions", "3"}, {"transoms", "2"}}},
+        {"architecture.window_wall", {{"head", "round"}, {"mullions", "1"}, {"transoms", "1"}}},
+        {"architecture.window_wall", {{"head", "pointed"}, {"mullions", "2"}, {"transoms", "3"}}},
+        {"architecture.window_wall", {{"head", "round"}, {"segments", "4"}}},
+        {"architecture.window_wall", {{"head", "pointed"}, {"segments", "32"}}},
+        {"architecture.window_wall", {{"head", "round"}, {"segments", "7"}}},
+        {"architecture.window_wall", {{"head", "flat"}, {"thickness", "0.02"}}},
+        {"architecture.window_wall", {{"head", "round"}, {"thickness", "4.0"}}},
+        {"architecture.window_wall", {{"head", "pointed"}, {"thickness", "0.02"}}},
+        {"architecture.window_wall", {{"head", "pointed"}, {"thickness", "4.0"}}},
+        {"architecture.window_wall", {{"head", "flat"}, {"thickness", "4.0"}}},
+        {"architecture.window_wall", {{"head", "flat"}, {"sill_height", "0.1"}}},
+        {"architecture.window_wall", {{"head", "round"}, {"sill_height", "0.1"}}},
+        {"architecture.window_wall", {{"head", "pointed"}, {"sill_height", "2.0"}, {"height", "6.0"}}},
+        {"architecture.window_wall", {{"head", "round"}, {"opening_width", "0.3"}, {"opening_height", "0.3"}}},
+        {"architecture.window_wall", {{"head", "pointed"}, {"opening_width", "0.3"}, {"opening_height", "6.0"}, {"height", "8.0"}}},
+        {"architecture.window_wall", {{"head", "flat"}, {"opening_width", "4.0"}, {"length", "6.0"}}},
+        {"architecture.window_wall", {{"head", "round"}, {"opening_width", "4.0"}, {"length", "8.0"}, {"opening_height", "5.0"}, {"height", "8.0"}}},
+        {"architecture.window_wall", {{"head", "pointed"}, {"opening_width", "2.0"}, {"length", "64.0"}, {"height", "32.0"}, {"opening_height", "6.0"}}},
+        {"architecture.window_wall", {{"head", "round"}, {"length", "2.0"}, {"opening_width", "1.0"}, {"height", "2.5"}}},
+        {"architecture.window_wall", {{"head", "flat"}, {"length", "64.0"}, {"height", "32.0"}}},
+        {"architecture.window_wall", {{"head", "round"}, {"opening_width", "1.5"}, {"opening_height", "0.8"}, {"sill_height", "0.2"}, {"mullions", "4"}}},
+        {"architecture.pediment", {{"dentils", "0"}, {"pitch", "8.0"}}},
+        {"architecture.pediment", {{"dentils", "16"}, {"pitch", "45.0"}}},
+        {"architecture.pediment", {{"dentils", "16"}, {"width", "1.0"}}},
+        {"architecture.pediment", {{"dentils", "3"}, {"width", "64.0"}, {"depth", "8.0"}}},
+        {"architecture.pediment", {{"depth", "0.1"}, {"recess", "0.5"}}},
+        {"architecture.pediment", {{"depth", "8.0"}, {"recess", "0.01"}}},
+        {"architecture.pediment", {{"pitch", "45.0"}, {"width", "64.0"}}},
+        {"architecture.pediment", {{"pitch", "8.0"}, {"width", "1.0"}, {"depth", "0.1"}}},
+        {"architecture.pediment", {{"pitch", "45.0"}, {"width", "1.0"}, {"depth", "8.0"}, {"dentils", "16"}}},
+        {"architecture.stepped_platform", {{"tiers", "1"}, {"tier_rise", "4.0"}}},
+        {"architecture.stepped_platform", {{"tiers", "9"}, {"tier_rise", "0.05"}}},
+        {"architecture.stepped_platform", {{"tiers", "9"}, {"tier_inset", "8.0"}}},
+        {"architecture.stepped_platform", {{"tiers", "5"}, {"width", "0.5"}, {"depth", "64.0"}}},
+        {"architecture.stepped_platform", {{"tiers", "2"}, {"width", "64.0"}, {"depth", "0.5"}}},
+        {"architecture.stepped_platform", {{"tiers", "9"}, {"width", "0.5"}, {"depth", "0.5"}, {"tier_inset", "0.05"}}},
+        {"architecture.stepped_platform", {{"tiers", "3"}, {"tier_rise", "0.05"}, {"tier_inset", "0.05"}}},
+        {"architecture.timber_bay", {{"infill", "open"}, {"panels", "1"}}},
+        {"architecture.timber_bay", {{"infill", "shoji"}, {"panels", "1"}, {"rails", "0"}}},
+        {"architecture.timber_bay", {{"infill", "shoji"}, {"panels", "3"}, {"rails", "2"}}},
+        {"architecture.timber_bay", {{"infill", "plaster"}, {"panels", "3"}, {"rails", "0"}}},
+        {"architecture.timber_bay", {{"infill", "plaster"}, {"panels", "1"}, {"rails", "2"}}},
+        {"architecture.timber_bay", {{"infill", "half"}, {"panels", "3"}, {"rails", "2"}}},
+        {"architecture.timber_bay", {{"infill", "half"}, {"panels", "1"}, {"rails", "0"}}},
+        {"architecture.timber_bay", {{"infill", "shoji"}, {"length", "16.0"}, {"height", "8.0"}, {"panels", "3"}}},
+        {"architecture.timber_bay", {{"infill", "plaster"}, {"length", "0.5"}, {"height", "1.0"}, {"post_width", "0.4"}}},
+        {"architecture.timber_bay", {{"infill", "shoji"}, {"post_width", "0.06"}, {"length", "16.0"}}},
+        {"architecture.timber_bay", {{"infill", "half"}, {"length", "0.5"}, {"post_width", "0.06"}}},
+        {"architecture.railing", {{"style", "rail"}, {"infill", "1"}}},
+        {"architecture.railing", {{"style", "rail"}, {"infill", "8"}}},
+        {"architecture.railing", {{"style", "picket"}, {"infill", "1"}}},
+        {"architecture.railing", {{"style", "picket"}, {"infill", "8"}}},
+        {"architecture.railing", {{"style", "balustrade"}, {"infill", "1"}}},
+        {"architecture.railing", {{"style", "balustrade"}, {"infill", "8"}}},
+        {"architecture.railing", {{"style", "lattice"}, {"infill", "1"}}},
+        {"architecture.railing", {{"style", "lattice"}, {"infill", "8"}}},
+        {"architecture.railing", {{"style", "balustrade"}, {"length", "16.0"}, {"bay_length", "0.5"}}},
+        {"architecture.railing", {{"style", "lattice"}, {"length", "16.0"}, {"bay_length", "0.5"}}},
+        {"architecture.railing", {{"style", "picket"}, {"length", "0.5"}, {"bay_length", "8.0"}}},
+        {"architecture.railing", {{"style", "rail"}, {"post_width", "0.3"}, {"height", "2.0"}}},
+        {"architecture.railing", {{"style", "picket"}, {"post_width", "0.04"}, {"height", "0.4"}}},
+        {"architecture.railing", {{"style", "balustrade"}, {"post_width", "0.3"}, {"height", "0.4"}}},
+        {"architecture.railing", {{"style", "lattice"}, {"post_width", "0.04"}, {"height", "2.0"}}},
+        {"architecture.stairs", {{"form", "walled"}, {"rise", "0.2"}}},
+        {"architecture.stairs", {{"form", "walled"}, {"rise", "12.0"}}},
+        {"architecture.stairs", {{"form", "l_landing"}, {"rise", "1.5"}}},
+        {"architecture.stairs", {{"form", "l_landing"}, {"rise", "12.0"}}},
+        {"architecture.stairs", {{"form", "u_landing"}, {"rise", "1.5"}}},
+        {"architecture.stairs", {{"form", "u_landing"}, {"rise", "12.0"}}},
+        {"architecture.stairs", {{"form", "walled"}, {"width", "0.3"}}},
+        {"architecture.stairs", {{"form", "walled"}, {"width", "8.0"}}},
+        {"architecture.stairs", {{"form", "l_landing"}, {"width", "8.0"}}},
+        {"architecture.stairs", {{"form", "u_landing"}, {"width", "0.3"}}},
+        {"architecture.stairs", {{"form", "u_landing"}, {"width", "8.0"}}},
+        {"architecture.stairs", {{"form", "walled"}, {"wall_height", "0.05"}}},
+        {"architecture.stairs", {{"form", "walled"}, {"wall_height", "1.5"}}},
+        {"architecture.stairs", {{"form", "l_landing"}, {"wall_height", "1.5"}}},
+        {"architecture.stairs", {{"form", "u_landing"}, {"wall_height", "0.05"}}},
+        {"architecture.stairs", {{"form", "walled"}, {"step_rise_limit", "1.0"}, {"rise", "1.5"}}},
+        {"architecture.stairs", {{"form", "walled"}, {"step_rise_limit", "0.05"}, {"rise", "2.0"}}},
+        {"architecture.stairs", {{"form", "u_landing"}, {"step_rise_limit", "0.05"}, {"rise", "3.0"}}},
+        {"architecture.stairs", {{"form", "l_landing"}, {"step_rise_limit", "1.0"}, {"rise", "12.0"}}},
+        {"architecture.spiral_stairs", {{"turn", "left"}}},
+        {"architecture.spiral_stairs", {{"turn", "right"}}},
+        {"architecture.spiral_stairs", {{"turn", "left"}, {"rise", "12.0"}}},
+        {"architecture.spiral_stairs", {{"turn", "right"}, {"rise", "0.2"}}},
+        {"architecture.spiral_stairs", {{"turn", "left"}, {"radius", "4.0"}}},
+        {"architecture.spiral_stairs", {{"turn", "right"}, {"radius", "0.6"}}},
+        {"architecture.spiral_stairs", {{"turn", "left"}, {"newel_width", "1.0"}}},
+        {"architecture.spiral_stairs", {{"turn", "right"}, {"newel_width", "0.1"}}},
+        {"architecture.spiral_stairs", {{"turn", "left"}, {"radius", "4.0"}, {"newel_width", "0.1"}, {"rise", "12.0"}}},
+        {"architecture.spiral_stairs", {{"turn", "right"}, {"radius", "0.6"}, {"newel_width", "0.3"}, {"step_rise_limit", "0.4"}}},
+        {"architecture.window_wall", {{"head", "flat"}, {"mullions", "4"}, {"transoms", "3"}, {"shading", "smooth"}}},
+        {"architecture.window_wall", {{"head", "round"}, {"mullions", "1"}, {"transoms", "1"}, {"shading", "smooth"}}},
+        {"architecture.window_wall", {{"head", "pointed"}, {"segments", "32"}, {"shading", "smooth"}}},
+        {"architecture.window_wall", {{"head", "round"}, {"thickness", "4.0"}, {"shading", "smooth"}}},
+        {"architecture.window_wall", {{"head", "flat"}, {"thickness", "4.0"}, {"shading", "smooth"}}},
+        {"architecture.window_wall", {{"head", "pointed"}, {"sill_height", "2.0"}, {"height", "6.0"}, {"shading", "smooth"}}},
+        {"architecture.window_wall", {{"head", "flat"}, {"opening_width", "4.0"}, {"length", "6.0"}, {"shading", "smooth"}}},
+        {"architecture.window_wall", {{"head", "round"}, {"length", "2.0"}, {"opening_width", "1.0"}, {"height", "2.5"}, {"shading", "smooth"}}},
+        {"architecture.pediment", {{"dentils", "0"}, {"pitch", "8.0"}, {"shading", "smooth"}}},
+        {"architecture.pediment", {{"dentils", "3"}, {"width", "64.0"}, {"depth", "8.0"}, {"shading", "smooth"}}},
+        {"architecture.pediment", {{"pitch", "45.0"}, {"width", "64.0"}, {"shading", "smooth"}}},
+        {"architecture.stepped_platform", {{"tiers", "1"}, {"tier_rise", "4.0"}, {"shading", "smooth"}}},
+        {"architecture.stepped_platform", {{"tiers", "5"}, {"width", "0.5"}, {"depth", "64.0"}, {"shading", "smooth"}}},
+        {"architecture.stepped_platform", {{"tiers", "3"}, {"tier_rise", "0.05"}, {"tier_inset", "0.05"}, {"shading", "smooth"}}},
+        {"architecture.timber_bay", {{"infill", "shoji"}, {"panels", "3"}, {"rails", "2"}, {"shading", "smooth"}}},
+        {"architecture.timber_bay", {{"infill", "half"}, {"panels", "3"}, {"rails", "2"}, {"shading", "smooth"}}},
+        {"architecture.timber_bay", {{"infill", "plaster"}, {"length", "0.5"}, {"height", "1.0"}, {"post_width", "0.4"}, {"shading", "smooth"}}},
+        {"architecture.railing", {{"style", "rail"}, {"infill", "1"}, {"shading", "smooth"}}},
+        {"architecture.railing", {{"style", "picket"}, {"infill", "8"}, {"shading", "smooth"}}},
+        {"architecture.railing", {{"style", "lattice"}, {"infill", "1"}, {"shading", "smooth"}}},
+        {"architecture.railing", {{"style", "lattice"}, {"length", "16.0"}, {"bay_length", "0.5"}, {"shading", "smooth"}}},
+        {"architecture.railing", {{"style", "picket"}, {"post_width", "0.04"}, {"height", "0.4"}, {"shading", "smooth"}}},
+        {"architecture.stairs", {{"form", "walled"}, {"rise", "0.2"}, {"shading", "smooth"}}},
+        {"architecture.stairs", {{"form", "l_landing"}, {"rise", "12.0"}, {"shading", "smooth"}}},
+        {"architecture.stairs", {{"form", "walled"}, {"width", "0.3"}, {"shading", "smooth"}}},
+        {"architecture.stairs", {{"form", "u_landing"}, {"width", "0.3"}, {"shading", "smooth"}}},
+        {"architecture.stairs", {{"form", "walled"}, {"wall_height", "1.5"}, {"shading", "smooth"}}},
+        {"architecture.stairs", {{"form", "walled"}, {"step_rise_limit", "1.0"}, {"rise", "1.5"}, {"shading", "smooth"}}},
+        {"architecture.stairs", {{"form", "l_landing"}, {"step_rise_limit", "1.0"}, {"rise", "12.0"}, {"shading", "smooth"}}},
+        {"architecture.spiral_stairs", {{"turn", "left"}, {"rise", "12.0"}, {"shading", "smooth"}}},
+        {"architecture.spiral_stairs", {{"turn", "right"}, {"radius", "0.6"}, {"shading", "smooth"}}},
+        {"architecture.spiral_stairs", {{"turn", "left"}, {"radius", "4.0"}, {"newel_width", "0.1"}, {"rise", "12.0"}, {"shading", "smooth"}}}
+    };
+    const auto apply = [](editor::Kit_parameter_values& values, const char* name, const char* text) -> bool {
+        if (values.set_enum(name, text)) {
+            return true;
+        }
+        const std::string_view view{text};
+        if (view.find('.') == std::string_view::npos) {
+            return values.set_int(name, std::stoi(std::string{view}));
+        }
+        return values.set_float(name, std::stof(std::string{view}));
+    };
+    for (const Form& form : forms) {
+        editor::Kit_parameter_values values = defaults(get_shape(form.shape_id));
+        std::string                  label  = form.shape_id;
+        for (const std::pair<const char*, const char*>& value : form.values) {
+            ASSERT_TRUE(apply(values, value.first, value.second)) << form.shape_id << " " << value.first;
+            label += fmt::format(" {}={}", value.first, value.second);
+        }
+        const Kit_texcoord_report report = editor::check_kit_shape_texcoords(values);
+        EXPECT_TRUE(report.is_valid()) << label << ": " << report.failure_count() << " failures, first: " << (report.problems.empty() ? std::string{"none"} : report.problems.front());
+        const editor::Kit_mesh_report mesh_report = editor::check_kit_shape(values);
+        EXPECT_TRUE(mesh_report.is_valid()) << label << ": " << (mesh_report.problems.empty() ? std::string{"none"} : mesh_report.problems.front());
+    }
+}
+
 // Writes logs/kit_texcoord_survey.txt: the work list of the units that give shapes their coordinates.
 TEST(Kit_texcoords, DISABLED_survey)
 {

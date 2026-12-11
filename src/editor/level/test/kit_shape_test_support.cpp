@@ -319,6 +319,10 @@ auto get_texcoord_enforced_shapes() -> const std::vector<std::string>&
         "machine.bevel_gear",
         "machine.worm",
         "machine.pulley",
+        "architecture.window_wall",
+        "architecture.pediment",
+        "architecture.railing",
+        "architecture.stairs",
     };
     return enforced;
 }

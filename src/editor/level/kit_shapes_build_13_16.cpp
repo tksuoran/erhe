@@ -279,6 +279,7 @@ void add_face_strip(Kit_mesh_builder& builder, const Wall_face face, const std::
 
 constexpr float window_side_room  = 0.32f; // the surround keeps its sizes where the jambs and the header are this wide
 constexpr float window_sill_room  = 0.38f;
+constexpr float window_band_stretch = 1.45f; // the longest cell of a surround band runs this many metres per tile
 constexpr float window_least_room = 0.15f; // check_combination: the least jamb and header
 
 void generate_window_wall(const Kit_parameter_values& values, GEO::Mesh& mesh)
@@ -326,16 +327,36 @@ void generate_window_wall(const Kit_parameter_values& values, GEO::Mesh& mesh)
     for (const Window_ring& ring : rings) {
         add_window_ring_points(surround, loop, ring, Window_side::back);
     }
+    // Metres along from the first ring: a band is as long as its longest cell (a corner moves by both offsets)
+    // over a stretch just under K4's 1.5, from the rings and not from the points (T9); the head's cells run denser.
+    const std::size_t ring_total = 2 * rings.size();
+    std::vector<float> surround_t(ring_total, 0.0f);
+    for (std::size_t r = 1; r < ring_total; ++r) {
+        const Window_ring& from   = (r - 1 < rings.size()) ? rings[rings.size() - r] : rings[r - 1 - rings.size()];
+        const Window_ring& to     = (r < rings.size()) ? rings[rings.size() - 1 - r] : rings[r - rings.size()];
+        const float        z_from = ((r - 1) < rings.size()) ? from.half_z : -from.half_z;
+        const float        z_to   = (r < rings.size()) ? to.half_z : -to.half_z;
+        const float        dz     = z_to - z_from;
+        const float        dd     = to.distance - from.distance;
+        const float        ds     = to.sill_distance - from.sill_distance;
+        surround_t[r] = surround_t[r - 1] + (std::sqrt(std::max(2.0f * dd * dd, (dd * dd) + (ds * ds)) + (dz * dz)) / window_band_stretch);
+    }
     const std::array<uint32_t, 9> surround_slots{
         window_wall_slot, window_trim_slot, window_trim_slot, window_trim_slot, window_trim_slot,
         window_trim_slot, window_trim_slot, window_trim_slot, window_wall_slot
     };
+    // Hard rings: where the flat wall meets the surround, and the two sides of the flat band between the splay and the groove.
+    const uint32_t                last_ring = static_cast<uint32_t>((2 * rings.size()) - 1);
+    const std::array<uint32_t, 6> surround_hard_rings{0, 2, 3, last_ring - 3, last_ring - 2, last_ring};
     const uint32_t surround_first = add_loft(builder, Kit_loft{
         .points      = surround,
         .point_count = static_cast<int>(count),
         .first_end   = Kit_loft_end::open,
         .last_end    = Kit_loft_end::open,
         .band_slots  = surround_slots,
+        .hard_rings  = surround_hard_rings,
+        .crease_degrees = get_kit_crease_degrees(values),
+        .ring_t      = surround_t,
         .seam_point  = get_kit_loft_texture_seam_point(surround, static_cast<int>(count))
     });
     // The outermost ring's vertices, front and back.
@@ -355,6 +376,7 @@ void generate_window_wall(const Kit_parameter_values& values, GEO::Mesh& mesh)
         front[k] = builder.add_vertex(glm::vec3{corners[k].x, corners[k].y,  half_t});
         back[k]  = builder.add_vertex(glm::vec3{corners[k].x, corners[k].y, -half_t});
     }
+    const uint32_t    wall_first = builder.get_facet_count();
     const bool        flat  = (form.head == Window_head::flat);
     const std::size_t crown = flat ? 2 : (2 + (static_cast<std::size_t>(form.segments) / 2));
     const std::size_t left  = flat ? 3 : crown; // the first outline vertex of the top left corner's fan
@@ -380,6 +402,7 @@ void generate_window_wall(const Kit_parameter_values& values, GEO::Mesh& mesh)
     builder.add_quad(front[0], front[3], back[3], back[0]);  // -x end
     builder.add_quad(front[3], front[2], back[2], back[3]);  // top
     builder.add_quad(front[0], back[0],  back[1], front[1]); // bottom
+    builder.map_planar(wall_first, Kit_texture_frame{});
 
     // The casing stands in the middle of the wall, its outer edge inside the wall: a loop of four rings, the front's
     // band, the opening's lining, the back's band and the wall's lining.
@@ -504,6 +527,7 @@ void generate_pediment(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const Pediment_form form{values};
     const int dentils = std::clamp(values.get_int("dentils"), 0, pediment_dentil_max);
     Kit_mesh_builder builder;
+    const uint32_t body_first = builder.get_facet_count();
 
     // The outer outline: the bottom's left and right ends, the right eave, the apex, the left eave.
     const std::array<glm::vec2, 5> outline{{{-form.half, 0.0f}, {form.half, 0.0f}, {form.half, form.eave}, {0.0f, form.apex}, {-form.half, form.eave}}};
@@ -527,6 +551,7 @@ void generate_pediment(const Kit_parameter_values& values, GEO::Mesh& mesh)
             // The step down along outline k, then the band to the next outline or the field.
             const std::array<uint32_t, 3> lower = add_pediment_outline(builder, form, k, side * form.face[k]);
             add_face_strip(builder, face, inner, lower);
+            builder.add_hard_edge(inner[2], lower[2]); // the ridge of the step's two rake risers
             if (k == 3) {
                 builder.set_slot(pediment_wall_slot);
                 add_face_triangle(builder, face, lower[0], lower[1], lower[2]);
@@ -538,6 +563,12 @@ void generate_pediment(const Kit_parameter_values& values, GEO::Mesh& mesh)
     }
     builder.set_slot(pediment_trim_slot);
     builder.add_strip(outer[1], outer[0], Kit_strip_path::closed, Kit_strip_map::ruled); // bottom, eaves and rakes
+    for (std::size_t i = 0; i < outline.size(); ++i) {
+        builder.add_hard_edge(outer[0][i], outer[1][i]); // the body's corners: the sides' creases, whatever the pitch
+    }
+    builder.add_hard_edges_by_angle(body_first, get_kit_crease_degrees(values)); // the sharper edges reaching those ridges
+    // Every face of the body is flat: the bands, risers and sides map in their own planes from the piece's frame.
+    builder.map_planar(body_first, Kit_texture_frame{});
 
     // Dentils on the bed band (between outlines 2 and 3), their heads inside the corona.
     if (dentils > 0) {
@@ -613,6 +644,7 @@ void generate_stepped_platform(const Kit_parameter_values& values, GEO::Mesh& me
     // One loft up the tiers (L3): per tier the tread to its foot, the wall to the chamfer and the chamfer; the bottom
     // and the deck are its polygon ends.
     std::vector<glm::vec3> points;
+    std::vector<uint32_t>  hard_rings;
     add_rectangle(points, form.half_x, form.half_z, 0.0f);
     float tier_x = form.half_x;
     float tier_z = form.half_z;
@@ -627,14 +659,18 @@ void generate_stepped_platform(const Kit_parameter_values& values, GEO::Mesh& me
         tier_x -= form.chamfer;
         tier_z -= form.chamfer;
         add_rectangle(points, tier_x, tier_z, top);
+        hard_rings.push_back(static_cast<uint32_t>((points.size() / 4) - 1)); // the chamfer's top meets a flat tread or the deck
     }
     const float rim = std::min(0.18f, 0.25f * std::min(tier_x, tier_z));
     add_rectangle(points, tier_x - rim, tier_z - rim, form.rise * static_cast<float>(form.tiers));
+    hard_rings.push_back(static_cast<uint32_t>((points.size() / 4) - 1)); // the deck
     const std::array<uint32_t, 2> end_slots{platform_stone_slot, platform_floor_slot};
     add_loft(builder, Kit_loft{
         .points      = points,
         .point_count = 4,
         .end_slots   = end_slots,
+        .hard_rings  = hard_rings,
+        .crease_degrees = get_kit_crease_degrees(values),
         .seam_point  = get_kit_loft_texture_seam_point(points, 4)
     });
     builder.write(mesh);

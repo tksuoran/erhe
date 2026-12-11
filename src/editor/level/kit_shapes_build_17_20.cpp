@@ -236,7 +236,8 @@ public:
         , post   {std::min(values.get_float("post_width"), 0.35f * bay)}
     {
         const bool collared = (style == Railing_style::balustrade) || (style == Railing_style::lattice);
-        point  = std::min(((style == Railing_style::picket) ? 0.7f : 0.3f) * post, 0.1f * height);
+        // The pyramid keeps a fifth of the post's width on a squat railing: a flatter one stretches its end post's fan (K4).
+        point  = std::min(((style == Railing_style::picket) ? 0.7f : 0.3f) * post, std::max(0.1f * height, 0.2f * post));
         collar = collared ? std::min(0.2f * post, 0.04f * height) : 0.0f;
     }
 
@@ -794,6 +795,7 @@ void add_flight_body(Kit_mesh_builder& builder, const Stairs_frame& frame, const
         profile.push_back(glm::vec2{-plan.tread * static_cast<float>(i + 1), y});
     }
     profile.push_back(glm::vec2{-plan.tread * static_cast<float>(steps), 0.0f});
+    const uint32_t first_facet = builder.get_facet_count();
     const uint32_t count = static_cast<uint32_t>(profile.size());
     const uint32_t left  = static_cast<uint32_t>(builder.get_positions().size());
     for (const glm::vec2& p : profile) {
@@ -818,6 +820,7 @@ void add_flight_body(Kit_mesh_builder& builder, const Stairs_frame& frame, const
     const uint32_t last = count - 2;
     builder.add_quad(left + apex, left + last, right + last, right + apex);
     builder.add_quad(left + 0,    left + apex, right + apex, right + 0);
+    builder.map_planar(first_facet, Kit_texture_frame{}); // every face is flat; the sides continue their stepped profile
 }
 
 enum class Stairs_top_tread : unsigned int { none = 0, slab };
