@@ -57,12 +57,34 @@ const Property<int> Mesh_sphere_node::stacks_property = Property<int>::register_
     mark_node_dirty
 );
 
+const Property<float> Mesh_sphere_node::uv_scale_u_property = Property<float>::register_member(
+    "uv_scale_u", Mesh_sphere_node::property_owner_type(), &Mesh_sphere_node::m_uv_scale_u,
+    Property_metadata{
+        .default_value = 1.0f,
+        .flags         = erhe::property::Property_flags::none,
+        .ui            = Property_ui{.min = 0.0f, .max = 64.0f, .step = 0.05f, .group = "Parameters", .label = "UV Scale U"}
+    },
+    mark_node_dirty
+);
+
+const Property<float> Mesh_sphere_node::uv_scale_v_property = Property<float>::register_member(
+    "uv_scale_v", Mesh_sphere_node::property_owner_type(), &Mesh_sphere_node::m_uv_scale_v,
+    Property_metadata{
+        .default_value = 1.0f,
+        .flags         = erhe::property::Property_flags::none,
+        .ui            = Property_ui{.min = 0.0f, .max = 64.0f, .step = 0.05f, .group = "Parameters", .label = "UV Scale V"}
+    },
+    mark_node_dirty
+);
+
 Mesh_sphere_node::Mesh_sphere_node()
     : Geometry_graph_node{"Sphere"}
 {
     make_input_pin(Geometry_pin_key::float_value, "radius");
     make_input_pin(Geometry_pin_key::int_value,   "slices");
     make_input_pin(Geometry_pin_key::int_value,   "stacks");
+    make_input_pin(Geometry_pin_key::float_value, "uv_scale_u");
+    make_input_pin(Geometry_pin_key::float_value, "uv_scale_v");
     make_output_pin(Geometry_pin_key::geometry, "geometry");
 }
 
@@ -72,6 +94,8 @@ void Mesh_sphere_node::evaluate(Geometry_graph&)
     const float radius         = get_input(0).get_float(m_radius);
     const int   slice_count    = std::max(3, get_input(1).get_int(m_slice_count));
     const int   stack_division = std::max(1, get_input(2).get_int(m_stack_division));
+    const float uv_scale_u     = get_input(3).get_float(m_uv_scale_u);
+    const float uv_scale_v     = get_input(4).get_float(m_uv_scale_v);
 
     std::shared_ptr<erhe::geometry::Geometry> geometry = std::make_shared<erhe::geometry::Geometry>("sphere");
     erhe::geometry::shapes::make_sphere(
@@ -80,6 +104,10 @@ void Mesh_sphere_node::evaluate(Geometry_graph&)
         static_cast<unsigned int>(slice_count),
         static_cast<unsigned int>(stack_division)
     );
+    if ((uv_scale_u != 1.0f) || (uv_scale_v != 1.0f)) {
+        erhe::geometry::Mesh_attributes attributes{geometry->get_mesh()};
+        erhe::geometry::scale_mesh_texture_coordinates(geometry->get_mesh(), attributes, 0, glm::vec2{uv_scale_u, uv_scale_v});
+    }
     process_for_graph(*geometry.get());
     set_output(0, Geometry_payload{.value = geometry});
 }
@@ -92,6 +120,10 @@ void Mesh_sphere_node::imgui()
     if (ImGui::DragInt("##slices", &m_slice_count, 0.1f, 3, 128)) { mark_dirty(); }
     graph_parameter_row("Stacks");
     if (ImGui::DragInt("##stacks", &m_stack_division, 0.1f, 1, 128)) { mark_dirty(); }
+    graph_parameter_row("UV Scale U");
+    if (ImGui::DragFloat("##uv_scale_u", &m_uv_scale_u, 0.05f, 0.0f, 64.0f)) { mark_dirty(); }
+    graph_parameter_row("UV Scale V");
+    if (ImGui::DragFloat("##uv_scale_v", &m_uv_scale_v, 0.05f, 0.0f, 64.0f)) { mark_dirty(); }
 
     const std::shared_ptr<erhe::geometry::Geometry> geometry = get_output(0).get_geometry();
     if (geometry) {
@@ -106,6 +138,8 @@ void Mesh_sphere_node::write_parameters(nlohmann::json& out) const
     out["radius"] = m_radius;
     out["slices"] = m_slice_count;
     out["stacks"] = m_stack_division;
+    out["uv_scale_u"] = m_uv_scale_u;
+    out["uv_scale_v"] = m_uv_scale_v;
 }
 
 void Mesh_sphere_node::read_parameters(const nlohmann::json& in)
@@ -113,6 +147,8 @@ void Mesh_sphere_node::read_parameters(const nlohmann::json& in)
     m_radius         = in.value("radius", m_radius);
     m_slice_count    = in.value("slices", m_slice_count);
     m_stack_division = in.value("stacks", m_stack_division);
+    m_uv_scale_u     = in.value("uv_scale_u", m_uv_scale_u);
+    m_uv_scale_v     = in.value("uv_scale_v", m_uv_scale_v);
     mark_dirty();
 }
 

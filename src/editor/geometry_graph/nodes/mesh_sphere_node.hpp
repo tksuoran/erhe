@@ -23,11 +23,15 @@ public:
     static const erhe::property::Property<float> radius_property;
     static const erhe::property::Property<int>   slices_property;
     static const erhe::property::Property<int>   stacks_property;
+    static const erhe::property::Property<float> uv_scale_u_property;
+    static const erhe::property::Property<float> uv_scale_v_property;
 
 private:
     float m_radius        {1.0f};
     int   m_slice_count   {32};
     int   m_stack_division{16};
+    float m_uv_scale_u    {1.0f};
+    float m_uv_scale_v    {1.0f};
 };
 
 }

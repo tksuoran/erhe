@@ -2,6 +2,8 @@
 
 #include "create/create_shape.hpp"
 
+#include <glm/glm.hpp>
+
 namespace editor {
 
 class Uv_sphere_parameters
@@ -10,6 +12,8 @@ public:
     int   slice_count{8};
     int   stack_count{8};
     float radius     {1.0f};
+    // Texture coordinate 0 scale; Material Maker's preview sphere uses 4 x 2.
+    glm::vec2 texcoord_scale{1.0f, 1.0f};
 };
 
 class Create_uv_sphere : public Create_shape

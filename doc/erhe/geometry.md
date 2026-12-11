@@ -62,6 +62,9 @@ at the south pole, as Godot's `SphereMesh` that Material Maker previews on.
 Its tangent frame is the one `compute_mesh_tangents()` makes from these
 texcoords: the tangent along `+u` (east), the bitangent along `+v` (south),
 the tangent `w` the sign of `dot(cross(N, T), B)`.
+`scale_mesh_texture_coordinates(mesh, attributes, usage_index, scale)`
+multiplies one texture coordinate set, vertex and corner values, by `scale`;
+a positive scale keeps the directions the tangent frame was built for.
 
 ## Notes
 - All mesh data lives in Geogram's `GEO::Mesh`; erhe wraps it with typed accessors.

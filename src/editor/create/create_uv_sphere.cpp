@@ -47,6 +47,7 @@ void Create_uv_sphere::imgui()
     ImGui::SliderFloat("Radius", &m_parameters.radius,      0.0f, 4.0f);
     ImGui::SliderInt  ("Slices", &m_parameters.slice_count, 1, 100);
     ImGui::SliderInt  ("Stacks", &m_parameters.stack_count, 1, 100);
+    ImGui::DragFloat2 ("UV Scale", &m_parameters.texcoord_scale.x, 0.05f, 0.0f, 64.0f);
 }
 
 auto Create_uv_sphere::create(Brush_data& brush_create_info) const -> std::shared_ptr<Brush>
@@ -63,6 +64,10 @@ auto Create_uv_sphere::create_brush(Brush_data& brush_create_info, const Uv_sphe
         std::max(1, parameters.slice_count), // slice count
         std::max(1, parameters.stack_count)  // stack count
     );
+    if (parameters.texcoord_scale != glm::vec2{1.0f, 1.0f}) {
+        erhe::geometry::Mesh_attributes attributes{geometry->get_mesh()};
+        erhe::geometry::scale_mesh_texture_coordinates(geometry->get_mesh(), attributes, 0, parameters.texcoord_scale);
+    }
     brush_create_info.geometry = geometry;
 
     geometry->process(

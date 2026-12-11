@@ -624,6 +624,24 @@ void generate_mesh_facet_texture_coordinates(GEO::Mesh& mesh, Mesh_attributes& a
     }
 }
 
+void scale_mesh_texture_coordinates(const GEO::Mesh& mesh, Mesh_attributes& attributes, const std::size_t usage_index, const glm::vec2 scale)
+{
+    Attribute_present<GEO::vec2f>& vertex_texcoord = attributes.vertex_texcoord(usage_index);
+    Attribute_present<GEO::vec2f>& corner_texcoord = attributes.corner_texcoord(usage_index);
+    for (GEO::index_t vertex : mesh.vertices) {
+        const std::optional<GEO::vec2f> texcoord = vertex_texcoord.try_get(vertex);
+        if (texcoord.has_value()) {
+            vertex_texcoord.set(vertex, GEO::vec2f{texcoord.value().x * scale.x, texcoord.value().y * scale.y});
+        }
+    }
+    for (GEO::index_t corner = 0; corner < mesh.facet_corners.nb(); ++corner) {
+        const std::optional<GEO::vec2f> texcoord = corner_texcoord.try_get(corner);
+        if (texcoord.has_value()) {
+            corner_texcoord.set(corner, GEO::vec2f{texcoord.value().x * scale.x, texcoord.value().y * scale.y});
+        }
+    }
+}
+
 #if 0
 auto Geometry::get_mass_properties() -> Mass_properties
 {

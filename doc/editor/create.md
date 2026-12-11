@@ -12,7 +12,7 @@ Provides the Create tool and shape generator classes for interactively creating 
 
 - **`Create_shape`** -- Abstract base for interactive shape creation. Subclasses provide ImGui controls for their parameters and generate a `Brush` when invoked.
 
-- **`Create_uv_sphere`** -- UV sphere generator with configurable latitude/longitude subdivision.
+- **`Create_uv_sphere`** -- UV sphere generator with configurable latitude/longitude subdivision and a UV Scale for texture coordinate 0 (default 1 x 1; 4 x 2 maps a texture as Material Maker's preview sphere does). MCP `create_shape` takes it as `uv_scale` and the geometry graph Sphere node as UV Scale U / V.
 
 - **`Create_cone`** -- Cone generator with configurable base/top radii, height, and subdivision.
 

@@ -9,6 +9,7 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::geometry`: `scale_mesh_texture_coordinates()` multiplies one texture coordinate set (vertex and corner values) by a `glm::vec2` (`doc/erhe/geometry.md` "Shape texture coordinates").
 - `erhe::texgen`: `Compose_node`'s sampler-source constructor takes the stored type (`rgba` or `grayscale`, read from `.r`) and `get_sampler_stored_type()` (`doc/erhe/texgen.md`).
 - `erhe::imgui`: `Texel_channels` and `Draw_texture_parameters::texel_channels`; `red` draws a one-channel texture as grey. `Erhe_ImTextureID::texel_channels` carries it (`doc/editor/texture_graph.md` "Buffer node").
 - `erhe::primitive`: `Material::occlusion_direct_strength_property` (`Material_values::occlusion_direct_strength`, `get_` / `set_occlusion_direct_strength()`): how much the occlusion texture also darkens direct light, Godot's AO light affect; `erhe::scene_renderer`'s material record carries it as `occlusion_direct_strength` (`doc/erhe/primitive.md`).

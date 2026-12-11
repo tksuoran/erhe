@@ -3105,7 +3105,7 @@ auto Mcp_server::action_create_shape(const json& args) -> std::string
         const Key_list creation_keys{"shape", "instance", "add_brush"};
         Key_list geometry_keys{};
         if      (shape == "box")                { geometry_keys = {"size", "steps", "power"}; }
-        else if (shape == "uv_sphere")          { geometry_keys = {"radius", "slice_count", "stack_count"}; }
+        else if (shape == "uv_sphere")          { geometry_keys = {"radius", "slice_count", "stack_count", "uv_scale"}; }
         else if (shape == "cone")               { geometry_keys = {"height", "bottom_radius", "top_radius", "use_top", "use_bottom", "slice_count", "stack_count"}; }
         else if (shape == "capsule")            { geometry_keys = {"length", "bottom_radius", "top_radius", "slice_count", "stack_count"}; }
         else if (shape == "torus")              { geometry_keys = {"major_radius", "minor_radius", "major_steps", "minor_steps"}; }
@@ -3179,11 +3179,21 @@ auto Mcp_server::action_create_shape(const json& args) -> std::string
         parameters.radius      = args.value("radius",      parameters.radius);
         parameters.slice_count = args.value("slice_count", parameters.slice_count);
         parameters.stack_count = args.value("stack_count", parameters.stack_count);
+        if (args.contains("uv_scale")) {
+            const json& uv_scale = args["uv_scale"];
+            if (!uv_scale.is_array() || (uv_scale.size() != 2) || !uv_scale[0].is_number() || !uv_scale[1].is_number()) {
+                json r = make_text_content("create_shape (uv_sphere): 'uv_scale' must be [u, v]");
+                r["isError"] = true;
+                return r.dump();
+            }
+            parameters.texcoord_scale = glm::vec2{uv_scale[0].get<float>(), uv_scale[1].get<float>()};
+        }
         brush = Create_uv_sphere::create_brush(brush_create_info, parameters);
         parameters_echo = {
             {"radius",      parameters.radius},
             {"slice_count", parameters.slice_count},
-            {"stack_count", parameters.stack_count}
+            {"stack_count", parameters.stack_count},
+            {"uv_scale",    {parameters.texcoord_scale.x, parameters.texcoord_scale.y}}
         };
     } else if (shape == "cone") {
         Cone_parameters parameters;

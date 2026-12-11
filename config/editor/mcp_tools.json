@@ -4423,7 +4423,7 @@
     "name": "set_surface_snap_settings"
   },
   {
-    "description": "Create a parametric shape using the erhe geometry generators, then place an instance in the scene and/or add the brush to the content library. Shape parameters: box (size [x,y,z], steps [x,y,z], power), uv_sphere (radius, slice_count, stack_count), cone (height, bottom_radius, top_radius, use_top, use_bottom, slice_count, stack_count), capsule (length, bottom_radius, top_radius, slice_count, stack_count; tapered when the radii differ, which requires length > |bottom_radius - top_radius|), torus (major_radius, minor_radius, major_steps, minor_steps), disc (outer_radius, inner_radius, slice_count, stack_count; annulus when inner_radius > 0; flat in the XY plane facing +/-Z), triangle (radius; flat XY), quad (edge; flat XY, double sided), rectangle (width, height, front_face, back_face; flat XY), regular_polyhedron (kind = tetrahedron / cube / octahedron / dodecahedron / icosahedron / cuboctahedron, radius; watertight - good CSG inputs), convex_hull (points = [[x,y,z], ...] in node-local space, >= 4 non-coplanar; watertight hull - THE way to get authored silhouettes like ship hulls; good CSG input). Flat shapes get a thin box collision shape - prefer motion_mode none for them. STRICT arguments: keys not in the placement set or the chosen shape's parameter set are REJECTED (e.g. 'radius' on a capsule - capsules take bottom_radius/top_radius), never silently ignored.",
+    "description": "Create a parametric shape using the erhe geometry generators, then place an instance in the scene and/or add the brush to the content library. Shape parameters: box (size [x,y,z], steps [x,y,z], power), uv_sphere (radius, slice_count, stack_count, uv_scale), cone (height, bottom_radius, top_radius, use_top, use_bottom, slice_count, stack_count), capsule (length, bottom_radius, top_radius, slice_count, stack_count; tapered when the radii differ, which requires length > |bottom_radius - top_radius|), torus (major_radius, minor_radius, major_steps, minor_steps), disc (outer_radius, inner_radius, slice_count, stack_count; annulus when inner_radius > 0; flat in the XY plane facing +/-Z), triangle (radius; flat XY), quad (edge; flat XY, double sided), rectangle (width, height, front_face, back_face; flat XY), regular_polyhedron (kind = tetrahedron / cube / octahedron / dodecahedron / icosahedron / cuboctahedron, radius; watertight - good CSG inputs), convex_hull (points = [[x,y,z], ...] in node-local space, >= 4 non-coplanar; watertight hull - THE way to get authored silhouettes like ship hulls; good CSG input). Flat shapes get a thin box collision shape - prefer motion_mode none for them. STRICT arguments: keys not in the placement set or the chosen shape's parameter set are REJECTED (e.g. 'radius' on a capsule - capsules take bottom_radius/top_radius), never silently ignored.",
     "inputSchema": {
       "properties": {
         "add_brush": {
@@ -4664,6 +4664,15 @@
         "use_top": {
           "description": "cone: generate top cap (default true)",
           "type": "boolean"
+        },
+        "uv_scale": {
+          "description": "uv_sphere: texture coordinate 0 scale [u, v] (default [1, 1]; Material Maker's preview sphere uses [4, 2])",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
         },
         "width": {
           "description": "rectangle: width (default 1)",

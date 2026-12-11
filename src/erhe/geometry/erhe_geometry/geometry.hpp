@@ -467,6 +467,7 @@ void compute_mesh_vertex_normal_smooth       (GEO::Mesh& mesh, Mesh_attributes& 
 auto compute_mesh_tangents                   (GEO::Mesh& mesh, const Compute_tangents_parameters& parameters) -> bool;
 void generate_mesh_facet_texture_coordinates (GEO::Mesh& mesh, GEO::index_t facet, Mesh_attributes& attributes, std::size_t usage_index = 1);
 void generate_mesh_facet_texture_coordinates (GEO::Mesh& mesh, Mesh_attributes& attributes, std::size_t usage_index = 1);
+void scale_mesh_texture_coordinates          (const GEO::Mesh& mesh, Mesh_attributes& attributes, std::size_t usage_index, glm::vec2 scale);
 
 [[nodiscard]] inline auto min_axis(const GEO::vec3f v) -> GEO::vec3f
 {
