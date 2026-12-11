@@ -82,7 +82,9 @@ Common to both the geometry and texture graph windows:
 - **Node "Copy Path".** The node context menu's "Copy Path" copies one line
   naming the right-clicked node: the window, the scene, the Graph Texture or
   Graph Mesh (its content-library path and id) or the open group asset, then
-  the node's id (the id the MCP graph tools take), name and type, e.g.
+  the node's id (the id the MCP graph tools take), name and type, and for a
+  node imported from Material Maker its source node
+  (`doc/editor/texture_graph.md` "Parity export"), e.g.
   `texture graph: scene 'Default Scene' / Graph Texture 'Textures/Graph Textures/clay' (id 3198) / node 3199 'FBM Noise' (fbm)`.
 - **Type-safe, color-coded pins.** Every pin has a *key*; pins only connect to
   pins with the same key, and each key has a fill color so legal connections are

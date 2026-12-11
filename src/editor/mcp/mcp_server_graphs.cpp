@@ -1032,6 +1032,9 @@ namespace {
     if (!node.get_link_error().empty()) {
         result["link_error"] = node.get_link_error();
     }
+    if (const Graph_node_source& source = node.get_source(); !source.node.empty()) {
+        result["source"] = {{"node", source.node}, {"type", source.type}, {"ports", source.ports}};
+    }
     if (json expressions = texture_node_expressions_json(node); !expressions.empty()) {
         result["expressions"] = std::move(expressions);
     }

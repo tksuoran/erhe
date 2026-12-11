@@ -12789,7 +12789,7 @@
     "name": "get_graph_meshes"
   },
   {
-    "description": "List the procedural texture node graph the Texture Graph window currently targets: the target asset name/id, nodes with ids, type labels, canvas positions, parameters, input pins (slot, value type, whether connected, source node id/slot) and output pins (slot, value type), plus a 'composable' flag per node, a 'bake_serial' on output and material output nodes (it grows at each render of their bakes), and all links. 'selected' is true when the window has a target. Texture graph evaluation is synchronous, so no wait is needed.",
+    "description": "List the procedural texture node graph the Texture Graph window currently targets: the target asset name/id, nodes with ids, type labels, canvas positions, parameters, input pins (slot, value type, whether connected, source node id/slot) and output pins (slot, value type), plus a 'composable' flag per node, a 'bake_serial' on output and material output nodes (it grows at each render of their bakes), a 'source' on a node imported from Material Maker (the Material Maker node path, type and the port of each output slot), and all links. 'selected' is true when the window has a target. Texture graph evaluation is synchronous, so no wait is needed.",
     "inputSchema": {
       "properties": {},
       "type": "object"

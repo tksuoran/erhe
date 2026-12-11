@@ -2066,6 +2066,39 @@ state, and library groups arrive through
   is left out. The editor log gets a summary line and the first 20
   entries.
 
+### Parity export
+
+`scripts/material_maker_parity.py` compares erhe's output with Material
+Maker's, node by node, for one `.ptex`:
+
+- The importer records on each node of the root graph the Material Maker
+  node it renders (`Graph_node_source`: the flattened node path, its type,
+  and the Material Maker output port of each output slot, -1 for none).
+  The graph JSON stores it as the node entry's `source`;
+  `get_texture_graph` reports it and the node context menu's "Copy Path"
+  appends it. A group asset records none, so equal groups stay one shared
+  asset. A USD scene file does not carry it.
+- The script imports the file into a running editor with groups flattened,
+  so every Material Maker node is a root node, and renders each recorded
+  output slot with `texture_graph_export_png` into `<out>/erhe`, with a
+  `manifest.json`.
+- Material Maker writes the same layout with
+  `material_maker --export-nodes <file.ptex> -o <dir> --size <n>` (the
+  Material Maker fork): `<node path with / as __>.<port>.png` and a
+  `manifest.json` whose `outputs` entries hold `node`, `type`, `port`,
+  `value_type`, `file`, `seed` (the seed the shader reads) and
+  `parameters` (after expressions). The script takes that directory
+  (`--mm-dir`) or runs the command (`--mm-command`).
+- Pairs match by node path and port. A pair matches when at most
+  `--max-over` (1%) of its texels differ by more than `--tolerance` (0.03);
+  the report also gives the mean and maximum difference, the mean on a
+  64 x 64 downsample, and the mean against the vertically flipped image (an
+  orientation mistake). A mismatch none of whose upstream nodes mismatch
+  is a root mismatch; the others are inherited from it.
+- `<out>/report.html` lists the roots first, each with the Material Maker
+  image, the erhe image, the difference (x4), the two seeds and the
+  parameters whose values differ.
+
 ---
 
 ## Verification Strategy

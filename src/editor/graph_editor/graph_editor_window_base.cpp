@@ -863,7 +863,9 @@ auto Graph_editor_window_base::make_node_path(const std::size_t node_id) -> std:
     if (!node) {
         return fmt::format("{} / node {} (not found)", describe_graph_location(), node_id);
     }
-    return fmt::format("{} / node {} '{}' ({})", describe_graph_location(), node_id, node->get_name(), node->get_factory_type_name());
+    const std::string path = fmt::format("{} / node {} '{}' ({})", describe_graph_location(), node_id, node->get_name(), node->get_factory_type_name());
+    const Graph_node_source& source = node->get_source();
+    return source.node.empty() ? path : fmt::format("{} from '{}' ({})", path, source.node, source.type);
 }
 
 void Graph_editor_window_base::collect_action_nodes()

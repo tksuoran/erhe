@@ -29,6 +29,24 @@ class App_context;
 // affects how the graph LOOKS is stored with the graph - the editor windows
 // sync their canvases against it. See doc/editor/graph_editor.md (C4).
 
+// A node entry's "source" object; malformed fields read as empty.
+[[nodiscard]] inline auto read_graph_node_source(const nlohmann::json& source) -> Graph_node_source
+{
+    Graph_node_source result;
+    if (const auto node = source.find("node"); (node != source.end()) && node->is_string()) {
+        result.node = node->get<std::string>();
+    }
+    if (const auto type = source.find("type"); (type != source.end()) && type->is_string()) {
+        result.type = type->get<std::string>();
+    }
+    if (const auto ports = source.find("ports"); (ports != source.end()) && ports->is_array()) {
+        for (const nlohmann::json& port : *ports) {
+            result.ports.push_back(port.is_number_integer() ? port.get<int>() : -1);
+        }
+    }
+    return result;
+}
+
 // Serialize the node graph to JSON. NodeT is deduced from the node vector.
 // graph is non-const because erhe::graph::Graph::get_links() is non-const.
 template <typename NodeT>
@@ -63,6 +81,10 @@ template <typename NodeT>
         }
         if (node->get_output_pin_edge() != Node_edge::right) {
             node_json["output_edge"] = node->get_output_pin_edge();
+        }
+        const Graph_node_source& source = node->get_source();
+        if (!source.node.empty()) {
+            node_json["source"] = {{"node", source.node}, {"type", source.type}, {"ports", source.ports}};
         }
         // Canvas position (model-side; every editor window syncs to it).
         if (node->has_canvas_position()) {
@@ -160,6 +182,9 @@ auto read_graph_asset_json(
         node->set_pin_label_width(node_json.value("pin_label_width", Graph_editor_node::default_pin_label_width));
         node->set_input_pin_edge (node_json.value("input_edge",  Node_edge::left));
         node->set_output_pin_edge(node_json.value("output_edge", Node_edge::right));
+        if (const auto source = node_json.find("source"); (source != node_json.end()) && source->is_object()) {
+            node->set_source(read_graph_node_source(*source));
+        }
         if (node_json.contains("x") && node_json.contains("y") && node_json["x"].is_number() && node_json["y"].is_number()) {
             node->set_canvas_position(node_json["x"].template get<float>(), node_json["y"].template get<float>());
         }

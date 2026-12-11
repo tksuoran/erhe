@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace ax::NodeEditor { class EditorContext; }
 
@@ -29,6 +30,15 @@ class App_context;
 //   commit_parameter_operation - build + push the concrete parameter undo op
 //   after_node_content         - optional extra content after imgui() (the
 //                                texture graph draws its preview thumbnail here)
+// The node of a foreign graph a node was imported from (doc/editor/texture_graph.md "Parity export").
+class Graph_node_source
+{
+public:
+    std::string      node;  // the foreign node's flattened path; empty: not imported
+    std::string      type;  // the foreign node's type
+    std::vector<int> ports; // the foreign output port of each output slot, -1 for none
+};
+
 class Graph_editor_node : public erhe::graph::Node
 {
 public:
@@ -116,6 +126,8 @@ public:
     [[nodiscard]] auto get_factory_type_name() const -> const std::string&;
     void set_factory_type_name(const std::string& type_name);
     virtual void write_parameters(nlohmann::json& out) const;
+    [[nodiscard]] auto get_source() const -> const Graph_node_source& { return m_source; }
+    void set_source(const Graph_node_source& source) { m_source = source; }
     virtual void read_parameters (const nlohmann::json& in);
 
     // Parameter undo support. The committed state is the write_parameters() JSON
@@ -184,6 +196,7 @@ protected:
 
     std::string m_type_name;
     std::string m_committed_parameters;
+    Graph_node_source m_source;
     float       m_content_scale{1.0f};
     float       m_ui_width {0.0f}; // canvas units; <= 0 = automatic
     float       m_ui_height{0.0f}; // canvas units; <= 0 = automatic

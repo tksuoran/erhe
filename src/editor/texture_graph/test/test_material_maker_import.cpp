@@ -209,6 +209,10 @@ TEST(Material_maker_import, material_output)
     EXPECT_EQ(graph.at("nodes").at(static_cast<std::size_t>(transform)).at("x"), material_maker_position_scale * 200.0);
     EXPECT_TRUE(graph.at("nodes").at(static_cast<std::size_t>(transform)).at("type").get<std::string>().starts_with("mm_expr_"));
     EXPECT_EQ(source_of(graph, material, 4), find_node(graph, "fbm", 0, 100));         // roughness
+    const nlohmann::json& fbm_source = graph.at("nodes").at(static_cast<std::size_t>(find_node(graph, "fbm", 0, 100))).at("source"); // parity export
+    EXPECT_EQ(fbm_source.at("node"), "fbm3");
+    EXPECT_EQ(fbm_source.at("ports").at(0), 0);
+    EXPECT_FALSE(graph.at("nodes").at(static_cast<std::size_t>(material)).contains("source"));
     EXPECT_EQ(source_of(graph, material, 6), find_node(graph, "normal_map", 200, 200)); // normal
     EXPECT_TRUE(has_note(result.report, "Material", "sss"));
     EXPECT_FALSE(has_note(result.report, "Material", "albedo_color"));

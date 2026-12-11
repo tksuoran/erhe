@@ -901,6 +901,7 @@ public:
     double                  y{0.0};
     std::vector<Value_type> inputs{};
     std::vector<Value_type> outputs{};
+    nlohmann::json          source{}; // the Material Maker node and ports it renders (Graph_node_source); null for none
 };
 
 class Pending_link
@@ -4118,15 +4119,50 @@ private:
         emit(index, 0, link.sink_node, link.sink_slot);
     }
 
+    // Each erhe node's Material Maker node and the port each output slot carries, for the parity export.
+    void record_sources()
+    {
+        constexpr int max_port = 32;
+        for (const Mm_node& node : m_mm_nodes) {
+            if ((node.kind == Mm_node_kind::left_out) || (node.kind == Mm_node_kind::dropped) || (node.kind == Mm_node_kind::material) || node.bypassed) {
+                continue;
+            }
+            for (int port = 0; port < max_port; ++port) {
+                const Port_end end = output_end(node, port);
+                if ((end.status != Port_status::ok) || (end.node >= m_out_nodes.size())) {
+                    continue;
+                }
+                Out_node& out = m_out_nodes[end.node];
+                if (out.source.is_null()) {
+                    out.source = {{"node", node.name}, {"type", node.mm_type}, {"ports", nlohmann::json::array()}};
+                } else if (out.source["node"] != node.name) {
+                    continue; // a node two Material Maker nodes map onto keeps the first
+                }
+                nlohmann::json& ports = out.source["ports"];
+                while (ports.size() <= end.slot) {
+                    ports.push_back(-1);
+                }
+                ports[end.slot] = port;
+            }
+        }
+    }
+
     [[nodiscard]] auto write_nodes_and_links() -> nlohmann::json
     {
         nlohmann::json links = nlohmann::json::array();
         for (const Pending_link& link : m_pending) {
             write_link(link, links);
         }
+        if (m_group == nullptr) {
+            record_sources(); // a group asset stays free of them, so equal groups stay one shared asset
+        }
         nlohmann::json nodes = nlohmann::json::array();
         for (const Out_node& node : m_out_nodes) {
-            nodes.push_back({{"type", node.type}, {"parameters", node.parameters}, {"x", node.x}, {"y", node.y}});
+            nlohmann::json entry{{"type", node.type}, {"parameters", node.parameters}, {"x", node.x}, {"y", node.y}};
+            if (!node.source.is_null()) {
+                entry["source"] = node.source;
+            }
+            nodes.push_back(std::move(entry));
         }
         return nlohmann::json{{"version", 1}, {"nodes", std::move(nodes)}, {"links", std::move(links)}};
     }
