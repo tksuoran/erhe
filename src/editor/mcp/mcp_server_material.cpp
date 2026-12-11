@@ -509,6 +509,11 @@ void apply_slot_edit(const Slot_edit& edit, erhe::primitive::Material_texture_sa
         case Field_status::Invalid:    return field_err;
         case Field_status::NotPresent: break;
     }
+    switch (try_read_float(args, "occlusion_direct_strength", f, field_err)) {
+        case Field_status::Ok:         after_values.occlusion_direct_strength = clamp01(f); applied["occlusion_direct_strength"] = after_values.occlusion_direct_strength; break;
+        case Field_status::Invalid:    return field_err;
+        case Field_status::NotPresent: break;
+    }
     {
         const auto bxdf_it = args.find("bxdf_model");
         if (bxdf_it != args.end()) {

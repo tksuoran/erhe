@@ -83,6 +83,8 @@ Material_interface::Material_interface(erhe::graphics::Device& graphics_device, 
         .ior                        = add_f1("ior"                       )->get_offset_in_parent(),
         .transmission               = add_f1("transmission"              )->get_offset_in_parent(),
         .bxdf_model                 = material_struct.add_uint ("bxdf_model"                )->get_offset_in_parent(),
+        // In the padding before the vec4-aligned normal texture decode.
+        .occlusion_direct_strength  = add_f1("occlusion_direct_strength" )->get_offset_in_parent(),
 
         // The normal texture decode: `texel * scale + bias`, both vec4 and
         // vec4-aligned, so the struct size stays a multiple of 16 bytes.
@@ -187,6 +189,7 @@ auto gather_material_record_inputs(
     inputs.normal_texture_scale       = data.normal_texture_scale;
     inputs.alpha_cutoff               = data.alpha_cutoff;
     inputs.occlusion_texture_strength = data.occlusion_texture_strength;
+    inputs.occlusion_direct_strength  = data.occlusion_direct_strength;
     inputs.ior                        = data.ior;
     inputs.transmission               = data.transmission;
     inputs.bxdf_model                 = static_cast<uint32_t>(data.bxdf_model);
@@ -276,6 +279,7 @@ auto get_default_material_record_inputs() -> Material_record_inputs
     inputs.normal_texture_scale        = defaults.normal_texture_scale;
     inputs.alpha_cutoff                = defaults.alpha_cutoff;
     inputs.occlusion_texture_strength  = defaults.occlusion_texture_strength;
+    inputs.occlusion_direct_strength   = defaults.occlusion_direct_strength;
     inputs.ior                         = defaults.ior;
     inputs.transmission                = defaults.transmission;
     inputs.bxdf_model                  = static_cast<uint32_t>(defaults.bxdf_model);
@@ -410,6 +414,7 @@ void Material_buffer::write_record(
     write_floats(offsets.ior,                        &inputs.ior,                        1);
     write_floats(offsets.transmission,               &inputs.transmission,               1);
     write(gpu_data, write_offset + offsets.bxdf_model,                        as_span(inputs.bxdf_model));
+    write_floats(offsets.occlusion_direct_strength, &inputs.occlusion_direct_strength, 1);
     write_floats(offsets.normal_texture_decode_scale, &inputs.normal_texture_decode_scale.x, 4);
     write_floats(offsets.normal_texture_decode_bias,  &inputs.normal_texture_decode_bias.x,  4);
     write(gpu_data, write_offset + offsets.texture_channels,                  as_span(inputs.texture_channels));

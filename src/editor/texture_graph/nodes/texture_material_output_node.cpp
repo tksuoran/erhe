@@ -443,11 +443,11 @@ void Texture_material_output_node::render_separate_channel(
         material->set_slot_texture(*sampler_slot, slot.target);
         material->set_slot_sampler(*sampler_slot, baked_sampler_state());
         if (channel == Separate_channel::albedo) {
-            material->set_base_color(glm::vec3{1.0f, 1.0f, 1.0f});
+            material->set_base_color(glm::vec3{m_albedo_color[0], m_albedo_color[1], m_albedo_color[2]});
         } else if (channel == Separate_channel::normal) {
-            material->set_normal_texture_scale(1.0f);
+            material->set_normal_texture_scale(m_normal_scale);
         } else if (channel == Separate_channel::emissive) {
-            material->set_emissive(glm::vec3{1.0f, 1.0f, 1.0f});
+            material->set_emissive(glm::vec3{m_emission_energy, m_emission_energy, m_emission_energy});
         }
     }
 
@@ -514,12 +514,11 @@ void Texture_material_output_node::render_orm(
 
     if (m_assign_to_material && material && m_orm_target) {
         const erhe::primitive::Material_texture_samplers& samplers = material->get_data().texture_samplers;
-        // Packed texture drives roughness (.g) and metallic (.b); the scalar
-        // multipliers pass the baked values through unchanged.
+        // Packed texture drives roughness (.g) and metallic (.b), scaled by the node's factors.
         material->set_metallic_roughness_texture(m_orm_target);
         material->set_slot_sampler(samplers.metallic_roughness, baked_sampler_state());
-        material->set_metallic(1.0f);
-        material->set_roughness(glm::vec2{1.0f, 1.0f});
+        material->set_metallic(m_metallic);
+        material->set_roughness(glm::vec2{m_roughness, m_roughness});
 
         // erhe samples occlusion from a separate slot (.r); assign the same
         // packed texture there only when occlusion is actually connected, else
@@ -528,6 +527,7 @@ void Texture_material_output_node::render_orm(
             material->set_occlusion_texture(m_orm_target);
             material->set_slot_sampler(samplers.occlusion, baked_sampler_state());
             material->set_occlusion_texture_strength(1.0f);
+            material->set_occlusion_direct_strength(m_occlusion_direct);
         } else {
             material->set_occlusion_texture({});
             material->set_slot_sampler(samplers.occlusion, {});
@@ -780,6 +780,23 @@ void Texture_material_output_node::imgui()
     if (ImGui::Checkbox("##assign_to_material", &m_assign_to_material)) {
         mark_dirty();
     }
+
+    graph_parameter_row("Albedo color");
+    if (imgui_color_edit("##albedo_color", m_albedo_color.data(), content_scale())) {
+        mark_dirty();
+    }
+    const auto factor_row = [this](const char* label, const char* id, float& value, const float max_value) {
+        graph_parameter_row(label);
+        if (ImGui::DragFloat(id, &value, 0.01f, 0.0f, max_value)) {
+            value = std::clamp(value, 0.0f, max_value);
+            mark_dirty();
+        }
+    };
+    factor_row("Metallic",           "##metallic",         m_metallic,         1.0f);
+    factor_row("Roughness",          "##roughness",        m_roughness,        1.0f);
+    factor_row("Emission energy",    "##emission_energy",  m_emission_energy,  100.0f);
+    factor_row("Normal scale",       "##normal_scale",     m_normal_scale,     10.0f);
+    factor_row("Occlusion on light", "##occlusion_direct", m_occlusion_direct, 1.0f);
 }
 
 void Texture_material_output_node::write_parameters(nlohmann::json& out) const
@@ -787,6 +804,12 @@ void Texture_material_output_node::write_parameters(nlohmann::json& out) const
     out["name"]   = m_base_name;
     out["size"]   = render_target_size();
     out["assign"] = m_assign_to_material;
+    out["albedo_color"]     = nlohmann::json::array({m_albedo_color[0], m_albedo_color[1], m_albedo_color[2], m_albedo_color[3]});
+    out["metallic"]         = m_metallic;
+    out["roughness"]        = m_roughness;
+    out["emission_energy"]  = m_emission_energy;
+    out["normal_scale"]     = m_normal_scale;
+    out["occlusion_direct"] = m_occlusion_direct;
     // Empty means the scene hosting the graph, so a loaded copy binds in the scene it is loaded into.
     const std::shared_ptr<Scene_root> scene_root = m_scene_root.lock();
     const bool other_scene = scene_root && (scene_root != get_hosting_scene_root(get_owning_graph_texture().get()));
@@ -812,6 +835,18 @@ void Texture_material_output_node::read_parameters(const nlohmann::json& in)
         }
     }
     m_assign_to_material = in.value("assign", m_assign_to_material);
+    if (const auto color = in.find("albedo_color"); (color != in.end()) && color->is_array() && (color->size() >= 3)) {
+        for (std::size_t i = 0; i < std::min<std::size_t>(color->size(), 4); ++i) {
+            if ((*color)[i].is_number()) {
+                m_albedo_color[i] = (*color)[i].get<float>();
+            }
+        }
+    }
+    m_metallic         = std::clamp(in.value("metallic",         m_metallic),         0.0f, 1.0f);
+    m_roughness        = std::clamp(in.value("roughness",        m_roughness),        0.0f, 1.0f);
+    m_emission_energy  = std::max  (in.value("emission_energy",  m_emission_energy),  0.0f);
+    m_normal_scale     = std::max  (in.value("normal_scale",     m_normal_scale),     0.0f);
+    m_occlusion_direct = std::clamp(in.value("occlusion_direct", m_occlusion_direct), 0.0f, 1.0f);
 
     if (in.contains("scene")) {
         const std::string scene_name = in.value("scene", "");

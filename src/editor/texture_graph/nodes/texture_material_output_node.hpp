@@ -184,6 +184,13 @@ private:
     std::string                                                         m_base_name{"Material"};
     int                                                                 m_size_index{2}; // 0:256 1:512 2:1024 3:2048
     bool                                                                m_assign_to_material{true};
+    // The material's scalars for the baked channels (doc/editor/texture_graph.md "Material output").
+    std::array<float, 4>                                                m_albedo_color{1.0f, 1.0f, 1.0f, 1.0f}; // alpha unused
+    float                                                               m_metallic         {1.0f};
+    float                                                               m_roughness        {1.0f};
+    float                                                               m_emission_energy  {1.0f};
+    float                                                               m_normal_scale     {1.0f};
+    float                                                               m_occlusion_direct {0.0f};
 };
 
 } // namespace editor

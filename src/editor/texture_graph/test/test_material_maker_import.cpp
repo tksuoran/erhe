@@ -211,9 +211,15 @@ TEST(Material_maker_import, material_output)
     EXPECT_EQ(source_of(graph, material, 4), find_node(graph, "fbm", 0, 100));         // roughness
     EXPECT_EQ(source_of(graph, material, 6), find_node(graph, "normal_map", 200, 200)); // normal
     EXPECT_TRUE(has_note(result.report, "Material", "sss"));
-    EXPECT_TRUE(has_note(result.report, "Material", "albedo_color"));
-    EXPECT_TRUE(has_note(result.report, "Material", "metallic"));
-    EXPECT_FALSE(has_note(result.report, "Material", "roughness 1"));
+    EXPECT_FALSE(has_note(result.report, "Material", "albedo_color"));
+    EXPECT_EQ(parameters.at("albedo_color"), nlohmann::json::array({1.0, 1.0, 0.5, 1.0}));
+    EXPECT_EQ(parameters.at("metallic"), 0.25);
+    EXPECT_EQ(parameters.at("roughness"), 1.0);
+    EXPECT_EQ(parameters.at("emission_energy"), 1.0);
+    EXPECT_EQ(parameters.at("normal_scale"), 1.0);
+    EXPECT_EQ(parameters.at("occlusion_direct"), 1.0);
+    EXPECT_TRUE(has_note(result.report, "Material", "metallic 0.25 with no metallic input")); // Material Maker renders 0.25 * 0.25
+    EXPECT_FALSE(has_note(result.report, "Material", "roughness"));
 
     const Material_maker_import_result left_out = import_fixture("left_out.ptex");
     const int unlit = find_node(left_out.texture_graph, "material_output", 400, 300);

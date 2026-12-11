@@ -5969,6 +5969,10 @@
           "description": "Occlusion map strength",
           "type": "number"
         },
+        "occlusion_direct_strength": {
+          "description": "How much the occlusion map also darkens direct light, in [0, 1] (0: ambient only)",
+          "type": "number"
+        },
         "opacity": {
           "description": "Opacity in [0, 1]",
           "type": "number"
@@ -6490,6 +6494,10 @@
         },
         "occlusion_texture_strength": {
           "description": "Occlusion map strength",
+          "type": "number"
+        },
+        "occlusion_direct_strength": {
+          "description": "How much the occlusion map also darkens direct light, in [0, 1] (0: ambient only)",
           "type": "number"
         },
         "opacity": {

@@ -842,6 +842,17 @@ graph that binds an `output` node's texture to a material's normal slot
 puts `normal_map_convert` ("From/To OpenGL", the same conversion) before
 the output.
 
+The node's factors are the material scalars of its baked channels, as
+Material Maker's `material.mmg` applies them: `albedo_color` (rgb) is the
+base color factor of the albedo bake, `metallic` and `roughness` scale the
+ORM bake's metallic and roughness, `emission_energy` is the emissive
+factor, `normal_scale` the normal texture scale, and `occlusion_direct`
+the material's `occlusion_direct_strength`, the share of the occlusion that
+also darkens direct light (Material Maker's `ao`, Godot's AO light affect).
+The defaults (white, 1, 1, 1, 1, 0) pass the bakes through unchanged. An
+unconnected metallic pin bakes 0, where Material Maker reads `$metallic`
+and renders `metallic * metallic`; the import notes that case.
+
 ### Color encoding
 
 Graph values are what Material Maker computes and shows: a color is

@@ -69,6 +69,7 @@ public:
     // Bxdf_model as uint, for shaders that select the BxDF at runtime (the
     // ray tracer); the raster path keeps its compile-time variant axis.
     std::size_t bxdf_model;                        // uint
+    std::size_t occlusion_direct_strength;         // float
 
     // The normal texture decode (`texel * scale + bias`). Two vec4s, both
     // vec4-aligned, keeping the struct size a multiple of 16 bytes.
@@ -160,6 +161,7 @@ public:
     float     ior                       {0.0f};
     float     transmission              {0.0f};
     uint32_t  bxdf_model                {0};
+    float     occlusion_direct_strength {0.0f};
     glm::vec4 normal_texture_decode_scale{0.0f, 0.0f, 0.0f, 0.0f};
     glm::vec4 normal_texture_decode_bias {0.0f, 0.0f, 0.0f, 0.0f};
     glm::uvec4 texture_channels          {0u, 0u, 0u, 0u};

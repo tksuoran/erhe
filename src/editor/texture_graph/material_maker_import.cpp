@@ -163,20 +163,23 @@ constexpr Material_input c_material_inputs[] = {
     {"sss",      -1}
 };
 
-// material.mmg factors the material_output node has no counterpart for, with Material Maker's defaults (depth and sss have no channel).
+// material.mmg factors onto the material_output parameters of the same meaning (ao is Godot's AO light affect).
 class Material_factor
 {
 public:
     const char* name;
-    double      default_value;
+    const char* erhe_key;
+    double      min_value;
+    double      max_value;
 };
 constexpr Material_factor c_material_factors[] = {
-    {"metallic",        1.0},
-    {"roughness",       1.0},
-    {"emission_energy", 1.0},
-    {"normal",          1.0},
-    {"ao",              1.0}
+    {"metallic",        "metallic",         0.0, 1.0},
+    {"roughness",       "roughness",        0.0, 1.0},
+    {"emission_energy", "emission_energy",  0.0, 1.0e6},
+    {"normal",          "normal_scale",     0.0, 1.0e6},
+    {"ao",              "occlusion_direct", 0.0, 1.0}
 };
+constexpr int c_material_metallic_port = 1;
 
 constexpr const char* c_silently_dropped_types[] = { "comment", "comment_line", "debug", "export", "autoexport", "remote" };
 constexpr const char* c_engine_types[] = {
@@ -2585,18 +2588,33 @@ private:
         }
         if (parameters.contains("albedo_color")) {
             const std::optional<nlohmann::json> color = color_json(parameters["albedo_color"]);
-            if (!color.has_value() || (color.value() != nlohmann::json::array({1.0, 1.0, 1.0, 1.0}))) {
-                notes.add(fmt::format("albedo_color {} is not imported; erhe's material_output has no color factor", format_value(parameters["albedo_color"])));
+            if (color.has_value()) {
+                out.parameters["albedo_color"] = color.value();
+                if (color.value()[3].get<double>() != 1.0) {
+                    notes.add("the alpha of albedo_color is not imported; erhe's material_output has no opacity");
+                }
+            } else {
+                notes.add(fmt::format("albedo_color {} is not a color; erhe's default is kept", format_value(parameters["albedo_color"])));
             }
         }
         for (const Material_factor& factor : c_material_factors) {
-            if (!parameters.contains(factor.name)) {
+            // An absent factor takes material.mmg's default 1, which differs from erhe's default for ao.
+            const nlohmann::json& stored = parameters.contains(factor.name) ? parameters[factor.name] : nlohmann::json(1.0);
+            const std::optional<double> value = as_number(stored);
+            if (!value.has_value()) {
+                notes.add(fmt::format("{} {} is not a number; erhe's default is kept", factor.name, format_value(stored)));
                 continue;
             }
-            const std::optional<double> value = as_number(parameters[factor.name]);
-            if (!value.has_value() || (value.value() != factor.default_value)) {
-                notes.add(fmt::format("{} {} is not imported; erhe's material_output has no such factor", factor.name, format_value(parameters[factor.name])));
-            }
+            out.parameters[factor.erhe_key] = std::clamp(value.value(), factor.min_value, factor.max_value);
+        }
+        // An unconnected metallic input reads $metallic, so Material Maker renders metallic * metallic there.
+        const std::optional<double> metallic = parameters.contains("metallic") ? as_number(parameters["metallic"]) : std::optional<double>{1.0};
+        const bool metallic_connected = std::any_of(
+            m_flat.connections.begin(), m_flat.connections.end(),
+            [&name](const Material_maker_connection& connection) { return (connection.to == name) && (connection.to_port == c_material_metallic_port); }
+        );
+        if (!metallic_connected && metallic.has_value() && (metallic.value() != 0.0)) {
+            notes.add(fmt::format("metallic {} with no metallic input is not imported; erhe's material_output reads an unconnected metallic as 0", metallic.value()));
         }
         if (parameters.contains("flags_transparent") && (parameters["flags_transparent"] == true)) {
             notes.add("flags_transparent is not imported; erhe's material_output has no opacity");

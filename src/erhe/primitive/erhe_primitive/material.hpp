@@ -118,6 +118,8 @@ public:
     // authored handedness.
     Normalmap_encoding        normalmap_encoding                {Normalmap_encoding::right_handed_three_channel};
     float                     occlusion_texture_strength        {1.0f};
+    // How much of the occlusion also darkens direct light (0: ambient only, as glTF; Godot's AO light affect).
+    float                     occlusion_direct_strength         {0.0f};
     // Which channel of the bound texture each scalar input reads. The
     // defaults are glTF's fixed packing; a USD file names the channel in
     // the UsdPreviewSurface connection. metallic and roughness read the
@@ -274,6 +276,7 @@ public:
     static const erhe::property::Property<glm::vec4>              normal_texture_decode_bias_property;
     static const erhe::property::Property<Normalmap_encoding>     normalmap_encoding_property;
     static const erhe::property::Property<float>                  occlusion_texture_strength_property;
+    static const erhe::property::Property<float>                  occlusion_direct_strength_property;
     static const erhe::property::Property<Texture_channel>        metallic_channel_property;
     static const erhe::property::Property<Texture_channel>        roughness_channel_property;
     static const erhe::property::Property<Texture_channel>        occlusion_channel_property;
@@ -408,6 +411,7 @@ public:
     [[nodiscard]] auto get_normal_texture_decode_bias        () const -> glm::vec4              { return get_value(normal_texture_decode_bias_property); }
     [[nodiscard]] auto get_normalmap_encoding                () const -> Normalmap_encoding     { return get_value(normalmap_encoding_property); }
     [[nodiscard]] auto get_occlusion_texture_strength        () const -> float                  { return get_value(occlusion_texture_strength_property); }
+    [[nodiscard]] auto get_occlusion_direct_strength         () const -> float                  { return get_value(occlusion_direct_strength_property); }
     [[nodiscard]] auto get_metallic_channel                  () const -> Texture_channel        { return get_value(metallic_channel_property); }
     [[nodiscard]] auto get_roughness_channel                 () const -> Texture_channel        { return get_value(roughness_channel_property); }
     [[nodiscard]] auto get_occlusion_channel                 () const -> Texture_channel        { return get_value(occlusion_channel_property); }
@@ -456,6 +460,7 @@ public:
     void set_normal_texture_decode_bias        (const glm::vec4& value)      { set_value(normal_texture_decode_bias_property, value); }
     void set_normalmap_encoding                (Normalmap_encoding value)    { set_value(normalmap_encoding_property, value); }
     void set_occlusion_texture_strength        (float value)                 { set_value(occlusion_texture_strength_property, value); }
+    void set_occlusion_direct_strength         (float value)                 { set_value(occlusion_direct_strength_property, value); }
     void set_bxdf_model                        (Bxdf_model value)            { set_value(bxdf_model_property, value); }
     void set_blending_mode                     (Material_blending_mode value){ set_value(blending_mode_property, value); }
     void set_double_sided                      (bool value)                  { set_value(double_sided_property, value); }

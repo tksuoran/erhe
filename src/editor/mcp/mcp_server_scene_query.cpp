@@ -3107,6 +3107,7 @@ auto Mcp_server::query_material_details(const json& args) -> std::string
                 {"roughness_channel",          texture_channel_name(d.roughness_channel)},
                 {"occlusion_channel",          texture_channel_name(d.occlusion_channel)},
                 {"occlusion_texture_strength", d.occlusion_texture_strength},
+                {"occlusion_direct_strength",  d.occlusion_direct_strength},
                 {"bxdf_model",
                     (d.bxdf_model == erhe::primitive::Bxdf_model::unlit)                    ? "unlit" :
                     (d.bxdf_model == erhe::primitive::Bxdf_model::anisotropic_brdf)         ? "anisotropic_brdf" :

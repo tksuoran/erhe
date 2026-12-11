@@ -1162,6 +1162,10 @@ void main()
         ERHE_SAMPLE_MATERIAL_TEXTURE(material.occlusion_texture, ERHE_SELECT_TEXCOORD(ERHE_OCCLUSION_TEXGEN_MODE), vec4(material.occlusion_rotation_scale), vec2(material.occlusion_offset)),
         material.texture_channels.z
     ));
+    // glTF occlusionTexture.strength: 1 + strength * (texel - 1).
+    occlusion = mat_float(1.0) + mat_float(material.occlusion_texture_strength) * (occlusion - mat_float(1.0));
+    // The share of the occlusion that also darkens direct light (Godot's AO light affect).
+    const mat_float direct_occlusion = mix(mat_float(1.0), occlusion, mat_float(material.occlusion_direct_strength));
 #  else
     const mat_float occlusion = mat_float(1.0);
 #  endif
@@ -1382,6 +1386,13 @@ void main()
 
         if (!lightmap_valid) {
 
+        // Direct light gathers apart from the ambient term when the occlusion texture also darkens it.
+#  if defined(ERHE_USE_OCCLUSION_TEXTURE)
+        acc_vec3 direct_light = acc_vec3(0.0);
+#    define ERHE_DIRECT_LIGHT direct_light
+#  else
+#    define ERHE_DIRECT_LIGHT color
+#  endif
         // One light's contribution per light category, shared by the loop
         // path and the clustered path (doc/plans/clustered_lights.md C5) so
         // both evaluate the same expressions in the same order.
@@ -1427,7 +1438,7 @@ void main()
             if (ERHE_LIGHT_REACHES(N_dot_L)) { \
                 ERHE_TRANSMISSION_TYPE light_visibility = ERHE_TRANSMISSION_TYPE(ERHE_LIGHT_VISIBILITY(light_index, shadow_record)); \
                 acc_vec3  intensity        = acc_vec3(ERHE_ACCUMULATE_TERM(light.radiance_and_range.rgb)) * ERHE_TRANSMISSION_TO_ACC(light_visibility); \
-                color += intensity * acc_vec3(BXDF_CALL(L, point_to_light, 0.0)); \
+                ERHE_DIRECT_LIGHT += intensity * acc_vec3(BXDF_CALL(L, point_to_light, 0.0)); \
             } \
         }
 #  define ERHE_SHADE_DIRECTIONAL_NOT_SHADOWMAPPED(LIGHT_INDEX) { \
@@ -1438,7 +1449,7 @@ void main()
             float N_dot_L        = dot(N, L); \
             if (ERHE_LIGHT_REACHES(N_dot_L)) { \
                 acc_vec3 intensity = acc_vec3(ERHE_ACCUMULATE_TERM(light.radiance_and_range.rgb)); \
-                color += intensity * acc_vec3(BXDF_CALL(L, point_to_light, 0.0)); \
+                ERHE_DIRECT_LIGHT += intensity * acc_vec3(BXDF_CALL(L, point_to_light, 0.0)); \
             } \
         }
 #  define ERHE_SHADE_SPOT_SHADOWMAPPED(LIGHT_INDEX, SHADOW_RECORD) { \
@@ -1453,7 +1464,7 @@ void main()
                 att_float spot_attenuation = get_spot_attenuation(-point_to_light, light.direction_and_outer_spot_cos.xyz, light.direction_and_outer_spot_cos.w, light.position_and_inner_spot_cos.w); \
                 ERHE_TRANSMISSION_TYPE light_visibility = ERHE_TRANSMISSION_TYPE(ERHE_LIGHT_VISIBILITY(light_index, shadow_record)); \
                 acc_vec3  intensity        = acc_vec3(float(range_attenuation * spot_attenuation) * ERHE_ACCUMULATE_TERM(light.radiance_and_range.rgb)) * ERHE_TRANSMISSION_TO_ACC(light_visibility); \
-                color += intensity * acc_vec3(BXDF_CALL(L, point_to_light, 1.0)); \
+                ERHE_DIRECT_LIGHT += intensity * acc_vec3(BXDF_CALL(L, point_to_light, 1.0)); \
             } \
         }
 #  define ERHE_SHADE_SPOT_NOT_SHADOWMAPPED(LIGHT_INDEX) { \
@@ -1466,7 +1477,7 @@ void main()
             if (ERHE_LIGHT_REACHES(N_dot_L) && (range_attenuation > att_float(0.0))) { \
                 att_float spot_attenuation = get_spot_attenuation(-point_to_light, light.direction_and_outer_spot_cos.xyz, light.direction_and_outer_spot_cos.w, light.position_and_inner_spot_cos.w); \
                 acc_vec3  intensity        = acc_vec3(float(range_attenuation * spot_attenuation) * ERHE_ACCUMULATE_TERM(light.radiance_and_range.rgb)); \
-                color += intensity * acc_vec3(BXDF_CALL(L, point_to_light, 1.0)); \
+                ERHE_DIRECT_LIGHT += intensity * acc_vec3(BXDF_CALL(L, point_to_light, 1.0)); \
             } \
         }
         // Point shadow-mapped: sample the omnidirectional shadow cube by the
@@ -1482,7 +1493,7 @@ void main()
             if (ERHE_LIGHT_REACHES(N_dot_L) && (range_attenuation > att_float(0.0))) { \
                 ERHE_TRANSMISSION_TYPE light_visibility = ERHE_TRANSMISSION_TYPE(ERHE_POINT_LIGHT_VISIBILITY(shadow_record, light)); \
                 acc_vec3  intensity        = acc_vec3(float(range_attenuation) * ERHE_ACCUMULATE_TERM(light.radiance_and_range.rgb)) * ERHE_TRANSMISSION_TO_ACC(light_visibility); \
-                color += intensity * acc_vec3(BXDF_CALL(L, point_to_light, 1.0)); \
+                ERHE_DIRECT_LIGHT += intensity * acc_vec3(BXDF_CALL(L, point_to_light, 1.0)); \
             } \
         }
 #  define ERHE_SHADE_POINT_NOT_SHADOWMAPPED(LIGHT_INDEX) { \
@@ -1494,7 +1505,7 @@ void main()
             att_float range_attenuation = get_range_attenuation(light.radiance_and_range.w, length(point_to_light)); \
             if (ERHE_LIGHT_REACHES(N_dot_L) && (range_attenuation > att_float(0.0))) { \
                 acc_vec3  intensity        = acc_vec3(float(range_attenuation) * ERHE_ACCUMULATE_TERM(light.radiance_and_range.rgb)); \
-                color += intensity * acc_vec3(BXDF_CALL(L, point_to_light, 1.0)); \
+                ERHE_DIRECT_LIGHT += intensity * acc_vec3(BXDF_CALL(L, point_to_light, 1.0)); \
             } \
         }
 
@@ -1579,6 +1590,10 @@ void main()
 #  undef ERHE_POINT_LIGHT_VISIBILITY
 #  undef ERHE_SHADOW_RECORD_COUNT
 #  undef ERHE_LIGHT_REACHES
+#  if defined(ERHE_USE_OCCLUSION_TEXTURE)
+        color += direct_light * acc_float(direct_occlusion);
+#  endif
+#  undef ERHE_DIRECT_LIGHT
 
         } // !lightmap_valid - analytic lights gated off for lightmapped draws
 #  undef BXDF_CALL
