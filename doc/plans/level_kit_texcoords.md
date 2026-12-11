@@ -802,6 +802,19 @@ Move pattern (from P3; a P4 - P15 brief cites it):
 - MP5 Gate: the file's suites plus `Kit_shape_library*` and
   `Kit_blocks.*`; counts and pins unchanged unless the catalogue names a
   change.
+- MP6 A file-local ring solid becomes a thin wrapper that fills a
+  `Kit_loft` and adds no facet itself: its fans or polygons are
+  `first_end` / `last_end` (a flat fan stays a `fan`, never a `polygon`),
+  its per-band slot list is `band_slots` and the ends' `end_slots`, a patch
+  or per-cell slot is `cell_slots`, its diagonal rule is `cell` (the
+  windings decide `diagonal_a` (a, b, c) or `diagonal_b` (a, b, d)), a
+  per-cell or per-side rule is `cells` or `mirrored` with `mirror_run` the
+  points of a side, per-ring w1 is `ring_w1`, hard ring loops are
+  `hard_rings`, a ring set built from interleaved vertices is reordered
+  ring after ring. The seam is `get_kit_loft_seam_point(points, n)`; a
+  loft whose point count follows `detail` states `around_length` from its
+  dimensions (N2). Rings of a circle or a plan are `add_lathe()`; a
+  per-cell fan end slot fits no option and stays hand-built (H6).
 
 - P4 (`sonnet`, done) L1, L2, L4 in `kit_shapes_extra_09_16.cpp`,
   `kit_shapes_extra_17_24.cpp`; `add_tube()` and `add_cut_prism()` are lofts
@@ -831,10 +844,13 @@ Move pattern (from P3; a P4 - P15 brief cites it):
   files (`add_flat_prism()`, the gear teeth, the bevel tooth (`back`), the
   follower wedge, `add_wire()` as a wrapper over `add_sweep()`); geometry
   unchanged.
-- P9 (`opus`) `kit_shapes_build_21_24.cpp`: the ring solid copies onto
-  L3 (`add_limb()`, the conch, `add_lantern_solid()`, the ridges, the
-  panel, `add_arch_band()`), L2, L4, L5. Sets the pattern for a file-local
-  ring solid.
+- P9 (`opus`, done) `kit_shapes_build_21_24.cpp` on L2 - L5 (MP6):
+  `add_limb()`, the cap, ridges, panel and `add_arch_band()` (`along`)
+  are lofts; profiles and lathes are `add_lathe()` with point caps; posts
+  and turned boxes are L2; prisms and both pyramids are L5; geometry
+  unchanged. `mirrored` now takes the catalogue's `mirror_run` (a side's
+  points); `get_kit_loft_seam_point()` is new. The conch stays
+  hand-built: its end fan has per-cell slots (H6).
 - P10 (`sonnet`) `kit_shapes_build_13_16.cpp` (blade bands, stem, stone,
   window rings, rectangle bands, extrusions, pediment strips).
 - P11 (`sonnet`) `kit_shapes_build_17_20.cpp` (baluster, cane, strip

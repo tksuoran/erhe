@@ -47,7 +47,7 @@ enum class Kit_loft_cell : unsigned int {
     diagonal_a,  // two triangles split from the cell's first point
     diagonal_b,  // two triangles split from the cell's second point
     alternating, // diagonal_a where (ring + point) is even, else diagonal_b
-    mirrored     // diagonal_a where (point / mirror_run) is even, else diagonal_b
+    mirrored     // diagonal_b in the first half of each side of mirror_run points, diagonal_a in the second
 };
 
 enum class Kit_loft_map : unsigned int {
@@ -70,7 +70,7 @@ public:
     glm::vec3                              last_point {0.0f};
     std::span<const std::vector<uint32_t>> cap_pieces{};    // a polygon end of a concave ring: its convex pieces, as at the last end
     Kit_loft_cell                          cell{Kit_loft_cell::quad};
-    int                                    mirror_run{1};
+    int                                    mirror_run{1};   // mirrored: the points of one side of the ring
     std::span<const Kit_loft_cell>         cells{};         // when given: per cell, band after band (quad, diagonal_a, diagonal_b)
     std::span<const uint32_t>              band_slots{};    // when given: per band; an end takes its band's
     std::span<const uint32_t>              cell_slots{};    // when given: per cell
@@ -88,6 +88,10 @@ public:
 
 // Returns the first vertex: ring r, point i is first + r * point_count + i; a fan end's point is added after the rings.
 auto add_loft(Kit_mesh_builder& builder, const Kit_loft& loft) -> uint32_t;
+
+// The seam point of a loft's rings by get_kit_seam_point(): the first ring's point nearest the back where the axis
+// from the first ring's centre to the last's stands within 45 degrees of up, nearest down otherwise (Q4).
+[[nodiscard]] auto get_kit_loft_seam_point(std::span<const glm::vec3> points, int point_count) -> uint32_t;
 
 // L4.
 class Kit_lathe_ring

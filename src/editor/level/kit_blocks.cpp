@@ -79,6 +79,15 @@ constexpr glm::vec3 c_z_axis{0.0f, 0.0f, 1.0f};
     return sum / static_cast<float>(ring.size());
 }
 
+[[nodiscard]] auto get_center(const std::span<const glm::vec3> ring) -> glm::vec3
+{
+    glm::vec3 sum{0.0f};
+    for (const glm::vec3& p : ring) {
+        sum += p;
+    }
+    return sum / static_cast<float>(ring.size());
+}
+
 } // anonymous namespace
 
 auto make_kit_frame_turned(const glm::vec3& origin, const glm::vec3& direction) -> Kit_frame
@@ -276,7 +285,8 @@ auto add_loft(Kit_mesh_builder& builder, const Kit_loft& loft) -> uint32_t
             if (cell == Kit_loft_cell::alternating) {
                 cell = (((band + i) % 2) == 0) ? Kit_loft_cell::diagonal_a : Kit_loft_cell::diagonal_b;
             } else if (cell == Kit_loft_cell::mirrored) {
-                cell = (((i / static_cast<uint32_t>(loft.mirror_run)) % 2) == 0) ? Kit_loft_cell::diagonal_a : Kit_loft_cell::diagonal_b;
+                const uint32_t run = static_cast<uint32_t>(loft.mirror_run);
+                cell = ((2u * (i % run)) < run) ? Kit_loft_cell::diagonal_b : Kit_loft_cell::diagonal_a;
             }
             const float  next = get_next_around(i);
             const Corner a{lower + i, make_param(along[band],     around[i])};
@@ -411,6 +421,28 @@ auto get_kit_seam_point(const Kit_frame& frame, const std::span<const glm::vec2>
         }
     }
     return seam;
+}
+
+auto get_kit_loft_seam_point(const std::span<const glm::vec3> points, const int point_count) -> uint32_t
+{
+    const std::size_t n = static_cast<std::size_t>(point_count);
+    ERHE_VERIFY((n >= 3) && (points.size() >= n) && ((points.size() % n) == 0));
+    const std::span<const glm::vec3> first_ring = points.first(n);
+    const glm::vec3 center = get_center(first_ring);
+    glm::vec3 axis = get_center(points.last(n)) - center;
+    if (glm::length(axis) < 1.0e-6f) {
+        axis = get_ring_normal(first_ring); // one ring, or a loop whose last ring lies about the first
+    }
+    if (glm::length(axis) < 1.0e-12f) {
+        axis = c_y_axis;
+    }
+    const Kit_frame frame = make_kit_frame_along(center, glm::normalize(axis));
+    std::vector<glm::vec2> outline(n);
+    for (std::size_t i = 0; i < n; ++i) {
+        const glm::vec3 offset = first_ring[i] - center;
+        outline[i] = glm::vec2{glm::dot(offset, frame.x), glm::dot(offset, frame.z)};
+    }
+    return get_kit_seam_point(frame, outline);
 }
 
 auto add_lathe(Kit_mesh_builder& builder, const Kit_frame& frame, const Kit_lathe& lathe) -> uint32_t

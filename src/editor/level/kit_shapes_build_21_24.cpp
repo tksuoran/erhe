@@ -1,4 +1,5 @@
 #include "level/kit_shapes.hpp"
+#include "level/kit_blocks.hpp"
 #include "level/kit_light.hpp"
 #include "level/kit_mesh_builder.hpp"
 
@@ -42,44 +43,10 @@ constexpr glm::vec3 y_axis{0.0f, 1.0f, 0.0f};
     return glm::vec3{std::cos(angle), 0.0f, -std::sin(angle)};
 }
 
-// A convex polygon, counter-clockwise seen from its front, and its copy moved by `depth` behind it.
-void add_prism_between(Kit_mesh_builder& builder, const std::span<const glm::vec3> front_points, const glm::vec3& depth)
+// Turned about the upright through base_center: local +X at the angle around +Y (a box's base centre and yaw).
+[[nodiscard]] auto make_turned_frame(const glm::vec3& base_center, const float yaw) -> Kit_frame
 {
-    std::vector<uint32_t> front;
-    std::vector<uint32_t> back;
-    for (const glm::vec3& point : front_points) {
-        front.push_back(builder.add_vertex(point));
-        back .push_back(builder.add_vertex(point + depth));
-    }
-    builder.add_polygon(front);
-    const std::vector<uint32_t> reversed(back.rbegin(), back.rend());
-    builder.add_polygon(reversed);
-    for (std::size_t i = 0; i < front.size(); ++i) {
-        const std::size_t j = (i + 1) % front.size();
-        builder.add_quad(front[i], back[i], back[j], front[j]);
-    }
-}
-
-// A box on base_center turned about the upright through it; size holds half the width, the height and half the depth.
-void add_turned_box(Kit_mesh_builder& builder, const glm::vec3& base_center, const glm::vec3& size, const float yaw)
-{
-    const glm::vec3 ax = size.x * around_y(yaw);
-    const glm::vec3 az = size.z * glm::vec3{std::sin(yaw), 0.0f, std::cos(yaw)};
-    const glm::vec3 up = size.y * y_axis;
-    const uint32_t v0 = builder.add_vertex(base_center - ax - az);
-    const uint32_t v1 = builder.add_vertex(base_center + ax - az);
-    const uint32_t v2 = builder.add_vertex(base_center - ax - az + up);
-    const uint32_t v3 = builder.add_vertex(base_center - ax + az);
-    const uint32_t v4 = builder.add_vertex(base_center + ax - az + up);
-    const uint32_t v5 = builder.add_vertex(base_center + ax + az);
-    const uint32_t v6 = builder.add_vertex(base_center - ax + az + up);
-    const uint32_t v7 = builder.add_vertex(base_center + ax + az + up);
-    builder.add_quad(v1, v4, v7, v5);
-    builder.add_quad(v2, v6, v7, v4);
-    builder.add_quad(v3, v5, v7, v6);
-    builder.add_quad(v0, v3, v6, v2);
-    builder.add_quad(v0, v1, v5, v3);
-    builder.add_quad(v0, v2, v4, v1);
+    return make_kit_frame_turned(base_center, around_y(yaw));
 }
 
 // Facets of a limb's bands that take a slot of their own: the bands from first_band, the strips from first_point.
@@ -93,8 +60,9 @@ public:
     uint32_t slot       {0};
 };
 
-// A closed limb: rings of point_count points along its axis, each counter-clockwise seen from the limb's end, closed by
-// fans to the two end points. slots: the start fan's, the band's after each ring but the last, the end fan's.
+// A closed limb on the loft (L3): rings of point_count points along its axis, each counter-clockwise seen from the
+// limb's end, closed by fans to the two end points, mapped around (T6) at around_length (0: the widest ring's).
+// slots: the start fan's, the band's after each ring but the last, the end fan's.
 void add_limb(
     Kit_mesh_builder&                builder,
     const std::span<const glm::vec3> ring_points,
@@ -102,38 +70,37 @@ void add_limb(
     const glm::vec3&                 start_point,
     const glm::vec3&                 end_point,
     const std::span<const uint32_t>  slots,
-    const Limb_patch&                patch = Limb_patch{}
+    const Limb_patch&                patch = Limb_patch{},
+    const float                      around_length = 0.0f
 )
 {
     const uint32_t n     = static_cast<uint32_t>(point_count);
-    const uint32_t rings = static_cast<uint32_t>(ring_points.size()) / n;
-    const uint32_t first = static_cast<uint32_t>(builder.get_positions().size());
-    for (const glm::vec3& point : ring_points) {
-        builder.add_vertex(point);
-    }
-    const uint32_t start = builder.add_vertex(start_point);
-    const uint32_t end   = builder.add_vertex(end_point);
-    builder.set_slot(slots[0]);
-    for (uint32_t i = 0; i < n; ++i) {
-        builder.add_triangle(start, first + ((i + 1) % n), first + i);
-    }
-    for (uint32_t r = 0; (r + 1) < rings; ++r) {
-        const uint32_t lower = first + (r * n);
-        const uint32_t upper = lower + n;
-        const bool in_bands = (r >= patch.first_band) && (r < (patch.first_band + patch.band_count));
-        for (uint32_t i = 0; i < n; ++i) {
-            const uint32_t j = (i + 1) % n;
-            const bool in_patch = in_bands && (i >= patch.first_point) && (i < (patch.first_point + patch.point_count));
-            builder.set_slot(in_patch ? patch.slot : slots[r + 1]);
-            builder.add_triangle(lower + i, lower + j, upper + j);
-            builder.add_triangle(lower + i, upper + j, upper + i);
+    const uint32_t bands = (static_cast<uint32_t>(ring_points.size()) / n) - 1;
+    const std::array<uint32_t, 2> end_slots{slots[0], slots[bands + 1]};
+    std::vector<uint32_t> cell_slots;
+    if (patch.band_count > 0) {
+        for (uint32_t r = 0; r < bands; ++r) {
+            const bool in_bands = (r >= patch.first_band) && (r < (patch.first_band + patch.band_count));
+            for (uint32_t i = 0; i < n; ++i) {
+                const bool in_patch = in_bands && (i >= patch.first_point) && (i < (patch.first_point + patch.point_count));
+                cell_slots.push_back(in_patch ? patch.slot : slots[r + 1]);
+            }
         }
     }
-    const uint32_t last = first + ((rings - 1) * n);
-    builder.set_slot(slots[rings]);
-    for (uint32_t i = 0; i < n; ++i) {
-        builder.add_triangle(last + i, last + ((i + 1) % n), end);
-    }
+    add_loft(builder, Kit_loft{
+        .points        = ring_points,
+        .point_count   = point_count,
+        .first_end     = Kit_loft_end::fan,
+        .last_end      = Kit_loft_end::fan,
+        .first_point   = start_point,
+        .last_point    = end_point,
+        .cell          = Kit_loft_cell::diagonal_a,
+        .band_slots    = slots.subspan(1, bands),
+        .cell_slots    = cell_slots,
+        .end_slots     = end_slots,
+        .around_length = around_length,
+        .seam_point    = get_kit_loft_seam_point(ring_points, point_count)
+    });
 }
 
 //
@@ -235,8 +202,9 @@ public:
     float           inner         {0.0f}; // z of a kerb's inner face
 };
 
-// The solid between two polylines from the right foot to the left, `lower` inside `upper`, through z = +-half_z;
-// segment i takes slots[i % 2].
+// The solid between two polylines from the right foot to the left, `lower` inside `upper`, through z = +-half_z: a
+// loft (L3) of four-point sections mapped along the arch, its seam on the intrados' front edge; segment i takes
+// slots[i % 2].
 void add_arch_band(
     Kit_mesh_builder&                builder,
     const std::span<const glm::vec2> lower,
@@ -246,27 +214,18 @@ void add_arch_band(
 )
 {
     const std::size_t count = lower.size();
-    std::vector<uint32_t> fl(count);
-    std::vector<uint32_t> fu(count);
-    std::vector<uint32_t> bl(count);
-    std::vector<uint32_t> bu(count);
+    std::vector<glm::vec3> points;
+    std::vector<uint32_t>  band_slots;
     for (std::size_t i = 0; i < count; ++i) {
-        fl[i] = builder.add_vertex(glm::vec3{lower[i],  half_z});
-        fu[i] = builder.add_vertex(glm::vec3{upper[i],  half_z});
-        bl[i] = builder.add_vertex(glm::vec3{lower[i], -half_z});
-        bu[i] = builder.add_vertex(glm::vec3{upper[i], -half_z});
+        points.push_back(glm::vec3{lower[i],  half_z});
+        points.push_back(glm::vec3{upper[i],  half_z});
+        points.push_back(glm::vec3{upper[i], -half_z});
+        points.push_back(glm::vec3{lower[i], -half_z});
+        if ((i + 1) < count) {
+            band_slots.push_back(slots[i % 2]);
+        }
     }
-    builder.set_slot(slots[0]);
-    builder.add_quad(fu[0], fl[0], bl[0], bu[0]);
-    for (std::size_t i = 0; (i + 1) < count; ++i) {
-        builder.set_slot(slots[i % 2]);
-        builder.add_quad(fl[i],     fu[i],     fu[i + 1], fl[i + 1]);
-        builder.add_quad(bl[i],     bl[i + 1], bu[i + 1], bu[i]);
-        builder.add_quad(fl[i],     fl[i + 1], bl[i + 1], bl[i]);
-        builder.add_quad(fu[i + 1], fu[i],     bu[i],     bu[i + 1]);
-    }
-    builder.set_slot(slots[(count - 2) % 2]);
-    builder.add_quad(fl[count - 1], fu[count - 1], bu[count - 1], bl[count - 1]);
+    add_loft(builder, Kit_loft{.points = points, .point_count = 4, .band_slots = band_slots, .map = Kit_loft_map::along, .seam_point = 0});
 }
 
 // The x range of what stands on support i with the given half size, reaching `over` further on the sides that are
@@ -308,8 +267,10 @@ void add_bridge_side(Kit_mesh_builder& builder, const Bridge_form& form, const f
     const float z_out  = form.inner + form.wall;
     const float low    = form.top - (1.5f * form.paving);
     const float height = form.parapet_height;
-    const auto add_side_box = [&builder, side](const float x0, const float x1, const float y0, const float y1, const float z0, const float z1) {
-        builder.add_box(glm::vec3{x0, y0, std::min(side * z0, side * z1)}, glm::vec3{x1, y1, std::max(side * z0, side * z1)});
+    const Kit_box_map along_x = make_kit_box_map_along(Kit_axis::x);
+    const Kit_box_map along_y = make_kit_box_map_along(Kit_axis::y);
+    const auto add_side_box = [&builder, side](const float x0, const float x1, const float y0, const float y1, const float z0, const float z1, const Kit_box_map& map = {}) {
+        builder.add_box(Kit_frame{}, glm::vec3{x0, y0, std::min(side * z0, side * z1)}, glm::vec3{x1, y1, std::max(side * z0, side * z1)}, map);
     };
     builder.set_slot(bridge_stone_slot);
     if (form.parapet == Bridge_parapet::none) {
@@ -327,7 +288,7 @@ void add_bridge_side(Kit_mesh_builder& builder, const Bridge_form& form, const f
         const glm::vec2 shaft = get_bridge_support_range(form, i, post, 0.0f);
         const glm::vec2 cap   = get_bridge_support_range(form, i, post, 0.3f * form.lip);
         builder.set_slot(bridge_stone_slot);
-        add_side_box(shaft.x, shaft.y, form.top - (1.2f * form.paving), post_top, z_in - form.lip, z_out + (0.6f * form.lip));
+        add_side_box(shaft.x, shaft.y, form.top - (1.2f * form.paving), post_top, z_in - form.lip, z_out + (0.6f * form.lip), along_y);
         builder.set_slot(bridge_trim_slot);
         add_side_box(cap.x, cap.y, post_top, post_top + post_cap, z_in - (1.3f * form.lip), form.half_w);
     }
@@ -338,17 +299,17 @@ void add_bridge_side(Kit_mesh_builder& builder, const Bridge_form& form, const f
         const float x1 = get_bridge_support_range(form, i + 1, post, 0.0f).x + embed;
         builder.set_slot(bridge_trim_slot);
         if (form.parapet == Bridge_parapet::solid) {
-            add_side_box(x0, x1, form.top + height - coping, form.top + height, z_in - (0.5f * form.lip), z_out + (0.5f * form.lip));
+            add_side_box(x0, x1, form.top + height - coping, form.top + height, z_in - (0.5f * form.lip), z_out + (0.5f * form.lip), along_x);
             continue;
         }
-        add_side_box(x0, x1, form.top + (0.82f * height), form.top + (0.94f * height), z_in + (0.15f * form.wall), z_out - (0.15f * form.wall));
-        add_side_box(x0, x1, form.top + (0.46f * height), form.top + (0.54f * height), z_in + (0.3f * form.wall),  z_out - (0.3f * form.wall));
+        add_side_box(x0, x1, form.top + (0.82f * height), form.top + (0.94f * height), z_in + (0.15f * form.wall), z_out - (0.15f * form.wall), along_x);
+        add_side_box(x0, x1, form.top + (0.46f * height), form.top + (0.54f * height), z_in + (0.3f * form.wall),  z_out - (0.3f * form.wall),  along_x);
         const int   balusters = (form.spans <= 2) ? 3 : 2;
         const float half      = std::min(0.22f * form.wall, 0.1f * (x1 - x0));
         const float middle    = 0.5f * (z_in + z_out);
         for (int k = 0; k < balusters; ++k) {
             const float x = x0 + embed + ((x1 - x0 - (2.0f * embed)) * static_cast<float>(k + 1) / static_cast<float>(balusters + 1));
-            add_side_box(x - half, x + half, form.top + (0.5f * curb), form.top + (0.86f * height), middle - half, middle + half);
+            add_side_box(x - half, x + half, form.top + (0.5f * curb), form.top + (0.86f * height), middle - half, middle + half, along_y);
         }
     }
 }
@@ -360,7 +321,7 @@ void add_bridge_beams(Kit_mesh_builder& builder, const Bridge_form& form)
     builder.set_slot(bridge_trim_slot);
     for (const float side : {-1.0f, 1.0f}) {
         const float z = side * 0.5f * form.half_w;
-        builder.add_box(glm::vec3{-form.half_l, form.under - form.beam, z - half}, glm::vec3{form.half_l, form.under, z + half});
+        builder.add_box(Kit_frame{}, glm::vec3{-form.half_l, form.under - form.beam, z - half}, glm::vec3{form.half_l, form.under, z + half}, make_kit_box_map_along(Kit_axis::x));
     }
 }
 
@@ -438,7 +399,7 @@ void add_bridge_arches(Kit_mesh_builder& builder, const Bridge_form& form)
             {foot.x - narrow, low, half_z}, {foot.x + narrow, low, half_z}, {foot.x + wide, high, half_z}, {foot.x - wide, high, half_z}
         }};
         builder.set_slot(bridge_trim_slot);
-        add_prism_between(builder, keystone, glm::vec3{0.0f, 0.0f, -2.0f * half_z});
+        add_extrusion(builder, Kit_extrusion{.outline = keystone, .depth = glm::vec3{0.0f, 0.0f, -2.0f * half_z}, .map = Kit_extrusion_map::along});
     }
 }
 
@@ -457,7 +418,7 @@ void generate_bridge_deck(const Kit_parameter_values& values, GEO::Mesh& mesh)
         builder.set_slot(bridge_trim_slot);
         for (int i = 0; i <= form.spans; ++i) {
             const glm::vec2 range = get_bridge_support_range(form, i, 0.25f * form.pier, 0.0f);
-            builder.add_box(glm::vec3{range.x, 0.35f * form.beam, -(form.half_w - (2.0f * form.lip))}, glm::vec3{range.y, form.under, form.half_w - (2.0f * form.lip)});
+            builder.add_box(Kit_frame{}, glm::vec3{range.x, 0.35f * form.beam, -(form.half_w - (2.0f * form.lip))}, glm::vec3{range.y, form.under, form.half_w - (2.0f * form.lip)}, make_kit_box_map_along(Kit_axis::z));
         }
     } else if (form.supports == Bridge_supports::piers) {
         const float cap = std::min(0.15f, 0.1f * form.under);
@@ -557,7 +518,7 @@ void generate_buttress(const Kit_parameter_values& values, GEO::Mesh& mesh)
         const std::array<glm::vec3, 5> outline{{
             {x, 0.0f, back}, {x, plinth, back}, {x, plinth, z - chamfer}, {x, plinth - chamfer, z}, {x, 0.0f, z}
         }};
-        add_prism_between(builder, outline, glm::vec3{-width, 0.0f, 0.0f});
+        add_extrusion(builder, Kit_extrusion{.outline = outline, .depth = glm::vec3{-width, 0.0f, 0.0f}, .map = Kit_extrusion_map::along});
     }
     for (int k = 0; k < steps; ++k) {
         const std::size_t index = static_cast<std::size_t>(k);
@@ -571,12 +532,12 @@ void generate_buttress(const Kit_parameter_values& values, GEO::Mesh& mesh)
             // Under a slope back to the wall, or flat under a gablet or a pinnacle.
             const float top = (cap == Buttress_cap::weathered) ? height : high;
             const std::array<glm::vec3, 4> outline{{{x, low, back}, {x, top, back}, {x, high, front}, {x, low, front}}};
-            add_prism_between(builder, outline, glm::vec3{-2.0f * x, 0.0f, 0.0f});
+            add_extrusion(builder, Kit_extrusion{.outline = outline, .depth = glm::vec3{-2.0f * x, 0.0f, 0.0f}, .map = Kit_extrusion_map::along});
         } else {
             const float next     = get_front(k + 1);
             const float shoulder = high + std::min(1.3f * (front - next), 0.5f * (edges[index + 2] - high));
             const std::array<glm::vec3, 5> outline{{{x, low, back}, {x, shoulder, back}, {x, shoulder, next}, {x, high, front}, {x, low, front}}};
-            add_prism_between(builder, outline, glm::vec3{-2.0f * x, 0.0f, 0.0f});
+            add_extrusion(builder, Kit_extrusion{.outline = outline, .depth = glm::vec3{-2.0f * x, 0.0f, 0.0f}, .map = Kit_extrusion_map::along});
         }
         if (!last || (cap == Buttress_cap::weathered)) {
             // A drip course under the offset.
@@ -597,7 +558,7 @@ void generate_buttress(const Kit_parameter_values& values, GEO::Mesh& mesh)
             {-(x - inset), eaves + (0.5f * base), front}, {x - inset, eaves + (0.5f * base), front}, {0.0f, height, front}
         }};
         builder.set_slot(buttress_stone_slot);
-        add_prism_between(builder, gable, glm::vec3{0.0f, 0.0f, back - front});
+        add_extrusion(builder, Kit_extrusion{.outline = gable, .depth = glm::vec3{0.0f, 0.0f, back - front}, .map = Kit_extrusion_map::along});
     } else if (cap == Buttress_cap::pinnacle) {
         // A square pinnacle at the front of the last stage: a base, a shaft under a band and a spire.
         const float side   = std::min(last_half, 0.5f * last_reach);
@@ -612,16 +573,11 @@ void generate_buttress(const Kit_parameter_values& values, GEO::Mesh& mesh)
         builder.add_box(glm::vec3{-side, eaves + shaft, center - side}, glm::vec3{side, eaves + shaft + base, center + side});
         builder.set_slot(buttress_stone_slot);
         builder.add_box(glm::vec3{-inside, eaves + (0.5f * base), center - inside}, glm::vec3{inside, eaves + shaft + (0.3f * base), center + inside});
-        const uint32_t a    = builder.add_vertex(glm::vec3{ spire, low,    center - spire});
-        const uint32_t b    = builder.add_vertex(glm::vec3{-spire, low,    center - spire});
-        const uint32_t c    = builder.add_vertex(glm::vec3{-spire, low,    center + spire});
-        const uint32_t d    = builder.add_vertex(glm::vec3{ spire, low,    center + spire});
-        const uint32_t apex = builder.add_vertex(glm::vec3{0.0f,   height, center});
-        builder.add_quad(d, c, b, a);
-        builder.add_triangle(a, b, apex);
-        builder.add_triangle(b, c, apex);
-        builder.add_triangle(c, d, apex);
-        builder.add_triangle(d, a, apex);
+        // The spire: a pyramid (L5) over its foot, the foot's first point at the back.
+        const std::array<glm::vec3, 4> foot{{
+            {-spire, low, center - spire}, {spire, low, center - spire}, {spire, low, center + spire}, {-spire, low, center + spire}
+        }};
+        add_extrusion(builder, Kit_extrusion{.outline = foot, .apex = glm::vec3{0.0f, height, center}});
     }
     builder.write(mesh);
 }
@@ -737,6 +693,16 @@ void add_log_stub(Kit_mesh_builder& builder, const Log_values& log, const glm::v
     }
 }
 
+// The length around a lying trunk from its dimensions (N2: its point count follows the detail): its widest ring's.
+[[nodiscard]] auto get_trunk_around_length(const Log_values& log) -> float
+{
+    float widest = 0.0f;
+    for (int k = 0; k <= log_bands; ++k) {
+        widest = std::max(widest, log.get_share((static_cast<float>(k) / static_cast<float>(log_bands)) - 0.5f));
+    }
+    return two_pi * log.radius * widest;
+}
+
 void add_lying_trunk(Kit_mesh_builder& builder, const Log_values& log, Kit_random& random)
 {
     const int         n      = log.sides;
@@ -790,7 +756,7 @@ void add_lying_trunk(Kit_mesh_builder& builder, const Log_values& log, Kit_rando
         // A patch of bark is left on the upper side about the middle.
         const uint32_t quarter = static_cast<uint32_t>(n) / 4;
         const Limb_patch bark{.first_band = (log_bands / 2) - 2, .band_count = 3, .first_point = quarter, .point_count = quarter + 1, .slot = log_bark_slot};
-        add_limb(builder, outer, n, start, end, slots, bark);
+        add_limb(builder, outer, n, start, end, slots, bark, get_trunk_around_length(log));
         return;
     }
     // A cut end: the bark's edge and the heartwood's about the pith, all in the cut's plane through the ring's center.
@@ -818,7 +784,7 @@ void add_lying_trunk(Kit_mesh_builder& builder, const Log_values& log, Kit_rando
     slots[slots.size() - 1] = log_heartwood_slot;
     const glm::vec3 start = get_pith(0, 0);
     const glm::vec3 end   = get_pith(last, 1);
-    add_limb(builder, points, n, start, end, slots);
+    add_limb(builder, points, n, start, end, slots, Limb_patch{}, get_trunk_around_length(log));
 }
 
 void add_lying_stubs(Kit_mesh_builder& builder, const Log_values& log, Kit_random& random)
@@ -900,7 +866,8 @@ void add_stump(Kit_mesh_builder& builder, const Log_values& log, Kit_random& ran
     const std::array<uint32_t, 8> slots{
         log_bark_slot, log_bark_slot, log_bark_slot, log_bark_slot, log_bark_slot, log_bark_slot, log_sapwood_slot, log_heartwood_slot
     };
-    add_limb(builder, points, n, glm::vec3{0.0f}, top + pith + (glm::dot(cut_slope, pith) * y_axis), slots);
+    // Around at the root flare's ring (N2: the point count follows the detail).
+    add_limb(builder, points, n, glm::vec3{0.0f}, top + pith + (glm::dot(cut_slope, pith) * y_axis), slots, Limb_patch{}, two_pi * log.radius * stations[0].y);
 
     for (int j = 0; j < log.stubs; ++j) {
         const float     share  = 0.4f + (0.4f * ((static_cast<float>(j) + 0.5f) / static_cast<float>(log.stubs))) + (0.04f * next_signed(random));
@@ -1100,15 +1067,16 @@ void add_starfish(Kit_mesh_builder& builder, const float size, const int arms, K
     builder.set_slot(shell_shell_slot);
     const float knob = 0.016f * size;
     const auto add_knob = [&builder, knob](const glm::vec3& at, const float turn) {
-        std::array<uint32_t, 4> foot{};
+        // A pyramid (L5): the foot clockwise seen from above, its first point the one at the back.
+        std::array<glm::vec3, 4> foot{};
+        std::array<glm::vec2, 4> plan{};
         for (std::size_t i = 0; i < 4; ++i) {
-            foot[i] = builder.add_vertex(at + (knob * around_y(turn + (0.5f * pi * static_cast<float>(i)))) - ((1.2f * knob) * y_axis));
+            const glm::vec3 offset = knob * around_y(turn + (0.5f * pi * static_cast<float>(3 - i)));
+            foot[i] = at + offset - ((1.2f * knob) * y_axis);
+            plan[i] = glm::vec2{offset.x, offset.z};
         }
-        const uint32_t apex = builder.add_vertex(at + ((1.5f * knob) * y_axis));
-        builder.add_quad(foot[3], foot[2], foot[1], foot[0]);
-        for (std::size_t i = 0; i < 4; ++i) {
-            builder.add_triangle(foot[i], foot[(i + 1) % 4], apex);
-        }
+        std::rotate(foot.begin(), foot.begin() + get_kit_seam_point(Kit_frame{}, plan), foot.end());
+        add_extrusion(builder, Kit_extrusion{.outline = foot, .apex = at + ((1.5f * knob) * y_axis)});
     };
     for (const glm::vec3& at : knobs) {
         add_knob(at, random.next_range(0.0f, two_pi));
@@ -1228,7 +1196,7 @@ void add_canopy_block(Kit_mesh_builder& builder, const glm::vec3& base_center, c
 {
     const uint32_t first = static_cast<uint32_t>(builder.get_positions().size());
     builder.set_slot(blocky_foliage_slot);
-    add_turned_box(builder, base_center, size, yaw);
+    builder.add_box(make_turned_frame(base_center, yaw), glm::vec3{-size.x, 0.0f, -size.z}, size);
     const glm::vec3 ax = around_y(yaw);
     const glm::vec3 az{std::sin(yaw), 0.0f, std::cos(yaw)};
     const float     least = std::min({size.x, 0.5f * size.y, size.z});
@@ -1238,7 +1206,8 @@ void add_canopy_block(Kit_mesh_builder& builder, const glm::vec3& base_center, c
         const glm::vec3 offset = ((0.3f * size.x * std::cos(toward)) * ax) + ((0.3f * size.z * std::sin(toward)) * az);
         const float     height = least * random.next_range(0.3f, 0.5f);
         builder.set_slot(blocky_shoot_slot);
-        add_turned_box(builder, base_center + offset + ((size.y - (0.3f * height)) * y_axis), glm::vec3{share * size.x, 1.3f * height, share * size.z}, yaw);
+        const glm::vec3 top_size{share * size.x, 1.3f * height, share * size.z};
+        builder.add_box(make_turned_frame(base_center + offset + ((size.y - (0.3f * height)) * y_axis), yaw), glm::vec3{-top_size.x, 0.0f, -top_size.z}, top_size);
     }
     builder.set_slot(blocky_foliage_slot);
     const uint32_t first_face = random.next_u32() % 4u;
@@ -1252,7 +1221,7 @@ void add_canopy_block(Kit_mesh_builder& builder, const glm::vec3& base_center, c
         const float     up     = random.next_range(0.1f, 0.85f) * (size.y - (2.0f * bud));
         const glm::vec3 normal = on_x ? ((sign * size.x) * ax) : ((sign * size.z) * az);
         const glm::vec3 aside  = on_x ? ((slide * size.z) * az) : ((slide * size.x) * ax);
-        add_turned_box(builder, base_center + normal + aside + (up * y_axis), glm::vec3{bud, 2.0f * bud, bud}, yaw);
+        builder.add_box(make_turned_frame(base_center + normal + aside + (up * y_axis), yaw), glm::vec3{-bud, 0.0f, -bud}, glm::vec3{bud, 2.0f * bud, bud});
     }
     // The leaf coordinate: 0 on the block's foot, where its trunk or beam holds it, rising with the height to its top.
     const uint32_t end = static_cast<uint32_t>(builder.get_positions().size());
@@ -1280,13 +1249,18 @@ void generate_blocky_tree(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const float root  = std::min(0.14f * trunk_height, 1.2f * trunk);
     const float turn  = 0.2f * next_signed(random);
     builder.set_slot(blocky_bark_slot);
-    add_turned_box(builder, glm::vec3{0.0f},                    glm::vec3{1.5f * trunk, root, 1.5f * trunk}, turn);
-    add_turned_box(builder, glm::vec3{0.0f, 0.5f * root, 0.0f}, glm::vec3{trunk, trunk_height + (0.25f * canopy) - (0.5f * root), trunk}, turn);
+    builder.add_box(make_turned_frame(glm::vec3{0.0f}, turn), glm::vec3{-1.5f * trunk, 0.0f, -1.5f * trunk}, glm::vec3{1.5f * trunk, root, 1.5f * trunk});
+    builder.add_box(
+        make_turned_frame(glm::vec3{0.0f, 0.5f * root, 0.0f}, turn),
+        glm::vec3{-trunk, 0.0f, -trunk},
+        glm::vec3{trunk, trunk_height + (0.25f * canopy) - (0.5f * root), trunk},
+        make_kit_box_map_along(Kit_axis::y)
+    );
     {
         // A root block against one side of the foot.
         const float toward = turn + (0.5f * pi * static_cast<float>(random.next_u32() % 4u));
         const float size   = trunk * random.next_range(0.5f, 0.7f);
-        add_turned_box(builder, (1.5f * trunk) * around_y(toward), glm::vec3{size, 0.7f * root, size}, turn + 0.3f);
+        builder.add_box(make_turned_frame((1.5f * trunk) * around_y(toward), turn + 0.3f), glm::vec3{-size, 0.0f, -size}, glm::vec3{size, 0.7f * root, size});
     }
 
     const float yaw_range = 0.22f;
@@ -1440,51 +1414,6 @@ void add_lantern_ring(std::vector<glm::vec3>& points, const Lantern_form& form, 
     }
 }
 
-void add_round_ring(std::vector<glm::vec3>& points, const int count, const float radius, const float y)
-{
-    for (int i = 0; i < count; ++i) {
-        const glm::vec2 p = radius * get_kit_circle_point(i, count);
-        points.push_back(glm::vec3{p.x, y, p.y});
-    }
-}
-
-// A solid of rings bottom to top, `count` points each, counter-clockwise seen from above, closed by fans to the two
-// cap points on the axis. run == 1: the bands are planar quads; else each ring is sides of `run` points and a band's
-// quads are split by the diagonal that leaves the side's middle, so a side's two halves are mirror images.
-void add_lantern_solid(Kit_mesh_builder& builder, const std::span<const glm::vec3> points, const int count, const int run, const float bottom_y, const float top_y)
-{
-    const uint32_t n     = static_cast<uint32_t>(count);
-    const uint32_t rings = static_cast<uint32_t>(points.size()) / n;
-    const uint32_t first = static_cast<uint32_t>(builder.get_positions().size());
-    for (const glm::vec3& point : points) {
-        builder.add_vertex(point);
-    }
-    const uint32_t bottom = builder.add_vertex(glm::vec3{0.0f, bottom_y, 0.0f});
-    const uint32_t top    = builder.add_vertex(glm::vec3{0.0f, top_y, 0.0f});
-    const uint32_t last   = first + ((rings - 1) * n);
-    for (uint32_t i = 0; i < n; ++i) {
-        const uint32_t j = (i + 1) % n;
-        builder.add_triangle(bottom, first + j, first + i);
-        builder.add_triangle(last + i, last + j, top);
-    }
-    for (uint32_t r = 0; (r + 1) < rings; ++r) {
-        const uint32_t a = first + (r * n);
-        const uint32_t b = a + n;
-        for (uint32_t i = 0; i < n; ++i) {
-            const uint32_t j = (i + 1) % n;
-            if (run == 1) {
-                builder.add_quad(a + i, a + j, b + j, b + i);
-            } else if ((2u * (i % static_cast<uint32_t>(run))) < static_cast<uint32_t>(run)) {
-                builder.add_triangle(a + i, a + j, b + i);
-                builder.add_triangle(a + j, b + j, b + i);
-            } else {
-                builder.add_triangle(a + i, a + j, b + j);
-                builder.add_triangle(a + i, b + j, b + i);
-            }
-        }
-    }
-}
-
 // Scale and height of one ring of a profile.
 class Lantern_step
 {
@@ -1493,25 +1422,44 @@ public:
     float y;
 };
 
-// A solid of plan rings with a point to a corner, from the profile's steps (heights in shares of the height).
+// A lathe (L4) of the plan's rings with a point to a corner, from the profile's steps (heights in shares of the
+// height), closed by flat fans.
 void add_lantern_profile(Kit_mesh_builder& builder, const Lantern_form& form, const std::span<const Lantern_step> steps)
 {
-    std::vector<glm::vec3> points;
-    for (const Lantern_step& step : steps) {
-        add_lantern_ring(points, form, 1, step.scale, step.y * form.height);
+    std::array<glm::vec2, 6> plan{};
+    for (int j = 0; j < form.corners; ++j) {
+        plan[static_cast<std::size_t>(j)] = get_lantern_corner(form.cap, j);
     }
-    add_lantern_solid(builder, points, form.corners, 1, steps.front().y * form.height, steps.back().y * form.height);
+    std::vector<Kit_lathe_ring> rings;
+    for (const Lantern_step& step : steps) {
+        rings.push_back(Kit_lathe_ring{.radius = form.half * step.scale, .y = step.y * form.height});
+    }
+    add_lathe(builder, Kit_frame{}, Kit_lathe{
+        .rings    = rings,
+        .plan     = std::span<const glm::vec2>{plan}.first(static_cast<std::size_t>(form.corners)),
+        .bottom   = Kit_lathe_cap::point,
+        .top      = Kit_lathe_cap::point,
+        .bottom_y = rings.front().y,
+        .top_y    = rings.back().y
+    });
 }
 
-// A solid of round rings from the profile's steps (radii in half widths, heights in shares of the height), ending in
-// a point at top_y where that is over the last ring.
+// A lathe (L4) of round rings from the profile's steps (radii in half widths, heights in shares of the height), from
+// a flat fan to a point at top_y, flat where that is the last ring's height.
 void add_lantern_lathe(Kit_mesh_builder& builder, const Lantern_form& form, const int count, const std::span<const Lantern_step> steps, const float top_y)
 {
-    std::vector<glm::vec3> points;
+    std::vector<Kit_lathe_ring> rings;
     for (const Lantern_step& step : steps) {
-        add_round_ring(points, count, step.scale * form.half, step.y * form.height);
+        rings.push_back(Kit_lathe_ring{.radius = step.scale * form.half, .y = step.y * form.height});
     }
-    add_lantern_solid(builder, points, count, 1, steps.front().y * form.height, top_y * form.height);
+    add_lathe(builder, Kit_frame{}, Kit_lathe{
+        .rings    = rings,
+        .segments = count,
+        .bottom   = Kit_lathe_cap::point,
+        .top      = Kit_lathe_cap::point,
+        .bottom_y = rings.front().y,
+        .top_y    = top_y * form.height
+    });
 }
 
 // Points of a window panel's outline and of its opening, in units of the half sizes: unit square points and unit
@@ -1537,7 +1485,8 @@ constexpr std::array<glm::vec2, 12> lantern_circle_12{{
 enum class Lantern_window : unsigned int { open = 0, moon };
 
 // A window panel: a slab of the thickness behind `center` on its outer face, half_size wide and high, around an
-// opening: a rectangle inside a frame, or a round moon window.
+// opening: a rectangle inside a frame, or a round moon window. A loop loft (L3) of four rings: the outline's front,
+// the opening's front and back, the outline's back.
 void add_lantern_panel(Kit_mesh_builder& builder, const glm::vec3& center, const glm::vec3& normal, const glm::vec2 half_size, const float thickness, const Lantern_window window)
 {
     const glm::vec3 right{normal.z, 0.0f, -normal.x}; // seen from outside
@@ -1545,27 +1494,27 @@ void add_lantern_panel(Kit_mesh_builder& builder, const glm::vec3& center, const
     const bool      moon   = window == Lantern_window::moon;
     const uint32_t  count  = moon ? 12u : 8u;
     const glm::vec2 inside = moon ? glm::vec2{0.64f * least} : (half_size - glm::vec2{0.26f * least});
-    const uint32_t  first  = static_cast<uint32_t>(builder.get_positions().size());
-    // Per point: the outline's front and back, the opening's front and back.
+    const glm::vec3 back   = -thickness * normal;
+    std::array<glm::vec3, 4 * 12> points{};
     for (uint32_t i = 0; i < count; ++i) {
         const glm::vec2 outer = half_size * (moon ? lantern_square_12[i] : lantern_square_8[i]);
         const glm::vec2 inner = inside * (moon ? lantern_circle_12[i] : lantern_square_8[i]);
-        const glm::vec3 back  = -thickness * normal;
         const glm::vec3 outer_point = center + (outer.x * right) + (outer.y * y_axis);
         const glm::vec3 inner_point = center + (inner.x * right) + (inner.y * y_axis);
-        builder.add_vertex(outer_point);
-        builder.add_vertex(outer_point + back);
-        builder.add_vertex(inner_point);
-        builder.add_vertex(inner_point + back);
+        points[i]                = outer_point;
+        points[count + i]        = inner_point;
+        points[(2u * count) + i] = inner_point + back;
+        points[(3u * count) + i] = outer_point + back;
     }
-    for (uint32_t i = 0; i < count; ++i) {
-        const uint32_t a = first + (4u * i);
-        const uint32_t b = first + (4u * ((i + 1u) % count));
-        builder.add_quad(a,      b,      b + 2u, a + 2u); // front
-        builder.add_quad(b + 1u, a + 1u, a + 3u, b + 3u); // back
-        builder.add_quad(a,      a + 1u, b + 1u, b);      // outline
-        builder.add_quad(a + 2u, b + 2u, b + 3u, a + 3u); // opening
-    }
+    const std::span<const glm::vec3> rings = std::span<const glm::vec3>{points}.first(4u * count);
+    add_loft(builder, Kit_loft{
+        .points      = rings,
+        .point_count = static_cast<int>(count),
+        .first_end   = Kit_loft_end::loop,
+        .last_end    = Kit_loft_end::loop,
+        .seam_point  = get_kit_loft_seam_point(rings, static_cast<int>(count)),
+        .flat_frame  = Kit_texture_frame{.origin = center, .x_axis = right, .up_axis = y_axis}
+    });
 }
 
 void generate_stone_lantern(const Kit_parameter_values& values, GEO::Mesh& mesh)
@@ -1625,23 +1574,15 @@ void generate_stone_lantern(const Kit_parameter_values& values, GEO::Mesh& mesh)
             const bool      open   = std::abs(out.y) > 0.9f;
             const glm::vec3 center = (form.panel_out * normal) + ((0.5f * (low + high)) * y_axis);
             add_lantern_panel(builder, center, normal, glm::vec2{half_side, 0.5f * (high - low)}, form.panel, open ? Lantern_window::open : Lantern_window::moon);
-            // The post on corner j: a box along the corner's radius.
-            const glm::vec2 radial  = glm::normalize(a);
-            const glm::vec2 aside{-radial.y, radial.x};
-            const glm::vec2 corner  = a * (form.panel_out / form.apothem);
-            const std::array<glm::vec2, 4> signs{{{1.0f, -1.0f}, {1.0f, 1.0f}, {-1.0f, 1.0f}, {-1.0f, -1.0f}}};
-            std::array<uint32_t, 8> v{};
-            for (std::size_t k = 0; k < 4; ++k) {
-                const glm::vec2 p = corner + ((signs[k].x * post) * radial) + ((signs[k].y * post) * aside);
-                v[k]     = builder.add_vertex(glm::vec3{p.x, low, p.y});
-                v[k + 4] = builder.add_vertex(glm::vec3{p.x, high, p.y});
-            }
-            builder.add_quad(v[0], v[1], v[2], v[3]);
-            builder.add_quad(v[7], v[6], v[5], v[4]);
-            for (std::size_t k = 0; k < 4; ++k) {
-                const std::size_t next = (k + 1) % 4;
-                builder.add_quad(v[k], v[k + 4], v[next + 4], v[next]);
-            }
+            // The post on corner j: a box (L2) turned along the corner's radius.
+            const glm::vec2 radial = glm::normalize(a);
+            const glm::vec2 corner = a * (form.panel_out / form.apothem);
+            builder.add_box(
+                make_kit_frame_turned(glm::vec3{corner.x, low, corner.y}, glm::vec3{radial.x, 0.0f, radial.y}),
+                glm::vec3{-post, 0.0f, -post},
+                glm::vec3{post, high - low, post},
+                make_kit_box_map_along(Kit_axis::y)
+            );
         }
         // The glowing core is a low flame on the sill, under the light's frame, so the light is enclosed by no geometry and
         // reaches out through the windows with shadow casting on.
@@ -1668,36 +1609,43 @@ void generate_stone_lantern(const Kit_parameter_values& values, GEO::Mesh& mesh)
             const float steep = (1.0f - share) / (1.0f - shares.back());
             add_lantern_ring(points, form, form.run, share, eaves + edge + (rise * steep * std::sqrt(steep)), lift * share * share * share, bow * share);
         }
+        // A loft (L3) between flat fans; a side's halves mirror.
         const int count = form.corners * form.run;
-        add_lantern_solid(builder, points, count, form.run, 0.757f * h, eaves + edge + rise);
-        // A ridge down the slope to every corner: a three-sided beam over the corner's points from the eaves up.
-        const float       ridge_w = 0.045f * r;
-        const float       ridge_h = 0.014f * h;
-        const std::size_t rings   = shares.size() + 1;
+        add_loft(builder, Kit_loft{
+            .points      = points,
+            .point_count = count,
+            .first_end   = Kit_loft_end::fan,
+            .last_end    = Kit_loft_end::fan,
+            .first_point = glm::vec3{0.0f, 0.757f * h, 0.0f},
+            .last_point  = glm::vec3{0.0f, eaves + edge + rise, 0.0f},
+            .cell        = Kit_loft_cell::mirrored,
+            .mirror_run  = form.run,
+            .seam_point  = get_kit_loft_seam_point(points, count)
+        });
+        // A ridge down the slope to every corner: a three-sided beam over the corner's points from the eaves up, a loft
+        // (L3) mapped along it, its seam on its underside. A band: a quad under it, the two upper sides in triangles.
+        const float           ridge_w = 0.045f * r;
+        const float           ridge_h = 0.014f * h;
+        constexpr std::size_t rings   = shares.size() + 1;
+        std::array<Kit_loft_cell, 3 * (rings - 1)> ridge_cells{};
+        for (std::size_t k = 0; k < ridge_cells.size(); k += 3) {
+            ridge_cells[k]     = Kit_loft_cell::quad;
+            ridge_cells[k + 1] = Kit_loft_cell::diagonal_a;
+            ridge_cells[k + 2] = Kit_loft_cell::diagonal_b;
+        }
         for (int j = 0; j < form.corners; ++j) {
             const glm::vec2 radial = glm::normalize(get_lantern_corner(form.cap, j));
             const glm::vec3 aside{-ridge_w * radial.y, 0.0f, ridge_w * radial.x};
             // The foot lies under the slope and inside the corner: the cap's corners stay the bounds.
             const glm::vec3 inward{1.25f * ridge_w * radial.x, std::min(1.5f * ridge_w, 0.9f * edge), 1.25f * ridge_w * radial.y};
-            std::array<uint32_t, 3 * 5> v{};
+            std::array<glm::vec3, 3 * rings> ridge{};
             for (std::size_t ring = 0; ring < rings; ++ring) {
                 const glm::vec3 p = points[((ring + 2) * static_cast<std::size_t>(count)) + static_cast<std::size_t>(j * form.run)];
-                v[(3 * ring)]     = builder.add_vertex(p - inward - aside);
-                v[(3 * ring) + 1] = builder.add_vertex(p - inward + aside);
-                v[(3 * ring) + 2] = builder.add_vertex(p + (ridge_h * y_axis));
+                ridge[(3 * ring)]     = p - inward - aside;
+                ridge[(3 * ring) + 1] = p - inward + aside;
+                ridge[(3 * ring) + 2] = p + (ridge_h * y_axis);
             }
-            const std::size_t last = 3 * (rings - 1);
-            builder.add_triangle(v[1], v[0], v[2]);
-            builder.add_triangle(v[last], v[last + 1], v[last + 2]);
-            for (std::size_t ring = 0; (ring + 1) < rings; ++ring) {
-                const std::size_t a = 3 * ring;
-                const std::size_t b = a + 3;
-                builder.add_quad(v[a], v[a + 1], v[b + 1], v[b]);
-                builder.add_triangle(v[a + 2], v[a], v[b + 2]);
-                builder.add_triangle(v[b + 2], v[a], v[b]);
-                builder.add_triangle(v[a + 1], v[a + 2], v[b + 2]);
-                builder.add_triangle(v[b + 1], v[a + 1], v[b + 2]);
-            }
+            add_loft(builder, Kit_loft{.points = ridge, .point_count = 3, .cells = ridge_cells, .map = Kit_loft_map::along, .seam_point = 0});
         }
     }
     // The jewel on its collar.

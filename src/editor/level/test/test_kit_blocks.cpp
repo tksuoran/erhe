@@ -244,6 +244,47 @@ TEST(Kit_blocks, loft_facet_counts_per_cell)
     }
 }
 
+// mirrored: diagonal_b in the first half of a side of mirror_run points, diagonal_a in the second, so a side's halves
+// are mirror images (the stone lantern's cap).
+TEST(Kit_blocks, mirrored_cells_flip_at_the_middle_of_a_side)
+{
+    const std::vector<glm::vec3> points = make_square_rings(2);
+    Kit_mesh_builder builder;
+    add_loft(builder, Kit_loft{.points = points, .point_count = 4, .first_end = Kit_loft_end::open, .last_end = Kit_loft_end::open, .cell = Kit_loft_cell::mirrored, .mirror_run = 4});
+    const Written_mesh written{builder};
+    ASSERT_EQ(written.facets.size(), 8u);
+    const auto vertices_of = [&written](const std::size_t f) -> std::vector<uint32_t> {
+        std::vector<uint32_t> result;
+        for (const Written_corner& corner : written.facets[f]) {
+            result.push_back(corner.vertex);
+        }
+        return result;
+    };
+    EXPECT_EQ(vertices_of(0), (std::vector<uint32_t>{0, 1, 4})); // cell 0: diagonal_b
+    EXPECT_EQ(vertices_of(2), (std::vector<uint32_t>{1, 2, 5})); // cell 1: diagonal_b
+    EXPECT_EQ(vertices_of(4), (std::vector<uint32_t>{2, 3, 7})); // cell 2: diagonal_a
+    EXPECT_EQ(vertices_of(6), (std::vector<uint32_t>{3, 0, 4})); // cell 3: diagonal_a
+    expect_mapped_unmirrored(written);
+}
+
+// The seam point of a loft's rings: nearest the back on a standing loft, nearest down on a lying one, in the first ring.
+TEST(Kit_blocks, loft_seam_point_by_the_one_rule)
+{
+    // Standing: points 1 and 2 lie at -Z; the first of equals wins.
+    EXPECT_EQ(get_kit_loft_seam_point(make_square_rings(2), 4), 1u);
+    // Lying along +X: a ring of four points about the axis at y = 1, point 2 straight down.
+    std::vector<glm::vec3> lying;
+    for (const float x : {0.0f, 2.0f}) {
+        lying.push_back(glm::vec3{x, 2.0f, 0.0f});
+        lying.push_back(glm::vec3{x, 1.0f, -1.0f});
+        lying.push_back(glm::vec3{x, 0.0f, 0.0f});
+        lying.push_back(glm::vec3{x, 1.0f, 1.0f});
+    }
+    EXPECT_EQ(get_kit_loft_seam_point(lying, 4), 2u);
+    // One ring: the axis is the ring's normal (+Y), so it stands.
+    EXPECT_EQ(get_kit_loft_seam_point(std::span<const glm::vec3>{make_square_rings(1)}, 4), 1u);
+}
+
 TEST(Kit_blocks, open_wrap_is_a_grid_without_a_period)
 {
     // Rows of three points along X, one metre apart, two rows one metre apart along -Z: a level grid facing up.
