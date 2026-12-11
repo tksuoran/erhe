@@ -801,8 +801,10 @@ Move pattern (from P3; a P4 - P15 brief cites it):
   `kit_shapes_extra_17_24.cpp`; `add_tube()` and `add_cut_prism()` are lofts
   (`around`); geometry unchanged. The cut prism picks its seam point as L4
   does (a file-local function).
-- P5 (`sonnet`) L1, L2, L4 in `kit_shapes_extra_25_32.cpp`,
-  `kit_shapes_extra_33_36.cpp`.
+- P5 (`sonnet`, done) L1, L2, L4 in `kit_shapes_extra_25_32.cpp`,
+  `kit_shapes_extra_33_36.cpp`; geometry unchanged. `add_prism_between()`,
+  `add_rope()`, the builder's `add_x_prism()` (P7), and the boat skins and
+  rim (hand-built) stay.
 - P6 (`sonnet`) L1, L2, L4 in `kit_shapes_machine_01_08.cpp`,
   `kit_shapes_machine_09_18.cpp`, with `make_kit_ring_profile()` at the
   ring sites; the cam, `add_bored_plate()` and `add_bored_prism()` (L3
