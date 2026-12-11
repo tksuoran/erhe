@@ -10,7 +10,7 @@ construction" and `doc/editor/level_tools.md` "Kit brushes", and follows the
 conventions of `doc/erhe/geometry.md` "Shape texture coordinates".
 
 Done: A1 - A4 (with A3b), P0 - P15, R0 and R0F, R1 and R1F, B4, B5, C1,
-C2, R2, R2F, R2G; Q1 - Q9 ruled (U5, U6, U9), U7, U8 and U10 ruled. Next: C3 - C9 (R3 after C7), D1, D2, R4,
+C2, C3, R2, R2F, R2G; Q1 - Q9 ruled (U5, U6, U9), U7, U8 and U10 ruled. Next: C4 - C9 (R3 after C7), D1, D2, R4,
 D3. Each unit's line under "Units" states its
 present state.
 
@@ -1089,8 +1089,14 @@ point or length), and adds the files' shapes to the enforcement list.
   ring vertex where the fan's ring seam lies counts as `pole`, where the
   apex passes the fan test and the ring ends differ by the seam's
   translation; the nuts' tip failures of `nature.palm` go with it.
-- C3 (`sonnet`) `kit_shapes_extra_01_08.cpp`, `kit_shapes_extra_09_16.cpp`:
-  the broken wall.
+- C3 (`sonnet`, done) `kit_shapes_extra_01_08.cpp`, `kit_shapes_extra_09_16.cpp`:
+  the broken wall by `map_planar()`, tube maps from radii, flat tops of
+  lathes hard rings; the files' shapes enforced, `Kit_texcoords.c3_forms`
+  checks the other forms. For the user to review: two shapes changed to stay
+  within the K4 factor 4 under T6 (a tip ring under a quarter of its
+  surface's widest ring): the lamp post's lantern roof, hood hat and
+  hanging hood tips are wider, and the amphora's neck keeps at least 0.26
+  half widths (`pot_neck_least`).
 - C4 (`sonnet`) `kit_shapes_extra_17_24.cpp`, `kit_shapes_extra_25_32.cpp`,
   `kit_shapes_extra_33_36.cpp`: the tunnel, the boat.
 - C5 (`sonnet`) `kit_shapes_machine_01_08.cpp`,

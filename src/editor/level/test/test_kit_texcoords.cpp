@@ -26,6 +26,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -786,6 +787,102 @@ TEST(Kit_texcoords, c2_forms)
         EXPECT_TRUE(report.is_valid()) << name << ": " << report.failure_count() << " failures, first: " << (report.problems.empty() ? std::string{"none"} : report.problems.front());
         const editor::Kit_mesh_report mesh_report = editor::check_kit_shape(values);
         EXPECT_TRUE(mesh_report.is_valid()) << name << ": " << (mesh_report.problems.empty() ? std::string{"none"} : mesh_report.problems.front());
+    }
+}
+
+// The forms the defaults leave out of the extra shapes 01 - 16: every enum option, the count extremes and the lengths
+// that move a count.
+TEST(Kit_texcoords, c3_forms)
+{
+    class Form
+    {
+    public:
+        const char* shape_id;
+        const char* first_name;
+        const char* first_value;
+        const char* second_name;
+        const char* second_value;
+    };
+    const std::array<Form, 62> forms{{
+        {"prop.crate",         "lid",    "open",         "slats",      "5"},
+        {"prop.crate",         "lid",    "none",         "slats",      "2"},
+        {"prop.barrel",        "pose",   "lying",        "hoops",      "2"},
+        {"prop.barrel",        "bulge",  "0.0",          "segments",   "24"},
+        {"ruin.broken_wall",   "break",  "jagged",       "steps",      "24"},
+        {"ruin.broken_wall",   "break",  "slope",        "steps",      "3"},
+        {"ruin.broken_wall",   "break",  "stepped",      "steps",      "12"},
+        {"ruin.rubble",        "blocks", "8",            "radius",     "0.5"},
+        {"ruin.rubble",        "blocks", "24",           "radius",     "2.0"},
+        {"traversal.ladder",   "lean",   "0.0",          "height",     "3.0"},
+        {"traversal.ladder",   "lean",   "20.0",         "width",      "1.5"},
+        {"harbour.pier",       "braces", "none",         "length",     "6.0"},
+        {"harbour.pier",       "braces", "cross",        "pile_depth", "0.5"},
+        {"harbour.mooring",    "form",   "bollard",      "rope",       "coil"},
+        {"harbour.mooring",    "form",   "cleat",        "rope",       "none"},
+        {"harbour.mooring",    "form",   "cleat",        "rope",       "coil"},
+        {"harbour.mooring",    "form",   "post",         "rope",       "none"},
+        {"harbour.mooring",    "form",   "post",         "rope",       "coil"},
+        {"harbour.mooring",    "form",   "pile_cluster", "rope",       "none"},
+        {"harbour.mooring",    "form",   "pile_cluster", "rope",       "coil"},
+        {"light.lamp_post",    "head",   "lantern",      "arms",       "2"},
+        {"light.lamp_post",    "head",   "globe",        "arms",       "0"},
+        {"light.lamp_post",    "head",   "globe",        "arms",       "4"},
+        {"light.lamp_post",    "head",   "hood",         "arms",       "0"},
+        {"light.lamp_post",    "head",   "hood",         "arms",       "1"},
+        {"harbour.quay_wall",  "fenders", "0",           "batter",     "0.0"},
+        {"harbour.quay_wall",  "fenders", "4",           "batter",     "10.0"},
+        {"industrial.pipe",    "form",   "straight",     "flanges",    "none"},
+        {"industrial.pipe",    "form",   "elbow",        "flanges",    "ends"},
+        {"industrial.pipe",    "form",   "elbow",        "flanges",    "none"},
+        {"industrial.pipe",    "form",   "tee",          "flanges",    "ends"},
+        {"industrial.pipe",    "form",   "tee",          "flanges",    "none"},
+        {"industrial.pipe",    "form",   "straight",     "diameter",   "0.5"},
+        {"prop.pot",           "form",   "jar",          "neck",       "0.9"},
+        {"prop.pot",           "form",   "amphora",      "neck",       "0.3"},
+        {"prop.pot",           "form",   "urn",          "neck",       "0.6"},
+        {"prop.pot",           "form",   "bowl",         "width",      "0.3"},
+        {"prop.pot",           "form",   "planter",      "width",      "0.8"},
+        {"prop.table",         "form",   "table",        "legs",       "trestles"},
+        {"prop.table",         "form",   "bench",        "legs",       "posts"},
+        {"prop.table",         "form",   "bench",        "legs",       "trestles"},
+        {"prop.table",         "form",   "stool",        "legs",       "posts"},
+        {"prop.table",         "form",   "stool",        "legs",       "trestles"},
+        {"prop.table",         "form",   "shelf",        "legs",       "posts"},
+        {"prop.table",         "form",   "shelf",        "legs",       "trestles"},
+        {"prop.market_stall",  "awning", "flat",         "overhang",   "0.0"},
+        {"prop.market_stall",  "awning", "peaked",       "overhang",   "0.5"},
+        {"prop.market_stall",  "awning", "sloped",       "width",      "8.0"},
+        {"prop.cart",          "sides",  "open",         "tilt",       "0.0"},
+        {"prop.cart",          "sides",  "boards",       "tilt",       "15.0"},
+        {"prop.cart",          "sides",  "rails",        "wheel_radius", "0.8"},
+        {"prop.cart",          "sides",  "rails",        "segments",   "16"},
+        {"prop.well",          "roof",   "none",         "radius",     "0.4"},
+        {"prop.well",          "roof",   "gable",        "radius",     "3.0"},
+        {"prop.well",          "roof",   "crossbar",     "segments",   "20"},
+        {"prop.signpost",      "arms",   "1",            "lean",       "0.0"},
+        {"prop.signpost",      "arms",   "4",            "lean",       "6.0"},
+        {"prop.signpost",      "height", "6.0",          "arm_length", "1.5"},
+        {"prop.crate",         "width",  "4.0",          "height",     "0.3"},
+        {"prop.barrel",        "radius", "1.0",          "height",     "0.4"},
+        {"prop.barrel",        "radius", "0.15",         "height",     "2.0"},
+        {"ruin.broken_wall",   "length", "64.0",         "height",     "0.5"}
+    }};
+    const auto apply = [](editor::Kit_parameter_values& values, const char* name, const char* text) -> bool {
+        if (values.set_enum(name, text)) {
+            return true;
+        }
+        const std::string_view view{text};
+        if (view.find('.') == std::string_view::npos) {
+            return values.set_int(name, std::stoi(std::string{view}));
+        }
+        return values.set_float(name, std::stof(std::string{view}));
+    };
+    for (const Form& form : forms) {
+        editor::Kit_parameter_values values = defaults(get_shape(form.shape_id));
+        ASSERT_TRUE(apply(values, form.first_name,  form.first_value))  << form.shape_id << " " << form.first_name;
+        ASSERT_TRUE(apply(values, form.second_name, form.second_value)) << form.shape_id << " " << form.second_name;
+        const Kit_texcoord_report report = editor::check_kit_shape_texcoords(values);
+        EXPECT_TRUE(report.is_valid()) << form.shape_id << " " << form.first_name << " " << form.first_value << " " << form.second_name << " " << form.second_value << ": " << report.failure_count() << " failures, first: " << (report.problems.empty() ? std::string{"none"} : report.problems.front());
     }
 }
 

@@ -297,6 +297,11 @@ auto get_texcoord_enforced_shapes() -> const std::vector<std::string>&
         "architecture.battlement",
         "architecture.tower",
         "architecture.arch",
+        "ruin.broken_wall",
+        "harbour.mooring",
+        "light.lamp_post",
+        "industrial.pipe",
+        "prop.cart",
     };
     return enforced;
 }

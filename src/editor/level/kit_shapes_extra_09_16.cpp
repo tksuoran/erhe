@@ -40,21 +40,45 @@ public:
 };
 
 // A tube along rings that each have a frame of their own, a loft between two polygons; a side of each ring faces down.
+// The map takes its lengths from the rings' radii and centres, so tile counts do not follow `segments` (T9).
 void add_tube(Kit_mesh_builder& builder, const std::span<const Tube_ring> rings, const int segments, const Kit_lathe_phase phase)
 {
     std::vector<glm::vec3> points;
     std::vector<uint32_t>  band_slots;
+    std::vector<glm::vec2> outline;
+    std::vector<float>     ring_t;
+    float                  widest = 0.0f;
+    for (int i = 0; i < segments; ++i) {
+        outline.push_back(get_kit_lathe_point(i, segments, phase));
+    }
     for (std::size_t r = 0; r < rings.size(); ++r) {
         const Tube_ring& ring = rings[r];
+        widest = std::max(widest, ring.radius);
         for (int i = 0; i < segments; ++i) {
-            const glm::vec2 point = get_kit_lathe_point(i, segments, phase);
+            const glm::vec2& point = outline[static_cast<std::size_t>(i)];
             points.push_back(ring.place.at(glm::vec3{ring.radius * point.x, ring.y, ring.radius * point.y}));
         }
         if ((r + 1) < rings.size()) {
             band_slots.push_back(ring.slot);
+            const glm::vec3 here = ring.place.at(glm::vec3{0.0f, ring.y, 0.0f});
+            const glm::vec3 next = rings[r + 1].place.at(glm::vec3{0.0f, rings[r + 1].y, 0.0f});
+            ring_t.push_back(std::sqrt(glm::dot(next - here, next - here) + ((rings[r + 1].radius - ring.radius) * (rings[r + 1].radius - ring.radius))));
         }
     }
-    add_loft(builder, Kit_loft{.points = points, .point_count = segments, .band_slots = band_slots, .map = Kit_loft_map::around});
+    // t along the tube grows from its last ring.
+    std::vector<float> ring_along(rings.size(), 0.0f);
+    for (std::size_t r = 1; r < rings.size(); ++r) {
+        ring_along[r] = ring_along[r - 1] + ring_t[r - 1];
+    }
+    add_loft(builder, Kit_loft{
+        .points        = points,
+        .point_count   = segments,
+        .band_slots    = band_slots,
+        .map           = Kit_loft_map::around,
+        .around_length = 2.0f * std::numbers::pi_v<float> * widest,
+        .ring_t        = ring_along,
+        .seam_point    = get_kit_texture_seam_point(rings.front().place, outline)
+    });
 }
 
 // A ratio parameter within its own range.
@@ -280,7 +304,8 @@ void generate_pipe(const Kit_parameter_values& values, GEO::Mesh& mesh)
 // Pot: a vessel turned about the upright through its origin, hollow at its mouth.
 //
 
-constexpr uint32_t pot_stone_slot = 0;
+constexpr uint32_t pot_stone_slot  = 0;
+constexpr float    pot_neck_least = 0.26f; // an amphora's neck radius in half widths
 
 enum class Pot_form : unsigned int { jar = 0, amphora, urn, bowl, planter };
 
@@ -312,11 +337,14 @@ enum class Pot_form : unsigned int { jar = 0, amphora, urn, bowl, planter };
                 {0.5f, 0.0f}, {0.8f, 0.12f}, {1.0f, 0.42f}, {0.96f, 0.62f}, {0.9f * m, 0.86f}, {0.9f * m, 0.93f}, {m, 0.96f}, {m, 1.0f},
                 {m - 0.1f, 1.0f}, {m - 0.1f, 0.6f}
             };
-        case Pot_form::amphora:
+        case Pot_form::amphora: {
+            // The neck stays within the factor 4 of the belly (K4: the map takes the belly's tile count).
+            const float neck = std::max(0.6f * m, pot_neck_least);
             return {
-                {0.26f, 0.0f}, {0.26f, 0.03f}, {0.2f, 0.07f}, {0.72f, 0.3f}, {1.0f, 0.52f}, {0.86f, 0.68f}, {0.6f * m, 0.8f}, {0.6f * m, 0.92f},
-                {m, 0.96f}, {m, 1.0f}, {(0.6f * m) - 0.07f, 1.0f}, {(0.6f * m) - 0.07f, 0.72f}
+                {0.26f, 0.0f}, {0.26f, 0.03f}, {0.2f, 0.07f}, {0.72f, 0.3f}, {1.0f, 0.52f}, {0.86f, 0.68f}, {neck, 0.8f}, {neck, 0.92f},
+                {m, 0.96f}, {m, 1.0f}, {neck - 0.07f, 1.0f}, {neck - 0.07f, 0.72f}
             };
+        }
         case Pot_form::urn:
             return {
                 {0.5f, 0.0f}, {0.5f, 0.05f}, {0.24f, 0.1f}, {0.24f, 0.18f}, {0.72f, 0.32f}, {1.0f, 0.52f}, {1.0f, 0.62f}, {0.9f * m, 0.84f},
@@ -787,7 +815,9 @@ void generate_cart(const Kit_parameter_values& values, GEO::Mesh& mesh)
     }
     // The axle and the wheels: a disc of wood between a hub and an iron tyre.
     builder.set_slot(cart_metal_slot);
-    builder.add_box(Kit_frame{}, glm::vec3{-(form.half_w - (0.5f * form.thick)), form.axle_y - (0.4f * shaft), -0.4f * shaft}, glm::vec3{form.half_w - (0.5f * form.thick), form.axle_y + (0.4f * shaft), 0.4f * shaft}, make_kit_box_map_along(Kit_axis::x));
+    // The axle's own frame, so its map does not follow the wheels' height, which follows `segments` (T9).
+    const float axle_half = form.half_w - (0.5f * form.thick);
+    builder.add_box(Kit_frame{.origin = glm::vec3{0.0f, form.axle_y, 0.0f}}, glm::vec3{-axle_half, -0.4f * shaft, -0.4f * shaft}, glm::vec3{axle_half, 0.4f * shaft, 0.4f * shaft}, make_kit_box_map_along(Kit_axis::x));
     for (const float side : {-1.0f, 1.0f}) {
         const float a    = 0.42f * form.thick;
         const float b    = 0.5f * form.thick;
