@@ -10,7 +10,7 @@ construction" and `doc/editor/level_tools.md` "Kit brushes", and follows the
 conventions of `doc/erhe/geometry.md` "Shape texture coordinates".
 
 Done: A1 - A4 (with A3b), P0 - P15, R0 and R0F, R1 and R1F, B4, B5, C1,
-C2, R2, R2F; Q1 - Q9 ruled (U5, U6, U9), U7, U8 and U10 ruled. Next: R2G, C3 - C9 (R3 after C7), D1, D2, R4,
+C2, R2, R2F, R2G; Q1 - Q9 ruled (U5, U6, U9), U7, U8 and U10 ruled. Next: C3 - C9 (R3 after C7), D1, D2, R4,
 D3. Each unit's line under "Units" states its
 present state.
 
@@ -686,6 +686,12 @@ K1 - K5 and K7 read the generator's mesh; K6 reads the processed geometry.
   coordinate and differ in the other (T7), each corner strictly within its
   base edge's range in that coordinate, the base edges chaining into one
   ring or run, and across the edge the coordinates at its other end agree.
+  The edge from such an apex to the ring vertex where the fan's ring seam
+  lies counts as `pole` too (U10): across it the ring ends differ by one
+  translation along the coordinate the apex corners differ in, and the apex
+  corners differ along it by that translation less half the sum of the two
+  facets' base cells (one cell where the cells are equal, each apex corner
+  at the middle of its base cell).
 - K6 Every corner has a tangent made from set 0 (no fallback basis), at
   right angles to its normal, with `w` = +1.
 - K7 The texture-space bounds of each slot over its `metric` and `fitted`
@@ -1079,7 +1085,7 @@ point or length), and adds the files' shapes to the enforcement list.
   unrolled; the tests assert what they claim, the forms tests run
   `check_kit_mesh()`; the protocol comments move to
   `doc/editor/level_kit_shapes.md`.
-- R2G (`opus`) K5 at a fan's seam (U10): the edge from a fan apex to the
+- R2G (`opus`, done) K5 at a fan's seam (U10): the edge from a fan apex to the
   ring vertex where the fan's ring seam lies counts as `pole`, where the
   apex passes the fan test and the ring ends differ by the seam's
   translation; the nuts' tip failures of `nature.palm` go with it.

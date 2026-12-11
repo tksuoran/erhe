@@ -1221,10 +1221,10 @@ TEST(Kit_blocks, add_kit_sweep_maps_wood_around_and_along_with_planar_caps)
         }
         EXPECT_EQ(tip_corners, 8u);
         EXPECT_NEAR(u_max, 4.0f / c_kit_metres_per_tile, 1.0e-4f);
-        // K5: the tip's fan edges are poles but the one on the seam, whose ring end differs by the period (T6 with T7).
+        // K5: the tip's fan edges are poles, the one on the seam too (U10).
         const Kit_texcoord_report report = check_kit_texcoords(written.mesh, Kit_normal_style::smooth, 80.0f);
-        EXPECT_EQ(report.discontinuous, 1u) << (report.problems.empty() ? std::string{"none"} : report.problems.front());
-        EXPECT_EQ(report.pole, 7u);
+        EXPECT_EQ(report.discontinuous, 0u) << (report.problems.empty() ? std::string{"none"} : report.problems.front());
+        EXPECT_EQ(report.pole, 8u);
         EXPECT_EQ(report.whole_seams, 5u);
     }
 }

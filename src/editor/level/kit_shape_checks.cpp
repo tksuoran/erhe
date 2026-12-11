@@ -845,17 +845,17 @@ auto check_kit_texcoords(const GEO::Mesh& mesh, const Kit_normal_style normal_st
     // ends, or the facet normals are within the crease angle and no corner normals disagree.
     const float cos_limit = std::cos(glm::radians(crease_degrees));
     // A fan apex (T7, a pole): triangle corners sharing the along coordinate, each strictly within its base edge's
-    // around range, the base edges chaining into one ring or run.
-    const auto is_apex = [&](const GEO::index_t v) -> bool {
+    // around range, the base edges chaining into one ring or run. Returns the coordinate around.
+    const auto get_apex_axis = [&](const GEO::index_t v) -> std::optional<int> {
         const std::vector<Edge_use>& corners = vertex_corners[v];
         if (corners.size() < 3) {
-            return false;
+            return std::nullopt;
         }
         glm::vec2 lo{std::numeric_limits<float>::max()};
         glm::vec2 hi{std::numeric_limits<float>::lowest()};
         for (const Edge_use& corner : corners) {
             if ((mesh.facets.nb_vertices(corner.facet) != 3) || !facet_has_texcoords[corner.facet]) {
-                return false;
+                return std::nullopt;
             }
             lo = glm::min(lo, texcoords.get(corner.facet, corner.local_corner));
             hi = glm::max(hi, texcoords.get(corner.facet, corner.local_corner));
@@ -865,7 +865,7 @@ auto check_kit_texcoords(const GEO::Mesh& mesh, const Kit_normal_style normal_st
         const bool      same_u = span.x <= (c_kit_texcoord_continuity * scale);
         const bool      same_v = span.y <= (c_kit_texcoord_continuity * scale);
         if (same_u == same_v) {
-            return false;
+            return std::nullopt;
         }
         const int axis = same_v ? 0 : 1; // the coordinate around
         std::vector<std::array<GEO::index_t, 2>> links; // each base edge from the corner after the apex to the one before
@@ -877,7 +877,7 @@ auto check_kit_texcoords(const GEO::Mesh& mesh, const Kit_normal_style normal_st
             const float        base1 = texcoords.get(corner.facet, prev)[axis];
             const float        tol   = c_kit_texcoord_continuity * std::max({1.0f, std::abs(base0), std::abs(base1)});
             if (!((apex > (std::min(base0, base1) + tol)) && (apex < (std::max(base0, base1) - tol)))) {
-                return false;
+                return std::nullopt;
             }
             links.push_back({mesh.facets.vertex(corner.facet, next), mesh.facets.vertex(corner.facet, prev)});
         }
@@ -886,7 +886,7 @@ auto check_kit_texcoords(const GEO::Mesh& mesh, const Kit_normal_style normal_st
         std::set<GEO::index_t>                         link_ends;
         for (const std::array<GEO::index_t, 2>& link : links) {
             if (!following.emplace(link[0], link[1]).second || !link_ends.insert(link[1]).second) {
-                return false;
+                return std::nullopt;
             }
         }
         GEO::index_t start = links.front()[0];
@@ -904,7 +904,27 @@ auto check_kit_texcoords(const GEO::Mesh& mesh, const Kit_normal_style normal_st
                 break;
             }
         }
-        return visited == links.size();
+        if (visited != links.size()) {
+            return std::nullopt;
+        }
+        return axis;
+    };
+    // U10: the edge on a fan's ring seam. Its ring ends differ by a translation along the coordinate around and its
+    // apex corners by one base cell less, each apex corner at the middle of its base cell (T7).
+    const auto is_fan_seam_edge = [&](const Edge_use& first, const Edge_use& second, const Edge_texcoords& edge, const std::size_t apex_end, const int axis) -> bool {
+        const int       other = 1 - axis;
+        const glm::vec2 ring  = (apex_end == 0) ? (edge.a1 - edge.b1) : (edge.a0 - edge.b0);
+        const glm::vec2 apex  = (apex_end == 0) ? (edge.a0 - edge.b0) : (edge.a1 - edge.b1);
+        const float     tol   = c_kit_texcoord_continuity * std::max(1.0f, std::abs(ring[axis]));
+        if ((std::abs(ring[other]) > tol) || (std::abs(apex[other]) > tol) || (std::abs(ring[axis]) <= tol)) {
+            return false;
+        }
+        const auto base_width = [&](const GEO::index_t facet, const GEO::index_t apex_corner) -> float {
+            return std::abs(texcoords.get(facet, (apex_corner + 1) % 3)[axis] - texcoords.get(facet, (apex_corner + 2) % 3)[axis]);
+        };
+        const float half_cells = 0.5f * (base_width(first.facet, edge.corners_first[apex_end]) + base_width(second.facet, edge.corners_second[apex_end]));
+        const float expected   = (ring[axis] > 0.0f) ? half_cells : -half_cells;
+        return std::abs((ring[axis] - apex[axis]) - expected) <= tol;
     };
     for (const auto& [key, uses] : edges) {
         if (uses.size() != 2) {
@@ -951,12 +971,18 @@ auto check_kit_texcoords(const GEO::Mesh& mesh, const Kit_normal_style normal_st
             }
             continue;
         }
-        // A pole edge: one end is an apex and the coordinates at the other (ring side) end agree across the edge.
-        if (is_apex(mesh.facets.vertex(first.facet, edge.corners_first[0])) && near_value(edge.a1, edge.b1, c_kit_texcoord_continuity)) {
-            ++report.pole;
-            continue;
+        // A pole edge: one end is an apex and the coordinates at the other (ring side) end agree across the edge, or
+        // the edge lies on the fan's ring seam (U10).
+        bool pole = false;
+        for (std::size_t apex_end = 0; (apex_end < 2) && !pole; ++apex_end) {
+            const std::optional<int> axis = get_apex_axis(mesh.facets.vertex(first.facet, edge.corners_first[apex_end]));
+            if (!axis.has_value()) {
+                continue;
+            }
+            const bool ring_agrees = (apex_end == 0) ? near_value(edge.a1, edge.b1, c_kit_texcoord_continuity) : near_value(edge.a0, edge.b0, c_kit_texcoord_continuity);
+            pole = ring_agrees || is_fan_seam_edge(first, second, edge, apex_end, axis.value());
         }
-        if (is_apex(mesh.facets.vertex(first.facet, edge.corners_first[1])) && near_value(edge.a0, edge.b0, c_kit_texcoord_continuity)) {
+        if (pole) {
             ++report.pole;
             continue;
         }

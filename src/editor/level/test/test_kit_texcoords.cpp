@@ -10,6 +10,7 @@
 #include <fmt/format.h>
 #include <geogram/mesh/mesh.h>
 #include <glm/glm.hpp>
+#include <glm/gtc/constants.hpp>
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -304,6 +305,50 @@ TEST(Kit_texcoords, k5_seam_vertex_of_a_split_strip_is_not_a_pole)
     const Kit_texcoord_report wrong = check(*make_strip(0.3f));
     EXPECT_EQ(wrong.pole, 0u);
     EXPECT_EQ(wrong.discontinuous, 2u);
+}
+
+TEST(Kit_texcoords, k5_fan_seam_edge_is_a_pole)
+{
+    // A closed cone of eight triangles, u 0 to 8 around with its ring seam at base vertex 0, each apex corner at the
+    // middle of its base cell (T7). The last triangle's apex corner or its seam corner can be moved.
+    const auto make_cone = [](const glm::vec2 apex_shift, const glm::vec2 seam_shift) -> std::unique_ptr<GEO::Mesh> {
+        Kit_mesh_builder builder;
+        const uint32_t apex = builder.add_vertex(glm::vec3{0.0f, 0.5f, 0.0f});
+        std::array<uint32_t, 8> base{};
+        for (std::size_t i = 0; i < 8; ++i) {
+            const float angle = static_cast<float>(i) * glm::two_pi<float>() / 8.0f;
+            base[i] = builder.add_vertex(glm::vec3{std::cos(angle), 0.0f, -std::sin(angle)});
+        }
+        for (std::size_t i = 0; i < 8; ++i) {
+            const float u0   = static_cast<float>(i);
+            const bool  last = (i == 7);
+            builder.add_triangle(apex, base[(i + 1) % 8], base[i]);
+            const std::array<glm::vec2, 3> params{
+                glm::vec2{u0 + 0.5f, 0.0f} + (last ? apex_shift : glm::vec2{0.0f}),
+                glm::vec2{u0 + 1.0f, 1.0f} + (last ? seam_shift : glm::vec2{0.0f}),
+                glm::vec2{u0, 1.0f}
+            };
+            builder.set_facet_params(params);
+        }
+        std::unique_ptr<GEO::Mesh> mesh = std::make_unique<GEO::Mesh>(3, true);
+        builder.write(*mesh);
+        return mesh;
+    };
+    const Kit_texcoord_report clean = check(*make_cone(glm::vec2{0.0f}, glm::vec2{0.0f}));
+    EXPECT_EQ(clean.discontinuous, 0u) << (clean.problems.empty() ? std::string{} : clean.problems.front());
+    EXPECT_EQ(clean.pole,          8u);
+    // The apex corner off the middle of its cell: across the seam edge the apex corners differ by other than one cell.
+    const Kit_texcoord_report off_middle = check(*make_cone(glm::vec2{-0.2f, 0.0f}, glm::vec2{0.0f}));
+    EXPECT_EQ(off_middle.discontinuous, 1u);
+    EXPECT_EQ(off_middle.pole,          7u);
+    // The apex corner moved along: no fan.
+    const Kit_texcoord_report along = check(*make_cone(glm::vec2{0.0f, 0.2f}, glm::vec2{0.0f}));
+    EXPECT_EQ(along.pole, 0u);
+    EXPECT_GT(along.discontinuous, 0u);
+    // The seam corner moved along too: the ring ends differ in both coordinates.
+    const Kit_texcoord_report both = check(*make_cone(glm::vec2{0.0f}, glm::vec2{0.0f, 1.0f}));
+    EXPECT_EQ(both.discontinuous, 1u);
+    EXPECT_EQ(both.pole,          7u);
 }
 
 TEST(Kit_texcoords, k5_planar_facets_bent_with_a_jump_fail)
