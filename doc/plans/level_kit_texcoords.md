@@ -851,8 +851,10 @@ Move pattern (from P3; a P4 - P15 brief cites it):
   unchanged. `mirrored` now takes the catalogue's `mirror_run` (a side's
   points); `get_kit_loft_seam_point()` is new. The conch stays
   hand-built: its end fan has per-cell slots (H6).
-- P10 (`sonnet`) `kit_shapes_build_13_16.cpp` (blade bands, stem, stone,
-  window rings, rectangle bands, extrusions, pediment strips).
+- P10 (`sonnet`, done) `kit_shapes_build_13_16.cpp` on L2, L3, L5, L7: blade
+  bands (`fitted`, u folded across the width), stem, bud, stone,
+  window surround and casing, platform tiers, dentils, pediment strips
+  (`ruled`), bars along their length; geometry unchanged.
 - P11 (`sonnet`) `kit_shapes_build_17_20.cpp` (baluster, cane, strip
   prisms, railing post, extrusions, spiral step, newel, talus, rock
   arch).

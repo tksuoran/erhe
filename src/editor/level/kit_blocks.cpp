@@ -228,7 +228,7 @@ auto add_loft(Kit_mesh_builder& builder, const Kit_loft& loft) -> uint32_t
     // The coordinate around of cell i's second point: past the seam, one period on.
     const auto get_next_around = [&](const uint32_t i) -> float {
         const uint32_t j = (i + 1) % n;
-        return (closed && (j == loft.seam_point)) ? (around[j] + period) : around[j];
+        return (closed && !fitted && (j == loft.seam_point)) ? (around[j] + period) : around[j]; // fitted: as given, no period
     };
     const auto make_param = [&](const float along_value, const float around_value) -> glm::vec2 {
         switch (loft.map) {

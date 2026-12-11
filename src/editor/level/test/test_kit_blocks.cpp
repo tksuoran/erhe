@@ -379,7 +379,7 @@ TEST(Kit_blocks, fitted_map_takes_the_given_shares)
     const std::array<float, 2> ring_t{1.0f, 0.0f};
     Kit_mesh_builder builder;
     add_loft(builder, Kit_loft{
-        .points = points, .point_count = 4, .first_end = Kit_loft_end::open, .last_end = Kit_loft_end::fan,
+        .points = points, .point_count = 4, .wrap = Kit_loft_wrap::open, .first_end = Kit_loft_end::open, .last_end = Kit_loft_end::fan,
         .last_point = glm::vec3{0.0f, 2.0f, 0.0f}, .map = Kit_loft_map::fitted, .point_s = point_s, .ring_t = ring_t
     });
     const Written_mesh written{builder};
@@ -388,7 +388,27 @@ TEST(Kit_blocks, fitted_map_takes_the_given_shares)
         EXPECT_EQ(kind, Kit_texture_kind::fitted);
     }
     expect_near(written.facets[0][0].texcoord, glm::vec2{0.0f, 1.0f});
-    expect_near(written.facets[3][1].texcoord, glm::vec2{1.0f, 1.0f}); // the closing cell's second point
+    expect_near(written.facets[2][1].texcoord, glm::vec2{0.75f, 1.0f}); // the last cell's second point
+}
+
+TEST(Kit_blocks, fitted_map_folds_across_a_closed_loft)
+{
+    // Rings of three points folded across the width: 0, 1, then 0.5 on the underside; the closing cell ends at 0.
+    const std::vector<glm::vec3> points = {
+        {1.0f, 0.0f, 0.0f}, {-1.0f, 0.0f, 0.0f}, {0.0f, -0.5f, 0.0f},
+        {1.0f, 0.0f, 1.0f}, {-1.0f, 0.0f, 1.0f}, {0.0f, -0.5f, 1.0f}
+    };
+    const std::array<float, 3> point_s{0.0f, 1.0f, 0.5f};
+    const std::array<float, 2> ring_t{1.0f, 0.0f};
+    Kit_mesh_builder builder;
+    add_loft(builder, Kit_loft{
+        .points = points, .point_count = 3, .first_end = Kit_loft_end::open, .last_end = Kit_loft_end::open,
+        .map = Kit_loft_map::fitted, .point_s = point_s, .ring_t = ring_t
+    });
+    const Written_mesh written{builder};
+    ASSERT_EQ(written.facets.size(), 3u);
+    expect_near(written.facets[2][0].texcoord, glm::vec2{0.5f, 1.0f});
+    expect_near(written.facets[2][1].texcoord, glm::vec2{0.0f, 1.0f});
 }
 
 TEST(Kit_blocks, flat_bands_and_polygon_caps_map_upright)
