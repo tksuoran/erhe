@@ -45,3 +45,13 @@ documents (`doc/editor/level_tools.md`, `doc/plans/level_tools*.md`,
 - Coder builds write their output to a log file; never pipe a build into
   `Select-Object -First` (the build stalled) and never stop a running build
   (orphaned `cl.exe` processes kept `erhe_pch.pdb` locked).
+- A coder that widens a check to make a shape pass can open a loophole
+  (2026-12-11: a K5 "pole" rule matched every vertex of a triangulated
+  mesh and hid real defects in 9 shapes). Read every check change for
+  what else it accepts, and demand a test where a real defect still fails.
+- Sonnet coders copy a shared rule into a shape file when a block keeps it
+  private (the texture seam rule, `add_flat_prism`, `add_wire`). Brief
+  "reuse, never copy" and grep each diff for duplicated helpers.
+- A scripted edit of a plan document that cuts text up to the "next
+  bullet" can drop a heading in between; read `git show HEAD` of every plan
+  edit before moving on.
