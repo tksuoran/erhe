@@ -512,6 +512,33 @@ void get_uv_area(const Facet_texcoords& texcoords, const GEO::index_t facet, con
     out_diagonal_squared = glm::dot(hi - lo, hi - lo);
 }
 
+// dP/du and dP/dv of the triangle (a, b, c) of the facet's local corners; false when it has no texture-space area.
+auto get_triangle_gradient(
+    const std::vector<glm::vec3>& positions,
+    const GEO::Mesh&              mesh,
+    const Facet_texcoords&        texcoords,
+    const GEO::index_t            facet,
+    const std::array<GEO::index_t, 3>& corners,
+    glm::dvec3&                   out_pu,
+    glm::dvec3&                   out_pv
+) -> bool
+{
+    const glm::vec3  p0  = positions[mesh.facets.vertex(facet, corners[0])];
+    const glm::vec2  t0  = texcoords.get(facet, corners[0]);
+    const glm::dvec3 e1  = glm::dvec3{positions[mesh.facets.vertex(facet, corners[1])] - p0};
+    const glm::dvec3 e2  = glm::dvec3{positions[mesh.facets.vertex(facet, corners[2])] - p0};
+    const glm::dvec2 d1  = glm::dvec2{texcoords.get(facet, corners[1]) - t0};
+    const glm::dvec2 d2  = glm::dvec2{texcoords.get(facet, corners[2]) - t0};
+    const double     det = (d1.x * d2.y) - (d1.y * d2.x);
+    if (std::abs(det) <= (1.0e-9 * (glm::dot(d1, d1) + glm::dot(d2, d2)))) {
+        return false;
+    }
+    // [Pu Pv] = [e1 e2] * inverse([d1 d2])
+    out_pu = ((e1 * d2.y) - (e2 * d1.y)) / det;
+    out_pv = ((e2 * d1.x) - (e1 * d2.x)) / det;
+    return true;
+}
+
 // dP/du and dP/dv of the first fan triangle with texture-space area; false when there is none.
 auto get_uv_gradient(
     const std::vector<glm::vec3>& positions,
@@ -523,42 +550,52 @@ auto get_uv_gradient(
 ) -> bool
 {
     const GEO::index_t count = mesh.facets.nb_vertices(facet);
-    const glm::vec3    p0    = positions[mesh.facets.vertex(facet, 0)];
-    const glm::vec2    t0    = texcoords.get(facet, 0);
     for (GEO::index_t c = 1; (c + 1) < count; ++c) {
-        const glm::dvec3 e1 = glm::dvec3{positions[mesh.facets.vertex(facet, c    )] - p0};
-        const glm::dvec3 e2 = glm::dvec3{positions[mesh.facets.vertex(facet, c + 1)] - p0};
-        const glm::dvec2 d1 = glm::dvec2{texcoords.get(facet, c    ) - t0};
-        const glm::dvec2 d2 = glm::dvec2{texcoords.get(facet, c + 1) - t0};
-        const double     det = (d1.x * d2.y) - (d1.y * d2.x);
-        if (std::abs(det) <= (1.0e-9 * (glm::dot(d1, d1) + glm::dot(d2, d2)))) {
-            continue;
+        if (get_triangle_gradient(positions, mesh, texcoords, facet, {0, c, c + 1}, out_pu, out_pv)) {
+            return true;
         }
-        // [Pu Pv] = [e1 e2] * inverse([d1 d2])
-        out_pu = ((e1 * d2.y) - (e2 * d1.y)) / det;
-        out_pv = ((e2 * d1.x) - (e1 * d2.x)) / det;
-        return true;
     }
     return false;
 }
 
-// Metres per unit of texture coordinate along u and v: the lengths of dP/du and dP/dv; false when the facet has no
-// texture-space area.
-auto get_metres_per_tile(
+// Metres per unit of texture coordinate along u and v (the lengths of dP/du and dP/dv) over the corner triangles
+// (previous, corner, next) of a facet: the least and the most per direction, and the largest |cos| between dP/du and
+// dP/dv. A tapered facet differs between its corners; a triangle has one gradient.
+class Facet_density
+{
+public:
+    glm::vec2 narrowest{std::numeric_limits<float>::max()};
+    glm::vec2 widest   {0.0f};
+    float     shear    {0.0f};
+};
+
+// False when no corner triangle has texture-space area.
+auto get_facet_density(
     const std::vector<glm::vec3>& positions,
     const GEO::Mesh&              mesh,
     const Facet_texcoords&        texcoords,
     const GEO::index_t            facet,
-    glm::vec2&                    out_metres
+    Facet_density&                out_density
 ) -> bool
 {
-    glm::dvec3 pu{0.0};
-    glm::dvec3 pv{0.0};
-    if (!get_uv_gradient(positions, mesh, texcoords, facet, pu, pv)) {
-        return false;
+    const GEO::index_t count = mesh.facets.nb_vertices(facet);
+    bool               found = false;
+    for (GEO::index_t c = 0; c < count; ++c) {
+        glm::dvec3 pu{0.0};
+        glm::dvec3 pv{0.0};
+        if (!get_triangle_gradient(positions, mesh, texcoords, facet, {(c + count - 1) % count, c, (c + 1) % count}, pu, pv)) {
+            continue;
+        }
+        const glm::vec2 metres{static_cast<float>(glm::length(pu)), static_cast<float>(glm::length(pv))};
+        out_density.narrowest = glm::min(out_density.narrowest, metres);
+        out_density.widest    = glm::max(out_density.widest,    metres);
+        const double lengths = glm::length(pu) * glm::length(pv);
+        if (lengths > 0.0) {
+            out_density.shear = std::max(out_density.shear, static_cast<float>(std::abs(glm::dot(pu, pv)) / lengths));
+        }
+        found = true;
     }
-    out_metres = glm::vec2{static_cast<float>(glm::length(pu)), static_cast<float>(glm::length(pv))};
-    return true;
+    return found;
 }
 
 auto near_value(const glm::vec2& a, const glm::vec2& b, const float tolerance) -> bool
@@ -635,30 +672,45 @@ auto check_kit_texcoords(const GEO::Mesh& mesh, const Kit_normal_style normal_st
         if (kind == Kit_texture_kind::fitted) {
             continue;
         }
-        glm::vec2 metres{0.0f};
-        if (!get_metres_per_tile(positions, mesh, texcoords, f, metres)) {
+        Facet_density density;
+        if (!get_facet_density(positions, mesh, texcoords, f, density)) {
             continue;
         }
-        const glm::vec2 ratio = metres / c_kit_metres_per_tile;
-        const float     low   = std::min(ratio.x, ratio.y);
-        const float     high  = std::max(ratio.x, ratio.y);
-        const bool      extreme = (high > c_kit_texcoord_extreme_factor) || (low < (1.0f / c_kit_texcoord_extreme_factor));
-        bool            outside = extreme;
+        // U8: judged at the widest edge; a planar facet is the same at every corner.
+        const glm::vec2 widest    = density.widest    / c_kit_metres_per_tile;
+        const glm::vec2 narrowest = density.narrowest / c_kit_metres_per_tile;
+        const float     high      = std::max(widest.x, widest.y);
+        const float     low       = std::min(widest.x, widest.y);
+        const bool      extreme   = (high > c_kit_texcoord_extreme_factor) || (low < (1.0f / c_kit_texcoord_extreme_factor));
+        bool            outside   = extreme;
         if (kind == Kit_texture_kind::planar) {
-            outside = outside || (std::abs(ratio.x - 1.0f) > c_kit_texcoord_planar_density) || (std::abs(ratio.y - 1.0f) > c_kit_texcoord_planar_density);
+            for (const glm::vec2& ratio : {widest, narrowest}) {
+                outside = outside || (std::abs(ratio.x - 1.0f) > c_kit_texcoord_planar_density) || (std::abs(ratio.y - 1.0f) > c_kit_texcoord_planar_density);
+            }
+            outside = outside || (density.shear > c_kit_texcoord_planar_shear);
         } else {
             outside = outside || (high > c_kit_texcoord_metric_factor) || (low < (1.0f / c_kit_texcoord_metric_factor));
+            if ((widest.x > (c_kit_texcoord_taper_factor * narrowest.x)) || (widest.y > (c_kit_texcoord_taper_factor * narrowest.y))) {
+                ++report.taper;
+            }
         }
         if (extreme) {
             ++report.extreme_stretch;
         }
         if (outside) {
             ++report.density;
-            add_texcoord_problem(report, fmt::format("K4 facet {} has {} x {} metres per tile", f, metres.x, metres.y));
+            add_texcoord_problem(
+                report,
+                fmt::format(
+                    "K4 facet {} has {} x {} metres per tile at its widest, {} x {} at its narrowest, shear {}",
+                    f, density.widest.x, density.widest.y, density.narrowest.x, density.narrowest.y, density.shear
+                )
+            );
         }
     }
 
-    // K5: edges used by exactly two facets of one slot that shade smooth.
+    // K5: edges used by exactly two facets of one slot that shade smooth: the generator's corner normals agree at both
+    // ends, or the facet normals are within the crease angle and no corner normals disagree.
     const float cos_limit = std::cos(glm::radians(crease_degrees));
     std::unordered_map<uint64_t, std::vector<Edge_use>> edges;
     for (GEO::index_t f = 0, end = mesh.facets.nb(); f < end; ++f) {
@@ -681,9 +733,6 @@ auto check_kit_texcoords(const GEO::Mesh& mesh, const Kit_normal_style normal_st
         if (!facet_has_texcoords[first.facet] || !facet_has_texcoords[second.facet]) {
             continue;
         }
-        if (glm::dot(facet_normals[first.facet], facet_normals[second.facet]) < cos_limit) {
-            continue;
-        }
         // Both ends of the edge, as corners of each facet.
         const GEO::index_t count_first  = mesh.facets.nb_vertices(first.facet);
         const GEO::index_t count_second = mesh.facets.nb_vertices(second.facet);
@@ -693,15 +742,21 @@ auto check_kit_texcoords(const GEO::Mesh& mesh, const Kit_normal_style normal_st
             const GEO::index_t vertex = mesh.facets.vertex(first.facet, corners_first[end]);
             corners_second[end] = ((mesh.facets.vertex(second.facet, second.local_corner) == vertex) ? second.local_corner : ((second.local_corner + 1) % count_second));
         }
-        bool hard = false;
+        bool hard        = false;
+        bool all_present = true;
         for (std::size_t end = 0; end < 2; ++end) {
             const std::optional<glm::vec3> n0 = corner_normals.get(mesh, first.facet,  corners_first [end]);
             const std::optional<glm::vec3> n1 = corner_normals.get(mesh, second.facet, corners_second[end]);
-            if (n0.has_value() && n1.has_value() && (glm::dot(*n0, *n1) < c_kit_texcoord_normal_agree)) {
+            if (!n0.has_value() || !n1.has_value()) {
+                all_present = false;
+            } else if (glm::dot(*n0, *n1) < c_kit_texcoord_normal_agree) {
                 hard = true;
             }
         }
         if (hard) {
+            continue;
+        }
+        if (!all_present && (glm::dot(facet_normals[first.facet], facet_normals[second.facet]) < cos_limit)) {
             continue;
         }
         const glm::vec2 a0 = texcoords.get(first.facet,  corners_first [0]);
@@ -713,8 +768,16 @@ auto check_kit_texcoords(const GEO::Mesh& mesh, const Kit_normal_style normal_st
         }
         const glm::vec2 shift0 = b0 - a0;
         const glm::vec2 shift1 = b1 - a1;
-        if (near_value(shift0, shift1, c_kit_texcoord_continuity) && (std::abs(shift0.y) <= (c_kit_texcoord_continuity * std::max(1.0f, std::abs(a0.y))))) {
-            ++report.seams;
+        // A ring seam: one translation at both ends, along u (around a T6 surface) or along v (around an `along` member, T5).
+        const bool along_u = std::abs(shift0.y) <= (c_kit_texcoord_continuity * std::max(1.0f, std::abs(a0.y)));
+        const bool along_v = std::abs(shift0.x) <= (c_kit_texcoord_continuity * std::max(1.0f, std::abs(a0.x)));
+        if (near_value(shift0, shift1, c_kit_texcoord_continuity) && (along_u || along_v)) {
+            const float tiles = along_u ? shift0.x : shift0.y;
+            if (std::abs(tiles - std::round(tiles)) <= (c_kit_texcoord_continuity * std::max(1.0f, std::abs(tiles)))) {
+                ++report.whole_seams;
+            } else {
+                ++report.fractional_seams;
+            }
             continue;
         }
         ++report.discontinuous;
@@ -777,26 +840,36 @@ void check_kit_tangents(const GEO::Mesh& mesh, const Kit_normal_style normal_sty
 
 namespace {
 
-// Per slot: {min u, min v, max u, max v} over the corners that have coordinates; absent slots hold an empty marker.
-auto get_slot_texcoord_bounds(const GEO::Mesh& mesh) -> std::map<uint32_t, std::array<float, 4>>
+class Slot_texcoord_bounds
 {
-    std::map<uint32_t, std::array<float, 4>> bounds;
-    const Facet_texcoords texcoords{mesh};
-    std::vector<uint32_t> slots;
-    read_kit_facet_slots(mesh, slots);
+public:
+    glm::vec2 lo   {std::numeric_limits<float>::max()};
+    glm::vec2 hi   {std::numeric_limits<float>::lowest()};
+    bool      empty{true}; // no metric or fitted corner with coordinates
+};
+
+// Per slot of any facet: the bounds of the corners of its metric and fitted facets that have coordinates.
+auto get_slot_texcoord_bounds(const GEO::Mesh& mesh) -> std::map<uint32_t, Slot_texcoord_bounds>
+{
+    std::map<uint32_t, Slot_texcoord_bounds> bounds;
+    const Facet_texcoords         texcoords{mesh};
+    std::vector<uint32_t>         slots;
+    std::vector<Kit_texture_kind> kinds;
+    read_kit_facet_slots        (mesh, slots);
+    read_kit_facet_texture_kinds(mesh, kinds);
     for (GEO::index_t f = 0, end = mesh.facets.nb(); f < end; ++f) {
-        std::array<float, 4>& slot_bounds = bounds.try_emplace(
-            slots[f], std::array<float, 4>{std::numeric_limits<float>::max(), std::numeric_limits<float>::max(), std::numeric_limits<float>::lowest(), std::numeric_limits<float>::lowest()}
-        ).first->second;
+        Slot_texcoord_bounds& slot_bounds = bounds[slots[f]];
+        if (kinds[f] == Kit_texture_kind::planar) {
+            continue;
+        }
         for (GEO::index_t c = 0, count = mesh.facets.nb_vertices(f); c < count; ++c) {
             if (!texcoords.has(f, c)) {
                 continue;
             }
             const glm::vec2 t = texcoords.get(f, c);
-            slot_bounds[0] = std::min(slot_bounds[0], t.x);
-            slot_bounds[1] = std::min(slot_bounds[1], t.y);
-            slot_bounds[2] = std::max(slot_bounds[2], t.x);
-            slot_bounds[3] = std::max(slot_bounds[3], t.y);
+            slot_bounds.lo    = glm::min(slot_bounds.lo, t);
+            slot_bounds.hi    = glm::max(slot_bounds.hi, t);
+            slot_bounds.empty = false;
         }
     }
     return bounds;
@@ -806,21 +879,24 @@ auto get_slot_texcoord_bounds(const GEO::Mesh& mesh) -> std::map<uint32_t, std::
 
 auto count_kit_texcoord_bound_differences(const GEO::Mesh& lhs, const GEO::Mesh& rhs) -> unsigned int
 {
-    const std::map<uint32_t, std::array<float, 4>> a = get_slot_texcoord_bounds(lhs);
-    const std::map<uint32_t, std::array<float, 4>> b = get_slot_texcoord_bounds(rhs);
+    const std::map<uint32_t, Slot_texcoord_bounds> a = get_slot_texcoord_bounds(lhs);
+    const std::map<uint32_t, Slot_texcoord_bounds> b = get_slot_texcoord_bounds(rhs);
     unsigned int differences = 0;
     for (const auto& [slot, bounds] : a) {
-        const std::map<uint32_t, std::array<float, 4>>::const_iterator other = b.find(slot);
-        if (other == b.end()) {
+        const std::map<uint32_t, Slot_texcoord_bounds>::const_iterator other = b.find(slot);
+        if ((other == b.end()) || (bounds.empty != other->second.empty)) {
             ++differences;
             continue;
         }
-        for (std::size_t i = 0; i < 4; ++i) {
-            const float scale = std::max({1.0f, std::abs(bounds[i]), std::abs(other->second[i])});
-            if (!(std::abs(bounds[i] - other->second[i]) <= (c_kit_texcoord_bounds * scale))) {
-                ++differences;
-                break;
-            }
+        if (bounds.empty) {
+            continue;
+        }
+        const glm::vec2 span      = glm::max(bounds.hi - bounds.lo, other->second.hi - other->second.lo);
+        const glm::vec2 tolerance = glm::max(c_kit_texcoord_bounds_share * span, glm::vec2{c_kit_texcoord_bounds_floor});
+        const glm::vec2 lo_error  = glm::abs(bounds.lo - other->second.lo);
+        const glm::vec2 hi_error  = glm::abs(bounds.hi - other->second.hi);
+        if (!((lo_error.x <= tolerance.x) && (lo_error.y <= tolerance.y) && (hi_error.x <= tolerance.x) && (hi_error.y <= tolerance.y))) {
+            ++differences;
         }
     }
     for (const auto& [slot, bounds] : b) {

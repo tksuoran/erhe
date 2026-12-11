@@ -181,12 +181,12 @@ question each names.
   by T4 from a `Kit_texture_frame`. Nothing applies it automatically, and
   `write()` leaves a facet without coordinates without texture
   coordinate 0 (no zero fill, no fallback).
-- M3 Surface state: `set_texture_surface(float u_period)`; a facet reads
-  the surface coordinates its vertices carry (`set_vertex_surface(vertex,
-  uv)`, tiles). With a period, the facet's corners are unwrapped against
-  its first corner (a difference above half the period moves by one
-  period), so a ring whose indices close with `(i + 1) % n` needs no seam
-  vertices.
+- M3 Surface state: a facet reads the parameters its vertices carry
+  (`set_vertex_param()`). Within a `Kit_texture_scope{builder, s_period,
+  kind}` the facet's corners are unwrapped against its first corner (a
+  difference above half the period moves by one period), so a ring whose
+  indices close with `(i + 1) % n` needs no seam vertices; a facet spanning
+  half the period or more fails a verify.
 - M4 Explicit corners: `set_facet_texcoords(std::span<const glm::vec2>)`
   replaces the coordinates of the facet added last.
 - M5 Kind: `set_texture_kind(Kit_texture_kind::metric | planar | fitted)`
@@ -641,17 +641,32 @@ K1 - K5 and K7 read the generator's mesh; K6 reads the processed geometry.
 - K1 Every corner has a finite texture coordinate 0.
 - K2 No facet has zero area in texture space.
 - K3 Every facet is unmirrored (T3).
-- K4 Density: metres per tile along `u` and along `v` of every `planar`
-  and `metric` facet (M5). A `planar` facet is at T2 within 0.1 %; a
-  `metric` facet within the factor 1.5; any facet beyond the factor 4
-  fails as extreme stretch. A `fitted` facet passes K2 and K3 only.
-- K5 Continuity: across an edge between two facets of one slot that shades
-  smooth, the coordinates agree, or differ by one translation along `u`
-  that is equal at both ends (a ring seam). The report counts the seams.
+- K4 Density: metres per tile along `u` and along `v` (the lengths of
+  dP/du and dP/dv) of every `planar` and `metric` facet (M5), at each
+  corner triangle (previous, corner, next), keeping the least and the most
+  per direction. A `planar` facet is at T2 within 0.1 % at every corner,
+  with dP/du at right angles to dP/dv (|cos| at most 0.001; shear fails).
+  A `metric` facet is judged at its widest edge, the most (U8): within the
+  factor 1.5; where the most and the least of a direction differ by more
+  than the factor 1.5 it counts as `taper`, reported and not a failure.
+  Any facet beyond the factor 4 at its widest fails as extreme stretch. A
+  `fitted` facet passes K2 and K3 only.
+- K5 Continuity: an edge between two facets of one slot shades smooth
+  where the generator's corner normals agree at both ends
+  (`set_smooth_from()`), or where the facet normals are within the crease
+  angle and no corner normals disagree. Across it the coordinates agree, or
+  differ by one translation, equal at both ends, along `u` (around a T6
+  surface) or along `v` (around a member mapped along its length, T5): a
+  ring seam. The report counts whole-tile seams (a whole number of tiles)
+  and fractional seams apart. Q2 allows a fractional seam only where the
+  length around is below two tiles; the check cannot see that length, so
+  the survey reader judges the fractional seams.
 - K6 Every corner has a tangent made from set 0 (no fallback basis), at
   right angles to its normal, with `w` = +1.
-- K7 The texture-space bounds of each slot are equal at every `detail`
-  value (T9).
+- K7 The texture-space bounds of each slot over its `metric` and `fitted`
+  facets are equal at every `detail` value (T9): each bound within 2 % of
+  the larger of the two spans along its axis, at least 0.001 tiles.
+  `planar` facets map by T4 from final positions and are left out.
 
 The test `Kit_texcoords` runs the checks over the rows of S10. An
 enforcement list in the test support names the shape ids whose failures
@@ -684,10 +699,11 @@ specific to the plan.
   changed shapes with a before / after contact sheet.
 - H4 Per-unit renders, by the coder: `python3 scripts/level_shape_render.py
   --editor build/Ninja_Vulkan_Debug_clang/bin/editor --only <ids>
-  --uv-check --tag uv`, then the contact sheet. The coder reads the single
-  images and names in its report every shape it corrected after looking.
-  The orchestrator reads the contact sheet only, and gives its path to the
-  user (`memory-bank/topics/level_tools.md` "Shape work preferences").
+  --uv-check --tag uv`, once more with `--shader-debug 4 --tag tangent`,
+  then the contact sheet of the tags `uv` and `tangent`. The coder reads
+  the single images and names in its report every shape it corrected after
+  looking. The orchestrator reads the contact sheet only, and gives its
+  path to the user (`memory-bank/topics/level_tools.md` "Shape work preferences").
 - H5 Renders run only while no other editor runs (`pgrep -ax editor`
   prints none) and the display is unlocked; otherwise the coder reports
   "renders pending" and the orchestrator runs H4 for the pending units
@@ -734,16 +750,12 @@ Each unit is one commit. "Files" lists what it changes besides its tests.
 - A4 Done: `--uv-check`, `--shader-debug <n>`, comma-separated `--only` in
   `scripts/level_shape_render.py` (`doc/editor/level_tools.md` "Shape images").
 - R1 (Fable, done) Mechanism and tangents sound; no preview brush leak.
-  - R1F (`opus`, before B4): K4 evaluates every corner triangle (min and
-    max per direction), `planar` also requires dP/du square to dP/dv,
-    taper per U8; K7 leaves `planar` facets out and compares with about 2 %
-    of the span; K5 splits seams into whole-tile and fractional (Q2) and
-    treats an edge as smooth where the generator's corner normals agree;
-    the s period only through `Kit_texture_scope` (or a span verify in
-    `finish_facet()`); per-facet corner offsets for the map functions;
-    `map_projected()` facing check; the grid texture gets a label per cell
-    and `level_shape_render.py` a repeat scale and `--shader-debug 4`
-    beside the grid; the `kit_geometry.cpp:117` comment.
+  - R1F (`opus`, done) K4 per corner triangle with taper (U8) and planar
+    shear, K5 smooth by corner normals and whole / fractional seams along
+    u or v, K7 without `planar` facets at 2 % of the span; the s period
+    only through `Kit_texture_scope` with a span verify; per-facet corner
+    offsets; the `map_projected()` facing verify; labelled grid cells,
+    `--uv-repeat`; the whole geometry drops the texture kind attribute.
   - B4: `map_fitted()` takes the rim range from `add_leaf_shell()`.
   - C1 recipes: a hand-built facet on vertices of two blocks inherits
     their (s, t); state its coordinates explicitly.
@@ -1014,7 +1026,7 @@ point or length), and adds the files' shapes to the enforcement list.
 - D2 Final pass, by the orchestrator: the build of `editor` and
   `editor_level_tests`; the whole `editor_level_tests`;
   `scripts/level_tools_verify.py`; `scripts/level_shape_render.py` over
-  every shape with `--uv-check`, and once more with `--shader-debug 5`;
+  every shape with `--uv-check`, and once more with `--shader-debug 4`;
   `ctest`. It stops at the first failed build.
 - R4 Review of the whole series (`memory-bank/topics/level_tools.md`
   "Agent workflow traps"), then the fixes as one unit.

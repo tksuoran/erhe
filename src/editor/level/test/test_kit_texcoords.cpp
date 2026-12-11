@@ -134,6 +134,56 @@ TEST(Kit_texcoords, k4_density_by_kind)
     EXPECT_EQ(fitted.extreme_stretch, 0u);
 }
 
+namespace {
+
+// A quad of the given corners in the plane z = 0, counter-clockwise seen from +z, with the given coordinates.
+auto make_shaped_quad(const std::array<glm::vec3, 4>& positions, const std::array<glm::vec2, 4>& params, const Kit_texture_kind kind) -> std::unique_ptr<GEO::Mesh>
+{
+    Kit_mesh_builder builder;
+    builder.set_texture_kind(kind);
+    const uint32_t v0 = builder.add_vertex(positions[0]);
+    const uint32_t v1 = builder.add_vertex(positions[1]);
+    const uint32_t v2 = builder.add_vertex(positions[2]);
+    const uint32_t v3 = builder.add_vertex(positions[3]);
+    builder.add_quad(v0, v1, v2, v3);
+    builder.set_facet_params(params);
+    std::unique_ptr<GEO::Mesh> mesh = std::make_unique<GEO::Mesh>(3, true);
+    builder.write(*mesh);
+    return mesh;
+}
+
+} // anonymous namespace
+
+TEST(Kit_texcoords, k4_taper_is_judged_at_the_widest_edge)
+{
+    // A trapezoid 1 m wide at the bottom and 0.5 m at the top, both edges one tile: metric at its widest, taper by 2.
+    const std::array<glm::vec3, 4> trapezoid{glm::vec3{0.0f, 0.0f, 0.0f}, glm::vec3{1.0f, 0.0f, 0.0f}, glm::vec3{0.75f, 1.0f, 0.0f}, glm::vec3{0.25f, 1.0f, 0.0f}};
+    const Kit_texcoord_report tapered = check(*make_shaped_quad(trapezoid, unit_params(0.0f), Kit_texture_kind::metric));
+    EXPECT_EQ(tapered.density, 0u) << (tapered.problems.empty() ? std::string{} : tapered.problems.front());
+    EXPECT_EQ(tapered.taper,   1u);
+    // The same taper at a widest edge of 2 m per tile fails as density.
+    const std::array<glm::vec3, 4> wide{trapezoid[0] * 2.0f, trapezoid[1] * 2.0f, trapezoid[2] * 2.0f, trapezoid[3] * 2.0f};
+    const Kit_texcoord_report wide_report = check(*make_shaped_quad(wide, unit_params(0.0f), Kit_texture_kind::metric));
+    EXPECT_EQ(wide_report.density, 1u);
+    EXPECT_EQ(wide_report.taper,   1u);
+    // A slight taper is no taper; a planar facet never counts taper but fails density.
+    const std::array<glm::vec3, 4> slight{glm::vec3{0.0f, 0.0f, 0.0f}, glm::vec3{1.0f, 0.0f, 0.0f}, glm::vec3{0.95f, 1.0f, 0.0f}, glm::vec3{0.05f, 1.0f, 0.0f}};
+    EXPECT_EQ(check(*make_shaped_quad(slight, unit_params(0.0f), Kit_texture_kind::metric)).taper, 0u);
+    const Kit_texcoord_report planar = check(*make_shaped_quad(trapezoid, unit_params(0.0f), Kit_texture_kind::planar));
+    EXPECT_EQ(planar.taper,   0u);
+    EXPECT_EQ(planar.density, 1u);
+}
+
+TEST(Kit_texcoords, k4_planar_shear_fails)
+{
+    // A rhombus of unit sides at 80 degrees mapped to a unit square: one metre per tile along u and v, but sheared.
+    const float s = std::sin(glm::radians(10.0f));
+    const float c = std::cos(glm::radians(10.0f));
+    const std::array<glm::vec3, 4> rhombus{glm::vec3{0.0f, 0.0f, 0.0f}, glm::vec3{1.0f, 0.0f, 0.0f}, glm::vec3{1.0f + s, c, 0.0f}, glm::vec3{s, c, 0.0f}};
+    EXPECT_EQ(check(*make_shaped_quad(rhombus, unit_params(0.0f), Kit_texture_kind::planar)).density, 1u);
+    EXPECT_EQ(check(*make_shaped_quad(rhombus, unit_params(0.0f), Kit_texture_kind::metric)).density, 0u);
+}
+
 TEST(Kit_texcoords, k5_continuity_and_seams)
 {
     const auto make_pair = [](const std::array<glm::vec2, 4>& second, const uint32_t second_slot) -> std::unique_ptr<GEO::Mesh> {
@@ -150,26 +200,40 @@ TEST(Kit_texcoords, k5_continuity_and_seams)
     {
         const Kit_texcoord_report report = check(*make_pair(unit_params(1.0f), 0));
         EXPECT_EQ(report.discontinuous, 0u);
-        EXPECT_EQ(report.seams, 0u);
+        EXPECT_EQ(report.whole_seams, 0u);
+        EXPECT_EQ(report.fractional_seams, 0u);
     }
-    // A u translation equal at both ends is a seam, counted and not a failure.
+    // A u translation equal at both ends is a seam, counted and not a failure: by whole tiles or by a fraction (Q2).
     {
         const Kit_texcoord_report report = check(*make_pair(unit_params(3.0f), 0));
         EXPECT_EQ(report.discontinuous, 0u);
-        EXPECT_EQ(report.seams, 1u);
+        EXPECT_EQ(report.whole_seams, 1u);
+        EXPECT_EQ(report.fractional_seams, 0u);
+        const Kit_texcoord_report fractional = check(*make_pair(unit_params(1.5f), 0));
+        EXPECT_EQ(fractional.discontinuous, 0u);
+        EXPECT_EQ(fractional.whole_seams, 0u);
+        EXPECT_EQ(fractional.fractional_seams, 1u);
     }
-    // A shift along v, or a shift that differs at the two ends, fails.
+    // A shift along v alone is the seam of a member mapped along its length (T5).
     {
         std::array<glm::vec2, 4> up = unit_params(1.0f);
         for (glm::vec2& t : up) { t.y += 0.5f; }
-        EXPECT_EQ(check(*make_pair(up, 0)).discontinuous, 1u);
+        const Kit_texcoord_report report = check(*make_pair(up, 0));
+        EXPECT_EQ(report.discontinuous, 0u);
+        EXPECT_EQ(report.fractional_seams, 1u);
+    }
+    // A shift along both axes, or one that differs at the two ends, fails.
+    {
+        std::array<glm::vec2, 4> diagonal = unit_params(2.0f);
+        for (glm::vec2& t : diagonal) { t.y += 1.0f; }
+        EXPECT_EQ(check(*make_pair(diagonal, 0)).discontinuous, 1u);
         std::array<glm::vec2, 4> skew = unit_params(1.0f);
         skew[0].x += 0.5f;
         EXPECT_EQ(check(*make_pair(skew, 0)).discontinuous, 1u);
     }
     // A faceted shape and a pair of two slots are not smooth edges.
-    EXPECT_EQ(check(*make_pair(unit_params(3.0f), 0), Kit_normal_style::faceted).seams, 0u);
-    EXPECT_EQ(check(*make_pair(unit_params(3.0f), 1)).seams, 0u);
+    EXPECT_EQ(check(*make_pair(unit_params(3.0f), 0), Kit_normal_style::faceted).whole_seams, 0u);
+    EXPECT_EQ(check(*make_pair(unit_params(3.0f), 1)).whole_seams, 0u);
     EXPECT_EQ(check(*make_pair(unit_params(3.0f), 1)).discontinuous, 0u);
 }
 
@@ -190,7 +254,27 @@ TEST(Kit_texcoords, k5_hard_edge_is_not_checked)
     GEO::Mesh mesh{3, true};
     builder.write(mesh);
     EXPECT_EQ(check(mesh, Kit_normal_style::smooth).discontinuous, 0u);
-    EXPECT_EQ(check(mesh, Kit_normal_style::smooth).seams, 0u);
+    EXPECT_EQ(check(mesh, Kit_normal_style::smooth).whole_seams, 0u);
+}
+
+TEST(Kit_texcoords, k5_smooth_from_edge_is_checked)
+{
+    // The same right angle under set_smooth_from(): the generator's corner normals agree, so the edge shades smooth.
+    Kit_mesh_builder builder;
+    const uint32_t a = builder.add_vertex(glm::vec3{0.0f, 0.0f, 0.0f});
+    const uint32_t b = builder.add_vertex(glm::vec3{1.0f, 0.0f, 0.0f});
+    const uint32_t c = builder.add_vertex(glm::vec3{1.0f, 1.0f, 0.0f});
+    const uint32_t d = builder.add_vertex(glm::vec3{0.0f, 1.0f, 0.0f});
+    const uint32_t e = builder.add_vertex(glm::vec3{1.0f, 1.0f, 1.0f});
+    const uint32_t f = builder.add_vertex(glm::vec3{0.0f, 1.0f, 1.0f});
+    builder.add_quad(a, b, c, d);
+    builder.set_facet_params(unit_params(0.0f));
+    builder.add_quad(d, c, e, f);
+    builder.set_facet_params(std::array<glm::vec2, 4>{glm::vec2{0.0f, -1.0f}, glm::vec2{1.5f, -1.0f}, glm::vec2{1.5f, -2.0f}, glm::vec2{0.0f, -2.0f}}); // c differs: no translation
+    builder.set_smooth_from(a);
+    GEO::Mesh mesh{3, true};
+    builder.write(mesh);
+    EXPECT_EQ(check(mesh, Kit_normal_style::smooth).discontinuous, 1u);
 }
 
 TEST(Kit_texcoords, k7_bounds_by_slot)
@@ -208,6 +292,13 @@ TEST(Kit_texcoords, k7_bounds_by_slot)
     GEO::Mesh two_slots{3, true};
     builder.write(two_slots);
     EXPECT_EQ(editor::count_kit_texcoord_bound_differences(*a, two_slots), 1u);
+    // Within 2 % of the span is equal; planar facets are left out.
+    std::unique_ptr<GEO::Mesh> close = make_quad(unit_params(0.0f, 1.01f), Kit_texture_kind::metric);
+    EXPECT_EQ(editor::count_kit_texcoord_bound_differences(*a, *close), 0u);
+    std::unique_ptr<GEO::Mesh> planar_a = make_quad(unit_params(0.0f),       Kit_texture_kind::planar);
+    std::unique_ptr<GEO::Mesh> planar_b = make_quad(unit_params(0.0f, 1.5f), Kit_texture_kind::planar);
+    EXPECT_EQ(editor::count_kit_texcoord_bound_differences(*planar_a, *planar_b), 0u);
+    EXPECT_EQ(editor::count_kit_texcoord_bound_differences(*a, *planar_a), 1u);
 }
 
 namespace {
@@ -346,7 +437,7 @@ TEST(Kit_texcoords, DISABLED_survey)
     std::filesystem::create_directories("logs");
     std::FILE* file = std::fopen("logs/kit_texcoord_survey.txt", "wb");
     ASSERT_NE(file, nullptr);
-    const std::string header = "# id | row (batch index of the rows tables) | facets | K1 missing | K2 zero area | K3 mirrored | K4 density (extreme) | K5 discontinuous (seams) | K6 tangents | K7 bounds\n";
+    const std::string header = "# id | row (batch index of the rows tables) | facets | K1 missing | K2 zero area | K3 mirrored | K4 density (extreme) | K4 taper | K5 discontinuous (whole seams, fractional seams) | K6 tangents | K7 bounds\n";
     std::fwrite(header.data(), 1, header.size(), file);
     const std::vector<Kit_shape_rows>& batches = get_all_rows();
     for (std::size_t batch = 0; batch < batches.size(); ++batch) {
@@ -354,9 +445,10 @@ TEST(Kit_texcoords, DISABLED_survey)
             const Kit_shape_definition& shape  = get_shape(id.c_str());
             const Kit_texcoord_report   report = editor::check_kit_shape_texcoords(defaults(shape));
             const std::string line = fmt::format(
-                "{} | {} | {} | {} | {} | {} | {} ({}) | {} ({}) | {} | {}\n",
+                "{} | {} | {} | {} | {} | {} | {} ({}) | {} | {} ({}, {}) | {} | {}\n",
                 id, batch, report.facet_count, report.missing, report.zero_area, report.mirrored,
-                report.density, report.extreme_stretch, report.discontinuous, report.seams, report.tangents, report.detail_bounds
+                report.density, report.extreme_stretch, report.taper,
+                report.discontinuous, report.whole_seams, report.fractional_seams, report.tangents, report.detail_bounds
             );
             std::fwrite(line.data(), 1, line.size(), file);
         }

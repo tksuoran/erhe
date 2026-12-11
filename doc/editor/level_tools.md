@@ -123,7 +123,7 @@ rows in `kit_shape_rows_starter.cpp` and their tests in
 prefix>] [--parameters <json object>] [--tag <name>] [--detail
 <x,y,z,distance>] [--azimuth <degrees>] [--elevation <degrees>] [--sun
 <intensity>] [--ambient <level>] [--light-shadows] [--uv-check]
-[--shader-debug <n>] [--save <path>] [--keep-open]` launches the editor and builds one scene with a row per shape
+[--uv-repeat <r>] [--shader-debug <n>] [--save <path>] [--keep-open]` launches the editor and builds one scene with a row per shape
 of `level_get_kits` (or the shapes `--only` names: a comma-separated list
 of shape ids and id prefixes) at the default values, each piece alone on a ground pad of
 its own (floor slabs, tiled where the pad is wider than a slab's 64 m); a
@@ -144,15 +144,21 @@ so a lit shape is rendered with both; `--light-shadows` turns shadow casting
 on for the pieces' light nodes. `--uv-check` gives every slot of every piece
 one material, `UV Grid`, with the texture `res/editor/images/uv_check_grid.png`
 (made by `scripts/make_uv_check_grid.py`): one image is one texture repeat,
-so one tile; the numbers count the image's 8 cells, the green arrow points
-along +u, the blue arrow along +v (down the image: row 0 is at v = 0), the
-red corner marks row 0 column 0 and the F shows mirroring. A map that follows
+so one tile; each of its 8 x 8 cells carries a label, the column letter A -
+H counting along u and the row digit 0 - 7 along v (C3), the green arrow
+points along +u, the blue arrow along +v (down the image: row 0 is at
+v = 0), the red corner marks row 0 column 0, and the F and the labels show
+mirroring. `--uv-repeat <r>` repeats the grid r times per tile along u and
+v, through `KHR_texture_transform` `scale` on the material's base color
+texture. A map that follows
 the texture conventions shows the F upright and unmirrored seen from
 outside. The material reaches the scene through a one-material glTF written
 to `logs/uv_check/` and `reference_asset_into_scene`; `level_place_pieces`
 names it per slot in `materials`. `--shader-debug <n>` renders with that
 `render_scene_image` `shader_debug` value (4 tangent, 5 vertex_tangent_w, 6
-bitangent, 7 texcoord_0; with 5 a white pixel is `w` = +1). `--save` writes the scene for the windowed
+bitangent, 7 texcoord_0; with 5 a white pixel is `w` = +1); a texture check
+pairs the `--uv-check` images with a `--shader-debug 4` run of the same
+shapes on one contact sheet. `--save` writes the scene for the windowed
 editor to open; `--keep-open` leaves the launched editor running with the
 scene.
 

@@ -252,10 +252,11 @@ auto add_loft(Kit_mesh_builder& builder, const Kit_loft& loft) -> uint32_t
     };
 
     const uint32_t saved_slot = builder.get_slot();
-    Kit_texture_scope texture_scope{builder};
-    const Kit_texture_kind kind = fitted ? Kit_texture_kind::fitted : Kit_texture_kind::metric;
-    builder.set_texture_kind(kind);
-    builder.set_param_period((closed && (loft.map == Kit_loft_map::around)) ? period : 0.0f);
+    const Kit_texture_scope texture_scope{
+        builder,
+        (closed && (loft.map == Kit_loft_map::around)) ? period : 0.0f,
+        fitted ? Kit_texture_kind::fitted : Kit_texture_kind::metric
+    };
 
     const uint32_t first = static_cast<uint32_t>(builder.get_positions().size());
     for (uint32_t r = 0; r < ring_count; ++r) {
@@ -371,8 +372,8 @@ auto add_loft(Kit_mesh_builder& builder, const Kit_loft& loft) -> uint32_t
                 }
                 continue;
             }
-            Kit_texture_scope end_scope{builder};
-            builder.set_texture_kind(Kit_texture_kind::metric);
+            // A cap spans the whole ring: no period; map_planar() below gives its coordinates.
+            const Kit_texture_scope end_scope{builder, 0.0f, Kit_texture_kind::metric};
             if (end == Kit_loft_end::polygon) {
                 std::vector<uint32_t> corners;
                 if (loft.cap_pieces.empty()) {

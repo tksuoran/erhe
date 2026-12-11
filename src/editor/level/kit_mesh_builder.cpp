@@ -201,6 +201,14 @@ Kit_texture_scope::Kit_texture_scope(Kit_mesh_builder& builder)
 {
 }
 
+Kit_texture_scope::Kit_texture_scope(Kit_mesh_builder& builder, const float s_period, const Kit_texture_kind kind)
+    : Kit_texture_scope{builder}
+{
+    ERHE_VERIFY(s_period >= 0.0f);
+    builder.m_s_period     = s_period;
+    builder.m_texture_kind = kind;
+}
+
 Kit_texture_scope::~Kit_texture_scope() noexcept
 {
     m_builder.m_s_period     = m_s_period;
@@ -216,16 +224,16 @@ void Kit_mesh_builder::set_vertex_param(const uint32_t vertex, const glm::vec2& 
     m_vertex_params[vertex] = param;
 }
 
-void Kit_mesh_builder::set_param_period(const float s_period)
+auto Kit_mesh_builder::get_corner_offset(const uint32_t facet) const -> std::size_t
 {
-    ERHE_VERIFY(s_period >= 0.0f);
-    m_s_period = s_period;
+    ERHE_VERIFY(facet <= m_facets.size());
+    return (facet < m_facet_corner_offsets.size()) ? m_facet_corner_offsets[facet] : m_corner_params.size();
 }
 
 void Kit_mesh_builder::set_facet_params(const std::span<const glm::vec2> params)
 {
     ERHE_VERIFY(!m_facets.empty() && (params.size() == m_facets.back().size()));
-    const std::size_t first = m_corner_params.size() - params.size();
+    const std::size_t first = m_facet_corner_offsets.back();
     for (std::size_t c = 0; c < params.size(); ++c) {
         m_corner_params[first + c] = params[c];
     }
@@ -267,11 +275,7 @@ void get_planar_directions(const glm::vec3& n, const Kit_texture_frame& frame, g
 
 void Kit_mesh_builder::map_planar(const uint32_t first_facet, const Kit_texture_frame& frame)
 {
-    ERHE_VERIFY(first_facet <= m_facets.size());
-    std::size_t corner_offset = 0;
-    for (uint32_t f = 0; f < first_facet; ++f) {
-        corner_offset += m_facets[f].size();
-    }
+    std::size_t corner_offset = get_corner_offset(first_facet);
     for (std::size_t f = first_facet, end = m_facets.size(); f < end; ++f) {
         const std::vector<uint32_t>& corners = m_facets[f];
         const std::size_t            count   = corners.size();
@@ -289,18 +293,17 @@ void Kit_mesh_builder::map_planar(const uint32_t first_facet, const Kit_texture_
 
 void Kit_mesh_builder::map_projected(const uint32_t first_facet, const Kit_texture_frame& frame)
 {
-    ERHE_VERIFY(first_facet <= m_facets.size());
     const glm::vec3 u_dir     = glm::normalize(frame.x_axis);
     const glm::vec3 up        = frame.up_axis - (u_dir * glm::dot(frame.up_axis, u_dir));
     const float     up_length = glm::length(up);
     ERHE_VERIFY(up_length > 0.0f);
-    const glm::vec3 v_dir = -up / up_length;
-    std::size_t corner_offset = 0;
-    for (uint32_t f = 0; f < first_facet; ++f) {
-        corner_offset += m_facets[f].size();
-    }
+    const glm::vec3 v_dir  = -up / up_length;
+    const glm::vec3 facing = glm::cross(u_dir, up / up_length); // cross(u_dir, v_dir) is -facing (T3)
+    std::size_t corner_offset = get_corner_offset(first_facet);
     for (std::size_t f = first_facet, end = m_facets.size(); f < end; ++f) {
         const std::vector<uint32_t>& corners = m_facets[f];
+        // A facet facing away from the projection would read mirrored.
+        ERHE_VERIFY(glm::dot(get_facet_normal(m_positions, corners), facing) > 0.0f);
         for (std::size_t c = 0; c < corners.size(); ++c) {
             const glm::vec3 d = m_positions[corners[c]] - frame.origin;
             m_corner_params[corner_offset + c] = glm::vec2{glm::dot(d, u_dir), glm::dot(d, v_dir)};
@@ -312,7 +315,6 @@ void Kit_mesh_builder::map_projected(const uint32_t first_facet, const Kit_textu
 
 void Kit_mesh_builder::map_fitted(const uint32_t first_facet, const Kit_leaf_frame& frame)
 {
-    ERHE_VERIFY(first_facet <= m_facets.size());
     const glm::vec3 axis    = frame.attachment - frame.tip;
     const float     axis2   = glm::dot(axis, axis);
     const float     across2 = glm::dot(frame.across, frame.across);
@@ -322,10 +324,7 @@ void Kit_mesh_builder::map_fitted(const uint32_t first_facet, const Kit_leaf_fra
     const Kit_texture_frame wall_frame{.origin = frame.tip, .x_axis = frame.across, .up_axis = upper};
     const float             width  = 2.0f * std::sqrt(across2);
     const float             length = std::sqrt(axis2);
-    std::size_t corner_offset = 0;
-    for (uint32_t f = 0; f < first_facet; ++f) {
-        corner_offset += m_facets[f].size();
-    }
+    std::size_t corner_offset = get_corner_offset(first_facet);
     for (std::size_t f = first_facet, end = m_facets.size(); f < end; ++f) {
         const std::vector<uint32_t>& corners = m_facets[f];
         const glm::vec3              normal  = get_facet_normal(m_positions, corners);
@@ -367,20 +366,27 @@ void Kit_mesh_builder::finish_facet()
     m_facet_slots.push_back(m_slot);
     m_facet_texture_kinds.push_back(m_texture_kind);
     const std::size_t first = m_corner_params.size();
+    m_facet_corner_offsets.push_back(first);
     m_corner_params.resize(first + corners.size());
     for (const uint32_t vertex : corners) {
         if ((vertex >= m_vertex_params.size()) || !m_vertex_params[vertex].has_value()) {
             return; // a facet without coordinates keeps none
         }
     }
-    const float s0 = m_vertex_params[corners.front()]->x;
+    const float s0     = m_vertex_params[corners.front()]->x;
+    float       s_low  = s0;
+    float       s_high = s0;
     for (std::size_t c = 0; c < corners.size(); ++c) {
         glm::vec2 param = m_vertex_params[corners[c]].value();
         if (m_s_period > 0.0f) {
             param.x -= m_s_period * std::round((param.x - s0) / m_s_period);
         }
+        s_low  = std::min(s_low,  param.x);
+        s_high = std::max(s_high, param.x);
         m_corner_params[first + c] = param;
     }
+    // A facet spanning half the period or more cannot be unwrapped against one corner unambiguously.
+    ERHE_VERIFY((m_s_period == 0.0f) || ((s_high - s_low) < (0.5f * m_s_period)));
 }
 
 void Kit_mesh_builder::add_triangle(const uint32_t a, const uint32_t b, const uint32_t c)
@@ -467,7 +473,7 @@ void Kit_mesh_builder::add_box_corners(const std::array<glm::vec3, 8>& corners, 
     const glm::vec3 along_dir   = glm::normalize(axes[axis]);
     const int       turns       = ((map.quarter_turns % 4) + 4) % 4;
     const bool      fitted      = (mode == Kit_box_map_mode::fitted);
-    std::size_t     corner_base = m_corner_params.size() - 24;
+    std::size_t     corner_base = get_corner_offset(first_facet);
     for (uint32_t f = first_facet; f < first_facet + 6; ++f) {
         const std::vector<uint32_t>& face = m_facets[f];
         const glm::vec3              n    = get_facet_normal(m_positions, face);
@@ -624,7 +630,7 @@ void Kit_mesh_builder::add_mesh(const GEO::Mesh& mesh)
         }
         add_polygon(facet);
         if (has_texcoords) {
-            const std::size_t first = m_corner_params.size() - static_cast<std::size_t>(corner_count);
+            const std::size_t first = m_facet_corner_offsets.back();
             for (GEO::index_t c = 0; c < corner_count; ++c) {
                 m_corner_params[first + c] = texcoord_of(f, c);
             }

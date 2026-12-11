@@ -115,9 +115,11 @@ auto make_kit_geometry(const Kit_parameter_values& values, const Kit_tangents ta
     std::shared_ptr<erhe::geometry::Geometry> geometry = std::make_shared<erhe::geometry::Geometry>(shape.display_name);
     GEO::Mesh& mesh = geometry->get_mesh();
     shape.generator(values, mesh);
-    // The parts carry the slots; the whole geometry keeps no kit attribute.
-    if (mesh.facets.attributes().is_defined(c_kit_slot_attribute)) {
-        mesh.facets.attributes().delete_attribute_store(c_kit_slot_attribute);
+    // The parts carry the slots; the whole geometry keeps no kit attribute (the texture kinds serve the checks only).
+    for (const char* attribute : {c_kit_slot_attribute, c_kit_texture_kind_attribute}) {
+        if (mesh.facets.attributes().is_defined(attribute)) {
+            mesh.facets.attributes().delete_attribute_store(attribute);
+        }
     }
     process_kit_geometry(values, *geometry.get(), tangents);
     return geometry;

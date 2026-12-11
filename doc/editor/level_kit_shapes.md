@@ -109,19 +109,22 @@ the ceiling at its range maxima.
   geometry's own two directions (`add_vertex(position, param)`,
   `set_vertex_param()`). `Kit_mesh_builder` resolves a facet's corner
   coordinates when the facet is added: the parameters of its vertices when
-  every vertex has them, else none. `set_param_period(s_period)` unwraps the
-  s of each facet added after it against the facet's first corner (a
-  difference above half the period moves by one period), so a ring closing
-  with `(i + 1) % n` needs no seam vertex. `set_facet_params()` replaces the
+  every vertex has them, else none. A `Kit_texture_scope` made with an s
+  period unwraps the s of each facet added while it lives against the
+  facet's first corner (a difference above half the period moves by one
+  period), so a ring closing with `(i + 1) % n` needs no seam vertex; the
+  builder verifies that each such facet spans less than half the period. `set_facet_params()` replaces the
   corners of the facet added last, for a vertex that takes two values (a
   hard edge, a cap). `map_planar(first_facet, frame)` maps the facets from
   `first_facet` on in their own planes from a `Kit_texture_frame` (T4 of
   `doc/plans/level_kit_texcoords.md`) and marks them `planar`; it runs only
   where a generator calls it. `map_projected(first_facet, frame)` maps them
   by one projection: u along the frame's x axis, v against its up axis
-  (made perpendicular to x), so the map runs on across every facet,
-  unmirrored on those facing `cross(x_axis, up_axis)`, a sloping facet
-  stretched (`metric`; a land top, a cliff face). `map_fitted(first_facet, frame)` maps them `fitted` from a
+  (made perpendicular to x), so the map runs on across every facet, a
+  sloping facet stretched (`metric`; a land top, a cliff face). Every facet
+  must face `cross(x_axis, up_axis)`, where the map is unmirrored; the
+  builder verifies it. A projection from above takes x axis +X and up axis
+  -Z: u runs east, v south, and the facets face +Y. `map_fitted(first_facet, frame)` maps them `fitted` from a
   `Kit_leaf_frame` (a leaf's tip, attachment and half width across): u 0 to
   1 across, v 0 at the tip to 1 at the attachment, the upper face (the side
   of `cross(attachment - tip, across)`) and the underside each unmirrored
@@ -129,8 +132,10 @@ the ceiling at its range maxima.
   normal in the frame's units. `set_texture_kind()` marks the facets added after it `metric`,
   `planar` (a projection in the facet's own plane, without stretch) or
   `fitted` (a part spanning one image, a leaf), stored in the facet attribute
-  `c_kit_texture_kind_attribute`. `Kit_texture_scope` saves the period and
-  the kind and restores them when it ends; scopes nest. `write()` writes
+  `c_kit_texture_kind_attribute`, which the checks read and the brush's
+  geometry drops. `Kit_texture_scope` saves the period and the kind and
+  restores them when it ends, optionally setting both
+  (`Kit_texture_scope{builder, s_period, kind}`); scopes nest. `write()` writes
   corner texture coordinate 0 of every corner that has coordinates, a metric
   or planar one divided by `c_kit_metres_per_tile` (1 m), a fitted one as it is; a
   facet without coordinates writes none. `add_mesh()` takes a source mesh's

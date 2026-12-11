@@ -126,7 +126,6 @@ TEST(Kit_mesh_builder_texcoords, ring_unwraps_by_the_period)
     const float    period = 4.0f;
     const uint32_t n      = 4;
     Kit_mesh_builder builder;
-    builder.set_param_period(period);
     std::array<uint32_t, 8> v{};
     for (uint32_t i = 0; i < n; ++i) {
         const float angle = 6.2831853f * static_cast<float>(i) / static_cast<float>(n);
@@ -134,9 +133,12 @@ TEST(Kit_mesh_builder_texcoords, ring_unwraps_by_the_period)
         v[i]     = builder.add_vertex(glm::vec3{std::cos(angle), 0.0f, -std::sin(angle)}, glm::vec2{s, 1.0f});
         v[n + i] = builder.add_vertex(glm::vec3{std::cos(angle), 1.0f, -std::sin(angle)}, glm::vec2{s, 0.0f});
     }
-    for (uint32_t i = 0; i < n; ++i) {
-        const uint32_t j = (i + 1) % n;
-        builder.add_quad(v[i], v[j], v[n + j], v[n + i]);
+    {
+        const Kit_texture_scope ring_scope{builder, period, Kit_texture_kind::metric};
+        for (uint32_t i = 0; i < n; ++i) {
+            const uint32_t j = (i + 1) % n;
+            builder.add_quad(v[i], v[j], v[n + j], v[n + i]);
+        }
     }
     GEO::Mesh mesh{3, true};
     builder.write(mesh);
@@ -148,8 +150,7 @@ TEST(Kit_mesh_builder_texcoords, ring_unwraps_by_the_period)
     expect_near(texcoord_at(mesh, 3, 3), glm::vec2{3.0f, 0.0f});
     EXPECT_EQ(mesh.vertices.nb(), 8u);
 
-    // Without a period the closing quad runs back across the ring.
-    builder.set_param_period(0.0f);
+    // Without a period (after the scope) the closing quad runs back across the ring.
     builder.add_quad(v[3], v[0], v[n], v[n + 3]);
     GEO::Mesh unwrapped{3, true};
     builder.write(unwrapped);
@@ -163,13 +164,9 @@ TEST(Kit_mesh_builder_texcoords, texture_scope_restores_the_state)
     const uint32_t b = builder.add_vertex(glm::vec3{1.0f, 0.0f, 0.0f}, glm::vec2{3.0f, 0.0f});
     const uint32_t c = builder.add_vertex(glm::vec3{0.0f, 1.0f, 0.0f}, glm::vec2{0.0f, 1.0f});
     {
-        Kit_texture_scope outer{builder};
-        builder.set_param_period(4.0f);
-        builder.set_texture_kind(Kit_texture_kind::fitted);
+        const Kit_texture_scope outer{builder, 4.0f, Kit_texture_kind::fitted};
         {
-            Kit_texture_scope inner{builder};
-            builder.set_texture_kind(Kit_texture_kind::metric);
-            builder.set_param_period(0.0f);
+            const Kit_texture_scope inner{builder, 0.0f, Kit_texture_kind::metric};
             builder.add_triangle(a, b, c); // 0: metric, no unwrap
         }
         builder.add_triangle(a, b, c);     // 1: fitted, unwrapped by 4

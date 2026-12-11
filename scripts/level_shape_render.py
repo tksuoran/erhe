@@ -13,7 +13,7 @@ Usage:
                                           [--parameters <json object>] [--tag <name>] [--detail <x,y,z,distance>]
                                           [--azimuth <degrees>] [--elevation <degrees>]
                                           [--sun <intensity>] [--ambient <level>] [--light-shadows]
-                                          [--uv-check] [--shader-debug <n>] [--save <scene path>] [--keep-open]
+                                          [--uv-check] [--uv-repeat <r>] [--shader-debug <n>] [--save <scene path>] [--keep-open]
 
 --only names shapes: a comma-separated list of shape ids (machine.cam, not machine.camshaft)
 and id prefixes (basic.).
@@ -29,8 +29,9 @@ turns shadow casting on for every light node the pieces carry
 or .glb path) so the windowed editor can open it; --keep-open leaves the launched
 editor running with the scene and prints its pid. --uv-check gives every slot of every
 piece one material with the numbered, arrowed grid texture res/editor/images/uv_check_grid.png
-(scripts/make_uv_check_grid.py); --shader-debug <n> renders with that shader_debug value
-(4 tangent, 5 vertex_tangent_w, 6 bitangent, 7 texcoord_0).
+(scripts/make_uv_check_grid.py); --uv-repeat <r> repeats it r times per tile along u and v
+(KHR_texture_transform uvScale on the material's base color texture). --shader-debug <n> renders
+with that shader_debug value (4 tangent, 5 vertex_tangent_w, 6 bitangent, 7 texcoord_0).
 """
 
 import argparse
@@ -169,22 +170,27 @@ def pad_tiles(pad, name):
     return tiles
 
 
-def add_uv_material(editor, scene):
-    """Makes the scene's material UV_MATERIAL: the grid texture, repeating, through a one-material glTF."""
+def add_uv_material(editor, scene, repeat):
+    """Makes the scene's material UV_MATERIAL: the grid texture, repeating `repeat` times per tile, through a one-material glTF."""
     directory = os.path.join(pav.REPO_ROOT, "logs", "uv_check")
     os.makedirs(directory, exist_ok=True)
     shutil.copyfile(os.path.join(pav.REPO_ROOT, UV_TEXTURE), os.path.join(directory, "uv_check_grid.png"))
     builder = pav.Gltf_builder()
+    texture_info = {"index": 0}
+    if repeat != 1.0:
+        texture_info["extensions"] = {"KHR_texture_transform": {"scale": [repeat, repeat]}}
     document = {
         "asset": {"version": "2.0", "generator": "level_shape_render.py"},
         "scene": 0, "scenes": [{"nodes": [0]}], "nodes": [{"name": "UV Grid Source", "mesh": 0}],
         "meshes": [{"name": "uv_source", "primitives": [builder.primitive(pav.make_box(0.1, 0.1, 0.1), 0)]}],
-        "materials": [{"name": UV_MATERIAL, "pbrMetallicRoughness": {"baseColorTexture": {"index": 0}, "metallicFactor": 0.0, "roughnessFactor": 1.0}}],
+        "materials": [{"name": UV_MATERIAL, "pbrMetallicRoughness": {"baseColorTexture": texture_info, "metallicFactor": 0.0, "roughnessFactor": 1.0}}],
         "textures": [{"source": 0, "sampler": 0}],
         "samplers": [{"magFilter": 9729, "minFilter": 9987, "wrapS": 10497, "wrapT": 10497}],
         "images": [{"uri": "uv_check_grid.png"}],
         "accessors": builder.accessors, "bufferViews": builder.views,
     }
+    if repeat != 1.0:
+        document["extensionsUsed"] = ["KHR_texture_transform"]
     binary = builder.padded_binary()
     document["buffers"] = [{"uri": "uv_check.bin", "byteLength": len(binary)}]
     with open(os.path.join(directory, "uv_check.bin"), "wb") as handle:
@@ -236,6 +242,7 @@ def main():
     parser.add_argument("--ambient", type=float, default=-1.0, help="grey level of the scene's ambient light (negative: left as it is)")
     parser.add_argument("--light-shadows", action="store_true", help="turn shadow casting on for the pieces' light nodes")
     parser.add_argument("--uv-check", action="store_true", help="every slot of every piece gets the numbered, arrowed grid texture")
+    parser.add_argument("--uv-repeat", type=float, default=1.0, help="with --uv-check: grid repeats per tile along u and v")
     parser.add_argument("--shader-debug", type=int, default=0, help="render_scene_image shader_debug value (4 tangent, 5 vertex_tangent_w, 6 bitangent, 7 texcoord_0)")
     parser.add_argument("--save", default="", help="save the comparison scene to this .gltf or .glb path")
     parser.add_argument("--keep-open", action="store_true", help="leave the launched editor running with the scene")
@@ -255,7 +262,7 @@ def main():
         measure(editor, scene, rows, parameters)
         lay_out(rows)
         if args.uv_check:
-            add_uv_material(editor, scene)
+            add_uv_material(editor, scene, args.uv_repeat)
         placed = build(editor, scene, rows, parameters, args.uv_check)
         if len(placed) < (2 * len(rows)):
             failures.append(f"placed {len(placed)} pieces for {len(rows)} rows")

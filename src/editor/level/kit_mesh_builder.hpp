@@ -135,10 +135,13 @@ enum class Kit_strip_map : unsigned int {
 };
 
 // Saves the builder's texture state (the s period and the texture kind) and restores it when it ends; scopes nest.
+// The s period is set only here: each facet's s is unwrapped against its first corner, so a ring closing with
+// (i + 1) % n needs no seam vertex; 0 for none.
 class Kit_texture_scope
 {
 public:
     explicit Kit_texture_scope(Kit_mesh_builder& builder);
+    Kit_texture_scope(Kit_mesh_builder& builder, float s_period, Kit_texture_kind kind);
     ~Kit_texture_scope() noexcept;
     Kit_texture_scope(const Kit_texture_scope&)            = delete;
     Kit_texture_scope& operator=(const Kit_texture_scope&) = delete;
@@ -227,9 +230,6 @@ public:
     // them. A facet added when every vertex has them takes them on its corners; a facet without them writes no texture
     // coordinate 0 (doc/editor/level_kit_shapes.md "Texture coordinates").
     void set_vertex_param   (uint32_t vertex, const glm::vec2& param);
-    // The s period of the facets added after this call, 0 for none: each facet's s is unwrapped against its first
-    // corner, so a ring closing with (i + 1) % n needs no seam vertex.
-    void set_param_period   (float s_period);
     // Replaces the corner coordinates of the facet added last, one per corner: a vertex with two values (a hard edge).
     void set_facet_params   (std::span<const glm::vec2> params);
     // Maps the facets from first_facet to the last added in their own planes from the frame (T4 of
@@ -237,8 +237,10 @@ public:
     // never applied unless called.
     void map_planar         (uint32_t first_facet, const Kit_texture_frame& frame);
     // Maps the facets from first_facet to the last added by one projection: u along the frame's x axis, v against its up
-    // axis made perpendicular to x, from its origin; continuous across the facets, unmirrored on those facing
-    // cross(x_axis, up_axis). Replaces their corner coordinates and marks them Kit_texture_kind::metric (a slope stretches).
+    // axis made perpendicular to x, from its origin; continuous across the facets. Every facet must face
+    // cross(x_axis, up_axis) (verified; one facing away would read mirrored). From above: x_axis +X, up_axis -Z, so u
+    // runs east, v south and the facets face +Y. Replaces their corner coordinates and marks them
+    // Kit_texture_kind::metric (a slope stretches).
     void map_projected      (uint32_t first_facet, const Kit_texture_frame& frame);
     // Maps the facets from first_facet to the last added fitted (T8): u 0 to 1 across the frame's width, v 0 at the tip
     // to 1 at the attachment, each face unmirrored seen from its own side; an edge-on facet (a rim wall) by T4 about the
@@ -290,6 +292,8 @@ public:
 private:
     friend class Kit_texture_scope;
     void finish_facet();
+    // Index into m_corner_params of the facet's first corner; the end of m_corner_params for facet == facet count.
+    [[nodiscard]] auto get_corner_offset(uint32_t facet) const -> std::size_t;
     // The 8 corners in add_box() order; extent is the length of each side along the frame's axes.
     void add_box_corners(const std::array<glm::vec3, 8>& corners, const Kit_frame& frame, const glm::vec3& extent, const Kit_box_map& map);
 
@@ -298,6 +302,7 @@ private:
     std::vector<uint32_t>                 m_facet_slots;
     std::vector<Kit_texture_kind>         m_facet_texture_kinds;
     std::vector<std::optional<glm::vec2>> m_corner_params; // the corners of every facet in order
+    std::vector<std::size_t>              m_facet_corner_offsets; // per facet, its first corner in m_corner_params
     std::vector<std::optional<glm::vec2>> m_vertex_params; // parallel to m_positions once set
     float                                 m_s_period{0.0f};
     Kit_texture_kind                      m_texture_kind{Kit_texture_kind::metric};

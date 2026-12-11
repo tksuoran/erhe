@@ -692,7 +692,6 @@ void Tower_wall::add_walls(const std::size_t cell, const std::size_t band)
     std::vector<std::size_t> run;
     std::vector<uint32_t>    low;
     std::vector<uint32_t>    high;
-    Kit_texture_scope        texture_scope{m_builder};
     for (const Wall_ring ring : {Wall_ring::outer, Wall_ring::inner}) {
         get_cell_run(ring, cell, run);
         low.clear();
@@ -701,11 +700,12 @@ void Tower_wall::add_walls(const std::size_t cell, const std::size_t band)
             low.push_back(get_vertex(ring, index, band));
             high.push_back(get_vertex(ring, index, band + 1));
         }
+        const Kit_texture_scope texture_scope{
+            m_builder, (ring == Wall_ring::outer) ? m_outer_period : m_inner_period, Kit_texture_kind::metric
+        };
         if (ring == Wall_ring::outer) {
-            m_builder.set_param_period(m_outer_period);
             m_builder.add_strip(low, high);
         } else {
-            m_builder.set_param_period(m_inner_period);
             m_builder.add_strip(high, low);
         }
     }
