@@ -1,4 +1,5 @@
 #include "level/kit_shapes.hpp"
+#include "level/kit_blocks.hpp"
 #include "level/kit_mesh_builder.hpp"
 
 #include <fmt/format.h>
@@ -40,28 +41,24 @@ constexpr glm::vec3 y_axis{0.0f, 1.0f, 0.0f};
     return glm::vec3{std::cos(angle), 0.0f, -std::sin(angle)};
 }
 
-// A convex outline, counter-clockwise seen from +Z, from z_front back to z_back.
-void add_extrusion(Kit_mesh_builder& builder, const std::span<const glm::vec2> outline, const float z_front, const float z_back)
+// A convex outline, counter-clockwise seen from +Z, from z_front back to z_back: a standing member (L5).
+void add_outline_prism(Kit_mesh_builder& builder, const std::span<const glm::vec2> outline, const float z_front, const float z_back)
 {
-    std::vector<uint32_t> front;
-    std::vector<uint32_t> back;
-    for (const glm::vec2& point : outline) {
-        front.push_back(builder.add_vertex(glm::vec3{point.x, point.y, z_front}));
-        back .push_back(builder.add_vertex(glm::vec3{point.x, point.y, z_back}));
+    std::array<glm::vec3, 5> front{};
+    for (std::size_t i = 0; i < outline.size(); ++i) {
+        front[i] = glm::vec3{outline[i].x, outline[i].y, z_front};
     }
-    builder.add_polygon(front);
-    const std::vector<uint32_t> reversed(back.rbegin(), back.rend());
-    builder.add_polygon(reversed);
-    for (std::size_t i = 0; i < front.size(); ++i) {
-        const std::size_t j = (i + 1) % front.size();
-        builder.add_quad(front[i], back[i], back[j], front[j]);
-    }
+    add_extrusion(builder, Kit_extrusion{.outline = std::span<const glm::vec3>{front}.first(outline.size()), .depth = glm::vec3{0.0f, 0.0f, z_back - z_front}});
 }
 
-// A box symmetric about z = 0.
-void add_wall_box(Kit_mesh_builder& builder, const float x0, const float x1, const float low, const float high, const float half_z)
+const Kit_box_map upright_map = Kit_box_map{};
+const Kit_box_map along_x_map = make_kit_box_map_along(Kit_axis::x);
+const Kit_box_map along_y_map = make_kit_box_map_along(Kit_axis::y);
+
+// A box symmetric about z = 0; a long member takes the map along its length (MP3).
+void add_wall_box(Kit_mesh_builder& builder, const float x0, const float x1, const float low, const float high, const float half_z, const Kit_box_map& map)
 {
-    builder.add_box(glm::vec3{x0, low, -half_z}, glm::vec3{x1, high, half_z});
+    builder.add_box(Kit_frame{}, glm::vec3{x0, low, -half_z}, glm::vec3{x1, high, half_z}, map);
 }
 
 //
@@ -141,26 +138,26 @@ void add_shoji_screen(Kit_mesh_builder& builder, const Timber_form& form, const 
     const int   uprights = (form.panels == 1) ? 5 : ((form.panels == 2) ? 3 : 2);
     const int   levels   = 2 + (2 * form.rails);
     builder.set_slot(timber_wood_slot);
-    add_wall_box(builder, x0,                  x0 + stile,          foot_y,                  head_y,                 half_z);
-    add_wall_box(builder, x1 - stile,          x1,                  foot_y,                  head_y,                 half_z);
-    add_wall_box(builder, x0 + (0.6f * stile), x1 - (0.6f * stile), head_y - stile,          head_y,                 0.92f * half_z);
-    add_wall_box(builder, x0 + (0.6f * stile), x1 - (0.6f * stile), foot_y,                  foot_y + bottom,        0.92f * half_z);
-    add_wall_box(builder, x0 + (0.5f * stile), x1 - (0.5f * stile), foot_y + (0.5f * bottom), hip_y,                 0.45f * half_z);
-    add_wall_box(builder, x0 + (0.4f * stile), x1 - (0.4f * stile), hip_y - (0.3f * stile),  hip_y + (0.7f * stile), 0.9f * half_z);
+    add_wall_box(builder, x0,                  x0 + stile,          foot_y,                  head_y,                 half_z, along_y_map);
+    add_wall_box(builder, x1 - stile,          x1,                  foot_y,                  head_y,                 half_z, along_y_map);
+    add_wall_box(builder, x0 + (0.6f * stile), x1 - (0.6f * stile), head_y - stile,          head_y,                 0.92f * half_z, along_x_map);
+    add_wall_box(builder, x0 + (0.6f * stile), x1 - (0.6f * stile), foot_y,                  foot_y + bottom,        0.92f * half_z, along_x_map);
+    add_wall_box(builder, x0 + (0.5f * stile), x1 - (0.5f * stile), foot_y + (0.5f * bottom), hip_y,                 0.45f * half_z, upright_map);
+    add_wall_box(builder, x0 + (0.4f * stile), x1 - (0.4f * stile), hip_y - (0.3f * stile),  hip_y + (0.7f * stile), 0.9f * half_z, along_x_map);
     const float field_x0   = x0 + stile;
     const float field_x1   = x1 - stile;
     const float field_low  = hip_y + (0.7f * stile);
     const float field_high = head_y - stile;
     for (int i = 1; i <= uprights; ++i) {
         const float x = field_x0 + ((field_x1 - field_x0) * static_cast<float>(i) / static_cast<float>(uprights + 1));
-        add_wall_box(builder, x - (0.5f * bar), x + (0.5f * bar), field_low - (0.2f * stile), field_high + (0.4f * stile), 0.55f * half_z);
+        add_wall_box(builder, x - (0.5f * bar), x + (0.5f * bar), field_low - (0.2f * stile), field_high + (0.4f * stile), 0.55f * half_z, along_y_map);
     }
     for (int i = 1; i <= levels; ++i) {
         const float y = field_low + ((field_high - field_low) * static_cast<float>(i) / static_cast<float>(levels + 1));
-        add_wall_box(builder, field_x0 - (0.3f * stile), field_x1 + (0.3f * stile), y - (0.5f * bar), y + (0.5f * bar), 0.5f * half_z);
+        add_wall_box(builder, field_x0 - (0.3f * stile), field_x1 + (0.3f * stile), y - (0.5f * bar), y + (0.5f * bar), 0.5f * half_z, along_x_map);
     }
     builder.set_slot(timber_wall_slot);
-    add_wall_box(builder, x0 + (0.5f * stile), x1 - (0.5f * stile), hip_y + (0.2f * stile), head_y - (0.5f * stile), 0.2f * half_z);
+    add_wall_box(builder, x0 + (0.5f * stile), x1 - (0.5f * stile), hip_y + (0.2f * stile), head_y - (0.5f * stile), 0.2f * half_z, upright_map);
 }
 
 // A plaster field from the sill up to top_y with its rails and studs; it reaches top_embed into what lies on it.
@@ -170,15 +167,15 @@ void add_plaster_field(Kit_mesh_builder& builder, const Timber_form& form, const
     const float rail  = std::min(0.45f * form.post, 0.035f * form.height);
     const float stud  = std::min(0.6f * form.post, 0.3f * form.clear / static_cast<float>(form.panels));
     builder.set_slot(timber_wall_slot);
-    add_wall_box(builder, -(form.clear + (0.5f * form.embed)), form.clear + (0.5f * form.embed), 0.5f * form.sill, top_y + (0.5f * top_embed), 0.2f * depth);
+    add_wall_box(builder, -(form.clear + (0.5f * form.embed)), form.clear + (0.5f * form.embed), 0.5f * form.sill, top_y + (0.5f * top_embed), 0.2f * depth, upright_map);
     builder.set_slot(timber_wood_slot);
     for (int i = 1; i <= form.rails; ++i) {
         const float y = form.sill + ((top_y - form.sill) * static_cast<float>(i) / static_cast<float>(form.rails + 1));
-        add_wall_box(builder, -(form.clear + (0.8f * form.embed)), form.clear + (0.8f * form.embed), y - (0.5f * rail), y + (0.5f * rail), 0.3f * depth);
+        add_wall_box(builder, -(form.clear + (0.8f * form.embed)), form.clear + (0.8f * form.embed), y - (0.5f * rail), y + (0.5f * rail), 0.3f * depth, along_x_map);
     }
     for (int i = 1; i < form.panels; ++i) {
         const float x = form.clear * static_cast<float>((2 * i) - form.panels) / static_cast<float>(form.panels);
-        add_wall_box(builder, x - (0.5f * stud), x + (0.5f * stud), 0.6f * form.sill, top_y + (0.7f * top_embed), 0.36f * depth);
+        add_wall_box(builder, x - (0.5f * stud), x + (0.5f * stud), 0.6f * form.sill, top_y + (0.7f * top_embed), 0.36f * depth, along_y_map);
     }
 }
 
@@ -190,14 +187,14 @@ void generate_timber_bay(const Kit_parameter_values& values, GEO::Mesh& mesh)
     builder.set_slot(timber_wood_slot);
     const float post_top = form.height - (0.5f * form.beam);
     const float tie_y    = form.lintel_y + (0.35f * form.lintel);
-    add_wall_box(builder, -form.half_l,               -form.clear,              0.0f,                    post_top,                    0.5f * depth);
-    add_wall_box(builder,  form.clear,                 form.half_l,             0.0f,                    post_top,                    0.5f * depth);
-    add_wall_box(builder, -form.half_l,                form.half_l,             form.height - form.beam, form.height,                 0.6f * depth);
-    add_wall_box(builder, -(form.clear + form.embed),  form.clear + form.embed, 0.0f,                    form.sill,                   0.42f * depth);
-    add_wall_box(builder, -(form.clear + form.embed),  form.clear + form.embed, form.lintel_y,           form.lintel_y + form.lintel, 0.45f * depth);
-    add_wall_box(builder, -form.half_l,                form.half_l,             tie_y,                   tie_y + form.tie,            0.62f * depth);
+    add_wall_box(builder, -form.half_l,               -form.clear,              0.0f,                    post_top,                    0.5f * depth, along_y_map);
+    add_wall_box(builder,  form.clear,                 form.half_l,             0.0f,                    post_top,                    0.5f * depth, along_y_map);
+    add_wall_box(builder, -form.half_l,                form.half_l,             form.height - form.beam, form.height,                 0.6f * depth, along_x_map);
+    add_wall_box(builder, -(form.clear + form.embed),  form.clear + form.embed, 0.0f,                    form.sill,                   0.42f * depth, along_x_map);
+    add_wall_box(builder, -(form.clear + form.embed),  form.clear + form.embed, form.lintel_y,           form.lintel_y + form.lintel, 0.45f * depth, along_x_map);
+    add_wall_box(builder, -form.half_l,                form.half_l,             tie_y,                   tie_y + form.tie,            0.62f * depth, along_x_map);
     builder.set_slot(timber_wall_slot);
-    add_wall_box(builder, -(form.clear + (0.7f * form.embed)), form.clear + (0.7f * form.embed), form.lintel_y + (0.5f * form.lintel), form.height - (0.5f * form.beam), 0.2f * depth);
+    add_wall_box(builder, -(form.clear + (0.7f * form.embed)), form.clear + (0.7f * form.embed), form.lintel_y + (0.5f * form.lintel), form.height - (0.5f * form.beam), 0.2f * depth, upright_map);
 
     if (form.infill == Timber_infill::shoji) {
         const float gap   = std::min(0.006f, 0.02f * form.clear);
@@ -213,7 +210,7 @@ void generate_timber_bay(const Kit_parameter_values& values, GEO::Mesh& mesh)
         const float top_y = form.sill + (0.45f * (form.lintel_y - form.sill));
         add_plaster_field(builder, form, top_y, 0.3f * cap);
         builder.set_slot(timber_wood_slot);
-        add_wall_box(builder, -(form.clear + (0.6f * form.embed)), form.clear + (0.6f * form.embed), top_y, top_y + cap, 0.48f * depth);
+        add_wall_box(builder, -(form.clear + (0.6f * form.embed)), form.clear + (0.6f * form.embed), top_y, top_y + cap, 0.48f * depth, upright_map);
     }
     builder.write(mesh);
 }
@@ -280,26 +277,27 @@ public:
     float         collar{0.0f}; // height of the slab under it; 0 without one
 };
 
-// A post from x0 to x1 on the ground under a pyramid whose apex stands over apex_x.
+// A post from x0 to x1 on the ground under a pyramid whose apex stands over apex_x: a loft of two rings with a polygon
+// foot and a fan to the apex, mapped along its height (L3).
 void add_railing_post(Kit_mesh_builder& builder, const float x0, const float x1, const float apex_x, const float half_z, const float shaft_top, const float apex_y)
 {
-    std::array<uint32_t, 4> foot{};
-    std::array<uint32_t, 4> head{};
     const std::array<glm::vec2, 4> corners{{{x1, -half_z}, {x0, -half_z}, {x0, half_z}, {x1, half_z}}}; // counter-clockwise seen from above
+    std::array<glm::vec3, 8> points{};
     for (std::size_t i = 0; i < 4; ++i) {
-        foot[i] = builder.add_vertex(glm::vec3{corners[i].x, 0.0f,      corners[i].y});
-        head[i] = builder.add_vertex(glm::vec3{corners[i].x, shaft_top, corners[i].y});
+        points[i]     = glm::vec3{corners[i].x, 0.0f,      corners[i].y};
+        points[4 + i] = glm::vec3{corners[i].x, shaft_top, corners[i].y};
     }
-    const uint32_t apex = builder.add_vertex(glm::vec3{apex_x, apex_y, 0.0f});
-    builder.add_quad(foot[3], foot[2], foot[1], foot[0]);
-    for (std::size_t i = 0; i < 4; ++i) {
-        const std::size_t j = (i + 1) % 4;
-        builder.add_quad(foot[i], foot[j], head[j], head[i]);
-        builder.add_triangle(head[i], head[j], apex);
-    }
+    add_loft(builder, Kit_loft{
+        .points      = points,
+        .point_count = 4,
+        .last_end    = Kit_loft_end::fan,
+        .last_point  = glm::vec3{apex_x, apex_y, 0.0f},
+        .map         = Kit_loft_map::along,
+        .seam_point  = get_kit_loft_seam_point(points, 4)
+    });
 }
 
-// A turned baluster about the upright through (x, 0): rings of `sides` points at the profile's heights and radii.
+// A turned baluster about the upright through (x, 0): a lathe of rings of `sides` points at the profile's heights and radii.
 void add_baluster(
     Kit_mesh_builder&                builder,
     const float                      x,
@@ -310,34 +308,19 @@ void add_baluster(
     const int                        sides
 )
 {
-    const uint32_t n     = static_cast<uint32_t>(sides);
-    const float    phase = (sides == 6) ? 0.0f : (pi / static_cast<float>(sides));
-    const uint32_t first = static_cast<uint32_t>(builder.get_positions().size());
-    for (const glm::vec2& station : profile) {
-        const float y = foot_y + ((head_y - foot_y) * station.x);
-        for (uint32_t i = 0; i < n; ++i) {
-            const glm::vec3 out = around_y(phase + (two_pi * static_cast<float>(i) / static_cast<float>(n)));
-            builder.add_vertex(glm::vec3{x, y, 0.0f} + ((radius * station.y) * out));
+    std::array<Kit_lathe_ring, 8> rings{};
+    for (std::size_t i = 0; i < profile.size(); ++i) {
+        rings[i] = Kit_lathe_ring{.radius = radius * profile[i].y, .y = foot_y + ((head_y - foot_y) * profile[i].x)};
+    }
+    add_lathe(
+        builder,
+        Kit_frame{.origin = glm::vec3{x, 0.0f, 0.0f}},
+        Kit_lathe{
+            .rings    = std::span<const Kit_lathe_ring>{rings}.first(profile.size()),
+            .segments = sides,
+            .phase    = (sides == 6) ? Kit_lathe_phase::point : Kit_lathe_phase::side
         }
-    }
-    std::vector<uint32_t> polygon(n);
-    for (uint32_t i = 0; i < n; ++i) {
-        polygon[i] = first + (n - 1 - i);
-    }
-    builder.add_polygon(polygon);
-    const uint32_t bands = static_cast<uint32_t>(profile.size()) - 1;
-    for (uint32_t r = 0; r < bands; ++r) {
-        const uint32_t lower = first + (r * n);
-        const uint32_t upper = lower + n;
-        for (uint32_t i = 0; i < n; ++i) {
-            const uint32_t j = (i + 1) % n;
-            builder.add_quad(lower + i, lower + j, upper + j, upper + i);
-        }
-    }
-    for (uint32_t i = 0; i < n; ++i) {
-        polygon[i] = first + (bands * n) + i;
-    }
-    builder.add_polygon(polygon);
+    );
 }
 
 // (height share, radius share) of a baluster: a foot block, a belly, a neck and a head block.
@@ -366,7 +349,7 @@ void generate_railing(const Kit_parameter_values& values, GEO::Mesh& mesh)
             const float over = 0.14f * form.post;
             const float c0   = (i == 0) ? x : (x0 - over);
             const float c1   = (i == form.bays) ? x : (x1 + over);
-            add_wall_box(builder, c0, c1, shaft_top - (1.6f * form.collar), shaft_top - (0.6f * form.collar), half_z + over);
+            add_wall_box(builder, c0, c1, shaft_top - (1.6f * form.collar), shaft_top - (0.6f * form.collar), half_z + over, upright_map);
         }
     }
     const float span_top = shaft_top - (2.2f * form.collar); // what stands between the posts stays under this
@@ -378,12 +361,12 @@ void generate_railing(const Kit_parameter_values& values, GEO::Mesh& mesh)
         const float rail_low  = 0.3f * form.height;
         for (int k = 0; k < rails; ++k) {
             const float y = (rails == 1) ? rail_high : (rail_low + ((rail_high - rail_low) * static_cast<float>(k) / static_cast<float>(rails - 1)));
-            add_wall_box(builder, -form.half_l, form.half_l, y - (0.5f * bar), y + (0.5f * bar), 0.3f * form.post);
+            add_wall_box(builder, -form.half_l, form.half_l, y - (0.5f * bar), y + (0.5f * bar), 0.3f * form.post, along_x_map);
         }
     } else if (form.style == Railing_style::picket) {
         const float stringer = 0.8f * bar;
         for (const float share : {0.26f, 0.72f}) {
-            add_wall_box(builder, -form.half_l, form.half_l, (share * form.height) - (0.5f * stringer), (share * form.height) + (0.5f * stringer), 0.22f * form.post);
+            add_wall_box(builder, -form.half_l, form.half_l, (share * form.height) - (0.5f * stringer), (share * form.height) + (0.5f * stringer), 0.22f * form.post, along_x_map);
         }
         const float tip_y = 0.97f * form.height;
         for (int i = 0; i < form.bays; ++i) {
@@ -396,14 +379,14 @@ void generate_railing(const Kit_parameter_values& values, GEO::Mesh& mesh)
                 const std::array<glm::vec2, 5> outline{{
                     {x - half, 0.08f * form.height}, {x + half, 0.08f * form.height}, {x + half, neck}, {x, tip_y}, {x - half, neck}
                 }};
-                add_extrusion(builder, outline, 0.38f * form.post, -0.38f * form.post);
+                add_outline_prism(builder, outline, 0.38f * form.post, -0.38f * form.post);
             }
         }
     } else if (form.style == Railing_style::balustrade) {
         const float plinth = 0.1f * form.height;
         const float hand   = span_top - bar;
-        add_wall_box(builder, -form.half_l, form.half_l, 0.0f, plinth,   0.42f * form.post);
-        add_wall_box(builder, -form.half_l, form.half_l, hand, span_top, 0.47f * form.post);
+        add_wall_box(builder, -form.half_l, form.half_l, 0.0f, plinth,   0.42f * form.post, along_x_map);
+        add_wall_box(builder, -form.half_l, form.half_l, hand, span_top, 0.47f * form.post, along_x_map);
         // The more balusters the run has, the fewer sides and stations each takes.
         const int total = form.bays * form.infill;
         const int sides = (total <= 6) ? 8 : ((total <= 12) ? 6 : 4);
@@ -420,8 +403,8 @@ void generate_railing(const Kit_parameter_values& values, GEO::Mesh& mesh)
         }
     } else {
         const float low_rail = 0.12f * form.height;
-        add_wall_box(builder, -form.half_l, form.half_l, low_rail,       low_rail + bar, 0.3f * form.post);
-        add_wall_box(builder, -form.half_l, form.half_l, span_top - bar, span_top,       0.3f * form.post);
+        add_wall_box(builder, -form.half_l, form.half_l, low_rail,       low_rail + bar, 0.3f * form.post, along_x_map);
+        add_wall_box(builder, -form.half_l, form.half_l, span_top - bar, span_top,       0.3f * form.post, along_x_map);
         const float slat_low  = low_rail + (0.5f * bar);
         const float slat_high = span_top - (0.5f * bar);
         for (int i = 0; i < form.bays; ++i) {
@@ -433,8 +416,8 @@ void generate_railing(const Kit_parameter_values& values, GEO::Mesh& mesh)
                 const float x1 = start + (cell * (static_cast<float>(k) + 0.96f));
                 const std::array<glm::vec2, 4> rising {{{x0, slat_low}, {x0 + slat, slat_low}, {x1, slat_high}, {x1 - slat, slat_high}}};
                 const std::array<glm::vec2, 4> falling{{{x1 - slat, slat_low}, {x1, slat_low}, {x0 + slat, slat_high}, {x0, slat_high}}};
-                add_extrusion(builder, rising,  0.16f * form.post, -0.16f * form.post);
-                add_extrusion(builder, falling, 0.16f * form.post, -0.16f * form.post);
+                add_outline_prism(builder, rising,  0.16f * form.post, -0.16f * form.post);
+                add_outline_prism(builder, falling, 0.16f * form.post, -0.16f * form.post);
             }
         }
     }
@@ -524,18 +507,15 @@ void add_bamboo_leaf(Kit_mesh_builder& builder, const glm::vec3& base, const glm
     }
 }
 
-// A twig from the anchor to the tip: a level triangle under a point.
+// A twig from the anchor to the tip: a level triangle under a point, an extrusion to an apex (L5); the outline is the
+// foot seen from below, so the base faces down.
 void add_bamboo_twig(Kit_mesh_builder& builder, const glm::vec3& anchor, const glm::vec3& tip, const float radius, const float turn)
 {
-    std::array<uint32_t, 3> foot{};
+    std::array<glm::vec3, 3> foot{};
     for (std::size_t i = 0; i < 3; ++i) {
-        foot[i] = builder.add_vertex(anchor + (radius * around_y(turn + (two_pi * static_cast<float>(i) / 3.0f))));
+        foot[2 - i] = anchor + (radius * around_y(turn + (two_pi * static_cast<float>(i) / 3.0f)));
     }
-    const uint32_t apex = builder.add_vertex(tip);
-    builder.add_triangle(foot[2], foot[1], foot[0]);
-    for (std::size_t i = 0; i < 3; ++i) {
-        builder.add_triangle(foot[i], foot[(i + 1) % 3], apex);
-    }
+    add_extrusion(builder, Kit_extrusion{.outline = foot, .apex = tip});
 }
 
 // The cane is a level 1 branch from its foot to its tip; its nodes, twigs and leaves follow it where they stand.
@@ -561,36 +541,34 @@ void add_bamboo_cane(Kit_mesh_builder& builder, const Bamboo_cane& cane, const B
     }
     stations.push_back(glm::vec2{1.0f, 0.6f});
 
-    const uint32_t first = static_cast<uint32_t>(builder.get_positions().size());
+    // The cane is a loft (L3) of rings at the stations: polygon ends, every second band over a node, w1 by arc length.
+    std::vector<glm::vec3> points;
+    std::vector<float>     ring_w1;
+    std::vector<uint32_t>  band_slots;
+    points.reserve(stations.size() * n);
+    float widest = 0.0f;
     for (const glm::vec2& station : stations) {
         const glm::vec3 center      = cane.get_center(station.x);
         const float     ring_radius = cane.get_radius(station.x) * station.y;
-        branch.set_w1(length.get_share(station.x));
+        widest = std::max(widest, ring_radius);
+        ring_w1.push_back(length.get_share(station.x));
         for (uint32_t i = 0; i < n; ++i) {
-            builder.add_vertex(center + (ring_radius * around_y(cane.phase + (two_pi * static_cast<float>(i) / static_cast<float>(n)))));
+            points.push_back(center + (ring_radius * around_y(cane.phase + (two_pi * static_cast<float>(i) / static_cast<float>(n)))));
         }
     }
-    std::vector<uint32_t> polygon(n);
-    for (uint32_t i = 0; i < n; ++i) {
-        polygon[i] = first + (n - 1 - i);
+    for (std::size_t r = 0; (r + 1) < stations.size(); ++r) {
+        band_slots.push_back(((r % 2) == 1) ? bamboo_bark_slot : bamboo_cane_slot); // every second band lies over a node
     }
-    builder.set_slot(bamboo_cane_slot);
-    builder.add_polygon(polygon);
-    const uint32_t bands = static_cast<uint32_t>(stations.size()) - 1;
-    for (uint32_t r = 0; r < bands; ++r) {
-        const uint32_t lower = first + (r * n);
-        const uint32_t upper = lower + n;
-        builder.set_slot(((r % 2) == 1) ? bamboo_bark_slot : bamboo_cane_slot); // every second band lies over a node
-        for (uint32_t i = 0; i < n; ++i) {
-            const uint32_t j = (i + 1) % n;
-            builder.add_quad(lower + i, lower + j, upper + j, upper + i);
-        }
-    }
-    for (uint32_t i = 0; i < n; ++i) {
-        polygon[i] = first + (bands * n) + i;
-    }
-    builder.set_slot(bamboo_cane_slot);
-    builder.add_polygon(polygon);
+    const std::array<uint32_t, 2> end_slots{bamboo_cane_slot, bamboo_cane_slot};
+    add_loft(builder, Kit_loft{
+        .points        = points,
+        .point_count   = static_cast<int>(n),
+        .band_slots    = band_slots,
+        .end_slots     = end_slots,
+        .ring_w1       = ring_w1,
+        .around_length = two_pi * widest,
+        .seam_point    = get_kit_loft_seam_point(points, static_cast<int>(n))
+    });
 
     // The fewer leaves a spray has, the longer they are.
     const float leaf_length = std::min(std::clamp(0.12f * cane.height, 0.3f, 0.85f), 0.2f * cane.height) * ((detail.leaves < 4) ? 1.25f : 1.0f);
@@ -692,12 +670,18 @@ public:
     glm::vec3 back  {0.0f, 0.0f, 1.0f};
 };
 
-// A box between two corners given as (s, y, q).
-void add_frame_box(Kit_mesh_builder& builder, const Stairs_frame& frame, const glm::vec3& low, const glm::vec3& high)
+// The world axis a flight's right runs along; every flight frame is axis aligned.
+[[nodiscard]] auto get_right_axis(const Stairs_frame& frame) -> Kit_axis
+{
+    return (std::abs(frame.right.x) > 0.5f) ? Kit_axis::x : Kit_axis::z;
+}
+
+// A box between two corners given as (s, y, q); a long member takes the map along its length (MP3).
+void add_frame_box(Kit_mesh_builder& builder, const Stairs_frame& frame, const glm::vec3& low, const glm::vec3& high, const Kit_box_map& map)
 {
     const glm::vec3 a = frame.at(low.x,  low.y,  low.z);
     const glm::vec3 b = frame.at(high.x, high.y, high.z);
-    builder.add_box(glm::min(a, b), glm::max(a, b));
+    builder.add_box(Kit_frame{}, glm::min(a, b), glm::max(a, b), map);
 }
 
 // A station of a wall or a coping: its underside and its top at q.
@@ -709,28 +693,25 @@ public:
     float high{0.0f};
 };
 
-// The solid between s0 and s1 under the stations' tops and over their undersides; q falls along the stations.
+// The solid between s0 and s1 under the stations' tops and over their undersides; q falls along the stations. A loft
+// (L3) of rings of four points, one ring per station, mapped along the wall, with polygon ends at the first and last
+// station.
 void add_strip_prism(Kit_mesh_builder& builder, const Stairs_frame& frame, const std::span<const Stairs_station> stations, const float s0, const float s1)
 {
-    const std::size_t count = stations.size();
-    std::vector<uint32_t> l0(count);
-    std::vector<uint32_t> h0(count);
-    std::vector<uint32_t> l1(count);
-    std::vector<uint32_t> h1(count);
-    for (std::size_t i = 0; i < count; ++i) {
-        l0[i] = builder.add_vertex(frame.at(s0, stations[i].low,  stations[i].q));
-        h0[i] = builder.add_vertex(frame.at(s0, stations[i].high, stations[i].q));
-        l1[i] = builder.add_vertex(frame.at(s1, stations[i].low,  stations[i].q));
-        h1[i] = builder.add_vertex(frame.at(s1, stations[i].high, stations[i].q));
+    std::vector<glm::vec3> points;
+    points.reserve(4 * stations.size());
+    for (const Stairs_station& station : stations) {
+        points.push_back(frame.at(s0, station.low,  station.q));
+        points.push_back(frame.at(s0, station.high, station.q));
+        points.push_back(frame.at(s1, station.high, station.q));
+        points.push_back(frame.at(s1, station.low,  station.q));
     }
-    for (std::size_t i = 0; (i + 1) < count; ++i) {
-        builder.add_quad(l0[i + 1], l0[i],     h0[i],     h0[i + 1]);
-        builder.add_quad(l1[i],     l1[i + 1], h1[i + 1], h1[i]);
-        builder.add_quad(h0[i],     h1[i],     h1[i + 1], h0[i + 1]);
-        builder.add_quad(l0[i],     l0[i + 1], l1[i + 1], l1[i]);
-    }
-    builder.add_quad(l0[0],         l1[0],         h1[0],         h0[0]);
-    builder.add_quad(l1[count - 1], l0[count - 1], h0[count - 1], h1[count - 1]);
+    add_loft(builder, Kit_loft{
+        .points      = points,
+        .point_count = 4,
+        .map         = Kit_loft_map::along,
+        .seam_point  = get_kit_loft_seam_point(points, 4)
+    });
 }
 
 // The stations moved in from both ends along their end segments, by at most 0.4 of a segment.
@@ -877,7 +858,7 @@ void add_flight(Kit_mesh_builder& builder, const Stairs_frame& frame, const Stai
         // The last tread of the stairs ends just inside the back; the others reach under the next riser.
         const bool  last  = (top_tread == Stairs_top_tread::slab) && ((i + 1) == treads);
         const float back  = (-plan.tread * static_cast<float>(i + 1)) + (last ? (0.15f * plan.nosing) : (-0.4f * plan.nosing));
-        add_frame_box(builder, frame, glm::vec3{-(half + (0.2f * plan.wall)), y - plan.slab, back}, glm::vec3{half + (0.2f * plan.wall), y, front});
+        add_frame_box(builder, frame, glm::vec3{-(half + (0.2f * plan.wall)), y - plan.slab, back}, glm::vec3{half + (0.2f * plan.wall), y, front}, make_kit_box_map_along(get_right_axis(frame)));
     }
 }
 
@@ -936,9 +917,9 @@ void add_stairs_pier(Kit_mesh_builder& builder, const Stairs_frame& frame, const
     const float over = 0.12f * plan.wall;
     const float head = top + (0.5f * plan.wall);
     builder.set_slot(stairs_stone_slot);
-    add_frame_box(builder, frame, glm::vec3{s - half, 0.0f, q - half}, glm::vec3{s + half, head, q + half});
+    add_frame_box(builder, frame, glm::vec3{s - half, 0.0f, q - half}, glm::vec3{s + half, head, q + half}, along_y_map);
     builder.set_slot(stairs_trim_slot);
-    add_frame_box(builder, frame, glm::vec3{s - half - over, head - (0.1f * plan.wall), q - half - over}, glm::vec3{s + half + over, head + (0.3f * plan.wall), q + half + over});
+    add_frame_box(builder, frame, glm::vec3{s - half - over, head - (0.1f * plan.wall), q - half - over}, glm::vec3{s + half + over, head + (0.3f * plan.wall), q + half + over}, upright_map);
 }
 
 void generate_stairs(const Kit_parameter_values& values, GEO::Mesh& mesh)
@@ -982,13 +963,15 @@ void generate_stairs(const Kit_parameter_values& values, GEO::Mesh& mesh)
     add_frame_box(
         builder, world,
         glm::vec3{-(half + (0.45f * plan.wall)), 0.0f, z - plan.width - (0.45f * plan.wall)},
-        glm::vec3{landing_x + (0.45f * plan.wall), y - (0.45f * plan.slab), z}
+        glm::vec3{landing_x + (0.45f * plan.wall), y - (0.45f * plan.slab), z},
+        upright_map
     );
     builder.set_slot(stairs_trim_slot);
     add_frame_box(
         builder, world,
         glm::vec3{-(half + (0.2f * plan.wall)), y - plan.slab, z - plan.width - (0.2f * plan.wall)},
-        glm::vec3{landing_x + (0.25f * plan.wall), y, z + plan.nosing}
+        glm::vec3{landing_x + (0.25f * plan.wall), y, z + plan.nosing},
+        upright_map
     );
 
     add_flight(builder, second, plan, plan.second, y, Stairs_top_tread::slab);
@@ -1128,28 +1111,21 @@ void generate_spiral_stairs(const Kit_parameter_values& values, GEO::Mesh& mesh)
         if (plan.side < 0.0f) {
             std::reverse(outline.begin(), outline.end());
         }
-        std::array<uint32_t, 5> upper{};
-        std::array<uint32_t, 5> lower{};
+        // The step is an extrusion (L5) from its top down, the top trim and the rest stone.
+        std::array<glm::vec3, 5> upper{};
         for (std::size_t k = 0; k < outline.size(); ++k) {
-            upper[k] = builder.add_vertex(plan.at(outline[k].x, outline[k].y, top));
-            lower[k] = builder.add_vertex(plan.at(outline[k].x, outline[k].y, bottom));
+            upper[k] = plan.at(outline[k].x, outline[k].y, top);
         }
-        builder.set_slot(spiral_trim_slot);
-        builder.add_polygon(upper);
         builder.set_slot(spiral_stone_slot);
-        const std::array<uint32_t, 5> reversed{lower[4], lower[3], lower[2], lower[1], lower[0]};
-        builder.add_polygon(reversed);
-        for (std::size_t k = 0; k < outline.size(); ++k) {
-            const std::size_t j = (k + 1) % outline.size();
-            builder.add_quad(lower[k], lower[j], upper[j], upper[k]);
-        }
+        const std::array<uint32_t, 2> end_slots{spiral_stone_slot, spiral_trim_slot};
+        add_extrusion(builder, Kit_extrusion{.outline = upper, .depth = glm::vec3{0.0f, bottom - top, 0.0f}, .end_slots = end_slots});
     }
     builder.set_slot(spiral_stone_slot);
     const float plinth = std::min(0.12f, 0.3f * plan.rise);
     const float collar = std::min(0.10f, 0.25f * plan.rise);
-    builder.add_prism(spiral_newel_sides, plan.newel,         0.0f,               plan.rise - (0.5f * collar), 0.0f);
-    builder.add_prism(spiral_newel_sides, 1.3f * plan.newel,  0.0f,               plinth,                      pi / static_cast<float>(spiral_newel_sides));
-    builder.add_prism(spiral_newel_sides, 1.22f * plan.newel, plan.rise - collar, plan.rise,                   pi / static_cast<float>(spiral_newel_sides));
+    add_prism(builder, Kit_frame{}, spiral_newel_sides, plan.newel,         0.0f,               plan.rise - (0.5f * collar));
+    add_prism(builder, Kit_frame{}, spiral_newel_sides, 1.3f * plan.newel,  0.0f,               plinth,                      Kit_lathe_phase::side);
+    add_prism(builder, Kit_frame{}, spiral_newel_sides, 1.22f * plan.newel, plan.rise - collar, plan.rise,                   Kit_lathe_phase::side);
     builder.write(mesh);
 }
 
@@ -1230,7 +1206,16 @@ void add_talus_rock(Kit_mesh_builder& builder, const glm::vec3& center, const fl
         const float top_height = height * random.next_range(0.5f, 0.7f);
         points[static_cast<std::size_t>(sides + i)] = center + lean + (top_radius * out) + (top_height * y_axis);
     }
-    builder.add_ring_solid(points, sides, center, center + (1.6f * lean) + (height * y_axis));
+    add_loft(builder, Kit_loft{
+        .points      = points,
+        .point_count = sides,
+        .first_end   = Kit_loft_end::fan,
+        .last_end    = Kit_loft_end::fan,
+        .first_point = center,
+        .last_point  = center + (1.6f * lean) + (height * y_axis),
+        .cell        = Kit_loft_cell::diagonal_a,
+        .seam_point  = get_kit_loft_seam_point(points, sides)
+    });
 }
 
 // One side's outer outline: a squarish quarter from the foot's outer edge to the crown's top.
@@ -1333,7 +1318,17 @@ void generate_rock_arch(const Kit_parameter_values& values, GEO::Mesh& mesh)
             points.push_back(center + ((cp * square * along) * radial) + glm::vec3{0.0f, 0.0f, 0.5f * deep * sp * square * grain});
         }
     }
-    builder.add_ring_solid(points, rock_arch_section, centers[0], centers[1]);
+    add_loft(builder, Kit_loft{
+        .points      = points,
+        .point_count = rock_arch_section,
+        .first_end   = Kit_loft_end::fan,
+        .last_end    = Kit_loft_end::fan,
+        .first_point = centers[0],
+        .last_point  = centers[1],
+        .cell        = Kit_loft_cell::diagonal_a,
+        .map         = Kit_loft_map::along,
+        .seam_point  = get_kit_loft_seam_point(points, rock_arch_section)
+    });
 
     // Loose rocks before and behind the feet.
     for (int i = 0; i < rock_arch_talus; ++i) {

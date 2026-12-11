@@ -855,9 +855,11 @@ Move pattern (from P3; a P4 - P15 brief cites it):
   bands (`fitted`, u folded across the width), stem, bud, stone,
   window surround and casing, platform tiers, dentils, pediment strips
   (`ruled`), bars along their length; geometry unchanged.
-- P11 (`sonnet`) `kit_shapes_build_17_20.cpp` (baluster, cane, strip
-  prisms, railing post, extrusions, spiral step, newel, talus, rock
-  arch).
+- P11 (`sonnet`, done) `kit_shapes_build_17_20.cpp` on L2 - L5: baluster
+  and newel lathes, cane, railing post, strip prisms (`along`), talus and
+  rock arch (`along`) lofts, pickets, slats, spiral step, twig
+  extrusions, boxes by MP3; geometry unchanged. The bamboo leaf and
+  `add_flight_body()` stay hand-built.
 - P12 (`sonnet`) `kit_shapes_nature.cpp`, `kit_shapes_nature_rocks.cpp`,
   `kit_shapes_nature_terrain.cpp`: every `add_ring_solid()` site, the
   polar grids, the terrain grids and skirts, the basalt columns, the
@@ -874,6 +876,11 @@ Move pattern (from P3; a P4 - P15 brief cites it):
   station lofts, strips.
 - R0 Review of P3 - P15: the blocks against the catalogue and the code
   they replaced, the changed shapes' contact sheets.
+  Points the orchestrator collected for it: the conch's per-cell end
+  slots (an end `cell_slots` option would move it with no geometry
+  change); the spiral step's seam sits at its outline's first point, not
+  at the back (Q4); the rock arch maps `along` where T11 treats rocks as
+  one patch.
 
 ### B Helpers
 
