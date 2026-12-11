@@ -17,7 +17,6 @@
 using erhe::geometry::to_geo_vec3f;
 using erhe::geometry::to_geo_vec3i;
 using erhe::geometry::to_geo_mat4f;
-using erhe::geometry::transform;
 
 namespace editor {
 
@@ -59,16 +58,8 @@ auto Create_box::create(Brush_data& brush_create_info) const -> std::shared_ptr<
 auto Create_box::create_brush(Brush_data& brush_create_info, const Box_parameters& parameters) -> std::shared_ptr<Brush>
 {
     auto geometry = std::make_shared<erhe::geometry::Geometry>("box");
-    // The +90 degree rotation about Z below reorients the generated topology (a
-    // rotation, not a reflection, so the texture is unmirrored); it also swaps
-    // the world X/Y extents, so feed make_box pre-swapped size/subdivisions
-    // to keep the FINAL world extents equal to parameters.size as given
-    // (callers - the Create tool UI and MCP create_shape - think in world axes).
-    const glm::vec3  swapped_size        {parameters.size.y,         parameters.size.x,         parameters.size.z};
-    const glm::ivec3 swapped_subdivisions{parameters.subdivisions.y, parameters.subdivisions.x, parameters.subdivisions.z};
-    erhe::geometry::shapes::make_box(geometry->get_mesh(), to_geo_vec3f(swapped_size), to_geo_vec3i(swapped_subdivisions), parameters.power);
+    erhe::geometry::shapes::make_box(geometry->get_mesh(), to_geo_vec3f(parameters.size), to_geo_vec3i(parameters.subdivisions), parameters.power);
     brush_create_info.geometry = geometry;
-    transform(*geometry.get(), *geometry.get(), to_geo_mat4f(erhe::math::create_rotation<float>(glm::half_pi<float>(), glm::vec3{0.0f, 0.0f, 1.0f})));
     geometry->process(
         {
             .flags =

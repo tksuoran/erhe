@@ -74,7 +74,12 @@ degree rotation about Z, as the editor stands them up, their lateral surface
 has `u` growing eastward and `v = 0` at the top end (`max_x`), and each cap
 carries a planar map unmirrored seen from outside that cap. Their tangent
 frames follow the same rule as the sphere's. `shapes::make_torus()` and
-`shapes::make_disc()` are unmirrored; `shapes::make_box()` has no texture
+`shapes::make_disc()` are unmirrored. The subdivided
+`shapes::make_box(mesh, size, subdivisions, p)` maps each face in world
+units, one tile per unit of length: (u, v) is (x, z) on top, (x, -z) on the
+bottom, (x, -y) on +Z, (-x, -y) on -Z, (-z, -y) on +X and (z, -y) on -X,
+unmirrored and upright on the sides, with its tangent frame following those
+texcoords (`w = +1`); the other `make_box()` overloads write no texture
 coordinate 0. A reflection (a transform with a negative determinant, such
 as `erhe::math::mat4_swap_xy`) mirrors any of these maps, so the editor
 reorients a shape with a rotation. `transform_mesh()` under a reflection

@@ -96,23 +96,6 @@ public:
         return x + (cells.x + 1) * (y + (cells.y + 1) * z);
     }
 
-    void ortho_basis_pixar_r1(const GEO::vec3f N, GEO::vec4f& T, GEO::vec4f& B)
-    {
-        const float      sz = sign(N.z);
-        const float      a  = 1.0f / (sz + N.z);
-        const float      sx = sz * N.x;
-        const float      b  = N.x * N.y * a;
-        const GEO::vec3f t_ = GEO::vec3f{sx * N.x * a - 1.f, sz * b, sx};
-        const GEO::vec3f b_ = GEO::vec3f{b, N.y * N.y * a - sz, N.y};
-
-        const GEO::vec3f t_xyz = GEO::normalize(t_ - N * GEO::dot(N, t_));
-        const float      t_w   = (GEO::dot(GEO::cross(N, t_), b_) < 0.0f) ? -1.0f : 1.0f;
-        const GEO::vec3f b_xyz = GEO::normalize(b_ - N * GEO::dot(N, b_));
-        const float      b_w   = (GEO::dot(GEO::cross(b_, N), t_) < 0.0f) ? -1.0f : 1.0f;
-        T = GEO::vec4f{t_xyz, t_w};
-        B = GEO::vec4f{b_xyz, b_w};
-    }
-
     // Normalized [-1, 1] coordinate of grid index i on an axis with the
     // given cell count, power-shaped.
     [[nodiscard]] auto shaped_rel(const int i, const int cell_count) const -> float
@@ -150,13 +133,25 @@ public:
         return vertex_id;
     }
 
+    // One face's texture mapping: u and v are world-unit coordinates along
+    // two of the face's axes, chosen so the image is unmirrored seen from
+    // outside and upright on the side faces; T runs along +u and B along -v
+    // (the image's top), so w = +1 (doc/erhe/geometry.md "Shape texture coordinates").
+    class Face_frame
+    {
+    public:
+        GEO::vec3f normal;
+        GEO::vec3f tangent;
+        GEO::vec3f bitangent;
+    };
+
     auto make_corner(
         const GEO::index_t facet,
         const GEO::index_t local_facet_corner,
         const int          x,
         const int          y,
         const int          z,
-        const GEO::vec3f   n,
+        const Face_frame&  frame,
         const float        s,
         const float        t
     ) -> GEO::index_t
@@ -167,13 +162,10 @@ public:
         // Every box surface vertex lies on at least one face-extreme plane
         // (faces meet at edges/corners with differing normals and texture
         // coordinates), so all attributes live on the CORNER domain.
-        attributes.corner_normal    .set(corner_id, n);
+        attributes.corner_normal    .set(corner_id, frame.normal);
         attributes.corner_texcoord_0.set(corner_id, GEO::vec2f{s, t});
-        GEO::vec4f B;
-        GEO::vec4f T;
-        ortho_basis_pixar_r1(n, B, T);
-        attributes.corner_tangent  .set(corner_id, T);
-        attributes.corner_bitangent.set(corner_id, GEO::vec3f{B.x, B.y, B.z});
+        attributes.corner_tangent   .set(corner_id, GEO::vec4f{frame.tangent, 1.0f});
+        attributes.corner_bitangent .set(corner_id, frame.bitangent);
 
         return corner_id;
     }
@@ -216,6 +208,13 @@ public:
         const GEO::vec3f unit_x(1.0f, 0.0f, 0.0f);
         const GEO::vec3f unit_y(0.0f, 1.0f, 0.0f);
         const GEO::vec3f unit_z(0.0f, 0.0f, 1.0f);
+        // (u, v): top (x, z), bottom (x, -z), +z (x, -y), -z (-x, -y), +x (-z, -y), -x (z, -y).
+        const Face_frame top   { unit_y,  unit_x, -unit_z};
+        const Face_frame bottom{-unit_y,  unit_x,  unit_z};
+        const Face_frame back  { unit_z,  unit_x,  unit_y};
+        const Face_frame front {-unit_z, -unit_x,  unit_y};
+        const Face_frame right { unit_x, -unit_z,  unit_y};
+        const Face_frame left  {-unit_x,  unit_z,  unit_y};
         for (x = 0; x < cells.x; x++) {
             const float rel_x1 = uv_rel(x,     cells.x, half_size.x);
             const float rel_x2 = uv_rel(x + 1, cells.x, half_size.x);
@@ -224,16 +223,16 @@ public:
                 const float rel_z2 = uv_rel(z + 1, cells.z, half_size.z);
 
                 const GEO::index_t top_facet = mesh.facets.create_quads(1);
-                make_corner(top_facet, 0, x,     cells.y, z,     unit_y, rel_x1, rel_z1);
-                make_corner(top_facet, 1, x,     cells.y, z + 1, unit_y, rel_x1, rel_z2);
-                make_corner(top_facet, 2, x + 1, cells.y, z + 1, unit_y, rel_x2, rel_z2);
-                make_corner(top_facet, 3, x + 1, cells.y, z,     unit_y, rel_x2, rel_z1);
+                make_corner(top_facet, 0, x,     cells.y, z,     top, rel_x1, rel_z1);
+                make_corner(top_facet, 1, x,     cells.y, z + 1, top, rel_x1, rel_z2);
+                make_corner(top_facet, 2, x + 1, cells.y, z + 1, top, rel_x2, rel_z2);
+                make_corner(top_facet, 3, x + 1, cells.y, z,     top, rel_x2, rel_z1);
 
                 const GEO::index_t bottom_facet = mesh.facets.create_quads(1);
-                make_corner(bottom_facet, 0, x + 1, 0, z,     -unit_y, rel_x2, rel_z1);
-                make_corner(bottom_facet, 1, x + 1, 0, z + 1, -unit_y, rel_x2, rel_z2);
-                make_corner(bottom_facet, 2, x,     0, z + 1, -unit_y, rel_x1, rel_z2);
-                make_corner(bottom_facet, 3, x,     0, z,     -unit_y, rel_x1, rel_z1);
+                make_corner(bottom_facet, 0, x + 1, 0, z,     bottom, rel_x2, -rel_z1);
+                make_corner(bottom_facet, 1, x + 1, 0, z + 1, bottom, rel_x2, -rel_z2);
+                make_corner(bottom_facet, 2, x,     0, z + 1, bottom, rel_x1, -rel_z2);
+                make_corner(bottom_facet, 3, x,     0, z,     bottom, rel_x1, -rel_z1);
 
                 attributes.facet_normal.set(top_facet,     unit_y);
                 attributes.facet_normal.set(bottom_facet, -unit_y);
@@ -243,16 +242,16 @@ public:
                 const float rel_y2 = uv_rel(y + 1, cells.y, half_size.y);
 
                 const GEO::index_t back_facet = mesh.facets.create_quads(1);
-                make_corner(back_facet, 0, x + 1, y,     cells.z, unit_z, rel_x2, rel_y1);
-                make_corner(back_facet, 1, x + 1, y + 1, cells.z, unit_z, rel_x2, rel_y2);
-                make_corner(back_facet, 2, x,     y + 1, cells.z, unit_z, rel_x1, rel_y2);
-                make_corner(back_facet, 3, x,     y,     cells.z, unit_z, rel_x1, rel_y1);
+                make_corner(back_facet, 0, x + 1, y,     cells.z, back, rel_x2, -rel_y1);
+                make_corner(back_facet, 1, x + 1, y + 1, cells.z, back, rel_x2, -rel_y2);
+                make_corner(back_facet, 2, x,     y + 1, cells.z, back, rel_x1, -rel_y2);
+                make_corner(back_facet, 3, x,     y,     cells.z, back, rel_x1, -rel_y1);
 
                 const GEO::index_t front_facet = mesh.facets.create_quads(1);
-                make_corner(front_facet, 0, x,     y,     0, -unit_z, rel_x1, rel_y1);
-                make_corner(front_facet, 1, x,     y + 1, 0, -unit_z, rel_x1, rel_y2);
-                make_corner(front_facet, 2, x + 1, y + 1, 0, -unit_z, rel_x2, rel_y2);
-                make_corner(front_facet, 3, x + 1, y,     0, -unit_z, rel_x2, rel_y1);
+                make_corner(front_facet, 0, x,     y,     0, front, -rel_x1, -rel_y1);
+                make_corner(front_facet, 1, x,     y + 1, 0, front, -rel_x1, -rel_y2);
+                make_corner(front_facet, 2, x + 1, y + 1, 0, front, -rel_x2, -rel_y2);
+                make_corner(front_facet, 3, x + 1, y,     0, front, -rel_x2, -rel_y1);
 
                 attributes.facet_normal.set(back_facet,   unit_z);
                 attributes.facet_normal.set(front_facet, -unit_z);
@@ -268,16 +267,16 @@ public:
                 const float rel_y2 = uv_rel(y + 1, cells.y, half_size.y);
 
                 const GEO::index_t right_facet = mesh.facets.create_quads(1);
-                make_corner(right_facet, 0, cells.x, y + 1, z,     unit_x, rel_y2, rel_z1);
-                make_corner(right_facet, 1, cells.x, y + 1, z + 1, unit_x, rel_y2, rel_z2);
-                make_corner(right_facet, 2, cells.x, y,     z + 1, unit_x, rel_y1, rel_z2);
-                make_corner(right_facet, 3, cells.x, y,     z,     unit_x, rel_y1, rel_z1);
+                make_corner(right_facet, 0, cells.x, y + 1, z,     right, -rel_z1, -rel_y2);
+                make_corner(right_facet, 1, cells.x, y + 1, z + 1, right, -rel_z2, -rel_y2);
+                make_corner(right_facet, 2, cells.x, y,     z + 1, right, -rel_z2, -rel_y1);
+                make_corner(right_facet, 3, cells.x, y,     z,     right, -rel_z1, -rel_y1);
 
                 const GEO::index_t left_facet = mesh.facets.create_quads(1);
-                make_corner(left_facet, 0, 0, y,     z,     -unit_x, rel_y1, rel_z1);
-                make_corner(left_facet, 1, 0, y,     z + 1, -unit_x, rel_y1, rel_z2);
-                make_corner(left_facet, 2, 0, y + 1, z + 1, -unit_x, rel_y2, rel_z2);
-                make_corner(left_facet, 3, 0, y + 1, z,     -unit_x, rel_y2, rel_z1);
+                make_corner(left_facet, 0, 0, y,     z,     left, rel_z1, -rel_y1);
+                make_corner(left_facet, 1, 0, y,     z + 1, left, rel_z2, -rel_y1);
+                make_corner(left_facet, 2, 0, y + 1, z + 1, left, rel_z2, -rel_y2);
+                make_corner(left_facet, 3, 0, y + 1, z,     left, rel_z1, -rel_y2);
 
                 attributes.facet_normal.set(right_facet,  unit_x);
                 attributes.facet_normal.set(left_facet,  -unit_x);

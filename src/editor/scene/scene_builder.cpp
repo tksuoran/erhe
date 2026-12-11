@@ -850,7 +850,8 @@ auto Scene_builder::add_room(const Add_room_args& args) -> bool
         );
 
     std::shared_ptr<erhe::geometry::Geometry> floor_geometry = std::make_shared<erhe::geometry::Geometry>("floor");
-    erhe::geometry::shapes::make_box(floor_geometry->get_mesh(), floor_size, floor_height, floor_size);
+    // The subdivided box form carries texture coordinates, one tile per meter.
+    erhe::geometry::shapes::make_box(floor_geometry->get_mesh(), GEO::vec3f{floor_size, floor_height, floor_size}, GEO::vec3i{0, 0, 0}, 1.0f);
     const uint64_t flags =
         erhe::geometry::Geometry::process_flag_connect |
         erhe::geometry::Geometry::process_flag_build_edges |

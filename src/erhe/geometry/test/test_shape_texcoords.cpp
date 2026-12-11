@@ -1,4 +1,5 @@
 #include "erhe_geometry/geometry.hpp"
+#include "erhe_geometry/shapes/box.hpp"
 #include "erhe_geometry/shapes/capsule.hpp"
 #include "erhe_geometry/shapes/cone.hpp"
 #include "erhe_geometry/shapes/disc.hpp"
@@ -12,6 +13,7 @@
 
 #include <functional>
 #include <optional>
+#include <vector>
 
 // Texture coordinate 0 of the curved shapes, in the orientation the editor
 // uses them: an image is unmirrored seen from outside on every facet, and
@@ -205,4 +207,28 @@ TEST(Shape_texcoords, generated_tangents_match_shape_frames)
         }
     }
     EXPECT_GT(checked, 0);
+}
+
+TEST(Shape_texcoords, box)
+{
+    const auto box = [](GEO::Mesh& m) { erhe::geometry::shapes::make_box(m, GEO::vec3f{2.0f, 1.0f, 3.0f}, GEO::vec3i{1, 2, 0}, 1.0f); };
+    const Texcoord_report report = measure(box, std::nullopt);
+    expect_unmirrored("box", report);
+    expect_upright   ("box", report);
+
+    // The frame follows the texcoords: compute_mesh_tangents() agrees with it.
+    GEO::Mesh mesh{3, true};
+    box(mesh);
+    erhe::geometry::Mesh_attributes attributes{mesh};
+    std::vector<GEO::vec4f> analytic;
+    for (GEO::index_t corner = 0; corner < mesh.facet_corners.nb(); ++corner) {
+        analytic.push_back(attributes.corner_tangent.get(corner));
+    }
+    erhe::geometry::compute_mesh_tangents(mesh, {.orthonormalize = true, .make_facets_flat = false, .texcoord_usage_index = 0});
+    for (GEO::index_t corner = 0; corner < mesh.facet_corners.nb(); ++corner) {
+        const GEO::vec4f generated = attributes.corner_tangent.get(corner);
+        EXPECT_EQ(analytic[corner].w, 1.0f) << "corner " << corner;
+        EXPECT_EQ(generated.w,        1.0f) << "corner " << corner;
+        EXPECT_GT(GEO::dot(GEO::vec3f{generated.x, generated.y, generated.z}, GEO::vec3f{analytic[corner].x, analytic[corner].y, analytic[corner].z}), 0.99f) << "corner " << corner;
+    }
 }
