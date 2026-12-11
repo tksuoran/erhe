@@ -160,24 +160,16 @@ void Shader_monitor::add(
 )
 {
     ERHE_VERIFY(shader_stages != nullptr);
+    if (!erhe::file::check_is_existing_non_empty_regular_file("Shader_monitor::add", path)) {
+        return;
+    }
+
     const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
 
-    auto i = m_files.find(path);
-    if (i == m_files.end()) {
-        File f;
-        m_files[path] = f;
-    }
-
-    auto& f = m_files[path];
-
-    f.path = path;
-
-    if (!erhe::file::check_is_existing_non_empty_regular_file("Shader_monitor:add", f.path)) {
-        f.path.clear();
-    } else {
-        f.last_time = std::filesystem::last_write_time(f.path);
-        f.reload_entries.emplace(create_info, shader_stages);
-    }
+    File& f = m_files[path];
+    f.path      = path;
+    f.last_time = std::filesystem::last_write_time(path);
+    f.reload_entries.emplace(create_info, shader_stages);
 }
 
 void Shader_monitor::poll_thread()

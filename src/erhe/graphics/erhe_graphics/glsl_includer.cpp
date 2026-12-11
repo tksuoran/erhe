@@ -72,9 +72,7 @@ auto Glsl_includer::resolve(const char* header_name) -> IncludeResult*
         Include_entry* entry = new Include_entry{preamble_path, {}};
         m_active_paths.insert(preamble_path);
         add_included(preamble_path);
-        if (m_dependencies_out != nullptr) {
-            m_dependencies_out->push_back(preamble_path);
-        }
+        // Not a dependency: the preamble is synthesized from the create info, no file backs it.
         return new IncludeResult{
             m_preamble_include_name,
             m_preamble.data(),
