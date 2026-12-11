@@ -860,10 +860,10 @@ Move pattern (from P3; a P4 - P15 brief cites it):
   rock arch (`along`) lofts, pickets, slats, spiral step, twig
   extrusions, boxes by MP3; geometry unchanged. The bamboo leaf and
   `add_flight_body()` stay hand-built.
-- P12 (`sonnet`) `kit_shapes_nature.cpp`, `kit_shapes_nature_rocks.cpp`,
-  `kit_shapes_nature_terrain.cpp`: every `add_ring_solid()` site, the
-  polar grids, the terrain grids and skirts, the basalt columns, the
-  dune (`paired`).
+- P12 (`sonnet`, done) `kit_shapes_nature.cpp`, `kit_shapes_nature_rocks.cpp`,
+  `kit_shapes_nature_terrain.cpp`: ring solids, polar grids, terrain grids
+  and skirts (strips), basalt prisms and the dune (`paired`) are lofts;
+  the land mass and the cliff are projected (Q6); geometry unchanged.
 - P13 (`opus`) L8 with its tests; `kit_shapes_nature_plants.cpp`: the
   shells, and its `add_ring_solid()` sites onto L3 (the ribbons `fitted`).
   Removes the builder's `add_ring_solid()`, `add_ring_solid_paired_caps()`
@@ -880,7 +880,11 @@ Move pattern (from P3; a P4 - P15 brief cites it):
   slots (an end `cell_slots` option would move it with no geometry
   change); the spiral step's seam sits at its outline's first point, not
   at the back (Q4); the rock arch maps `along` where T11 treats rocks as
-  one patch.
+  one patch; the nature clump, trunk, limb and conifer tier take the
+  loft's measured mean `ring_t`, which moves with `detail` (N2 asks for
+  lengths from dimensions; K7 will show it); `around_y`, `next_signed`
+  and `two_pi` are still copied across the nature files (shared after
+  P13).
 
 ### B Helpers
 

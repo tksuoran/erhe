@@ -1,3 +1,4 @@
+#include "level/kit_blocks.hpp"
 #include "level/kit_mesh_builder.hpp"
 #include "level/kit_shapes.hpp"
 
@@ -9,7 +10,9 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <numbers>
+#include <span>
 #include <string_view>
 #include <vector>
 
@@ -38,6 +41,13 @@ constexpr float shore_wave    = 3.0f; // shortest wavelength of the undulation, 
 [[nodiscard]] auto cell_count(const float length, const float cell, const int max_count) -> int
 {
     return std::clamp(static_cast<int>(std::lround(length / cell)), 2, max_count);
+}
+
+// Triangles from one vertex to a polyline, wound (corner, rim[i + 1], rim[i]): a strip whose first row repeats the corner.
+void add_fan_strip(Kit_mesh_builder& builder, const uint32_t corner, const std::span<const uint32_t> rim)
+{
+    const std::vector<uint32_t> apex(rim.size(), corner);
+    builder.add_strip(apex, rim);
 }
 
 // One row of the cliff face: its height and what the rows at and below it have passed. Rows depend on the values alone.
@@ -213,8 +223,8 @@ void generate_cliff(const Kit_parameter_values& values, GEO::Mesh& mesh)
 
     Kit_mesh_builder builder;
     builder.set_slot(cliff_rock_slot);
-    std::vector<uint32_t> front(static_cast<std::size_t>((columns + 1) * (row_count + 1)));
-    std::vector<float>    front_x(front.size());
+    // Ring j is row j, point i column i: vertex first + index(i, j).
+    std::vector<glm::vec3> face(static_cast<std::size_t>((columns + 1) * (row_count + 1)));
     const auto index = [columns](const int i, const int j) -> std::size_t {
         return static_cast<std::size_t>((j * (columns + 1)) + i);
     };
@@ -242,54 +252,55 @@ void generate_cliff(const Kit_parameter_values& values, GEO::Mesh& mesh)
             // The rim of the walkable top wanders within cliff_rim_jitter of its nominal line (R2.10).
             const float limited = (j == row_count) ? std::clamp(offset, -cliff_rim_jitter, cliff_rim_jitter) : offset;
             const float z       = std::max(back_z + (0.5f * cliff_min_top), (0.5f * depth) + profile.offset(row) + limited);
-            front[index(i, j)]   = builder.add_vertex(glm::vec3{x, y, z});
-            front_x[index(i, j)] = x;
+            face[index(i, j)] = glm::vec3{x, y, z};
         }
     }
-    std::vector<uint32_t> back_bottom(static_cast<std::size_t>(columns + 1));
-    std::vector<uint32_t> back_top   (static_cast<std::size_t>(columns + 1));
+    // The face: two triangles per cell, the diagonal alternating; Q6 projects it from its front.
+    const uint32_t face_facet = builder.get_facet_count();
+    const uint32_t first = add_loft(builder, Kit_loft{
+        .points      = face,
+        .point_count = columns + 1,
+        .wrap        = Kit_loft_wrap::open,
+        .first_end   = Kit_loft_end::open,
+        .last_end    = Kit_loft_end::open,
+        .cell        = Kit_loft_cell::alternating
+    });
+    builder.map_planar(face_facet, Kit_texture_frame{});
+    const auto front = [first, &index](const int i, const int j) -> uint32_t {
+        return first + static_cast<uint32_t>(index(i, j));
+    };
+    std::vector<uint32_t> front_bottom(static_cast<std::size_t>(columns + 1));
+    std::vector<uint32_t> front_top   (static_cast<std::size_t>(columns + 1));
+    std::vector<uint32_t> back_bottom (static_cast<std::size_t>(columns + 1));
+    std::vector<uint32_t> back_top    (static_cast<std::size_t>(columns + 1));
     for (int i = 0; i <= columns; ++i) {
-        back_bottom[static_cast<std::size_t>(i)] = builder.add_vertex(glm::vec3{front_x[index(i, 0)],         0.0f,   back_z});
-        back_top   [static_cast<std::size_t>(i)] = builder.add_vertex(glm::vec3{front_x[index(i, row_count)], height, back_z});
+        const std::size_t s = static_cast<std::size_t>(i);
+        front_bottom[s] = front(i, 0);
+        front_top   [s] = front(i, row_count);
+        back_bottom [s] = builder.add_vertex(glm::vec3{face[index(i, 0)].x,         0.0f,   back_z});
+        back_top    [s] = builder.add_vertex(glm::vec3{face[index(i, row_count)].x, height, back_z});
     }
 
-    // The face: two triangles per cell, the diagonal alternating.
-    for (int j = 0; j < row_count; ++j) {
-        for (int i = 0; i < columns; ++i) {
-            const uint32_t a = front[index(i,     j)];
-            const uint32_t b = front[index(i + 1, j)];
-            const uint32_t c = front[index(i + 1, j + 1)];
-            const uint32_t d = front[index(i,     j + 1)];
-            if (((i + j) % 2) == 0) {
-                builder.add_triangle(a, b, c);
-                builder.add_triangle(a, c, d);
-            } else {
-                builder.add_triangle(a, b, d);
-                builder.add_triangle(b, c, d);
-            }
-        }
-    }
-    for (int i = 0; i < columns; ++i) {
-        const std::size_t s = static_cast<std::size_t>(i);
-        builder.add_quad(back_bottom[s], back_top[s], back_top[s + 1], back_bottom[s + 1]);                          // back
-        builder.add_quad(back_bottom[s], back_bottom[s + 1], front[index(i + 1, 0)], front[index(i, 0)]);           // bottom
-    }
+    // The skirt: back, bottom and the ends by T4, the grass top (a slot of its own).
+    const uint32_t skirt_facet = builder.get_facet_count();
+    builder.add_strip(back_top, back_bottom);
+    builder.add_strip(back_bottom, front_bottom);
     // The ends: fans from the back bottom corner, which sees the whole end outline.
-    const uint32_t left_corner = back_bottom.front();
-    for (int j = 0; j < row_count; ++j) {
-        builder.add_triangle(left_corner, front[index(0, j)], front[index(0, j + 1)]);
+    std::vector<uint32_t> end_rim;
+    end_rim.push_back(back_top.front());
+    for (int j = row_count; j >= 0; --j) {
+        end_rim.push_back(front(0, j));
     }
-    builder.add_triangle(left_corner, front[index(0, row_count)], back_top.front());
-    const uint32_t right_corner = back_bottom.back();
-    builder.add_triangle(right_corner, back_top.back(), front[index(columns, row_count)]);
-    for (int j = row_count; j > 0; --j) {
-        builder.add_triangle(right_corner, front[index(columns, j)], front[index(columns, j - 1)]);
+    add_fan_strip(builder, back_bottom.front(), end_rim);
+    end_rim.clear();
+    for (int j = 0; j <= row_count; ++j) {
+        end_rim.push_back(front(columns, j));
     }
+    end_rim.push_back(back_top.back());
+    add_fan_strip(builder, back_bottom.back(), end_rim);
     builder.set_slot(cliff_grass_slot);
-    for (int i = 0; i < columns; ++i) {
-        const std::size_t s = static_cast<std::size_t>(i);
-        builder.add_quad(back_top[s], front[index(i, row_count)], front[index(i + 1, row_count)], back_top[s + 1]);
-    }
+    builder.add_strip(front_top, back_top);
+    builder.map_planar(skirt_facet, Kit_texture_frame{});
     builder.write(mesh);
 }
 
@@ -338,10 +349,10 @@ void generate_shore(const Kit_parameter_values& values, GEO::Mesh& mesh)
         wave_numbers[w] = 2.0f * pi / (shore_wave * (1.0f + random.next_range(0.0f, 1.0f)));
     }
 
-    Kit_mesh_builder builder;
-    std::vector<uint32_t> top(static_cast<std::size_t>((columns + 1) * (rows + 1)));
-    const auto index = [columns](const int i, const int k) -> std::size_t {
-        return static_cast<std::size_t>((k * (columns + 1)) + i);
+    // Ring i is the column at x, point k its row along z: vertex first + index(i, k).
+    std::vector<glm::vec3> grid(static_cast<std::size_t>((columns + 1) * (rows + 1)));
+    const auto index = [rows](const int i, const int k) -> std::size_t {
+        return static_cast<std::size_t>((i * (rows + 1)) + k);
     };
     for (int k = 0; k <= rows; ++k) {
         const float s = static_cast<float>(k) / static_cast<float>(rows);
@@ -359,47 +370,58 @@ void generate_shore(const Kit_parameter_values& values, GEO::Mesh& mesh)
                 }
                 height = std::max(0.5f * shore_lip, height + (undulation * window * wave));
             }
-            top[index(i, k)] = builder.add_vertex(glm::vec3{x, height, z});
+            grid[index(i, k)] = glm::vec3{x, height, z};
         }
     }
+    Kit_mesh_builder builder;
+    // The top: two triangles per cell, the diagonal alternating, mapped as one surface patch (T11).
+    const uint32_t first = add_loft(builder, Kit_loft{
+        .points      = grid,
+        .point_count = rows + 1,
+        .wrap        = Kit_loft_wrap::open,
+        .first_end   = Kit_loft_end::open,
+        .last_end    = Kit_loft_end::open,
+        .cell        = Kit_loft_cell::alternating
+    });
+    const auto top = [first, &index](const int i, const int k) -> uint32_t {
+        return first + static_cast<uint32_t>(index(i, k));
+    };
     const uint32_t back_left   = builder.add_vertex(glm::vec3{-0.5f * length, 0.0f, -0.5f * run});
     const uint32_t back_right  = builder.add_vertex(glm::vec3{ 0.5f * length, 0.0f, -0.5f * run});
     const uint32_t front_left  = builder.add_vertex(glm::vec3{-0.5f * length, 0.0f,  0.5f * run});
     const uint32_t front_right = builder.add_vertex(glm::vec3{ 0.5f * length, 0.0f,  0.5f * run});
 
-    for (int k = 0; k < rows; ++k) {
-        for (int i = 0; i < columns; ++i) {
-            const uint32_t a = top[index(i,     k)];
-            const uint32_t b = top[index(i,     k + 1)];
-            const uint32_t c = top[index(i + 1, k + 1)];
-            const uint32_t d = top[index(i + 1, k)];
-            if (((i + k) % 2) == 0) {
-                builder.add_triangle(a, b, c);
-                builder.add_triangle(a, c, d);
-            } else {
-                builder.add_triangle(a, b, d);
-                builder.add_triangle(b, c, d);
-            }
-        }
+    // The skirt by T4: the bottom, then back, front and ends as fans from a bottom corner. The sand falls toward the
+    // front, so a back corner sees each end's outline.
+    const uint32_t skirt_facet = builder.get_facet_count();
+    const std::array<uint32_t, 2> bottom_first{back_left,  back_right};
+    const std::array<uint32_t, 2> bottom_second{front_left, front_right};
+    builder.add_strip(bottom_first, bottom_second);
+    std::vector<uint32_t> rim;
+    rim.push_back(back_right);
+    for (int i = columns; i >= 0; --i) {
+        rim.push_back(top(i, 0));
     }
-    builder.add_quad(back_left, back_right, front_right, front_left); // bottom
-    // Back, front and ends: fans from a bottom corner. The sand falls toward the front, so a back corner sees each end's outline.
-    for (int i = 0; i < columns; ++i) {
-        builder.add_triangle(back_left, top[index(i, 0)], top[index(i + 1, 0)]);
+    add_fan_strip(builder, back_left, rim);
+    rim.clear();
+    for (int i = 0; i <= columns; ++i) {
+        rim.push_back(top(i, rows));
     }
-    builder.add_triangle(back_left, top[index(columns, 0)], back_right);
-    builder.add_triangle(front_left, front_right, top[index(columns, rows)]);
-    for (int i = columns; i > 0; --i) {
-        builder.add_triangle(front_left, top[index(i, rows)], top[index(i - 1, rows)]);
+    rim.push_back(front_right);
+    add_fan_strip(builder, front_left, rim);
+    rim.clear();
+    for (int k = 0; k <= rows; ++k) {
+        rim.push_back(top(0, k));
     }
-    builder.add_triangle(back_left, front_left, top[index(0, rows)]);
-    for (int k = rows; k > 0; --k) {
-        builder.add_triangle(back_left, top[index(0, k)], top[index(0, k - 1)]);
+    rim.push_back(front_left);
+    add_fan_strip(builder, back_left, rim);
+    rim.clear();
+    rim.push_back(front_right);
+    for (int k = rows; k >= 0; --k) {
+        rim.push_back(top(columns, k));
     }
-    for (int k = 0; k < rows; ++k) {
-        builder.add_triangle(back_right, top[index(columns, k)], top[index(columns, k + 1)]);
-    }
-    builder.add_triangle(back_right, top[index(columns, rows)], front_right);
+    add_fan_strip(builder, back_right, rim);
+    builder.map_planar(skirt_facet, Kit_texture_frame{});
     builder.write(mesh);
 }
 
@@ -408,23 +430,27 @@ void generate_water(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const float width        = values.get_float("width");
     const float depth        = values.get_float("depth");
     const int   subdivisions = values.get_int("subdivisions");
-    Kit_mesh_builder builder;
-    std::vector<uint32_t> grid(static_cast<std::size_t>((subdivisions + 1) * (subdivisions + 1)));
+    // Ring i is the column at x, point k its row along z.
+    std::vector<glm::vec3> grid(static_cast<std::size_t>((subdivisions + 1) * (subdivisions + 1)));
     const auto index = [subdivisions](const int i, const int k) -> std::size_t {
-        return static_cast<std::size_t>((k * (subdivisions + 1)) + i);
+        return static_cast<std::size_t>((i * (subdivisions + 1)) + k);
     };
     for (int k = 0; k <= subdivisions; ++k) {
         const float z = depth * ((static_cast<float>(k) / static_cast<float>(subdivisions)) - 0.5f);
         for (int i = 0; i <= subdivisions; ++i) {
             const float x = width * ((static_cast<float>(i) / static_cast<float>(subdivisions)) - 0.5f);
-            grid[index(i, k)] = builder.add_vertex(glm::vec3{x, 0.0f, z});
+            grid[index(i, k)] = glm::vec3{x, 0.0f, z};
         }
     }
-    for (int k = 0; k < subdivisions; ++k) {
-        for (int i = 0; i < subdivisions; ++i) {
-            builder.add_quad(grid[index(i, k)], grid[index(i, k + 1)], grid[index(i + 1, k + 1)], grid[index(i + 1, k)]);
-        }
-    }
+    Kit_mesh_builder builder;
+    add_loft(builder, Kit_loft{
+        .points      = grid,
+        .point_count = subdivisions + 1,
+        .wrap        = Kit_loft_wrap::open,
+        .first_end   = Kit_loft_end::open,
+        .last_end    = Kit_loft_end::open,
+        .cell        = Kit_loft_cell::quad
+    });
     builder.write(mesh);
 }
 
@@ -502,7 +528,15 @@ void generate_dune(const Kit_parameter_values& values, GEO::Mesh& mesh)
         }
     }
     Kit_mesh_builder builder;
-    builder.add_ring_solid_paired_caps(points, 2 * half);
+    add_loft(builder, Kit_loft{
+        .points        = points,
+        .point_count   = 2 * half,
+        .first_end     = Kit_loft_end::paired,
+        .last_end      = Kit_loft_end::paired,
+        .cell          = Kit_loft_cell::diagonal_a,
+        .around_length = (2.0f * (length - width)) + (pi * width), // the stadium's perimeter
+        .seam_point    = get_kit_loft_seam_point(points, 2 * half)
+    });
     builder.write(mesh);
 }
 
@@ -562,7 +596,17 @@ void generate_ground_patch(const Kit_parameter_values& values, GEO::Mesh& mesh)
         }
     }
     Kit_mesh_builder builder;
-    builder.add_ring_solid(points, segments, glm::vec3{0.0f}, glm::vec3{0.0f, thickness + dome, 0.0f});
+    add_loft(builder, Kit_loft{
+        .points        = points,
+        .point_count   = segments,
+        .first_end     = Kit_loft_end::fan,
+        .last_end      = Kit_loft_end::fan,
+        .first_point   = glm::vec3{0.0f},
+        .last_point    = glm::vec3{0.0f, thickness + dome, 0.0f},
+        .cell          = Kit_loft_cell::diagonal_a,
+        .around_length = 2.0f * std::numbers::pi_v<float> * radius,
+        .seam_point    = get_kit_loft_seam_point(points, segments)
+    });
     builder.write(mesh);
 }
 

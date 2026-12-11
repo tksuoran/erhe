@@ -1,3 +1,4 @@
+#include "level/kit_blocks.hpp"
 #include "level/kit_mesh_builder.hpp"
 #include "level/kit_shapes.hpp"
 
@@ -172,7 +173,16 @@ void add_spire_block(Kit_mesh_builder& builder, Kit_random& random, const glm::v
             points[static_cast<std::size_t>((r * spire_block_sides) + i)] = (r == 0) ? point : (point + shift + glm::vec3{0.0f, size * height_draw, 0.0f});
         }
     }
-    builder.add_ring_solid(points, spire_block_sides, center, center + shift + glm::vec3{0.0f, 0.92f * size, 0.0f});
+    add_loft(builder, Kit_loft{
+        .points      = points,
+        .point_count = spire_block_sides,
+        .first_end   = Kit_loft_end::fan,
+        .last_end    = Kit_loft_end::fan,
+        .first_point = center,
+        .last_point  = center + shift + glm::vec3{0.0f, 0.92f * size, 0.0f},
+        .cell        = Kit_loft_cell::diagonal_a,
+        .seam_point  = get_kit_loft_seam_point(points, spire_block_sides)
+    });
 }
 
 void generate_rock_spire(const Kit_parameter_values& values, GEO::Mesh& mesh)
@@ -231,6 +241,10 @@ void generate_rock_spire(const Kit_parameter_values& values, GEO::Mesh& mesh)
         rows.push_back(Spire_row{.t = row.t, .scale = shaft_top * row.scale, .cut = row.cut, .lip_of = -1, .shelf_of = -1, .stratum = -1, .band = 1.0f});
     }
     const std::size_t row_count = rows.size();
+    float widest_scale = 0.0f;
+    for (const Spire_row& row : rows) {
+        widest_scale = std::max(widest_scale, row.scale);
+    }
 
     // What a row's vertices may move up or down: a share of the gap to the nearer neighbour row, so rows never cross.
     std::vector<float> freedom(row_count, 0.0f);
@@ -300,7 +314,8 @@ void generate_rock_spire(const Kit_parameter_values& values, GEO::Mesh& mesh)
     std::vector<float>     setback(n, 1.0f);
     std::vector<float>     lip_y  (n, 0.0f);
     std::vector<glm::vec3> ring   (n);
-    uint32_t first = 0;
+    std::vector<glm::vec3> points;
+    points.reserve(row_count * n);
     for (std::size_t r = 0; r < row_count; ++r) {
         const Spire_row& row     = rows[r];
         const float      nominal = row.t * height;
@@ -335,43 +350,27 @@ void generate_rock_spire(const Kit_parameter_values& values, GEO::Mesh& mesh)
             const glm::vec2 center = center_at(y);
             ring[i] = glm::vec3{center.x + (reach * std::cos(angles[i])), y, center.y - (reach * std::sin(angles[i]))};
         }
-        for (uint32_t i = 0; i < n; ++i) {
-            const uint32_t v = builder.add_vertex(ring[i]);
-            if ((r == 0) && (i == 0)) {
-                first = v;
-            }
-        }
+        points.insert(points.end(), ring.begin(), ring.end());
     }
 
-    // The base is a fan about a vertex on the origin.
-    builder.set_slot(spire_rock_slot);
-    const uint32_t origin = builder.add_vertex(glm::vec3{0.0f});
-    for (uint32_t i = 0; i < n; ++i) {
-        builder.add_triangle(origin, first + ((i + 1) % n), first + i);
-    }
     // The cells: two triangles each, the diagonal by an integer draw; a ledge's shelf cells are turf.
+    std::vector<Kit_loft_cell> loft_cells;
+    std::vector<uint32_t>      cell_slots;
+    loft_cells.reserve((row_count - 1) * n);
+    cell_slots.reserve((row_count - 1) * n);
     for (std::size_t r = 0; (r + 1) < row_count; ++r) {
-        const uint32_t lower  = first + (static_cast<uint32_t>(r) * n);
-        const uint32_t upper  = lower + n;
-        const int      lip_of = rows[r].lip_of;
+        const int lip_of = rows[r].lip_of;
         for (uint32_t i = 0; i < n; ++i) {
             const uint32_t j        = (i + 1) % n;
             const uint32_t diagonal = cells.next_u32() % 2u;
             const bool     turf     = (lip_of >= 0) &&
                 (ledges[static_cast<std::size_t>(lip_of)].weight(i, n) > 0.0f) && (ledges[static_cast<std::size_t>(lip_of)].weight(j, n) > 0.0f);
-            builder.set_slot(turf ? spire_turf_slot : spire_rock_slot);
-            if (diagonal == 0u) {
-                builder.add_triangle(lower + i, lower + j, upper + j);
-                builder.add_triangle(lower + i, upper + j, upper + i);
-            } else {
-                builder.add_triangle(lower + i, lower + j, upper + i);
-                builder.add_triangle(lower + j, upper + j, upper + i);
-            }
+            loft_cells.push_back((diagonal == 0u) ? Kit_loft_cell::diagonal_a : Kit_loft_cell::diagonal_b);
+            cell_slots.push_back(turf ? spire_turf_slot : spire_rock_slot);
         }
     }
     // The top: a point off the last ring's center, or a slightly domed flat.
     const std::size_t last_row   = row_count - 1;
-    const uint32_t    last       = first + (static_cast<uint32_t>(last_row) * n);
     const float       top_radius = radius * rows[last_row].scale;
     const float       top_y      = (rows[last_row].t * height) + freedom[last_row];
     const float       apex_x     = next_signed(random);
@@ -380,11 +379,21 @@ void generate_rock_spire(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const float       apex_y     = top_y + (point ? std::min((1.1f * top_radius) + (0.04f * radius), 0.25f * height) : std::min(0.05f * top_radius, 0.02f * height));
     const glm::vec2   apex_shift = (point ? (0.45f * top_radius * roughness) : 0.0f) * glm::vec2{apex_x, apex_z};
     const glm::vec2   apex_at    = center_at(apex_y) + apex_shift;
-    builder.set_slot(form.top_slot);
-    const uint32_t apex = builder.add_vertex(glm::vec3{apex_at.x, apex_y, apex_at.y});
-    for (uint32_t i = 0; i < n; ++i) {
-        builder.add_triangle(last + i, last + ((i + 1) % n), apex);
-    }
+    // The base is a fan about a point on the origin; the top fan has the slot of the top.
+    const std::array<uint32_t, 2> end_slots{spire_rock_slot, form.top_slot};
+    add_loft(builder, Kit_loft{
+        .points        = points,
+        .point_count   = static_cast<int>(n),
+        .first_end     = Kit_loft_end::fan,
+        .last_end      = Kit_loft_end::fan,
+        .first_point   = glm::vec3{0.0f},
+        .last_point    = glm::vec3{apex_at.x, apex_y, apex_at.y},
+        .cells         = loft_cells,
+        .cell_slots    = cell_slots,
+        .end_slots     = end_slots,
+        .around_length = two_pi * radius * widest_scale,
+        .seam_point    = get_kit_loft_seam_point(points, static_cast<int>(n))
+    });
 
     // Fallen blocks half sunk in the foot.
     builder.set_slot(spire_rock_slot);
@@ -479,29 +488,13 @@ void generate_basalt_columns(const Kit_parameter_values& values, GEO::Mesh& mesh
     }
 
     Kit_mesh_builder builder;
-    const float pi = std::numbers::pi_v<float>;
     for (std::size_t i = 0; i < cells.size(); ++i) {
         // Joints: each column stands 2 - 4 cm in from its cell, so neighbours share no vertex.
         const float joint     = 0.02f + (0.03f * random.next_unit());
         const float corner    = ((0.5f * spacing) - joint) * (2.0f / std::sqrt(3.0f));
         const float top       = height - (static_cast<float>(steps[i]) * step);
         const glm::vec2 c     = cells[i].center;
-        std::array<uint32_t, 6> bottom{};
-        std::array<uint32_t, 6> upper{};
-        for (int k = 0; k < 6; ++k) {
-            const float angle = (pi / 6.0f) + (static_cast<float>(k) * (pi / 3.0f));
-            const float x     = c.x + (corner * std::cos(angle));
-            const float z     = c.y - (corner * std::sin(angle));
-            bottom[static_cast<std::size_t>(k)] = builder.add_vertex(glm::vec3{x, 0.0f, z});
-            upper [static_cast<std::size_t>(k)] = builder.add_vertex(glm::vec3{x, top, z});
-        }
-        const std::array<uint32_t, 6> bottom_cap{bottom[5], bottom[4], bottom[3], bottom[2], bottom[1], bottom[0]};
-        builder.add_polygon(upper);
-        builder.add_polygon(bottom_cap);
-        for (std::size_t k = 0; k < 6; ++k) {
-            const std::size_t l = (k + 1) % 6;
-            builder.add_quad(bottom[k], bottom[l], upper[l], upper[k]);
-        }
+        add_prism(builder, Kit_frame{.origin = glm::vec3{c.x, 0.0f, c.y}}, 6, corner, 0.0f, top, Kit_lathe_phase::side);
     }
     builder.write(mesh);
 }

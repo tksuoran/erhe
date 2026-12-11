@@ -1,4 +1,5 @@
 #include "level/kit_shapes.hpp"
+#include "level/kit_blocks.hpp"
 #include "level/kit_mesh_builder.hpp"
 
 #include <fmt/format.h>
@@ -34,40 +35,34 @@ constexpr float two_pi = 2.0f * std::numbers::pi_v<float>;
     return random.next_range(-1.0f, 1.0f);
 }
 
-[[nodiscard]] auto add_vertices(Kit_mesh_builder& builder, const std::span<const glm::vec3> points) -> uint32_t
+// A closed solid of rings on the loft (L3): fans to the two cap points, two triangles to a cell, mapped around (T6) at
+// around_length (a ring's points follow detail, so it states the length from the solid's dimensions, N2), smooth
+// shaded, hard edges at the rings in hard_rings; ring_w1, when given, is the w1 of each ring inside a branch scope.
+auto add_rounded_solid(
+    Kit_mesh_builder&                builder,
+    const std::span<const glm::vec3> points,
+    const int                        sides,
+    const glm::vec3&                 bottom_point,
+    const glm::vec3&                 top_point,
+    const float                      around_length,
+    const std::span<const uint32_t>  hard_rings = {},
+    const std::span<const float>     ring_w1    = {}
+) -> uint32_t
 {
-    uint32_t first = 0;
-    for (std::size_t i = 0; i < points.size(); ++i) {
-        const uint32_t v = builder.add_vertex(points[i]);
-        if (i == 0) {
-            first = v;
-        }
-    }
-    return first;
-}
-
-// Two triangles per quad between a lower and an upper ring of n vertices, both counter-clockwise seen from above.
-void add_ring_band(Kit_mesh_builder& builder, const uint32_t lower, const uint32_t upper, const uint32_t n)
-{
-    for (uint32_t i = 0; i < n; ++i) {
-        const uint32_t j = (i + 1) % n;
-        builder.add_triangle(lower + i, lower + j, upper + j);
-        builder.add_triangle(lower + i, upper + j, upper + i);
-    }
-}
-
-void add_fan_above(Kit_mesh_builder& builder, const uint32_t ring, const uint32_t n, const uint32_t apex)
-{
-    for (uint32_t i = 0; i < n; ++i) {
-        builder.add_triangle(ring + i, ring + ((i + 1) % n), apex);
-    }
-}
-
-void add_fan_below(Kit_mesh_builder& builder, const uint32_t ring, const uint32_t n, const uint32_t apex)
-{
-    for (uint32_t i = 0; i < n; ++i) {
-        builder.add_triangle(apex, ring + ((i + 1) % n), ring + i);
-    }
+    return add_loft(builder, Kit_loft{
+        .points        = points,
+        .point_count   = sides,
+        .first_end     = Kit_loft_end::fan,
+        .last_end      = Kit_loft_end::fan,
+        .first_point   = bottom_point,
+        .last_point    = top_point,
+        .cell          = Kit_loft_cell::diagonal_a,
+        .hard_rings    = hard_rings,
+        .shading       = Kit_loft_shading::smooth,
+        .ring_w1       = ring_w1,
+        .around_length = around_length,
+        .seam_point    = get_kit_loft_seam_point(points, sides)
+    });
 }
 
 // Radius factors of n columns in [1 - depth, 1]: three lobes of random phase and weight, so an outline is no circle.
@@ -320,30 +315,12 @@ void add_rock_piece(Kit_mesh_builder& builder, Kit_random& random, const Rock_fo
         }
     }
 
-    const uint32_t n     = static_cast<uint32_t>(side_count);
-    const uint32_t first = add_vertices(builder, points);
-    std::vector<uint32_t> polygon(side_count);
-    for (uint32_t j = 0; j < n; ++j) {
-        polygon[j] = first + (n - 1 - j);
-    }
-    builder.add_polygon(polygon);
-    // Smooth shaded, the flat base and a flat top keep their outlines sharp.
-    for (uint32_t j = 0; j < n; ++j) {
-        builder.add_hard_edge(first + j, first + ((j + 1) % n));
-    }
-    for (uint32_t s = 0; s < static_cast<uint32_t>(station_count); ++s) {
-        const uint32_t lower = first + (s * n);
-        const uint32_t upper = lower + n;
-        if ((s + 1) == static_cast<uint32_t>(station_count)) {
-            add_ring_band(builder, lower, upper, n); // under the tilted top the sides are no planes
-            continue;
-        }
-        for (uint32_t j = 0; j < n; ++j) {
-            const uint32_t k = (j + 1) % n;
-            builder.add_quad(lower + j, lower + k, upper + k, upper + j);
-        }
-    }
-    const uint32_t top_ring = first + (static_cast<uint32_t>(station_count) * n);
+    // The bands between the rings are planar quads; under the tilted top the sides are no planes, so triangles. The base
+    // and a flat top keep their outlines sharp.
+    std::vector<Kit_loft_cell> cells(station_count * side_count, Kit_loft_cell::quad);
+    std::fill(cells.end() - static_cast<std::ptrdiff_t>(side_count), cells.end(), Kit_loft_cell::diagonal_a);
+    const std::array<uint32_t, 2> hard_rings{0u, static_cast<uint32_t>(station_count)};
+    glm::vec3 apex{0.0f};
     if (form.crown > 0.0f) {
         // An apex inside the top ring: its corners' mean drawn toward two of them.
         const float toward_a = random.next_range(0.0f, 0.35f);
@@ -353,17 +330,21 @@ void add_rock_piece(Kit_mesh_builder& builder, Kit_random& random, const Rock_fo
             mean += points[(station_count * side_count) + j];
         }
         mean /= static_cast<float>(side_count);
-        const glm::vec3 a    = points[station_count * side_count];
-        const glm::vec3 b    = points[(station_count * side_count) + (side_count / 2)];
-        const glm::vec3 apex = mean + (toward_a * (a - mean)) + (toward_b * (b - mean)) + glm::vec3{0.0f, form.crown * height, 0.0f};
-        add_fan_above(builder, top_ring, n, builder.add_vertex(apex));
-        return;
+        const glm::vec3 a = points[station_count * side_count];
+        const glm::vec3 b = points[(station_count * side_count) + (side_count / 2)];
+        apex = mean + (toward_a * (a - mean)) + (toward_b * (b - mean)) + glm::vec3{0.0f, form.crown * height, 0.0f};
     }
-    for (uint32_t j = 0; j < n; ++j) {
-        polygon[j] = top_ring + j;
-        builder.add_hard_edge(top_ring + j, top_ring + ((j + 1) % n));
-    }
-    builder.add_polygon(polygon);
+    const bool crowned = (form.crown > 0.0f);
+    add_loft(builder, Kit_loft{
+        .points      = points,
+        .point_count = static_cast<int>(side_count),
+        .first_end   = Kit_loft_end::polygon,
+        .last_end    = crowned ? Kit_loft_end::fan : Kit_loft_end::polygon,
+        .last_point  = apex,
+        .cells       = cells,
+        .hard_rings  = std::span<const uint32_t>{hard_rings}.first(crowned ? 1u : 2u),
+        .seam_point  = get_kit_loft_seam_point(points, static_cast<int>(side_count))
+    });
 }
 
 constexpr int                  rock_piece_max = 4;
@@ -491,24 +472,33 @@ void generate_land_mass(const Kit_parameter_values& values, GEO::Mesh& mesh)
         }
     }
 
-    Kit_mesh_builder builder;
-    const uint32_t first = add_vertices(builder, points);
+    // A cell of the turf band over a full bench is grass.
     constexpr std::array<uint32_t, 6> band_slots{land_earth_slot, land_rock_slot, land_rock_slot, land_rock_slot, land_earth_slot, land_grass_slot};
+    std::vector<uint32_t> cell_slots;
+    cell_slots.reserve((land_rings.size() - 1) * n);
     for (uint32_t r = 0; (r + 1) < static_cast<uint32_t>(land_rings.size()); ++r) {
-        const uint32_t lower = first + (r * n);
-        const uint32_t upper = lower + n;
         for (uint32_t i = 0; i < n; ++i) {
-            const uint32_t j = (i + 1) % n;
-            const bool turf = (r == 2) && (bench[i] == 2u) && (bench[j] == 2u);
-            builder.set_slot(turf ? land_grass_slot : band_slots[r]);
-            builder.add_triangle(lower + i, lower + j, upper + j);
-            builder.add_triangle(lower + i, upper + j, upper + i);
+            const uint32_t j    = (i + 1) % n;
+            const bool     turf = (r == 2) && (bench[i] == 2u) && (bench[j] == 2u);
+            cell_slots.push_back(turf ? land_grass_slot : band_slots[r]);
         }
     }
-    builder.set_slot(land_earth_slot);
-    add_fan_below(builder, first, n, builder.add_vertex(glm::vec3{0.0f, 0.0f, 0.0f}));
-    builder.set_slot(land_grass_slot);
-    add_fan_above(builder, first + ((static_cast<uint32_t>(land_rings.size()) - 1) * n), n, builder.add_vertex(glm::vec3{0.0f, height, 0.0f}));
+    const std::array<uint32_t, 2> end_slots{land_earth_slot, land_grass_slot};
+    Kit_mesh_builder builder;
+    const uint32_t first_facet = builder.get_facet_count();
+    add_loft(builder, Kit_loft{
+        .points      = points,
+        .point_count = static_cast<int>(n),
+        .first_end   = Kit_loft_end::fan,
+        .last_end    = Kit_loft_end::fan,
+        .first_point = glm::vec3{0.0f, 0.0f, 0.0f},
+        .last_point  = glm::vec3{0.0f, height, 0.0f},
+        .cell        = Kit_loft_cell::diagonal_a,
+        .cell_slots  = cell_slots,
+        .end_slots   = end_slots,
+        .seam_point  = get_kit_loft_seam_point(points, static_cast<int>(n))
+    });
+    builder.map_planar(first_facet, Kit_texture_frame{}); // Q6: the land mass is projected from above
     builder.write(mesh);
 }
 
@@ -621,13 +611,17 @@ void generate_hill(const Kit_parameter_values& values, GEO::Mesh& mesh)
 
     Kit_mesh_builder builder;
     builder.set_slot(hill_grass_slot);
-    const uint32_t first = add_vertices(builder, surface.points);
-    const uint32_t crest = first + (surface.rings * n);
-    for (uint32_t r = 0; (r + 1) < surface.rings; ++r) {
-        add_ring_band(builder, first + (r * n), first + ((r + 1) * n), n);
-    }
-    add_fan_above(builder, first + ((surface.rings - 1) * n), n, crest);
-    add_fan_below(builder, first, n, builder.add_vertex(glm::vec3{0.0f, 0.0f, 0.0f}));
+    // The rings from the rim up, a fan to the crest over the last and one to the ground under the first.
+    add_loft(builder, Kit_loft{
+        .points      = std::span<const glm::vec3>{surface.points}.first(static_cast<std::size_t>(surface.rings) * n),
+        .point_count = static_cast<int>(n),
+        .first_end   = Kit_loft_end::fan,
+        .last_end    = Kit_loft_end::fan,
+        .first_point = glm::vec3{0.0f, 0.0f, 0.0f},
+        .last_point  = surface.points.back(),
+        .cell        = Kit_loft_cell::diagonal_a,
+        .seam_point  = get_kit_loft_seam_point(std::span<const glm::vec3>{surface.points}.first(static_cast<std::size_t>(surface.rings) * n), static_cast<int>(n))
+    });
 
     // Outcrops: rocks sunk into the steep side, each at a grid point.
     builder.set_slot(hill_rock_slot);
@@ -703,12 +697,9 @@ void add_clump(Kit_mesh_builder& builder, Kit_random& random, const glm::vec3& c
     const float     top_z  = next_signed(random);
     const glm::vec3 top    = center + glm::vec3{0.2f * radii.x * top_x, radii.y, 0.2f * radii.z * top_z};
     const glm::vec3 bottom = center + glm::vec3{0.0f, flat ? 0.0f : (-0.8f * radii.y), 0.0f};
-    const uint32_t  first  = static_cast<uint32_t>(builder.get_positions().size());
-    builder.add_ring_solid(points, sides, bottom, top);
-    builder.set_smooth_from(first); // a lump of leaves: round all over
-    if (flat) {
-        builder.add_hard_loop(first, static_cast<uint32_t>(sides)); // the flat base on the ground
-    }
+    // A lump of leaves: round all over, the flat base on the ground a hard edge.
+    constexpr std::array<uint32_t, 1> base_ring{0u};
+    add_rounded_solid(builder, points, sides, bottom, top, two_pi * std::max(radii.x, radii.z), flat ? std::span<const uint32_t>{base_ring} : std::span<const uint32_t>{});
 }
 
 // The leaf coordinate of the clump added from first about center: 0 at its attachment, the clump's surface toward the
@@ -755,9 +746,11 @@ void add_limb(
     }
     const glm::vec3 start_along = glm::normalize(centers[1] - centers[0]);
     const glm::vec3 end_along   = glm::normalize(centers[last] - centers[last - 1]);
-    const uint32_t  first       = static_cast<uint32_t>(builder.get_positions().size());
-    builder.add_ring_solid(points, sides, centers[0] - (radii[0] * start_along), centers[last] + ((2.0f * radii[last]) * end_along), station_w1);
-    builder.set_smooth_from(first); // round however few its sides
+    // Round however few its sides.
+    add_rounded_solid(
+        builder, points, sides, centers[0] - (radii[0] * start_along), centers[last] + ((2.0f * radii[last]) * end_along),
+        two_pi * *std::max_element(radii.begin(), radii.end()), {}, station_w1
+    );
 }
 
 // The arc length share of each center along the polyline: w1 of a limb's stations.
@@ -815,11 +808,9 @@ void add_trunk(Kit_mesh_builder& builder, Kit_random& random, const Tree_trunk& 
             points.push_back(center + glm::vec3{reach * circle.x, 0.0f, reach * circle.y});
         }
     }
-    const glm::vec3 top   = trunk.center(1.0f) + glm::vec3{0.0f, trunk.radius, 0.0f};
-    const uint32_t  first = static_cast<uint32_t>(builder.get_positions().size());
-    builder.add_ring_solid(points, sides, glm::vec3{0.0f}, top);
-    builder.set_smooth_from(first);
-    builder.add_hard_loop(first, static_cast<uint32_t>(sides)); // the flat base on the ground
+    const glm::vec3 top = trunk.center(1.0f) + glm::vec3{0.0f, trunk.radius, 0.0f};
+    constexpr std::array<uint32_t, 1> base_ring{0u}; // the flat base on the ground
+    add_rounded_solid(builder, points, sides, glm::vec3{0.0f}, top, two_pi * trunk.radius * stations.front().radius, base_ring);
 }
 
 // A limb from the trunk at the share t of its height out to the end, with an elbow lifted above the straight line.
@@ -937,10 +928,10 @@ void add_conifer_tier(Kit_mesh_builder& builder, Kit_random& random, Kit_random&
             points.push_back(base + glm::vec3{reach * direction.x, y, reach * direction.z});
         }
     }
-    const uint32_t first = static_cast<uint32_t>(builder.get_positions().size());
-    builder.add_ring_solid(points, sides, base + glm::vec3{0.0f, 0.16f * height, 0.0f}, base + glm::vec3{0.0f, height, 0.0f});
-    builder.set_smooth_from(first);
-    builder.add_hard_loop(first + static_cast<uint32_t>(sides), static_cast<uint32_t>(sides)); // the drooping rim
+    constexpr std::array<uint32_t, 1> rim_ring{1u}; // the drooping rim
+    const uint32_t first = add_rounded_solid(
+        builder, points, sides, base + glm::vec3{0.0f, 0.16f * height, 0.0f}, base + glm::vec3{0.0f, height, 0.0f}, two_pi * radius, rim_ring
+    );
     // One turn of phase around the tier: neighbouring branches move nearly together. The caps stay on the trunk.
     // Every column has the tier's longest length, so resonance and amplitude scale are one around the closed skirt.
     float tier_length = 0.0f;
