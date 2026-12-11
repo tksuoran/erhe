@@ -1315,6 +1315,11 @@ and base; a triangle mesh body; mirror planes x and z; tags `walkable`,
   the check refuses a deck whose clear width is under the agent's width plus
   the opening margin. The paving stones' tops are level at one height at every
   value.
+- Texture coordinates: the spandrel wall is an extrusion (L5) of its outline,
+  the level line over the arch's middle polyline, closed by one convex cell
+  per voussoir, so its faces front and back are flat (T4) and its seam lies at
+  the level line's right corner; a pier's shaft maps along Y and its plinth
+  along Z (T5).
 
 Derive ranges: `length` 3 - 8 modules (step 1), `thickness` 0.2 - 0.4 m (0.05),
 `height` 0.5 - 1.25 wall heights (0.05), `supports` all values, `spans` 1 - 2,
@@ -1346,6 +1351,8 @@ a convex hull body; mirror plane x; tags `buttress` and `medieval`.
   a square pinnacle at its front: a base course, a shaft under a band and a
   spire to the full height.
 - The bounds are the width by the height by the depth at every value.
+- Texture coordinates: the drip courses and the gablet's base course map along
+  X (T5).
 
 Derive ranges: `height` 0.8 - 1.2 wall heights (step 0.05), `depth` 0.75 - 1.5
 modules (0.25), `width` 0.4 - 0.7 modules (0.05), `steps` 1 - 4, `cap` all
@@ -1399,6 +1406,15 @@ lantern independently.
   the mirror images are equal to the bit).
 - Mesh: 27 closed parts under a hexagonal cap (1864 triangles), 21 under a
   square one (1296); the topology follows from `cap` alone.
+- Texture coordinates: the flat fans of the pedestal, the platform, the flame,
+  the collar and the cap's underside and top meet their bands at hard rings; the
+  cap's hips (its corners' edges) are hard. The cap takes 0.8 of its widest
+  ring's length around and its top ring is 0.32 of the half width (0.2 before),
+  since a ring under a quarter of the widest one stretches K4. A window panel is
+  two lofts, the opening's wall and the outer edge, each with its own length
+  around from the geometric mean of the outline's and the opening's shares,
+  and the front and back plates between them, flat (T4). The collar's top is
+  flat (0.927 on both rings) and the jewel starts at 0.928.
 
 ### Tunnel
 
@@ -2155,6 +2171,9 @@ seeded; tags `decoration` and `wood`.
   has a collar where it leaves the trunk and a cut end (bark around sapwood);
   driftwood's stubs are longer and end in a point.
 - The trunk is one closed part and every stub one more.
+- Texture coordinates: a lying trunk takes 0.9 of its widest ring's length
+  around (its ends are a third of it), a stump 1.45 of its root ring's circle
+  (the roots and their zigzag lengthen it).
 
 Derive ranges: `form` all values, `length` 0.5 - 4 m (step 0.25), `width`
 0.2 - 0.8 m (0.05), `bend` 0 - 0.6 (0.05), `stubs` 0 - 4. `length`, `width` and
@@ -2175,10 +2194,10 @@ P5 of `doc/plans/level_kit_extra_shapes.md`): a walker passes through it and it 
 
 - `conch`: rings of 2 * `ribs` points about an axis along X from the spire's
   point at -X over three stepped whorls with knobs on their shoulders to the
-  body whorl and the canal's point at +X. The whorls lean, the outer lip flares
+  body whorl and the canal's point at +X (eight rings). The whorls lean, the outer lip flares
   up and toward +Z, and the strips of the body whorl under the lip are the
   aperture (slot `coral`), drawn in a little. The body rests on its two lowest
-  lines of points, which lie in the ground plane. 40 * `ribs` triangles.
+  lines of points, which lie in the ground plane. 32 * `ribs` triangles.
 - `scallop`: the upper valve over a flat underside: rays from the umbo at the
   back (-Z) to the rim, a furrow and a rib in turn, the rays' lengths those of
   a circle through the umbo, so the rim is round and scalloped; two flat ears
@@ -2192,8 +2211,30 @@ P5 of `doc/plans/level_kit_extra_shapes.md`): a walker passes through it and it 
 Derive ranges: `form` all values, `size` 0.1 - 0.6 m (step 0.05), `ribs`
 5 - 12. `size` is in the default mask.
 
-At the defaults it has 320 triangles (budget 340); the most is 606 (a starfish
+At the defaults it has 256 triangles (budget 340); the most is 606 (a starfish
 of twelve arms).
+
+Texture coordinates differ from the mapping rules of
+`doc/plans/level_kit_texcoords.md` where a shape has no tiled map that keeps K4:
+
+- `conch`: a loft (T6) around the axis, u from the back at 0.97 of the widest
+  ring's length, each point's share the sum of its runs over the rings, v
+  along from the canal's end by `get_band_t()` (a band's mean distance, more
+  where a knob would stretch it). The thin rings of the spire's point and the
+  canal's end (0.035 and 0.04 radii, under a quarter of the widest ring) are
+  gone, so the two points are fans from rings of 0.085 radius, and the
+  spire's first two rings are 0.085 and 0.08 wide (0.075 and 0.07 before).
+- `scallop`: the valve maps fitted (T8, one image): u 0 to 1 from the angle of
+  a ray about the umbo, v 0 at the rim to 1 at the umbo, the underside's u
+  reversed so it reads unmirrored from below, the umbo of each fan taking the
+  middle u of its base (T7), the rim wall continuing the map down from the rim.
+  The ears and the notches are rays a quarter to a half of their neighbours'
+  length, so no tiled map keeps the density within K4. The rim, and each
+  notch's ray, are hard edges.
+- `starfish`: the arms' flanks are a loft (T6) around the outline, u from the
+  mean of the bottom ring's and the top ring's shares, v by `get_band_t()`; the
+  underside is flat (T4) and the upper side one patch seen from above (T11).
+  The knobs are pyramids (L5).
 
 ### Blocky tree
 

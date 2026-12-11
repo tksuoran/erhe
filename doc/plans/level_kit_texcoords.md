@@ -10,7 +10,7 @@ construction" and `doc/editor/level_tools.md` "Kit brushes", and follows the
 conventions of `doc/erhe/geometry.md` "Shape texture coordinates".
 
 Done: A1 - A4 (with A3b), P0 - P15, R0 and R0F, R1 and R1F, B4, B5, C1,
-C2, C3, C4, C5, C6 (the plant and rock shapes of its files wait for C8 and C9), R2, R2F, R2G; Q1 - Q9 ruled (U5, U6, U9), U7, U8 and U10 ruled. Next: C7 - C9 (R3 after C7), D1, D2, R4,
+C2, C3, C4, C5, C6 (the plant and rock shapes of its files wait for C8 and C9), C7, R2, R2F, R2G; Q1 - Q9 ruled (U5, U6, U9), U7, U8 and U10 ruled. Next: R3, C8, C9, D1, D2, R4,
 D3. Each unit's line under "Units" states its
 present state.
 
@@ -987,7 +987,7 @@ Move pattern (from P3; a P4 - P15 brief cites it):
     `kit_blocks.cpp`, `add_kit_outline_prism()`.
   - C1: roof ring bands map by `map_planar()` per side (apex triangles
     have zero texture area today).
-  - C7: long members still upright (bridge pier shaft and plinth, drip
+  - C7 (done): long members still upright (bridge pier shaft and plinth, drip
     course, gablet slab); the stump's `around_length` takes its root flare.
   - C3 - C5: lying lathe caps take world up for their flat frame; the
     literal along / leaning / rising `Kit_frame` copies use the makers;
@@ -995,7 +995,7 @@ Move pattern (from P3; a P4 - P15 brief cites it):
     worm, garland rope, arch arm, tube, cut prism); `Kit_wire_point`
     becomes `Kit_sweep_station`.
   - C6: window surround and casing state their lengths (N2).
-  - C7: the conch moves as an `around` loft with `end_cell_slots`.
+  - C7 (done): the conch moves as an `around` loft with `end_cell_slots`.
   - C8: land top and cliff face by `map_projected()`, the land's walls
     `around`; hill and rock arch state lengths and the rock arch its
     `seam_point` (the seam rule ties on its ground ring); the japanese
@@ -1153,8 +1153,40 @@ point or length), and adds the files' shapes to the enforcement list.
   no change at the defaults. Limits found: a window wall under smooth shading
   and thinner than about 0.18 m (the groove shallower than 45 degrees) fails K6
   on two facets (K5 under 0.03 m); it passes in the default faceted shading.
-- C7 (`sonnet`) `kit_shapes_build_21_24.cpp` without its plant shapes: the
-  scallop, the starfish.
+- C7 (`sonnet`, done) `kit_shapes_build_21_24.cpp` (it holds no plant shape): the
+  bridge deck's spandrel wall is an extrusion of its outline with convex cap
+  pieces (faces flat, T4; seam at a hard corner), its pier shafts map along Y
+  and its plinths along Z, the buttress's drip courses and gablet base along X;
+  the conch is an `around` loft with `end_cell_slots` (v by `get_band_t()`, the
+  shares summed over the rings, 0.97 of the widest ring around); the scallop's
+  valve maps fitted (T8: the ears and notches are rays a quarter to a half of
+  their neighbours' length, so no tiled map holds K4; the rim and each notch's
+  ray are hard edges); the starfish's flanks are a loft, its underside planar,
+  its upper side projected from above (T11); the stone lantern's window panels
+  are two lofts (opening wall, outer edge) and two flat plates, its flat fans
+  meet their bands at hard rings, its cap's hips are hard and it takes 0.8 of its
+  widest ring around; the log's lying trunk takes 0.9 of its widest ring around
+  and its stump 1.45 of its root ring's circle. The bridge deck, log, shell and
+  stone lantern are enforced (the buttress and the blocky tree were) and
+  `Kit_texcoords.c7_forms` checks the other forms of all six (about 200, a third
+  also smooth). For the user to review: the conch loses its two end rings (the
+  spire's 0.035 and the canal's 0.04 radii, under a quarter of its widest ring;
+  320 to 256 triangles, 162 to 130 vertices) and its first two whorls are 0.085
+  and 0.08 radii (0.075 and 0.07), a few millimetres at the default size; the
+  stone lantern's cap top ring is 0.32 of the half width (0.2 before, a quarter
+  rule), so its roof ends in a blunter point; its collar's top is flat (0.927 on
+  both rings, 0.928 and 0.934 before); the scallop's rim and notch rays and the
+  lantern's cap hips and flat tops shade as hard edges. Limits found: the
+  driftwood form (its bark patch of whole cells moves with the detail, K7), a
+  stump whose length, width or sides leave the defaults (K4 at the root ring,
+  K6 on thin tall ones), a log as wide as it is long (a width of 2 at a length
+  of 2 or less), a starfish of 10 arms (K4), a scallop of 11 or 12 ribs at some
+  seeds (K6 on one or two corners at the fan's edge), a conch off the default
+  seed (6 of 64 seeds over the rib counts, K4 at a knob), a square stone lantern
+  0.6 high and 2 wide (K5: its cap's underside band lies 2 degrees from the
+  flat fan, nearer than the block's flat test and the check's smooth test
+  tell apart) and a bridge deck of sixteen courses and 32 m under smooth shading
+  (K5).
 - R3 Review of C3 - C7.
 - C8 (`opus`) `kit_shapes_nature_rocks.cpp`,
   `kit_shapes_nature_terrain.cpp` and the rock shapes left by C6: T11,
