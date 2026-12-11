@@ -24,7 +24,7 @@ auto get_extra_25_32_rows() -> Kit_shape_rows
     };
     rows.walkability_open    = {};
     rows.triangle_counts     = {
-        {"harbour.cargo", 300}, {"harbour.crane", 96}, {"harbour.lighthouse", 622}, {"industrial.tank", 380},
+        {"harbour.cargo", 300}, {"harbour.crane", 96}, {"harbour.lighthouse", 598}, {"industrial.tank", 380},
         {"industrial.truss", 360}, {"industrial.container", 468}, {"industrial.vent", 156}, {"industrial.antenna",
         208}
     };
@@ -46,7 +46,7 @@ auto get_extra_25_32_rows() -> Kit_shape_rows
         {"harbour.cargo 3", 264, 198, 792, 0xa4e7e6e9af265963ull, {-0.50000f, 0.00000f, -0.49600f}, {0.50000f, 1.24000f, 0.49600f}, {0.00071f, 0.60415f, -0.00393f}, 13.67428f},
         {"harbour.cargo 17", 264, 198, 792, 0xa4e7e6e9af265963ull, {-0.50000f, 0.00000f, -0.49600f}, {0.50000f, 1.24000f, 0.49600f}, {0.00371f, 0.60415f, -0.00215f}, 13.02874f},
         {"harbour.crane 1", 64, 48, 192, 0x9020014de0371165ull, {-0.90000f, 0.00000f, -0.98549f}, {3.49981f, 4.50000f, 0.90000f}, {1.30137f, 1.87706f, -0.34870f}, 7.49951f},
-        {"harbour.lighthouse 1", 345, 289, 1200, 0x271f370658a656c8ull, {-2.00000f, 0.00000f, -2.00000f}, {2.06000f, 12.00000f, 2.00000f}, {0.04243f, 8.17860f, 0.00000f}, 174.77808f},
+        {"harbour.lighthouse 1", 333, 277, 1152, 0xbb5d0a942fa270bcull, {-2.00000f, 0.00000f, -2.00000f}, {2.06000f, 12.00000f, 2.00000f}, {0.04396f, 8.05386f, 0.00000f}, 174.94441f},
         {"industrial.tank 1", 200, 182, 744, 0x18861dfe43ba61f3ull, {-1.03000f, 0.00000f, -1.03000f}, {1.03000f, 3.00000f, 1.03000f}, {0.00000f, 1.43760f, 0.00000f}, 22.81749f},
         {"industrial.truss 1", 240, 180, 720, 0xcae60a03fc79a121ull, {-2.00000f, 0.00000f, -0.25000f}, {2.00000f, 0.50000f, 0.25000f}, {0.00000f, 0.25000f, 0.00000f}, 7.90968f},
         {"industrial.container 1", 312, 234, 936, 0x59f7c632613ee5efull, {-3.00000f, 0.00000f, -1.20000f}, {3.00000f, 2.60000f, 1.20000f}, {0.38115f, 1.30051f, 0.00000f}, 186.95697f},

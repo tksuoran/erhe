@@ -421,11 +421,11 @@ TEST_P(Kit_lighthouse_galleries, parts_bands_and_size_follow_the_values)
         EXPECT_EQ(report.bounds_min.y, 0.0f);
         EXPECT_FLOAT_EQ(report.bounds_max.y, height);
         EXPECT_FLOAT_EQ(report.bounds_max.x, std::max(foot + 0.06f, 1.35f * values.get_float("taper") * foot));
-        // Trim: a band of the tower to each of `bands`, the gallery's two bands and two polygons, the roof's two bands
+        // Trim: a band of the tower to each of `bands`, the gallery's two bands and two polygons, the roof's band
         // and its fan, the door's six faces, and the rail's posts and ring.
         const std::unique_ptr<GEO::Mesh> mesh = generate(values);
         const unsigned int rail = railed ? ((6u * segments) + (4u * segments)) : 0u;
-        EXPECT_EQ(count_slot_facets(*mesh, 1u), static_cast<std::ptrdiff_t>((bands * segments) + ((2u * segments) + 2u) + ((3u * segments) + 1u) + 6u + rail));
+        EXPECT_EQ(count_slot_facets(*mesh, 1u), static_cast<std::ptrdiff_t>((bands * segments) + ((2u * segments) + 2u) + ((2u * segments) + 1u) + 6u + rail));
         EXPECT_EQ(count_slot_facets(*mesh, 2u), static_cast<std::ptrdiff_t>(segments + 2u));
         expect_connector_names(values, {"base", "top"});
         EXPECT_EQ(connectors_of(values)[1].position.y, height);

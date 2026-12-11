@@ -1410,6 +1410,10 @@ and base; a triangle mesh body; mirror plane x; tags `walkable`, `opening`,
   at the agent's height plus the opening margin over the floor to the agent
   (`check_kit_opening()`).
 - 4 * (head points + 2) + 32 triangles.
+- Texture coordinates: the two ends and the block's outer faces map planar from
+  the piece's frame; the bore maps s along its outline from the left foot and
+  t along X, s measured on a fine outline of the same curve so the tile counts
+  do not follow `segments`; the floor maps planar.
 
 Derive ranges: `length` 2 - 6 modules (step 1), `wall` 0.2 - 0.5 m (0.05),
 `profile` all values. No parameter is in the default mask.
@@ -2532,6 +2536,10 @@ arch's, at the feet) and base; a triangle mesh body; tags `arch` and `ruin`.
 - The generator draws nothing from the seed; with `gap` and `gap_center`
   derived, the seed places the gap.
 - Replace carries the arch's values.
+- Texture coordinates: each arm's sweep takes s as the length of the ring's
+  middle line from the arm's first station (the arch's angles, not its
+  segments), and its two end rings are hard edges: the cut across the ring is
+  square to its walls only on a circle.
 
 Derive ranges: `span`, `rise`, `depth` and `thickness` as the arch's, `gap`
 0.15 - 0.5 (step 0.05), `gap_center` 0.25 - 0.75 (0.05). `gap` and `gap_center`
@@ -2560,7 +2568,9 @@ a triangle mesh body otherwise; seeded; tags `walkable`, `floor`, `ruin` and
   seeded heading by a seeded share of `tilt` (a corner rises at most 0.1 m
   over the fragment's middle) and sinks by up to 2 cm besides, so its highest
   corner is at most the slab's top; on a thin slab it sinks and tilts less
-  (at most 0.7 of the thickness in all).
+  (at most 0.7 of the thickness in all, and a corner rises at most a third of
+  the thickness less the sink: the walls stay within half their mean height,
+  K4).
 - A missing fragment (each with the chance `missing`) lies level and deep:
   0.85 of the thickness under the slab's top, at most 0.3 m.
 - Walkability (R2.10): the check refuses a floor whose greatest step between
@@ -2916,7 +2926,7 @@ mesh body; mirror plane z; tags `landmark`, `harbour`, `lighthouse` and
 - The gallery is a deck 1.35 of the upper radius wide; `rail` adds a post at
   every point under a rail 0.7 - 1.2 m high.
 - The lantern room (slot `glow`) is a drum 0.62 of the upper radius wide up to
-  0.9 of the height, under a roof to a point at the height.
+  0.9 of the height, under a roof, one cone to a point at the height.
 - Light: one spot frame `light` beside the lantern room toward +X, at the
   middle of its glass, shining level toward +X: 4000 cd, a range of 100 m,
   cone angles of 0.15 and 0.3 rad.
@@ -2926,7 +2936,7 @@ Derive ranges: `height` 3 - 5 wall heights (step 0.5), `base_radius`
 1.5 - 2.5 modules (0.25), `taper` 0.5 - 0.9 (0.05), `bands` 1 - 6, `gallery`
 all values. No parameter is in the default mask.
 
-At the defaults it has 622 triangles (budget 660); the most is 1534 (a rail,
+At the defaults it has 598 triangles (budget 660); the most is 1534 (a rail,
 six bands and 24 points).
 
 ### Boat
@@ -2965,6 +2975,15 @@ rule `bounds_contain_origin`; tags `harbour` and `boat`.
   (`doc/editor/level_tools.md` "Surface placement").
 - The generator draws nothing from the seed; with `length` and `heel`
   derived, the seed sizes and heels the boat.
+- Texture coordinates: the skins state their corners from the (station,
+  strake) grid: t the arc length across the station from the gunwale at -Z, s
+  the same at every strake of a station, growing by the longest step along a
+  strake with its sideways part along the station taken off (no facet is
+  stretched along s); the outer skin's s runs toward the stern, so both skins
+  are unmirrored from their own side. The gunwale rim is one strip around the
+  bow (s along one gunwale and back along the other, t across the rim); its two
+  ends differ by a whole tile at the stem, so a tangent does not average across
+  the turn. The edges along both skins at the rim are hard edges.
 
 Derive ranges: `form` all values, `length` 3 - 8 m (step 0.5), `beam`
 1.2 - 1.8 m (0.1), `sheer` 0 - 0.3 (0.05), `thwarts` 0 - 4, `heel` 0 - 25
@@ -3028,7 +3047,7 @@ default 6) and `seed`; slots `metal` and `glow`; connectors base, top and
 back; a convex hull body; tags `light` and `lantern`.
 
 - The body is 1.7 sizes high: a plate, a glowing core (slot `glow`) inside a
-  bar to each of the `sides` corners, eaves, a roof to a point and a loop.
+  bar to each of the `sides` corners, eaves, a roof (one cone to its point; a tip ring under a quarter of the widest ring would break K4) and a loop.
 - `standing`: it stands on its plate. `hanging`: a chain of five links, each
   turned a quarter against the one below, rises `chain_length` from the loop;
   the top connector is at the chain's top. `bracket`: a link leads up to an arm
@@ -3044,7 +3063,7 @@ Derive ranges: `mount` all values, `size` 0.25 - 0.4 m (step 0.05),
 `chain_length` 0.3 - 1 m (0.1), `sides` 4 - 8. No parameter is in the default
 mask.
 
-At the defaults it has 190 triangles (budget 200); the most is 314 (a hanging
+At the defaults it has 178 triangles (budget 200); the most is 314 (a hanging
 lantern of eight sides).
 
 ### Fire

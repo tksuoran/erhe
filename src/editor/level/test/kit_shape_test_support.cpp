@@ -302,6 +302,16 @@ auto get_texcoord_enforced_shapes() -> const std::vector<std::string>&
         "light.lamp_post",
         "industrial.pipe",
         "prop.cart",
+        "ruin.broken_arch",
+        "light.lantern",
+        "light.fire",
+        "harbour.buoy",
+        "architecture.tunnel",
+        "harbour.lighthouse",
+        "industrial.tank",
+        "industrial.antenna",
+        "light.garland",
+        "harbour.boat",
     };
     return enforced;
 }

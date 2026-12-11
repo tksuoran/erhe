@@ -1,4 +1,5 @@
 #include "level/kit_blocks.hpp"
+#include "level/kit_geometry.hpp"
 #include "level/kit_shapes.hpp"
 #include "level/kit_light.hpp"
 #include "level/kit_mesh_builder.hpp"
@@ -194,8 +195,9 @@ void generate_garland(const Kit_parameter_values& values, GEO::Mesh& mesh)
             builder.add_box(Kit_frame{}, top - glm::vec3{0.32f * s, 0.46f * s, 0.32f * s}, top + glm::vec3{0.32f * s, -0.3f * s, 0.32f * s});
             const Kit_frame down{.origin = top, .x = x_axis, .y = -y_axis, .z = -z_axis};
             const std::array<Kit_lathe_ring, 4> rings{{{0.36f * s, 0.42f * s}, {0.8f * s, 0.76f * s}, {0.8f * s, 1.26f * s}, {0.36f * s, 1.6f * s}}};
+            constexpr std::array<uint32_t, 2> hard{0u, 3u}; // the flat ends map by T4 and meet the belly within the crease angle
             builder.set_slot(garland_glow_slot);
-            add_lathe(builder, down, Kit_lathe{.rings = rings, .segments = garland_round});
+            add_lathe(builder, down, Kit_lathe{.rings = rings, .segments = garland_round, .hard_rings = hard, .crease_degrees = get_kit_crease_degrees(values)});
         }
     }
     if (form.item == Garland_item::flag) {
@@ -479,6 +481,8 @@ void generate_cracked_floor(const Kit_parameter_values& values, GEO::Mesh& mesh)
                 rise  *= fit;
                 lower *= fit;
             }
+            // The walls under a tilted top stay within half of their mean height up and down (K4).
+            rise = std::min(rise, (thickness - lower) / 3.0f);
             const bool      is_missing = chance < missing;
             const float     middle     = is_missing ? (thickness - std::min(0.85f * thickness, cracked_missing)) : (thickness - rise - lower);
             const glm::vec2 fall       = is_missing ? glm::vec2{0.0f} : ((rise / reach) * glm::vec2{std::cos(heading), std::sin(heading)});
@@ -678,11 +682,47 @@ void generate_boat(const Kit_parameter_values& values, GEO::Mesh& mesh)
         out.push_back((outer_vertex != std::numeric_limits<uint32_t>::max()) ? outer_vertex : builder.add_vertex(outer_point));
         in .push_back((inner_vertex != std::numeric_limits<uint32_t>::max()) ? inner_vertex : builder.add_vertex(inner_point));
     }
-    // A band's triangle whose corners meet at the stem is left out.
-    const auto add_triangle = [&builder](const uint32_t a, const uint32_t b, const uint32_t c) {
-        if ((a != b) && (b != c) && (c != a)) {
-            builder.add_triangle(a, b, c);
+    // The skins' coordinates, in metres (T9): t the arc length across the station from the gunwale at -Z; s the same at
+    // every strake of a station, growing by the longest step along a strake with its sideways part along the station
+    // taken off, so no facet is stretched along s. A point of the stem meeting its mirror image has one value per side,
+    // so every facet states its corners from the (station, strake) grid.
+    std::vector<glm::vec2> outer_param(outer.size(), glm::vec2{0.0f});
+    std::vector<glm::vec2> inner_param(inner.size(), glm::vec2{0.0f});
+    const auto make_params = [&](const std::vector<glm::vec3>& points, std::vector<glm::vec2>& params) {
+        for (int i = 0; i <= boat_bands; ++i) {
+            for (int j = 1; j < across; ++j) {
+                params[at(i, j)].y = params[at(i, j - 1)].y + glm::distance(points[at(i, j - 1)], points[at(i, j)]);
+            }
         }
+        for (int i = 1; i <= boat_bands; ++i) {
+            float step = 0.0f;
+            for (int j = 0; j < across; ++j) {
+                const glm::vec3 across_direction = points[at(i - 1, std::min(j + 1, across - 1))] - points[at(i - 1, std::max(j - 1, 0))];
+                const glm::vec3 along_step       = points[at(i, j)] - points[at(i - 1, j)];
+                const float     sideways         = params[at(i, j)].y - params[at(i - 1, j)].y;
+                const glm::vec3 forward          = along_step - (sideways * glm::normalize(across_direction));
+                step = std::max(step, glm::length(forward));
+            }
+            for (int j = 0; j < across; ++j) {
+                params[at(i, j)].x = params[at(i - 1, j)].x + step;
+            }
+        }
+    };
+    make_params(outer, outer_param);
+    make_params(inner, inner_param);
+    // The outer skin's s runs toward the stern, so its map is unmirrored seen from outside (T3); the inner skin faces
+    // the other way and keeps s toward the bow.
+    for (glm::vec2& param : outer_param) {
+        param.x = -param.x;
+    }
+    // A band's triangle whose corners meet at the stem is left out.
+    const auto add_triangle = [&builder](const std::span<const uint32_t> vertices, const std::span<const glm::vec2> params, const std::size_t a, const std::size_t b, const std::size_t c) {
+        if ((vertices[a] == vertices[b]) || (vertices[b] == vertices[c]) || (vertices[c] == vertices[a])) {
+            return;
+        }
+        builder.add_triangle(vertices[a], vertices[b], vertices[c]);
+        const std::array<glm::vec2, 3> corners{params[a], params[b], params[c]};
+        builder.set_facet_params(corners);
     };
     for (int i = 0; i < boat_bands; ++i) {
         for (int j = 0; j < boat_strakes; ++j) {
@@ -692,29 +732,67 @@ void generate_boat(const Kit_parameter_values& values, GEO::Mesh& mesh)
             const std::size_t e = at(i + 1, j + 1);
             // The top strake of both sides is trim.
             builder.set_slot(((j == 0) || ((j + 1) == boat_strakes)) ? boat_trim_slot : boat_wood_slot);
-            add_triangle(out[a], out[b], out[e]);
-            add_triangle(out[a], out[e], out[d]);
+            add_triangle(out, outer_param, a, b, e);
+            add_triangle(out, outer_param, a, e, d);
             builder.set_slot(boat_wood_slot);
-            add_triangle(in[a], in[e], in[b]);
-            add_triangle(in[a], in[d], in[e]);
+            add_triangle(in, inner_param, a, e, b);
+            add_triangle(in, inner_param, a, d, e);
         }
     }
     // The rim between the two skins: along both gunwales and across the stern and a bow without a stem.
     builder.set_slot(boat_trim_slot);
-    const auto add_rim = [&](const std::size_t p, const std::size_t q) {
+    const auto add_rim_corners = [&](const std::size_t p, const std::size_t q, const glm::vec2& outer_p, const glm::vec2& outer_q, const glm::vec2& inner_p, const glm::vec2& inner_q) {
         builder.add_triangle(out[q], out[p], in[p]);
+        builder.set_facet_params(std::array<glm::vec2, 3>{outer_q, outer_p, inner_p});
         builder.add_triangle(out[q], in[p], in[q]);
+        builder.set_facet_params(std::array<glm::vec2, 3>{outer_q, inner_p, inner_q});
+    };
+    // The gunwale's rim is one strip around the bow: s runs along the -Z gunwale to the bow and back along the +Z one,
+    // t grows across the rim from its outer edge. The two sides differ by a whole tile at the stem, a seam, so a tangent
+    // does not average across the turn.
+    const float bow_s = -outer_param[at(boat_bands, 0)].x;
+    const auto add_gunwale_rim = [&](const std::size_t p, const std::size_t q, const float turn_s) {
+        const auto get_corner = [&](const std::size_t k, const float width) -> glm::vec2 {
+            const float s = -outer_param[k].x;
+            return glm::vec2{(turn_s > 0.0f) ? (s - (2.0f * bow_s) + c_kit_metres_per_tile) : -s, -width};
+        };
+        add_rim_corners(p, q, get_corner(p, 0.0f), get_corner(q, 0.0f), get_corner(p, glm::distance(outer[p], inner[p])), get_corner(q, glm::distance(outer[q], inner[q])));
+    };
+    // The end rims continue the outer skin's coordinates across the rim's thickness: `side` is the way s grows.
+    const auto add_end_rim = [&](const std::size_t p, const std::size_t q, const float side) {
+        glm::vec2 inner_p = outer_param[p];
+        glm::vec2 inner_q = outer_param[q];
+        inner_p.x += side * glm::distance(outer[p], inner[p]);
+        inner_q.x += side * glm::distance(outer[q], inner[q]);
+        add_rim_corners(p, q, outer_param[p], outer_param[q], inner_p, inner_q);
     };
     for (int i = 0; i < boat_bands; ++i) {
-        add_rim(at(i, 0), at(i + 1, 0));
-        add_rim(at(i + 1, boat_strakes), at(i, boat_strakes));
+        add_gunwale_rim(at(i, 0), at(i + 1, 0), -1.0f);
+        add_gunwale_rim(at(i + 1, boat_strakes), at(i, boat_strakes), 1.0f);
     }
     for (int j = 0; j < boat_strakes; ++j) {
         if (!lines.has_stem()) {
-            add_rim(at(boat_bands, j), at(boat_bands, j + 1));
+            add_end_rim(at(boat_bands, j), at(boat_bands, j + 1), -1.0f);
         }
-        add_rim(at(0, j + 1), at(0, j));
+        add_end_rim(at(0, j + 1), at(0, j), 1.0f);
     }
+    // The rim's edges along both skins are designed sharp edges: the rim maps apart from the skins and a high sheer or a
+    // short hull can bring them within the crease angle.
+    for (int i = 0; i < boat_bands; ++i) {
+        for (const int j : {0, boat_strakes}) {
+            builder.add_hard_edge(out[at(i, j)], out[at(i + 1, j)]);
+            builder.add_hard_edge(in [at(i, j)], in [at(i + 1, j)]);
+        }
+    }
+    for (int j = 0; j < boat_strakes; ++j) {
+        for (const int i : {0, boat_bands}) {
+            if ((i == 0) || !lines.has_stem()) {
+                builder.add_hard_edge(out[at(i, j)], out[at(i, j + 1)]);
+                builder.add_hard_edge(in [at(i, j)], in [at(i, j + 1)]);
+            }
+        }
+    }
+    builder.add_hard_edges_by_angle(0, get_kit_crease_degrees(values));
     // A board closes each end inside the hull: the transom at the stern, the stem (a barge's second transom) at the bow.
     builder.set_slot(boat_wood_slot);
     for (const float end : {0.0f, 1.0f}) {

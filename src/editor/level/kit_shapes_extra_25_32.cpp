@@ -1,4 +1,5 @@
 #include "level/kit_blocks.hpp"
+#include "level/kit_geometry.hpp"
 #include "level/kit_shapes.hpp"
 #include "level/kit_light.hpp"
 #include "level/kit_mesh_builder.hpp"
@@ -381,8 +382,9 @@ void generate_lighthouse(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const float out  = 1.35f * form.head;
     {
         const std::array<Kit_lathe_ring, 3> rings{{{0.98f * form.head, form.shaft - (0.02f * h)}, {out, form.shaft - (0.003f * h)}, {out, deck}}};
+        constexpr std::array<uint32_t, 1> foot_ring{0u}; // its flat underside maps by T4 and meets the slope within the crease angle
         builder.set_slot(lighthouse_trim_slot);
-        add_lathe(builder, Kit_frame{}, Kit_lathe{.rings = rings, .segments = form.segments});
+        add_lathe(builder, Kit_frame{}, Kit_lathe{.rings = rings, .segments = form.segments, .hard_rings = foot_ring, .crease_degrees = get_kit_crease_degrees(values)});
     }
     if (form.railed) {
         // A post at every point of the gallery under a rail.
@@ -404,7 +406,8 @@ void generate_lighthouse(const Kit_parameter_values& values, GEO::Mesh& mesh)
         add_lathe(builder, Kit_frame{}, Kit_lathe{.rings = rings, .segments = form.segments});
     }
     {
-        const std::array<Kit_lathe_ring, 3> rings{{{0.8f * form.head, form.glass.y - (0.004f * h)}, {0.74f * form.head, form.glass.y + (0.012f * h)}, {0.2f * form.head, 0.97f * h}}};
+        // The roof is a cone to its tip: a ring under a quarter of the widest would stretch the map beyond K4.
+        const std::array<Kit_lathe_ring, 2> rings{{{0.8f * form.head, form.glass.y - (0.004f * h)}, {0.74f * form.head, form.glass.y + (0.012f * h)}}};
         builder.set_slot(lighthouse_trim_slot);
         add_lathe(builder, Kit_frame{}, Kit_lathe{.rings = rings, .segments = form.segments, .top = Kit_lathe_cap::point, .top_y = h});
     }
@@ -507,10 +510,14 @@ void generate_tank(const Kit_parameter_values& values, GEO::Mesh& mesh)
         add_ring(0.45f * r, l, tank_metal_slot);
     }
     const Kit_lathe_cap cap = (form.ends == Tank_ends::cone) ? Kit_lathe_cap::point : Kit_lathe_cap::polygon;
+    // A flat end maps by T4 and meets a dome's slope within the crease angle: its ring is a hard ring.
+    const std::array<uint32_t, 2> end_rings{0u, static_cast<uint32_t>(rings.size() - 1)};
+    const std::span<const uint32_t> hard_rings = (form.ends == Tank_ends::cone) ? std::span<const uint32_t>{} : std::span<const uint32_t>{end_rings};
+    const float crease = get_kit_crease_degrees(values);
     Kit_mesh_builder builder;
     if (form.lying) {
         const Kit_frame place{.origin = glm::vec3{-0.5f * l, form.axis_y, 0.0f}, .x = -y_axis, .y = x_axis, .z = z_axis};
-        add_lathe(builder, place, Kit_lathe{.rings = rings, .segments = form.segments, .phase = Kit_lathe_phase::side, .bottom = cap, .top = cap, .bottom_y = 0.0f, .top_y = l, .band_slots = slots});
+        add_lathe(builder, place, Kit_lathe{.rings = rings, .segments = form.segments, .phase = Kit_lathe_phase::side, .bottom = cap, .top = cap, .bottom_y = 0.0f, .top_y = l, .band_slots = slots, .hard_rings = hard_rings, .crease_degrees = crease});
         // Two saddles under the drum.
         builder.set_slot(tank_trim_slot);
         for (const float side : {-1.0f, 1.0f}) {
@@ -519,7 +526,7 @@ void generate_tank(const Kit_parameter_values& values, GEO::Mesh& mesh)
         }
     } else {
         const Kit_frame place{.origin = glm::vec3{0.0f, form.clear, 0.0f}};
-        add_lathe(builder, place, Kit_lathe{.rings = rings, .segments = form.segments, .bottom = cap, .top = cap, .bottom_y = 0.0f, .top_y = l, .band_slots = slots});
+        add_lathe(builder, place, Kit_lathe{.rings = rings, .segments = form.segments, .bottom = cap, .top = cap, .bottom_y = 0.0f, .top_y = l, .band_slots = slots, .hard_rings = hard_rings, .crease_degrees = crease});
         // Four legs into the drum's foot.
         builder.set_slot(tank_trim_slot);
         for (const float side_x : {-1.0f, 1.0f}) {
@@ -831,8 +838,10 @@ void generate_antenna(const Kit_parameter_values& values, GEO::Mesh& mesh)
             const glm::vec3 aside = glm::normalize(glm::cross(y_axis, axis));
             const Kit_frame place{.origin = (y * y_axis) + ((0.3f * u) * ahead), .x = aside, .y = axis, .z = glm::cross(aside, axis)};
             const std::array<Kit_lathe_ring, 5> rings{{{0.14f * r, 0.0f}, {0.6f * r, 0.12f * r}, {r, 0.34f * r}, {0.94f * r, 0.34f * r}, {0.5f * r, 0.14f * r}}};
+            // The flat rim and ends map by T4 and meet the dish within the crease angle.
+            constexpr std::array<uint32_t, 3> hard{0u, 3u, 4u};
             builder.set_slot(antenna_metal_slot);
-            add_lathe(builder, place, Kit_lathe{.rings = rings, .segments = antenna_dish});
+            add_lathe(builder, place, Kit_lathe{.rings = rings, .segments = antenna_dish, .hard_rings = hard, .crease_degrees = get_kit_crease_degrees(values)});
             builder.add_box(place, glm::vec3{-0.03f * r, 0.1f * r, -0.03f * r}, glm::vec3{0.03f * r, 0.6f * r, 0.03f * r}, make_kit_box_map_along(Kit_axis::y));
         } else if (form == "whip") {
             // A rod from the mast's head, leaning out along the heading; the first reaches the height.

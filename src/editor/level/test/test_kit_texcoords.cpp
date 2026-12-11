@@ -886,6 +886,211 @@ TEST(Kit_texcoords, c3_forms)
     }
 }
 
+// The forms the defaults leave out of the extra shapes 17 - 36: every enum option, the count extremes and the lengths
+// that move a count.
+TEST(Kit_texcoords, c4_forms)
+{
+    class Form
+    {
+    public:
+        const char* shape_id;
+        const char* first_name;
+        const char* first_value;
+        const char* second_name;
+        const char* second_value;
+    };
+    const std::vector<Form> forms{
+        {"ruin.broken_pillar",        "profile",   "round",       "segments",      "3"},
+        {"ruin.broken_pillar",        "profile",   "round",       "segments",      "64"},
+        {"ruin.broken_pillar",        "profile",   "square",      "fallen",        "0"},
+        {"ruin.broken_pillar",        "profile",   "square",      "fallen",        "3"},
+        {"ruin.broken_pillar",        "standing",  "0.7",         "fallen",        "3"},
+        {"ruin.broken_pillar",        "standing",  "0.2",         "width",         "8.0"},
+        {"ruin.broken_pillar",        "width",     "0.1",         "height",        "0.5"},
+        {"ruin.broken_arch",          "segments",  "2",           "gap",           "0.5"},
+        {"ruin.broken_arch",          "segments",  "48",          "gap",           "0.15"},
+        {"ruin.broken_arch",          "gap",       "0.5",         "gap_center",    "0.25"},
+        {"ruin.broken_arch",          "gap",       "0.3",         "gap_center",    "0.75"},
+        {"ruin.broken_arch",          "span",      "16.0",        "rise",          "0.4"},
+        {"ruin.broken_arch",          "span",      "2.0",         "rise",          "8.0"},
+        {"ruin.broken_arch",          "thickness", "2.0",         "depth",         "4.0"},
+        {"light.lantern",             "mount",     "hanging",     "chain_length",  "4.0"},
+        {"light.lantern",             "mount",     "bracket",     "sides",         "8"},
+        {"light.lantern",             "mount",     "standing",    "sides",         "4"},
+        {"light.lantern",             "mount",     "hanging",     "sides",         "5"},
+        {"light.lantern",             "size",      "1.5",         "sides",         "4"},
+        {"light.lantern",             "size",      "0.15",        "sides",         "8"},
+        {"light.fire",                "form",      "torch",       "flame",         "1.5"},
+        {"light.fire",                "form",      "torch",       "flame",         "0.1"},
+        {"light.fire",                "form",      "campfire",    "flame",         "1.5"},
+        {"light.fire",                "form",      "campfire",    "flame",         "0.1"},
+        {"light.fire",                "form",      "brazier",     "flame",         "1.5"},
+        {"light.fire",                "form",      "brazier",     "size",          "2.0"},
+        {"light.fire",                "form",      "brazier",     "size",          "0.3"},
+        {"light.fire",                "form",      "torch",       "size",          "2.0"},
+        {"light.fire",                "form",      "torch",       "size",          "0.3"},
+        {"light.fire",                "form",      "campfire",    "size",          "2.0"},
+        {"light.fire",                "form",      "campfire",    "size",          "0.3"},
+        {"harbour.buoy",              "form",      "cone",        "tilt",          "12.0"},
+        {"harbour.buoy",              "form",      "sphere",      "segments",      "16"},
+        {"harbour.buoy",              "form",      "spar",        "segments",      "8"},
+        {"harbour.buoy",              "form",      "can",         "bands",         "3"},
+        {"harbour.buoy",              "form",      "cone",        "bands",         "3"},
+        {"harbour.buoy",              "form",      "sphere",      "bands",         "3"},
+        {"harbour.buoy",              "form",      "spar",        "bands",         "3"},
+        {"harbour.buoy",              "form",      "sphere",      "size",          "3.0"},
+        {"harbour.buoy",              "form",      "spar",        "size",          "0.4"},
+        {"harbour.buoy",              "form",      "cone",        "size",          "3.0"},
+        {"harbour.buoy",              "form",      "can",         "size",          "0.4"},
+        {"traversal.trestle",         "braces",    "0",           "splay",         "0.0"},
+        {"traversal.trestle",         "braces",    "3",           "splay",         "15.0"},
+        {"traversal.trestle",         "height",    "16.0",        "width",         "8.0"},
+        {"traversal.trestle",         "height",    "0.5",         "width",         "0.5"},
+        {"traversal.scaffold",        "braces",    "none",        "levels",        "1"},
+        {"traversal.scaffold",        "braces",    "single",      "levels",        "6"},
+        {"traversal.scaffold",        "braces",    "cross",       "width",         "8.0"},
+        {"traversal.scaffold",        "braces",    "single",      "depth",         "4.0"},
+        {"traversal.scaffold",        "width",     "1.0",         "depth",         "1.0"},
+        {"traversal.scaffold",        "level_height", "6.0",         "levels",        "2"},
+        {"architecture.tunnel",       "profile",   "square",      "bore_width",    "8.0"},
+        {"architecture.tunnel",       "profile",   "pointed",     "bore_width",    "8.0"},
+        {"architecture.tunnel",       "profile",   "round",       "bore_height",   "8.0"},
+        {"architecture.tunnel",       "profile",   "pointed",     "bore_height",   "2.3"},
+        {"architecture.tunnel",       "profile",   "round",       "bore_width",    "1.2"},
+        {"architecture.tunnel",       "profile",   "pointed",     "bore_width",    "1.2"},
+        {"architecture.tunnel",       "profile",   "round",       "wall",          "2.0"},
+        {"architecture.tunnel",       "profile",   "pointed",     "wall",          "0.1"},
+        {"architecture.tunnel",       "profile",   "round",       "segments",      "2"},
+        {"architecture.tunnel",       "profile",   "pointed",     "segments",      "48"},
+        {"architecture.tunnel",       "profile",   "square",      "length",        "32.0"},
+        {"architecture.tunnel",       "profile",   "round",       "segments",      "48"},
+        {"architecture.tunnel",       "profile",   "square",      "bore_height",   "8.0"},
+        {"harbour.cargo",             "load",      "sacks",       "layers",        "3"},
+        {"harbour.cargo",             "load",      "barrels",     "layers",        "3"},
+        {"harbour.cargo",             "load",      "mixed",       "layers",        "3"},
+        {"harbour.cargo",             "load",      "crates",      "fill",          "0.5"},
+        {"harbour.cargo",             "load",      "mixed",       "fill",          "1.0"},
+        {"harbour.cargo",             "load",      "barrels",     "width",         "3.0"},
+        {"harbour.cargo",             "load",      "sacks",       "width",         "0.6"},
+        {"harbour.crane",             "form",      "derrick",     "jib_angle",     "10.0"},
+        {"harbour.crane",             "form",      "derrick",     "jib_angle",     "60.0"},
+        {"harbour.crane",             "form",      "tower",       "jib_angle",     "10.0"},
+        {"harbour.crane",             "form",      "tower",       "jib_angle",     "60.0"},
+        {"harbour.crane",             "form",      "tower",       "height",        "40.0"},
+        {"harbour.crane",             "form",      "derrick",     "height",        "2.0"},
+        {"harbour.crane",             "form",      "derrick",     "jib_length",    "20.0"},
+        {"harbour.crane",             "form",      "tower",       "jib_length",    "1.0"},
+        {"harbour.lighthouse",        "gallery",   "none",        "bands",         "1"},
+        {"harbour.lighthouse",        "gallery",   "rail",        "bands",         "6"},
+        {"harbour.lighthouse",        "segments",  "8",           "taper",         "0.5"},
+        {"harbour.lighthouse",        "segments",  "24",          "taper",         "0.9"},
+        {"harbour.lighthouse",        "height",    "60.0",        "base_radius",   "10.0"},
+        {"harbour.lighthouse",        "height",    "6.0",         "base_radius",   "1.0"},
+        {"harbour.lighthouse",        "taper",     "0.5",         "base_radius",   "10.0"},
+        {"industrial.tank",           "pose",      "lying",       "ends",          "flat"},
+        {"industrial.tank",           "pose",      "lying",       "ends",          "dome"},
+        {"industrial.tank",           "pose",      "lying",       "ends",          "cone"},
+        {"industrial.tank",           "pose",      "upright",     "ends",          "flat"},
+        {"industrial.tank",           "pose",      "upright",     "ends",          "cone"},
+        {"industrial.tank",           "ends",      "dome",        "bands",         "0"},
+        {"industrial.tank",           "ends",      "cone",        "bands",         "4"},
+        {"industrial.tank",           "ends",      "flat",        "segments",      "8"},
+        {"industrial.tank",           "ends",      "dome",        "segments",      "24"},
+        {"industrial.tank",           "radius",    "0.3",         "height",        "32.0"},
+        {"industrial.tank",           "radius",    "8.0",         "height",        "3.0"},
+        {"industrial.tank",           "pose",      "lying",       "radius",        "8.0"},
+        {"industrial.truss",          "pattern",   "pratt",       "bays",          "2"},
+        {"industrial.truss",          "pattern",   "cross",       "bays",          "16"},
+        {"industrial.truss",          "pattern",   "warren",      "bays",          "16"},
+        {"industrial.truss",          "pattern",   "pratt",       "length",        "32.0"},
+        {"industrial.truss",          "pattern",   "cross",       "width",         "4.0"},
+        {"industrial.container",      "length",    "short",       "door",          "ajar"},
+        {"industrial.container",      "length",    "long",        "door",          "open"},
+        {"industrial.container",      "length",    "standard",    "ribs",          "2"},
+        {"industrial.container",      "length",    "long",        "ribs",          "6"},
+        {"industrial.container",      "door",      "ajar",        "door_angle",    "60.0"},
+        {"industrial.vent",           "form",      "louvre_box",  "slats",         "3"},
+        {"industrial.vent",           "form",      "fan",         "slats",         "8"},
+        {"industrial.vent",           "form",      "stack",       "slats",         "3"},
+        {"industrial.vent",           "form",      "duct_elbow",  "slats",         "8"},
+        {"industrial.vent",           "form",      "fan",         "width",         "4.0"},
+        {"industrial.vent",           "form",      "stack",       "height",        "4.0"},
+        {"industrial.vent",           "form",      "duct_elbow",  "width",         "0.3"},
+        {"industrial.antenna",        "form",      "dish",        "elements",      "5"},
+        {"industrial.antenna",        "form",      "dish",        "tilt",          "40.0"},
+        {"industrial.antenna",        "form",      "whip",        "elements",      "5"},
+        {"industrial.antenna",        "form",      "array",       "elements",      "5"},
+        {"industrial.antenna",        "form",      "array",       "tilt",          "40.0"},
+        {"industrial.antenna",        "form",      "dish",        "height",        "20.0"},
+        {"industrial.antenna",        "form",      "whip",        "height",        "1.0"},
+        {"industrial.antenna",        "form",      "array",       "height",        "20.0"},
+        {"light.garland",             "item",      "flag",        "count",         "3"},
+        {"light.garland",             "item",      "flag",        "count",         "24"},
+        {"light.garland",             "item",      "paper_lantern", "count",         "24"},
+        {"light.garland",             "item",      "paper_lantern", "count",         "3"},
+        {"light.garland",             "item",      "bulb",        "count",         "24"},
+        {"light.garland",             "item",      "bulb",        "span",          "1.0"},
+        {"light.garland",             "item",      "flag",        "span",          "24.0"},
+        {"light.garland",             "item",      "bulb",        "sag",           "0.15"},
+        {"light.garland",             "item",      "flag",        "sag",           "0.05"},
+        {"traversal.rope_bridge",     "span",      "2.0",         "sag",           "0.1"},
+        {"traversal.rope_bridge",     "span",      "16.0",        "sag",           "0.03"},
+        {"traversal.rope_bridge",     "span",      "16.0",        "missing",       "0.15"},
+        {"traversal.rope_bridge",     "width",     "3.0",         "plank_gap",     "0.04"},
+        {"traversal.rope_bridge",     "width",     "1.0",         "plank_gap",     "0.01"},
+        {"traversal.rope_bridge",     "rail_height", "1.5",         "span",          "2.0"},
+        {"traversal.rope_bridge",     "rail_height", "0.6",         "span",          "10.0"},
+        {"ruin.cracked_floor",        "fragments", "6",           "tilt",          "4.0"},
+        {"ruin.cracked_floor",        "fragments", "16",          "missing",       "0.2"},
+        {"ruin.cracked_floor",        "width",     "0.1",         "depth",         "64.0"},
+        {"ruin.cracked_floor",        "thickness", "4.0",         "fragments",     "9"},
+        {"ruin.cracked_floor",        "thickness", "0.01",        "fragments",     "16"},
+        {"harbour.boat",              "form",      "skiff",       "heel",          "25.0"},
+        {"harbour.boat",              "form",      "barge",       "heel",          "25.0"},
+        {"harbour.boat",              "form",      "rowboat",     "sheer",         "0.3"},
+        {"harbour.boat",              "form",      "skiff",       "sheer",         "0.3"},
+        {"harbour.boat",              "form",      "barge",       "sheer",         "0.3"},
+        {"harbour.boat",              "form",      "rowboat",     "sheer",         "0.0"},
+        {"harbour.boat",              "form",      "skiff",       "sheer",         "0.0"},
+        {"harbour.boat",              "form",      "barge",       "sheer",         "0.0"},
+        {"harbour.boat",              "form",      "rowboat",     "sleepers",      "none"},
+        {"harbour.boat",              "form",      "skiff",       "sleepers",      "none"},
+        {"harbour.boat",              "form",      "barge",       "sleepers",      "none"},
+        {"harbour.boat",              "form",      "rowboat",     "thwarts",       "4"},
+        {"harbour.boat",              "form",      "skiff",       "thwarts",       "0"},
+        {"harbour.boat",              "form",      "barge",       "thwarts",       "4"},
+        {"harbour.boat",              "form",      "rowboat",     "length",        "12.0"},
+        {"harbour.boat",              "form",      "rowboat",     "length",        "2.0"},
+        {"harbour.boat",              "form",      "skiff",       "length",        "2.0"},
+        {"harbour.boat",              "form",      "barge",       "length",        "12.0"},
+        {"harbour.boat",              "form",      "skiff",       "beam",          "4.0"},
+        {"harbour.boat",              "form",      "skiff",       "beam",          "0.8"},
+        {"harbour.boat",              "form",      "barge",       "beam",          "4.0"},
+        {"harbour.boat",              "form",      "barge",       "beam",          "0.8"},
+        {"harbour.boat",              "form",      "rowboat",     "beam",          "4.0"},
+        {"harbour.boat",              "form",      "rowboat",     "beam",          "0.8"}
+    };
+    const auto apply = [](editor::Kit_parameter_values& values, const char* name, const char* text) -> bool {
+        if (values.set_enum(name, text)) {
+            return true;
+        }
+        const std::string_view view{text};
+        if (view.find('.') == std::string_view::npos) {
+            return values.set_int(name, std::stoi(std::string{view}));
+        }
+        return values.set_float(name, std::stof(std::string{view}));
+    };
+    for (const Form& form : forms) {
+        editor::Kit_parameter_values values = defaults(get_shape(form.shape_id));
+        ASSERT_TRUE(apply(values, form.first_name,  form.first_value))  << form.shape_id << " " << form.first_name;
+        ASSERT_TRUE(apply(values, form.second_name, form.second_value)) << form.shape_id << " " << form.second_name;
+        const Kit_texcoord_report report = editor::check_kit_shape_texcoords(values);
+        EXPECT_TRUE(report.is_valid()) << form.shape_id << " " << form.first_name << " " << form.first_value << " " << form.second_name << " " << form.second_value << ": " << report.failure_count() << " failures, first: " << (report.problems.empty() ? std::string{"none"} : report.problems.front());
+        const editor::Kit_mesh_report mesh_report = editor::check_kit_shape(values);
+        EXPECT_TRUE(mesh_report.is_valid()) << form.shape_id << " " << form.first_name << " " << form.first_value << " " << form.second_name << " " << form.second_value << ": " << (mesh_report.problems.empty() ? std::string{"none"} : mesh_report.problems.front());
+    }
+}
+
 // Writes logs/kit_texcoord_survey.txt: the work list of the units that give shapes their coordinates.
 TEST(Kit_texcoords, DISABLED_survey)
 {

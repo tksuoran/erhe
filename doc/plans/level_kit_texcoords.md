@@ -10,7 +10,7 @@ construction" and `doc/editor/level_tools.md` "Kit brushes", and follows the
 conventions of `doc/erhe/geometry.md` "Shape texture coordinates".
 
 Done: A1 - A4 (with A3b), P0 - P15, R0 and R0F, R1 and R1F, B4, B5, C1,
-C2, C3, R2, R2F, R2G; Q1 - Q9 ruled (U5, U6, U9), U7, U8 and U10 ruled. Next: C4 - C9 (R3 after C7), D1, D2, R4,
+C2, C3, C4, R2, R2F, R2G; Q1 - Q9 ruled (U5, U6, U9), U7, U8 and U10 ruled. Next: C5 - C9 (R3 after C7), D1, D2, R4,
 D3. Each unit's line under "Units" states its
 present state.
 
@@ -1097,8 +1097,24 @@ point or length), and adds the files' shapes to the enforcement list.
   surface's widest ring): the lamp post's lantern roof, hood hat and
   hanging hood tips are wider, and the amphora's neck keeps at least 0.26
   half widths (`pot_neck_least`).
-- C4 (`sonnet`) `kit_shapes_extra_17_24.cpp`, `kit_shapes_extra_25_32.cpp`,
-  `kit_shapes_extra_33_36.cpp`: the tunnel, the boat.
+- C4 (`sonnet`, done) `kit_shapes_extra_17_24.cpp`, `kit_shapes_extra_25_32.cpp`,
+  `kit_shapes_extra_33_36.cpp`: the tunnel bore maps s along its outline
+  (measured on a fine outline, so it does not follow `segments`) and t along
+  X, its ends and outer faces planar; the boat's skins and rim state their
+  corners from the (station, strake) grid (s the longest step along a strake,
+  t the arc across the station) and its gunwale rim is one strip around the bow
+  with a whole-tile seam at the stem; flat ends of lathes, the antenna dish's
+  rim and the boat's rim edges are hard; the broken arch's sweep takes `station_s`
+  from its middle line and hard end rings; the files' shapes are enforced and
+  `Kit_texcoords.c4_forms` checks the other forms. Limits found: a tank dome
+  under about 0.05 radii deep, a broken arch rising over about 8 half spans at
+  its default segments, and a boat as wide as it is long still fail (K5, K6,
+  K4). For the user to review: the lantern's roof and the lighthouse's roof end
+  in one cone to the point, the lantern's roof ring of 0.11 and the lighthouse's
+  ring of 0.2 radii removed (a tip ring under a quarter of its surface's widest
+  ring, K4 factor 4; the silhouette moves by a few centimetres, 6 to 12
+  triangles fewer); the cracked floor tilts a fragment less where it is slender
+  and thick (the walls keep within half their mean height, K4).
 - C5 (`sonnet`) `kit_shapes_machine_01_08.cpp`,
   `kit_shapes_machine_09_18.cpp`: the bolt thread.
 - C6 (`sonnet`) `kit_shapes_build_13_16.cpp`, `kit_shapes_build_17_20.cpp`
