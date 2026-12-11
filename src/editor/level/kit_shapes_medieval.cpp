@@ -1,4 +1,5 @@
 #include "level/kit_shapes.hpp"
+#include "level/kit_blocks.hpp"
 #include "level/kit_mesh_builder.hpp"
 
 #include <fmt/format.h>
@@ -24,77 +25,28 @@ constexpr uint32_t medieval_wall_slot  = 0;
 constexpr uint32_t medieval_trim_slot  = 1;
 constexpr uint32_t medieval_floor_slot = 2;
 
-enum class Sweep_path : unsigned int { open = 0, closed };
-
-// Whether the first and the last cell of an open sweep are triangles: their end stations are no scaled copies of the next.
-enum class Sweep_ends : unsigned int { quads = 0, triangles };
-
-// A profile carried along stations: each station holds the profile's points, counter-clockwise seen along the path.
-// A quad per profile edge between two stations; an open path is closed by a fan from the apex point at each end.
-void add_sweep(
-    Kit_mesh_builder&                          builder,
-    const std::vector<std::vector<glm::vec3>>& stations,
-    const Sweep_path                        path,
-    const Sweep_ends                        ends,
-    const std::size_t                          cap_apex
-)
+// Stations of a profile, each counter-clockwise seen along the path, as the rings of a loft (L3): ring after ring from
+// the last station, so the loft winds the stations' faces as they state them.
+[[nodiscard]] auto make_station_rings(const std::vector<std::vector<glm::vec3>>& stations) -> std::vector<glm::vec3>
 {
-    const std::size_t count   = stations.size();
-    const std::size_t profile = stations.front().size();
-    std::vector<std::vector<uint32_t>> vertices(count);
-    for (std::size_t j = 0; j < count; ++j) {
-        for (const glm::vec3& point : stations[j]) {
-            vertices[j].push_back(builder.add_vertex(point));
-        }
+    std::vector<glm::vec3> points;
+    for (std::vector<std::vector<glm::vec3>>::const_reverse_iterator it = stations.rbegin(); it != stations.rend(); ++it) {
+        points.insert(points.end(), it->begin(), it->end());
     }
-    const std::size_t cells = (path == Sweep_path::closed) ? count : (count - 1);
-    for (std::size_t j = 0; j < cells; ++j) {
-        const std::vector<uint32_t>& a = vertices[j];
-        const std::vector<uint32_t>& b = vertices[(j + 1) % count];
-        const bool split = (ends == Sweep_ends::triangles) && ((j == 0) || ((j + 1) == cells));
-        for (std::size_t k = 0; k < profile; ++k) {
-            const std::size_t next = (k + 1) % profile;
-            if (split) {
-                builder.add_triangle(a[k], b[k], b[next]);
-                builder.add_triangle(a[k], b[next], a[next]);
-            } else {
-                builder.add_quad(a[k], b[k], b[next], a[next]);
-            }
-        }
-    }
-    if (path == Sweep_path::closed) {
-        return;
-    }
-    const std::vector<uint32_t>& first = vertices.front();
-    const std::vector<uint32_t>& last  = vertices.back();
-    for (std::size_t k = 1; (k + 1) < profile; ++k) {
-        const std::size_t p = (cap_apex + k) % profile;
-        const std::size_t q = (cap_apex + k + 1) % profile;
-        builder.add_triangle(first[cap_apex], first[p], first[q]);
-        builder.add_triangle(last[cap_apex],  last[q],  last[p]);
-    }
+    return points;
 }
 
-// As add_sweep() for a convex profile on an open path of scaled or parallel stations: each end is one polygon.
-void add_prism(Kit_mesh_builder& builder, const std::vector<std::vector<glm::vec3>>& stations)
+// A convex profile carried along an open path of stations, between two polygon ends: a loft mapped along (T5).
+void add_station_loft(Kit_mesh_builder& builder, const std::vector<std::vector<glm::vec3>>& stations)
 {
-    const std::size_t count   = stations.size();
-    const std::size_t profile = stations.front().size();
-    std::vector<std::vector<uint32_t>> vertices(count);
-    for (std::size_t j = 0; j < count; ++j) {
-        for (const glm::vec3& point : stations[j]) {
-            vertices[j].push_back(builder.add_vertex(point));
-        }
-    }
-    for (std::size_t j = 0; (j + 1) < count; ++j) {
-        for (std::size_t k = 0; k < profile; ++k) {
-            const std::size_t next = (k + 1) % profile;
-            builder.add_quad(vertices[j][k], vertices[j + 1][k], vertices[j + 1][next], vertices[j][next]);
-        }
-    }
-    builder.add_polygon(vertices.front());
-    const std::vector<uint32_t> end(vertices.back().rbegin(), vertices.back().rend());
-    builder.add_polygon(end);
+    const std::vector<glm::vec3> points      = make_station_rings(stations);
+    const int                    point_count = static_cast<int>(stations.front().size());
+    add_loft(builder, Kit_loft{
+        .points      = points,
+        .point_count = point_count,
+        .map         = Kit_loft_map::along,
+        .seam_point  = get_kit_loft_seam_point(points, point_count)
+    });
 }
 
 constexpr int battlement_max_bays = 22; // keeps a run within the kit's ceiling at every length
@@ -266,7 +218,7 @@ void add_merlon_coping(Kit_mesh_builder& builder, const Battlement_form& form, c
         for (const float x : {center_x - half - reach, center_x + half + reach}) {
             stations.push_back({{x, bottom, -width}, {x, bottom, width}, {x, eaves, width}, {x, form.top, 0.0f}, {x, eaves, -width}});
         }
-        add_prism(builder, stations);
+        add_station_loft(builder, stations);
         return;
     }
     const float edge   = (form.style == Merlon_top::pointed) ? (bottom - form.drop) : bottom;
@@ -276,7 +228,7 @@ void add_merlon_coping(Kit_mesh_builder& builder, const Battlement_form& form, c
             {point.x, point.y, -width}, {point.x, point.y, width}, {point.x, point.y + form.cap, width}, {point.x, point.y + form.cap, -width}
         });
     }
-    add_prism(builder, stations);
+    add_station_loft(builder, stations);
 }
 
 void generate_battlement(const Kit_parameter_values& values, GEO::Mesh& mesh)
@@ -301,7 +253,7 @@ void generate_battlement(const Kit_parameter_values& values, GEO::Mesh& mesh)
             {x, form.sill, band_top}, {x, form.sill, -band_top}, {x, band_edge, -band_width}
         });
     }
-    add_prism(builder, course);
+    add_station_loft(builder, course);
 
     // A bay is a merlon between two half crenels, so runs join into whole crenels and their ends are the breastwork's.
     for (int i = 0; i < form.bays; ++i) {
@@ -484,6 +436,7 @@ public:
 private:
     void               add_slits     ();
     void               add_points    (Wall_ring ring);
+    void               add_ring_s    (Wall_ring ring);
     void               add_links     ();
     [[nodiscard]] auto find_tag      (const std::vector<Wall_point>& points, int tag) const -> std::optional<std::size_t>;
     [[nodiscard]] auto is_open       (std::size_t cell, std::size_t band) const -> bool;
@@ -501,6 +454,10 @@ private:
     std::vector<Wall_slit>  m_slits;
     std::vector<Wall_point> m_outer;
     std::vector<Wall_point> m_inner;
+    std::vector<float>         m_outer_s;          // each point's s around the outer face, by rising key from the back
+    std::vector<float>         m_inner_s;
+    float                      m_outer_period{0.0f}; // the length around the outer face (T6)
+    float                      m_inner_period{0.0f};
     std::vector<Wall_link>  m_links;
     std::vector<Wall_cell>  m_cells; // cell i lies between link i and the next
     std::vector<float>         m_levels;
@@ -603,6 +560,25 @@ void Tower_wall::add_points(const Wall_ring ring)
     std::sort(points.begin(), points.end(), [](const Wall_point& a, const Wall_point& b) { return a.key < b.key; });
 }
 
+// The ring's s around the plan: its points' arc length from the back, the length around a whole tile count (T6).
+void Tower_wall::add_ring_s(const Wall_ring ring)
+{
+    const bool                     outside = (ring == Wall_ring::outer);
+    const std::vector<Wall_point>& points  = outside ? m_outer : m_inner;
+    std::vector<float>&            out_s   = outside ? m_outer_s : m_inner_s;
+    float&                         period  = outside ? m_outer_period : m_inner_period;
+    float                          length  = 0.0f;
+    out_s.clear();
+    for (std::size_t i = 0; i < points.size(); ++i) {
+        out_s.push_back(length);
+        length += glm::length(points[(i + 1) % points.size()].position - points[i].position);
+    }
+    period = get_kit_around_length(length);
+    for (float& s : out_s) {
+        s *= period / length;
+    }
+}
+
 auto Tower_wall::find_tag(const std::vector<Wall_point>& points, const int tag) const -> std::optional<std::size_t>
 {
     for (std::size_t i = 0; i < points.size(); ++i) {
@@ -677,7 +653,9 @@ auto Tower_wall::get_vertex(const Wall_ring ring, const std::size_t index, const
     std::vector<uint32_t>&            vertices = outside ? m_outer_vertices : m_inner_vertices;
     uint32_t&                         entry    = vertices[(level * points.size()) + index];
     if (entry == wall_no_vertex) {
-        entry = m_builder.add_vertex(glm::vec3{points[index].position.x, m_levels[level], points[index].position.y});
+        // The faces' (s, t), each unmirrored seen from its side, t down from the wall's top (M1).
+        const float s = outside ? m_outer_s[index] : -m_inner_s[index];
+        entry = m_builder.add_vertex(glm::vec3{points[index].position.x, m_levels[level], points[index].position.y}, glm::vec2{s, m_form.wall_top - m_levels[level]});
     }
     return entry;
 }
@@ -708,24 +686,28 @@ void Tower_wall::get_cell_run(const Wall_ring ring, const std::size_t cell, std:
     }
 }
 
+// The cell's outer and inner faces over the band: strips (L7) of the vertices' (s, t), s unwrapped across the back.
 void Tower_wall::add_walls(const std::size_t cell, const std::size_t band)
 {
     std::vector<std::size_t> run;
-    get_cell_run(Wall_ring::outer, cell, run);
-    for (std::size_t i = 0; (i + 1) < run.size(); ++i) {
-        const uint32_t a_low  = get_vertex(Wall_ring::outer, run[i],     band);
-        const uint32_t b_low  = get_vertex(Wall_ring::outer, run[i + 1], band);
-        const uint32_t b_high = get_vertex(Wall_ring::outer, run[i + 1], band + 1);
-        const uint32_t a_high = get_vertex(Wall_ring::outer, run[i],     band + 1);
-        m_builder.add_quad(a_low, b_low, b_high, a_high);
-    }
-    get_cell_run(Wall_ring::inner, cell, run);
-    for (std::size_t i = 0; (i + 1) < run.size(); ++i) {
-        const uint32_t a_low  = get_vertex(Wall_ring::inner, run[i],     band);
-        const uint32_t b_low  = get_vertex(Wall_ring::inner, run[i + 1], band);
-        const uint32_t b_high = get_vertex(Wall_ring::inner, run[i + 1], band + 1);
-        const uint32_t a_high = get_vertex(Wall_ring::inner, run[i],     band + 1);
-        m_builder.add_quad(a_low, a_high, b_high, b_low);
+    std::vector<uint32_t>    low;
+    std::vector<uint32_t>    high;
+    Kit_texture_scope        texture_scope{m_builder};
+    for (const Wall_ring ring : {Wall_ring::outer, Wall_ring::inner}) {
+        get_cell_run(ring, cell, run);
+        low.clear();
+        high.clear();
+        for (const std::size_t index : run) {
+            low.push_back(get_vertex(ring, index, band));
+            high.push_back(get_vertex(ring, index, band + 1));
+        }
+        if (ring == Wall_ring::outer) {
+            m_builder.set_param_period(m_outer_period);
+            m_builder.add_strip(low, high);
+        } else {
+            m_builder.set_param_period(m_inner_period);
+            m_builder.add_strip(high, low);
+        }
     }
 }
 
@@ -747,12 +729,10 @@ void Tower_wall::add_jamb(const std::size_t link, const std::size_t band)
     }
     low.push_back(get_vertex(Wall_ring::inner, at.inner, band));
     high.push_back(get_vertex(Wall_ring::inner, at.inner, band + 1));
-    for (std::size_t i = 0; (i + 1) < low.size(); ++i) {
-        if (open_after) {
-            m_builder.add_quad(low[i], low[i + 1], high[i + 1], high[i]);
-        } else {
-            m_builder.add_quad(low[i], high[i], high[i + 1], low[i + 1]);
-        }
+    if (open_after) {
+        m_builder.add_strip(low, high, Kit_strip_path::open, Kit_strip_map::ruled);
+    } else {
+        m_builder.add_strip(high, low, Kit_strip_path::open, Kit_strip_map::ruled);
     }
 }
 
@@ -771,12 +751,10 @@ void Tower_wall::add_level_face(const std::size_t cell, const std::size_t level)
         // A slit's sill or head, by way of its throat as its jambs are.
         const std::array<uint32_t, 3> a{get_vertex(Wall_ring::outer, m_links[cell].outer, level), get_throat(cell, level), get_vertex(Wall_ring::inner, m_links[cell].inner, level)};
         const std::array<uint32_t, 3> b{get_vertex(Wall_ring::outer, m_links[next].outer, level), get_throat(next, level), get_vertex(Wall_ring::inner, m_links[next].inner, level)};
-        for (std::size_t i = 0; i < 2; ++i) {
-            if (below) {
-                m_builder.add_quad(a[i], b[i], b[i + 1], a[i + 1]);
-            } else {
-                m_builder.add_quad(a[i], a[i + 1], b[i + 1], b[i]);
-            }
+        if (below) {
+            m_builder.add_strip(b, a, Kit_strip_path::open, Kit_strip_map::ruled);
+        } else {
+            m_builder.add_strip(a, b, Kit_strip_path::open, Kit_strip_map::ruled);
         }
         return;
     }
@@ -796,15 +774,20 @@ void Tower_wall::add_level_face(const std::size_t cell, const std::size_t level)
     }
     if ((vertices[0].size() == 2) && (vertices[1].size() == 2)) {
         if (below) {
-            m_builder.add_quad(vertices[0][0], vertices[0][1], vertices[1][1], vertices[1][0]);
+            m_builder.add_strip(vertices[0], vertices[1], Kit_strip_path::open, Kit_strip_map::ruled);
         } else {
-            m_builder.add_quad(vertices[0][0], vertices[1][0], vertices[1][1], vertices[0][1]);
+            m_builder.add_strip(vertices[1], vertices[0], Kit_strip_path::open, Kit_strip_map::ruled);
         }
-    } else if (below) {
+        return;
+    }
+    // A run of unequal counts: hand-built triangles, projected (T4).
+    const uint32_t first_facet = m_builder.get_facet_count();
+    if (below) {
         m_builder.add_band(vertices[0], keys[0], vertices[1], keys[1]);
     } else {
         m_builder.add_band(vertices[1], keys[1], vertices[0], keys[0]);
     }
+    m_builder.map_planar(first_facet, Kit_texture_frame{});
 }
 
 void Tower_wall::build()
@@ -812,6 +795,8 @@ void Tower_wall::build()
     add_slits();
     add_points(Wall_ring::outer);
     add_points(Wall_ring::inner);
+    add_ring_s(Wall_ring::outer);
+    add_ring_s(Wall_ring::inner);
     add_links();
     m_outer_vertices .assign(m_levels.size() * m_outer.size(), wall_no_vertex);
     m_inner_vertices .assign(m_levels.size() * m_inner.size(), wall_no_vertex);
@@ -831,49 +816,6 @@ void Tower_wall::build()
     }
 }
 
-// A ring of a solid around the axis: the plan times the scale, at the height.
-class Tower_ring
-{
-public:
-    float scale{0.0f};
-    float y    {0.0f};
-};
-
-// Rings bottom to top over the plan: a quad per plan side between two rings, in the band's slot, and a polygon per cap.
-void add_plan_solid(
-    Kit_mesh_builder&                 builder,
-    const std::vector<glm::vec2>&     plan,
-    const std::vector<Tower_ring>& rings,
-    const std::vector<uint32_t>&      band_slots,
-    const uint32_t                    bottom_slot,
-    const uint32_t                    top_slot
-)
-{
-    const std::size_t count = plan.size();
-    std::vector<uint32_t> previous;
-    std::vector<uint32_t> current;
-    for (std::size_t r = 0; r < rings.size(); ++r) {
-        current.clear();
-        for (const glm::vec2& point : plan) {
-            current.push_back(builder.add_vertex(glm::vec3{rings[r].scale * point.x, rings[r].y, rings[r].scale * point.y}));
-        }
-        if (r == 0) {
-            const std::vector<uint32_t> bottom_cap(current.rbegin(), current.rend());
-            builder.set_slot(bottom_slot);
-            builder.add_polygon(bottom_cap);
-        } else {
-            builder.set_slot(band_slots[r - 1]);
-            for (std::size_t i = 0; i < count; ++i) {
-                const std::size_t next = (i + 1) % count;
-                builder.add_quad(previous[i], previous[next], current[next], current[i]);
-            }
-        }
-        previous = current;
-    }
-    builder.set_slot(top_slot);
-    builder.add_polygon(previous);
-}
-
 // The station of a profile of (scale, y) points at a plan point.
 [[nodiscard]] auto make_station(const glm::vec2& plan_point, const std::vector<glm::vec2>& profile) -> std::vector<glm::vec3>
 {
@@ -890,12 +832,10 @@ void add_tower_head(Kit_mesh_builder& builder, const Tower_form& form)
     const float outer = form.radius + tower_overhang;
     const float walk  = outer - tower_parapet;
     const float sill  = form.height + tower_sill;
-    add_plan_solid(
-        builder, form.unit,
-        {{outer, form.soffit}, {outer, form.height}, {outer, sill}, {walk, sill}, {walk, form.height}},
-        {medieval_trim_slot, medieval_wall_slot, medieval_trim_slot, medieval_wall_slot},
-        medieval_wall_slot, medieval_floor_slot
-    );
+    const std::array<Kit_lathe_ring, 5> rings{{{outer, form.soffit}, {outer, form.height}, {outer, sill}, {walk, sill}, {walk, form.height}}};
+    const std::array<uint32_t, 4>       band_slots{medieval_trim_slot, medieval_wall_slot, medieval_trim_slot, medieval_wall_slot};
+    const std::array<uint32_t, 2>       end_slots{medieval_wall_slot, medieval_floor_slot};
+    add_lathe(builder, Kit_frame{}, Kit_lathe{.rings = rings, .plan = form.unit, .band_slots = band_slots, .end_slots = end_slots});
 
     // Merlons as runs of plan points along the parapet: around a round tower's corners, along and around a square one's.
     std::vector<std::vector<glm::vec2>> merlons;
@@ -938,9 +878,9 @@ void add_tower_head(Kit_mesh_builder& builder, const Tower_form& form)
             coping_stations.push_back(make_station(point, coping));
         }
         builder.set_slot(medieval_wall_slot);
-        add_prism(builder, body_stations);
+        add_station_loft(builder, body_stations);
         builder.set_slot(medieval_trim_slot);
-        add_prism(builder, coping_stations);
+        add_station_loft(builder, coping_stations);
     }
 }
 
@@ -965,7 +905,7 @@ void add_corbel(
         const glm::vec2 outside = anchor + (side * tangent) + (reach * outward);
         stations.push_back({{inside.x, top, inside.y}, {inside.x, bottom, inside.y}, {outside.x, nose, outside.y}, {outside.x, top, outside.y}});
     }
-    add_prism(builder, stations);
+    add_station_loft(builder, stations);
 }
 
 // The corbels that carry the parapet: one at each corner, and along a square tower's sides.
@@ -1036,8 +976,31 @@ void add_tower_base(Kit_mesh_builder& builder, const Tower_form& form)
         }
     }
     stations.push_back(make_end(-end_x));
+
+    // A loft mapped along (T5): the end cells are triangles, as the end stations are no scaled copies of the next; each
+    // end is a fan of triangles from the profile's point at the wall's face over the cut's head.
+    const std::vector<glm::vec3> points      = make_station_rings(stations);
+    const std::size_t            point_count = profile.size();
+    const std::size_t            band_count  = stations.size() - 1;
+    std::vector<Kit_loft_cell>   cells(band_count * point_count, Kit_loft_cell::quad);
+    std::fill_n(cells.begin(), point_count, Kit_loft_cell::diagonal_b);
+    std::fill_n(cells.end() - static_cast<std::ptrdiff_t>(point_count), point_count, Kit_loft_cell::diagonal_b);
+    constexpr std::size_t cap_apex = 3;
+    std::vector<std::vector<uint32_t>> cap_pieces;
+    for (std::size_t k = 1; (k + 1) < point_count; ++k) {
+        cap_pieces.push_back({
+            static_cast<uint32_t>(cap_apex), static_cast<uint32_t>((cap_apex + k) % point_count), static_cast<uint32_t>((cap_apex + k + 1) % point_count)
+        });
+    }
     builder.set_slot(medieval_wall_slot);
-    add_sweep(builder, stations, Sweep_path::open, Sweep_ends::triangles, 3);
+    add_loft(builder, Kit_loft{
+        .points      = points,
+        .point_count = static_cast<int>(point_count),
+        .cap_pieces  = cap_pieces,
+        .cells       = cells,
+        .map         = Kit_loft_map::along,
+        .seam_point  = get_kit_loft_seam_point(points, static_cast<int>(point_count))
+    });
 }
 
 // The string course over the battered base, around the whole tower.
@@ -1051,8 +1014,17 @@ void add_tower_string_course(Kit_mesh_builder& builder, const Tower_form& form)
     for (const glm::vec2& corner : form.unit) {
         stations.push_back(make_station(corner, profile));
     }
+    // A loop of the stations mapped along (T5).
+    const std::vector<glm::vec3> points = make_station_rings(stations);
     builder.set_slot(medieval_trim_slot);
-    add_sweep(builder, stations, Sweep_path::closed, Sweep_ends::quads, 0);
+    add_loft(builder, Kit_loft{
+        .points      = points,
+        .point_count = static_cast<int>(profile.size()),
+        .first_end   = Kit_loft_end::loop,
+        .last_end    = Kit_loft_end::loop,
+        .map         = Kit_loft_map::along,
+        .seam_point  = get_kit_loft_seam_point(points, static_cast<int>(profile.size()))
+    });
 }
 
 // The doorway's surround: two jamb stones through the batter and a gabled lintel on them; the clear opening is between
@@ -1076,7 +1048,7 @@ void add_tower_doorway(Kit_mesh_builder& builder, const Tower_form& form)
     for (const float z : {form.frame_front + 0.04f, lintel_back}) {
         stations.push_back({{-lintel_end, y0, z}, {lintel_end, y0, z}, {lintel_end, y1, z}, {0.0f, y2, z}, {-lintel_end, y1, z}});
     }
-    add_prism(builder, stations);
+    add_station_loft(builder, stations);
 }
 
 void generate_tower(const Kit_parameter_values& values, GEO::Mesh& mesh)
@@ -1094,10 +1066,11 @@ void generate_tower(const Kit_parameter_values& values, GEO::Mesh& mesh)
         add_tower_corbels(builder, form);
     } else {
         // A flat top: the floor as a course a little proud of the wall, which a further segment stands on.
-        const float scale = form.radius + 0.04f;
-        add_plan_solid(
-            builder, form.unit, {{scale, form.soffit}, {scale, form.height}}, {medieval_trim_slot}, medieval_wall_slot, medieval_floor_slot
-        );
+        const float                         scale = form.radius + 0.04f;
+        const std::array<Kit_lathe_ring, 2> rings{{{scale, form.soffit}, {scale, form.height}}};
+        const std::array<uint32_t, 1>       band_slots{medieval_trim_slot};
+        const std::array<uint32_t, 2>       end_slots{medieval_wall_slot, medieval_floor_slot};
+        add_lathe(builder, Kit_frame{}, Kit_lathe{.rings = rings, .plan = form.unit, .band_slots = band_slots, .end_slots = end_slots});
     }
     builder.write(mesh);
 }

@@ -875,9 +875,18 @@ Move pattern (from P3; a P4 - P15 brief cites it):
   loft cell whose shares fall reads 1 - share (the folded back unmirrored,
   P10's blades too); `map_fitted()` maps edge-on facets (rim walls) by T4
   about the upper normal.
-- P14 (`opus`) `kit_shapes_architecture.cpp`, `kit_shapes_medieval.cpp`:
-  the plan lathes, the station lofts (the medieval `add_prism()` and
-  `add_sweep()` go), the arch and tower wall strips.
+- P14 (`opus`, done) `kit_shapes_architecture.cpp`, `kit_shapes_medieval.cpp`:
+  pillar, pier, tower head and flat top are `add_lathe()` (the square
+  pier and the tower a `plan`); the medieval `add_prism()` and
+  `add_sweep()` are gone: their stations are lofts mapped `along`
+  (`add_station_loft()`; the base with `cells` and `cap_pieces`, the
+  string course a `loop`); the arch faces and the tower wall's faces,
+  jambs, sills and heads are strips; geometry unchanged. Deviations: the
+  arch strips run per slot and read vertex coordinates (s along each
+  face over the whole arch) so they continue across stones and grooves;
+  the tower wall faces read s around the plan (T6, seam at the back), t
+  down; the tower's unequal level faces and the arch feet are projected
+  (T4); lofts, not L6, since the stations carry no frame.
 - P15 (`sonnet`) `kit_shapes_basic.cpp`, `kit_shapes_classical.cpp`,
   `kit_shapes_japanese.cpp`, `kit_shapes_roof.cpp`: lathes, prisms,
   station lofts, strips.

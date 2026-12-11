@@ -1,4 +1,5 @@
 #include "level/kit_shapes.hpp"
+#include "level/kit_blocks.hpp"
 #include "level/kit_mesh_builder.hpp"
 
 #include <fmt/format.h>
@@ -295,40 +296,6 @@ void generate_door_wall(const Kit_parameter_values& values, GEO::Mesh& mesh)
     builder.write(mesh);
 }
 
-// A ring of the lathe around the Y axis.
-class Lathe_ring
-{
-public:
-    float radius{0.0f};
-    float y     {0.0f};
-};
-
-// Rings bottom to top, each the plan (counter-clockwise seen from above) times its radius: a quad per plan side between
-// two rings and a polygon per cap.
-void add_lathe(Kit_mesh_builder& builder, const std::vector<Lathe_ring>& rings, const std::vector<glm::vec2>& circle)
-{
-    const std::size_t count = circle.size();
-    std::vector<uint32_t> previous;
-    std::vector<uint32_t> current;
-    for (const Lathe_ring& ring : rings) {
-        current.clear();
-        for (const glm::vec2& point : circle) {
-            current.push_back(builder.add_vertex(glm::vec3{ring.radius * point.x, ring.y, ring.radius * point.y}));
-        }
-        if (previous.empty()) {
-            const std::vector<uint32_t> bottom_cap(current.rbegin(), current.rend());
-            builder.add_polygon(bottom_cap);
-        } else {
-            for (std::size_t i = 0; i < count; ++i) {
-                const std::size_t next = (i + 1) % count;
-                builder.add_quad(previous[i], previous[next], current[next], current[i]);
-            }
-        }
-        previous = current;
-    }
-    builder.add_polygon(previous);
-}
-
 void generate_pillar(const Kit_parameter_values& values, GEO::Mesh& mesh)
 {
     const float width  = values.get_float("width");
@@ -341,7 +308,7 @@ void generate_pillar(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const float neck    = height - capital;
     if (values.get_enum("profile") != "round") {
         // A pier: the plinth and the abacus fill the top and bottom seam sides, chamfers lead to the inset shaft.
-        const std::vector<Lathe_ring> pier_rings{
+        const std::array<Kit_lathe_ring, 13> pier_rings{{
             {1.00f * radius, 0.0f},                     // plinth
             {1.00f * radius, 0.58f * base},
             {0.90f * radius, 0.66f * base},             // base course
@@ -355,13 +322,13 @@ void generate_pillar(const Kit_parameter_values& values, GEO::Mesh& mesh)
             {0.94f * radius, neck + (0.58f * capital)}, // flare
             {1.00f * radius, neck + (0.64f * capital)}, // abacus
             {1.00f * radius, height}
-        };
-        const std::vector<glm::vec2> square{{1.0f, -1.0f}, {-1.0f, -1.0f}, {-1.0f, 1.0f}, {1.0f, 1.0f}};
-        add_lathe(builder, pier_rings, square);
+        }};
+        const std::array<glm::vec2, 4> square{{{1.0f, -1.0f}, {-1.0f, -1.0f}, {-1.0f, 1.0f}, {1.0f, 1.0f}}};
+        add_lathe(builder, Kit_frame{}, Kit_lathe{.rings = pier_rings, .plan = square});
         builder.write(mesh);
         return;
     }
-    const std::vector<Lathe_ring> rings{
+    const std::array<Kit_lathe_ring, 15> rings{{
         {1.00f * radius, 0.0f},                    // plinth
         {1.00f * radius, 0.38f * base},
         {0.88f * radius, 0.44f * base},
@@ -377,13 +344,8 @@ void generate_pillar(const Kit_parameter_values& values, GEO::Mesh& mesh)
         {0.95f * radius, neck + (0.66f * capital)},
         {1.00f * radius, neck + (0.70f * capital)}, // abacus
         {1.00f * radius, height}
-    };
-    const int segments = values.get_int("segments");
-    std::vector<glm::vec2> circle;
-    for (int i = 0; i < segments; ++i) {
-        circle.push_back(get_kit_circle_point(i, segments));
-    }
-    add_lathe(builder, rings, circle);
+    }};
+    add_lathe(builder, Kit_frame{}, Kit_lathe{.rings = rings, .segments = values.get_int("segments")});
     builder.write(mesh);
 }
 
@@ -539,36 +501,90 @@ void generate_arch(const Kit_parameter_values& values, GEO::Mesh& mesh)
         outer_front[i] = builder.add_vertex({section.outer.x, section.outer.y,  section.half_depth});
         outer_back [i] = builder.add_vertex({section.outer.x, section.outer.y, -section.half_depth});
     }
-    for (std::size_t i = 0; (i + 1) < count; ++i) {
-        const std::size_t j = i + 1;
-        // A stone's facets are its slot's; a step between two stones is the proud stone's side.
-        const bool step = (sections[i].station == sections[j].station);
-        builder.set_slot((step ? (sections[i].accent || sections[j].accent) : (sections[i].accent && sections[j].accent)) ? arch_accent_slot : 0u);
-        builder.add_quad(inner_front[i], inner_front[j], inner_back[j],  inner_back[i]);  // intrados
-        builder.add_quad(outer_front[i], outer_back[i],  outer_back[j],  outer_front[j]); // extrados
-        if ((sections[i].station == sections[j].station) || (sections[i].profile == sections[j].profile)) {
-            builder.add_quad(inner_front[i], outer_front[i], outer_front[j], inner_front[j]); // front
-            builder.add_quad(inner_back[i],  inner_back[j],  outer_back[j],  outer_back[i]);  // back
-            continue;
+    // A stone's facets are its slot's; a step between two stones is the proud stone's side.
+    const auto get_cell_slot = [&sections](const std::size_t i) -> uint32_t {
+        const Arch_section& a    = sections[i];
+        const Arch_section& b    = sections[i + 1];
+        const bool          step = (a.station == b.station);
+        return (step ? (a.accent || b.accent) : (a.accent && b.accent)) ? arch_accent_slot : 0u;
+    };
+    // A groove's wall on a face is not planar: two triangles, hand-built.
+    const auto is_groove = [&sections](const std::size_t i) -> bool {
+        return (sections[i].station != sections[i + 1].station) && (sections[i].profile != sections[i + 1].profile);
+    };
+
+    // The four faces are strips (L7) between two rows, wound as add_strip() takes them; each face's vertices carry s
+    // along its first row over the whole arch and t across it, 0 on the second row, so the strips of one face continue
+    // each other across stones and grooves (M1).
+    class Arch_face
+    {
+    public:
+        const std::vector<uint32_t>& first;
+        const std::vector<uint32_t>& second;
+        bool                         grooved; // the front and the back
+    };
+    const std::array<Arch_face, 4> faces{{
+        {.first = inner_front, .second = inner_back,  .grooved = false}, // intrados
+        {.first = outer_back,  .second = outer_front, .grooved = false}, // extrados
+        {.first = outer_front, .second = inner_front, .grooved = true},  // front
+        {.first = inner_back,  .second = outer_back,  .grooved = true}   // back
+    }};
+    const std::vector<glm::vec3>& positions = builder.get_positions();
+    for (const Arch_face& face : faces) {
+        float s = 0.0f;
+        for (std::size_t i = 0; i < count; ++i) {
+            if (i > 0) {
+                s += glm::length(positions[face.first[i]] - positions[face.first[i - 1]]);
+            }
+            builder.set_vertex_param(face.first[i],  glm::vec2{s, glm::length(positions[face.second[i]] - positions[face.first[i]])});
+            builder.set_vertex_param(face.second[i], glm::vec2{s, 0.0f});
         }
-        // A groove's wall on a face is not planar: two triangles, the diagonal from the joint's inner corner.
-        const bool joint_first = (sections[i].profile == Arch_profile::proud_joint) || (sections[i].profile == Arch_profile::ring_joint);
-        if (joint_first) {
-            builder.add_triangle(inner_front[i], outer_front[i], outer_front[j]);
-            builder.add_triangle(inner_front[i], outer_front[j], inner_front[j]);
-            builder.add_triangle(inner_back[i],  outer_back[j],  outer_back[i]);
-            builder.add_triangle(inner_back[i],  inner_back[j],  outer_back[j]);
-        } else {
-            builder.add_triangle(inner_front[i], outer_front[i], inner_front[j]);
-            builder.add_triangle(outer_front[i], outer_front[j], inner_front[j]);
-            builder.add_triangle(inner_back[i],  inner_back[j],  outer_back[i]);
-            builder.add_triangle(outer_back[i],  inner_back[j],  outer_back[j]);
+        // Runs of cells of one slot, a groove cell ending a run.
+        std::size_t run_start = 0;
+        for (std::size_t i = 0; (i + 1) < count; ++i) {
+            const bool groove   = face.grooved && is_groove(i);
+            const bool run_ends = groove || ((i + 2) == count) || (get_cell_slot(i + 1) != get_cell_slot(i)) || (face.grooved && is_groove(i + 1));
+            if (!groove && run_ends) {
+                const std::size_t length = i + 2 - run_start;
+                builder.set_slot(get_cell_slot(i));
+                builder.add_strip(
+                    std::span<const uint32_t>{face.first}.subspan(run_start, length),
+                    std::span<const uint32_t>{face.second}.subspan(run_start, length)
+                );
+            }
+            if (groove) {
+                // The diagonal from the joint's inner corner.
+                const std::size_t j           = i + 1;
+                const bool        joint_first = (sections[i].profile == Arch_profile::proud_joint) || (sections[i].profile == Arch_profile::ring_joint);
+                builder.set_slot(get_cell_slot(i));
+                if (&face.first == &outer_front) {
+                    if (joint_first) {
+                        builder.add_triangle(inner_front[i], outer_front[i], outer_front[j]);
+                        builder.add_triangle(inner_front[i], outer_front[j], inner_front[j]);
+                    } else {
+                        builder.add_triangle(inner_front[i], outer_front[i], inner_front[j]);
+                        builder.add_triangle(outer_front[i], outer_front[j], inner_front[j]);
+                    }
+                } else if (joint_first) {
+                    builder.add_triangle(inner_back[i], outer_back[j], outer_back[i]);
+                    builder.add_triangle(inner_back[i], inner_back[j], outer_back[j]);
+                } else {
+                    builder.add_triangle(inner_back[i], inner_back[j], outer_back[i]);
+                    builder.add_triangle(outer_back[i], inner_back[j], outer_back[j]);
+                }
+            }
+            if (run_ends) {
+                run_start = i + 1;
+            }
         }
     }
-    const std::size_t last = count - 1;
+    // The feet: flat faces at the base, projected (T4).
+    const std::size_t last       = count - 1;
+    const uint32_t    feet_facet = builder.get_facet_count();
     builder.set_slot(sections[0].accent ? arch_accent_slot : 0u);
     builder.add_quad(inner_front[0],    inner_back[0],    outer_back[0],    outer_front[0]);    // right foot
     builder.add_quad(outer_front[last], outer_back[last], inner_back[last], inner_front[last]); // left foot
+    builder.map_planar(feet_facet, Kit_texture_frame{});
     builder.write(mesh);
 }
 
