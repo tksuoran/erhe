@@ -649,6 +649,7 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Fixed
 
+- `erhe::geometry`: `shapes::make_sphere()` texture coordinates put an image upright and unmirrored seen from outside (`v = 0` at the north pole, `u` growing eastward); they showed it rotated 180 degrees. Its tangent frame follows the new texcoords as `compute_mesh_tangents()` makes it (`doc/erhe/geometry.md` "Shape texture coordinates").
 - `erhe::property`: an expression reading another property of its own object reports no cycle when its own write reaches
   `Dependency_object::invalidate_dependents()`, and an expression whose references are unresolved reports the unresolved
   reference, not a cycle, after `set_expression()` (`doc/erhe/property.md` "Expression").

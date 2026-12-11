@@ -44,6 +44,10 @@ Material Maker fork) and reports the root mismatches.
 
 With these, all 31 outputs of `02008_cracked_clay.ptex` match.
 
+The material preview sphere maps textures as Material Maker's preview
+sphere: upright (erhe's UV spheres showed images rotated 180 degrees) and
+tiled 4 x 2 (`doc/erhe/geometry.md` "Shape texture coordinates").
+
 ## Next
 
 - Run the script on more of `res/editor/assets/material_maker/material/*.ptex`

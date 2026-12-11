@@ -170,6 +170,16 @@ private:
     GEO::index_t                                top_vertex{0};
     GEO::index_t                                bottom_vertex{0};
 
+    // u grows eastward and v = 0 is the north pole, so an image (row 0 = v = 0)
+    // shows upright and unmirrored from outside, as on Godot's SphereMesh.
+    [[nodiscard]] static auto make_texcoord(const scalar rel_slice, const scalar rel_stack) -> GEO::vec2f
+    {
+        return GEO::vec2f{
+            static_cast<float>(scalar{1.0} - rel_slice),
+            static_cast<float>(scalar{1.0} - rel_stack)
+        };
+    }
+
     auto make_vertex_data(const scalar rel_slice, const scalar rel_stack) const -> Vertex_data
     {
         const scalar phi       = pi * scalar{2.0} * rel_slice;
@@ -184,27 +194,26 @@ private:
         const auto N_y = static_cast<float>(sin_theta);
         const auto N_z = static_cast<float>(cos_theta * sin_phi);
 
-        const auto T_x = static_cast<float>(-sin_phi);
-        const auto T_y = static_cast<float>(0.0f);
-        const auto T_z = static_cast<float>(cos_phi);
-
+        // T = dP/du and B = dP/dv directions, as compute_mesh_tangents() makes them.
         const GEO::vec3f N{N_x, N_y, N_z};
-        const GEO::vec3f T{T_x, T_y, T_z};
-        const GEO::vec3f B = GEO::normalize(GEO::cross(N, T));
+        const GEO::vec3f T{static_cast<float>(sin_phi), 0.0f, static_cast<float>(-cos_phi)};
+        const GEO::vec3f B{
+            static_cast<float>(sin_theta * cos_phi),
+            static_cast<float>(-cos_theta),
+            static_cast<float>(sin_theta * sin_phi)
+        };
+        const float handedness = (GEO::dot(GEO::cross(N, T), B) < 0.0f) ? -1.0f : 1.0f;
 
         const auto xP = static_cast<float>(radius * N_x);
         const auto yP = static_cast<float>(radius * N_y);
         const auto zP = static_cast<float>(radius * N_z);
 
-        const auto s = static_cast<float>(rel_slice);
-        const auto t = static_cast<float>(rel_stack);
-
         return Vertex_data{
             .position  = GEO::vec3f{xP, yP, zP},
             .normal    = N,
-            .tangent   = GEO::vec4f{T, 1.0f},
+            .tangent   = GEO::vec4f{T, handedness},
             .bitangent = B,
-            .texcoord  = GEO::vec2f{s, t}
+            .texcoord  = make_texcoord(rel_slice, rel_stack)
         };
     }
 
@@ -270,9 +279,7 @@ private:
         const GEO::index_t corner = mesh.facets.corner(facet, local_facet_corner);
 
         if (is_uv_discontinuity) {
-            const auto s = rel_slice;
-            const auto t = rel_stack;
-            attributes.corner_texcoord_0.set(corner, GEO::vec2f{s, t});
+            attributes.corner_texcoord_0.set(corner, make_texcoord(rel_slice, rel_stack));
         }
 
         return corner;

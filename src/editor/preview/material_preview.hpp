@@ -73,6 +73,8 @@ private:
     int                                        m_slice_count{40};
     int                                        m_stack_count{22};
     float                                      m_radius{1.0f};
+    // Material Maker's preview sphere tiles 4 x 2 (its uv1_scale): square texels.
+    glm::vec2                                  m_texcoord_scale{4.0f, 2.0f};
 };
 
 }

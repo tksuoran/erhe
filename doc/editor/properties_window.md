@@ -32,7 +32,9 @@ migrated" table lists the hand-written rows that are authored state; section
    `node_physics_properties`, `node_joint_properties`,
    `texture_properties`, ...) add the read-only diagnostics, the actions
    and the R5 list editors per item. `material_properties` draws the
-   material preview and the BRDF slice for a selected material.
+   material preview and the BRDF slice for a selected material. The
+   preview sphere tiles texture coordinate 0 four times around and twice
+   pole to pole, as Material Maker's preview sphere (`uv1_scale` 4 x 2).
 3. Hand-written groups (`Property_group_rows`, registered in the
    `Properties` constructor) draw rows inside a named property group: the
    read-back state of a "Rigid Body", a scene's "Scene Overrides" and

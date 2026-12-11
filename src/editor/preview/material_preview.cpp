@@ -36,6 +36,8 @@
 
 #include <fmt/format.h>
 
+#include <optional>
+
 namespace editor {
 
 Material_preview::Material_preview(
@@ -68,6 +70,27 @@ Material_preview::~Material_preview() noexcept
 {
 }
 
+namespace {
+
+void scale_texcoord_0(const GEO::Mesh& mesh, erhe::geometry::Mesh_attributes& attributes, const glm::vec2 scale)
+{
+    const GEO::vec2f geo_scale{scale.x, scale.y};
+    for (GEO::index_t vertex : mesh.vertices) {
+        const std::optional<GEO::vec2f> texcoord = attributes.vertex_texcoord_0.try_get(vertex);
+        if (texcoord.has_value()) {
+            attributes.vertex_texcoord_0.set(vertex, GEO::vec2f{texcoord.value().x * geo_scale.x, texcoord.value().y * geo_scale.y});
+        }
+    }
+    for (GEO::index_t corner = 0; corner < mesh.facet_corners.nb(); ++corner) {
+        const std::optional<GEO::vec2f> texcoord = attributes.corner_texcoord_0.try_get(corner);
+        if (texcoord.has_value()) {
+            attributes.corner_texcoord_0.set(corner, GEO::vec2f{texcoord.value().x * geo_scale.x, texcoord.value().y * geo_scale.y});
+        }
+    }
+}
+
+} // anonymous namespace
+
 void Material_preview::make_preview_scene(erhe::scene_renderer::Mesh_memory& mesh_memory)
 {
     ERHE_PROFILE_FUNCTION();
@@ -88,6 +111,7 @@ void Material_preview::make_preview_scene(erhe::scene_renderer::Mesh_memory& mes
     {
         erhe::geometry::Mesh_attributes sphere_attributes{sphere_mesh};
         erhe::geometry::generate_mesh_facet_texture_coordinates(sphere_mesh, sphere_attributes, 1);
+        scale_texcoord_0(sphere_mesh, sphere_attributes, m_texcoord_scale);
     }
     erhe::primitive::Buffer_mesh buffer_mesh{};
     const bool buffer_mesh_ok = erhe::primitive::build_buffer_mesh(

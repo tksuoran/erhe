@@ -51,6 +51,18 @@ Geogram), and primitive shape generators.
 - **erhe libraries:** `erhe::math`, `erhe::log`, `erhe::verify`, `erhe::profile`
 - **External:** Geogram (core mesh library), glm
 
+## Shape texture coordinates
+
+Texture coordinate 0 follows erhe's image convention, row 0 of an image at
+`v = 0` (`doc/editor/texture_graph.md` "Vertical orientation"), so an image
+mapped on a shape reads upright and unmirrored from outside.
+`shapes::make_sphere()` has `u` growing eastward (seen from above, counter
+clockwise about +Y; `u = 0` at +X) and `v = 0` at the north pole (+Y), `v = 1`
+at the south pole, as Godot's `SphereMesh` that Material Maker previews on.
+Its tangent frame is the one `compute_mesh_tangents()` makes from these
+texcoords: the tangent along `+u` (east), the bitangent along `+v` (south),
+the tangent `w` the sign of `dot(cross(N, T), B)`.
+
 ## Notes
 - All mesh data lives in Geogram's `GEO::Mesh`; erhe wraps it with typed accessors.
 - Conversion helpers exist between `glm` and `GEO` vector/matrix types.
