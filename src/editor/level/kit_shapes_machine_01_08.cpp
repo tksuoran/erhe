@@ -95,7 +95,7 @@ void add_bored_prism(Kit_mesh_builder& builder, const int sides, const float out
         .first_end   = Kit_loft_end::loop,
         .last_end    = Kit_loft_end::loop,
         .map         = Kit_loft_map::around,
-        .seam_point  = get_kit_seam_point(Kit_frame{}, outline)
+        .seam_point  = get_kit_texture_seam_point(Kit_frame{}, outline)
     });
 }
 
@@ -841,7 +841,7 @@ void generate_cam(const Kit_parameter_values& values, GEO::Mesh& mesh)
         .first_end   = Kit_loft_end::loop,
         .last_end    = Kit_loft_end::loop,
         .map         = Kit_loft_map::around,
-        .seam_point  = get_kit_seam_point(Kit_frame{}, outline)
+        .seam_point  = get_kit_texture_seam_point(Kit_frame{}, outline)
     });
     {
         // The collar: a sleeve in the bore that stands over the plate.
@@ -853,55 +853,6 @@ void generate_cam(const Kit_parameter_values& values, GEO::Mesh& mesh)
 }
 
 } // anonymous namespace
-
-void add_kit_flat_prism(Kit_mesh_builder& builder, std::vector<glm::vec3> outline, const glm::vec3& depth)
-{
-    // Twice the outline's area seen from above: positive when it runs counter-clockwise.
-    float area = 0.0f;
-    for (std::size_t i = 0; i < outline.size(); ++i) {
-        const glm::vec3& a = outline[i];
-        const glm::vec3& b = outline[(i + 1) % outline.size()];
-        area += (a.z * b.x) - (a.x * b.z);
-    }
-    if (area < 0.0f) {
-        std::reverse(outline.begin(), outline.end());
-    }
-    add_extrusion(builder, Kit_extrusion{.outline = outline, .depth = depth});
-}
-
-void add_kit_wire(Kit_mesh_builder& builder, const std::span<const Kit_wire_point> points, const float half_up, const float half_side)
-{
-    std::vector<Kit_sweep_station> stations;
-    stations.reserve(points.size());
-    for (const Kit_wire_point& point : points) {
-        stations.push_back(Kit_sweep_station{.center = point.center, .side = -half_side * point.side, .up = half_up * point.up});
-    }
-    const std::array<glm::vec2, 4> section{{{0.0f, -1.0f}, {1.0f, 0.0f}, {0.0f, 1.0f}, {-1.0f, 0.0f}}};
-    add_sweep(builder, Kit_sweep{.stations = stations, .section = section, .cell = Kit_loft_cell::diagonal_a});
-}
-
-void add_kit_wire(Kit_mesh_builder& builder, const std::span<const Kit_wire_point> points, const float half)
-{
-    add_kit_wire(builder, points, half, half);
-}
-
-auto get_kit_cam_pear_reach(const float radius, const float lift, const float angle) -> float
-{
-    // The base circle and a nose circle on +X, joined by the two lines that touch both.
-    const float nose  = 0.45f * radius;
-    const float off   = radius + lift - nose;
-    const float theta = (angle > pi) ? (kit_two_pi - angle) : angle;
-    const float touch = std::acos((radius - nose) / off); // where the lines leave the base circle
-    const float onto  = std::atan2(nose * std::sin(touch), off + (nose * std::cos(touch)));
-    if (theta >= touch) {
-        return radius;
-    }
-    if (theta >= onto) {
-        return radius / std::cos(touch - theta);
-    }
-    const float s = off * std::sin(theta);
-    return (off * std::cos(theta)) + std::sqrt(std::max((nose * nose) - (s * s), 0.0f));
-}
 
 auto get_kit_gear_boundary_direction(const int quarter, const int teeth) -> glm::vec2
 {

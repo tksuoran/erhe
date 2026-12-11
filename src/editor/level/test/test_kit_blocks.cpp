@@ -271,7 +271,7 @@ TEST(Kit_blocks, mirrored_cells_flip_at_the_middle_of_a_side)
 TEST(Kit_blocks, loft_seam_point_by_the_one_rule)
 {
     // Standing: points 1 and 2 lie at -Z; the first of equals wins.
-    EXPECT_EQ(get_kit_loft_seam_point(make_square_rings(2), 4), 1u);
+    EXPECT_EQ(get_kit_loft_texture_seam_point(make_square_rings(2), 4), 1u);
     // Lying along +X: a ring of four points about the axis at y = 1, point 2 straight down.
     std::vector<glm::vec3> lying;
     for (const float x : {0.0f, 2.0f}) {
@@ -280,9 +280,9 @@ TEST(Kit_blocks, loft_seam_point_by_the_one_rule)
         lying.push_back(glm::vec3{x, 0.0f, 0.0f});
         lying.push_back(glm::vec3{x, 1.0f, 1.0f});
     }
-    EXPECT_EQ(get_kit_loft_seam_point(lying, 4), 2u);
+    EXPECT_EQ(get_kit_loft_texture_seam_point(lying, 4), 2u);
     // One ring: the axis is the ring's normal (+Y), so it stands.
-    EXPECT_EQ(get_kit_loft_seam_point(std::span<const glm::vec3>{make_square_rings(1)}, 4), 1u);
+    EXPECT_EQ(get_kit_loft_texture_seam_point(std::span<const glm::vec3>{make_square_rings(1)}, 4), 1u);
 }
 
 TEST(Kit_blocks, open_wrap_is_a_grid_without_a_period)
@@ -995,13 +995,191 @@ TEST(Kit_blocks, map_fitted_maps_only_the_facets_from_the_first)
     const Written_mesh written{builder};
     expect_mapped_unmirrored(written);
     for (uint32_t f = 0; f < first_facet; ++f) {
-        EXPECT_EQ(written.kinds[f], Kit_texture_kind::metric);
+        EXPECT_EQ(written.kinds[f], Kit_texture_kind::planar); // the upright box
     }
     EXPECT_EQ(written.kinds[first_facet], Kit_texture_kind::fitted);
     EXPECT_EQ(written.kinds[first_facet + 1], Kit_texture_kind::fitted);
     // The same point reads u = 0 on the face up and u = 1 on the face down.
     expect_near(written.facets[first_facet][2].texcoord, glm::vec2{0.0f, 1.0f});
     expect_near(written.facets[first_facet + 1][1].texcoord, glm::vec2{1.0f, 1.0f});
+}
+
+TEST(Kit_blocks, planar_kind_marks_projections_in_the_facet_plane)
+{
+    Kit_mesh_builder builder;
+    builder.add_box(glm::vec3{0.0f}, glm::vec3{1.0f});                                                // 0 - 5 upright
+    builder.add_box(Kit_frame{}, glm::vec3{0.0f}, glm::vec3{4.0f, 0.5f, 0.5f}, make_kit_box_map_along(Kit_axis::x)); // 6 - 11
+    const uint32_t first_facet = builder.get_facet_count();
+    const uint32_t a = builder.add_vertex(glm::vec3{0.0f, 0.0f, 0.0f});
+    const uint32_t b = builder.add_vertex(glm::vec3{1.0f, 0.0f, 0.0f});
+    const uint32_t c = builder.add_vertex(glm::vec3{0.0f, 0.0f, -1.0f});
+    builder.add_triangle(a, b, c);
+    builder.map_planar(first_facet, Kit_texture_frame{});
+    const Written_mesh written{builder};
+    for (std::size_t f = 0; f < 6; ++f) {
+        EXPECT_EQ(written.kinds[f], Kit_texture_kind::planar) << f;
+    }
+    // Along x: the faces across y and z run along the member (metric), the faces across x are its upright ends.
+    for (std::size_t k = 0; k < 6; ++k) {
+        EXPECT_EQ(written.kinds[6 + k], ((k % 3) == 0) ? Kit_texture_kind::planar : Kit_texture_kind::metric) << k;
+    }
+    EXPECT_EQ(written.kinds[first_facet], Kit_texture_kind::planar);
+    // Planar facets are written in tiles, as metric ones.
+    expect_near(written.facets[first_facet][1].texcoord, glm::vec2{1.0f, 0.0f} / c_kit_metres_per_tile);
+}
+
+TEST(Kit_blocks, map_projected_runs_on_across_facets)
+{
+    // A level quad and a quad sloping up toward -Z from its back edge, projected from above: u along X, v along Z.
+    Kit_mesh_builder builder;
+    builder.add_box(glm::vec3{5.0f}, glm::vec3{6.0f});
+    const uint32_t first_facet = builder.get_facet_count();
+    const uint32_t p0 = builder.add_vertex(glm::vec3{0.0f, 0.0f,  1.0f});
+    const uint32_t p1 = builder.add_vertex(glm::vec3{2.0f, 0.0f,  1.0f});
+    const uint32_t p2 = builder.add_vertex(glm::vec3{2.0f, 0.0f,  0.0f});
+    const uint32_t p3 = builder.add_vertex(glm::vec3{0.0f, 0.0f,  0.0f});
+    const uint32_t p4 = builder.add_vertex(glm::vec3{2.0f, 1.0f, -1.0f});
+    const uint32_t p5 = builder.add_vertex(glm::vec3{0.0f, 1.0f, -1.0f});
+    builder.add_quad(p0, p1, p2, p3);
+    builder.add_quad(p3, p2, p4, p5);
+    const Kit_texture_frame above{.origin = glm::vec3{0.0f}, .x_axis = glm::vec3{1.0f, 0.0f, 0.0f}, .up_axis = glm::vec3{0.0f, 0.0f, -1.0f}};
+    builder.map_projected(first_facet, above);
+    const Written_mesh written{builder};
+    expect_mapped_unmirrored(written);
+    for (std::size_t f = first_facet; f < written.facets.size(); ++f) {
+        EXPECT_EQ(written.kinds[f], Kit_texture_kind::metric);
+        for (const Written_corner& corner : written.facets[f]) {
+            expect_near(corner.texcoord, glm::vec2{corner.position.x, corner.position.z} / c_kit_metres_per_tile);
+        }
+    }
+    // The facets before first_facet keep their map.
+    EXPECT_EQ(written.kinds[0], Kit_texture_kind::planar);
+    // From the front (+Z): u along X, v down.
+    Kit_mesh_builder front;
+    const uint32_t f0 = front.add_vertex(glm::vec3{0.0f, 0.0f, 0.0f});
+    const uint32_t f1 = front.add_vertex(glm::vec3{1.0f, 0.0f, 0.0f});
+    const uint32_t f2 = front.add_vertex(glm::vec3{1.0f, 2.0f, 0.5f});
+    front.add_triangle(f0, f1, f2);
+    front.map_projected(0, Kit_texture_frame{});
+    const Written_mesh front_written{front};
+    expect_mapped_unmirrored(front_written);
+    expect_near(front_written.facets[0][2].texcoord, glm::vec2{1.0f, -2.0f} / c_kit_metres_per_tile);
+}
+
+TEST(Kit_blocks, sweep_station_s_holds_across_station_counts)
+{
+    // A quarter circle of radius 2 about +Y at two station counts: s from the true arc length is equal at the middle
+    // and at the end station.
+    const float radius = 2.0f;
+    std::array<std::array<float, 2>, 2> s_values{};
+    for (const int count : {4, 8}) {
+        std::vector<Kit_sweep_station> stations;
+        std::vector<float>             station_s;
+        for (int k = 0; k <= count; ++k) {
+            const float angle = 0.5f * pi * static_cast<float>(k) / static_cast<float>(count);
+            const glm::vec3 travel{-std::sin(angle), 0.0f, -std::cos(angle)};
+            const glm::vec3 up{0.0f, 0.1f, 0.0f};
+            stations.push_back(Kit_sweep_station{.center = radius * glm::vec3{std::cos(angle), 0.0f, -std::sin(angle)}, .side = 0.1f * glm::cross(glm::vec3{0.0f, 1.0f, 0.0f}, travel), .up = up});
+            station_s.push_back(radius * angle);
+        }
+        Kit_mesh_builder builder;
+        add_sweep(builder, Kit_sweep{.stations = stations, .section = c_rope_section, .station_s = station_s});
+        const Written_mesh written{builder};
+        expect_mapped_unmirrored(written);
+        const std::size_t band_facets = static_cast<std::size_t>(count) * 4;
+        const std::array<uint32_t, 2> vertices{static_cast<uint32_t>((count / 2) * 4), static_cast<uint32_t>(count * 4)};
+        for (std::size_t k = 0; k < 2; ++k) {
+            const std::vector<glm::vec2> texcoords = written.get_vertex_texcoords(vertices[k], band_facets);
+            ASSERT_FALSE(texcoords.empty());
+            for (const glm::vec2& t : texcoords) {
+                EXPECT_NEAR(t.x, texcoords.front().x, 1.0e-6f);
+            }
+            s_values[(count == 4) ? 0 : 1][k] = texcoords.front().x;
+        }
+    }
+    EXPECT_NEAR(s_values[0][0], s_values[1][0], 1.0e-5f);
+    EXPECT_NEAR(s_values[0][1], s_values[1][1], 1.0e-5f);
+    EXPECT_NEAR(s_values[0][1], radius * 0.5f * pi / c_kit_metres_per_tile, 1.0e-5f);
+}
+
+TEST(Kit_blocks, lathe_ring_t_holds_across_ring_counts)
+{
+    // A dome's profile from its equator to 60 degrees at two ring counts: t from the true arc length is equal at the
+    // middle ring.
+    const float radius = 1.5f;
+    std::array<float, 2> middle_t{};
+    for (const int bands : {2, 4}) {
+        std::vector<Kit_lathe_ring> rings;
+        std::vector<float>          ring_t;
+        for (int k = 0; k <= bands; ++k) {
+            const float angle = (pi / 3.0f) * static_cast<float>(k) / static_cast<float>(bands);
+            rings.push_back(Kit_lathe_ring{.radius = radius * std::cos(angle), .y = radius * std::sin(angle)});
+            ring_t.push_back(radius * angle);
+        }
+        Kit_mesh_builder builder;
+        add_lathe(builder, Kit_frame{}, Kit_lathe{.rings = rings, .segments = 8, .ring_t = ring_t});
+        const Written_mesh written{builder};
+        expect_mapped_unmirrored(written);
+        const uint32_t middle = static_cast<uint32_t>((bands / 2) * 8);
+        const std::vector<glm::vec2> texcoords = written.get_vertex_texcoords(middle, static_cast<std::size_t>(bands) * 8);
+        ASSERT_FALSE(texcoords.empty());
+        for (const glm::vec2& t : texcoords) {
+            EXPECT_NEAR(t.y, texcoords.front().y, 1.0e-6f);
+        }
+        middle_t[(bands == 2) ? 0 : 1] = texcoords.front().y;
+    }
+    EXPECT_NEAR(middle_t[0], middle_t[1], 1.0e-5f);
+    EXPECT_NEAR(middle_t[0], radius * (pi / 6.0f) / c_kit_metres_per_tile, 1.0e-5f); // below the top ring
+}
+
+TEST(Kit_blocks, flat_fan_end_maps_upright)
+{
+    // A cylinder whose top is a fan to a point in the top ring's plane: the fan maps by T4 as a polygon cap would.
+    const std::array<Kit_lathe_ring, 2> rings{{{0.5f, 0.0f}, {0.5f, 1.0f}}};
+    Kit_mesh_builder builder;
+    add_lathe(builder, Kit_frame{}, Kit_lathe{.rings = rings, .segments = 6, .top = Kit_lathe_cap::point, .top_y = 1.0f});
+    EXPECT_EQ(builder.get_facet_count(), 13u); // geometry as before: 6 bands, the bottom polygon, a fan of 6
+    const Written_mesh written{builder};
+    expect_mapped_unmirrored(written);
+    for (std::size_t f = 7; f < 13; ++f) {
+        EXPECT_EQ(written.kinds[f], Kit_texture_kind::planar);
+        for (const Written_corner& corner : written.facets[f]) {
+            expect_near(corner.texcoord, glm::vec2{corner.position.x, corner.position.z} / c_kit_metres_per_tile);
+        }
+    }
+    // A cone's fan continues the surface map (T7).
+    Kit_mesh_builder cone;
+    add_lathe(cone, Kit_frame{}, Kit_lathe{.rings = rings, .segments = 6, .top = Kit_lathe_cap::point, .top_y = 1.5f});
+    const Written_mesh cone_written{cone};
+    EXPECT_EQ(cone_written.kinds[7], Kit_texture_kind::metric);
+}
+
+TEST(Kit_blocks, end_cell_slots_name_each_fan_cell)
+{
+    const std::vector<glm::vec3> points = make_square_rings(2);
+    const std::array<uint32_t, 8> end_cell_slots{10, 11, 12, 13, 20, 21, 22, 23};
+    Kit_mesh_builder builder;
+    builder.set_slot(5);
+    add_loft(builder, Kit_loft{
+        .points         = points,
+        .point_count    = 4,
+        .first_end      = Kit_loft_end::fan,
+        .last_end       = Kit_loft_end::fan,
+        .first_point    = glm::vec3{0.0f, -0.5f, 0.0f},
+        .last_point     = glm::vec3{0.0f, 1.5f, 0.0f},
+        .end_cell_slots = end_cell_slots
+    });
+    EXPECT_EQ(builder.get_slot(), 5u);
+    ASSERT_EQ(builder.get_facet_count(), 12u);
+    const Written_mesh written{builder};
+    std::vector<uint32_t> slots;
+    read_kit_facet_slots(written.mesh, slots);
+    for (std::size_t f = 0; f < 4; ++f) {
+        EXPECT_EQ(slots[f], 5u);
+    }
+    for (std::size_t k = 0; k < 8; ++k) {
+        EXPECT_EQ(slots[4 + k], end_cell_slots[k]);
+    }
 }
 
 } // anonymous namespace

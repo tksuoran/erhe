@@ -123,7 +123,7 @@ void add_curved_beam(Kit_mesh_builder& builder, const int stations, const float 
         .point_count = 4,
         .map         = Kit_loft_map::along,
         .ring_t      = ring_t,
-        .seam_point  = get_kit_loft_seam_point(points, 4)
+        .seam_point  = get_kit_loft_texture_seam_point(points, 4)
     });
 }
 

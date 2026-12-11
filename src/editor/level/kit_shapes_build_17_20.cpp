@@ -29,16 +29,6 @@ constexpr float pi           = std::numbers::pi_v<float>;
 constexpr float golden_angle = 2.39996323f;
 constexpr glm::vec3 y_axis{0.0f, 1.0f, 0.0f};
 
-// A convex outline, counter-clockwise seen from +Z, from z_front back to z_back: a standing member (L5).
-void add_outline_prism(Kit_mesh_builder& builder, const std::span<const glm::vec2> outline, const float z_front, const float z_back)
-{
-    std::array<glm::vec3, 5> front{};
-    for (std::size_t i = 0; i < outline.size(); ++i) {
-        front[i] = glm::vec3{outline[i].x, outline[i].y, z_front};
-    }
-    add_extrusion(builder, Kit_extrusion{.outline = std::span<const glm::vec3>{front}.first(outline.size()), .depth = glm::vec3{0.0f, 0.0f, z_back - z_front}});
-}
-
 const Kit_box_map upright_map = Kit_box_map{};
 const Kit_box_map along_x_map = make_kit_box_map_along(Kit_axis::x);
 const Kit_box_map along_y_map = make_kit_box_map_along(Kit_axis::y);
@@ -281,7 +271,7 @@ void add_railing_post(Kit_mesh_builder& builder, const float x0, const float x1,
         .last_end    = Kit_loft_end::fan,
         .last_point  = glm::vec3{apex_x, apex_y, 0.0f},
         .map         = Kit_loft_map::along,
-        .seam_point  = get_kit_loft_seam_point(points, 4)
+        .seam_point  = get_kit_loft_texture_seam_point(points, 4)
     });
 }
 
@@ -367,7 +357,7 @@ void generate_railing(const Kit_parameter_values& values, GEO::Mesh& mesh)
                 const std::array<glm::vec2, 5> outline{{
                     {x - half, 0.08f * form.height}, {x + half, 0.08f * form.height}, {x + half, neck}, {x, tip_y}, {x - half, neck}
                 }};
-                add_outline_prism(builder, outline, 0.38f * form.post, -0.38f * form.post);
+                add_kit_outline_prism(builder, outline, 0.38f * form.post, -0.38f * form.post);
             }
         }
     } else if (form.style == Railing_style::balustrade) {
@@ -404,8 +394,8 @@ void generate_railing(const Kit_parameter_values& values, GEO::Mesh& mesh)
                 const float x1 = start + (cell * (static_cast<float>(k) + 0.96f));
                 const std::array<glm::vec2, 4> rising {{{x0, slat_low}, {x0 + slat, slat_low}, {x1, slat_high}, {x1 - slat, slat_high}}};
                 const std::array<glm::vec2, 4> falling{{{x1 - slat, slat_low}, {x1, slat_low}, {x0 + slat, slat_high}, {x0, slat_high}}};
-                add_outline_prism(builder, rising,  0.16f * form.post, -0.16f * form.post);
-                add_outline_prism(builder, falling, 0.16f * form.post, -0.16f * form.post);
+                add_kit_outline_prism(builder, rising,  0.16f * form.post, -0.16f * form.post);
+                add_kit_outline_prism(builder, falling, 0.16f * form.post, -0.16f * form.post);
             }
         }
     }
@@ -555,7 +545,7 @@ void add_bamboo_cane(Kit_mesh_builder& builder, const Bamboo_cane& cane, const B
         .end_slots     = end_slots,
         .ring_w1       = ring_w1,
         .around_length = kit_two_pi * widest,
-        .seam_point    = get_kit_loft_seam_point(points, static_cast<int>(n))
+        .seam_point    = get_kit_loft_texture_seam_point(points, static_cast<int>(n))
     });
 
     // The fewer leaves a spray has, the longer they are.
@@ -698,7 +688,7 @@ void add_strip_prism(Kit_mesh_builder& builder, const Stairs_frame& frame, const
         .points      = points,
         .point_count = 4,
         .map         = Kit_loft_map::along,
-        .seam_point  = get_kit_loft_seam_point(points, 4)
+        .seam_point  = get_kit_loft_texture_seam_point(points, 4)
     });
 }
 
@@ -1202,7 +1192,7 @@ void add_talus_rock(Kit_mesh_builder& builder, const glm::vec3& center, const fl
         .first_point = center,
         .last_point  = center + (1.6f * lean) + (height * y_axis),
         .cell        = Kit_loft_cell::diagonal_a,
-        .seam_point  = get_kit_loft_seam_point(points, sides)
+        .seam_point  = get_kit_loft_texture_seam_point(points, sides)
     });
 }
 
@@ -1315,7 +1305,7 @@ void generate_rock_arch(const Kit_parameter_values& values, GEO::Mesh& mesh)
         .last_point  = centers[1],
         .cell        = Kit_loft_cell::diagonal_a,
         .map         = Kit_loft_map::along,
-        .seam_point  = get_kit_loft_seam_point(points, rock_arch_section)
+        .seam_point  = get_kit_loft_texture_seam_point(points, rock_arch_section)
     });
 
     // Loose rocks before and behind the feet.

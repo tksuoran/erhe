@@ -282,7 +282,31 @@ void Kit_mesh_builder::map_planar(const uint32_t first_facet, const Kit_texture_
             const glm::vec3 d = m_positions[corners[c]] - frame.origin;
             m_corner_params[corner_offset + c] = glm::vec2{glm::dot(d, u_dir), glm::dot(d, v_dir)};
         }
+        m_facet_texture_kinds[f] = Kit_texture_kind::planar;
         corner_offset += count;
+    }
+}
+
+void Kit_mesh_builder::map_projected(const uint32_t first_facet, const Kit_texture_frame& frame)
+{
+    ERHE_VERIFY(first_facet <= m_facets.size());
+    const glm::vec3 u_dir     = glm::normalize(frame.x_axis);
+    const glm::vec3 up        = frame.up_axis - (u_dir * glm::dot(frame.up_axis, u_dir));
+    const float     up_length = glm::length(up);
+    ERHE_VERIFY(up_length > 0.0f);
+    const glm::vec3 v_dir = -up / up_length;
+    std::size_t corner_offset = 0;
+    for (uint32_t f = 0; f < first_facet; ++f) {
+        corner_offset += m_facets[f].size();
+    }
+    for (std::size_t f = first_facet, end = m_facets.size(); f < end; ++f) {
+        const std::vector<uint32_t>& corners = m_facets[f];
+        for (std::size_t c = 0; c < corners.size(); ++c) {
+            const glm::vec3 d = m_positions[corners[c]] - frame.origin;
+            m_corner_params[corner_offset + c] = glm::vec2{glm::dot(d, u_dir), glm::dot(d, v_dir)};
+        }
+        m_facet_texture_kinds[f] = Kit_texture_kind::metric;
+        corner_offset += corners.size();
     }
 }
 
@@ -452,8 +476,10 @@ void Kit_mesh_builder::add_box_corners(const std::array<glm::vec3, 8>& corners, 
         if ((mode == Kit_box_map_mode::along) && (((f - first_facet) % 3) != axis)) {
             u_dir = along_dir;
             v_dir = glm::normalize(glm::cross(along_dir, n));
+            m_facet_texture_kinds[f] = Kit_texture_kind::metric;
         } else {
             get_planar_directions(n, texture_frame, u_dir, v_dir);
+            m_facet_texture_kinds[f] = Kit_texture_kind::planar; // a fitted face is marked fitted below
         }
         std::array<glm::vec2, 4> params{};
         for (std::size_t c = 0; c < 4; ++c) {
@@ -731,7 +757,7 @@ void Kit_mesh_builder::write(GEO::Mesh& mesh) const
                 mesh.facets.set_vertex(f, static_cast<GEO::index_t>(c), first_vertex + static_cast<GEO::index_t>(m_facets[j][c]));
                 const std::optional<glm::vec2>& param = m_corner_params[corner_offset + c];
                 if (param.has_value()) {
-                    const glm::vec2 t = (m_facet_texture_kinds[j] == Kit_texture_kind::metric) ? (param.value() / c_kit_metres_per_tile) : param.value();
+                    const glm::vec2 t = (m_facet_texture_kinds[j] != Kit_texture_kind::fitted) ? (param.value() / c_kit_metres_per_tile) : param.value();
                     corner_texcoord->set(mesh.facets.corner(f, static_cast<GEO::index_t>(c)), GEO::vec2f{t.x, t.y});
                 }
             }

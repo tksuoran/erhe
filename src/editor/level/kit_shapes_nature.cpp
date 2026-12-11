@@ -47,7 +47,7 @@ auto add_rounded_solid(
         .shading       = Kit_loft_shading::smooth,
         .ring_w1       = ring_w1,
         .around_length = around_length,
-        .seam_point    = get_kit_loft_seam_point(points, sides)
+        .seam_point    = get_kit_loft_texture_seam_point(points, sides)
     });
 }
 
@@ -329,7 +329,7 @@ void add_rock_piece(Kit_mesh_builder& builder, Kit_random& random, const Rock_fo
         .last_point  = apex,
         .cells       = cells,
         .hard_rings  = std::span<const uint32_t>{hard_rings}.first(crowned ? 1u : 2u),
-        .seam_point  = get_kit_loft_seam_point(points, static_cast<int>(side_count))
+        .seam_point  = get_kit_loft_texture_seam_point(points, static_cast<int>(side_count))
     });
 }
 
@@ -482,7 +482,7 @@ void generate_land_mass(const Kit_parameter_values& values, GEO::Mesh& mesh)
         .cell        = Kit_loft_cell::diagonal_a,
         .cell_slots  = cell_slots,
         .end_slots   = end_slots,
-        .seam_point  = get_kit_loft_seam_point(points, static_cast<int>(n))
+        .seam_point  = get_kit_loft_texture_seam_point(points, static_cast<int>(n))
     });
     builder.map_planar(first_facet, Kit_texture_frame{}); // Q6: the land mass is projected from above
     builder.write(mesh);
@@ -606,7 +606,7 @@ void generate_hill(const Kit_parameter_values& values, GEO::Mesh& mesh)
         .first_point = glm::vec3{0.0f, 0.0f, 0.0f},
         .last_point  = surface.points.back(),
         .cell        = Kit_loft_cell::diagonal_a,
-        .seam_point  = get_kit_loft_seam_point(std::span<const glm::vec3>{surface.points}.first(static_cast<std::size_t>(surface.rings) * n), static_cast<int>(n))
+        .seam_point  = get_kit_loft_texture_seam_point(std::span<const glm::vec3>{surface.points}.first(static_cast<std::size_t>(surface.rings) * n), static_cast<int>(n))
     });
 
     // Outcrops: rocks sunk into the steep side, each at a grid point.

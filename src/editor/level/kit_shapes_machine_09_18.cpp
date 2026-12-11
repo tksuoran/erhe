@@ -123,7 +123,7 @@ void add_bored_plate(Kit_mesh_builder& builder, const Bored_plate& plate)
         .first_end   = Kit_loft_end::loop,
         .last_end    = Kit_loft_end::loop,
         .map         = Kit_loft_map::around,
-        .seam_point  = get_kit_seam_point(frame, outline),
+        .seam_point  = get_kit_texture_seam_point(frame, outline),
         .flat_frame  = Kit_texture_frame{.origin = frame.origin, .x_axis = frame.x, .up_axis = frame.y}
     });
 }

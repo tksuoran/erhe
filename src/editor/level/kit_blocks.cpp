@@ -149,6 +149,8 @@ auto add_loft(Kit_mesh_builder& builder, const Kit_loft& loft) -> uint32_t
     ERHE_VERIFY(loft.cell_slots.empty() || (loft.cell_slots.size() == (band_count * cell_count)));
     ERHE_VERIFY(loft.band_slots.empty() || (loft.band_slots.size() == band_count));
     ERHE_VERIFY(loft.end_slots.empty()  || (loft.end_slots.size()  == 2));
+    const uint32_t fan_end_count = (loft.first_end == Kit_loft_end::fan ? 1u : 0u) + (loft.last_end == Kit_loft_end::fan ? 1u : 0u);
+    ERHE_VERIFY(loft.end_cell_slots.empty() || (loft.end_cell_slots.size() == (fan_end_count * cell_count)));
     ERHE_VERIFY(loft.ring_w1.empty()    || (loft.ring_w1.size()    == ring_count));
     ERHE_VERIFY(loft.point_s.empty()    || (loft.point_s.size()    == n));
     ERHE_VERIFY(loft.ring_t.empty()     || (loft.ring_t.size() == ring_count) || (loop && (loft.ring_t.size() == (ring_count + 1))));
@@ -253,7 +255,7 @@ auto add_loft(Kit_mesh_builder& builder, const Kit_loft& loft) -> uint32_t
     Kit_texture_scope texture_scope{builder};
     const Kit_texture_kind kind = fitted ? Kit_texture_kind::fitted : Kit_texture_kind::metric;
     builder.set_texture_kind(kind);
-    builder.set_param_period((closed && !fitted) ? period : 0.0f);
+    builder.set_param_period((closed && (loft.map == Kit_loft_map::around)) ? period : 0.0f);
 
     const uint32_t first = static_cast<uint32_t>(builder.get_positions().size());
     for (uint32_t r = 0; r < ring_count; ++r) {
@@ -322,6 +324,7 @@ auto add_loft(Kit_mesh_builder& builder, const Kit_loft& loft) -> uint32_t
 
     if (!loop) {
         const uint32_t last = first + ((ring_count - 1) * n);
+        uint32_t end_cell_base = 0; // into end_cell_slots
         for (const bool is_first : {true, false}) {
             const Kit_loft_end end       = is_first ? loft.first_end : loft.last_end;
             const uint32_t     ring      = is_first ? 0 : (ring_count - 1);
@@ -347,6 +350,9 @@ auto add_loft(Kit_mesh_builder& builder, const Kit_loft& loft) -> uint32_t
                     apex_along = along[ring] + ((along[ring] - along[inner]) * (reach / distance));
                 }
                 for (uint32_t i = 0; i < cell_count; ++i) {
+                    if (!loft.end_cell_slots.empty()) {
+                        builder.set_slot(loft.end_cell_slots[end_cell_base + i]);
+                    }
                     const uint32_t             j           = (i + 1) % n;
                     const std::array<float, 2> cell_around = get_cell_around(i);
                     const Corner p{base + i, make_param(along[ring], cell_around[0])};
@@ -357,6 +363,11 @@ auto add_loft(Kit_mesh_builder& builder, const Kit_loft& loft) -> uint32_t
                     } else {
                         add_triangle(p, q, tip);
                     }
+                }
+                end_cell_base += cell_count;
+                // N3: a point in its ring's plane makes the fan a flat face.
+                if (closed && !fitted && is_flat_band(get_ring(ring), std::span<const glm::vec3>{&point, 1})) {
+                    builder.map_planar(first_facet, loft.flat_frame);
                 }
                 continue;
             }
@@ -415,7 +426,7 @@ auto get_kit_lathe_point(const int i, const int n, const Kit_lathe_phase phase) 
     return (phase == Kit_lathe_phase::point) ? get_kit_circle_point(i, n) : get_kit_circle_point((2 * i) + 1, 2 * n);
 }
 
-auto get_kit_seam_point(const Kit_frame& frame, const std::span<const glm::vec2> outline) -> uint32_t
+auto get_kit_texture_seam_point(const Kit_frame& frame, const std::span<const glm::vec2> outline) -> uint32_t
 {
     const bool      standing = std::abs(glm::dot(glm::normalize(frame.y), c_y_axis)) >= std::cos(0.25f * std::numbers::pi_v<float>);
     const glm::vec3 target   = standing ? -c_z_axis : -c_y_axis;
@@ -433,7 +444,7 @@ auto get_kit_seam_point(const Kit_frame& frame, const std::span<const glm::vec2>
     return seam;
 }
 
-auto get_kit_loft_seam_point(const std::span<const glm::vec3> points, const int point_count) -> uint32_t
+auto get_kit_loft_texture_seam_point(const std::span<const glm::vec3> points, const int point_count) -> uint32_t
 {
     const std::size_t n = static_cast<std::size_t>(point_count);
     ERHE_VERIFY((n >= 3) && (points.size() >= n) && ((points.size() % n) == 0));
@@ -452,7 +463,7 @@ auto get_kit_loft_seam_point(const std::span<const glm::vec3> points, const int 
         const glm::vec3 offset = first_ring[i] - center;
         outline[i] = glm::vec2{glm::dot(offset, frame.x), glm::dot(offset, frame.z)};
     }
-    return get_kit_seam_point(frame, outline);
+    return get_kit_texture_seam_point(frame, outline);
 }
 
 auto add_lathe(Kit_mesh_builder& builder, const Kit_frame& frame, const Kit_lathe& lathe) -> uint32_t
@@ -507,11 +518,16 @@ auto add_lathe(Kit_mesh_builder& builder, const Kit_frame& frame, const Kit_lath
         return std::sqrt((dr * dr) + (dy * dy));
     };
     std::vector<float> ring_t(loop ? (ring_count + 1) : ring_count, 0.0f);
-    for (uint32_t r = 1; r < ring_t.size(); ++r) {
-        ring_t[r] = ring_t[r - 1] + get_profile_distance(lathe.rings[r - 1], lathe.rings[r % ring_count]);
+    ERHE_VERIFY(lathe.ring_t.empty() || (lathe.ring_t.size() == ring_t.size()));
+    if (!lathe.ring_t.empty()) {
+        std::copy(lathe.ring_t.begin(), lathe.ring_t.end(), ring_t.begin());
+    } else {
+        for (uint32_t r = 1; r < ring_t.size(); ++r) {
+            ring_t[r] = ring_t[r - 1] + get_profile_distance(lathe.rings[r - 1], lathe.rings[r % ring_count]);
+        }
     }
 
-    const uint32_t seam = get_kit_seam_point(frame, outline);
+    const uint32_t seam = get_kit_texture_seam_point(frame, outline);
 
     const auto get_end = [loop](const Kit_lathe_cap cap) -> Kit_loft_end {
         if (loop) {
@@ -618,10 +634,15 @@ auto add_sweep(Kit_mesh_builder& builder, const Kit_sweep& sweep) -> uint32_t
         }
     }
 
-    // s: the arc length through the centres (a closed path: one more, back to the first).
+    // s: station_s, or the arc length through the centres (a closed path: one more, back to the first).
     std::vector<float> ring_t(closed ? (station_count + 1) : station_count, 0.0f);
-    for (std::size_t r = 1; r < ring_t.size(); ++r) {
-        ring_t[r] = ring_t[r - 1] + glm::length(sweep.stations[r % station_count].center - sweep.stations[r - 1].center);
+    ERHE_VERIFY(sweep.station_s.empty() || (sweep.station_s.size() == ring_t.size()));
+    if (!sweep.station_s.empty()) {
+        std::copy(sweep.station_s.begin(), sweep.station_s.end(), ring_t.begin());
+    } else {
+        for (std::size_t r = 1; r < ring_t.size(); ++r) {
+            ring_t[r] = ring_t[r - 1] + glm::length(sweep.stations[r % station_count].center - sweep.stations[r - 1].center);
+        }
     }
 
     // t: around the first station's section, at its true length.
@@ -635,14 +656,14 @@ auto add_sweep(Kit_mesh_builder& builder, const Kit_sweep& sweep) -> uint32_t
         s /= std::max(length, 1.0e-6f);
     }
 
-    // The seam by the one rule of get_kit_seam_point(), from the first station's frame.
+    // The seam by the one rule of get_kit_texture_seam_point(), from the first station's frame.
     const Kit_sweep_station& first_station = sweep.stations.front();
     glm::vec3 travel = sweep.stations[1].center - first_station.center;
     if (glm::length(travel) < 1.0e-9f) {
         travel = glm::cross(first_station.side, first_station.up);
     }
     const Kit_frame seam_frame{.origin = first_station.center, .x = first_station.side, .y = travel, .z = first_station.up};
-    const uint32_t  seam = get_kit_seam_point(seam_frame, sweep.section);
+    const uint32_t  seam = get_kit_texture_seam_point(seam_frame, sweep.section);
 
     std::vector<float> ring_w1;
     if (sweep.w1 == Kit_branch_w1::by_arc_length) {
@@ -736,6 +757,70 @@ auto make_kit_leaf_frame(const std::span<const glm::vec3> points, const glm::vec
         widest   = std::max(widest, std::abs(glm::dot(d, side)));
     }
     return Kit_leaf_frame{.attachment = origin + (nearest * direction), .tip = origin + (farthest * direction), .across = widest * side};
+}
+
+void add_kit_wire(Kit_mesh_builder& builder, const std::span<const Kit_wire_point> points, const float half_up, const float half_side)
+{
+    std::vector<Kit_sweep_station> stations;
+    stations.reserve(points.size());
+    for (const Kit_wire_point& point : points) {
+        stations.push_back(Kit_sweep_station{.center = point.center, .side = -half_side * point.side, .up = half_up * point.up});
+    }
+    const std::array<glm::vec2, 4> section{{{0.0f, -1.0f}, {1.0f, 0.0f}, {0.0f, 1.0f}, {-1.0f, 0.0f}}};
+    add_sweep(builder, Kit_sweep{.stations = stations, .section = section, .cell = Kit_loft_cell::diagonal_a});
+}
+
+void add_kit_wire(Kit_mesh_builder& builder, const std::span<const Kit_wire_point> points, const float half)
+{
+    add_kit_wire(builder, points, half, half);
+}
+
+void add_kit_flat_prism(Kit_mesh_builder& builder, std::vector<glm::vec3> outline, const glm::vec3& depth)
+{
+    // Twice the outline's area seen from above: positive when it runs counter-clockwise.
+    float area = 0.0f;
+    for (std::size_t i = 0; i < outline.size(); ++i) {
+        const glm::vec3& a = outline[i];
+        const glm::vec3& b = outline[(i + 1) % outline.size()];
+        area += (a.z * b.x) - (a.x * b.z);
+    }
+    if (area < 0.0f) {
+        std::reverse(outline.begin(), outline.end());
+    }
+    add_extrusion(builder, Kit_extrusion{.outline = outline, .depth = depth});
+}
+
+void add_kit_outline_prism(Kit_mesh_builder& builder, const std::span<const glm::vec2> outline, const float z_front, const float z_back)
+{
+    std::vector<glm::vec3> front;
+    front.reserve(outline.size());
+    for (const glm::vec2& point : outline) {
+        front.push_back(glm::vec3{point.x, point.y, z_front});
+    }
+    add_extrusion(builder, Kit_extrusion{.outline = front, .depth = glm::vec3{0.0f, 0.0f, z_back - z_front}});
+}
+
+auto get_kit_cam_pear_reach(const float radius, const float lift, const float angle) -> float
+{
+    // The base circle and a nose circle on +X, joined by the two lines that touch both.
+    const float nose  = 0.45f * radius;
+    const float off   = radius + lift - nose;
+    const float theta = (angle > std::numbers::pi_v<float>) ? (kit_two_pi - angle) : angle;
+    const float touch = std::acos((radius - nose) / off); // where the lines leave the base circle
+    const float onto  = std::atan2(nose * std::sin(touch), off + (nose * std::cos(touch)));
+    if (theta >= touch) {
+        return radius;
+    }
+    if (theta >= onto) {
+        return radius / std::cos(touch - theta);
+    }
+    const float s = off * std::sin(theta);
+    return (off * std::cos(theta)) + std::sqrt(std::max((nose * nose) - (s * s), 0.0f));
+}
+
+auto draw_kit_signed(Kit_random& random) -> float
+{
+    return random.next_range(-1.0f, 1.0f);
 }
 
 } // namespace editor

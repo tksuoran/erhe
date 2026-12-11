@@ -180,9 +180,10 @@ question each names.
   vertices.
 - M4 Explicit corners: `set_facet_texcoords(std::span<const glm::vec2>)`
   replaces the coordinates of the facet added last.
-- M5 Kind: `set_texture_kind(Kit_texture_kind::metric | fitted)` marks the
-  facets added after it; `write()` stores it as a facet attribute beside
-  the slot, for check K4.
+- M5 Kind: `set_texture_kind(Kit_texture_kind::metric | planar | fitted)`
+  marks the facets added after it, and `map_planar()` and the upright box
+  faces mark theirs `planar`; `write()` stores it as a facet attribute
+  beside the slot, for check K4.
 - M6 `write()` writes corner texture coordinate 0 of every corner.
   `add_mesh()` takes a source mesh's corner texture coordinate 0 when it
   has one. `extract_kit_slot_mesh()` copies corner texture coordinate 0.
@@ -329,6 +330,7 @@ public:
     std::span<const uint32_t>              band_slots;     // when given: per band; an end takes its band's
     std::span<const uint32_t>              cell_slots;     // when given: per cell
     std::span<const uint32_t>              end_slots;      // when given: the first end's, the last end's
+    std::span<const uint32_t>              end_cell_slots; // when given: per cell of the fan ends, the first end's first
     std::span<const uint32_t>              hard_rings;     // rings whose loops are hard edges
     Kit_loft_shading                       shading{Kit_loft_shading::by_angle};
     std::span<const float>                 ring_w1;        // inside a branch scope: per ring
@@ -422,6 +424,7 @@ public:
     std::span<const uint32_t>       end_slots;
     std::span<const float>          point_scales;  // when given: each point's share of the ring's radius
     std::span<const uint32_t>       hard_rings;
+    std::span<const float>          ring_t;        // when given: each ring's metres along the profile (N2)
 };
 auto add_lathe(Kit_mesh_builder& builder, const Kit_frame& frame, const Kit_lathe& lathe) -> uint32_t;
 auto add_prism(Kit_mesh_builder& builder, const Kit_frame& frame, int segments, float radius, float y0, float y1, Kit_lathe_phase phase = Kit_lathe_phase::point) -> uint32_t;
@@ -510,6 +513,7 @@ public:
     Kit_loft_cell                      cell   {Kit_loft_cell::quad};
     Kit_loft_shading                   shading{Kit_loft_shading::by_angle};
     Kit_branch_w1                      w1     {Kit_branch_w1::from_scope};
+    std::span<const float>             station_s; // when given: each station's metres along (N2)
 };
 auto add_sweep(Kit_mesh_builder& builder, const Kit_sweep& sweep) -> uint32_t;
 ```
@@ -628,10 +632,10 @@ K1 - K5 and K7 read the generator's mesh; K6 reads the processed geometry.
 - K1 Every corner has a finite texture coordinate 0.
 - K2 No facet has zero area in texture space.
 - K3 Every facet is unmirrored (T3).
-- K4 Density: metres per tile along `u` and along `v` of every metric
-  facet. A planar facet is at T2 within 0.1 %; a surface facet within the
-  factor 1.5; any facet beyond the factor 4 fails as extreme stretch. A
-  fitted facet (M5) passes K2 and K3 only.
+- K4 Density: metres per tile along `u` and along `v` of every `planar`
+  and `metric` facet (M5). A `planar` facet is at T2 within 0.1 %; a
+  `metric` facet within the factor 1.5; any facet beyond the factor 4
+  fails as extreme stretch. A `fitted` facet passes K2 and K3 only.
 - K5 Continuity: across an edge between two facets of one slot that shades
   smooth, the coordinates agree, or differ by one translation along `u`
   that is equal at both ends (a ring seam). The report counts the seams.
@@ -811,7 +815,7 @@ Move pattern (from P3; a P4 - P15 brief cites it):
   per-cell or per-side rule is `cells` or `mirrored` with `mirror_run` the
   points of a side, per-ring w1 is `ring_w1`, hard ring loops are
   `hard_rings`, a ring set built from interleaved vertices is reordered
-  ring after ring. The seam is `get_kit_loft_seam_point(points, n)`; a
+  ring after ring. The seam is `get_kit_loft_texture_seam_point(points, n)`; a
   loft whose point count follows `detail` states `around_length` from its
   dimensions (N2). Rings of a circle or a plan are `add_lathe()`; a
   per-cell fan end slot fits no option and stays hand-built (H6).
@@ -836,7 +840,7 @@ Move pattern (from P3; a P4 - P15 brief cites it):
   `add_rope()` and `add_arch_arm()` stay as wrappers that make stations).
   Deviations: `Kit_extrusion` has a `flat_frame` for its caps and lofts
   the back as ring 0 (the outline last); `add_sweep()` takes its seam by
-  `get_kit_seam_point()` from the first station's frame (side as x, travel
+  `get_kit_texture_seam_point()` from the first station's frame (side as x, travel
   as y, up as z) and makes the end rings hard when it shades smooth; a
   `ruled` strip has t 0 on the second row and the ruling's length on the
   first (T3 with its winding).
@@ -849,7 +853,7 @@ Move pattern (from P3; a P4 - P15 brief cites it):
   are lofts; profiles and lathes are `add_lathe()` with point caps; posts
   and turned boxes are L2; prisms and both pyramids are L5; geometry
   unchanged. `mirrored` now takes the catalogue's `mirror_run` (a side's
-  points); `get_kit_loft_seam_point()` is new. The conch stays
+  points); `get_kit_loft_texture_seam_point()` is new. The conch stays
   hand-built: its end fan has per-cell slots (H6).
 - P10 (`sonnet`, done) `kit_shapes_build_13_16.cpp` on L2, L3, L5, L7: blade
   bands (`fitted`, u folded across the width), stem, bud, stone,
@@ -897,21 +901,10 @@ Move pattern (from P3; a P4 - P15 brief cites it):
   wedge, stairs side walls and entablature end caps stay hand-built (C).
 - R0 (Fable, done) No regression in the moves (winding, slots, hard
   edges, wind, geometry). The findings and where each goes:
-  - R0F (`opus`, the fix unit, before A2): `Kit_texture_kind::planar`
-    set by `map_planar()` and the upright box faces, and K4 reads its
-    0.1 % bound for that kind and the surface bound for `metric`;
-    `map_projected(first_facet, frame)` (one fixed u / v direction pair,
-    for C8); optional `station_s` on `Kit_sweep` and `ring_t` on
-    `Kit_lathe` (N2); a fan end whose point lies in its ring's plane maps
-    by T4 (N3); `add_loft()` sets the s period for `around` only;
-    `end_cell_slots` on `Kit_loft` (fan ends; for the conch in C7);
-    `get_kit_seam_point` / `get_kit_loft_seam_point` renamed
-    `get_kit_texture_seam_point` / `get_kit_loft_texture_seam_point`;
-    the file-local `make_kit_frame_along()` in `kit_shapes_extra_09_16.cpp`
-    deleted; the shared helpers declared in `kit_shapes.hpp`
-    (`add_kit_wire`, `add_kit_flat_prism`, `get_kit_cam_pear_reach`,
-    `draw_kit_signed`) defined in `kit_blocks.cpp`; `add_dentil` and
-    `add_outline_prism` one wrapper.
+  - R0F (`opus`, done): `planar` kind, `map_projected()`, `station_s` /
+    `ring_t`, flat fan ends, the `around`-only period, `end_cell_slots`,
+    the `_texture_seam_point` names, the shared helpers in
+    `kit_blocks.cpp`, `add_kit_outline_prism()`.
   - C1: roof ring bands map by `map_planar()` per side (apex triangles
     have zero texture area today).
   - C2 / C7: long members still upright (bridge pier shaft and plinth,

@@ -175,7 +175,7 @@ void add_spire_block(Kit_mesh_builder& builder, Kit_random& random, const glm::v
         .first_point = center,
         .last_point  = center + shift + glm::vec3{0.0f, 0.92f * size, 0.0f},
         .cell        = Kit_loft_cell::diagonal_a,
-        .seam_point  = get_kit_loft_seam_point(points, spire_block_sides)
+        .seam_point  = get_kit_loft_texture_seam_point(points, spire_block_sides)
     });
 }
 
@@ -386,7 +386,7 @@ void generate_rock_spire(const Kit_parameter_values& values, GEO::Mesh& mesh)
         .cell_slots    = cell_slots,
         .end_slots     = end_slots,
         .around_length = kit_two_pi * radius * widest_scale,
-        .seam_point    = get_kit_loft_seam_point(points, static_cast<int>(n))
+        .seam_point    = get_kit_loft_texture_seam_point(points, static_cast<int>(n))
     });
 
     // Fallen blocks half sunk in the foot.

@@ -535,7 +535,7 @@ void generate_dune(const Kit_parameter_values& values, GEO::Mesh& mesh)
         .last_end      = Kit_loft_end::paired,
         .cell          = Kit_loft_cell::diagonal_a,
         .around_length = (2.0f * (length - width)) + (pi * width), // the stadium's perimeter
-        .seam_point    = get_kit_loft_seam_point(points, 2 * half)
+        .seam_point    = get_kit_loft_texture_seam_point(points, 2 * half)
     });
     builder.write(mesh);
 }
@@ -605,7 +605,7 @@ void generate_ground_patch(const Kit_parameter_values& values, GEO::Mesh& mesh)
         .last_point    = glm::vec3{0.0f, thickness + dome, 0.0f},
         .cell          = Kit_loft_cell::diagonal_a,
         .around_length = 2.0f * std::numbers::pi_v<float> * radius,
-        .seam_point    = get_kit_loft_seam_point(points, segments)
+        .seam_point    = get_kit_loft_texture_seam_point(points, segments)
     });
     builder.write(mesh);
 }

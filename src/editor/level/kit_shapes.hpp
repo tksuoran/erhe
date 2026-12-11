@@ -87,24 +87,6 @@ inline constexpr std::array<const char*, 3> c_kit_gear_boundary_names{"mesh_2", 
 // lines that touch both.
 [[nodiscard]] auto get_kit_cam_pear_reach(float radius, float lift, float angle) -> float;
 
-// A point of a wire's path: its middle, and the two unit directions its four corners stand off along: `up`, and
-// `side` (the direction of travel crossed with `up`).
-class Kit_wire_point
-{
-public:
-    glm::vec3 center{0.0f};
-    glm::vec3 up    {0.0f, 1.0f, 0.0f};
-    glm::vec3 side  {0.0f, 0.0f, 1.0f};
-};
-
-// A wire along its points: a tube of four corners in triangles, between two end faces; its corners stand `half_up`
-// off along `up` and `half_side` off along `side`.
-void add_kit_wire(Kit_mesh_builder& builder, std::span<const Kit_wire_point> points, float half_up, float half_side);
-void add_kit_wire(Kit_mesh_builder& builder, std::span<const Kit_wire_point> points, float half);
-
-// A prism from the level outline at its top down to its copy moved by `depth` (downward); the outline may run either way around.
-void add_kit_flat_prism(Kit_mesh_builder& builder, std::vector<glm::vec3> outline, const glm::vec3& depth);
-
 void add_basic_shapes       (std::vector<Kit_shape_definition>& shapes);
 void add_architecture_shapes(std::vector<Kit_shape_definition>& shapes);
 void add_nature_shapes      (std::vector<Kit_shape_definition>& shapes);

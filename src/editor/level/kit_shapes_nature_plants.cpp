@@ -1023,7 +1023,7 @@ auto add_stem(
         .cell          = Kit_loft_cell::diagonal_a,
         .around_length = kit_two_pi * radius * widest, // T6 from the dimensions: sides follow the detail
         .ring_t        = ring_t,
-        .seam_point    = get_kit_loft_seam_point(points, sides)
+        .seam_point    = get_kit_loft_texture_seam_point(points, sides)
     }));
     return top;
 }

@@ -335,7 +335,7 @@ void generate_window_wall(const Kit_parameter_values& values, GEO::Mesh& mesh)
         .first_end   = Kit_loft_end::open,
         .last_end    = Kit_loft_end::open,
         .band_slots  = surround_slots,
-        .seam_point  = get_kit_loft_seam_point(surround, static_cast<int>(count))
+        .seam_point  = get_kit_loft_texture_seam_point(surround, static_cast<int>(count))
     });
     // The outermost ring's vertices, front and back.
     std::vector<uint32_t> outer_front(count);
@@ -399,7 +399,7 @@ void generate_window_wall(const Kit_parameter_values& values, GEO::Mesh& mesh)
         .point_count = static_cast<int>(count),
         .first_end   = Kit_loft_end::loop,
         .last_end    = Kit_loft_end::loop,
-        .seam_point  = get_kit_loft_seam_point(frame_points, static_cast<int>(count))
+        .seam_point  = get_kit_loft_texture_seam_point(frame_points, static_cast<int>(count))
     });
 
     const float bar = 0.7f * casing;
@@ -487,16 +487,6 @@ auto Pediment_form::get_half_width(const std::size_t k) const -> float
     return (get_rake_y(k, 0.0f) - bottom[k]) / slope;
 }
 
-// A convex outline, counter-clockwise seen from +Z, from z_front back to z_back: a standing tooth (L5).
-void add_dentil(Kit_mesh_builder& builder, const std::span<const glm::vec2> outline, const float z_front, const float z_back)
-{
-    std::array<glm::vec3, 4> front{};
-    for (std::size_t i = 0; i < front.size(); ++i) {
-        front[i] = glm::vec3{outline[i].x, outline[i].y, z_front};
-    }
-    add_extrusion(builder, Kit_extrusion{.outline = front, .depth = glm::vec3{0.0f, 0.0f, z_back - z_front}});
-}
-
 // Outline k of a face at a depth: the base's left and right ends and the apex.
 [[nodiscard]] auto add_pediment_outline(Kit_mesh_builder& builder, const Pediment_form& form, const std::size_t k, const float z) -> std::array<uint32_t, 3>
 {
@@ -565,10 +555,10 @@ void generate_pediment(const Kit_parameter_values& values, GEO::Mesh& mesh)
             const std::array<glm::vec2, 4> mirrored{{
                 {-right[1].x, right[1].y}, {-right[0].x, right[0].y}, {-right[3].x, right[3].y}, {-right[2].x, right[2].y}
             }};
-            add_dentil(builder, right,     z_front,  z_back);
-            add_dentil(builder, mirrored,  z_front,  z_back);
-            add_dentil(builder, right,    -z_back,  -z_front);
-            add_dentil(builder, mirrored, -z_back,  -z_front);
+            add_kit_outline_prism(builder, right,     z_front,  z_back);
+            add_kit_outline_prism(builder, mirrored,  z_front,  z_back);
+            add_kit_outline_prism(builder, right,    -z_back,  -z_front);
+            add_kit_outline_prism(builder, mirrored, -z_back,  -z_front);
         }
     }
     builder.write(mesh);
@@ -644,7 +634,7 @@ void generate_stepped_platform(const Kit_parameter_values& values, GEO::Mesh& me
         .points      = points,
         .point_count = 4,
         .end_slots   = end_slots,
-        .seam_point  = get_kit_loft_seam_point(points, 4)
+        .seam_point  = get_kit_loft_texture_seam_point(points, 4)
     });
     builder.write(mesh);
 }
@@ -947,7 +937,7 @@ void add_stem(
         .cell          = Kit_loft_cell::diagonal_a,
         .hard_rings    = base_ring,
         .around_length = kit_two_pi * radius * widest,
-        .seam_point    = get_kit_loft_seam_point(points, sides)
+        .seam_point    = get_kit_loft_texture_seam_point(points, sides)
     });
 }
 
@@ -1099,7 +1089,7 @@ void generate_succulent(const Kit_parameter_values& values, GEO::Mesh& mesh)
         .last_point    = crown + glm::vec3{0.0f, bud_height, 0.0f},
         .cell          = Kit_loft_cell::diagonal_a,
         .around_length = kit_two_pi * bud_radius,
-        .seam_point    = get_kit_loft_seam_point(bud, bud_sides)
+        .seam_point    = get_kit_loft_texture_seam_point(bud, bud_sides)
     });
     builder.write(mesh);
 }
@@ -1611,7 +1601,7 @@ void add_stone(Kit_mesh_builder& builder, Kit_random& random, const Stone_form& 
         .last_point  = crowned ? points.back() : glm::vec3{0.0f},
         .cells       = cells,
         .hard_rings  = std::span<const uint32_t>{hard_rings}.first(crowned ? 1u : 2u),
-        .seam_point  = get_kit_loft_seam_point(ring_points, static_cast<int>(ring_size))
+        .seam_point  = get_kit_loft_texture_seam_point(ring_points, static_cast<int>(ring_size))
     });
 }
 

@@ -178,7 +178,7 @@ void add_extruded_section(Kit_mesh_builder& builder, const std::vector<Roof_stat
         .point_count = static_cast<int>(2 * count),
         .cap_pieces  = cap_pieces,
         .map         = Kit_loft_map::along,
-        .seam_point  = get_kit_loft_seam_point(points, static_cast<int>(2 * count))
+        .seam_point  = get_kit_loft_texture_seam_point(points, static_cast<int>(2 * count))
     });
 }
 

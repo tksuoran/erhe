@@ -221,12 +221,6 @@ public:
     glm::vec3 out     {1.0f, 0.0f, 0.0f}; // the direction the pipe ends in
 };
 
-// The frame of a ring whose tube runs along `direction` (unit, level): a side of the ring faces down.
-[[nodiscard]] auto make_kit_frame_along(const glm::vec3& origin, const glm::vec3& direction) -> Kit_frame
-{
-    return Kit_frame{.origin = origin, .x = -y_axis, .y = direction, .z = glm::cross(-y_axis, direction)};
-}
-
 // The rings of an open end at `place`, whose y runs into the pipe: the bore's floor, the mouth, and a flange.
 void add_pipe_end(std::vector<Tube_ring>& rings, const Pipe_form& form, const Kit_frame& place, const bool at_start)
 {

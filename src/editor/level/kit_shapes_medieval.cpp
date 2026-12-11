@@ -45,7 +45,7 @@ void add_station_loft(Kit_mesh_builder& builder, const std::vector<std::vector<g
         .points      = points,
         .point_count = point_count,
         .map         = Kit_loft_map::along,
-        .seam_point  = get_kit_loft_seam_point(points, point_count)
+        .seam_point  = get_kit_loft_texture_seam_point(points, point_count)
     });
 }
 
@@ -999,7 +999,7 @@ void add_tower_base(Kit_mesh_builder& builder, const Tower_form& form)
         .cap_pieces  = cap_pieces,
         .cells       = cells,
         .map         = Kit_loft_map::along,
-        .seam_point  = get_kit_loft_seam_point(points, static_cast<int>(point_count))
+        .seam_point  = get_kit_loft_texture_seam_point(points, static_cast<int>(point_count))
     });
 }
 
@@ -1023,7 +1023,7 @@ void add_tower_string_course(Kit_mesh_builder& builder, const Tower_form& form)
         .first_end   = Kit_loft_end::loop,
         .last_end    = Kit_loft_end::loop,
         .map         = Kit_loft_map::along,
-        .seam_point  = get_kit_loft_seam_point(points, static_cast<int>(profile.size()))
+        .seam_point  = get_kit_loft_texture_seam_point(points, static_cast<int>(profile.size()))
     });
 }
 

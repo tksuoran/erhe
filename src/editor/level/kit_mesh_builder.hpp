@@ -53,13 +53,15 @@ constexpr float c_kit_metres_per_tile = 1.0f;
 constexpr const char* c_kit_texture_kind_attribute = "kit_texture_kind";
 
 // What the parametric coordinates of a facet measure: metric ones are metres of surface distance, written as tiles of
-// c_kit_metres_per_tile; fitted ones span one image across a part (a leaf, a blade) and are written as they are.
+// c_kit_metres_per_tile; planar ones are metric and a projection in the facet's plane (no stretch, K4); fitted ones span
+// one image across a part (a leaf, a blade) and are written as they are.
 enum class Kit_texture_kind : unsigned int {
     metric = 0,
-    fitted
+    fitted,
+    planar
 };
 
-// The frame of Kit_mesh_builder::map_planar(), in piece coordinates; the axes need not be unit length.
+// The frame of Kit_mesh_builder::map_planar() and map_projected(), in piece coordinates; the axes need not be unit length.
 class Kit_texture_frame
 {
 public:
@@ -231,8 +233,13 @@ public:
     // Replaces the corner coordinates of the facet added last, one per corner: a vertex with two values (a hard edge).
     void set_facet_params   (std::span<const glm::vec2> params);
     // Maps the facets from first_facet to the last added in their own planes from the frame (T4 of
-    // doc/plans/level_kit_texcoords.md), replacing their corner coordinates; never applied unless called.
+    // doc/plans/level_kit_texcoords.md), replacing their corner coordinates and marking them Kit_texture_kind::planar;
+    // never applied unless called.
     void map_planar         (uint32_t first_facet, const Kit_texture_frame& frame);
+    // Maps the facets from first_facet to the last added by one projection: u along the frame's x axis, v against its up
+    // axis made perpendicular to x, from its origin; continuous across the facets, unmirrored on those facing
+    // cross(x_axis, up_axis). Replaces their corner coordinates and marks them Kit_texture_kind::metric (a slope stretches).
+    void map_projected      (uint32_t first_facet, const Kit_texture_frame& frame);
     // Maps the facets from first_facet to the last added fitted (T8): u 0 to 1 across the frame's width, v 0 at the tip
     // to 1 at the attachment, each face unmirrored seen from its own side; an edge-on facet (a rim wall) by T4 about the
     // upper normal in the frame's units. Replaces their corner coordinates and marks them Kit_texture_kind::fitted.

@@ -74,7 +74,7 @@ void add_cut_prism(
         .points     = points,
         .point_count = segments,
         .map        = Kit_loft_map::around,
-        .seam_point = get_kit_seam_point(place, outline),
+        .seam_point = get_kit_texture_seam_point(place, outline),
         .flat_frame = Kit_texture_frame{.origin = place.origin, .x_axis = place.x, .up_axis = place.y}
     });
 }

@@ -87,7 +87,7 @@ void add_limb(
         .cell_slots    = cell_slots,
         .end_slots     = end_slots,
         .around_length = around_length,
-        .seam_point    = get_kit_loft_seam_point(ring_points, point_count)
+        .seam_point    = get_kit_loft_texture_seam_point(ring_points, point_count)
     });
 }
 
@@ -1063,7 +1063,7 @@ void add_starfish(Kit_mesh_builder& builder, const float size, const int arms, K
             foot[i] = at + offset - ((1.2f * knob) * y_axis);
             plan[i] = glm::vec2{offset.x, offset.z};
         }
-        std::rotate(foot.begin(), foot.begin() + get_kit_seam_point(Kit_frame{}, plan), foot.end());
+        std::rotate(foot.begin(), foot.begin() + get_kit_texture_seam_point(Kit_frame{}, plan), foot.end());
         add_extrusion(builder, Kit_extrusion{.outline = foot, .apex = at + ((1.5f * knob) * y_axis)});
     };
     for (const glm::vec3& at : knobs) {
@@ -1500,7 +1500,7 @@ void add_lantern_panel(Kit_mesh_builder& builder, const glm::vec3& center, const
         .point_count = static_cast<int>(count),
         .first_end   = Kit_loft_end::loop,
         .last_end    = Kit_loft_end::loop,
-        .seam_point  = get_kit_loft_seam_point(rings, static_cast<int>(count)),
+        .seam_point  = get_kit_loft_texture_seam_point(rings, static_cast<int>(count)),
         .flat_frame  = Kit_texture_frame{.origin = center, .x_axis = right, .up_axis = y_axis}
     });
 }
@@ -1608,7 +1608,7 @@ void generate_stone_lantern(const Kit_parameter_values& values, GEO::Mesh& mesh)
             .last_point  = glm::vec3{0.0f, eaves + edge + rise, 0.0f},
             .cell        = Kit_loft_cell::mirrored,
             .mirror_run  = form.run,
-            .seam_point  = get_kit_loft_seam_point(points, count)
+            .seam_point  = get_kit_loft_texture_seam_point(points, count)
         });
         // A ridge down the slope to every corner: a three-sided beam over the corner's points from the eaves up, a loft
         // (L3) mapped along it, its seam on its underside. A band: a quad under it, the two upper sides in triangles.

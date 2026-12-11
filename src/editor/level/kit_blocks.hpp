@@ -75,6 +75,7 @@ public:
     std::span<const uint32_t>              band_slots{};    // when given: per band; an end takes its band's
     std::span<const uint32_t>              cell_slots{};    // when given: per cell
     std::span<const uint32_t>              end_slots{};     // when given: the first end's, the last end's
+    std::span<const uint32_t>              end_cell_slots{}; // when given: per cell of the fan ends, the first end's first
     std::span<const uint32_t>              hard_rings{};    // rings whose loops are hard edges
     Kit_loft_shading                       shading{Kit_loft_shading::by_angle};
     std::span<const float>                 ring_w1{};       // inside a branch scope: per ring
@@ -83,15 +84,15 @@ public:
     std::span<const float>                 point_s{};       // when given: each point's share of the way around
     std::span<const float>                 ring_t{};        // when given: each ring's metres along from the first (a loop: one more, the closing ring)
     uint32_t                               seam_point{0};   // the point around with s = 0
-    Kit_texture_frame                      flat_frame{};    // of polygon and paired ends and flat bands (N3)
+    Kit_texture_frame                      flat_frame{};    // of polygon, paired and flat fan ends and flat bands (N3)
 };
 
 // Returns the first vertex: ring r, point i is first + r * point_count + i; a fan end's point is added after the rings.
 auto add_loft(Kit_mesh_builder& builder, const Kit_loft& loft) -> uint32_t;
 
-// The seam point of a loft's rings by get_kit_seam_point(): the first ring's point nearest the back where the axis
-// from the first ring's centre to the last's stands within 45 degrees of up, nearest down otherwise (Q4).
-[[nodiscard]] auto get_kit_loft_seam_point(std::span<const glm::vec3> points, int point_count) -> uint32_t;
+// The seam point of a loft's rings by get_kit_texture_seam_point(): the first ring's point nearest the back where the
+// axis from the first ring's centre to the last's stands within 45 degrees of up, nearest down otherwise (Q4).
+[[nodiscard]] auto get_kit_loft_texture_seam_point(std::span<const glm::vec3> points, int point_count) -> uint32_t;
 
 // L4.
 class Kit_lathe_ring
@@ -129,13 +130,14 @@ public:
     std::span<const uint32_t>       end_slots{};
     std::span<const float>          point_scales{};  // when given: each point's share of the ring's radius
     std::span<const uint32_t>       hard_rings{};
+    std::span<const float>          ring_t{};      // when given: each ring's metres along the profile (a loop: one more)
 };
 
 // Point i of n of the unit ring as (x, z); mirror images about z = 0 are equal to the bit.
 [[nodiscard]] auto get_kit_lathe_point(int i, int n, Kit_lathe_phase phase) -> glm::vec2;
 
 // The outline point (x, z of the frame) nearest the piece's back on a standing ring, nearest down on a lying one (Q4).
-[[nodiscard]] auto get_kit_seam_point(const Kit_frame& frame, std::span<const glm::vec2> outline) -> uint32_t;
+[[nodiscard]] auto get_kit_texture_seam_point(const Kit_frame& frame, std::span<const glm::vec2> outline) -> uint32_t;
 auto add_lathe(Kit_mesh_builder& builder, const Kit_frame& frame, const Kit_lathe& lathe) -> uint32_t;
 // A lathe of two rings of one radius with polygon caps.
 auto add_prism(Kit_mesh_builder& builder, const Kit_frame& frame, int segments, float radius, float y0, float y1, Kit_lathe_phase phase = Kit_lathe_phase::point) -> uint32_t;
@@ -186,11 +188,33 @@ public:
     Kit_loft_cell                      cell   {Kit_loft_cell::quad};
     Kit_loft_shading                   shading{Kit_loft_shading::by_angle};
     Kit_branch_w1                      w1     {Kit_branch_w1::from_scope};
+    std::span<const float>             station_s{}; // when given: each station's metres along (a closed path: one more)
 };
 
-// The section along the stations, mapped along (T5): s the arc length through the centres, t around the first
+// The section along the stations, mapped along (T5): s the arc length through the centres or station_s, t around the first
 // station's section; an open path's end rings are hard edges when it shades smooth. Returns the first vertex.
 auto add_sweep(Kit_mesh_builder& builder, const Kit_sweep& sweep) -> uint32_t;
+
+// A point of a wire's path: its middle, and the two unit directions its four corners stand off along: `up`, and
+// `side` (the direction of travel crossed with `up`).
+class Kit_wire_point
+{
+public:
+    glm::vec3 center{0.0f};
+    glm::vec3 up    {0.0f, 1.0f, 0.0f};
+    glm::vec3 side  {0.0f, 0.0f, 1.0f};
+};
+
+// A wire along its points: a sweep of four corners in triangles, between two end faces; its corners stand `half_up`
+// off along `up` and `half_side` off along `side`.
+void add_kit_wire(Kit_mesh_builder& builder, std::span<const Kit_wire_point> points, float half_up, float half_side);
+void add_kit_wire(Kit_mesh_builder& builder, std::span<const Kit_wire_point> points, float half);
+
+// L5 fronts. A prism from the level outline at its top down to its copy moved by `depth` (downward); the outline may
+// run either way around.
+void add_kit_flat_prism(Kit_mesh_builder& builder, std::vector<glm::vec3> outline, const glm::vec3& depth);
+// A convex outline (x, y), counter-clockwise seen from +Z, from z_front back to z_back: a standing tooth or member.
+void add_kit_outline_prism(Kit_mesh_builder& builder, std::span<const glm::vec2> outline, float z_front, float z_back);
 
 // L8.
 enum class Kit_shell_rim : unsigned int {

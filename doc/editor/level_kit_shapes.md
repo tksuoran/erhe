@@ -116,18 +116,23 @@ the ceiling at its range maxima.
   corners of the facet added last, for a vertex that takes two values (a
   hard edge, a cap). `map_planar(first_facet, frame)` maps the facets from
   `first_facet` on in their own planes from a `Kit_texture_frame` (T4 of
-  `doc/plans/level_kit_texcoords.md`); it runs only where a generator calls
-  it. `map_fitted(first_facet, frame)` maps them `fitted` from a
+  `doc/plans/level_kit_texcoords.md`) and marks them `planar`; it runs only
+  where a generator calls it. `map_projected(first_facet, frame)` maps them
+  by one projection: u along the frame's x axis, v against its up axis
+  (made perpendicular to x), so the map runs on across every facet,
+  unmirrored on those facing `cross(x_axis, up_axis)`, a sloping facet
+  stretched (`metric`; a land top, a cliff face). `map_fitted(first_facet, frame)` maps them `fitted` from a
   `Kit_leaf_frame` (a leaf's tip, attachment and half width across): u 0 to
   1 across, v 0 at the tip to 1 at the attachment, the upper face (the side
   of `cross(attachment - tip, across)`) and the underside each unmirrored
   from its own side, an edge-on facet (a rim wall) by T4 about the upper
-  normal in the frame's units. `set_texture_kind()` marks the facets added after it `metric` or
+  normal in the frame's units. `set_texture_kind()` marks the facets added after it `metric`,
+  `planar` (a projection in the facet's own plane, without stretch) or
   `fitted` (a part spanning one image, a leaf), stored in the facet attribute
   `c_kit_texture_kind_attribute`. `Kit_texture_scope` saves the period and
   the kind and restores them when it ends; scopes nest. `write()` writes
   corner texture coordinate 0 of every corner that has coordinates, a metric
-  one divided by `c_kit_metres_per_tile` (1 m), a fitted one as it is; a
+  or planar one divided by `c_kit_metres_per_tile` (1 m), a fitted one as it is; a
   facet without coordinates writes none. `add_mesh()` takes a source mesh's
   corner texture coordinate 0 as the parameters of a facet whose corners all
   have it, and `extract_kit_slot_mesh()` copies texture coordinate 0.
@@ -139,7 +144,7 @@ the ceiling at its range maxima.
   and `_along()` (a lying lathe, its frame's x straight down) build the
   usual ones. `Kit_mesh_builder::add_box(frame, lo, hi, map)` is the box
   `[lo, hi]` of a frame; its `Kit_box_map` maps the faces `upright` (T4
-  from the box's frame), `along` an axis (the four long faces s along it,
+  from the box's frame, `planar`), `along` an axis (the four long faces s along it,
   the ends upright), `longest` (along the longest side where it is
   `longest_ratio` times the next, else upright) or `fitted` (one image per
   face), with an optional texture frame of its own (boxes of one row
@@ -149,17 +154,20 @@ the ceiling at its range maxima.
   for a grid) with bands of quads or triangle pairs (`Kit_loft_cell`, per
   cell when listed) and closes them with polygon ends (or convex pieces),
   fans to a point, paired quads, nothing, or a loop back to the first ring;
-  slots per band, cell or end. It maps `around` (s around from the seam
-  point, the length around a whole number of tiles from two tiles up, t
-  from the last ring), `along` (s along the rings, t around at its true
+  slots per band, cell or end, and per cell of the fan ends
+  (`end_cell_slots`). It maps `around` (s around from the seam
+  point, the length around a whole number of tiles from two tiles up and
+  the s period set to it, t from the last ring, or `ring_t`), `along` (s along the rings, t around at its true
   length) or `fitted` (the given shares, a cell whose shares fall going
   around read as 1 - share, so the folded back of a blade is unmirrored
-  from its own side); polygon and paired ends and bands
-  whose two rings lie in one plane map by T4 from its `flat_frame`, fans
+  from its own side); polygon and paired ends, bands
+  whose two rings lie in one plane and fans whose point lies in their
+  ring's plane map by T4 from its `flat_frame`, other fans
   continue the surface map to their point. `add_lathe()` makes the rings of
   a profile around a frame's y (a circle of a phase, or a plan outline,
   scaled per point) and lofts them with the length around from its widest
-  ring and t from the profile, so tile counts do not change with
+  ring and t from the profile (or `ring_t`, metres per ring, where the
+  rings follow `detail`), so tile counts do not change with
   `segments`; its seam is the ring point nearest the piece's back (-Z), or
   nearest down on a lathe that lies. `add_prism()` is a lathe of two rings,
   `make_kit_ring_profile()` the profile of a ring of rectangular section
@@ -172,9 +180,14 @@ the ceiling at its range maxima.
   its `flat_frame`. `add_sweep()` carries a section of (side, up) factors
   along stations that each hold a centre and scaled side and up vectors,
   open between two polygon ends or closed; it maps along (s the arc length
-  through the centres, t around the first station's section), takes its
+  through the centres, or `station_s`, metres per station, where the
+  stations follow `detail`; t around the first station's section), takes its
   seam point by the lathe's rule from the first station's frame, and makes
-  the end rings hard edges when it shades smooth.
+  the end rings hard edges when it shades smooth. `add_kit_wire()` is a
+  sweep of a four-corner section along `Kit_wire_point`s;
+  `add_kit_flat_prism()` an extrusion of a level outline down by a depth,
+  either way around; `add_kit_outline_prism()` an extrusion of an (x, y)
+  outline from one z to another (a dentil, a railing member).
   `Kit_mesh_builder::add_strip()` joins two rows of added vertices of equal
   count with quads, a triangle where a row repeats a vertex (a fan), open
   or closed; its facets take the parameters of their vertices, or `ruled`
