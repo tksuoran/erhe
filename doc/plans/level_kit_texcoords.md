@@ -797,8 +797,10 @@ Move pattern (from P3; a P4 - P15 brief cites it):
   `Kit_blocks.*`; counts and pins unchanged unless the catalogue names a
   change.
 
-- P4 (`sonnet`) L1, L2, L4 and `add_tube()`, `add_cut_prism()` (L3) in
-  `kit_shapes_extra_09_16.cpp`, `kit_shapes_extra_17_24.cpp`.
+- P4 (`sonnet`, done) L1, L2, L4 in `kit_shapes_extra_09_16.cpp`,
+  `kit_shapes_extra_17_24.cpp`; `add_tube()` and `add_cut_prism()` are lofts
+  (`around`); geometry unchanged. The cut prism picks its seam point as L4
+  does (a file-local function).
 - P5 (`sonnet`) L1, L2, L4 in `kit_shapes_extra_25_32.cpp`,
   `kit_shapes_extra_33_36.cpp`.
 - P6 (`sonnet`) L1, L2, L4 in `kit_shapes_machine_01_08.cpp`,

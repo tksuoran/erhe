@@ -129,6 +129,8 @@ public:
 // Point i of n of the unit ring as (x, z); mirror images about z = 0 are equal to the bit.
 [[nodiscard]] auto get_kit_lathe_point(int i, int n, Kit_lathe_phase phase) -> glm::vec2;
 
+// The outline point (x, z of the frame) nearest the piece's back on a standing ring, nearest down on a lying one (Q4).
+[[nodiscard]] auto get_kit_seam_point(const Kit_frame& frame, std::span<const glm::vec2> outline) -> uint32_t;
 auto add_lathe(Kit_mesh_builder& builder, const Kit_frame& frame, const Kit_lathe& lathe) -> uint32_t;
 // A lathe of two rings of one radius with polygon caps.
 auto add_prism(Kit_mesh_builder& builder, const Kit_frame& frame, int segments, float radius, float y0, float y1, Kit_lathe_phase phase = Kit_lathe_phase::point) -> uint32_t;

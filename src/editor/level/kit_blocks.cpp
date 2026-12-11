@@ -395,6 +395,24 @@ auto get_kit_lathe_point(const int i, const int n, const Kit_lathe_phase phase) 
     return (phase == Kit_lathe_phase::point) ? get_kit_circle_point(i, n) : get_kit_circle_point((2 * i) + 1, 2 * n);
 }
 
+auto get_kit_seam_point(const Kit_frame& frame, const std::span<const glm::vec2> outline) -> uint32_t
+{
+    const bool      standing = std::abs(glm::dot(glm::normalize(frame.y), c_y_axis)) >= std::cos(0.25f * std::numbers::pi_v<float>);
+    const glm::vec3 target   = standing ? -c_z_axis : -c_y_axis;
+    uint32_t seam = 0;
+    float    best = -2.0f;
+    for (uint32_t i = 0, end = static_cast<uint32_t>(outline.size()); i < end; ++i) {
+        const glm::vec3 direction = (outline[i].x * frame.x) + (outline[i].y * frame.z);
+        const float     length    = glm::length(direction);
+        const float     facing    = (length > 0.0f) ? glm::dot(direction / length, target) : -2.0f;
+        if (facing > (best + 1.0e-5f)) {
+            best = facing;
+            seam = i;
+        }
+    }
+    return seam;
+}
+
 auto add_lathe(Kit_mesh_builder& builder, const Kit_frame& frame, const Kit_lathe& lathe) -> uint32_t
 {
     const bool     has_plan   = !lathe.plan.empty();
@@ -451,20 +469,7 @@ auto add_lathe(Kit_mesh_builder& builder, const Kit_frame& frame, const Kit_lath
         ring_t[r] = ring_t[r - 1] + get_profile_distance(lathe.rings[r - 1], lathe.rings[r % ring_count]);
     }
 
-    // The seam at the ring point nearest the piece's back on a standing lathe, nearest down on a lying one (Q4).
-    const bool      standing = std::abs(glm::dot(glm::normalize(frame.y), c_y_axis)) >= std::cos(0.25f * std::numbers::pi_v<float>);
-    const glm::vec3 target   = standing ? -c_z_axis : -c_y_axis;
-    uint32_t seam = 0;
-    float    best = -2.0f;
-    for (uint32_t i = 0; i < n; ++i) {
-        const glm::vec3 direction = (outline[i].x * frame.x) + (outline[i].y * frame.z);
-        const float     length    = glm::length(direction);
-        const float     facing    = (length > 0.0f) ? glm::dot(direction / length, target) : -2.0f;
-        if (facing > (best + 1.0e-5f)) {
-            best = facing;
-            seam = i;
-        }
-    }
+    const uint32_t seam = get_kit_seam_point(frame, outline);
 
     const auto get_end = [loop](const Kit_lathe_cap cap) -> Kit_loft_end {
         if (loop) {
