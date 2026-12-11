@@ -118,7 +118,12 @@ the ceiling at its range maxima.
   hard edge, a cap). `map_planar(first_facet, frame)` maps the facets from
   `first_facet` on in their own planes from a `Kit_texture_frame` (T4 of
   `doc/plans/level_kit_texcoords.md`) and marks them `planar`; it runs only
-  where a generator calls it. `map_projected(first_facet, frame)` maps them
+  where a generator calls it; facets coplanar to float noise share one
+  map. `map_unrolled(first_facet, frame)` maps them as `map_planar()` does
+  and moves each along v to continue the facet before it across their shared
+  edge along u (the two of one u direction): a strip bent about level lines
+  (a curved roof's side) reads unrolled, t the slope length over the bends,
+  and a flat strip reads as `map_planar()` maps it. `map_projected(first_facet, frame)` maps them
   by one projection: u along the frame's x axis, v against its up axis
   (made perpendicular to x), so the map runs on across every facet, a
   sloping facet stretched (`metric`; a land top, a cliff face). Every facet
@@ -163,7 +168,10 @@ the ceiling at its range maxima.
   slots per band, cell or end, and per cell of the fan ends
   (`end_cell_slots`). It maps `around` (s around from the seam
   point, the length around a whole number of tiles from two tiles up and
-  the s period set to it, t from the last ring, or `ring_t`), `along` (s along the rings, t around at its true
+  the s period set to it, t from the last ring, or `ring_t`; the rings
+  joined by bands that are no flat face are one surface, which takes its
+  widest ring's share of the length around, so a bore keeps its own
+  density apart from its rim), `along` (s along the rings, t around at its true
   length) or `fitted` (the given shares, a cell whose shares fall going
   around read as 1 - share, so the folded back of a blade is unmirrored
   from its own side); polygon and paired ends, bands
@@ -198,7 +206,23 @@ the ceiling at its range maxima.
   count with quads, a triangle where a row repeats a vertex (a fan), open
   or closed; its facets take the parameters of their vertices, or `ruled`
   ones (s the arc length along the first row from index 0, t the length of
-  each ruling, 0 on the second row). `add_leaf_shell()` is a thin closed
+  each ruling, 0 on the second row), or `none` (the caller maps them, a flat
+  face on the vertices of a surface; `add_band()` takes it too).
+  `add_kit_sweep()` (`kit_leaf.hpp`) sweeps by `erhe::geometry`
+  `make_sweep()` and maps the sweep as wood (T6, T8): u around the profile
+  from the point nearest the back (`get_kit_texture_seam_point()` on the
+  first station's frame) at the widest taper key's scale of the length
+  around, a whole number of tiles from two tiles up (Q2); the length around
+  is `around_length`, the profile's length at scale 1 from the caller's
+  dimensions (T9: a polygon's own length follows its side count), or the
+  measured profile at 0; v the spine's arc length from its end; a collapsed
+  tip's corners take the middle u of their base edges and v 0 (T7); the
+  caps map by T4. `add_leaf()` makes a leaf's rings by `make_sweep()` and
+  lofts them `fitted` with a fan to the tip: u each profile point's share
+  across the width before the roll, v 1 less the ring's arc length share
+  along the spine, the tip on at the last band's rate; its base cap's
+  facets are walls of `map_fitted()`, about the upper face's normal at the
+  attachment in the leaf's width and arc length. `add_leaf_shell()` is a thin closed
   leaf: a fan from a hub over a rim (counter-clockwise about the upper
   face's normal), its copy moved by an offset underneath, a wall of planar
   quads between the two rims and, on an open rim, a quad end wall at each
@@ -231,13 +255,29 @@ the ceiling at its range maxima.
     carry parameters takes them, so it would read two unrelated maps. A
     `ruled` strip writes its corners only, so a face on its vertices has no
     coordinates until it states them (K1).
-  - A strip whose rows collapse to one vertex (a ring roof's hip ends,
-    ridge and apex) maps per face by `map_planar()`: a `ruled` cell with a
-    collapsed row has no texture area.
+  - A ring roof's sides (the slab's underside, fascia and top, the body's
+    wall and slope) are faces side by side between rings of corners, a
+    triangle where a ring's side collapses (hip ends, ridge, apex), mapped
+    by `map_unrolled()` from the piece's frame: s along the eave, t the
+    slope length over the rings, so a curved roof's map continues across
+    its ring lines (a `ruled` cell with a collapsed row has no texture
+    area).
+  - The arch's four faces are strips whose vertices carry (s, t): s the
+    arc length along the face's measured row over the whole arch, its outer
+    row on the front and the back (the widest edge, so the inner row
+    tapers, U8); t across the face from the stones' envelope, so a stone
+    recessed or cut back at a joint keeps its place across. The strips of
+    one face continue each other across stones and grooves.
   - A flat end of a lathe or loft (a polygon, a flat fan; T4) that meets
     its band within the crease angle names that ring in `hard_rings` (the
     column's round lathes): the two maps do not continue each other, so
-    the join is a designed hard edge.
+    the join is a designed hard edge. A hard edge's vertices are shaded by
+    the builder, which averages their facets whatever the angle (Q9), so a
+    `by_angle` loft also names the edges sharper than its `crease_degrees`
+    that reach a hard ring through such edges
+    (`Kit_mesh_builder::add_hard_edges_by_angle()`): a hex prism or a rock
+    keeps its arrises sharp at the named end. The generator passes the
+    shape's crease angle (`get_kit_crease_degrees()`).
   - A seam of a fraction of a tile belongs to a ring shorter than two
     tiles around (Q2): the column's lathes and the torii's posts and
     sleeves.

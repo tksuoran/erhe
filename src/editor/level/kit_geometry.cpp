@@ -82,6 +82,11 @@ void set_kit_tangents(erhe::geometry::Geometry& geometry, const Kit_tangents tan
     static_cast<void>(erhe::geometry::compute_mesh_tangents(geometry.get_mesh(), {.texcoord_usage_index = 0, .method = method}));
 }
 
+auto get_kit_crease_degrees(const Kit_parameter_values& values) -> float
+{
+    return (get_kit_shading(values) == Kit_normal_style::smooth) ? c_kit_smooth_crease_angle_degrees : values.get_shape()->hard_edge_angle_degrees;
+}
+
 namespace {
 
 void process_kit_geometry(const Kit_parameter_values& values, erhe::geometry::Geometry& geometry, const Kit_tangents tangents)
@@ -95,10 +100,8 @@ void process_kit_geometry(const Kit_parameter_values& values, erhe::geometry::Ge
                 erhe::geometry::Geometry::process_flag_generate_facet_texture_coordinates
         }
     );
-    if (style == Kit_normal_style::smooth) {
-        set_crease_corner_normals(geometry, c_kit_smooth_crease_angle_degrees);
-    } else if (style == Kit_normal_style::smooth_with_hard_edges) {
-        set_crease_corner_normals(geometry, values.get_shape()->hard_edge_angle_degrees);
+    if (style != Kit_normal_style::faceted) {
+        set_crease_corner_normals(geometry, get_kit_crease_degrees(values));
     } else {
         // A faceted piece shades with its facet normals (polygon normals): the generator's corner normals do not apply.
         geometry.get_attributes().corner_normal.clear();

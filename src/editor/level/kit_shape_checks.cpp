@@ -613,6 +613,72 @@ public:
 
 } // anonymous namespace
 
+namespace {
+
+// The ends of an edge that two facets use, as corners of each facet, and the coordinates there.
+class Edge_texcoords
+{
+public:
+    std::array<GEO::index_t, 2> corners_first {};
+    std::array<GEO::index_t, 2> corners_second{};
+    glm::vec2                   a0{0.0f}; // the first facet's, at the edge's two ends
+    glm::vec2                   a1{0.0f};
+    glm::vec2                   b0{0.0f}; // the second facet's, at the same ends
+    glm::vec2                   b1{0.0f};
+};
+
+auto get_edge_texcoords(const GEO::Mesh& mesh, const Facet_texcoords& texcoords, const Edge_use& first, const Edge_use& second) -> Edge_texcoords
+{
+    Edge_texcoords     edge;
+    const GEO::index_t count_first  = mesh.facets.nb_vertices(first.facet);
+    const GEO::index_t count_second = mesh.facets.nb_vertices(second.facet);
+    edge.corners_first = {first.local_corner, (first.local_corner + 1) % count_first};
+    for (std::size_t end = 0; end < 2; ++end) {
+        const GEO::index_t vertex = mesh.facets.vertex(first.facet, edge.corners_first[end]);
+        edge.corners_second[end] = ((mesh.facets.vertex(second.facet, second.local_corner) == vertex) ? second.local_corner : ((second.local_corner + 1) % count_second));
+    }
+    edge.a0 = texcoords.get(first.facet,  edge.corners_first [0]);
+    edge.a1 = texcoords.get(first.facet,  edge.corners_first [1]);
+    edge.b0 = texcoords.get(second.facet, edge.corners_second[0]);
+    edge.b1 = texcoords.get(second.facet, edge.corners_second[1]);
+    return edge;
+}
+
+enum class Edge_map : unsigned int {
+    continuous = 0, // the coordinates agree at both ends
+    seam,           // one translation at both ends, along u or along v
+    broken
+};
+
+// A seam's translation in tiles goes to out_tiles.
+auto get_edge_map(const Edge_texcoords& edge, float& out_tiles) -> Edge_map
+{
+    if (near_value(edge.a0, edge.b0, c_kit_texcoord_continuity) && near_value(edge.a1, edge.b1, c_kit_texcoord_continuity)) {
+        return Edge_map::continuous;
+    }
+    const glm::vec2 shift0 = edge.b0 - edge.a0;
+    const glm::vec2 shift1 = edge.b1 - edge.a1;
+    // Along u around a T6 surface, along v around an `along` member (T5).
+    const bool along_u = std::abs(shift0.y) <= (c_kit_texcoord_continuity * std::max(1.0f, std::abs(edge.a0.y)));
+    const bool along_v = std::abs(shift0.x) <= (c_kit_texcoord_continuity * std::max(1.0f, std::abs(edge.a0.x)));
+    if (near_value(shift0, shift1, c_kit_texcoord_continuity) && (along_u || along_v)) {
+        out_tiles = along_u ? shift0.x : shift0.y;
+        return Edge_map::seam;
+    }
+    return Edge_map::broken;
+}
+
+auto find_root(std::vector<uint32_t>& parents, uint32_t f) -> uint32_t
+{
+    while (parents[f] != f) {
+        parents[f] = parents[parents[f]];
+        f          = parents[f];
+    }
+    return f;
+}
+
+} // anonymous namespace
+
 auto Kit_texcoord_report::failure_count() const -> unsigned int
 {
     return missing + zero_area + mirrored + density + discontinuous + tangents + detail_bounds;
@@ -635,8 +701,19 @@ auto check_kit_texcoords(const GEO::Mesh& mesh, const Kit_normal_style normal_st
     read_kit_facet_slots        (mesh, slots);
     read_kit_facet_texture_kinds(mesh, kinds);
 
-    std::vector<bool>      facet_has_texcoords(mesh.facets.nb(), true);
-    std::vector<glm::vec3> facet_normals(mesh.facets.nb(), glm::vec3{0.0f});
+    const auto add_density_problem = [&report](const GEO::index_t f, const Facet_density& density) {
+        add_texcoord_problem(
+            report,
+            fmt::format(
+                "K4 facet {} has {} x {} metres per tile at its widest, {} x {} at its narrowest, shear {}",
+                f, density.widest.x, density.widest.y, density.narrowest.x, density.narrowest.y, density.shear
+            )
+        );
+    };
+
+    std::vector<bool>                         facet_has_texcoords(mesh.facets.nb(), true);
+    std::vector<glm::vec3>                    facet_normals(mesh.facets.nb(), glm::vec3{0.0f});
+    std::vector<std::optional<Facet_density>> metric_densities(mesh.facets.nb()); // judged by component below
     for (GEO::index_t f = 0, end = mesh.facets.nb(); f < end; ++f) {
         const GEO::index_t count = mesh.facets.nb_vertices(f);
         for (GEO::index_t c = 0; c < count; ++c) {
@@ -676,92 +753,159 @@ auto check_kit_texcoords(const GEO::Mesh& mesh, const Kit_normal_style normal_st
         if (!get_facet_density(positions, mesh, texcoords, f, density)) {
             continue;
         }
-        // U8: judged at the widest edge; a planar facet is the same at every corner.
+        if (kind != Kit_texture_kind::planar) {
+            metric_densities[f] = density;
+            continue;
+        }
+        // A planar facet is the same at every corner.
         const glm::vec2 widest    = density.widest    / c_kit_metres_per_tile;
         const glm::vec2 narrowest = density.narrowest / c_kit_metres_per_tile;
-        const float     high      = std::max(widest.x, widest.y);
-        const float     low       = std::min(widest.x, widest.y);
-        const bool      extreme   = (high > c_kit_texcoord_extreme_factor) || (low < (1.0f / c_kit_texcoord_extreme_factor));
-        bool            outside   = extreme;
-        if (kind == Kit_texture_kind::planar) {
-            for (const glm::vec2& ratio : {widest, narrowest}) {
-                outside = outside || (std::abs(ratio.x - 1.0f) > c_kit_texcoord_planar_density) || (std::abs(ratio.y - 1.0f) > c_kit_texcoord_planar_density);
-            }
-            outside = outside || (density.shear > c_kit_texcoord_planar_shear);
-        } else {
-            // U8: the around direction is the one with the smaller metres per tile; denser than the tile there, with
-            // the other direction in bounds and no extreme stretch, is a ring narrower than the widest ring (taper).
-            const bool dense_around = (low < (1.0f / c_kit_texcoord_metric_factor)) && (high <= c_kit_texcoord_metric_factor) && (high >= (1.0f / c_kit_texcoord_metric_factor)) && !extreme;
-            const bool stretched    = (high > c_kit_texcoord_metric_factor) || ((low < (1.0f / c_kit_texcoord_metric_factor)) && !dense_around);
-            outside = outside || stretched;
-            if (
-                dense_around ||
-                (widest.x > (c_kit_texcoord_taper_factor * narrowest.x)) ||
-                (widest.y > (c_kit_texcoord_taper_factor * narrowest.y))
-            ) {
-                ++report.taper;
-            }
+        const bool      extreme   = (std::max(widest.x, widest.y) > c_kit_texcoord_extreme_factor) || (std::min(widest.x, widest.y) < (1.0f / c_kit_texcoord_extreme_factor));
+        bool            outside   = extreme || (density.shear > c_kit_texcoord_planar_shear);
+        for (const glm::vec2& ratio : {widest, narrowest}) {
+            outside = outside || (std::abs(ratio.x - 1.0f) > c_kit_texcoord_planar_density) || (std::abs(ratio.y - 1.0f) > c_kit_texcoord_planar_density);
         }
         if (extreme) {
             ++report.extreme_stretch;
         }
         if (outside) {
             ++report.density;
-            add_texcoord_problem(
-                report,
-                fmt::format(
-                    "K4 facet {} has {} x {} metres per tile at its widest, {} x {} at its narrowest, shear {}",
-                    f, density.widest.x, density.widest.y, density.narrowest.x, density.narrowest.y, density.shear
-                )
-            );
+            add_density_problem(f, density);
         }
     }
 
-    // K5: edges used by exactly two facets of one slot that shade smooth: the generator's corner normals agree at both
-    // ends, or the facet normals are within the crease angle and no corner normals disagree.
-    const float cos_limit = std::cos(glm::radians(crease_degrees));
-    // A fan apex (T7, a pole): every incident facet is a triangle (at least three), the corners share one coordinate
-    // (the along direction) and differ in the other (around).
-    std::vector<bool>      apex_candidate(mesh.vertices.nb(), true);
-    std::vector<uint32_t>  apex_count    (mesh.vertices.nb(), 0);
-    std::vector<glm::vec2> apex_min      (mesh.vertices.nb(), glm::vec2{0.0f});
-    std::vector<glm::vec2> apex_max      (mesh.vertices.nb(), glm::vec2{0.0f});
-    for (GEO::index_t f = 0, end = mesh.facets.nb(); f < end; ++f) {
-        const GEO::index_t count = mesh.facets.nb_vertices(f);
-        for (GEO::index_t c = 0; c < count; ++c) {
-            const GEO::index_t v = mesh.facets.vertex(f, c);
-            if (count != 3) {
-                apex_candidate[v] = false;
-                continue;
-            }
-            if (!facet_has_texcoords[f]) {
-                continue;
-            }
-            const glm::vec2 uv = texcoords.get(f, c);
-            apex_min[v] = (apex_count[v] == 0) ? uv : glm::min(apex_min[v], uv);
-            apex_max[v] = (apex_count[v] == 0) ? uv : glm::max(apex_max[v], uv);
-            ++apex_count[v];
-        }
-    }
-    const auto is_apex = [&](const GEO::index_t v) -> bool {
-        if (!apex_candidate[v] || (apex_count[v] < 3)) {
-            return false;
-        }
-        const glm::vec2 span  = apex_max[v] - apex_min[v];
-        const float     scale = std::max({1.0f, std::abs(apex_min[v].x), std::abs(apex_min[v].y), std::abs(apex_max[v].x), std::abs(apex_max[v].y)});
-        const bool      same_u = span.x <= (c_kit_texcoord_continuity * scale);
-        const bool      same_v = span.y <= (c_kit_texcoord_continuity * scale);
-        return same_u != same_v;
-    };
     std::unordered_map<uint64_t, std::vector<Edge_use>> edges;
+    std::vector<std::vector<Edge_use>>                   vertex_corners(mesh.vertices.nb());
     for (GEO::index_t f = 0, end = mesh.facets.nb(); f < end; ++f) {
         const GEO::index_t count = mesh.facets.nb_vertices(f);
         for (GEO::index_t c = 0; c < count; ++c) {
             const uint64_t a = mesh.facets.vertex(f, c);
             const uint64_t b = mesh.facets.vertex(f, (c + 1) % count);
             edges[(std::min(a, b) << 32) | std::max(a, b)].push_back(Edge_use{f, c});
+            vertex_corners[mesh.facets.vertex(f, c)].push_back(Edge_use{f, c});
         }
     }
+
+    // K4 of the metric facets: a facet denser than the tile in one direction is taper (U8) only where its component,
+    // the metric facets joined by continuous or seam edges, has a facet within the factor of the tile in that direction.
+    std::vector<uint32_t> parents(mesh.facets.nb());
+    std::iota(parents.begin(), parents.end(), 0u);
+    for (const auto& [key, uses] : edges) {
+        if ((uses.size() != 2) || !metric_densities[uses[0].facet].has_value() || !metric_densities[uses[1].facet].has_value()) {
+            continue;
+        }
+        float tiles = 0.0f;
+        if (get_edge_map(get_edge_texcoords(mesh, texcoords, uses[0], uses[1]), tiles) != Edge_map::broken) {
+            parents[find_root(parents, uses[0].facet)] = find_root(parents, uses[1].facet);
+        }
+    }
+    std::vector<glm::vec2> component_widest(mesh.facets.nb(), glm::vec2{0.0f}); // per root, tiles
+    for (GEO::index_t f = 0, end = mesh.facets.nb(); f < end; ++f) {
+        if (metric_densities[f].has_value()) {
+            glm::vec2& widest = component_widest[find_root(parents, f)];
+            widest = glm::max(widest, metric_densities[f]->widest / c_kit_metres_per_tile);
+        }
+    }
+    for (GEO::index_t f = 0, end = mesh.facets.nb(); f < end; ++f) {
+        if (!metric_densities[f].has_value()) {
+            continue;
+        }
+        // U8: judged at the widest edge.
+        const Facet_density& density   = metric_densities[f].value();
+        const glm::vec2      widest    = density.widest    / c_kit_metres_per_tile;
+        const glm::vec2      narrowest = density.narrowest / c_kit_metres_per_tile;
+        const glm::vec2      reach     = component_widest[find_root(parents, f)];
+        const float          high      = std::max(widest.x, widest.y);
+        const float          low       = std::min(widest.x, widest.y);
+        const bool           extreme   = (high > c_kit_texcoord_extreme_factor) || (low < (1.0f / c_kit_texcoord_extreme_factor));
+        const bool           dense_u   = widest.x < (1.0f / c_kit_texcoord_metric_factor);
+        const bool           dense_v   = widest.y < (1.0f / c_kit_texcoord_metric_factor);
+        const bool           reach_u   = reach.x >= (1.0f / c_kit_texcoord_metric_factor);
+        const bool           reach_v   = reach.y >= (1.0f / c_kit_texcoord_metric_factor);
+        // Denser in both directions fails, as does denser in one where no facet of the component reaches the tile.
+        const bool           too_dense = (dense_u && dense_v) || (dense_u && !reach_u) || (dense_v && !reach_v);
+        const bool           outside   = extreme || (high > c_kit_texcoord_metric_factor) || too_dense;
+        if (
+            ((dense_u || dense_v) && !too_dense) ||
+            (widest.x > (c_kit_texcoord_taper_factor * narrowest.x)) ||
+            (widest.y > (c_kit_texcoord_taper_factor * narrowest.y))
+        ) {
+            ++report.taper;
+        }
+        if (extreme) {
+            ++report.extreme_stretch;
+        }
+        if (outside) {
+            ++report.density;
+            add_density_problem(f, density);
+        }
+    }
+
+    // K5: edges used by exactly two facets of one slot that shade smooth: the generator's corner normals agree at both
+    // ends, or the facet normals are within the crease angle and no corner normals disagree.
+    const float cos_limit = std::cos(glm::radians(crease_degrees));
+    // A fan apex (T7, a pole): triangle corners sharing the along coordinate, each strictly within its base edge's
+    // around range, the base edges chaining into one ring or run.
+    const auto is_apex = [&](const GEO::index_t v) -> bool {
+        const std::vector<Edge_use>& corners = vertex_corners[v];
+        if (corners.size() < 3) {
+            return false;
+        }
+        glm::vec2 lo{std::numeric_limits<float>::max()};
+        glm::vec2 hi{std::numeric_limits<float>::lowest()};
+        for (const Edge_use& corner : corners) {
+            if ((mesh.facets.nb_vertices(corner.facet) != 3) || !facet_has_texcoords[corner.facet]) {
+                return false;
+            }
+            lo = glm::min(lo, texcoords.get(corner.facet, corner.local_corner));
+            hi = glm::max(hi, texcoords.get(corner.facet, corner.local_corner));
+        }
+        const glm::vec2 span   = hi - lo;
+        const float     scale  = std::max({1.0f, std::abs(lo.x), std::abs(lo.y), std::abs(hi.x), std::abs(hi.y)});
+        const bool      same_u = span.x <= (c_kit_texcoord_continuity * scale);
+        const bool      same_v = span.y <= (c_kit_texcoord_continuity * scale);
+        if (same_u == same_v) {
+            return false;
+        }
+        const int axis = same_v ? 0 : 1; // the coordinate around
+        std::vector<std::array<GEO::index_t, 2>> links; // each base edge from the corner after the apex to the one before
+        for (const Edge_use& corner : corners) {
+            const GEO::index_t next  = (corner.local_corner + 1) % 3;
+            const GEO::index_t prev  = (corner.local_corner + 2) % 3;
+            const float        apex  = texcoords.get(corner.facet, corner.local_corner)[axis];
+            const float        base0 = texcoords.get(corner.facet, next)[axis];
+            const float        base1 = texcoords.get(corner.facet, prev)[axis];
+            const float        tol   = c_kit_texcoord_continuity * std::max({1.0f, std::abs(base0), std::abs(base1)});
+            if (!((apex > (std::min(base0, base1) + tol)) && (apex < (std::max(base0, base1) - tol)))) {
+                return false;
+            }
+            links.push_back({mesh.facets.vertex(corner.facet, next), mesh.facets.vertex(corner.facet, prev)});
+        }
+        // One chain: no vertex starts or ends two links, and the walk from the start (any link on a ring) takes them all.
+        std::unordered_map<GEO::index_t, GEO::index_t> following;
+        std::set<GEO::index_t>                         link_ends;
+        for (const std::array<GEO::index_t, 2>& link : links) {
+            if (!following.emplace(link[0], link[1]).second || !link_ends.insert(link[1]).second) {
+                return false;
+            }
+        }
+        GEO::index_t start = links.front()[0];
+        for (const std::array<GEO::index_t, 2>& link : links) {
+            if (link_ends.count(link[0]) == 0) {
+                start = link[0];
+            }
+        }
+        std::size_t  visited = 0;
+        GEO::index_t at      = start;
+        for (std::unordered_map<GEO::index_t, GEO::index_t>::const_iterator i = following.find(at); (i != following.end()) && (visited < links.size()); i = following.find(at)) {
+            at = i->second;
+            ++visited;
+            if (at == start) {
+                break;
+            }
+        }
+        return visited == links.size();
+    };
     for (const auto& [key, uses] : edges) {
         if (uses.size() != 2) {
             continue;
@@ -774,20 +918,12 @@ auto check_kit_texcoords(const GEO::Mesh& mesh, const Kit_normal_style normal_st
         if (!facet_has_texcoords[first.facet] || !facet_has_texcoords[second.facet]) {
             continue;
         }
-        // Both ends of the edge, as corners of each facet.
-        const GEO::index_t count_first  = mesh.facets.nb_vertices(first.facet);
-        const GEO::index_t count_second = mesh.facets.nb_vertices(second.facet);
-        const std::array<GEO::index_t, 2> corners_first {first.local_corner,  (first.local_corner  + 1) % count_first };
-        std::array<GEO::index_t, 2>       corners_second{};
-        for (std::size_t end = 0; end < 2; ++end) {
-            const GEO::index_t vertex = mesh.facets.vertex(first.facet, corners_first[end]);
-            corners_second[end] = ((mesh.facets.vertex(second.facet, second.local_corner) == vertex) ? second.local_corner : ((second.local_corner + 1) % count_second));
-        }
+        const Edge_texcoords edge = get_edge_texcoords(mesh, texcoords, first, second);
         bool hard        = false;
         bool all_present = true;
         for (std::size_t end = 0; end < 2; ++end) {
-            const std::optional<glm::vec3> n0 = corner_normals.get(mesh, first.facet,  corners_first [end]);
-            const std::optional<glm::vec3> n1 = corner_normals.get(mesh, second.facet, corners_second[end]);
+            const std::optional<glm::vec3> n0 = corner_normals.get(mesh, first.facet,  edge.corners_first [end]);
+            const std::optional<glm::vec3> n1 = corner_normals.get(mesh, second.facet, edge.corners_second[end]);
             if (!n0.has_value() || !n1.has_value()) {
                 all_present = false;
             } else if (glm::dot(*n0, *n1) < c_kit_texcoord_normal_agree) {
@@ -800,20 +936,14 @@ auto check_kit_texcoords(const GEO::Mesh& mesh, const Kit_normal_style normal_st
         if (!all_present && (glm::dot(facet_normals[first.facet], facet_normals[second.facet]) < cos_limit)) {
             continue;
         }
-        const glm::vec2 a0 = texcoords.get(first.facet,  corners_first [0]);
-        const glm::vec2 a1 = texcoords.get(first.facet,  corners_first [1]);
-        const glm::vec2 b0 = texcoords.get(second.facet, corners_second[0]);
-        const glm::vec2 b1 = texcoords.get(second.facet, corners_second[1]);
-        if (near_value(a0, b0, c_kit_texcoord_continuity) && near_value(a1, b1, c_kit_texcoord_continuity)) {
+        float          tiles = 0.0f;
+        const Edge_map map   = get_edge_map(edge, tiles);
+        if (map == Edge_map::continuous) {
             continue;
         }
-        const glm::vec2 shift0 = b0 - a0;
-        const glm::vec2 shift1 = b1 - a1;
-        // A ring seam: one translation at both ends, along u (around a T6 surface) or along v (around an `along` member, T5).
-        const bool along_u = std::abs(shift0.y) <= (c_kit_texcoord_continuity * std::max(1.0f, std::abs(a0.y)));
-        const bool along_v = std::abs(shift0.x) <= (c_kit_texcoord_continuity * std::max(1.0f, std::abs(a0.x)));
-        if (near_value(shift0, shift1, c_kit_texcoord_continuity) && (along_u || along_v)) {
-            const float tiles = along_u ? shift0.x : shift0.y;
+        // A ring seam joins two non-planar facets: a planar facet's map continues across a smooth bend or not at all.
+        const bool planar = (kinds[first.facet] == Kit_texture_kind::planar) || (kinds[second.facet] == Kit_texture_kind::planar);
+        if ((map == Edge_map::seam) && !planar) {
             if (std::abs(tiles - std::round(tiles)) <= (c_kit_texcoord_continuity * std::max(1.0f, std::abs(tiles)))) {
                 ++report.whole_seams;
             } else {
@@ -822,16 +952,19 @@ auto check_kit_texcoords(const GEO::Mesh& mesh, const Kit_normal_style normal_st
             continue;
         }
         // A pole edge: one end is an apex and the coordinates at the other (ring side) end agree across the edge.
-        if (is_apex(mesh.facets.vertex(first.facet, corners_first[0])) && near_value(a1, b1, c_kit_texcoord_continuity)) {
+        if (is_apex(mesh.facets.vertex(first.facet, edge.corners_first[0])) && near_value(edge.a1, edge.b1, c_kit_texcoord_continuity)) {
             ++report.pole;
             continue;
         }
-        if (is_apex(mesh.facets.vertex(first.facet, corners_first[1])) && near_value(a0, b0, c_kit_texcoord_continuity)) {
+        if (is_apex(mesh.facets.vertex(first.facet, edge.corners_first[1])) && near_value(edge.a0, edge.b0, c_kit_texcoord_continuity)) {
             ++report.pole;
             continue;
         }
         ++report.discontinuous;
-        add_texcoord_problem(report, fmt::format("K5 facets {} and {} are discontinuous across a smooth edge", first.facet, second.facet));
+        add_texcoord_problem(
+            report,
+            fmt::format("K5 facets {} and {} are discontinuous across a smooth edge{}", first.facet, second.facet, ((map == Edge_map::seam) ? " (a seam beside a planar facet)" : ""))
+        );
     }
     return report;
 }
@@ -968,7 +1101,7 @@ auto check_kit_shape_texcoords(const Kit_parameter_values& values) -> Kit_texcoo
     GEO::Mesh mesh{3, true};
     shape->generator(values, mesh);
     const Kit_normal_style style  = get_kit_shading(values);
-    const float            crease = (style == Kit_normal_style::smooth) ? c_kit_smooth_crease_angle_degrees : shape->hard_edge_angle_degrees;
+    const float            crease = get_kit_crease_degrees(values);
     report = check_kit_texcoords(mesh, style, crease);
     // K6 on the geometries the brush draws: the parts of a shape of several slots, else the whole geometry.
     if (shape->material_slots.size() > 1) {

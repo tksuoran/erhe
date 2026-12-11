@@ -3,6 +3,7 @@
 #include "level/kit_mesh_builder.hpp"
 
 #include "erhe_math/curve_path.hpp"
+#include "erhe_verify/verify.hpp"
 
 #include <fmt/format.h>
 #include <glm/glm.hpp>
@@ -11,6 +12,8 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <initializer_list>
+#include <span>
 #include <vector>
 
 namespace editor {
@@ -319,14 +322,22 @@ public:
 
 enum class Stairs_side : unsigned int { left = 0, right };
 
-// Adds a facet wound counter-clockwise seen from the right side's outside; the left side takes the reverse.
-void add_side_facet(Kit_mesh_builder& builder, const Stairs_side side, const std::initializer_list<uint32_t> corners)
+// Adds a facet wound counter-clockwise seen from the right side's outside; the left side takes the reverse. Its corners
+// take the coordinates of their vertices in vertex_params.
+void add_side_facet(Kit_mesh_builder& builder, const Stairs_side side, const std::initializer_list<uint32_t> corners, const std::span<const glm::vec2> vertex_params)
 {
-    std::vector<uint32_t> ordered{corners};
-    if (side == Stairs_side::left) {
-        std::reverse(ordered.begin(), ordered.end());
+    std::array<uint32_t, 4>  ordered{};
+    std::array<glm::vec2, 4> params{};
+    const std::size_t        count = corners.size();
+    std::size_t              c     = 0;
+    for (const uint32_t corner : corners) {
+        const std::size_t at = (side == Stairs_side::left) ? (count - 1 - c) : c;
+        ordered[at] = corner;
+        params [at] = vertex_params[corner];
+        ++c;
     }
-    builder.add_polygon(ordered);
+    builder.add_polygon(std::span<const uint32_t>{ordered}.first(count));
+    builder.set_facet_params(std::span<const glm::vec2>{params}.first(count));
 }
 
 // e1 x e2 seen from above: positive where the corner turns as an upward facet's does.
@@ -545,10 +556,47 @@ auto make_stairs(
     }
     constexpr std::size_t left  = 0;
     constexpr std::size_t right = 1;
-    // T4 from the stairs' frame (the piece's); the facets from mapped_until on are not mapped yet.
+    // The sides unrolled, each facet in its own plane (planar): u along the side's plan length, its sign that of T4 on the
+    // first cell, v down from y = 0 (T4 on an upright face).
+    static thread_local std::vector<glm::vec2> side_params;
+    side_params.assign(builder.get_positions().size(), glm::vec2{0.0f});
+    ERHE_VERIFY(sections.size() >= 2);
+    const glm::dvec2 travel = (0.5 * (sections[1].left + sections[1].right)) - (0.5 * (sections[0].left + sections[0].right));
+    for (std::size_t s = 0; s < 2; ++s) {
+        const auto get_plan = [s](const Cross_section& section) -> glm::dvec2 {
+            return (s == 0) ? section.left : section.right;
+        };
+        const glm::dvec2 outward = (s == 0) ? (sections[0].left - sections[0].right) : (sections[0].right - sections[0].left);
+        // T4's u direction in plan, cross(up, outward), is (outward.z, -outward.x).
+        const double sign   = (((outward.y * travel.x) - (outward.x * travel.y)) >= 0.0) ? 1.0 : -1.0;
+        double       length = 0.0;
+        for (std::size_t i = 0; i < sections.size(); ++i) {
+            if (i > 0) {
+                length += glm::length(get_plan(sections[i]) - get_plan(sections[i - 1]));
+            }
+            const Cross_section& section = sections[i];
+            for (const uint32_t vertex : {section.bottom_vertex[s], section.before_vertex[s], section.after_vertex[s]}) {
+                side_params[vertex] = glm::vec2{static_cast<float>(sign * length), -builder.get_positions()[vertex].y};
+            }
+        }
+    }
     const Kit_texture_frame texture_frame{};
-    const Kit_texture_frame bottom_frame{.origin = glm::vec3{0.0f}, .x_axis = glm::vec3{1.0f, 0.0f, 0.0f}, .up_axis = glm::vec3{0.0f, 0.0f, 1.0f}};
     uint32_t                mapped_until = 0;
+    // The bottom unrolled (metric): s the arc length of the path through the sections' middles, each run times its slope
+    // length per run, t across from the middle, the left side positive (T3).
+    static thread_local std::vector<float> bottom_s;
+    bottom_s.assign(sections.size(), 0.0f);
+    for (std::size_t i = 1; i < sections.size(); ++i) {
+        const Cross_section& a    = sections[i - 1];
+        const Cross_section& b    = sections[i];
+        const double         run  = glm::length((0.5 * (b.left + b.right)) - (0.5 * (a.left + a.right)));
+        const double         rise = b.bottom - a.bottom;
+        bottom_s[i] = bottom_s[i - 1] + static_cast<float>(std::sqrt((run * run) + (rise * rise)));
+    }
+    const auto get_bottom_param = [](const std::size_t i, const std::size_t side) -> glm::vec2 {
+        const float half = static_cast<float>(0.5 * glm::length(sections[i].left - sections[i].right));
+        return glm::vec2{bottom_s[i], (side == 0) ? half : -half};
+    };
     // The start cap up to the lower level there, facing back along the curve.
     {
         const Cross_section& section = sections.front();
@@ -574,17 +622,22 @@ auto make_stairs(
         const bool  upper_a = (a.tread_before != a.tread_after) && (fit.get_tread_level(a.tread_before) < level);
         const bool  upper_b = (b.tread_before != b.tread_after) && (fit.get_tread_level(b.tread_after) < level);
         builder.add_quad(a.after_vertex[left], a.after_vertex[right], b.before_vertex[right], b.before_vertex[left]);
+        builder.map_planar(mapped_until, texture_frame);
+        const glm::vec2 bottom_al = get_bottom_param(i, left);
+        const glm::vec2 bottom_ar = get_bottom_param(i, right);
+        const glm::vec2 bottom_bl = get_bottom_param(i + 1, left);
+        const glm::vec2 bottom_br = get_bottom_param(i + 1, right);
         if (a.bottom == b.bottom) {
             builder.add_quad(a.bottom_vertex[left], b.bottom_vertex[left], b.bottom_vertex[right], a.bottom_vertex[right]);
+            builder.set_facet_params(std::array<glm::vec2, 4>{bottom_al, bottom_bl, bottom_br, bottom_ar});
         } else {
-            // A bent bottom's two triangles shade smooth: they share one projection from below, which T4 gives a flat
-            // bottom too, so they continue the planar ones around them.
-            builder.map_planar(mapped_until, texture_frame);
+            // A bent bottom's two triangles shade smooth.
             builder.add_triangle(a.bottom_vertex[left], b.bottom_vertex[left], b.bottom_vertex[right]);
+            builder.set_facet_params(std::array<glm::vec2, 3>{bottom_al, bottom_bl, bottom_br});
             builder.add_triangle(a.bottom_vertex[left], b.bottom_vertex[right], a.bottom_vertex[right]);
-            builder.map_projected(builder.get_facet_count() - 2, bottom_frame);
-            mapped_until = builder.get_facet_count();
+            builder.set_facet_params(std::array<glm::vec2, 3>{bottom_al, bottom_br, bottom_ar});
         }
+        const Kit_texture_scope side_scope{builder, 0.0f, Kit_texture_kind::planar};
         for (std::size_t s = 0; s < 2; ++s) {
             const Stairs_side side = (s == left) ? Stairs_side::left : Stairs_side::right;
             const uint32_t bottom_a = a.bottom_vertex[s];
@@ -594,18 +647,19 @@ auto make_stairs(
             const uint32_t foot_a   = a.before_vertex[s]; // the lower level at a riser this cell is above
             const uint32_t foot_b   = b.after_vertex[s];
             if (upper_a && upper_b) {
-                add_side_facet(builder, side, {bottom_a, bottom_b, foot_b, foot_a});
-                add_side_facet(builder, side, {foot_a, foot_b, top_b, top_a});
+                add_side_facet(builder, side, {bottom_a, bottom_b, foot_b, foot_a}, side_params);
+                add_side_facet(builder, side, {foot_a, foot_b, top_b, top_a}, side_params);
             } else if (upper_a) {
-                add_side_facet(builder, side, {bottom_a, bottom_b, top_b, foot_a});
-                add_side_facet(builder, side, {foot_a, top_b, top_a});
+                add_side_facet(builder, side, {bottom_a, bottom_b, top_b, foot_a}, side_params);
+                add_side_facet(builder, side, {foot_a, top_b, top_a}, side_params);
             } else if (upper_b) {
-                add_side_facet(builder, side, {bottom_a, bottom_b, foot_b, top_a});
-                add_side_facet(builder, side, {foot_b, top_b, top_a});
+                add_side_facet(builder, side, {bottom_a, bottom_b, foot_b, top_a}, side_params);
+                add_side_facet(builder, side, {foot_b, top_b, top_a}, side_params);
             } else {
-                add_side_facet(builder, side, {bottom_a, bottom_b, top_b, top_a});
+                add_side_facet(builder, side, {bottom_a, bottom_b, top_b, top_a}, side_params);
             }
         }
+        mapped_until = builder.get_facet_count();
     }
     // The end cap up to the lower level there, facing along the curve.
     {

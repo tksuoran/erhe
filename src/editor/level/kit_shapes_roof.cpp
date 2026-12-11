@@ -306,15 +306,27 @@ void add_ring_corners(Kit_mesh_builder& builder, const Roof_ring& ring, const fl
     return glm::vec3{x, y, z};
 }
 
-// The faces between consecutive rings of corner indices: a quad per side, a triangle where a ring's side collapses. Closed
-// strips (L7), each face mapped by T4 from the piece's frame: a side's faces continue each other up the slope.
-void add_ring_bands(Kit_mesh_builder& builder, const std::vector<std::array<uint32_t, 4>>& rings)
+// The faces between consecutive rings of corner indices side by side, a triangle where a side collapses; each side
+// maps unrolled (s along the eave, t the slope length over the rings).
+void add_ring_bands(Kit_mesh_builder& builder, const std::span<const std::array<uint32_t, 4>> rings)
 {
     const uint32_t first_facet = builder.get_facet_count();
-    for (std::size_t r = 0; r + 1 < rings.size(); ++r) {
-        builder.add_strip(rings[r], rings[r + 1], Kit_strip_path::closed);
+    std::vector<uint32_t> corners;
+    for (std::size_t j = 0; j < 4; ++j) {
+        const std::size_t k = (j + 1) % 4;
+        for (std::size_t r = 0; (r + 1) < rings.size(); ++r) {
+            corners.clear();
+            for (const uint32_t vertex : {rings[r][j], rings[r][k], rings[r + 1][k], rings[r + 1][j]}) {
+                if (corners.empty() || ((corners.back() != vertex) && (corners.front() != vertex))) {
+                    corners.push_back(vertex);
+                }
+            }
+            if (corners.size() >= 3) {
+                builder.add_polygon(corners);
+            }
+        }
     }
-    builder.map_planar(first_facet, Kit_texture_frame{});
+    builder.map_unrolled(first_facet, Kit_texture_frame{});
 }
 
 void generate_ring_roof(const Roof_frame& frame, Kit_mesh_builder& builder)
@@ -336,7 +348,12 @@ void generate_ring_roof(const Roof_frame& frame, Kit_mesh_builder& builder)
         add_ring_corners(builder, rings[static_cast<std::size_t>(i)], frame.underside(rings[static_cast<std::size_t>(i)].s) + t, corners);
         slab.push_back(corners);
     }
-    add_ring_bands(builder, slab);
+    // The underside, the fascia and the top each unroll from their own first ring.
+    const std::span<const std::array<uint32_t, 4>> slab_rings{slab};
+    const std::size_t                              ring_count = static_cast<std::size_t>(n) + 1;
+    add_ring_bands(builder, slab_rings.first(ring_count));
+    add_ring_bands(builder, slab_rings.subspan(ring_count - 1, 2));
+    add_ring_bands(builder, slab_rings.subspan(ring_count));
 
     // The body: a ring at the wall lines on y = 0, then the stations inside them with the top in the slab's middle.
     const float body_x = (0.5f * frame.width) - roof_body_inset;
@@ -363,7 +380,10 @@ void generate_ring_roof(const Roof_frame& frame, Kit_mesh_builder& builder)
             body.push_back(corners);
         }
     }
-    add_ring_bands(builder, body);
+    // The wall, then the slope inside the slab.
+    const std::span<const std::array<uint32_t, 4>> body_rings{body};
+    add_ring_bands(builder, body_rings.first(2));
+    add_ring_bands(builder, body_rings.subspan(1));
 
     // Tile courses on each face, short of the hip lines; caps along the hips and the ridge.
     builder.set_slot(roof_tile_slot);

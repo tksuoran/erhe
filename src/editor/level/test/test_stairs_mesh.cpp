@@ -297,6 +297,52 @@ TEST(Stairs_mesh, an_s_curve_with_height_is_a_closed_solid)
     EXPECT_NEAR(report.fit.total_rise, 2.4f, 1.0e-6f);
 }
 
+// A flight steeper than 45 degrees: its sloping bottom maps unrolled at one metre per tile along the slope and across
+// (a projection from below would stretch it by 1 / cos(slope)).
+TEST(Stairs_mesh, a_steep_bottom_maps_unrolled)
+{
+    Curve_path path;
+    path.points.push_back(corner(glm::vec3{0.0f, 0.0f, 0.0f}));
+    path.points.push_back(corner(glm::vec3{2.0f, 2.5f, 0.0f}));
+    const Stairs_values values{.max_rise = 0.25f, .min_tread = 0.2f};
+    expect_valid(path, values, "steep");
+    Stairs_report   report;
+    Kit_mesh_report mesh_report;
+    GEO::Mesh       mesh{3, true};
+    ASSERT_EQ(build(path, values, report, mesh_report, mesh), "");
+    GEO::AttributesManager& attributes = mesh.facet_corners.attributes();
+    ASSERT_TRUE(attributes.is_defined(erhe::geometry::Attribute_descriptors::s_texcoord_0.present_name));
+    erhe::geometry::Attribute_present<GEO::vec2f> texcoord{attributes, erhe::geometry::Attribute_descriptors::s_texcoord_0};
+    const auto position = [&mesh](const GEO::index_t facet, const GEO::index_t corner) -> glm::dvec3 {
+        const GEO::vec3f p = erhe::geometry::get_pointf(mesh.vertices, mesh.facets.vertex(facet, corner));
+        return glm::dvec3{p.x, p.y, p.z};
+    };
+    const auto uv = [&mesh, &texcoord](const GEO::index_t facet, const GEO::index_t corner) -> glm::dvec2 {
+        const GEO::vec2f t = texcoord.get(mesh.facets.corner(facet, corner));
+        return glm::dvec2{t.x, t.y};
+    };
+    std::size_t sloping = 0;
+    for (GEO::index_t f = 0; f < mesh.facets.nb(); ++f) {
+        const glm::dvec3 e1 = position(f, 1) - position(f, 0);
+        const glm::dvec3 e2 = position(f, 2) - position(f, 0);
+        const glm::dvec3 n  = glm::normalize(glm::cross(e1, e2));
+        if ((n.y > -0.1) || (n.y < -0.99)) {
+            continue; // not a sloping bottom facet
+        }
+        ++sloping;
+        // dP/du and dP/dv: one metre per tile each.
+        const glm::dvec2 d1  = uv(f, 1) - uv(f, 0);
+        const glm::dvec2 d2  = uv(f, 2) - uv(f, 0);
+        const double     det = (d1.x * d2.y) - (d1.y * d2.x);
+        ASSERT_GT(std::abs(det), 1.0e-9);
+        const glm::dvec3 pu = ((e1 * d2.y) - (e2 * d1.y)) / det;
+        const glm::dvec3 pv = ((e2 * d1.x) - (e1 * d2.x)) / det;
+        EXPECT_NEAR(glm::length(pu), 1.0, 1.0e-3) << "facet " << f;
+        EXPECT_NEAR(glm::length(pv), 1.0, 1.0e-3) << "facet " << f;
+    }
+    EXPECT_GT(sloping, 0u);
+}
+
 TEST(Stairs_mesh, up_and_down_is_a_closed_solid)
 {
     Curve_path path;

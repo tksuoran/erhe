@@ -1,4 +1,5 @@
 #include "level/kit_blocks.hpp"
+#include "level/kit_geometry.hpp"
 #include "level/kit_shapes.hpp"
 #include "level/kit_mesh_builder.hpp"
 
@@ -414,7 +415,7 @@ void generate_bolt(const Kit_parameter_values& values, GEO::Mesh& mesh)
         for (uint32_t ring = 1; ring <= static_cast<uint32_t>((2 * turns) + 2); ++ring) {
             hard_rings.push_back(ring);
         }
-        add_lathe(builder, Kit_frame{}, Kit_lathe{.rings = rings, .segments = bolt_round, .hard_rings = hard_rings});
+        add_lathe(builder, Kit_frame{}, Kit_lathe{.rings = rings, .segments = bolt_round, .hard_rings = hard_rings, .crease_degrees = get_kit_crease_degrees(values)});
     }
     if (head == Bolt_head::hex) {
         const std::array<Kit_lathe_ring, 3> rings{{{0.9f * d, length}, {0.9f * d, length + (0.55f * d)}, {0.76f * d, length + (0.65f * d)}}};

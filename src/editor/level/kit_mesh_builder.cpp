@@ -243,11 +243,13 @@ namespace {
 
 [[nodiscard]] auto get_facet_normal(const std::vector<glm::vec3>& positions, const std::vector<uint32_t>& corners) -> glm::vec3
 {
-    const std::size_t count = corners.size();
+    // From the first corner: an axis-aligned plane far from the origin gets its exact normal.
+    const std::size_t count  = corners.size();
+    const glm::vec3   origin = positions[corners.front()];
     glm::vec3 newell{0.0f};
     for (std::size_t c = 0; c < count; ++c) {
-        const glm::vec3& p = positions[corners[c]];
-        const glm::vec3& q = positions[corners[(c + 1) % count]];
+        const glm::vec3 p = positions[corners[c]] - origin;
+        const glm::vec3 q = positions[corners[(c + 1) % count]] - origin;
         newell += glm::vec3{(p.y - q.y) * (p.z + q.z), (p.z - q.z) * (p.x + q.x), (p.x - q.x) * (p.y + q.y)};
     }
     const float newell_length = glm::length(newell);
@@ -271,23 +273,75 @@ void get_planar_directions(const glm::vec3& n, const Kit_texture_frame& frame, g
     v_dir = glm::cross(u_dir, n);
 }
 
+// Facets whose unit normals have a dot above this are one plane to float noise (0.08 degrees).
+constexpr float c_coplanar = 1.0f - 1.0e-6f;
+
 } // anonymous namespace
 
 void Kit_mesh_builder::map_planar(const uint32_t first_facet, const Kit_texture_frame& frame)
 {
     std::size_t corner_offset = get_corner_offset(first_facet);
+    glm::vec3   last_normal{0.0f}; // the last facet's: facets coplanar to float noise share its directions
+    glm::vec3   u_dir{0.0f};
+    glm::vec3   v_dir{0.0f};
     for (std::size_t f = first_facet, end = m_facets.size(); f < end; ++f) {
         const std::vector<uint32_t>& corners = m_facets[f];
         const std::size_t            count   = corners.size();
-        glm::vec3 u_dir{0.0f};
-        glm::vec3 v_dir{0.0f};
-        get_planar_directions(get_facet_normal(m_positions, corners), frame, u_dir, v_dir);
+        const glm::vec3              normal  = get_facet_normal(m_positions, corners);
+        if (glm::dot(normal, last_normal) < c_coplanar) {
+            last_normal = normal;
+            get_planar_directions(normal, frame, u_dir, v_dir);
+        }
         for (std::size_t c = 0; c < count; ++c) {
             const glm::vec3 d = m_positions[corners[c]] - frame.origin;
             m_corner_params[corner_offset + c] = glm::vec2{glm::dot(d, u_dir), glm::dot(d, v_dir)};
         }
         m_facet_texture_kinds[f] = Kit_texture_kind::planar;
         corner_offset += count;
+    }
+}
+
+void Kit_mesh_builder::map_unrolled(const uint32_t first_facet, const Kit_texture_frame& frame)
+{
+    map_planar(first_facet, frame);
+    glm::vec3 previous_u{0.0f};
+    for (std::size_t f = first_facet, end = m_facets.size(); f < end; ++f) {
+        const std::vector<uint32_t>& corners = m_facets[f];
+        glm::vec3 u_dir{0.0f};
+        glm::vec3 v_dir{0.0f};
+        get_planar_directions(get_facet_normal(m_positions, corners), frame, u_dir, v_dir);
+        const bool same_u = (glm::dot(u_dir, previous_u) > c_coplanar);
+        previous_u = u_dir;
+        if ((f == first_facet) || !same_u) {
+            continue;
+        }
+        // The shared edge: two corners of this facet that are corners of the previous one.
+        const std::vector<uint32_t>& previous      = m_facets[f - 1];
+        const std::size_t            offset        = m_facet_corner_offsets[f];
+        const std::size_t            prior_offset  = m_facet_corner_offsets[f - 1];
+        std::array<std::size_t, 2>   here {};
+        std::array<std::size_t, 2>   there{};
+        std::size_t                  shared = 0;
+        for (std::size_t c = 0; (c < corners.size()) && (shared < 2); ++c) {
+            const std::vector<uint32_t>::const_iterator found = std::find(previous.begin(), previous.end(), corners[c]);
+            if (found != previous.end()) {
+                here [shared] = c;
+                there[shared] = static_cast<std::size_t>(found - previous.begin());
+                ++shared;
+            }
+        }
+        if (shared < 2) {
+            continue;
+        }
+        const glm::vec3 edge        = m_positions[corners[here[1]]] - m_positions[corners[here[0]]];
+        const float     edge_length = glm::length(edge);
+        if ((edge_length <= 0.0f) || (std::abs(glm::dot(edge / edge_length, u_dir)) < c_coplanar)) {
+            continue;
+        }
+        const float shift = m_corner_params[prior_offset + there[0]]->y - m_corner_params[offset + here[0]]->y;
+        for (std::size_t c = 0; c < corners.size(); ++c) {
+            m_corner_params[offset + c]->y += shift;
+        }
     }
 }
 
@@ -313,9 +367,6 @@ void Kit_mesh_builder::map_projected(const uint32_t first_facet, const Kit_textu
     }
 }
 
-// Wall facets whose unit normals have a dot above this are one plane to float noise (0.08 degrees).
-constexpr float c_wall_coplanar = 1.0f - 1.0e-6f;
-
 void Kit_mesh_builder::map_fitted(const uint32_t first_facet, const Kit_leaf_frame& frame, const std::span<const uint32_t> wall_facets)
 {
     const glm::vec3 axis    = frame.attachment - frame.tip;
@@ -339,7 +390,7 @@ void Kit_mesh_builder::map_fitted(const uint32_t first_facet, const Kit_leaf_fra
         const glm::vec3              normal  = get_facet_normal(m_positions, corners);
         if ((wall < wall_facets.size()) && (wall_facets[wall] == f)) {
             ++wall;
-            if (glm::dot(normal, wall_normal) < c_wall_coplanar) {
+            if (glm::dot(normal, wall_normal) < c_coplanar) {
                 wall_normal = normal;
                 get_planar_directions(normal, wall_frame, wall_u, wall_v);
             }
@@ -378,6 +429,9 @@ void Kit_mesh_builder::finish_facet()
     const std::size_t first = m_corner_params.size();
     m_facet_corner_offsets.push_back(first);
     m_corner_params.resize(first + corners.size());
+    if (!m_vertex_params_read) {
+        return;
+    }
     for (const uint32_t vertex : corners) {
         if ((vertex >= m_vertex_params.size()) || !m_vertex_params[vertex].has_value()) {
             return; // a facet without coordinates keeps none
@@ -559,6 +613,7 @@ void Kit_mesh_builder::add_strip(
     if (ruled) {
         set_texture_kind(Kit_texture_kind::metric);
     }
+    m_vertex_params_read = (map != Kit_strip_map::none);
     for (std::size_t i = 0; i < cell_count; ++i) {
         const std::size_t j = (i + 1) % count;
         const uint32_t    a = first[i];
@@ -591,6 +646,7 @@ void Kit_mesh_builder::add_strip(
             }
         }
     }
+    m_vertex_params_read = true;
 }
 
 void Kit_mesh_builder::add_mesh(const GEO::Mesh& mesh)
@@ -668,9 +724,12 @@ void Kit_mesh_builder::add_band(
     const std::span<const uint32_t> first,
     const std::span<const float>    first_keys,
     const std::span<const uint32_t> second,
-    const std::span<const float>    second_keys
+    const std::span<const float>    second_keys,
+    const Kit_strip_map             map
 )
 {
+    ERHE_VERIFY(map != Kit_strip_map::ruled);
+    m_vertex_params_read = (map != Kit_strip_map::none);
     std::size_t i = 0;
     std::size_t j = 0;
     while (((i + 1) < first.size()) || ((j + 1) < second.size())) {
@@ -683,6 +742,7 @@ void Kit_mesh_builder::add_band(
             ++j;
         }
     }
+    m_vertex_params_read = true;
 }
 
 auto get_kit_corner_angle(const glm::vec3& previous, const glm::vec3& corner, const glm::vec3& next) -> float
@@ -723,6 +783,47 @@ void Kit_mesh_builder::add_hard_loop(const uint32_t first, const uint32_t count)
 {
     for (uint32_t i = 0; i < count; ++i) {
         add_hard_edge(first + i, first + ((i + 1) % count));
+    }
+}
+
+void Kit_mesh_builder::add_hard_edges_by_angle(const uint32_t first_facet, const float crease_degrees)
+{
+    // The sharp edges used by two facets of the range.
+    std::unordered_map<uint64_t, std::vector<uint32_t>> edge_facets;
+    for (std::size_t f = first_facet, end = m_facets.size(); f < end; ++f) {
+        const std::vector<uint32_t>& corners = m_facets[f];
+        for (std::size_t c = 0, count = corners.size(); c < count; ++c) {
+            edge_facets[make_edge_key(corners[c], corners[(c + 1) % count])].push_back(static_cast<uint32_t>(f));
+        }
+    }
+    const float           cos_limit = std::cos(glm::radians(crease_degrees));
+    std::vector<uint64_t> sharp;
+    for (const auto& [key, facets] : edge_facets) {
+        if ((facets.size() == 2) && (glm::dot(get_facet_normal(m_positions, m_facets[facets[0]]), get_facet_normal(m_positions, m_facets[facets[1]])) < cos_limit)) {
+            sharp.push_back(key);
+        }
+    }
+    std::sort(sharp.begin(), sharp.end());
+    std::vector<bool> reached(m_positions.size(), false);
+    for (const uint64_t key : m_hard_edges) {
+        reached[static_cast<std::size_t>(key >> 32)]         = true;
+        reached[static_cast<std::size_t>(key & 0xffffffffu)] = true;
+    }
+    std::vector<bool> named(sharp.size(), false);
+    for (bool grew = true; grew; ) {
+        grew = false;
+        for (std::size_t e = 0; e < sharp.size(); ++e) {
+            const uint32_t a = static_cast<uint32_t>(sharp[e] >> 32);
+            const uint32_t b = static_cast<uint32_t>(sharp[e] & 0xffffffffu);
+            if (named[e] || (!reached[a] && !reached[b])) {
+                continue;
+            }
+            named[e]   = true;
+            reached[a] = true;
+            reached[b] = true;
+            grew       = true;
+            add_hard_edge(a, b);
+        }
     }
 }
 

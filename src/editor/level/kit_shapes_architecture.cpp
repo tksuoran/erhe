@@ -525,10 +525,7 @@ void generate_arch(const Kit_parameter_values& values, GEO::Mesh& mesh)
         return sections[i].station == sections[i + 1].station;
     };
 
-    // The four faces are strips (L7) between two rows, wound as add_strip() takes them. Their vertices carry (s, t)
-    // (M1): s the arc length along the face's measured row over the whole arch, its outer row on the front and the back
-    // (the widest edge, so the inner row tapers, U8); t across the face from the stones' envelope, so a stone recessed or
-    // cut back at a joint keeps its place across. The strips of one face continue each other across stones and grooves.
+    // The four faces: strips (L7) whose vertices carry (s, t) (doc/editor/level_kit_shapes.md "Shared construction").
     enum class Arch_face_kind : unsigned int { intrados = 0, extrados, front, back };
     class Arch_face
     {

@@ -346,7 +346,8 @@ public:
     std::span<const uint32_t>              cell_slots;     // when given: per cell
     std::span<const uint32_t>              end_slots;      // when given: the first end's, the last end's
     std::span<const uint32_t>              end_cell_slots; // when given: per cell of the fan ends, the first end's first
-    std::span<const uint32_t>              hard_rings;     // rings whose loops are hard edges
+    std::span<const uint32_t>              hard_rings;     // rings whose loops are hard edges; by_angle also the sharper edges reaching them
+    float                                  crease_degrees; // by_angle: the shape's (get_kit_crease_degrees())
     Kit_loft_shading                       shading{Kit_loft_shading::by_angle};
     std::span<const float>                 ring_w1;        // inside a branch scope: per ring
     Kit_loft_map                           map{Kit_loft_map::around};
@@ -621,8 +622,8 @@ choice.
 | `extra_33_36` | boat skins and rim | 376 | per vertex: s the keel's arc length, t across the section |
 | `architecture` | `Relief_slab` (door wall) | 300 | per node: the slab's own x and y; walls by T4 |
 | `medieval` | `Tower_wall` cells outside its strips, merlon face pairs, tower base ends | 200 | per vertex: s around the plan, t up; merlon faces by T4 |
-| `roof` | `add_roof_course()`, ridge and hip caps | 116 | in the helper: s along the eave, t up the slope |
-| `architecture` | arch groove cells, feet | 80 | explicit corners continuing the strip's s |
+| `roof` | `add_roof_course()`, ring roof sides, ridge and hip caps | 116 | courses by `map_planar()` in the helper; the ring roof's sides by `map_unrolled()` (s along the eave, t the slope length over the rings); caps `add_beam()` (along) |
+| `architecture` | arch groove cells, step cells, feet | 80 | groove cells from their vertices' (s, t), as the strips; step cells and feet by `map_planar()` |
 | `extra_17_24` | tunnel (a section with a bore) | 65 | bore: s around the bore, t along X; faces by T4 |
 | `extra_01_08` | broken wall | 55 | T4 per face group |
 | `build_13_16` | window wall fans, pediment cornice face, platform deck and bottom | 37 | T4 |
@@ -655,12 +656,12 @@ K1 - K5 and K7 read the generator's mesh; K6 reads the processed geometry.
   A `metric` facet is judged at its widest edge, the most (U8): within the
   factor 1.5; where the most and the least of a direction differ by more
   than the factor 1.5 it counts as `taper`, reported and not a failure.
-  The around direction of a facet is its direction of fewer metres per
-  tile at the widest edge; denser than the tile by more than 1.5 there (a
-  ring narrower than the widest ring, T6), with the other direction
-  within 1.5 of the tile either way, is `taper` and no failure. Stretch
-  (metres per tile above 1.5) fails, as does a facet denser in both
-  directions. Any facet beyond the factor 4 at its widest fails as extreme stretch. A
+  A facet denser than the tile by more than 1.5 in one direction (a ring
+  narrower than the widest ring, T6) is `taper` and no failure only where
+  its component (the `metric` facets joined by continuous or seam edges,
+  K5) has a facet within 1.5 of the tile in that direction; alone it
+  fails. Stretch (metres per tile above 1.5) fails, as does a facet denser
+  in both directions. Any facet beyond the factor 4 at its widest fails as extreme stretch. A
   `fitted` facet passes K2 and K3 only.
 - K5 Continuity: an edge between two facets of one slot shades smooth
   where the generator's corner normals agree at both ends
@@ -668,15 +669,17 @@ K1 - K5 and K7 read the generator's mesh; K6 reads the processed geometry.
   angle and no corner normals disagree. Across it the coordinates agree, or
   differ by one translation, equal at both ends, along `u` (around a T6
   surface) or along `v` (around a member mapped along its length, T5): a
-  ring seam. The report counts whole-tile seams (a whole number of tiles)
+  ring seam, between two facets neither of which is `planar` (a `planar`
+  facet's map continues across a smooth bend or the edge fails). The report counts whole-tile seams (a whole number of tiles)
   and fractional seams apart. Q2 allows a fractional seam only where the
   length around is below two tiles; the check cannot see that length, so
   the survey reader judges the fractional seams.
   An edge that would be a discontinuity but has an endpoint at a fan apex
   counts as `pole`, not a failure: a vertex whose incident facets (at
   least three) are all triangles, whose corner coordinates share one
-  coordinate and differ in the other (T7), and across the edge the
-  coordinates at its other end agree.
+  coordinate and differ in the other (T7), each corner strictly within its
+  base edge's range in that coordinate, the base edges chaining into one
+  ring or run, and across the edge the coordinates at its other end agree.
 - K6 Every corner has a tangent made from set 0 (no fallback basis), at
   right angles to its normal, with `w` = +1.
 - K7 The texture-space bounds of each slot over its `metric` and `fitted`
@@ -1007,11 +1010,12 @@ Move pattern (from P3; a P4 - P15 brief cites it):
   those of "Faces left hand-built".
 - B4 (`sonnet`, done) `add_leaf()` and its arched cap map fitted
   (`map_fitted()` takes the wall facets, named by `add_leaf_shell()` and
-  `add_leaf()`); `add_kit_sweep()` maps metric (T5, T6) by rewriting the
+  `add_leaf()`); `add_kit_sweep()` maps wood by T6 (T8; since R2F: u
+  around from the back point, v along from the top) by rewriting the
   sweep's coordinates before `add_mesh()` (`around_length` from the
   caller's dimensions, T9), its caps planar, so `erhe::geometry` stays as it
-  is; the layout child meshes of `stairs_mesh.cpp` (bent bottoms share one
-  projection) and `floor_polygon.cpp` map planar. Survey: `nature.palm` and
+  is; the layout child meshes of `stairs_mesh.cpp` (since R2F the bottom and
+  the sides unrolled) and `floor_polygon.cpp` map planar. Survey: `nature.palm` and
   `nature.palm_clump` keep K4 failures (the trunk's rings narrower than the
   widest by more than 1 / 1.5: T6 against K4), `nature.palm` K5 failures at
   the nuts' tip fans and caps; `basic.cylinder`, `nature.land_mass` and

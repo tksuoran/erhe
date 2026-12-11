@@ -20,6 +20,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <limits>
+#include <map>
 #include <memory>
 #include <optional>
 #include <span>
@@ -122,8 +123,11 @@ TEST(Kit_texcoords, k4_density_by_kind)
     EXPECT_EQ(check(*make_quad(unit_params(0.0f, 1.4f), Kit_texture_kind::metric)).density, 0u);
     EXPECT_EQ(check(*make_quad(unit_params(0.0f, 1.0f / 1.4f), Kit_texture_kind::metric)).density, 0u);
     EXPECT_EQ(check(*make_quad(unit_params(0.0f, 2.0f), Kit_texture_kind::metric)).density, 1u);
-    const std::array<glm::vec2, 4> stretched_v{glm::vec2{0.0f, 0.0f}, glm::vec2{1.0f, 0.0f}, glm::vec2{1.0f, -0.4f}, glm::vec2{0.0f, -0.4f}};
+    // 0.5 m per tile along v on the whole facet: no facet of its component reaches the tile along v.
+    const std::array<glm::vec2, 4> stretched_v{glm::vec2{0.0f, 0.0f}, glm::vec2{1.0f, 0.0f}, glm::vec2{1.0f, -2.0f}, glm::vec2{0.0f, -2.0f}};
     EXPECT_EQ(check(*make_quad(stretched_v, Kit_texture_kind::metric)).density, 1u);
+    const std::array<glm::vec2, 4> stretched_u{glm::vec2{0.0f, 0.0f}, glm::vec2{2.0f, 0.0f}, glm::vec2{2.0f, -1.0f}, glm::vec2{0.0f, -1.0f}};
+    EXPECT_EQ(check(*make_quad(stretched_u, Kit_texture_kind::metric)).density, 1u);
     // Extreme: beyond the factor 4, counted in both.
     const Kit_texcoord_report extreme = check(*make_quad(unit_params(0.0f, 5.0f), Kit_texture_kind::metric));
     EXPECT_EQ(extreme.extreme_stretch, 1u);
@@ -175,20 +179,17 @@ TEST(Kit_texcoords, k4_taper_is_judged_at_the_widest_edge)
     EXPECT_EQ(planar.density, 1u);
 }
 
-TEST(Kit_texcoords, k4_denser_around_is_taper_stretch_fails)
+TEST(Kit_texcoords, k4_denser_around_is_taper_only_beside_a_facet_at_the_tile)
 {
     const auto rectangle = [](const float width, const float height) -> std::array<glm::vec3, 4> {
         return {glm::vec3{0.0f, 0.0f, 0.0f}, glm::vec3{width, 0.0f, 0.0f}, glm::vec3{width, height, 0.0f}, glm::vec3{0.0f, height, 0.0f}};
     };
-    // U8: a metric facet 0.5 m per tile around (a ring narrower than the widest ring) is taper, not density.
+    // A facet denser than the tile in one direction with no wider facet joined to it fails, along u or along v.
     const Kit_texcoord_report narrow = check(*make_shaped_quad(rectangle(0.5f, 1.0f), unit_params(0.0f), Kit_texture_kind::metric));
-    EXPECT_EQ(narrow.density, 0u) << (narrow.problems.empty() ? std::string{} : narrow.problems.front());
-    EXPECT_EQ(narrow.taper,   1u);
-    // The same facet along v (the smaller direction is the around direction).
-    const Kit_texcoord_report short_v = check(*make_shaped_quad(rectangle(1.0f, 0.5f), unit_params(0.0f), Kit_texture_kind::metric));
-    EXPECT_EQ(short_v.density, 0u);
-    EXPECT_EQ(short_v.taper,   1u);
-    // Stretch (above the tile) still fails; so does extreme density; denser around with the other direction stretched fails.
+    EXPECT_EQ(narrow.density, 1u);
+    EXPECT_EQ(narrow.taper,   0u);
+    EXPECT_EQ(check(*make_shaped_quad(rectangle(1.0f, 0.5f), unit_params(0.0f), Kit_texture_kind::metric)).density, 1u);
+    // Stretch (above the tile) fails; so do extreme density and a facet denser in both directions.
     EXPECT_EQ(check(*make_shaped_quad(rectangle(2.0f, 1.0f), unit_params(0.0f), Kit_texture_kind::metric)).density, 1u);
     EXPECT_EQ(check(*make_shaped_quad(rectangle(0.2f, 1.0f), unit_params(0.0f), Kit_texture_kind::metric)).density, 1u);
     EXPECT_EQ(check(*make_shaped_quad(rectangle(0.5f, 2.0f), unit_params(0.0f), Kit_texture_kind::metric)).density, 1u);
@@ -196,6 +197,33 @@ TEST(Kit_texcoords, k4_denser_around_is_taper_stretch_fails)
     const Kit_texcoord_report planar = check(*make_shaped_quad(rectangle(0.5f, 1.0f), unit_params(0.0f), Kit_texture_kind::planar));
     EXPECT_EQ(planar.density, 1u);
     EXPECT_EQ(planar.taper,   0u);
+
+    // U8: a ring of half the width above a tapering ring of the full width, one tile around each: the narrow ring is
+    // taper where its coordinates continue the wide ring's, and fails where they break away from it.
+    const auto make_rings = [](const float jump) -> std::unique_ptr<GEO::Mesh> {
+        Kit_mesh_builder builder;
+        const uint32_t a = builder.add_vertex(glm::vec3{0.0f,  0.0f, 0.0f});
+        const uint32_t b = builder.add_vertex(glm::vec3{1.0f,  0.0f, 0.0f});
+        const uint32_t c = builder.add_vertex(glm::vec3{0.75f, 1.0f, 0.0f});
+        const uint32_t d = builder.add_vertex(glm::vec3{0.25f, 1.0f, 0.0f});
+        const uint32_t e = builder.add_vertex(glm::vec3{0.75f, 2.0f, 0.0f});
+        const uint32_t f = builder.add_vertex(glm::vec3{0.25f, 2.0f, 0.0f});
+        builder.add_quad(a, b, c, d);
+        builder.set_facet_params(unit_params(0.0f));
+        builder.add_quad(d, c, e, f);
+        builder.set_facet_params(std::array<glm::vec2, 4>{
+            glm::vec2{jump, -1.0f + jump}, glm::vec2{1.0f + jump, -1.0f + jump}, glm::vec2{1.0f + jump, -2.0f + jump}, glm::vec2{jump, -2.0f + jump}
+        });
+        std::unique_ptr<GEO::Mesh> mesh = std::make_unique<GEO::Mesh>(3, true);
+        builder.write(*mesh);
+        return mesh;
+    };
+    const Kit_texcoord_report joined = check(*make_rings(0.0f));
+    EXPECT_EQ(joined.density, 0u) << (joined.problems.empty() ? std::string{} : joined.problems.front());
+    EXPECT_EQ(joined.taper,   2u);
+    const Kit_texcoord_report apart = check(*make_rings(0.3f));
+    EXPECT_EQ(apart.density, 1u);
+    EXPECT_GT(apart.discontinuous, 0u);
 }
 
 TEST(Kit_texcoords, k5_fan_apex_is_a_pole)
@@ -242,6 +270,74 @@ TEST(Kit_texcoords, k5_wrong_interior_coordinate_is_not_a_pole)
     const Kit_texcoord_report report = check(mesh, Kit_normal_style::smooth);
     EXPECT_GT(report.discontinuous, 0u);
     EXPECT_EQ(report.pole, 0u);
+}
+
+TEST(Kit_texcoords, k5_seam_vertex_of_a_split_strip_is_not_a_pole)
+{
+    // A flat strip of two cells in triangles, the second cell's u a whole 4 tiles on: a seam at the middle vertices,
+    // whose corners share v and differ in u as a fan apex's do. wrong moves the middle bottom corner of one triangle.
+    const auto make_strip = [](const float wrong) -> std::unique_ptr<GEO::Mesh> {
+        Kit_mesh_builder builder;
+        const uint32_t p0 = builder.add_vertex(glm::vec3{0.0f, 0.0f, 0.0f});
+        const uint32_t m0 = builder.add_vertex(glm::vec3{1.0f, 0.0f, 0.0f});
+        const uint32_t q0 = builder.add_vertex(glm::vec3{2.0f, 0.0f, 0.0f});
+        const uint32_t p1 = builder.add_vertex(glm::vec3{0.0f, 1.0f, 0.0f});
+        const uint32_t m1 = builder.add_vertex(glm::vec3{1.0f, 1.0f, 0.0f});
+        const uint32_t q1 = builder.add_vertex(glm::vec3{2.0f, 1.0f, 0.0f});
+        const auto add = [&builder](const std::array<uint32_t, 3>& corners, const std::array<glm::vec2, 3>& params) {
+            builder.add_triangle(corners[0], corners[1], corners[2]);
+            builder.set_facet_params(params);
+        };
+        add({p0, m0, m1}, {glm::vec2{0.0f, 0.0f}, glm::vec2{1.0f, 0.0f}, glm::vec2{1.0f, -1.0f}});
+        add({p0, m1, p1}, {glm::vec2{0.0f, 0.0f}, glm::vec2{1.0f, -1.0f}, glm::vec2{0.0f, -1.0f}});
+        add({m0, q0, q1}, {glm::vec2{5.0f, 0.0f}, glm::vec2{6.0f, 0.0f}, glm::vec2{6.0f, -1.0f}});
+        add({m0, q1, m1}, {glm::vec2{5.0f + wrong, 0.0f}, glm::vec2{6.0f, -1.0f}, glm::vec2{5.0f, -1.0f}});
+        std::unique_ptr<GEO::Mesh> mesh = std::make_unique<GEO::Mesh>(3, true);
+        builder.write(*mesh);
+        return mesh;
+    };
+    const Kit_texcoord_report clean = check(*make_strip(0.0f));
+    EXPECT_EQ(clean.discontinuous, 0u) << (clean.problems.empty() ? std::string{} : clean.problems.front());
+    EXPECT_EQ(clean.whole_seams,   1u);
+    EXPECT_EQ(clean.pole,          0u);
+    // The broken diagonal ends at the seam vertex, its other end agreeing: no fan, so it fails.
+    const Kit_texcoord_report wrong = check(*make_strip(0.3f));
+    EXPECT_EQ(wrong.pole, 0u);
+    EXPECT_EQ(wrong.discontinuous, 2u);
+}
+
+TEST(Kit_texcoords, k5_planar_facets_bent_with_a_jump_fail)
+{
+    // Two quads bent by 10 degrees about their shared edge, each mapped by T4 in its own plane: v jumps at the bend by
+    // a constant, which is no ring seam.
+    const float s = std::sin(glm::radians(10.0f));
+    const float c = std::cos(glm::radians(10.0f));
+    const auto make_bent = [s, c](const bool planar) -> std::unique_ptr<GEO::Mesh> {
+        Kit_mesh_builder builder;
+        const uint32_t a = builder.add_vertex(glm::vec3{0.0f, 0.0f, 0.0f});
+        const uint32_t b = builder.add_vertex(glm::vec3{1.0f, 0.0f, 0.0f});
+        const uint32_t e = builder.add_vertex(glm::vec3{1.0f, 1.0f, 0.0f});
+        const uint32_t d = builder.add_vertex(glm::vec3{0.0f, 1.0f, 0.0f});
+        const uint32_t f = builder.add_vertex(glm::vec3{1.0f, 1.0f + c, s});
+        const uint32_t g = builder.add_vertex(glm::vec3{0.0f, 1.0f + c, s});
+        builder.add_quad(a, b, e, d);
+        builder.set_facet_params(unit_params(0.0f));
+        builder.add_quad(d, e, f, g);
+        // The jump of T4 in metric coordinates, as around an `along` member: a seam along v.
+        builder.set_facet_params(std::array<glm::vec2, 4>{glm::vec2{0.0f, -c}, glm::vec2{1.0f, -c}, glm::vec2{1.0f, -2.0f * c}, glm::vec2{0.0f, -2.0f * c}});
+        if (planar) {
+            builder.map_planar(0, editor::Kit_texture_frame{});
+        }
+        std::unique_ptr<GEO::Mesh> mesh = std::make_unique<GEO::Mesh>(3, true);
+        builder.write(*mesh);
+        return mesh;
+    };
+    const Kit_texcoord_report planar = check(*make_bent(true));
+    EXPECT_EQ(planar.discontinuous,    1u);
+    EXPECT_EQ(planar.fractional_seams, 0u);
+    const Kit_texcoord_report metric = check(*make_bent(false));
+    EXPECT_EQ(metric.discontinuous,    0u);
+    EXPECT_EQ(metric.fractional_seams, 1u);
 }
 
 TEST(Kit_texcoords, k4_planar_shear_fails)
@@ -533,6 +629,70 @@ TEST(Kit_texcoords, c1_forms)
         }
         const Kit_texcoord_report report = editor::check_kit_shape_texcoords(values);
         EXPECT_TRUE(report.is_valid()) << form.shape_id << " " << form.enum_value << " curve " << form.curve << ": " << report.failure_count() << " failures, first: " << (report.problems.empty() ? std::string{"none"} : report.problems.front());
+        const editor::Kit_mesh_report mesh_report = editor::check_kit_shape(values);
+        EXPECT_TRUE(mesh_report.is_valid()) << form.shape_id << " " << form.enum_value << " curve " << form.curve << ": " << (mesh_report.problems.empty() ? std::string{"none"} : mesh_report.problems.front());
+    }
+}
+
+// A curved hip or pyramid roof unrolls each side: its coordinates continue across every ring line (a level edge where
+// two facets bend by less than 30 degrees; a tile course's end meets its slope at more).
+TEST(Kit_texcoords, c1_curved_ring_roof_continues_across_its_rings)
+{
+    for (const char* const form : {"hip", "pyramid"}) {
+        editor::Kit_parameter_values values = defaults(get_shape("architecture.roof"));
+        ASSERT_TRUE(values.set_enum("form", form));
+        ASSERT_TRUE(values.set_float("curve", 0.3f));
+        GEO::Mesh mesh{3, true};
+        values.get_shape()->generator(values, mesh);
+        GEO::AttributesManager& attributes = mesh.facet_corners.attributes();
+        ASSERT_TRUE(attributes.is_defined(erhe::geometry::Attribute_descriptors::s_texcoord_0.present_name));
+        erhe::geometry::Attribute_present<GEO::vec2f> texcoord{attributes, erhe::geometry::Attribute_descriptors::s_texcoord_0};
+        const auto position = [&mesh](const GEO::index_t v) -> glm::vec3 {
+            const GEO::vec3f p = erhe::geometry::get_pointf(mesh.vertices, v);
+            return glm::vec3{p.x, p.y, p.z};
+        };
+        const auto normal = [&mesh, &position](const GEO::index_t f) -> glm::vec3 {
+            const glm::vec3 a = position(mesh.facets.vertex(f, 0));
+            return glm::normalize(glm::cross(position(mesh.facets.vertex(f, 1)) - a, position(mesh.facets.vertex(f, 2)) - a));
+        };
+        // (min vertex, max vertex) -> (facet, local corner of the edge's first end)
+        std::map<std::pair<GEO::index_t, GEO::index_t>, std::vector<std::pair<GEO::index_t, GEO::index_t>>> edges;
+        for (GEO::index_t f = 0; f < mesh.facets.nb(); ++f) {
+            for (GEO::index_t c = 0, count = mesh.facets.nb_vertices(f); c < count; ++c) {
+                const GEO::index_t a = mesh.facets.vertex(f, c);
+                const GEO::index_t b = mesh.facets.vertex(f, (c + 1) % count);
+                edges[{std::min(a, b), std::max(a, b)}].emplace_back(f, c);
+            }
+        }
+        const auto get_texcoord = [&mesh, &texcoord](const GEO::index_t f, const GEO::index_t v) -> glm::vec2 {
+            for (GEO::index_t c = 0, count = mesh.facets.nb_vertices(f); c < count; ++c) {
+                if (mesh.facets.vertex(f, c) == v) {
+                    const GEO::vec2f t = texcoord.get(mesh.facets.corner(f, c));
+                    return glm::vec2{t.x, t.y};
+                }
+            }
+            return glm::vec2{std::numeric_limits<float>::quiet_NaN()};
+        };
+        std::size_t ring_lines = 0;
+        for (const auto& [key, uses] : edges) {
+            if ((uses.size() != 2) || (std::abs(position(key.first).y - position(key.second).y) > 1.0e-5f)) {
+                continue;
+            }
+            const GEO::index_t f0 = uses[0].first;
+            const GEO::index_t f1 = uses[1].first;
+            if (glm::dot(normal(f0), normal(f1)) < std::cos(glm::radians(30.0f))) {
+                continue;
+            }
+            ++ring_lines;
+            for (const GEO::index_t v : {key.first, key.second}) {
+                const glm::vec2 t0 = get_texcoord(f0, v);
+                const glm::vec2 t1 = get_texcoord(f1, v);
+                EXPECT_LT(glm::length(t0 - t1), 1.0e-4f) << form << " facets " << f0 << " and " << f1 << ": " << t0.x << " " << t0.y << " vs " << t1.x << " " << t1.y;
+            }
+        }
+        EXPECT_GT(ring_lines, 8u) << form;
+        // Each facet maps in its own plane at the tile (K4 planar).
+        EXPECT_EQ(editor::check_kit_texcoords(mesh, Kit_normal_style::faceted, 45.0f).density, 0u) << form;
     }
 }
 
@@ -548,13 +708,14 @@ TEST(Kit_texcoords, c2_forms)
         const char* enum_value; // nullptr: number is the value
         float       number;
     };
-    const std::array<Form, 17> forms{{
+    const std::array<Form, 18> forms{{
         {"architecture.arch",       "segments",  nullptr,       2.0f},
         {"architecture.arch",       "segments",  nullptr,       3.0f},
         {"architecture.arch",       "segments",  nullptr,       7.0f},
         {"architecture.arch",       "segments",  nullptr,       48.0f},
         {"architecture.arch",       "thickness", nullptr,       0.05f},
         {"architecture.arch",       "depth",     nullptr,       0.05f},
+        {"architecture.arch",       "thickness", nullptr,       0.5f}, // thick on the default span of 2 modules
         {"architecture.door_wall",  "length",    nullptr,       2.0f},
         {"architecture.door_wall",  "height",    nullptr,       2.6f},
         {"architecture.door_wall",  "thickness", nullptr,       0.05f},
@@ -575,8 +736,11 @@ TEST(Kit_texcoords, c2_forms)
         } else if (!values.set_float(form.name, form.number)) {
             ASSERT_TRUE(values.set_int(form.name, static_cast<int>(form.number))) << form.shape_id << " " << form.name;
         }
+        const std::string         name   = fmt::format("{} {} {}", form.shape_id, form.name, (form.enum_value != nullptr) ? std::string{form.enum_value} : fmt::format("{}", form.number));
         const Kit_texcoord_report report = editor::check_kit_shape_texcoords(values);
-        EXPECT_TRUE(report.is_valid()) << form.shape_id << " " << form.name << " " << ((form.enum_value != nullptr) ? std::string{form.enum_value} : fmt::format("{}", form.number)) << ": " << report.failure_count() << " failures, first: " << (report.problems.empty() ? std::string{"none"} : report.problems.front());
+        EXPECT_TRUE(report.is_valid()) << name << ": " << report.failure_count() << " failures, first: " << (report.problems.empty() ? std::string{"none"} : report.problems.front());
+        const editor::Kit_mesh_report mesh_report = editor::check_kit_shape(values);
+        EXPECT_TRUE(mesh_report.is_valid()) << name << ": " << (mesh_report.problems.empty() ? std::string{"none"} : mesh_report.problems.front());
     }
 }
 

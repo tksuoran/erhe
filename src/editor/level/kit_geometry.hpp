@@ -51,6 +51,10 @@ private:
 // Smooth shapes keep their base rims hard: an edge sharper than this is a crease.
 constexpr float c_kit_smooth_crease_angle_degrees = 80.0f;
 
+// The crease angle the values' pieces shade with: c_kit_smooth_crease_angle_degrees for Kit_normal_style::smooth, else
+// the shape's hard_edge_angle_degrees.
+[[nodiscard]] auto get_kit_crease_degrees(const Kit_parameter_values& values) -> float;
+
 // Corner normals averaged over the facets around each vertex within the crease angle of the corner's facet.
 void set_crease_corner_normals(erhe::geometry::Geometry& geometry, float crease_angle_degrees);
 

@@ -1,5 +1,6 @@
 #include "level/kit_shapes.hpp"
 #include "level/kit_blocks.hpp"
+#include "level/kit_geometry.hpp"
 #include "level/kit_mesh_builder.hpp"
 
 #include <fmt/format.h>
@@ -195,7 +196,7 @@ public:
     float     roughness{0.5f};
 };
 
-void add_rock_piece(Kit_mesh_builder& builder, Kit_random& random, const Rock_form& form, const Rock_piece& piece)
+void add_rock_piece(Kit_mesh_builder& builder, Kit_random& random, const Rock_form& form, const Rock_piece& piece, const float crease_degrees)
 {
     const std::size_t side_count    = static_cast<std::size_t>(form.side_min + (random.next_u32() % form.side_range));
     const std::size_t station_count = form.stations.size();
@@ -329,6 +330,7 @@ void add_rock_piece(Kit_mesh_builder& builder, Kit_random& random, const Rock_fo
         .last_point  = apex,
         .cells       = cells,
         .hard_rings  = std::span<const uint32_t>{hard_rings}.first(crowned ? 1u : 2u),
+        .crease_degrees = crease_degrees,
         .seam_point  = get_kit_loft_texture_seam_point(points, static_cast<int>(side_count))
     });
 }
@@ -345,7 +347,7 @@ void generate_rock(const Kit_parameter_values& values, GEO::Mesh& mesh)
     Kit_random random{values.get_seed()};
     Kit_mesh_builder builder;
     const float turn = random.next_range(0.0f, kit_two_pi);
-    add_rock_piece(builder, random, form, Rock_piece{.origin = glm::vec3{0.0f}, .size = size, .turn = turn, .roughness = roughness});
+    add_rock_piece(builder, random, form, Rock_piece{.origin = glm::vec3{0.0f}, .size = size, .turn = turn, .roughness = roughness}, get_kit_crease_degrees(values));
 
     // Smaller pieces against the largest one's flank, each about 137 degrees on from the last.
     const float first_azimuth = random.next_range(0.0f, kit_two_pi);
@@ -362,7 +364,7 @@ void generate_rock(const Kit_parameter_values& values, GEO::Mesh& mesh)
             -((local.x * std::sin(turn)) + (local.y * std::cos(turn)))
         };
         const float piece_size = size * rock_companion_sizes[static_cast<std::size_t>(k - 1)] * (1.0f + (0.15f * size_draw));
-        add_rock_piece(builder, random, form, Rock_piece{.origin = origin, .size = piece_size, .turn = piece_turn, .roughness = roughness});
+        add_rock_piece(builder, random, form, Rock_piece{.origin = origin, .size = piece_size, .turn = piece_turn, .roughness = roughness}, get_kit_crease_degrees(values));
     }
     builder.write(mesh);
 }
@@ -621,7 +623,7 @@ void generate_hill(const Kit_parameter_values& values, GEO::Mesh& mesh)
         const float    size      = radius * size_draw / (1.0f + (0.25f * static_cast<float>(k)));
         const glm::vec3 at       = surface.points[(ring * n) + column];
         const glm::vec3 origin{at.x, std::max(0.0f, at.y - (0.42f * size)), at.z};
-        add_rock_piece(builder, rock_random, form, Rock_piece{.origin = origin, .size = size, .turn = turn, .roughness = 0.8f});
+        add_rock_piece(builder, rock_random, form, Rock_piece{.origin = origin, .size = size, .turn = turn, .roughness = 0.8f}, get_kit_crease_degrees(values));
     }
     builder.write(mesh);
 }

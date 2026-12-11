@@ -758,9 +758,9 @@ void Tower_wall::add_level_face(const std::size_t cell, const std::size_t level)
         const std::array<uint32_t, 3> a{get_vertex(Wall_ring::outer, m_links[cell].outer, level), get_throat(cell, level), get_vertex(Wall_ring::inner, m_links[cell].inner, level)};
         const std::array<uint32_t, 3> b{get_vertex(Wall_ring::outer, m_links[next].outer, level), get_throat(next, level), get_vertex(Wall_ring::inner, m_links[next].inner, level)};
         if (below) {
-            m_builder.add_strip(b, a);
+            m_builder.add_strip(b, a, Kit_strip_path::open, Kit_strip_map::none);
         } else {
-            m_builder.add_strip(a, b);
+            m_builder.add_strip(a, b, Kit_strip_path::open, Kit_strip_map::none);
         }
         m_builder.map_planar(first_facet, Kit_texture_frame{});
         return;
@@ -781,15 +781,15 @@ void Tower_wall::add_level_face(const std::size_t cell, const std::size_t level)
     }
     if ((vertices[0].size() == 2) && (vertices[1].size() == 2)) {
         if (below) {
-            m_builder.add_strip(vertices[0], vertices[1]);
+            m_builder.add_strip(vertices[0], vertices[1], Kit_strip_path::open, Kit_strip_map::none);
         } else {
-            m_builder.add_strip(vertices[1], vertices[0]);
+            m_builder.add_strip(vertices[1], vertices[0], Kit_strip_path::open, Kit_strip_map::none);
         }
     } else if (below) {
         // A run of unequal counts: triangles.
-        m_builder.add_band(vertices[0], keys[0], vertices[1], keys[1]);
+        m_builder.add_band(vertices[0], keys[0], vertices[1], keys[1], Kit_strip_map::none);
     } else {
-        m_builder.add_band(vertices[1], keys[1], vertices[0], keys[0]);
+        m_builder.add_band(vertices[1], keys[1], vertices[0], keys[0], Kit_strip_map::none);
     }
     m_builder.map_planar(first_facet, Kit_texture_frame{});
 }

@@ -179,17 +179,17 @@ auto add_loft(Kit_mesh_builder& builder, const Kit_loft& loft) -> uint32_t
 
     // Each point's share of the way around: given, or measured along the longest ring.
     std::vector<float> share(n, 0.0f);
+    std::vector<float> ring_length(ring_count, 0.0f);
     float              measured = 0.0f;
     {
         uint32_t longest = 0;
         for (uint32_t r = 0; r < ring_count; ++r) {
             const std::span<const glm::vec3> ring = get_ring(r);
-            float length = 0.0f;
             for (uint32_t i = 0; i < cell_count; ++i) {
-                length += glm::length(ring[(i + 1) % n] - ring[i]);
+                ring_length[r] += glm::length(ring[(i + 1) % n] - ring[i]);
             }
-            if (length > measured) {
-                measured = length;
+            if (ring_length[r] > measured) {
+                measured = ring_length[r];
                 longest  = r;
             }
         }
@@ -208,39 +208,74 @@ auto add_loft(Kit_mesh_builder& builder, const Kit_loft& loft) -> uint32_t
             }
         }
     }
-    float period = fitted ? 1.0f : ((loft.around_length > 0.0f) ? loft.around_length : measured);
-    if (closed && (loft.map == Kit_loft_map::around)) {
-        period = get_kit_around_length(period);
+    // N3: a band whose two rings lie in one plane is a flat face.
+    std::vector<bool> flat_bands(band_count, false);
+    for (uint32_t band = 0; band < band_count; ++band) {
+        flat_bands[band] = closed && !fitted && is_flat_band(get_ring(band), get_ring((band + 1) % ring_count));
     }
-    // Each point's coordinate around from the seam point: [0, period) on a closed loft.
-    std::vector<float> around(n, 0.0f);
-    for (uint32_t i = 0; i < n; ++i) {
-        if (fitted) {
-            around[i] = share[i];
-            continue;
+    const bool  around_map = closed && (loft.map == Kit_loft_map::around);
+    const float period     = fitted ? 1.0f : ((loft.around_length > 0.0f) ? loft.around_length : measured);
+    // The period around of each ring. Mapped around, the rings joined by bands that are no flat face are one surface,
+    // which takes its widest ring's share of the length around, a whole number of tiles by Q2 (a bore apart from its rim).
+    std::vector<float> ring_period(ring_count, period);
+    if (around_map) {
+        std::vector<uint32_t> surface(ring_count);
+        for (uint32_t r = 0; r < ring_count; ++r) {
+            surface[r] = r;
         }
-        float relative = share[i] - share[loft.seam_point];
-        if (closed) {
-            relative -= std::floor(relative);
-            if (i == loft.seam_point) {
-                relative = 0.0f;
+        const auto find_surface = [&surface](uint32_t r) -> uint32_t {
+            while (surface[r] != r) {
+                r = surface[r];
+            }
+            return r;
+        };
+        for (uint32_t band = 0; band < band_count; ++band) {
+            if (!flat_bands[band]) {
+                surface[find_surface(band)] = find_surface((band + 1) % ring_count);
             }
         }
-        around[i] = relative * period;
+        std::vector<float> surface_length(ring_count, 0.0f);
+        for (uint32_t r = 0; r < ring_count; ++r) {
+            float& length = surface_length[find_surface(r)];
+            length = std::max(length, ring_length[r]);
+        }
+        for (uint32_t r = 0; r < ring_count; ++r) {
+            const float widest = surface_length[find_surface(r)];
+            ring_period[r] = get_kit_around_length((measured > 0.0f) ? (period * (widest / measured)) : period);
+        }
     }
+    // Each point's share around from the seam point: [0, 1) on a closed loft; fitted: as given.
+    std::vector<float> relative(n, 0.0f);
+    for (uint32_t i = 0; i < n; ++i) {
+        if (fitted) {
+            relative[i] = share[i];
+            continue;
+        }
+        relative[i] = share[i] - share[loft.seam_point];
+        if (closed) {
+            relative[i] -= std::floor(relative[i]);
+            if (i == loft.seam_point) {
+                relative[i] = 0.0f;
+            }
+        }
+    }
+    const auto get_around = [&](const uint32_t ring, const uint32_t i) -> float {
+        return relative[i] * ring_period[ring];
+    };
     // The coordinate around of cell i's second point: past the seam, one period on.
-    const auto get_next_around = [&](const uint32_t i) -> float {
+    const auto get_next_around = [&](const uint32_t ring, const uint32_t i) -> float {
         const uint32_t j = (i + 1) % n;
-        return (closed && !fitted && (j == loft.seam_point)) ? (around[j] + period) : around[j]; // fitted: as given, no period
+        return (closed && !fitted && (j == loft.seam_point)) ? (get_around(ring, j) + ring_period[ring]) : get_around(ring, j); // fitted: as given, no period
     };
     // The coordinates around of cell i's two points. A fitted cell whose shares fall is the folded back of a leaf: it
     // reads them as 1 - share, so the back runs the other way and is unmirrored seen from its own side (T3).
-    const auto get_cell_around = [&](const uint32_t i) -> std::array<float, 2> {
-        const float next = get_next_around(i);
-        if (fitted && (next < around[i])) {
-            return std::array<float, 2>{1.0f - around[i], 1.0f - next};
+    const auto get_cell_around = [&](const uint32_t ring, const uint32_t i) -> std::array<float, 2> {
+        const float here = get_around(ring, i);
+        const float next = get_next_around(ring, i);
+        if (fitted && (next < here)) {
+            return std::array<float, 2>{1.0f - here, 1.0f - next};
         }
-        return std::array<float, 2>{around[i], next};
+        return std::array<float, 2>{here, next};
     };
     const auto make_param = [&](const float along_value, const float around_value) -> glm::vec2 {
         switch (loft.map) {
@@ -252,17 +287,14 @@ auto add_loft(Kit_mesh_builder& builder, const Kit_loft& loft) -> uint32_t
     };
 
     const uint32_t saved_slot = builder.get_slot();
-    const Kit_texture_scope texture_scope{
-        builder,
-        (closed && (loft.map == Kit_loft_map::around)) ? period : 0.0f,
-        fitted ? Kit_texture_kind::fitted : Kit_texture_kind::metric
-    };
+    const Kit_texture_kind  texture_kind = fitted ? Kit_texture_kind::fitted : Kit_texture_kind::metric;
+    const Kit_texture_scope texture_scope{builder, 0.0f, texture_kind};
 
     const uint32_t first = static_cast<uint32_t>(builder.get_positions().size());
     for (uint32_t r = 0; r < ring_count; ++r) {
         const std::span<const glm::vec3> ring = get_ring(r);
         for (uint32_t i = 0; i < n; ++i) {
-            const uint32_t vertex = builder.add_vertex(ring[i], make_param(along[r], around[i]));
+            const uint32_t vertex = builder.add_vertex(ring[i], make_param(along[r], get_around(r, i)));
             if (!loft.ring_w1.empty()) {
                 builder.set_vertex_w1(vertex, loft.ring_w1[r]);
             }
@@ -285,11 +317,14 @@ auto add_loft(Kit_mesh_builder& builder, const Kit_loft& loft) -> uint32_t
     };
 
     // The bands, cell by cell; every cell states its corners from the (ring, point) grid, so no vertex doubles at a seam.
+    const uint32_t loft_first_facet = builder.get_facet_count();
     for (uint32_t band = 0; band < band_count; ++band) {
         const uint32_t upper_ring  = (band + 1) % ring_count;
         const uint32_t lower       = first + (band * n);
         const uint32_t upper       = first + (upper_ring * n);
         const uint32_t first_facet = builder.get_facet_count();
+        // A flat band joins the rings of two surfaces, of two periods; map_planar() gives its coordinates.
+        const Kit_texture_scope band_scope{builder, (around_map && !flat_bands[band]) ? ring_period[band] : 0.0f, texture_kind};
         for (uint32_t i = 0; i < cell_count; ++i) {
             const uint32_t cell_index = (band * cell_count) + i;
             const uint32_t j          = (i + 1) % n;
@@ -301,7 +336,7 @@ auto add_loft(Kit_mesh_builder& builder, const Kit_loft& loft) -> uint32_t
                 const uint32_t run = static_cast<uint32_t>(loft.mirror_run);
                 cell = ((2u * (i % run)) < run) ? Kit_loft_cell::diagonal_b : Kit_loft_cell::diagonal_a;
             }
-            const std::array<float, 2> cell_around = get_cell_around(i);
+            const std::array<float, 2> cell_around = get_cell_around(band, i);
             const Corner a{lower + i, make_param(along[band],     cell_around[0])};
             const Corner b{lower + j, make_param(along[band],     cell_around[1])};
             const Corner c{upper + j, make_param(along[band + 1], cell_around[1])};
@@ -318,7 +353,7 @@ auto add_loft(Kit_mesh_builder& builder, const Kit_loft& loft) -> uint32_t
                 builder.set_facet_params(params);
             }
         }
-        if (closed && !fitted && is_flat_band(get_ring(band), get_ring(upper_ring))) {
+        if (flat_bands[band]) {
             builder.map_planar(first_facet, loft.flat_frame);
         }
     }
@@ -355,7 +390,7 @@ auto add_loft(Kit_mesh_builder& builder, const Kit_loft& loft) -> uint32_t
                         builder.set_slot(loft.end_cell_slots[end_cell_base + i]);
                     }
                     const uint32_t             j           = (i + 1) % n;
-                    const std::array<float, 2> cell_around = get_cell_around(i);
+                    const std::array<float, 2> cell_around = get_cell_around(ring, i);
                     const Corner p{base + i, make_param(along[ring], cell_around[0])};
                     const Corner q{base + j, make_param(along[ring], cell_around[1])};
                     const Corner tip{apex, make_param(apex_along, 0.5f * (cell_around[0] + cell_around[1]))};
@@ -414,6 +449,9 @@ auto add_loft(Kit_mesh_builder& builder, const Kit_loft& loft) -> uint32_t
                 builder.add_hard_edge(first + (r * n) + i, first + (r * n) + i + 1);
             }
         }
+    }
+    if ((loft.shading == Kit_loft_shading::by_angle) && !loft.hard_rings.empty()) {
+        builder.add_hard_edges_by_angle(loft_first_facet, loft.crease_degrees);
     }
     if (loft.shading == Kit_loft_shading::smooth) {
         builder.set_smooth_from(first);
@@ -547,6 +585,7 @@ auto add_lathe(Kit_mesh_builder& builder, const Kit_frame& frame, const Kit_lath
         .band_slots    = lathe.band_slots,
         .end_slots     = lathe.end_slots,
         .hard_rings    = lathe.hard_rings,
+        .crease_degrees = lathe.crease_degrees,
         .map           = Kit_loft_map::around,
         .around_length = outline_length * widest * radial_scale,
         .point_s       = point_s,

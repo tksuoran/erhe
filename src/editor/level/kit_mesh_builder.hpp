@@ -130,8 +130,9 @@ enum class Kit_strip_path : unsigned int {
 
 enum class Kit_strip_map : unsigned int {
     from_vertices = 0, // the parameters the vertices carry (M1)
-    ruled              // s the arc length along the first row, its seam at index 0; t the length of each ruling to
+    ruled,             // s the arc length along the first row, its seam at index 0; t the length of each ruling to
                        // the second row, 0 on the second row (T3); a fan's point takes its cell's middle s (T7)
+    none               // no coordinates: the caller maps the facets (a flat face on vertices of a surface, map_planar())
 };
 
 // Saves the builder's texture state (the s period and the texture kind) and restores it when it ends; scopes nest.
@@ -238,6 +239,9 @@ public:
     // doc/plans/level_kit_texcoords.md), replacing their corner coordinates and marking them Kit_texture_kind::planar;
     // never applied unless called.
     void map_planar         (uint32_t first_facet, const Kit_texture_frame& frame);
+    // As map_planar(), each facet moved along v to continue the facet before it across their shared edge along u (one u
+    // direction): a strip bent about level lines reads unrolled.
+    void map_unrolled       (uint32_t first_facet, const Kit_texture_frame& frame);
     // Maps the facets from first_facet to the last added by one projection: u along the frame's x axis, v against its up
     // axis made perpendicular to x, from its origin; continuous across the facets. Every facet must face
     // cross(x_axis, up_axis) (verified; one facing away would read mirrored). From above: x_axis +X, up_axis -Z, so u
@@ -274,12 +278,15 @@ public:
     void add_strip   (std::span<const uint32_t> first, std::span<const uint32_t> second, Kit_strip_path path = Kit_strip_path::open, Kit_strip_map map = Kit_strip_map::from_vertices);
     // Triangles between two polylines whose keys rise along each, advancing on the smaller next key; they wind
     // (first[i], first[i + 1], second[j]). A closed ring repeats its first vertex at the end with its key plus a turn.
-    void add_band    (std::span<const uint32_t> first, std::span<const float> first_keys, std::span<const uint32_t> second, std::span<const float> second_keys);
+    void add_band    (std::span<const uint32_t> first, std::span<const float> first_keys, std::span<const uint32_t> second, std::span<const float> second_keys, Kit_strip_map map = Kit_strip_map::from_vertices);
 
     // A designed sharp edge between two vertices of a facet edge: the normals of the vertices on it do not average across it.
     void add_hard_edge(uint32_t a, uint32_t b);
     // The hard edges around a ring of count vertices from first: first + i to first + (i + 1) % count.
     void add_hard_loop(uint32_t first, uint32_t count);
+    // Names the edges of the facets from first_facet on sharper than crease_degrees that reach a hard edge's vertex
+    // through such edges: write() averages at a hard edge's vertex whatever the angles.
+    void add_hard_edges_by_angle(uint32_t first_facet, float crease_degrees);
     // The vertices from first to the last added shade round whatever the angles between their facets: write() gives
     // their corners normals as at a hard edge's vertex, split by the hard edges alone (a lumpy foliage clump).
     void set_smooth_from(uint32_t first);
@@ -309,6 +316,7 @@ private:
     std::vector<std::optional<glm::vec2>> m_vertex_params; // parallel to m_positions once set
     float                                 m_s_period{0.0f};
     Kit_texture_kind                      m_texture_kind{Kit_texture_kind::metric};
+    bool                                  m_vertex_params_read{true}; // false inside add_strip() and add_band() with Kit_strip_map::none
     std::vector<uint64_t>              m_hard_edges; // (min vertex << 32) | max vertex
     std::vector<std::array<uint32_t, 2>> m_smooth_ranges; // [first, end) vertex ranges of set_smooth_from()
     uint32_t                           m_slot{0};

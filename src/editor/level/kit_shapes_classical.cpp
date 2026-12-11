@@ -1,4 +1,5 @@
 #include "level/kit_blocks.hpp"
+#include "level/kit_geometry.hpp"
 #include "level/kit_leaf.hpp"
 #include "level/kit_mesh_builder.hpp"
 #include "level/kit_shapes.hpp"
@@ -119,7 +120,7 @@ void add_section_lathe(Kit_mesh_builder& builder, const std::vector<glm::vec2>& 
 
 // A round lathe of rings (y, radius) in quads, so it is its own mirror image across z = 0. Its flat caps map by T4 and
 // meet a band within the crease angle (the base's top), so the end rings are hard edges.
-void add_round_lathe(Kit_mesh_builder& builder, const int sides, const std::vector<glm::vec2>& rings)
+void add_round_lathe(Kit_mesh_builder& builder, const int sides, const std::vector<glm::vec2>& rings, const float crease_degrees)
 {
     std::vector<Kit_lathe_ring> lathe_rings;
     for (const glm::vec2& ring : rings) {
@@ -133,7 +134,8 @@ void add_round_lathe(Kit_mesh_builder& builder, const int sides, const std::vect
         .top        = Kit_lathe_cap::point,
         .bottom_y   = rings.front().x,
         .top_y      = rings.back().x,
-        .hard_rings = end_rings
+        .hard_rings = end_rings,
+        .crease_degrees = crease_degrees
     });
 }
 
@@ -170,7 +172,7 @@ void generate_column(const Kit_parameter_values& values, GEO::Mesh& mesh)
     for (const glm::vec2& ring : order.base) {
         rings.emplace_back((ring.x == 0.0f) ? ((base_y > 0.0f) ? (base_y - (0.02f * vd)) : 0.0f) : (base_y + (ring.x * vd)), ring.y * d);
     }
-    add_round_lathe(builder, sides, rings);
+    add_round_lathe(builder, sides, rings, get_kit_crease_degrees(values));
 
     const float abacus_y  = height - (order.abacus_height * vd);
     const float capital_y = abacus_y - (order.capital_height * vd);
@@ -190,7 +192,7 @@ void generate_column(const Kit_parameter_values& values, GEO::Mesh& mesh)
         rings.emplace_back(capital_y + (ring.x * vd), top_radius + (ring.y * d));
     }
     rings.back().x = abacus_y + (0.01f * vd);
-    add_round_lathe(builder, sides, rings);
+    add_round_lathe(builder, sides, rings, get_kit_crease_degrees(values));
     const float abacus_half = 0.5f * order.abacus_side * d;
     builder.add_box(glm::vec3{-abacus_half, abacus_y, -abacus_half}, glm::vec3{abacus_half, height, abacus_half});
 

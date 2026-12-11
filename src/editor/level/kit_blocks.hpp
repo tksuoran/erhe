@@ -1,6 +1,7 @@
 #pragma once
 
 #include "level/kit_mesh_builder.hpp"
+#include "level/kit_shape.hpp"
 
 #include <glm/glm.hpp>
 
@@ -76,7 +77,8 @@ public:
     std::span<const uint32_t>              cell_slots{};    // when given: per cell
     std::span<const uint32_t>              end_slots{};     // when given: the first end's, the last end's
     std::span<const uint32_t>              end_cell_slots{}; // when given: per cell of the fan ends, the first end's first
-    std::span<const uint32_t>              hard_rings{};    // rings whose loops are hard edges
+    std::span<const uint32_t>              hard_rings{};    // rings whose loops are hard edges; by_angle also the sharper edges reaching them
+    float                                  crease_degrees{c_kit_default_hard_edge_degrees}; // by_angle: the shape's (get_kit_crease_degrees())
     Kit_loft_shading                       shading{Kit_loft_shading::by_angle};
     std::span<const float>                 ring_w1{};       // inside a branch scope: per ring
     Kit_loft_map                           map{Kit_loft_map::around};
@@ -130,6 +132,7 @@ public:
     std::span<const uint32_t>       end_slots{};
     std::span<const float>          point_scales{};  // when given: each point's share of the ring's radius
     std::span<const uint32_t>       hard_rings{};
+    float                           crease_degrees{c_kit_default_hard_edge_degrees}; // the shape's (get_kit_crease_degrees())
     std::span<const float>          ring_t{};      // when given: each ring's metres along the profile (a loop: one more)
 };
 

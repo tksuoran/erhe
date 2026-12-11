@@ -6,6 +6,7 @@
 
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_geometry/shapes/sweep.hpp"
+#include "erhe_math/curve_path.hpp"
 
 #include <geogram/mesh/mesh.h>
 #include <glm/glm.hpp>
@@ -1026,21 +1027,29 @@ TEST(Kit_blocks, map_fitted_maps_the_named_walls_by_t4_about_the_upper_normal)
     expect_mapped_unmirrored(written);
     EXPECT_EQ(written.kinds[0], Kit_texture_kind::fitted);
     EXPECT_EQ(written.kinds[1], Kit_texture_kind::fitted);
-    // The wall's own plane, in the frame's units: 2 wide (the width) and 1 long.
+    // The wall's own plane in the frame's units, the width 2 and the length 1: its 1 m along the rim is 0.5 in u, about
+    // u = 0.5, and its 0.1 m height 0.1 in v.
     glm::vec2 lo{1.0e9f};
     glm::vec2 hi{-1.0e9f};
     for (const auto& corner : written.facets[1]) {
         lo = glm::min(lo, corner.texcoord);
         hi = glm::max(hi, corner.texcoord);
     }
-    EXPECT_GT(hi.x - lo.x, 0.1f);
-    EXPECT_GT(hi.y - lo.y, 0.01f);
+    expect_near(hi - lo, glm::vec2{0.5f, 0.1f});
+    EXPECT_NEAR(lo.x, 0.5f, 1.0e-4f);
 }
 
-// Every kind of leaf maps fitted: unmirrored on both faces, every corner with a coordinate in 0 to 1.
+// Every kind of leaf maps fitted: unmirrored on both faces, every corner of its faces with a coordinate in 0 to 1 (the
+// tip's v runs on at the last band's rate to about 0) and the walls' u in 0 to 1 (their v runs across the rim, about 0).
 TEST(Kit_blocks, add_leaf_maps_fitted_on_every_section)
 {
-    struct Case { Kit_leaf_section section; int across; float roll; };
+    class Case
+    {
+    public:
+        Kit_leaf_section section;
+        int              across;
+        float            roll;
+    };
     for (const Case& test_case : {Case{Kit_leaf_section::flat, 1, 0.0f}, Case{Kit_leaf_section::thick, 1, 0.0f}, Case{Kit_leaf_section::folded, 1, 0.0f}, Case{Kit_leaf_section::folded, 2, 0.0f}, Case{Kit_leaf_section::flat, 1, 0.5f * pi}}) {
         Kit_leaf leaf;
         leaf.spine   = {glm::vec3{0.0f, 0.0f, 0.0f}, glm::vec3{0.3f, 0.2f, 0.0f}, glm::vec3{0.7f, 0.3f, 0.0f}, glm::vec3{1.0f, 0.1f, 0.0f}};
@@ -1057,37 +1066,167 @@ TEST(Kit_blocks, add_leaf_maps_fitted_on_every_section)
         for (const Kit_texture_kind kind : written.kinds) {
             EXPECT_EQ(kind, Kit_texture_kind::fitted);
         }
+        // The faces are the loft's: the sweep's cells in two triangles and the tip's fan; the walls follow.
+        const std::size_t profile_count = (test_case.section == Kit_leaf_section::folded) ? ((test_case.across > 1) ? 10u : 6u) : 4u;
+        const std::size_t face_count    = (2 * (static_cast<std::size_t>(leaf.steps) - 1) * profile_count) + profile_count;
+        ASSERT_LT(face_count, written.facets.size());
+        for (std::size_t f = 0; f < written.facets.size(); ++f) {
+            for (const Written_corner& corner : written.facets[f]) {
+                EXPECT_GE(corner.texcoord.x, -1.0e-4f) << "facet " << f;
+                EXPECT_LE(corner.texcoord.x, 1.0f + 1.0e-4f) << "facet " << f;
+                if (f < face_count) {
+                    EXPECT_GE(corner.texcoord.y, -1.0e-3f) << "facet " << f;
+                    EXPECT_LE(corner.texcoord.y, 1.0f + 1.0e-4f) << "facet " << f;
+                }
+            }
+        }
         const Kit_texcoord_report report = check_kit_texcoords(written.mesh, Kit_normal_style::faceted, 30.0f);
         EXPECT_EQ(report.failure_count(), 0u) << (report.problems.empty() ? std::string{"none"} : report.problems.front());
     }
 }
 
-// A sweep maps s along the spine in metres and t around the profile at its widest scale; its caps map by T4.
-TEST(Kit_blocks, add_kit_sweep_maps_metric_along_and_around_with_planar_caps)
+// T8 from the sweep's grid: v is 1 less the ring's arc length share and u the profile point's share across, whatever the
+// spine does; a spine whose first tangent is square to its chord and leaves that turn by 180 degrees stay unmirrored.
+TEST(Kit_blocks, add_leaf_maps_fitted_from_its_grid_on_arching_spines)
 {
-    erhe::geometry::shapes::Sweep_parameters parameters;
-    constexpr int sides = 8;
-    for (int i = 0; i < sides; ++i) {
-        const float angle = 2.0f * pi * static_cast<float>(i) / static_cast<float>(sides);
-        parameters.profile.emplace_back(0.3f * std::cos(angle), 0.3f * std::sin(angle));
+    const std::array<std::array<glm::vec3, 4>, 3> spines{{
+        {glm::vec3{0.0f, 0.0f, 0.0f}, glm::vec3{0.0f, 1.0f, 0.0f}, glm::vec3{1.0f, 1.0f, 0.0f}, glm::vec3{1.0f, 0.0f, 0.0f}},
+        {glm::vec3{0.0f, 0.0f, 0.0f}, glm::vec3{0.0f, 1.0f, 0.2f}, glm::vec3{0.8f, 1.4f, 0.4f}, glm::vec3{1.2f, 0.3f, 0.6f}},
+        {glm::vec3{0.0f, 0.0f, 0.0f}, glm::vec3{0.6f, 0.8f, 0.0f}, glm::vec3{0.0f, 1.6f, 0.0f}, glm::vec3{-0.6f, 0.8f, 0.0f}}
+    }};
+    for (std::size_t k = 0; k < spines.size(); ++k) {
+        for (const float roll : {0.0f, 0.5f * pi}) {
+            Kit_leaf leaf;
+            leaf.spine = spines[k];
+            leaf.roll  = roll;
+            leaf.width = 0.2f;
+            Kit_mesh_builder builder;
+            GEO::Mesh        scratch{3, true};
+            add_leaf(builder, leaf, scratch);
+            const Written_mesh written{builder};
+            expect_mapped_unmirrored(written);
+            const Kit_texcoord_report report = check_kit_texcoords(written.mesh, Kit_normal_style::faceted, 30.0f);
+            EXPECT_EQ(report.failure_count(), 0u) << k << ": " << (report.problems.empty() ? std::string{"none"} : report.problems.front());
+            // The lens's points across: the left edge, the middle below, the right edge, the middle above.
+            const std::array<float, 4> shares{0.0f, 0.5f, 1.0f, 0.5f};
+            std::array<glm::vec3, 4> bezier_scratch{};
+            const Kit_arc_length arc{[&leaf, &bezier_scratch](const float t) -> glm::vec3 {
+                return erhe::math::bezier_point(leaf.spine, t, bezier_scratch);
+            }};
+            const uint32_t    ring_count = static_cast<uint32_t>(leaf.steps);
+            const std::size_t face_count = (2 * (ring_count - 1) * 4u) + 4u; // the base cap's walls follow
+            for (std::size_t f = 0; f < face_count; ++f) {
+                for (const Written_corner& corner : written.facets[f]) {
+                    if (corner.vertex >= (ring_count * 4u)) {
+                        continue; // the tip
+                    }
+                    const uint32_t ring  = corner.vertex / 4u;
+                    const uint32_t point = corner.vertex % 4u;
+                    EXPECT_NEAR(corner.texcoord.y, 1.0f - arc.get_share(static_cast<float>(ring) / static_cast<float>(leaf.steps)), 1.0e-5f) << k << " ring " << ring;
+                    const float share = shares[point];
+                    EXPECT_TRUE((std::abs(corner.texcoord.x - share) < 1.0e-5f) || (std::abs(corner.texcoord.x - (1.0f - share)) < 1.0e-5f)) << k << " point " << point << " u " << corner.texcoord.x;
+                }
+            }
+        }
     }
-    parameters.spine       = {glm::vec3{0.0f}, glm::vec3{0.0f, 4.0f, 0.0f}};
-    parameters.spine_steps = 4;
-    Kit_mesh_builder builder;
-    GEO::Mesh        scratch{3, true};
-    add_kit_sweep(builder, parameters, scratch, Kit_branch_w1::from_scope, 2.0f * pi * 0.3f);
-    const Written_mesh written{builder};
-    expect_mapped_unmirrored(written);
-    // 4 metres along (s), the circumference 1.885 m around (t, under two tiles: true length).
-    const std::array<glm::vec2, 2> bounds = written.get_bounds();
-    EXPECT_NEAR(bounds[1].x, 4.0f / c_kit_metres_per_tile, 1.0e-3f);
-    EXPECT_NEAR(bounds[1].y, 2.0f * pi * 0.3f / c_kit_metres_per_tile, 1.0e-3f);
-    std::size_t planar = 0;
-    for (const Kit_texture_kind kind : written.kinds) {
-        planar += (kind == Kit_texture_kind::planar) ? 1 : 0;
+}
+
+// Wood by T6: u around the profile from the point nearest the back, v the arc length from the spine's end; the caps by T4.
+TEST(Kit_blocks, add_kit_sweep_maps_wood_around_and_along_with_planar_caps)
+{
+    const auto make_circle = [](const float radius, const int sides) -> std::vector<glm::vec2> {
+        std::vector<glm::vec2> profile;
+        for (int i = 0; i < sides; ++i) {
+            const float angle = 2.0f * pi * static_cast<float>(i) / static_cast<float>(sides);
+            profile.emplace_back(radius * std::cos(angle), radius * std::sin(angle));
+        }
+        return profile;
+    };
+    // A standing cylinder 4 m long, 1.885 m around: under two tiles, its true length.
+    {
+        erhe::geometry::shapes::Sweep_parameters parameters;
+        parameters.profile     = make_circle(0.3f, 8);
+        parameters.spine       = {glm::vec3{0.0f}, glm::vec3{0.0f, 4.0f, 0.0f}};
+        parameters.spine_steps = 4;
+        Kit_mesh_builder builder;
+        GEO::Mesh        scratch{3, true};
+        add_kit_sweep(builder, parameters, scratch, Kit_branch_w1::from_scope, 2.0f * pi * 0.3f);
+        const Written_mesh written{builder};
+        expect_mapped_unmirrored(written);
+        std::size_t planar = 0;
+        glm::vec2   hi{-1.0e9f};
+        glm::vec2   lo{1.0e9f};
+        for (std::size_t f = 0; f < written.facets.size(); ++f) {
+            if (written.kinds[f] == Kit_texture_kind::planar) {
+                ++planar;
+                continue;
+            }
+            for (const Written_corner& corner : written.facets[f]) {
+                lo = glm::min(lo, corner.texcoord);
+                hi = glm::max(hi, corner.texcoord);
+                // v from the top end: 0 at y = 4.
+                EXPECT_NEAR(corner.texcoord.y, (4.0f - corner.position.y) / c_kit_metres_per_tile, 1.0e-4f);
+            }
+        }
+        EXPECT_EQ(planar, 2u); // the two caps of 8 corners
+        expect_near(lo, glm::vec2{0.0f});
+        expect_near(hi, glm::vec2{2.0f * pi * 0.3f, 4.0f} / c_kit_metres_per_tile, 1.0e-3f);
+        // The seam (u = 0) at the profile point nearest the back (-Z).
+        float back_z = 1.0e9f;
+        for (const std::vector<Written_corner>& facet : written.facets) {
+            for (const Written_corner& corner : facet) {
+                back_z = std::min(back_z, corner.position.z);
+            }
+        }
+        for (std::size_t f = 0; f < written.facets.size(); ++f) {
+            for (const Written_corner& corner : written.facets[f]) {
+                if ((written.kinds[f] != Kit_texture_kind::planar) && (corner.position.z < (back_z + 1.0e-5f))) {
+                    EXPECT_TRUE((std::abs(corner.texcoord.x) < 1.0e-4f) || (std::abs(corner.texcoord.x - hi.x) < 1.0e-4f)) << corner.texcoord.x;
+                }
+            }
+        }
+        EXPECT_EQ(check_kit_texcoords(written.mesh, Kit_normal_style::faceted, 30.0f).failure_count(), 0u);
     }
-    EXPECT_EQ(planar, 2u); // the two caps of 8 corners
-    EXPECT_EQ(check_kit_texcoords(written.mesh, Kit_normal_style::faceted, 30.0f).failure_count(), 0u);
+    // Tapered to a point, widest at 1.2 times a 0.5 m radius: 3.77 m around the widest key, rounded to 4 tiles (Q2); the
+    // tip's corners take the middle u of their base edges and v 0 (T7).
+    {
+        erhe::geometry::shapes::Sweep_parameters parameters;
+        parameters.profile     = make_circle(0.5f, 8);
+        parameters.spine       = {glm::vec3{0.0f}, glm::vec3{0.0f, 3.0f, 0.0f}};
+        parameters.spine_steps = 6;
+        parameters.taper       = {glm::vec2{0.0f, 1.0f}, glm::vec2{0.5f, 1.2f}, glm::vec2{1.0f, 0.0f}};
+        Kit_mesh_builder builder;
+        GEO::Mesh        scratch{3, true};
+        add_kit_sweep(builder, parameters, scratch, Kit_branch_w1::from_scope, 2.0f * pi * 0.5f);
+        const Written_mesh written{builder};
+        expect_mapped_unmirrored(written);
+        const uint32_t tip = static_cast<uint32_t>(6 * 8);
+        float          u_max = 0.0f;
+        std::size_t    tip_corners = 0;
+        for (std::size_t f = 0; f < written.facets.size(); ++f) {
+            const std::vector<Written_corner>& facet = written.facets[f];
+            for (std::size_t c = 0; c < facet.size(); ++c) {
+                if (written.kinds[f] != Kit_texture_kind::planar) {
+                    u_max = std::max(u_max, facet[c].texcoord.x);
+                }
+                if (facet[c].vertex != tip) {
+                    continue;
+                }
+                ++tip_corners;
+                EXPECT_NEAR(facet[c].texcoord.y, 0.0f, 1.0e-5f);
+                const glm::vec2 base0 = facet[(c + 1) % 3].texcoord;
+                const glm::vec2 base1 = facet[(c + 2) % 3].texcoord;
+                EXPECT_NEAR(facet[c].texcoord.x, 0.5f * (base0.x + base1.x), 1.0e-5f);
+            }
+        }
+        EXPECT_EQ(tip_corners, 8u);
+        EXPECT_NEAR(u_max, 4.0f / c_kit_metres_per_tile, 1.0e-4f);
+        // K5: the tip's fan edges are poles but the one on the seam, whose ring end differs by the period (T6 with T7).
+        const Kit_texcoord_report report = check_kit_texcoords(written.mesh, Kit_normal_style::smooth, 80.0f);
+        EXPECT_EQ(report.discontinuous, 1u) << (report.problems.empty() ? std::string{"none"} : report.problems.front());
+        EXPECT_EQ(report.pole, 7u);
+        EXPECT_EQ(report.whole_seams, 5u);
+    }
 }
 
 TEST(Kit_blocks, planar_kind_marks_projections_in_the_facet_plane)
