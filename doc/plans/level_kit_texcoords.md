@@ -1,6 +1,6 @@
 # Level kit texture coordinates
 
-Status: proposed
+Status: in progress
 
 Kit pieces get texture coordinate set 0, written by the shape generators
 through `Kit_mesh_builder`, and tangents made from it, so a tiling material
@@ -9,9 +9,8 @@ shape. This plan extends `doc/editor/level_kit_shapes.md` "Shared
 construction" and `doc/editor/level_tools.md` "Kit brushes", and follows the
 conventions of `doc/erhe/geometry.md` "Shape texture coordinates".
 
-Units A1, P1 and P2 are done. The open decisions Q1 - Q8 ("For the user
-to rule on") are answered before unit P3 starts; A2 - A4 do not depend on
-them. The order is A1, P, A2 - A4, R1, B, C, D.
+Units A1, P0, P1 and P2 are done; Q1 - Q8 are ruled (U5, U6). The order
+is A1, P, A2 - A4, R1, B, C, D.
 
 ## Rulings
 
@@ -35,6 +34,18 @@ them. The order is A1, P, A2 - A4, R1, B, C, D.
   through it: no content that matters is built from kit shapes, and no
   older kit shape, former build or former shape id is kept for backward
   compatibility.
+
+- U5 (user, 2026-12-11) Q1 - Q6 and Q8 take the recommended answers
+  ("Decisions").
+- U6 (user, 2026-12-11) Q7: the box map is not one fixed rule; L2 takes
+  options and parameters so every need is met. `Kit_box_map` carries a
+  mode (`upright` by T4 from the box's frame; `along` a named axis by T5;
+  `longest`, along the longest side where it is the given ratio of the
+  next, else `upright`; `fitted`, one image per face), the axis or ratio,
+  an optional texture frame apart from the geometry frame (so boxes of one
+  row or wall continue each other), an offset and a quarter-turn rotation
+  of the map. A call site picks what its part needs; `set_facet_params()`
+  overrides single faces after the call.
 
 ## Source facts
 
@@ -256,8 +267,18 @@ the copies it replaces.
 ### L2 Box
 
 ```cpp
-enum class Kit_box_map : unsigned int { upright = 0, along_x, along_y, along_z };
-void Kit_mesh_builder::add_box(const Kit_frame& frame, const glm::vec3& lo, const glm::vec3& hi, Kit_box_map map = Kit_box_map::upright);
+enum class Kit_box_map_mode : unsigned int { upright = 0, along, longest, fitted };
+class Kit_box_map // U6; P3 settles the exact members
+{
+public:
+    Kit_box_map_mode                 mode{Kit_box_map_mode::upright};
+    int                              axis{0};            // along: 0 x, 1 y, 2 z of the box frame
+    float                            longest_ratio{4.0f}; // longest: the side ratio that makes it a long member
+    std::optional<Kit_texture_frame> texture_frame;      // empty: the box's own frame
+    glm::vec2                        offset{0.0f};       // metres
+    int                              quarter_turns{0};
+};
+void Kit_mesh_builder::add_box(const Kit_frame& frame, const glm::vec3& lo, const glm::vec3& hi, const Kit_box_map& map = {});
 ```
 
 The box `[lo, hi]` of the frame: 8 vertices, 6 quads, as `add_box(lo, hi)`
@@ -265,7 +286,8 @@ builds it. `add_box(lo, hi)` forwards with the piece's frame and
 `upright`; `add_beam()` forwards with the frame along a - b and the map
 along that axis.
 
-- Directions: `upright` maps every face by T4 from the box's frame
+- Directions (U6 adds `longest`, `fitted`, the texture frame, the offset
+  and the quarter turns to these): `upright` maps every face by T4 from the box's frame
   (origin, x, y), so a leaning leg carries its texture with it and the
   coplanar faces of the boxes of one frame continue each other. `along_*`
   is T5: the four faces along the named axis map s along it from the
@@ -845,7 +867,9 @@ point or length), and adds the files' shapes to the enforcement list.
   pieces of every kit; then this plan's line leaves
   `doc/plans/open_items.md` "Work order".
 
-## For the user to rule on
+## Decisions
+
+Ruled 2026-12-11: the recommended answers (U5), and Q7 by U6.
 
 - Q1 Tile size. Recommended: 1 metre per tile on every kit, as the
   subdivided `make_box()`; a material scales itself.
