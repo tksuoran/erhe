@@ -23,6 +23,11 @@ are answered before unit B1 starts; units A1 - A4 do not depend on them.
   The four alternatives the user rejected stay out: per-facet unit-disc
   coordinates in set 0, one generic box projection as the main mapping,
   an xatlas unwrap, triplanar mapping in the shader.
+- U3 (user, 2026-12-11) The building block shapes carry parametric
+  coordinates, and those are the default source of texture coordinate 0.
+  A flat-face projection is never the default: it is a helper a generator
+  calls by choice for a face group (T4), and a facet that nobody gives
+  coordinates has none, which check K1 reports.
 
 ## Source facts
 
@@ -102,7 +107,8 @@ question each names.
   tiles, never larger ones.
 - T3 Image row 0 is at `v = 0` and the map is unmirrored seen from outside,
   so every tangent `w` is +1.
-- T4 A flat face maps in its own plane, without stretch, from a texture
+- T4 A face group a generator chooses to project (U3) maps in its own
+  plane, without stretch, from a texture
   frame (origin, x axis, up axis; the piece's own frame by default). With
   `n` the face normal: `u_dir = normalize(cross(up, n))`, or the frame's x
   axis when `n` is along `up`; `v_dir = cross(u_dir, n)`;
@@ -136,13 +142,18 @@ question each names.
 
 ## Mechanism
 
-- M1 `Kit_mesh_builder` keeps texture state the way it keeps the slot (S3):
-  the state applies to the facets added after it, and the builder resolves
-  and stores the corner coordinates of each facet when the facet is added.
-  A scope class restores the former state, as `Kit_wind_branch_scope` does.
-- M2 Planar state (the default): `set_texture_frame(const
-  Kit_texture_frame&)`; a facet maps by T4. A generator sets a frame for a
-  turned or offset part and leaves it alone for the rest.
+- M1 Parametric coordinates (U3): whatever adds geometry gives it
+  parametric coordinates (s, t), metres of surface distance along the
+  block's own directions; texture coordinate 0 is (s, t) divided by
+  `c_kit_metres_per_tile`. A building block (M7) states its own; a
+  hand-built face states them per vertex as it adds it, or per corner (M4).
+  The builder resolves and stores the corner coordinates of each facet when
+  the facet is added; texture state that applies to later facets is
+  restored by a scope class, as `Kit_wind_branch_scope` does.
+- M2 Projection helper, by choice only: a generator projects a face group
+  by T4 from a `Kit_texture_frame`. Nothing applies it automatically, and
+  `write()` leaves a facet without coordinates without texture
+  coordinate 0 (no zero fill, no fallback).
 - M3 Surface state: `set_texture_surface(float u_period)`; a facet reads
   the surface coordinates its vertices carry (`set_vertex_surface(vertex,
   uv)`, tiles). With a period, the facet's corners are unwrapped against
@@ -247,8 +258,8 @@ Each unit is one commit. "Files" lists what it changes besides its tests.
 ### A Foundation
 
 - A1 (`opus`) The builder mechanism M1 - M6 with the constant of T2, and
-  unit tests of each state on hand-made facets. With it every shape has
-  planar coordinates from the piece's frame. Files: `kit_mesh_builder.hpp`,
+  unit tests of each state on hand-made facets. No shape has coordinates
+  yet: blocks get theirs in B1. Files: `kit_mesh_builder.hpp`,
   `kit_mesh_builder.cpp`, a new `test/test_kit_mesh_builder_texcoords.cpp`;
   a "Texture coordinates" part in `doc/editor/level_kit_shapes.md` "Shared
   construction".
@@ -277,7 +288,8 @@ Each unit is one commit. "Files" lists what it changes besides its tests.
 
 ### B Helpers
 
-- B1 (`opus`) The builder's own helpers by M7: `add_box()` (T4),
+- B1 (`opus`) The builder's own helpers by M7, each with its natural
+  parameterization (M1): `add_box()` (per face, T4 orientation),
   `add_beam()` (T5), `add_prism()`, `add_ring_solid()`,
   `add_ring_solid_paired_caps()`, `add_x_prism()`, `add_band()` (T6, T7).
   Files: `kit_mesh_builder.cpp`.
