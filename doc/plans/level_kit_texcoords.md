@@ -827,8 +827,10 @@ Move pattern (from P3; a P4 - P15 brief cites it):
   as y, up as z) and makes the end rings hard when it shades smooth; a
   `ruled` strip has t 0 on the second row and the ruling's length on the
   first (T3 with its winding).
-- P8 (`sonnet`) The L5 and L6 sites of the two `kit_shapes_machine_*`
-  files (`add_flat_prism()`, the gear teeth, `add_wire()`).
+- P8 (`sonnet`, done) The L5 and L6 sites of the two `kit_shapes_machine_*`
+  files (`add_flat_prism()`, the gear teeth, the bevel tooth (`back`), the
+  follower wedge, `add_wire()` as a wrapper over `add_sweep()`); geometry
+  unchanged.
 - P9 (`opus`) `kit_shapes_build_21_24.cpp`: the ring solid copies onto
   L3 (`add_limb()`, the conch, `add_lantern_solid()`, the ridges, the
   panel, `add_arch_band()`), L2, L4, L5. Sets the pattern for a file-local

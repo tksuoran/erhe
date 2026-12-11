@@ -38,24 +38,6 @@ constexpr glm::vec3 z_axis{0.0f, 0.0f, 1.0f};
     return glm::vec3{std::cos(angle), 0.0f, -std::sin(angle)};
 }
 
-// A convex polygon, counter-clockwise seen from its front, and its copy moved by `depth` behind it.
-void add_prism_between(Kit_mesh_builder& builder, const std::span<const glm::vec3> front_points, const glm::vec3& depth)
-{
-    std::vector<uint32_t> front;
-    std::vector<uint32_t> back;
-    for (const glm::vec3& point : front_points) {
-        front.push_back(builder.add_vertex(point));
-        back .push_back(builder.add_vertex(point + depth));
-    }
-    builder.add_polygon(front);
-    const std::vector<uint32_t> reversed(back.rbegin(), back.rend());
-    builder.add_polygon(reversed);
-    for (std::size_t i = 0; i < front.size(); ++i) {
-        const std::size_t j = (i + 1) % front.size();
-        builder.add_quad(front[i], back[i], back[j], front[j]);
-    }
-}
-
 // A ratio parameter within its own range.
 [[nodiscard]] auto make_share_parameter(const char* name, const char* description, const float default_value, const float min_value, const float max_value) -> Kit_parameter
 {
@@ -68,22 +50,6 @@ void add_prism_between(Kit_mesh_builder& builder, const std::span<const glm::vec
 [[nodiscard]] auto make_base_connector() -> Kit_connector
 {
     return Kit_connector{.name = "base", .position = glm::vec3{0.0f}, .outward = glm::vec3{0.0f, -1.0f, 0.0f}, .up = glm::vec3{0.0f, 0.0f, 1.0f}};
-}
-
-// A prism from the level outline at its top down by the height; the outline may run either way around.
-void add_flat_prism(Kit_mesh_builder& builder, std::vector<glm::vec3> outline, const float height)
-{
-    // Twice the outline's area seen from above: positive when it runs counter-clockwise.
-    float area = 0.0f;
-    for (std::size_t i = 0; i < outline.size(); ++i) {
-        const glm::vec3& a = outline[i];
-        const glm::vec3& b = outline[(i + 1) % outline.size()];
-        area += (a.z * b.x) - (a.x * b.z);
-    }
-    if (area < 0.0f) {
-        std::reverse(outline.begin(), outline.end());
-    }
-    add_prism_between(builder, outline, glm::vec3{0.0f, -height, 0.0f});
 }
 
 // A gear tooth from y0 up to y1: its middle on the pitch line at `center`, standing out along `out` (unit, level).
@@ -99,7 +65,7 @@ void add_gear_tooth(Kit_mesh_builder& builder, const glm::vec3& center, const gl
         top + (root * out) - ((1.05f * module) * along), top - (pitch * along), top + (tip * out) - ((0.4f * module) * along),
         top + (tip * out) + ((0.4f * module) * along), top + (pitch * along), top + (root * out) + ((1.05f * module) * along)
     };
-    add_flat_prism(builder, outline, y1 - y0);
+    add_kit_flat_prism(builder, outline, glm::vec3{0.0f, y0 - y1, 0.0f});
 }
 
 // A prism of `sides` sides around the upright through the origin from y0 to y1, its corners `outer` from the axis
@@ -138,41 +104,6 @@ void add_bored_prism(Kit_mesh_builder& builder, const int sides, const float out
         .map         = Kit_loft_map::around,
         .seam_point  = get_kit_seam_point(Kit_frame{}, outline)
     });
-}
-
-// A point of a wire's path: its middle, and the two unit directions its four corners stand off along: `up`, and
-// `side` (the direction of travel crossed with `up`).
-class Wire_point
-{
-public:
-    glm::vec3 center{0.0f};
-    glm::vec3 up    {0.0f, 1.0f, 0.0f};
-    glm::vec3 side  {0.0f, 0.0f, 1.0f};
-};
-
-// A wire along its points: a tube of four corners in triangles, between two end faces.
-void add_wire(Kit_mesh_builder& builder, const std::span<const Wire_point> points, const float half)
-{
-    const uint32_t count = static_cast<uint32_t>(points.size());
-    const uint32_t first = static_cast<uint32_t>(builder.get_positions().size());
-    for (const Wire_point& point : points) {
-        builder.add_vertex(point.center - (half * point.up));
-        builder.add_vertex(point.center - (half * point.side));
-        builder.add_vertex(point.center + (half * point.up));
-        builder.add_vertex(point.center + (half * point.side));
-    }
-    for (uint32_t r = 0; (r + 1) < count; ++r) {
-        const uint32_t lower = first + (4 * r);
-        const uint32_t upper = lower + 4;
-        for (uint32_t i = 0; i < 4; ++i) {
-            const uint32_t j = (i + 1) % 4;
-            builder.add_triangle(lower + i, lower + j, upper + j);
-            builder.add_triangle(lower + i, upper + j, upper + i);
-        }
-    }
-    const uint32_t last = first + (4 * (count - 1));
-    builder.add_quad(first + 3, first + 2, first + 1, first);
-    builder.add_quad(last, last + 1, last + 2, last + 3);
 }
 
 //
@@ -658,7 +589,7 @@ void generate_spring(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const int   total = spring.coils * spring_stretches;
     Kit_mesh_builder builder;
     builder.set_slot(spring_steel_slot);
-    std::vector<Wire_point> points;
+    std::vector<Kit_wire_point> points;
     if (spring.form == Spring_form::extension) {
         // Along X; no point of a coil lies straight under the axis, so the spring rests on two lines.
         const float pitch = spring_closed * spring.wire;
@@ -667,7 +598,7 @@ void generate_spring(const Kit_parameter_values& values, GEO::Mesh& mesh)
             const float     turn  = static_cast<float>(k) / static_cast<float>(spring_stretches);
             const float     angle = two_pi * (turn + (0.5f / static_cast<float>(spring_stretches)));
             const glm::vec3 out{0.0f, -std::cos(angle), -std::sin(angle)};
-            points.push_back(Wire_point{.center = glm::vec3{start + (pitch * turn), spring.axis_y, 0.0f} + (r * out), .up = x_axis, .side = out});
+            points.push_back(Kit_wire_point{.center = glm::vec3{start + (pitch * turn), spring.axis_y, 0.0f} + (r * out), .up = x_axis, .side = out});
         }
         // A hook at each end: half a ring of the coil's radius from the coil's end point, in the plane through the
         // axis and that point, so it rises from the coil's lowest side.
@@ -675,14 +606,14 @@ void generate_spring(const Kit_parameter_values& values, GEO::Mesh& mesh)
         const glm::vec3 rise{0.0f, std::cos(end_angle), std::sin(end_angle)};
         const glm::vec3 normal = glm::cross(x_axis, rise);
         // One wire: the hooks continue the coil, the joints mitred between the coil's frame and the hook's.
-        const auto hook_point = [&](const float side, const int k) -> Wire_point {
+        const auto hook_point = [&](const float side, const int k) -> Kit_wire_point {
             const float     angle = pi * ((static_cast<float>(k) / static_cast<float>(spring_hook)) - 0.5f);
             const glm::vec3 out   = ((side * std::cos(angle)) * x_axis) + (std::sin(angle) * rise);
             const glm::vec3 center{side * (-start), spring.axis_y, 0.0f};
             // Toward the coil at the start, away from it at the end: `up` keeps the travel crossed with it `out`.
-            return Wire_point{.center = center + (r * out), .up = normal, .side = out};
+            return Kit_wire_point{.center = center + (r * out), .up = normal, .side = out};
         };
-        std::vector<Wire_point> wire;
+        std::vector<Kit_wire_point> wire;
         for (int k = spring_hook; k > 0; --k) {
             wire.push_back(hook_point(-1.0f, k));
         }
@@ -692,7 +623,7 @@ void generate_spring(const Kit_parameter_values& values, GEO::Mesh& mesh)
         }
         wire[spring_hook].up                        = x_axis + normal;
         wire[wire.size() - 1 - spring_hook].up      = x_axis + normal;
-        add_wire(builder, wire, half);
+        add_kit_wire(builder, wire, half);
     } else {
         // About Y from +X toward -Z: a flat coil on the ground, then the coils up to the top.
         const bool  compression = (spring.form == Spring_form::compression);
@@ -712,16 +643,16 @@ void generate_spring(const Kit_parameter_values& values, GEO::Mesh& mesh)
                     y = second + ((top - second) * static_cast<float>(k - spring_stretches) / static_cast<float>(total - spring_stretches));
                 }
             }
-            points.push_back(Wire_point{.center = (r * out) + (y * y_axis), .up = y_axis, .side = out});
+            points.push_back(Kit_wire_point{.center = (r * out) + (y * y_axis), .up = y_axis, .side = out});
         }
         const float leg = spring_leg * 2.0f * r;
         if (!compression) {
             // A leg from each end along the wire's tangent, the wire's own first and last stretch: toward +Z on the
             // ground, toward -Z at the top.
-            points.insert(points.begin(), Wire_point{.center = glm::vec3{r, half, leg}, .up = y_axis, .side = x_axis});
-            points.push_back(Wire_point{.center = glm::vec3{r, top, -leg}, .up = y_axis, .side = x_axis});
+            points.insert(points.begin(), Kit_wire_point{.center = glm::vec3{r, half, leg}, .up = y_axis, .side = x_axis});
+            points.push_back(Kit_wire_point{.center = glm::vec3{r, top, -leg}, .up = y_axis, .side = x_axis});
         }
-        add_wire(builder, points, half);
+        add_kit_wire(builder, points, half);
     }
     builder.write(mesh);
 }
@@ -929,6 +860,37 @@ void generate_cam(const Kit_parameter_values& values, GEO::Mesh& mesh)
 }
 
 } // anonymous namespace
+
+void add_kit_flat_prism(Kit_mesh_builder& builder, std::vector<glm::vec3> outline, const glm::vec3& depth)
+{
+    // Twice the outline's area seen from above: positive when it runs counter-clockwise.
+    float area = 0.0f;
+    for (std::size_t i = 0; i < outline.size(); ++i) {
+        const glm::vec3& a = outline[i];
+        const glm::vec3& b = outline[(i + 1) % outline.size()];
+        area += (a.z * b.x) - (a.x * b.z);
+    }
+    if (area < 0.0f) {
+        std::reverse(outline.begin(), outline.end());
+    }
+    add_extrusion(builder, Kit_extrusion{.outline = outline, .depth = depth});
+}
+
+void add_kit_wire(Kit_mesh_builder& builder, const std::span<const Kit_wire_point> points, const float half_up, const float half_side)
+{
+    std::vector<Kit_sweep_station> stations;
+    stations.reserve(points.size());
+    for (const Kit_wire_point& point : points) {
+        stations.push_back(Kit_sweep_station{.center = point.center, .side = -half_side * point.side, .up = half_up * point.up});
+    }
+    const std::array<glm::vec2, 4> section{{{0.0f, -1.0f}, {1.0f, 0.0f}, {0.0f, 1.0f}, {-1.0f, 0.0f}}};
+    add_sweep(builder, Kit_sweep{.stations = stations, .section = section, .cell = Kit_loft_cell::diagonal_a});
+}
+
+void add_kit_wire(Kit_mesh_builder& builder, const std::span<const Kit_wire_point> points, const float half)
+{
+    add_kit_wire(builder, points, half, half);
+}
 
 auto get_kit_cam_pear_reach(const float radius, const float lift, const float angle) -> float
 {

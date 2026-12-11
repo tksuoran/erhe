@@ -38,44 +38,9 @@ constexpr glm::vec3 z_axis{0.0f, 0.0f, 1.0f};
     return glm::vec3{std::cos(angle), 0.0f, -std::sin(angle)};
 }
 
-// A convex polygon, counter-clockwise seen from its front, and its copy moved by `depth` behind it.
-void add_prism_between(Kit_mesh_builder& builder, const std::span<const glm::vec3> front_points, const glm::vec3& depth)
-{
-    std::vector<uint32_t> front;
-    std::vector<uint32_t> back;
-    for (const glm::vec3& point : front_points) {
-        front.push_back(builder.add_vertex(point));
-        back .push_back(builder.add_vertex(point + depth));
-    }
-    builder.add_polygon(front);
-    const std::vector<uint32_t> reversed(back.rbegin(), back.rend());
-    builder.add_polygon(reversed);
-    for (std::size_t i = 0; i < front.size(); ++i) {
-        const std::size_t j = (i + 1) % front.size();
-        builder.add_quad(front[i], back[i], back[j], front[j]);
-    }
-}
-
 [[nodiscard]] auto make_base_connector() -> Kit_connector
 {
     return Kit_connector{.name = "base", .position = glm::vec3{0.0f}, .outward = glm::vec3{0.0f, -1.0f, 0.0f}, .up = glm::vec3{0.0f, 0.0f, 1.0f}};
-}
-
-// A prism from the level outline at its top down to its copy moved by `depth` (downward); the outline may run
-// either way around.
-void add_flat_prism(Kit_mesh_builder& builder, std::vector<glm::vec3> outline, const glm::vec3& depth)
-{
-    // Twice the outline's area seen from above: positive when it runs counter-clockwise.
-    float area = 0.0f;
-    for (std::size_t i = 0; i < outline.size(); ++i) {
-        const glm::vec3& a = outline[i];
-        const glm::vec3& b = outline[(i + 1) % outline.size()];
-        area += (a.z * b.x) - (a.x * b.z);
-    }
-    if (area < 0.0f) {
-        std::reverse(outline.begin(), outline.end());
-    }
-    add_prism_between(builder, outline, depth);
 }
 
 // A gear tooth from y0 up to y1: its middle on the pitch line at `center` halfway up, standing out along `out`
@@ -101,48 +66,7 @@ void add_gear_tooth(
         top + (root * out) - ((1.05f * module) * along), top - (pitch * along), top + (tip * out) - ((0.4f * module) * along),
         top + (tip * out) + ((0.4f * module) * along), top + (pitch * along), top + (root * out) + ((1.05f * module) * along)
     };
-    add_flat_prism(builder, outline, glm::vec3{0.0f, -height, 0.0f} - ((height * lean) * along));
-}
-
-// A point of a wire's path: its middle, and the two unit directions its four corners stand off along: `up`, and
-// `side` (the direction of travel crossed with `up`).
-class Wire_point
-{
-public:
-    glm::vec3 center{0.0f};
-    glm::vec3 up    {0.0f, 1.0f, 0.0f};
-    glm::vec3 side  {0.0f, 0.0f, 1.0f};
-};
-
-// A wire along its points: a tube of four corners in triangles, between two end faces; its corners stand
-// `half_up` off along `up` and `half_side` off along `side`.
-void add_wire(Kit_mesh_builder& builder, const std::span<const Wire_point> points, const float half_up, const float half_side)
-{
-    const uint32_t count = static_cast<uint32_t>(points.size());
-    const uint32_t first = static_cast<uint32_t>(builder.get_positions().size());
-    for (const Wire_point& point : points) {
-        builder.add_vertex(point.center - (half_up * point.up));
-        builder.add_vertex(point.center - (half_side * point.side));
-        builder.add_vertex(point.center + (half_up * point.up));
-        builder.add_vertex(point.center + (half_side * point.side));
-    }
-    for (uint32_t r = 0; (r + 1) < count; ++r) {
-        const uint32_t lower = first + (4 * r);
-        const uint32_t upper = lower + 4;
-        for (uint32_t i = 0; i < 4; ++i) {
-            const uint32_t j = (i + 1) % 4;
-            builder.add_triangle(lower + i, lower + j, upper + j);
-            builder.add_triangle(lower + i, upper + j, upper + i);
-        }
-    }
-    const uint32_t last = first + (4 * (count - 1));
-    builder.add_quad(first + 3, first + 2, first + 1, first);
-    builder.add_quad(last, last + 1, last + 2, last + 3);
-}
-
-void add_wire(Kit_mesh_builder& builder, const std::span<const Wire_point> points, const float half)
-{
-    add_wire(builder, points, half, half);
+    add_kit_flat_prism(builder, outline, glm::vec3{0.0f, -height, 0.0f} - ((height * lean) * along));
 }
 
 // A frame whose y runs along +X from the origin given: for a round bar along X.
@@ -429,10 +353,11 @@ void generate_follower(const Kit_parameter_values& values, GEO::Mesh& mesh)
     } else {
         // A wedge whose edge, a narrow land around the origin, lies along Z on the ground.
         builder.set_slot(follower_steel_slot);
+        // The land's first point is the seam: underneath.
         const std::array<glm::vec3, 4> front{{
-            {-0.6f * d, 1.5f * d, 0.6f * d}, {-0.05f * d, 0.0f, 0.6f * d}, {0.05f * d, 0.0f, 0.6f * d}, {0.6f * d, 1.5f * d, 0.6f * d}
+            {-0.05f * d, 0.0f, 0.6f * d}, {0.05f * d, 0.0f, 0.6f * d}, {0.6f * d, 1.5f * d, 0.6f * d}, {-0.6f * d, 1.5f * d, 0.6f * d}
         }};
-        add_prism_between(builder, front, glm::vec3{0.0f, 0.0f, -1.2f * d});
+        add_extrusion(builder, Kit_extrusion{.outline = front, .depth = glm::vec3{0.0f, 0.0f, -1.2f * d}});
     }
     {
         const std::array<Kit_lathe_ring, 2> rings{{{0.5f * d, head}, {0.5f * d, head + stem}}};
@@ -557,18 +482,11 @@ void generate_bevel_gear(const Kit_parameter_values& values, GEO::Mesh& mesh)
             center - ((1.05f * m) * along) - ((1.4f * m) * normal), center + ((1.05f * m) * along) - ((1.4f * m) * normal),
             center + ((0.4f * m) * along) + (m * normal),           center - ((0.4f * m) * along) + (m * normal)
         }};
-        std::array<uint32_t, 4> b{};
-        std::array<uint32_t, 4> s{};
+        std::array<glm::vec3, 4> small_end{};
         for (std::size_t c = 0; c < 4; ++c) {
-            b[c] = builder.add_vertex(large[c]);
-            s[c] = builder.add_vertex(apex + (bevel.share * (large[c] - apex)));
+            small_end[c] = apex + (bevel.share * (large[c] - apex));
         }
-        builder.add_quad(b[0], b[1], b[2], b[3]);
-        builder.add_quad(s[3], s[2], s[1], s[0]);
-        for (std::size_t c = 0; c < 4; ++c) {
-            const std::size_t n = (c + 1) % 4;
-            builder.add_quad(b[c], s[c], s[n], b[n]);
-        }
+        add_extrusion(builder, Kit_extrusion{.outline = large, .back = small_end});
     }
     builder.write(mesh);
 }
@@ -665,15 +583,15 @@ void generate_worm(const Kit_parameter_values& values, GEO::Mesh& mesh)
         const int total = worm.turns * worm_stretches;
         for (int start = 0; start < worm.starts; ++start) {
             // No point of a turn lies straight under the axis, so the worm rests on two lines.
-            std::vector<Wire_point> points;
+            std::vector<Kit_wire_point> points;
             for (int k = 0; k <= total; ++k) {
                 const float     turn  = static_cast<float>(k) / static_cast<float>(worm_stretches);
                 const float     angle = two_pi * (turn + (0.5f / static_cast<float>(worm_stretches)) + (static_cast<float>(start) / static_cast<float>(worm.starts)));
                 const glm::vec3 out{0.0f, -std::cos(angle), -std::sin(angle)};
                 const float     x     = (-0.5f * worm.length) + worm.shift + (worm.lead * turn);
-                points.push_back(Wire_point{.center = glm::vec3{x, worm.axis_y, 0.0f} + (worm.middle * out), .up = x_axis, .side = out});
+                points.push_back(Kit_wire_point{.center = glm::vec3{x, worm.axis_y, 0.0f} + (worm.middle * out), .up = x_axis, .side = out});
             }
-            add_wire(builder, points, worm.half, worm.depth);
+            add_kit_wire(builder, points, worm.half, worm.depth);
         }
     }
     builder.write(mesh);
@@ -763,13 +681,13 @@ void generate_washer(const Kit_parameter_values& values, GEO::Mesh& mesh)
         builder.set_slot(washer_steel_slot);
         const float half   = 0.5f * washer_section * t;
         const float center = std::max(0.75f * d, (0.55f * d) + half); // the bore clears a bolt of the diameter
-        std::vector<Wire_point> points;
+        std::vector<Kit_wire_point> points;
         for (int k = 0; k <= washer_stretches; ++k) {
             const glm::vec3 out  = around_y(glm::radians(340.0f) * static_cast<float>(k) / static_cast<float>(washer_stretches));
             const float     rise = (k <= washer_flat) ? 0.0f : (static_cast<float>(k - washer_flat) / static_cast<float>(washer_stretches - washer_flat));
-            points.push_back(Wire_point{.center = (center * out) + ((half + (rise * washer_rise * 2.0f * half)) * y_axis), .up = y_axis, .side = out});
+            points.push_back(Kit_wire_point{.center = (center * out) + ((half + (rise * washer_rise * 2.0f * half)) * y_axis), .up = y_axis, .side = out});
         }
-        add_wire(builder, points, half);
+        add_kit_wire(builder, points, half);
     } else {
         builder.set_slot(washer_steel_slot);
         add_lathe(builder, Kit_frame{}, Kit_lathe{
