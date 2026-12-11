@@ -72,7 +72,9 @@ frames follow the same rule as the sphere's. `shapes::make_torus()` and
 `shapes::make_disc()` are unmirrored; `shapes::make_box()` has no texture
 coordinate 0. A reflection (a transform with a negative determinant, such
 as `erhe::math::mat4_swap_xy`) mirrors any of these maps, so the editor
-reorients a shape with a rotation. `test_shape_texcoords.cpp` asserts all of this.
+reorients a shape with a rotation. `transform_mesh()` under a reflection
+flips the facets and negates the tangent `w` (vertex, corner and facet
+tangents), so `bitangent = cross(N, T) * w` still holds. `test_shape_texcoords.cpp` asserts all of this.
 `scale_mesh_texture_coordinates(mesh, attributes, usage_index, scale)`
 multiplies one texture coordinate set, vertex and corner values, by `scale`;
 a positive scale keeps the directions the tangent frame was built for.

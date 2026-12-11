@@ -1161,6 +1161,18 @@ void transform_mesh(
         for (GEO::index_t facet : destination_mesh.facets) {
             destination_mesh.facets.flip(facet);
         }
+        // A reflection reverses cross(N, T), so bitangent = cross(N, T) * w needs w negated.
+        const auto negate_handedness = [](Attribute_present<GEO::vec4f>& tangent, const GEO::index_t count) {
+            for (GEO::index_t key = 0; key < count; ++key) {
+                const std::optional<GEO::vec4f> value = tangent.try_get(key);
+                if (value.has_value()) {
+                    tangent.set(key, GEO::vec4f{value.value().x, value.value().y, value.value().z, -value.value().w});
+                }
+            }
+        };
+        negate_handedness(d.facet_tangent,  destination_mesh.facets.nb());
+        negate_handedness(d.vertex_tangent, destination_mesh.vertices.nb());
+        negate_handedness(d.corner_tangent, destination_mesh.facet_corners.nb());
     }
 }
 

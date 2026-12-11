@@ -159,3 +159,24 @@ TEST(Shape_texcoords, cone_frame_points_outward)
     }
     EXPECT_GT(checked, 0);
 }
+
+// bitangent = cross(N, T) * w must hold after a reflection too.
+TEST(Shape_texcoords, reflection_keeps_tangent_handedness)
+{
+    GEO::Mesh mesh{3, true};
+    erhe::geometry::shapes::make_sphere(mesh, 1.0f, 16, 8);
+    erhe::geometry::transform_mesh(mesh, erhe::geometry::to_geo_mat4f(erhe::math::mat4_swap_xy));
+    erhe::geometry::Mesh_attributes attributes{mesh};
+    int checked = 0;
+    for (GEO::index_t vertex : mesh.vertices) {
+        if (!attributes.vertex_tangent.has(vertex)) {
+            continue;
+        }
+        const GEO::vec3f n = attributes.vertex_normal.get(vertex);
+        const GEO::vec4f t = attributes.vertex_tangent.get(vertex);
+        const GEO::vec3f b = attributes.vertex_bitangent.get(vertex);
+        EXPECT_GT(GEO::dot(GEO::cross(n, GEO::vec3f{t.x, t.y, t.z}) * t.w, b), 0.99f) << "vertex " << vertex;
+        ++checked;
+    }
+    EXPECT_GT(checked, 0);
+}

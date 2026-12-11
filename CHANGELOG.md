@@ -652,6 +652,7 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Fixed
 
+- `erhe::geometry`: `transform_mesh()` (and `transform()`, `bake_transform()`, `Geometry::copy_with_transform()`) with a reflection negates the tangent `w` of vertex, corner and facet tangents; it kept `w`, so `cross(N, T) * w` pointed against the bitangent and normal maps bent the wrong way on a mirrored mesh.
 - `erhe::geometry`: `shapes::make_capsule()` texture coordinates put an image upright and unmirrored seen from outside (it showed rotated 180 degrees); `shapes::make_conical_frustum()` / `make_cone()` / `make_cylinder()` lateral texture coordinates run so that, stood on +Y by a rotation, the image is upright, and each cap's planar map is unmirrored (one cap was mirrored). Their tangent frames follow the new texcoords (`doc/erhe/geometry.md` "Shape texture coordinates").
 - `erhe::geometry`: `shapes::make_sphere()` verifies its slice and stack minimums; one stack made a negative band quad count that wrapped to billions of quads and exhausted memory.
 - `erhe::geometry`: `shapes::make_sphere()` texture coordinates put an image upright and unmirrored seen from outside (`v = 0` at the north pole, `u` growing eastward); they showed it rotated 180 degrees. Its tangent frame follows the new texcoords as `compute_mesh_tangents()` makes it (`doc/erhe/geometry.md` "Shape texture coordinates").
