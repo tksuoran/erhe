@@ -1027,11 +1027,11 @@ auto Compose_engine::compose_node(
             "s{}_{}_{}", node.get_id(), variant.index, value_type_name(type)
         );
         if (variant.is_new) {
-            // The buffer texture stores the input assembled to rgba8, so sample
-            // vec4 and convert back to the buffer's declared value type.
-            const std::string sampled = convert(
-                fmt::format("texture({}, ({}))", sampler_name, uv), Value_type::rgba, type
-            );
+            // Sample what the texture stores (rgba, or one channel read from .r) and convert to the declared value type.
+            const Value_type  stored  = node.get_sampler_stored_type();
+            const std::string sampled = (stored == Value_type::grayscale)
+                ? convert(fmt::format("texture({}, ({})).r", sampler_name, uv), Value_type::grayscale, type)
+                : convert(fmt::format("texture({}, ({}))", sampler_name, uv), Value_type::rgba, type);
             rv.append_code(fmt::format("{} {} = {};\n", glsl_type_name(type), output_variable, sampled));
         }
         rv.set_output(output_variable, type);

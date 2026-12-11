@@ -11,6 +11,7 @@
 #include "operations/operation_stack.hpp"
 #include "tools/selection_tool.hpp"
 
+#include "erhe_dataformat/dataformat.hpp"
 #include "erhe_graphics/command_buffer.hpp"
 #include "erhe_texgen/compose_node.hpp"
 #include "erhe_texgen/shader_code.hpp"
@@ -718,6 +719,7 @@ void Texture_graph_node::draw_preview(App_context& app_context)
             .filter            = erhe::graphics::Filter::linear,
             .mipmap_mode       = erhe::graphics::Sampler_mipmap_mode::not_mipmapped,
             .texel_transfer    = erhe::imgui::Texel_transfer::srgb, // graph values are display-encoded, as in Material Maker
+            .texel_channels    = (erhe::dataformat::get_component_count(m_preview_texture->get_pixelformat()) == 1) ? erhe::imgui::Texel_channels::red : erhe::imgui::Texel_channels::rgba,
             .debug_label       = "Texture_graph_node preview"
         }
     );

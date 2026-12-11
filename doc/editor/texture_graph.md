@@ -755,6 +755,14 @@ linked directly or through an unconnected group input, it renders
 transparent black, as Material Maker's `gen_buffer.gd`; so does the
 `init` input of an iteration zone.
 
+A buffer rendering its grayscale input stores one channel
+(`Texture_target_format::unorm8_red` / `float16_red` / `float32_red` for
+its format; srgb8 has none), as Material Maker stores a buffer whose source
+is `f`. Its outputs read `.r` (`Compose_node` stored type grayscale); a
+node sampling its texture itself (`$in.texture`, e.g. the fast blur of
+`occlusion2`) reads (r, 0, 0, 1), as in Material Maker. The node preview
+draws it as grey (`erhe::imgui::Texel_channels::red`).
+
 An input a descriptor reads as `$in.texture` or `$in.size`
 (`Node_descriptor::input_needs_sampler_source()`) needs a sampler source
 (a buffer, an image node, an iteration zone) linked to it, directly or

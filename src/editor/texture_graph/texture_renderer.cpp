@@ -176,8 +176,26 @@ auto to_dataformat(const Texture_target_format format) -> erhe::dataformat::Form
         case Texture_target_format::float16: return erhe::dataformat::Format::format_16_vec4_float;
         case Texture_target_format::float32: return erhe::dataformat::Format::format_32_vec4_float;
         case Texture_target_format::srgb8:   return erhe::dataformat::Format::format_8_vec4_srgb;
+        case Texture_target_format::unorm8_red:  return erhe::dataformat::Format::format_8_scalar_unorm;
+        case Texture_target_format::float16_red: return erhe::dataformat::Format::format_16_scalar_float;
+        case Texture_target_format::float32_red: return erhe::dataformat::Format::format_32_scalar_float;
         default:                             return erhe::dataformat::Format::format_8_vec4_unorm;
     }
+}
+
+auto red_target_format(const Texture_target_format format) -> Texture_target_format
+{
+    switch (format) {
+        case Texture_target_format::unorm8:  return Texture_target_format::unorm8_red;
+        case Texture_target_format::float16: return Texture_target_format::float16_red;
+        case Texture_target_format::float32: return Texture_target_format::float32_red;
+        default:                             return format;
+    }
+}
+
+auto is_red_target_format(const Texture_target_format format) -> bool
+{
+    return (format == Texture_target_format::unorm8_red) || (format == Texture_target_format::float16_red) || (format == Texture_target_format::float32_red);
 }
 
 Texture_renderer::Texture_renderer(erhe::graphics::Device& device, tf::Executor* const executor)

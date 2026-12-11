@@ -50,6 +50,10 @@ the editor's node graph bridges to this library.
   and MoltenVK) changes the hash by 1 ULP, which the hash turns into an
   unrelated value: seeded nodes differ between such drivers, as they do in
   Material Maker.
+- `convert()` -- the value type conversions of Material Maker's
+  `io_types.mmt`: rgb and rgba to grayscale is the channel average
+  `dot(rgb, vec3(1.0)) / 3.0`. A sampler source whose texture stores one
+  channel (`Compose_node` stored type grayscale) is read from `.r`.
 
 ## Public API
 - `Composer::compose(const Compose_node& sink, std::size_t output_index) -> Shader_code`

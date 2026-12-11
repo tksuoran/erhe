@@ -40,13 +40,13 @@ constexpr const char* c_conversion_templates[slot0_type_count][slot0_type_count]
     },
     // from rgb
     {
-        "(($(value)).r)",                 // rgb  -> f (red channel)
+        "(dot($(value), vec3(1.0))/3.0)",         // rgb  -> f (channel average, Material Maker io_types.mmt)
         nullptr,                          // rgb  -> rgb
         "vec4($(value), 1.0)"             // rgb  -> rgba
     },
     // from rgba
     {
-        "(($(value)).r)",                       // rgba -> f (red channel)
+        "(dot(($(value)).rgb, vec3(1.0))/3.0)", // rgba -> f (channel average, Material Maker io_types.mmt)
         "(($(value)).rgb)",                     // rgba -> rgb
         nullptr                                 // rgba -> rgba
     }

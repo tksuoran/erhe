@@ -152,6 +152,13 @@ enum class Texel_transfer : unsigned int
     srgb   = 1
 };
 
+// Which channels of a texture show: as sampled, or the red channel as grey (a one-channel texture).
+enum class Texel_channels : unsigned int
+{
+    rgba = 0,
+    red  = 1
+};
+
 class Draw_texture_parameters
 {
 public:
@@ -173,6 +180,7 @@ public:
     int                                                array_layer      {-1}; // -1 = sampler2D, >= 0 = sampler2DArray layer
     int                                                lod              {-1}; // -1 = use mipmap_mode as-is, >= 0 = snap to exact mip via sampler min_lod == max_lod
     Texel_transfer                                     texel_transfer   {Texel_transfer::linear};
+    Texel_channels                                     texel_channels   {Texel_channels::rgba};
     erhe::utility::Debug_label                         debug_label      {};
 };
 

@@ -195,6 +195,7 @@ public:
     int                                array_layer      {-1}; // -1 = sampler2D, >= 0 = sampler2DArray layer
     int                                lod              {-1}; // -1 = no clamp, >= 0 = force exact mip via sampler min_lod == max_lod
     unsigned int                       texel_transfer   {0u}; // erhe::imgui::Texel_transfer: 0 = linear values, 1 = sRGB-encoded values
+    unsigned int                       texel_channels   {0u}; // erhe::imgui::Texel_channels: 0 = as sampled, 1 = red as grey
     std::string_view                   debug_label      {};
 
     auto operator==(const Erhe_ImTextureID& other) const -> bool {
@@ -204,7 +205,8 @@ public:
             (mipmap_mode == other.mipmap_mode) &&
             (array_layer == other.array_layer) &&
             (lod == other.lod) &&
-            (texel_transfer == other.texel_transfer);
+            (texel_transfer == other.texel_transfer) &&
+            (texel_channels == other.texel_channels);
     }
     auto operator!=(const Erhe_ImTextureID& other) const -> bool {
         return !(*this == other);

@@ -246,7 +246,7 @@ TEST(Variation, buffer_sample_ignores_seed_variation)
     EXPECT_EQ(
         shader_code.get_defs(),
         "float o3_input_in(vec2 uv, float _seed_variation_, vec4 _controlled_variation_) {\n"
-        "float s4_0_f = ((texture(tex_5, (uv))).r);\n"
+        "float s4_0_f = (dot((texture(tex_5, (uv))).rgb, vec3(1.0))/3.0);\n"
         "    return s4_0_f;\n"
         "}\n"
     );

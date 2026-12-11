@@ -155,6 +155,9 @@ waits for the user's HDR decisions. Item 37 waits for the user's rulings. Item 3
     user's test on the Radeon 890M machine remains, including the frames
     over 200 ms seen after focus returned (`doc/plans/power_save_pacing.md`
     "User test").
+40. Material Maker parity, node by node: cracked clay matches; run the
+    parity script on more .ptex files and fix root mismatches
+    (`doc/plans/material_maker_parity.md` "Next").
 
 ## MoltenVK retirement
 

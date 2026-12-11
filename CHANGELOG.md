@@ -9,6 +9,8 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::texgen`: `Compose_node`'s sampler-source constructor takes the stored type (`rgba` or `grayscale`, read from `.r`) and `get_sampler_stored_type()` (`doc/erhe/texgen.md`).
+- `erhe::imgui`: `Texel_channels` and `Draw_texture_parameters::texel_channels`; `red` draws a one-channel texture as grey. `Erhe_ImTextureID::texel_channels` carries it (`doc/editor/texture_graph.md` "Buffer node").
 - `erhe::primitive`: `Material::occlusion_direct_strength_property` (`Material_values::occlusion_direct_strength`, `get_` / `set_occlusion_direct_strength()`): how much the occlusion texture also darkens direct light, Godot's AO light affect; `erhe::scene_renderer`'s material record carries it as `occlusion_direct_strength` (`doc/erhe/primitive.md`).
 - `erhe::imgui`: `ax::NodeEditor::EditorContext::EnableEditKeys()`; with it off Delete and Ctrl+X / C / V / D no longer act on the canvas, for an application that routes those keys itself (`doc/editor/selection.md` "Edit focus").
 - `erhe::imgui`: `ax::NodeEditor::EditorContext::NodeLayoutSize()`, between `BeginNode` and `EndNode`, sets the node's canvas-unit size in place of the measured size of its ImGui content (`doc/editor/graph_editor.md` "Node layout").
@@ -776,6 +778,7 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Changed
 
+- `erhe::texgen`: `convert()` turns rgb and rgba into grayscale as the channel average `dot(rgb, vec3(1.0)) / 3.0`, Material Maker's conversion, in place of the red channel; the hashes of `common_library_glsl()` are Material Maker's text again (`doc/erhe/texgen.md`).
 - `erhe::texgen`: `Composer` writes an unresolved `$name` (an unknown variable, an input without coordinates or without a sampler source) inside a `//` or `/* */` comment as its plain name, not as an `(error: ...)` marker (`doc/erhe/texgen.md`).
 - `erhe::texgen`: composed shaders carry Material Maker's seed variation: input helpers and `instance` functions
   take `float _seed_variation_`, `$seed` is `(p_o<id>_seed + fract(_seed_variation_))`, the entry point declares

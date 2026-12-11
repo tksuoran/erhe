@@ -153,7 +153,10 @@ public:
             return slot_it->second;
         }
         std::unique_ptr<erhe::texgen::Compose_node> owned =
-            std::make_unique<erhe::texgen::Compose_node>(m_next_id++, binding, type);
+            std::make_unique<erhe::texgen::Compose_node>(
+                m_next_id++, binding, type,
+                is_red_target_format(source.get_target_options().format) ? erhe::texgen::Value_type::grayscale : erhe::texgen::Value_type::rgba
+            );
         erhe::texgen::Compose_node* sampler_source = owned.get();
         m_dag.nodes.push_back(std::move(owned));
         m_sampler_by_slot.emplace(key, sampler_source);

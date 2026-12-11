@@ -74,13 +74,20 @@ Compose_node::Compose_node(const Node_descriptor& descriptor, const int id)
     m_inputs.resize(descriptor.inputs.size());
 }
 
-Compose_node::Compose_node(const int id, const int sampler_binding, const Value_type type)
-    : m_id                {id}
-    , m_is_sampler_source {true}
-    , m_sampler_binding   {sampler_binding}
-    , m_sampler_type      {type}
+Compose_node::Compose_node(const int id, const int sampler_binding, const Value_type type, const Value_type stored_type)
+    : m_id                 {id}
+    , m_is_sampler_source  {true}
+    , m_sampler_binding    {sampler_binding}
+    , m_sampler_type       {type}
+    , m_sampler_stored_type{stored_type}
 {
     ERHE_VERIFY(value_type_slot(type) == 0); // sdf2d / fill have no sampler form (convert() cannot reach them)
+    ERHE_VERIFY((stored_type == Value_type::rgba) || (stored_type == Value_type::grayscale));
+}
+
+auto Compose_node::get_sampler_stored_type() const -> Value_type
+{
+    return m_sampler_stored_type;
 }
 
 auto Compose_node::is_sampler_source() const -> bool

@@ -193,7 +193,10 @@ void main()
         texture_sample = texture(s_textures[v_texture_id], v_texcoord.st);
     }
 #endif
-    if (v_texel_decode == 1u) {
+    if ((v_texel_decode & 2u) != 0u) {
+        texture_sample = vec4(texture_sample.rrr, 1.0);
+    }
+    if ((v_texel_decode & 1u) != 0u) {
         texture_sample.rgb = srgb_to_linear(max(texture_sample.rgb, vec3(0.0)));
     }
     out_color = v_color * texture_sample;
@@ -1012,6 +1015,8 @@ auto Imgui_renderer::image(Draw_texture_parameters&& parameters) -> bool
                 .array_layer       = parameters.array_layer,
                 .lod               = parameters.lod,
                 .texel_transfer    = static_cast<unsigned int>(parameters.texel_transfer),
+                .texel_channels    = static_cast<unsigned int>(parameters.texel_channels),
+            .texel_channels    = static_cast<unsigned int>(parameters.texel_channels),
                 .debug_label       = parameters.debug_label.string_view()
             },
             ImVec2{static_cast<float>(parameters.width), static_cast<float>(parameters.height)},
@@ -1065,6 +1070,7 @@ auto Imgui_renderer::image_button(Draw_texture_parameters&& parameters) -> bool
             .array_layer       = parameters.array_layer,
             .lod               = parameters.lod,
             .texel_transfer    = static_cast<unsigned int>(parameters.texel_transfer),
+            .texel_channels    = static_cast<unsigned int>(parameters.texel_channels),
             .debug_label       = parameters.debug_label.string_view()
         },
         ImVec2{static_cast<float>(parameters.width), static_cast<float>(parameters.height)},
@@ -1630,11 +1636,10 @@ void Imgui_renderer::render_draw_data(
                                 shader_handle = m_texture_heap->get_shader_handle(texture, &sampler);
                                 array_layer   = 0xFFFFFFFFu; // sentinel: use s_textures[v_texture_id]
                             }
-                            // sRGB-encoded texels of an sRGB format are decoded by the sampler already.
+                            // Bit 0: decode sRGB (an sRGB format's sampler decodes already); bit 1: red as grey.
                             const uint32_t texel_decode =
-                                ((texture_id.texel_transfer == static_cast<unsigned int>(Texel_transfer::srgb)) && !erhe::dataformat::is_srgb(texture->get_pixelformat()))
-                                    ? 1u
-                                    : 0u;
+                                (((texture_id.texel_transfer == static_cast<unsigned int>(Texel_transfer::srgb)) && !erhe::dataformat::is_srgb(texture->get_pixelformat())) ? 1u : 0u) |
+                                ((texture_id.texel_channels == static_cast<unsigned int>(Texel_channels::red)) ? 2u : 0u);
 
                             write(
                                 draw_parameter_gpu_data,

@@ -40,12 +40,20 @@ namespace editor {
 // (doc/editor/texture_graph.md "Color encoding").
 enum class Texture_target_format : unsigned int
 {
-    unorm8  = 0,
-    float16 = 1,
-    float32 = 2,
-    srgb8   = 3
+    unorm8      = 0,
+    float16     = 1,
+    float32     = 2,
+    srgb8       = 3,
+    // One channel: a grayscale buffer, stored as Material Maker stores one (doc/editor/texture_graph.md "Buffer node").
+    unorm8_red  = 4,
+    float16_red = 5,
+    float32_red = 6
 };
-static constexpr std::size_t texture_target_format_count = 4;
+static constexpr std::size_t texture_target_format_count = 7;
+
+// The one-channel form of a format; srgb8 has none and stays itself.
+[[nodiscard]] auto red_target_format(Texture_target_format format) -> Texture_target_format;
+[[nodiscard]] auto is_red_target_format(Texture_target_format format) -> bool;
 
 enum class Texture_target_filter : unsigned int
 {

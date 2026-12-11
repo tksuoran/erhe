@@ -58,8 +58,9 @@ auto Texture_buffer_node::is_sampler_source() const -> bool
 
 auto Texture_buffer_node::get_target_options() const -> Texture_target_options
 {
+    // A grayscale source renders into one channel, as Material Maker's buffer does (doc/editor/texture_graph.md "Buffer node").
     return Texture_target_options{
-        .format = m_format,
+        .format = (connected_input_index() == 0) ? red_target_format(m_format) : m_format,
         .filter = m_filter,
         .mipmap = m_mipmap
     };
