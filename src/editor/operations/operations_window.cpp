@@ -1279,6 +1279,7 @@ void Operations::imgui()
     p.add_entry(Property_row_id::operations_count, "Count", [this](){ ImGui::SliderInt  ("##", &m_make_mesh_config.instance_count, 1, 32); });
     p.add_entry(Property_row_id::operations_scale, "Scale", [this](){ ImGui::SliderFloat("##", &m_make_mesh_config.object_scale,   0.2f, 2.0f, "%.2f"); });
     p.add_entry(Property_row_id::operations_gap, "Gap",   [this](){ ImGui::SliderFloat("##", &m_make_mesh_config.instance_gap,   0.0f, 1.0f, "%.2f"); });
+    p.add_entry(Property_row_id::operations_sphere_uv_scale, "Sphere UV Scale", [this](){ ImGui::DragFloat2("##", &m_make_mesh_config.sphere_uv_scale.x, 0.05f, 0.0f, 64.0f, "%.2f"); });
     p.pop_group();
     p.show_entries("operations");
 

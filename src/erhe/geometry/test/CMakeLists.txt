@@ -28,6 +28,7 @@ add_executable(${_target}
     test_plane_intersection.cpp
     test_selective_operation_normals.cpp
     test_smooth_vertices.cpp
+    test_shape_texcoords.cpp
     test_sphere.cpp
     test_split_components.cpp
     test_subdivide_edges.cpp

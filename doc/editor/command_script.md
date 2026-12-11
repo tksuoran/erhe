@@ -143,7 +143,7 @@ zero-argument; per-invocation args are pushed into the command beforehand via
 | `scene.add_lights`            | Adds the directional/spot/point lights described by its `Add_lights_args` (each light type split into shadow-casting and non-shadow-casting counts) and sets the light layer's ambient color. | yes (single undo restores ambient + removes all lights) |
 | `scene.add_platonic_solids`   | Adds one instance per platonic-solid brush, packed in a 2D layout.      | yes      |
 | `scene.add_johnson_solids`    | Adds one instance per Johnson-solid brush.                              | yes      |
-| `scene.add_curved_shapes`     | Adds sphere / two cylinder variants / cone / torus instances.           | yes      |
+| `scene.add_curved_shapes`     | Adds sphere / two cylinder variants / cone / torus instances; the sphere's texture coordinate 0 is tiled 4 x 2 (the Operations window's Sphere UV Scale; one sphere brush per scale used). | yes      |
 | `scene.add_chain`             | Adds a chain of interlocking toruses (alternating-axis pairs).          | yes      |
 | `scene.add_toruses`           | Adds a row of separate toruses.                                         | yes      |
 | `scene.create_new_camera`     | Adds a single new camera node. (Pre-existing.)                          | yes      |

@@ -375,6 +375,16 @@ void Scene_builder::make_sphere_brushes(
     const erhe::primitive::Build_info& brush_build_info
 )
 {
+    const glm::vec2 default_uv_scale = Make_mesh_config{}.sphere_uv_scale;
+    m_sphere_brushes.emplace_back(default_uv_scale, make_sphere_brush(app_settings, brush_build_info, default_uv_scale));
+}
+
+auto Scene_builder::make_sphere_brush(
+    App_settings&                      app_settings,
+    const erhe::primitive::Build_info& brush_build_info,
+    const glm::vec2                    uv_scale
+) -> std::shared_ptr<Brush>
+{
     ERHE_PROFILE_FUNCTION();
 
     erhe::Scope& brushes = get_brushes();
@@ -385,7 +395,7 @@ void Scene_builder::make_sphere_brushes(
     // m_detail is read here, at creation time, and captured by value (R6).
     const int detail = std::max(1, m_detail);
 
-    Geometry_generator generator = [detail, flags]() -> std::shared_ptr<erhe::geometry::Geometry>
+    Geometry_generator generator = [detail, flags, uv_scale]() -> std::shared_ptr<erhe::geometry::Geometry>
     {
         std::shared_ptr<erhe::geometry::Geometry> sphere = std::make_shared<erhe::geometry::Geometry>("sphere");
         erhe::geometry::shapes::make_sphere(
@@ -394,16 +404,17 @@ void Scene_builder::make_sphere_brushes(
             8 * detail, // slice count
             6 * detail  // stack count
         );
+        erhe::geometry::scale_mesh_texture_coordinates(sphere->get_mesh(), sphere->get_attributes(), 0, uv_scale);
         sphere->process({.flags = flags});
         return sphere;
     };
 
-    m_sphere_brush = make_brush(
+    return make_brush(
         brushes,
         Brush_data{
             .context            = m_context,
             .app_settings       = app_settings,
-            .name               = "sphere",
+            .name               = (uv_scale == Make_mesh_config{}.sphere_uv_scale) ? std::string{"sphere"} : fmt::format("sphere uv {}x{}", uv_scale.x, uv_scale.y),
             .build_info         = brush_build_info,
             .normal_style       = Normal_style::corner_normals,
             .geometry_generator = std::move(generator),
@@ -413,6 +424,23 @@ void Scene_builder::make_sphere_brushes(
             )
         }
     );
+}
+
+auto Scene_builder::get_sphere_brush(const glm::vec2 uv_scale) -> std::shared_ptr<Brush>
+{
+    if (m_sphere_brushes.empty()) {
+        return {};
+    }
+    for (const std::pair<glm::vec2, std::shared_ptr<Brush>>& entry : m_sphere_brushes) {
+        if (entry.first == uv_scale) {
+            return entry.second;
+        }
+    }
+    ERHE_VERIFY(m_context.app_settings != nullptr);
+    ERHE_VERIFY(m_context.mesh_memory  != nullptr);
+    std::shared_ptr<Brush> brush = make_sphere_brush(*m_context.app_settings, build_info(*m_context.mesh_memory), uv_scale);
+    m_sphere_brushes.emplace_back(uv_scale, brush);
+    return brush;
 }
 
 void Scene_builder::make_torus_brushes(
@@ -539,7 +567,8 @@ void Scene_builder::make_cylinder_brushes(
                 9 * detail, // slice count
                 1 * detail  // stack count
             ); // always axis = x
-            transform(*cylinder_geometry.get(), *cylinder_geometry.get(), to_geo_mat4f(erhe::math::mat4_swap_xy));
+            // A rotation, not a reflection, keeps the texture unmirrored.
+            transform(*cylinder_geometry.get(), *cylinder_geometry.get(), to_geo_mat4f(erhe::math::create_rotation<float>(glm::half_pi<float>(), glm::vec3{0.0f, 0.0f, 1.0f})));
             cylinder_geometry->process({.flags = flags});
             return cylinder_geometry;
         };
@@ -589,7 +618,8 @@ void Scene_builder::make_cone_brushes(
             10 * detail,                        // slice count
              5 * detail                         // stack count
         );
-        transform(*cone_geometry.get(), *cone_geometry.get(), to_geo_mat4f(erhe::math::mat4_swap_xy)); // convert to axis = y
+        // To axis = y by a rotation, not a reflection, so the texture is unmirrored.
+        transform(*cone_geometry.get(), *cone_geometry.get(), to_geo_mat4f(erhe::math::create_rotation<float>(glm::half_pi<float>(), glm::vec3{0.0f, 0.0f, 1.0f})));
         cone_geometry->process({.flags = flags});
         return cone_geometry;
     };
@@ -960,7 +990,7 @@ auto Scene_builder::add_curved_shapes(const Make_mesh_config& config) -> bool
     }
     ensure_brushes(config.mass_scale, config.detail);
     std::vector<std::shared_ptr<Brush>> brushes;
-    brushes.push_back(m_sphere_brush);
+    brushes.push_back(get_sphere_brush(config.sphere_uv_scale));
     brushes.push_back(m_cylinder_brush[0]);
     brushes.push_back(m_cylinder_brush[1]);
     brushes.push_back(m_cone_brush);

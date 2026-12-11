@@ -62,6 +62,17 @@ at the south pole, as Godot's `SphereMesh` that Material Maker previews on.
 Its tangent frame is the one `compute_mesh_tangents()` makes from these
 texcoords: the tangent along `+u` (east), the bitangent along `+v` (south),
 the tangent `w` the sign of `dot(cross(N, T), B)`.
+`shapes::make_capsule()` (axis +Y) maps the same way, `v` following the
+profile's arc length from the top pole. `shapes::make_conical_frustum()`,
+`make_cone()` and `make_cylinder()` build along +X; turned onto +Y by a +90
+degree rotation about Z, as the editor stands them up, their lateral surface
+has `u` growing eastward and `v = 0` at the top end (`max_x`), and each cap
+carries a planar map unmirrored seen from outside that cap. Their tangent
+frames follow the same rule as the sphere's. `shapes::make_torus()` and
+`shapes::make_disc()` are unmirrored; `shapes::make_box()` has no texture
+coordinate 0. A reflection (a transform with a negative determinant, such
+as `erhe::math::mat4_swap_xy`) mirrors any of these maps, so the editor
+reorients a shape with a rotation. `test_shape_texcoords.cpp` asserts all of this.
 `scale_mesh_texture_coordinates(mesh, attributes, usage_index, scale)`
 multiplies one texture coordinate set, vertex and corner values, by `scale`;
 a positive scale keeps the directions the tangent frame was built for.

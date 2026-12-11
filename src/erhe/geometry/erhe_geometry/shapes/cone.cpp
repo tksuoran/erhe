@@ -278,6 +278,23 @@ public:
     }
 
 private:
+    // Stood on +Y with the X axis rotated to +Y (+90 degrees about Z), an image
+    // on the lateral surface shows upright and unmirrored from outside
+    // (doc/erhe/geometry.md "Shape texture coordinates").
+    [[nodiscard]] static auto make_lateral_texcoord(const float rel_slice, const float rel_stack) -> GEO::vec2f
+    {
+        return GEO::vec2f{1.0f - rel_slice, 1.0f - rel_stack};
+    }
+
+    // A planar map of each cap, unmirrored seen from outside that cap.
+    [[nodiscard]] static auto make_cap_texcoord(const float sin_phi, const float cos_phi, const bool is_top) -> GEO::vec2f
+    {
+        return GEO::vec2f{
+            0.5f * (1.0f - sin_phi),
+            is_top ? (0.5f * (1.0f + cos_phi)) : (0.5f * (1.0f - cos_phi))
+        };
+    }
+
     auto make_vertex_data(const float rel_slice, const float rel_stack) const -> Vertex_data
     {
         const float phi                 = pi * 2.0f * rel_slice;
@@ -303,30 +320,27 @@ private:
             top_radius * cos_phi
         };
 
-        const GEO::vec3f Bd = GEO::normalize(top - bottom); // generatrix
-        const GEO::vec3f B  = GEO::vec3f(Bd);
+        // T = dP/du and B = dP/dv directions, as compute_mesh_tangents() makes
+        // them: u runs against phi and v from the top (max_x) down the generatrix.
+        const GEO::vec3f B = GEO::normalize(bottom - top);
         const GEO::vec3f T{
             0.0f,
-            static_cast<float>(std::sin(phi + 0.5 * pi)),
-            static_cast<float>(std::cos(phi + 0.5 * pi))
+            -cos_phi,
+            sin_phi
         };
-        const GEO::vec3f N0 = GEO::cross(B, T);
-        const GEO::vec3f N  = GEO::normalize(N0);
+        const GEO::vec3f N = GEO::normalize(GEO::cross(B, T));
 
         const GEO::vec3f t_xyz = GEO::normalize(T - N * GEO::dot(N, T));
         const float      t_w   = (GEO::dot(GEO::cross(N, T), B) < 0.0f) ? -1.0f : 1.0f;
         const GEO::vec3f b_xyz = GEO::normalize(B - N * GEO::dot(N, B));
         //const float      b_w   = (GEO::dot(GEO::cross(B, N), T) < 0.0f) ? -1.0f : 1.0f;
 
-        const float s = rel_slice;
-        const float t = rel_stack;
-
         return Vertex_data{
             .position  = position,
             .normal    = N,
             .tangent   = GEO::vec4f{t_xyz.x, t_xyz.y, t_xyz.z, t_w},
             .bitangent = GEO::vec3f{b_xyz}, // , b_w},
-            .texcoord  = GEO::vec2f{s, t}
+            .texcoord  = make_lateral_texcoord(rel_slice, rel_stack)
         };
     }
 
@@ -379,20 +393,12 @@ private:
         mesh.facets.set_vertex(facet, local_facet_corner, vertex);
         const GEO::index_t corner = mesh.facets.corner(facet, local_facet_corner);
         if (is_uv_discontinuity) {
-            float s, t;
             if (base) {
-                const float phi                 = pi * 2.0f * rel_slice;
-                const float sin_phi             = std::sin(phi);
-                const float cos_phi             = std::cos(phi);
-                const float one_minus_rel_stack = 1.0f - rel_stack;
-
-                s = static_cast<float>(one_minus_rel_stack * sin_phi + rel_stack * sin_phi);
-                t = static_cast<float>(one_minus_rel_stack * cos_phi + rel_stack * cos_phi);
+                const float phi = pi * 2.0f * rel_slice;
+                attributes.corner_texcoord_0.set(corner, make_cap_texcoord(std::sin(phi), std::cos(phi), is_top));
             } else {
-                s = static_cast<float>(rel_slice);
-                t = static_cast<float>(rel_stack);
+                attributes.corner_texcoord_0.set(corner, make_lateral_texcoord(rel_slice, rel_stack));
             }
-            attributes.corner_texcoord_0.set(corner, GEO::vec2f{s, t});
         }
 
         if (is_top || is_bottom) {

@@ -473,6 +473,7 @@ enum class Property_row_id : uint32_t
     operations_count,
     operations_scale,
     operations_gap,
+    operations_sphere_uv_scale,
 
     // move
     move_move_tool,

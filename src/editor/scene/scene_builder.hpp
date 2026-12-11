@@ -218,6 +218,10 @@ private:
     void make_brushes               (App_settings& app_settings, erhe::scene_renderer::Mesh_memory& mesh_memory);
     void make_platonic_solid_brushes(App_settings& app_settings, const erhe::primitive::Build_info& brush_build_info);
     void make_sphere_brushes        (App_settings& app_settings, const erhe::primitive::Build_info& brush_build_info);
+    [[nodiscard]] auto make_sphere_brush(App_settings& app_settings, const erhe::primitive::Build_info& brush_build_info, glm::vec2 uv_scale) -> std::shared_ptr<Brush>;
+    // The sphere brush of this texture coordinate scale, made on first use;
+    // nullptr when the curved brushes were not made.
+    [[nodiscard]] auto get_sphere_brush (glm::vec2 uv_scale) -> std::shared_ptr<Brush>;
     void make_torus_brushes         (App_settings& app_settings, const erhe::primitive::Build_info& brush_build_info);
     void make_cylinder_brushes      (App_settings& app_settings, const erhe::primitive::Build_info& brush_build_info);
     void make_cone_brushes          (App_settings& app_settings, const erhe::primitive::Build_info& brush_build_info);
@@ -244,7 +248,8 @@ private:
     std::unique_ptr<Brush>              m_table_brush;
     std::vector<std::shared_ptr<Brush>> m_platonic_solids;
     std::vector<std::shared_ptr<Brush>> m_johnson_solids;
-    std::shared_ptr<Brush>              m_sphere_brush;
+    // One sphere brush per texture coordinate scale used (Make_mesh_config::sphere_uv_scale).
+    std::vector<std::pair<glm::vec2, std::shared_ptr<Brush>>> m_sphere_brushes;
     std::shared_ptr<Brush>              m_torus_brush;
     std::shared_ptr<Brush>              m_cylinder_brush[2];
     std::shared_ptr<Brush>              m_cone_brush;

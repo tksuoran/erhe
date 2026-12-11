@@ -1,5 +1,7 @@
 #pragma once
 
+#include <glm/glm.hpp>
+
 #include <memory>
 
 namespace erhe::primitive {
@@ -17,6 +19,8 @@ public:
     float                                      object_scale  {1.0f};
     int                                        detail        {4};
     float                                      mass_scale    {0.0f};
+    // Texture coordinate 0 scale of the Curved Shapes sphere; 4 x 2 is Material Maker's preview sphere.
+    glm::vec2                                  sphere_uv_scale{4.0f, 2.0f};
 };
 
 }

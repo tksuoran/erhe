@@ -78,7 +78,8 @@ auto Create_torus::create_brush(Brush_data& brush_create_info, const Torus_param
         parameters.minor_steps
     );
 
-    transform(*geometry.get(), *geometry.get(), to_geo_mat4f(erhe::math::mat4_swap_yz));
+    // To axis = z by a rotation, not a reflection, so the texture is unmirrored.
+    transform(*geometry.get(), *geometry.get(), to_geo_mat4f(erhe::math::create_rotation<float>(glm::half_pi<float>(), glm::vec3{1.0f, 0.0f, 0.0f})));
 
     geometry->process(
         {

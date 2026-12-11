@@ -1,0 +1,161 @@
+#include "erhe_geometry/geometry.hpp"
+#include "erhe_geometry/shapes/capsule.hpp"
+#include "erhe_geometry/shapes/cone.hpp"
+#include "erhe_geometry/shapes/disc.hpp"
+#include "erhe_geometry/shapes/sphere.hpp"
+#include "erhe_geometry/shapes/torus.hpp"
+#include "erhe_math/math_util.hpp"
+
+#include <geogram/mesh/mesh.h>
+
+#include <gtest/gtest.h>
+
+#include <functional>
+#include <optional>
+
+// Texture coordinate 0 of the curved shapes, in the orientation the editor
+// uses them: an image is unmirrored seen from outside on every facet, and
+// upright (v grows downward) on shapes with an up axis
+// (doc/erhe/geometry.md "Shape texture coordinates").
+
+namespace {
+
+class Texcoord_report
+{
+public:
+    int    facet_count       {0};
+    int    mirrored_count    {0};
+    int    side_facet_count  {0};
+    double side_v_up_sum     {0.0};
+};
+
+auto corner_texcoord(const GEO::Mesh& mesh, erhe::geometry::Mesh_attributes& attributes, const GEO::index_t facet, const GEO::index_t local_corner) -> std::optional<GEO::vec2f>
+{
+    const std::optional<GEO::vec2f> corner_value = attributes.corner_texcoord_0.try_get(mesh.facets.corner(facet, local_corner));
+    if (corner_value.has_value()) {
+        return corner_value;
+    }
+    return attributes.vertex_texcoord_0.try_get(mesh.facets.vertex(facet, local_corner));
+}
+
+auto measure(const std::function<void(GEO::Mesh&)>& make, const std::optional<glm::mat4>& transform) -> Texcoord_report
+{
+    GEO::Mesh mesh{3, true};
+    make(mesh);
+    if (transform.has_value()) {
+        erhe::geometry::transform_mesh(mesh, erhe::geometry::to_geo_mat4f(transform.value()));
+    }
+    erhe::geometry::Mesh_attributes attributes{mesh};
+    Texcoord_report report{};
+    for (GEO::index_t facet : mesh.facets) {
+        const std::optional<GEO::vec2f> t0 = corner_texcoord(mesh, attributes, facet, 0);
+        const std::optional<GEO::vec2f> t1 = corner_texcoord(mesh, attributes, facet, 1);
+        const std::optional<GEO::vec2f> t2 = corner_texcoord(mesh, attributes, facet, 2);
+        EXPECT_TRUE(t0.has_value() && t1.has_value() && t2.has_value()) << "facet " << facet;
+        if (!t0.has_value() || !t1.has_value() || !t2.has_value()) {
+            continue;
+        }
+        const GEO::vec3f p0 = erhe::geometry::get_pointf(mesh.vertices, mesh.facets.vertex(facet, 0));
+        const GEO::vec3f e1 = erhe::geometry::get_pointf(mesh.vertices, mesh.facets.vertex(facet, 1)) - p0;
+        const GEO::vec3f e2 = erhe::geometry::get_pointf(mesh.vertices, mesh.facets.vertex(facet, 2)) - p0;
+        const GEO::vec2f d1 = t1.value() - t0.value();
+        const GEO::vec2f d2 = t2.value() - t0.value();
+        const float      uv_area = (d1.x * d2.y) - (d2.x * d1.y);
+        const GEO::vec3f n       = GEO::cross(e1, e2);
+        if ((std::abs(uv_area) < 1.0e-9f) || (GEO::length(n) < 1.0e-9f)) {
+            continue; // a degenerate pole corner
+        }
+        const GEO::vec3f dp_du = ((e1 * d2.y) - (e2 * d1.y)) * (1.0f / uv_area);
+        const GEO::vec3f dp_dv = ((e2 * d1.x) - (e1 * d2.x)) * (1.0f / uv_area);
+        const GEO::vec3f unit_n = GEO::normalize(n);
+        ++report.facet_count;
+        // With row 0 at v = 0, (u, -v) is right-handed about the outward normal.
+        if (GEO::dot(GEO::cross(dp_du, dp_dv), unit_n) > 0.0f) {
+            ++report.mirrored_count;
+        }
+        if ((std::abs(unit_n.y) < 0.9f) && (GEO::length(dp_dv) > 0.0f)) {
+            ++report.side_facet_count;
+            report.side_v_up_sum += GEO::normalize(dp_dv).y;
+        }
+    }
+    return report;
+}
+
+void expect_unmirrored(const char* label, const Texcoord_report& report)
+{
+    EXPECT_GT(report.facet_count, 0) << label;
+    EXPECT_EQ(report.mirrored_count, 0) << label << ": " << report.mirrored_count << " of " << report.facet_count << " facets mirrored";
+}
+
+void expect_upright(const char* label, const Texcoord_report& report)
+{
+    ASSERT_GT(report.side_facet_count, 0) << label;
+    EXPECT_LT(report.side_v_up_sum / report.side_facet_count, -0.5) << label << ": v does not grow downward on the sides";
+}
+
+const glm::mat4 x_axis_to_y = erhe::math::create_rotation<float>(glm::half_pi<float>(), glm::vec3{0.0f, 0.0f, 1.0f});
+const glm::mat4 y_axis_to_z = erhe::math::create_rotation<float>(glm::half_pi<float>(), glm::vec3{1.0f, 0.0f, 0.0f});
+
+} // anonymous namespace
+
+TEST(Shape_texcoords, sphere)
+{
+    const Texcoord_report report = measure([](GEO::Mesh& m) { erhe::geometry::shapes::make_sphere(m, 1.0f, 16, 8); }, std::nullopt);
+    expect_unmirrored("sphere", report);
+    expect_upright   ("sphere", report);
+}
+
+TEST(Shape_texcoords, capsule)
+{
+    const Texcoord_report report = measure([](GEO::Mesh& m) { erhe::geometry::shapes::make_capsule(m, 0.5f, 1.0f, 16, 4); }, std::nullopt);
+    expect_unmirrored("capsule", report);
+    expect_upright   ("capsule", report);
+}
+
+TEST(Shape_texcoords, cylinder_and_cone)
+{
+    const auto cylinder = [](GEO::Mesh& m) { erhe::geometry::shapes::make_cylinder(m, -1.0f, 1.0f, 1.0f, true, true, 16, 2); };
+    const auto cone     = [](GEO::Mesh& m) { erhe::geometry::shapes::make_cone    (m, -1.0f, 1.0f, 1.0f, true, 16, 2); };
+    const auto frustum  = [](GEO::Mesh& m) { erhe::geometry::shapes::make_conical_frustum(m, -1.0f, 1.0f, 1.0f, 0.5f, true, true, 16, 2); };
+    expect_unmirrored("cylinder (x axis)", measure(cylinder, std::nullopt));
+    expect_unmirrored("cone (x axis)",     measure(cone,     std::nullopt));
+    const Texcoord_report cylinder_y = measure(cylinder, x_axis_to_y);
+    const Texcoord_report cone_y     = measure(cone,     x_axis_to_y);
+    const Texcoord_report frustum_y  = measure(frustum,  x_axis_to_y);
+    expect_unmirrored("cylinder (y axis)", cylinder_y);
+    expect_upright   ("cylinder (y axis)", cylinder_y);
+    expect_unmirrored("cone (y axis)",     cone_y);
+    expect_upright   ("cone (y axis)",     cone_y);
+    expect_unmirrored("frustum (y axis)",  frustum_y);
+    expect_upright   ("frustum (y axis)",  frustum_y);
+}
+
+TEST(Shape_texcoords, torus_and_disc)
+{
+    const auto torus = [](GEO::Mesh& m) { erhe::geometry::shapes::make_torus(m, 1.0f, 0.25f, 16, 8); };
+    expect_unmirrored("torus (y axis)", measure(torus, std::nullopt));
+    expect_unmirrored("torus (z axis)", measure(torus, y_axis_to_z));
+    expect_unmirrored("disc", measure([](GEO::Mesh& m) { erhe::geometry::shapes::make_disc(m, 1.0f, 0.25f, 16, 2); }, std::nullopt));
+}
+
+TEST(Shape_texcoords, cone_frame_points_outward)
+{
+    GEO::Mesh mesh{3, true};
+    erhe::geometry::shapes::make_conical_frustum(mesh, -1.0f, 1.0f, 1.0f, 0.5f, false, false, 16, 2);
+    erhe::geometry::Mesh_attributes attributes{mesh};
+    int checked = 0;
+    for (GEO::index_t vertex : mesh.vertices) {
+        if (!attributes.vertex_normal.has(vertex) || !attributes.vertex_tangent.has(vertex)) {
+            continue;
+        }
+        const GEO::vec3f p = erhe::geometry::get_pointf(mesh.vertices, vertex);
+        const GEO::vec3f n = attributes.vertex_normal.get(vertex);
+        const GEO::vec4f t = attributes.vertex_tangent.get(vertex);
+        const GEO::vec3f b = attributes.vertex_bitangent.get(vertex);
+        EXPECT_GT(GEO::dot(n, GEO::vec3f{0.0f, p.y, p.z}), 0.0f) << "vertex " << vertex;
+        EXPECT_EQ(t.w, (GEO::dot(GEO::cross(n, GEO::vec3f{t.x, t.y, t.z}), b) < 0.0f) ? -1.0f : 1.0f) << "vertex " << vertex;
+        EXPECT_LT(b.x, 0.0f) << "vertex " << vertex; // v runs from max_x down to min_x
+        ++checked;
+    }
+    EXPECT_GT(checked, 0);
+}

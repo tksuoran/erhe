@@ -219,11 +219,12 @@ TEST(TaperedCapsule, TexcoordVIsStrictlyMonotonic)
     Capsule_fixture f{1.0f, 0.25f, 2.0f, 8, 4};
     erhe::geometry::Mesh_attributes attributes{f.mesh};
 
-    float previous_v = 0.0f; // v of the bottom pole
+    // v = 0 is the top pole (doc/erhe/geometry.md "Shape texture coordinates").
+    float previous_v = 1.0f; // v of the bottom pole
     for (int stack = 1; stack < f.stack_count; ++stack) {
         const GEO::vec2f texcoord = attributes.vertex_texcoord_0.get(ring_vertex(0, stack, f.slice_count));
-        EXPECT_GT(texcoord.y, previous_v);
+        EXPECT_LT(texcoord.y, previous_v);
         previous_v = texcoord.y;
     }
-    EXPECT_LT(previous_v, 1.0f); // top pole closes the range at v = 1
+    EXPECT_GT(previous_v, 0.0f); // top pole closes the range at v = 0
 }
