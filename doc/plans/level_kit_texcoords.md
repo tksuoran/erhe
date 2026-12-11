@@ -9,9 +9,9 @@ shape. This plan extends `doc/editor/level_kit_shapes.md` "Shared
 construction" and `doc/editor/level_tools.md` "Kit brushes", and follows the
 conventions of `doc/erhe/geometry.md` "Shape texture coordinates".
 
-Unit A1 is built. The open decisions Q1 - Q6 ("For the user to rule
-on") are answered before unit P3 starts; P1, P2 and A1 - A4 do not depend
-on them. The order is A1, P, A2 - A4, R1, B, C, D.
+Units A1, P1 and P2 are done. The open decisions Q1 - Q8 ("For the user
+to rule on") are answered before unit P3 starts; A2 - A4 do not depend on
+them. The order is A1, P, A2 - A4, R1, B, C, D.
 
 ## Rulings
 
@@ -175,9 +175,9 @@ question each names.
 - M6 `write()` writes corner texture coordinate 0 of every corner.
   `add_mesh()` takes a source mesh's corner texture coordinate 0 when it
   has one. `extract_kit_slot_mesh()` copies corner texture coordinate 0.
-- M7 The builder's helpers and the file-local helpers of S2 set their own
-  state inside a scope: a prism maps its side by M3 and its caps by M2. A
-  generator states only what differs from that.
+- M7 The blocks of "Building blocks" set their own state inside a scope:
+  a lathe maps its bands by M3 and its caps by M2. A generator states only
+  what differs from that.
 - M8 `process_kit_geometry()` and the layout child brush path make tangents
   after the crease normals (S6), for the whole geometry and each part.
   Faces, vertices and positions stay as they are; only GPU vertices at a
@@ -185,6 +185,418 @@ question each names.
 - M9 The automatic LOD chain of a piece and its wind vertex stream are
   built from the processed geometry; unit A3 confirms both keep set 0 and
   the tangents.
+
+## Building blocks
+
+The catalogue of U4: eight blocks, L1 - L8. Site and face counts are those
+of the P1 reports (`logs/kit_block_survey/`), faces at default parameters
+and rounded; about 28 500 faces in all. A block uses the builder's public
+interface alone and states its coordinates as M1 says. L2 depends on the
+rulings on Q3 and Q7, the `around` map of L3 on Q2 and Q4, N3 on Q8, L8
+on Q5.
+
+Where they live: `Kit_frame`, `add_box()`, `add_strip()` and
+`map_fitted()` are `Kit_mesh_builder` members (`kit_mesh_builder.hpp`);
+the frame makers, `add_loft()` and its fronts `add_lathe()`,
+`add_extrusion()`, `add_sweep()`, and `add_leaf_shell()` are free
+functions in `kit_blocks.hpp` / `kit_blocks.cpp`. A front makes ring
+points and calls `add_loft()`; it adds no facet itself. The builder keeps
+`add_band()` (rows of unequal counts, keyed) and `add_mesh()`; its
+`add_prism()`, `add_ring_solid()`, `add_ring_solid_paired_caps()` and
+`add_x_prism()` are removed in the unit that moves their last caller.
+
+Rules of every block:
+
+- N1 Topology comes from integers: a block's facets follow from its
+  counts and enum values, and a per-cell choice (a seeded diagonal, a
+  slot) is a list the caller makes from integer draws.
+- N2 Lengths come from dimensions (T9): the caller states the length
+  around (`around_length`) and, where its stations follow `detail`, the
+  length along (`ring_t`, from its own curve by `Kit_arc_length`). The
+  measured defaults serve fixed counts only.
+- N3 A polygon end, and a band whose two rings lie in one plane (the face
+  of a washer, a frame, a plate with a bore), is a flat face and maps by
+  T4 from the block's `flat_frame`; a fan end maps by T7.
+- N4 A block returns the index of its first vertex; ring `r`, point `i` is
+  `first + r * point_count + i`, so a caller sets wind values, leaf
+  coordinates and hard edges on it afterwards. The caller reads
+  `get_facet_count()` before the call when it projects the block's facets
+  by choice (M2; the land mass and the cliff of Q6).
+
+### L1 Frame
+
+```cpp
+class Kit_frame // kit_mesh_builder.hpp
+{
+public:
+    [[nodiscard]] auto at(const glm::vec3& p) const -> glm::vec3; // origin + p.x * x + p.y * y + p.z * z
+    glm::vec3 origin{0.0f};
+    glm::vec3 x     {1.0f, 0.0f, 0.0f};
+    glm::vec3 y     {0.0f, 1.0f, 0.0f};
+    glm::vec3 z     {0.0f, 0.0f, 1.0f};
+};
+// kit_blocks.hpp
+[[nodiscard]] auto make_kit_frame_turned (const glm::vec3& origin, const glm::vec3& direction) -> Kit_frame;
+[[nodiscard]] auto make_kit_frame_leaning(const glm::vec3& origin, const glm::vec2& lean) -> Kit_frame;
+[[nodiscard]] auto make_kit_frame_sloping(const glm::vec3& origin, float slope) -> Kit_frame;
+[[nodiscard]] auto make_kit_frame_rising (const glm::vec3& origin, float rise) -> Kit_frame;
+[[nodiscard]] auto make_kit_frame_along  (const glm::vec3& a, const glm::vec3& b) -> Kit_frame; // y from a to b
+```
+
+Where a part stands; the axes may be sheared and scaled. It adds no face.
+It replaces the class `Placement` copied in seven files (the five
+`kit_shapes_extra_*` and the two `kit_shapes_machine_*`) with their
+`make_turned_placement()`, `make_leaning_placement()`,
+`make_sloping_placement()`, `make_rising_placement()`,
+`make_pipe_placement()` and `make_x_placement()` copies, the `(a, b, u, v)`
+arguments of `add_cylinder()` (`classical`) and the yaw of
+`add_turned_box()` (`build_21_24`). P3 takes each maker's arguments from
+the copies it replaces.
+
+### L2 Box
+
+```cpp
+enum class Kit_box_map : unsigned int { upright = 0, along_x, along_y, along_z };
+void Kit_mesh_builder::add_box(const Kit_frame& frame, const glm::vec3& lo, const glm::vec3& hi, Kit_box_map map = Kit_box_map::upright);
+```
+
+The box `[lo, hi]` of the frame: 8 vertices, 6 quads, as `add_box(lo, hi)`
+builds it. `add_box(lo, hi)` forwards with the piece's frame and
+`upright`; `add_beam()` forwards with the frame along a - b and the map
+along that axis.
+
+- Directions: `upright` maps every face by T4 from the box's frame
+  (origin, x, y), so a leaning leg carries its texture with it and the
+  coplanar faces of the boxes of one frame continue each other. `along_*`
+  is T5: the four faces along the named axis map s along it from the
+  frame's origin and t across, the two end faces by T4. A row of planks
+  or slats built in one frame with the map along the planks reads as one
+  image across the row. No seam.
+- Replaces: `add_placed_box()` (7 copies, about 50 sites),
+  `add_turned_box()` (`build_21_24`, 7 sites) and the lantern post box
+  beside it, `add_base_box()` (`basic`, 2 sites). The thin wrappers
+  (`add_wall_box()`, `add_frame_box()`, `add_side_box`,
+  `add_shaft_stand()`, `add_table_leg()`) stay and pass a map. With the
+  `add_box()` and `add_beam()` sites of S1 the block covers about 3 600
+  faces.
+- Geometry: unchanged.
+
+### L3 Loft
+
+```cpp
+enum class Kit_loft_wrap    : unsigned int { closed = 0, open };            // each ring: a loop, or a row
+enum class Kit_loft_end     : unsigned int { polygon = 0, fan, paired, open, loop };
+enum class Kit_loft_cell    : unsigned int { quad = 0, diagonal_a, diagonal_b, alternating, mirrored };
+enum class Kit_loft_map     : unsigned int { around = 0, along, fitted };
+enum class Kit_loft_shading : unsigned int { by_angle = 0, smooth };
+
+class Kit_loft
+{
+public:
+    std::span<const glm::vec3>             points;         // ring after ring; counter-clockwise seen from the last ring's end
+    int                                    point_count{0};
+    Kit_loft_wrap                          wrap     {Kit_loft_wrap::closed};
+    Kit_loft_end                           first_end{Kit_loft_end::polygon};
+    Kit_loft_end                           last_end {Kit_loft_end::polygon};
+    glm::vec3                              first_point{0.0f}; // of a fan end
+    glm::vec3                              last_point {0.0f};
+    std::span<const std::vector<uint32_t>> cap_pieces;     // a polygon end of a concave ring: its convex pieces
+    Kit_loft_cell                          cell{Kit_loft_cell::quad};
+    int                                    mirror_run{1};  // mirrored: the points of one side of the ring
+    std::span<const Kit_loft_cell>         cells;          // when given: per cell, band after band (quad, diagonal_a, diagonal_b)
+    std::span<const uint32_t>              band_slots;     // when given: per band; an end takes its band's
+    std::span<const uint32_t>              cell_slots;     // when given: per cell
+    std::span<const uint32_t>              end_slots;      // when given: the first end's, the last end's
+    std::span<const uint32_t>              hard_rings;     // rings whose loops are hard edges
+    Kit_loft_shading                       shading{Kit_loft_shading::by_angle};
+    std::span<const float>                 ring_w1;        // inside a branch scope: per ring
+    Kit_loft_map                           map{Kit_loft_map::around};
+    float                                  around_length{0.0f}; // metres; 0: the widest ring's measured length
+    std::span<const float>                 point_s;        // when given: each point's share of the way around
+    std::span<const float>                 ring_t;         // when given: each ring's metres along
+    uint32_t                               seam_point{0};  // the point around with s = 0
+    Kit_texture_frame                      flat_frame;     // of N3
+};
+auto add_loft(Kit_mesh_builder& builder, const Kit_loft& loft) -> uint32_t;
+```
+
+Rings of `point_count` points, one or more, a band of cells between
+neighbours, and two ends. An end is the ring's polygon (or its convex
+pieces), a fan to a point, quads pairing point `i` with point
+`point_count - 1 - i`, nothing, or `loop` (both ends: the last ring joins
+the first). `wrap` `open` makes each ring a row, so the loft is a grid. A
+cell is a planar quad or two triangles; `alternating` flips the diagonal
+by `(ring + point) % 2`, `mirrored` by the half of its side, `cells` lists
+it per cell (N1). One ring with a polygon end and a fan end is a pyramid.
+
+- Directions, `around` (T6, T7): s around the ring from `seam_point`,
+  growing eastward seen from the last ring's end, each point at its share
+  (`point_s`, or `i / point_count`) of `around_length`; t along the rings
+  from the last ring, `ring_t` or the mean distance between neighbour
+  rings. The length around is set to a whole number of tiles by Q2 in one
+  function of `kit_blocks.cpp`, and the block sets the s period (M3). A
+  loft of `wrap` `open` has no period and no rounding.
+- Directions, `along` (T5): u runs along the rings and v around the ring
+  at its true length, turned so the map is unmirrored (T3); for a member
+  that lies or runs (a rail, a rope, a lintel, an extruded wall). The seam
+  runs along the member through `seam_point`, which the caller puts on
+  the underside (Q4).
+- Directions, `fitted` (T8): the corner coordinates are `point_s` and
+  `ring_t` as given, 0 to 1, under `Kit_texture_kind::fitted`: a blade or
+  a ribbon states the across-width share of each ring point.
+- Seams: the block writes the corners of the facets that cross the ring's
+  closing edge from its (ring, point) grid, and those of a `loop`'s
+  closing band the same way, so no vertex is doubled. A `loop` has a seam
+  in t at ring 0; the caller starts the profile at a section corner.
+- Replaces, called directly (about 9 700 faces): the builder's
+  `add_ring_solid()` (29 sites) and `add_ring_solid_paired_caps()` (1);
+  `build_21_24`: `add_limb()` (5 sites; its patch is `cell_slots`), the
+  conch loop, `add_lantern_solid()` with `add_lantern_profile()` (about
+  10 sites; `mirrored`), the lantern ridges, `add_lantern_panel()` (a
+  `loop` of four outline rings), `add_arch_band()` (2);
+  `build_13_16`: the bands of `add_blade()` (6; `fitted`), `add_stem()`
+  (4), `add_stone()` (2; `cells`), `add_window_ring()` with
+  `add_window_band()` and `add_window_lining()` (a `loop` per ring pair),
+  `add_rectangle_band()` (9); `build_17_20`: the cane loop of
+  `add_bamboo_cane()`, `add_strip_prism()` (3; rings of four points,
+  `along`), the railing post (polygon and fan ends);
+  `nature`: `add_ring_band()`, `add_fan_above()`, `add_fan_below()` under
+  the rock piece, the land mass and the hill (`cell_slots`);
+  `nature_rocks`: the spire loop (`cells` from its integer draws);
+  `nature_terrain`: the cliff, shore and water grids (`open`,
+  `alternating`); `extra_09_16`: `add_tube()` (2);
+  `extra_17_24`: `add_cut_prism()` (2); `machine_01_08`: the cam loop and
+  `add_bored_prism()` (2); `machine_09_18`: `add_bored_plate()` (1; a
+  `loop` of rim and bore rings at two levels); `medieval`:
+  `add_prism(stations)` (7) and `add_sweep()` (2; `cap_pieces`, `cells`
+  for its split end cells), which ends the clash with the builder's and
+  `kit_leaf.cpp`'s names; `japanese`: `add_curved_beam()` (2; `along`);
+  `roof`: `add_extruded_section()` (2; `along`).
+- Geometry: the square and hex nut of `add_bored_prism()` take a rim of
+  as many points as the bore (the rim gains a point at the middle of each
+  side), so both annuli are quads; about 24 triangles more on a hex nut.
+  Every other site keeps its faces through `cell`, `cells` and the end
+  values.
+
+### L4 Lathe
+
+```cpp
+class Kit_lathe_ring { public: float radius{0.0f}; float y{0.0f}; };
+enum class Kit_lathe_phase : unsigned int { point = 0, side };
+enum class Kit_lathe_cap   : unsigned int { polygon = 0, point, loop };
+
+class Kit_lathe
+{
+public:
+    std::span<const Kit_lathe_ring> rings;
+    int                             segments{8};
+    Kit_lathe_phase                 phase {Kit_lathe_phase::point};
+    std::span<const glm::vec2>      plan;          // when given: the outline (x, z) a ring scales, in place of the circle
+    Kit_lathe_cap                   bottom{Kit_lathe_cap::polygon};
+    Kit_lathe_cap                   top   {Kit_lathe_cap::polygon};
+    float                           bottom_y{0.0f}; // of a point cap
+    float                           top_y   {0.0f};
+    std::span<const uint32_t>       band_slots;
+    std::span<const uint32_t>       end_slots;
+    std::span<const float>          point_scales;  // when given: each point's share of the ring's radius
+    std::span<const uint32_t>       hard_rings;
+};
+auto add_lathe(Kit_mesh_builder& builder, const Kit_frame& frame, const Kit_lathe& lathe) -> uint32_t;
+auto add_prism(Kit_mesh_builder& builder, const Kit_frame& frame, int segments, float radius, float y0, float y1, Kit_lathe_phase phase = Kit_lathe_phase::point) -> uint32_t;
+[[nodiscard]] auto make_kit_ring_profile(float inner_radius, float outer_radius, float y0, float y1) -> std::array<Kit_lathe_ring, 4>;
+```
+
+A front of L3: rings of a circle or a plan outline around the frame's y,
+planar quad bands, ends a polygon, a point on the axis or a `loop`.
+`add_prism()` is the lathe of two rings; `make_kit_ring_profile()` is the
+profile of a ring of rectangular section for a `loop`.
+
+- Directions: `around` of L3 with `around_length` 2 pi times the widest
+  radius (the plan's own length times the widest scale), t the profile's
+  arc length, N3 on flat bands and polygon caps, T7 on point caps. The
+  seam point is the ring point nearest the piece's back where the
+  frame's y stands within 45 degrees of up, and nearest down otherwise
+  (Q4); s = 0 lies on that point at every `detail`, so the tile count
+  and the bounds of K7 hold and the seam moves by half a segment at most.
+- Replaces (about 5 900 faces): the seven `add_lathe()` copies of S2 with
+  their `Lathe` records (86 call sites; the `hard_rings` of the
+  `machine_01_08` copy is in the block), `add_ring()` (`machine_09_18`,
+  9 sites) and the seven inline four-ring arrays of `machine_01_08`
+  (`make_kit_ring_profile()`), `add_x_bar()` (4), `add_rope_coil()`'s
+  lathes, `make_lamp_rings()` callers; `architecture`: `add_lathe()` (2;
+  the square pier is a `plan`); `medieval`: `add_plan_solid()` (2; a
+  `plan`, `band_slots`, `end_slots`); `classical`: `add_section_lathe()`
+  and `add_round_lathe()` (3; the flutes are `point_scales`, the ends
+  point caps), `add_cylinder()` (2); `japanese`: `add_sheared_prism()`
+  (4; a sheared frame); `basic`: the cylinder; `build_17_20`:
+  `add_baluster()`; `build_21_24`: `add_lantern_lathe()` (3);
+  `nature_terrain`: the basalt columns; the builder's `add_prism()` (4
+  sites).
+- Geometry: unchanged. The builder's `add_prism()` sites state `point`
+  or `side`; the root ball of the palm clump, the one site with another
+  phase, turns its frame.
+
+### L5 Extrusion
+
+```cpp
+enum class Kit_extrusion_map : unsigned int { around = 0, along };
+
+class Kit_extrusion
+{
+public:
+    std::span<const glm::vec3>             outline;    // counter-clockwise seen from its front
+    glm::vec3                              depth{0.0f}; // the back is the outline moved by it,
+    std::span<const glm::vec3>             back;       // or these points when given,
+    std::optional<glm::vec3>               apex;       // or this point: a pyramid
+    std::span<const std::vector<uint32_t>> cap_pieces; // a concave outline: its convex pieces
+    Kit_extrusion_map                      map{Kit_extrusion_map::around};
+    std::span<const uint32_t>              end_slots;
+};
+auto add_extrusion(Kit_mesh_builder& builder, const Kit_extrusion& extrusion) -> uint32_t;
+```
+
+A front of L3: a capped loft between an outline and its back, of two
+rings with polygon ends, or of one ring with a fan to the apex.
+
+- Directions: the caps by T4 (N3). The sides by `around` where the solid
+  stands (a pier, a tooth, a newel, a dentil) and by `along` where it
+  lies (a wall or a roof body extruded along X: u along the extrusion, so
+  courses stay level). `around_length` is the outline's own length; the
+  seam point is the outline's first point, which the caller puts at the
+  back or underneath.
+- Replaces (about 900 faces): `add_prism_between()` (8 copies, 13 sites;
+  the unused copies of `extra_17_24` and `extra_25_32` are deleted),
+  `add_extrusion()` (`build_13_16`, `build_17_20`; 7 sites),
+  `add_flat_prism()` (2 copies; `add_gear_tooth()` calls the block), the
+  bevel gear tooth and the cracked floor fragment (`back`), the spiral
+  step, the builder's `add_x_prism()` (4 sites; `along`),
+  `add_bamboo_twig()`, the pinnacle spire and the starfish knob (`apex`).
+- Geometry: unchanged.
+
+### L6 Sweep
+
+```cpp
+class Kit_sweep_station { public: glm::vec3 center{0.0f}; glm::vec3 side{0.0f, 0.0f, 1.0f}; glm::vec3 up{0.0f, 1.0f, 0.0f}; };
+enum class Kit_sweep_path : unsigned int { open = 0, closed };
+
+class Kit_sweep
+{
+public:
+    std::span<const Kit_sweep_station> stations;
+    std::span<const glm::vec2>         section; // (side, up) factors, counter-clockwise seen from the path's end
+    Kit_sweep_path                     path   {Kit_sweep_path::open};
+    Kit_loft_cell                      cell   {Kit_loft_cell::quad};
+    Kit_loft_shading                   shading{Kit_loft_shading::by_angle};
+    Kit_branch_w1                      w1     {Kit_branch_w1::from_scope};
+};
+auto add_sweep(Kit_mesh_builder& builder, const Kit_sweep& sweep) -> uint32_t;
+```
+
+A front of L3: a section carried along stations that each hold a frame,
+between two polygon ends, or closed.
+
+- Directions: `along` of L3; s the arc length through the station
+  centres, t the section's own length around; the ends by T4. The seam
+  point is the section point nearest down at the first station.
+- Replaces (about 1 500 faces): `add_wire()` (2 copies, 6 sites; springs,
+  worm, lock washer; `diagonal_a`), `add_rope()` (`extra_33_36`, 3 sites;
+  `smooth`), `add_arch_arm()` (`extra_17_24`, 2 sites).
+- Geometry: unchanged. `add_kit_sweep()` of `kit_leaf.cpp` stays on
+  `erhe::geometry` `make_sweep()`, whose mesh carries its own
+  coordinates (B4).
+
+### L7 Strip
+
+```cpp
+enum class Kit_strip_path : unsigned int { open = 0, closed };
+enum class Kit_strip_map  : unsigned int { from_vertices = 0, ruled };
+void Kit_mesh_builder::add_strip(std::span<const uint32_t> first, std::span<const uint32_t> second, Kit_strip_path path = Kit_strip_path::open, Kit_strip_map map = Kit_strip_map::from_vertices);
+```
+
+Facets between two rows of added vertices of equal count, wound
+`(first[i], first[i + 1], second[i + 1], second[i])`; a cell whose two
+vertices of one row are one vertex is a triangle, so a row that repeats a
+single vertex makes a fan. For shells whose rows share vertices with
+their neighbours, where L3 would double them.
+
+- Directions: `from_vertices` reads the parameters the generator gave the
+  vertices (M1). `ruled` writes the corners: s the arc length along the
+  first row, t the distance from the first row to the second. No period;
+  a closed strip has its seam at index 0.
+- Replaces (about 470 faces): the four strips of the arch
+  (`architecture`), the entablature outline (`classical`), the riser,
+  tread and base strips of `generate_stairs()` (`basic`),
+  `add_ring_bands()` (`roof`), the wall strips of `Tower_wall`
+  (`medieval`), the pediment's nested bands (`build_13_16`), the back,
+  bottom and top strips and the end fans of the cliff and the shore
+  (`nature_terrain`).
+- Geometry: unchanged.
+
+### L8 Leaf shell
+
+```cpp
+class Kit_leaf_frame { public: glm::vec3 attachment{0.0f}; glm::vec3 tip{0.0f}; glm::vec3 across{0.0f}; }; // across: the half width
+void Kit_mesh_builder::map_fitted(uint32_t first_facet, const Kit_leaf_frame& frame);
+
+enum class Kit_shell_rim : unsigned int { closed = 0, open };
+class Kit_leaf_shell
+{
+public:
+    std::span<const glm::vec3> top;    // the hub, then the rim points counter-clockwise about the upper face's normal
+    glm::vec3                  offset{0.0f}; // from the upper face to the underside
+    Kit_shell_rim              rim{Kit_shell_rim::closed};
+    std::span<const uint32_t>  folds;  // rim points whose spokes are hard edges
+    Kit_leaf_frame             frame;
+};
+auto add_leaf_shell(Kit_mesh_builder& builder, const Kit_leaf_shell& shell) -> uint32_t;
+```
+
+A thin closed shell: a fan from the hub over the rim, the same
+underneath, a wall of quads between the two rims, end walls on an open
+rim; the rim and the folds are hard edges.
+
+- Directions (T8): `map_fitted()` maps the facets from `first_facet` on,
+  under `Kit_texture_kind::fitted`: u from 0 to 1 across the frame's
+  width, v from 0 at the tip to 1 at the attachment, both faces alike.
+  The shell calls it; a hand-built leaf calls it too.
+- Replaces (about 750 faces at the defaults, more on the fan palms):
+  `add_shell()` (callers `add_fan()` 3 sites, `add_heart()` 1) and
+  `add_fan_leaf()` (2 sites), both `nature_plants`.
+- Geometry: the rim wall of `add_shell()` becomes planar quads (the same
+  triangles, fewer facets); `add_fan_leaf()` takes the shell's vertex
+  order, its pleats being the heights of its rim points.
+
+### Faces left hand-built
+
+About 2 500 faces (9 %) at the defaults keep their own vertices and
+facets. A C unit gives each group parametric coordinates per vertex (M1)
+or explicit corners (M4), or calls `map_planar()` or `map_fitted()` by
+choice.
+
+| File | Faces | Count | Coordinates |
+|---|---|---|---|
+| `machine_01_08` | bolt thread (`add_helical_shank()`) | 661 | per vertex: s along the helix, t across the thread (T5) |
+| `build_17_20` | `add_bamboo_leaf()` (90 leaves) | 540 | `map_fitted()` |
+| `extra_33_36` | boat skins and rim | 376 | per vertex: s the keel's arc length, t across the section |
+| `architecture` | `Relief_slab` (door wall) | 300 | per node: the slab's own x and y; walls by T4 |
+| `medieval` | `Tower_wall` cells outside its strips, merlon face pairs, tower base ends | 200 | per vertex: s around the plan, t up; merlon faces by T4 |
+| `roof` | `add_roof_course()`, ridge and hip caps | 116 | in the helper: s along the eave, t up the slope |
+| `architecture` | arch groove cells, feet | 80 | explicit corners continuing the strip's s |
+| `extra_17_24` | tunnel (a section with a bore) | 65 | bore: s around the bore, t along X; faces by T4 |
+| `extra_01_08` | broken wall | 55 | T4 per face group |
+| `build_13_16` | window wall fans, pediment cornice face, platform deck and bottom | 37 | T4 |
+| `build_17_20` | `add_flight_body()` | 32 | T4 per face group |
+| `basic` | wedge, stairs side walls | 35 | T4 |
+| `classical` | entablature end caps | 22 | T4 |
+| `kit_leaf.cpp` | arched folded leaf cap | 20 per leaf | `map_fitted()` (B4) |
+| `nature*` | single apex and corner vertices | 20 | with their block |
+
+Faces of forms that are not a default: the scallop (about 320) and the
+starfish disc (about 190) of `build_21_24`, per vertex by T6 from their
+ray grid; the leaflets of `add_frond()` (`nature_plants`; 880 on the
+cycad), `map_fitted()`; the round and pointed window heads
+(`build_13_16`), T4. `stairs_mesh.cpp` and `floor_polygon.cpp` are layout
+child meshes and belong to B4.
 
 ## Checks
 
@@ -301,87 +713,118 @@ Each unit is one commit. "Files" lists what it changes besides its tests.
 
 ### P Shared building blocks
 
-U4. A P unit changes geometry only; the blocks it adds state their
-parametric coordinates (M1) from the start, by T5 - T8 and the rulings on
-Q1 - Q4.
+U4. A P unit moves generators onto the blocks of "Building blocks"; the
+blocks it adds state their parametric coordinates (M1) from the start, by
+T5 - T8 and the rulings on Q1 - Q5, Q7 and Q8. A move deletes the
+file-local helper it replaces and keeps the shape's faces except where
+the catalogue names a change; a site the catalogue lists that does not
+fit its block as stated stays as it is and is reported.
 
-- P0 (`sonnet`) Removal (U4): the former builds (`<id>_old`,
-  `test/kit_shape_rows_former_builds.cpp`) and the former shape id
-  mapping (`doc/editor/level_tools.md` "Former shape ids", `former_ids`),
-  with every reference in sources, tests, scripts and documents;
-  `doc/plans/level_kit_shared_points.md` drops what this settles.
-- P1 (`sonnet` scouts, read only, run side by side since none builds)
-  Each scout takes a group of the S1 files and writes
-  `logs/kit_block_survey/<group>.md`: every recurring hand-built pattern
-  (strip between two polylines, extruded or swept section, lathe, fan to an
-  apex, band of quads, row of planks or slats, frame around an opening,
-  the S2 helpers), its call sites and face counts, how far the copies
-  differ, and the faces that fit no pattern.
-- P2 (Fable, medium effort) From the P1 reports, the block catalogue as a
-  section "Building blocks" of this plan: each block's signature, its
-  parametric directions, the call sites it replaces, the shapes that change
-  and how; the faces left hand-built after it, with their count. The S2
-  `add_lathe()` copies become one block here. The orchestrator gives the
-  catalogue to the user before P3.
-- P3 (`opus`) The catalogue's blocks in a new `kit_blocks.hpp` /
-  `kit_blocks.cpp` (or the builder where a block belongs there), with unit
-  tests, and the first file group moved onto them; sets the pattern of the
-  moves.
-- P4 - Pn (`sonnet`) The remaining file groups moved onto the blocks, a
-  group of the C units' size per unit.
-- R0 Review of P1 - Pn: the catalogue against the code it replaced, the
-  changed shapes' contact sheets.
+- P0 (`sonnet`, done) The former builds and the former shape id mapping
+  are removed (104 shapes). `scripts/level_tools_verify.py` (its shape
+  counts and `--only-door-arch-runs`) is first run at D2.
+- P1 (`sonnet` scouts, done) The reports `logs/kit_block_survey/<group>.md`
+  (untracked): every recurring hand-built pattern of a group of the S1
+  files, its call sites and face counts, how far the copies differ, and
+  the faces that fit no pattern.
+- P2 (Fable, done) The catalogue: "Building blocks" L1 - L8 with the
+  faces left hand-built. The orchestrator gives it to the user before P3.
+- P3 (`opus`) `kit_blocks.hpp` / `kit_blocks.cpp` with L1 - L4 and the
+  rules N1 - N4, tests `Kit_blocks.*` (facet counts per end and cell
+  value, the coordinates of each map, both wraps, the seam point, the
+  tile count at two `detail` values); `kit_shapes_extra_01_08.cpp` moved
+  onto them (its `Placement`, `add_placed_box()`, `Lathe` and
+  `add_lathe()` deleted). Sets the pattern of the moves.
+- P4 (`sonnet`) L1, L2, L4 and `add_tube()`, `add_cut_prism()` (L3) in
+  `kit_shapes_extra_09_16.cpp`, `kit_shapes_extra_17_24.cpp`.
+- P5 (`sonnet`) L1, L2, L4 in `kit_shapes_extra_25_32.cpp`,
+  `kit_shapes_extra_33_36.cpp`.
+- P6 (`sonnet`) L1, L2, L4 in `kit_shapes_machine_01_08.cpp`,
+  `kit_shapes_machine_09_18.cpp`, with `make_kit_ring_profile()` at the
+  ring sites; the cam, `add_bored_plate()` and `add_bored_prism()` (L3
+  `loop`; the nut changes).
+- P7 (`opus`) L5 - L7 with their tests; the L5 and L6 sites of the five
+  `kit_shapes_extra_*` files (`add_prism_between()`, the builder's
+  `add_x_prism()`, `add_arch_arm()`, `add_rope()`, the cracked floor).
+- P8 (`sonnet`) The L5 and L6 sites of the two `kit_shapes_machine_*`
+  files (`add_flat_prism()`, the gear teeth, `add_wire()`).
+- P9 (`opus`) `kit_shapes_build_21_24.cpp`: the ring solid copies onto
+  L3 (`add_limb()`, the conch, `add_lantern_solid()`, the ridges, the
+  panel, `add_arch_band()`), L2, L4, L5. Sets the pattern for a file-local
+  ring solid.
+- P10 (`sonnet`) `kit_shapes_build_13_16.cpp` (blade bands, stem, stone,
+  window rings, rectangle bands, extrusions, pediment strips).
+- P11 (`sonnet`) `kit_shapes_build_17_20.cpp` (baluster, cane, strip
+  prisms, railing post, extrusions, spiral step, newel, talus, rock
+  arch).
+- P12 (`sonnet`) `kit_shapes_nature.cpp`, `kit_shapes_nature_rocks.cpp`,
+  `kit_shapes_nature_terrain.cpp`: every `add_ring_solid()` site, the
+  polar grids, the terrain grids and skirts, the basalt columns, the
+  dune (`paired`).
+- P13 (`opus`) L8 with its tests; `kit_shapes_nature_plants.cpp`: the
+  shells, and its `add_ring_solid()` sites onto L3 (the ribbons `fitted`).
+  Removes the builder's `add_ring_solid()`, `add_ring_solid_paired_caps()`
+  and `add_prism()`.
+- P14 (`opus`) `kit_shapes_architecture.cpp`, `kit_shapes_medieval.cpp`:
+  the plan lathes, the station lofts (the medieval `add_prism()` and
+  `add_sweep()` go), the arch and tower wall strips.
+- P15 (`sonnet`) `kit_shapes_basic.cpp`, `kit_shapes_classical.cpp`,
+  `kit_shapes_japanese.cpp`, `kit_shapes_roof.cpp`: lathes, prisms,
+  station lofts, strips.
+- R0 Review of P3 - P15: the blocks against the catalogue and the code
+  they replaced, the changed shapes' contact sheets.
 
 ### B Helpers
 
-- B1 (`opus`) The builder's own helpers by M7, each with its natural
-  parameterization (M1): `add_box()` (per face, T4 orientation),
-  `add_beam()` (T5), `add_prism()`, `add_ring_solid()`,
-  `add_ring_solid_paired_caps()`, `add_x_prism()`, `add_band()` (T6, T7).
-  Files: `kit_mesh_builder.cpp`.
-- B2 is folded into P2 - P3 (the `add_lathe()` copies become one block).
-- B3 (`sonnet`) Any S2 helper the catalogue keeps outside the blocks maps
-  by T6 and T7, after the pattern of B1.
-- B4 (`sonnet`) `kit_leaf.cpp` (`add_leaf()` by T8, `add_kit_sweep()` by
-  T5), and the layout child meshes of `stairs_mesh.cpp` and
-  `floor_polygon.cpp` by T4, which write texture coordinate 0 themselves
-  where they do not use the builder.
+- B1 and B2 are folded into P3 - P13: the blocks state their coordinates,
+  `add_box()` and `add_beam()` map through L2, and the builder's other
+  solids are replaced by L3 - L5. `add_band()` and `add_strip()` with
+  `from_vertices` read the parameters of the vertices they join.
+- B3 is folded into the C units: the helpers left outside the blocks are
+  those of "Faces left hand-built".
+- B4 (`sonnet`) `kit_leaf.cpp` (`add_leaf()` and the arched folded leaf
+  cap by `map_fitted()`, `add_kit_sweep()` by T5), and the layout child
+  meshes of `stairs_mesh.cpp` and `floor_polygon.cpp` by T4, which write
+  texture coordinate 0 themselves where they do not use the builder.
 
 After B4 the orchestrator runs the survey once and sizes the C units from
 it: a file without failing shapes needs only its enforcement lines.
 
 ### C Generators
 
-Each C unit takes the failing shapes of its files from the survey (after
-P, the faces the catalogue left hand-built), gives them parametric
-coordinates per vertex (M1) or explicit corners (M4), projects a face group
-by T4 where the shape calls for it (M2), and adds the files' shapes to the
-enforcement list.
+Each C unit takes its files' rows of "Faces left hand-built" and the
+failing shapes of the survey, gives the faces coordinates as that table
+says, corrects a block call whose shape fails a check (a wrong map, seam
+point or length), and adds the files' shapes to the enforcement list.
 
 - C1 (`opus`) `kit_shapes_basic.cpp`, `kit_shapes_classical.cpp`,
   `kit_shapes_japanese.cpp`, `kit_shapes_roof.cpp`. Sets the patterns for
-  literal faces, section lathes and extruded sections, and writes them as
-  recipes into the part A1 added to `doc/editor/level_kit_shapes.md`.
+  literal faces and a file-local helper that states its own coordinates
+  (`add_roof_course()`), and writes them as recipes into the part A1
+  added to `doc/editor/level_kit_shapes.md`.
 - C2 (`opus`) `kit_shapes_architecture.cpp`, `kit_shapes_medieval.cpp`:
-  arch soffits and faces, towers, band-joined roofs.
-- R2 Review of B1 - B4, C1, C2: the helper mappings and the recipes before
-  the remaining files follow them.
-- C3 (`sonnet`) `kit_shapes_extra_01_08.cpp`, `kit_shapes_extra_09_16.cpp`.
+  `Relief_slab`, the arch grooves, the tower wall cells, the merlons.
+- R2 Review of B4, C1, C2: the recipes before the remaining files follow
+  them.
+- C3 (`sonnet`) `kit_shapes_extra_01_08.cpp`, `kit_shapes_extra_09_16.cpp`:
+  the broken wall.
 - C4 (`sonnet`) `kit_shapes_extra_17_24.cpp`, `kit_shapes_extra_25_32.cpp`,
-  `kit_shapes_extra_33_36.cpp`.
+  `kit_shapes_extra_33_36.cpp`: the tunnel, the boat.
 - C5 (`sonnet`) `kit_shapes_machine_01_08.cpp`,
-  `kit_shapes_machine_09_18.cpp`: gear teeth, threads and springs map by
-  T5 along the helix or by T6 around the axis.
+  `kit_shapes_machine_09_18.cpp`: the bolt thread.
 - C6 (`sonnet`) `kit_shapes_build_13_16.cpp`, `kit_shapes_build_17_20.cpp`
-  without their plant and rock shapes.
-- C7 (`sonnet`) `kit_shapes_build_21_24.cpp` without its plant shapes.
+  without their plant and rock shapes: the window wall, the pediment, the
+  flight body.
+- C7 (`sonnet`) `kit_shapes_build_21_24.cpp` without its plant shapes: the
+  scallop, the starfish.
 - R3 Review of C3 - C7.
 - C8 (`opus`) `kit_shapes_nature_rocks.cpp`,
-  `kit_shapes_nature_terrain.cpp` and the rock shapes left by C6: T11.
+  `kit_shapes_nature_terrain.cpp` and the rock shapes left by C6: T11,
+  the projections of Q6 over the lofts (N4).
 - C9 (`opus`) `kit_shapes_nature.cpp`, `kit_shapes_nature_plants.cpp` and
-  the plant shapes left by C6 and C7: T6 on wood, T8 on leaves, inside the
-  wind branch scopes.
-
+  the plant shapes left by C6 and C7: the bamboo leaf and the leaflets by
+  `map_fitted()`, the wood and leaf kinds of every loft inside the wind
+  branch scopes.
 
 ### D Completion
 
@@ -424,3 +867,15 @@ enforcement list.
   projection from its front, each within the extreme stretch bound of K4
   and with its stretch in the unit's report. The other choice is a box
   projection for these shapes alone.
+- Q7 Box texture frame and long boxes (L2). Recommended: a box maps by T4
+  from its own frame, so a leaning or turned box carries its texture, and
+  a box is a long member (`along_*`) where its call site names it one (a
+  rail, a leg, a plank, a brace, a rod), read by the coder that moves the
+  site. The other choice is a rule from the box's proportions (the map
+  along the longest side where it is four times the next), which needs no
+  reading and flips a part's map when a parameter crosses the ratio.
+- Q8 Flat bands (N3). Recommended: a band of a lathe or loft whose two
+  rings lie in one plane maps by T4 as a cap does (the faces of a washer,
+  a gear web, a window casing), since the map around stretches it by the
+  ratio of its radii. The other choice keeps T6 on them and lets K4
+  report the stretch.
