@@ -548,7 +548,13 @@ TEST(Kit_texcoords, c2_forms)
         const char* enum_value; // nullptr: number is the value
         float       number;
     };
-    const std::array<Form, 11> forms{{
+    const std::array<Form, 17> forms{{
+        {"architecture.arch",       "segments",  nullptr,       2.0f},
+        {"architecture.arch",       "segments",  nullptr,       3.0f},
+        {"architecture.arch",       "segments",  nullptr,       7.0f},
+        {"architecture.arch",       "segments",  nullptr,       48.0f},
+        {"architecture.arch",       "thickness", nullptr,       0.05f},
+        {"architecture.arch",       "depth",     nullptr,       0.05f},
         {"architecture.door_wall",  "length",    nullptr,       2.0f},
         {"architecture.door_wall",  "height",    nullptr,       2.6f},
         {"architecture.door_wall",  "thickness", nullptr,       0.05f},

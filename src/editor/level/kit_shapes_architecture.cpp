@@ -632,6 +632,26 @@ void generate_arch(const Kit_parameter_values& values, GEO::Mesh& mesh)
     builder.add_quad(inner_front[0],    inner_back[0],    outer_back[0],    outer_front[0]);    // right foot
     builder.add_quad(outer_front[last], outer_back[last], inner_back[last], inner_front[last]); // left foot
     builder.map_planar(feet_facet, Kit_texture_frame{});
+
+    // Crisp grooves (Q9): the arrises, and the creases across the faces at grooves, steps and feet, are hard edges.
+    // write() averages a hard edge's vertex up to hard edges whatever the angles, so every crease there is named.
+    for (std::size_t i = 0; (i + 1) < count; ++i) {
+        builder.add_hard_edge(inner_front[i], inner_front[i + 1]);
+        builder.add_hard_edge(inner_back [i], inner_back [i + 1]);
+        builder.add_hard_edge(outer_front[i], outer_front[i + 1]);
+        builder.add_hard_edge(outer_back [i], outer_back [i + 1]);
+    }
+    const auto is_crease_cell = [&is_groove, &is_step](const std::size_t i) -> bool { return is_groove(i) || is_step(i); };
+    for (std::size_t i = 0; i < count; ++i) {
+        const bool crease = (i == 0) || (i == last) || is_crease_cell(i - 1) || is_crease_cell(i);
+        if (!crease) {
+            continue;
+        }
+        builder.add_hard_edge(inner_front[i], inner_back [i]);
+        builder.add_hard_edge(inner_back [i], outer_back [i]);
+        builder.add_hard_edge(outer_back [i], outer_front[i]);
+        builder.add_hard_edge(outer_front[i], inner_front[i]);
+    }
     builder.write(mesh);
 }
 

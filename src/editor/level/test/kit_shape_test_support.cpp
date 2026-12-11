@@ -296,6 +296,7 @@ auto get_texcoord_enforced_shapes() -> const std::vector<std::string>&
         "architecture.door_wall",
         "architecture.battlement",
         "architecture.tower",
+        "architecture.arch",
     };
     return enforced;
 }

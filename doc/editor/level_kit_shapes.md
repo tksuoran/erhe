@@ -367,6 +367,9 @@ Groups with hard edges of their own:
   their rings stay sharp, and a leaf's outline is hard; a cane of three or
   four sides stays faceted at the crease. The palms and the leaf plant shade
   smooth with hard edges above 75 degrees and their folds and rims hard.
+- The arch: its four arrises and the creases across its faces at the joint
+  grooves, the steps between stones and the feet are hard edges, so the
+  grooves shade crisp while the faces between them curve smooth.
 - Machine parts: a bolt's thread marks its roots and crests hard (a lathe's
   `hard_rings`, the helix's root and ridge lines).
 - Ropes (`light.garland`'s wire, `traversal.rope_bridge`'s ropes): a rope is

@@ -10,8 +10,7 @@ construction" and `doc/editor/level_tools.md` "Kit brushes", and follows the
 conventions of `doc/erhe/geometry.md` "Shape texture coordinates".
 
 Done: A1 - A4 (with A3b), P0 - P15, R0 and R0F, R1 and R1F, B4, B5, C1,
-C2; Q1 - Q8 ruled (U5, U6), U7 and U8 ruled. Open for the user: Q9 (the
-arch grooves, "Decisions"). Next: R2, C3 - C9 (R3 after C7), D1, D2, R4,
+C2; Q1 - Q9 ruled (U5, U6, U9), U7 and U8 ruled. Next: R2, C3 - C9 (R3 after C7), D1, D2, R4,
 D3. Each unit's line under "Units" states its
 present state.
 
@@ -58,6 +57,10 @@ present state.
   widest ring's tile count, so the map compresses toward an apex). K4
   judges a `metric` facet at its widest edge; a corner disagreement above
   the factor 1.5 counts as `taper` in the survey, not as a failure.
+
+- U9 (user, 2026-12-11) Q9: the user left the choice to the orchestrator
+  ("you choose"), which took the recommended answer: the arch's grooves
+  shade crisp, with every crease around them a named hard edge.
 
 ## Source facts
 
@@ -1049,12 +1052,9 @@ point or length), and adds the files' shapes to the enforcement list.
   `Relief_slab` projected per face, the arch's steps planar and its faces'
   t from the stones' envelope, the tower's level faces planar and string
   course whole tiles long, merlons planar, doorway jambs `along`; the
-  files' shapes enforced but `architecture.arch`, `Kit_texcoords.c2_forms`
-  checks the other forms. Open: the arch's 24 K5 failures, where the cut
-  intrados (extrados) and the cut front (back) meet inside a groove within
-  the crease angle. Hard edges there need every sharp edge around their
-  vertices named, since `write()` averages a hard edge's vertex by sectors
-  whatever the angles, so the grooves would shade crisp: a user ruling.
+  arch's arrises and the creases across its faces at grooves, steps and
+  feet hard edges (U9); the files' shapes enforced,
+  `Kit_texcoords.c2_forms` checks the other forms.
 - R2 Review of B4, C1, C2: the recipes before the remaining files follow
   them.
 - C3 (`sonnet`) `kit_shapes_extra_01_08.cpp`, `kit_shapes_extra_09_16.cpp`:
@@ -1098,7 +1098,7 @@ point or length), and adds the files' shapes to the enforcement list.
 
 ## Decisions
 
-Ruled 2026-12-11: the recommended answers (U5), and Q7 by U6.
+Ruled 2026-12-11: the recommended answers (U5), Q7 by U6 and Q9 by U9.
 
 - Q1 Tile size. Recommended: 1 metre per tile on every kit, as the
   subdivided `make_box()`; a material scales itself.
@@ -1132,7 +1132,7 @@ Ruled 2026-12-11: the recommended answers (U5), and Q7 by U6.
   a gear web, a window casing), since the map around stretches it by the
   ratio of its radii. The other choice keeps T6 on them and lets K4
   report the stretch.
-- Q9 (open) The arch's V-grooves: the cut intrados (extrados) and the cut
+- Q9 (ruled, U9) The arch's V-grooves: the cut intrados (extrados) and the cut
   front (back) meet within the 45 degree crease angle, shade smooth and
   carry different maps, so K5 fails there (24 edges) whatever the
   coordinates. Recommended: name the groove arrises as hard edges, which
