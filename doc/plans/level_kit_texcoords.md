@@ -751,12 +751,52 @@ fit its block as stated stays as it is and is reported.
   the faces that fit no pattern.
 - P2 (Fable, done) The catalogue: "Building blocks" L1 - L8 with the
   faces left hand-built. The orchestrator gives it to the user before P3.
-- P3 (`opus`) `kit_blocks.hpp` / `kit_blocks.cpp` with L1 - L4 and the
-  rules N1 - N4, tests `Kit_blocks.*` (facet counts per end and cell
-  value, the coordinates of each map, both wraps, the seam point, the
-  tile count at two `detail` values); `kit_shapes_extra_01_08.cpp` moved
-  onto them (its `Placement`, `add_placed_box()`, `Lathe` and
-  `add_lathe()` deleted). Sets the pattern of the moves.
+- P3 (`opus`, done) `kit_blocks.hpp` / `kit_blocks.cpp` hold L1 (makers),
+  L3 and L4; `Kit_frame`, `Kit_box_map` and `add_box(frame, lo, hi, map)`
+  (L2) are in `kit_mesh_builder.hpp`, and `add_box(lo, hi)` and
+  `add_beam()` map through it; tests `Kit_blocks.*`.
+  `kit_shapes_extra_01_08.cpp` is on the blocks with its geometry
+  unchanged (the barrel chocks are lofts mapped `along`). Deviations: the
+  box axis is `Kit_axis`, not an int; `make_kit_frame_along(origin,
+  direction)` takes a unit direction (the pipe copies' arguments) and
+  sets x straight down, so `make_x_placement()` (x up, z toward -Z) stays a
+  literal frame; `Kit_lathe` has no slot (the builder's slot, restored
+  after the call, as every block does; `Kit_mesh_builder::get_slot()`);
+  `add_loft()` takes its default shares around from the longest ring's
+  measured arc length (`i / point_count` on a regular ring), `ring_t` is
+  metres from the first ring (a loop gives one more, the closing ring), and
+  `cap_pieces` are stated as at the last end; `get_kit_lathe_point()`,
+  `get_kit_around_length()` and `make_kit_box_map_along()` are public.
+Move pattern (from P3; a P4 - P15 brief cites it):
+
+- MP1 Include `level/kit_blocks.hpp`; delete the file's `Placement`,
+  `make_*_placement`, `add_placed_box`, `Lathe*`, `get_ring_point` and
+  `add_lathe` copies. `Placement` is `Kit_frame`;
+  `make_{turned,leaning,sloping,rising}_placement` are
+  `make_kit_frame_{turned,leaning,sloping,rising}`; `get_ring_point` is
+  `get_kit_lathe_point`; `make_pipe_placement(o, d)` is
+  `make_kit_frame_along(o, d)`; `make_x_placement` stays a literal
+  `Kit_frame{.origin = o, .x = y_axis, .y = x_axis, .z = -z_axis}`.
+- MP2 `Lathe{...}` is `Kit_lathe{...}`, `.scales` is `.point_scales`;
+  `.slot = X` becomes `builder.set_slot(X);` before the call. Blocks
+  restore the builder's slot after the call (the old copies left the last
+  band's slot set): a following part that relied on it gets its own
+  `set_slot`.
+- MP3 `add_placed_box(builder, place, lo, hi)` is
+  `builder.add_box(place, lo, hi[, map])`. A long member (leg, rail, plank,
+  slat, post, brace, rod, stem) takes
+  `make_kit_box_map_along(Kit_axis::<length axis>)`, an axis-aligned one
+  through `builder.add_box(Kit_frame{}, lo, hi, map)`; blocks, pads and
+  plates stay upright.
+- MP4 Four-ring section arrays are `make_kit_ring_profile(inner, outer,
+  y0, y1)`. L3 sites are `add_loft(builder, Kit_loft{...})`: rings
+  counter-clockwise seen from the last ring's end, polygon ends as seen at
+  the last end, a lying member `.map = Kit_loft_map::along` with
+  `seam_point` on its underside.
+- MP5 Gate: the file's suites plus `Kit_shape_library*` and
+  `Kit_blocks.*`; counts and pins unchanged unless the catalogue names a
+  change.
+
 - P4 (`sonnet`) L1, L2, L4 and `add_tube()`, `add_cut_prism()` (L3) in
   `kit_shapes_extra_09_16.cpp`, `kit_shapes_extra_17_24.cpp`.
 - P5 (`sonnet`) L1, L2, L4 in `kit_shapes_extra_25_32.cpp`,

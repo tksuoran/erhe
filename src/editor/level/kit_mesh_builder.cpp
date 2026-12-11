@@ -190,6 +190,11 @@ void Kit_mesh_builder::set_slot(const uint32_t slot)
     m_slot = slot;
 }
 
+auto Kit_mesh_builder::get_slot() const -> uint32_t
+{
+    return m_slot;
+}
+
 Kit_texture_scope::Kit_texture_scope(Kit_mesh_builder& builder)
     : m_builder {builder}
     , m_s_period{builder.m_s_period}
@@ -227,10 +232,43 @@ void Kit_mesh_builder::set_facet_params(const std::span<const glm::vec2> params)
     }
 }
 
+namespace {
+
+[[nodiscard]] auto get_facet_normal(const std::vector<glm::vec3>& positions, const std::vector<uint32_t>& corners) -> glm::vec3
+{
+    const std::size_t count = corners.size();
+    glm::vec3 newell{0.0f};
+    for (std::size_t c = 0; c < count; ++c) {
+        const glm::vec3& p = positions[corners[c]];
+        const glm::vec3& q = positions[corners[(c + 1) % count]];
+        newell += glm::vec3{(p.y - q.y) * (p.z + q.z), (p.z - q.z) * (p.x + q.x), (p.x - q.x) * (p.y + q.y)};
+    }
+    const float newell_length = glm::length(newell);
+    return (newell_length > 0.0f) ? (newell / newell_length) : glm::vec3{0.0f};
+}
+
+// The directions of u and v on a plane of normal n by T4: u level across up, v down the plane; u_dir x v_dir = -n.
+void get_planar_directions(const glm::vec3& n, const Kit_texture_frame& frame, glm::vec3& u_dir, glm::vec3& v_dir)
+{
+    const glm::vec3 up            = glm::normalize(frame.up_axis);
+    const glm::vec3 across        = glm::cross(up, n);
+    const float     across_length = glm::length(across);
+    if (across_length > 1.0e-4f) {
+        u_dir = across / across_length;
+    } else {
+        // n along up: the frame's x axis, made perpendicular to n.
+        const glm::vec3 x        = frame.x_axis - (n * glm::dot(frame.x_axis, n));
+        const float     x_length = glm::length(x);
+        u_dir = (x_length > 0.0f) ? (x / x_length) : glm::vec3{0.0f};
+    }
+    v_dir = glm::cross(u_dir, n);
+}
+
+} // anonymous namespace
+
 void Kit_mesh_builder::map_planar(const uint32_t first_facet, const Kit_texture_frame& frame)
 {
     ERHE_VERIFY(first_facet <= m_facets.size());
-    const glm::vec3 up = glm::normalize(frame.up_axis);
     std::size_t corner_offset = 0;
     for (uint32_t f = 0; f < first_facet; ++f) {
         corner_offset += m_facets[f].size();
@@ -238,26 +276,9 @@ void Kit_mesh_builder::map_planar(const uint32_t first_facet, const Kit_texture_
     for (std::size_t f = first_facet, end = m_facets.size(); f < end; ++f) {
         const std::vector<uint32_t>& corners = m_facets[f];
         const std::size_t            count   = corners.size();
-        glm::vec3 newell{0.0f};
-        for (std::size_t c = 0; c < count; ++c) {
-            const glm::vec3& p = m_positions[corners[c]];
-            const glm::vec3& q = m_positions[corners[(c + 1) % count]];
-            newell += glm::vec3{(p.y - q.y) * (p.z + q.z), (p.z - q.z) * (p.x + q.x), (p.x - q.x) * (p.y + q.y)};
-        }
-        const float     newell_length = glm::length(newell);
-        const glm::vec3 n             = (newell_length > 0.0f) ? (newell / newell_length) : glm::vec3{0.0f};
-        const glm::vec3 across        = glm::cross(up, n);
-        const float     across_length = glm::length(across);
         glm::vec3 u_dir{0.0f};
-        if (across_length > 1.0e-4f) {
-            u_dir = across / across_length;
-        } else {
-            // n along up: the frame's x axis, made perpendicular to n.
-            const glm::vec3 x        = frame.x_axis - (n * glm::dot(frame.x_axis, n));
-            const float     x_length = glm::length(x);
-            u_dir = (x_length > 0.0f) ? (x / x_length) : glm::vec3{0.0f};
-        }
-        const glm::vec3 v_dir = glm::cross(u_dir, n);
+        glm::vec3 v_dir{0.0f};
+        get_planar_directions(get_facet_normal(m_positions, corners), frame, u_dir, v_dir);
         for (std::size_t c = 0; c < count; ++c) {
             const glm::vec3 d = m_positions[corners[c]] - frame.origin;
             m_corner_params[corner_offset + c] = glm::vec2{glm::dot(d, u_dir), glm::dot(d, v_dir)};
@@ -318,20 +339,114 @@ void Kit_mesh_builder::add_polygon(const std::span<const uint32_t> corners)
 
 void Kit_mesh_builder::add_box(const glm::vec3& lo, const glm::vec3& hi)
 {
-    const uint32_t v0 = add_vertex({lo.x, lo.y, lo.z});
-    const uint32_t v1 = add_vertex({hi.x, lo.y, lo.z});
-    const uint32_t v2 = add_vertex({lo.x, hi.y, lo.z});
-    const uint32_t v3 = add_vertex({lo.x, lo.y, hi.z});
-    const uint32_t v4 = add_vertex({hi.x, hi.y, lo.z});
-    const uint32_t v5 = add_vertex({hi.x, lo.y, hi.z});
-    const uint32_t v6 = add_vertex({lo.x, hi.y, hi.z});
-    const uint32_t v7 = add_vertex({hi.x, hi.y, hi.z});
-    add_quad(v1, v4, v7, v5); // +x
-    add_quad(v2, v6, v7, v4); // +y
-    add_quad(v3, v5, v7, v6); // +z
-    add_quad(v0, v3, v6, v2); // -x
-    add_quad(v0, v1, v5, v3); // -y
-    add_quad(v0, v2, v4, v1); // -z
+    const std::array<glm::vec3, 8> corners{{
+        {lo.x, lo.y, lo.z}, {hi.x, lo.y, lo.z}, {lo.x, hi.y, lo.z}, {lo.x, lo.y, hi.z},
+        {hi.x, hi.y, lo.z}, {hi.x, lo.y, hi.z}, {lo.x, hi.y, hi.z}, {hi.x, hi.y, hi.z}
+    }};
+    add_box_corners(corners, Kit_frame{}, hi - lo, Kit_box_map{});
+}
+
+void Kit_mesh_builder::add_box(const Kit_frame& frame, const glm::vec3& lo, const glm::vec3& hi, const Kit_box_map& map)
+{
+    const std::array<glm::vec3, 8> corners{{
+        frame.at(glm::vec3{lo.x, lo.y, lo.z}), frame.at(glm::vec3{hi.x, lo.y, lo.z}),
+        frame.at(glm::vec3{lo.x, hi.y, lo.z}), frame.at(glm::vec3{lo.x, lo.y, hi.z}),
+        frame.at(glm::vec3{hi.x, hi.y, lo.z}), frame.at(glm::vec3{hi.x, lo.y, hi.z}),
+        frame.at(glm::vec3{lo.x, hi.y, hi.z}), frame.at(glm::vec3{hi.x, hi.y, hi.z})
+    }};
+    const glm::vec3 extent{
+        glm::length(frame.x) * std::abs(hi.x - lo.x),
+        glm::length(frame.y) * std::abs(hi.y - lo.y),
+        glm::length(frame.z) * std::abs(hi.z - lo.z)
+    };
+    add_box_corners(corners, frame, extent, map);
+}
+
+void Kit_mesh_builder::add_box_corners(const std::array<glm::vec3, 8>& corners, const Kit_frame& frame, const glm::vec3& extent, const Kit_box_map& map)
+{
+    const uint32_t first_facet = get_facet_count();
+    std::array<uint32_t, 8> v{};
+    for (std::size_t i = 0; i < corners.size(); ++i) {
+        v[i] = add_vertex(corners[i]);
+    }
+    // Face k lies across axis k % 3.
+    add_quad(v[1], v[4], v[7], v[5]); // +x
+    add_quad(v[2], v[6], v[7], v[4]); // +y
+    add_quad(v[3], v[5], v[7], v[6]); // +z
+    add_quad(v[0], v[3], v[6], v[2]); // -x
+    add_quad(v[0], v[1], v[5], v[3]); // -y
+    add_quad(v[0], v[2], v[4], v[1]); // -z
+
+    Kit_box_map_mode mode = map.mode;
+    std::size_t      axis = static_cast<std::size_t>(map.axis);
+    if (mode == Kit_box_map_mode::longest) {
+        std::size_t longest = 0;
+        for (std::size_t k = 1; k < 3; ++k) {
+            if (extent[static_cast<glm::length_t>(k)] > extent[static_cast<glm::length_t>(longest)]) {
+                longest = k;
+            }
+        }
+        float next = 0.0f;
+        for (std::size_t k = 0; k < 3; ++k) {
+            if (k != longest) {
+                next = std::max(next, extent[static_cast<glm::length_t>(k)]);
+            }
+        }
+        const bool is_long = extent[static_cast<glm::length_t>(longest)] >= (map.longest_ratio * next);
+        mode = is_long ? Kit_box_map_mode::along : Kit_box_map_mode::upright;
+        axis = longest;
+    }
+    const Kit_texture_frame texture_frame = map.texture_frame.has_value()
+        ? map.texture_frame.value()
+        : Kit_texture_frame{.origin = frame.origin, .x_axis = frame.x, .up_axis = frame.y};
+    const std::array<glm::vec3, 3> axes{frame.x, frame.y, frame.z};
+    const glm::vec3 along_dir   = glm::normalize(axes[axis]);
+    const int       turns       = ((map.quarter_turns % 4) + 4) % 4;
+    const bool      fitted      = (mode == Kit_box_map_mode::fitted);
+    std::size_t     corner_base = m_corner_params.size() - 24;
+    for (uint32_t f = first_facet; f < first_facet + 6; ++f) {
+        const std::vector<uint32_t>& face = m_facets[f];
+        const glm::vec3              n    = get_facet_normal(m_positions, face);
+        glm::vec3 u_dir{0.0f};
+        glm::vec3 v_dir{0.0f};
+        if ((mode == Kit_box_map_mode::along) && (((f - first_facet) % 3) != axis)) {
+            u_dir = along_dir;
+            v_dir = glm::normalize(glm::cross(along_dir, n));
+        } else {
+            get_planar_directions(n, texture_frame, u_dir, v_dir);
+        }
+        std::array<glm::vec2, 4> params{};
+        for (std::size_t c = 0; c < 4; ++c) {
+            const glm::vec3 d = m_positions[face[c]] - texture_frame.origin;
+            params[c] = glm::vec2{glm::dot(d, u_dir), glm::dot(d, v_dir)};
+        }
+        glm::vec2 center{0.0f};
+        if (fitted) {
+            glm::vec2 lo = params[0];
+            glm::vec2 hi = params[0];
+            for (const glm::vec2& p : params) {
+                lo = glm::min(lo, p);
+                hi = glm::max(hi, p);
+            }
+            const glm::vec2 size = glm::max(hi - lo, glm::vec2{1.0e-6f});
+            for (glm::vec2& p : params) {
+                p = (p - lo) / size;
+            }
+            center = glm::vec2{0.5f};
+            m_facet_texture_kinds[f] = Kit_texture_kind::fitted;
+        }
+        for (glm::vec2& p : params) {
+            for (int t = 0; t < turns; ++t) {
+                const glm::vec2 d = p - center;
+                p = center + glm::vec2{-d.y, d.x};
+            }
+            p += map.offset;
+        }
+        for (std::size_t c = 0; c < 4; ++c) {
+            m_corner_params[corner_base + c] = params[c];
+        }
+        corner_base += 4;
+    }
 }
 
 namespace {
@@ -529,20 +644,12 @@ void Kit_mesh_builder::add_beam(const glm::vec3& a, const glm::vec3& b, const fl
     const glm::vec3 side      = (0.5f * width)  * glm::normalize(glm::cross(direction, reference));
     const glm::vec3 up        = (0.5f * height) * glm::normalize(glm::cross(side, direction));
     // (axis, up, side) is right-handed like (x, y, z), so the corners and quads follow add_box().
-    const uint32_t v0 = add_vertex(a - up - side);
-    const uint32_t v1 = add_vertex(b - up - side);
-    const uint32_t v2 = add_vertex(a + up - side);
-    const uint32_t v3 = add_vertex(a - up + side);
-    const uint32_t v4 = add_vertex(b + up - side);
-    const uint32_t v5 = add_vertex(b - up + side);
-    const uint32_t v6 = add_vertex(a + up + side);
-    const uint32_t v7 = add_vertex(b + up + side);
-    add_quad(v1, v4, v7, v5);
-    add_quad(v2, v6, v7, v4);
-    add_quad(v3, v5, v7, v6);
-    add_quad(v0, v3, v6, v2);
-    add_quad(v0, v1, v5, v3);
-    add_quad(v0, v2, v4, v1);
+    const std::array<glm::vec3, 8> corners{
+        a - up - side, b - up - side, a + up - side, a - up + side,
+        b + up - side, b - up + side, a + up + side, b + up + side
+    };
+    const Kit_frame frame{.origin = a, .x = b - a, .y = glm::normalize(up), .z = glm::normalize(side)};
+    add_box_corners(corners, frame, glm::vec3{glm::length(b - a), height, width}, Kit_box_map{.mode = Kit_box_map_mode::along, .axis = Kit_axis::x});
 }
 
 void Kit_mesh_builder::add_band(

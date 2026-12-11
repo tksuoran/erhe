@@ -68,6 +68,48 @@ public:
     glm::vec3 up_axis{0.0f, 1.0f, 0.0f};
 };
 
+// Where a part stands: a local point p lies at origin + p.x * x + p.y * y + p.z * z; the axes may be sheared and scaled.
+class Kit_frame
+{
+public:
+    [[nodiscard]] auto at(const glm::vec3& p) const -> glm::vec3
+    {
+        return origin + (p.x * x) + (p.y * y) + (p.z * z);
+    }
+
+    glm::vec3 origin{0.0f};
+    glm::vec3 x     {1.0f, 0.0f, 0.0f};
+    glm::vec3 y     {0.0f, 1.0f, 0.0f};
+    glm::vec3 z     {0.0f, 0.0f, 1.0f};
+};
+
+enum class Kit_axis : unsigned int { x = 0, y, z };
+
+// How Kit_mesh_builder::add_box() maps its faces (U6 of doc/plans/level_kit_texcoords.md).
+enum class Kit_box_map_mode : unsigned int {
+    upright = 0, // every face by T4 from the texture frame
+    along,       // the four faces along the axis s along it, t across (T5); the two end faces upright
+    longest,     // along the longest side where it is longest_ratio times the next, else upright
+    fitted       // one image per face, 0 to 1, Kit_texture_kind::fitted
+};
+
+class Kit_box_map
+{
+public:
+    Kit_box_map_mode                 mode         {Kit_box_map_mode::upright};
+    Kit_axis                         axis         {Kit_axis::x}; // along: an axis of the box's frame
+    float                            longest_ratio{4.0f};
+    std::optional<Kit_texture_frame> texture_frame{};            // empty: the box's frame (origin, x, y)
+    glm::vec2                        offset       {0.0f};        // added after the turns; metres, or images when fitted
+    int                              quarter_turns{0};           // counter-clockwise turns of the map
+};
+
+// The map of a long member along an axis of its box's frame (T5).
+[[nodiscard]] inline auto make_kit_box_map_along(const Kit_axis axis) -> Kit_box_map
+{
+    return Kit_box_map{.mode = Kit_box_map_mode::along, .axis = axis};
+}
+
 // Saves the builder's texture state (the s period and the texture kind) and restores it when it ends; scopes nest.
 class Kit_texture_scope
 {
@@ -155,6 +197,7 @@ public:
 
     // The material slot of the facets added after this call; 0 until set.
     void set_slot    (uint32_t slot);
+    [[nodiscard]] auto get_slot() const -> uint32_t;
 
     // Parametric coordinates (s, t): metres of surface distance along the two directions of the geometry that adds
     // them. A facet added when every vertex has them takes them on its corners; a facet without them writes no texture
@@ -178,7 +221,10 @@ public:
     void add_quad    (uint32_t a, uint32_t b, uint32_t c, uint32_t d);
     void add_polygon (std::span<const uint32_t> corners);
 
+    // The box [lo, hi] of the piece's frame, mapped upright.
     void add_box     (const glm::vec3& min_corner, const glm::vec3& max_corner);
+    // The box [lo, hi] of the frame: 8 vertices, 6 quads in the order of add_box(lo, hi), mapped by the map.
+    void add_box     (const Kit_frame& frame, const glm::vec3& lo, const glm::vec3& hi, const Kit_box_map& map = {});
     // Regular prism around the Y axis; the first corner sits at phase_radians from +X toward -Z.
     void add_prism   (int segments, float radius, float y0, float y1, float phase_radians);
     // A solid of rings bottom to top, each of the segment count, its points counter-clockwise seen from above, closed by
@@ -194,7 +240,8 @@ public:
     // The facets of a generated mesh (a sweep) under the current slot; a quad becomes two triangles, since a bent sweep's quads are not planar.
     // A facet whose corners all carry texture coordinate 0 takes them as its corner coordinates.
     void add_mesh    (const GEO::Mesh& mesh);
-    // A box from a to b (P4), a != b: width along the horizontal normal of the axis, height along the normal above it.
+    // A box from a to b (P4), a != b: width along the horizontal normal of the axis, height along the normal above it;
+    // mapped along a - b (T5).
     void add_beam    (const glm::vec3& a, const glm::vec3& b, float width, float height);
     // Triangles between two polylines whose keys rise along each, advancing on the smaller next key; they wind
     // (first[i], first[i + 1], second[j]). A closed ring repeats its first vertex at the end with its key plus a turn.
@@ -219,6 +266,8 @@ public:
 private:
     friend class Kit_texture_scope;
     void finish_facet();
+    // The 8 corners in add_box() order; extent is the length of each side along the frame's axes.
+    void add_box_corners(const std::array<glm::vec3, 8>& corners, const Kit_frame& frame, const glm::vec3& extent, const Kit_box_map& map);
 
     std::vector<glm::vec3>                m_positions;
     std::vector<std::vector<uint32_t>>    m_facets;

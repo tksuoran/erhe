@@ -126,6 +126,38 @@ the ceiling at its range maxima.
   facet without coordinates writes none. `add_mesh()` takes a source mesh's
   corner texture coordinate 0 as the parameters of a facet whose corners all
   have it, and `extract_kit_slot_mesh()` copies texture coordinate 0.
+- Building blocks (`kit_blocks.hpp`, L1 - L4 of
+  `doc/plans/level_kit_texcoords.md`): shared solids that state their own
+  parametric coordinates. A `Kit_frame` (`kit_mesh_builder.hpp`; origin and
+  three axes that may be sheared and scaled) says where a part stands; the
+  makers `make_kit_frame_turned()`, `_leaning()`, `_sloping()`, `_rising()`
+  and `_along()` (a lying lathe, its frame's x straight down) build the
+  usual ones. `Kit_mesh_builder::add_box(frame, lo, hi, map)` is the box
+  `[lo, hi]` of a frame; its `Kit_box_map` maps the faces `upright` (T4
+  from the box's frame), `along` an axis (the four long faces s along it,
+  the ends upright), `longest` (along the longest side where it is
+  `longest_ratio` times the next, else upright) or `fitted` (one image per
+  face), with an optional texture frame of its own (boxes of one row
+  continue each other), an offset and quarter turns. `add_box(lo, hi)` maps
+  upright from the piece's frame, `add_beam()` along its length.
+  `add_loft()` joins rings of equal point count (a loop each, or a row each
+  for a grid) with bands of quads or triangle pairs (`Kit_loft_cell`, per
+  cell when listed) and closes them with polygon ends (or convex pieces),
+  fans to a point, paired quads, nothing, or a loop back to the first ring;
+  slots per band, cell or end. It maps `around` (s around from the seam
+  point, the length around a whole number of tiles from two tiles up, t
+  from the last ring), `along` (s along the rings, t around at its true
+  length) or `fitted` (the given shares); polygon and paired ends and bands
+  whose two rings lie in one plane map by T4 from its `flat_frame`, fans
+  continue the surface map to their point. `add_lathe()` makes the rings of
+  a profile around a frame's y (a circle of a phase, or a plan outline,
+  scaled per point) and lofts them with the length around from its widest
+  ring and t from the profile, so tile counts do not change with
+  `segments`; its seam is the ring point nearest the piece's back (-Z), or
+  nearest down on a lathe that lies. `add_prism()` is a lathe of two rings,
+  `make_kit_ring_profile()` the profile of a ring of rectangular section
+  for a loop. A block keeps the builder's slot where no slot list is given
+  and restores it after.
 - Water is no snap to surface target (`doc/editor/level_tools.md` "Surface
   placement"): a buoy and a boat stand on their base and are sunk by hand.
 

@@ -37,6 +37,7 @@ add_executable(${_target}
     ${CMAKE_CURRENT_SOURCE_DIR}/../kit_layout_values.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../kit_leaf.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../kit_light.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../kit_blocks.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../kit_geometry.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../kit_mesh_builder.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../kit_piece.cpp
@@ -83,6 +84,7 @@ add_executable(${_target}
     ${_config_out}/surface_snap_rest.cpp
     ${_config_out}/surface_support.cpp
     test_kit_attachment.cpp
+    test_kit_blocks.cpp
     test_kit_collision.cpp
     test_kit_detail.cpp
     test_kit_connection_flow.cpp

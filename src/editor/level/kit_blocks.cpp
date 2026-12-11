@@ -1,0 +1,515 @@
+#include "level/kit_blocks.hpp"
+#include "level/kit_shapes.hpp"
+
+#include "erhe_verify/verify.hpp"
+
+#include <algorithm>
+#include <initializer_list>
+#include <cmath>
+#include <numbers>
+
+namespace editor {
+
+namespace {
+
+constexpr glm::vec3 c_x_axis{1.0f, 0.0f, 0.0f};
+constexpr glm::vec3 c_y_axis{0.0f, 1.0f, 0.0f};
+constexpr glm::vec3 c_z_axis{0.0f, 0.0f, 1.0f};
+
+[[nodiscard]] auto get_ring_normal(const std::span<const glm::vec3> ring) -> glm::vec3
+{
+    glm::vec3 newell{0.0f};
+    for (std::size_t c = 0, count = ring.size(); c < count; ++c) {
+        const glm::vec3& p = ring[c];
+        const glm::vec3& q = ring[(c + 1) % count];
+        newell += glm::vec3{(p.y - q.y) * (p.z + q.z), (p.z - q.z) * (p.x + q.x), (p.x - q.x) * (p.y + q.y)};
+    }
+    return newell;
+}
+
+// Both rings lie in one plane (N3): the face of a washer, a plate with a bore.
+[[nodiscard]] auto is_flat_band(const std::span<const glm::vec3> lower, const std::span<const glm::vec3> upper) -> bool
+{
+    glm::vec3 normal = get_ring_normal(lower);
+    if (glm::length(normal) < 1.0e-12f) {
+        normal = get_ring_normal(upper);
+    }
+    const float normal_length = glm::length(normal);
+    if (normal_length < 1.0e-12f) {
+        return false;
+    }
+    normal /= normal_length;
+    glm::vec3 center{0.0f};
+    for (const glm::vec3& p : lower) {
+        center += p;
+    }
+    center /= static_cast<float>(lower.size());
+    float extent = 0.0f;
+    for (const std::span<const glm::vec3> ring : {lower, upper}) {
+        for (const glm::vec3& p : ring) {
+            extent = std::max(extent, glm::length(p - center));
+        }
+    }
+    const float tolerance = 1.0e-4f * std::max(extent, 1.0e-2f);
+    for (const std::span<const glm::vec3> ring : {lower, upper}) {
+        for (const glm::vec3& p : ring) {
+            if (std::abs(glm::dot(p - center, normal)) > tolerance) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+[[nodiscard]] auto get_mean_distance(const std::span<const glm::vec3> a, const std::span<const glm::vec3> b) -> float
+{
+    float sum = 0.0f;
+    for (std::size_t i = 0; i < a.size(); ++i) {
+        sum += glm::length(b[i] - a[i]);
+    }
+    return sum / static_cast<float>(a.size());
+}
+
+[[nodiscard]] auto get_mean_distance(const std::span<const glm::vec3> ring, const glm::vec3& point) -> float
+{
+    float sum = 0.0f;
+    for (const glm::vec3& p : ring) {
+        sum += glm::length(point - p);
+    }
+    return sum / static_cast<float>(ring.size());
+}
+
+} // anonymous namespace
+
+auto make_kit_frame_turned(const glm::vec3& origin, const glm::vec3& direction) -> Kit_frame
+{
+    return Kit_frame{.origin = origin, .x = direction, .y = c_y_axis, .z = glm::cross(direction, c_y_axis)};
+}
+
+auto make_kit_frame_leaning(const glm::vec3& origin, const glm::vec2& lean) -> Kit_frame
+{
+    return Kit_frame{.origin = origin, .x = c_x_axis, .y = glm::vec3{lean.x, 1.0f, lean.y}, .z = c_z_axis};
+}
+
+auto make_kit_frame_sloping(const glm::vec3& origin, const float slope) -> Kit_frame
+{
+    return Kit_frame{.origin = origin, .x = c_x_axis, .y = c_y_axis, .z = glm::vec3{0.0f, slope, 1.0f}};
+}
+
+auto make_kit_frame_rising(const glm::vec3& origin, const float rise) -> Kit_frame
+{
+    return Kit_frame{.origin = origin, .x = glm::vec3{1.0f, rise, 0.0f}, .y = c_y_axis, .z = c_z_axis};
+}
+
+auto make_kit_frame_along(const glm::vec3& origin, const glm::vec3& direction) -> Kit_frame
+{
+    glm::vec3 x = -c_y_axis;
+    if (direction.y != 0.0f) {
+        x = -c_y_axis + (direction * direction.y);
+        if (glm::length(x) < 1.0e-4f) {
+            x = -c_z_axis + (direction * direction.z); // standing: a ring side toward the back
+        }
+        x = glm::normalize(x);
+    }
+    return Kit_frame{.origin = origin, .x = x, .y = direction, .z = glm::cross(x, direction)};
+}
+
+auto get_kit_around_length(const float length) -> float
+{
+    const float tiles = length / c_kit_metres_per_tile;
+    if (tiles < 2.0f) {
+        return length;
+    }
+    return std::round(tiles) * c_kit_metres_per_tile;
+}
+
+auto add_loft(Kit_mesh_builder& builder, const Kit_loft& loft) -> uint32_t
+{
+    const uint32_t n      = static_cast<uint32_t>(loft.point_count);
+    const bool     closed = (loft.wrap == Kit_loft_wrap::closed);
+    const bool     loop   = (loft.first_end == Kit_loft_end::loop);
+    const bool     fitted = (loft.map == Kit_loft_map::fitted);
+    ERHE_VERIFY(loop == (loft.last_end == Kit_loft_end::loop));
+    ERHE_VERIFY((n >= (closed ? 3u : 2u)) && ((loft.points.size() % n) == 0) && (loft.points.size() >= n));
+    const uint32_t ring_count = static_cast<uint32_t>(loft.points.size()) / n;
+    ERHE_VERIFY(!loop || (ring_count >= 2));
+    const uint32_t band_count = loop ? ring_count : (ring_count - 1);
+    const uint32_t cell_count = closed ? n : (n - 1);
+    ERHE_VERIFY(loft.cells.empty()      || (loft.cells.size()      == (band_count * cell_count)));
+    ERHE_VERIFY(loft.cell_slots.empty() || (loft.cell_slots.size() == (band_count * cell_count)));
+    ERHE_VERIFY(loft.band_slots.empty() || (loft.band_slots.size() == band_count));
+    ERHE_VERIFY(loft.end_slots.empty()  || (loft.end_slots.size()  == 2));
+    ERHE_VERIFY(loft.ring_w1.empty()    || (loft.ring_w1.size()    == ring_count));
+    ERHE_VERIFY(loft.point_s.empty()    || (loft.point_s.size()    == n));
+    ERHE_VERIFY(loft.ring_t.empty()     || (loft.ring_t.size() == ring_count) || (loop && (loft.ring_t.size() == (ring_count + 1))));
+    ERHE_VERIFY(!fitted || (!loft.point_s.empty() && !loft.ring_t.empty()));
+    ERHE_VERIFY((loft.seam_point < n) && (loft.mirror_run >= 1));
+    ERHE_VERIFY(((loft.first_end != Kit_loft_end::paired) && (loft.last_end != Kit_loft_end::paired)) || (closed && ((n % 2) == 0) && (n >= 4)));
+
+    const auto get_ring = [&loft, n](const uint32_t r) -> std::span<const glm::vec3> {
+        return loft.points.subspan(static_cast<std::size_t>(r) * n, n);
+    };
+
+    // Metres along the rings from ring 0 (or ring_t as given); entry ring_count is a loop's closing ring.
+    std::vector<float> along(ring_count + 1, 0.0f);
+    for (uint32_t r = 0; r < ring_count; ++r) {
+        if (!loft.ring_t.empty()) {
+            along[r] = loft.ring_t[r];
+        } else if (r > 0) {
+            along[r] = along[r - 1] + get_mean_distance(get_ring(r - 1), get_ring(r));
+        }
+    }
+    if (loop) {
+        along[ring_count] = (loft.ring_t.size() == (ring_count + 1))
+            ? loft.ring_t[ring_count]
+            : (along[ring_count - 1] + get_mean_distance(get_ring(ring_count - 1), get_ring(0)));
+    }
+
+    // Each point's share of the way around: given, or measured along the longest ring.
+    std::vector<float> share(n, 0.0f);
+    float              measured = 0.0f;
+    {
+        uint32_t longest = 0;
+        for (uint32_t r = 0; r < ring_count; ++r) {
+            const std::span<const glm::vec3> ring = get_ring(r);
+            float length = 0.0f;
+            for (uint32_t i = 0; i < cell_count; ++i) {
+                length += glm::length(ring[(i + 1) % n] - ring[i]);
+            }
+            if (length > measured) {
+                measured = length;
+                longest  = r;
+            }
+        }
+        if (!loft.point_s.empty()) {
+            std::copy(loft.point_s.begin(), loft.point_s.end(), share.begin());
+        } else if (measured > 0.0f) {
+            const std::span<const glm::vec3> ring = get_ring(longest);
+            float length = 0.0f;
+            for (uint32_t i = 1; i < n; ++i) {
+                length += glm::length(ring[i] - ring[i - 1]);
+                share[i] = length / measured;
+            }
+        } else {
+            for (uint32_t i = 0; i < n; ++i) {
+                share[i] = static_cast<float>(i) / static_cast<float>(cell_count);
+            }
+        }
+    }
+    float period = fitted ? 1.0f : ((loft.around_length > 0.0f) ? loft.around_length : measured);
+    if (closed && (loft.map == Kit_loft_map::around)) {
+        period = get_kit_around_length(period);
+    }
+    // Each point's coordinate around from the seam point: [0, period) on a closed loft.
+    std::vector<float> around(n, 0.0f);
+    for (uint32_t i = 0; i < n; ++i) {
+        if (fitted) {
+            around[i] = share[i];
+            continue;
+        }
+        float relative = share[i] - share[loft.seam_point];
+        if (closed) {
+            relative -= std::floor(relative);
+            if (i == loft.seam_point) {
+                relative = 0.0f;
+            }
+        }
+        around[i] = relative * period;
+    }
+    // The coordinate around of cell i's second point: past the seam, one period on.
+    const auto get_next_around = [&](const uint32_t i) -> float {
+        const uint32_t j = (i + 1) % n;
+        return (closed && (j == loft.seam_point)) ? (around[j] + period) : around[j];
+    };
+    const auto make_param = [&](const float along_value, const float around_value) -> glm::vec2 {
+        switch (loft.map) {
+            case Kit_loft_map::around: return glm::vec2{around_value, along[ring_count - 1] - along_value};
+            case Kit_loft_map::along:  return glm::vec2{along_value, around_value};
+            case Kit_loft_map::fitted: return glm::vec2{around_value, along_value};
+        }
+        return glm::vec2{0.0f};
+    };
+
+    const uint32_t saved_slot = builder.get_slot();
+    Kit_texture_scope texture_scope{builder};
+    const Kit_texture_kind kind = fitted ? Kit_texture_kind::fitted : Kit_texture_kind::metric;
+    builder.set_texture_kind(kind);
+    builder.set_param_period((closed && !fitted) ? period : 0.0f);
+
+    const uint32_t first = static_cast<uint32_t>(builder.get_positions().size());
+    for (uint32_t r = 0; r < ring_count; ++r) {
+        const std::span<const glm::vec3> ring = get_ring(r);
+        for (uint32_t i = 0; i < n; ++i) {
+            const uint32_t vertex = builder.add_vertex(ring[i], make_param(along[r], around[i]));
+            if (!loft.ring_w1.empty()) {
+                builder.set_vertex_w1(vertex, loft.ring_w1[r]);
+            }
+        }
+    }
+
+    const auto get_band_slot = [&](const uint32_t band) -> uint32_t {
+        return loft.band_slots.empty() ? saved_slot : loft.band_slots[band];
+    };
+    class Corner
+    {
+    public:
+        uint32_t  vertex;
+        glm::vec2 param;
+    };
+    const auto add_triangle = [&builder](const Corner& a, const Corner& b, const Corner& c) {
+        builder.add_triangle(a.vertex, b.vertex, c.vertex);
+        const std::array<glm::vec2, 3> params{a.param, b.param, c.param};
+        builder.set_facet_params(params);
+    };
+
+    // The bands, cell by cell; every cell states its corners from the (ring, point) grid, so no vertex doubles at a seam.
+    for (uint32_t band = 0; band < band_count; ++band) {
+        const uint32_t upper_ring  = (band + 1) % ring_count;
+        const uint32_t lower       = first + (band * n);
+        const uint32_t upper       = first + (upper_ring * n);
+        const uint32_t first_facet = builder.get_facet_count();
+        for (uint32_t i = 0; i < cell_count; ++i) {
+            const uint32_t cell_index = (band * cell_count) + i;
+            const uint32_t j          = (i + 1) % n;
+            builder.set_slot(loft.cell_slots.empty() ? get_band_slot(band) : loft.cell_slots[cell_index]);
+            Kit_loft_cell cell = loft.cells.empty() ? loft.cell : loft.cells[cell_index];
+            if (cell == Kit_loft_cell::alternating) {
+                cell = (((band + i) % 2) == 0) ? Kit_loft_cell::diagonal_a : Kit_loft_cell::diagonal_b;
+            } else if (cell == Kit_loft_cell::mirrored) {
+                cell = (((i / static_cast<uint32_t>(loft.mirror_run)) % 2) == 0) ? Kit_loft_cell::diagonal_a : Kit_loft_cell::diagonal_b;
+            }
+            const float  next = get_next_around(i);
+            const Corner a{lower + i, make_param(along[band],     around[i])};
+            const Corner b{lower + j, make_param(along[band],     next)};
+            const Corner c{upper + j, make_param(along[band + 1], next)};
+            const Corner d{upper + i, make_param(along[band + 1], around[i])};
+            if (cell == Kit_loft_cell::diagonal_a) {
+                add_triangle(a, b, c);
+                add_triangle(a, c, d);
+            } else if (cell == Kit_loft_cell::diagonal_b) {
+                add_triangle(a, b, d);
+                add_triangle(b, c, d);
+            } else {
+                builder.add_quad(a.vertex, b.vertex, c.vertex, d.vertex);
+                const std::array<glm::vec2, 4> params{a.param, b.param, c.param, d.param};
+                builder.set_facet_params(params);
+            }
+        }
+        if (closed && !fitted && is_flat_band(get_ring(band), get_ring(upper_ring))) {
+            builder.map_planar(first_facet, loft.flat_frame);
+        }
+    }
+
+    if (!loop) {
+        const uint32_t last = first + ((ring_count - 1) * n);
+        for (const bool is_first : {true, false}) {
+            const Kit_loft_end end       = is_first ? loft.first_end : loft.last_end;
+            const uint32_t     ring      = is_first ? 0 : (ring_count - 1);
+            const uint32_t     base      = is_first ? first : last;
+            const uint32_t     end_band  = is_first ? 0 : ((band_count > 0) ? (band_count - 1) : 0);
+            const uint32_t     end_slot  = !loft.end_slots.empty()
+                ? loft.end_slots[is_first ? 0 : 1]
+                : ((band_count > 0) ? get_band_slot(end_band) : saved_slot);
+            builder.set_slot(end_slot);
+            const uint32_t first_facet = builder.get_facet_count();
+            if (end == Kit_loft_end::fan) {
+                const glm::vec3& point  = is_first ? loft.first_point : loft.last_point;
+                const uint32_t   apex   = builder.add_vertex(point);
+                const float      reach  = get_mean_distance(get_ring(ring), point);
+                if (!loft.ring_w1.empty()) {
+                    builder.set_vertex_w1(apex, loft.ring_w1[ring]);
+                }
+                // T7: the surface map continues to the point; fitted coordinates run on at the last band's rate.
+                float apex_along = is_first ? (along[0] - reach) : (along[ring_count - 1] + reach);
+                if (fitted && (ring_count >= 2)) {
+                    const uint32_t inner    = is_first ? 1 : (ring_count - 2);
+                    const float    distance = std::max(get_mean_distance(get_ring(ring), get_ring(inner)), 1.0e-6f);
+                    apex_along = along[ring] + ((along[ring] - along[inner]) * (reach / distance));
+                }
+                for (uint32_t i = 0; i < cell_count; ++i) {
+                    const uint32_t j    = (i + 1) % n;
+                    const float    next = get_next_around(i);
+                    const Corner   p{base + i, make_param(along[ring], around[i])};
+                    const Corner   q{base + j, make_param(along[ring], next)};
+                    const Corner   tip{apex, make_param(apex_along, 0.5f * (around[i] + next))};
+                    if (is_first) {
+                        add_triangle(tip, q, p);
+                    } else {
+                        add_triangle(p, q, tip);
+                    }
+                }
+                continue;
+            }
+            Kit_texture_scope end_scope{builder};
+            builder.set_texture_kind(Kit_texture_kind::metric);
+            if (end == Kit_loft_end::polygon) {
+                std::vector<uint32_t> corners;
+                if (loft.cap_pieces.empty()) {
+                    for (uint32_t i = 0; i < n; ++i) {
+                        corners.push_back(is_first ? (base + (n - 1 - i)) : (base + i));
+                    }
+                    builder.add_polygon(corners);
+                } else {
+                    for (const std::vector<uint32_t>& piece : loft.cap_pieces) {
+                        corners.clear();
+                        for (std::size_t k = 0; k < piece.size(); ++k) {
+                            corners.push_back(base + (is_first ? piece[piece.size() - 1 - k] : piece[k]));
+                        }
+                        builder.add_polygon(corners);
+                    }
+                }
+            } else if (end == Kit_loft_end::paired) {
+                for (uint32_t i = 0; (i + 1) < (n / 2); ++i) {
+                    if (is_first) {
+                        builder.add_quad(base + (n - 1 - i), base + (n - 2 - i), base + i + 1, base + i);
+                    } else {
+                        builder.add_quad(base + i, base + i + 1, base + (n - 2 - i), base + (n - 1 - i));
+                    }
+                }
+            }
+            if (builder.get_facet_count() > first_facet) {
+                builder.map_planar(first_facet, loft.flat_frame);
+            }
+        }
+    }
+
+    for (const uint32_t r : loft.hard_rings) {
+        ERHE_VERIFY(r < ring_count);
+        if (closed) {
+            builder.add_hard_loop(first + (r * n), n);
+        } else {
+            for (uint32_t i = 0; (i + 1) < n; ++i) {
+                builder.add_hard_edge(first + (r * n) + i, first + (r * n) + i + 1);
+            }
+        }
+    }
+    if (loft.shading == Kit_loft_shading::smooth) {
+        builder.set_smooth_from(first);
+    }
+    builder.set_slot(saved_slot);
+    return first;
+}
+
+auto get_kit_lathe_point(const int i, const int n, const Kit_lathe_phase phase) -> glm::vec2
+{
+    return (phase == Kit_lathe_phase::point) ? get_kit_circle_point(i, n) : get_kit_circle_point((2 * i) + 1, 2 * n);
+}
+
+auto add_lathe(Kit_mesh_builder& builder, const Kit_frame& frame, const Kit_lathe& lathe) -> uint32_t
+{
+    const bool     has_plan   = !lathe.plan.empty();
+    const uint32_t n          = has_plan ? static_cast<uint32_t>(lathe.plan.size()) : static_cast<uint32_t>(lathe.segments);
+    const uint32_t ring_count = static_cast<uint32_t>(lathe.rings.size());
+    ERHE_VERIFY((n >= 3) && (ring_count >= 1));
+    ERHE_VERIFY(lathe.point_scales.empty() || (lathe.point_scales.size() == n));
+    const bool loop = (lathe.bottom == Kit_lathe_cap::loop) || (lathe.top == Kit_lathe_cap::loop);
+
+    // The unit outline and each point's share of the way around: i / n on the circle, the arc length on a plan.
+    std::vector<glm::vec2> outline(n);
+    std::vector<float>     point_s(n, 0.0f);
+    for (uint32_t i = 0; i < n; ++i) {
+        outline[i] = has_plan ? lathe.plan[i] : get_kit_lathe_point(static_cast<int>(i), static_cast<int>(n), lathe.phase);
+    }
+    float outline_length = 2.0f * std::numbers::pi_v<float>;
+    if (has_plan) {
+        outline_length = 0.0f;
+        for (uint32_t i = 0; i < n; ++i) {
+            point_s[i] = outline_length;
+            outline_length += glm::length(outline[(i + 1) % n] - outline[i]);
+        }
+        for (float& s : point_s) {
+            s /= std::max(outline_length, 1.0e-6f);
+        }
+    } else {
+        for (uint32_t i = 0; i < n; ++i) {
+            point_s[i] = static_cast<float>(i) / static_cast<float>(n);
+        }
+    }
+
+    std::vector<glm::vec3> points;
+    points.reserve(static_cast<std::size_t>(ring_count) * n);
+    float widest = 0.0f;
+    for (const Kit_lathe_ring& ring : lathe.rings) {
+        widest = std::max(widest, ring.radius);
+        for (uint32_t i = 0; i < n; ++i) {
+            const float radius = lathe.point_scales.empty() ? ring.radius : (ring.radius * lathe.point_scales[i]);
+            points.push_back(frame.at(glm::vec3{radius * outline[i].x, ring.y, radius * outline[i].y}));
+        }
+    }
+
+    // Lengths from the profile (T9): around the widest ring, along the profile's arc.
+    const float radial_scale = 0.5f * (glm::length(frame.x) + glm::length(frame.z));
+    const float axial_scale  = glm::length(frame.y);
+    const float radius_scale = radial_scale * outline_length / (2.0f * std::numbers::pi_v<float>);
+    const auto get_profile_distance = [&](const Kit_lathe_ring& a, const Kit_lathe_ring& b) -> float {
+        const float dr = (b.radius - a.radius) * radius_scale;
+        const float dy = (b.y - a.y) * axial_scale;
+        return std::sqrt((dr * dr) + (dy * dy));
+    };
+    std::vector<float> ring_t(loop ? (ring_count + 1) : ring_count, 0.0f);
+    for (uint32_t r = 1; r < ring_t.size(); ++r) {
+        ring_t[r] = ring_t[r - 1] + get_profile_distance(lathe.rings[r - 1], lathe.rings[r % ring_count]);
+    }
+
+    // The seam at the ring point nearest the piece's back on a standing lathe, nearest down on a lying one (Q4).
+    const bool      standing = std::abs(glm::dot(glm::normalize(frame.y), c_y_axis)) >= std::cos(0.25f * std::numbers::pi_v<float>);
+    const glm::vec3 target   = standing ? -c_z_axis : -c_y_axis;
+    uint32_t seam = 0;
+    float    best = -2.0f;
+    for (uint32_t i = 0; i < n; ++i) {
+        const glm::vec3 direction = (outline[i].x * frame.x) + (outline[i].y * frame.z);
+        const float     length    = glm::length(direction);
+        const float     facing    = (length > 0.0f) ? glm::dot(direction / length, target) : -2.0f;
+        if (facing > (best + 1.0e-5f)) {
+            best = facing;
+            seam = i;
+        }
+    }
+
+    const auto get_end = [loop](const Kit_lathe_cap cap) -> Kit_loft_end {
+        if (loop) {
+            return Kit_loft_end::loop;
+        }
+        return (cap == Kit_lathe_cap::point) ? Kit_loft_end::fan : Kit_loft_end::polygon;
+    };
+    const Kit_loft loft{
+        .points        = points,
+        .point_count   = static_cast<int>(n),
+        .wrap          = Kit_loft_wrap::closed,
+        .first_end     = get_end(lathe.bottom),
+        .last_end      = get_end(lathe.top),
+        .first_point   = frame.at(glm::vec3{0.0f, lathe.bottom_y, 0.0f}),
+        .last_point    = frame.at(glm::vec3{0.0f, lathe.top_y, 0.0f}),
+        .band_slots    = lathe.band_slots,
+        .end_slots     = lathe.end_slots,
+        .hard_rings    = lathe.hard_rings,
+        .map           = Kit_loft_map::around,
+        .around_length = outline_length * widest * radial_scale,
+        .point_s       = point_s,
+        .ring_t        = ring_t,
+        .seam_point    = seam,
+        .flat_frame    = Kit_texture_frame{.origin = frame.origin, .x_axis = frame.x, .up_axis = frame.y}
+    };
+    return add_loft(builder, loft);
+}
+
+auto add_prism(
+    Kit_mesh_builder&     builder,
+    const Kit_frame&      frame,
+    const int             segments,
+    const float           radius,
+    const float           y0,
+    const float           y1,
+    const Kit_lathe_phase phase
+) -> uint32_t
+{
+    const std::array<Kit_lathe_ring, 2> rings{{{radius, y0}, {radius, y1}}};
+    return add_lathe(builder, frame, Kit_lathe{.rings = rings, .segments = segments, .phase = phase});
+}
+
+auto make_kit_ring_profile(const float inner_radius, const float outer_radius, const float y0, const float y1) -> std::array<Kit_lathe_ring, 4>
+{
+    return std::array<Kit_lathe_ring, 4>{{{outer_radius, y0}, {outer_radius, y1}, {inner_radius, y1}, {inner_radius, y0}}};
+}
+
+} // namespace editor
