@@ -9,8 +9,10 @@ shape. This plan extends `doc/editor/level_kit_shapes.md` "Shared
 construction" and `doc/editor/level_tools.md` "Kit brushes", and follows the
 conventions of `doc/erhe/geometry.md` "Shape texture coordinates".
 
-Units A1, P0, P1 and P2 are done; Q1 - Q8 are ruled (U5, U6). The order
-is A1, P, A2 - A4, R1, B, C, D.
+Done: A1 - A4 (with A3b), P0 - P15, R0 and R0F, R1 and R1F, B4, B5, C1;
+Q1 - Q8 ruled (U5, U6), U7 and U8 ruled. Next: C2, then R2, C3 - C9 (R3
+after C7), D1, D2, R4, D3. Each unit's line under "Units" states its
+present state.
 
 ## Rulings
 
@@ -690,6 +692,20 @@ whether enforced or not: the work list of the C units.
 `doc/agents/orchestration_harness.md` applies; this section holds what is
 specific to the plan.
 
+- H0 Orchestrator loop for a C unit: read the unit's survey rows
+  (`logs/kit_texcoord_survey.txt`, written by
+  `editor_level_tests --gtest_also_run_disabled_tests
+  --gtest_filter=Kit_texcoords.DISABLED_survey`; columns: K1 missing, K2,
+  K3, K4 (extreme), taper, K5 (whole, fractional seams), pole, K6, K7);
+  brief the coder with them, the unit's line, the R0 / R1 items for it and
+  the "Hand-built faces" recipes of `doc/editor/level_kit_shapes.md`; the
+  coder makes every shape of its files pass, adds them to
+  `get_texcoord_enforced_shapes()` (`test/kit_shape_test_support.cpp`),
+  adds a test of the files' non-default forms (precedent
+  `Kit_texcoords.c1_forms`) and renders `--uv-check` with
+  `--shader-debug 4`; the orchestrator reads the diff and the contact
+  sheet, commits, and sends the sheet to the user.
+
 - H1 One coder at a time, in the main checkout, on the user's build tree
   `build/Ninja_Vulkan_Debug_clang` (windowed, Debug, clang, tests on). No
   other tree is configured or built, and one build runs at a time. Builds
@@ -952,9 +968,8 @@ Move pattern (from P3; a P4 - P15 brief cites it):
     `kit_blocks.cpp`, `add_kit_outline_prism()`.
   - C1: roof ring bands map by `map_planar()` per side (apex triangles
     have zero texture area today).
-  - C2 / C7: long members still upright (bridge pier shaft and plinth,
-    drip course, gablet slab, doorway jambs); the stump's `around_length`
-    takes its root flare.
+  - C7: long members still upright (bridge pier shaft and plinth, drip
+    course, gablet slab); the stump's `around_length` takes its root flare.
   - C3 - C5: lying lathe caps take world up for their flat frame; the
     literal along / leaning / rising `Kit_frame` copies use the makers;
     sweeps and lofts whose length follows `detail` state it (spring,
@@ -1029,8 +1044,12 @@ point or length), and adds the files' shapes to the enforcement list.
   round lathes with hard end rings; the recipes are in
   `doc/editor/level_kit_shapes.md` "Shared construction"; the files'
   shapes enforced, `Kit_texcoords.c1_forms` checks the other forms.
-- C2 (`opus`) `kit_shapes_architecture.cpp`, `kit_shapes_medieval.cpp`:
-  `Relief_slab`, the arch grooves, the tower wall cells, the merlons.
+- C2 (`opus`, done) `kit_shapes_architecture.cpp`, `kit_shapes_medieval.cpp`:
+  `Relief_slab` projected per face, the arch's steps planar and its faces
+  on the stones' envelope with hard groove arrises, the tower's level faces
+  planar and string course whole tiles long, merlons planar, doorway jambs
+  `along`; the files' shapes enforced, `Kit_texcoords.c2_forms` checks the
+  other forms.
 - R2 Review of B4, C1, C2: the recipes before the remaining files follow
   them.
 - C3 (`sonnet`) `kit_shapes_extra_01_08.cpp`, `kit_shapes_extra_09_16.cpp`:

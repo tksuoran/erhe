@@ -159,8 +159,8 @@ Item 41 is being built.
     cobblestones normal-map comparison and a floor / box render check are
     pending; then more .ptex files (`doc/plans/material_maker_parity.md` "Next").
 41. Level kit texture coordinates (set 0 and tangents from the shape
-    generators): the building block units P3 - P15, then A2 - D3
-    (`doc/plans/level_kit_texcoords.md` "Units").
+    generators): C2 - C9 with reviews R2, R3, then D1 - D3
+    (`doc/plans/level_kit_texcoords.md` "Units", harness H0).
 
 ## MoltenVK retirement
 
