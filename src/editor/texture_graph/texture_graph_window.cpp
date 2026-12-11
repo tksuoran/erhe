@@ -2491,6 +2491,33 @@ void Texture_graph_window::group_panel_imgui()
     }
 }
 
+auto Texture_graph_window::describe_graph_location() -> std::string
+{
+    const std::shared_ptr<Graph_texture>& graph_texture = get_current_graph_texture();
+    if (!graph_texture) {
+        return "texture graph (no Graph Texture)";
+    }
+    if (m_group_document && (m_group_document->graph == graph_texture)) {
+        if (!m_group_document->path.empty()) {
+            return fmt::format("texture graph: group asset '{}'", m_group_document->path);
+        }
+        const std::shared_ptr<Graph_texture> owner = m_group_document->owner.lock();
+        if (owner) {
+            const std::shared_ptr<Scene_root> scene_root = get_hosting_scene_root(owner.get());
+            return fmt::format(
+                "texture graph: scene '{}' / Graph Texture '{}' (id {}) / embedded group '{}'",
+                scene_root ? scene_root->get_name() : std::string{"(none)"}, owner->get_reference_path(), owner->get_id(), m_group_document->label
+            );
+        }
+        return fmt::format("texture graph: unsaved group asset '{}'", m_group_document->label);
+    }
+    const std::shared_ptr<Scene_root> scene_root = get_hosting_scene_root(graph_texture.get());
+    return fmt::format(
+        "texture graph: scene '{}' / Graph Texture '{}' (id {})",
+        scene_root ? scene_root->get_name() : std::string{"(none)"}, graph_texture->get_reference_path(), graph_texture->get_id()
+    );
+}
+
 void Texture_graph_window::node_context_menu_extra_items(const std::size_t node_id)
 {
     const std::shared_ptr<Graph_editor_node> editor_node = find_graph_editor_node(node_id);

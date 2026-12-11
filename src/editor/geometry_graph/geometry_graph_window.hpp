@@ -193,6 +193,7 @@ public:
     // graph-independent (no Graph_mesh argument); selected nodes are the
     // canvas selection (issue #252 - not the global selection).
     [[nodiscard]] auto get_node_position(const Graph_editor_node& node) -> ImVec2 override;
+    [[nodiscard]] auto describe_graph_location() -> std::string override;
     void set_node_position(Graph_editor_node& node, const ImVec2& position) override;
     [[nodiscard]] auto get_node_size(const Graph_editor_node& node) -> ImVec2 override;
     [[nodiscard]] auto get_node_editor() -> ax::NodeEditor::EditorContext* override { return m_node_editor.get(); }

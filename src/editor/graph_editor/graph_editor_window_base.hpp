@@ -312,6 +312,10 @@ protected:
     // Extra items appended to the node context menu; node_id is the right-clicked node. Runs inside the open popup.
     virtual void node_context_menu_extra_items(std::size_t node_id);
 
+    // Where the shown graph lives, the first part of the node context menu's "Copy Path" text.
+    [[nodiscard]] virtual auto describe_graph_location() -> std::string = 0;
+    [[nodiscard]] auto make_node_path(std::size_t node_id) -> std::string;
+
     std::vector<Palette_category> m_palette_categories; // built lazily by build_palette()
     std::unordered_map<std::string, unsigned int> m_node_header_colors; // factory type name -> title color, built from the palette
     std::string                   m_palette_filter;     // node-palette search text

@@ -301,6 +301,11 @@ auto Rendergraph_window::get_current_graph() -> erhe::graph::Graph*
     return &m_context.rendergraph->get_graph();
 }
 
+auto Rendergraph_window::describe_graph_location() -> std::string
+{
+    return "rendergraph";
+}
+
 auto Rendergraph_window::paste_nodes(const nlohmann::json&, const ImVec2&) -> std::vector<std::size_t>
 {
     return {};

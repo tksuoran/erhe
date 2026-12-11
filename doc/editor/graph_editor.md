@@ -79,6 +79,11 @@ Common to both the geometry and texture graph windows:
   submenu-per-category menu that spawns a node at the cursor. Shared by both
   windows. Both list "Values", the constant of each value type. Labels are
   unique within a category; an item's ImGui ID is its type name.
+- **Node "Copy Path".** The node context menu's "Copy Path" copies one line
+  naming the right-clicked node: the window, the scene, the Graph Texture or
+  Graph Mesh (its content-library path and id) or the open group asset, then
+  the node's id (the id the MCP graph tools take), name and type, e.g.
+  `texture graph: scene 'Default Scene' / Graph Texture 'Textures/Graph Textures/clay' (id 3198) / node 3199 'FBM Noise' (fbm)`.
 - **Type-safe, color-coded pins.** Every pin has a *key*; pins only connect to
   pins with the same key, and each key has a fill color so legal connections are
   visible before a drag is even attempted. A pin shows as a filled disc of

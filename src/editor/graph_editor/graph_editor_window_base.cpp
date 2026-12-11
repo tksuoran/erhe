@@ -17,6 +17,7 @@
 #include "erhe_imgui/imgui_helpers.hpp"
 #include "erhe_imgui/imgui_node_editor.h"
 
+#include <fmt/format.h>
 #include <imgui/imgui.h>
 #include <imgui/imgui_internal.h> // BeginDragDropTargetCustom
 #include <imgui/misc/cpp/imgui_stdlib.h>
@@ -845,10 +846,24 @@ void Graph_editor_window_base::node_context_menu(ax::NodeEditor::EditorContext& 
             remove_items(m_selected_nodes_scratch, {});
             node_editor.ClearSelection();
         }
+        ImGui::Separator();
+        if (ImGui::MenuItem("Copy Path")) {
+            const std::string path = make_node_path(m_context_menu_node_id);
+            ImGui::SetClipboardText(path.c_str());
+        }
         node_context_menu_extra_items(m_context_menu_node_id);
         ImGui::EndPopup();
     }
     node_editor.Resume();
+}
+
+auto Graph_editor_window_base::make_node_path(const std::size_t node_id) -> std::string
+{
+    const std::shared_ptr<Graph_editor_node> node = find_graph_editor_node(node_id);
+    if (!node) {
+        return fmt::format("{} / node {} (not found)", describe_graph_location(), node_id);
+    }
+    return fmt::format("{} / node {} '{}' ({})", describe_graph_location(), node_id, node->get_name(), node->get_factory_type_name());
 }
 
 void Graph_editor_window_base::collect_action_nodes()

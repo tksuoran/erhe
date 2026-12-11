@@ -49,6 +49,7 @@
 #include "erhe_scene/xform.hpp"
 #include "erhe_sdf/sdf_descriptor.hpp"
 
+#include <fmt/format.h>
 #include <imgui/imgui.h>
 #include <imgui/imgui_internal.h>
 #include <imgui/misc/cpp/imgui_stdlib.h>
@@ -268,6 +269,19 @@ auto Geometry_graph_window::disconnect_pins(Graph_mesh& graph_mesh, erhe::graph:
     graph_mesh.graph().disconnect(i->get());
     mark_sink_node_dirty(sink_pin);
     return true;
+}
+
+auto Geometry_graph_window::describe_graph_location() -> std::string
+{
+    const std::shared_ptr<Graph_mesh>& graph_mesh = get_current_graph_mesh();
+    if (!graph_mesh) {
+        return "geometry graph (no Graph Mesh)";
+    }
+    const std::shared_ptr<Scene_root> scene_root = get_hosting_scene_root(graph_mesh.get());
+    return fmt::format(
+        "geometry graph: scene '{}' / Graph Mesh '{}' (id {})",
+        scene_root ? scene_root->get_name() : std::string{"(none)"}, graph_mesh->get_reference_path(), graph_mesh->get_id()
+    );
 }
 
 auto Geometry_graph_window::get_node_position(const Graph_editor_node& node) -> ImVec2

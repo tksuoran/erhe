@@ -254,6 +254,7 @@ private:
     void keep_owner_tables(const Graph_texture& graph_texture);
     // Implements Graph_editor_window_base: expose / configuration items, and opening a group node's asset.
     void node_context_menu_extra_items(std::size_t node_id) override;
+    [[nodiscard]] auto describe_graph_location() -> std::string override;
 
     auto make_node       (const std::string& type_name) -> std::shared_ptr<Texture_graph_node>;
     // Implements Graph_editor_window_base: fills the palette from the texture
