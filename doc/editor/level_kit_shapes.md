@@ -128,8 +128,9 @@ the ceiling at its range maxima.
   `Kit_leaf_frame` (a leaf's tip, attachment and half width across): u 0 to
   1 across, v 0 at the tip to 1 at the attachment, the upper face (the side
   of `cross(attachment - tip, across)`) and the underside each unmirrored
-  from its own side, an edge-on facet (a rim wall) by T4 about the upper
-  normal in the frame's units. `set_texture_kind()` marks the facets added after it `metric`,
+  from its own side; the facets named in the optional `wall_facets` (the rim
+  wall and caps, ascending facet indices) by T4 about the upper normal in the
+  frame's units, about u = 0.5. `set_texture_kind()` marks the facets added after it `metric`,
   `planar` (a projection in the facet's own plane, without stretch) or
   `fitted` (a part spanning one image, a leaf), stored in the facet attribute
   `c_kit_texture_kind_attribute`, which the checks read and the brush's
@@ -202,7 +203,7 @@ the ceiling at its range maxima.
   face's normal), its copy moved by an offset underneath, a wall of planar
   quads between the two rims and, on an open rim, a quad end wall at each
   end; the rims and the named spokes (folds) are hard edges, and it maps
-  by `map_fitted()` from its `Kit_leaf_frame`. `make_kit_leaf_frame()`
+  by `map_fitted()` from its `Kit_leaf_frame`, naming its wall quads. `make_kit_leaf_frame()`
   makes the frame that bounds a leaf's points along its direction and
   across it. A block keeps the builder's slot where no slot list is given
   and restores it after. The builder adds no ring solid or prism of its
@@ -1597,6 +1598,23 @@ the widest station and to a point, made in the generator's scratch mesh and take
 the current slot and splits each quad into two triangles (a bent sweep's
 quads are not planar). `add_kit_sweep()` is the same for a sweep a generator
 sets up itself.
+
+Texture coordinates: `add_leaf()` maps each leaf `fitted` by
+`map_fitted()` (T8): u 0 to 1 across the full width on each face, v 0 at the
+tip to 1 at the attachment, each face unmirrored from its own side. The
+`Kit_leaf_frame` is made by `make_kit_leaf_frame()` from the leaf's points, its
+chord and its first station's upper normal (turned by the roll); the
+facets of the caps, edge-on to the faces, are named to `map_fitted()` as wall
+facets and map by T4 about the upper normal. `add_kit_sweep()` maps metric (T5, T6, T9): s the arc
+length of the spine from the sweep's base in metres, t around the profile in
+metres at the widest taper key's scale, in whole tiles from two tiles up,
+from index 0 of the profile; a collapsed tip's point takes the middle t of its base
+edge (T7), the caps map by T4 (`planar`). Its `around_length` is the profile's
+length at scale 1 from the dimensions, so the tile count does not follow the
+profile's point count (T9); the palm trunk, crownshaft and nuts pass the
+circumference of their radius. A trunk's ring bulge or flare narrows the upper
+rings against the widest, which K4 reports as metric facets below 1 / 1.5 of
+a tile.
 
 The builder's other helpers (P4 of `doc/plans/level_kit_extra_shapes.md`):
 `add_beam(a, b, width, height)` adds a box from a to b (a and b distinct, a

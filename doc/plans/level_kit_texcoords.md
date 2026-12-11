@@ -760,7 +760,7 @@ Each unit is one commit. "Files" lists what it changes besides its tests.
     only through `Kit_texture_scope` with a span verify; per-facet corner
     offsets; the `map_projected()` facing verify; labelled grid cells,
     `--uv-repeat`; the whole geometry drops the texture kind attribute.
-  - B4: `map_fitted()` takes the rim range from `add_leaf_shell()`.
+  - B4 (done): `map_fitted()` takes the wall facets from `add_leaf_shell()`.
   - C1 recipes: a hand-built facet on vertices of two blocks inherits
     their (s, t); state its coordinates explicitly.
   - D1 / A3 follow-up: whole geometry of a multi-slot brush with
@@ -960,7 +960,7 @@ Move pattern (from P3; a P4 - P15 brief cites it):
     profile; a fitted fan's point takes v = 1 or 0 exactly; stalks in a
     bark or shoot slot map `around`, foliage stalks take a narrow u band
     at the midrib.
-  - B4: `add_leaf_shell()` names its wall facets for `map_fitted()`.
+  - B4 (done): `add_leaf_shell()` names its wall facets for `map_fitted()`.
   - R4: per-file copies of `pi`, axis constants and `golden_angle`;
     inline `{cos, 0, -sin}` and `next_range(-1, 1)`; dead `x_axis` /
     `z_axis` (`extra_17_24`), `<span>` (`extra_25_32`), `<numbers>`
@@ -976,10 +976,17 @@ Move pattern (from P3; a P4 - P15 brief cites it):
   `from_vertices` read the parameters of the vertices they join.
 - B3 is folded into the C units: the helpers left outside the blocks are
   those of "Faces left hand-built".
-- B4 (`sonnet`) `kit_leaf.cpp` (`add_leaf()` and the arched folded leaf
-  cap by `map_fitted()`, `add_kit_sweep()` by T5), and the layout child
-  meshes of `stairs_mesh.cpp` and `floor_polygon.cpp` by T4, which write
-  texture coordinate 0 themselves where they do not use the builder.
+- B4 (`sonnet`, done) `add_leaf()` and its arched cap map fitted
+  (`map_fitted()` takes the wall facets, named by `add_leaf_shell()` and
+  `add_leaf()`); `add_kit_sweep()` maps metric (T5, T6) by rewriting the
+  sweep's coordinates before `add_mesh()` (`around_length` from the
+  caller's dimensions, T9), its caps planar, so `erhe::geometry` stays as it
+  is; the layout child meshes of `stairs_mesh.cpp` (bent bottoms share one
+  projection) and `floor_polygon.cpp` map planar. Survey: `nature.palm` and
+  `nature.palm_clump` keep K4 failures (the trunk's rings narrower than the
+  widest by more than 1 / 1.5: T6 against K4), `nature.palm` K5 failures at
+  the nuts' tip fans and caps; `basic.cylinder`, `nature.land_mass` and
+  `prop.barrel` were passing and are enforced.
 
 After B4 the orchestrator runs the survey once and sizes the C units from
 it: a file without failing shapes needs only its enforcement lines.

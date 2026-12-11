@@ -179,6 +179,8 @@ public:
 
     // The share of the arc length from t = 0 to t, clamped to [0, 1]; 1 at t = 1.
     [[nodiscard]] auto get_share(float t) const -> float;
+    // The length of the curve, from its samples.
+    [[nodiscard]] auto get_length() const -> float { return m_cumulative[c_samples]; }
 
 private:
     std::array<float, c_samples + 1> m_cumulative{};
@@ -243,9 +245,10 @@ public:
     // Kit_texture_kind::metric (a slope stretches).
     void map_projected      (uint32_t first_facet, const Kit_texture_frame& frame);
     // Maps the facets from first_facet to the last added fitted (T8): u 0 to 1 across the frame's width, v 0 at the tip
-    // to 1 at the attachment, each face unmirrored seen from its own side; an edge-on facet (a rim wall) by T4 about the
-    // upper normal in the frame's units. Replaces their corner coordinates and marks them Kit_texture_kind::fitted.
-    void map_fitted         (uint32_t first_facet, const Kit_leaf_frame& frame);
+    // to 1 at the attachment, each face unmirrored seen from its own side (the side its normal faces along the upper
+    // normal). The facets named in wall_facets (ascending indices, the rim and cap facets) map by T4 about the upper
+    // normal in the frame's units. Replaces their corner coordinates and marks them Kit_texture_kind::fitted.
+    void map_fitted         (uint32_t first_facet, const Kit_leaf_frame& frame, std::span<const uint32_t> wall_facets = {});
     // The kind of the facets added after this call; metric until set.
     void set_texture_kind   (Kit_texture_kind kind);
     [[nodiscard]] auto get_facet_count() const -> uint32_t;

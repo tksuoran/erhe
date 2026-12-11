@@ -313,33 +313,43 @@ void Kit_mesh_builder::map_projected(const uint32_t first_facet, const Kit_textu
     }
 }
 
-void Kit_mesh_builder::map_fitted(const uint32_t first_facet, const Kit_leaf_frame& frame)
+// Wall facets whose unit normals have a dot above this are one plane to float noise (0.08 degrees).
+constexpr float c_wall_coplanar = 1.0f - 1.0e-6f;
+
+void Kit_mesh_builder::map_fitted(const uint32_t first_facet, const Kit_leaf_frame& frame, const std::span<const uint32_t> wall_facets)
 {
     const glm::vec3 axis    = frame.attachment - frame.tip;
     const float     axis2   = glm::dot(axis, axis);
     const float     across2 = glm::dot(frame.across, frame.across);
     ERHE_VERIFY((axis2 > 0.0f) && (across2 > 0.0f));
+    ERHE_VERIFY(std::is_sorted(wall_facets.begin(), wall_facets.end()) && (wall_facets.empty() || ((wall_facets.front() >= first_facet) && (wall_facets.back() < m_facets.size()))));
     const glm::vec3 upper = glm::normalize(glm::cross(axis, frame.across));
-    // An edge-on facet maps by T4 about the upper normal: u along the rim over the width, v across it over the length.
+    // A wall facet maps by T4 about the upper normal: u along the rim over the width, about the middle (the walls stay inside
+    // the faces' u from 0 to 1 at any detail), v across it over the length.
     const Kit_texture_frame wall_frame{.origin = frame.tip, .x_axis = frame.across, .up_axis = upper};
     const float             width  = 2.0f * std::sqrt(across2);
     const float             length = std::sqrt(axis2);
+    std::size_t             wall   = 0;
+    glm::vec3               wall_normal{0.0f}; // the last wall's: facets coplanar to float noise share its directions
+    glm::vec3               wall_u{0.0f};
+    glm::vec3               wall_v{0.0f};
     std::size_t corner_offset = get_corner_offset(first_facet);
     for (std::size_t f = first_facet, end = m_facets.size(); f < end; ++f) {
         const std::vector<uint32_t>& corners = m_facets[f];
         const glm::vec3              normal  = get_facet_normal(m_positions, corners);
-        const float                  facing  = glm::dot(normal, upper);
-        if (std::abs(facing) < 0.5f) {
-            glm::vec3 u_dir{0.0f};
-            glm::vec3 v_dir{0.0f};
-            get_planar_directions(normal, wall_frame, u_dir, v_dir);
+        if ((wall < wall_facets.size()) && (wall_facets[wall] == f)) {
+            ++wall;
+            if (glm::dot(normal, wall_normal) < c_wall_coplanar) {
+                wall_normal = normal;
+                get_planar_directions(normal, wall_frame, wall_u, wall_v);
+            }
             for (std::size_t c = 0; c < corners.size(); ++c) {
                 const glm::vec3 d = m_positions[corners[c]] - frame.tip;
-                m_corner_params[corner_offset + c] = glm::vec2{glm::dot(d, u_dir) / width, glm::dot(d, v_dir) / length};
+                m_corner_params[corner_offset + c] = glm::vec2{0.5f + (glm::dot(d, wall_u) / width), glm::dot(d, wall_v) / length};
             }
         } else {
             // The underside reads u the other way, so both faces are unmirrored (T3).
-            const float side = (facing > 0.0f) ? 0.5f : -0.5f;
+            const float side = (glm::dot(normal, upper) > 0.0f) ? 0.5f : -0.5f;
             for (std::size_t c = 0; c < corners.size(); ++c) {
                 const glm::vec3 d = m_positions[corners[c]] - frame.tip;
                 m_corner_params[corner_offset + c] = glm::vec2{0.5f + (side * glm::dot(d, frame.across) / across2), glm::dot(d, axis) / axis2};

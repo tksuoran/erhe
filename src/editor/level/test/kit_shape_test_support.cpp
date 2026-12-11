@@ -275,6 +275,9 @@ auto get_texcoord_enforced_shapes() -> const std::vector<std::string>&
         "machine.piston",
         "machine.crankshaft",
         "machine.cylinder",
+        "basic.cylinder",
+        "nature.land_mass",
+        "prop.barrel",
     };
     return enforced;
 }

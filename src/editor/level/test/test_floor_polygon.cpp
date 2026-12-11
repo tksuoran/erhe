@@ -1,5 +1,6 @@
 #include "level/floor_polygon.hpp"
 #include "level/kit_shape.hpp"
+#include "level/kit_shape_checks.hpp"
 #include "level/kit_shape_library.hpp"
 
 #include <geogram/mesh/mesh.h>
@@ -118,6 +119,10 @@ TEST(FloorPolygon, ConcaveMeshIsClosedAndCovers)
         }
     }
     EXPECT_NEAR(up_area, 12.0, 1.0e-4);
+    // T4: every face carries texture coordinate 0 mapped in its own plane.
+    const editor::Kit_texcoord_report texcoords = editor::check_kit_texcoords(mesh, editor::Kit_normal_style::smooth_with_hard_edges, 20.0f);
+    EXPECT_EQ(texcoords.failure_count(), 0u) << (texcoords.problems.empty() ? std::string{"none"} : texcoords.problems.front());
+    EXPECT_EQ(texcoords.facet_count, mesh.facets.nb());
 }
 
 // C7.1: every mapping names a parameter (length) or a slot (material) of its shape.

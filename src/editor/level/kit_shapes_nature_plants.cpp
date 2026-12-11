@@ -240,7 +240,7 @@ void add_palm_tree(Kit_mesh_builder& builder, GEO::Mesh& scratch, const Palm_spe
             const float ring = ((i % 2) == 1) ? species.ring_amplitude : 0.0f;
             trunk.taper.emplace_back(t, evaluate_keys(species.taper, t) * (1.0f + ring));
         }
-        add_kit_sweep(builder, trunk, scratch, frond_branches ? Kit_branch_w1::from_scope : Kit_branch_w1::by_arc_length);
+        add_kit_sweep(builder, trunk, scratch, frond_branches ? Kit_branch_w1::from_scope : Kit_branch_w1::by_arc_length, 2.0f * std::numbers::pi_v<float> * radius);
     }
     if (stem_branch.has_value()) {
         stem_branch->set_w1(1.0f); // the crown follows the stem's tip
@@ -256,7 +256,7 @@ void add_palm_tree(Kit_mesh_builder& builder, GEO::Mesh& scratch, const Palm_spe
         crownshaft.spine       = {trunk_top - ((0.1f * crownshaft_length) * trunk_tangent), trunk_top + (crownshaft_length * trunk_tangent)};
         crownshaft.spine_steps = 2;
         crownshaft.taper       = {{0.0f, 1.0f}, {0.5f, 1.08f}, {1.0f, 0.8f}};
-        add_kit_sweep(builder, crownshaft, scratch);
+        add_kit_sweep(builder, crownshaft, scratch, Kit_branch_w1::from_scope, 2.0f * std::numbers::pi_v<float> * 1.15f * top_radius);
         crown = trunk_top + (crownshaft_length * trunk_tangent);
     }
 
@@ -351,7 +351,7 @@ void add_palm_tree(Kit_mesh_builder& builder, GEO::Mesh& scratch, const Palm_spe
         nut.spine       = {top, top - ((2.2f * size) * up)};
         nut.spine_steps = 3;
         nut.taper       = {{0.0f, 0.5f}, {0.45f, 1.0f}, {1.0f, 0.0f}};
-        add_kit_sweep(builder, nut, scratch);
+        add_kit_sweep(builder, nut, scratch, Kit_branch_w1::from_scope, 2.0f * std::numbers::pi_v<float> * size);
     }
 }
 

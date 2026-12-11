@@ -1512,7 +1512,10 @@ one child: a staircase that follows the curve in plan and in height. The
 author edits the curve's points and handles and the staircase follows. The
 scene-free parts are `level/stairs_fit.hpp` (the fit of flights and landings
 to a height profile) and `level/stairs_mesh.hpp` (the staircase mesh along a
-`Curve_path_table`), both built into `editor_level_tests`.
+`Curve_path_table`), both built into `editor_level_tests`. The staircase writes
+texture coordinate 0 itself by T4 (`planar`, from the world frame: treads and
+bottoms continue each other, a bent bottom's two triangles share one
+projection from below); the floor slab too.
 
 - The values (`Stairs_values`, in `Kit_layout_pattern::stairs`, meters):
   `width` (1; 0.3 - 32), `max_rise`, the step rise limit (0.2; 0.05 - 1),

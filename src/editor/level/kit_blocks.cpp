@@ -711,15 +711,19 @@ auto add_leaf_shell(Kit_mesh_builder& builder, const Kit_leaf_shell& shell) -> u
     const uint32_t last        = rim_count;
     const uint32_t spans       = open ? (rim_count - 1) : rim_count;
     const uint32_t first_facet = builder.get_facet_count();
+    std::vector<uint32_t> walls; // the rim wall's facets, the third of each span and the end walls
     for (uint32_t i = 0; i < spans; ++i) {
         const uint32_t a = 1 + i;
         const uint32_t b = 1 + ((i + 1) % rim_count);
         builder.add_triangle(hub, hub + a, hub + b);
         builder.add_triangle(under, under + b, under + a);
+        walls.push_back(builder.get_facet_count());
         builder.add_quad(hub + b, hub + a, under + a, under + b);
     }
     if (open) {
+        walls.push_back(builder.get_facet_count());
         builder.add_quad(hub + 1, hub, under, under + 1);
+        walls.push_back(builder.get_facet_count());
         builder.add_quad(hub, hub + last, under + last, under);
     }
     for (uint32_t i = 0; i < spans; ++i) {
@@ -739,7 +743,7 @@ auto add_leaf_shell(Kit_mesh_builder& builder, const Kit_leaf_shell& shell) -> u
         builder.add_hard_edge(hub, hub + fold);
         builder.add_hard_edge(under, under + fold);
     }
-    builder.map_fitted(first_facet, shell.frame);
+    builder.map_fitted(first_facet, shell.frame, walls);
     return hub;
 }
 

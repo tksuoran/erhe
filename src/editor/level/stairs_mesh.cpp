@@ -545,6 +545,10 @@ auto make_stairs(
     }
     constexpr std::size_t left  = 0;
     constexpr std::size_t right = 1;
+    // T4 from the stairs' frame (the piece's); the facets from mapped_until on are not mapped yet.
+    const Kit_texture_frame texture_frame{};
+    const Kit_texture_frame bottom_frame{.origin = glm::vec3{0.0f}, .x_axis = glm::vec3{1.0f, 0.0f, 0.0f}, .up_axis = glm::vec3{0.0f, 0.0f, 1.0f}};
+    uint32_t                mapped_until = 0;
     // The start cap up to the lower level there, facing back along the curve.
     {
         const Cross_section& section = sections.front();
@@ -573,8 +577,13 @@ auto make_stairs(
         if (a.bottom == b.bottom) {
             builder.add_quad(a.bottom_vertex[left], b.bottom_vertex[left], b.bottom_vertex[right], a.bottom_vertex[right]);
         } else {
+            // A bent bottom's two triangles shade smooth: they share one projection from below, which T4 gives a flat
+            // bottom too, so they continue the planar ones around them.
+            builder.map_planar(mapped_until, texture_frame);
             builder.add_triangle(a.bottom_vertex[left], b.bottom_vertex[left], b.bottom_vertex[right]);
             builder.add_triangle(a.bottom_vertex[left], b.bottom_vertex[right], a.bottom_vertex[right]);
+            builder.map_projected(builder.get_facet_count() - 2, bottom_frame);
+            mapped_until = builder.get_facet_count();
         }
         for (std::size_t s = 0; s < 2; ++s) {
             const Stairs_side side = (s == left) ? Stairs_side::left : Stairs_side::right;
@@ -605,6 +614,7 @@ auto make_stairs(
         const std::array<uint32_t, 2>& top = drops ? section.after_vertex : section.before_vertex;
         builder.add_quad(section.bottom_vertex[right], section.bottom_vertex[left], top[left], top[right]);
     }
+    builder.map_planar(mapped_until, texture_frame);
     builder.write(*out_mesh);
     return {};
 }

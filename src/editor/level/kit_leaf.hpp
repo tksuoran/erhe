@@ -48,10 +48,13 @@ public:
 
 // Adds the leaf's closed parts to the builder under its current slot (Kit_mesh_builder::add_mesh()); scratch is the
 // generator's mesh the sweeps are made in, cleared before each, so its attributes are made once per generator run.
+// The leaf maps fitted (T8, Kit_mesh_builder::map_fitted()).
 void add_leaf(Kit_mesh_builder& builder, const Kit_leaf& leaf, GEO::Mesh& scratch);
 
 // Sweeps into the scratch mesh, cleared first, and adds the result to the builder; by_arc_length gives each station
-// its arc length share along the spine as w1 (a branch scope is open).
-void add_kit_sweep(Kit_mesh_builder& builder, const erhe::geometry::shapes::Sweep_parameters& parameters, GEO::Mesh& scratch, Kit_branch_w1 w1 = Kit_branch_w1::from_scope);
+// its arc length share along the spine as w1 (a branch scope is open). The sweep maps metric by T5: s the arc length of
+// the spine, t around the profile at the widest taper key; its caps by T4. around_length is the profile's length at
+// scale 1 from the dimensions (T9: a polygon's own length follows its side count); 0 measures the profile.
+void add_kit_sweep(Kit_mesh_builder& builder, const erhe::geometry::shapes::Sweep_parameters& parameters, GEO::Mesh& scratch, Kit_branch_w1 w1 = Kit_branch_w1::from_scope, float around_length = 0.0f);
 
 } // namespace editor
