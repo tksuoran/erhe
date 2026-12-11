@@ -805,10 +805,12 @@ Move pattern (from P3; a P4 - P15 brief cites it):
   `kit_shapes_extra_33_36.cpp`; geometry unchanged. `add_prism_between()`,
   `add_rope()`, the builder's `add_x_prism()` (P7), and the boat skins and
   rim (hand-built) stay.
-- P6 (`sonnet`) L1, L2, L4 in `kit_shapes_machine_01_08.cpp`,
-  `kit_shapes_machine_09_18.cpp`, with `make_kit_ring_profile()` at the
-  ring sites; the cam, `add_bored_plate()` and `add_bored_prism()` (L3
-  `loop`; the nut changes).
+- P6 (`sonnet`, done) L1, L2, L4 in `kit_shapes_machine_01_08.cpp`,
+  `kit_shapes_machine_09_18.cpp` with `make_kit_ring_profile()` at the ring
+  sites; the cam, `add_bored_plate()` and `add_bored_prism()` are lofts
+  (`loop`). The nut gained the catalogue's rim points (default hex 72 to
+  96 triangles, budget 100). `get_kit_cam_pear_reach()` is shared;
+  `add_x_bar()` stays as a wrapper over `add_prism()`.
 - P7 (`opus`) L5 - L7 with their tests; the L5 and L6 sites of the five
   `kit_shapes_extra_*` files (`add_prism_between()`, the builder's
   `add_x_prism()`, `add_arch_arm()`, `add_rope()`, the cracked floor).

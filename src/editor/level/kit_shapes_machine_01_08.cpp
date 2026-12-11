@@ -1,3 +1,4 @@
+#include "level/kit_blocks.hpp"
 #include "level/kit_shapes.hpp"
 #include "level/kit_mesh_builder.hpp"
 
@@ -37,45 +38,6 @@ constexpr glm::vec3 z_axis{0.0f, 0.0f, 1.0f};
     return glm::vec3{std::cos(angle), 0.0f, -std::sin(angle)};
 }
 
-// Where a part stands: a local point's place is origin + x * p.x + y * p.y + z * p.z; (x, y, z) is right-handed.
-class Placement
-{
-public:
-    [[nodiscard]] auto at(const glm::vec3& p) const -> glm::vec3
-    {
-        return origin + (p.x * x) + (p.y * y) + (p.z * z);
-    }
-
-    glm::vec3 origin{0.0f};
-    glm::vec3 x     {1.0f, 0.0f, 0.0f};
-    glm::vec3 y     {0.0f, 1.0f, 0.0f};
-    glm::vec3 z     {0.0f, 0.0f, 1.0f};
-};
-
-// Upright, with its x along a level unit direction.
-[[nodiscard]] auto make_turned_placement(const glm::vec3& origin, const glm::vec3& direction) -> Placement
-{
-    return Placement{.origin = origin, .x = direction, .y = y_axis, .z = glm::cross(direction, y_axis)};
-}
-
-void add_placed_box(Kit_mesh_builder& builder, const Placement& place, const glm::vec3& lo, const glm::vec3& hi)
-{
-    const uint32_t v0 = builder.add_vertex(place.at(glm::vec3{lo.x, lo.y, lo.z}));
-    const uint32_t v1 = builder.add_vertex(place.at(glm::vec3{hi.x, lo.y, lo.z}));
-    const uint32_t v2 = builder.add_vertex(place.at(glm::vec3{lo.x, hi.y, lo.z}));
-    const uint32_t v3 = builder.add_vertex(place.at(glm::vec3{lo.x, lo.y, hi.z}));
-    const uint32_t v4 = builder.add_vertex(place.at(glm::vec3{hi.x, hi.y, lo.z}));
-    const uint32_t v5 = builder.add_vertex(place.at(glm::vec3{hi.x, lo.y, hi.z}));
-    const uint32_t v6 = builder.add_vertex(place.at(glm::vec3{lo.x, hi.y, hi.z}));
-    const uint32_t v7 = builder.add_vertex(place.at(glm::vec3{hi.x, hi.y, hi.z}));
-    builder.add_quad(v1, v4, v7, v5);
-    builder.add_quad(v2, v6, v7, v4);
-    builder.add_quad(v3, v5, v7, v6);
-    builder.add_quad(v0, v3, v6, v2);
-    builder.add_quad(v0, v1, v5, v3);
-    builder.add_quad(v0, v2, v4, v1);
-}
-
 // A convex polygon, counter-clockwise seen from its front, and its copy moved by `depth` behind it.
 void add_prism_between(Kit_mesh_builder& builder, const std::span<const glm::vec3> front_points, const glm::vec3& depth)
 {
@@ -91,112 +53,6 @@ void add_prism_between(Kit_mesh_builder& builder, const std::span<const glm::vec
     for (std::size_t i = 0; i < front.size(); ++i) {
         const std::size_t j = (i + 1) % front.size();
         builder.add_quad(front[i], back[i], back[j], front[j]);
-    }
-}
-
-// One ring of a lathe: its radius and its height along the placement's y.
-class Lathe_ring
-{
-public:
-    float radius{0.0f};
-    float y     {0.0f};
-};
-
-enum class Lathe_phase : unsigned int {
-    point = 0, // a point of the ring on local +X
-    side       // a side of the ring across local +X
-};
-
-enum class Lathe_cap : unsigned int {
-    polygon = 0, // the end ring's polygon
-    point,       // a fan to a point on the axis
-    loop         // no caps: the last ring joins the first
-};
-
-// Rings around the placement's y of `segments` points each, counter-clockwise seen from +y, the profile traced with
-// the solid on its left: from the bottom outward, up and back inward. A band is planar quads.
-class Lathe
-{
-public:
-    std::span<const Lathe_ring> rings;
-    int                         segments  {8};
-    Lathe_phase                 phase     {Lathe_phase::point};
-    Lathe_cap                   bottom    {Lathe_cap::polygon};
-    Lathe_cap                   top       {Lathe_cap::polygon};
-    float                       bottom_y  {0.0f};  // of a point cap
-    float                       top_y     {0.0f};
-    uint32_t                    slot      {0};
-    std::span<const uint32_t>   band_slots{};      // when given: the slot of the band after each ring
-    std::span<const float>      scales    {};      // when given: each point's share of the ring's radius
-    std::span<const uint32_t>   hard_rings{};      // rings whose loops are hard edges: designed profile corners
-};
-
-// Point i of n of the unit ring as (x, z); mirror images about z = 0 are equal to the bit.
-[[nodiscard]] auto get_ring_point(const int i, const int n, const Lathe_phase phase) -> glm::vec2
-{
-    return (phase == Lathe_phase::point) ? get_kit_circle_point(i, n) : get_kit_circle_point((2 * i) + 1, 2 * n);
-}
-
-void add_lathe(Kit_mesh_builder& builder, const Placement& place, const Lathe& lathe)
-{
-    const uint32_t n     = static_cast<uint32_t>(lathe.segments);
-    const uint32_t rings = static_cast<uint32_t>(lathe.rings.size());
-    const uint32_t first = static_cast<uint32_t>(builder.get_positions().size());
-    for (const Lathe_ring& ring : lathe.rings) {
-        for (uint32_t i = 0; i < n; ++i) {
-            const glm::vec2 point  = get_ring_point(static_cast<int>(i), lathe.segments, lathe.phase);
-            const float     radius = lathe.scales.empty() ? ring.radius : (ring.radius * lathe.scales[i]);
-            builder.add_vertex(place.at(glm::vec3{radius * point.x, ring.y, radius * point.y}));
-        }
-    }
-    for (const uint32_t ring : lathe.hard_rings) {
-        for (uint32_t i = 0; i < n; ++i) {
-            builder.add_hard_edge(first + (ring * n) + i, first + (ring * n) + ((i + 1) % n));
-        }
-    }
-    const auto get_band_slot = [&lathe](const uint32_t band) -> uint32_t {
-        return lathe.band_slots.empty() ? lathe.slot : lathe.band_slots[band];
-    };
-    const bool     loop  = (lathe.bottom == Lathe_cap::loop);
-    const uint32_t bands = loop ? rings : (rings - 1);
-    for (uint32_t r = 0; r < bands; ++r) {
-        const uint32_t lower = first + (r * n);
-        const uint32_t upper = first + (((r + 1) % rings) * n);
-        builder.set_slot(get_band_slot(r));
-        for (uint32_t i = 0; i < n; ++i) {
-            const uint32_t j = (i + 1) % n;
-            builder.add_quad(lower + i, lower + j, upper + j, upper + i);
-        }
-    }
-    if (loop) {
-        return;
-    }
-    const uint32_t last = first + ((rings - 1) * n);
-    builder.set_slot(get_band_slot(0));
-    if (lathe.bottom == Lathe_cap::point) {
-        const uint32_t apex = builder.add_vertex(place.at(glm::vec3{0.0f, lathe.bottom_y, 0.0f}));
-        for (uint32_t i = 0; i < n; ++i) {
-            builder.add_triangle(apex, first + ((i + 1) % n), first + i);
-        }
-    } else {
-        std::vector<uint32_t> corners;
-        for (uint32_t i = 0; i < n; ++i) {
-            corners.push_back(first + (n - 1 - i));
-        }
-        builder.add_polygon(corners);
-    }
-    builder.set_slot(get_band_slot(bands - 1));
-    if (lathe.top == Lathe_cap::point) {
-        const uint32_t apex = builder.add_vertex(place.at(glm::vec3{0.0f, lathe.top_y, 0.0f}));
-        for (uint32_t i = 0; i < n; ++i) {
-            builder.add_triangle(last + i, last + ((i + 1) % n), apex);
-        }
-    } else {
-        std::vector<uint32_t> corners;
-        for (uint32_t i = 0; i < n; ++i) {
-            corners.push_back(last + i);
-        }
-        builder.add_polygon(corners);
     }
 }
 
@@ -247,39 +103,41 @@ void add_gear_tooth(Kit_mesh_builder& builder, const glm::vec3& center, const gl
 }
 
 // A prism of `sides` sides around the upright through the origin from y0 to y1, its corners `outer` from the axis
-// (the first toward +X), with a round bore of twice as many points, `bore` from the axis.
+// (the first toward +X), with a round bore of twice as many points, `bore` from the axis. The rim has a point at the
+// middle of each side, so both annuli are quads.
 void add_bored_prism(Kit_mesh_builder& builder, const int sides, const float outer, const float bore, const float y0, const float y1)
 {
-    const uint32_t m = static_cast<uint32_t>(sides);
-    std::array<std::vector<uint32_t>, 2> rim;  // at y0 and at y1
-    std::array<std::vector<uint32_t>, 2> hole;
-    for (std::size_t level = 0; level < 2; ++level) {
-        const float y = (level == 0) ? y0 : y1;
-        for (uint32_t k = 0; k < m; ++k) {
-            const glm::vec2 point = outer * get_kit_circle_point(static_cast<int>(k), sides);
-            rim[level].push_back(builder.add_vertex(glm::vec3{point.x, y, point.y}));
-        }
-        for (uint32_t j = 0; j < (2 * m); ++j) {
-            const glm::vec2 point = bore * get_kit_circle_point(static_cast<int>(j), 2 * sides);
-            hole[level].push_back(builder.add_vertex(glm::vec3{point.x, y, point.y}));
+    const int count = 2 * sides;
+    std::vector<glm::vec2> outline;
+    std::vector<glm::vec2> rim;
+    std::vector<glm::vec2> hole;
+    for (int j = 0; j < count; ++j) {
+        outline.push_back(get_kit_circle_point(j, count));
+        hole   .push_back(bore * outline.back());
+    }
+    for (int k = 0; k < sides; ++k) {
+        const glm::vec2 corner = outer * get_kit_circle_point(k, sides);
+        const glm::vec2 next   = outer * get_kit_circle_point((k + 1) % sides, sides);
+        rim.push_back(corner);
+        rim.push_back(0.5f * (corner + next));
+    }
+    // Rings: the rim at y0 and y1, the bore at y1 and y0.
+    std::vector<glm::vec3> points;
+    for (const std::pair<const std::vector<glm::vec2>*, float>& ring : {
+        std::pair<const std::vector<glm::vec2>*, float>{&rim, y0}, {&rim, y1}, {&hole, y1}, {&hole, y0}
+    }) {
+        for (const glm::vec2& point : *ring.first) {
+            points.push_back(glm::vec3{point.x, ring.second, point.y});
         }
     }
-    for (uint32_t k = 0; k < m; ++k) {
-        const uint32_t n  = (k + 1) % m;
-        const uint32_t j0 = 2 * k;
-        const uint32_t j1 = j0 + 1;
-        const uint32_t j2 = (j0 + 2) % (2 * m);
-        // The top and the bottom between a side and the bore's two stretches under it.
-        builder.add_triangle(rim[1][k], rim[1][n], hole[1][j1]);
-        builder.add_triangle(rim[1][k], hole[1][j1], hole[1][j0]);
-        builder.add_triangle(rim[1][n], hole[1][j2], hole[1][j1]);
-        builder.add_triangle(rim[0][n], rim[0][k], hole[0][j1]);
-        builder.add_triangle(hole[0][j1], rim[0][k], hole[0][j0]);
-        builder.add_triangle(hole[0][j2], rim[0][n], hole[0][j1]);
-        builder.add_quad(rim[0][k], rim[0][n], rim[1][n], rim[1][k]);
-        builder.add_quad(hole[0][j1], hole[0][j0], hole[1][j0], hole[1][j1]);
-        builder.add_quad(hole[0][j2], hole[0][j1], hole[1][j1], hole[1][j2]);
-    }
+    add_loft(builder, Kit_loft{
+        .points      = points,
+        .point_count = count,
+        .first_end   = Kit_loft_end::loop,
+        .last_end    = Kit_loft_end::loop,
+        .map         = Kit_loft_map::around,
+        .seam_point  = get_kit_seam_point(Kit_frame{}, outline)
+    });
 }
 
 // A point of a wire's path: its middle, and the two unit directions its four corners stand off along: `up`, and
@@ -385,29 +243,29 @@ void generate_gear(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const Gear_form form{values};
     const float w        = form.width;
     const int   segments = std::clamp(2 * form.teeth, 16, gear_round_max);
-    const Lathe_cap loop = Lathe_cap::loop;
+    const Kit_lathe_cap loop = Kit_lathe_cap::loop;
     Kit_mesh_builder builder;
     builder.set_slot(gear_metal_slot);
     if (form.body == Gear_body::solid) {
-        const std::array<Lathe_ring, 6> rings{{{form.bore, 0.0f}, {form.root, 0.0f}, {form.root, w}, {form.hub, w}, {form.hub, form.get_top()}, {form.bore, form.get_top()}}};
-        add_lathe(builder, Placement{}, Lathe{.rings = rings, .segments = segments, .bottom = loop, .top = loop, .slot = gear_metal_slot});
+        const std::array<Kit_lathe_ring, 6> rings{{{form.bore, 0.0f}, {form.root, 0.0f}, {form.root, w}, {form.hub, w}, {form.hub, form.get_top()}, {form.bore, form.get_top()}}};
+        add_lathe(builder, Kit_frame{}, Kit_lathe{.rings = rings, .segments = segments, .bottom = loop, .top = loop});
     } else if (form.body == Gear_body::web) {
         // A web a third of the face thick between the hub and the rim.
-        const std::array<Lathe_ring, 12> rings{{
+        const std::array<Kit_lathe_ring, 12> rings{{
             {form.bore, 0.0f}, {form.hub, 0.0f}, {form.hub, 0.33f * w}, {form.rim, 0.33f * w}, {form.rim, 0.0f}, {form.root, 0.0f},
             {form.root, w}, {form.rim, w}, {form.rim, 0.67f * w}, {form.hub, 0.67f * w}, {form.hub, form.get_top()}, {form.bore, form.get_top()}
         }};
-        add_lathe(builder, Placement{}, Lathe{.rings = rings, .segments = segments, .bottom = loop, .top = loop, .slot = gear_metal_slot});
+        add_lathe(builder, Kit_frame{}, Kit_lathe{.rings = rings, .segments = segments, .bottom = loop, .top = loop});
     } else {
-        const std::array<Lathe_ring, 4> outer{{{form.rim, 0.0f}, {form.root, 0.0f}, {form.root, w}, {form.rim, w}}};
-        const std::array<Lathe_ring, 4> inner{{{form.bore, 0.0f}, {form.hub, 0.0f}, {form.hub, form.get_top()}, {form.bore, form.get_top()}}};
-        add_lathe(builder, Placement{}, Lathe{.rings = outer, .segments = segments, .bottom = loop, .top = loop, .slot = gear_metal_slot});
-        add_lathe(builder, Placement{}, Lathe{.rings = inner, .segments = segments, .bottom = loop, .top = loop, .slot = gear_metal_slot});
-        builder.set_slot(gear_metal_slot);
+        const std::array<Kit_lathe_ring, 4> outer = make_kit_ring_profile(form.rim, form.root, 0.0f, w);
+        const std::array<Kit_lathe_ring, 4> inner = make_kit_ring_profile(form.bore, form.hub, 0.0f, form.get_top());
+        add_lathe(builder, Kit_frame{}, Kit_lathe{.rings = outer, .segments = segments, .bottom = loop, .top = loop});
+        add_lathe(builder, Kit_frame{}, Kit_lathe{.rings = inner, .segments = segments, .bottom = loop, .top = loop});
         const float half = std::min(0.5f * form.hub, form.module);
         for (int k = 0; k < form.spokes; ++k) {
-            const Placement place = make_turned_placement(glm::vec3{0.0f}, around_y(two_pi * static_cast<float>(k) / static_cast<float>(form.spokes)));
-            add_placed_box(builder, place, glm::vec3{0.9f * form.hub, 0.25f * w, -half}, glm::vec3{form.rim + (0.3f * (form.root - form.rim)), 0.75f * w, half});
+            // A spoke is a long member along its frame's x.
+            const Kit_frame place = make_kit_frame_turned(glm::vec3{0.0f}, around_y(two_pi * static_cast<float>(k) / static_cast<float>(form.spokes)));
+            builder.add_box(place, glm::vec3{0.9f * form.hub, 0.25f * w, -half}, glm::vec3{form.rim + (0.3f * (form.root - form.rim)), 0.75f * w, half}, make_kit_box_map_along(Kit_axis::x));
         }
     }
     builder.set_slot(gear_metal_slot);
@@ -468,7 +326,8 @@ void generate_rack(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const Rack_form form{values};
     Kit_mesh_builder builder;
     builder.set_slot(rack_metal_slot);
-    builder.add_box(glm::vec3{-form.half_l, 0.0f, -form.height}, glm::vec3{form.half_l, form.width, 0.0f});
+    // The bar is a long member along X.
+    builder.add_box(Kit_frame{}, glm::vec3{-form.half_l, 0.0f, -form.height}, glm::vec3{form.half_l, form.width, 0.0f}, make_kit_box_map_along(Kit_axis::x));
     for (int k = 0; k < form.teeth; ++k) {
         add_gear_tooth(builder, glm::vec3{form.get_tooth_x(k), 0.0f, form.get_pitch_z()}, z_axis, form.module, 0.0f, form.width);
     }
@@ -611,42 +470,43 @@ void generate_bolt(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const float     thread = 0.88f * values.get_float("thread") * length;
     const float     turn   = thread / static_cast<float>(turns);
     Kit_mesh_builder builder;
+    builder.set_slot(bolt_steel_slot);
     if (values.get_enum("thread_style") == "helix") {
         add_helical_shank(builder, r, minor, thread, turns, length);
     } else {
         // The shank from its tip: a ridge to a turn, then plain up to the head.
-        std::vector<Lathe_ring> rings;
-        rings.push_back(Lathe_ring{0.7f * r, 0.0f});
+        std::vector<Kit_lathe_ring> rings;
+        rings.push_back(Kit_lathe_ring{0.7f * r, 0.0f});
         for (int k = 0; k < turns; ++k) {
             const float y = turn * static_cast<float>(k);
-            rings.push_back(Lathe_ring{minor, y + (0.15f * turn)});
-            rings.push_back(Lathe_ring{r, y + (0.65f * turn)});
+            rings.push_back(Kit_lathe_ring{minor, y + (0.15f * turn)});
+            rings.push_back(Kit_lathe_ring{r, y + (0.65f * turn)});
         }
-        rings.push_back(Lathe_ring{minor, thread + (0.15f * turn)});
-        rings.push_back(Lathe_ring{r, thread + (0.5f * turn)});
-        rings.push_back(Lathe_ring{r, length});
+        rings.push_back(Kit_lathe_ring{minor, thread + (0.15f * turn)});
+        rings.push_back(Kit_lathe_ring{r, thread + (0.5f * turn)});
+        rings.push_back(Kit_lathe_ring{r, length});
         // The roots, the crests and the neck where the plain shank starts are sharp.
         std::vector<uint32_t> hard_rings;
         for (uint32_t ring = 1; ring <= static_cast<uint32_t>((2 * turns) + 2); ++ring) {
             hard_rings.push_back(ring);
         }
-        add_lathe(builder, Placement{}, Lathe{.rings = rings, .segments = bolt_round, .slot = bolt_steel_slot, .hard_rings = hard_rings});
+        add_lathe(builder, Kit_frame{}, Kit_lathe{.rings = rings, .segments = bolt_round, .hard_rings = hard_rings});
     }
     if (head == Bolt_head::hex) {
-        const std::array<Lathe_ring, 3> rings{{{0.9f * d, length}, {0.9f * d, length + (0.55f * d)}, {0.76f * d, length + (0.65f * d)}}};
-        add_lathe(builder, Placement{}, Lathe{.rings = rings, .segments = 6, .slot = bolt_steel_slot});
+        const std::array<Kit_lathe_ring, 3> rings{{{0.9f * d, length}, {0.9f * d, length + (0.55f * d)}, {0.76f * d, length + (0.65f * d)}}};
+        add_lathe(builder, Kit_frame{}, Kit_lathe{.rings = rings, .segments = 6});
     } else if (head == Bolt_head::socket) {
         // A round head with a socket in its top.
-        const std::array<Lathe_ring, 5> rings{{{0.75f * d, length}, {0.75f * d, length + (0.94f * d)}, {0.7f * d, length + d}, {0.42f * d, length + d}, {0.42f * d, length + (0.45f * d)}}};
-        add_lathe(builder, Placement{}, Lathe{.rings = rings, .segments = 12, .slot = bolt_steel_slot});
+        const std::array<Kit_lathe_ring, 5> rings{{{0.75f * d, length}, {0.75f * d, length + (0.94f * d)}, {0.7f * d, length + d}, {0.42f * d, length + d}, {0.42f * d, length + (0.45f * d)}}};
+        add_lathe(builder, Kit_frame{}, Kit_lathe{.rings = rings, .segments = 12});
     } else if (head == Bolt_head::round) {
-        const std::array<Lathe_ring, 3> rings{{{0.88f * d, length}, {0.82f * d, length + (0.25f * d)}, {0.5f * d, length + (0.45f * d)}}};
-        add_lathe(builder, Placement{}, Lathe{.rings = rings, .segments = 12, .top = Lathe_cap::point, .top_y = length + (0.52f * d), .slot = bolt_steel_slot});
+        const std::array<Kit_lathe_ring, 3> rings{{{0.88f * d, length}, {0.82f * d, length + (0.25f * d)}, {0.5f * d, length + (0.45f * d)}}};
+        add_lathe(builder, Kit_frame{}, Kit_lathe{.rings = rings, .segments = 12, .top = Kit_lathe_cap::point, .top_y = length + (0.52f * d)});
     } else if (head == Bolt_head::countersunk) {
         // A cone that widens up to a flat top; it stays over the tip of a short bolt.
         const float depth = std::min(0.45f * d, 0.4f * length);
-        const std::array<Lathe_ring, 3> rings{{{0.52f * d, length - depth}, {0.92f * d, length}, {0.92f * d, length + (0.04f * d)}}};
-        add_lathe(builder, Placement{}, Lathe{.rings = rings, .segments = 12, .slot = bolt_steel_slot});
+        const std::array<Kit_lathe_ring, 3> rings{{{0.52f * d, length - depth}, {0.92f * d, length}, {0.92f * d, length + (0.04f * d)}}};
+        add_lathe(builder, Kit_frame{}, Kit_lathe{.rings = rings, .segments = 12});
     }
     builder.write(mesh);
 }
@@ -712,14 +572,13 @@ void generate_nut(const Kit_parameter_values& values, GEO::Mesh& mesh)
     if (form == Nut_form::square) {
         add_bored_prism(builder, 4, 1.05f * d, bore, 0.0f, h);
     } else if (form == Nut_form::wing) {
-        const std::array<Lathe_ring, 4> rings{{{bore, 0.0f}, {0.8f * d, 0.0f}, {0.8f * d, h}, {bore, h}}};
-        add_lathe(builder, Placement{}, Lathe{.rings = rings, .segments = 12, .bottom = Lathe_cap::loop, .top = Lathe_cap::loop, .slot = nut_steel_slot});
-        builder.set_slot(nut_steel_slot);
+        const std::array<Kit_lathe_ring, 4> rings = make_kit_ring_profile(bore, 0.8f * d, 0.0f, h);
+        add_lathe(builder, Kit_frame{}, Kit_lathe{.rings = rings, .segments = 12, .bottom = Kit_lathe_cap::loop, .top = Kit_lathe_cap::loop});
         // A wing leans out of each side.
         for (const float side : {-1.0f, 1.0f}) {
-            const Placement place{.origin = glm::vec3{side * 0.72f * d, 0.15f * h, 0.0f}, .y = glm::vec3{side * 0.55f, 1.0f, 0.0f}};
+            const Kit_frame place{.origin = glm::vec3{side * 0.72f * d, 0.15f * h, 0.0f}, .y = glm::vec3{side * 0.55f, 1.0f, 0.0f}};
             const float     inner = (side > 0.0f) ? -0.3f : -0.4f; // each wing reaches further outward
-            add_placed_box(builder, place, glm::vec3{inner * d, 0.0f, -0.08f * d}, glm::vec3{(inner + 0.7f) * d, 1.75f * h, 0.08f * d});
+            builder.add_box(place, glm::vec3{inner * d, 0.0f, -0.08f * d}, glm::vec3{(inner + 0.7f) * d, 1.75f * h, 0.08f * d});
         }
     } else {
         add_bored_prism(builder, 6, 0.92f * d, bore, 0.0f, h);
@@ -728,12 +587,12 @@ void generate_nut(const Kit_parameter_values& values, GEO::Mesh& mesh)
             // the hole is a little narrower than the bore, so that no point of the two parts meets.
             const Cap_nut_dome dome{d, h};
             const float        hole = 0.98f * bore;
-            const std::array<Lathe_ring, 6> rings{{
+            const std::array<Kit_lathe_ring, 6> rings{{
                 {hole, dome.ceiling}, {hole, h}, {0.76f * d, 0.96f * h}, {0.76f * d, dome.base}, {0.66f * d, dome.base + (0.38f * d)},
                 {0.38f * d, dome.base + (0.66f * d)}
             }};
-            add_lathe(builder, Placement{}, Lathe{
-                .rings = rings, .segments = 12, .bottom = Lathe_cap::point, .top = Lathe_cap::point, .bottom_y = dome.ceiling, .top_y = dome.top, .slot = nut_steel_slot
+            add_lathe(builder, Kit_frame{}, Kit_lathe{
+                .rings = rings, .segments = 12, .bottom = Kit_lathe_cap::point, .top = Kit_lathe_cap::point, .bottom_y = dome.ceiling, .top_y = dome.top
             });
         }
     }
@@ -887,36 +746,39 @@ void generate_bearing(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const int              elements = std::clamp(values.get_int("elements"), bearing_element_min, bearing_element_max);
     const float            space    = outer - inner;
     const float            middle   = 0.5f * (outer + inner);
-    const Lathe_cap        loop     = Lathe_cap::loop;
+    const Kit_lathe_cap        loop     = Kit_lathe_cap::loop;
     Kit_mesh_builder builder;
+    builder.set_slot(bearing_steel_slot);
     {
-        const std::array<Lathe_ring, 4> rings{{{inner, 0.0f}, {inner + (0.22f * space), 0.0f}, {inner + (0.22f * space), width}, {inner, width}}};
-        add_lathe(builder, Placement{}, Lathe{.rings = rings, .segments = bearing_round, .bottom = loop, .top = loop, .slot = bearing_steel_slot});
+        const std::array<Kit_lathe_ring, 4> rings = make_kit_ring_profile(inner, inner + (0.22f * space), 0.0f, width);
+        add_lathe(builder, Kit_frame{}, Kit_lathe{.rings = rings, .segments = bearing_round, .bottom = loop, .top = loop});
     }
     {
-        const std::array<Lathe_ring, 4> rings{{{outer - (0.22f * space), 0.0f}, {outer, 0.0f}, {outer, width}, {outer - (0.22f * space), width}}};
-        add_lathe(builder, Placement{}, Lathe{.rings = rings, .segments = bearing_round, .bottom = loop, .top = loop, .slot = bearing_steel_slot});
+        const std::array<Kit_lathe_ring, 4> rings = make_kit_ring_profile(outer - (0.22f * space), outer, 0.0f, width);
+        add_lathe(builder, Kit_frame{}, Kit_lathe{.rings = rings, .segments = bearing_round, .bottom = loop, .top = loop});
     }
     {
         // The cage: a thin ring between the races.
-        const std::array<Lathe_ring, 4> rings{{{middle - (0.07f * space), 0.3f * width}, {middle + (0.07f * space), 0.3f * width}, {middle + (0.07f * space), 0.7f * width}, {middle - (0.07f * space), 0.7f * width}}};
-        add_lathe(builder, Placement{}, Lathe{.rings = rings, .segments = bearing_round, .bottom = loop, .top = loop, .slot = bearing_metal_slot});
+        const std::array<Kit_lathe_ring, 4> rings = make_kit_ring_profile(middle - (0.07f * space), middle + (0.07f * space), 0.3f * width, 0.7f * width);
+        builder.set_slot(bearing_metal_slot);
+        add_lathe(builder, Kit_frame{}, Kit_lathe{.rings = rings, .segments = bearing_round, .bottom = loop, .top = loop});
     }
+    builder.set_slot(bearing_steel_slot);
     // The rolling elements stand between the races, no wider than their neighbours leave room for.
     const float room = 0.92f * middle * std::sin(pi / static_cast<float>(elements));
     for (int k = 0; k < elements; ++k) {
         const glm::vec2 point = middle * get_kit_circle_point(k, elements);
-        const Placement place{.origin = glm::vec3{point.x, 0.5f * width, point.y}};
+        const Kit_frame place{.origin = glm::vec3{point.x, 0.5f * width, point.y}};
         if (form == "ball") {
             const float r = std::min({0.3f * space, 0.46f * width, room});
-            const std::array<Lathe_ring, 3> rings{{{0.71f * r, -0.71f * r}, {r, 0.0f}, {0.71f * r, 0.71f * r}}};
-            add_lathe(builder, place, Lathe{
-                .rings = rings, .segments = bearing_element, .bottom = Lathe_cap::point, .top = Lathe_cap::point, .bottom_y = -r, .top_y = r, .slot = bearing_steel_slot
+            const std::array<Kit_lathe_ring, 3> rings{{{0.71f * r, -0.71f * r}, {r, 0.0f}, {0.71f * r, 0.71f * r}}};
+            add_lathe(builder, place, Kit_lathe{
+                .rings = rings, .segments = bearing_element, .bottom = Kit_lathe_cap::point, .top = Kit_lathe_cap::point, .bottom_y = -r, .top_y = r
             });
         } else {
             const float r = std::min(((form == "needle") ? 0.14f : 0.29f) * space, room);
-            const std::array<Lathe_ring, 2> rings{{{r, -0.4f * width}, {r, 0.4f * width}}};
-            add_lathe(builder, place, Lathe{.rings = rings, .segments = bearing_element, .slot = bearing_steel_slot});
+            const std::array<Kit_lathe_ring, 2> rings{{{r, -0.4f * width}, {r, 0.4f * width}}};
+            add_lathe(builder, place, Kit_lathe{.rings = rings, .segments = bearing_element});
         }
     }
     builder.write(mesh);
@@ -941,13 +803,13 @@ void generate_piston(const Kit_parameter_values& values, GEO::Mesh& mesh)
     Kit_mesh_builder builder;
     {
         // From the hollow's ceiling down its wall, around the skirt's foot, up the outside over the rings to the crown.
-        std::vector<Lathe_ring> profile;
+        std::vector<Kit_lathe_ring> profile;
         std::vector<uint32_t>   slots;
         const auto add_ring = [&](const float radius, const float y, const uint32_t slot) {
             if (!profile.empty()) {
                 slots.push_back(slot);
             }
-            profile.push_back(Lathe_ring{radius, y});
+            profile.push_back(Kit_lathe_ring{radius, y});
         };
         add_ring(0.8f * r, 0.62f * height, piston_metal_slot);
         add_ring(0.8f * r, 0.0f, piston_metal_slot);
@@ -964,14 +826,15 @@ void generate_piston(const Kit_parameter_values& values, GEO::Mesh& mesh)
         }
         add_ring(r, 0.96f * height, piston_metal_slot);
         add_ring(0.94f * r, height, piston_metal_slot);
-        add_lathe(builder, Placement{}, Lathe{.rings = profile, .segments = piston_round, .phase = Lathe_phase::side, .band_slots = slots});
+        add_lathe(builder, Kit_frame{}, Kit_lathe{.rings = profile, .segments = piston_round, .phase = Kit_lathe_phase::side, .band_slots = slots});
     }
     {
         // The wrist pin: its ends show on the skirt's flats at +Z and -Z; it fits a rod's bore of a sixth of the diameter.
-        const Placement place{.origin = glm::vec3{0.0f, piston_pin * height, 0.0f}, .x = -y_axis, .y = z_axis, .z = -x_axis};
+        const Kit_frame place{.origin = glm::vec3{0.0f, piston_pin * height, 0.0f}, .x = -y_axis, .y = z_axis, .z = -x_axis};
         const float pin = std::min(0.16f * r, 0.12f * height);
-        const std::array<Lathe_ring, 2> pins{{{pin, -0.992f * r}, {pin, 0.992f * r}}};
-        add_lathe(builder, place, Lathe{.rings = pins, .segments = 8, .slot = piston_steel_slot});
+        const std::array<Kit_lathe_ring, 2> pins{{{pin, -0.992f * r}, {pin, 0.992f * r}}};
+        builder.set_slot(piston_steel_slot);
+        add_lathe(builder, place, Kit_lathe{.rings = pins, .segments = 8});
     }
     builder.write(mesh);
 }
@@ -1008,20 +871,7 @@ public:
             return (off * std::cos(angle)) + std::sqrt(((radius + off) * (radius + off)) - (s * s));
         }
         if (profile == "pear") {
-            // The base circle and a nose circle on +X, joined by the two lines that touch both.
-            const float nose   = 0.45f * radius;
-            const float off    = radius + lift - nose;
-            const float theta  = (angle > pi) ? (two_pi - angle) : angle;
-            const float touch  = std::acos((radius - nose) / off); // where the lines leave the base circle
-            const float onto   = std::atan2(nose * std::sin(touch), off + (nose * std::cos(touch)));
-            if (theta >= touch) {
-                return radius;
-            }
-            if (theta >= onto) {
-                return radius / std::cos(touch - theta);
-            }
-            const float s = off * std::sin(theta);
-            return (off * std::cos(theta)) + std::sqrt(std::max((nose * nose) - (s * s), 0.0f));
+            return get_kit_cam_pear_reach(radius, lift, angle);
         }
         if (profile == "heart") {
             // The reach falls evenly to the far side and rises evenly back.
@@ -1047,33 +897,56 @@ void generate_cam(const Kit_parameter_values& values, GEO::Mesh& mesh)
 {
     const Cam_form cam{values};
     Kit_mesh_builder builder;
-    std::array<std::vector<uint32_t>, 2> rim;  // at the base and at the top
-    std::array<std::vector<uint32_t>, 2> hole;
-    for (std::size_t level = 0; level < 2; ++level) {
-        const float y = (level == 0) ? 0.0f : cam.thickness;
-        for (int j = 0; j < cam_points; ++j) {
-            const glm::vec2 point = get_kit_circle_point(j, cam_points);
-            rim [level].push_back(builder.add_vertex(glm::vec3{cam.get_reach(j) * point.x, y, cam.get_reach(j) * point.y}));
-            hole[level].push_back(builder.add_vertex(glm::vec3{cam.bore * point.x, y, cam.bore * point.y}));
-        }
+    // The plate is a loop of four rings: the rim at the base and at the top, the bore at the top and at the base.
+    std::vector<glm::vec2> outline;
+    std::array<glm::vec3, 4 * cam_points> points{};
+    for (int j = 0; j < cam_points; ++j) {
+        const glm::vec2 point = get_kit_circle_point(j, cam_points);
+        const float     reach = cam.get_reach(j);
+        const std::size_t k   = static_cast<std::size_t>(j);
+        outline.push_back(point);
+        points[k]                     = glm::vec3{reach * point.x, 0.0f, reach * point.y};
+        points[cam_points + k]        = glm::vec3{reach * point.x, cam.thickness, reach * point.y};
+        points[(2 * cam_points) + k]  = glm::vec3{cam.bore * point.x, cam.thickness, cam.bore * point.y};
+        points[(3 * cam_points) + k]  = glm::vec3{cam.bore * point.x, 0.0f, cam.bore * point.y};
     }
     builder.set_slot(cam_metal_slot);
-    for (std::size_t j = 0; j < cam_points; ++j) {
-        const std::size_t n = (j + 1) % cam_points;
-        builder.add_quad(rim[1][j], rim[1][n], hole[1][n], hole[1][j]);
-        builder.add_quad(rim[0][n], rim[0][j], hole[0][j], hole[0][n]);
-        builder.add_quad(rim[0][j], rim[0][n], rim[1][n], rim[1][j]);
-        builder.add_quad(hole[0][n], hole[0][j], hole[1][j], hole[1][n]);
-    }
+    add_loft(builder, Kit_loft{
+        .points      = points,
+        .point_count = cam_points,
+        .first_end   = Kit_loft_end::loop,
+        .last_end    = Kit_loft_end::loop,
+        .map         = Kit_loft_map::around,
+        .seam_point  = get_kit_seam_point(Kit_frame{}, outline)
+    });
     {
         // The collar: a sleeve in the bore that stands over the plate.
-        const std::array<Lathe_ring, 4> rings{{{0.82f * cam.bore, 0.9f * cam.thickness}, {1.7f * cam.bore, 0.9f * cam.thickness}, {1.7f * cam.bore, cam.get_top()}, {0.82f * cam.bore, cam.get_top()}}};
-        add_lathe(builder, Placement{}, Lathe{.rings = rings, .segments = cam_round, .bottom = Lathe_cap::loop, .top = Lathe_cap::loop, .slot = cam_steel_slot});
+        const std::array<Kit_lathe_ring, 4> rings = make_kit_ring_profile(0.82f * cam.bore, 1.7f * cam.bore, 0.9f * cam.thickness, cam.get_top());
+        builder.set_slot(cam_steel_slot);
+        add_lathe(builder, Kit_frame{}, Kit_lathe{.rings = rings, .segments = cam_round, .bottom = Kit_lathe_cap::loop, .top = Kit_lathe_cap::loop});
     }
     builder.write(mesh);
 }
 
 } // anonymous namespace
+
+auto get_kit_cam_pear_reach(const float radius, const float lift, const float angle) -> float
+{
+    // The base circle and a nose circle on +X, joined by the two lines that touch both.
+    const float nose  = 0.45f * radius;
+    const float off   = radius + lift - nose;
+    const float theta = (angle > pi) ? (two_pi - angle) : angle;
+    const float touch = std::acos((radius - nose) / off); // where the lines leave the base circle
+    const float onto  = std::atan2(nose * std::sin(touch), off + (nose * std::cos(touch)));
+    if (theta >= touch) {
+        return radius;
+    }
+    if (theta >= onto) {
+        return radius / std::cos(touch - theta);
+    }
+    const float s = off * std::sin(theta);
+    return (off * std::cos(theta)) + std::sqrt(std::max((nose * nose) - (s * s), 0.0f));
+}
 
 auto get_kit_gear_boundary_direction(const int quarter, const int teeth) -> glm::vec2
 {
@@ -1215,7 +1088,7 @@ void add_machine_01_08_shapes(std::vector<Kit_shape_definition>& shapes)
         shape.normal_style            = Kit_normal_style::smooth_with_hard_edges;
         shape.hard_edge_angle_degrees = machine_hard_edge_degrees;
         shape.default_shading = Kit_shading::smooth;
-        shape.triangle_budget = 90;
+        shape.triangle_budget = 100;
         shape.collision       = Kit_collision::convex_hull;
         shape.generator       = generate_nut;
         shape.mirror_planes   = std::vector<Kit_mirror_plane>{Kit_mirror_plane::x, Kit_mirror_plane::z};

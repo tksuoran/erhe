@@ -19,7 +19,7 @@ auto get_machine_01_08_rows() -> Kit_shape_rows
     };
     rows.walkability_open    = {};
     rows.triangle_counts     = {
-        {"machine.gear", 1088}, {"machine.rack", 252}, {"machine.bolt", 736}, {"machine.nut", 72},
+        {"machine.gear", 1088}, {"machine.rack", 252}, {"machine.bolt", 736}, {"machine.nut", 96},
         {"machine.spring", 772}, {"machine.bearing", 864}, {"machine.piston", 568}, {"machine.cam", 384}
     };
     // R2.6 where the triangle maxima lie: every count at its maximum, in the form with the most triangles; the bolt's
@@ -37,7 +37,7 @@ auto get_machine_01_08_rows() -> Kit_shape_rows
         {"machine.gear 1", 576, 512, 2112, 0x3bd2807f93fe169full, {-0.26988f, 0.00000f, -0.26988f}, {0.26988f, 0.10000f, 0.26988f}, {0.00000f, 0.04222f, 0.00000f}, 0.86833f},
         {"machine.rack 1", 152, 102, 456, 0x0c859f79b81a2cf3ull, {-0.56549f, 0.00000f, -0.08000f}, {0.56549f, 0.08000f, 0.06750f}, {0.00000f, 0.04000f, 0.02963f}, 0.68314f},
         {"machine.bolt 1", 372, 675, 2086, 0xd9cdafa83e5a8990ull, {-0.05400f, 0.00000f, -0.04677f}, {0.05400f, 0.33900f, 0.04677f}, {0.00014f, 0.10284f, -0.00003f}, 0.08803f},
-        {"machine.nut 1", 36, 54, 180, 0x0d855de98e06d1c3ull, {-0.05520f, 0.00000f, -0.04780f}, {0.05520f, 0.05000f, 0.04780f}, {0.00000f, 0.02500f, 0.00000f}, 0.03641f},
+        {"machine.nut 1", 48, 48, 192, 0x4d7ab5fa3a724ae5ull, {-0.05520f, 0.00000f, -0.04780f}, {0.05520f, 0.05000f, 0.04780f}, {0.00000f, 0.02500f, 0.00000f}, 0.03641f},
         {"machine.spring 1", 388, 770, 2312, 0x95c449904f218bc2ull, {-0.11000f, 0.00000f, -0.11000f}, {0.11000f, 0.40000f, 0.11000f}, {0.00103f, 0.20000f, -0.00000f}, 0.27743f},
         {"machine.bearing 1", 452, 512, 1888, 0x1e35c585972d23eaull, {-0.15000f, 0.00000f, -0.15000f}, {0.15000f, 0.08000f, 0.15000f}, {0.00000f, 0.04000f, 0.00000f}, 0.40017f},
         {"machine.piston 1", 288, 268, 1104, 0x72a3a4d8ce53312dull, {-0.14829f, 0.00000f, -0.14880f}, {0.14829f, 0.30000f, 0.14880f}, {0.00000f, 0.20900f, 0.00000f}, 0.60635f},

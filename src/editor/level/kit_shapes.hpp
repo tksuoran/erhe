@@ -66,6 +66,10 @@ inline constexpr std::array<const char*, 3> c_kit_gear_boundary_names{"mesh_2", 
 // tooth stands a quarter pitch before it as before the mesh connector (doc/editor/level_kit_shapes.md "Machine kit").
 [[nodiscard]] auto get_kit_gear_boundary_direction(int quarter, int teeth) -> glm::vec2;
 
+// A pear cam's distance from its axis at an angle from its nose: the base circle and a nose circle joined by the two
+// lines that touch both.
+[[nodiscard]] auto get_kit_cam_pear_reach(float radius, float lift, float angle) -> float;
+
 void add_basic_shapes       (std::vector<Kit_shape_definition>& shapes);
 void add_architecture_shapes(std::vector<Kit_shape_definition>& shapes);
 void add_nature_shapes      (std::vector<Kit_shape_definition>& shapes);

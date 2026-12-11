@@ -3383,8 +3383,10 @@ tags `decoration`, `machine`, `fastener` and `nut`.
   a diameter beyond the connector, lies in the blind hole, and the thread's
   ridge stays inside the sleeve and the dome (U53).
 - The bore is 0.84 diameters wide, the bolt thread's minor diameter.
+- The hexagon and the square rims have a point at the middle of each
+  side, so each annulus between a rim and the bore is quads.
 
-Budget 90 triangles.
+Budget 100 triangles.
 
 ### Washer
 
