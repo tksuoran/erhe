@@ -210,6 +210,37 @@ the ceiling at its range maxima.
   own: rings are `add_loft()` and `add_lathe()` (`add_prism()`), boxes
   `add_box()` and `add_beam()`, the rest `add_strip()`, `add_band()` and
   `add_mesh()`.
+- Hand-built faces state their texture coordinates by these recipes:
+  - A literal face or face group (the wedge, the stairs' side walls, the
+    entablature's end caps, a ring roof body's floor): read
+    `get_facet_count()` before adding it and call
+    `map_planar(first_facet, frame)` after, with the piece's frame
+    (`Kit_texture_frame{}`), or the part's frame where the part leans or
+    turns, so coplanar faces continue each other. Explicit coordinates
+    (`set_facet_params()`, `add_vertex(position, param)`) serve a face
+    that continues a parametric surface (an arch groove continuing its
+    strip's s).
+  - A file-local helper that adds a part of several faces states their
+    coordinates itself, so every call site has them: `add_roof_course()`
+    reads the facet count on entry and maps its faces by `map_planar()`
+    from the piece's frame before it returns, so u runs along the eave and
+    the courses of a slope continue each other.
+  - A face on the vertices of two blocks, or of a block and a strip, states
+    its coordinates explicitly (`map_planar()`, `set_facet_params()`): a
+    loft's vertices carry that loft's (s, t), and a facet whose vertices all
+    carry parameters takes them, so it would read two unrelated maps. A
+    `ruled` strip writes its corners only, so a face on its vertices has no
+    coordinates until it states them (K1).
+  - A strip whose rows collapse to one vertex (a ring roof's hip ends,
+    ridge and apex) maps per face by `map_planar()`: a `ruled` cell with a
+    collapsed row has no texture area.
+  - A flat end of a lathe or loft (a polygon, a flat fan; T4) that meets
+    its band within the crease angle names that ring in `hard_rings` (the
+    column's round lathes): the two maps do not continue each other, so
+    the join is a designed hard edge.
+  - A seam of a fraction of a tile belongs to a ring shorter than two
+    tiles around (Q2): the column's lathes and the torii's posts and
+    sleeves.
 - Water is no snap to surface target (`doc/editor/level_tools.md` "Surface
   placement"): a buoy and a boat stand on their base and are sunk by hand.
 

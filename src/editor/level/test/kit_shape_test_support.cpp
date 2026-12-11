@@ -288,6 +288,11 @@ auto get_texcoord_enforced_shapes() -> const std::vector<std::string>&
         "machine.camshaft",
         "machine.washer",
         "machine.pillow_block",
+        "basic.wedge",
+        "basic.stairs",
+        "architecture.column",
+        "architecture.entablature",
+        "architecture.roof",
     };
     return enforced;
 }

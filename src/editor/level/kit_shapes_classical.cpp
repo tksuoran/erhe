@@ -117,20 +117,23 @@ void add_section_lathe(Kit_mesh_builder& builder, const std::vector<glm::vec2>& 
     });
 }
 
-// A round lathe of rings (y, radius) in quads, so it is its own mirror image across z = 0.
+// A round lathe of rings (y, radius) in quads, so it is its own mirror image across z = 0. Its flat caps map by T4 and
+// meet a band within the crease angle (the base's top), so the end rings are hard edges.
 void add_round_lathe(Kit_mesh_builder& builder, const int sides, const std::vector<glm::vec2>& rings)
 {
     std::vector<Kit_lathe_ring> lathe_rings;
     for (const glm::vec2& ring : rings) {
         lathe_rings.push_back(Kit_lathe_ring{.radius = ring.y, .y = ring.x});
     }
+    const std::array<uint32_t, 2> end_rings{0u, static_cast<uint32_t>(rings.size() - 1)};
     add_lathe(builder, Kit_frame{}, Kit_lathe{
-        .rings    = lathe_rings,
-        .segments = sides,
-        .bottom   = Kit_lathe_cap::point,
-        .top      = Kit_lathe_cap::point,
-        .bottom_y = rings.front().x,
-        .top_y    = rings.back().x
+        .rings      = lathe_rings,
+        .segments   = sides,
+        .bottom     = Kit_lathe_cap::point,
+        .top        = Kit_lathe_cap::point,
+        .bottom_y   = rings.front().x,
+        .top_y      = rings.back().x,
+        .hard_rings = end_rings
     });
 }
 
@@ -315,7 +318,8 @@ void generate_entablature(const Kit_parameter_values& values, GEO::Mesh& mesh)
         }
         bottom = bands[k].top;
     }
-    // Strips (L7), ruled: s along the entablature, t across the face; the vertices are shared with the end caps.
+    // Strips (L7), ruled: s along the entablature, t across the face; the vertices are shared with the end caps, which
+    // state their own coordinates.
     for (std::size_t i = 0; (i + 1) < front.size(); ++i) {
         const std::array<uint32_t, 2> front_a{front[i].start,     front[i].end};
         const std::array<uint32_t, 2> front_b{front[i + 1].start, front[i + 1].end};
@@ -348,6 +352,8 @@ void generate_entablature(const Kit_parameter_values& values, GEO::Mesh& mesh)
         builder.add_polygon(start_cap);
         builder.add_polygon(end_cap);
     };
+    // The caps are literal faces on the strips' vertices: each maps by T4 from the piece's frame.
+    const uint32_t first_cap_facet = builder.get_facet_count();
     std::vector<Outline_point> piece;
     for (std::size_t k = 0; k < bands.size(); ++k) {
         const std::size_t bottom_corner = 2 * k;
@@ -383,6 +389,7 @@ void generate_entablature(const Kit_parameter_values& values, GEO::Mesh& mesh)
             add_cap(piece);
         }
     }
+    builder.map_planar(first_cap_facet, Kit_texture_frame{});
 
     if (values.get_enum("frieze") == "triglyph") {
         // Triglyphs over every bay's ends and centers, half ones at the piece's ends so joined runs make whole ones; each

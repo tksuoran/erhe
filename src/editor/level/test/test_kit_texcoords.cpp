@@ -501,6 +501,41 @@ TEST(Kit_texcoords, every_shape_of_the_rows)
     }
 }
 
+// The forms the defaults leave out: every roof form flat and curved, every column order, the plain entablature.
+TEST(Kit_texcoords, c1_forms)
+{
+    class Form
+    {
+    public:
+        const char* shape_id;
+        const char* enum_name;
+        const char* enum_value;
+        float       curve;
+    };
+    const std::array<Form, 11> forms{{
+        {"architecture.roof",        "form",   "gable",      0.0f},
+        {"architecture.roof",        "form",   "gable",      0.3f},
+        {"architecture.roof",        "form",   "hip",        0.0f},
+        {"architecture.roof",        "form",   "hip",        0.3f},
+        {"architecture.roof",        "form",   "shed",       0.3f},
+        {"architecture.roof",        "form",   "pyramid",    0.0f},
+        {"architecture.roof",        "form",   "pyramid",    0.3f},
+        {"architecture.column",      "order",  "doric",      0.0f},
+        {"architecture.column",      "order",  "ionic",      0.0f},
+        {"architecture.column",      "order",  "corinthian", 0.0f},
+        {"architecture.entablature", "frieze", "plain",      0.0f}
+    }};
+    for (const Form& form : forms) {
+        editor::Kit_parameter_values values = defaults(get_shape(form.shape_id));
+        ASSERT_TRUE(values.set_enum(form.enum_name, form.enum_value));
+        if (form.curve > 0.0f) {
+            ASSERT_TRUE(values.set_float("curve", form.curve));
+        }
+        const Kit_texcoord_report report = editor::check_kit_shape_texcoords(values);
+        EXPECT_TRUE(report.is_valid()) << form.shape_id << " " << form.enum_value << " curve " << form.curve << ": " << report.failure_count() << " failures, first: " << (report.problems.empty() ? std::string{"none"} : report.problems.front());
+    }
+}
+
 // Writes logs/kit_texcoord_survey.txt: the work list of the units that give shapes their coordinates.
 TEST(Kit_texcoords, DISABLED_survey)
 {

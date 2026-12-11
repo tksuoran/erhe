@@ -1023,11 +1023,12 @@ failing shapes of the survey, gives the faces coordinates as that table
 says, corrects a block call whose shape fails a check (a wrong map, seam
 point or length), and adds the files' shapes to the enforcement list.
 
-- C1 (`opus`) `kit_shapes_basic.cpp`, `kit_shapes_classical.cpp`,
-  `kit_shapes_japanese.cpp`, `kit_shapes_roof.cpp`. Sets the patterns for
-  literal faces and a file-local helper that states its own coordinates
-  (`add_roof_course()`), and writes them as recipes into the part A1
-  added to `doc/editor/level_kit_shapes.md`.
+- C1 (`opus`, done) `kit_shapes_basic.cpp`, `kit_shapes_classical.cpp`,
+  `kit_shapes_japanese.cpp`, `kit_shapes_roof.cpp`: literal faces, the
+  roof courses and the ring roof bands by `map_planar()`, the column's
+  round lathes with hard end rings; the recipes are in
+  `doc/editor/level_kit_shapes.md` "Shared construction"; the files'
+  shapes enforced, `Kit_texcoords.c1_forms` checks the other forms.
 - C2 (`opus`) `kit_shapes_architecture.cpp`, `kit_shapes_medieval.cpp`:
   `Relief_slab`, the arch grooves, the tower wall cells, the merlons.
 - R2 Review of B4, C1, C2: the recipes before the remaining files follow

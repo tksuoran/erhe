@@ -72,6 +72,7 @@ void generate_wedge(const Kit_parameter_values& values, GEO::Mesh& mesh)
     builder.add_quad    (back_left, top_left, top_right, back_right);   // -z
     builder.add_triangle(foot_left, top_left, back_left);               // -x
     builder.add_triangle(foot_right, back_right, top_right);            // +x
+    builder.map_planar(0, Kit_texture_frame{}); // every face by T4 from the piece's frame
     builder.write(mesh);
 }
 
@@ -148,7 +149,7 @@ void generate_stairs(const Kit_parameter_values& values, GEO::Mesh& mesh)
     }
     const Stairs_side& left  = sides[0];
     const Stairs_side& right = sides[1];
-    // Strips (L7), ruled: the vertices are shared with the side walls, which keep none of these coordinates.
+    // Strips (L7), ruled: the vertices are shared with the side walls, which state their own coordinates.
     const std::size_t count = static_cast<std::size_t>(steps);
     for (std::size_t i = 0; i < count; ++i) {
         const std::array<uint32_t, 2> riser_foot{left.inner[i], right.inner[i]};
@@ -163,8 +164,11 @@ void generate_stairs(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const std::array<uint32_t, 2> back_left {left.base [count], left.inner [count]};
     const std::array<uint32_t, 2> back_right{right.base[count], right.inner[count]};
     builder.add_strip(back_left, back_right, Kit_strip_path::open, Kit_strip_map::ruled); // -z
+    // The side walls are literal faces on the strips' vertices: each maps by T4 from the piece's frame.
+    const uint32_t first_side_facet = builder.get_facet_count();
     add_stairs_side_facets(builder, left,  Stairs_side_facing::minus_x);
     add_stairs_side_facets(builder, right, Stairs_side_facing::plus_x);
+    builder.map_planar(first_side_facet, Kit_texture_frame{});
     builder.write(mesh);
 }
 

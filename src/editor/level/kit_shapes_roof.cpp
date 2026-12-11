@@ -89,9 +89,12 @@ public:
 };
 
 // One tile course on the slab's top: lower edge l0 - l1, upper edge u0 - u1 (equal for a hip end's last course), with
-// (l1 - l0) x (u0 - l0) pointing up; the butt stands out at the lower edge.
+// (l1 - l0) x (u0 - l0) pointing up; the butt stands out at the lower edge. Each face maps by T4 from the piece's frame,
+// so u runs along the eave and the courses of a slope continue each other.
 void add_roof_course(Kit_mesh_builder& builder, const glm::vec3& l0, const glm::vec3& l1, const glm::vec3& u0, const glm::vec3& u1)
 {
+    const Kit_texture_frame piece_frame{};
+    const uint32_t          first_facet = builder.get_facet_count();
     const glm::vec3 butt {0.0f, roof_butt, 0.0f};
     const glm::vec3 lap  {0.0f, roof_lap, 0.0f};
     const glm::vec3 embed{0.0f, roof_embed, 0.0f};
@@ -107,6 +110,7 @@ void add_roof_course(Kit_mesh_builder& builder, const glm::vec3& l0, const glm::
         builder.add_triangle(b_l0, b_u, b_l1);
         builder.add_quad(b_l0, t_l0, t_u, b_u);
         builder.add_quad(b_l1, b_u, t_u, t_l1);
+        builder.map_planar(first_facet, piece_frame);
         return;
     }
     const uint32_t b_u0 = builder.add_vertex(u0 - embed);
@@ -118,6 +122,7 @@ void add_roof_course(Kit_mesh_builder& builder, const glm::vec3& l0, const glm::
     builder.add_quad(b_u1, b_u0, t_u0, t_u1);
     builder.add_quad(b_l0, t_l0, t_u0, b_u0);
     builder.add_quad(b_l1, b_u1, t_u1, t_l1);
+    builder.map_planar(first_facet, piece_frame);
 }
 
 // The upper edge pulled back toward the lower one by roof_pullback, so it meets no vertex of the next course.
@@ -302,12 +307,14 @@ void add_ring_corners(Kit_mesh_builder& builder, const Roof_ring& ring, const fl
 }
 
 // The faces between consecutive rings of corner indices: a quad per side, a triangle where a ring's side collapses. Closed
-// strips (L7), ruled: s around the lower ring, t down the slope from the upper one.
+// strips (L7), each face mapped by T4 from the piece's frame: a side's faces continue each other up the slope.
 void add_ring_bands(Kit_mesh_builder& builder, const std::vector<std::array<uint32_t, 4>>& rings)
 {
+    const uint32_t first_facet = builder.get_facet_count();
     for (std::size_t r = 0; r + 1 < rings.size(); ++r) {
-        builder.add_strip(rings[r], rings[r + 1], Kit_strip_path::closed, Kit_strip_map::ruled);
+        builder.add_strip(rings[r], rings[r + 1], Kit_strip_path::closed);
     }
+    builder.map_planar(first_facet, Kit_texture_frame{});
 }
 
 void generate_ring_roof(const Roof_frame& frame, Kit_mesh_builder& builder)
@@ -344,7 +351,9 @@ void generate_ring_roof(const Roof_frame& frame, Kit_mesh_builder& builder)
     builder.set_slot(roof_trim_slot);
     std::vector<std::array<uint32_t, 4>> body;
     add_ring_corners(builder, wall, 0.0f, corners);
+    const uint32_t body_bottom = builder.get_facet_count();
     builder.add_quad(corners[3], corners[2], corners[1], corners[0]);
+    builder.map_planar(body_bottom, Kit_texture_frame{});
     body.push_back(corners);
     add_ring_corners(builder, wall, frame.underside(wall.s) + (0.5f * t), corners);
     body.push_back(corners);
