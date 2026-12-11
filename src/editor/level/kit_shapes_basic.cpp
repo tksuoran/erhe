@@ -354,7 +354,6 @@ void add_basic_shapes(std::vector<Kit_shape_definition>& shapes)
     {
         Kit_shape_definition shape;
         shape.id              = "basic.block";
-        shape.former_ids      = {"basic.block.v2"};
         shape.kit             = "basic";
         shape.display_name    = "Block";
         shape.description     = "Box with its origin at the center of its base; tiles on the module grid.";
@@ -381,7 +380,6 @@ void add_basic_shapes(std::vector<Kit_shape_definition>& shapes)
     {
         Kit_shape_definition shape;
         shape.id              = "basic.wedge";
-        shape.former_ids      = {"basic.wedge.v2"};
         shape.kit             = "basic";
         shape.display_name    = "Wedge / slope";
         shape.description     = "Ramp rising toward -Z from its front edge at +Z; origin at the center of its base.";
@@ -415,7 +413,6 @@ void add_basic_shapes(std::vector<Kit_shape_definition>& shapes)
     {
         Kit_shape_definition shape;
         shape.id              = "basic.cylinder";
-        shape.former_ids      = {"basic.cylinder.v2"};
         shape.kit             = "basic";
         shape.display_name    = "Cylinder";
         shape.description     = "Upright cylinder around Y with its origin at the center of its base.";
@@ -442,7 +439,6 @@ void add_basic_shapes(std::vector<Kit_shape_definition>& shapes)
     {
         Kit_shape_definition shape;
         shape.id              = "basic.stairs";
-        shape.former_ids      = {"basic.stairs.v2"};
         shape.kit             = "basic";
         shape.display_name    = "Straight stairs";
         shape.description     =
@@ -485,7 +481,6 @@ void add_basic_shapes(std::vector<Kit_shape_definition>& shapes)
     {
         Kit_shape_definition shape;
         shape.id              = "basic.floor_slab";
-        shape.former_ids      = {"basic.floor_slab.v2"};
         shape.kit             = "basic";
         shape.display_name    = "Floor slab";
         shape.description     = "Flat slab with its origin at the center of its base; its top is the walking surface.";

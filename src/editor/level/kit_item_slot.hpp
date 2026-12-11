@@ -19,7 +19,7 @@ public:
     std::string             problem; // why the fields do not read; empty otherwise
 };
 
-// The kit item of the slot's kit_shape (or a former id), kit_parameters and kit_materials.
+// The kit item of the slot's kit_shape, kit_parameters and kit_materials.
 [[nodiscard]] auto read_kit_item_slot(const Kit_shape_library& library, const Inventory_slot& slot) -> Kit_item_slot_reading;
 // Writes the item's shape id, canonical parameter text and slot materials into the slot's kit fields.
 void write_kit_item_slot(const Kit_item& item, Inventory_slot& out_slot);

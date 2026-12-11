@@ -252,7 +252,6 @@ auto get_all_rows() -> const std::vector<Kit_shape_rows>&
         get_machine_01_08_rows(),
         get_machine_09_18_rows()
         };
-        batches.push_back(get_former_build_rows(batches));
         return batches;
     }();
     return all;

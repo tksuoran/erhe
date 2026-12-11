@@ -4,8 +4,7 @@
 Launches a headless editor (ERHE_AI_DRIVER=1, stopped by its own pid), creates
 an empty scene and checks over MCP:
 
-- level_get_kits lists the kits and their shapes (SHAPE_COUNT, KIT_SHAPE_COUNTS), the former ids
-  of the shapes that have them (doc/editor/level_tools.md "Former shape ids");
+- level_get_kits lists the kits and their shapes (SHAPE_COUNT, KIT_SHAPE_COUNTS);
 - the shapes placed once each at their defaults in one call (the "catalog
   row") are as many pieces whose world_aabb matches the shape's default size, whose
   parameters echo the catalog defaults, and whose materials are the palette
@@ -255,9 +254,9 @@ Usage: python3 scripts/level_tools_verify.py [--editor <binary>] [--image <png p
        [--walkable-image <png path>] [--window-image <png path>] [--properties-image <png path>] [--queries-image <png path>]
        [--layout-image <png path>] [--group-image <png path>] [--path-image <png path>] [--only-walkable] [--only-transform] [--only-layouts]
        [--only-path-layouts] [--only-window-layout] [--only-replace] [--only-layout-selection] [--only-scatter] [--only-connectors] [--only-attachments] [--only-connector-types] [--only-polygon-floor] [--only-connection-records] [--only-property-flow] [--only-riders] [--only-surface-attachment] [--only-flow-preview] [--only-connector-snap]
-       [--only-layout-indicators] [--only-region-handles] [--only-layout-handles] [--only-segment-handles] [--only-more-shapes] [--only-former-ids] [--only-layout-connectors] [--only-stairs-layout] [--only-stairs-drag-uploads]
+       [--only-layout-indicators] [--only-region-handles] [--only-layout-handles] [--only-segment-handles] [--only-more-shapes] [--only-layout-connectors] [--only-stairs-layout] [--only-stairs-drag-uploads]
        [--only-piece-lights] [--piece-lights-shape <shape id>] [--only-wrap-with-path] [--only-create-menu] [--only-kit-drag] [--only-kit-slots] [--only-foliage-flag] [--only-foliage-index] [--only-foliage-paint] [--only-foliage-remove] [--only-foliage-tool]
-       [--only-thumbnails] [--thumbnails-image <png path>] [--only-window-materials] [--only-machine-kit]
+       [--only-thumbnails] [--thumbnails-image <png path>] [--only-window-materials] [--only-door-arch-runs] [--only-machine-kit]
 (default editor: build_ninja_linux_vulkan_headless/bin/editor when built, else build/Ninja_Vulkan_Debug/bin/editor)
 """
 
@@ -333,17 +332,12 @@ NOMINAL_DEFAULT_SIZES = {
     "nature.bush":      (1.0, 0.6, 1.0),
 }
 NOMINAL_SHARE = 0.35
-# The shapes with former ids (doc/editor/level_tools.md "Former shape ids"): each resolves its id plus ".v2".
-FORMER_ID_SHAPES = ("basic.block", "basic.wedge", "basic.cylinder", "basic.stairs", "basic.floor_slab",
-                    "architecture.door_wall", "architecture.pillar", "architecture.arch", "architecture.battlement", "architecture.tower",
-                    "nature.leaf_plant", "nature.palm_shrub", "nature.rock_spire", "nature.rock", "nature.land_mass", "nature.hill",
-                    "nature.tree", "nature.bush")
-SHAPE_COUNT = 113
+SHAPE_COUNT = 104
 # The parameters every shape has, carried by a replace (doc/editor/level_tools.md "Replace").
 COMMON_PARAMETERS = ("seed", "shading", "detail")
 # The kits in catalog order and their shape counts.
-KIT_SHAPE_COUNTS = [("basic", 5), ("architecture", 21), ("nature", 27), ("prop", 10), ("ruin", 5), ("traversal", 4),
-                    ("harbour", 10), ("light", 5), ("industrial", 7), ("machine", 19)]
+KIT_SHAPE_COUNTS = [("basic", 5), ("architecture", 21), ("nature", 25), ("prop", 8), ("ruin", 5), ("traversal", 4),
+                    ("harbour", 8), ("light", 4), ("industrial", 6), ("machine", 18)]
 
 
 def default_editor():
@@ -17710,109 +17704,10 @@ def check_more_shapes_3(editor):
 REGION_HANDLE_IMAGE = os.path.join("logs", "level_region_handles.png")
 
 
-def check_former_ids(editor, directory):
-    """Former shape ids (doc/editor/level_tools.md "Former shape ids", U55): the catalog's former_ids, placement by a former
-    id, a saved file whose pieces name former ids loading with every piece following its kit and taking a parameter
-    change and a Replace, a record of other parameters keeping its loaded mesh, and the door wall and arch in runs of
-    walls: flush, without a level check finding, walked through."""
+def check_door_arch_runs(editor):
+    """The door wall and arch in runs of walls: flush, without a level check finding, walked through."""
     scene = create_scene(editor)
-    kits = editor.call("level_get_kits", {"scene_name": scene})
-    by_id = {shape["id"]: shape for shape in kits["shapes"]}
-    listed_former = {shape["id"]: shape["former_ids"] for shape in kits["shapes"] if shape["former_ids"]}
-    check(f"level_get_kits lists former_ids {len(FORMER_ID_SHAPES)} shapes have, each its id plus .v2, and no shape id is a former id",
-          (listed_former == {shape_id: [shape_id + ".v2"] for shape_id in FORMER_ID_SHAPES}) and
-          not ({f for ids in listed_former.values() for f in ids} & set(by_id)),
-          json.dumps(listed_former))
-
-    # Each shape placed by its former id at its defaults: the piece is of the shape and records the shape's id.
-    requests = [{"shape": shape_id + ".v2", "position": [6.0 * i, 0.0, 0.0], "name": f"fi {shape_id}", "parameters": {"seed": 5}}
-                for i, shape_id in enumerate(FORMER_ID_SHAPES)]
-    placed = editor.call("level_place_pieces", {"scene_name": scene, "pieces": requests})["pieces"]
-    editor.wait_idle()
-    listed = {p["id"]: p for p in pieces(editor, scene)}
-    wrong = [f"{p['name']}: {listed[p['id']]['shape']}" for p, shape_id in zip(placed, FORMER_ID_SHAPES)
-             if (listed[p["id"]]["shape"] != shape_id) or not listed[p["id"]]["follows_kit"] or not listed[p["id"]]["known_shape"]]
-    check("level_place_pieces resolves each former id: the piece records the shape's id and follows its kit", (len(placed) == len(FORMER_ID_SHAPES)) and not wrong,
-          "; ".join(wrong))
-
-    # A saved copy whose pieces name the former ids loads with every piece following its kit.
-    path = os.path.join(directory, "former_ids.gltf")
-    before, _, name = save_close_load(editor, scene, path)
-    editor.close(name)
-    with open(path, "r", encoding="utf-8") as file:
-        document = json.load(file)
-    renamed = set()
-    for node in document.get("nodes", []):
-        properties = node.get("extensions", {}).get("ERHE_node", {})
-        for key in ("properties", "mesh_properties"):
-            record = properties.get(key, {})
-            if record.get("Kit_piece.shape") in FORMER_ID_SHAPES:
-                record["Kit_piece.shape"] += ".v2"
-                renamed.add(node.get("name"))
-            if (node.get("name") == "fi nature.tree") and ("Kit_piece.parameters" in record):
-                record["Kit_piece.parameters"] = json.dumps(
-                    {"trunk_height": "0x1.ccccccp+0", "canopy_size": "0x1p+1", "canopy": "round", "seed": 5, "segments": 8}, separators=(",", ":"))
-    document.get("extensions", {}).get("ERHE_scene", {}).pop("editor_asset", None)
-    edited_path = os.path.join(directory, "former_ids_edited.gltf")
-    with open(edited_path, "w", encoding="utf-8") as file:
-        json.dump(document, file)
-    check("the hand-edited copy names a former id on every piece", len(renamed) == len(FORMER_ID_SHAPES), f"{len(renamed)} renamed")
-    edited_name = editor.load(edited_path)
-    loaded = {p["name"]: p for p in pieces(editor, edited_name)}
-    before_by_name = {p["name"]: p for p in before}
-    problems = [f"{n}: shape {p['shape']}, follows {p['follows_kit']}, problem {p.get('problem')}" for n, p in loaded.items()
-                if (n != "fi nature.tree") and not ((p["shape"] == before_by_name[n]["shape"]) and p["known_shape"] and p["follows_kit"] and
-                                                   (p["parameters_text"] == before_by_name[n]["parameters_text"]) and
-                                                   close(p["world_aabb"]["min"], before_by_name[n]["world_aabb"]["min"]) and
-                                                   close(p["world_aabb"]["max"], before_by_name[n]["world_aabb"]["max"]))]
-    check("every piece of a former id loads, follows its kit with its saved values and bounds and records the shape's id (the former id migrates)",
-          (len(loaded) == len(FORMER_ID_SHAPES)) and not problems, "; ".join(problems))
-    tree = loaded.get("fi nature.tree", {})
-    check("a former-id record with parameters the shape lacks (the tree's canopy) keeps its loaded mesh, its saved id and names the parameter",
-          tree and tree["known_shape"] and (not tree["follows_kit"]) and ("canopy" in (tree.get("problem") or "")) and
-          (tree["shape"] == "nature.tree.v2") and close(tree["world_aabb"]["max"], before_by_name["fi nature.tree"]["world_aabb"]["max"]),
-          json.dumps({k: tree.get(k) for k in ("shape", "follows_kit", "problem")}))
-    resaved_path = os.path.join(directory, "former_ids_resaved.gltf")
-    editor.save(edited_name, resaved_path)
-    with open(resaved_path, "r", encoding="utf-8") as file:
-        resaved = json.load(file)
-    saved_ids = {}
-    for node in resaved.get("nodes", []):
-        properties = node.get("extensions", {}).get("ERHE_node", {})
-        for key in ("properties", "mesh_properties"):
-            if "Kit_piece.shape" in properties.get(key, {}):
-                saved_ids[node.get("name")] = properties[key]["Kit_piece.shape"]
-    expected_ids = {f"fi {shape_id}": (shape_id + ".v2") if (shape_id == "nature.tree") else shape_id for shape_id in FORMER_ID_SHAPES}
-    check("saved again, the scene names each following piece's shape by its id and the tree that keeps its loaded mesh by the former id",
-          saved_ids == expected_ids, json.dumps({n: i for n, i in saved_ids.items() if expected_ids.get(n) != i}))
-    # A parameter edit of a piece whose record names a former id records the shape's id; undo gives the former id back.
-    block = loaded["fi basic.block"]
-    editor.call("set_item_property", {"item_id": block["id"], "property": "Kit_piece.shape", "value": "basic.block.v2"})
-    editor.wait_idle()
-    renamed_block = piece_by_id(editor, edited_name, block["id"])
-    depth = undo_depth(editor)
-    result = editor.call("level_set_piece_parameters", {"scene_name": edited_name, "node_id": block["id"], "parameters": {"height": 2.0}})
-    editor.wait_idle()
-    changed = piece_by_id(editor, edited_name, block["id"])
-    editor.call("undo")
-    editor.wait_idle()
-    undone = piece_by_id(editor, edited_name, block["id"])
-    editor.call("redo")
-    editor.wait_idle()
-    check("a piece of a former id takes a parameter change as one undo entry that records the shape's id; undo gives the former id back",
-          (renamed_block["shape"] == "basic.block.v2") and renamed_block["follows_kit"] and result["changed"] and (undo_depth(editor) == depth + 1) and
-          changed["follows_kit"] and (changed["shape"] == "basic.block") and (abs(size_of(changed["world_aabb"])[1] - 2.0) < TOLERANCE) and
-          (undone["shape"] == "basic.block.v2"),
-          f"set {renamed_block['shape']}, edited {changed['shape']} height {size_of(changed['world_aabb'])[1]:.3f}, undone {undone['shape']}")
-    wedge = loaded["fi basic.wedge"]
-    replaced = editor.call("level_replace_pieces", {"scene_name": edited_name, "node_ids": [wedge["id"]], "shape": "basic.block"})["pieces"][0]
-    editor.wait_idle()
-    after_replace = piece_by_id(editor, edited_name, wedge["id"])
-    check("Replace of a former-id piece reads its record: the block carries the wedge's width and follows its kit",
-          replaced["replaced"] and ("width" in replaced["carried"]) and after_replace["follows_kit"] and (after_replace["shape"] == "basic.block"),
-          json.dumps({k: replaced.get(k) for k in ("replaced", "carried")}))
-    editor.close(edited_name)
-    scene = create_scene(editor)
+    by_id = {shape["id"]: shape for shape in editor.call("level_get_kits", {"scene_name": scene})["shapes"]}
 
     # A run of walls with the door wall in it, and behind it a run with the arch between two walls, on a slab no wider
     # than the runs: the way from the front to the back leads through both openings.
@@ -19357,8 +19252,7 @@ def check_collision_scale(editor, directory):
           "the closed container, the quay wall without fenders or batter and the whole cracked floor too; the round pillar, three tiers, "
           "the open crate, the fan vent, the open container, the fendered quay and the broken floor keep their own kind",
           all(kind_results.values()), json.dumps({n: (r["collision"], r["physics"]["collision_shape"], r["physics"]["box"]) for n, r in kind_rows.items()})[:600])
-    # A former build (<id>_old, doc/editor/level_kit_shapes.md "Former builds") copies its shape's collision.
-    level_check_kinds = [k for k in editor.call("level_get_kits", {"scene_name": scene})["shapes"] if not k["id"].endswith("_old")]
+    level_check_kinds = editor.call("level_get_kits", {"scene_name": scene})["shapes"]
     by_values = sorted(k["id"] for k in level_check_kinds if k.get("collision_by_values"))
     boxes = sorted(k["id"] for k in level_check_kinds if k["collision"] == "box")
     check("U54 level_get_kits: the block, the floor slab, the wall and at their defaults the pillar, the container, the crate and the vent "
@@ -21544,11 +21438,11 @@ def check_foliage_remove(editor, directory):
     center_c = [10.0, 0.0, 10.0]
     inside_c = {i: x for i, x in items.items() if math.dist(x["position"], center_c) <= 2.5}
     inner_c = {i for i, x in inside_c.items() if (x["shape"] == "nature.bush") and (math.dist(x["position"], center_c) <= 1.2)}
-    reply = remove([center_c], radius=1.2, density=1.0, seed=5, only_shapes=["nature.bush.v2"])
+    reply = remove([center_c], radius=1.2, density=1.0, seed=5, only_shapes=["nature.bush"])
     after = state()[0]
-    check("only_shapes with the former id nature.bush.v2 removes the bushes (its shape) within 1.2 m and nothing else",
+    check("only_shapes with nature.bush removes the bushes (its shape) within 1.2 m and nothing else",
           inner_c and (set(reply["removed_ids"]) == inner_c) and (set(after) == set(items) - inner_c), f"{len(inner_c)} bushes, removed {reply['removed']}")
-    model_check("the former id stroke", items, parents, [center_c], 1.2, 1.0, 5, ["nature.bush"], reply, after)
+    model_check("the shape-id stroke", items, parents, [center_c], 1.2, 1.0, 5, ["nature.bush"], reply, after)
     items, parents, _ = state()
     inside_c = {i: x for i, x in items.items() if math.dist(x["position"], center_c) <= 2.5}
     bushes = {i for i, x in inside_c.items() if x["shape"] == "nature.bush"}
@@ -23153,7 +23047,7 @@ def main():
     parser.add_argument("--only-kit-slots", action="store_true", help="run the checks of kit items in Inventory grid and hotbar slots alone")
     parser.add_argument("--only-create-menu", action="store_true", help="run the checks of path stairs from the UI and the Create menu's Level Kit submenu alone (U46, U47)")
     parser.add_argument("--only-wrap-with-path", action="store_true", help="run the Wrap with Path checks alone (MCP and the Scene Hierarchy context menu, U45)")
-    parser.add_argument("--only-former-ids", action="store_true", help="run the checks of the former shape ids alone (U55)")
+    parser.add_argument("--only-door-arch-runs", action="store_true", help="run the checks of the door wall and arch in runs of walls alone")
     parser.add_argument("--only-machine-kit", action="store_true", help="run the machine kit checks of U53 alone (cap nut, gear boundary connectors, pillow block bolts, helical thread)")
     parser.add_argument("--layout-drag-image", default=DEFAULT_LAYOUT_DRAG_IMAGE, help="mid-drag layout screenshot PNG (relative to the repository root or absolute)")
     parser.add_argument("--timings", action="store_true", help="print where the run's time went: per group, per wait, per MCP tool (scripts/verify_timings.py)")
@@ -23359,8 +23253,8 @@ def main():
             groups = [("layout connectors", check_layout_connectors, layout_connectors_prefix)]
         elif args.only_more_shapes:
             groups = more_shapes
-        elif args.only_former_ids:
-            groups = [("former ids", check_former_ids, work)]
+        elif args.only_door_arch_runs:
+            groups = [("door and arch runs", check_door_arch_runs)]
         elif args.only_machine_kit:
             groups = [("machine kit", check_machine_kit)]
         elif args.only_wrap_with_path:
@@ -23445,7 +23339,7 @@ def main():
                 ("layout handles", check_layout_handles),
                 ("segment handles", check_segment_handles, segment_handles_image_path),
                 *more_shapes,
-                ("former ids", check_former_ids, work),
+                ("door and arch runs", check_door_arch_runs),
                 ("machine kit", check_machine_kit),
                 ("layout connectors", check_layout_connectors, layout_connectors_prefix),
                 ("collision scale", check_collision_scale, work),

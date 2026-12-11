@@ -1536,10 +1536,6 @@ auto Level_kits::refresh_piece(Scene_refresh& refresh, const std::shared_ptr<erh
             set_node_collision_shape(*mesh, scaled->collision_shape);
         }
         set_brush_placement(*mesh, brush, GEO::NO_INDEX, GEO::NO_INDEX);
-        // A record naming a former id of the shape takes its id, as erhe::property former names migrate.
-        if (record.value().shape != values.get_shape()->id) {
-            mesh->set_value(Kit_piece::shape_property, values.get_shape()->id);
-        }
         update_piece_wind(*mesh);
     }
     refresh.report.light_change_count += m_light_sync.apply_now(scene_root, mesh, values);
@@ -3286,7 +3282,7 @@ auto Level_kits::set_parameters(const std::shared_ptr<erhe::scene::Node>& node, 
 
     // The piece keeps its materials, slot by slot; only the shared primitives change.
     Kit_piece_mesh_state after{
-        .shape           = values.get_shape()->id, // a former id migrates to the shape's id
+        .shape           = values.get_shape()->id,
         .primitives      = with_brush_primitives(before.primitives, *scaled),
         .collision_shape = carries_node_physics(*mesh) ? scaled->collision_shape : before.collision_shape,
         .brush           = result.brush,

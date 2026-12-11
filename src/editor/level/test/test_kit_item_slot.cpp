@@ -69,22 +69,6 @@ TEST(Kit_item_slot, edited_values_and_derive_mask_survive)
     EXPECT_TRUE(reading.item->get_slot_materials().empty());
 }
 
-TEST(Kit_item_slot, a_former_id_reads_as_its_shape)
-{
-    const Kit_shape_definition& shape = get_shape("basic.block");
-    ASSERT_FALSE(shape.former_ids.empty());
-    const Kit_item item = make_item(shape);
-    Inventory_slot slot;
-    editor::write_kit_item_slot(item, slot);
-    slot.kit_shape = shape.former_ids.front();
-    const Kit_item_slot_reading reading = editor::read_kit_item_slot(get_library(), slot);
-    ASSERT_TRUE(reading.item.has_value()) << reading.problem;
-    EXPECT_EQ(reading.item->get_shape(), &shape);
-    Inventory_slot written;
-    editor::write_kit_item_slot(reading.item.value(), written);
-    EXPECT_EQ(written.kit_shape, "basic.block");
-}
-
 TEST(Kit_item_slot, a_slot_without_a_kit_shape_reads_as_no_item_without_a_problem)
 {
     Inventory_slot slot;

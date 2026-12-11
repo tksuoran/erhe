@@ -326,7 +326,6 @@ class Kit_shape_definition
 {
 public:
     std::string                id;           // <kit>.<shape>
-    std::vector<std::string>   former_ids;   // ids the shape had before; Kit_shape_library::find() resolves them to it
     std::string                kit;
     std::string                display_name;
     std::string                description;

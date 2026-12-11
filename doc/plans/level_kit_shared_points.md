@@ -9,19 +9,12 @@ shape generator (2026-11-26) found the joins below that dodged the mesh
 checks' "two vertices share position" rule by overlapping, insetting or
 capping instead.
 
-## Fixed, kept as former builds
+## Fixed
 
 `nature.palm`, `nature.palm_clump`, `harbour.quay_wall`, `prop.market_stall`,
 `prop.well`, `light.fire`, `industrial.vent`, `harbour.boat` and
-`machine.spring`, each beside its `<id>_old` former build ("Former builds").
-
-1. The user compares the pairs in the gallery scene
-   (`scripts/level_kit_former_builds_gallery.py`).
-2. Then the former builds are removed: the `add_former_build()` calls and
-   the `Kit_build::former` branches of the generators,
-   `Kit_leaf_section::folded_split`, `kit_shape_rows_former_builds.cpp`, the
-   `_old` rows of `test_kit_collision.cpp`, the gallery script and the
-   "Former builds" entry of the shapes reference.
+`machine.spring` build their joins as shared points; no former build of them
+is kept (user ruling U4 of `doc/plans/level_kit_texcoords.md`, 2026-12-11).
 
 ## Ruled
 

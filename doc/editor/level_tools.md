@@ -15,7 +15,7 @@ All in namespace `editor`, depending on `erhe::geometry`, glm and fmt only, so
 the editor.
 
 - `Kit_shape_definition` (`kit_shape.hpp`): one shape: `id` (`<kit>.<shape>`),
-  `former_ids` ("Former shape ids"), kit, display name, description, tags, parameters, its material slots
+  kit, display name, description, tags, parameters, its material slots
   ("Materials"), normal style (`smooth` or `smooth_with_hard_edges` with its angle, by default 50
   degrees: the style the `shading` parameter's `smooth` value takes) and default shading
   (`doc/editor/level_kit_shapes.md` "Shading"),
@@ -44,7 +44,7 @@ the editor.
   compares the values and the mask.
 - `Kit_shape_library` (`kit_shape_library.hpp`): the kits, each with a
   triangle ceiling (`Kit_definition::triangle_ceiling`, R2.6), the shapes
-  (`find()` resolves an id or a former id), and the palette ("Materials"). Adding a shape is one generator and one
+  (`find()` resolves an id), and the palette ("Materials"). Adding a shape is one generator and one
   table entry. The kits, the palette and every shape's generator are
   described in `doc/editor/level_kit_shapes.md`.
 - Shape conventions: Y up, front toward +Z, the origin at the center of the
@@ -92,32 +92,15 @@ every shape, and how the ranges keep the walkable shapes walkable, are in
 `doc/editor/level_kit_shapes.md` ("Derive ranges" and each shape's
 section).
 
-## Former shape ids
+## Saved piece records
 
-`Kit_shape_definition::former_ids` lists ids a shape had before.
-`Kit_shape_library::find()` resolves a former id to its shape, as
-`erhe::property` resolves former property names, so every saved piece
-(`Kit_piece.shape`), layout item text and MCP shape argument that names a
-former id is that shape. No id is another shape's id or former id (the
-library verifies this when built). Eighteen shapes have the former id of
-their id plus `.v2` (`basic.block.v2` for `basic.block`): the basic shapes,
-the door wall, pillar, arch, battlement, tower, rock, land mass, hill, tree,
-bush, rock spire, leaf plant and palm shrub (`doc/plans/level_tools.md` U55).
-
-A piece record that names a former id reads by the parameter-text rules of
-"Derive from seed" (`read_kit_piece_record()`, `kit_shape_library.hpp`): a
-parameter text that names a parameter the shape lacks, or lacks one it has (a
-saved rock's `bevels`, a saved tree's `canopy`), does not read, and the piece
-keeps its loaded mesh (R8.4); so does a record whose mesh has not a primitive
-per slot of the shape. A piece that follows the kit records the shape's id,
-as an `erhe::property` former name migrates: the load refresh writes it
-(`Level_kits::refresh_piece()`, without an undo entry), a parameter edit or
-its preview's release records it with the edit (its undo gives the former id
-back), and a layout's regeneration replaces a child that names a former id by
-one of the shape's id. The next save writes the shape's id; a piece that
-keeps its loaded mesh keeps the text it was saved with. A layout's item text
-(`Kit_layout_item.shape`) keeps the id it names; an item made from a piece
-takes the shape's id.
+A piece record (`Kit_piece.shape` and its parameter text) reads by the
+parameter-text rules of "Derive from seed" (`read_kit_piece_record()`,
+`kit_shape_library.hpp`): a shape id the library does not know, a parameter
+text that names a parameter the shape lacks, or lacks one it has, does not
+read, and the piece keeps its loaded mesh (R8.4); so does a record whose mesh
+has not a primitive per slot of the shape. No id names two shapes (the
+library verifies this when built).
 
 ## Source files
 
@@ -2881,8 +2864,7 @@ scene's foliage index; a foliage shape gives its items their default radius.
   0.15 m, `nature.succulent` 0.4 m, `nature.leaf_plant` 0.6 m,
   `nature.palm_shrub` 0.6 m, `nature.bush` 0.6 m, `nature.bamboo` 0.5 m,
   `nature.palm_clump` 1.0 m, `nature.tree` 1.5 m, `nature.blocky_tree`
-  1.5 m and `nature.palm` 2.0 m. A former id ("Former shape ids") names the
-  same shape, so a recreated form has its radius.
+  1.5 m and `nature.palm` 2.0 m.
 - `Kit_piece.foliage_radius` (`Kit_piece::foliage_radius_property`): the
   radius of one foliage item in meters, a float attached to the mesh node,
   default 0, saved with the node and outside the mesh key, so pieces of one
@@ -3073,7 +3055,7 @@ scene's foliage index; a foliage shape gives its items their default radius.
   of the earlier stamps are applied) and visits the items whose indexed
   point lies in the brush sphere (distance at most the radius), keeping
   with Remove Only Palette Shapes those whose `Kit_piece.shape` names one
-  of the entries' shapes (a former id names its shape; a mesh that is no
+  of the entries' shapes (a mesh that is no
   kit piece has no shape and is kept), in the order of
   `is_before_in_remove_order()`: x, then y, then z, then the node id. Each
   visited item takes one 24-bit draw, removed or not, so the result follows
@@ -3292,8 +3274,7 @@ The pieces of the foliage shapes sway in the scene's wind
 taper as the c4 share of the beam deflection, level 1 flexibility, level 1
 taper (c4 share, default taper ratio 0.1), leaf flutter amplitude, and
 `Kit_wind_data` saying whether the generator states branch data, "Wind
-data"); every foliage shape states one and no other shape does
-(the `_old` comparison builds neither). The values, flexibility and taper
+data"); every foliage shape states one and no other shape does. The values, flexibility and taper
 ratio of each level:
 
 | Shape | Level 0 flexibility | Level 0 taper ratio | Level 1 flexibility | Level 1 taper ratio |
@@ -4988,11 +4969,10 @@ slot holds only valid items: every way in validates.
   palette name per slot) through `write_kit_item_slot()`; the Inventory window
   reads them back once the tools are registered with `read_kit_item_slot()`
   (`level/kit_item_slot.hpp`), which reads the shape and the text as a piece
-  record does (`read_kit_piece_record()`, "Former shape ids"). A shape id the
+  record does (`read_kit_piece_record()`, "Saved piece records"). A shape id the
   library does not know, a text that does not read or validate, more names
   than the shape has slots or a name not in the palette leaves the slot
-  vacant with one warning line naming the slot and the reason. A slot stored
-  with a former id is saved again with the shape's id.
+  vacant with one warning line naming the slot and the reason.
 
 MCP: `set_inventory_slot` with `kit_item`, `get_inventory_slots` and
 `activate_inventory_slot` ("MCP"); `level_tools_verify.py --only-kit-slots`
@@ -5000,8 +4980,7 @@ MCP: `set_inventory_slot` with `kit_item`, `get_inventory_slots` and
 
 ## MCP
 
-- `level_get_kits {scene_name}`: the kits and, per shape, its id, `former_ids`
-  ("Former shape ids"), kind,
+- `level_get_kits {scene_name}`: the kits and, per shape, its id, kind,
   description, tags, parameters (type, unit, range, the default resolved
   against the scene's level settings, its scale and factor, an enum's values;
   `derive` `fixed` or `derivable`, `default_derived`, and for a derivable float
@@ -5592,9 +5571,7 @@ Kit window and the MCP tools both call; their scene-free parts are in
   its shape ids, seeded and enum shapes, component counts, walkability
   exceptions, triangle counts, worst cases and pins) and helpers
   (`kit_shape_test_support.hpp`) are shared by the test sources; a pin
-  mismatch prints every actual row in that syntax. `Kit_former_ids`: every
-  former id resolves to its shape and names no other, a piece record of
-  either id reads through `read_kit_piece_record()` and generates, and a record of parameters the shape lacks
+  mismatch prints every actual row in that syntax. `Kit_piece_records`: an unknown id resolves to nothing and does not read, and a record of parameters the shape lacks
   (the rock's `bevels`, the tree's `canopy`) or without one it has does not
   read. `Kit_basic_shapes`: the bounds of the block, wedge, cylinder, stairs
   and floor slab are the boxes their values state at the defaults, both range
@@ -6753,16 +6730,7 @@ Kit window and the MCP tools both call; their scene-free parts are in
   load keep them; and the screenshots
   `logs/level_tools_layout_connectors_off.png` and `..._tangent.png`, the
   path with Connectors "all" before and after +/- tangent are hidden) and
-  `--only-former-ids` the checks of the former shape ids (the catalog lists
-  the former ids of the 18 shapes that have them and no shape id is a former
-  id; a placement by a former id records the shape's id and follows the kit;
-  a saved scene whose pieces name the former ids loads with every piece
-  following its kit at its saved values and bounds and recording the shape's
-  id, a former-id tree record of a `canopy` keeps its loaded mesh and its
-  former id naming the parameter, and saved again the scene names the
-  shapes' ids and the tree's former id; a piece set to a former id takes a
-  parameter change as one undo entry that records the shape's id (undo gives
-  the former id back) and a Replace carries its values; the door wall between two walls has their ends, faces and top, the
+  `--only-door-arch-runs` the checks of the door wall and arch in runs of walls (the door wall between two walls has their ends, faces and top, the
   arch between two walls meets them at its feet, `level_check` reports no
   overlap and no unwalkable opening for them, a navigation path leads
   straight through the door wall's opening and the arch, and none does once
@@ -6969,7 +6937,7 @@ Kit window and the MCP tools both call; their scene-free parts are in
   (whose threshold, the ceiling of 0.2 * 2^24 = 3355443.25 in float, the
   `Foliage_sampler.remove_threshold` test pins with draws at the threshold
   and one below) over five stamps, three at one center, thinning the area; `only_shapes` with
-  the former id `nature.bush.v2` and with `nature.bush` removing the bushes
+  `nature.bush` removing the bushes
   alone (grass and the hand-flagged box stay) and an empty `only_shapes`
   removing all; a bush with a foliage child and a plain child leaving with
   its subtree; an edit-locked bush kept with its unlocked foliage child
@@ -7087,8 +7055,7 @@ Kit window and the MCP tools both call; their scene-free parts are in
   clearing kit slots; and the slots given back as they were.
 - `editor_level_tests` `Kit_item_slot`: a kit item written into
   `Inventory_slot` and read back is the same item and writes the same
-  fields; edited values and a derive mask survive; a former id reads as its
-  shape and writes the shape's id; a slot without a kit shape reads as no
+  fields; edited values and a derive mask survive; a slot without a kit shape reads as no
   item without a problem; an unknown id, malformed text, a value out of
   range, an unknown palette name and too many names give no item and a
   reason; the tooltip names the shape, its values and its materials.

@@ -34,26 +34,6 @@ auto make_length_parameter(
     return parameter;
 }
 
-void add_former_build(std::vector<Kit_shape_definition>& shapes, const std::string_view id, Kit_generator former_generator)
-{
-    const std::vector<Kit_shape_definition>::const_iterator current = std::find_if(
-        shapes.begin(), shapes.end(), [id](const Kit_shape_definition& shape) { return shape.id == id; }
-    );
-    ERHE_VERIFY(current != shapes.end());
-    Kit_shape_definition former = *current;
-    former.id           = fmt::format("{}_old", id);
-    former.display_name = fmt::format("{} (old)", current->display_name);
-    former.description  = fmt::format("The former build of {}, kept for comparison. {}", id, current->description);
-    former.former_ids.clear();
-    former.foliage_radius.reset();
-    former.wind.reset();
-    // A snapshot for comparison: one level of detail.
-    former.detail_counts.clear();
-    former.detail_response = Kit_detail_response::fixed;
-    former.generator    = std::move(former_generator);
-    shapes.push_back(std::move(former));
-}
-
 auto make_ratio_parameter(const char* name, const char* description, const float default_value) -> Kit_parameter
 {
     Kit_parameter parameter;
@@ -254,11 +234,10 @@ Kit_shape_library::Kit_shape_library()
             };
         }
     }
-    // Every id and former id names one shape.
+    // Every id names one shape.
     std::vector<std::string_view> names;
     for (const Kit_shape_definition& shape : m_shapes) {
         names.push_back(shape.id);
-        names.insert(names.end(), shape.former_ids.begin(), shape.former_ids.end());
     }
     std::sort(names.begin(), names.end());
     ERHE_VERIFY(std::adjacent_find(names.begin(), names.end()) == names.end());
@@ -370,11 +349,6 @@ auto Kit_shape_library::find(const std::string_view id) const -> const Kit_shape
     for (const Kit_shape_definition& shape : m_shapes) {
         if (shape.id == id) {
             return &shape;
-        }
-        for (const std::string& former_id : shape.former_ids) {
-            if (former_id == id) {
-                return &shape;
-            }
         }
     }
     return nullptr;

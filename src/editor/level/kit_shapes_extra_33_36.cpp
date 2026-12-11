@@ -709,9 +709,8 @@ enum class Boat_form : unsigned int { rowboat = 0, skiff, barge };
 class Boat_lines
 {
 public:
-    Boat_lines(const Kit_parameter_values& values, const Kit_build build_kind)
-        : build {build_kind}
-        , form  {get_boat_form(values.get_enum("form"))}
+    explicit Boat_lines(const Kit_parameter_values& values)
+        : form  {get_boat_form(values.get_enum("form"))}
         , length{values.get_float("length")}
         , beam  {values.get_float("beam")}
         , sheer {values.get_float("sheer")}
@@ -726,9 +725,9 @@ public:
     {
         float share = 1.0f;
         if (form == Boat_form::rowboat) {
-            share = std::max(std::pow(std::max(std::sin(pi * (0.22f + (0.78f * u))), 0.0f), 0.75f), (build == Kit_build::former) ? 0.05f : 0.0f);
+            share = std::pow(std::max(std::sin(pi * (0.22f + (0.78f * u))), 0.0f), 0.75f);
         } else if (form == Boat_form::skiff) {
-            share = std::max(std::pow(std::max(std::sin(pi * (0.3f + (0.7f * u))), 0.0f), 0.6f), (build == Kit_build::former) ? 0.07f : 0.0f);
+            share = std::pow(std::max(std::sin(pi * (0.3f + (0.7f * u))), 0.0f), 0.6f);
         } else {
             share = std::min(1.0f, 0.82f + (2.2f * std::min(u, 1.0f - u)));
         }
@@ -797,10 +796,9 @@ public:
         return below.z;
     }
 
-    // A rowboat's and a skiff's sides close to a stem at the bow; the former build kept a narrow bow board.
-    [[nodiscard]] auto has_stem() const -> bool { return (build == Kit_build::current) && (form != Boat_form::barge); }
+    // A rowboat's and a skiff's sides close to a stem at the bow.
+    [[nodiscard]] auto has_stem() const -> bool { return form != Boat_form::barge; }
 
-    Kit_build build {Kit_build::current};
     Boat_form form  {Boat_form::rowboat};
     float     length{0.0f};
     float     beam  {0.0f};
@@ -810,9 +808,9 @@ public:
     float     skin  {0.0f}; // thickness of the hull
 };
 
-void generate_boat_build(const Kit_parameter_values& values, GEO::Mesh& mesh, const Kit_build build)
+void generate_boat(const Kit_parameter_values& values, GEO::Mesh& mesh)
 {
-    const Boat_lines lines{values, build};
+    const Boat_lines lines{values};
     const int        thwarts = std::clamp(values.get_int("thwarts"), 0, boat_thwart_max);
     const bool       on_sleepers = values.get_enum("sleepers") != "none";
     constexpr int    across  = boat_strakes + 1;
@@ -950,16 +948,6 @@ void generate_boat_build(const Kit_parameter_values& values, GEO::Mesh& mesh, co
         builder.add_box(glm::vec3{x - (0.02f * lines.length), 0.0f, -0.42f * lines.beam}, glm::vec3{x + (0.02f * lines.length), top, 0.42f * lines.beam});
     }
     builder.write(mesh);
-}
-
-void generate_boat(const Kit_parameter_values& values, GEO::Mesh& mesh)
-{
-    generate_boat_build(values, mesh, Kit_build::current);
-}
-
-void generate_boat_old(const Kit_parameter_values& values, GEO::Mesh& mesh)
-{
-    generate_boat_build(values, mesh, Kit_build::former);
 }
 
 } // anonymous namespace
@@ -1125,7 +1113,6 @@ void add_extra_33_36_shapes(std::vector<Kit_shape_definition>& shapes)
         };
         shapes.push_back(std::move(shape));
     }
-    add_former_build(shapes, "harbour.boat", generate_boat_old);
 }
 
 } // namespace editor

@@ -16,8 +16,7 @@ namespace editor {
 enum class Kit_leaf_section : unsigned int {
     flat = 0, // a thin lens
     folded,   // two thin halves sharing the midrib in a V, their outer edges lowered: a feather frond's leaflet rows
-    thick,    // a lens of a third of its width: a succulent leaf
-    folded_split // folded's former build for comparison: two separate halves crossing at the midrib, capped at the tip
+    thick     // a lens of a third of its width: a succulent leaf
 };
 
 // The leaf coordinate a Kit_leaf's vertices take (doc/editor/level_tools.md "Wind data").

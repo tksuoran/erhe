@@ -393,7 +393,7 @@ auto Foliage_stroke::is_removable(const erhe::scene::Node& node) const -> bool
     if (m_settings.remove_filter == Foliage_remove_filter::all_shapes) {
         return true;
     }
-    // A mesh that is no kit piece has no shape; a former id names the same definition as the current one.
+    // A mesh that is no kit piece has no shape.
     const std::optional<Kit_piece_data> record = read_kit_piece(node);
     if (!record.has_value()) {
         return false;

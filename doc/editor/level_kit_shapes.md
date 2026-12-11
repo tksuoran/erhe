@@ -7,7 +7,7 @@ slots and the palette, the derive ranges, and per shape its id, parameters
 (defaults and ranges), slots, connectors, body, mirror planes, tags and how
 its mesh is built. What a shape is and how pieces are placed, derived,
 replaced, grouped and lit is `doc/editor/level_tools.md` ("Shapes", "Derive
-from seed", "Former shape ids", "Materials", "Groups", "Lights on pieces").
+from seed", "Materials", "Groups", "Lights on pieces").
 The open questions about the shapes are in `doc/plans/level_kit_more_shapes.md`,
 `doc/plans/level_kit_extra_shapes.md` and
 `doc/plans/level_kit_machine_elements.md`. The generators are in
@@ -126,22 +126,6 @@ the ceiling at its range maxima.
   facet without coordinates writes none. `add_mesh()` takes a source mesh's
   corner texture coordinate 0 as the parameters of a facet whose corners all
   have it, and `extract_kit_slot_mesh()` copies texture coordinate 0.
-- Former builds: a shape whose build was fixed keeps its former build for a
-  side by side comparison as `<id>_old` ("<name> (old)", `add_former_build()`
-  in `kit_shape_library.cpp`, the generator taking `Kit_build::former`), with
-  no former ids and no foliage radius. `editor_level_tests` holds each to its
-  shape's rows and to the triangle count and pins of the build before the fix
-  (`kit_shape_rows_former_builds.cpp`).
-  `scripts/level_kit_former_builds_gallery.py` builds a scene of every pair,
-  the former build at -X beside the current one. The former builds are
-  `nature.palm`, `nature.palm_clump` (fronds: two wedges crossing at the
-  midrib, capped short of the tip), `harbour.quay_wall` (coping set in from
-  the land face), `prop.market_stall` (a peaked awning of two boxes, an inset
-  valance), `prop.well` (a gable of two boxes), `light.fire` (tripod heads
-  apart), `industrial.vent` (a duct elbow of two boxes), `harbour.boat` (a
-  rowboat's and a skiff's bow a narrow board wide) and `machine.spring` (hooks
-  and legs separate from the coil). They are removed once compared
-  (`doc/plans/open_items.md` "Work order").
 - Water is no snap to surface target (`doc/editor/level_tools.md` "Surface
   placement"): a buoy and a boat stand on their base and are sunk by hand.
 
@@ -187,8 +171,7 @@ within a tenth of their diagonal of the default's.
 
 The kit's triangle ceiling holds at the default detail and scales by the
 factor above it (`Kit_shape_library::get_triangle_ceiling()`). Parts no
-count reaches keep their triangles: the share is the counts' share. A former
-build (`<id>_old`) is fixed.
+count reaches keep their triangles: the share is the counts' share.
 
 The shapes with detail counts scale their `segments`: `basic.cylinder`,
 `architecture.pillar`, `architecture.column`, `architecture.torii`,
@@ -237,8 +220,7 @@ parameter is never derived and leaves the mesh as it is; the normals follow
 it (`get_kit_shading()`). Like `detail`, the default is left out of a
 piece's canonical text and a text without it reads as the default
 (`Kit_text_presence::unless_default`), so pieces saved before the parameter
-read and keep their mesh key. A former build (`<id>_old`) takes its shape's
-style and default.
+read and keep their mesh key.
 
 Round and organic shapes default to smooth, boxy and flat ones to faceted
 (their smooth style differs from faceted only at chamfers and slopes):
@@ -1511,8 +1493,7 @@ keeps within the kit's ceiling (`editor_level_tests` records the counts).
 `Kit_leaf` holds the spine (four cubic Bezier points, base to tip), the
 section (`Kit_leaf_section::flat`, a thin lens; `thick`, a lens a third of its
 width; `folded`, two thin halves sharing the midrib in an inverted V, the
-leaflet rows of a feather frond; `folded_split`, the former build of
-`folded`), the width, thickness, fold, the spine
+leaflet rows of a feather frond), the width, thickness, fold, the spine
 parameters of the widest station and of the end of the widest stretch
 (`widest_end`: an oblong blade; at most `widest_at`, one station), the base's
 share of the width, the section's roll about the spine (`roll`: pi / 2 stands
@@ -1527,7 +1508,7 @@ base cap triangles share their edges. The hard edges
 (`add_hard_edge()`) run from the base outline to the tip along the lens's two
 edges, and along a folded leaf's outer edges, keel and the keel's top (arched:
 also the outer points of the upper side), so each half is smooth along the
-leaf and the midrib a sharp fold; `folded_split` has none. Each part is a `make_sweep()` tapered from the base share to
+leaf and the midrib a sharp fold. Each part is a `make_sweep()` tapered from the base share to
 the widest station and to a point, made in the generator's scratch mesh and taken in by
 `Kit_mesh_builder::add_mesh()`, which adds a generated mesh's facets under
 the current slot and splits each quad into two triangles (a bent sweep's

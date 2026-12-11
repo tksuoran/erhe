@@ -646,7 +646,6 @@ void add_architecture_shapes(std::vector<Kit_shape_definition>& shapes)
     {
         Kit_shape_definition shape;
         shape.id              = "architecture.door_wall";
-        shape.former_ids      = {"architecture.door_wall.v2"};
         shape.kit             = "architecture";
         shape.display_name    = "Wall with door opening";
         shape.description     = "Wall along X with a door opening from the floor at its center in a frame with a lintel; ends and top meet plain walls.";
@@ -686,7 +685,6 @@ void add_architecture_shapes(std::vector<Kit_shape_definition>& shapes)
     {
         Kit_shape_definition shape;
         shape.id              = "architecture.pillar";
-        shape.former_ids      = {"architecture.pillar.v2"};
         shape.kit             = "architecture";
         shape.display_name    = "Pillar";
         shape.description     = "Upright pillar with a base and a capital, a square pier or a round column, with its origin at the center of its base.";
@@ -722,7 +720,6 @@ void add_architecture_shapes(std::vector<Kit_shape_definition>& shapes)
     {
         Kit_shape_definition shape;
         shape.id              = "architecture.arch";
-        shape.former_ids      = {"architecture.arch.v2"};
         shape.kit             = "architecture";
         shape.display_name    = "Arch";
         shape.description     =

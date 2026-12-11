@@ -83,5 +83,3 @@ Per batch (`AGENTS.md` "When to run the slow test suites"):
   committing.
 - `sed -i` in Git Bash rewrites a whole CRLF file with LF; check
   `git diff --stat` after it and restore a file that shows no real change.
-- A former build (`<id>_old`) copies its shape's normal style and default
-  shading.

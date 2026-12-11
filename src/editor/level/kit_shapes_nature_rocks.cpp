@@ -513,7 +513,6 @@ void add_nature_rock_shapes(std::vector<Kit_shape_definition>& shapes)
     {
         Kit_shape_definition shape;
         shape.id              = "nature.rock_spire";
-        shape.former_ids      = {"nature.rock_spire.v2"};
         shape.kit             = "nature";
         shape.display_name    = "Rock spire";
         shape.description     =

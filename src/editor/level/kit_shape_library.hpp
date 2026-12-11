@@ -54,7 +54,7 @@ public:
 
     [[nodiscard]] auto get_kits  () const -> const std::vector<Kit_definition>&;
     [[nodiscard]] auto get_shapes() const -> const std::vector<Kit_shape_definition>&;
-    // The shape of the id or of a former id (Kit_shape_definition::former_ids); null for an unknown id.
+    // The shape of the id; null for an unknown id.
     [[nodiscard]] auto find      (std::string_view id) const -> const Kit_shape_definition*;
     [[nodiscard]] auto find_kit  (std::string_view name) const -> const Kit_definition*;
     // The shapes that state a foliage radius, in library order.
@@ -76,7 +76,7 @@ private:
     std::vector<Kit_slot_palette>     m_slot_palettes;
 };
 
-// The values of a saved piece record: its shape id (or a former id) and its parameter text. Returns the reason the
+// The values of a saved piece record: its shape id and its parameter text. Returns the reason the
 // record does not read (an unknown shape, a text parse_canonical_text() refuses, a value out of range), empty on success.
 [[nodiscard]] auto read_kit_piece_record(
     const Kit_shape_library& library,

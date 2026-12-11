@@ -38,15 +38,6 @@ void make_lens(const glm::vec2 a, const glm::vec2 b, const float thickness, std:
     return (0.5f * (a + b)) + (thickness * normal);
 }
 
-// A thin wedge from a to b with its ridge raised (+y) by the thickness, counter-clockwise: a leaflet row of a folded_split leaf.
-void make_wedge(const glm::vec2 a, const glm::vec2 b, const float thickness, std::vector<glm::vec2>& out_profile)
-{
-    const glm::vec2 d     = b - a;
-    const glm::vec2 ridge = get_ridge(a, b, thickness);
-    const float     area  = (d.x * (ridge.y - a.y)) - (d.y * (ridge.x - a.x));
-    out_profile = (area > 0.0f) ? std::vector<glm::vec2>{a, b, ridge} : std::vector<glm::vec2>{a, ridge, b};
-}
-
 // The taper keys (t, scale) interpolated linearly at t.
 [[nodiscard]] auto get_taper(const std::span<const glm::vec2> keys, const float t) -> float
 {
@@ -305,16 +296,6 @@ void add_leaf(Kit_mesh_builder& builder, const Kit_leaf& leaf, GEO::Mesh& scratc
             // The V profile is concave: its base cap is one convex quad per half, the two sharing the midrib.
             builder.add_quad(base + 5, base + 4, base + 1, base + 0);
             builder.add_quad(base + 4, base + 3, base + 2, base + 1);
-            break;
-        }
-        case Kit_leaf_section::folded_split: {
-            // The halves overlap at the midrib and end in small caps, so no two vertices of the leaf share a position.
-            const float overlap = 0.03f * leaf.width;
-            const float drop    = leaf.fold * half;
-            make_wedge(glm::vec2{-overlap, 0.0f}, glm::vec2{half, -drop}, leaf.thickness, profile);
-            add_sweep(builder, leaf, std::move(profile), 0.04f, Base_cap::sweep, {}, scratch);
-            make_wedge(glm::vec2{overlap, 0.0f}, glm::vec2{-half, -drop}, leaf.thickness, profile);
-            add_sweep(builder, leaf, std::move(profile), 0.04f, Base_cap::sweep, {}, scratch);
             break;
         }
         default: {

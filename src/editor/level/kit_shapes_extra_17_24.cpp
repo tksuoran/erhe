@@ -86,24 +86,6 @@ void add_placed_box(Kit_mesh_builder& builder, const Placement& place, const glm
     builder.add_quad(v0, v2, v4, v1);
 }
 
-// A convex polygon, counter-clockwise seen from its front, and its copy moved by `depth` behind it.
-void add_prism_between(Kit_mesh_builder& builder, const std::span<const glm::vec3> front_points, const glm::vec3& depth)
-{
-    std::vector<uint32_t> front;
-    std::vector<uint32_t> back;
-    for (const glm::vec3& point : front_points) {
-        front.push_back(builder.add_vertex(point));
-        back .push_back(builder.add_vertex(point + depth));
-    }
-    builder.add_polygon(front);
-    const std::vector<uint32_t> reversed(back.rbegin(), back.rend());
-    builder.add_polygon(reversed);
-    for (std::size_t i = 0; i < front.size(); ++i) {
-        const std::size_t j = (i + 1) % front.size();
-        builder.add_quad(front[i], back[i], back[j], front[j]);
-    }
-}
-
 // One ring of a lathe: its radius and its height along the placement's y.
 class Lathe_ring
 {
@@ -534,7 +516,7 @@ enum class Fire_form : unsigned int { brazier = 0, torch, campfire };
     return glm::vec3{root.x, root.y + values.get_float("flame") + 0.06f, root.z};
 }
 
-void generate_fire_build(const Kit_parameter_values& values, GEO::Mesh& mesh, const Kit_build build)
+void generate_fire(const Kit_parameter_values& values, GEO::Mesh& mesh)
 {
     const Fire_form form  = get_fire_form(values.get_enum("form"));
     const float     s     = values.get_float("size");
@@ -598,8 +580,8 @@ void generate_fire_build(const Kit_parameter_values& values, GEO::Mesh& mesh, co
             const glm::vec2 point = get_kit_circle_point(k, 3);
             const glm::vec3 out{point.x, 0.0f, point.y};
             const float     high = (1.5f * s) + flame;
-            // The rods cross on the axis under their heads (the former build's heads stood a little apart).
-            const float     lean = (build == Kit_build::current) ? ((1.05f * s) / (0.85f * high)) : ((1.0f * s) / high);
+            // The rods cross on the axis under their heads.
+            const float     lean = (1.05f * s) / (0.85f * high);
             const Placement rod{.origin = (1.05f * s) * out, .y = glm::vec3{-lean * out.x, 1.0f, -lean * out.z}};
             add_placed_box(builder, rod, glm::vec3{-0.02f * s, 0.0f, -0.02f * s}, glm::vec3{0.02f * s, high, 0.02f * s});
         }
@@ -621,16 +603,6 @@ void generate_fire_build(const Kit_parameter_values& values, GEO::Mesh& mesh, co
         });
     }
     builder.write(mesh);
-}
-
-void generate_fire(const Kit_parameter_values& values, GEO::Mesh& mesh)
-{
-    generate_fire_build(values, mesh, Kit_build::current);
-}
-
-void generate_fire_old(const Kit_parameter_values& values, GEO::Mesh& mesh)
-{
-    generate_fire_build(values, mesh, Kit_build::former);
 }
 
 //
@@ -1342,7 +1314,6 @@ void add_extra_17_24_shapes(std::vector<Kit_shape_definition>& shapes)
         };
         shapes.push_back(std::move(shape));
     }
-    add_former_build(shapes, "light.fire", generate_fire_old);
 }
 
 } // namespace editor

@@ -1109,7 +1109,6 @@ void add_medieval_shapes(std::vector<Kit_shape_definition>& shapes)
     {
         Kit_shape_definition shape;
         shape.id              = "architecture.battlement";
-        shape.former_ids      = {"architecture.battlement.v2"};
         shape.kit             = "architecture";
         shape.display_name    = "Battlement";
         shape.description     =
@@ -1152,7 +1151,6 @@ void add_medieval_shapes(std::vector<Kit_shape_definition>& shapes)
     {
         Kit_shape_definition shape;
         shape.id              = "architecture.tower";
-        shape.former_ids      = {"architecture.tower.v2"};
         shape.kit             = "architecture";
         shape.display_name    = "Tower";
         shape.description     =

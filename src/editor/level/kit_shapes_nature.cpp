@@ -1141,7 +1141,6 @@ void add_nature_shapes(std::vector<Kit_shape_definition>& shapes)
     {
         Kit_shape_definition shape;
         shape.id              = "nature.rock";
-        shape.former_ids      = {"nature.rock.v2"};
         shape.kit             = "nature";
         shape.display_name    = "Rock";
         shape.tags            = {"obstacle", "decoration", "size:1x1"};
@@ -1167,7 +1166,6 @@ void add_nature_shapes(std::vector<Kit_shape_definition>& shapes)
     {
         Kit_shape_definition shape;
         shape.id              = "nature.land_mass";
-        shape.former_ids      = {"nature.land_mass.v2"};
         shape.kit             = "nature";
         shape.display_name    = "Land mass";
         shape.tags            = {"walkable", "ground", "size:4x4x1"};
@@ -1207,7 +1205,6 @@ void add_nature_shapes(std::vector<Kit_shape_definition>& shapes)
     {
         Kit_shape_definition shape;
         shape.id              = "nature.hill";
-        shape.former_ids      = {"nature.hill.v2"};
         shape.kit             = "nature";
         shape.display_name    = "Hill / mound";
         shape.tags            = {"walkable", "ground", "size:6x6x1"};
@@ -1245,7 +1242,6 @@ void add_nature_shapes(std::vector<Kit_shape_definition>& shapes)
         shape.id              = "nature.tree";
         shape.foliage_radius  = 1.5f;
         shape.wind            = Kit_wind{.flexibility = 0.15f, .c4_share = erhe::scene::c_wind_c4_share_taper_0_2, .level1_flexibility = 0.4f, .leaf_amplitude = 0.40f, .data = Kit_wind_data::branches};
-        shape.former_ids      = {"nature.tree.v2"};
         shape.kit             = "nature";
         shape.display_name    = "Tree";
         shape.tags            = {"obstacle", "decoration", "size:2x2x3"};
@@ -1274,7 +1270,6 @@ void add_nature_shapes(std::vector<Kit_shape_definition>& shapes)
         shape.id              = "nature.bush";
         shape.foliage_radius  = 0.6f;
         shape.wind            = Kit_wind{.flexibility = 0.35f, .c4_share = erhe::scene::c_wind_c4_share_taper_0_1, .level1_flexibility = 0.5f, .leaf_amplitude = 0.30f, .data = Kit_wind_data::branches};
-        shape.former_ids      = {"nature.bush.v2"};
         shape.kit             = "nature";
         shape.display_name    = "Bush";
         shape.tags            = {"obstacle", "decoration", "size:1x1"};

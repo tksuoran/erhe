@@ -101,12 +101,6 @@ TEST(Kit_shape_library, foliage_shapes_are_the_vegetation_shapes)
     }
     EXPECT_EQ(in_library_order.size(), expected.size());
     EXPECT_EQ(library.get_foliage_shapes(), in_library_order);
-    // A former id (a recreated shape's) resolves to the shape, so it takes the shape's radius.
-    for (const char* const former_id : {"nature.tree.v2", "nature.bush.v2", "nature.leaf_plant.v2", "nature.palm_shrub.v2"}) {
-        const Kit_shape_definition* const shape = library.find(former_id);
-        ASSERT_NE(shape, nullptr) << former_id;
-        EXPECT_TRUE(shape->foliage_radius.has_value()) << former_id;
-    }
 }
 
 // R2.9: every slot name has a default and alternatives in the palette.
@@ -1732,58 +1726,23 @@ INSTANTIATE_TEST_SUITE_P(Kit_dune, Kit_dune_widths, testing::Values(2.0f, 2.75f,
 
 namespace {
 
-// Every former id resolves to its shape and names no other; an unknown id resolves to nothing.
-TEST(Kit_former_ids, find_resolves_former_ids_to_their_shape)
+// An unknown id resolves to nothing, and a piece record of an unknown id does not read.
+TEST(Kit_piece_records, an_unknown_id_resolves_to_nothing)
 {
     const Kit_shape_library& library = get_library();
-    std::set<std::string> names;
-    int former_count = 0;
-    for (const Kit_shape_definition& shape : library.get_shapes()) {
-        SCOPED_TRACE(shape.id);
-        EXPECT_TRUE(names.insert(shape.id).second);
-        for (const std::string& former_id : shape.former_ids) {
-            EXPECT_TRUE(names.insert(former_id).second) << former_id;
-            EXPECT_EQ(library.find(former_id), &shape) << former_id;
-            ++former_count;
-        }
-    }
-    EXPECT_EQ(former_count, 18);
     EXPECT_EQ(library.find("nature.rock.v3"), nullptr);
-}
-
-// A saved piece record (shape id and parameter text) of either id reads as the shape through read_kit_piece_record(),
-// the reader Level_kits::read_piece_values() is, and generates its mesh.
-TEST(Kit_former_ids, piece_records_of_either_id_read_and_generate)
-{
-    const Kit_shape_library& library = get_library();
-    for (const Kit_shape_definition& shape : library.get_shapes()) {
-        for (const std::string& former_id : shape.former_ids) {
-            for (const std::string* const record_shape : {&shape.id, &former_id}) {
-                SCOPED_TRACE(*record_shape);
-                for (const Kit_parameter_values& saved : {defaults(shape), all_derived(shape, 17)}) {
-                    Kit_parameter_values values;
-                    ASSERT_EQ(editor::read_kit_piece_record(library, *record_shape, saved.to_canonical_text(), values), "");
-                    EXPECT_EQ(values.get_shape(), &shape);
-                    EXPECT_TRUE(values == saved);
-                    const Kit_mesh_report report = editor::check_kit_shape(values);
-                    EXPECT_TRUE(report.is_valid()) << describe(report);
-                    EXPECT_GT(report.triangle_count, 0u);
-                }
-            }
-        }
-    }
     Kit_parameter_values values;
     EXPECT_EQ(editor::read_kit_piece_record(library, "basic.block.v3", "{}", values), "the kits have no shape 'basic.block.v3'");
 }
 
 // A record whose parameter text names a parameter the shape lacks, or lacks one it has, does not read: the piece keeps
 // its loaded mesh (doc/editor/level_tools.md "Derive from seed"). The rock's bevels and the tree's canopy are gone.
-TEST(Kit_former_ids, records_of_other_parameters_do_not_read)
+TEST(Kit_piece_records, records_of_other_parameters_do_not_read)
 {
     const Kit_shape_library& library = get_library();
     Kit_parameter_values values;
     const std::string unknown = editor::read_kit_piece_record(
-        library, "nature.rock.v2", R"({"form":"angular","size":"0x1p+0","roughness":"0x1.333334p-2","bevels":1,"seed":1,"derive":["size"]})", values
+        library, "nature.rock", R"({"form":"angular","size":"0x1p+0","roughness":"0x1.333334p-2","bevels":1,"seed":1,"derive":["size"]})", values
     );
     EXPECT_EQ(unknown, "the parameters do not read: nature.rock: unknown parameter 'bevels'");
     const std::string missing = editor::read_kit_piece_record(
@@ -1791,7 +1750,7 @@ TEST(Kit_former_ids, records_of_other_parameters_do_not_read)
     );
     EXPECT_EQ(missing, "the parameters do not read: nature.rock: parameter 'pieces' is missing");
     EXPECT_NE(
-        editor::read_kit_piece_record(library, "nature.tree.v2", R"({"trunk_height":"0x1.ccccccp+0","canopy_size":"0x1p+1","canopy":"round","seed":1,"segments":8})", values),
+        editor::read_kit_piece_record(library, "nature.tree", R"({"trunk_height":"0x1.ccccccp+0","canopy_size":"0x1p+1","canopy":"round","seed":1,"segments":8})", values),
         ""
     );
 }

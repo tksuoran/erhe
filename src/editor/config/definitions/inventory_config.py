@@ -137,7 +137,7 @@ struct("Inventory_slot",
             added_in=2,
             default='""',
             short_desc="Kit shape",
-            long_desc="Level kit shape id (or a former id) of a kit slot; non-empty means kit slot, the Brush tool in kit mode places the shape",
+            long_desc="Level kit shape id of a kit slot; non-empty means kit slot, the Brush tool in kit mode places the shape",
             visible=True,
             developer=False
         ),
