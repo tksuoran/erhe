@@ -77,7 +77,7 @@ void set_kit_tangents(erhe::geometry::Geometry& geometry, const Kit_tangents tan
         return;
     }
     const erhe::geometry::Tangent_method method = (tangents == Kit_tangents::preview)
-        ? erhe::geometry::Tangent_method::facet
+        ? erhe::geometry::Tangent_method::accumulated
         : erhe::geometry::Tangent_method::mikktspace;
     static_cast<void>(erhe::geometry::compute_mesh_tangents(geometry.get_mesh(), {.texcoord_usage_index = 0, .method = method}));
 }

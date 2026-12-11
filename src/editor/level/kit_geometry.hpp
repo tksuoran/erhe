@@ -14,7 +14,7 @@ class Kit_parameter_values;
 enum class Kit_tangents : unsigned int
 {
     final   = 0, // MikkTSpace
-    preview = 1, // per facet (erhe::geometry::Tangent_method::facet), for the steps of a drag
+    preview = 1, // erhe::geometry::Tangent_method::accumulated, for the steps of a drag
     none    = 2  // a collision shape's geometry
 };
 

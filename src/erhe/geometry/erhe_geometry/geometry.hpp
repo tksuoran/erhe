@@ -450,8 +450,8 @@ void transform_mesh(
 // How compute_mesh_tangents() makes tangents (doc/erhe/geometry.md "Tangents").
 enum class Tangent_method : unsigned int
 {
-    mikktspace = 0, // MikkTSpace: welded vertices share one averaged tangent
-    facet      = 1  // each facet's dP/du made square to each corner normal: O(corners), no welding
+    mikktspace  = 0, // MikkTSpace: welded vertices share one averaged tangent
+    accumulated = 1  // summed corner dP/du per (vertex, normal, texcoord, handedness): O(corners), no sorting
 };
 
 // Parameters for compute_mesh_tangents(). Bundled into a struct (rather than a

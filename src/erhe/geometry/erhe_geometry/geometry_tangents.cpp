@@ -5,6 +5,7 @@
 #include "erhe_verify/verify.hpp"
 #include "mikktspace/mikktspace.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <optional>
@@ -297,75 +298,217 @@ auto compute_mikktspace_tangents(GEO::Mesh& mesh, Tangent_attributes& attributes
     return true;
 }
 
-// Per facet, dP/du and dP/dv of its fan triangle (from corner 0) with the largest texture-space area; false when the
-// facet has none.
-[[nodiscard]] auto get_facet_uv_gradient(
-    const GEO::Mesh&          mesh,
-    const Tangent_attributes& attributes,
-    const GEO::index_t        facet,
-    GEO::vec3f&               out_pu,
-    GEO::vec3f&               out_pv
+// Accumulated tangents: adapted (altered) from MANGO, source/mango/import3d/mesh.cpp, Mesh::computeTangents() and
+// IndexedMesh::computeTangents(), upstream commit 471f50b; Copyright (c) 2012-2026 Twilight Finland 3D Oy Ltd, zlib
+// license. Altered: per GEO corner, bins keyed by vertex index, sums weighted as MikkTSpace's (doc/erhe/geometry.md).
+
+// dP/ds and dP/dt of a triangle, (s, t) = (u, -v), by Cramer's rule; false when its texture-space area is zero.
+[[nodiscard]] auto get_triangle_uv_gradient(
+    const GEO::vec3f p0, const GEO::vec3f p1, const GEO::vec3f p2,
+    const GEO::vec2f t0, const GEO::vec2f t1, const GEO::vec2f t2,
+    const float      min_abs_det,
+    GEO::vec3f&      out_sdir,
+    GEO::vec3f&      out_tdir
 ) -> bool
 {
-    const GEO::index_t corner_count = mesh.facets.nb_vertices(facet);
-    const GEO::index_t c0           = mesh.facets.corner(facet, 0);
-    const GEO::vec3f   p0           = get_pointf(mesh.vertices, mesh.facet_corners.vertex(c0));
-    GEO::vec2f         t0{0.0f, 0.0f};
-    static_cast<void>(attributes.get_texcoord(mesh, c0, t0));
-    float best = 0.0f;
-    for (GEO::index_t local_corner = 1; (local_corner + 1) < corner_count; ++local_corner) {
-        const GEO::index_t c1 = mesh.facets.corner(facet, local_corner);
-        const GEO::index_t c2 = mesh.facets.corner(facet, local_corner + 1);
-        GEO::vec2f t1{0.0f, 0.0f};
-        GEO::vec2f t2{0.0f, 0.0f};
-        static_cast<void>(attributes.get_texcoord(mesh, c1, t1));
-        static_cast<void>(attributes.get_texcoord(mesh, c2, t2));
-        const GEO::vec3f e1  = get_pointf(mesh.vertices, mesh.facet_corners.vertex(c1)) - p0;
-        const GEO::vec3f e2  = get_pointf(mesh.vertices, mesh.facet_corners.vertex(c2)) - p0;
-        const GEO::vec2f d1  = t1 - t0;
-        const GEO::vec2f d2  = t2 - t0;
-        const float      det = (d1.x * d2.y) - (d1.y * d2.x);
-        if (std::abs(det) <= best) {
-            continue;
-        }
-        best = std::abs(det);
-        // [Pu Pv] = [e1 e2] * inverse([d1 d2])
-        out_pu = ((e1 * d2.y) - (e2 * d1.y)) / det;
-        out_pv = ((e2 * d1.x) - (e1 * d2.x)) / det;
+    const GEO::vec3f e1  = p1 - p0;
+    const GEO::vec3f e2  = p2 - p0;
+    const GEO::vec2f d1  = t1 - t0;
+    const GEO::vec2f d2  = t2 - t0;
+    const float      det = (d1.x * d2.y) - (d1.y * d2.x);
+    if (std::abs(det) <= min_abs_det) {
+        return false;
     }
-    return best > 0.0f;
+    out_sdir = ((e1 * d2.y) - (e2 * d1.y)) / det;
+    out_tdir = ((e2 * d1.x) - (e1 * d2.x)) / det;
+    return true;
 }
 
-void compute_facet_tangents(GEO::Mesh& mesh, Tangent_attributes& attributes)
+// The summed gradients of the corners of one vertex with equal normal, texture coordinate and texture-space
+// orientation (side), so a mirrored shell keeps its own bin.
+class Tangent_bin
 {
+public:
+    GEO::vec3f   normal;
+    GEO::vec2f   texcoord;
+    GEO::vec3f   sdir;
+    GEO::vec3f   tdir;
+    GEO::index_t next; // next bin of the same vertex
+    uint32_t     side;
+};
+
+// Reused between calls so a drag step does not reallocate.
+class Accumulated_tangents_scratch
+{
+public:
+    std::vector<GEO::index_t> vertex_first_bin;
+    std::vector<GEO::index_t> corner_bin;
+    std::vector<Tangent_bin>  bins;
+    std::vector<GEO::vec3f>   facet_positions;
+    std::vector<GEO::vec2f>   facet_texcoords;
+};
+
+void compute_accumulated_tangents(GEO::Mesh& mesh, Tangent_attributes& attributes)
+{
+    static thread_local Accumulated_tangents_scratch scratch;
+    scratch.vertex_first_bin.assign(mesh.vertices.nb(), GEO::NO_INDEX);
+    scratch.corner_bin      .assign(mesh.facet_corners.nb(), GEO::NO_INDEX);
+    scratch.bins            .clear();
+
     for (const GEO::index_t facet : mesh.facets) {
-        if ((mesh.facets.nb_vertices(facet) < 3) || !has_texcoords(mesh, attributes, facet)) {
+        const GEO::index_t corner_count = mesh.facets.nb_vertices(facet);
+        if (corner_count < 3) {
             continue;
         }
-        GEO::vec3f pu{0.0f, 0.0f, 0.0f};
-        GEO::vec3f pv{0.0f, 0.0f, 0.0f};
-        if (!get_facet_uv_gradient(mesh, attributes, facet, pu, pv)) {
-            continue;
-        }
-        // The bitangent points at the image's top, -v (MikkTSpace fed (u, -v)).
-        const GEO::vec3f facet_normal = get_unit_facet_normal(mesh, facet);
-        const GEO::vec3f up           = -1.0f * pv;
+        scratch.facet_positions.clear();
+        scratch.facet_texcoords.clear();
+        bool all_texcoords = true;
         for (const GEO::index_t corner : mesh.facets.corners(facet)) {
-            const GEO::vec3f N  = attributes.get_normal(mesh, corner, facet_normal);
-            const GEO::vec3f t  = pu - GEO::dot(pu, N) * N;
-            const GEO::vec3f b  = up - GEO::dot(up, N) * N;
-            const float      tl = GEO::length(t);
-            const float      bl = GEO::length(b);
-            if ((tl <= 0.0f) || (bl <= 0.0f)) {
+            GEO::vec2f texcoord{0.0f, 0.0f};
+            if (!attributes.get_texcoord(mesh, corner, texcoord)) {
+                all_texcoords = false;
+                break;
+            }
+            scratch.facet_positions.push_back(get_pointf(mesh.vertices, mesh.facet_corners.vertex(corner)));
+            scratch.facet_texcoords.push_back(GEO::vec2f{texcoord.x, -texcoord.y});
+        }
+        if (!all_texcoords) {
+            continue;
+        }
+
+        // Side from the signed texture-space area of the whole facet, so a concave corner does not flip it.
+        float twice_area = 0.0f;
+        for (GEO::index_t i = 0; i < corner_count; ++i) {
+            const GEO::vec2f a = scratch.facet_texcoords[i];
+            const GEO::vec2f b = scratch.facet_texcoords[(i + 1) % corner_count];
+            twice_area += (a.x * b.y) - (b.x * a.y);
+        }
+        if (twice_area == 0.0f) {
+            continue;
+        }
+        const uint32_t side = (twice_area < 0.0f) ? 1u : 0u;
+
+        // The facet's fallback gradient: its fan triangle from corner 0 with the largest texture-space area.
+        GEO::vec3f facet_sdir{0.0f, 0.0f, 0.0f};
+        GEO::vec3f facet_tdir{0.0f, 0.0f, 0.0f};
+        bool       has_facet_gradient = false;
+        const auto get_facet_gradient = [&]() -> bool {
+            if (!has_facet_gradient) {
+                float best = 0.0f;
+                for (GEO::index_t i = 1; (i + 1) < corner_count; ++i) {
+                    const GEO::vec2f d1  = scratch.facet_texcoords[i]     - scratch.facet_texcoords[0];
+                    const GEO::vec2f d2  = scratch.facet_texcoords[i + 1] - scratch.facet_texcoords[0];
+                    const float      det = std::abs((d1.x * d2.y) - (d1.y * d2.x));
+                    if (det <= best) {
+                        continue;
+                    }
+                    best = det;
+                    static_cast<void>(get_triangle_uv_gradient(
+                        scratch.facet_positions[0], scratch.facet_positions[i], scratch.facet_positions[i + 1],
+                        scratch.facet_texcoords[0], scratch.facet_texcoords[i], scratch.facet_texcoords[i + 1],
+                        0.0f, facet_sdir, facet_tdir
+                    ));
+                }
+                has_facet_gradient = (best > 0.0f);
+            }
+            return has_facet_gradient;
+        };
+
+        // Each corner adds the gradient of its corner triangle (previous, corner, next); a (near) degenerate one
+        // adds the facet's.
+        const float      min_abs_det  = 1.0e-4f * std::abs(twice_area);
+        const GEO::vec3f facet_normal = get_unit_facet_normal(mesh, facet);
+        for (GEO::index_t i = 0; i < corner_count; ++i) {
+            const GEO::index_t prev = (i + corner_count - 1) % corner_count;
+            const GEO::index_t next = (i + 1) % corner_count;
+            GEO::vec3f sdir{0.0f, 0.0f, 0.0f};
+            GEO::vec3f tdir{0.0f, 0.0f, 0.0f};
+            if (!get_triangle_uv_gradient(
+                scratch.facet_positions[prev], scratch.facet_positions[i], scratch.facet_positions[next],
+                scratch.facet_texcoords[prev], scratch.facet_texcoords[i], scratch.facet_texcoords[next],
+                min_abs_det, sdir, tdir
+            )) {
+                if (!get_facet_gradient()) {
+                    continue;
+                }
+                sdir = facet_sdir;
+                tdir = facet_tdir;
+            }
+            const GEO::index_t corner   = mesh.facets.corner(facet, i);
+            const GEO::index_t vertex   = mesh.facet_corners.vertex(corner);
+            const GEO::vec3f   normal   = attributes.get_normal(mesh, corner, facet_normal);
+            const GEO::vec2f   texcoord{scratch.facet_texcoords[i].x, -scratch.facet_texcoords[i].y};
+            GEO::index_t bin = scratch.vertex_first_bin[vertex];
+            while (bin != GEO::NO_INDEX) {
+                const Tangent_bin& b = scratch.bins[bin];
+                if (
+                    (b.side == side) &&
+                    (b.normal.x == normal.x) && (b.normal.y == normal.y) && (b.normal.z == normal.z) &&
+                    (b.texcoord.x == texcoord.x) && (b.texcoord.y == texcoord.y)
+                ) {
+                    break;
+                }
+                bin = b.next;
+            }
+            if (bin == GEO::NO_INDEX) {
+                bin = static_cast<GEO::index_t>(scratch.bins.size());
+                scratch.bins.push_back(
+                    Tangent_bin{
+                        .normal   = normal,
+                        .texcoord = texcoord,
+                        .sdir     = GEO::vec3f{0.0f, 0.0f, 0.0f},
+                        .tdir     = GEO::vec3f{0.0f, 0.0f, 0.0f},
+                        .next     = scratch.vertex_first_bin[vertex],
+                        .side     = side
+                    }
+                );
+                scratch.vertex_first_bin[vertex] = bin;
+            }
+            // As MikkTSpace: unit gradients square to the normal, weighted by the corner angle.
+            const GEO::vec3f to_prev      = scratch.facet_positions[prev] - scratch.facet_positions[i];
+            const GEO::vec3f to_next      = scratch.facet_positions[next] - scratch.facet_positions[i];
+            const float      prev_length  = GEO::length(to_prev);
+            const float      next_length  = GEO::length(to_next);
+            const float      corner_angle = ((prev_length > 0.0f) && (next_length > 0.0f))
+                ? std::acos(std::clamp(GEO::dot(to_prev, to_next) / (prev_length * next_length), -1.0f, 1.0f))
+                : 0.0f;
+            const GEO::vec3f s_square = sdir - GEO::dot(sdir, normal) * normal;
+            const GEO::vec3f t_square = tdir - GEO::dot(tdir, normal) * normal;
+            const float      s_length = GEO::length(s_square);
+            const float      t_length = GEO::length(t_square);
+            if (s_length > 0.0f) {
+                scratch.bins[bin].sdir += (corner_angle / s_length) * s_square;
+            }
+            if (t_length > 0.0f) {
+                scratch.bins[bin].tdir += (corner_angle / t_length) * t_square;
+            }
+            scratch.corner_bin[corner] = bin;
+        }
+    }
+
+    // T is the summed dP/ds made square to N, w = sign(dot(cross(N, T), dP/dt)), B = cross(N, T) * w.
+    for (const GEO::index_t facet : mesh.facets) {
+        for (const GEO::index_t corner : mesh.facets.corners(facet)) {
+            const GEO::index_t bin_index = scratch.corner_bin[corner];
+            if (bin_index == GEO::NO_INDEX) {
+                continue;
+            }
+            const Tangent_bin& bin = scratch.bins[bin_index];
+            const GEO::vec3f   N   = bin.normal;
+            const GEO::vec3f   t   = bin.sdir - GEO::dot(bin.sdir, N) * N;
+            const float        tl  = GEO::length(t);
+            if (!(tl > 1.0e-12f)) {
                 continue;
             }
             const GEO::vec3f T = t / tl;
-            const float      w = (GEO::dot(GEO::cross(N, T), up) < 0.0f) ? -1.0f : 1.0f;
+            const GEO::vec3f C = GEO::cross(N, T);
+            const float      w = (GEO::dot(C, bin.tdir) < 0.0f) ? -1.0f : 1.0f;
             const GEO::vec4f tangent4{T, w};
+            const GEO::vec3f bitangent = w * C;
             attributes.corner_tangent  .set(corner, tangent4);
-            attributes.corner_bitangent.set(corner, b / bl);
+            attributes.corner_bitangent.set(corner, bitangent);
             attributes.facet_tangent   .set(facet,  tangent4);
-            attributes.facet_bitangent .set(facet,  b / bl);
+            attributes.facet_bitangent .set(facet,  bitangent);
         }
     }
 }
@@ -451,8 +594,8 @@ void make_facets_flat(GEO::Mesh& mesh, Tangent_attributes& attributes)
 auto compute_mesh_tangents(GEO::Mesh& mesh, const Compute_tangents_parameters& parameters) -> bool
 {
     Tangent_attributes attributes{mesh, parameters.texcoord_usage_index};
-    if (parameters.method == Tangent_method::facet) {
-        compute_facet_tangents(mesh, attributes);
+    if (parameters.method == Tangent_method::accumulated) {
+        compute_accumulated_tangents(mesh, attributes);
         return true;
     }
     if (!compute_mikktspace_tangents(mesh, attributes, parameters.orthonormalize)) {

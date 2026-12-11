@@ -9,7 +9,7 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
-- `erhe::geometry`: `Tangent_method` and `Compute_tangents_parameters::method`; `Tangent_method::facet` makes per-facet tangents square to each corner normal in one pass over the corners (`doc/erhe/geometry.md` "Tangents").
+- `erhe::geometry`: `Tangent_method` and `Compute_tangents_parameters::method`; `Tangent_method::accumulated` sums the corner texture gradients per vertex, normal, texture coordinate and handedness without sorting (adapted from MANGO), a faster near-MikkTSpace alternative (`doc/erhe/geometry.md` "Tangents").
 - `erhe::renderer`: `Primitive_renderer::add_uv_sphere()` draws the edges of `erhe::geometry::shapes::make_sphere()`'s polyhedron, an edge with a camera-facing facet in major style (`doc/erhe/renderer.md`).
 - `erhe::geometry`: `shapes::sphere_min_slice_count` (3) and `shapes::sphere_min_stack_count` (2), the fewest slices and stacks `shapes::make_sphere()` accepts.
 - `erhe::geometry`: `scale_mesh_texture_coordinates()` multiplies one texture coordinate set (vertex and corner values) by a `glm::vec2` (`doc/erhe/geometry.md` "Shape texture coordinates").

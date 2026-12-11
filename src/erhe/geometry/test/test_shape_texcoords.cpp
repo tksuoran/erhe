@@ -12,6 +12,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <functional>
 #include <optional>
@@ -237,9 +238,9 @@ TEST(Shape_texcoords, box)
 
 namespace {
 
-// Both tangent methods on the mesh: the facet method's corner tangents point within the given cosine of
+// Both tangent methods on the mesh: the accumulated method's corner tangents point within the given angle of
 // MikkTSpace's, with the same w; facets without texture coordinates get none from either. Returns the corners compared.
-auto compare_tangent_methods(GEO::Mesh& mesh, const float min_cosine) -> int
+auto compare_tangent_methods(GEO::Mesh& mesh, const float max_angle_degrees) -> int
 {
     erhe::geometry::Mesh_attributes attributes{mesh};
     attributes.corner_tangent.clear();
@@ -249,17 +250,19 @@ auto compare_tangent_methods(GEO::Mesh& mesh, const float min_cosine) -> int
         reference.push_back(attributes.corner_tangent.try_get(corner));
     }
     attributes.corner_tangent.clear();
-    EXPECT_TRUE(erhe::geometry::compute_mesh_tangents(mesh, {.texcoord_usage_index = 0, .method = erhe::geometry::Tangent_method::facet}));
+    EXPECT_TRUE(erhe::geometry::compute_mesh_tangents(mesh, {.texcoord_usage_index = 0, .method = erhe::geometry::Tangent_method::accumulated}));
     int compared = 0;
     for (GEO::index_t corner = 0; corner < mesh.facet_corners.nb(); ++corner) {
-        const std::optional<GEO::vec4f> facet = attributes.corner_tangent.try_get(corner);
-        EXPECT_EQ(facet.has_value(), reference[corner].has_value()) << "corner " << corner;
-        if (!facet.has_value() || !reference[corner].has_value()) {
+        const std::optional<GEO::vec4f> accumulated = attributes.corner_tangent.try_get(corner);
+        EXPECT_EQ(accumulated.has_value(), reference[corner].has_value()) << "corner " << corner;
+        if (!accumulated.has_value() || !reference[corner].has_value()) {
             continue;
         }
-        const GEO::vec4f a = facet.value();
-        const GEO::vec4f b = reference[corner].value();
-        EXPECT_GT(GEO::dot(GEO::vec3f{a.x, a.y, a.z}, GEO::vec3f{b.x, b.y, b.z}), min_cosine) << "corner " << corner;
+        const GEO::vec4f a      = accumulated.value();
+        const GEO::vec4f b      = reference[corner].value();
+        const float      cosine = GEO::dot(GEO::normalize(GEO::vec3f{a.x, a.y, a.z}), GEO::normalize(GEO::vec3f{b.x, b.y, b.z}));
+        const float      angle  = glm::degrees(std::acos(std::clamp(cosine, -1.0f, 1.0f)));
+        EXPECT_LE(angle, max_angle_degrees) << "corner " << corner;
         EXPECT_EQ(a.w, b.w) << "corner " << corner;
         ++compared;
     }
@@ -268,20 +271,47 @@ auto compare_tangent_methods(GEO::Mesh& mesh, const float min_cosine) -> int
 
 } // anonymous namespace
 
-TEST(Shape_texcoords, facet_tangents_match_mikktspace_on_flat_faces)
+TEST(Shape_texcoords, accumulated_tangents_match_mikktspace_on_flat_faces)
 {
     GEO::Mesh mesh{3, true};
     erhe::geometry::shapes::make_box(mesh, GEO::vec3f{2.0f, 1.0f, 3.0f}, GEO::vec3i{1, 2, 0}, 1.0f);
-    EXPECT_GT(compare_tangent_methods(mesh, 0.9999f), 0);
+    EXPECT_GT(compare_tangent_methods(mesh, 0.5f), 0);
 }
 
-TEST(Shape_texcoords, facet_tangents_match_mikktspace_on_a_cylinder)
+TEST(Shape_texcoords, accumulated_tangents_match_mikktspace_on_a_cylinder)
 {
-    // Smooth sides: MikkTSpace averages the facets around a vertex, the facet method does not; 16 slices keep them
-    // within half a slice (11.25 degrees).
+    // Smooth sides: both methods average the facets around a vertex.
     GEO::Mesh mesh{3, true};
     erhe::geometry::shapes::make_cylinder(mesh, -1.0f, 1.0f, 1.0f, true, true, 16, 2);
-    EXPECT_GT(compare_tangent_methods(mesh, std::cos(glm::radians(12.0f))), 0);
+    EXPECT_GT(compare_tangent_methods(mesh, 0.5f), 0);
+}
+
+TEST(Shape_texcoords, accumulated_tangents_keep_a_mirrored_shell_apart)
+{
+    // Two quads sharing the column x = 0, mapped u = |x|: the right one unmirrored, the left one mirrored. The
+    // shared corners keep one tangent per side instead of cancelling.
+    GEO::Mesh mesh{3, true};
+    erhe::geometry::Mesh_attributes attributes{mesh};
+    const float xs[3] = {-1.0f, 0.0f, 1.0f};
+    for (const float y : {0.0f, 1.0f}) {
+        for (const float x : xs) {
+            const GEO::index_t vertex = mesh.vertices.create_vertex();
+            erhe::geometry::set_pointf(mesh.vertices, vertex, GEO::vec3f{x, y, 0.0f});
+            attributes.vertex_texcoord_0.set(vertex, GEO::vec2f{std::abs(x), 1.0f - y});
+        }
+    }
+    mesh.facets.create_quad(0, 1, 4, 3);
+    mesh.facets.create_quad(1, 2, 5, 4);
+    EXPECT_EQ(compare_tangent_methods(mesh, 0.5f), 8);
+    for (const GEO::index_t facet : mesh.facets) {
+        const float expected_w = (facet == 0) ? -1.0f : 1.0f;
+        const float expected_x = (facet == 0) ? -1.0f : 1.0f;
+        for (const GEO::index_t corner : mesh.facets.corners(facet)) {
+            const GEO::vec4f tangent = attributes.corner_tangent.get(corner);
+            EXPECT_EQ(tangent.w, expected_w) << "corner " << corner;
+            EXPECT_NEAR(tangent.x, expected_x, 1.0e-5f) << "corner " << corner;
+        }
+    }
 }
 
 TEST(Shape_texcoords, untextured_facets_get_no_tangent)

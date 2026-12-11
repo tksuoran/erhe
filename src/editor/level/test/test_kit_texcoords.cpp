@@ -21,6 +21,7 @@
 #include <filesystem>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <utility>
@@ -457,8 +458,8 @@ TEST(Kit_texcoords, DISABLED_survey)
 }
 
 // Writes logs/kit_brush_build_time.txt: the fastest of a few builds of the whole geometry and the part geometries of the
-// three shapes with the most triangles at their defaults, with final and with preview tangents (unit A3 of
-// doc/plans/level_kit_texcoords.md).
+// three shapes with the most triangles at their defaults, with no, final and preview tangents, and the tangent call
+// alone on the whole geometry (units A3 and A3b of doc/plans/level_kit_texcoords.md).
 TEST(Kit_texcoords, DISABLED_brush_build_time)
 {
     constexpr int c_runs = 20;
@@ -474,7 +475,7 @@ TEST(Kit_texcoords, DISABLED_brush_build_time)
     for (std::size_t i = 0; (i < 3) && (i < by_triangles.size()); ++i) {
         const Kit_shape_definition&        shape  = *by_triangles[i].second;
         const editor::Kit_parameter_values values = defaults(shape);
-        for (const editor::Kit_tangents tangents : {editor::Kit_tangents::final, editor::Kit_tangents::preview}) {
+        for (const editor::Kit_tangents tangents : {editor::Kit_tangents::none, editor::Kit_tangents::final, editor::Kit_tangents::preview}) {
             double best_whole = std::numeric_limits<double>::max();
             double best_parts = std::numeric_limits<double>::max();
             for (int run = 0; run < c_runs; ++run) {
@@ -492,10 +493,84 @@ TEST(Kit_texcoords, DISABLED_brush_build_time)
             const std::string line = fmt::format(
                 "{} | {} triangles | {} slots | {} | whole {:.2f} ms | parts {:.2f} ms | total {:.2f} ms\n",
                 shape.id, by_triangles[i].first, shape.material_slots.size(),
-                (tangents == editor::Kit_tangents::final) ? "final" : "preview", best_whole, best_parts, best_whole + best_parts
+                (tangents == editor::Kit_tangents::final) ? "final" : (tangents == editor::Kit_tangents::preview) ? "preview" : "none",
+                best_whole, best_parts, best_whole + best_parts
             );
             std::fwrite(line.data(), 1, line.size(), file);
         }
+        const std::shared_ptr<erhe::geometry::Geometry> geometry = editor::make_kit_geometry(values, editor::Kit_tangents::none);
+        for (const erhe::geometry::Tangent_method method : {erhe::geometry::Tangent_method::mikktspace, erhe::geometry::Tangent_method::accumulated}) {
+            double best = std::numeric_limits<double>::max();
+            for (int run = 0; run < c_runs; ++run) {
+                const std::chrono::steady_clock::time_point t0 = std::chrono::steady_clock::now();
+                static_cast<void>(erhe::geometry::compute_mesh_tangents(geometry->get_mesh(), {.texcoord_usage_index = 0, .method = method}));
+                const std::chrono::steady_clock::time_point t1 = std::chrono::steady_clock::now();
+                best = std::min(best, std::chrono::duration<double, std::milli>(t1 - t0).count());
+            }
+            const std::string line = fmt::format(
+                "{} | compute_mesh_tangents() on the whole geometry | {} | {:.2f} ms\n",
+                shape.id, (method == erhe::geometry::Tangent_method::mikktspace) ? "mikktspace" : "accumulated", best
+            );
+            std::fwrite(line.data(), 1, line.size(), file);
+        }
+    }
+    std::fclose(file);
+}
+
+// Writes logs/kit_tangent_compare.txt: per shape at its defaults, the angle between the accumulated method's corner
+// tangents and MikkTSpace's on the final whole geometry, and the corners whose w or presence differ (unit A3b).
+TEST(Kit_texcoords, DISABLED_tangent_compare)
+{
+    std::filesystem::create_directories("logs");
+    std::FILE* file = std::fopen("logs/kit_tangent_compare.txt", "wb");
+    ASSERT_NE(file, nullptr);
+    const std::string header = "# id | corners compared | max angle (degrees) | mean angle (degrees) | corners over 5 degrees | w differs | presence differs\n";
+    std::fwrite(header.data(), 1, header.size(), file);
+    std::vector<std::optional<GEO::vec4f>> reference;
+    for (const Kit_shape_definition& shape : get_library().get_shapes()) {
+        const std::shared_ptr<erhe::geometry::Geometry> geometry   = editor::make_kit_geometry(defaults(shape), editor::Kit_tangents::final);
+        GEO::Mesh&                                      mesh       = geometry->get_mesh();
+        erhe::geometry::Mesh_attributes&                attributes = geometry->get_attributes();
+        reference.clear();
+        for (GEO::index_t corner = 0; corner < mesh.facet_corners.nb(); ++corner) {
+            reference.push_back(attributes.corner_tangent.try_get(corner));
+        }
+        attributes.corner_tangent.clear();
+        static_cast<void>(erhe::geometry::compute_mesh_tangents(mesh, {.texcoord_usage_index = 0, .method = erhe::geometry::Tangent_method::accumulated}));
+        std::size_t compared  = 0;
+        std::size_t over_5    = 0;
+        std::size_t w_differs = 0;
+        std::size_t presence  = 0;
+        double      max_angle = 0.0;
+        double      sum_angle = 0.0;
+        for (GEO::index_t corner = 0; corner < mesh.facet_corners.nb(); ++corner) {
+            const std::optional<GEO::vec4f> accumulated = attributes.corner_tangent.try_get(corner);
+            if (accumulated.has_value() != reference[corner].has_value()) {
+                ++presence;
+                continue;
+            }
+            if (!accumulated.has_value()) {
+                continue;
+            }
+            const GEO::vec4f a      = accumulated.value();
+            const GEO::vec4f b      = reference[corner].value();
+            const double     cosine = GEO::dot(GEO::normalize(GEO::vec3f{a.x, a.y, a.z}), GEO::normalize(GEO::vec3f{b.x, b.y, b.z}));
+            const double     angle  = glm::degrees(std::acos(std::clamp(cosine, -1.0, 1.0)));
+            max_angle = std::max(max_angle, angle);
+            sum_angle += angle;
+            if (angle > 5.0) {
+                ++over_5;
+            }
+            if (a.w != b.w) {
+                ++w_differs;
+            }
+            ++compared;
+        }
+        const std::string line = fmt::format(
+            "{} | {} | {:.3f} | {:.4f} | {} | {} | {}\n",
+            shape.id, compared, max_angle, (compared > 0) ? (sum_angle / static_cast<double>(compared)) : 0.0, over_5, w_differs, presence
+        );
+        std::fwrite(line.data(), 1, line.size(), file);
     }
     std::fclose(file);
 }

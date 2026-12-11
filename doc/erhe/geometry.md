@@ -110,15 +110,26 @@ where no facet has coordinates gets no tangent and the call returns `true`.
   `orthonormalize` and `make_facets_flat` apply to this method only. The
   positions, normals and coordinates are gathered into flat arrays once
   before the run.
-- `facet`: each facet's dP/du and dP/dv (of its fan triangle from corner 0
-  with the largest texture-space area), made square to each corner normal;
-  `w` is the sign of `dot(cross(N, T), -dP/dv)`, as MikkTSpace's. No
-  welding and no sorting: one pass over the corners. On a flat facet it
-  equals MikkTSpace's tangent; on a smooth surface it differs by up to half
-  the angle between neighbouring facets. The level kit uses it for the steps
-  of a drag (`doc/editor/level_tools.md` "Kit brushes").
+- `accumulated`: each corner adds the dP/du and dP/dv of its corner
+  triangle (previous corner, corner, next corner; the facet's fan triangle
+  from corner 0 with the largest texture-space area where that triangle is
+  degenerate), made unit, square to the corner normal and weighted by the
+  corner angle as MikkTSpace does, to a bin of its vertex keyed by the exact
+  corner normal, texture coordinate and side (the sign of the facet's
+  texture-space area), so a mirrored shell keeps tangents of its own. The
+  tangent is the bin's dP/du made square to the normal, `w` the sign of
+  `dot(cross(N, T), -dP/dv)` as MikkTSpace's, and the bitangent
+  `cross(N, T) * w`. No sorting or hashing: two passes over the corners with
+  scratch buffers reused between calls. It matches MikkTSpace on
+  flat faces and evenly mapped smooth surfaces; MikkTSpace's grouping of a
+  vertex's corners by connectivity and its handling of degenerate triangles
+  are not reproduced. The level kit uses it for the steps of a drag
+  (`doc/editor/level_tools.md` "Kit brushes"). The method is adapted from
+  `Mesh::computeTangents()` of MANGO (Twilight Finland 3D Oy Ltd, zlib
+  license), `source/mango/import3d/mesh.cpp`, upstream commit 471f50b.
 
-`test_shape_texcoords.cpp` compares the two methods on a box and a cylinder.
+`test_shape_texcoords.cpp` compares the two methods on a box, a cylinder
+and a mirrored shell.
 
 ## Notes
 - All mesh data lives in Geogram's `GEO::Mesh`; erhe wraps it with typed accessors.

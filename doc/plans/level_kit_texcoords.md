@@ -747,6 +747,10 @@ Each unit is one commit. "Files" lists what it changes besides its tests.
   (`Kit_tangents`), the `compute_mesh_tangents()` fixes and speedup;
   M9 confirmed (LOD levels index the same vertices; the wind format extends
   the unskinned one).
+- A3b (`opus`, done) `Tangent_method::accumulated` (adapted from MANGO)
+  replaces the per-facet method for drag steps; drag end stays MikkTSpace.
+  Measurements: `Kit_texcoords.DISABLED_brush_build_time` and
+  `DISABLED_tangent_compare` (`logs/kit_tangent_compare.txt`).
 - A4 Done: `--uv-check`, `--shader-debug <n>`, comma-separated `--only` in
   `scripts/level_shape_render.py` (`doc/editor/level_tools.md` "Shape images").
 - R1 (Fable, done) Mechanism and tangents sound; no preview brush leak.

@@ -253,8 +253,8 @@ a `Brush`. `get_brush(values)` returns the cached brush or makes it:
   steps of a live layout preview (`step_layout_preview()`,
   `preview_layout_values()`) - which set `Kit_tangents::preview` for the step
   (`Kit_tangents_scope`). There `get_brush()` returns the final brush when
-  the cache holds it, else a brush with per-facet tangents
-  (`Tangent_method::facet`) from a cache of its own. The drag's end is the
+  the cache holds it, else a brush with accumulated tangents
+  (`Tangent_method::accumulated`) from a cache of its own. The drag's end is the
   change site that takes the final brush: `set_parameters()` at the release
   of a parameter row, and the gesture's commit after `end_layout_preview()`,
   both outside a step, so the piece the undo entry records holds the
