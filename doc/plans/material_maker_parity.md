@@ -55,3 +55,17 @@ tiled 4 x 2 (`doc/erhe/geometry.md` "Shape texture coordinates").
   script on the file that showed it.
 - The user tests the cracked clay material in the editor against Material
   Maker.
+- The user compares `00791_cobblestones.ptex` against Material Maker: its
+  normal map looked inverted, fixed by the tangent convention
+  (`doc/erhe/geometry.md` "Shape texture coordinates", bitangent at the
+  image's top); compare on a new sphere (Curved Shapes, or Create UV Sphere
+  at UV Scale 4 x 2), since spheres in saved scenes keep their old
+  tangents.
+- Render check not yet run (a headless editor in a scratch work directory
+  was refused by the permission prompt while the user's editor ran): the
+  default scene's floor now has texture coordinates, one tile per meter,
+  and a Create Box box shows an image unmirrored and upright on its sides.
+- Shape follow-ups: the material preview's 4 x 2 tiling and the Create
+  window's faceted UV sphere preview (`Primitive_renderer::add_uv_sphere`)
+  are unchecked on screen; the 8-vertex `make_box()` overloads (USD Cube
+  import, voxel tests) still write no texture coordinate 0.

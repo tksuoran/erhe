@@ -155,9 +155,9 @@ waits for the user's HDR decisions. Item 37 waits for the user's rulings. Item 3
     user's test on the Radeon 890M machine remains, including the frames
     over 200 ms seen after focus returned (`doc/plans/power_save_pacing.md`
     "User test").
-40. Material Maker parity, node by node: cracked clay matches; run the
-    parity script on more .ptex files and fix root mismatches
-    (`doc/plans/material_maker_parity.md` "Next").
+40. Material Maker parity, node by node: cracked clay matches; the user's
+    cobblestones normal-map comparison and a floor / box render check are
+    pending; then more .ptex files (`doc/plans/material_maker_parity.md` "Next").
 
 ## MoltenVK retirement
 
@@ -582,7 +582,8 @@ Plans: `doc/plans/prepared_assets_design.md` (D8 per-step "Open" notes),
 - Texture graph, windowed: the point-list widgets (drag, double-click add
   and remove, lattice size; `doc/editor/texture_graph.md` "Point-list
   parameters") and a lit `normal_map` (the handedness of Material Maker's
-  normal convention, "Material output").
+  normal convention, "Material output"; the tangent convention was fixed
+  2026-12-11, `doc/plans/material_maker_parity.md` "Next").
 - Level tools, windowed Metal: a path stairs control point drag shows no
   stale staircase geometry (the mesh upload order is verified headless
   only).
