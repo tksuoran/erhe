@@ -278,6 +278,13 @@ the ceiling at its range maxima.
     (`Kit_mesh_builder::add_hard_edges_by_angle()`): a hex prism or a rock
     keeps its arrises sharp at the named end. The generator passes the
     shape's crease angle (`get_kit_crease_degrees()`).
+  - A bolt's helical shank maps u around the axis from the back and v by
+    the profile's arc length from the top, taken along the thread's rise, so
+    the map continues across the turns; its tip cap and start and end faces
+    are planar, its tip ring, roots and crests hard. A wire whose section is
+    wide against its coil (worm, spring, lock washer) takes `station_s` from
+    its widest corner (`get_kit_wire_station_s()`); a cam or lobe plate takes
+    its shares 0.6 of the rim's arc length, 0.4 even (`get_kit_rim_point_s()`).
   - A seam of a fraction of a tile belongs to a ring shorter than two
     tiles around (Q2): the column's lathes and the torii's posts and
     sleeves.

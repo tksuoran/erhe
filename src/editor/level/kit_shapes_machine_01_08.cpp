@@ -317,6 +317,8 @@ void add_split_quad(Kit_mesh_builder& builder, const uint32_t a, const uint32_t 
 }
 
 // The shank from its tip as a right-hand helical thread whose last turn runs out (doc/editor/level_kit_shapes.md "Bolt").
+// Its coordinates: u around the axis from the back (the shank is under two tiles around, Q2), v the profile's arc length
+// from the top, the profile taken along the thread's rise, so the map continues across the turns.
 void add_helical_shank(Kit_mesh_builder& builder, const float r, const float minor, const float thread, const int turns, const float length)
 {
     const int         points = get_bolt_helix_points(turns);
@@ -330,24 +332,57 @@ void add_helical_shank(Kit_mesh_builder& builder, const float r, const float min
     const auto rise = [points, turn](const std::size_t s) -> float {
         return (turn * static_cast<float>(s)) / static_cast<float>(points);
     };
+    const auto get_run_out = [n, steps, points](const std::size_t s) -> float {
+        return std::clamp((static_cast<float>(s) - static_cast<float>(steps - n)) / static_cast<float>(points), 0.0f, 1.0f);
+    };
+    // The ridge's radius at step s, and the profile's length from a root up to the ridge (and from the ridge up to the next root).
+    const auto get_ridge_radius = [r, minor, &get_run_out](const std::size_t s) -> float {
+        return r + ((minor - r) * get_run_out(s));
+    };
+    const auto get_flank = [turn, minor, &get_ridge_radius](const std::size_t s) -> float {
+        return glm::length(glm::vec2{0.5f * turn, get_ridge_radius(s) - minor});
+    };
+
+    // Arc length from the tip: a root at step s is a whole flank pair above the root a turn below it.
+    std::vector<float> root_arc(steps + n + 1);
+    const float        first_root = glm::length(glm::vec2{minor - (0.7f * r), 0.15f * turn});
+    for (std::size_t s = 0; s <= (steps + n); ++s) {
+        root_arc[s] = (s < n)
+            ? (first_root + ((2.0f * get_flank(0) * static_cast<float>(s)) / static_cast<float>(n)))
+            : (root_arc[s - n] + (2.0f * get_flank(s - n)));
+    }
+    const float neck_arc = root_arc[steps + n] + glm::length(glm::vec2{0.35f * turn, r - minor});
+    const float top_arc  = neck_arc + (length - (thread + (0.5f * turn)));
+    const float circle   = kit_two_pi * r;
+    std::vector<glm::vec2> outline(n);
+    for (std::size_t i = 0; i < n; ++i) {
+        outline[i] = get_kit_circle_point(static_cast<int>(i), points);
+    }
+    const std::size_t seam = get_kit_texture_seam_point(Kit_frame{}, outline);
+    const auto get_param = [&](const std::size_t s, const float arc) -> glm::vec2 {
+        const std::size_t i = ((s % n) + n - seam) % n;
+        return glm::vec2{(circle * static_cast<float>(i)) / static_cast<float>(n), top_arc - arc};
+    };
+
     std::vector<uint32_t> root;  // steps + n + 1 points
     std::vector<uint32_t> ridge; // steps + 1 points
     std::vector<uint32_t> tip;
     std::vector<uint32_t> neck;  // where the plain shank starts
     std::vector<uint32_t> top;
     for (std::size_t s = 0; s <= (steps + n); ++s) {
-        root.push_back(builder.add_vertex(point(s, minor, rise(s) + (0.15f * turn))));
+        root.push_back(builder.add_vertex(point(s, minor, rise(s) + (0.15f * turn)), get_param(s, root_arc[s])));
     }
     for (std::size_t s = 0; s <= steps; ++s) {
-        const float run_out = std::clamp((static_cast<float>(s) - static_cast<float>(steps - n)) / static_cast<float>(points), 0.0f, 1.0f);
-        ridge.push_back(builder.add_vertex(point(s, r + ((minor - r) * run_out), rise(s) + (0.65f * turn))));
+        ridge.push_back(builder.add_vertex(point(s, get_ridge_radius(s), rise(s) + (0.65f * turn)), get_param(s, root_arc[s] + get_flank(s))));
     }
     for (std::size_t i = 0; i < n; ++i) {
-        tip .push_back(builder.add_vertex(point(i, 0.7f * r, 0.0f)));
-        neck.push_back(builder.add_vertex(point(i, r, thread + (0.5f * turn))));
-        top .push_back(builder.add_vertex(point(i, r, length)));
+        tip .push_back(builder.add_vertex(point(i, 0.7f * r, 0.0f), get_param(i, 0.0f)));
+        neck.push_back(builder.add_vertex(point(i, r, thread + (0.5f * turn)), get_param(i, neck_arc)));
+        top .push_back(builder.add_vertex(point(i, r, length), get_param(i, top_arc)));
     }
     builder.set_slot(bolt_steel_slot);
+    // Facets of the surface unwrap around the shank; the flat faces map by T4 and are added apart.
+    const Kit_texture_scope texture_scope{builder, circle, Kit_texture_kind::metric};
     for (std::size_t s = 0; s < steps; ++s) {
         add_split_quad(builder, root[s], root[s + 1], ridge[s + 1], ridge[s]);
         add_split_quad(builder, ridge[s], ridge[s + 1], root[s + n + 1], root[s + n]);
@@ -359,12 +394,17 @@ void add_helical_shank(Kit_mesh_builder& builder, const float r, const float min
         builder.add_quad(neck[i], neck[j], top[j], top[i]);
     }
     // The thread's start and end faces, in the plane of +X.
+    const uint32_t flat_first = builder.get_facet_count();
     builder.add_quad(tip[0], root[0], ridge[0], root[n]);
     builder.add_triangle(neck[0], root[steps + n], ridge[steps]);
     builder.add_triangle(neck[0], ridge[steps], root[steps]);
-    const std::vector<uint32_t> tip_cap(tip.rbegin(), tip.rend());
-    builder.add_polygon(tip_cap);
-    builder.add_polygon(top);
+    {
+        const Kit_texture_scope flat_scope{builder, 0.0f, Kit_texture_kind::metric};
+        const std::vector<uint32_t> tip_cap(tip.rbegin(), tip.rend());
+        builder.add_polygon(tip_cap);
+        builder.add_polygon(top);
+    }
+    builder.map_planar(flat_first, Kit_texture_frame{});
 
     // The thread's root and crest are sharp, and so are the outlines of its start and end faces and the tip.
     for (std::size_t s = 0; (s + 1) < root.size(); ++s) {
@@ -410,16 +450,18 @@ void generate_bolt(const Kit_parameter_values& values, GEO::Mesh& mesh)
         rings.push_back(Kit_lathe_ring{minor, thread + (0.15f * turn)});
         rings.push_back(Kit_lathe_ring{r, thread + (0.5f * turn)});
         rings.push_back(Kit_lathe_ring{r, length});
-        // The roots, the crests and the neck where the plain shank starts are sharp.
+        // The tip's flat end, the roots, the crests and the neck where the plain shank starts are sharp.
         std::vector<uint32_t> hard_rings;
-        for (uint32_t ring = 1; ring <= static_cast<uint32_t>((2 * turns) + 2); ++ring) {
+        for (uint32_t ring = 0; ring <= static_cast<uint32_t>((2 * turns) + 2); ++ring) {
             hard_rings.push_back(ring);
         }
         add_lathe(builder, Kit_frame{}, Kit_lathe{.rings = rings, .segments = bolt_round, .hard_rings = hard_rings, .crease_degrees = get_kit_crease_degrees(values)});
     }
     if (head == Bolt_head::hex) {
         const std::array<Kit_lathe_ring, 3> rings{{{0.9f * d, length}, {0.9f * d, length + (0.55f * d)}, {0.76f * d, length + (0.65f * d)}}};
-        add_lathe(builder, Kit_frame{}, Kit_lathe{.rings = rings, .segments = 6});
+        // The flat top meets the chamfer within the crease angle: a hard ring.
+        const std::array<uint32_t, 1> hard_rings{2};
+        add_lathe(builder, Kit_frame{}, Kit_lathe{.rings = rings, .segments = 6, .hard_rings = hard_rings, .crease_degrees = get_kit_crease_degrees(values)});
     } else if (head == Bolt_head::socket) {
         // A round head with a socket in its top.
         const std::array<Kit_lathe_ring, 5> rings{{{0.75f * d, length}, {0.75f * d, length + (0.94f * d)}, {0.7f * d, length + d}, {0.42f * d, length + d}, {0.42f * d, length + (0.45f * d)}}};
@@ -431,7 +473,9 @@ void generate_bolt(const Kit_parameter_values& values, GEO::Mesh& mesh)
         // A cone that widens up to a flat top; it stays over the tip of a short bolt.
         const float depth = std::min(0.45f * d, 0.4f * length);
         const std::array<Kit_lathe_ring, 3> rings{{{0.52f * d, length - depth}, {0.92f * d, length}, {0.92f * d, length + (0.04f * d)}}};
-        add_lathe(builder, Kit_frame{}, Kit_lathe{.rings = rings, .segments = 12});
+        // The cone's flat small end meets it within the crease angle: a hard ring.
+        const std::array<uint32_t, 1> hard_rings{0};
+        add_lathe(builder, Kit_frame{}, Kit_lathe{.rings = rings, .segments = 12, .hard_rings = hard_rings, .crease_degrees = get_kit_crease_degrees(values)});
     }
     builder.write(mesh);
 }
@@ -584,6 +628,7 @@ void generate_spring(const Kit_parameter_values& values, GEO::Mesh& mesh)
     Kit_mesh_builder builder;
     builder.set_slot(spring_steel_slot);
     std::vector<Kit_wire_point> points;
+    std::vector<float>          station_s;
     if (spring.form == Spring_form::extension) {
         // Along X; no point of a coil lies straight under the axis, so the spring rests on two lines.
         const float pitch = spring_closed * spring.wire;
@@ -617,7 +662,8 @@ void generate_spring(const Kit_parameter_values& values, GEO::Mesh& mesh)
         }
         wire[spring_hook].up                        = x_axis + normal;
         wire[wire.size() - 1 - spring_hook].up      = x_axis + normal;
-        add_kit_wire(builder, wire, half);
+        get_kit_wire_station_s(wire, half, half, station_s);
+        add_kit_wire(builder, wire, half, half, station_s);
     } else {
         // About Y from +X toward -Z: a flat coil on the ground, then the coils up to the top.
         const bool  compression = (spring.form == Spring_form::compression);
@@ -646,7 +692,8 @@ void generate_spring(const Kit_parameter_values& values, GEO::Mesh& mesh)
             points.insert(points.begin(), Kit_wire_point{.center = glm::vec3{r, half, leg}, .up = y_axis, .side = x_axis});
             points.push_back(Kit_wire_point{.center = glm::vec3{r, top, -leg}, .up = y_axis, .side = x_axis});
         }
-        add_kit_wire(builder, points, half);
+        get_kit_wire_station_s(points, half, half, station_s);
+        add_kit_wire(builder, points, half, half, station_s);
     }
     builder.write(mesh);
 }
@@ -751,7 +798,12 @@ void generate_piston(const Kit_parameter_values& values, GEO::Mesh& mesh)
         }
         add_ring(r, 0.96f * height, piston_metal_slot);
         add_ring(0.94f * r, height, piston_metal_slot);
-        add_lathe(builder, Kit_frame{}, Kit_lathe{.rings = profile, .segments = piston_round, .phase = Kit_lathe_phase::side, .band_slots = slots});
+        // The crown's flat top meets its chamfer within the crease angle on a squat piston: a hard ring.
+        const std::array<uint32_t, 1> hard_rings{static_cast<uint32_t>(profile.size() - 1)};
+        add_lathe(builder, Kit_frame{}, Kit_lathe{
+            .rings = profile, .segments = piston_round, .phase = Kit_lathe_phase::side, .band_slots = slots, .hard_rings = hard_rings,
+            .crease_degrees = get_kit_crease_degrees(values)
+        });
     }
     {
         // The wrist pin: its ends show on the skirt's flats at +Z and -Z; it fits a rod's bore of a sixth of the diameter.
@@ -835,6 +887,8 @@ void generate_cam(const Kit_parameter_values& values, GEO::Mesh& mesh)
         points[(2 * cam_points) + k]  = glm::vec3{cam.bore * point.x, cam.thickness, cam.bore * point.y};
         points[(3 * cam_points) + k]  = glm::vec3{cam.bore * point.x, 0.0f, cam.bore * point.y};
     }
+    std::vector<float> point_s;
+    get_kit_rim_point_s(std::span<const glm::vec3>{points}.first(cam_points), 0.6f, point_s);
     builder.set_slot(cam_metal_slot);
     add_loft(builder, Kit_loft{
         .points      = points,
@@ -842,6 +896,7 @@ void generate_cam(const Kit_parameter_values& values, GEO::Mesh& mesh)
         .first_end   = Kit_loft_end::loop,
         .last_end    = Kit_loft_end::loop,
         .map         = Kit_loft_map::around,
+        .point_s     = point_s,
         .seam_point  = get_kit_texture_seam_point(Kit_frame{}, outline)
     });
     {

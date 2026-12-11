@@ -10,7 +10,7 @@ construction" and `doc/editor/level_tools.md` "Kit brushes", and follows the
 conventions of `doc/erhe/geometry.md` "Shape texture coordinates".
 
 Done: A1 - A4 (with A3b), P0 - P15, R0 and R0F, R1 and R1F, B4, B5, C1,
-C2, C3, C4, R2, R2F, R2G; Q1 - Q9 ruled (U5, U6, U9), U7, U8 and U10 ruled. Next: C5 - C9 (R3 after C7), D1, D2, R4,
+C2, C3, C4, C5, R2, R2F, R2G; Q1 - Q9 ruled (U5, U6, U9), U7, U8 and U10 ruled. Next: C6 - C9 (R3 after C7), D1, D2, R4,
 D3. Each unit's line under "Units" states its
 present state.
 
@@ -1115,8 +1115,25 @@ point or length), and adds the files' shapes to the enforcement list.
   ring, K4 factor 4; the silhouette moves by a few centimetres, 6 to 12
   triangles fewer); the cracked floor tilts a fragment less where it is slender
   and thick (the walls keep within half their mean height, K4).
-- C5 (`sonnet`) `kit_shapes_machine_01_08.cpp`,
-  `kit_shapes_machine_09_18.cpp`: the bolt thread.
+- C5 (`sonnet`, done) `kit_shapes_machine_01_08.cpp`,
+  `kit_shapes_machine_09_18.cpp`: the bolt's helical shank maps u around the
+  axis from the back and v by the profile's arc length from the top, the
+  profile taken along the thread's rise so the map continues across the turns
+  (the tip cap and the start and end faces are planar, the tip ring, root and
+  crest lines hard); a flat head top, the countersunk cone's small end, the
+  piston's crown and the bevel gear's top are hard rings; the cam's and the
+  camshaft lobe's loft takes its shares 0.6 of the rim's arc length and 0.4 even
+  (`get_kit_rim_point_s()`); the worm, spring and lock washer wires take
+  `station_s` from their widest corner (`get_kit_wire_station_s()`) and the
+  worm's end rings are hard. All 18 shapes are enforced and
+  `Kit_texcoords.c5_forms` checks the other forms; no vertex, facet or
+  triangle count changed. Fractional seams: the bolt's shank (under two tiles
+  around at every diameter, Q2); the others come from the blocks. Limits found:
+  a bolt thread turn under about 0.04 radii (diameter 0.5 with 40 turns, or with
+  length 0.1) fails K5 at the tip; a worm under about 5.2 modules across, an
+  extension spring whose wire is over a quarter of its coil diameter (the hook
+  mitre), a lock washer thicker than half its bolt diameter, a snail cam
+  lifting over two radii and a camshaft lifting over four radii fail K4.
 - C6 (`sonnet`) `kit_shapes_build_13_16.cpp`, `kit_shapes_build_17_20.cpp`
   without their plant and rock shapes: the window wall, the pediment, the
   flight body.

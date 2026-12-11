@@ -209,9 +209,18 @@ public:
 };
 
 // A wire along its points: a sweep of four corners in triangles, between two end faces; its corners stand `half_up`
-// off along `up` and `half_side` off along `side`.
-void add_kit_wire(Kit_mesh_builder& builder, std::span<const Kit_wire_point> points, float half_up, float half_side);
+// off along `up` and `half_side` off along `side`; station_s, when given, is each point's metres along (add_sweep()).
+// Returns the first vertex (add_sweep()).
+auto add_kit_wire(Kit_mesh_builder& builder, std::span<const Kit_wire_point> points, float half_up, float half_side, std::span<const float> station_s = {}) -> uint32_t;
 void add_kit_wire(Kit_mesh_builder& builder, std::span<const Kit_wire_point> points, float half);
+// The station_s of a wire that keeps its widest corner at the tile (T6): each station's metres along the longest path of
+// its four corners, so a wire as thick as its coil's radius stays within the K4 factor.
+void get_kit_wire_station_s(std::span<const Kit_wire_point> points, float half_up, float half_side, std::vector<float>& out_station_s);
+
+// The point_s of a loft whose rim ring is a profile of unequal edges and whose other rings are even circles (a cam, a
+// bored plate): each point's share around, `rim_share` of the rim's arc length and the rest even, so neither the rim's
+// long edges nor the circle's cells leave the K4 factor.
+void get_kit_rim_point_s(std::span<const glm::vec3> rim, float rim_share, std::vector<float>& out_point_s);
 
 // L5 fronts. A prism from the level outline at its top down to its copy moved by `depth` (downward); the outline may
 // run either way around.

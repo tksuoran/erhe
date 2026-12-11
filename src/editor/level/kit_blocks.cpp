@@ -803,7 +803,7 @@ auto make_kit_leaf_frame(const std::span<const glm::vec3> points, const glm::vec
     return Kit_leaf_frame{.attachment = origin + (nearest * direction), .tip = origin + (farthest * direction), .across = widest * side};
 }
 
-void add_kit_wire(Kit_mesh_builder& builder, const std::span<const Kit_wire_point> points, const float half_up, const float half_side)
+auto add_kit_wire(Kit_mesh_builder& builder, const std::span<const Kit_wire_point> points, const float half_up, const float half_side, const std::span<const float> station_s) -> uint32_t
 {
     std::vector<Kit_sweep_station> stations;
     stations.reserve(points.size());
@@ -811,12 +811,44 @@ void add_kit_wire(Kit_mesh_builder& builder, const std::span<const Kit_wire_poin
         stations.push_back(Kit_sweep_station{.center = point.center, .side = -half_side * point.side, .up = half_up * point.up});
     }
     const std::array<glm::vec2, 4> section{{{0.0f, -1.0f}, {1.0f, 0.0f}, {0.0f, 1.0f}, {-1.0f, 0.0f}}};
-    add_sweep(builder, Kit_sweep{.stations = stations, .section = section, .cell = Kit_loft_cell::diagonal_a});
+    return add_sweep(builder, Kit_sweep{.stations = stations, .section = section, .cell = Kit_loft_cell::diagonal_a, .station_s = station_s});
 }
 
 void add_kit_wire(Kit_mesh_builder& builder, const std::span<const Kit_wire_point> points, const float half)
 {
     add_kit_wire(builder, points, half, half);
+}
+
+void get_kit_wire_station_s(const std::span<const Kit_wire_point> points, const float half_up, const float half_side, std::vector<float>& out_station_s)
+{
+    const std::array<glm::vec2, 4> section{{{0.0f, -1.0f}, {1.0f, 0.0f}, {0.0f, 1.0f}, {-1.0f, 0.0f}}};
+    const auto get_corner = [&](const Kit_wire_point& point, const glm::vec2& factor) -> glm::vec3 {
+        return point.center + ((-half_side * factor.x) * point.side) + ((half_up * factor.y) * point.up);
+    };
+    out_station_s.clear();
+    for (std::size_t k = 0; k < points.size(); ++k) {
+        float step = 0.0f;
+        for (const glm::vec2& factor : section) {
+            if (k > 0) {
+                step = std::max(step, glm::length(get_corner(points[k], factor) - get_corner(points[k - 1], factor)));
+            }
+        }
+        out_station_s.push_back((k == 0) ? 0.0f : (out_station_s.back() + step));
+    }
+}
+
+void get_kit_rim_point_s(const std::span<const glm::vec3> rim, const float rim_share, std::vector<float>& out_point_s)
+{
+    const std::size_t count = rim.size();
+    out_point_s.assign(count, 0.0f);
+    float length = 0.0f;
+    for (std::size_t k = 0; k < count; ++k) {
+        out_point_s[k] = length;
+        length += glm::length(rim[(k + 1) % count] - rim[k]);
+    }
+    for (std::size_t k = 0; k < count; ++k) {
+        out_point_s[k] = (rim_share * (out_point_s[k] / std::max(length, 1.0e-6f))) + ((1.0f - rim_share) * (static_cast<float>(k) / static_cast<float>(count)));
+    }
 }
 
 void add_kit_flat_prism(Kit_mesh_builder& builder, std::vector<glm::vec3> outline, const glm::vec3& depth)

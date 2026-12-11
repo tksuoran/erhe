@@ -1091,6 +1091,205 @@ TEST(Kit_texcoords, c4_forms)
     }
 }
 
+// The forms the defaults leave out of the machine parts: every enum option, the count extremes and the lengths that
+// move a count.
+TEST(Kit_texcoords, c5_forms)
+{
+    class Form
+    {
+    public:
+        const char* shape_id;
+        const char* first_name;
+        const char* first_value;
+        const char* second_name;
+        const char* second_value;
+    };
+    const std::vector<Form> forms{
+        {"machine.gear", "body", "solid", "teeth", "8"},
+        {"machine.gear", "body", "web", "teeth", "40"},
+        {"machine.gear", "body", "spokes", "spokes", "3"},
+        {"machine.gear", "body", "spokes", "spokes", "8"},
+        {"machine.gear", "body", "spokes", "teeth", "40"},
+        {"machine.gear", "body", "web", "module", "0.2"},
+        {"machine.gear", "body", "solid", "module", "0.005"},
+        {"machine.gear", "body", "spokes", "face_width", "1.0"},
+        {"machine.gear", "body", "web", "bore", "1.0"},
+        {"machine.gear", "body", "solid", "face_width", "0.01"},
+        {"machine.rack", "teeth", "4", "height", "1.0"},
+        {"machine.rack", "teeth", "40", "module", "0.2"},
+        {"machine.rack", "teeth", "4", "module", "0.005"},
+        {"machine.rack", "face_width", "1.0", "height", "0.01"},
+        {"machine.bolt", "thread_style", "helix", "head", "hex"},
+        {"machine.bolt", "thread_style", "helix", "head", "socket"},
+        {"machine.bolt", "thread_style", "helix", "head", "round"},
+        {"machine.bolt", "thread_style", "helix", "head", "countersunk"},
+        {"machine.bolt", "thread_style", "helix", "head", "none"},
+        {"machine.bolt", "thread_style", "rings", "head", "hex"},
+        {"machine.bolt", "thread_style", "rings", "head", "socket"},
+        {"machine.bolt", "thread_style", "rings", "head", "round"},
+        {"machine.bolt", "thread_style", "rings", "head", "countersunk"},
+        {"machine.bolt", "thread_style", "rings", "head", "none"},
+        {"machine.bolt", "turns", "4", "thread", "1.0"},
+        {"machine.bolt", "turns", "40", "thread", "0.2"},
+        {"machine.bolt", "turns", "40", "length", "4.0"},
+        {"machine.bolt", "turns", "4", "length", "0.05"},
+        {"machine.bolt", "diameter", "0.5", "length", "0.2"},
+        {"machine.bolt", "diameter", "0.5", "length", "4.0"},
+        {"machine.bolt", "diameter", "0.01", "length", "4.0"},
+        {"machine.bolt", "diameter", "0.01", "length", "0.05"},
+        {"machine.bolt", "diameter", "0.3", "turns", "40"},
+        {"machine.bolt", "diameter", "0.5", "turns", "4"},
+        {"machine.bolt", "thread", "0.2", "length", "0.05"},
+        {"machine.bolt", "thread", "1.0", "turns", "40"},
+        {"machine.bolt", "thread_style", "rings", "turns", "40"},
+        {"machine.bolt", "thread_style", "rings", "diameter", "0.5"},
+        {"machine.bolt", "thread_style", "rings", "length", "4.0"},
+        {"machine.nut", "form", "square", "diameter", "0.5"},
+        {"machine.nut", "form", "wing", "diameter", "0.01"},
+        {"machine.nut", "form", "cap", "diameter", "0.5"},
+        {"machine.nut", "form", "hex", "height", "0.5"},
+        {"machine.nut", "form", "cap", "height", "0.005"},
+        {"machine.nut", "form", "wing", "height", "0.5"},
+        {"machine.nut", "form", "square", "height", "0.005"},
+        {"machine.spring", "form", "compression", "coils", "3"},
+        {"machine.spring", "form", "compression", "coils", "16"},
+        {"machine.spring", "form", "extension", "coils", "3"},
+        {"machine.spring", "form", "extension", "coils", "16"},
+        {"machine.spring", "form", "torsion", "coils", "3"},
+        {"machine.spring", "form", "torsion", "coils", "16"},
+        {"machine.spring", "form", "compression", "diameter", "2.0"},
+        {"machine.spring", "form", "extension", "wire", "0.04"},
+        {"machine.spring", "form", "torsion", "diameter", "0.04"},
+        {"machine.spring", "form", "compression", "length", "4.0"},
+        {"machine.spring", "form", "extension", "length", "4.0"},
+        {"machine.spring", "form", "compression", "wire", "0.004"},
+        {"machine.bearing", "form", "ball", "elements", "6"},
+        {"machine.bearing", "form", "roller", "elements", "20"},
+        {"machine.bearing", "form", "needle", "elements", "20"},
+        {"machine.bearing", "form", "needle", "elements", "6"},
+        {"machine.bearing", "form", "ball", "diameter", "4.0"},
+        {"machine.bearing", "form", "roller", "bore", "2.0"},
+        {"machine.bearing", "form", "needle", "width", "1.0"},
+        {"machine.bearing", "form", "roller", "width", "0.01"},
+        {"machine.bearing", "form", "ball", "diameter", "0.05"},
+        {"machine.piston", "rings", "1", "height", "2.0"},
+        {"machine.piston", "rings", "4", "height", "0.05"},
+        {"machine.piston", "rings", "4", "diameter", "2.0"},
+        {"machine.piston", "rings", "1", "diameter", "0.05"},
+        {"machine.cam", "profile", "eccentric", "lift", "0.3"},
+        {"machine.cam", "profile", "pear", "lift", "0.01"},
+        {"machine.cam", "profile", "heart", "lift", "1.0"},
+        {"machine.cam", "profile", "snail", "lift", "0.2"},
+        {"machine.cam", "profile", "eccentric", "radius", "2.0"},
+        {"machine.cam", "profile", "heart", "radius", "0.03"},
+        {"machine.cam", "profile", "snail", "radius", "0.06"},
+        {"machine.cam", "profile", "pear", "thickness", "1.0"},
+        {"machine.cam", "profile", "pear", "bore", "1.0"},
+        {"machine.cam", "profile", "snail", "bore", "0.01"},
+        {"machine.connecting_rod", "length", "4.0", "thickness", "1.0"},
+        {"machine.connecting_rod", "length", "0.1", "thickness", "0.01"},
+        {"machine.connecting_rod", "small_bore", "1.0", "big_bore", "0.02"},
+        {"machine.connecting_rod", "small_bore", "0.01", "big_bore", "1.0"},
+        {"machine.crankshaft", "phase", "flat", "throws", "6"},
+        {"machine.crankshaft", "phase", "cross", "throws", "6"},
+        {"machine.crankshaft", "phase", "cross", "throws", "1"},
+        {"machine.crankshaft", "phase", "flat", "stroke", "2.0"},
+        {"machine.crankshaft", "phase", "cross", "stroke", "0.05"},
+        {"machine.crankshaft", "phase", "flat", "journal", "1.0"},
+        {"machine.crankshaft", "phase", "cross", "web", "0.5"},
+        {"machine.follower", "form", "knife", "stem", "4.0"},
+        {"machine.follower", "form", "roller", "stem", "0.05"},
+        {"machine.follower", "form", "flat", "diameter", "0.5"},
+        {"machine.follower", "form", "knife", "diameter", "0.5"},
+        {"machine.follower", "form", "roller", "diameter", "0.01"},
+        {"machine.follower", "form", "flat", "stem", "4.0"},
+        {"machine.camshaft", "lobes", "1", "length", "8.0"},
+        {"machine.camshaft", "lobes", "8", "length", "0.2"},
+        {"machine.camshaft", "lobes", "8", "step", "180.0"},
+        {"machine.camshaft", "lobes", "3", "step", "0.0"},
+        {"machine.camshaft", "lift", "0.06", "radius", "0.02"},
+        {"machine.camshaft", "lift", "0.005", "radius", "1.0"},
+        {"machine.bevel_gear", "teeth", "8", "module", "0.2"},
+        {"machine.bevel_gear", "teeth", "32", "module", "0.005"},
+        {"machine.bevel_gear", "teeth", "8", "face_width", "1.0"},
+        {"machine.bevel_gear", "teeth", "32", "face_width", "0.01"},
+        {"machine.bevel_gear", "teeth", "16", "bore", "1.0"},
+        {"machine.bevel_gear", "teeth", "16", "bore", "0.01"},
+        {"machine.worm", "form", "worm", "starts", "1"},
+        {"machine.worm", "form", "worm", "starts", "3"},
+        {"machine.worm", "form", "worm", "turns", "2"},
+        {"machine.worm", "form", "worm", "turns", "6"},
+        {"machine.worm", "starts", "3", "turns", "6"},
+        {"machine.worm", "starts", "2", "turns", "3"},
+        {"machine.worm", "module", "0.2", "diameter", "0.8"},
+        {"machine.worm", "module", "0.005", "diameter", "1.0"},
+        {"machine.worm", "module", "0.2", "diameter", "1.0"},
+        {"machine.worm", "module", "0.005", "diameter", "0.02"},
+        {"machine.worm", "form", "wheel", "teeth", "16"},
+        {"machine.worm", "form", "wheel", "teeth", "40"},
+        {"machine.worm", "form", "wheel", "module", "0.2"},
+        {"machine.worm", "form", "wheel", "module", "0.005"},
+        {"machine.worm", "form", "wheel", "diameter", "1.0"},
+        {"machine.pulley", "form", "pulley", "grooves", "1"},
+        {"machine.pulley", "form", "pulley", "grooves", "4"},
+        {"machine.pulley", "form", "sprocket", "teeth", "8"},
+        {"machine.pulley", "form", "sprocket", "teeth", "32"},
+        {"machine.pulley", "form", "pulley", "diameter", "4.0"},
+        {"machine.pulley", "form", "pulley", "width", "1.0"},
+        {"machine.pulley", "form", "sprocket", "diameter", "0.08"},
+        {"machine.pulley", "form", "sprocket", "width", "1.0"},
+        {"machine.pulley", "form", "pulley", "width", "0.02"},
+        {"machine.pulley", "form", "sprocket", "width", "0.02"},
+        {"machine.pulley", "form", "pulley", "bore", "1.0"},
+        {"machine.pulley", "form", "sprocket", "bore", "1.0"},
+        {"machine.pulley", "form", "pulley", "diameter", "0.08"},
+        {"machine.washer", "form", "flat", "diameter", "0.5"},
+        {"machine.washer", "form", "lock", "diameter", "0.5"},
+        {"machine.washer", "form", "toothed", "diameter", "0.5"},
+        {"machine.washer", "form", "toothed", "teeth", "6"},
+        {"machine.washer", "form", "toothed", "teeth", "16"},
+        {"machine.washer", "form", "flat", "thickness", "0.1"},
+        {"machine.washer", "form", "lock", "thickness", "0.03"},
+        {"machine.washer", "form", "lock", "thickness", "0.002"},
+        {"machine.washer", "form", "toothed", "thickness", "0.1"},
+        {"machine.washer", "form", "toothed", "diameter", "0.01"},
+        {"machine.washer", "form", "flat", "diameter", "0.01"},
+        {"machine.cylinder", "fins", "0", "height", "4.0"},
+        {"machine.cylinder", "fins", "10", "height", "0.1"},
+        {"machine.cylinder", "fins", "10", "bore", "2.0"},
+        {"machine.cylinder", "fins", "0", "bore", "0.05"},
+        {"machine.cylinder", "fins", "6", "wall", "0.5"},
+        {"machine.cylinder", "fins", "6", "wall", "0.01"},
+        {"machine.pillow_block", "bolts", "two", "width", "4.0"},
+        {"machine.pillow_block", "bolts", "four", "width", "0.1"},
+        {"machine.pillow_block", "bolts", "four", "bore", "2.0"},
+        {"machine.pillow_block", "bolts", "two", "bore", "0.02"},
+        {"machine.pillow_block", "bolts", "two", "height", "2.0"},
+        {"machine.pillow_block", "bolts", "four", "height", "0.05"},
+        {"machine.pillow_block", "bolts", "four", "depth", "1.0"},
+        {"machine.pillow_block", "bolts", "two", "depth", "0.03"}
+    };
+    const auto apply = [](editor::Kit_parameter_values& values, const char* name, const char* text) -> bool {
+        if (values.set_enum(name, text)) {
+            return true;
+        }
+        const std::string_view view{text};
+        if (view.find('.') == std::string_view::npos) {
+            return values.set_int(name, std::stoi(std::string{view}));
+        }
+        return values.set_float(name, std::stof(std::string{view}));
+    };
+    for (const Form& form : forms) {
+        editor::Kit_parameter_values values = defaults(get_shape(form.shape_id));
+        ASSERT_TRUE(apply(values, form.first_name,  form.first_value))  << form.shape_id << " " << form.first_name;
+        ASSERT_TRUE(apply(values, form.second_name, form.second_value)) << form.shape_id << " " << form.second_name;
+        const Kit_texcoord_report report = editor::check_kit_shape_texcoords(values);
+        EXPECT_TRUE(report.is_valid()) << form.shape_id << " " << form.first_name << " " << form.first_value << " " << form.second_name << " " << form.second_value << ": " << report.failure_count() << " failures, first: " << (report.problems.empty() ? std::string{"none"} : report.problems.front());
+        const editor::Kit_mesh_report mesh_report = editor::check_kit_shape(values);
+        EXPECT_TRUE(mesh_report.is_valid()) << form.shape_id << " " << form.first_name << " " << form.first_value << " " << form.second_name << " " << form.second_value << ": " << (mesh_report.problems.empty() ? std::string{"none"} : mesh_report.problems.front());
+    }
+}
+
 // Writes logs/kit_texcoord_survey.txt: the work list of the units that give shapes their coordinates.
 TEST(Kit_texcoords, DISABLED_survey)
 {

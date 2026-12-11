@@ -1,4 +1,5 @@
 #include "level/kit_blocks.hpp"
+#include "level/kit_geometry.hpp"
 #include "level/kit_shapes.hpp"
 #include "level/kit_mesh_builder.hpp"
 
@@ -117,12 +118,16 @@ void add_bored_plate(Kit_mesh_builder& builder, const Bored_plate& plate)
         points[(2 * count) + j]  = plate.center + top + (plate.hole * out);
         points[(3 * count) + j]  = plate.center + (plate.hole * out);
     }
+    // The rim's profile has edges of unequal length, the hole is a circle: a share of each.
+    std::vector<float> point_s;
+    get_kit_rim_point_s(std::span<const glm::vec3>{points}.first(count), 0.6f, point_s);
     add_loft(builder, Kit_loft{
         .points      = points,
         .point_count = static_cast<int>(count),
         .first_end   = Kit_loft_end::loop,
         .last_end    = Kit_loft_end::loop,
         .map         = Kit_loft_map::around,
+        .point_s     = point_s,
         .seam_point  = get_kit_texture_seam_point(frame, outline),
         .flat_frame  = Kit_texture_frame{.origin = frame.origin, .x_axis = frame.x, .up_axis = frame.y}
     });
@@ -458,8 +463,11 @@ void generate_bevel_gear(const Kit_parameter_values& values, GEO::Mesh& mesh)
             {bevel.bore, 0.0f}, {bevel.root_r, 0.0f}, {bevel.root_r, bevel.root_y}, {bevel.share * bevel.root_r, bevel.top}, {bevel.bore, bevel.top}
         }};
         builder.set_slot(bevel_metal_slot);
+        // The cone meets the flat top within the crease angle where the teeth are many: a hard ring.
+        const std::array<uint32_t, 1> hard_rings{3};
         add_lathe(builder, Kit_frame{}, Kit_lathe{
-            .rings = rings, .segments = std::clamp(2 * bevel.teeth, 16, 48), .bottom = Kit_lathe_cap::loop, .top = Kit_lathe_cap::loop
+            .rings = rings, .segments = std::clamp(2 * bevel.teeth, 16, 48), .bottom = Kit_lathe_cap::loop, .top = Kit_lathe_cap::loop,
+            .hard_rings = hard_rings, .crease_degrees = get_kit_crease_degrees(values)
         });
     }
     const glm::vec3 apex{0.0f, bevel.apex, 0.0f};
@@ -577,6 +585,7 @@ void generate_worm(const Kit_parameter_values& values, GEO::Mesh& mesh)
         for (int start = 0; start < worm.starts; ++start) {
             // No point of a turn lies straight under the axis, so the worm rests on two lines.
             std::vector<Kit_wire_point> points;
+            std::vector<float>          station_s;
             for (int k = 0; k <= total; ++k) {
                 const float     turn  = static_cast<float>(k) / static_cast<float>(worm_stretches);
                 const float     angle = kit_two_pi * (turn + (0.5f / static_cast<float>(worm_stretches)) + (static_cast<float>(start) / static_cast<float>(worm.starts)));
@@ -584,7 +593,13 @@ void generate_worm(const Kit_parameter_values& values, GEO::Mesh& mesh)
                 const float     x     = (-0.5f * worm.length) + worm.shift + (worm.lead * turn);
                 points.push_back(Kit_wire_point{.center = glm::vec3{x, worm.axis_y, 0.0f} + (worm.middle * out), .up = x_axis, .side = out});
             }
-            add_kit_wire(builder, points, worm.half, worm.depth);
+            get_kit_wire_station_s(points, worm.half, worm.depth, station_s);
+            // The thread's section is not square to its travel: its two end rings are hard.
+            const uint32_t first_facet = builder.get_facet_count();
+            const uint32_t first       = add_kit_wire(builder, points, worm.half, worm.depth, station_s);
+            builder.add_hard_loop(first, 4);
+            builder.add_hard_loop(first + (4u * static_cast<uint32_t>(total)), 4);
+            builder.add_hard_edges_by_angle(first_facet, get_kit_crease_degrees(values));
         }
     }
     builder.write(mesh);
@@ -680,7 +695,9 @@ void generate_washer(const Kit_parameter_values& values, GEO::Mesh& mesh)
             const float     rise = (k <= washer_flat) ? 0.0f : (static_cast<float>(k - washer_flat) / static_cast<float>(washer_stretches - washer_flat));
             points.push_back(Kit_wire_point{.center = (center * out) + ((half + (rise * washer_rise * 2.0f * half)) * y_axis), .up = y_axis, .side = out});
         }
-        add_kit_wire(builder, points, half);
+        std::vector<float> station_s;
+        get_kit_wire_station_s(points, half, half, station_s);
+        add_kit_wire(builder, points, half, half, station_s);
     } else {
         builder.set_slot(washer_steel_slot);
         add_lathe(builder, Kit_frame{}, Kit_lathe{

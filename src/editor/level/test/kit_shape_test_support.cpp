@@ -312,6 +312,13 @@ auto get_texcoord_enforced_shapes() -> const std::vector<std::string>&
         "industrial.antenna",
         "light.garland",
         "harbour.boat",
+        "machine.gear",
+        "machine.bolt",
+        "machine.bearing",
+        "machine.cam",
+        "machine.bevel_gear",
+        "machine.worm",
+        "machine.pulley",
     };
     return enforced;
 }
