@@ -3604,3 +3604,4 @@ Budget 620 triangles.
 - [Level kit: more shapes](../plans/level_kit_more_shapes.md)
 - [Level kit: extra shapes](../plans/level_kit_extra_shapes.md)
 - [Level kit: machine elements](../plans/level_kit_machine_elements.md)
+- [Level kit texture coordinates](../plans/level_kit_texcoords.md)
