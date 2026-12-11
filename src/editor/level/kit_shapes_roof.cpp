@@ -1,3 +1,4 @@
+#include "level/kit_blocks.hpp"
 #include "level/kit_mesh_builder.hpp"
 #include "level/kit_shapes.hpp"
 
@@ -150,30 +151,35 @@ void make_roof_chain(const Roof_frame& frame, std::vector<Roof_station>& out_cha
     }
 }
 
-// A solid of the chain's points between heights low(c) and high(c), from x0 to x1: the slab or the body.
+// A solid of the chain's points between heights low(c) and high(c), from x0 to x1: the slab or the body. A loft of two
+// rings (the section at x0 and at x1) mapped along (T5); the caps are its cells, one quad per chain cell.
 template <typename Low, typename High>
 void add_extruded_section(Kit_mesh_builder& builder, const std::vector<Roof_station>& chain, const float x0, const float x1, const Low& low, const High& high)
 {
     const std::size_t count = chain.size();
-    std::vector<uint32_t> top_0(count);
-    std::vector<uint32_t> top_1(count);
-    std::vector<uint32_t> bottom_0(count);
-    std::vector<uint32_t> bottom_1(count);
-    for (std::size_t c = 0; c < count; ++c) {
-        top_0   [c] = builder.add_vertex(glm::vec3{x0, high(chain[c]), chain[c].z});
-        top_1   [c] = builder.add_vertex(glm::vec3{x1, high(chain[c]), chain[c].z});
-        bottom_0[c] = builder.add_vertex(glm::vec3{x0, low (chain[c]), chain[c].z});
-        bottom_1[c] = builder.add_vertex(glm::vec3{x1, low (chain[c]), chain[c].z});
+    // A ring: the top from the chain's last point back to its first, then the bottom forward.
+    std::vector<glm::vec3> points;
+    points.reserve(4 * count);
+    for (const float x : {x0, x1}) {
+        for (std::size_t c = count; c-- > 0;) {
+            points.push_back(glm::vec3{x, high(chain[c]), chain[c].z});
+        }
+        for (std::size_t c = 0; c < count; ++c) {
+            points.push_back(glm::vec3{x, low(chain[c]), chain[c].z});
+        }
     }
-    for (std::size_t c = 0; c + 1 < count; ++c) {
-        builder.add_quad(top_0[c], top_1[c], top_1[c + 1], top_0[c + 1]);
-        builder.add_quad(bottom_0[c], bottom_0[c + 1], bottom_1[c + 1], bottom_1[c]);
-        builder.add_quad(bottom_1[c], bottom_1[c + 1], top_1[c + 1], top_1[c]);
-        builder.add_quad(bottom_0[c], top_0[c], top_0[c + 1], bottom_0[c + 1]);
+    std::vector<std::vector<uint32_t>> cap_pieces;
+    for (uint32_t c = 0; (c + 1) < count; ++c) {
+        const uint32_t n = static_cast<uint32_t>(count);
+        cap_pieces.push_back({n + c, n + c + 1, n - 2 - c, n - 1 - c});
     }
-    const std::size_t last = count - 1;
-    builder.add_quad(bottom_0[0], bottom_1[0], top_1[0], top_0[0]);
-    builder.add_quad(bottom_1[last], bottom_0[last], top_0[last], top_1[last]);
+    add_loft(builder, Kit_loft{
+        .points      = points,
+        .point_count = static_cast<int>(2 * count),
+        .cap_pieces  = cap_pieces,
+        .map         = Kit_loft_map::along,
+        .seam_point  = get_kit_loft_seam_point(points, static_cast<int>(2 * count))
+    });
 }
 
 void generate_extruded_roof(const Roof_frame& frame, Kit_mesh_builder& builder)
@@ -295,28 +301,12 @@ void add_ring_corners(Kit_mesh_builder& builder, const Roof_ring& ring, const fl
     return glm::vec3{x, y, z};
 }
 
-// The faces between consecutive rings of corner indices: a quad per side, a triangle where a ring's side collapses.
+// The faces between consecutive rings of corner indices: a quad per side, a triangle where a ring's side collapses. Closed
+// strips (L7), ruled: s around the lower ring, t down the slope from the upper one.
 void add_ring_bands(Kit_mesh_builder& builder, const std::vector<std::array<uint32_t, 4>>& rings)
 {
     for (std::size_t r = 0; r + 1 < rings.size(); ++r) {
-        const std::array<uint32_t, 4>& a = rings[r];
-        const std::array<uint32_t, 4>& b = rings[r + 1];
-        for (std::size_t j = 0; j < 4; ++j) {
-            const std::size_t k = (j + 1) % 4;
-            std::array<uint32_t, 4> polygon{};
-            std::size_t count = 0;
-            for (const uint32_t v : {a[j], a[k], b[k], b[j]}) {
-                if ((count == 0) || (polygon[count - 1] != v)) {
-                    polygon[count++] = v;
-                }
-            }
-            if ((count > 1) && (polygon[count - 1] == polygon[0])) {
-                --count;
-            }
-            if (count >= 3) {
-                builder.add_polygon(std::span<const uint32_t>{polygon.data(), count});
-            }
-        }
+        builder.add_strip(rings[r], rings[r + 1], Kit_strip_path::closed, Kit_strip_map::ruled);
     }
 }
 

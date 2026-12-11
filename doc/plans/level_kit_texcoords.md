@@ -887,9 +887,14 @@ Move pattern (from P3; a P4 - P15 brief cites it):
   the tower wall faces read s around the plan (T6, seam at the back), t
   down; the tower's unequal level faces and the arch feet are projected
   (T4); lofts, not L6, since the stations carry no frame.
-- P15 (`sonnet`) `kit_shapes_basic.cpp`, `kit_shapes_classical.cpp`,
-  `kit_shapes_japanese.cpp`, `kit_shapes_roof.cpp`: lathes, prisms,
-  station lofts, strips.
+- P15 (`sonnet`, done) `kit_shapes_basic.cpp`, `kit_shapes_classical.cpp`,
+  `kit_shapes_japanese.cpp`, `kit_shapes_roof.cpp`: cylinder, column and
+  scroll lathes, sheared posts (a sheared frame), the torii lintels and
+  the roof slab and body lofts (`along`, `cap_pieces` for the roof's cap
+  cells), stairs, entablature outline and roof ring bands ruled strips
+  (their vertices are shared with hand-built faces); triglyph bars and
+  regula by `along` maps; geometry unchanged. The roof courses, caps,
+  wedge, stairs side walls and entablature end caps stay hand-built (C).
 - R0 Review of P3 - P15: the blocks against the catalogue and the code
   they replaced, the changed shapes' contact sheets.
   Points the orchestrator collected for it: the conch's per-cell end
@@ -902,6 +907,9 @@ Move pattern (from P3; a P4 - P15 brief cites it):
   and `two_pi` are still copied across the nature files (shared after
   P13; done there); the plant stalks, croziers and rachis map `fitted`
   as ribbons where T6 would treat them as wood.
+  The `ruled` closed strips (roof ring bands, entablature and stairs
+  outlines) put their seam at index 0, not at the back (Q4), and the roof
+  ring bands' s is not whole tiles around (Q2).
 
 ### B Helpers
 

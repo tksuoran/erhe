@@ -1,3 +1,4 @@
+#include "level/kit_blocks.hpp"
 #include "level/kit_shapes.hpp"
 #include "level/kit_mesh_builder.hpp"
 
@@ -34,23 +35,10 @@ auto check_walk_width(const Kit_shape_definition& shape, const char* name, const
     return check_walk_width(std::string_view{shape.id}, name, width, agent);
 }
 
-// A box on y = 0 around the Y axis; corner k has x at bit 0, y at bit 1 and z at bit 2.
+// A box on y = 0 around the Y axis, mapped upright (a block, a slab).
 void add_base_box(Kit_mesh_builder& builder, const float half_x, const float height, const float half_z)
 {
-    std::array<uint32_t, 8> v{};
-    for (uint32_t k = 0; k < 8; ++k) {
-        v[k] = builder.add_vertex(glm::vec3{
-            ((k & 1u) != 0u) ? half_x : -half_x,
-            ((k & 2u) != 0u) ? height : 0.0f,
-            ((k & 4u) != 0u) ? half_z : -half_z
-        });
-    }
-    builder.add_quad(v[2], v[6], v[7], v[3]); // +y
-    builder.add_quad(v[0], v[1], v[5], v[4]); // -y
-    builder.add_quad(v[4], v[5], v[7], v[6]); // +z
-    builder.add_quad(v[0], v[2], v[3], v[1]); // -z
-    builder.add_quad(v[1], v[3], v[7], v[5]); // +x
-    builder.add_quad(v[0], v[4], v[6], v[2]); // -x
+    builder.add_box(Kit_frame{}, glm::vec3{-half_x, 0.0f, -half_z}, glm::vec3{half_x, height, half_z});
 }
 
 void generate_block(const Kit_parameter_values& values, GEO::Mesh& mesh)
@@ -94,22 +82,7 @@ void generate_cylinder(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const float height   = values.get_float("height");
     Kit_mesh_builder builder;
     // Each side edge is one (x, z) used at both ends, so the sides are exactly vertical.
-    std::vector<uint32_t> bottom_ring;
-    std::vector<uint32_t> top_ring;
-    for (int i = 0; i < segments; ++i) {
-        const glm::vec2 point = radius * get_kit_circle_point(i, segments);
-        bottom_ring.push_back(builder.add_vertex(glm::vec3{point.x, 0.0f,   point.y}));
-        top_ring   .push_back(builder.add_vertex(glm::vec3{point.x, height, point.y}));
-    }
-    const std::size_t count = bottom_ring.size();
-    for (std::size_t i = 0; i < count; ++i) {
-        const std::size_t next = (i + 1) % count;
-        builder.add_quad(bottom_ring[i], bottom_ring[next], top_ring[next], top_ring[i]);
-    }
-    // One planar polygon per cap: a hard rim and no center vertex.
-    builder.add_polygon(top_ring);
-    const std::vector<uint32_t> bottom_cap(bottom_ring.rbegin(), bottom_ring.rend());
-    builder.add_polygon(bottom_cap);
+    add_prism(builder, Kit_frame{}, segments, radius, 0.0f, height);
     builder.write(mesh);
 }
 
@@ -175,15 +148,21 @@ void generate_stairs(const Kit_parameter_values& values, GEO::Mesh& mesh)
     }
     const Stairs_side& left  = sides[0];
     const Stairs_side& right = sides[1];
-    const std::size_t     count = static_cast<std::size_t>(steps);
+    // Strips (L7), ruled: the vertices are shared with the side walls, which keep none of these coordinates.
+    const std::size_t count = static_cast<std::size_t>(steps);
     for (std::size_t i = 0; i < count; ++i) {
-        builder.add_quad(left.inner[i], right.inner[i], right.nose[i], left.nose[i]);          // riser
-        builder.add_quad(left.nose[i], right.nose[i], right.inner[i + 1], left.inner[i + 1]);  // tread
+        const std::array<uint32_t, 2> riser_foot{left.inner[i], right.inner[i]};
+        const std::array<uint32_t, 2> riser_nose{left.nose [i], right.nose [i]};
+        builder.add_strip(riser_foot, riser_nose, Kit_strip_path::open, Kit_strip_map::ruled); // riser
+        const std::array<uint32_t, 2> tread_nose{left.nose [i],     right.nose [i]};
+        const std::array<uint32_t, 2> tread_back{left.inner[i + 1], right.inner[i + 1]};
+        builder.add_strip(tread_nose, tread_back, Kit_strip_path::open, Kit_strip_map::ruled); // tread
     }
-    for (std::size_t i = 0; i < count; ++i) {
-        builder.add_quad(left.base[i], left.base[i + 1], right.base[i + 1], right.base[i]);    // -y, a strip per step
-    }
-    builder.add_quad(left.base[count], left.inner[count], right.inner[count], right.base[count]); // -z
+    // -y: one strip over the run, s along z.
+    builder.add_strip(left.base, right.base, Kit_strip_path::open, Kit_strip_map::ruled);
+    const std::array<uint32_t, 2> back_left {left.base [count], left.inner [count]};
+    const std::array<uint32_t, 2> back_right{right.base[count], right.inner[count]};
+    builder.add_strip(back_left, back_right, Kit_strip_path::open, Kit_strip_map::ruled); // -z
     add_stairs_side_facets(builder, left,  Stairs_side_facing::minus_x);
     add_stairs_side_facets(builder, right, Stairs_side_facing::plus_x);
     builder.write(mesh);

@@ -1,9 +1,11 @@
+#include "level/kit_blocks.hpp"
 #include "level/kit_mesh_builder.hpp"
 #include "level/kit_shapes.hpp"
 
 #include <fmt/format.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <numbers>
 #include <vector>
@@ -72,55 +74,57 @@ public:
     float nuki_half     {0.0f};
 };
 
-// A prism of horizontal caps from the bottom center to the top center: a leaning post whose foot lies flat.
+// A prism of horizontal caps from the bottom center to the top center: a leaning post whose foot lies flat, a lathe in a
+// sheared frame.
 void add_sheared_prism(Kit_mesh_builder& builder, const int sides, const float radius, const glm::vec3& bottom, const glm::vec3& top)
 {
-    std::vector<uint32_t> lower;
-    std::vector<uint32_t> upper;
-    for (int i = 0; i < sides; ++i) {
-        const float     angle  = 2.0f * std::numbers::pi_v<float> * static_cast<float>(i) / static_cast<float>(sides);
-        const glm::vec3 offset{radius * std::cos(angle), 0.0f, -radius * std::sin(angle)};
-        lower.push_back(builder.add_vertex(bottom + offset));
-        upper.push_back(builder.add_vertex(top + offset));
-    }
-    const std::vector<uint32_t> bottom_cap{lower.rbegin(), lower.rend()};
-    builder.add_polygon(upper);
-    builder.add_polygon(bottom_cap);
-    for (std::size_t i = 0; i < lower.size(); ++i) {
-        const std::size_t j = (i + 1) % lower.size();
-        builder.add_quad(lower[i], lower[j], upper[j], upper[i]);
-    }
+    const Kit_frame                     frame{.origin = bottom, .y = top - bottom};
+    const std::array<Kit_lathe_ring, 2> rings{{{radius, 0.0f}, {radius, 1.0f}}};
+    add_lathe(builder, frame, Kit_lathe{.rings = rings, .segments = sides});
 }
 
-// A beam along X of the given half length and depth whose underside follows bottom(x) at the stations: a closed strip.
+// The length of the curve (x, bottom(x)) from -half_length to x, in metres: a fine fixed sampling, so it does not follow
+// the station count (N2).
+template <typename Bottom>
+[[nodiscard]] auto get_curve_length(const float half_length, const float x, const Bottom& bottom) -> float
+{
+    constexpr int steps  = 64;
+    float         length = 0.0f;
+    glm::vec2     previous{-half_length, bottom(-half_length)};
+    for (int k = 1; k <= steps; ++k) {
+        const float     px = -half_length + ((x + half_length) * (static_cast<float>(k) / static_cast<float>(steps)));
+        const glm::vec2 point{px, bottom(px)};
+        length += glm::length(point - previous);
+        previous = point;
+    }
+    return length;
+}
+
+// A beam along X of the given half length and depth whose underside follows bottom(x) at the stations: a loft mapped
+// along (T5), a rectangle section per station, s the length along the curve.
 template <typename Bottom>
 void add_curved_beam(Kit_mesh_builder& builder, const int stations, const float half_length, const float depth, const float beam_height, const Bottom& bottom)
 {
     const float half_depth = 0.5f * depth;
-    // Per station: bottom front, top front, top back, bottom back.
-    std::vector<std::array<uint32_t, 4>> rings;
+    // Per station: bottom back, top back, top front, bottom front (counter-clockwise seen from the last station).
+    std::vector<glm::vec3> points;
+    std::vector<float>     ring_t;
     for (int i = 0; i <= stations; ++i) {
         const float x = (static_cast<float>((2 * i) - stations) / static_cast<float>(stations)) * half_length;
         const float y = bottom(x);
-        rings.push_back({
-            builder.add_vertex(glm::vec3{x, y, half_depth}),
-            builder.add_vertex(glm::vec3{x, y + beam_height, half_depth}),
-            builder.add_vertex(glm::vec3{x, y + beam_height, -half_depth}),
-            builder.add_vertex(glm::vec3{x, y, -half_depth})
-        });
+        points.push_back(glm::vec3{x, y,               -half_depth});
+        points.push_back(glm::vec3{x, y + beam_height, -half_depth});
+        points.push_back(glm::vec3{x, y + beam_height,  half_depth});
+        points.push_back(glm::vec3{x, y,                half_depth});
+        ring_t.push_back(get_curve_length(half_length, x, bottom));
     }
-    for (std::size_t i = 0; (i + 1) < rings.size(); ++i) {
-        const std::array<uint32_t, 4>& a = rings[i];
-        const std::array<uint32_t, 4>& b = rings[i + 1];
-        builder.add_quad(a[0], b[0], b[1], a[1]); // front
-        builder.add_quad(a[1], b[1], b[2], a[2]); // top
-        builder.add_quad(a[2], b[2], b[3], a[3]); // back
-        builder.add_quad(a[3], b[3], b[0], a[0]); // underside
-    }
-    const std::array<uint32_t, 4>& first = rings.front();
-    const std::array<uint32_t, 4>& last  = rings.back();
-    builder.add_quad(first[0], first[1], first[2], first[3]);
-    builder.add_quad(last[3], last[2], last[1], last[0]);
+    add_loft(builder, Kit_loft{
+        .points      = points,
+        .point_count = 4,
+        .map         = Kit_loft_map::along,
+        .ring_t      = ring_t,
+        .seam_point  = get_kit_loft_seam_point(points, 4)
+    });
 }
 
 void generate_torii(const Kit_parameter_values& values, GEO::Mesh& mesh)

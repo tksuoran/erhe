@@ -1,3 +1,4 @@
+#include "level/kit_blocks.hpp"
 #include "level/kit_leaf.hpp"
 #include "level/kit_mesh_builder.hpp"
 #include "level/kit_shapes.hpp"
@@ -98,58 +99,48 @@ void make_shaft_section(const int flutes, const int sides, const Column_order& o
 // A lathe of the section through rings (y, radius), closed by fans from the axis.
 void add_section_lathe(Kit_mesh_builder& builder, const std::vector<glm::vec2>& section, const std::vector<glm::vec2>& rings)
 {
-    const uint32_t n = static_cast<uint32_t>(section.size());
-    std::vector<uint32_t> ring_base;
+    std::vector<glm::vec2> plan;
+    for (const glm::vec2& point : section) {
+        plan.emplace_back(point.y * std::cos(point.x), -point.y * std::sin(point.x));
+    }
+    std::vector<Kit_lathe_ring> lathe_rings;
     for (const glm::vec2& ring : rings) {
-        ring_base.push_back(static_cast<uint32_t>(builder.get_positions().size()));
-        for (const glm::vec2& point : section) {
-            const float r = ring.y * point.y;
-            builder.add_vertex(glm::vec3{r * std::cos(point.x), ring.x, -r * std::sin(point.x)});
-        }
+        lathe_rings.push_back(Kit_lathe_ring{.radius = ring.y, .y = ring.x});
     }
-    for (std::size_t r = 0; (r + 1) < ring_base.size(); ++r) {
-        for (uint32_t i = 0; i < n; ++i) {
-            const uint32_t j = (i + 1) % n;
-            builder.add_quad(ring_base[r] + i, ring_base[r] + j, ring_base[r + 1] + j, ring_base[r + 1] + i);
-        }
-    }
-    const uint32_t bottom_center = builder.add_vertex(glm::vec3{0.0f, rings.front().x, 0.0f});
-    const uint32_t top_center    = builder.add_vertex(glm::vec3{0.0f, rings.back().x, 0.0f});
-    for (uint32_t i = 0; i < n; ++i) {
-        const uint32_t j = (i + 1) % n;
-        builder.add_triangle(bottom_center, ring_base.front() + j, ring_base.front() + i);
-        builder.add_triangle(ring_base.back() + i, ring_base.back() + j, top_center);
-    }
+    add_lathe(builder, Kit_frame{}, Kit_lathe{
+        .rings    = lathe_rings,
+        .plan     = plan,
+        .bottom   = Kit_lathe_cap::point,
+        .top      = Kit_lathe_cap::point,
+        .bottom_y = rings.front().x,
+        .top_y    = rings.back().x
+    });
 }
 
 // A round lathe of rings (y, radius) in quads, so it is its own mirror image across z = 0.
 void add_round_lathe(Kit_mesh_builder& builder, const int sides, const std::vector<glm::vec2>& rings)
 {
-    std::vector<glm::vec2> section;
-    for (int i = 0; i < sides; ++i) {
-        section.emplace_back(2.0f * std::numbers::pi_v<float> * static_cast<float>(i) / static_cast<float>(sides), 1.0f);
+    std::vector<Kit_lathe_ring> lathe_rings;
+    for (const glm::vec2& ring : rings) {
+        lathe_rings.push_back(Kit_lathe_ring{.radius = ring.y, .y = ring.x});
     }
-    add_section_lathe(builder, section, rings);
+    add_lathe(builder, Kit_frame{}, Kit_lathe{
+        .rings    = lathe_rings,
+        .segments = sides,
+        .bottom   = Kit_lathe_cap::point,
+        .top      = Kit_lathe_cap::point,
+        .bottom_y = rings.front().x,
+        .top_y    = rings.back().x
+    });
 }
 
-// A cylinder from a to b; u and v span its section, (u, v, b - a) right-handed.
+// A cylinder from a to b; u and v span its section, (u, v, b - a) right-handed: a lathe about the axis.
 void add_cylinder(Kit_mesh_builder& builder, const glm::vec3& a, const glm::vec3& b, const glm::vec3& u, const glm::vec3& v, const float radius, const int sides)
 {
-    std::vector<uint32_t> start;
-    std::vector<uint32_t> end;
-    for (int i = 0; i < sides; ++i) {
-        const float     angle  = 2.0f * std::numbers::pi_v<float> * static_cast<float>(i) / static_cast<float>(sides);
-        const glm::vec3 offset = radius * ((std::cos(angle) * u) + (std::sin(angle) * v));
-        start.push_back(builder.add_vertex(a + offset));
-        end  .push_back(builder.add_vertex(b + offset));
-    }
-    const std::vector<uint32_t> start_cap{start.rbegin(), start.rend()};
-    builder.add_polygon(end);
-    builder.add_polygon(start_cap);
-    for (std::size_t i = 0; i < end.size(); ++i) {
-        const std::size_t j = (i + 1) % end.size();
-        builder.add_quad(end[i], start[i], start[j], end[j]);
-    }
+    const float                     length = glm::length(b - a);
+    const Kit_frame                 frame{.origin = a, .x = u, .y = (b - a) / length, .z = -v};
+    const std::array<Kit_lathe_ring, 2> rings{{{radius, 0.0f}, {radius, length}}};
+    add_lathe(builder, frame, Kit_lathe{.rings = rings, .segments = sides});
 }
 
 void generate_column(const Kit_parameter_values& values, GEO::Mesh& mesh)
@@ -324,12 +315,21 @@ void generate_entablature(const Kit_parameter_values& values, GEO::Mesh& mesh)
         }
         bottom = bands[k].top;
     }
+    // Strips (L7), ruled: s along the entablature, t across the face; the vertices are shared with the end caps.
     for (std::size_t i = 0; (i + 1) < front.size(); ++i) {
-        builder.add_quad(front[i].start, front[i].end, front[i + 1].end, front[i + 1].start);
-        builder.add_quad(back[i].end, back[i].start, back[i + 1].start, back[i + 1].end);
+        const std::array<uint32_t, 2> front_a{front[i].start,     front[i].end};
+        const std::array<uint32_t, 2> front_b{front[i + 1].start, front[i + 1].end};
+        builder.add_strip(front_a, front_b, Kit_strip_path::open, Kit_strip_map::ruled);
+        const std::array<uint32_t, 2> back_a{back[i].end,     back[i].start};
+        const std::array<uint32_t, 2> back_b{back[i + 1].end, back[i + 1].start};
+        builder.add_strip(back_a, back_b, Kit_strip_path::open, Kit_strip_map::ruled);
     }
-    builder.add_quad(back.front().start, back.front().end, front.front().end, front.front().start);  // soffit
-    builder.add_quad(front.back().start, front.back().end, back.back().end, back.back().start);      // top
+    const std::array<uint32_t, 2> soffit_back {back.front().start, back.front().end};
+    const std::array<uint32_t, 2> soffit_front{front.front().start, front.front().end};
+    builder.add_strip(soffit_back, soffit_front, Kit_strip_path::open, Kit_strip_map::ruled); // soffit
+    const std::array<uint32_t, 2> top_front{front.back().start, front.back().end};
+    const std::array<uint32_t, 2> top_back {back.back().start,  back.back().end};
+    builder.add_strip(top_front, top_back, Kit_strip_path::open, Kit_strip_map::ruled);       // top
 
     // End caps: each band's end rectangle, split where a narrower neighbouring band's corners lie on its bottom or top
     // line into a middle quad and two side pieces, so the caps are their own mirror images.
@@ -405,14 +405,15 @@ void generate_entablature(const Kit_parameter_values& values, GEO::Mesh& mesh)
                     const float x0 = std::max(-half_length, center + ((bar - 0.5f) * unit));
                     const float x1 = std::min( half_length, center + ((bar + 0.5f) * unit));
                     if (x1 > x0) {
-                        builder.add_box(glm::vec3{x0, frieze_bottom, std::min(z0, z1)}, glm::vec3{x1, frieze_top, std::max(z0, z1)});
+                        // A bar is a long member standing up the frieze.
+                        builder.add_box(Kit_frame{}, glm::vec3{x0, frieze_bottom, std::min(z0, z1)}, glm::vec3{x1, frieze_top, std::max(z0, z1)}, make_kit_box_map_along(Kit_axis::y));
                     }
                 }
                 const float x0 = std::max(-half_length, center - (2.5f * unit));
                 const float x1 = std::min( half_length, center + (2.5f * unit));
                 const float r0 = side * (regula_half - 0.01f);
                 const float r1 = side * (regula_half + 0.018f);
-                builder.add_box(glm::vec3{x0, taenia_bottom - (0.1f * frieze_height), std::min(r0, r1)}, glm::vec3{x1, taenia_bottom, std::max(r0, r1)});
+                builder.add_box(Kit_frame{}, glm::vec3{x0, taenia_bottom - (0.1f * frieze_height), std::min(r0, r1)}, glm::vec3{x1, taenia_bottom, std::max(r0, r1)}, make_kit_box_map_along(Kit_axis::x));
             }
         }
     }
