@@ -10,7 +10,7 @@ construction" and `doc/editor/level_tools.md` "Kit brushes", and follows the
 conventions of `doc/erhe/geometry.md` "Shape texture coordinates".
 
 Done: A1 - A4 (with A3b), P0 - P15, R0 and R0F, R1 and R1F, B4, B5, C1,
-C2; Q1 - Q9 ruled (U5, U6, U9), U7 and U8 ruled. Next: R2, C3 - C9 (R3 after C7), D1, D2, R4,
+C2; Q1 - Q9 ruled (U5, U6, U9), U7 and U8 ruled. Next: R2F, C3 - C9 (R3 after C7), D1, D2, R4,
 D3. Each unit's line under "Units" states its
 present state.
 
@@ -1055,8 +1055,20 @@ point or length), and adds the files' shapes to the enforcement list.
   arch's arrises and the creases across its faces at grooves, steps and
   feet hard edges (U9); the files' shapes enforced,
   `Kit_texcoords.c2_forms` checks the other forms.
-- R2 Review of B4, C1, C2: the recipes before the remaining files follow
-  them.
+- R2 (Fable, done) Review of B4, C1, C2 and the Q9 hard edges: the arch,
+  `Relief_slab`, the tower, merlons, wedge, stairs side walls and caps
+  sound; ten findings, every one accepted with the reviewer's fix (R2F).
+- R2F (`opus`) The R2 findings: K5 fails a translation jump where either
+  facet is `planar`, and the curved ring roof maps unrolled (s along the
+  eave, t the slope length over the rings); `add_kit_sweep()` maps wood by
+  T8 (u around from the back point, v along from the top); K4 judges taper
+  per component of metric facets joined by continuous or seam edges (the
+  least dense within 1.5 of the tile); `add_leaf()` maps fitted from the
+  sweep's grid; `add_loft()` names the band edges at its hard rings above
+  the crease angle; K5 poles need a real fan; the stairs' bent bottom maps
+  unrolled; the tests assert what they claim, the forms tests run
+  `check_kit_mesh()`; the protocol comments move to
+  `doc/editor/level_kit_shapes.md`.
 - C3 (`sonnet`) `kit_shapes_extra_01_08.cpp`, `kit_shapes_extra_09_16.cpp`:
   the broken wall.
 - C4 (`sonnet`) `kit_shapes_extra_17_24.cpp`, `kit_shapes_extra_25_32.cpp`,
