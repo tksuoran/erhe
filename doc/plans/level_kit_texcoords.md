@@ -10,8 +10,9 @@ construction" and `doc/editor/level_tools.md` "Kit brushes", and follows the
 conventions of `doc/erhe/geometry.md` "Shape texture coordinates".
 
 Done: A1 - A4 (with A3b), P0 - P15, R0 and R0F, R1 and R1F, B4, B5, C1 -
-C9 (with C8B), R2, R2F, R2G, R3, R3F, R3G, R3G2, R3H, D1, D2, R4, R4G; Q1 - Q9
-ruled (U5, U6, U9), U7, U8, U10 - U20 ruled. Next: R4F, R4H, R4I, D2B, D3.
+C9 (with C8B), R2, R2F, R2G, R3, R3F, R3G, R3G2, R3H, D1, D2, R4, R4G, R4F;
+Q1 - Q9 ruled (U5, U6, U9), U7, U8, U10 - U21 ruled. Next: R4F2, R4H, R4I,
+D2B, D3.
 Each unit's line under "Units" states its present state.
 
 ## Rulings
@@ -127,6 +128,13 @@ Each unit's line under "Units" states its present state.
   not turn with detail. The shore and the water map like every other level
   face. K5 judges coordinate continuity on every edge whose facets lie within
   the crease angle, whatever the shading.
+- U21 (orchestrator, 2026-12-12, from R4F) The seam by angle of U20 is
+  withdrawn: a slot that goes the whole way around has its u bounds at the
+  wrap, so a seam held by angle moves those bounds with the point count and
+  K7 fails 15 shapes. A loft's seam stays on the nearest point to the back
+  (L4); the map turns by up to half a segment between details. A shape that
+  needs its seam fixed stands a column at the seam's angle, as the rock spire
+  does.
 ## Source facts
 
 Read from the tree at `1aa29c69d`.
@@ -1507,11 +1515,28 @@ point or length), and adds the files' shapes to the enforcement list.
   sloped breaks (1 - 12: planar faces 45 degrees apart); bush (K6, 1 - 3
   corners at seeds 3 and 17 smooth: the tree's clumps); the window wall under
   0.03 m (K5 2 faceted too, C6's limit).
-- R4F (`opus`) Shapes (R4 findings 1 - 8 and what R4G lists): the land mass,
-  rock spire and tree by U19; the window wall's `around_length`; `end_t` for
-  the fitted fans of `add_leaf()` and `add_blade`; the seam by angle (U20);
-  the shore and water by U20; the elbow pipe's bend length at its outer
-  radius.
+- R4F (`opus`, done) Shapes (R4 findings 1 - 8): the land mass maps around
+  (U19) with its benches by angle (own stream), enforced; the tree's and the
+  bush's clumps take `diagonal_b`, `point_s` by angle and the new
+  `Kit_loft::ring_s` (half a default column per ring), both enforced; the
+  rock spire stands a column at each ledge end and at the back (places within
+  1/24 turn merge), divides each arc between them evenly (so its count grows
+  with `segments`: 376 to 444 triangles at the defaults, budget 480, at most
+  1026), maps u by angle at those columns and v each band at its longest from
+  the dimensions, with `end_t`; it passes K4, K5 and K7 and stays excluded for
+  K6 alone (2 corners at seed 3 smooth, 9 and 4 at two roughness 0.9 forms).
+  The window wall's surround and casing take their outer ring's true length;
+  `add_leaf()` and `add_blade()` state `end_t` and `add_loft()` requires it of
+  a fitted fan (the extrapolation is gone); the shore projects from above and
+  the water maps planar (u east, v south); a bend band of `add_tube()` is its
+  outer side's length. The seam by angle of U20 failed K7 on 15 shapes
+  (a slot all the way around has its bounds at the wrap) and is withdrawn by
+  U21: seams stay on the nearest point; the spire stands a column at its
+  back seam.
+- R4F2 (`opus`) The shapes R4G's stricter checks fail, pinned "R4F": the door
+  wall, battlement, roof, rock arch, broken wall, the fitted leaves of the
+  palm shrub, fan palm, rhapis palm clump and taro leaf plant, and the braces
+  of the trestle, scaffold, tower crane and trusses.
 - R4H (`sonnet`) Consistency and style (R4 findings 17 - 22, 24 - 28): the
   late helpers in the shapes that miss them, one flat-frame helper, the parts
   that map two ways, the nut by `add_kit_bored_plate()`; long comment blocks,

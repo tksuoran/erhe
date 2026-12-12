@@ -251,6 +251,24 @@ public:
 
 enum class Window_side : unsigned int { front = 0, back };
 
+constexpr int window_length_segments = 64; // the head's points of the fine outline that measures a ring's length
+
+// The length of the opening's outline moved out by the ring, measured on a fine outline (T9: the loop's points follow
+// `segments`).
+[[nodiscard]] auto get_window_ring_length(const Window_form& form, const Window_ring& ring) -> float
+{
+    Window_form fine = form;
+    fine.segments = window_length_segments;
+    const std::vector<Window_vertex> loop = make_window_loop(fine);
+    float length = 0.0f;
+    for (std::size_t i = 0; i < loop.size(); ++i) {
+        const glm::vec2 a = window_offset(loop[i], ring.distance, ring.sill_distance);
+        const glm::vec2 b = window_offset(loop[(i + 1) % loop.size()], ring.distance, ring.sill_distance);
+        length += glm::length(b - a);
+    }
+    return length;
+}
+
 void add_window_ring_points(std::vector<glm::vec3>& points, const std::vector<Window_vertex>& loop, const Window_ring& ring, const Window_side side)
 {
     const float z = (side == Window_side::front) ? ring.half_z : -ring.half_z;
@@ -360,15 +378,17 @@ void generate_window_wall(const Kit_parameter_values& values, GEO::Mesh& mesh)
     };
     // Hard rings where the flat wall meets the surround; add_loft() names the flat band's.
     const std::array<uint32_t, 2> surround_hard_rings{0, static_cast<uint32_t>((2 * rings.size()) - 1)};
+    // Around at the outermost ring's true length (T9).
     const uint32_t surround_first = add_loft(builder, Kit_loft{
-        .points      = surround,
-        .point_count = static_cast<int>(count),
-        .first_end   = Kit_loft_end::open,
-        .last_end    = Kit_loft_end::open,
-        .band_slots  = surround_slots,
-        .hard_rings  = surround_hard_rings,
-        .ring_t      = surround_t,
-        .seam_point  = get_kit_loft_texture_seam_point(surround, static_cast<int>(count))
+        .points        = surround,
+        .point_count   = static_cast<int>(count),
+        .first_end     = Kit_loft_end::open,
+        .last_end      = Kit_loft_end::open,
+        .band_slots    = surround_slots,
+        .hard_rings    = surround_hard_rings,
+        .around_length = get_window_ring_length(form, rings.back()),
+        .ring_t        = surround_t,
+        .seam_point    = get_kit_loft_texture_seam_point(surround, static_cast<int>(count))
     });
     // The outermost ring's vertices, front and back.
     std::vector<uint32_t> outer_front(count);
@@ -430,11 +450,12 @@ void generate_window_wall(const Kit_parameter_values& values, GEO::Mesh& mesh)
     add_window_ring_points(frame_points, loop, casing_inner, Window_side::back);
     add_window_ring_points(frame_points, loop, casing_outer, Window_side::back);
     add_loft(builder, Kit_loft{
-        .points      = frame_points,
-        .point_count = static_cast<int>(count),
-        .first_end   = Kit_loft_end::loop,
-        .last_end    = Kit_loft_end::loop,
-        .seam_point  = get_kit_loft_texture_seam_point(frame_points, static_cast<int>(count))
+        .points        = frame_points,
+        .point_count   = static_cast<int>(count),
+        .first_end     = Kit_loft_end::loop,
+        .last_end      = Kit_loft_end::loop,
+        .around_length = get_window_ring_length(form, casing_outer),
+        .seam_point    = get_kit_loft_texture_seam_point(frame_points, static_cast<int>(count))
     });
 
     const float bar = 0.7f * casing;
@@ -898,6 +919,11 @@ void add_blade(Kit_mesh_builder& builder, const Blade& blade)
         - ((0.4f * blade.half_width * first_station.half_width) * start.along)
         - ((0.3f * blade.half_width * first_station.depth) * start.up);
     const glm::vec3      under{blade.arc.base.x, 0.0f, blade.arc.base.z};
+    const glm::vec3      foot_point = (blade.foot == Blade_foot::on_ground) ? under : behind;
+    // The foot's point past the root station by its distance over the blade's length, the tip at v = 0 (T9: neither
+    // follows the stations, which follow the detail).
+    const float                blade_length = std::max(make_blade_arc_length(blade.arc).get_length(), 1.0e-6f);
+    const std::array<float, 2> end_t{(1.0f - first_station.at) + (glm::length(foot_point - start.center) / blade_length), 0.0f};
     const std::array<float, 3> thin_s {0.0f, 1.0f, 0.5f};
     const std::array<float, 4> thick_s{0.0f, 0.5f, 1.0f, 0.5f};
     std::vector<uint32_t> band_slots;
@@ -910,7 +936,7 @@ void add_blade(Kit_mesh_builder& builder, const Blade& blade)
         .point_count = static_cast<int>(n),
         .first_end   = Kit_loft_end::fan,
         .last_end    = Kit_loft_end::fan,
-        .first_point = (blade.foot == Blade_foot::on_ground) ? under : behind,
+        .first_point = foot_point,
         .last_point  = blade_frame(blade.arc, 1.0f).center,
         .cell        = Kit_loft_cell::diagonal_a,
         .band_slots  = band_slots,
@@ -918,7 +944,8 @@ void add_blade(Kit_mesh_builder& builder, const Blade& blade)
         .ring_w1     = ring_w1,
         .map         = Kit_loft_map::fitted,
         .point_s     = (n == 4u) ? std::span<const float>{thick_s} : std::span<const float>{thin_s},
-        .ring_t      = ring_t
+        .ring_t      = ring_t,
+        .end_t       = end_t
     });
     const uint32_t base_cap = first + (static_cast<uint32_t>(ring_count) * n);
     const uint32_t tip      = base_cap + 1;

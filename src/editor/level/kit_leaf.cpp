@@ -264,6 +264,7 @@ void add_sweep(
     for (uint32_t ring = 0; ring < ring_count; ++ring) {
         ring_t[ring] = 1.0f - arc.get_share(static_cast<float>(ring) / static_cast<float>(parameters.spine_steps));
     }
+    const std::array<float, 2> end_t{1.0f, 0.0f}; // the tip at v = 0 (the first end is open)
     add_loft(builder, Kit_loft{
         .points      = points,
         .point_count = static_cast<int>(profile_count),
@@ -273,7 +274,8 @@ void add_sweep(
         .cell        = Kit_loft_cell::diagonal_a,
         .map         = Kit_loft_map::fitted,
         .point_s     = point_s,
-        .ring_t      = ring_t
+        .ring_t      = ring_t,
+        .end_t       = end_t
     });
     const uint32_t end = static_cast<uint32_t>(builder.get_positions().size());
     set_sweep_w1(builder, parameters, base_vertex, end - base_vertex, leaf.w1);

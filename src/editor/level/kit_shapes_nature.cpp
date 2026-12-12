@@ -430,6 +430,44 @@ constexpr std::array<Land_ring, 7> land_rings{{
     {0.95f, 0.84f, 0.22f}, {0.84f, 0.94f, 0.00f}, {land_rim_inset, 1.00f, 0.00f}
 }};
 constexpr float land_bench_depth = 0.30f; // the bench's added inset, a share of the run
+// The benches by angle, in turns: the half widths of the full benches, a tapering end, the second bench's offset from
+// opposite the first (the tapering end and the offset one and two columns of the default count).
+constexpr float land_first_bench  = 1.0f / 6.0f;
+constexpr float land_second_bench = 1.0f / 10.0f;
+constexpr float land_bench_taper  = 1.0f / 20.0f;
+constexpr float land_second_shift = 2.0f / 20.0f;
+
+// The bench level at the angle share (turns) from a bench about center: 2 within the half width, 1 on its tapering end.
+[[nodiscard]] auto get_land_bench_level(const float share, const float center, const float half_width) -> uint32_t
+{
+    float distance = std::abs(share - center);
+    distance -= std::floor(distance);
+    distance = std::min(distance, 1.0f - distance);
+    if (distance <= half_width) {
+        return 2u;
+    }
+    return (distance <= (half_width + land_bench_taper)) ? 1u : 0u;
+}
+
+// The metres along a column from the ground ring to each ring, from the dimensions (T9: the columns follow the detail):
+// each band at its longest, where a full bench, the deepest gully and the draws all reach out, so every band's longest
+// cell is at most the tile and the others denser (U12).
+void get_land_ring_t(const float run, const float height, const float erosion, std::array<float, 7>& out_ring_t)
+{
+    // The rock rings' radial and height draws; the bench row's height follows the brow's, its inset a full bench.
+    constexpr std::array<float, 7> radial_draw{0.0f, 1.0f, 1.0f, 1.0f, 1.0f, 0.0f, 0.0f};
+    constexpr std::array<float, 7> height_draw{0.0f, 1.0f, 1.0f, 1.0f, 1.0f, 0.0f, 0.0f};
+    out_ring_t[0] = 0.0f;
+    for (std::size_t r = 1; r < land_rings.size(); ++r) {
+        const Land_ring& from  = land_rings[r - 1];
+        const Land_ring& to    = land_rings[r];
+        const float      bench = ((r == 3) || (r == 4)) ? land_bench_depth : 0.0f;
+        const float      dr    = run * (std::abs(to.inset - from.inset) + bench + (erosion * std::abs(to.gully - from.gully)) + (0.05f * erosion * (radial_draw[r - 1] + radial_draw[r])));
+        const float      draws = (r == 3) ? 0.0f : (0.02f * (height_draw[r - 1] + height_draw[r]));
+        const float      dy    = height * (std::abs(to.y - from.y) + draws);
+        out_ring_t[r] = out_ring_t[r - 1] + std::sqrt((dr * dr) + (dy * dy));
+    }
+}
 
 void generate_land_mass(const Kit_parameter_values& values, GEO::Mesh& mesh)
 {
@@ -444,26 +482,23 @@ void generate_land_mass(const Kit_parameter_values& values, GEO::Mesh& mesh)
     Lobes{random, land_lobe_depth}.get_columns(n, lobes);
     std::vector<glm::vec3> directions(n);
     std::vector<float>     gullies   (n);
+    std::vector<float>     point_s   (n); // each column's angle, a share of the turn
     for (uint32_t i = 0; i < n; ++i) {
         const float offset = random.next_range(-0.22f, 0.22f);
         gullies[i]    = random.next_unit();
-        directions[i] = get_kit_around_y(kit_two_pi * (static_cast<float>(i) + offset) / static_cast<float>(n));
+        point_s[i]    = (static_cast<float>(i) + offset) / static_cast<float>(n);
+        directions[i] = get_kit_around_y(kit_two_pi * point_s[i]);
     }
 
-    // Two benches: columns within a window of the perimeter; 2 is a full bench, 1 its tapering end.
+    // Two benches by angle, from a stream of their own (T9): the columns within each one's window; 2 is a full bench,
+    // 1 its tapering end.
+    Kit_random bench_random{values.get_seed(), "land mass benches"};
+    const float first_center  = bench_random.next_range(0.0f, 1.0f);
+    const float second_center = first_center + 0.5f + bench_random.next_range(0.0f, land_second_shift);
     std::vector<uint32_t> bench(n, 0u);
-    const uint32_t first_center  = random.next_u32() % n;
-    const uint32_t second_center = (first_center + (n / 2) + (random.next_u32() % 3u)) % n;
-    const auto add_bench = [&bench, n](const uint32_t center, const uint32_t half_width) {
-        for (uint32_t i = 0; i < n; ++i) {
-            const uint32_t ahead    = ((i + n) - center) % n;
-            const uint32_t distance = std::min(ahead, n - ahead);
-            const uint32_t level    = (distance <= half_width) ? 2u : ((distance == (half_width + 1u)) ? 1u : 0u);
-            bench[i] = std::max(bench[i], level);
-        }
-    };
-    add_bench(first_center, std::max(1u, n / 6u));
-    add_bench(second_center, std::max(1u, n / 10u));
+    for (uint32_t i = 0; i < n; ++i) {
+        bench[i] = std::max(get_land_bench_level(point_s[i], first_center, land_first_bench), get_land_bench_level(point_s[i], second_center, land_second_bench));
+    }
 
     std::vector<glm::vec3> points;
     points.reserve(land_rings.size() * n);
@@ -500,21 +535,28 @@ void generate_land_mass(const Kit_parameter_values& values, GEO::Mesh& mesh)
         }
     }
     const std::array<uint32_t, 2> end_slots{land_earth_slot, land_grass_slot};
+    // Mapped around like the hill, from the dimensions (T9): the foot's circumference, each column at its angle, v down
+    // the flanks from the top; the ground and the level top are flat fans and map by T4.
+    std::array<float, 7> ring_t{};
+    get_land_ring_t(run, height, erosion, ring_t);
+    const std::array<float, 2> end_t{-base_radius, ring_t.back() + (base_radius - (land_rim_inset * run))};
     Kit_mesh_builder builder{get_kit_crease_degrees(values)};
-    const uint32_t first_facet = builder.get_facet_count();
     add_loft(builder, Kit_loft{
-        .points      = points,
-        .point_count = static_cast<int>(n),
-        .first_end   = Kit_loft_end::fan,
-        .last_end    = Kit_loft_end::fan,
-        .first_point = glm::vec3{0.0f, 0.0f, 0.0f},
-        .last_point  = glm::vec3{0.0f, height, 0.0f},
-        .cell        = Kit_loft_cell::diagonal_a,
-        .cell_slots  = cell_slots,
-        .end_slots   = end_slots,
-        .seam_point  = get_kit_loft_texture_seam_point(points, static_cast<int>(n))
+        .points        = points,
+        .point_count   = static_cast<int>(n),
+        .first_end     = Kit_loft_end::fan,
+        .last_end      = Kit_loft_end::fan,
+        .first_point   = glm::vec3{0.0f, 0.0f, 0.0f},
+        .last_point    = glm::vec3{0.0f, height, 0.0f},
+        .cell          = Kit_loft_cell::diagonal_a,
+        .cell_slots    = cell_slots,
+        .end_slots     = end_slots,
+        .around_length = kit_two_pi * base_radius,
+        .point_s       = point_s,
+        .ring_t        = ring_t,
+        .end_t         = end_t,
+        .seam_point    = get_kit_loft_texture_seam_point(points, static_cast<int>(n))
     });
-    builder.map_planar(first_facet, Kit_texture_frame{}); // Q6: the land mass is projected from above
     builder.write(mesh);
 }
 
@@ -787,9 +829,33 @@ void add_clump(Kit_mesh_builder& builder, Kit_random& random, const glm::vec3& c
     const float     top_z  = draw_kit_signed(random);
     const glm::vec3 top    = center + glm::vec3{0.2f * radii.x * top_x, radii.y, 0.2f * radii.z * top_z};
     const glm::vec3 bottom = center + glm::vec3{0.0f, flat ? 0.0f : (-0.8f * radii.y), 0.0f};
-    // A lump of leaves: round all over, the flat base on the ground a hard edge.
+    // A lump of leaves: round all over, the flat base on the ground a hard edge. Each ring is turned half a column of the
+    // default count on from the one below: the short diagonal joins them, and its map turns with it (s at each point's
+    // angle).
     constexpr std::array<uint32_t, 1> base_ring{0u};
-    add_rounded_solid(builder, points, sides, bottom, top, kit_two_pi * std::max(radii.x, radii.z), flat ? std::span<const uint32_t>{base_ring} : std::span<const uint32_t>{});
+    std::vector<float> point_s(static_cast<std::size_t>(sides));
+    for (int i = 0; i < sides; ++i) {
+        point_s[static_cast<std::size_t>(i)] = static_cast<float>(i) / static_cast<float>(sides);
+    }
+    std::array<float, 4> ring_s{};
+    for (std::size_t r = 0; r < ring_s.size(); ++r) {
+        ring_s[r] = 0.5f * static_cast<float>(r) / static_cast<float>(clump_sides);
+    }
+    add_loft(builder, Kit_loft{
+        .points        = points,
+        .point_count   = sides,
+        .first_end     = Kit_loft_end::fan,
+        .last_end      = Kit_loft_end::fan,
+        .first_point   = bottom,
+        .last_point    = top,
+        .cell          = Kit_loft_cell::diagonal_b,
+        .hard_rings    = flat ? std::span<const uint32_t>{base_ring} : std::span<const uint32_t>{},
+        .shading       = Kit_loft_shading::smooth,
+        .around_length = kit_two_pi * std::max(radii.x, radii.z),
+        .point_s       = point_s,
+        .ring_s        = ring_s,
+        .seam_point    = get_kit_loft_texture_seam_point(points, sides)
+    });
 }
 
 // The leaf coordinate of the clump added from first about center: 0 at its attachment, the clump's surface toward the

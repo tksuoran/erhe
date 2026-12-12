@@ -61,9 +61,18 @@ void add_tube(Kit_mesh_builder& builder, const std::span<const Tube_ring> rings,
         }
         if ((r + 1) < rings.size()) {
             band_slots.push_back(ring.slot);
-            const glm::vec3 here = ring.place.at(glm::vec3{0.0f, ring.y, 0.0f});
-            const glm::vec3 next = rings[r + 1].place.at(glm::vec3{0.0f, rings[r + 1].y, 0.0f});
-            ring_t.push_back(std::sqrt(glm::dot(next - here, next - here) + ((rings[r + 1].radius - ring.radius) * (rings[r + 1].radius - ring.radius))));
+            const Tube_ring& next_ring = rings[r + 1];
+            const glm::vec3  here      = ring.place.at(glm::vec3{0.0f, ring.y, 0.0f});
+            const glm::vec3  next      = next_ring.place.at(glm::vec3{0.0f, next_ring.y, 0.0f});
+            // A band of a bend is longest on its outer side: the centres' chord times (bend + radius) / bend (U12).
+            float       along  = glm::length(next - here);
+            const float turned = std::acos(std::clamp(glm::dot(glm::normalize(ring.place.y), glm::normalize(next_ring.place.y)), -1.0f, 1.0f));
+            if ((turned > 1.0e-4f) && (along > 0.0f)) {
+                const float bend = along / (2.0f * std::sin(0.5f * turned));
+                along *= (bend + std::max(ring.radius, next_ring.radius)) / bend;
+            }
+            const float dr = next_ring.radius - ring.radius;
+            ring_t.push_back(std::sqrt((along * along) + (dr * dr)));
         }
     }
     // t along the tube grows from its last ring.

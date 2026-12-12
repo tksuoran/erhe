@@ -132,20 +132,31 @@ public:
     float band;     // the bed's own reach: hard beds stand out, soft ones are worn back
 };
 
-// The columns of a ledge: a window of the perimeter, its two end columns set back half as deep.
+constexpr double spire_back_share = 0.25;   // the piece's back (-Z) in turns from +X
+constexpr double spire_near_share = 1.0e-9; // turns: a column at a ledge's end
+
+// The share of the turn from `from` on to `to`, in [0, 1).
+[[nodiscard]] auto get_turns_on(const double from, const double to) -> double
+{
+    const double turns = to - from;
+    return turns - std::floor(turns);
+}
+
+// A ledge: a window of the perimeter in turns (T9: its place follows no column count). The columns inside are set back,
+// the two at its exact ends half as deep.
 class Spire_ledge
 {
 public:
-    uint32_t start {0};
-    uint32_t length{0};
+    double start{0.0};
+    double span {0.0};
 
-    [[nodiscard]] auto weight(const uint32_t column, const uint32_t column_count) const -> float
+    [[nodiscard]] auto weight(const double share) const -> float
     {
-        const uint32_t offset = (column + column_count - start) % column_count;
-        if (offset >= length) {
-            return 0.0f;
+        const double on = get_turns_on(start, share);
+        if ((on < spire_near_share) || (on > (1.0 - spire_near_share)) || (std::abs(on - span) < spire_near_share)) {
+            return 0.5f;
         }
-        return ((offset == 0) || ((offset + 1) == length)) ? 0.5f : 1.0f;
+        return (on < span) ? 1.0f : 0.0f;
     }
 };
 
@@ -153,19 +164,64 @@ public:
 constexpr double spire_ledge_span_min = 2.0 / 12.0;
 constexpr double spire_ledge_span_max = 5.0 / 12.0;
 
-// The ledge of a window in turns (T9: its place follows no column count): the columns whose angle i / n falls inside,
-// at least two, so it has a shelf cell at every column count.
-[[nodiscard]] auto make_spire_ledge(const uint32_t start_draw, const uint32_t span_draw, const uint32_t n) -> Spire_ledge
+[[nodiscard]] auto make_spire_ledge(const uint32_t start_draw, const uint32_t span_draw) -> Spire_ledge
 {
     constexpr double draw_range = 4294967296.0;
-    const double start = static_cast<double>(start_draw) / draw_range;
-    const double span  = spire_ledge_span_min + ((spire_ledge_span_max - spire_ledge_span_min) * (static_cast<double>(span_draw) / draw_range));
-    const double first = std::ceil(start * static_cast<double>(n));
-    const double end   = std::ceil((start + span) * static_cast<double>(n));
     return Spire_ledge{
-        .start  = static_cast<uint32_t>(first) % n,
-        .length = std::max(static_cast<uint32_t>(end - first), 2u)
+        .start = static_cast<double>(start_draw) / draw_range,
+        .span  = spire_ledge_span_min + ((spire_ledge_span_max - spire_ledge_span_min) * (static_cast<double>(span_draw) / draw_range))
     };
+}
+
+// A column's place in turns; a column at a ledge's end or at the back stands at its angle exactly.
+class Spire_column
+{
+public:
+    double share{0.0};
+    bool   exact{false};
+};
+
+constexpr double spire_exact_gap = 1.0 / 24.0; // turns: exact places nearer than half a column of the default 12 share one
+
+// The exact places from the ledges' draws alone (T9): each ledge's two ends and the back, a place nearer than
+// spire_exact_gap to an earlier one moved onto it (a ledge's end with it). Returns the back's place.
+[[nodiscard]] auto make_spire_places(const std::span<Spire_ledge> ledges, std::vector<double>& out_places) -> double
+{
+    out_places.clear();
+    const auto place = [&out_places](const double wanted) -> double {
+        const double share = get_turns_on(0.0, wanted);
+        for (const double existing : out_places) {
+            const double distance = get_turns_on(share, existing);
+            if (std::min(distance, 1.0 - distance) < spire_exact_gap) {
+                return existing;
+            }
+        }
+        out_places.push_back(share);
+        return share;
+    };
+    for (Spire_ledge& ledge : ledges) {
+        const double end = ledge.start + ledge.span;
+        ledge.start = place(ledge.start);
+        ledge.span  = get_turns_on(ledge.start, place(end));
+    }
+    return place(spire_back_share);
+}
+
+// The columns: one at each exact place and the arc to the next one divided evenly into about its share of n cells, at
+// least one, from integers alone (the draws' bits and n), so the topology follows from them and grows with n.
+void make_spire_columns(const uint32_t n, std::vector<double>& places, std::vector<Spire_column>& out_columns)
+{
+    std::sort(places.begin(), places.end());
+    out_columns.clear();
+    for (std::size_t j = 0; j < places.size(); ++j) {
+        const double from  = places[j];
+        const double arc   = (places.size() == 1) ? 1.0 : get_turns_on(from, places[(j + 1) % places.size()]);
+        const long   cells = std::max(1L, std::lround(arc * static_cast<double>(n)));
+        out_columns.push_back(Spire_column{.share = from, .exact = true});
+        for (long k = 1; k < cells; ++k) {
+            out_columns.push_back(Spire_column{.share = get_turns_on(0.0, from + (arc * static_cast<double>(k) / static_cast<double>(cells))), .exact = false});
+        }
+    }
 }
 
 // A fallen block on the ground about the center: a five-sided stump with an uneven top.
@@ -217,7 +273,7 @@ void generate_rock_spire(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const float         lean      = std::tan(glm::radians(values.get_float("lean")));
     const float         roughness = values.get_float("roughness");
     const int           strata    = std::clamp(values.get_int("strata"), 2, spire_strata_max);
-    const uint32_t      n         = static_cast<uint32_t>(values.get_int("segments"));
+    const uint32_t      segments  = static_cast<uint32_t>(values.get_int("segments"));
 
     Kit_random random{values.get_seed(), "rock spire v2"};       // moves vertices
     Kit_random cells {values.get_seed(), "rock spire v2 cells"}; // decides the topology: integer draws only
@@ -285,8 +341,26 @@ void generate_rock_spire(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const float notch_heading = random.next_range(0.0f, kit_two_pi);
     const float kink_heading  = random.next_range(0.0f, kit_two_pi);
     const float kink_draw     = random.next_range(0.4f, 1.0f);
-    std::vector<float> angles(n);
-    std::vector<float> plan  (n); // radius factor of the column at every row
+    std::array<Spire_ledge, spire_ledge_max> ledges{};
+    for (int l = 0; l < form.ledges; ++l) {
+        const uint32_t start_draw = ledge_draws.next_u32();
+        const uint32_t span_draw  = ledge_draws.next_u32();
+        ledges[static_cast<std::size_t>(l)] = make_spire_ledge(start_draw, span_draw);
+    }
+    std::vector<double>       places;
+    std::vector<Spire_column> columns;
+    const double back = make_spire_places(std::span<Spire_ledge>{ledges.data(), static_cast<std::size_t>(form.ledges)}, places);
+    make_spire_columns(segments, places, columns);
+    const uint32_t n           = static_cast<uint32_t>(columns.size());
+    uint32_t       back_column = 0;
+    for (uint32_t i = 0; i < n; ++i) {
+        if (columns[i].exact && (columns[i].share == back)) {
+            back_column = i;
+        }
+    }
+    std::vector<float> angles (n);
+    std::vector<float> point_s(n); // each column's angle, a share of the turn
+    std::vector<float> plan   (n); // radius factor of the column at every row
     std::vector<float> bias  (n); // the column leans in or out with the height
     std::vector<float> shift (n); // in [-1, 1]
     std::vector<float> skirt (n); // the base ring's reach
@@ -303,9 +377,15 @@ void generate_rock_spire(const Kit_parameter_values& values, GEO::Mesh& mesh)
         const uint32_t shoulder    = cells.next_u32() % static_cast<uint32_t>(strata - 1);
         const uint32_t groove_draw = cells.next_u32() % 3u;
         const uint32_t fault_new   = cells.next_u32() % 3u;
-        const float    angle       = kit_two_pi * (static_cast<float>(i) + (0.3f * roughness * angle_draw)) / static_cast<float>(n);
+        // A column off an exact place moves by a share of the gap toward the neighbour it moves to.
+        const Spire_column& column = columns[i];
+        const double        toward = (angle_draw > 0.0f)
+            ? get_turns_on(column.share, columns[(i + 1) % n].share)
+            : get_turns_on(columns[(i + n - 1) % n].share, column.share);
+        const double        share  = column.exact ? column.share : (column.share + (static_cast<double>(0.3f * roughness * angle_draw) * toward));
+        const float         angle  = kit_two_pi * static_cast<float>(share);
         const float    lobes       = 1.0f + (roughness * ((0.18f * std::sin((2.0f * angle) + phase_2)) + (0.10f * std::sin((3.0f * angle) + phase_3))));
-        const float    flute       = (groove_draw == 0u) ? (1.0f - (0.34f * roughness)) : (1.0f + (0.12f * roughness * flute_draw));
+        const float    flute       = ((groove_draw == 0u) && !columns[i].exact) ? (1.0f - (0.34f * roughness)) : (1.0f + (0.12f * roughness * flute_draw));
         if ((i == 0) || (fault_new == 0u)) {
             fault = fault_draw;
         }
@@ -317,13 +397,6 @@ void generate_rock_spire(const Kit_parameter_values& values, GEO::Mesh& mesh)
         shoulder_at[i]    = 1 + static_cast<int>(shoulder);
         shoulder_depth[i] = 0.26f * roughness * depth_draw;
     }
-    std::array<Spire_ledge, spire_ledge_max> ledges{};
-    for (int l = 0; l < form.ledges; ++l) {
-        const uint32_t start_draw = ledge_draws.next_u32();
-        const uint32_t span_draw  = ledge_draws.next_u32();
-        ledges[static_cast<std::size_t>(l)] = make_spire_ledge(start_draw, span_draw, n);
-    }
-
     const glm::vec2 lean_direction{std::cos(heading), -std::sin(heading)};
     const glm::vec2 kink = (0.35f * roughness * kink_draw * radius * shaft) * glm::vec2{std::cos(kink_heading), -std::sin(kink_heading)};
     const auto center_at = [&lean_direction, &kink, lean, height](const float y) -> glm::vec2 {
@@ -356,7 +429,7 @@ void generate_rock_spire(const Kit_parameter_values& values, GEO::Mesh& mesh)
             }
             if (row.shelf_of >= 0) {
                 // In the ledge's window the shelf rises a little from the lip row; the face above stays set back.
-                const float weight = ledges[static_cast<std::size_t>(row.shelf_of)].weight(i, n);
+                const float weight = ledges[static_cast<std::size_t>(row.shelf_of)].weight(columns[i].share);
                 const float rise   = 0.25f * (nominal - (rows[r - 1].t * height));
                 setback[i] *= 1.0f - (form.ledge_depth * weight);
                 y = y + (weight * ((lip_y[i] + rise) - y));
@@ -365,7 +438,7 @@ void generate_rock_spire(const Kit_parameter_values& values, GEO::Mesh& mesh)
                 reach *= setback[i]; // a cap rock overhangs its neck all around
             }
             if (row.lip_of >= 0) {
-                reach *= 1.0f + (0.05f * ledges[static_cast<std::size_t>(row.lip_of)].weight(i, n));
+                reach *= 1.0f + (0.05f * ledges[static_cast<std::size_t>(row.lip_of)].weight(columns[i].share));
                 lip_y[i] = y;
             }
             reach *= 1.0f - (row.cut * (0.15f + (0.85f * std::max(0.0f, std::cos(angles[i] - notch_heading)))));
@@ -386,7 +459,7 @@ void generate_rock_spire(const Kit_parameter_values& values, GEO::Mesh& mesh)
             const uint32_t j        = (i + 1) % n;
             const uint32_t diagonal = cells.next_u32() % 2u;
             const bool     turf     = (lip_of >= 0) &&
-                (ledges[static_cast<std::size_t>(lip_of)].weight(i, n) > 0.0f) && (ledges[static_cast<std::size_t>(lip_of)].weight(j, n) > 0.0f);
+                (ledges[static_cast<std::size_t>(lip_of)].weight(columns[i].share) > 0.0f) && (ledges[static_cast<std::size_t>(lip_of)].weight(columns[j].share) > 0.0f);
             loft_cells.push_back((diagonal == 0u) ? Kit_loft_cell::diagonal_a : Kit_loft_cell::diagonal_b);
             cell_slots.push_back(turf ? spire_turf_slot : spire_rock_slot);
         }
@@ -401,31 +474,74 @@ void generate_rock_spire(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const float       apex_y     = top_y + (point ? std::min((1.1f * top_radius) + (0.04f * radius), 0.25f * height) : std::min(0.05f * top_radius, 0.02f * height));
     const glm::vec2   apex_shift = (point ? (0.45f * top_radius * roughness) : 0.0f) * glm::vec2{apex_x, apex_z};
     const glm::vec2   apex_at    = center_at(apex_y) + apex_shift;
-    // The length along from the dimensions (T9: the columns follow the segment count): a column's profile through every
-    // ledge at its rows' nominal heights and reaches, shared by the bands' longest cells (U12).
-    float     along_length = 0.0f;
-    float     ledge_setback = 1.0f;
-    glm::vec2 previous{0.0f};
+    // Along from the dimensions (T9: the columns follow the segment count): each band at its longest, a column whose plan,
+    // flute, lean, shoulder and noise reach out and whose rows shift apart, through the ledges or past them, so every
+    // band's longest cell is at most the tile and the others denser (U12).
+    const float column_reach = (1.0f + (0.28f * roughness)) * (1.0f + (0.12f * roughness)) * (1.0f + (0.096f * roughness));
+    std::vector<float> ring_t(row_count, 0.0f);
+    float ledge_setback = 1.0f;
+    std::array<glm::vec2, 2> previous{}; // the profile past the ledges and through them
+    float                    previous_noise{0.0f};
     for (std::size_t r = 0; r < row_count; ++r) {
-        const Spire_row& row = rows[r];
-        float y = row.t * height;
+        const Spire_row& row     = rows[r];
+        const float      plain_y = row.t * height;
+        float            ledge_y = plain_y;
         if (row.shelf_of >= 0) {
             ledge_setback *= 1.0f - form.ledge_depth;
-            y = previous.y + (0.25f * (y - (rows[r - 1].t * height)));
+            ledge_y = previous[1].y + (0.25f * (plain_y - (rows[r - 1].t * height)));
         }
-        const float     reach = radius * row.scale * row.band * ((row.stratum >= 0) ? ledge_setback : 1.0f) * ((row.lip_of >= 0) ? 1.05f : 1.0f);
-        const glm::vec2 point{reach, (r == 0) ? 0.0f : y};
+        const float plain_reach = radius * row.scale * row.band * ((row.lip_of >= 0) ? 1.05f : 1.0f);
+        const float ledge_reach = plain_reach * ((row.stratum >= 0) ? ledge_setback : 1.0f);
+        const float noise       = roughness * ((r == 0) ? 0.2f : 0.1f);
+        const std::array<glm::vec2, 2> point{glm::vec2{plain_reach, (r == 0) ? 0.0f : plain_y}, glm::vec2{ledge_reach, (r == 0) ? 0.0f : ledge_y}};
         if (r > 0) {
-            along_length += glm::length(point - previous);
+            float longest = 0.0f;
+            for (std::size_t k = 0; k < point.size(); ++k) {
+                const float shoulder = 0.26f * roughness * std::max(point[k].x, previous[k].x);
+                const float dr       = column_reach * (std::abs(point[k].x - previous[k].x) + (noise * point[k].x) + (previous_noise * previous[k].x) + shoulder);
+                const float dy       = std::abs(point[k].y - previous[k].y) + (roughness * (freedom[r] + freedom[r - 1]));
+                longest = std::max(longest, std::sqrt((dr * dr) + (dy * dy)));
+            }
+            ring_t[r] = ring_t[r - 1] + longest;
         }
-        previous = point;
+        previous       = point;
+        previous_noise = noise;
     }
-    std::vector<float> ring_t;
-    get_kit_longest_cell_t(points, static_cast<int>(n), ring_t);
-    const float measured_along = ring_t.back();
-    for (float& t : ring_t) {
-        t *= along_length / measured_along;
+    // Around: each exact column at its angle (T9), the columns between two of them sharing the turn between by their
+    // widest cells over all rows, so the flutes take their width.
+    std::vector<float> widest_cell(n, 0.0f);
+    for (std::size_t r = 0; r < row_count; ++r) {
+        for (uint32_t i = 0; i < n; ++i) {
+            widest_cell[i] = std::max(widest_cell[i], glm::length(points[(r * n) + ((i + 1) % n)] - points[(r * n) + i]));
+        }
     }
+    std::vector<uint32_t> exact_columns;
+    for (uint32_t i = 0; i < n; ++i) {
+        if (columns[i].exact) {
+            exact_columns.push_back(i);
+        }
+    }
+    for (std::size_t k = 0; k < exact_columns.size(); ++k) {
+        const uint32_t from  = exact_columns[k];
+        const uint32_t to    = exact_columns[(k + 1) % exact_columns.size()];
+        const double   turns = (from == to) ? 1.0 : get_turns_on(columns[from].share, columns[to].share);
+        float total = 0.0f;
+        for (uint32_t i = from; ; i = (i + 1) % n) {
+            total += widest_cell[i];
+            if (((i + 1) % n) == to) {
+                break;
+            }
+        }
+        float sum = 0.0f;
+        for (uint32_t i = from; ; i = (i + 1) % n) {
+            point_s[i] = static_cast<float>(columns[from].share + (turns * static_cast<double>(sum / total)));
+            sum += widest_cell[i];
+            if (((i + 1) % n) == to) {
+                break;
+            }
+        }
+    }
+    const std::array<float, 2> end_t{-radius * rows.front().scale, ring_t.back() + std::sqrt((top_radius * top_radius) + ((apex_y - top_y) * (apex_y - top_y)))};
     // The base is a fan about a point on the origin; the top fan has the slot of the top.
     const std::array<uint32_t, 2> end_slots{spire_rock_slot, form.top_slot};
     add_loft(builder, Kit_loft{
@@ -439,8 +555,10 @@ void generate_rock_spire(const Kit_parameter_values& values, GEO::Mesh& mesh)
         .cell_slots    = cell_slots,
         .end_slots     = end_slots,
         .around_length = kit_two_pi * radius * widest_scale,
+        .point_s       = point_s,
         .ring_t        = ring_t,
-        .seam_point    = get_kit_loft_texture_seam_point(points, static_cast<int>(n))
+        .end_t         = end_t,
+        .seam_point    = back_column // the back stands at a column of its own at every detail
     });
 
     // Fallen blocks half sunk in the foot.
@@ -577,7 +695,7 @@ void add_nature_rock_shapes(std::vector<Kit_shape_definition>& shapes)
         shape.material_slots  = {"rock", "grass"};
         shape.normal_style    = Kit_normal_style::smooth; // when the shading parameter is smooth
         shape.default_shading = Kit_shading::faceted;
-        shape.triangle_budget = 440;
+        shape.triangle_budget = 480;
         shape.collision       = Kit_collision::triangle_mesh;
         shape.randomness      = Kit_randomness::seeded;
         shape.detail_counts   = {{"segments", 1, 2}};

@@ -327,6 +327,9 @@ auto get_texcoord_enforced_shapes() -> const std::vector<std::string>&
         "architecture.stairs",
         "nature.rock",
         "nature.hill",
+        "nature.land_mass",
+        "nature.tree",
+        "nature.bush",
         "nature.palm",
         "nature.leaf_plant",
         "nature.succulent",
@@ -339,10 +342,7 @@ auto get_texcoord_enforced_shapes() -> const std::vector<std::string>&
 auto get_texcoord_excluded_shapes() -> const std::vector<Texcoord_exclusion>&
 {
     static const std::vector<Texcoord_exclusion> excluded{
-        {"nature.rock_spire",       "U17, U19: the grass shelf's bounds follow the column count (K7); R4F"},
-        {"nature.tree",             "U18, U19: a foliage clump's diagonal leaves a corner without a stable tangent (K6); R4F"},
-        {"nature.bush",             "R4F: the tree's foliage clumps, seeds 3 and 17 under smooth shading (K6)"},
-        {"nature.land_mass",        "U19: its walls map planar per facet, discontinuous across the edges within the crease angle (K5); R4F"},
+        {"nature.rock_spire",       "R4F: under smooth shading a few corners of its rough faces have no stable tangent (K6), 2 at seed 3"},
         {"architecture.door_wall",  "R4F: the door's metric faces meet planar faces 48 degrees apart, within the crease angle (K5)"},
         {"architecture.battlement", "R4F: planar faces 45 degrees apart, each mapped in its own plane, within the crease angle (K5)"},
         {"architecture.roof",       "R4F: the slab's along map has a period of 9.4 tiles, not whole, its seam on the flat underside (K5)"},

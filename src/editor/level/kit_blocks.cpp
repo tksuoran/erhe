@@ -156,6 +156,8 @@ auto add_loft(Kit_mesh_builder& builder, const Kit_loft& loft) -> uint32_t
     ERHE_VERIFY(loft.ring_t.empty()     || (loft.ring_t.size() == ring_count) || (loop && (loft.ring_t.size() == (ring_count + 1))));
     ERHE_VERIFY(!fitted || (!loft.point_s.empty() && !loft.ring_t.empty()));
     ERHE_VERIFY(loft.end_t.empty() || (!loop && (loft.end_t.size() == 2) && !loft.ring_t.empty()));
+    ERHE_VERIFY(!fitted || (fan_end_count == 0) || !loft.end_t.empty()); // a fitted fan's point is where the image ends
+    ERHE_VERIFY(loft.ring_s.empty() || ((loft.ring_s.size() == ring_count) && closed && !fitted));
     ERHE_VERIFY((loft.seam_point < n) && (loft.mirror_run >= 1));
     ERHE_VERIFY(((loft.first_end != Kit_loft_end::paired) && (loft.last_end != Kit_loft_end::paired)) || (closed && ((n % 2) == 0) && (n >= 4)));
 
@@ -261,8 +263,12 @@ auto add_loft(Kit_mesh_builder& builder, const Kit_loft& loft) -> uint32_t
             }
         }
     }
+    // A ring's own turn against the first, as s at the period of period_ring.
+    const auto get_shift = [&](const uint32_t ring, const uint32_t period_ring) -> float {
+        return loft.ring_s.empty() ? 0.0f : (loft.ring_s[ring] * ring_period[period_ring]);
+    };
     const auto get_around = [&](const uint32_t ring, const uint32_t i) -> float {
-        return relative[i] * ring_period[ring];
+        return (relative[i] * ring_period[ring]) + get_shift(ring, ring);
     };
     // The coordinate around of cell i's second point: past the seam, one period on.
     const auto get_next_around = [&](const uint32_t ring, const uint32_t i) -> float {
@@ -348,10 +354,11 @@ auto add_loft(Kit_mesh_builder& builder, const Kit_loft& loft) -> uint32_t
                 cell = ((2u * (i % run)) < run) ? Kit_loft_cell::diagonal_b : Kit_loft_cell::diagonal_a;
             }
             const std::array<float, 2> cell_around = get_cell_around(band, i);
+            const float                turn        = get_shift(upper_ring, band) - get_shift(band, band); // the upper ring's against the lower
             const Corner a{lower + i, make_param(along[band],     cell_around[0])};
             const Corner b{lower + j, make_param(along[band],     cell_around[1])};
-            const Corner c{upper + j, make_param(along[band + 1], cell_around[1])};
-            const Corner d{upper + i, make_param(along[band + 1], cell_around[0])};
+            const Corner c{upper + j, make_param(along[band + 1], cell_around[1] + turn)};
+            const Corner d{upper + i, make_param(along[band + 1], cell_around[0] + turn)};
             if (cell == Kit_loft_cell::diagonal_a) {
                 add_triangle(a, b, c);
                 add_triangle(a, c, d);
@@ -389,16 +396,8 @@ auto add_loft(Kit_mesh_builder& builder, const Kit_loft& loft) -> uint32_t
                 if (!loft.ring_w1.empty()) {
                     builder.set_vertex_w1(apex, loft.ring_w1[ring]);
                 }
-                // T7: the surface map continues to the point, at its end_t where given; else fitted coordinates run on at the
-                // last band's rate.
-                float apex_along = is_first ? (along[0] - reach) : (along[ring_count - 1] + reach);
-                if (!loft.end_t.empty()) {
-                    apex_along = loft.end_t[is_first ? 0 : 1];
-                } else if (fitted && (ring_count >= 2)) {
-                    const uint32_t inner    = is_first ? 1 : (ring_count - 2);
-                    const float    distance = std::max(get_mean_distance(get_ring(ring), get_ring(inner)), 1.0e-6f);
-                    apex_along = along[ring] + ((along[ring] - along[inner]) * (reach / distance));
-                }
+                // T7: the surface map continues to the point, at its end_t where given, else at the ring's mean reach.
+                const float apex_along = !loft.end_t.empty() ? loft.end_t[is_first ? 0 : 1] : (is_first ? (along[0] - reach) : (along[ring_count - 1] + reach));
                 for (uint32_t i = 0; i < cell_count; ++i) {
                     if (!loft.end_cell_slots.empty()) {
                         builder.set_slot(loft.end_cell_slots[end_cell_base + i]);

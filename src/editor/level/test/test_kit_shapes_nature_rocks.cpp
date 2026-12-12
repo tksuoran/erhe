@@ -84,6 +84,17 @@ void for_each_corner(const Kit_parameter_values& values, const std::vector<std::
 
 const std::vector<std::string> spire_floats{"height", "radius", "taper", "lean", "roughness"};
 
+// The spire's columns: the segments and a column at each ledge's end and at the back; the base ring comes first, on the
+// ground.
+[[nodiscard]] auto get_spire_column_count(const GEO::Mesh& mesh) -> GEO::index_t
+{
+    GEO::index_t count = 0;
+    while ((count < mesh.vertices.nb()) && (point_of(mesh, count).y == 0.0f) && (point_of(mesh, count) != glm::vec3{0.0f})) {
+        ++count;
+    }
+    return count;
+}
+
 TEST(Kit_nature_rocks, rock_spire_forms_pass_at_the_corners_over_seeds)
 {
     const Kit_shape_definition& spire = get_shape("nature.rock_spire");
@@ -153,7 +164,7 @@ TEST(Kit_nature_rocks, rock_spire_seeds_give_several_topologies)
         vertex_counts.insert(generate(values)->vertices.nb());
     }
     EXPECT_EQ(topologies.size(), 30u);
-    EXPECT_EQ(vertex_counts.size(), 3u);
+    EXPECT_EQ(vertex_counts.size(), 9u);
 }
 
 // The shaft's rows never cross at any value: up every column each vertex lies above the one below, the base ring on
@@ -168,7 +179,8 @@ TEST(Kit_nature_rocks, rock_spire_rows_rise_up_every_column)
             for_each_corner(values, {"height", "radius", "roughness", "strata"}, [](const Kit_parameter_values& corner) {
                 SCOPED_TRACE(corner.to_canonical_text());
                 const std::unique_ptr<GEO::Mesh> mesh     = generate(corner);
-                const GEO::index_t               segments = static_cast<GEO::index_t>(corner.get_int("segments"));
+                const GEO::index_t               segments = get_spire_column_count(*mesh);
+                ASSERT_GE(segments, 3u);
                 // The grid's vertices come first, row by row; the origin vertex follows them.
                 GEO::index_t origin = 0;
                 while ((origin < mesh->vertices.nb()) && (point_of(*mesh, origin) != glm::vec3{0.0f})) {
@@ -213,7 +225,7 @@ TEST(Kit_nature_rocks, rock_spire_mesa_top_is_flat_turf)
                 EXPECT_LT(c.y, height + (0.05f * values.get_float("radius")));
             }
         }
-        EXPECT_EQ(top_facets, values.get_int("segments"));
+        EXPECT_EQ(top_facets, static_cast<int>(get_spire_column_count(*mesh)));
     }
 }
 

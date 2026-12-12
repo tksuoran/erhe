@@ -389,7 +389,9 @@ void generate_shore(const Kit_parameter_values& values, GEO::Mesh& mesh)
         }
     }
     Kit_mesh_builder builder{get_kit_crease_degrees(values)};
-    // The top: two triangles per cell, the diagonal alternating, mapped as one surface patch (T11).
+    // The top: two triangles per cell, the diagonal alternating, mapped as one surface patch (T11) projected from above
+    // as every level face maps (u east, v south), so it continues a floor beside it.
+    const uint32_t top_facet = builder.get_facet_count();
     const uint32_t first = add_loft(builder, Kit_loft{
         .points      = grid,
         .point_count = rows + 1,
@@ -398,6 +400,7 @@ void generate_shore(const Kit_parameter_values& values, GEO::Mesh& mesh)
         .last_end    = Kit_loft_end::open,
         .cell        = Kit_loft_cell::alternating
     });
+    builder.map_projected(top_facet, Kit_texture_frame{.origin = glm::vec3{0.0f}, .x_axis = glm::vec3{1.0f, 0.0f, 0.0f}, .up_axis = glm::vec3{0.0f, 0.0f, -1.0f}});
     const auto top = [first, &index](const int i, const int k) -> uint32_t {
         return first + static_cast<uint32_t>(index(i, k));
     };
@@ -467,6 +470,7 @@ void generate_water(const Kit_parameter_values& values, GEO::Mesh& mesh)
         }
     }
     Kit_mesh_builder builder{get_kit_crease_degrees(values)};
+    // A level face: by T4, as every other one.
     add_loft(builder, Kit_loft{
         .points      = grid,
         .point_count = subdivisions + 1,
@@ -475,6 +479,7 @@ void generate_water(const Kit_parameter_values& values, GEO::Mesh& mesh)
         .last_end    = Kit_loft_end::open,
         .cell        = Kit_loft_cell::quad
     });
+    builder.map_planar(0, Kit_texture_frame{});
     builder.write(mesh);
 }
 

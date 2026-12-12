@@ -382,11 +382,12 @@ TEST(Kit_blocks, fitted_map_takes_the_given_shares)
 {
     const std::vector<glm::vec3> points = make_square_rings(2);
     const std::array<float, 4> point_s{0.0f, 0.25f, 0.5f, 0.75f};
-    const std::array<float, 2> ring_t{1.0f, 0.0f};
+    const std::array<float, 2> ring_t{1.0f, 0.5f};
+    const std::array<float, 2> end_t{1.0f, 0.0f}; // the fan's point at the image's end
     Kit_mesh_builder builder;
     add_loft(builder, Kit_loft{
         .points = points, .point_count = 4, .wrap = Kit_loft_wrap::open, .first_end = Kit_loft_end::open, .last_end = Kit_loft_end::fan,
-        .last_point = glm::vec3{0.0f, 2.0f, 0.0f}, .map = Kit_loft_map::fitted, .point_s = point_s, .ring_t = ring_t
+        .last_point = glm::vec3{0.0f, 2.0f, 0.0f}, .map = Kit_loft_map::fitted, .point_s = point_s, .ring_t = ring_t, .end_t = end_t
     });
     const Written_mesh written{builder};
     expect_mapped_unmirrored(written);
@@ -395,6 +396,7 @@ TEST(Kit_blocks, fitted_map_takes_the_given_shares)
     }
     expect_near(written.facets[0][0].texcoord, glm::vec2{0.0f, 1.0f});
     expect_near(written.facets[2][1].texcoord, glm::vec2{0.75f, 1.0f}); // the last cell's second point
+    expect_near(written.facets.back()[2].texcoord, glm::vec2{0.625f, 0.0f}); // the fan's point: v at end_t, u mid cell
 }
 
 TEST(Kit_blocks, fitted_map_folds_across_a_closed_loft)

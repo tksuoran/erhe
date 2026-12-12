@@ -845,22 +845,7 @@ TEST(Kit_texcoords, every_shape_of_the_rows)
 // The excluded shapes, each failing its known checks only.
 TEST(Kit_texcoords, excluded_rock_spire)
 {
-    expect_excluded("nature.rock_spire", {{Texcoord_check::k6, 3}, {Texcoord_check::k7, 1}});
-}
-
-TEST(Kit_texcoords, excluded_tree)
-{
-    expect_excluded("nature.tree", {{Texcoord_check::k6, 1}});
-}
-
-TEST(Kit_texcoords, excluded_bush)
-{
-    expect_excluded("nature.bush", {{Texcoord_check::k6, 3}}); // R4F
-}
-
-TEST(Kit_texcoords, excluded_land_mass)
-{
-    expect_excluded("nature.land_mass", {{Texcoord_check::k5, 235}}); // R4F
+    expect_excluded("nature.rock_spire", {{Texcoord_check::k6, 2}});
 }
 
 TEST(Kit_texcoords, excluded_door_wall)
@@ -940,9 +925,7 @@ TEST(Kit_texcoords, limits)
         {"nature.ground_patch",        "segments=8 size=6.0 dome=0.1 irregularity=0.6",                  {{k6, 10}}},
         {"nature.stepping_stone",      "diameter=4.0 thickness=0.05 sides=5 seed=0",                     {{k5, 2}}},  // C8
         {"nature.leaf_plant",          "form=fern shading=smooth seed=0",                                {{k6, 5}}},  // C9: croziers
-        {"nature.leaf_plant",          "form=tree_fern shading=smooth seed=3",                           {{k6, 3}}},
-        {"nature.tree",                "species=broadleaf seed=3",                                       {{k6, 1}}},  // C9
-        {"nature.tree",                "species=bare seed=3",                                            {{k6, 1}}}
+        {"nature.leaf_plant",          "form=tree_fern shading=smooth seed=3",                           {{k6, 3}}}
     };
     const auto apply = [](editor::Kit_parameter_values& values, const std::string& name, const std::string& text) -> bool {
         if (values.set_enum(name, text)) {
@@ -1176,14 +1159,6 @@ auto get_r4f_forms() -> const std::map<std::string, std::vector<Known_failure>>&
         {"nature.rock_arch seed=3", {{k5, 14}}},
         {"nature.rock_arch seed=7 shading=smooth", {{k5, 14}}},
         {"nature.rock_arch roughness=0.9 seed=5", {{k5, 14}}},
-        {"nature.land_mass footprint=3.0 height=0.5 erosion=0.2 seed=3 shading=faceted", {{k5, 221}}}, // R4F: U19: planar per facet
-        {"nature.land_mass footprint=3.0 height=0.5 erosion=0.9 seed=3 shading=faceted", {{k5, 223}}},
-        {"nature.land_mass footprint=3.0 height=2.0 erosion=0.2 seed=3 shading=faceted", {{k5, 233}}},
-        {"nature.land_mass footprint=3.0 height=2.0 erosion=0.9 seed=3 shading=faceted", {{k5, 229}}},
-        {"nature.land_mass footprint=8.0 height=0.5 erosion=0.2 seed=3 shading=faceted", {{k5, 223}}},
-        {"nature.land_mass footprint=8.0 height=0.5 erosion=0.9 seed=3 shading=faceted", {{k5, 223}}},
-        {"nature.land_mass footprint=8.0 height=2.0 erosion=0.2 seed=3 shading=faceted", {{k5, 224}}},
-        {"nature.land_mass footprint=8.0 height=2.0 erosion=0.9 seed=3 shading=faceted", {{k5, 221}}},
         {"nature.palm species=fan height=5.0 bend=0.0 fronds=8 frond_length=3.0 droop=0.2 seed=0 shading=faceted", {{k5, 109}}}, // R4F: the fan leaves' fitted u jumps
         {"nature.palm species=fan height=5.0 bend=0.0 fronds=8 frond_length=3.0 droop=0.2 seed=0 shading=smooth", {{k5, 109}}},
         {"nature.palm_clump species=rhapis stems=3 height=0.6 spread=0.8 fronds=4 seed=3 shading=faceted", {{k5, 84}}}, // R4F: the rhapis fan leaves' fitted u jumps
@@ -1209,6 +1184,8 @@ auto get_r4f_forms() -> const std::map<std::string, std::vector<Known_failure>>&
         {"nature.leaf_plant form=taro height=0.4 leaves=4 droop=0.1 leaf_width=0.45 seed=7 shading=smooth", {{k5, 40}}},
         {"nature.leaf_plant form=taro height=4.0 leaves=4 droop=0.1 leaf_width=0.25 seed=0 shading=smooth", {{k5, 40}}},
         {"nature.leaf_plant form=taro height=4.0 leaves=12 droop=0.1 leaf_width=0.45 seed=7 shading=smooth", {{k5, 120}}},
+        {"nature.rock_spire form=pinnacle roughness=0.9 segments=20 seed=7 shading=smooth", {{k6, 9}}}, // R4F: corners without a stable tangent
+        {"nature.rock_spire form=stack roughness=0.9 segments=20 seed=7 shading=smooth", {{k6, 4}}},
     };
     return forms;
 }
@@ -1386,7 +1363,7 @@ TEST(Kit_texcoords, c3_forms)
         const char* second_name;
         const char* second_value;
     };
-    const std::array<Form, 63> forms{{
+    const std::array<Form, 65> forms{{
         {"prop.crate",         "lid",    "open",         "slats",      "5"},
         {"prop.crate",         "lid",    "none",         "slats",      "2"},
         {"prop.barrel",        "pose",   "lying",        "hoops",      "2"},
@@ -1420,6 +1397,8 @@ TEST(Kit_texcoords, c3_forms)
         {"industrial.pipe",    "form",   "tee",          "flanges",    "ends"},
         {"industrial.pipe",    "form",   "tee",          "flanges",    "none"},
         {"industrial.pipe",    "form",   "straight",     "diameter",   "0.5"},
+        {"industrial.pipe",    "form",   "elbow",        "length",     "1.0"},
+        {"industrial.pipe",    "form",   "elbow",        "diameter",   "0.5"},
         {"prop.pot",           "form",   "jar",          "neck",       "0.9"},
         {"prop.pot",           "form",   "amphora",      "neck",       "0.3"},
         {"prop.pot",           "form",   "amphora",      "neck",       "0.4"},
@@ -1901,6 +1880,8 @@ TEST(Kit_texcoords, c6_forms)
         {"architecture.window_wall", {{"head", "round"}, {"segments", "4"}}},
         {"architecture.window_wall", {{"head", "pointed"}, {"segments", "32"}}},
         {"architecture.window_wall", {{"head", "round"}, {"segments", "7"}}},
+        {"architecture.window_wall", {{"head", "round"}, {"opening_width", "0.9"}, {"opening_height", "1.2"}}},
+        {"architecture.window_wall", {{"head", "pointed"}, {"opening_width", "0.9"}, {"opening_height", "1.2"}, {"segments", "4"}}},
         {"architecture.window_wall", {{"head", "flat"}, {"thickness", "0.02"}}},
         {"architecture.window_wall", {{"head", "round"}, {"thickness", "4.0"}}},
         {"architecture.window_wall", {{"head", "pointed"}, {"thickness", "0.02"}}},
@@ -2316,6 +2297,34 @@ TEST(Kit_texcoords, c8_forms)
         {"nature.boulder_cluster", {{"shading", "faceted"}}},
         {"nature.stepping_stone",  {{"shading", "faceted"}}},
         {"nature.rock_arch",       {{"shading", "smooth"}}},
+        {"nature.rock_spire", {{"form", "pinnacle"}, {"shading", "faceted"}}},
+        {"nature.rock_spire", {{"form", "pinnacle"}, {"shading", "smooth"}}},
+        {"nature.rock_spire", {{"form", "pinnacle"}, {"roughness", "0.9"}, {"segments", "6"}, {"seed", "3"}, {"shading", "smooth"}}},
+        {"nature.rock_spire", {{"form", "pinnacle"}, {"roughness", "0.9"}, {"segments", "20"}, {"seed", "7"}, {"shading", "smooth"}}},
+        {"nature.rock_spire", {{"form", "pinnacle"}, {"roughness", "0.0"}, {"strata", "16"}, {"seed", "5"}, {"shading", "faceted"}}},
+        {"nature.rock_spire", {{"form", "pinnacle"}, {"height", "0.5"}, {"radius", "0.2"}, {"seed", "11"}, {"shading", "smooth"}}},
+        {"nature.rock_spire", {{"form", "pinnacle"}, {"height", "60.0"}, {"radius", "32.0"}, {"lean", "15.0"}, {"strata", "4"}, {"seed", "13"}, {"shading", "faceted"}}},
+        {"nature.rock_spire", {{"form", "stack"}, {"shading", "faceted"}}},
+        {"nature.rock_spire", {{"form", "stack"}, {"shading", "smooth"}}},
+        {"nature.rock_spire", {{"form", "stack"}, {"roughness", "0.9"}, {"segments", "6"}, {"seed", "3"}, {"shading", "smooth"}}},
+        {"nature.rock_spire", {{"form", "stack"}, {"roughness", "0.9"}, {"segments", "20"}, {"seed", "7"}, {"shading", "smooth"}}},
+        {"nature.rock_spire", {{"form", "stack"}, {"roughness", "0.0"}, {"strata", "16"}, {"seed", "5"}, {"shading", "faceted"}}},
+        {"nature.rock_spire", {{"form", "stack"}, {"height", "0.5"}, {"radius", "0.2"}, {"seed", "11"}, {"shading", "smooth"}}},
+        {"nature.rock_spire", {{"form", "stack"}, {"height", "60.0"}, {"radius", "32.0"}, {"lean", "15.0"}, {"strata", "4"}, {"seed", "13"}, {"shading", "faceted"}}},
+        {"nature.rock_spire", {{"form", "hoodoo"}, {"shading", "faceted"}}},
+        {"nature.rock_spire", {{"form", "hoodoo"}, {"shading", "smooth"}}},
+        {"nature.rock_spire", {{"form", "hoodoo"}, {"roughness", "0.9"}, {"segments", "6"}, {"seed", "3"}, {"shading", "smooth"}}},
+        {"nature.rock_spire", {{"form", "hoodoo"}, {"roughness", "0.9"}, {"segments", "20"}, {"seed", "7"}, {"shading", "smooth"}}},
+        {"nature.rock_spire", {{"form", "hoodoo"}, {"roughness", "0.0"}, {"strata", "16"}, {"seed", "5"}, {"shading", "faceted"}}},
+        {"nature.rock_spire", {{"form", "hoodoo"}, {"height", "0.5"}, {"radius", "0.2"}, {"seed", "11"}, {"shading", "smooth"}}},
+        {"nature.rock_spire", {{"form", "hoodoo"}, {"height", "60.0"}, {"radius", "32.0"}, {"lean", "15.0"}, {"strata", "4"}, {"seed", "13"}, {"shading", "faceted"}}},
+        {"nature.rock_spire", {{"form", "mesa"}, {"shading", "faceted"}}},
+        {"nature.rock_spire", {{"form", "mesa"}, {"shading", "smooth"}}},
+        {"nature.rock_spire", {{"form", "mesa"}, {"roughness", "0.9"}, {"segments", "6"}, {"seed", "3"}, {"shading", "smooth"}}},
+        {"nature.rock_spire", {{"form", "mesa"}, {"roughness", "0.9"}, {"segments", "20"}, {"seed", "7"}, {"shading", "smooth"}}},
+        {"nature.rock_spire", {{"form", "mesa"}, {"roughness", "0.0"}, {"strata", "16"}, {"seed", "5"}, {"shading", "faceted"}}},
+        {"nature.rock_spire", {{"form", "mesa"}, {"height", "0.5"}, {"radius", "0.2"}, {"seed", "11"}, {"shading", "smooth"}}},
+        {"nature.rock_spire", {{"form", "mesa"}, {"height", "60.0"}, {"radius", "32.0"}, {"lean", "15.0"}, {"strata", "4"}, {"seed", "13"}, {"shading", "faceted"}}},
         {"nature.basalt_columns", {{"radius", "0.25"}}},
         {"nature.basalt_columns", {{"radius", "3.0"}, {"column_width", "0.4"}}},
         {"nature.basalt_columns", {{"radius", "8.0"}, {"column_width", "0.8"}, {"shading", "smooth"}}},
@@ -2483,6 +2492,20 @@ TEST(Kit_texcoords, c9_forms)
         {"nature.land_mass", {{"footprint", "8.0"}, {"height", "0.5"}, {"erosion", "0.9"}, {"seed", "3"}, {"shading", "faceted"}}},
         {"nature.land_mass", {{"footprint", "8.0"}, {"height", "2.0"}, {"erosion", "0.2"}, {"seed", "3"}, {"shading", "faceted"}}},
         {"nature.land_mass", {{"footprint", "8.0"}, {"height", "2.0"}, {"erosion", "0.9"}, {"seed", "3"}, {"shading", "faceted"}}},
+        {"nature.land_mass", {{"footprint", "3.0"}, {"height", "0.5"}, {"erosion", "0.2"}, {"seed", "3"}, {"shading", "smooth"}}},
+        {"nature.land_mass", {{"footprint", "3.0"}, {"height", "0.5"}, {"erosion", "0.9"}, {"seed", "3"}, {"shading", "smooth"}}},
+        {"nature.land_mass", {{"footprint", "3.0"}, {"height", "2.0"}, {"erosion", "0.2"}, {"seed", "3"}, {"shading", "smooth"}}},
+        {"nature.land_mass", {{"footprint", "3.0"}, {"height", "2.0"}, {"erosion", "0.9"}, {"seed", "3"}, {"shading", "smooth"}}},
+        {"nature.land_mass", {{"footprint", "8.0"}, {"height", "0.5"}, {"erosion", "0.2"}, {"seed", "3"}, {"shading", "smooth"}}},
+        {"nature.land_mass", {{"footprint", "8.0"}, {"height", "0.5"}, {"erosion", "0.9"}, {"seed", "3"}, {"shading", "smooth"}}},
+        {"nature.land_mass", {{"footprint", "8.0"}, {"height", "2.0"}, {"erosion", "0.2"}, {"seed", "3"}, {"shading", "smooth"}}},
+        {"nature.land_mass", {{"footprint", "8.0"}, {"height", "2.0"}, {"erosion", "0.9"}, {"seed", "3"}, {"shading", "smooth"}}},
+        {"nature.land_mass", {{"segments", "8"}, {"shading", "faceted"}}},
+        {"nature.land_mass", {{"segments", "8"}, {"shading", "smooth"}}},
+        {"nature.land_mass", {{"segments", "48"}, {"shading", "faceted"}}},
+        {"nature.land_mass", {{"segments", "48"}, {"shading", "smooth"}}},
+        {"nature.land_mass", {{"footprint", "0.5"}, {"height", "0.05"}, {"seed", "7"}, {"shading", "faceted"}}},
+        {"nature.land_mass", {{"footprint", "0.5"}, {"height", "0.05"}, {"seed", "7"}, {"shading", "smooth"}}},
         {"nature.tree", {{"shading", "faceted"}}},
         {"nature.tree", {{"species", "broadleaf"}, {"trunk_height", "0.4"}, {"canopy_size", "1.5"}, {"seed", "0"}, {"shading", "faceted"}}},
         {"nature.tree", {{"species", "broadleaf"}, {"trunk_height", "0.4"}, {"canopy_size", "3.0"}, {"seed", "0"}, {"shading", "faceted"}}},
@@ -2515,6 +2538,16 @@ TEST(Kit_texcoords, c9_forms)
         {"nature.bush", {{"size", "0.6"}, {"twigs", "4"}, {"seed", "0"}, {"shading", "smooth"}}},
         {"nature.bush", {{"size", "1.4"}, {"twigs", "2"}, {"seed", "7"}, {"shading", "smooth"}}},
         {"nature.bush", {{"size", "1.4"}, {"twigs", "4"}, {"seed", "0"}, {"shading", "smooth"}}},
+        {"nature.bush", {{"seed", "3"}, {"shading", "smooth"}}},
+        {"nature.bush", {{"seed", "17"}, {"shading", "smooth"}}},
+        {"nature.bush", {{"detail", "0.1"}, {"shading", "smooth"}}},
+        {"nature.tree", {{"detail", "0.1"}, {"shading", "smooth"}}},
+        {"nature.tree", {{"species", "broadleaf"}, {"seed", "3"}, {"shading", "faceted"}}},
+        {"nature.tree", {{"species", "broadleaf"}, {"seed", "3"}, {"shading", "smooth"}}},
+        {"nature.tree", {{"species", "bare"}, {"seed", "3"}, {"shading", "faceted"}}},
+        {"nature.tree", {{"species", "bare"}, {"seed", "3"}, {"shading", "smooth"}}},
+        {"nature.tree", {{"species", "broadleaf"}, {"trunk_height", "0.8"}, {"canopy_size", "3.0"}, {"seed", "17"}, {"shading", "smooth"}}},
+        {"nature.tree", {{"species", "conifer"}, {"trunk_height", "0.8"}, {"canopy_size", "3.0"}, {"seed", "17"}, {"shading", "smooth"}}},
         {"nature.palm", {{"shading", "faceted"}}},
         {"nature.palm", {{"species", "coconut"}, {"height", "1.0"}, {"bend", "0.0"}, {"fronds", "8"}, {"frond_length", "3.0"}, {"droop", "0.2"}, {"seed", "0"}, {"shading", "faceted"}}},
         {"nature.palm", {{"species", "coconut"}, {"height", "5.0"}, {"bend", "0.0"}, {"fronds", "8"}, {"frond_length", "3.0"}, {"droop", "0.2"}, {"seed", "0"}, {"shading", "faceted"}}},

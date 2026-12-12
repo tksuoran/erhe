@@ -168,8 +168,11 @@ not the kit's map. The rules every shape follows:
   counts and the lengths come from dimensions, never from segment counts. A
   feature that would move with `segments` is placed by angle: the rock
   spire's ledges each take a start angle and an angular span in turns from
-  seeded draws, and cover the columns whose angle falls inside, at every
-  detail.
+  seeded draws, with a column at each end, and the land mass's benches a
+  centre and a half width in turns, at every detail. The seam itself lies on
+  the ring point nearest the back, so where no point stands at the back at
+  every detail the map turns by up to half a cell between details (the spire
+  stands a column at the back).
 - Rocks and terrain map as one surface patch, continuous across their smooth
   edges, with the stretch their section reports.
 
@@ -260,7 +263,9 @@ may be sheared and scaled) says where a part stands; the makers
   (`end_cell_slots`). It maps `around` (s around from the seam point, the
   length around a whole number of tiles from two tiles up and the s period
   set to it, t from the last ring, or `ring_t`, and from the last fan point
-  where `end_t` states the fan points' t (a hill's crest); the rings joined
+  where `end_t` states the fan points' t (a hill's crest; a fitted loft with
+  a fan states it); `ring_s` turns a ring's s by a share of the period (a
+  ring set half a column on from the one below); the rings joined
   by bands that are no flat face are one surface, which takes its widest
   ring's share of the length around, so a bore keeps its own density apart
   from its rim), `along` (s along the rings, t around at its true length,
@@ -325,8 +330,8 @@ may be sheared and scaled) says where a part stands; the makers
   edge (a palm nut's top).
 - `add_leaf()` makes a leaf's rings by `make_sweep()` and lofts them `fitted`
   with a fan to the tip: u each profile point's share across the width before
-  the roll, v 1 less the ring's arc length share along the spine, the tip on
-  at the last band's rate; its base cap's facets are walls of `map_fitted()`,
+  the roll, v 1 less the ring's arc length share along the spine, the tip at
+  v 0; its base cap's facets are walls of `map_fitted()`,
   about the upper face's normal at the attachment in the leaf's width and arc
   length. `add_leaf_shell()` is a thin closed leaf: a fan from a hub over a
   rim (counter-clockwise about the upper face's normal), its copy moved by an
@@ -1156,6 +1161,9 @@ it joins plain walls end to end and carries what a wall carries.
   sill into the wall above the head; transoms divide the height from the sill
   to the head (`flat`) or to the springing line, where the highest one lies
   (`round`, `pointed`). Casing and bars are closed parts of their own.
+- Texture coordinates: the surround and the casing map around at the true
+  length of their outermost ring, measured on a fine outline, so the tile
+  count around does not follow `segments`.
 - Walkability (R2.10): a sill higher than the agent's climb makes no way
   through, which every derived sill is; with a sill the agent climbs the
   opening is a doorway and has to pass the door wall's opening check.
@@ -1602,14 +1610,17 @@ base and top; a triangle mesh body; tags `walkable` and `ground`.
 - Seven rings of `segments` columns from the ground up: a talus foot, a cliff
   with gullies down the columns, a bench of turf over two windows of the
   perimeter, a soil band and a turf rim that overhangs the cliff. The benches
-  are found by column index, so the slot of a facet is no float decision.
+  stand by angle, from their own stream "land mass benches": a full bench
+  within 1/6 and 1/10 of a turn of its centre, the second opposite the first
+  and up to 1/10 of a turn on, each tapering over 1/20 of a turn more; a
+  column takes the level its angle falls in.
 - The walkability check holds the top at least the agent's width across at
   the outline's deepest lobe.
-- Texture coordinates: every facet maps planar from the piece's frame, which suits
-  its faceted default; under smooth shading the facets' maps do not continue
-  across their smooth edges. A continuous map would put its benches, which
-  the column count places, into the grass slot's texture-space bounds, and the
-  bounds then differ between details.
+- Texture coordinates: the walls map around like the hill's, at the foot's
+  circumference, each column at its angle, v down the flanks from the top: each
+  band at its longest, a full bench, the deepest gully and the draws reaching
+  out, all from the dimensions. The ground and the level top are flat fans and
+  map planar from the piece's frame.
 
 280 triangles at the defaults.
 
@@ -1663,9 +1674,10 @@ and `foliage`; a triangle mesh body; tags `obstacle` and `decoration`.
   the top or tip; a clump maps around at the clump's widest circumference. A
   conifer tier maps around at its radius, each band at its longest cell over
   the columns its draws can make and its cap points at their distances from
-  the inner and the widest upper ring, all from the dimensions. Under smooth
-  shading a clump's ring vertex where its diagonal cells meet a half column
-  apart can take a tangent more than 60 degrees off a facet's u.
+  the inner and the widest upper ring, all from the dimensions. A clump's
+  rings stand half a column of the default count on from the one below; its
+  cells take the short diagonal, and each ring's s turns with it, so u runs
+  level around the clump.
 
 ### Bush
 
@@ -1759,9 +1771,11 @@ triangle mesh body; seam side -y; smooth shading.
 - The bottom is one quad; the back, front and ends are fans of triangles
   from a bottom corner (the sand falls toward the front, so a back corner sees
   each end's outline).
-- Texture coordinates: the sand is one surface patch, u along Z from the
-  back edge and v along X from the +X end, at the grid's measured lengths; the bottom, back, front and ends map
-  planar from the piece's frame, and the sand's outer edge is a hard edge.
+- Texture coordinates: the sand is one surface patch projected from above as
+  every level face maps, u east along X and v south along Z, so it continues
+  a floor beside it (a slope stretches by its steepness); the bottom, back,
+  front and ends map planar from the piece's frame, and the sand's outer edge
+  is a hard edge.
 - Walkability (R2.10): the steepest slope, `atan(1.5 rise / slope run +
   2 pi undulation / 3)`, is at most the agent's maximum slope; the derive
   ranges keep a derived shore within 40 degrees.
@@ -1774,7 +1788,8 @@ shape with `Kit_mesh_kind::surface` and `Kit_collision::none` (P5 of
 `subdivisions` (quads along each side, 1 - 31, fixed, within the ceiling; vertices for later
 vertex effects) and `seed` (draws nothing); slot `water`; connectors left,
 right, front and back (the edge centers); mirror planes x and z; 2
-triangles at the defaults (budget 2). A piece of it has no physics body and
+triangles at the defaults (budget 2). It maps planar from the piece's frame,
+u east and v south, as every level face. A piece of it has no physics body and
 is not navigation input (`doc/editor/level_tools.md` "Kit brushes"), and it is no surface for snap to
 surface or support (`doc/editor/level_tools.md` "Surface placement"): what is snapped from above passes
 through it to the sand below. It is placed at the water level and other
@@ -1965,15 +1980,19 @@ flat base at its origin. Parameters `form` (`pinnacle`, `stack`, `hoodoo`,
 default mask; slots `rock` and `grass` (the ledge tops and a flat top);
 connector base; a triangle mesh body.
 
-- One grid of `segments` columns and rows from a flaring foot to the top, two
-  triangles a cell with the diagonal by an integer draw. The rows are the
-  foot, the beds of uneven thickness (alternately harder and softer, so they
-  stand out or are worn back), a shelf row after two or three of them, and
-  the hoodoo's cap rock. A ledge is a window of the perimeter whose face is
-  set back above its shelf: a start angle and a span of 1/6 - 5/12 of a turn,
-  drawn from their own stream "rock spire ledges", covering the columns whose
-  nominal angle falls inside, two at least, so the ledges stay in place at
-  every column count.
+- One grid of columns and rows from a flaring foot to the top, two triangles
+  a cell with the diagonal by an integer draw. The rows are the foot, the
+  beds of uneven thickness (alternately harder and softer, so they stand out
+  or are worn back), a shelf row after two or three of them, and the hoodoo's
+  cap rock. A ledge is a window of the perimeter whose face is set back above
+  its shelf: a start angle and a span of 1/6 - 5/12 of a turn, drawn from
+  their own stream "rock spire ledges". A column stands at each ledge's two
+  ends and one at the back (-Z), exactly at their angles; places nearer than
+  1/24 of a turn share one, a ledge's end moving onto the earlier place. The
+  arc between two such columns is divided evenly into its share of
+  `segments` cells, one at least, so the column count grows with `segments`
+  and every shelf covers the same angles at every column count. The columns
+  inside a ledge are set back, its end columns half as deep.
 - Every column has its own plan radius (a lobed plan, about one column in
   three a groove), a shoulder above which it is set back, and a vertical
   shift (a dip plus faults between column blocks) that every row takes as a
@@ -1990,15 +2009,18 @@ connector base; a triangle mesh body.
 - Replace carries `roughness` to and from `nature.rock`; the forms take
   their default (the rock's form names differ).
 - Texture coordinates: the grid maps around at the widest row's
-  circumference; along, a column's nominal profile through every ledge (the
-  rows' heights and reaches from the dimensions, since the columns follow
-  `segments`) shared by the bands' longest cells. A fallen block maps by its
-  widest columns and longest band. The grass shelves and a flat top continue
-  the rock's map; their bounds follow the cells a ledge covers, which differ
-  between column counts, so the grass slot's texture-space bounds follow the column count.
+  circumference from its seam on the back column; each ledge-end and back
+  column at its angle, the columns between two of them sharing the turn
+  between by their widest cells. Along, each band at its longest, a column
+  whose plan, flute, lean, shoulder and noise reach out and whose rows shift
+  apart, through the ledges or past them, from the dimensions; the fans'
+  points past the end rows. A fallen block maps by its widest columns and
+  longest band. The grass shelves and a flat top continue the rock's map.
+  Under smooth shading a few corners of the rough faces have no stable
+  tangent (two at seed 3, up to nine at roughness 0.9).
 
-376 triangles at the defaults, at most 980 (a hoodoo with every parameter at
-its maximum).
+444 triangles at the defaults (budget 480), at most 1026 (a hoodoo with 16
+strata and 20 segments).
 
 ### Basalt columns
 
@@ -3380,7 +3402,9 @@ slot `metal`; connectors start, end and branch; a triangle mesh body; tags
 `industrial` and `pipe`.
 
 - A tube of rings of `segments` points, a side of each ring down, with open
-  ends: a bore 0.8 of the radius wide reaches 0.9 radii into each end.
+  ends: a bore 0.8 of the radius wide reaches 0.9 radii into each end. It maps
+  around from the seam underneath; along, a band of the bend at its outer
+  side's length, the centres' chord times (bend + radius) / bend.
 - `straight`: along X, the length long. `elbow`: two legs of half the length
   meet at the origin; the pipe turns toward -Z by the bend angle about an
   upright axis, in six bands, its bend 1.5 diameters in radius (less where the
