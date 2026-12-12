@@ -1534,7 +1534,7 @@ void Scene_export::Impl::collect_graph_bakes(
                 .block_format      = policy.format,
                 .width             = static_cast<std::uint32_t>(slot.bake->get_width()),
                 .height            = static_cast<std::uint32_t>(slot.bake->get_height()),
-                .level_count       = static_cast<std::uint32_t>(erhe::graphics::get_texture_level_count(slot.bake->get_width(), slot.bake->get_height())), // Bake_levels::mip_chain
+                .level_count       = static_cast<std::uint32_t>(erhe::graphics::get_texture_level_count(slot.bake->get_width(), slot.bake->get_height())), // encode_bake() writes the full chain
                 .recipe            = c_bake_encode_recipe_version
             });
             const std::pair<std::map<Key, std::size_t>::iterator, bool> known = texture_of_key.try_emplace(key, textures.size());
@@ -1787,7 +1787,7 @@ auto Scene_export::Impl::make_texture_payload(const Asset_store& store, const Ex
             std::vector<std::uint8_t> blocks;
             int                       level_count = 0;
             std::string               encode_error;
-            if (!first.bake_layout || !encode_bake(*first.bake_layout, Bake_levels::mip_chain, block_compressor, blocks, level_count, encode_error)) {
+            if (!first.bake_layout || !encode_bake(*first.bake_layout, block_compressor, blocks, level_count, encode_error)) {
                 log_export->error("Export: the bake '{}' was not encoded: {}", first.image_name, first.bake_layout ? encode_error : std::string{"its layout was not read"});
                 break;
             }

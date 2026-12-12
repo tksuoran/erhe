@@ -213,12 +213,13 @@ public:
     // Level 0 of a submitted uncompressed texture, tightly packed (doc/editor/graph_texture.md "Compressed bakes").
     [[nodiscard]] auto read_level_0(const erhe::graphics::Texture& texture, std::vector<std::uint8_t>& out_pixels) -> bool;
 
-    // A new single-level sampled texture holding data (tightly packed rows or
-    // blocks), uploaded with a self-contained submit + wait.
+    // A new sampled texture of level_count levels holding data (each level's tightly
+    // packed rows or blocks, largest first), uploaded with a self-contained submit + wait.
     [[nodiscard]] auto make_texture(
         erhe::dataformat::Format      format,
         int                           width,
         int                           height,
+        int                           level_count,
         std::span<const std::uint8_t> data,
         const std::string&            name
     ) -> std::shared_ptr<erhe::graphics::Texture>;

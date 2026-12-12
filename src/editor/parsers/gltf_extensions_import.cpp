@@ -623,7 +623,7 @@ void import_node_graphs(
                     erhe::primitive::Material_sampler_state state{
                         .min_filter  = parse_filter(binding, "min_filter"),
                         .mag_filter  = parse_filter(binding, "mag_filter"),
-                        .mipmap_mode = erhe::graphics::Sampler_mipmap_mode::not_mipmapped // a graph bake has one level
+                        .mipmap_mode = erhe::graphics::Sampler_mipmap_mode::linear // a graph bake has a mip chain
                     };
                     const nlohmann::json& wrap = binding["wrap"];
                     if (wrap.is_array() && (wrap.size() == 2)) {

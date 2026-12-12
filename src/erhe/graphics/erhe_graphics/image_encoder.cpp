@@ -5,9 +5,12 @@
 #include "erhe_graphics/graphics_log.hpp"
 #include "erhe_graphics/texture.hpp"
 #include "erhe_profile/profile.hpp"
+#include "erhe_verify/verify.hpp"
 
 #include <astcenc.h>
 #include <encoder/basisu_bc7e_scalar.h>
+#include <encoder/basisu_resampler.h>
+#include <encoder/basisu_resampler_filters.h>
 
 #include <algorithm>
 #include <array>
@@ -49,46 +52,138 @@ constexpr std::size_t linear_to_srgb_table_size = 4096;
     return table;
 }
 
-// One 2x2 box-filter halving; odd edges clamp.
-void halve_rgba8(
-    const std::vector<std::uint8_t>& source,
-    const int                        width,
-    const int                        height,
-    const bool                       srgb,
-    std::vector<std::uint8_t>&       destination
-)
+[[nodiscard]] auto to_boundary_op(const Mip_edge edge) -> basisu::Resampler::Boundary_Op
 {
-    const int dst_width  = std::max(1, width  / 2);
-    const int dst_height = std::max(1, height / 2);
-    destination.resize(static_cast<std::size_t>(dst_width) * static_cast<std::size_t>(dst_height) * 4);
-    const std::array<float, 256>&                            to_linear = srgb_to_linear_table();
-    const std::array<std::uint8_t, linear_to_srgb_table_size>& to_srgb   = linear_to_srgb_table();
-    for (int y = 0; y < dst_height; ++y) {
-        const int y0 = std::min(2 * y,       height - 1);
-        const int y1 = std::min((2 * y) + 1, height - 1);
-        for (int x = 0; x < dst_width; ++x) {
-            const int x0 = std::min(2 * x,       width - 1);
-            const int x1 = std::min((2 * x) + 1, width - 1);
-            const std::uint8_t* p[4] = {
-                &source[((static_cast<std::size_t>(y0) * width) + x0) * 4],
-                &source[((static_cast<std::size_t>(y0) * width) + x1) * 4],
-                &source[((static_cast<std::size_t>(y1) * width) + x0) * 4],
-                &source[((static_cast<std::size_t>(y1) * width) + x1) * 4]
-            };
-            std::uint8_t* out = &destination[((static_cast<std::size_t>(y) * dst_width) + x) * 4];
-            for (int c = 0; c < 4; ++c) {
-                if (srgb && (c < 3)) {
-                    const float sum = to_linear[p[0][c]] + to_linear[p[1][c]] + to_linear[p[2][c]] + to_linear[p[3][c]];
-                    const std::size_t index = static_cast<std::size_t>(std::lround((sum * 0.25f) * static_cast<float>(linear_to_srgb_table_size - 1)));
-                    out[c] = to_srgb[std::min(index, linear_to_srgb_table_size - 1)];
-                } else {
-                    const unsigned int sum = static_cast<unsigned int>(p[0][c]) + p[1][c] + p[2][c] + p[3][c];
-                    out[c] = static_cast<std::uint8_t>((sum + 2) / 4);
+    switch (edge) {
+        case Mip_edge::wrap:   return basisu::Resampler::BOUNDARY_WRAP;
+        case Mip_edge::mirror: return basisu::Resampler::BOUNDARY_REFLECT;
+        case Mip_edge::clamp:
+        default:               return basisu::Resampler::BOUNDARY_CLAMP;
+    }
+}
+
+[[nodiscard]] auto get_resample_filter(const Mip_filter filter) -> const basisu::resample_filter&
+{
+    const int index = basisu::find_resample_filter((filter == Mip_filter::kaiser) ? "kaiser" : "box");
+    ERHE_VERIFY(index >= 0);
+    return basisu::g_resample_filters[index];
+}
+
+class Contributor_list
+{
+public:
+    Contributor_list(const int src_size, const int dst_size, const Mip_edge edge, const Mip_filter filter)
+    {
+        const basisu::resample_filter& resample_filter = get_resample_filter(filter);
+        m_list = basisu::Resampler::make_clist(src_size, dst_size, to_boundary_op(edge), resample_filter.func, resample_filter.support, 1.0f, 0.0f);
+        ERHE_VERIFY(m_list != nullptr);
+    }
+    ~Contributor_list() noexcept
+    {
+        basisu::Resampler::free_clist(m_list);
+    }
+    Contributor_list(const Contributor_list&) = delete;
+    auto operator=(const Contributor_list&) -> Contributor_list& = delete;
+
+    [[nodiscard]] auto operator[](const int i) const -> const basisu::Resampler::Contrib_List& { return m_list[i]; }
+
+private:
+    basisu::Resampler::Contrib_List* m_list{nullptr};
+};
+
+// The levels of an RGBA8 image, one at a time: kept in float (linear light for
+// sRGB RGB), so a level is resampled from the one above without requantizing.
+class Mip_resampler
+{
+public:
+    Mip_resampler(const std::span<const std::uint8_t> level_0, const int width, const int height, const bool srgb, const Mip_filtering& filtering)
+        : m_width    {width}
+        , m_height   {height}
+        , m_srgb     {srgb}
+        , m_filtering{filtering}
+    {
+        const std::array<float, 256>& to_linear = srgb_to_linear_table();
+        const std::size_t value_count = static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * 4;
+        m_level.resize(value_count);
+        for (std::size_t i = 0; i < value_count; ++i) {
+            const bool decode = srgb && ((i % 4) != 3);
+            m_level[i] = decode ? to_linear[level_0[i]] : (static_cast<float>(level_0[i]) / 255.0f);
+        }
+    }
+
+    [[nodiscard]] auto get_width () const -> int { return m_width; }
+    [[nodiscard]] auto get_height() const -> int { return m_height; }
+
+    // To max(1, size / 2) on both axes.
+    void next_level()
+    {
+        const int dst_width  = std::max(1, m_width  / 2);
+        const int dst_height = std::max(1, m_height / 2);
+        const Contributor_list columns{m_width,  dst_width,  m_filtering.edge_u, m_filtering.filter};
+        const Contributor_list rows   {m_height, dst_height, m_filtering.edge_v, m_filtering.filter};
+
+        // Horizontal pass: m_height rows of dst_width texels.
+        m_scratch.assign(static_cast<std::size_t>(dst_width) * static_cast<std::size_t>(m_height) * 4, 0.0f);
+        for (int y = 0; y < m_height; ++y) {
+            const float* src_row = &m_level  [static_cast<std::size_t>(y) * static_cast<std::size_t>(m_width)  * 4];
+            float*       dst_row = &m_scratch[static_cast<std::size_t>(y) * static_cast<std::size_t>(dst_width) * 4];
+            for (int x = 0; x < dst_width; ++x) {
+                const basisu::Resampler::Contrib_List& contributors = columns[x];
+                float* out = &dst_row[static_cast<std::size_t>(x) * 4];
+                for (int k = 0; k < contributors.n; ++k) {
+                    const float  weight = contributors.p[k].weight;
+                    const float* in     = &src_row[static_cast<std::size_t>(contributors.p[k].pixel) * 4];
+                    for (int c = 0; c < 4; ++c) {
+                        out[c] += weight * in[c];
+                    }
                 }
             }
         }
+
+        // Vertical pass into the new level, clamped: a sinc filter rings past [0, 1].
+        m_level.assign(static_cast<std::size_t>(dst_width) * static_cast<std::size_t>(dst_height) * 4, 0.0f);
+        const std::size_t row_values = static_cast<std::size_t>(dst_width) * 4;
+        for (int y = 0; y < dst_height; ++y) {
+            const basisu::Resampler::Contrib_List& contributors = rows[y];
+            float* dst_row = &m_level[static_cast<std::size_t>(y) * row_values];
+            for (int k = 0; k < contributors.n; ++k) {
+                const float  weight  = contributors.p[k].weight;
+                const float* src_row = &m_scratch[static_cast<std::size_t>(contributors.p[k].pixel) * row_values];
+                for (std::size_t i = 0; i < row_values; ++i) {
+                    dst_row[i] += weight * src_row[i];
+                }
+            }
+            for (std::size_t i = 0; i < row_values; ++i) {
+                dst_row[i] = std::clamp(dst_row[i], 0.0f, 1.0f);
+            }
+        }
+        m_width  = dst_width;
+        m_height = dst_height;
     }
-}
+
+    void write_rgba8(std::vector<std::uint8_t>& out) const
+    {
+        const std::array<std::uint8_t, linear_to_srgb_table_size>& to_srgb = linear_to_srgb_table();
+        out.resize(m_level.size());
+        for (std::size_t i = 0, end = m_level.size(); i < end; ++i) {
+            const float value = m_level[i];
+            if (m_srgb && ((i % 4) != 3)) {
+                const std::size_t index = static_cast<std::size_t>(std::lround(value * static_cast<float>(linear_to_srgb_table_size - 1)));
+                out[i] = to_srgb[std::min(index, linear_to_srgb_table_size - 1)];
+            } else {
+                out[i] = static_cast<std::uint8_t>(std::clamp(std::lround(value * 255.0f), 0L, 255L));
+            }
+        }
+    }
+
+private:
+    int                m_width;
+    int                m_height;
+    bool               m_srgb;
+    Mip_filtering      m_filtering;
+    std::vector<float> m_level;
+    std::vector<float> m_scratch;
+};
 
 void encode_bc7_level(
     const std::vector<std::uint8_t>& pixels,
@@ -293,16 +388,18 @@ auto reduce_rgba8_image(
     }
     const bool srgb = (source_info.format == erhe::dataformat::Format::format_8_vec4_srgb);
 
-    int width  = source_info.width;
-    int height = source_info.height;
-    std::vector<std::uint8_t> level{source_pixels.begin(), source_pixels.end()};
-    std::vector<std::uint8_t> next;
-    for (int i = 0; i < reduction.downscale_levels; ++i) {
-        halve_rgba8(level, width, height, srgb, next);
-        width  = std::max(1, width  / 2);
-        height = std::max(1, height / 2);
-        std::swap(level, next);
+    Mip_resampler resampler{source_pixels, source_info.width, source_info.height, srgb, reduction.mip_filtering};
+    std::vector<std::uint8_t> level;
+    if (reduction.downscale_levels > 0) {
+        for (int i = 0; i < reduction.downscale_levels; ++i) {
+            resampler.next_level();
+        }
+        resampler.write_rgba8(level);
+    } else {
+        level.assign(source_pixels.begin(), source_pixels.end());
     }
+    const int width  = resampler.get_width();
+    const int height = resampler.get_height();
 
     out_info = source_info;
     out_info.width  = width;
@@ -330,10 +427,10 @@ auto reduce_rgba8_image(
     int level_height = height;
     for (int level_index = 0; level_index < level_count; ++level_index) {
         if (level_index > 0) {
-            halve_rgba8(level, level_width, level_height, srgb, next);
-            level_width  = std::max(1, level_width  / 2);
-            level_height = std::max(1, level_height / 2);
-            std::swap(level, next);
+            resampler.next_level();
+            resampler.write_rgba8(level);
+            level_width  = resampler.get_width();
+            level_height = resampler.get_height();
         }
         if (use_gpu) {
             use_gpu = encode_level_on_gpu(*block_compressor, level, level_width, level_height, out_info.format, out_pixels);
@@ -357,6 +454,32 @@ auto reduce_rgba8_image(
         }
     }
     return true;
+}
+
+void make_rgba8_mip_chain(
+    const std::span<const std::uint8_t>     level_0,
+    const int                               width,
+    const int                               height,
+    const bool                              srgb,
+    const Mip_filtering&                    filtering,
+    const int                               level_count,
+    std::vector<std::vector<std::uint8_t>>& out_levels
+)
+{
+    ERHE_PROFILE_FUNCTION();
+
+    const int full_level_count = get_texture_level_count(width, height);
+    const int count            = (level_count > 0) ? std::min(level_count, full_level_count) : full_level_count;
+    out_levels.resize(static_cast<std::size_t>(count));
+    out_levels[0].assign(level_0.begin(), level_0.end());
+    if (count == 1) {
+        return;
+    }
+    Mip_resampler resampler{level_0, width, height, srgb, filtering};
+    for (int level = 1; level < count; ++level) {
+        resampler.next_level();
+        resampler.write_rgba8(out_levels[static_cast<std::size_t>(level)]);
+    }
 }
 
 } // namespace erhe::graphics

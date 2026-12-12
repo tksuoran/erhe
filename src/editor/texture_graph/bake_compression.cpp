@@ -289,12 +289,12 @@ auto Bake_compressor::compress(
     make_bake_layout_pixels(m_source_pixels, source.get_width(), source.get_height(), slot, m_family, source_channels, m_layout);
     std::string error;
     int         level_count = 0;
-    if (!encode_bake(m_layout, Bake_levels::level_0, &m_block_compressor, m_blocks, level_count, error)) {
+    if (!encode_bake(m_layout, &m_block_compressor, m_blocks, level_count, error)) {
         log_textures->warn("Texture graph compression: '{}' to {} failed: {}", name, erhe::dataformat::c_str(m_layout.policy.format), error);
         return {};
     }
     std::shared_ptr<erhe::graphics::Texture> texture = m_renderer.make_texture(
-        m_layout.policy.format, m_layout.width, m_layout.height, std::span<const std::uint8_t>{m_blocks.data(), m_blocks.size()}, name
+        m_layout.policy.format, m_layout.width, m_layout.height, level_count, std::span<const std::uint8_t>{m_blocks.data(), m_blocks.size()}, name
     );
     if (!texture) {
         return {};
@@ -340,6 +340,26 @@ auto get_bake_texture_properties(const Bake_slot slot, const Block_family family
     };
 }
 
+auto get_bake_mip_filtering(const Bake_slot slot) -> erhe::graphics::Mip_filtering
+{
+    const bool data = (slot == Bake_slot::metallic_roughness) || (slot == Bake_slot::occlusion);
+    return erhe::graphics::Mip_filtering{
+        .filter = data ? erhe::graphics::Mip_filter::box : erhe::graphics::Mip_filter::kaiser,
+        .edge_u = erhe::graphics::Mip_edge::wrap,
+        .edge_v = erhe::graphics::Mip_edge::wrap
+    };
+}
+
+auto get_bake_sampler_state(const erhe::graphics::Device& device) -> erhe::primitive::Material_sampler_state
+{
+    return erhe::primitive::Material_sampler_state{
+        .min_filter     = erhe::graphics::Filter::linear,
+        .mag_filter     = erhe::graphics::Filter::linear,
+        .mipmap_mode    = erhe::graphics::Sampler_mipmap_mode::linear,
+        .max_anisotropy = device.get_info().max_texture_max_anisotropy
+    };
+}
+
 void make_bake_layout_pixels(
     const std::span<const std::uint8_t>                     bake_pixels,
     const int                                               width,
@@ -350,10 +370,11 @@ void make_bake_layout_pixels(
     Bake_layout_pixels&                                     out
 )
 {
-    out.policy    = get_bake_slot_policy(slot, family);
-    out.family    = family;
-    out.width     = width;
-    out.height    = height;
+    out.policy        = get_bake_slot_policy(slot, family);
+    out.family        = family;
+    out.mip_filtering = get_bake_mip_filtering(slot);
+    out.width         = width;
+    out.height        = height;
     const std::size_t pixel_count = static_cast<std::size_t>(width) * static_cast<std::size_t>(height);
     ERHE_VERIFY(bake_pixels.size() >= (pixel_count * 4));
 
@@ -465,7 +486,6 @@ auto can_encode_bake(const erhe::graphics::Block_compressor* const block_compres
 
 auto encode_bake(
     const Bake_layout_pixels&         layout,
-    const Bake_levels                 levels,
     erhe::graphics::Block_compressor* block_compressor,
     std::vector<std::uint8_t>&        out_blocks,
     int&                              out_level_count,
@@ -492,7 +512,8 @@ auto encode_bake(
     const erhe::graphics::Image_reduction reduction{
         .encode_format    = encode_format,
         .downscale_levels = 0,
-        .max_level_count  = (levels == Bake_levels::level_0) ? 1 : 0
+        .max_level_count  = 0,
+        .mip_filtering    = layout.mip_filtering
     };
     const std::span<const std::uint8_t> pixels{layout.pixels.data(), layout.pixels.size()};
     if (

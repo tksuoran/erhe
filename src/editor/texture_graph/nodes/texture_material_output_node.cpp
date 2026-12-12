@@ -40,6 +40,9 @@ namespace {
 constexpr const char* c_size_names[]  = { "256", "512", "1024", "2048" };
 constexpr int         c_size_values[] = { 256, 512, 1024, 2048 };
 
+// Occlusion, roughness and metallic are data: UNORM, with the mip chain a material samples.
+constexpr Texture_target_options c_orm_target_options{.mipmap = Texture_target_mipmap::generated};
+
 // First input pin slot of each channel (each channel owns two type-tagged pins,
 // its primary type first). Kept in sync with the make_input_pin() calls below.
 constexpr std::size_t c_pin_albedo    = 0;  // rgba, rgb
@@ -295,13 +298,6 @@ void Texture_material_output_node::evaluate(Texture_graph&)
     pull_inputs();
 }
 
-// The sampler of a baked slot: linear, no mipmaps (the bake has one level),
-// repeat.
-auto Texture_material_output_node::baked_sampler_state() -> erhe::primitive::Material_sampler_state
-{
-    return erhe::primitive::Material_sampler_state{.min_filter = erhe::graphics::Filter::linear, .mag_filter = erhe::graphics::Filter::linear, .mipmap_mode = erhe::graphics::Sampler_mipmap_mode::not_mipmapped};
-}
-
 auto Texture_material_output_node::resolve_scene_root() -> std::shared_ptr<Scene_root>
 {
     // Drop a stored selection whose scene was closed (m_scene_root is weak,
@@ -424,7 +420,8 @@ void Texture_material_output_node::render_separate_channel(
     }
     // Albedo and emissive are colors, stored sRGB-encoded as Material Maker writes them; normals are data.
     const Texture_target_options target_options{
-        .format = (channel == Separate_channel::normal) ? Texture_target_format::unorm8 : Texture_target_format::srgb8
+        .format = (channel == Separate_channel::normal) ? Texture_target_format::unorm8 : Texture_target_format::srgb8,
+        .mipmap = Texture_target_mipmap::generated
     };
     if (defer_for_sampled_texture(renderer, composed, slot.target, target_options)) {
         return; // keeps the previous texture / assignment; the window wakes the node
@@ -441,7 +438,7 @@ void Texture_material_output_node::render_separate_channel(
 
     if (m_assign_to_material && (sampler_slot != nullptr) && slot.target) {
         material->set_slot_texture(*sampler_slot, slot.target);
-        material->set_slot_sampler(*sampler_slot, baked_sampler_state());
+        material->set_slot_sampler(*sampler_slot, get_bake_sampler_state(*m_context.graphics_device));
         if (channel == Separate_channel::albedo) {
             material->set_base_color(glm::vec3{m_albedo_color[0], m_albedo_color[1], m_albedo_color[2]});
         } else if (channel == Separate_channel::normal) {
@@ -489,12 +486,12 @@ void Texture_material_output_node::render_orm(
     if (m_context.current_command_buffer == nullptr) {
         return;
     }
-    if (defer_for_sampled_texture(renderer, composed, m_orm_target, Texture_target_options{})) {
+    if (defer_for_sampled_texture(renderer, composed, m_orm_target, c_orm_target_options)) {
         return; // keeps the previous texture / assignment; the window wakes the node
     }
     const bool ok = renderer.render_into(
         *m_context.current_command_buffer, m_orm_target, size, size,
-        composed.fragment, composed.uniforms, composed.sampler_decls, composed.sampler_bindings
+        composed.fragment, composed.uniforms, composed.sampler_decls, composed.sampler_bindings, c_orm_target_options
     );
     if (!ok) {
         return;
@@ -516,7 +513,7 @@ void Texture_material_output_node::render_orm(
         const erhe::primitive::Material_texture_samplers& samplers = material->get_data().texture_samplers;
         // Packed texture drives roughness (.g) and metallic (.b), scaled by the node's factors.
         material->set_metallic_roughness_texture(m_orm_target);
-        material->set_slot_sampler(samplers.metallic_roughness, baked_sampler_state());
+        material->set_slot_sampler(samplers.metallic_roughness, get_bake_sampler_state(*m_context.graphics_device));
         material->set_metallic(m_metallic);
         material->set_roughness(glm::vec2{m_roughness, m_roughness});
 
@@ -525,7 +522,7 @@ void Texture_material_output_node::render_orm(
         // leave occlusion at the shader default of 1.0.
         if (occlusion.source_node != nullptr) {
             material->set_occlusion_texture(m_orm_target);
-            material->set_slot_sampler(samplers.occlusion, baked_sampler_state());
+            material->set_slot_sampler(samplers.occlusion, get_bake_sampler_state(*m_context.graphics_device));
             material->set_occlusion_texture_strength(1.0f);
             material->set_occlusion_direct_strength(m_occlusion_direct);
         } else {

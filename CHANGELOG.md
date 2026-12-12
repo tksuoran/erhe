@@ -9,6 +9,7 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::graphics`: `Mip_filter`, `Mip_edge`, `Mip_filtering` and `Image_reduction::mip_filtering` choose the resampling filter (box or kaiser) and the per-axis edge mode (clamp, wrap, mirror) of `reduce_rgba8_image()`'s levels; `make_rgba8_mip_chain()` returns the RGBA8 levels themselves. The levels are resampled with basis_universal's resampler, which is now built on every platform (`doc/erhe/graphics.md` "Image reduction").
 - `erhe::geometry`: `Tangent_method` and `Compute_tangents_parameters::method`; `Tangent_method::accumulated` sums the corner texture gradients per vertex, normal, texture coordinate and handedness without sorting (adapted from MANGO), a faster near-MikkTSpace alternative (`doc/erhe/geometry.md` "Tangents").
 - `erhe::renderer`: `Primitive_renderer::add_uv_sphere()` draws the edges of `erhe::geometry::shapes::make_sphere()`'s polyhedron, an edge with a camera-facing facet in major style (`doc/erhe/renderer.md`).
 - `erhe::geometry`: `shapes::sphere_min_slice_count` (3) and `shapes::sphere_min_stack_count` (2), the fewest slices and stacks `shapes::make_sphere()` accepts.

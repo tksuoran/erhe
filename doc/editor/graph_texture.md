@@ -148,9 +148,14 @@ the two channel layouts are rearranged on the host. A bake is in its slot's
 format (`get_bake_format()`: sRGB for the color slots, UNORM for the data
 slots; `doc/editor/texture_graph.md` "Color encoding"), so the encoder takes
 its codes as stored; a bake in another format is left uncompressed with a
-warning. Level 0 alone is encoded
-(`Bake_levels::level_0`) and uploaded into a new single-level texture, as the
-bake sampler samples one level.
+warning. `encode_bake()` encodes the full mip chain, the same levels an
+Export writes, and the chain is uploaded into a new texture
+(`Texture_renderer::make_texture()`). The levels are resampled on the CPU
+from level 0 (`erhe::graphics::reduce_rgba8_image()`, `doc/erhe/graphics.md`
+"Image reduction") with the slot's `get_bake_mip_filtering()`: wrap on
+both axes, since the bakes tile; kaiser for base color, emissive and
+normal, box for metallic-roughness and occlusion, where a sinc's ringing
+would shift packed values; the sRGB slots are filtered in linear light.
 
 The slot a bake feeds decides its format and layout through
 `get_bake_slot_policy()` (`texture_graph/bake_compression.hpp`), the one place

@@ -19,12 +19,34 @@ enum class Block_encode_format : unsigned int {
     bc4  // R; the GPU compressor only
 };
 
+// The resampling filter of the levels (doc/erhe/graphics.md "Image reduction").
+enum class Mip_filter : unsigned int {
+    box = 0, // 2x2 average on even sizes; no ringing, for masks and packed data
+    kaiser   // windowed sinc: sharper levels, slight ringing (clamped to [0, 1])
+};
+
+// How the filter reads past an edge, per axis: wrap for a tiling texture.
+enum class Mip_edge : unsigned int {
+    clamp = 0,
+    wrap,
+    mirror
+};
+
+class Mip_filtering
+{
+public:
+    Mip_filter filter{Mip_filter::box};
+    Mip_edge   edge_u{Mip_edge::clamp};
+    Mip_edge   edge_v{Mip_edge::clamp};
+};
+
 class Image_reduction
 {
 public:
     Block_encode_format encode_format   {Block_encode_format::none};
     int                 downscale_levels{0}; // halvings of the source before anything else
     int                 max_level_count {0}; // encoded levels at most; 0 for the full chain
+    Mip_filtering       mip_filtering   {};
 };
 
 [[nodiscard]] auto is_identity(const Image_reduction& reduction) -> bool;
@@ -42,5 +64,18 @@ public:
     std::vector<std::uint8_t>&    out_pixels,
     Block_compressor*             block_compressor = nullptr
 ) -> bool;
+
+// The levels of an RGBA8 image, largest first, level 0 copied: each level resampled
+// from the one above in float, RGB in linear light when srgb (alpha is linear).
+// level_count 0 is the full chain.
+void make_rgba8_mip_chain(
+    std::span<const std::uint8_t>           level_0,
+    int                                     width,
+    int                                     height,
+    bool                                    srgb,
+    const Mip_filtering&                    filtering,
+    int                                     level_count,
+    std::vector<std::vector<std::uint8_t>>& out_levels
+);
 
 } // namespace erhe::graphics

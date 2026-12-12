@@ -12,8 +12,7 @@ conventions of `doc/erhe/geometry.md` "Shape texture coordinates".
 Done: A1 - A4 (with A3b), P0 - P15, R0 and R0F, R1 and R1F, B4, B5, C1 -
 C9 (with C8B), R2, R2F, R2G, R3, R3F, R3G, R3G2, R3H, D1, D2, R4, R4G, R4F,
 R4F2, R4H, R4I; Q1 - Q9 ruled (U5, U6, U9), U7, U8, U10 - U22 ruled. Next:
-the texture graph bake mipmaps (`doc/plans/texture_graph_bake_mipmaps.md`),
-then D2B, D3.
+D2B, D3.
 Each unit's line under "Units" states its present state.
 
 ## Rulings
@@ -1597,9 +1596,9 @@ point or length), and adds the files' shapes to the enforcement list.
   `scripts/level_shape_render.py` over every shape with `--uv-check` and with
   `--shader-debug 4` (both with `--sun 3 --ambient 0.5 --fit --lights-off`;
   sheets as in D2), and `mcp_server_tests`. The known windowed input failures
-  (`doc/plans/open_items.md`) are expected. D2B starts after
-  `doc/plans/texture_graph_bake_mipmaps.md` is done, since D3 needs mipmapped
-  graph materials.
+  (`doc/plans/open_items.md`) are expected. The graph material bakes D3
+  uses carry mip chains (`doc/editor/texture_graph.md` "Material output");
+  the whole runs above go again on the commit that added them.
 - D3 The user's windowed test with tiling materials that carry normal
   maps (brick, stone, wood, metal from the Material Maker import) on
   pieces of every kit; then this plan's line leaves

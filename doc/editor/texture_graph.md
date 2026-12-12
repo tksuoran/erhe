@@ -841,6 +841,16 @@ scene treats the slot as a graph bake. When the owner is gone (its scene
 closed, or the Graph Texture deleted) the slot keeps the last bake: it
 renders, and a save writes the slot empty.
 
+Every bake of the `output` and `material_output` nodes has the full mip
+chain: the renderer generates the levels after each render
+(`Blit_command_encoder::generate_mipmaps()`, a 2x2 average per level in
+linear light for the sRGB bakes; the bake sizes are powers of two, so no
+level reads across the tile edge), and a size change re-creates the target
+with the new level count. A bound bake is sampled with
+`get_bake_sampler_state()`: linear filtering, linear mipmapping, repeat and
+the device's maximum anisotropy. A compressed bake carries its own chain
+(`doc/editor/graph_texture.md` "Compressed bakes").
+
 The normal pin takes Material Maker's normal encoding, in which a flat
 normal is (0.5, 0.5, 0.0) (`normal_map`, `normal_blend2` and every other
 ported node). The node converts it as Material Maker's `material.mmg`

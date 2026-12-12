@@ -285,20 +285,25 @@ else ()
 endif ()
 target_include_directories(${_interface_target} SYSTEM PRIVATE "${astcenc_SOURCE_DIR}/Source")
 
-# BC7 encoder for image_encoder: the self-contained scalar port of bc7e from
-# the download-only basis_universal package (encoder/ is otherwise unused).
-set(_bc7e_source "${basis_universal_SOURCE_DIR}/encoder/basisu_bc7e_scalar.cpp")
-target_sources(${_interface_target} PRIVATE ${_bc7e_source})
-set_source_files_properties(${_bc7e_source} PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+# BC7 encoder and mip resampler for image_encoder: the self-contained scalar
+# port of bc7e and the resampler with its filters, from the download-only
+# basis_universal package (built on every platform, unlike the encoder below).
+set(_basisu_standalone_sources
+    "${basis_universal_SOURCE_DIR}/encoder/basisu_bc7e_scalar.cpp"
+    "${basis_universal_SOURCE_DIR}/encoder/basisu_resampler.cpp"
+    "${basis_universal_SOURCE_DIR}/encoder/basisu_resample_filters.cpp"
+)
+target_sources(${_interface_target} PRIVATE ${_basisu_standalone_sources})
+set_source_files_properties(${_basisu_standalone_sources} PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 if (MSVC)
-    set_source_files_properties(${_bc7e_source} PROPERTIES COMPILE_OPTIONS "/WX-;/W0")
+    set_source_files_properties(${_basisu_standalone_sources} PROPERTIES COMPILE_OPTIONS "/WX-;/W0")
 else ()
-    set_source_files_properties(${_bc7e_source} PROPERTIES COMPILE_OPTIONS "-Wno-error;-w")
+    set_source_files_properties(${_basisu_standalone_sources} PROPERTIES COMPILE_OPTIONS "-Wno-error;-w")
 endif ()
 
 # Basis Universal encoder (basis_encoder: Export's Basis texture items,
 # doc/erhe/graphics.md "Basis Universal encoder"), from the same download as
-# the transcoder above, which it links against; bc7e_scalar is listed above.
+# the transcoder above, which it links against; bc7e_scalar and the resampler are listed above.
 # Without ERHE_BASIS_ENCODER (Android) basis_encoder_none.cpp reports it absent.
 if (ERHE_BASIS_ENCODER)
     set(_basisu_encoder_sources
@@ -321,8 +326,6 @@ if (ERHE_BASIS_ENCODER)
         basisu_kernels_sse.cpp
         basisu_opencl.cpp
         basisu_pvrtc1_4.cpp
-        basisu_resample_filters.cpp
-        basisu_resampler.cpp
         basisu_ssim.cpp
         basisu_tinyexr.cpp
         basisu_uastc_enc.cpp

@@ -158,7 +158,6 @@ private:
     // resolve_scene_root()'s content library; null when no scene resolves
     // or the library has no textures folder.
     [[nodiscard]] auto get_content_library() -> std::shared_ptr<Content_library>;
-    [[nodiscard]] static auto baked_sampler_state() -> erhe::primitive::Material_sampler_state;
     // Main-thread lazy resolution of the stored material key through the
     // asset manager (R4: read_parameters only stores the key).
     void resolve_reference();

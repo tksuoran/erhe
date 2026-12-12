@@ -297,10 +297,10 @@ auto Texture_output_node::get_bake_target_options() const -> Texture_target_opti
         // No one format serves slots of both kinds: the bake keeps the one it has.
         log_textures->warn("Texture graph: '{}' is bound to color and data material slots; its bake keeps {}", m_texture_name, erhe::dataformat::c_str(m_registered_texture->get_pixelformat()));
         const bool srgb = erhe::dataformat::is_srgb(m_registered_texture->get_pixelformat());
-        return Texture_target_options{.format = srgb ? Texture_target_format::srgb8 : Texture_target_format::unorm8};
+        return Texture_target_options{.format = srgb ? Texture_target_format::srgb8 : Texture_target_format::unorm8, .mipmap = Texture_target_mipmap::generated};
     }
     const bool srgb = erhe::dataformat::is_srgb(get_bake_format(bound.slot.value_or(Bake_slot::base_color)));
-    return Texture_target_options{.format = srgb ? Texture_target_format::srgb8 : Texture_target_format::unorm8};
+    return Texture_target_options{.format = srgb ? Texture_target_format::srgb8 : Texture_target_format::unorm8, .mipmap = Texture_target_mipmap::generated};
 }
 
 void Texture_output_node::on_users_changed()
@@ -373,7 +373,7 @@ void Texture_output_node::assign_to_material()
         return;
     }
     const erhe::primitive::Material_texture_sampler& base_color = material->get_data().texture_samplers.base_color;
-    material->set_slot_sampler(base_color, erhe::primitive::Material_sampler_state{.min_filter = erhe::graphics::Filter::linear, .mag_filter = erhe::graphics::Filter::linear, .mipmap_mode = erhe::graphics::Sampler_mipmap_mode::not_mipmapped}); // one level, no mipmaps
+    material->set_slot_sampler(base_color, get_bake_sampler_state(*m_context.graphics_device));
     // Bind the material to the owning content-library asset as a live
     // texture reference (the material samples the asset's baked output every
     // frame, and the binding is persisted on save).

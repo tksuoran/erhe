@@ -1128,13 +1128,16 @@ auto Texture_renderer::make_texture(
     const erhe::dataformat::Format      format,
     const int                           width,
     const int                           height,
+    const int                           level_count,
     const std::span<const std::uint8_t> data,
     const std::string&                  name
 ) -> std::shared_ptr<erhe::graphics::Texture>
 {
-    const std::size_t byte_count = erhe::dataformat::get_image_level_size_bytes(format, static_cast<std::size_t>(width), static_cast<std::size_t>(height));
-    if ((byte_count == 0) || (data.size() < byte_count)) {
-        log_textures->warn("Texture graph: '{}' has {} bytes, {} needs {}", name, data.size(), erhe::dataformat::c_str(format), byte_count);
+    const std::size_t byte_count = erhe::dataformat::get_mip_chain_byte_count(
+        format, static_cast<std::size_t>(width), static_cast<std::size_t>(height), static_cast<std::size_t>(level_count)
+    );
+    if ((level_count < 1) || (byte_count == 0) || (data.size() < byte_count)) {
+        log_textures->warn("Texture graph: '{}' has {} bytes, {} levels of {} need {}", name, data.size(), level_count, erhe::dataformat::c_str(format), byte_count);
         return {};
     }
     std::shared_ptr<erhe::graphics::Texture> texture = std::make_shared<erhe::graphics::Texture>(
@@ -1146,9 +1149,10 @@ auto Texture_renderer::make_texture(
                 erhe::graphics::Image_usage_flag_bit_mask::transfer_dst,
             .type        = erhe::graphics::Texture_type::texture_2d,
             .pixelformat = format,
+            .use_mipmaps = (level_count > 1),
             .width       = width,
             .height      = height,
-            .level_count = 1,
+            .level_count = level_count,
             .debug_label = erhe::utility::Debug_label{name}
         }
     );
@@ -1161,18 +1165,25 @@ auto Texture_renderer::make_texture(
     std::memcpy(mapped.data(), data.data(), byte_count);
     staging->flush_and_unmap_bytes(byte_count);
 
-    const bool        is_compressed = erhe::dataformat::is_block_compressed(format);
-    const std::size_t bytes_per_row = is_compressed ? 0 : (static_cast<std::size_t>(width) * erhe::dataformat::get_format_size_bytes(format));
+    const bool is_compressed = erhe::dataformat::is_block_compressed(format);
     erhe::graphics::Command_buffer& command_buffer = m_device.get_command_buffer(c_standalone_thread_slot);
     command_buffer.begin();
     {
-        // Leaves the level in shader read layout.
+        // Leaves the levels in shader read layout.
         erhe::graphics::Blit_command_encoder blit = m_device.make_blit_command_encoder(command_buffer);
-        blit.copy_from_buffer(
-            erhe::graphics::Buffer_texel_location{.buffer = staging.get(), .offset = 0, .bytes_per_row = static_cast<std::uintptr_t>(bytes_per_row), .bytes_per_image = static_cast<std::uintptr_t>(byte_count)},
-            glm::ivec3{width, height, 1},
-            erhe::graphics::Texture_location{.texture = texture.get(), .slice = 0, .level = 0, .origin = glm::ivec3{0, 0, 0}}
-        );
+        std::size_t offset = 0;
+        for (int level = 0; level < level_count; ++level) {
+            const int         level_width      = std::max(1, width  >> level);
+            const int         level_height     = std::max(1, height >> level);
+            const std::size_t level_byte_count = erhe::dataformat::get_image_level_size_bytes(format, static_cast<std::size_t>(level_width), static_cast<std::size_t>(level_height));
+            const std::size_t bytes_per_row    = is_compressed ? 0 : (static_cast<std::size_t>(level_width) * erhe::dataformat::get_format_size_bytes(format));
+            blit.copy_from_buffer(
+                erhe::graphics::Buffer_texel_location{.buffer = staging.get(), .offset = static_cast<std::uintptr_t>(offset), .bytes_per_row = static_cast<std::uintptr_t>(bytes_per_row), .bytes_per_image = static_cast<std::uintptr_t>(level_byte_count)},
+                glm::ivec3{level_width, level_height, 1},
+                erhe::graphics::Texture_location{.texture = texture.get(), .slice = 0, .level = static_cast<std::uintptr_t>(level), .origin = glm::ivec3{0, 0, 0}}
+            );
+            offset += level_byte_count;
+        }
     }
     command_buffer.end();
     m_device.submit_command_buffer_and_wait(command_buffer); // mid-frame safe, unlike wait_idle()

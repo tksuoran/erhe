@@ -1393,8 +1393,16 @@ encoded mip chain (BC7 or ASTC 4x4, `doc/plans/memory_budget.md` step 6;
 BC5 and BC4, which only the GPU compressor encodes, for the texture graph
 bakes of doc/editor/graph_texture.md); `max_level_count` stops the chain
 after that many levels.
-The levels are halved on the CPU (box filter, sRGB averaged in linear
-light). Given a `Block_compressor` that can encode the target format, each
+The levels are halved on the CPU by basis_universal's resampler (its
+contributor lists, `Resampler::make_clist()`, applied to all four channels
+at once): each level from the one above, kept in float, with sRGB RGB in
+linear light and alpha linear, clamped to [0, 1]. `Image_reduction::mip_filtering`
+picks the filter (`Mip_filter::box`, the default: a 2x2 average on even
+sizes; `kaiser`: a windowed sinc, sharper, with slight ringing) and the
+edge mode of each axis (`Mip_edge::clamp`, the default; `wrap` for a tiling
+texture, so a wide filter reads across the tile edge; `mirror`). Odd sizes
+are resampled to `max(1, size / 2)` with fractional coverage.
+`make_rgba8_mip_chain()` returns the RGBA8 levels without encoding them. Given a `Block_compressor` that can encode the target format, each
 level is encoded on the GPU from host pixels with the `high` effort, sRGB
 codes going to the sRGB target unchanged; ASTC sources with alpha below one
 stay on the CPU encoders (bc7e ultrafast, astc-encoder fastest), since the
@@ -1404,7 +1412,7 @@ call it with `Gltf_device_options::block_compressor`, concurrently;
 `compress()` serializes them. The two encoders write different bytes of the
 same format and size, so a cached reduction (`erhe_gltf`
 `image_reduction_cache`) is valid whichever encoder made it. Tests:
-`erhe_graphics_tests` `Image_encoder.*` (CPU), `erhe_graphics_gpu_tests`
+`erhe_graphics_tests` `Image_encoder.*` (CPU; the wrap and odd-size cases), `erhe_graphics_gpu_tests`
 `Block_compressor_test.reduction_*` (GPU).
 
 ## Dependencies

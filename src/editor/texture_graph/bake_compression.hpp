@@ -1,6 +1,7 @@
 #pragma once
 
 #include "erhe_dataformat/dataformat.hpp"
+#include "erhe_graphics/image_encoder.hpp"
 #include "erhe_graphics/texture_properties.hpp"
 #include "erhe_hash/content_hash.hpp"
 #include "erhe_primitive/enums.hpp"
@@ -15,7 +16,7 @@
 #include <vector>
 
 namespace erhe::graphics  { class Block_compressor; class Device; class Texture; }
-namespace erhe::primitive { class Material; class Material_texture_sampler; class Material_values; }
+namespace erhe::primitive { class Material; class Material_sampler_state; class Material_texture_sampler; class Material_values; }
 
 namespace editor {
 
@@ -80,15 +81,23 @@ void apply_compressed_layout(erhe::primitive::Material_values& values, Bake_slot
 // The texture properties of a bake encoded in the policy of slot and family.
 [[nodiscard]] auto get_bake_texture_properties(Bake_slot slot, Block_family family) -> erhe::graphics::Texture_properties;
 
+// The level filtering of a slot's bake: kaiser for colors and normals, box for packed
+// data (no ringing); wrap on both axes, since the bakes tile.
+[[nodiscard]] auto get_bake_mip_filtering(Bake_slot slot) -> erhe::graphics::Mip_filtering;
+
+// The sampler of a bound bake: trilinear over its mip chain with the device's maximum anisotropy.
+[[nodiscard]] auto get_bake_sampler_state(const erhe::graphics::Device& device) -> erhe::primitive::Material_sampler_state;
+
 // A bake's level 0 in its slot's policy layout: the encoders' input.
 class Bake_layout_pixels
 {
 public:
-    Bake_slot_policy          policy;
-    Block_family              family   {Block_family::bc};
-    int                       width    {0};
-    int                       height   {0};
-    std::vector<std::uint8_t> pixels; // RGBA8; sRGB codes for an sRGB policy format
+    Bake_slot_policy              policy;
+    Block_family                  family       {Block_family::bc};
+    erhe::graphics::Mip_filtering mip_filtering{};
+    int                           width        {0};
+    int                           height       {0};
+    std::vector<std::uint8_t>     pixels; // RGBA8; sRGB codes for an sRGB policy format
 };
 
 // bake_pixels: RGBA8 UNORM level 0 (Texture_renderer::read_level_0()); source_channels: one per
@@ -148,22 +157,16 @@ private:
 };
 
 // Bumped when encode_bake() writes other bytes for the same input (mip filter, encoder settings).
-inline constexpr std::uint32_t c_bake_encode_recipe_version = 1;
+inline constexpr std::uint32_t c_bake_encode_recipe_version = 2;
 
 // True where encode_bake() can encode format: BC needs the GPU block compressor, ASTC does not.
 [[nodiscard]] auto can_encode_bake(const erhe::graphics::Block_compressor* block_compressor, erhe::dataformat::Format format) -> bool;
 
-enum class Bake_levels : unsigned int
-{
-    level_0 = 0, // what a bound compressed bake samples
-    mip_chain    // a prepared Texture item
-};
-
-// The levels in the policy format, halved on the CPU (reduce_rgba8_image()), largest first;
-// false where can_encode_bake() is, or where a level fails on every encoder.
+// The full mip chain in the policy format, resampled on the CPU with layout.mip_filtering
+// (reduce_rgba8_image()), largest first; false where can_encode_bake() is, or where a level
+// fails on every encoder.
 [[nodiscard]] auto encode_bake(
     const Bake_layout_pixels&         layout,
-    Bake_levels                       levels,
     erhe::graphics::Block_compressor* block_compressor,
     std::vector<std::uint8_t>&        out_blocks,
     int&                              out_level_count,
