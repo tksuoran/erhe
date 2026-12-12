@@ -258,6 +258,7 @@ Usage: python3 scripts/level_tools_verify.py [--editor <binary>] [--image <png p
        [--only-layout-indicators] [--only-region-handles] [--only-layout-handles] [--only-segment-handles] [--only-more-shapes] [--only-layout-connectors] [--only-stairs-layout] [--only-stairs-drag-uploads]
        [--only-piece-lights] [--piece-lights-shape <shape id>] [--only-wrap-with-path] [--only-create-menu] [--only-kit-drag] [--only-kit-slots] [--only-foliage-flag] [--only-foliage-index] [--only-foliage-paint] [--only-foliage-remove] [--only-foliage-tool]
        [--only-thumbnails] [--thumbnails-image <png path>] [--only-window-materials] [--only-door-arch-runs] [--only-machine-kit]
+       [--jobs <n>] [--groups "<name>,<name>"] [--cwd <dir>] [--timings]
 (default editor: scripts/editor_build.py)
 """
 
@@ -268,6 +269,7 @@ import math
 import os
 import shutil
 import struct
+import subprocess
 import sys
 import tempfile
 import time
@@ -11445,7 +11447,35 @@ def open_window(editor, name):
     deadline = time.monotonic() + 5.0
     while (not shown()) and (time.monotonic() < deadline):
         pass
+    move_off_viewports(editor, name)
     return shown()
+
+
+def move_off_viewports(editor, name):
+    """Drags a floating window that covers part of a viewport to the editor window's left edge by its title bar, so
+    the pointer reaches the viewport where the checks aim: a floating window opens over the viewport's left part,
+    a larger share of it the smaller the editor window is."""
+    window = next((w for w in editor.call("get_imgui_windows").get("windows", [])
+                   if (w.get("display_name") == name) and w.get("active") and not w.get("hidden")), None)
+    if (window is None) or window.get("docked") or (window["x"] <= 2.0):
+        return
+    # At the 2304 x 1440 window the checks are written for, a floating window covers a quarter of the viewport's width
+    # and stays where it opens (moved, it would cover the hierarchy rows other checks click).
+    viewports = [v for v in editor.call("get_viewports")["viewports"] if v.get("kind") == "window"]
+    if not any((min(window["x"] + window["width"], v["x"] + v["width"]) - max(window["x"], v["x"]) > v["width"] / 3.0) and
+               (window["y"] < v["y"] + v["height"]) and (v["y"] < window["y"] + window["height"]) for v in viewports):
+        return
+    # Right of the floating windows already at the left edge, so that two of them stay side by side.
+    others = [w for w in editor.call("get_imgui_windows").get("windows", [])
+              if w.get("active") and (not w.get("hidden")) and (not w.get("docked")) and (w.get("display_name") not in (None, "", name))
+              and ("/" not in w["display_name"]) and (not w["display_name"].startswith("erhe root window")) and (w["x"] < window["x"])
+              and (w["y"] < window["y"] + window["height"]) and (window["y"] < w["y"] + w["height"])]
+    left = max([2.0] + [w["x"] + w["width"] + 8.0 for w in others])
+    if left >= window["x"]:
+        return
+    grab = [window["x"] + 60.0, window["y"] + 9.0]
+    editor.call("mouse_drag", {"from": grab, "to": [left + 60.0, grab[1]], "frames": 12})
+    editor.wait_idle()
 
 
 def surface_sites(editor):
@@ -22801,16 +22831,18 @@ def check_kit_slots(editor):
                                [[x, slab_top, z] for x in (-4.0, 4.0) for z in (-4.0, 4.0)])
     hover(editor, viewport, [0.0, slab_top, 0.0])  # the window acts on the last hovered viewport
     opened = open_window(editor, WINDOW) and open_window(editor, INVENTORY_WINDOW)
-    # Both windows open floating at the same place: the Inventory moves left of the Level Kit window, off the viewport.
+    # Both windows open floating at the same place: the Inventory moves left of the Level Kit window, off the viewport
+    # (in a small editor window open_window() has moved both off the viewport, side by side).
     kit_rect, inventory_rect = window_rect(editor, WINDOW), window_rect(editor, INVENTORY_WINDOW)
-    if opened and kit_rect and inventory_rect:
+    if opened and kit_rect and inventory_rect and (inventory_rect["x"] < kit_rect["x"] + kit_rect["width"]) and (kit_rect["x"] < inventory_rect["x"] + inventory_rect["width"]):
         grab = [float(round(inventory_rect["x"] + 60.0)), float(round(inventory_rect["y"] + 8.0))]
         dx = (kit_rect["x"] - 8.0 - inventory_rect["width"]) - inventory_rect["x"]
         editor.call("mouse_drag", {"from": grab, "to": [grab[0] + float(round(dx)), grab[1]], "frames": 8})
         editor.wait_idle()
         inventory_rect = window_rect(editor, INVENTORY_WINDOW)
     check("kit slots setup: the Level Kit and Inventory windows are open side by side",
-          opened and bool(inventory_rect) and bool(kit_rect) and (inventory_rect["x"] + inventory_rect["width"] <= kit_rect["x"]),
+          opened and bool(inventory_rect) and bool(kit_rect) and
+          ((inventory_rect["x"] + inventory_rect["width"] <= kit_rect["x"]) or (kit_rect["x"] + kit_rect["width"] <= inventory_rect["x"])),
           f"level kit {kit_rect and (kit_rect['x'], kit_rect['width'])}, inventory {inventory_rect and (inventory_rect['x'], inventory_rect['width'])}")
     saved_checks = {label: is_checked(editor, label) for label in ("Snap To Module", "Snap To Surface", "Orient To Surface", "New Seed Per Piece", "Place As Layout")}
     settings_ok = (set_checkbox(editor, "Snap To Module", True) and set_checkbox(editor, "Snap To Surface", True)
@@ -22838,6 +22870,10 @@ def check_kit_slots(editor):
         return [float(round(rect["center_x"])), float(round(rect["center_y"]))]
 
     def drag_row_to_slot(label, section, index):
+        # Both ends in view: a window is less high in a smaller editor window, and its rows scroll.
+        editor.call("imgui_scroll_to_item", {"window": INVENTORY_WINDOW, "label": f"Inventory {section} slot {index + 1}"})
+        editor.call("imgui_scroll_to_item", {"window": WINDOW, "label": label})
+        editor.wait_idle()
         rect = item_rect(editor, WINDOW, label)
         editor.call("mouse_drag", {"from": [rect["center_x"], rect["center_y"]], "to": slot_center(section, index), "frames": 12})
         editor.wait_idle()
@@ -23010,6 +23046,133 @@ def run_group(editor, name, function, *arguments):
     return result
 
 
+# The seconds each group took in the last run, by group name: what --jobs divides the groups by.
+GROUP_SECONDS_FILE = os.path.join("logs", "level_tools_group_seconds.json")
+
+
+def read_group_seconds(path):
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def write_group_seconds(path, group_seconds):
+    """Adds the measured groups to the file; groups this run left out keep their value."""
+    merged = read_group_seconds(path)
+    merged.update(group_seconds)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(merged, f, indent=1, sort_keys=True)
+
+
+def job_ranges(names, seconds, job_count):
+    """Consecutive ranges [first, end) of the groups, one per job, of about equal time: a job runs its groups in the
+    order of the full run, so a group meets the state the groups before it leave, as in the full run. A group without
+    a measured time counts as the mean of the measured ones."""
+    known = [seconds[name] for name in names if name in seconds]
+    mean = (sum(known) / len(known)) if known else 1.0
+    weights = [seconds.get(name, mean) for name in names]
+    total = sum(weights)
+    ranges = []
+    first = 0
+    passed = 0.0
+    for job in range(job_count):
+        end = first
+        target = total * (job + 1) / job_count
+        while (end < len(names)) and ((job == job_count - 1) or (passed + 0.5 * weights[end] < target)):
+            passed += weights[end]
+            end += 1
+        ranges.append((first, end))
+        first = end
+    return ranges
+
+
+def lighten_graphics_presets(config_directory):
+    """One shadow mapped light per light type and no MSAA in every graphics preset of the directory, the other lights
+    unshadowed. An editor at the Medium preset holds 2.7 GB of GPU memory, half of it shadow maps; like this the jobs
+    fit side by side (1.7 GB each)."""
+    path = os.path.join(config_directory, "graphics_presets.json")
+    with open(path, "r", encoding="utf-8") as f:
+        document = json.load(f)
+    for presets in (value for value in document.values() if isinstance(value, list)):
+        for preset in presets:
+            for kind in ("directional", "spot", "point"):
+                shadowed = preset.get(f"{kind}_shadow_light_count", 0)
+                if shadowed > 1:
+                    preset[f"{kind}_unshadowed_light_count"] = preset.get(f"{kind}_unshadowed_light_count", 0) + shadowed - 1
+                    preset[f"{kind}_shadow_light_count"] = 1
+            # The editors share one GPU, which serves their frames in turn: without MSAA a frame takes less of it.
+            preset["msaa_sample_count"] = int(os.environ.get("ERHE_VERIFY_JOB_MSAA", "1"))
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(document, f, indent=4)
+
+
+def run_jobs(args):
+    """--jobs: runs this script once per job, side by side. Each run has an editor and a working directory of its own
+    (the config/ of this one copied, res/ and the shader caches linked) and runs one consecutive range of the groups."""
+    root = os.path.abspath(args.cwd) if args.cwd is not None else pav.REPO_ROOT
+    editor_path = args.editor if os.path.isabs(args.editor) else os.path.join(pav.REPO_ROOT, args.editor)
+    arguments = []
+    skip = False
+    for argument in sys.argv[1:]:
+        if skip:
+            skip = False
+        elif argument in ("--jobs", "--cwd", "--editor"):
+            skip = True
+        elif not argument.startswith(("--jobs=", "--cwd=", "--editor=")):
+            arguments.append(argument)
+    base = tempfile.mkdtemp(prefix="level_tools_jobs_")
+    seconds_path = os.path.join(root, GROUP_SECONDS_FILE)
+    start = time.monotonic()
+    runs = []
+    try:
+        for job in range(args.jobs):
+            directory = os.path.join(base, f"job_{job}")
+            shutil.copytree(os.path.join(root, "config"), os.path.join(directory, "config"))
+            os.makedirs(os.path.join(directory, "logs"))
+            lighten_graphics_presets(os.path.join(directory, "config", "editor"))
+            for name in ("res", "spirv_cache", "pipeline_cache"):
+                if os.path.exists(os.path.join(root, name)):
+                    os.symlink(os.path.join(root, name), os.path.join(directory, name))
+            output = open(os.path.join(base, f"job_{job}.txt"), "w+")
+            process = subprocess.Popen([sys.executable, os.path.abspath(__file__), *arguments, "--editor", editor_path, "--cwd", directory, "--job", f"{job}/{args.jobs}", "--group-seconds", seconds_path],
+                                       stdout=output, stderr=subprocess.STDOUT)
+            runs.append((directory, output, process))
+        passed = 0
+        failed = 0
+        exit_codes = []
+        for job, (directory, output, process) in enumerate(runs):
+            exit_codes.append(process.wait())
+            output.seek(0)
+            for line in output:
+                if line.startswith("PASS: "):
+                    passed += 1
+                elif line.startswith("FAIL: "):
+                    failed += 1
+                elif "checks passed" in line:
+                    continue  # the run's own count; the sum is printed below
+                print(line, end="")
+            output.close()
+            write_group_seconds(seconds_path, read_group_seconds(os.path.join(directory, GROUP_SECONDS_FILE)))
+            # The images the groups wrote under their working directory's logs/.
+            for name in os.listdir(os.path.join(directory, "logs")):
+                if name.endswith(".png"):
+                    os.makedirs(os.path.join(root, "logs"), exist_ok=True)
+                    shutil.copyfile(os.path.join(directory, "logs", name), os.path.join(root, "logs", name))
+    finally:
+        for _, _, process in runs:
+            if process.poll() is None:
+                process.terminate()
+        if os.environ.get("ERHE_VERIFY_KEEP_JOBS") == "1":
+            print(f"job directories kept in {base}")
+        else:
+            shutil.rmtree(base, ignore_errors=True)
+    print(f"\n{passed}/{passed + failed} checks passed, {failed} failed in {time.monotonic() - start:.0f} s ({args.jobs} jobs, exit codes {exit_codes})")
+    return 1 if (failed or any(exit_codes)) else 0
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--editor", default=editor_build.default_editor(), help="editor binary (relative to the repository root or absolute)")
@@ -23088,7 +23251,13 @@ def main():
     parser.add_argument("--layout-drag-image", default=DEFAULT_LAYOUT_DRAG_IMAGE, help="mid-drag layout screenshot PNG (relative to the repository root or absolute)")
     parser.add_argument("--timings", action="store_true", help="print where the run's time went: per group, per wait, per MCP tool (scripts/verify_timings.py)")
     parser.add_argument("--cwd", default=None, help="working directory of the editor: its config/, res/ and logs/ (default: the repository root)")
+    parser.add_argument("--jobs", type=int, default=1, help="run the groups in this many editors side by side, each in a working directory of its own (doc/testing.md \"Verify scripts\")")
+    parser.add_argument("--job", default=None, help=argparse.SUPPRESS)  # "<index>/<count>": set by --jobs for its child runs
+    parser.add_argument("--group-seconds", default=None, help=argparse.SUPPRESS)  # the file --jobs divides the groups by
+    parser.add_argument("--groups", default=None, help="run these groups of the full run alone, in the given order: their names, comma separated (the names of the 'group <name> leaves the editor as it found it' lines)")
     args = parser.parse_args()
+    if (args.jobs > 1) and (args.job is None):
+        return run_jobs(args)
     if args.cwd is not None:
         # The editor reads config/ and res/ and writes logs/ under its working directory.
         args.editor = args.editor if os.path.isabs(args.editor) else os.path.join(pav.REPO_ROOT, args.editor)
@@ -23393,15 +23562,26 @@ def main():
                 ("foliage remove", check_foliage_remove, work),
                 ("foliage tool", check_foliage_tool, work),
             ]
+        if args.groups is not None:
+            by_name = {group[0]: group for group in groups}
+            groups = [by_name[name.strip()] for name in args.groups.split(",")]
+        job_index, job_count = (int(part) for part in args.job.split("/")) if args.job is not None else (0, 1)
+        if job_count > 1:
+            first, end = job_ranges([group[0] for group in groups], read_group_seconds(args.group_seconds), job_count)[job_index]
+            groups = groups[first:end]
+        group_seconds = {}
         for name, function, *arguments in groups:
+            group_start = time.monotonic()
             run_group(editor, name, function, *arguments)
+            group_seconds[name] = round(time.monotonic() - group_start, 1)
+        write_group_seconds(os.path.join(pav.REPO_ROOT, GROUP_SECONDS_FILE), group_seconds)
         end_state = editor_state(editor)
         check("the run ends with the scenes it started with open and the tool it started with active",
               (end_state["scenes"] == start_state["scenes"]) and (end_state["active tool"] == start_state["active tool"]) and
               (end_state["Brush tool active"] == start_state["Brush tool active"]) and (end_state["kit mode"] == start_state["kit mode"]),
               state_differences(start_state, end_state))
         # Last: it ends the editor (plan check 11 of doc/plans/foliage_paint_tool_implementation.md step 7).
-        if args.only_foliage_tool or (not any(getattr(args, name) for name in vars(args) if name.startswith("only_"))):
+        if (args.only_foliage_tool or (not any(getattr(args, name) for name in vars(args) if name.startswith("only_")))) and (args.groups is None) and (job_index == job_count - 1):
             check_foliage_tool_exit(editor)
     except Exception as error:  # noqa: BLE001 - a failed step is a failed check
         check("run completed without an error", False, f"{type(error).__name__}: {error}")

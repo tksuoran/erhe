@@ -60,6 +60,30 @@ runs under ctest as a short randomized hierarchy stress run.
   add or extend a test for it. Editor-level behavior is instead verified live
   through the in-editor MCP server.
 
+### What a test costs
+
+A test runs as little as proves its claim; variants that differ in a value
+another case already covers are left out:
+
+- A sweep over the range ends of N parameters visits both full corners and
+  each parameter alone at its other end from each (2N + 2 value sets, every
+  pair of ends of every two parameters), not all 2^N combinations:
+  `for_each_corner()` of `src/editor/level/test/kit_shape_test_support.hpp`.
+- A value set is generated once per check: a check that also reads the mesh
+  takes it from `check_kit_shape(values, mesh)`.
+- A fixture builds an object that its cases or loop iterations share once
+  (`Shadow_gpu_test::add_sphere()` keeps the last sphere).
+- A measurement (timed repeats, a table for a document) is a `DISABLED_`
+  case, run with `--gtest_also_run_disabled_tests` when the numbers are
+  wanted; the case that asserts stays enabled.
+- The `main()` of a binary with death tests calls
+  `erhe_disable_core_dumps()` (`doc/erhe/verify.md`): a crash reporter
+  otherwise collects a core dump for every expected death.
+- A case of more than a few seconds is looked at with a debugger sample
+  (`gdb -batch`, interrupt, `bt`) before it is accepted: the time is often
+  one avoidable step (a bounding sphere of 33 000 points on a sphere, a
+  lattice of 4 million samples), not the thing under test.
+
 ## `mcp_server_tests`
 
 `mcp_server_tests` is a pure HTTP client of the editor's MCP server, so under
@@ -217,6 +241,28 @@ same two environment variables, and their `Editor.create_scene()` isolates the
 new scene's viewport (`scripts/mcp_viewport_isolation.py`): a new scene's
 viewport opens as a hidden dock tab behind the Default Scene's.
 
+`level_tools_verify.py --jobs <n>` runs the groups in `<n>` editors side by
+side (three on a 12 GB GPU; `doc/plans/test_process_launches.md` "Editors
+side by side" has the measurements):
+
+- Each job is a run of the script with an editor and a working directory of
+  its own: `config/` copied, `res/`, `spirv_cache/` and `pipeline_cache/`
+  linked (both caches are written through a temporary file and a rename),
+  its own `logs/log.txt`, and the MCP port its editor finds free. The
+  images the groups write under `logs/` are copied to the main `logs/` at
+  the end.
+- The jobs' graphics presets hold one shadow mapped light per light type
+  and no MSAA (`lighten_graphics_presets()`; `ERHE_VERIFY_JOB_MSAA=4` keeps
+  MSAA): the editors share one GPU, which serves their frames in turn.
+- A job runs one consecutive range of the full run's groups, in that order,
+  so a group meets the state the groups before it leave. The ranges are of
+  about equal time by `logs/level_tools_group_seconds.json`, which every
+  run writes; without it they are of equal count.
+- `ERHE_VERIFY_KEEP_JOBS=1` keeps the jobs' directories for their logs.
+- `--groups "<name>,<name>"` runs the named groups of the full run alone in
+  the given order, in one editor: the way to find a group that fails only
+  after another.
+
 `scripts/verify_timings.py <script> <its arguments>` runs a script that
 launches through `prepared_asset_verify.Editor` (level_tools_verify and
 curve_verify take `--timings` instead) and prints where its time went: wall time per top-level check group, the time
@@ -228,8 +274,7 @@ On an M4 Pro with a headless Metal Debug editor, the full
 about 1 minute (a RelWithDebInfo editor of the same tree, whose `ERHE_VERIFY`
 checks stay on: about 3.7 minutes and 30 s). Most of what remains is the
 editor's own work in a Debug build: piece generation (`level_place_pieces`),
-drags, renders, the glTF export of `save_scene` (about 3 s per scene) and the
-editor startups (about 9 s each).
+drags, renders and the editor startups (about 9 s each).
 `editor_level_tests` takes about 67 s serially; its cases are independent,
 so gtest sharding runs every case in parallel processes
 (`seq 0 9 | xargs -P 10 -I{} env GTEST_TOTAL_SHARDS=10 GTEST_SHARD_INDEX={}

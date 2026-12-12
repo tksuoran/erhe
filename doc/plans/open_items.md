@@ -160,9 +160,11 @@ remaining tests are deferred until item 42 is done; item 45 follows it.
 40. Material Maker parity, node by node: cracked clay matches; the user's
     cobblestones normal-map comparison and a floor / box render check are
     pending; then more .ptex files (`doc/plans/material_maker_parity.md` "Next").
-42. Faster tests: ctest is done, headless runs of the windowed editor are
-    built; next, automated runs leave the user's window state out
-    (`doc/plans/test_process_launches.md` "Next").
+42. Faster tests: one process per suite, headless editor runs, a first
+    round of less work per test and `level_tools_verify.py --jobs 3` are
+    built; next, automated runs leave the user's window state out, then the
+    smaller editor window and the costs its "Next" 4 - 10 list
+    (`doc/plans/test_process_launches.md`).
 43. Retire `doc/plans/level_kit_texcoords.md` (all units done, the user
     deferred this 2026-12-12): conventions, mechanism and checks into the
     subsystem documents, its "left for later" list into this file, code
