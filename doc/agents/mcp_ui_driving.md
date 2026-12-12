@@ -42,6 +42,11 @@ those same points with `probe_points`.
 
 ## Addressing an item
 
+- `set_window_layout` sets the dock layout a script needs: it shows exactly
+  the windows its placements name, docked as they state (the form of
+  `config/editor/default_layout.json`), and hides the rest, so no window
+  floats over a viewport at any editor window size. `set_window_visibility`
+  shows or hides one window where it is.
 - `window` is optional. Give it to disambiguate; omit it to search every
   window of the host, which is how a menu popup is reached (ImGui names those
   itself, `Window###Menu_00`).
