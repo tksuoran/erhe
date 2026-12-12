@@ -196,7 +196,7 @@ public:
     float     roughness{0.5f};
 };
 
-void add_rock_piece(Kit_mesh_builder& builder, Kit_random& random, const Rock_form& form, const Rock_piece& piece, const float crease_degrees)
+void add_rock_piece(Kit_mesh_builder& builder, Kit_random& random, const Rock_form& form, const Rock_piece& piece)
 {
     const std::size_t side_count    = static_cast<std::size_t>(form.side_min + (random.next_u32() % form.side_range));
     const std::size_t station_count = form.stations.size();
@@ -306,7 +306,6 @@ void add_rock_piece(Kit_mesh_builder& builder, Kit_random& random, const Rock_fo
     // and a flat top keep their outlines sharp.
     std::vector<Kit_loft_cell> cells(station_count * side_count, Kit_loft_cell::quad);
     std::fill(cells.end() - static_cast<std::ptrdiff_t>(side_count), cells.end(), Kit_loft_cell::diagonal_a);
-    const std::array<uint32_t, 2> hard_rings{0u, static_cast<uint32_t>(station_count)};
     glm::vec3 apex{0.0f};
     if (form.crown > 0.0f) {
         // An apex inside the top ring: its corners' mean drawn toward two of them.
@@ -329,8 +328,6 @@ void add_rock_piece(Kit_mesh_builder& builder, Kit_random& random, const Rock_fo
         .last_end    = crowned ? Kit_loft_end::fan : Kit_loft_end::polygon,
         .last_point  = apex,
         .cells       = cells,
-        .hard_rings  = std::span<const uint32_t>{hard_rings}.first(crowned ? 1u : 2u),
-        .crease_degrees = crease_degrees,
         .seam_point  = get_kit_loft_texture_seam_point(points, static_cast<int>(side_count))
     });
 }
@@ -345,9 +342,9 @@ void generate_rock(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const float     roughness = values.get_float("roughness");
     const int       pieces    = std::clamp(values.get_int("pieces"), 1, rock_piece_max);
     Kit_random random{values.get_seed()};
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     const float turn = random.next_range(0.0f, kit_two_pi);
-    add_rock_piece(builder, random, form, Rock_piece{.origin = glm::vec3{0.0f}, .size = size, .turn = turn, .roughness = roughness}, get_kit_crease_degrees(values));
+    add_rock_piece(builder, random, form, Rock_piece{.origin = glm::vec3{0.0f}, .size = size, .turn = turn, .roughness = roughness});
 
     // Smaller pieces against the largest one's flank, each about 137 degrees on from the last.
     const float first_azimuth = random.next_range(0.0f, kit_two_pi);
@@ -364,7 +361,7 @@ void generate_rock(const Kit_parameter_values& values, GEO::Mesh& mesh)
             -((local.x * std::sin(turn)) + (local.y * std::cos(turn)))
         };
         const float piece_size = size * rock_companion_sizes[static_cast<std::size_t>(k - 1)] * (1.0f + (0.15f * size_draw));
-        add_rock_piece(builder, random, form, Rock_piece{.origin = origin, .size = piece_size, .turn = piece_turn, .roughness = roughness}, get_kit_crease_degrees(values));
+        add_rock_piece(builder, random, form, Rock_piece{.origin = origin, .size = piece_size, .turn = piece_turn, .roughness = roughness});
     }
     builder.write(mesh);
 }
@@ -472,7 +469,7 @@ void generate_land_mass(const Kit_parameter_values& values, GEO::Mesh& mesh)
         }
     }
     const std::array<uint32_t, 2> end_slots{land_earth_slot, land_grass_slot};
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     const uint32_t first_facet = builder.get_facet_count();
     add_loft(builder, Kit_loft{
         .points      = points,
@@ -597,7 +594,7 @@ void generate_hill(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const Hill_surface surface = make_hill_surface(values, random);
     const uint32_t     n       = surface.n;
 
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     builder.set_slot(hill_grass_slot);
     // The rings from the rim up, a fan to the crest over the last and one to the ground under the first.
     add_loft(builder, Kit_loft{
@@ -623,7 +620,7 @@ void generate_hill(const Kit_parameter_values& values, GEO::Mesh& mesh)
         const float    size      = radius * size_draw / (1.0f + (0.25f * static_cast<float>(k)));
         const glm::vec3 at       = surface.points[(ring * n) + column];
         const glm::vec3 origin{at.x, std::max(0.0f, at.y - (0.42f * size)), at.z};
-        add_rock_piece(builder, rock_random, form, Rock_piece{.origin = origin, .size = size, .turn = turn, .roughness = 0.8f}, get_kit_crease_degrees(values));
+        add_rock_piece(builder, rock_random, form, Rock_piece{.origin = origin, .size = size, .turn = turn, .roughness = 0.8f});
     }
     builder.write(mesh);
 }
@@ -1041,7 +1038,7 @@ void generate_tree(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const float            detail       = get_kit_detail_factor(values);
     Kit_random random{values.get_seed()};
     Kit_random wind_random{values.get_seed(), "wind"};
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     if (species == "conifer") {
         add_conifer(builder, random, wind_random, trunk_height, canopy_size, detail);
     } else if (species == "bare") {
@@ -1063,7 +1060,7 @@ void generate_bush(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const float detail = get_kit_detail_factor(values);
     Kit_random random{values.get_seed()};
     Kit_random wind_random{values.get_seed(), "wind"};
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
 
     // The heart on the origin, a ring of lower clumps about it, small ones on top.
     builder.set_slot(bush_foliage_slot);

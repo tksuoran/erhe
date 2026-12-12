@@ -61,6 +61,9 @@ enum class Kit_arch_head : unsigned int {
     float         jitter = 0.0f,
     Kit_random*   random = nullptr
 ) -> std::vector<glm::vec2>;
+// The intrados at t in [0, 1] from the right foot over the crown to the left foot, the curve the points of
+// make_kit_arch_head_points() lie on at t = i / count, without jitter.
+[[nodiscard]] auto get_kit_arch_head_point(Kit_arch_head head, float half_span, float rise, float t) -> glm::vec2;
 
 constexpr float kit_two_pi = 2.0f * std::numbers::pi_v<float>;
 

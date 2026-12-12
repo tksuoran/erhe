@@ -77,8 +77,7 @@ public:
     std::span<const uint32_t>              cell_slots{};    // when given: per cell
     std::span<const uint32_t>              end_slots{};     // when given: the first end's, the last end's
     std::span<const uint32_t>              end_cell_slots{}; // when given: per cell of the fan ends, the first end's first
-    std::span<const uint32_t>              hard_rings{};    // rings whose loops are hard edges; by_angle also the sharper edges reaching them
-    float                                  crease_degrees{c_kit_default_hard_edge_degrees}; // by_angle: the shape's (get_kit_crease_degrees())
+    std::span<const uint32_t>              hard_rings{};    // rings whose loops are hard edges besides those around flat faces (N3)
     Kit_loft_shading                       shading{Kit_loft_shading::by_angle};
     std::span<const float>                 ring_w1{};       // inside a branch scope: per ring
     Kit_loft_map                           map{Kit_loft_map::around};
@@ -89,6 +88,8 @@ public:
     Kit_texture_frame                      flat_frame{};    // of polygon, paired and flat fan ends and flat bands (N3)
 };
 
+// A ring around a flat face (a polygon, paired or flat fan end, a flat band) that would shade smooth into its band is a
+// hard edge, as are hard_rings; by_angle also the edges sharper than the builder's crease angle that reach them.
 // Returns the first vertex: ring r, point i is first + r * point_count + i; a fan end's point is added after the rings.
 auto add_loft(Kit_mesh_builder& builder, const Kit_loft& loft) -> uint32_t;
 
@@ -131,8 +132,7 @@ public:
     std::span<const uint32_t>       band_slots{};  // when given: per band; a cap takes its band's
     std::span<const uint32_t>       end_slots{};
     std::span<const float>          point_scales{};  // when given: each point's share of the ring's radius
-    std::span<const uint32_t>       hard_rings{};
-    float                           crease_degrees{c_kit_default_hard_edge_degrees}; // the shape's (get_kit_crease_degrees())
+    std::span<const uint32_t>       hard_rings{};  // besides the rings around flat faces, which add_loft() names
     std::span<const float>          ring_t{};      // when given: each ring's metres along the profile (a loop: one more)
 };
 
@@ -219,10 +219,10 @@ void get_kit_longest_cell_t(std::span<const glm::vec3> points, int point_count, 
 // The station_s of a wire by get_kit_longest_cell_t() over its four corners.
 void get_kit_wire_station_s(std::span<const Kit_wire_point> points, float half_up, float half_side, std::vector<float>& out_station_s);
 
-// The point_s of a loft whose rim ring is a profile of unequal edges and whose other rings are even circles (a cam, a
-// bored plate): each point's share around, `rim_share` of the rim's arc length and the rest even, so neither the rim's
-// long edges nor the circle's cells leave the K4 factor.
-void get_kit_rim_point_s(std::span<const glm::vec3> rim, float rim_share, std::vector<float>& out_point_s);
+// A plate with a bore: points holds four rings of point_count points, the rim at the base and at the top, the bore at
+// the top and at the base, each counter-clockwise seen from the top. The rim wall and the bore wall are lofts mapped
+// around, each by its own ring's length (L3), from seam_point; the two faces between them map by T4 from flat_frame.
+void add_kit_bored_plate(Kit_mesh_builder& builder, std::span<const glm::vec3> points, int point_count, uint32_t seam_point, const Kit_texture_frame& flat_frame);
 
 // L5 fronts. A prism from the level outline at its top down to its copy moved by `depth` (downward); the outline may
 // run either way around.

@@ -507,6 +507,51 @@ TEST(Kit_blocks, lying_lathe_has_its_seam_underneath)
     EXPECT_NEAR(lowest, 0.0f, 1.0e-5f);
 }
 
+TEST(Kit_blocks, lying_lathe_caps_take_world_up)
+{
+    const std::array<Kit_lathe_ring, 2> rings{{{0.3f, 0.0f}, {0.3f, 1.0f}}};
+    Kit_mesh_builder builder;
+    const Kit_frame frame = make_kit_frame_along(glm::vec3{0.0f, 1.0f, 0.0f}, glm::vec3{1.0f, 0.0f, 0.0f});
+    add_lathe(builder, frame, Kit_lathe{.rings = rings, .segments = 8});
+    const Written_mesh written{builder};
+    expect_mapped_unmirrored(written);
+    // The cap at +X (after the 8 bands and the cap at the origin): u toward -Z, v down from the axis.
+    for (const Written_corner& corner : written.facets[9]) {
+        EXPECT_NEAR(corner.position.x, 1.0f, 1.0e-6f);
+        expect_near(corner.texcoord, glm::vec2{-corner.position.z, 1.0f - corner.position.y});
+    }
+}
+
+TEST(Kit_blocks, flat_end_ring_is_hard_where_it_would_shade_smooth)
+{
+    const auto get_cap_normal = [](const std::span<const Kit_lathe_ring> rings) -> std::optional<glm::vec3> {
+        Kit_mesh_builder builder{50.0f};
+        add_lathe(builder, Kit_frame{}, Kit_lathe{.rings = rings, .segments = 16});
+        GEO::Mesh mesh{3, true};
+        builder.write(mesh);
+        GEO::AttributesManager& attributes = mesh.facet_corners.attributes();
+        if (!attributes.is_defined(erhe::geometry::Attribute_descriptors::s_normal.present_name)) {
+            return std::nullopt;
+        }
+        erhe::geometry::Attribute_present<GEO::vec3f> normal{attributes, erhe::geometry::Attribute_descriptors::s_normal};
+        const GEO::index_t top_cap = mesh.facets.nb() - 1;
+        const GEO::index_t corner  = mesh.facets.corner(top_cap, 0);
+        if (!normal.has(corner)) {
+            return std::nullopt;
+        }
+        const GEO::vec3f n = normal.get(corner);
+        return glm::vec3{n.x, n.y, n.z};
+    };
+    // A top that meets a gentle slope within the crease angle: its ring is hard, so the cap keeps its own normal.
+    const std::array<Kit_lathe_ring, 3> gentle{{{1.0f, 0.0f}, {1.0f, 0.5f}, {0.9f, 0.55f}}};
+    const std::optional<glm::vec3> gentle_normal = get_cap_normal(gentle);
+    ASSERT_TRUE(gentle_normal.has_value());
+    EXPECT_LT(glm::length(gentle_normal.value() - glm::vec3{0.0f, 1.0f, 0.0f}), 1.0e-5f);
+    // A cylinder's top meets its side at a right angle: the crease angle splits it, and no ring is named.
+    const std::array<Kit_lathe_ring, 2> cylinder{{{1.0f, 0.0f}, {1.0f, 1.0f}}};
+    EXPECT_FALSE(get_cap_normal(cylinder).has_value());
+}
+
 TEST(Kit_blocks, lathe_keeps_band_and_end_slots_and_restores_the_slot)
 {
     const std::array<Kit_lathe_ring, 3> rings{{{0.5f, 0.0f}, {0.5f, 1.0f}, {0.4f, 1.2f}}};

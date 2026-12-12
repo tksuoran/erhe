@@ -95,7 +95,7 @@ void generate_crate(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const Crate_form form{values};
     const float hw = form.half_w;
     const float hd = form.half_d;
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     builder.set_slot(crate_wood_slot);
 
     // Skids, floor and posts.
@@ -294,26 +294,13 @@ void generate_barrel(const Kit_parameter_values& values, GEO::Mesh& mesh)
     band_slots.push_back(barrel_wood_slot);
     rings.push_back(Kit_lathe_ring{inner, half_h - form.recess});
 
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     Kit_frame place{.origin = glm::vec3{0.0f, half_h, 0.0f}};
     if (form.lying) {
         // The barrel's axis along +X; a side of each ring faces the ground.
         place = Kit_frame{.origin = glm::vec3{0.0f, form.axis_height, 0.0f}, .x = -y_axis, .y = x_axis, .z = z_axis};
     }
-    // A flat band (a chime, a hoop's side) maps by T4: its rings are hard edges, so a squat barrel's slopes do not shade into it.
-    std::vector<uint32_t> hard_rings;
-    for (std::size_t r = 0; (r + 1) < rings.size(); ++r) {
-        if (rings[r].y == rings[r + 1].y) {
-            hard_rings.push_back(static_cast<uint32_t>(r));
-            hard_rings.push_back(static_cast<uint32_t>(r + 1));
-        }
-    }
-    std::sort(hard_rings.begin(), hard_rings.end());
-    hard_rings.erase(std::unique(hard_rings.begin(), hard_rings.end()), hard_rings.end());
-    add_lathe(builder, place, Kit_lathe{
-        .rings = rings, .segments = form.segments, .phase = Kit_lathe_phase::side, .band_slots = band_slots,
-        .hard_rings = hard_rings, .crease_degrees = get_kit_crease_degrees(values)
-    });
+    add_lathe(builder, place, Kit_lathe{.rings = rings, .segments = form.segments, .phase = Kit_lathe_phase::side, .band_slots = band_slots});
     if (form.lying) {
         // A chock on each side: its slope toward the barrel.
         const float r      = form.widest;
@@ -428,7 +415,7 @@ void generate_broken_wall(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const Broken_wall_outline outline{values};
     const float       half_t  = 0.5f * values.get_float("thickness");
     const std::size_t columns = outline.left.size();
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     builder.set_slot(broken_wall_slot);
     // Front and back points: the base at every column end, and the two ends of every column's top.
     std::array<std::vector<uint32_t>, 2> base;
@@ -550,7 +537,7 @@ void generate_rubble(const Kit_parameter_values& values, GEO::Mesh& mesh)
     }
     const float scale = height / top;
 
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     builder.set_slot(rubble_stone_slot);
     const Kit_frame squeezed{.y = glm::vec3{0.0f, scale, 0.0f}};
     {
@@ -609,7 +596,7 @@ public:
 void generate_ladder(const Kit_parameter_values& values, GEO::Mesh& mesh)
 {
     const Ladder_form form{values};
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     builder.set_slot(ladder_wood_slot);
     // The rails: their feet and tops are level.
     const Kit_frame leaning{.y = glm::vec3{0.0f, 1.0f, -form.run / form.height}};
@@ -688,7 +675,7 @@ void generate_pier(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const Pier_form form{values};
     const float half_l = 0.5f * form.length;
     Kit_random random{values.get_seed()};
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     builder.set_slot(pier_wood_slot);
     // The planks: with jitter their ends stand back unevenly and their tops lie a little low.
     for (int k = 0; k < form.planks; ++k) {
@@ -826,7 +813,7 @@ void generate_mooring(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const float     heading = random.next_range(0.0f, kit_two_pi);
     const float     slope   = std::tan(glm::radians(values.get_float("lean")));
     const glm::vec2 lean{slope * std::cos(heading), -slope * std::sin(heading)};
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
 
     if (form == Mooring_form::bollard) {
         // A cast bollard on a timber pad: a flange, a waist and a head.
@@ -837,10 +824,8 @@ void generate_mooring(const Kit_parameter_values& values, GEO::Mesh& mesh)
             {0.38f * s, 0.0f}, {0.38f * s, 0.07f * s}, {0.25f * s, 0.14f * s}, {0.2f * s, 0.46f * s}, {0.22f * s, 0.6f * s},
             {0.36f * s, 0.69f * s}, {0.38f * s, 0.8f * s}, {0.3f * s, 0.9f * s}, {0.12f * s, 0.94f * s}
         }};
-        // The flat top maps by T4 and meets the band within the crease angle: a hard ring.
-        const std::array<uint32_t, 1> top_ring{static_cast<uint32_t>(rings.size() - 1)};
         builder.set_slot(mooring_metal_slot);
-        add_lathe(builder, place, Kit_lathe{.rings = rings, .segments = segments, .hard_rings = top_ring, .crease_degrees = get_kit_crease_degrees(values)});
+        add_lathe(builder, place, Kit_lathe{.rings = rings, .segments = segments});
         if (coil) {
             add_rope_coil(builder, random, place, 0.25f * s, rope, 0.2f * s, segments);
         }
@@ -880,10 +865,7 @@ void generate_mooring(const Kit_parameter_values& values, GEO::Mesh& mesh)
             mooring_wood_slot, mooring_metal_slot, mooring_metal_slot, mooring_metal_slot, mooring_wood_slot,
             mooring_metal_slot, mooring_metal_slot, mooring_metal_slot
         };
-        const std::array<uint32_t, 1> top_ring{static_cast<uint32_t>(rings.size() - 1)};
-        add_lathe(builder, place, Kit_lathe{
-            .rings = rings, .segments = segments, .band_slots = band_slots, .hard_rings = top_ring, .crease_degrees = get_kit_crease_degrees(values)
-        });
+        add_lathe(builder, place, Kit_lathe{.rings = rings, .segments = segments, .band_slots = band_slots});
         if (coil) {
             add_rope_coil(builder, random, place, r + (0.6f * rope), rope, 0.9f * s, segments);
         }
@@ -902,9 +884,8 @@ void generate_mooring(const Kit_parameter_values& values, GEO::Mesh& mesh)
             const glm::vec2 pile_lean = lean - ((inward * spread / top) * glm::vec2{out.x, out.z});
             const Kit_frame place = make_kit_frame_leaning(spread * out, pile_lean);
             const std::array<Kit_lathe_ring, 3> rings{{{r, 0.0f}, {0.92f * r, pile_top - (0.2f * s)}, {0.6f * r, pile_top}}};
-            const std::array<uint32_t, 1> top_ring{static_cast<uint32_t>(rings.size() - 1)};
             builder.set_slot(mooring_wood_slot);
-            add_lathe(builder, place, Kit_lathe{.rings = rings, .segments = segments, .hard_rings = top_ring, .crease_degrees = get_kit_crease_degrees(values)});
+            add_lathe(builder, place, Kit_lathe{.rings = rings, .segments = segments});
         }
         // The hoop and the rope follow the three piles: wide at a pile, close between two.
         constexpr std::array<float, mooring_cluster> scales{1.0f, 0.88f, 0.78f, 0.88f, 1.0f, 0.88f, 0.78f, 0.88f, 1.0f, 0.88f, 0.78f, 0.88f};
@@ -1110,14 +1091,13 @@ void add_lamp_globe(Kit_mesh_builder& builder, const Kit_frame& place, const flo
 }
 
 // A hood on the post: a glowing bulb on a plate under a wide hat on four rods.
-void add_lamp_hood_on_post(Kit_mesh_builder& builder, const Kit_frame& place, const float m, const int segments, const float crease_degrees)
+void add_lamp_hood_on_post(Kit_mesh_builder& builder, const Kit_frame& place, const float m, const int segments)
 {
     {
         constexpr std::array<glm::vec2, 3> profile{{{0.7f, 0.0f}, {1.2f, 0.25f}, {1.2f, 0.45f}}};
         const std::vector<Kit_lathe_ring> rings = make_lamp_rings(profile, m);
-        constexpr std::array<uint32_t, 1> foot_ring{0u}; // its flat foot maps by T4 and meets the slope within the crease angle
         builder.set_slot(lamp_metal_slot);
-        add_lathe(builder, place, Kit_lathe{.rings = rings, .segments = segments, .hard_rings = foot_ring, .crease_degrees = crease_degrees});
+        add_lathe(builder, place, Kit_lathe{.rings = rings, .segments = segments});
     }
     {
         constexpr std::array<glm::vec2, 4> profile{{{0.55f, 0.4f}, {0.8f, 0.75f}, {0.8f, 1.15f}, {0.5f, 1.5f}}};
@@ -1165,7 +1145,7 @@ void generate_lamp_post(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const Lamp_form form{values};
     const float m = form.unit;
     const float h = form.height;
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     // The post: a plinth, a pedestal, a tapering shaft and a collar.
     {
         const std::array<Kit_lathe_ring, 9> rings{{
@@ -1173,9 +1153,8 @@ void generate_lamp_post(const Kit_parameter_values& values, GEO::Mesh& mesh)
             {0.75f * m, form.shaft_top - (1.2f * m)}, {lamp_collar_radius * m, form.shaft_top - (1.0f * m)}, {lamp_collar_radius * m, form.shaft_top - (0.4f * m)},
             {0.8f * m, form.shaft_top}
         }};
-        const std::array<uint32_t, 1> top_ring{static_cast<uint32_t>(rings.size() - 1)}; // its flat top maps by T4
         builder.set_slot(lamp_metal_slot);
-        add_lathe(builder, Kit_frame{}, Kit_lathe{.rings = rings, .segments = form.segments, .hard_rings = top_ring, .crease_degrees = get_kit_crease_degrees(values)});
+        add_lathe(builder, Kit_frame{}, Kit_lathe{.rings = rings, .segments = form.segments});
     }
     if (form.arms > 0) {
         // A finial on the post, and to every arm a beam and a strut under it.
@@ -1205,7 +1184,7 @@ void generate_lamp_post(const Kit_parameter_values& values, GEO::Mesh& mesh)
         } else if (form.hangs()) {
             add_lamp_hood_hanging(builder, upright, hm, form.segments);
         } else {
-            add_lamp_hood_on_post(builder, upright, hm, form.segments, get_kit_crease_degrees(values));
+            add_lamp_hood_on_post(builder, upright, hm, form.segments);
         }
     }
     builder.write(mesh);

@@ -118,19 +118,12 @@ void add_bored_plate(Kit_mesh_builder& builder, const Bored_plate& plate)
         points[(2 * count) + j]  = plate.center + top + (plate.hole * out);
         points[(3 * count) + j]  = plate.center + (plate.hole * out);
     }
-    // The rim's profile has edges of unequal length, the hole is a circle: a share of each.
-    std::vector<float> point_s;
-    get_kit_rim_point_s(std::span<const glm::vec3>{points}.first(count), 0.6f, point_s);
-    add_loft(builder, Kit_loft{
-        .points      = points,
-        .point_count = static_cast<int>(count),
-        .first_end   = Kit_loft_end::loop,
-        .last_end    = Kit_loft_end::loop,
-        .map         = Kit_loft_map::around,
-        .point_s     = point_s,
-        .seam_point  = get_kit_texture_seam_point(frame, outline),
-        .flat_frame  = Kit_texture_frame{.origin = frame.origin, .x_axis = frame.x, .up_axis = frame.y}
-    });
+    // A lying plate's faces take world up, as a lying lathe's caps do (T4).
+    const bool              standing   = std::abs(glm::dot(glm::normalize(plate.axis), y_axis)) >= std::cos(0.25f * pi);
+    const Kit_texture_frame flat_frame = standing
+        ? Kit_texture_frame{.origin = frame.origin, .x_axis = frame.x, .up_axis = frame.y}
+        : Kit_texture_frame{.origin = frame.origin, .x_axis = glm::cross(y_axis, plate.axis), .up_axis = y_axis};
+    add_kit_bored_plate(builder, points, static_cast<int>(count), get_kit_texture_seam_point(frame, outline), flat_frame);
 }
 
 //
@@ -187,7 +180,7 @@ void generate_connecting_rod(const Kit_parameter_values& values, GEO::Mesh& mesh
     const Rod_form rod{values};
     const float half = 0.5f * rod.length;
     const float t    = rod.thickness;
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     builder.set_slot(rod_metal_slot);
     add_lathe(builder, Kit_frame{.origin = glm::vec3{-half, 0.0f, 0.0f}}, Kit_lathe{
         .rings = make_kit_ring_profile(rod.small_hole, rod.small_outer, 0.0f, t), .segments = rod_small_round, .bottom = Kit_lathe_cap::loop, .top = Kit_lathe_cap::loop
@@ -273,7 +266,7 @@ void generate_crankshaft(const Kit_parameter_values& values, GEO::Mesh& mesh)
 {
     const Crank_form crank{values};
     const float rj = 0.5f * crank.journal;
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     for (int k = 0; k <= crank.throws; ++k) {
         // A main journal, a little into the webs beside it.
         const float x0 = (k == 0) ? (-0.5f * crank.length) : (crank.get_throw_x(k) - crank.main - (0.1f * crank.web));
@@ -325,7 +318,7 @@ void generate_follower(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const float            d    = values.get_float("diameter");
     const float            stem = values.get_float("stem");
     const float            head = get_follower_head(form, d);
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     if (form == "roller") {
         // The roller's axis lies along Z; a side of its ring is on the ground, around the origin.
         const Kit_frame place{.origin = glm::vec3{0.0f, d * std::cos(pi / 12.0f), 0.0f}, .x = -y_axis, .y = z_axis, .z = -x_axis};
@@ -390,7 +383,7 @@ void generate_camshaft(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const float axis_y = (1.3f * radius) + lift;
     const float cell   = length / static_cast<float>(lobes + 1);
     const float width  = 0.4f * cell;
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     add_x_bar(builder, glm::vec3{-0.5f * length, axis_y, 0.0f}, shaft, length, camshaft_steel_slot);
     std::array<float, camshaft_points> reach{};
     for (std::size_t j = 0; j < reach.size(); ++j) {
@@ -457,17 +450,14 @@ void generate_bevel_gear(const Kit_parameter_values& values, GEO::Mesh& mesh)
 {
     const Bevel_form bevel{values};
     const float m = bevel.module;
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     {
         const std::array<Kit_lathe_ring, 5> rings{{
             {bevel.bore, 0.0f}, {bevel.root_r, 0.0f}, {bevel.root_r, bevel.root_y}, {bevel.share * bevel.root_r, bevel.top}, {bevel.bore, bevel.top}
         }};
         builder.set_slot(bevel_metal_slot);
-        // The cone meets the flat top within the crease angle where the teeth are many: a hard ring.
-        const std::array<uint32_t, 1> hard_rings{3};
         add_lathe(builder, Kit_frame{}, Kit_lathe{
-            .rings = rings, .segments = std::clamp(2 * bevel.teeth, 16, 48), .bottom = Kit_lathe_cap::loop, .top = Kit_lathe_cap::loop,
-            .hard_rings = hard_rings, .crease_degrees = get_kit_crease_degrees(values)
+            .rings = rings, .segments = std::clamp(2 * bevel.teeth, 16, 48), .bottom = Kit_lathe_cap::loop, .top = Kit_lathe_cap::loop
         });
     }
     const glm::vec3 apex{0.0f, bevel.apex, 0.0f};
@@ -560,7 +550,7 @@ public:
 void generate_worm(const Kit_parameter_values& values, GEO::Mesh& mesh)
 {
     const Worm_form worm{values};
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     if (worm.wheel) {
         const float root = worm.pitch - (1.25f * worm.module);
         const float bore = 0.15f * root;
@@ -594,12 +584,7 @@ void generate_worm(const Kit_parameter_values& values, GEO::Mesh& mesh)
                 points.push_back(Kit_wire_point{.center = glm::vec3{x, worm.axis_y, 0.0f} + (worm.middle * out), .up = x_axis, .side = out});
             }
             get_kit_wire_station_s(points, worm.half, worm.depth, station_s);
-            // The thread's section is not square to its travel: its two end rings are hard.
-            const uint32_t first_facet = builder.get_facet_count();
-            const uint32_t first       = add_kit_wire(builder, points, worm.half, worm.depth, station_s);
-            builder.add_hard_loop(first, 4);
-            builder.add_hard_loop(first + (4u * static_cast<uint32_t>(total)), 4);
-            builder.add_hard_edges_by_angle(first_facet, get_kit_crease_degrees(values));
+            add_kit_wire(builder, points, worm.half, worm.depth, station_s);
         }
     }
     builder.write(mesh);
@@ -621,7 +606,7 @@ void generate_pulley(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const float width    = values.get_float("width");
     const int   grooves  = std::clamp(values.get_int("grooves"), 1, pulley_groove_max);
     const int   teeth    = std::clamp(values.get_int("teeth"), pulley_tooth_min, pulley_tooth_max);
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     if (sprocket) {
         // The pitch circle is the diameter: a thin toothed plate under a hub.
         const float module = (2.0f * radius) / static_cast<float>(teeth);
@@ -684,7 +669,7 @@ void generate_washer(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const float            d     = values.get_float("diameter");
     const float            t     = values.get_float("thickness");
     const int              teeth = std::clamp(values.get_int("teeth"), washer_tooth_min, washer_tooth_max);
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     if (form == "lock") {
         builder.set_slot(washer_steel_slot);
         const float half   = 0.5f * washer_section * t;
@@ -731,7 +716,7 @@ void generate_cylinder(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const int   fins   = std::clamp(values.get_int("fins"), 0, cylinder_fin_max);
     const float inner  = bore + (0.4f * wall);
     const float outer  = bore + wall;
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     builder.set_slot(cylinder_steel_slot);
     add_lathe(builder, Kit_frame{}, Kit_lathe{
         .rings = make_kit_ring_profile(bore, bore + (0.6f * wall), 0.0f, height), .segments = cylinder_round, .bottom = Kit_lathe_cap::loop, .top = Kit_lathe_cap::loop
@@ -775,7 +760,7 @@ void generate_pillow_block(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const float outer  = bore + (0.3f * height);
     const int   pairs  = (values.get_enum("bolts") == "four") ? 2 : 1;
     const float foot   = 0.25f * height;
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     builder.set_slot(pillow_metal_slot);
     builder.add_box(glm::vec3{-0.5f * width, 0.0f, -0.5f * depth}, glm::vec3{0.5f * width, foot, 0.5f * depth});
     // The pedestal stops under the bush, out of the shaft's way.

@@ -440,8 +440,44 @@ auto add_loft(Kit_mesh_builder& builder, const Kit_loft& loft) -> uint32_t
         }
     }
 
+    // A flat face (N3) maps apart from the band it meets: where its ring would shade smooth into the band, the ring is
+    // hard, as are the given rings.
+    std::vector<bool> hard(ring_count, false);
     for (const uint32_t r : loft.hard_rings) {
         ERHE_VERIFY(r < ring_count);
+        hard[r] = true;
+    }
+    std::vector<bool> flat(ring_count, false);
+    for (uint32_t band = 0; band < band_count; ++band) {
+        if (flat_bands[band]) {
+            flat[band]                    = true;
+            flat[(band + 1) % ring_count] = true;
+        }
+    }
+    if (!loop) {
+        for (const bool is_first : {true, false}) {
+            const Kit_loft_end end   = is_first ? loft.first_end : loft.last_end;
+            const uint32_t     ring  = is_first ? 0 : (ring_count - 1);
+            const glm::vec3&   point = is_first ? loft.first_point : loft.last_point;
+            if ((end == Kit_loft_end::polygon) || (end == Kit_loft_end::paired)) {
+                flat[ring] = true;
+            } else if ((end == Kit_loft_end::fan) && closed && !fitted && is_flat_band(get_ring(ring), std::span<const glm::vec3>{&point, 1})) {
+                flat[ring] = true;
+            }
+        }
+    }
+    const Kit_strip_path ring_path = closed ? Kit_strip_path::closed : Kit_strip_path::open;
+    for (uint32_t r = 0; r < ring_count; ++r) {
+        if (flat[r] && !hard[r]) {
+            hard[r] = (loft.shading == Kit_loft_shading::smooth) || builder.has_smooth_edge(first + (r * n), n, ring_path, loft_first_facet);
+        }
+    }
+    bool any_hard = false;
+    for (uint32_t r = 0; r < ring_count; ++r) {
+        if (!hard[r]) {
+            continue;
+        }
+        any_hard = true;
         if (closed) {
             builder.add_hard_loop(first + (r * n), n);
         } else {
@@ -450,8 +486,8 @@ auto add_loft(Kit_mesh_builder& builder, const Kit_loft& loft) -> uint32_t
             }
         }
     }
-    if ((loft.shading == Kit_loft_shading::by_angle) && !loft.hard_rings.empty()) {
-        builder.add_hard_edges_by_angle(loft_first_facet, loft.crease_degrees);
+    if ((loft.shading == Kit_loft_shading::by_angle) && any_hard) {
+        builder.add_hard_edges_by_angle(loft_first_facet, builder.get_crease_degrees());
     }
     if (loft.shading == Kit_loft_shading::smooth) {
         builder.set_smooth_from(first);
@@ -567,6 +603,11 @@ auto add_lathe(Kit_mesh_builder& builder, const Kit_frame& frame, const Kit_lath
     }
 
     const uint32_t seam = get_kit_texture_seam_point(frame, outline);
+    // A lying lathe's flat faces take world up, so their image stands upright (T4).
+    const bool              standing = std::abs(glm::dot(glm::normalize(frame.y), c_y_axis)) >= std::cos(0.25f * std::numbers::pi_v<float>);
+    const Kit_texture_frame flat_frame = standing
+        ? Kit_texture_frame{.origin = frame.origin, .x_axis = frame.x, .up_axis = frame.y}
+        : Kit_texture_frame{.origin = frame.origin, .x_axis = glm::cross(c_y_axis, frame.y), .up_axis = c_y_axis};
 
     const auto get_end = [loop](const Kit_lathe_cap cap) -> Kit_loft_end {
         if (loop) {
@@ -585,13 +626,12 @@ auto add_lathe(Kit_mesh_builder& builder, const Kit_frame& frame, const Kit_lath
         .band_slots    = lathe.band_slots,
         .end_slots     = lathe.end_slots,
         .hard_rings    = lathe.hard_rings,
-        .crease_degrees = lathe.crease_degrees,
         .map           = Kit_loft_map::around,
         .around_length = outline_length * widest * radial_scale,
         .point_s       = point_s,
         .ring_t        = ring_t,
         .seam_point    = seam,
-        .flat_frame    = Kit_texture_frame{.origin = frame.origin, .x_axis = frame.x, .up_axis = frame.y}
+        .flat_frame    = flat_frame
     };
     return add_loft(builder, loft);
 }
@@ -712,16 +752,12 @@ auto add_sweep(Kit_mesh_builder& builder, const Kit_sweep& sweep) -> uint32_t
             ring_w1.push_back(ring_t[r] / total);
         }
     }
-    const std::array<uint32_t, 2> end_rings{0, static_cast<uint32_t>(station_count - 1)};
-    const bool hard_ends = !closed && (sweep.shading == Kit_loft_shading::smooth);
-
     const Kit_loft loft{
         .points        = points,
         .point_count   = static_cast<int>(n),
         .first_end     = closed ? Kit_loft_end::loop : Kit_loft_end::polygon,
         .last_end      = closed ? Kit_loft_end::loop : Kit_loft_end::polygon,
         .cell          = sweep.cell,
-        .hard_rings    = hard_ends ? std::span<const uint32_t>{end_rings} : std::span<const uint32_t>{},
         .shading       = sweep.shading,
         .ring_w1       = ring_w1,
         .map           = Kit_loft_map::along,
@@ -846,18 +882,39 @@ void get_kit_wire_station_s(const std::span<const Kit_wire_point> points, const 
     get_kit_longest_cell_t(corners, static_cast<int>(section.size()), out_station_s);
 }
 
-void get_kit_rim_point_s(const std::span<const glm::vec3> rim, const float rim_share, std::vector<float>& out_point_s)
+void add_kit_bored_plate(
+    Kit_mesh_builder&                builder,
+    const std::span<const glm::vec3> points,
+    const int                        point_count,
+    const uint32_t                   seam_point,
+    const Kit_texture_frame&         flat_frame
+)
 {
-    const std::size_t count = rim.size();
-    out_point_s.assign(count, 0.0f);
-    float length = 0.0f;
-    for (std::size_t k = 0; k < count; ++k) {
-        out_point_s[k] = length;
-        length += glm::length(rim[(k + 1) % count] - rim[k]);
+    const std::size_t n = static_cast<std::size_t>(point_count);
+    ERHE_VERIFY(points.size() == (4 * n));
+    // The rim wall and the bore wall are each one surface with its own length around (L3); the faces join them.
+    const std::span<const glm::vec3> rim_rings  = points.first(2 * n);
+    const std::span<const glm::vec3> bore_rings = points.subspan(2 * n, 2 * n);
+    const uint32_t rim = add_loft(builder, Kit_loft{
+        .points = rim_rings, .point_count = point_count, .first_end = Kit_loft_end::open, .last_end = Kit_loft_end::open, .seam_point = seam_point
+    });
+    const uint32_t bore = add_loft(builder, Kit_loft{
+        .points = bore_rings, .point_count = point_count, .first_end = Kit_loft_end::open, .last_end = Kit_loft_end::open, .seam_point = seam_point
+    });
+    std::vector<uint32_t> rim_base(n);
+    std::vector<uint32_t> rim_top(n);
+    std::vector<uint32_t> bore_top(n);
+    std::vector<uint32_t> bore_base(n);
+    for (std::size_t i = 0; i < n; ++i) {
+        rim_base [i] = rim  + static_cast<uint32_t>(i);
+        rim_top  [i] = rim  + static_cast<uint32_t>(n + i);
+        bore_top [i] = bore + static_cast<uint32_t>(i);
+        bore_base[i] = bore + static_cast<uint32_t>(n + i);
     }
-    for (std::size_t k = 0; k < count; ++k) {
-        out_point_s[k] = (rim_share * (out_point_s[k] / std::max(length, 1.0e-6f))) + ((1.0f - rim_share) * (static_cast<float>(k) / static_cast<float>(count)));
-    }
+    const uint32_t first_face = builder.get_facet_count();
+    builder.add_strip(rim_top, bore_top, Kit_strip_path::closed);
+    builder.add_strip(bore_base, rim_base, Kit_strip_path::closed);
+    builder.map_planar(first_face, flat_frame);
 }
 
 void add_kit_flat_prism(Kit_mesh_builder& builder, std::vector<glm::vec3> outline, const glm::vec3& depth)

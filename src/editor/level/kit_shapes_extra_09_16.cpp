@@ -1,4 +1,5 @@
 #include "level/kit_blocks.hpp"
+#include "level/kit_geometry.hpp"
 #include "level/kit_shapes.hpp"
 #include "level/kit_light.hpp"
 #include "level/kit_mesh_builder.hpp"
@@ -141,7 +142,7 @@ void generate_quay_wall(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const float hl  = form.half_l;
     const float ht  = form.half_t;
     const float top = form.height - form.coping;
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     builder.set_slot(quay_stone_slot);
     const float plinth = std::clamp(0.1f * form.height, 0.08f, 0.3f);
     // The wall and the coping, one solid seen from +X: the land face upright to the walking surface, the water
@@ -270,7 +271,7 @@ void add_pipe_end(std::vector<Tube_ring>& rings, const Pipe_form& form, const Ki
 void generate_pipe(const Kit_parameter_values& values, GEO::Mesh& mesh)
 {
     const Pipe_form form{values};
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     builder.set_slot(pipe_metal_slot);
     std::vector<Tube_ring> rings;
     add_pipe_end(rings, form, make_kit_frame_along(form.get_start(), x_axis), true);
@@ -361,7 +362,7 @@ void generate_pot(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const float    half_w   = 0.5f * values.get_float("width");
     const float    mouth    = values.get_float("neck");
     const int      segments = std::max(values.get_int("segments"), 6);
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     std::vector<Kit_lathe_ring> rings;
     for (const glm::vec2& point : get_pot_profile(form, mouth)) {
         rings.push_back(Kit_lathe_ring{point.x * half_w, point.y * height});
@@ -492,7 +493,7 @@ void generate_table(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const float hw = table.half_w;
     const float hd = table.half_d;
     const float h  = table.height;
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     builder.set_slot(table_wood_slot);
     if (table.form == Table_form::table) {
         builder.add_box(glm::vec3{-hw, h - table.board, -hd}, glm::vec3{hw, h, hd});
@@ -644,7 +645,7 @@ void generate_market_stall(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const Stall_form form{values};
     const float hw = form.half_w;
     const float hd = form.half_d;
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     builder.set_slot(stall_wood_slot);
     // The posts reach into the cloth; a rail joins the front two and the back two under it.
     for (const float side_z : {-1.0f, 1.0f}) {
@@ -769,7 +770,7 @@ void generate_cart(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const Kit_frame place = form.get_placement();
     const float shaft = std::clamp(0.05f * form.length, 0.03f, 0.06f);
     const float deck  = 0.6f * shaft;
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     builder.set_slot(cart_wood_slot);
     // Two shafts under the deck, reaching forward as handles.
     for (const float side : {-1.0f, 1.0f}) {
@@ -897,7 +898,7 @@ void generate_well(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const Well_form form{values};
     const float r      = form.radius;
     const float coping = std::min(0.1f, 0.2f * form.wall);
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     {
         // The wall from its foot over the coping down the shaft to the water's level.
         const float inner = r - form.thick;
@@ -981,7 +982,7 @@ void generate_signpost(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const glm::vec2 lean{slope * std::cos(heading), -slope * std::sin(heading)};
     const float     half    = std::clamp(0.022f * height, 0.035f, 0.07f);
     const float     root_2  = std::numbers::sqrt2_v<float>;
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     builder.set_slot(sign_wood_slot);
     builder.add_box(glm::vec3{-2.2f * half, 0.0f, -2.2f * half}, glm::vec3{2.2f * half, 1.2f * half, 2.2f * half});
     const Kit_frame post = make_kit_frame_leaning(glm::vec3{0.0f}, lean);

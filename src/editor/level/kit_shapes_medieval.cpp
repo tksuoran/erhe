@@ -1,5 +1,6 @@
 #include "level/kit_shapes.hpp"
 #include "level/kit_blocks.hpp"
+#include "level/kit_geometry.hpp"
 #include "level/kit_mesh_builder.hpp"
 
 #include <fmt/format.h>
@@ -237,7 +238,7 @@ void add_merlon_coping(Kit_mesh_builder& builder, const Battlement_form& form, c
 void generate_battlement(const Kit_parameter_values& values, GEO::Mesh& mesh)
 {
     const Battlement_form form{values};
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
 
     // The breastwork under the sill band, flush with the wall it stands on.
     const float band_bottom = form.sill - form.band;
@@ -1076,7 +1077,7 @@ void add_tower_doorway(Kit_mesh_builder& builder, const Tower_form& form)
 void generate_tower(const Kit_parameter_values& values, GEO::Mesh& mesh)
 {
     const Tower_form form{values};
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     builder.set_slot(medieval_wall_slot);
     Tower_wall wall{builder, form};
     wall.build();

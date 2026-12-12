@@ -767,6 +767,16 @@ namespace {
 
 } // anonymous namespace
 
+Kit_mesh_builder::Kit_mesh_builder(const float crease_degrees)
+    : m_crease_degrees{crease_degrees}
+{
+}
+
+auto Kit_mesh_builder::get_crease_degrees() const -> float
+{
+    return m_crease_degrees;
+}
+
 void Kit_mesh_builder::add_hard_edge(const uint32_t a, const uint32_t b)
 {
     ERHE_VERIFY(a != b);
@@ -784,6 +794,37 @@ void Kit_mesh_builder::add_hard_loop(const uint32_t first, const uint32_t count)
     for (uint32_t i = 0; i < count; ++i) {
         add_hard_edge(first + i, first + ((i + 1) % count));
     }
+}
+
+auto Kit_mesh_builder::has_smooth_edge(const uint32_t first, const uint32_t count, const Kit_strip_path path, const uint32_t first_facet) const -> bool
+{
+    const uint32_t edge_count = (path == Kit_strip_path::closed) ? count : (count - 1);
+    std::vector<uint64_t> keys;
+    keys.reserve(edge_count);
+    for (uint32_t i = 0; i < edge_count; ++i) {
+        keys.push_back(make_edge_key(first + i, first + ((i + 1) % count)));
+    }
+    std::sort(keys.begin(), keys.end());
+    std::vector<std::array<uint32_t, 2>> facets(keys.size(), std::array<uint32_t, 2>{UINT32_MAX, UINT32_MAX});
+    for (std::size_t f = first_facet, end = m_facets.size(); f < end; ++f) {
+        const std::vector<uint32_t>& corners = m_facets[f];
+        for (std::size_t c = 0, corner_count = corners.size(); c < corner_count; ++c) {
+            const uint64_t key = make_edge_key(corners[c], corners[(c + 1) % corner_count]);
+            const std::vector<uint64_t>::const_iterator found = std::lower_bound(keys.begin(), keys.end(), key);
+            if ((found == keys.end()) || (*found != key)) {
+                continue;
+            }
+            std::array<uint32_t, 2>& pair = facets[static_cast<std::size_t>(found - keys.begin())];
+            pair[(pair[0] == UINT32_MAX) ? 0 : 1] = static_cast<uint32_t>(f);
+        }
+    }
+    const float cos_limit = std::cos(glm::radians(m_crease_degrees));
+    for (const std::array<uint32_t, 2>& pair : facets) {
+        if ((pair[1] != UINT32_MAX) && (glm::dot(get_facet_normal(m_positions, m_facets[pair[0]]), get_facet_normal(m_positions, m_facets[pair[1]])) >= cos_limit)) {
+            return true;
+        }
+    }
+    return false;
 }
 
 void Kit_mesh_builder::add_hard_edges_by_angle(const uint32_t first_facet, const float crease_degrees)

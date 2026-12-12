@@ -169,7 +169,7 @@ void add_garland_bulb(Kit_mesh_builder& builder, const glm::vec3& top, const flo
 void generate_garland(const Kit_parameter_values& values, GEO::Mesh& mesh)
 {
     const Garland_form form{values};
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     std::vector<glm::vec3> centers;
     for (int i = 0; i <= (form.count + 1); ++i) {
         const float x = form.get_x(i);
@@ -195,9 +195,8 @@ void generate_garland(const Kit_parameter_values& values, GEO::Mesh& mesh)
             builder.add_box(Kit_frame{}, top - glm::vec3{0.32f * s, 0.46f * s, 0.32f * s}, top + glm::vec3{0.32f * s, -0.3f * s, 0.32f * s});
             const Kit_frame down{.origin = top, .x = x_axis, .y = -y_axis, .z = -z_axis};
             const std::array<Kit_lathe_ring, 4> rings{{{0.36f * s, 0.42f * s}, {0.8f * s, 0.76f * s}, {0.8f * s, 1.26f * s}, {0.36f * s, 1.6f * s}}};
-            constexpr std::array<uint32_t, 2> hard{0u, 3u}; // the flat ends map by T4 and meet the belly within the crease angle
             builder.set_slot(garland_glow_slot);
-            add_lathe(builder, down, Kit_lathe{.rings = rings, .segments = garland_round, .hard_rings = hard, .crease_degrees = get_kit_crease_degrees(values)});
+            add_lathe(builder, down, Kit_lathe{.rings = rings, .segments = garland_round});
         }
     }
     if (form.item == Garland_item::flag) {
@@ -301,7 +300,7 @@ void generate_rope_bridge(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const float half_l = 0.5f * form.span;
     const float wide   = form.get_plank_width();
     Kit_random random{values.get_seed()};
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     builder.set_slot(bridge_wood_slot);
     bool before = false; // the plank before lies loose
     for (int i = 0; i < form.planks; ++i) {
@@ -437,7 +436,7 @@ void generate_cracked_floor(const Kit_parameter_values& values, GEO::Mesh& mesh)
         const glm::vec2 cut = row_cuts[static_cast<std::size_t>(row_cut)];
         return glm::vec2{x, cut.x + ((cut.y - cut.x) * (x + half_w) / (2.0f * half_w))};
     };
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     builder.set_slot(cracked_floor_slot);
     for (int r = 0; r < rows; ++r) {
         const int   cells = each + ((r < extra) ? 1 : 0);
@@ -481,8 +480,6 @@ void generate_cracked_floor(const Kit_parameter_values& values, GEO::Mesh& mesh)
                 rise  *= fit;
                 lower *= fit;
             }
-            // The walls under a tilted top stay within half of their mean height up and down (K4).
-            rise = std::min(rise, (thickness - lower) / 3.0f);
             const bool      is_missing = chance < missing;
             const float     middle     = is_missing ? (thickness - std::min(0.85f * thickness, cracked_missing)) : (thickness - rise - lower);
             const glm::vec2 fall       = is_missing ? glm::vec2{0.0f} : ((rise / reach) * glm::vec2{std::cos(heading), std::sin(heading)});
@@ -492,8 +489,15 @@ void generate_cracked_floor(const Kit_parameter_values& values, GEO::Mesh& mesh)
                 bottom[j] = glm::vec3{corners[j].x, 0.0f, corners[j].y};
                 top[j]    = glm::vec3{corners[j].x, middle + glm::dot(fall, corners[j] - center), corners[j].y};
             }
-            // The top's map continues across the fragments: the caps by T4 from the piece's frame.
-            add_extrusion(builder, Kit_extrusion{.outline = top, .back = bottom});
+            // Caps and walls are planar, by T4 from the piece's frame, so neighbouring fragments continue each other.
+            const uint32_t first_facet = builder.get_facet_count();
+            const uint32_t first       = add_extrusion(builder, Kit_extrusion{.outline = top, .back = bottom});
+            builder.map_planar(first_facet, Kit_texture_frame{});
+            // The walls meet at hard corners, and at the caps where those are sharper than the crease angle.
+            for (uint32_t j = 0; j < 4; ++j) {
+                builder.add_hard_edge(first + j, first + 4 + j);
+            }
+            builder.add_hard_edges_by_angle(first_facet, builder.get_crease_degrees());
         }
     }
     builder.write(mesh);
@@ -654,7 +658,7 @@ void generate_boat(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const float sleeper = on_sleepers ? std::clamp(0.05f * lines.beam, 0.04f, 0.1f) : 0.0f;
     place.origin.y = sleeper - lowest;
 
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     std::vector<uint32_t> out;
     std::vector<uint32_t> in;
     const auto at = [](const int i, const int j) -> std::size_t {

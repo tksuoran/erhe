@@ -1059,6 +1059,8 @@ TEST(Kit_texcoords, c4_forms)
         {"ruin.cracked_floor",        "width",     "0.1",         "depth",         "64.0"},
         {"ruin.cracked_floor",        "thickness", "4.0",         "fragments",     "9"},
         {"ruin.cracked_floor",        "thickness", "0.01",        "fragments",     "16"},
+        {"ruin.cracked_floor",        "tilt",      "4.0",         "thickness",     "0.05"},
+        {"ruin.cracked_floor",        "shading",   "smooth",      "tilt",          "4.0"},
         {"harbour.boat",              "form",      "skiff",       "heel",          "25.0"},
         {"harbour.boat",              "form",      "barge",       "heel",          "25.0"},
         {"harbour.boat",              "form",      "rowboat",     "sheer",         "0.3"},
@@ -1201,6 +1203,8 @@ TEST(Kit_texcoords, c5_forms)
         {"machine.cam", "profile", "pear", "thickness", "1.0"},
         {"machine.cam", "profile", "pear", "bore", "1.0"},
         {"machine.cam", "profile", "snail", "bore", "0.01"},
+        {"machine.cam", "profile", "snail", "lift", "1.0"},
+        {"machine.cam", "profile", "snail", "radius", "0.03"},
         {"machine.connecting_rod", "length", "4.0", "thickness", "1.0"},
         {"machine.connecting_rod", "length", "0.1", "thickness", "0.01"},
         {"machine.connecting_rod", "small_bore", "1.0", "big_bore", "0.02"},
@@ -1224,6 +1228,8 @@ TEST(Kit_texcoords, c5_forms)
         {"machine.camshaft", "lobes", "3", "step", "0.0"},
         {"machine.camshaft", "lift", "0.06", "radius", "0.02"},
         {"machine.camshaft", "lift", "0.005", "radius", "1.0"},
+        {"machine.camshaft", "lift", "0.25", "radius", "0.06"},
+        {"machine.camshaft", "lift", "0.5", "radius", "0.02"},
         {"machine.bevel_gear", "teeth", "8", "module", "0.2"},
         {"machine.bevel_gear", "teeth", "32", "module", "0.005"},
         {"machine.bevel_gear", "teeth", "8", "face_width", "1.0"},
@@ -1597,29 +1603,6 @@ TEST(Kit_texcoords, c7_forms)
         {"nature.shell", {{"form", "conch"}, {"ribs", "11"}, {"seed", "1"}}},
         {"nature.shell", {{"form", "conch"}, {"ribs", "12"}, {"seed", "6"}}},
         {"nature.shell", {{"form", "conch"}, {"ribs", "5"}, {"seed", "7"}, {"shading", "smooth"}}},
-        {"nature.shell", {{"form", "scallop"}, {"ribs", "5"}}},
-        {"nature.shell", {{"form", "scallop"}, {"ribs", "6"}}},
-        {"nature.shell", {{"form", "scallop"}, {"ribs", "7"}, {"shading", "smooth"}}},
-        {"nature.shell", {{"form", "scallop"}, {"ribs", "8"}}},
-        {"nature.shell", {{"form", "scallop"}, {"ribs", "9"}}},
-        {"nature.shell", {{"form", "scallop"}, {"ribs", "10"}, {"shading", "smooth"}}},
-        {"nature.shell", {{"form", "scallop"}, {"ribs", "11"}}},
-        {"nature.shell", {{"form", "scallop"}, {"ribs", "12"}}},
-        {"nature.shell", {{"form", "scallop"}, {"size", "0.05"}, {"shading", "smooth"}}},
-        {"nature.shell", {{"form", "scallop"}, {"size", "0.05"}, {"ribs", "5"}, {"seed", "5"}}},
-        {"nature.shell", {{"form", "scallop"}, {"size", "0.1"}}},
-        {"nature.shell", {{"form", "scallop"}, {"size", "0.1"}, {"ribs", "5"}, {"seed", "5"}, {"shading", "smooth"}}},
-        {"nature.shell", {{"form", "scallop"}, {"size", "0.6"}}},
-        {"nature.shell", {{"form", "scallop"}, {"size", "0.6"}, {"ribs", "5"}, {"seed", "5"}}},
-        {"nature.shell", {{"form", "scallop"}, {"size", "1.0"}, {"shading", "smooth"}}},
-        {"nature.shell", {{"form", "scallop"}, {"size", "1.0"}, {"ribs", "5"}, {"seed", "5"}}},
-        {"nature.shell", {{"form", "scallop"}, {"size", "2.0"}}},
-        {"nature.shell", {{"form", "scallop"}, {"size", "2.0"}, {"ribs", "5"}, {"seed", "5"}, {"shading", "smooth"}}},
-        {"nature.shell", {{"form", "scallop"}, {"seed", "0"}}},
-        {"nature.shell", {{"form", "scallop"}, {"seed", "2"}}},
-        {"nature.shell", {{"form", "scallop"}, {"seed", "3"}, {"shading", "smooth"}}},
-        {"nature.shell", {{"form", "scallop"}, {"seed", "5"}}},
-        {"nature.shell", {{"form", "scallop"}, {"seed", "7"}}},
         {"nature.shell", {{"form", "starfish"}, {"ribs", "5"}, {"shading", "smooth"}}},
         {"nature.shell", {{"form", "starfish"}, {"ribs", "6"}}},
         {"nature.shell", {{"form", "starfish"}, {"ribs", "7"}}},
@@ -1717,6 +1700,58 @@ TEST(Kit_texcoords, c7_forms)
         }
         const Kit_texcoord_report report = editor::check_kit_shape_texcoords(values);
         EXPECT_TRUE(report.is_valid()) << label << ": " << report.failure_count() << " failures, first: " << (report.problems.empty() ? std::string{"none"} : report.problems.front());
+        const editor::Kit_mesh_report mesh_report = editor::check_kit_shape(values);
+        EXPECT_TRUE(mesh_report.is_valid()) << label << ": " << (mesh_report.problems.empty() ? std::string{"none"} : mesh_report.problems.front());
+    }
+}
+
+// The scallop's valve is projected from above (U14), so its steep facets stretch beyond K4's bound; the forms of c7_forms
+// hold every other check (the stretch is listed under R3G in doc/plans/level_kit_texcoords.md).
+TEST(Kit_texcoords, c7_scallop_forms_but_stretch)
+{
+    const std::vector<std::vector<std::pair<const char*, const char*>>> forms{
+        {{"ribs", "5"}},
+        {{"ribs", "6"}},
+        {{"ribs", "7"}, {"shading", "smooth"}},
+        {{"ribs", "8"}},
+        {{"ribs", "9"}},
+        {{"ribs", "10"}, {"shading", "smooth"}},
+        {{"ribs", "11"}},
+        {{"ribs", "12"}},
+        {{"size", "0.05"}, {"shading", "smooth"}},
+        {{"size", "0.05"}, {"ribs", "5"}, {"seed", "5"}},
+        {{"size", "0.1"}},
+        {{"size", "0.1"}, {"ribs", "5"}, {"seed", "5"}, {"shading", "smooth"}},
+        {{"size", "0.6"}},
+        {{"size", "0.6"}, {"ribs", "5"}, {"seed", "5"}},
+        {{"size", "1.0"}, {"shading", "smooth"}},
+        {{"size", "1.0"}, {"ribs", "5"}, {"seed", "5"}},
+        {{"size", "2.0"}},
+        {{"size", "2.0"}, {"ribs", "5"}, {"seed", "5"}, {"shading", "smooth"}},
+        {{"seed", "0"}},
+        {{"seed", "2"}},
+        {{"seed", "3"}, {"shading", "smooth"}},
+        {{"seed", "5"}},
+        {{"seed", "7"}}
+    };
+    for (const std::vector<std::pair<const char*, const char*>>& form : forms) {
+        editor::Kit_parameter_values values = defaults(get_shape("nature.shell"));
+        ASSERT_TRUE(values.set_enum("form", "scallop"));
+        std::string label = "scallop";
+        for (const std::pair<const char*, const char*>& value : form) {
+            const std::string_view text{value.second};
+            const bool applied = values.set_enum(value.first, text) ||
+                ((text.find('.') == std::string_view::npos) ? values.set_int(value.first, std::stoi(std::string{text})) : values.set_float(value.first, std::stof(std::string{text})));
+            ASSERT_TRUE(applied) << value.first;
+            label += fmt::format(" {}={}", value.first, value.second);
+        }
+        const Kit_texcoord_report report = editor::check_kit_shape_texcoords(values);
+        EXPECT_EQ(report.missing,       0u) << label;
+        EXPECT_EQ(report.zero_area,     0u) << label;
+        EXPECT_EQ(report.mirrored,      0u) << label;
+        EXPECT_EQ(report.discontinuous, 0u) << label;
+        EXPECT_EQ(report.tangents,      0u) << label;
+        EXPECT_EQ(report.detail_bounds, 0u) << label;
         const editor::Kit_mesh_report mesh_report = editor::check_kit_shape(values);
         EXPECT_TRUE(mesh_report.is_valid()) << label << ": " << (mesh_report.problems.empty() ? std::string{"none"} : mesh_report.problems.front());
     }

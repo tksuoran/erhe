@@ -1,4 +1,5 @@
 #include "level/kit_blocks.hpp"
+#include "level/kit_geometry.hpp"
 #include "level/kit_mesh_builder.hpp"
 #include "level/kit_shapes.hpp"
 
@@ -221,7 +222,7 @@ void generate_cliff(const Kit_parameter_values& values, GEO::Mesh& mesh)
     }
     const float bulge_weight = (strata == "massive") ? 1.5f : 0.5f;
 
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     builder.set_slot(cliff_rock_slot);
     // Ring j is row j, point i column i: vertex first + index(i, j).
     std::vector<glm::vec3> face(static_cast<std::size_t>((columns + 1) * (row_count + 1)));
@@ -373,7 +374,7 @@ void generate_shore(const Kit_parameter_values& values, GEO::Mesh& mesh)
             grid[index(i, k)] = glm::vec3{x, height, z};
         }
     }
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     // The top: two triangles per cell, the diagonal alternating, mapped as one surface patch (T11).
     const uint32_t first = add_loft(builder, Kit_loft{
         .points      = grid,
@@ -442,7 +443,7 @@ void generate_water(const Kit_parameter_values& values, GEO::Mesh& mesh)
             grid[index(i, k)] = glm::vec3{x, 0.0f, z};
         }
     }
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     add_loft(builder, Kit_loft{
         .points      = grid,
         .point_count = subdivisions + 1,
@@ -527,7 +528,7 @@ void generate_dune(const Kit_parameter_values& values, GEO::Mesh& mesh)
             }
         }
     }
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     add_loft(builder, Kit_loft{
         .points        = points,
         .point_count   = 2 * half,
@@ -595,7 +596,7 @@ void generate_ground_patch(const Kit_parameter_values& values, GEO::Mesh& mesh)
             points.emplace_back(r * std::cos(angle), ring.x, -r * std::sin(angle));
         }
     }
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     add_loft(builder, Kit_loft{
         .points        = points,
         .point_count   = segments,

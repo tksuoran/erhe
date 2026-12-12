@@ -1,4 +1,5 @@
 #include "level/kit_blocks.hpp"
+#include "level/kit_geometry.hpp"
 #include "level/kit_leaf.hpp"
 #include "level/kit_mesh_builder.hpp"
 #include "level/kit_shapes.hpp"
@@ -369,7 +370,7 @@ void generate_palm(const Kit_parameter_values& values, GEO::Mesh& mesh)
     tree.droop        = values.get_float("droop") * species.droop_factor;
     tree.sides        = values.get_int("segments");
     set_palm_detail(tree, species, values, 5, 9, Palm_frond_arch::from_high_detail);
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     GEO::Mesh        scratch{3, true};
     Kit_random       frond_random{values.get_seed(), "palm fronds"};
     Kit_random       wind_random {values.get_seed(), "wind"};
@@ -423,7 +424,7 @@ void generate_palm_clump(const Kit_parameter_values& values, GEO::Mesh& mesh)
     Kit_random stem_random {values.get_seed(), "palm clump stems"};
     Kit_random frond_random{values.get_seed(), "palm clump fronds"};
     Kit_random wind_random {values.get_seed(), "wind"};
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     GEO::Mesh        scratch{3, true};
     const float first_heading = stem_random.next_range(0.0f, 2.0f * std::numbers::pi_v<float>);
     for (int i = 0; i < stems; ++i) {
@@ -1256,7 +1257,7 @@ void generate_palm_shrub(const Kit_parameter_values& values, GEO::Mesh& mesh)
     Kit_random random{values.get_seed(), "palm shrub v2"};       // moves vertices
     Kit_random cells {values.get_seed(), "palm shrub v2 cells"}; // decides the topology: integer draws only
     Kit_random wind_random{values.get_seed(), "wind"};
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     if (species == "cycad") {
         add_cycad(builder, random, cells, wind_random, size, fronds, detail);
     } else if (species == "seedling") {
@@ -1552,7 +1553,7 @@ void generate_leaf_plant(const Kit_parameter_values& values, GEO::Mesh& mesh)
     Kit_random random{values.get_seed(), "leaf plant v2"};       // moves vertices
     Kit_random cells {values.get_seed(), "leaf plant v2 cells"}; // decides the topology: integer draws only
     Kit_random wind_random{values.get_seed(), "wind"};
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     if (form == "taro") {
         add_taro(builder, random, wind_random, plant);
     } else if (form == "strelitzia") {

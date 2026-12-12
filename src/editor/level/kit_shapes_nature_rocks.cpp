@@ -1,4 +1,5 @@
 #include "level/kit_blocks.hpp"
+#include "level/kit_geometry.hpp"
 #include "level/kit_mesh_builder.hpp"
 #include "level/kit_shapes.hpp"
 
@@ -304,7 +305,7 @@ void generate_rock_spire(const Kit_parameter_values& values, GEO::Mesh& mesh)
         return ((lean * y * std::pow(t, 0.3f)) * lean_direction) + ((bend * bend) * kink);
     };
 
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     std::vector<float>     setback(n, 1.0f);
     std::vector<float>     lip_y  (n, 0.0f);
     std::vector<glm::vec3> ring   (n);
@@ -481,7 +482,7 @@ void generate_basalt_columns(const Kit_parameter_values& values, GEO::Mesh& mesh
         }
     }
 
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     for (std::size_t i = 0; i < cells.size(); ++i) {
         // Joints: each column stands 2 - 4 cm in from its cell, so neighbours share no vertex.
         const float joint     = 0.02f + (0.03f * random.next_unit());

@@ -10,7 +10,7 @@ construction" and `doc/editor/level_tools.md` "Kit brushes", and follows the
 conventions of `doc/erhe/geometry.md` "Shape texture coordinates".
 
 Done: A1 - A4 (with A3b), P0 - P15, R0 and R0F, R1 and R1F, B4, B5, C1,
-C2, C3, C4, C5, C6 (the plant and rock shapes of its files wait for C8 and C9), C7, R2, R2F, R2G, R3, R3F; Q1 - Q9 ruled (U5, U6, U9), U7, U8, U10 - U14 ruled. Next: R3G, R3H, C8, C9, D1, D2, R4,
+C2, C3, C4, C5, C6 (the plant and rock shapes of its files wait for C8 and C9), C7, R2, R2F, R2G, R3, R3F, R3G; Q1 - Q9 ruled (U5, U6, U9), U7, U8, U10 - U14 ruled. Next: R3H, C8, C9, D1, D2, R4,
 D3. Each unit's line under "Units" states its
 present state.
 
@@ -646,7 +646,7 @@ choice.
 | `medieval` | `Tower_wall` cells outside its strips, merlon face pairs, tower base ends | 200 | per vertex: s around the plan, t up; merlon faces by T4 |
 | `roof` | `add_roof_course()`, ring roof sides, ridge and hip caps | 116 | courses by `map_planar()` in the helper; the ring roof's sides by `map_unrolled()` (s along the eave, t the slope length over the rings); caps `add_beam()` (along) |
 | `architecture` | arch groove cells, step cells, feet | 80 | groove cells from their vertices' (s, t), as the strips; step cells and feet by `map_planar()` |
-| `extra_17_24` | tunnel (a section with a bore) | 65 | bore: s around the bore, t along X; faces by T4 |
+| `extra_17_24` | tunnel (a section with a bore) | 65 | bore `along` (U13): u along X, v around the outline; faces by T4 |
 | `extra_01_08` | broken wall | 55 | T4 per face group |
 | `build_13_16` | window wall fans, pediment cornice face, platform deck and bottom | 37 | T4 |
 | `build_17_20` | `add_flight_body()` | 32 | T4 per face group |
@@ -1121,25 +1121,20 @@ point or length), and adds the files' shapes to the enforcement list.
   `Kit_texcoords.c4_forms` checks the other forms. Limits found: a tank dome
   under about 0.05 radii deep, a broken arch rising over about 8 half spans at
   its default segments, and a boat as wide as it is long still fail (K5, K6,
-  K4). The cracked floor tilts a fragment less where it is slender and thick
-  (R3G removes the clamp).
+  K4).
 - C5 (`sonnet`, done) `kit_shapes_machine_01_08.cpp`,
   `kit_shapes_machine_09_18.cpp`: the bolt's helical shank maps u around the
   axis from the back and v by the profile's arc length from the top, the
   profile taken along the thread's rise so the map continues across the turns
   (the tip cap and the start and end faces are planar, the tip ring, root and
-  crest lines hard); a flat head top, the countersunk cone's small end, the
-  piston's crown and the bevel gear's top are hard rings; the cam's and the
-  camshaft lobe's loft takes its shares 0.6 of the rim's arc length and 0.4 even
-  (`get_kit_rim_point_s()`); the worm, spring and lock washer wires take
+  crest lines hard); the worm, spring and lock washer wires take
   `station_s` from their widest corner (`get_kit_wire_station_s()`) and the
   worm's end rings are hard. All 18 shapes are enforced and
   `Kit_texcoords.c5_forms` checks the other forms; no vertex, facet or
   triangle count changed. Fractional seams: the bolt's shank (under two tiles
   around at every diameter, Q2); the others come from the blocks. Limits found:
   a bolt thread turn under about 0.04 radii (diameter 0.5 with 40 turns, or with
-  length 0.1) fails K5 at the tip; a snail cam lifting over two radii and a
-  camshaft lifting over four radii fail K4 (R3G).
+  length 0.1) fails K5 at the tip.
 - C6 (`sonnet`, done) `kit_shapes_build_13_16.cpp`, `kit_shapes_build_17_20.cpp`
   without their plant and rock shapes: the window wall's wall faces and the
   pediment's body are flat faces mapped by `map_planar()` from the piece's frame,
@@ -1160,9 +1155,7 @@ point or length), and adds the files' shapes to the enforcement list.
   and its plinths along Z, the buttress's drip courses and gablet base along X;
   the conch is an `around` loft with `end_cell_slots` (the shares summed over
   the rings); the scallop's
-  valve maps fitted (T8: the ears and notches are rays a quarter to a half of
-  their neighbours' length, so no tiled map holds K4; the rim and each notch's
-  ray are hard edges); the starfish's flanks are a loft, its underside planar,
+  valve maps metric by U14 (R3G; the rim and each notch's ray are hard edges); the starfish's flanks are a loft, its underside planar,
   its upper side projected from above (T11); the stone lantern's window panels
   are two lofts (opening wall, outer edge) and two flat plates, its flat fans
   meet their bands at hard rings, its cap's hips are hard. The bridge deck, log, shell and
@@ -1220,13 +1213,39 @@ point or length), and adds the files' shapes to the enforcement list.
   silhouettes from before C3 - C7; a bound on compression, if wanted, is a
   second surface (a hard ring that starts a new surface at a neck or finial),
   not a shape edit.
-- R3G (`opus`) R3 findings 3, 4, 6, 10, 11 and the lying lathe caps of
-  finding 7: the cam, camshaft lobe and bored plate as two lofts and two
-  planar plates (`get_kit_rim_point_s()` removed); the cracked floor's walls
-  planar and its tilt clamp removed; the scallop by U14; `add_loft()` names
-  its flat ends' and flat bands' rings hard itself; the bolt through
-  `get_kit_around_length()`; the tunnel by `Kit_arc_length` and U13; a lying
-  lathe's caps take world up.
+- R3G (`opus`, done) R3 findings 3, 4, 6, 10, 11 and the lying lathe caps of
+  finding 7. `add_loft()` names the ring around each flat face (polygon,
+  paired or flat fan end, flat band) hard where it would shade smooth into its
+  band (an edge within the crease angle, or any edge of a `smooth` loft); the
+  crease angle is the builder's (`Kit_mesh_builder builder{get_kit_crease_degrees(values)}`
+  in every generator), so `crease_degrees` left `Kit_loft` and `Kit_lathe`, and
+  the per-site flat-ring arrays (barrel loop, mooring, lamp post, lantern, fire,
+  buoy, lighthouse, tank, antenna, garland, bolt heads, piston, bevel gear,
+  column, stone lantern, platform, window surround's flat band, arch arm and
+  worm end loops, stem, stone and rock ends, sweeps' smooth ends) are gone. The
+  cam and the camshaft's lobes are `add_kit_bored_plate()`: rim and bore walls
+  two lofts, each mapped by its own ring, the faces planar strips
+  (`get_kit_rim_point_s()` removed); a snail cam lifting 6.7 radii and a lobe
+  lifting 4 and 25 radii pass (`c5_forms`). The cracked floor's walls map planar
+  with hard corners, its tilt clamp removed (no pin changed; tilt 4 on 5 cm and
+  smooth shading pass, `c4_forms`). A lying lathe's (and lying lobe's) flat faces
+  take world up. The bolt's period goes through `get_kit_around_length()`; the
+  tunnel's bore maps `along` (U13) with its head length by `Kit_arc_length` over
+  `get_kit_arch_head_point()`. The scallop maps by U14: upper side projected from
+  above, underside from below, rim wall u along the rim and v down. Shading:
+  every enforced shape's corner normals are unchanged (a per-corner comparison
+  over five value sets each under smooth shading) except the worm's thread ends
+  and the stone lantern's jewel, which at HEAD were averaged across their 51 -
+  60 degree arrises through the hard end rings and now split by the crease
+  angle; the cam and camshaft shade the same with their facets reordered. The
+  nature shapes left to C8 and C9 shade differently where a flat end now has a
+  hard ring (bamboo, land mass, dune, hill, rock arch, rock spire, palm shrub;
+  the dune's and bamboo's K5 failures go to 0). Limit for the user's ruling
+  (U14): every scallop form fails K4 by stretch on its steep facets, 31 - 168
+  facets (16 - 60 % of the valve's area above 1.5 metres per tile, the
+  notch-side facets up to about 13); ribs 12 at seeds 2 and 4 also fail K6 on
+  one corner. The scallop rows left `c7_forms`;
+  `Kit_texcoords.c7_scallop_forms_but_stretch` holds K1 - K3, K5 - K7 on them.
 - R3H (`sonnet`) R3 findings 7 (the literal frames by the makers,
   `Kit_wire_point` renamed `Kit_sweep_station`), 8, 9, 12 and 13: the shape
   document without history or check labels, `c3_forms` running

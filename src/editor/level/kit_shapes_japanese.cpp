@@ -1,4 +1,5 @@
 #include "level/kit_blocks.hpp"
+#include "level/kit_geometry.hpp"
 #include "level/kit_mesh_builder.hpp"
 #include "level/kit_shapes.hpp"
 
@@ -131,7 +132,7 @@ void generate_torii(const Kit_parameter_values& values, GEO::Mesh& mesh)
 {
     const Torii_layout torii{values};
     const int          stations = 2 * std::max(1, values.get_int("segments") / 2); // even, so the stations mirror across x = 0
-    Kit_mesh_builder   builder;
+    Kit_mesh_builder   builder{get_kit_crease_degrees(values)};
 
     // Posts on stone sleeves, leaning in so their tops are closer than their feet.
     const float sleeve_height = std::min(0.12f * torii.height, 1.2f * torii.post);

@@ -46,6 +46,9 @@ public:
 
 class Kit_mesh_builder;
 
+// A shape's hard edge angle unless it sets its own: an octagon's turns shade round, a box's corners and a cap's rim stay sharp.
+constexpr float c_kit_default_hard_edge_degrees = 50.0f;
+
 // Metres of parametric coordinate per tile of texture coordinate 0 (doc/editor/level_kit_shapes.md "Texture coordinates").
 constexpr float c_kit_metres_per_tile = 1.0f;
 
@@ -209,6 +212,11 @@ private:
 class Kit_mesh_builder
 {
 public:
+    // crease_degrees: the shape's crease angle (get_kit_crease_degrees()), which the blocks' hard edges by angle follow.
+    explicit Kit_mesh_builder(float crease_degrees = c_kit_default_hard_edge_degrees);
+
+    [[nodiscard]] auto get_crease_degrees() const -> float;
+
     // The per-vertex values of an added branch vertex, for the vertices a solid adds (the stations of a ring solid).
     void set_vertex_wind  (uint32_t vertex, float w1, float leaf_x);
     // The leaf coordinate of an added vertex, inside or outside a branch scope: 0 on wood and where a leaf is
@@ -284,6 +292,9 @@ public:
     void add_hard_edge(uint32_t a, uint32_t b);
     // The hard edges around a ring of count vertices from first: first + i to first + (i + 1) % count.
     void add_hard_loop(uint32_t first, uint32_t count);
+    // Whether an edge of the row of count vertices from first (closed: back to first) joins two facets from first_facet
+    // on within the crease angle, so that it shades smooth unless named hard.
+    [[nodiscard]] auto has_smooth_edge(uint32_t first, uint32_t count, Kit_strip_path path, uint32_t first_facet) const -> bool;
     // Names the edges of the facets from first_facet on sharper than crease_degrees that reach a hard edge's vertex
     // through such edges: write() averages at a hard edge's vertex whatever the angles.
     void add_hard_edges_by_angle(uint32_t first_facet, float crease_degrees);
@@ -320,6 +331,7 @@ private:
     std::vector<uint64_t>              m_hard_edges; // (min vertex << 32) | max vertex
     std::vector<std::array<uint32_t, 2>> m_smooth_ranges; // [first, end) vertex ranges of set_smooth_from()
     uint32_t                           m_slot{0};
+    float                              m_crease_degrees{c_kit_default_hard_edge_degrees};
 
     class Wind_vertex
     {

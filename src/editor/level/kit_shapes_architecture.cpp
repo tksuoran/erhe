@@ -1,5 +1,6 @@
 #include "level/kit_shapes.hpp"
 #include "level/kit_blocks.hpp"
+#include "level/kit_geometry.hpp"
 #include "level/kit_mesh_builder.hpp"
 
 #include <fmt/format.h>
@@ -21,7 +22,7 @@ void generate_wall(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const float l = values.get_float("length");
     const float h = values.get_float("height");
     const float t = values.get_float("thickness");
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     builder.add_box(glm::vec3{-0.5f * l, 0.0f, -0.5f * t}, glm::vec3{0.5f * l, h, 0.5f * t});
     builder.write(mesh);
 }
@@ -295,7 +296,7 @@ void generate_door_wall(const Kit_parameter_values& values, GEO::Mesh& mesh)
             slab.set_cell_slot(ix, iy, door_wall_frame_slot);
         }
     }
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     slab.build(builder);
     builder.write(mesh);
 }
@@ -304,7 +305,7 @@ void generate_pillar(const Kit_parameter_values& values, GEO::Mesh& mesh)
 {
     const float width  = values.get_float("width");
     const float height = values.get_float("height");
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     // Base and capital follow the width; a low pillar gives each a share of its height, a thin tall one a least height.
     const float radius  = 0.5f * width;
     const float base    = std::min(std::max(0.34f * width, 0.02f * height), 0.20f * height);
@@ -497,7 +498,7 @@ void generate_arch(const Kit_parameter_values& values, GEO::Mesh& mesh)
     }
 
     const std::size_t count = sections.size();
-    Kit_mesh_builder  builder;
+    Kit_mesh_builder  builder{get_kit_crease_degrees(values)};
     std::vector<uint32_t> inner_front(count);
     std::vector<uint32_t> inner_back (count);
     std::vector<uint32_t> outer_front(count);

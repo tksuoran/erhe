@@ -426,7 +426,7 @@ void add_bridge_arches(Kit_mesh_builder& builder, const Bridge_form& form)
 void generate_bridge_deck(const Kit_parameter_values& values, GEO::Mesh& mesh)
 {
     const Bridge_form form{values};
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     builder.set_slot(bridge_trim_slot);
     builder.add_box(glm::vec3{-form.half_l, form.under, -form.half_w}, glm::vec3{form.half_l, form.top - form.paving, form.half_w});
     add_bridge_paving(builder, form);
@@ -490,7 +490,7 @@ void generate_buttress(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const float        width  = values.get_float("width");
     const int          steps  = std::clamp(values.get_int("steps"), 1, buttress_step_max);
     const Buttress_cap cap    = get_buttress_cap(values.get_enum("cap"));
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
 
     const float back    = -0.5f * depth;
     const float chamfer = std::min({0.06f, 0.08f * depth, 0.1f * width});
@@ -924,7 +924,7 @@ void generate_log(const Kit_parameter_values& values, GEO::Mesh& mesh)
 {
     const Log_values log{values};
     Kit_random random{values.get_seed(), "log"};
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     if (log.form == Log_form::stump) {
         add_stump(builder, log, random);
     } else {
@@ -1025,44 +1025,44 @@ void add_scallop(Kit_mesh_builder& builder, const float size, const int ribs, Ki
     }
     const uint32_t    apex = builder.add_vertex(umbo);
     const std::size_t rim  = stations - 1;
-    // The valve maps fitted (T8, doc/editor/level_kit_shapes.md "Shell"): u across by the angle about the umbo, v 0 at the rim
-    // to 1 at the umbo, the underside's u reversed, the rim wall continuing the map down from the rim.
-    const auto get_point = [&builder](const uint32_t vertex) -> glm::vec3 { return builder.get_positions()[vertex]; };
-    const std::size_t ray_count = static_cast<std::size_t>(rays);
-    std::array<std::vector<glm::vec2>, stations> top_uv;
-    std::array<std::vector<glm::vec2>, stations> under_uv;
-    std::vector<float> rim_length(ray_count, 0.0f);
-    for (std::size_t r = 0; r < ray_count; ++r) {
-        float top_run   = glm::length(get_point(top[0][r])    - umbo);
-        float under_run = glm::length(get_point(bottom[0][r]) - umbo);
-        std::array<float, stations> top_t{};
-        std::array<float, stations> under_t{};
-        for (std::size_t k = 0; k < stations; ++k) {
-            if (k > 0) {
-                top_run   += glm::length(get_point(top[k][r])    - get_point(top[k - 1][r]));
-                under_run += glm::length(get_point(bottom[k][r]) - get_point(bottom[k - 1][r]));
-            }
-            top_t[k]   = top_run;
-            under_t[k] = under_run;
-        }
-        rim_length[r] = top_t[rim];
-        for (std::size_t k = 0; k < stations; ++k) {
-            const float share = (angles[r] - angles.front()) / (angles.back() - angles.front());
-            top_uv  [k].push_back(glm::vec2{1.0f - share, 1.0f - (top_t  [k] / top_t  [rim])});
-            under_uv[k].push_back(glm::vec2{       share, 1.0f - (under_t[k] / under_t[rim])});
+    // The valve maps metric (doc/editor/level_kit_shapes.md "Shell"): the upper side projected from above and the
+    // underside from below (T11), the rim wall u along the rim and v down from it.
+    builder.set_texture_kind(Kit_texture_kind::metric);
+    const uint32_t first_upper = builder.get_facet_count();
+    for (int j = 0; (j + 1) < rays; ++j) {
+        const std::size_t a = static_cast<std::size_t>(j);
+        const std::size_t b = a + 1;
+        // A rib with half the furrow on each side is one band of colour; every third band is coral.
+        const int band = j / 2;
+        builder.set_slot(((band % 3) == 1) ? shell_coral_slot : shell_shell_slot);
+        builder.add_triangle(apex, top[0][a], top[0][b]);
+        for (std::size_t k = 0; k < rim; ++k) {
+            builder.add_triangle(top[k][a], top[k + 1][a], top[k + 1][b]);
+            builder.add_triangle(top[k][a], top[k + 1][b], top[k][b]);
         }
     }
-    // T7: the umbo takes the middle u of each base edge, v at the umbo (1 on the upper side).
-    const auto get_apex = [&](const std::vector<glm::vec2>& row, const std::size_t a, const std::size_t b, const float v) -> glm::vec2 {
-        return glm::vec2{0.5f * (row[a].x + row[b].x), v};
-    };
-    const auto get_under_apex = [&](const std::size_t a, const std::size_t b) -> glm::vec2 {
-        return get_apex(under_uv[0], a, b, 1.0f);
-    };
-    // The rim wall continues the valve's map down from the rim: v by its height over the ray's length.
+    builder.map_projected(first_upper, Kit_texture_frame{.origin = glm::vec3{0.0f}, .x_axis = x_axis, .up_axis = glm::vec3{0.0f, 0.0f, -1.0f}});
+    builder.set_slot(shell_shell_slot);
+    const uint32_t first_under = builder.get_facet_count();
+    for (int j = 0; (j + 1) < rays; ++j) {
+        const std::size_t a = static_cast<std::size_t>(j);
+        const std::size_t b = a + 1;
+        builder.add_triangle(apex, bottom[0][b], bottom[0][a]);
+        for (std::size_t k = 0; k < rim; ++k) {
+            builder.add_triangle(bottom[k][a], bottom[k + 1][b], bottom[k + 1][a]);
+            builder.add_triangle(bottom[k][a], bottom[k][b],     bottom[k + 1][b]);
+        }
+    }
+    builder.map_projected(first_under, Kit_texture_frame{.origin = glm::vec3{0.0f}, .x_axis = x_axis, .up_axis = glm::vec3{0.0f, 0.0f, 1.0f}});
+    // The rim wall: u the length along the rim from the first ear, v the drop from the rim's upper edge.
+    const auto get_point = [&builder](const uint32_t vertex) -> glm::vec3 { return builder.get_positions()[vertex]; };
+    std::vector<float> rim_s(static_cast<std::size_t>(rays), 0.0f);
+    for (std::size_t j = 1; j < rim_s.size(); ++j) {
+        const glm::vec3 step = get_point(top[rim][j]) - get_point(top[rim][j - 1]);
+        rim_s[j] = rim_s[j - 1] + glm::length(glm::vec2{step.x, step.z});
+    }
     const auto get_wall = [&](const std::size_t j, const uint32_t vertex) -> glm::vec2 {
-        const float drop = get_point(top[rim][j]).y - get_point(vertex).y;
-        return glm::vec2{top_uv[rim][j].x, -drop / rim_length[j]};
+        return glm::vec2{rim_s[j], get_point(top[rim][j]).y - get_point(vertex).y};
     };
     const auto add_corners = [&builder](const std::array<uint32_t, 3>& v, const std::array<glm::vec2, 3>& params) {
         builder.add_triangle(v[0], v[1], v[2]);
@@ -1071,22 +1071,7 @@ void add_scallop(Kit_mesh_builder& builder, const float size, const int ribs, Ki
     for (int j = 0; (j + 1) < rays; ++j) {
         const std::size_t a = static_cast<std::size_t>(j);
         const std::size_t b = a + 1;
-        // A rib with half the furrow on each side is one band of colour; every third band is coral.
-        const int band = j / 2;
-        builder.set_texture_kind(Kit_texture_kind::fitted);
-        builder.set_slot(((band % 3) == 1) ? shell_coral_slot : shell_shell_slot);
-        add_corners({apex, top[0][a], top[0][b]}, {get_apex(top_uv[0], a, b, 1.0f), top_uv[0][a], top_uv[0][b]});
-        for (std::size_t k = 0; k < rim; ++k) {
-            add_corners({top[k][a], top[k + 1][a], top[k + 1][b]}, {top_uv[k][a], top_uv[k + 1][a], top_uv[k + 1][b]});
-            add_corners({top[k][a], top[k + 1][b], top[k][b]},     {top_uv[k][a], top_uv[k + 1][b], top_uv[k][b]});
-        }
-        builder.set_slot(shell_shell_slot);
-        add_corners({apex, bottom[0][b], bottom[0][a]}, {get_under_apex(a, b), under_uv[0][b], under_uv[0][a]});
-        for (std::size_t k = 0; k < rim; ++k) {
-            add_corners({bottom[k][a], bottom[k + 1][b], bottom[k + 1][a]}, {under_uv[k][a], under_uv[k + 1][b], under_uv[k + 1][a]});
-            add_corners({bottom[k][a], bottom[k][b],     bottom[k + 1][b]}, {under_uv[k][a], under_uv[k][b],     under_uv[k + 1][b]});
-        }
-        // The rim between the two; an ear's ray has one point for the upper side and the underside.
+        // An ear's ray has one point for the upper side and the underside.
         if (j == 0) {
             add_corners({top[rim][a], bottom[rim][b], top[rim][b]}, {get_wall(a, top[rim][a]), get_wall(b, bottom[rim][b]), get_wall(b, top[rim][b])});
         } else if ((j + 2) == rays) {
@@ -1297,7 +1282,7 @@ void generate_shell(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const float      size = values.get_float("size");
     const int        ribs = std::clamp(values.get_int("ribs"), shell_rib_min, shell_rib_max);
     Kit_random random{values.get_seed(), "shell"};
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     if (form == Shell_form::scallop) {
         add_scallop(builder, size, ribs, random);
     } else if (form == Shell_form::starfish) {
@@ -1385,7 +1370,7 @@ void generate_blocky_tree(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const int         blocks       = std::clamp(values.get_int("blocks"), 1, blocky_block_max);
     Kit_random random{values.get_seed(), "blocky tree"};
     Kit_random wind_random{values.get_seed(), "wind"};
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
 
     const float trunk = std::min(std::max(0.13f * canopy, 0.1f), 0.25f * trunk_height); // half the trunk's width
     const float root  = std::min(0.14f * trunk_height, 1.2f * trunk);
@@ -1565,8 +1550,8 @@ public:
 };
 
 // A lathe (L4) of the plan's rings with a point to a corner, from the profile's steps (heights in shares of the
-// height), closed by flat fans, which meet their bands at hard rings.
-void add_lantern_profile(Kit_mesh_builder& builder, const Lantern_form& form, const std::span<const Lantern_step> steps, const float crease_degrees)
+// height), closed by flat fans.
+void add_lantern_profile(Kit_mesh_builder& builder, const Lantern_form& form, const std::span<const Lantern_step> steps)
 {
     std::array<glm::vec2, 6> plan{};
     for (int j = 0; j < form.corners; ++j) {
@@ -1576,45 +1561,37 @@ void add_lantern_profile(Kit_mesh_builder& builder, const Lantern_form& form, co
     for (const Lantern_step& step : steps) {
         rings.push_back(Kit_lathe_ring{.radius = form.half * step.scale, .y = step.y * form.height});
     }
-    const std::array<uint32_t, 2> flat_ends{0u, static_cast<uint32_t>(steps.size() - 1)};
     add_lathe(builder, Kit_frame{}, Kit_lathe{
-        .rings          = rings,
-        .plan           = std::span<const glm::vec2>{plan}.first(static_cast<std::size_t>(form.corners)),
-        .bottom         = Kit_lathe_cap::point,
-        .top            = Kit_lathe_cap::point,
-        .bottom_y       = rings.front().y,
-        .top_y          = rings.back().y,
-        .hard_rings     = flat_ends,
-        .crease_degrees = crease_degrees
+        .rings    = rings,
+        .plan     = std::span<const glm::vec2>{plan}.first(static_cast<std::size_t>(form.corners)),
+        .bottom   = Kit_lathe_cap::point,
+        .top      = Kit_lathe_cap::point,
+        .bottom_y = rings.front().y,
+        .top_y    = rings.back().y
     });
 }
 
 // A lathe (L4) of round rings from the profile's steps (radii in half widths, heights in shares of the height), from
-// a flat fan to a point at top_y; a top at the last ring's height is flat too. Flat fans meet their bands at hard rings.
+// a flat fan to a point at top_y; a top at the last ring's height is flat too.
 void add_lantern_lathe(
     Kit_mesh_builder&                   builder,
     const Lantern_form&                 form,
     const int                           count,
     const std::span<const Lantern_step> steps,
-    const float                         top_y,
-    const float                         crease_degrees
+    const float                         top_y
 )
 {
     std::vector<Kit_lathe_ring> rings;
     for (const Lantern_step& step : steps) {
         rings.push_back(Kit_lathe_ring{.radius = step.scale * form.half, .y = step.y * form.height});
     }
-    const bool                    flat_top = (top_y == steps.back().y);
-    const std::array<uint32_t, 2> flat_ends{0u, static_cast<uint32_t>(steps.size() - 1)};
     add_lathe(builder, Kit_frame{}, Kit_lathe{
-        .rings          = rings,
-        .segments       = count,
-        .bottom         = Kit_lathe_cap::point,
-        .top            = Kit_lathe_cap::point,
-        .bottom_y       = rings.front().y,
-        .top_y          = top_y * form.height,
-        .hard_rings     = std::span<const uint32_t>{flat_ends}.first(flat_top ? 2u : 1u),
-        .crease_degrees = crease_degrees
+        .rings    = rings,
+        .segments = count,
+        .bottom   = Kit_lathe_cap::point,
+        .top      = Kit_lathe_cap::point,
+        .bottom_y = rings.front().y,
+        .top_y    = top_y * form.height
     });
 }
 
@@ -1704,8 +1681,7 @@ void generate_stone_lantern(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const bool         hexagonal = form.cap == Lantern_cap::hexagonal;
     const float        h         = form.height;
     const float        r         = form.half;
-    const float        crease    = get_kit_crease_degrees(values);
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     builder.set_slot(lantern_stone_slot);
 
     // The pedestal: a ground slab, a step and a shoulder falling away from the shaft's foot.
@@ -1713,7 +1689,7 @@ void generate_stone_lantern(const Kit_parameter_values& values, GEO::Mesh& mesh)
         constexpr std::array<Lantern_step, 8> steps{{
             {0.86f, 0.000f}, {0.86f, 0.034f}, {0.78f, 0.041f}, {0.78f, 0.060f}, {0.70f, 0.070f}, {0.58f, 0.104f}, {0.42f, 0.128f}, {0.36f, 0.136f}
         }};
-        add_lantern_profile(builder, form, steps, crease);
+        add_lantern_profile(builder, form, steps);
     }
     // The shaft: round under a hexagonal cap, square under a square one, with rings at its foot, middle and head.
     {
@@ -1724,9 +1700,9 @@ void generate_stone_lantern(const Kit_parameter_values& values, GEO::Mesh& mesh)
             {thin, 0.336f}, {thin, 0.478f}, {wide, 0.485f}, {wide, 0.500f}
         }};
         if (hexagonal) {
-            add_lantern_lathe(builder, form, lantern_round, steps, steps.back().y, crease);
+            add_lantern_lathe(builder, form, lantern_round, steps, steps.back().y);
         } else {
-            add_lantern_profile(builder, form, steps, crease);
+            add_lantern_profile(builder, form, steps);
         }
     }
     // The platform: it flares from the shaft's head to a slab under the light box.
@@ -1734,15 +1710,15 @@ void generate_stone_lantern(const Kit_parameter_values& values, GEO::Mesh& mesh)
         constexpr std::array<Lantern_step, 6> steps{{
             {0.30f, 0.495f}, {0.38f, 0.512f}, {0.62f, 0.548f}, {0.72f, 0.560f}, {0.72f, 0.584f}, {0.66f, 0.592f}
         }};
-        add_lantern_profile(builder, form, steps, crease);
+        add_lantern_profile(builder, form, steps);
     }
     // The light box: a sill and a head, posts on the corners and a window panel to a side around the glowing flame.
     // The open windows face +Z and -Z, the moon windows the other sides.
     {
         constexpr std::array<Lantern_step, 2> sill{{{0.57f, 0.584f}, {0.57f, 0.606f}}};
         constexpr std::array<Lantern_step, 2> head{{{0.57f, 0.739f}, {0.57f, 0.762f}}};
-        add_lantern_profile(builder, form, sill, crease);
-        add_lantern_profile(builder, form, head, crease);
+        add_lantern_profile(builder, form, sill);
+        add_lantern_profile(builder, form, head);
         const float     low       = form.box_low  - (0.004f * h);
         const float     high      = form.box_high + (0.004f * h);
         const float     post      = 0.05f * r;
@@ -1771,7 +1747,7 @@ void generate_stone_lantern(const Kit_parameter_values& values, GEO::Mesh& mesh)
         const float core = (form.panel_out - form.panel - (0.03f * r)) / (form.apothem * r);
         const std::array<Lantern_step, 3> steps{{{0.30f * core, lantern_flame_low}, {0.36f * core, 0.624f}, {0.12f * core, lantern_flame_high}}};
         builder.set_slot(lantern_glow_slot);
-        add_lantern_profile(builder, form, steps, crease);
+        add_lantern_profile(builder, form, steps);
         builder.set_slot(lantern_stone_slot);
     }
     // The cap: from its underside out to the eaves, up their edge and up the slope, steep at the top and level at the
@@ -1791,9 +1767,10 @@ void generate_stone_lantern(const Kit_parameter_values& values, GEO::Mesh& mesh)
             const float steep = (1.0f - share) / (1.0f - shares.back());
             add_lantern_ring(points, form, form.run, share, eaves + edge + (rise * steep * std::sqrt(steep)), lift * share * share * share, bow * share);
         }
-        // A loft (L3) between flat fans; a side's halves mirror. The flat fans meet the eaves and the top at hard rings.
+        // A loft (L3) between two fans, the underside's flat; a side's halves mirror. The top's low fan meets the slope at a
+        // hard ring.
         const int count = form.corners * form.run;
-        constexpr std::array<uint32_t, 2> flat_ends{0u, static_cast<uint32_t>(shares.size() + 2)};
+        constexpr std::array<uint32_t, 1> top_ring{static_cast<uint32_t>(shares.size() + 2)};
         std::vector<float> cap_t;
         get_kit_longest_cell_t(points, count, cap_t);
         const uint32_t cap_first = add_loft(builder, Kit_loft{
@@ -1805,8 +1782,7 @@ void generate_stone_lantern(const Kit_parameter_values& values, GEO::Mesh& mesh)
             .last_point  = glm::vec3{0.0f, eaves + edge + rise, 0.0f},
             .cell        = Kit_loft_cell::mirrored,
             .mirror_run  = form.run,
-            .hard_rings  = flat_ends,
-            .crease_degrees = crease,
+            .hard_rings  = top_ring,
             .ring_t      = cap_t,
             .seam_point  = get_kit_loft_texture_seam_point(points, count)
         });
@@ -1819,7 +1795,6 @@ void generate_stone_lantern(const Kit_parameter_values& values, GEO::Mesh& mesh)
         }
         // A ridge down the slope to every corner: a three-sided beam over the corner's points from the eaves up, a loft
         // (L3) mapped along it, its seam on its underside. A band: a quad under it, the two upper sides in triangles.
-        constexpr std::array<uint32_t, 2> ridge_ends{0u, static_cast<uint32_t>(shares.size())};
         const float           ridge_w = 0.045f * r;
         const float           ridge_h = 0.014f * h;
         constexpr std::size_t rings   = shares.size() + 1;
@@ -1841,15 +1816,15 @@ void generate_stone_lantern(const Kit_parameter_values& values, GEO::Mesh& mesh)
                 ridge[(3 * ring) + 1] = p - inward + aside;
                 ridge[(3 * ring) + 2] = p + (ridge_h * y_axis);
             }
-            add_loft(builder, Kit_loft{.points = ridge, .point_count = 3, .cells = ridge_cells, .hard_rings = ridge_ends, .crease_degrees = crease, .map = Kit_loft_map::along, .seam_point = 0});
+            add_loft(builder, Kit_loft{.points = ridge, .point_count = 3, .cells = ridge_cells, .map = Kit_loft_map::along, .seam_point = 0});
         }
     }
     // The jewel on its collar.
     {
         constexpr std::array<Lantern_step, 4> collar{{{0.17f, 0.895f}, {0.25f, 0.918f}, {0.25f, 0.927f}, {0.14f, 0.927f}}};
         constexpr std::array<Lantern_step, 4> jewel {{{0.10f, 0.928f}, {0.185f, 0.948f}, {0.195f, 0.962f}, {0.13f, 0.982f}}};
-        add_lantern_lathe(builder, form, lantern_jewel, collar, collar.back().y, crease);
-        add_lantern_lathe(builder, form, lantern_jewel, jewel, 1.0f, crease);
+        add_lantern_lathe(builder, form, lantern_jewel, collar, collar.back().y);
+        add_lantern_lathe(builder, form, lantern_jewel, jewel, 1.0f);
     }
     builder.write(mesh);
 }

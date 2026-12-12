@@ -88,6 +88,21 @@ auto make_kit_arch_head_points(
     return points;
 }
 
+auto get_kit_arch_head_point(const Kit_arch_head head, const float half_span, const float rise, const float t) -> glm::vec2
+{
+    if (t > 0.5f) {
+        const glm::vec2 mirror = get_kit_arch_head_point(head, half_span, rise, 1.0f - t);
+        return glm::vec2{-mirror.x, mirror.y};
+    }
+    if (head == Kit_arch_head::round) {
+        const float angle = pi * t;
+        return glm::vec2{half_span * std::cos(angle), rise * std::sin(angle)};
+    }
+    const Pointed_arc arc{half_span, rise};
+    const float       angle = std::atan2(arc.rise, arc.center) * 2.0f * t;
+    return glm::vec2{(arc.radius * std::cos(angle)) - arc.center, arc.y_scale * arc.radius * std::sin(angle)};
+}
+
 namespace {
 
 //
@@ -307,7 +322,7 @@ void generate_window_wall(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const float sill_band  = 0.09f * low;
     const float sill_bevel = 0.03f * low;
 
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     const std::array<Window_ring, 5> rings{{
         {0.0f,                          0.0f,                                         half_t - reveal},
         {splay,                         sill_splay,                                   half_t},
@@ -343,9 +358,8 @@ void generate_window_wall(const Kit_parameter_values& values, GEO::Mesh& mesh)
         window_wall_slot, window_trim_slot, window_trim_slot, window_trim_slot, window_trim_slot,
         window_trim_slot, window_trim_slot, window_trim_slot, window_wall_slot
     };
-    // Hard rings: where the flat wall meets the surround, and the two sides of the flat band between the splay and the groove.
-    const uint32_t                last_ring = static_cast<uint32_t>((2 * rings.size()) - 1);
-    const std::array<uint32_t, 6> surround_hard_rings{0, 2, 3, last_ring - 3, last_ring - 2, last_ring};
+    // Hard rings where the flat wall meets the surround; add_loft() names the flat band's.
+    const std::array<uint32_t, 2> surround_hard_rings{0, static_cast<uint32_t>((2 * rings.size()) - 1)};
     const uint32_t surround_first = add_loft(builder, Kit_loft{
         .points      = surround,
         .point_count = static_cast<int>(count),
@@ -353,7 +367,6 @@ void generate_window_wall(const Kit_parameter_values& values, GEO::Mesh& mesh)
         .last_end    = Kit_loft_end::open,
         .band_slots  = surround_slots,
         .hard_rings  = surround_hard_rings,
-        .crease_degrees = get_kit_crease_degrees(values),
         .ring_t      = surround_t,
         .seam_point  = get_kit_loft_texture_seam_point(surround, static_cast<int>(count))
     });
@@ -524,7 +537,7 @@ void generate_pediment(const Kit_parameter_values& values, GEO::Mesh& mesh)
 {
     const Pediment_form form{values};
     const int dentils = std::clamp(values.get_int("dentils"), 0, pediment_dentil_max);
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     const uint32_t body_first = builder.get_facet_count();
 
     // The outer outline: the bottom's left and right ends, the right eave, the apex, the left eave.
@@ -637,12 +650,11 @@ public:
 void generate_stepped_platform(const Kit_parameter_values& values, GEO::Mesh& mesh)
 {
     const Platform_form form{values};
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     builder.set_slot(platform_stone_slot);
     // One loft up the tiers (L3): per tier the tread to its foot, the wall to the chamfer and the chamfer; the bottom
     // and the deck are its polygon ends.
     std::vector<glm::vec3> points;
-    std::vector<uint32_t>  hard_rings;
     add_rectangle(points, form.half_x, form.half_z, 0.0f);
     float tier_x = form.half_x;
     float tier_z = form.half_z;
@@ -657,18 +669,14 @@ void generate_stepped_platform(const Kit_parameter_values& values, GEO::Mesh& me
         tier_x -= form.chamfer;
         tier_z -= form.chamfer;
         add_rectangle(points, tier_x, tier_z, top);
-        hard_rings.push_back(static_cast<uint32_t>((points.size() / 4) - 1)); // the chamfer's top meets a flat tread or the deck
     }
     const float rim = std::min(0.18f, 0.25f * std::min(tier_x, tier_z));
     add_rectangle(points, tier_x - rim, tier_z - rim, form.rise * static_cast<float>(form.tiers));
-    hard_rings.push_back(static_cast<uint32_t>((points.size() / 4) - 1)); // the deck
     const std::array<uint32_t, 2> end_slots{platform_stone_slot, platform_floor_slot};
     add_loft(builder, Kit_loft{
         .points      = points,
         .point_count = 4,
         .end_slots   = end_slots,
-        .hard_rings  = hard_rings,
-        .crease_degrees = get_kit_crease_degrees(values),
         .seam_point  = get_kit_loft_texture_seam_point(points, 4)
     });
     builder.write(mesh);
@@ -944,8 +952,7 @@ void add_stem(
     const float                      height,
     const glm::vec3&                 lean,
     const float                      top_y,
-    const float                      detail,
-    const float                      crease_degrees
+    const float                      detail
 )
 {
     const int sides = kit_detail_count(detail, own_sides, 4, 2 * own_sides);
@@ -962,7 +969,6 @@ void add_stem(
     for (const glm::vec2& ring : rings) {
         widest = std::max(widest, ring.y);
     }
-    const std::array<uint32_t, 1> base_ring{0u}; // the flat base on the ground
     add_loft(builder, Kit_loft{
         .points        = points,
         .point_count   = sides,
@@ -971,8 +977,6 @@ void add_stem(
         .first_point   = glm::vec3{0.0f},
         .last_point    = glm::vec3{lean.x, top_y, lean.z},
         .cell          = Kit_loft_cell::diagonal_a,
-        .hard_rings    = base_ring,
-        .crease_degrees = crease_degrees,
         .around_length = kit_two_pi * radius * widest,
         .seam_point    = get_kit_loft_texture_seam_point(points, sides)
     });
@@ -1014,7 +1018,7 @@ void generate_succulent(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const float            detail = get_kit_detail_factor(values);
     Kit_random random{values.get_seed(), "succulent"};
     Kit_random wind_random{values.get_seed(), "wind"};
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
 
     // The stem: a low core at the ground, or a yucca's trunk carrying the head.
     const float turn       = random.next_range(0.0f, kit_two_pi);
@@ -1027,12 +1031,12 @@ void generate_succulent(const Kit_parameter_values& values, GEO::Mesh& mesh)
         const float     height = 0.5f * size;
         const glm::vec3 lean   = (lean_share * size) * get_kit_around_y(lean_angle);
         core_radius = 0.06f * size;
-        add_stem(builder, succulent_trunk, 7, core_radius, height, lean, height + (0.6f * core_radius), detail, get_kit_crease_degrees(values));
+        add_stem(builder, succulent_trunk, 7, core_radius, height, lean, height + (0.6f * core_radius), detail);
         crown = glm::vec3{lean.x, height, lean.z};
     } else {
         const float height = (agave ? 0.07f : 0.09f) * size;
         core_radius = 0.05f * size;
-        add_stem(builder, succulent_core, 7, core_radius, height, glm::vec3{0.0f}, 1.15f * height, detail, get_kit_crease_degrees(values));
+        add_stem(builder, succulent_core, 7, core_radius, height, glm::vec3{0.0f}, 1.15f * height, detail);
         crown = glm::vec3{0.0f, height, 0.0f};
     }
 
@@ -1155,7 +1159,6 @@ public:
     int   blades{12};
     float turn  {0.0f};
     float detail{1.0f}; // the detail factor (get_kit_detail_factor())
-    float crease_degrees{c_kit_default_hard_edge_degrees}; // get_kit_crease_degrees()
 };
 
 // An arching blade from the tussock, blade 0 at its center and the last at its edge.
@@ -1298,15 +1301,14 @@ void generate_grass_tuft(const Kit_parameter_values& values, GEO::Mesh& mesh)
     tuft.blades = values.get_int("blades");
     tuft.turn   = random.next_range(0.0f, kit_two_pi);
     tuft.detail = get_kit_detail_factor(values);
-    tuft.crease_degrees = get_kit_crease_degrees(values);
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     builder.set_slot(grass_blade_slot);
     if (form == "reed") {
         // Canes in a loose stand, each blade a leaf standing off a cane.
         const int   canes  = std::max(2, tuft.blades / 3);
         const int   levels = (tuft.blades + canes - 1) / canes;
         const float reach  = 0.16f * tuft.height * (0.4f + tuft.spread);
-        add_stem(builder, tussock_rings, 6, 0.035f * tuft.height, 0.02f * tuft.height, glm::vec3{0.0f}, 0.025f * tuft.height, tuft.detail, tuft.crease_degrees);
+        add_stem(builder, tussock_rings, 6, 0.035f * tuft.height, 0.02f * tuft.height, glm::vec3{0.0f}, 0.025f * tuft.height, tuft.detail);
         std::vector<Reed_cane> reed_canes;
         for (int k = 0; k < canes; ++k) {
             reed_canes.push_back(add_reed_cane(builder, random, wind_random, tuft, k, canes, reach));
@@ -1342,7 +1344,7 @@ void generate_grass_tuft(const Kit_parameter_values& values, GEO::Mesh& mesh)
     }
     const bool  pampas = (form == "pampas");
     const float reach  = (pampas ? 0.07f : 0.09f) * tuft.height * (0.6f + (0.8f * tuft.spread));
-    add_stem(builder, tussock_rings, 6, 1.3f * reach, (pampas ? 0.07f : 0.05f) * tuft.height, glm::vec3{0.0f}, (pampas ? 0.09f : 0.065f) * tuft.height, tuft.detail, tuft.crease_degrees);
+    add_stem(builder, tussock_rings, 6, 1.3f * reach, (pampas ? 0.07f : 0.05f) * tuft.height, glm::vec3{0.0f}, (pampas ? 0.09f : 0.065f) * tuft.height, tuft.detail);
     for (int k = 0; k < tuft.blades; ++k) {
         if (pampas) {
             add_tuft_blade(builder, random, wind_random, tuft, k, reach, 0.8f * tuft.height, glm::radians(125.0f));
@@ -1485,7 +1487,7 @@ public:
     float      tilt_azimuth{0.0f};
 };
 
-void add_stone(Kit_mesh_builder& builder, Kit_random& random, const Stone_form& form, const Stone_placement& placement, const float crease_degrees)
+void add_stone(Kit_mesh_builder& builder, Kit_random& random, const Stone_form& form, const Stone_placement& placement)
 {
     const uint32_t    side_draw     = random.next_u32() % form.side_range;
     const std::size_t side_count    = static_cast<std::size_t>((placement.sides != 0u) ? placement.sides : (form.side_min + side_draw));
@@ -1630,7 +1632,6 @@ void add_stone(Kit_mesh_builder& builder, Kit_random& random, const Stone_form& 
     if (tilted) {
         std::fill(cells.end() - static_cast<std::ptrdiff_t>(n), cells.end(), Kit_loft_cell::diagonal_a);
     }
-    std::array<uint32_t, 2> hard_rings{0u, bands};
     const std::span<const glm::vec3> ring_points = std::span<const glm::vec3>{points}.first(ring_count_total * ring_size);
     add_loft(builder, Kit_loft{
         .points      = ring_points,
@@ -1639,8 +1640,6 @@ void add_stone(Kit_mesh_builder& builder, Kit_random& random, const Stone_form& 
         .last_end    = crowned ? Kit_loft_end::fan : Kit_loft_end::polygon,
         .last_point  = crowned ? points.back() : glm::vec3{0.0f},
         .cells       = cells,
-        .hard_rings  = std::span<const uint32_t>{hard_rings}.first(crowned ? 1u : 2u),
-        .crease_degrees = crease_degrees,
         .seam_point  = get_kit_loft_texture_seam_point(ring_points, static_cast<int>(ring_size))
     });
 }
@@ -1655,7 +1654,7 @@ void generate_boulder_cluster(const Kit_parameter_values& values, GEO::Mesh& mes
     const float            spread    = values.get_float("size_spread");
     const float            roughness = values.get_float("roughness");
     Kit_random random{values.get_seed(), "boulder cluster"};
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
 
     const float largest       = radius * (1.16f - (0.045f * static_cast<float>(count)));
     const float first_azimuth = random.next_range(0.0f, kit_two_pi);
@@ -1698,7 +1697,7 @@ void generate_boulder_cluster(const Kit_parameter_values& values, GEO::Mesh& mes
             const float far_reach  = std::max(radius - (0.5f * size), near_reach);
             placement.origin = heart + ((near_reach + (0.4f * reach_draw * (far_reach - near_reach))) * get_kit_around_y(azimuth));
         }
-        add_stone(builder, random, form, placement, get_kit_crease_degrees(values));
+        add_stone(builder, random, form, placement);
     }
     builder.write(mesh);
 }
@@ -1706,14 +1705,14 @@ void generate_boulder_cluster(const Kit_parameter_values& values, GEO::Mesh& mes
 void generate_stepping_stone(const Kit_parameter_values& values, GEO::Mesh& mesh)
 {
     Kit_random random{values.get_seed(), "stepping stone"};
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     Stone_placement placement;
     placement.size      = values.get_float("diameter");
     placement.height    = values.get_float("thickness");
     placement.turn      = random.next_range(0.0f, kit_two_pi);
     placement.roughness = 1.0f;
     placement.sides     = static_cast<uint32_t>(values.get_int("sides"));
-    add_stone(builder, random, stone_stepping, placement, get_kit_crease_degrees(values));
+    add_stone(builder, random, stone_stepping, placement);
     builder.write(mesh);
 }
 

@@ -1,4 +1,5 @@
 #include "level/kit_blocks.hpp"
+#include "level/kit_geometry.hpp"
 #include "level/kit_mesh_builder.hpp"
 #include "level/kit_shapes.hpp"
 
@@ -440,7 +441,7 @@ void generate_ring_roof(const Roof_frame& frame, Kit_mesh_builder& builder)
 void generate_roof(const Kit_parameter_values& values, GEO::Mesh& mesh)
 {
     const Roof_frame frame{values};
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     if ((frame.form == Roof_form::gable) || (frame.form == Roof_form::shed)) {
         generate_extruded_roof(frame, builder);
     } else {

@@ -118,24 +118,20 @@ void add_section_lathe(Kit_mesh_builder& builder, const std::vector<glm::vec2>& 
     });
 }
 
-// A round lathe of rings (y, radius) in quads, so it is its own mirror image across z = 0. Its flat caps map by T4 and
-// meet a band within the crease angle (the base's top), so the end rings are hard edges.
-void add_round_lathe(Kit_mesh_builder& builder, const int sides, const std::vector<glm::vec2>& rings, const float crease_degrees)
+// A round lathe of rings (y, radius) in quads, so it is its own mirror image across z = 0; its caps are flat fans.
+void add_round_lathe(Kit_mesh_builder& builder, const int sides, const std::vector<glm::vec2>& rings)
 {
     std::vector<Kit_lathe_ring> lathe_rings;
     for (const glm::vec2& ring : rings) {
         lathe_rings.push_back(Kit_lathe_ring{.radius = ring.y, .y = ring.x});
     }
-    const std::array<uint32_t, 2> end_rings{0u, static_cast<uint32_t>(rings.size() - 1)};
     add_lathe(builder, Kit_frame{}, Kit_lathe{
         .rings      = lathe_rings,
         .segments   = sides,
         .bottom     = Kit_lathe_cap::point,
         .top        = Kit_lathe_cap::point,
         .bottom_y   = rings.front().x,
-        .top_y      = rings.back().x,
-        .hard_rings = end_rings,
-        .crease_degrees = crease_degrees
+        .top_y      = rings.back().x
     });
 }
 
@@ -162,7 +158,7 @@ void generate_column(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const float squash = std::min(1.0f, (0.5f * height) / parts);
     const float vd     = squash * d; // vertical diameter unit
 
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     if (order.plinth_height > 0.0f) {
         const float half = 0.5f * order.plinth_side * d;
         builder.add_box(glm::vec3{-half, 0.0f, -half}, glm::vec3{half, order.plinth_height * vd, half});
@@ -172,7 +168,7 @@ void generate_column(const Kit_parameter_values& values, GEO::Mesh& mesh)
     for (const glm::vec2& ring : order.base) {
         rings.emplace_back((ring.x == 0.0f) ? ((base_y > 0.0f) ? (base_y - (0.02f * vd)) : 0.0f) : (base_y + (ring.x * vd)), ring.y * d);
     }
-    add_round_lathe(builder, sides, rings, get_kit_crease_degrees(values));
+    add_round_lathe(builder, sides, rings);
 
     const float abacus_y  = height - (order.abacus_height * vd);
     const float capital_y = abacus_y - (order.capital_height * vd);
@@ -192,7 +188,7 @@ void generate_column(const Kit_parameter_values& values, GEO::Mesh& mesh)
         rings.emplace_back(capital_y + (ring.x * vd), top_radius + (ring.y * d));
     }
     rings.back().x = abacus_y + (0.01f * vd);
-    add_round_lathe(builder, sides, rings, get_kit_crease_degrees(values));
+    add_round_lathe(builder, sides, rings);
     const float abacus_half = 0.5f * order.abacus_side * d;
     builder.add_box(glm::vec3{-abacus_half, abacus_y, -abacus_half}, glm::vec3{abacus_half, height, abacus_half});
 
@@ -300,7 +296,7 @@ void generate_entablature(const Kit_parameter_values& values, GEO::Mesh& mesh)
         uint32_t start;
         uint32_t end;
     };
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     std::vector<Outline_point> front;
     std::vector<Outline_point> back;
     const auto add_point = [&](std::vector<Outline_point>& side, const float y, const float z) {

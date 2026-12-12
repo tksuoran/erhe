@@ -169,7 +169,7 @@ void generate_gear(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const float w        = form.width;
     const int   segments = std::clamp(2 * form.teeth, 16, gear_round_max);
     const Kit_lathe_cap loop = Kit_lathe_cap::loop;
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     builder.set_slot(gear_metal_slot);
     if (form.body == Gear_body::solid) {
         const std::array<Kit_lathe_ring, 6> rings{{{form.bore, 0.0f}, {form.root, 0.0f}, {form.root, w}, {form.hub, w}, {form.hub, form.get_top()}, {form.bore, form.get_top()}}};
@@ -249,7 +249,7 @@ public:
 void generate_rack(const Kit_parameter_values& values, GEO::Mesh& mesh)
 {
     const Rack_form form{values};
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     builder.set_slot(rack_metal_slot);
     // The bar is a long member along X.
     builder.add_box(Kit_frame{}, glm::vec3{-form.half_l, 0.0f, -form.height}, glm::vec3{form.half_l, form.width, 0.0f}, make_kit_box_map_along(Kit_axis::x));
@@ -353,7 +353,7 @@ void add_helical_shank(Kit_mesh_builder& builder, const float r, const float min
     }
     const float neck_arc = root_arc[steps + n] + glm::length(glm::vec2{0.35f * turn, r - minor});
     const float top_arc  = neck_arc + (length - (thread + (0.5f * turn)));
-    const float circle   = kit_two_pi * r;
+    const float circle   = get_kit_around_length(kit_two_pi * r);
     std::vector<glm::vec2> outline(n);
     for (std::size_t i = 0; i < n; ++i) {
         outline[i] = get_kit_circle_point(static_cast<int>(i), points);
@@ -434,7 +434,7 @@ void generate_bolt(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const float     minor  = 0.84f * r;
     const float     thread = 0.88f * values.get_float("thread") * length;
     const float     turn   = thread / static_cast<float>(turns);
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     builder.set_slot(bolt_steel_slot);
     if (values.get_enum("thread_style") == "helix") {
         add_helical_shank(builder, r, minor, thread, turns, length);
@@ -450,18 +450,16 @@ void generate_bolt(const Kit_parameter_values& values, GEO::Mesh& mesh)
         rings.push_back(Kit_lathe_ring{minor, thread + (0.15f * turn)});
         rings.push_back(Kit_lathe_ring{r, thread + (0.5f * turn)});
         rings.push_back(Kit_lathe_ring{r, length});
-        // The tip's flat end, the roots, the crests and the neck where the plain shank starts are sharp.
+        // The roots, the crests and the neck where the plain shank starts are sharp.
         std::vector<uint32_t> hard_rings;
-        for (uint32_t ring = 0; ring <= static_cast<uint32_t>((2 * turns) + 2); ++ring) {
+        for (uint32_t ring = 1; ring <= static_cast<uint32_t>((2 * turns) + 2); ++ring) {
             hard_rings.push_back(ring);
         }
-        add_lathe(builder, Kit_frame{}, Kit_lathe{.rings = rings, .segments = bolt_round, .hard_rings = hard_rings, .crease_degrees = get_kit_crease_degrees(values)});
+        add_lathe(builder, Kit_frame{}, Kit_lathe{.rings = rings, .segments = bolt_round, .hard_rings = hard_rings});
     }
     if (head == Bolt_head::hex) {
         const std::array<Kit_lathe_ring, 3> rings{{{0.9f * d, length}, {0.9f * d, length + (0.55f * d)}, {0.76f * d, length + (0.65f * d)}}};
-        // The flat top meets the chamfer within the crease angle: a hard ring.
-        const std::array<uint32_t, 1> hard_rings{2};
-        add_lathe(builder, Kit_frame{}, Kit_lathe{.rings = rings, .segments = 6, .hard_rings = hard_rings, .crease_degrees = get_kit_crease_degrees(values)});
+        add_lathe(builder, Kit_frame{}, Kit_lathe{.rings = rings, .segments = 6});
     } else if (head == Bolt_head::socket) {
         // A round head with a socket in its top.
         const std::array<Kit_lathe_ring, 5> rings{{{0.75f * d, length}, {0.75f * d, length + (0.94f * d)}, {0.7f * d, length + d}, {0.42f * d, length + d}, {0.42f * d, length + (0.45f * d)}}};
@@ -473,9 +471,7 @@ void generate_bolt(const Kit_parameter_values& values, GEO::Mesh& mesh)
         // A cone that widens up to a flat top; it stays over the tip of a short bolt.
         const float depth = std::min(0.45f * d, 0.4f * length);
         const std::array<Kit_lathe_ring, 3> rings{{{0.52f * d, length - depth}, {0.92f * d, length}, {0.92f * d, length + (0.04f * d)}}};
-        // The cone's flat small end meets it within the crease angle: a hard ring.
-        const std::array<uint32_t, 1> hard_rings{0};
-        add_lathe(builder, Kit_frame{}, Kit_lathe{.rings = rings, .segments = 12, .hard_rings = hard_rings, .crease_degrees = get_kit_crease_degrees(values)});
+        add_lathe(builder, Kit_frame{}, Kit_lathe{.rings = rings, .segments = 12});
     }
     builder.write(mesh);
 }
@@ -536,7 +532,7 @@ void generate_nut(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const float    d    = values.get_float("diameter");
     const float    h    = values.get_float("height");
     const float    bore = 0.42f * d;
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     builder.set_slot(nut_steel_slot);
     if (form == Nut_form::square) {
         add_bored_prism(builder, 4, 1.05f * d, bore, 0.0f, h);
@@ -625,7 +621,7 @@ void generate_spring(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const float half  = 0.5f * spring.wire;
     const float r     = spring.radius;
     const int   total = spring.coils * spring_stretches;
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     builder.set_slot(spring_steel_slot);
     std::vector<Kit_wire_point> points;
     std::vector<float>          station_s;
@@ -719,7 +715,7 @@ void generate_bearing(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const float            space    = outer - inner;
     const float            middle   = 0.5f * (outer + inner);
     const Kit_lathe_cap        loop     = Kit_lathe_cap::loop;
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     builder.set_slot(bearing_steel_slot);
     {
         const std::array<Kit_lathe_ring, 4> rings = make_kit_ring_profile(inner, inner + (0.22f * space), 0.0f, width);
@@ -772,7 +768,7 @@ void generate_piston(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const float r      = 0.5f * values.get_float("diameter");
     const float height = values.get_float("height");
     const int   rings  = std::clamp(values.get_int("rings"), 1, piston_ring_max);
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     {
         // From the hollow's ceiling down its wall, around the skirt's foot, up the outside over the rings to the crown.
         std::vector<Kit_lathe_ring> profile;
@@ -798,12 +794,7 @@ void generate_piston(const Kit_parameter_values& values, GEO::Mesh& mesh)
         }
         add_ring(r, 0.96f * height, piston_metal_slot);
         add_ring(0.94f * r, height, piston_metal_slot);
-        // The crown's flat top meets its chamfer within the crease angle on a squat piston: a hard ring.
-        const std::array<uint32_t, 1> hard_rings{static_cast<uint32_t>(profile.size() - 1)};
-        add_lathe(builder, Kit_frame{}, Kit_lathe{
-            .rings = profile, .segments = piston_round, .phase = Kit_lathe_phase::side, .band_slots = slots, .hard_rings = hard_rings,
-            .crease_degrees = get_kit_crease_degrees(values)
-        });
+        add_lathe(builder, Kit_frame{}, Kit_lathe{.rings = profile, .segments = piston_round, .phase = Kit_lathe_phase::side, .band_slots = slots});
     }
     {
         // The wrist pin: its ends show on the skirt's flats at +Z and -Z; it fits a rod's bore of a sixth of the diameter.
@@ -873,8 +864,8 @@ public:
 void generate_cam(const Kit_parameter_values& values, GEO::Mesh& mesh)
 {
     const Cam_form cam{values};
-    Kit_mesh_builder builder;
-    // The plate is a loop of four rings: the rim at the base and at the top, the bore at the top and at the base.
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
+    // The plate's four rings: the rim at the base and at the top, the bore at the top and at the base.
     std::vector<glm::vec2> outline;
     std::array<glm::vec3, 4 * cam_points> points{};
     for (int j = 0; j < cam_points; ++j) {
@@ -887,18 +878,8 @@ void generate_cam(const Kit_parameter_values& values, GEO::Mesh& mesh)
         points[(2 * cam_points) + k]  = glm::vec3{cam.bore * point.x, cam.thickness, cam.bore * point.y};
         points[(3 * cam_points) + k]  = glm::vec3{cam.bore * point.x, 0.0f, cam.bore * point.y};
     }
-    std::vector<float> point_s;
-    get_kit_rim_point_s(std::span<const glm::vec3>{points}.first(cam_points), 0.6f, point_s);
     builder.set_slot(cam_metal_slot);
-    add_loft(builder, Kit_loft{
-        .points      = points,
-        .point_count = cam_points,
-        .first_end   = Kit_loft_end::loop,
-        .last_end    = Kit_loft_end::loop,
-        .map         = Kit_loft_map::around,
-        .point_s     = point_s,
-        .seam_point  = get_kit_texture_seam_point(Kit_frame{}, outline)
-    });
+    add_kit_bored_plate(builder, points, cam_points, get_kit_texture_seam_point(Kit_frame{}, outline), Kit_texture_frame{});
     {
         // The collar: a sleeve in the bore that stands over the plate.
         const std::array<Kit_lathe_ring, 4> rings = make_kit_ring_profile(0.82f * cam.bore, 1.7f * cam.bore, 0.9f * cam.thickness, cam.get_top());

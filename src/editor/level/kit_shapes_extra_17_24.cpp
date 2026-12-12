@@ -99,7 +99,7 @@ void generate_broken_pillar(const Kit_parameter_values& values, GEO::Mesh& mesh)
     // A square pillar's ring is its four corners.
     const float radius   = round ? (0.5f * width) : (0.5f * width * std::numbers::sqrt2_v<float>);
     Kit_random random{values.get_seed()};
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     builder.set_slot(broken_pillar_slot);
     {
         const float steep = random.next_range(0.15f, 0.45f);
@@ -143,8 +143,7 @@ void add_arch_arm(
     const float                  thickness,
     const float                  half_depth,
     const std::span<const float> angles,
-    const bool                   broken_at_start,
-    const float                  crease_degrees
+    const bool                   broken_at_start
 )
 {
     // A station on the ring's inner edge: side toward the front, up across the ring to its outer edge.
@@ -178,12 +177,7 @@ void add_arch_arm(
         station_s.push_back(arc.get_share((angle - first_angle) / (last_angle - first_angle)) * arc.get_length());
     }
     const std::array<glm::vec2, 4> section{{{1.0f, 0.0f}, {1.0f, 1.0f}, {-1.0f, 1.0f}, {-1.0f, 0.0f}}};
-    // The cut across the ring is square to its walls only on a circle: its two ends are hard rings.
-    const uint32_t first_facet = builder.get_facet_count();
-    const uint32_t first       = add_sweep(builder, Kit_sweep{.stations = stations, .section = section, .station_s = station_s});
-    builder.add_hard_loop(first, static_cast<uint32_t>(section.size()));
-    builder.add_hard_loop(first + (static_cast<uint32_t>(stations.size() - 1) * static_cast<uint32_t>(section.size())), static_cast<uint32_t>(section.size()));
-    builder.add_hard_edges_by_angle(first_facet, crease_degrees);
+    add_sweep(builder, Kit_sweep{.stations = stations, .section = section, .station_s = station_s});
 }
 
 // The angles the two arms end at: the gap's share of the ring about its center, each arm at least 0.08 of the ring.
@@ -206,8 +200,7 @@ void generate_broken_arch(const Kit_parameter_values& values, GEO::Mesh& mesh)
     // Each arm has a segment more than half the arch's: an arm may be longer than half the ring.
     const int       bands      = (segments / 2) + 1;
     const glm::vec2 breaks     = get_arch_breaks(values);
-    const float     crease     = get_kit_crease_degrees(values);
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     builder.set_slot(broken_arch_slot);
     // The angles of an arm from its foot to its break at `reach`: even, or even up to the crown and one segment
     // beyond it, so that no segment lies across the crown.
@@ -223,8 +216,8 @@ void generate_broken_arch(const Kit_parameter_values& values, GEO::Mesh& mesh)
         right.push_back(get_angle(breaks.x, i));
         left .push_back(pi - get_angle(pi - breaks.y, bands - i));
     }
-    add_arch_arm(builder, half_span, rise, thickness, half_depth, right, false, crease);
-    add_arch_arm(builder, half_span, rise, thickness, half_depth, left, true, crease);
+    add_arch_arm(builder, half_span, rise, thickness, half_depth, right, false);
+    add_arch_arm(builder, half_span, rise, thickness, half_depth, left, true);
     builder.write(mesh);
 }
 
@@ -262,12 +255,11 @@ void generate_lantern(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const float         chain = values.get_float("chain_length");
     const int           sides = std::clamp(values.get_int("sides"), lantern_side_min, lantern_side_max);
     const Kit_frame     place{};
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     {
         const std::array<Kit_lathe_ring, 3> rings{{{0.42f * s, 0.0f}, {0.5f * s, 0.06f * s}, {0.5f * s, 0.12f * s}}};
-        constexpr std::array<uint32_t, 1> foot_ring{0u}; // its flat foot maps by T4 and meets the slope within the crease angle
         builder.set_slot(lantern_metal_slot);
-        add_lathe(builder, place, Kit_lathe{.rings = rings, .segments = sides, .hard_rings = foot_ring, .crease_degrees = get_kit_crease_degrees(values)});
+        add_lathe(builder, place, Kit_lathe{.rings = rings, .segments = sides});
     }
     {
         const std::array<Kit_lathe_ring, 2> rings{{{0.3f * s, 0.1f * s}, {0.4f * s, 0.85f * s}}};
@@ -378,16 +370,13 @@ void generate_fire(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const float     s     = values.get_float("size");
     const float     flame = values.get_float("flame");
     Kit_random random{values.get_seed()};
-    Kit_mesh_builder builder;
-    // A flat end of a lathe maps by T4 and meets a slope within the crease angle: its ring is a hard ring.
-    const float crease = get_kit_crease_degrees(values);
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     if (form == Fire_form::brazier) {
         // A bowl on three legs on a plinth of stone.
         {
             const std::array<Kit_lathe_ring, 3> rings{{{0.56f * s, 0.0f}, {0.56f * s, 0.07f * s}, {0.5f * s, 0.1f * s}}};
-            constexpr std::array<uint32_t, 1> hard{2u};
             builder.set_slot(fire_stone_slot);
-            add_lathe(builder, Kit_frame{}, Kit_lathe{.rings = rings, .segments = fire_round, .hard_rings = hard, .crease_degrees = crease});
+            add_lathe(builder, Kit_frame{}, Kit_lathe{.rings = rings, .segments = fire_round});
         }
         builder.set_slot(fire_metal_slot);
         for (int k = 0; k < 3; ++k) {
@@ -398,15 +387,13 @@ void generate_fire(const Kit_parameter_values& values, GEO::Mesh& mesh)
         }
         {
             const std::array<Kit_lathe_ring, 5> rings{{{0.16f * s, 0.7f * s}, {0.45f * s, 0.85f * s}, {0.5f * s, 1.0f * s}, {0.44f * s, 1.0f * s}, {0.38f * s, 0.9f * s}}};
-            constexpr std::array<uint32_t, 2> hard{0u, 4u};
             builder.set_slot(fire_metal_slot);
-            add_lathe(builder, Kit_frame{}, Kit_lathe{.rings = rings, .segments = fire_round, .hard_rings = hard, .crease_degrees = crease});
+            add_lathe(builder, Kit_frame{}, Kit_lathe{.rings = rings, .segments = fire_round});
         }
         {
             const std::array<Kit_lathe_ring, 2> rings{{{0.36f * s, 0.88f * s}, {0.28f * s, 0.97f * s}}};
-            constexpr std::array<uint32_t, 1> hard{1u};
             builder.set_slot(fire_glow_slot);
-            add_lathe(builder, Kit_frame{}, Kit_lathe{.rings = rings, .segments = fire_round, .hard_rings = hard, .crease_degrees = crease});
+            add_lathe(builder, Kit_frame{}, Kit_lathe{.rings = rings, .segments = fire_round});
         }
     } else if (form == Fire_form::torch) {
         // A shaft leaning out of a ring on an arm from a stone on the wall, under a cup.
@@ -419,9 +406,8 @@ void generate_fire(const Kit_parameter_values& values, GEO::Mesh& mesh)
         {
             const Kit_frame cup{.origin = glm::vec3{0.0f, 0.0f, 0.3f * s}};
             const std::array<Kit_lathe_ring, 2> rings{{{0.06f * s, 0.84f * s}, {0.13f * s, 0.98f * s}}};
-            constexpr std::array<uint32_t, 1> hard{0u};
             builder.set_slot(fire_metal_slot);
-            add_lathe(builder, cup, Kit_lathe{.rings = rings, .segments = fire_flame, .hard_rings = hard, .crease_degrees = crease});
+            add_lathe(builder, cup, Kit_lathe{.rings = rings, .segments = fire_flame});
         }
     } else {
         // Stones around embers under a tripod of three rods.
@@ -439,9 +425,8 @@ void generate_fire(const Kit_parameter_values& values, GEO::Mesh& mesh)
         }
         {
             const std::array<Kit_lathe_ring, 3> rings{{{0.52f * s, 0.0f}, {0.4f * s, 0.08f * s}, {0.16f * s, 0.14f * s}}};
-            constexpr std::array<uint32_t, 1> hard{2u};
             builder.set_slot(fire_glow_slot);
-            add_lathe(builder, Kit_frame{}, Kit_lathe{.rings = rings, .segments = fire_round, .hard_rings = hard, .crease_degrees = crease});
+            add_lathe(builder, Kit_frame{}, Kit_lathe{.rings = rings, .segments = fire_round});
         }
         builder.set_slot(fire_metal_slot);
         for (int k = 0; k < 3; ++k) {
@@ -467,10 +452,8 @@ void generate_fire(const Kit_parameter_values& values, GEO::Mesh& mesh)
         const Kit_frame place = make_kit_frame_leaning(glm::vec3{root.x, root.y, root.z}, (root.w / flame) * glm::vec2{lean_x, lean_z});
         const std::array<Kit_lathe_ring, 4> rings{{{0.55f * root.w, 0.0f}, {root.w, 0.22f * flame}, {0.78f * root.w, 0.5f * flame}, {0.4f * root.w, 0.78f * flame}}};
         builder.set_slot(fire_glow_slot);
-        constexpr std::array<uint32_t, 1> hard{0u};
         add_lathe(builder, place, Kit_lathe{
-            .rings = rings, .segments = fire_flame, .top = Kit_lathe_cap::point, .top_y = flame, .point_scales = scales,
-            .hard_rings = hard, .crease_degrees = crease
+            .rings = rings, .segments = fire_flame, .top = Kit_lathe_cap::point, .top_y = flame, .point_scales = scales
         });
     }
     builder.write(mesh);
@@ -559,7 +542,7 @@ void generate_buoy(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const float s        = buoy.size;
     const int   bands    = std::clamp(values.get_int("bands"), 1, buoy_band_max);
     const int   segments = std::max(values.get_int("segments"), 6);
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     {
         // Stripes up the float: metal, and a band of trim between each two.
         std::array<Kit_lathe_ring, buoy_rings + 1> rings{};
@@ -572,11 +555,7 @@ void generate_buoy(const Kit_parameter_values& values, GEO::Mesh& mesh)
             const int stripe = (k * ((2 * bands) + 1)) / buoy_rings;
             slots[static_cast<std::size_t>(k)] = ((stripe % 2) == 1) ? buoy_trim_slot : buoy_metal_slot;
         }
-        // Its flat foot and top map by T4 and meet the slopes within the crease angle: hard rings.
-        constexpr std::array<uint32_t, 2> hard{0u, static_cast<uint32_t>(buoy_rings)};
-        add_lathe(builder, buoy.place, Kit_lathe{
-            .rings = rings, .segments = segments, .band_slots = slots, .hard_rings = hard, .crease_degrees = get_kit_crease_degrees(values)
-        });
+        add_lathe(builder, buoy.place, Kit_lathe{.rings = rings, .segments = segments, .band_slots = slots});
     }
     // The mast, its cross piece and the lamp.
     builder.set_slot(buoy_metal_slot);
@@ -584,9 +563,8 @@ void generate_buoy(const Kit_parameter_values& values, GEO::Mesh& mesh)
     builder.add_box(buoy.place, glm::vec3{-0.14f * s, buoy.height + (0.14f * s), -0.02f * s}, glm::vec3{0.14f * s, buoy.height + (0.19f * s), 0.02f * s}, make_kit_box_map_along(Kit_axis::x));
     {
         const std::array<Kit_lathe_ring, 3> rings{{{0.06f * s, buoy.height + (0.28f * s)}, {0.085f * s, buoy.height + (0.36f * s)}, {0.05f * s, buoy.height + (0.43f * s)}}};
-        constexpr std::array<uint32_t, 2> hard{0u, 2u};
         builder.set_slot(buoy_glow_slot);
-        add_lathe(builder, buoy.place, Kit_lathe{.rings = rings, .segments = 6, .hard_rings = hard, .crease_degrees = get_kit_crease_degrees(values)});
+        add_lathe(builder, buoy.place, Kit_lathe{.rings = rings, .segments = 6});
     }
     builder.write(mesh);
 }
@@ -613,7 +591,7 @@ void generate_trestle(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const auto get_leg_z = [=](const float y) -> float {
         return foot_z - ((y - low) * splay);
     };
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     builder.set_slot(trestle_wood_slot);
     builder.add_box(Kit_frame{}, glm::vec3{-0.7f * leg, 0.0f, -(foot_z + leg)}, glm::vec3{0.7f * leg, 0.6f * leg, foot_z + leg}, make_kit_box_map_along(Kit_axis::z));
     builder.add_box(Kit_frame{}, glm::vec3{-0.7f * leg, height - leg, -half_w}, glm::vec3{0.7f * leg, height, half_w}, make_kit_box_map_along(Kit_axis::z));
@@ -699,7 +677,7 @@ void generate_scaffold(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const float top   = form.get_top();
     const float x_mid = form.half_w - form.inset - (0.5f * p); // a pole's middle
     const float z_mid = form.half_d - form.inset - (0.5f * p);
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     for (const float side_x : {-1.0f, 1.0f}) {
         for (const float side_z : {-1.0f, 1.0f}) {
             const float x = side_x * x_mid;
@@ -773,7 +751,12 @@ void generate_scaffold(const Kit_parameter_values& values, GEO::Mesh& mesh)
 constexpr uint32_t tunnel_stone_slot = 0;
 constexpr uint32_t tunnel_floor_slot = 1;
 constexpr float    tunnel_floor      = 0.1f; // the walking surface over the base
-constexpr int      tunnel_fine_segments = 128; // of the outline its lengths are measured on
+
+// The rise of the bore's head over its jambs.
+[[nodiscard]] auto get_tunnel_rise(const std::string_view profile, const float half, const float bore) -> float
+{
+    return std::min((profile == "pointed") ? (1.3f * half) : half, 0.6f * bore);
+}
 
 // The bore's outline from its right foot (+Z) over its head to its left foot, in (z, y).
 [[nodiscard]] auto make_tunnel_outline(const std::string_view profile, const float half, const float bore, const int segments) -> std::vector<glm::vec2>
@@ -784,9 +767,8 @@ constexpr int      tunnel_fine_segments = 128; // of the outline its lengths are
         outline.push_back(glm::vec2{half, tunnel_floor + bore});
         outline.push_back(glm::vec2{-half, tunnel_floor + bore});
     } else {
-        const bool  pointed = (profile == "pointed");
-        const float rise    = std::min(pointed ? (1.3f * half) : half, 0.6f * bore);
-        const std::vector<glm::vec2> head = make_kit_arch_head_points(pointed ? Kit_arch_head::pointed : Kit_arch_head::round, half, rise, segments);
+        const float rise = get_tunnel_rise(profile, half, bore);
+        const std::vector<glm::vec2> head = make_kit_arch_head_points((profile == "pointed") ? Kit_arch_head::pointed : Kit_arch_head::round, half, rise, segments);
         for (const glm::vec2& point : head) {
             outline.push_back(point + glm::vec2{0.0f, tunnel_floor + bore - rise});
         }
@@ -806,28 +788,24 @@ public:
     {
         const std::string_view profile = values.get_enum("profile");
         outline = make_tunnel_outline(profile, half, bore, std::max(values.get_int("segments"), 2));
-        // The length along the outline of each point, measured on a fine outline of the same curve so that it does not
-        // follow `segments` (T9).
-        const std::vector<glm::vec2> fine = make_tunnel_outline(profile, half, bore, tunnel_fine_segments);
-        std::vector<float> fine_along(fine.size(), 0.0f);
-        for (std::size_t i = 1; i < fine.size(); ++i) {
-            fine_along[i] = fine_along[i - 1] + glm::distance(fine[i], fine[i - 1]);
-        }
-        for (const glm::vec2& point : outline) {
-            float best  = std::numeric_limits<float>::max();
-            float along = 0.0f;
-            for (std::size_t i = 0; (i + 1) < fine.size(); ++i) {
-                const glm::vec2 edge = fine[i + 1] - fine[i];
-                const float     at   = std::clamp(glm::dot(point - fine[i], edge) / std::max(glm::dot(edge, edge), 1.0e-12f), 0.0f, 1.0f);
-                const float     gap  = glm::distance(point, fine[i] + (at * edge));
-                if (gap < best) {
-                    best  = gap;
-                    along = fine_along[i] + (at * glm::length(edge));
-                }
+        // Each point's length along the outline from the right foot, from the curve and not its segments (T9).
+        if (profile == "square") {
+            outline_along = {0.0f, bore, bore + (2.0f * half), (2.0f * bore) + (2.0f * half)};
+        } else {
+            const Kit_arch_head head = (profile == "pointed") ? Kit_arch_head::pointed : Kit_arch_head::round;
+            const float         rise = get_tunnel_rise(profile, half, bore);
+            const Kit_arc_length arc{[&](const float t) -> glm::vec3 {
+                return glm::vec3{get_kit_arch_head_point(head, half, rise, t), 0.0f};
+            }};
+            const float       jamb       = bore - rise;
+            const std::size_t head_count = outline.size() - 2; // the head's points
+            outline_along.push_back(0.0f);
+            for (std::size_t i = 0; i < head_count; ++i) {
+                const float t = static_cast<float>(i) / static_cast<float>(head_count - 1);
+                outline_along.push_back(jamb + (arc.get_share(t) * arc.get_length()));
             }
-            outline_along.push_back(along);
+            outline_along.push_back((2.0f * jamb) + arc.get_length());
         }
-        outline_length = fine_along.back();
         outer  = half + wall;
         height = tunnel_floor + bore + wall;
     }
@@ -856,7 +834,6 @@ public:
     float                  height{0.0f}; // of the block
     std::vector<glm::vec2> outline;
     std::vector<float>     outline_along;  // of each outline point from the right foot
-    float                  outline_length{0.0f};
 };
 
 void generate_tunnel(const Kit_parameter_values& values, GEO::Mesh& mesh)
@@ -889,7 +866,7 @@ void generate_tunnel(const Kit_parameter_values& values, GEO::Mesh& mesh)
     triangles.push_back({6, 7, left - 1});
     triangles.push_back({7, left, left - 1});
 
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     std::vector<uint32_t> start; // at -X
     std::vector<uint32_t> end;
     for (const glm::vec2& point : points) {
@@ -915,13 +892,13 @@ void generate_tunnel(const Kit_parameter_values& values, GEO::Mesh& mesh)
         add_face(i, (i + 1) % 8);
     }
     builder.map_planar(builder.get_facet_count() - 8, Kit_texture_frame{});
-    // The bore: s around it from its left foot (T9: lengths of the curve, not of its segments), t along X from the start.
+    // The bore maps along X (L5): u along X from the start, v around the outline from its right foot, so courses stay level.
     const float length = 2.0f * form.half_l;
     for (uint32_t i = left; i > right; --i) {
         add_face(i, i - 1);
-        const float s_p = form.outline_length - form.outline_along[i - bore];
-        const float s_q = form.outline_length - form.outline_along[i - 1 - bore];
-        const std::array<glm::vec2, 4> params{{{s_q, 0.0f}, {s_p, 0.0f}, {s_p, length}, {s_q, length}}};
+        const float v_p = form.outline_along[i - bore];
+        const float v_q = form.outline_along[i - 1 - bore];
+        const std::array<glm::vec2, 4> params{{{0.0f, v_q}, {0.0f, v_p}, {length, v_p}, {length, v_q}}};
         builder.set_facet_params(params);
     }
     builder.set_slot(tunnel_floor_slot);

@@ -177,13 +177,19 @@ the ceiling at its range maxima.
   from its own side); polygon and paired ends, bands
   whose two rings lie in one plane and fans whose point lies in their
   ring's plane map by T4 from its `flat_frame`, other fans
-  continue the surface map to their point. `add_lathe()` makes the rings of
+  continue the surface map to their point. A ring around such a flat face
+  that would shade smooth into the band beside it (an edge within the
+  builder's crease angle, or any edge of a `smooth` loft) is a hard edge, as
+  are the rings in `hard_rings`. `add_lathe()` makes the rings of
   a profile around a frame's y (a circle of a phase, or a plan outline,
   scaled per point) and lofts them with the length around from its widest
   ring and t from the profile (or `ring_t`, metres per ring, where the
   rings follow `detail`), so tile counts do not change with
   `segments`; its seam is the ring point nearest the piece's back (-Z), or
-  nearest down on a lathe that lies. `add_prism()` is a lathe of two rings,
+  nearest down on a lathe that lies, and the flat faces of a lathe whose
+  axis lies more than 45 degrees from up take world up as their frame's up
+  axis (x along up crossed with the axis), so a lying barrel's, tank's,
+  wheel's or flange's caps show the image upright. `add_prism()` is a lathe of two rings,
   `make_kit_ring_profile()` the profile of a ring of rectangular section
   for a loop. `add_extrusion()` lofts an outline (counter-clockwise seen
   from its front) to its back, the outline moved by a depth or a list of
@@ -196,12 +202,16 @@ the ceiling at its range maxima.
   open between two polygon ends or closed; it maps along (s the arc length
   through the centres, or `station_s`, metres per station, where the
   stations follow `detail`; t around the first station's section), takes its
-  seam point by the lathe's rule from the first station's frame, and makes
-  the end rings hard edges when it shades smooth. `add_kit_wire()` is a
+  seam point by the lathe's rule from the first station's frame; its end
+  rings are hard edges by the loft's rule. `add_kit_wire()` is a
   sweep of a four-corner section along `Kit_wire_point`s;
   `add_kit_flat_prism()` an extrusion of a level outline down by a depth,
   either way around; `add_kit_outline_prism()` an extrusion of an (x, y)
-  outline from one z to another (a dentil, a railing member).
+  outline from one z to another (a dentil, a railing member);
+  `add_kit_bored_plate()` a plate with a bore (the cam, a camshaft's lobe):
+  the rim wall and the bore wall two lofts mapped around, each from its own
+  ring's length, and the two faces between them flat strips mapped by
+  `map_planar()`.
   `Kit_mesh_builder::add_strip()` joins two rows of added vertices of equal
   count with quads, a triangle where a row repeats a vertex (a fan), open
   or closed; its facets take the parameters of their vertices, or `ruled`
@@ -268,30 +278,31 @@ the ceiling at its range maxima.
     tapers, U8); t across the face from the stones' envelope, so a stone
     recessed or cut back at a joint keeps its place across. The strips of
     one face continue each other across stones and grooves.
-  - A flat end of a lathe or loft (a polygon, a flat fan; T4) that meets
-    its band within the crease angle names that ring in `hard_rings` (the
-    column's round lathes): the two maps do not continue each other, so
-    the join is a designed hard edge. A hard edge's vertices are shaded by
-    the builder, which averages their facets whatever the angle (Q9), so a
-    `by_angle` loft also names the edges sharper than its `crease_degrees`
-    that reach a hard ring through such edges
+  - A flat face of a loft (a polygon or paired end, a flat fan, a flat
+    band; T4) does not continue the map of the band it meets, so `add_loft()`
+    names its ring a hard edge where the two would shade smooth; the caller
+    names no such ring. A hard edge's vertices are shaded by the builder,
+    which averages their facets whatever the angle (Q9), so a `by_angle`
+    loft with a hard ring also names the edges sharper than the crease
+    angle that reach it through such edges
     (`Kit_mesh_builder::add_hard_edges_by_angle()`): a hex prism or a rock
-    keeps its arrises sharp at the named end. The generator passes the
-    shape's crease angle (`get_kit_crease_degrees()`).
+    keeps its arrises sharp at the named end. The crease angle is the
+    builder's: a generator makes its builder with the shape's
+    (`Kit_mesh_builder builder{get_kit_crease_degrees(values)}`).
   - A bolt's helical shank maps u around the axis from the back and v by
     the profile's arc length from the top, taken along the thread's rise, so
-    the map continues across the turns; its tip cap and start and end faces
+    the map continues across the turns, its length around by
+    `get_kit_around_length()`; its tip cap and start and end faces
     are planar, its tip ring, roots and crests hard. A band whose cells differ
     in length along takes its longest cell at the tile and the others denser
     (`get_kit_longest_cell_t()` over a loft's rings; `get_kit_wire_station_s()`
-    over a wire's four corners: worm, spring, lock washer); a cam or lobe plate takes
-    its shares 0.6 of the rim's arc length, 0.4 even (`get_kit_rim_point_s()`).
+    over a wire's four corners: worm, spring, lock washer).
   - A flat face group (the window wall's wall faces, the pediment's body, the
     stairs' flight body) maps by `map_planar()` from the piece's frame. A
     window surround's `ring_t` comes from its rings' offsets, a band as long
     as a square corner's cell, so the segment count does not move it; the
-    rings the flat wall and the flat band meet are hard rings, a pediment's
-    rake ridges hard edges.
+    rings the flat wall meets are hard rings (the flat band's are the
+    loft's own), a pediment's rake ridges hard edges.
   - A seam of a fraction of a tile belongs to a ring shorter than two
     tiles around (Q2): the column's lathes and the torii's posts and
     sleeves.
@@ -1408,8 +1419,8 @@ lantern independently.
 - Mesh: 27 closed parts under a hexagonal cap (1864 triangles), 21 under a
   square one (1296); the topology follows from `cap` alone.
 - Texture coordinates: the flat fans of the pedestal, the platform, the flame,
-  the collar and the cap's underside and top meet their bands at hard rings; the
-  cap's hips (its corners' edges) are hard. The cap maps around at its widest
+  the collar and the cap's underside are flat faces (T4); the cap's top ring,
+  under its low top fan, and its hips (its corners' edges) are hard. The cap maps around at its widest
   ring's length and along by its longest cells. A window panel is
   two lofts, the opening's wall and the outer edge, each with its own length
   around from the geometric mean of the outline's and the opening's shares,
@@ -1440,9 +1451,11 @@ and base; a triangle mesh body; mirror plane x; tags `walkable`, `opening`,
   (`check_kit_opening()`).
 - 4 * (head points + 2) + 32 triangles.
 - Texture coordinates: the two ends and the block's outer faces map planar from
-  the piece's frame; the bore maps s along its outline from the left foot and
-  t along X, s measured on a fine outline of the same curve so the tile counts
-  do not follow `segments`; the floor maps planar.
+  the piece's frame; the bore maps along X (L5): u along X from the start, v
+  along its outline from the right foot, the head's length measured on its
+  curve (`get_kit_arch_head_point()`, `Kit_arc_length`) so the tile counts do
+  not follow `segments`; courses run level along the jambs and the vault. The
+  floor maps planar.
 
 Derive ranges: `length` 2 - 6 modules (step 1), `wall` 0.2 - 0.5 m (0.05),
 `profile` all values. No parameter is in the default mask.
@@ -2221,13 +2234,12 @@ Texture coordinates:
 - `conch`: a loft (T6) around the axis, u from the back at the widest ring's
   length, each point's share the sum of its runs over the rings, v along from
   the canal's end by its longest cells (`get_kit_longest_cell_t()`).
-- `scallop`: the valve maps fitted (T8, one image): u 0 to 1 from the angle of
-  a ray about the umbo, v 0 at the rim to 1 at the umbo, the underside's u
-  reversed so it reads unmirrored from below, the umbo of each fan taking the
-  middle u of its base (T7), the rim wall continuing the map down from the rim.
-  The ears and the notches are rays a quarter to a half of their neighbours'
-  length, so no tiled map keeps the density within K4. The rim, and each
-  notch's ray, are hard edges.
+- `scallop`: the valve maps metric. Its upper side is one patch projected
+  from above and its underside one projected from below (T11), so a slope
+  stretches the map: the ribs' flanks, the band at the rim and the facets
+  beside the notches (up to about 13 metres per tile on the steepest). The
+  rim wall maps u along the rim from the first ear and v down from the rim's
+  upper edge. The rim, and each notch's ray, are hard edges.
 - `starfish`: the arms' flanks are a loft (T6) around the outline, u by the
   widest ring's shares, v by the longest cells; the
   underside is flat (T4) and the upper side one patch seen from above (T11).
@@ -2589,8 +2601,7 @@ arch's, at the feet) and base; a triangle mesh body; tags `arch` and `ruin`.
 - Replace carries the arch's values.
 - Texture coordinates: each arm's sweep takes s as the length of the ring's
   outer edge, its longest cells' path, from the arm's first station (the
-  arch's angles, not its segments), and its two end rings are hard edges: the
-  cut across the ring is square to its walls only on a circle.
+  arch's angles, not its segments); its two end faces are flat (T4).
 
 Derive ranges: `span`, `rise`, `depth` and `thickness` as the arch's, `gap`
 0.15 - 0.5 (step 0.05), `gap_center` 0.25 - 0.75 (0.05). `gap` and `gap_center`
@@ -2619,15 +2630,17 @@ a triangle mesh body otherwise; seeded; tags `walkable`, `floor`, `ruin` and
   seeded heading by a seeded share of `tilt` (a corner rises at most 0.1 m
   over the fragment's middle) and sinks by up to 2 cm besides, so its highest
   corner is at most the slab's top; on a thin slab it sinks and tilts less
-  (at most 0.7 of the thickness in all, and a corner rises at most a third of
-  the thickness less the sink: the walls stay within half their mean height,
-  K4).
+  (at most 0.7 of the thickness in all).
 - A missing fragment (each with the chance `missing`) lies level and deep:
   0.85 of the thickness under the slab's top, at most 0.3 m.
 - Walkability (R2.10): the check refuses a floor whose greatest step between
   two fragments (a sunk and tilted one, or a missing one) is over the agent's
   climb.
 - The parts are the fragments: 12 triangles each.
+- Texture coordinates: a fragment's top, base and four walls map planar from
+  the piece's frame (T4), so the walls of neighbouring fragments and the tops
+  continue each other; a fragment's corners are hard edges, and so are its
+  top's and base's outlines where they would shade smooth.
 - Replace carries the slab's values.
 
 Derive ranges: `width`, `depth` and `thickness` as the slab's, `fragments`
@@ -3806,6 +3819,9 @@ triangle mesh body; origin rule `base_contains_origin`; tags `decoration`,
   reach falls evenly around the turn and steps back up before +X.
 - The collar is a sleeve of 16 points in the bore, 1.7 times the bore across, standing
   0.6 thicknesses over the plate.
+- Texture coordinates: the plate is `add_kit_bored_plate()`: the rim wall
+  maps around by the profile's own arc length, the bore wall by its circle,
+  and the plate's top and underside planar.
 
 Budget 400 triangles.
 
@@ -3849,6 +3865,8 @@ tags `decoration`, `machine`, `cam` and `camshaft`.
   ground. The lobes are pear cams of 16 points, each 0.4 of its share of the
   length wide, evenly along the shaft and each turned by the step from the
   one before; the first lobe's nose stands up.
+- Texture coordinates: a lobe is `add_kit_bored_plate()` (as the cam's
+  plate); its two faces take world up, so their image stands upright.
 
 Budget 620 triangles.
 

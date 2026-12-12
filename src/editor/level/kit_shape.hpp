@@ -1,5 +1,6 @@
 #pragma once
 
+#include "level/kit_mesh_builder.hpp"
 #include "level/kit_standard_property.hpp"
 
 #include "erhe_scene/wind_response.hpp"
@@ -56,8 +57,6 @@ enum class Kit_shading : unsigned int {
 };
 
 constexpr const char* c_kit_shading_parameter = "shading";
-// A shape's hard edge angle unless it sets its own: an octagon's turns shade round, a box's corners and a cap's rim stay sharp.
-constexpr float c_kit_default_hard_edge_degrees = 50.0f;
 
 // The collision shape of a shape's pieces (R2.11, D2.3); none: no physics body and no navigation input (P5); box: the
 // mesh bounds (U54).

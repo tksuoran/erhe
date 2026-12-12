@@ -1,5 +1,6 @@
 #include "level/kit_shapes.hpp"
 #include "level/kit_blocks.hpp"
+#include "level/kit_geometry.hpp"
 #include "level/kit_mesh_builder.hpp"
 
 #include <fmt/format.h>
@@ -161,7 +162,7 @@ void generate_timber_bay(const Kit_parameter_values& values, GEO::Mesh& mesh)
 {
     const Timber_form form{values};
     const float depth = form.post;
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     builder.set_slot(timber_wood_slot);
     const float post_top = form.height - (0.5f * form.beam);
     const float tie_y    = form.lintel_y + (0.35f * form.lintel);
@@ -315,7 +316,7 @@ constexpr std::array<glm::vec2, 4> baluster_profile_coarse{{
 void generate_railing(const Kit_parameter_values& values, GEO::Mesh& mesh)
 {
     const Railing_form form{values};
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     const float half_z    = 0.5f * form.post;
     const float shaft_top = form.height - form.point;
     for (int i = 0; i <= form.bays; ++i) {
@@ -592,7 +593,7 @@ void generate_bamboo(const Kit_parameter_values& values, GEO::Mesh& mesh)
     detail.sides = kit_detail_count(values, detail.sides, 3, 2 * detail.sides);
     Kit_random random{values.get_seed(), "bamboo"};
     Kit_random wind_random{values.get_seed(), "wind"};
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     const float first_azimuth = random.next_range(0.0f, kit_two_pi);
     for (int c = 0; c < culms; ++c) {
         // The tallest cane stands at the origin, the others around it out to the radius.
@@ -909,7 +910,7 @@ void generate_stairs(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const float        half  = 0.5f * plan.width;
     const float        side  = half + (0.5f * plan.wall);         // a wall's center line
     const float        foot  = plan.step_rise + plan.wall_height; // a wall's top over the first riser
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
 
     if (plan.form == Stairs_form::walled) {
         add_flight(builder, world, plan, plan.steps, 0.0f, Stairs_top_tread::slab);
@@ -1078,7 +1079,7 @@ public:
 void generate_spiral_stairs(const Kit_parameter_values& values, GEO::Mesh& mesh)
 {
     const Spiral_plan plan{values};
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     for (int i = 0; i < plan.steps; ++i) {
         const float front  = (static_cast<float>(i) - 0.12f) * plan.angle;
         const float back   = (static_cast<float>(i) + 1.10f) * plan.angle;
@@ -1246,7 +1247,7 @@ void generate_rock_arch(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const float roughness = values.get_float("roughness");
     const int   segments  = std::max(values.get_int("segments"), 4);
     Kit_random random{values.get_seed(), "rock arch"};
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
 
     const float scale = get_rock_arch_scale(get_rock_arch_jitter(values), segments);
     const Rock_arch_frame                frame = make_rock_arch_frame(values, random);

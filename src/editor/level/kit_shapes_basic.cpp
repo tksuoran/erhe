@@ -1,4 +1,5 @@
 #include "level/kit_blocks.hpp"
+#include "level/kit_geometry.hpp"
 #include "level/kit_shapes.hpp"
 #include "level/kit_mesh_builder.hpp"
 
@@ -43,14 +44,14 @@ void add_base_box(Kit_mesh_builder& builder, const float half_x, const float hei
 
 void generate_block(const Kit_parameter_values& values, GEO::Mesh& mesh)
 {
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     add_base_box(builder, 0.5f * values.get_float("width"), values.get_float("height"), 0.5f * values.get_float("depth"));
     builder.write(mesh);
 }
 
 void generate_floor_slab(const Kit_parameter_values& values, GEO::Mesh& mesh)
 {
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     add_base_box(builder, 0.5f * values.get_float("width"), values.get_float("thickness"), 0.5f * values.get_float("depth"));
     builder.write(mesh);
 }
@@ -60,7 +61,7 @@ void generate_wedge(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const float half_run = 0.5f * values.get_float("run");
     const float rise     = values.get_float("rise");
     const float half_x   = 0.5f * values.get_float("width");
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     const uint32_t foot_left  = builder.add_vertex(glm::vec3{-half_x, 0.0f,  half_run});
     const uint32_t foot_right = builder.add_vertex(glm::vec3{ half_x, 0.0f,  half_run});
     const uint32_t back_left  = builder.add_vertex(glm::vec3{-half_x, 0.0f, -half_run});
@@ -81,7 +82,7 @@ void generate_cylinder(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const int   segments = values.get_int("segments");
     const float radius   = values.get_float("radius");
     const float height   = values.get_float("height");
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     // Each side edge is one (x, z) used at both ends, so the sides are exactly vertical.
     add_prism(builder, Kit_frame{}, segments, radius, 0.0f, height);
     builder.write(mesh);
@@ -130,7 +131,7 @@ void generate_stairs(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const float half_x   = 0.5f * values.get_float("width");
     const float half_run = 0.5f * layout.run;
 
-    Kit_mesh_builder builder;
+    Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     std::array<Stairs_side, 2> sides; // -x, +x
     for (std::size_t s = 0; s < 2; ++s) {
         const float     x    = (s == 0) ? -half_x : half_x;
