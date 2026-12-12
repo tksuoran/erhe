@@ -1016,7 +1016,6 @@ auto Imgui_renderer::image(Draw_texture_parameters&& parameters) -> bool
                 .lod               = parameters.lod,
                 .texel_transfer    = static_cast<unsigned int>(parameters.texel_transfer),
                 .texel_channels    = static_cast<unsigned int>(parameters.texel_channels),
-            .texel_channels    = static_cast<unsigned int>(parameters.texel_channels),
                 .debug_label       = parameters.debug_label.string_view()
             },
             ImVec2{static_cast<float>(parameters.width), static_cast<float>(parameters.height)},
