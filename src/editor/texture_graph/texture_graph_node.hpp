@@ -99,7 +99,7 @@ public:
     // Preview / sink rendering (Phase 3 Step 3). The window drives a per-frame
     // refresh: a node whose composition changed (mark_dirty() set the flag)
     // recomposes and re-renders its preview / bakes its output once, then the
-    // result is cached. See Texture_graph_window::update().
+    // result is cached. See Texture_graph_baker::update().
     [[nodiscard]] auto preview_needs_render() const -> bool;
     void clear_preview_needs_render();
     // Re-renders the products once without re-evaluating (a sampled texture changed, the composition did not).
@@ -150,7 +150,7 @@ public:
     // Recomposes this node's subtree and (re)renders its products: the base
     // renders the primary output into the preview thumbnail; sink nodes (the
     // output node) override this to bake and assign a Content_library texture.
-    // Called by Texture_graph_window::update() for nodes whose composition
+    // Called by Texture_graph_baker::update() for nodes whose composition
     // changed. Uses context.current_command_buffer; a no-op when it is null or
     // not recording, when the node has no descriptor, or when the composition
     // contains an error marker (the previous good texture is kept).

@@ -1397,7 +1397,7 @@ not started. `take_finished_programs()` spawns a deferred job when its
 requester's job finishes.
 
 The render returns false while the program is pending, and the target keeps
-the previous image. `Texture_graph_window::update()` takes the finished
+the previous image. `Texture_graph_baker::update()` takes the finished
 jobs once per frame (`take_finished_programs()`, the hand-off; a check of an
 empty list when none runs); when a program arrived, every node of the walked
 graphs that waits for one is asked to render again, before that frame's

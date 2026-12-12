@@ -1,7 +1,6 @@
 #pragma once
 
 #include "texture_graph/texture_graph.hpp"
-#include "texture_graph/texture_renderer.hpp"
 #include "texture_graph/texture_group_document.hpp"
 #include "app_message.hpp"
 #include "graph_editor/graph_editor_window_base.hpp"
@@ -29,9 +28,6 @@ namespace erhe::graph {
     class Graph;
     class Pin;
 }
-namespace erhe::graphics {
-    class Block_compressor;
-}
 namespace erhe::imgui {
     class Imgui_renderer;
     class Imgui_windows;
@@ -43,16 +39,9 @@ namespace ax::NodeEditor {
 namespace editor {
 
 class App_context;
-class Bake_compression_report;
 class Embedded_group;
 class Graph_texture;
 class Texture_graph_node;
-
-enum class Texture_program_wake : unsigned int
-{
-    none          = 0,
-    waiting_nodes = 1 // a program arrived: the nodes waiting for one render again
-};
 
 // What a save did to one group node that uses the saved asset.
 class Texture_group_reload_result
@@ -66,11 +55,8 @@ public:
 // ImGui window hosting the texture node graph editor.
 //
 // Mirrors Geometry_graph_window's structure - toolbar, ax::NodeEditor canvas,
-// link creation and node / link deletion, selection integration - but with the
-// cheap synchronous evaluation of Texture_graph (no background shadow-clone
-// engine): update() runs the dirty-flag evaluation once per frame from the
-// editor main loop, window visible or not, so composition stays current even
-// when the window is hidden.
+// link creation and node / link deletion, selection integration. The graphs
+// are evaluated and baked by Texture_graph_baker, window visible or not.
 //
 // This is the Phase 3 Step 1 foundation: the canvas, add-node / connect /
 // disconnect primitives, and synchronous evaluation. The concrete node set,
@@ -105,11 +91,6 @@ public:
     // ax::NodeEditor canvas Begin/End.
     void controls_imgui() override;
 
-    // Runs the synchronous dirty-flag evaluation. Called once per frame from
-    // the editor main loop (see editor.cpp) so the graph stays evaluated even
-    // when the window is not visible.
-    void update();
-
     // Undoable edits: each creates an Operation and executes it through the
     // operation stack. Used by the toolbar / canvas gestures (and, from Step 5,
     // the in-editor MCP server). position is the canvas-space position for the
@@ -138,31 +119,12 @@ public:
     // The graph currently being edited: the resolved target Graph_texture
     // asset, or null when the target is unset / expired - the window then
     // shows an empty state and edits refuse. Resolved from the weak_ptr
-    // target on every access (update() / imgui() / MCP). MCP and the canvas
+    // target on every access (imgui() / MCP). MCP and the canvas
     // gestures operate on this one.
     [[nodiscard]] auto get_current_graph_texture() -> const std::shared_ptr<Graph_texture>&;
 
     // Empty when the target is unset / expired.
     [[nodiscard]] auto get_nodes() const -> const std::vector<std::shared_ptr<Texture_graph_node>>&;
-
-    // The shared render-to-texture helper. Created lazily on first use (the part
-    // ctor must not touch App_context, so the graphics device is not available
-    // during construction). Returns nullptr only when no graphics device exists.
-    // Used by the in-editor MCP server's texture_graph_export_png tool.
-    [[nodiscard]] auto get_renderer() -> Texture_renderer*;
-
-    // Main thread, after the bakes were submitted (doc/editor/graph_texture.md "Compressed bakes"); sets report.error on failure.
-    void compress_graph_texture(Graph_texture& graph_texture, Bake_compression_report& report);
-
-    // Whether a Graph_texture of an open scene has a bake pending (Graph_texture::has_pending_bake()).
-    [[nodiscard]] auto has_pending_bakes() const -> bool;
-
-    // The editor's compressor (App_context::block_compressor); null without a graphics device.
-    [[nodiscard]] auto get_block_compressor() -> erhe::graphics::Block_compressor*;
-    // The renderer's compile tasks whose programs are not installed yet; a term of get_async_status.
-    [[nodiscard]] auto get_pending_program_count() const -> std::size_t;
-    // Iteration zones whose run continued in the last rendered frame; a term of get_async_status.
-    [[nodiscard]] auto get_iteration_run_count() const -> std::size_t;
 
     // Shows the window, brings it to the front of its dock tab and sets the
     // node-editor zoom immediately (no animation). Drives the
@@ -290,14 +252,6 @@ private:
     // with every add_node_of_type(), so new nodes do not all stack at (0, 0).
     auto next_node_spawn_position() -> ImVec2;
 
-    // Evaluates a graph texture's dirty subtrees and renders the products
-    // (preview thumbnails, output bakes) of nodes whose composition changed this
-    // frame. Main thread, records into the frame command buffer. Cheap in steady
-    // state (no dirty nodes -> no work). update() runs this for the current graph
-    // and every Graph_texture in every scene's content library, so a graph a
-    // material samples stays baked even when it is not the selected one.
-    void evaluate_and_render(Graph_texture& graph_texture, Texture_program_wake wake);
-
     // Resolves the weak_ptr target into m_graph_texture (locks it, or null
     // when unset / expired). Resets the spawn grid when the resolved target
     // changes. Replaces the old selection-scanning refresh.
@@ -316,9 +270,6 @@ private:
     // The resolved target: m_target.lock(), refreshed by resolve_target()
     // on every access. Null when the target is unset / expired (empty state).
     std::shared_ptr<Graph_texture>                   m_graph_texture;
-    std::unique_ptr<Texture_renderer>                m_renderer;
-    std::uint64_t                                    m_woken_program_generation{0};
-    std::size_t                                      m_iteration_run_count{0};
     std::optional<float>                             m_time_edit_before; // the time when the row's edit began
     std::unique_ptr<ax::NodeEditor::EditorContext>   m_node_editor;
     // One-shot "bring this window to the front of its dock tab" request, set by

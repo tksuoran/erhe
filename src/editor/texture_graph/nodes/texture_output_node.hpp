@@ -26,7 +26,7 @@ class Scene_root;
 // single-type input would reject the others); the highest-channel connected
 // input wins and is wrapped to vec4 by the composer at bake time.
 //
-// Baking runs on the main thread from Texture_graph_window::update() via the
+// Baking runs on the main thread from Texture_graph_baker::update() via the
 // overridden render_products(): assemble + compile + render into a persistent
 // Texture, attach it under the owning Graph Texture (a hidden item of its
 // content library) with the editable name, and - when "Assign to material base color" is on and a

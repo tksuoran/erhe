@@ -39,6 +39,7 @@
 #include "scene/viewport_scene_views.hpp"
 #include "texture_graph/bake_compression.hpp"
 #include "texture_graph/graph_texture.hpp"
+#include "texture_graph/texture_graph_baker.hpp"
 #include "texture_graph/texture_graph_window.hpp"
 #include "tools/selection_tool.hpp"
 #include "windows/viewport_window.hpp"
@@ -366,7 +367,7 @@ Compress_graph_texture_command::Compress_graph_texture_command(erhe::commands::C
 auto Compress_graph_texture_command::try_call() -> bool
 {
     const std::shared_ptr<Graph_texture> graph_texture = m_context.selection->get_last_selected<Graph_texture>();
-    if (!graph_texture || (m_context.texture_graph_window == nullptr) || (m_context.imgui_windows == nullptr)) {
+    if (!graph_texture || (m_context.texture_graph_baker == nullptr) || (m_context.imgui_windows == nullptr)) {
         log_textures->warn("Compress Graph Texture: select a Graph Texture first");
         return false;
     }
@@ -379,7 +380,7 @@ auto Compress_graph_texture_command::try_call() -> bool
                 return;
             }
             Bake_compression_report report{};
-            m_context.texture_graph_window->compress_graph_texture(*target, report);
+            m_context.texture_graph_baker->compress_graph_texture(*target, report);
             if (!report.error.empty()) {
                 log_textures->warn("Compress Graph Texture '{}': {}", target->get_name(), report.error);
             }

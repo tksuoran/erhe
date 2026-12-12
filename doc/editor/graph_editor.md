@@ -437,7 +437,7 @@ while clean nodes keep their cached output payloads. The two editors differ in
   through `advance_evaluation()` until no run is in flight -
   eventual-consistency is the MCP contract.
 - **Texture graph - synchronous.** Composition is cheap (string GLSL assembly);
-  `Texture_graph_window::update()` evaluates dirty nodes and renders their
+  `Texture_graph_baker::update()` evaluates dirty nodes and renders their
   previews / bakes inline each frame via a `Texture_renderer`. No async barrier is
   needed.
 

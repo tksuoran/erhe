@@ -74,6 +74,7 @@
 #include "scene/viewport_scene_view.hpp"
 #include "scene/viewport_scene_views.hpp"
 #include "texture_graph/graph_texture.hpp"
+#include "texture_graph/texture_graph_baker.hpp"
 #include "texture_graph/texture_graph_window.hpp"
 #include "tools/bone_visualization.hpp"
 #include "tools/mesh_component_selection.hpp"
@@ -3625,8 +3626,8 @@ auto Mcp_server::query_async_status(const json& args) -> std::string
         {"pending_scene_commits", (m_context.scene_commit_queue != nullptr) ? m_context.scene_commit_queue->get_pending_count() : 0u},
         {"asset_loads",           (m_context.asset_manager      != nullptr) ? m_context.asset_manager->get_load_task_count()    : 0u},
         {"raymarch_variants",     (m_context.sdf_raymarch_renderer != nullptr) ? m_context.sdf_raymarch_renderer->get_pending_variant_count() : 0u},
-        {"texture_programs",      (m_context.texture_graph_window  != nullptr) ? m_context.texture_graph_window->get_pending_program_count()  : 0u},
-        {"texture_iteration_runs", (m_context.texture_graph_window != nullptr) ? m_context.texture_graph_window->get_iteration_run_count()    : 0u},
+        {"texture_programs",      (m_context.texture_graph_baker   != nullptr) ? m_context.texture_graph_baker->get_pending_program_count()  : 0u},
+        {"texture_iteration_runs", (m_context.texture_graph_baker  != nullptr) ? m_context.texture_graph_baker->get_iteration_run_count()    : 0u},
         {"idle",                  !m_context.is_scene_load_in_flight()}
     };
     // Background work is reported per owner and has a verdict of its own; it is not part of idle.

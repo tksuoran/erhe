@@ -71,7 +71,7 @@ public:
     // The bound material slots changed: the Output nodes go back to their
     // uncompressed bakes and bake again for a new slot kind; main thread.
     void on_users_changed();
-    // An evaluation, an output node's bake or its program, or an iteration run waits for Texture_graph_window::update().
+    // An evaluation, an output node's bake or its program, or an iteration run waits for Texture_graph_baker::update().
     [[nodiscard]] auto has_pending_bake() const -> bool;
 
     // The output node calls this when the texture get_referenced_texture()

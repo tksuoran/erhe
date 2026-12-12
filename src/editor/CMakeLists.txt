@@ -925,6 +925,8 @@ erhe_target_sources_grouped(
     texture_graph/material_maker_type_map.hpp
     texture_graph/texture_graph.cpp
     texture_graph/texture_graph.hpp
+    texture_graph/texture_graph_baker.cpp
+    texture_graph/texture_graph_baker.hpp
     texture_graph/texture_graph_compose.cpp
     texture_graph/texture_graph_compose.hpp
     texture_graph/texture_graph_expressions.cpp

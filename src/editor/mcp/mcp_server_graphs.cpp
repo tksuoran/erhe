@@ -30,6 +30,7 @@
 #include "texture_graph/texture_graph_expressions.hpp"
 #include "texture_graph/texture_graph_node_factory.hpp"
 #include "texture_graph/texture_graph_node.hpp"
+#include "texture_graph/texture_graph_baker.hpp"
 #include "texture_graph/texture_graph_window.hpp"
 #include "texture_graph/texture_group_library.hpp"
 #include "texture_graph/nodes/texture_descriptor_node.hpp"
@@ -1766,7 +1767,7 @@ auto Mcp_server::query_texture_graph(const json& args) -> std::string
     result["graph_texture_name"] = current->get_name();
     result["graph_texture_id"]   = current->get_id();
     // Programs the renderer holds, built or failed: a uniform value edit adds none.
-    const Texture_renderer* renderer = window->get_renderer();
+    const Texture_renderer* renderer = m_context.texture_graph_baker->get_renderer();
     result["program_count"] = (renderer != nullptr) ? renderer->get_program_count() : std::size_t{0};
     result["nodes"] = nodes;
     result["links"] = links;
@@ -2444,13 +2445,13 @@ auto Mcp_server::action_texture_graph_export_png(const json& args) -> std::strin
         return make_error_content("Composition failed (cycle / depth / error marker)");
     }
 
-    Texture_renderer* renderer = window->get_renderer();
+    Texture_renderer* renderer = m_context.texture_graph_baker->get_renderer();
     if (renderer == nullptr) {
         return make_error_content("Texture renderer not available");
     }
     // A sampled texture that waits for a program or a render is a previous image: answer once it renders.
     if (texture_dag_samples_pending_texture(dag)) {
-        if ((renderer->get_pending_program_count() != 0) || (window->get_iteration_run_count() != 0)) {
+        if ((renderer->get_pending_program_count() != 0) || (m_context.texture_graph_baker->get_iteration_run_count() != 0)) {
             mark_current_request_progress(); // a compile running or an iteration run continuing is progress
         }
         m_defer_current_request = true;
@@ -2553,7 +2554,7 @@ auto Mcp_server::action_compress_graph_texture(const json& args) -> std::string
     }
     // The dispatch runs before this frame's bakes, so every bake it reads was submitted with an earlier frame.
     Bake_compression_report report{};
-    window->compress_graph_texture(*graph_texture, report);
+    m_context.texture_graph_baker->compress_graph_texture(*graph_texture, report);
     if (!report.error.empty()) {
         return make_error_content("compress_graph_texture: " + report.error);
     }
@@ -2605,7 +2606,7 @@ auto Mcp_server::action_texture_graph_export_material(const json& args) -> std::
         return make_error_content("Material Output node has no connected channels to export");
     }
 
-    Texture_renderer* renderer = window->get_renderer();
+    Texture_renderer* renderer = m_context.texture_graph_baker->get_renderer();
     if (renderer == nullptr) {
         return make_error_content("Texture renderer not available");
     }
@@ -2615,7 +2616,7 @@ auto Mcp_server::action_texture_graph_export_material(const json& args) -> std::
         [](const Material_channel_export& channel) -> bool { return channel.sampled_texture_pending; }
     );
     if (sampled_texture_pending) {
-        if ((renderer->get_pending_program_count() != 0) || (window->get_iteration_run_count() != 0)) {
+        if ((renderer->get_pending_program_count() != 0) || (m_context.texture_graph_baker->get_iteration_run_count() != 0)) {
             mark_current_request_progress(); // a compile running or an iteration run continuing is progress
         }
         m_defer_current_request = true;

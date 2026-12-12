@@ -81,7 +81,7 @@ slot, that is, white.
 - Its USD type token is the erhe class name, written as a custom `typeName`
   (`doc/erhe/usd_compatibility.md`): USD has no prim type for this kind.
 
-## Window edits the selected asset; every asset is baked
+## Window edits the selected asset
 
 `Texture_graph_window` resolves its target each frame from the selection and
 draws that asset's graph in the shared ax::NodeEditor canvas, loading the
@@ -92,17 +92,21 @@ the selected content-library asset always takes precedence and no material ever
 references the default, so dropping it would only add a null-graph guard to
 every window and MCP edit path.
 
-`Texture_graph_window::update()`, called once per frame, iterates **every**
-`Graph_texture` in every scene's content library and evaluates and bakes each
-one. Evaluation is cheap string composition and baking only happens for dirty
-graphs, so the idle cost is near zero - and a material sampling an unedited or
-non-selected graph still gets a baked texture, which matters right after a
-scene load. The shared `Texture_renderer` is window-owned and created lazily,
-because it needs `graphics_device`, which does not exist during part
-construction.
-
 The graph undo operations and the graph (de)serialization operate on a
 `Graph_texture`, with the window supplying only the canvas positions.
+
+## Baking
+
+`Texture_graph_baker` (`src/editor/texture_graph/texture_graph_baker.{hpp,cpp}`,
+`App_context::texture_graph_baker`) evaluates and bakes the graphs, whether or
+not a Texture Graph window is open. Its `update()`, called once per frame,
+iterates **every** `Graph_texture` in every scene's content library, and the
+group asset open in the window. Evaluation is cheap string composition and
+baking only happens for dirty graphs, so the idle cost is near zero - and a
+material sampling an unedited or non-selected graph still gets a baked
+texture, which matters right after a scene load. The baker owns the shared
+`Texture_renderer` and creates it on first use, because it needs
+`graphics_device`, which does not exist during part construction.
 
 ## Compressed bakes
 
@@ -110,7 +114,7 @@ A bake is block-compressed on two events, and on no other:
 
 - the bake a scene load triggers: the glTF and USD loaders call
   `Graph_texture::request_compression_after_next_bake()` on every loaded
-  asset; after each bake of that graph `Texture_graph_window::evaluate_and_render()`
+  asset; after each bake of that graph `Texture_graph_baker::evaluate_and_render()`
   queues a compression while the request stands. The request ends when a
   compression ran or could not run, or when a user edit of the graph (a
   parameter, node or link operation, its undo and redo) cancels it; a
@@ -131,7 +135,7 @@ the holders it was made for). `add_user()` / `remove_user()` run from
 under a mutex; `evaluate_and_render()` drops the compression on the main
 thread, after the graph's bakes.
 
-`Texture_graph_window::compress_graph_texture()` runs the compression. It
+`Texture_graph_baker::compress_graph_texture()` runs the compression. It
 reads each bake back to host pixels (`Texture_renderer::read_level_0()`, a
 self-contained submit and wait), so it runs where the frames that recorded
 the bakes were submitted: the MCP dispatch, which precedes the frame's bakes,
@@ -258,9 +262,7 @@ which a load reads as a choice of that scene when one of that name is open.
 
 ## Future work
 
-- A home for the bake driver. `Texture_graph_window::update()` evaluates
-  and bakes every `Graph_texture` of every scene and the window owns the
-  shared `Texture_renderer`; both run whether or not the window is open and
-  belong in a dedicated non-window part.
+- [plans/texture_graph_memory.md](../plans/texture_graph_memory.md) - the GPU
+  memory a graph holds while no window shows it.
 - [plans/mango_texture_compression.md](../plans/mango_texture_compression.md) -
   the remaining steps of block-compressed bakes.

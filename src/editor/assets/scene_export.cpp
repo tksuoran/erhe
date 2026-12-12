@@ -26,7 +26,7 @@
 #include "texture_graph/bake_compression.hpp"
 #include "texture_graph/graph_bake_export.hpp"
 #include "texture_graph/graph_texture.hpp"
-#include "texture_graph/texture_graph_window.hpp"
+#include "texture_graph/texture_graph_baker.hpp"
 #include "texture_graph/texture_renderer.hpp"
 #include "config/generated/graph_texture_export.hpp"
 
@@ -1447,7 +1447,7 @@ void Scene_export::Impl::collect_graph_bakes(
     const char* const verb = get_scene_export_verb(mode);
     graph_texture_export = settings.graph_textures;
     const bool prepare = (graph_texture_export == Graph_texture_export::prepare);
-    Texture_renderer* const renderer = (prepare && (context.texture_graph_window != nullptr)) ? context.texture_graph_window->get_renderer() : nullptr;
+    Texture_renderer* const renderer = (prepare && (context.texture_graph_baker != nullptr)) ? context.texture_graph_baker->get_renderer() : nullptr;
     block_compressor = context.block_compressor;
     const bool                 export_items = (mode == Scene_export_mode::export_items);
     const Block_family         family       = (block_target == erhe::graphics::Ktx2_block_target::astc_4x4) ? Block_family::astc_4x4 : Block_family::bc;
