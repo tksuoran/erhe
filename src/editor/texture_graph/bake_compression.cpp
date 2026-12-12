@@ -360,7 +360,7 @@ auto get_bake_mip_filtering(const Bake_slot slot) -> erhe::graphics::Mip_filteri
 {
     const bool data = (slot == Bake_slot::metallic_roughness) || (slot == Bake_slot::occlusion);
     return erhe::graphics::Mip_filtering{
-        .filter = data ? erhe::graphics::Mip_filter::box : erhe::graphics::Mip_filter::kaiser,
+        .filter = data ? erhe::graphics::Mip_filter::box : erhe::graphics::Mip_filter::lanczos,
         .edge_u = erhe::graphics::Mip_edge::wrap,
         .edge_v = erhe::graphics::Mip_edge::wrap
     };

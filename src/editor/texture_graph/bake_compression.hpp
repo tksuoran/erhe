@@ -83,7 +83,7 @@ void apply_compressed_layout(erhe::primitive::Material_values& values, Bake_slot
 // The texture properties of a bake encoded in the policy of slot and family.
 [[nodiscard]] auto get_bake_texture_properties(Bake_slot slot, Block_family family) -> erhe::graphics::Texture_properties;
 
-// The level filtering of a slot's bake: kaiser for colors and normals, box for packed
+// The level filtering of a slot's bake: lanczos for colors and normals, box for packed
 // data (no ringing); wrap on both axes, since the bakes tile.
 [[nodiscard]] auto get_bake_mip_filtering(Bake_slot slot) -> erhe::graphics::Mip_filtering;
 
@@ -159,7 +159,7 @@ private:
 };
 
 // Bumped when encode_bake() writes other bytes for the same input (mip filter, encoder settings).
-inline constexpr std::uint32_t c_bake_encode_recipe_version = 2;
+inline constexpr std::uint32_t c_bake_encode_recipe_version = 3;
 
 // True where encode_bake() can encode format: BC needs the GPU block compressor, ASTC does not.
 [[nodiscard]] auto can_encode_bake(const erhe::graphics::Block_compressor* block_compressor, erhe::dataformat::Format format) -> bool;
