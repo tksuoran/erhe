@@ -129,7 +129,7 @@ TEST(Image_encoder, wrapped_levels_follow_a_shift_of_a_tiling_image)
     constexpr int height = 32;
     for (const Format format : {Format::format_8_vec4_unorm, Format::format_8_vec4_srgb}) {
         const bool srgb = (format == Format::format_8_vec4_srgb);
-        for (const Mip_filter filter : {Mip_filter::box, Mip_filter::kaiser, Mip_filter::lanczos}) {
+        for (const Mip_filter filter : {Mip_filter::box, Mip_filter::lanczos}) {
             std::vector<std::vector<std::uint8_t>> levels;
             std::vector<std::vector<std::uint8_t>> shifted_levels;
             const Mip_filtering wrap{.filter = filter, .edge_u = Mip_edge::wrap, .edge_v = Mip_edge::wrap};
@@ -158,7 +158,7 @@ TEST(Image_encoder, mip_chain_keeps_a_constant_image_and_halves_odd_sizes)
     for (int i = 0; i < width * height; ++i) {
         pixels.insert(pixels.end(), {200, 90, 17, 128});
     }
-    for (const Mip_filter filter : {Mip_filter::box, Mip_filter::kaiser, Mip_filter::lanczos}) {
+    for (const Mip_filter filter : {Mip_filter::box, Mip_filter::lanczos}) {
         for (const Mip_edge edge : {Mip_edge::clamp, Mip_edge::wrap, Mip_edge::mirror}) {
             std::vector<std::vector<std::uint8_t>> levels;
             erhe::graphics::make_rgba8_mip_chain(pixels, width, height, true, Mip_filtering{.filter = filter, .edge_u = edge, .edge_v = edge}, 0, levels);

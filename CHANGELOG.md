@@ -700,6 +700,7 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Removed
 
+- `erhe::graphics`: `Mip_filter::kaiser`; `Mip_filter::lanczos` replaces it for the levels of the texture graph bakes, the one caller it had (`doc/erhe/graphics.md` "Image reduction").
 - `erhe::scene_renderer`: `Color_environment`; `Draw_color_parameters::environment` and
   `Draw_list_scene::set_color_environment()` take `Color_pass_environment`.
 - `erhe::voxel`: `get_function_auto_box()`; the editor's `make_sdf_box_plan()` is the one auto box.

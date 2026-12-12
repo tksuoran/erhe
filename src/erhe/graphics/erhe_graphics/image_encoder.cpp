@@ -86,9 +86,9 @@ constexpr std::size_t linear_to_srgb_table_size = 4096;
     }
 }
 
-[[nodiscard]] auto get_resample_filter(const Mip_filter filter) -> const basisu::resample_filter&
+[[nodiscard]] auto get_box_resample_filter() -> const basisu::resample_filter&
 {
-    const int index = basisu::find_resample_filter((filter == Mip_filter::kaiser) ? "kaiser" : "box");
+    const int index = basisu::find_resample_filter("box");
     ERHE_VERIFY(index >= 0);
     return basisu::g_resample_filters[index];
 }
@@ -96,9 +96,9 @@ constexpr std::size_t linear_to_srgb_table_size = 4096;
 class Contributor_list
 {
 public:
-    Contributor_list(const int src_size, const int dst_size, const Mip_edge edge, const Mip_filter filter)
+    Contributor_list(const int src_size, const int dst_size, const Mip_edge edge)
     {
-        const basisu::resample_filter& resample_filter = get_resample_filter(filter);
+        const basisu::resample_filter& resample_filter = get_box_resample_filter();
         m_list = basisu::Resampler::make_clist(src_size, dst_size, to_boundary_op(edge), resample_filter.func, resample_filter.support, 1.0f, 0.0f);
         ERHE_VERIFY(m_list != nullptr);
     }
@@ -146,7 +146,7 @@ public:
         if (m_filtering.filter == Mip_filter::lanczos) {
             next_level_lanczos(dst_width, dst_height);
         } else {
-            next_level_contributors(dst_width, dst_height);
+            next_level_box(dst_width, dst_height);
         }
         m_width  = dst_width;
         m_height = dst_height;
@@ -168,10 +168,10 @@ public:
     }
 
 private:
-    void next_level_contributors(const int dst_width, const int dst_height)
+    void next_level_box(const int dst_width, const int dst_height)
     {
-        const Contributor_list columns{m_width,  dst_width,  m_filtering.edge_u, m_filtering.filter};
-        const Contributor_list rows   {m_height, dst_height, m_filtering.edge_v, m_filtering.filter};
+        const Contributor_list columns{m_width,  dst_width,  m_filtering.edge_u};
+        const Contributor_list rows   {m_height, dst_height, m_filtering.edge_v};
 
         // Horizontal pass: m_height rows of dst_width texels.
         m_scratch.assign(static_cast<std::size_t>(dst_width) * static_cast<std::size_t>(m_height) * 4, 0.0f);
