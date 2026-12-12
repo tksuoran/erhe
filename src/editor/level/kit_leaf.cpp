@@ -80,15 +80,16 @@ void get_first_station(const erhe::geometry::shapes::Sweep_parameters& parameter
     out_side    = glm::normalize(glm::cross(out_up, out_tangent));
 }
 
-// Wood by T6 in place of make_sweep()'s coordinates (doc/editor/level_kit_shapes.md "Shared construction").
-void write_sweep_wood_texcoords(const erhe::geometry::shapes::Sweep_parameters& parameters, GEO::Mesh& scratch, const float around_length, const float widest_scale)
+// Wood by T6 in place of make_sweep()'s coordinates (doc/editor/level_kit_shapes.md "Shared construction"); returns
+// the period around in metres.
+auto write_sweep_wood_texcoords(const erhe::geometry::shapes::Sweep_parameters& parameters, GEO::Mesh& scratch, const float around_length, const float widest_scale) -> float
 {
     const uint32_t profile_count = static_cast<uint32_t>(parameters.profile.size());
     const uint32_t steps         = static_cast<uint32_t>(std::max(1, parameters.spine_steps));
     const uint32_t ring_count    = get_sweep_ring_count(parameters, scratch);
     const bool     tip           = ((scratch.vertices.nb() % profile_count) == 1);
     if (scratch.facets.nb() == 0) {
-        return;
+        return 0.0f;
     }
     std::vector<glm::vec3> bezier_scratch;
     const Kit_arc_length arc    = make_spine_arc_length(parameters, bezier_scratch);
@@ -155,6 +156,7 @@ void write_sweep_wood_texcoords(const erhe::geometry::shapes::Sweep_parameters& 
             set(facet, 2, 0.5f * (u[0] + u[1]), 0.0f); // T7: the point takes the middle of its base edge
         }
     }
+    return stretch * total;
 }
 
 // With by_arc_length, each of the count vertices from first (the rings, then a collapsed tip) takes its station's arc
@@ -422,10 +424,13 @@ void add_kit_sweep(
     const bool     tip           = ((scratch.vertices.nb() % profile_count) == 1);
     const uint32_t cap_count     = (parameters.start_cap ? 1u : 0u) + ((parameters.end_cap && !tip) ? 1u : 0u);
     ERHE_VERIFY(scratch.facets.nb() == (((ring_count - 1) * profile_count) + (tip ? profile_count : 0u) + cap_count));
-    write_sweep_wood_texcoords(parameters, scratch, around_length, widest_scale);
+    const float    period      = write_sweep_wood_texcoords(parameters, scratch, around_length, widest_scale);
     const uint32_t first_facet = builder.get_facet_count();
     const uint32_t first       = static_cast<uint32_t>(builder.get_positions().size());
-    builder.add_mesh(scratch);
+    {
+        const Kit_texture_scope period_scope{builder, period, builder.get_texture_kind()};
+        builder.add_mesh(scratch);
+    }
     set_sweep_w1(builder, parameters, first, scratch.vertices.nb(), w1);
     // The caps map by T4, after the sides and the tip (add_mesh() makes two triangles a cell).
     const uint32_t cap_first = first_facet + (2 * (ring_count - 1) * profile_count) + (tip ? profile_count : 0);

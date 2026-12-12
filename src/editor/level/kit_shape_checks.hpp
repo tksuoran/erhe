@@ -51,6 +51,7 @@ constexpr float c_kit_texcoord_metric_factor   = 1.5f;    // K4: a metric facet 
 constexpr float c_kit_texcoord_taper_factor    = 1.5f;    // K4: a metric facet whose widest and narrowest differ beyond this is taper (U8)
 constexpr float c_kit_texcoord_extreme_factor  = 4.0f;    // K4: beyond this factor at the widest is extreme stretch
 constexpr float c_kit_texcoord_continuity      = 1.0e-4f; // K5: tiles, relative to max(1, |coordinate|)
+constexpr float c_kit_texcoord_seam_period     = 2.0f;    // K5: a seam by a stated period that is not whole tiles only below this (Q2)
 constexpr float c_kit_texcoord_bounds_share    = 0.02f;   // K7: a bound within this share of the slot's span along its axis
 constexpr float c_kit_texcoord_bounds_floor    = 1.0e-3f; // K7: and at least this many tiles
 constexpr float c_kit_texcoord_normal_agree    = 0.999f;  // K5: corner normals at a vertex whose dot is below this mark a hard edge
@@ -63,16 +64,17 @@ class Kit_texcoord_report
 {
 public:
     unsigned int             facet_count       {0};
+    unsigned int             setup             {0}; // checks that could not run: no generator, no part geometries, detail not settable
     unsigned int             missing           {0}; // K1 corners without a finite coordinate
     unsigned int             zero_area         {0}; // K2 facets
     unsigned int             mirrored          {0}; // K3 facets
     unsigned int             density           {0}; // K4 planar and metric facets outside their band (includes the extreme ones)
     unsigned int             extreme_stretch   {0}; // K4 metric and planar facets beyond c_kit_texcoord_extreme_factor
     unsigned int             taper             {0}; // K4 metric facets tapering beyond c_kit_texcoord_taper_factor (U8, not a failure; includes a ring narrower than the widest ring)
-    unsigned int             discontinuous     {0}; // K5 smooth edges whose coordinates neither agree nor differ by a u translation
-    unsigned int             pole              {0}; // K5 smooth edges ending at a fan apex (T7; not a failure)
-    unsigned int             whole_seams       {0}; // K5 smooth edges that are a u translation by whole tiles (not a failure)
-    unsigned int             fractional_seams  {0}; // K5 smooth edges that are a u translation by a fraction of a tile (Q2; judged by the reader)
+    unsigned int             discontinuous     {0}; // K5 edges whose coordinates neither agree nor differ by an accepted seam
+    unsigned int             pole              {0}; // K5 edges ending at a fan apex (T7; not a failure)
+    unsigned int             whole_seams       {0}; // K5 edges that are a translation by whole tiles (not a failure)
+    unsigned int             fractional_seams  {0}; // K5 edges that are a translation by the facets' stated period below 2 tiles (Q2; not a failure)
     unsigned int             tangents          {0}; // K6 corners of the processed geometry without a tangent from set 0, off square or mirrored
     unsigned int             detail_bounds     {0}; // K7 slots whose bounds differ between detail values
     std::vector<std::string> problems;              // the first few failures, as text
@@ -81,14 +83,9 @@ public:
     [[nodiscard]] auto is_valid() const -> bool;
 };
 
-// K1 - K5 of the mesh. K3 reads the sign of the facet's uv area against its winding: kit coordinates have v running
-// down the outward side (T4, map_fitted()), so an unmirrored facet, counter-clockwise outside, is clockwise in uv.
-// normal_style and crease_degrees say which edges shade smooth, as process_kit_geometry() decides: none for
-// Kit_normal_style::faceted, else the edges where the generator's corner normals agree at both ends
-// (Kit_mesh_builder::set_smooth_from()), and the edges whose facet normals are within the crease angle, except where
-// the generator gave different corner normals (Kit_mesh_builder::add_hard_edge()). Only edges between facets of one
-// slot count.
-[[nodiscard]] auto check_kit_texcoords(const GEO::Mesh& mesh, Kit_normal_style normal_style, float crease_degrees) -> Kit_texcoord_report;
+// K1 - K5 of the mesh (doc/plans/level_kit_texcoords.md "Checks"); K5 judges the edges between facets of one slot
+// that shade smooth by the generator's corner normals or lie within crease_degrees, whatever the shading.
+[[nodiscard]] auto check_kit_texcoords(const GEO::Mesh& mesh, float crease_degrees) -> Kit_texcoord_report;
 
 // K6 of a processed geometry (make_kit_geometry(), make_kit_part_geometries()): adds the corners whose tangent is
 // missing, not made from texture coordinate 0 (not along the facet's dP/du), off the right angle to the normal the piece

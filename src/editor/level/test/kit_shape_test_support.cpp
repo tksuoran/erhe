@@ -252,7 +252,6 @@ auto get_texcoord_enforced_shapes() -> const std::vector<std::string>&
         "nature.ground_patch",
         "nature.boulder_cluster",
         "nature.stepping_stone",
-        "nature.rock_arch",
         "architecture.stepped_platform",
         "architecture.timber_bay",
         "architecture.spiral_stairs",
@@ -270,8 +269,6 @@ auto get_texcoord_enforced_shapes() -> const std::vector<std::string>&
         "prop.market_stall",
         "prop.signpost",
         "ruin.broken_pillar",
-        "traversal.trestle",
-        "traversal.scaffold",
         "harbour.cargo",
         "harbour.crane",
         "industrial.truss",
@@ -285,7 +282,6 @@ auto get_texcoord_enforced_shapes() -> const std::vector<std::string>&
         "machine.crankshaft",
         "machine.cylinder",
         "basic.cylinder",
-        "nature.land_mass",
         "prop.barrel",
         "nature.palm_clump",
         "ruin.rubble",
@@ -301,9 +297,6 @@ auto get_texcoord_enforced_shapes() -> const std::vector<std::string>&
         "basic.stairs",
         "architecture.column",
         "architecture.entablature",
-        "architecture.roof",
-        "architecture.door_wall",
-        "architecture.battlement",
         "architecture.tower",
         "architecture.arch",
         "ruin.broken_wall",
@@ -334,15 +327,31 @@ auto get_texcoord_enforced_shapes() -> const std::vector<std::string>&
         "architecture.stairs",
         "nature.rock",
         "nature.hill",
-        "nature.bush",
         "nature.palm",
         "nature.leaf_plant",
-        "nature.palm_shrub",
         "nature.succulent",
         "nature.grass_tuft",
         "nature.bamboo",
     };
     return enforced;
+}
+
+auto get_texcoord_excluded_shapes() -> const std::vector<Texcoord_exclusion>&
+{
+    static const std::vector<Texcoord_exclusion> excluded{
+        {"nature.rock_spire",       "U17, U19: the grass shelf's bounds follow the column count (K7); R4F"},
+        {"nature.tree",             "U18, U19: a foliage clump's diagonal leaves a corner without a stable tangent (K6); R4F"},
+        {"nature.bush",             "R4F: the tree's foliage clumps, seeds 3 and 17 under smooth shading (K6)"},
+        {"nature.land_mass",        "U19: its walls map planar per facet, discontinuous across the edges within the crease angle (K5); R4F"},
+        {"architecture.door_wall",  "R4F: the door's metric faces meet planar faces 48 degrees apart, within the crease angle (K5)"},
+        {"architecture.battlement", "R4F: planar faces 45 degrees apart, each mapped in its own plane, within the crease angle (K5)"},
+        {"architecture.roof",       "R4F: the slab's along map has a period of 9.4 tiles, not whole, its seam on the flat underside (K5)"},
+        {"nature.rock_arch",        "R4F: its along map's period around is 8 - 13 tiles, not whole (K5)"},
+        {"nature.palm_shrub",       "R4F: the fan leaves' fitted rim walls and folds jump in u across smooth edges (K5)"},
+        {"traversal.trestle",       "R4F: a brace's sheared end face meets its long face 48 degrees apart, within the crease angle (K5)"},
+        {"traversal.scaffold",      "R4F: a brace's sheared end face meets its long face 44 degrees apart, within the crease angle (K5)"},
+    };
+    return excluded;
 }
 
 auto get_all_rows() -> const std::vector<Kit_shape_rows>&

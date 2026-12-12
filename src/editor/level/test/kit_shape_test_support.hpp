@@ -129,6 +129,17 @@ public:
 // each unit of doc/plans/level_kit_texcoords.md adds the shapes it finishes.
 [[nodiscard]] auto get_texcoord_enforced_shapes() -> const std::vector<std::string>&;
 
+// A shape left out of the enforcement, with the reason; its own Kit_texcoords.excluded_* test pins its failures.
+class Texcoord_exclusion
+{
+public:
+    std::string id;
+    std::string reason;
+};
+
+// With get_texcoord_enforced_shapes(), every shape of the library exactly once.
+[[nodiscard]] auto get_texcoord_excluded_shapes() -> const std::vector<Texcoord_exclusion>&;
+
 // The concatenation of one table over every batch.
 template <typename T>
 [[nodiscard]] auto get_union(std::vector<T> Kit_shape_rows::* const table) -> std::vector<T>

@@ -191,7 +191,11 @@ coordinates writes none, and the tests report it). A `Kit_texture_scope` made
 with an s period unwraps the s of each facet added while it lives against the
 facet's first corner (a difference above half the period moves by one
 period), so a ring closing with `(i + 1) % n` needs no seam vertex; the
-builder verifies that each such facet spans less than half the period.
+builder verifies that each such facet spans less than half the period. The
+scope's s and t periods are the facets' stated periods, written per facet in
+tiles to the facet attribute `c_kit_texture_period_attribute` (0 for none; t is
+not unwrapped): the checks accept a seam of a fraction of a tile only as a
+stated period below two tiles.
 `set_facet_params()` replaces the corners of the facet added last, for a
 vertex that takes two values (a hard edge, a cap).
 
@@ -222,9 +226,10 @@ vertex that takes two values (a hard edge, a cap).
   projection in the facet's own plane, without stretch) or `fitted` (a part
   spanning one image, a leaf), stored in the facet attribute
   `c_kit_texture_kind_attribute`, which the checks read and the brush's
-  geometry drops. `Kit_texture_scope` saves the period and the kind and
-  restores them when it ends, optionally setting both
-  (`Kit_texture_scope{builder, s_period, kind}`); scopes nest.
+  geometry drops. `Kit_texture_scope` saves the periods and the kind and
+  restores them when it ends, optionally setting them
+  (`Kit_texture_scope{builder, s_period, kind, t_period}`); scopes nest. The
+  `map_*()` calls and the box maps state no period for the facets they map.
 - `write()` writes corner texture coordinate 0 of every corner that has
   coordinates, a metric or planar one divided by `c_kit_metres_per_tile`, a
   fitted one as it is. `add_mesh()` takes a source mesh's corner texture
@@ -258,7 +263,8 @@ may be sheared and scaled) says where a part stands; the makers
   where `end_t` states the fan points' t (a hill's crest); the rings joined
   by bands that are no flat face are one surface, which takes its widest
   ring's share of the length around, so a bore keeps its own density apart
-  from its rim), `along` (s along the rings, t around at its true length) or
+  from its rim), `along` (s along the rings, t around at its true length,
+  stated as the t period) or
   `fitted` (the given shares, a cell whose shares fall going around read as
   1 - share, so the folded back of a blade is unmirrored from its own side).
   Polygon and paired ends, bands whose two rings lie in one plane and fans
@@ -310,7 +316,7 @@ may be sheared and scaled) says where a part stands; the makers
   back (`get_kit_texture_seam_point()` on the first station's frame) at the
   widest taper key's scale of the length around, or the caller's
   `widest_scale` where the keys follow the stations (a palm trunk's rings), a
-  whole number of tiles from two tiles up; the length around is
+  whole number of tiles from two tiles up and stated as the s period; the length around is
   `around_length`, the profile's length at scale 1 from the caller's
   dimensions (a polygon's own length follows its side count), or the measured
   profile at 0; v the spine's arc length from its end; a collapsed tip's

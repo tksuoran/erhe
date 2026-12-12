@@ -55,6 +55,10 @@ constexpr float c_kit_metres_per_tile = 1.0f;
 // The facet attribute of a generated mesh that holds each facet's Kit_texture_kind.
 constexpr const char* c_kit_texture_kind_attribute = "kit_texture_kind";
 
+// The facet attribute of a generated mesh that holds each facet's stated periods of s and t in tiles (its
+// Kit_texture_scope's), 0 for none.
+constexpr const char* c_kit_texture_period_attribute = "kit_texture_period";
+
 // What the parametric coordinates of a facet measure: metric ones are metres of surface distance, written as tiles of
 // c_kit_metres_per_tile; planar ones are metric and a projection in the facet's plane (no stretch, K4); fitted ones span
 // one image across a part (a leaf, a blade) and are written as they are.
@@ -138,14 +142,14 @@ enum class Kit_strip_map : unsigned int {
     none               // no coordinates: the caller maps the facets (a flat face on vertices of a surface, map_planar())
 };
 
-// Saves the builder's texture state (the s period and the texture kind) and restores it when it ends; scopes nest.
-// The s period is set only here: each facet's s is unwrapped against its first corner, so a ring closing with
-// (i + 1) % n needs no seam vertex; 0 for none.
+// Saves the builder's texture state (the periods and the texture kind) and restores it when it ends; scopes nest.
+// The periods are set only here and stated per facet (c_kit_texture_period_attribute); 0 for none. Each facet's s is
+// unwrapped against its first corner by the s period, so a ring closing with (i + 1) % n needs no seam vertex.
 class Kit_texture_scope
 {
 public:
     explicit Kit_texture_scope(Kit_mesh_builder& builder);
-    Kit_texture_scope(Kit_mesh_builder& builder, float s_period, Kit_texture_kind kind);
+    Kit_texture_scope(Kit_mesh_builder& builder, float s_period, Kit_texture_kind kind, float t_period = 0.0f);
     ~Kit_texture_scope() noexcept;
     Kit_texture_scope(const Kit_texture_scope&)            = delete;
     Kit_texture_scope& operator=(const Kit_texture_scope&) = delete;
@@ -153,6 +157,7 @@ public:
 private:
     Kit_mesh_builder& m_builder;
     float             m_s_period;
+    float             m_t_period;
     Kit_texture_kind  m_kind;
 };
 
@@ -263,6 +268,7 @@ public:
     void map_fitted         (uint32_t first_facet, const Kit_leaf_frame& frame, std::span<const uint32_t> wall_facets = {});
     // The kind of the facets added after this call; metric until set.
     void set_texture_kind   (Kit_texture_kind kind);
+    [[nodiscard]] auto get_texture_kind() const -> Kit_texture_kind;
     [[nodiscard]] auto get_facet_count() const -> uint32_t;
 
     auto add_vertex  (const glm::vec3& position) -> uint32_t;
@@ -302,7 +308,8 @@ public:
     // their corners normals as at a hard edge's vertex, split by the hard edges alone (a lumpy foliage clump).
     void set_smooth_from(uint32_t first);
 
-    // Writes the facets, their slots (c_kit_slot_attribute) and texture kinds (c_kit_texture_kind_attribute), texture
+    // Writes the facets, their slots (c_kit_slot_attribute), texture kinds and periods (c_kit_texture_kind_attribute,
+    // c_kit_texture_period_attribute), texture
     // coordinate 0 of every corner that has coordinates, the corner normals of every corner at a vertex of a
     // hard edge or a smooth vertex (doc/editor/level_kit_shapes.md "Hard edges"), and when any vertex has a wind
     // branch the erhe::geometry vertex_wind_* attributes of every vertex.
@@ -322,10 +329,12 @@ private:
     std::vector<std::vector<uint32_t>>    m_facets;
     std::vector<uint32_t>                 m_facet_slots;
     std::vector<Kit_texture_kind>         m_facet_texture_kinds;
+    std::vector<glm::vec2>                m_facet_periods; // s and t, metres, 0 for none
     std::vector<std::optional<glm::vec2>> m_corner_params; // the corners of every facet in order
     std::vector<std::size_t>              m_facet_corner_offsets; // per facet, its first corner in m_corner_params
     std::vector<std::optional<glm::vec2>> m_vertex_params; // parallel to m_positions once set
     float                                 m_s_period{0.0f};
+    float                                 m_t_period{0.0f}; // stated only, t is not unwrapped
     Kit_texture_kind                      m_texture_kind{Kit_texture_kind::metric};
     bool                                  m_vertex_params_read{true}; // false inside add_strip() and add_band() with Kit_strip_map::none
     std::vector<uint64_t>              m_hard_edges; // (min vertex << 32) | max vertex
@@ -356,6 +365,9 @@ void read_kit_facet_slots(const GEO::Mesh& mesh, std::vector<uint32_t>& out_slot
 
 // The texture kind of every facet of a generated mesh; metric for every facet of a mesh without c_kit_texture_kind_attribute.
 void read_kit_facet_texture_kinds(const GEO::Mesh& mesh, std::vector<Kit_texture_kind>& out_kinds);
+
+// The stated periods of s and t of every facet of a generated mesh in tiles; 0 for a mesh without c_kit_texture_period_attribute.
+void read_kit_facet_texture_periods(const GEO::Mesh& mesh, std::vector<glm::vec2>& out_periods);
 
 // The facets of one slot with the vertices they use, their corner normals, texture coordinate 0 and wind attributes,
 // into an empty mesh.

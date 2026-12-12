@@ -1125,7 +1125,7 @@ TEST(Kit_blocks, add_leaf_maps_fitted_on_every_section)
                 }
             }
         }
-        const Kit_texcoord_report report = check_kit_texcoords(written.mesh, Kit_normal_style::faceted, 30.0f);
+        const Kit_texcoord_report report = check_kit_texcoords(written.mesh, 30.0f);
         EXPECT_EQ(report.failure_count(), 0u) << (report.problems.empty() ? std::string{"none"} : report.problems.front());
     }
 }
@@ -1150,7 +1150,7 @@ TEST(Kit_blocks, add_leaf_maps_fitted_from_its_grid_on_arching_spines)
             add_leaf(builder, leaf, scratch);
             const Written_mesh written{builder};
             expect_mapped_unmirrored(written);
-            const Kit_texcoord_report report = check_kit_texcoords(written.mesh, Kit_normal_style::faceted, 30.0f);
+            const Kit_texcoord_report report = check_kit_texcoords(written.mesh, 30.0f);
             EXPECT_EQ(report.failure_count(), 0u) << k << ": " << (report.problems.empty() ? std::string{"none"} : report.problems.front());
             // The lens's points across: the left edge, the middle below, the right edge, the middle above.
             const std::array<float, 4> shares{0.0f, 0.5f, 1.0f, 0.5f};
@@ -1230,7 +1230,7 @@ TEST(Kit_blocks, add_kit_sweep_maps_wood_around_and_along_with_planar_caps)
                 }
             }
         }
-        EXPECT_EQ(check_kit_texcoords(written.mesh, Kit_normal_style::faceted, 30.0f).failure_count(), 0u);
+        EXPECT_EQ(check_kit_texcoords(written.mesh, 30.0f).failure_count(), 0u);
     }
     // Tapered to a point, widest at 1.2 times a 0.5 m radius: 3.77 m around the widest key, rounded to 4 tiles (Q2); the
     // tip's corners take the middle u of their base edges and v 0 (T7).
@@ -1267,7 +1267,7 @@ TEST(Kit_blocks, add_kit_sweep_maps_wood_around_and_along_with_planar_caps)
         EXPECT_EQ(tip_corners, 8u);
         EXPECT_NEAR(u_max, 4.0f / c_kit_metres_per_tile, 1.0e-4f);
         // K5: the tip's fan edges are poles, the one on the seam too (U10).
-        const Kit_texcoord_report report = check_kit_texcoords(written.mesh, Kit_normal_style::smooth, 80.0f);
+        const Kit_texcoord_report report = check_kit_texcoords(written.mesh, 80.0f);
         EXPECT_EQ(report.discontinuous, 0u) << (report.problems.empty() ? std::string{"none"} : report.problems.front());
         EXPECT_EQ(report.pole, 8u);
         EXPECT_EQ(report.whole_seams, 5u);

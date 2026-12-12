@@ -197,21 +197,24 @@ auto Kit_mesh_builder::get_slot() const -> uint32_t
 Kit_texture_scope::Kit_texture_scope(Kit_mesh_builder& builder)
     : m_builder {builder}
     , m_s_period{builder.m_s_period}
+    , m_t_period{builder.m_t_period}
     , m_kind    {builder.m_texture_kind}
 {
 }
 
-Kit_texture_scope::Kit_texture_scope(Kit_mesh_builder& builder, const float s_period, const Kit_texture_kind kind)
+Kit_texture_scope::Kit_texture_scope(Kit_mesh_builder& builder, const float s_period, const Kit_texture_kind kind, const float t_period)
     : Kit_texture_scope{builder}
 {
-    ERHE_VERIFY(s_period >= 0.0f);
+    ERHE_VERIFY((s_period >= 0.0f) && (t_period >= 0.0f));
     builder.m_s_period     = s_period;
+    builder.m_t_period     = t_period;
     builder.m_texture_kind = kind;
 }
 
 Kit_texture_scope::~Kit_texture_scope() noexcept
 {
     m_builder.m_s_period     = m_s_period;
+    m_builder.m_t_period     = m_t_period;
     m_builder.m_texture_kind = m_kind;
 }
 
@@ -297,6 +300,7 @@ void Kit_mesh_builder::map_planar(const uint32_t first_facet, const Kit_texture_
             m_corner_params[corner_offset + c] = glm::vec2{glm::dot(d, u_dir), glm::dot(d, v_dir)};
         }
         m_facet_texture_kinds[f] = Kit_texture_kind::planar;
+        m_facet_periods[f]       = glm::vec2{0.0f};
         corner_offset += count;
     }
 }
@@ -363,6 +367,7 @@ void Kit_mesh_builder::map_projected(const uint32_t first_facet, const Kit_textu
             m_corner_params[corner_offset + c] = glm::vec2{glm::dot(d, u_dir), glm::dot(d, v_dir)};
         }
         m_facet_texture_kinds[f] = Kit_texture_kind::metric;
+        m_facet_periods[f]       = glm::vec2{0.0f};
         corner_offset += corners.size();
     }
 }
@@ -407,6 +412,7 @@ void Kit_mesh_builder::map_fitted(const uint32_t first_facet, const Kit_leaf_fra
             }
         }
         m_facet_texture_kinds[f] = Kit_texture_kind::fitted;
+        m_facet_periods[f]       = glm::vec2{0.0f};
         corner_offset += corners.size();
     }
 }
@@ -414,6 +420,11 @@ void Kit_mesh_builder::map_fitted(const uint32_t first_facet, const Kit_leaf_fra
 void Kit_mesh_builder::set_texture_kind(const Kit_texture_kind kind)
 {
     m_texture_kind = kind;
+}
+
+auto Kit_mesh_builder::get_texture_kind() const -> Kit_texture_kind
+{
+    return m_texture_kind;
 }
 
 auto Kit_mesh_builder::get_facet_count() const -> uint32_t
@@ -426,6 +437,7 @@ void Kit_mesh_builder::finish_facet()
     const std::vector<uint32_t>& corners = m_facets.back();
     m_facet_slots.push_back(m_slot);
     m_facet_texture_kinds.push_back(m_texture_kind);
+    m_facet_periods.push_back(glm::vec2{m_s_period, m_t_period});
     const std::size_t first = m_corner_params.size();
     m_facet_corner_offsets.push_back(first);
     m_corner_params.resize(first + corners.size());
@@ -547,9 +559,11 @@ void Kit_mesh_builder::add_box_corners(const std::array<glm::vec3, 8>& corners, 
             u_dir = along_dir;
             v_dir = glm::normalize(glm::cross(along_dir, n));
             m_facet_texture_kinds[f] = Kit_texture_kind::metric;
+            m_facet_periods[f]       = glm::vec2{0.0f};
         } else {
             get_planar_directions(n, texture_frame, u_dir, v_dir);
             m_facet_texture_kinds[f] = Kit_texture_kind::planar; // a fitted face is marked fitted below
+            m_facet_periods[f]       = glm::vec2{0.0f};
         }
         std::array<glm::vec2, 4> params{};
         for (std::size_t c = 0; c < 4; ++c) {
@@ -570,6 +584,7 @@ void Kit_mesh_builder::add_box_corners(const std::array<glm::vec3, 8>& corners, 
             }
             center = glm::vec2{0.5f};
             m_facet_texture_kinds[f] = Kit_texture_kind::fitted;
+            m_facet_periods[f]       = glm::vec2{0.0f};
         }
         for (glm::vec2& p : params) {
             for (int t = 0; t < turns; ++t) {
@@ -894,6 +909,7 @@ void Kit_mesh_builder::write(GEO::Mesh& mesh) const
     }
     GEO::Attribute<GEO::index_t> slots        {mesh.facets.attributes(), c_kit_slot_attribute};
     GEO::Attribute<GEO::index_t> texture_kinds{mesh.facets.attributes(), c_kit_texture_kind_attribute};
+    GEO::Attribute<GEO::vec2f>   periods      {mesh.facets.attributes(), c_kit_texture_period_attribute};
     // The attribute exists only when some corner has coordinates.
     std::optional<erhe::geometry::Attribute_present<GEO::vec2f>> corner_texcoord;
     if (std::any_of(m_corner_params.begin(), m_corner_params.end(), [](const std::optional<glm::vec2>& param) { return param.has_value(); })) {
@@ -922,6 +938,8 @@ void Kit_mesh_builder::write(GEO::Mesh& mesh) const
             corner_offset += corner_count;
             slots[f]         = static_cast<GEO::index_t>(m_facet_slots[j]);
             texture_kinds[f] = static_cast<GEO::index_t>(m_facet_texture_kinds[j]);
+            const glm::vec2 period = (m_facet_texture_kinds[j] != Kit_texture_kind::fitted) ? (m_facet_periods[j] / c_kit_metres_per_tile) : m_facet_periods[j];
+            periods[f]       = GEO::vec2f{period.x, period.y};
         }
         i = run_end;
     }
@@ -1048,6 +1066,18 @@ void read_kit_facet_texture_kinds(const GEO::Mesh& mesh, std::vector<Kit_texture
     }
     for (GEO::index_t f = 0, end = mesh.facets.nb(); f < end; ++f) {
         out_kinds[f] = static_cast<Kit_texture_kind>(kinds[f]);
+    }
+}
+
+void read_kit_facet_texture_periods(const GEO::Mesh& mesh, std::vector<glm::vec2>& out_periods)
+{
+    out_periods.assign(mesh.facets.nb(), glm::vec2{0.0f});
+    GEO::Attribute<GEO::vec2f> periods;
+    if (!periods.bind_if_is_defined(mesh.facets.attributes(), c_kit_texture_period_attribute)) {
+        return;
+    }
+    for (GEO::index_t f = 0, end = mesh.facets.nb(); f < end; ++f) {
+        out_periods[f] = glm::vec2{periods[f].x, periods[f].y};
     }
 }
 

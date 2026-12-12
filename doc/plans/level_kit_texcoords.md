@@ -10,9 +10,9 @@ construction" and `doc/editor/level_tools.md` "Kit brushes", and follows the
 conventions of `doc/erhe/geometry.md` "Shape texture coordinates".
 
 Done: A1 - A4 (with A3b), P0 - P15, R0 and R0F, R1 and R1F, B4, B5, C1 -
-C9 (with C8B), R2, R2F, R2G, R3, R3F, R3G, R3G2, R3H, D1, D2, R4; Q1 - Q9
-ruled (U5, U6, U9), U7, U8, U10 - U20 ruled. Next: R4G, R4F, R4H, R4I, D2B,
-D3. Each unit's line under "Units" states its present state.
+C9 (with C8B), R2, R2F, R2G, R3, R3F, R3G, R3G2, R3H, D1, D2, R4, R4G; Q1 - Q9
+ruled (U5, U6, U9), U7, U8, U10 - U20 ruled. Next: R4F, R4H, R4I, D2B, D3.
+Each unit's line under "Units" states its present state.
 
 ## Rulings
 
@@ -728,17 +728,22 @@ K1 - K5 and K7 read the generator's mesh; K6 reads the processed geometry.
   within 1.5 of the tile in each direction it is denser in; alone it fails
   (U11). Stretch (metres per tile above 1.5) fails; beyond the factor 4 it
   counts as extreme stretch too. A `fitted` facet passes K2 and K3 only.
-- K5 Continuity: an edge between two facets of one slot shades smooth
-  where the generator's corner normals agree at both ends
+- K5 Continuity, judged whatever the shading (U20): an edge between two
+  facets of one slot where the generator's corner normals agree at both ends
   (`set_smooth_from()`), or where the facet normals are within the crease
   angle and no corner normals disagree. Across it the coordinates agree, or
-  differ by one translation, equal at both ends, along `u` (around a T6
-  surface) or along `v` (around a member mapped along its length, T5): a
-  ring seam, between two facets neither of which is `planar` (a `planar`
-  facet's map continues across a smooth bend or the edge fails). The report counts whole-tile seams (a whole number of tiles)
-  and fractional seams apart. Q2 allows a fractional seam only where the
-  length around is below two tiles; the check cannot see that length, so
-  the survey reader judges the fractional seams.
+  differ by one translation, equal at both ends, along `u` or along `v`,
+  between two facets neither of which is `planar` (a `planar` facet's map
+  continues across a bend or the edge fails): a seam. A seam by a whole number
+  of tiles counts as a whole seam; one by a fraction counts as a fractional
+  seam only where it is the period both facets state along its axis and that
+  period is below two tiles (Q2); any other translation fails. A facet's
+  stated period is the s or t period of the `Kit_texture_scope` it was added
+  in, written per facet in tiles to the facet attribute
+  `c_kit_texture_period_attribute`: `add_loft()` states its length around as
+  s mapped `around` and as t mapped `along` (so `add_sweep()` and
+  `add_kit_wire()` do), `add_kit_sweep()` its wood period as s; the `map_*()`
+  calls and the box maps state none.
   An edge that would be a discontinuity but has an endpoint at a fan apex
   counts as `pole`, not a failure: a vertex whose incident facets (at
   least three) are all triangles, whose corner coordinates share one
@@ -758,9 +763,19 @@ K1 - K5 and K7 read the generator's mesh; K6 reads the processed geometry.
   the larger of the two spans along its axis, at least 0.001 tiles.
   `planar` facets map by T4 from final positions and are left out.
 
-The test `Kit_texcoords` runs the checks over the rows of S10. An
-enforcement list in the test support names the shape ids whose failures
-fail the test; each unit adds the shapes it finishes. The disabled test
+A check that cannot run (no generator, a slot without a part geometry,
+`detail` not settable on a shape that follows it) counts as a `setup`
+failure. The test `Kit_texcoords` runs the checks. In the test support,
+`get_texcoord_enforced_shapes()` and `get_texcoord_excluded_shapes()` (each
+with its reason) name every shape of the library once; each unit adds the
+shapes it finishes to the first. `every_shape_of_the_rows` asserts that and
+runs each enforced shape at the seeds of its pin rows of S10 (derived values
+resolved) in both shadings, every check passing. Each excluded shape has a
+test `excluded_<shape>` that pins its failures, and `Kit_texcoords.limits`
+pins the limits the units list the same way: every other check passes, a
+known one fails at one value set at least and at each at most its bound, so a
+limit that grows or starts passing is seen. The forms tests pin the forms
+R4G found failing (`get_r4f_forms()`). The disabled test
 `Kit_texcoords.DISABLED_survey` writes `logs/kit_texcoord_survey.txt`, one
 line per shape with the count of failures per check, for every shape
 whether enforced or not: the work list of the C units.
@@ -774,7 +789,8 @@ specific to the plan.
   (`logs/kit_texcoord_survey.txt`, written by
   `editor_level_tests --gtest_also_run_disabled_tests
   --gtest_filter=Kit_texcoords.DISABLED_survey`; columns: K1 missing, K2,
-  K3, K4 (extreme), taper, K5 (whole, fractional seams), pole, K6, K7);
+  K3, K4 (extreme), taper, K5 (whole, fractional seams), pole, K6, K7,
+  setup);
   brief the coder with them, the unit's line, the R0 / R1 items for it and
   the "Hand-built faces" recipes of `doc/editor/level_kit_shapes.md`; the
   coder makes every shape of its files pass, adds them to
@@ -1462,13 +1478,35 @@ point or length), and adds the files' shapes to the enforcement list.
   one accepted (U19, U20). The final pass's verify and MCP input failures are
   independent of the series (no input, Brush tool or camera code changed);
   they are an open item in `doc/plans/open_items.md`.
-- R4G (`opus`) Checks and tests (R4 findings 9 - 16): K5 by U20; seams bound
-  (no translation but a whole or stated period); setup failures counted; the
-  enforcement test asserts every listed id resolves and the list plus a named
-  exclusion list equals the library, over the seed rows; a test per excluded
-  shape and one `limits` test pinning each plan limit with its failing check;
-  the weak assertions made strict; the missing negative cases. Shapes the
-  stricter checks fail are listed for R4F, not fixed here.
+- R4G (`opus`, done) Checks and tests (R4 findings 9 - 16): K5 by U20 and
+  seams bounded by the stated period (Checks; `add_loft()` and
+  `add_kit_sweep()` state theirs, no coordinate changed); setup failures
+  counted (the survey's last column); the enforcement and exclusion lists
+  name every shape once and the enforced ones run their pin seeds in both
+  shadings; `excluded_*` per excluded shape; `limits`; the tunnel, boat rim
+  and hill tests strict, driftwood in `limits`, the builder's texcoord tests
+  assert one metre per tile; negative cases: a component without a facet at
+  the tile, reach along u and v from two facets (allowed: U11 judges each
+  direction by the component), K7 at 1.9 and 2.2 % and at its floor, K7
+  through `check_kit_shape_texcoords()`, K1 with NaN and infinity. Survey at
+  the defaults: K5 failures 0 to 502, fractional seams 669 to 449 (the rest
+  stated), whole seams 138 to 154 (faceted shapes judged now), shapes failing
+  2 to 10. Limits re-measured: the bridge deck of 16 courses and 32 m and the
+  log 0.5 long and 0.8 wide pass K5 (the log fails K7 at seed 6); the rock
+  arch's K4 form passes K4; a boat as wide as long fails K5 only. For R4F,
+  each excluded or pinned with "R4F" (K5 unless named): land mass (224 - 235
+  edges, U19); door wall (6: metric faces 48 degrees from planar ones);
+  battlement (24 - 25: planar faces 45 degrees apart); roof (1 at the default,
+  the slab's `along` period 9.4 tiles, its seam on the flat underside; hip and
+  pyramid 168, curved 11 - 136: planar courses 43 - 45 degrees apart); rock
+  arch (7 - 24: its `along` period 3 - 17 tiles, not whole); palm shrub (45 -
+  294), the fan palm (109), the rhapis palm clump (84 - 252) and taro leaves
+  (40 - 120): fitted u jumps across smooth leaf edges; trestle (2), scaffold
+  (4 - 12), tower crane (32) and 16-bay truss (64 - 128): a sheared brace's
+  end face within the crease angle of its long face; broken wall's jagged and
+  sloped breaks (1 - 12: planar faces 45 degrees apart); bush (K6, 1 - 3
+  corners at seeds 3 and 17 smooth: the tree's clumps); the window wall under
+  0.03 m (K5 2 faceted too, C6's limit).
 - R4F (`opus`) Shapes (R4 findings 1 - 8 and what R4G lists): the land mass,
   rock spire and tree by U19; the window wall's `around_length`; `end_t` for
   the fitted fans of `add_leaf()` and `add_blade`; the seam by angle (U20);

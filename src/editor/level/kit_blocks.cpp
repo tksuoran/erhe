@@ -215,6 +215,7 @@ auto add_loft(Kit_mesh_builder& builder, const Kit_loft& loft) -> uint32_t
         flat_bands[band] = closed && !fitted && is_flat_band(get_ring(band), get_ring((band + 1) % ring_count));
     }
     const bool  around_map = closed && (loft.map == Kit_loft_map::around);
+    const bool  along_map  = closed && (loft.map == Kit_loft_map::along);
     const float period     = fitted ? 1.0f : ((loft.around_length > 0.0f) ? loft.around_length : measured);
     // The period around of each ring. Mapped around, the rings joined by bands that are no flat face are one surface,
     // which takes its widest ring's share of the length around, a whole number of tiles by Q2 (a bore apart from its rim).
@@ -328,7 +329,13 @@ auto add_loft(Kit_mesh_builder& builder, const Kit_loft& loft) -> uint32_t
         const uint32_t upper       = first + (upper_ring * n);
         const uint32_t first_facet = builder.get_facet_count();
         // A flat band joins the rings of two surfaces, of two periods; map_planar() gives its coordinates.
-        const Kit_texture_scope band_scope{builder, (around_map && !flat_bands[band]) ? ring_period[band] : 0.0f, texture_kind};
+        const bool              band_period = !flat_bands[band];
+        const Kit_texture_scope band_scope{
+            builder,
+            (around_map && band_period) ? ring_period[band] : 0.0f,
+            texture_kind,
+            (along_map && band_period) ? ring_period[band] : 0.0f
+        };
         for (uint32_t i = 0; i < cell_count; ++i) {
             const uint32_t cell_index = (band * cell_count) + i;
             const uint32_t j          = (i + 1) % n;

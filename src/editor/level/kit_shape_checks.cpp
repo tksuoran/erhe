@@ -646,7 +646,8 @@ auto get_edge_texcoords(const GEO::Mesh& mesh, const Facet_texcoords& texcoords,
 
 enum class Edge_map : unsigned int {
     continuous = 0, // the coordinates agree at both ends
-    seam,           // one translation at both ends, along u or along v
+    seam_u,         // one translation at both ends along u (around a T6 surface)
+    seam_v,         // one translation at both ends along v (around an `along` member, T5)
     broken
 };
 
@@ -658,14 +659,18 @@ auto get_edge_map(const Edge_texcoords& edge, float& out_tiles) -> Edge_map
     }
     const glm::vec2 shift0 = edge.b0 - edge.a0;
     const glm::vec2 shift1 = edge.b1 - edge.a1;
-    // Along u around a T6 surface, along v around an `along` member (T5).
     const bool along_u = std::abs(shift0.y) <= (c_kit_texcoord_continuity * std::max(1.0f, std::abs(edge.a0.y)));
     const bool along_v = std::abs(shift0.x) <= (c_kit_texcoord_continuity * std::max(1.0f, std::abs(edge.a0.x)));
     if (near_value(shift0, shift1, c_kit_texcoord_continuity) && (along_u || along_v)) {
         out_tiles = along_u ? shift0.x : shift0.y;
-        return Edge_map::seam;
+        return along_u ? Edge_map::seam_u : Edge_map::seam_v;
     }
     return Edge_map::broken;
+}
+
+auto is_near(const float a, const float b) -> bool
+{
+    return std::abs(a - b) <= (c_kit_texcoord_continuity * std::max({1.0f, std::abs(a), std::abs(b)}));
 }
 
 auto find_root(std::vector<uint32_t>& parents, uint32_t f) -> uint32_t
@@ -681,7 +686,7 @@ auto find_root(std::vector<uint32_t>& parents, uint32_t f) -> uint32_t
 
 auto Kit_texcoord_report::failure_count() const -> unsigned int
 {
-    return missing + zero_area + mirrored + density + discontinuous + tangents + detail_bounds;
+    return setup + missing + zero_area + mirrored + density + discontinuous + tangents + detail_bounds;
 }
 
 auto Kit_texcoord_report::is_valid() const -> bool
@@ -689,7 +694,7 @@ auto Kit_texcoord_report::is_valid() const -> bool
     return failure_count() == 0;
 }
 
-auto check_kit_texcoords(const GEO::Mesh& mesh, const Kit_normal_style normal_style, const float crease_degrees) -> Kit_texcoord_report
+auto check_kit_texcoords(const GEO::Mesh& mesh, const float crease_degrees) -> Kit_texcoord_report
 {
     Kit_texcoord_report report;
     report.facet_count = mesh.facets.nb();
@@ -698,8 +703,10 @@ auto check_kit_texcoords(const GEO::Mesh& mesh, const Kit_normal_style normal_st
     const Corner_normals         corner_normals{mesh};
     std::vector<uint32_t>         slots;
     std::vector<Kit_texture_kind> kinds;
-    read_kit_facet_slots        (mesh, slots);
-    read_kit_facet_texture_kinds(mesh, kinds);
+    std::vector<glm::vec2>        periods;
+    read_kit_facet_slots          (mesh, slots);
+    read_kit_facet_texture_kinds  (mesh, kinds);
+    read_kit_facet_texture_periods(mesh, periods);
 
     const auto add_density_problem = [&report](const GEO::index_t f, const Facet_density& density) {
         add_texcoord_problem(
@@ -840,8 +847,8 @@ auto check_kit_texcoords(const GEO::Mesh& mesh, const Kit_normal_style normal_st
         }
     }
 
-    // K5: edges used by exactly two facets of one slot that shade smooth: the generator's corner normals agree at both
-    // ends, or the facet normals are within the crease angle and no corner normals disagree.
+    // K5: edges used by exactly two facets of one slot whatever the shading (U20): the generator's corner normals agree
+    // at both ends, or the facet normals are within the crease angle and no corner normals disagree.
     const float cos_limit = std::cos(glm::radians(crease_degrees));
     // A fan apex (T7, a pole): triangle corners sharing the along coordinate, each strictly within its base edge's
     // around range, the base edges chaining into one ring or run. Returns the coordinate around.
@@ -931,7 +938,7 @@ auto check_kit_texcoords(const GEO::Mesh& mesh, const Kit_normal_style normal_st
         }
         const Edge_use& first  = uses[0];
         const Edge_use& second = uses[1];
-        if ((normal_style == Kit_normal_style::faceted) || (slots[first.facet] != slots[second.facet])) {
+        if (slots[first.facet] != slots[second.facet]) {
             continue;
         }
         if (!facet_has_texcoords[first.facet] || !facet_has_texcoords[second.facet]) {
@@ -961,13 +968,20 @@ auto check_kit_texcoords(const GEO::Mesh& mesh, const Kit_normal_style normal_st
             continue;
         }
         // A ring seam joins two non-planar facets: a planar facet's map continues across a smooth bend or not at all.
-        const bool planar = (kinds[first.facet] == Kit_texture_kind::planar) || (kinds[second.facet] == Kit_texture_kind::planar);
-        if ((map == Edge_map::seam) && !planar) {
-            if (std::abs(tiles - std::round(tiles)) <= (c_kit_texcoord_continuity * std::max(1.0f, std::abs(tiles)))) {
-                ++report.whole_seams;
-            } else {
-                ++report.fractional_seams;
-            }
+        // It is whole tiles, or the stated period of both facets along its axis where that is below two tiles (Q2).
+        const bool  planar = (kinds[first.facet] == Kit_texture_kind::planar) || (kinds[second.facet] == Kit_texture_kind::planar);
+        const bool  seam   = ((map == Edge_map::seam_u) || (map == Edge_map::seam_v)) && !planar;
+        const int   axis   = (map == Edge_map::seam_v) ? 1 : 0;
+        const float period = periods[first.facet][axis];
+        if (seam && is_near(tiles, std::round(tiles))) {
+            ++report.whole_seams;
+            continue;
+        }
+        if (
+            seam && (period > 0.0f) && (period < c_kit_texcoord_seam_period) &&
+            is_near(period, periods[second.facet][axis]) && is_near(std::abs(tiles), period)
+        ) {
+            ++report.fractional_seams;
             continue;
         }
         // A pole edge: one end is an apex and the coordinates at the other (ring side) end agree across the edge, or
@@ -986,9 +1000,15 @@ auto check_kit_texcoords(const GEO::Mesh& mesh, const Kit_normal_style normal_st
             continue;
         }
         ++report.discontinuous;
+        const bool any_seam = (map == Edge_map::seam_u) || (map == Edge_map::seam_v);
         add_texcoord_problem(
             report,
-            fmt::format("K5 facets {} and {} are discontinuous across a smooth edge{}", first.facet, second.facet, ((map == Edge_map::seam) ? " (a seam beside a planar facet)" : ""))
+            any_seam
+                ? fmt::format(
+                    "K5 facets {} and {}: a seam of {} tiles along {} that is neither whole nor the stated period {} below 2{}",
+                    first.facet, second.facet, tiles, ((map == Edge_map::seam_u) ? "u" : "v"), period, (planar ? " (beside a planar facet)" : "")
+                )
+                : fmt::format("K5 facets {} and {} are discontinuous across a smooth edge", first.facet, second.facet)
         );
     }
     return report;
@@ -1120,6 +1140,7 @@ auto check_kit_shape_texcoords(const Kit_parameter_values& values) -> Kit_texcoo
     Kit_texcoord_report report;
     const Kit_shape_definition* shape = values.get_shape();
     if ((shape == nullptr) || !shape->generator) {
+        ++report.setup;
         add_texcoord_problem(report, "values have no shape with a generator");
         return report;
     }
@@ -1127,13 +1148,14 @@ auto check_kit_shape_texcoords(const Kit_parameter_values& values) -> Kit_texcoo
     shape->generator(values, mesh);
     const Kit_normal_style style  = get_kit_shading(values);
     const float            crease = get_kit_crease_degrees(values);
-    report = check_kit_texcoords(mesh, style, crease);
+    report = check_kit_texcoords(mesh, crease);
     // K6 on the geometries the brush draws: the parts of a shape of several slots, else the whole geometry.
     if (shape->material_slots.size() > 1) {
         std::vector<std::shared_ptr<erhe::geometry::Geometry>> parts;
         const std::string problem = make_kit_part_geometries(values, parts);
-        if (!problem.empty()) {
-            add_texcoord_problem(report, problem);
+        if (!problem.empty() || parts.empty()) {
+            ++report.setup;
+            add_texcoord_problem(report, problem.empty() ? std::string{"the shape of several slots made no part geometries"} : problem);
         }
         for (const std::shared_ptr<erhe::geometry::Geometry>& part : parts) {
             check_kit_tangents(part->get_mesh(), style, report);
@@ -1147,6 +1169,8 @@ auto check_kit_shape_texcoords(const Kit_parameter_values& values) -> Kit_texcoo
     Kit_parameter_values low  = values;
     Kit_parameter_values high = values;
     if (!low.set_float(c_kit_detail_parameter, c_kit_detail_min) || !high.set_float(c_kit_detail_parameter, 1.0f)) {
+        ++report.setup;
+        add_texcoord_problem(report, fmt::format("K7 the shape follows the detail but {} is not settable", c_kit_detail_parameter));
         return report;
     }
     GEO::Mesh low_mesh {3, true};

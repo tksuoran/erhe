@@ -24,6 +24,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <span>
 #include <string>
 #include <string_view>
@@ -72,9 +73,9 @@ auto make_quad(const std::array<glm::vec2, 4>& params, const Kit_texture_kind ki
     return mesh;
 }
 
-auto check(const GEO::Mesh& mesh, const Kit_normal_style style = Kit_normal_style::smooth) -> Kit_texcoord_report
+auto check(const GEO::Mesh& mesh) -> Kit_texcoord_report
 {
-    return editor::check_kit_texcoords(mesh, style, 80.0f);
+    return editor::check_kit_texcoords(mesh, 80.0f);
 }
 
 } // anonymous namespace
@@ -259,7 +260,7 @@ TEST(Kit_texcoords, k5_fan_apex_is_a_pole)
     }
     GEO::Mesh mesh{3, true};
     builder.write(mesh);
-    const Kit_texcoord_report report = check(mesh, Kit_normal_style::smooth);
+    const Kit_texcoord_report report = check(mesh);
     EXPECT_EQ(report.discontinuous, 0u) << (report.problems.empty() ? std::string{} : report.problems.front());
     EXPECT_GT(report.pole, 0u);
 }
@@ -282,7 +283,7 @@ TEST(Kit_texcoords, k5_wrong_interior_coordinate_is_not_a_pole)
     }
     GEO::Mesh mesh{3, true};
     builder.write(mesh);
-    const Kit_texcoord_report report = check(mesh, Kit_normal_style::smooth);
+    const Kit_texcoord_report report = check(mesh);
     EXPECT_GT(report.discontinuous, 0u);
     EXPECT_EQ(report.pole, 0u);
 }
@@ -373,6 +374,7 @@ TEST(Kit_texcoords, k5_planar_facets_bent_with_a_jump_fail)
     const float c = std::cos(glm::radians(10.0f));
     const auto make_bent = [s, c](const bool planar) -> std::unique_ptr<GEO::Mesh> {
         Kit_mesh_builder builder;
+        const editor::Kit_texture_scope scope{builder, 0.0f, Kit_texture_kind::metric, 1.0f - c}; // the jump stated as a period along v
         const uint32_t a = builder.add_vertex(glm::vec3{0.0f, 0.0f, 0.0f});
         const uint32_t b = builder.add_vertex(glm::vec3{1.0f, 0.0f, 0.0f});
         const uint32_t e = builder.add_vertex(glm::vec3{1.0f, 1.0f, 0.0f});
@@ -411,15 +413,33 @@ TEST(Kit_texcoords, k4_planar_shear_fails)
 
 TEST(Kit_texcoords, k5_continuity_and_seams)
 {
-    const auto make_pair = [](const std::array<glm::vec2, 4>& second, const uint32_t second_slot) -> std::unique_ptr<GEO::Mesh> {
+    // Two unit quads sharing the edge at x = 1; each quad states the periods (s, t) of its Kit_texture_scope.
+    const auto make_pair = [](
+        const std::array<glm::vec2, 4>& second,
+        const uint32_t                  second_slot,
+        const glm::vec2                 first_period  = glm::vec2{0.0f},
+        const glm::vec2                 second_period = glm::vec2{0.0f}
+    ) -> std::unique_ptr<GEO::Mesh> {
         Kit_mesh_builder builder;
-        add_quad_at(builder, 0.0f, unit_params(0.0f));
+        {
+            const editor::Kit_texture_scope scope{builder, first_period.x, Kit_texture_kind::metric, first_period.y};
+            add_quad_at(builder, 0.0f, unit_params(0.0f));
+        }
         builder.set_slot(second_slot);
-        // The second quad shares the first's edge at x = 1: its vertices 2 and 3.
-        add_quad_at(builder, 1.0f, second, 2, 3);
+        {
+            const editor::Kit_texture_scope scope{builder, second_period.x, Kit_texture_kind::metric, second_period.y};
+            add_quad_at(builder, 1.0f, second, 2, 3); // the first quad's vertices 2 and 3 are at x = 1
+        }
         std::unique_ptr<GEO::Mesh> mesh = std::make_unique<GEO::Mesh>(3, true);
         builder.write(*mesh);
         return mesh;
+    };
+    const auto shifted = [](const float u, const float v) -> std::array<glm::vec2, 4> {
+        std::array<glm::vec2, 4> params = unit_params(1.0f);
+        for (glm::vec2& t : params) {
+            t += glm::vec2{u, v};
+        }
+        return params;
     };
     // Continuous.
     {
@@ -428,38 +448,60 @@ TEST(Kit_texcoords, k5_continuity_and_seams)
         EXPECT_EQ(report.whole_seams, 0u);
         EXPECT_EQ(report.fractional_seams, 0u);
     }
-    // A u translation equal at both ends is a seam, counted and not a failure: by whole tiles or by a fraction (Q2).
-    {
-        const Kit_texcoord_report report = check(*make_pair(unit_params(3.0f), 0));
-        EXPECT_EQ(report.discontinuous, 0u);
-        EXPECT_EQ(report.whole_seams, 1u);
-        EXPECT_EQ(report.fractional_seams, 0u);
-        const Kit_texcoord_report fractional = check(*make_pair(unit_params(1.5f), 0));
-        EXPECT_EQ(fractional.discontinuous, 0u);
-        EXPECT_EQ(fractional.whole_seams, 0u);
-        EXPECT_EQ(fractional.fractional_seams, 1u);
+    // A translation equal at both ends by whole tiles is a seam, along u or along v, stated or not.
+    for (const glm::vec2 shift : {glm::vec2{2.0f, 0.0f}, glm::vec2{-1.0f, 0.0f}, glm::vec2{0.0f, 1.0f}}) {
+        const Kit_texcoord_report report = check(*make_pair(shifted(shift.x, shift.y), 0));
+        EXPECT_EQ(report.discontinuous, 0u) << shift.x << " " << shift.y;
+        EXPECT_EQ(report.whole_seams, 1u) << shift.x << " " << shift.y;
     }
-    // A shift along v alone is the seam of a member mapped along its length (T5).
+    // A fraction of a tile is a seam only as the period both facets state along its axis, below two tiles (Q2).
     {
-        std::array<glm::vec2, 4> up = unit_params(1.0f);
-        for (glm::vec2& t : up) { t.y += 0.5f; }
-        const Kit_texcoord_report report = check(*make_pair(up, 0));
-        EXPECT_EQ(report.discontinuous, 0u);
-        EXPECT_EQ(report.fractional_seams, 1u);
+        const glm::vec2 s_period{0.5f, 0.0f};
+        const glm::vec2 t_period{0.0f, 0.5f};
+        const Kit_texcoord_report stated = check(*make_pair(shifted(0.5f, 0.0f), 0, s_period, s_period));
+        EXPECT_EQ(stated.discontinuous, 0u);
+        EXPECT_EQ(stated.fractional_seams, 1u);
+        EXPECT_EQ(check(*make_pair(shifted(-0.5f, 0.0f), 0, s_period, s_period)).fractional_seams, 1u);
+        const Kit_texcoord_report along_v = check(*make_pair(shifted(0.0f, 0.5f), 0, t_period, t_period));
+        EXPECT_EQ(along_v.discontinuous, 0u);
+        EXPECT_EQ(along_v.fractional_seams, 1u);
+        // Not stated, stated by one facet only, stated along the other axis, or another period: discontinuous.
+        EXPECT_EQ(check(*make_pair(shifted(0.5f, 0.0f), 0)).discontinuous, 1u);
+        EXPECT_EQ(check(*make_pair(shifted(0.5f, 0.0f), 0, s_period, glm::vec2{0.0f})).discontinuous, 1u);
+        EXPECT_EQ(check(*make_pair(shifted(0.5f, 0.0f), 0, t_period, t_period)).discontinuous, 1u);
+        EXPECT_EQ(check(*make_pair(shifted(0.0f, 0.5f), 0, s_period, s_period)).discontinuous, 1u);
+        EXPECT_EQ(check(*make_pair(shifted(0.5f, 0.0f), 0, glm::vec2{0.7f, 0.0f}, glm::vec2{0.7f, 0.0f})).discontinuous, 1u);
+        // A period of two tiles or more is whole by T6: a fractional one fails even where stated.
+        const glm::vec2 long_period{2.5f, 0.0f};
+        const Kit_texcoord_report long_report = check(*make_pair(shifted(2.5f, 0.0f), 0, long_period, long_period));
+        EXPECT_EQ(long_report.discontinuous, 1u);
+        EXPECT_EQ(long_report.fractional_seams, 0u);
     }
     // A shift along both axes, or one that differs at the two ends, fails.
     {
-        std::array<glm::vec2, 4> diagonal = unit_params(2.0f);
-        for (glm::vec2& t : diagonal) { t.y += 1.0f; }
-        EXPECT_EQ(check(*make_pair(diagonal, 0)).discontinuous, 1u);
+        EXPECT_EQ(check(*make_pair(shifted(1.0f, 1.0f), 0)).discontinuous, 1u);
         std::array<glm::vec2, 4> skew = unit_params(1.0f);
         skew[0].x += 0.5f;
         EXPECT_EQ(check(*make_pair(skew, 0)).discontinuous, 1u);
     }
-    // A faceted shape and a pair of two slots are not smooth edges.
-    EXPECT_EQ(check(*make_pair(unit_params(3.0f), 0), Kit_normal_style::faceted).whole_seams, 0u);
-    EXPECT_EQ(check(*make_pair(unit_params(3.0f), 1)).whole_seams, 0u);
-    EXPECT_EQ(check(*make_pair(unit_params(3.0f), 1)).discontinuous, 0u);
+    // A pair of two slots is not judged.
+    EXPECT_EQ(check(*make_pair(shifted(0.5f, 0.0f), 1)).whole_seams, 0u);
+    EXPECT_EQ(check(*make_pair(shifted(0.5f, 0.0f), 1)).discontinuous, 0u);
+}
+
+TEST(Kit_texcoords, k5_judges_faceted_shapes_alike)
+{
+    // U20: a faceted shape's coordinates are judged across the edges within the crease angle, as a smooth one's.
+    const auto make_values = [](const Kit_shape_definition& shape, const char* shading) -> editor::Kit_parameter_values {
+        editor::Kit_parameter_values values = defaults(shape);
+        EXPECT_TRUE(values.set_enum(editor::c_kit_shading_parameter, shading));
+        return values;
+    };
+    const Kit_shape_definition& cylinder = get_shape("basic.cylinder");
+    const Kit_texcoord_report faceted = editor::check_kit_shape_texcoords(make_values(cylinder, "faceted"));
+    const Kit_texcoord_report smooth  = editor::check_kit_shape_texcoords(make_values(cylinder, "smooth"));
+    EXPECT_GT(faceted.whole_seams, 0u);
+    EXPECT_EQ(faceted.whole_seams, smooth.whole_seams);
 }
 
 TEST(Kit_texcoords, k5_hard_edge_is_not_checked)
@@ -478,8 +520,8 @@ TEST(Kit_texcoords, k5_hard_edge_is_not_checked)
     builder.set_facet_params(unit_params(5.0f));
     GEO::Mesh mesh{3, true};
     builder.write(mesh);
-    EXPECT_EQ(check(mesh, Kit_normal_style::smooth).discontinuous, 0u);
-    EXPECT_EQ(check(mesh, Kit_normal_style::smooth).whole_seams, 0u);
+    EXPECT_EQ(check(mesh).discontinuous, 0u);
+    EXPECT_EQ(check(mesh).whole_seams, 0u);
 }
 
 TEST(Kit_texcoords, k5_smooth_from_edge_is_checked)
@@ -499,7 +541,7 @@ TEST(Kit_texcoords, k5_smooth_from_edge_is_checked)
     builder.set_smooth_from(a);
     GEO::Mesh mesh{3, true};
     builder.write(mesh);
-    EXPECT_EQ(check(mesh, Kit_normal_style::smooth).discontinuous, 1u);
+    EXPECT_EQ(check(mesh).discontinuous, 1u);
 }
 
 TEST(Kit_texcoords, k7_bounds_by_slot)
@@ -520,6 +562,12 @@ TEST(Kit_texcoords, k7_bounds_by_slot)
     // Within 2 % of the span is equal; planar facets are left out.
     std::unique_ptr<GEO::Mesh> close = make_quad(unit_params(0.0f, 1.01f), Kit_texture_kind::metric);
     EXPECT_EQ(editor::count_kit_texcoord_bound_differences(*a, *close), 0u);
+    // Just inside and just outside 2 % of the larger span (1.019 and 1.022 against 1), and the floor on a small span.
+    EXPECT_EQ(editor::count_kit_texcoord_bound_differences(*a, *make_quad(unit_params(0.0f, 1.019f), Kit_texture_kind::metric)), 0u);
+    EXPECT_EQ(editor::count_kit_texcoord_bound_differences(*a, *make_quad(unit_params(0.0f, 1.022f), Kit_texture_kind::metric)), 1u);
+    std::unique_ptr<GEO::Mesh> small_span = make_quad(unit_params(0.0f, 0.01f), Kit_texture_kind::metric);
+    EXPECT_EQ(editor::count_kit_texcoord_bound_differences(*small_span, *make_quad(unit_params(0.0f, 0.0105f), Kit_texture_kind::metric)), 0u);
+    EXPECT_EQ(editor::count_kit_texcoord_bound_differences(*small_span, *make_quad(unit_params(0.0f, 0.0115f), Kit_texture_kind::metric)), 1u);
     std::unique_ptr<GEO::Mesh> planar_a = make_quad(unit_params(0.0f),       Kit_texture_kind::planar);
     std::unique_ptr<GEO::Mesh> planar_b = make_quad(unit_params(0.0f, 1.5f), Kit_texture_kind::planar);
     EXPECT_EQ(editor::count_kit_texcoord_bound_differences(*planar_a, *planar_b), 0u);
@@ -643,18 +691,542 @@ TEST(Kit_texcoords, k6_untextured_facet_leaves_its_neighbour_alone)
     }
 }
 
-// The checks over the shapes of the rows at their defaults; the enforced shapes must pass.
-TEST(Kit_texcoords, every_shape_of_the_rows)
+namespace {
+
+class Texcoord_values
 {
-    const std::vector<std::string>& enforced = get_texcoord_enforced_shapes();
-    for (const Kit_shape_definition& shape : get_library().get_shapes()) {
-        if (std::find(enforced.begin(), enforced.end(), shape.id) == enforced.end()) {
-            continue;
+public:
+    std::string                  label;
+    editor::Kit_parameter_values values;
+};
+
+// The seeds of the shape's pin rows ("<id> <seed>" of Kit_shape_rows::pins).
+auto get_pin_seeds(const std::string& id) -> std::vector<int>
+{
+    static const std::vector<Mesh_pin> pins = get_union(&Kit_shape_rows::pins);
+    std::vector<int> seeds;
+    for (const Mesh_pin& pin : pins) {
+        const std::size_t space = pin.name.rfind(' ');
+        if ((space != std::string::npos) && (pin.name.compare(0, space, id) == 0) && (space == id.size())) {
+            seeds.push_back(std::stoi(pin.name.substr(space + 1)));
         }
-        const Kit_texcoord_report report = editor::check_kit_shape_texcoords(defaults(shape));
-        EXPECT_TRUE(report.is_valid()) << shape.id << ": " << report.failure_count() << " failures, first: " << (report.problems.empty() ? std::string{"none"} : report.problems.front());
+    }
+    return seeds;
+}
+
+// The value sets a shape is checked at: each seed of its pin rows, derived values resolved, in both shadings.
+auto get_texcoord_value_sets(const Kit_shape_definition& shape) -> std::vector<Texcoord_values>
+{
+    std::vector<int> seeds = get_pin_seeds(shape.id);
+    EXPECT_FALSE(seeds.empty()) << shape.id << " has no pin row";
+    if (seeds.empty()) {
+        seeds.push_back(1);
+    }
+    std::vector<Texcoord_values> sets;
+    for (const int seed : seeds) {
+        for (const editor::Kit_shading shading : {editor::Kit_shading::faceted, editor::Kit_shading::smooth}) {
+            editor::Kit_parameter_values values = defaults(shape);
+            EXPECT_TRUE(values.set_int("seed", seed)) << shape.id;
+            values.resolve_derived(default_module, default_wall_height);
+            EXPECT_TRUE(values.set_enum(editor::c_kit_shading_parameter, editor::c_str(shading))) << shape.id;
+            sets.push_back(Texcoord_values{.label = fmt::format("{} seed {} {}", shape.id, seed, editor::c_str(shading)), .values = values});
+        }
+    }
+    return sets;
+}
+
+auto describe_texcoords(const Kit_texcoord_report& report) -> std::string
+{
+    return fmt::format(
+        "setup {} K1 {} K2 {} K3 {} K4 {} K5 {} K6 {} K7 {}, first: {}",
+        report.setup, report.missing, report.zero_area, report.mirrored, report.density, report.discontinuous, report.tangents, report.detail_bounds,
+        (report.problems.empty() ? std::string{"none"} : report.problems.front())
+    );
+}
+
+enum class Texcoord_check : unsigned int { setup = 0, k1, k2, k3, k4, k5, k6, k7 };
+
+constexpr std::array<Texcoord_check, 8> c_texcoord_checks{
+    Texcoord_check::setup, Texcoord_check::k1, Texcoord_check::k2, Texcoord_check::k3,
+    Texcoord_check::k4,    Texcoord_check::k5, Texcoord_check::k6, Texcoord_check::k7
+};
+
+auto get_check_name(const Texcoord_check check) -> const char*
+{
+    constexpr std::array<const char*, 8> names{"setup", "K1", "K2", "K3", "K4", "K5", "K6", "K7"};
+    return names[static_cast<std::size_t>(check)];
+}
+
+auto get_failure_count(const Kit_texcoord_report& report, const Texcoord_check check) -> unsigned int
+{
+    switch (check) {
+        case Texcoord_check::setup: return report.setup;
+        case Texcoord_check::k1:    return report.missing;
+        case Texcoord_check::k2:    return report.zero_area;
+        case Texcoord_check::k3:    return report.mirrored;
+        case Texcoord_check::k4:    return report.density;
+        case Texcoord_check::k5:    return report.discontinuous;
+        case Texcoord_check::k6:    return report.tangents;
+        case Texcoord_check::k7:    return report.detail_bounds;
+    }
+    return 0;
+}
+
+// A check a shape is known to fail, and the most failures it may show at one value set.
+class Known_failure
+{
+public:
+    Texcoord_check check;
+    unsigned int   most;
+};
+
+// Every check but the known ones passes at each value set; each known one fails at one value set at least and at
+// most its bound at every value set, so a limit that grows or starts passing is seen.
+void expect_known_failures(const std::vector<Texcoord_values>& sets, const std::span<const Known_failure> known)
+{
+    std::array<unsigned int, 8> highest{};
+    for (const Texcoord_values& set : sets) {
+        const Kit_texcoord_report report = editor::check_kit_shape_texcoords(set.values);
+        for (const Texcoord_check check : c_texcoord_checks) {
+            const unsigned int count = get_failure_count(report, check);
+            highest[static_cast<std::size_t>(check)] = std::max(highest[static_cast<std::size_t>(check)], count);
+            const std::span<const Known_failure>::iterator found = std::find_if(
+                known.begin(), known.end(), [check](const Known_failure& failure) { return failure.check == check; }
+            );
+            const unsigned int most = (found != known.end()) ? found->most : 0u;
+            EXPECT_LE(count, most) << set.label << ": " << get_check_name(check) << ", " << describe_texcoords(report);
+        }
+    }
+    for (const Known_failure& failure : known) {
+        EXPECT_GT(highest[static_cast<std::size_t>(failure.check)], 0u)
+            << (sets.empty() ? std::string{} : sets.front().label) << ": " << get_check_name(failure.check) << " passes now";
     }
 }
+
+void expect_excluded(const char* id, const std::initializer_list<Known_failure> known)
+{
+    const std::vector<Texcoord_exclusion>& excluded = get_texcoord_excluded_shapes();
+    EXPECT_TRUE(std::any_of(excluded.begin(), excluded.end(), [id](const Texcoord_exclusion& exclusion) { return exclusion.id == id; })) << id;
+    expect_known_failures(get_texcoord_value_sets(get_shape(id)), std::span<const Known_failure>{known.begin(), known.size()});
+}
+
+} // anonymous namespace
+
+// Every shape is enforced or excluded with a reason, exactly once; the enforced shapes pass at every value set.
+TEST(Kit_texcoords, every_shape_of_the_rows)
+{
+    const std::vector<std::string>&        enforced = get_texcoord_enforced_shapes();
+    const std::vector<Texcoord_exclusion>& excluded = get_texcoord_excluded_shapes();
+    std::set<std::string> listed;
+    for (const std::string& id : enforced) {
+        EXPECT_NE(get_library().find(id), nullptr) << id << " is enforced and no shape";
+        EXPECT_TRUE(listed.insert(id).second) << id << " is listed twice";
+    }
+    for (const Texcoord_exclusion& exclusion : excluded) {
+        EXPECT_NE(get_library().find(exclusion.id), nullptr) << exclusion.id << " is excluded and no shape";
+        EXPECT_FALSE(exclusion.reason.empty()) << exclusion.id;
+        EXPECT_TRUE(listed.insert(exclusion.id).second) << exclusion.id << " is listed twice";
+    }
+    for (const Kit_shape_definition& shape : get_library().get_shapes()) {
+        EXPECT_EQ(listed.erase(shape.id), 1u) << shape.id << " is neither enforced nor excluded";
+    }
+    for (const std::string& id : enforced) {
+        const Kit_shape_definition* shape = get_library().find(id);
+        if (shape == nullptr) {
+            continue;
+        }
+        for (const Texcoord_values& set : get_texcoord_value_sets(*shape)) {
+            const Kit_texcoord_report report = editor::check_kit_shape_texcoords(set.values);
+            EXPECT_TRUE(report.is_valid()) << set.label << ": " << describe_texcoords(report);
+        }
+    }
+}
+
+// The excluded shapes, each failing its known checks only.
+TEST(Kit_texcoords, excluded_rock_spire)
+{
+    expect_excluded("nature.rock_spire", {{Texcoord_check::k6, 3}, {Texcoord_check::k7, 1}});
+}
+
+TEST(Kit_texcoords, excluded_tree)
+{
+    expect_excluded("nature.tree", {{Texcoord_check::k6, 1}});
+}
+
+TEST(Kit_texcoords, excluded_bush)
+{
+    expect_excluded("nature.bush", {{Texcoord_check::k6, 3}}); // R4F
+}
+
+TEST(Kit_texcoords, excluded_land_mass)
+{
+    expect_excluded("nature.land_mass", {{Texcoord_check::k5, 235}}); // R4F
+}
+
+TEST(Kit_texcoords, excluded_door_wall)
+{
+    expect_excluded("architecture.door_wall", {{Texcoord_check::k5, 6}}); // R4F
+}
+
+TEST(Kit_texcoords, excluded_battlement)
+{
+    expect_excluded("architecture.battlement", {{Texcoord_check::k5, 24}}); // R4F
+}
+
+TEST(Kit_texcoords, excluded_roof)
+{
+    expect_excluded("architecture.roof", {{Texcoord_check::k5, 1}}); // R4F
+}
+
+TEST(Kit_texcoords, excluded_rock_arch)
+{
+    expect_excluded("nature.rock_arch", {{Texcoord_check::k5, 14}}); // R4F
+}
+
+TEST(Kit_texcoords, excluded_palm_shrub)
+{
+    expect_excluded("nature.palm_shrub", {{Texcoord_check::k5, 259}}); // R4F
+}
+
+TEST(Kit_texcoords, excluded_trestle)
+{
+    expect_excluded("traversal.trestle", {{Texcoord_check::k5, 2}}); // R4F
+}
+
+TEST(Kit_texcoords, excluded_scaffold)
+{
+    expect_excluded("traversal.scaffold", {{Texcoord_check::k5, 8}}); // R4F
+}
+
+// The limits the plan's units list (doc/plans/level_kit_texcoords.md "Units"), each with the checks it fails.
+TEST(Kit_texcoords, limits)
+{
+    class Limit
+    {
+    public:
+        const char*                shape_id;
+        const char*                settings; // "name=value ...", applied over the defaults
+        std::vector<Known_failure> known;
+    };
+    using enum Texcoord_check;
+    const std::vector<Limit> limits{
+        {"industrial.tank",            "radius=8.0 height=1.0",                                          {{k5, 24}}}, // C4: a shallow dome
+        {"ruin.broken_arch",           "span=0.5 rise=8.0",                                              {{k6, 4}}},  // C4: rising 32 half spans
+        {"harbour.boat",               "length=2.0 beam=4.0",                                            {{k5, 5}}},  // C4: wider than long
+        {"harbour.boat",               "form=skiff length=2.0 beam=2.0",                                 {{k5, 1}}},  // C4: as wide as long
+        {"machine.bolt",               "diameter=0.5 turns=40",                                          {{k5, 2}}},  // C5: a thread turn under 0.04 radii
+        {"machine.bolt",               "diameter=0.5 length=0.1",                                        {{k5, 2}}},  // C5
+        {"architecture.window_wall",   "shading=smooth thickness=0.15",                                  {{k6, 2}}},  // C6: thinner than 0.18 m
+        {"architecture.window_wall",   "shading=smooth thickness=0.02",                                  {{k5, 2}, {k6, 2}}}, // C6: under 0.03 m
+        {"architecture.stone_lantern", "cap=square height=0.6 width=2.0",                                {{k5, 16}}}, // C7
+        {"nature.log",                 "form=driftwood",                                                 {{k7, 1}}},  // C7, R3H
+        {"nature.log",                 "form=driftwood shading=faceted",                                 {{k7, 1}}},
+        {"nature.log",                 "length=0.5 width=2.0",                                           {{k7, 1}}},  // R3F: a short wide log
+        {"nature.log",                 "length=0.5 width=0.8 seed=6",                                    {{k7, 1}}},  // R3F
+        {"nature.log",                 "form=stump segments=14",                                         {{k6, 1}}},  // R3F: stumps
+        {"nature.log",                 "form=stump segments=12 seed=2 length=0.5 width=0.8",             {{k6, 2}}},
+        {"nature.log",                 "form=stump length=4.0 width=0.3",                                {{k6, 2}}},
+        {"nature.log",                 "form=stump length=8.0 width=0.2",                                {{k4, 4}, {k6, 29}}},
+        {"nature.shell",               "form=starfish ribs=9",                                           {{k4, 18}}}, // R3F: 1.52 - 1.54 m per tile
+        {"nature.shell",               "form=starfish seed=15",                                          {{k4, 6}}},
+        {"nature.shell",               "form=conch ribs=11 seed=0",                                      {{k4, 2}}},  // R3F
+        {"nature.shell",               "form=conch ribs=11 seed=4",                                      {{k4, 2}}},
+        {"nature.shell",               "form=scallop ribs=12 seed=2 shading=smooth",                     {{k6, 1}}},  // R3G2
+        {"nature.shell",               "form=scallop ribs=12 seed=4 shading=smooth",                     {{k6, 1}}},
+        {"nature.rock_arch",           "roughness=0.9 segments=24 shading=smooth",                       {{k5, 24}, {k6, 1}}}, // C8 (K5: R4F)
+        {"nature.cliff",               "height=4.0 depth=3.0 roughness=0.8 shading=smooth strata=layered ledges=0 seed=1", {{k6, 3}}}, // C8
+        {"nature.cliff",               "height=4.0 depth=3.0 roughness=0.8 shading=smooth strata=blocky ledges=3 seed=10", {{k6, 6}}},
+        {"nature.ground_patch",        "segments=8 size=6.0 dome=0.1 irregularity=0.5",                  {{k6, 2}}},  // C8
+        {"nature.ground_patch",        "segments=8 size=6.0 dome=0.1 irregularity=0.6",                  {{k6, 10}}},
+        {"nature.stepping_stone",      "diameter=4.0 thickness=0.05 sides=5 seed=0",                     {{k5, 2}}},  // C8
+        {"nature.leaf_plant",          "form=fern shading=smooth seed=0",                                {{k6, 5}}},  // C9: croziers
+        {"nature.leaf_plant",          "form=tree_fern shading=smooth seed=3",                           {{k6, 3}}},
+        {"nature.tree",                "species=broadleaf seed=3",                                       {{k6, 1}}},  // C9
+        {"nature.tree",                "species=bare seed=3",                                            {{k6, 1}}}
+    };
+    const auto apply = [](editor::Kit_parameter_values& values, const std::string& name, const std::string& text) -> bool {
+        if (values.set_enum(name, text)) {
+            return true;
+        }
+        if (text.find('.') == std::string::npos) {
+            return values.set_int(name, std::stoi(text));
+        }
+        return values.set_float(name, std::stof(text));
+    };
+    for (const Limit& limit : limits) {
+        editor::Kit_parameter_values values = defaults(get_shape(limit.shape_id));
+        const std::string            settings{limit.settings};
+        std::size_t                  at = 0;
+        while (at < settings.size()) {
+            const std::size_t end   = std::min(settings.find(' ', at), settings.size());
+            const std::string item  = settings.substr(at, end - at);
+            const std::size_t equal = item.find('=');
+            ASSERT_NE(equal, std::string::npos) << item;
+            EXPECT_TRUE(apply(values, item.substr(0, equal), item.substr(equal + 1))) << limit.shape_id << " " << item;
+            at = end + 1;
+        }
+        const std::vector<Texcoord_values> sets{Texcoord_values{.label = fmt::format("{} {}", limit.shape_id, limit.settings), .values = values}};
+        expect_known_failures(sets, limit.known);
+    }
+}
+
+// Checks that cannot run count as failures.
+TEST(Kit_texcoords, setup_failures_count)
+{
+    const Kit_texcoord_report no_shape = editor::check_kit_shape_texcoords(editor::Kit_parameter_values{});
+    EXPECT_EQ(no_shape.setup, 1u);
+    EXPECT_FALSE(no_shape.is_valid());
+
+    // A unit quad mapped at the tile: it passes every check.
+    const editor::Kit_generator quad = [](const editor::Kit_parameter_values&, GEO::Mesh& mesh) {
+        Kit_mesh_builder builder;
+        add_quad_at(builder, 0.0f, unit_params(0.0f));
+        builder.write(mesh);
+    };
+    Kit_shape_definition shape;
+    shape.id             = "test.quad";
+    shape.display_name   = "Quad";
+    shape.material_slots = {"surface"};
+    shape.mesh_kind      = editor::Kit_mesh_kind::surface;
+    shape.generator      = quad;
+    const Kit_texcoord_report passing = editor::check_kit_shape_texcoords(defaults(shape));
+    EXPECT_TRUE(passing.is_valid()) << describe_texcoords(passing);
+
+    // A second slot no facet uses: no part geometries.
+    Kit_shape_definition two_slots = shape;
+    two_slots.material_slots = {"surface", "unused"};
+    const Kit_texcoord_report no_parts = editor::check_kit_shape_texcoords(defaults(two_slots));
+    EXPECT_EQ(no_parts.setup, 1u);
+    EXPECT_FALSE(no_parts.is_valid());
+
+    // Following the detail without the detail parameter.
+    Kit_shape_definition no_detail = shape;
+    no_detail.detail_response = editor::Kit_detail_response::scaled;
+    const Kit_texcoord_report detail = editor::check_kit_shape_texcoords(defaults(no_detail));
+    EXPECT_EQ(detail.setup, 1u);
+    EXPECT_FALSE(detail.is_valid());
+}
+
+// K7 through check_kit_shape_texcoords(): a quad whose size follows the detail.
+TEST(Kit_texcoords, k7_through_the_shape_check)
+{
+    const auto make_shape = [](const editor::Kit_generator& generator) -> Kit_shape_definition {
+        Kit_shape_definition shape;
+        shape.id              = "test.detail_quad";
+        shape.display_name    = "Detail quad";
+        shape.material_slots  = {"surface"};
+        shape.mesh_kind       = editor::Kit_mesh_kind::surface;
+        shape.detail_response = editor::Kit_detail_response::scaled;
+        shape.generator       = generator;
+        editor::Kit_parameter detail;
+        detail.name          = editor::c_kit_detail_parameter;
+        detail.unit          = editor::Kit_unit::ratio;
+        detail.float_default = 0.5f;
+        detail.float_min     = editor::c_kit_detail_min;
+        detail.float_max     = 1.0f;
+        shape.parameters.push_back(detail);
+        return shape;
+    };
+    // The quad 1 + detail wide, mapped at the tile: its bounds follow the detail.
+    const Kit_shape_definition follows = make_shape([](const editor::Kit_parameter_values& values, GEO::Mesh& mesh) {
+        const float width = 1.0f + values.get_float(editor::c_kit_detail_parameter);
+        Kit_mesh_builder builder;
+        const uint32_t a = builder.add_vertex(glm::vec3{0.0f,  0.0f, 0.0f});
+        const uint32_t b = builder.add_vertex(glm::vec3{width, 0.0f, 0.0f});
+        const uint32_t c = builder.add_vertex(glm::vec3{width, 1.0f, 0.0f});
+        const uint32_t d = builder.add_vertex(glm::vec3{0.0f,  1.0f, 0.0f});
+        builder.add_quad(a, b, c, d);
+        builder.set_facet_params(std::array<glm::vec2, 4>{glm::vec2{0.0f, 0.0f}, glm::vec2{width, 0.0f}, glm::vec2{width, -1.0f}, glm::vec2{0.0f, -1.0f}});
+        builder.write(mesh);
+    });
+    const Kit_texcoord_report report = editor::check_kit_shape_texcoords(defaults(follows));
+    EXPECT_EQ(report.detail_bounds, 1u) << describe_texcoords(report);
+    EXPECT_EQ(report.failure_count(), 1u) << describe_texcoords(report);
+    const Kit_shape_definition fixed_size = make_shape([](const editor::Kit_parameter_values&, GEO::Mesh& mesh) {
+        Kit_mesh_builder builder;
+        add_quad_at(builder, 0.0f, unit_params(0.0f));
+        builder.write(mesh);
+    });
+    const Kit_texcoord_report fixed_report = editor::check_kit_shape_texcoords(defaults(fixed_size));
+    EXPECT_TRUE(fixed_report.is_valid()) << describe_texcoords(fixed_report);
+}
+
+TEST(Kit_texcoords, k1_non_finite_coordinate_fails)
+{
+    for (const float bad : {std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity()}) {
+        std::array<glm::vec2, 4> params = unit_params(0.0f);
+        params[2].x = bad;
+        const Kit_texcoord_report report = check(*make_quad(params, Kit_texture_kind::metric));
+        EXPECT_EQ(report.missing, 1u) << bad;
+        EXPECT_FALSE(report.is_valid()) << bad;
+    }
+}
+
+TEST(Kit_texcoords, k4_denser_component_without_a_facet_at_the_tile_fails)
+{
+    // U11: two quads joined continuously, both half a metre wide per tile along u: no facet of the component reaches it.
+    Kit_mesh_builder builder;
+    const uint32_t a = builder.add_vertex(glm::vec3{0.0f, 0.0f, 0.0f});
+    const uint32_t b = builder.add_vertex(glm::vec3{0.5f, 0.0f, 0.0f});
+    const uint32_t c = builder.add_vertex(glm::vec3{0.5f, 1.0f, 0.0f});
+    const uint32_t d = builder.add_vertex(glm::vec3{0.0f, 1.0f, 0.0f});
+    const uint32_t e = builder.add_vertex(glm::vec3{1.0f, 0.0f, 0.0f});
+    const uint32_t f = builder.add_vertex(glm::vec3{1.0f, 1.0f, 0.0f});
+    builder.add_quad(a, b, c, d);
+    builder.set_facet_params(unit_params(0.0f));
+    builder.add_quad(b, e, f, c);
+    builder.set_facet_params(unit_params(1.0f));
+    GEO::Mesh mesh{3, true};
+    builder.write(mesh);
+    const Kit_texcoord_report report = check(mesh);
+    EXPECT_EQ(report.discontinuous, 0u);
+    EXPECT_EQ(report.density, 2u);
+    EXPECT_EQ(report.taper, 0u);
+}
+
+TEST(Kit_texcoords, k4_reach_along_u_and_v_may_come_from_two_facets)
+{
+    // U11 judges each dense direction by the component: one triangle at the tile along u and dense along v, its
+    // neighbour at the tile along v and dense along u, are taper together and each fails alone.
+    const auto add_first = [](Kit_mesh_builder& builder) -> std::array<uint32_t, 3> {
+        const uint32_t a = builder.add_vertex(glm::vec3{0.0f, 0.0f, 0.0f});
+        const uint32_t b = builder.add_vertex(glm::vec3{1.0f, 0.0f, 0.0f});
+        const uint32_t c = builder.add_vertex(glm::vec3{0.0f, 0.5f, 0.0f});
+        builder.add_triangle(a, b, c);
+        builder.set_facet_params(std::array<glm::vec2, 3>{glm::vec2{0.0f, 0.0f}, glm::vec2{1.0f, 0.0f}, glm::vec2{0.0f, -1.0f}});
+        return {a, b, c};
+    };
+    // dP/du = (0.4, 0.3), dP/dv = (0.6, -0.8): half a metre per tile along u, one along v.
+    const auto add_second = [](Kit_mesh_builder& builder, const uint32_t b, const uint32_t c) {
+        const uint32_t q = builder.add_vertex(glm::vec3{0.4f, 0.8f, 0.0f});
+        builder.add_triangle(c, b, q);
+        builder.set_facet_params(std::array<glm::vec2, 3>{glm::vec2{0.0f, -1.0f}, glm::vec2{1.0f, 0.0f}, glm::vec2{1.0f, -1.0f}});
+    };
+    {
+        Kit_mesh_builder builder;
+        const std::array<uint32_t, 3> first = add_first(builder);
+        add_second(builder, first[1], first[2]);
+        GEO::Mesh mesh{3, true};
+        builder.write(mesh);
+        const Kit_texcoord_report report = check(mesh);
+        EXPECT_EQ(report.discontinuous, 0u);
+        EXPECT_EQ(report.density, 0u) << describe_texcoords(report);
+        EXPECT_EQ(report.taper, 2u);
+    }
+    {
+        Kit_mesh_builder builder;
+        add_first(builder);
+        GEO::Mesh mesh{3, true};
+        builder.write(mesh);
+        EXPECT_EQ(check(mesh).density, 1u);
+    }
+    {
+        Kit_mesh_builder builder;
+        const uint32_t b = builder.add_vertex(glm::vec3{1.0f, 0.0f, 0.0f});
+        const uint32_t c = builder.add_vertex(glm::vec3{0.0f, 0.5f, 0.0f});
+        add_second(builder, b, c);
+        GEO::Mesh mesh{3, true};
+        builder.write(mesh);
+        EXPECT_EQ(check(mesh).density, 1u);
+    }
+}
+
+namespace {
+
+// Forms of the c*_forms tests that fail a check R4G made stricter (K5 by U20, seams bounded), pinned until R4F fixes
+// their shapes (doc/plans/level_kit_texcoords.md, R4G); keyed by the forms tests' labels.
+auto get_r4f_forms() -> const std::map<std::string, std::vector<Known_failure>>&
+{
+    using enum Texcoord_check;
+    static const std::map<std::string, std::vector<Known_failure>> forms{
+        {"architecture.roof gable curve 0", {{k5, 1}}}, // R4F: planar course faces 43 - 45 degrees apart; the slab's along period not whole
+        {"architecture.roof gable curve 0.3", {{k5, 12}}},
+        {"architecture.roof hip curve 0", {{k5, 168}}},
+        {"architecture.roof hip curve 0.3", {{k5, 136}}},
+        {"architecture.roof shed curve 0.3", {{k5, 11}}},
+        {"architecture.roof pyramid curve 0", {{k5, 168}}},
+        {"architecture.roof pyramid curve 0.3", {{k5, 136}}},
+        {"architecture.door_wall length 2", {{k5, 6}}}, // R4F: metric faces 48 degrees from planar faces
+        {"architecture.door_wall height 2.6", {{k5, 2}}},
+        {"architecture.battlement merlon swallowtail", {{k5, 25}}}, // R4F: planar faces 45 degrees apart
+        {"architecture.battlement merlon pointed", {{k5, 25}}},
+        {"ruin.broken_wall break jagged steps 24", {{k5, 12}}}, // R4F: planar break faces 45 degrees apart
+        {"ruin.broken_wall break slope steps 3", {{k5, 1}}},
+        {"traversal.scaffold braces single levels 6", {{k5, 12}}}, // R4F: a sheared brace end within the crease angle
+        {"traversal.scaffold braces single depth 4.0", {{k5, 4}}},
+        {"traversal.scaffold width 1.0 depth 1.0", {{k5, 8}}},
+        {"traversal.scaffold level_height 6.0 levels 2", {{k5, 8}}},
+        {"harbour.crane form tower jib_angle 10.0", {{k5, 32}}}, // R4F: a sheared brace end within the crease angle
+        {"harbour.crane form tower jib_angle 60.0", {{k5, 32}}},
+        {"harbour.crane form tower height 40.0", {{k5, 32}}},
+        {"harbour.crane form tower jib_length 1.0", {{k5, 32}}},
+        {"industrial.truss pattern cross bays 16", {{k5, 128}}}, // R4F: a sheared brace end within the crease angle
+        {"industrial.truss pattern warren bays 16", {{k5, 64}}},
+        {"architecture.window_wall head=flat thickness=0.02", {{k5, 2}}}, // R4F: C6 limit: the groove of a wall under 0.03 m
+        {"architecture.window_wall head=pointed thickness=0.02", {{k5, 2}}},
+        {"nature.rock_arch shading=smooth", {{k5, 14}}}, // R4F: its along period not whole
+        {"nature.rock_arch span=2.5 rise=2.6 thickness=0.8 depth=1.2 roughness=0.3", {{k5, 14}}},
+        {"nature.rock_arch span=5.0 rise=4.0 thickness=2.0 depth=2.6 roughness=0.9 segments=8", {{k5, 7}}},
+        {"nature.rock_arch span=2.5 rise=4.0 thickness=0.8 depth=2.6 roughness=0.6 shading=smooth", {{k5, 14}}},
+        {"nature.rock_arch segments=8 shading=smooth", {{k5, 8}}},
+        {"nature.rock_arch segments=24 roughness=0.3 shading=smooth", {{k5, 24}}},
+        {"nature.rock_arch segments=24 roughness=0.9", {{k5, 24}}},
+        {"nature.rock_arch span=12.0 rise=10.0", {{k5, 12}}},
+        {"nature.rock_arch span=1.0 rise=1.0 thickness=0.4 depth=0.5", {{k5, 13}}},
+        {"nature.rock_arch seed=3", {{k5, 14}}},
+        {"nature.rock_arch seed=7 shading=smooth", {{k5, 14}}},
+        {"nature.rock_arch roughness=0.9 seed=5", {{k5, 14}}},
+        {"nature.land_mass footprint=3.0 height=0.5 erosion=0.2 seed=3 shading=faceted", {{k5, 221}}}, // R4F: U19: planar per facet
+        {"nature.land_mass footprint=3.0 height=0.5 erosion=0.9 seed=3 shading=faceted", {{k5, 223}}},
+        {"nature.land_mass footprint=3.0 height=2.0 erosion=0.2 seed=3 shading=faceted", {{k5, 233}}},
+        {"nature.land_mass footprint=3.0 height=2.0 erosion=0.9 seed=3 shading=faceted", {{k5, 229}}},
+        {"nature.land_mass footprint=8.0 height=0.5 erosion=0.2 seed=3 shading=faceted", {{k5, 223}}},
+        {"nature.land_mass footprint=8.0 height=0.5 erosion=0.9 seed=3 shading=faceted", {{k5, 223}}},
+        {"nature.land_mass footprint=8.0 height=2.0 erosion=0.2 seed=3 shading=faceted", {{k5, 224}}},
+        {"nature.land_mass footprint=8.0 height=2.0 erosion=0.9 seed=3 shading=faceted", {{k5, 221}}},
+        {"nature.palm species=fan height=5.0 bend=0.0 fronds=8 frond_length=3.0 droop=0.2 seed=0 shading=faceted", {{k5, 109}}}, // R4F: the fan leaves' fitted u jumps
+        {"nature.palm species=fan height=5.0 bend=0.0 fronds=8 frond_length=3.0 droop=0.2 seed=0 shading=smooth", {{k5, 109}}},
+        {"nature.palm_clump species=rhapis stems=3 height=0.6 spread=0.8 fronds=4 seed=3 shading=faceted", {{k5, 84}}}, // R4F: the rhapis fan leaves' fitted u jumps
+        {"nature.palm_clump species=rhapis stems=9 height=0.6 spread=0.2 fronds=4 seed=0 shading=faceted", {{k5, 252}}},
+        {"nature.palm_clump species=rhapis stems=9 height=1.6 spread=0.8 fronds=4 seed=3 shading=faceted", {{k5, 252}}},
+        {"nature.palm_clump species=rhapis stems=3 height=0.6 spread=0.8 fronds=4 seed=3 shading=smooth", {{k5, 84}}},
+        {"nature.palm_clump species=rhapis stems=9 height=0.6 spread=0.2 fronds=4 seed=0 shading=smooth", {{k5, 252}}},
+        {"nature.palm_clump species=rhapis stems=9 height=1.6 spread=0.8 fronds=4 seed=3 shading=smooth", {{k5, 252}}},
+        {"nature.palm_shrub shading=faceted", {{k5, 223}}}, // R4F: the fronds' fitted u jumps
+        {"nature.palm_shrub species=palmetto size=0.6 fronds=5 seed=0 shading=faceted", {{k5, 99}}},
+        {"nature.palm_shrub species=palmetto size=0.6 fronds=16 seed=3 shading=faceted", {{k5, 294}}},
+        {"nature.palm_shrub species=palmetto size=2.5 fronds=16 seed=0 shading=faceted", {{k5, 294}}},
+        {"nature.palm_shrub species=seedling size=0.6 fronds=16 seed=0 shading=faceted", {{k5, 144}}},
+        {"nature.palm_shrub species=seedling size=2.5 fronds=5 seed=3 shading=faceted", {{k5, 45}}},
+        {"nature.palm_shrub species=palmetto size=0.6 fronds=5 seed=0 shading=smooth", {{k5, 99}}},
+        {"nature.palm_shrub species=palmetto size=0.6 fronds=16 seed=3 shading=smooth", {{k5, 294}}},
+        {"nature.palm_shrub species=palmetto size=2.5 fronds=16 seed=0 shading=smooth", {{k5, 294}}},
+        {"nature.palm_shrub species=seedling size=0.6 fronds=16 seed=0 shading=smooth", {{k5, 144}}},
+        {"nature.palm_shrub species=seedling size=2.5 fronds=5 seed=3 shading=smooth", {{k5, 45}}},
+        {"nature.leaf_plant form=taro height=0.4 leaves=4 droop=0.7 leaf_width=0.25 seed=3 shading=faceted", {{k5, 40}}}, // R4F: the taro leaves' fitted u jumps
+        {"nature.leaf_plant form=taro height=4.0 leaves=4 droop=0.1 leaf_width=0.25 seed=0 shading=faceted", {{k5, 40}}},
+        {"nature.leaf_plant form=taro height=4.0 leaves=12 droop=0.1 leaf_width=0.45 seed=7 shading=faceted", {{k5, 120}}},
+        {"nature.leaf_plant form=taro height=0.4 leaves=4 droop=0.1 leaf_width=0.45 seed=7 shading=smooth", {{k5, 40}}},
+        {"nature.leaf_plant form=taro height=4.0 leaves=4 droop=0.1 leaf_width=0.25 seed=0 shading=smooth", {{k5, 40}}},
+        {"nature.leaf_plant form=taro height=4.0 leaves=12 droop=0.1 leaf_width=0.45 seed=7 shading=smooth", {{k5, 120}}},
+    };
+    return forms;
+}
+
+// The form passes every check, or fails only the checks get_r4f_forms() pins for it.
+void expect_form_texcoords(const std::string& label, const editor::Kit_parameter_values& values)
+{
+    const std::map<std::string, std::vector<Known_failure>>& known = get_r4f_forms();
+    const std::map<std::string, std::vector<Known_failure>>::const_iterator found = known.find(label);
+    if (found != known.end()) {
+        expect_known_failures(std::vector<Texcoord_values>{Texcoord_values{.label = label, .values = values}}, found->second);
+        return;
+    }
+    const Kit_texcoord_report report = editor::check_kit_shape_texcoords(values);
+    EXPECT_TRUE(report.is_valid()) << "FORM " << label << " | " << describe_texcoords(report);
+}
+
+} // anonymous namespace
 
 // The forms the defaults leave out: every roof form flat and curved, every column order, the plain entablature.
 TEST(Kit_texcoords, c1_forms)
@@ -686,8 +1258,7 @@ TEST(Kit_texcoords, c1_forms)
         if (form.curve > 0.0f) {
             ASSERT_TRUE(values.set_float("curve", form.curve));
         }
-        const Kit_texcoord_report report = editor::check_kit_shape_texcoords(values);
-        EXPECT_TRUE(report.is_valid()) << form.shape_id << " " << form.enum_value << " curve " << form.curve << ": " << report.failure_count() << " failures, first: " << (report.problems.empty() ? std::string{"none"} : report.problems.front());
+        expect_form_texcoords(fmt::format("{} {} curve {}", form.shape_id, form.enum_value, form.curve), values);
         const editor::Kit_mesh_report mesh_report = editor::check_kit_shape(values);
         EXPECT_TRUE(mesh_report.is_valid()) << form.shape_id << " " << form.enum_value << " curve " << form.curve << ": " << (mesh_report.problems.empty() ? std::string{"none"} : mesh_report.problems.front());
     }
@@ -751,7 +1322,7 @@ TEST(Kit_texcoords, c1_curved_ring_roof_continues_across_its_rings)
         }
         EXPECT_GT(ring_lines, 8u) << form;
         // Each facet maps in its own plane at the tile (K4 planar).
-        EXPECT_EQ(editor::check_kit_texcoords(mesh, Kit_normal_style::faceted, 45.0f).density, 0u) << form;
+        EXPECT_EQ(editor::check_kit_texcoords(mesh, 45.0f).density, 0u) << form;
     }
 }
 
@@ -796,8 +1367,7 @@ TEST(Kit_texcoords, c2_forms)
             ASSERT_TRUE(values.set_int(form.name, static_cast<int>(form.number))) << form.shape_id << " " << form.name;
         }
         const std::string         name   = fmt::format("{} {} {}", form.shape_id, form.name, (form.enum_value != nullptr) ? std::string{form.enum_value} : fmt::format("{}", form.number));
-        const Kit_texcoord_report report = editor::check_kit_shape_texcoords(values);
-        EXPECT_TRUE(report.is_valid()) << name << ": " << report.failure_count() << " failures, first: " << (report.problems.empty() ? std::string{"none"} : report.problems.front());
+        expect_form_texcoords(name, values);
         const editor::Kit_mesh_report mesh_report = editor::check_kit_shape(values);
         EXPECT_TRUE(mesh_report.is_valid()) << name << ": " << (mesh_report.problems.empty() ? std::string{"none"} : mesh_report.problems.front());
     }
@@ -895,8 +1465,7 @@ TEST(Kit_texcoords, c3_forms)
         editor::Kit_parameter_values values = defaults(get_shape(form.shape_id));
         ASSERT_TRUE(apply(values, form.first_name,  form.first_value))  << form.shape_id << " " << form.first_name;
         ASSERT_TRUE(apply(values, form.second_name, form.second_value)) << form.shape_id << " " << form.second_name;
-        const Kit_texcoord_report report = editor::check_kit_shape_texcoords(values);
-        EXPECT_TRUE(report.is_valid()) << form.shape_id << " " << form.first_name << " " << form.first_value << " " << form.second_name << " " << form.second_value << ": " << report.failure_count() << " failures, first: " << (report.problems.empty() ? std::string{"none"} : report.problems.front());
+        expect_form_texcoords(fmt::format("{} {} {} {} {}", form.shape_id, form.first_name, form.first_value, form.second_name, form.second_value), values);
         const editor::Kit_mesh_report mesh_report = editor::check_kit_shape(values);
         EXPECT_TRUE(mesh_report.is_valid()) << form.shape_id << " " << form.first_name << " " << form.first_value << " " << form.second_name << " " << form.second_value << ": " << (mesh_report.problems.empty() ? std::string{"none"} : mesh_report.problems.front());
     }
@@ -1102,8 +1671,7 @@ TEST(Kit_texcoords, c4_forms)
         editor::Kit_parameter_values values = defaults(get_shape(form.shape_id));
         ASSERT_TRUE(apply(values, form.first_name,  form.first_value))  << form.shape_id << " " << form.first_name;
         ASSERT_TRUE(apply(values, form.second_name, form.second_value)) << form.shape_id << " " << form.second_name;
-        const Kit_texcoord_report report = editor::check_kit_shape_texcoords(values);
-        EXPECT_TRUE(report.is_valid()) << form.shape_id << " " << form.first_name << " " << form.first_value << " " << form.second_name << " " << form.second_value << ": " << report.failure_count() << " failures, first: " << (report.problems.empty() ? std::string{"none"} : report.problems.front());
+        expect_form_texcoords(fmt::format("{} {} {} {} {}", form.shape_id, form.first_name, form.first_value, form.second_name, form.second_value), values);
         const editor::Kit_mesh_report mesh_report = editor::check_kit_shape(values);
         EXPECT_TRUE(mesh_report.is_valid()) << form.shape_id << " " << form.first_name << " " << form.first_value << " " << form.second_name << " " << form.second_value << ": " << (mesh_report.problems.empty() ? std::string{"none"} : mesh_report.problems.front());
     }
@@ -1308,8 +1876,7 @@ TEST(Kit_texcoords, c5_forms)
         editor::Kit_parameter_values values = defaults(get_shape(form.shape_id));
         ASSERT_TRUE(apply(values, form.first_name,  form.first_value))  << form.shape_id << " " << form.first_name;
         ASSERT_TRUE(apply(values, form.second_name, form.second_value)) << form.shape_id << " " << form.second_name;
-        const Kit_texcoord_report report = editor::check_kit_shape_texcoords(values);
-        EXPECT_TRUE(report.is_valid()) << form.shape_id << " " << form.first_name << " " << form.first_value << " " << form.second_name << " " << form.second_value << ": " << report.failure_count() << " failures, first: " << (report.problems.empty() ? std::string{"none"} : report.problems.front());
+        expect_form_texcoords(fmt::format("{} {} {} {} {}", form.shape_id, form.first_name, form.first_value, form.second_name, form.second_value), values);
         const editor::Kit_mesh_report mesh_report = editor::check_kit_shape(values);
         EXPECT_TRUE(mesh_report.is_valid()) << form.shape_id << " " << form.first_name << " " << form.first_value << " " << form.second_name << " " << form.second_value << ": " << (mesh_report.problems.empty() ? std::string{"none"} : mesh_report.problems.front());
     }
@@ -1471,8 +2038,7 @@ TEST(Kit_texcoords, c6_forms)
             ASSERT_TRUE(apply(values, value.first, value.second)) << form.shape_id << " " << value.first;
             label += fmt::format(" {}={}", value.first, value.second);
         }
-        const Kit_texcoord_report report = editor::check_kit_shape_texcoords(values);
-        EXPECT_TRUE(report.is_valid()) << label << ": " << report.failure_count() << " failures, first: " << (report.problems.empty() ? std::string{"none"} : report.problems.front());
+        expect_form_texcoords(label, values);
         const editor::Kit_mesh_report mesh_report = editor::check_kit_shape(values);
         EXPECT_TRUE(mesh_report.is_valid()) << label << ": " << (mesh_report.problems.empty() ? std::string{"none"} : mesh_report.problems.front());
     }
@@ -1725,8 +2291,7 @@ TEST(Kit_texcoords, c7_forms)
             ASSERT_TRUE(apply(values, value.first, value.second)) << form.shape_id << " " << value.first;
             label += fmt::format(" {}={}", value.first, value.second);
         }
-        const Kit_texcoord_report report = editor::check_kit_shape_texcoords(values);
-        EXPECT_TRUE(report.is_valid()) << label << ": " << report.failure_count() << " failures, first: " << (report.problems.empty() ? std::string{"none"} : report.problems.front());
+        expect_form_texcoords(label, values);
         const editor::Kit_mesh_report mesh_report = editor::check_kit_shape(values);
         EXPECT_TRUE(mesh_report.is_valid()) << label << ": " << (mesh_report.problems.empty() ? std::string{"none"} : mesh_report.problems.front());
     }
@@ -1857,8 +2422,7 @@ TEST(Kit_texcoords, c8_forms)
             ASSERT_TRUE(apply(values, value.first, value.second)) << form.shape_id << " " << value.first;
             label += fmt::format(" {}={}", value.first, value.second);
         }
-        const Kit_texcoord_report report = editor::check_kit_shape_texcoords(values);
-        EXPECT_TRUE(report.is_valid()) << label << ": " << report.failure_count() << " failures, first: " << (report.problems.empty() ? std::string{"none"} : report.problems.front());
+        expect_form_texcoords(label, values);
         const editor::Kit_mesh_report mesh_report = editor::check_kit_shape(values);
         EXPECT_TRUE(mesh_report.is_valid()) << label << ": " << (mesh_report.problems.empty() ? std::string{"none"} : mesh_report.problems.front());
     }
@@ -2092,8 +2656,7 @@ TEST(Kit_texcoords, c9_forms)
             ASSERT_TRUE(apply(values, value.first, value.second)) << form.shape_id << " " << value.first;
             label += fmt::format(" {}={}", value.first, value.second);
         }
-        const Kit_texcoord_report report = editor::check_kit_shape_texcoords(values);
-        EXPECT_TRUE(report.is_valid()) << label << ": " << report.failure_count() << " failures, first: " << (report.problems.empty() ? std::string{"none"} : report.problems.front());
+        expect_form_texcoords(label, values);
         const editor::Kit_mesh_report mesh_report = editor::check_kit_shape(values);
         EXPECT_TRUE(mesh_report.is_valid()) << label << ": " << (mesh_report.problems.empty() ? std::string{"none"} : mesh_report.problems.front());
     }
@@ -2255,7 +2818,7 @@ TEST(Kit_texcoords, c4_tunnel_bore_maps_u_along_x_and_does_not_follow_segments)
             }
         }
     }
-    EXPECT_GT(matched, coarse.size() / 2) << matched << " of " << coarse.size() << " corners";
+    EXPECT_EQ(matched, coarse.size()) << matched << " of " << coarse.size() << " corners";
 }
 
 TEST(Kit_texcoords, c5_bolt_shank_v_continues_across_the_turns)
@@ -2317,32 +2880,28 @@ TEST(Kit_texcoords, c4_boat_rim_seam_at_the_stem_is_a_whole_tile)
             }
         }
     }
-    // The two gunwales meet there one tile apart along s and equal across: a seam, not a continuation.
-    bool found = false;
-    for (const glm::vec2& a : at_stem) {
-        for (const glm::vec2& b : at_stem) {
-            if ((std::abs(std::abs(a.x - b.x) - editor::c_kit_metres_per_tile) < 1.0e-4f) && (std::abs(a.y - b.y) < 1.0e-4f)) {
-                found = true;
-            }
+    // The two gunwales meet there one tile apart along s: every corner at the stem takes one of two s values one tile
+    // apart, and both sides reach the rim's top edge at the same t.
+    ASSERT_GE(at_stem.size(), 2u);
+    std::vector<float> s_values;
+    for (const glm::vec2& t : at_stem) {
+        if (std::none_of(s_values.begin(), s_values.end(), [&t](const float s) { return std::abs(s - t.x) < 1.0e-4f; })) {
+            s_values.push_back(t.x);
         }
     }
-    EXPECT_TRUE(found) << at_stem.size() << " corners at the stem";
-}
-
-// The driftwood form of the log: every check but K7's bounds (the bark patch of whole cells changes slot with `detail`).
-TEST(Kit_texcoords, c7_driftwood_fails_nothing_but_the_slot_bounds)
-{
-    for (const char* const shading : {"faceted", "smooth"}) {
-        editor::Kit_parameter_values values = defaults(get_shape("nature.log"));
-        ASSERT_TRUE(values.set_enum("form", "driftwood"));
-        ASSERT_TRUE(values.set_enum("shading", shading));
-        const Kit_texcoord_report report = editor::check_kit_shape_texcoords(values);
-        EXPECT_EQ(report.missing + report.zero_area + report.mirrored + report.density + report.discontinuous + report.tangents, 0u)
-            << shading << ": " << (report.problems.empty() ? std::string{"none"} : report.problems.front());
+    ASSERT_EQ(s_values.size(), 2u) << at_stem.size() << " corners at the stem";
+    EXPECT_NEAR(std::abs(s_values[0] - s_values[1]), 1.0f, 1.0e-4f);
+    float top_t = std::numeric_limits<float>::max();
+    for (const glm::vec2& t : at_stem) {
+        top_t = std::min(top_t, t.y);
+    }
+    for (const float s : s_values) {
+        EXPECT_TRUE(std::any_of(at_stem.begin(), at_stem.end(), [s, top_t](const glm::vec2& t) {
+            return (std::abs(t.x - s) < 1.0e-4f) && (std::abs(t.y - top_t) < 1.0e-4f);
+        })) << s;
     }
 }
 
-// Writes logs/kit_texcoord_survey.txt: the work list of the units that give shapes their coordinates.
 // The hill's crest and outcrops stand by angle (T9): the same at the fewest and the most columns.
 TEST(Kit_texcoords, c9_hill_crest_and_rocks_do_not_follow_segments)
 {
@@ -2372,37 +2931,43 @@ TEST(Kit_texcoords, c9_hill_crest_and_rocks_do_not_follow_segments)
         }
         return crest;
     };
-    const auto get_rock_points = [](const GEO::Mesh& mesh, const std::vector<uint32_t>& slots) -> std::vector<glm::vec3> {
-        std::vector<glm::vec3> points;
+    // The rocks' corners in order: position and texture coordinate.
+    const auto get_rock_corners = [](const GEO::Mesh& mesh, const std::vector<uint32_t>& slots) -> std::vector<std::pair<glm::vec3, glm::vec2>> {
+        erhe::geometry::Attribute_present<GEO::vec2f> texcoord{mesh.facet_corners.attributes(), erhe::geometry::Attribute_descriptors::s_texcoord_0};
+        std::vector<std::pair<glm::vec3, glm::vec2>> corners;
         for (GEO::index_t f = 0; f < mesh.facets.nb(); ++f) {
             if (slots[f] != 1) {
                 continue;
             }
             for (GEO::index_t c = 0; c < mesh.facets.nb_vertices(f); ++c) {
                 const GEO::vec3f p = erhe::geometry::get_pointf(mesh.vertices, mesh.facets.vertex(f, c));
-                points.push_back(glm::vec3{p.x, p.y, p.z});
+                const GEO::vec2f t = texcoord.get(mesh.facets.corner(f, c));
+                corners.emplace_back(glm::vec3{p.x, p.y, p.z}, glm::vec2{t.x, t.y});
             }
         }
-        return points;
+        return corners;
     };
     const glm::vec3 few_crest  = get_crest(*few_mesh, few_slots);
     const glm::vec3 many_crest = get_crest(*many_mesh, many_slots);
     EXPECT_NEAR(few_crest.x, many_crest.x, 1.0e-4f);
     EXPECT_NEAR(few_crest.z, many_crest.z, 1.0e-4f);
-    const std::vector<glm::vec3> few_rocks  = get_rock_points(*few_mesh, few_slots);
-    const std::vector<glm::vec3> many_rocks = get_rock_points(*many_mesh, many_slots);
+    const std::vector<std::pair<glm::vec3, glm::vec2>> few_rocks  = get_rock_corners(*few_mesh, few_slots);
+    const std::vector<std::pair<glm::vec3, glm::vec2>> many_rocks = get_rock_corners(*many_mesh, many_slots);
+    ASSERT_FALSE(few_rocks.empty());
     ASSERT_EQ(few_rocks.size(), many_rocks.size());
     for (std::size_t i = 0; i < few_rocks.size(); ++i) {
-        EXPECT_NEAR(glm::length(few_rocks[i] - many_rocks[i]), 0.0f, 1.0e-3f) << i;
+        EXPECT_NEAR(glm::length(few_rocks[i].first  - many_rocks[i].first),  0.0f, 1.0e-3f) << i;
+        EXPECT_NEAR(glm::length(few_rocks[i].second - many_rocks[i].second), 0.0f, 1.0e-3f) << i;
     }
 }
 
+// Writes logs/kit_texcoord_survey.txt: the work list of the units that give shapes their coordinates.
 TEST(Kit_texcoords, DISABLED_survey)
 {
     std::filesystem::create_directories("logs");
     std::FILE* file = std::fopen("logs/kit_texcoord_survey.txt", "wb");
     ASSERT_NE(file, nullptr);
-    const std::string header = "# id | row (batch index of the rows tables) | facets | K1 missing | K2 zero area | K3 mirrored | K4 density (extreme) | K4 taper | K5 discontinuous (whole seams, fractional seams) | K5 pole | K6 tangents | K7 bounds\n";
+    const std::string header = "# id | row (batch index of the rows tables) | facets | K1 missing | K2 zero area | K3 mirrored | K4 density (extreme) | K4 taper | K5 discontinuous (whole seams, fractional seams) | K5 pole | K6 tangents | K7 bounds | setup\n";
     std::fwrite(header.data(), 1, header.size(), file);
     const std::vector<Kit_shape_rows>& batches = get_all_rows();
     for (std::size_t batch = 0; batch < batches.size(); ++batch) {
@@ -2410,10 +2975,10 @@ TEST(Kit_texcoords, DISABLED_survey)
             const Kit_shape_definition& shape  = get_shape(id.c_str());
             const Kit_texcoord_report   report = editor::check_kit_shape_texcoords(defaults(shape));
             const std::string line = fmt::format(
-                "{} | {} | {} | {} | {} | {} | {} ({}) | {} | {} ({}, {}) | {} | {} | {}\n",
+                "{} | {} | {} | {} | {} | {} | {} ({}) | {} | {} ({}, {}) | {} | {} | {} | {}\n",
                 id, batch, report.facet_count, report.missing, report.zero_area, report.mirrored,
                 report.density, report.extreme_stretch, report.taper,
-                report.discontinuous, report.whole_seams, report.fractional_seams, report.pole, report.tangents, report.detail_bounds
+                report.discontinuous, report.whole_seams, report.fractional_seams, report.pole, report.tangents, report.detail_bounds, report.setup
             );
             std::fwrite(line.data(), 1, line.size(), file);
         }

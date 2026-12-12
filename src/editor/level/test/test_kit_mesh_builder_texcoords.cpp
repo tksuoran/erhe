@@ -19,6 +19,10 @@ using editor::Kit_texture_kind;
 using editor::Kit_texture_scope;
 using editor::c_kit_metres_per_tile;
 
+// At one metre per tile metres and tiles are equal, so no expectation here can see a missing conversion: another tile
+// needs a test that tells them apart.
+static_assert(c_kit_metres_per_tile == 1.0f);
+
 auto has_texcoord(const GEO::Mesh& mesh, const GEO::index_t facet, const GEO::index_t local_corner) -> bool
 {
     GEO::AttributesManager& attributes = const_cast<GEO::Mesh&>(mesh).facet_corners.attributes();

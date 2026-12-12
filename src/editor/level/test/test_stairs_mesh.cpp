@@ -85,7 +85,7 @@ void expect_valid(const Curve_path& path, const Stairs_values& values, const cha
     ASSERT_EQ(refusal, "") << name;
     EXPECT_TRUE(mesh_report.is_valid()) << name << ": " << describe(mesh_report);
     // T4: every face carries texture coordinate 0 mapped in its own plane.
-    const editor::Kit_texcoord_report texcoords = editor::check_kit_texcoords(mesh, editor::Kit_normal_style::smooth_with_hard_edges, editor::c_stairs_crease_angle_degrees);
+    const editor::Kit_texcoord_report texcoords = editor::check_kit_texcoords(mesh, editor::c_stairs_crease_angle_degrees);
     EXPECT_EQ(texcoords.failure_count(), 0u) << name << ": " << (texcoords.problems.empty() ? std::string{"none"} : texcoords.problems.front());
     EXPECT_EQ(mesh_report.component_count, 1u) << name;
     EXPECT_LE(report.fit.max_deviation, values.max_rise + 1.0e-3f) << name;
