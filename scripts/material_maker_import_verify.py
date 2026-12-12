@@ -1281,8 +1281,8 @@ def run_ungroup(editor, work_dir):
         check("ungroup narrowing: a switch_grayscale keeps the f conversion between the rgba ends",
               (len(switches) == 1) and has_link(graph, uniform_id, 0, switches[0]["id"], 0), json.dumps(reply))
         _, _, pixels = decode_png(output_path)
-        check("ungroup narrowing: the output stays grey (the red channel of the uniform color), not the color",
-              (pixels[0] == pixels[1] == pixels[2]) and (pixels[0] > 200), str(tuple(pixels[0:4])))
+        check("ungroup narrowing: the output stays grey (the mean of the uniform color's channels), not the color",
+              (pixels[0] == pixels[1] == pixels[2]) and (abs(pixels[0] - 102) <= 2), str(tuple(pixels[0:4])))
 
     ungroup_and_compare(editor, "narrowing path group", path_group_id, lambda: export_bytes(editor, output_id, output_path), check_conversion)
 
