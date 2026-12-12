@@ -88,8 +88,8 @@ def list_rows(editor, scene, only):
     terms = [term for term in only.split(",") if term]
 
     def selected(shape_id):
-        # An id names that shape alone (machine.cam, not machine.camshaft); anything else is a prefix.
-        return any(((shape_id == term) if (term in ids) else shape_id.startswith(term)) for term in terms)
+        # No term selects every shape; an id names that shape alone (machine.cam, not machine.camshaft), anything else is a prefix.
+        return (not terms) or any(((shape_id == term) if (term in ids) else shape_id.startswith(term)) for term in terms)
 
     rows = []
     for shape in shapes:
