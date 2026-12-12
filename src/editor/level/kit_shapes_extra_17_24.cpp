@@ -165,12 +165,12 @@ void add_arch_arm(
         const glm::vec2 outer = is_foot ? glm::vec2{side * (half_span + thickness), 0.0f} : get_outer(angle);
         stations.push_back(Kit_sweep_station{.center = glm::vec3{inner, 0.0f}, .side = glm::vec3{0.0f, 0.0f, half_depth}, .up = glm::vec3{outer - inner, 0.0f}});
     }
-    // s is the length of the ring's middle from the arm's first station, so it does not follow `segments` (T9).
+    // s is the length of the ring's outer edge, its longest cells' path, measured on the curve so it does not follow
+    // `segments` (T9).
     const float first_angle = angles.front();
     const float last_angle  = angles.back();
     const Kit_arc_length arc{[&](const float t) -> glm::vec3 {
-        const float angle = first_angle + (t * (last_angle - first_angle));
-        return glm::vec3{0.5f * (get_inner(angle) + get_outer(angle)), 0.0f};
+        return glm::vec3{get_outer(first_angle + (t * (last_angle - first_angle))), 0.0f};
     }};
     std::vector<float> station_s;
     station_s.reserve(angles.size());
@@ -289,8 +289,7 @@ void generate_lantern(const Kit_parameter_values& values, GEO::Mesh& mesh)
         add_lathe(builder, place, Kit_lathe{.rings = rings, .segments = sides});
     }
     {
-        // The roof is a cone to its tip: a ring under a quarter of the widest would stretch the map beyond K4.
-        const std::array<Kit_lathe_ring, 2> rings{{{0.57f * s, 1.06f * s}, {0.2f * s, 1.38f * s}}};
+        const std::array<Kit_lathe_ring, 3> rings{{{0.57f * s, 1.06f * s}, {0.2f * s, 1.38f * s}, {0.11f * s, 1.47f * s}}};
         builder.set_slot(lantern_metal_slot);
         add_lathe(builder, place, Kit_lathe{.rings = rings, .segments = sides, .top = Kit_lathe_cap::point, .top_y = 1.56f * s});
     }

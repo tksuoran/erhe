@@ -304,8 +304,7 @@ void generate_pipe(const Kit_parameter_values& values, GEO::Mesh& mesh)
 // Pot: a vessel turned about the upright through its origin, hollow at its mouth.
 //
 
-constexpr uint32_t pot_stone_slot  = 0;
-constexpr float    pot_neck_least = 0.26f; // an amphora's neck radius in half widths
+constexpr uint32_t pot_stone_slot = 0;
 
 enum class Pot_form : unsigned int { jar = 0, amphora, urn, bowl, planter };
 
@@ -337,14 +336,11 @@ enum class Pot_form : unsigned int { jar = 0, amphora, urn, bowl, planter };
                 {0.5f, 0.0f}, {0.8f, 0.12f}, {1.0f, 0.42f}, {0.96f, 0.62f}, {0.9f * m, 0.86f}, {0.9f * m, 0.93f}, {m, 0.96f}, {m, 1.0f},
                 {m - 0.1f, 1.0f}, {m - 0.1f, 0.6f}
             };
-        case Pot_form::amphora: {
-            // The neck stays within the factor 4 of the belly (K4: the map takes the belly's tile count).
-            const float neck = std::max(0.6f * m, pot_neck_least);
+        case Pot_form::amphora:
             return {
-                {0.26f, 0.0f}, {0.26f, 0.03f}, {0.2f, 0.07f}, {0.72f, 0.3f}, {1.0f, 0.52f}, {0.86f, 0.68f}, {neck, 0.8f}, {neck, 0.92f},
-                {m, 0.96f}, {m, 1.0f}, {neck - 0.07f, 1.0f}, {neck - 0.07f, 0.72f}
+                {0.26f, 0.0f}, {0.26f, 0.03f}, {0.2f, 0.07f}, {0.72f, 0.3f}, {1.0f, 0.52f}, {0.86f, 0.68f}, {0.6f * m, 0.8f}, {0.6f * m, 0.92f},
+                {m, 0.96f}, {m, 1.0f}, {(0.6f * m) - 0.07f, 1.0f}, {(0.6f * m) - 0.07f, 0.72f}
             };
-        }
         case Pot_form::urn:
             return {
                 {0.5f, 0.0f}, {0.5f, 0.05f}, {0.24f, 0.1f}, {0.24f, 0.18f}, {0.72f, 0.32f}, {1.0f, 0.52f}, {1.0f, 0.62f}, {0.9f * m, 0.84f},

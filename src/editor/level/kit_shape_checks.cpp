@@ -760,7 +760,7 @@ auto check_kit_texcoords(const GEO::Mesh& mesh, const Kit_normal_style normal_st
         // A planar facet is the same at every corner.
         const glm::vec2 widest    = density.widest    / c_kit_metres_per_tile;
         const glm::vec2 narrowest = density.narrowest / c_kit_metres_per_tile;
-        const bool      extreme   = (std::max(widest.x, widest.y) > c_kit_texcoord_extreme_factor) || (std::min(widest.x, widest.y) < (1.0f / c_kit_texcoord_extreme_factor));
+        const bool      extreme   = std::max(widest.x, widest.y) > c_kit_texcoord_extreme_factor;
         bool            outside   = extreme || (density.shear > c_kit_texcoord_planar_shear);
         for (const glm::vec2& ratio : {widest, narrowest}) {
             outside = outside || (std::abs(ratio.x - 1.0f) > c_kit_texcoord_planar_density) || (std::abs(ratio.y - 1.0f) > c_kit_texcoord_planar_density);
@@ -786,8 +786,8 @@ auto check_kit_texcoords(const GEO::Mesh& mesh, const Kit_normal_style normal_st
         }
     }
 
-    // K4 of the metric facets: a facet denser than the tile in one direction is taper (U8) only where its component,
-    // the metric facets joined by continuous or seam edges, has a facet within the factor of the tile in that direction.
+    // K4 of the metric facets: a facet denser than the tile is taper (U8, U11) only where its component, the metric
+    // facets joined by continuous or seam edges, has a facet within the factor of the tile in each dense direction.
     std::vector<uint32_t> parents(mesh.facets.nb());
     std::iota(parents.begin(), parents.end(), 0u);
     for (const auto& [key, uses] : edges) {
@@ -816,14 +816,13 @@ auto check_kit_texcoords(const GEO::Mesh& mesh, const Kit_normal_style normal_st
         const glm::vec2      narrowest = density.narrowest / c_kit_metres_per_tile;
         const glm::vec2      reach     = component_widest[find_root(parents, f)];
         const float          high      = std::max(widest.x, widest.y);
-        const float          low       = std::min(widest.x, widest.y);
-        const bool           extreme   = (high > c_kit_texcoord_extreme_factor) || (low < (1.0f / c_kit_texcoord_extreme_factor));
+        const bool           extreme   = high > c_kit_texcoord_extreme_factor;
         const bool           dense_u   = widest.x < (1.0f / c_kit_texcoord_metric_factor);
         const bool           dense_v   = widest.y < (1.0f / c_kit_texcoord_metric_factor);
         const bool           reach_u   = reach.x >= (1.0f / c_kit_texcoord_metric_factor);
         const bool           reach_v   = reach.y >= (1.0f / c_kit_texcoord_metric_factor);
-        // Denser in both directions fails, as does denser in one where no facet of the component reaches the tile.
-        const bool           too_dense = (dense_u && dense_v) || (dense_u && !reach_u) || (dense_v && !reach_v);
+        // Denser in a direction where no facet of the component reaches the tile fails, at any ratio.
+        const bool           too_dense = (dense_u && !reach_u) || (dense_v && !reach_v);
         const bool           outside   = extreme || (high > c_kit_texcoord_metric_factor) || too_dense;
         if (
             ((dense_u || dense_v) && !too_dense) ||

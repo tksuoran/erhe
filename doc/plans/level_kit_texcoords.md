@@ -10,7 +10,7 @@ construction" and `doc/editor/level_tools.md` "Kit brushes", and follows the
 conventions of `doc/erhe/geometry.md` "Shape texture coordinates".
 
 Done: A1 - A4 (with A3b), P0 - P15, R0 and R0F, R1 and R1F, B4, B5, C1,
-C2, C3, C4, C5, C6 (the plant and rock shapes of its files wait for C8 and C9), C7, R2, R2F, R2G, R3; Q1 - Q9 ruled (U5, U6, U9), U7, U8, U10 - U14 ruled. Next: R3F, R3G, R3H, C8, C9, D1, D2, R4,
+C2, C3, C4, C5, C6 (the plant and rock shapes of its files wait for C8 and C9), C7, R2, R2F, R2G, R3, R3F; Q1 - Q9 ruled (U5, U6, U9), U7, U8, U10 - U14 ruled. Next: R3G, R3H, C8, C9, D1, D2, R4,
 D3. Each unit's line under "Units" states its
 present state.
 
@@ -678,13 +678,13 @@ K1 - K5 and K7 read the generator's mesh; K6 reads the processed geometry.
   A `metric` facet is judged at its widest edge, the most (U8): within the
   factor 1.5; where the most and the least of a direction differ by more
   than the factor 1.5 it counts as `taper`, reported and not a failure.
-  A facet denser than the tile by more than 1.5 in one direction (a ring
-  narrower than the widest ring, T6) is `taper` and no failure only where
-  its component (the `metric` facets joined by continuous or seam edges,
-  K5) has a facet within 1.5 of the tile in that direction; alone it
-  fails. Stretch (metres per tile above 1.5) fails, as does a facet denser
-  in both directions. Any facet beyond the factor 4 at its widest fails as extreme stretch. A
-  `fitted` facet passes K2 and K3 only.
+  A facet denser than the tile by more than 1.5, in one direction or both
+  and at any ratio (a ring narrower than the widest ring, T6; a band's
+  shorter cells, U12), is `taper` and no failure where its component (the
+  `metric` facets joined by continuous or seam edges, K5) has a facet
+  within 1.5 of the tile in each direction it is denser in; alone it fails
+  (U11). Stretch (metres per tile above 1.5) fails; beyond the factor 4 it
+  counts as extreme stretch too. A `fitted` facet passes K2 and K3 only.
 - K5 Continuity: an edge between two facets of one slot shades smooth
   where the generator's corner normals agree at both ends
   (`set_smooth_from()`), or where the facet normals are within the crease
@@ -1108,11 +1108,7 @@ point or length), and adds the files' shapes to the enforcement list.
 - C3 (`sonnet`, done) `kit_shapes_extra_01_08.cpp`, `kit_shapes_extra_09_16.cpp`:
   the broken wall by `map_planar()`, tube maps from radii, flat tops of
   lathes hard rings; the files' shapes enforced, `Kit_texcoords.c3_forms`
-  checks the other forms. For the user to review: two shapes changed to stay
-  within the K4 factor 4 under T6 (a tip ring under a quarter of its
-  surface's widest ring): the lamp post's lantern roof, hood hat and
-  hanging hood tips are wider, and the amphora's neck keeps at least 0.26
-  half widths (`pot_neck_least`).
+  checks the other forms.
 - C4 (`sonnet`, done) `kit_shapes_extra_17_24.cpp`, `kit_shapes_extra_25_32.cpp`,
   `kit_shapes_extra_33_36.cpp`: the tunnel bore maps s along its outline
   (measured on a fine outline, so it does not follow `segments`) and t along
@@ -1121,16 +1117,12 @@ point or length), and adds the files' shapes to the enforcement list.
   t the arc across the station) and its gunwale rim is one strip around the bow
   with a whole-tile seam at the stem; flat ends of lathes, the antenna dish's
   rim and the boat's rim edges are hard; the broken arch's sweep takes `station_s`
-  from its middle line and hard end rings; the files' shapes are enforced and
+  along its outer edge (R3F) and hard end rings; the files' shapes are enforced and
   `Kit_texcoords.c4_forms` checks the other forms. Limits found: a tank dome
   under about 0.05 radii deep, a broken arch rising over about 8 half spans at
   its default segments, and a boat as wide as it is long still fail (K5, K6,
-  K4). For the user to review: the lantern's roof and the lighthouse's roof end
-  in one cone to the point, the lantern's roof ring of 0.11 and the lighthouse's
-  ring of 0.2 radii removed (a tip ring under a quarter of its surface's widest
-  ring, K4 factor 4; the silhouette moves by a few centimetres, 6 to 12
-  triangles fewer); the cracked floor tilts a fragment less where it is slender
-  and thick (the walls keep within half their mean height, K4).
+  K4). The cracked floor tilts a fragment less where it is slender and thick
+  (R3G removes the clamp).
 - C5 (`sonnet`, done) `kit_shapes_machine_01_08.cpp`,
   `kit_shapes_machine_09_18.cpp`: the bolt's helical shank maps u around the
   axis from the back and v by the profile's arc length from the top, the
@@ -1146,59 +1138,42 @@ point or length), and adds the files' shapes to the enforcement list.
   triangle count changed. Fractional seams: the bolt's shank (under two tiles
   around at every diameter, Q2); the others come from the blocks. Limits found:
   a bolt thread turn under about 0.04 radii (diameter 0.5 with 40 turns, or with
-  length 0.1) fails K5 at the tip; a worm under about 5.2 modules across, an
-  extension spring whose wire is over a quarter of its coil diameter (the hook
-  mitre), a lock washer thicker than half its bolt diameter, a snail cam
-  lifting over two radii and a camshaft lifting over four radii fail K4.
+  length 0.1) fails K5 at the tip; a snail cam lifting over two radii and a
+  camshaft lifting over four radii fail K4 (R3G).
 - C6 (`sonnet`, done) `kit_shapes_build_13_16.cpp`, `kit_shapes_build_17_20.cpp`
   without their plant and rock shapes: the window wall's wall faces and the
   pediment's body are flat faces mapped by `map_planar()` from the piece's frame,
   and so is the stairs' flight body (no stretch, no shear). The window surround
-  loft takes `ring_t` from its rings' offsets (its longest cell at 1.45 metres
-  per tile, so no head form stretches the sill, and the count of segments moves
-  no bound) and names as hard rings the wall's two rings and both sides of the
+  loft takes `ring_t` from its rings' offsets (a square corner's cell at the
+  tile, U12, so the count of segments moves no bound) and names as hard rings the wall's two rings and both sides of the
   flat band; the pediment names the ridges of its rake risers and sides as hard
   edges; the platform's chamfer tops and deck ring are hard rings, so the
   shapes also pass under smooth shading. The window wall, pediment, railing and
   stairs are enforced (the platform, timber bay and spiral stairs were) and
   `Kit_texcoords.c6_forms` checks the other forms of all seven (about 130, a
-  third also smooth). No vertex, facet or triangle count changed. For the user to
-  review: a squat railing (height under twice the post width) keeps its post
-  pyramid a fifth of the post width high where a tenth of the height was less
-  (a pyramid lower than that stretched its end post's fan past the K4 factor 4);
-  no change at the defaults. Limits found: a window wall under smooth shading
+  third also smooth). No vertex, facet or triangle count changed. Limits found: a window wall under smooth shading
   and thinner than about 0.18 m (the groove shallower than 45 degrees) fails K6
   on two facets (K5 under 0.03 m); it passes in the default faceted shading.
 - C7 (`sonnet`, done) `kit_shapes_build_21_24.cpp` (it holds no plant shape): the
   bridge deck's spandrel wall is an extrusion of its outline with convex cap
   pieces (faces flat, T4; seam at a hard corner), its pier shafts map along Y
   and its plinths along Z, the buttress's drip courses and gablet base along X;
-  the conch is an `around` loft with `end_cell_slots` (v by `get_band_t()`, the
-  shares summed over the rings, 0.97 of the widest ring around); the scallop's
+  the conch is an `around` loft with `end_cell_slots` (the shares summed over
+  the rings); the scallop's
   valve maps fitted (T8: the ears and notches are rays a quarter to a half of
   their neighbours' length, so no tiled map holds K4; the rim and each notch's
   ray are hard edges); the starfish's flanks are a loft, its underside planar,
   its upper side projected from above (T11); the stone lantern's window panels
   are two lofts (opening wall, outer edge) and two flat plates, its flat fans
-  meet their bands at hard rings, its cap's hips are hard and it takes 0.8 of its
-  widest ring around; the log's lying trunk takes 0.9 of its widest ring around
-  and its stump 1.45 of its root ring's circle. The bridge deck, log, shell and
+  meet their bands at hard rings, its cap's hips are hard. The bridge deck, log, shell and
   stone lantern are enforced (the buttress and the blocky tree were) and
   `Kit_texcoords.c7_forms` checks the other forms of all six (about 200, a third
-  also smooth). For the user to review: the conch loses its two end rings (the
-  spire's 0.035 and the canal's 0.04 radii, under a quarter of its widest ring;
-  320 to 256 triangles, 162 to 130 vertices) and its first two whorls are 0.085
-  and 0.08 radii (0.075 and 0.07), a few millimetres at the default size; the
-  stone lantern's cap top ring is 0.32 of the half width (0.2 before, a quarter
-  rule), so its roof ends in a blunter point; its collar's top is flat (0.927 on
-  both rings, 0.928 and 0.934 before); the scallop's rim and notch rays and the
-  lantern's cap hips and flat tops shade as hard edges. Limits found: the
-  driftwood form (its bark patch of whole cells moves with the detail, K7), a
-  stump whose length, width or sides leave the defaults (K4 at the root ring,
-  K6 on thin tall ones), a log as wide as it is long (a width of 2 at a length
-  of 2 or less), a starfish of 10 arms (K4), a scallop of 11 or 12 ribs at some
-  seeds (K6 on one or two corners at the fan's edge), a conch off the default
-  seed (6 of 64 seeds over the rib counts, K4 at a knob), a square stone lantern
+  also smooth). For the user to review: the stone lantern's collar top is flat
+  (0.927 on both rings, 0.928 and 0.934 before); the scallop's rim and notch
+  rays and the lantern's cap hips and flat tops shade as hard edges. Limits
+  found (R3F re-ran the forms inside derive ranges; its line has the present
+  list): the driftwood form (its bark patch of whole cells moves with the
+  detail, K7), a square stone lantern
   0.6 high and 2 wide (K5: its cap's underside band lies 2 degrees from the
   flat fan, nearer than the block's flat test and the check's smooth test
   tell apart) and a bridge deck of sixteen courses and 32 m under smooth shading
@@ -1206,14 +1181,45 @@ point or length), and adds the files' shapes to the enforcement list.
 - R3 (Fable, done) Review of C3 - C7: thirteen findings, every one accepted
   (U11 - U14). Many listed limits and shape changes came from K4's factor 4
   applied to compression and from constants set just under the thresholds.
-- R3F (`opus`) R3 findings 1, 2 and 5: K4 by U11 and the C3 - C7 tip and
-  ring edits reverted (lamp post tips, `pot_neck_least`, the lantern and
-  lighthouse roof rings, the railing pyramid, the conch's end rings and
-  whorls, the stone lantern cap shares); the length along by U12 in one
-  helper, the per-shape factors removed (`window_band_stretch`,
-  `band_v_stretch`, `band_v_along`, `log_trunk_share`, `log_stump_flare`,
-  `shell_conch_share`, `lantern_cap_share`, `shell_star_bottom`); the forms
-  inside derive ranges re-run and either in the forms tests or reported.
+- R3F (`opus`, done) R3 findings 1, 2 and 5. K4 by U11 (Checks). The C3 -
+  C7 tip and ring edits are reverted with their pin rows and triangle counts:
+  the lamp post's lantern roof rings (0.42, 0.24), hood hat tip (0.5) and
+  hanging hood tip (0.45), the amphora's neck (0.6 of `neck` again), the
+  lantern's roof ring (0.11) and the lighthouse's (0.2), the railing pyramid
+  (a tenth of the height at most), the conch's ten stations, the stone
+  lantern's cap shares (0.76, 0.54, 0.35, 0.20). U12: `get_kit_longest_cell_t()`
+  (`kit_blocks.cpp`) gives each ring its metres along from its band's longest
+  cell; `get_kit_wire_station_s()`, the conch, the starfish, the stone
+  lantern's cap and the log's limbs use it. Two shapes whose points follow
+  `segments` measure the same rule on their dimensions (T9): the window
+  surround a square corner's cell from its rings' offsets, the broken arch the
+  outer edge's arc length (`Kit_arc_length`). Around: the widest ring's length
+  (the lying trunk's circumference, the conch's and the cap's widest ring); the
+  stump's root ring circumference at the roots' mean reach, and its along from
+  the profile of its rings at the farthest and the nearest reach. The starfish
+  takes the widest ring's shares (the loft's default; the top ring, longest by
+  its zigzag); its bottom ring's fail more (15 facets at the default, up to
+  1.84 m per tile). Forms re-run and added: the amphora's neck 0.4
+  (`c3_forms`; every neck 0.3 - 0.9 at three sizes passes); a worm of module
+  0.04 and diameter 0.1, a lock washer 0.05 thick, an extension spring of wire
+  0.1 (`c5_forms`; worm, lock washer and spring over their derive ranges
+  pass); a starfish of 10 arms, three conch seeds, stumps 0.5 - 4 long and
+  0.2 - 0.8 wide and of 6 - 12 points, logs as wide as long (1 by 0.8, 1 and 2
+  by 2) (`c7_forms`). Limits left, stretch along u just above 1.5 (T11): a
+  starfish of 9 arms (18 facets of the lower flank rings, 1.52 - 1.54 m per
+  tile; it left `c7_forms`) and the default at seed 15 of 16 (6 facets, 1.51 -
+  1.53); a conch of 11 ribs at seeds 0 and 4 (2 facets, 1.51 and 1.53; 2 of 64
+  forms over ribs 5 - 12 and seeds 0 - 7). Stumps fail K6 (a tangent off u on
+  1 - 5 corners) at 14 points (every seed tried), at 12 points seed 2, 0.5 long
+  and 0.8 wide, and thin and tall (4 - 8 long at 0.2 - 0.4 wide); one 8 long
+  and 0.2 wide also fails K4 (sheared facets, 1.86 m per tile). A log 0.5 long
+  and 0.8 or 2 wide fails K5 (and K7 at 2 wide); driftwood K7 (R3H). The
+  scallop (R3G): 7 of 32 forms of 11 and 12 ribs over seeds 0 - 15 fail K6
+  only (1 - 5 corners). For the user to review: the lamp post, amphora,
+  lantern, lighthouse, squat railing, conch and stone lantern cap have their
+  silhouettes from before C3 - C7; a bound on compression, if wanted, is a
+  second surface (a hard ring that starts a new surface at a neck or finial),
+  not a shape edit.
 - R3G (`opus`) R3 findings 3, 4, 6, 10, 11 and the lying lathe caps of
   finding 7: the cam, camshaft lobe and bored plate as two lofts and two
   planar plates (`get_kit_rim_point_s()` removed); the cracked floor's walls

@@ -130,11 +130,14 @@ TEST(Kit_texcoords, k4_density_by_kind)
     EXPECT_EQ(check(*make_quad(stretched_v, Kit_texture_kind::metric)).density, 1u);
     const std::array<glm::vec2, 4> stretched_u{glm::vec2{0.0f, 0.0f}, glm::vec2{2.0f, 0.0f}, glm::vec2{2.0f, -1.0f}, glm::vec2{0.0f, -1.0f}};
     EXPECT_EQ(check(*make_quad(stretched_u, Kit_texture_kind::metric)).density, 1u);
-    // Extreme: beyond the factor 4, counted in both.
-    const Kit_texcoord_report extreme = check(*make_quad(unit_params(0.0f, 5.0f), Kit_texture_kind::metric));
+    // Extreme: stretch beyond the factor 4 (5 m per tile), counted in both; density beyond it is no extreme stretch.
+    const Kit_texcoord_report extreme = check(*make_quad(unit_params(0.0f, 0.2f), Kit_texture_kind::metric));
     EXPECT_EQ(extreme.extreme_stretch, 1u);
     EXPECT_EQ(extreme.density, 1u);
-    EXPECT_EQ(check(*make_quad(unit_params(0.0f, 2.0f), Kit_texture_kind::metric)).extreme_stretch, 0u);
+    EXPECT_EQ(check(*make_quad(unit_params(0.0f, 0.5f), Kit_texture_kind::metric)).extreme_stretch, 0u);
+    const Kit_texcoord_report dense = check(*make_quad(unit_params(0.0f, 5.0f), Kit_texture_kind::metric));
+    EXPECT_EQ(dense.extreme_stretch, 0u);
+    EXPECT_EQ(dense.density, 1u);
     // Fitted: skipped.
     const Kit_texcoord_report fitted = check(*make_quad(unit_params(0.0f, 100.0f), Kit_texture_kind::fitted));
     EXPECT_EQ(fitted.density, 0u);
@@ -191,10 +194,10 @@ TEST(Kit_texcoords, k4_denser_around_is_taper_only_beside_a_facet_at_the_tile)
     EXPECT_EQ(narrow.density, 1u);
     EXPECT_EQ(narrow.taper,   0u);
     EXPECT_EQ(check(*make_shaped_quad(rectangle(1.0f, 0.5f), unit_params(0.0f), Kit_texture_kind::metric)).density, 1u);
-    // Stretch (above the tile) fails; so do extreme density and a facet denser in both directions.
+    // Stretch (above the tile) fails; a lone facet denser at any ratio or in both directions fails.
     EXPECT_EQ(check(*make_shaped_quad(rectangle(2.0f, 1.0f), unit_params(0.0f), Kit_texture_kind::metric)).density, 1u);
     EXPECT_EQ(check(*make_shaped_quad(rectangle(0.2f, 1.0f), unit_params(0.0f), Kit_texture_kind::metric)).density, 1u);
-    EXPECT_EQ(check(*make_shaped_quad(rectangle(0.5f, 2.0f), unit_params(0.0f), Kit_texture_kind::metric)).density, 1u);
+    EXPECT_EQ(check(*make_shaped_quad(rectangle(0.5f, 0.5f), unit_params(0.0f), Kit_texture_kind::metric)).density, 1u);
     // A planar facet is unaffected.
     const Kit_texcoord_report planar = check(*make_shaped_quad(rectangle(0.5f, 1.0f), unit_params(0.0f), Kit_texture_kind::planar));
     EXPECT_EQ(planar.density, 1u);
@@ -202,14 +205,17 @@ TEST(Kit_texcoords, k4_denser_around_is_taper_only_beside_a_facet_at_the_tile)
 
     // U8: a ring of half the width above a tapering ring of the full width, one tile around each: the narrow ring is
     // taper where its coordinates continue the wide ring's, and fails where they break away from it.
-    const auto make_rings = [](const float jump) -> std::unique_ptr<GEO::Mesh> {
+    // top is the narrow ring's width, rise its height; both rings span one tile along v.
+    const auto make_rings = [](const float jump, const float top = 0.5f, const float rise = 1.0f) -> std::unique_ptr<GEO::Mesh> {
         Kit_mesh_builder builder;
+        const float    left  = 0.5f - (0.5f * top);
+        const float    right = 0.5f + (0.5f * top);
         const uint32_t a = builder.add_vertex(glm::vec3{0.0f,  0.0f, 0.0f});
         const uint32_t b = builder.add_vertex(glm::vec3{1.0f,  0.0f, 0.0f});
-        const uint32_t c = builder.add_vertex(glm::vec3{0.75f, 1.0f, 0.0f});
-        const uint32_t d = builder.add_vertex(glm::vec3{0.25f, 1.0f, 0.0f});
-        const uint32_t e = builder.add_vertex(glm::vec3{0.75f, 2.0f, 0.0f});
-        const uint32_t f = builder.add_vertex(glm::vec3{0.25f, 2.0f, 0.0f});
+        const uint32_t c = builder.add_vertex(glm::vec3{right, 1.0f, 0.0f});
+        const uint32_t d = builder.add_vertex(glm::vec3{left,  1.0f, 0.0f});
+        const uint32_t e = builder.add_vertex(glm::vec3{right, 1.0f + rise, 0.0f});
+        const uint32_t f = builder.add_vertex(glm::vec3{left,  1.0f + rise, 0.0f});
         builder.add_quad(a, b, c, d);
         builder.set_facet_params(unit_params(0.0f));
         builder.add_quad(d, c, e, f);
@@ -226,6 +232,13 @@ TEST(Kit_texcoords, k4_denser_around_is_taper_only_beside_a_facet_at_the_tile)
     const Kit_texcoord_report apart = check(*make_rings(0.3f));
     EXPECT_EQ(apart.density, 1u);
     EXPECT_GT(apart.discontinuous, 0u);
+    // U11: a tip ring a tenth of the width, and one also a fifth of a tile high, is taper beside the wide ring.
+    const Kit_texcoord_report tip = check(*make_rings(0.0f, 0.1f));
+    EXPECT_EQ(tip.density, 0u) << (tip.problems.empty() ? std::string{} : tip.problems.front());
+    EXPECT_EQ(tip.extreme_stretch, 0u);
+    const Kit_texcoord_report flat_tip = check(*make_rings(0.0f, 0.1f, 0.2f));
+    EXPECT_EQ(flat_tip.density, 0u) << (flat_tip.problems.empty() ? std::string{} : flat_tip.problems.front());
+    EXPECT_EQ(flat_tip.taper,   2u);
 }
 
 TEST(Kit_texcoords, k5_fan_apex_is_a_pole)
@@ -803,7 +816,7 @@ TEST(Kit_texcoords, c3_forms)
         const char* second_name;
         const char* second_value;
     };
-    const std::array<Form, 62> forms{{
+    const std::array<Form, 63> forms{{
         {"prop.crate",         "lid",    "open",         "slats",      "5"},
         {"prop.crate",         "lid",    "none",         "slats",      "2"},
         {"prop.barrel",        "pose",   "lying",        "hoops",      "2"},
@@ -839,6 +852,7 @@ TEST(Kit_texcoords, c3_forms)
         {"industrial.pipe",    "form",   "straight",     "diameter",   "0.5"},
         {"prop.pot",           "form",   "jar",          "neck",       "0.9"},
         {"prop.pot",           "form",   "amphora",      "neck",       "0.3"},
+        {"prop.pot",           "form",   "amphora",      "neck",       "0.4"},
         {"prop.pot",           "form",   "urn",          "neck",       "0.6"},
         {"prop.pot",           "form",   "bowl",         "width",      "0.3"},
         {"prop.pot",           "form",   "planter",      "width",      "0.8"},
@@ -1159,6 +1173,7 @@ TEST(Kit_texcoords, c5_forms)
         {"machine.spring", "form", "torsion", "coils", "16"},
         {"machine.spring", "form", "compression", "diameter", "2.0"},
         {"machine.spring", "form", "extension", "wire", "0.04"},
+        {"machine.spring", "form", "extension", "wire", "0.1"},
         {"machine.spring", "form", "torsion", "diameter", "0.04"},
         {"machine.spring", "form", "compression", "length", "4.0"},
         {"machine.spring", "form", "extension", "length", "4.0"},
@@ -1225,6 +1240,7 @@ TEST(Kit_texcoords, c5_forms)
         {"machine.worm", "module", "0.005", "diameter", "1.0"},
         {"machine.worm", "module", "0.2", "diameter", "1.0"},
         {"machine.worm", "module", "0.005", "diameter", "0.02"},
+        {"machine.worm", "module", "0.04", "diameter", "0.1"},
         {"machine.worm", "form", "wheel", "teeth", "16"},
         {"machine.worm", "form", "wheel", "teeth", "40"},
         {"machine.worm", "form", "wheel", "module", "0.2"},
@@ -1251,6 +1267,7 @@ TEST(Kit_texcoords, c5_forms)
         {"machine.washer", "form", "flat", "thickness", "0.1"},
         {"machine.washer", "form", "lock", "thickness", "0.03"},
         {"machine.washer", "form", "lock", "thickness", "0.002"},
+        {"machine.washer", "form", "lock", "thickness", "0.05"},
         {"machine.washer", "form", "toothed", "thickness", "0.1"},
         {"machine.washer", "form", "toothed", "diameter", "0.01"},
         {"machine.washer", "form", "flat", "diameter", "0.01"},
@@ -1537,6 +1554,18 @@ TEST(Kit_texcoords, c7_forms)
         {"nature.log", {{"form", "stump"}, {"width", "0.2"}}},
         {"nature.log", {{"form", "stump"}, {"bend", "0.0"}}},
         {"nature.log", {{"form", "stump"}, {"bend", "0.6"}, {"shading", "smooth"}}},
+        {"nature.log", {{"form", "stump"}, {"length", "0.5"}, {"width", "0.2"}}},
+        {"nature.log", {{"form", "stump"}, {"length", "0.5"}, {"width", "0.4"}, {"shading", "smooth"}}},
+        {"nature.log", {{"form", "stump"}, {"length", "1.0"}, {"width", "0.4"}}},
+        {"nature.log", {{"form", "stump"}, {"length", "1.0"}, {"width", "0.8"}}},
+        {"nature.log", {{"form", "stump"}, {"length", "2.0"}, {"width", "0.8"}, {"shading", "smooth"}}},
+        {"nature.log", {{"form", "stump"}, {"length", "4.0"}, {"width", "0.8"}}},
+        {"nature.log", {{"form", "stump"}, {"segments", "6"}, {"seed", "3"}}},
+        {"nature.log", {{"form", "stump"}, {"segments", "8"}, {"seed", "2"}}},
+        {"nature.log", {{"form", "stump"}, {"segments", "12"}, {"seed", "1"}}},
+        {"nature.log", {{"form", "log"}, {"length", "1.0"}, {"width", "0.8"}}},
+        {"nature.log", {{"form", "log"}, {"length", "1.0"}, {"width", "2.0"}, {"shading", "smooth"}}},
+        {"nature.log", {{"form", "log"}, {"length", "2.0"}, {"width", "2.0"}}},
         {"nature.shell", {{"form", "conch"}, {"ribs", "5"}, {"shading", "smooth"}}},
         {"nature.shell", {{"form", "conch"}, {"ribs", "6"}}},
         {"nature.shell", {{"form", "conch"}, {"ribs", "7"}}},
@@ -1565,6 +1594,9 @@ TEST(Kit_texcoords, c7_forms)
         {"nature.shell", {{"form", "conch"}, {"seed", "3"}}},
         {"nature.shell", {{"form", "conch"}, {"seed", "5"}}},
         {"nature.shell", {{"form", "conch"}, {"seed", "7"}, {"shading", "smooth"}}},
+        {"nature.shell", {{"form", "conch"}, {"ribs", "11"}, {"seed", "1"}}},
+        {"nature.shell", {{"form", "conch"}, {"ribs", "12"}, {"seed", "6"}}},
+        {"nature.shell", {{"form", "conch"}, {"ribs", "5"}, {"seed", "7"}, {"shading", "smooth"}}},
         {"nature.shell", {{"form", "scallop"}, {"ribs", "5"}}},
         {"nature.shell", {{"form", "scallop"}, {"ribs", "6"}}},
         {"nature.shell", {{"form", "scallop"}, {"ribs", "7"}, {"shading", "smooth"}}},
@@ -1592,7 +1624,8 @@ TEST(Kit_texcoords, c7_forms)
         {"nature.shell", {{"form", "starfish"}, {"ribs", "6"}}},
         {"nature.shell", {{"form", "starfish"}, {"ribs", "7"}}},
         {"nature.shell", {{"form", "starfish"}, {"ribs", "8"}, {"shading", "smooth"}}},
-        {"nature.shell", {{"form", "starfish"}, {"ribs", "9"}}},
+        {"nature.shell", {{"form", "starfish"}, {"ribs", "10"}}},
+        {"nature.shell", {{"form", "starfish"}, {"ribs", "10"}, {"size", "2.0"}, {"shading", "smooth"}}},
         {"nature.shell", {{"form", "starfish"}, {"ribs", "11"}}},
         {"nature.shell", {{"form", "starfish"}, {"ribs", "12"}, {"shading", "smooth"}}},
         {"nature.shell", {{"form", "starfish"}, {"size", "0.05"}}},

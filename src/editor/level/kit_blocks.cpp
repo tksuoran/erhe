@@ -819,22 +819,31 @@ void add_kit_wire(Kit_mesh_builder& builder, const std::span<const Kit_wire_poin
     add_kit_wire(builder, points, half, half);
 }
 
+void get_kit_longest_cell_t(const std::span<const glm::vec3> points, const int point_count, std::vector<float>& out_ring_t)
+{
+    const std::size_t n          = static_cast<std::size_t>(point_count);
+    const std::size_t ring_count = points.size() / n;
+    out_ring_t.assign(ring_count, 0.0f);
+    for (std::size_t r = 1; r < ring_count; ++r) {
+        float step = 0.0f;
+        for (std::size_t i = 0; i < n; ++i) {
+            step = std::max(step, glm::length(points[(r * n) + i] - points[((r - 1) * n) + i]));
+        }
+        out_ring_t[r] = out_ring_t[r - 1] + step;
+    }
+}
+
 void get_kit_wire_station_s(const std::span<const Kit_wire_point> points, const float half_up, const float half_side, std::vector<float>& out_station_s)
 {
     const std::array<glm::vec2, 4> section{{{0.0f, -1.0f}, {1.0f, 0.0f}, {0.0f, 1.0f}, {-1.0f, 0.0f}}};
-    const auto get_corner = [&](const Kit_wire_point& point, const glm::vec2& factor) -> glm::vec3 {
-        return point.center + ((-half_side * factor.x) * point.side) + ((half_up * factor.y) * point.up);
-    };
-    out_station_s.clear();
-    for (std::size_t k = 0; k < points.size(); ++k) {
-        float step = 0.0f;
+    std::vector<glm::vec3> corners;
+    corners.reserve(section.size() * points.size());
+    for (const Kit_wire_point& point : points) {
         for (const glm::vec2& factor : section) {
-            if (k > 0) {
-                step = std::max(step, glm::length(get_corner(points[k], factor) - get_corner(points[k - 1], factor)));
-            }
+            corners.push_back(point.center + ((-half_side * factor.x) * point.side) + ((half_up * factor.y) * point.up));
         }
-        out_station_s.push_back((k == 0) ? 0.0f : (out_station_s.back() + step));
     }
+    get_kit_longest_cell_t(corners, static_cast<int>(section.size()), out_station_s);
 }
 
 void get_kit_rim_point_s(const std::span<const glm::vec3> rim, const float rim_share, std::vector<float>& out_point_s)

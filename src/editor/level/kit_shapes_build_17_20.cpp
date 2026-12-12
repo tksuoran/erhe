@@ -236,8 +236,7 @@ public:
         , post   {std::min(values.get_float("post_width"), 0.35f * bay)}
     {
         const bool collared = (style == Railing_style::balustrade) || (style == Railing_style::lattice);
-        // The pyramid keeps a fifth of the post's width on a squat railing: a flatter one stretches its end post's fan (K4).
-        point  = std::min(((style == Railing_style::picket) ? 0.7f : 0.3f) * post, std::max(0.1f * height, 0.2f * post));
+        point  = std::min(((style == Railing_style::picket) ? 0.7f : 0.3f) * post, 0.1f * height);
         collar = collared ? std::min(0.2f * post, 0.04f * height) : 0.0f;
     }
 

@@ -1075,7 +1075,7 @@ void add_lamp_lantern(Kit_mesh_builder& builder, const Kit_frame& place, const f
     }
     builder.add_box(place, glm::vec3{-1.65f * m, 3.0f * m, -1.65f * m}, glm::vec3{1.65f * m, 3.22f * m, 1.65f * m});
     {
-        const std::array<Kit_lathe_ring, 3> rings{{{1.5f * root_2 * m, 3.2f * m}, {0.5f * root_2 * m, 4.02f * m}, {0.45f * root_2 * m, 4.22f * m}}};
+        const std::array<Kit_lathe_ring, 3> rings{{{1.5f * root_2 * m, 3.2f * m}, {0.42f * root_2 * m, 4.02f * m}, {0.24f * root_2 * m, 4.22f * m}}};
         builder.set_slot(lamp_metal_slot);
         add_lathe(builder, place, Kit_lathe{
             .rings = rings, .segments = 4, .phase = Kit_lathe_phase::side, .top = Kit_lathe_cap::point, .top_y = 4.6f * m
@@ -1134,7 +1134,7 @@ void add_lamp_hood_on_post(Kit_mesh_builder& builder, const Kit_frame& place, co
         }
     }
     {
-        constexpr std::array<glm::vec2, 3> profile{{{2.6f, 2.2f}, {2.7f, 2.36f}, {0.75f, 3.3f}}};
+        constexpr std::array<glm::vec2, 3> profile{{{2.6f, 2.2f}, {2.7f, 2.36f}, {0.5f, 3.3f}}};
         const std::vector<Kit_lathe_ring> rings = make_lamp_rings(profile, m);
         builder.set_slot(lamp_metal_slot);
         add_lathe(builder, place, Kit_lathe{.rings = rings, .segments = segments, .top = Kit_lathe_cap::point, .top_y = 3.6f * m});
@@ -1147,7 +1147,7 @@ void add_lamp_hood_hanging(Kit_mesh_builder& builder, const Kit_frame& place, co
     builder.set_slot(lamp_metal_slot);
     builder.add_box(place, glm::vec3{-0.22f * m, 0.9f * m, -0.22f * m}, glm::vec3{0.22f * m, 2.2f * m, 0.22f * m}, make_kit_box_map_along(Kit_axis::y));
     {
-        constexpr std::array<glm::vec2, 4> profile{{{2.4f, 0.0f}, {2.5f, 0.16f}, {1.0f, 0.9f}, {0.7f, 1.05f}}};
+        constexpr std::array<glm::vec2, 4> profile{{{2.4f, 0.0f}, {2.5f, 0.16f}, {1.0f, 0.9f}, {0.45f, 1.05f}}};
         const std::vector<Kit_lathe_ring> rings = make_lamp_rings(profile, m);
         builder.set_slot(lamp_metal_slot);
         add_lathe(builder, place, Kit_lathe{.rings = rings, .segments = segments, .top = Kit_lathe_cap::point, .top_y = 1.25f * m});

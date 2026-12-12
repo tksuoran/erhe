@@ -481,7 +481,7 @@ TEST(Kit_shell, parts_follow_the_ribs)
         const unsigned int count = static_cast<unsigned int>(ribs);
         ASSERT_TRUE(values.set_enum("form", "conch"));
         EXPECT_EQ(editor::check_kit_shape(values).component_count, 1u);
-        EXPECT_EQ(editor::check_kit_shape(values).triangle_count, 32u * count);
+        EXPECT_EQ(editor::check_kit_shape(values).triangle_count, 40u * count);
         ASSERT_TRUE(values.set_enum("form", "scallop"));
         EXPECT_EQ(editor::check_kit_shape(values).component_count, 1u);
         ASSERT_TRUE(values.set_enum("form", "starfish"));

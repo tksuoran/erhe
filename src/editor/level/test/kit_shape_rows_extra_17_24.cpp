@@ -20,7 +20,7 @@ auto get_extra_17_24_rows() -> Kit_shape_rows
     };
     rows.walkability_open    = {};
     rows.triangle_counts     = {
-        {"ruin.broken_pillar", 24}, {"ruin.broken_arch", 120}, {"light.lantern", 178}, {"light.fire", 230},
+        {"ruin.broken_pillar", 24}, {"ruin.broken_arch", 120}, {"light.lantern", 190}, {"light.fire", 230},
         {"harbour.buoy", 312}, {"traversal.trestle", 72}, {"traversal.scaffold", 348}, {"architecture.tunnel", 92}
     };
     // R2.6 where the triangle maxima lie: three drums of 64 points, 48 segments, a hanging lantern of eight sides, a
@@ -40,7 +40,7 @@ auto get_extra_17_24_rows() -> Kit_shape_rows
         {"ruin.broken_pillar 3", 16, 12, 48, 0xcd1026a0f6a50639ull, {-1.43132f, 0.00000f, -0.38102f}, {0.25000f, 1.54519f, 0.37559f}, {-0.53169f, 0.50000f, -0.00273f}, 5.14012f},
         {"ruin.broken_pillar 17", 32, 24, 96, 0x4ca59747b2d7c18dull, {-0.66562f, 0.00000f, -1.34336f}, {1.09409f, 1.78817f, 1.31797f}, {0.03457f, 0.39375f, -0.12273f}, 8.30533f},
         {"ruin.broken_arch 1", 64, 60, 240, 0xcd65661b93493d29ull, {-1.30000f, 0.00000f, -0.25000f}, {1.30000f, 2.70000f, 0.25000f}, {0.21618f, 1.31434f, 0.00000f}, 8.54526f},
-        {"light.lantern 1", 111, 85, 348, 0xc494af4d530cbbe0ull, {-0.18600f, 0.00000f, -0.16108f}, {0.18600f, 0.51000f, 0.16108f}, {0.00000f, 0.20438f, 0.00000f}, 0.83458f},
+        {"light.lantern 1", 117, 91, 372, 0x75f652514f7e92beull, {-0.18600f, 0.00000f, -0.16108f}, {0.18600f, 0.51000f, 0.16108f}, {0.00000f, 0.21651f, 0.00000f}, 0.83495f},
         {"light.fire 1", 129, 105, 440, 0x2a78b6af68ea4cb0ull, {-0.33600f, 0.00000f, -0.33600f}, {0.33600f, 1.12000f, 0.33600f}, {-0.00026f, 0.44296f, -0.00135f}, 2.27471f},
         {"light.fire 3", 129, 105, 440, 0x2a78b6af68ea4cb0ull, {-0.33600f, 0.00000f, -0.33600f}, {0.33600f, 1.12000f, 0.33600f}, {0.00331f, 0.44296f, -0.00078f}, 2.23239f},
         {"light.fire 17", 129, 105, 440, 0x2a78b6af68ea4cb0ull, {-0.33600f, 0.00000f, -0.33600f}, {0.33600f, 0.92000f, 0.33600f}, {0.00333f, 0.42746f, -0.00451f}, 2.17149f},

@@ -279,7 +279,6 @@ void add_face_strip(Kit_mesh_builder& builder, const Wall_face face, const std::
 
 constexpr float window_side_room  = 0.32f; // the surround keeps its sizes where the jambs and the header are this wide
 constexpr float window_sill_room  = 0.38f;
-constexpr float window_band_stretch = 1.45f; // the longest cell of a surround band runs this many metres per tile
 constexpr float window_least_room = 0.15f; // check_combination: the least jamb and header
 
 void generate_window_wall(const Kit_parameter_values& values, GEO::Mesh& mesh)
@@ -327,8 +326,7 @@ void generate_window_wall(const Kit_parameter_values& values, GEO::Mesh& mesh)
     for (const Window_ring& ring : rings) {
         add_window_ring_points(surround, loop, ring, Window_side::back);
     }
-    // Metres along from the first ring: a band is as long as its longest cell (a corner moves by both offsets)
-    // over a stretch just under K4's 1.5, from the rings and not from the points (T9); the head's cells run denser.
+    // A band is as long as its longest cell, a square corner's, from the rings and not the points (T9).
     const std::size_t ring_total = 2 * rings.size();
     std::vector<float> surround_t(ring_total, 0.0f);
     for (std::size_t r = 1; r < ring_total; ++r) {
@@ -339,7 +337,7 @@ void generate_window_wall(const Kit_parameter_values& values, GEO::Mesh& mesh)
         const float        dz     = z_to - z_from;
         const float        dd     = to.distance - from.distance;
         const float        ds     = to.sill_distance - from.sill_distance;
-        surround_t[r] = surround_t[r - 1] + (std::sqrt(std::max(2.0f * dd * dd, (dd * dd) + (ds * ds)) + (dz * dz)) / window_band_stretch);
+        surround_t[r] = surround_t[r - 1] + std::sqrt(std::max(2.0f * dd * dd, (dd * dd) + (ds * ds)) + (dz * dz));
     }
     const std::array<uint32_t, 9> surround_slots{
         window_wall_slot, window_trim_slot, window_trim_slot, window_trim_slot, window_trim_slot,

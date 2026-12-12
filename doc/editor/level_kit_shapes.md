@@ -281,16 +281,17 @@ the ceiling at its range maxima.
   - A bolt's helical shank maps u around the axis from the back and v by
     the profile's arc length from the top, taken along the thread's rise, so
     the map continues across the turns; its tip cap and start and end faces
-    are planar, its tip ring, roots and crests hard. A wire whose section is
-    wide against its coil (worm, spring, lock washer) takes `station_s` from
-    its widest corner (`get_kit_wire_station_s()`); a cam or lobe plate takes
+    are planar, its tip ring, roots and crests hard. A band whose cells differ
+    in length along takes its longest cell at the tile and the others denser
+    (`get_kit_longest_cell_t()` over a loft's rings; `get_kit_wire_station_s()`
+    over a wire's four corners: worm, spring, lock washer); a cam or lobe plate takes
     its shares 0.6 of the rim's arc length, 0.4 even (`get_kit_rim_point_s()`).
   - A flat face group (the window wall's wall faces, the pediment's body, the
     stairs' flight body) maps by `map_planar()` from the piece's frame. A
-    window surround's `ring_t` comes from its rings' offsets, its longest
-    cell at 1.45 metres per tile, so a head's mitres and the segment count do
-    not move it; the rings the flat wall and the flat band meet are hard
-    rings, a pediment's rake ridges hard edges.
+    window surround's `ring_t` comes from its rings' offsets, a band as long
+    as a square corner's cell, so the segment count does not move it; the
+    rings the flat wall and the flat band meet are hard rings, a pediment's
+    rake ridges hard edges.
   - A seam of a fraction of a tile belongs to a ring shorter than two
     tiles around (Q2): the column's lathes and the torii's posts and
     sleeves.
@@ -1408,9 +1409,8 @@ lantern independently.
   square one (1296); the topology follows from `cap` alone.
 - Texture coordinates: the flat fans of the pedestal, the platform, the flame,
   the collar and the cap's underside and top meet their bands at hard rings; the
-  cap's hips (its corners' edges) are hard. The cap takes 0.8 of its widest
-  ring's length around and its top ring is 0.32 of the half width (0.2 before),
-  since a ring under a quarter of the widest one stretches K4. A window panel is
+  cap's hips (its corners' edges) are hard. The cap maps around at its widest
+  ring's length and along by its longest cells. A window panel is
   two lofts, the opening's wall and the outer edge, each with its own length
   around from the geometric mean of the outline's and the opening's shares,
   and the front and back plates between them, flat (T4). The collar's top is
@@ -2171,9 +2171,11 @@ seeded; tags `decoration` and `wood`.
   has a collar where it leaves the trunk and a cut end (bark around sapwood);
   driftwood's stubs are longer and end in a point.
 - The trunk is one closed part and every stub one more.
-- Texture coordinates: a lying trunk takes 0.9 of its widest ring's length
-  around (its ends are a third of it), a stump 1.45 of its root ring's circle
-  (the roots and their zigzag lengthen it).
+- Texture coordinates: a lying trunk maps around at its widest ring's
+  circumference and along by its longest cells. A stump maps around at its
+  root ring's circumference with the roots' mean reach, and along by its
+  rings' profile at the farthest and the nearest reach, from the dimensions,
+  since its roots follow the point count.
 
 Derive ranges: `form` all values, `length` 0.5 - 4 m (step 0.25), `width`
 0.2 - 0.8 m (0.05), `bend` 0 - 0.6 (0.05), `stubs` 0 - 4. `length`, `width` and
@@ -2194,10 +2196,10 @@ P5 of `doc/plans/level_kit_extra_shapes.md`): a walker passes through it and it 
 
 - `conch`: rings of 2 * `ribs` points about an axis along X from the spire's
   point at -X over three stepped whorls with knobs on their shoulders to the
-  body whorl and the canal's point at +X (eight rings). The whorls lean, the outer lip flares
+  body whorl and the canal's point at +X. The whorls lean, the outer lip flares
   up and toward +Z, and the strips of the body whorl under the lip are the
   aperture (slot `coral`), drawn in a little. The body rests on its two lowest
-  lines of points, which lie in the ground plane. 32 * `ribs` triangles.
+  lines of points, which lie in the ground plane. 40 * `ribs` triangles.
 - `scallop`: the upper valve over a flat underside: rays from the umbo at the
   back (-Z) to the rim, a furrow and a rib in turn, the rays' lengths those of
   a circle through the umbo, so the rim is round and scalloped; two flat ears
@@ -2211,19 +2213,14 @@ P5 of `doc/plans/level_kit_extra_shapes.md`): a walker passes through it and it 
 Derive ranges: `form` all values, `size` 0.1 - 0.6 m (step 0.05), `ribs`
 5 - 12. `size` is in the default mask.
 
-At the defaults it has 256 triangles (budget 340); the most is 606 (a starfish
+At the defaults it has 320 triangles (budget 340); the most is 606 (a starfish
 of twelve arms).
 
-Texture coordinates differ from the mapping rules of
-`doc/plans/level_kit_texcoords.md` where a shape has no tiled map that keeps K4:
+Texture coordinates:
 
-- `conch`: a loft (T6) around the axis, u from the back at 0.97 of the widest
-  ring's length, each point's share the sum of its runs over the rings, v
-  along from the canal's end by `get_band_t()` (a band's mean distance, more
-  where a knob would stretch it). The thin rings of the spire's point and the
-  canal's end (0.035 and 0.04 radii, under a quarter of the widest ring) are
-  gone, so the two points are fans from rings of 0.085 radius, and the
-  spire's first two rings are 0.085 and 0.08 wide (0.075 and 0.07 before).
+- `conch`: a loft (T6) around the axis, u from the back at the widest ring's
+  length, each point's share the sum of its runs over the rings, v along from
+  the canal's end by its longest cells (`get_kit_longest_cell_t()`).
 - `scallop`: the valve maps fitted (T8, one image): u 0 to 1 from the angle of
   a ray about the umbo, v 0 at the rim to 1 at the umbo, the underside's u
   reversed so it reads unmirrored from below, the umbo of each fan taking the
@@ -2231,8 +2228,8 @@ Texture coordinates differ from the mapping rules of
   The ears and the notches are rays a quarter to a half of their neighbours'
   length, so no tiled map keeps the density within K4. The rim, and each
   notch's ray, are hard edges.
-- `starfish`: the arms' flanks are a loft (T6) around the outline, u from the
-  mean of the bottom ring's and the top ring's shares, v by `get_band_t()`; the
+- `starfish`: the arms' flanks are a loft (T6) around the outline, u by the
+  widest ring's shares, v by the longest cells; the
   underside is flat (T4) and the upper side one patch seen from above (T11).
   The knobs are pyramids (L5).
 
@@ -2591,9 +2588,9 @@ arch's, at the feet) and base; a triangle mesh body; tags `arch` and `ruin`.
   derived, the seed places the gap.
 - Replace carries the arch's values.
 - Texture coordinates: each arm's sweep takes s as the length of the ring's
-  middle line from the arm's first station (the arch's angles, not its
-  segments), and its two end rings are hard edges: the cut across the ring is
-  square to its walls only on a circle.
+  outer edge, its longest cells' path, from the arm's first station (the
+  arch's angles, not its segments), and its two end rings are hard edges: the
+  cut across the ring is square to its walls only on a circle.
 
 Derive ranges: `span`, `rise`, `depth` and `thickness` as the arch's, `gap`
 0.15 - 0.5 (step 0.05), `gap_center` 0.25 - 0.75 (0.05). `gap` and `gap_center`
@@ -2980,7 +2977,7 @@ mesh body; mirror plane z; tags `landmark`, `harbour`, `lighthouse` and
 - The gallery is a deck 1.35 of the upper radius wide; `rail` adds a post at
   every point under a rail 0.7 - 1.2 m high.
 - The lantern room (slot `glow`) is a drum 0.62 of the upper radius wide up to
-  0.9 of the height, under a roof, one cone to a point at the height.
+  0.9 of the height, under a roof to a point at the height.
 - Light: one spot frame `light` beside the lantern room toward +X, at the
   middle of its glass, shining level toward +X: 4000 cd, a range of 100 m,
   cone angles of 0.15 and 0.3 rad.
@@ -2990,7 +2987,7 @@ Derive ranges: `height` 3 - 5 wall heights (step 0.5), `base_radius`
 1.5 - 2.5 modules (0.25), `taper` 0.5 - 0.9 (0.05), `bands` 1 - 6, `gallery`
 all values. No parameter is in the default mask.
 
-At the defaults it has 598 triangles (budget 660); the most is 1534 (a rail,
+At the defaults it has 622 triangles (budget 660); the most is 1534 (a rail,
 six bands and 24 points).
 
 ### Boat
@@ -3101,7 +3098,7 @@ default 6) and `seed`; slots `metal` and `glow`; connectors base, top and
 back; a convex hull body; tags `light` and `lantern`.
 
 - The body is 1.7 sizes high: a plate, a glowing core (slot `glow`) inside a
-  bar to each of the `sides` corners, eaves, a roof (one cone to its point; a tip ring under a quarter of the widest ring would break K4) and a loop.
+  bar to each of the `sides` corners, eaves, a roof to a point and a loop.
 - `standing`: it stands on its plate. `hanging`: a chain of five links, each
   turned a quarter against the one below, rises `chain_length` from the loop;
   the top connector is at the chain's top. `bracket`: a link leads up to an arm
@@ -3117,7 +3114,7 @@ Derive ranges: `mount` all values, `size` 0.25 - 0.4 m (step 0.05),
 `chain_length` 0.3 - 1 m (0.1), `sides` 4 - 8. No parameter is in the default
 mask.
 
-At the defaults it has 178 triangles (budget 200); the most is 314 (a hanging
+At the defaults it has 190 triangles (budget 200); the most is 314 (a hanging
 lantern of eight sides).
 
 ### Fire

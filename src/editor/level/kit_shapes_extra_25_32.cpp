@@ -406,8 +406,7 @@ void generate_lighthouse(const Kit_parameter_values& values, GEO::Mesh& mesh)
         add_lathe(builder, Kit_frame{}, Kit_lathe{.rings = rings, .segments = form.segments});
     }
     {
-        // The roof is a cone to its tip: a ring under a quarter of the widest would stretch the map beyond K4.
-        const std::array<Kit_lathe_ring, 2> rings{{{0.8f * form.head, form.glass.y - (0.004f * h)}, {0.74f * form.head, form.glass.y + (0.012f * h)}}};
+        const std::array<Kit_lathe_ring, 3> rings{{{0.8f * form.head, form.glass.y - (0.004f * h)}, {0.74f * form.head, form.glass.y + (0.012f * h)}, {0.2f * form.head, 0.97f * h}}};
         builder.set_slot(lighthouse_trim_slot);
         add_lathe(builder, Kit_frame{}, Kit_lathe{.rings = rings, .segments = form.segments, .top = Kit_lathe_cap::point, .top_y = h});
     }

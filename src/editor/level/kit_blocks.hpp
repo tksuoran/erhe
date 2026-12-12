@@ -213,8 +213,10 @@ public:
 // Returns the first vertex (add_sweep()).
 auto add_kit_wire(Kit_mesh_builder& builder, std::span<const Kit_wire_point> points, float half_up, float half_side, std::span<const float> station_s = {}) -> uint32_t;
 void add_kit_wire(Kit_mesh_builder& builder, std::span<const Kit_wire_point> points, float half);
-// The station_s of a wire that keeps its widest corner at the tile (T6): each station's metres along the longest path of
-// its four corners, so a wire as thick as its coil's radius stays within the K4 factor.
+// Each ring's metres along from the first, of rings of point_count points: a band as long as its longest cell, so that
+// cell is at the tile and the others denser.
+void get_kit_longest_cell_t(std::span<const glm::vec3> points, int point_count, std::vector<float>& out_ring_t);
+// The station_s of a wire by get_kit_longest_cell_t() over its four corners.
 void get_kit_wire_station_s(std::span<const Kit_wire_point> points, float half_up, float half_side, std::vector<float>& out_station_s);
 
 // The point_s of a loft whose rim ring is a profile of unequal edges and whose other rings are even circles (a cam, a

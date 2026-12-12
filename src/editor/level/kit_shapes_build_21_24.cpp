@@ -31,8 +31,6 @@ constexpr float pi           = std::numbers::pi_v<float>;
 constexpr float golden_angle = 2.39996323f;
 constexpr glm::vec3 x_axis{1.0f, 0.0f, 0.0f};
 constexpr glm::vec3 y_axis{0.0f, 1.0f, 0.0f};
-constexpr float     band_v_along   = 0.9f;  // of the mean distance between two rings, a band's v
-constexpr float     band_v_stretch = 1.46f; // of a tile, the most a band's v is stretched at its farthest point
 
 // Turned about the upright through base_center: local +X at the angle around +Y (a box's base centre and yaw).
 [[nodiscard]] auto make_turned_frame(const glm::vec3& base_center, const float yaw) -> Kit_frame
@@ -52,7 +50,8 @@ public:
 };
 
 // A closed limb on the loft (L3): rings of point_count points along its axis, each counter-clockwise seen from the
-// limb's end, closed by fans to the two end points, mapped around (T6) at around_length (0: the widest ring's).
+// limb's end, closed by fans to the two end points, mapped around (T6) at around_length (0: the widest ring's) and
+// along by ring_t (empty: get_kit_longest_cell_t() of the rings).
 // slots: the start fan's, the band's after each ring but the last, the end fan's.
 void add_limb(
     Kit_mesh_builder&                builder,
@@ -62,7 +61,8 @@ void add_limb(
     const glm::vec3&                 end_point,
     const std::span<const uint32_t>  slots,
     const Limb_patch&                patch = Limb_patch{},
-    const float                      around_length = 0.0f
+    const float                      around_length = 0.0f,
+    const std::span<const float>     ring_t = {}
 )
 {
     const uint32_t n     = static_cast<uint32_t>(point_count);
@@ -78,6 +78,10 @@ void add_limb(
             }
         }
     }
+    std::vector<float> longest_t;
+    if (ring_t.empty()) {
+        get_kit_longest_cell_t(ring_points, point_count, longest_t);
+    }
     add_loft(builder, Kit_loft{
         .points        = ring_points,
         .point_count   = point_count,
@@ -90,6 +94,7 @@ void add_limb(
         .cell_slots    = cell_slots,
         .end_slots     = end_slots,
         .around_length = around_length,
+        .ring_t        = ring_t.empty() ? std::span<const float>{longest_t} : ring_t,
         .seam_point    = get_kit_loft_texture_seam_point(ring_points, point_count)
     });
 }
@@ -609,8 +614,9 @@ constexpr int      log_stub_max       = 4;
 constexpr int      log_stub_sides     = 5;
 constexpr int      log_bands          = 8;    // of a lying trunk; even, so a ring lies over the origin
 constexpr float    log_stump_share    = 0.4f; // a stump's height in lengths
-constexpr float    log_trunk_share    = 0.9f;  // of its widest ring, a lying trunk's length around: its ends are a third of it
-constexpr float    log_stump_flare    = 1.45f; // of a root ring's circle, a stump's length around: roots and their zigzag lengthen it
+constexpr glm::vec2 log_root_reach    {0.35f, 1.0f}; // a root's reach in shares of its station's, least and most
+constexpr glm::vec2 log_between_reach {0.05f, 0.2f}; // the same of a point between two roots
+constexpr float     log_cut_irregular {0.12f};       // a stump's heartwood ring moves in and out by this share
 
 enum class Log_form : unsigned int { log = 0, stump, driftwood };
 
@@ -710,14 +716,14 @@ void add_log_stub(Kit_mesh_builder& builder, const Log_values& log, const glm::v
     }
 }
 
-// The length around a lying trunk from its dimensions (N2: its point count follows the detail): a share of its widest ring's.
+// The length around a lying trunk from its dimensions (N2: its point count follows the detail): its widest ring's.
 [[nodiscard]] auto get_trunk_around_length(const Log_values& log) -> float
 {
     float widest = 0.0f;
     for (int k = 0; k <= log_bands; ++k) {
         widest = std::max(widest, log.get_share((static_cast<float>(k) / static_cast<float>(log_bands)) - 0.5f));
     }
-    return kit_two_pi * log.radius * widest * log_trunk_share;
+    return kit_two_pi * log.radius * widest;
 }
 
 void add_lying_trunk(Kit_mesh_builder& builder, const Log_values& log, Kit_random& random)
@@ -837,7 +843,8 @@ void add_stump(Kit_mesh_builder& builder, const Log_values& log, Kit_random& ran
     // Every second line of points is a root; a root reaches out by its own share.
     std::vector<float> roots(static_cast<std::size_t>(n), 0.0f);
     for (int i = 0; i < n; ++i) {
-        roots[static_cast<std::size_t>(i)] = ((i % 2) == 0) ? random.next_range(0.35f, 1.0f) : random.next_range(0.05f, 0.2f);
+        const glm::vec2& reach = ((i % 2) == 0) ? log_root_reach : log_between_reach;
+        roots[static_cast<std::size_t>(i)] = random.next_range(reach.x, reach.y);
     }
     // The cut's rise per run; a low wide stump's cut is nearly level.
     const float     cut_tilt  = std::min(random.next_range(0.05f, 0.2f), 0.25f * height / log.radius);
@@ -872,7 +879,7 @@ void add_stump(Kit_mesh_builder& builder, const Log_values& log, Kit_random& ran
     const glm::vec3 top = get_center(1.0f);
     for (const float share : {0.86f, 0.5f}) {
         for (int i = 0; i < n; ++i) {
-            const float     irregular = (share < 0.6f) ? (1.0f + (0.12f * draw_kit_signed(random))) : 1.0f;
+            const float     irregular = (share < 0.6f) ? (1.0f + (log_cut_irregular * draw_kit_signed(random))) : 1.0f;
             const glm::vec3 out       = (share * irregular) * rim[static_cast<std::size_t>(i)];
             points.push_back(top + out + (glm::dot(cut_slope, out) * y_axis));
         }
@@ -883,9 +890,24 @@ void add_stump(Kit_mesh_builder& builder, const Log_values& log, Kit_random& ran
     const std::array<uint32_t, 8> slots{
         log_bark_slot, log_bark_slot, log_bark_slot, log_bark_slot, log_bark_slot, log_bark_slot, log_sapwood_slot, log_heartwood_slot
     };
-    // Around at the root flare's ring, whose roots reach out by a share of the radius on average (N2: the point count follows
-    // the detail).
-    add_limb(builder, points, n, glm::vec3{0.0f}, top + pith + (glm::dot(cut_slope, pith) * y_axis), slots, Limb_patch{}, kit_two_pi * log.radius * stations[0].y * log_stump_flare);
+    // From the dimensions, not the points (N2: their count follows the detail): around at the root ring, the widest, its
+    // outline from the mean reaches; along by the rings' profile at the farthest and the nearest reach.
+    const float mean_reach = 0.25f * (log_root_reach.x + log_root_reach.y + log_between_reach.x + log_between_reach.y);
+    const float root_ring  = kit_two_pi * log.radius * (stations[0].y + (stations[0].z * mean_reach));
+    std::vector<glm::vec3> profile;
+    for (const glm::vec4& station : stations) {
+        for (const float reach : {log_root_reach.y, log_between_reach.x}) {
+            profile.push_back(glm::vec3{log.radius * (station.y + (station.z * reach)), station.x * height, 0.0f});
+        }
+    }
+    for (const float share : {0.86f, 0.5f * (1.0f - log_cut_irregular)}) {
+        for (int k = 0; k < 2; ++k) {
+            profile.push_back(glm::vec3{log.radius * stations.back().y * share, height, 0.0f});
+        }
+    }
+    std::vector<float> ring_t;
+    get_kit_longest_cell_t(profile, 2, ring_t);
+    add_limb(builder, points, n, glm::vec3{0.0f}, top + pith + (glm::dot(cut_slope, pith) * y_axis), slots, Limb_patch{}, root_ring, ring_t);
 
     for (int j = 0; j < log.stubs; ++j) {
         const float     share  = 0.4f + (0.4f * ((static_cast<float>(j) + 0.5f) / static_cast<float>(log.stubs))) + (0.04f * draw_kit_signed(random));
@@ -918,8 +940,6 @@ void generate_log(const Kit_parameter_values& values, GEO::Mesh& mesh)
 
 constexpr uint32_t shell_shell_slot = 0;
 constexpr uint32_t shell_coral_slot = 1;
-constexpr float    shell_conch_share = 0.97f; // of its widest ring's length, the conch's length around
-constexpr float    shell_star_bottom = 0.3f;  // of the starfish's shares around, the bottom ring's
 constexpr int      shell_rib_min    = 5;
 constexpr int      shell_rib_max    = 12;
 
@@ -936,56 +956,25 @@ enum class Shell_form : unsigned int { conch = 0, scallop, starfish };
     return Shell_form::conch;
 }
 
-// The metres along of each ring of a loft whose rings are far from even (knobs, tips, lifted corners): per band
-// band_v_along of the mean distance between the rings' points, more where the farthest point would stretch its cells past
-// band_v_stretch of a tile.
-void get_band_t(const std::span<const glm::vec3> points, const uint32_t point_count, std::vector<float>& out_ring_t)
-{
-    const uint32_t ring_count = static_cast<uint32_t>(points.size()) / point_count;
-    out_ring_t.assign(ring_count, 0.0f);
-    for (uint32_t r = 1; r < ring_count; ++r) {
-        float mean = 0.0f;
-        float far  = 0.0f;
-        for (uint32_t i = 0; i < point_count; ++i) {
-            const float distance = glm::length(points[(r * point_count) + i] - points[((r - 1) * point_count) + i]);
-            mean += distance / static_cast<float>(point_count);
-            far   = std::max(far, distance);
-        }
-        out_ring_t[r] = out_ring_t[r - 1] + std::max(band_v_along * mean, far / band_v_stretch);
-    }
-}
-
-enum class Ring_weight : unsigned int { by_length = 0, equal };
-
-// Each point's share of the way around a loft's rings `first` to `first + count - 1`: its run over those rings summed,
-// by their lengths or one ring one vote, so no ring's own bulge (a lip's flare, the knobs) decides where the others'
-// points lie; and the longest of their lengths.
+// Each point's share of the way around a loft's rings `first` to `first + count - 1`: its run over those rings summed by
+// their lengths, so no ring's own bulge (a lip's flare, the knobs) decides where the others' points lie.
 void get_ring_shares(
     const std::span<const glm::vec3> points,
     const uint32_t                   point_count,
     const uint32_t                   first,
     const uint32_t                   count,
-    const Ring_weight                weight,
-    std::vector<float>&              out_shares,
-    float&                           out_widest
+    std::vector<float>&              out_shares
 )
 {
     out_shares.assign(point_count, 0.0f);
-    out_widest = 0.0f;
     float total = 0.0f;
     for (uint32_t r = first; r < (first + count); ++r) {
-        float length = 0.0f;
+        float run = 0.0f;
         for (uint32_t i = 0; i < point_count; ++i) {
-            length += glm::length(points[(r * point_count) + ((i + 1) % point_count)] - points[(r * point_count) + i]);
-        }
-        const float scale = (weight == Ring_weight::equal) ? (1.0f / length) : 1.0f;
-        float       run   = 0.0f;
-        for (uint32_t i = 0; i < point_count; ++i) {
-            out_shares[i] += scale * run;
+            out_shares[i] += run;
             run           += glm::length(points[(r * point_count) + ((i + 1) % point_count)] - points[(r * point_count) + i]);
         }
-        out_widest = std::max(out_widest, length);
-        total     += scale * length;
+        total += run;
     }
     for (float& share : out_shares) {
         share /= total;
@@ -1167,16 +1156,7 @@ void add_starfish(Kit_mesh_builder& builder, const float size, const int arms, K
     // The arms' flanks are a loft (L3) of the four rings around the outline (T6): u around from the back, v up from the
     // top ring; the underside is flat (T4) and the upper side one patch seen from above (T11).
     std::vector<float> level_t;
-    get_band_t(points, static_cast<uint32_t>(n), level_t);
-    // The shares around mix the bottom ring's and the top ring's, whose cells differ most (the notches move in).
-    std::vector<float> point_s;
-    std::vector<float> top_s;
-    float              widest = 0.0f;
-    get_ring_shares(points, static_cast<uint32_t>(n), 0, 1, Ring_weight::equal, point_s, widest);
-    get_ring_shares(points, static_cast<uint32_t>(n), static_cast<uint32_t>(levels.size() - 1), 1, Ring_weight::equal, top_s, widest);
-    for (std::size_t i = 0; i < point_s.size(); ++i) {
-        point_s[i] = (shell_star_bottom * point_s[i]) + ((1.0f - shell_star_bottom) * top_s[i]);
-    }
+    get_kit_longest_cell_t(points, n, level_t);
     builder.set_slot(shell_coral_slot);
     const uint32_t first = add_loft(builder, Kit_loft{
         .points      = points,
@@ -1184,7 +1164,6 @@ void add_starfish(Kit_mesh_builder& builder, const float size, const int arms, K
         .first_end   = Kit_loft_end::open,
         .last_end    = Kit_loft_end::open,
         .cell        = Kit_loft_cell::diagonal_a,
-        .point_s     = point_s,
         .ring_t      = level_t,
         .seam_point  = get_kit_loft_texture_seam_point(points, n)
     });
@@ -1250,11 +1229,12 @@ void add_conch(Kit_mesh_builder& builder, const float size, const int ribs, Kit_
     const float along = 0.92f * size;
     // (place along the shell, radius, knobs' height share, the lip's flare share); the origin lies between the two
     // widest rings.
-    const std::array<glm::vec4, 8> stations{{
-        {-0.31f, 0.085f, 0.3f,  0.0f}, {-0.27f, 0.08f,  0.0f, 0.0f},
-        {-0.2f,  0.135f, 0.35f, 0.0f}, {-0.16f, 0.125f, 0.0f, 0.1f},
-        {-0.05f, 0.21f,  0.32f, 0.6f}, { 0.1f,  0.215f, 0.0f, 1.0f},
-        { 0.26f, 0.165f, 0.0f,  0.8f}, { 0.42f, 0.085f, 0.0f, 0.35f}
+    const std::array<glm::vec4, 10> stations{{
+        {-0.36f, 0.035f, 0.0f, 0.0f},  {-0.31f, 0.075f, 0.3f,  0.0f},
+        {-0.27f, 0.07f,  0.0f, 0.0f},  {-0.2f,  0.135f, 0.35f, 0.0f},
+        {-0.16f, 0.125f, 0.0f, 0.1f},  {-0.05f, 0.21f,  0.32f, 0.6f},
+        { 0.1f,  0.215f, 0.0f, 1.0f},  { 0.26f, 0.165f, 0.0f,  0.8f},
+        { 0.42f, 0.085f, 0.0f, 0.35f}, { 0.54f, 0.04f,  0.0f,  0.0f}
     }};
     const float axis_y = size * get_lying_axis_height(0.21f, n);
     const float flare  = random.next_range(0.5f, 0.75f);
@@ -1287,15 +1267,14 @@ void add_conch(Kit_mesh_builder& builder, const float size, const int ribs, Kit_
     for (uint32_t r = 0; (r + 1) < rings; ++r) {
         for (uint32_t i = 0; i < count; ++i) {
             const bool aperture = (i >= static_cast<uint32_t>(first_aperture)) && ((i + 2) <= count);
-            cell_slots.push_back((aperture && (r >= 3) && (r <= 6)) ? shell_coral_slot : shell_shell_slot);
+            cell_slots.push_back((aperture && (r >= 4) && (r <= 7)) ? shell_coral_slot : shell_shell_slot);
             end_cell_slots[count + i] = aperture ? shell_coral_slot : shell_shell_slot;
         }
     }
     std::vector<float> point_s;
-    float              widest = 0.0f;
-    get_ring_shares(points, count, 0, rings, Ring_weight::by_length, point_s, widest);
+    get_ring_shares(points, count, 0, rings, point_s);
     std::vector<float> ring_t;
-    get_band_t(points, count, ring_t);
+    get_kit_longest_cell_t(points, n, ring_t);
     add_loft(builder, Kit_loft{
         .points         = points,
         .point_count    = n,
@@ -1306,7 +1285,6 @@ void add_conch(Kit_mesh_builder& builder, const float size, const int ribs, Kit_
         .cell           = Kit_loft_cell::diagonal_a,
         .cell_slots     = cell_slots,
         .end_cell_slots = end_cell_slots,
-        .around_length  = shell_conch_share * widest,
         .point_s        = point_s,
         .ring_t         = ring_t,
         .seam_point     = get_kit_loft_texture_seam_point(points, n)
@@ -1501,7 +1479,6 @@ void generate_blocky_tree(const Kit_parameter_values& values, GEO::Mesh& mesh)
 
 constexpr uint32_t lantern_stone_slot = 0;
 constexpr uint32_t lantern_glow_slot  = 1;
-constexpr float    lantern_cap_share  = 0.8f; // of its widest ring's length, the cap's length around
 constexpr int      lantern_round      = 12; // points around the shaft of a hexagonal lantern
 constexpr int      lantern_jewel      = 8;  // points around the jewel and its collar
 constexpr float    lantern_flame_low  = 0.604f; // the flame's foot, just inside the sill, in shares of the height
@@ -1809,7 +1786,7 @@ void generate_stone_lantern(const Kit_parameter_values& values, GEO::Mesh& mesh)
         add_lantern_ring(points, form, form.run, 0.60f, 0.757f * h);
         add_lantern_ring(points, form, form.run, 1.0f, eaves, lift, bow);
         add_lantern_ring(points, form, form.run, 1.0f, eaves + edge, lift, bow);
-        constexpr std::array<float, 4> shares{0.76f, 0.56f, 0.42f, 0.32f};
+        constexpr std::array<float, 4> shares{0.76f, 0.54f, 0.35f, 0.20f};
         for (const float share : shares) {
             const float steep = (1.0f - share) / (1.0f - shares.back());
             add_lantern_ring(points, form, form.run, share, eaves + edge + (rise * steep * std::sqrt(steep)), lift * share * share * share, bow * share);
@@ -1818,11 +1795,7 @@ void generate_stone_lantern(const Kit_parameter_values& values, GEO::Mesh& mesh)
         const int count = form.corners * form.run;
         constexpr std::array<uint32_t, 2> flat_ends{0u, static_cast<uint32_t>(shares.size() + 2)};
         std::vector<float> cap_t;
-        get_band_t(points, static_cast<uint32_t>(count), cap_t);
-        // The cap's top ring is a third of the eaves ring, which a lifted corner lengthens: a share of its length around.
-        std::vector<float> unused_s;
-        float              widest = 0.0f;
-        get_ring_shares(points, static_cast<uint32_t>(count), 0, static_cast<uint32_t>(shares.size() + 2), Ring_weight::by_length, unused_s, widest);
+        get_kit_longest_cell_t(points, count, cap_t);
         const uint32_t cap_first = add_loft(builder, Kit_loft{
             .points      = points,
             .point_count = count,
@@ -1834,7 +1807,6 @@ void generate_stone_lantern(const Kit_parameter_values& values, GEO::Mesh& mesh)
             .mirror_run  = form.run,
             .hard_rings  = flat_ends,
             .crease_degrees = crease,
-            .around_length = lantern_cap_share * widest,
             .ring_t      = cap_t,
             .seam_point  = get_kit_loft_texture_seam_point(points, count)
         });
