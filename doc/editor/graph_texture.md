@@ -302,9 +302,11 @@ Export writes, and the chain is uploaded into a new texture
 (`Texture_renderer::make_texture()`). The levels are resampled on the CPU
 from level 0 (`erhe::graphics::reduce_rgba8_image()`, `doc/erhe/graphics.md`
 "Image reduction") with the slot's `get_bake_mip_filtering()`: wrap on
-both axes, since the bakes tile; kaiser for base color, emissive and
+both axes, since the bakes tile; lanczos for base color, emissive and
 normal, box for metallic-roughness and occlusion, where a sinc's ringing
 would shift packed values; the sRGB slots are filtered in linear light.
+`c_bake_encode_recipe_version` versions these bytes: a change to the filter
+gives every compressed store item and Export item a new key.
 
 The slot a bake feeds decides its format and layout through
 `get_bake_slot_policy()` (`texture_graph/bake_compression.hpp`), the one place

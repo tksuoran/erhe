@@ -22,8 +22,7 @@ is being built and waits for the user's review of its rulings. Item 34
 waits for the user's HDR decisions. Item 37 waits for the user's rulings. Item 39 waits for the user's test.
 Item 44 is next (user, 2026-12-12: "After context reset, we shall resume
 texture graph tests", on an Opus model); item 42 continues after it. Item 43
-waits until the user asks for it; item 45 follows item 44. Item 46 waits
-for the user's rulings.
+waits until the user asks for it; item 45 follows item 44.
 
 1. Quest session follow-ups: "Quest session follow-ups" below
    (`doc/agents/quest.md` "Bistro scene data on the device").
@@ -176,9 +175,6 @@ for the user's rulings.
     `doc/plans/texture_graph_memory.md` ("State").
 45. Geometry graph memory and caching: the same for `Graph_mesh` graphs,
     after item 44 ("Editor features" below).
-46. Lanczos mip levels for texture graph bakes (LANCIR from avaneev/avir):
-    planned, waits for the user's rulings
-    (`doc/plans/avir_mip_generation.md` "Rulings needed").
 
 ## MoltenVK retirement
 

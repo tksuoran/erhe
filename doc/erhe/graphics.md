@@ -1400,15 +1400,21 @@ encoded mip chain (BC7 or ASTC 4x4, `doc/plans/memory_budget.md` step 6;
 BC5 and BC4, which only the GPU compressor encodes, for the texture graph
 bakes of doc/editor/graph_texture.md); `max_level_count` stops the chain
 after that many levels.
-The levels are halved on the CPU by basis_universal's resampler (its
-contributor lists, `Resampler::make_clist()`, applied to all four channels
-at once): each level from the one above, kept in float, with sRGB RGB in
-linear light and alpha linear, clamped to [0, 1]. `Image_reduction::mip_filtering`
-picks the filter (`Mip_filter::box`, the default: a 2x2 average on even
-sizes; `kaiser`: a windowed sinc, sharper, with slight ringing) and the
-edge mode of each axis (`Mip_edge::clamp`, the default; `wrap` for a tiling
-texture, so a wide filter reads across the tile edge; `mirror`). Odd sizes
-are resampled to `max(1, size / 2)` with fractional coverage.
+The levels are halved on the CPU: each level from the one above, kept in
+float, with sRGB RGB in linear light and alpha linear, clamped to [0, 1].
+`Image_reduction::mip_filtering` picks the filter and the edge mode of each
+axis (`Mip_edge::clamp`, the default; `wrap` for a tiling texture, so a wide
+filter reads across the tile edge; `mirror`). `Mip_filter::box`, the default,
+is a 2x2 average on even sizes, from basis_universal's resampler (its
+contributor lists, `Resampler::make_clist()`, applied to all four channels at
+once), which reads past an edge by the axis' edge mode itself.
+`Mip_filter::lanczos` is LANCIR (`avir::CLancIR`, `a` 3): sharper levels with
+more ringing, for the texture graph bakes of `doc/editor/graph_texture.md`.
+LANCIR replicates the edge texel, so the level is resized from a padded copy
+whose 8-texel margin holds what the axis' edge mode reads past the edge, with
+the resizing step and start offset placing the kernel on the unpadded level;
+a level narrower than the margin is read several times over. Odd sizes are
+resampled to `max(1, size / 2)` with fractional coverage.
 `make_rgba8_mip_chain()` returns the RGBA8 levels without encoding them. Given a `Block_compressor` that can encode the target format, each
 level is encoded on the GPU from host pixels with the `high` effort, sRGB
 codes going to the sRGB target unchanged; ASTC sources with alpha below one
@@ -1419,7 +1425,8 @@ call it with `Gltf_device_options::block_compressor`, concurrently;
 `compress()` serializes them. The two encoders write different bytes of the
 same format and size, so a cached reduction (`erhe_gltf`
 `image_reduction_cache`) is valid whichever encoder made it. Tests:
-`erhe_graphics_tests` `Image_encoder.*` (CPU; the wrap and odd-size cases), `erhe_graphics_gpu_tests`
+`erhe_graphics_tests` `Image_encoder.*` (CPU; the wrap, odd-size and Lanczos
+cases - one halving against the kernel, and the plateaus of a step edge), `erhe_graphics_gpu_tests`
 `Block_compressor_test.reduction_*` (GPU).
 
 ## Dependencies
@@ -1427,7 +1434,7 @@ same format and size, so a cached reduction (`erhe_gltf`
 - **erhe libraries (backend target):** `erhe::window` (public; the surface and swapchain backends), `erhe::gl` (private, OpenGL backend only)
 - **erhe libraries (both targets, private):** `erhe::defer`, `erhe::file`, `erhe::hash`, `erhe::log`, `erhe::profile`, `erhe::time`, `erhe::utility`, `erhe::verify`
 - **erhe libraries (interface target, private):** `erhe::version` and `erhe::window` (the present calibration cache)
-- **External:** glm, fmt, mango (`mango-core`, fetched with CPM from the fork `tksuoran/mango`, branch `erhe`: upstream plus the fixes not merged upstream yet; static, no optional libraries or image formats, no vendored ASTC; the Vulkan codec target `mango-vulkan-codec` is built on the Vulkan API), concurrentqueue, nlohmann_json (private) and glslang (with `ERHE_SPIRV`) on the interface target; SPIRV-Tools (private, with `ERHE_SPIRV`; the optimizer) on the backend target; volk and VMA (Vulkan), metal-cpp and SPIRV-Cross (Metal) on the backend target, selected at CMake time
+- **External:** avir (header-only, MIT; `lancir.h`, the Lanczos resampler of "Image reduction", included by `image_encoder.cpp` alone), glm, fmt, mango (`mango-core`, fetched with CPM from the fork `tksuoran/mango`, branch `erhe`: upstream plus the fixes not merged upstream yet; static, no optional libraries or image formats, no vendored ASTC; the Vulkan codec target `mango-vulkan-codec` is built on the Vulkan API), concurrentqueue, nlohmann_json (private) and glslang (with `ERHE_SPIRV`) on the interface target; SPIRV-Tools (private, with `ERHE_SPIRV`; the optimizer) on the backend target; volk and VMA (Vulkan), metal-cpp and SPIRV-Cross (Metal) on the backend target, selected at CMake time
 
 ## Notes
 - All major types use the pimpl pattern (`*_impl` classes) to isolate backend-specific code. Backend implementations live in `gl/` (OpenGL), `vulkan/` (Vulkan), `metal/` (Metal), `metal4/` (Metal 4, `doc/erhe/metal4_backend.md`), and `null/` (compile-only, "Interface and backend targets").
