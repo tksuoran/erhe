@@ -28,6 +28,12 @@ the change), `prepared_asset_verify.py --only-graph-textures` 24 of 24, and
 editor's. The user's windowed test is closed (2026-12-12). Not run: the unit
 tests and `scripts/material_maker_import_verify.py`.
 
+Steps 1 and 2 (2026-12-12): the smoke test sections `compression`,
+`residency`, `bake_key`, `stored_bakes`, `sdf_render`, `graph_texture_asset`,
+`material_output` and `output_node` pass (176 checks), and
+`prepared_asset_verify.py --only-graph-textures` 25 of 25. The whole smoke
+test was not run since. The user has not tested them in a window yet.
+
 Left over from the first part: a graph whose bakes a scene load compressed
 also keeps the uncompressed ones on the GPU (635 MiB for the 14 graphs;
 `get_texture_graph_memory` counts them as intermediates). Step 3 removes
@@ -102,6 +108,22 @@ stays, for one graph.
 The material layout of a compressed bake differs from the uncompressed one
 (`Material_layout_snapshot`); a switch goes through the same apply and
 restore as compress and edit do today.
+
+Where the code stands for it:
+
+- `Graph_texture::on_loaded()` sets both the stored bake lookup and the
+  compression request; with the property the second depends on the scene.
+  `Texture_graph_baker::finish_load()` / `compress_loaded()` serve it.
+- `Graph_bake_store::install()` uploads uncompressed bakes;
+  `Bake_compressor` takes stored blocks through `Stored_blocks_lookup`, but
+  still needs the uncompressed texture as its `source`.
+- These read the uncompressed bake while a compressed one is bound, so they
+  need the stored item (or a bake) once it is released: `drop_compression()`
+  of both output nodes (binds it again), `collect_bakes()` (its `texture` is
+  what a save reads back), `collect_graph_bakes()` of an Export (layout
+  hashes and pixels), and the Output node's preview, which is the bake.
+- A graph without an editor asset or without a bake key has no stored copy:
+  it keeps the uncompressed bake or bakes again.
 
 ### B4. The prepared asset carries the graph, not its bakes
 
