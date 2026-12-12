@@ -1,4 +1,5 @@
 #include "texture_graph/bake_compression.hpp"
+#include "texture_graph/graph_bake_store.hpp"
 #include "texture_graph/texture_renderer.hpp"
 
 #include "editor_log.hpp"
@@ -245,12 +246,14 @@ Bake_compressor::Bake_compressor(
     Texture_renderer&                 renderer,
     erhe::graphics::Block_compressor& block_compressor,
     const Block_family                family,
-    Bake_compression_report&          report
+    Bake_compression_report&          report,
+    Stored_blocks_lookup&&            stored_blocks
 )
     : m_renderer        {renderer}
     , m_block_compressor{block_compressor}
     , m_family          {family}
     , m_report          {report}
+    , m_stored_blocks   {std::move(stored_blocks)}
 {
 }
 
@@ -283,25 +286,29 @@ auto Bake_compressor::compress(
         );
         return {};
     }
-    if (!read_source(source)) {
-        return {};
+    Graph_bake_image image;
+    const bool       stored = m_stored_blocks && m_stored_blocks(source, slot, source_channels, image);
+    if (!stored) {
+        if (!read_source(source)) {
+            return {};
+        }
+        make_bake_layout_pixels(m_source_pixels, source.get_width(), source.get_height(), slot, m_family, source_channels, m_layout);
+        image.format = m_layout.policy.format;
+        image.width  = m_layout.width;
+        image.height = m_layout.height;
+        std::string error;
+        if (!encode_bake(m_layout, &m_block_compressor, image.data, image.level_count, error)) {
+            log_textures->warn("Texture graph compression: '{}' to {} failed: {}", name, erhe::dataformat::c_str(m_layout.policy.format), error);
+            return {};
+        }
     }
-    make_bake_layout_pixels(m_source_pixels, source.get_width(), source.get_height(), slot, m_family, source_channels, m_layout);
-    std::string error;
-    int         level_count = 0;
-    if (!encode_bake(m_layout, &m_block_compressor, m_blocks, level_count, error)) {
-        log_textures->warn("Texture graph compression: '{}' to {} failed: {}", name, erhe::dataformat::c_str(m_layout.policy.format), error);
-        return {};
-    }
-    std::shared_ptr<erhe::graphics::Texture> texture = m_renderer.make_texture(
-        m_layout.policy.format, m_layout.width, m_layout.height, level_count, std::span<const std::uint8_t>{m_blocks.data(), m_blocks.size()}, name
-    );
+    std::shared_ptr<erhe::graphics::Texture> texture = m_renderer.make_texture(image.format, image.width, image.height, image.level_count, image.data, name);
     if (!texture) {
         return {};
     }
     texture->set_texture_properties(get_bake_texture_properties(slot, m_family));
     m_report.compressed.push_back(Compressed_bake{.slot = slot, .format = texture->get_pixelformat(), .texture_name = name});
-    log_textures->info("Texture graph compression: '{}' as {} ({})", name, erhe::dataformat::c_str(texture->get_pixelformat()), c_str(slot));
+    log_textures->info("Texture graph compression: '{}' as {} ({}{})", name, erhe::dataformat::c_str(texture->get_pixelformat()), c_str(slot), stored ? ", stored" : "");
     return texture;
 }
 

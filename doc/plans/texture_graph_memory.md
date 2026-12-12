@@ -33,8 +33,9 @@ also keeps the uncompressed ones on the GPU (635 MiB for the 14 graphs;
 `get_texture_graph_memory` counts them as intermediates). Step 3 removes
 them.
 
-Next: step 2 of "Build order". Of the bake cache the bake key (step 1) is
-built; nothing is stored yet.
+Next: step 3 of "Build order". Of the bake cache the bake key (step 1) and
+the bakes in the editor asset (step 2) are built; a load still uploads the
+uncompressed and the compressed version of each bake.
 
 ## Rulings (user, 2026-12-12)
 
@@ -82,28 +83,7 @@ A bake without a key is made and not stored.
 
 ### B2. The editor asset stores both versions
 
-The editor asset of the scene's source file (`Editor_asset_registry`) holds,
-per bake key, two items: the uncompressed bake and the bake in the editor's
-native block format (`get_bake_slot_policy()`, the family the running device
-samples). They need a new `Item_kind`, or the `texture` kind with a new
-source; the kind number is stored, so it is chosen once.
-
-- Scene load: each output whose item is present is uploaded, and its graph
-  renders nothing. A missing item starts a bake run, which then stores both.
-- The write happens on a worker, from pixels read back once, with the store's
-  rules for a writer that does not get its turn (R5.6).
-- The lookup of a graph with an SDF Render node waits until its Graph Mesh
-  has published its function: before that the key is that of the graph
-  without it. Such a graph bakes twice at a load today (two of the 14 graphs
-  of `many.glb`: `01589_classica_stone_trim`, `00867_stylized_frozen_cliff`).
-- A bake is stored under the key its output node had when it rendered, and
-  only when that render succeeded; a Material output node keeps its previous
-  texture on a failure and reports none.
-- A scene without a source file has no editor asset and bakes as today, until
-  its first save.
-- Outdated items are unreferenced items, handled by the existing Drop
-  Unreferenced; the prepared status has to count the bake items of the
-  current graphs as referenced.
+Built: `doc/editor/graph_texture.md` "Stored bakes".
 
 ### B3. The scene property
 
@@ -173,10 +153,10 @@ asset; the fallback of R2.5 covers that case already, so it does not.
    `scripts/texture_graph_smoke_test.py` and `Bake_key.*` of
    `editor_texture_graph_tests`; the keys of `many.glb` are equal in two
    editor processes.
-2. **Editor asset** (B2): store both versions after a bake, look up at load.
-   Gate: the second load of `many.glb` ("Recipes") renders no graph target
-   (`peak_released_intermediate_bytes` 0) and its materials are identical to
-   the first load's.
+2. **Editor asset** (B2): built. The gates are the `stored_bakes` section of
+   `scripts/texture_graph_smoke_test.py` and the `graph_bake` check of
+   `prepared_asset_verify.py --only-graph-textures`; the second load of
+   `many.glb` makes no intermediate texture and takes 6.1 s in place of 37 s.
 3. **Scene property** (B3), and the release of the version not in use. Gate:
    a switch in both directions without a bake, GPU bytes matching one version;
    the `compression` section of the smoke test, rewritten for the property.

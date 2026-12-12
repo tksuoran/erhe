@@ -150,6 +150,25 @@ public:
 
 [[nodiscard]] auto make_texture_key(const Texture_key_inputs& inputs) -> erhe::asset_store::Key;
 
+inline constexpr std::uint32_t c_graph_bake_code_version = 1;
+
+// The key of a texture graph bake's uncompressed item; bake_key: doc/editor/graph_texture.md "Bake keys".
+[[nodiscard]] auto make_graph_bake_key(const erhe::hash::Content_hash& bake_key) -> erhe::asset_store::Key;
+
+// What a block-compressed version of a bake depends on beside the bake.
+class Graph_bake_block_key_inputs
+{
+public:
+    erhe::hash::Content_hash bake_key;
+    erhe::dataformat::Format block_format{erhe::dataformat::Format::format_undefined};
+    std::string_view         slot;                   // c_str(Bake_slot): the channel layout and the level filter
+    std::uint32_t            first_channel {0};      // the bake channels the layout takes; 0 for a color slot
+    std::uint32_t            second_channel{0};
+    std::uint32_t            recipe        {0};      // c_bake_encode_recipe_version
+};
+
+[[nodiscard]] auto make_graph_bake_block_key(const Graph_bake_block_key_inputs& inputs) -> erhe::asset_store::Key;
+
 // Format stamp of a Texture item: "ktx2;blocks=<astc_4x4 | bc>", the block
 // format a build must sample or decode.
 [[nodiscard]] auto make_texture_stamp(erhe::graphics::Ktx2_block_target block_target) -> std::string;

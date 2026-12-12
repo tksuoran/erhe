@@ -171,6 +171,8 @@ public:
     // launches runs without blocking, for the get_geometry_graph barrier.
     void update_evaluation();
     [[nodiscard]] auto advance_evaluation() -> Evaluation_state;
+    // Whether the graph's products are older than the graph: it needs evaluation, or a run of it is in flight.
+    [[nodiscard]] auto is_evaluation_pending(const Graph_mesh& graph_mesh) const -> bool;
 
     // Graph-hover -> scene highlight flag maintenance. The PRIMARY window
     // runs this from update_evaluation(); EXTRA instances (issue #252,

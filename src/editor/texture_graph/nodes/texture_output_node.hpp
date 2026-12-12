@@ -14,6 +14,7 @@ namespace erhe::primitive { class Material; }
 namespace editor {
 
 class App_context;
+class Bake_use;
 class Scene_root;
 
 // Terminal node baking its input texture subtree into a Content_library texture
@@ -44,7 +45,8 @@ public:
     void release_intermediates() override;
     void collect_textures     (Texture_graph_textures& out) const override;
     [[nodiscard]] auto is_bake_output() const -> bool override { return true; }
-    void collect_bake_keys(std::vector<Bake_key>& out) const override;
+    void collect_bakes(std::vector<Node_bake>& out) const override;
+    void install_bakes(App_context& context, Texture_renderer& renderer, std::span<const std::shared_ptr<erhe::graphics::Texture>> bakes) override;
     void on_removed_from_graph() override;
     void render_products  (App_context& context, Texture_renderer& renderer) override;
     void write_parameters (nlohmann::json& out) const override;
@@ -68,7 +70,7 @@ public:
 
     // The uncompressed bake; null when the graph has not baked.
     [[nodiscard]] auto get_export_bake() const -> const std::shared_ptr<erhe::graphics::Texture>&;
-    [[nodiscard]] auto get_bake_serial() const -> std::uint64_t;
+    [[nodiscard]] auto get_bake_serial() const -> std::uint64_t override;
     [[nodiscard]] auto get_bake_hash_cache() -> Bake_layout_hash_cache&;
     // Puts back into values the layout settings a compression changed on material.
     void apply_source_layout(const erhe::primitive::Material& material, erhe::primitive::Material_values& values) const;
@@ -81,6 +83,8 @@ private:
         bool                                                    conflict{false}; // bound to slots of different kinds
         std::vector<std::shared_ptr<erhe::primitive::Material>> materials;
     };
+    // What a compression encodes the bake for; nullopt when the bound slots or their channels differ.
+    [[nodiscard]] auto get_bake_use() const -> std::optional<Bake_use>;
     // The material slots bound to the owning Graph_texture.
     void get_bound_slots(Bound_slots& out) const;
     // The format of the bake: that of the bound slot kind; unbound, base color.
@@ -114,6 +118,8 @@ private:
     std::shared_ptr<erhe::graphics::Texture>   m_registered_texture; // what is currently attached under the owning asset
     std::shared_ptr<erhe::graphics::Texture>   m_compressed_texture; // also attached under the owning asset while set
     std::vector<Material_layout_snapshot>      m_layout_snapshots;   // one per material bound when compressed
+    std::shared_ptr<erhe::graphics::Texture>   m_stored_bake;        // install_bakes() only: render_products() takes it
+    bool                                       m_bake_current{false}; // the last render_products() made the bake
     std::uint64_t                              m_bake_serial{0};
     Bake_layout_hash_cache                     m_bake_hash_cache;
     std::string                                m_texture_name{"Texture Graph"};

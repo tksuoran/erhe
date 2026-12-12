@@ -152,7 +152,8 @@ auto App_context::get_async_in_flight_count() const -> std::size_t
         ((sdf_raymarch_renderer != nullptr) ? sdf_raymarch_renderer->get_pending_variant_count() : 0u) +
         ((texture_graph_baker   != nullptr) ? texture_graph_baker->get_pending_program_count()  : 0u) +
         ((texture_graph_baker   != nullptr) ? texture_graph_baker->get_iteration_run_count()    : 0u) +
-        ((texture_graph_baker   != nullptr) ? texture_graph_baker->get_bake_run_count()         : 0u);
+        ((texture_graph_baker   != nullptr) ? texture_graph_baker->get_bake_run_count()         : 0u) +
+        ((texture_graph_baker   != nullptr) ? texture_graph_baker->get_bake_store_count()       : 0u);
 }
 
 auto App_context::get_results_frame_index() const -> std::optional<uint64_t>

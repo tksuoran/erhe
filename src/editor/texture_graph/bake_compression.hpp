@@ -9,6 +9,7 @@
 
 #include <array>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <span>
@@ -20,6 +21,7 @@ namespace erhe::primitive { class Material; class Material_sampler_state; class 
 
 namespace editor {
 
+class Graph_bake_image;
 class Texture_renderer;
 
 // The material slot a bake feeds; the slot decides its block format and channel layout.
@@ -190,6 +192,14 @@ private:
     std::array<bool, 4>                                             m_captured{};
 };
 
+// The stored blocks of source encoded for slot and channels; false when there are none.
+using Stored_blocks_lookup = std::function<bool(
+    const erhe::graphics::Texture&                    source,
+    Bake_slot                                         slot,
+    std::span<const erhe::primitive::Texture_channel> source_channels,
+    Graph_bake_image&                                 out
+)>;
+
 class Compressed_bake
 {
 public:
@@ -215,10 +225,11 @@ public:
         Texture_renderer&                  renderer,
         erhe::graphics::Block_compressor&  block_compressor,
         Block_family                       family,
-        Bake_compression_report&           report
+        Bake_compression_report&           report,
+        Stored_blocks_lookup&&             stored_blocks
     );
 
-    // Reads source back, puts source_channels (one per layout channel; rgba ignores them) into the
+    // Takes stored_blocks; else reads source back, puts source_channels (one per layout channel; rgba ignores them) into the
     // slot's layout, encodes and uploads; nullptr (logged) on failure.
     [[nodiscard]] auto compress(
         const erhe::graphics::Texture&                    source,
@@ -234,10 +245,10 @@ private:
     erhe::graphics::Block_compressor& m_block_compressor;
     Block_family                      m_family;
     Bake_compression_report&          m_report;
+    Stored_blocks_lookup              m_stored_blocks;
     const erhe::graphics::Texture*    m_read_source{nullptr}; // whose pixels m_source_pixels holds
     std::vector<std::uint8_t>         m_source_pixels;
     Bake_layout_pixels                m_layout;
-    std::vector<std::uint8_t>         m_blocks;
 };
 
 } // namespace editor

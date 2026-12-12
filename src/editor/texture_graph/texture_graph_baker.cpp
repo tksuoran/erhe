@@ -1,5 +1,6 @@
 #include "texture_graph/texture_graph_baker.hpp"
 #include "texture_graph/bake_compression.hpp"
+#include "texture_graph/graph_bake_store.hpp"
 #include "texture_graph/graph_texture.hpp"
 #include "texture_graph/texture_graph_node.hpp"
 #include "texture_graph/texture_graph_window.hpp"
@@ -12,6 +13,7 @@
 
 #include "app_context.hpp"
 #include "app_scenes.hpp"
+#include "assets/editor_asset.hpp"
 #include "editor_log.hpp"
 #include "content_library/content_library.hpp"
 #include "scene/scene_root.hpp"
@@ -66,6 +68,7 @@ void clear_bake_inputs(Graph_texture& graph_texture)
 
 Texture_graph_baker::Texture_graph_baker(App_context& app_context)
     : m_app_context{app_context}
+    , m_bake_store {std::make_unique<Graph_bake_store>(app_context)}
 {
 }
 
@@ -89,6 +92,10 @@ void Texture_graph_baker::update()
         m_renderer->begin_frame();
     }
     m_running_graphs.clear();
+    m_looked_up_stored_bakes = false;
+    if (m_renderer) {
+        m_bake_store->update(*m_renderer); // before this frame's bakes: those it reads back were submitted
+    }
 
     // Evaluate + bake every Graph_texture asset in every scene, so a material
     // sampling a non-selected graph still sees a baked texture (notably right
@@ -354,6 +361,74 @@ void Texture_graph_baker::get_memory(std::vector<Texture_graph_memory>& out) con
     }
 }
 
+auto Texture_graph_baker::get_bake_store() -> Graph_bake_store&
+{
+    return *m_bake_store;
+}
+
+auto Texture_graph_baker::get_bake_store_count() const -> std::size_t
+{
+    return m_bake_store->get_pending_count();
+}
+
+auto Texture_graph_baker::take_stored_bakes(Graph_texture& graph_texture) -> Stored_bake_result
+{
+    if (!graph_texture.wants_stored_bakes()) {
+        return Stored_bake_result::none;
+    }
+    // The key names the graph's content, so everything the graph reads has to be there.
+    if (m_looked_up_stored_bakes || graph_texture.is_waiting_for_source()) {
+        return Stored_bake_result::wait;
+    }
+    graph_texture.clear_stored_bake_request();
+    if (!m_bake_store->find_editor_asset(graph_texture)) {
+        return Stored_bake_result::none;
+    }
+    m_looked_up_stored_bakes = true;
+    return (m_bake_store->install(graph_texture, *m_renderer) > 0) ? Stored_bake_result::installed : Stored_bake_result::none;
+}
+
+void Texture_graph_baker::finish_load(const std::shared_ptr<Graph_texture>& graph_texture)
+{
+    if (graph_texture->has_pending_bake()) {
+        log_textures->warn("Texture graph '{}': the load's compression waits for the next bake", graph_texture->get_name());
+        return;
+    }
+    const std::shared_ptr<Editor_asset> editor_asset = m_bake_store->find_editor_asset(*graph_texture);
+    if (!editor_asset) {
+        compress_loaded(*graph_texture);
+        return;
+    }
+    // Stored first, so the compression takes the stored blocks and nothing is encoded twice.
+    const std::weak_ptr<Graph_texture> weak_graph_texture = graph_texture;
+    m_bake_store->request_store(
+        graph_texture, editor_asset,
+        [this, weak_graph_texture]() {
+            const std::shared_ptr<Graph_texture> target = weak_graph_texture.lock();
+            if (target && m_app_context.app_scenes->is_host_registered(target->get_item_host())) {
+                compress_loaded(*target);
+            }
+        }
+    );
+}
+
+void Texture_graph_baker::compress_loaded(Graph_texture& graph_texture)
+{
+    if (!graph_texture.has_compression_request()) {
+        return; // compressed already, or a user edit cancelled the request
+    }
+    Bake_compression_report report{};
+    compress_graph_texture(graph_texture, report);
+    if (report.bake_pending) {
+        log_textures->warn("Texture graph compression after load: '{}': {}; the request waits for the next bake", graph_texture.get_name(), report.error);
+        return;
+    }
+    graph_texture.clear_compression_request();
+    if (!report.error.empty()) {
+        log_textures->warn("Texture graph compression after load: '{}': {}", graph_texture.get_name(), report.error);
+    }
+}
+
 auto Texture_graph_baker::get_bake_run_count() const -> std::size_t
 {
     return m_bake_run_count;
@@ -387,11 +462,15 @@ void Texture_graph_baker::evaluate_and_render(Graph_texture& graph_texture, cons
         }
 
         // A graph no window shows renders only what its bakes sample, and only while one is pending.
+        const Stored_bake_result stored_bakes = take_stored_bakes(graph_texture);
+        rendered = (stored_bakes == Stored_bake_result::installed);
         const bool shown  = (get_residency(graph_texture) == Graph_residency::shown);
         if (!shown) {
             update_bake_queue(graph_texture);
         }
-        const bool active = shown || is_held(graph_texture) || (graph_texture.has_pending_bake() && admit_bake(graph_texture));
+        const bool active =
+            (stored_bakes != Stored_bake_result::wait) &&
+            (shown || is_held(graph_texture) || (graph_texture.has_pending_bake() && admit_bake(graph_texture)));
         if (active && !shown) {
             mark_bake_inputs(graph_texture);
         }
@@ -454,18 +533,8 @@ void Texture_graph_baker::evaluate_and_render(Graph_texture& graph_texture, cons
                 if (!target || !m_app_context.app_scenes->is_host_registered(target->get_item_host())) {
                     return; // removed or its scene closed since the bake
                 }
-                if (!target->has_compression_request()) {
-                    return; // compressed already, or a user edit cancelled the request
-                }
-                Bake_compression_report report{};
-                compress_graph_texture(*target, report);
-                if (report.bake_pending) {
-                    log_textures->warn("Texture graph compression after load: '{}': {}; the request waits for the next bake", target->get_name(), report.error);
-                    return;
-                }
-                target->clear_compression_request();
-                if (!report.error.empty()) {
-                    log_textures->warn("Texture graph compression after load: '{}': {}", target->get_name(), report.error);
+                if (target->has_compression_request()) {
+                    finish_load(target);
                 }
             }
         );
@@ -535,7 +604,31 @@ void Texture_graph_baker::compress_graph_texture(Graph_texture& graph_texture, B
         m_app_context.join_render_phase();
     }
 
-    Bake_compressor compressor{*renderer, *block_compressor, family.value(), report};
+    // The blocks the scene's editor asset holds of the graph's bakes, by the uncompressed bake.
+    const std::shared_ptr<Editor_asset> editor_asset = m_bake_store->find_editor_asset(graph_texture);
+    std::vector<Node_bake>              bakes;
+    if (editor_asset) {
+        for (const std::shared_ptr<Texture_graph_node>& node : graph_texture.nodes()) {
+            node->collect_bakes(bakes);
+        }
+    }
+    Bake_compressor compressor{
+        *renderer, *block_compressor, family.value(), report,
+        [&editor_asset, &bakes, &family](
+            const erhe::graphics::Texture&                          source,
+            const Bake_slot                                         slot,
+            const std::span<const erhe::primitive::Texture_channel> source_channels,
+            Graph_bake_image&                                       out
+        ) -> bool {
+            for (const Node_bake& bake : bakes) {
+                if ((bake.texture.get() == &source) && bake.key.key.has_value()) {
+                    const Bake_use use{.slot = slot, .channels = {source_channels[0], source_channels[1]}};
+                    return read_graph_bake_item(editor_asset->get_store(), make_graph_bake_use_key(bake.key.key.value(), use, family.value()), out);
+                }
+            }
+            return false;
+        }
+    };
     for (const std::shared_ptr<Texture_graph_node>& node : graph_texture.nodes()) {
         if (Texture_output_node* output = dynamic_cast<Texture_output_node*>(node.get()); output != nullptr) {
             output->compress(compressor);

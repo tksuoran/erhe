@@ -20,6 +20,7 @@ namespace editor {
 
 class App_context;
 class Bake_compression_report;
+class Graph_bake_store;
 class Graph_texture;
 class Texture_graph_node;
 class Texture_graph_textures;
@@ -91,6 +92,11 @@ public:
     // again in each frame it waits, and dropped a few frames after the last call.
     void hold_for_readback(Texture_graph_node& node);
 
+    // The bakes of the editor assets; never null.
+    [[nodiscard]] auto get_bake_store() -> Graph_bake_store&;
+    // Graphs whose bakes are being stored; a term of get_async_status.
+    [[nodiscard]] auto get_bake_store_count() const -> std::size_t;
+
     // Every graph of an open scene and every other graph that holds intermediates.
     void get_memory(std::vector<Texture_graph_memory>& out) const;
     // The most intermediate bytes the released graphs held in one update since the editor started.
@@ -117,6 +123,13 @@ private:
         int                              idle_updates{0};
     };
 
+    enum class Stored_bake_result : unsigned int
+    {
+        wait      = 0, // looked up in a later update: nothing renders yet
+        none      = 1, // the graph bakes
+        installed = 2  // at least one output node shows stored bakes
+    };
+
     void evaluate_and_render(Graph_texture& graph_texture, Texture_program_wake wake);
     [[nodiscard]] auto is_held(const Graph_texture& graph_texture) const -> bool;
     // Marks what the output nodes' and the held nodes' compositions sample, through groups.
@@ -126,6 +139,11 @@ private:
     // Whether a released graph's bake may render now (doc/editor/graph_texture.md "Residency", the bake budget).
     [[nodiscard]] auto admit_bake(const Graph_texture& graph_texture) -> bool;
     void update_bake_queue(Graph_texture& graph_texture);
+    // A loaded graph's bakes are submitted: stores those its editor asset lacks, then compresses the graph.
+    void finish_load(const std::shared_ptr<Graph_texture>& graph_texture);
+    void compress_loaded(Graph_texture& graph_texture);
+    // Whether the graph's nodes may render in this update: its stored bakes were looked up.
+    [[nodiscard]] auto take_stored_bakes(Graph_texture& graph_texture) -> Stored_bake_result;
     // Intermediates of the released graphs, and those released so recently that a frame in flight may hold them.
     [[nodiscard]] auto get_released_graph_bytes() const -> std::size_t;
     [[nodiscard]] auto get_retired_bytes() const -> std::size_t;
@@ -133,6 +151,8 @@ private:
 
     App_context&                      m_app_context;
     std::unique_ptr<Texture_renderer> m_renderer;
+    std::unique_ptr<Graph_bake_store> m_bake_store;
+    bool                              m_looked_up_stored_bakes{false}; // in this update: one graph per update reads them
     std::uint64_t                     m_woken_program_generation{0};
     std::size_t                       m_iteration_run_count{0};
     std::size_t                       m_bake_run_count{0};

@@ -28,10 +28,12 @@ get_texture_graph after a mutation reads settled state with no async barrier.
 """
 
 import argparse
+import contextlib
 import json
 import math
 import os
 import pathlib
+import sqlite3
 import struct
 import sys
 import time
@@ -2404,10 +2406,13 @@ def section_graph_texture_asset():
     queued = mutate("load_scene", {"path": str(scene_path)})
     check(S, "load_scene queued the load", bool(queued) and queued.get("queued"), detail=str(queued))
     check(S, "loaded scene appears in list_scenes", wait_for_scene("asset_roundtrip"))
-    after_list = call("get_graph_textures")["graph_textures"]
-    after = [g for g in after_list if g["name"] == "Smoke Asset"]
+    def reloaded():
+        listed = [g for g in call("get_graph_textures")["graph_textures"] if g["name"] == "Smoke Asset"]
+        return len(listed) >= 1 and all(g.get("has_output") for g in listed), listed
+
+    baked, after = wait_until(reloaded)
     check(S, "reloaded scene reconstructs the asset", len(after) >= before + 1, detail=f"{before}->{len(after)}")
-    check(S, "reloaded asset bakes an output", all(g.get("has_output") for g in after) and len(after) >= 1, detail=str(after))
+    check(S, "reloaded asset bakes an output", baked, detail=str(after))
     check(S, "loaded scene closes", close_scene_and_wait("asset_roundtrip"))
 
 
@@ -3307,6 +3312,121 @@ def section_bake_key():
     check(S, "the loaded scene closes", close_scene_and_wait("bake_key_roundtrip"))
 
 
+def section_stored_bakes():
+    """The editor asset of a scene holds its graphs' bakes (doc/editor/graph_texture.md "Stored bakes"):
+    a save stores them, a load shows them and renders no graph target, with the pixels of the load that
+    baked them; an edit bakes and the next save stores that; a bake the store lacks is baked and stored."""
+    S = "stored-bakes"
+    TMP_DIR.mkdir(parents=True, exist_ok=True)
+    scene_name = _get_scene_name()
+    name = f"stored_bakes_{os.getpid()}"
+    path = TMP_DIR / f"{name}.glb"
+    asset_path = TMP_DIR / f"{name}.erhe_editor"
+    graph_name = f"Stored Bakes {os.getpid()}"
+    original_material, mesh_node = mesh_used_material(scene_name)
+    show_graph_window(False)
+
+    def settled():
+        status = call("get_async_status")
+        return status["idle"], status
+
+    def keys_in_store():
+        """Keys of the graph_bake items (Item_kind 16)."""
+        with contextlib.closing(sqlite3.connect(f"file:{asset_path}?mode=ro", uri=True)) as connection:
+            return {row[0].hex() for row in connection.execute("SELECT key FROM item WHERE kind = 16")}
+
+    def load():
+        """Loads the saved scene and waits for its bakes: (log text of the load, memory entry, render)."""
+        log_start = LOG_PATH.stat().st_size
+        mutate("load_scene", {"path": str(path)})
+        check(S, "the scene loads", wait_for_scene(name))
+        wait_until(settled)
+        wait_frames(5)
+        done, _ = wait_until(settled)
+        check(S, "the load settles", done)
+        with open(LOG_PATH, "rb") as handle:
+            handle.seek(log_start)
+            text = handle.read().decode("utf-8", errors="replace")
+        graphs = {g["graph_texture"]: g for g in call("get_texture_graph_memory", {"bake_keys": True})["graphs"] if g["scene"] == name}
+        image = TMP_DIR / f"{name}.png"
+        call("render_scene_image", {"scene": name, "camera": camera, "width": 320, "height": 240, "output": "png", "path": str(image)})
+        return text, graphs.get(graph_name, {}), image.read_bytes()
+
+    from_store = f"Texture graph '{graph_name}': the bakes of 1 output node(s) are from the editor asset"
+    aabb = call("get_node_details", {"scene_name": scene_name, "node_name": mesh_node}).get("subtree_world_aabb") or {}
+    low, high = aabb.get("min", [-0.5] * 3), aabb.get("max", [0.5] * 3)
+    center = [(low[i] + high[i]) * 0.5 for i in range(3)]
+    extent = max(high[i] - low[i] for i in range(3))
+    camera = {"eye": [center[0] + 0.6 * extent, center[1] + 0.5 * extent, center[2] + extent], "target": center, "fov_y_degrees": 50}
+
+    mutate("create_graph_texture", {"name": graph_name, "scene_name": scene_name})
+    perlin = add_node("perlin")["id"]
+    buf = add_node("buffer")["id"]
+    normal = add_node("normal_map")["id"]
+    mat = add_node("material_output")["id"]
+    connect(perlin, 0, buf, 0)
+    connect(buf, 0, normal, 0)
+    connect(buf, 2, mat, 0)
+    connect(normal, 0, mat, 6)
+    connect(perlin, 0, mat, 4)
+    set_param(mat, {"name": "Stored Mat", "size": 256, "assign": True, "material": original_material})
+    try:
+        wait_until(settled)
+        wait_for_save(call, mutate("save_scene", {"scene_name": scene_name, "path": str(path)}))
+        stored, _ = wait_until(settled)
+        saved_keys = keys_in_store()
+        # Three bakes, and their compressed versions: base color, normal, metallic-roughness (and occlusion's when bound).
+        check(S, "a save stores the bakes", stored and asset_path.is_file() and len(saved_keys) >= 3, f"{len(saved_keys)} items")
+
+        text, entry, first = load()
+        check(S, "a load takes every bake from the store", from_store in text, text[-600:])
+        check(S, "the loaded graph holds its three bakes", entry.get("bake_pending") is False and entry.get("final_count", 0) >= 3, str(entry))
+        check(S, "that load stores nothing", keys_in_store() == saved_keys and "Mat Albedo' stored under" not in text)
+        check(S, "the loaded scene closes", close_scene_and_wait(name))
+
+        # Without the items the load bakes and stores them again, with the same pixels.
+        with contextlib.closing(sqlite3.connect(asset_path)) as connection:
+            connection.execute("DELETE FROM item_payload WHERE id IN (SELECT id FROM item WHERE kind = 16)")
+            connection.execute("DELETE FROM item WHERE kind = 16")
+            connection.commit()
+        text, entry, baked = load()
+        check(S, "a load without the items bakes", from_store not in text and entry.get("final_count", 0) >= 3, str(entry))
+        check(S, "and stores them", keys_in_store() == saved_keys, f"{len(saved_keys)} -> {len(keys_in_store())} items")
+        check(S, "a stored bake renders as the baked one", first == baked, f"{len(first)} / {len(baked)} bytes")
+
+        # An edit bakes; the next save stores it and the load after it shows it.
+        mutate("set_texture_graph_target", {"graph_texture": graph_name, "scene_name": name})
+        loaded_perlin = next(n["id"] for n in get_graph()["nodes"] if n.get("type") == "perlin")
+        before_edit = keys_in_store()
+        mutate("texture_graph_set_parameter", {"node_id": loaded_perlin, "parameters": {"scale_x": 11.0}})
+        wait_until(settled)
+        check(S, "an edit stores nothing", keys_in_store() == before_edit)
+        wait_for_save(call, mutate("save_scene", {"scene_name": name, "path": str(path)}))
+        wait_until(settled)
+        check(S, "the save after the edit stores its bakes", len(keys_in_store()) > len(before_edit), f"{len(before_edit)} -> {len(keys_in_store())}")
+        check(S, "the edited scene closes", close_scene_and_wait(name))
+        text, entry, edited = load()
+        check(S, "the load after it takes the edit's bakes from the store", from_store in text, text[-600:])
+        check(S, "they are the edit's", edited != baked)
+        check(S, "the edited copy closes", close_scene_and_wait(name))
+
+        # A damaged item is not shown: the graph bakes.
+        with contextlib.closing(sqlite3.connect(asset_path)) as connection:
+            connection.execute("UPDATE item_payload SET payload = zeroblob(length(payload)) WHERE id IN (SELECT id FROM item WHERE kind = 16)")
+            connection.commit()
+        text, entry, after_damage = load()
+        check(S, "a damaged item is refused and the graph bakes", "cannot be read; it is removed and made again" in text and from_store not in text, text[-600:])
+        check(S, "with the edit's pixels", after_damage == edited)
+        check(S, "the damaged copy closes", close_scene_and_wait(name))
+        text, entry, repaired = load()
+        check(S, "the load after it finds the bakes stored again", from_store in text and repaired == edited, text[-600:])
+        check(S, "the last copy closes", close_scene_and_wait(name))
+    finally:
+        call("set_texture_graph_target", {"graph_texture": graph_name, "scene_name": scene_name})
+        mutate("texture_graph_remove_node", {"node_id": mat})
+        show_graph_window(True)
+
+
 SDF_RENDER_MESH = "SDF Render Mesh"
 SDF_LOOP_MATERIAL = "SDF Loop Material"
 SDF_RENAMED_MESH = "SDF Renamed Mesh"
@@ -3990,6 +4110,7 @@ def main():
         section_export_pending_render,
         section_residency,
         section_bake_key,
+        section_stored_bakes,
         section_sdf_render,
         section_generic_arity,
         section_compression,

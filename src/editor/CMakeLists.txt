@@ -907,6 +907,9 @@ erhe_target_sources_grouped(
     texture_graph/graph_time_json.hpp
     texture_graph/graph_bake_export.cpp
     texture_graph/graph_bake_export.hpp
+    texture_graph/graph_bake_store.cpp
+    texture_graph/graph_bake_store.hpp
+    texture_graph/node_bake.hpp
     texture_graph/graph_texture.cpp
     texture_graph/graph_texture.hpp
     texture_graph/graph_texture_serialization.cpp

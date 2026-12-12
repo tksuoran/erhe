@@ -1385,6 +1385,13 @@ compressor is destroyed before its `Device`. Plan:
 `doc/plans/mango_texture_compression.md`. Tests: `erhe_graphics_gpu_tests`
 `Block_compressor_test.*`.
 
+## Zstandard
+
+`zstd_codec.hpp`: `zstd_compress(data, level)` and `zstd_decompress(frame,
+out)` handle one Zstandard frame in memory, with the zstd that Basis
+Universal brings. Both run on any thread; an inflate to any other size than
+`out` fails.
+
 ## Image reduction
 
 `reduce_rgba8_image()` (`erhe_graphics/image_encoder.hpp`) turns a

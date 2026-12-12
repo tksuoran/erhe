@@ -1,5 +1,5 @@
 #include "texture_graph/texture_graph_node.hpp"
-#include "texture_graph/bake_key.hpp"
+#include "texture_graph/node_bake.hpp"
 #include "graph_editor/graph_editor_widgets.hpp"
 #include "texture_graph/graph_texture.hpp"
 #include "texture_graph/texture_graph_compose.hpp"
@@ -332,8 +332,22 @@ auto Texture_graph_node::make_sampled_key(Bake_key_builder&) const -> std::optio
     return {};
 }
 
-void Texture_graph_node::collect_bake_keys(std::vector<Bake_key>&) const
+void Texture_graph_node::collect_bakes(std::vector<Node_bake>&) const
 {
+}
+
+void Texture_graph_node::install_bakes(App_context&, Texture_renderer&, std::span<const std::shared_ptr<erhe::graphics::Texture>>)
+{
+}
+
+auto Texture_graph_node::get_bake_serial() const -> std::uint64_t
+{
+    return 0;
+}
+
+auto Texture_graph_node::is_waiting_for_source() const -> bool
+{
+    return false;
 }
 
 auto Texture_graph_node::shows_held_image() const -> bool
@@ -512,6 +526,18 @@ auto Texture_graph_node::render_dag(
     const std::string compile_error = renderer.get_compile_error(fragment, shader_code.get_uniforms(), shader_code.get_samplers());
     m_render_error = compile_error.empty() ? describe_missing_sampled_texture(dag) : ("shader compile failed: " + compile_error);
     return false;
+}
+
+void Texture_graph_node::note_dag_inputs(const Texture_compose_dag& dag)
+{
+    m_render_error.clear();
+    m_shows_held_image = texture_dag_samples_held_image(dag);
+    if (dag.ok && (dag.sink != nullptr)) {
+        const erhe::texgen::Composer composer{texture_graph_compose_options(dag)};
+        if (composer.compose(*dag.sink, dag.sink_output_index).reads_time()) {
+            note_time_read();
+        }
+    }
 }
 
 auto describe_missing_sampled_texture(const Texture_compose_dag& dag) -> std::string

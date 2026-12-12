@@ -49,6 +49,8 @@ public:
     void read_parameters      (const nlohmann::json& in) override;
     [[nodiscard]] auto descriptor() const -> const erhe::texgen::Node_descriptor* override;
     void configure(erhe::texgen::Compose_node& compose_node) const override;
+    // The Graph Mesh is evaluated in the background and has not published its function yet.
+    [[nodiscard]] auto is_waiting_for_source() const -> bool override;
 
     [[nodiscard]] auto get_state           () const -> Sdf_render_state;
     [[nodiscard]] auto get_error           () const -> const std::string&;

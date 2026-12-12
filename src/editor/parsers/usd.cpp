@@ -1660,7 +1660,7 @@ void resolve_usd_node_graphs(
                 }
             );
             graph_texture->set_time(record.time);
-            graph_texture->request_compression_after_next_bake(); // doc/editor/graph_texture.md "Compressed bakes"
+            graph_texture->on_loaded(); // doc/editor/graph_texture.md "Stored bakes"
             texture_graphs_by_path[record.stage_path] = graph_texture;
             asset     = graph_texture;
             item_type = "graph_texture";

@@ -1190,4 +1190,43 @@ auto Texture_renderer::make_texture(
     return texture;
 }
 
+auto Texture_renderer::make_bake_target(
+    const int                           width,
+    const int                           height,
+    const Texture_target_options&       target_options,
+    const std::span<const std::uint8_t> level_0
+) -> std::shared_ptr<erhe::graphics::Texture>
+{
+    const Texture_target_options options       = resolve_target_options(target_options);
+    const std::size_t            bytes_per_row = static_cast<std::size_t>(width) * 4u;
+    const std::size_t            byte_count    = bytes_per_row * static_cast<std::size_t>(height);
+    const bool is_rgba8 = (options.format == Texture_target_format::unorm8) || (options.format == Texture_target_format::srgb8);
+    if (!is_rgba8 || (options.format != target_options.format) || (options.mipmap != Texture_target_mipmap::generated) || (byte_count == 0) || (level_0.size() != byte_count)) {
+        return {}; // the device bakes into another target
+    }
+    std::shared_ptr<erhe::graphics::Texture> target  = make_target(width, height, options);
+    std::shared_ptr<erhe::graphics::Buffer>  staging = make_host_buffer(
+        m_device, byte_count, erhe::graphics::Buffer_usage::transfer_src, "texture graph stored bake staging"
+    );
+    const std::span<std::byte> mapped = staging->map_bytes(0, byte_count);
+    std::memcpy(mapped.data(), level_0.data(), byte_count);
+    staging->flush_and_unmap_bytes(byte_count);
+
+    erhe::graphics::Command_buffer& command_buffer = m_device.get_command_buffer(c_standalone_thread_slot);
+    command_buffer.begin();
+    command_buffer.transition_texture_layout(*target, erhe::graphics::Image_layout::shader_read_only_optimal);
+    {
+        erhe::graphics::Blit_command_encoder blit = m_device.make_blit_command_encoder(command_buffer);
+        blit.copy_from_buffer(
+            erhe::graphics::Buffer_texel_location{.buffer = staging.get(), .offset = 0, .bytes_per_row = static_cast<std::uintptr_t>(bytes_per_row), .bytes_per_image = static_cast<std::uintptr_t>(byte_count)},
+            glm::ivec3{width, height, 1},
+            erhe::graphics::Texture_location{.texture = target.get(), .slice = 0, .level = 0, .origin = glm::ivec3{0, 0, 0}}
+        );
+        blit.generate_mipmaps(target.get());
+    }
+    command_buffer.end();
+    m_device.submit_command_buffer_and_wait(command_buffer); // mid-frame safe, unlike wait_idle()
+    return target;
+}
+
 } // namespace editor

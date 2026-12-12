@@ -26,6 +26,8 @@
 #endif
 #include "content_library/content_library.hpp"
 #include "scene/scene_root.hpp"
+#include "texture_graph/graph_bake_store.hpp"
+#include "texture_graph/texture_graph_baker.hpp"
 #include "scene/variant_table.hpp"
 #include "terrain/terrain_store.hpp"
 #include "operations/async_raytrace_kickoff_operation.hpp"
@@ -2312,6 +2314,9 @@ void finish_scene_save_gltf(App_context& context, Gltf_scene_save& save, Gltf_sc
         // A scene built before it had a source file gets its item here (doc/editor/navigation.md "Saving").
         static_cast<void>(store_navigation_item(context, scene_root, path, normalize_asset_path(path.parent_path() / impl.editor_asset_record)));
 #endif
+        if (context.texture_graph_baker != nullptr) {
+            context.texture_graph_baker->get_bake_store().store_scene(scene_root, path, normalize_asset_path(path.parent_path() / impl.editor_asset_record));
+        }
         // R5.8: a successful save clears the scene's container record dirty flag
         // (the file now matches the live asset state).
         if (context.asset_manager != nullptr) {

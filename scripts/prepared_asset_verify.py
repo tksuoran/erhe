@@ -2353,6 +2353,10 @@ def phase_graph_textures(args, work):
         log_mark = len(read_log())
         prepared_status = editor.status(scene, target="quest")
         summary = [line for line in read_log()[log_mark:].splitlines() if "graph_textures prepare:" in line]
+        stored_bakes = status_kind(prepared_status, "graph_bake")
+        check("prepare: the status asks the editor asset for the graph's stored bakes: three, and their four compressed versions",
+              (stored_bakes.get("present") == 7) and (stored_bakes.get("missing") == 0) and (stored_bakes.get("unreferenced_count") == 0),
+              status_text(prepared_status))
         check("prepare: the status matches and reads no bake back",
               (prepared_status.get("matches") is True) and bool(summary) and summary[-1].rstrip().endswith("; 0 bake(s) read back"),
               status_text(prepared_status) + " " + (summary[-1].strip() if summary else "no graph_textures line"))

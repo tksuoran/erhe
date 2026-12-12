@@ -25,6 +25,7 @@
 #include "renderers/pvs_baker.hpp"
 #include "texture_graph/bake_compression.hpp"
 #include "texture_graph/graph_bake_export.hpp"
+#include "texture_graph/graph_bake_store.hpp"
 #include "texture_graph/graph_texture.hpp"
 #include "texture_graph/texture_graph_baker.hpp"
 #include "texture_graph/texture_renderer.hpp"
@@ -614,6 +615,8 @@ public:
     erhe::graphics::Basis_encode_settings                                    basis_settings{};
     std::string                                                              basis_stamp;
     std::map<Key, std::vector<std::size_t>>                                  textures_by_basis_key;
+    // A status: the items the scene's graphs ask the editor asset for.
+    std::vector<Key>                                                         graph_bake_item_keys;
     // The material slots that sample a texture graph bake: under graph_textures prepare the
     // Texture item each is written against (nullopt: written empty), and each material's
     // values with its bakes uncompressed (doc/editor/prepared_assets.md "Export").
@@ -881,6 +884,9 @@ auto begin_scene_export(
     std::unordered_set<const erhe::graphics::Texture*> graph_bakes;
     if (mode != Scene_export_mode::bake_world_meshes) {
         impl.collect_graph_bakes(context, materials, graph_bakes);
+        if (mode != Scene_export_mode::export_items) {
+            collect_graph_bake_item_keys(context, scene_root, impl.graph_bake_item_keys);
+        }
     }
     collect_export_textures(materials, material_files, graph_bakes, impl.textures, impl.texture_indices);
     if (impl.load_form) {
@@ -2631,6 +2637,12 @@ auto Scene_export::Impl::compute_status() -> bool
         ask(0, Item_kind::navigation_mesh, navigation_key.value());
     }
 
+    // The graphs' stored bakes (doc/editor/graph_texture.md "Stored bakes"): editor asset only, as the navigation mesh item.
+    for (const Key& key : graph_bake_item_keys) {
+        asked[Item_kind::graph_bake].insert(key);
+        ask(0, Item_kind::graph_bake, key);
+    }
+
     // The Scene item Export would write, in memory; a key check leaves it to a status job, which holds the scene read-only.
     std::optional<Key> scene_key;
     const bool every_item_known =
@@ -2744,7 +2756,7 @@ auto Scene_export::Impl::compute_status() -> bool
         if (scene_key.has_value()) {
             std::set<Key> all_asked;
             for (const auto& [kind, keys] : asked) {
-                if ((kind != Item_kind::basis_texture) && (kind != Item_kind::navigation_mesh)) {
+                if ((kind != Item_kind::basis_texture) && (kind != Item_kind::navigation_mesh) && (kind != Item_kind::graph_bake)) {
                     all_asked.insert(keys.begin(), keys.end());
                 }
             }

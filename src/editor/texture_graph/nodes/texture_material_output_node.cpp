@@ -4,6 +4,7 @@
 
 #include "texture_graph/bake_key_builder.hpp"
 #include "texture_graph/graph_texture.hpp"
+#include "texture_graph/node_bake.hpp"
 #include "texture_graph/texture_graph_compose.hpp"
 #include "texture_graph/texture_payload.hpp"
 #include "texture_graph/texture_renderer.hpp"
@@ -40,6 +41,9 @@ namespace {
 
 constexpr const char* c_size_names[]  = { "256", "512", "1024", "2048" };
 constexpr int         c_size_values[] = { 256, 512, 1024, 2048 };
+
+// The ORM bake's index after the separate channels'.
+constexpr std::size_t c_orm_bake = 3;
 
 // Occlusion, roughness and metallic are data: UNORM, with the mip chain a material samples.
 constexpr Texture_target_options c_orm_target_options{.mipmap = Texture_target_mipmap::generated};
@@ -462,10 +466,13 @@ void Texture_material_output_node::render_separate_channel(
         return;
     }
     const Texture_target_options target_options = get_channel_target_options(kind);
-    if (defer_for_sampled_texture(renderer, composed, slot.target, target_options)) {
+    const std::shared_ptr<erhe::graphics::Texture>& stored_bake = m_stored_bakes[channel_index];
+    if (stored_bake) {
+        slot.target = stored_bake;
+    } else if (defer_for_sampled_texture(renderer, composed, slot.target, target_options)) {
         return; // keeps the previous texture / assignment; the window wakes the node
     }
-    const bool ok = renderer.render_into(
+    const bool ok = stored_bake || renderer.render_into(
         *m_context.current_command_buffer, slot.target, size, size,
         composed.fragment, composed.uniforms, composed.sampler_decls, composed.sampler_bindings,
         target_options
@@ -473,6 +480,7 @@ void Texture_material_output_node::render_separate_channel(
     if (!ok) {
         return; // compile failure or a sampled buffer without its texture - keep the previous texture / assignment
     }
+    m_bake_current[channel_index] = true;
     register_texture(slot, m_base_name + " " + suffix);
 
     if (m_assign_to_material && (sampler_slot != nullptr) && slot.target) {
@@ -526,16 +534,20 @@ void Texture_material_output_node::render_orm(
     if (m_context.current_command_buffer == nullptr) {
         return;
     }
-    if (defer_for_sampled_texture(renderer, composed, m_orm_target, c_orm_target_options)) {
+    const std::shared_ptr<erhe::graphics::Texture>& stored_bake = m_stored_bakes[c_orm_bake];
+    if (stored_bake) {
+        m_orm_target = stored_bake;
+    } else if (defer_for_sampled_texture(renderer, composed, m_orm_target, c_orm_target_options)) {
         return; // keeps the previous texture / assignment; the window wakes the node
     }
-    const bool ok = renderer.render_into(
+    const bool ok = stored_bake || renderer.render_into(
         *m_context.current_command_buffer, m_orm_target, size, size,
         composed.fragment, composed.uniforms, composed.sampler_decls, composed.sampler_bindings, c_orm_target_options
     );
     if (!ok) {
         return;
     }
+    m_bake_current[c_orm_bake] = true;
     // Register the ORM texture.
     if (m_orm_target) {
         m_orm_target->set_name(m_base_name + " ORM");
@@ -583,6 +595,7 @@ void Texture_material_output_node::render_products(App_context& context, Texture
 
     const int size = render_target_size();
     m_shows_held_image = false;
+    m_bake_current.fill(false);
 
     render_separate_channel(renderer, Separate_channel::albedo,   pick_channel(c_pin_albedo),   size);
     render_separate_channel(renderer, Separate_channel::normal,   pick_channel(c_pin_normal),   size);
@@ -603,30 +616,68 @@ void Texture_material_output_node::render_products(App_context& context, Texture
     }
 }
 
-void Texture_material_output_node::collect_bake_keys(std::vector<Bake_key>& out) const
+void Texture_material_output_node::collect_bakes(std::vector<Node_bake>& out) const
 {
     const int size = render_target_size();
-    const auto add = [this, size, &out](const char* const channel, const Texture_compose_dag& dag, const Texture_target_options& options) -> void {
-        Bake_key& bake_key = out.emplace_back(Bake_key{.channel = channel, .size = size, .format = options.format, .key = {}});
+    const std::shared_ptr<erhe::primitive::Material> material = m_assign_to_material ? get_material() : std::shared_ptr<erhe::primitive::Material>{};
+    erhe::primitive::Material_values values{};
+    if (material) {
+        values = material->get_values();
+        apply_source_layout(*material, values);
+    }
+    const auto add = [&](const std::size_t index, const char* const channel, const Texture_compose_dag& dag, const Texture_target_options& options, const std::span<const Bake_slot> slots) -> void {
+        Node_bake& bake = out.emplace_back();
+        bake.key = Bake_key{.channel = channel, .size = size, .format = options.format, .key = {}};
         if (!shows_held_image()) {
-            bake_key.key = Bake_key_builder{}.get_target_key(dag, size, options);
+            bake.key.key = Bake_key_builder{}.get_target_key(dag, size, options);
+        }
+        if (m_bake_current[index]) {
+            bake.texture     = get_slot_bake(slots.front());
+            bake.bake_serial = m_bake_serial;
+        }
+        for (const Bake_slot slot : slots) {
+            std::shared_ptr<erhe::graphics::Texture> bound;
+            if (material && get_export_bake(*material, slot, bound)) {
+                bake.uses.push_back(Bake_use{.slot = slot, .channels = get_bake_source_channels(values, slot)});
+            }
         }
     };
-    const auto add_separate = [this, &add](const char* const channel, const std::size_t first_pin, const Material_channel_kind kind) -> void {
+    const auto add_separate = [&](const Separate_channel channel, const char* const name, const std::size_t first_pin, const Bake_slot slot) -> void {
         const Texture_input input = pick_channel(first_pin);
         if (input.source.source_node != nullptr) {
-            add(channel, build_channel_dag(input, kind), get_channel_target_options(kind));
+            const Material_channel_kind    kind = (channel == Separate_channel::normal) ? Material_channel_kind::normal : Material_channel_kind::color;
+            const std::array<Bake_slot, 1> slots{slot};
+            add(static_cast<std::size_t>(channel), name, build_channel_dag(input, kind), get_channel_target_options(kind), slots);
         }
     };
-    add_separate("albedo",   c_pin_albedo,   Material_channel_kind::color);
-    add_separate("normal",   c_pin_normal,   Material_channel_kind::normal);
-    add_separate("emissive", c_pin_emissive, Material_channel_kind::color);
+    add_separate(Separate_channel::albedo,   "albedo",   c_pin_albedo,   Bake_slot::base_color);
+    add_separate(Separate_channel::normal,   "normal",   c_pin_normal,   Bake_slot::normal);
+    add_separate(Separate_channel::emissive, "emissive", c_pin_emissive, Bake_slot::emissive);
     const Texture_payload occlusion = pick_channel(c_pin_occlusion).source;
     const Texture_payload roughness = pick_channel(c_pin_roughness).source;
     const Texture_payload metallic  = pick_channel(c_pin_metallic).source;
     if ((occlusion.source_node != nullptr) || (roughness.source_node != nullptr) || (metallic.source_node != nullptr)) {
-        add("orm", build_orm_dag(occlusion, roughness, metallic), c_orm_target_options);
+        static constexpr std::array<Bake_slot, 2> slots{Bake_slot::metallic_roughness, Bake_slot::occlusion};
+        add(c_orm_bake, "orm", build_orm_dag(occlusion, roughness, metallic), c_orm_target_options, slots);
     }
+}
+
+void Texture_material_output_node::install_bakes(App_context& context, Texture_renderer& renderer, const std::span<const std::shared_ptr<erhe::graphics::Texture>> bakes)
+{
+    // As collect_bakes() lists them: the connected channels only.
+    std::size_t next = 0;
+    const auto take = [this, &next, bakes](const std::size_t index, const bool connected) -> void {
+        if (connected && (next < bakes.size())) {
+            m_stored_bakes[index] = bakes[next++];
+        }
+    };
+    const auto is_connected = [this](const std::size_t first_pin) -> bool { return pick_channel(first_pin).source.source_node != nullptr; };
+    take(static_cast<std::size_t>(Separate_channel::albedo),   is_connected(c_pin_albedo));
+    take(static_cast<std::size_t>(Separate_channel::normal),   is_connected(c_pin_normal));
+    take(static_cast<std::size_t>(Separate_channel::emissive), is_connected(c_pin_emissive));
+    take(c_orm_bake, is_connected(c_pin_occlusion) || is_connected(c_pin_roughness) || is_connected(c_pin_metallic));
+    render_products(context, renderer);
+    m_stored_bakes.fill({});
 }
 
 auto Texture_material_output_node::get_slot_bake(const Bake_slot slot) const -> const std::shared_ptr<erhe::graphics::Texture>&

@@ -6,8 +6,10 @@
 
 #include <nlohmann/json_fwd.hpp>
 
+#include <cstdint>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -25,9 +27,9 @@ namespace erhe::texgen {
 namespace editor {
 
 class App_context;
-class Bake_key;
 class Bake_key_builder;
 class Graph_texture;
+class Node_bake;
 class Texture_compose_dag;
 class Texture_graph;
 
@@ -219,8 +221,14 @@ public:
 
     // The content key of a sampler source's texture (doc/editor/graph_texture.md "Bake keys"); nullopt without one.
     [[nodiscard]] virtual auto make_sampled_key(Bake_key_builder& builder) const -> std::optional<erhe::hash::Content_hash>;
-    // Appends the key of each bake this node makes (the Output and Material output nodes).
-    virtual void collect_bake_keys(std::vector<Bake_key>& out) const;
+    // Appends each bake this node makes, with its key (the Output and Material output nodes). The graph is evaluated.
+    virtual void collect_bakes(std::vector<Node_bake>& out) const;
+    // Renders the products with stored bakes in the place of rendered ones; one per collect_bakes() entry.
+    virtual void install_bakes(App_context& context, Texture_renderer& renderer, std::span<const std::shared_ptr<erhe::graphics::Texture>> bakes);
+    // The serial of an output node's last bakes; 0 for any other node.
+    [[nodiscard]] virtual auto get_bake_serial() const -> std::uint64_t;
+    // Whether something the node reads arrives on a later frame: its key and its bake change then.
+    [[nodiscard]] virtual auto is_waiting_for_source() const -> bool;
     // Whether the last render of the node's texture shows, or samples, an image a paused buffer holds.
     [[nodiscard]] auto shows_held_image() const -> bool;
 
@@ -274,6 +282,9 @@ protected:
         int                                       size,
         const Texture_target_options&             target_options = {}
     ) -> bool;
+
+    // What render_dag() notes of a composition (its $time, a held image it samples), for one that is not rendered.
+    void note_dag_inputs(const Texture_compose_dag& dag);
 
     // The program of render_dag() into target with target_options, requested; pending also
     // while a texture it samples waits for a program.

@@ -4,6 +4,7 @@
 
 #include "texture_graph/bake_key_builder.hpp"
 #include "texture_graph/graph_texture.hpp"
+#include "texture_graph/node_bake.hpp"
 #include "texture_graph/texture_graph_compose.hpp"
 #include "texture_graph/texture_payload.hpp"
 #include "texture_graph/texture_renderer.hpp"
@@ -145,6 +146,7 @@ void Texture_output_node::render_products(App_context& context, Texture_renderer
     }
     resolve_reference(); // main thread; deferred material key resolves here at the latest
     drop_compression();  // a bake is uncompressed until a scene load or the compress command compresses it
+    m_bake_current = false;
     const int input_index = connected_input_index();
     if (input_index < 0) {
         return; // disconnected - keep the last baked texture
@@ -155,11 +157,14 @@ void Texture_output_node::render_products(App_context& context, Texture_renderer
     }
 
     const Texture_compose_dag dag = build_texture_input_dag(input);
-    const bool ok = render_dag(context, renderer, dag, get_preview_texture_ref(), render_target_size(), get_bake_target_options());
-    if (!ok) {
+    if (m_stored_bake) {
+        m_preview_texture = m_stored_bake;
+        note_dag_inputs(dag);
+    } else if (!render_dag(context, renderer, dag, get_preview_texture_ref(), render_target_size(), get_bake_target_options())) {
         return; // compose error / buffer texture not ready - keep the previous texture
     }
-    m_bake_serial = next_bake_serial();
+    m_bake_current = true;
+    m_bake_serial  = next_bake_serial();
 
     register_texture();
     if (m_assign_to_material) {
@@ -167,7 +172,14 @@ void Texture_output_node::render_products(App_context& context, Texture_renderer
     }
 }
 
-void Texture_output_node::collect_bake_keys(std::vector<Bake_key>& out) const
+void Texture_output_node::install_bakes(App_context& context, Texture_renderer& renderer, const std::span<const std::shared_ptr<erhe::graphics::Texture>> bakes)
+{
+    m_stored_bake = bakes.front();
+    render_products(context, renderer);
+    m_stored_bake.reset();
+}
+
+void Texture_output_node::collect_bakes(std::vector<Node_bake>& out) const
 {
     const int           input_index = connected_input_index();
     const Texture_input input       = (input_index >= 0) ? typed_input_from_links(static_cast<std::size_t>(input_index)) : Texture_input{};
@@ -175,9 +187,18 @@ void Texture_output_node::collect_bake_keys(std::vector<Bake_key>& out) const
         return; // bakes nothing
     }
     const Texture_target_options options = get_bake_target_options();
-    Bake_key& bake_key = out.emplace_back(Bake_key{.channel = "output", .size = render_target_size(), .format = options.format, .key = {}});
+    Node_bake& bake = out.emplace_back();
+    bake.key = Bake_key{.channel = "output", .size = render_target_size(), .format = options.format, .key = {}};
     if (!shows_held_image()) {
-        bake_key.key = Bake_key_builder{}.get_target_key(build_texture_input_dag(input), bake_key.size, options);
+        bake.key.key = Bake_key_builder{}.get_target_key(build_texture_input_dag(input), bake.key.size, options);
+    }
+    if (m_bake_current) {
+        bake.texture     = m_registered_texture;
+        bake.bake_serial = m_bake_serial;
+    }
+    const std::optional<Bake_use> use = get_bake_use();
+    if (use.has_value()) {
+        bake.uses.push_back(use.value());
     }
 }
 
@@ -242,27 +263,20 @@ void Texture_output_node::compress(Bake_compressor& compressor)
         return;
     }
 
-    Bound_slots bound;
-    get_bound_slots(bound);
-    if (bound.conflict) {
-        log_textures->warn("Texture graph compression: '{}' is bound to slots without one block format; left uncompressed", owning->get_name());
+    const std::optional<Bake_use> use = get_bake_use();
+    if (!use.has_value()) {
+        log_textures->warn(
+            "Texture graph compression: '{}' is bound to slots without one block format, or to materials that read different channels; left uncompressed",
+            owning->get_name()
+        );
         return;
     }
+    Bound_slots bound;
+    get_bound_slots(bound);
     const std::vector<std::shared_ptr<erhe::primitive::Material>>& materials = bound.materials;
-    const Bake_slot bake_slot = bound.slot.value_or(Bake_slot::base_color);
+    const Bake_slot bake_slot = use->slot;
 
-    // The bake channels the bound materials read; they must agree.
-    std::array<erhe::primitive::Texture_channel, 2> channels{erhe::primitive::Texture_channel::r, erhe::primitive::Texture_channel::g};
-    for (std::size_t i = 0, end = materials.size(); i < end; ++i) {
-        const std::array<erhe::primitive::Texture_channel, 2> material_channels = get_bake_source_channels(*materials[i], bake_slot);
-        if ((i > 0) && (material_channels != channels)) {
-            log_textures->warn("Texture graph compression: materials bound to '{}' read different channels; left uncompressed", owning->get_name());
-            return;
-        }
-        channels = material_channels;
-    }
-
-    std::shared_ptr<erhe::graphics::Texture> compressed = compressor.compress(*m_registered_texture, bake_slot, channels, m_texture_name + " compressed");
+    std::shared_ptr<erhe::graphics::Texture> compressed = compressor.compress(*m_registered_texture, bake_slot, use->channels, m_texture_name + " compressed");
     if (!compressed) {
         return;
     }
@@ -275,6 +289,27 @@ void Texture_output_node::compress(Bake_compressor& compressor)
         apply_compressed_layout(*material, bake_slot);
     }
     notify_referenced_texture_changed();
+}
+
+auto Texture_output_node::get_bake_use() const -> std::optional<Bake_use>
+{
+    Bound_slots bound;
+    get_bound_slots(bound);
+    if (bound.conflict) {
+        return {};
+    }
+    Bake_use use{.slot = bound.slot.value_or(Bake_slot::base_color)};
+    for (std::size_t i = 0, end = bound.materials.size(); i < end; ++i) {
+        // As the material reads the uncompressed bake, whose channels must be the same for all.
+        erhe::primitive::Material_values values = bound.materials[i]->get_values();
+        apply_source_layout(*bound.materials[i], values);
+        const std::array<erhe::primitive::Texture_channel, 2> channels = get_bake_source_channels(values, use.slot);
+        if ((i > 0) && (channels != use.channels)) {
+            return {};
+        }
+        use.channels = channels;
+    }
+    return use;
 }
 
 void Texture_output_node::get_bound_slots(Bound_slots& out) const

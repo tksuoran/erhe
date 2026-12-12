@@ -10,6 +10,7 @@
 #include "app_scenes.hpp"
 #include "content_library/content_library.hpp"
 #include "editor_log.hpp"
+#include "geometry_graph/geometry_graph_window.hpp"
 #include "geometry_graph/graph_mesh.hpp"
 #include "scene/scene_root.hpp"
 
@@ -200,6 +201,19 @@ void Texture_sdf_render_node::configure(erhe::texgen::Compose_node& compose_node
     }
     // The slots are uniform values: a float edit in the geometry graph compiles nothing.
     compose_node.set_vec4_array_uniform(c_slot_uniform_name, m_slots);
+}
+
+auto Texture_sdf_render_node::is_waiting_for_source() const -> bool
+{
+    const std::shared_ptr<Graph_mesh> graph_mesh = m_graph_mesh.lock();
+    if (!graph_mesh) {
+        return false;
+    }
+    // Published, but its message has not marked this node dirty yet.
+    if (graph_mesh->get_sdf_function_output(m_output_name) != m_function) {
+        return true;
+    }
+    return (m_context.geometry_graph_window != nullptr) && m_context.geometry_graph_window->is_evaluation_pending(*graph_mesh);
 }
 
 void Texture_sdf_render_node::subscribe()

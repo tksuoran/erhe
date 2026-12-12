@@ -195,6 +195,12 @@ an image's view is the whole buffer of its Texture item;
 `collect_scene_item_keys` reads those uris from a GLB or glTF JSON
 document.
 
+- Texture graph bakes (`make_graph_bake_key()`,
+  `make_graph_bake_block_key()`): the bake key
+  (`doc/editor/graph_texture.md` "Bake keys"), and for a compressed version
+  the block format, the slot, the bake channels it takes and
+  `c_bake_encode_recipe_version`. Editor asset only.
+
 ## Several files
 
 A scene's content can come from more than one file (R10): the scene file,
@@ -867,7 +873,11 @@ container's editor asset serves other scenes too. The navigation mesh item the r
 is asked for (counted `present`, not unreferenced; editor asset only, so the
 prepared asset comparison leaves it out) and no drop removes it, `all`
 included; a `navigation_mesh` item no record names is unreferenced
-(`doc/editor/navigation.md` "Saving").
+(`doc/editor/navigation.md` "Saving"). The stored bakes of the scene's
+texture graphs (`graph_bake` items, `doc/editor/graph_texture.md` "Stored
+bakes") are asked for under the keys of the graphs as they are: those of an
+earlier edit are unreferenced. They too are left out of the prepared asset
+comparison, and `all` drops them.
 
 Item drops remove in one write transaction and then `VACUUM`
 (`drop_store_items()`); the next Export makes the dropped items again. The

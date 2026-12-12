@@ -224,6 +224,15 @@ public:
         const std::string&            name
     ) -> std::shared_ptr<erhe::graphics::Texture>;
 
+    // A bake target holding level_0 (RGBA8 codes in the format of target_options), its mip levels
+    // generated as render_into() does; uploaded with a self-contained submit + wait.
+    [[nodiscard]] auto make_bake_target(
+        int                           width,
+        int                           height,
+        const Texture_target_options& target_options,
+        std::span<const std::uint8_t> level_0
+    ) -> std::shared_ptr<erhe::graphics::Texture>;
+
     // The compiler's message for a composition whose program failed to build;
     // empty when it built or was never rendered.
     [[nodiscard]] auto get_compile_error(

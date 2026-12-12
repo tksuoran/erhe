@@ -1214,6 +1214,11 @@ void Geometry_graph_window::process_node_push_requests()
     }
 }
 
+auto Geometry_graph_window::is_evaluation_pending(const Graph_mesh& graph_mesh) const -> bool
+{
+    return (m_evaluation_run && (m_evaluation_run->target.get() == &graph_mesh)) || graph_mesh.graph().is_evaluation_needed();
+}
+
 auto Geometry_graph_window::advance_evaluation() -> Evaluation_state
 {
     // Multi-round: finishing a run can leave a graph dirty again (edits

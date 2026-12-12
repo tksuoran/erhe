@@ -400,3 +400,34 @@ TEST(Item_keys, collect_scene_item_keys_reads_item_buffers)
     std::string truncated = glb.substr(0, 24);
     EXPECT_FALSE(editor::collect_scene_item_keys(as_bytes(truncated)).has_value());
 }
+
+TEST(Item_keys, graph_bake)
+{
+    const erhe::hash::Content_hash bake_a = erhe::hash::Xxh3_128_hasher::hash(as_bytes(std::string{"a"}));
+    const erhe::hash::Content_hash bake_b = erhe::hash::Xxh3_128_hasher::hash(as_bytes(std::string{"b"}));
+    EXPECT_EQ(editor::make_graph_bake_key(bake_a), editor::make_graph_bake_key(bake_a));
+    EXPECT_NE(editor::make_graph_bake_key(bake_a), editor::make_graph_bake_key(bake_b));
+
+    const editor::Graph_bake_block_key_inputs inputs{
+        .bake_key = bake_a, .block_format = erhe::dataformat::Format::format_bc5_unorm, .slot = "metallic_roughness", .first_channel = 2, .second_channel = 1, .recipe = 2
+    };
+    const Key key = editor::make_graph_bake_block_key(inputs);
+    EXPECT_EQ(key, editor::make_graph_bake_block_key(inputs));
+    EXPECT_NE(key, editor::make_graph_bake_key(bake_a));
+    const auto differs = [&key](const editor::Graph_bake_block_key_inputs& other) -> bool { return editor::make_graph_bake_block_key(other) != key; };
+    editor::Graph_bake_block_key_inputs other = inputs;
+    other.bake_key = bake_b;
+    EXPECT_TRUE(differs(other));
+    other = inputs;
+    other.block_format = erhe::dataformat::Format::format_astc_4x4_unorm;
+    EXPECT_TRUE(differs(other));
+    other = inputs;
+    other.slot = "normal";
+    EXPECT_TRUE(differs(other));
+    other = inputs;
+    other.first_channel = 1;
+    EXPECT_TRUE(differs(other));
+    other = inputs;
+    other.recipe = 3;
+    EXPECT_TRUE(differs(other));
+}

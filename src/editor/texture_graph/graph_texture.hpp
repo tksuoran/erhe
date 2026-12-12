@@ -82,8 +82,13 @@ public:
     // Copies the holders registered through add_user() (the bound material slots).
     void get_users(std::vector<erhe::graphics::Texture_reference_user*>& out_users) const;
 
-    // Scene load: a bake of this graph is compressed (doc/editor/graph_texture.md "Compressed bakes").
-    void request_compression_after_next_bake();
+    // Scene load: the bakes come from the editor asset where it holds them (doc/editor/graph_texture.md
+    // "Stored bakes"), and are compressed ("Compressed bakes").
+    void on_loaded();
+    [[nodiscard]] auto wants_stored_bakes() const -> bool;
+    void clear_stored_bake_request();
+    // A node, also of a group, reads something that arrives on a later frame.
+    [[nodiscard]] auto is_waiting_for_source() const -> bool;
     [[nodiscard]] auto has_compression_request() const -> bool;
     // A compression ran, or a user edit cancels the request.
     void clear_compression_request();
@@ -113,6 +118,7 @@ private:
     std::vector<erhe::graphics::Texture_reference_user*> m_users;         // guarded by m_users_mutex
     bool                                                 m_users_changed{false}; // guarded by m_users_mutex
     bool                                                 m_compress_after_next_bake{false};
+    bool                                                 m_wants_stored_bakes{false};
     // Marks the nodes whose last render read $time dirty, in the groups' subgraphs too.
     void on_time_changed();
 

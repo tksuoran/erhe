@@ -139,9 +139,34 @@ void Graph_texture::get_users(std::vector<erhe::graphics::Texture_reference_user
     out_users = m_users;
 }
 
-void Graph_texture::request_compression_after_next_bake()
+void Graph_texture::on_loaded()
 {
     m_compress_after_next_bake = true;
+    m_wants_stored_bakes       = true;
+}
+
+auto Graph_texture::wants_stored_bakes() const -> bool
+{
+    return m_wants_stored_bakes;
+}
+
+void Graph_texture::clear_stored_bake_request()
+{
+    m_wants_stored_bakes = false;
+}
+
+auto Graph_texture::is_waiting_for_source() const -> bool
+{
+    for (const std::shared_ptr<Texture_graph_node>& node : nodes()) {
+        if (node->is_waiting_for_source()) {
+            return true;
+        }
+        const Texture_group_node* const group = dynamic_cast<const Texture_group_node*>(node.get());
+        if ((group != nullptr) && group->get_subgraph() && group->get_subgraph()->is_waiting_for_source()) {
+            return true;
+        }
+    }
+    return false;
 }
 
 auto Graph_texture::has_compression_request() const -> bool

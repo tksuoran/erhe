@@ -234,6 +234,27 @@ auto make_texture_key(const Texture_key_inputs& inputs) -> erhe::asset_store::Ke
     return builder.finish();
 }
 
+auto make_graph_bake_key(const erhe::hash::Content_hash& bake_key) -> erhe::asset_store::Key
+{
+    erhe::asset_store::Key_builder builder{erhe::asset_store::Item_kind::graph_bake};
+    builder.add_code_version(c_graph_bake_code_version);
+    builder.add_content_hash(to_key(bake_key));
+    return builder.finish();
+}
+
+auto make_graph_bake_block_key(const Graph_bake_block_key_inputs& inputs) -> erhe::asset_store::Key
+{
+    erhe::asset_store::Key_builder builder{erhe::asset_store::Item_kind::graph_bake};
+    builder.add_code_version(c_graph_bake_code_version);
+    builder.add_content_hash(to_key(inputs.bake_key));
+    builder.add_text_setting("block_format",   erhe::dataformat::c_str(inputs.block_format));
+    builder.add_text_setting("slot",           inputs.slot);
+    builder.add_uint_setting("first_channel",  inputs.first_channel);
+    builder.add_uint_setting("second_channel", inputs.second_channel);
+    builder.add_uint_setting("recipe",         inputs.recipe);
+    return builder.finish();
+}
+
 auto make_texture_stamp(const erhe::graphics::Ktx2_block_target block_target) -> std::string
 {
     return (block_target == erhe::graphics::Ktx2_block_target::bc) ? "ktx2;blocks=bc" : "ktx2;blocks=astc_4x4";

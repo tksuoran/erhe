@@ -834,7 +834,8 @@ void Properties::prepared_status_properties(Scene_root& scene_root)
                 (kind == erhe::asset_store::Item_kind::texture)      ? "Texture Items" :
                 (kind == erhe::asset_store::Item_kind::basis_texture) ? "Basis Texture Items" :
                 (kind == erhe::asset_store::Item_kind::scene)        ? "Scene Items" :
-                (kind == erhe::asset_store::Item_kind::navigation_mesh) ? "Navigation Mesh Items" : erhe::asset_store::c_str(kind);
+                (kind == erhe::asset_store::Item_kind::navigation_mesh) ? "Navigation Mesh Items" :
+                (kind == erhe::asset_store::Item_kind::graph_bake)   ? "Graph Bake Items" : erhe::asset_store::c_str(kind);
             add_entry({Property_row_id::properties_prepared_item_kind, static_cast<uint64_t>(kind)}, kind_label, [kind_status]() {
                 ImGui::Text(
                     "present %zu, missing %zu; stored %llu (%s), unreferenced %llu (%s)",

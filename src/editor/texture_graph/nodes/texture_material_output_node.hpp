@@ -86,7 +86,8 @@ public:
     void release_intermediates() override;
     void collect_textures     (Texture_graph_textures& out) const override;
     [[nodiscard]] auto is_bake_output() const -> bool override { return true; }
-    void collect_bake_keys(std::vector<Bake_key>& out) const override;
+    void collect_bakes(std::vector<Node_bake>& out) const override;
+    void install_bakes(App_context& context, Texture_renderer& renderer, std::span<const std::shared_ptr<erhe::graphics::Texture>> bakes) override;
     void on_removed_from_graph() override;
     void render_products  (App_context& context, Texture_renderer& renderer) override;
     void write_parameters (nlohmann::json& out) const override;
@@ -114,7 +115,7 @@ public:
     ) const -> bool;
     // Puts back into values the layout settings a compression changed on material.
     void apply_source_layout(const erhe::primitive::Material& material, erhe::primitive::Material_values& values) const;
-    [[nodiscard]] auto get_bake_serial() const -> std::uint64_t;
+    [[nodiscard]] auto get_bake_serial() const -> std::uint64_t override;
     [[nodiscard]] auto get_bake_hash_cache() -> Bake_layout_hash_cache&;
 
 private:
@@ -185,6 +186,9 @@ private:
     Material_layout_snapshot                                            m_layout_snapshot;
     std::uint64_t                                                       m_bake_serial{0}; // of every bake of the last render_products()
     Bake_layout_hash_cache                                              m_bake_hash_cache;
+    // The bakes in collect_bakes() order: the separate channels, then the ORM bake.
+    std::array<std::shared_ptr<erhe::graphics::Texture>, 4>             m_stored_bakes;           // install_bakes() only
+    std::array<bool, 4>                                                 m_bake_current{};         // the last render_products() made it
     std::string                                                         m_base_name{"Material"};
     int                                                                 m_size_index{2}; // 0:256 1:512 2:1024 3:2048
     bool                                                                m_assign_to_material{true};

@@ -66,6 +66,8 @@ erhe_target_sources_grouped(
     erhe_graphics/image_loader_ktx2.hpp
     erhe_graphics/ktx2_container.cpp
     erhe_graphics/ktx2_container.hpp
+    erhe_graphics/zstd_codec.cpp
+    erhe_graphics/zstd_codec.hpp
     erhe_graphics/image_loader_wuffs.cpp
     erhe_graphics/image_loader_wuffs.hpp
     erhe_graphics/image_writer.hpp

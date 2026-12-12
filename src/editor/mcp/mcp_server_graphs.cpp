@@ -23,7 +23,7 @@
 #include "operations/operation_stack.hpp"
 #include "scene/scene_root.hpp"
 #include "texture_graph/bake_compression.hpp"
-#include "texture_graph/bake_key.hpp"
+#include "texture_graph/node_bake.hpp"
 #include "texture_graph/graph_texture.hpp"
 #include "texture_graph/material_maker_import_window.hpp"
 #include "texture_graph/texture_graph.hpp"
@@ -2564,12 +2564,13 @@ auto Mcp_server::query_texture_graph_memory(const json& args) -> std::string
         };
         if (with_bake_keys) {
             entry.graph_texture->graph().evaluate_if_dirty();
-            json                  bake_keys = json::array();
-            std::vector<Bake_key> keys;
+            json                   bake_keys = json::array();
+            std::vector<Node_bake> bakes;
             for (const std::shared_ptr<Texture_graph_node>& node : entry.graph_texture->nodes()) {
-                keys.clear();
-                node->collect_bake_keys(keys);
-                for (const Bake_key& key : keys) {
+                bakes.clear();
+                node->collect_bakes(bakes);
+                for (const Node_bake& bake : bakes) {
+                    const Bake_key& key = bake.key;
                     bake_keys.push_back({
                         {"node_id", node->get_id()},
                         {"channel", key.channel},
