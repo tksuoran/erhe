@@ -191,8 +191,9 @@ INSTANTIATE_TEST_SUITE_P(
 );
 
 // D5 of doc/plans/geometry_graph/nanovdb_preview.md: per value type and grid, the buffer size, the
-// largest error against Grid::sample in voxels and the GPU samples per second.
-TEST_P(Sdf_grid_glsl, value_type_table)
+// largest error against Grid::sample in voxels and the GPU samples per second. A measurement, run on request
+// (--gtest_also_run_disabled_tests); cross_check asserts the error.
+TEST_P(Sdf_grid_glsl, DISABLED_value_type_table)
 {
     for (const char* shape : {"sphere", "box"}) {
         for (const float voxel_size : {0.02f, 0.01f, 0.005f}) {

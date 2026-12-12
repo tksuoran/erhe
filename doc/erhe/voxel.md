@@ -170,7 +170,7 @@ RADV took 25 s to create the grid thumbnail pipeline, 2.5 s with both
 loops, with identical values. Keep both rolled.
 
 The preview value type is float32 (`c_preview_value_type`). The other types
-were measured (`Sdf_grid_glsl.value_type_table`, a sphere and a voxelized
+were measured (`Sdf_grid_glsl.DISABLED_value_type_table`, a sphere and a voxelized
 box at voxel sizes 0.02 / 0.01 / 0.005): half16 and fp16 buffers are 0.91 /
 0.78 / 0.63 of float32 for the sphere and 0.93 / 0.84 / 0.68 for the box,
 within 7e-4 voxel of `Grid::sample`; fp8 buffers are 0.87 / 0.66 / 0.45 and

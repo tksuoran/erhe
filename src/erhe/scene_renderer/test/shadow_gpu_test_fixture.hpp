@@ -239,6 +239,11 @@ private:
     // Every material of the scene, m_material first (Material_set::sync_library).
     std::vector<std::shared_ptr<erhe::primitive::Material>>    m_materials;
     std::vector<std::shared_ptr<erhe::scene::Mesh>>            m_meshes;
+    std::shared_ptr<erhe::scene::Mesh>                         m_sphere; // the last add_sphere() mesh
+    glm::vec3                                                  m_sphere_center{0.0f};
+    float                                                      m_sphere_radius{0.0f};
+    int                                                        m_sphere_slices{0};
+    int                                                        m_sphere_stacks{0};
     std::shared_ptr<erhe::scene::Light>                        m_light;
     std::shared_ptr<erhe::scene::Camera>                       m_camera;
     glm::mat4                                                  m_world_from_station{1.0f};

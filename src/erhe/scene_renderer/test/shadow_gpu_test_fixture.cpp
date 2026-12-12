@@ -393,6 +393,13 @@ void Shadow_gpu_test::add_box(const glm::vec3& min_corner, const glm::vec3& max_
 
 void Shadow_gpu_test::add_sphere(const glm::vec3& center, const float radius, const int slices, const int stacks)
 {
+    // The build's bounding sphere takes seconds for points on a sphere: a test's poses share one built sphere.
+    if (m_sphere && (m_sphere_center == center) && (m_sphere_radius == radius) && (m_sphere_slices == slices) && (m_sphere_stacks == stacks)) {
+        m_sphere->set_world_from_node(m_world_from_station);
+        m_meshes.push_back(m_sphere);
+        flush_meshes();
+        return;
+    }
     erhe::primitive::Triangle_soup soup{};
     soup.vertex_format = erhe::dataformat::Vertex_format{
         erhe::dataformat::Vertex_stream{
@@ -438,6 +445,11 @@ void Shadow_gpu_test::add_sphere(const glm::vec3& center, const float radius, co
     mesh->set_value(erhe::scene::Mesh::shadow_cast_property, true);
     mesh->set_world_from_node(m_world_from_station);
     m_meshes.push_back(mesh);
+    m_sphere        = mesh;
+    m_sphere_center = center;
+    m_sphere_radius = radius;
+    m_sphere_slices = slices;
+    m_sphere_stacks = stacks;
     flush_meshes();
 }
 
