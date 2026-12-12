@@ -1,6 +1,6 @@
 # Texture graph GPU memory: only final bakes stay resident
 
-Status: proposed
+Status: in progress
 
 This plan changes how long the render targets of a texture graph live
 (`doc/editor/texture_graph.md`, `doc/editor/graph_texture.md`). Today every
@@ -65,8 +65,7 @@ and edits it (its target, or the group document it shows). Every other graph
 is **released**: its nodes hold no texture except the final outputs of its
 output nodes.
 
-Recommended: only the window's graph is resident, not every graph while the
-window is open (question Q1).
+An open window does not make the other graphs resident (ruling Q1).
 
 ### D2. Bake run of a released graph
 
@@ -108,27 +107,43 @@ again while queued keeps its place.
 These are change-driven transitions (`AGENTS.md` "No 'update each frame'
 patterns"): nothing polls residency per frame.
 
-### D5. Final output after compression
+### D5. Final output format and the source of an Export
 
-A compressed bake's final output is the compressed copy; the uncompressed
-bake target is released when the compression has been bound. What later
-reads the uncompressed bake:
+Two properties of the scene (`Scene_settings`, shown in Properties for the
+scene, set by MCP `set_scene_settings`, saved with the scene) decide what a
+bake run leaves behind and what an Export of a compressed graph reads.
 
-- an edit, or a change of the output node's material or scene: the graph is
-  dirty anyway; the bake run renders it uncompressed again (today's
-  behavior, with a fresh target);
-- a change of the graph's users (another slot kind): marks the output nodes
-  dirty, which starts a bake run, instead of rebinding a kept target;
-- Export (`scene_export.cpp`, `read_level_0()` of the bake) and the compress
-  command: need level 0 of the uncompressed bake. Recommended (question Q2):
-  the compression already reads level 0 to host memory; the output node
-  keeps those host pixels (CPU memory, 16 MiB at 2048 x 2048) while the
-  compressed copy is bound, and the Export reads them instead of the GPU
-  bake. An uncompressed graph keeps its bake on the GPU (it is the final
-  output) and Export reads it as today.
-- `texture_graph_export_png` and the other MCP readbacks of a node's render
-  in a released graph: start a bake run for the node's subtree and wait for
-  it (the MCP dispatch already waits for pending programs), then release.
+- **Final bake format** (ruling Q3): `uncompressed` (default) or
+  `editor_native` (the block family the running device samples, BC or ASTC
+  4x4, by `get_bake_slot_policy()`). It applies to every bake run of the
+  scene: a load, an import, an edit. It replaces the load trigger of
+  decision D3 in `doc/plans/mango_texture_compression.md`
+  (`request_compression_after_next_bake()`), so a scene with the default
+  loads uncompressed. The compress command stays, for one graph.
+  A resident graph is compressed when it stops being resident, not on each
+  edit.
+- **Export bake source** (ruling Q2): `stored_copy` (default) or `rebake`.
+  Read when the final output is compressed, since the uncompressed bake is
+  released then:
+  - `stored_copy`: before the release, the uncompressed level 0 is written
+    into the scene's editor asset as an item, and an Export reads it from
+    there. A scene without an editor asset (never saved) holds no copy, and
+    its first Export re-bakes;
+  - `rebake`: no copy is stored; making the prepared asset starts a bake
+    run and reads the fresh uncompressed bake.
+
+With an uncompressed final output the bake on the GPU is the final output,
+and Export reads it as it does today, with either value.
+
+What else reads the uncompressed bake of a compressed graph: an edit, or a
+change of the output node's material or scene, bakes again anyway; a change
+of the graph's users (another slot kind) marks the output nodes for a bake
+run instead of binding a kept target again.
+
+The MCP readbacks of a node's render (`texture_graph_export_png`) in a
+released graph start a bake run that also renders the sampled textures of
+that node; the tool answers "pending" until they are rendered, as it does for
+a pending program, and the intermediates are released after the readback.
 
 ### D6. Removed graphs hold nothing
 
@@ -159,24 +174,21 @@ do not grow the window further.
    bake run state. Every later gate reads it. (The per-texture breakdown of
    `doc/plans/texture_memory.md` covers the rest of the editor; this query is
    texture graph only.)
-3. **D2 + D6**: bake runs that render only what the outputs need,
-   `release_intermediates()` at the end of a run, removed graphs release
-   everything. Gate: headless, window closed, one import of a buffer-heavy
+3. **D1 + D2 + D4 + D6**: bake runs that render only what the outputs need,
+   `release_intermediates()` at the end of a run, residency of the graph the
+   window shows, removed graphs release everything. D4 belongs to this step:
+   without it the window's own graph would lose its thumbnails. Gate: headless, window closed, one import of a buffer-heavy
    `.ptex` (`00512_complex_stone.ptex`, 68 nodes): after the run the graph
    holds only its final outputs; the render of a mesh using its material is
    unchanged (pixel compare against the pre-change render); undo of the
    import leaves 0 bytes.
-4. **D5**: release the uncompressed bake after compression; host pixels for
-   Export; users change re-bakes. Gate: the `compression` section of
+4. **D5**: the two scene properties; release the uncompressed bake after
+   compression; the stored copy in the editor asset; users change re-bakes. Gate: the `compression` section of
    `texture_graph_smoke_test.py`, `prepared_asset_verify.py
    --only-graph-textures`.
 5. **D3**: queue of bake runs. Gate: load a scene with several graph
    textures; the per-frame peak of intermediates is one graph's.
-6. **D4**: window residency and thumbnail refill on show. Gate: with the
-   window shown on one graph, its intermediates are resident; on hide they
-   are released; on show the thumbnails are rendered again
-   (`capture_screenshot`).
-7. **Final pass**: replay the 2026-12-12 session headless: the same 15
+6. **Final pass**: replay the 2026-12-12 session headless: the same 15
    `texture_graph_import_material_maker` imports in order, window hidden,
    then again with the window shown on each new graph. Texture graph memory
    after each import equals the sum of final outputs (plus the resident
@@ -187,16 +199,15 @@ do not grow the window further.
 Each step updates `doc/editor/texture_graph.md` / `doc/editor/graph_texture.md`
 for the behavior it changes; the last one deletes this plan.
 
-## Questions for the user
+## Rulings (user, 2026-12-12)
 
-- **Q1.** While the window is open, is only the graph it shows resident
-  (recommended: switching the window's target costs a re-render of that
-  graph's buffers, a few frames), or every graph?
-- **Q2.** For Export of a compressed graph: keep the bake's level 0 in host
-  memory (recommended: no GPU memory, no re-bake at export), or re-bake on
-  the GPU at export time?
-- **Q3.** Should the final outputs of a released graph also be compressed
-  by default after every bake run, not only after a load (would cut the
-  final output memory by 4 - 8x; changes the "every edit is uncompressed"
-  rule of `doc/editor/graph_texture.md` "Compressed bakes")? Not part of
-  this plan unless the user asks for it.
+- **Q1** (which graphs are resident): "Only graphs that are shown in editor
+  shall have intermediate GPU resources in memory."
+- **Q2** (what an Export of a compressed graph reads): "Make this controlled
+  via new property in Scene, default store copy in editor asset, re-bake in
+  prepared asset". Read as one property with two values, the first the
+  default (D5).
+- **Q3** (compression of the final output): "Make this also controlled via
+  new property in Scene. Default uncompressed, other option is editor native
+  compressed format." Read as deciding every bake run, a load included, so
+  it replaces the compression every load does today (D5).

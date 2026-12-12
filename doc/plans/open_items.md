@@ -21,8 +21,8 @@ being built and wait for the user's review of their rulings. Item 33
 is being built and waits for the user's review of its rulings. Item 34
 waits for the user's HDR decisions. Item 37 waits for the user's rulings. Item 39 waits for the user's test.
 Item 42 is done before the next whole-suite
-test run. Item 43 waits until the user asks for it. Item 44 waits for the user's
-answers to its questions Q1 - Q3.
+test run. Item 43 waits until the user asks for it. Item 44 is being built;
+item 45 follows it.
 
 1. Quest session follow-ups: "Quest session follow-ups" below
    (`doc/agents/quest.md` "Bistro scene data on the device").
@@ -170,6 +170,8 @@ answers to its questions Q1 - Q3.
 44. Texture graph GPU memory: only final bakes resident, intermediates
     released after each bake run (the 2026-12-12 out-of-memory):
     `doc/plans/texture_graph_memory.md` "Build order".
+45. Geometry graph memory: the same release for `Graph_mesh` graphs, after
+    item 44 ("Editor features" below).
 
 ## MoltenVK retirement
 
@@ -950,6 +952,18 @@ carrying 1,000 items.
   tool as it was, a non-chosen row carries the shape's defaults, a kit slot's
   values are used as stored (not resolved against the scene's lengths again),
   and a kit slot in the Inventory grid activates on a click.
+- Geometry graph memory (user, 2026-12-12: "similar feature is needed for
+  Geometry graph as well - release intermediate resources when editor is not
+  open and final bake is ready"): every node of every `Graph_mesh` keeps its
+  preview texture, its preview primitive and its input and output payloads
+  (`geometry_graph_node.hpp`), and
+  `Geometry_graph_window::update_node_previews()` renders previews for the
+  graphs of every scene, shown or not. Wanted: only a graph shown in the
+  editor holds them; the others hold the final output mesh once it is ready.
+  The residency and release rules are those of
+  `doc/plans/texture_graph_memory.md`. Needs a plan: the evaluation runs on
+  shadow clones in the background, and released payloads make the next edit
+  evaluate the whole graph again.
 - Property rows: migrate the remaining hand-written `Property_editor` rows
   (each named by a `Property_row_id` enumerator) into registered properties,
   so every row is identified by its property; then remove `Property_row_id`
