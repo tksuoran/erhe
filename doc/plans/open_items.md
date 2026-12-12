@@ -167,11 +167,11 @@ item 45 follows it.
     deferred this 2026-12-12): conventions, mechanism and checks into the
     subsystem documents, its "left for later" list into this file, code
     comments repointed, the plan deleted.
-44. Texture graph GPU memory: only final bakes resident, intermediates
-    released after each bake run (the 2026-12-12 out-of-memory):
-    `doc/plans/texture_graph_memory.md` "Build order".
-45. Geometry graph memory: the same release for `Graph_mesh` graphs, after
-    item 44 ("Editor features" below).
+44. Texture graph bake cache in editor assets and beside prepared assets
+    (the GPU memory part is built; the user's windowed test of it is open):
+    `doc/plans/texture_graph_memory.md` "Build order" step 1.
+45. Geometry graph memory and caching: the same for `Graph_mesh` graphs,
+    after item 44 ("Editor features" below).
 
 ## MoltenVK retirement
 
@@ -961,7 +961,8 @@ carrying 1,000 items.
   graphs of every scene, shown or not. Wanted: only a graph shown in the
   editor holds them; the others hold the final output mesh once it is ready.
   The residency and release rules are those of
-  `doc/plans/texture_graph_memory.md`. Needs a plan: the evaluation runs on
+  `doc/editor/graph_texture.md` "Residency", and the results go into the
+  caches of `doc/plans/texture_graph_memory.md` ("Later"). Needs a plan: the evaluation runs on
   shadow clones in the background, and released payloads make the next edit
   evaluate the whole graph again.
 - Property rows: migrate the remaining hand-written `Property_editor` rows

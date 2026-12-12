@@ -461,7 +461,7 @@ referenced materials are defined in (`ERHE_asset_reference`,
 - R11.3 A prepared run loads every item as stored and derives nothing at
   load: no transcode, mesh optimization, LOD generation, geometry build,
   graph evaluation, BVH build, PVS bake or key computation. The exceptions
-  are R11.4 and R11.5. It validates nothing about the asset's content (an
+  are R11.4, R11.5 and R11.6. It validates nothing about the asset's content (an
   Export writes it complete, R9.3); a damaged asset fails at the parse.
 - R11.4 A prepared asset records, at Export, the format stamps (R3.9) of
   the items it holds, one per kind (the Texture items may record several).
@@ -477,6 +477,12 @@ referenced materials are defined in (`ERHE_asset_reference`,
   open reads no item's own.
 - R11.5 In a prepared run of an asset made with `raytrace_bvh` off, a tool
   that needs ray queries builds the BVHs it needs in memory and logs it.
+- R11.6 (user, 2026-12-12; not built, `doc/plans/texture_graph_memory.md`
+  B4 and B5) A prepared asset may hold the inputs of a computation, such as a
+  texture graph, in place of its result, so that the download stays compact.
+  A prepared run computes the result at its first start and stores it in a
+  cache database in a writable location; a later start reads it from there.
+  The prepared asset stays read-only.
 - R11.6 A prepared run of an asset of another target is allowed where the
   build reads the stored formats (a PC running a `quest` asset decodes its
   ASTC textures), with the target named in the notice; where it does not,

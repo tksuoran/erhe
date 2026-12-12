@@ -306,7 +306,8 @@ which a load reads as a choice of that scene when one of that name is open.
 
 ## Future work
 
-- [plans/texture_graph_memory.md](../plans/texture_graph_memory.md) - the GPU
-  memory a graph holds while no window shows it.
+- [plans/texture_graph_memory.md](../plans/texture_graph_memory.md) - storing
+  the bakes in the editor asset and in a cache database, so that a load does
+  not bake them again.
 - [plans/mango_texture_compression.md](../plans/mango_texture_compression.md) -
   the remaining steps of block-compressed bakes.

@@ -1,215 +1,229 @@
-# Texture graph GPU memory: only final bakes stay resident
+# Texture graph bakes: GPU memory and the bake cache
 
 Status: in progress
 
-This plan changes how long the render targets of a texture graph live
-(`doc/editor/texture_graph.md`, `doc/editor/graph_texture.md`). Today every
-node of every `Graph_texture` keeps its render target for the life of the
-node; after this plan a graph holds only its final bake outputs, unless the
-Texture Graph window shows it or a bake of it is running.
+What a texture graph keeps in GPU memory, and where its baked textures are
+stored so that a later start does not bake them again. Extends
+`doc/editor/graph_texture.md` and `doc/editor/prepared_assets.md`. The bake
+cache is meant to hold geometry graph results later ("Later" below).
 
-## The failure that motivates it
+## State
 
-The editor run of 2026-12-12 (Vulkan Debug, RTX 5070 laptop, 12 GiB heap)
-ended with `vmaCreateImage() failed with -2 VK_ERROR_OUT_OF_DEVICE_MEMORY`
-(debug label `texture graph target`) right after the 15th
-`texture_graph_import_material_maker` import of the session (one every 30 to
-60 s, 10:27 - 10:36). The VMA dump written at the failure:
+Built, and described in `doc/editor/graph_texture.md` "Baking" and
+"Residency":
 
-- process usage 11.30 GB of an 11.32 GB budget; main allocator 10.52 GB in
-  1179 allocations;
-- 976 of them are `texture graph target`: **8.26 GiB**; the next largest
-  owner is the shadow maps (320 MiB);
-- by size: 164 x 32 MiB (2048 x 2048 RGBA16F, the buffer node default
-  format at the largest size), 112 x 8 MiB, 30 x 21 MiB and 23 x 11 MiB
-  (mip chains), 6 x 64 MiB, and 549 x 64 KiB (128 x 128 thumbnails, 34 MiB
-  together: the thumbnails are not the problem, the buffer, iteration and
-  group targets are).
+- `Texture_graph_baker` evaluates and bakes the graphs, window open or not;
+- only a graph a Texture Graph window draws keeps its intermediate textures;
+  every other graph releases them when its bake is done;
+- the bakes of the graphs no window shows queue under a 512 MiB budget.
 
-A Material Maker graph routinely holds 0.3 - 0.8 GiB of buffer targets at
-2048 x 2048, so a dozen imported graphs exhaust a 12 GiB GPU, although each
-graph's final output is one to six textures.
+Results: the session of 2026-12-12 that ran out of memory with 8.26 GiB of
+texture graph targets leaves 688 MiB; loading a scene of its 14 graphs, which
+ran out of memory before, peaks at 2.4 GiB of intermediates.
 
-## Rule (user, 2026-12-12)
+Verified: `scripts/texture_graph_smoke_test.py` 841 of 844 (the three
+failures, two `implicit-conversions` and one `nonfinite`, also fail before
+the change), `prepared_asset_verify.py --only-graph-textures` 24 of 24, and
+18 material channel images of five graphs byte-identical to the former
+editor's. Not run: the unit tests, `scripts/material_maker_import_verify.py`
+and the user's windowed test.
 
-"Texture graphs don't consume memory, other than final bake output, unless
-graph editor window is open, or temporarily when graph texture is loaded and
-final bake is in progress. When bake is ready, the intermediate resources
-shall be released."
+Left over from the first part: a graph whose bakes a scene load compressed
+also keeps the uncompressed ones on the GPU (635 MiB for the 14 graphs;
+`get_texture_graph_memory` counts them as intermediates). Step 3 removes
+them.
 
-## What holds GPU memory today
-
-| Holder | Textures | Kind |
-|---|---|---|
-| `Texture_graph_node::m_preview_texture` (every node with a descriptor) | thumbnail, 64 - 512 px, display scaled | intermediate |
-| `Texture_buffer_node` (through `m_preview_texture`) | the buffer target, its size and format, optional mips | intermediate |
-| `Texture_iterate_*_node::m_targets`, `m_published_input` | four ping-pong targets plus the published input | intermediate |
-| `Texture_group_node` and its inner graph | the inner nodes' targets | intermediate |
-| `Texture_sdf_render_node`, `Texture_image_node::m_codes` | their renders | intermediate |
-| `Texture_output_node` | the bake (`m_registered_texture`), `m_compressed_texture` | final: the compressed copy when there is one, else the bake |
-| `Texture_material_output_node` | per slot `target` (== `registered`), `m_orm_target`, `m_compressed[5]` | final, as above |
-| `Texture_graph_window::m_group_document` graph | all of the above | window only |
-| a `Graph_texture` removed from its content library (delete, undo of an import) | all of the above, kept by the undo stack | should hold nothing |
-
-Destruction is safe at any time on the main thread: the Vulkan texture
-defers the release of its image through the device's completion handlers
-(`vulkan_texture.cpp`), so dropping a `shared_ptr` right after recording a
-draw that samples the texture is correct.
-
-## Design
-
-### D1. Residency per graph
-
-A `Graph_texture` is **resident** while the Texture Graph window is visible
-and edits it (its target, or the group document it shows). Every other graph
-is **released**: its nodes hold no texture except the final outputs of its
-output nodes.
-
-An open window does not make the other graphs resident (ruling Q1).
-
-### D2. Bake run of a released graph
-
-A released graph whose output nodes need a render (load, import, an MCP
-edit, an undo, a change of its users) gets a *bake run*:
-
-1. The run renders only what the output nodes' compositions need: the
-   sampler sources upstream of the output nodes (buffer, iteration, group
-   inner targets, SDF render) in topological order, then the output nodes.
-   Plain nodes are inlined into the output's composition and render no
-   thumbnail in a released graph.
-2. The run spans frames while `Graph_texture::has_pending_bake()` is true (a
-   program compiling, an iteration run continuing) and while a compression
-   request of a load stands and has not been served.
-3. When it ends, `Graph_texture::release_intermediates()` drops every node's
-   texture except the final outputs; the node keeps its composition and
-   parameters, so the next run re-creates its targets.
-
-The same release runs for a resident graph when it stops being resident
-(D4), after its run, if one is going.
-
-### D3. A budget for the running bakes
-
-Built: `doc/editor/graph_texture.md` "Residency". Bakes queue, and while the
-released graphs hold the budget only the oldest renders. Below the budget
-they run side by side, so their programs still compile in parallel.
-
-### D4. Window visibility
-
-- The window becomes visible (its first `imgui()` after `hidden()`), or its
-  target changes: the new target becomes resident and marks its nodes for a
-  thumbnail render, so the canvas fills in over the next frames.
-- `hidden()`, or the target changes away: the old target becomes released;
-  `release_intermediates()` runs at once, or when its bake run ends.
-- Closing the group document releases its graph.
-
-These are change-driven transitions (`AGENTS.md` "No 'update each frame'
-patterns"): nothing polls residency per frame.
-
-### D5. Final output format and the source of an Export
-
-Two properties of the scene (`Scene_settings`, shown in Properties for the
-scene, set by MCP `set_scene_settings`, saved with the scene) decide what a
-bake run leaves behind and what an Export of a compressed graph reads.
-
-- **Final bake format** (ruling Q3): `uncompressed` (default) or
-  `editor_native` (the block family the running device samples, BC or ASTC
-  4x4, by `get_bake_slot_policy()`). It applies to every bake run of the
-  scene: a load, an import, an edit. It replaces the load trigger of
-  decision D3 in `doc/plans/mango_texture_compression.md`
-  (`request_compression_after_next_bake()`), so a scene with the default
-  loads uncompressed. The compress command stays, for one graph.
-  A resident graph is compressed when it stops being resident, not on each
-  edit.
-- **Export bake source** (ruling Q2): `stored_copy` (default) or `rebake`.
-  Read when the final output is compressed, since the uncompressed bake is
-  released then:
-  - `stored_copy`: before the release, the uncompressed level 0 is written
-    into the scene's editor asset as an item, and an Export reads it from
-    there. A scene without an editor asset (never saved) holds no copy, and
-    its first Export re-bakes;
-  - `rebake`: no copy is stored; making the prepared asset starts a bake
-    run and reads the fresh uncompressed bake.
-
-With an uncompressed final output the bake on the GPU is the final output,
-and Export reads it as it does today, with either value.
-
-What else reads the uncompressed bake of a compressed graph: an edit, or a
-change of the output node's material or scene, bakes again anyway; a change
-of the graph's users (another slot kind) marks the output nodes for a bake
-run instead of binding a kept target again.
-
-The MCP readbacks of a node's render (`texture_graph_export_png`) in a
-released graph start a bake run that also renders the sampled textures of
-that node; the tool answers "pending" until they are rendered, as it does for
-a pending program, and the intermediates are released after the readback.
-
-### D6. Removed graphs hold their final bakes alone
-
-A `Graph_texture` that leaves its content library (delete, undo of create or
-import, scene close) releases its intermediates and keeps its final outputs, which a redo or an
-undo of the removal binds again.
-
-### D7. The bake driver leaves the window
-
-`Texture_graph_window::update()` evaluates and bakes every graph and owns
-the shared `Texture_renderer` whether or not the window is open
-(`doc/editor/graph_texture.md` "Future work"). The bake runs, their queue
-and the residency of D1 move into a non-window part, `Texture_graph_baker`,
-which owns the renderer; the window tells it which graph is resident. This
-is a move without a change of behavior and comes first, so the later steps
-do not grow the window further.
-
-## Build order
-
-Steps 1, 2, 3 and 5 are built (`doc/editor/graph_texture.md` "Residency"); step
-4 is next. Until it is built, a graph a scene load compressed also keeps its
-uncompressed bakes (635 MiB for the 14 graphs). Replaying the
-failed session's 14 imports leaves 688 MiB of final bakes and no
-intermediates.
-
-1. **D7**: `Texture_graph_baker` part owns `Texture_renderer` and the per
-   frame evaluate and bake loop; the window calls it. No behavior change;
-   the texture graph unit tests and `scripts/texture_graph_smoke_test.py`
-   (its section groups) stay green.
-2. **Accounting**: an MCP query of texture graph GPU memory per graph:
-   resident or released, bytes of final outputs, bytes of intermediates,
-   bake run state. Every later gate reads it. (The per-texture breakdown of
-   `doc/plans/texture_memory.md` covers the rest of the editor; this query is
-   texture graph only.)
-3. **D1 + D2 + D4 + D6**: bake runs that render only what the outputs need,
-   `release_intermediates()` at the end of a run, residency of the graph the
-   window shows, removed graphs release everything. D4 belongs to this step:
-   without it the window's own graph would lose its thumbnails. Gate: headless, window closed, one import of a buffer-heavy
-   `.ptex` (`00512_complex_stone.ptex`, 68 nodes): after the run the graph
-   holds only its final outputs; the render of a mesh using its material is
-   unchanged (pixel compare against the pre-change render); undo of the
-   import leaves 0 bytes.
-4. **D5**: the two scene properties; release the uncompressed bake after
-   compression; the stored copy in the editor asset; users change re-bakes. Gate: the `compression` section of
-   `texture_graph_smoke_test.py`, `prepared_asset_verify.py
-   --only-graph-textures`.
-5. **D3**: queue of bake runs. Gate: load a scene with several graph
-   textures; the per-frame peak of intermediates is one graph's.
-6. **Final pass**: replay the 2026-12-12 session headless: the same 15
-   `texture_graph_import_material_maker` imports in order, window hidden,
-   then again with the window shown on each new graph. Texture graph memory
-   after each import equals the sum of final outputs (plus the resident
-   graph's intermediates in the second pass); no out-of-memory. Then the
-   whole texture graph suites (`AGENTS.md` "When to run the slow test
-   suites") and the user's windowed test.
-
-Each step updates `doc/editor/texture_graph.md` / `doc/editor/graph_texture.md`
-for the behavior it changes; the last one deletes this plan.
+Next: step 1 of "Build order". Nothing of the bake cache is built.
 
 ## Rulings (user, 2026-12-12)
 
-- **Q1** (which graphs are resident): "Only graphs that are shown in editor
-  shall have intermediate GPU resources in memory."
-- **Q2** (what an Export of a compressed graph reads): "Make this controlled
-  via new property in Scene, default store copy in editor asset, re-bake in
-  prepared asset". Read as one property with two values, the first the
-  default (D5).
-- **Q3** (compression of the final output): "Make this also controlled via
-  new property in Scene. Default uncompressed, other option is editor native
-  compressed format." Read as deciding every bake run, a load included, so
-  it replaces the compression every load does today (D5).
+- **Residency**: "Only graphs that are shown in editor shall have
+  intermediate GPU resources in memory."
+- **Editor assets**: "filesystem / editor assets database shall be used as a
+  cache: editor assets shall store uncompressed and compressed version of the
+  textures, and editor shall be able to switch between them via property
+  change in Scene." The default is uncompressed, the other value the
+  editor's native compressed format.
+- **Prepared assets**: "the prepared asset database shall remain read-only,
+  but filesystem - possibly via a new "cache" database - shall store baked
+  texture graph (and later geometry graph) and possibly other data that can
+  be derived via computation."
+- **Goals**: the prepared asset, the distribution format, stays compact to
+  keep the download small; a slower first launch is accepted; bake results
+  are cached to a file so that later starts skip the baking.
+
+These replace the earlier reading of a scene property that chooses between a
+stored copy and a re-bake at Export: an editor asset always stores both
+versions.
+
+## Design
+
+### B1. A key made from the inputs
+
+A lookup before the bake needs a key that is known without baking. The
+`graph_bake` texture key of `make_texture_key()` hashes the baked pixels, so
+it cannot serve; `put()` after a bake keeps using content, the lookup uses a
+new **bake key**, per output node and slot, over everything that decides the
+pixels:
+
+- the graph: node types, parameters, links, the values of `$time` and of
+  seeds, for the nodes upstream of the output; node names, canvas positions
+  and ids are no inputs;
+- what nodes refer to: embedded and file group assets, embedded descriptors,
+  the library groups and node descriptors of the build (by content, so a
+  changed GLSL snippet changes the key), the content hash of a sampled image,
+  the published function of an SDF Render node's Graph Mesh;
+- the output: size, slot and its bake format, the channel layout;
+- code versions: one for the renderer and compositor, one for the encoder
+  (`c_bake_encode_recipe_version`), bumped when their output changes;
+- for a compressed version: the block family and format.
+
+Drivers may differ in the last bit of a render; the device is no key input,
+since a cache file stays on the machine that made it, and an editor asset
+copied to another machine is meant to be used there.
+
+A graph with an input that has no content key (none is known yet; a paused
+buffer bakes its current input) is baked and not stored.
+
+### B2. The editor asset stores both versions
+
+The editor asset of the scene's source file (`Editor_asset_registry`) holds,
+per bake key, two items: the uncompressed bake and the bake in the editor's
+native block format (`get_bake_slot_policy()`, the family the running device
+samples). They need a new `Item_kind`, or the `texture` kind with a new
+source; the kind number is stored, so it is chosen once.
+
+- Scene load: each output whose item is present is uploaded, and its graph
+  renders nothing. A missing item starts a bake run, which then stores both.
+- The write happens on a worker, from pixels read back once, with the store's
+  rules for a writer that does not get its turn (R5.6).
+- A scene without a source file has no editor asset and bakes as today, until
+  its first save.
+- Outdated items are unreferenced items, handled by the existing Drop
+  Unreferenced; the prepared status has to count the bake items of the
+  current graphs as referenced.
+
+### B3. The scene property
+
+`Scene_settings` gets the format of the graph bakes the editor uses:
+`uncompressed` (default) or `native_compressed`. Changing it uploads the
+other stored version and binds it, without a bake; the version no longer used
+leaves the GPU. A missing version is made from the stored uncompressed one.
+
+It replaces the compression every scene load requests
+(`Graph_texture::request_compression_after_next_bake()`, decision D3 of
+`doc/plans/mango_texture_compression.md`). With `native_compressed` a graph
+shown in a window stays uncompressed while it is edited and takes the
+compressed version when the window no longer shows it. The compress command
+stays, for one graph.
+
+The material layout of a compressed bake differs from the uncompressed one
+(`Material_layout_snapshot`); a switch goes through the same apply and
+restore as compress and edit do today.
+
+### B4. The prepared asset carries the graph, not its bakes
+
+The prepared asset stays read-only and written by Export alone. For a compact
+download its Scene item holds the graph textures and their bindings, which is
+the export setting `graph_textures` `load`. It becomes the default in place
+of `prepare`, which stays for a scene whose author prefers a larger file over
+a slower first launch. Export then bakes nothing for such a scene.
+
+A graph refers to images and group assets, so with `load` the prepared asset
+has to hold every input B1 names; an image only a graph samples is not a
+material's Texture item today.
+
+### B5. The cache database
+
+A prepared run keeps what it computes in a writable cache database: an
+`erhe::asset_store` container, one file, with the key rules of B1.
+
+- First launch: lookup misses, the graph bakes under the budget, the result is
+  compressed for the device, stored, and the uncompressed pixels are dropped:
+  a prepared run needs the device's version alone.
+- Later launches: lookup hits, upload, no bake, no shader compile for it.
+- The file can be deleted at any time; everything in it is made again. A file
+  with another format version or a damaged one is recreated empty, as
+  `Open_mode::editor_read_write` does. A failed write is logged and the run
+  goes on.
+- Location: a writable directory of the app, never beside the prepared asset,
+  which may be in a read-only place. On Quest that is the app's own storage;
+  a cache directory the system may empty is acceptable.
+- One file for all scenes, so scenes share results; content keys make that
+  safe. It needs a size limit and a rule for what to drop first; an item
+  carries no time of last use today.
+
+`doc/plans/prepared_assets.md` R11.6 is the requirement; it is an exception
+to R11.3 ("derives nothing at load").
+
+The editor could use the same cache for a scene without a writable editor
+asset; the fallback of R2.5 covers that case already, so it does not.
+
+## Build order
+
+1. **Bake key** (B1): computed for every output node, reported by MCP
+   `get_texture_graph_memory`. Gates, as unit tests where no GPU is needed:
+   equal after save and load, and in a second process; changed by a parameter,
+   a link, `$time`, a group asset's content and an image's content; unchanged
+   by a node move or rename and by an edit of a node that is not upstream.
+2. **Editor asset** (B2): store both versions after a bake, look up at load.
+   Gate: the second load of `many.glb` ("Recipes") renders no graph target
+   (`peak_released_intermediate_bytes` 0) and its materials are identical to
+   the first load's.
+3. **Scene property** (B3), and the release of the version not in use. Gate:
+   a switch in both directions without a bake, GPU bytes matching one version;
+   the `compression` section of the smoke test, rewritten for the property.
+4. **Cache database** (B5): library use, location, size limit. Gate: a
+   prepared run's second start bakes nothing; a deleted, a damaged and an
+   unwritable cache file each still give a correct run; the prepared asset's
+   bytes are unchanged by a run.
+5. **Export default** (B4): `graph_textures` `load`, with every graph input in
+   the prepared asset. Gate: `prepared_asset_verify.py --only-graph-textures`
+   extended by the prepared run; the size of the prepared asset against
+   `prepare`.
+6. **Quest**: first and second launch times and the memory peak of the first
+   (the 512 MiB budget is a desktop figure). Needs the headset.
+7. **Final pass**: the suites of `AGENTS.md` "When to run the slow test
+   suites", `material_maker_import_verify.py`, the user's windowed test.
+
+Each step moves what it builds into `doc/editor/graph_texture.md`,
+`doc/editor/prepared_assets.md` or `doc/erhe/asset_store.md`; the last one
+deletes this plan.
+
+## Open decisions
+
+Each with the choice the build takes unless the user says otherwise:
+
+- **When an edit's bake is stored**: at Save Scene, not after every edit, so a
+  dragged slider does not write megabytes per step.
+- **What the uncompressed item holds**: level 0, Zstandard compressed; the GPU
+  makes the mip levels at upload as a bake does. An RGBA8 bake of 2048 x 2048
+  is 16 MiB before compression, the full chain a third more.
+- **Cache size limit**: 2 GiB on a PC, 512 MiB on Quest, least recently used
+  dropped first.
+
+## Later
+
+- Geometry graphs (`doc/plans/open_items.md` Work order item 45): the same
+  residency, and their output meshes in the editor asset and the cache
+  database under an input key.
+- Other computed data of a prepared run, such as the Raytrace BVHs it builds
+  when the stored ones do not fit the build (R11.4).
+
+## Recipes
+
+The editor is `build/Ninja_Vulkan_Debug_clang/bin/editor` or any other Vulkan
+build; the scripts launch and stop their own.
+
+- `scripts/texture_graph_smoke_test.py --editor <editor>`: about 90 s; `--only
+  residency` for the release rules. A section that reads a node's own texture
+  needs the window in front: `fresh_graph()` shows it, because the viewport of
+  a loaded scene covers its dock tab. Waiting for a hidden graph's node to
+  render waits forever.
+- A run killed by a timeout does not stop its editor: check for one before
+  the next run.
+- Replay of the failed session, and the load of `many.glb`, a scene of its 14
+  graphs: import the `.ptex` files with MCP
+  `texture_graph_import_material_maker` (`material` `create`), save, load in a
+  new editor, read `get_texture_graph_memory`. Graphs with heavy buffers:
+  `01589_classica_stone_trim`, `00598_flat_cut_stone`, `00512_complex_stone`.

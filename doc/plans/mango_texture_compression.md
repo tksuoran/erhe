@@ -136,7 +136,8 @@ User rulings of 2026-12-06.
   two or one channels.
 - D3 (trigger). A bake is compressed on scene load and on an explicit
   command from the user or from MCP. Edit bakes stay
-  uncompressed.
+  uncompressed. A scene property replaces the scene load trigger
+  (user, 2026-12-12; `doc/plans/texture_graph_memory.md` B3).
 - D4 (Quest). Quest is the primary target: dual plane ASTC is the
   alternative of the BC formats wherever a block format is named (the
   ASTC column of D2, the `quest` target).
@@ -148,7 +149,8 @@ User rulings of 2026-12-06.
   the prepared assets keep the graph textures and their bindings, and
   the device bakes them and compresses on load. The user left the
   default open; `prepare` is the default, since it keeps encoding off
-  the device.
+  the device. `load` becomes the default once a prepared run caches its
+  bakes (`doc/plans/texture_graph_memory.md` B4).
 
 ## Later
 
