@@ -13,9 +13,6 @@ namespace editor {
 
 namespace {
 
-constexpr glm::vec3 c_x_axis{1.0f, 0.0f, 0.0f};
-constexpr glm::vec3 c_y_axis{0.0f, 1.0f, 0.0f};
-constexpr glm::vec3 c_z_axis{0.0f, 0.0f, 1.0f};
 
 [[nodiscard]] auto get_ring_normal(const std::span<const glm::vec3> ring) -> glm::vec3
 {
@@ -28,7 +25,7 @@ constexpr glm::vec3 c_z_axis{0.0f, 0.0f, 1.0f};
     return newell;
 }
 
-// Both rings lie in one plane (N3): the face of a washer, a plate with a bore.
+// Both rings lie in one plane: the face of a washer, a plate with a bore.
 [[nodiscard]] auto is_flat_band(const std::span<const glm::vec3> lower, const std::span<const glm::vec3> upper) -> bool
 {
     glm::vec3 normal = get_ring_normal(lower);
@@ -93,31 +90,31 @@ constexpr glm::vec3 c_z_axis{0.0f, 0.0f, 1.0f};
 
 auto make_kit_frame_turned(const glm::vec3& origin, const glm::vec3& direction) -> Kit_frame
 {
-    return Kit_frame{.origin = origin, .x = direction, .y = c_y_axis, .z = glm::cross(direction, c_y_axis)};
+    return Kit_frame{.origin = origin, .x = direction, .y = kit_y_axis, .z = glm::cross(direction, kit_y_axis)};
 }
 
 auto make_kit_frame_leaning(const glm::vec3& origin, const glm::vec2& lean) -> Kit_frame
 {
-    return Kit_frame{.origin = origin, .x = c_x_axis, .y = glm::vec3{lean.x, 1.0f, lean.y}, .z = c_z_axis};
+    return Kit_frame{.origin = origin, .x = kit_x_axis, .y = glm::vec3{lean.x, 1.0f, lean.y}, .z = kit_z_axis};
 }
 
 auto make_kit_frame_sloping(const glm::vec3& origin, const float slope) -> Kit_frame
 {
-    return Kit_frame{.origin = origin, .x = c_x_axis, .y = c_y_axis, .z = glm::vec3{0.0f, slope, 1.0f}};
+    return Kit_frame{.origin = origin, .x = kit_x_axis, .y = kit_y_axis, .z = glm::vec3{0.0f, slope, 1.0f}};
 }
 
 auto make_kit_frame_rising(const glm::vec3& origin, const float rise) -> Kit_frame
 {
-    return Kit_frame{.origin = origin, .x = glm::vec3{1.0f, rise, 0.0f}, .y = c_y_axis, .z = c_z_axis};
+    return Kit_frame{.origin = origin, .x = glm::vec3{1.0f, rise, 0.0f}, .y = kit_y_axis, .z = kit_z_axis};
 }
 
 auto make_kit_frame_along(const glm::vec3& origin, const glm::vec3& direction) -> Kit_frame
 {
-    glm::vec3 x = -c_y_axis;
+    glm::vec3 x = -kit_y_axis;
     if (direction.y != 0.0f) {
-        x = -c_y_axis + (direction * direction.y);
+        x = -kit_y_axis + (direction * direction.y);
         if (glm::length(x) < 1.0e-4f) {
-            x = -c_z_axis + (direction * direction.z); // standing: a ring side toward the back
+            x = -kit_z_axis + (direction * direction.z); // standing: a ring side toward the back
         }
         x = glm::normalize(x);
     }
@@ -211,7 +208,7 @@ auto add_loft(Kit_mesh_builder& builder, const Kit_loft& loft) -> uint32_t
             }
         }
     }
-    // N3: a band whose two rings lie in one plane is a flat face.
+    // A band whose two rings lie in one plane is a flat face.
     std::vector<bool> flat_bands(band_count, false);
     for (uint32_t band = 0; band < band_count; ++band) {
         flat_bands[band] = closed && !fitted && is_flat_band(get_ring(band), get_ring((band + 1) % ring_count));
@@ -220,8 +217,8 @@ auto add_loft(Kit_mesh_builder& builder, const Kit_loft& loft) -> uint32_t
     const bool  along_map  = closed && (loft.map == Kit_loft_map::along);
     const float period     = fitted ? 1.0f : ((loft.around_length > 0.0f) ? loft.around_length : measured);
     // The period around of each ring. Mapped around, the rings joined by bands that are no flat face are one surface,
-    // which takes its widest ring's share of the length around, a whole number of tiles by Q2 (a bore apart from its rim).
-    // Mapped along, the length around is a whole number of tiles by Q2 as well.
+    // which takes its widest ring's share of the length around, a whole number of tiles (a bore apart from its rim).
+    // Mapped along, the length around is a whole number of tiles as well.
     std::vector<float> ring_period(ring_count, along_map ? get_kit_around_length(period) : period);
     if (around_map) {
         std::vector<uint32_t> surface(ring_count);
@@ -277,7 +274,7 @@ auto add_loft(Kit_mesh_builder& builder, const Kit_loft& loft) -> uint32_t
         return (closed && !fitted && (j == loft.seam_point)) ? (get_around(ring, j) + ring_period[ring]) : get_around(ring, j); // fitted: as given, no period
     };
     // The coordinates around of cell i's two points. A fitted cell whose shares fall is the folded back of a leaf: it
-    // reads them as 1 - share, so the back runs the other way and is unmirrored seen from its own side (T3).
+    // reads them as 1 - share, so the back runs the other way and is unmirrored seen from its own side.
     const auto get_cell_around = [&](const uint32_t ring, const uint32_t i) -> std::array<float, 2> {
         const float here = get_around(ring, i);
         const float next = get_next_around(ring, i);
@@ -397,7 +394,7 @@ auto add_loft(Kit_mesh_builder& builder, const Kit_loft& loft) -> uint32_t
                 if (!loft.ring_w1.empty()) {
                     builder.set_vertex_w1(apex, loft.ring_w1[ring]);
                 }
-                // T7: the surface map continues to the point, at its end_t where given, else at the ring's mean reach.
+                // The surface map continues to the point, at its end_t where given, else at the ring's mean reach.
                 const float apex_along = !loft.end_t.empty() ? loft.end_t[is_first ? 0 : 1] : (is_first ? (along[0] - reach) : (along[ring_count - 1] + reach));
                 for (uint32_t i = 0; i < cell_count; ++i) {
                     if (!loft.end_cell_slots.empty()) {
@@ -415,7 +412,7 @@ auto add_loft(Kit_mesh_builder& builder, const Kit_loft& loft) -> uint32_t
                     }
                 }
                 end_cell_base += cell_count;
-                // N3: a point in its ring's plane makes the fan a flat face.
+                // A point in its ring's plane makes the fan a flat face.
                 if (closed && !fitted && is_flat_band(get_ring(ring), std::span<const glm::vec3>{&point, 1})) {
                     builder.map_planar(first_facet, loft.flat_frame);
                 }
@@ -454,7 +451,7 @@ auto add_loft(Kit_mesh_builder& builder, const Kit_loft& loft) -> uint32_t
         }
     }
 
-    // A flat face (N3) maps apart from the band it meets: where its ring would shade smooth into the band, the ring is
+    // A flat face maps apart from the band it meets: where its ring would shade smooth into the band, the ring is
     // hard, as are the given rings.
     std::vector<bool> hard(ring_count, false);
     for (const uint32_t r : loft.hard_rings) {
@@ -517,8 +514,8 @@ auto get_kit_lathe_point(const int i, const int n, const Kit_lathe_phase phase) 
 
 auto get_kit_texture_seam_point(const Kit_frame& frame, const std::span<const glm::vec2> outline) -> uint32_t
 {
-    const bool      standing = std::abs(glm::dot(glm::normalize(frame.y), c_y_axis)) >= std::cos(0.25f * std::numbers::pi_v<float>);
-    const glm::vec3 target   = standing ? -c_z_axis : -c_y_axis;
+    const bool      standing = std::abs(glm::dot(glm::normalize(frame.y), kit_y_axis)) >= std::cos(0.25f * std::numbers::pi_v<float>);
+    const glm::vec3 target   = standing ? -kit_z_axis : -kit_y_axis;
     uint32_t seam = 0;
     float    best = -2.0f;
     for (uint32_t i = 0, end = static_cast<uint32_t>(outline.size()); i < end; ++i) {
@@ -533,6 +530,14 @@ auto get_kit_texture_seam_point(const Kit_frame& frame, const std::span<const gl
     return seam;
 }
 
+auto get_kit_flat_frame(const Kit_frame& frame) -> Kit_texture_frame
+{
+    const bool standing = std::abs(glm::dot(glm::normalize(frame.y), kit_y_axis)) >= std::cos(0.25f * std::numbers::pi_v<float>);
+    return standing
+        ? Kit_texture_frame{.origin = frame.origin, .x_axis = frame.x, .up_axis = frame.y}
+        : Kit_texture_frame{.origin = frame.origin, .x_axis = glm::cross(kit_y_axis, frame.y), .up_axis = kit_y_axis};
+}
+
 auto get_kit_loft_texture_seam_point(const std::span<const glm::vec3> points, const int point_count) -> uint32_t
 {
     const std::size_t n = static_cast<std::size_t>(point_count);
@@ -544,7 +549,7 @@ auto get_kit_loft_texture_seam_point(const std::span<const glm::vec3> points, co
         axis = get_ring_normal(first_ring); // one ring, or a loop whose last ring lies about the first
     }
     if (glm::length(axis) < 1.0e-12f) {
-        axis = c_y_axis;
+        axis = kit_y_axis;
     }
     const Kit_frame frame = make_kit_frame_along(center, glm::normalize(axis));
     std::vector<glm::vec2> outline(n);
@@ -597,7 +602,7 @@ auto add_lathe(Kit_mesh_builder& builder, const Kit_frame& frame, const Kit_lath
         }
     }
 
-    // Lengths from the profile (T9): around the widest ring, along the profile's arc.
+    // Lengths from the profile: around the widest ring, along the profile's arc.
     const float radial_scale = 0.5f * (glm::length(frame.x) + glm::length(frame.z));
     const float axial_scale  = glm::length(frame.y);
     const float radius_scale = radial_scale * outline_length / (2.0f * std::numbers::pi_v<float>);
@@ -617,11 +622,7 @@ auto add_lathe(Kit_mesh_builder& builder, const Kit_frame& frame, const Kit_lath
     }
 
     const uint32_t seam = get_kit_texture_seam_point(frame, outline);
-    // A lying lathe's flat faces take world up, so their image stands upright (T4).
-    const bool              standing = std::abs(glm::dot(glm::normalize(frame.y), c_y_axis)) >= std::cos(0.25f * std::numbers::pi_v<float>);
-    const Kit_texture_frame flat_frame = standing
-        ? Kit_texture_frame{.origin = frame.origin, .x_axis = frame.x, .up_axis = frame.y}
-        : Kit_texture_frame{.origin = frame.origin, .x_axis = glm::cross(c_y_axis, frame.y), .up_axis = c_y_axis};
+    const Kit_texture_frame flat_frame = get_kit_flat_frame(frame);
 
     const auto get_end = [loop](const Kit_lathe_cap cap) -> Kit_loft_end {
         if (loop) {
@@ -937,7 +938,7 @@ void add_kit_bored_plate(
 {
     const std::size_t n = static_cast<std::size_t>(point_count);
     ERHE_VERIFY(points.size() == (4 * n));
-    // The rim wall and the bore wall are each one surface with its own length around (L3); the faces join them.
+    // The rim wall and the bore wall are each one surface with its own length around; the faces join them.
     const std::span<const glm::vec3> rim_rings  = points.first(2 * n);
     const std::span<const glm::vec3> bore_rings = points.subspan(2 * n, 2 * n);
     const uint32_t rim = add_loft(builder, Kit_loft{

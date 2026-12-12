@@ -14,7 +14,6 @@
 #include <cstdint>
 #include <initializer_list>
 #include <limits>
-#include <numbers>
 #include <span>
 #include <string>
 #include <string_view>
@@ -27,10 +26,6 @@ namespace editor {
 
 namespace {
 
-constexpr float pi     = std::numbers::pi_v<float>;
-constexpr glm::vec3 x_axis{1.0f, 0.0f, 0.0f};
-constexpr glm::vec3 y_axis{0.0f, 1.0f, 0.0f};
-constexpr glm::vec3 z_axis{0.0f, 0.0f, 1.0f};
 
 // A ratio parameter within its own range.
 [[nodiscard]] auto make_share_parameter(const char* name, const char* description, const float default_value, const float min_value, const float max_value) -> Kit_parameter
@@ -53,7 +48,7 @@ void add_rope(Kit_mesh_builder& builder, const std::span<const glm::vec3> center
     std::vector<Kit_sweep_station> stations;
     stations.reserve(centers.size());
     for (const glm::vec3& center : centers) {
-        stations.push_back(Kit_sweep_station{.center = center, .side = -half * z_axis, .up = half * y_axis});
+        stations.push_back(Kit_sweep_station{.center = center, .side = -half * kit_z_axis, .up = half * kit_y_axis});
     }
     const std::array<glm::vec2, 4> section{{{0.0f, -1.0f}, {1.0f, 0.0f}, {0.0f, 1.0f}, {-1.0f, 0.0f}}};
     builder.set_slot(slot);
@@ -160,7 +155,7 @@ void add_garland_bulb(Kit_mesh_builder& builder, const glm::vec3& top, const flo
     builder.set_slot(garland_metal_slot);
     builder.add_box(Kit_frame{}, top - glm::vec3{0.3f * size, 0.5f * size, 0.3f * size}, top + glm::vec3{0.3f * size, 0.0f, 0.3f * size});
     // Turned upside down: the lathe's rings run down to the bulb's point.
-    const Kit_frame down{.origin = top, .x = x_axis, .y = -y_axis, .z = -z_axis};
+    const Kit_frame down{.origin = top, .x = kit_x_axis, .y = -kit_y_axis, .z = -kit_z_axis};
     const std::array<Kit_lathe_ring, 3> rings{{{0.22f * size, 0.4f * size}, {0.5f * size, 0.8f * size}, {0.45f * size, 1.15f * size}}};
     builder.set_slot(garland_glow_slot);
     add_lathe(builder, down, Kit_lathe{.rings = rings, .segments = garland_round, .top = Kit_lathe_cap::point, .top_y = 1.5f * size});
@@ -193,7 +188,7 @@ void generate_garland(const Kit_parameter_values& values, GEO::Mesh& mesh)
             builder.set_slot(garland_metal_slot);
             builder.add_box(Kit_frame{}, top - glm::vec3{0.04f * s, 0.34f * s, 0.04f * s}, top + glm::vec3{0.04f * s, 0.0f, 0.04f * s}, make_kit_box_map_along(Kit_axis::y));
             builder.add_box(Kit_frame{}, top - glm::vec3{0.32f * s, 0.46f * s, 0.32f * s}, top + glm::vec3{0.32f * s, -0.3f * s, 0.32f * s});
-            const Kit_frame down{.origin = top, .x = x_axis, .y = -y_axis, .z = -z_axis};
+            const Kit_frame down{.origin = top, .x = kit_x_axis, .y = -kit_y_axis, .z = -kit_z_axis};
             const std::array<Kit_lathe_ring, 4> rings{{{0.36f * s, 0.42f * s}, {0.8f * s, 0.76f * s}, {0.8f * s, 1.26f * s}, {0.36f * s, 1.6f * s}}};
             builder.set_slot(garland_glow_slot);
             add_lathe(builder, down, Kit_lathe{.rings = rings, .segments = garland_round});
@@ -324,7 +319,7 @@ void generate_rope_bridge(const Kit_parameter_values& values, GEO::Mesh& mesh)
             const float s     = std::sin(way * turn);
             const float reach = (0.5f * wide * std::abs(c)) + (form.half_w * std::abs(s));
             const float bend  = form.get_drop(reach);
-            const Kit_frame place{.origin = glm::vec3{x, form.get_deck(x) + bend + bridge_thick + 0.004f, shift}, .x = glm::vec3{c, slope * c, -s}, .y = y_axis, .z = glm::vec3{s, slope * s, c}};
+            const Kit_frame place{.origin = glm::vec3{x, form.get_deck(x) + bend + bridge_thick + 0.004f, shift}, .x = glm::vec3{c, slope * c, -s}, .y = kit_y_axis, .z = glm::vec3{s, slope * s, c}};
             builder.add_box(place, glm::vec3{-0.5f * wide, -bridge_thick, -form.half_w}, glm::vec3{0.5f * wide, 0.0f, form.half_w}, make_kit_box_map_along(Kit_axis::z));
         }
     }
@@ -489,7 +484,7 @@ void generate_cracked_floor(const Kit_parameter_values& values, GEO::Mesh& mesh)
                 bottom[j] = glm::vec3{corners[j].x, 0.0f, corners[j].y};
                 top[j]    = glm::vec3{corners[j].x, middle + glm::dot(fall, corners[j] - center), corners[j].y};
             }
-            // Caps and walls are planar, by T4 from the piece's frame, so neighbouring fragments continue each other.
+            // Caps and walls are planar, as flat faces from the piece's frame, so neighbouring fragments continue each other.
             const uint32_t first_facet = builder.get_facet_count();
             const uint32_t first       = add_extrusion(builder, Kit_extrusion{.outline = top, .back = bottom});
             builder.map_planar(first_facet, Kit_texture_frame{});
@@ -547,9 +542,9 @@ public:
     {
         float share = 1.0f;
         if (form == Boat_form::rowboat) {
-            share = std::pow(std::max(std::sin(pi * (0.22f + (0.78f * u))), 0.0f), 0.75f);
+            share = std::pow(std::max(std::sin(kit_pi * (0.22f + (0.78f * u))), 0.0f), 0.75f);
         } else if (form == Boat_form::skiff) {
-            share = std::pow(std::max(std::sin(pi * (0.3f + (0.7f * u))), 0.0f), 0.6f);
+            share = std::pow(std::max(std::sin(kit_pi * (0.3f + (0.7f * u))), 0.0f), 0.6f);
         } else {
             share = std::min(1.0f, 0.82f + (2.2f * std::min(u, 1.0f - u)));
         }
@@ -583,7 +578,7 @@ public:
         float out  = 0.0f;
         float up   = 0.0f;
         if (form == Boat_form::rowboat) {
-            out = std::sin(0.5f * pi * s);
+            out = std::sin(0.5f * kit_pi * s);
             up  = std::pow(s, 2.2f);
         } else {
             // A flat bottom out to the chine, then the side.
@@ -650,7 +645,7 @@ void generate_boat(const Kit_parameter_values& values, GEO::Mesh& mesh)
     // Heeled about the keel line toward +Z, then lifted so that its lowest point lies on the sleepers or the ground.
     const float c = std::cos(lines.heel);
     const float s = std::sin(lines.heel);
-    Kit_frame place{.x = x_axis, .y = glm::vec3{0.0f, c, s}, .z = glm::vec3{0.0f, -s, c}};
+    Kit_frame place{.x = kit_x_axis, .y = glm::vec3{0.0f, c, s}, .z = glm::vec3{0.0f, -s, c}};
     float lowest = 0.0f;
     for (const glm::vec3& point : outer) {
         lowest = std::min(lowest, place.at(point).y);
@@ -711,7 +706,7 @@ void generate_boat(const Kit_parameter_values& values, GEO::Mesh& mesh)
     };
     make_params(outer, outer_param);
     make_params(inner, inner_param);
-    // The outer skin's s runs toward the stern, so its map is unmirrored seen from outside (T3); the inner skin faces
+    // The outer skin's s runs toward the stern, so its map is unmirrored seen from outside; the inner skin faces
     // the other way and keeps s toward the bow.
     for (glm::vec2& param : outer_param) {
         param.x = -param.x;

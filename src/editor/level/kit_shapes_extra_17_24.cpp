@@ -13,7 +13,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <initializer_list>
-#include <limits>
 #include <numbers>
 #include <span>
 #include <string>
@@ -27,10 +26,6 @@ namespace editor {
 
 namespace {
 
-constexpr float pi     = std::numbers::pi_v<float>;
-constexpr glm::vec3 x_axis{1.0f, 0.0f, 0.0f};
-constexpr glm::vec3 y_axis{0.0f, 1.0f, 0.0f};
-constexpr glm::vec3 z_axis{0.0f, 0.0f, 1.0f};
 
 // A ratio parameter within its own range.
 [[nodiscard]] auto make_share_parameter(const char* name, const char* description, const float default_value, const float min_value, const float max_value) -> Kit_parameter
@@ -72,13 +67,17 @@ void add_cut_prism(
         const glm::vec2 point = radius * unit;
         points.push_back(place.at(glm::vec3{point.x, y1 + glm::dot(cut, point), point.y}));
     }
+    // The length around is the nominal circle's, as the point count follows the detail; the cut's slant is the band's.
+    std::vector<float> ring_t;
+    get_kit_longest_cell_t(points, segments, ring_t);
     add_loft(builder, Kit_loft{
-        .points     = points,
-        .point_count = segments,
-        .map        = Kit_loft_map::around,
-        .around_length = 2.0f * std::numbers::pi_v<float> * radius,
-        .seam_point = get_kit_texture_seam_point(place, outline),
-        .flat_frame = Kit_texture_frame{.origin = place.origin, .x_axis = place.x, .up_axis = place.y}
+        .points        = points,
+        .point_count   = segments,
+        .map           = Kit_loft_map::around,
+        .around_length = kit_two_pi * radius,
+        .ring_t        = ring_t,
+        .seam_point    = get_kit_texture_seam_point(place, outline),
+        .flat_frame    = get_kit_flat_frame(place)
     });
 }
 
@@ -121,7 +120,7 @@ void generate_broken_pillar(const Kit_parameter_values& values, GEO::Mesh& mesh)
         const float     angle   = start + (kit_two_pi * (static_cast<float>(k) + (0.25f * sway)) / static_cast<float>(fallen));
         const glm::vec3 along   = get_kit_around_y(heading);
         const glm::vec3 center  = ((away * width) + (0.5f * length)) * get_kit_around_y(angle);
-        const Kit_frame place{.origin = center - ((0.5f * length) * along) + (axis_y * y_axis), .x = -y_axis, .y = along, .z = glm::cross(-y_axis, along)};
+        const Kit_frame place = make_kit_frame_along(center - ((0.5f * length) * along) + (axis_y * kit_y_axis), along);
         const float     slope   = std::min(steep, 0.4f * length / radius);
         add_cut_prism(builder, place, segments, Kit_lathe_phase::side, radius, 0.0f, length, slope * glm::vec2{std::cos(turn), std::sin(turn)});
     }
@@ -165,7 +164,7 @@ void add_arch_arm(
         stations.push_back(Kit_sweep_station{.center = glm::vec3{inner, 0.0f}, .side = glm::vec3{0.0f, 0.0f, half_depth}, .up = glm::vec3{outer - inner, 0.0f}});
     }
     // s is the length of the ring's outer edge, its longest cells' path, measured on the curve so it does not follow
-    // `segments` (T9).
+    // `segments`.
     const float first_angle = angles.front();
     const float last_angle  = angles.back();
     const Kit_arc_length arc{[&](const float t) -> glm::vec3 {
@@ -187,7 +186,7 @@ void add_arch_arm(
     const float center = values.get_float("gap_center");
     const float low    = std::clamp(center - (0.5f * gap), 0.08f, 0.84f);
     const float high   = std::clamp(center + (0.5f * gap), low + 0.08f, 0.92f);
-    return glm::vec2{pi * low, pi * high};
+    return glm::vec2{kit_pi * low, kit_pi * high};
 }
 
 void generate_broken_arch(const Kit_parameter_values& values, GEO::Mesh& mesh)
@@ -205,16 +204,16 @@ void generate_broken_arch(const Kit_parameter_values& values, GEO::Mesh& mesh)
     // The angles of an arm from its foot to its break at `reach`: even, or even up to the crown and one segment
     // beyond it, so that no segment lies across the crown.
     const auto get_angle = [bands](const float reach, const int i) -> float {
-        if (reach <= (0.5f * pi)) {
+        if (reach <= (0.5f * kit_pi)) {
             return reach * static_cast<float>(i) / static_cast<float>(bands);
         }
-        return (i == bands) ? reach : ((0.5f * pi) * static_cast<float>(i) / static_cast<float>(bands - 1));
+        return (i == bands) ? reach : ((0.5f * kit_pi) * static_cast<float>(i) / static_cast<float>(bands - 1));
     };
     std::vector<float> right;
     std::vector<float> left;
     for (int i = 0; i <= bands; ++i) {
         right.push_back(get_angle(breaks.x, i));
-        left .push_back(pi - get_angle(pi - breaks.y, bands - i));
+        left .push_back(kit_pi - get_angle(kit_pi - breaks.y, bands - i));
     }
     add_arch_arm(builder, half_span, rise, thickness, half_depth, right, false);
     add_arch_arm(builder, half_span, rise, thickness, half_depth, left, true);
@@ -382,7 +381,7 @@ void generate_fire(const Kit_parameter_values& values, GEO::Mesh& mesh)
         for (int k = 0; k < 3; ++k) {
             const glm::vec2 point = get_kit_circle_point(k, 3);
             const glm::vec3 out{point.x, 0.0f, point.y};
-            const Kit_frame leg = make_kit_frame_leaning(((0.42f * s) * out) + ((0.08f * s) * y_axis), glm::vec2{-0.3f * out.x, -0.3f * out.z});
+            const Kit_frame leg = make_kit_frame_leaning(((0.42f * s) * out) + ((0.08f * s) * kit_y_axis), glm::vec2{-0.3f * out.x, -0.3f * out.z});
             builder.add_box(leg, glm::vec3{-0.03f * s, 0.0f, -0.03f * s}, glm::vec3{0.03f * s, 0.72f * s, 0.03f * s}, make_kit_box_map_along(Kit_axis::y));
         }
         {
@@ -420,7 +419,7 @@ void generate_fire(const Kit_parameter_values& values, GEO::Mesh& mesh)
             const float angle  = kit_two_pi * (static_cast<float>(k) + (0.5f * turn)) / static_cast<float>(fire_stones);
             // A stone lies across its radius.
             const glm::vec3 out   = get_kit_around_y(angle);
-            const Kit_frame stone = make_kit_frame_turned((0.75f * s) * out, glm::cross(y_axis, out));
+            const Kit_frame stone = make_kit_frame_turned((0.75f * s) * out, glm::cross(kit_y_axis, out));
             builder.add_box(stone, glm::vec3{-longer * s, 0.0f, -deeper * s}, glm::vec3{longer * s, higher * s, deeper * s});
         }
         {
@@ -788,7 +787,7 @@ public:
     {
         const std::string_view profile = values.get_enum("profile");
         outline = make_tunnel_outline(profile, half, bore, std::max(values.get_int("segments"), 2));
-        // Each point's length along the outline from the right foot, from the curve and not its segments (T9).
+        // Each point's length along the outline from the right foot, from the curve and not its segments.
         if (profile == "square") {
             outline_along = {0.0f, bore, bore + (2.0f * half), (2.0f * bore) + (2.0f * half)};
         } else {
@@ -882,7 +881,7 @@ void generate_tunnel(const Kit_parameter_values& values, GEO::Mesh& mesh)
         builder.add_triangle(start[triangle[0]], start[triangle[1]], start[triangle[2]]);
         builder.add_triangle(end[triangle[2]], end[triangle[1]], end[triangle[0]]);
     }
-    // The two ends and the block's outer faces map by T4 from the piece's frame, coplanar faces continuing each other.
+    // The two ends and the block's outer faces map as flat faces from the piece's frame, coplanar faces continuing each other.
     builder.map_planar(0, Kit_texture_frame{});
     // The faces along X: from p to q with the stone on the left, seen from -X.
     const auto add_face = [&](const uint32_t p, const uint32_t q) {
@@ -892,7 +891,7 @@ void generate_tunnel(const Kit_parameter_values& values, GEO::Mesh& mesh)
         add_face(i, (i + 1) % 8);
     }
     builder.map_planar(builder.get_facet_count() - 8, Kit_texture_frame{});
-    // The bore maps along X (L5): u along X from the start, v around the outline from its right foot, so courses stay level.
+    // The bore maps along X: u along X from the start, v around the outline from its right foot, so courses stay level.
     const float length = 2.0f * form.half_l;
     for (uint32_t i = left; i > right; --i) {
         add_face(i, i - 1);

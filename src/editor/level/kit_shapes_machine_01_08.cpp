@@ -12,7 +12,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <initializer_list>
-#include <numbers>
 #include <span>
 #include <string>
 #include <string_view>
@@ -25,12 +24,8 @@ namespace editor {
 
 namespace {
 
-constexpr float pi     = std::numbers::pi_v<float>;
 // Turned surfaces of eight or more segments shade round; hexagons, teeth and steps keep their edges.
 constexpr float machine_hard_edge_degrees = 50.0f;
-constexpr glm::vec3 x_axis{1.0f, 0.0f, 0.0f};
-constexpr glm::vec3 y_axis{0.0f, 1.0f, 0.0f};
-constexpr glm::vec3 z_axis{0.0f, 0.0f, 1.0f};
 
 // A ratio parameter within its own range.
 [[nodiscard]] auto make_share_parameter(const char* name, const char* description, const float default_value, const float min_value, const float max_value) -> Kit_parameter
@@ -50,10 +45,10 @@ constexpr glm::vec3 z_axis{0.0f, 0.0f, 1.0f};
 // An involute's stand-in: wide at the root, half a pitch wide on the pitch line, narrow at the tip.
 void add_gear_tooth(Kit_mesh_builder& builder, const glm::vec3& center, const glm::vec3& out, const float module, const float y0, const float y1)
 {
-    const glm::vec3 along = glm::cross(y_axis, out);
+    const glm::vec3 along = glm::cross(kit_y_axis, out);
     const float     root  = -1.4f * module; // a little inside the root line
     const float     tip   = module;
-    const float     pitch = 0.25f * pi * module;
+    const float     pitch = 0.25f * kit_pi * module;
     const glm::vec3 top   = glm::vec3{center.x, y1, center.z};
     const std::vector<glm::vec3> outline{
         top + (root * out) - ((1.05f * module) * along), top - (pitch * along), top + (tip * out) - ((0.4f * module) * along),
@@ -90,14 +85,7 @@ void add_bored_prism(Kit_mesh_builder& builder, const int sides, const float out
             points.push_back(glm::vec3{point.x, ring.second, point.y});
         }
     }
-    add_loft(builder, Kit_loft{
-        .points      = points,
-        .point_count = count,
-        .first_end   = Kit_loft_end::loop,
-        .last_end    = Kit_loft_end::loop,
-        .map         = Kit_loft_map::around,
-        .seam_point  = get_kit_texture_seam_point(Kit_frame{}, outline)
-    });
+    add_kit_bored_plate(builder, points, count, get_kit_texture_seam_point(Kit_frame{}, outline), Kit_texture_frame{});
 }
 
 //
@@ -218,7 +206,7 @@ public:
         , width {values.get_float("face_width")}
         , height{values.get_float("height")}
     {
-        pitch  = pi * module;
+        pitch  = kit_pi * module;
         half_l = 0.5f * pitch * static_cast<float>(teeth);
     }
 
@@ -254,7 +242,7 @@ void generate_rack(const Kit_parameter_values& values, GEO::Mesh& mesh)
     // The bar is a long member along X.
     builder.add_box(Kit_frame{}, glm::vec3{-form.half_l, 0.0f, -form.height}, glm::vec3{form.half_l, form.width, 0.0f}, make_kit_box_map_along(Kit_axis::x));
     for (int k = 0; k < form.teeth; ++k) {
-        add_gear_tooth(builder, glm::vec3{form.get_tooth_x(k), 0.0f, form.get_pitch_z()}, z_axis, form.module, 0.0f, form.width);
+        add_gear_tooth(builder, glm::vec3{form.get_tooth_x(k), 0.0f, form.get_pitch_z()}, kit_z_axis, form.module, 0.0f, form.width);
     }
     builder.write(mesh);
 }
@@ -380,7 +368,7 @@ void add_helical_shank(Kit_mesh_builder& builder, const float r, const float min
         top .push_back(builder.add_vertex(point(i, r, length), get_param(i, top_arc)));
     }
     builder.set_slot(bolt_steel_slot);
-    // Facets of the surface unwrap around the shank; the flat faces map by T4 and are added apart.
+    // Facets of the surface unwrap around the shank; the flat faces map as flat faces and are added apart.
     const Kit_texture_scope texture_scope{builder, circle, Kit_texture_kind::metric};
     for (std::size_t s = 0; s < steps; ++s) {
         add_split_quad(builder, root[s], root[s + 1], ridge[s + 1], ridge[s]);
@@ -603,7 +591,7 @@ public:
         // A compression spring is its length high, at least its closed height; the others are wound tight.
         length = (form == Spring_form::compression) ? std::max(values.get_float("length"), least) : (tight + wire);
         // A lying spring's axis is over the ground by its coils' lowest sides.
-        axis_y = (radius + (0.5f * wire)) * std::cos(pi / static_cast<float>(spring_stretches));
+        axis_y = (radius + (0.5f * wire)) * std::cos(kit_pi / static_cast<float>(spring_stretches));
     }
 
     Spring_form form  {Spring_form::compression};
@@ -632,17 +620,17 @@ void generate_spring(const Kit_parameter_values& values, GEO::Mesh& mesh)
             const float     turn  = static_cast<float>(k) / static_cast<float>(spring_stretches);
             const float     angle = kit_two_pi * (turn + (0.5f / static_cast<float>(spring_stretches)));
             const glm::vec3 out{0.0f, -std::cos(angle), -std::sin(angle)};
-            points.push_back(Kit_sweep_station{.center = glm::vec3{start + (pitch * turn), spring.axis_y, 0.0f} + (r * out), .side = out, .up = x_axis});
+            points.push_back(Kit_sweep_station{.center = glm::vec3{start + (pitch * turn), spring.axis_y, 0.0f} + (r * out), .side = out, .up = kit_x_axis});
         }
         // A hook at each end: half a ring of the coil's radius from the coil's end point, in the plane through the
         // axis and that point, so it rises from the coil's lowest side.
-        const float     end_angle = pi / static_cast<float>(spring_stretches);
+        const float     end_angle = kit_pi / static_cast<float>(spring_stretches);
         const glm::vec3 rise{0.0f, std::cos(end_angle), std::sin(end_angle)};
-        const glm::vec3 normal = glm::cross(x_axis, rise);
+        const glm::vec3 normal = glm::cross(kit_x_axis, rise);
         // One wire: the hooks continue the coil, the joints mitred between the coil's frame and the hook's.
         const auto hook_point = [&](const float side, const int k) -> Kit_sweep_station {
-            const float     angle = pi * ((static_cast<float>(k) / static_cast<float>(spring_hook)) - 0.5f);
-            const glm::vec3 out   = ((side * std::cos(angle)) * x_axis) + (std::sin(angle) * rise);
+            const float     angle = kit_pi * ((static_cast<float>(k) / static_cast<float>(spring_hook)) - 0.5f);
+            const glm::vec3 out   = ((side * std::cos(angle)) * kit_x_axis) + (std::sin(angle) * rise);
             const glm::vec3 center{side * (-start), spring.axis_y, 0.0f};
             // Toward the coil at the start, away from it at the end: `up` keeps the travel crossed with it `out`.
             return Kit_sweep_station{.center = center + (r * out), .side = out, .up = normal};
@@ -655,8 +643,8 @@ void generate_spring(const Kit_parameter_values& values, GEO::Mesh& mesh)
         for (int k = 1; k <= spring_hook; ++k) {
             wire.push_back(hook_point(1.0f, k));
         }
-        wire[spring_hook].up                        = x_axis + normal;
-        wire[wire.size() - 1 - spring_hook].up      = x_axis + normal;
+        wire[spring_hook].up                        = kit_x_axis + normal;
+        wire[wire.size() - 1 - spring_hook].up      = kit_x_axis + normal;
         get_kit_wire_station_s(wire, half, half, station_s);
         add_kit_wire(builder, wire, half, half, station_s);
     } else {
@@ -678,14 +666,14 @@ void generate_spring(const Kit_parameter_values& values, GEO::Mesh& mesh)
                     y = second + ((top - second) * static_cast<float>(k - spring_stretches) / static_cast<float>(total - spring_stretches));
                 }
             }
-            points.push_back(Kit_sweep_station{.center = (r * out) + (y * y_axis), .side = out, .up = y_axis});
+            points.push_back(Kit_sweep_station{.center = (r * out) + (y * kit_y_axis), .side = out, .up = kit_y_axis});
         }
         const float leg = spring_leg * 2.0f * r;
         if (!compression) {
             // A leg from each end along the wire's tangent, the wire's own first and last stretch: toward +Z on the
             // ground, toward -Z at the top.
-            points.insert(points.begin(), Kit_sweep_station{.center = glm::vec3{r, half, leg}, .side = x_axis, .up = y_axis});
-            points.push_back(Kit_sweep_station{.center = glm::vec3{r, top, -leg}, .side = x_axis, .up = y_axis});
+            points.insert(points.begin(), Kit_sweep_station{.center = glm::vec3{r, half, leg}, .side = kit_x_axis, .up = kit_y_axis});
+            points.push_back(Kit_sweep_station{.center = glm::vec3{r, top, -leg}, .side = kit_x_axis, .up = kit_y_axis});
         }
         get_kit_wire_station_s(points, half, half, station_s);
         add_kit_wire(builder, points, half, half, station_s);
@@ -732,7 +720,7 @@ void generate_bearing(const Kit_parameter_values& values, GEO::Mesh& mesh)
     }
     builder.set_slot(bearing_steel_slot);
     // The rolling elements stand between the races, no wider than their neighbours leave room for.
-    const float room = 0.92f * middle * std::sin(pi / static_cast<float>(elements));
+    const float room = 0.92f * middle * std::sin(kit_pi / static_cast<float>(elements));
     for (int k = 0; k < elements; ++k) {
         const glm::vec2 point = middle * get_kit_circle_point(k, elements);
         const Kit_frame place{.origin = glm::vec3{point.x, 0.5f * width, point.y}};
@@ -797,7 +785,7 @@ void generate_piston(const Kit_parameter_values& values, GEO::Mesh& mesh)
     }
     {
         // The wrist pin: its ends show on the skirt's flats at +Z and -Z; it fits a rod's bore of a sixth of the diameter.
-        const Kit_frame place{.origin = glm::vec3{0.0f, piston_pin * height, 0.0f}, .x = -y_axis, .y = z_axis, .z = -x_axis};
+        const Kit_frame place = make_kit_frame_along(glm::vec3{0.0f, piston_pin * height, 0.0f}, kit_z_axis);
         const float pin = std::min(0.16f * r, 0.12f * height);
         const std::array<Kit_lathe_ring, 2> pins{{{pin, -0.992f * r}, {pin, 0.992f * r}}};
         builder.set_slot(piston_steel_slot);
@@ -927,8 +915,8 @@ void add_machine_01_08_shapes(std::vector<Kit_shape_definition>& shapes)
         shape.get_connectors  = [](const Kit_parameter_values& values, std::vector<Kit_connector>& out_connectors) {
             const Gear_form form{values};
             out_connectors.push_back(make_base_connector());
-            out_connectors.push_back(Kit_connector{.name = "axis", .position = glm::vec3{0.0f, form.get_top(), 0.0f}, .outward = y_axis, .up = z_axis});
-            add_side_connector(out_connectors, "mesh", glm::vec3{form.pitch, 0.5f * form.width, 0.0f}, x_axis);
+            out_connectors.push_back(Kit_connector{.name = "axis", .position = glm::vec3{0.0f, form.get_top(), 0.0f}, .outward = kit_y_axis, .up = kit_z_axis});
+            add_side_connector(out_connectors, "mesh", glm::vec3{form.pitch, 0.5f * form.width, 0.0f}, kit_x_axis);
             for (int quarter = 1; quarter <= 3; ++quarter) {
                 const glm::vec2 p = get_kit_gear_boundary_direction(quarter, form.teeth);
                 const glm::vec3 out{p.x, 0.0f, p.y};
@@ -943,13 +931,13 @@ void add_machine_01_08_shapes(std::vector<Kit_shape_definition>& shapes)
         shape.kit             = "machine";
         shape.display_name    = "Gear rack";
         shape.description     =
-            "Gear rack lying flat: a bar along X, its teeth times the pitch long (the pitch is pi times the module), "
+            "Gear rack lying flat: a bar along X, its teeth times the pitch long (the pitch is kit_pi times the module), "
             "with teeth toward +Z from the root line on z = 0. Racks chain end to start with their teeth in step, and "
             "a gear of the same module engages at the mesh connector, a quarter pitch beside the middle.";
         shape.tags            = {"decoration", "obstacle", "machine", "gear", "rack", "size:1.1x0.1"};
         shape.parameters      = {
             derive_int  (make_count_parameter ("teeth",      "Teeth", 12, rack_tooth_min, rack_tooth_max), 8, 20),
-            derive_float(make_length_parameter("module",     "Pitch over pi: a meshing gear's module", 0.03f, Kit_default_scale::meters, 0.005f, 0.2f), 0.02f, 0.04f, 0.01f),
+            derive_float(make_length_parameter("module",     "Pitch over kit_pi: a meshing gear's module", 0.03f, Kit_default_scale::meters, 0.005f, 0.2f), 0.02f, 0.04f, 0.01f),
             derive_float(make_length_parameter("face_width", "Thickness along Y", 0.08f, Kit_default_scale::meters, 0.01f, 1.0f), 0.06f, 0.12f, 0.02f),
             derive_float(make_length_parameter("height",     "Size of the bar behind the teeth, along Z", 0.08f, Kit_default_scale::meters, 0.01f, 1.0f), 0.06f, 0.12f, 0.02f),
             make_seed_parameter()
@@ -968,7 +956,7 @@ void add_machine_01_08_shapes(std::vector<Kit_shape_definition>& shapes)
             add_side_connector(out_connectors, "start", glm::vec3{-form.half_l, 0.0f, 0.0f}, glm::vec3{-1.0f, 0.0f, 0.0f});
             add_side_connector(out_connectors, "end",   glm::vec3{ form.half_l, 0.0f, 0.0f}, glm::vec3{ 1.0f, 0.0f, 0.0f});
             out_connectors.push_back(make_base_connector());
-            add_side_connector(out_connectors, "mesh", glm::vec3{form.get_mesh_x(), 0.5f * form.width, form.get_pitch_z()}, z_axis);
+            add_side_connector(out_connectors, "mesh", glm::vec3{form.get_mesh_x(), 0.5f * form.width, form.get_pitch_z()}, kit_z_axis);
         };
         shapes.push_back(std::move(shape));
     }
@@ -1004,8 +992,8 @@ void add_machine_01_08_shapes(std::vector<Kit_shape_definition>& shapes)
             // A diameter over the tip: a nut of the bolt's diameter and its default height joined there clears the tip.
             const float nut_y  = std::min(values.get_float("diameter"), length);
             out_connectors.push_back(make_base_connector());
-            out_connectors.push_back(Kit_connector{.name = "seat", .position = glm::vec3{0.0f, length, 0.0f}, .outward = -y_axis, .up = z_axis});
-            out_connectors.push_back(Kit_connector{.name = "nut",  .position = glm::vec3{0.0f, nut_y, 0.0f},  .outward = -y_axis, .up = z_axis});
+            out_connectors.push_back(Kit_connector{.name = "seat", .position = glm::vec3{0.0f, length, 0.0f}, .outward = -kit_y_axis, .up = kit_z_axis});
+            out_connectors.push_back(Kit_connector{.name = "nut",  .position = glm::vec3{0.0f, nut_y, 0.0f},  .outward = -kit_y_axis, .up = kit_z_axis});
         };
         shapes.push_back(std::move(shape));
     }
@@ -1038,9 +1026,9 @@ void add_machine_01_08_shapes(std::vector<Kit_shape_definition>& shapes)
             add_base_and_top_connectors(out_connectors, get_nut_top(values));
             // A cap nut joins upside down, its dome over the bolt's tip; the others with the body's top at the connector.
             if (get_nut_form(values.get_enum("form")) == Nut_form::cap) {
-                out_connectors.push_back(Kit_connector{.name = "bolt", .position = glm::vec3{0.0f}, .outward = -y_axis, .up = z_axis});
+                out_connectors.push_back(Kit_connector{.name = "bolt", .position = glm::vec3{0.0f}, .outward = -kit_y_axis, .up = kit_z_axis});
             } else {
-                out_connectors.push_back(Kit_connector{.name = "bolt", .position = glm::vec3{0.0f, values.get_float("height"), 0.0f}, .outward = y_axis, .up = z_axis});
+                out_connectors.push_back(Kit_connector{.name = "bolt", .position = glm::vec3{0.0f, values.get_float("height"), 0.0f}, .outward = kit_y_axis, .up = kit_z_axis});
             }
         };
         shapes.push_back(std::move(shape));
@@ -1075,8 +1063,8 @@ void add_machine_01_08_shapes(std::vector<Kit_shape_definition>& shapes)
         shape.get_connectors  = [](const Kit_parameter_values& values, std::vector<Kit_connector>& out_connectors) {
             const Spring_values spring{values};
             if (spring.form == Spring_form::compression) {
-                out_connectors.push_back(Kit_connector{.name = "start", .position = glm::vec3{0.0f}, .outward = -y_axis, .up = z_axis});
-                out_connectors.push_back(Kit_connector{.name = "end", .position = glm::vec3{0.0f, spring.length, 0.0f}, .outward = y_axis, .up = z_axis});
+                out_connectors.push_back(Kit_connector{.name = "start", .position = glm::vec3{0.0f}, .outward = -kit_y_axis, .up = kit_z_axis});
+                out_connectors.push_back(Kit_connector{.name = "end", .position = glm::vec3{0.0f, spring.length, 0.0f}, .outward = kit_y_axis, .up = kit_z_axis});
             } else if (spring.form == Spring_form::extension) {
                 // The hooks' far points.
                 const float reach = (0.5f * spring_closed * spring.wire * static_cast<float>(spring.coils)) + spring.radius;
@@ -1085,8 +1073,8 @@ void add_machine_01_08_shapes(std::vector<Kit_shape_definition>& shapes)
             } else {
                 // The legs' ends.
                 const float leg = spring_leg * 2.0f * spring.radius;
-                add_side_connector(out_connectors, "start", glm::vec3{spring.radius, 0.5f * spring.wire, leg}, z_axis);
-                add_side_connector(out_connectors, "end",   glm::vec3{spring.radius, spring.length - (0.5f * spring.wire), -leg}, -z_axis);
+                add_side_connector(out_connectors, "start", glm::vec3{spring.radius, 0.5f * spring.wire, leg}, kit_z_axis);
+                add_side_connector(out_connectors, "end",   glm::vec3{spring.radius, spring.length - (0.5f * spring.wire), -leg}, -kit_z_axis);
             }
         };
         shapes.push_back(std::move(shape));
@@ -1119,7 +1107,7 @@ void add_machine_01_08_shapes(std::vector<Kit_shape_definition>& shapes)
         shape.mirror_planes   = std::vector<Kit_mirror_plane>{Kit_mirror_plane::z};
         shape.get_connectors  = [](const Kit_parameter_values& values, std::vector<Kit_connector>& out_connectors) {
             out_connectors.push_back(make_base_connector());
-            out_connectors.push_back(Kit_connector{.name = "axis", .position = glm::vec3{0.0f, values.get_float("width"), 0.0f}, .outward = y_axis, .up = z_axis});
+            out_connectors.push_back(Kit_connector{.name = "axis", .position = glm::vec3{0.0f, values.get_float("width"), 0.0f}, .outward = kit_y_axis, .up = kit_z_axis});
         };
         shapes.push_back(std::move(shape));
     }
@@ -1150,8 +1138,8 @@ void add_machine_01_08_shapes(std::vector<Kit_shape_definition>& shapes)
         shape.get_connectors  = [](const Kit_parameter_values& values, std::vector<Kit_connector>& out_connectors) {
             const float height = values.get_float("height");
             out_connectors.push_back(make_base_connector());
-            out_connectors.push_back(Kit_connector{.name = "crown", .position = glm::vec3{0.0f, height, 0.0f}, .outward = y_axis, .up = z_axis});
-            out_connectors.push_back(Kit_connector{.name = "pin", .position = glm::vec3{0.0f, piston_pin * height, 0.0f}, .outward = -y_axis, .up = z_axis});
+            out_connectors.push_back(Kit_connector{.name = "crown", .position = glm::vec3{0.0f, height, 0.0f}, .outward = kit_y_axis, .up = kit_z_axis});
+            out_connectors.push_back(Kit_connector{.name = "pin", .position = glm::vec3{0.0f, piston_pin * height, 0.0f}, .outward = -kit_y_axis, .up = kit_z_axis});
         };
         shapes.push_back(std::move(shape));
     }
@@ -1185,8 +1173,8 @@ void add_machine_01_08_shapes(std::vector<Kit_shape_definition>& shapes)
         shape.get_connectors  = [](const Kit_parameter_values& values, std::vector<Kit_connector>& out_connectors) {
             const Cam_form cam{values};
             out_connectors.push_back(make_base_connector());
-            out_connectors.push_back(Kit_connector{.name = "axis", .position = glm::vec3{0.0f, cam.get_top(), 0.0f}, .outward = y_axis, .up = z_axis});
-            add_side_connector(out_connectors, "follower", glm::vec3{cam.get_reach(0), 0.5f * cam.thickness, 0.0f}, x_axis);
+            out_connectors.push_back(Kit_connector{.name = "axis", .position = glm::vec3{0.0f, cam.get_top(), 0.0f}, .outward = kit_y_axis, .up = kit_z_axis});
+            add_side_connector(out_connectors, "follower", glm::vec3{cam.get_reach(0), 0.5f * cam.thickness, 0.0f}, kit_x_axis);
         };
         shapes.push_back(std::move(shape));
     }

@@ -80,7 +80,7 @@ void get_first_station(const erhe::geometry::shapes::Sweep_parameters& parameter
     out_side    = glm::normalize(glm::cross(out_up, out_tangent));
 }
 
-// Wood by T6 in place of make_sweep()'s coordinates (doc/editor/level_kit_shapes.md "Shared construction"); returns
+// Wood, a surface around its axis, in place of make_sweep()'s coordinates (doc/editor/level_kit_shapes.md "Shared construction"); returns
 // the period around in metres.
 auto write_sweep_wood_texcoords(const erhe::geometry::shapes::Sweep_parameters& parameters, GEO::Mesh& scratch, const float around_length, const float widest_scale) -> float
 {
@@ -153,7 +153,7 @@ auto write_sweep_wood_texcoords(const erhe::geometry::shapes::Sweep_parameters& 
             const std::array<float, 2> u = get_u(j);
             set(facet, 0, u[0], get_v(ring_count - 1));
             set(facet, 1, u[1], get_v(ring_count - 1));
-            set(facet, 2, 0.5f * (u[0] + u[1]), 0.0f); // T7: the point takes the middle of its base edge
+            set(facet, 2, 0.5f * (u[0] + u[1]), 0.0f); // the point takes the middle of its base edge
         }
     }
     return stretch * total;
@@ -434,7 +434,7 @@ void add_kit_sweep(
         builder.add_mesh(scratch);
     }
     set_sweep_w1(builder, parameters, first, scratch.vertices.nb(), w1);
-    // The caps map by T4, after the sides and the tip (add_mesh() makes two triangles a cell).
+    // The caps map as flat faces, after the sides and the tip (add_mesh() makes two triangles a cell).
     const uint32_t cap_first = first_facet + (2 * (ring_count - 1) * profile_count) + (tip ? profile_count : 0);
     if (cap_first < builder.get_facet_count()) {
         builder.map_planar(cap_first, Kit_texture_frame{});
@@ -497,7 +497,7 @@ void add_leaf(Kit_mesh_builder& builder, const Kit_leaf& leaf, GEO::Mesh& scratc
             return;
         }
     }
-    // The walls by T4 about the upper face's normal at the attachment, in the leaf's width and arc length (map_fitted()).
+    // The walls as flat faces about the upper face's normal at the attachment, in the leaf's width and arc length (map_fitted()).
     ERHE_VERIFY(!walls.empty() && ((walls.back() + 1) == builder.get_facet_count()) && ((builder.get_facet_count() - walls.front()) == walls.size()));
     erhe::geometry::shapes::Sweep_parameters spine;
     spine.spine = std::vector<glm::vec3>{leaf.spine.begin(), leaf.spine.end()};

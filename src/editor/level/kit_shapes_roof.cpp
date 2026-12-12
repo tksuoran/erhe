@@ -90,7 +90,7 @@ public:
 };
 
 // One tile course on the slab's top: lower edge l0 - l1, upper edge u0 - u1 (equal for a hip end's last course), with
-// (l1 - l0) x (u0 - l0) pointing up; the butt stands out at the lower edge. Each face maps by T4 from the piece's frame,
+// (l1 - l0) x (u0 - l0) pointing up; the butt stands out at the lower edge. Each face maps as flat faces from the piece's frame,
 // so u runs along the eave and the courses of a slope continue each other.
 void add_roof_course(Kit_mesh_builder& builder, const glm::vec3& l0, const glm::vec3& l1, const glm::vec3& u0, const glm::vec3& u1)
 {
@@ -160,7 +160,7 @@ void make_roof_chain(const Roof_frame& frame, std::vector<Roof_station>& out_cha
 }
 
 // A solid of the chain's points between heights low(c) and high(c), from x0 to x1: the slab or the body. A loft of two
-// rings (the section at x0 and at x1) mapped along (T5), its seam on the back's lower corner; the caps are its cells,
+// rings (the section at x0 and at x1) mapped along, its seam on the back's lower corner; the caps are its cells,
 // one quad per chain cell.
 template <typename Low, typename High>
 void add_extruded_section(Kit_mesh_builder& builder, const std::vector<Roof_station>& chain, const float x0, const float x1, const Low& low, const High& high)

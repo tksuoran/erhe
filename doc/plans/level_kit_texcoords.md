@@ -11,7 +11,7 @@ conventions of `doc/erhe/geometry.md` "Shape texture coordinates".
 
 Done: A1 - A4 (with A3b), P0 - P15, R0 and R0F, R1 and R1F, B4, B5, C1 -
 C9 (with C8B), R2, R2F, R2G, R3, R3F, R3G, R3G2, R3H, D1, D2, R4, R4G, R4F,
-R4F2; Q1 - Q9 ruled (U5, U6, U9), U7, U8, U10 - U22 ruled. Next: R4H, R4I,
+R4F2, R4H; Q1 - Q9 ruled (U5, U6, U9), U7, U8, U10 - U22 ruled. Next: R4I,
 D2B, D3.
 Each unit's line under "Units" states its present state.
 
@@ -1555,10 +1555,25 @@ point or length), and adds the files' shapes to the enforcement list.
   roughness 0.9 and 24 segments (1 corner at seed 1, 14 at seed 3) stays a
   limit: the per-point noise of each section grows sharper as the stations
   close up, a geometry question for the user.
-- R4H (`sonnet`) Consistency and style (R4 findings 17 - 22, 24 - 28): the
-  late helpers in the shapes that miss them, one flat-frame helper, the parts
-  that map two ways, the nut by `add_kit_bored_plate()`; long comment blocks,
-  plan labels in comments, the R0 leftovers.
+- R4H (`sonnet`, done) Consistency and style: the talus rock, the tower
+  lofts and string course and the cut prism take the longest-cell band and
+  the stubs' limbs the widest-cell columns; `get_kit_flat_frame()` is the one
+  flat frame (lathe, plate, cut prism); the nut is `add_kit_bored_plate()`;
+  the lying frames are `make_kit_frame_along()`; the stairs' treads and
+  risers, the tower merlon body and the tower lintel map as flat faces; the
+  arch's back runs s the other way, so v grows outward on both faces. Comment
+  blocks over three lines and the plan labels in comments are gone from the
+  texture coordinate files; the per-file `pi`, golden angle and axis
+  constants are `kit_pi`, `kit_golden_angle` and `kit_x_axis` - `kit_z_axis`
+  (the literal `2.4f` of the tree placement stays: a test pins the tree
+  positions). Left for later, not needed by D3: the ground patch, the broken
+  pillar's length around and the lying trunk keep their nominal length (their
+  points follow the detail, R4 finding 18 for the other shapes it lists);
+  the gable / hip roof pair (an along loft against an unrolled map), the
+  garland bulb's hang, `make_fan_map`, the conch shares and the near
+  duplicates `add_stem` / `add_limb` / `add_stone` / `add_rock_piece`; the
+  parentheses in `geometry_tangents.cpp` and the wire's non-unit `up`
+  (R4 finding 27).
 - R4I (`opus`) The preview tangent follow-ups of R1 (R4 finding 23): final
   tangents only where read, no final brush per drag step, the flow preview
   inside the preview scope, no ambient tangent state, a test that a piece's

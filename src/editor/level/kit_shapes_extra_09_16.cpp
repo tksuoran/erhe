@@ -26,9 +26,6 @@ namespace editor {
 
 namespace {
 
-constexpr glm::vec3 x_axis{1.0f, 0.0f, 0.0f};
-constexpr glm::vec3 y_axis{0.0f, 1.0f, 0.0f};
-constexpr glm::vec3 z_axis{0.0f, 0.0f, 1.0f};
 
 // One ring of a tube: where it stands (the placement's y along the tube), its radius and its place along that y.
 class Tube_ring
@@ -41,7 +38,7 @@ public:
 };
 
 // A tube along rings that each have a frame of their own, a loft between two polygons; a side of each ring faces down.
-// The map takes its lengths from the rings' radii and centres, so tile counts do not follow `segments` (T9).
+// The map takes its lengths from the rings' radii and centres, so tile counts do not follow `segments`.
 void add_tube(Kit_mesh_builder& builder, const std::span<const Tube_ring> rings, const int segments, const Kit_lathe_phase phase)
 {
     std::vector<glm::vec3> points;
@@ -64,7 +61,7 @@ void add_tube(Kit_mesh_builder& builder, const std::span<const Tube_ring> rings,
             const Tube_ring& next_ring = rings[r + 1];
             const glm::vec3  here      = ring.place.at(glm::vec3{0.0f, ring.y, 0.0f});
             const glm::vec3  next      = next_ring.place.at(glm::vec3{0.0f, next_ring.y, 0.0f});
-            // A band of a bend is longest on its outer side: the centres' chord times (bend + radius) / bend (U12).
+            // A band of a bend is longest on its outer side: the centres' chord times (bend + radius) / bend.
             float       along  = glm::length(next - here);
             const float turned = std::acos(std::clamp(glm::dot(glm::normalize(ring.place.y), glm::normalize(next_ring.place.y)), -1.0f, 1.0f));
             if ((turned > 1.0e-4f) && (along > 0.0f)) {
@@ -85,7 +82,7 @@ void add_tube(Kit_mesh_builder& builder, const std::span<const Tube_ring> rings,
         .point_count   = segments,
         .band_slots    = band_slots,
         .map           = Kit_loft_map::around,
-        .around_length = 2.0f * std::numbers::pi_v<float> * widest,
+        .around_length = kit_two_pi * widest,
         .ring_t        = ring_along,
         .seam_point    = get_kit_texture_seam_point(rings.front().place, outline)
     });
@@ -226,11 +223,11 @@ public:
         const float tangent = std::tan(0.5f * angle);
         bend    = std::max(std::min(3.0f * radius, 0.7f * half_l / std::max(tangent, 0.05f)), 1.5f * radius);
         inset   = bend * tangent;
-        out     = glm::vec3{std::cos(angle), 0.0f, -std::sin(angle)};
+        out     = get_kit_around_y(angle);
     }
 
     [[nodiscard]] auto get_start() const -> glm::vec3 { return glm::vec3{-half_l, axis_y, 0.0f}; }
-    [[nodiscard]] auto get_end  () const -> glm::vec3 { return (half_l * out) + (axis_y * y_axis); }
+    [[nodiscard]] auto get_end  () const -> glm::vec3 { return (half_l * out) + (axis_y * kit_y_axis); }
     // The axis and its direction at the angle along the bend, 0 to `angle`.
     [[nodiscard]] auto get_bend_point(const float at) const -> glm::vec3
     {
@@ -238,7 +235,7 @@ public:
     }
     [[nodiscard]] auto get_bend_direction(const float at) const -> glm::vec3
     {
-        return glm::vec3{std::cos(at), 0.0f, -std::sin(at)};
+        return get_kit_around_y(at);
     }
 
     Pipe_kind kind    {Pipe_kind::straight};
@@ -283,7 +280,7 @@ void generate_pipe(const Kit_parameter_values& values, GEO::Mesh& mesh)
     Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     builder.set_slot(pipe_metal_slot);
     std::vector<Tube_ring> rings;
-    add_pipe_end(rings, form, make_kit_frame_along(form.get_start(), x_axis), true);
+    add_pipe_end(rings, form, make_kit_frame_along(form.get_start(), kit_x_axis), true);
     if (form.kind == Pipe_kind::elbow) {
         for (int k = 0; k <= pipe_bend_bands; ++k) {
             const float at = form.angle * static_cast<float>(k) / static_cast<float>(pipe_bend_bands);
@@ -756,7 +753,7 @@ public:
     {
         const float c = std::cos(tilt);
         const float s = std::sin(tilt);
-        return Kit_frame{.origin = glm::vec3{0.0f, axle_y, 0.0f}, .x = x_axis, .y = glm::vec3{0.0f, c, s}, .z = glm::vec3{0.0f, -s, c}};
+        return Kit_frame{.origin = glm::vec3{0.0f, axle_y, 0.0f}, .x = kit_x_axis, .y = glm::vec3{0.0f, c, s}, .z = glm::vec3{0.0f, -s, c}};
     }
 
     Cart_sides sides   {Cart_sides::open};
@@ -821,7 +818,7 @@ void generate_cart(const Kit_parameter_values& values, GEO::Mesh& mesh)
     }
     // The axle and the wheels: a disc of wood between a hub and an iron tyre.
     builder.set_slot(cart_metal_slot);
-    // The axle's own frame, so its map does not follow the wheels' height, which follows `segments` (T9).
+    // The axle's own frame, so its map does not follow the wheels' height, which follows `segments`.
     const float axle_half = form.half_w - (0.5f * form.thick);
     builder.add_box(Kit_frame{.origin = glm::vec3{0.0f, form.axle_y, 0.0f}}, glm::vec3{-axle_half, -0.4f * shaft, -0.4f * shaft}, glm::vec3{axle_half, 0.4f * shaft, 0.4f * shaft}, make_kit_box_map_along(Kit_axis::x));
     for (const float side : {-1.0f, 1.0f}) {
@@ -835,7 +832,7 @@ void generate_cart(const Kit_parameter_values& values, GEO::Mesh& mesh)
         constexpr std::array<uint32_t, 7> band_slots{
             cart_metal_slot, cart_wood_slot, cart_metal_slot, cart_metal_slot, cart_metal_slot, cart_wood_slot, cart_metal_slot
         };
-        const Kit_frame turned = make_kit_frame_along(glm::vec3{side * (form.half_w - b), form.axle_y, 0.0f}, x_axis);
+        const Kit_frame turned = make_kit_frame_along(glm::vec3{side * (form.half_w - b), form.axle_y, 0.0f}, kit_x_axis);
         add_lathe(builder, turned, Kit_lathe{.rings = rings, .segments = form.segments, .phase = Kit_lathe_phase::side, .band_slots = band_slots});
     }
     builder.write(mesh);
@@ -940,7 +937,7 @@ void generate_well(const Kit_parameter_values& values, GEO::Mesh& mesh)
         const float axle_y = form.wall + (0.55f * (form.beam_y - form.wall));
         const float drum   = 0.6f * p;
         {
-            const Kit_frame turned = make_kit_frame_along(glm::vec3{0.0f, axle_y, 0.0f}, x_axis);
+            const Kit_frame turned = make_kit_frame_along(glm::vec3{0.0f, axle_y, 0.0f}, kit_x_axis);
             const float reach = form.post_x + p;
             const std::array<Kit_lathe_ring, 6> rings{{
                 {0.4f * drum, -reach}, {0.4f * drum, -0.6f * r}, {drum, -0.6f * r}, {drum, 0.6f * r}, {0.4f * drum, 0.6f * r}, {0.4f * drum, reach}
@@ -1010,7 +1007,7 @@ void generate_signpost(const Kit_parameter_values& values, GEO::Mesh& mesh)
         const float y     = first - (pitch * (static_cast<float>(i) + shift));
         // The board lies against the post's side, its point ahead.
         const glm::vec3 ahead = get_kit_around_y(turn);
-        const glm::vec3 aside = glm::cross(ahead, y_axis);
+        const glm::vec3 aside = glm::cross(ahead, kit_y_axis);
         // The square post's support distance along the board's side keeps the board off its corners.
         const float     reach = half * (std::abs(aside.x) + std::abs(aside.z));
         const glm::vec3 at    = post.at(glm::vec3{0.0f, y, 0.0f}) + ((reach + thick + 0.004f) * aside);
@@ -1018,8 +1015,8 @@ void generate_signpost(const Kit_parameter_values& values, GEO::Mesh& mesh)
         const float     x1    = 0.78f * length;
         const float     neck  = x1 - (0.8f * board);
         const std::array<glm::vec3, 5> outline{{
-            at + (x0 * ahead) - ((0.5f * board) * y_axis), at + (neck * ahead) - ((0.5f * board) * y_axis), at + (x1 * ahead),
-            at + (neck * ahead) + ((0.5f * board) * y_axis), at + (x0 * ahead) + ((0.5f * board) * y_axis)
+            at + (x0 * ahead) - ((0.5f * board) * kit_y_axis), at + (neck * ahead) - ((0.5f * board) * kit_y_axis), at + (x1 * ahead),
+            at + (neck * ahead) + ((0.5f * board) * kit_y_axis), at + (x0 * ahead) + ((0.5f * board) * kit_y_axis)
         }};
         add_extrusion(builder, Kit_extrusion{.outline = outline, .depth = -thick * aside});
     }
@@ -1102,7 +1099,7 @@ void add_extra_09_16_shapes(std::vector<Kit_shape_definition>& shapes)
             if (form.kind == Pipe_kind::tee) {
                 add_side_connector(out_connectors, "branch", glm::vec3{0.0f, form.axis_y, -form.half_l}, glm::vec3{0.0f, 0.0f, -1.0f});
             } else if (form.kind == Pipe_kind::elbow) {
-                const glm::vec3 outward = glm::normalize(x_axis - form.out);
+                const glm::vec3 outward = glm::normalize(kit_x_axis - form.out);
                 add_side_connector(out_connectors, "branch", form.get_bend_point(0.5f * form.angle) + (form.radius * outward), outward);
             } else {
                 add_side_connector(out_connectors, "branch", glm::vec3{0.0f, form.axis_y, -form.radius}, glm::vec3{0.0f, 0.0f, -1.0f});

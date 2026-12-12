@@ -259,7 +259,7 @@ namespace {
     return (newell_length > 0.0f) ? (newell / newell_length) : glm::vec3{0.0f};
 }
 
-// The directions of u and v on a plane of normal n by T4: u level across up, v down the plane; u_dir x v_dir = -n.
+// The directions of u and v on a plane of normal n as flat faces: u level across up, v down the plane; u_dir x v_dir = -n.
 void get_planar_directions(const glm::vec3& n, const Kit_texture_frame& frame, glm::vec3& u_dir, glm::vec3& v_dir)
 {
     const glm::vec3 up            = glm::normalize(frame.up_axis);
@@ -356,7 +356,7 @@ void Kit_mesh_builder::map_projected(const uint32_t first_facet, const Kit_textu
     const float     up_length = glm::length(up);
     ERHE_VERIFY(up_length > 0.0f);
     const glm::vec3 v_dir  = -up / up_length;
-    const glm::vec3 facing = glm::cross(u_dir, up / up_length); // cross(u_dir, v_dir) is -facing (T3)
+    const glm::vec3 facing = glm::cross(u_dir, up / up_length); // cross(u_dir, v_dir) is -facing
     std::size_t corner_offset = get_corner_offset(first_facet);
     for (std::size_t f = first_facet, end = m_facets.size(); f < end; ++f) {
         const std::vector<uint32_t>& corners = m_facets[f];
@@ -380,7 +380,7 @@ void Kit_mesh_builder::map_fitted(const uint32_t first_facet, const Kit_leaf_fra
     ERHE_VERIFY((axis2 > 0.0f) && (across2 > 0.0f));
     ERHE_VERIFY(std::is_sorted(wall_facets.begin(), wall_facets.end()) && (wall_facets.empty() || ((wall_facets.front() >= first_facet) && (wall_facets.back() < m_facets.size()))));
     const glm::vec3 upper = glm::normalize(glm::cross(axis, frame.across));
-    // A wall facet maps by T4 about the upper normal from the wall origin: u along the rim over the width, about the middle
+    // A wall facet maps as flat faces about the upper normal from the wall origin: u along the rim over the width, about the middle
     // (a rim about the axis stays inside the faces' u from 0 to 1 however many its sides), v across it over the length.
     const Kit_texture_frame wall_frame{.origin = wall_origin.value_or(frame.attachment), .x_axis = frame.across, .up_axis = upper};
     const float             width  = 2.0f * std::sqrt(across2);
@@ -404,7 +404,7 @@ void Kit_mesh_builder::map_fitted(const uint32_t first_facet, const Kit_leaf_fra
                 m_corner_params[corner_offset + c] = glm::vec2{0.5f + (glm::dot(d, wall_u) / width), glm::dot(d, wall_v) / length};
             }
         } else {
-            // The underside reads u the other way, so both faces are unmirrored (T3).
+            // The underside reads u the other way, so both faces are unmirrored.
             const float side = (glm::dot(normal, upper) > 0.0f) ? 0.5f : -0.5f;
             for (std::size_t c = 0; c < corners.size(); ++c) {
                 const glm::vec3 d = m_positions[corners[c]] - frame.tip;

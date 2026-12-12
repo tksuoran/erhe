@@ -45,18 +45,18 @@ public:
 
 // Tolerances of the texture coordinate checks (doc/plans/level_kit_texcoords.md "Checks").
 constexpr float c_kit_texcoord_zero_area       = 1.0e-6f; // K2: |uv area| at most this times the squared uv diagonal of the facet
-constexpr float c_kit_texcoord_planar_density  = 1.0e-3f; // K4: a planar facet's metres per tile within this share of c_kit_metres_per_tile
-constexpr float c_kit_texcoord_planar_shear    = 1.0e-3f; // K4: a planar facet's |cos| between dP/du and dP/dv at most this
-constexpr float c_kit_texcoord_metric_factor   = 1.5f;    // K4: a metric facet at its widest within this factor
-constexpr float c_kit_texcoord_taper_factor    = 1.5f;    // K4: a metric facet whose widest and narrowest differ beyond this is taper (U8)
-constexpr float c_kit_texcoord_extreme_factor  = 4.0f;    // K4: beyond this factor at the widest is extreme stretch
-constexpr float c_kit_texcoord_continuity      = 1.0e-4f; // K5: tiles, relative to max(1, |coordinate|)
-constexpr float c_kit_texcoord_seam_period     = 2.0f;    // K5: a seam by a stated period that is not whole tiles only below this (Q2)
-constexpr float c_kit_texcoord_bounds_share    = 0.02f;   // K7: a bound within this share of the slot's span along its axis
-constexpr float c_kit_texcoord_bounds_floor    = 1.0e-3f; // K7: and at least this many tiles
-constexpr float c_kit_texcoord_normal_agree    = 0.999f;  // K5: corner normals at a vertex whose dot is below this mark a hard edge
-constexpr float c_kit_tangent_right_angle      = 1.0e-3f; // K6: |dot(tangent, normal)| and |length(tangent) - 1| at most this
-constexpr float c_kit_tangent_along_u          = 0.5f;    // K6: the tangent's dot with the facet's dP/du in the normal plane at least this
+constexpr float c_kit_texcoord_planar_density  = 1.0e-3f; // a planar facet's metres per tile within this share of c_kit_metres_per_tile
+constexpr float c_kit_texcoord_planar_shear    = 1.0e-3f; // a planar facet's |cos| between dP/du and dP/dv at most this
+constexpr float c_kit_texcoord_metric_factor   = 1.5f;    // a metric facet at its widest within this factor
+constexpr float c_kit_texcoord_taper_factor    = 1.5f;    // a metric facet whose widest and narrowest differ beyond this is taper
+constexpr float c_kit_texcoord_extreme_factor  = 4.0f;    // beyond this factor at the widest is extreme stretch
+constexpr float c_kit_texcoord_continuity      = 1.0e-4f; // tiles, relative to max(1, |coordinate|)
+constexpr float c_kit_texcoord_seam_period     = 2.0f;    // a seam by a stated period that is not whole tiles only below this
+constexpr float c_kit_texcoord_bounds_share    = 0.02f;   // a bound within this share of the slot's span along its axis
+constexpr float c_kit_texcoord_bounds_floor    = 1.0e-3f; // and at least this many tiles
+constexpr float c_kit_texcoord_normal_agree    = 0.999f;  // corner normals at a vertex whose dot is below this mark a hard edge
+constexpr float c_kit_tangent_right_angle      = 1.0e-3f; // |dot(tangent, normal)| and |length(tangent) - 1| at most this
+constexpr float c_kit_tangent_along_u          = 0.5f;    // the tangent's dot with the facet's dP/du in the normal plane at least this
 
 // What the texture coordinate checks K1 - K7 found, per shape (doc/plans/level_kit_texcoords.md "Checks"). Counts are
 // facets (K1 and K6: corners, K5: edges, K7: slots).
@@ -70,11 +70,11 @@ public:
     unsigned int             mirrored          {0}; // K3 facets
     unsigned int             density           {0}; // K4 planar and metric facets outside their band (includes the extreme ones)
     unsigned int             extreme_stretch   {0}; // K4 metric and planar facets beyond c_kit_texcoord_extreme_factor
-    unsigned int             taper             {0}; // K4 metric facets tapering beyond c_kit_texcoord_taper_factor (U8, not a failure; includes a ring narrower than the widest ring)
+    unsigned int             taper             {0}; // K4 metric facets tapering beyond c_kit_texcoord_taper_factor (not a failure; includes a ring narrower than the widest ring)
     unsigned int             discontinuous     {0}; // K5 edges whose coordinates neither agree nor differ by an accepted seam
-    unsigned int             pole              {0}; // K5 edges ending at a fan apex (T7; not a failure)
+    unsigned int             pole              {0}; // K5 edges ending at a fan apex (not a failure)
     unsigned int             whole_seams       {0}; // K5 edges that are a translation by whole tiles (not a failure)
-    unsigned int             fractional_seams  {0}; // K5 edges that are a translation by the facets' stated period below 2 tiles (Q2; not a failure)
+    unsigned int             fractional_seams  {0}; // K5 edges that are a translation by the facets' stated period below 2 tiles (not a failure)
     unsigned int             tangents          {0}; // K6 corners of the processed geometry without a tangent from set 0, off square or mirrored
     unsigned int             detail_bounds     {0}; // K7 slots whose bounds differ between detail values
     std::vector<std::string> problems;              // the first few failures, as text
@@ -92,9 +92,9 @@ public:
 // shades with by normal_style, or has w other than +1.
 void check_kit_tangents(const GEO::Mesh& mesh, Kit_normal_style normal_style, Kit_texcoord_report& report);
 
-// K7: the number of slots whose texture-space bounds over their metric and fitted facets differ between the two meshes
+// the number of slots whose texture-space bounds over their metric and fitted facets differ between the two meshes
 // by more than c_kit_texcoord_bounds_share of the larger span along that axis, at least c_kit_texcoord_bounds_floor
-// (a slot present in one only counts; planar facets map by T4 and are left out).
+// (a slot present in one only counts; planar facets map as flat faces and are left out).
 [[nodiscard]] auto count_kit_texcoord_bound_differences(const GEO::Mesh& lhs, const GEO::Mesh& rhs) -> unsigned int;
 
 // Generates the shape for the values and runs K1 - K5 on it, K6 on the geometries its brush draws, and K7 against the mesh at the least detail and at detail 1

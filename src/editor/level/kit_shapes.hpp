@@ -65,7 +65,12 @@ enum class Kit_arch_head : unsigned int {
 // make_kit_arch_head_points() lie on at t = i / count, without jitter.
 [[nodiscard]] auto get_kit_arch_head_point(Kit_arch_head head, float half_span, float rise, float t) -> glm::vec2;
 
-constexpr float kit_two_pi = 2.0f * std::numbers::pi_v<float>;
+constexpr float     kit_pi           = std::numbers::pi_v<float>;
+constexpr float     kit_two_pi       = 2.0f * std::numbers::pi_v<float>;
+constexpr float     kit_golden_angle = 2.39996323f;
+constexpr glm::vec3 kit_x_axis{1.0f, 0.0f, 0.0f};
+constexpr glm::vec3 kit_y_axis{0.0f, 1.0f, 0.0f};
+constexpr glm::vec3 kit_z_axis{0.0f, 0.0f, 1.0f};
 
 // The unit vector at the angle around +Y, from +X toward -Z.
 [[nodiscard]] inline auto get_kit_around_y(const float angle) -> glm::vec3

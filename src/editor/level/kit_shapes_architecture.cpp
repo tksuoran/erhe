@@ -166,7 +166,7 @@ void Relief_slab::build(Kit_mesh_builder& builder)
     const std::size_t rows        = m_ys.size() - 1;
     for (std::size_t iy = 0; iy <= rows; ++iy) {
         for (std::size_t ix = 0; ix <= columns; ++ix) {
-            // Each face projected along Z, unmirrored seen from its side (T3): a bevel stretches by its slope.
+            // Each face projected along Z, unmirrored seen from its side: a bevel stretches by its slope.
             const float z = m_half_thickness - m_depths[get_depth(ix, iy)];
             m_front.push_back(builder.add_vertex(glm::vec3{m_xs[ix], m_ys[iy],  z}, glm::vec2{ m_xs[ix], -m_ys[iy]}));
             m_back .push_back(builder.add_vertex(glm::vec3{m_xs[ix], m_ys[iy], -z}, glm::vec2{-m_xs[ix], -m_ys[iy]}));
@@ -180,7 +180,7 @@ void Relief_slab::build(Kit_mesh_builder& builder)
             }
         }
     }
-    // The walls through the slab are literal faces on the faces' vertices: each maps by T4 from the piece's frame.
+    // The walls through the slab are literal faces on the faces' vertices: each maps as flat faces from the piece's frame.
     const uint32_t first_wall_facet = builder.get_facet_count();
     for (std::size_t iy = 0; iy < rows; ++iy) {
         for (std::size_t ix = 0; ix <= columns; ++ix) {
@@ -527,12 +527,12 @@ void generate_arch(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const auto is_groove = [&sections](const std::size_t i) -> bool {
         return (sections[i].station != sections[i + 1].station) && (sections[i].profile != sections[i + 1].profile);
     };
-    // A step's cells on the four faces are one flat face, the proud stone's side: each maps by T4, so they continue.
+    // A step's cells on the four faces are one flat face, the proud stone's side: each maps as flat faces, so they continue.
     const auto is_step = [&sections](const std::size_t i) -> bool {
         return sections[i].station == sections[i + 1].station;
     };
 
-    // The four faces: strips (L7) whose vertices carry (s, t) (doc/editor/level_kit_shapes.md "Shared construction").
+    // The four faces: strips whose vertices carry (s, t) (doc/editor/level_kit_shapes.md "Shared construction").
     enum class Arch_face_kind : unsigned int { intrados = 0, extrados, front, back };
     class Arch_face
     {
@@ -552,6 +552,10 @@ void generate_arch(const Kit_parameter_values& values, GEO::Mesh& mesh)
     for (const Arch_face& face : faces) {
         const bool grooved = (face.kind == Arch_face_kind::front) || (face.kind == Arch_face_kind::back);
         float      s       = 0.0f;
+        float      total   = 0.0f; // the back runs s the other way, so v grows outward on both faces, upright at the crown
+        for (std::size_t i = 1; i < count; ++i) {
+            total += glm::length(positions[face.measured[i]] - positions[face.measured[i - 1]]);
+        }
         for (std::size_t i = 0; i < count; ++i) {
             const Arch_section& section = sections[i];
             if (i > 0) {
@@ -574,8 +578,8 @@ void generate_arch(const Kit_parameter_values& values, GEO::Mesh& mesh)
                     break;
                 }
                 case Arch_face_kind::back: {
-                    builder.set_vertex_param(inner_back[i], glm::vec2{s, form.thickness - section.inner_offset});
-                    builder.set_vertex_param(outer_back[i], glm::vec2{s, form.thickness - section.outer_offset});
+                    builder.set_vertex_param(inner_back[i], glm::vec2{total - s, section.inner_offset});
+                    builder.set_vertex_param(outer_back[i], glm::vec2{total - s, section.outer_offset});
                     break;
                 }
             }
@@ -629,7 +633,7 @@ void generate_arch(const Kit_parameter_values& values, GEO::Mesh& mesh)
             }
         }
     }
-    // The feet: flat faces at the base, projected (T4).
+    // The feet: flat faces at the base, projected.
     const std::size_t last       = count - 1;
     const uint32_t    feet_facet = builder.get_facet_count();
     builder.set_slot(sections[0].accent ? arch_accent_slot : 0u);
@@ -637,7 +641,7 @@ void generate_arch(const Kit_parameter_values& values, GEO::Mesh& mesh)
     builder.add_quad(outer_front[last], outer_back[last], inner_back[last], inner_front[last]); // left foot
     builder.map_planar(feet_facet, Kit_texture_frame{});
 
-    // Crisp grooves (Q9): the arrises, and the creases across the faces at grooves, steps and feet, are hard edges.
+    // Crisp grooves: the arrises, and the creases across the faces at grooves, steps and feet, are hard edges.
     // write() averages a hard edge's vertex up to hard edges whatever the angles, so every crease there is named.
     for (std::size_t i = 0; (i + 1) < count; ++i) {
         builder.add_hard_edge(inner_front[i], inner_front[i + 1]);

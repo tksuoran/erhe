@@ -12,7 +12,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <initializer_list>
-#include <numbers>
 #include <span>
 #include <string>
 #include <string_view>
@@ -26,9 +25,6 @@ namespace editor {
 
 namespace {
 
-constexpr float pi           = std::numbers::pi_v<float>;
-constexpr float golden_angle = 2.39996323f;
-constexpr glm::vec3 y_axis{0.0f, 1.0f, 0.0f};
 
 const Kit_box_map upright_map = Kit_box_map{};
 const Kit_box_map along_x_map = make_kit_box_map_along(Kit_axis::x);
@@ -257,7 +253,7 @@ public:
 };
 
 // A post from x0 to x1 on the ground under a pyramid whose apex stands over apex_x: a loft of two rings with a polygon
-// foot and a fan to the apex, mapped along its height (L3).
+// foot and a fan to the apex, mapped along its height.
 void add_railing_post(Kit_mesh_builder& builder, const float x0, const float x1, const float apex_x, const float half_z, const float shaft_top, const float apex_y)
 {
     const std::array<glm::vec2, 4> corners{{{x1, -half_z}, {x0, -half_z}, {x0, half_z}, {x1, half_z}}}; // counter-clockwise seen from above
@@ -442,7 +438,7 @@ class Bamboo_cane
 public:
     [[nodiscard]] auto get_center(const float t) const -> glm::vec3
     {
-        return base + ((height * t) * y_axis) + ((height * ((lean * t) + (arch * t * t))) * out);
+        return base + ((height * t) * kit_y_axis) + ((height * ((lean * t) + (arch * t * t))) * out);
     }
     [[nodiscard]] auto get_radius(const float t) const -> float
     {
@@ -458,17 +454,17 @@ public:
     float     phase {0.0f};
 };
 
-// A leaf from the base along `out`: a flat top over a keel, pointed at both ends; mapped fitted (T8).
+// A leaf from the base along `out`: a flat top over a keel, pointed at both ends; mapped fitted.
 void add_bamboo_leaf(Kit_mesh_builder& builder, const glm::vec3& base, const glm::vec3& out, const float length, const float width, const float lift, const float droop)
 {
-    const glm::vec3 left        = glm::normalize(glm::cross(y_axis, out));
-    const glm::vec3 middle      = base + ((0.42f * length) * out) + ((lift * length) * y_axis);
-    const glm::vec3 tip         = base + (length * out) + (((lift - droop) * length) * y_axis);
+    const glm::vec3 left        = glm::normalize(glm::cross(kit_y_axis, out));
+    const glm::vec3 middle      = base + ((0.42f * length) * out) + ((lift * length) * kit_y_axis);
+    const glm::vec3 tip         = base + (length * out) + (((lift - droop) * length) * kit_y_axis);
     const uint32_t  first_facet = builder.get_facet_count();
     const uint32_t b = builder.add_vertex(base);
     const uint32_t l = builder.add_vertex(middle + ((0.5f * width) * left));
     const uint32_t r = builder.add_vertex(middle - ((0.5f * width) * left));
-    const uint32_t k = builder.add_vertex(middle - ((0.22f * width) * y_axis));
+    const uint32_t k = builder.add_vertex(middle - ((0.22f * width) * kit_y_axis));
     const uint32_t t = builder.add_vertex(tip);
     // The leaf coordinate: 0 at the base on the twig, 1 at the tip.
     builder.set_vertex_leaf_x(b, 0.0f);
@@ -490,7 +486,7 @@ void add_bamboo_leaf(Kit_mesh_builder& builder, const glm::vec3& base, const glm
     builder.map_fitted(first_facet, Kit_leaf_frame{.attachment = base, .tip = tip, .across = (-0.5f * width) * left});
 }
 
-// A twig from the anchor to the tip: a level triangle under a point, an extrusion to an apex (L5); the outline is the
+// A twig from the anchor to the tip: a level triangle under a point, an extrusion to an apex; the outline is the
 // foot seen from below, so the base faces down.
 void add_bamboo_twig(Kit_mesh_builder& builder, const glm::vec3& anchor, const glm::vec3& tip, const float radius, const float turn)
 {
@@ -524,7 +520,7 @@ void add_bamboo_cane(Kit_mesh_builder& builder, const Bamboo_cane& cane, const B
     }
     stations.push_back(glm::vec2{1.0f, 0.6f});
 
-    // The cane is a loft (L3) of rings at the stations: polygon ends, every second band over a node, w1 by arc length.
+    // The cane is a loft of rings at the stations: polygon ends, every second band over a node, w1 by arc length.
     std::vector<glm::vec3> points;
     std::vector<float>     ring_w1;
     std::vector<uint32_t>  band_slots;
@@ -560,14 +556,14 @@ void add_bamboo_cane(Kit_mesh_builder& builder, const Bamboo_cane& cane, const B
         const bool      at_tip    = (s == 0);
         const int       node      = at_tip ? m : std::max(m - 1 - ((s - 1) / 2), 1);
         const float     t         = static_cast<float>(node) / static_cast<float>(m);
-        const float     azimuth   = cane.phase + (golden_angle * static_cast<float>(node)) + (((s % 2) == 0) ? 0.0f : pi) + (0.6f * draw_kit_signed(random));
+        const float     azimuth   = cane.phase + (kit_golden_angle * static_cast<float>(node)) + (((s % 2) == 0) ? 0.0f : kit_pi) + (0.6f * draw_kit_signed(random));
         const float     elevation = at_tip ? random.next_range(1.0f, 1.3f) : random.next_range(0.45f, 0.9f);
         const float     reach     = leaf_length * random.next_range(0.7f, 1.1f);
         const float     anchor_t  = t - (at_tip ? (0.3f * band) : 0.0f);
         const glm::vec3 anchor    = cane.get_center(anchor_t);
         branch.set_w1(length.get_share(anchor_t)); // the spray follows the cane at its node
         const glm::vec3 level     = get_kit_around_y(azimuth);
-        const glm::vec3 tip       = anchor + (reach * ((std::cos(elevation) * level) + (std::sin(elevation) * y_axis)));
+        const glm::vec3 tip       = anchor + (reach * ((std::cos(elevation) * level) + (std::sin(elevation) * kit_y_axis)));
         builder.set_slot(bamboo_cane_slot);
         add_bamboo_twig(builder, anchor, tip, std::max(0.3f * cane.get_radius(t), 0.004f), azimuth);
         builder.set_slot(bamboo_foliage_slot);
@@ -602,7 +598,7 @@ void generate_bamboo(const Kit_parameter_values& values, GEO::Mesh& mesh)
     for (int c = 0; c < culms; ++c) {
         // The tallest cane stands at the origin, the others around it out to the radius.
         const float share   = std::sqrt(static_cast<float>(c) / static_cast<float>(std::max(culms - 1, 1)));
-        const float azimuth = first_azimuth + (golden_angle * static_cast<float>(c)) + (0.3f * draw_kit_signed(random));
+        const float azimuth = first_azimuth + (kit_golden_angle * static_cast<float>(c)) + (0.3f * draw_kit_signed(random));
         const float reach   = radius * share * random.next_range(0.8f, 1.0f);
         const float size    = (c == 0) ? 1.0f : random.next_range(0.55f, 0.95f);
         Bamboo_cane cane;
@@ -645,7 +641,7 @@ class Stairs_frame
 public:
     [[nodiscard]] auto at(const float s, const float y, const float q) const -> glm::vec3
     {
-        return origin + (s * right) + (y * y_axis) + (q * back);
+        return origin + (s * right) + (y * kit_y_axis) + (q * back);
     }
 
     glm::vec3 origin{0.0f};
@@ -677,7 +673,7 @@ public:
 };
 
 // The solid between s0 and s1 under the stations' tops and over their undersides; q falls along the stations. A loft
-// (L3) of rings of four points, one ring per station, mapped along the wall, with polygon ends at the first and last
+// of rings of four points, one ring per station, mapped along the wall, with polygon ends at the first and last
 // station.
 void add_strip_prism(Kit_mesh_builder& builder, const Stairs_frame& frame, const std::span<const Stairs_station> stations, const float s0, const float s1)
 {
@@ -1096,7 +1092,7 @@ void generate_spiral_stairs(const Kit_parameter_values& values, GEO::Mesh& mesh)
         if (plan.side < 0.0f) {
             std::reverse(outline.begin(), outline.end());
         }
-        // The step is an extrusion (L5) from its top down, the top trim and the rest stone.
+        // The step is an extrusion from its top down, the top trim and the rest stone.
         std::array<glm::vec3, 5> upper{};
         for (std::size_t k = 0; k < outline.size(); ++k) {
             upper[k] = plan.at(outline[k].x, outline[k].y, top);
@@ -1168,7 +1164,7 @@ constexpr int rock_arch_talus   = 4;
 // The opening is at least the stated ellipse: its outline is drawn outside it by the jitter and the chords' sag.
 [[nodiscard]] auto get_rock_arch_scale(const float jitter, const int segments) -> float
 {
-    return 1.0f / ((1.0f - jitter) * std::cos(pi / static_cast<float>(segments)));
+    return 1.0f / ((1.0f - jitter) * std::cos(kit_pi / static_cast<float>(segments)));
 }
 
 [[nodiscard]] auto get_rock_arch_jitter(const Kit_parameter_values& values) -> float
@@ -1189,17 +1185,24 @@ void add_talus_rock(Kit_mesh_builder& builder, const glm::vec3& center, const fl
         points[static_cast<std::size_t>(i)]         = center + ((radius * random.next_range(0.75f, 1.1f)) * out);
         const float top_radius = radius * random.next_range(0.5f, 0.8f);
         const float top_height = height * random.next_range(0.5f, 0.7f);
-        points[static_cast<std::size_t>(sides + i)] = center + lean + (top_radius * out) + (top_height * y_axis);
+        points[static_cast<std::size_t>(sides + i)] = center + lean + (top_radius * out) + (top_height * kit_y_axis);
     }
+    std::vector<float> point_s;
+    std::vector<float> ring_t;
+    const float around_length = get_kit_widest_cell_s(points, sides, Kit_loft_wrap::closed, point_s);
+    get_kit_longest_cell_t(points, sides, ring_t);
     add_loft(builder, Kit_loft{
-        .points      = points,
-        .point_count = sides,
-        .first_end   = Kit_loft_end::fan,
-        .last_end    = Kit_loft_end::fan,
-        .first_point = center,
-        .last_point  = center + (1.6f * lean) + (height * y_axis),
-        .cell        = Kit_loft_cell::diagonal_a,
-        .seam_point  = get_kit_loft_texture_seam_point(points, sides)
+        .points        = points,
+        .point_count   = sides,
+        .first_end     = Kit_loft_end::fan,
+        .last_end      = Kit_loft_end::fan,
+        .first_point   = center,
+        .last_point    = center + (1.6f * lean) + (height * kit_y_axis),
+        .cell          = Kit_loft_cell::diagonal_a,
+        .around_length = around_length,
+        .point_s       = point_s,
+        .ring_t        = ring_t,
+        .seam_point    = get_kit_loft_texture_seam_point(points, sides)
     });
 }
 
@@ -1267,7 +1270,7 @@ public:
     return frame;
 }
 
-// The arch's lengths from its dimensions (T9: its draws follow the segment count): the stated arch, the sides' middle
+// The arch's lengths from its dimensions (its draws follow the segment count): the stated arch, the sides' middle
 // draws, the noise at its most outward; its longest line along and its widest section around.
 class Rock_arch_lengths
 {
@@ -1283,7 +1286,7 @@ public:
         const float corner    = 0.25f * (rock_arch_worn_corner.x + rock_arch_worn_corner.y + rock_arch_square_corner.x + rock_arch_square_corner.y);
         constexpr std::size_t section = rock_arch_section;
         const auto get_point = [=](const float t, const std::size_t a) -> glm::vec3 {
-            const float     angle = pi * t;
+            const float     angle = kit_pi * t;
             const float     c     = std::cos(angle);
             const float     low   = std::abs(c);
             const float     s     = std::max(std::sin(angle), 0.0f);
@@ -1291,7 +1294,7 @@ public:
             const glm::vec2 out{((c < 0.0f) ? -1.0f : 1.0f) * (half + leg) * std::pow(low, corner), (rise + thickness) * std::pow(s, corner)};
             const glm::vec2 to    = from + ((1.0f + (rock_arch_reach_noise * roughness)) * (out - from));
             const float     deep  = depth * (0.8f + (0.45f * low * low) + (rock_arch_deep_noise * roughness));
-            const float     phi   = pi - (kit_two_pi * static_cast<float>(a) / static_cast<float>(section));
+            const float     phi   = kit_pi - (kit_two_pi * static_cast<float>(a) / static_cast<float>(section));
             const float     grain = (a == 0) ? 1.0f : ((1.0f + (rock_arch_ridge_noise * roughness)) * (1.0f + (rock_arch_grain_noise * roughness)));
             return get_rock_arch_section_point(glm::vec3{0.5f * (from + to), 0.0f}, glm::vec3{0.5f * (to - from), 0.0f}, deep, phi, grain);
         };
@@ -1340,7 +1343,7 @@ void generate_rock_arch(const Kit_parameter_values& values, GEO::Mesh& mesh)
     std::vector<glm::vec3> points;
     std::array<glm::vec3, 2> centers{};
     for (int j = 0; j <= segments; ++j) {
-        const float       angle   = pi * static_cast<float>(j) / static_cast<float>(segments);
+        const float       angle   = kit_pi * static_cast<float>(j) / static_cast<float>(segments);
         const std::size_t half    = ((2 * j) < segments) ? 0 : 1; // the right or the left side
         const bool        is_foot = (j == 0) || (j == segments);
         const float       c       = std::cos(angle);
@@ -1362,14 +1365,14 @@ void generate_rock_arch(const Kit_parameter_values& values, GEO::Mesh& mesh)
         }
         const float twist = is_foot ? 0.0f : (0.2f * roughness * draw_kit_signed(random));
         for (std::size_t a = 0; a < section; ++a) {
-            const float phi   = pi - (kit_two_pi * static_cast<float>(a) / static_cast<float>(section)) + ((a == 0) ? 0.0f : twist);
+            const float phi   = kit_pi - (kit_two_pi * static_cast<float>(a) / static_cast<float>(section)) + ((a == 0) ? 0.0f : twist);
             // The point on the opening's outline stays; its neighbours stand back from the opening.
             const float grain = (a == 0) ? 1.0f : (ridge[a] * (1.0f + (rock_arch_grain_noise * roughness * draw_kit_signed(random))));
             points.push_back(get_rock_arch_section_point(center, radial, deep, phi, grain));
         }
     }
-    // Mapped along (T5) at the lengths of the dimensions: u along the arch, v around each section from its point on the
-    // opening, the arch's underside; the bands and columns share them by their longest and widest cells (U12).
+    // Mapped along at the lengths of the dimensions: u along the arch, v around each section from its point on the
+    // opening, the arch's underside; the bands and columns share them by their longest and widest cells.
     const Rock_arch_lengths lengths{values};
     std::vector<float> point_s;
     static_cast<void>(get_kit_widest_cell_s(points, rock_arch_section, Kit_loft_wrap::closed, point_s));

@@ -48,13 +48,11 @@ public:
 
 // Adds the leaf's closed parts to the builder under its current slot (Kit_mesh_builder::add_mesh()); scratch is the
 // generator's mesh the sweeps are made in, cleared before each, so its attributes are made once per generator run.
-// The leaf maps fitted (T8) from its sweep's grid, its walls by Kit_mesh_builder::map_fitted().
+// The leaf maps fitted from its sweep's grid, its walls by Kit_mesh_builder::map_fitted().
 void add_leaf(Kit_mesh_builder& builder, const Kit_leaf& leaf, GEO::Mesh& scratch);
 
-// Sweeps into the scratch mesh, cleared first, and adds it to the builder, mapped as wood (doc/editor/level_kit_shapes.md
-// "Shared construction"); by_arc_length gives each station its arc length share as w1 (a branch scope is open).
-// around_length: the profile's length at scale 1 from the dimensions (T9), or 0 to measure the profile; widest_scale:
-// the widest scale the taper reaches from the dimensions, where its keys follow the stations, or 0 for the widest key.
+// Sweeps into the scratch mesh and adds it to the builder, mapped as wood; by_arc_length gives each station its arc
+// length share as w1. around_length and widest_scale state the profile's size from the dimensions, 0 to measure it.
 void add_kit_sweep(
     Kit_mesh_builder&                               builder,
     const erhe::geometry::shapes::Sweep_parameters& parameters,

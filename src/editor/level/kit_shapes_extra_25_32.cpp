@@ -15,7 +15,6 @@
 #include <initializer_list>
 #include <limits>
 #include <numbers>
-#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -27,10 +26,6 @@ namespace editor {
 
 namespace {
 
-constexpr float pi     = std::numbers::pi_v<float>;
-constexpr glm::vec3 x_axis{1.0f, 0.0f, 0.0f};
-constexpr glm::vec3 y_axis{0.0f, 1.0f, 0.0f};
-constexpr glm::vec3 z_axis{0.0f, 0.0f, 1.0f};
 
 // A ratio parameter within its own range.
 [[nodiscard]] auto make_share_parameter(const char* name, const char* description, const float default_value, const float min_value, const float max_value) -> Kit_parameter
@@ -197,13 +192,13 @@ public:
         const float heading = glm::radians(values.get_float("jib_heading"));
         const float angle   = glm::radians(values.get_float("jib_angle"));
         ahead = get_kit_around_y(heading);
-        along = (std::cos(angle) * ahead) + (std::sin(angle) * y_axis);
+        along = (std::cos(angle) * ahead) + (std::sin(angle) * kit_y_axis);
         post  = std::clamp(0.035f * height, 0.1f, 0.4f);
         chord = std::clamp(0.012f * height, 0.05f, 0.15f);
         half  = std::clamp(0.06f * height, 0.35f, 1.2f);
         deck  = 0.8f * height;
         // The jib's foot: before the mast's foot, or on the tower's deck.
-        pivot = tower ? ((half * ahead) + ((deck + (3.0f * chord)) * y_axis)) : (((0.7f * post) * ahead) + ((0.12f * height) * y_axis));
+        pivot = tower ? ((half * ahead) + ((deck + (3.0f * chord)) * kit_y_axis)) : (((0.7f * post) * ahead) + ((0.12f * height) * kit_y_axis));
         tip   = pivot + (jib * along);
     }
 
@@ -302,13 +297,13 @@ void generate_crane(const Kit_parameter_values& values, GEO::Mesh& mesh)
         builder.add_box(Kit_frame{}, glm::vec3{-1.2f * a, form.deck - (0.2f * c), -1.2f * a}, glm::vec3{1.2f * a, form.deck + (2.0f * c), 1.2f * a});
         builder.add_box(Kit_frame{}, glm::vec3{-c, form.deck + c, -c}, glm::vec3{c, h, c}, make_kit_box_map_along(Kit_axis::y));
         builder.add_beam(form.pivot, form.tip, 2.2f * c, 2.2f * c);
-        const glm::vec3 behind = ((form.deck + (3.0f * c)) * y_axis) - ((0.35f * form.jib) * form.ahead);
-        builder.add_beam(((form.deck + (3.0f * c)) * y_axis) + ((0.5f * c) * form.ahead), behind, 2.0f * c, 2.0f * c);
+        const glm::vec3 behind = ((form.deck + (3.0f * c)) * kit_y_axis) - ((0.35f * form.jib) * form.ahead);
+        builder.add_beam(((form.deck + (3.0f * c)) * kit_y_axis) + ((0.5f * c) * form.ahead), behind, 2.0f * c, 2.0f * c);
         const Kit_frame turned = make_kit_frame_turned(behind, form.ahead);
         builder.add_box(turned, glm::vec3{-0.1f * form.jib, -4.0f * c, -0.7f * a}, glm::vec3{0.02f * form.jib, -0.8f * c, 0.7f * a});
         // The pendants from the head to the two jibs' ends.
         builder.add_beam(glm::vec3{0.0f, h - (0.5f * c), 0.0f}, form.tip, 0.3f * c, 0.3f * c);
-        builder.add_beam(glm::vec3{0.0f, h - (0.8f * c), 0.0f}, behind + ((0.5f * c) * y_axis), 0.3f * c, 0.3f * c);
+        builder.add_beam(glm::vec3{0.0f, h - (0.8f * c), 0.0f}, behind + ((0.5f * c) * kit_y_axis), 0.3f * c, 0.3f * c);
         // The cab on the deck beside the jib's foot.
         builder.set_slot(crane_wood_slot);
         builder.add_box(turned, glm::vec3{(0.35f * form.jib) - (0.2f * a), -1.2f * c, 0.5f * a}, glm::vec3{(0.35f * form.jib) + a, 0.1f * h, 1.5f * a});
@@ -510,7 +505,7 @@ void generate_tank(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const Kit_lathe_cap cap = (form.ends == Tank_ends::cone) ? Kit_lathe_cap::point : Kit_lathe_cap::polygon;
     Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     if (form.lying) {
-        const Kit_frame place = make_kit_frame_along(glm::vec3{-0.5f * l, form.axis_y, 0.0f}, x_axis);
+        const Kit_frame place = make_kit_frame_along(glm::vec3{-0.5f * l, form.axis_y, 0.0f}, kit_x_axis);
         add_lathe(builder, place, Kit_lathe{.rings = rings, .segments = form.segments, .phase = Kit_lathe_phase::side, .bottom = cap, .top = cap, .bottom_y = 0.0f, .top_y = l, .band_slots = slots});
         // Two saddles under the drum.
         builder.set_slot(tank_trim_slot);
@@ -684,16 +679,16 @@ void generate_container(const Kit_parameter_values& values, GEO::Mesh& mesh)
     for (const float side : {-1.0f, 1.0f}) {
         float angle = 0.0f;
         if (door == "open") {
-            angle = (0.5f * pi) + swing;
+            angle = (0.5f * kit_pi) + swing;
         } else if ((door == "ajar") && (side > 0.0f)) {
             angle = swing;
         }
         // The leaf's frame: from its hinge along the leaf, up, and out of its outer face.
         const glm::vec3 along {std::sin(angle), 0.0f, -side * std::cos(angle)};
         const glm::vec3 outer {std::cos(angle), 0.0f, side * std::sin(angle)};
-        const glm::vec3 across = glm::cross(along, y_axis);
+        const glm::vec3 across = glm::cross(along, kit_y_axis);
         const bool      same   = glm::dot(across, outer) > 0.0f;
-        const Kit_frame place{.origin = glm::vec3{half_l - 0.03f, 0.0f, side * (half_w - f)}, .x = along, .y = y_axis, .z = across};
+        const Kit_frame place{.origin = glm::vec3{half_l - 0.03f, 0.0f, side * (half_w - f)}, .x = along, .y = kit_y_axis, .z = across};
         const float     leaf   = half_w - f - 0.01f;
         // A box from the leaf's outer face by `from` to `to` behind it (negative: before it).
         const auto add_leaf_box = [&](const float u0, const float u1, const float y0, const float y1, const float from, const float to, const Kit_box_map& map) {
@@ -749,7 +744,7 @@ void generate_vent(const Kit_parameter_values& values, GEO::Mesh& mesh)
         builder.set_slot(vent_metal_slot);
         add_lathe(builder, Kit_frame{}, Kit_lathe{.rings = drum, .segments = vent_round});
         for (int k = 0; k < slats; ++k) {
-            const float angle = pi * static_cast<float>(k) / static_cast<float>(slats);
+            const float angle = kit_pi * static_cast<float>(k) / static_cast<float>(slats);
             const Kit_frame place = make_kit_frame_turned(glm::vec3{0.0f, 0.87f * h, 0.0f}, get_kit_around_y(angle));
             builder.add_box(place, glm::vec3{-0.9f * hw, 0.0f, -0.03f * hw}, glm::vec3{0.9f * hw, (0.03f + (0.004f * static_cast<float>(k))) * h, 0.03f * hw}, make_kit_box_map_along(Kit_axis::x));
         }
@@ -828,9 +823,9 @@ void generate_antenna(const Kit_parameter_values& values, GEO::Mesh& mesh)
             // A dish on the mast's side, its axis tilted up from the heading.
             const float     r     = std::min(std::clamp(0.1f * height, 0.15f, 0.7f), most_dish) * size;
             const float     y     = height * (0.86f - (antenna_dish_pitch * static_cast<float>(k)));
-            const glm::vec3 axis  = (std::cos(tilt) * ahead) + (std::sin(tilt) * y_axis);
-            const glm::vec3 aside = glm::normalize(glm::cross(y_axis, axis));
-            const Kit_frame place{.origin = (y * y_axis) + ((0.3f * u) * ahead), .x = aside, .y = axis, .z = glm::cross(aside, axis)};
+            const glm::vec3 axis  = (std::cos(tilt) * ahead) + (std::sin(tilt) * kit_y_axis);
+            const glm::vec3 aside = glm::normalize(glm::cross(kit_y_axis, axis));
+            const Kit_frame place{.origin = (y * kit_y_axis) + ((0.3f * u) * ahead), .x = aside, .y = axis, .z = glm::cross(aside, axis)};
             const std::array<Kit_lathe_ring, 5> rings{{{0.14f * r, 0.0f}, {0.6f * r, 0.12f * r}, {r, 0.34f * r}, {0.94f * r, 0.34f * r}, {0.5f * r, 0.14f * r}}};
             builder.set_slot(antenna_metal_slot);
             add_lathe(builder, place, Kit_lathe{.rings = rings, .segments = antenna_dish});
@@ -840,15 +835,15 @@ void generate_antenna(const Kit_parameter_values& values, GEO::Mesh& mesh)
             const float     reach = (k == 0) ? 1.0f : size;
             const float     foot  = 0.5f * height;
             const float     slope = std::tan(tilt);
-            const Kit_frame place = make_kit_frame_leaning((foot * y_axis) + ((0.5f * u) * ahead), slope * glm::vec2{ahead.x, ahead.z});
+            const Kit_frame place = make_kit_frame_leaning((foot * kit_y_axis) + ((0.5f * u) * ahead), slope * glm::vec2{ahead.x, ahead.z});
             builder.add_box(place, glm::vec3{-0.12f * u, 0.0f, -0.12f * u}, glm::vec3{0.12f * u, (height - foot) * reach, 0.12f * u}, make_kit_box_map_along(Kit_axis::y));
         } else {
             // A bar across the mast, level along the heading and rolled by the tilt.
             const float     y     = height * (0.92f - (0.12f * static_cast<float>(k)));
             const float     half  = 0.5f * std::clamp(0.3f * height, 0.4f, 2.0f) * size;
-            const glm::vec3 aside = glm::cross(ahead, y_axis);
-            const glm::vec3 run   = (std::cos(tilt) * ahead) + (std::sin(tilt) * y_axis);
-            const Kit_frame place{.origin = (y * y_axis) + ((0.6f * u) * aside), .x = run, .y = glm::cross(aside, run), .z = aside};
+            const glm::vec3 aside = glm::cross(ahead, kit_y_axis);
+            const glm::vec3 run   = (std::cos(tilt) * ahead) + (std::sin(tilt) * kit_y_axis);
+            const Kit_frame place{.origin = (y * kit_y_axis) + ((0.6f * u) * aside), .x = run, .y = glm::cross(aside, run), .z = aside};
             builder.add_box(place, glm::vec3{-half, -0.15f * u, -0.15f * u}, glm::vec3{half, 0.15f * u, 0.15f * u}, make_kit_box_map_along(Kit_axis::x));
         }
     }

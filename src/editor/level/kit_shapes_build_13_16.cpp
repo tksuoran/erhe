@@ -12,7 +12,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <initializer_list>
-#include <numbers>
 #include <optional>
 #include <span>
 #include <string>
@@ -26,9 +25,6 @@ namespace editor {
 
 namespace {
 
-constexpr float pi           = std::numbers::pi_v<float>;
-constexpr float golden_angle = 2.39996323f;
-constexpr glm::vec3 y_axis{0.0f, 1.0f, 0.0f};
 
 // The right arc of a pointed head: a circle about (-center, 0) from the foot to the crown at `rise`, heights scaled by
 // y_scale. A head lower than 1.2 of its half span is the head of that rise pressed down, so the arc never bulges.
@@ -71,7 +67,7 @@ auto make_kit_arch_head_points(
         if (crown) {
             point = glm::vec2{0.0f, rise};
         } else if (!foot && (head == Kit_arch_head::round)) {
-            const float angle = pi * static_cast<float>(i) / static_cast<float>(n);
+            const float angle = kit_pi * static_cast<float>(i) / static_cast<float>(n);
             point = glm::vec2{half_span * std::cos(angle), rise * std::sin(angle)};
         } else if (!foot) {
             const float angle = apex_angle * static_cast<float>(2 * i) / static_cast<float>(n);
@@ -95,7 +91,7 @@ auto get_kit_arch_head_point(const Kit_arch_head head, const float half_span, co
         return glm::vec2{-mirror.x, mirror.y};
     }
     if (head == Kit_arch_head::round) {
-        const float angle = pi * t;
+        const float angle = kit_pi * t;
         return glm::vec2{half_span * std::cos(angle), rise * std::sin(angle)};
     }
     const Pointed_arc arc{half_span, rise};
@@ -253,7 +249,7 @@ enum class Window_side : unsigned int { front = 0, back };
 
 constexpr int window_length_segments = 64; // the head's points of the fine outline that measures a ring's length
 
-// The length of the opening's outline moved out by the ring, measured on a fine outline (T9: the loop's points follow
+// The length of the opening's outline moved out by the ring, measured on a fine outline (the loop's points follow
 // `segments`).
 [[nodiscard]] auto get_window_ring_length(const Window_form& form, const Window_ring& ring) -> float
 {
@@ -299,7 +295,7 @@ void add_face_quad(Kit_mesh_builder& builder, const Wall_face face, const uint32
     }
 }
 
-// The band of quads between two outlines of a wall face, each quad given counter-clockwise seen from +Z (L7); the
+// The band of quads between two outlines of a wall face, each quad given counter-clockwise seen from +Z; the
 // back's is reversed.
 void add_face_strip(Kit_mesh_builder& builder, const Wall_face face, const std::span<const uint32_t> first, const std::span<const uint32_t> second)
 {
@@ -359,7 +355,7 @@ void generate_window_wall(const Kit_parameter_values& values, GEO::Mesh& mesh)
     for (const Window_ring& ring : rings) {
         add_window_ring_points(surround, loop, ring, Window_side::back);
     }
-    // A band is as long as its longest cell, a square corner's, from the rings and not the points (T9).
+    // A band is as long as its longest cell, a square corner's, from the rings and not the points.
     const std::size_t ring_total = 2 * rings.size();
     std::vector<float> surround_t(ring_total, 0.0f);
     for (std::size_t r = 1; r < ring_total; ++r) {
@@ -378,7 +374,7 @@ void generate_window_wall(const Kit_parameter_values& values, GEO::Mesh& mesh)
     };
     // Hard rings where the flat wall meets the surround; add_loft() names the flat band's.
     const std::array<uint32_t, 2> surround_hard_rings{0, static_cast<uint32_t>((2 * rings.size()) - 1)};
-    // Around at the outermost ring's true length (T9).
+    // Around at the outermost ring's true length.
     const uint32_t surround_first = add_loft(builder, Kit_loft{
         .points        = surround,
         .point_count   = static_cast<int>(count),
@@ -673,7 +669,7 @@ void generate_stepped_platform(const Kit_parameter_values& values, GEO::Mesh& me
     const Platform_form form{values};
     Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     builder.set_slot(platform_stone_slot);
-    // One loft up the tiers (L3): per tier the tread to its foot, the wall to the chamfer and the chamfer; the bottom
+    // One loft up the tiers: per tier the tread to its foot, the wall to the chamfer and the chamfer; the bottom
     // and the deck are its polygon ends.
     std::vector<glm::vec3> points;
     add_rectangle(points, form.half_x, form.half_z, 0.0f);
@@ -749,13 +745,13 @@ public:
         reach += (ds * arc.length) * blade_velocity(arc, (static_cast<float>(k) + 0.5f) * ds);
     }
     const glm::vec2 heading   = glm::normalize(blade_velocity(arc, s));
-    const glm::vec3 along     = (heading.x * arc.out) + (heading.y * y_axis);
-    const glm::vec3 flat_up   = (-heading.y * arc.out) + (heading.x * y_axis);
-    const glm::vec3 flat_side = glm::cross(y_axis, arc.out);
+    const glm::vec3 along     = (heading.x * arc.out) + (heading.y * kit_y_axis);
+    const glm::vec3 flat_up   = (-heading.y * arc.out) + (heading.x * kit_y_axis);
+    const glm::vec3 flat_side = glm::cross(kit_y_axis, arc.out);
     const float     c         = std::cos(arc.roll);
     const float     t         = std::sin(arc.roll);
     return Blade_frame{
-        .center = arc.base + (reach.x * arc.out) + (reach.y * y_axis),
+        .center = arc.base + (reach.x * arc.out) + (reach.y * kit_y_axis),
         .along  = along,
         .up     = (c * flat_up) - (t * flat_side),
         .side   = (c * flat_side) + (t * flat_up)
@@ -878,10 +874,8 @@ void get_blade_stations(const Blade& blade, std::vector<Blade_station>& out_stat
     }
 }
 
-// A loft (L3) of rings of three or four points, fans to the base and the tip, mapped fitted (T8): v is 1 at the base and
-// 0 at the tip by the stations' arc parameter, u folded across the width: 0 at the +side edge to 1 at the other on the
-// upper face, back to 0 on the underside (T3 holds per face). By arc length, leaves the scope's w1 at 1 (its
-// tip): a part added after it in the scope states its own.
+// A loft of rings of three or four points, fans to the base and the tip, mapped fitted (v 1 at the base, 0 at the tip).
+// By arc length, it leaves the scope's w1 at 1 (its tip): a part added after it in the scope states its own.
 void add_blade(Kit_mesh_builder& builder, const Blade& blade)
 {
     std::vector<Blade_station> stations;
@@ -920,7 +914,7 @@ void add_blade(Kit_mesh_builder& builder, const Blade& blade)
         - ((0.3f * blade.half_width * first_station.depth) * start.up);
     const glm::vec3      under{blade.arc.base.x, 0.0f, blade.arc.base.z};
     const glm::vec3      foot_point = (blade.foot == Blade_foot::on_ground) ? under : behind;
-    // The foot's point past the root station by its distance over the blade's length, the tip at v = 0 (T9: neither
+    // The foot's point past the root station by its distance over the blade's length, the tip at v = 0 (neither
     // follows the stations, which follow the detail).
     const float                blade_length = std::max(make_blade_arc_length(blade.arc).get_length(), 1.0e-6f);
     const std::array<float, 2> end_t{(1.0f - first_station.at) + (glm::length(foot_point - start.center) / blade_length), 0.0f};
@@ -1074,7 +1068,7 @@ void generate_succulent(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const float floor_y = 0.012f * size;
     for (int k = 0; k < blades; ++k) {
         const float     rank       = (blades > 1) ? (static_cast<float>(k) / static_cast<float>(blades - 1)) : 1.0f; // 1: the youngest
-        const float     azimuth    = turn + (golden_angle * static_cast<float>(k)) + (0.15f * draw_kit_signed(random));
+        const float     azimuth    = turn + (kit_golden_angle * static_cast<float>(k)) + (0.15f * draw_kit_signed(random));
         const float     length_var = 1.0f + (0.08f * draw_kit_signed(random));
         const float     lean_var   = glm::radians(5.0f) * draw_kit_signed(random);
         const float     roll       = 0.12f * draw_kit_signed(random);
@@ -1095,9 +1089,9 @@ void generate_succulent(const Kit_parameter_values& values, GEO::Mesh& mesh)
             blade.section         = Blade_section::thin;
             blade.stations        = yucca_stations;
             blade.arc.length      = (is_dead ? 0.36f : 0.44f) * size * length_var;
-            blade.arc.elevation_0 = is_dead ? (glm::radians(-56.0f - (9.0f * static_cast<float>(k % 3))) + lean_var) : ((0.5f * pi) - from_top + lean_var);
+            blade.arc.elevation_0 = is_dead ? (glm::radians(-56.0f - (9.0f * static_cast<float>(k % 3))) + lean_var) : ((0.5f * kit_pi) - from_top + lean_var);
             blade.arc.elevation_1 = blade.arc.elevation_0 - glm::radians(is_dead ? 10.0f : 6.0f);
-            blade.arc.base        = crown + ((0.7f * core_radius) * ((std::cos(blade.arc.elevation_0) * out) + (std::sin(blade.arc.elevation_0) * y_axis)));
+            blade.arc.base        = crown + ((0.7f * core_radius) * ((std::cos(blade.arc.elevation_0) * out) + (std::sin(blade.arc.elevation_0) * kit_y_axis)));
             blade.half_width      = 0.055f * blade.arc.length;
             blade.tip_from        = 3;
             if (is_dead) {
@@ -1106,7 +1100,7 @@ void generate_succulent(const Kit_parameter_values& values, GEO::Mesh& mesh)
             }
         } else {
             const float from_top = glm::radians(7.0f) + (std::max(spread - glm::radians(7.0f), 0.0f) * outer);
-            blade.arc.elevation_0 = (0.5f * pi) - from_top + lean_var;
+            blade.arc.elevation_0 = (0.5f * kit_pi) - from_top + lean_var;
             blade.arc.base        = glm::vec3{0.0f, size * (0.05f + (0.035f * rank)), 0.0f} + ((core_radius * (0.8f - (0.6f * rank))) * out);
             if (agave) {
                 // Broad channelled leaves ending in a dark spine; the outer ones bend back a little.
@@ -1119,7 +1113,7 @@ void generate_succulent(const Kit_parameter_values& values, GEO::Mesh& mesh)
             } else {
                 // Aloe: thick tapering leaves curving up and in, their ends dry.
                 blade.stations        = aloe_stations;
-                blade.arc.length      = 0.5f * size * (0.78f + (0.22f * std::sin(pi * rank))) * length_var;
+                blade.arc.length      = 0.5f * size * (0.78f + (0.22f * std::sin(kit_pi * rank))) * length_var;
                 blade.arc.elevation_1 = std::min(blade.arc.elevation_0 + glm::radians(16.0f + (22.0f * outer)), glm::radians(86.0f));
                 blade.arc.power       = 1.3f;
                 blade.half_width      = 0.105f * blade.arc.length;
@@ -1192,7 +1186,7 @@ public:
 void add_tuft_blade(Kit_mesh_builder& builder, Kit_random& random, Kit_random& wind_random, const Tuft& tuft, const int k, const float reach, const float length, const float droop)
 {
     const float     share   = (static_cast<float>(k) + 0.5f) / static_cast<float>(tuft.blades);
-    const float     azimuth = tuft.turn + (golden_angle * static_cast<float>(k)) + (0.3f * draw_kit_signed(random));
+    const float     azimuth = tuft.turn + (kit_golden_angle * static_cast<float>(k)) + (0.3f * draw_kit_signed(random));
     const float     lean    = glm::radians(6.0f + (58.0f * tuft.spread * share)) * random.next_range(0.8f, 1.15f);
     const float     bend    = droop * (0.35f + (0.65f * share)) * random.next_range(0.75f, 1.1f);
     const float     grow    = random.next_range(0.82f, 1.0f);
@@ -1206,7 +1200,7 @@ void add_tuft_blade(Kit_mesh_builder& builder, Kit_random& random, Kit_random& w
     blade.arc.out         = get_kit_around_y(azimuth + swing);
     blade.arc.base        = ((reach * std::sqrt(share)) * out) + glm::vec3{0.0f, 0.02f * tuft.height, 0.0f};
     blade.arc.length      = length * (1.05f - (0.35f * share)) * grow;
-    blade.arc.elevation_0 = (0.5f * pi) - lean;
+    blade.arc.elevation_0 = (0.5f * kit_pi) - lean;
     blade.arc.elevation_1 = blade.arc.elevation_0 - bend;
     blade.arc.power       = 1.5f;
     blade.arc.roll        = roll;
@@ -1233,10 +1227,10 @@ void add_tuft_stalk(
     const std::span<const Blade_station> stations
 )
 {
-    const float     azimuth = tuft.turn + 1.0f + (golden_angle * static_cast<float>(k)) + (0.3f * draw_kit_signed(random));
+    const float     azimuth = tuft.turn + 1.0f + (kit_golden_angle * static_cast<float>(k)) + (0.3f * draw_kit_signed(random));
     const float     lean    = glm::radians(3.0f + (14.0f * tuft.spread * random.next_unit()));
     const float     grow    = random.next_range(0.84f, 1.0f);
-    const float     roll    = random.next_range(0.0f, pi);
+    const float     roll    = random.next_range(0.0f, kit_pi);
     const float     away    = 0.3f + (0.5f * random.next_unit());
     const glm::vec3 out     = get_kit_around_y(azimuth);
     Blade blade;
@@ -1248,8 +1242,8 @@ void add_tuft_stalk(
     blade.arc.out         = out;
     blade.arc.base        = ((reach * away) * out) + glm::vec3{0.0f, 0.02f * tuft.height, 0.0f};
     blade.arc.length      = tuft.height * grow;
-    blade.arc.elevation_0 = (0.5f * pi) - (0.5f * lean);
-    blade.arc.elevation_1 = (0.5f * pi) - (bow * lean);
+    blade.arc.elevation_0 = (0.5f * kit_pi) - (0.5f * lean);
+    blade.arc.elevation_1 = (0.5f * kit_pi) - (bow * lean);
     blade.arc.power       = 2.0f;
     blade.arc.roll        = roll;
     blade.half_width      = half_width;
@@ -1274,7 +1268,7 @@ public:
 [[nodiscard]] auto add_reed_cane(Kit_mesh_builder& builder, Kit_random& random, Kit_random& wind_random, const Tuft& tuft, const int k, const int canes, const float reach) -> Reed_cane
 {
     const float     share   = (static_cast<float>(k) + 0.5f) / static_cast<float>(canes);
-    const float     azimuth = tuft.turn + (golden_angle * static_cast<float>(k)) + (0.3f * draw_kit_signed(random));
+    const float     azimuth = tuft.turn + (kit_golden_angle * static_cast<float>(k)) + (0.3f * draw_kit_signed(random));
     const float     lean    = glm::radians(2.0f + (12.0f * tuft.spread * random.next_unit()));
     const float     grow    = random.next_range(0.72f, 0.86f);
     const float     droop   = random.next_range(0.0f, kit_two_pi);
@@ -1287,8 +1281,8 @@ public:
     cane.arc.out         = out;
     cane.arc.base        = ((reach * std::sqrt(share)) * out) + glm::vec3{0.0f, 0.02f * tuft.height, 0.0f};
     cane.arc.length      = tuft.height * grow;
-    cane.arc.elevation_0 = (0.5f * pi) - (0.5f * lean);
-    cane.arc.elevation_1 = (0.5f * pi) - (1.5f * lean);
+    cane.arc.elevation_0 = (0.5f * kit_pi) - (0.5f * lean);
+    cane.arc.elevation_1 = (0.5f * kit_pi) - (1.5f * lean);
     cane.half_width      = 0.0075f * tuft.height;
     cane.slot            = grass_blade_slot;
     cane.tip_slot        = grass_blade_slot;
@@ -1344,7 +1338,7 @@ void generate_grass_tuft(const Kit_parameter_values& values, GEO::Mesh& mesh)
             const Reed_cane& reed    = reed_canes[static_cast<std::size_t>(k % canes)];
             const Blade_arc& cane    = reed.arc;
             const float      level   = (static_cast<float>(k / canes) + 0.5f + (0.3f * draw_kit_signed(random))) / static_cast<float>(levels);
-            const float      azimuth = (golden_angle * static_cast<float>(k)) + (0.4f * draw_kit_signed(random));
+            const float      azimuth = (kit_golden_angle * static_cast<float>(k)) + (0.4f * draw_kit_signed(random));
             const float      grow    = random.next_range(0.8f, 1.0f);
             Blade leaf;
             leaf.stations        = grass_stations;
@@ -1660,7 +1654,7 @@ void add_stone(Kit_mesh_builder& builder, Kit_random& random, const Stone_form& 
         std::fill(cells.end() - static_cast<std::ptrdiff_t>(n), cells.end(), Kit_loft_cell::diagonal_a);
     }
     const std::span<const glm::vec3> ring_points = std::span<const glm::vec3>{points}.first(ring_count_total * ring_size);
-    // Each column at its widest cell and each band at its longest (U12): the rings' sides and chamfers differ.
+    // Each column at its widest cell and each band at its longest: the rings' sides and chamfers differ.
     std::vector<float> point_s;
     std::vector<float> ring_t;
     const float around_length = get_kit_widest_cell_s(ring_points, static_cast<int>(ring_size), Kit_loft_wrap::closed, point_s);
@@ -1708,7 +1702,7 @@ void generate_boulder_cluster(const Kit_parameter_values& values, GEO::Mesh& mes
         const Stone_form& form         = worn ? stone_worn : stone_angular;
         const float       order        = (count > 1) ? (static_cast<float>(k) / static_cast<float>(count - 1)) : 0.0f;
         const float       size         = largest * (1.0f - (0.85f * spread * std::pow(order, 0.7f))) * (1.0f + (0.08f * size_draw));
-        const float       azimuth      = first_azimuth + (golden_angle * static_cast<float>(k)) + (0.3f * azimuth_draw);
+        const float       azimuth      = first_azimuth + (kit_golden_angle * static_cast<float>(k)) + (0.3f * azimuth_draw);
         const bool        stacked      = (k > 0) && ((k % 3) == 0);
         Stone_placement placement;
         placement.size      = (stacked ? 0.62f : 1.0f) * size;

@@ -8,7 +8,6 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <numbers>
 #include <vector>
 
 namespace editor {
@@ -85,7 +84,7 @@ void add_sheared_prism(Kit_mesh_builder& builder, const int sides, const float r
 }
 
 // The length of the curve (x, bottom(x)) from -half_length to x, in metres: a fine fixed sampling, so it does not follow
-// the station count (N2).
+// the station count.
 template <typename Bottom>
 [[nodiscard]] auto get_curve_length(const float half_length, const float x, const Bottom& bottom) -> float
 {
@@ -102,7 +101,7 @@ template <typename Bottom>
 }
 
 // A beam along X of the given half length and depth whose underside follows bottom(x) at the stations: a loft mapped
-// along (T5), a rectangle section per station, s the length along the curve.
+// along, a rectangle section per station, s the length along the curve.
 template <typename Bottom>
 void add_curved_beam(Kit_mesh_builder& builder, const int stations, const float half_length, const float depth, const float beam_height, const Bottom& bottom)
 {

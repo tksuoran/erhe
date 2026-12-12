@@ -274,7 +274,7 @@ auto make_floor_mesh(const std::span<const glm::vec2> outline, const Floor_value
         const std::size_t next = (k + 1) % n;
         builder.add_quad(bottom[k], bottom[next], top[next], top[k]);
     }
-    builder.map_planar(0, Kit_texture_frame{}); // T4: every face in its own plane, from the floor's frame
+    builder.map_planar(0, Kit_texture_frame{}); // every face in its own plane, from the floor's frame
     builder.write(mesh);
     return {};
 }

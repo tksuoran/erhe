@@ -60,7 +60,7 @@ constexpr const char* c_kit_texture_kind_attribute = "kit_texture_kind";
 constexpr const char* c_kit_texture_period_attribute = "kit_texture_period";
 
 // What the parametric coordinates of a facet measure: metric ones are metres of surface distance, written as tiles of
-// c_kit_metres_per_tile; planar ones are metric and a projection in the facet's plane (no stretch, K4); fitted ones span
+// c_kit_metres_per_tile; planar ones are metric and a projection in the facet's plane (no stretch); fitted ones span
 // one image across a part (a leaf, a blade) and are written as they are.
 enum class Kit_texture_kind : unsigned int {
     metric = 0,
@@ -104,10 +104,10 @@ public:
 
 enum class Kit_axis : unsigned int { x = 0, y, z };
 
-// How Kit_mesh_builder::add_box() maps its faces (U6 of doc/plans/level_kit_texcoords.md).
+// How Kit_mesh_builder::add_box() maps its faces.
 enum class Kit_box_map_mode : unsigned int {
-    upright = 0, // every face by T4 from the texture frame
-    along,       // the four faces along the axis s along it, t across (T5); the two end faces upright
+    upright = 0, // every face as flat faces from the texture frame
+    along,       // the four faces along the axis s along it, t across; the two end faces upright
     longest,     // along the longest side where it is longest_ratio times the next, else upright
     fitted       // one image per face, 0 to 1, Kit_texture_kind::fitted
 };
@@ -123,22 +123,22 @@ public:
     int                              quarter_turns{0};           // counter-clockwise turns of the map
 };
 
-// The map of a long member along an axis of its box's frame (T5).
+// The map of a long member along an axis of its box's frame.
 [[nodiscard]] inline auto make_kit_box_map_along(const Kit_axis axis) -> Kit_box_map
 {
     return Kit_box_map{.mode = Kit_box_map_mode::along, .axis = axis};
 }
 
-// L7 of doc/plans/level_kit_texcoords.md: Kit_mesh_builder::add_strip().
+// How Kit_mesh_builder::add_strip() runs its strip.
 enum class Kit_strip_path : unsigned int {
     open = 0,
     closed    // a cell from the last vertices back to the first
 };
 
 enum class Kit_strip_map : unsigned int {
-    from_vertices = 0, // the parameters the vertices carry (M1)
+    from_vertices = 0, // the parameters the vertices carry
     ruled,             // s the arc length along the first row, its seam at index 0; t the length of each ruling to
-                       // the second row, 0 on the second row (T3); a fan's point takes its cell's middle s (T7)
+                       // the second row, 0 on the second row; a fan's point takes its cell's middle s
     none               // no coordinates: the caller maps the facets (a flat face on vertices of a surface, map_planar())
 };
 
@@ -248,24 +248,17 @@ public:
     void set_vertex_param   (uint32_t vertex, const glm::vec2& param);
     // Replaces the corner coordinates of the facet added last, one per corner: a vertex with two values (a hard edge).
     void set_facet_params   (std::span<const glm::vec2> params);
-    // Maps the facets from first_facet to the last added in their own planes from the frame (T4 of
-    // doc/plans/level_kit_texcoords.md), replacing their corner coordinates and marking them Kit_texture_kind::planar;
-    // never applied unless called.
+    // Maps the facets from first_facet on in their own planes from the frame, marked planar; never applied unless
+    // called (doc/editor/level_kit_shapes.md "Builder").
     void map_planar         (uint32_t first_facet, const Kit_texture_frame& frame);
     // As map_planar(), each facet moved along v to continue the facet before it across their shared edge along u (one u
     // direction): a strip bent about level lines reads unrolled.
     void map_unrolled       (uint32_t first_facet, const Kit_texture_frame& frame);
-    // Maps the facets from first_facet to the last added by one projection: u along the frame's x axis, v against its up
-    // axis made perpendicular to x, from its origin; continuous across the facets. Every facet must face
-    // cross(x_axis, up_axis) (verified; one facing away would read mirrored). From above: x_axis +X, up_axis -Z, so u
-    // runs east, v south and the facets face +Y. Replaces their corner coordinates and marks them
-    // Kit_texture_kind::metric (a slope stretches).
+    // Maps the facets from first_facet on by one projection along the frame's x and up axes, marked metric;
+    // every facet must face cross(x_axis, up_axis) (verified). See doc/editor/level_kit_shapes.md "Builder".
     void map_projected      (uint32_t first_facet, const Kit_texture_frame& frame);
-    // Maps the facets from first_facet to the last added fitted (T8): u 0 to 1 across the frame's width, v 0 at the tip
-    // to 1 at the attachment, each face unmirrored seen from its own side (the side its normal faces along the upper
-    // normal). The facets named in wall_facets (ascending indices, the rim and cap facets) map by T4 about the upper
-    // normal in the frame's units, about wall_origin (a point on the axis; the attachment when not given). Replaces their
-    // corner coordinates and marks them Kit_texture_kind::fitted.
+    // Maps the facets from first_facet on fitted to the leaf frame, marked fitted; wall_facets (ascending) map flat
+    // about wall_origin. See doc/editor/level_kit_shapes.md "Builder".
     void map_fitted         (uint32_t first_facet, const Kit_leaf_frame& frame, std::span<const uint32_t> wall_facets = {}, const std::optional<glm::vec3>& wall_origin = {});
     // The kind of the facets added after this call; metric until set.
     void set_texture_kind   (Kit_texture_kind kind);
@@ -286,7 +279,7 @@ public:
     // A facet whose corners all carry texture coordinate 0 takes them as its corner coordinates.
     void add_mesh    (const GEO::Mesh& mesh);
     // A box from a to b (P4), a != b: width along the horizontal normal of the axis, height along the normal above it;
-    // mapped along a - b (T5).
+    // mapped along a - b.
     void add_beam    (const glm::vec3& a, const glm::vec3& b, float width, float height);
     // Facets between two rows of added vertices of equal count, (first[i], first[i + 1], second[i + 1], second[i]); a
     // cell whose two vertices of one row are one vertex is a triangle, so a row repeating one vertex makes a fan.
@@ -312,11 +305,8 @@ public:
     // their corners normals as at a hard edge's vertex, split by the hard edges alone (a lumpy foliage clump).
     void set_smooth_from(uint32_t first);
 
-    // Writes the facets, their slots (c_kit_slot_attribute), texture kinds and periods (c_kit_texture_kind_attribute,
-    // c_kit_texture_period_attribute), texture
-    // coordinate 0 of every corner that has coordinates, the corner normals of every corner at a vertex of a
-    // hard edge or a smooth vertex (doc/editor/level_kit_shapes.md "Hard edges"), and when any vertex has a wind
-    // branch the erhe::geometry vertex_wind_* attributes of every vertex.
+    // Writes the facets with their slots, texture kinds and periods, texture coordinate 0, the corner normals at
+    // hard edges and smooth vertices, and the wind attributes when a vertex has a wind branch.
     void write       (GEO::Mesh& mesh) const;
 
     [[nodiscard]] auto get_positions() const -> const std::vector<glm::vec3>&;

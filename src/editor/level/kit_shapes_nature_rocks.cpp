@@ -142,7 +142,7 @@ constexpr double spire_near_share = 1.0e-9; // turns: a column at a ledge's end
     return turns - std::floor(turns);
 }
 
-// A ledge: a window of the perimeter in turns (T9: its place follows no column count). The columns inside are set back,
+// A ledge: a window of the perimeter in turns (its place follows no column count). The columns inside are set back,
 // the two at its exact ends half as deep.
 class Spire_ledge
 {
@@ -183,7 +183,7 @@ public:
 
 constexpr double spire_exact_gap = 1.0 / 24.0; // turns: exact places nearer than half a column of the default 12 share one
 
-// The exact places from the ledges' draws alone (T9): each ledge's two ends and the back, a place nearer than
+// The exact places from the ledges' draws alone: each ledge's two ends and the back, a place nearer than
 // spire_exact_gap to an earlier one moved onto it (a ledge's end with it). Returns the back's place.
 [[nodiscard]] auto make_spire_places(const std::span<Spire_ledge> ledges, std::vector<double>& out_places) -> double
 {
@@ -243,7 +243,7 @@ void add_spire_block(Kit_mesh_builder& builder, Kit_random& random, const glm::v
             points[static_cast<std::size_t>((r * spire_block_sides) + i)] = (r == 0) ? point : (point + shift + glm::vec3{0.0f, size * height_draw, 0.0f});
         }
     }
-    // Each column at its widest cell and the band at its longest (U12).
+    // Each column at its widest cell and the band at its longest.
     std::vector<float> point_s;
     std::vector<float> ring_t;
     const float around_length = get_kit_widest_cell_s(points, spire_block_sides, Kit_loft_wrap::closed, point_s);
@@ -474,9 +474,9 @@ void generate_rock_spire(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const float       apex_y     = top_y + (point ? std::min((1.1f * top_radius) + (0.04f * radius), 0.25f * height) : std::min(0.05f * top_radius, 0.02f * height));
     const glm::vec2   apex_shift = (point ? (0.45f * top_radius * roughness) : 0.0f) * glm::vec2{apex_x, apex_z};
     const glm::vec2   apex_at    = center_at(apex_y) + apex_shift;
-    // Along from the dimensions (T9: the columns follow the segment count): each band at its longest, a column whose plan,
+    // Along from the dimensions (the columns follow the segment count): each band at its longest, a column whose plan,
     // flute, lean, shoulder and noise reach out and whose rows shift apart, through the ledges or past them, so every
-    // band's longest cell is at most the tile and the others denser (U12).
+    // band's longest cell is at most the tile and the others denser.
     const float column_reach = (1.0f + (0.28f * roughness)) * (1.0f + (0.12f * roughness)) * (1.0f + (0.096f * roughness));
     std::vector<float> ring_t(row_count, 0.0f);
     float ledge_setback = 1.0f;
@@ -507,7 +507,7 @@ void generate_rock_spire(const Kit_parameter_values& values, GEO::Mesh& mesh)
         previous       = point;
         previous_noise = noise;
     }
-    // Around: each exact column at its angle (T9), the columns between two of them sharing the turn between by their
+    // Around: each exact column at its angle, the columns between two of them sharing the turn between by their
     // widest cells over all rows, so the flutes take their width.
     std::vector<float> widest_cell(n, 0.0f);
     for (std::size_t r = 0; r < row_count; ++r) {
@@ -623,9 +623,9 @@ void generate_basalt_columns(const Kit_parameter_values& values, GEO::Mesh& mesh
     // Heights: whole steps down from the height, a smooth field rising toward a seeded side and toward the middle with a
     // little noise, then at most one step between neighbours: terraces.
     Kit_random random{values.get_seed(), "basalt columns"};
-    const float     heading = random.next_range(0.0f, 2.0f * std::numbers::pi_v<float>);
+    const float     heading = random.next_range(0.0f, kit_two_pi);
     const glm::vec2 rise_direction{std::cos(heading), -std::sin(heading)};
-    const float     wave_phase = random.next_range(0.0f, 2.0f * std::numbers::pi_v<float>);
+    const float     wave_phase = random.next_range(0.0f, kit_two_pi);
     const int       max_steps  = static_cast<int>(std::floor(((height * spread) / step) + 1.0e-4f));
     const float     extent     = std::max(radius, 1.0e-3f);
     std::vector<int> steps(cells.size());

@@ -78,7 +78,7 @@ void make_shaft_section(const int flutes, const int sides, const Column_order& o
         }
         return;
     }
-    const float span    = 2.0f * std::numbers::pi_v<float> / static_cast<float>(flutes);
+    const float span    = kit_two_pi / static_cast<float>(flutes);
     const float fillet  = order.fillet * span;
     const int   edges   = (order.fillet > 0.0f) ? 2 : 1;
     const int   grooves = std::max(2, static_cast<int>(std::lround((2.0f * static_cast<float>(sides)) / static_cast<float>(flutes))) - edges);
@@ -227,7 +227,7 @@ void generate_column(const Kit_parameter_values& values, GEO::Mesh& mesh)
         };
         for (const Leaf_row& row : leaf_rows) {
             for (int k = 0; k < row.count; ++k) {
-                const float     angle   = (2.0f * std::numbers::pi_v<float> * ((static_cast<float>(k) * (8.0f / static_cast<float>(row.count))) + row.phase)) / 8.0f;
+                const float     angle   = (kit_two_pi * ((static_cast<float>(k) * (8.0f / static_cast<float>(row.count))) + row.phase)) / 8.0f;
                 const glm::vec3 outward{std::cos(angle), 0.0f, -std::sin(angle)};
                 const float     rise    = row.rise * bell;
                 const glm::vec3 base    = ((top_radius + (0.01f * d)) * outward) + glm::vec3{0.0f, capital_y + (row.start * bell), 0.0f};
@@ -316,7 +316,7 @@ void generate_entablature(const Kit_parameter_values& values, GEO::Mesh& mesh)
         }
         bottom = bands[k].top;
     }
-    // Strips (L7), ruled: s along the entablature, t across the face; the vertices are shared with the end caps, which
+    // Strips, ruled: s along the entablature, t across the face; the vertices are shared with the end caps, which
     // state their own coordinates.
     for (std::size_t i = 0; (i + 1) < front.size(); ++i) {
         const std::array<uint32_t, 2> front_a{front[i].start,     front[i].end};
@@ -350,7 +350,7 @@ void generate_entablature(const Kit_parameter_values& values, GEO::Mesh& mesh)
         builder.add_polygon(start_cap);
         builder.add_polygon(end_cap);
     };
-    // The caps are literal faces on the strips' vertices: each maps by T4 from the piece's frame.
+    // The caps are literal faces on the strips' vertices: each maps as flat faces from the piece's frame.
     const uint32_t first_cap_facet = builder.get_facet_count();
     std::vector<Outline_point> piece;
     for (std::size_t k = 0; k < bands.size(); ++k) {

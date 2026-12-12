@@ -556,8 +556,8 @@ auto make_stairs(
     }
     constexpr std::size_t left  = 0;
     constexpr std::size_t right = 1;
-    // The sides unrolled, each facet in its own plane (planar): u along the side's plan length, its sign that of T4 on the
-    // first cell, v down from y = 0 (T4 on an upright face).
+    // The sides unrolled, each facet in its own plane (planar): u along the side's plan length, its sign that of a flat map on the
+    // first cell, v down from y = 0 (as on an upright face).
     static thread_local std::vector<glm::vec2> side_params;
     side_params.assign(builder.get_positions().size(), glm::vec2{0.0f});
     ERHE_VERIFY(sections.size() >= 2);
@@ -567,7 +567,7 @@ auto make_stairs(
             return (s == 0) ? section.left : section.right;
         };
         const glm::dvec2 outward = (s == 0) ? (sections[0].left - sections[0].right) : (sections[0].right - sections[0].left);
-        // T4's u direction in plan, cross(up, outward), is (outward.z, -outward.x).
+        // A flat map's u direction in plan, cross(up, outward), is (outward.z, -outward.x).
         const double sign   = (((outward.y * travel.x) - (outward.x * travel.y)) >= 0.0) ? 1.0 : -1.0;
         double       length = 0.0;
         for (std::size_t i = 0; i < sections.size(); ++i) {
@@ -583,7 +583,7 @@ auto make_stairs(
     const Kit_texture_frame texture_frame{};
     uint32_t                mapped_until = 0;
     // The bottom unrolled (metric): s the arc length of the path through the sections' middles, each run times its slope
-    // length per run, t across from the middle, the left side positive (T3).
+    // length per run, t across from the middle, the left side positive.
     static thread_local std::vector<float> bottom_s;
     bottom_s.assign(sections.size(), 0.0f);
     for (std::size_t i = 1; i < sections.size(); ++i) {

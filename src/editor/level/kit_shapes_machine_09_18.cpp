@@ -12,7 +12,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <initializer_list>
-#include <numbers>
 #include <span>
 #include <string>
 #include <string_view>
@@ -25,12 +24,8 @@ namespace editor {
 
 namespace {
 
-constexpr float pi     = std::numbers::pi_v<float>;
 // Turned surfaces of eight or more segments shade round; hexagons, teeth and steps keep their edges.
 constexpr float machine_hard_edge_degrees = 50.0f;
-constexpr glm::vec3 x_axis{1.0f, 0.0f, 0.0f};
-constexpr glm::vec3 y_axis{0.0f, 1.0f, 0.0f};
-constexpr glm::vec3 z_axis{0.0f, 0.0f, 1.0f};
 
 [[nodiscard]] auto make_base_connector() -> Kit_connector
 {
@@ -50,10 +45,10 @@ void add_gear_tooth(
     const float       lean
 )
 {
-    const glm::vec3 along  = glm::cross(y_axis, out);
+    const glm::vec3 along  = glm::cross(kit_y_axis, out);
     const float     root   = -1.4f * module; // a little inside the root line
     const float     tip    = module;
-    const float     pitch  = 0.25f * pi * module;
+    const float     pitch  = 0.25f * kit_pi * module;
     const float     height = y1 - y0;
     const glm::vec3 top    = glm::vec3{center.x, y1, center.z} + (((0.5f * height) * lean) * along);
     const std::vector<glm::vec3> outline{
@@ -66,7 +61,7 @@ void add_gear_tooth(
 // A frame whose y runs along +X from the origin given: for a round bar along X.
 [[nodiscard]] auto make_x_frame(const glm::vec3& origin) -> Kit_frame
 {
-    return Kit_frame{.origin = origin, .x = y_axis, .y = x_axis, .z = -z_axis};
+    return Kit_frame{.origin = origin, .x = kit_y_axis, .y = kit_x_axis, .z = -kit_z_axis};
 }
 
 // A round bar along +X from `origin`.
@@ -118,12 +113,7 @@ void add_bored_plate(Kit_mesh_builder& builder, const Bored_plate& plate)
         points[(2 * count) + j]  = plate.center + top + (plate.hole * out);
         points[(3 * count) + j]  = plate.center + (plate.hole * out);
     }
-    // A lying plate's faces take world up, as a lying lathe's caps do (T4).
-    const bool              standing   = std::abs(glm::dot(glm::normalize(plate.axis), y_axis)) >= std::cos(0.25f * pi);
-    const Kit_texture_frame flat_frame = standing
-        ? Kit_texture_frame{.origin = frame.origin, .x_axis = frame.x, .up_axis = frame.y}
-        : Kit_texture_frame{.origin = frame.origin, .x_axis = glm::cross(y_axis, plate.axis), .up_axis = y_axis};
-    add_kit_bored_plate(builder, points, static_cast<int>(count), get_kit_texture_seam_point(frame, outline), flat_frame);
+    add_kit_bored_plate(builder, points, static_cast<int>(count), get_kit_texture_seam_point(frame, outline), get_kit_flat_frame(frame));
 }
 
 //
@@ -145,8 +135,8 @@ public:
         // The eyes stay apart on a short rod.
         small_bore  = std::min(0.5f * values.get_float("small_bore"), 0.1f * length);
         big_bore    = std::min(0.5f * values.get_float("big_bore"), 0.16f * length);
-        small_hole  = small_bore / std::cos(pi / static_cast<float>(rod_small_round));
-        big_hole    = big_bore / std::cos(pi / static_cast<float>(rod_big_round));
+        small_hole  = small_bore / std::cos(kit_pi / static_cast<float>(rod_small_round));
+        big_hole    = big_bore / std::cos(kit_pi / static_cast<float>(rod_big_round));
         small_outer = 1.8f * small_bore;
         big_outer   = 1.6f * big_bore;
     }
@@ -242,7 +232,7 @@ public:
     // The unit direction from the axis to throw k's pin: the first throw's pin stands up.
     [[nodiscard]] auto get_throw(const int k) const -> glm::vec3
     {
-        const float angle = (cross ? (0.5f * pi) : pi) * static_cast<float>(k);
+        const float angle = (cross ? (0.5f * kit_pi) : kit_pi) * static_cast<float>(k);
         return glm::vec3{0.0f, std::cos(angle), std::sin(angle)};
     }
     // Where throw k's first web begins along X.
@@ -280,7 +270,7 @@ void generate_crankshaft(const Kit_parameter_values& values, GEO::Mesh& mesh)
         builder.set_slot(crank_metal_slot);
         for (const float at : {x, x + crank.web + crank.pin}) {
             // A web from its counterweight past the axis out to the pin.
-            const Kit_frame place{.origin = glm::vec3{at, crank.axis_y, 0.0f}, .x = x_axis, .y = out, .z = glm::cross(x_axis, out)};
+            const Kit_frame place{.origin = glm::vec3{at, crank.axis_y, 0.0f}, .x = kit_x_axis, .y = out, .z = glm::cross(kit_x_axis, out)};
             builder.add_box(
                 place,
                 glm::vec3{0.0f, -((0.5f * crank.radius) + (0.8f * crank.journal)), -0.8f * crank.journal},
@@ -321,7 +311,7 @@ void generate_follower(const Kit_parameter_values& values, GEO::Mesh& mesh)
     Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     if (form == "roller") {
         // The roller's axis lies along Z; a side of its ring is on the ground, around the origin.
-        const Kit_frame place{.origin = glm::vec3{0.0f, d * std::cos(pi / 12.0f), 0.0f}, .x = -y_axis, .y = z_axis, .z = -x_axis};
+        const Kit_frame place = make_kit_frame_along(glm::vec3{0.0f, d * std::cos(kit_pi / 12.0f), 0.0f}, kit_z_axis);
         const std::array<Kit_lathe_ring, 2> rings{{{d, -0.4f * d}, {d, 0.4f * d}}};
         builder.set_slot(follower_steel_slot);
         add_lathe(builder, place, Kit_lathe{.rings = rings, .segments = 12, .phase = Kit_lathe_phase::side});
@@ -393,7 +383,7 @@ void generate_camshaft(const Kit_parameter_values& values, GEO::Mesh& mesh)
     for (int k = 0; k < lobes; ++k) {
         const float x = (-0.5f * length) + (cell * static_cast<float>(k + 1)) - (0.5f * width);
         add_bored_plate(builder, Bored_plate{
-            .center = glm::vec3{x, axis_y, 0.0f}, .e1 = y_axis, .e2 = z_axis, .axis = x_axis,
+            .center = glm::vec3{x, axis_y, 0.0f}, .e1 = kit_y_axis, .e2 = kit_z_axis, .axis = kit_x_axis,
             .thickness = width, .hole = 0.9f * shaft, .turn = step * static_cast<float>(k), .reach = reach
         });
     }
@@ -466,9 +456,9 @@ void generate_bevel_gear(const Kit_parameter_values& values, GEO::Mesh& mesh)
         // body to a tip a module outside the pitch cone.
         const float     angle  = (kit_two_pi * (static_cast<float>(i) - 0.25f)) / static_cast<float>(bevel.teeth);
         const glm::vec3 out    = get_kit_around_y(angle);
-        const glm::vec3 along  = glm::cross(y_axis, out);
-        const glm::vec3 normal = (std::cos(bevel.cone) * out) + (std::sin(bevel.cone) * y_axis);
-        const glm::vec3 center = (bevel.pitch * out) + (bevel.foot * y_axis);
+        const glm::vec3 along  = glm::cross(kit_y_axis, out);
+        const glm::vec3 normal = (std::cos(bevel.cone) * out) + (std::sin(bevel.cone) * kit_y_axis);
+        const glm::vec3 center = (bevel.pitch * out) + (bevel.foot * kit_y_axis);
         const std::array<glm::vec3, 4> large{{
             center - ((1.05f * m) * along) - ((1.4f * m) * normal), center + ((1.05f * m) * along) - ((1.4f * m) * normal),
             center + ((0.4f * m) * along) + (m * normal),           center - ((0.4f * m) * along) + (m * normal)
@@ -507,20 +497,20 @@ public:
     {
         radius = std::max(0.5f * values.get_float("diameter"), 1.5f * module);
         half   = 0.5f * module;
-        lead   = pi * module * static_cast<float>(starts);
+        lead   = kit_pi * module * static_cast<float>(starts);
         length = lead * static_cast<float>(turns);
         // The thread reaches a module outside the pitch cylinder and 1.25 modules inside it, like a rack's tooth.
         depth  = 1.125f * module;
         middle = radius - (0.125f * module);
         // Over the thread's inner chords and under a wheel's tooth tips, so a lying worm rests on its thread.
-        shaft  = (radius - (1.15f * module)) * std::cos(pi / static_cast<float>(worm_stretches));
-        axis_y = (radius + module) * std::cos(pi / static_cast<float>(worm_stretches));
+        shaft  = (radius - (1.15f * module)) * std::cos(kit_pi / static_cast<float>(worm_stretches));
+        axis_y = (radius + module) * std::cos(kit_pi / static_cast<float>(worm_stretches));
         // The thread crosses the top a quarter of the axial pitch along +X from a gap's middle, so a joined wheel's
         // tooth, a quarter pitch beside its mesh connector, stands in that gap.
         const float s = static_cast<float>(starts);
         float phase = 0.25f - (s * (11.0f / 24.0f)) + (0.5f * s * static_cast<float>(turns));
         phase -= std::round(phase);
-        shift  = pi * module * phase;
+        shift  = kit_pi * module * phase;
         reach  = (0.5f * length) + (2.0f * shaft) + std::abs(shift);
         pitch  = 0.5f * module * static_cast<float>(teeth);
         width  = 1.2f * radius;
@@ -581,7 +571,7 @@ void generate_worm(const Kit_parameter_values& values, GEO::Mesh& mesh)
                 const float     angle = kit_two_pi * (turn + (0.5f / static_cast<float>(worm_stretches)) + (static_cast<float>(start) / static_cast<float>(worm.starts)));
                 const glm::vec3 out{0.0f, -std::cos(angle), -std::sin(angle)};
                 const float     x     = (-0.5f * worm.length) + worm.shift + (worm.lead * turn);
-                points.push_back(Kit_sweep_station{.center = glm::vec3{x, worm.axis_y, 0.0f} + (worm.middle * out), .side = out, .up = x_axis});
+                points.push_back(Kit_sweep_station{.center = glm::vec3{x, worm.axis_y, 0.0f} + (worm.middle * out), .side = out, .up = kit_x_axis});
             }
             get_kit_wire_station_s(points, worm.half, worm.depth, station_s);
             add_kit_wire(builder, points, worm.half, worm.depth, station_s);
@@ -678,7 +668,7 @@ void generate_washer(const Kit_parameter_values& values, GEO::Mesh& mesh)
         for (int k = 0; k <= washer_stretches; ++k) {
             const glm::vec3 out  = get_kit_around_y(glm::radians(340.0f) * static_cast<float>(k) / static_cast<float>(washer_stretches));
             const float     rise = (k <= washer_flat) ? 0.0f : (static_cast<float>(k - washer_flat) / static_cast<float>(washer_stretches - washer_flat));
-            points.push_back(Kit_sweep_station{.center = (center * out) + ((half + (rise * washer_rise * 2.0f * half)) * y_axis), .side = out, .up = y_axis});
+            points.push_back(Kit_sweep_station{.center = (center * out) + ((half + (rise * washer_rise * 2.0f * half)) * kit_y_axis), .side = out, .up = kit_y_axis});
         }
         std::vector<float> station_s;
         get_kit_wire_station_s(points, half, half, station_s);
@@ -689,7 +679,7 @@ void generate_washer(const Kit_parameter_values& values, GEO::Mesh& mesh)
             .rings = make_kit_ring_profile(0.55f * d, 1.1f * d, 0.0f, t), .segments = 16, .bottom = Kit_lathe_cap::loop, .top = Kit_lathe_cap::loop
         });
         if (form == "toothed") {
-            const float half = (0.3f * pi * 1.1f * d) / static_cast<float>(teeth);
+            const float half = (0.3f * kit_pi * 1.1f * d) / static_cast<float>(teeth);
             for (int k = 0; k < teeth; ++k) {
                 const Kit_frame place = make_kit_frame_turned(glm::vec3{0.0f}, get_kit_around_y(kit_two_pi * (static_cast<float>(k) + 0.25f) / static_cast<float>(teeth)));
                 builder.add_box(place, glm::vec3{d, 0.1f * t, -half}, glm::vec3{1.4f * d, 0.9f * t, half});
@@ -766,13 +756,13 @@ void generate_pillow_block(const Kit_parameter_values& values, GEO::Mesh& mesh)
     // The pedestal stops under the bush, out of the shaft's way.
     builder.add_box(glm::vec3{-0.8f * outer, 0.8f * foot, -0.4f * depth}, glm::vec3{0.8f * outer, height - (1.1f * bore), 0.4f * depth});
     // The housing and the bush in it, around Z; the bush takes a shaft of the bore.
-    const Kit_frame around_z{.origin = glm::vec3{0.0f, height, -0.5f * depth}, .x = x_axis, .y = z_axis, .z = -y_axis};
+    const Kit_frame around_z{.origin = glm::vec3{0.0f, height, -0.5f * depth}, .x = kit_x_axis, .y = kit_z_axis, .z = -kit_y_axis};
     add_lathe(builder, around_z, Kit_lathe{
         .rings = make_kit_ring_profile(1.1f * bore, outer, 0.05f * depth, 0.95f * depth), .segments = 16, .bottom = Kit_lathe_cap::loop, .top = Kit_lathe_cap::loop
     });
     builder.set_slot(pillow_steel_slot);
     add_lathe(builder, around_z, Kit_lathe{ // flats at the bore
-        .rings = make_kit_ring_profile(bore / std::cos(pi / 12.0f), 1.15f * bore, 0.0f, depth), .segments = 12, .bottom = Kit_lathe_cap::loop, .top = Kit_lathe_cap::loop
+        .rings = make_kit_ring_profile(bore / std::cos(kit_pi / 12.0f), 1.15f * bore, 0.0f, depth), .segments = 12, .bottom = Kit_lathe_cap::loop, .top = Kit_lathe_cap::loop
     });
     // The bolts' heads on the base's two ends.
     const float head = std::min(0.05f * width, 0.2f * depth);
@@ -853,12 +843,12 @@ void add_machine_09_18_shapes(std::vector<Kit_shape_definition>& shapes)
         shape.generator       = generate_crankshaft;
         shape.get_connectors  = [](const Kit_parameter_values& values, std::vector<Kit_connector>& out_connectors) {
             const Crank_form crank{values};
-            out_connectors.push_back(Kit_connector{.name = "start", .position = glm::vec3{-0.5f * crank.length, crank.axis_y, 0.0f}, .outward = -x_axis, .up = y_axis});
-            out_connectors.push_back(Kit_connector{.name = "end",   .position = glm::vec3{ 0.5f * crank.length, crank.axis_y, 0.0f}, .outward =  x_axis, .up = y_axis});
+            out_connectors.push_back(Kit_connector{.name = "start", .position = glm::vec3{-0.5f * crank.length, crank.axis_y, 0.0f}, .outward = -kit_x_axis, .up = kit_y_axis});
+            out_connectors.push_back(Kit_connector{.name = "end",   .position = glm::vec3{ 0.5f * crank.length, crank.axis_y, 0.0f}, .outward =  kit_x_axis, .up = kit_y_axis});
             out_connectors.push_back(make_base_connector());
             // The first throw's pin: outward from the axis, up along the shaft.
             const float x = crank.get_throw_x(0) + crank.web + (0.5f * crank.pin);
-            out_connectors.push_back(Kit_connector{.name = "pin", .position = glm::vec3{x, crank.axis_y + crank.radius, 0.0f}, .outward = y_axis, .up = x_axis});
+            out_connectors.push_back(Kit_connector{.name = "pin", .position = glm::vec3{x, crank.axis_y + crank.radius, 0.0f}, .outward = kit_y_axis, .up = kit_x_axis});
         };
         shapes.push_back(std::move(shape));
     }
@@ -891,8 +881,8 @@ void add_machine_09_18_shapes(std::vector<Kit_shape_definition>& shapes)
         shape.get_connectors  = [](const Kit_parameter_values& values, std::vector<Kit_connector>& out_connectors) {
             const float top = get_follower_head(values.get_enum("form"), values.get_float("diameter")) + values.get_float("stem");
             out_connectors.push_back(make_base_connector());
-            out_connectors.push_back(Kit_connector{.name = "contact", .position = glm::vec3{0.0f}, .outward = -y_axis, .up = z_axis});
-            out_connectors.push_back(Kit_connector{.name = "top", .position = glm::vec3{0.0f, top, 0.0f}, .outward = y_axis, .up = z_axis});
+            out_connectors.push_back(Kit_connector{.name = "contact", .position = glm::vec3{0.0f}, .outward = -kit_y_axis, .up = kit_z_axis});
+            out_connectors.push_back(Kit_connector{.name = "top", .position = glm::vec3{0.0f, top, 0.0f}, .outward = kit_y_axis, .up = kit_z_axis});
         };
         shapes.push_back(std::move(shape));
     }
@@ -924,8 +914,8 @@ void add_machine_09_18_shapes(std::vector<Kit_shape_definition>& shapes)
         shape.get_connectors  = [](const Kit_parameter_values& values, std::vector<Kit_connector>& out_connectors) {
             const float half   = 0.5f * values.get_float("length");
             const float axis_y = (1.3f * values.get_float("radius")) + values.get_float("lift");
-            out_connectors.push_back(Kit_connector{.name = "start", .position = glm::vec3{-half, axis_y, 0.0f}, .outward = -x_axis, .up = y_axis});
-            out_connectors.push_back(Kit_connector{.name = "end",   .position = glm::vec3{ half, axis_y, 0.0f}, .outward =  x_axis, .up = y_axis});
+            out_connectors.push_back(Kit_connector{.name = "start", .position = glm::vec3{-half, axis_y, 0.0f}, .outward = -kit_x_axis, .up = kit_y_axis});
+            out_connectors.push_back(Kit_connector{.name = "end",   .position = glm::vec3{ half, axis_y, 0.0f}, .outward =  kit_x_axis, .up = kit_y_axis});
             out_connectors.push_back(make_base_connector());
         };
         shapes.push_back(std::move(shape));
@@ -958,7 +948,7 @@ void add_machine_09_18_shapes(std::vector<Kit_shape_definition>& shapes)
         shape.get_connectors  = [](const Kit_parameter_values& values, std::vector<Kit_connector>& out_connectors) {
             const Bevel_form bevel{values};
             out_connectors.push_back(make_base_connector());
-            out_connectors.push_back(Kit_connector{.name = "axis", .position = glm::vec3{0.0f, bevel.top, 0.0f}, .outward = y_axis, .up = z_axis});
+            out_connectors.push_back(Kit_connector{.name = "axis", .position = glm::vec3{0.0f, bevel.top, 0.0f}, .outward = kit_y_axis, .up = kit_z_axis});
             // On the large end's pitch circle: outward across the cone, up along it toward the apex.
             out_connectors.push_back(Kit_connector{
                 .name     = "mesh",
@@ -986,12 +976,12 @@ void add_machine_09_18_shapes(std::vector<Kit_shape_definition>& shapes)
         shape.display_name    = "Worm";
         shape.description     =
             "Worm: a shaft (slot steel) along X with a helical thread of twelve stretches to a turn, lying on its "
-            "thread; its lead is pi times the module for each start. Or the worm wheel it drives, lying flat with a "
+            "thread; its lead is kit_pi times the module for each start. Or the worm wheel it drives, lying flat with a "
             "bush (slot steel) in its bore: its pitch diameter is its teeth times the module.";
         shape.tags            = {"decoration", "machine", "gear", "worm", "size:0.5x0.15"};
         shape.parameters      = {
             derive_enum (make_enum_parameter  ("form",     "The worm or its wheel", {"worm", "wheel"}, 0)),
-            derive_float(make_length_parameter("module",   "Pitch over pi: the wheel's pitch diameter for each tooth", 0.03f, Kit_default_scale::meters, 0.005f, 0.2f), 0.02f, 0.04f, 0.01f),
+            derive_float(make_length_parameter("module",   "Pitch over kit_pi: the wheel's pitch diameter for each tooth", 0.03f, Kit_default_scale::meters, 0.005f, 0.2f), 0.02f, 0.04f, 0.01f),
             derive_float(make_length_parameter("diameter", "Pitch diameter of the worm; at least three modules", 0.12f, Kit_default_scale::meters, 0.02f, 1.0f), 0.1f, 0.16f, 0.02f),
             derive_int  (make_count_parameter ("starts",   "Threads of the worm", 1, 1, worm_start_max), 1, 2),
             derive_int  (make_count_parameter ("turns",    "Turns of each thread", 4, worm_turn_min, worm_turn_max), 3, 5),
@@ -1010,17 +1000,17 @@ void add_machine_09_18_shapes(std::vector<Kit_shape_definition>& shapes)
             const Worm_form worm{values};
             out_connectors.push_back(make_base_connector());
             if (worm.wheel) {
-                out_connectors.push_back(Kit_connector{.name = "axis", .position = glm::vec3{0.0f, 1.25f * worm.width, 0.0f}, .outward = y_axis, .up = z_axis});
-                add_side_connector(out_connectors, "mesh", glm::vec3{worm.pitch, 0.5f * worm.width, 0.0f}, x_axis);
+                out_connectors.push_back(Kit_connector{.name = "axis", .position = glm::vec3{0.0f, 1.25f * worm.width, 0.0f}, .outward = kit_y_axis, .up = kit_z_axis});
+                add_side_connector(out_connectors, "mesh", glm::vec3{worm.pitch, 0.5f * worm.width, 0.0f}, kit_x_axis);
                 for (int quarter = 1; quarter <= 3; ++quarter) {
                     const glm::vec2 p = get_kit_gear_boundary_direction(quarter, worm.teeth);
                     const glm::vec3 out{p.x, 0.0f, p.y};
                     add_side_connector(out_connectors, c_kit_gear_boundary_names[static_cast<std::size_t>(quarter - 1)], (worm.pitch * out) + glm::vec3{0.0f, 0.5f * worm.width, 0.0f}, out);
                 }
             } else {
-                out_connectors.push_back(Kit_connector{.name = "axis", .position = glm::vec3{worm.reach, worm.axis_y, 0.0f}, .outward = x_axis, .up = y_axis});
+                out_connectors.push_back(Kit_connector{.name = "axis", .position = glm::vec3{worm.reach, worm.axis_y, 0.0f}, .outward = kit_x_axis, .up = kit_y_axis});
                 // Up across the axis, so that joined to a wheel's mesh connector the worm's axis crosses the wheel's.
-                out_connectors.push_back(Kit_connector{.name = "mesh", .position = glm::vec3{0.0f, worm.axis_y + worm.radius, 0.0f}, .outward = y_axis, .up = z_axis});
+                out_connectors.push_back(Kit_connector{.name = "mesh", .position = glm::vec3{0.0f, worm.axis_y + worm.radius, 0.0f}, .outward = kit_y_axis, .up = kit_z_axis});
             }
         };
         shapes.push_back(std::move(shape));
@@ -1052,7 +1042,7 @@ void add_machine_09_18_shapes(std::vector<Kit_shape_definition>& shapes)
         shape.generator       = generate_pulley;
         shape.get_connectors  = [](const Kit_parameter_values& values, std::vector<Kit_connector>& out_connectors) {
             out_connectors.push_back(make_base_connector());
-            out_connectors.push_back(Kit_connector{.name = "axis", .position = glm::vec3{0.0f, values.get_float("width"), 0.0f}, .outward = y_axis, .up = z_axis});
+            out_connectors.push_back(Kit_connector{.name = "axis", .position = glm::vec3{0.0f, values.get_float("width"), 0.0f}, .outward = kit_y_axis, .up = kit_z_axis});
         };
         shapes.push_back(std::move(shape));
     }
@@ -1141,7 +1131,7 @@ void add_machine_09_18_shapes(std::vector<Kit_shape_definition>& shapes)
         shape.generator       = generate_pillow_block;
         shape.get_connectors  = [](const Kit_parameter_values& values, std::vector<Kit_connector>& out_connectors) {
             out_connectors.push_back(make_base_connector());
-            add_side_connector(out_connectors, "axis", glm::vec3{0.0f, values.get_float("height"), 0.5f * values.get_float("depth")}, z_axis);
+            add_side_connector(out_connectors, "axis", glm::vec3{0.0f, values.get_float("height"), 0.5f * values.get_float("depth")}, kit_z_axis);
         };
         shapes.push_back(std::move(shape));
     }

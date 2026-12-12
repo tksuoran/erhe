@@ -23,10 +23,8 @@ namespace editor {
 
 namespace {
 
-// A closed solid of rings on the loft (L3): fans to the two cap points, two triangles to a cell, mapped around (T6) at
-// around_length (a ring's points follow detail, so it states the length from the solid's dimensions, N2), smooth
-// shaded, hard edges at the rings in hard_rings; ring_w1, when given, is the w1 of each ring inside a branch scope;
-// ring_t and end_t, when given, the rings' and the cap points' metres along (Kit_loft).
+// A closed solid of rings on the loft: fans to the two cap points, smooth shaded, hard edges at hard_rings, mapped
+// around at around_length (stated from the dimensions, as the points follow detail); ring_w1, ring_t, end_t as Kit_loft.
 auto add_rounded_solid(
     Kit_mesh_builder&                builder,
     const std::span<const glm::vec3> points,
@@ -344,7 +342,7 @@ void add_rock_piece(Kit_mesh_builder& builder, Kit_random& random, const Rock_fo
         apex = mean + (toward_a * (a - mean)) + (toward_b * (b - mean)) + glm::vec3{0.0f, form.crown * height, 0.0f};
     }
     const bool crowned = (form.crown > 0.0f);
-    // Each column at its widest cell and each band at its longest (U12): the sides and the strata differ.
+    // Each column at its widest cell and each band at its longest: the sides and the strata differ.
     std::vector<float> point_s;
     std::vector<float> ring_t;
     const float around_length = get_kit_widest_cell_s(points, static_cast<int>(side_count), Kit_loft_wrap::closed, point_s);
@@ -449,9 +447,9 @@ constexpr float land_second_shift = 2.0f / 20.0f;
     return (distance <= (half_width + land_bench_taper)) ? 1u : 0u;
 }
 
-// The metres along a column from the ground ring to each ring, from the dimensions (T9: the columns follow the detail):
+// The metres along a column from the ground ring to each ring, from the dimensions (the columns follow the detail):
 // each band at its longest, where a full bench, the deepest gully and the draws all reach out, so every band's longest
-// cell is at most the tile and the others denser (U12).
+// cell is at most the tile and the others denser.
 void get_land_ring_t(const float run, const float height, const float erosion, std::array<float, 7>& out_ring_t)
 {
     // The rock rings' radial and height draws; the bench row's height follows the brow's, its inset a full bench.
@@ -490,7 +488,7 @@ void generate_land_mass(const Kit_parameter_values& values, GEO::Mesh& mesh)
         directions[i] = get_kit_around_y(kit_two_pi * point_s[i]);
     }
 
-    // Two benches by angle, from a stream of their own (T9): the columns within each one's window; 2 is a full bench,
+    // Two benches by angle, from a stream of their own: the columns within each one's window; 2 is a full bench,
     // 1 its tapering end.
     Kit_random bench_random{values.get_seed(), "land mass benches"};
     const float first_center  = bench_random.next_range(0.0f, 1.0f);
@@ -535,8 +533,8 @@ void generate_land_mass(const Kit_parameter_values& values, GEO::Mesh& mesh)
         }
     }
     const std::array<uint32_t, 2> end_slots{land_earth_slot, land_grass_slot};
-    // Mapped around like the hill, from the dimensions (T9): the foot's circumference, each column at its angle, v down
-    // the flanks from the top; the ground and the level top are flat fans and map by T4.
+    // Mapped around like the hill, from the dimensions: the foot's circumference, each column at its angle, v down
+    // the flanks from the top; the ground and the level top are flat fans and map as flat faces.
     std::array<float, 7> ring_t{};
     get_land_ring_t(run, height, erosion, ring_t);
     const std::array<float, 2> end_t{-base_radius, ring_t.back() + (base_radius - (land_rim_inset * run))};
@@ -640,7 +638,7 @@ public:
         rim[i] = (surface.radius * column_lobes[i]) * get_kit_around_y(kit_two_pi * (static_cast<float>(i) + offset) / static_cast<float>(n));
     }
     // The crest stands toward a direction drawn by angle, not by column, from a stream of its own, so neither the
-    // columns nor their draws move it (T9: the columns follow the detail).
+    // columns nor their draws move it (the columns follow the detail).
     Kit_random crest_random{values.get_seed(), "hill crest"};
     surface.steep_angle = crest_random.next_range(0.0f, kit_two_pi);
     const float crest_draw = crest_random.next_range(hill_crest_reach_min, hill_crest_reach_max);
@@ -691,9 +689,9 @@ constexpr int      hill_rock_max         = 4;
 constexpr uint32_t hill_rock_levels      = 4;     // a rock stands at one of these distance shares from the crest
 constexpr float    hill_rock_step_degrees = 20.0f; // between the rocks around the crest's direction
 
-// The metres along a column from the rim to each ring and to the crest, from the dimensions (N2: the rings follow the
+// The metres along a column from the rim to each ring and to the crest, from the dimensions (the rings follow the
 // detail): the profile of the longest column, the crest at its farthest from the rim's far side and the flank at its
-// highest, so every band's longest cell is at most the tile and the others denser (U12).
+// highest, so every band's longest cell is at most the tile and the others denser.
 void get_hill_ring_t(const Hill_surface& surface, std::vector<float>& out_ring_t, float& out_crest_t)
 {
     constexpr int   steps = 64;
@@ -733,8 +731,8 @@ void generate_hill(const Kit_parameter_values& values, GEO::Mesh& mesh)
     Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     builder.set_slot(hill_grass_slot);
     // The rings from the rim up, a fan to the crest over the last and one to the ground under the first. Mapped around
-    // from the dimensions (T9): the footprint's circumference, v from the crest down the profile; the ground fan is
-    // flat and maps by T4.
+    // from the dimensions: the footprint's circumference, v from the crest down the profile; the ground fan is
+    // flat and maps as flat faces.
     std::vector<float> ring_t;
     float              crest_t = 0.0f;
     get_hill_ring_t(surface, ring_t, crest_t);
@@ -754,7 +752,7 @@ void generate_hill(const Kit_parameter_values& values, GEO::Mesh& mesh)
         .seam_point    = get_kit_loft_texture_seam_point(ring_points, static_cast<int>(n))
     });
 
-    // Outcrops: rocks sunk into the steep side, placed by angle and distance share from the crest (T9).
+    // Outcrops: rocks sunk into the steep side, placed by angle and distance share from the crest.
     builder.set_slot(hill_rock_slot);
     Kit_random rock_random{values.get_seed(), "hill rocks"};
     const Rock_form form = get_rock_form("boulder");
@@ -1084,8 +1082,8 @@ void add_conifer_tier(Kit_mesh_builder& builder, Kit_random& random, Kit_random&
             points.push_back(base + glm::vec3{reach * direction.x, y, reach * direction.z});
         }
     }
-    // Along from the dimensions (N2: the rings' points follow the detail): each band at its longest cell over the
-    // columns the draws can make (U12), the cap points at their distance from the inner ring and the widest upper ring.
+    // Along from the dimensions (the rings' points follow the detail): each band at its longest cell over the
+    // columns the draws can make, the cap points at their distance from the inner ring and the widest upper ring.
     std::vector<glm::vec3> profile;
     profile.reserve(3 * 8);
     for (int r = 0; r < 3; ++r) {

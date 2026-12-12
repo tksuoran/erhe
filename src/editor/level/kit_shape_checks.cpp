@@ -646,8 +646,8 @@ auto get_edge_texcoords(const GEO::Mesh& mesh, const Facet_texcoords& texcoords,
 
 enum class Edge_map : unsigned int {
     continuous = 0, // the coordinates agree at both ends
-    seam_u,         // one translation at both ends along u (around a T6 surface)
-    seam_v,         // one translation at both ends along v (around an `along` member, T5)
+    seam_u,         // one translation at both ends along u (around a surface around an axis)
+    seam_v,         // one translation at both ends along v (around an `along` member)
     broken
 };
 
@@ -747,7 +747,7 @@ auto check_kit_texcoords(const GEO::Mesh& mesh, const float crease_degrees) -> K
             add_texcoord_problem(report, fmt::format("K2 facet {} has no area in texture space", f));
             continue;
         }
-        // T4 and map_fitted() put v against the outward side's up: an unmirrored facet winds clockwise in texture space.
+        // Flat maps and map_fitted() put v against the outward side's up: an unmirrored facet winds clockwise in texture space.
         if (area > 0.0f) {
             ++report.mirrored;
             add_texcoord_problem(report, fmt::format("K3 facet {} is mirrored (uv area {})", f, area));
@@ -793,7 +793,7 @@ auto check_kit_texcoords(const GEO::Mesh& mesh, const float crease_degrees) -> K
         }
     }
 
-    // K4 of the metric facets: a facet denser than the tile is taper (U8, U11) only where its component, the metric
+    // K4 of the metric facets: a facet denser than the tile is taper only where its component, the metric
     // facets joined by continuous or seam edges, has a facet within the factor of the tile in each dense direction.
     std::vector<uint32_t> parents(mesh.facets.nb());
     std::iota(parents.begin(), parents.end(), 0u);
@@ -817,7 +817,7 @@ auto check_kit_texcoords(const GEO::Mesh& mesh, const float crease_degrees) -> K
         if (!metric_densities[f].has_value()) {
             continue;
         }
-        // U8: judged at the widest edge.
+        // judged at the widest edge.
         const Facet_density& density   = metric_densities[f].value();
         const glm::vec2      widest    = density.widest    / c_kit_metres_per_tile;
         const glm::vec2      narrowest = density.narrowest / c_kit_metres_per_tile;
@@ -847,10 +847,10 @@ auto check_kit_texcoords(const GEO::Mesh& mesh, const float crease_degrees) -> K
         }
     }
 
-    // K5: edges used by exactly two facets of one slot whatever the shading (U20): the generator's corner normals agree
+    // edges used by exactly two facets of one slot whatever the shading: the generator's corner normals agree
     // at both ends, or the facet normals are within the crease angle and no corner normals disagree.
     const float cos_limit = std::cos(glm::radians(crease_degrees));
-    // A fan apex (T7, a pole): triangle corners sharing the along coordinate, each strictly within its base edge's
+    // A fan apex (a pole): triangle corners sharing the along coordinate, each strictly within its base edge's
     // around range, the base edges chaining into one ring or run. Returns the coordinate around.
     const auto get_apex_axis = [&](const GEO::index_t v) -> std::optional<int> {
         const std::vector<Edge_use>& corners = vertex_corners[v];
@@ -915,8 +915,8 @@ auto check_kit_texcoords(const GEO::Mesh& mesh, const float crease_degrees) -> K
         }
         return axis;
     };
-    // U10: the edge on a fan's ring seam. Its ring ends differ by a translation along the coordinate around and its
-    // apex corners by one base cell less, each apex corner at the middle of its base cell (T7).
+    // the edge on a fan's ring seam. Its ring ends differ by a translation along the coordinate around and its
+    // apex corners by one base cell less, each apex corner at the middle of its base cell.
     const auto is_fan_seam_edge = [&](const Edge_use& first, const Edge_use& second, const Edge_texcoords& edge, const std::size_t apex_end, const int axis) -> bool {
         const int       other = 1 - axis;
         const glm::vec2 ring  = (apex_end == 0) ? (edge.a1 - edge.b1) : (edge.a0 - edge.b0);
@@ -968,7 +968,7 @@ auto check_kit_texcoords(const GEO::Mesh& mesh, const float crease_degrees) -> K
             continue;
         }
         // A ring seam joins two non-planar facets: a planar facet's map continues across a smooth bend or not at all.
-        // It is whole tiles, or the stated period of both facets along its axis where that is below two tiles (Q2).
+        // It is whole tiles, or the stated period of both facets along its axis where that is below two tiles.
         const bool  planar = (kinds[first.facet] == Kit_texture_kind::planar) || (kinds[second.facet] == Kit_texture_kind::planar);
         const bool  seam   = ((map == Edge_map::seam_u) || (map == Edge_map::seam_v)) && !planar;
         const int   axis   = (map == Edge_map::seam_v) ? 1 : 0;
@@ -985,7 +985,7 @@ auto check_kit_texcoords(const GEO::Mesh& mesh, const float crease_degrees) -> K
             continue;
         }
         // A pole edge: one end is an apex and the coordinates at the other (ring side) end agree across the edge, or
-        // the edge lies on the fan's ring seam (U10).
+        // the edge lies on the fan's ring seam.
         bool pole = false;
         for (std::size_t apex_end = 0; (apex_end < 2) && !pole; ++apex_end) {
             const std::optional<int> axis = get_apex_axis(mesh.facets.vertex(first.facet, edge.corners_first[apex_end]));

@@ -256,7 +256,7 @@ void generate_cliff(const Kit_parameter_values& values, GEO::Mesh& mesh)
             face[index(i, j)] = glm::vec3{x, y, z};
         }
     }
-    // The face: two triangles per cell, the diagonal alternating; one surface patch (T11), u along the rows and v down
+    // The face: two triangles per cell, the diagonal alternating; one surface patch, u along the rows and v down
     // the columns, each column as wide as its widest cell and each row band as long as its longest.
     std::vector<float> face_s;
     std::vector<float> face_t;
@@ -296,7 +296,7 @@ void generate_cliff(const Kit_parameter_values& values, GEO::Mesh& mesh)
         back_top    [s] = builder.add_vertex(glm::vec3{face[index(i, row_count)].x, height, back_z});
     }
 
-    // The skirt: back, bottom and the ends by T4, the grass top (a slot of its own).
+    // The skirt: back, bottom and the ends as flat faces, the grass top (a slot of its own).
     const uint32_t skirt_facet = builder.get_facet_count();
     builder.add_strip(back_top, back_bottom);
     builder.add_strip(back_bottom, front_bottom);
@@ -339,7 +339,7 @@ void generate_cliff(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const float slope_run = (1.0f - values.get_float("berm")) * values.get_float("run");
     const float gradient  =
         (1.5f * values.get_float("rise") / slope_run) +
-        (2.0f * std::numbers::pi_v<float> * values.get_float("undulation") / shore_wave);
+        (kit_two_pi * values.get_float("undulation") / shore_wave);
     return glm::degrees(std::atan(gradient));
 }
 
@@ -355,13 +355,13 @@ void generate_shore(const Kit_parameter_values& values, GEO::Mesh& mesh)
 
     // Two crossing waves of seeded heading and phase, faded to zero at the four edges, so tiles meet with equal ends.
     Kit_random random{values.get_seed(), "shore undulation"};
-    const float pi = std::numbers::pi_v<float>;
+    const float kit_pi = std::numbers::pi_v<float>;
     std::array<glm::vec3, 2> waves{}; // direction x, direction z, phase
     std::array<float, 2>     wave_numbers{};
     for (std::size_t w = 0; w < waves.size(); ++w) {
-        const float heading = random.next_range(0.0f, pi);
-        waves[w]        = glm::vec3{std::cos(heading), std::sin(heading), random.next_range(0.0f, 2.0f * pi)};
-        wave_numbers[w] = 2.0f * pi / (shore_wave * (1.0f + random.next_range(0.0f, 1.0f)));
+        const float heading = random.next_range(0.0f, kit_pi);
+        waves[w]        = glm::vec3{std::cos(heading), std::sin(heading), random.next_range(0.0f, 2.0f * kit_pi)};
+        wave_numbers[w] = 2.0f * kit_pi / (shore_wave * (1.0f + random.next_range(0.0f, 1.0f)));
     }
 
     // Ring i is the column at x, point k its row along z: vertex first + index(i, k).
@@ -378,7 +378,7 @@ void generate_shore(const Kit_parameter_values& values, GEO::Mesh& mesh)
             const bool  edge   = (i == 0) || (i == columns) || (k == 0) || (k == rows);
             float       height = shore_profile(s, berm, rise);
             if (!edge) {
-                const float window = std::sin(pi * u) * std::sin(pi * s);
+                const float window = std::sin(kit_pi * u) * std::sin(kit_pi * s);
                 float wave = 0.0f;
                 for (std::size_t w = 0; w < waves.size(); ++w) {
                     wave += 0.5f * std::sin((wave_numbers[w] * ((waves[w].x * x) + (waves[w].y * z))) + waves[w].z);
@@ -389,7 +389,7 @@ void generate_shore(const Kit_parameter_values& values, GEO::Mesh& mesh)
         }
     }
     Kit_mesh_builder builder{get_kit_crease_degrees(values)};
-    // The top: two triangles per cell, the diagonal alternating, mapped as one surface patch (T11) projected from above
+    // The top: two triangles per cell, the diagonal alternating, mapped as one surface patch projected from above
     // as every level face maps (u east, v south), so it continues a floor beside it.
     const uint32_t top_facet = builder.get_facet_count();
     const uint32_t first = add_loft(builder, Kit_loft{
@@ -418,7 +418,7 @@ void generate_shore(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const uint32_t front_left  = builder.add_vertex(glm::vec3{-0.5f * length, 0.0f,  0.5f * run});
     const uint32_t front_right = builder.add_vertex(glm::vec3{ 0.5f * length, 0.0f,  0.5f * run});
 
-    // The skirt by T4: the bottom, then back, front and ends as fans from a bottom corner. The sand falls toward the
+    // The skirt as flat faces: the bottom, then back, front and ends as fans from a bottom corner. The sand falls toward the
     // front, so a back corner sees each end's outline.
     const uint32_t skirt_facet = builder.get_facet_count();
     const std::array<uint32_t, 2> bottom_first{back_left,  back_right};
@@ -470,7 +470,7 @@ void generate_water(const Kit_parameter_values& values, GEO::Mesh& mesh)
         }
     }
     Kit_mesh_builder builder{get_kit_crease_degrees(values)};
-    // A level face: by T4, as every other one.
+    // A level face: as flat faces, as every other one.
     add_loft(builder, Kit_loft{
         .points      = grid,
         .point_count = subdivisions + 1,
@@ -526,15 +526,15 @@ void generate_dune(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const float height    = values.get_float("height");
     const float asymmetry = values.get_float("asymmetry");
     const int   half      = values.get_int("segments") / 2; // points on each end's half circle
-    const float pi        = std::numbers::pi_v<float>;
+    const float kit_pi        = std::numbers::pi_v<float>;
     const float straight  = 0.5f * (length - width);        // half the stadium's straight sides, at least 0.02 widths (check_combination)
 
     // The outline's lobes and the crest's drift along X are seeded.
     Kit_random random{values.get_seed(), "dune"};
     const float a2   = random.next_range(-1.0f, 1.0f);
     const float a3   = random.next_range(-1.0f, 1.0f);
-    const float p2   = random.next_range(0.0f, 2.0f * pi);
-    const float p3   = random.next_range(0.0f, 2.0f * pi);
+    const float p2   = random.next_range(0.0f, 2.0f * kit_pi);
+    const float p3   = random.next_range(0.0f, 2.0f * kit_pi);
     const float horn = dune_horn * 0.5f * width * random.next_range(-1.0f, 1.0f);
     const float norm = std::max(1.0e-3f, std::abs(a2) + std::abs(a3));
     std::vector<glm::vec3> points;
@@ -547,7 +547,7 @@ void generate_dune(const Kit_parameter_values& values, GEO::Mesh& mesh)
         // The +X end's half circle from the front (+Z) to the back, then the -X end's from the back to the front.
         for (int side = 0; side < 2; ++side) {
             for (int j = 0; j < half; ++j) {
-                const float angle  = (pi * (static_cast<float>(side) - 0.5f)) + (pi * static_cast<float>(j) / static_cast<float>(half - 1));
+                const float angle  = (kit_pi * (static_cast<float>(side) - 0.5f)) + (kit_pi * static_cast<float>(j) / static_cast<float>(half - 1));
                 // The outline fades out at the rim and the crest, so the cap strips pair points of equal z.
                 const float fade   = std::sin(std::numbers::pi_v<float> * static_cast<float>(k) / static_cast<float>(dune_rings - 1));
                 const float factor = 1.0f + (fade * dune_outline * ((a2 * std::sin((2.0f * angle) + p2)) + (a3 * std::sin((3.0f * angle) + p3))) / norm);
@@ -557,7 +557,7 @@ void generate_dune(const Kit_parameter_values& values, GEO::Mesh& mesh)
         }
     }
     Kit_mesh_builder builder{get_kit_crease_degrees(values)};
-    // Each band as long as its longest cell (U12): the windward side's, which a crest toward the lee lengthens.
+    // Each band as long as its longest cell: the windward side's, which a crest toward the lee lengthens.
     std::vector<float> ring_t;
     get_kit_longest_cell_t(points, 2 * half, ring_t);
     add_loft(builder, Kit_loft{
@@ -566,7 +566,7 @@ void generate_dune(const Kit_parameter_values& values, GEO::Mesh& mesh)
         .first_end     = Kit_loft_end::paired,
         .last_end      = Kit_loft_end::paired,
         .cell          = Kit_loft_cell::diagonal_a,
-        .around_length = (2.0f * (length - width)) + (pi * width), // the stadium's perimeter
+        .around_length = (2.0f * (length - width)) + (kit_pi * width), // the stadium's perimeter
         .ring_t        = ring_t,
         .seam_point    = get_kit_loft_texture_seam_point(points, 2 * half)
     });
@@ -586,7 +586,7 @@ public:
         float sum = 0.0f;
         for (std::size_t k = 0; k < m_amplitudes.size(); ++k) {
             m_amplitudes[k] = random.next_range(0.3f, 1.0f) / static_cast<float>(k + 1);
-            m_phases[k]     = random.next_range(0.0f, 2.0f * std::numbers::pi_v<float>);
+            m_phases[k]     = random.next_range(0.0f, kit_two_pi);
             sum += m_amplitudes[k];
         }
         for (float& amplitude : m_amplitudes) {
@@ -623,7 +623,7 @@ void generate_ground_patch(const Kit_parameter_values& values, GEO::Mesh& mesh)
     points.reserve(rings.size() * static_cast<std::size_t>(segments));
     for (const glm::vec2& ring : rings) {
         for (int i = 0; i < segments; ++i) {
-            const float angle = 2.0f * std::numbers::pi_v<float> * static_cast<float>(i) / static_cast<float>(segments);
+            const float angle = kit_two_pi * static_cast<float>(i) / static_cast<float>(segments);
             const float r     = radius * ring.y * outline.at(angle);
             points.emplace_back(r * std::cos(angle), ring.x, -r * std::sin(angle));
         }
@@ -637,7 +637,7 @@ void generate_ground_patch(const Kit_parameter_values& values, GEO::Mesh& mesh)
         .first_point   = glm::vec3{0.0f},
         .last_point    = glm::vec3{0.0f, thickness + dome, 0.0f},
         .cell          = Kit_loft_cell::diagonal_a,
-        .around_length = 2.0f * std::numbers::pi_v<float> * radius,
+        .around_length = kit_two_pi * radius,
         .seam_point    = get_kit_loft_texture_seam_point(points, segments)
     });
     builder.write(mesh);

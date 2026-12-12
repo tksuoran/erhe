@@ -11,7 +11,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
-#include <numbers>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -26,7 +25,7 @@ constexpr uint32_t medieval_wall_slot  = 0;
 constexpr uint32_t medieval_trim_slot  = 1;
 constexpr uint32_t medieval_floor_slot = 2;
 
-// Stations of a profile, each counter-clockwise seen along the path, as the rings of a loft (L3): ring after ring from
+// Stations of a profile, each counter-clockwise seen along the path, as the rings of a loft: ring after ring from
 // the last station, so the loft winds the stations' faces as they state them.
 [[nodiscard]] auto make_station_rings(const std::vector<std::vector<glm::vec3>>& stations) -> std::vector<glm::vec3>
 {
@@ -37,16 +36,23 @@ constexpr uint32_t medieval_floor_slot = 2;
     return points;
 }
 
-// A convex profile carried along an open path of stations, between two polygon ends: a loft mapped along (T5).
+// A convex profile carried along an open path of stations, between two polygon ends: a loft mapped along.
 void add_station_loft(Kit_mesh_builder& builder, const std::vector<std::vector<glm::vec3>>& stations)
 {
     const std::vector<glm::vec3> points      = make_station_rings(stations);
     const int                    point_count = static_cast<int>(stations.front().size());
+    std::vector<float>           point_s;
+    std::vector<float>           ring_t;
+    const float around_length = get_kit_widest_cell_s(points, point_count, Kit_loft_wrap::closed, point_s);
+    get_kit_longest_cell_t(points, point_count, ring_t);
     add_loft(builder, Kit_loft{
-        .points      = points,
-        .point_count = point_count,
-        .map         = Kit_loft_map::along,
-        .seam_point  = get_kit_loft_texture_seam_point(points, point_count)
+        .points        = points,
+        .point_count   = point_count,
+        .map           = Kit_loft_map::along,
+        .around_length = around_length,
+        .point_s       = point_s,
+        .ring_t        = ring_t,
+        .seam_point    = get_kit_loft_texture_seam_point(points, point_count)
     });
 }
 
@@ -205,7 +211,7 @@ void add_merlon(Kit_mesh_builder& builder, const Battlement_form& form, const fl
     }
     const std::array<uint32_t, 8> base{bottom[7], bottom[6], bottom[5], bottom[4], bottom[3], bottom[2], bottom[1], bottom[0]};
     builder.add_polygon(base);
-    // Every face is flat: each maps by T4 from the piece's frame, so the merlons of a run continue each other.
+    // Every face is flat: each maps as flat faces from the piece's frame, so the merlons of a run continue each other.
     builder.map_planar(first_facet, Kit_texture_frame{});
     builder.add_hard_creases(first_facet);
 }
@@ -339,29 +345,28 @@ Tower_form::Tower_form(const Kit_parameter_values& values)
     , soffit     {values.get_float("height") - tower_floor}
     , wall_top   {values.get_float("height") - (0.6f * tower_floor)}
 {
-    constexpr float pi = std::numbers::pi_v<float>;
     batter        = cut_height * std::tan(glm::radians(values.get_float("batter")));
     foot          = radius + batter + tower_plinth;
     corbel_height = std::min(0.4f, soffit - cut_height - 0.2f);
     lintel        = std::min(0.3f, 0.5f * (soffit - cut_height));
     if (round) {
         // Three sides per merlon; a side lies across the front, so the doorway is under a crenel.
-        const int merlons = std::clamp(static_cast<int>(std::lround(2.0f * pi * radius / 1.6f)), tower_min_merlons, tower_max_merlons);
+        const int merlons = std::clamp(static_cast<int>(std::lround(2.0f * kit_pi * radius / 1.6f)), tower_min_merlons, tower_max_merlons);
         const int sides   = 3 * merlons;
         for (int h = ((sides % 2) == 0) ? (1 - sides) : (2 - sides); h <= sides; h += 2) {
             if (h == sides) {
                 unit.emplace_back(0.0f, -1.0f);
-                keys.push_back(pi);
+                keys.push_back(kit_pi);
                 continue;
             }
-            const float angle = static_cast<float>(std::abs(h)) * pi / static_cast<float>(sides);
+            const float angle = static_cast<float>(std::abs(h)) * kit_pi / static_cast<float>(sides);
             unit.emplace_back((h < 0) ? -std::sin(angle) : std::sin(angle), std::cos(angle));
             keys.push_back((h < 0) ? -angle : angle);
         }
-        inscribe = std::cos(pi / static_cast<float>(sides));
+        inscribe = std::cos(kit_pi / static_cast<float>(sides));
     } else {
         unit = {glm::vec2{-1.0f, -1.0f}, glm::vec2{-1.0f, 1.0f}, glm::vec2{1.0f, 1.0f}, glm::vec2{1.0f, -1.0f}};
-        keys = {-0.75f * pi, -0.25f * pi, 0.25f * pi, 0.75f * pi};
+        keys = {-0.75f * kit_pi, -0.25f * kit_pi, 0.25f * kit_pi, 0.75f * kit_pi};
     }
     // The frame stands out of the plinth where the base ends in it.
     frame_front = plan_point(glm::vec2{0.0f, 1.0f}, door_half + (0.5f * tower_frame), foot).y + 0.06f;
@@ -461,7 +466,7 @@ private:
     std::vector<Wall_point> m_inner;
     std::vector<float>         m_outer_s;          // each point's s around the outer face, by rising key from the back
     std::vector<float>         m_inner_s;
-    float                      m_outer_period{0.0f}; // the length around the outer face (T6)
+    float                      m_outer_period{0.0f}; // the length around the outer face
     float                      m_inner_period{0.0f};
     std::vector<Wall_link>  m_links;
     std::vector<Wall_cell>  m_cells; // cell i lies between link i and the next
@@ -497,7 +502,6 @@ void Tower_wall::add_slits()
     if (m_form.slit_rows == 0) {
         return;
     }
-    constexpr float pi = std::numbers::pi_v<float>;
     const float inner_half   = std::min(tower_slit_inner, 0.2f * m_form.inner);
     const float throat_scale = m_form.radius - (0.4f * m_form.wall);
     const auto make_slit = [this, inner_half, throat_scale](const glm::vec2& direction, const float offset) -> Wall_slit {
@@ -520,7 +524,7 @@ void Tower_wall::add_slits()
     }
     const float outer_clear = m_door_key_outer + (2.0f * tower_point_margin / m_form.radius);
     const float inner_clear = m_door_key_inner + (2.0f * tower_point_margin / m_form.inner);
-    for (const float angle : {-pi * (2.0f / 3.0f), -pi / 3.0f, pi / 3.0f, pi * (2.0f / 3.0f)}) {
+    for (const float angle : {-kit_pi * (2.0f / 3.0f), -kit_pi / 3.0f, kit_pi / 3.0f, kit_pi * (2.0f / 3.0f)}) {
         const Wall_slit slit = make_slit(glm::vec2{std::sin(angle), std::cos(angle)}, 0.0f);
         const bool clear =
             (std::min(std::abs(plan_key(slit.outer[0])), std::abs(plan_key(slit.outer[1]))) > outer_clear) &&
@@ -565,7 +569,7 @@ void Tower_wall::add_points(const Wall_ring ring)
     std::sort(points.begin(), points.end(), [](const Wall_point& a, const Wall_point& b) { return a.key < b.key; });
 }
 
-// The ring's s around the plan: its points' arc length from the back, the length around a whole tile count (T6).
+// The ring's s around the plan: its points' arc length from the back, the length around a whole tile count.
 void Tower_wall::add_ring_s(const Wall_ring ring)
 {
     const bool                     outside = (ring == Wall_ring::outer);
@@ -658,7 +662,7 @@ auto Tower_wall::get_vertex(const Wall_ring ring, const std::size_t index, const
     std::vector<uint32_t>&            vertices = outside ? m_outer_vertices : m_inner_vertices;
     uint32_t&                         entry    = vertices[(level * points.size()) + index];
     if (entry == wall_no_vertex) {
-        // The faces' (s, t), each unmirrored seen from its side, t down from the wall's top (M1).
+        // The faces' (s, t), each unmirrored seen from its side, t down from the wall's top.
         const float s = outside ? m_outer_s[index] : -m_inner_s[index];
         entry = m_builder.add_vertex(glm::vec3{points[index].position.x, m_levels[level], points[index].position.y}, glm::vec2{s, m_form.wall_top - m_levels[level]});
     }
@@ -691,7 +695,7 @@ void Tower_wall::get_cell_run(const Wall_ring ring, const std::size_t cell, std:
     }
 }
 
-// The cell's outer and inner faces over the band: strips (L7) of the vertices' (s, t), s unwrapped across the back.
+// The cell's outer and inner faces over the band: strips of the vertices' (s, t), s unwrapped across the back.
 void Tower_wall::add_walls(const std::size_t cell, const std::size_t band)
 {
     std::vector<std::size_t> run;
@@ -751,7 +755,7 @@ void Tower_wall::add_level_face(const std::size_t cell, const std::size_t level)
     if (below == above) {
         return;
     }
-    // A level face is flat and meets the walls at right angles: every one maps by T4 from the piece's frame, so the
+    // A level face is flat and meets the walls at right angles: every one maps as flat faces from the piece's frame, so the
     // faces of one level continue each other.
     const uint32_t    first_facet = m_builder.get_facet_count();
     const std::size_t next        = (cell + 1) % m_links.size();
@@ -767,7 +771,7 @@ void Tower_wall::add_level_face(const std::size_t cell, const std::size_t level)
         m_builder.map_planar(first_facet, Kit_texture_frame{});
         return;
     }
-    constexpr float turn = 2.0f * std::numbers::pi_v<float>;
+    constexpr float turn = kit_two_pi;
     std::vector<std::size_t> run;
     std::array<std::vector<uint32_t>, 2> vertices;
     std::array<std::vector<float>, 2>    keys;
@@ -884,7 +888,11 @@ void add_tower_head(Kit_mesh_builder& builder, const Tower_form& form)
             coping_stations.push_back(make_station(point, coping));
         }
         builder.set_slot(medieval_wall_slot);
+        // A merlon's body is flat faces, mapped as the battlement's merlons are.
+        const uint32_t first_body_facet = builder.get_facet_count();
         add_station_loft(builder, body_stations);
+        builder.map_planar(first_body_facet, Kit_texture_frame{});
+        builder.add_hard_creases(first_body_facet);
         builder.set_slot(medieval_trim_slot);
         add_station_loft(builder, coping_stations);
     }
@@ -917,13 +925,12 @@ void add_corbel(
 // The corbels that carry the parapet: one at each corner, and along a square tower's sides.
 void add_tower_corbels(Kit_mesh_builder& builder, const Tower_form& form)
 {
-    constexpr float   pi      = std::numbers::pi_v<float>;
     const std::size_t corners = form.unit.size();
     builder.set_slot(medieval_trim_slot);
     if (form.round) {
         // A corbel's sides stay inside the wall at their back and under the parapet at their nose.
-        const float bend  = std::tan(pi / static_cast<float>(corners));
-        const float width = std::clamp(0.4f * form.radius * std::sin(pi / static_cast<float>(corners)), 0.08f, 0.3f);
+        const float bend  = std::tan(kit_pi / static_cast<float>(corners));
+        const float width = std::clamp(0.4f * form.radius * std::sin(kit_pi / static_cast<float>(corners)), 0.08f, 0.3f);
         for (const glm::vec2& corner : form.unit) {
             add_corbel(builder, form, form.radius * corner, corner, width, (width * bend) + 0.06f, tower_overhang - (width * bend) - 0.05f);
         }
@@ -983,7 +990,7 @@ void add_tower_base(Kit_mesh_builder& builder, const Tower_form& form)
     }
     stations.push_back(make_end(-end_x));
 
-    // A loft mapped along (T5): the end cells are triangles, as the end stations are no scaled copies of the next; each
+    // A loft mapped along: the end cells are triangles, as the end stations are no scaled copies of the next; each
     // end is a fan of triangles from the profile's point at the wall's face over the cut's head.
     const std::vector<glm::vec3> points      = make_station_rings(stations);
     const std::size_t            point_count = profile.size();
@@ -998,14 +1005,21 @@ void add_tower_base(Kit_mesh_builder& builder, const Tower_form& form)
             static_cast<uint32_t>(cap_apex), static_cast<uint32_t>((cap_apex + k) % point_count), static_cast<uint32_t>((cap_apex + k + 1) % point_count)
         });
     }
+    std::vector<float> point_s;
+    std::vector<float> ring_t;
+    const float around_length = get_kit_widest_cell_s(points, static_cast<int>(point_count), Kit_loft_wrap::closed, point_s);
+    get_kit_longest_cell_t(points, static_cast<int>(point_count), ring_t);
     builder.set_slot(medieval_wall_slot);
     add_loft(builder, Kit_loft{
-        .points      = points,
-        .point_count = static_cast<int>(point_count),
-        .cap_pieces  = cap_pieces,
-        .cells       = cells,
-        .map         = Kit_loft_map::along,
-        .seam_point  = get_kit_loft_texture_seam_point(points, static_cast<int>(point_count))
+        .points        = points,
+        .point_count   = static_cast<int>(point_count),
+        .cap_pieces    = cap_pieces,
+        .cells         = cells,
+        .map           = Kit_loft_map::along,
+        .around_length = around_length,
+        .point_s       = point_s,
+        .ring_t        = ring_t,
+        .seam_point    = get_kit_loft_texture_seam_point(points, static_cast<int>(point_count))
     });
 }
 
@@ -1020,33 +1034,33 @@ void add_tower_string_course(Kit_mesh_builder& builder, const Tower_form& form)
     for (const glm::vec2& corner : form.unit) {
         stations.push_back(make_station(corner, profile));
     }
-    // A loop of the stations mapped along (T5); it runs around the tower, so its length is a whole tile count (T6).
+    // A loop of the stations mapped along; it runs around the tower, so its length is a whole tile count.
     const std::vector<glm::vec3> points = make_station_rings(stations);
-    const std::size_t            rings  = stations.size();
-    std::vector<float>           ring_t(rings + 1, 0.0f);
-    for (std::size_t r = 1; r <= rings; ++r) {
-        // The loft's rings run from the last station; a step is the mean distance between two rings' points.
-        const std::vector<glm::vec3>& a = stations[rings - r];
-        const std::vector<glm::vec3>& b = stations[(2 * rings - r - 1) % rings];
-        float distance = 0.0f;
-        for (std::size_t i = 0; i < profile.size(); ++i) {
-            distance += glm::length(b[i] - a[i]);
-        }
-        ring_t[r] = ring_t[r - 1] + (distance / static_cast<float>(profile.size()));
+    const std::size_t      rings  = stations.size();
+    const int              count  = static_cast<int>(profile.size());
+    std::vector<float>     ring_t;
+    {
+        std::vector<glm::vec3> closed = points;
+        closed.insert(closed.end(), points.begin(), points.begin() + count);
+        get_kit_longest_cell_t(closed, count, ring_t);
     }
     const float scale = get_kit_around_length(ring_t[rings]) / ring_t[rings];
     for (float& t : ring_t) {
         t *= scale;
     }
+    std::vector<float> point_s;
+    const float        around_length = get_kit_widest_cell_s(points, count, Kit_loft_wrap::closed, point_s);
     builder.set_slot(medieval_trim_slot);
     add_loft(builder, Kit_loft{
-        .points      = points,
-        .point_count = static_cast<int>(profile.size()),
-        .first_end   = Kit_loft_end::loop,
-        .last_end    = Kit_loft_end::loop,
-        .map         = Kit_loft_map::along,
-        .ring_t      = ring_t,
-        .seam_point  = get_kit_loft_texture_seam_point(points, static_cast<int>(profile.size()))
+        .points        = points,
+        .point_count   = count,
+        .first_end     = Kit_loft_end::loop,
+        .last_end      = Kit_loft_end::loop,
+        .map           = Kit_loft_map::along,
+        .around_length = around_length,
+        .point_s       = point_s,
+        .ring_t        = ring_t,
+        .seam_point    = get_kit_loft_texture_seam_point(points, count)
     });
 }
 
@@ -1062,7 +1076,7 @@ void add_tower_doorway(Kit_mesh_builder& builder, const Tower_form& form)
     const float lintel_back = form.plan_point(toward, lintel_end, form.radius).y - 0.05f;
     const float jamb_top    = form.door_height + (0.5f * form.lintel);
     builder.set_slot(medieval_trim_slot);
-    // The jambs are long members standing upright: mapped along their height (T5).
+    // The jambs are long members standing upright: mapped along their height.
     builder.add_box(Kit_frame{}, glm::vec3{-jamb_outer, 0.0f, jamb_back}, glm::vec3{-form.door_half, jamb_top, form.frame_front}, make_kit_box_map_along(Kit_axis::y));
     builder.add_box(Kit_frame{}, glm::vec3{form.door_half, 0.0f, jamb_back}, glm::vec3{jamb_outer, jamb_top, form.frame_front}, make_kit_box_map_along(Kit_axis::y));
     const float y0 = form.door_height;
@@ -1072,7 +1086,11 @@ void add_tower_doorway(Kit_mesh_builder& builder, const Tower_form& form)
     for (const float z : {form.frame_front + 0.04f, lintel_back}) {
         stations.push_back({{-lintel_end, y0, z}, {lintel_end, y0, z}, {lintel_end, y1, z}, {0.0f, y2, z}, {-lintel_end, y1, z}});
     }
+    // The lintel is a wide stone of flat faces, mapped from the piece's frame, so its u runs along the wall.
+    const uint32_t first_lintel_facet = builder.get_facet_count();
     add_station_loft(builder, stations);
+    builder.map_planar(first_lintel_facet, Kit_texture_frame{});
+    builder.add_hard_creases(first_lintel_facet);
 }
 
 void generate_tower(const Kit_parameter_values& values, GEO::Mesh& mesh)
