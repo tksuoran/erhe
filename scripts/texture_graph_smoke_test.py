@@ -40,7 +40,7 @@ import zlib
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from erhe_mcp import McpClient, wait_for_save  # noqa: E402
-from prepared_asset_verify import REPO_ROOT, Editor  # noqa: E402
+from prepared_asset_verify import REPO_ROOT, Editor, png_bytes  # noqa: E402
 
 DEFAULT_EDITOR = "build_vs2026_vulkan_headless/bin/Debug/editor.exe" if sys.platform == "win32" else "build_ninja_linux_vulkan_headless/bin/editor"
 PORT = 3743
@@ -3136,6 +3136,177 @@ def section_residency():
         show_graph_window(True)
 
 
+def bake_keys(graph_name=None, scene_name=None):
+    """{(node id, channel): key} of a graph, by default the one the tools target."""
+    name = graph_name or get_graph()["graph_texture_name"]
+    for g in call("get_texture_graph_memory", {"bake_keys": True})["graphs"]:
+        if g["graph_texture"] == name and g["scene"] == (scene_name or _get_scene_name()):
+            return {(k["node_id"], k["channel"]): k["key"] for k in g["bake_keys"]}
+    return {}
+
+
+def write_image_scene(directory, images):
+    """images.gltf: a material per image (name -> RGBA color), each a 8 x 8 PNG file."""
+    for name, color in images.items():
+        (directory / f"{name}.png").write_bytes(png_bytes(8, 8, [list(color) * 8] * 8))
+    names = list(images)
+    document = {
+        "asset": {"version": "2.0"}, "scene": 0, "scenes": [{"nodes": [0]}], "nodes": [{"name": "image holder"}],
+        "images": [{"name": n, "uri": f"{n}.png"} for n in names],
+        "textures": [{"name": n, "source": i} for i, n in enumerate(names)],
+        "materials": [{"name": f"material {n}", "pbrMetallicRoughness": {"baseColorTexture": {"index": i}}} for i, n in enumerate(names)],
+    }
+    path = directory / "images.gltf"
+    path.write_text(json.dumps(document), encoding="utf-8")
+    return path
+
+
+def section_bake_key():
+    """The key of a bake (doc/editor/graph_texture.md "Bake keys") follows what decides its pixels:
+    parameters, links, the graph's time, a group asset's content, an image's content, a zone and the
+    function of an SDF Render node; not a node's place, name or id, nor a node that is not upstream."""
+    S = "bake-key"
+    TMP_DIR.mkdir(parents=True, exist_ok=True)
+    scene = _get_scene_name()
+
+    def changes(name, expected, edit):
+        before = bake_keys()
+        edit()
+        after = bake_keys()
+        ok = bool(before) and bool(after) and all(after.values()) and ((before != after) if expected else (before == after))
+        check(S, f"{name} {'changes' if expected else 'keeps'} the key", ok, f"{before} -> {after}")
+        return before
+
+    # uniform -> buffer -> perlin-free chain -> output, with a node that is not upstream.
+    fresh_graph()
+    uni = add_node("uniform")["id"]
+    buf = add_node("buffer")["id"]
+    inv = add_node("brightness_contrast")["id"]
+    out = add_node("output")["id"]
+    other = add_node("uniform")["id"]
+    set_param(uni, {"color": [0.2, 0.4, 0.6, 1.0]})
+    check(S, "an unconnected output has no bake", bake_keys() == {}, str(bake_keys()))
+    connect(uni, 0, buf, 2)
+    connect(buf, 2, inv, 0)
+    connect(inv, 0, out, 2)
+    first = changes("an edit upstream of a buffer", True, lambda: set_param(uni, {"color": [0.3, 0.4, 0.6, 1.0]}))
+    undo()
+    check(S, "its undo brings the key back", bake_keys() == first, str(bake_keys()))
+    changes("the buffer's size", True, lambda: set_param(buf, {"size": 128}))
+    changes("the buffer's format", True, lambda: set_param(buf, {"format": "float32"}))
+    changes("the output's size", True, lambda: set_param(out, {"size": 512}))
+    changes("an edit of a node that is not upstream", False, lambda: set_param(other, {"color": [0.9, 0.1, 0.1, 1.0]}))
+    changes("a node's place", False, lambda: mutate("texture_graph_set_node_layout", {"node_id": inv, "position": [900.0, 300.0]}))
+    changes("a node's name", False, lambda: mutate("set_item_property", {"item_id": inv, "property": "name", "value": "Renamed"}))
+    check(S, "the node has its new name", "Renamed" in str(node_by_id(get_graph(), inv)), str(node_by_id(get_graph(), inv))[:300])
+    changes("a link", True, lambda: connect(other, 0, inv, 0))
+    changes("the window hidden, its textures released", False, lambda: (show_graph_window(False), settle()))
+    show_graph_window(True)
+
+    # The time, for a graph that reads it and for one that does not.
+    graph_name = get_graph()["graph_texture_name"]
+    graph_id = next(g["id"] for g in call("get_graph_textures")["graph_textures"] if g["name"] == graph_name)
+    changes("the time of a graph that does not read it", False, lambda: mutate("set_item_property", {"item_id": graph_id, "property": "time", "value": "1.5"}))
+
+    fixture = pathlib.Path(REPO_ROOT) / "src" / "editor" / "texture_graph" / "test" / "fixtures" / "zone_time.ptex"
+    mutate("texture_graph_import_material_maker", {"path": str(fixture), "scene_name": scene, "material": "create", "name": "Bake Key Time"})
+    call("set_texture_graph_target", {"graph_texture": "Bake Key Time", "scene_name": scene})
+    graph_id = next(g["id"] for g in call("get_graph_textures")["graph_textures"] if g["name"] == "Bake Key Time")
+    changes("the time of a graph that reads it", True, lambda: mutate("set_item_property", {"item_id": graph_id, "property": "time", "value": "0.5"}))
+
+    # A group asset's content.
+    asset = TMP_DIR / "bake_key_group.json"
+    write_buffer_group_asset(asset)
+    fresh_graph()
+    group = add_node("group")["id"]
+    set_param(group, {"path": str(asset)})
+    out = add_node("output")["id"]
+    connect(group, 0, out, 2)
+
+    def edit_asset():
+        asset.write_text(asset.read_text(encoding="utf-8").replace('"unorm8"', '"float16"'), encoding="utf-8")
+        reload_group_asset(asset)
+        settle()
+        call("set_texture_graph_target", {"graph_texture": group_graph, "scene_name": scene})
+
+    group_graph = get_graph()["graph_texture_name"]
+    changes("the content of a group asset", True, edit_asset)
+    changes("an exposed parameter of a group", True, lambda: set_param(group, {"color": [0.7, 0.1, 0.3, 1.0]}))
+
+    # An image's content: two equal images, and one that differs.
+    images = {"bake_key_a": (10, 200, 30, 255), "bake_key_b": (10, 200, 30, 255), "bake_key_c": (200, 20, 30, 255)}
+    mutate("import_gltf", {"scene_name": scene, "path": str(write_image_scene(TMP_DIR, images))})
+    def imported():
+        names = {t["name"] for t in call("get_scene_textures", {"scene_name": scene})["textures"]}
+        return names >= set(images), names
+
+    listed, names = wait_until(imported)
+    check(S, "the images are imported", listed, str(names))
+    fresh_graph()
+    image = add_node("image")["id"]
+    out = add_node("output")["id"]
+    set_param(image, {"texture": "bake_key_a"})
+    connect(image, 0, out, 2)
+    changes("an image with the same content", False, lambda: set_param(image, {"texture": "bake_key_b"}))
+    changes("an image with other content", True, lambda: set_param(image, {"texture": "bake_key_c"}))
+
+    # An iteration zone: its begin read inside and outside the loop, and a chain of zones.
+    fresh_graph()
+    uni = add_node("uniform")["id"]
+    source = uni
+    for _ in range(12):  # the walk visits each zone once, not twice per zone after it
+        end = add_node("iterate")["id"]
+        begin = params_of(end)["zone"]
+        step = add_node("brightness_contrast")["id"]
+        connect(source, 0, end, 0)
+        connect(begin, 0, step, 0)
+        connect(step, 0, end, 1)
+        set_param(end, {"iterations": 2, "size": 128})
+        source = end
+    out = add_node("output")["id"]
+    connect(end, 0, out, 2)
+    changes("a zone's iteration count", True, lambda: set_param(end, {"iterations": 3}))
+    changes("a node in a zone's loop", True, lambda: set_param(step, {"brightness": 0.1}))
+    changes("the init of the first of twelve zones", True, lambda: set_param(uni, {"color": [0.5, 0.1, 0.1, 1.0]}))
+    end_key = bake_keys()
+    connect(begin, 0, out, 2)
+    check(S, "a zone's begin and end differ", all(bake_keys().values()) and bake_keys() != end_key, f"{end_key} -> {bake_keys()}")
+    connect(begin, 0, end, 0)
+    check(S, "a zone whose init reads its begin has no key", list(bake_keys().values()) == [None], str(bake_keys()))
+
+    # Two equal graphs in one editor, with a Material output node; then both after a save and a load.
+    keys = []
+    names = []
+    for _ in range(2):
+        fresh_graph()
+        perlin = add_node("perlin")["id"]
+        buf = add_node("buffer")["id"]
+        normal = add_node("normal_map")["id"]
+        mat = add_node("material_output")["id"]
+        connect(perlin, 0, buf, 0)
+        connect(buf, 0, normal, 0)
+        connect(perlin, 0, mat, 4)
+        connect(normal, 0, mat, 6)
+        set_param(mat, {"size": 256})
+        keys.append({channel: key for (_, channel), key in bake_keys().items()})
+        names.append(get_graph()["graph_texture_name"])
+    check(S, "a Material output node has a key per bake", set(keys[0]) == {"normal", "orm"} and all(keys[0].values()) and keys[0]["normal"] != keys[0]["orm"], str(keys[0]))
+    check(S, "two equal graphs have equal keys", keys[0] == keys[1], str(keys))
+    check_names = names + [group_graph]
+    settle()
+    saved = {n: sorted(bake_keys(n, scene).values()) for n in check_names}
+    path = TMP_DIR / "bake_key_roundtrip.glb"
+    wait_for_save(call, mutate("save_scene", {"scene_name": scene, "path": str(path)}))
+    mutate("load_scene", {"path": str(path)})
+    check(S, "the saved scene loads", wait_for_scene("bake_key_roundtrip"))
+    loaded = {n: sorted(bake_keys(n, "bake_key_roundtrip").values()) for n in check_names}
+    check(S, "a loaded graph has the keys it was saved with", saved == loaded and all(saved.values()), f"{saved} -> {loaded}")
+    settle()
+    baked = {n: sorted(bake_keys(n, "bake_key_roundtrip").values()) for n in check_names}
+    check(S, "its bake keeps them", baked == saved, f"{saved} -> {baked}")
+    check(S, "the loaded scene closes", close_scene_and_wait("bake_key_roundtrip"))
+
+
 SDF_RENDER_MESH = "SDF Render Mesh"
 SDF_LOOP_MATERIAL = "SDF Loop Material"
 SDF_RENAMED_MESH = "SDF Renamed Mesh"
@@ -3302,7 +3473,7 @@ def section_sdf_render():
     connect(r1, 0, add, 0)
     connect(r2, 0, add, 1)
     entry2 = wait_sdf_render(r2, lambda e: e.get("state") == "rendering")
-    check(S, "two nodes carry different name suffixes", entry2.get("name_suffix") != sdf_render_entry(r1).get("name_suffix"), str(entry2))
+    check(S, "the second node renders its function", entry2.get("state") == "rendering", str(entry2))
     add_node_json = node_by_id(get_graph(), add)
     check(S, "a program with two functions composes", (add_node_json or {}).get("composable") is True, str(add_node_json))
     center = sdf_render_center(add, "sdf_render_sum.png")
@@ -3818,6 +3989,7 @@ def main():
         section_iterate_nested_bypass,
         section_export_pending_render,
         section_residency,
+        section_bake_key,
         section_sdf_render,
         section_generic_arity,
         section_compression,

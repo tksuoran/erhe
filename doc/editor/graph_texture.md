@@ -149,6 +149,42 @@ MCP `get_texture_graph_memory` reports the final and intermediate bytes per
 graph and the peak of the released ones; `get_async_status` counts the released graphs whose bake runs as
 `texture_bakes`.
 
+## Bake keys
+
+Each bake of an Output or Material output node has a key made from what
+decides its pixels (`src/editor/texture_graph/bake_key.hpp`), known without
+baking: equal keys mean equal bakes. `Texture_graph_node::collect_bake_keys()`
+makes them, one per channel a node bakes; the graph has to be evaluated.
+
+`Bake_key_builder` composes the graph as the bake does and renders nothing.
+A key hashes the composed GLSL, its uniform values, the keys of the textures
+it samples, and the target's size, format, filter and mipmap. The text holds
+the node types, the links, the descriptors, group assets and SDF functions
+by content, and the values hold the parameters, seeds and `$time`, so none
+of them is listed anywhere. A node's name, place and id and the nodes that
+are not upstream enter no text: the compose ids follow the walk.
+
+What a sampled texture holds is its node's `make_sampled_key()`:
+
+- a buffer: its input's composition and its target;
+- an image: the content hash of its source image, the format and size it was
+  loaded in; a texture without a source image has no key;
+- an iteration zone: its init, its loop and its settings. Inside the loop
+  the begin node stands for the previous image by the zone's number in the
+  walk; outside, for the input of the last iteration.
+
+A bake has no key when something it samples has none, when a texture it
+samples failed to render, and while it shows an image a paused buffer holds
+(`shows_held_image()`). `c_bake_key_render_version` is bumped when
+`Texture_renderer` or a node renders other pixels for the same composition.
+
+The key follows the graph as it is evaluated. After a scene load a Graph
+Mesh publishes its SDF function some frames later, and the key of a graph
+with an SDF Render node changes then, as its bake does.
+
+MCP `get_texture_graph_memory` with `bake_keys` reports the keys; the 39
+keys of the 14 graphs named above take about 0.4 s in a Debug build.
+
 ## Compressed bakes
 
 A bake is block-compressed on two events, and on no other:
@@ -296,8 +332,10 @@ which a load reads as a choice of that scene when one of that name is open.
   of one material (only its settings restored) and after binding a
   compressed graph to another slot kind.
   Its `residency` section checks that a hidden graph holds its bake alone,
-  for buffers, groups and an iteration run that spans frames. The other
-  sections show the window, since they read nodes' own textures.
+  for buffers, groups and an iteration run that spans frames. Its `bake_key`
+  section checks what changes a key and what does not, and that a saved and
+  loaded graph keeps its keys; `editor_texture_graph_tests` `Bake_key.*`
+  covers the hashing. The other sections show the window, since they read nodes' own textures.
 - End-to-end over the in-editor MCP server on the headless Vulkan build: create
   a graph texture, edit it, bind a material slot, confirm the mesh renders the
   graph output (`capture_screenshot`), edit the graph again and see the render

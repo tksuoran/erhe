@@ -7,6 +7,7 @@
 #include <nlohmann/json_fwd.hpp>
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -15,6 +16,7 @@ struct ImDrawList;
 
 namespace ax::NodeEditor { class EditorContext; }
 namespace erhe::graphics { class Texture; }
+namespace erhe::hash     { class Content_hash; }
 namespace erhe::texgen {
     class Node_descriptor;
     class Compose_node;
@@ -23,6 +25,8 @@ namespace erhe::texgen {
 namespace editor {
 
 class App_context;
+class Bake_key;
+class Bake_key_builder;
 class Graph_texture;
 class Texture_compose_dag;
 class Texture_graph;
@@ -213,6 +217,13 @@ public:
     // Whether the node's texture is a final bake (the Output and Material output nodes).
     [[nodiscard]] virtual auto is_bake_output() const -> bool;
 
+    // The content key of a sampler source's texture (doc/editor/graph_texture.md "Bake keys"); nullopt without one.
+    [[nodiscard]] virtual auto make_sampled_key(Bake_key_builder& builder) const -> std::optional<erhe::hash::Content_hash>;
+    // Appends the key of each bake this node makes (the Output and Material output nodes).
+    virtual void collect_bake_keys(std::vector<Bake_key>& out) const;
+    // Whether the last render of the node's texture shows, or samples, an image a paused buffer holds.
+    [[nodiscard]] auto shows_held_image() const -> bool;
+
     // Marks the nodes the bake of a graph no window shows renders (Texture_graph_baker).
     void mark_bake_input();
     void clear_bake_input();
@@ -320,6 +331,7 @@ protected:
     bool                                     m_program_wait{false};
     bool                                     m_bake_input{false};
     bool                                     m_reads_time{false};
+    bool                                     m_shows_held_image{false};
     float                                    m_preview_display_size{96.0f}; // screen px, zoom-scaled
     Texture_graph_node*                      m_enclosing_group{nullptr};
     std::string                              m_link_error;
@@ -334,6 +346,9 @@ void make_texture_sample_bindings(const Texture_compose_dag& dag, std::vector<Te
 
 // Names the first sampler source of dag without a texture and its render error; empty when every one has a texture.
 [[nodiscard]] auto describe_missing_sampled_texture(const Texture_compose_dag& dag) -> std::string;
+
+// Whether a texture dag samples shows an image a paused buffer holds.
+[[nodiscard]] auto texture_dag_samples_held_image(const Texture_compose_dag& dag) -> bool;
 
 // Whether a texture dag samples waits for a program.
 [[nodiscard]] auto texture_dag_waits_for_program(const Texture_compose_dag& dag) -> bool;

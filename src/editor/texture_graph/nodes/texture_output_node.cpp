@@ -2,6 +2,7 @@
 
 #include "graph_editor/graph_editor_widgets.hpp"
 
+#include "texture_graph/bake_key_builder.hpp"
 #include "texture_graph/graph_texture.hpp"
 #include "texture_graph/texture_graph_compose.hpp"
 #include "texture_graph/texture_payload.hpp"
@@ -163,6 +164,20 @@ void Texture_output_node::render_products(App_context& context, Texture_renderer
     register_texture();
     if (m_assign_to_material) {
         assign_to_material();
+    }
+}
+
+void Texture_output_node::collect_bake_keys(std::vector<Bake_key>& out) const
+{
+    const int           input_index = connected_input_index();
+    const Texture_input input       = (input_index >= 0) ? typed_input_from_links(static_cast<std::size_t>(input_index)) : Texture_input{};
+    if (input.source.source_node == nullptr) {
+        return; // bakes nothing
+    }
+    const Texture_target_options options = get_bake_target_options();
+    Bake_key& bake_key = out.emplace_back(Bake_key{.channel = "output", .size = render_target_size(), .format = options.format, .key = {}});
+    if (!shows_held_image()) {
+        bake_key.key = Bake_key_builder{}.get_target_key(build_texture_input_dag(input), bake_key.size, options);
     }
 }
 

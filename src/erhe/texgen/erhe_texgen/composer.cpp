@@ -182,6 +182,18 @@ namespace {
     return 17 * static_cast<int>(descriptor.parameters.size() + 1 + descriptor.outputs.size() + descriptor.inputs.size());
 }
 
+// $name alone, for text that is no template otherwise.
+[[nodiscard]] auto replace_node_name(std::string text, const std::string_view genname) -> std::string
+{
+    constexpr std::string_view variable{"$name"};
+    std::size_t position = 0;
+    while ((position = text.find(variable, position)) != std::string::npos) {
+        text.replace(position, variable.size(), genname);
+        position += genname.size();
+    }
+    return text;
+}
+
 [[nodiscard]] auto is_blank(const std::string_view text) -> bool
 {
     for (const char c : text) {
@@ -1113,7 +1125,7 @@ auto Compose_engine::compose_node(
 
     if (generate_declarations) {
         for (const Vec4_array_uniform& array_uniform : node.get_vec4_array_uniforms()) {
-            rv.add_uniform(Uniform{.name = array_uniform.name, .kind = Uniform_kind::vec4_array_uniform, .array_value = array_uniform.values});
+            rv.add_uniform(Uniform{.name = replace_node_name(array_uniform.name, genname), .kind = Uniform_kind::vec4_array_uniform, .array_value = array_uniform.values});
         }
     }
 
@@ -1238,6 +1250,13 @@ auto Compose_engine::compose_node(
         }
         if (!descriptor.global.empty()) {
             rv.add_global(descriptor.global);
+        }
+    }
+
+    if (generate_declarations && !descriptor.node_global.empty()) {
+        rv.append_defs(replace_node_name(descriptor.node_global, genname));
+        if (descriptor.node_global.back() != '\n') {
+            rv.append_defs("\n");
         }
     }
 

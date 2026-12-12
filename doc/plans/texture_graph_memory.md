@@ -33,7 +33,8 @@ also keeps the uncompressed ones on the GPU (635 MiB for the 14 graphs;
 `get_texture_graph_memory` counts them as intermediates). Step 3 removes
 them.
 
-Next: step 1 of "Build order". Nothing of the bake cache is built.
+Next: step 2 of "Build order". Of the bake cache the bake key (step 1) is
+built; nothing is stored yet.
 
 ## Rulings (user, 2026-12-12)
 
@@ -67,30 +68,17 @@ versions.
 
 ### B1. A key made from the inputs
 
-A lookup before the bake needs a key that is known without baking. The
-`graph_bake` texture key of `make_texture_key()` hashes the baked pixels, so
-it cannot serve; `put()` after a bake keeps using content, the lookup uses a
-new **bake key**, per output node and slot, over everything that decides the
-pixels:
-
-- the graph: node types, parameters, links, the values of `$time` and of
-  seeds, for the nodes upstream of the output; node names, canvas positions
-  and ids are no inputs;
-- what nodes refer to: embedded and file group assets, embedded descriptors,
-  the library groups and node descriptors of the build (by content, so a
-  changed GLSL snippet changes the key), the content hash of a sampled image,
-  the published function of an SDF Render node's Graph Mesh;
-- the output: size, slot and its bake format, the channel layout;
-- code versions: one for the renderer and compositor, one for the encoder
-  (`c_bake_encode_recipe_version`), bumped when their output changes;
-- for a compressed version: the block family and format.
+Built: `doc/editor/graph_texture.md` "Bake keys". The `graph_bake` texture
+key of `make_texture_key()` hashes the baked pixels and stays what an Export
+puts; the lookup before a bake uses the bake key. The item key of a stored
+bake adds to it, for a compressed version, the block format, the channel
+layout and `c_bake_encode_recipe_version`.
 
 Drivers may differ in the last bit of a render; the device is no key input,
 since a cache file stays on the machine that made it, and an editor asset
 copied to another machine is meant to be used there.
 
-A graph with an input that has no content key (none is known yet; a paused
-buffer bakes its current input) is baked and not stored.
+A bake without a key is made and not stored.
 
 ### B2. The editor asset stores both versions
 
@@ -104,6 +92,13 @@ source; the kind number is stored, so it is chosen once.
   renders nothing. A missing item starts a bake run, which then stores both.
 - The write happens on a worker, from pixels read back once, with the store's
   rules for a writer that does not get its turn (R5.6).
+- The lookup of a graph with an SDF Render node waits until its Graph Mesh
+  has published its function: before that the key is that of the graph
+  without it. Such a graph bakes twice at a load today (two of the 14 graphs
+  of `many.glb`: `01589_classica_stone_trim`, `00867_stylized_frozen_cliff`).
+- A bake is stored under the key its output node had when it rendered, and
+  only when that render succeeded; a Material output node keeps its previous
+  texture on a failure and reports none.
 - A scene without a source file has no editor asset and bakes as today, until
   its first save.
 - Outdated items are unreferenced items, handled by the existing Drop
@@ -174,11 +169,10 @@ asset; the fallback of R2.5 covers that case already, so it does not.
 
 ## Build order
 
-1. **Bake key** (B1): computed for every output node, reported by MCP
-   `get_texture_graph_memory`. Gates, as unit tests where no GPU is needed:
-   equal after save and load, and in a second process; changed by a parameter,
-   a link, `$time`, a group asset's content and an image's content; unchanged
-   by a node move or rename and by an edit of a node that is not upstream.
+1. **Bake key** (B1): built. The gates are the `bake_key` section of
+   `scripts/texture_graph_smoke_test.py` and `Bake_key.*` of
+   `editor_texture_graph_tests`; the keys of `many.glb` are equal in two
+   editor processes.
 2. **Editor asset** (B2): store both versions after a bake, look up at load.
    Gate: the second load of `many.glb` ("Recipes") renders no graph target
    (`peak_released_intermediate_bytes` 0) and its materials are identical to

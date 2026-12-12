@@ -126,8 +126,8 @@ public:
     void set_seed(float seed);
     [[nodiscard]] auto get_seed() const -> float;
 
-    // Registers the uniform `vec4 <name>[values.size()]` when the node is composed, under the
-    // name as given (the caller keeps it unique in a program); a second call with the name
+    // Registers the uniform `vec4 <name>[values.size()]` when the node is composed; $name in the
+    // name is the node's, else the caller keeps it unique in a program; a second call with the name
     // replaces the values. Descriptor nodes only; values must not be empty.
     void set_vec4_array_uniform(std::string_view name, std::span<const std::array<float, 4>> values);
     [[nodiscard]] auto get_vec4_array_uniforms() const -> const std::vector<Vec4_array_uniform>&;

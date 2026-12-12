@@ -35,6 +35,7 @@ public:
     // Implements Texture_graph_node
     void evaluate           (Texture_graph& graph) override;
     void imgui              () override;
+    [[nodiscard]] auto make_sampled_key(Bake_key_builder& builder) const -> std::optional<erhe::hash::Content_hash> override;
     void render_products    (App_context& context, Texture_renderer& renderer) override;
     void write_parameters   (nlohmann::json& out) const override;
     void read_parameters    (const nlohmann::json& in) override;

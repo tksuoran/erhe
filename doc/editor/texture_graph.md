@@ -1489,12 +1489,13 @@ function output"). It has no input; its outputs are height (`f`), normal
 `flip_v` (on for palette nodes, off for imports) and `color_index_0` -
 `color_index_7` (default `i`).
 
-- It emits the published function with the suffix `_r<graph id>` into a
+- It emits the published function with the suffix `_$name` into a
   descriptor of its own: the library functions as includes,
-  `function_source` as global, and Material Maker's `raymarching.mmg` march
-  and normal as instance functions. The slots are the uniform
-  `params.sdf_slots_r<id>`, so a slot edit recomposes with no compile and a
-  topology edit builds a new program.
+  `function_source` as `node_global`, and Material Maker's `raymarching.mmg`
+  march and normal as instance functions. The slots are the uniform
+  `params.sdf_slots_$name`, so a slot edit recomposes with no compile and a
+  topology edit builds a new program. The composer substitutes `$name`
+  (`doc/erhe/texgen.md`), so equal graphs compose equal text.
 - It resolves the Graph Mesh by name in its scene's library when it
   evaluates, and `Graph_mesh_sdf_function_message` marks it dirty. A Graph
   Mesh that enters a host (also by undo) or is renamed re-announces its
@@ -1504,7 +1505,7 @@ function output"). It has no input; its outputs are height (`f`), normal
   and keeps the name.
 - Failed states: an unsupported node, over 256 slots, a grid function.
 - MCP: `get_texture_graph` reports `sdf_render {state, error,
-  graph_mesh_resolved, source_hash, slot_count, name_suffix}` per node and
+  graph_mesh_resolved, source_hash, slot_count}` per node and
   `program_count`.
 
 ### Embedded descriptors

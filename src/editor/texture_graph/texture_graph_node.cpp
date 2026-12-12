@@ -1,4 +1,5 @@
 #include "texture_graph/texture_graph_node.hpp"
+#include "texture_graph/bake_key.hpp"
 #include "graph_editor/graph_editor_widgets.hpp"
 #include "texture_graph/graph_texture.hpp"
 #include "texture_graph/texture_graph_compose.hpp"
@@ -326,6 +327,30 @@ auto Texture_graph_node::request_programs(Texture_renderer&) -> Texture_program_
     return Texture_program_state::ready;
 }
 
+auto Texture_graph_node::make_sampled_key(Bake_key_builder&) const -> std::optional<erhe::hash::Content_hash>
+{
+    return {};
+}
+
+void Texture_graph_node::collect_bake_keys(std::vector<Bake_key>&) const
+{
+}
+
+auto Texture_graph_node::shows_held_image() const -> bool
+{
+    return m_shows_held_image;
+}
+
+auto texture_dag_samples_held_image(const Texture_compose_dag& dag) -> bool
+{
+    return std::any_of(
+        dag.sampler_sources.begin(), dag.sampler_sources.end(),
+        [](const Texture_sampler_source& sampler_source) -> bool {
+            return (sampler_source.source_node != nullptr) && sampler_source.source_node->shows_held_image();
+        }
+    );
+}
+
 auto texture_dag_waits_for_program(const Texture_compose_dag& dag) -> bool
 {
     for (const Texture_sampler_source& sampler_source : dag.sampler_sources) {
@@ -480,6 +505,7 @@ auto Texture_graph_node::render_dag(
     );
     if (rendered) {
         m_render_error.clear();
+        m_shows_held_image = texture_dag_samples_held_image(dag);
         return true;
     }
     // Not rendered: a failed compile, a sampled texture without an image, or a pending program (no error).

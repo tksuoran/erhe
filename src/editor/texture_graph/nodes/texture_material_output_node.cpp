@@ -2,6 +2,7 @@
 
 #include "graph_editor/graph_editor_widgets.hpp"
 
+#include "texture_graph/bake_key_builder.hpp"
 #include "texture_graph/graph_texture.hpp"
 #include "texture_graph/texture_graph_compose.hpp"
 #include "texture_graph/texture_payload.hpp"
@@ -118,6 +119,7 @@ enum class Material_channel_kind : unsigned int { color = 0, normal = 1 };
     out.uniforms      = shader_code.get_uniforms();
     out.sampler_decls = shader_code.get_samplers();
     out.reads_time    = shader_code.reads_time();
+    out.samples_held_image = texture_dag_samples_held_image(dag);
     make_texture_sample_bindings(dag, out.sampler_bindings);
     out.sampled_texture_waits   = texture_dag_waits_for_program(dag);
     out.sampled_texture_pending = out.sampled_texture_waits || texture_dag_samples_pending_texture(dag);
@@ -125,17 +127,39 @@ enum class Material_channel_kind : unsigned int { color = 0, normal = 1 };
     return true;
 }
 
-// Composes a connected channel subtree; the normal channel goes through normal_convert_descriptor().
+// The composition of a connected channel; the normal channel goes through normal_convert_descriptor().
+[[nodiscard]] auto build_channel_dag(const Texture_input& input, const Material_channel_kind kind) -> Texture_compose_dag
+{
+    if (kind == Material_channel_kind::normal) {
+        const std::vector<Texture_payload> roots{input.source};
+        return build_texture_combiner_dag(normal_convert_descriptor(), roots);
+    }
+    return build_texture_input_dag(input);
+}
+
+// The composition of the packed ORM texture, any of whose channels is connected.
+[[nodiscard]] auto build_orm_dag(const Texture_payload& occlusion, const Texture_payload& roughness, const Texture_payload& metallic) -> Texture_compose_dag
+{
+    const std::vector<Texture_payload> roots{occlusion, roughness, metallic};
+    return build_texture_combiner_dag(orm_combiner_descriptor(), roots);
+}
+
+// Albedo and emissive are colors, stored sRGB-encoded as Material Maker writes them; normals are data.
+[[nodiscard]] auto get_channel_target_options(const Material_channel_kind kind) -> Texture_target_options
+{
+    return Texture_target_options{
+        .format = (kind == Material_channel_kind::normal) ? Texture_target_format::unorm8 : Texture_target_format::srgb8,
+        .mipmap = Texture_target_mipmap::generated
+    };
+}
+
+// Composes a connected channel subtree.
 [[nodiscard]] auto compose_channel(const Texture_input& input, const Material_channel_kind kind, Material_channel_export& out) -> bool
 {
     if (input.source.source_node == nullptr) {
         return false;
     }
-    if (kind == Material_channel_kind::normal) {
-        const std::vector<Texture_payload> roots{input.source};
-        return compose_export(build_texture_combiner_dag(normal_convert_descriptor(), roots), out);
-    }
-    return compose_export(build_texture_input_dag(input), out);
+    return compose_export(build_channel_dag(input, kind), out);
 }
 
 // Composes the packed ORM texture (any of occlusion / roughness / metallic
@@ -150,8 +174,7 @@ enum class Material_channel_kind : unsigned int { color = 0, normal = 1 };
     if ((occlusion.source_node == nullptr) && (roughness.source_node == nullptr) && (metallic.source_node == nullptr)) {
         return false;
     }
-    const std::vector<Texture_payload> roots{occlusion, roughness, metallic};
-    return compose_export(build_texture_combiner_dag(orm_combiner_descriptor(), roots), out);
+    return compose_export(build_orm_dag(occlusion, roughness, metallic), out);
 }
 
 // Starts the compile of a channel whose sampled texture waits and reports the deferred render.
@@ -414,10 +437,12 @@ void Texture_material_output_node::render_separate_channel(
     }
 
     Material_channel_export composed{};
-    const bool connected = compose_channel(input, (channel == Separate_channel::normal) ? Material_channel_kind::normal : Material_channel_kind::color, composed);
+    const Material_channel_kind kind = (channel == Separate_channel::normal) ? Material_channel_kind::normal : Material_channel_kind::color;
+    const bool connected = compose_channel(input, kind, composed);
     if (composed.reads_time) {
         note_time_read();
     }
+    m_shows_held_image = m_shows_held_image || composed.samples_held_image;
     if (!connected) {
         // Unconnected (or failed compose): drop the baked texture and revert the
         // material slot to its scalar default.
@@ -436,11 +461,7 @@ void Texture_material_output_node::render_separate_channel(
     if (m_context.current_command_buffer == nullptr) {
         return;
     }
-    // Albedo and emissive are colors, stored sRGB-encoded as Material Maker writes them; normals are data.
-    const Texture_target_options target_options{
-        .format = (channel == Separate_channel::normal) ? Texture_target_format::unorm8 : Texture_target_format::srgb8,
-        .mipmap = Texture_target_mipmap::generated
-    };
+    const Texture_target_options target_options = get_channel_target_options(kind);
     if (defer_for_sampled_texture(renderer, composed, slot.target, target_options)) {
         return; // keeps the previous texture / assignment; the window wakes the node
     }
@@ -486,6 +507,7 @@ void Texture_material_output_node::render_orm(
     if (composed.reads_time) {
         note_time_read();
     }
+    m_shows_held_image = m_shows_held_image || composed.samples_held_image;
     if (!any) {
         unregister_orm();
         m_orm_target.reset();
@@ -560,6 +582,7 @@ void Texture_material_output_node::render_products(App_context& context, Texture
     drop_compression();  // a bake is uncompressed until a scene load or the compress command compresses it
 
     const int size = render_target_size();
+    m_shows_held_image = false;
 
     render_separate_channel(renderer, Separate_channel::albedo,   pick_channel(c_pin_albedo),   size);
     render_separate_channel(renderer, Separate_channel::normal,   pick_channel(c_pin_normal),   size);
@@ -577,6 +600,32 @@ void Texture_material_output_node::render_products(App_context& context, Texture
     // If albedo is unconnected, fall back to the ORM texture for the thumbnail.
     if (!m_separate[static_cast<std::size_t>(Separate_channel::albedo)].target) {
         m_preview_texture = m_orm_target;
+    }
+}
+
+void Texture_material_output_node::collect_bake_keys(std::vector<Bake_key>& out) const
+{
+    const int size = render_target_size();
+    const auto add = [this, size, &out](const char* const channel, const Texture_compose_dag& dag, const Texture_target_options& options) -> void {
+        Bake_key& bake_key = out.emplace_back(Bake_key{.channel = channel, .size = size, .format = options.format, .key = {}});
+        if (!shows_held_image()) {
+            bake_key.key = Bake_key_builder{}.get_target_key(dag, size, options);
+        }
+    };
+    const auto add_separate = [this, &add](const char* const channel, const std::size_t first_pin, const Material_channel_kind kind) -> void {
+        const Texture_input input = pick_channel(first_pin);
+        if (input.source.source_node != nullptr) {
+            add(channel, build_channel_dag(input, kind), get_channel_target_options(kind));
+        }
+    };
+    add_separate("albedo",   c_pin_albedo,   Material_channel_kind::color);
+    add_separate("normal",   c_pin_normal,   Material_channel_kind::normal);
+    add_separate("emissive", c_pin_emissive, Material_channel_kind::color);
+    const Texture_payload occlusion = pick_channel(c_pin_occlusion).source;
+    const Texture_payload roughness = pick_channel(c_pin_roughness).source;
+    const Texture_payload metallic  = pick_channel(c_pin_metallic).source;
+    if ((occlusion.source_node != nullptr) || (roughness.source_node != nullptr) || (metallic.source_node != nullptr)) {
+        add("orm", build_orm_dag(occlusion, roughness, metallic), c_orm_target_options);
     }
 }
 

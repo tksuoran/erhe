@@ -192,7 +192,8 @@ requires a band above 0.
 id; a node without ids returns 0, as `evaluate()` does.
 
 `emit(root, options)`: `Sdf_glsl_emit_options::name_suffix` is appended to
-every `sdf_node_<n>` and to `sdf_map`, and `slot_array` (default
+every `sdf_node_<n>` and to `sdf_map` (it may hold a `$` variable the caller
+substitutes later), and `slot_array` (default
 `sdf_parameters.slots`) is the GLSL `vec4` array the slot expressions read;
 the defaults give the raymarch preview's source. `library_functions` lists
 each `global` text under its name, and `source` is those texts followed by

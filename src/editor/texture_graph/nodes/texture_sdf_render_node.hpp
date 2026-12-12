@@ -55,7 +55,6 @@ public:
     [[nodiscard]] auto is_graph_mesh_resolved() const -> bool;
     [[nodiscard]] auto get_source_hash     () const -> std::uint64_t;
     [[nodiscard]] auto get_slot_count      () const -> std::size_t;
-    [[nodiscard]] auto get_name_suffix     () const -> const std::string&;
 
 private:
     void subscribe();
@@ -73,8 +72,6 @@ private:
     std::string                                                      m_graph_mesh_name;
     std::string                                                      m_output_name{"output"};
     std::vector<erhe::texgen::Parameter_value>                       m_parameter_values; // parallel to sdf_render_parameters()
-    std::string                                                      m_name_suffix;
-    std::string                                                      m_slot_uniform_name;
     std::weak_ptr<Graph_mesh>                                        m_graph_mesh; // weak: its output material may sample this graph
     std::shared_ptr<const erhe::sdf::Sdf_function>                   m_function;
     std::shared_ptr<const Sdf_render_program>                        m_program;

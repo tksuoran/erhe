@@ -37,6 +37,7 @@ public:
     [[nodiscard]] auto is_waiting_for_program     () const -> bool override;
     // The zone's run, whose last input the begin publishes.
     [[nodiscard]] auto has_run_in_progress        () const -> bool override;
+    [[nodiscard]] auto make_sampled_key           (Bake_key_builder& builder) const -> std::optional<erhe::hash::Content_hash> override;
     [[nodiscard]] auto is_sampler_source          () const -> bool override;
     [[nodiscard]] auto get_target_options         () const -> Texture_target_options override;
     [[nodiscard]] auto preview_output_index       () const -> int override;
@@ -98,6 +99,7 @@ public:
     [[nodiscard]] auto has_run_in_progress        () const -> bool override;
     // Init, loop and every interior target's program.
     [[nodiscard]] auto request_programs           (Texture_renderer& renderer) -> Texture_program_state override;
+    [[nodiscard]] auto make_sampled_key           (Bake_key_builder& builder) const -> std::optional<erhe::hash::Content_hash> override;
     [[nodiscard]] auto is_sampler_source          () const -> bool override;
     [[nodiscard]] auto get_target_options         () const -> Texture_target_options override;
     [[nodiscard]] auto preview_output_index       () const -> int override;

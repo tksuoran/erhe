@@ -36,7 +36,7 @@ auto Sdf_glsl_emitter::emit(const Sdf_function& root, const Sdf_glsl_emit_option
     ERHE_VERIFY(
         std::all_of(
             options.name_suffix.begin(), options.name_suffix.end(),
-            [](const char c) { return (std::isalnum(static_cast<unsigned char>(c)) != 0) || (c == '_'); }
+            [](const char c) { return (std::isalnum(static_cast<unsigned char>(c)) != 0) || (c == '_') || (c == '$'); }
         )
     );
     ERHE_VERIFY(!options.slot_array.empty());

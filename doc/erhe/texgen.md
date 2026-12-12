@@ -32,7 +32,8 @@ the editor's node graph bridges to this library.
   size), `includes` (non-owning `Global_chunk*` list, `name` + `code`, emitted
   into the globals in order before the node's own `global`; the exact-text
   de-duplication applies), `global` GLSL library, inline `code` statements,
-  `instance` GLSL definitions.
+  `instance` GLSL definitions, and `node_global`, definitions emitted once per
+  node before `instance` with only `$name` substituted.
 - `Compose_node` -- lightweight non-owning DAG node: descriptor pointer,
   stable integer id (feeds `o{id}` name generation), per-instance parameter
   values, per-input bindings (upstream node + output index, null =
@@ -69,8 +70,9 @@ the editor's node graph bridges to this library.
   -- the vec4 a sink writes for a value of `type`
 - `Compose_node::set_vec4_array_uniform(name, values)` registers
   `vec4 name[values.size()]` (`Uniform_kind::vec4_array_uniform`,
-  `Uniform::array_value`) when the node is composed. The name is used as
-  given, so a global can name it; the caller keeps it unique, and nodes that
+  `Uniform::array_value`) when the node is composed. `$name` in
+  the name is the node's generated name, which `node_global` and `instance`
+  write the same way; the caller keeps any other name unique, and nodes that
   use the same name share one uniform. A value edit changes no source.
 
 ## Substitution grammar (in descriptor template strings)

@@ -1,4 +1,5 @@
 #include "texture_graph/nodes/texture_iterate_node.hpp"
+#include "texture_graph/bake_key_builder.hpp"
 #include "texture_graph/nodes/texture_buffer_node.hpp"
 #include "texture_graph/nodes/texture_group_node.hpp"
 #include "texture_graph/nodes/texture_target_tables.hpp"
@@ -118,6 +119,23 @@ auto Texture_iterate_begin_node::has_run_in_progress() const -> bool
 {
     const std::shared_ptr<Texture_graph_node> end = m_end.lock();
     return end && end->has_run_in_progress();
+}
+
+auto Texture_iterate_begin_node::make_sampled_key(Bake_key_builder& builder) const -> std::optional<erhe::hash::Content_hash>
+{
+    const Zone_walk walk = builder.read_zone_walk(*this);
+    if (walk == Zone_walk::init) {
+        return {}; // no image before the first iteration
+    }
+    if (walk == Zone_walk::loop) {
+        return Bake_key_hasher{"iteration input"}.add_uint(builder.get_zone_number(*this)).finish();
+    }
+    const std::shared_ptr<Texture_graph_node>     end     = m_end.lock();
+    const std::optional<erhe::hash::Content_hash> end_key = end ? builder.get_source_key(*end) : std::optional<erhe::hash::Content_hash>{};
+    if (!end_key.has_value()) {
+        return {};
+    }
+    return Bake_key_hasher{"last iteration input"}.add_key(end_key.value()).finish();
 }
 
 auto Texture_iterate_begin_node::is_sampler_source() const -> bool
@@ -335,6 +353,34 @@ void Texture_iterate_end_node::request_preview_render()
 auto Texture_iterate_end_node::has_run_in_progress() const -> bool
 {
     return m_run_active;
+}
+
+auto Texture_iterate_end_node::make_sampled_key(Bake_key_builder& builder) const -> std::optional<erhe::hash::Content_hash>
+{
+    const std::shared_ptr<Texture_iterate_begin_node> begin = m_begin_in_graph ? m_begin.lock() : nullptr;
+    const Texture_input                               loop  = typed_input_from_links(c_loop_input);
+    std::optional<erhe::hash::Content_hash> init_key;
+    std::optional<erhe::hash::Content_hash> loop_key;
+    {
+        const Bake_key_builder::Zone_scope scope{builder, begin.get(), Zone_walk::init};
+        init_key = builder.get_input_key(typed_input_from_links(c_init_input));
+    }
+    {
+        const Bake_key_builder::Zone_scope scope{builder, begin.get(), Zone_walk::loop};
+        loop_key = builder.get_input_key(loop);
+    }
+    if (!init_key.has_value() || !loop_key.has_value()) {
+        return {};
+    }
+    const bool has_loop = (loop.source.source_node != nullptr); // without one the zone holds its init
+    Bake_key_hasher hasher{"iteration zone"};
+    hasher.add_key (init_key.value());
+    hasher.add_key (loop_key.value());
+    hasher.add_uint(has_loop ? static_cast<std::uint64_t>(m_iterations) : 0u);
+    hasher.add_uint((has_loop && m_shrink) ? 1u : 0u);
+    hasher.add_uint(static_cast<std::uint64_t>(render_target_size()));
+    hasher.add_target_options(get_target_options());
+    return hasher.finish();
 }
 
 auto Texture_iterate_end_node::is_sampler_source() const -> bool
@@ -675,6 +721,7 @@ void Texture_iterate_end_node::render_run(App_context& context, Texture_renderer
                     loop_renders = false;
                     break;
                 }
+                m_shows_held_image = m_shows_held_image || texture_dag_samples_held_image(loop_dag);
                 m_run_current = 1 - m_run_current;
                 ++m_run_next;
                 texels += iteration_texels;

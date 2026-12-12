@@ -48,7 +48,7 @@ public:
 class Sdf_glsl_emit_options
 {
 public:
-    std::string name_suffix{}; // appended to every sdf_node_<n> and to sdf_map; identifier characters only
+    std::string name_suffix{}; // appended to every sdf_node_<n> and to sdf_map; identifier characters, and $ for a name substituted later
     std::string slot_array {std::string{c_sdf_glsl_parameter_block} + "." + c_sdf_glsl_parameter_member}; // GLSL vec4 array of the slots
 };
 

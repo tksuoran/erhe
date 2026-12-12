@@ -1,6 +1,7 @@
 set(_target "editor_texture_graph_tests")
 add_executable(${_target}
     main.cpp
+    test_bake_key.cpp
     test_embedded_descriptor.cpp
     test_embedded_group.cpp
     test_generic_arity.cpp
@@ -15,6 +16,7 @@ add_executable(${_target}
     test_sdf_texgen_names.cpp
     test_texture_graph_expressions.cpp
     test_texture_graph_ungroup.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../bake_key.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../embedded_descriptor.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../embedded_group.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../material_maker_expression.cpp
@@ -64,6 +66,7 @@ target_include_directories(${_target} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../..)
 
 target_link_libraries(${_target}
     PRIVATE
+        erhe::dataformat
         erhe::graph
         erhe::hash
         erhe::property

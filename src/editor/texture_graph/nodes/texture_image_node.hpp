@@ -28,6 +28,7 @@ public:
     void collect_textures     (Texture_graph_textures& out) const override;
     void on_removed_from_graph() override;
     void render_products      (App_context& context, Texture_renderer& renderer) override;
+    [[nodiscard]] auto make_sampled_key(Bake_key_builder& builder) const -> std::optional<erhe::hash::Content_hash> override;
     void write_parameters     (nlohmann::json& out) const override;
     void read_parameters      (const nlohmann::json& in) override;
     [[nodiscard]] auto is_sampler_source  () const -> bool override;

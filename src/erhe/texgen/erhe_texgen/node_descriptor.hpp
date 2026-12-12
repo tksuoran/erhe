@@ -170,6 +170,7 @@ public:
     std::vector<Parameter_descriptor> parameters{};
     std::vector<const Global_chunk*>  includes  {}; // not owning; emitted in order before global
     std::string                       global    {}; // GLSL function library injected once (deduplicated)
+    std::string                       node_global{}; // per-node GLSL definitions emitted before instance; only $name is substituted
     std::string                       code      {}; // inline statements run before the output expressions
     std::string                       instance  {}; // per-node GLSL definitions; input references call helper functions
 

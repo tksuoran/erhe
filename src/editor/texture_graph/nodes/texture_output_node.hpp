@@ -44,6 +44,7 @@ public:
     void release_intermediates() override;
     void collect_textures     (Texture_graph_textures& out) const override;
     [[nodiscard]] auto is_bake_output() const -> bool override { return true; }
+    void collect_bake_keys(std::vector<Bake_key>& out) const override;
     void on_removed_from_graph() override;
     void render_products  (App_context& context, Texture_renderer& renderer) override;
     void write_parameters (nlohmann::json& out) const override;

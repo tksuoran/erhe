@@ -39,6 +39,10 @@ namespace {
 
 constexpr const char* c_flip_v_parameter = "flip_v";
 
+// The composer puts the node's name in, unique in a program and equal for equal graphs (doc/erhe/texgen.md).
+constexpr const char* c_name_suffix       = "_$name";
+constexpr const char* c_slot_uniform_name = "sdf_slots_$name";
+
 [[nodiscard]] auto color_index_parameter_name(const std::size_t index) -> std::string
 {
     return fmt::format("color_index_{}", index);
@@ -119,7 +123,7 @@ constexpr const char* c_flip_v_parameter = "flip_v";
     );
 }
 
-[[nodiscard]] auto make_program(const erhe::sdf::Sdf_glsl_program& emitted, const std::string& name_suffix) -> std::shared_ptr<const Sdf_render_program>
+[[nodiscard]] auto make_program(const erhe::sdf::Sdf_glsl_program& emitted) -> std::shared_ptr<const Sdf_render_program>
 {
     std::shared_ptr<Sdf_render_program> program = std::make_shared<Sdf_render_program>();
     program->chunks.reserve(emitted.library_functions.size());
@@ -142,8 +146,8 @@ constexpr const char* c_flip_v_parameter = "flip_v";
     for (const erhe::texgen::Global_chunk& chunk : program->chunks) {
         descriptor.includes.push_back(&chunk);
     }
-    descriptor.global   = emitted.function_source;
-    descriptor.instance = make_instance("sdf_map" + name_suffix);
+    descriptor.node_global = emitted.function_source;
+    descriptor.instance    = make_instance(std::string{"sdf_map"} + c_name_suffix);
     return program;
 }
 
@@ -173,11 +177,7 @@ Texture_sdf_render_node::Texture_sdf_render_node(App_context& context)
         m_parameter_values[i].float_value = parameters[i].default_float;
         m_parameter_values[i].bool_value  = parameters[i].default_bool;
     }
-
-    // Unique in a program that composes several of these nodes (doc/erhe/sdf.md "GLSL emitter").
-    m_name_suffix       = fmt::format("_r{}", get_graph_id());
-    m_slot_uniform_name = "sdf_slots" + m_name_suffix;
-    m_error             = "no Graph Mesh";
+    m_error = "no Graph Mesh";
 }
 
 Texture_sdf_render_node::~Texture_sdf_render_node() noexcept = default;
@@ -199,7 +199,7 @@ void Texture_sdf_render_node::configure(erhe::texgen::Compose_node& compose_node
         }
     }
     // The slots are uniform values: a float edit in the geometry graph compiles nothing.
-    compose_node.set_vec4_array_uniform(m_slot_uniform_name, m_slots);
+    compose_node.set_vec4_array_uniform(c_slot_uniform_name, m_slots);
 }
 
 void Texture_sdf_render_node::subscribe()
@@ -333,7 +333,7 @@ void Texture_sdf_render_node::update_program()
     erhe::sdf::Sdf_glsl_emitter      emitter;
     const erhe::sdf::Sdf_glsl_program emitted = emitter.emit(
         *m_function,
-        erhe::sdf::Sdf_glsl_emit_options{.name_suffix = m_name_suffix, .slot_array = accessor_prefix + m_slot_uniform_name}
+        erhe::sdf::Sdf_glsl_emit_options{.name_suffix = c_name_suffix, .slot_array = accessor_prefix + c_slot_uniform_name}
     );
 
     std::string failure;
@@ -364,7 +364,7 @@ void Texture_sdf_render_node::update_program()
     }
     // The source depends on the topology only, so a float edit keeps the descriptor.
     if (!m_program || (emitted.source_hash != m_source_hash)) {
-        m_program     = make_program(emitted, m_name_suffix);
+        m_program     = make_program(emitted);
         m_source_hash = emitted.source_hash;
     }
     m_state = Sdf_render_state::rendering;
@@ -513,11 +513,6 @@ auto Texture_sdf_render_node::get_source_hash() const -> std::uint64_t
 auto Texture_sdf_render_node::get_slot_count() const -> std::size_t
 {
     return m_slots.size();
-}
-
-auto Texture_sdf_render_node::get_name_suffix() const -> const std::string&
-{
-    return m_name_suffix;
 }
 
 } // namespace editor

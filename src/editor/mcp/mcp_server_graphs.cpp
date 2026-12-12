@@ -23,6 +23,7 @@
 #include "operations/operation_stack.hpp"
 #include "scene/scene_root.hpp"
 #include "texture_graph/bake_compression.hpp"
+#include "texture_graph/bake_key.hpp"
 #include "texture_graph/graph_texture.hpp"
 #include "texture_graph/material_maker_import_window.hpp"
 #include "texture_graph/texture_graph.hpp"
@@ -1057,8 +1058,7 @@ namespace {
             {"error",               sdf_render->get_error()},
             {"graph_mesh_resolved", sdf_render->is_graph_mesh_resolved()},
             {"source_hash",         fmt::format("{:016x}", sdf_render->get_source_hash())},
-            {"slot_count",          sdf_render->get_slot_count()},
-            {"name_suffix",         sdf_render->get_name_suffix()}
+            {"slot_count",          sdf_render->get_slot_count()}
         };
     }
     // A group's asset state and its exposed parameters (doc/editor/texture_graph.md "Groups").
@@ -2538,19 +2538,20 @@ auto Mcp_server::action_texture_graph_export_png(const json& args) -> std::strin
     return make_json_content(result).dump();
 }
 
-auto Mcp_server::query_texture_graph_memory(const json&) -> std::string
+auto Mcp_server::query_texture_graph_memory(const json& args) -> std::string
 {
     if (m_context.texture_graph_baker == nullptr) {
         return make_error_content("Texture graph baker not available");
     }
     std::vector<Texture_graph_memory> entries;
     m_context.texture_graph_baker->get_memory(entries);
+    const bool  with_bake_keys     = args.value("bake_keys", false);
     json        graphs             = json::array();
     std::size_t final_bytes        = 0;
     std::size_t intermediate_bytes = 0;
     for (const Texture_graph_memory& entry : entries) {
         const std::shared_ptr<Scene_root> scene_root = get_hosting_scene_root(entry.graph_texture.get());
-        graphs.push_back({
+        json graph{
             {"graph_texture",      entry.graph_texture->get_name()},
             {"graph_texture_id",   entry.graph_texture->get_id()},
             {"scene",              scene_root ? scene_root->get_name() : std::string{}},
@@ -2560,7 +2561,27 @@ auto Mcp_server::query_texture_graph_memory(const json&) -> std::string
             {"final_bytes",        entry.final_bytes},
             {"intermediate_count", entry.intermediate_count},
             {"intermediate_bytes", entry.intermediate_bytes}
-        });
+        };
+        if (with_bake_keys) {
+            entry.graph_texture->graph().evaluate_if_dirty();
+            json                  bake_keys = json::array();
+            std::vector<Bake_key> keys;
+            for (const std::shared_ptr<Texture_graph_node>& node : entry.graph_texture->nodes()) {
+                keys.clear();
+                node->collect_bake_keys(keys);
+                for (const Bake_key& key : keys) {
+                    bake_keys.push_back({
+                        {"node_id", node->get_id()},
+                        {"channel", key.channel},
+                        {"size",    key.size},
+                        {"format",  erhe::dataformat::c_str(to_dataformat(key.format))},
+                        {"key",     key.key.has_value() ? json(key.key.value().to_hex()) : json(nullptr)}
+                    });
+                }
+            }
+            graph["bake_keys"] = std::move(bake_keys);
+        }
+        graphs.push_back(std::move(graph));
         final_bytes        += entry.final_bytes;
         intermediate_bytes += entry.intermediate_bytes;
     }

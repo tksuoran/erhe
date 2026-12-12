@@ -4,8 +4,10 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace erhe::texgen::test {
@@ -106,6 +108,44 @@ TEST(Vec4_array_uniform, shared_name_registers_once)
     const Shader_code shader_code = composer.compose(sum, 0);
     ASSERT_EQ(shader_code.get_uniforms().size(), 1u);
     EXPECT_EQ(shader_code.get_uniforms()[0].kind, Uniform_kind::vec4_array_uniform);
+}
+
+// Two nodes of one descriptor: $name separates their definitions and arrays in one program.
+TEST(Vec4_array_uniform, node_name_separates_nodes)
+{
+    Node_descriptor descriptor{};
+    descriptor.name        = "named_array";
+    descriptor.node_global = "float first_$name() { return slots_$name[0].x; }";
+    descriptor.outputs     = {Output_descriptor{.type = Value_type::grayscale, .expression = "first_$name()"}};
+    Node_descriptor sum_descriptor{};
+    sum_descriptor.name    = "sum";
+    sum_descriptor.inputs  = {
+        Input_descriptor{.name = "a", .type = Value_type::grayscale, .default_expression = "0.0"},
+        Input_descriptor{.name = "b", .type = Value_type::grayscale, .default_expression = "0.0"}
+    };
+    sum_descriptor.outputs = {Output_descriptor{.type = Value_type::grayscale, .expression = "$a($uv) + $b($uv)"}};
+
+    Compose_node a{descriptor, 1};
+    Compose_node b{descriptor, 2};
+    a.set_vec4_array_uniform("slots_$name", std::vector<std::array<float, 4>>{{1.0f, 0.0f, 0.0f, 0.0f}});
+    b.set_vec4_array_uniform("slots_$name", std::vector<std::array<float, 4>>{{2.0f, 0.0f, 0.0f, 0.0f}});
+    Compose_node sum{sum_descriptor, 3};
+    sum.set_input(0, &a, 0);
+    sum.set_input(1, &b, 0);
+
+    const Composer    composer{};
+    const Shader_code shader_code = composer.compose(sum, 0);
+    ASSERT_EQ(shader_code.get_uniforms().size(), 2u);
+    const auto has_uniform = [&shader_code](const std::string_view name, const float value) -> bool {
+        return std::any_of(
+            shader_code.get_uniforms().begin(), shader_code.get_uniforms().end(),
+            [name, value](const Uniform& uniform) -> bool { return (uniform.name == name) && (uniform.array_value[0][0] == value); }
+        );
+    };
+    EXPECT_TRUE(has_uniform("slots_o1", 1.0f));
+    EXPECT_TRUE(has_uniform("slots_o2", 2.0f));
+    EXPECT_NE(shader_code.get_defs().find("float first_o1() { return slots_o1[0].x; }\n"), std::string::npos);
+    EXPECT_NE(shader_code.get_defs().find("float first_o2() { return slots_o2[0].x; }\n"), std::string::npos);
 }
 
 TEST(Vec4_array_uniform, second_set_replaces_values)

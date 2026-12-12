@@ -38,6 +38,7 @@ public:
     bool                                       sampled_texture_pending{false}; // texture_dag_samples_pending_texture()
     std::string                                sampled_texture_error;          // describe_missing_sampled_texture()
     bool                                       reads_time{false};              // Shader_code::reads_time()
+    bool                                       samples_held_image{false};      // texture_dag_samples_held_image()
 };
 
 // Terminal PBR material node: its inputs are the physically-based channels
@@ -85,6 +86,7 @@ public:
     void release_intermediates() override;
     void collect_textures     (Texture_graph_textures& out) const override;
     [[nodiscard]] auto is_bake_output() const -> bool override { return true; }
+    void collect_bake_keys(std::vector<Bake_key>& out) const override;
     void on_removed_from_graph() override;
     void render_products  (App_context& context, Texture_renderer& renderer) override;
     void write_parameters (nlohmann::json& out) const override;

@@ -3,6 +3,7 @@
 
 #include "graph_editor/graph_editor_widgets.hpp"
 
+#include "texture_graph/bake_key_builder.hpp"
 #include "texture_graph/texture_graph_compose.hpp"
 #include "texture_graph/texture_payload.hpp"
 #include "texture_graph/texture_renderer.hpp"
@@ -116,10 +117,12 @@ void Texture_buffer_node::render_products(App_context& context, Texture_renderer
         return;
     }
     if (m_pause && get_preview_texture()) {
+        m_shows_held_image = true;
         return; // paused - keep the last rendered texture
     }
     const int           input_index = connected_input_index();
     const Texture_input input       = (input_index >= 0) ? typed_input_from_links(static_cast<std::size_t>(input_index)) : Texture_input{};
+    m_shows_held_image = false;
     if (input.source.source_node == nullptr) {
         // No source, directly or through an unconnected group input: transparent black (Material Maker's gen_buffer).
         static_cast<void>(render_unsourced(context, renderer, get_preview_texture_ref(), render_target_size(), get_target_options()));
@@ -128,6 +131,17 @@ void Texture_buffer_node::render_products(App_context& context, Texture_renderer
     // Render the input subtree (never this buffer itself) into our own texture.
     const Texture_compose_dag dag = build_texture_input_dag(input);
     static_cast<void>(render_dag(context, renderer, dag, get_preview_texture_ref(), render_target_size(), get_target_options()));
+}
+
+auto Texture_buffer_node::make_sampled_key(Bake_key_builder& builder) const -> std::optional<erhe::hash::Content_hash>
+{
+    const int           input_index = connected_input_index();
+    const Texture_input input       = (input_index >= 0) ? typed_input_from_links(static_cast<std::size_t>(input_index)) : Texture_input{};
+    const std::optional<erhe::hash::Content_hash> input_key = builder.get_input_key(input);
+    if (!input_key.has_value()) {
+        return {};
+    }
+    return make_target_key(input_key.value(), render_target_size(), get_target_options());
 }
 
 auto Texture_buffer_node::request_programs(Texture_renderer& renderer) -> Texture_program_state

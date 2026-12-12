@@ -1,6 +1,7 @@
 #include "texture_graph/nodes/texture_image_node.hpp"
 #include "graph_editor/graph_editor_widgets.hpp"
 
+#include "texture_graph/bake_key_builder.hpp"
 #include "texture_graph/texture_graph_compose.hpp"
 #include "texture_graph/texture_payload.hpp"
 #include "texture_graph/texture_renderer.hpp"
@@ -12,6 +13,7 @@
 #include "scene/scene_root.hpp"
 
 #include "erhe_dataformat/dataformat.hpp"
+#include "erhe_gltf/gltf.hpp"
 #include "erhe_graphics/texture.hpp"
 #include "erhe_texgen/shader_code.hpp"
 #include "erhe_texgen/value_type.hpp"
@@ -52,6 +54,38 @@ auto Texture_image_node::get_target_options() const -> Texture_target_options
         .filter = Texture_target_filter::linear,
         .mipmap = Texture_target_mipmap::generated
     };
+}
+
+auto Texture_image_node::make_sampled_key(Bake_key_builder&) const -> std::optional<erhe::hash::Content_hash>
+{
+    const std::shared_ptr<Scene_root>      scene_root = get_hosting_scene_root(this);
+    const std::shared_ptr<Content_library> library    = scene_root ? scene_root->get_content_library() : std::shared_ptr<Content_library>{};
+    if (!m_texture || !library) {
+        return {};
+    }
+    const Resource_metadata* const metadata = library->find_metadata(*m_texture);
+    if ((metadata == nullptr) || !metadata->image_source) {
+        return {}; // a texture without a source image, such as a render target
+    }
+    const erhe::gltf::Gltf_image_source& source = *metadata->image_source;
+    std::optional<erhe::hash::Content_hash> content_hash = source.get_content_hash();
+    if (!content_hash.has_value()) {
+        std::vector<std::byte> stream;
+        if (!source.read(stream) || stream.empty()) {
+            return {};
+        }
+        content_hash = erhe::hash::Xxh3_128_hasher::hash(stream);
+        source.set_content_hash(content_hash.value());
+    }
+    // The format tells which decode or transcode of the stream is sampled.
+    Bake_key_hasher hasher{"image"};
+    hasher.add_key (content_hash.value());
+    hasher.add_text(erhe::dataformat::c_str(m_texture->get_pixelformat()));
+    hasher.add_uint(static_cast<std::uint64_t>(m_texture->get_width()));
+    hasher.add_uint(static_cast<std::uint64_t>(m_texture->get_height()));
+    hasher.add_uint(static_cast<std::uint64_t>(m_texture->get_level_count()));
+    hasher.add_target_options(get_target_options());
+    return hasher.finish();
 }
 
 void Texture_image_node::resolve()
