@@ -1293,11 +1293,13 @@ if (${ERHE_GLTF_LIBRARY} STREQUAL "fastgltf")
         # proposal (KhronosGroup/glTF#2585): unified "files" array, "externalAssets" +
         # Node::externalAssetIndex, minVersion handling, (c) generic extension
         # passthrough callbacks (ExtensionsParseCallback / ExtensionsWriteCallback,
-        # the enabler for erhe's ERHE_* vendor extensions) and (d) glTF 2.1 unique
-        # IDs (uid property on top-level objects; KhronosGroup/glTF#2597).
+        # the enabler for erhe's ERHE_* vendor extensions), (d) glTF 2.1 unique
+        # IDs (uid property on top-level objects; KhronosGroup/glTF#2597) and
+        # (e) a linear prettyPrintJson (spnda/fastgltf#184; the text save of a
+        # scene took seconds in the quadratic one).
         # Branch erhe-rebase of the fork.
         VERSION           1.0.1
-        GIT_TAG           erhe-2026-11-25
+        GIT_TAG           erhe-2026-12-12
         GITHUB_REPOSITORY tksuoran/fastgltf
         OPTIONS
             "FASTGLTF_ENABLE_INSTALL OFF"
