@@ -246,6 +246,7 @@ else ()
     )
 endif ()
 target_include_directories(${_interface_target} SYSTEM PRIVATE "${basis_universal_SOURCE_DIR}")
+target_include_directories(${_interface_target} SYSTEM PRIVATE "${avir_SOURCE_DIR}")
 
 # ASTC codec: decoder for image_loader_ktx2 (raw ASTC on devices without ASTC
 # sampling) and encoder for image_encoder (load-time texture reduction,

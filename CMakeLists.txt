@@ -1028,6 +1028,19 @@ CPMAddPackage(
     DOWNLOAD_ONLY     YES
 )
 
+# avir (https://github.com/avaneev/avir, MIT) provides LANCIR, the Lanczos
+# image resizer used for the mip levels of the texture graph's compressed and
+# exported bakes (doc/erhe/graphics.md "Image reduction"). Fetched
+# download-only; the single header lancir.h is included by
+# src/erhe/graphics/erhe_graphics/image_encoder.cpp alone.
+CPMAddPackage(
+    NAME              avir
+    GIT_TAG           3.1
+    GIT_SHALLOW       TRUE
+    GITHUB_REPOSITORY avaneev/avir
+    DOWNLOAD_ONLY     YES
+)
+
 # dds_image (https://github.com/spnda/dds_image) is a small header-only DDS
 # reader used by the erhe::graphics DDS image loader (glTF MSFT_texture_dds
 # images, e.g. the niagara_bistro BC7 textures). Fetched download-only; the
