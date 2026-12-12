@@ -13,7 +13,6 @@ Configure through the `scripts/` wrappers (they enable tests by default):
 scripts/configure_xcode_metal.sh           # Metal backend  -> build_xcode_metal/
 scripts/configure_xcode_metal4.sh          # Metal 4 backend -> build_xcode_metal4/
 scripts/configure_xcode_vulkan.sh          # Vulkan backend -> build_xcode_vulkan/
-scripts/configure_xcode_metal_headless.sh  # headless Metal -> build_xcode_metal_headless/
 ```
 
 Then build with:
@@ -38,7 +37,7 @@ When a `CMakeLists.txt` gained a source file since the tree was configured,
 undefined symbols, on every repeat of the build. Run `cmake <build tree>`
 (for example `cmake build_xcode_metal`) to regenerate the Xcode project, then
 build. Each tree is regenerated on its own: a file added while working in the
-headless tree is missing from the windowed tree until that tree is configured.
+Metal tree is missing from the Vulkan tree until that tree is configured.
 
 On a new Mac, `xcode-select` may point at the Command Line Tools rather
 than Xcode, and the `configure_xcode_*.sh` wrappers then find no compiler;
@@ -49,8 +48,8 @@ fails the build on every toolchain setting. `cmake --build <tree> --config
 Debug -- -IDEBuildingContinueBuildingAfterErrors=YES` reports all errors in
 one pass instead of stopping at the first failing target.
 
-Executables land in `<build>/bin/<Config>/`. The headless Metal build is
-described in `doc/erhe/metal_headless.md`; the Metal 4 backend (in progress,
+Executables land in `<build>/bin/<Config>/`. Headless Metal runs
+are described in `doc/erhe/metal_headless.md`; the Metal 4 backend (in progress,
 built beside Metal 3) in `doc/erhe/metal4_backend.md`.
 
 After pulling commits made on Windows or Linux, configure each tree again
@@ -145,9 +144,8 @@ checkout at the version `CMakeLists.txt` pins (`capture/` and `csvexport/`,
 plain CMake); `scripts/render_thread_bench.py` and
 `scripts/tracy_zone_summary.py` find them in `$HOME/git/tracy`.
 
-Unpaced frame times need the headless Metal tree
-(`scripts/configure_xcode_metal_headless.sh`): with `force_disable_vsync`
-the windowed builds are not display-paced, but every frame waits 1.4-1.8 ms
+Unpaced frame times need a `--headless` run: with `force_disable_vsync`
+windowed runs are not display-paced, but every frame waits 1.4-1.8 ms
 for a `CAMetalLayer` drawable, in the `swapchain` term on Metal and inside
 the presenting submit's `vkQueueSubmit2` on MoltenVK
 (`doc/reference/render_thread_measurements_2026_10.md` section 4). Pass

@@ -47,7 +47,7 @@ screenshot diff) and that Ctrl+Z undoes the drag and then the bind.
 
     py -3 scripts/skeleton_editing_verify.py [--port N] [--launch]
 
---launch starts build_vs2026_vulkan_headless/bin/Debug/editor.exe (or
+--launch starts build_vs2026_vulkan/bin/Debug/editor.exe (or
 --editor), reads its MCP port from logs/log.txt and asks it to exit at the
 end. The scenes the script opens are closed before that, so a reused editor is
 left with the scenes it had. One PASS/FAIL line per check, exit code 1 when

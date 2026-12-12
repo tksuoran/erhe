@@ -93,7 +93,7 @@ git worktree:
   timeout, so a coder starts a verify script only when the other worktree's
   editor is not running. The wait loop's pattern carries a bracketed
   character so that `pgrep -f` cannot match the loop's own shell, for
-  example `while pgrep -f "erhe-lane-[b]/build_xcode_metal_headless/bin/Debug/editor" >/dev/null; do sleep 15; done`;
+  example `while pgrep -f "erhe-lane-[b]/build_xcode_metal/bin/Debug/editor" >/dev/null; do sleep 15; done`;
   a plain pattern matches its own command line and never ends. Fixture
   editors of `ctest -L editor` share fixed ports, so ctest runs take a lock
   directory (`mkdir <main clone>/logs/.ctest_lock` in a loop, `rmdir` after).

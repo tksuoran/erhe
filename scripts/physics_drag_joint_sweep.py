@@ -34,8 +34,8 @@ editor (the flag picks the cradle's ball gap, see creation 21); --jolt is the
 default. When logs/log.txt names a different backend, a warning is printed.
 
 Launching a headless editor for it (repo root as working directory):
-    build_vs2026_vulkan_headless/bin/Debug/editor.exe --commands config/editor/commands_empty.json
-    (build_vs2026_vulkan_headless_box3d/... for Box3D, then pass --box3d)
+    build_vs2026_vulkan/bin/Debug/editor.exe --commands config/editor/commands_empty.json
+    (build_vs2026_vulkan_box3d/... for Box3D, then pass --box3d)
 with ERHE_AI_DRIVER=1 in the environment; wait until logs/log.txt contains
 "completed frame 12", then run:
     py -3 scripts/physics_drag_joint_sweep.py [--box3d] [--port 3743]

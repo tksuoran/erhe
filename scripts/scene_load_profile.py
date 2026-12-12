@@ -14,8 +14,8 @@ connected before the open starts. Summarize the capture afterwards with
 scripts/tracy_zone_summary.py or the tracy MCP.
 
 Examples:
-  py -3 scripts/scene_load_profile.py --editor build_vs2026_vulkan_headless/bin/Debug/editor.exe
-  py -3 scripts/scene_load_profile.py --editor build_vs2026_vulkan_headless/bin/Release/editor.exe --opens 2 --tracy-dir D:/tracy --out logs/bistro_release.tracy
+  py -3 scripts/scene_load_profile.py --editor build_vs2026_vulkan/bin/Debug/editor.exe
+  py -3 scripts/scene_load_profile.py --editor build_vs2026_vulkan/bin/Release/editor.exe --opens 2 --tracy-dir D:/tracy --out logs/bistro_release.tracy
 """
 
 import argparse

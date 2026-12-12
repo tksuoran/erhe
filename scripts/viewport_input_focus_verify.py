@@ -28,7 +28,7 @@ Checks, each driven as a user does through the MCP input gestures:
 
     py -3 scripts/viewport_input_focus_verify.py [--port N] [--launch]
 
---launch starts build_vs2026_vulkan_headless/bin/Debug/editor.exe (or
+--launch starts build_vs2026_vulkan/bin/Debug/editor.exe (or
 --editor), reads its MCP port from logs/log.txt and asks it to exit at the
 end. One PASS/FAIL line per check, exit code 1 when any check fails.
 """

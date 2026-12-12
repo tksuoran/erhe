@@ -339,12 +339,12 @@ throughout and `capture_screenshot` returned each new size. The headless
 window never changes size (as with Vulkan's `Emulated_swapchain_impl`), so
 the emulated ring is created once.
 
-`Swapchain_impl` serves both window configurations. With `ERHE_WINDOW_LIBRARY=sdl`
+`Swapchain_impl` serves windowed and headless runs. In a windowed run
 the context window hands out an SDL Metal view, `Surface_impl` owns the
 `CAMetalLayer`, and each frame draws into a layer drawable which
 `Device_impl::submit_command_buffers` hands to `presentDrawable`.
 
-With `ERHE_WINDOW_LIBRARY=none` there is no layer (`Surface_impl::is_headless()`),
+In a headless run (`Window_mode::headless`) there is no layer (`Surface_impl::is_headless()`),
 and the swapchain renders into an emulated backbuffer instead: a ring of three
 offscreen `MTL::Texture` color targets in the layer format
 (`BGRA8Unorm_sRGB`, render target + shader read, private storage), sized from
@@ -353,8 +353,7 @@ offscreen `MTL::Texture` color targets in the layer format
 current ring texture to the swapchain render pass exactly where the drawable
 texture goes, no drawable is acquired so nothing is presented, and frame pacing
 is the device's own completion tracking. This mirrors the Vulkan backend's
-`Emulated_swapchain_impl`. Configure it with
-`scripts/configure_xcode_metal_headless.sh`; the requirements and the
+`Emulated_swapchain_impl`. The editor's `--headless` selects it; the requirements and the
 verification list live in [`metal-headless.md`](metal_headless.md).
 
 Screenshot capture (`Device::capture_last_frame`) differs accordingly. Windowed,

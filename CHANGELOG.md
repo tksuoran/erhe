@@ -9,6 +9,7 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::window`: `Window_mode`, `Window_configuration::mode` and `Context_window::is_headless()`: the SDL window library runs without a window, and `has_system_clipboard()` is false then (`doc/agents/editor_runs.md` "Headless runs").
 - `erhe::asset_store`: `Asset_store::is_intact()` checks the structure of the whole file (`doc/erhe/asset_store.md`).
 - `erhe::graphics`: `zstd_compress()` and `zstd_decompress()`, one Zstandard frame in memory (`doc/erhe/graphics.md` "Zstandard"); `erhe::asset_store`: `Item_kind::graph_bake` (16), a texture graph bake (`doc/erhe/asset_store.md`).
 - `erhe::texgen`: `Node_descriptor::node_global`, GLSL definitions emitted once per node with `$name` substituted, and `$name` in the name of `Compose_node::set_vec4_array_uniform()`; `erhe::sdf`: `Sdf_glsl_emit_options::name_suffix` may hold a `$` variable (`doc/erhe/texgen.md`).

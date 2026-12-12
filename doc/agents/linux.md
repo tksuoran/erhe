@@ -20,16 +20,15 @@ Executables land in `<build>/bin/`. Debugging with lldb: the
 
 ## Headless runs and GPU tests
 
-`scripts/configure_ninja_linux_vulkan_headless.sh` (tests ON)
-configures `build_ninja_linux_vulkan_headless` (no window library). Its
-editor and the `*_gpu_tests` executables need no display: a locked or absent
-session does not stall them. Select the Vulkan driver explicitly and keep
-implicit layers (overlays, capture tools) out of the run:
+`editor --headless` (`doc/agents/editor_runs.md` "Headless runs") and the
+Vulkan `*_gpu_tests` executables need no display: a locked or absent session
+does not stall them. Select the Vulkan driver explicitly and keep implicit
+layers (overlays, capture tools) out of the run:
 
 ```bash
 VK_DRIVER_FILES=/usr/share/vulkan/icd.d/<driver>_icd.json \
 VK_LOADER_LAYERS_DISABLE='~implicit~' \
-build_ninja_linux_vulkan_headless/bin/erhe_graphics_gpu_tests
+build_ninja_linux_vulkan/bin/erhe_graphics_gpu_tests
 ```
 
 The GPU tests enable the Khronos validation layer and fail on any validation

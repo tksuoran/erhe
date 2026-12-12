@@ -544,7 +544,7 @@ mode and the MCP `set_ddgi` tool.
 
 ## Verification
 
-1. Headless verify loop: build `build_vs2026_vulkan_headless`, launch, then
+1. Headless verify loop: build `build_vs2026_vulkan`, launch, then
    `py -3 scripts/mcp_call.py set_indirect_diffuse {"source":"ddgi","show_window":true}`,
    `get_async_status`, `capture_screenshot`. Compare a Sponza / Bistro
    screenshot with DDGI off versus on: bounce colour on shadowed walls, no

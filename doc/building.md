@@ -89,10 +89,8 @@ scripts/configure_ninja_linux_vulkan.sh
 cmake --build build_ninja_linux_vulkan --target editor
 ```
 
-`scripts/configure_ninja_linux_vulkan_headless.sh` configures
-`build_ninja_linux_vulkan_headless` with `ERHE_WINDOW_LIBRARY=none`: the
-editor and the GPU tests run without a display (`doc/agents/linux.md`
-"Headless runs and GPU tests").
+`editor --headless` and the GPU tests run without a display
+(`doc/agents/linux.md` "Headless runs and GPU tests").
 
 ### macOS (command line)
 
@@ -149,7 +147,7 @@ attempt and the launch must be retried.
 | Option | Description | Recognized values | Default |
 | :--- | :--- | :--- | :--- |
 | `ERHE_GRAPHICS_API` | Graphics backend | `opengl` (not on Apple platforms), `vulkan`, `metal` (macOS only), `metal4` (macOS only; Metal 4 backend in progress), `none` (compile-only; the editor exits at startup, `doc/erhe/graphics.md` "Interface and backend targets") | `vulkan` |
-| `ERHE_WINDOW_LIBRARY` | Window library | `sdl`, `glfw` (deprecated), `none` (headless) | `sdl` |
+| `ERHE_WINDOW_LIBRARY` | Window library | `sdl`, `glfw` (deprecated), `none` (no window at all) | `sdl` |
 | `ERHE_PHYSICS_LIBRARY` | Physics library | `jolt`, `box3d`, `none` | `jolt` |
 | `ERHE_RAYTRACE_LIBRARY` | Raytrace library | `bvh`, `tinybvh`, `embree`, `none` | `bvh` |
 | `ERHE_MALLOC_LIBRARY` | Memory allocator for C++ `new`/`delete` | `mimalloc`, `jemalloc`, `none` | `none` |
@@ -216,7 +214,7 @@ the `#ifndef NDEBUG` checks - for example the whole-scene
 
 **ERHE_TRACY_ON_DEMAND** -- Sets Tracy's `TRACY_ON_DEMAND`. `ON` records only while a profiler is connected, so a run without one costs nothing. `OFF` records from process start and buffers the events until a profiler connects; use it to profile startup - `py -3 scripts/tracy_startup_profile.py` starts `tracy-capture` first, then the editor, stops it after frame 12 and reports the time to frame 12, named zones (`--zone`, `--within`) and the main-thread zone tree (`--timeline <ms>`); it finds `tracy-capture` / `tracy-csvexport` through `--tracy-dir` or `ERHE_TRACY_DIR` - in a build tree that is always run with a profiler attached, because the buffer grows for as long as none is.
 
-**ERHE_WINDOW_LIBRARY** -- Use `sdl` (or `none` for headless). `glfw` is still recognized but deprecated; SDL is the window library going forward.
+**ERHE_WINDOW_LIBRARY** -- Use `sdl`; `editor --headless` runs the same build without a window (`doc/agents/editor_runs.md` "Headless runs"). `none` builds without a window library, for a tree without a graphics API (`ERHE_GRAPHICS_API=none`). `glfw` is still recognized but deprecated; SDL is the window library going forward.
 
 **ERHE_XR_LIBRARY** -- Disabling removes headset rendering from the editor.
 
@@ -259,7 +257,6 @@ From an x64 Native Tools Command Prompt:
 
 -   `scripts\configure_vs2026_vulkan.bat` -- Standard build on Windows using Visual Studio 2026 (Vulkan, the default backend)
 -   `scripts\configure_vs2026_vulkan_asan.bat` -- Vulkan with AddressSanitizer
--   `scripts\configure_vs2026_vulkan_headless.bat` -- Headless Vulkan (`ERHE_WINDOW_LIBRARY=none`, tests ON); runs without a display and supports in-editor MCP screenshots
 -   `scripts\configure_vs2026_opengl.bat` -- OpenGL backend
 -   `scripts\configure_vs2026_opengl_asan.bat` -- OpenGL with AddressSanitizer
 -   `scripts\configure_vs2026_opengl_no_tracy.bat` -- OpenGL without Tracy profiler
@@ -276,9 +273,7 @@ themselves (see `doc/agents/windows.md`):
 -   `scripts/configure_xcode_metal.sh` -- Metal backend (`build_xcode_metal`)
 -   `scripts/configure_xcode_metal4.sh` -- Metal 4 backend (`build_xcode_metal4`, `ERHE_GRAPHICS_API=metal4`)
 -   `scripts/configure_xcode_metal4_box3d.sh` -- Metal 4 backend with Box3D physics (`build_xcode_metal4_box3d`, `ERHE_PHYSICS_LIBRARY=box3d`)
--   `scripts/configure_xcode_metal4_headless_box3d.sh` -- Headless Metal 4 with Box3D physics (`build_xcode_metal4_headless_box3d`), for MCP-driven verification on Box3D
 -   `scripts/configure_xcode_metal_asan.sh` -- Metal with AddressSanitizer
--   `scripts/configure_xcode_metal_headless.sh` -- Headless Metal (`doc/erhe/metal_headless.md`)
 -   `scripts/configure_xcode_vulkan.sh` -- Vulkan backend (MoltenVK or KosmicKrisp)
 -   `scripts/configure_xcode_vulkan_asan.sh` -- Vulkan with AddressSanitizer
 -   `scripts/configure_xcode_vulkan_minimal.sh` -- Vulkan with optional libraries off

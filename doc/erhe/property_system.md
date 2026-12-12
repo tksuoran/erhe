@@ -2096,7 +2096,7 @@ draws it.
 Headless, from the repo root, the loop of `erhe-headless-verify`, for
 every migration:
 
-1. `cmake --build build_vs2026_vulkan_headless --target editor --config Debug`,
+1. `cmake --build build_vs2026_vulkan --target editor --config Debug`,
    launch with `ERHE_AI_DRIVER=1`, wait for `Main loop: completed frame 12`
    in `logs/log.txt`.
 2. Over `scripts/mcp_call.py` (or a small `urllib` script; `scene_name`

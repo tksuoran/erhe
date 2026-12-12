@@ -17,7 +17,7 @@ This is the authoritative macOS/Linux lldb run-book. The Windows VS-MCP prose
 
 - **macOS / Linux -> lldb via a shell.** `/usr/bin/lldb` ships with the
   Command Line Tools (no install). The Debug builds have full symbols:
-  `build_xcode_{metal,vulkan,metal_headless}/bin/Debug/editor`.
+  `build_xcode_{metal,vulkan}/bin/Debug/editor`.
   **On macOS, first run `DevToolsSecurity -status`.** If developer mode is
   disabled, do not start lldb (it blocks on an authorization dialog on the
   user's screen); ask the user to run `! sudo DevToolsSecurity -enable` once
@@ -27,7 +27,7 @@ This is the authoritative macOS/Linux lldb run-book. The Windows VS-MCP prose
   `debugger_status` until it breaks -> `debugger_get_callstack` /
   `debugger_get_locals` / `debugger_evaluate` -> `debugger_stop`. Always
   `solution_info` first to confirm which solution is loaded; for headless-only
-  repros open `build_vs2026_vulkan_headless/erhe.slnx`. (`doc/agents/debugging.md` has the full
+  repros open `build_vs2026_vulkan/erhe.slnx`. (`doc/agents/debugging.md` has the full
   tool list and flow.) `lldb-mi`/GDB-MI do not exist here; on Windows use VS-MCP.
 
 ## macOS: which lldb interface (most efficient first)
@@ -78,9 +78,8 @@ This is the authoritative macOS/Linux lldb run-book. The Windows VS-MCP prose
 
 - **The windowed editor needs a live display.** A *windowed* launch under lldb
   aborts at startup if the display is off/asleep; attaching to an already-running
-  editor is unaffected. When the display is off, debug a headless build instead:
-  `build_vs2026_vulkan_headless` on Windows, `build_xcode_metal_headless`
-  (`scripts/configure_xcode_metal_headless.sh`) on macOS.
+  editor is unaffected. When the display is off, launch it
+  with `--headless` (Vulkan and Metal builds).
 - **Building & launching to verify is self-serve** -- you may build
   `build_xcode_metal`/etc. and launch the editor on your own initiative (mind the
   live-display requirement); only ask if the user told you to.

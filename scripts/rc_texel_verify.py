@@ -112,7 +112,7 @@ same station build; the raw checks once. Switching into or out of
 per_neighbour_trace refits, so the script waits for two new sweeps then.
 
 Without --reuse the script launches the headless editor
-(build_vs2026_vulkan_headless) like gi_verify.py, backs up the editor config
+(build_vs2026_vulkan) like gi_verify.py, backs up the editor config
 files first and restores them byte-exactly at the end. Exit code 0 when
 every checked texel passes, 1 otherwise.
 """

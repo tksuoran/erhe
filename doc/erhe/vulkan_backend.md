@@ -64,7 +64,7 @@ the `VK_ENABLE_BETA_EXTENSIONS` private compile definition on the
 | `vulkan_sampler.cpp/.hpp` | `VkSampler` |
 | `vulkan_surface.cpp/.hpp` | `VkSurfaceKHR`, surface-format / present-mode scoring, swapchain create-info |
 | `vulkan_swapchain.cpp/.hpp` | `VkSwapchainKHR`, per-frame acquire/present semaphores, app-managed depth image, present history, recreation, armed screenshot capture (`request_capture` / `record_capture` / `read_back_capture`) |
-| `vulkan_emulated_swapchain.cpp/.hpp` | Surfaceless offscreen "swapchain" for the headless configuration (`ERHE_WINDOW_LIBRARY=none`), backs the headless path of `Device::capture_last_frame()` |
+| `vulkan_emulated_swapchain.cpp/.hpp` | Surfaceless offscreen "swapchain" for headless runs (`Window_mode::headless`), backs the headless path of `Device::capture_last_frame()` |
 | `vulkan_vertex_input_state.cpp/.hpp` | Vertex attribute / binding descriptions |
 | `vulkan_gpu_timer.cpp/.hpp` | Timestamp queries against the device query pool |
 | `vulkan_debug.cpp`, `vulkan_scoped_debug_group.cpp/.hpp` | Debug labels and scoped debug groups via `VK_EXT_debug_utils` |
@@ -776,9 +776,9 @@ C++ `Swapchain` object alive, so cached `Swapchain*` pointers (in
 
 ### Headless / surfaceless: the emulated swapchain
 
-The headless Vulkan configuration (`ERHE_WINDOW_LIBRARY=none`, built via
-`scripts\configure_vs2026_vulkan_headless.bat`) has no `VkSurfaceKHR` and no
-presentation engine. `Emulated_swapchain_impl`
+A headless run (`Window_mode::headless`, the editor's `--headless`) has no
+`VkSurfaceKHR` and no presentation engine: `Context_window::has_vulkan_surface()`
+is false. `Emulated_swapchain_impl`
 (`vulkan_emulated_swapchain.cpp/.hpp`, owned by `Surface_impl`) stands in for
 the real WSI swapchain: it allocates a small ring of offscreen color images
 (plus optional depth) with `VK_IMAGE_USAGE_TRANSFER_SRC_BIT`, and the swapchain

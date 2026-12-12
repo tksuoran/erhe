@@ -208,8 +208,8 @@ jobs:
           if-no-files-found: ignore
 
   # GPU tests on a software Vulkan (doc/testing.md "CI"): the tests labeled
-  # "gpu" (the six erhe_*_gpu_tests targets) on Mesa lavapipe, from the headless Vulkan
-  # tree (ERHE_WINDOW_LIBRARY=none, so no display is needed), under the
+  # "gpu" (the six erhe_*_gpu_tests targets) on Mesa lavapipe, from the Vulkan
+  # tree (the Vulkan GPU tests open no window, so no display is needed), under the
   # validation layer of the latest LunarG Vulkan SDK. The GPU test fixture
   # turns every validation error into a test failure. Only the gpu test
   # targets are built, not the editor. Like the matrix jobs, the ctest step
@@ -221,8 +221,8 @@ jobs:
     timeout-minutes: 180
     env:
       CPM_SOURCE_CACHE: ${{ github.workspace }}/.cpm_cache
-      BUILD_DIR: build_ninja_linux_vulkan_headless
-      RESULTS: build_ninja_linux_vulkan_headless_gpu
+      BUILD_DIR: build_ninja_linux_vulkan
+      RESULTS: build_ninja_linux_vulkan_gpu
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -296,7 +296,7 @@ jobs:
           grep -q 'VK_LAYER_KHRONOS_validation' vulkaninfo.txt
 
       - name: Configure
-        run: bash scripts/configure_ninja_linux_vulkan_headless.sh -DERHE_BUILD_TESTS=ON
+        run: bash scripts/configure_ninja_linux_vulkan.sh -DERHE_BUILD_TESTS=ON
 
       - name: Build GPU tests
         run: cmake --build "$BUILD_DIR" --target erhe_graphics_gpu_tests erhe_gltf_gpu_tests erhe_renderer_gpu_tests erhe_rendergraph_gpu_tests erhe_scene_renderer_gpu_tests erhe_voxel_gpu_tests --parallel

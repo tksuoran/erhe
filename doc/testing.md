@@ -91,8 +91,8 @@ the editor compiles; a second run passes. Judge that case on the second run.
   startup state, every scene closed - the call returns once the scene list is
   empty) and then prepares its own scene over MCP (create_scene + textured glTF
   import + a material); the last case's scene is reset away at exit.
-- Run `ctest -C Debug -R "Mcp_"` from the build directory; the windowed editor
-  needs a live display (`doc/agents/editor_runs.md`).
+- Run `ctest -C Debug -R "Mcp_"` from the build directory; the fixture editors
+  run with `--headless` (`doc/agents/editor_runs.md` "Headless runs"), so no display is needed.
 - Visual Studio's Test Explorer runs the gtest binary directly (no ctest, no
   fixtures): there the binary launches the editors from their compiled-in path
   when nothing answers on the port and stops them at exit
@@ -223,7 +223,7 @@ curve_verify take `--timings` instead) and prints where its time went: wall time
 in each `Editor` wait (startup, wait_idle, save, close, ...), the sleeps by
 the wait or function that slept, and count and time per MCP tool.
 
-On an M4 Pro with `build_xcode_metal_headless` Debug, the full
+On an M4 Pro with a headless Metal Debug editor, the full
 `level_tools_verify.py` run takes about 5 minutes and `curve_verify.py`
 about 1 minute (a RelWithDebInfo editor of the same tree, whose `ERHE_VERIFY`
 checks stay on: about 3.7 minutes and 30 s). Most of what remains is the
@@ -370,8 +370,8 @@ README.md. A failed test, a test not run because ctest could not start it
 fail the tests workflow; disabled and gtest-skipped cases count as skipped.
 
 The `gpu` tests run in a job of their own, "Linux (Vulkan headless /
-lavapipe GPU tests)": the headless Vulkan tree
-(`scripts/configure_ninja_linux_vulkan_headless.sh`, `ERHE_WINDOW_LIBRARY=none`,
+lavapipe GPU tests)": the Vulkan tree
+(`scripts/configure_ninja_linux_vulkan.sh`; the Vulkan GPU tests open no window,
 so no display) builds only the `gpu` test binaries listed above, and runs them on Mesa lavapipe
 (`mesa-vulkan-drivers`, `VK_DRIVER_FILES` pointing at its ICD) with
 `scripts/ci_run_tests.py --label gpu`. The Vulkan loader and
@@ -381,7 +381,7 @@ cached per version), with the SDK's library and layer manifest directories on
 `LD_LIBRARY_PATH` and `VK_LAYER_PATH`; a check step fails the job unless
 `vulkaninfo` lists both lavapipe and the layer, because the GPU test fixture
 enables validation only when the layer loads. Every validation error fails
-the test it occurs in. Its JUnit file, `build_ninja_linux_vulkan_headless_gpu`,
+the test it occurs in. Its JUnit file, `build_ninja_linux_vulkan_gpu`,
 joins the others in the tests workflow. Tests that need a capability lavapipe
 lacks skip, as on any device (`doc/erhe/graphics_test_coverage.md`).
 
@@ -449,7 +449,7 @@ verification"; the commands:
 - **Library GPU tests** (label `gpu`): `erhe_scene_renderer_gpu_tests
   --gtest_filter=*Shadow*` checks the directional and spot sampling paths,
   both techniques, without the editor (`erhe/shadows.md` "Shadow sampling GPU
-  tests"). Run it on Vulkan (`build_vs2026_vulkan_headless`) and on OpenGL
+  tests"). Run it on Vulkan (`build_vs2026_vulkan`) and on OpenGL
   (the non-ASAN `build_tests` tree); the device's depth convention is logged
   to `logs/log.txt` of the working directory.
 - **MCP regression** (label `editor`): `Mcp_test.shadow_head_on_receivers_have_no_acne`
@@ -458,7 +458,7 @@ verification"; the commands:
   `..._with_constant_depth_bias` runs the same measurement with rasterizer
   constant bias -4.
 - **Gates**: `py -3 scripts/shadow_verify.py` (usage in its docstring) launches
-  its own headless Vulkan editor(s) (`build_vs2026_vulkan_headless`, Debug),
+  its own headless Vulkan editor(s) (`build_vs2026_vulkan`, Debug),
   backs up `config/` and restores it byte-exactly, and stops only the editors
   it launched. `--matrix core` (the default, about 40 min on the development
   iGPU), `--matrix pairwise` (about 45 min), the final gate
@@ -540,7 +540,7 @@ G-shadow / G-cost, the matrix) is defined in
   `logs/shader_fp16/<timestamp>/summary.json`. The device must report
   `Device_info::shader_float16` (Vulkan `shaderFloat16`; every Metal
   device); on Linux with several ICDs set `VK_DRIVER_FILES`; on macOS pass
-  `--editor build_xcode_metal_headless/bin/Debug/editor`.
+  `--editor build_xcode_metal/bin/Debug/editor`.
 - **G-shadow**: the shadow stations are not part of the test
   rooms; the visibility path (mask 16) is checked on the lit image of
   `creation_25` stations by `scripts/shadow_verify.py --set

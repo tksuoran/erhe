@@ -15,7 +15,7 @@ states the measures.
 
     py -3 scripts/ik_interactive_pass_verify.py [--port N] [--launch] [--section 3 --section 4 ...]
 
---launch starts build_vs2026_vulkan_headless/bin/Debug/editor.exe (or
+--launch starts build_vs2026_vulkan/bin/Debug/editor.exe (or
 --editor), reads its MCP port from logs/log.txt and asks it to exit at the
 end. Without it the script drives an already running editor. One PASS/FAIL
 line per check, exit code 1 when any check fails. A check that cannot run

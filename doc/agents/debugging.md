@@ -82,11 +82,11 @@ inspect program state.
 **Crash repro flow:**
 1. `solution_info` to see which solution is loaded. The crash is almost always
    in shared `editor` / `erhe::*` code, so it reproduces on **any** build's
-   `editor` target -- prefer the solution already open. To debug the
-   **headless** build specifically (e.g. a crash only seen while driving the
-   in-editor MCP), `solution_open` `build_vs2026_vulkan_headless/erhe.slnx`;
-   for windowed use `build_vs2026_vulkan/erhe.slnx` (needs a live display) or
-   `build_vs2026_opengl/erhe.slnx`.
+   `editor` target -- prefer the solution already open. Otherwise
+   `solution_open` `build_vs2026_vulkan/erhe.slnx` or
+   `build_vs2026_opengl/erhe.slnx`. A crash only seen in a headless run needs
+   `--headless` in the debug command arguments; a windowed run needs a live
+   display.
 2. If the loaded `editor` binary predates your change, `build_project` the
    `editor.vcxproj` and poll `build_status` until `State=="Done"` /
    `FailedProjects==0`.

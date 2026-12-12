@@ -30,19 +30,31 @@ UI driving: `doc/agents/mcp_ui_driving.md`; MCP tool design rules:
 - Scene node ids reshuffle on every launch - re-query with `get_scene_nodes`
   before every `select_items`; never reuse an id from a previous run.
 
-### Headless vs windowed
+### Headless runs
 
-The windowed build creates a real WSI swapchain and needs a present-capable
-GPU queue on the window surface. When the display is powered off / asleep /
-disconnected (common when an agent drives the machine unattended),
-`choose_physical_device()` finds no usable GPU and the editor aborts at
-startup; the log says so and recommends the fix (look for "Switch to the
-HEADLESS build" in `logs/log.txt`). Run the headless build instead
-(`build_vs2026_vulkan_headless/bin/Debug/editor.exe` on Windows,
-`build_xcode_metal_headless` on macOS): it is surfaceless (emulated
-swapchain), needs no display, runs the full render pipeline + MCP server, and
-supports `capture_screenshot`. RenderDoc captures need the windowed build and
-a live display.
+`editor --headless` runs without a window and without a display: the same
+executable, with the full render pipeline, the MCP server and
+`capture_screenshot`, rendering to an emulated swapchain
+(`Window_mode::headless`, `doc/erhe/vulkan_backend.md`). Automated runs use
+it, so they neither disturb the user's desktop nor depend on it. In a
+headless run:
+
+- the backbuffer has the size `config/editor/window.json` states, at scale 1;
+- OpenXR is off whatever the settings say, and no configuration file is
+  written;
+- the system clipboard is not used (ImGui's own one is) and no native file
+  dialog opens;
+- presentation and frame pacing to a display do not exist.
+
+Vulkan and Metal have the mode; OpenGL has no context without a window and
+refuses it. The verify scripts (`scripts/editor_build.py`) and the
+`mcp_server_tests` fixtures pass `--headless`; `ERHE_VERIFY_WINDOWED=1`
+gives the scripts' editors a window.
+
+A windowed run needs a present-capable GPU queue on the window surface: with
+the display powered off, asleep or disconnected `choose_physical_device()`
+finds no usable GPU and the editor aborts at startup, which the log says.
+RenderDoc captures and frame pacing checks need a window and a live display.
 
 ## AI-driven editor runs (`ERHE_AI_DRIVER=1`)
 

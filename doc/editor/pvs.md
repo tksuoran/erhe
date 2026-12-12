@@ -287,10 +287,8 @@ the defaults below are the ones the PVS window bakes with.
 
 ## Verification
 
-Editor-driven runs use the headless editor (on macOS
-`build_xcode_metal_headless` and `build_xcode_metal4_headless`,
-`doc/erhe/metal_headless.md`; macOS has no headless Vulkan tree, so
-MoltenVK runs the windowed `build_xcode_vulkan`). An MCP raycast once timed
+Editor-driven runs use `editor --headless` (`doc/agents/editor_runs.md`
+"Headless runs"; on macOS `build_xcode_metal` and `build_xcode_metal4`). An MCP raycast once timed
 out in the Bistro miss check on the windowed Metal 3 editor (cause not
 found; the headless re-run passed): rerun such a timeout headless before
 reading it as a failure.

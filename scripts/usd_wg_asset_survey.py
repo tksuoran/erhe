@@ -12,7 +12,7 @@ ERHE_USD_WG_ASSETS environment variable:
     py -3 scripts/usd_wg_asset_survey.py --from-summary      (doc only)
 
 It needs the headless Vulkan build
-(build_vs2026_vulkan_headless/bin/Debug/editor.exe, see doc/agents/editor_runs.md
+(build_vs2026_vulkan/bin/Debug/editor.exe, see doc/agents/editor_runs.md
 "In-editor MCP server"); it launches and, after a crash or a load that does
 not answer in time, relaunches the editor itself.
 

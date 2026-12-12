@@ -155,7 +155,7 @@ active item.
 
 ## 3. Verification
 
-Headless (`build_vs2026_vulkan_headless`, tests ON):
+Headless (`build_vs2026_vulkan`, tests ON):
 
 - `ctest -C Debug -R "Mcp_"` includes `Mcp_test.active_item_follows_selection_and_survives_clearing`
   (last listed item is active; an empty `select_items` keeps it with

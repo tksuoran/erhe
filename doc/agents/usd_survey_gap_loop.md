@@ -86,7 +86,7 @@ diagnosis.
 - `erhe_usd_tests` (`build_vs2026_vulkan`, `--config Debug`) green when
   `src/erhe/usd` changed; `erhe_scene_renderer_tests` and
   `erhe_primitive_tests` too when their libraries changed.
-- The headless editor rebuilt (`build_vs2026_vulkan_headless`, target
+- The editor rebuilt (`build_vs2026_vulkan`, target
   `editor`) before the survey is rerun; kill a running `editor.exe` first
   (a link against a running binary fails with LNK1168).
 - The loop command rerun: the fixed entry reads `works` and the run moves
@@ -118,7 +118,7 @@ The interactive session holds the loop's state and nothing else: which
 worker is running, what the last report said, what the queue says. It:
 
 1. Checks that no `editor.exe` is running and that
-   `build_vs2026_vulkan_headless/bin/Debug/editor.exe` and
+   `build_vs2026_vulkan/bin/Debug/editor.exe` and
    `build_vs2026_vulkan/bin/Debug/erhe_usd_tests.exe` exist
    (build them first if not).
 2. Launches one worker with the brief, in the background, and waits for

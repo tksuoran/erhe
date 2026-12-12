@@ -1,9 +1,9 @@
 ---
 name: erhe-headless-verify
-description: Verify editor behavior end-to-end without a display -- build the headless Vulkan editor, launch it, wait for its embedded MCP server, drive it with scripts/mcp_call.py (scene queries and mutations, geometry graph tools, undo/redo, render_scene_image for scene content, capture_screenshot for the UI), read the PNG to SEE the result, then clean up. Use this whenever a change needs runtime verification and no interactive UI is required or no live display is available -- "does the mesh render", "does save/load round-trip", "does undo restore state", "what does the viewport look like now". This is the standard verification loop for editor changes on Windows; the same MCP loop (including capture_screenshot, windowed since 2026-08-08) also works against the windowed build, but the windowed build aborts at startup when the display is off/asleep.
+description: Verify editor behavior end-to-end without a display -- build the editor, launch it with --headless, wait for its embedded MCP server, drive it with scripts/mcp_call.py (scene queries and mutations, geometry graph tools, undo/redo, render_scene_image for scene content, capture_screenshot for the UI), read the PNG to SEE the result, then clean up. Use this whenever a change needs runtime verification and no interactive UI is required or no live display is available -- "does the mesh render", "does save/load round-trip", "does undo restore state", "what does the viewport look like now". This is the standard verification loop for editor changes on Windows; the same MCP loop (including capture_screenshot, windowed since 2026-08-08) also works against a windowed run, but a windowed run aborts at startup when the display is off/asleep.
 ---
 
-# erhe headless verification (headless Vulkan build + in-editor MCP)
+# erhe headless verification (editor --headless + in-editor MCP)
 
 The condensed run-book for the loop used to verify editor changes headlessly.
 Full reference: `doc/agents/editor_runs.md`.
@@ -11,14 +11,13 @@ Full reference: `doc/agents/editor_runs.md`.
 ## Step 1 -- build
 
 ```bat
-cmake --build build_vs2026_vulkan_headless --target editor --config Debug
+cmake --build build_vs2026_vulkan --target editor --config Debug
 ```
 
-If `build_vs2026_vulkan_headless/` does not exist, configure once with
-`scripts\configure_vs2026_vulkan_headless.bat`. (The windowed ninja build
-`scripts\build_ninja_win_vulkan.bat editor` verifies compilation faster;
-`capture_screenshot` works in both builds since 2026-08-08, so headless
-mainly buys display independence.)
+If `build_vs2026_vulkan/` does not exist, configure once with
+`scripts\configure_vs2026_vulkan.bat`. (The ninja build
+`scripts\build_ninja_win_vulkan.bat editor` verifies compilation faster, and
+its editor takes `--headless` too.)
 
 ## Step 2 -- launch and wait for the MCP server (NEVER blind-sleep)
 
@@ -33,7 +32,7 @@ res/, logs/ are cwd-relative) and poll `logs/log.txt` for the listening line
 Get-Process editor -ErrorAction SilentlyContinue | Stop-Process -Force   # no stale server on 3743
 Start-Sleep -Milliseconds 800
 if (Test-Path logs\log.txt) { Clear-Content logs\log.txt }
-$p = Start-Process -FilePath "build_vs2026_vulkan_headless\bin\Debug\editor.exe" -WorkingDirectory (Get-Location) -PassThru -WindowStyle Hidden
+$p = Start-Process -FilePath "build_vs2026_vulkan\bin\Debug\editor.exe" -ArgumentList "--headless" -WorkingDirectory (Get-Location) -PassThru -WindowStyle Hidden
 for ($i = 0; $i -lt 60; $i++) {
     Start-Sleep -Milliseconds 1000
     if ((Test-Path logs\log.txt) -and (Select-String -Path logs\log.txt -Pattern "MCP server: listening" -Quiet)) { break }

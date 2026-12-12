@@ -31,7 +31,7 @@ about X, Box3D's revolute joint about the hinge axis Z).
     py -3 scripts/joint_constraint_assets_verify.py [--port N]
 
 Launch the editor first (repo root as working directory, ERHE_AI_DRIVER=1),
-e.g. build_vs2026_vulkan_headless/bin/Debug/editor.exe --commands
+e.g. build_vs2026_vulkan/bin/Debug/editor.exe --commands
 config/editor/commands_empty.json, and wait for "completed frame 12" in
 logs/log.txt. Exit code 1 when any check fails.
 """

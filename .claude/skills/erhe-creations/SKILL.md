@@ -79,7 +79,7 @@ they carry the current idioms.
   frame -- one frame of extra latency, handled inside the MCP server).
   Iterating against the WINDOWED build is now fine and needs no ini
   ritual; the headless build (`--editor-exe
-  build_vs2026_vulkan_headless/bin/Release/editor.exe`) is still
+  build_vs2026_vulkan/bin/Release/editor.exe`) is still
   useful when the display is off or the user is using the machine.
   Judge the PNG in `logs/creations/`, fix, rerun. Expect 2-4
   iterations; composition problems (occlusion, framing, washed
@@ -134,7 +134,7 @@ they carry the current idioms.
   can spawn as a tiny corner window instead of taking the docked slot -
   kill and relaunch the editor (fresh launch restores the user layout).
 - **Debug headless editor startup outlasts create_scene's request
-  timeout** (2026-09-17): a fresh `build_vs2026_vulkan_headless/bin/Debug`
+  timeout** (2026-09-17): a fresh `build_vs2026_vulkan/bin/Debug`
   editor drops the first `create_scene` as expired while its first frames
   are still building, and `new_scene()` then raises. Launch it first
   (`common.launch_editor(...)`), wait for `Main loop: completed frame 12`

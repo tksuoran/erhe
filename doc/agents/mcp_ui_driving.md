@@ -203,13 +203,13 @@ these rather than clicking at a guessed offset. See
   pointer drag of nodes back to the drag start. Keep pointer
   drags on the handles for checks of the input path itself (hover, pick,
   press, ray-plane mapping).
-- **The windowed build interleaves injected and real input.** Every tool works
+- **A windowed run interleaves injected and real input.** Every tool works
   there, and a person at the keyboard is a second source of events; the
-  headless build is the reproducible one.
+  headless run is the reproducible one.
 
 ## Verification
 
-`ctest -C Debug -R "Mcp_"` from `build_vs2026_vulkan_headless` covers this
+`ctest -C Debug -R "Mcp_"` from `build_vs2026_vulkan` covers this
 surface: a key chord reaching `erhe::commands`, a viewport press / move /
 release picking a mesh, wheel zoom, a gizmo drag compared against
 `drag_selection`, the Hierarchy rows listing and their centers being click

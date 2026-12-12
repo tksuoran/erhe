@@ -17,8 +17,7 @@ The full list of wrappers and CMake options is in `doc/building.md`.
 |------|-----------|-------|-----|
 | `build_ninja_win_vulkan/` | `scripts\configure_ninja_win_vulkan.bat` | `scripts\build_ninja_win_vulkan.bat editor` | Day-to-day edit-build loop (MSVC `cl`) |
 | `build_ninja_win_clang/` | `scripts\configure_ninja_win_clang.bat` | `scripts\build_ninja_win_clang.bat editor` | clang-cl; its configure regenerates `compile_commands.json` for clangd |
-| `build_vs2026_vulkan_headless/` | `scripts\configure_vs2026_vulkan_headless.bat` | `cmake --build build_vs2026_vulkan_headless --target editor --config Debug` | Headless editor for MCP-driven verification without a display; tests ON |
-| `build_vs2026_vulkan/` | `scripts\configure_vs2026_vulkan.bat` | Visual Studio solution, or `cmake --build ... --config Debug` | Windowed build the user runs; tests ON |
+| `build_vs2026_vulkan/` | `scripts\configure_vs2026_vulkan.bat` | Visual Studio solution, or `cmake --build ... --config Debug` | Build the user runs, and with `--headless` the editor of MCP-driven verification; tests ON |
 
 The ninja wrappers locate VS 2026's bundled cmake/ninja (via `vswhere`) and
 set up the MSVC environment themselves, so they work from any shell. The VS
@@ -32,7 +31,7 @@ editing `CMakeCache.txt` by hand.
 
 Every executable and shared library of a build tree is written to
 `<build>/bin/` (`<build>/bin/<Config>/` under the Visual Studio generator),
-e.g. `build_vs2026_vulkan_headless/bin/Debug/editor.exe`,
+e.g. `build_vs2026_vulkan/bin/Debug/editor.exe`,
 `build_ninja_win_vulkan/bin/editor.exe`.
 
 Kill `editor.exe` before every relink: a running editor holds the executable

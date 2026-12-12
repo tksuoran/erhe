@@ -797,6 +797,11 @@ carrying 1,000 items.
 
 ## Verify scripts
 
+- `editor --headless` (`doc/agents/editor_runs.md` "Headless runs") is built
+  and tested on Linux Vulkan only (2026-12-12). Build the Metal, Metal 4 and
+  Windows trees and run `ctest -L "gpu|editor"` there; the configure wrappers
+  of the separate headless trees are gone, so a machine's old
+  `*_headless` trees can be deleted.
 - Loading the prepared asset of a 14 graph scene logs "property
   'motion_mode': object is sealed" (2026-12-12, `erhe.property.log`, both
   starts). Not looked at: which load step writes a physics property of a

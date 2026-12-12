@@ -1964,7 +1964,7 @@ runs headless on Windows:
 ## Configurations
 
 `scripts\configure_ninja_win_vulkan.bat`, `scripts\configure_ninja_win_clang.bat`
-and `scripts\configure_vs2026_vulkan_headless.bat` pass
+and `scripts\configure_vs2026_vulkan.bat` pass
 `-DERHE_USD_LIBRARY=lightusd`.
 
 The Android build passes it too, from the `externalNativeBuild` CMake
