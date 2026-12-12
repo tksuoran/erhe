@@ -153,7 +153,7 @@ A prepared run keeps what it computes in a writable cache database: an
   safe. It needs a size limit and a rule for what to drop first; an item
   carries no time of last use today.
 
-`doc/plans/prepared_assets.md` R11.6 is the requirement; it is an exception
+`doc/plans/prepared_assets.md` R11.7 is the requirement; it is an exception
 to R11.3 ("derives nothing at load").
 
 The editor could use the same cache for a scene without a writable editor
