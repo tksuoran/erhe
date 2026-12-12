@@ -20,7 +20,8 @@ def _viewports(call):
     reply = call("get_viewports", {})
     if not isinstance(reply, dict) or "viewports" not in reply:
         raise RuntimeError(f"get_viewports: {str(reply)[:300]}")
-    return reply["viewports"]
+    # A headset viewport (OpenXR builds) is no window to show or hide.
+    return [v for v in reply["viewports"] if v.get("kind") == "window"]
 
 
 def _imgui_window_hidden(call):

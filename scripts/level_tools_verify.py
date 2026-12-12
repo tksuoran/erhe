@@ -9911,7 +9911,8 @@ def hide_windows_over_viewports(editor):
 
     A window without an entry in desktop_windows.json opens floating over the viewport area; the run restores the file.
     """
-    viewports = editor.call("get_viewports")["viewports"]
+    # A headset viewport (OpenXR builds) has no window rectangle.
+    viewports = [v for v in editor.call("get_viewports")["viewports"] if v.get("kind") == "window"]
     viewport_names = {v["title"].split("###")[0] for v in viewports}
     hidden = []
     for w in editor.call("get_imgui_windows").get("windows", []):
