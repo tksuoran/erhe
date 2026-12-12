@@ -20,7 +20,7 @@ the user's review. Item 30 waits for the user's test. Items 31 and 32 are
 being built and wait for the user's review of their rulings. Item 33
 is being built and waits for the user's review of its rulings. Item 34
 waits for the user's HDR decisions. Item 37 waits for the user's rulings. Item 39 waits for the user's test.
-Item 41 waits for the user's test. Item 42 is done before the next whole-suite
+Item 42 is done before the next whole-suite
 test run.
 
 1. Quest session follow-ups: "Quest session follow-ups" below
@@ -159,9 +159,6 @@ test run.
 40. Material Maker parity, node by node: cracked clay matches; the user's
     cobblestones normal-map comparison and a floor / box render check are
     pending; then more .ptex files (`doc/plans/material_maker_parity.md` "Next").
-41. Level kit texture coordinates (set 0 and tangents from the shape
-    generators): the user's test D3 (`doc/plans/level_kit_texcoords.md`
-    "Units", H0).
 42. Fewer test process launches: one ctest test per executable, shards,
     parallel runs (`doc/plans/test_process_launches.md`); before the next
     whole-suite run.

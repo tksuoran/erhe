@@ -11,8 +11,7 @@ conventions of `doc/erhe/geometry.md` "Shape texture coordinates".
 
 Done: A1 - A4 (with A3b), P0 - P15, R0 and R0F, R1 and R1F, B4, B5, C1 -
 C9 (with C8B), R2, R2F, R2G, R3, R3F, R3G, R3G2, R3H, D1, D2, R4, R4G, R4F,
-R4F2, R4H, R4I, D2B; Q1 - Q9 ruled (U5, U6, U9), U7, U8, U10 - U22 ruled. Next:
-D3.
+R4F2, R4H, R4I, D2B, D3; Q1 - Q9 ruled (U5, U6, U9), U7, U8, U10 - U22 ruled.
 Each unit's line under "Units" states its present state.
 
 ## Rulings
@@ -1595,10 +1594,9 @@ point or length), and adds the files' shapes to the enforcement list.
   `--sun 3 --ambient 0.5 --fit --lights-off`; sheet
   `logs/d2b_sheet.png`), every shape textured and its tangents continuous
   across smooth faces.
-- D3 The user's windowed test with tiling materials that carry normal
-  maps (brick, stone, wood, metal from the Material Maker import) on
-  pieces of every kit; then this plan's line leaves
-  `doc/plans/open_items.md` "Work order".
+- D3 (done 2026-12-12, the user: "all ok") The user's windowed test with
+  tiling materials that carry normal maps (brick, stone, wood, metal from
+  the Material Maker import) on pieces of every kit.
 
 ## Decisions
 
