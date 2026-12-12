@@ -731,9 +731,13 @@ public:
     // The default palette material names of the shape's slots, in slot order.
     void get_default_slot_materials(const Kit_shape_definition& shape, std::vector<std::string>& out_names) const;
 
-    // The cached brush of the values, made on first use; null when its geometry fails. Within the step of a drag
-    // (m_brush_tangents preview) a brush with preview tangents, unless the final one is cached.
-    [[nodiscard]] auto get_brush(const Kit_parameter_values& values) -> std::shared_ptr<Brush>;
+    // The cached brush of the values, made on first use; null when its geometry fails. Kit_tangents::preview (a drag's
+    // step) gives a brush with preview tangents unless the final one is cached.
+    [[nodiscard]] auto get_brush(const Kit_parameter_values& values, Kit_tangents tangents) -> std::shared_ptr<Brush>;
+    // preview for a live brush of the preview cache, else final.
+    [[nodiscard]] auto get_brush_tangents(const Brush& brush) const -> Kit_tangents;
+    // The brushes get_brush() made with the tangents since the start.
+    [[nodiscard]] auto get_brush_build_count(Kit_tangents tangents) const -> std::size_t;
 
     // The cached brushes still alive: held by a piece or by an operation of the undo history.
     [[nodiscard]] auto get_cached_brush_count() const -> std::size_t;
@@ -1525,6 +1529,8 @@ private:
     bool                                  m_move_flow_previewing{false}; // of those, a move preview's run (K9.1)
     // A flow's log line runs at every preview step: trace while a preview runs it.
     [[nodiscard]] auto flow_log_level(spdlog::level::level_enum level) const -> spdlog::level::level_enum;
+    // The tangents of the brushes a flow or layout generation builds: preview while a preview step runs it.
+    [[nodiscard]] auto get_flow_tangents() const -> Kit_tangents;
     std::size_t                           m_flow_report_serial{0};
     std::string                           m_flow_summary;
     Kit_flow_report                       m_flow_report;
@@ -1535,7 +1541,8 @@ private:
     std::map<std::string, std::weak_ptr<Brush>> m_brushes;
     // The brushes with preview tangents the steps of drags made; the step at the drag's end takes the final brush.
     std::map<std::string, std::weak_ptr<Brush>> m_preview_brushes;
-    Kit_tangents                                m_brush_tangents{Kit_tangents::final}; // preview inside a drag's step
+    std::size_t                                 m_final_brush_builds  {0};
+    std::size_t                                 m_preview_brush_builds{0};
     // By palette material name.
     std::map<std::string, std::shared_ptr<erhe::primitive::Material>> m_preview_materials;
     std::unique_ptr<Kit_thumbnails>                                   m_thumbnails;

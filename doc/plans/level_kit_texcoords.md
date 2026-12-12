@@ -11,7 +11,7 @@ conventions of `doc/erhe/geometry.md` "Shape texture coordinates".
 
 Done: A1 - A4 (with A3b), P0 - P15, R0 and R0F, R1 and R1F, B4, B5, C1 -
 C9 (with C8B), R2, R2F, R2G, R3, R3F, R3G, R3G2, R3H, D1, D2, R4, R4G, R4F,
-R4F2, R4H; Q1 - Q9 ruled (U5, U6, U9), U7, U8, U10 - U22 ruled. Next: R4I,
+R4F2, R4H, R4I; Q1 - Q9 ruled (U5, U6, U9), U7, U8, U10 - U22 ruled. Next:
 D2B, D3.
 Each unit's line under "Units" states its present state.
 
@@ -1574,10 +1574,15 @@ point or length), and adds the files' shapes to the enforcement list.
   duplicates `add_stem` / `add_limb` / `add_stone` / `add_rock_piece`; the
   parentheses in `geometry_tangents.cpp` and the wire's non-unit `up`
   (R4 finding 27).
-- R4I (`opus`) The preview tangent follow-ups of R1 (R4 finding 23): final
-  tangents only where read, no final brush per drag step, the flow preview
-  inside the preview scope, no ambient tangent state, a test that a piece's
-  brush after `set_parameters()` or a layout commit is the final one.
+- R4I (`opus`, done) The preview tangent follow-ups of R1 (R4 finding 23):
+  the whole geometry of a brush with parts gets `Kit_tangents::none`; the
+  Level Kit window's placement rows build preview brushes per step and the
+  final brush at the release; `get_brush()` takes the tangents from its
+  caller, and flows and layout generations take them from the one preview
+  state (`get_flow_tangents()`), so `run_flow_preview()` builds preview
+  brushes; `level_get_pieces` `brush_tangents` and `level_get_kits`
+  `brush_builds` back the verify checks (`--only-thumbnails`,
+  `--only-layout-drags`, `--only-flow-preview`).
 - D2B The final pass again after R4F - R4I, as D2.
 - D3 The user's windowed test with tiling materials that carry normal
   maps (brick, stone, wood, metal from the Material Maker import) on

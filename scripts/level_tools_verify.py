@@ -93,7 +93,8 @@ an empty scene and checks over MCP:
   one entry and undo restores the bounds; a drag back to the start, a typed
   out-of-range rise, Escape in a typed rise, deselecting mid-drag and undo
   mid-drag record no entry of the drag; a held drag of the Level Kit window's
-  width row changes the placement preview without an entry; the cached brush
+  width row changes the placement preview without an entry; the drag steps
+  build preview brushes and no final one, the release the final brush; the cached brush
   count returns to its start after clear_undo_history; the preview step times
   (editor.scene trace) of the heaviest shape are printed;
 - snap to surface (doc/editor/level_tools.md "Surface placement"), in a scene of
@@ -640,6 +641,11 @@ def check_level_settings(editor, scene):
 
 def cached_brush_count(editor, scene):
     return editor.call("level_get_kits", {"scene_name": scene})["cached_brush_count"]
+
+
+def brush_builds(editor, scene):
+    """The kit brushes made per tangent kind since the start: {'final': n, 'preview': m} (doc/editor/level_tools.md "Kit brushes")."""
+    return editor.call("level_get_kits", {"scene_name": scene})["brush_builds"]
 
 
 def piece_by_id(editor, scene, node_id):
@@ -4766,9 +4772,15 @@ def check_flow_preview(editor):
     select(editor, scene, [free["id"]])
     depth = undo_depth(editor)
     serial = report_serial()
+    builds = brush_builds(editor, scene)
     dragged = editor.call("drag_selection", {"translation": onto, "frames": 4, "release": False, "connector_snap_distance": 0.5, "connector_snap_orientation": "full"})
     snapped = wall_state(free["id"])
     preview = flow_preview()
+    builds_mid = brush_builds(editor, scene)
+    tangents_mid = piece_by_id(editor, scene, free["id"]).get("brush_tangents")
+    check("the flow preview steps build preview brushes and no final one: the snapped wall holds a preview brush (R4I)",
+          (builds_mid["final"] == builds["final"]) and (builds_mid["preview"] > builds["preview"]) and (tangents_mid == "preview"),
+          f"builds {json.dumps(builds)} -> {json.dumps(builds_mid)}, brush_tangents {tangents_mid}")
     check("a held drag snapping a free wall's base onto the floor's edge_0 shows the flowed values: length 3.7, thickness 0.3, height 2.5, Kit Stone (C3.10)",
           dragged["connector_snap"]["snapped"] and (dragged["connector_snap"].get("target_id") == floor["id"]) and
           close([snapped["parameters"]["length"], snapped["parameters"]["thickness"], snapped["parameters"]["height"]], [3.7, 0.3, 2.5], 1.0e-4) and
@@ -4803,6 +4815,8 @@ def check_flow_preview(editor):
     check("the release equals the last step: the wall's values and pose, the connection base -> edge_0 recorded, one undo entry, a flow report",
           same_wall(released, last_step) and (("base", "preview floor", "edge_0") in joined) and (undo_depth(editor) == depth + 1) and (report_serial() > serial),
           json.dumps(released) + " vs " + json.dumps(last_step) + " " + json.dumps(joined))
+    tangents_released = piece_by_id(editor, scene, free["id"]).get("brush_tangents")
+    check("the release's wall holds the final brush (R4I)", tangents_released == "final", f"brush_tangents {tangents_released}")
     check("after the release the preview is not active", not flow_preview()["active"], json.dumps(flow_preview()))
     editor.call("undo")
     editor.wait_idle()
@@ -8117,10 +8131,15 @@ def check_layout_live_drags(editor, image_path):
     start_snapshot = child_snapshot(start)
     start_heights = child_heights(start)
     depth = undo_depth(editor)
+    builds = brush_builds(editor, scene)
     drag_row(properties, "height", 60.0)
     editor.wait_idle()
     mid = lay(fence_id)
     mid_heights = child_heights(mid)
+    builds_mid = brush_builds(editor, scene)
+    check("the height row's drag steps build preview brushes and no final one (R4I)",
+          (builds_mid["final"] == builds["final"]) and (builds_mid["preview"] > builds["preview"]),
+          f"builds {json.dumps(builds)} -> {json.dumps(builds_mid)}")
     check("Kit Layout height row mid-drag: every pillar of the locked fence already has the dragged height, the values report it, no undo entry",
           (len(mid_heights) == 12) and all(h > start_heights[0] + 0.2 for h in mid_heights) and (undo_depth(editor) == depth) and
           (abs(mid["items"][0]["parameters"]["height"] - mid_heights[0]) < TOLERANCE),
@@ -8135,6 +8154,8 @@ def check_layout_live_drags(editor, image_path):
           (undo_depth(editor) == depth + 1) and (len(end["children"]) == 12) and (abs(child_heights(end)[0] - mid_heights[0]) < TOLERANCE) and
           (abs(end["items"][0]["parameters"]["height"] - mid_heights[0]) < TOLERANCE),
           f"undo {undo_depth(editor) - depth}, height {child_heights(end)[0]:.3f}")
+    end_tangents = sorted({pieces_by_id(editor, scene)[c["id"]].get("brush_tangents") for c in end["children"]}, key=str)
+    check("the layout commit's children hold the final brush (R4I)", end_tangents == ["final"], f"brush_tangents {end_tangents}")
     end_snapshot = child_snapshot(end)
     editor.call("undo")
     editor.wait_idle()
@@ -11237,9 +11258,14 @@ def check_live_drags(editor, scene, stairs, catalog_scene, message_image_path=No
     height_start, start = piece_height(editor, scene, stairs["id"])
     depth = undo_depth(editor)
 
+    builds = brush_builds(editor, scene)
     x, y = drag_row(editor, properties, "rise", 60.0)
     editor.wait_idle()
     height_mid, mid = piece_height(editor, scene, stairs["id"])
+    builds_mid = brush_builds(editor, scene)
+    check("the rise row's drag steps build preview brushes and no final one (R4I)",
+          (builds_mid["final"] == builds["final"]) and (builds_mid["preview"] > builds["preview"]),
+          f"builds {json.dumps(builds)} -> {json.dumps(builds_mid)}")
     check("mid-drag the stairs show the dragged rise while the record and the undo depth stay",
           (height_mid > height_start + 0.1) and (undo_depth(editor) == depth) and (mid["parameters"]["rise"] == start["parameters"]["rise"]),
           f"height {height_start:.3f} -> {height_mid:.3f}, undo {undo_depth(editor) - depth}, record rise {mid['parameters']['rise']}")
@@ -11249,6 +11275,8 @@ def check_live_drags(editor, scene, stairs, catalog_scene, message_image_path=No
     check("the release records one undo entry with the final rise in the record and the mesh",
           (undo_depth(editor) == depth + 1) and (abs(end["parameters"]["rise"] - height_end) < TOLERANCE) and end.get("follows_kit"),
           f"undo {undo_depth(editor) - depth}, record rise {end['parameters']['rise']}, height {height_end:.3f}, follows_kit {end.get('follows_kit')}")
+    check("after set_parameters() at the release the stairs hold the final brush (R4I)", end.get("brush_tangents") == "final",
+          f"brush_tangents {end.get('brush_tangents')}")
     editor.call("undo")
     editor.wait_idle()
     height_undone, undone = piece_height(editor, scene, stairs["id"])
@@ -11343,14 +11371,25 @@ def check_live_drags(editor, scene, stairs, catalog_scene, message_image_path=No
     state = wait_preview(editor, lambda r: r.get("active") and (r.get("parameters", {}).get("width") == 1.0))
     depth = undo_depth(editor)
     bounds_start = size_of(state["bounds"])
+    builds = brush_builds(editor, scene)
     drag_row(editor, WINDOW, "width", 60.0, index=0)
     mid_state = wait_preview(editor, lambda r: size_of(r.get("bounds") or state["bounds"])[0] > bounds_start[0] + 0.1)
     check("mid-drag the kit brush of the shape being placed has the dragged width",
           (size_of(mid_state["bounds"])[0] > bounds_start[0] + 0.1) and (undo_depth(editor) == depth),
           f"width {bounds_start[0]:.3f} -> {size_of(mid_state['bounds'])[0]:.3f}, undo {undo_depth(editor) - depth}")
+    builds_mid = brush_builds(editor, scene)
+    check("the width row's drag steps build preview brushes and no final one (R4I)",
+          (builds_mid["final"] == builds["final"]) and (builds_mid["preview"] > builds["preview"]),
+          f"builds {json.dumps(builds)} -> {json.dumps(builds_mid)}")
     editor.call("mouse_release", {})
     editor.wait_idle()
     final_state = preview(editor)
+    deadline = time.monotonic() + 10.0
+    builds_end = brush_builds(editor, scene)
+    while (builds_end["final"] == builds["final"]) and (time.monotonic() < deadline):
+        builds_end = brush_builds(editor, scene)
+    check("the width row's release builds the final brush once (R4I)", builds_end["final"] == builds["final"] + 1,
+          f"builds {json.dumps(builds_mid)} -> {json.dumps(builds_end)}")
     check("the release leaves the brush of the final width and records nothing",
           (abs(size_of(final_state["bounds"])[0] - final_state["parameters"]["width"]) < TOLERANCE) and (undo_depth(editor) == depth),
           f"bounds {fmt3(size_of(final_state['bounds']))}, width {final_state['parameters']['width']}")

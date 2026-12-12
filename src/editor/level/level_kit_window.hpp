@@ -2,6 +2,7 @@
 
 #include "app_message.hpp"
 #include "level/kit_connector.hpp"
+#include "level/kit_geometry.hpp"
 #include "level/kit_item.hpp"
 #include "level/kit_layout_editor.hpp"
 #include "level/kit_parameter_rows.hpp"
@@ -99,7 +100,7 @@ private:
     void queue_slot_material    (const std::shared_ptr<Scene_root>& scene_root, const std::shared_ptr<erhe::scene::Mesh>& piece, std::size_t slot, const std::string& palette_name);
     void on_kit_values_changed  (Kit_values_change change);
     // Hands the Brush tool the kit brush of m_place_values and makes it the active tool in kit mode (D4.4).
-    void queue_kit_brush        ();
+    void queue_kit_brush        (Kit_tangents tangents);
     void update_place_hint      ();
     void queue_snap_selected    (const std::shared_ptr<Scene_root>& scene_root, Surface_orient orient);
     void replace_imgui          (const std::shared_ptr<Scene_root>& scene_root);

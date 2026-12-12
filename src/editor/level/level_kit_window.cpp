@@ -233,22 +233,22 @@ void Level_kit_window::select_shape(const Kit_shape_definition& shape, const Sce
     m_context.level_kits->get_default_slot_materials(shape, m_place_slot_materials);
     get_shape_connectors(m_place_values, m_connect_place_connectors);
     m_connect_place_connector = m_connect_place_connectors.empty() ? std::string{} : m_connect_place_connectors.front().name;
-    queue_kit_brush();
+    queue_kit_brush(Kit_tangents::final);
 }
 
-void Level_kit_window::queue_kit_brush()
+void Level_kit_window::queue_kit_brush(const Kit_tangents tangents)
 {
     if ((m_shape == nullptr) || !m_place_message.empty()) {
         return;
     }
     // Next frame's prepare phase: a new brush uploads its mesh.
     m_context.imgui_windows->queue(
-        [this, values = m_place_values, slot_materials = m_place_slot_materials]() {
+        [this, values = m_place_values, slot_materials = m_place_slot_materials, tangents]() {
             Brush_tool* const brush_tool = m_context.brush_tool;
             if (brush_tool == nullptr) {
                 return;
             }
-            const std::shared_ptr<Brush> brush = m_context.level_kits->get_brush(values);
+            const std::shared_ptr<Brush> brush = m_context.level_kits->get_brush(values, tangents);
             if (!brush) {
                 log_scene->warn("Level Kit: the shape made no geometry for {}", values.to_canonical_text());
                 return;
@@ -359,15 +359,16 @@ void Level_kit_window::place_parameters_imgui(const Scene_root& scene_root)
     ImGui::PushID("place");
     const Kit_row_edit edit = kit_parameter_rows(m_place_values, m_context.level_kits->get_lengths(scene_root));
     if ((edit == Kit_row_edit::changed) || (edit == Kit_row_edit::committed)) {
-        // Every valid change reaches the Brush tool at once (D3.6); refused values leave it the brush it has.
+        // Every valid change reaches the Brush tool at once (D3.6); refused values leave it the brush it has. A drag's
+        // step takes a preview brush, its release the final one.
         m_place_message = m_place_values.validate();
-        queue_kit_brush();
+        queue_kit_brush((edit == Kit_row_edit::committed) ? Kit_tangents::final : Kit_tangents::preview);
     } else if (edit == Kit_row_edit::cancelled) {
         // A cancelled typed edit reverts its row: the tool shows the reverted values again.
         m_place_message = m_place_values.validate();
         const Brush_tool* const brush_tool = m_context.brush_tool;
         if ((brush_tool != nullptr) && brush_tool->is_kit_mode() && !(brush_tool->get_kit_values() == m_place_values)) {
-            queue_kit_brush();
+            queue_kit_brush(Kit_tangents::final);
         }
     }
     std::string chosen;
@@ -378,7 +379,7 @@ void Level_kit_window::place_parameters_imgui(const Scene_root& scene_root)
     );
     if (slot.has_value()) {
         m_place_slot_materials[slot.value()] = chosen;
-        queue_kit_brush();
+        queue_kit_brush(Kit_tangents::final);
     }
     if (ImGui::Button("Reset To Defaults")) {
         select_shape(*m_shape, scene_root);

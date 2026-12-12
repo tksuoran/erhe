@@ -226,7 +226,7 @@ the slot's current one records nothing. The other slots keep theirs.
 `Level_kits` (`level_kits.hpp`) is the editor part that owns the shape library
 and the kit brush cache, reached as `App_context::level_kits`. The cache maps
 the mesh key - shape id plus canonical text, `Level_kits::get_mesh_key()` - to
-a `Brush`. `get_brush(values)` returns the cached brush or makes it:
+a `Brush`. `get_brush(values, tangents)` returns the cached brush or makes it:
 
 - The brush's geometry generator runs the shape's generator, which writes
   texture coordinate 0 (`doc/editor/level_kit_shapes.md` "Texture
@@ -249,26 +249,35 @@ a `Brush`. `get_brush(values)` returns the cached brush or makes it:
   corner normals. After the normals, `set_kit_tangents()` makes the corner
   tangents from texture coordinate 0, at right angles to the normals
   (`doc/erhe/geometry.md` "Tangents"); a facet without texture coordinate 0
-  has none and renders with the basis made from its normal. The whole
-  geometry and each part's geometry get tangents, after their normals, and
-  so does the brush of a layout child (a stairs insert, a polygon floor),
-  which runs the same flags and its own crease pass. Tangents change no
+  has none and renders with the basis made from its normal. The geometry
+  that becomes GPU vertices gets tangents, after its normals: each part's
+  geometry, the whole geometry of a shape of one slot, and the brush of a
+  layout child (a stairs insert, a polygon floor), which runs the same flags
+  and its own crease pass. The whole geometry of a shape of several slots
+  serves the bounds, the hull and the collision shape alone and gets no
+  tangents (`Kit_tangents::none`). Tangents change no
   face, vertex or position; only GPU vertices at a texture seam double. A
   piece's automatic level of detail chain and its wind vertex stream are
   built from the processed geometry and keep texture coordinate 0 and the
   tangents. The geometry of a triangle mesh collision shape gets no tangents.
-- Drag steps (`Kit_tangents`): a brush is made with MikkTSpace tangents
-  (`final`), except inside a step of a drag - `preview_parameters()` and the
-  steps of a live layout preview (`step_layout_preview()`,
-  `preview_layout_values()`) - which set `Kit_tangents::preview` for the step
-  (`Kit_tangents_scope`). There `get_brush()` returns the final brush when
-  the cache holds it, else a brush with accumulated tangents
-  (`Tangent_method::accumulated`) from a cache of its own. The drag's end is the
-  change site that takes the final brush: `set_parameters()` at the release
-  of a parameter row, and the gesture's commit after `end_layout_preview()`,
-  both outside a step, so the piece the undo entry records holds the
-  MikkTSpace brush. A stairs or floor child made in a layout preview step
-  takes the step's tangents the same way.
+- Drag steps (`Kit_tangents`): every caller of `get_brush()` states the
+  tangents. `final` makes MikkTSpace tangents; `preview` returns the final
+  brush when the cache holds it, else a brush with accumulated tangents
+  (`Tangent_method::accumulated`) from a cache of its own. A drag's step asks
+  for `preview`: `preview_parameters()`, and a step of the Level Kit window's
+  placement rows (`Kit_row_edit::changed`). A flow or a layout generation
+  builds its brushes with `get_flow_tangents()`: `preview` while a preview
+  step runs it (`m_flow_previewing`: the steps of a live layout preview,
+  `step_layout_preview()` and `preview_layout_values()`, and a move's flow
+  preview, `run_flow_preview()`), else `final`; a stairs or floor child takes
+  the same tangents. The drag's end is the change site that takes the final
+  brush: `set_parameters()` at the release of a parameter row, the gesture's
+  commit after `end_layout_preview()`, and the placement row's release
+  (`Kit_row_edit::committed`), so a piece the undo entry records and the
+  brush the Brush tool places hold the MikkTSpace brush. `level_get_pieces`
+  reports a piece's `brush_tangents` (`get_brush_tangents()`) and
+  `level_get_kits` the brushes made per kind since the start as
+  `brush_builds` (`get_brush_build_count()`).
 - Collision: the kind at the values is `get_kit_collision()`: the shape's
   `get_collision` at the values when it states one, else its `collision`. A
   `convex_hull` shape takes the brush's convex hull; a
@@ -5357,7 +5366,7 @@ MCP: `set_inventory_slot` with `kit_item`, `get_inventory_slots` and
   position and rotation, `world_aabb`, `materials` (slot name to material
   name; a primitive beyond the shape's slots as `primitive <index>`),
   `brush_id`, `shares_brush_primitive` (each mesh primitive is its brush's
-  part of that slot),
+  part of that slot), `brush_tangents` (`final` or `preview`, "Kit brushes"),
   `follows_kit` and `problem` ("Persistence"), `collision` (the kind at its
   values) and `physics` (motion mode, collision shape, `box`: a box body's box
   in body space, the piece's local space at the node's world scale, and

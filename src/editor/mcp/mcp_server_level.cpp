@@ -766,7 +766,8 @@ auto Mcp_server::query_level_kits(const json& args) -> std::string
         {"shape_count", shapes.size()},
         {"shapes",      shapes},
         {"palette",     palette},
-        {"cached_brush_count", level_kits.get_cached_brush_count()}
+        {"cached_brush_count", level_kits.get_cached_brush_count()},
+        {"brush_builds",       {{"final", level_kits.get_brush_build_count(Kit_tangents::final)}, {"preview", level_kits.get_brush_build_count(Kit_tangents::preview)}}}
     }).dump();
 }
 
@@ -2082,6 +2083,7 @@ auto Mcp_server::query_level_pieces(const json& args) -> std::string
                 shares = shares && (mesh->get_primitives()[i].primitive == scaled->part_primitives[i]);
             }
             piece["shares_brush_primitive"] = shares;
+            piece["brush_tangents"]         = (m_context.level_kits->get_brush_tangents(*brush) == Kit_tangents::preview) ? "preview" : "final";
         }
         const std::optional<Node_physics_data> physics = read_node_physics(*node);
         const std::shared_ptr<erhe::physics::ICollision_shape> collision_shape = get_node_collision_shape(*node);

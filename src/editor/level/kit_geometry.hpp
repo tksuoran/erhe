@@ -15,29 +15,7 @@ enum class Kit_tangents : unsigned int
 {
     final   = 0, // MikkTSpace
     preview = 1, // erhe::geometry::Tangent_method::accumulated, for the steps of a drag
-    none    = 2  // a collision shape's geometry
-};
-
-// Sets the tangents for its lifetime and gives the previous value back at its end.
-class Kit_tangents_scope
-{
-public:
-    Kit_tangents_scope(Kit_tangents& target, const Kit_tangents tangents)
-        : m_target  {target}
-        , m_previous{target}
-    {
-        target = tangents;
-    }
-    ~Kit_tangents_scope() noexcept
-    {
-        m_target = m_previous;
-    }
-    Kit_tangents_scope(const Kit_tangents_scope&)            = delete;
-    Kit_tangents_scope& operator=(const Kit_tangents_scope&) = delete;
-
-private:
-    Kit_tangents& m_target;
-    Kit_tangents  m_previous;
+    none    = 2  // geometry no GPU vertex reads: collision, and the hull of a brush with parts
 };
 
 // The whole mesh of the values, every slot. Any thread: the generators read only the values and the library.

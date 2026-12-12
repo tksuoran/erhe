@@ -485,7 +485,7 @@ auto Level_kits::build_layout_generation(
     std::vector<std::shared_ptr<Brush>> item_brushes;
     item_brushes.reserve(prepared.items.size() + (((data.seeds == Kit_layout_seeds::per_element) || (data.pattern.kind == Repeat_pattern_kind::segments)) ? prepared.poses.size() : 0));
     for (std::size_t i = 0, end = prepared.items.size(); i < end; ++i) {
-        std::shared_ptr<Brush> brush = get_brush(prepared.items[i].values.value());
+        std::shared_ptr<Brush> brush = get_brush(prepared.items[i].values.value(), get_flow_tangents());
         if (!brush) {
             return fmt::format("item {}: {} made no geometry", i, data.items[i].shape);
         }
@@ -515,7 +515,7 @@ auto Level_kits::build_layout_generation(
         erhe::math::Aabb bounds = prepared.bounds[item_index];
         if ((data.seeds == Kit_layout_seeds::per_element) || segments) {
             placement.values = prepared.element_values[i];
-            std::shared_ptr<Brush> brush = get_brush(placement.values.value());
+            std::shared_ptr<Brush> brush = get_brush(placement.values.value(), get_flow_tangents());
             if (!brush) {
                 return fmt::format("element {}: {} made no geometry", i, placement.shape->id);
             }
@@ -2029,10 +2029,9 @@ auto Level_kits::step_layout_preview_entries(const erhe::scene::Node* const valu
         return {};
     }
     const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
-    // A step of the drag: preview tangents; the gesture's commit after end_layout_preview() builds the final brushes.
-    const Kit_tangents_scope tangents_scope{m_brush_tangents, Kit_tangents::preview};
     hold_selection();
-    m_flow_previewing = true; // a floor's follow-ups run its flow
+    // A floor's follow-ups run its flow; the step builds preview brushes, the gesture's commit the final ones.
+    m_flow_previewing = true;
     // The previous step's pieces are no surface for this step's, as the layout's children are none for the release's.
     m_layout_preview_excluded.clear();
     for (const Layout_preview_entry& entry : m_layout_preview) {

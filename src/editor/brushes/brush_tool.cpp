@@ -344,7 +344,7 @@ void Brush_tool::begin_kit_item_preview(const Kit_item_payload& payload, const v
     if (item == nullptr) {
         return; // the drag ended before the queued call ran
     }
-    const std::shared_ptr<Brush> brush = m_context.level_kits->get_brush(item->get_values());
+    const std::shared_ptr<Brush> brush = m_context.level_kits->get_brush(item->get_values(), Kit_tangents::final);
     if (!brush) {
         log_scene->warn("Brush tool: the kit item made no geometry for {}", item->get_values().to_canonical_text());
         return;
@@ -854,7 +854,7 @@ void Brush_tool::take_next_kit_seed(const Scene_root& scene_root)
     static_cast<void>(next_values.set_int("seed", kit_next_seed(next_values.get_seed())));
     const Kit_lengths lengths = level_kits.get_lengths(scene_root);
     next_values.resolve_derived(lengths.module, lengths.wall_height);
-    const std::shared_ptr<Brush> brush = level_kits.get_brush(next_values);
+    const std::shared_ptr<Brush> brush = level_kits.get_brush(next_values, Kit_tangents::final);
     if (!brush) {
         log_scene->warn("Brush tool: the kit shape made no geometry for {}", next_values.to_canonical_text());
         return;
@@ -1342,7 +1342,7 @@ auto Brush_tool::get_kit_join_moved_connector(const erhe::scene::Node& target, c
         flow.materials.clear();
         flow.flowed = piece_mode && level_kits.get_join_supplied_values(target, target_connector, moved.name, flow.values, flow.slot_materials);
         if (flow.flowed) {
-            flow.brush = level_kits.get_brush(flow.values);
+            flow.brush = level_kits.get_brush(flow.values, Kit_tangents::final);
             if (flow.brush) {
                 flow.brush->late_initialize();
             }
