@@ -6,9 +6,11 @@
 
 #include <filesystem>
 #include <string_view>
+#include <unordered_set>
 
 namespace editor {
 
+class Graph_texture;
 class Scene_root;
 
 // Fills glTF export arguments with the editor-domain ERHE_* extension
@@ -54,20 +56,14 @@ enum class Gltf_editor_state_scope : unsigned int
     scene_item
 };
 
-// Whether ERHE_node_graphs holds the texture graphs (doc/editor/graph_texture.md "Saving and Export").
-enum class Gltf_texture_graph_state : unsigned int
-{
-    written = 0,
-    left_out
-};
-
+// exported_graphs: the texture graphs ERHE_node_graphs holds (doc/editor/graph_texture.md "Saving and Export"); null for all.
 void add_gltf_editor_state(
     erhe::gltf::Gltf_export_arguments& arguments,
     Scene_root&                        scene_root,
     const std::filesystem::path&       export_path,
     const Physics_description_items&   physics_items,
     Gltf_editor_state_scope            scope,
-    Gltf_texture_graph_state           texture_graph_state,
+    const std::unordered_set<const Graph_texture*>* exported_graphs,
     std::string_view                   editor_asset_record = {} // R2.2: ERHE_scene editor_asset, empty for none
 );
 

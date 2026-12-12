@@ -47,8 +47,14 @@ Step 4 (2026-12-12): `prepared_asset_verify.py --only-graph-textures` 64 of
 pass. Not run: a prepared run on the Quest, and the rows "Cache Limit (PC)" and
 "Cache Limit (Quest)" in a window.
 
-Next: step 5 of "Build order", the Export default (B4). It is not started and
-needs no answer from the user first.
+Step 5 (2026-12-12): `prepared_asset_verify.py --only-graph-textures` 72 of
+72. Of the scene of 14 graphs two are exported as their bakes (SDF Render);
+the prepared asset is 0.8 MB, its first start on a desktop (Debug) bakes in
+38 s with a peak of 2.4 GiB of intermediates, the second takes 4 s and bakes
+nothing, and the cache file is 82 MiB. A scene that has export settings keeps
+the `graph_textures` value it was saved with.
+
+Next: step 6 of "Build order", which needs the Quest; without it, step 7.
 
 ## Rulings (user, 2026-12-12)
 
@@ -104,15 +110,7 @@ Built: `doc/editor/graph_texture.md` "Bake format".
 
 ### B4. The prepared asset carries the graph, not its bakes
 
-The prepared asset stays read-only and written by Export alone. For a compact
-download its Scene item holds the graph textures and their bindings, which is
-the export setting `graph_textures` `load`. It becomes the default in place
-of `prepare`, which stays for a scene whose author prefers a larger file over
-a slower first launch. Export then bakes nothing for such a scene.
-
-A graph refers to images and group assets, so with `load` the prepared asset
-has to hold every input B1 names; an image only a graph samples is not a
-material's Texture item today.
+Built: `doc/editor/prepared_assets.md` "Graph textures".
 
 ### B5. The cache database
 
@@ -133,10 +131,8 @@ Built: `doc/editor/prepared_assets.md` "Cache database".
    `prepared_asset_verify.py --only-graph-textures`.
 4. **Cache database** (B5): built. The gate is `phase_cache_database()` of
    `prepared_asset_verify.py --only-graph-textures`.
-5. **Export default** (B4): `graph_textures` `load`, with every graph input in
-   the prepared asset. Gate: `prepared_asset_verify.py --only-graph-textures`
-   extended by the prepared run; the size of the prepared asset against
-   `prepare`.
+5. **Export default** (B4): built. The gate is `phase_graph_inputs()` of
+   `prepared_asset_verify.py --only-graph-textures`.
 6. **Quest**: first and second launch times and the memory peak of the first
    (the 512 MiB budget is a desktop figure). Needs the headset.
 7. **Final pass**: the suites of `AGENTS.md` "When to run the slow test
@@ -148,6 +144,8 @@ deletes this plan.
 
 ## Later
 
+- A group file a graph uses could be written as an embedded group, so that the
+  graph is exported rather than its bakes.
 - Geometry graphs (`doc/plans/open_items.md` Work order item 45): the same
   residency, and their output meshes in the editor asset and the cache
   database under an input key.

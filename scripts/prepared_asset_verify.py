@@ -2272,14 +2272,103 @@ def check_graph_renders(label, source_images, run_images):
           "; ".join(f"{key} mean {mean if mean is None else round(mean, 3)}" for key, mean in sorted(results.items())))
 
 
+def make_workdir(work, name):
+    """A working directory for editors whose cache/ is their own."""
+    workdir = os.path.join(work, name)
+    os.makedirs(workdir)
+    shutil.copytree(os.path.join(REPO_ROOT, "config"), os.path.join(workdir, "config"))
+    os.symlink(os.path.join(REPO_ROOT, "res"), os.path.join(workdir, "res"), target_is_directory=True)
+    return workdir
+
+
+def phase_graph_inputs(args, work):
+    """What a texture graph reads under graph_textures load (doc/editor/prepared_assets.md "Graph textures"): an
+    image no material uses is in the prepared asset as its source bytes, and a graph of a group file, which a
+    prepared asset does not hold, is exported as its bakes while the other graph of the scene is not."""
+    foreign_dir, source_dir, run_dir, images_dir = (os.path.join(work, f"graph_inputs_{name}") for name in ("foreign", "source", "run", "images"))
+    for directory in (foreign_dir, source_dir, run_dir, images_dir):
+        os.makedirs(directory)
+    foreign, files = write_png_scene(foreign_dir)
+    with open(foreign, encoding="utf-8") as handle:
+        document = json.load(handle)
+    document["materials"].append({"name": "grouped", "pbrMetallicRoughness": {"metallicFactor": 0.0, "roughnessFactor": 0.7}})
+    document["meshes"][1]["primitives"][0]["material"] = 1
+    with open(foreign, "w", encoding="utf-8") as handle:
+        json.dump(document, handle)
+    group_path = os.path.join(source_dir, "group.json")
+    with open(group_path, "w", encoding="utf-8") as handle:
+        json.dump({"version": 1, "nodes": [{"type": "bricks"}, {"type": "group_output", "parameters": {"name": "out", "type": "f", "order": 0}}],
+                   "links": [{"source_node": 0, "source_slot": 0, "sink_node": 1, "sink_slot": 0}]}, handle)
+    source   = os.path.join(source_dir, "inputs.glb")
+    prepared = os.path.join(source_dir, "inputs.pc.erhe_prepared")
+
+    editor = Editor(args.editor)
+    try:
+        scene = editor.open_foreign(foreign)
+        editor.set_export_settings(scene, {"graph_textures": "load"})
+
+        def add_graph(name, material, source_type, parameters):
+            editor.call("create_graph_texture", {"name": name, "scene_name": scene})
+            editor.call("set_texture_graph_target", {"graph_texture": name, "scene_name": scene})
+            node   = editor.call("texture_graph_add_node", {"type": source_type})["id"]
+            output = editor.call("texture_graph_add_node", {"type": "material_output"})["id"]
+            editor.call("texture_graph_set_parameter", {"node_id": node, "parameters": parameters})
+            editor.wait_idle()
+            editor.call("texture_graph_connect", {"source_node_id": node, "source_slot": 0, "sink_node_id": output, "sink_slot": 0})
+            editor.call("texture_graph_set_parameter", {"node_id": output, "parameters": {"name": name, "size": 256, "assign": True, "material": material}})
+            editor.wait_idle()
+
+        add_graph("Image Graph", "patterned", "image", {"texture": "pattern"})
+        add_graph("Group Graph", "grouped",   "group", {"path": group_path})
+        editor.save(scene, source)
+    finally:
+        editor.stop()
+
+    editor = Editor(args.editor)
+    try:
+        scene = editor.load(source)
+        source_images = render_textures(editor, scene, images_dir, "inputs_source")
+        log_mark = len(read_log())
+        status = editor.export(scene, "pc")
+        text   = read_log()[log_mark:]
+        check("graph inputs: the Export succeeds and names what a prepared asset does not hold",
+              (status.get("state") == "done") and (f"graph texture 'Group Graph' is exported as its bakes: it uses the group file '{group_path}'" in text) and
+              ("'Image Graph' is exported" not in text), str(status.get("error", "")) + counts_text(status))
+        items, records = read_store(prepared)
+        payloads = [item[4] for item in items.values() if item[0] == KIND_TEXTURE]
+        check("graph inputs: the image the graph samples is its PNG file, and the group graph's bake the block-compressed Texture item",
+              (files["pattern.png"] in payloads) and (sum(1 for item in items.values() if item[2].startswith("ktx2;blocks=bc")) >= 1),
+              json.dumps([(item[0], item[2], len(item[4])) for item in items.values()]))
+        node_graphs = scene_item_document(items[records["prepared.scene_key"]][4]).get("extensions", {}).get("ERHE_node_graphs", {})
+        check("graph inputs: the Scene item holds the image graph alone",
+              [entry.get("name") for entry in node_graphs.get("graph_textures", [])] == ["Image Graph"], json.dumps(node_graphs)[:300])
+        first_hash = sha256_of(prepared)
+        status = editor.export(scene, "pc")
+        check("graph inputs: a second Export makes nothing and writes the same file",
+              all(made == 0 for made, _, _ in kind_counts(status).values()) and (set(read_store(prepared)[0]) == set(items)), f"{first_hash[:8]} {counts_text(status)}")
+        shutil.copyfile(prepared, os.path.join(run_dir, "inputs.pc.erhe_prepared"))
+    finally:
+        editor.stop()
+    os.remove(group_path)
+
+    workdir = make_workdir(work, "graph_inputs_workdir")
+    from_cache = "Texture graph 'Image Graph': the bakes of 1 output node(s) are from the cache database"
+    for label, cached in (("first", False), ("second", True)):
+        editor = Editor(args.editor, workdir)
+        try:
+            run = editor.load(os.path.join(run_dir, "inputs.pc.erhe_prepared"))
+            check(f"graph inputs: the {label} start of the prepared run " + ("takes the bake from the cache database" if cached else "bakes"),
+                  (from_cache in editor.read_log()) == cached)
+            check_graph_renders(f"graph inputs: the {label} start", source_images, render_textures(editor, run, images_dir, f"inputs_{label}"))
+        finally:
+            editor.stop()
+
+
 def phase_cache_database(args, work, prepared, source_images, images_dir):
     """The prepared runs of an asset exported with graph_textures load (doc/editor/prepared_assets.md "Cache
     database"), in a working directory whose cache/ is this phase's own: the first bakes and stores, the second
     bakes nothing, and a lowered limit, a damaged, a deleted and an unwritable cache file."""
-    workdir = os.path.join(work, "graph_cache_run")
-    os.makedirs(workdir)
-    shutil.copytree(os.path.join(REPO_ROOT, "config"), os.path.join(workdir, "config"))
-    os.symlink(os.path.join(REPO_ROOT, "res"), os.path.join(workdir, "res"), target_is_directory=True)
+    workdir = make_workdir(work, "graph_cache_run")
     cache = os.path.join(workdir, "cache", "derived_data.erhe_cache")
     prepared_hash = sha256_of(prepared)
     from_cache = f"Texture graph '{GRAPH_NAME}': the bakes of 1 output node(s) are from the cache database"
@@ -2409,9 +2498,10 @@ def phase_graph_textures(args, work):
         scene = editor.load(source)
         baked, names = wait_graph_bakes(editor, scene)
         check("graph_textures: the loaded source scene binds the graph's bakes again", baked, json.dumps(names))
-        check("graph_textures: the export setting defaults to prepare",
-              (editor.scene_settings(scene).get("export_settings") or {}).get("graph_textures") == "prepare",
+        check("graph_textures: the export setting defaults to load",
+              (editor.scene_settings(scene).get("export_settings") or {}).get("graph_textures") == "load",
               json.dumps(editor.scene_settings(scene).get("export_settings"))[:300])
+        editor.set_export_settings(scene, {"graph_textures": "prepare"})
         source_images = render_textures(editor, scene, images_dir, "graph_source")
 
         # prepare: one ASTC 4x4 Texture item per bound slot, no graph textures in the Scene item.
@@ -4124,6 +4214,7 @@ def main():
             phase_navigation(args, work)
             raise SystemExit
         if args.only_graph_textures:
+            phase_graph_inputs(args, work)
             phase_graph_textures(args, work)
             raise SystemExit
         source, images, status, _ = phase_export(args, work)
@@ -4135,6 +4226,7 @@ def main():
         phase_default_scene(args, work)
         phase_textures(args, work)
         phase_texture_encoding(args, work)
+        phase_graph_inputs(args, work)
         phase_graph_textures(args, work)
         phase_identities(args, work)
         phase_world_space(args, work)

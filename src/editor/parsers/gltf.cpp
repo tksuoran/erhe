@@ -26,6 +26,7 @@
 #endif
 #include "content_library/content_library.hpp"
 #include "scene/scene_root.hpp"
+#include "texture_graph/graph_bake_export.hpp"
 #include "texture_graph/graph_bake_store.hpp"
 #include "texture_graph/texture_graph_baker.hpp"
 #include "scene/variant_table.hpp"
@@ -2099,13 +2100,14 @@ auto begin_scene_save_gltf(
     // Editor-domain ERHE_* extensions + baked graph-mesh exclusion: this is
     // what makes the file a full scene save instead of an interchange export
     // (ERHE_scene in extensionsUsed is the erhe-authored marker).
-    // graph_textures prepare: the Export writes each bound bake as a Texture item (doc/editor/prepared_assets.md "Export").
-    const bool prepared_graph_textures =
-        (kind == Gltf_scene_save_kind::scene_item) && (export_settings != nullptr) && (export_settings->graph_textures == Graph_texture_export::prepare);
+    // The Export writes each bound bake of the other graphs as a Texture item (doc/editor/prepared_assets.md "Export").
+    const bool select_graphs = (kind == Gltf_scene_save_kind::scene_item) && (export_settings != nullptr) && scene_root.get_content_library();
+    const std::unordered_set<const Graph_texture*> exported_graphs =
+        select_graphs ? get_exported_graphs(*scene_root.get_content_library(), export_settings->graph_textures) : std::unordered_set<const Graph_texture*>{};
     add_gltf_editor_state(
         export_arguments, scene_root, path, impl.physics_items,
         (kind == Gltf_scene_save_kind::scene_item) ? Gltf_editor_state_scope::scene_item : Gltf_editor_state_scope::scene_file,
-        prepared_graph_textures ? Gltf_texture_graph_state::left_out : Gltf_texture_graph_state::written,
+        select_graphs ? &exported_graphs : nullptr,
         impl.editor_asset_record
     );
 

@@ -413,12 +413,15 @@ void add_gltf_editor_state(
     const std::filesystem::path&       export_path,
     const Physics_description_items&   physics_items,
     const Gltf_editor_state_scope      scope,
-    const Gltf_texture_graph_state     texture_graph_state,
+    const std::unordered_set<const Graph_texture*>* const exported_graphs,
     const std::string_view             editor_asset_record
 )
 {
-    const bool scene_file     = (scope == Gltf_editor_state_scope::scene_file);
-    const bool texture_graphs = (texture_graph_state == Gltf_texture_graph_state::written);
+    const bool scene_file = (scope == Gltf_editor_state_scope::scene_file);
+    const auto is_exported = [exported_graphs](const Graph_texture* const graph_texture) -> bool {
+        return (exported_graphs == nullptr) || exported_graphs->contains(graph_texture);
+    };
+    const bool texture_graphs = (exported_graphs == nullptr) || !exported_graphs->empty();
     // A Scene item is flat (R10.3): a material another container defines is written in full.
     if (scene_file) {
         add_material_asset_references(arguments, scene_root, scene_root.get_content_library(), export_path);
@@ -757,6 +760,9 @@ void add_gltf_editor_state(
     // (no string-in-string escaping, unlike scene.json).
     if (content_library && texture_graphs) {
         for (const std::shared_ptr<Graph_texture>& graph_texture : content_library->get_all<Graph_texture>()) {
+            if (!is_exported(graph_texture.get())) {
+                continue;
+            }
             std::string    refusal;
             nlohmann::json graph = write_graph_texture_graph(*graph_texture, refusal);
             if (graph.is_null()) {
@@ -795,9 +801,9 @@ void add_gltf_editor_state(
     };
 
     if (content_library && texture_graphs) {
-        const auto add_binding = [&data](const erhe::primitive::Material& material, const char* slot, const erhe::primitive::Material_texture_sampler& sampler) {
+        const auto add_binding = [&data, &is_exported](const erhe::primitive::Material& material, const char* slot, const erhe::primitive::Material_texture_sampler& sampler) {
             const Graph_texture* graph_texture = dynamic_cast<const Graph_texture*>(sampler.texture_reference.get());
-            if (graph_texture != nullptr) {
+            if ((graph_texture != nullptr) && is_exported(graph_texture)) {
                 Material_binding_record record{
                     .material           = &material,
                     .slot               = slot,
@@ -912,6 +918,14 @@ void add_gltf_editor_state(
         }
         for (const std::shared_ptr<erhe::graphics::Texture>& texture : content_library->get_all<erhe::graphics::Texture>()) {
             arguments.extra_textures.push_back(texture);
+        }
+    }
+    // A Scene item holds the images its texture graphs sample.
+    if (!scene_file && content_library) {
+        for (const std::shared_ptr<Graph_texture>& graph_texture : content_library->get_all<Graph_texture>()) {
+            if (is_exported(graph_texture.get())) {
+                collect_graph_images(*graph_texture, arguments.extra_textures);
+            }
         }
     }
     // A terrain names its palette materials and height map by name, and they stay its content when deleted from the

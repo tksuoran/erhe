@@ -147,10 +147,9 @@ User rulings of 2026-12-06.
   `quest`) and written as a Texture item that the slot binds, and the
   prepared assets carry no `Graph_texture` assets or bindings; `load` -
   the prepared assets keep the graph textures and their bindings, and
-  the device bakes them and compresses on load. The user left the
-  default open; `prepare` is the default, since it keeps encoding off
-  the device. `load` becomes the default once a prepared run caches its
-  bakes (`doc/plans/texture_graph_memory.md` B4).
+  the device bakes them and compresses on load. The default is
+  `load` since a prepared run caches its bakes (user, 2026-12-12:
+  a compact download before a fast first start).
 
 ## Later
 

@@ -354,7 +354,7 @@ uncompressed. A scene save and a Scene item of `graph_textures` `load` write
 those slots empty and the material with that layout
 (`Gltf_export_arguments::material_override`, `doc/erhe/gltf.md` "Material
 overrides"); the graph textures and their bindings rebuild the slots at
-load. A Scene item of `graph_textures` `prepare` (the default) writes each
+load. A Scene item of `graph_textures` `prepare` writes each
 slot against a Texture item of the bake encoded to the target's block
 family, with the policy's layout, and holds no graph texture
 (`doc/editor/prepared_assets.md` "Graph textures").
@@ -388,7 +388,8 @@ which a load reads as a choice of that scene when one of that name is open.
 
 - `scripts/prepared_asset_verify.py --only-graph-textures` exports a Material
   output node's bakes under both `graph_textures` values
-  (`doc/editor/prepared_assets.md` "Verification"), and starts the prepared run
+  (`doc/editor/prepared_assets.md` "Verification"), exports a graph of an image
+  and one of a group file under `load`, and starts the prepared run
   of `load` repeatedly: the first start bakes and stores, the second bakes
   nothing, a shown graph bakes its uncompressed version, a lowered limit drops
   the least recently used items, and a damaged, a deleted and an unwritable
@@ -423,7 +424,7 @@ which a load reads as a choice of that scene when one of that name is open.
 
 ## Future work
 
-- [plans/texture_graph_memory.md](../plans/texture_graph_memory.md) - an Export
-  that leaves the bakes to the prepared run by default.
+- [plans/texture_graph_memory.md](../plans/texture_graph_memory.md) - the
+  first and second start of a prepared run on the Quest.
 - [plans/mango_texture_compression.md](../plans/mango_texture_compression.md) -
   the remaining steps of block-compressed bakes.

@@ -35,6 +35,9 @@ public:
     [[nodiscard]] auto get_sampled_texture() const -> const erhe::graphics::Texture* override;
     [[nodiscard]] auto get_target_options () const -> Texture_target_options override;
 
+    // The library texture the node samples; null while its name resolves to none.
+    [[nodiscard]] auto get_image() const -> const std::shared_ptr<erhe::graphics::Texture>&;
+
 private:
     // Finds the named texture in the hosting scene's library; main thread.
     void resolve();

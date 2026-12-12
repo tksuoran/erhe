@@ -494,7 +494,7 @@
             "seed_search_radius": 1,
             "seed_search_height": 3
         },
-        "graph_textures": "prepare"
+        "graph_textures": "load"
     },
     "load": {
         "_version": 11,

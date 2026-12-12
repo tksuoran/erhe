@@ -262,6 +262,11 @@ void Texture_image_node::imgui()
     }
 }
 
+auto Texture_image_node::get_image() const -> const std::shared_ptr<erhe::graphics::Texture>&
+{
+    return m_texture;
+}
+
 void Texture_image_node::write_parameters(nlohmann::json& out) const
 {
     // The name is the texture's key in the scene's library: its current name (a rename follows), or the missing one's.

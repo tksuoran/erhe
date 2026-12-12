@@ -444,7 +444,7 @@ of doc/editor/graph_texture.md, is undone in what is written). The export
 setting `graph_textures` (D5 of doc/plans/mango_texture_compression.md)
 says what Export does with them:
 
-- `prepare` (the default): step 1, on the main thread, keys each bake in
+- `prepare`: step 1, on the main thread, keys each bake in
   the layout of its slot's policy for the target's block family - ASTC 4x4
   for `quest`, BC for `pc`, whatever the device samples
   (`get_bake_slot_policy()`, decision D2; "Keys"). The layout's content hash
@@ -472,9 +472,18 @@ says what Export does with them:
   `Graph_texture` and no `material_bindings`. A graph that has not baked
   leaves its slots empty (logged "graph texture '<name>' has not baked - the
   <slot> slot of material '<material>' is written empty").
-- `load`: the Scene item holds the texture graphs and their bindings, the
-  graph bake slots written empty with the uncompressed layout; the device
-  bakes them at load and compresses them as a scene load does.
+- `load` (the default): the Scene item holds the texture graphs and their
+  bindings, the graph bake slots written empty with the uncompressed layout,
+  and the images the graphs sample, also one no material uses. The device
+  bakes at its first start and keeps the result ("Cache database"). The
+  Texture item of such an image holds its source bytes whatever
+  `texture_encoding` says, so the device bakes from what the editor does (a
+  Basis Universal image is transcoded, as always). A graph that reads what a
+  prepared asset does not hold is exported as under `prepare`, its bakes as
+  Texture items (`find_unexported_input()`, logged "graph texture '<name>' is
+  exported as its bakes: <input>"): a Graph Mesh (an SDF Render node), a
+  group file (library and embedded groups are fine), an image without a
+  source or one a paused buffer holds. So is a graph of another scene.
 
 Each Export with such slots logs "<verb> of '<scene>': graph_textures
 <value>: <n> material slot(s) sample graph bakes; <k> Texture item key(s),
@@ -613,7 +622,7 @@ The fields beside the world-space bake's (`doc/editor/world_space_bake.md`
 | `world_piece_extent` | `Float` | 0 | The world-space bake's piece extent (`doc/editor/world_space_bake.md` "Export settings", `doc/erhe/primitive.md` "Pieces"); a World-space mesh key input when set |
 | `navigation` | `Navigation_settings` | `mode` `off` | The navigation mesh build settings (`doc/editor/navigation.md` "Settings"); no key input |
 | `raytrace_bvh` | `Bool` | true | Each mesh item has a Raytrace BVH item, which the Scene item names and Copy puts into the prepared asset; off makes no BVH items and names none, and a prepared run builds the BVHs in memory ("Format stamps") |
-| `graph_textures` | `Graph_texture_export` | `prepare` | What Export does with the texture graph bakes bound to material slots ("Graph textures" under "Export"): `prepare` - each is encoded to the target's block family and written as a Texture item the slot binds, and the Scene item holds no graph textures; `load` - the Scene item holds the graph textures and their bindings, and the device bakes them at load |
+| `graph_textures` | `Graph_texture_export` | `load` | What Export does with the texture graph bakes bound to material slots ("Graph textures" under "Export"): `prepare` - each is encoded to the target's block family and written as a Texture item the slot binds, and the Scene item holds no graph textures; `load`, the smaller file - the Scene item holds the graph textures, their bindings and the images they sample, and the device bakes them at its first start |
 
 `raytrace_bvh` is no key input: turning it off or on exports the same mesh
 items and another Scene item; the BVH items an Export with it on made stay
