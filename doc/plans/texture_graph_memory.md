@@ -25,8 +25,8 @@ Verified: `scripts/texture_graph_smoke_test.py` 841 of 844 (the three
 failures, two `implicit-conversions` and one `nonfinite`, also fail before
 the change), `prepared_asset_verify.py --only-graph-textures` 24 of 24, and
 18 material channel images of five graphs byte-identical to the former
-editor's. Not run: the unit tests, `scripts/material_maker_import_verify.py`
-and the user's windowed test.
+editor's. The user's windowed test is closed (2026-12-12). Not run: the unit
+tests and `scripts/material_maker_import_verify.py`.
 
 Left over from the first part: a graph whose bakes a scene load compressed
 also keeps the uncompressed ones on the GPU (635 MiB for the 14 graphs;
@@ -51,6 +51,13 @@ Next: step 1 of "Build order". Nothing of the bake cache is built.
 - **Goals**: the prepared asset, the distribution format, stays compact to
   keep the download small; a slower first launch is accepted; bake results
   are cached to a file so that later starts skip the baking.
+
+- **Details** (the user accepted the proposed choices, 2026-12-12): an edit's
+  bake is stored at Save Scene, not after every edit, so a dragged slider does
+  not write megabytes per step; the uncompressed item holds level 0,
+  Zstandard compressed, and the GPU makes the mip levels at upload as a bake
+  does; the cache database drops the least recently used items first.
+- **Cache size limits**: "Make cache size limits properties in Scene."
 
 These replace the earlier reading of a scene property that chooses between a
 stored copy and a re-bake at Export: an editor asset always stores both
@@ -150,8 +157,14 @@ A prepared run keeps what it computes in a writable cache database: an
   which may be in a read-only place. On Quest that is the app's own storage;
   a cache directory the system may empty is acceptable.
 - One file for all scenes, so scenes share results; content keys make that
-  safe. It needs a size limit and a rule for what to drop first; an item
-  carries no time of last use today.
+  safe.
+- Size limit: two properties of the scene beside the one of B3, the limit on
+  a PC (default 2 GiB) and on Quest (default 512 MiB). The Scene item of a
+  prepared asset carries them, since the prepared run is what reads them.
+  The file is shared, so the limit in force is that of the open scene, the
+  largest one when several are open; it is applied after a write, and the
+  least recently used items go first, but none an open scene uses. An item
+  carries no time of last use today; the store needs one.
 
 `doc/plans/prepared_assets.md` R11.7 is the requirement; it is an exception
 to R11.3 ("derives nothing at load").
@@ -173,7 +186,9 @@ asset; the fallback of R2.5 covers that case already, so it does not.
 3. **Scene property** (B3), and the release of the version not in use. Gate:
    a switch in both directions without a bake, GPU bytes matching one version;
    the `compression` section of the smoke test, rewritten for the property.
-4. **Cache database** (B5): library use, location, size limit. Gate: a
+4. **Cache database** (B5): library use, location, the two limit properties.
+   Gate: a lowered limit drops the least recently used items and nothing in
+   use; a
    prepared run's second start bakes nothing; a deleted, a damaged and an
    unwritable cache file each still give a correct run; the prepared asset's
    bytes are unchanged by a run.
@@ -189,18 +204,6 @@ asset; the fallback of R2.5 covers that case already, so it does not.
 Each step moves what it builds into `doc/editor/graph_texture.md`,
 `doc/editor/prepared_assets.md` or `doc/erhe/asset_store.md`; the last one
 deletes this plan.
-
-## Open decisions
-
-Each with the choice the build takes unless the user says otherwise:
-
-- **When an edit's bake is stored**: at Save Scene, not after every edit, so a
-  dragged slider does not write megabytes per step.
-- **What the uncompressed item holds**: level 0, Zstandard compressed; the GPU
-  makes the mip levels at upload as a bake does. An RGBA8 bake of 2048 x 2048
-  is 16 MiB before compression, the full chain a third more.
-- **Cache size limit**: 2 GiB on a PC, 512 MiB on Quest, least recently used
-  dropped first.
 
 ## Later
 

@@ -168,7 +168,7 @@ item 45 follows it.
     subsystem documents, its "left for later" list into this file, code
     comments repointed, the plan deleted.
 44. Texture graph bake cache in editor assets and beside prepared assets
-    (the GPU memory part is built; the user's windowed test of it is open):
+    (the GPU memory part is built):
     `doc/plans/texture_graph_memory.md` "Build order" step 1.
 45. Geometry graph memory and caching: the same for `Graph_mesh` graphs,
     after item 44 ("Editor features" below).
