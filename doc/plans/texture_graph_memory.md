@@ -54,7 +54,12 @@ the prepared asset is 0.8 MB, its first start on a desktop (Debug) bakes in
 nothing, and the cache file is 82 MiB. A scene that has export settings keeps
 the `graph_textures` value it was saved with.
 
-Next: step 6 of "Build order", which needs the Quest; without it, step 7.
+Deferred (user, 2026-12-12: "Defer the remaining tests"): steps 6 and 7 of
+"Build order", after `doc/plans/test_process_launches.md`. The user has not
+tested steps 1 to 5 in a window yet: a reload that bakes nothing, the "Texture
+Graph Bakes" switch, the two "Cache Limit" rows, and a prepared asset started
+twice with its source moved away. Every build and check listed above is of
+commit 6449c4b75 or earlier; the smoke test was not run after step 4.
 
 ## Rulings (user, 2026-12-12)
 

@@ -22,6 +22,14 @@ all start-up. The work below is done before the next whole-suite test run
 - The 0.32 s per process is the reference for judging the result: rerun the
   same tree's full `ctest` after the change and record its total here.
 
+The verify scripts spend their time elsewhere, in editor launches and waits:
+`prepared_asset_verify.py --only-graph-textures` takes 133 s for 72 checks and
+starts 14 editors one after the other (windowed Debug clang tree, 2026-12-12,
+commit 6449c4b75); where the time of one start goes is not measured.
+`scripts/verify_timings.py` (`doc/testing.md` "Verify scripts") splits a run
+into starts, waits and MCP calls; only `level_tools_verify.py` and
+`curve_verify.py` have its `--timings` option.
+
 ## Work
 
 1. One ctest test per deviceless executable: an `erhe_add_test(<target>)`
@@ -45,7 +53,13 @@ all start-up. The work below is done before the next whole-suite test run
 5. A full `ctest` in the new mode: cases that relied on a fresh process
    (global state left by an earlier case) fail there and are fixed in the
    tests, never by going back to one process per case.
-6. Docs: `doc/testing.md` "Suites", "Labels" and "Running" state the
+6. Verify scripts: measure `prepared_asset_verify.py`,
+   `texture_graph_smoke_test.py` and the other long ones with
+   `verify_timings.py` first, then choose, with the user, what to change:
+   fewer editor starts, shorter starts, or scripts side by side (they share
+   `logs/log.txt` and the MCP port unless each has its own working directory
+   and the editor picks a free port).
+7. Docs: `doc/testing.md` "Suites", "Labels" and "Running" state the
    registration, the shards, the two invocations and the per-case opt-in;
    `AGENTS.md` "When to run the slow test suites" names the two invocations;
    this plan's line leaves `doc/plans/open_items.md`.

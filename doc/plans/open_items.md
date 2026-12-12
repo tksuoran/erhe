@@ -20,9 +20,9 @@ the user's review. Item 30 waits for the user's test. Items 31 and 32 are
 being built and wait for the user's review of their rulings. Item 33
 is being built and waits for the user's review of its rulings. Item 34
 waits for the user's HDR decisions. Item 37 waits for the user's rulings. Item 39 waits for the user's test.
-Item 42 is done before the next whole-suite
-test run. Item 43 waits until the user asks for it. Item 44 is being built;
-item 45 follows it.
+Item 42 is next (user, 2026-12-12: "we work in making tests run
+faster"). Item 43 waits until the user asks for it. Item 44 is built and its
+remaining tests are deferred until item 42 is done; item 45 follows it.
 
 1. Quest session follow-ups: "Quest session follow-ups" below
    (`doc/agents/quest.md` "Bistro scene data on the device").
@@ -161,15 +161,15 @@ item 45 follows it.
     cobblestones normal-map comparison and a floor / box render check are
     pending; then more .ptex files (`doc/plans/material_maker_parity.md` "Next").
 42. Fewer test process launches: one ctest test per executable, shards,
-    parallel runs (`doc/plans/test_process_launches.md`); before the next
-    whole-suite run.
+    parallel runs, then the verify scripts (`doc/plans/test_process_launches.md`);
+    worked on next, before the next whole-suite run.
 43. Retire `doc/plans/level_kit_texcoords.md` (all units done, the user
     deferred this 2026-12-12): conventions, mechanism and checks into the
     subsystem documents, its "left for later" list into this file, code
     comments repointed, the plan deleted.
 44. Texture graph bake cache in editor assets and beside prepared assets
-    (the GPU memory part is built):
-    `doc/plans/texture_graph_memory.md` "Build order" step 6 (needs the Quest), then step 7.
+    is built; deferred until item 42 is done: the Quest run and the final
+    pass, steps 6 and 7 of `doc/plans/texture_graph_memory.md`.
 45. Geometry graph memory and caching: the same for `Graph_mesh` graphs,
     after item 44 ("Editor features" below).
 
@@ -795,6 +795,10 @@ carrying 1,000 items.
 
 ## Verify scripts
 
+- Loading the prepared asset of a 14 graph scene logs "property
+  'motion_mode': object is sealed" (2026-12-12, `erhe.property.log`, both
+  starts). Not looked at: which load step writes a physics property of a
+  locked object, and whether the value is lost.
 - `scripts/texture_graph_node_verify.py` check 5: the references in
   `scripts/texture_graph_reference/` were recorded on Metal with `precise`
   hashes; the hashes are now Material Maker's text (`doc/erhe/texgen.md`),
