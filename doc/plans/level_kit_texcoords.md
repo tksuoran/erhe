@@ -1428,11 +1428,23 @@ point or length), and adds the files' shapes to the enforcement list.
   hand-built recipes) in the kit's own words, the shape sections' lines
   carry no plan labels, and the limits for review (rock spire, tree, land
   mass) read as behavior.
-- D2 Final pass, by the orchestrator: the build of `editor` and
-  `editor_level_tests`; the whole `editor_level_tests`;
-  `scripts/level_tools_verify.py`; `scripts/level_shape_render.py` over
-  every shape with `--uv-check`, and once more with `--shader-debug 4`;
-  `ctest`. It stops at the first failed build.
+- D2 (orchestrator, done 2026-12-12 at b5d2f89f6) Final pass: `editor`,
+  `editor_level_tests`, `mcp_server_tests`, `editor_brush_tests` and
+  `editor_asset_tests` build; the whole `editor_level_tests` passes (1123),
+  `editor_brush_tests` (15) and `editor_asset_tests` (91) pass;
+  `scripts/level_shape_render.py` renders all 176 rows with `--uv-check` and
+  with `--shader-debug 4` (sheets `logs/d2_d2uv_sheet.png`,
+  `logs/d2_d2tangent_sheet.png`), every shape textured and its tangents
+  continuous; `ctest` passes every test it built (1813 of 1855, the 42 others
+  not built in this tree). Not passing, in the windowed OpenXR Debug build:
+  `scripts/level_tools_verify.py` 2445 of 2453 (one section run twice: after
+  an Alt + right click the kit preview no longer follows the pointer, so the
+  next click places nothing) and `mcp_server_tests` 101 of 105 (an injected
+  click, wheel and handle drag do not reach the viewport; one scene reset
+  cycle leaves a scene open). The series changes no input, viewport or
+  Brush tool code; R4 judges whether it is involved. The pass fixed two
+  script defects: the verify scripts' window handling skips the headset
+  viewport, and `level_shape_render.py` without `--only` renders every shape.
 - R4 Review of the whole series (`memory-bank/topics/level_tools.md`
   "Agent workflow traps"), then the fixes as one unit.
 - D3 The user's windowed test with tiling materials that carry normal
