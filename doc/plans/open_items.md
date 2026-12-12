@@ -21,7 +21,7 @@ being built and wait for the user's review of their rulings. Item 33
 is being built and waits for the user's review of its rulings. Item 34
 waits for the user's HDR decisions. Item 37 waits for the user's rulings. Item 39 waits for the user's test.
 Item 42 is done before the next whole-suite
-test run.
+test run. Item 43 waits until the user asks for it.
 
 1. Quest session follow-ups: "Quest session follow-ups" below
    (`doc/agents/quest.md` "Bistro scene data on the device").
@@ -162,6 +162,10 @@ test run.
 42. Fewer test process launches: one ctest test per executable, shards,
     parallel runs (`doc/plans/test_process_launches.md`); before the next
     whole-suite run.
+43. Retire `doc/plans/level_kit_texcoords.md` (all units done, the user
+    deferred this 2026-12-12): conventions, mechanism and checks into the
+    subsystem documents, its "left for later" list into this file, code
+    comments repointed, the plan deleted.
 
 ## MoltenVK retirement
 
