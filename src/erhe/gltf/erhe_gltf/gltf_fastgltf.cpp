@@ -14061,6 +14061,40 @@ private:
     }
 };
 
+namespace {
+
+// The layout of fastgltf::prettyPrintJson, which inserts into the text in place (quadratic in its length).
+[[nodiscard]] auto pretty_print_json(const std::string_view json) -> std::string
+{
+    std::string out;
+    out.reserve(json.size() + (json.size() / 2));
+    std::size_t depth = 0;
+    const auto new_line = [&out, &depth]() {
+        out.push_back('\n');
+        out.append(depth, '\t');
+    };
+    for (std::size_t i = 0, end = json.size(); i < end; ++i) {
+        if (json[i] == '"') {
+            const std::size_t begin = i;
+            do {
+                ++i;
+            } while ((i < end) && !((json[i] == '"') && (json[i - 1] != '\\')));
+            out.append(json.substr(begin, (i + 1) - begin));
+            continue;
+        }
+        const char c = json[i];
+        switch (c) {
+            case '{': case '[': ++depth; out.push_back(c); new_line(); break;
+            case '}': case ']': --depth; new_line(); out.push_back(c); break;
+            case ',':           out.push_back(c); new_line(); break;
+            default:            out.push_back(c); break;
+        }
+    }
+    return out;
+}
+
+} // anonymous namespace
+
 auto Gltf_exporter::export_gltf() -> Gltf_export_document
 {
     m_gltf_asset.assetInfo = fastgltf::AssetInfo{
@@ -14512,10 +14546,7 @@ auto Gltf_exporter::export_gltf() -> Gltf_export_document
     if (!move_buffer_to_external_file(document.external_files)) {
         return {};
     }
-    auto expected_result = exporter.writeGltfJson(
-        m_gltf_asset,
-        fastgltf::ExportOptions::ValidateAsset | fastgltf::ExportOptions::PrettyPrintJson
-    );
+    auto expected_result = exporter.writeGltfJson(m_gltf_asset, fastgltf::ExportOptions::ValidateAsset);
     auto* result = expected_result.get_if();
     if (result == nullptr) {
         log_gltf->error("glTF export: fastgltf writeGltfJson failed: {}", fastgltf::getErrorMessage(expected_result.error()));
@@ -14529,7 +14560,7 @@ auto Gltf_exporter::export_gltf() -> Gltf_export_document
         log_gltf->error("glTF export: the text document references a file with no bytes to write - nothing exported");
         return {};
     }
-    document.bytes = std::move(result->output);
+    document.bytes = pretty_print_json(result->output);
     return document;
 }
 

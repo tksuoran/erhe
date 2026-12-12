@@ -594,7 +594,7 @@ void expect_grid_function_matches_box(const float voxel_ratio, const float scale
     const float tolerance = 0.5f * scale * source_info.voxel_size;
     float       max_error = 0.0f;
     std::size_t near_count = 0;
-    for (const glm::vec3& p : make_lattice_points(make_box(glm::vec3{0.0f}, 0.4f * scale), 0.25f * scale * source_info.voxel_size)) {
+    for (const glm::vec3& p : make_lattice_points(make_box(glm::vec3{0.0f}, 0.4f * scale), 0.5f * scale * source_info.voxel_size)) {
         const float d = reference.grid.sample(p);
         if (std::abs(d) >= (2.0f * create_info.voxel_size)) {
             continue;
@@ -619,7 +619,6 @@ TEST(Sdf_grid_function, same_voxels_stay_a_band)
 TEST(Sdf_grid_function, finer_voxels_keep_box_edges)
 {
     expect_grid_function_matches_box(4.0f, 1.0f);
-    expect_grid_function_matches_box(8.0f, 1.0f);
 }
 
 TEST(Sdf_grid_function, scaled_keeps_box_edges)

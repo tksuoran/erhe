@@ -9,9 +9,12 @@ McpClient.call() unwraps and parses it.
 # system python3) evaluates only as postponed annotations.
 from __future__ import annotations
 
+import atexit
+import collections
 import json
 import math
 import os
+import sys
 import time
 import urllib.error
 import urllib.request
@@ -19,6 +22,21 @@ import urllib.request
 
 # Matches the editor's default preferred port; both sides honor ERHE_MCP_PORT.
 DEFAULT_PORT = int(os.environ.get("ERHE_MCP_PORT", "3743"))
+
+
+# ERHE_MCP_PROFILE=1: at exit, the calls and the seconds waited per tool, on stderr (doc/testing.md "Verify scripts").
+PROFILE: dict[str, list[float]] = collections.defaultdict(lambda: [0, 0.0])
+
+
+def print_profile() -> None:
+    total = sum(entry[1] for entry in PROFILE.values())
+    print(f"MCP profile: {int(sum(entry[0] for entry in PROFILE.values()))} calls, {total:.1f} s waited", file=sys.stderr)
+    for tool, (count, seconds) in sorted(PROFILE.items(), key=lambda item: -item[1][1])[:40]:
+        print(f"  {seconds:8.1f} s {int(count):7d} calls {1000.0 * seconds / count:9.2f} ms  {tool}", file=sys.stderr)
+
+
+if os.environ.get("ERHE_MCP_PROFILE"):
+    atexit.register(print_profile)
 
 
 class McpClient:
@@ -52,7 +70,13 @@ class McpClient:
     def call(self, tool: str, arguments: dict | None = None, timeout_s: float = 10.0) -> dict:
         """Call a tool and return its JSON payload (parsed from the text content).
         A tool that waits for editor work (a deferred barrier) takes a longer timeout_s."""
-        result = self.rpc("tools/call", {"name": tool, "arguments": arguments or {}}, timeout_s)
+        start = time.monotonic()
+        try:
+            result = self.rpc("tools/call", {"name": tool, "arguments": arguments or {}}, timeout_s)
+        finally:
+            entry = PROFILE[tool]
+            entry[0] += 1
+            entry[1] += time.monotonic() - start
         text = result["content"][0]["text"]
         if result.get("isError", False):
             raise RuntimeError(f"Tool {tool} failed: {text}")
