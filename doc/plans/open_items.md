@@ -20,9 +20,9 @@ the user's review. Item 30 waits for the user's test. Items 31 and 32 are
 being built and wait for the user's review of their rulings. Item 33
 is being built and waits for the user's review of its rulings. Item 34
 waits for the user's HDR decisions. Item 37 waits for the user's rulings. Item 39 waits for the user's test.
-Item 42 is next (user, 2026-12-12: "we work in making tests run
-faster"). Item 43 waits until the user asks for it. Item 44 is built and its
-remaining tests are deferred until item 42 is done; item 45 follows it.
+Item 44 is next (user, 2026-12-12: "After context reset, we shall resume
+texture graph tests", on an Opus model); item 42 continues after it. Item 43
+waits until the user asks for it; item 45 follows item 44.
 
 1. Quest session follow-ups: "Quest session follow-ups" below
    (`doc/agents/quest.md` "Bistro scene data on the device").
@@ -161,17 +161,18 @@ remaining tests are deferred until item 42 is done; item 45 follows it.
     cobblestones normal-map comparison and a floor / box render check are
     pending; then more .ptex files (`doc/plans/material_maker_parity.md` "Next").
 42. Faster tests: one process per suite, headless editor runs, a first
-    round of less work per test and `level_tools_verify.py --jobs 3` are
-    built; next, automated runs leave the user's window state out, then the
-    smaller editor window and the costs its "Next" 4 - 10 list
-    (`doc/plans/test_process_launches.md`).
+    round of less work per test, `level_tools_verify.py --jobs 3` and its
+    docked window layout are built and measured in Debug and Release; next,
+    automated runs leave the user's window state out, then its "Next"
+    4 - 10 (`doc/plans/test_process_launches.md`).
 43. Retire `doc/plans/level_kit_texcoords.md` (all units done, the user
     deferred this 2026-12-12): conventions, mechanism and checks into the
     subsystem documents, its "left for later" list into this file, code
     comments repointed, the plan deleted.
 44. Texture graph bake cache in editor assets and beside prepared assets
-    is built; deferred until item 42 is done: the Quest run and the final
-    pass, steps 6 and 7 of `doc/plans/texture_graph_memory.md`.
+    is built; its tests resume: first the four `texture_graph_smoke_test.py`
+    failures, then the Quest run and the final pass, steps 6 and 7 of
+    `doc/plans/texture_graph_memory.md` ("State").
 45. Geometry graph memory and caching: the same for `Graph_mesh` graphs,
     after item 44 ("Editor features" below).
 

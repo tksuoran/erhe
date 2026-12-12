@@ -54,8 +54,18 @@ the prepared asset is 0.8 MB, its first start on a desktop (Debug) bakes in
 nothing, and the cache file is 82 MiB. A scene that has export settings keeps
 the `graph_textures` value it was saved with.
 
-Deferred (user, 2026-12-12: "Defer the remaining tests"): steps 6 and 7 of
-"Build order", after `doc/plans/test_process_launches.md`. The user has not
+Resumed (user, 2026-12-12, after the faster tests work): steps 6 and 7 of
+"Build order". Start with `texture_graph_smoke_test.py`, which fails four
+checks with the Debug and the Release editor at e2a85fa9a, run in a scratch
+working directory (`git archive HEAD config`, `res`, `src` and the two
+shader caches linked): `implicit-conversions` "rgba -> f takes red" and
+"output f pin takes red" (pixel 102, expected 204), "reloaded asset keeps
+the cross-type link and bakes" (the reloaded asset has no output) and
+`nonfinite` "sqrt(-1) is NaN in every texel" (0 texels). Whether they fail
+in the repository root, and since which commit, is not known. The test
+times and how to run scripts side by side are in
+`doc/plans/test_process_launches.md`; a Release tree with tests exists
+beside the Debug one. The user has not
 tested steps 1 to 5 in a window yet: a reload that bakes nothing, the "Texture
 Graph Bakes" switch, the two "Cache Limit" rows, and a prepared asset started
 twice with its source moved away. Every build and check listed above is of

@@ -24,6 +24,24 @@ it works now is in `doc/testing.md` "Suites", "What a test costs", "CI" and
 | `level_tools_verify.py` | not measured | 609 s | 441 s |
 | `level_tools_verify.py --jobs 3` | | | 152 s |
 
+A Release tree (clang, tests on) on the same machine, 2026-12-12:
+
+| Run | Debug | Release |
+| --- | ---: | ---: |
+| whole `ctest -j 12` | 230 s | 98 s |
+| deviceless set | 52 s | 8 s |
+| `ctest -L gpu` alone | | 26 s |
+| `level_tools_verify.py --jobs 3` | 152 - 160 s | 67 s |
+| `level_tools_verify.py` | 441 s (before the window layout) | 171 s |
+| `curve_verify.py` | | 21 s |
+| `prepared_asset_verify.py` | 174 s | 116 s |
+| `texture_graph_smoke_test.py` | 40 s | 18 s |
+
+The GPU suites take 26 s alone and 67 s inside `ctest -j 12`, beside the
+deviceless set. The three scripts below `level_tools_verify.py` take no
+`--cwd`; they ran in a scratch working directory through a wrapper that
+sets `prepared_asset_verify.REPO_ROOT` and `LOG_PATH` ("Next" 5).
+
 "At the start" of the whole `ctest` is one process per case, of the others a
 windowed editor paced to a 60 Hz display. What brought the time down in the
 second column: one process per suite or shard; `--headless` (a start to
@@ -144,8 +162,8 @@ Considered and not done:
 
 4. The other verify scripts lay out their windows the same way
    (`Window_layout` moves to a shared module).
-5. The other verify scripts take `--jobs` the same way where their groups
-   are independent; `ctest -L editor` and the GPU suites share the GPU with
+5. The other verify scripts take `--cwd` and `--jobs` the same way where
+   their groups are independent; `ctest -L editor` and the GPU suites share the GPU with
    them.
 6. `level_tools_verify.py` serial (441 s; `--timings` prints the tables). By MCP
    tool: `get_async_status` 74 s (4793 `wait_idle` calls, each the minimum
@@ -172,7 +190,22 @@ Considered and not done:
    `navigation_verify.py`, `terrain_verify.py`, `character_verify.py`,
    `foliage_wind_verify.py`, the texture graph and Material Maker ones).
 
-## Known failures (2026-12-12)
+## Known failures
+
+Seen in the Release pass of 2026-12-12, each the same with the Debug editor
+where checked:
+
+- `texture_graph_smoke_test.py`, Debug and Release, scratch working
+  directory: `implicit-conversions` (rgba -> f gives 102, expected 204; the
+  reloaded asset has no output) and `nonfinite` (sqrt(-1) gives no NaN
+  texel). Not looked at; they belong to the texture graph work
+  (`doc/plans/texture_graph_memory.md` "State").
+- `prepared_asset_verify.py` R2.5 (read-only directory fallbacks), Release,
+  scratch working directory: 400 of 401. Not run with the Debug editor.
+- `Mcp_test` cases that click or drag in the viewport fail in one of two
+  whole-`ctest` runs each (73, 142, 145, 146): the user's
+  `desktop_windows.json` ("Next" 1).
+ (2026-12-12)
 
 - With the user's `desktop_windows.json` (viewport 1 hidden, 3 shown) five
   `Mcp_test` cases fail, and pass with the committed file:
