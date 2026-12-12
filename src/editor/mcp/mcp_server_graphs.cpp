@@ -2567,7 +2567,8 @@ auto Mcp_server::query_texture_graph_memory(const json&) -> std::string
     return make_json_content({
         {"graphs",             graphs},
         {"final_bytes",        final_bytes},
-        {"intermediate_bytes", intermediate_bytes}
+        {"intermediate_bytes", intermediate_bytes},
+        {"peak_released_intermediate_bytes", m_context.texture_graph_baker->get_peak_released_bytes()}
     }).dump();
 }
 

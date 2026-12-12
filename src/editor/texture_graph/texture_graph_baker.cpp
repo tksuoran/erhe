@@ -35,6 +35,13 @@ namespace {
 // A deferred MCP readback runs again in every frame; the margin covers a frame without a recording command buffer.
 constexpr int c_readback_hold_updates = 8;
 
+// While released graphs hold this much, only the oldest pending bake renders, so loading a scene of many
+// graphs does not hold the intermediates of all of them at once.
+constexpr std::size_t c_bake_budget_bytes = std::size_t{512} * 1024 * 1024;
+
+// Safely more than frames in flight: the device frees a texture when the frames using it complete.
+constexpr int c_retired_updates = 4;
+
 void clear_bake_inputs(Graph_texture& graph_texture)
 {
     for (const std::shared_ptr<Texture_graph_node>& node : graph_texture.nodes()) {
@@ -116,6 +123,20 @@ void Texture_graph_baker::update()
 
 void Texture_graph_baker::release_finished_graphs()
 {
+    for (Retired_bytes& retired : m_retired_bytes) {
+        ++retired.age;
+    }
+    std::erase_if(m_retired_bytes, [](const Retired_bytes& retired) -> bool { return retired.age > c_retired_updates; });
+    if (!m_running_graphs.empty()) {
+        m_peak_released_bytes = std::max(m_peak_released_bytes, get_released_graph_bytes());
+    }
+    // A graph shown, removed or finished since it was queued does not hold up the others.
+    std::erase_if(
+        m_bake_queue,
+        [this](const std::weak_ptr<Graph_texture>& entry) -> bool {
+            return std::find(m_running_graphs.begin(), m_running_graphs.end(), entry.lock().get()) == m_running_graphs.end();
+        }
+    );
     // Steady state: the shown graphs only. Also a graph that left its library during its bake.
     std::erase_if(
         m_live_graphs,
@@ -130,6 +151,7 @@ void Texture_graph_baker::release_finished_graphs()
             ) {
                 return false;
             }
+            m_retired_bytes.push_back(Retired_bytes{.byte_count = measure(graph_texture).intermediate_bytes});
             for (const std::shared_ptr<Texture_graph_node>& node : graph_texture->nodes()) {
                 node->release_intermediates();
             }
@@ -233,6 +255,82 @@ void Texture_graph_baker::mark_bake_inputs(Graph_texture& graph_texture)
     }
 }
 
+auto Texture_graph_baker::measure(const std::shared_ptr<Graph_texture>& graph_texture) const -> Texture_graph_memory
+{
+    Texture_graph_textures textures;
+    for (const std::shared_ptr<Texture_graph_node>& node : graph_texture->nodes()) {
+        node->collect_textures(textures);
+    }
+    Texture_graph_memory entry{
+        .graph_texture = graph_texture,
+        .residency     = get_residency(*graph_texture),
+        .bake_pending  = graph_texture->has_pending_bake()
+    };
+    std::unordered_set<const erhe::graphics::Texture*> seen{nullptr};
+    for (const erhe::graphics::Texture* texture : textures.final_bakes) {
+        if (seen.insert(texture).second) {
+            ++entry.final_count;
+            entry.final_bytes += estimate_byte_count(*texture);
+        }
+    }
+    for (const erhe::graphics::Texture* texture : textures.intermediates) {
+        if (seen.insert(texture).second) {
+            ++entry.intermediate_count;
+            entry.intermediate_bytes += estimate_byte_count(*texture);
+        }
+    }
+    return entry;
+}
+
+auto Texture_graph_baker::get_released_graph_bytes() const -> std::size_t
+{
+    std::size_t byte_count = 0;
+    for (const std::weak_ptr<Graph_texture>& weak_graph_texture : m_live_graphs) {
+        const std::shared_ptr<Graph_texture> graph_texture = weak_graph_texture.lock();
+        if (graph_texture && (get_residency(*graph_texture) == Graph_residency::released)) {
+            byte_count += measure(graph_texture).intermediate_bytes;
+        }
+    }
+    return byte_count + get_retired_bytes();
+}
+
+auto Texture_graph_baker::get_retired_bytes() const -> std::size_t
+{
+    std::size_t byte_count = 0;
+    for (const Retired_bytes& retired : m_retired_bytes) {
+        byte_count += retired.byte_count;
+    }
+    return byte_count;
+}
+
+auto Texture_graph_baker::get_peak_released_bytes() const -> std::size_t
+{
+    return m_peak_released_bytes;
+}
+
+void Texture_graph_baker::update_bake_queue(Graph_texture& graph_texture)
+{
+    const bool pending = graph_texture.has_pending_bake();
+    const std::vector<std::weak_ptr<Graph_texture>>::iterator i = std::find_if(
+        m_bake_queue.begin(), m_bake_queue.end(),
+        [&graph_texture](const std::weak_ptr<Graph_texture>& entry) -> bool { return entry.lock().get() == &graph_texture; }
+    );
+    if (pending && (i == m_bake_queue.end())) {
+        m_bake_queue.push_back(std::dynamic_pointer_cast<Graph_texture>(graph_texture.shared_from_this()));
+    } else if (!pending && (i != m_bake_queue.end())) {
+        m_bake_queue.erase(i);
+    }
+}
+
+auto Texture_graph_baker::admit_bake(const Graph_texture& graph_texture) -> bool
+{
+    if (!m_bake_queue.empty() && (m_bake_queue.front().lock().get() == &graph_texture)) {
+        // The queue advances: only textures that frames in flight still hold make the oldest wait.
+        return get_retired_bytes() < c_bake_budget_bytes;
+    }
+    return get_released_graph_bytes() < c_bake_budget_bytes;
+}
+
 void Texture_graph_baker::get_memory(std::vector<Texture_graph_memory>& out) const
 {
     out.clear();
@@ -240,29 +338,7 @@ void Texture_graph_baker::get_memory(std::vector<Texture_graph_memory>& out) con
         if (!graph_texture || std::any_of(out.begin(), out.end(), [&graph_texture](const Texture_graph_memory& entry) -> bool { return entry.graph_texture == graph_texture; })) {
             return;
         }
-        Texture_graph_textures textures;
-        for (const std::shared_ptr<Texture_graph_node>& node : graph_texture->nodes()) {
-            node->collect_textures(textures);
-        }
-        Texture_graph_memory entry{
-            .graph_texture = graph_texture,
-            .residency     = get_residency(*graph_texture),
-            .bake_pending  = graph_texture->has_pending_bake()
-        };
-        std::unordered_set<const erhe::graphics::Texture*> seen{nullptr};
-        for (const erhe::graphics::Texture* texture : textures.final_bakes) {
-            if (seen.insert(texture).second) {
-                ++entry.final_count;
-                entry.final_bytes += estimate_byte_count(*texture);
-            }
-        }
-        for (const erhe::graphics::Texture* texture : textures.intermediates) {
-            if (seen.insert(texture).second) {
-                ++entry.intermediate_count;
-                entry.intermediate_bytes += estimate_byte_count(*texture);
-            }
-        }
-        out.push_back(std::move(entry));
+        out.push_back(measure(graph_texture));
     };
     if (m_app_context.app_scenes != nullptr) {
         for (const std::shared_ptr<Scene_root>& scene_root : m_app_context.app_scenes->get_scene_roots()) {
@@ -312,7 +388,10 @@ void Texture_graph_baker::evaluate_and_render(Graph_texture& graph_texture, cons
 
         // A graph no window shows renders only what its bakes sample, and only while one is pending.
         const bool shown  = (get_residency(graph_texture) == Graph_residency::shown);
-        const bool active = shown || graph_texture.has_pending_bake() || is_held(graph_texture);
+        if (!shown) {
+            update_bake_queue(graph_texture);
+        }
+        const bool active = shown || is_held(graph_texture) || (graph_texture.has_pending_bake() && admit_bake(graph_texture));
         if (active && !shown) {
             mark_bake_inputs(graph_texture);
         }

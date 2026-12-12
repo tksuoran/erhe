@@ -137,8 +137,16 @@ GPU resources in memory."):
   for the textures it samples; they are released a few frames after its last
   call.
 
+The bakes of released graphs share a budget, so a scene of many graphs does
+not hold the intermediates of all of them while it loads: they queue in the
+order they became pending, and while they hold `c_bake_budget_bytes`
+(512 MiB, with what was released in the last frames and may be in flight)
+only the oldest renders. The budget bounds what a new bake starts on top of;
+one graph may need more than it. Loading a scene of the 14 Material Maker
+graphs that exhausted a 12 GiB GPU peaks at 2.4 GiB of intermediates.
+
 MCP `get_texture_graph_memory` reports the final and intermediate bytes per
-graph; `get_async_status` counts the released graphs whose bake runs as
+graph and the peak of the released ones; `get_async_status` counts the released graphs whose bake runs as
 `texture_bakes`.
 
 ## Compressed bakes

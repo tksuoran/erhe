@@ -93,6 +93,8 @@ public:
 
     // Every graph of an open scene and every other graph that holds intermediates.
     void get_memory(std::vector<Texture_graph_memory>& out) const;
+    // The most intermediate bytes the released graphs held in one update since the editor started.
+    [[nodiscard]] auto get_peak_released_bytes() const -> std::size_t;
 
 private:
     class Shown_graph
@@ -100,6 +102,12 @@ private:
     public:
         const Texture_graph_window*  window{nullptr}; // identity only
         std::weak_ptr<Graph_texture> graph_texture;
+    };
+    class Retired_bytes
+    {
+    public:
+        std::size_t byte_count{0};
+        int         age{0}; // updates since the release
     };
     class Readback_hold
     {
@@ -115,6 +123,13 @@ private:
     void mark_bake_inputs(Graph_texture& graph_texture);
     void visit_bake_input(Texture_graph_node* node);
     void release_finished_graphs();
+    // Whether a released graph's bake may render now (doc/editor/graph_texture.md "Residency", the bake budget).
+    [[nodiscard]] auto admit_bake(const Graph_texture& graph_texture) -> bool;
+    void update_bake_queue(Graph_texture& graph_texture);
+    // Intermediates of the released graphs, and those released so recently that a frame in flight may hold them.
+    [[nodiscard]] auto get_released_graph_bytes() const -> std::size_t;
+    [[nodiscard]] auto get_retired_bytes() const -> std::size_t;
+    [[nodiscard]] auto measure(const std::shared_ptr<Graph_texture>& graph_texture) const -> Texture_graph_memory;
 
     App_context&                      m_app_context;
     std::unique_ptr<Texture_renderer> m_renderer;
@@ -126,6 +141,9 @@ private:
     // The graphs that rendered since their intermediates were last released.
     std::vector<std::weak_ptr<Graph_texture>>     m_live_graphs;
     std::vector<const Graph_texture*>             m_running_graphs; // scratch of update(): released graphs that keep their intermediates
+    std::vector<std::weak_ptr<Graph_texture>>     m_bake_queue;     // released graphs with a pending bake, oldest first
+    std::vector<Retired_bytes>                    m_retired_bytes;
+    std::size_t                                   m_peak_released_bytes{0};
     std::unordered_set<const Texture_graph_node*> m_visited;        // scratch of mark_bake_inputs()
     std::vector<Texture_graph_node*>              m_visit_stack;
 };

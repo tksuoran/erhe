@@ -87,13 +87,11 @@ edit, an undo, a change of its users) gets a *bake run*:
 The same release runs for a resident graph when it stops being resident
 (D4), after its run, if one is going.
 
-### D3. One bake run at a time
+### D3. A budget for the running bakes
 
-Bake runs are queued across graphs and run one at a time (first in, first
-out), so the peak is one graph's intermediates plus the resident graph's,
-not the sum over a scene. This matters most at a scene load with many graph
-textures, which today bakes all of them in the same frame. A graph edited
-again while queued keeps its place.
+Built: `doc/editor/graph_texture.md` "Residency". Bakes queue, and while the
+released graphs hold the budget only the oldest renders. Below the budget
+they run side by side, so their programs still compile in parallel.
 
 ### D4. Window visibility
 
@@ -163,7 +161,9 @@ do not grow the window further.
 
 ## Build order
 
-Steps 1 - 3 are built (`doc/editor/graph_texture.md` "Residency"). Replaying the
+Steps 1, 2, 3 and 5 are built (`doc/editor/graph_texture.md` "Residency"); step
+4 is next. Until it is built, a graph a scene load compressed also keeps its
+uncompressed bakes (635 MiB for the 14 graphs). Replaying the
 failed session's 14 imports leaves 688 MiB of final bakes and no
 intermediates.
 
