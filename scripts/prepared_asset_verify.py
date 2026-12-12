@@ -208,7 +208,9 @@ class Editor:
     """One headless editor launched by this script in workdir (where it reads config/ and res/ and writes
     logs/log.txt); stopped by its own pid. Other verify scripts launch theirs through it too."""
 
-    def __init__(self, exe, workdir=REPO_ROOT):
+    def __init__(self, exe, workdir=None):
+        if workdir is None:
+            workdir = REPO_ROOT  # read here: a script's --cwd replaces it
         self.exe = exe if os.path.isabs(exe) else os.path.join(REPO_ROOT, exe)
         if not os.path.isfile(self.exe):
             raise RuntimeError(f"no editor at {self.exe}")
@@ -416,9 +418,9 @@ def check_no_file_parse_reads():
           FILE_PARSE_READS == [], "; ".join(FILE_PARSE_READS[:5]))
 
 
-def read_log(path=LOG_PATH):
+def read_log(path=None):
     try:
-        with open(path, "r", encoding="utf-8", errors="replace") as handle:
+        with open(LOG_PATH if path is None else path, "r", encoding="utf-8", errors="replace") as handle:
             return handle.read()
     except OSError:
         return ""

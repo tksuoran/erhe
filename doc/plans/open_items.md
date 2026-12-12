@@ -160,9 +160,9 @@ remaining tests are deferred until item 42 is done; item 45 follows it.
 40. Material Maker parity, node by node: cracked clay matches; the user's
     cobblestones normal-map comparison and a floor / box render check are
     pending; then more .ptex files (`doc/plans/material_maker_parity.md` "Next").
-42. Fewer test process launches: one ctest test per executable, shards,
-    parallel runs, then the verify scripts (`doc/plans/test_process_launches.md`);
-    worked on next, before the next whole-suite run.
+42. Faster tests: ctest is done, headless runs of the windowed editor are
+    built; next, automated runs leave the user's window state out
+    (`doc/plans/test_process_launches.md` "Next").
 43. Retire `doc/plans/level_kit_texcoords.md` (all units done, the user
     deferred this 2026-12-12): conventions, mechanism and checks into the
     subsystem documents, its "left for later" list into this file, code
@@ -302,6 +302,7 @@ Plans: `doc/plans/prepared_assets_design.md` (D8 per-step "Open" notes),
   directory with the committed config (2026-12-12). Suspect for the script: the
   fly camera's relative cursor hold after Alt + right, a real SDL warp in a
   windowed build (`fly_camera_tool.cpp`, `sdl_window.cpp`).
+  The script passes whole with `--headless` (2461 checks, 2026-12-12).
 - Two imports of `00061_forest_ground.ptex` (1199 nodes, about 6.6 GB of
   VRAM each) in one scene exhaust a 12 GB GPU and the editor aborts with
   `VK_ERROR_OUT_OF_DEVICE_MEMORY` instead of refusing the import or the

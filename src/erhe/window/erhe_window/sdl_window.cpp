@@ -716,6 +716,12 @@ auto Context_window::open(const Window_configuration& configuration) -> bool
         log_window->error("Headless mode needs the Vulkan or Metal backend: OpenGL has no context without a window");
         return false;
 #else
+        // Events without video: SIGINT and SIGTERM arrive as SDL_EVENT_QUIT, a clean shutdown as with a window.
+        if (!SDL_Init(SDL_INIT_EVENTS)) {
+            log_window->error("SDL_Init(SDL_INIT_EVENTS) failed: {}", SDL_GetError());
+            return false;
+        }
+        ++s_window_count;
         m_configuration = configuration;
         log_window->info("Headless: no window, {} x {} backbuffer", configuration.size.x, configuration.size.y);
         return true;
@@ -1135,6 +1141,10 @@ auto Context_window::open(const Window_configuration& configuration) -> bool
 Context_window::~Context_window() noexcept
 {
     if (is_headless()) {
+        --s_window_count;
+        if (s_window_count == 0) {
+            SDL_Quit();
+        }
         return;
     }
 
@@ -1215,6 +1225,10 @@ void Context_window::poll_events(float wait_time)
     ERHE_PROFILE_FUNCTION();
 
     if (is_headless()) {
+        SDL_Event event{};
+        while (SDL_PollEvent(&event)) {
+            handle_sdl_event(&event);
+        }
         swap_input_events();
         return;
     }

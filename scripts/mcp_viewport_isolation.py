@@ -24,16 +24,20 @@ def _viewports(call):
     return [v for v in reply["viewports"] if v.get("kind") == "window"]
 
 
+def _identity(title):
+    """The part of a title that names the window to ImGui ("###Viewport_window 1"). ImGui refreshes the
+    part before it, the scene's name, in the name it reports only while the window is docked."""
+    return title[title.index("###"):] if "###" in title else title
+
+
 def _imgui_window_hidden(call):
-    """ImGui window name -> hidden. A viewport window's ImGui name is its
-    get_viewports title ("Default Scene###Viewport_window 1"); the display
-    names of two viewports can be equal. get_viewports keeps reporting the
+    """Window identity -> hidden. get_viewports keeps reporting the
     rectangle of a viewport behind another dock tab, so its size does not
     tell whether it renders - the ImGui flags do: a window is shown when it
     was submitted last frame (active) and is not a hidden dock tab."""
     reply = call("get_imgui_windows", {})
     windows = reply.get("windows", []) if isinstance(reply, dict) else []
-    return {w.get("name", ""): (not w.get("active", False)) or bool(w.get("hidden", True)) for w in windows}
+    return {_identity(w.get("name", "")): (not w.get("active", False)) or bool(w.get("hidden", True)) for w in windows}
 
 
 def isolate_viewport(call, scene_name=None, title=None, timeout_s=20.0):
@@ -64,12 +68,12 @@ def isolate_viewport(call, scene_name=None, title=None, timeout_s=20.0):
     while time.time() < deadline:
         current = next((v for v in _viewports(call) if v.get("title") == target_title), None)
         hidden = _imgui_window_hidden(call)
-        target_shown = (target_title in hidden) and not hidden[target_title]
-        others_hidden = all(hidden.get(other, True) for other in others)
+        target_shown = not hidden.get(_identity(target_title), True)
+        others_hidden = all(hidden.get(_identity(other), True) for other in others)
         sized = (current is not None) and (current.get("width", 0) > 0) and (current.get("height", 0) > 0)
-        state = (f"target {target_title!r} submitted {target_title in hidden} hidden {hidden.get(target_title)} "
+        state = (f"target {target_title!r} submitted {_identity(target_title) in hidden} hidden {hidden.get(_identity(target_title))} "
                  f"size {current.get('width') if current else None}x{current.get('height') if current else None}; "
-                 f"others shown {[o for o in others if not hidden.get(o, True)]}")
+                 f"others shown {[o for o in others if not hidden.get(_identity(o), True)]}")
         if target_shown and others_hidden and sized:
             return current
     raise RuntimeError(f"viewport isolation not reached in {timeout_s:.0f} s: {state}")
