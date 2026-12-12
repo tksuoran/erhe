@@ -20,7 +20,7 @@ the user's review. Item 30 waits for the user's test. Items 31 and 32 are
 being built and wait for the user's review of their rulings. Item 33
 is being built and waits for the user's review of its rulings. Item 34
 waits for the user's HDR decisions. Item 37 waits for the user's rulings. Item 39 waits for the user's test.
-Item 41 continues at its final pass. Item 42 is done before the next whole-suite
+Item 41 waits for the user's test. Item 42 is done before the next whole-suite
 test run.
 
 1. Quest session follow-ups: "Quest session follow-ups" below
@@ -160,8 +160,8 @@ test run.
     cobblestones normal-map comparison and a floor / box render check are
     pending; then more .ptex files (`doc/plans/material_maker_parity.md` "Next").
 41. Level kit texture coordinates (set 0 and tangents from the shape
-    generators): the final pass D2B, then the user's test D3
-    (`doc/plans/level_kit_texcoords.md` "Units", H0).
+    generators): the user's test D3 (`doc/plans/level_kit_texcoords.md`
+    "Units", H0).
 42. Fewer test process launches: one ctest test per executable, shards,
     parallel runs (`doc/plans/test_process_launches.md`); before the next
     whole-suite run.
@@ -286,9 +286,11 @@ Plans: `doc/plans/prepared_assets_design.md` (D8 per-step "Open" notes),
 - Injected pointer input does not reach the viewport in the windowed
   OpenXR Debug clang build on Linux (2026-12-12, level kit texcoords D2):
   `scripts/level_tools_verify.py` loses the kit preview after its Alt +
-  right click (8 checks), and `Mcp_test.injected_pointer_click_selects_the_mesh_under_it`,
+  right click (8 checks; again in D2B on 01f579135, where the three
+  `Mcp_test` input cases `injected_pointer_click_selects_the_mesh_under_it`,
   `mouse_wheel_over_a_viewport_zooms_the_camera` and
-  `mouse_drag_on_a_transform_handle_moves_the_selection` fail. Suspect: the
+  `mouse_drag_on_a_transform_handle_moves_the_selection`, failing in D2,
+  passed). Suspect: the
   fly camera's relative cursor hold after Alt + right, a real SDL warp in a
   windowed build (`fly_camera_tool.cpp`, `sdl_window.cpp`).
 - Two imports of `00061_forest_ground.ptex` (1199 nodes, about 6.6 GB of
