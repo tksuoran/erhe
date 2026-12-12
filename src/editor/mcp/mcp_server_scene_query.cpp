@@ -7,6 +7,7 @@
 #include "mcp/mcp_server_shared.hpp"
 
 #include "app_context.hpp"
+#include "editor_default_layout.hpp"
 #include "app_rendering.hpp"
 #include "app_settings.hpp"
 #include "app_scenes.hpp"
@@ -3014,6 +3015,60 @@ auto Mcp_server::action_set_window_visibility(const json& args) -> std::string
     });
     r["isError"] = true;
     return r.dump();
+}
+
+auto Mcp_server::action_set_window_layout(const json& args) -> std::string
+{
+    const std::shared_ptr<erhe::imgui::Window_imgui_host> host =
+        (m_context.imgui_windows != nullptr) ? m_context.imgui_windows->get_window_imgui_host() : std::shared_ptr<erhe::imgui::Window_imgui_host>{};
+    if (!host) {
+        return make_error_content("set_window_layout: the editor has no window host");
+    }
+    if (!args.contains("placements") || !args["placements"].is_array() || args["placements"].empty()) {
+        return make_error_content("set_window_layout: placements must be a non-empty array");
+    }
+    std::vector<Dock_placement> placements;
+    for (const json& entry : args["placements"]) {
+        if (!entry.is_object() || !entry.contains("window") || !entry["window"].is_string()) {
+            return make_error_content("set_window_layout: every placement is an object with a window title");
+        }
+        Dock_placement placement{};
+        placement.window = entry["window"].get<std::string>();
+        if (entry.contains("target")) {
+            if (!entry["target"].is_string()) {
+                return make_error_content("set_window_layout: target must be a window title");
+            }
+            placement.target = entry["target"].get<std::string>();
+        }
+        if (entry.contains("direction")) {
+            if (!entry["direction"].is_string() || !from_string(entry["direction"].get<std::string>(), placement.direction)) {
+                return make_error_content("set_window_layout: direction must be one of none, left, right, up, down");
+            }
+        }
+        if (entry.contains("fraction")) {
+            if (!entry["fraction"].is_number() || (entry["fraction"].get<float>() <= 0.0f) || (entry["fraction"].get<float>() >= 1.0f)) {
+                return make_error_content("set_window_layout: fraction must be a number between 0 and 1");
+            }
+            placement.fraction = entry["fraction"].get<float>();
+        }
+        if ((placement.direction != Dock_direction::none) && (placement.fraction <= 0.0f)) {
+            return make_error_content("set_window_layout: a placement with a direction needs a fraction");
+        }
+        placements.push_back(std::move(placement));
+    }
+    const std::vector<std::string> unknown = apply_window_layout(*host, m_context, std::move(placements));
+    if (!unknown.empty()) {
+        json titles = json::array();
+        for (erhe::imgui::Imgui_window* window : m_context.imgui_windows->get_windows()) {
+            if (window != nullptr) {
+                titles.push_back(window->get_title());
+            }
+        }
+        json r = make_json_content({{"error", "set_window_layout: no window with these titles"}, {"unknown", unknown}, {"titles", titles}});
+        r["isError"] = true;
+        return r.dump();
+    }
+    return make_json_content({{"placements", args["placements"].size()}}).dump();
 }
 
 namespace {

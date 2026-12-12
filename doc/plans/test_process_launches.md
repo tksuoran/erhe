@@ -22,7 +22,7 @@ it works now is in `doc/testing.md` "Suites", "What a test costs", "CI" and
 | `prepared_asset_verify.py --only-graph-textures` | 89 s | 34 s | |
 | `prepared_asset_verify.py` | not measured | 174 s | |
 | `level_tools_verify.py` | not measured | 609 s | 441 s |
-| `level_tools_verify.py --jobs 3` | | | 196 s |
+| `level_tools_verify.py --jobs 3` | | | 152 s |
 
 "At the start" of the whole `ctest` is one process per case, of the others a
 windowed editor paced to a 60 Hz display. What brought the time down in the
@@ -86,13 +86,13 @@ in parallel might be a good choice"). What decides the gain:
   leaves behind is not in `editor_state()` and not found yet). A job
   therefore runs a consecutive range of the full run's order.
 - A smaller editor window lowers the GPU time of a frame further (1536 x
-  960: 1.8 ms a call beside two others; 1152 x 720: 1.7 ms) but 46 checks
-  fail at 1536 x 960. Fixed: a floating window that covers more than a
-  third of the viewport is moved off it (`move_off_viewports()`), the kit
-  slot drags scroll both ends into view. Open: the floating Inventory
-  window is 245 pixels wide there and hotbar slot 12 lies outside it; the
-  other failing groups (Level Kit window, transform surface) are not looked
-  at (user, 2026-12-12: "Ensure the test works with smaller window sizes").
+  960: 1.8 ms a call beside two others). The checks did not hold there
+  while windows floated over the viewport; since the script docks each
+  group's windows (user, 2026-12-12: "only open the imgui windows needed by
+  each test ... do not use any floating imgui windows"; `doc/testing.md`
+  "Verify scripts") all 2545 checks pass at both sizes, 160 s at 2304 x
+  1440 and 152 s at 1536 x 960 with three jobs, and the jobs run at the
+  smaller size.
 
 Considered and not done:
 
@@ -142,10 +142,8 @@ Considered and not done:
    refresh calibration (0.6 s per windowed start) when pacing is off at
    start, which would take the measured refresh period from the observer mode.
 
-4. `level_tools_verify.py` at a smaller editor window: the open points of
-   "Editors side by side", then the window size `--jobs` gives its
-   editors. To look at a failing step: launch an editor with `window.json`
-   `size` changed and call `capture_screenshot` before the step.
+4. The other verify scripts lay out their windows the same way
+   (`Window_layout` moves to a shared module).
 5. The other verify scripts take `--jobs` the same way where their groups
    are independent; `ctest -L editor` and the GPU suites share the GPU with
    them.

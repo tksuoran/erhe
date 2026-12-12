@@ -815,6 +815,7 @@ auto Mcp_server::get_dispatch_table() -> std::span<const Mcp_server::Tool_dispat
         { "pick_at",                        &Mcp_server::query_pick_at                        },
         { "get_server_info",                &Mcp_server::query_server_info                    },
         { "set_window_visibility",          &Mcp_server::action_set_window_visibility         },
+        { "set_window_layout",              &Mcp_server::action_set_window_layout             },
         { "get_frame_pacing_status",        &Mcp_server::query_frame_pacing_status            },
         { "get_gpu_timers",                 &Mcp_server::query_gpu_timers                     },
         { "get_frame_pacing_frames",        &Mcp_server::query_frame_pacing_frames            },

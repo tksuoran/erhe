@@ -19,6 +19,7 @@
 #include <algorithm>
 #include <filesystem>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -277,6 +278,66 @@ void install_default_layout(
             build_default_layout(host.get_root_dock_id(), available_size, layout_config.placements);
         }
     );
+}
+
+auto apply_window_layout(
+    erhe::imgui::Window_imgui_host& window_imgui_host,
+    App_context&                    context,
+    std::vector<Dock_placement>     placements
+) -> std::vector<std::string>
+{
+    const std::string     viewport_title = find_primary_viewport_title(context);
+    std::set<std::string> named;
+    for (Dock_placement& placement : placements) {
+        if (placement.window == c_primary_viewport_substitution) {
+            placement.window = viewport_title;
+        }
+        if (placement.target == c_primary_viewport_substitution) {
+            placement.target = viewport_title;
+        }
+        if (!placement.window.empty()) {
+            named.insert(placement.window);
+        }
+        for (std::string& cross_window : placement.cross_windows) {
+            if (cross_window == c_primary_viewport_substitution) {
+                cross_window = viewport_title;
+            }
+            if (!cross_window.empty()) {
+                named.insert(cross_window);
+            }
+        }
+    }
+    std::vector<std::string> unknown;
+    for (const std::string& title : named) {
+        if (find_window_by_title(context, title) == nullptr) {
+            unknown.push_back(title);
+        }
+    }
+    if (!unknown.empty() || (context.imgui_windows == nullptr)) {
+        return unknown;
+    }
+
+    const bool primary_viewport_placed = named.contains(viewport_title);
+    for (erhe::imgui::Imgui_window* window : context.imgui_windows->get_windows()) {
+        if ((window == nullptr) || (window->get_imgui_host() != &window_imgui_host)) {
+            continue;
+        }
+        const std::string& title = window->get_title();
+        if (named.contains(title)) {
+            window->show_window();
+        } else if (primary_viewport_placed && window->is_window_visible() && (dynamic_cast<Viewport_window*>(window) != nullptr)) {
+            placements.push_back(Dock_placement{.window = title, .target = viewport_title});
+        } else {
+            window->hide_window();
+        }
+    }
+    // The windows are submitted docked in the frame the layout is built in (see install_default_layout()).
+    window_imgui_host.queue_dock_operation(
+        [placements = std::move(placements)](erhe::imgui::Window_imgui_host& host) {
+            build_default_layout(host.get_root_dock_id(), ImGui::GetContentRegionAvail(), placements);
+        }
+    );
+    return {};
 }
 
 } // namespace editor

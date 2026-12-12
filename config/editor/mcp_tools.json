@@ -401,6 +401,53 @@
     "name": "set_window_visibility"
   },
   {
+    "description": "Set the editor window's dock layout: show exactly the windows the placements name, docked as they state, and hide every other window of the editor window (a shown viewport window that no placement names stays, as a tab beside the primary viewport). No window floats afterwards. The placements have the form of config/editor/default_layout.json and are applied in order; each places one window relative to a window an earlier placement placed. In effect from the next frame: wait a frame (wait_frames) before reading window or viewport rectangles. An unknown title is an error whose payload lists the unknown titles and all window titles; nothing is changed then.",
+    "inputSchema": {
+      "properties": {
+        "placements": {
+          "description": "The placements, in order. The first is usually {\"window\": \"$primary_viewport\"}.",
+          "items": {
+            "properties": {
+              "window": {
+                "description": "Title of the window to show, or \"$primary_viewport\" for the first viewport window (its title also is what get_viewports reports).",
+                "type": "string"
+              },
+              "target": {
+                "description": "Title of an already placed window (or \"$primary_viewport\") this one is placed relative to; left out, the root dockspace.",
+                "type": "string"
+              },
+              "direction": {
+                "description": "left, right, up or down: the target's dock node is split and this window takes that side. none (default): the window becomes a tab of the target's dock node.",
+                "enum": [
+                  "none",
+                  "left",
+                  "right",
+                  "up",
+                  "down"
+                ],
+                "type": "string"
+              },
+              "fraction": {
+                "description": "With a direction: the share of the editor window's width (left, right) or height (up, down) this window takes, between 0 and 1.",
+                "type": "number"
+              }
+            },
+            "required": [
+              "window"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "placements"
+      ],
+      "type": "object"
+    },
+    "name": "set_window_layout"
+  },
+  {
     "description": "Frame pacing snapshot: display refresh period, pacer state (cadence N, margin, vsync grid phase), upshift state (dwell and the dwell required, the last upshift test's stage time against N-1's period, the GPU / CPU clock ratio N-1 is judged at for the last frame's workload - 0 when N-1 has no samples of that workload - and the pre-warm fill), latest schedule decision, enforcement flag, frame_activity (active, unfocused or hidden: the power save classification of the current loop iteration) frame_activity_override (set_frame_activity_override in effect) and rate_cap (fps: the power save frame rate cap requested of the pacer, 0 = none; vsyncs: the cap in refresh periods the pacer applies; paced: true when the pacer's cadence holds the cap, false when the timed event wait does), simulated workload knob, and capture bounds (first/latest frame id). All times are seconds in the frame-record reference clock unless suffixed _ms. present_calibration (when the backend calibrates: Metal tier M, Vulkan VK_GOOGLE_display_timing) holds the compositor's request window and deadline with every raw sample, its source ('measured' in this process, 'cached' from the present calibration cache, 'none' after a display change without a cached entry), the cache file name, and the cache key fields (CGDisplay vendor / model / serial, display mode, NSScreen refresh range, window mode, OS version and build, GPU name, present path, calibration version).",
     "inputSchema": {
       "properties": {},
@@ -13050,7 +13097,10 @@
       "properties": {
         "expression": {
           "description": "The formula, e.g. '2 * {../scaleX}'; null or empty clears the expression and the parameter keeps its current value",
-          "type": ["string", "null"]
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "node_id": {
           "description": "Id of the node",

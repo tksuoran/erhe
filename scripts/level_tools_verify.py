@@ -393,6 +393,7 @@ def create_scene(editor):
         added = sorted(set(editor.scene_names()) - before)
         if added:
             editor.wait_idle()
+            editor.window_layout.close_floating()
             return added[0]
     raise RuntimeError("create_scene made no scene")
 
@@ -8506,7 +8507,9 @@ def check_layout_transform_rows(editor):
     def window_title_click(title):
         items = editor.call("get_imgui_items", {"window": title, "limit": 5, "visible_only": False}).get("items", [])
         frame = next(i for i in items if i.get("display_label") == title)
-        editor.call("mouse_click", {"x": frame["center_x"], "y": frame["center_y"] - (0.5 * frame["height"]) + 8.0})
+        rect = window_rect(editor, title)
+        # The window's tab, at the left end of its dock node's tab bar.
+        editor.call("mouse_click", {"x": rect["x"] + 40.0, "y": rect["y"] + 10.0})
 
     for title in ("Node Properties", "Level Kit"):
         editor.call("set_window_visibility", {"title": title, "visible": True})
@@ -9926,30 +9929,7 @@ def wait_preview(editor, predicate, timeout=10.0):
 
 
 def hide_windows_over_viewports(editor):
-    """Hides the floating windows that cover a viewport, so viewport clicks reach the viewport.
-
-    A window without an entry in desktop_windows.json opens floating over the viewport area; the run restores the file.
-    """
-    # A headset viewport (OpenXR builds) has no window rectangle.
-    viewports = [v for v in editor.call("get_viewports")["viewports"] if v.get("kind") == "window"]
-    viewport_names = {v["title"].split("###")[0] for v in viewports}
-    hidden = []
-    for w in editor.call("get_imgui_windows").get("windows", []):
-        name = w.get("display_name", "")
-        if w.get("docked") or (not name) or ("/" in name) or name.startswith("erhe root window") or (name in viewport_names):
-            continue
-        over = any((w["x"] < v["x"] + v["width"]) and (v["x"] < w["x"] + w["width"]) and
-                   (w["y"] < v["y"] + v["height"]) and (v["y"] < w["y"] + w["height"]) for v in viewports)
-        if not over:
-            continue
-        try:
-            editor.call("set_window_visibility", {"title": name, "visible": False})
-            hidden.append(name)
-        except RuntimeError as error:
-            print(f"could not hide window {name}: {error}", flush=True)
-    editor.wait_idle()
-    if hidden:
-        print(f"hid floating windows over the viewport: {', '.join(hidden)}", flush=True)
+    """No window floats over a viewport: Window_layout docks every window a group shows."""
 
 
 def window_point(viewport, point):
@@ -11437,45 +11417,17 @@ TRANSFORM_WINDOW = "Transform"
 
 
 def open_window(editor, name):
-    """Shows the window from the Window menu unless it is shown; True when it is."""
+    """Shows the window, docked beside the viewport (Window_layout); True when it is shown."""
     def shown():
         windows = editor.call("get_imgui_windows").get("windows", [])
         return any((w.get("display_name") == name) and w.get("active") and not w.get("hidden") for w in windows)
+    editor.window_layout.ensure(name)
     if not shown():
+        # Hidden in its dock place (a check hid it): the Window menu shows it there, also while a stroke is held.
         editor.call("imgui_click", {"label": "Window"})
         editor.call("imgui_click", {"window": "Window###Menu_00", "label": name})
-    deadline = time.monotonic() + 5.0
-    while (not shown()) and (time.monotonic() < deadline):
-        pass
-    move_off_viewports(editor, name)
+        wait_until(editor, shown, frames=30)
     return shown()
-
-
-def move_off_viewports(editor, name):
-    """Drags a floating window that covers part of a viewport to the editor window's left edge by its title bar, so
-    the pointer reaches the viewport where the checks aim: a floating window opens over the viewport's left part,
-    a larger share of it the smaller the editor window is."""
-    window = next((w for w in editor.call("get_imgui_windows").get("windows", [])
-                   if (w.get("display_name") == name) and w.get("active") and not w.get("hidden")), None)
-    if (window is None) or window.get("docked") or (window["x"] <= 2.0):
-        return
-    # At the 2304 x 1440 window the checks are written for, a floating window covers a quarter of the viewport's width
-    # and stays where it opens (moved, it would cover the hierarchy rows other checks click).
-    viewports = [v for v in editor.call("get_viewports")["viewports"] if v.get("kind") == "window"]
-    if not any((min(window["x"] + window["width"], v["x"] + v["width"]) - max(window["x"], v["x"]) > v["width"] / 3.0) and
-               (window["y"] < v["y"] + v["height"]) and (v["y"] < window["y"] + window["height"]) for v in viewports):
-        return
-    # Right of the floating windows already at the left edge, so that two of them stay side by side.
-    others = [w for w in editor.call("get_imgui_windows").get("windows", [])
-              if w.get("active") and (not w.get("hidden")) and (not w.get("docked")) and (w.get("display_name") not in (None, "", name))
-              and ("/" not in w["display_name"]) and (not w["display_name"].startswith("erhe root window")) and (w["x"] < window["x"])
-              and (w["y"] < window["y"] + window["height"]) and (window["y"] < w["y"] + w["height"])]
-    left = max([2.0] + [w["x"] + w["width"] + 8.0 for w in others])
-    if left >= window["x"]:
-        return
-    grab = [window["x"] + 60.0, window["y"] + 9.0]
-    editor.call("mouse_drag", {"from": grab, "to": [left + 60.0, grab[1]], "frames": 12})
-    editor.wait_idle()
 
 
 def surface_sites(editor):
@@ -22542,7 +22494,10 @@ def foliage_tool_checks(editor, directory, made):
           f"stroke open after the hide {after_hide['stroke_open']}, active mouse command {mouse_command}, last {json.dumps(last)}")
     viewport = cv.frame_camera(editor, scene, [0.0, 12.0, 12.0], [0.0, 0.0, 0.0], [[x2, 0.0, z2] for x2 in (-7.0, 7.0) for z2 in (-5.0, 5.0)])
 
-    # 9. Closing the stroke's scene, and closing another scene, mid-stroke: the stroke is abandoned.
+    # 9. Closing the stroke's scene, and closing another scene, mid-stroke: the stroke is abandoned. Mothballed (user,
+    # 2026-12-12: a user is unlikely to close a scene mid-stroke); --mothballed runs it.
+    if not MOTHBALLED:
+        return
     def close_through_hierarchy(target):
         row = scene_row(editor, target)
         if row is None:
@@ -22831,18 +22786,11 @@ def check_kit_slots(editor):
                                [[x, slab_top, z] for x in (-4.0, 4.0) for z in (-4.0, 4.0)])
     hover(editor, viewport, [0.0, slab_top, 0.0])  # the window acts on the last hovered viewport
     opened = open_window(editor, WINDOW) and open_window(editor, INVENTORY_WINDOW)
-    # Both windows open floating at the same place: the Inventory moves left of the Level Kit window, off the viewport
-    # (in a small editor window open_window() has moved both off the viewport, side by side).
     kit_rect, inventory_rect = window_rect(editor, WINDOW), window_rect(editor, INVENTORY_WINDOW)
-    if opened and kit_rect and inventory_rect and (inventory_rect["x"] < kit_rect["x"] + kit_rect["width"]) and (kit_rect["x"] < inventory_rect["x"] + inventory_rect["width"]):
-        grab = [float(round(inventory_rect["x"] + 60.0)), float(round(inventory_rect["y"] + 8.0))]
-        dx = (kit_rect["x"] - 8.0 - inventory_rect["width"]) - inventory_rect["x"]
-        editor.call("mouse_drag", {"from": grab, "to": [grab[0] + float(round(dx)), grab[1]], "frames": 8})
-        editor.wait_idle()
-        inventory_rect = window_rect(editor, INVENTORY_WINDOW)
-    check("kit slots setup: the Level Kit and Inventory windows are open side by side",
+    check("kit slots setup: the Level Kit and Inventory windows are open beside each other",
           opened and bool(inventory_rect) and bool(kit_rect) and
-          ((inventory_rect["x"] + inventory_rect["width"] <= kit_rect["x"]) or (kit_rect["x"] + kit_rect["width"] <= inventory_rect["x"])),
+          ((inventory_rect["x"] + inventory_rect["width"] <= kit_rect["x"]) or (kit_rect["x"] + kit_rect["width"] <= inventory_rect["x"]) or
+           (inventory_rect["y"] + inventory_rect["height"] <= kit_rect["y"]) or (kit_rect["y"] + kit_rect["height"] <= inventory_rect["y"])),
           f"level kit {kit_rect and (kit_rect['x'], kit_rect['width'])}, inventory {inventory_rect and (inventory_rect['x'], inventory_rect['width'])}")
     saved_checks = {label: is_checked(editor, label) for label in ("Snap To Module", "Snap To Surface", "Orient To Surface", "New Seed Per Piece", "Place As Layout")}
     settings_ok = (set_checkbox(editor, "Snap To Module", True) and set_checkbox(editor, "Snap To Surface", True)
@@ -23036,10 +22984,153 @@ def check_foliage_tool_exit(editor):
         editor.process.wait()
 
 
+# The windows each group shows beside the viewport, in dock order; a group without an entry runs with the viewport alone.
+# A group that reaches for a window it does not list fails its "shows only the windows it lists" check, which names it.
+GROUP_WINDOWS = {
+    "Level Kit window": ["Level Kit", "Properties"],
+    "Level Kit window foliage brush": ["Level Kit", "Tool Properties"],
+    "connector snap": ["Level Kit", "Transform"],
+    "connectors": ["Properties"],
+    "create menu": ["Level Kit", "Scene Hierarchy"],
+    "fix floor properties rows": ["Properties"],
+    "fix floor rows after delete": ["Properties"],
+    "flow preview rows": ["Properties"],
+    "foliage tool": ["Tool Properties", "Level Kit", "Properties", "Operations", "Scene Hierarchy"],
+    "kit drag": ["Level Kit"],
+    "kit slots": ["Level Kit", "Inventory"],
+    "layout indicators": ["Properties"],
+    "layout live drags": ["Properties"],
+    "layout tree": ["Scene Hierarchy"],
+    "layout transform rows": ["Properties", "Node Properties", "Level Kit"],
+    "locked layout selection": ["Scene Hierarchy"],
+    "path layouts": ["Properties"],
+    "piece lights": ["Properties"],
+    "scatter layouts": ["Properties", "Level Kit"],
+    "transform record rule": ["Transform"],
+    "transform surface": ["Level Kit", "Transform"],
+    "wrap with path": ["Scene Hierarchy"],
+}
+
+# Checks of cases a user is unlikely to meet run only with --mothballed.
+MOTHBALLED = False
+
+# Groups whose windows need a wider column than Window_layout.COLUMN_FRACTION of the editor window's width.
+GROUP_COLUMN_FRACTION = {
+    "kit slots": 0.4,  # the Inventory's hotbar row is twelve slots wide
+}
+
+GROUP_WINDOWS_FILE = os.path.join("logs", "level_tools_group_windows.json")
+
+
+class Window_layout:
+    """The editor window's dock layout during the run: the primary viewport and, in columns of two at its left, the
+    windows the running group needs. No window floats, and a window no group needs is closed, so the viewport is
+    as large as the group allows (set_window_layout)."""
+
+    COLUMN_FRACTION = 0.2
+    HIERARCHY = "Scene Hierarchy"
+
+    def __init__(self, editor):
+        self.editor = editor
+        self.raw_call = editor.call
+        self.windows = None  # the shown windows' titles beside the viewport; None before the first apply
+        self.hierarchies = False
+        self.column_fraction = self.COLUMN_FRACTION
+        self.undeclared = []
+        try:
+            self.raw_call("set_window_layout", {"placements": [{"window": "\x00"}]})
+            titles = []
+        except RuntimeError as error:
+            titles = json.loads(str(error).split("failed: ", 1)[1])["titles"]
+        # Tool windows by the name the checks use: the title before its "###" id. Viewport windows are not laid out here.
+        self.titles = {title.split("###")[0]: title for title in titles if "###Viewport_window" not in title}
+        editor.window_layout = self
+        editor.call = self.call
+        wait_scene = editor.wait_scene
+
+        def wait_scene_and_close_floating(name, timeout=600.0):
+            wait_scene(name, timeout)
+            self.close_floating()
+        editor.wait_scene = wait_scene_and_close_floating
+
+    def apply(self):
+        """At most two columns left of the viewport (it keeps 60 % of the width), the windows stacked in them."""
+        placements = [{"window": "$primary_viewport"}]
+        count = len(self.windows)
+        columns = [self.windows[:(count + 1) // 2], self.windows[(count + 1) // 2:]] if count > 2 else [self.windows]
+        for column in columns:
+            for row, name in enumerate(column):
+                if row == 0:
+                    placements.append({"window": self.titles[name], "target": "$primary_viewport", "direction": "left", "fraction": self.column_fraction})
+                else:
+                    placements.append({"window": self.titles[name], "target": self.titles[column[row - 1]], "direction": "down",
+                                       "fraction": (len(column) - row) / len(column)})
+        self.raw_call("set_window_layout", {"placements": placements})
+        self.raw_call("wait_frames", {"frames": 2})
+
+    def set(self, names, column_fraction=COLUMN_FRACTION):
+        if column_fraction != self.column_fraction:
+            self.column_fraction = column_fraction
+            self.windows = None
+        # "Scene Hierarchy" in a group's list: the hierarchy window of each scene the group creates is docked.
+        self.hierarchies = self.HIERARCHY in names
+        names = [name for name in names if name != self.HIERARCHY]
+        if names != self.windows:
+            self.windows = names
+            self.apply()
+        self.undeclared = []
+
+    def ensure(self, name, declared=False):
+        if (name in self.titles) and (name not in self.windows):
+            self.windows.append(name)
+            if not declared:
+                self.undeclared.append(self.HIERARCHY if name.startswith(self.HIERARCHY) else name)
+            self.apply()
+
+    def close_floating(self):
+        """Hides the shown windows the layout does not hold: a new scene's hierarchy window opens floating over the
+        viewport, or as a tab where ImGui remembers one of its name. A check that addresses one by name gets it docked."""
+        scenes = set(self.editor.scene_names())
+        for window in self.raw_call("get_imgui_windows").get("windows", []):
+            name = window.get("display_name", "")
+            if ((not window.get("active")) or (not name) or ("/" in name) or ("##" in window.get("name", ""))
+                    or name.startswith("erhe root window") or (name in scenes) or (name == "Viewport") or (name in self.windows)):
+                continue
+            self.titles.setdefault(name, name)
+            if name.startswith(self.HIERARCHY) and self.hierarchies:
+                self.ensure(name, declared=True)
+            else:
+                self.raw_call("set_window_visibility", {"title": self.titles[name], "visible": False})
+
+    def call(self, tool, arguments=None, timeout_s=10.0):
+        """Editor.call: a window a call shows, or addresses by name, is docked first; a hide undocks it."""
+        arguments = arguments or {}
+        if tool == "set_window_visibility":
+            # A window of the layout is hidden and shown in its dock place; another one is docked when it is shown.
+            if arguments.get("visible", True):
+                self.ensure(arguments.get("title", ""))
+        elif isinstance(arguments.get("window"), str) and ("##" not in arguments["window"]):
+            self.ensure(arguments["window"])  # a menu or popup is named with its "###" id, a window by its title
+        return self.raw_call(tool, arguments, timeout_s)
+
+
 def run_group(editor, name, function, *arguments):
     """Runs one group of checks and checks that it closed what it created and restored what it changed."""
+    listed = GROUP_WINDOWS.get(name, [])
+    editor.window_layout.set(listed, GROUP_COLUMN_FRACTION.get(name, Window_layout.COLUMN_FRACTION))
     before = editor_state(editor)
-    result = function(editor, *arguments)
+    result = None
+    try:
+        result = function(editor, *arguments)
+    except Exception as error:  # noqa: BLE001 - the group failed; the groups after it still run
+        check(f"group {name} completed without an error", False, f"{type(error).__name__}: {error}")
+        for scene in sorted(set(editor.scene_names()) - set(before["scenes"])):
+            editor.close(scene)
+    editor.wait_idle()
+    used = listed + [window for window in editor.window_layout.undeclared if window not in listed]
+    check(f"group {name} shows only the windows it lists in GROUP_WINDOWS", used == listed, f"listed {listed}, also showed {used[len(listed):]}")
+    write_group_seconds(os.path.join(pav.REPO_ROOT, GROUP_WINDOWS_FILE), {name: used})
+    editor.window_layout.set(listed, GROUP_COLUMN_FRACTION.get(name, Window_layout.COLUMN_FRACTION))
     editor.wait_idle()
     differences = state_differences(before, editor_state(editor))
     check(f"group {name} leaves the editor as it found it (scenes, tool, settings, selection, windows)", not differences, differences)
@@ -23109,6 +23200,9 @@ def lighten_graphics_presets(config_directory):
         json.dump(document, f, indent=4)
 
 
+JOB_WINDOW_SIZE = (1536, 960)
+
+
 def run_jobs(args):
     """--jobs: runs this script once per job, side by side. Each run has an editor and a working directory of its own
     (the config/ of this one copied, res/ and the shader caches linked) and runs one consecutive range of the groups."""
@@ -23133,6 +23227,12 @@ def run_jobs(args):
             shutil.copytree(os.path.join(root, "config"), os.path.join(directory, "config"))
             os.makedirs(os.path.join(directory, "logs"))
             lighten_graphics_presets(os.path.join(directory, "config", "editor"))
+            window_path = os.path.join(directory, "config", "editor", "window.json")
+            with open(window_path, "r", encoding="utf-8") as f:
+                window = json.load(f)
+            window["size"] = list(JOB_WINDOW_SIZE)  # fewer pixels a frame for the shared GPU
+            with open(window_path, "w", encoding="utf-8") as f:
+                json.dump(window, f, indent=4)
             for name in ("res", "spirv_cache", "pipeline_cache"):
                 if os.path.exists(os.path.join(root, name)):
                     os.symlink(os.path.join(root, name), os.path.join(directory, name))
@@ -23156,6 +23256,7 @@ def run_jobs(args):
                 print(line, end="")
             output.close()
             write_group_seconds(seconds_path, read_group_seconds(os.path.join(directory, GROUP_SECONDS_FILE)))
+            write_group_seconds(os.path.join(root, GROUP_WINDOWS_FILE), read_group_seconds(os.path.join(directory, GROUP_WINDOWS_FILE)))
             # The images the groups wrote under their working directory's logs/.
             for name in os.listdir(os.path.join(directory, "logs")):
                 if name.endswith(".png"):
@@ -23252,10 +23353,13 @@ def main():
     parser.add_argument("--timings", action="store_true", help="print where the run's time went: per group, per wait, per MCP tool (scripts/verify_timings.py)")
     parser.add_argument("--cwd", default=None, help="working directory of the editor: its config/, res/ and logs/ (default: the repository root)")
     parser.add_argument("--jobs", type=int, default=1, help="run the groups in this many editors side by side, each in a working directory of its own (doc/testing.md \"Verify scripts\")")
+    parser.add_argument("--mothballed", action="store_true", help="also run the mothballed checks (cases a user is unlikely to meet, e.g. closing a scene mid-stroke)")
     parser.add_argument("--job", default=None, help=argparse.SUPPRESS)  # "<index>/<count>": set by --jobs for its child runs
     parser.add_argument("--group-seconds", default=None, help=argparse.SUPPRESS)  # the file --jobs divides the groups by
     parser.add_argument("--groups", default=None, help="run these groups of the full run alone, in the given order: their names, comma separated (the names of the 'group <name> leaves the editor as it found it' lines)")
     args = parser.parse_args()
+    global MOTHBALLED
+    MOTHBALLED = args.mothballed
     if (args.jobs > 1) and (args.job is None):
         return run_jobs(args)
     if args.cwd is not None:
@@ -23297,7 +23401,7 @@ def main():
     start = time.monotonic()
     try:
         editor = Editor(args.editor)
-        hide_windows_over_viewports(editor)
+        Window_layout(editor).set([])
         # The pointer drags assume no connector snap and no snap turn; the saved editor_settings.json may hold a distance and an orientation.
         editor.call("set_surface_snap_settings", {"connector_snap_distance": 0.0, "connector_snap_orientation": "off"})
         start_state = editor_state(editor)

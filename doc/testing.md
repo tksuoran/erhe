@@ -253,7 +253,8 @@ side by side" has the measurements):
   the end.
 - The jobs' graphics presets hold one shadow mapped light per light type
   and no MSAA (`lighten_graphics_presets()`; `ERHE_VERIFY_JOB_MSAA=4` keeps
-  MSAA): the editors share one GPU, which serves their frames in turn.
+  MSAA) and their editor window is 1536 x 960: the editors share one GPU,
+  which serves their frames in turn.
 - A job runs one consecutive range of the full run's groups, in that order,
   so a group meets the state the groups before it leave. The ranges are of
   about equal time by `logs/level_tools_group_seconds.json`, which every
@@ -262,6 +263,16 @@ side by side" has the measurements):
 - `--groups "<name>,<name>"` runs the named groups of the full run alone in
   the given order, in one editor: the way to find a group that fails only
   after another.
+
+`level_tools_verify.py` lays out the editor window itself (`Window_layout`,
+MCP `set_window_layout`): the group's viewport and, docked in at most two
+columns at its left, the windows the group lists in `GROUP_WINDOWS`; every
+other window is closed and none floats, so the viewport keeps at least 60 %
+of the width at any editor window size. A window a check shows or addresses
+by name is docked on the spot, and the group then fails its "shows only the
+windows it lists" check, which names the window to add to the list. Checks
+of cases a user is unlikely to meet (closing a scene mid-stroke) are
+mothballed: they run with `--mothballed` only.
 
 `scripts/verify_timings.py <script> <its arguments>` runs a script that
 launches through `prepared_asset_verify.Editor` (level_tools_verify and

@@ -266,6 +266,7 @@ private:
     auto query_pick_at          (const nlohmann::json& args) -> std::string;
     auto query_server_info      (const nlohmann::json& args) -> std::string;
     auto action_set_window_visibility(const nlohmann::json& args) -> std::string;
+    auto action_set_window_layout    (const nlohmann::json& args) -> std::string;
     auto query_frame_pacing_status  (const nlohmann::json& args) -> std::string;
     auto query_gpu_timers           (const nlohmann::json& args) -> std::string;
     auto query_frame_pacing_frames  (const nlohmann::json& args) -> std::string;

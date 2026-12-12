@@ -287,6 +287,15 @@ Plans: `doc/plans/prepared_assets_design.md` (D8 per-step "Open" notes),
 
 ## Editor defects found in passing
 
+- A scene row's context menu in a docked Scene Hierarchy window closes in
+  the frame it opens, while a foliage stroke is held, once the
+  `level_tools_verify.py` group "Level Kit window foliage brush" has run in
+  the same editor (`--mothballed --groups "Level Kit window foliage
+  brush,foliage tool"`, step 9); alone it stays open. Cause not found.
+- In one editor, `level_tools_verify.py --groups "anchor snap,foliage
+  flag,Level Kit window foliage brush"` fails: the Brush tool's hover does
+  not follow the second pointer move. What "anchor snap" leaves behind is
+  not in `editor_state()`.
 - A Debug editor is busy about 10 s on four chained `catmull_clark` steps
   on eight boxes: MCP requests queued meanwhile expire ("dropped expired
   'close_scene'") and `reset_editor_state` times out with scenes left
