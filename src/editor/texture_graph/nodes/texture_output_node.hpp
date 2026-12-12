@@ -2,9 +2,13 @@
 
 #include "assets/asset_reference.hpp"
 #include "texture_graph/bake_compression.hpp"
+#include "texture_graph/node_bake.hpp"
 #include "texture_graph/texture_graph_node.hpp"
 
+#include <array>
+#include <cstddef>
 #include <memory>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -14,7 +18,6 @@ namespace erhe::primitive { class Material; }
 namespace editor {
 
 class App_context;
-class Bake_use;
 class Scene_root;
 
 // Terminal node baking its input texture subtree into a Content_library texture
@@ -46,7 +49,15 @@ public:
     void collect_textures     (Texture_graph_textures& out) const override;
     [[nodiscard]] auto is_bake_output() const -> bool override { return true; }
     void collect_bakes(std::vector<Node_bake>& out) const override;
-    void install_bakes(App_context& context, Texture_renderer& renderer, std::span<const std::shared_ptr<erhe::graphics::Texture>> bakes) override;
+    void resolve_bake_references() override;
+    void install_bakes(App_context& context, Texture_renderer& renderer, std::span<const Installed_bake> bakes) override;
+    // The compressed copy is in the layout of the material slots bound to the owning Graph_texture.
+    void compress(Bake_compressor& compressor) override;
+    [[nodiscard]] auto has_compression() const -> bool override;
+    void drop_compression() override;
+    [[nodiscard]] auto get_released_bakes() const -> std::span<const std::shared_ptr<const Stored_bake>> override;
+    void release_bake(std::size_t index, const std::shared_ptr<const Stored_bake>& stored) override;
+    void restore_bake(std::size_t index, const std::shared_ptr<erhe::graphics::Texture>& texture) override;
     void on_removed_from_graph() override;
     void render_products  (App_context& context, Texture_renderer& renderer) override;
     void write_parameters (nlohmann::json& out) const override;
@@ -59,17 +70,12 @@ public:
     // The compressed bake, else the latest bake; null before the first bake.
     [[nodiscard]] auto get_baked_texture() const -> const erhe::graphics::Texture*;
 
-    // Replaces the bake with a block-compressed copy in the layout of the material
-    // slots bound to the owning Graph_texture (doc/editor/graph_texture.md "Compressed bakes").
-    void compress(Bake_compressor& compressor);
-    // Back to the uncompressed bake, with the bound materials' layout settings restored; no-op when uncompressed.
-    void drop_compression();
-    // The material slots bound to the owning Graph_texture changed: drops the
-    // compression, and bakes again when the bake format of the slot kind changed.
+    // The material slots bound to the owning Graph_texture changed: drops a compression
+    // made for another use, and bakes again when the bake format of the slot kind changed.
     void on_users_changed();
 
-    // The uncompressed bake; null when the graph has not baked.
-    [[nodiscard]] auto get_export_bake() const -> const std::shared_ptr<erhe::graphics::Texture>&;
+    // The uncompressed bake; none when the graph has not baked.
+    [[nodiscard]] auto get_export_bake() const -> Bake_source;
     [[nodiscard]] auto get_bake_serial() const -> std::uint64_t override;
     [[nodiscard]] auto get_bake_hash_cache() -> Bake_layout_hash_cache&;
     // Puts back into values the layout settings a compression changed on material.
@@ -93,6 +99,12 @@ private:
     // Index (0..3) of the connected input pin to bake, preferring the highest
     // channel count (rgba > rgb > f); -1 when nothing is connected.
     [[nodiscard]] auto connected_input_index() const -> int;
+    // Binds texture as the compressed copy for use: the layout of the bound materials follows it.
+    void adopt_compressed(const std::shared_ptr<erhe::graphics::Texture>& texture, const Bake_use& use);
+    // The layout of exactly the bound materials is the compressed one.
+    void update_layout_snapshots();
+    // Back to the uncompressed bake, uploaded again when it was released.
+    void leave_compression();
     void register_texture();
     void unregister_texture();
     void notify_referenced_texture_changed();
@@ -118,7 +130,9 @@ private:
     std::shared_ptr<erhe::graphics::Texture>   m_registered_texture; // what is currently attached under the owning asset
     std::shared_ptr<erhe::graphics::Texture>   m_compressed_texture; // also attached under the owning asset while set
     std::vector<Material_layout_snapshot>      m_layout_snapshots;   // one per material bound when compressed
-    std::shared_ptr<erhe::graphics::Texture>   m_stored_bake;        // install_bakes() only: render_products() takes it
+    Bake_use                                   m_compressed_use;     // of m_compressed_texture
+    std::array<std::shared_ptr<const Stored_bake>, 1> m_released{};  // the uncompressed bake while it is not on the GPU
+    const Installed_bake*                      m_installed{nullptr}; // install_bakes() only: render_products() takes it
     bool                                       m_bake_current{false}; // the last render_products() made the bake
     std::uint64_t                              m_bake_serial{0};
     Bake_layout_hash_cache                     m_bake_hash_cache;

@@ -2244,7 +2244,7 @@ def wait_graph_bakes(editor, scene, timeout=120.0):
     names = {}
     while time.monotonic() < deadline:
         names = graph_slot_names(editor, scene)
-        # A load on a device with the GPU compressor binds the compressed copies (doc/editor/graph_texture.md "Compressed bakes").
+        # The scene's graph_bake_format decides which (doc/editor/graph_texture.md "Bake format").
         if all((names.get(slot) or "") in (bake, f"Verify Mat {slot} compressed") for slot, bake in GRAPH_BAKES.items()):
             return True, names
         editor.wait_frames()
@@ -2361,6 +2361,22 @@ def phase_graph_textures(args, work):
               (prepared_status.get("matches") is True) and bool(summary) and summary[-1].rstrip().endswith("; 0 bake(s) read back"),
               status_text(prepared_status) + " " + (summary[-1].strip() if summary else "no graph_textures line"))
         shutil.copyfile(quest, os.path.join(prepare_dir, "graph.quest.erhe_prepared"))
+
+        # An Export reads the bakes that are not on the GPU from the editor asset.
+        def set_bake_format(value):
+            editor.call("set_scene_settings", {"scene_name": scene, "merge": True, "settings": {"_version": 6, "graph_bake_format": value}})
+            editor.wait_idle()
+        set_bake_format("native_compressed")
+        memory = [g for g in editor.call("get_texture_graph_memory").get("graphs", []) if g.get("scene") == scene]
+        log_mark = len(read_log())
+        status = editor.export(scene, "quest")
+        summary = [line for line in read_log()[log_mark:].splitlines() if "graph_textures prepare:" in line]
+        released_items, _ = read_store(quest)
+        check("prepare: an Export of released bakes (graph_bake_format native_compressed) makes the same Texture items",
+              bool(memory) and all(g.get("compressed") and (g.get("intermediate_count") == 0) for g in memory) and (status.get("state") == "done") and
+              ({key for key, value in released_items.items() if value[0] == KIND_TEXTURE} == set(texture_items)) and bool(summary) and ("0 slot(s) written empty" in summary[-1]),
+              json.dumps(memory) + " " + counts_text(status) + " " + str(status.get("error", "")) + " " + (summary[-1].strip() if summary else "no graph_textures line"))
+        set_bake_format("uncompressed")
 
         # load: the Scene item keeps the graph textures; the device bakes them.
         editor.set_export_settings(scene, {"graph_textures": "load"})

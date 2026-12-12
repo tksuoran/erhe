@@ -684,6 +684,9 @@ void Scene_save_service::finish_running()
     if (wrote_stores) {
         notify_stores_changed();
     }
+    if ((request.drop != Prepared_drop::none) && (m_context.texture_graph_baker != nullptr)) {
+        m_context.texture_graph_baker->on_stored_bakes_dropped(*finished_scene_root);
+    }
     // An Export knows the Scene key of the scene as it is now: the next key check needs no status job for it.
     if (ok && result.export_report.has_value() && (request.export_mode == Scene_export_mode::export_items)) {
         finished_scene_root->get_prepared_keys().on_export_finished(

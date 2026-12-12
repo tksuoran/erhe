@@ -8,26 +8,27 @@
 #include "texture_graph/texture_renderer.hpp"
 #include "texture_graph/nodes/texture_group_node.hpp"
 #include "texture_graph/nodes/texture_iterate_node.hpp"
-#include "texture_graph/nodes/texture_material_output_node.hpp"
-#include "texture_graph/nodes/texture_output_node.hpp"
 
 #include "app_context.hpp"
 #include "app_scenes.hpp"
 #include "assets/editor_asset.hpp"
+#include "assets/item_keys.hpp"
 #include "editor_log.hpp"
 #include "content_library/content_library.hpp"
+#include "scene/generated/graph_bake_format.hpp"
 #include "scene/scene_root.hpp"
 
+#include "erhe_asset_store/asset_store.hpp"
 #include "erhe_dataformat/dataformat.hpp"
 #include "erhe_graphics/block_compressor.hpp"
 #include "erhe_graphics/command_buffer.hpp"
 #include "erhe_graphics/texture.hpp"
-#include "erhe_imgui/imgui_windows.hpp"
 #include "erhe_profile/profile.hpp"
 #include "erhe_utility/thread_roles.hpp"
 
 #include <algorithm>
 #include <optional>
+#include <span>
 #include <utility>
 
 namespace editor {
@@ -94,7 +95,11 @@ void Texture_graph_baker::update()
     m_running_graphs.clear();
     m_looked_up_stored_bakes = false;
     if (m_renderer) {
-        m_bake_store->update(*m_renderer); // before this frame's bakes: those it reads back were submitted
+        // Before this frame's bakes: those they read back were submitted.
+        m_bake_store->update(*m_renderer);
+        if (!m_format_requests.empty() && (m_app_context.app_scenes != nullptr)) {
+            update_formats();
+        }
     }
 
     // Evaluate + bake every Graph_texture asset in every scene, so a material
@@ -177,8 +182,15 @@ void Texture_graph_baker::release_finished_graphs()
 
 void Texture_graph_baker::set_shown_graph(const Texture_graph_window& window, const std::shared_ptr<Graph_texture>& graph_texture)
 {
+    // A shown graph keeps its uncompressed bakes; a hidden one takes the scene's format.
+    for (const Shown_graph& entry : m_shown_graphs) {
+        if (entry.window == &window) {
+            request_format_update(entry.graph_texture);
+        }
+    }
     std::erase_if(m_shown_graphs, [&window](const Shown_graph& entry) -> bool { return entry.window == &window; });
     if (graph_texture) {
+        request_format_update(graph_texture);
         m_shown_graphs.push_back(Shown_graph{.window = &window, .graph_texture = graph_texture});
     }
 }
@@ -271,7 +283,8 @@ auto Texture_graph_baker::measure(const std::shared_ptr<Graph_texture>& graph_te
     Texture_graph_memory entry{
         .graph_texture = graph_texture,
         .residency     = get_residency(*graph_texture),
-        .bake_pending  = graph_texture->has_pending_bake()
+        .bake_pending  = graph_texture->has_pending_bake(),
+        .compressed    = std::any_of(graph_texture->nodes().begin(), graph_texture->nodes().end(), [](const std::shared_ptr<Texture_graph_node>& node) -> bool { return node->has_compression(); })
     };
     std::unordered_set<const erhe::graphics::Texture*> seen{nullptr};
     for (const erhe::graphics::Texture* texture : textures.final_bakes) {
@@ -385,47 +398,152 @@ auto Texture_graph_baker::take_stored_bakes(Graph_texture& graph_texture) -> Sto
         return Stored_bake_result::none;
     }
     m_looked_up_stored_bakes = true;
-    return (m_bake_store->install(graph_texture, *m_renderer) > 0) ? Stored_bake_result::installed : Stored_bake_result::none;
+    return (m_bake_store->install(graph_texture, *m_renderer, get_wanted_format(graph_texture)) > 0) ? Stored_bake_result::installed : Stored_bake_result::none;
 }
 
-void Texture_graph_baker::finish_load(const std::shared_ptr<Graph_texture>& graph_texture)
+void Texture_graph_baker::request_format_update(const std::weak_ptr<Graph_texture>& graph_texture)
 {
-    if (graph_texture->has_pending_bake()) {
-        log_textures->warn("Texture graph '{}': the load's compression waits for the next bake", graph_texture->get_name());
+    const bool requested = std::any_of(
+        m_format_requests.begin(), m_format_requests.end(),
+        [&graph_texture](const std::weak_ptr<Graph_texture>& entry) -> bool { return !entry.owner_before(graph_texture) && !graph_texture.owner_before(entry); }
+    );
+    if (!requested) {
+        m_format_requests.push_back(graph_texture);
+    }
+}
+
+auto Texture_graph_baker::get_format_update_count() const -> std::size_t
+{
+    return m_format_requests.size();
+}
+
+void Texture_graph_baker::on_bake_format_changed(const Scene_root& scene_root)
+{
+    const std::shared_ptr<Content_library> content_library = scene_root.get_content_library();
+    if (!content_library) {
         return;
     }
-    const std::shared_ptr<Editor_asset> editor_asset = m_bake_store->find_editor_asset(*graph_texture);
-    if (!editor_asset) {
-        compress_loaded(*graph_texture);
+    for (const std::shared_ptr<Graph_texture>& graph_texture : content_library->get_all<Graph_texture>()) {
+        graph_texture->clear_compressed_by_command(); // the property is the later choice
+        request_format_update(graph_texture);
+    }
+}
+
+void Texture_graph_baker::on_stored_bakes_dropped(const Scene_root& scene_root)
+{
+    const std::shared_ptr<Content_library> content_library = scene_root.get_content_library();
+    if (!content_library) {
         return;
     }
-    // Stored first, so the compression takes the stored blocks and nothing is encoded twice.
-    const std::weak_ptr<Graph_texture> weak_graph_texture = graph_texture;
-    m_bake_store->request_store(
-        graph_texture, editor_asset,
-        [this, weak_graph_texture]() {
-            const std::shared_ptr<Graph_texture> target = weak_graph_texture.lock();
-            if (target && m_app_context.app_scenes->is_host_registered(target->get_item_host())) {
-                compress_loaded(*target);
+    for (const std::shared_ptr<Graph_texture>& graph_texture : content_library->get_all<Graph_texture>()) {
+        for (const std::shared_ptr<Texture_graph_node>& node : graph_texture->nodes()) {
+            const std::span<const std::shared_ptr<const Stored_bake>> released = node->get_released_bakes();
+            const bool dropped = std::any_of(
+                released.begin(), released.end(),
+                [](const std::shared_ptr<const Stored_bake>& stored) -> bool {
+                    return stored && !stored->editor_asset->get_store().contains(make_graph_bake_key(stored->key.key.value()));
+                }
+            );
+            if (dropped) {
+                node->request_preview_render();
             }
         }
-    );
+    }
 }
 
-void Texture_graph_baker::compress_loaded(Graph_texture& graph_texture)
+auto Texture_graph_baker::restore_uncompressed(Texture_graph_node& node) -> bool
 {
-    if (!graph_texture.has_compression_request()) {
-        return; // compressed already, or a user edit cancelled the request
+    const std::span<const std::shared_ptr<const Stored_bake>> released = node.get_released_bakes();
+    if (std::none_of(released.begin(), released.end(), [](const std::shared_ptr<const Stored_bake>& stored) -> bool { return static_cast<bool>(stored); })) {
+        return true;
     }
-    Bake_compression_report report{};
-    compress_graph_texture(graph_texture, report);
-    if (report.bake_pending) {
-        log_textures->warn("Texture graph compression after load: '{}': {}; the request waits for the next bake", graph_texture.get_name(), report.error);
-        return;
+    Texture_renderer* const renderer = get_renderer();
+    if (renderer == nullptr) {
+        return false;
     }
-    graph_texture.clear_compression_request();
-    if (!report.error.empty()) {
-        log_textures->warn("Texture graph compression after load: '{}': {}", graph_texture.get_name(), report.error);
+    if (m_app_context.join_render_phase) {
+        m_app_context.join_render_phase();
+    }
+    return m_bake_store->restore(node, *renderer);
+}
+
+auto Texture_graph_baker::get_wanted_format(const Graph_texture& graph_texture) const -> Graph_bake_format
+{
+    if (graph_texture.is_compressed_by_command()) {
+        return Graph_bake_format::native_compressed;
+    }
+    const std::shared_ptr<Scene_root> scene_root = get_hosting_scene_root(&graph_texture);
+    if (!scene_root || (get_residency(graph_texture) == Graph_residency::shown)) {
+        return Graph_bake_format::uncompressed;
+    }
+    return scene_root->get_scene_settings().graph_bake_format;
+}
+
+void Texture_graph_baker::update_formats()
+{
+    std::erase_if(
+        m_format_requests,
+        [this](const std::weak_ptr<Graph_texture>& entry) -> bool {
+            const std::shared_ptr<Graph_texture> graph_texture = entry.lock();
+            return !graph_texture || !m_app_context.app_scenes->is_host_registered(graph_texture->get_item_host());
+        }
+    );
+    // A pending bake requests the update again when it is done; the request stays for what does not bake.
+    const std::vector<std::weak_ptr<Graph_texture>>::iterator i = std::find_if(
+        m_format_requests.begin(), m_format_requests.end(),
+        [](const std::weak_ptr<Graph_texture>& entry) -> bool {
+            const std::shared_ptr<Graph_texture> graph_texture = entry.lock();
+            return !graph_texture->wants_stored_bakes() && !graph_texture->has_pending_bake();
+        }
+    );
+    if (i != m_format_requests.end()) {
+        const std::shared_ptr<Graph_texture> graph_texture = i->lock();
+        m_format_requests.erase(i);
+        update_format(graph_texture);
+    }
+}
+
+void Texture_graph_baker::update_format(const std::shared_ptr<Graph_texture>& graph_texture)
+{
+    if (graph_texture->wants_store_after_load()) {
+        graph_texture->clear_store_after_load();
+        // Stored first, so a compression takes the stored blocks and nothing is encoded twice.
+        if (const std::shared_ptr<Editor_asset> editor_asset = m_bake_store->find_editor_asset(*graph_texture); editor_asset) {
+            const std::weak_ptr<Graph_texture> weak_graph_texture = graph_texture;
+            m_bake_store->request_store(graph_texture, editor_asset, [this, weak_graph_texture]() { request_format_update(weak_graph_texture); });
+            return;
+        }
+    }
+    const bool shown = (get_residency(*graph_texture) == Graph_residency::shown);
+    if (get_wanted_format(*graph_texture) == Graph_bake_format::native_compressed) {
+        Bake_compression_report report{};
+        compress_bakes(*graph_texture, report);
+        if (!report.error.empty()) {
+            log_textures->info("Texture graph '{}' keeps its uncompressed bakes: {}", graph_texture->get_name(), report.error);
+        }
+    }
+    const bool compressed = (get_wanted_format(*graph_texture) == Graph_bake_format::native_compressed);
+    for (const std::shared_ptr<Texture_graph_node>& node : graph_texture->nodes()) {
+        if (compressed && !shown) {
+            break;
+        }
+        if (!restore_uncompressed(*node)) {
+            node->request_preview_render(); // its stored copy is gone; the bake drops the compression
+        } else if (!compressed) {
+            node->drop_compression();
+        }
+    }
+    if (compressed && !shown) {
+        release_stored_bakes(*graph_texture);
+    }
+}
+
+void Texture_graph_baker::release_stored_bakes(Graph_texture& graph_texture)
+{
+    for (const std::shared_ptr<Texture_graph_node>& node : graph_texture.nodes()) {
+        if (node->has_compression()) {
+            m_bake_store->release_stored(graph_texture, *node);
+        }
     }
 }
 
@@ -449,6 +567,7 @@ void Texture_graph_baker::evaluate_and_render(Graph_texture& graph_texture, cons
     graph_texture.graph().evaluate_if_dirty();
 
     bool rendered = false;
+    bool baked    = false;
     erhe::graphics::Command_buffer* command_buffer = m_app_context.current_command_buffer;
     if (m_renderer && (command_buffer != nullptr) && command_buffer->is_recording()) { // else window hidden / no swapchain image
         // Before the render pass, so no node reads a waiting mark of a node woken later in the order.
@@ -464,6 +583,7 @@ void Texture_graph_baker::evaluate_and_render(Graph_texture& graph_texture, cons
         // A graph no window shows renders only what its bakes sample, and only while one is pending.
         const Stored_bake_result stored_bakes = take_stored_bakes(graph_texture);
         rendered = (stored_bakes == Stored_bake_result::installed);
+        baked    = rendered;
         const bool shown  = (get_residency(graph_texture) == Graph_residency::shown);
         if (!shown) {
             update_bake_queue(graph_texture);
@@ -500,6 +620,7 @@ void Texture_graph_baker::evaluate_and_render(Graph_texture& graph_texture, cons
                     node->mark_program_wait();
                 }
                 rendered = true;
+                baked    = baked || node->is_bake_output();
             }
         }
     }
@@ -523,21 +644,9 @@ void Texture_graph_baker::evaluate_and_render(Graph_texture& graph_texture, cons
         m_running_graphs.push_back(&graph_texture);
     }
 
-    // The load request is compressed once a bake's frame is submitted: the
-    // queue runs at the start of the next frame.
-    if (rendered && graph_texture.has_compression_request() && (m_app_context.imgui_windows != nullptr)) {
-        const std::weak_ptr<Graph_texture> weak_graph_texture = std::dynamic_pointer_cast<Graph_texture>(graph_texture.shared_from_this());
-        m_app_context.imgui_windows->queue(
-            [this, weak_graph_texture]() {
-                const std::shared_ptr<Graph_texture> target = weak_graph_texture.lock();
-                if (!target || !m_app_context.app_scenes->is_host_registered(target->get_item_host())) {
-                    return; // removed or its scene closed since the bake
-                }
-                if (target->has_compression_request()) {
-                    finish_load(target);
-                }
-            }
-        );
+    if (baked) {
+        graph_texture.clear_compressed_by_command(); // the command compressed the bakes before this one
+        request_format_update(std::dynamic_pointer_cast<Graph_texture>(graph_texture.shared_from_this()));
     }
 }
 
@@ -577,8 +686,7 @@ auto Texture_graph_baker::has_pending_bakes() const -> bool
 void Texture_graph_baker::compress_graph_texture(Graph_texture& graph_texture, Bake_compression_report& report)
 {
     erhe::utility::Thread_roles::assert_main_thread();
-    Texture_renderer* renderer = get_renderer();
-    if (renderer == nullptr) {
+    if (get_renderer() == nullptr) {
         report.error = "no graphics device";
         return;
     }
@@ -587,6 +695,17 @@ void Texture_graph_baker::compress_graph_texture(Graph_texture& graph_texture, B
         report.bake_pending = true;
         return;
     }
+    compress_bakes(graph_texture, report);
+    if (!report.compressed.empty()) {
+        graph_texture.set_compressed_by_command();
+        if (get_residency(graph_texture) == Graph_residency::released) {
+            release_stored_bakes(graph_texture);
+        }
+    }
+}
+
+void Texture_graph_baker::compress_bakes(Graph_texture& graph_texture, Bake_compression_report& report)
+{
     erhe::graphics::Block_compressor* const block_compressor = get_block_compressor();
     if ((block_compressor == nullptr) || !block_compressor->is_available()) {
         report.error = "the GPU block compressor is unavailable on this graphics backend; the bakes stay uncompressed";
@@ -613,7 +732,7 @@ void Texture_graph_baker::compress_graph_texture(Graph_texture& graph_texture, B
         }
     }
     Bake_compressor compressor{
-        *renderer, *block_compressor, family.value(), report,
+        *m_renderer, *block_compressor, family.value(), report,
         [&editor_asset, &bakes, &family](
             const erhe::graphics::Texture&                          source,
             const Bake_slot                                         slot,
@@ -621,7 +740,7 @@ void Texture_graph_baker::compress_graph_texture(Graph_texture& graph_texture, B
             Graph_bake_image&                                       out
         ) -> bool {
             for (const Node_bake& bake : bakes) {
-                if ((bake.texture.get() == &source) && bake.key.key.has_value()) {
+                if ((bake.source.texture.get() == &source) && bake.key.key.has_value()) {
                     const Bake_use use{.slot = slot, .channels = {source_channels[0], source_channels[1]}};
                     return read_graph_bake_item(editor_asset->get_store(), make_graph_bake_use_key(bake.key.key.value(), use, family.value()), out);
                 }
@@ -629,22 +748,23 @@ void Texture_graph_baker::compress_graph_texture(Graph_texture& graph_texture, B
             return false;
         }
     };
+    std::size_t compressed_before = 0; // of the nodes that keep their compression
     for (const std::shared_ptr<Texture_graph_node>& node : graph_texture.nodes()) {
-        if (Texture_output_node* output = dynamic_cast<Texture_output_node*>(node.get()); output != nullptr) {
-            output->compress(compressor);
-        } else if (Texture_material_output_node* material_output = dynamic_cast<Texture_material_output_node*>(node.get()); material_output != nullptr) {
-            material_output->compress(compressor);
-        }
+        const bool        keeps = node->has_compression();
+        const std::size_t begin = report.compressed.size();
+        node->compress(compressor);
+        compressed_before += keeps ? (report.compressed.size() - begin) : 0u;
     }
-    if (!report.compressed.empty()) {
-        graph_texture.clear_compression_request();
-    } else {
+    if (report.compressed.empty()) {
         report.error = "no bake was compressed (no output node has a bake bound to a material slot, or every encode failed; see the log)";
+        return;
     }
-    log_textures->info(
-        "Texture graph compression: '{}' {} bake(s) compressed ({})",
-        graph_texture.get_name(), report.compressed.size(), c_str(report.family)
-    );
+    if (report.compressed.size() > compressed_before) {
+        log_textures->info(
+            "Texture graph compression: '{}' {} bake(s) compressed ({})",
+            graph_texture.get_name(), report.compressed.size() - compressed_before, c_str(report.family)
+        );
+    }
 }
 
 } // namespace editor

@@ -15,11 +15,14 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
 namespace erhe::asset_store { class Asset_store; }
 namespace erhe::graph       { class Node; }
+
+enum class Graph_bake_format : unsigned int; // scene/generated/graph_bake_format.hpp
 
 namespace editor {
 
@@ -27,6 +30,7 @@ class App_context;
 class Editor_asset;
 class Graph_texture;
 class Scene_root;
+class Texture_graph_node;
 class Texture_renderer;
 
 // A bake as an item holds it: level 0 of an uncompressed bake, the full mip chain of a compressed one.
@@ -43,6 +47,9 @@ public:
 // Any thread. False when the store has no readable item under the key; a damaged one is removed (logged), so it is stored again.
 [[nodiscard]] auto read_graph_bake_item(erhe::asset_store::Asset_store& store, const erhe::asset_store::Key& key, Graph_bake_image& out) -> bool;
 
+// The pixels of an uncompressed bake, read back or from its editor asset. Main thread; the render of a resident one was submitted.
+[[nodiscard]] auto read_bake_source(const Bake_source& source, Texture_renderer& renderer, Graph_bake_image& out) -> bool;
+
 // The item of a bake compressed for use in family.
 [[nodiscard]] auto make_graph_bake_use_key(const erhe::hash::Content_hash& bake_key, const Bake_use& use, Block_family family) -> erhe::asset_store::Key;
 
@@ -57,8 +64,14 @@ public:
     Graph_bake_store(const Graph_bake_store&) = delete;
     void operator=  (const Graph_bake_store&) = delete;
 
-    // Uploads the stored bakes of every output node whose bakes are all stored; returns the node count.
-    auto install(Graph_texture& graph_texture, Texture_renderer& renderer) -> std::size_t;
+    // Uploads the stored bakes of every output node whose bakes are all stored, in format where each is
+    // stored in it, else uncompressed; returns the node count.
+    auto install(Graph_texture& graph_texture, Texture_renderer& renderer, Graph_bake_format format) -> std::size_t;
+
+    // Uploads the node's released uncompressed bakes; false when one could not be read.
+    [[nodiscard]] auto restore(Texture_graph_node& node, Texture_renderer& renderer) -> bool;
+    // Releases the node's uncompressed bakes that no slot samples and that the graph's editor asset holds.
+    void release_stored(const Graph_texture& graph_texture, Texture_graph_node& node);
 
     // The open editor asset of the graph's scene; null without one.
     [[nodiscard]] auto find_editor_asset(const Graph_texture& graph_texture) const -> std::shared_ptr<Editor_asset>;
@@ -108,6 +121,15 @@ private:
         bool                             done{false}; // guarded by mutex
     };
 
+    [[nodiscard]] auto get_family() -> const std::optional<Block_family>&;
+    // The node's bakes with every compressed version its slots use; false when an item is missing or damaged.
+    [[nodiscard]] auto read_compressed(
+        erhe::asset_store::Asset_store&      store,
+        const std::shared_ptr<Editor_asset>& editor_asset,
+        std::span<const Node_bake>           bakes,
+        Texture_renderer&                    renderer,
+        std::vector<Installed_bake>&         out
+    ) -> bool;
     void collect(Request& request);
     // False when the bake needs no task.
     [[nodiscard]] auto start_task(Request& request, Pending_bake& pending, Texture_renderer& renderer) -> bool;

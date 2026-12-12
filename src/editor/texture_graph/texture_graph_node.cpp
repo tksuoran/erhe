@@ -336,7 +336,37 @@ void Texture_graph_node::collect_bakes(std::vector<Node_bake>&) const
 {
 }
 
-void Texture_graph_node::install_bakes(App_context&, Texture_renderer&, std::span<const std::shared_ptr<erhe::graphics::Texture>>)
+void Texture_graph_node::resolve_bake_references()
+{
+}
+
+void Texture_graph_node::install_bakes(App_context&, Texture_renderer&, std::span<const Installed_bake>)
+{
+}
+
+void Texture_graph_node::compress(Bake_compressor&)
+{
+}
+
+auto Texture_graph_node::has_compression() const -> bool
+{
+    return false;
+}
+
+void Texture_graph_node::drop_compression()
+{
+}
+
+auto Texture_graph_node::get_released_bakes() const -> std::span<const std::shared_ptr<const Stored_bake>>
+{
+    return {};
+}
+
+void Texture_graph_node::release_bake(std::size_t, const std::shared_ptr<const Stored_bake>&)
+{
+}
+
+void Texture_graph_node::restore_bake(std::size_t, const std::shared_ptr<erhe::graphics::Texture>&)
 {
 }
 
@@ -771,6 +801,18 @@ void Texture_graph_node::detach_bake(const std::shared_ptr<erhe::graphics::Textu
     if (bake && bake->get_parent().lock()) {
         bake->set_parent(std::shared_ptr<erhe::Hierarchy>{});
     }
+}
+
+auto Texture_graph_node::names_other_target(const Texture_graph_node& node, const nlohmann::json& in) -> bool
+{
+    nlohmann::json current = nlohmann::json::object();
+    node.write_parameters(current);
+    for (const char* const key : {"material", "scene"}) {
+        if (in.contains(key) && (in.value(key, std::string{}) != current.value(key, std::string{}))) {
+            return true;
+        }
+    }
+    return false;
 }
 
 void Texture_graph_node::draw_preview(App_context& app_context)

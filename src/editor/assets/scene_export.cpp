@@ -969,7 +969,7 @@ auto begin_scene_export(
     });
     impl.ensure_order.push_back(0);
     for (Export_texture& entry : impl.textures) {
-        entry.source = arguments.image_source_provider ? arguments.image_source_provider(entry.texture) : std::shared_ptr<const erhe::gltf::Gltf_image_source>{};
+        entry.source = (arguments.image_source_provider && (entry.texture != nullptr)) ? arguments.image_source_provider(entry.texture) : std::shared_ptr<const erhe::gltf::Gltf_image_source>{};
     }
     for (Export_shape& shape : impl.shapes) {
         if (!shape.lod_settings.has_value()) {
@@ -1461,7 +1461,7 @@ void Scene_export::Impl::collect_graph_bakes(
 
     std::vector<Graph_bake_slot> slots;
     // One read back per bake, only where a key is not cached or an Export lacks its item.
-    std::unordered_map<const erhe::graphics::Texture*, std::vector<std::uint8_t>> bake_pixels;
+    std::unordered_map<const void*, Graph_bake_image> bake_pixels;
     std::map<Key, std::size_t> texture_of_key;
     std::size_t slot_count      = 0;
     std::size_t empty_count     = 0;
@@ -1484,7 +1484,7 @@ void Scene_export::Impl::collect_graph_bakes(
             if (!prepare) {
                 continue;
             }
-            if (!slot.bake || (slot.hash_cache == nullptr)) {
+            if (!slot.bake.has_bake() || (slot.hash_cache == nullptr)) {
                 log_export->warn(
                     "{} of '{}': graph texture '{}' has not baked - the {} slot of material '{}' is written empty",
                     verb, scene_name, slot.graph_texture_name, c_str(slot.slot), material->get_name()
@@ -1498,19 +1498,19 @@ void Scene_export::Impl::collect_graph_bakes(
                     error = fmt::format("{} of '{}' failed: graph_textures prepare reads the texture graph bakes back, and this editor has no texture renderer", verb, scene_name);
                     return false;
                 }
-                const std::pair<std::unordered_map<const erhe::graphics::Texture*, std::vector<std::uint8_t>>::iterator, bool> pixels = bake_pixels.try_emplace(slot.bake.get());
+                const std::pair<std::unordered_map<const void*, Graph_bake_image>::iterator, bool> pixels = bake_pixels.try_emplace(slot.bake.get_identity());
                 if (pixels.second) {
                     ++read_back_count;
-                    if ((slot.bake->get_pixelformat() != get_bake_format(slot.slot)) || !renderer->read_level_0(*slot.bake, pixels.first->second)) {
+                    if ((slot.bake.get_format() != get_bake_format(slot.slot)) || !read_bake_source(slot.bake, *renderer, pixels.first->second)) {
                         error = fmt::format("{} of '{}' failed: the bake of graph texture '{}' could not be read back", verb, scene_name, slot.graph_texture_name);
                         return false;
                     }
                 }
                 layout = std::make_shared<Bake_layout_pixels>();
-                make_bake_layout_pixels(pixels.first->second, slot.bake->get_width(), slot.bake->get_height(), slot.slot, family, slot.channels, *layout);
+                make_bake_layout_pixels(pixels.first->second.data, slot.bake.get_width(), slot.bake.get_height(), slot.slot, family, slot.channels, *layout);
                 return true;
             };
-            std::optional<Bake_layout_hash> layout_hash = slot.hash_cache->find(slot.bake_serial, slot.bake.get(), slot.slot, family, slot.channels);
+            std::optional<Bake_layout_hash> layout_hash = slot.hash_cache->find(slot.bake_serial, slot.bake.get_identity(), slot.slot, family, slot.channels);
             if (!layout_hash.has_value()) {
                 if (!read_layout()) {
                     return;
@@ -1518,7 +1518,7 @@ void Scene_export::Impl::collect_graph_bakes(
                 layout_hash = Bake_layout_hash{
                     .hash = erhe::hash::Xxh3_128_hasher::hash(std::as_bytes(std::span<const std::uint8_t>{layout->pixels}))
                 };
-                slot.hash_cache->store(slot.bake_serial, slot.bake.get(), slot.slot, family, slot.channels, layout_hash.value());
+                slot.hash_cache->store(slot.bake_serial, slot.bake.get_identity(), slot.slot, family, slot.channels, layout_hash.value());
             }
             const Bake_slot_policy policy = get_bake_slot_policy(slot.slot, family);
             if (export_items && !can_encode_bake(block_compressor, policy.format)) {
@@ -1538,9 +1538,9 @@ void Scene_export::Impl::collect_graph_bakes(
                 .supercompression  = supercompression,
                 .stamp             = texture_stamp,
                 .block_format      = policy.format,
-                .width             = static_cast<std::uint32_t>(slot.bake->get_width()),
-                .height            = static_cast<std::uint32_t>(slot.bake->get_height()),
-                .level_count       = static_cast<std::uint32_t>(erhe::graphics::get_texture_level_count(slot.bake->get_width(), slot.bake->get_height())), // encode_bake() writes the full chain
+                .width             = static_cast<std::uint32_t>(slot.bake.get_width()),
+                .height            = static_cast<std::uint32_t>(slot.bake.get_height()),
+                .level_count       = static_cast<std::uint32_t>(erhe::graphics::get_texture_level_count(slot.bake.get_width(), slot.bake.get_height())), // encode_bake() writes the full chain
                 .recipe            = c_bake_encode_recipe_version
             });
             const std::pair<std::map<Key, std::size_t>::iterator, bool> known = texture_of_key.try_emplace(key, textures.size());
@@ -1551,7 +1551,7 @@ void Scene_export::Impl::collect_graph_bakes(
                     return;
                 }
                 Export_texture entry{
-                    .texture     = slot.bake.get(),
+                    .texture     = slot.bake.texture.get(), // null for a released bake
                     .properties  = properties,
                     .keyed       = true,
                     .item_source = Texture_item_source::graph_bake,

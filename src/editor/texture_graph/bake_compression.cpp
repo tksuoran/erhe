@@ -192,25 +192,29 @@ void Material_layout_snapshot::capture(const std::shared_ptr<erhe::primitive::Ma
     m_material = material;
 }
 
-void Material_layout_snapshot::restore()
+void Material_layout_snapshot::restore(const Bake_slot slot)
 {
     const std::shared_ptr<erhe::primitive::Material> material = m_material.lock();
-    if (material) {
-        const std::array<const erhe::property::Dependency_property*, 4> properties = layout_properties();
-        for (std::size_t i = 0; i < properties.size(); ++i) {
-            if (!m_captured[i]) {
-                continue;
-            }
+    const std::array<const erhe::property::Dependency_property*, 4> properties = layout_properties();
+    for (const std::size_t i : get_layout_property_indices(slot)) {
+        if (material && m_captured[i]) {
             if (m_values[i].has_value()) {
                 material->set_value(*properties[i], m_values[i].value());
             } else {
                 material->clear_value(*properties[i]);
             }
         }
+        m_values[i].reset();
+        m_captured[i] = false;
+    }
+}
+
+void Material_layout_snapshot::restore()
+{
+    for (const Bake_slot slot : c_bake_slots) {
+        restore(slot);
     }
     m_material.reset();
-    m_values   = {};
-    m_captured = {};
 }
 
 auto Material_layout_snapshot::get_material() const -> std::shared_ptr<erhe::primitive::Material>
@@ -310,6 +314,11 @@ auto Bake_compressor::compress(
     m_report.compressed.push_back(Compressed_bake{.slot = slot, .format = texture->get_pixelformat(), .texture_name = name});
     log_textures->info("Texture graph compression: '{}' as {} ({}{})", name, erhe::dataformat::c_str(texture->get_pixelformat()), c_str(slot), stored ? ", stored" : "");
     return texture;
+}
+
+void Bake_compressor::note_compressed(const Bake_slot slot, const erhe::graphics::Texture& texture)
+{
+    m_report.compressed.push_back(Compressed_bake{.slot = slot, .format = texture.get_pixelformat(), .texture_name = texture.get_name()});
 }
 
 void apply_compressed_layout(erhe::primitive::Material_values& values, const Bake_slot slot)
@@ -432,7 +441,7 @@ auto next_bake_serial() -> std::uint64_t
 
 auto Bake_layout_hash_cache::find(
     const std::uint64_t                                   bake_serial,
-    const erhe::graphics::Texture* const                  bake,
+    const void* const                                     bake,
     const Bake_slot                                       slot,
     const Block_family                                    family,
     const std::array<erhe::primitive::Texture_channel, 2> channels
@@ -448,7 +457,7 @@ auto Bake_layout_hash_cache::find(
 
 void Bake_layout_hash_cache::store(
     const std::uint64_t                                   bake_serial,
-    const erhe::graphics::Texture* const                  bake,
+    const void* const                                     bake,
     const Bake_slot                                       slot,
     const Block_family                                    family,
     const std::array<erhe::primitive::Texture_channel, 2> channels,

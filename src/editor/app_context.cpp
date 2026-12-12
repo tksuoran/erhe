@@ -153,6 +153,7 @@ auto App_context::get_async_in_flight_count() const -> std::size_t
         ((texture_graph_baker   != nullptr) ? texture_graph_baker->get_pending_program_count()  : 0u) +
         ((texture_graph_baker   != nullptr) ? texture_graph_baker->get_iteration_run_count()    : 0u) +
         ((texture_graph_baker   != nullptr) ? texture_graph_baker->get_bake_run_count()         : 0u) +
+        ((texture_graph_baker   != nullptr) ? texture_graph_baker->get_format_update_count()    : 0u) +
         ((texture_graph_baker   != nullptr) ? texture_graph_baker->get_bake_store_count()       : 0u);
 }
 

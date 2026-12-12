@@ -16,12 +16,15 @@ namespace erhe::graphics {
     class Texture;
 }
 
+enum class Graph_bake_format : unsigned int; // scene/generated/graph_bake_format.hpp
+
 namespace editor {
 
 class App_context;
 class Bake_compression_report;
 class Graph_bake_store;
 class Graph_texture;
+class Scene_root;
 class Texture_graph_node;
 class Texture_graph_textures;
 class Texture_graph_window;
@@ -46,6 +49,7 @@ public:
     std::shared_ptr<Graph_texture> graph_texture;
     Graph_residency                residency{Graph_residency::released};
     bool                           bake_pending{false};
+    bool                           compressed{false}; // the materials sample compressed bakes
     std::size_t                    final_count{0};
     std::size_t                    final_bytes{0};
     std::size_t                    intermediate_count{0};
@@ -70,6 +74,18 @@ public:
 
     // Main thread, after the bakes were submitted (doc/editor/graph_texture.md "Compressed bakes"); sets report.error on failure.
     void compress_graph_texture(Graph_texture& graph_texture, Bake_compression_report& report);
+
+    // The format of the bakes the materials sample, and what leaves the GPU with it (doc/editor/graph_texture.md
+    // "Bake format"), follows what changed: served by a later update(), one graph each. Main thread.
+    void request_format_update(const std::weak_ptr<Graph_texture>& graph_texture);
+    // The change site of Scene_settings::graph_bake_format (Properties, MCP set_scene_settings).
+    void on_bake_format_changed(const Scene_root& scene_root);
+    // Items of the scene's editor asset were dropped: a graph whose only uncompressed bake was one of them bakes again.
+    void on_stored_bakes_dropped(const Scene_root& scene_root);
+    // Graphs waiting for request_format_update(); a term of get_async_status.
+    [[nodiscard]] auto get_format_update_count() const -> std::size_t;
+    // Uploads the node's released uncompressed bakes; false when one is not stored any more. Main thread.
+    [[nodiscard]] auto restore_uncompressed(Texture_graph_node& node) -> bool;
 
     // Whether a Graph_texture of an open scene has a bake pending (Graph_texture::has_pending_bake()).
     [[nodiscard]] auto has_pending_bakes() const -> bool;
@@ -139,9 +155,12 @@ private:
     // Whether a released graph's bake may render now (doc/editor/graph_texture.md "Residency", the bake budget).
     [[nodiscard]] auto admit_bake(const Graph_texture& graph_texture) -> bool;
     void update_bake_queue(Graph_texture& graph_texture);
-    // A loaded graph's bakes are submitted: stores those its editor asset lacks, then compresses the graph.
-    void finish_load(const std::shared_ptr<Graph_texture>& graph_texture);
-    void compress_loaded(Graph_texture& graph_texture);
+    // Serves the oldest request whose graph has no bake pending.
+    void update_formats();
+    void update_format(const std::shared_ptr<Graph_texture>& graph_texture);
+    [[nodiscard]] auto get_wanted_format(const Graph_texture& graph_texture) const -> Graph_bake_format;
+    void compress_bakes(Graph_texture& graph_texture, Bake_compression_report& report);
+    void release_stored_bakes(Graph_texture& graph_texture);
     // Whether the graph's nodes may render in this update: its stored bakes were looked up.
     [[nodiscard]] auto take_stored_bakes(Graph_texture& graph_texture) -> Stored_bake_result;
     // Intermediates of the released graphs, and those released so recently that a frame in flight may hold them.
@@ -161,6 +180,7 @@ private:
     // The graphs that rendered since their intermediates were last released.
     std::vector<std::weak_ptr<Graph_texture>>     m_live_graphs;
     std::vector<const Graph_texture*>             m_running_graphs; // scratch of update(): released graphs that keep their intermediates
+    std::vector<std::weak_ptr<Graph_texture>>     m_format_requests; // oldest first
     std::vector<std::weak_ptr<Graph_texture>>     m_bake_queue;     // released graphs with a pending bake, oldest first
     std::vector<Retired_bytes>                    m_retired_bytes;
     std::size_t                                   m_peak_released_bytes{0};

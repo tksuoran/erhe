@@ -206,13 +206,13 @@ void Texture_graph_op_traits::on_parameters_edited(Texture_graph_node& node)
 {
     const std::shared_ptr<Graph_texture> owning = node.get_owning_graph_texture();
     if (owning) {
-        owning->clear_compression_request();
+        owning->clear_store_after_load(); // an edit stores nothing by itself
     }
 }
 
 void Texture_graph_window::insert_node(Graph_texture& graph_texture, const std::shared_ptr<Texture_graph_node>& node)
 {
-    graph_texture.clear_compression_request(); // an edit bake stays uncompressed (D3)
+    graph_texture.clear_store_after_load(); // an edit stores nothing by itself
     constexpr uint64_t flags = erhe::Item_flags::content | erhe::Item_flags::show_in_ui;
     node->enable_flag_bits(flags);
     node->set_owning_graph_texture(std::dynamic_pointer_cast<Graph_texture>(graph_texture.shared_from_this()));
@@ -228,7 +228,7 @@ void Texture_graph_window::erase_node(Graph_texture& graph_texture, const std::s
     if (i == nodes.end()) {
         return;
     }
-    graph_texture.clear_compression_request(); // an edit bake stays uncompressed (D3)
+    graph_texture.clear_store_after_load(); // an edit stores nothing by itself
     // Issue #252: canvas nodes are no longer pushed into the global
     // selection, so there is nothing to remove from it here.
     // Downstream nodes lose an input; capture them before unregister_node()
@@ -253,7 +253,7 @@ auto Texture_graph_window::connect_pins(Graph_texture& graph_texture, erhe::grap
     if (link == nullptr) {
         return false;
     }
-    graph_texture.clear_compression_request(); // an edit bake stays uncompressed (D3)
+    graph_texture.clear_store_after_load(); // an edit stores nothing by itself
     mark_sink_node_dirty(sink_pin);
     return true;
 }
@@ -272,7 +272,7 @@ auto Texture_graph_window::disconnect_pins(Graph_texture& graph_texture, erhe::g
         return false;
     }
     graph_texture.graph().disconnect(i->get());
-    graph_texture.clear_compression_request(); // an edit bake stays uncompressed (D3)
+    graph_texture.clear_store_after_load(); // an edit stores nothing by itself
     mark_sink_node_dirty(sink_pin);
     return true;
 }

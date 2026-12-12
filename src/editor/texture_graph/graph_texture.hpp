@@ -82,16 +82,20 @@ public:
     // Copies the holders registered through add_user() (the bound material slots).
     void get_users(std::vector<erhe::graphics::Texture_reference_user*>& out_users) const;
 
-    // Scene load: the bakes come from the editor asset where it holds them (doc/editor/graph_texture.md
-    // "Stored bakes"), and are compressed ("Compressed bakes").
+    // Scene load: the bakes come from the editor asset where it holds them, which then gets those it
+    // lacks (doc/editor/graph_texture.md "Stored bakes").
     void on_loaded();
     [[nodiscard]] auto wants_stored_bakes() const -> bool;
     void clear_stored_bake_request();
     // A node, also of a group, reads something that arrives on a later frame.
     [[nodiscard]] auto is_waiting_for_source() const -> bool;
-    [[nodiscard]] auto has_compression_request() const -> bool;
-    // A compression ran, or a user edit cancels the request.
-    void clear_compression_request();
+    // The load's bakes are stored once they are current; a user edit cancels it.
+    [[nodiscard]] auto wants_store_after_load() const -> bool;
+    void clear_store_after_load();
+    // The compress command chose the compressed bakes; until the next bake or a change of the scene's format.
+    [[nodiscard]] auto is_compressed_by_command() const -> bool;
+    void set_compressed_by_command();
+    void clear_compressed_by_command();
 
     // Saved with the graph JSON; shown by the texture graph window and written beside an exported material.
     [[nodiscard]] auto get_attribution() const -> const Graph_attribution&;
@@ -117,7 +121,8 @@ private:
     mutable std::mutex                                   m_users_mutex;
     std::vector<erhe::graphics::Texture_reference_user*> m_users;         // guarded by m_users_mutex
     bool                                                 m_users_changed{false}; // guarded by m_users_mutex
-    bool                                                 m_compress_after_next_bake{false};
+    bool                                                 m_store_after_load{false};
+    bool                                                 m_compressed_by_command{false};
     bool                                                 m_wants_stored_bakes{false};
     // Marks the nodes whose last render read $time dirty, in the groups' subgraphs too.
     void on_time_changed();

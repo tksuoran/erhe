@@ -11,6 +11,7 @@
 #include "content_library/brdf_slice.hpp"
 #include "content_library/content_library.hpp"
 #include "texture_graph/graph_texture.hpp"
+#include "texture_graph/texture_graph_baker.hpp"
 #include "editor_log.hpp"
 #include "items.hpp"
 #include "navigation/navigation_seeds.hpp"
@@ -52,6 +53,7 @@
 #include "level/level_kits.hpp"
 #include "windows/config_ui.hpp"
 #include "config/generated/lod_config_serialization.hpp"
+#include "scene/generated/graph_bake_format.hpp"
 #include "config/generated/navigation_settings_serialization.hpp"
 #include "windows/item_reference.hpp"
 
@@ -611,6 +613,12 @@ void Properties::scene_override_properties(erhe::scene::Scene& scene)
     override_struct(scene_settings.physics,            settings.physics,            "Physics");
     override_struct(scene_settings.shadow_frustum_fit, settings.shadow_frustum_fit, "Shadow Frustum Fit");
     override_struct(scene_settings.camera_controls,    settings.camera_controls,    "Camera Controls");
+
+    add_entry(Property_row_id::properties_graph_bake_format, "Texture Graph Bakes", [this, &scene_settings, scene_root]() {
+        if (imgui_enum_combo("##", scene_settings.graph_bake_format) && (m_context.texture_graph_baker != nullptr)) {
+            m_context.texture_graph_baker->on_bake_format_changed(*scene_root);
+        }
+    }, "The version of the texture graph bakes the editor keeps on the GPU. A graph shown in a Texture Graph window is uncompressed.");
 
     // The scene's export settings, present or absent (doc/editor/prepared_assets.md "Export settings").
     std::optional<Scene_export_settings>& optional_export_settings = scene_settings.export_settings;

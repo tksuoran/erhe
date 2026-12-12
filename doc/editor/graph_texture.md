@@ -206,8 +206,7 @@ names the format, size and level count.
   names the function.
 - **Store**: Save Scene stores the bakes of every graph of the scene that the
   saved file's editor asset lacks; an edit stores nothing by itself. A load
-  that baked stores too, and compresses the graph afterwards from the stored
-  blocks. A bake is read back on the main thread, one at a time; encoding,
+  that baked stores too. A bake is read back on the main thread, one at a time; encoding,
   Zstandard and the write run on the background executor. A bake rendered
   again before its turn is skipped. `get_async_status` counts the graphs
   waiting.
@@ -220,40 +219,63 @@ prepared run) bakes at each load. Loading the scene of the 14 graphs takes
 6.1 s in place of 37 s (Debug build) and makes no intermediate texture; its
 39 bakes and 48 compressed versions take about 240 MiB on disk.
 
+## Bake format
+
+`Scene_settings::graph_bake_format` (Properties "Texture Graph Bakes", MCP
+`set_scene_settings`) is the version of the bakes the editor keeps on the GPU:
+`uncompressed` (the default) or `native_compressed`, the block family the
+device samples. A graph has one version of each bake resident:
+
+- **Uncompressed**: the bakes as rendered or uploaded, bound to the materials.
+- **Native compressed**: the compressed versions are bound ("Compressed
+  bakes"), from the editor asset where it holds them, else encoded. An
+  uncompressed bake leaves the GPU when every slot that samples it samples a
+  compressed version and the editor asset holds its item; the output node
+  keeps where it is stored (`Stored_bake`). Without a stored copy - no editor
+  asset, no bake key, an edit no save has stored yet - it stays, and
+  `get_texture_graph_memory` counts it as an intermediate. A save that stores
+  it releases it.
+- **Shown**: a graph a Texture Graph window draws is uncompressed whatever the
+  scene says, and takes the scene's format when no window draws it.
+- **The compress command** (`texture_graph.compress`, menu Edit > Compress
+  Graph Texture on the selected `Graph_texture`; MCP `compress_graph_texture`)
+  compresses one graph, shown or not, until its next bake or a change of the
+  scene's property. A shown one keeps its uncompressed bakes as well.
+
+The format follows events: a bake, a load, a store that finished, the window's
+graph, the property. Each calls `Texture_graph_baker::request_format_update()`,
+and `update()` serves one graph per frame, one without a pending bake.
+`get_async_status` counts the waiting ones.
+
+What needs a released bake gets it from the editor asset: a change of an
+output node's material or scene and a change of the slots a `Graph_texture` is
+bound to upload it again (`Texture_graph_baker::restore_uncompressed()`), a
+save to another file and an Export read its pixels (`read_bake_source()`). A
+load in `native_compressed` uploads the compressed versions alone. Where the
+stored copy cannot be read, or a Drop removed it, the graph bakes again.
+
 ## Compressed bakes
 
-A bake is block-compressed on two events, and on no other:
+A compressed version is bound until the output node has baked again: an edit
+renders, then the node drops its compressed textures, binds the uncompressed
+bakes and restores the material settings the compression changed; a render
+that fails or waits for a program keeps what the materials show. A change of
+an output node's material or scene drops it too, against the old material and
+library, before the change, and so does a change of a `Graph_texture`'s users
+that changes the slot kind or the channels the copy was made for; another
+material bound to the same slot kind shares the copy and gets its layout.
+`add_user()` / `remove_user()` run from `Material`'s copy, assignment and
+destructor, so they only record the change under a mutex;
+`evaluate_and_render()` acts on it on the main thread, after the graph's
+bakes.
 
-- the bake a scene load triggers: the glTF and USD loaders call
-  `Graph_texture::on_loaded()` on every loaded
-  asset; after each bake, rendered or stored, of that graph `Texture_graph_baker::evaluate_and_render()`
-  queues a compression while the request stands. The request ends when a
-  compression ran or could not run, or when a user edit of the graph (a
-  parameter, node or link operation, its undo and redo) cancels it; a
-  compression refused for a pending bake keeps it (logged at warn) for the
-  next bake;
-- the compress command: the editor command `texture_graph.compress` (menu
-  Edit > Compress Graph Texture) on the selected `Graph_texture`, and the MCP
-  tool `compress_graph_texture`.
-
-Every other bake - every edit - is uncompressed: each output node's
-`render_products()` first drops its compressed textures, binds the
-uncompressed bakes again and restores the material settings the compression
-changed. So do a change of an output node's material or scene
-(dropped against the old material and library, before the change) and a
-change of a `Graph_texture`'s users (the compressed copy is in the layout of
-the holders it was made for). `add_user()` / `remove_user()` run from
-`Material`'s copy, assignment and destructor, so they only record the change
-under a mutex; `evaluate_and_render()` drops the compression on the main
-thread, after the graph's bakes.
-
-`Texture_graph_baker::compress_graph_texture()` runs the compression. It
-takes the stored blocks of a bake where the editor asset holds them, else
-reads the bake back to host pixels (`Texture_renderer::read_level_0()`, a
-self-contained submit and wait), so it runs where the frames that recorded
-the bakes were submitted: the MCP dispatch, which precedes the frame's bakes,
-and an `Imgui_windows::queue()` entry, which runs at the start of the next
-frame (the load request and the menu command queue one). Before the readback
+A compression takes the stored blocks of a bake where the editor asset holds
+them, else reads the bake back to host pixels
+(`Texture_renderer::read_level_0()`, a self-contained submit and wait), so it
+runs where the frames that recorded the bakes were submitted: the start of
+`Texture_graph_baker::update()`, the MCP dispatch, which precedes the frame's
+bakes, and an `Imgui_windows::queue()` entry, which runs at the start of the
+next frame (the menu command queues one). Before the readback
 it joins the render phase in flight (`App_context::join_render_phase`), as
 the texture graph exports do. A graph with a bake
 pending (`Graph_texture::has_pending_bake()`: an evaluation, an output
@@ -361,7 +383,8 @@ which a load reads as a choice of that scene when one of that name is open.
   `Graph_texture` per section and threads that selector through its mutation
   and query helpers, and it covers material binding and the save/reload round
   trip. Its `compression` section checks the compressed formats and material
-  settings after `compress_graph_texture` and after a load, the render
+  settings after `compress_graph_texture` and in a loaded scene set to
+  `native_compressed`, the render
   against the uncompressed one, and the uncompressed state after an edit,
   after a change of the Material output node's material (the old material
   restored), after an edit of one of two Output graphs compressing two slots
@@ -373,7 +396,11 @@ which a load reads as a choice of that scene when one of that name is open.
   loaded graph keeps its keys; `editor_texture_graph_tests` `Bake_key.*`
   covers the hashing. Its `stored_bakes` section checks that a load takes the
   bakes from the editor asset with the pixels of the load that baked them,
-  and the store after an edit, without the items and with damaged items. The other sections show the window, since they read nodes' own textures.
+  and the store after an edit, without the items and with damaged items. Its
+  `bake_format` section switches the scene's property in both directions
+  without a bake, and checks that one version is resident, also across a show
+  and hide, an edit, a save, a load, a save to another file and a change of
+  the material, and that a damaged stored copy makes the graph bake. The other sections show the window, since they read nodes' own textures.
 - End-to-end over the in-editor MCP server on the headless Vulkan build: create
   a graph texture, edit it, bind a material slot, confirm the mesh renders the
   graph output (`capture_screenshot`), edit the graph again and see the render
@@ -382,8 +409,7 @@ which a load reads as a choice of that scene when one of that name is open.
 
 ## Future work
 
-- [plans/texture_graph_memory.md](../plans/texture_graph_memory.md) - a scene
-  property that chooses the bake format, and a cache database for the bakes
-  of a prepared run.
+- [plans/texture_graph_memory.md](../plans/texture_graph_memory.md) - a cache
+  database for the bakes of a prepared run.
 - [plans/mango_texture_compression.md](../plans/mango_texture_compression.md) -
   the remaining steps of block-compressed bakes.

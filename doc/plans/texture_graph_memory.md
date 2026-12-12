@@ -26,7 +26,7 @@ failures, two `implicit-conversions` and one `nonfinite`, also fail before
 the change), `prepared_asset_verify.py --only-graph-textures` 24 of 24, and
 18 material channel images of five graphs byte-identical to the former
 editor's. The user's windowed test is closed (2026-12-12). Not run: the unit
-tests and `scripts/material_maker_import_verify.py`.
+tests.
 
 Steps 1 and 2 (2026-12-12): the smoke test sections `compression`,
 `residency`, `bake_key`, `stored_bakes`, `sdf_render`, `graph_texture_asset`,
@@ -34,14 +34,18 @@ Steps 1 and 2 (2026-12-12): the smoke test sections `compression`,
 `prepared_asset_verify.py --only-graph-textures` 25 of 25. The whole smoke
 test was not run since. The user has not tested them in a window yet.
 
-Left over from the first part: a graph whose bakes a scene load compressed
-also keeps the uncompressed ones on the GPU (635 MiB for the 14 graphs;
-`get_texture_graph_memory` counts them as intermediates). Step 3 removes
-them.
+Step 3 (2026-12-12): the section `bake_format` was added and passes with
+`compression`, `residency` and `stored_bakes`; `prepared_asset_verify.py
+--only-graph-textures` 26 of 26, and `material_maker_import_verify.py` passes.
+The user has not tested it in a window yet. The scene of the 14 graphs holds 688 MiB of
+bakes uncompressed and 194 MiB in `native_compressed`; a switch takes 4 s
+(Debug) and bakes and encodes nothing.
 
-Next: step 3 of "Build order". Of the bake cache the bake key (step 1) and
-the bakes in the editor asset (step 2) are built; a load still uploads the
-uncompressed and the compressed version of each bake.
+Next: step 4 of "Build order", the cache database of a prepared run. A
+prepared run has no editor asset, so in `native_compressed` it keeps the
+uncompressed bakes beside the compressed ones until step 4 drops them
+(`Graph_bake_store::find_editor_asset()` and `release_stored()` are where a
+second store joins).
 
 ## Rulings (user, 2026-12-12)
 
@@ -93,37 +97,7 @@ Built: `doc/editor/graph_texture.md` "Stored bakes".
 
 ### B3. The scene property
 
-`Scene_settings` gets the format of the graph bakes the editor uses:
-`uncompressed` (default) or `native_compressed`. Changing it uploads the
-other stored version and binds it, without a bake; the version no longer used
-leaves the GPU. A missing version is made from the stored uncompressed one.
-
-It replaces the compression every scene load requests
-(`Graph_texture::request_compression_after_next_bake()`, decision D3 of
-`doc/plans/mango_texture_compression.md`). With `native_compressed` a graph
-shown in a window stays uncompressed while it is edited and takes the
-compressed version when the window no longer shows it. The compress command
-stays, for one graph.
-
-The material layout of a compressed bake differs from the uncompressed one
-(`Material_layout_snapshot`); a switch goes through the same apply and
-restore as compress and edit do today.
-
-Where the code stands for it:
-
-- `Graph_texture::on_loaded()` sets both the stored bake lookup and the
-  compression request; with the property the second depends on the scene.
-  `Texture_graph_baker::finish_load()` / `compress_loaded()` serve it.
-- `Graph_bake_store::install()` uploads uncompressed bakes;
-  `Bake_compressor` takes stored blocks through `Stored_blocks_lookup`, but
-  still needs the uncompressed texture as its `source`.
-- These read the uncompressed bake while a compressed one is bound, so they
-  need the stored item (or a bake) once it is released: `drop_compression()`
-  of both output nodes (binds it again), `collect_bakes()` (its `texture` is
-  what a save reads back), `collect_graph_bakes()` of an Export (layout
-  hashes and pixels), and the Output node's preview, which is the bake.
-- A graph without an editor asset or without a bake key has no stored copy:
-  it keeps the uncompressed bake or bakes again.
+Built: `doc/editor/graph_texture.md` "Bake format".
 
 ### B4. The prepared asset carries the graph, not its bakes
 
@@ -179,9 +153,9 @@ asset; the fallback of R2.5 covers that case already, so it does not.
    `scripts/texture_graph_smoke_test.py` and the `graph_bake` check of
    `prepared_asset_verify.py --only-graph-textures`; the second load of
    `many.glb` makes no intermediate texture and takes 6.1 s in place of 37 s.
-3. **Scene property** (B3), and the release of the version not in use. Gate:
-   a switch in both directions without a bake, GPU bytes matching one version;
-   the `compression` section of the smoke test, rewritten for the property.
+3. **Scene property** (B3): built. The gates are the `bake_format` section of
+   `scripts/texture_graph_smoke_test.py` and the released bakes check of
+   `prepared_asset_verify.py --only-graph-textures`.
 4. **Cache database** (B5): library use, location, the two limit properties.
    Gate: a lowered limit drops the least recently used items and nothing in
    use; a

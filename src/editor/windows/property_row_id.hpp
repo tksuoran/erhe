@@ -95,6 +95,7 @@ enum class Property_row_id : uint32_t
     properties_terrain_regions,
     properties_ngon,
     properties_edit,
+    properties_graph_bake_format,
     properties_export,
     properties_export_settings,
     properties_bake_static_to_world_space,

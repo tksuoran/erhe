@@ -2,6 +2,7 @@
 
 #include "assets/asset_reference.hpp"
 #include "texture_graph/bake_compression.hpp"
+#include "texture_graph/node_bake.hpp"
 #include "texture_graph/texture_graph_node.hpp"
 
 #include "erhe_primitive/material.hpp"
@@ -9,6 +10,7 @@
 #include <array>
 #include <cstddef>
 #include <memory>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -87,7 +89,15 @@ public:
     void collect_textures     (Texture_graph_textures& out) const override;
     [[nodiscard]] auto is_bake_output() const -> bool override { return true; }
     void collect_bakes(std::vector<Node_bake>& out) const override;
-    void install_bakes(App_context& context, Texture_renderer& renderer, std::span<const std::shared_ptr<erhe::graphics::Texture>> bakes) override;
+    void resolve_bake_references() override;
+    void install_bakes(App_context& context, Texture_renderer& renderer, std::span<const Installed_bake> bakes) override;
+    // The compressed copies are bound into the assigned material's slots.
+    void compress(Bake_compressor& compressor) override;
+    [[nodiscard]] auto has_compression() const -> bool override;
+    void drop_compression() override;
+    [[nodiscard]] auto get_released_bakes() const -> std::span<const std::shared_ptr<const Stored_bake>> override;
+    void release_bake(std::size_t index, const std::shared_ptr<const Stored_bake>& stored) override;
+    void restore_bake(std::size_t index, const std::shared_ptr<erhe::graphics::Texture>& texture) override;
     void on_removed_from_graph() override;
     void render_products  (App_context& context, Texture_renderer& renderer) override;
     void write_parameters (nlohmann::json& out) const override;
@@ -103,15 +113,11 @@ public:
     [[nodiscard]] auto build_channel_exports() const -> std::vector<Material_channel_export>;
     [[nodiscard]] auto get_base_name() const -> const std::string&;
 
-    // Binds block-compressed copies of the bakes into the assigned material's
-    // slots (doc/editor/graph_texture.md "Compressed bakes").
-    void compress(Bake_compressor& compressor);
-
     // The uncompressed bake material's slot samples (the bake or its compressed copy bound); false for none.
     [[nodiscard]] auto get_export_bake(
-        const erhe::primitive::Material&          material,
-        Bake_slot                                 slot,
-        std::shared_ptr<erhe::graphics::Texture>& out_bake
+        const erhe::primitive::Material& material,
+        Bake_slot                        slot,
+        Bake_source&                     out_bake
     ) const -> bool;
     // Puts back into values the layout settings a compression changed on material.
     void apply_source_layout(const erhe::primitive::Material& material, erhe::primitive::Material_values& values) const;
@@ -121,8 +127,20 @@ public:
 private:
     // The bake a material slot of this node samples, null when that channel has none.
     [[nodiscard]] auto get_slot_bake(Bake_slot slot) const -> const std::shared_ptr<erhe::graphics::Texture>&;
-    // Back to the uncompressed bakes, with the material's layout settings restored.
-    void drop_compression();
+    // Whether a slot samples the uncompressed bake (Node_bake::index), or none a compressed version of it.
+    [[nodiscard]] auto samples_uncompressed(std::size_t index) const -> bool;
+    // drop_compression() of one slot.
+    void drop_slot_compression(Bake_slot slot);
+    // Back to the uncompressed bakes, uploaded again where they were released.
+    void leave_compression();
+    // Hides texture and holds it as the compressed version of slot.
+    void hold_compressed(Bake_slot slot, const std::shared_ptr<erhe::graphics::Texture>& texture);
+    // Binds the slot's bake, the compressed version with its layout where the node holds one.
+    void bind_slot(const std::shared_ptr<erhe::primitive::Material>& material, Bake_slot slot);
+    // After a bake (index as collect_bakes()): the slots' compressed versions are those of the installed bake, or none.
+    void finish_bake(std::size_t index, std::span<const Bake_slot> slots);
+    void update_preview_texture();
+    void register_orm();
 
     // A separately-baked channel (albedo / normal / emissive): its persistent
     // render target and the texture currently attached under the owning Graph Texture.
@@ -186,8 +204,9 @@ private:
     Material_layout_snapshot                                            m_layout_snapshot;
     std::uint64_t                                                       m_bake_serial{0}; // of every bake of the last render_products()
     Bake_layout_hash_cache                                              m_bake_hash_cache;
-    // The bakes in collect_bakes() order: the separate channels, then the ORM bake.
-    std::array<std::shared_ptr<erhe::graphics::Texture>, 4>             m_stored_bakes;           // install_bakes() only
+    // The bakes by Node_bake::index: the separate channels, then the ORM bake.
+    std::array<const Installed_bake*, 4>                                m_installed{};            // install_bakes() only
+    std::array<std::shared_ptr<const Stored_bake>, 4>                   m_released{};             // the uncompressed bakes that are not on the GPU
     std::array<bool, 4>                                                 m_bake_current{};         // the last render_products() made it
     std::string                                                         m_base_name{"Material"};
     int                                                                 m_size_index{2}; // 0:256 1:512 2:1024 3:2048

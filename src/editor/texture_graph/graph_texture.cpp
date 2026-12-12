@@ -141,8 +141,8 @@ void Graph_texture::get_users(std::vector<erhe::graphics::Texture_reference_user
 
 void Graph_texture::on_loaded()
 {
-    m_compress_after_next_bake = true;
-    m_wants_stored_bakes       = true;
+    m_store_after_load   = true;
+    m_wants_stored_bakes = true;
 }
 
 auto Graph_texture::wants_stored_bakes() const -> bool
@@ -169,14 +169,29 @@ auto Graph_texture::is_waiting_for_source() const -> bool
     return false;
 }
 
-auto Graph_texture::has_compression_request() const -> bool
+auto Graph_texture::wants_store_after_load() const -> bool
 {
-    return m_compress_after_next_bake;
+    return m_store_after_load;
 }
 
-void Graph_texture::clear_compression_request()
+void Graph_texture::clear_store_after_load()
 {
-    m_compress_after_next_bake = false;
+    m_store_after_load = false;
+}
+
+auto Graph_texture::is_compressed_by_command() const -> bool
+{
+    return m_compressed_by_command;
+}
+
+void Graph_texture::set_compressed_by_command()
+{
+    m_compressed_by_command = true;
+}
+
+void Graph_texture::clear_compressed_by_command()
+{
+    m_compressed_by_command = false;
 }
 
 auto Graph_texture::get_attribution() const -> const Graph_attribution&

@@ -1,6 +1,7 @@
 #include "texture_graph/graph_bake_store.hpp"
 
 #include "texture_graph/graph_texture.hpp"
+#include "texture_graph/texture_graph_baker.hpp"
 #include "texture_graph/texture_graph_node.hpp"
 #include "texture_graph/texture_renderer.hpp"
 
@@ -10,6 +11,7 @@
 #include "assets/prepared_keys.hpp"
 #include "content_library/content_library.hpp"
 #include "editor_log.hpp"
+#include "scene/generated/graph_bake_format.hpp"
 #include "scene/scene_root.hpp"
 #include "scene/scene_save_service.hpp"
 
@@ -88,7 +90,36 @@ constexpr std::array<erhe::dataformat::Format, 8> c_item_formats{
     });
 }
 
+// The uncompressed item under key, as a bake of it is.
+[[nodiscard]] auto read_uncompressed_item(Asset_store& store, const Bake_key& key, Graph_bake_image& out) -> bool
+{
+    return
+        key.key.has_value() && read_graph_bake_item(store, make_graph_bake_key(key.key.value()), out) &&
+        (out.width == key.size) && (out.height == key.size) && (out.level_count == 1) && (out.format == to_dataformat(key.format));
+}
+
+[[nodiscard]] auto make_stored_bake_target(Asset_store& store, const Bake_key& key, Texture_renderer& renderer) -> std::shared_ptr<erhe::graphics::Texture>
+{
+    Graph_bake_image image;
+    if (!read_uncompressed_item(store, key, image)) {
+        return {};
+    }
+    return renderer.make_bake_target(image.width, image.height, Texture_target_options{.format = key.format, .mipmap = Texture_target_mipmap::generated}, image.data);
+}
+
 } // anonymous namespace
+
+auto read_bake_source(const Bake_source& source, Texture_renderer& renderer, Graph_bake_image& out) -> bool
+{
+    if (source.texture) {
+        out.format      = source.texture->get_pixelformat();
+        out.width       = source.texture->get_width();
+        out.height      = source.texture->get_height();
+        out.level_count = 1;
+        return renderer.read_level_0(*source.texture, out.data);
+    }
+    return source.stored && read_uncompressed_item(source.stored->editor_asset->get_store(), source.stored->key, out);
+}
 
 auto read_graph_bake_item(Asset_store& store, const Key& key, Graph_bake_image& out) -> bool
 {
@@ -155,7 +186,54 @@ auto Graph_bake_store::find_editor_asset(const Graph_texture& graph_texture) con
     return m_context.editor_asset_registry->find(scene_root->get_source_path());
 }
 
-auto Graph_bake_store::install(Graph_texture& graph_texture, Texture_renderer& renderer) -> std::size_t
+auto Graph_bake_store::get_family() -> const std::optional<Block_family>&
+{
+    if (!m_family_known) {
+        m_family       = get_block_family(*m_context.graphics_device);
+        m_family_known = true;
+    }
+    return m_family;
+}
+
+auto Graph_bake_store::read_compressed(
+    Asset_store&                         store,
+    const std::shared_ptr<Editor_asset>& editor_asset,
+    const std::span<const Node_bake>     bakes,
+    Texture_renderer&                    renderer,
+    std::vector<Installed_bake>&         out
+) -> bool
+{
+    out.clear();
+    const std::optional<Block_family>& family = get_family();
+    if (!family.has_value()) {
+        return false;
+    }
+    Graph_bake_image image;
+    for (const Node_bake& bake : bakes) {
+        if (bake.uses.empty()) {
+            return false; // no slot samples a compressed version of it
+        }
+        Installed_bake& installed = out.emplace_back();
+        installed.source.stored = std::make_shared<const Stored_bake>(Stored_bake{.editor_asset = editor_asset, .key = bake.key});
+        for (const Bake_use& use : bake.uses) {
+            if (
+                !read_graph_bake_item(store, make_graph_bake_use_key(bake.key.key.value(), use, family.value()), image) ||
+                (image.width != bake.key.size) || (image.height != bake.key.size) || (image.format != get_bake_slot_policy(use.slot, family.value()).format)
+            ) {
+                return false;
+            }
+            std::shared_ptr<erhe::graphics::Texture> texture = renderer.make_texture(image.format, image.width, image.height, image.level_count, image.data, bake.key.channel);
+            if (!texture) {
+                return false;
+            }
+            texture->set_texture_properties(get_bake_texture_properties(use.slot, family.value()));
+            installed.compressed.push_back(Compressed_slot{.slot = use.slot, .texture = std::move(texture)});
+        }
+    }
+    return true;
+}
+
+auto Graph_bake_store::install(Graph_texture& graph_texture, Texture_renderer& renderer, const Graph_bake_format format) -> std::size_t
 {
     ERHE_PROFILE_FUNCTION();
 
@@ -163,47 +241,77 @@ auto Graph_bake_store::install(Graph_texture& graph_texture, Texture_renderer& r
     if (!editor_asset) {
         return 0;
     }
-    Asset_store&                                          store = editor_asset->get_store();
-    std::size_t                                           installed_count = 0;
-    std::vector<Node_bake>                                bakes;
-    std::vector<std::shared_ptr<erhe::graphics::Texture>> textures;
-    Graph_bake_image                                      image;
+    Asset_store&                store           = editor_asset->get_store();
+    std::size_t                 installed_count = 0;
+    std::vector<Node_bake>      bakes;
+    std::vector<Installed_bake> installed;
     for (const std::shared_ptr<Texture_graph_node>& node : graph_texture.nodes()) {
         bakes.clear();
-        textures.clear();
+        installed.clear();
+        node->resolve_bake_references();
         node->collect_bakes(bakes);
         const bool stored = !bakes.empty() && std::all_of(
             bakes.begin(), bakes.end(),
             [&store](const Node_bake& bake) -> bool { return bake.key.key.has_value() && store.contains(make_graph_bake_key(bake.key.key.value())); }
         );
-        for (std::size_t i = 0, end = stored ? bakes.size() : 0; i < end; ++i) {
-            const Bake_key& key = bakes[i].key;
-            // Every item is read, also after a failure: each damaged one is removed, so the bake stores them all again.
-            if (
-                !read_graph_bake_item(store, make_graph_bake_key(key.key.value()), image) ||
-                (image.width != key.size) || (image.height != key.size) || (image.level_count != 1) || (image.format != to_dataformat(key.format)) ||
-                (textures.size() != i)
-            ) {
-                continue;
-            }
-            std::shared_ptr<erhe::graphics::Texture> texture = renderer.make_bake_target(
-                image.width, image.height, Texture_target_options{.format = key.format, .mipmap = Texture_target_mipmap::generated}, image.data
-            );
-            if (texture) {
-                textures.push_back(std::move(texture));
-            }
-        }
-        if (bakes.empty() || (textures.size() != bakes.size())) {
+        if (!stored) {
             continue;
         }
+        if ((format != Graph_bake_format::native_compressed) || !read_compressed(store, editor_asset, bakes, renderer, installed)) {
+            installed.clear();
+            // Every item is read, also after a failure: each damaged one is removed, so the bake stores them all again.
+            for (const Node_bake& bake : bakes) {
+                std::shared_ptr<erhe::graphics::Texture> texture = make_stored_bake_target(store, bake.key, renderer);
+                if (texture) {
+                    installed.push_back(Installed_bake{.source = Bake_source{.texture = std::move(texture), .stored = {}}, .compressed = {}});
+                }
+            }
+            if (installed.size() != bakes.size()) {
+                continue;
+            }
+        }
         node->clear_preview_needs_render();
-        node->install_bakes(m_context, renderer, textures);
+        node->install_bakes(m_context, renderer, installed);
         ++installed_count;
     }
     if (installed_count > 0) {
         log_textures->info("Texture graph '{}': the bakes of {} output node(s) are from the editor asset", graph_texture.get_name(), installed_count);
     }
     return installed_count;
+}
+
+auto Graph_bake_store::restore(Texture_graph_node& node, Texture_renderer& renderer) -> bool
+{
+    bool ok = true;
+    const std::span<const std::shared_ptr<const Stored_bake>> released = node.get_released_bakes();
+    for (std::size_t i = 0, end = released.size(); i < end; ++i) {
+        const std::shared_ptr<const Stored_bake> stored = released[i];
+        if (!stored) {
+            continue;
+        }
+        const std::shared_ptr<erhe::graphics::Texture> texture = make_stored_bake_target(stored->editor_asset->get_store(), stored->key, renderer);
+        if (texture) {
+            node.restore_bake(i, texture);
+        } else {
+            ok = false;
+        }
+    }
+    return ok;
+}
+
+void Graph_bake_store::release_stored(const Graph_texture& graph_texture, Texture_graph_node& node)
+{
+    const std::shared_ptr<Editor_asset> editor_asset = find_editor_asset(graph_texture);
+    if (!editor_asset) {
+        return; // without a stored copy the uncompressed bakes stay
+    }
+    std::vector<Node_bake> bakes;
+    node.collect_bakes(bakes);
+    for (const Node_bake& bake : bakes) {
+        if (bake.source.texture && bake.key.key.has_value() && editor_asset->get_store().contains(make_graph_bake_key(bake.key.key.value()))) {
+            node.release_bake(bake.index, std::make_shared<const Stored_bake>(Stored_bake{.editor_asset = editor_asset, .key = bake.key}));
+        }
+    }
 }
 
 void Graph_bake_store::request_store(const std::shared_ptr<Graph_texture>& graph_texture, const std::shared_ptr<Editor_asset>& editor_asset, std::function<void()>&& on_done)
@@ -229,7 +337,9 @@ void Graph_bake_store::store_scene(Scene_root& scene_root, const std::filesystem
         return;
     }
     for (const std::shared_ptr<Graph_texture>& graph_texture : graph_textures) {
-        request_store(graph_texture, editor_asset, {});
+        const std::weak_ptr<Graph_texture> weak_graph_texture = graph_texture;
+        // A bake that is stored now may leave the GPU.
+        request_store(graph_texture, editor_asset, [this, weak_graph_texture]() { m_context.texture_graph_baker->request_format_update(weak_graph_texture); });
     }
 }
 
@@ -245,7 +355,7 @@ void Graph_bake_store::collect(Request& request)
         bakes.clear();
         node->collect_bakes(bakes);
         for (Node_bake& bake : bakes) {
-            if (bake.texture && bake.key.key.has_value()) {
+            if (bake.source.has_bake() && bake.key.key.has_value()) {
                 request.bakes.push_back(Pending_bake{.node = node->node_from_this(), .bake = std::move(bake)});
             }
         }
@@ -261,19 +371,16 @@ auto Graph_bake_store::start_task(Request& request, Pending_bake& pending, Textu
     if ((node == nullptr) || (node->get_bake_serial() != bake.bake_serial)) {
         return false;
     }
-    if (!m_family_known) {
-        m_family       = get_block_family(*m_context.graphics_device);
-        m_family_known = true;
-    }
+    const std::optional<Block_family>& family = get_family();
     const Asset_store& store  = request.editor_asset->get_store();
     const erhe::hash::Content_hash& bake_key = bake.key.key.value();
     std::shared_ptr<Task> task = std::make_shared<Task>();
     task->store_uncompressed = !store.contains(make_graph_bake_key(bake_key));
-    if (m_family.has_value()) {
-        task->family = m_family.value();
+    if (family.has_value()) {
+        task->family = family.value();
         for (const Bake_use& use : bake.uses) {
             const bool encodes = can_encode_bake(m_context.block_compressor, get_bake_slot_policy(use.slot, task->family).format);
-            if (encodes && (bake.texture->get_pixelformat() == get_bake_format(use.slot)) && !store.contains(make_graph_bake_use_key(bake_key, use, task->family))) {
+            if (encodes && (bake.source.get_format() == get_bake_format(use.slot)) && !store.contains(make_graph_bake_use_key(bake_key, use, task->family))) {
                 task->uses.push_back(use);
             }
         }
@@ -284,16 +391,12 @@ auto Graph_bake_store::start_task(Request& request, Pending_bake& pending, Textu
     if (m_context.join_render_phase) {
         m_context.join_render_phase(); // the bake's frame may still render (frame pipelining)
     }
-    if (!renderer.read_level_0(*bake.texture, task->image.data)) {
-        log_textures->warn("Texture graph bake '{}' could not be read back; it is not stored", bake.texture->get_name());
+    task->name = bake.source.texture ? bake.source.texture->get_name() : std::string{bake.key.channel};
+    if (!read_bake_source(bake.source, renderer, task->image)) {
+        log_textures->warn("Texture graph bake '{}' could not be read; it is not stored", task->name);
         return false;
     }
-    task->image.format      = bake.texture->get_pixelformat();
-    task->image.width       = bake.texture->get_width();
-    task->image.height      = bake.texture->get_height();
-    task->image.level_count = 1;
     task->editor_asset      = request.editor_asset;
-    task->name              = bake.texture->get_name();
     task->key               = bake.key;
     task->block_compressor  = m_context.block_compressor;
     m_task = task;

@@ -2557,6 +2557,7 @@ auto Mcp_server::query_texture_graph_memory(const json& args) -> std::string
             {"scene",              scene_root ? scene_root->get_name() : std::string{}},
             {"shown",              entry.residency == Graph_residency::shown},
             {"bake_pending",       entry.bake_pending},
+            {"compressed",         entry.compressed},
             {"final_count",        entry.final_count},
             {"final_bytes",        entry.final_bytes},
             {"intermediate_count", entry.intermediate_count},

@@ -21,7 +21,7 @@ and the tests workflow green (Windows, Linux, macOS, Android).
 - `erhe::graphics::Block_compressor` (Vulkan; unavailable elsewhere),
   owned by the editor, used by the glTF load-time reduction and the
   texture graph.
-- Texture graph bakes compressed on scene load and on the compress command
+- Texture graph bakes compressed by a scene property and on the compress command
   (`texture_graph.compress`, MCP `compress_graph_texture`), formats from
   the slot policy (D2).
 - Prepared assets: export setting `graph_textures` (`prepare` / `load`,
@@ -134,10 +134,10 @@ User rulings of 2026-12-06.
   select the metallic, roughness and occlusion channels. For a BC5 or BC4
   target the compressor's source is the bake read back and repacked into
   two or one channels.
-- D3 (trigger). A bake is compressed on scene load and on an explicit
-  command from the user or from MCP. Edit bakes stay
-  uncompressed. A scene property replaces the scene load trigger
-  (user, 2026-12-12; `doc/plans/texture_graph_memory.md` B3).
+- D3 (trigger). A bake is compressed where the scene's bake format is
+  `native_compressed` (user, 2026-12-12) and on an explicit command from
+  the user or from MCP; a graph shown in a window is uncompressed
+  (`doc/editor/graph_texture.md` "Bake format").
 - D4 (Quest). Quest is the primary target: dual plane ASTC is the
   alternative of the BC formats wherever a block format is named (the
   ASTC column of D2, the `quest` target).

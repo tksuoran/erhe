@@ -613,7 +613,7 @@ The fields beside the world-space bake's (`doc/editor/world_space_bake.md`
 | `world_piece_extent` | `Float` | 0 | The world-space bake's piece extent (`doc/editor/world_space_bake.md` "Export settings", `doc/erhe/primitive.md` "Pieces"); a World-space mesh key input when set |
 | `navigation` | `Navigation_settings` | `mode` `off` | The navigation mesh build settings (`doc/editor/navigation.md` "Settings"); no key input |
 | `raytrace_bvh` | `Bool` | true | Each mesh item has a Raytrace BVH item, which the Scene item names and Copy puts into the prepared asset; off makes no BVH items and names none, and a prepared run builds the BVHs in memory ("Format stamps") |
-| `graph_textures` | `Graph_texture_export` | `prepare` | What Export does with the texture graph bakes bound to material slots ("Graph textures" under "Export"): `prepare` - each is encoded to the target's block family and written as a Texture item the slot binds, and the Scene item holds no graph textures; `load` - the Scene item holds the graph textures and their bindings, and the device bakes and compresses them at load |
+| `graph_textures` | `Graph_texture_export` | `prepare` | What Export does with the texture graph bakes bound to material slots ("Graph textures" under "Export"): `prepare` - each is encoded to the target's block family and written as a Texture item the slot binds, and the Scene item holds no graph textures; `load` - the Scene item holds the graph textures and their bindings, and the device bakes them at load |
 
 `raytrace_bvh` is no key input: turning it off or on exports the same mesh
 items and another Scene item; the BVH items an Export with it on made stay

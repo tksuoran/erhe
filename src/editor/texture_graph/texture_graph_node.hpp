@@ -27,9 +27,12 @@ namespace erhe::texgen {
 namespace editor {
 
 class App_context;
+class Bake_compressor;
 class Bake_key_builder;
 class Graph_texture;
+class Installed_bake;
 class Node_bake;
+class Stored_bake;
 class Texture_compose_dag;
 class Texture_graph;
 
@@ -223,8 +226,24 @@ public:
     [[nodiscard]] virtual auto make_sampled_key(Bake_key_builder& builder) const -> std::optional<erhe::hash::Content_hash>;
     // Appends each bake this node makes, with its key (the Output and Material output nodes). The graph is evaluated.
     virtual void collect_bakes(std::vector<Node_bake>& out) const;
+    // Resolves the references collect_bakes() reads the material slots through. Main thread.
+    virtual void resolve_bake_references();
     // Renders the products with stored bakes in the place of rendered ones; one per collect_bakes() entry.
-    virtual void install_bakes(App_context& context, Texture_renderer& renderer, std::span<const std::shared_ptr<erhe::graphics::Texture>> bakes);
+    virtual void install_bakes(App_context& context, Texture_renderer& renderer, std::span<const Installed_bake> bakes);
+
+    // The block-compressed versions of an output node's bakes (doc/editor/graph_texture.md "Compressed bakes"). Main thread.
+    // Binds them; those already bound are reported alone.
+    virtual void compress(Bake_compressor& compressor);
+    [[nodiscard]] virtual auto has_compression() const -> bool;
+    // Binds the uncompressed bakes again and restores the materials' layout settings; a released bake leaves its slot empty.
+    virtual void drop_compression();
+
+    // The uncompressed bakes that left the GPU, by Node_bake::index; null for a resident one.
+    [[nodiscard]] virtual auto get_released_bakes() const -> std::span<const std::shared_ptr<const Stored_bake>>;
+    // Drops the uncompressed bake from the GPU when every slot that samples it samples a compressed version.
+    virtual void release_bake(std::size_t index, const std::shared_ptr<const Stored_bake>& stored);
+    // texture is the released bake again; what the slots sample does not change.
+    virtual void restore_bake(std::size_t index, const std::shared_ptr<erhe::graphics::Texture>& texture);
     // The serial of an output node's last bakes; 0 for any other node.
     [[nodiscard]] virtual auto get_bake_serial() const -> std::uint64_t;
     // Whether something the node reads arrives on a later frame: its key and its bake change then.
@@ -266,6 +285,8 @@ protected:
     // (insert, remove, undo, redo). False when the node has no owning asset.
     [[nodiscard]] auto attach_bake(const std::shared_ptr<erhe::graphics::Texture>& bake) const -> bool;
     static void detach_bake(const std::shared_ptr<erhe::graphics::Texture>& bake);
+    // Whether the parameters in name another material or scene than an output node has.
+    [[nodiscard]] static auto names_other_target(const Texture_graph_node& node, const nlohmann::json& in) -> bool;
 
     // Composes `dag` (its sink), binds every sampler-source texture the
     // composition samples (from dag.sampler_sources), and renders the result

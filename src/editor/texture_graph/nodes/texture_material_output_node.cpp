@@ -5,6 +5,7 @@
 #include "texture_graph/bake_key_builder.hpp"
 #include "texture_graph/graph_texture.hpp"
 #include "texture_graph/node_bake.hpp"
+#include "texture_graph/texture_graph_baker.hpp"
 #include "texture_graph/texture_graph_compose.hpp"
 #include "texture_graph/texture_payload.hpp"
 #include "texture_graph/texture_renderer.hpp"
@@ -197,6 +198,19 @@ enum class Material_channel_kind : unsigned int { color = 0, normal = 1 };
     return true;
 }
 
+// The bake (Node_bake::index) a slot samples.
+[[nodiscard]] auto get_bake_index(const Bake_slot slot) -> std::size_t
+{
+    switch (slot) {
+        case Bake_slot::normal:             return 1;
+        case Bake_slot::emissive:           return 2;
+        case Bake_slot::metallic_roughness: return c_orm_bake;
+        case Bake_slot::occlusion:          return c_orm_bake;
+        case Bake_slot::base_color:
+        default:                            return 0;
+    }
+}
+
 [[nodiscard]] auto holds(const erhe::primitive::Material_texture_sampler& sampler, const erhe::graphics::Texture* texture) -> bool
 {
     return (texture != nullptr) && (sampler.texture_reference.get() == static_cast<const erhe::graphics::Texture_reference*>(texture));
@@ -228,7 +242,13 @@ Texture_material_output_node::Texture_material_output_node(App_context& context)
 
 Texture_material_output_node::~Texture_material_output_node() noexcept
 {
-    drop_compression();
+    for (const Bake_slot slot : c_bake_slots) {
+        if (get_slot_bake(slot)) {
+            drop_slot_compression(slot);
+        } else {
+            detach_bake(m_compressed[static_cast<std::size_t>(slot)]); // the material keeps what it shows
+        }
+    }
     for (Baked_texture& slot : m_separate) {
         unregister_texture(slot);
     }
@@ -276,6 +296,7 @@ void Texture_material_output_node::on_removed_from_graph()
         unregister_texture(slot);
     }
     unregister_orm();
+    m_released.fill({});
     // Only a resolved material can carry this node's assignments; an
     // unresolved reference never assigned anything, so nothing to clear.
     const std::shared_ptr<erhe::primitive::Material> material = get_material();
@@ -305,14 +326,26 @@ void Texture_material_output_node::release_intermediates()
 void Texture_material_output_node::collect_textures(Texture_graph_textures& out) const
 {
     for (const Bake_slot slot : c_bake_slots) {
-        const std::shared_ptr<erhe::graphics::Texture>& compressed = m_compressed[static_cast<std::size_t>(slot)];
-        if (compressed) {
-            out.final_bakes.push_back(compressed.get());
-            out.intermediates.push_back(get_slot_bake(slot).get());
-        } else {
-            out.final_bakes.push_back(get_slot_bake(slot).get());
+        out.final_bakes.push_back(m_compressed[static_cast<std::size_t>(slot)].get());
+        (samples_uncompressed(get_bake_index(slot)) ? out.final_bakes : out.intermediates).push_back(get_slot_bake(slot).get());
+    }
+}
+
+auto Texture_material_output_node::samples_uncompressed(const std::size_t index) const -> bool
+{
+    const std::shared_ptr<erhe::primitive::Material> material = m_layout_snapshot.get_material();
+    bool compressed = false;
+    for (const Bake_slot slot : c_bake_slots) {
+        if (get_bake_index(slot) != index) {
+            continue;
+        }
+        if (m_compressed[static_cast<std::size_t>(slot)]) {
+            compressed = true;
+        } else if (material && holds(get_bake_slot_sampler(*material, slot), get_slot_bake(slot).get())) {
+            return true;
         }
     }
+    return !compressed;
 }
 
 auto Texture_material_output_node::render_target_size() const -> int
@@ -419,6 +452,10 @@ void Texture_material_output_node::render_separate_channel(
 {
     const std::size_t channel_index = static_cast<std::size_t>(channel);
     Baked_texture&    slot          = m_separate[channel_index];
+    const Bake_slot   bake_slot     =
+        (channel == Separate_channel::normal)   ? Bake_slot::normal   :
+        (channel == Separate_channel::emissive) ? Bake_slot::emissive :
+                                                  Bake_slot::base_color;
 
     const std::shared_ptr<erhe::primitive::Material> material = get_material();
     const erhe::primitive::Material_texture_sampler* sampler_slot = nullptr;
@@ -452,6 +489,8 @@ void Texture_material_output_node::render_separate_channel(
         // material slot to its scalar default.
         unregister_texture(slot);
         slot.target.reset();
+        m_released[channel_index].reset();
+        drop_slot_compression(bake_slot);
         if (m_assign_to_material && (sampler_slot != nullptr)) {
             material->set_slot_texture(*sampler_slot, {});
             material->set_slot_sampler(*sampler_slot, {});
@@ -466,13 +505,13 @@ void Texture_material_output_node::render_separate_channel(
         return;
     }
     const Texture_target_options target_options = get_channel_target_options(kind);
-    const std::shared_ptr<erhe::graphics::Texture>& stored_bake = m_stored_bakes[channel_index];
-    if (stored_bake) {
-        slot.target = stored_bake;
+    const Installed_bake* const  installed      = m_installed[channel_index];
+    if (installed != nullptr) {
+        slot.target = installed->source.texture;
     } else if (defer_for_sampled_texture(renderer, composed, slot.target, target_options)) {
         return; // keeps the previous texture / assignment; the window wakes the node
     }
-    const bool ok = stored_bake || renderer.render_into(
+    const bool ok = (installed != nullptr) || renderer.render_into(
         *m_context.current_command_buffer, slot.target, size, size,
         composed.fragment, composed.uniforms, composed.sampler_decls, composed.sampler_bindings,
         target_options
@@ -480,12 +519,11 @@ void Texture_material_output_node::render_separate_channel(
     if (!ok) {
         return; // compile failure or a sampled buffer without its texture - keep the previous texture / assignment
     }
-    m_bake_current[channel_index] = true;
     register_texture(slot, m_base_name + " " + suffix);
+    finish_bake(channel_index, std::span<const Bake_slot>{&bake_slot, 1});
 
-    if (m_assign_to_material && (sampler_slot != nullptr) && slot.target) {
-        material->set_slot_texture(*sampler_slot, slot.target);
-        material->set_slot_sampler(*sampler_slot, get_bake_sampler_state(*m_context.graphics_device));
+    if (m_assign_to_material && (sampler_slot != nullptr)) {
+        bind_slot(material, bake_slot);
         if (channel == Separate_channel::albedo) {
             material->set_base_color(glm::vec3{m_albedo_color[0], m_albedo_color[1], m_albedo_color[2]});
         } else if (channel == Separate_channel::normal) {
@@ -494,11 +532,41 @@ void Texture_material_output_node::render_separate_channel(
             material->set_emissive(glm::vec3{m_emission_energy, m_emission_energy, m_emission_energy});
         }
     }
+}
 
-    // Show the albedo bake as the node thumbnail (base draw_preview reads it).
-    if (channel == Separate_channel::albedo) {
-        m_preview_texture = slot.target;
+void Texture_material_output_node::finish_bake(const std::size_t index, const std::span<const Bake_slot> slots)
+{
+    const Installed_bake* const installed = m_installed[index];
+    m_bake_current[index] = true;
+    m_released[index]     = (installed != nullptr) ? installed->source.stored : std::shared_ptr<const Stored_bake>{};
+    for (const Bake_slot slot : slots) {
+        drop_slot_compression(slot);
     }
+    if (installed != nullptr) {
+        for (const Compressed_slot& compressed : installed->compressed) {
+            hold_compressed(compressed.slot, compressed.texture);
+        }
+    }
+}
+
+void Texture_material_output_node::hold_compressed(const Bake_slot slot, const std::shared_ptr<erhe::graphics::Texture>& texture)
+{
+    texture->set_name(fmt::format("{} {} compressed", m_base_name, c_str(slot)));
+    texture->disable_flag_bits(erhe::Item_flags::show_in_ui);
+    static_cast<void>(attach_bake(texture)); // without an owning asset the copy is bound but not listed
+    m_compressed[static_cast<std::size_t>(slot)] = texture;
+}
+
+void Texture_material_output_node::bind_slot(const std::shared_ptr<erhe::primitive::Material>& material, const Bake_slot slot)
+{
+    const std::shared_ptr<erhe::graphics::Texture>& compressed = m_compressed[static_cast<std::size_t>(slot)];
+    if (compressed) {
+        m_layout_snapshot.capture(material, slot);
+        apply_compressed_layout(*material, slot);
+    }
+    const erhe::primitive::Material_texture_sampler& sampler = get_bake_slot_sampler(*material, slot);
+    material->set_slot_texture(sampler, compressed ? compressed : get_slot_bake(slot));
+    material->set_slot_sampler(sampler, get_bake_sampler_state(*m_context.graphics_device));
 }
 
 void Texture_material_output_node::render_orm(
@@ -519,6 +587,9 @@ void Texture_material_output_node::render_orm(
     if (!any) {
         unregister_orm();
         m_orm_target.reset();
+        m_released[c_orm_bake].reset();
+        drop_slot_compression(Bake_slot::metallic_roughness);
+        drop_slot_compression(Bake_slot::occlusion);
         if (m_assign_to_material && material) {
             const erhe::primitive::Material_texture_samplers& samplers = material->get_data().texture_samplers;
             material->set_metallic_roughness_texture({});
@@ -534,38 +605,27 @@ void Texture_material_output_node::render_orm(
     if (m_context.current_command_buffer == nullptr) {
         return;
     }
-    const std::shared_ptr<erhe::graphics::Texture>& stored_bake = m_stored_bakes[c_orm_bake];
-    if (stored_bake) {
-        m_orm_target = stored_bake;
+    const Installed_bake* const installed = m_installed[c_orm_bake];
+    if (installed != nullptr) {
+        m_orm_target = installed->source.texture;
     } else if (defer_for_sampled_texture(renderer, composed, m_orm_target, c_orm_target_options)) {
         return; // keeps the previous texture / assignment; the window wakes the node
     }
-    const bool ok = stored_bake || renderer.render_into(
+    const bool ok = (installed != nullptr) || renderer.render_into(
         *m_context.current_command_buffer, m_orm_target, size, size,
         composed.fragment, composed.uniforms, composed.sampler_decls, composed.sampler_bindings, c_orm_target_options
     );
     if (!ok) {
         return;
     }
-    m_bake_current[c_orm_bake] = true;
-    // Register the ORM texture.
-    if (m_orm_target) {
-        m_orm_target->set_name(m_base_name + " ORM");
-        m_orm_target->disable_flag_bits(erhe::Item_flags::show_in_ui); // a bake is internal; the node binds it itself
-        if (m_orm_registered != m_orm_target) {
-            detach_bake(m_orm_registered);
-            m_orm_registered.reset();
-            if (attach_bake(m_orm_target)) {
-                m_orm_registered = m_orm_target;
-            }
-        }
-    }
+    register_orm();
+    static constexpr std::array<Bake_slot, 2> slots{Bake_slot::metallic_roughness, Bake_slot::occlusion};
+    finish_bake(c_orm_bake, slots);
 
-    if (m_assign_to_material && material && m_orm_target) {
+    if (m_assign_to_material && material) {
         const erhe::primitive::Material_texture_samplers& samplers = material->get_data().texture_samplers;
         // Packed texture drives roughness (.g) and metallic (.b), scaled by the node's factors.
-        material->set_metallic_roughness_texture(m_orm_target);
-        material->set_slot_sampler(samplers.metallic_roughness, get_bake_sampler_state(*m_context.graphics_device));
+        bind_slot(material, Bake_slot::metallic_roughness);
         material->set_metallic(m_metallic);
         material->set_roughness(glm::vec2{m_roughness, m_roughness});
 
@@ -573,8 +633,7 @@ void Texture_material_output_node::render_orm(
         // packed texture there only when occlusion is actually connected, else
         // leave occlusion at the shader default of 1.0.
         if (occlusion.source_node != nullptr) {
-            material->set_occlusion_texture(m_orm_target);
-            material->set_slot_sampler(samplers.occlusion, get_bake_sampler_state(*m_context.graphics_device));
+            bind_slot(material, Bake_slot::occlusion);
             material->set_occlusion_texture_strength(1.0f);
             material->set_occlusion_direct_strength(m_occlusion_direct);
         } else {
@@ -584,6 +643,29 @@ void Texture_material_output_node::render_orm(
     }
 }
 
+void Texture_material_output_node::register_orm()
+{
+    if (!m_orm_target) {
+        return;
+    }
+    m_orm_target->set_name(m_base_name + " ORM");
+    m_orm_target->disable_flag_bits(erhe::Item_flags::show_in_ui); // a bake is internal; the node binds it itself
+    if (m_orm_registered == m_orm_target) {
+        return;
+    }
+    detach_bake(m_orm_registered);
+    m_orm_registered.reset();
+    if (attach_bake(m_orm_target)) {
+        m_orm_registered = m_orm_target;
+    }
+}
+
+void Texture_material_output_node::update_preview_texture()
+{
+    const std::shared_ptr<erhe::graphics::Texture>& albedo = m_separate[static_cast<std::size_t>(Separate_channel::albedo)].target;
+    m_preview_texture = albedo ? albedo : m_orm_target; // without an albedo the node shows the ORM texture
+}
+
 void Texture_material_output_node::render_products(App_context& context, Texture_renderer& renderer)
 {
     static_cast<void>(context);
@@ -591,7 +673,6 @@ void Texture_material_output_node::render_products(App_context& context, Texture
         return;
     }
     resolve_reference(); // main thread; deferred material key resolves here at the latest
-    drop_compression();  // a bake is uncompressed until a scene load or the compress command compresses it
 
     const int size = render_target_size();
     m_shows_held_image = false;
@@ -610,10 +691,7 @@ void Texture_material_output_node::render_products(App_context& context, Texture
 
     m_bake_serial = next_bake_serial();
 
-    // If albedo is unconnected, fall back to the ORM texture for the thumbnail.
-    if (!m_separate[static_cast<std::size_t>(Separate_channel::albedo)].target) {
-        m_preview_texture = m_orm_target;
-    }
+    update_preview_texture();
 }
 
 void Texture_material_output_node::collect_bakes(std::vector<Node_bake>& out) const
@@ -627,17 +705,22 @@ void Texture_material_output_node::collect_bakes(std::vector<Node_bake>& out) co
     }
     const auto add = [&](const std::size_t index, const char* const channel, const Texture_compose_dag& dag, const Texture_target_options& options, const std::span<const Bake_slot> slots) -> void {
         Node_bake& bake = out.emplace_back();
+        bake.index = index;
         bake.key = Bake_key{.channel = channel, .size = size, .format = options.format, .key = {}};
         if (!shows_held_image()) {
             bake.key.key = Bake_key_builder{}.get_target_key(dag, size, options);
         }
         if (m_bake_current[index]) {
-            bake.texture     = get_slot_bake(slots.front());
+            bake.source      = Bake_source{.texture = get_slot_bake(slots.front()), .stored = m_released[index]};
             bake.bake_serial = m_bake_serial;
         }
         for (const Bake_slot slot : slots) {
-            std::shared_ptr<erhe::graphics::Texture> bound;
-            if (material && get_export_bake(*material, slot, bound)) {
+            // Before a bake: the slots it will be bound into.
+            Bake_source bound;
+            const bool  samples = m_bake_current[index]
+                ? (material && get_export_bake(*material, slot, bound))
+                : (material && ((slot != Bake_slot::occlusion) || (pick_channel(c_pin_occlusion).source.source_node != nullptr)));
+            if (samples) {
                 bake.uses.push_back(Bake_use{.slot = slot, .channels = get_bake_source_channels(values, slot)});
             }
         }
@@ -662,13 +745,13 @@ void Texture_material_output_node::collect_bakes(std::vector<Node_bake>& out) co
     }
 }
 
-void Texture_material_output_node::install_bakes(App_context& context, Texture_renderer& renderer, const std::span<const std::shared_ptr<erhe::graphics::Texture>> bakes)
+void Texture_material_output_node::install_bakes(App_context& context, Texture_renderer& renderer, const std::span<const Installed_bake> bakes)
 {
     // As collect_bakes() lists them: the connected channels only.
     std::size_t next = 0;
     const auto take = [this, &next, bakes](const std::size_t index, const bool connected) -> void {
         if (connected && (next < bakes.size())) {
-            m_stored_bakes[index] = bakes[next++];
+            m_installed[index] = &bakes[next++];
         }
     };
     const auto is_connected = [this](const std::size_t first_pin) -> bool { return pick_channel(first_pin).source.source_node != nullptr; };
@@ -677,7 +760,63 @@ void Texture_material_output_node::install_bakes(App_context& context, Texture_r
     take(static_cast<std::size_t>(Separate_channel::emissive), is_connected(c_pin_emissive));
     take(c_orm_bake, is_connected(c_pin_occlusion) || is_connected(c_pin_roughness) || is_connected(c_pin_metallic));
     render_products(context, renderer);
-    m_stored_bakes.fill({});
+    m_installed.fill(nullptr);
+}
+
+void Texture_material_output_node::resolve_bake_references()
+{
+    resolve_reference();
+}
+
+auto Texture_material_output_node::has_compression() const -> bool
+{
+    return std::any_of(m_compressed.begin(), m_compressed.end(), [](const std::shared_ptr<erhe::graphics::Texture>& texture) -> bool { return static_cast<bool>(texture); });
+}
+
+auto Texture_material_output_node::get_released_bakes() const -> std::span<const std::shared_ptr<const Stored_bake>>
+{
+    return m_released;
+}
+
+void Texture_material_output_node::release_bake(const std::size_t index, const std::shared_ptr<const Stored_bake>& stored)
+{
+    if (samples_uncompressed(index)) {
+        return;
+    }
+    if (index == c_orm_bake) {
+        unregister_orm();
+        m_orm_target.reset();
+    } else {
+        unregister_texture(m_separate[index]);
+        m_separate[index].target.reset();
+    }
+    m_released[index] = stored;
+    update_preview_texture();
+}
+
+void Texture_material_output_node::restore_bake(const std::size_t index, const std::shared_ptr<erhe::graphics::Texture>& texture)
+{
+    static constexpr std::array<const char*, 3> suffixes{"Albedo", "Normal", "Emissive"}; // by Separate_channel
+    m_released[index].reset();
+    if (index == c_orm_bake) {
+        m_orm_target = texture;
+        register_orm();
+    } else {
+        m_separate[index].target = texture;
+        register_texture(m_separate[index], fmt::format("{} {}", m_base_name, suffixes[index]));
+    }
+    update_preview_texture();
+}
+
+void Texture_material_output_node::leave_compression()
+{
+    if (!has_compression()) {
+        return;
+    }
+    if (!m_context.texture_graph_baker->restore_uncompressed(*this)) {
+        request_preview_render(); // a stored copy is gone
+    }
+    drop_compression();
 }
 
 auto Texture_material_output_node::get_slot_bake(const Bake_slot slot) const -> const std::shared_ptr<erhe::graphics::Texture>&
@@ -694,7 +833,14 @@ auto Texture_material_output_node::get_slot_bake(const Bake_slot slot) const -> 
 
 void Texture_material_output_node::compress(Bake_compressor& compressor)
 {
-    drop_compression();
+    if (has_compression()) {
+        for (const Bake_slot slot : c_bake_slots) {
+            if (const std::shared_ptr<erhe::graphics::Texture>& texture = m_compressed[static_cast<std::size_t>(slot)]; texture) {
+                compressor.note_compressed(slot, *texture);
+            }
+        }
+        return;
+    }
     const std::shared_ptr<erhe::primitive::Material> material = get_material();
     if (!m_assign_to_material || !material) {
         return;
@@ -718,22 +864,17 @@ void Texture_material_output_node::compress(Bake_compressor& compressor)
 
     for (const Bake_slot slot : c_bake_slots) {
         const std::size_t i = static_cast<std::size_t>(slot);
-        if (!compressed[i]) {
-            continue;
+        if (compressed[i]) {
+            hold_compressed(slot, compressed[i]);
+            bind_slot(material, slot);
         }
-        compressed[i]->disable_flag_bits(erhe::Item_flags::show_in_ui);
-        static_cast<void>(attach_bake(compressed[i])); // without an owning asset the copy is bound but not listed
-        m_compressed[i] = compressed[i];
-        m_layout_snapshot.capture(material, slot);
-        apply_compressed_layout(*material, slot);
-        material->set_slot_texture(get_bake_slot_sampler(*material, slot), compressed[i]);
     }
 }
 
 auto Texture_material_output_node::get_export_bake(
-    const erhe::primitive::Material&          material,
-    const Bake_slot                           slot,
-    std::shared_ptr<erhe::graphics::Texture>& out_bake
+    const erhe::primitive::Material& material,
+    const Bake_slot                  slot,
+    Bake_source&                     out_bake
 ) const -> bool
 {
     if (!m_assign_to_material || (get_material().get() != &material)) {
@@ -744,7 +885,7 @@ auto Texture_material_output_node::get_export_bake(
     if (!holds(sampler, m_compressed[static_cast<std::size_t>(slot)].get()) && !holds(sampler, bake.get())) {
         return false;
     }
-    out_bake = bake;
+    out_bake = Bake_source{.texture = bake, .stored = m_released[get_bake_index(slot)]};
     return true;
 }
 
@@ -765,20 +906,28 @@ auto Texture_material_output_node::get_bake_hash_cache() -> Bake_layout_hash_cac
 
 void Texture_material_output_node::drop_compression()
 {
+    for (const Bake_slot slot : c_bake_slots) {
+        drop_slot_compression(slot);
+    }
+}
+
+void Texture_material_output_node::drop_slot_compression(const Bake_slot slot)
+{
+    std::shared_ptr<erhe::graphics::Texture>& compressed = m_compressed[static_cast<std::size_t>(slot)];
+    if (!compressed) {
+        return;
+    }
     // The material the compression was applied to, which the reference may no longer name.
     const std::shared_ptr<erhe::primitive::Material> material = m_layout_snapshot.get_material();
-    for (const Bake_slot slot : c_bake_slots) {
-        std::shared_ptr<erhe::graphics::Texture>& compressed = m_compressed[static_cast<std::size_t>(slot)];
-        if (!compressed) {
-            continue;
-        }
-        detach_bake(compressed);
-        if (material && holds(get_bake_slot_sampler(*material, slot), compressed.get())) {
-            material->set_slot_texture(get_bake_slot_sampler(*material, slot), get_slot_bake(slot));
-        }
-        compressed.reset();
+    detach_bake(compressed);
+    if (material && holds(get_bake_slot_sampler(*material, slot), compressed.get())) {
+        material->set_slot_texture(get_bake_slot_sampler(*material, slot), get_slot_bake(slot));
     }
-    m_layout_snapshot.restore();
+    compressed.reset();
+    m_layout_snapshot.restore(slot);
+    if (!has_compression()) {
+        m_layout_snapshot.restore();
+    }
 }
 
 auto Texture_material_output_node::build_channel_exports() const -> std::vector<Material_channel_export>
@@ -834,7 +983,7 @@ void Texture_material_output_node::imgui()
         graph_parameter_row("Scene");
         std::shared_ptr<Scene_root> picked_scene_root{};
         if (imgui_item_combo("scene", scene_roots, current_scene_root, current_scene_root ? current_scene_root->get_name().c_str() : "(no scene)", picked_scene_root, content_scale())) {
-            drop_compression(); // against the old material
+            leave_compression(); // against the old material
             m_scene_root = picked_scene_root;
             m_material_reference.set_key(Asset_key{});
             mark_dirty();
@@ -867,7 +1016,7 @@ void Texture_material_output_node::imgui()
                 graph_parameter_row("Material");
                 std::shared_ptr<erhe::primitive::Material> picked{};
                 if (imgui_item_combo("material", materials, current_material, preview, picked, content_scale(), dropped_item_as<erhe::primitive::Material>)) {
-                    drop_compression(); // against the old material
+                    leave_compression(); // against the old material
                     m_material_reference.adopt(*m_context.asset_manager, picked);
                     mark_dirty();
                 }
@@ -885,7 +1034,7 @@ void Texture_material_output_node::imgui()
                 erhe::primitive::Material_create_info{.name = m_base_name}
             );
             library->add(new_material);
-            drop_compression(); // against the old material
+            leave_compression(); // against the old material
             m_material_reference.adopt(*m_context.asset_manager, new_material);
             mark_dirty();
         }
@@ -938,7 +1087,9 @@ void Texture_material_output_node::write_parameters(nlohmann::json& out) const
 
 void Texture_material_output_node::read_parameters(const nlohmann::json& in)
 {
-    drop_compression(); // against the material and scene before the parameters change them
+    if (has_compression() && names_other_target(*this, in)) {
+        leave_compression(); // against the material and scene before the parameters change them
+    }
     m_base_name = in.value("name", m_base_name);
     if (in.contains("size")) {
         const int size = in["size"].get<int>();

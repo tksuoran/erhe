@@ -909,6 +909,7 @@ erhe_target_sources_grouped(
     texture_graph/graph_bake_export.hpp
     texture_graph/graph_bake_store.cpp
     texture_graph/graph_bake_store.hpp
+    texture_graph/node_bake.cpp
     texture_graph/node_bake.hpp
     texture_graph/graph_texture.cpp
     texture_graph/graph_texture.hpp
@@ -1349,6 +1350,8 @@ set(_codegen_sources
     ${_codegen_out}/variant_selection.hpp
     ${_codegen_out}/variant_selection_serialization.hpp
     ${_codegen_out}/variant_selection.cpp
+    ${_codegen_out}/graph_bake_format.hpp
+    ${_codegen_out}/graph_bake_format.cpp
     ${_codegen_out}/level_settings.hpp
     ${_codegen_out}/level_settings_serialization.hpp
     ${_codegen_out}/level_settings.cpp
@@ -1371,6 +1374,7 @@ erhe_codegen_generate(
         "${_codegen_defs}/gltf_source_reference.py"
         "${_codegen_defs}/lightmap_tile_override.py"
         "${_codegen_defs}/variant_selection.py"
+        "${_codegen_defs}/graph_bake_format.py"
         "${_codegen_defs}/level_settings.py"
         "${_codegen_defs}/scene_settings.py"
 )

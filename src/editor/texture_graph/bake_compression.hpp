@@ -129,7 +129,7 @@ class Bake_layout_hash_cache
 public:
     [[nodiscard]] auto find(
         std::uint64_t                                   bake_serial,
-        const erhe::graphics::Texture*                  bake,
+        const void*                                     bake, // Bake_source::get_identity()
         Bake_slot                                       slot,
         Block_family                                    family,
         std::array<erhe::primitive::Texture_channel, 2> channels
@@ -137,7 +137,7 @@ public:
     // Drops the entries of other bake serials.
     void store(
         std::uint64_t                                   bake_serial,
-        const erhe::graphics::Texture*                  bake,
+        const void*                                     bake,
         Bake_slot                                       slot,
         Block_family                                    family,
         std::array<erhe::primitive::Texture_channel, 2> channels,
@@ -149,7 +149,7 @@ private:
     {
     public:
         std::uint64_t                                   bake_serial{0};
-        const erhe::graphics::Texture*                  bake{nullptr};
+        const void*                                     bake{nullptr};
         Bake_slot                                       slot{Bake_slot::base_color};
         Block_family                                    family{Block_family::bc};
         std::array<erhe::primitive::Texture_channel, 2> channels{};
@@ -182,6 +182,8 @@ class Material_layout_snapshot
 public:
     void capture(const std::shared_ptr<erhe::primitive::Material>& material, Bake_slot slot);
     void restore();
+    // The settings of slot alone; the others stay captured.
+    void restore(Bake_slot slot);
     // Writes the captured settings into values (a setting not set locally as its default) when material is the captured one.
     void apply_captured(const erhe::primitive::Material& material, erhe::primitive::Material_values& values) const;
     [[nodiscard]] auto get_material() const -> std::shared_ptr<erhe::primitive::Material>;
@@ -237,6 +239,8 @@ public:
         std::span<const erhe::primitive::Texture_channel> source_channels,
         const std::string&                                name
     ) -> std::shared_ptr<erhe::graphics::Texture>;
+    // Reports a bake that is compressed already.
+    void note_compressed(Bake_slot slot, const erhe::graphics::Texture& texture);
 
 private:
     [[nodiscard]] auto read_source(const erhe::graphics::Texture& source) -> bool;

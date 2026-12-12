@@ -3427,6 +3427,201 @@ def section_stored_bakes():
         show_graph_window(True)
 
 
+def set_bake_format(scene_name, value):
+    """The scene's Texture Graph Bakes property (Scene_settings.graph_bake_format)."""
+    mutate("set_scene_settings", {"scene_name": scene_name, "merge": True, "settings": {"_version": 6, "graph_bake_format": value}})
+
+
+def section_bake_format():
+    """One version of each bake is on the GPU (doc/editor/graph_texture.md "Bake format"): the scene's
+    property switches it without a bake, a shown graph is uncompressed, an edit's uncompressed bake
+    leaves the GPU when a save has stored it, and what reads a released bake gets it back."""
+    S = "bake-format"
+    TMP_DIR.mkdir(parents=True, exist_ok=True)
+    scene_name = _get_scene_name()
+    name = f"bake_format_{os.getpid()}"
+    path = TMP_DIR / f"{name}.glb"
+    asset_path = TMP_DIR / f"{name}.erhe_editor"
+    graph_name = f"Bake Format {os.getpid()}"
+    original_material, mesh_node = mesh_used_material(scene_name)
+    show_graph_window(False)
+
+    def settled():
+        status = call("get_async_status")
+        return status["idle"], status
+
+    def settle_bakes():
+        """Idle in five frames in a row: an edit is evaluated the frame after its operation."""
+        idle = 0
+        for _ in range(6000):
+            idle = idle + 1 if settled()[0] else 0
+            if idle == 5:
+                return True
+            wait_frames(1)
+        return False
+
+    def entry(scene):
+        check(S, "the bakes settle", settle_bakes())
+        return next((g for g in call("get_texture_graph_memory")["graphs"] if g["scene"] == scene and g["graph_texture"] == graph_name), {})
+
+    def log_mark():
+        return LOG_PATH.stat().st_size
+
+    def log_since(start):
+        with open(LOG_PATH, "rb") as handle:
+            handle.seek(start)
+            return handle.read().decode("utf-8", errors="replace")
+
+    baked_line = f"Texture graph: '{graph_name}' released its intermediate textures"
+
+    def load(scene, scene_path):
+        mutate("load_scene", {"path": str(scene_path)})
+        check(S, f"{scene} loads", wait_for_scene(scene))
+        return entry(scene)
+
+    def material(scene, material_name=None):
+        return call("get_material_details", {"scene_name": scene, "material_name": material_name or original_material})
+
+    def slots_of(scene):
+        samplers = material(scene).get("texture_samplers", {})
+        return {slot: samplers.get(slot, {}).get("texture_format") for slot in ("base_color", "normal", "metallic_roughness")}
+
+    layout_keys = ("normalmap_encoding", "metallic_channel", "roughness_channel", "occlusion_channel")
+
+    def layout_of(scene):
+        details = material(scene)
+        return {key: details.get(key) for key in layout_keys}
+
+    aabb = call("get_node_details", {"scene_name": scene_name, "node_name": mesh_node}).get("subtree_world_aabb") or {}
+    low, high = aabb.get("min", [-0.5] * 3), aabb.get("max", [0.5] * 3)
+    center = [(low[i] + high[i]) * 0.5 for i in range(3)]
+    extent = max(high[i] - low[i] for i in range(3))
+    camera = {"eye": [center[0] + 0.6 * extent, center[1] + 0.5 * extent, center[2] + extent], "target": center, "fov_y_degrees": 50}
+
+    def render(scene, label):
+        image = TMP_DIR / f"{name}_{label}.png"
+        call("render_scene_image", {"scene": scene, "camera": camera, "width": 320, "height": 240, "output": "png", "path": str(image)})
+        return image
+
+    def alone(e):
+        return e.get("bake_pending") is False and e.get("intermediate_count") == 0 and e.get("final_count", 0) >= 3
+
+    def set_target(scene):
+        mutate("set_texture_graph_target", {"graph_texture": graph_name, "scene_name": scene})
+
+    def target_node(node_type):
+        return next(n["id"] for n in get_graph()["nodes"] if n.get("type") == node_type)
+
+    def damage_uncompressed():
+        """Zeroes the uncompressed graph_bake items (Item_kind 16)."""
+        with contextlib.closing(sqlite3.connect(asset_path)) as connection:
+            connection.execute("UPDATE item_payload SET payload = zeroblob(length(payload)) WHERE id IN "
+                               "(SELECT id FROM item WHERE kind = 16 AND meta LIKE '%format_8_vec4%')")
+            count = connection.total_changes
+            connection.commit()
+        return count
+
+    mutate("create_graph_texture", {"name": graph_name, "scene_name": scene_name})
+    perlin = add_node("perlin")["id"]
+    buf = add_node("buffer")["id"]
+    normal = add_node("normal_map")["id"]
+    mat = add_node("material_output")["id"]
+    connect(perlin, 0, buf, 0)
+    connect(buf, 0, normal, 0)
+    connect(buf, 2, mat, 0)
+    connect(normal, 0, mat, 6)
+    connect(perlin, 0, mat, 4)
+    set_param(mat, {"name": "Format Mat", "size": 512, "assign": True, "material": original_material})
+    copy_name = f"{name}_copy"
+    try:
+        settle_bakes()
+        wait_for_save(call, mutate("save_scene", {"scene_name": scene_name, "path": str(path)}))
+        settle_bakes()
+        plain = load(name, path)
+        check(S, "a scene's bakes are uncompressed by default", alone(plain) and plain.get("compressed") is False, str(plain))
+        plain_slots, plain_layout, plain_image = slots_of(name), layout_of(name), render(name, "plain")
+
+        start = log_mark()
+        set_bake_format(name, "native_compressed")
+        packed = entry(name)
+        check(S, "native_compressed: only the compressed bakes are on the GPU", alone(packed) and packed.get("compressed") is True and
+              packed["final_bytes"] * 3 < plain["final_bytes"], f"{plain} -> {packed}")
+        check(S, "without a bake", baked_line not in log_since(start))
+        check(S, "every compressed bake is from the editor asset", log_since(start).count(", stored)") >= 3 and "stored under" not in log_since(start))
+        difference = mean_abs_rgb_difference(plain_image, render(name, "packed"))
+        check(S, "the render matches", difference is not None and difference <= COMPRESSION_RENDER_THRESHOLD, f"mean abs difference={difference}")
+        packed_slots = slots_of(name)
+
+        start = log_mark()
+        set_bake_format(name, "uncompressed")
+        back = entry(name)
+        check(S, "uncompressed again: the same bytes", alone(back) and back.get("compressed") is False and back["final_bytes"] == plain["final_bytes"], str(back))
+        check(S, "without a bake", baked_line not in log_since(start))
+        check(S, "with the slots, the layout and the pixels of before", slots_of(name) == plain_slots and layout_of(name) == plain_layout and
+              render(name, "back").read_bytes() == plain_image.read_bytes())
+
+        # The window shows the graph uncompressed.
+        set_bake_format(name, "native_compressed")
+        entry(name)
+        set_target(name)
+        show_graph_window(True)
+        shown = entry(name)
+        check(S, "a shown graph is uncompressed", shown.get("shown") is True and shown.get("compressed") is False and slots_of(name) == plain_slots, str(shown))
+        show_graph_window(False)
+        hidden = entry(name)
+        check(S, "hidden, it takes the compressed bakes again", alone(hidden) and hidden.get("compressed") is True and slots_of(name) == packed_slots, str(hidden))
+
+        # A save to another file stores the released bakes there.
+        copy_path = TMP_DIR / f"{copy_name}.glb"
+        wait_for_save(call, mutate("save_scene", {"scene_name": name, "path": str(copy_path)}))
+        settle_bakes()
+
+        def keys_of(asset):
+            with contextlib.closing(sqlite3.connect(f"file:{asset}?mode=ro", uri=True)) as connection:
+                return {row[0].hex() for row in connection.execute("SELECT key FROM item WHERE kind = 16")}
+        check(S, "a save to another file stores the released bakes", keys_of(TMP_DIR / f"{copy_name}.erhe_editor") == keys_of(asset_path))
+
+        # Another material: the former one gets the uncompressed bakes and its layout back.
+        mat_node = target_node("material_output")
+        set_param(mat_node, {"material": "Bake Format No Material"})
+        entry(name)
+        check(S, "a change of the material restores the former one", slots_of(name) == plain_slots and layout_of(name) == plain_layout,
+              f"{slots_of(name)} {layout_of(name)}")
+        set_param(mat_node, {"material": original_material})
+        again = entry(name)
+        check(S, "and the change back compresses", again.get("compressed") is True and slots_of(name) == packed_slots, str(again))
+
+        # An edit bakes; its uncompressed bakes stay until a save stored them.
+        set_param(target_node("perlin"), {"scale_x": 11.0})
+        edited = entry(name)
+        check(S, "an edit's bakes are compressed, the unstored uncompressed ones stay", edited.get("compressed") is True and edited.get("intermediate_count") == 3, str(edited))
+        wait_for_save(call, mutate("save_scene", {"scene_name": name, "path": str(path)}))
+        saved = entry(name)
+        check(S, "the save releases them", alone(saved) and saved.get("compressed") is True, str(saved))
+        edited_image = render(name, "edited")
+        check(S, "the edited scene closes", close_scene_and_wait(name))
+
+        start = log_mark()
+        loaded = load(name, path)
+        check(S, "a load keeps the format and shows compressed bakes alone", alone(loaded) and loaded.get("compressed") is True, str(loaded))
+        check(S, "it uploads no uncompressed bake and compresses none", "Texture graph compression:" not in log_since(start) and
+              f"Texture graph '{graph_name}': the bakes of 1 output node(s) are from the editor asset" in log_since(start))
+        check(S, "with the pixels of before the load", render(name, "loaded").read_bytes() == edited_image.read_bytes())
+
+        # The uncompressed items are gone: the switch bakes.
+        check(S, "the uncompressed items are damaged", damage_uncompressed() > 0)
+        set_bake_format(name, "uncompressed")
+        rebaked = entry(name)
+        check(S, "a switch without a readable stored bake bakes it", alone(rebaked) and rebaked.get("compressed") is False and slots_of(name) == plain_slots, str(rebaked))
+        difference = mean_abs_rgb_difference(edited_image, render(name, "rebaked"))
+        check(S, "with the edit's pixels", difference is not None and difference <= COMPRESSION_RENDER_THRESHOLD, f"mean abs difference={difference}")
+        check(S, "the last copy closes", close_scene_and_wait(name))
+    finally:
+        call("set_texture_graph_target", {"graph_texture": graph_name, "scene_name": scene_name})
+        mutate("texture_graph_remove_node", {"node_id": mat})
+        show_graph_window(True)
+
+
 SDF_RENDER_MESH = "SDF Render Mesh"
 SDF_LOOP_MATERIAL = "SDF Loop Material"
 SDF_RENAMED_MESH = "SDF Renamed Mesh"
@@ -3843,7 +4038,7 @@ def mean_abs_rgb_difference(path_a, path_b):
 
 def section_compression():
     """Bake compression (doc/editor/graph_texture.md "Compressed bakes"): compress_graph_texture and
-    a scene load bind block-compressed bakes in the policy's formats with the material's normal map
+    the scene's native_compressed bake format bind block-compressed bakes in the policy's formats with the material's normal map
     encoding and channels set for them, the render matches the uncompressed one within a threshold,
     and the next edit bakes uncompressed again with the material's settings restored."""
     S = "compression"
@@ -4052,6 +4247,9 @@ def section_compression():
         check(S, "save writes the hosting scene as an empty scene name", saved_scene == [""], str(saved_scene))
         ok, seen = wait_until(lambda: (lambda n: (all(n.values()), n))(bound_names(loaded_scene)))
         check(S, "load: the loaded copy binds its bakes to the loaded scene's material", ok, f"names={seen}")
+        ok, seen = wait_formats(loaded_scene, uncompressed)
+        check(S, "load: the bakes are uncompressed, the scene's default", ok, f"formats={seen}")
+        set_bake_format(loaded_scene, "native_compressed")
         check_compressed("load", loaded_scene, family)
         loaded_compressed = render(loaded_scene, "load_compressed")
         mutate("set_texture_graph_target", {"graph_texture": graph_name, "scene_name": loaded_scene})
@@ -4111,6 +4309,7 @@ def main():
         section_residency,
         section_bake_key,
         section_stored_bakes,
+        section_bake_format,
         section_sdf_render,
         section_generic_arity,
         section_compression,
