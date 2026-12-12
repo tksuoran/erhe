@@ -56,9 +56,10 @@ into starts, waits and MCP calls; only `level_tools_verify.py` and
 6. Verify scripts: measure `prepared_asset_verify.py`,
    `texture_graph_smoke_test.py` and the other long ones with
    `verify_timings.py` first, then choose, with the user, what to change:
-   fewer editor starts, shorter starts, or scripts side by side (they share
-   `logs/log.txt` and the MCP port unless each has its own working directory
-   and the editor picks a free port).
+   fewer editor starts, shorter starts, or scripts side by side (an
+   editor takes the next free MCP port by itself, but `logs/log.txt`,
+   `cache/` and the config files are per working directory:
+   `make_workdir()` of `prepared_asset_verify.py` makes one).
 7. Docs: `doc/testing.md` "Suites", "Labels" and "Running" state the
    registration, the shards, the two invocations and the per-case opt-in;
    `AGENTS.md` "When to run the slow test suites" names the two invocations;
