@@ -11,7 +11,6 @@
 
 #include "app_context.hpp"
 #include "app_scenes.hpp"
-#include "assets/editor_asset.hpp"
 #include "assets/item_keys.hpp"
 #include "editor_log.hpp"
 #include "content_library/content_library.hpp"
@@ -394,7 +393,7 @@ auto Texture_graph_baker::take_stored_bakes(Graph_texture& graph_texture) -> Sto
         return Stored_bake_result::wait;
     }
     graph_texture.clear_stored_bake_request();
-    if (!m_bake_store->find_editor_asset(graph_texture)) {
+    if (!m_bake_store->find_container(graph_texture).store) {
         return Stored_bake_result::none;
     }
     m_looked_up_stored_bakes = true;
@@ -441,7 +440,9 @@ void Texture_graph_baker::on_stored_bakes_dropped(const Scene_root& scene_root)
             const bool dropped = std::any_of(
                 released.begin(), released.end(),
                 [](const std::shared_ptr<const Stored_bake>& stored) -> bool {
-                    return stored && !stored->editor_asset->get_store().contains(make_graph_bake_key(stored->key.key.value()));
+                    return
+                        stored && (stored->container.kind == Bake_container_kind::editor_asset) &&
+                        !stored->container.store->contains(make_graph_bake_key(stored->key.key.value()));
                 }
             );
             if (dropped) {
@@ -476,7 +477,8 @@ auto Texture_graph_baker::get_wanted_format(const Graph_texture& graph_texture) 
     if (!scene_root || (get_residency(graph_texture) == Graph_residency::shown)) {
         return Graph_bake_format::uncompressed;
     }
-    return scene_root->get_scene_settings().graph_bake_format;
+    // A prepared run needs what the device samples alone.
+    return scene_root->is_prepared_run() ? Graph_bake_format::native_compressed : scene_root->get_scene_settings().graph_bake_format;
 }
 
 void Texture_graph_baker::update_formats()
@@ -508,9 +510,9 @@ void Texture_graph_baker::update_format(const std::shared_ptr<Graph_texture>& gr
     if (graph_texture->wants_store_after_load()) {
         graph_texture->clear_store_after_load();
         // Stored first, so a compression takes the stored blocks and nothing is encoded twice.
-        if (const std::shared_ptr<Editor_asset> editor_asset = m_bake_store->find_editor_asset(*graph_texture); editor_asset) {
+        if (const Bake_container container = m_bake_store->find_container(*graph_texture); container.store) {
             const std::weak_ptr<Graph_texture> weak_graph_texture = graph_texture;
-            m_bake_store->request_store(graph_texture, editor_asset, [this, weak_graph_texture]() { request_format_update(weak_graph_texture); });
+            m_bake_store->request_store(graph_texture, container, [this, weak_graph_texture]() { request_format_update(weak_graph_texture); });
             return;
         }
     }
@@ -723,17 +725,17 @@ void Texture_graph_baker::compress_bakes(Graph_texture& graph_texture, Bake_comp
         m_app_context.join_render_phase();
     }
 
-    // The blocks the scene's editor asset holds of the graph's bakes, by the uncompressed bake.
-    const std::shared_ptr<Editor_asset> editor_asset = m_bake_store->find_editor_asset(graph_texture);
-    std::vector<Node_bake>              bakes;
-    if (editor_asset) {
+    // The blocks the scene's container holds of the graph's bakes, by the uncompressed bake.
+    const std::shared_ptr<erhe::asset_store::Asset_store> store = m_bake_store->find_container(graph_texture).store;
+    std::vector<Node_bake>                                bakes;
+    if (store) {
         for (const std::shared_ptr<Texture_graph_node>& node : graph_texture.nodes()) {
             node->collect_bakes(bakes);
         }
     }
     Bake_compressor compressor{
         *m_renderer, *block_compressor, family.value(), report,
-        [&editor_asset, &bakes, &family](
+        [&store, &bakes, &family](
             const erhe::graphics::Texture&                          source,
             const Bake_slot                                         slot,
             const std::span<const erhe::primitive::Texture_channel> source_channels,
@@ -742,7 +744,7 @@ void Texture_graph_baker::compress_bakes(Graph_texture& graph_texture, Bake_comp
             for (const Node_bake& bake : bakes) {
                 if ((bake.source.texture.get() == &source) && bake.key.key.has_value()) {
                     const Bake_use use{.slot = slot, .channels = {source_channels[0], source_channels[1]}};
-                    return read_graph_bake_item(editor_asset->get_store(), make_graph_bake_use_key(bake.key.key.value(), use, family.value()), out);
+                    return read_graph_bake_item(*store, make_graph_bake_use_key(bake.key.key.value(), use, family.value()), out);
                 }
             }
             return false;

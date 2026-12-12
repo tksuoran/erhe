@@ -481,8 +481,8 @@ referenced materials are defined in (`ERHE_asset_reference`,
   build reads the stored formats (a PC running a `quest` asset decodes its
   ASTC textures), with the target named in the notice; where it does not,
   the open fails with an error naming the target.
-- R11.7 (user, 2026-12-12; not built, `doc/plans/texture_graph_memory.md`
-  B4 and B5) A prepared asset may hold the inputs of a computation, such as a
+- R11.7 (user, 2026-12-12; built for texture graph bakes,
+  `doc/editor/prepared_assets.md` "Cache database") A prepared asset may hold the inputs of a computation, such as a
   texture graph, in place of its result, so that the download stays compact.
   A prepared run computes the result at its first start and stores it in a
   cache database in a writable location; a later start reads it from there.

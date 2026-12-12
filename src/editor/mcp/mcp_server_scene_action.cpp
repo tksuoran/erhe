@@ -59,6 +59,7 @@
 #include "windows/viewport_window.hpp"
 #include "scene/child_prim_types.hpp"
 #include "scene/generated/scene_settings_serialization.hpp"
+#include "texture_graph/graph_bake_store.hpp"
 #include "texture_graph/texture_graph_baker.hpp"
 #include "scene/node_physics.hpp"
 #include "scene/node_physics_system.hpp"
@@ -492,9 +493,15 @@ auto Mcp_server::action_set_scene_settings(const json& args) -> std::string
         };
         const bool level_lengths_changed = (lengths_of(sr->get_scene_settings().level) != lengths_of(new_settings.level));
         const bool graph_bake_format_changed = (sr->get_scene_settings().graph_bake_format != new_settings.graph_bake_format);
+        const bool cache_limit_changed =
+            (sr->get_scene_settings().cache_limit_pc_mib    != new_settings.cache_limit_pc_mib) ||
+            (sr->get_scene_settings().cache_limit_quest_mib != new_settings.cache_limit_quest_mib);
         sr->get_scene_settings() = new_settings;
         if (graph_bake_format_changed && (m_context.texture_graph_baker != nullptr)) {
             m_context.texture_graph_baker->on_bake_format_changed(*sr);
+        }
+        if (cache_limit_changed && (m_context.texture_graph_baker != nullptr)) {
+            m_context.texture_graph_baker->get_bake_store().on_cache_limit_changed();
         }
         sr->update_wind(*m_context.editor_settings);
         if (export_settings_changed) {

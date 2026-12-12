@@ -41,8 +41,14 @@ The user has not tested it in a window yet. The scene of the 14 graphs holds 688
 bakes uncompressed and 194 MiB in `native_compressed`; a switch takes 4 s
 (Debug) and bakes and encodes nothing.
 
-Next: step 4 of "Build order", the cache database of a prepared run (B5). It
-is not started and needs no answer from the user first.
+Step 4 (2026-12-12): `prepared_asset_verify.py --only-graph-textures` 64 of
+64, with the prepared run's starts; the smoke test sections of step 3 and
+`Derived_data_cache_test.*` / `Select_cache_drops.*` of `editor_asset_tests`
+pass. Not run: a prepared run on the Quest, and the rows "Cache Limit (PC)" and
+"Cache Limit (Quest)" in a window.
+
+Next: step 5 of "Build order", the Export default (B4). It is not started and
+needs no answer from the user first.
 
 ## Rulings (user, 2026-12-12)
 
@@ -110,61 +116,7 @@ material's Texture item today.
 
 ### B5. The cache database
 
-A prepared run keeps what it computes in a writable cache database: an
-`erhe::asset_store` container, one file, with the key rules of B1.
-
-- First launch: lookup misses, the graph bakes under the budget, the result is
-  compressed for the device, stored, and the uncompressed pixels are dropped:
-  a prepared run needs the device's version alone.
-- Later launches: lookup hits, upload, no bake, no shader compile for it.
-- The file can be deleted at any time; everything in it is made again. A file
-  with another format version or a damaged one is recreated empty, as
-  `Open_mode::editor_read_write` does. A failed write is logged and the run
-  goes on.
-- Location: a writable directory of the app, never beside the prepared asset,
-  which may be in a read-only place. On Quest that is the app's own storage;
-  a cache directory the system may empty is acceptable.
-- One file for all scenes, so scenes share results; content keys make that
-  safe.
-- Size limit: two properties of the scene beside the one of B3, the limit on
-  a PC (default 2 GiB) and on Quest (default 512 MiB). The Scene item of a
-  prepared asset carries them, since the prepared run is what reads them.
-  The file is shared, so the limit in force is that of the open scene, the
-  largest one when several are open; it is applied after a write, and the
-  least recently used items go first, but none an open scene uses. An item
-  carries no time of last use today; the store needs one.
-
-`doc/plans/prepared_assets.md` R11.7 is the requirement; it is an exception
-to R11.3 ("derives nothing at load").
-
-Where the code stands for it:
-
-- `Scene_root::is_prepared_run()` tells the scenes that use the cache. Their
-  graphs get `Graph_texture::on_loaded()` as in any glTF load, and
-  `Graph_bake_store::find_editor_asset()` returns null for them: `install()`
-  finds nothing, nothing is stored, and `release_stored()` keeps the
-  uncompressed bakes.
-- `Graph_bake_store` takes a `std::shared_ptr<Editor_asset>` in `Request`,
-  `Task`, `Stored_bake` and `read_compressed()` but uses its `Asset_store`,
-  its path for logs and `invalidate_item_catalog()`: the cache is a second
-  kind of holder there.
-- `install()`, `release_stored()` and `restore()` expect the uncompressed
-  item, which the cache does not hold. In a prepared run the compressed items
-  alone have to count as stored, and an uncompressed bake that is needed
-  again (`restore_uncompressed()`) comes from a bake.
-- A bake no block format serves (no use, conflicting slots, no encoder on the
-  device or backend) has no compressed item: what the cache stores for it is
-  open; storing the uncompressed one is the plain choice.
-- `Texture_graph_baker::get_wanted_format()` reads the scene's property; a
-  prepared run wants `native_compressed` whatever it says.
-- The `item` table of `erhe::asset_store` has no time of last use. A column
-  changes the container's format version, which the editor and prepared assets
-  share; a record or a table of the cache alone does not.
-- Where the limits are applied, the items in use are those of
-  `collect_graph_bake_item_keys()` over the open prepared runs.
-
-The editor could use the same cache for a scene without a writable editor
-asset; the fallback of R2.5 covers that case already, so it does not.
+Built: `doc/editor/prepared_assets.md` "Cache database".
 
 ## Build order
 
@@ -179,11 +131,8 @@ asset; the fallback of R2.5 covers that case already, so it does not.
 3. **Scene property** (B3): built. The gates are the `bake_format` section of
    `scripts/texture_graph_smoke_test.py` and the released bakes check of
    `prepared_asset_verify.py --only-graph-textures`.
-4. **Cache database** (B5): library use, location, the two limit properties.
-   Gate: a lowered limit drops the least recently used items and nothing in
-   use; a prepared run's second start bakes nothing; a deleted, a damaged and an
-   unwritable cache file each still give a correct run; the prepared asset's
-   bytes are unchanged by a run.
+4. **Cache database** (B5): built. The gate is `phase_cache_database()` of
+   `prepared_asset_verify.py --only-graph-textures`.
 5. **Export default** (B4): `graph_textures` `load`, with every graph input in
    the prepared asset. Gate: `prepared_asset_verify.py --only-graph-textures`
    extended by the prepared run; the size of the prepared asset against
@@ -216,9 +165,9 @@ build; the scripts launch and stop their own.
   a loaded scene covers its dock tab. Waiting for a hidden graph's node to
   render waits forever.
 - `--only bake_format,compression,residency,stored_bakes` is the quick check of
-  steps 2 and 3. A prepared run to start from: the `graph_load_run` part of
-  `phase_graph_textures()` in `scripts/prepared_asset_verify.py`, an Export
-  with `graph_textures` `load`.
+  steps 2 and 3. Prepared runs of an Export with `graph_textures` `load`:
+  `phase_cache_database()` in `scripts/prepared_asset_verify.py`, in a working
+  directory with a `cache/` of its own.
 - A run killed by a timeout does not stop its editor: check for one before
   the next run.
 - Replay of the failed session, and the load of `many.glb`, a scene of its 14

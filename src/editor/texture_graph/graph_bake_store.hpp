@@ -27,7 +27,7 @@ enum class Graph_bake_format : unsigned int; // scene/generated/graph_bake_forma
 namespace editor {
 
 class App_context;
-class Editor_asset;
+class Derived_data_cache;
 class Graph_texture;
 class Scene_root;
 class Texture_graph_node;
@@ -53,8 +53,8 @@ public:
 // The item of a bake compressed for use in family.
 [[nodiscard]] auto make_graph_bake_use_key(const erhe::hash::Content_hash& bake_key, const Bake_use& use, Block_family family) -> erhe::asset_store::Key;
 
-// The texture graph bakes of the editor assets (doc/editor/graph_texture.md "Stored bakes"). Main thread;
-// compressing and writing run as one background task at a time.
+// The texture graph bakes of the editor assets and of the prepared runs' cache database
+// (doc/editor/graph_texture.md "Stored bakes"). Main thread; compressing and writing run as one background task at a time.
 class Graph_bake_store
 {
 public:
@@ -70,22 +70,26 @@ public:
 
     // Uploads the node's released uncompressed bakes; false when one could not be read.
     [[nodiscard]] auto restore(Texture_graph_node& node, Texture_renderer& renderer) -> bool;
-    // Releases the node's uncompressed bakes that no slot samples and that the graph's editor asset holds.
+    // Releases the node's uncompressed bakes that no slot samples and that the graph's editor asset holds;
+    // in a prepared run, those that have a key, which a bake makes again.
     void release_stored(const Graph_texture& graph_texture, Texture_graph_node& node);
 
-    // The open editor asset of the graph's scene; null without one.
-    [[nodiscard]] auto find_editor_asset(const Graph_texture& graph_texture) const -> std::shared_ptr<Editor_asset>;
+    // The open editor asset of the graph's scene, the cache database for a prepared run, or none.
+    [[nodiscard]] auto find_container(const Graph_texture& graph_texture) -> Bake_container;
 
-    // Queues the bakes the editor asset lacks, in both versions; on_done runs once they are written or
+    // Queues the items container lacks of the graph's bakes; on_done runs once they are written or
     // given up (an edit baked over them). The bakes were submitted.
-    void request_store(const std::shared_ptr<Graph_texture>& graph_texture, const std::shared_ptr<Editor_asset>& editor_asset, std::function<void()>&& on_done);
+    void request_store(const std::shared_ptr<Graph_texture>& graph_texture, const Bake_container& container, std::function<void()>&& on_done);
     // Every graph of the scene, into the editor asset of the file just saved.
     void store_scene(Scene_root& scene_root, const std::filesystem::path& source_path, const std::filesystem::path& record_path);
+
+    // The change site of Scene_settings::cache_limit_pc_mib and cache_limit_quest_mib.
+    void on_cache_limit_changed();
 
     // Once per frame, before the frame's bakes: finishes the running task and starts the next bake's.
     void update(Texture_renderer& renderer);
 
-    // Graphs whose bakes are not stored yet; a term of get_async_status.
+    // Graphs whose bakes are not stored yet, and the update of the cache database; a term of get_async_status.
     [[nodiscard]] auto get_pending_count() const -> std::size_t;
 
 private:
@@ -99,47 +103,73 @@ private:
     {
     public:
         std::weak_ptr<Graph_texture>  graph_texture;
-        std::shared_ptr<Editor_asset> editor_asset;
+        Bake_container                container;
         std::function<void()>         on_done;
         std::deque<Pending_bake>      bakes;
         bool                          collected{false};
     };
-    // One bake's items. The task owns everything but the completion handshake.
-    class Task
+    class Background_task
     {
     public:
-        std::shared_ptr<Editor_asset>    editor_asset;
-        std::string                      name;
-        Graph_bake_image                 image;
-        Bake_key                         key;
-        bool                             store_uncompressed{false};
-        std::vector<Bake_use>            uses; // the compressed items to make
-        Block_family                     family{Block_family::bc};
-        erhe::graphics::Block_compressor* block_compressor{nullptr};
-        std::mutex                       mutex;
-        std::condition_variable          condition;
-        bool                             done{false}; // guarded by mutex
+        void finish();
+        void wait();
+        [[nodiscard]] auto is_done() -> bool;
+
+    private:
+        std::mutex              m_mutex;
+        std::condition_variable m_condition;
+        bool                    m_done{false}; // guarded by m_mutex
+    };
+    // One bake's items. The task owns everything but the completion handshake.
+    class Store_task : public Background_task
+    {
+    public:
+        Bake_container                      container;
+        std::shared_ptr<Derived_data_cache> cache; // of a cache container
+        std::string                         name;
+        Graph_bake_image                    image;
+        Bake_key                            key;
+        bool                                store_uncompressed{false};
+        std::vector<Bake_use>               uses; // the compressed items to make
+        Block_family                        family{Block_family::bc};
+        erhe::graphics::Block_compressor*   block_compressor{nullptr};
+    };
+    // An item of the cache database a graph loaded or stored; in use while the graph lives.
+    class Cache_use
+    {
+    public:
+        std::weak_ptr<Graph_texture> graph_texture;
+        erhe::asset_store::Key       key;
     };
 
     [[nodiscard]] auto get_family() -> const std::optional<Block_family>&;
-    // The node's bakes with every compressed version its slots use; false when an item is missing or damaged.
-    [[nodiscard]] auto read_compressed(
-        erhe::asset_store::Asset_store&      store,
-        const std::shared_ptr<Editor_asset>& editor_asset,
-        std::span<const Node_bake>           bakes,
-        Texture_renderer&                    renderer,
-        std::vector<Installed_bake>&         out
+    [[nodiscard]] auto can_encode(const Bake_use& use) -> bool;
+    // The bake with every compressed version its slots use; false when an item is missing or damaged.
+    [[nodiscard]] auto read_compressed(const Bake_container& container, const Node_bake& bake, Texture_renderer& renderer, Installed_bake& out) -> bool;
+    // One entry per bake, each compressed where its slots sample a compressed version; false when an item is missing or damaged.
+    [[nodiscard]] auto read_node_compressed(
+        const Bake_container&        container,
+        std::span<const Node_bake>   bakes,
+        Texture_renderer&            renderer,
+        std::vector<Installed_bake>& out
     ) -> bool;
+    void add_cache_uses(const std::weak_ptr<Graph_texture>& graph_texture, const Node_bake& bake);
     void collect(Request& request);
     // False when the bake needs no task.
     [[nodiscard]] auto start_task(Request& request, Pending_bake& pending, Texture_renderer& renderer) -> bool;
-    static void run_task(Task& task);
+    static void run_store_task(Store_task& task);
+    void run_in_background(const std::shared_ptr<Background_task>& task, std::function<void()>&& function);
+    // Records the use of the cached items and applies the size limit, once no graph waits for its lookup.
+    void update_cache_database();
 
-    App_context&                  m_context;
-    std::deque<Request>           m_requests;
-    std::shared_ptr<Task>         m_task;
-    std::optional<Block_family>   m_family;
-    bool                          m_family_known{false};
+    App_context&                        m_context;
+    std::shared_ptr<Derived_data_cache> m_cache;
+    std::vector<Cache_use>              m_cache_uses;
+    bool                                m_cache_changed{false}; // used, written or its limit changed since the last update
+    std::deque<Request>                 m_requests;
+    std::shared_ptr<Background_task>    m_task;
+    std::optional<Block_family>         m_family;
+    bool                                m_family_known{false};
 };
 
 // The item keys of the current bakes of the scene's graphs, both versions (the prepared status). Main thread.

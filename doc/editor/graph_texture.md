@@ -214,8 +214,14 @@ names the format, size and level count.
   graph bakes and stores it again.
 - The items of earlier edits stay until Drop Unreferenced.
 
-A scene without an editor asset (no source file yet, a USD-backed scene, a
-prepared run) bakes at each load. Loading the scene of the 14 graphs takes
+A prepared run keeps its bakes in the cache database
+(`doc/editor/prepared_assets.md` "Cache database") instead
+(`Bake_container`). It stores what the device samples alone: the compressed
+versions, and the uncompressed item only of a bake that no slot samples
+compressed. A load that baked stores; an edit does not.
+
+A scene without an editor asset (no source file yet, a USD-backed scene)
+bakes at each load. Loading the scene of the 14 graphs takes
 6.1 s in place of 37 s (Debug build) and makes no intermediate texture; its
 39 bakes and 48 compressed versions take about 240 MiB on disk.
 
@@ -241,6 +247,10 @@ device samples. A graph has one version of each bake resident:
   Graph Texture on the selected `Graph_texture`; MCP `compress_graph_texture`)
   compresses one graph, shown or not, until its next bake or a change of the
   scene's property. A shown one keeps its uncompressed bakes as well.
+
+- **Prepared run**: always native compressed, whatever the scene says. An
+  uncompressed bake with a key leaves the GPU without a stored copy, also when
+  no cache file can be written: what needs it again bakes it.
 
 The format follows events: a bake, a load, a store that finished, the window's
 graph, the property. Each calls `Texture_graph_baker::request_format_update()`,
@@ -378,7 +388,11 @@ which a load reads as a choice of that scene when one of that name is open.
 
 - `scripts/prepared_asset_verify.py --only-graph-textures` exports a Material
   output node's bakes under both `graph_textures` values
-  (`doc/editor/prepared_assets.md` "Verification").
+  (`doc/editor/prepared_assets.md` "Verification"), and starts the prepared run
+  of `load` repeatedly: the first start bakes and stores, the second bakes
+  nothing, a shown graph bakes its uncompressed version, a lowered limit drops
+  the least recently used items, and a damaged, a deleted and an unwritable
+  cache file give the same render.
 - `scripts/texture_graph_smoke_test.py` creates and selects a named
   `Graph_texture` per section and threads that selector through its mutation
   and query helpers, and it covers material binding and the save/reload round
@@ -409,7 +423,7 @@ which a load reads as a choice of that scene when one of that name is open.
 
 ## Future work
 
-- [plans/texture_graph_memory.md](../plans/texture_graph_memory.md) - a cache
-  database for the bakes of a prepared run.
+- [plans/texture_graph_memory.md](../plans/texture_graph_memory.md) - an Export
+  that leaves the bakes to the prepared run by default.
 - [plans/mango_texture_compression.md](../plans/mango_texture_compression.md) -
   the remaining steps of block-compressed bakes.

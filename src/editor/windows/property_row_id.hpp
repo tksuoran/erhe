@@ -96,6 +96,8 @@ enum class Property_row_id : uint32_t
     properties_ngon,
     properties_edit,
     properties_graph_bake_format,
+    properties_cache_limit_pc,
+    properties_cache_limit_quest,
     properties_export,
     properties_export_settings,
     properties_bake_static_to_world_space,

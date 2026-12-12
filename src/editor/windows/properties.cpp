@@ -11,6 +11,7 @@
 #include "content_library/brdf_slice.hpp"
 #include "content_library/content_library.hpp"
 #include "texture_graph/graph_texture.hpp"
+#include "texture_graph/graph_bake_store.hpp"
 #include "texture_graph/texture_graph_baker.hpp"
 #include "editor_log.hpp"
 #include "items.hpp"
@@ -618,7 +619,18 @@ void Properties::scene_override_properties(erhe::scene::Scene& scene)
         if (imgui_enum_combo("##", scene_settings.graph_bake_format) && (m_context.texture_graph_baker != nullptr)) {
             m_context.texture_graph_baker->on_bake_format_changed(*scene_root);
         }
-    }, "The version of the texture graph bakes the editor keeps on the GPU. A graph shown in a Texture Graph window is uncompressed.");
+    }, "The version of the texture graph bakes the editor keeps on the GPU. A graph shown in a Texture Graph window is uncompressed. A prepared run is always compressed.");
+    const auto cache_limit = [this](int& limit_mib) -> void {
+        ImGui::DragInt("##", &limit_mib, 8.0f, 0, 1024 * 1024, "%d MiB", ImGuiSliderFlags_AlwaysClamp);
+        // At the release: applying a limit drops items.
+        if (ImGui::IsItemDeactivatedAfterEdit() && (m_context.texture_graph_baker != nullptr)) {
+            m_context.texture_graph_baker->get_bake_store().on_cache_limit_changed();
+        }
+    };
+    add_entry(Property_row_id::properties_cache_limit_pc,    "Cache Limit (PC)",    [cache_limit, &scene_settings]() { cache_limit(scene_settings.cache_limit_pc_mib); },
+        "The size the cache database of computed data may reach when this scene runs from a prepared asset on a PC. 0 keeps only what the open scenes use.");
+    add_entry(Property_row_id::properties_cache_limit_quest, "Cache Limit (Quest)", [cache_limit, &scene_settings]() { cache_limit(scene_settings.cache_limit_quest_mib); },
+        "The size the cache database of computed data may reach when this scene runs from a prepared asset on a Quest. 0 keeps only what the open scenes use.");
 
     // The scene's export settings, present or absent (doc/editor/prepared_assets.md "Export settings").
     std::optional<Scene_export_settings>& optional_export_settings = scene_settings.export_settings;

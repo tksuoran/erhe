@@ -3429,7 +3429,7 @@ def section_stored_bakes():
 
 def set_bake_format(scene_name, value):
     """The scene's Texture Graph Bakes property (Scene_settings.graph_bake_format)."""
-    mutate("set_scene_settings", {"scene_name": scene_name, "merge": True, "settings": {"_version": 6, "graph_bake_format": value}})
+    mutate("set_scene_settings", {"scene_name": scene_name, "merge": True, "settings": {"_version": 7, "graph_bake_format": value}})
 
 
 def section_bake_format():

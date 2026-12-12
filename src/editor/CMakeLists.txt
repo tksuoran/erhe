@@ -145,6 +145,8 @@ erhe_target_sources_grouped(
     assets/asset_reference_config.hpp
     assets/asset_workflow.cpp
     assets/asset_workflow.hpp
+    assets/derived_data_cache.cpp
+    assets/derived_data_cache.hpp
     assets/editor_asset.cpp
     assets/editor_asset.hpp
     assets/item_keys.cpp

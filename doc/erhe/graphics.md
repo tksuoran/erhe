@@ -1390,7 +1390,7 @@ compressor is destroyed before its `Device`. Plan:
 `zstd_codec.hpp`: `zstd_compress(data, level)` and `zstd_decompress(frame,
 out)` handle one Zstandard frame in memory, with the zstd that Basis
 Universal brings. Both run on any thread; an inflate to any other size than
-`out` fails.
+`out` fails. A frame holds a checksum of its data, so a damaged one fails too.
 
 ## Image reduction
 

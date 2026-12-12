@@ -77,6 +77,7 @@ enum class Statement : unsigned int
     set_item_info,
     page_count,
     page_size,
+    quick_check,
     count
 };
 
@@ -102,7 +103,8 @@ constexpr std::array<const char*, static_cast<std::size_t>(Statement::count)> c_
     "DELETE FROM item_payload WHERE id = ?1",
     "UPDATE item SET info = ?2 WHERE key = ?1",
     "PRAGMA page_count",
-    "PRAGMA page_size"
+    "PRAGMA page_size",
+    "PRAGMA quick_check(1)"
 };
 
 class Connection
@@ -1042,6 +1044,23 @@ auto Asset_store::get_database_size() const -> std::optional<std::uint64_t>
         values[i] = sqlite3_column_int64(statement, 0);
     }
     return static_cast<std::uint64_t>(values[0]) * static_cast<std::uint64_t>(values[1]);
+}
+
+auto Asset_store::is_intact() const -> bool
+{
+    const Read_lease lease{*m_impl};
+    sqlite3_stmt* statement = lease.connection().get_statement(Statement::quick_check);
+    if (statement == nullptr) {
+        return false;
+    }
+    const Statement_scope scope{statement};
+    const bool        has_row = (sqlite3_step(statement) == SQLITE_ROW); // one row, "ok" or the first problem
+    const std::string text    = has_row ? column_text(statement, 0) : std::string{lease.connection().error_message()};
+    if (text != "ok") {
+        log_asset_store->error("Asset '{}' is damaged: {}", erhe::file::to_string(m_impl->path), text);
+        return false;
+    }
+    return true;
 }
 
 Write_transaction::Write_transaction(Asset_store& store)

@@ -9,7 +9,8 @@ assets (`<source stem>.erhe_editor`), of a scene's terrains
 (`<scene file name>.erhe_terrain`, `doc/editor/terrain.md` "Storage") and of prepared
 assets (`<source stem>.<target>.erhe_prepared`) of
 `doc/plans/prepared_assets.md` (design D2 of
-`doc/plans/prepared_assets_design.md`). It knows items, keys and the
+`doc/plans/prepared_assets_design.md`), and of the cache database of the
+prepared runs (`doc/editor/prepared_assets.md` "Cache database"). It knows items, keys and the
 container; scenes, glTF and the item formats belong to its callers.
 
 ## Key Types
@@ -109,6 +110,9 @@ container; scenes, glTF and the item formats belong to its callers.
   `copy_item_to(other, key)`.
 - `vacuum()` -- `VACUUM`, and in WAL mode a truncating checkpoint, so the
   file shrinks to the items it holds (R8.13).
+- `is_intact()` -- SQLite's `quick_check` of the whole file: false, with the
+  first problem logged, when its structure is damaged. It reads every page, so
+  it is for after a failed write.
 - `set_busy_timeout(ms)` -- the bounded wait for the writer turn and for
   locks; 10 s by default.
 - `Write_transaction{store}` begins with `BEGIN IMMEDIATE`. `is_active()`

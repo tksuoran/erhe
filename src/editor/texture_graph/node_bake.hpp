@@ -11,21 +11,38 @@
 #include <memory>
 #include <vector>
 
-namespace erhe::graphics { class Texture; }
+namespace erhe::asset_store { class Asset_store; }
+namespace erhe::graphics    { class Texture; }
 
 namespace editor {
 
 class Editor_asset;
 
-// Where an uncompressed bake that left the GPU is stored.
+enum class Bake_container_kind : unsigned int
+{
+    none         = 0, // the graph's scene stores no bakes
+    editor_asset = 1, // both versions of each bake
+    cache        = 2  // a prepared run: what the device samples
+};
+
+// Where the bakes of a scene's graphs are stored (doc/editor/graph_texture.md "Stored bakes").
+class Bake_container
+{
+public:
+    Bake_container_kind                             kind{Bake_container_kind::none};
+    std::shared_ptr<erhe::asset_store::Asset_store> store;        // null when the cache cannot be opened
+    std::shared_ptr<Editor_asset>                   editor_asset; // of an editor_asset container
+};
+
+// An uncompressed bake that left the GPU: an editor asset holds its pixels, a cache means it bakes again.
 class Stored_bake
 {
 public:
-    std::shared_ptr<Editor_asset> editor_asset;
-    Bake_key                      key;
+    Bake_container container;
+    Bake_key       key;
 };
 
-// An uncompressed bake: on the GPU, or released and in the editor asset (doc/editor/graph_texture.md "Bake format").
+// An uncompressed bake: on the GPU, or released (doc/editor/graph_texture.md "Bake format").
 class Bake_source
 {
 public:

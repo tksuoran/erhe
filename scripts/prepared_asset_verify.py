@@ -149,6 +149,7 @@ Exit code 0 = every check passed.
 """
 
 import argparse
+import contextlib
 import json
 import math
 import os
@@ -2221,7 +2222,9 @@ def build_material_graph(editor, scene):
     colorize = add("colorize")
     editor.call("texture_graph_set_parameter", {"node_id": colorize, "parameters": {"gradient": {"interpolation": 1, "stops": [
         {"pos": 0.0, "color": [0.1, 0.2, 0.5, 1.0]}, {"pos": 1.0, "color": [0.9, 0.6, 0.2, 1.0]}]}}})
-    connect(perlin, 0, colorize, 0)
+    buffer = add("buffer")  # an intermediate texture, which get_texture_graph_memory reports while the graph bakes
+    connect(perlin, 0, buffer, 0)
+    connect(buffer, 0, colorize, 0)
     connect(colorize, 0, material_output, 0)      # albedo
     connect(add("shape"), 0, material_output, 4)   # roughness
     connect(add("bricks"), 0, material_output, 2)  # metallic
@@ -2267,6 +2270,112 @@ def check_graph_renders(label, source_images, run_images):
     check(f"{label}: each render within a mean {GRAPH_RENDER_MEAN_THRESHOLD}/255 of the source scene's",
           all((mean is not None) and (mean <= GRAPH_RENDER_MEAN_THRESHOLD) for mean in results.values()),
           "; ".join(f"{key} mean {mean if mean is None else round(mean, 3)}" for key, mean in sorted(results.items())))
+
+
+def phase_cache_database(args, work, prepared, source_images, images_dir):
+    """The prepared runs of an asset exported with graph_textures load (doc/editor/prepared_assets.md "Cache
+    database"), in a working directory whose cache/ is this phase's own: the first bakes and stores, the second
+    bakes nothing, and a lowered limit, a damaged, a deleted and an unwritable cache file."""
+    workdir = os.path.join(work, "graph_cache_run")
+    os.makedirs(workdir)
+    shutil.copytree(os.path.join(REPO_ROOT, "config"), os.path.join(workdir, "config"))
+    os.symlink(os.path.join(REPO_ROOT, "res"), os.path.join(workdir, "res"), target_is_directory=True)
+    cache = os.path.join(workdir, "cache", "derived_data.erhe_cache")
+    prepared_hash = sha256_of(prepared)
+    from_cache = f"Texture graph '{GRAPH_NAME}': the bakes of 1 output node(s) are from the cache database"
+
+    def run_once(label, tag, then=None):
+        """(log, memory entry of the graph, peak intermediate bytes, images) of one start and load."""
+        editor = Editor(args.editor, workdir)
+        try:
+            run = editor.load(prepared)
+            graphs = [entry.get("name") for entry in editor.call("get_graph_textures").get("graph_textures", [])]
+            check(f"{label}: the prepared run holds the graph texture", GRAPH_NAME in graphs, json.dumps(graphs))
+            baked, names = wait_graph_bakes(editor, run)
+            editor.wait_idle()
+            names = graph_slot_names(editor, run)
+            check(f"{label}: the material slots hold the graph's compressed bakes",
+                  baked and all(names[slot] == f"Verify Mat {slot} compressed" for slot in GRAPH_BAKES), json.dumps(names))
+            memory = editor.call("get_texture_graph_memory")
+            entry  = next((g for g in memory["graphs"] if g["scene"] == run), {})
+            check(f"{label}: no uncompressed bake stays on the GPU", entry.get("compressed") and (entry.get("intermediate_count") == 0), json.dumps(entry))
+            images = render_textures(editor, run, images_dir, tag)
+            check_graph_renders(label, source_images, images)
+            if then is not None:
+                then(editor, run)
+            return editor.read_log(), memory["peak_released_intermediate_bytes"], images
+        finally:
+            editor.stop()
+
+    def same_images(first, second):
+        return all(compare_images(first[key], second[key])[0] for key in first)
+
+    text, peak, first_images = run_once("cache: the first start", "graph_cache_first")
+    items, _ = read_store(cache)
+    formats  = sorted(json.loads(item[3])["format"] for item in items.values())
+    check("cache: the first start bakes and stores the compressed versions alone",
+          (from_cache not in text) and (peak > 0) and (len(items) == 4) and not any("format_8_" in name for name in formats), json.dumps(formats))
+    check("cache: each item carries its last use", all(item[5].isdigit() and int(item[5]) > 0 for item in items.values()), str([item[5] for item in items.values()]))
+
+    # A stranger last used long ago, and one used after the scene's own items.
+    old_key, new_key = b"\x01" * 16, b"\x02" * 16
+    with contextlib.closing(sqlite3.connect(cache)) as connection:
+        for key, last_use in ((old_key, "1"), (new_key, "99999999999999")):
+            row = connection.execute("INSERT INTO item (key, kind, target, stamp, payload_size, meta, info) VALUES (?, 16, '', 'zstd', 600000, '{}', ?)", (key, last_use)).lastrowid
+            connection.execute("INSERT INTO item_payload (id, payload) VALUES (?, zeroblob(600000))", (row,))
+        connection.commit()
+    own_bytes = sum(len(item[4]) for item in items.values())
+    held = {}
+
+    def show_hide_and_lower_limits(editor, run):
+        # The cache holds no uncompressed version: a shown graph bakes it, a hidden one takes the cached blocks again.
+        editor.call("set_texture_graph_target", {"graph_texture": GRAPH_NAME, "scene_name": run})
+        names = {}
+        for visible in (True, False):
+            editor.call("set_window_visibility", {"title": "Texture Graph", "visible": visible, "focus": visible})
+            editor.wait_frames(3)
+            editor.wait_idle()
+            names[visible] = graph_slot_names(editor, run)
+        check("cache: a shown graph is uncompressed, a hidden one compressed",
+              (names[True] == GRAPH_BAKES) and all(names[False][slot] == f"Verify Mat {slot} compressed" for slot in GRAPH_BAKES), json.dumps([names[True], names[False]]))
+        shown_images = render_textures(editor, run, images_dir, "graph_cache_shown")
+        check("cache: it renders as the first start after the window closed", same_images(first_images, shown_images))
+        lower_limits(editor, run)
+
+    def lower_limits(editor, run):
+        for limit in (-(-(own_bytes + 600000) // (1024 * 1024)), 0):
+            editor.call("set_scene_settings", {"scene_name": run, "merge": True, "settings": {"_version": 7, "cache_limit_pc_mib": limit}})
+            editor.wait_idle()
+            held[limit] = set(read_store(cache)[0])
+
+    text, peak, second_images = run_once("cache: the second start", "graph_cache_second", show_hide_and_lower_limits)
+    check("cache: the second start bakes nothing", (from_cache in text) and (peak == 0) and ("' stored under " not in text), f"peak {peak}")
+    check("cache: it renders as the first", same_images(first_images, second_images))
+    limits = list(held)
+    check("cache: a limit that holds the scene's items and one more drops the least recently used one",
+          (limits[0] * 1024 * 1024 < own_bytes + 1200000) and (held[limits[0]] == set(items) | {new_key.hex()}), f"own {own_bytes}, {held}")
+    check("cache: limit 0 keeps the items in use alone", held[0] == set(items), f"{len(held[0])} items")
+
+    # Damage that the open does not see: the pages after the schema.
+    size = os.path.getsize(cache)
+    with open(cache, "r+b") as handle:
+        handle.seek(2 * 65536)
+        handle.write(b"\x5a" * (size - 2 * 65536))
+    text, _, damaged_images = run_once("cache: a start with a damaged file", "graph_cache_damaged")
+    check("cache: it renders as the first, with the file damaged", same_images(first_images, damaged_images))
+    run_once("cache: the start after it", "graph_cache_repaired")
+    text, _, _ = run_once("cache: the second start after it", "graph_cache_repaired_second")
+    check("cache: the file was recreated and holds the bakes again", (from_cache in text) and (set(read_store(cache)[0]) == set(items)))
+
+    os.remove(cache)
+    text, _, deleted_images = run_once("cache: a start with the file deleted", "graph_cache_deleted")
+    check("cache: the deleted file is made again", (from_cache not in text) and same_images(first_images, deleted_images) and (set(read_store(cache)[0]) == set(items)))
+
+    shutil.rmtree(os.path.join(workdir, "cache"))
+    open(os.path.join(workdir, "cache"), "w").close()  # no directory can be made there
+    text, _, unwritable_images = run_once("cache: a start without a writable place", "graph_cache_unwritable")
+    check("cache: it says so and renders as the first", ("prepared runs compute their data at every start" in text) and same_images(first_images, unwritable_images))
+    check("cache: the runs left the prepared asset's bytes unchanged", sha256_of(prepared) == prepared_hash)
 
 
 def phase_graph_textures(args, work):
@@ -2364,7 +2473,7 @@ def phase_graph_textures(args, work):
 
         # An Export reads the bakes that are not on the GPU from the editor asset.
         def set_bake_format(value):
-            editor.call("set_scene_settings", {"scene_name": scene, "merge": True, "settings": {"_version": 6, "graph_bake_format": value}})
+            editor.call("set_scene_settings", {"scene_name": scene, "merge": True, "settings": {"_version": 7, "graph_bake_format": value}})
             editor.wait_idle()
         set_bake_format("native_compressed")
         memory = [g for g in editor.call("get_texture_graph_memory").get("graphs", []) if g.get("scene") == scene]
@@ -2412,16 +2521,7 @@ def phase_graph_textures(args, work):
     finally:
         editor.stop()
 
-    editor = Editor(args.editor)
-    try:
-        run = editor.load(os.path.join(load_dir, "graph.quest.erhe_prepared"))
-        graphs = [entry.get("name") for entry in editor.call("get_graph_textures").get("graph_textures", [])]
-        check("load: the prepared run holds the graph texture", GRAPH_NAME in graphs, json.dumps(graphs))
-        baked, names = wait_graph_bakes(editor, run)
-        check("load: the prepared run's material slots hold the graph's bakes", baked, json.dumps(names))
-        check_graph_renders("load: the quest prepared run (the device bakes)", source_images, render_textures(editor, run, images_dir, "graph_load_run"))
-    finally:
-        editor.stop()
+    phase_cache_database(args, work, os.path.join(load_dir, "graph.quest.erhe_prepared"), source_images, images_dir)
 
 
 def scene_identities(editor, scene):

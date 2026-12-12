@@ -1140,6 +1140,40 @@ only (open the source asset to save or export)":
   save and Export runs, refuse the scene the same way, so no other path
   writes it and no editor asset is made for it.
 
+## Cache database
+
+What a prepared run computes from inputs the prepared asset holds - the bakes
+of its texture graphs (`graph_textures` `load`) - is stored in the cache
+database, so that a later start does not compute it again (R11.7). The
+prepared asset stays read-only. `Derived_data_cache`
+(`src/editor/assets/derived_data_cache.hpp`) is the file;
+`Graph_bake_store` is its only user (`doc/editor/graph_texture.md` "Stored
+bakes").
+
+- The file is `cache/derived_data.erhe_cache` under the editor's working
+  directory, one for all scenes: an `erhe::asset_store` container opened
+  `editor_read_write`, on the first lookup of a prepared run. The items have
+  content keys, so scenes share them.
+- It can be deleted at any time. A file of another format version, one that is
+  no container and one whose items cannot be listed are recreated empty. After
+  a failed write the file is checked (`Asset_store::is_intact()`), and a
+  damaged one is recreated empty at its next use. Where no file can be
+  written, a warning says so once and each start computes its data.
+- `Item_info::info` of a cached item is the time of its last use, in
+  milliseconds since the epoch.
+- The size limit is a property of the scene, one per target:
+  `Scene_settings::cache_limit_pc_mib` (2048) and `cache_limit_quest_mib`
+  (512) (Properties "Cache Limit (PC)" and "Cache Limit (Quest)", MCP
+  `set_scene_settings`). The Scene item of a prepared asset carries them. The
+  largest limit of the open prepared runs is in force. It counts the payload
+  bytes.
+- `update_cache()` runs on the background executor when a prepared run has
+  used or stored items or a limit changed, and no graph waits for its lookup:
+  it writes the last use of the items in use and removes the least recently
+  used ones until the rest fits. Items in use stay, also over the limit. The
+  file is rewritten (`VACUUM`) when its free pages exceed a quarter of the
+  limit and 64 MiB; later writes reuse a smaller number of them.
+
 ## Verification
 
 `py -3 scripts/prepared_asset_verify.py --editor <headless editor>` (usage in

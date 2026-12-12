@@ -5,6 +5,7 @@ add_executable(${_target}
     # executable: the editor itself is an executable, so there is no editor
     # library to link against.
     ${CMAKE_CURRENT_SOURCE_DIR}/../asset_paths.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../derived_data_cache.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../editor_asset.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../editor_asset_load.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../local_mesh_items.cpp
@@ -19,6 +20,7 @@ add_executable(${_target}
     ${CMAKE_CURRENT_SOURCE_DIR}/../../operations/operation_group.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../operations/operation_stack_selection.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../scene/world_space_validity.cpp
+    test_derived_data_cache.cpp
     test_editor_asset.cpp
     test_editor_asset_load.cpp
     test_pending_item_removals.cpp

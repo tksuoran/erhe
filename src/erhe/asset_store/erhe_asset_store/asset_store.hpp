@@ -116,6 +116,8 @@ public:
     // R8.13: gives the space of removed items back to the file system.
     auto vacuum() -> bool;
     [[nodiscard]] auto get_database_size() const -> std::optional<std::uint64_t>;
+    // PRAGMA quick_check: reads the whole file. False (logged) when its structure is damaged.
+    [[nodiscard]] auto is_intact() const -> bool;
 
 private:
     friend class Write_transaction;

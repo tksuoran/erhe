@@ -6,12 +6,15 @@
 #include "texture_graph/texture_renderer.hpp"
 
 #include "app_context.hpp"
+#include "app_scenes.hpp"
+#include "assets/derived_data_cache.hpp"
 #include "assets/editor_asset.hpp"
 #include "assets/item_keys.hpp"
 #include "assets/prepared_keys.hpp"
 #include "content_library/content_library.hpp"
 #include "editor_log.hpp"
 #include "scene/generated/graph_bake_format.hpp"
+#include "scene/generated/scene_settings.hpp"
 #include "scene/scene_root.hpp"
 #include "scene/scene_save_service.hpp"
 
@@ -28,6 +31,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <span>
 #include <utility>
 
@@ -107,6 +111,30 @@ constexpr std::array<erhe::dataformat::Format, 8> c_item_formats{
     return renderer.make_bake_target(image.width, image.height, Texture_target_options{.format = key.format, .mipmap = Texture_target_mipmap::generated}, image.data);
 }
 
+// The store lives as long as its editor asset.
+[[nodiscard]] auto make_editor_asset_container(const std::shared_ptr<Editor_asset>& editor_asset) -> Bake_container
+{
+    if (!editor_asset) {
+        return {};
+    }
+    return Bake_container{
+        .kind         = Bake_container_kind::editor_asset,
+        .store        = std::shared_ptr<Asset_store>{editor_asset, &editor_asset->get_store()},
+        .editor_asset = editor_asset
+    };
+}
+
+// The size limit of the cache database in a prepared run of the scene.
+[[nodiscard]] auto get_cache_limit_bytes(const Scene_settings& scene_settings) -> std::uint64_t
+{
+#if defined(ERHE_OS_ANDROID)
+    const int limit_mib = scene_settings.cache_limit_quest_mib;
+#else
+    const int limit_mib = scene_settings.cache_limit_pc_mib;
+#endif
+    return static_cast<std::uint64_t>(std::max(limit_mib, 0)) * 1024 * 1024;
+}
+
 } // anonymous namespace
 
 auto read_bake_source(const Bake_source& source, Texture_renderer& renderer, Graph_bake_image& out) -> bool
@@ -118,7 +146,7 @@ auto read_bake_source(const Bake_source& source, Texture_renderer& renderer, Gra
         out.level_count = 1;
         return renderer.read_level_0(*source.texture, out.data);
     }
-    return source.stored && read_uncompressed_item(source.stored->editor_asset->get_store(), source.stored->key, out);
+    return source.stored && source.stored->container.store && read_uncompressed_item(*source.stored->container.store, source.stored->key, out);
 }
 
 auto read_graph_bake_item(Asset_store& store, const Key& key, Graph_bake_image& out) -> bool
@@ -164,26 +192,51 @@ auto make_graph_bake_use_key(const erhe::hash::Content_hash& bake_key, const Bak
     });
 }
 
+void Graph_bake_store::Background_task::finish()
+{
+    const std::lock_guard<std::mutex> lock{m_mutex};
+    m_done = true;
+    m_condition.notify_all();
+}
+
+void Graph_bake_store::Background_task::wait()
+{
+    std::unique_lock<std::mutex> lock{m_mutex};
+    m_condition.wait(lock, [this]() -> bool { return m_done; });
+}
+
+auto Graph_bake_store::Background_task::is_done() -> bool
+{
+    const std::lock_guard<std::mutex> lock{m_mutex};
+    return m_done;
+}
+
 Graph_bake_store::Graph_bake_store(App_context& context)
     : m_context{context}
+    , m_cache  {std::make_shared<Derived_data_cache>(std::filesystem::path{"cache"} / "derived_data.erhe_cache")}
 {
 }
 
 Graph_bake_store::~Graph_bake_store() noexcept
 {
     if (m_task) {
-        std::unique_lock<std::mutex> lock{m_task->mutex};
-        m_task->condition.wait(lock, [this]() -> bool { return m_task->done; });
+        m_task->wait();
     }
 }
 
-auto Graph_bake_store::find_editor_asset(const Graph_texture& graph_texture) const -> std::shared_ptr<Editor_asset>
+auto Graph_bake_store::find_container(const Graph_texture& graph_texture) -> Bake_container
 {
     const std::shared_ptr<Scene_root> scene_root = get_hosting_scene_root(&graph_texture);
-    if (!scene_root || scene_root->get_source_path().empty() || (m_context.editor_asset_registry == nullptr)) {
+    if (!scene_root) {
         return {};
     }
-    return m_context.editor_asset_registry->find(scene_root->get_source_path());
+    if (scene_root->is_prepared_run()) {
+        return Bake_container{.kind = Bake_container_kind::cache, .store = m_cache->get_store(), .editor_asset = {}};
+    }
+    if (scene_root->get_source_path().empty() || (m_context.editor_asset_registry == nullptr)) {
+        return {};
+    }
+    return make_editor_asset_container(m_context.editor_asset_registry->find(scene_root->get_source_path()));
 }
 
 auto Graph_bake_store::get_family() -> const std::optional<Block_family>&
@@ -195,53 +248,92 @@ auto Graph_bake_store::get_family() -> const std::optional<Block_family>&
     return m_family;
 }
 
-auto Graph_bake_store::read_compressed(
-    Asset_store&                         store,
-    const std::shared_ptr<Editor_asset>& editor_asset,
-    const std::span<const Node_bake>     bakes,
-    Texture_renderer&                    renderer,
-    std::vector<Installed_bake>&         out
+auto Graph_bake_store::can_encode(const Bake_use& use) -> bool
+{
+    const std::optional<Block_family>& family = get_family();
+    return family.has_value() && can_encode_bake(m_context.block_compressor, get_bake_slot_policy(use.slot, family.value()).format);
+}
+
+auto Graph_bake_store::read_compressed(const Bake_container& container, const Node_bake& bake, Texture_renderer& renderer, Installed_bake& out) -> bool
+{
+    const std::optional<Block_family>& family = get_family();
+    if (!family.has_value() || bake.uses.empty() || !bake.key.key.has_value()) {
+        return false;
+    }
+    out.source.stored = std::make_shared<const Stored_bake>(Stored_bake{.container = container, .key = bake.key});
+    Graph_bake_image image;
+    for (const Bake_use& use : bake.uses) {
+        if (
+            !read_graph_bake_item(*container.store, make_graph_bake_use_key(bake.key.key.value(), use, family.value()), image) ||
+            (image.width != bake.key.size) || (image.height != bake.key.size) || (image.format != get_bake_slot_policy(use.slot, family.value()).format)
+        ) {
+            return false;
+        }
+        std::shared_ptr<erhe::graphics::Texture> texture = renderer.make_texture(image.format, image.width, image.height, image.level_count, image.data, bake.key.channel);
+        if (!texture) {
+            return false;
+        }
+        texture->set_texture_properties(get_bake_texture_properties(use.slot, family.value()));
+        out.compressed.push_back(Compressed_slot{.slot = use.slot, .texture = std::move(texture)});
+    }
+    return true;
+}
+
+auto Graph_bake_store::read_node_compressed(
+    const Bake_container&            container,
+    const std::span<const Node_bake> bakes,
+    Texture_renderer&                renderer,
+    std::vector<Installed_bake>&     out
 ) -> bool
 {
     out.clear();
-    const std::optional<Block_family>& family = get_family();
-    if (!family.has_value()) {
-        return false;
-    }
-    Graph_bake_image image;
+    bool ok = true;
+    // Every bake is read, also after a failure: each damaged item is removed, so it is stored again.
     for (const Node_bake& bake : bakes) {
-        if (bake.uses.empty()) {
-            return false; // no slot samples a compressed version of it
+        Installed_bake installed;
+        if (!read_compressed(container, bake, renderer, installed)) {
+            // No compressed version serves it: no slot samples it, or nothing here encodes one.
+            const bool uncompressed = (container.kind == Bake_container_kind::cache) || bake.uses.empty();
+            installed = Installed_bake{};
+            installed.source.texture = uncompressed ? make_stored_bake_target(*container.store, bake.key, renderer) : std::shared_ptr<erhe::graphics::Texture>{};
+            ok = ok && installed.source.texture;
         }
-        Installed_bake& installed = out.emplace_back();
-        installed.source.stored = std::make_shared<const Stored_bake>(Stored_bake{.editor_asset = editor_asset, .key = bake.key});
+        out.push_back(std::move(installed));
+    }
+    return ok;
+}
+
+void Graph_bake_store::add_cache_uses(const std::weak_ptr<Graph_texture>& graph_texture, const Node_bake& bake)
+{
+    m_cache_changed = true;
+    const auto add = [this, &graph_texture](const Key& key) -> void {
+        const bool known = std::any_of(
+            m_cache_uses.begin(), m_cache_uses.end(),
+            [&key, &graph_texture](const Cache_use& use) -> bool {
+                return (use.key == key) && !use.graph_texture.owner_before(graph_texture) && !graph_texture.owner_before(use.graph_texture);
+            }
+        );
+        if (!known) {
+            m_cache_uses.push_back(Cache_use{.graph_texture = graph_texture, .key = key});
+        }
+    };
+    add(make_graph_bake_key(bake.key.key.value()));
+    if (const std::optional<Block_family>& family = get_family(); family.has_value()) {
         for (const Bake_use& use : bake.uses) {
-            if (
-                !read_graph_bake_item(store, make_graph_bake_use_key(bake.key.key.value(), use, family.value()), image) ||
-                (image.width != bake.key.size) || (image.height != bake.key.size) || (image.format != get_bake_slot_policy(use.slot, family.value()).format)
-            ) {
-                return false;
-            }
-            std::shared_ptr<erhe::graphics::Texture> texture = renderer.make_texture(image.format, image.width, image.height, image.level_count, image.data, bake.key.channel);
-            if (!texture) {
-                return false;
-            }
-            texture->set_texture_properties(get_bake_texture_properties(use.slot, family.value()));
-            installed.compressed.push_back(Compressed_slot{.slot = use.slot, .texture = std::move(texture)});
+            add(make_graph_bake_use_key(bake.key.key.value(), use, family.value()));
         }
     }
-    return true;
 }
 
 auto Graph_bake_store::install(Graph_texture& graph_texture, Texture_renderer& renderer, const Graph_bake_format format) -> std::size_t
 {
     ERHE_PROFILE_FUNCTION();
 
-    const std::shared_ptr<Editor_asset> editor_asset = find_editor_asset(graph_texture);
-    if (!editor_asset) {
+    const Bake_container container = find_container(graph_texture);
+    if (!container.store) {
         return 0;
     }
-    Asset_store&                store           = editor_asset->get_store();
+    const bool                  cached          = (container.kind == Bake_container_kind::cache);
     std::size_t                 installed_count = 0;
     std::vector<Node_bake>      bakes;
     std::vector<Installed_bake> installed;
@@ -252,16 +344,18 @@ auto Graph_bake_store::install(Graph_texture& graph_texture, Texture_renderer& r
         node->collect_bakes(bakes);
         const bool stored = !bakes.empty() && std::all_of(
             bakes.begin(), bakes.end(),
-            [&store](const Node_bake& bake) -> bool { return bake.key.key.has_value() && store.contains(make_graph_bake_key(bake.key.key.value())); }
+            [&container, cached](const Node_bake& bake) -> bool {
+                return bake.key.key.has_value() && (cached || container.store->contains(make_graph_bake_key(bake.key.key.value())));
+            }
         );
         if (!stored) {
             continue;
         }
-        if ((format != Graph_bake_format::native_compressed) || !read_compressed(store, editor_asset, bakes, renderer, installed)) {
+        if ((format != Graph_bake_format::native_compressed) || !read_node_compressed(container, bakes, renderer, installed)) {
             installed.clear();
             // Every item is read, also after a failure: each damaged one is removed, so the bake stores them all again.
             for (const Node_bake& bake : bakes) {
-                std::shared_ptr<erhe::graphics::Texture> texture = make_stored_bake_target(store, bake.key, renderer);
+                std::shared_ptr<erhe::graphics::Texture> texture = make_stored_bake_target(*container.store, bake.key, renderer);
                 if (texture) {
                     installed.push_back(Installed_bake{.source = Bake_source{.texture = std::move(texture), .stored = {}}, .compressed = {}});
                 }
@@ -270,12 +364,20 @@ auto Graph_bake_store::install(Graph_texture& graph_texture, Texture_renderer& r
                 continue;
             }
         }
+        if (cached) {
+            for (const Node_bake& bake : bakes) {
+                add_cache_uses(std::dynamic_pointer_cast<Graph_texture>(graph_texture.shared_from_this()), bake);
+            }
+        }
         node->clear_preview_needs_render();
         node->install_bakes(m_context, renderer, installed);
         ++installed_count;
     }
     if (installed_count > 0) {
-        log_textures->info("Texture graph '{}': the bakes of {} output node(s) are from the editor asset", graph_texture.get_name(), installed_count);
+        log_textures->info(
+            "Texture graph '{}': the bakes of {} output node(s) are from the {}",
+            graph_texture.get_name(), installed_count, cached ? "cache database" : "editor asset"
+        );
     }
     return installed_count;
 }
@@ -289,7 +391,8 @@ auto Graph_bake_store::restore(Texture_graph_node& node, Texture_renderer& rende
         if (!stored) {
             continue;
         }
-        const std::shared_ptr<erhe::graphics::Texture> texture = make_stored_bake_target(stored->editor_asset->get_store(), stored->key, renderer);
+        const std::shared_ptr<erhe::graphics::Texture> texture =
+            stored->container.store ? make_stored_bake_target(*stored->container.store, stored->key, renderer) : std::shared_ptr<erhe::graphics::Texture>{};
         if (texture) {
             node.restore_bake(i, texture);
         } else {
@@ -301,22 +404,23 @@ auto Graph_bake_store::restore(Texture_graph_node& node, Texture_renderer& rende
 
 void Graph_bake_store::release_stored(const Graph_texture& graph_texture, Texture_graph_node& node)
 {
-    const std::shared_ptr<Editor_asset> editor_asset = find_editor_asset(graph_texture);
-    if (!editor_asset) {
+    const Bake_container container = find_container(graph_texture);
+    if (container.kind == Bake_container_kind::none) {
         return; // without a stored copy the uncompressed bakes stay
     }
+    const bool cached = (container.kind == Bake_container_kind::cache);
     std::vector<Node_bake> bakes;
     node.collect_bakes(bakes);
     for (const Node_bake& bake : bakes) {
-        if (bake.source.texture && bake.key.key.has_value() && editor_asset->get_store().contains(make_graph_bake_key(bake.key.key.value()))) {
-            node.release_bake(bake.index, std::make_shared<const Stored_bake>(Stored_bake{.editor_asset = editor_asset, .key = bake.key}));
+        if (bake.source.texture && bake.key.key.has_value() && (cached || container.store->contains(make_graph_bake_key(bake.key.key.value())))) {
+            node.release_bake(bake.index, std::make_shared<const Stored_bake>(Stored_bake{.container = container, .key = bake.key}));
         }
     }
 }
 
-void Graph_bake_store::request_store(const std::shared_ptr<Graph_texture>& graph_texture, const std::shared_ptr<Editor_asset>& editor_asset, std::function<void()>&& on_done)
+void Graph_bake_store::request_store(const std::shared_ptr<Graph_texture>& graph_texture, const Bake_container& container, std::function<void()>&& on_done)
 {
-    m_requests.push_back(Request{.graph_texture = graph_texture, .editor_asset = editor_asset, .on_done = std::move(on_done), .bakes = {}});
+    m_requests.push_back(Request{.graph_texture = graph_texture, .container = container, .on_done = std::move(on_done), .bakes = {}});
 }
 
 void Graph_bake_store::store_scene(Scene_root& scene_root, const std::filesystem::path& source_path, const std::filesystem::path& record_path)
@@ -339,7 +443,7 @@ void Graph_bake_store::store_scene(Scene_root& scene_root, const std::filesystem
     for (const std::shared_ptr<Graph_texture>& graph_texture : graph_textures) {
         const std::weak_ptr<Graph_texture> weak_graph_texture = graph_texture;
         // A bake that is stored now may leave the GPU.
-        request_store(graph_texture, editor_asset, [this, weak_graph_texture]() { m_context.texture_graph_baker->request_format_update(weak_graph_texture); });
+        request_store(graph_texture, make_editor_asset_container(editor_asset), [this, weak_graph_texture]() { m_context.texture_graph_baker->request_format_update(weak_graph_texture); });
     }
 }
 
@@ -372,18 +476,25 @@ auto Graph_bake_store::start_task(Request& request, Pending_bake& pending, Textu
         return false;
     }
     const std::optional<Block_family>& family = get_family();
-    const Asset_store& store  = request.editor_asset->get_store();
+    const Asset_store& store  = *request.container.store;
+    const bool         cached = (request.container.kind == Bake_container_kind::cache);
     const erhe::hash::Content_hash& bake_key = bake.key.key.value();
-    std::shared_ptr<Task> task = std::make_shared<Task>();
-    task->store_uncompressed = !store.contains(make_graph_bake_key(bake_key));
+    std::shared_ptr<Store_task> task = std::make_shared<Store_task>();
+    bool compressed = family.has_value() && !bake.uses.empty(); // every slot samples a compressed version
     if (family.has_value()) {
         task->family = family.value();
         for (const Bake_use& use : bake.uses) {
-            const bool encodes = can_encode_bake(m_context.block_compressor, get_bake_slot_policy(use.slot, task->family).format);
-            if (encodes && (bake.source.get_format() == get_bake_format(use.slot)) && !store.contains(make_graph_bake_use_key(bake_key, use, task->family))) {
+            if (!can_encode(use) || (bake.source.get_format() != get_bake_format(use.slot))) {
+                compressed = false;
+            } else if (!store.contains(make_graph_bake_use_key(bake_key, use, task->family))) {
                 task->uses.push_back(use);
             }
         }
+    }
+    // The cache holds what the device samples, the editor asset both versions.
+    task->store_uncompressed = !(cached && compressed) && !store.contains(make_graph_bake_key(bake_key));
+    if (cached) {
+        add_cache_uses(request.graph_texture, bake);
     }
     if (!task->store_uncompressed && task->uses.empty()) {
         return false;
@@ -396,19 +507,26 @@ auto Graph_bake_store::start_task(Request& request, Pending_bake& pending, Textu
         log_textures->warn("Texture graph bake '{}' could not be read; it is not stored", task->name);
         return false;
     }
-    task->editor_asset      = request.editor_asset;
-    task->key               = bake.key;
-    task->block_compressor  = m_context.block_compressor;
-    m_task = task;
-    if (m_context.background_executor != nullptr) {
-        m_context.background_executor->silent_async([task]() { run_task(*task); });
-    } else {
-        run_task(*task);
-    }
+    task->container        = request.container;
+    task->cache            = cached ? m_cache : std::shared_ptr<Derived_data_cache>{};
+    task->key              = bake.key;
+    task->block_compressor = m_context.block_compressor;
+    run_in_background(task, [task]() { run_store_task(*task); });
     return true;
 }
 
-void Graph_bake_store::run_task(Task& task)
+void Graph_bake_store::run_in_background(const std::shared_ptr<Background_task>& task, std::function<void()>&& function)
+{
+    m_task = task;
+    if (m_context.background_executor != nullptr) {
+        m_context.background_executor->silent_async([task, function = std::move(function)]() { function(); task->finish(); });
+    } else {
+        function();
+        task->finish();
+    }
+}
+
+void Graph_bake_store::run_store_task(Store_task& task)
 {
     ERHE_PROFILE_FUNCTION();
 
@@ -425,35 +543,83 @@ void Graph_bake_store::run_task(Task& task)
             log_textures->warn("Texture graph bake '{}' is stored without its {} version: {}", task.name, c_str(use.slot), error);
         }
     }
+    // A cached bake whose encode failed is shown uncompressed.
+    const bool store_uncompressed = task.store_uncompressed || (task.cache && (blocks.size() < task.uses.size()));
+    bool ok = false;
     {
-        erhe::asset_store::Write_transaction transaction{task.editor_asset->get_store()};
-        bool ok = transaction.is_active();
-        if (ok && task.store_uncompressed) {
+        erhe::asset_store::Write_transaction transaction{*task.container.store};
+        ok = transaction.is_active();
+        if (ok && store_uncompressed) {
             ok = put_image(transaction, make_graph_bake_key(bake_key), task.image);
         }
         for (const std::pair<Key, Graph_bake_image>& entry : blocks) {
             ok = ok && put_image(transaction, entry.first, entry.second);
         }
-        if (ok && transaction.commit()) {
-            log_textures->info("Texture graph bake '{}' stored under {} ({} compressed version(s))", task.name, bake_key.to_hex(), blocks.size());
-        } else {
-            log_textures->warn("Texture graph bake '{}' is not stored: '{}' took no write", task.name, task.editor_asset->get_asset_path().string());
-        }
+        ok = ok && transaction.commit();
     }
-    task.editor_asset->invalidate_item_catalog();
-    const std::lock_guard<std::mutex> lock{task.mutex};
-    task.done = true;
-    task.condition.notify_all();
+    if (ok) {
+        log_textures->info("Texture graph bake '{}' stored under {} ({} compressed version(s))", task.name, bake_key.to_hex(), blocks.size());
+    } else {
+        log_textures->warn("Texture graph bake '{}' is not stored: '{}' took no write", task.name, task.container.store->get_path().string());
+    }
+    if (task.container.editor_asset) {
+        task.container.editor_asset->invalidate_item_catalog();
+    }
+    if (task.cache && !ok) {
+        task.cache->check_after_failed_write(task.container.store);
+    }
+}
+
+void Graph_bake_store::on_cache_limit_changed()
+{
+    m_cache_changed = true;
+}
+
+void Graph_bake_store::update_cache_database()
+{
+    bool          prepared_run = false;
+    std::uint64_t limit_bytes  = 0;
+    for (const std::shared_ptr<Scene_root>& scene_root : m_context.app_scenes->get_scene_roots()) {
+        const std::shared_ptr<Content_library> content_library = scene_root->get_content_library();
+        if (!scene_root->is_prepared_run() || !content_library) {
+            continue;
+        }
+        const std::vector<std::shared_ptr<Graph_texture>> graph_textures = content_library->get_all<Graph_texture>();
+        if (std::any_of(graph_textures.begin(), graph_textures.end(), [](const std::shared_ptr<Graph_texture>& graph_texture) -> bool { return graph_texture->wants_stored_bakes(); })) {
+            return; // its items are not known to be in use yet
+        }
+        prepared_run = true;
+        limit_bytes  = std::max(limit_bytes, get_cache_limit_bytes(scene_root->get_scene_settings()));
+    }
+    m_cache_changed = false;
+    if (!prepared_run) {
+        return; // no limit is in force
+    }
+    const std::shared_ptr<Asset_store> store = m_cache->get_store();
+    if (!store) {
+        return;
+    }
+    std::erase_if(m_cache_uses, [](const Cache_use& use) -> bool { return use.graph_texture.expired(); });
+    Item_key_set in_use;
+    for (const Cache_use& use : m_cache_uses) {
+        in_use.insert(use.key);
+    }
+    const std::int64_t now_ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+    run_in_background(
+        std::make_shared<Background_task>(),
+        [cache = m_cache, store, in_use = std::move(in_use), limit_bytes, now_ms]() {
+            if (!update_cache(*store, in_use, limit_bytes, now_ms)) {
+                cache->check_after_failed_write(store);
+            }
+        }
+    );
 }
 
 void Graph_bake_store::update(Texture_renderer& renderer)
 {
     if (m_task) {
-        {
-            const std::lock_guard<std::mutex> lock{m_task->mutex};
-            if (!m_task->done) {
-                return;
-            }
+        if (!m_task->is_done()) {
+            return;
         }
         m_task.reset();
         if (m_context.scene_save_service != nullptr) {
@@ -478,11 +644,14 @@ void Graph_bake_store::update(Texture_renderer& renderer)
             on_done();
         }
     }
+    if (m_cache_changed && (m_context.app_scenes != nullptr)) {
+        update_cache_database();
+    }
 }
 
 auto Graph_bake_store::get_pending_count() const -> std::size_t
 {
-    return m_requests.size() + ((m_task && m_requests.empty()) ? 1u : 0u);
+    return m_requests.size() + (((m_task || m_cache_changed) && m_requests.empty()) ? 1u : 0u);
 }
 
 void collect_graph_bake_item_keys(App_context& context, const Scene_root& scene_root, std::vector<Key>& out)

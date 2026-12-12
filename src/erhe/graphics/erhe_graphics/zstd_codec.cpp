@@ -4,13 +4,21 @@
 #include <zstd/zstd.h>
 
 #include <cstddef>
+#include <memory>
 
 namespace erhe::graphics {
 
 auto zstd_compress(const std::span<const std::uint8_t> data, const int level) -> std::vector<std::uint8_t>
 {
     std::vector<std::uint8_t> frame(ZSTD_compressBound(data.size()));
-    const std::size_t result = ZSTD_compress(frame.data(), frame.size(), data.data(), data.size(), level);
+    const std::unique_ptr<ZSTD_CCtx, decltype(&ZSTD_freeCCtx)> context{ZSTD_createCCtx(), &ZSTD_freeCCtx};
+    if (!context) {
+        log_texture->warn("zstd: no compression context");
+        return {};
+    }
+    static_cast<void>(ZSTD_CCtx_setParameter(context.get(), ZSTD_c_compressionLevel, level));
+    static_cast<void>(ZSTD_CCtx_setParameter(context.get(), ZSTD_c_checksumFlag, 1));
+    const std::size_t result = ZSTD_compress2(context.get(), frame.data(), frame.size(), data.data(), data.size());
     if (ZSTD_isError(result)) {
         log_texture->warn("zstd: compressing {} bytes failed: {}", data.size(), ZSTD_getErrorName(result));
         return {};
