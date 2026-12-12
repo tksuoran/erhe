@@ -41,10 +41,11 @@ import urllib.request
 import zlib
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import editor_build  # noqa: E402
 from erhe_mcp import McpClient, wait_for_save  # noqa: E402
 from prepared_asset_verify import REPO_ROOT, Editor, png_bytes  # noqa: E402
 
-DEFAULT_EDITOR = "build_vs2026_vulkan_headless/bin/Debug/editor.exe" if sys.platform == "win32" else "build_ninja_linux_vulkan_headless/bin/editor"
+DEFAULT_EDITOR = editor_build.default_editor()
 PORT = 3743
 LOG_PATH = pathlib.Path(REPO_ROOT) / "logs" / "log.txt"
 TMP_DIR = pathlib.Path(REPO_ROOT) / "logs" / "texgraph_smoke"

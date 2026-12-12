@@ -113,6 +113,7 @@ from mcp_call import rpc
 from mcp_viewport_isolation import isolate_viewport
 from occlusion_wall_check import BEHIND, BEYOND, FRONT, ROOM, box, mcp
 from visible_entries_check import LOG_PATH, Config_backup, launch_editor, stop_editor
+import editor_build  # noqa: E402
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -692,7 +693,7 @@ def launch_with(editor, extra_args):
     time.sleep(3.0)  # a previous editor's last log writes
     open(LOG_PATH, "w").close()
     env = dict(os.environ, ERHE_AI_DRIVER="1")
-    process = subprocess.Popen([exe] + extra_args, cwd=REPO, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    process = subprocess.Popen([exe, *editor_build.MODE_ARGUMENTS] + extra_args, cwd=REPO, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     pattern = re.compile(r"MCP server: listening on 127\.0\.0\.1:(\d+) \(pid (\d+)")
     deadline = time.monotonic() + 300.0
     while time.monotonic() < deadline:

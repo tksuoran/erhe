@@ -73,11 +73,12 @@ SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT   = os.path.dirname(SCRIPTS_DIR)
 sys.path.insert(0, SCRIPTS_DIR)
 sys.path.insert(0, os.path.join(SCRIPTS_DIR, "creations"))
+import editor_build  # noqa: E402
 
 from common import Creation  # noqa: E402
 import creation_26_fp16_test_rooms as rooms  # noqa: E402
 
-DEFAULT_EDITOR = os.path.join("build_vs2026_vulkan_headless", "bin", "Debug", "editor.exe")
+DEFAULT_EDITOR = editor_build.default_editor()
 
 PATH_NAMES = {1: "material", 2: "brdf", 4: "accumulate", 8: "attenuation", 16: "visibility"}
 LOW_END_SET = 31
@@ -136,7 +137,7 @@ def launch_editor(editor_exe, port, extra_args):
     flags = 0
     if os.name == "nt":
         flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NO_WINDOW
-    command = [exe, "--commands", os.path.join("config", "editor", "commands_empty.json")] + list(extra_args)
+    command = [exe, *editor_build.MODE_ARGUMENTS, "--commands", os.path.join("config", "editor", "commands_empty.json")] + list(extra_args)
     process = subprocess.Popen(command, cwd=REPO_ROOT, env=env, creationflags=flags,
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     pattern = re.compile(r"MCP server: listening on 127\.0\.0\.1:(\d+) \(pid (\d+)")

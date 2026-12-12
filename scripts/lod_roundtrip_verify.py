@@ -45,11 +45,12 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import editor_build  # noqa: E402
 from erhe_mcp import McpClient, check_true, report  # noqa: E402
 
 REPO_ROOT      = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LOG_PATH       = os.path.join(REPO_ROOT, "logs", "log.txt")
-DEFAULT_EDITOR = os.path.join("build_xcode_metal_headless", "bin", "Debug", "editor")
+DEFAULT_EDITOR = editor_build.default_editor()
 MESHES         = ("torus", "capsule")
 LEVEL_COUNT    = 6
 TARGET         = [0.0, 1.0, -4.0]
@@ -63,7 +64,7 @@ def launch_editor(editor_exe):
     open(LOG_PATH, "w").close()
     env = dict(os.environ, ERHE_AI_DRIVER="1")
     flags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
-    process = subprocess.Popen([exe], cwd=REPO_ROOT, env=env, creationflags=flags,
+    process = subprocess.Popen([exe, *editor_build.MODE_ARGUMENTS], cwd=REPO_ROOT, env=env, creationflags=flags,
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     deadline = time.monotonic() + 300.0
     pattern = re.compile(r"MCP server: listening on 127\.0\.0\.1:(\d+) \(pid (\d+)")

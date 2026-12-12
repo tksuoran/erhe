@@ -1991,6 +1991,10 @@ void Texture_graph_window::show_group_file_dialog(const Texture_group_file_actio
     if (m_app_context.app_message_bus == nullptr) {
         return;
     }
+    if ((m_app_context.context_window != nullptr) && m_app_context.context_window->is_headless()) {
+        m_group_status = "A headless run has no native file dialog; type the path";
+        return;
+    }
     if (!m_file_chosen_subscribed) {
         m_file_chosen_subscription = m_app_context.app_message_bus->texture_group_file_chosen.subscribe(
             [this](Texture_group_file_chosen_message& message) {

@@ -125,7 +125,7 @@ void terminate_process(Launched_editor& editor)
 #endif
 }
 
-// Spawns the editor detached from this process (no inherited handles, own
+// Spawns the editor (--headless) detached from this process (no inherited handles, own
 // process group, no console window) with the given working directory and
 // the MCP port (and token file, when not empty) and the variables of
 // doc/testing.md "mcp_server_tests" in its environment. Fills the process
@@ -149,7 +149,7 @@ auto spawn_editor(
     SetEnvironmentVariableA("ERHE_FRAME_PACING_ENFORCE", "0");
     SetEnvironmentVariableA("ERHE_MCP_TOKEN_FILE", token_file.empty() ? nullptr : token_file.c_str());
 
-    std::string command_line = "\"" + editor_path + "\"";
+    std::string command_line = "\"" + editor_path + "\" --headless";
     STARTUPINFOA        startup_info{};
     PROCESS_INFORMATION process_info{};
     startup_info.cb = sizeof(startup_info);
@@ -208,7 +208,7 @@ auto spawn_editor(
         } else {
             setenv("ERHE_MCP_TOKEN_FILE", token_file.c_str(), 1);
         }
-        execl(editor_path.c_str(), editor_path.c_str(), static_cast<char*>(nullptr));
+        execl(editor_path.c_str(), editor_path.c_str(), "--headless", static_cast<char*>(nullptr));
         _exit(127);
     }
     editor.pid = pid;

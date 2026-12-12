@@ -24,6 +24,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import editor_build  # noqa: E402
 
 from erhe_mcp import McpClient, wait_for_server  # noqa: E402
 
@@ -75,7 +76,7 @@ def run_once(run_index: int, editor_path: str, repo_root: str, timeout_s: float)
     environment["ERHE_MCP_PORT"] = str(port)
 
     process = subprocess.Popen(
-        [editor_path],
+        [editor_path, *editor_build.MODE_ARGUMENTS],
         cwd=repo_root,
         env=environment,
         stdout=subprocess.DEVNULL,
@@ -154,8 +155,8 @@ def main() -> int:
     parser.add_argument("--runs", type=int, default=20, help="number of editor startups (default 20)")
     parser.add_argument(
         "--build-dir",
-        default="build_vs2026_vulkan_headless",
-        help="build tree holding the editor (default build_vs2026_vulkan_headless)",
+        default="build_vs2026_vulkan",
+        help="build tree holding the editor (default build_vs2026_vulkan)",
     )
     parser.add_argument("--config", default="Debug", help="multi-config build type (default Debug)")
     parser.add_argument("--timeout", type=float, default=180.0, help="per-phase timeout in seconds (default 180)")

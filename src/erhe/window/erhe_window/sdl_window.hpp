@@ -138,9 +138,13 @@ public:
     [[nodiscard]] auto is_paused              () const -> bool;
     [[nodiscard]] auto consume_swapchain_dirty() -> bool;
 
+    // Window_mode::headless: no SDL window exists (get_sdl_window() is null) and SDL video is not initialized.
+    [[nodiscard]] auto is_headless() const -> bool;
+
     // Window activity state, queried from SDL_GetWindowFlags() each call so it
     // is always authoritative and self-healing (no event bookkeeping). Used by
     // the main loop to render at a reduced frequency when the window is idle.
+    // Headless: always active.
     [[nodiscard]] auto is_focused   () const -> bool; // has keyboard input focus
     [[nodiscard]] auto is_minimized () const -> bool;
     [[nodiscard]] auto is_occluded  () const -> bool; // fully covered by other windows
@@ -191,6 +195,8 @@ private:
     // Dispatch a single SDL_Event (passed as void* to keep SDL out of this
     // public header). Shared by the timed-wait and poll paths in poll_events().
     void handle_sdl_event(void* sdl_event);
+    // Runs the event synthesizer and hands the events collected since the last poll to get_input_events().
+    void swap_input_events();
     void update_hdr_state();
     void apply_hdr_reference_white();
 

@@ -2760,6 +2760,7 @@ public:
 #endif
 
         erhe::window::Window_configuration configuration{
+            .mode              = m_window_mode,
             .use_depth         = m_app_context.OpenXR_mirror,
             .use_stencil       = m_app_context.OpenXR_mirror,
             .msaa_sample_count = m_app_context.OpenXR_mirror ? 0 : 0,
@@ -2827,10 +2828,11 @@ public:
         }
     }
 
-    Editor(std::string startup_commands_path, std::string startup_scene_path, bool no_startup_scene, bool force_post_processing_off, bool fix_gltf_spot_lights, const std::string& benchmark_path, const Headset_culling headset_culling, const std::string& shader_variant_browser_directory, const std::string& shader_analytics_directory, const Shader_analytics_default shader_analytics_default)
+    Editor(std::string startup_commands_path, std::string startup_scene_path, bool no_startup_scene, bool force_post_processing_off, bool fix_gltf_spot_lights, const std::string& benchmark_path, const Headset_culling headset_culling, const std::string& shader_variant_browser_directory, const std::string& shader_analytics_directory, const Shader_analytics_default shader_analytics_default, const erhe::window::Window_mode window_mode)
         : m_startup_commands_path{std::move(startup_commands_path)}
         , m_startup_scene_path   {std::move(startup_scene_path)}
         , m_no_startup_scene     {no_startup_scene}
+        , m_window_mode          {window_mode}
         , m_graphics_config     {erhe::codegen::load_config<Graphics_config>       ("config/editor/erhe_graphics.json")}
         , m_mesh_memory_config  {erhe::codegen::load_config<Mesh_memory_config>    ("config/editor/mesh_memory.json")}
         , m_renderer_config     {load_renderer_config()}
@@ -6064,6 +6066,7 @@ public:
     std::unique_ptr<Benchmark_driver>   m_benchmark_driver;
     std::string                         m_startup_scene_path;    // startup scene bundle path (--scene); when set, loaded instead of running the commands.json scene build
     bool                                m_no_startup_scene{false}; // --no-scene: start with an empty scene (default camera only; no procedural scene, no scene load); takes precedence over --scene
+    erhe::window::Window_mode           m_window_mode;             // --headless
     Graphics_config                     m_graphics_config;
     Mesh_memory_config                  m_mesh_memory_config;
     Renderer_config                     m_renderer_config;
@@ -6073,7 +6076,7 @@ public:
     // Editor_settings_config and its autosave. Declared before all parts so
     // it outlives every collect-callback client (e.g. Scene_view dtors
     // unregister against the store).
-    App_settings                        m_app_settings;
+    App_settings                        m_app_settings{m_window_mode};
     Render_settings_frames              m_render_settings; // the render phase's copies of the settings, one per frame in flight (renderers/render_settings.hpp)
     // Convenience alias for the loaded config; same object as
     // m_app_settings.config().
@@ -6367,7 +6370,7 @@ public:
     std::unique_ptr<Mcp_server         >                     m_mcp_server;
 };
 
-void run_editor(const std::string& startup_commands_path, const std::string& startup_scene_path, const bool no_startup_scene, const bool force_post_processing_off, const bool fix_gltf_spot_lights, const std::string& benchmark_path, const Headset_culling headset_culling, const std::string& shader_variant_browser_directory, const std::string& shader_analytics_directory, const Shader_analytics_default shader_analytics_default)
+void run_editor(const std::string& startup_commands_path, const std::string& startup_scene_path, const bool no_startup_scene, const bool force_post_processing_off, const bool fix_gltf_spot_lights, const std::string& benchmark_path, const Headset_culling headset_culling, const std::string& shader_variant_browser_directory, const std::string& shader_analytics_directory, const Shader_analytics_default shader_analytics_default, const erhe::window::Window_mode window_mode)
 {
 //#if defined(ERHE_PROFILE_LIBRARY_TRACY) && TRACY_ENABLE
 //    while (!TracyIsConnected) {
@@ -6530,7 +6533,7 @@ void run_editor(const std::string& startup_commands_path, const std::string& sta
         //    editor.tick();
         //}
 
-        Editor editor{startup_commands_path, startup_scene_path, no_startup_scene, force_post_processing_off, fix_gltf_spot_lights, benchmark_path, headset_culling, shader_variant_browser_directory, shader_analytics_directory, shader_analytics_default};
+        Editor editor{startup_commands_path, startup_scene_path, no_startup_scene, force_post_processing_off, fix_gltf_spot_lights, benchmark_path, headset_culling, shader_variant_browser_directory, shader_analytics_directory, shader_analytics_default, window_mode};
         editor.run();
     }
 

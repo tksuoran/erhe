@@ -18,7 +18,8 @@
 
 namespace editor {
 
-App_settings::App_settings()
+App_settings::App_settings(const erhe::window::Window_mode window_mode)
+    : m_store{window_mode}
 {
     // Live state owned here persists through the store's autosave like any
     // other collect-callback client. App_settings is an app-lifetime member

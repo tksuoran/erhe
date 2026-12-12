@@ -165,6 +165,7 @@ import time
 import zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import editor_build  # noqa: E402
 from erhe_mcp import McpClient  # noqa: E402
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -226,7 +227,7 @@ class Editor:
         # Every MCP call waits for a frame: frames follow each other, not the display's refresh.
         env.setdefault("ERHE_FRAME_PACING_ENFORCE", "0")
         flags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
-        self.process = subprocess.Popen([self.exe], cwd=workdir, env=env, creationflags=flags,
+        self.process = subprocess.Popen([self.exe, *editor_build.MODE_ARGUMENTS], cwd=workdir, env=env, creationflags=flags,
                                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         LAUNCHED.append(self)
         pattern = re.compile(r"MCP server: listening on 127\.0\.0\.1:(\d+) \(pid (\d+)")

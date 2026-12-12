@@ -5,6 +5,7 @@
 #   include <string>
 #elif defined(ERHE_WINDOW_LIBRARY_SDL)
 #   include <SDL3/SDL_clipboard.h>
+#   include <SDL3/SDL_init.h>
 #   include <SDL3/SDL_stdinc.h>
 #   include <string>
 #endif
@@ -28,8 +29,7 @@ void copy_to_clipboard(std::string_view text)
         start = end + 1;
     }
 #elif defined(ERHE_WINDOW_LIBRARY_SDL)
-    const std::string null_terminated{text};
-    SDL_SetClipboardText(null_terminated.c_str());
+    set_clipboard_text(text);
 #else
     // No SDL clipboard backend for the selected window library (glfw / none):
     // copy_to_clipboard() is a no-op.
@@ -40,7 +40,7 @@ void copy_to_clipboard(std::string_view text)
 auto has_system_clipboard() -> bool
 {
 #if defined(ERHE_WINDOW_LIBRARY_SDL) && !defined(__ANDROID__)
-    return true;
+    return SDL_WasInit(SDL_INIT_VIDEO) != 0; // not in a headless run
 #else
     return false;
 #endif
@@ -49,6 +49,9 @@ auto has_system_clipboard() -> bool
 void set_clipboard_text(std::string_view text)
 {
 #if defined(ERHE_WINDOW_LIBRARY_SDL) && !defined(__ANDROID__)
+    if (!has_system_clipboard()) {
+        return;
+    }
     const std::string null_terminated{text};
     SDL_SetClipboardText(null_terminated.c_str());
 #else
@@ -59,6 +62,9 @@ void set_clipboard_text(std::string_view text)
 auto get_clipboard_text() -> std::string
 {
 #if defined(ERHE_WINDOW_LIBRARY_SDL) && !defined(__ANDROID__)
+    if (!has_system_clipboard()) {
+        return {};
+    }
     char* const text = SDL_GetClipboardText();
     if (text == nullptr) {
         return {};

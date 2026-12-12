@@ -188,12 +188,13 @@ import time
 import zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import editor_build  # noqa: E402
 
 import prepared_asset_verify as pav  # noqa: E402
 from erhe_mcp import wait_for_save  # noqa: E402
 from prepared_asset_verify import Editor, check  # noqa: E402
 
-DEFAULT_EDITOR = "build_vs2026_vulkan_headless/bin/Debug/editor.exe" if sys.platform == "win32" else "build_ninja_linux_vulkan_headless/bin/editor"
+DEFAULT_EDITOR = editor_build.default_editor()
 SDF_FUNCTION_KEY = 12
 FLOAT_KEY        = 2
 BOOL_KEY         = 4

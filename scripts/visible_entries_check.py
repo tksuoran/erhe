@@ -37,6 +37,7 @@ import time
 
 from occlusion_wall_check import BEHIND, EYE, FRONT, box, mcp
 from mcp_viewport_isolation import isolate_viewport
+import editor_build  # noqa: E402
 
 REPO     = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LOG_PATH = os.path.join(REPO, "logs", "log.txt")
@@ -99,7 +100,7 @@ def launch_editor(editor):
     os.makedirs(os.path.dirname(LOG_PATH), exist_ok=True)
     open(LOG_PATH, "w").close()
     env = dict(os.environ, ERHE_AI_DRIVER="1")
-    process = subprocess.Popen([exe], cwd=REPO, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    process = subprocess.Popen([exe, *editor_build.MODE_ARGUMENTS], cwd=REPO, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     pattern = re.compile(r"MCP server: listening on 127\.0\.0\.1:(\d+) \(pid (\d+)")
     deadline = time.monotonic() + 240.0
     while time.monotonic() < deadline:

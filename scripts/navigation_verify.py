@@ -58,7 +58,7 @@ settings, marks a seed on the floor and checks over MCP:
   next build keeps none.
 
 Usage: python3 scripts/navigation_verify.py [--editor <binary>] [--keep] [--only-span-tops]
-(default editor: build_ninja_linux_vulkan_headless/bin/editor when built, else build/Ninja_Vulkan_Debug/bin/editor)
+(default editor: scripts/editor_build.py)
 """
 
 import argparse
@@ -71,6 +71,7 @@ import tempfile
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import editor_build  # noqa: E402
 import prepared_asset_verify as pav  # noqa: E402
 from prepared_asset_verify import Editor, Gltf_builder, check  # noqa: E402
 from mcp_viewport_isolation import isolate_viewport  # noqa: E402
@@ -1158,17 +1159,12 @@ def check_span_tops(editor, work):
     editor.close(scene)
 
 
-HEADLESS_EDITOR = "build_ninja_linux_vulkan_headless/bin/editor"
-DEBUG_EDITOR    = "build/Ninja_Vulkan_Debug/bin/editor"
 
-
-def default_editor():
-    return HEADLESS_EDITOR if os.path.isfile(os.path.join(pav.REPO_ROOT, HEADLESS_EDITOR)) else DEBUG_EDITOR
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--editor", default=default_editor(), help="editor binary (relative to the repository root or absolute); "
+    parser.add_argument("--editor", default=editor_build.default_editor(), help="editor binary (relative to the repository root or absolute); "
                         "default: the Linux headless tree's editor when it is built, else the Linux Debug tree's")
     parser.add_argument("--keep", action="store_true", help="keep the work directory")
     parser.add_argument("--only-span-tops", action="store_true", help="run the span tops checks alone")

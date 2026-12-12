@@ -8,9 +8,17 @@ namespace erhe::window {
 
 class Context_window;
 
+// headless: no native window and no display; the graphics device runs surfaceless
+// (doc/agents/editor_runs.md "Headless runs"). Vulkan and Metal only.
+enum class Window_mode : unsigned int {
+    windowed = 0,
+    headless
+};
+
 class Window_configuration
 {
 public:
+    Window_mode     mode                    {Window_mode::windowed};
     int             color_bit_depth         {8};
     bool            use_depth               {false};
     bool            use_stencil             {false};

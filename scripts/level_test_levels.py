@@ -50,11 +50,12 @@ SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(SCRIPTS)
 sys.path.insert(0, SCRIPTS)
 sys.path.insert(0, os.path.join(SCRIPTS, "creations"))
+import editor_build  # noqa: E402
 
 from erhe_mcp import McpClient  # noqa: E402
 from common import look_at_quaternion  # noqa: E402
 
-DEFAULT_EDITOR = os.path.join("build_xcode_metal_headless", "bin", "Debug", "editor")
+DEFAULT_EDITOR = editor_build.default_editor()
 IMAGE_DIR = os.path.join(REPO, "logs", "level_test_levels")
 SCENE_DIR = os.path.join(REPO, "res", "editor", "scenes", "level_tests")
 IMAGE_WIDTH = 1600

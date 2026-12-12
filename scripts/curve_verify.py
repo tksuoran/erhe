@@ -68,7 +68,7 @@ depend on the user's window layout.
   an AI-driven run saves no config file).
 
 Usage: python3 scripts/curve_verify.py [--editor <binary>] [--image <png path>] [--keep] [--sections base,lattice,viewport,level]
-(default editor: build_ninja_linux_vulkan_headless/bin/editor when built, else build/Ninja_Vulkan_Debug/bin/editor)
+(default editor: scripts/editor_build.py)
 """
 
 import argparse
@@ -82,22 +82,18 @@ import tempfile
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import editor_build  # noqa: E402
 import prepared_asset_verify as pav  # noqa: E402
 from prepared_asset_verify import Editor, check  # noqa: E402
 from mcp_viewport_isolation import isolate_viewport  # noqa: E402
 import level_tools_verify as ltv  # noqa: E402 - the viewport projection and gizmo drag helpers
 
-HEADLESS_EDITOR = "build_ninja_linux_vulkan_headless/bin/editor"
-DEBUG_EDITOR    = "build/Ninja_Vulkan_Debug/bin/editor"
 DEFAULT_IMAGE   = os.path.join("logs", "curve_selected.png")
 POINTS_IMAGE    = os.path.join("logs", "curve_point_selection.png")
 RESTORED_CONFIG_FILES = [os.path.join("config", "editor", name) for name in ("editor_settings.json", "desktop_windows.json", "user_state.json", "desktop_window_imgui_host_imgui.ini")]
 TOLERANCE = 1.0e-5
 KAPPA = 0.5522847498307936  # 4/3 (sqrt(2) - 1): the cubic quarter circle
 
-
-def default_editor():
-    return HEADLESS_EDITOR if os.path.isfile(os.path.join(pav.REPO_ROOT, HEADLESS_EDITOR)) else DEBUG_EDITOR
 
 
 def f32(x):
@@ -1648,7 +1644,7 @@ def run_base(editor, work, image_path):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--editor", default=default_editor(), help="editor binary (relative to the repository root or absolute)")
+    parser.add_argument("--editor", default=editor_build.default_editor(), help="editor binary (relative to the repository root or absolute)")
     parser.add_argument("--image", default=DEFAULT_IMAGE, help="where the selected-curve screenshot is written")
     parser.add_argument("--keep", action="store_true", help="keep the work directory")
     parser.add_argument("--sections", default="base,lattice,viewport,hover,level", help="comma-separated sections to run (base, lattice, viewport, hover, level)")

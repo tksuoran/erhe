@@ -45,11 +45,12 @@ import sys
 import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import editor_build  # noqa: E402
 
 import prepared_asset_verify as pav  # noqa: E402
 from prepared_asset_verify import Editor, check  # noqa: E402
 
-DEFAULT_EDITOR = "build_vs2026_vulkan_headless/bin/Debug/editor.exe" if sys.platform == "win32" else "build_ninja_linux_vulkan_headless/bin/editor"
+DEFAULT_EDITOR = editor_build.default_editor()
 TOLERANCE = 1.0e-5
 
 # The defaults of doc/plans/detail_blend_weight_design.md BD1.1.

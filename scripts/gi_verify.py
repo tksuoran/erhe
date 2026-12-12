@@ -103,11 +103,12 @@ SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT = os.path.dirname(SCRIPTS_DIR)
 sys.path.insert(0, SCRIPTS_DIR)
 sys.path.insert(0, os.path.join(SCRIPTS_DIR, "creations"))
+import editor_build  # noqa: E402
 
 import creation_24_gi_test_rooms as rooms  # noqa: E402
 from common import Creation  # noqa: E402
 
-DEFAULT_EDITOR = os.path.join("build_vs2026_vulkan_headless", "bin", "Debug", "editor.exe")
+DEFAULT_EDITOR = editor_build.default_editor()
 LOG_PATH = os.path.join(REPO_ROOT, "logs", "log.txt")
 OUT_DIR = os.path.join(REPO_ROOT, "logs", "gi_verify")
 SOURCES = ["ambient", "ddgi", "radiance_cascades"]
@@ -225,7 +226,7 @@ def launch_editor(editor_exe):
     flags = 0
     if os.name == "nt":
         flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NO_WINDOW
-    process = subprocess.Popen([exe, "--commands", rooms_empty_commands()], cwd=REPO_ROOT, env=env,
+    process = subprocess.Popen([exe, *editor_build.MODE_ARGUMENTS, "--commands", rooms_empty_commands()], cwd=REPO_ROOT, env=env,
                                creationflags=flags, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     pattern = re.compile(r"MCP server: listening on 127\.0\.0\.1:(\d+) \(pid (\d+)")
     deadline = time.monotonic() + 240.0

@@ -371,9 +371,19 @@ Context_window::Context_window(Context_window* share)
 
 // Currently this is not thread safe.
 // For now, only call this from main thread.
+auto Context_window::is_headless() const -> bool
+{
+    return false;
+}
+
 auto Context_window::open(const Window_configuration& configuration) -> bool
 {
     ERHE_PROFILE_FUNCTION();
+
+    if (configuration.mode == Window_mode::headless) {
+        log_window->error("The GLFW window backend has no headless mode");
+        return false;
+    }
 
     if (s_window_count == 0) {
         if (glfwInit() != GLFW_TRUE) {

@@ -57,7 +57,11 @@ void Gpu_test_environment::SetUp()
     erhe::window::initialize_logging();
     erhe::dataformat::initialize_logging();
 
+    // The tests never present: Vulkan runs them without a window, so they need no display.
     const erhe::window::Window_configuration window_configuration{
+#if defined(ERHE_GRAPHICS_API_VULKAN)
+        .mode  = erhe::window::Window_mode::headless,
+#endif
         .show  = false,
         .size  = glm::ivec2{64, 64},
         .title = std::string{"erhe_graphics_gpu_tests"}

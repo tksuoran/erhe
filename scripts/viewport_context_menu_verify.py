@@ -34,11 +34,12 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import editor_build  # noqa: E402
 
 import prepared_asset_verify as pav  # noqa: E402
 from prepared_asset_verify import Editor, check  # noqa: E402
 
-DEFAULT_EDITOR = "build_ninja_linux_vulkan_headless/bin/editor"
+DEFAULT_EDITOR = editor_build.default_editor()
 BOX_A = "Menu Box A"
 BOX_B = "Menu Box B"
 MENU_LABELS = ("Create", "Cut", "Copy", "Paste", "Duplicate", "Delete", "Rename")

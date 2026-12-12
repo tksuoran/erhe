@@ -1,5 +1,7 @@
 #pragma once
 
+#include "erhe_window/window_configuration.hpp"
+
 #include <string>
 
 namespace editor {
@@ -48,6 +50,7 @@ enum class Shader_analytics_default : unsigned int {
     none
 };
 
+// window_mode, headless: no window and no display (--headless).
 void run_editor(
     const std::string& startup_commands_path     = "config/editor/commands.json",
     const std::string& startup_scene_path        = "",
@@ -58,7 +61,8 @@ void run_editor(
     Headset_culling    headset_culling           = Headset_culling::enabled,
     const std::string& shader_variant_browser_directory = "",
     const std::string& shader_analytics_directory       = "",
-    Shader_analytics_default shader_analytics_default   = Shader_analytics_default::none
+    Shader_analytics_default shader_analytics_default   = Shader_analytics_default::none,
+    erhe::window::Window_mode window_mode                = erhe::window::Window_mode::windowed
 );
 
 }

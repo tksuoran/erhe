@@ -258,7 +258,7 @@ Usage: python3 scripts/level_tools_verify.py [--editor <binary>] [--image <png p
        [--only-layout-indicators] [--only-region-handles] [--only-layout-handles] [--only-segment-handles] [--only-more-shapes] [--only-layout-connectors] [--only-stairs-layout] [--only-stairs-drag-uploads]
        [--only-piece-lights] [--piece-lights-shape <shape id>] [--only-wrap-with-path] [--only-create-menu] [--only-kit-drag] [--only-kit-slots] [--only-foliage-flag] [--only-foliage-index] [--only-foliage-paint] [--only-foliage-remove] [--only-foliage-tool]
        [--only-thumbnails] [--thumbnails-image <png path>] [--only-window-materials] [--only-door-arch-runs] [--only-machine-kit]
-(default editor: build_ninja_linux_vulkan_headless/bin/editor when built, else build/Ninja_Vulkan_Debug/bin/editor)
+(default editor: scripts/editor_build.py)
 """
 
 import argparse
@@ -273,13 +273,12 @@ import tempfile
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import editor_build  # noqa: E402
 import prepared_asset_verify as pav  # noqa: E402
 from prepared_asset_verify import Editor, check  # noqa: E402
 from mcp_viewport_isolation import isolate_viewport  # noqa: E402
 import curve_verify as cv  # noqa: E402
 
-HEADLESS_EDITOR = "build_ninja_linux_vulkan_headless/bin/editor"
-DEBUG_EDITOR    = "build/Ninja_Vulkan_Debug/bin/editor"
 DEFAULT_IMAGE   = os.path.join("logs", "level_tools_catalog_row.png")
 DEFAULT_SURFACE_IMAGE = os.path.join("logs", "level_tools_surface_placement.png")
 DEFAULT_WALKABLE_IMAGE = os.path.join("logs", "level_tools_walkable_level.png")
@@ -340,9 +339,6 @@ COMMON_PARAMETERS = ("seed", "shading", "detail")
 KIT_SHAPE_COUNTS = [("basic", 5), ("architecture", 21), ("nature", 25), ("prop", 8), ("ruin", 5), ("traversal", 4),
                     ("harbour", 8), ("light", 4), ("industrial", 6), ("machine", 18)]
 
-
-def default_editor():
-    return HEADLESS_EDITOR if os.path.isfile(os.path.join(pav.REPO_ROOT, HEADLESS_EDITOR)) else DEBUG_EDITOR
 
 
 def size_of(aabb):
@@ -23016,7 +23012,7 @@ def run_group(editor, name, function, *arguments):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--editor", default=default_editor(), help="editor binary (relative to the repository root or absolute)")
+    parser.add_argument("--editor", default=editor_build.default_editor(), help="editor binary (relative to the repository root or absolute)")
     parser.add_argument("--image", default=DEFAULT_IMAGE, help="catalog row PNG (relative to the repository root or absolute)")
     parser.add_argument("--surface-image", default=DEFAULT_SURFACE_IMAGE, help="surface placement PNG (relative to the repository root or absolute)")
     parser.add_argument("--walkable-image", default=DEFAULT_WALKABLE_IMAGE, help="walkable level PNG (relative to the repository root or absolute)")

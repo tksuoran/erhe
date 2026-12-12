@@ -113,7 +113,7 @@ private:
 class App_settings
 {
 public:
-    App_settings();
+    explicit App_settings(erhe::window::Window_mode window_mode);
 
     void apply_limits(erhe::graphics::Device& instance, App_message_bus& message_bus, float window_scale_factor, int max_light_count);
 

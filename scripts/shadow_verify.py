@@ -246,10 +246,11 @@ SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT = os.path.dirname(SCRIPTS_DIR)
 sys.path.insert(0, SCRIPTS_DIR)
 sys.path.insert(0, os.path.join(SCRIPTS_DIR, "creations"))
+import editor_build  # noqa: E402
 
 import creation_25_shadow_test_rooms as rooms  # noqa: E402
 
-DEFAULT_EDITOR = os.path.join("build_vs2026_vulkan_headless", "bin", "Debug", "editor.exe")
+DEFAULT_EDITOR = editor_build.default_editor()
 OUT_DIR = os.path.join(REPO_ROOT, "logs", "shadow_verify")
 PRESETS_PATH = os.path.join(REPO_ROOT, "config", "editor", "graphics_presets.json")
 LIGHT_TYPES = ["directional", "spot", "point"]
@@ -362,7 +363,7 @@ def launch_editor(editor_exe, port, forward_z, root_dir=REPO_ROOT):
     flags = 0
     if os.name == "nt":
         flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NO_WINDOW
-    process = subprocess.Popen([exe, "--commands", os.path.join("config", "editor", "commands_empty.json")],
+    process = subprocess.Popen([exe, *editor_build.MODE_ARGUMENTS, "--commands", os.path.join("config", "editor", "commands_empty.json")],
                                cwd=root_dir, env=env, creationflags=flags,
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     pattern = re.compile(r"MCP server: listening on 127\.0\.0\.1:(\d+) \(pid (\d+)")

@@ -3,7 +3,7 @@
 
 usage: shadow_fit_ab.py <editor binary> <output jsonl> [scene commands file] [scene name]
 Compare two builds of the fit with cmp on the two output files; the build directory for run
-directories is build_ninja_linux_vulkan_headless. Everything is deterministic (physics off, scripted camera / light / mesh moves), so two builds of the
+directories is logs. Everything is deterministic (physics off, scripted camera / light / mesh moves), so two builds of the
 fit must produce byte-identical output files.
 """
 import argparse
@@ -18,6 +18,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "scripts"))
+import editor_build  # noqa: E402
 import render_thread_bench as rtb  # noqa: E402
 
 binary = Path(sys.argv[1])
@@ -25,14 +26,14 @@ out_path = Path(sys.argv[2])
 commands = sys.argv[3] if len(sys.argv) > 3 else "config/editor/commands_bench_heavy.json"
 SCENE = sys.argv[4] if len(sys.argv) > 4 else "Bench Heavy"
 
-root = REPO / "build_ninja_linux_vulkan_headless" / "shadow_fit_capture"
+root = REPO / "logs" / "shadow_fit_capture"
 run_dir = rtb.make_run_dir(
     argparse.Namespace(overrides=[], viewport_size=""), root, "ab_" + binary.name,
     ["editor_settings.json:shadow_frustum_fit.collect_debug=true", "erhe_graphics.json:force_disable_vsync=true"],
 )
 env = dict(os.environ)
 env.update({"ERHE_AI_DRIVER": "1", "VK_DRIVER_FILES": "/usr/share/vulkan/icd.d/intel_icd.json", "VK_LOADER_LAYERS_DISABLE": "~implicit~"})
-proc = subprocess.Popen([str(binary), "--commands", commands], cwd=run_dir, env=env,
+proc = subprocess.Popen([str(binary), *editor_build.MODE_ARGUMENTS, "--commands", commands], cwd=run_dir, env=env,
                         stdout=(run_dir / "editor_stdout.log").open("wb"), stderr=subprocess.STDOUT, start_new_session=True)
 try:
     log = run_dir / "logs" / "log.txt"

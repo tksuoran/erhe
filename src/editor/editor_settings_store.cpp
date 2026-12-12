@@ -49,7 +49,7 @@ void register_editor_settings_migrations()
 
 } // anonymous namespace
 
-Editor_settings_store::Editor_settings_store()
+Editor_settings_store::Editor_settings_store(const erhe::window::Window_mode window_mode)
     : m_persist_user_state{!is_ai_driver()}
 {
     register_editor_settings_migrations();
@@ -70,6 +70,11 @@ Editor_settings_store::Editor_settings_store()
     // and only the autosaved openxr flag fixes the second launch.
     m_settings.headset.openxr = true;
 #endif
+
+    if ((window_mode == erhe::window::Window_mode::headless) && m_settings.headset.openxr) {
+        log_startup->info("--headless: headset.openxr true -> false for this session");
+        m_settings.headset.openxr = false;
+    }
 
     // Separate settings per mode (see class comment): the shared file's
     // headset.openxr selects the mode; under OpenXR, switch to the OpenXR

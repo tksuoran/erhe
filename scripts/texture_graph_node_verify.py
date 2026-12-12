@@ -52,10 +52,11 @@ import time
 import zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import editor_build  # noqa: E402
 
 from prepared_asset_verify import REPO_ROOT, Editor  # noqa: E402
 
-DEFAULT_EDITOR = "build_vs2026_vulkan_headless/bin/Debug/editor.exe" if sys.platform == "win32" else "build_ninja_linux_vulkan_headless/bin/editor"
+DEFAULT_EDITOR = editor_build.default_editor()
 REFERENCE_DIR  = os.path.join(REPO_ROOT, "scripts", "texture_graph_reference")
 SHEET_DIR      = os.path.join(REPO_ROOT, "logs", "texture_graph_nodes")
 CHECK_SIZE     = 64

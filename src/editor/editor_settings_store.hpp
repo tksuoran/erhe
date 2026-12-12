@@ -3,6 +3,8 @@
 #include "config/generated/editor_settings_config.hpp"
 #include "config/generated/user_state_config.hpp"
 
+#include "erhe_window/window_configuration.hpp"
+
 #include <cstddef>
 #include <functional>
 #include <mutex>
@@ -52,7 +54,8 @@ static const char* const c_user_state_openxr_file_path      = "config/editor/ope
 class Editor_settings_store
 {
 public:
-    Editor_settings_store();
+    // window_mode: a headless run reads headset.openxr as false.
+    explicit Editor_settings_store(erhe::window::Window_mode window_mode);
 
     using Collect_callback = std::function<void(Editor_settings_config&, User_state_config&)>;
 

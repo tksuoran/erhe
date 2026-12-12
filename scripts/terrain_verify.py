@@ -209,7 +209,7 @@ Launches a headless editor (ERHE_AI_DRIVER=1, stopped by its own pid) and checks
 
 Usage: python3 scripts/terrain_verify.py [--editor <binary>] [--only-create] [--only-render] [--only-pick] [--only-query]
        [--only-collision] [--only-regions] [--only-sculpt] [--only-undo] [--only-save] [--only-place] [--only-navigation] [--only-surface] [--only-edges] [--only-resample] [--only-uv] [--only-walkability] [--only-walkability-tool] [--only-follow] [--only-tint] [--only-wetness] [--only-macro] [--keep]
-(default editor: build_ninja_linux_vulkan_headless/bin/editor)
+(default editor: scripts/editor_build.py)
 """
 
 import argparse
@@ -226,11 +226,12 @@ import tempfile
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import editor_build  # noqa: E402
 import prepared_asset_verify as pav  # noqa: E402
 from prepared_asset_verify import Editor, check  # noqa: E402
 from mcp_viewport_isolation import isolate_viewport  # noqa: E402
 
-DEFAULT_EDITOR = "build_ninja_linux_vulkan_headless/bin/editor"
+DEFAULT_EDITOR = editor_build.default_editor()
 OUTPUT_DIR     = ""  # the work directory main() makes
 
 TERRAIN_NAME = "Verify Terrain"

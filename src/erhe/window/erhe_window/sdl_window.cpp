@@ -386,11 +386,16 @@ auto Context_window::consume_swapchain_dirty() -> bool
     return m_swapchain_dirty.exchange(false, std::memory_order_acq_rel);
 }
 
+auto Context_window::is_headless() const -> bool
+{
+    return m_configuration.mode == Window_mode::headless;
+}
+
 auto Context_window::is_focused() const -> bool
 {
     auto* const window = reinterpret_cast<SDL_Window*>(m_sdl_window);
     if (window == nullptr) {
-        return false;
+        return is_headless();
     }
     return (SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS) != 0;
 }
@@ -426,7 +431,7 @@ auto Context_window::is_visible() const -> bool
 {
     auto* const window = reinterpret_cast<SDL_Window*>(m_sdl_window);
     if (window == nullptr) {
-        return false;
+        return is_headless();
     }
     const SDL_WindowFlags flags = SDL_GetWindowFlags(window);
     return (flags & (SDL_WINDOW_MINIMIZED | SDL_WINDOW_OCCLUDED | SDL_WINDOW_HIDDEN)) == 0;
@@ -443,6 +448,9 @@ auto Context_window::is_fullscreen() const -> bool
 
 auto Context_window::is_session_locked() const -> bool
 {
+    if (is_headless()) {
+        return false;
+    }
 #if defined(ERHE_OS_WINDOWS)
     // Debug aid: simulate a locked session for the first N seconds of
     // runtime, so launch-while-locked behavior (frame lifecycle without any
@@ -702,6 +710,17 @@ void Context_window::register_redraw_callback(std::function<void()> callback)
 auto Context_window::open(const Window_configuration& configuration) -> bool
 {
     ERHE_PROFILE_FUNCTION();
+
+    if (configuration.mode == Window_mode::headless) {
+#if defined(ERHE_GRAPHICS_API_OPENGL)
+        log_window->error("Headless mode needs the Vulkan or Metal backend: OpenGL has no context without a window");
+        return false;
+#else
+        m_configuration = configuration;
+        log_window->info("Headless: no window, {} x {} backbuffer", configuration.size.x, configuration.size.y);
+        return true;
+#endif
+    }
 
     const bool primary = s_window_count == 0;
     if (primary) {
@@ -1115,6 +1134,10 @@ auto Context_window::open(const Window_configuration& configuration) -> bool
 
 Context_window::~Context_window() noexcept
 {
+    if (is_headless()) {
+        return;
+    }
+
     // open() registers the watch with `this` as userdata for every window,
     // share contexts included; leaving it registered dangles once any
     // Context_window is destroyed before the last one stops pumping events.
@@ -1183,15 +1206,18 @@ auto Context_window::create_vulkan_surface(void* vulkan_instance) -> void*
 
 auto Context_window::has_vulkan_surface() const -> bool
 {
-    // A real SDL window can create a VkSurfaceKHR, so the Vulkan backend
-    // uses a real surface + swapchain.
-    return true;
+    return !is_headless();
 }
 #endif
 
 void Context_window::poll_events(float wait_time)
 {
     ERHE_PROFILE_FUNCTION();
+
+    if (is_headless()) {
+        swap_input_events();
+        return;
+    }
 
     auto* const window = reinterpret_cast<SDL_Window*>(m_sdl_window);
     if (window == nullptr) {
@@ -1236,6 +1262,11 @@ void Context_window::poll_events(float wait_time)
         (SDL_GetWindowFlags(window) & SDL_WINDOW_MOUSE_FOCUS) != 0
     );
 
+    swap_input_events();
+}
+
+void Context_window::swap_input_events()
+{
     if (m_input_event_synthesizer_callback) {
         m_input_event_synthesizer_callback(*this);
     }
@@ -1413,6 +1444,11 @@ void Context_window::set_input_event_synthesizer_callback(std::function<void(Con
 
 void Context_window::get_cursor_position(float& xpos, float& ypos)
 {
+    if (is_headless()) {
+        xpos = 0.0f;
+        ypos = 0.0f;
+        return;
+    }
     SDL_GetMouseState(&xpos, &ypos);
     xpos *= m_pixel_density;
     ypos *= m_pixel_density;
@@ -1821,6 +1857,9 @@ auto Context_window::get_window_configuration() const -> const Window_configurat
 
 auto Context_window::get_width() const -> int
 {
+    if (is_headless()) {
+        return m_configuration.size.x;
+    }
     int width {0};
     int height{0};
     auto* const window = reinterpret_cast<SDL_Window*>(m_sdl_window);
@@ -1832,6 +1871,9 @@ auto Context_window::get_width() const -> int
 
 auto Context_window::get_height() const -> int
 {
+    if (is_headless()) {
+        return m_configuration.size.y;
+    }
     int width {0};
     int height{0};
     auto* const window = reinterpret_cast<SDL_Window*>(m_sdl_window);

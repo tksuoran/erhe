@@ -37,6 +37,7 @@ auto Context_window::get_input_events() -> std::vector<Input_event>&
     return m_input_events[read_index];
 }
 
+auto Context_window::is_headless () const -> bool { return true;  }
 auto Context_window::is_focused  () const -> bool { return true;  }
 auto Context_window::is_minimized() const -> bool { return false; }
 auto Context_window::is_occluded () const -> bool { return false; }

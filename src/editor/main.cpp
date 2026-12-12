@@ -53,6 +53,8 @@ auto main(int argc, char** argv) -> int
     //   --no-headset-culling draws the headset's color passes unculled for the
     //     session (an A/B against the culled draws; doc/plans/culling.md
     //     "Headset passes").
+    //   --headless runs without a window and without a display, rendering to an
+    //     emulated swapchain (doc/agents/editor_runs.md "Headless runs").
     // Unknown options are ignored (the OS / launcher may append its own), and any
     // parse error falls back to the defaults rather than failing to start.
     std::string startup_commands_path{"config/editor/commands.json"};
@@ -69,11 +71,13 @@ auto main(int argc, char** argv) -> int
     editor::Shader_analytics_default shader_analytics_default{editor::Shader_analytics_default::offline_compilers};
 #endif
     editor::Headset_culling headset_culling{editor::Headset_culling::enabled};
+    erhe::window::Window_mode window_mode{erhe::window::Window_mode::windowed};
     try {
         cxxopts::Options options{"editor", "erhe editor"};
         options.add_options()
             ("commands", "Startup commands script (scene setup) JSON path", cxxopts::value<std::string>()->default_value("config/editor/commands.json"))
             ("scene",    "Scene file (.glb / .gltf / .erhe_prepared) to load on startup instead of building the default scene", cxxopts::value<std::string>()->default_value(""))
+            ("headless", "Run without a window and without a display (Vulkan and Metal); no configuration file is written")
             ("no-scene", "Start with an empty scene (default camera only): no procedural default scene and no scene load (overrides --scene)")
             ("no-post-processing", "Force viewport post processing off for this session, overriding editor_settings.json (the stored setting is not modified)")
             ("benchmark", "Benchmark file (JSON): run it, log the result, write logs/benchmark_<name>.json and exit", cxxopts::value<std::string>()->default_value(""))
@@ -103,6 +107,10 @@ auto main(int argc, char** argv) -> int
         headset_culling       = (result.count("no-headset-culling") != 0)
             ? editor::Headset_culling::disabled_for_session
             : editor::Headset_culling::enabled;
+        if (result.count("headless") != 0) {
+            window_mode = erhe::window::Window_mode::headless;
+            erhe::codegen::set_config_persistence(erhe::codegen::Config_persistence::read_only);
+        }
     } catch (const std::exception&) {
         // Keep the default startup paths on any parse failure.
     }
@@ -135,6 +143,6 @@ auto main(int argc, char** argv) -> int
     // android-project/app/build.gradle.
     (void)erhe::file::migrate_android_assets_to_writable("erhe_migrate_manifest.txt");
 #endif
-    editor::run_editor(startup_commands_path, startup_scene_path, no_startup_scene, no_post_processing, fix_spot_lights, benchmark_path, headset_culling, shader_variant_browser_directory, shader_analytics_directory, shader_analytics_default);
+    editor::run_editor(startup_commands_path, startup_scene_path, no_startup_scene, no_post_processing, fix_spot_lights, benchmark_path, headset_culling, shader_variant_browser_directory, shader_analytics_directory, shader_analytics_default, window_mode);
     return 0;
 }

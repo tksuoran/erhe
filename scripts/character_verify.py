@@ -57,13 +57,9 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "creations"))
+import editor_build  # noqa: E402
 import prepared_asset_verify as pav  # noqa: E402
 from prepared_asset_verify import Editor, check  # noqa: E402
-
-DEFAULT_EDITORS = (
-    "build_xcode_metal_headless/bin/Debug/editor",
-    "build_ninja_linux_vulkan_headless/bin/editor",
-)
 
 FIXED_STEP_HZ = 240.0
 WALK_SPEED    = 3.0
@@ -2064,7 +2060,7 @@ def main():
     run_all = not (args.only_basic or args.only_stations or args.only_bots or args.only_game or args.only_play)
     editor_path = args.editor
     if editor_path is None:
-        editor_path = next((path for path in DEFAULT_EDITORS if os.path.isfile(os.path.join(pav.REPO_ROOT, path))), DEFAULT_EDITORS[0])
+        editor_path = editor_build.default_editor()
 
     work = os.path.realpath(tempfile.mkdtemp(prefix="character_verify_"))
     print(f"work directory {work}", flush=True)

@@ -45,11 +45,11 @@ import shutil
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import editor_build  # noqa: E402
 import prepared_asset_verify as pav  # noqa: E402
 from prepared_asset_verify import Editor  # noqa: E402
 import level_tools_verify as ltv  # noqa: E402
 
-EDITOR_CANDIDATES = ("build_xcode_metal_headless/bin/Debug/editor", ltv.HEADLESS_EDITOR, ltv.DEBUG_EDITOR)
 SEEDS = (1, 3, 17)
 # Half the largest extent of a piece and its pad margin, in meters: every piece of one class is rendered by the same camera.
 SIZE_CLASSES = (1.0, 1.5, 2.25, 3.5, 5.0, 7.5, 11.0, 16.0, 24.0, 36.0, 54.0, 80.0, 120.0)
@@ -64,13 +64,6 @@ IMAGE_HEIGHT = 900
 ELEVATION_DEGREES = 24.0
 AZIMUTH_DEGREES = 28.0
 FOV_Y_DEGREES = 36.0
-
-
-def default_editor():
-    for candidate in EDITOR_CANDIDATES:
-        if os.path.isfile(os.path.join(pav.REPO_ROOT, candidate)):
-            return candidate
-    return EDITOR_CANDIDATES[0]
 
 
 def size_class(half_extent):
@@ -236,7 +229,7 @@ def render(editor, scene, row, view):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--editor", default=default_editor(), help="editor binary (relative to the repository root or absolute)")
+    parser.add_argument("--editor", default=editor_build.default_editor(), help="editor binary (relative to the repository root or absolute)")
     parser.add_argument("--only", default="", help="render only this shape, or the shapes whose id starts with this (for example basic.)")
     parser.add_argument("--parameters", default="{}", help="a JSON object of parameter values for every piece")
     parser.add_argument("--tag", default="", help="ends the image names with _<tag>")

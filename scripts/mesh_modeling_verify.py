@@ -94,12 +94,13 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import editor_build  # noqa: E402
 from erhe_mcp import McpClient, check_true, report  # noqa: E402
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LOG_PATH = os.path.join(REPO_ROOT, "logs", "log.txt")
 STDERR_PATH = os.path.join(REPO_ROOT, "logs", "editor_stderr.txt")
-DEFAULT_EDITOR = os.path.join("build_vs2026_vulkan_headless", "bin", "Debug", "editor.exe")
+DEFAULT_EDITOR = editor_build.default_editor()
 BOX = "mm_box"
 
 
@@ -113,7 +114,7 @@ def launch_editor(editor_exe):
     flags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
     # The cpptrace crash stack goes to stderr; keep it for the post-mortem.
     stderr_file = open(STDERR_PATH, "w", encoding="utf-8")
-    process = subprocess.Popen([exe], cwd=REPO_ROOT, env=env, creationflags=flags,
+    process = subprocess.Popen([exe, *editor_build.MODE_ARGUMENTS], cwd=REPO_ROOT, env=env, creationflags=flags,
                                stdout=subprocess.DEVNULL, stderr=stderr_file)
     stderr_file.close()
     deadline = time.monotonic() + 180.0

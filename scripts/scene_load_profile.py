@@ -26,6 +26,7 @@ import re
 import subprocess
 import sys
 import time
+import editor_build  # noqa: E402
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LOG_PATH = os.path.join(REPO_ROOT, "logs", "log.txt")
@@ -178,7 +179,7 @@ def main():
         env["ERHE_MCP_PORT"] = str(args.port)
     creation_flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     editor_process = subprocess.Popen(
-        [editor, "--no-scene"], cwd=REPO_ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        [editor, *editor_build.MODE_ARGUMENTS, "--no-scene"], cwd=REPO_ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         creationflags=creation_flags
     )
     port, ready_s = wait_for_ready(editor_process, 600.0)

@@ -9,21 +9,22 @@ node -> body path: a static box carried by its parent node's edit (propagation,
 no teleport of the child), a selected ball (kinematic physical) held still for a
 second and then dragged, and an edit made while the simulation is paused. Run
 it on two builds and compare the two files: the positions must be identical.
-The run directories go under build_ninja_linux_vulkan_headless/physics_gate.
+The run directories go under logs/physics_gate.
 """
 import argparse, json, os, signal, subprocess, sys, time
 from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "scripts"))
+import editor_build  # noqa: E402
 import render_thread_bench as rtb  # noqa: E402
 
 binary, out_path = Path(sys.argv[1]), Path(sys.argv[2])
-root = REPO / "build_ninja_linux_vulkan_headless" / "physics_gate"
+root = REPO / "logs" / "physics_gate"
 root.mkdir(parents=True, exist_ok=True)
 run_dir = rtb.make_run_dir(argparse.Namespace(overrides=[], viewport_size=""), root, "gate_" + binary.name, ["erhe_graphics.json:force_disable_vsync=true"])
 env = dict(os.environ)
 env.update({"ERHE_AI_DRIVER": "1", "VK_DRIVER_FILES": "/usr/share/vulkan/icd.d/intel_icd.json", "VK_LOADER_LAYERS_DISABLE": "~implicit~"})
-proc = subprocess.Popen([str(binary), "--commands", "config/editor/commands.json"], cwd=run_dir, env=env,
+proc = subprocess.Popen([str(binary), *editor_build.MODE_ARGUMENTS, "--commands", "config/editor/commands.json"], cwd=run_dir, env=env,
                         stdout=(run_dir / "editor_stdout.log").open("wb"), stderr=subprocess.STDOUT, start_new_session=True)
 result = {"steps": []}
 try:

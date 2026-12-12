@@ -3777,6 +3777,10 @@ void Operations::export_callback(const char* const* filelist, int filter)
 
 void Operations::export_gltf()
 {
+    if (m_context.context_window->is_headless()) {
+        log_operations->warn("A headless run has no native file dialog");
+        return;
+    }
 #if defined(ERHE_WINDOW_LIBRARY_SDL)
     SDL_DialogFileFilter filters[3];
     filters[0].name    = "glTF files";
@@ -4012,6 +4016,10 @@ void Operations::load_scene()
     // native file dialog defaulted to res/editor/scenes and queue the load in
     // load_scene_callback(); the native Windows fallback (select_file_for_read)
     // is used for non-SDL Windows builds.
+    if (m_context.context_window->is_headless()) {
+        log_operations->warn("A headless run has no native file dialog");
+        return;
+    }
 #if defined(ERHE_WINDOW_LIBRARY_SDL)
     SDL_DialogFileFilter filters[3];
     filters[0].name    = "Scene files";

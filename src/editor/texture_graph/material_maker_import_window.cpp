@@ -281,6 +281,20 @@ Material_maker_import_window::Material_maker_import_window(
 void Material_maker_import_window::show_file_dialog()
 {
 #if defined(ERHE_WINDOW_LIBRARY_SDL)
+    const bool has_dialog = (m_context.context_window == nullptr) || !m_context.context_window->is_headless();
+#else
+    constexpr bool has_dialog = false;
+#endif
+    if (!has_dialog) {
+        m_has_report = true;
+        m_path.clear();
+        m_graph_name.clear();
+        m_error  = "There is no native file dialog in this build or run; import with the MCP tool texture_graph_import_material_maker";
+        m_report = Material_maker_import_report{};
+        show_window();
+        return;
+    }
+#if defined(ERHE_WINDOW_LIBRARY_SDL)
     SDL_DialogFileFilter filters[2];
     filters[0].name    = "Material Maker graphs";
     filters[0].pattern = "ptex";
@@ -289,13 +303,6 @@ void Material_maker_import_window::show_file_dialog()
     SDL_Window* window = (m_context.context_window != nullptr) ? static_cast<SDL_Window*>(m_context.context_window->get_sdl_window()) : nullptr;
     m_dialog_user_data = Dialog_user_data{.app_message_bus = m_context.app_message_bus, .groups = m_groups};
     SDL_ShowOpenFileDialog(s_ptex_open_callback, &m_dialog_user_data, window, filters, 2, nullptr, false);
-#else
-    m_has_report = true;
-    m_path.clear();
-    m_graph_name.clear();
-    m_error  = "This build has no native file dialog; import with the MCP tool texture_graph_import_material_maker";
-    m_report = Material_maker_import_report{};
-    show_window();
 #endif
 }
 

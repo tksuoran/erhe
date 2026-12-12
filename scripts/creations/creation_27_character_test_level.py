@@ -49,15 +49,11 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+import editor_build  # noqa: E402
 
 TITLE     = "Character Test Level"
 SAVE_PATH = "res/editor/assets/character_test_level/character_test_level.glb"
 BASE      = "logs/creations/character_test_level"
-
-DEFAULT_EDITORS = (
-    "build_xcode_metal_headless/bin/Debug/editor",
-    "build_ninja_linux_vulkan_headless/bin/editor",
-)
 
 # Margins of the stations around the agent's limits.
 SLOPE_MARGIN_DEGREES = 5.0   # ramps just under / just over the slope limit
@@ -685,7 +681,7 @@ def main():
     editor = None
     port = args.port
     if not args.reuse:
-        editor_path = args.editor or next((p for p in DEFAULT_EDITORS if os.path.isfile(os.path.join(pav.REPO_ROOT, p))), DEFAULT_EDITORS[0])
+        editor_path = args.editor or editor_build.default_editor()
         editor = pav.Editor(editor_path)
         port = int(editor.client.url.split(":")[2].split("/")[0])
     try:

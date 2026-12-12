@@ -184,6 +184,7 @@ import tempfile
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import editor_build  # noqa: E402
 import prepared_asset_verify  # noqa: E402
 from prepared_asset_verify import decode_png, distinct_colors  # noqa: E402
 
@@ -198,12 +199,7 @@ EQUIVALENCE_COUNT = 30
 EQUIVALENCE_SIZE  = 64
 MATERIAL_MAKER_POSITION_SCALE = 2.0  # material_maker_position_scale in material_maker_import.hpp
 
-if sys.platform == "win32":
-    DEFAULT_EDITOR = "build_vs2026_vulkan_headless/bin/Debug/editor.exe"
-elif sys.platform == "darwin":
-    DEFAULT_EDITOR = "build_xcode_metal_headless/bin/Debug/editor"
-else:
-    DEFAULT_EDITOR = "build_ninja_linux_vulkan_headless/bin/editor"
+DEFAULT_EDITOR = editor_build.default_editor()
 
 RESULTS = []
 

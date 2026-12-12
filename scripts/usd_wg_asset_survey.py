@@ -142,6 +142,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+import editor_build  # noqa: E402
 
 # --------------------------------------------------------------------------
 # OpenUSD tools (optional): composed-stage facts and Storm reference renders
@@ -686,7 +687,7 @@ class Editor:
         if os.name == "nt":
             creation_flags = subprocess.CREATE_NO_WINDOW  # hidden console (doc/agents/editor_runs.md)
         self.process = subprocess.Popen(
-            [str(self.exe)], cwd=str(pathlib.Path.cwd()), env=environment,
+            [str(self.exe), *editor_build.MODE_ARGUMENTS], cwd=str(pathlib.Path.cwd()), env=environment,
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
             creationflags=creation_flags,
         )
@@ -1902,7 +1903,7 @@ def write_document(path: pathlib.Path, summary: dict) -> None:
 # Main
 # --------------------------------------------------------------------------
 
-DEFAULT_EDITOR = pathlib.Path("build_vs2026_vulkan_headless/bin/Debug/editor.exe")
+DEFAULT_EDITOR = pathlib.Path(editor_build.default_editor())
 # --------------------------------------------------------------------------
 # Test database: per-entry status and run time of the last recorded run
 # --------------------------------------------------------------------------

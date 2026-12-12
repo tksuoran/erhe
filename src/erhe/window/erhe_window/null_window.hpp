@@ -59,6 +59,8 @@ public:
     [[nodiscard]] auto get_cursor_relative_hold() const -> bool;
     [[nodiscard]] auto get_input_events        () -> std::vector<Input_event>&;
 
+    [[nodiscard]] auto is_headless () const -> bool;
+
     // Window activity queries (see sdl_window.hpp). Headless: always active.
     [[nodiscard]] auto is_focused  () const -> bool;
     [[nodiscard]] auto is_minimized() const -> bool;
