@@ -848,41 +848,6 @@ TEST(Kit_texcoords, excluded_rock_spire)
     expect_excluded("nature.rock_spire", {{Texcoord_check::k6, 2}});
 }
 
-TEST(Kit_texcoords, excluded_door_wall)
-{
-    expect_excluded("architecture.door_wall", {{Texcoord_check::k5, 6}}); // R4F
-}
-
-TEST(Kit_texcoords, excluded_battlement)
-{
-    expect_excluded("architecture.battlement", {{Texcoord_check::k5, 24}}); // R4F
-}
-
-TEST(Kit_texcoords, excluded_roof)
-{
-    expect_excluded("architecture.roof", {{Texcoord_check::k5, 1}}); // R4F
-}
-
-TEST(Kit_texcoords, excluded_rock_arch)
-{
-    expect_excluded("nature.rock_arch", {{Texcoord_check::k5, 14}}); // R4F
-}
-
-TEST(Kit_texcoords, excluded_palm_shrub)
-{
-    expect_excluded("nature.palm_shrub", {{Texcoord_check::k5, 259}}); // R4F
-}
-
-TEST(Kit_texcoords, excluded_trestle)
-{
-    expect_excluded("traversal.trestle", {{Texcoord_check::k5, 2}}); // R4F
-}
-
-TEST(Kit_texcoords, excluded_scaffold)
-{
-    expect_excluded("traversal.scaffold", {{Texcoord_check::k5, 8}}); // R4F
-}
-
 // The limits the plan's units list (doc/plans/level_kit_texcoords.md "Units"), each with the checks it fails.
 TEST(Kit_texcoords, limits)
 {
@@ -918,7 +883,7 @@ TEST(Kit_texcoords, limits)
         {"nature.shell",               "form=conch ribs=11 seed=4",                                      {{k4, 2}}},
         {"nature.shell",               "form=scallop ribs=12 seed=2 shading=smooth",                     {{k6, 1}}},  // R3G2
         {"nature.shell",               "form=scallop ribs=12 seed=4 shading=smooth",                     {{k6, 1}}},
-        {"nature.rock_arch",           "roughness=0.9 segments=24 shading=smooth",                       {{k5, 24}, {k6, 1}}}, // C8 (K5: R4F)
+        {"nature.rock_arch",           "roughness=0.9 segments=24 shading=smooth",                       {{k6, 1}}},  // C8
         {"nature.cliff",               "height=4.0 depth=3.0 roughness=0.8 shading=smooth strata=layered ledges=0 seed=1", {{k6, 3}}}, // C8
         {"nature.cliff",               "height=4.0 depth=3.0 roughness=0.8 shading=smooth strata=blocky ledges=3 seed=10", {{k6, 6}}},
         {"nature.ground_patch",        "segments=8 size=6.0 dome=0.1 irregularity=0.5",                  {{k6, 2}}},  // C8
@@ -1122,68 +1087,8 @@ auto get_r4f_forms() -> const std::map<std::string, std::vector<Known_failure>>&
 {
     using enum Texcoord_check;
     static const std::map<std::string, std::vector<Known_failure>> forms{
-        {"architecture.roof gable curve 0", {{k5, 1}}}, // R4F: planar course faces 43 - 45 degrees apart; the slab's along period not whole
-        {"architecture.roof gable curve 0.3", {{k5, 12}}},
-        {"architecture.roof hip curve 0", {{k5, 168}}},
-        {"architecture.roof hip curve 0.3", {{k5, 136}}},
-        {"architecture.roof shed curve 0.3", {{k5, 11}}},
-        {"architecture.roof pyramid curve 0", {{k5, 168}}},
-        {"architecture.roof pyramid curve 0.3", {{k5, 136}}},
-        {"architecture.door_wall length 2", {{k5, 6}}}, // R4F: metric faces 48 degrees from planar faces
-        {"architecture.door_wall height 2.6", {{k5, 2}}},
-        {"architecture.battlement merlon swallowtail", {{k5, 25}}}, // R4F: planar faces 45 degrees apart
-        {"architecture.battlement merlon pointed", {{k5, 25}}},
-        {"ruin.broken_wall break jagged steps 24", {{k5, 12}}}, // R4F: planar break faces 45 degrees apart
-        {"ruin.broken_wall break slope steps 3", {{k5, 1}}},
-        {"traversal.scaffold braces single levels 6", {{k5, 12}}}, // R4F: a sheared brace end within the crease angle
-        {"traversal.scaffold braces single depth 4.0", {{k5, 4}}},
-        {"traversal.scaffold width 1.0 depth 1.0", {{k5, 8}}},
-        {"traversal.scaffold level_height 6.0 levels 2", {{k5, 8}}},
-        {"harbour.crane form tower jib_angle 10.0", {{k5, 32}}}, // R4F: a sheared brace end within the crease angle
-        {"harbour.crane form tower jib_angle 60.0", {{k5, 32}}},
-        {"harbour.crane form tower height 40.0", {{k5, 32}}},
-        {"harbour.crane form tower jib_length 1.0", {{k5, 32}}},
-        {"industrial.truss pattern cross bays 16", {{k5, 128}}}, // R4F: a sheared brace end within the crease angle
-        {"industrial.truss pattern warren bays 16", {{k5, 64}}},
         {"architecture.window_wall head=flat thickness=0.02", {{k5, 2}}}, // R4F: C6 limit: the groove of a wall under 0.03 m
         {"architecture.window_wall head=pointed thickness=0.02", {{k5, 2}}},
-        {"nature.rock_arch shading=smooth", {{k5, 14}}}, // R4F: its along period not whole
-        {"nature.rock_arch span=2.5 rise=2.6 thickness=0.8 depth=1.2 roughness=0.3", {{k5, 14}}},
-        {"nature.rock_arch span=5.0 rise=4.0 thickness=2.0 depth=2.6 roughness=0.9 segments=8", {{k5, 7}}},
-        {"nature.rock_arch span=2.5 rise=4.0 thickness=0.8 depth=2.6 roughness=0.6 shading=smooth", {{k5, 14}}},
-        {"nature.rock_arch segments=8 shading=smooth", {{k5, 8}}},
-        {"nature.rock_arch segments=24 roughness=0.3 shading=smooth", {{k5, 24}}},
-        {"nature.rock_arch segments=24 roughness=0.9", {{k5, 24}}},
-        {"nature.rock_arch span=12.0 rise=10.0", {{k5, 12}}},
-        {"nature.rock_arch span=1.0 rise=1.0 thickness=0.4 depth=0.5", {{k5, 13}}},
-        {"nature.rock_arch seed=3", {{k5, 14}}},
-        {"nature.rock_arch seed=7 shading=smooth", {{k5, 14}}},
-        {"nature.rock_arch roughness=0.9 seed=5", {{k5, 14}}},
-        {"nature.palm species=fan height=5.0 bend=0.0 fronds=8 frond_length=3.0 droop=0.2 seed=0 shading=faceted", {{k5, 109}}}, // R4F: the fan leaves' fitted u jumps
-        {"nature.palm species=fan height=5.0 bend=0.0 fronds=8 frond_length=3.0 droop=0.2 seed=0 shading=smooth", {{k5, 109}}},
-        {"nature.palm_clump species=rhapis stems=3 height=0.6 spread=0.8 fronds=4 seed=3 shading=faceted", {{k5, 84}}}, // R4F: the rhapis fan leaves' fitted u jumps
-        {"nature.palm_clump species=rhapis stems=9 height=0.6 spread=0.2 fronds=4 seed=0 shading=faceted", {{k5, 252}}},
-        {"nature.palm_clump species=rhapis stems=9 height=1.6 spread=0.8 fronds=4 seed=3 shading=faceted", {{k5, 252}}},
-        {"nature.palm_clump species=rhapis stems=3 height=0.6 spread=0.8 fronds=4 seed=3 shading=smooth", {{k5, 84}}},
-        {"nature.palm_clump species=rhapis stems=9 height=0.6 spread=0.2 fronds=4 seed=0 shading=smooth", {{k5, 252}}},
-        {"nature.palm_clump species=rhapis stems=9 height=1.6 spread=0.8 fronds=4 seed=3 shading=smooth", {{k5, 252}}},
-        {"nature.palm_shrub shading=faceted", {{k5, 223}}}, // R4F: the fronds' fitted u jumps
-        {"nature.palm_shrub species=palmetto size=0.6 fronds=5 seed=0 shading=faceted", {{k5, 99}}},
-        {"nature.palm_shrub species=palmetto size=0.6 fronds=16 seed=3 shading=faceted", {{k5, 294}}},
-        {"nature.palm_shrub species=palmetto size=2.5 fronds=16 seed=0 shading=faceted", {{k5, 294}}},
-        {"nature.palm_shrub species=seedling size=0.6 fronds=16 seed=0 shading=faceted", {{k5, 144}}},
-        {"nature.palm_shrub species=seedling size=2.5 fronds=5 seed=3 shading=faceted", {{k5, 45}}},
-        {"nature.palm_shrub species=palmetto size=0.6 fronds=5 seed=0 shading=smooth", {{k5, 99}}},
-        {"nature.palm_shrub species=palmetto size=0.6 fronds=16 seed=3 shading=smooth", {{k5, 294}}},
-        {"nature.palm_shrub species=palmetto size=2.5 fronds=16 seed=0 shading=smooth", {{k5, 294}}},
-        {"nature.palm_shrub species=seedling size=0.6 fronds=16 seed=0 shading=smooth", {{k5, 144}}},
-        {"nature.palm_shrub species=seedling size=2.5 fronds=5 seed=3 shading=smooth", {{k5, 45}}},
-        {"nature.leaf_plant form=taro height=0.4 leaves=4 droop=0.7 leaf_width=0.25 seed=3 shading=faceted", {{k5, 40}}}, // R4F: the taro leaves' fitted u jumps
-        {"nature.leaf_plant form=taro height=4.0 leaves=4 droop=0.1 leaf_width=0.25 seed=0 shading=faceted", {{k5, 40}}},
-        {"nature.leaf_plant form=taro height=4.0 leaves=12 droop=0.1 leaf_width=0.45 seed=7 shading=faceted", {{k5, 120}}},
-        {"nature.leaf_plant form=taro height=0.4 leaves=4 droop=0.1 leaf_width=0.45 seed=7 shading=smooth", {{k5, 40}}},
-        {"nature.leaf_plant form=taro height=4.0 leaves=4 droop=0.1 leaf_width=0.25 seed=0 shading=smooth", {{k5, 40}}},
-        {"nature.leaf_plant form=taro height=4.0 leaves=12 droop=0.1 leaf_width=0.45 seed=7 shading=smooth", {{k5, 120}}},
         {"nature.rock_spire form=pinnacle roughness=0.9 segments=20 seed=7 shading=smooth", {{k6, 9}}}, // R4F: corners without a stable tangent
         {"nature.rock_spire form=stack roughness=0.9 segments=20 seed=7 shading=smooth", {{k6, 4}}},
     };
@@ -2991,6 +2896,65 @@ TEST(Kit_texcoords, c9_hill_crest_and_rocks_do_not_follow_segments)
     for (std::size_t i = 0; i < few_rocks.size(); ++i) {
         EXPECT_NEAR(glm::length(few_rocks[i].first  - many_rocks[i].first),  0.0f, 1.0e-3f) << i;
         EXPECT_NEAR(glm::length(few_rocks[i].second - many_rocks[i].second), 0.0f, 1.0e-3f) << i;
+    }
+}
+
+// The hard creases of flat-faced parts (sheared braces, merlons, roof courses and hips, a broken wall's break, the door's
+// walls), the leaf shells' walls, the roof slab's and the rock arch's whole periods: their forms in both shadings.
+TEST(Kit_texcoords, r4f2_forms)
+{
+    class Form
+    {
+    public:
+        const char* shape_id;
+        const char* settings; // "name=value ...", applied over the defaults
+    };
+    const std::array<Form, 20> forms{{
+        {"architecture.roof",       "form=hip shading=smooth"},
+        {"architecture.roof",       "form=pyramid curve=0.3 shading=smooth"},
+        {"architecture.roof",       "form=gable shading=smooth"},
+        {"architecture.roof",       "form=shed pitch=60.0"},
+        {"architecture.roof",       "form=gable pitch=60.0 shading=smooth"},
+        {"architecture.roof",       "form=hip pitch=60.0 shading=smooth"},
+        {"architecture.door_wall",  "shading=smooth"},
+        {"architecture.door_wall",  "length=2.0 shading=smooth"},
+        {"architecture.battlement", "merlon=swallowtail shading=smooth"},
+        {"architecture.battlement", "merlon=pointed shading=smooth"},
+        {"ruin.broken_wall",        "break=jagged steps=24 shading=smooth"},
+        {"traversal.trestle",       "braces=3 splay=15.0 shading=smooth"},
+        {"traversal.scaffold",      "braces=single levels=6 shading=smooth"},
+        {"harbour.crane",           "form=tower shading=smooth"},
+        {"industrial.truss",        "pattern=cross bays=16 shading=smooth"},
+        {"industrial.truss",        "pattern=warren bays=16 shading=smooth"},
+        {"nature.rock_arch",        "roughness=0.9 seed=17 shading=smooth"},
+        {"nature.rock_arch",        "segments=24 seed=17"},
+        {"nature.palm_shrub",       "seed=17"},
+        {"nature.palm_shrub",       "species=palmetto fronds=16 seed=17 shading=smooth"}
+    }};
+    const auto apply = [](editor::Kit_parameter_values& values, const std::string& name, const std::string& text) -> bool {
+        if (values.set_enum(name, text)) {
+            return true;
+        }
+        if (text.find('.') == std::string::npos) {
+            return values.set_int(name, std::stoi(text));
+        }
+        return values.set_float(name, std::stof(text));
+    };
+    for (const Form& form : forms) {
+        editor::Kit_parameter_values values = defaults(get_shape(form.shape_id));
+        const std::string            settings{form.settings};
+        std::size_t                  at = 0;
+        while (at < settings.size()) {
+            const std::size_t end   = std::min(settings.find(' ', at), settings.size());
+            const std::string item  = settings.substr(at, end - at);
+            const std::size_t equal = item.find('=');
+            ASSERT_NE(equal, std::string::npos) << item;
+            EXPECT_TRUE(apply(values, item.substr(0, equal), item.substr(equal + 1))) << form.shape_id << " " << item;
+            at = end + 1;
+        }
+        expect_form_texcoords(fmt::format("{} {}", form.shape_id, form.settings), values);
+        const editor::Kit_mesh_report mesh_report = editor::check_kit_shape(values);
+        EXPECT_TRUE(mesh_report.is_valid()) << form.shape_id << " " << form.settings << ": " << (mesh_report.problems.empty() ? std::string{"none"} : mesh_report.problems.front());
     }
 }
 

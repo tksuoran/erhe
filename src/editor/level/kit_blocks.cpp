@@ -221,7 +221,8 @@ auto add_loft(Kit_mesh_builder& builder, const Kit_loft& loft) -> uint32_t
     const float period     = fitted ? 1.0f : ((loft.around_length > 0.0f) ? loft.around_length : measured);
     // The period around of each ring. Mapped around, the rings joined by bands that are no flat face are one surface,
     // which takes its widest ring's share of the length around, a whole number of tiles by Q2 (a bore apart from its rim).
-    std::vector<float> ring_period(ring_count, period);
+    // Mapped along, the length around is a whole number of tiles by Q2 as well.
+    std::vector<float> ring_period(ring_count, along_map ? get_kit_around_length(period) : period);
     if (around_map) {
         std::vector<uint32_t> surface(ring_count);
         for (uint32_t r = 0; r < ring_count; ++r) {
@@ -820,18 +821,23 @@ auto add_leaf_shell(Kit_mesh_builder& builder, const Kit_leaf_shell& shell) -> u
         builder.add_hard_edge(hub + a, hub + b);
         builder.add_hard_edge(under + a, under + b);
     }
+    // Each wall maps in its own plane: the edges between walls are hard as well.
+    for (uint32_t i = 1; i <= rim_count; ++i) {
+        builder.add_hard_edge(hub + i, under + i);
+    }
     if (open) {
         builder.add_hard_edge(hub, hub + 1);
         builder.add_hard_edge(hub, hub + last);
         builder.add_hard_edge(under, under + 1);
         builder.add_hard_edge(under, under + last);
+        builder.add_hard_edge(hub, under);
     }
     for (const uint32_t fold : shell.folds) {
         ERHE_VERIFY((fold >= 1) && (fold < count));
         builder.add_hard_edge(hub, hub + fold);
         builder.add_hard_edge(under, under + fold);
     }
-    builder.map_fitted(first_facet, shell.frame, walls);
+    builder.map_fitted(first_facet, shell.frame, walls, shell.top.front()); // the end walls of an open rim meet at the hub with one u
     return hub;
 }
 

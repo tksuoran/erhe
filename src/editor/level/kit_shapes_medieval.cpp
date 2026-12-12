@@ -207,6 +207,7 @@ void add_merlon(Kit_mesh_builder& builder, const Battlement_form& form, const fl
     builder.add_polygon(base);
     // Every face is flat: each maps by T4 from the piece's frame, so the merlons of a run continue each other.
     builder.map_planar(first_facet, Kit_texture_frame{});
+    builder.add_hard_creases(first_facet);
 }
 
 // A merlon's coping: a saddleback over a square merlon, a slab along the top lines of the two other forms.

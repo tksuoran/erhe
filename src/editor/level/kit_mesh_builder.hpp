@@ -264,8 +264,9 @@ public:
     // Maps the facets from first_facet to the last added fitted (T8): u 0 to 1 across the frame's width, v 0 at the tip
     // to 1 at the attachment, each face unmirrored seen from its own side (the side its normal faces along the upper
     // normal). The facets named in wall_facets (ascending indices, the rim and cap facets) map by T4 about the upper
-    // normal in the frame's units. Replaces their corner coordinates and marks them Kit_texture_kind::fitted.
-    void map_fitted         (uint32_t first_facet, const Kit_leaf_frame& frame, std::span<const uint32_t> wall_facets = {});
+    // normal in the frame's units, about wall_origin (a point on the axis; the attachment when not given). Replaces their
+    // corner coordinates and marks them Kit_texture_kind::fitted.
+    void map_fitted         (uint32_t first_facet, const Kit_leaf_frame& frame, std::span<const uint32_t> wall_facets = {}, const std::optional<glm::vec3>& wall_origin = {});
     // The kind of the facets added after this call; metric until set.
     void set_texture_kind   (Kit_texture_kind kind);
     [[nodiscard]] auto get_texture_kind() const -> Kit_texture_kind;
@@ -304,6 +305,9 @@ public:
     // Names the edges of the facets from first_facet on sharper than crease_degrees that reach a hard edge's vertex
     // through such edges: write() averages at a hard edge's vertex whatever the angles.
     void add_hard_edges_by_angle(uint32_t first_facet, float crease_degrees);
+    // Names hard every edge between two facets from first_facet on that do not lie in one plane: a solid of flat faces,
+    // each mapped in its own plane, whose creases are crisp at any angle.
+    void add_hard_creases(uint32_t first_facet);
     // The vertices from first to the last added shade round whatever the angles between their facets: write() gives
     // their corners normals as at a hard edge's vertex, split by the hard edges alone (a lumpy foliage clump).
     void set_smooth_from(uint32_t first);

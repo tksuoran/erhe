@@ -1394,15 +1394,16 @@ void generate_rock_arch(const Kit_parameter_values& values, GEO::Mesh& mesh)
         .seam_point    = 0
     });
 
-    // Loose rocks before and behind the feet.
+    // Loose rocks before and behind the feet, drawn from their own stream: the arch's draws follow the segment count.
+    Kit_random talus_random{values.get_seed(), "rock arch talus"};
     for (int i = 0; i < rock_arch_talus; ++i) {
         const std::size_t half   = static_cast<std::size_t>(i % 2);
         const float       x_side = (half == 0) ? 1.0f : -1.0f;
         const float       z_side = (i < 2) ? 1.0f : -1.0f;
-        const float       radius = thickness * random.next_range(0.3f, 0.55f);
-        const float       x      = x_side * ((0.5f * span * scale) + radius + ((sides[half].reach - (0.5f * span * scale)) * random.next_range(0.2f, 0.9f)));
-        const float       z      = z_side * ((0.55f * depth) + (radius * random.next_range(0.3f, 0.9f)));
-        add_talus_rock(builder, glm::vec3{x, 0.0f, z}, radius, random);
+        const float       radius = thickness * talus_random.next_range(0.3f, 0.55f);
+        const float       x      = x_side * ((0.5f * span * scale) + radius + ((sides[half].reach - (0.5f * span * scale)) * talus_random.next_range(0.2f, 0.9f)));
+        const float       z      = z_side * ((0.55f * depth) + (radius * talus_random.next_range(0.3f, 0.9f)));
+        add_talus_rock(builder, glm::vec3{x, 0.0f, z}, radius, talus_random);
     }
     builder.write(mesh);
 }

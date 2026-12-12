@@ -112,6 +112,7 @@ void add_roof_course(Kit_mesh_builder& builder, const glm::vec3& l0, const glm::
         builder.add_quad(b_l0, t_l0, t_u, b_u);
         builder.add_quad(b_l1, b_u, t_u, t_l1);
         builder.map_planar(first_facet, piece_frame);
+        builder.add_hard_creases(first_facet);
         return;
     }
     const uint32_t b_u0 = builder.add_vertex(u0 - embed);
@@ -124,6 +125,7 @@ void add_roof_course(Kit_mesh_builder& builder, const glm::vec3& l0, const glm::
     builder.add_quad(b_l0, t_l0, t_u0, b_u0);
     builder.add_quad(b_l1, b_u1, t_u1, t_l1);
     builder.map_planar(first_facet, piece_frame);
+    builder.add_hard_creases(first_facet);
 }
 
 // The upper edge pulled back toward the lower one by roof_pullback, so it meets no vertex of the next course.
@@ -158,7 +160,8 @@ void make_roof_chain(const Roof_frame& frame, std::vector<Roof_station>& out_cha
 }
 
 // A solid of the chain's points between heights low(c) and high(c), from x0 to x1: the slab or the body. A loft of two
-// rings (the section at x0 and at x1) mapped along (T5); the caps are its cells, one quad per chain cell.
+// rings (the section at x0 and at x1) mapped along (T5), its seam on the back's lower corner; the caps are its cells,
+// one quad per chain cell.
 template <typename Low, typename High>
 void add_extruded_section(Kit_mesh_builder& builder, const std::vector<Roof_station>& chain, const float x0, const float x1, const Low& low, const High& high)
 {
@@ -184,7 +187,7 @@ void add_extruded_section(Kit_mesh_builder& builder, const std::vector<Roof_stat
         .point_count = static_cast<int>(2 * count),
         .cap_pieces  = cap_pieces,
         .map         = Kit_loft_map::along,
-        .seam_point  = get_kit_loft_texture_seam_point(points, static_cast<int>(2 * count))
+        .seam_point  = static_cast<uint32_t>((2 * count) - 1)
     });
 }
 
@@ -308,9 +311,21 @@ void add_ring_corners(Kit_mesh_builder& builder, const Roof_ring& ring, const fl
 }
 
 // The faces between consecutive rings of corner indices side by side, a triangle where a side collapses; each side
-// maps unrolled (s along the eave, t the slope length over the rings).
+// maps unrolled (s along the eave, t the slope length over the rings), so the hip lines and the end rings are hard.
 void add_ring_bands(Kit_mesh_builder& builder, const std::span<const std::array<uint32_t, 4>> rings)
 {
+    const auto add_hard = [&builder](const uint32_t a, const uint32_t b) {
+        if (a != b) {
+            builder.add_hard_edge(a, b);
+        }
+    };
+    for (std::size_t j = 0; j < 4; ++j) {
+        for (std::size_t r = 0; (r + 1) < rings.size(); ++r) {
+            add_hard(rings[r][j], rings[r + 1][j]);
+        }
+        add_hard(rings.front()[j], rings.front()[(j + 1) % 4]);
+        add_hard(rings.back() [j], rings.back() [(j + 1) % 4]);
+    }
     const uint32_t first_facet = builder.get_facet_count();
     std::vector<uint32_t> corners;
     for (std::size_t j = 0; j < 4; ++j) {

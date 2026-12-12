@@ -1004,6 +1004,52 @@ TEST(Kit_blocks, leaf_shell_facet_counts_and_rim_quads)
     }
 }
 
+// An open fan whose end walls meet at the hub almost in one plane: every wall edge is hard and the end walls agree there.
+TEST(Kit_blocks, leaf_shell_walls_continue_at_the_hub)
+{
+    std::vector<glm::vec3> top{glm::vec3{0.0f}};
+    const float half_angle = glm::radians(91.25f);
+    for (int i = 0; i <= 4; ++i) {
+        const float phi = -half_angle + ((2.0f * half_angle) * static_cast<float>(i) / 4.0f);
+        top.push_back(glm::vec3{std::cos(phi), 0.0f, std::sin(phi)});
+    }
+    const Kit_leaf_frame frame = make_kit_leaf_frame(top, glm::vec3{0.0f}, glm::vec3{1.0f, 0.0f, 0.0f}, glm::vec3{0.0f, 1.0f, 0.0f});
+    Kit_mesh_builder builder;
+    static_cast<void>(add_leaf_shell(builder, Kit_leaf_shell{.top = top, .offset = glm::vec3{0.0f, -0.02f, 0.0f}, .rim = Kit_shell_rim::open, .frame = frame}));
+    GEO::Mesh mesh{3, true};
+    builder.write(mesh);
+    const Kit_texcoord_report report = check_kit_texcoords(mesh, builder.get_crease_degrees());
+    EXPECT_EQ(report.discontinuous, 0u) << (report.problems.empty() ? std::string{} : report.problems.front());
+}
+
+// A sheared box's faces meet within the crease angle; each maps in its own plane, so every edge is hard.
+TEST(Kit_blocks, sheared_box_edges_are_hard)
+{
+    Kit_mesh_builder builder{50.0f};
+    const Kit_frame frame{.x = glm::vec3{1.0f, 0.0f, 0.0f}, .y = glm::vec3{1.2f, 1.0f, 0.0f}, .z = glm::vec3{0.0f, 0.0f, 1.0f}};
+    builder.add_box(frame, glm::vec3{0.0f}, glm::vec3{0.2f, 2.0f, 0.2f}, Kit_box_map{.mode = Kit_box_map_mode::along, .axis = Kit_axis::y});
+    GEO::Mesh mesh{3, true};
+    builder.write(mesh);
+    const Kit_texcoord_report report = check_kit_texcoords(mesh, builder.get_crease_degrees());
+    EXPECT_EQ(report.discontinuous, 0u) << (report.problems.empty() ? std::string{} : report.problems.front());
+    GEO::AttributesManager& attributes = mesh.facet_corners.attributes();
+    ASSERT_TRUE(attributes.is_defined(erhe::geometry::Attribute_descriptors::s_normal.present_name));
+    erhe::geometry::Attribute_present<GEO::vec3f> normal{attributes, erhe::geometry::Attribute_descriptors::s_normal};
+    const auto position = [&mesh](const GEO::index_t f, const GEO::index_t c) -> glm::vec3 {
+        const GEO::vec3f p = erhe::geometry::get_pointf(mesh.vertices, mesh.facets.vertex(f, c));
+        return glm::vec3{p.x, p.y, p.z};
+    };
+    for (GEO::index_t f = 0; f < mesh.facets.nb(); ++f) {
+        const glm::vec3 facet_normal = glm::normalize(glm::cross(position(f, 1) - position(f, 0), position(f, 2) - position(f, 0)));
+        for (GEO::index_t c = 0; c < mesh.facets.nb_vertices(f); ++c) {
+            const GEO::index_t corner = mesh.facets.corner(f, c);
+            ASSERT_TRUE(normal.has(corner)) << f;
+            const GEO::vec3f n = normal.get(corner);
+            EXPECT_GT(glm::dot(glm::vec3{n.x, n.y, n.z}, facet_normal), 0.9999f) << f;
+        }
+    }
+}
+
 TEST(Kit_blocks, leaf_shell_maps_fitted_on_both_faces)
 {
     const std::array<glm::vec3, 5> top   = make_diamond_leaf();

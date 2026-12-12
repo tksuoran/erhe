@@ -453,6 +453,7 @@ void generate_broken_wall(const Kit_parameter_values& values, GEO::Mesh& mesh)
     builder.add_quad(base[b][0], base[f][0], top_left[f][0], top_left[b][0]);
     builder.add_quad(base[f][columns], base[b][columns], top_right[b][columns - 1], top_right[f][columns - 1]);
     builder.map_planar(0, Kit_texture_frame{}); // every face by T4 from the piece's frame
+    builder.add_hard_creases(0);                // the break's faces are crisp at any angle
     builder.write(mesh);
 }
 

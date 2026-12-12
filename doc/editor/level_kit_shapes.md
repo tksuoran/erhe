@@ -102,6 +102,11 @@ the ceiling at its range maxima.
   vertex. `set_smooth_from(first)` makes the vertices from `first` to the
   last added shade the same way, split by the hard edges alone whatever the
   angles between their facets (a lumpy foliage clump, a limb of few sides).
+  `add_hard_creases(first_facet)` names every edge between two facets from
+  `first_facet` on that do not lie in one plane: a part of flat faces each
+  mapped in its own plane (a box, a merlon, a roof course, a broken wall's
+  break) keeps its creases crisp at any angle, so its shading and its map
+  agree.
   The shape's normal style fills the other corners
   (`doc/editor/level_tools.md` "Kit brushes"); a faceted shape uses neither.
 - Water is no snap to surface target (`doc/editor/level_tools.md` "Surface
@@ -223,8 +228,9 @@ vertex that takes two values (a hard edge, a cap).
   `cross(attachment - tip, across)`) and the underside each unmirrored from
   its own side. The facets named in the optional `wall_facets` (the rim wall
   and caps, ascending facet indices) map as flat faces about the upper normal
-  in the frame's units, from the attachment, about u = 0.5 (a rim about the
-  attachment, a fan leaf's, stays inside the faces' u whatever its sides).
+  in the frame's units, from the attachment or the optional `wall_origin` (a
+  point on the axis), about u = 0.5 (a rim about the axis, a fan leaf's, stays
+  inside the faces' u whatever its sides).
 - `set_texture_kind()` marks the facets added after it `metric`, `planar` (a
   projection in the facet's own plane, without stretch) or `fitted` (a part
   spanning one image, a leaf), stored in the facet attribute
@@ -253,8 +259,10 @@ may be sheared and scaled) says where a part stands; the makers
   ends upright), `longest` (along the longest side where it is `longest_ratio`
   times the next, else upright) or `fitted` (one image per face), with an
   optional texture frame of its own (boxes of one row continue each other), an
-  offset and quarter turns. `add_box(lo, hi)` maps upright from the piece's
-  frame, `add_beam()` along its length.
+  offset and quarter turns. No map continues across a box's edge, so its
+  twelve edges are hard (`add_hard_creases()`): a sheared brace stays crisp
+  where its end meets a long face within the crease angle. `add_box(lo, hi)`
+  maps upright from the piece's frame, `add_beam()` along its length.
 - `add_loft()` joins rings of equal point count (a loop each, or a row each
   for a grid) with bands of quads or triangle pairs (`Kit_loft_cell`, per
   cell when listed) and closes them with polygon ends (or convex pieces),
@@ -268,8 +276,8 @@ may be sheared and scaled) says where a part stands; the makers
   ring set half a column on from the one below); the rings joined
   by bands that are no flat face are one surface, which takes its widest
   ring's share of the length around, so a bore keeps its own density apart
-  from its rim), `along` (s along the rings, t around at its true length,
-  stated as the t period) or
+  from its rim), `along` (s along the rings, t around, the length around a
+  whole number of tiles from two tiles up and stated as the t period) or
   `fitted` (the given shares, a cell whose shares fall going around read as
   1 - share, so the folded back of a blade is unmirrored from its own side).
   Polygon and paired ends, bands whose two rings lie in one plane and fans
@@ -336,9 +344,11 @@ may be sheared and scaled) says where a part stands; the makers
   length. `add_leaf_shell()` is a thin closed leaf: a fan from a hub over a
   rim (counter-clockwise about the upper face's normal), its copy moved by an
   offset underneath, a wall of planar quads between the two rims and, on an
-  open rim, a quad end wall at each end; the rims and the named spokes (folds)
-  are hard edges, and it maps by `map_fitted()` from its `Kit_leaf_frame`,
-  naming its wall quads. `make_kit_leaf_frame()` makes the frame that bounds a
+  open rim, a quad end wall at each end; the rims, the edges between wall
+  quads and the named spokes (folds) are hard edges, and it maps by
+  `map_fitted()` from its `Kit_leaf_frame`, naming its wall quads, with the
+  hub as the walls' origin (an open fan's two end walls meet at the hub with
+  one u). `make_kit_leaf_frame()` makes the frame that bounds a
   leaf's points along its direction and across it.
 
 A block keeps the builder's slot where no slot list is given and restores it
@@ -362,7 +372,8 @@ recipes:
   coordinates itself, so every call site has them: `add_roof_course()` reads
   the facet count on entry and maps its faces by `map_planar()` from the
   piece's frame before it returns, so u runs along the eave and the courses
-  of a slope continue each other.
+  of a slope continue each other, and names its creases hard
+  (`add_hard_creases()`): no face's map continues across them.
 - A face on the vertices of two blocks, or of a block and a strip, states its
   coordinates explicitly (`map_planar()`, `set_facet_params()`): a loft's
   vertices carry that loft's (s, t), and a facet whose vertices all carry
@@ -374,7 +385,9 @@ recipes:
   a ring's side collapses (hip ends, ridge, apex), mapped by `map_unrolled()`
   from the piece's frame: s along the eave, t the slope length over the rings,
   so a curved roof's map continues across its ring lines (a `ruled` cell with
-  a collapsed row has no texture area).
+  a collapsed row has no texture area). Each side maps by itself, so the hip
+  lines and each group's first and last ring (eave, fascia, ridge) are hard
+  edges.
 - The arch's four faces are strips whose vertices carry (s, t): s the arc
   length along the face's measured row over the whole arch, its outer row on
   the front and the back (the widest edge, so the inner row is denser); t
@@ -400,7 +413,11 @@ recipes:
   continuous across its smooth edges; the flat faces beside it (a cliff's ends
   and base, a shore's skirt) map planar and meet it at hard edges.
 - A flat face group (the window wall's wall faces, the pediment's body, the
-  stairs' flight body) maps by `map_planar()` from the piece's frame. A window
+  stairs' flight body) maps by `map_planar()` from the piece's frame. A part of
+  flat faces only (a merlon, a broken wall) names its creases hard
+  (`add_hard_creases()`); the door wall's walls through the slab name their
+  edges on the faces hard and the sharper edges reaching them
+  (`add_hard_edges_by_angle()`), so the reveal's chamfer meets a jamb crisp. A window
   surround's `ring_t` comes from its rings' offsets, a band as long as a
   square corner's cell, so the segment count does not move it; the rings the
   flat wall meets are hard rings (the flat band's are the loft's own), a
@@ -1109,6 +1126,9 @@ body; mirror plane x (a shed rises toward -Z); origin rule
   at the upper, ending 2 cm short of the next station and 1.5 cm short of a
   hip line; a ridge cap (gable, hip), hip caps (in pieces of two stations
   over a curved roof) and a finial on a pyramid.
+- Texture coordinates: the gable's and the shed's slab and body map along X,
+  t around the section from the back's lower corner (a crease, not the flat
+  underside), the length around a whole number of tiles.
 - On walls: four walls whose fronts face out, the roof's front connector
   joined to the front wall's top, the roof covers the room centred on it;
   a door wall's top serves the same.
@@ -2332,13 +2352,14 @@ end and base; a triangle mesh body; seeded; tag `opening`.
   each at its side's seeded reach: the connectors and the generator draw the
   opening's outline and the two sides from the same seed.
 - Four loose rocks (two rings of six under a point) lie before and behind the
-  feet.
+  feet, drawn from a stream of their own, so they stand still when `segments`
+  changes.
 - Texture coordinates: the band maps along: u along the arch, v around
   each section from its point on the opening's outline (the underside, where
   the seam lies). Both lengths come from the dimensions, since the stations'
   draws follow `segments`: the arch of the stated half ellipse with the sides'
   middle draws and the noise at its most outward, its longest line along and
-  its widest section around. The bands share the length along by their
+  its widest section around, a whole number of tiles from two tiles up. The bands share the length along by their
   longest cells and the columns the length around by their widest cells.
   The feet's fans lie on the ground and map planar; the loose rocks map
   around.

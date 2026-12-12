@@ -372,7 +372,7 @@ void Kit_mesh_builder::map_projected(const uint32_t first_facet, const Kit_textu
     }
 }
 
-void Kit_mesh_builder::map_fitted(const uint32_t first_facet, const Kit_leaf_frame& frame, const std::span<const uint32_t> wall_facets)
+void Kit_mesh_builder::map_fitted(const uint32_t first_facet, const Kit_leaf_frame& frame, const std::span<const uint32_t> wall_facets, const std::optional<glm::vec3>& wall_origin)
 {
     const glm::vec3 axis    = frame.attachment - frame.tip;
     const float     axis2   = glm::dot(axis, axis);
@@ -380,9 +380,9 @@ void Kit_mesh_builder::map_fitted(const uint32_t first_facet, const Kit_leaf_fra
     ERHE_VERIFY((axis2 > 0.0f) && (across2 > 0.0f));
     ERHE_VERIFY(std::is_sorted(wall_facets.begin(), wall_facets.end()) && (wall_facets.empty() || ((wall_facets.front() >= first_facet) && (wall_facets.back() < m_facets.size()))));
     const glm::vec3 upper = glm::normalize(glm::cross(axis, frame.across));
-    // A wall facet maps by T4 about the upper normal from the attachment: u along the rim over the width, about the middle
-    // (a rim about the attachment stays inside the faces' u from 0 to 1 however many its sides), v across it over the length.
-    const Kit_texture_frame wall_frame{.origin = frame.attachment, .x_axis = frame.across, .up_axis = upper};
+    // A wall facet maps by T4 about the upper normal from the wall origin: u along the rim over the width, about the middle
+    // (a rim about the axis stays inside the faces' u from 0 to 1 however many its sides), v across it over the length.
+    const Kit_texture_frame wall_frame{.origin = wall_origin.value_or(frame.attachment), .x_axis = frame.across, .up_axis = upper};
     const float             width  = 2.0f * std::sqrt(across2);
     const float             length = std::sqrt(axis2);
     std::size_t             wall   = 0;
@@ -400,7 +400,7 @@ void Kit_mesh_builder::map_fitted(const uint32_t first_facet, const Kit_leaf_fra
                 get_planar_directions(normal, wall_frame, wall_u, wall_v);
             }
             for (std::size_t c = 0; c < corners.size(); ++c) {
-                const glm::vec3 d = m_positions[corners[c]] - frame.attachment;
+                const glm::vec3 d = m_positions[corners[c]] - wall_frame.origin;
                 m_corner_params[corner_offset + c] = glm::vec2{0.5f + (glm::dot(d, wall_u) / width), glm::dot(d, wall_v) / length};
             }
         } else {
@@ -598,6 +598,8 @@ void Kit_mesh_builder::add_box_corners(const std::array<glm::vec3, 8>& corners, 
         }
         corner_base += 4;
     }
+    // No map continues across a box's edge, so a sheared box stays crisp where its faces meet within the crease angle.
+    add_hard_creases(first_facet);
 }
 
 void Kit_mesh_builder::add_strip(
@@ -880,6 +882,27 @@ void Kit_mesh_builder::add_hard_edges_by_angle(const uint32_t first_facet, const
             grew       = true;
             add_hard_edge(a, b);
         }
+    }
+}
+
+void Kit_mesh_builder::add_hard_creases(const uint32_t first_facet)
+{
+    std::unordered_map<uint64_t, std::vector<uint32_t>> edge_facets;
+    for (std::size_t f = first_facet, end = m_facets.size(); f < end; ++f) {
+        const std::vector<uint32_t>& corners = m_facets[f];
+        for (std::size_t c = 0, count = corners.size(); c < count; ++c) {
+            edge_facets[make_edge_key(corners[c], corners[(c + 1) % count])].push_back(static_cast<uint32_t>(f));
+        }
+    }
+    std::vector<uint64_t> creases;
+    for (const auto& [key, facets] : edge_facets) {
+        if ((facets.size() == 2) && (glm::dot(get_facet_normal(m_positions, m_facets[facets[0]]), get_facet_normal(m_positions, m_facets[facets[1]])) < c_coplanar)) {
+            creases.push_back(key);
+        }
+    }
+    std::sort(creases.begin(), creases.end()); // one order whatever the hash map's
+    for (const uint64_t key : creases) {
+        add_hard_edge(static_cast<uint32_t>(key >> 32), static_cast<uint32_t>(key & 0xffffffffu));
     }
 }
 

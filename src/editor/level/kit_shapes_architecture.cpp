@@ -149,17 +149,21 @@ void Relief_slab::add_cell(Kit_mesh_builder& builder, const std::size_t ix, cons
     }
 }
 
-// The wall through the slab on the grid edge from node a to node b, the solid cell on the left seen from the front.
+// The wall through the slab on the grid edge from node a to node b, the solid cell on the left seen from the front; it
+// maps in its own plane, so its edges on the faces are hard.
 void Relief_slab::add_wall(Kit_mesh_builder& builder, const std::size_t node_a, const std::size_t node_b) const
 {
     builder.add_quad(m_front[node_b], m_front[node_a], m_back[node_a], m_back[node_b]);
+    builder.add_hard_edge(m_front[node_a], m_front[node_b]);
+    builder.add_hard_edge(m_back [node_a], m_back [node_b]);
 }
 
 void Relief_slab::build(Kit_mesh_builder& builder)
 {
-    const std::size_t line_count = m_xs.size();
-    const std::size_t columns    = line_count - 1;
-    const std::size_t rows       = m_ys.size() - 1;
+    const uint32_t    first_facet = builder.get_facet_count();
+    const std::size_t line_count  = m_xs.size();
+    const std::size_t columns     = line_count - 1;
+    const std::size_t rows        = m_ys.size() - 1;
     for (std::size_t iy = 0; iy <= rows; ++iy) {
         for (std::size_t ix = 0; ix <= columns; ++ix) {
             // Each face projected along Z, unmirrored seen from its side (T3): a bevel stretches by its slope.
@@ -213,6 +217,8 @@ void Relief_slab::build(Kit_mesh_builder& builder)
         }
     }
     builder.map_planar(first_wall_facet, Kit_texture_frame{});
+    builder.add_hard_creases(first_wall_facet);
+    builder.add_hard_edges_by_angle(first_facet, builder.get_crease_degrees()); // the sharper edges reaching the walls
 }
 
 constexpr uint32_t door_wall_frame_slot = 1;

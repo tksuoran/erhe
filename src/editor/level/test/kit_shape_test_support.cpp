@@ -335,6 +335,13 @@ auto get_texcoord_enforced_shapes() -> const std::vector<std::string>&
         "nature.succulent",
         "nature.grass_tuft",
         "nature.bamboo",
+        "architecture.door_wall",
+        "architecture.battlement",
+        "architecture.roof",
+        "nature.rock_arch",
+        "nature.palm_shrub",
+        "traversal.trestle",
+        "traversal.scaffold",
     };
     return enforced;
 }
@@ -343,13 +350,6 @@ auto get_texcoord_excluded_shapes() -> const std::vector<Texcoord_exclusion>&
 {
     static const std::vector<Texcoord_exclusion> excluded{
         {"nature.rock_spire",       "R4F: under smooth shading a few corners of its rough faces have no stable tangent (K6), 2 at seed 3"},
-        {"architecture.door_wall",  "R4F: the door's metric faces meet planar faces 48 degrees apart, within the crease angle (K5)"},
-        {"architecture.battlement", "R4F: planar faces 45 degrees apart, each mapped in its own plane, within the crease angle (K5)"},
-        {"architecture.roof",       "R4F: the slab's along map has a period of 9.4 tiles, not whole, its seam on the flat underside (K5)"},
-        {"nature.rock_arch",        "R4F: its along map's period around is 8 - 13 tiles, not whole (K5)"},
-        {"nature.palm_shrub",       "R4F: the fan leaves' fitted rim walls and folds jump in u across smooth edges (K5)"},
-        {"traversal.trestle",       "R4F: a brace's sheared end face meets its long face 48 degrees apart, within the crease angle (K5)"},
-        {"traversal.scaffold",      "R4F: a brace's sheared end face meets its long face 44 degrees apart, within the crease angle (K5)"},
     };
     return excluded;
 }

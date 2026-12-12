@@ -10,8 +10,8 @@ construction" and `doc/editor/level_tools.md` "Kit brushes", and follows the
 conventions of `doc/erhe/geometry.md` "Shape texture coordinates".
 
 Done: A1 - A4 (with A3b), P0 - P15, R0 and R0F, R1 and R1F, B4, B5, C1 -
-C9 (with C8B), R2, R2F, R2G, R3, R3F, R3G, R3G2, R3H, D1, D2, R4, R4G, R4F;
-Q1 - Q9 ruled (U5, U6, U9), U7, U8, U10 - U21 ruled. Next: R4F2, R4H, R4I,
+C9 (with C8B), R2, R2F, R2G, R3, R3F, R3G, R3G2, R3H, D1, D2, R4, R4G, R4F,
+R4F2; Q1 - Q9 ruled (U5, U6, U9), U7, U8, U10 - U22 ruled. Next: R4H, R4I,
 D2B, D3.
 Each unit's line under "Units" states its present state.
 
@@ -135,6 +135,10 @@ Each unit's line under "Units" states its present state.
   (L4); the map turns by up to half a segment between details. A shape that
   needs its seam fixed stands a column at the seam's angle, as the rock spire
   does.
+- U22 (orchestrator, 2026-12-12, from R4F2) The rock arch at roughness 0.9
+  and 24 segments keeps its noise per section point: under smooth shading a
+  corner or a few have no stable tangent. It stays a pinned limit; making the
+  noise independent of the station count would reshape every rough arch.
 ## Source facts
 
 Read from the tree at `1aa29c69d`.
@@ -1533,10 +1537,24 @@ point or length), and adds the files' shapes to the enforcement list.
   (a slot all the way around has its bounds at the wrap) and is withdrawn by
   U21: seams stay on the nearest point; the spire stands a column at its
   back seam.
-- R4F2 (`opus`) The shapes R4G's stricter checks fail, pinned "R4F": the door
-  wall, battlement, roof, rock arch, broken wall, the fitted leaves of the
-  palm shrub, fan palm, rhapis palm clump and taro leaf plant, and the braces
-  of the trestle, scaffold, tower crane and trusses.
+- R4F2 (`opus`, done) The shapes R4G's stricter checks failed: each meeting of
+  two faces mapped in their own planes is a named hard edge (U9), by the new
+  `Kit_mesh_builder::add_hard_creases()`: every box's twelve edges (the
+  sheared braces of the trestle, scaffold, tower crane and trusses), each
+  merlon, each roof course, the broken wall; the ring roof's hip lines and its
+  groups' end rings; the door wall's walls through the slab with the sharper
+  edges reaching them. A leaf shell's walls meet at hard edges and map about
+  the hub (an open fan's end walls, 2.5 degrees apart at a palm shrub's seed
+  17, agree there): the palm shrub, fan palm, rhapis and taro leaves. An
+  `along` loft's length around is a whole number of tiles from two tiles up
+  (Q2), so the roof slab (seam now on the back's lower corner) and the rock
+  arch take whole periods; the rock arch's loose rocks draw from their own
+  stream (they moved with `segments`, which failed K7 at seed 17). Door wall,
+  battlement, roof, rock arch, palm shrub, trestle and scaffold are enforced;
+  `r4f2_forms` runs the forms in smooth shading. The rock arch's K6 at
+  roughness 0.9 and 24 segments (1 corner at seed 1, 14 at seed 3) stays a
+  limit: the per-point noise of each section grows sharper as the stations
+  close up, a geometry question for the user.
 - R4H (`sonnet`) Consistency and style (R4 findings 17 - 22, 24 - 28): the
   late helpers in the shapes that miss them, one flat-frame helper, the parts
   that map two ways, the nut by `add_kit_bored_plate()`; long comment blocks,
