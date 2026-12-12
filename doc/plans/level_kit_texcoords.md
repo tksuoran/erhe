@@ -10,7 +10,7 @@ construction" and `doc/editor/level_tools.md` "Kit brushes", and follows the
 conventions of `doc/erhe/geometry.md` "Shape texture coordinates".
 
 Done: A1 - A4 (with A3b), P0 - P15, R0 and R0F, R1 and R1F, B4, B5, C1,
-C2, C3, C4, C5, C6 (the plant shapes of its files wait for C9), C7, C8 (the rock spire waits for a ruling), R2, R2F, R2G, R3, R3F, R3G, R3G2, R3H; Q1 - Q9 ruled (U5, U6, U9), U7, U8, U10 - U15 ruled. Next: the rock spire's ledges (C8), C9, D1, D2, R4,
+C2, C3, C4, C5, C6 (the plant shapes of its files wait for C9), C7, C8, C8B (the rock spire's grass slot fails K7, a limit by U17), R2, R2F, R2G, R3, R3F, R3G, R3G2, R3H; Q1 - Q9 ruled (U5, U6, U9), U7, U8, U10 - U17 ruled. Next: C9, D1, D2, R4,
 D3. Each unit's line under "Units" states its
 present state.
 
@@ -94,6 +94,17 @@ present state.
   between two neighbouring rays the widest cell between them over all
   stations, so every column has its widest cell at the tile and the rest are
   denser (taper).
+- U16 (orchestrator, 2026-12-12, from C8, under the user's "make choices as
+  best you can") A feature that moves with `segments` breaks T9, so the rock
+  spire places its ledges by angle: each ledge's start angle and angular span
+  come from seeded draws in turns, and it covers the columns whose angle falls
+  inside, at every detail. Its stack and mesa forms' bands along take
+  `get_kit_longest_cell_t()` (U12), and so does its fallen block.
+- U17 (orchestrator, 2026-12-12, from C8B) The rock spire's grass shelf is
+  quantized by the column count: the shelf itself is a cell wider or
+  narrower at another detail, so K7 on its grass slot measures the geometry,
+  not the map. The spire keeps its continuous map (T11) and stays out of the
+  enforcement list, a limit for the user's review; R4 judges it again.
 
 ## Source facts
 
@@ -1314,6 +1325,31 @@ point or length), and adds the files' shapes to the enforcement list.
   stone lantern's limit). For the user to review: the shore and the water map u
   along Z and v along X, so their grid reads turned a quarter seen from the
   front; the cliff face's and the shore's border hard edges under smooth shading.
+- C8B (`opus`, done; the spire not enforced) The rock spire by U16. A ledge is
+  a start angle and a span of 1/6 - 5/12 turn, drawn (integer draws) from its
+  own stream "rock spire ledges", covering the columns whose nominal angle i / n
+  falls inside, at least two (`make_spire_ledge()`). The default's ledges move:
+  before, columns 5 - 9, 8 - 9 and 10 - 2 of 12 (150, 240 and 300 degrees,
+  spans of 5, 2, 5 columns); after, 9 - 0, 0 - 4 and 1 - 2 (270, 0 and 30
+  degrees, spans 4, 5, 2). Taking the ledge draws off the `cells` stream also
+  changes the default's cell diagonals and fallen block count: 396 to 376
+  triangles (206 to 194 vertices); the pin rows of seeds 1, 3, 17 and the
+  triangle count row are updated. Mapping: the grid's `ring_t` is a column's
+  nominal profile through every ledge (the rows' heights and reaches from the
+  dimensions, T9) shared by the bands' longest cells (U12); a fallen block maps
+  by `get_kit_widest_cell_s()` and its longest band. Every form's K4 failure
+  goes (32 forms of four forms and seeds 0 - 7 have none). Not enforced: the
+  default and 22 of those 32 forms fail K7 on the grass slot. Its shelf cells are
+  the cells between two covered columns, so at 6 against 20 columns a ledge's
+  ends lie up to a cell apart (u bounds differ by 1.5 - 3.8 tiles of 22, and by
+  up to 19 where a ledge reaches the seam at one count only) and the
+  shelf rows' and a flat top fan's v follow the random columns (0.1 - 0.3 tiles
+  against a 0.15 tolerance); no map that continues across the shelves passes, a
+  planar map of the shelf facets passes K7 only with every edge between them
+  hard (flat-shaded grass under smooth shading), for the user to rule. The rock
+  slot passes K7 in every form. No form joined `c8_forms`. For the user to
+  review: the default's moved ledges (`logs/c8b_contact_sheet.png`, before and
+  after).
 - C9 (`opus`) `kit_shapes_nature.cpp`, `kit_shapes_nature_plants.cpp` and
   the plant shapes left by C6 and C7: the bamboo leaf and the leaflets by
   `map_fitted()`, the wood and leaf kinds of every loft inside the wind

@@ -49,7 +49,7 @@ auto get_starter_rows() -> Kit_shape_rows
         {"nature.rock", 162}, {"nature.land_mass", 280}, {"nature.hill", 304}, {"nature.tree", 458}, {"nature.bush", 408},
         {"nature.cliff", 428}, {"nature.shore", 238}, {"nature.water", 2}, {"nature.palm", 1390},
         {"architecture.column", 724}, {"architecture.entablature", 540}, {"architecture.torii", 400}, {"architecture.battlement", 112},
-        {"architecture.tower", 1524}, {"nature.leaf_plant", 488}, {"nature.rock_spire", 396}, {"nature.basalt_columns", 740},
+        {"architecture.tower", 1524}, {"nature.leaf_plant", 488}, {"nature.rock_spire", 376}, {"nature.basalt_columns", 740},
         {"architecture.roof", 508}, {"nature.palm_clump", 1672}, {"nature.palm_shrub", 1246}, {"nature.dune", 284}, {"nature.ground_patch", 144}
     };
     // R2.6 where the triangle maxima lie at mixed values, not at the all-maximum corner.
@@ -127,9 +127,9 @@ auto get_starter_rows() -> Kit_shape_rows
         {"nature.bush 1", 224, 408, 1224, 0x90a9514e1cced0f2ull, {-0.60605f, 0.00000f, -0.54539f}, {0.51445f, 0.83947f, 0.50183f}, {-0.02048f, 0.37057f, -0.05127f}, 6.59186f},
         {"nature.bush 3", 224, 408, 1224, 0x90a9514e1cced0f2ull, {-0.43904f, 0.00000f, -0.57791f}, {0.61761f, 0.80404f, 0.57261f}, {0.02901f, 0.33909f, 0.01638f}, 5.71063f},
         {"nature.bush 17", 250, 456, 1368, 0x62589ed50ece6ea2ull, {-0.64403f, 0.00000f, -0.51339f}, {0.53523f, 0.74696f, 0.60100f}, {-0.01896f, 0.30260f, -0.02817f}, 6.61271f},
-        {"nature.rock_spire 1", 206, 396, 1188, 0x27e6ad4a60447496ull, {-4.26199f, 0.00000f, -4.04011f}, {3.58619f, 15.93060f, 3.67141f}, {0.13269f, 5.92629f, -0.39138f}, 213.05231f},
-        {"nature.rock_spire 3", 218, 416, 1248, 0x4eb0477cb4a55012ull, {-3.56880f, 0.00000f, -3.75071f}, {4.10082f, 5.01379f, 2.55549f}, {0.17434f, 1.56452f, -0.38708f}, 93.71077f},
-        {"nature.rock_spire 17", 218, 416, 1248, 0x5c842db5842d76baull, {-4.08935f, 0.00000f, -3.61736f}, {4.02963f, 17.45032f, 3.06503f}, {0.18783f, 6.10117f, -0.05149f}, 222.88402f},
+        {"nature.rock_spire 1", 194, 376, 1128, 0xbaf9d58c284e3302ull, {-4.26199f, 0.00000f, -3.43910f}, {3.58619f, 15.93060f, 3.67141f}, {0.02374f, 6.27952f, -0.15226f}, 212.81113f},
+        {"nature.rock_spire 3", 218, 416, 1248, 0x50dab1389984506aull, {-3.56880f, 0.00000f, -3.75071f}, {4.10082f, 5.01379f, 2.55549f}, {0.14588f, 1.56368f, -0.31564f}, 93.82740f},
+        {"nature.rock_spire 17", 218, 416, 1248, 0x5b0442eed896e442ull, {-4.08935f, 0.00000f, -3.61736f}, {4.02963f, 17.45032f, 3.06503f}, {0.27612f, 6.10346f, -0.03661f}, 224.60606f},
         {"nature.leaf_plant 1", 264, 488, 1464, 0xe4e2b22c4c6890a2ull, {-0.64295f, 0.00000f, -0.59633f}, {0.44566f, 1.36983f, 0.74172f}, {0.00322f, 0.74075f, 0.02671f}, 2.77000f},
         {"nature.leaf_plant 3", 414, 768, 2304, 0x58b4aca7963c868full, {-0.20958f, 0.00000f, -0.21502f}, {0.21721f, 0.45661f, 0.20932f}, {0.00161f, 0.25911f, 0.00638f}, 0.48745f},
         {"nature.leaf_plant 17", 246, 456, 1368, 0x0e9aa3c7bbf9ba82ull, {-0.83343f, 0.00000f, -0.82759f}, {0.88511f, 2.10041f, 0.98743f}, {-0.02775f, 1.14201f, 0.04518f}, 6.25654f},

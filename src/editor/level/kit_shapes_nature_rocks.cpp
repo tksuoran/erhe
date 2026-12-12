@@ -149,6 +149,25 @@ public:
     }
 };
 
+// A ledge's angular span in turns, at its draw's least and most: 2 - 5 columns of the default 12.
+constexpr double spire_ledge_span_min = 2.0 / 12.0;
+constexpr double spire_ledge_span_max = 5.0 / 12.0;
+
+// The ledge of a window in turns (T9: its place follows no column count): the columns whose angle i / n falls inside,
+// at least two, so it has a shelf cell at every column count.
+[[nodiscard]] auto make_spire_ledge(const uint32_t start_draw, const uint32_t span_draw, const uint32_t n) -> Spire_ledge
+{
+    constexpr double draw_range = 4294967296.0;
+    const double start = static_cast<double>(start_draw) / draw_range;
+    const double span  = spire_ledge_span_min + ((spire_ledge_span_max - spire_ledge_span_min) * (static_cast<double>(span_draw) / draw_range));
+    const double first = std::ceil(start * static_cast<double>(n));
+    const double end   = std::ceil((start + span) * static_cast<double>(n));
+    return Spire_ledge{
+        .start  = static_cast<uint32_t>(first) % n,
+        .length = std::max(static_cast<uint32_t>(end - first), 2u)
+    };
+}
+
 // A fallen block on the ground about the center: a five-sided stump with an uneven top.
 void add_spire_block(Kit_mesh_builder& builder, Kit_random& random, const glm::vec3& center, const float size)
 {
@@ -168,15 +187,23 @@ void add_spire_block(Kit_mesh_builder& builder, Kit_random& random, const glm::v
             points[static_cast<std::size_t>((r * spire_block_sides) + i)] = (r == 0) ? point : (point + shift + glm::vec3{0.0f, size * height_draw, 0.0f});
         }
     }
+    // Each column at its widest cell and the band at its longest (U12).
+    std::vector<float> point_s;
+    std::vector<float> ring_t;
+    const float around_length = get_kit_widest_cell_s(points, spire_block_sides, Kit_loft_wrap::closed, point_s);
+    get_kit_longest_cell_t(points, spire_block_sides, ring_t);
     add_loft(builder, Kit_loft{
-        .points      = points,
-        .point_count = spire_block_sides,
-        .first_end   = Kit_loft_end::fan,
-        .last_end    = Kit_loft_end::fan,
-        .first_point = center,
-        .last_point  = center + shift + glm::vec3{0.0f, 0.92f * size, 0.0f},
-        .cell        = Kit_loft_cell::diagonal_a,
-        .seam_point  = get_kit_loft_texture_seam_point(points, spire_block_sides)
+        .points        = points,
+        .point_count   = spire_block_sides,
+        .first_end     = Kit_loft_end::fan,
+        .last_end      = Kit_loft_end::fan,
+        .first_point   = center,
+        .last_point    = center + shift + glm::vec3{0.0f, 0.92f * size, 0.0f},
+        .cell          = Kit_loft_cell::diagonal_a,
+        .around_length = around_length,
+        .point_s       = point_s,
+        .ring_t        = ring_t,
+        .seam_point    = get_kit_loft_texture_seam_point(points, spire_block_sides)
     });
 }
 
@@ -194,6 +221,7 @@ void generate_rock_spire(const Kit_parameter_values& values, GEO::Mesh& mesh)
 
     Kit_random random{values.get_seed(), "rock spire v2"};       // moves vertices
     Kit_random cells {values.get_seed(), "rock spire v2 cells"}; // decides the topology: integer draws only
+    Kit_random ledge_draws{values.get_seed(), "rock spire ledges"};  // the ledges' windows, drawn alike at every column count
 
     // The rows: the foot, the strata of uneven thickness with a ledge's shelf row after some, the cap rock.
     std::vector<Spire_row> rows;
@@ -291,10 +319,9 @@ void generate_rock_spire(const Kit_parameter_values& values, GEO::Mesh& mesh)
     }
     std::array<Spire_ledge, spire_ledge_max> ledges{};
     for (int l = 0; l < form.ledges; ++l) {
-        const uint32_t start_draw  = cells.next_u32();
-        const uint32_t length_draw = cells.next_u32();
-        ledges[static_cast<std::size_t>(l)].start  = start_draw % n;
-        ledges[static_cast<std::size_t>(l)].length = 2u + (length_draw % (n / 3u));
+        const uint32_t start_draw = ledge_draws.next_u32();
+        const uint32_t span_draw  = ledge_draws.next_u32();
+        ledges[static_cast<std::size_t>(l)] = make_spire_ledge(start_draw, span_draw, n);
     }
 
     const glm::vec2 lean_direction{std::cos(heading), -std::sin(heading)};
@@ -374,6 +401,31 @@ void generate_rock_spire(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const float       apex_y     = top_y + (point ? std::min((1.1f * top_radius) + (0.04f * radius), 0.25f * height) : std::min(0.05f * top_radius, 0.02f * height));
     const glm::vec2   apex_shift = (point ? (0.45f * top_radius * roughness) : 0.0f) * glm::vec2{apex_x, apex_z};
     const glm::vec2   apex_at    = center_at(apex_y) + apex_shift;
+    // The length along from the dimensions (T9: the columns follow the segment count): a column's profile through every
+    // ledge at its rows' nominal heights and reaches, shared by the bands' longest cells (U12).
+    float     along_length = 0.0f;
+    float     ledge_setback = 1.0f;
+    glm::vec2 previous{0.0f};
+    for (std::size_t r = 0; r < row_count; ++r) {
+        const Spire_row& row = rows[r];
+        float y = row.t * height;
+        if (row.shelf_of >= 0) {
+            ledge_setback *= 1.0f - form.ledge_depth;
+            y = previous.y + (0.25f * (y - (rows[r - 1].t * height)));
+        }
+        const float     reach = radius * row.scale * row.band * ((row.stratum >= 0) ? ledge_setback : 1.0f) * ((row.lip_of >= 0) ? 1.05f : 1.0f);
+        const glm::vec2 point{reach, (r == 0) ? 0.0f : y};
+        if (r > 0) {
+            along_length += glm::length(point - previous);
+        }
+        previous = point;
+    }
+    std::vector<float> ring_t;
+    get_kit_longest_cell_t(points, static_cast<int>(n), ring_t);
+    const float measured_along = ring_t.back();
+    for (float& t : ring_t) {
+        t *= along_length / measured_along;
+    }
     // The base is a fan about a point on the origin; the top fan has the slot of the top.
     const std::array<uint32_t, 2> end_slots{spire_rock_slot, form.top_slot};
     add_loft(builder, Kit_loft{
@@ -387,6 +439,7 @@ void generate_rock_spire(const Kit_parameter_values& values, GEO::Mesh& mesh)
         .cell_slots    = cell_slots,
         .end_slots     = end_slots,
         .around_length = kit_two_pi * radius * widest_scale,
+        .ring_t        = ring_t,
         .seam_point    = get_kit_loft_texture_seam_point(points, static_cast<int>(n))
     });
 

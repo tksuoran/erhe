@@ -1846,8 +1846,11 @@ connector base; a triangle mesh body.
   triangles a cell with the diagonal by an integer draw. The rows are the
   foot, the beds of uneven thickness (alternately harder and softer, so they
   stand out or are worn back), a shelf row after two or three of them, and
-  the hoodoo's cap rock. A ledge is a window of two or more columns whose face
-  is set back above its shelf.
+  the hoodoo's cap rock. A ledge is a window of the perimeter whose face is
+  set back above its shelf: a start angle and a span of 1/6 - 5/12 of a turn,
+  drawn from their own stream "rock spire ledges", covering the columns whose
+  nominal angle falls inside, two at least, so the ledges stay in place at
+  every column count.
 - Every column has its own plan radius (a lobed plan, about one column in
   three a groove), a shoulder above which it is set back, and a vertical
   shift (a dip plus faults between column blocks) that every row takes as a
@@ -1863,8 +1866,16 @@ connector base; a triangle mesh body.
   the foot.
 - Replace carries `roughness` to and from `nature.rock`; the forms take
   their default (the rock's form names differ).
+- Texture coordinates: the grid maps around at the widest row's
+  circumference; along, a column's nominal profile through every ledge (the
+  rows' heights and reaches from the dimensions, since the columns follow
+  `segments`) shared by the bands' longest cells. A fallen block maps by its
+  widest columns and longest band. The grass shelves and a flat top continue
+  the rock's map; their bounds follow the cells a ledge covers, which differ
+  between column counts, so the spire is not enforced for the texture checks
+  (`doc/plans/level_kit_texcoords.md` C8B).
 
-396 triangles at the defaults, at most 980 (a hoodoo with every parameter at
+376 triangles at the defaults, at most 980 (a hoodoo with every parameter at
 its maximum).
 
 ### Basalt columns
