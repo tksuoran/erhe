@@ -1025,37 +1025,79 @@ void add_scallop(Kit_mesh_builder& builder, const float size, const int ribs, Ki
     }
     const uint32_t    apex = builder.add_vertex(umbo);
     const std::size_t rim  = stations - 1;
-    // The valve maps metric (doc/editor/level_kit_shapes.md "Shell"): the upper side projected from above and the
-    // underside from below (T11), the rim wall u along the rim and v down from it.
+    // The valve maps metric (doc/editor/level_kit_shapes.md "Shell"): each side a fan from the umbo (U15), the rim wall u
+    // along the rim and v down from it.
+    const auto get_point = [&builder](const uint32_t vertex) -> glm::vec3 { return builder.get_positions()[vertex]; };
+    const std::size_t ray_count = static_cast<std::size_t>(rays);
+    // A side's u of each ray: a column between two rays as wide as its widest cell (U12); v: the length along the ray.
+    class Fan_map
+    {
+    public:
+        std::vector<float>                       u;
+        std::array<std::vector<float>, stations> v;
+    };
+    const auto make_fan_map = [&](const std::array<std::vector<uint32_t>, stations>& rows) -> Fan_map {
+        Fan_map map;
+        map.u.assign(ray_count, 0.0f);
+        for (std::size_t j = 1; j < ray_count; ++j) {
+            float widest = 0.0f;
+            for (std::size_t k = 0; k < stations; ++k) {
+                widest = std::max(widest, glm::length(get_point(rows[k][j]) - get_point(rows[k][j - 1])));
+            }
+            map.u[j] = map.u[j - 1] + widest;
+        }
+        for (std::size_t j = 0; j < ray_count; ++j) {
+            float run = glm::length(get_point(rows[0][j]) - umbo);
+            map.v[0].push_back(run);
+            for (std::size_t k = 1; k < stations; ++k) {
+                run += glm::length(get_point(rows[k][j]) - get_point(rows[k - 1][j]));
+                map.v[k].push_back(run);
+            }
+        }
+        return map;
+    };
+    const Fan_map upper = make_fan_map(top);
+    Fan_map       under = make_fan_map(bottom);
+    // The underside's u runs the other way, so it reads unmirrored from below (T3).
+    const float under_width = under.u.back();
+    for (float& u : under.u) {
+        u = under_width - u;
+    }
+    const auto get_fan = [](const Fan_map& map, const std::size_t k, const std::size_t j) -> glm::vec2 {
+        return glm::vec2{map.u[j], map.v[k][j]};
+    };
+    // T7: the umbo takes the middle u of its base edge.
+    const auto get_umbo = [](const Fan_map& map, const std::size_t a, const std::size_t b) -> glm::vec2 {
+        return glm::vec2{0.5f * (map.u[a] + map.u[b]), 0.0f};
+    };
+    const auto add_corners = [&builder](const std::array<uint32_t, 3>& v, const std::array<glm::vec2, 3>& params) {
+        builder.add_triangle(v[0], v[1], v[2]);
+        builder.set_facet_params(params);
+    };
     builder.set_texture_kind(Kit_texture_kind::metric);
-    const uint32_t first_upper = builder.get_facet_count();
     for (int j = 0; (j + 1) < rays; ++j) {
         const std::size_t a = static_cast<std::size_t>(j);
         const std::size_t b = a + 1;
         // A rib with half the furrow on each side is one band of colour; every third band is coral.
         const int band = j / 2;
         builder.set_slot(((band % 3) == 1) ? shell_coral_slot : shell_shell_slot);
-        builder.add_triangle(apex, top[0][a], top[0][b]);
+        add_corners({apex, top[0][a], top[0][b]}, {get_umbo(upper, a, b), get_fan(upper, 0, a), get_fan(upper, 0, b)});
         for (std::size_t k = 0; k < rim; ++k) {
-            builder.add_triangle(top[k][a], top[k + 1][a], top[k + 1][b]);
-            builder.add_triangle(top[k][a], top[k + 1][b], top[k][b]);
+            add_corners({top[k][a], top[k + 1][a], top[k + 1][b]}, {get_fan(upper, k, a), get_fan(upper, k + 1, a), get_fan(upper, k + 1, b)});
+            add_corners({top[k][a], top[k + 1][b], top[k][b]},     {get_fan(upper, k, a), get_fan(upper, k + 1, b), get_fan(upper, k, b)});
         }
     }
-    builder.map_projected(first_upper, Kit_texture_frame{.origin = glm::vec3{0.0f}, .x_axis = x_axis, .up_axis = glm::vec3{0.0f, 0.0f, -1.0f}});
     builder.set_slot(shell_shell_slot);
-    const uint32_t first_under = builder.get_facet_count();
     for (int j = 0; (j + 1) < rays; ++j) {
         const std::size_t a = static_cast<std::size_t>(j);
         const std::size_t b = a + 1;
-        builder.add_triangle(apex, bottom[0][b], bottom[0][a]);
+        add_corners({apex, bottom[0][b], bottom[0][a]}, {get_umbo(under, a, b), get_fan(under, 0, b), get_fan(under, 0, a)});
         for (std::size_t k = 0; k < rim; ++k) {
-            builder.add_triangle(bottom[k][a], bottom[k + 1][b], bottom[k + 1][a]);
-            builder.add_triangle(bottom[k][a], bottom[k][b],     bottom[k + 1][b]);
+            add_corners({bottom[k][a], bottom[k + 1][b], bottom[k + 1][a]}, {get_fan(under, k, a), get_fan(under, k + 1, b), get_fan(under, k + 1, a)});
+            add_corners({bottom[k][a], bottom[k][b],     bottom[k + 1][b]}, {get_fan(under, k, a), get_fan(under, k, b),     get_fan(under, k + 1, b)});
         }
     }
-    builder.map_projected(first_under, Kit_texture_frame{.origin = glm::vec3{0.0f}, .x_axis = x_axis, .up_axis = glm::vec3{0.0f, 0.0f, 1.0f}});
     // The rim wall: u the length along the rim from the first ear, v the drop from the rim's upper edge.
-    const auto get_point = [&builder](const uint32_t vertex) -> glm::vec3 { return builder.get_positions()[vertex]; };
     std::vector<float> rim_s(static_cast<std::size_t>(rays), 0.0f);
     for (std::size_t j = 1; j < rim_s.size(); ++j) {
         const glm::vec3 step = get_point(top[rim][j]) - get_point(top[rim][j - 1]);
@@ -1063,10 +1105,6 @@ void add_scallop(Kit_mesh_builder& builder, const float size, const int ribs, Ki
     }
     const auto get_wall = [&](const std::size_t j, const uint32_t vertex) -> glm::vec2 {
         return glm::vec2{rim_s[j], get_point(top[rim][j]).y - get_point(vertex).y};
-    };
-    const auto add_corners = [&builder](const std::array<uint32_t, 3>& v, const std::array<glm::vec2, 3>& params) {
-        builder.add_triangle(v[0], v[1], v[2]);
-        builder.set_facet_params(params);
     };
     for (int j = 0; (j + 1) < rays; ++j) {
         const std::size_t a = static_cast<std::size_t>(j);

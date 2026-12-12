@@ -10,7 +10,7 @@ construction" and `doc/editor/level_tools.md` "Kit brushes", and follows the
 conventions of `doc/erhe/geometry.md` "Shape texture coordinates".
 
 Done: A1 - A4 (with A3b), P0 - P15, R0 and R0F, R1 and R1F, B4, B5, C1,
-C2, C3, C4, C5, C6 (the plant and rock shapes of its files wait for C8 and C9), C7, R2, R2F, R2G, R3, R3F, R3G; Q1 - Q9 ruled (U5, U6, U9), U7, U8, U10 - U14 ruled. Next: R3H, C8, C9, D1, D2, R4,
+C2, C3, C4, C5, C6 (the plant and rock shapes of its files wait for C8 and C9), C7, R2, R2F, R2G, R3, R3F, R3G, R3G2; Q1 - Q9 ruled (U5, U6, U9), U7, U8, U10 - U15 ruled. Next: R3H, C8, C9, D1, D2, R4,
 D3. Each unit's line under "Units" states its
 present state.
 
@@ -83,6 +83,17 @@ present state.
 - U14 (orchestrator, 2026-12-12, from R3) The scallop maps `metric` like
   the conch and the starfish in its slots: its upper valve is projected
   from above (T11), its underside planar; the stretch is reported.
+- U15 (orchestrator, 2026-12-12, from R3G) The scallop's upper valve maps as
+  a fan from the umbo: v the arc length along each ray (metric, so the short
+  ear and notch rays end at a smaller v), u around by T6 at the widest ring
+  (the rim, its length along the rim edge the period), compressing toward the
+  umbo (taper, U11; T7 at the apex). The underside, the rim wall and the hard
+  edges stay as R3G made them. Then (orchestrator, 2026-12-12): the underside
+  maps as a fan from the umbo the same way, so the umbo is the apex of one
+  closed fan; and u follows U12 across the rays on both sides, the step
+  between two neighbouring rays the widest cell between them over all
+  stations, so every column has its widest cell at the tile and the rest are
+  denser (taper).
 
 ## Source facts
 
@@ -1155,7 +1166,7 @@ point or length), and adds the files' shapes to the enforcement list.
   and its plinths along Z, the buttress's drip courses and gablet base along X;
   the conch is an `around` loft with `end_cell_slots` (the shares summed over
   the rings); the scallop's
-  valve maps metric by U14 (R3G; the rim and each notch's ray are hard edges); the starfish's flanks are a loft, its underside planar,
+  valve maps metric by U14 and U15 (R3G, R3G2; the rim and each notch's ray are hard edges); the starfish's flanks are a loft, its underside planar,
   its upper side projected from above (T11); the stone lantern's window panels
   are two lofts (opening wall, outer edge) and two flat plates, its flat fans
   meet their bands at hard rings, its cap's hips are hard. The bridge deck, log, shell and
@@ -1231,8 +1242,8 @@ point or length), and adds the files' shapes to the enforcement list.
   smooth shading pass, `c4_forms`). A lying lathe's (and lying lobe's) flat faces
   take world up. The bolt's period goes through `get_kit_around_length()`; the
   tunnel's bore maps `along` (U13) with its head length by `Kit_arc_length` over
-  `get_kit_arch_head_point()`. The scallop maps by U14: upper side projected from
-  above, underside from below, rim wall u along the rim and v down. Shading:
+  `get_kit_arch_head_point()`. The scallop's underside is projected from below and
+  its rim wall maps u along the rim and v down (its upper side: R3G2). Shading:
   every enforced shape's corner normals are unchanged (a per-corner comparison
   over five value sets each under smooth shading) except the worm's thread ends
   and the stone lantern's jewel, which at HEAD were averaged across their 51 -
@@ -1240,12 +1251,15 @@ point or length), and adds the files' shapes to the enforcement list.
   angle; the cam and camshaft shade the same with their facets reordered. The
   nature shapes left to C8 and C9 shade differently where a flat end now has a
   hard ring (bamboo, land mass, dune, hill, rock arch, rock spire, palm shrub;
-  the dune's and bamboo's K5 failures go to 0). Limit for the user's ruling
-  (U14): every scallop form fails K4 by stretch on its steep facets, 31 - 168
-  facets (16 - 60 % of the valve's area above 1.5 metres per tile, the
-  notch-side facets up to about 13); ribs 12 at seeds 2 and 4 also fail K6 on
-  one corner. The scallop rows left `c7_forms`;
-  `Kit_texcoords.c7_scallop_forms_but_stretch` holds K1 - K3, K5 - K7 on them.
+  the dune's and bamboo's K5 failures go to 0).
+- R3G2 (`opus`, done) The scallop by U15: both sides fans from the umbo, u by
+  each column's widest cell, v along the rays. Forms re-run (ribs 5 - 12,
+  seeds 0 - 7, faceted and smooth, 128): 126 pass every check; ribs 12 at
+  seeds 2 and 4 under smooth shading fail K6 on one corner (MikkTSpace gives
+  a zero tangent at a furrow's rim corner; the same corner failed under the
+  fitted and the projected maps, so it comes from the geometry, not the map).
+  The 23 scallop rows are back in `c7_forms` with two forms of 11 and 12 ribs
+  that the rim-length u failed; `c7_scallop_forms_but_stretch` is deleted.
 - R3H (`sonnet`) R3 findings 7 (the literal frames by the makers,
   `Kit_wire_point` renamed `Kit_sweep_station`), 8, 9, 12 and 13: the shape
   document without history or check labels, `c3_forms` running

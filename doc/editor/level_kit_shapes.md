@@ -2234,12 +2234,16 @@ Texture coordinates:
 - `conch`: a loft (T6) around the axis, u from the back at the widest ring's
   length, each point's share the sum of its runs over the rings, v along from
   the canal's end by its longest cells (`get_kit_longest_cell_t()`).
-- `scallop`: the valve maps metric. Its upper side is one patch projected
-  from above and its underside one projected from below (T11), so a slope
-  stretches the map: the ribs' flanks, the band at the rim and the facets
-  beside the notches (up to about 13 metres per tile on the steepest). The
-  rim wall maps u along the rim from the first ear and v down from the rim's
-  upper edge. The rim, and each notch's ray, are hard edges.
+- `scallop`: the valve maps metric. The upper side and the underside are each
+  a fan from the umbo: v the length along each ray from the umbo (the short
+  ear and notch rays end at a smaller v); u across the rays, the column
+  between two neighbouring rays as wide as its widest cell over all stations
+  (the zigzag of the ribs included), so every column has its widest cell at
+  the tile and the others denser toward the umbo; the umbo takes the middle u
+  of each fan triangle's base (T7), so it is the apex of one closed fan. The
+  underside's u runs the other way, unmirrored from below. The rim wall maps
+  u along the rim from the first ear and v down from the rim's upper edge. The
+  rim, and each notch's ray, are hard edges.
 - `starfish`: the arms' flanks are a loft (T6) around the outline, u by the
   widest ring's shares, v by the longest cells; the
   underside is flat (T4) and the upper side one patch seen from above (T11).
