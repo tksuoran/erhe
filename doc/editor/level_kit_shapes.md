@@ -104,222 +104,301 @@ the ceiling at its range maxima.
   angles between their facets (a lumpy foliage clump, a limb of few sides).
   The shape's normal style fills the other corners
   (`doc/editor/level_tools.md` "Kit brushes"); a faceted shape uses neither.
-- Texture coordinates: the code that adds geometry gives its vertices
-  parametric coordinates (s, t), metres of surface distance along the
-  geometry's own two directions (`add_vertex(position, param)`,
-  `set_vertex_param()`). `Kit_mesh_builder` resolves a facet's corner
-  coordinates when the facet is added: the parameters of its vertices when
-  every vertex has them, else none. A `Kit_texture_scope` made with an s
-  period unwraps the s of each facet added while it lives against the
-  facet's first corner (a difference above half the period moves by one
-  period), so a ring closing with `(i + 1) % n` needs no seam vertex; the
-  builder verifies that each such facet spans less than half the period.
-  `set_facet_params()` replaces the
-  corners of the facet added last, for a vertex that takes two values (a
-  hard edge, a cap). `map_planar(first_facet, frame)` maps the facets from
-  `first_facet` on in their own planes from a `Kit_texture_frame` (T4 of
-  `doc/plans/level_kit_texcoords.md`) and marks them `planar`; it runs only
-  where a generator calls it; facets coplanar to float noise share one
-  map. `map_unrolled(first_facet, frame)` maps them as `map_planar()` does
-  and moves each along v to continue the facet before it across their shared
-  edge along u (the two of one u direction): a strip bent about level lines
-  (a curved roof's side) reads unrolled, t the slope length over the bends,
-  and a flat strip reads as `map_planar()` maps it. `map_projected(first_facet, frame)` maps them
-  by one projection: u along the frame's x axis, v against its up axis
-  (made perpendicular to x), so the map runs on across every facet, a
-  sloping facet stretched (`metric`; a land top, a cliff face). Every facet
-  must face `cross(x_axis, up_axis)`, where the map is unmirrored; the
-  builder verifies it. A projection from above takes x axis +X and up axis
-  -Z: u runs east, v south, and the facets face +Y. `map_fitted(first_facet, frame)` maps them `fitted` from a
-  `Kit_leaf_frame` (a leaf's tip, attachment and half width across): u 0 to
-  1 across, v 0 at the tip to 1 at the attachment, the upper face (the side
-  of `cross(attachment - tip, across)`) and the underside each unmirrored
-  from its own side; the facets named in the optional `wall_facets` (the rim
-  wall and caps, ascending facet indices) by T4 about the upper normal in the
-  frame's units, from the attachment, about u = 0.5 (a rim about the
-  attachment, a fan leaf's, stays inside the faces' u whatever its sides). `set_texture_kind()` marks the facets added after it `metric`,
-  `planar` (a projection in the facet's own plane, without stretch) or
-  `fitted` (a part spanning one image, a leaf), stored in the facet attribute
+- Water is no snap to surface target (`doc/editor/level_tools.md` "Surface
+  placement"): a buoy and a boat stand on their base and are sunk by hand.
+
+### Texture coordinates
+
+Every facet a generator makes has texture coordinate 0 on every corner
+(`Mesh_attributes::corner_texcoord_0`), and the brush's tangents come from it
+(`doc/editor/level_tools.md` "Kit brushes"). Texture coordinate set 1, which
+`Geometry::process()` writes per facet, serves the brushed metal effect and is
+not the kit's map. The rules every shape follows:
+
+- Units: coordinates count tiles and are not normalized. One tile is
+  `c_kit_metres_per_tile` (1 m) on every kit, and a material's own scale sets
+  the look. A piece made larger by its parameters shows more tiles, never
+  larger ones.
+- Orientation: image row 0 is at `v = 0` and the map is unmirrored seen from
+  outside, so every tangent has `w = +1`. Generators state coordinates from
+  the final positions, so both halves of a shape with a mirror plane read
+  unmirrored.
+- Flat faces: a face group a generator chooses to project maps in its own
+  plane, without stretch, from a texture frame (origin, x axis, up axis; the
+  piece's frame by default). With `n` the face normal,
+  `u_dir = normalize(cross(up, n))` (the frame's x axis where `n` is along
+  `up`), `v_dir = cross(u_dir, n)` and
+  `(u, v) = (dot(p - origin, u_dir), dot(p - origin, v_dir)) / tile`. On
+  axis-aligned faces this is the table of the subdivided `make_box()`; on a
+  slope `v` runs down the slope. Coplanar faces of one frame continue each
+  other, and so do pieces placed a whole number of tiles apart. A polygon
+  end, a flat band (the face of a washer, a frame, a plate with a bore) and a
+  fan whose apex lies in its ring's plane map this way.
+- Long members: a beam, a sweep, a rail, a pipe or a lying extrusion maps `u`
+  along its length on its long faces, whatever its direction; its end faces
+  map as flat faces.
+- Surfaces around an axis (prism, lathe, loft, tube): `u` runs around the
+  axis, growing eastward seen from the axis' top end, and `v` along the
+  profile's arc length from the top end. The length around is the widest
+  ring's circumference for every ring, so a taper compresses the map toward
+  an apex (the facets there are denser than a tile). It is a whole number of
+  tiles where the circumference is two tiles or more, and the true length
+  with a seam below that. The seam lies at the piece's back, on the underside
+  of a lying tube.
+- Cells that differ in size: a band whose cells differ in length along takes
+  its longest cell at the tile and the rest denser (`get_kit_longest_cell_t()`
+  over a loft's rings, `get_kit_wire_station_s()` over a wire's four corners).
+  A ring whose cells differ in length around between its rings takes each
+  column's widest cell at the tile (`get_kit_widest_cell_s()`, which makes the
+  loft's `point_s` and its length around). A cell beside a crack, a
+  buttress or a setback is denser and nothing is stretched.
+- Fans: a fan to an apex (cone, dome, a scallop's valve from its umbo)
+  continues the surface map, each triangle's apex corner taking the middle
+  of its base edge's coordinate along the ring. Across the edge where the
+  ring seam reaches the apex the ring ends differ by the period and the apex
+  corners by one cell less.
+- Hard rings around flat faces: a ring around a flat face that would shade
+  smooth into the band beside it is a hard edge, named by `add_loft()` and
+  `add_kit_sweep()` (a generator names none of these).
+- Leaves, blades, fronds and petals map fitted: `u` 0 to 1 across the width,
+  `v` 0 at the tip to 1 at the attachment, each face unmirrored from its own
+  side. Wood (trunk, branch, stem) maps as a surface around its axis.
+- Detail: coordinates depend on the piece's parameters alone and are the same
+  at every `detail` value at the same surface point. The seam place, the tile
+  counts and the lengths come from dimensions, never from segment counts. A
+  feature that would move with `segments` is placed by angle: the rock
+  spire's ledges each take a start angle and an angular span in turns from
+  seeded draws, and cover the columns whose angle falls inside, at every
+  detail.
+- Rocks and terrain map as one surface patch, continuous across their smooth
+  edges, with the stretch their section reports.
+
+`Kit_texcoords` in `editor_level_tests` holds the shapes of its enforcement
+list (`get_texcoord_enforced_shapes()`) to these rules at every detail value:
+finite coordinates, no zero-area or mirrored facet in texture space, the
+density per direction, continuity across smooth edges, tangents made from set
+0, and equal texture-space bounds per slot. A shape outside the list states its
+limit in its own section.
+
+#### Builder
+
+The code that adds geometry gives its vertices parametric coordinates (s, t),
+metres of surface distance along the geometry's own two directions
+(`add_vertex(position, param)`, `set_vertex_param()`). `Kit_mesh_builder`
+resolves a facet's corner coordinates when the facet is added: the parameters
+of its vertices when every vertex has them, else none (a facet without
+coordinates writes none, and the tests report it). A `Kit_texture_scope` made
+with an s period unwraps the s of each facet added while it lives against the
+facet's first corner (a difference above half the period moves by one
+period), so a ring closing with `(i + 1) % n` needs no seam vertex; the
+builder verifies that each such facet spans less than half the period.
+`set_facet_params()` replaces the corners of the facet added last, for a
+vertex that takes two values (a hard edge, a cap).
+
+- `map_planar(first_facet, frame)` maps the facets from `first_facet` on in
+  their own planes from a `Kit_texture_frame` and marks them `planar`. It runs
+  only where a generator calls it; facets coplanar to float noise share one
+  map.
+- `map_unrolled(first_facet, frame)` maps them as `map_planar()` does and
+  moves each along v to continue the facet before it across their shared edge
+  along u (the two of one u direction): a strip bent about level lines (a
+  curved roof's side) reads unrolled, t the slope length over the bends, and a
+  flat strip reads as `map_planar()` maps it.
+- `map_projected(first_facet, frame)` maps them by one projection: u along the
+  frame's x axis, v against its up axis (made perpendicular to x), so the map
+  runs on across every facet, a sloping facet stretched (`metric`; a land top,
+  a cliff face). Every facet must face `cross(x_axis, up_axis)`, where the map
+  is unmirrored; the builder verifies it. A projection from above takes x
+  axis +X and up axis -Z: u runs east, v south, and the facets face +Y.
+- `map_fitted(first_facet, frame)` maps them `fitted` from a `Kit_leaf_frame`
+  (a leaf's tip, attachment and half width across): u 0 to 1 across, v 0 at
+  the tip to 1 at the attachment, the upper face (the side of
+  `cross(attachment - tip, across)`) and the underside each unmirrored from
+  its own side. The facets named in the optional `wall_facets` (the rim wall
+  and caps, ascending facet indices) map as flat faces about the upper normal
+  in the frame's units, from the attachment, about u = 0.5 (a rim about the
+  attachment, a fan leaf's, stays inside the faces' u whatever its sides).
+- `set_texture_kind()` marks the facets added after it `metric`, `planar` (a
+  projection in the facet's own plane, without stretch) or `fitted` (a part
+  spanning one image, a leaf), stored in the facet attribute
   `c_kit_texture_kind_attribute`, which the checks read and the brush's
   geometry drops. `Kit_texture_scope` saves the period and the kind and
   restores them when it ends, optionally setting both
-  (`Kit_texture_scope{builder, s_period, kind}`); scopes nest. `write()` writes
-  corner texture coordinate 0 of every corner that has coordinates, a metric
-  or planar one divided by `c_kit_metres_per_tile` (1 m), a fitted one as it is; a
-  facet without coordinates writes none. `add_mesh()` takes a source mesh's
-  corner texture coordinate 0 as the parameters of a facet whose corners all
-  have it, and `extract_kit_slot_mesh()` copies texture coordinate 0.
-- Building blocks (`kit_blocks.hpp`, L1 - L8 of
-  `doc/plans/level_kit_texcoords.md`): shared solids that state their own
-  parametric coordinates. A `Kit_frame` (`kit_mesh_builder.hpp`; origin and
-  three axes that may be sheared and scaled) says where a part stands; the
-  makers `make_kit_frame_turned()`, `_leaning()`, `_sloping()`, `_rising()`
-  and `_along()` (a lying lathe, its frame's x straight down) build the
-  usual ones. `Kit_mesh_builder::add_box(frame, lo, hi, map)` is the box
-  `[lo, hi]` of a frame; its `Kit_box_map` maps the faces `upright` (T4
-  from the box's frame, `planar`), `along` an axis (the four long faces s along it,
-  the ends upright), `longest` (along the longest side where it is
-  `longest_ratio` times the next, else upright) or `fitted` (one image per
-  face), with an optional texture frame of its own (boxes of one row
-  continue each other), an offset and quarter turns. `add_box(lo, hi)` maps
-  upright from the piece's frame, `add_beam()` along its length.
-  `add_loft()` joins rings of equal point count (a loop each, or a row each
+  (`Kit_texture_scope{builder, s_period, kind}`); scopes nest.
+- `write()` writes corner texture coordinate 0 of every corner that has
+  coordinates, a metric or planar one divided by `c_kit_metres_per_tile`, a
+  fitted one as it is. `add_mesh()` takes a source mesh's corner texture
+  coordinate 0 as the parameters of a facet whose corners all have it, and
+  `extract_kit_slot_mesh()` copies texture coordinate 0.
+
+#### Building blocks
+
+`kit_blocks.hpp` holds shared solids that state their own parametric
+coordinates. A `Kit_frame` (`kit_mesh_builder.hpp`; origin and three axes that
+may be sheared and scaled) says where a part stands; the makers
+`make_kit_frame_turned()`, `_leaning()`, `_sloping()`, `_rising()` and
+`_along()` (a lying lathe, its frame's x straight down) build the usual ones.
+
+- `Kit_mesh_builder::add_box(frame, lo, hi, map)` is the box `[lo, hi]` of a
+  frame; its `Kit_box_map` maps the faces `upright` (as flat faces from the
+  box's frame, `planar`), `along` an axis (the four long faces s along it, the
+  ends upright), `longest` (along the longest side where it is `longest_ratio`
+  times the next, else upright) or `fitted` (one image per face), with an
+  optional texture frame of its own (boxes of one row continue each other), an
+  offset and quarter turns. `add_box(lo, hi)` maps upright from the piece's
+  frame, `add_beam()` along its length.
+- `add_loft()` joins rings of equal point count (a loop each, or a row each
   for a grid) with bands of quads or triangle pairs (`Kit_loft_cell`, per
   cell when listed) and closes them with polygon ends (or convex pieces),
   fans to a point, paired quads, nothing, or a loop back to the first ring;
   slots per band, cell or end, and per cell of the fan ends
-  (`end_cell_slots`). It maps `around` (s around from the seam
-  point, the length around a whole number of tiles from two tiles up and
-  the s period set to it, t from the last ring, or `ring_t`, and from the
-  last fan point where `end_t` states the fan points' t (a hill's crest); the rings
-  joined by bands that are no flat face are one surface, which takes its
-  widest ring's share of the length around, so a bore keeps its own
-  density apart from its rim), `along` (s along the rings, t around at its true
-  length) or `fitted` (the given shares, a cell whose shares fall going
-  around read as 1 - share, so the folded back of a blade is unmirrored
-  from its own side); polygon and paired ends, bands
-  whose two rings lie in one plane and fans whose point lies in their
-  ring's plane map by T4 from its `flat_frame`, other fans
-  continue the surface map to their point, at its `end_t` where stated (a
-  ribbon's tip at the end of its arc). A ring around such a flat face
-  that would shade smooth into the band beside it (an edge within the
-  builder's crease angle, or any edge of a `smooth` loft) is a hard edge, as
-  are the rings in `hard_rings`. `add_lathe()` makes the rings of
-  a profile around a frame's y (a circle of a phase, or a plan outline,
-  scaled per point) and lofts them with the length around from its widest
-  ring and t from the profile (or `ring_t`, metres per ring, where the
-  rings follow `detail`), so tile counts do not change with
-  `segments`; its seam is the ring point nearest the piece's back (-Z), or
-  nearest down on a lathe that lies, and the flat faces of a lathe whose
-  axis lies more than 45 degrees from up take world up as their frame's up
-  axis (x along up crossed with the axis), so a lying barrel's, tank's,
-  wheel's or flange's caps show the image upright. `add_prism()` is a lathe of two rings,
-  `make_kit_ring_profile()` the profile of a ring of rectangular section
-  for a loop. `add_extrusion()` lofts an outline (counter-clockwise seen
-  from its front) to its back, the outline moved by a depth or a list of
-  back points, or to an apex (a pyramid); a concave outline closes with
-  convex cap pieces. Its sides map `around` (a standing solid) or `along`
-  (a lying one, s from the back to the front), with the outline's own
-  length around and the seam at its first point, and its caps by T4 from
-  its `flat_frame`. `add_sweep()` carries a section of (side, up) factors
-  along stations that each hold a centre and scaled side and up vectors,
-  open between two polygon ends or closed; it maps along (s the arc length
-  through the centres, or `station_s`, metres per station, where the
-  stations follow `detail`; t around the first station's section), takes its
-  seam point by the lathe's rule from the first station's frame; its end
-  rings are hard edges by the loft's rule. `add_kit_wire()` is a
-  sweep of a four-corner section along `Kit_sweep_station`s;
-  `add_kit_flat_prism()` an extrusion of a level outline down by a depth,
-  either way around; `add_kit_outline_prism()` an extrusion of an (x, y)
-  outline from one z to another (a dentil, a railing member);
+  (`end_cell_slots`). It maps `around` (s around from the seam point, the
+  length around a whole number of tiles from two tiles up and the s period
+  set to it, t from the last ring, or `ring_t`, and from the last fan point
+  where `end_t` states the fan points' t (a hill's crest); the rings joined
+  by bands that are no flat face are one surface, which takes its widest
+  ring's share of the length around, so a bore keeps its own density apart
+  from its rim), `along` (s along the rings, t around at its true length) or
+  `fitted` (the given shares, a cell whose shares fall going around read as
+  1 - share, so the folded back of a blade is unmirrored from its own side).
+  Polygon and paired ends, bands whose two rings lie in one plane and fans
+  whose point lies in their ring's plane map from its `flat_frame`; other
+  fans continue the surface map to their point, at its `end_t` where stated (a
+  ribbon's tip at the end of its arc). The rings in `hard_rings` are hard
+  edges, and so is a ring around a flat face that would shade smooth into
+  the band beside it (an edge within the builder's crease angle, or any edge
+  of a `smooth` loft).
+- `add_lathe()` makes the rings of a profile around a frame's y (a circle of a
+  phase, or a plan outline, scaled per point) and lofts them with the length
+  around from its widest ring and t from the profile (or `ring_t`, metres per
+  ring, where the rings follow `detail`), so tile counts do not change with
+  `segments`. Its seam is the ring point nearest the piece's back (-Z), or
+  nearest down on a lathe that lies. The flat faces of a lathe whose axis
+  lies more than 45 degrees from up take world up as their frame's up axis (x
+  along up crossed with the axis), so a lying barrel's, tank's, wheel's or
+  flange's caps show the image upright. `add_prism()` is a lathe of two
+  rings, `make_kit_ring_profile()` the profile of a ring of rectangular
+  section for a loop.
+- `add_extrusion()` lofts an outline (counter-clockwise seen from its front)
+  to its back, the outline moved by a depth or a list of back points, or to
+  an apex (a pyramid); a concave outline closes with convex cap pieces. Its
+  sides map `around` (a standing solid) or `along` (a lying one, s from the
+  back to the front), with the outline's own length around and the seam at
+  its first point, and its caps from its `flat_frame`.
+- `add_sweep()` carries a section of (side, up) factors along stations that
+  each hold a centre and scaled side and up vectors, open between two polygon
+  ends or closed. It maps along (s the arc length through the centres, or
+  `station_s`, metres per station, where the stations follow `detail`; t
+  around the first station's section), takes its seam point by the lathe's
+  rule from the first station's frame, and its end rings are hard edges by the
+  loft's rule. `add_kit_wire()` is a sweep of a four-corner section along
+  `Kit_sweep_station`s; `add_kit_flat_prism()` an extrusion of a level outline
+  down by a depth, either way around; `add_kit_outline_prism()` an extrusion
+  of an (x, y) outline from one z to another (a dentil, a railing member);
   `add_kit_bored_plate()` a plate with a bore (the cam, a camshaft's lobe):
   the rim wall and the bore wall two lofts mapped around, each from its own
   ring's length, and the two faces between them flat strips mapped by
   `map_planar()`.
-  `Kit_mesh_builder::add_strip()` joins two rows of added vertices of equal
-  count with quads, a triangle where a row repeats a vertex (a fan), open
-  or closed; its facets take the parameters of their vertices, or `ruled`
-  ones (s the arc length along the first row from index 0, t the length of
-  each ruling, 0 on the second row), or `none` (the caller maps them, a flat
-  face on the vertices of a surface; `add_band()` takes it too).
-  `add_kit_sweep()` (`kit_leaf.hpp`) sweeps by `erhe::geometry`
-  `make_sweep()` and maps the sweep as wood (T6, T8): u around the profile
-  from the point nearest the back (`get_kit_texture_seam_point()` on the
-  first station's frame) at the widest taper key's scale of the length
-  around, or the caller's `widest_scale` where the keys follow the stations
-  (a palm trunk's rings), a whole number of tiles from two tiles up (Q2); the length around
-  is `around_length`, the profile's length at scale 1 from the caller's
-  dimensions (T9: a polygon's own length follows its side count), or the
-  measured profile at 0; v the spine's arc length from its end; a collapsed
-  tip's corners take the middle u of their base edges and v 0 (T7); the
-  caps map by T4, and a cap's ring that would shade smooth into the side is
-  a hard edge, as at a loft's flat end (a palm nut's top). `add_leaf()` makes a leaf's rings by `make_sweep()` and
-  lofts them `fitted` with a fan to the tip: u each profile point's share
-  across the width before the roll, v 1 less the ring's arc length share
-  along the spine, the tip on at the last band's rate; its base cap's
-  facets are walls of `map_fitted()`, about the upper face's normal at the
-  attachment in the leaf's width and arc length. `add_leaf_shell()` is a thin closed
-  leaf: a fan from a hub over a rim (counter-clockwise about the upper
-  face's normal), its copy moved by an offset underneath, a wall of planar
-  quads between the two rims and, on an open rim, a quad end wall at each
-  end; the rims and the named spokes (folds) are hard edges, and it maps
-  by `map_fitted()` from its `Kit_leaf_frame`, naming its wall quads. `make_kit_leaf_frame()`
-  makes the frame that bounds a leaf's points along its direction and
-  across it. A block keeps the builder's slot where no slot list is given
-  and restores it after. The builder adds no ring solid or prism of its
-  own: rings are `add_loft()` and `add_lathe()` (`add_prism()`), boxes
-  `add_box()` and `add_beam()`, the rest `add_strip()`, `add_band()` and
-  `add_mesh()`.
-- Hand-built faces state their texture coordinates by these recipes:
-  - A literal face or face group (the wedge, the stairs' side walls, the
-    entablature's end caps, a ring roof body's floor): read
-    `get_facet_count()` before adding it and call
-    `map_planar(first_facet, frame)` after, with the piece's frame
-    (`Kit_texture_frame{}`), or the part's frame where the part leans or
-    turns, so coplanar faces continue each other. Explicit coordinates
-    (`set_facet_params()`, `add_vertex(position, param)`) serve a face
-    that continues a parametric surface (an arch groove continuing its
-    strip's s).
-  - A file-local helper that adds a part of several faces states their
-    coordinates itself, so every call site has them: `add_roof_course()`
-    reads the facet count on entry and maps its faces by `map_planar()`
-    from the piece's frame before it returns, so u runs along the eave and
-    the courses of a slope continue each other.
-  - A face on the vertices of two blocks, or of a block and a strip, states
-    its coordinates explicitly (`map_planar()`, `set_facet_params()`): a
-    loft's vertices carry that loft's (s, t), and a facet whose vertices all
-    carry parameters takes them, so it would read two unrelated maps. A
-    `ruled` strip writes its corners only, so a face on its vertices has no
-    coordinates until it states them.
-  - A ring roof's sides (the slab's underside, fascia and top, the body's
-    wall and slope) are faces side by side between rings of corners, a
-    triangle where a ring's side collapses (hip ends, ridge, apex), mapped
-    by `map_unrolled()` from the piece's frame: s along the eave, t the
-    slope length over the rings, so a curved roof's map continues across
-    its ring lines (a `ruled` cell with a collapsed row has no texture
-    area).
-  - The arch's four faces are strips whose vertices carry (s, t): s the
-    arc length along the face's measured row over the whole arch, its outer
-    row on the front and the back (the widest edge, so the inner row
-    tapers, U8); t across the face from the stones' envelope, so a stone
-    recessed or cut back at a joint keeps its place across. The strips of
-    one face continue each other across stones and grooves.
-  - A flat face of a loft (a polygon or paired end, a flat fan, a flat
-    band; T4) does not continue the map of the band it meets, so `add_loft()`
-    names its ring a hard edge where the two would shade smooth; the caller
-    names no such ring. A hard edge's vertices are shaded by the builder,
-    which averages their facets whatever the angle (Q9), so a `by_angle`
-    loft with a hard ring also names the edges sharper than the crease
-    angle that reach it through such edges
-    (`Kit_mesh_builder::add_hard_edges_by_angle()`): a hex prism or a rock
-    keeps its arrises sharp at the named end. The crease angle is the
-    builder's: a generator makes its builder with the shape's
-    (`Kit_mesh_builder builder{get_kit_crease_degrees(values)}`).
-  - A bolt's helical shank maps u around the axis from the back and v by
-    the profile's arc length from the top, taken along the thread's rise, so
-    the map continues across the turns, its length around by
-    `get_kit_around_length()`; its tip cap and start and end faces
-    are planar, its tip ring, roots and crests hard. A band whose cells differ
-    in length along takes its longest cell at the tile and the others denser
-    (`get_kit_longest_cell_t()` over a loft's rings; `get_kit_wire_station_s()`
-    over a wire's four corners: worm, spring, lock washer). A ring whose
-    cells differ in length around between its rings takes each column's
-    widest cell at the tile (`get_kit_widest_cell_s()`, the loft's `point_s`
-    and its length around: a boulder, a cliff face).
-  - A rock or terrain surface maps as one patch (T11) of its loft's own grid,
-    continuous across its smooth edges; the flat faces beside it (a cliff's
-    ends and base, a shore's skirt) map planar and meet it at hard edges.
-  - A flat face group (the window wall's wall faces, the pediment's body, the
-    stairs' flight body) maps by `map_planar()` from the piece's frame. A
-    window surround's `ring_t` comes from its rings' offsets, a band as long
-    as a square corner's cell, so the segment count does not move it; the
-    rings the flat wall meets are hard rings (the flat band's are the
-    loft's own), a pediment's rake ridges hard edges.
-  - A seam of a fraction of a tile belongs to a ring shorter than two
-    tiles around (Q2): the column's lathes and the torii's posts and
-    sleeves.
-- Water is no snap to surface target (`doc/editor/level_tools.md` "Surface
-  placement"): a buoy and a boat stand on their base and are sunk by hand.
+- `Kit_mesh_builder::add_strip()` joins two rows of added vertices of equal
+  count with quads, a triangle where a row repeats a vertex (a fan), open or
+  closed; its facets take the parameters of their vertices, or `ruled` ones (s
+  the arc length along the first row from index 0, t the length of each
+  ruling, 0 on the second row), or `none` (the caller maps them, a flat face
+  on the vertices of a surface; `add_band()` takes it too).
+- `add_kit_sweep()` (`kit_leaf.hpp`) sweeps by `erhe::geometry` `make_sweep()`
+  and maps the sweep as wood: u around the profile from the point nearest the
+  back (`get_kit_texture_seam_point()` on the first station's frame) at the
+  widest taper key's scale of the length around, or the caller's
+  `widest_scale` where the keys follow the stations (a palm trunk's rings), a
+  whole number of tiles from two tiles up; the length around is
+  `around_length`, the profile's length at scale 1 from the caller's
+  dimensions (a polygon's own length follows its side count), or the measured
+  profile at 0; v the spine's arc length from its end; a collapsed tip's
+  corners take the middle u of their base edges and v 0; the caps map as flat
+  faces, and a cap's ring that would shade smooth into the side is a hard
+  edge (a palm nut's top).
+- `add_leaf()` makes a leaf's rings by `make_sweep()` and lofts them `fitted`
+  with a fan to the tip: u each profile point's share across the width before
+  the roll, v 1 less the ring's arc length share along the spine, the tip on
+  at the last band's rate; its base cap's facets are walls of `map_fitted()`,
+  about the upper face's normal at the attachment in the leaf's width and arc
+  length. `add_leaf_shell()` is a thin closed leaf: a fan from a hub over a
+  rim (counter-clockwise about the upper face's normal), its copy moved by an
+  offset underneath, a wall of planar quads between the two rims and, on an
+  open rim, a quad end wall at each end; the rims and the named spokes (folds)
+  are hard edges, and it maps by `map_fitted()` from its `Kit_leaf_frame`,
+  naming its wall quads. `make_kit_leaf_frame()` makes the frame that bounds a
+  leaf's points along its direction and across it.
+
+A block keeps the builder's slot where no slot list is given and restores it
+after. The builder adds no ring solid or prism of its own: rings are
+`add_loft()` and `add_lathe()` (`add_prism()`), boxes `add_box()` and
+`add_beam()`, the rest `add_strip()`, `add_band()` and `add_mesh()`.
+
+#### Hand-built faces
+
+Faces a generator adds itself state their texture coordinates by these
+recipes:
+
+- A literal face or face group (the wedge, the stairs' side walls, the
+  entablature's end caps, a ring roof body's floor): read `get_facet_count()`
+  before adding it and call `map_planar(first_facet, frame)` after, with the
+  piece's frame (`Kit_texture_frame{}`), or the part's frame where the part
+  leans or turns, so coplanar faces continue each other. Explicit coordinates
+  (`set_facet_params()`, `add_vertex(position, param)`) serve a face that
+  continues a parametric surface (an arch groove continuing its strip's s).
+- A file-local helper that adds a part of several faces states their
+  coordinates itself, so every call site has them: `add_roof_course()` reads
+  the facet count on entry and maps its faces by `map_planar()` from the
+  piece's frame before it returns, so u runs along the eave and the courses
+  of a slope continue each other.
+- A face on the vertices of two blocks, or of a block and a strip, states its
+  coordinates explicitly (`map_planar()`, `set_facet_params()`): a loft's
+  vertices carry that loft's (s, t), and a facet whose vertices all carry
+  parameters takes them, so it would read two unrelated maps. A `ruled` strip
+  writes its corners only, so a face on its vertices has no coordinates until
+  it states them.
+- A ring roof's sides (the slab's underside, fascia and top, the body's wall
+  and slope) are faces side by side between rings of corners, a triangle where
+  a ring's side collapses (hip ends, ridge, apex), mapped by `map_unrolled()`
+  from the piece's frame: s along the eave, t the slope length over the rings,
+  so a curved roof's map continues across its ring lines (a `ruled` cell with
+  a collapsed row has no texture area).
+- The arch's four faces are strips whose vertices carry (s, t): s the arc
+  length along the face's measured row over the whole arch, its outer row on
+  the front and the back (the widest edge, so the inner row is denser); t
+  across the face from the stones' envelope, so a stone recessed or cut back
+  at a joint keeps its place across. The strips of one face continue each
+  other across stones and grooves.
+- A flat face of a loft (a polygon or paired end, a flat fan, a flat band)
+  does not continue the map of the band it meets, so `add_loft()` names its
+  ring a hard edge where the two would shade smooth; the caller names no such
+  ring. A hard edge's vertices are shaded by the builder, which averages their
+  facets whatever the angle, so a `by_angle` loft with a hard ring also names
+  the edges sharper than the crease angle that reach it through such edges
+  (`Kit_mesh_builder::add_hard_edges_by_angle()`): a hex prism or a rock keeps
+  its arrises sharp at the named end. The crease angle is the builder's: a
+  generator makes its builder with the shape's
+  (`Kit_mesh_builder builder{get_kit_crease_degrees(values)}`).
+- A bolt's helical shank maps u around the axis from the back and v by the
+  profile's arc length from the top, taken along the thread's rise, so the map
+  continues across the turns, its length around by `get_kit_around_length()`;
+  its tip cap and start and end faces are planar, its tip ring, roots and
+  crests hard.
+- A rock or terrain surface maps as one patch of its loft's own grid,
+  continuous across its smooth edges; the flat faces beside it (a cliff's ends
+  and base, a shore's skirt) map planar and meet it at hard edges.
+- A flat face group (the window wall's wall faces, the pediment's body, the
+  stairs' flight body) maps by `map_planar()` from the piece's frame. A window
+  surround's `ring_t` comes from its rings' offsets, a band as long as a
+  square corner's cell, so the segment count does not move it; the rings the
+  flat wall meets are hard rings (the flat band's are the loft's own), a
+  pediment's rake ridges hard edges.
+- A seam of a fraction of a tile belongs to a ring shorter than two tiles
+  around: the column's lathes and the torii's posts and sleeves.
+
+In a shape's section, a "Texture coordinates" line states how that shape's
+map differs from these rules.
 
 ## Level of detail
 
@@ -1339,11 +1418,11 @@ and base; a triangle mesh body; mirror planes x and z; tags `walkable`,
   the check refuses a deck whose clear width is under the agent's width plus
   the opening margin. The paving stones' tops are level at one height at every
   value.
-- Texture coordinates: the spandrel wall is an extrusion (L5) of its outline,
-  the level line over the arch's middle polyline, closed by one convex cell
-  per voussoir, so its faces front and back are flat (T4) and its seam lies at
-  the level line's right corner; a pier's shaft maps along Y and its plinth
-  along Z (T5).
+- Texture coordinates: the spandrel wall is an extrusion of its outline, the
+  level line over the arch's middle polyline, closed by one convex cell per
+  voussoir, so its front and back faces map as flat faces and its seam lies
+  at the level line's right corner; a pier's shaft maps along Y and its
+  plinth along Z.
 
 Derive ranges: `length` 3 - 8 modules (step 1), `thickness` 0.2 - 0.4 m (0.05),
 `height` 0.5 - 1.25 wall heights (0.05), `supports` all values, `spans` 1 - 2,
@@ -1376,7 +1455,7 @@ a convex hull body; mirror plane x; tags `buttress` and `medieval`.
   spire to the full height.
 - The bounds are the width by the height by the depth at every value.
 - Texture coordinates: the drip courses and the gablet's base course map along
-  X (T5).
+  X.
 
 Derive ranges: `height` 0.8 - 1.2 wall heights (step 0.05), `depth` 0.75 - 1.5
 modules (0.25), `width` 0.4 - 0.7 modules (0.05), `steps` 1 - 4, `cap` all
@@ -1431,12 +1510,12 @@ lantern independently.
 - Mesh: 27 closed parts under a hexagonal cap (1864 triangles), 21 under a
   square one (1296); the topology follows from `cap` alone.
 - Texture coordinates: the flat fans of the pedestal, the platform, the flame,
-  the collar and the cap's underside are flat faces (T4); the cap's top ring,
+  the collar and the cap's underside are flat faces; the cap's top ring,
   under its low top fan, and its hips (its corners' edges) are hard. The cap
   maps around at its widest ring's length and along by its longest cells. A
   window panel is two lofts, the opening's wall and the outer edge, each
   around at its own widest ring's length, and the front and back plates
-  between them, flat (T4).
+  between them, flat.
 
 ### Tunnel
 
@@ -1462,7 +1541,7 @@ and base; a triangle mesh body; mirror plane x; tags `walkable`, `opening`,
   (`check_kit_opening()`).
 - 4 * (head points + 2) + 32 triangles.
 - Texture coordinates: the two ends and the block's outer faces map planar from
-  the piece's frame; the bore maps along X (L5): u along X from the start, v
+  the piece's frame; the bore maps along X: u along X from the start, v
   along its outline from the right foot, the head's length measured on its
   curve (`get_kit_arch_head_point()`, `Kit_arc_length`) so the tile counts do
   not follow `segments`; courses run level along the jambs and the vault. The
@@ -1498,8 +1577,8 @@ a convex hull body; tags `obstacle` and `decoration`.
   percent of its length, which keeps each ring a valid polygon without a
   decision.
 - Texture coordinates: a piece maps around from its seam at the back, each
-  column at its widest cell and each band at its longest (U12 of
-  `doc/plans/level_kit_texcoords.md`); its base and a flat top map planar.
+  column at its widest cell and each band at its longest; its base and a flat
+  top map planar.
 
 162 triangles at the defaults.
 
@@ -1520,9 +1599,11 @@ base and top; a triangle mesh body; tags `walkable` and `ground`.
   are found by column index, so the slot of a facet is no float decision.
 - The walkability check holds the top at least the agent's width across at
   the outline's deepest lobe.
-- Texture coordinates: every facet maps planar from the piece's frame (Q6 of
-  `doc/plans/level_kit_texcoords.md`), which suits its faceted default; under
-  smooth shading the facets' maps do not continue across their smooth edges.
+- Texture coordinates: every facet maps planar from the piece's frame, which suits
+  its faceted default; under smooth shading the facets' maps do not continue
+  across their smooth edges. A continuous map would put its benches, which
+  the column count places, into the grass slot's texture-space bounds, and the
+  bounds then differ between details.
 
 280 triangles at the defaults.
 
@@ -1547,7 +1628,7 @@ convex hull body; tags `walkable` and `ground`.
   direction, at one of four distance shares from the crest.
 - Texture coordinates: the grass maps around at the foot's circumference
   before its lobes, v from the crest down the profile of the longest column
-  (the crest at its farthest, the flank at its highest; U12), the rings and
+  (the crest at its farthest, the flank at its highest), the rings and
   the crest by `ring_t` and `end_t`; the ground fan maps planar. The rocks map
   as the rock's pieces.
 - The walkability check measures the steepest facet of the generated surface
@@ -1570,7 +1651,7 @@ and `foliage`; a triangle mesh body; tags `obstacle` and `decoration`.
   outline; `conifer` - four or five tiers, each a skirt with a ragged drooping
   edge, hollow underneath; `bare` - four forked limbs and three small tufts of
   leaves (slot `foliage`). Every part is a closed solid and they overlap.
-- Texture coordinates (T8 of `doc/plans/level_kit_texcoords.md`): the trunk,
+- Texture coordinates: the trunk,
   limbs and forks are wood, mapped around from the seam at the back (down on
   a lying limb) at the circumference of their widest radius and along from
   the top or tip; a clump maps around at the clump's widest circumference. A
@@ -1578,8 +1659,7 @@ and `foliage`; a triangle mesh body; tags `obstacle` and `decoration`.
   the columns its draws can make and its cap points at their distances from
   the inner and the widest upper ring, all from the dimensions. Under smooth
   shading a clump's ring vertex where its diagonal cells meet a half column
-  apart can take a tangent more than 60 degrees off a facet's u, so the tree
-  is not enforced for the texture checks.
+  apart can take a tangent more than 60 degrees off a facet's u.
 
 ### Bush
 
@@ -1642,7 +1722,7 @@ side -z (the flat back, for placing against a hill).
   least the agent's width at every value.
 - The back, the base and the grass top are one quad per column; each end is a
   fan of triangles from its back bottom corner, which sees the whole outline.
-- Texture coordinates: the face is one surface patch (T11): u along the rows
+- Texture coordinates: the face is one surface patch: u along the rows
   from the -X end, v down the columns from the top row, each column as wide
   as its widest cell and each row band as long as its longest cell
   (`get_kit_widest_cell_s()`, `get_kit_longest_cell_t()`), so no cell is
@@ -1673,7 +1753,7 @@ triangle mesh body; seam side -y; smooth shading.
 - The bottom is one quad; the back, front and ends are fans of triangles
   from a bottom corner (the sand falls toward the front, so a back corner sees
   each end's outline).
-- Texture coordinates: the sand is one surface patch (T11), u along Z from the
+- Texture coordinates: the sand is one surface patch, u along Z from the
   back edge and v along X from the +X end, at the grid's measured lengths; the bottom, back, front and ends map
   planar from the piece's frame, and the sand's outer edge is a hard edge.
 - Walkability (R2.10): the steepest slope, `atan(1.5 rise / slope run +
@@ -1767,24 +1847,17 @@ the current slot and splits each quad into two triangles (a bent sweep's
 quads are not planar). `add_kit_sweep()` is the same for a sweep a generator
 sets up itself.
 
-Texture coordinates: `add_leaf()` maps each leaf `fitted` by
-`map_fitted()` (T8): u 0 to 1 across the full width on each face, v 0 at the
-tip to 1 at the attachment, each face unmirrored from its own side. The
-`Kit_leaf_frame` is made by `make_kit_leaf_frame()` from the leaf's points, its
-chord and its first station's upper normal (turned by the roll); the
-facets of the caps, edge-on to the faces, are named to `map_fitted()` as wall
-facets and map by T4 about the upper normal from the attachment. `add_kit_sweep()` maps metric (T5, T6, T9): s the arc
-length of the spine from the sweep's base in metres, t around the profile in
-metres at the widest taper key's scale, in whole tiles from two tiles up,
-from index 0 of the profile; a collapsed tip's point takes the middle t of its base
-edge (T7), the caps map by T4 (`planar`) and a cap's ring that would shade
-smooth into the side is a hard edge (a nut's top). Its `around_length` is the profile's
-length at scale 1 from the dimensions, so the tile count does not follow the
-profile's point count (T9); the palm trunk, crownshaft and nuts pass the
-circumference of their radius, and the trunk passes as its widest scale the
-species' widest taper key times its ring bulge, since its keys follow its
-steps. A trunk's ring bulge or flare narrows the upper
-rings against the widest, so their facets are denser than a tile.
+Texture coordinates ("Texture coordinates" of "Shared construction"):
+`add_leaf()` maps each leaf `fitted` by `map_fitted()` on each face from the
+`Kit_leaf_frame` that `make_kit_leaf_frame()` makes from the leaf's points, its
+chord and its first station's upper normal (turned by the roll); the facets of
+the caps, edge-on to the faces, are named to `map_fitted()` as wall facets.
+`add_kit_sweep()` takes the length around from the caller: the palm trunk,
+crownshaft and nuts pass the circumference of their radius, and the trunk
+passes as its widest scale the species' widest taper key times its ring
+bulge, since its keys follow its steps. A trunk's ring bulge or flare
+narrows the upper rings against the widest, so their facets are denser than
+a tile.
 
 The builder's other helpers (P4 of `doc/plans/level_kit_extra_shapes.md`):
 `add_beam(a, b, width, height)` adds a box from a to b (a and b distinct, a
@@ -1857,9 +1930,9 @@ solids:
 - a frond (`add_frond()`): a three-sided rachis and pairs of leaflets, each a
   low tetrahedron whose ridge folds it, every edge a hard edge;
 - a stem (`add_stem()`): rings from the ground up, the base a fan about a
-  vertex on the origin, mapped around (T6).
+  vertex on the origin, mapped around.
 
-Texture coordinates (T8 of `doc/plans/level_kit_texcoords.md`): a blade and
+Texture coordinates: a blade and
 a frond's rachis are lofts mapped `fitted` (u folded across the width, v 0 at
 the tip to 1 at the base, the tip point at the arc's end and the base point
 behind the first station by the arc's length); a leaflet maps fitted by
@@ -1867,7 +1940,7 @@ behind the first station by the arc's length); a leaflet maps fitted by
 `map_fitted()`. A stalk and a crozier are round wood: around at their first
 station's section length from the seam at the back, along from the tip by the
 longer of the midrib's and the keel's arc at every step (the keel runs
-outside a curl), so a band's longest cell is at most the tile (U12). A stem
+outside a curl), so a band's longest cell is at most the tile. A stem
 maps around at its widest station's circumference, along by the longest cell
 of each band over the columns its draws can make (toward the lean and away,
 its scale in and out, the root lobe at either end).
@@ -1916,8 +1989,7 @@ connector base; a triangle mesh body.
   `segments`) shared by the bands' longest cells. A fallen block maps by its
   widest columns and longest band. The grass shelves and a flat top continue
   the rock's map; their bounds follow the cells a ledge covers, which differ
-  between column counts, so the spire is not enforced for the texture checks
-  (`doc/plans/level_kit_texcoords.md` C8B).
+  between column counts, so the grass slot's texture-space bounds follow the column count.
 
 376 triangles at the defaults, at most 980 (a hoodoo with every parameter at
 its maximum).
@@ -2039,7 +2111,7 @@ smooth shading; a convex hull body; tag `walkable`.
   patch's own top triangles (the outline varies between neighbouring
   points, so no closed form bounds it).
 - Texture coordinates: the rings map around at the circumference of the size
-  and the dome's top as a fan to its point (T7); the base maps planar.
+  and the dome's top as a fan to its point; the base maps planar.
 
 At the defaults the dune has 284 triangles (budget 290), about 0.3 ms, the
 most 860 (48 segments); the patch 144 (budget 150), about 0.2 ms, the most
@@ -2135,9 +2207,9 @@ shade round); a triangle mesh body.
   (side counts, fracture sides, forms) alone.
 - Texture coordinates: a boulder maps around from its seam at the back,
   each column between two ring points as wide as its widest cell over the
-  rings and each band as long as its longest cell (U12), so the chamfers, the
+  rings and each band as long as its longest cell, so the chamfers, the
   fracture planes and the narrower upper rings are denser and nothing is
-  stretched; a worn top's fan runs on to its apex (T7), the base and a flat
+  stretched; a worn top's fan runs on to its apex, the base and a flat
   top map planar.
 
 With the default mask's radius and count of seed 1 it has 332 triangles
@@ -2233,7 +2305,7 @@ end and base; a triangle mesh body; seeded; tag `opening`.
   opening's outline and the two sides from the same seed.
 - Four loose rocks (two rings of six under a point) lie before and behind the
   feet.
-- Texture coordinates: the band maps along (T5): u along the arch, v around
+- Texture coordinates: the band maps along: u along the arch, v around
   each section from its point on the opening's outline (the underside, where
   the seam lies). Both lengths come from the dimensions, since the stations'
   draws follow `segments`: the arch of the stated half ellipse with the sides'
@@ -2327,7 +2399,7 @@ of twelve arms).
 
 Texture coordinates:
 
-- `conch`: a loft (T6) around the axis, u from the back at the widest ring's
+- `conch`: a loft around the axis, u from the back at the widest ring's
   length, each point's share the sum of its runs over the rings, v along from
   the canal's end by its longest cells (`get_kit_longest_cell_t()`).
 - `scallop`: the valve maps metric. The upper side and the underside are each
@@ -2336,14 +2408,13 @@ Texture coordinates:
   between two neighbouring rays as wide as its widest cell over all stations
   (the zigzag of the ribs included), so every column has its widest cell at
   the tile and the others denser toward the umbo; the umbo takes the middle u
-  of each fan triangle's base (T7), so it is the apex of one closed fan. The
+  of each fan triangle's base, so it is the apex of one closed fan. The
   underside's u runs the other way, unmirrored from below. The rim wall maps
   u along the rim from the first ear and v down from the rim's upper edge. The
   rim, and each notch's ray, are hard edges.
-- `starfish`: the arms' flanks are a loft (T6) around the outline, u by the
-  widest ring's shares, v by the longest cells; the underside is flat (T4)
-  and the upper side one patch seen from above (T11).
-  The knobs are pyramids (L5).
+- `starfish`: the arms' flanks are a loft around the outline, u by the
+  widest ring's shares, v by the longest cells; the underside is flat and the
+  upper side one patch seen from above. The knobs are pyramids.
 
 ### Blocky tree
 
@@ -2701,7 +2772,7 @@ arch's, at the feet) and base; a triangle mesh body; tags `arch` and `ruin`.
 - Replace carries the arch's values.
 - Texture coordinates: each arm's sweep takes s as the length of the ring's
   outer edge, its longest cells' path, from the arm's first station (the
-  arch's angles, not its segments); its two end faces are flat (T4).
+  arch's angles, not its segments); its two end faces are flat.
 
 Derive ranges: `span`, `rise`, `depth` and `thickness` as the arch's, `gap`
 0.15 - 0.5 (step 0.05), `gap_center` 0.25 - 0.75 (0.05). `gap` and `gap_center`
@@ -2738,7 +2809,7 @@ a triangle mesh body otherwise; seeded; tags `walkable`, `floor`, `ruin` and
   climb.
 - The parts are the fragments: 12 triangles each.
 - Texture coordinates: a fragment's top, base and four walls map planar from
-  the piece's frame (T4), so the walls of neighbouring fragments and the tops
+  the piece's frame, so the walls of neighbouring fragments and the tops
   continue each other; a fragment's corners are hard edges, and so are its
   top's and base's outlines where they would shade smooth.
 - Replace carries the slab's values.

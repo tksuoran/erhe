@@ -10,7 +10,7 @@ construction" and `doc/editor/level_tools.md` "Kit brushes", and follows the
 conventions of `doc/erhe/geometry.md` "Shape texture coordinates".
 
 Done: A1 - A4 (with A3b), P0 - P15, R0 and R0F, R1 and R1F, B4, B5, C1,
-C2, C3, C4, C5, C6, C7, C8, C8B (the rock spire's grass slot fails K7, a limit by U17), C9 (the tree and the smooth land mass are limits by U18), R2, R2F, R2G, R3, R3F, R3G, R3G2, R3H; Q1 - Q9 ruled (U5, U6, U9), U7, U8, U10 - U18 ruled. Next: D1, D2, R4,
+C2, C3, C4, C5, C6, C7, C8, C8B (the rock spire's grass slot fails K7, a limit by U17), C9 (the tree and the smooth land mass are limits by U18), R2, R2F, R2G, R3, R3F, R3G, R3G2, R3H, D1; Q1 - Q9 ruled (U5, U6, U9), U7, U8, U10 - U18 ruled. Next: D2, R4,
 D3. Each unit's line under "Units" states its
 present state.
 
@@ -1419,11 +1419,15 @@ point or length), and adds the files' shapes to the enforcement list.
 
 ### D Completion
 
-- D1 (`sonnet`) Documents: `doc/editor/level_kit_shapes.md` "Shared
+- D1 (`sonnet`, done) Documents: `doc/editor/level_kit_shapes.md` "Shared
   construction" states T1 - T11 and M1 - M7 as current behavior, and each
   shape section whose mapping differs from them says how;
   `doc/editor/level_tools.md` "Kit brushes" states M8; `python3
-  scripts/check_doc_links.py` is clean.
+  scripts/check_doc_links.py` is clean. Done: "Shared construction" has a
+  "Texture coordinates" subsection (the rules, the builder, the blocks, the
+  hand-built recipes) in the kit's own words, the shape sections' lines
+  carry no plan labels, and the limits for review (rock spire, tree, land
+  mass) read as behavior.
 - D2 Final pass, by the orchestrator: the build of `editor` and
   `editor_level_tests`; the whole `editor_level_tests`;
   `scripts/level_tools_verify.py`; `scripts/level_shape_render.py` over

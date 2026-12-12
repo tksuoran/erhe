@@ -229,8 +229,8 @@ the mesh key - shape id plus canonical text, `Level_kits::get_mesh_key()` - to
 a `Brush`. `get_brush(values)` returns the cached brush or makes it:
 
 - The brush's geometry generator runs the shape's generator, which writes
-  texture coordinate 0 (`doc/plans/level_kit_texcoords.md`), and
-  `Geometry::process()` (connect, edges, and per-facet texture coordinates in
+  texture coordinate 0 (`doc/editor/level_kit_shapes.md` "Texture
+  coordinates"), and `Geometry::process()` (connect, edges, and per-facet texture coordinates in
   set 1, which serve the brushed metal effect); this
   whole geometry, of every slot, gives the brush's bounds, convex hull and
   triangle mesh collision shape. A shape of several slots also gives the
@@ -249,8 +249,14 @@ a `Brush`. `get_brush(values)` returns the cached brush or makes it:
   corner normals. After the normals, `set_kit_tangents()` makes the corner
   tangents from texture coordinate 0, at right angles to the normals
   (`doc/erhe/geometry.md` "Tangents"); a facet without texture coordinate 0
-  has none and renders with the basis made from its normal. The geometry
-  of a triangle mesh collision shape gets no tangents.
+  has none and renders with the basis made from its normal. The whole
+  geometry and each part's geometry get tangents, after their normals, and
+  so does the brush of a layout child (a stairs insert, a polygon floor),
+  which runs the same flags and its own crease pass. Tangents change no
+  face, vertex or position; only GPU vertices at a texture seam double. A
+  piece's automatic level of detail chain and its wind vertex stream are
+  built from the processed geometry and keep texture coordinate 0 and the
+  tangents. The geometry of a triangle mesh collision shape gets no tangents.
 - Drag steps (`Kit_tangents`): a brush is made with MikkTSpace tangents
   (`final`), except inside a step of a drag - `preview_parameters()` and the
   steps of a live layout preview (`step_layout_preview()`,
@@ -1516,11 +1522,11 @@ author edits the curve's points and handles and the staircase follows. The
 scene-free parts are `level/stairs_fit.hpp` (the fit of flights and landings
 to a height profile) and `level/stairs_mesh.hpp` (the staircase mesh along a
 `Curve_path_table`), both built into `editor_level_tests`. The staircase writes
-texture coordinate 0 itself: treads, risers and caps by T4 (`planar`, from
-the world frame), each side unrolled (`planar`: u its plan length along the
+texture coordinate 0 itself: treads, risers and caps as flat faces
+(`planar`, from the world frame), each side unrolled (`planar`: u its plan length along the
 curve, v down), the bottom unrolled (`metric`: s the arc length through the
 sections' middles, each run times its slope length per run, t across), so a
-steep flight's bottom keeps one metre per tile; the floor slab by T4.
+steep flight's bottom keeps one metre per tile; the floor slab as flat faces.
 
 - The values (`Stairs_values`, in `Kit_layout_pattern::stairs`, meters):
   `width` (1; 0.3 - 32), `max_rise`, the step rise limit (0.2; 0.05 - 1),
