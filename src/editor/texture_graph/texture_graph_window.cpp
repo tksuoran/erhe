@@ -8,6 +8,7 @@
 #include "texture_graph/graph_texture.hpp"
 #include "texture_graph/graph_texture_serialization.hpp"
 #include "texture_graph/material_maker_import_window.hpp"
+#include "texture_graph/texture_graph_baker.hpp"
 #include "texture_graph/texture_graph_expressions.hpp"
 #include "texture_graph/texture_graph_node.hpp"
 #include "texture_graph/texture_graph_node_factory.hpp"
@@ -125,11 +126,30 @@ Texture_graph_window::Texture_graph_window(
 
 Texture_graph_window::~Texture_graph_window() noexcept
 {
+    if (m_announced_graph != nullptr) {
+        m_app_context.texture_graph_baker->set_shown_graph(*this, {});
+    }
 }
 
 auto Texture_graph_window::flags() -> ImGuiWindowFlags
 {
     return ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse;
+}
+
+void Texture_graph_window::hidden()
+{
+    m_drawn = false;
+    announce_shown_graph();
+}
+
+void Texture_graph_window::announce_shown_graph()
+{
+    const std::shared_ptr<Graph_texture> shown = m_drawn ? m_graph_texture : std::shared_ptr<Graph_texture>{};
+    if (shown.get() == m_announced_graph) {
+        return;
+    }
+    m_announced_graph = shown.get();
+    m_app_context.texture_graph_baker->set_shown_graph(*this, shown);
 }
 
 void Texture_graph_window::resolve_target()
@@ -141,6 +161,7 @@ void Texture_graph_window::resolve_target()
         if (m_graph_texture != m_group_document->graph) {
             m_graph_texture = m_group_document->graph;
             m_spawn_count   = 0;
+            announce_shown_graph();
         }
         return;
     }
@@ -163,6 +184,7 @@ void Texture_graph_window::resolve_target()
         // Restart the spawn grid for the newly edited graph so new nodes do
         // not continue from another graph's high-water mark.
         m_spawn_count = 0;
+        announce_shown_graph();
     }
 }
 
@@ -1290,6 +1312,9 @@ void Texture_graph_window::set_node_editor_zoom(const float zoom)
 
 void Texture_graph_window::imgui()
 {
+    m_drawn = true;
+    resolve_target();
+    announce_shown_graph();
     update_edit_focus(m_app_context);
 
     // One-shot focus request (set by set_node_editor_zoom): bring this window

@@ -90,6 +90,21 @@ void Texture_output_node::on_removed_from_graph()
     }
 }
 
+void Texture_output_node::release_intermediates()
+{
+    // The bake stays: it is the preview texture.
+}
+
+void Texture_output_node::collect_textures(Texture_graph_textures& out) const
+{
+    if (m_compressed_texture) {
+        out.final_bakes.push_back(m_compressed_texture.get());
+        out.intermediates.push_back(m_registered_texture.get());
+    } else {
+        out.final_bakes.push_back(m_registered_texture.get());
+    }
+}
+
 auto Texture_output_node::render_target_size() const -> int
 {
     const int index = std::clamp(m_size_index, 0, 3);

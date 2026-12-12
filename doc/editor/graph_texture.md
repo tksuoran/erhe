@@ -108,6 +108,39 @@ texture, which matters right after a scene load. The baker owns the shared
 `Texture_renderer` and creates it on first use, because it needs
 `graphics_device`, which does not exist during part construction.
 
+## Residency
+
+The render targets of a graph live as long as something needs them (user,
+2026-12-12: "Only graphs that are shown in editor shall have intermediate
+GPU resources in memory."):
+
+- A graph a Texture Graph window draws is **shown**: every node keeps its
+  texture (thumbnail, buffer, iteration and group targets). The window
+  reports the graph it draws with `Texture_graph_baker::set_shown_graph()`
+  when that changes: drawn, hidden (also behind another dock tab), another
+  target, closed.
+- Every other graph is **released**: it holds its final bakes, the textures
+  of its Output and Material output nodes. While such a bake is pending
+  (`Graph_texture::has_pending_bake()`), the baker renders what the output
+  nodes' compositions sample (`mark_bake_inputs()`: buffers, images,
+  iteration zones, through groups) and the output nodes, over as many frames
+  as compiles and iteration runs take, then calls
+  `Texture_graph_node::release_intermediates()` on every node. No thumbnail
+  is rendered, and a graph without an output node renders nothing. An edit
+  of a released graph renders every sampled texture again; a paused buffer
+  renders its current input then, since its held image is an intermediate.
+- A graph that leaves its library (delete, undo of an import, scene close)
+  releases its intermediates the same way and keeps its final bakes for a
+  redo.
+- An MCP readback of a released graph (`texture_graph_export_png`,
+  `texture_graph_export_material`) calls `hold_for_readback()` while it waits
+  for the textures it samples; they are released a few frames after its last
+  call.
+
+MCP `get_texture_graph_memory` reports the final and intermediate bytes per
+graph; `get_async_status` counts the released graphs whose bake runs as
+`texture_bakes`.
+
 ## Compressed bakes
 
 A bake is block-compressed on two events, and on no other:
@@ -254,6 +287,9 @@ which a load reads as a choice of that scene when one of that name is open.
   restored), after an edit of one of two Output graphs compressing two slots
   of one material (only its settings restored) and after binding a
   compressed graph to another slot kind.
+  Its `residency` section checks that a hidden graph holds its bake alone,
+  for buffers, groups and an iteration run that spans frames. The other
+  sections show the window, since they read nodes' own textures.
 - End-to-end over the in-editor MCP server on the headless Vulkan build: create
   a graph texture, edit it, bind a material slot, confirm the mesh renders the
   graph output (`capture_screenshot`), edit the graph again and see the render

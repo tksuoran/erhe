@@ -656,6 +656,38 @@ void Texture_graph_node::on_removed_from_graph()
 {
 }
 
+void Texture_graph_node::release_intermediates()
+{
+    m_preview_texture.reset();
+    m_preview_needs_render = true;
+    m_program_wait         = false;
+}
+
+void Texture_graph_node::collect_textures(Texture_graph_textures& out) const
+{
+    out.intermediates.push_back(m_preview_texture.get());
+}
+
+auto Texture_graph_node::is_bake_output() const -> bool
+{
+    return false;
+}
+
+void Texture_graph_node::mark_bake_input()
+{
+    m_bake_input = true;
+}
+
+void Texture_graph_node::clear_bake_input()
+{
+    m_bake_input = false;
+}
+
+auto Texture_graph_node::is_bake_input() const -> bool
+{
+    return m_bake_input;
+}
+
 void Texture_graph_node::set_owning_graph_texture(const std::weak_ptr<Graph_texture>& graph_texture)
 {
     m_owning_graph_texture = graph_texture;

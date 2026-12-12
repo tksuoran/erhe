@@ -1230,7 +1230,7 @@ auto Texture_group_node::exports_input() const -> bool
     return false;
 }
 
-void Texture_group_node::render_inner_targets(App_context& context, Texture_renderer& renderer)
+void Texture_group_node::render_inner_targets(App_context& context, Texture_renderer& renderer, const Texture_render_scope scope)
 {
     if (!m_subgraph) {
         return;
@@ -1241,16 +1241,19 @@ void Texture_group_node::render_inner_targets(App_context& context, Texture_rend
         if ((node == nullptr) || !node->preview_render_pending()) {
             continue;
         }
+        if ((scope == Texture_render_scope::bake_inputs) && !node->is_bake_input()) {
+            continue;
+        }
         node->clear_preview_needs_render();
         if (Texture_group_node* inner_group = dynamic_cast<Texture_group_node*>(node); inner_group != nullptr) {
-            inner_group->render_inner_targets(context, renderer);
+            inner_group->render_inner_targets(context, renderer, scope);
         } else if (node->is_sampler_source()) {
             node->render_products(context, renderer);
         }
     }
 }
 
-auto Texture_group_node::request_inner_programs(Texture_renderer& renderer) -> Texture_program_state
+auto Texture_group_node::request_inner_programs(Texture_renderer& renderer, const Texture_render_scope scope) -> Texture_program_state
 {
     Texture_program_state state = Texture_program_state::ready;
     if (!m_subgraph) {
@@ -1262,8 +1265,11 @@ auto Texture_group_node::request_inner_programs(Texture_renderer& renderer) -> T
         if ((node == nullptr) || !node->preview_render_pending()) {
             continue;
         }
+        if ((scope == Texture_render_scope::bake_inputs) && !node->is_bake_input()) {
+            continue;
+        }
         if (Texture_group_node* inner_group = dynamic_cast<Texture_group_node*>(node); inner_group != nullptr) {
-            state = combine_program_states(state, inner_group->request_inner_programs(renderer));
+            state = combine_program_states(state, inner_group->request_inner_programs(renderer, scope));
         } else if (node->is_sampler_source()) {
             state = combine_program_states(state, node->request_programs(renderer));
         }
@@ -1281,7 +1287,7 @@ void Texture_group_node::render_products(App_context& context, Texture_renderer&
     const Texture_compose_dag dag = (input.source.source_node != nullptr) ? build_texture_input_dag(input) : Texture_compose_dag{};
 
     // All inner targets and the preview render with ready programs, or none does (the previous images stay).
-    Texture_program_state state = request_inner_programs(renderer);
+    Texture_program_state state = request_inner_programs(renderer, Texture_render_scope::all);
     if (input.source.source_node != nullptr) {
         state = combine_program_states(state, request_dag_program(renderer, dag, m_preview_texture));
     }
@@ -1289,7 +1295,7 @@ void Texture_group_node::render_products(App_context& context, Texture_renderer&
         return;
     }
 
-    render_inner_targets(context, renderer);
+    render_inner_targets(context, renderer, Texture_render_scope::all);
     if (!has_output) {
         return;
     }
@@ -1298,6 +1304,49 @@ void Texture_group_node::render_products(App_context& context, Texture_renderer&
         return;
     }
     static_cast<void>(render_dag(context, renderer, dag, m_preview_texture, get_preview_desired_texture_size()));
+}
+
+void Texture_group_node::render_bake_inputs(App_context& context, Texture_renderer& renderer)
+{
+    // As render_products(): all inner targets render with ready programs, or none does.
+    if (request_inner_programs(renderer, Texture_render_scope::bake_inputs) == Texture_program_state::pending) {
+        return;
+    }
+    render_inner_targets(context, renderer, Texture_render_scope::bake_inputs);
+}
+
+void Texture_group_node::release_intermediates()
+{
+    Texture_graph_node::release_intermediates();
+    if (!m_subgraph) {
+        return;
+    }
+    for (const std::shared_ptr<Texture_graph_node>& node : m_subgraph->nodes()) {
+        node->release_intermediates();
+    }
+}
+
+void Texture_group_node::collect_textures(Texture_graph_textures& out) const
+{
+    Texture_graph_node::collect_textures(out);
+    if (!m_subgraph) {
+        return;
+    }
+    for (const std::shared_ptr<Texture_graph_node>& node : m_subgraph->nodes()) {
+        node->collect_textures(out);
+    }
+}
+
+auto Texture_group_node::has_run_in_progress() const -> bool
+{
+    if (!m_subgraph) {
+        return false;
+    }
+    const std::vector<std::shared_ptr<Texture_graph_node>>& nodes = m_subgraph->nodes();
+    return std::any_of(
+        nodes.begin(), nodes.end(),
+        [](const std::shared_ptr<Texture_graph_node>& node) -> bool { return node->has_run_in_progress(); }
+    );
 }
 
 void Texture_group_node::on_removed_from_graph()

@@ -44,6 +44,14 @@ class Texture_graph;
 // Evaluation is synchronous (composition is cheap - decision 8 in
 // doc/editor/texture_graph.md), so unlike the geometry graph there is no async
 // shadow-clone machinery here.
+// The textures a graph holds, by how long they live (doc/editor/graph_texture.md "Residency").
+class Texture_graph_textures
+{
+public:
+    std::vector<const erhe::graphics::Texture*> final_bakes;
+    std::vector<const erhe::graphics::Texture*> intermediates;
+};
+
 class Texture_graph_node : public Graph_editor_node
 {
 public:
@@ -198,6 +206,18 @@ public:
     // destructor, since the node object may stay alive in the undo stack.
     virtual void on_removed_from_graph();
 
+    // Drops every texture but a final bake; the next render makes them again (doc/editor/graph_texture.md "Residency").
+    virtual void release_intermediates();
+    // Appends the textures this node holds; a texture may be listed more than once.
+    virtual void collect_textures(Texture_graph_textures& out) const;
+    // Whether the node's texture is a final bake (the Output and Material output nodes).
+    [[nodiscard]] virtual auto is_bake_output() const -> bool;
+
+    // Marks the nodes the bake of a graph no window shows renders (Texture_graph_baker).
+    void mark_bake_input();
+    void clear_bake_input();
+    [[nodiscard]] auto is_bake_input() const -> bool;
+
     // Why an input's link cannot compose (an input read as $in.texture fed by a non-buffer), or empty.
     [[nodiscard]] auto get_link_error() const -> const std::string&;
 
@@ -298,6 +318,7 @@ protected:
     std::shared_ptr<erhe::graphics::Texture> m_preview_texture;
     bool                                     m_preview_needs_render{true};
     bool                                     m_program_wait{false};
+    bool                                     m_bake_input{false};
     bool                                     m_reads_time{false};
     float                                    m_preview_display_size{96.0f}; // screen px, zoom-scaled
     Texture_graph_node*                      m_enclosing_group{nullptr};

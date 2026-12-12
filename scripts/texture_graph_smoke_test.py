@@ -191,6 +191,19 @@ def _get_scene_name():
     return _scene_name_cache
 
 
+_graph_window_visible = True
+
+
+def show_graph_window(visible):
+    """The sections that read a node's own texture need the window: a graph no window shows
+    releases them (doc/editor/graph_texture.md "Residency"). fresh_graph() shows it again,
+    since the viewport of a loaded scene covers its dock tab."""
+    global _graph_window_visible
+    _graph_window_visible = visible
+    call("set_window_visibility", {"title": "Texture Graph", "visible": visible, "focus": visible})
+    wait_frames(3)
+
+
 def fresh_graph():
     """Start the next block on a new, empty Graph_texture asset (created in
     the content library and auto-selected; the window and the texture_graph_*
@@ -202,6 +215,7 @@ def fresh_graph():
     while f"Smoke {_fresh_count}" in taken:  # an earlier run against the same editor
         _fresh_count += 1
     mutate("create_graph_texture", {"name": f"Smoke {_fresh_count}", "scene_name": _get_scene_name()})
+    show_graph_window(_graph_window_visible)
 
 
 def node_by_id(graph, node_id):
@@ -2517,7 +2531,7 @@ def section_group_robustness():
     document = read_glb_json(first)
     graphs = document["extensions"]["ERHE_node_graphs"]["graph_textures"]
     saved = next(g for g in graphs if g.get("name") == graph_name)
-    missing = {"type": "no_such_library_group", "parameters": {"interface": {"inputs": [{"name": "input", "type": "rgba"}], "outputs": [{"name": "port0", "type": "f"}]}, "amount": 0.25}}
+    missing = {"type": "no_such_library_group", "parameters": {"interface": {"inputs": [{"name": "input", "type": "rgba"}], "outputs": [{"name": "port0", "type": "f"}]}, "amount": 0.25}, "x": 0.0, "y": 0.0}
     saved["graph"]["nodes"].append(missing)
     missing_index = len(saved["graph"]["nodes"]) - 1
     saved["graph"]["links"].append({"source_node": 0, "source_slot": 0, "sink_node": missing_index, "sink_slot": 0})
@@ -3029,6 +3043,97 @@ def section_export_pending_render():
     print(f"  batched material export: pixel={actual} error={error}")
     stale_free = (error is not None and "later frame" in error) or (actual is not None and rgb_near(actual, c0)[0])
     check(S, "a material export in the frame of a group edit waits or shows the edit", stale_free, f"pixel={actual} error={error}")
+
+
+def graph_memory():
+    """The get_texture_graph_memory entry of the graph the tools target."""
+    name = get_graph()["graph_texture_name"]
+    return next((g for g in call("get_texture_graph_memory")["graphs"] if g["graph_texture"] == name), {})
+
+
+def wait_memory(predicate, timeout_s=120.0):
+    """Frames until the target graph's bake is done and its memory entry satisfies predicate."""
+    deadline = time.monotonic() + timeout_s
+    entry = {}
+    while time.monotonic() < deadline:
+        entry = graph_memory()
+        if not entry.get("bake_pending", True) and predicate(entry):
+            return True, entry
+        wait_frames(1)
+    return False, entry
+
+
+def section_residency():
+    """A graph no window shows holds its final bakes alone once its bake is done; a shown one
+    keeps every node's texture (doc/editor/graph_texture.md "Residency")."""
+    S = "residency"
+    TMP_DIR.mkdir(parents=True, exist_ok=True)
+    c0 = [0.2, 0.4, 0.6, 1.0]
+    c1 = [0.7, 0.1, 0.3, 1.0]
+    asset = TMP_DIR / "buffer_group.json"
+    write_buffer_group_asset(asset)
+    baked_alone = lambda m: m.get("final_count", 0) == 1 and m.get("intermediate_count", -1) == 0
+    try:
+        show_graph_window(False)
+        fresh_graph()
+        uni = add_node("uniform")["id"]
+        buf = add_node("buffer")["id"]
+        out = add_node("output")["id"]
+        set_param(uni, {"color": c0})
+        set_param(buf, {"size": 1024})
+        connect(uni, 0, buf, 2)
+        connect(buf, 2, out, 2)
+        ok, entry = wait_memory(baked_alone)
+        check(S, "hidden: a buffer graph holds its bake alone", ok and not entry["shown"], str(entry))
+        color = center_rgb(buf, "res_buffer.png")
+        ok, expected = rgb_near(color, c0)
+        check(S, "hidden: a released buffer renders again for an export", ok, f"pixel={color} expected~{expected}")
+        ok, entry = wait_memory(baked_alone)
+        check(S, "hidden: the export's textures are released after it", ok, str(entry))
+
+        show_graph_window(True)
+        ok, entry = wait_memory(lambda m: m.get("intermediate_count", 0) >= 2)
+        check(S, "shown: the nodes hold their textures", ok and entry["shown"], str(entry))
+        show_graph_window(False)
+        ok, entry = wait_memory(baked_alone)
+        check(S, "hiding the window releases them", ok and not entry["shown"], str(entry))
+
+        fresh_graph()
+        group = add_node("group")["id"]
+        set_param(group, {"path": str(asset)})
+        out = add_node("output")["id"]
+        connect(group, 0, out, 2)
+        ok, entry = wait_memory(baked_alone)
+        check(S, "hidden: a group's inner buffer is released", ok, str(entry))
+        set_param(group, {"color": c1})
+        color = center_rgb(out, "res_group.png")
+        ok, expected = rgb_near(color, c1)
+        check(S, "hidden: an edit of the group reaches the output", ok, f"pixel={color} expected~{expected}")
+        ok, entry = wait_memory(baked_alone)
+        check(S, "hidden: the edit's bake releases again", ok, str(entry))
+
+        fresh_graph()
+        uni = add_node("uniform")["id"]
+        zone = add_node("iterate")["id"]
+        begin = params_of(zone)["zone"]
+        step = add_node("brightness_contrast")["id"]
+        out = add_node("output")["id"]
+        set_param(uni, {"color": [0.1, 0.1, 0.1, 1.0]})
+        set_param(step, {"brightness": 0.01, "contrast": 1.0})
+        connect(uni, 0, zone, 0)
+        connect(begin, 0, step, 0)
+        connect(step, 0, zone, 1)
+        set_param(zone, {"iterations": 20, "size": 2048, "format": "float32"})
+        connect(zone, 0, out, 2)
+        ok, entry = wait_memory(baked_alone)
+        run, _ = zone_run(zone)
+        check(S, "hidden: an iteration run that spans frames completes, then is released",
+              ok and run.get("last_run_renders", 0) > 1 and not run.get("active"), f"run={run} entry={entry}")
+        color = center_rgb(out, "res_zone.png")
+        ok, expected = rgb_near(color, [0.3, 0.3, 0.3])
+        check(S, "hidden: the output shows every iteration", ok, f"pixel={color} expected~{expected}")
+    finally:
+        show_graph_window(True)
 
 
 SDF_RENDER_MESH = "SDF Render Mesh"
@@ -3712,6 +3817,7 @@ def main():
         section_iterate_chained_zones,
         section_iterate_nested_bypass,
         section_export_pending_render,
+        section_residency,
         section_sdf_render,
         section_generic_arity,
         section_compression,

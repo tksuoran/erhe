@@ -13188,6 +13188,15 @@
     "name": "compress_graph_texture"
   },
   {
+    "description": "GPU memory of the texture graphs (doc/editor/graph_texture.md \"Residency\"): every Graph Texture of an open scene, and any other graph that still holds intermediates. A graph a Texture Graph window shows keeps the textures of all its nodes; any other graph holds its final bakes, and its intermediates only while its bake runs. Byte counts are estimates from format, size and mip levels. Releases are frame-deferred. Result: graphs [{graph_texture, graph_texture_id, scene, shown, bake_pending, final_count, final_bytes, intermediate_count, intermediate_bytes}], final_bytes, intermediate_bytes (sums).",
+    "inputSchema": {
+      "properties": {},
+      "required": [],
+      "type": "object"
+    },
+    "name": "get_texture_graph_memory"
+  },
+  {
     "description": "Open a new Geometry Graph window (in addition to the primary one), optionally targeting a named Graph Mesh asset. Multiple windows can target different assets at once (issue #252).",
     "inputSchema": {
       "properties": {

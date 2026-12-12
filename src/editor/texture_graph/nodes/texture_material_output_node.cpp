@@ -270,6 +270,24 @@ void Texture_material_output_node::on_removed_from_graph()
     }
 }
 
+void Texture_material_output_node::release_intermediates()
+{
+    // The bakes stay: they are the material's textures.
+}
+
+void Texture_material_output_node::collect_textures(Texture_graph_textures& out) const
+{
+    for (const Bake_slot slot : c_bake_slots) {
+        const std::shared_ptr<erhe::graphics::Texture>& compressed = m_compressed[static_cast<std::size_t>(slot)];
+        if (compressed) {
+            out.final_bakes.push_back(compressed.get());
+            out.intermediates.push_back(get_slot_bake(slot).get());
+        } else {
+            out.final_bakes.push_back(get_slot_bake(slot).get());
+        }
+    }
+}
+
 auto Texture_material_output_node::render_target_size() const -> int
 {
     return c_size_values[std::clamp(m_size_index, 0, 3)];

@@ -24,6 +24,8 @@ public:
     // Implements Texture_graph_node
     void evaluate             (Texture_graph& graph) override;
     void imgui                () override;
+    void release_intermediates() override;
+    void collect_textures     (Texture_graph_textures& out) const override;
     void on_removed_from_graph() override;
     void render_products      (App_context& context, Texture_renderer& renderer) override;
     void write_parameters     (nlohmann::json& out) const override;

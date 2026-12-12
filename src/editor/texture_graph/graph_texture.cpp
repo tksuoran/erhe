@@ -106,8 +106,7 @@ auto Graph_texture::has_pending_bake() const -> bool
         if (node->has_run_in_progress()) {
             return true; // an iteration run renders the outputs again when it completes
         }
-        const bool output = (dynamic_cast<const Texture_output_node*>(node.get()) != nullptr) || (dynamic_cast<const Texture_material_output_node*>(node.get()) != nullptr);
-        if (output && (node->preview_needs_render() || node->is_waiting_for_program())) {
+        if (node->is_bake_output() && (node->preview_needs_render() || node->is_waiting_for_program())) {
             return true;
         }
     }

@@ -3,9 +3,17 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <span>
+#include <string>
+#include <unordered_set>
+#include <vector>
 
+namespace erhe::graph {
+    class Node;
+}
 namespace erhe::graphics {
     class Block_compressor;
+    class Texture;
 }
 
 namespace editor {
@@ -13,12 +21,34 @@ namespace editor {
 class App_context;
 class Bake_compression_report;
 class Graph_texture;
+class Texture_graph_node;
+class Texture_graph_textures;
+class Texture_graph_window;
 class Texture_renderer;
 
 enum class Texture_program_wake : unsigned int
 {
     none          = 0,
     waiting_nodes = 1 // a program arrived: the nodes waiting for one render again
+};
+
+enum class Graph_residency : unsigned int
+{
+    released = 0, // holds its final bakes, and its intermediates only while a bake runs
+    shown    = 1  // a Texture Graph window draws it: every node keeps its texture
+};
+
+// The GPU memory of one graph (MCP get_texture_graph_memory).
+class Texture_graph_memory
+{
+public:
+    std::shared_ptr<Graph_texture> graph_texture;
+    Graph_residency                residency{Graph_residency::released};
+    bool                           bake_pending{false};
+    std::size_t                    final_count{0};
+    std::size_t                    final_bytes{0};
+    std::size_t                    intermediate_count{0};
+    std::size_t                    intermediate_bytes{0};
 };
 
 // Evaluates and bakes the texture graphs of every open scene (doc/editor/graph_texture.md "Baking").
@@ -50,13 +80,54 @@ public:
     // Iteration zones whose run continued in the last rendered frame; a term of get_async_status.
     [[nodiscard]] auto get_iteration_run_count() const -> std::size_t;
 
+    // Graphs no window shows whose bake the last rendered frame did not finish; a term of get_async_status.
+    [[nodiscard]] auto get_bake_run_count() const -> std::size_t;
+
+    // Main thread. The graph a window draws, or null when it draws none.
+    void set_shown_graph(const Texture_graph_window& window, const std::shared_ptr<Graph_texture>& graph_texture);
+    [[nodiscard]] auto get_residency(const Graph_texture& graph_texture) const -> Graph_residency;
+
+    // Main thread. Keeps the textures node's composition samples rendered while a caller reads node back: called
+    // again in each frame it waits, and dropped a few frames after the last call.
+    void hold_for_readback(Texture_graph_node& node);
+
+    // Every graph of an open scene and every other graph that holds intermediates.
+    void get_memory(std::vector<Texture_graph_memory>& out) const;
+
 private:
+    class Shown_graph
+    {
+    public:
+        const Texture_graph_window*  window{nullptr}; // identity only
+        std::weak_ptr<Graph_texture> graph_texture;
+    };
+    class Readback_hold
+    {
+    public:
+        std::weak_ptr<Graph_texture>     graph_texture;
+        std::weak_ptr<erhe::graph::Node> node;
+        int                              idle_updates{0};
+    };
+
     void evaluate_and_render(Graph_texture& graph_texture, Texture_program_wake wake);
+    [[nodiscard]] auto is_held(const Graph_texture& graph_texture) const -> bool;
+    // Marks what the output nodes' and the held nodes' compositions sample, through groups.
+    void mark_bake_inputs(Graph_texture& graph_texture);
+    void visit_bake_input(Texture_graph_node* node);
+    void release_finished_graphs();
 
     App_context&                      m_app_context;
     std::unique_ptr<Texture_renderer> m_renderer;
     std::uint64_t                     m_woken_program_generation{0};
     std::size_t                       m_iteration_run_count{0};
+    std::size_t                       m_bake_run_count{0};
+    std::vector<Shown_graph>          m_shown_graphs;
+    std::vector<Readback_hold>        m_readback_holds;
+    // The graphs that rendered since their intermediates were last released.
+    std::vector<std::weak_ptr<Graph_texture>>     m_live_graphs;
+    std::vector<const Graph_texture*>             m_running_graphs; // scratch of update(): released graphs that keep their intermediates
+    std::unordered_set<const Texture_graph_node*> m_visited;        // scratch of mark_bake_inputs()
+    std::vector<Texture_graph_node*>              m_visit_stack;
 };
 
 } // namespace editor

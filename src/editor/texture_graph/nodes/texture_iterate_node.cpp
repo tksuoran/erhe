@@ -300,6 +300,26 @@ void Texture_iterate_end_node::on_removed_from_graph()
     mark_dirty(); // also ends a run in progress
 }
 
+void Texture_iterate_end_node::release_intermediates()
+{
+    for (std::shared_ptr<erhe::graphics::Texture>& target : m_targets) {
+        target.reset();
+    }
+    m_published_input.reset();
+    m_published_pair = 0;
+    m_run_active     = false;
+    Texture_graph_node::release_intermediates();
+}
+
+void Texture_iterate_end_node::collect_textures(Texture_graph_textures& out) const
+{
+    for (const std::shared_ptr<erhe::graphics::Texture>& target : m_targets) {
+        out.intermediates.push_back(target.get());
+    }
+    out.intermediates.push_back(m_published_input.get());
+    Texture_graph_node::collect_textures(out);
+}
+
 void Texture_iterate_end_node::on_dirty()
 {
     Texture_graph_node::on_dirty();

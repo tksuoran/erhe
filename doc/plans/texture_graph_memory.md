@@ -145,13 +145,11 @@ released graph start a bake run that also renders the sampled textures of
 that node; the tool answers "pending" until they are rendered, as it does for
 a pending program, and the intermediates are released after the readback.
 
-### D6. Removed graphs hold nothing
+### D6. Removed graphs hold their final bakes alone
 
 A `Graph_texture` that leaves its content library (delete, undo of create or
-import, scene close) releases all its node textures, final outputs included
-(it is unbound from every material slot then: the slot renders white). A
-redo or an undo of the removal makes its output nodes dirty, which starts a
-bake run. Today such a graph keeps every target alive inside the undo stack.
+import, scene close) releases its intermediates and keeps its final outputs, which a redo or an
+undo of the removal binds again.
 
 ### D7. The bake driver leaves the window
 
@@ -164,6 +162,10 @@ is a move without a change of behavior and comes first, so the later steps
 do not grow the window further.
 
 ## Build order
+
+Steps 1 - 3 are built (`doc/editor/graph_texture.md` "Residency"). Replaying the
+failed session's 14 imports leaves 688 MiB of final bakes and no
+intermediates.
 
 1. **D7**: `Texture_graph_baker` part owns `Texture_renderer` and the per
    frame evaluate and bake loop; the window calls it. No behavior change;

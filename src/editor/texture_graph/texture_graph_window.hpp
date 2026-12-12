@@ -82,6 +82,7 @@ public:
     // node palette lives in the companion Graph_editor_palette_window
     // (see controls_imgui()) so the two can be laid out independently.
     void imgui() override;
+    void hidden() override;
     auto flags() -> ImGuiWindowFlags override;
 
     // Renders the edited-asset header ("Editing: <name>" / empty-state hint,
@@ -256,6 +257,8 @@ private:
     // when unset / expired). Resets the spawn grid when the resolved target
     // changes. Replaces the old selection-scanning refresh.
     void resolve_target();
+    // Tells the baker when the graph this window draws changes (doc/editor/graph_texture.md "Residency").
+    void announce_shown_graph();
 
     // Accessors to the currently-edited asset's state. Callers must have
     // checked get_current_graph_texture() for null (empty state) first.
@@ -270,6 +273,8 @@ private:
     // The resolved target: m_target.lock(), refreshed by resolve_target()
     // on every access. Null when the target is unset / expired (empty state).
     std::shared_ptr<Graph_texture>                   m_graph_texture;
+    bool                                             m_drawn{false};
+    const Graph_texture*                             m_announced_graph{nullptr}; // compared, never read through
     std::optional<float>                             m_time_edit_before; // the time when the row's edit began
     std::unique_ptr<ax::NodeEditor::EditorContext>   m_node_editor;
     // One-shot "bring this window to the front of its dock tab" request, set by

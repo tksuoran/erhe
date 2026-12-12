@@ -2451,6 +2451,7 @@ auto Mcp_server::action_texture_graph_export_png(const json& args) -> std::strin
     }
     // A sampled texture that waits for a program or a render is a previous image: answer once it renders.
     if (texture_dag_samples_pending_texture(dag)) {
+        m_context.texture_graph_baker->hold_for_readback(*node);
         if ((renderer->get_pending_program_count() != 0) || (m_context.texture_graph_baker->get_iteration_run_count() != 0)) {
             mark_current_request_progress(); // a compile running or an iteration run continuing is progress
         }
@@ -2537,6 +2538,39 @@ auto Mcp_server::action_texture_graph_export_png(const json& args) -> std::strin
     return make_json_content(result).dump();
 }
 
+auto Mcp_server::query_texture_graph_memory(const json&) -> std::string
+{
+    if (m_context.texture_graph_baker == nullptr) {
+        return make_error_content("Texture graph baker not available");
+    }
+    std::vector<Texture_graph_memory> entries;
+    m_context.texture_graph_baker->get_memory(entries);
+    json        graphs             = json::array();
+    std::size_t final_bytes        = 0;
+    std::size_t intermediate_bytes = 0;
+    for (const Texture_graph_memory& entry : entries) {
+        const std::shared_ptr<Scene_root> scene_root = get_hosting_scene_root(entry.graph_texture.get());
+        graphs.push_back({
+            {"graph_texture",      entry.graph_texture->get_name()},
+            {"graph_texture_id",   entry.graph_texture->get_id()},
+            {"scene",              scene_root ? scene_root->get_name() : std::string{}},
+            {"shown",              entry.residency == Graph_residency::shown},
+            {"bake_pending",       entry.bake_pending},
+            {"final_count",        entry.final_count},
+            {"final_bytes",        entry.final_bytes},
+            {"intermediate_count", entry.intermediate_count},
+            {"intermediate_bytes", entry.intermediate_bytes}
+        });
+        final_bytes        += entry.final_bytes;
+        intermediate_bytes += entry.intermediate_bytes;
+    }
+    return make_json_content({
+        {"graphs",             graphs},
+        {"final_bytes",        final_bytes},
+        {"intermediate_bytes", intermediate_bytes}
+    }).dump();
+}
+
 auto Mcp_server::action_compress_graph_texture(const json& args) -> std::string
 {
     Texture_graph_window* window = m_context.texture_graph_window;
@@ -2616,6 +2650,7 @@ auto Mcp_server::action_texture_graph_export_material(const json& args) -> std::
         [](const Material_channel_export& channel) -> bool { return channel.sampled_texture_pending; }
     );
     if (sampled_texture_pending) {
+        m_context.texture_graph_baker->hold_for_readback(*node);
         if ((renderer->get_pending_program_count() != 0) || (m_context.texture_graph_baker->get_iteration_run_count() != 0)) {
             mark_current_request_progress(); // a compile running or an iteration run continuing is progress
         }

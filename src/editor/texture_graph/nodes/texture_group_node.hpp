@@ -206,10 +206,20 @@ public:
     bool                                    same_pins{false};
 };
 
+// Which inner targets of a group render.
+enum class Texture_render_scope : unsigned int
+{
+    all         = 0,
+    bake_inputs = 1 // those marked by Texture_graph_node::mark_bake_input()
+};
+
 // A node group: a group asset loaded into a private subgraph, whose interface nodes are this node's pins.
 class Texture_group_node : public Texture_graph_node
 {
 public:
+    // Renders the inner targets a bake samples, without this node's thumbnail: the group of a graph no window shows.
+    void render_bake_inputs(App_context& context, Texture_renderer& renderer);
+
     explicit Texture_group_node(App_context& context);
     ~Texture_group_node() noexcept override;
 
@@ -221,6 +231,9 @@ public:
     void read_parameters      (const nlohmann::json& in) override;
     void on_inner_change      () override;
     void on_removed_from_graph() override;
+    void release_intermediates() override;
+    void collect_textures     (Texture_graph_textures& out) const override;
+    [[nodiscard]] auto has_run_in_progress() const -> bool override;
     void set_item_host        (erhe::Item_host* item_host) override;
     [[nodiscard]] auto refuse_parameters(const nlohmann::json& in) const -> std::string override;
     // An exposed parameter is the source of a reference {../<name>} of an inner node (doc/editor/texture_graph.md "Parameter expressions").
@@ -249,9 +262,9 @@ public:
     [[nodiscard]] auto replace_embedded_group(const std::shared_ptr<const Embedded_group>& entry) -> std::string;
 
     // Renders the subgraph's buffers and iteration zones that need it, a nested group's before later ones.
-    void render_inner_targets(App_context& context, Texture_renderer& renderer);
+    void render_inner_targets(App_context& context, Texture_renderer& renderer, Texture_render_scope scope);
     // Requests the programs render_inner_targets() needs.
-    [[nodiscard]] auto request_inner_programs(Texture_renderer& renderer) -> Texture_program_state;
+    [[nodiscard]] auto request_inner_programs(Texture_renderer& renderer, Texture_render_scope scope) -> Texture_program_state;
 
     [[nodiscard]] auto get_state     () const -> Texture_group_state;
     [[nodiscard]] auto get_error     () const -> const std::string&;

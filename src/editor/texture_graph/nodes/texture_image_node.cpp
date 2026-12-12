@@ -122,6 +122,19 @@ void Texture_image_node::on_removed_from_graph()
     m_preview_texture.reset();
 }
 
+void Texture_image_node::release_intermediates()
+{
+    // m_texture is the content library's.
+    m_codes.reset();
+    Texture_graph_node::release_intermediates();
+}
+
+void Texture_image_node::collect_textures(Texture_graph_textures& out) const
+{
+    out.intermediates.push_back(m_codes.get());
+    Texture_graph_node::collect_textures(out);
+}
+
 void Texture_image_node::evaluate(Texture_graph&)
 {
     resolve();
