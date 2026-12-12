@@ -117,6 +117,15 @@ the library take the union of every batch's rows. The shapes of
 rows in `kit_shape_rows_starter.cpp` and their tests in
 `test_kit_shapes.cpp` and `test_kit_shapes_<file>.cpp`.
 
+## Shape gallery
+
+`scripts/level_kit_gallery.py [--port <n>] [--save <scene path>]` builds a
+gallery in a running editor over MCP: a new scene with every shape of
+`level_get_kits` at its default values, one row per kit along +X (rows
+toward -Z, pieces named by their shape ids), a directional light "Gallery
+sun", saved to `res/editor/scenes/level_kit_gallery.glb` (the default path,
+gitignored) as the scene's source. The pieces keep their palette materials.
+
 ## Shape images
 
 `scripts/level_shape_render.py [--editor <binary>] [--only <id or id

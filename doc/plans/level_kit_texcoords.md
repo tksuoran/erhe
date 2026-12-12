@@ -12,7 +12,8 @@ conventions of `doc/erhe/geometry.md` "Shape texture coordinates".
 Done: A1 - A4 (with A3b), P0 - P15, R0 and R0F, R1 and R1F, B4, B5, C1 -
 C9 (with C8B), R2, R2F, R2G, R3, R3F, R3G, R3G2, R3H, D1, D2, R4, R4G, R4F,
 R4F2, R4H, R4I; Q1 - Q9 ruled (U5, U6, U9), U7, U8, U10 - U22 ruled. Next:
-D2B, D3.
+the texture graph bake mipmaps (`doc/plans/texture_graph_bake_mipmaps.md`),
+then D2B, D3.
 Each unit's line under "Units" states its present state.
 
 ## Rulings
@@ -1583,7 +1584,22 @@ point or length), and adds the files' shapes to the enforcement list.
   brushes; `level_get_pieces` `brush_tangents` and `level_get_kits`
   `brush_builds` back the verify checks (`--only-thumbnails`,
   `--only-layout-drags`, `--only-flow-preview`).
-- D2B The final pass again after R4F - R4I, as D2.
+- D2B (orchestrator, in progress) The final pass again after R4F - R4I, as
+  D2. Passed on 3a8c4c7e5 (2026-12-12): the builds; the whole
+  `editor_level_tests` (1133), `editor_brush_tests` (15) and
+  `editor_asset_tests` (91). Still to run, with no user editor open (they
+  launch editors that share `logs/log.txt`, and the verify script rewrites
+  `config/editor/*.json`: back up the user's `desktop_windows.json` and
+  `editor_settings.json`, `git checkout --` them for the run, restore and
+  compare checksums after): `ctest` (stopped at test 1353 of 1994; its GPU
+  tests beside a running editor coincided with an NVIDIA Xid 109 context
+  switch timeout that took the editor down), `scripts/level_tools_verify.py`,
+  `scripts/level_shape_render.py` over every shape with `--uv-check` and with
+  `--shader-debug 4` (both with `--sun 3 --ambient 0.5 --fit --lights-off`;
+  sheets as in D2), and `mcp_server_tests`. The known windowed input failures
+  (`doc/plans/open_items.md`) are expected. D2B starts after
+  `doc/plans/texture_graph_bake_mipmaps.md` is done, since D3 needs mipmapped
+  graph materials.
 - D3 The user's windowed test with tiling materials that carry normal
   maps (brick, stone, wood, metal from the Material Maker import) on
   pieces of every kit; then this plan's line leaves

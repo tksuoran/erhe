@@ -20,7 +20,7 @@ the user's review. Item 30 waits for the user's test. Items 31 and 32 are
 being built and wait for the user's review of their rulings. Item 33
 is being built and waits for the user's review of its rulings. Item 34
 waits for the user's HDR decisions. Item 37 waits for the user's rulings. Item 39 waits for the user's test.
-Item 41 is being built.
+Item 41 continues with the bake mipmaps, then its final pass.
 
 1. Quest session follow-ups: "Quest session follow-ups" below
    (`doc/agents/quest.md` "Bistro scene data on the device").
@@ -159,8 +159,9 @@ Item 41 is being built.
     cobblestones normal-map comparison and a floor / box render check are
     pending; then more .ptex files (`doc/plans/material_maker_parity.md` "Next").
 41. Level kit texture coordinates (set 0 and tangents from the shape
-    generators): the final pass D2B, then the user's test D3
-    (`doc/plans/level_kit_texcoords.md` "Units", harness H0).
+    generators): first the texture graph bake mipmaps
+    (`doc/plans/texture_graph_bake_mipmaps.md`), then the final pass D2B and
+    the user's test D3 (`doc/plans/level_kit_texcoords.md` "Units", H0).
 
 ## MoltenVK retirement
 
