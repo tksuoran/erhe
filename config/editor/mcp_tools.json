@@ -2209,7 +2209,10 @@
         },
         "height_map": {
           "description": "Name of a texture of the scene's library the palette entries meet by; null or an empty string for none",
-          "type": ["string", "null"]
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "height_map_offset": {
           "description": "Offset of the height map's texture coordinate [x, y], in repeats",
@@ -7898,7 +7901,10 @@
         },
         "tool": {
           "description": "Toolbox tool name (brush, move, rotate, scale, selection, paint, material_paint, weight_paint, physics, travel, foliage_paint, terrain, navigation_paint), or null for a vacant slot",
-          "type": ["string", "null"]
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [
@@ -14412,7 +14418,10 @@
       "properties": {
         "tool": {
           "description": "Tool name, or null for no active tool",
-          "type": ["string", "null"]
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [
