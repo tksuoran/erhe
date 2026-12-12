@@ -41,11 +41,8 @@ The user has not tested it in a window yet. The scene of the 14 graphs holds 688
 bakes uncompressed and 194 MiB in `native_compressed`; a switch takes 4 s
 (Debug) and bakes and encodes nothing.
 
-Next: step 4 of "Build order", the cache database of a prepared run. A
-prepared run has no editor asset, so in `native_compressed` it keeps the
-uncompressed bakes beside the compressed ones until step 4 drops them
-(`Graph_bake_store::find_editor_asset()` and `release_stored()` are where a
-second store joins).
+Next: step 4 of "Build order", the cache database of a prepared run (B5). It
+is not started and needs no answer from the user first.
 
 ## Rulings (user, 2026-12-12)
 
@@ -140,6 +137,32 @@ A prepared run keeps what it computes in a writable cache database: an
 `doc/plans/prepared_assets.md` R11.7 is the requirement; it is an exception
 to R11.3 ("derives nothing at load").
 
+Where the code stands for it:
+
+- `Scene_root::is_prepared_run()` tells the scenes that use the cache. Their
+  graphs get `Graph_texture::on_loaded()` as in any glTF load, and
+  `Graph_bake_store::find_editor_asset()` returns null for them: `install()`
+  finds nothing, nothing is stored, and `release_stored()` keeps the
+  uncompressed bakes.
+- `Graph_bake_store` takes a `std::shared_ptr<Editor_asset>` in `Request`,
+  `Task`, `Stored_bake` and `read_compressed()` but uses its `Asset_store`,
+  its path for logs and `invalidate_item_catalog()`: the cache is a second
+  kind of holder there.
+- `install()`, `release_stored()` and `restore()` expect the uncompressed
+  item, which the cache does not hold. In a prepared run the compressed items
+  alone have to count as stored, and an uncompressed bake that is needed
+  again (`restore_uncompressed()`) comes from a bake.
+- A bake no block format serves (no use, conflicting slots, no encoder on the
+  device or backend) has no compressed item: what the cache stores for it is
+  open; storing the uncompressed one is the plain choice.
+- `Texture_graph_baker::get_wanted_format()` reads the scene's property; a
+  prepared run wants `native_compressed` whatever it says.
+- The `item` table of `erhe::asset_store` has no time of last use. A column
+  changes the container's format version, which the editor and prepared assets
+  share; a record or a table of the cache alone does not.
+- Where the limits are applied, the items in use are those of
+  `collect_graph_bake_item_keys()` over the open prepared runs.
+
 The editor could use the same cache for a scene without a writable editor
 asset; the fallback of R2.5 covers that case already, so it does not.
 
@@ -158,8 +181,7 @@ asset; the fallback of R2.5 covers that case already, so it does not.
    `prepared_asset_verify.py --only-graph-textures`.
 4. **Cache database** (B5): library use, location, the two limit properties.
    Gate: a lowered limit drops the least recently used items and nothing in
-   use; a
-   prepared run's second start bakes nothing; a deleted, a damaged and an
+   use; a prepared run's second start bakes nothing; a deleted, a damaged and an
    unwritable cache file each still give a correct run; the prepared asset's
    bytes are unchanged by a run.
 5. **Export default** (B4): `graph_textures` `load`, with every graph input in
@@ -193,6 +215,10 @@ build; the scripts launch and stop their own.
   needs the window in front: `fresh_graph()` shows it, because the viewport of
   a loaded scene covers its dock tab. Waiting for a hidden graph's node to
   render waits forever.
+- `--only bake_format,compression,residency,stored_bakes` is the quick check of
+  steps 2 and 3. A prepared run to start from: the `graph_load_run` part of
+  `phase_graph_textures()` in `scripts/prepared_asset_verify.py`, an Export
+  with `graph_textures` `load`.
 - A run killed by a timeout does not stop its editor: check for one before
   the next run.
 - Replay of the failed session, and the load of `many.glb`, a scene of its 14
