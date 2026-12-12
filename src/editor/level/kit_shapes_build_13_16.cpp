@@ -1633,14 +1633,22 @@ void add_stone(Kit_mesh_builder& builder, Kit_random& random, const Stone_form& 
         std::fill(cells.end() - static_cast<std::ptrdiff_t>(n), cells.end(), Kit_loft_cell::diagonal_a);
     }
     const std::span<const glm::vec3> ring_points = std::span<const glm::vec3>{points}.first(ring_count_total * ring_size);
+    // Each column at its widest cell and each band at its longest (U12): the rings' sides and chamfers differ.
+    std::vector<float> point_s;
+    std::vector<float> ring_t;
+    const float around_length = get_kit_widest_cell_s(ring_points, static_cast<int>(ring_size), Kit_loft_wrap::closed, point_s);
+    get_kit_longest_cell_t(ring_points, static_cast<int>(ring_size), ring_t);
     add_loft(builder, Kit_loft{
-        .points      = ring_points,
-        .point_count = static_cast<int>(ring_size),
-        .first_end   = Kit_loft_end::polygon,
-        .last_end    = crowned ? Kit_loft_end::fan : Kit_loft_end::polygon,
-        .last_point  = crowned ? points.back() : glm::vec3{0.0f},
-        .cells       = cells,
-        .seam_point  = get_kit_loft_texture_seam_point(ring_points, static_cast<int>(ring_size))
+        .points        = ring_points,
+        .point_count   = static_cast<int>(ring_size),
+        .first_end     = Kit_loft_end::polygon,
+        .last_end      = crowned ? Kit_loft_end::fan : Kit_loft_end::polygon,
+        .last_point    = crowned ? points.back() : glm::vec3{0.0f},
+        .cells         = cells,
+        .around_length = around_length,
+        .point_s       = point_s,
+        .ring_t        = ring_t,
+        .seam_point    = get_kit_loft_texture_seam_point(ring_points, static_cast<int>(ring_size))
     });
 }
 

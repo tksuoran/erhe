@@ -1199,6 +1199,28 @@ void add_talus_rock(Kit_mesh_builder& builder, const glm::vec3& center, const fl
     });
 }
 
+// A side's draws: its leg (thickness factors), heavy or light, and its shoulder's corner power, worn or square.
+constexpr glm::vec2 rock_arch_heavy_leg    {1.5f, 2.0f};
+constexpr glm::vec2 rock_arch_light_leg    {0.9f, 1.3f};
+constexpr glm::vec2 rock_arch_worn_corner  {0.7f, 0.85f};
+constexpr glm::vec2 rock_arch_square_corner{0.5f, 0.62f};
+// The most the noise moves at roughness 1: the outer outline, the depth, a line along and a point of a section.
+constexpr float rock_arch_reach_noise = 0.2f;
+constexpr float rock_arch_deep_noise  = 0.14f;
+constexpr float rock_arch_ridge_noise = 0.3f;
+constexpr float rock_arch_grain_noise = 0.24f;
+
+// Point a of a section about its center: from the opening's side (a = 0) over +Z to the outside and back over -Z, a
+// squarish outline; grain moves a point out, on the opening's side never past the opening.
+[[nodiscard]] auto get_rock_arch_section_point(const glm::vec3& center, const glm::vec3& radial, const float deep, const float phi, const float grain) -> glm::vec3
+{
+    const float cp     = std::cos(phi);
+    const float sp     = std::sin(phi);
+    const float square = std::pow(std::pow(std::abs(cp), 3.2f) + std::pow(std::abs(sp), 3.2f), -1.0f / 3.2f);
+    const float along  = (cp < 0.0f) ? std::min(grain, 1.0f) : grain;
+    return center + ((cp * square * along) * radial) + glm::vec3{0.0f, 0.0f, 0.5f * deep * sp * square * grain};
+}
+
 // One side's outer outline: a squarish quarter from the foot's outer edge to the crown's top.
 class Rock_arch_side
 {
@@ -1230,14 +1252,62 @@ public:
     const std::size_t heavy = static_cast<std::size_t>(random.next_u32() % 2u);
     const std::size_t worn  = static_cast<std::size_t>(random.next_u32() % 2u);
     for (std::size_t i = 0; i < frame.sides.size(); ++i) {
-        const float leg = thickness * ((i == heavy) ? random.next_range(1.5f, 2.0f) : random.next_range(0.9f, 1.3f));
+        const glm::vec2 leg_range    = (i == heavy) ? rock_arch_heavy_leg : rock_arch_light_leg;
+        const glm::vec2 corner_range = (i == worn) ? rock_arch_worn_corner : rock_arch_square_corner;
+        const float     leg          = thickness * random.next_range(leg_range.x, leg_range.y);
         Rock_arch_side& side = frame.sides[i];
         side.reach  = (0.5f * span * scale) + leg;
-        side.corner = (i == worn) ? random.next_range(0.7f, 0.85f) : random.next_range(0.5f, 0.62f);
+        side.corner = random.next_range(corner_range.x, corner_range.y);
         side.top    = (rise * scale) + thickness;
     }
     return frame;
 }
+
+// The arch's lengths from its dimensions (T9: its draws follow the segment count): the stated arch, the sides' middle
+// draws, the noise at its most outward; its longest line along and its widest section around.
+class Rock_arch_lengths
+{
+public:
+    explicit Rock_arch_lengths(const Kit_parameter_values& values)
+    {
+        const float half      = 0.5f * values.get_float("span");
+        const float rise      = values.get_float("rise");
+        const float thickness = values.get_float("thickness");
+        const float depth     = values.get_float("depth");
+        const float roughness = values.get_float("roughness");
+        const float leg       = 0.25f * thickness * (rock_arch_heavy_leg.x + rock_arch_heavy_leg.y + rock_arch_light_leg.x + rock_arch_light_leg.y);
+        const float corner    = 0.25f * (rock_arch_worn_corner.x + rock_arch_worn_corner.y + rock_arch_square_corner.x + rock_arch_square_corner.y);
+        constexpr std::size_t section = rock_arch_section;
+        const auto get_point = [=](const float t, const std::size_t a) -> glm::vec3 {
+            const float     angle = pi * t;
+            const float     c     = std::cos(angle);
+            const float     low   = std::abs(c);
+            const float     s     = std::max(std::sin(angle), 0.0f);
+            const glm::vec2 from{half * c, rise * s};
+            const glm::vec2 out{((c < 0.0f) ? -1.0f : 1.0f) * (half + leg) * std::pow(low, corner), (rise + thickness) * std::pow(s, corner)};
+            const glm::vec2 to    = from + ((1.0f + (rock_arch_reach_noise * roughness)) * (out - from));
+            const float     deep  = depth * (0.8f + (0.45f * low * low) + (rock_arch_deep_noise * roughness));
+            const float     phi   = pi - (kit_two_pi * static_cast<float>(a) / static_cast<float>(section));
+            const float     grain = (a == 0) ? 1.0f : ((1.0f + (rock_arch_ridge_noise * roughness)) * (1.0f + (rock_arch_grain_noise * roughness)));
+            return get_rock_arch_section_point(glm::vec3{0.5f * (from + to), 0.0f}, glm::vec3{0.5f * (to - from), 0.0f}, deep, phi, grain);
+        };
+        for (std::size_t a = 0; a < section; ++a) {
+            const Kit_arc_length line{[&](const float t) -> glm::vec3 { return get_point(t, a); }};
+            along = std::max(along, line.get_length());
+        }
+        for (int k = 0; k <= Kit_arc_length::c_samples; ++k) {
+            const float t = static_cast<float>(k) / static_cast<float>(Kit_arc_length::c_samples);
+            float length = 0.0f;
+            for (std::size_t a = 0; a < section; ++a) {
+                length += glm::length(get_point(t, (a + 1) % section) - get_point(t, a));
+            }
+            around = std::max(around, length);
+        }
+    }
+
+    float along {0.0f};
+    float around{0.0f};
+};
 
 void generate_rock_arch(const Kit_parameter_values& values, GEO::Mesh& mesh)
 {
@@ -1259,7 +1329,7 @@ void generate_rock_arch(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const float sway_turns = random.next_range(0.7f, 1.4f);
     std::array<float, rock_arch_section> ridge{}; // each line of points along the arch stands in or out
     for (float& factor : ridge) {
-        factor = 1.0f + (0.3f * roughness * draw_kit_signed(random));
+        factor = 1.0f + (rock_arch_ridge_noise * roughness * draw_kit_signed(random));
     }
 
     constexpr std::size_t section = rock_arch_section;
@@ -1277,9 +1347,9 @@ void generate_rock_arch(const Kit_parameter_values& values, GEO::Mesh& mesh)
         const glm::vec2 from  = inner[static_cast<std::size_t>(j)];
         const float     out_x = ((c < 0.0f) ? -1.0f : 1.0f) * side.reach * std::pow(low, side.corner);
         const float     out_y = is_foot ? 0.0f : (side.top * std::pow(s, side.corner) * (1.0f + (tilt * c)));
-        const float     noise = is_foot ? 0.0f : (0.2f * roughness * draw_kit_signed(random));
+        const float     noise = is_foot ? 0.0f : (rock_arch_reach_noise * roughness * draw_kit_signed(random));
         const glm::vec2 to    = from + ((1.0f + noise) * (glm::vec2{out_x, out_y} - from));
-        const float     deep  = depth * (0.8f + (0.45f * low * low) + (0.14f * roughness * draw_kit_signed(random)));
+        const float     deep  = depth * (0.8f + (0.45f * low * low) + (rock_arch_deep_noise * roughness * draw_kit_signed(random)));
         const float     sway  = 0.12f * depth * roughness * std::sin(sway_phase + (sway_turns * angle));
         const glm::vec3 center{0.5f * (from + to), sway};
         const glm::vec3 radial{0.5f * (to - from), 0.0f};
@@ -1288,27 +1358,36 @@ void generate_rock_arch(const Kit_parameter_values& values, GEO::Mesh& mesh)
         }
         const float twist = is_foot ? 0.0f : (0.2f * roughness * draw_kit_signed(random));
         for (std::size_t a = 0; a < section; ++a) {
-            // From the opening's side over +Z to the outside and back over -Z; a squarish outline.
-            const float phi    = pi - (kit_two_pi * static_cast<float>(a) / static_cast<float>(section)) + ((a == 0) ? 0.0f : twist);
-            const float cp     = std::cos(phi);
-            const float sp     = std::sin(phi);
-            const float square = std::pow(std::pow(std::abs(cp), 3.2f) + std::pow(std::abs(sp), 3.2f), -1.0f / 3.2f);
+            const float phi   = pi - (kit_two_pi * static_cast<float>(a) / static_cast<float>(section)) + ((a == 0) ? 0.0f : twist);
             // The point on the opening's outline stays; its neighbours stand back from the opening.
-            const float grain  = (a == 0) ? 1.0f : (ridge[a] * (1.0f + (0.24f * roughness * draw_kit_signed(random))));
-            const float along  = (cp < 0.0f) ? std::min(grain, 1.0f) : grain;
-            points.push_back(center + ((cp * square * along) * radial) + glm::vec3{0.0f, 0.0f, 0.5f * deep * sp * square * grain});
+            const float grain = (a == 0) ? 1.0f : (ridge[a] * (1.0f + (rock_arch_grain_noise * roughness * draw_kit_signed(random))));
+            points.push_back(get_rock_arch_section_point(center, radial, deep, phi, grain));
         }
     }
+    // Mapped along (T5) at the lengths of the dimensions: u along the arch, v around each section from its point on the
+    // opening, the arch's underside; the bands and columns share them by their longest and widest cells (U12).
+    const Rock_arch_lengths lengths{values};
+    std::vector<float> point_s;
+    static_cast<void>(get_kit_widest_cell_s(points, rock_arch_section, Kit_loft_wrap::closed, point_s));
+    std::vector<float> ring_t;
+    get_kit_longest_cell_t(points, rock_arch_section, ring_t);
+    const float measured_along = ring_t.back();
+    for (float& t : ring_t) {
+        t *= lengths.along / measured_along;
+    }
     add_loft(builder, Kit_loft{
-        .points      = points,
-        .point_count = rock_arch_section,
-        .first_end   = Kit_loft_end::fan,
-        .last_end    = Kit_loft_end::fan,
-        .first_point = centers[0],
-        .last_point  = centers[1],
-        .cell        = Kit_loft_cell::diagonal_a,
-        .map         = Kit_loft_map::along,
-        .seam_point  = get_kit_loft_texture_seam_point(points, rock_arch_section)
+        .points        = points,
+        .point_count   = rock_arch_section,
+        .first_end     = Kit_loft_end::fan,
+        .last_end      = Kit_loft_end::fan,
+        .first_point   = centers[0],
+        .last_point    = centers[1],
+        .cell          = Kit_loft_cell::diagonal_a,
+        .map           = Kit_loft_map::along,
+        .around_length = lengths.around,
+        .point_s       = point_s,
+        .ring_t        = ring_t,
+        .seam_point    = 0
     });
 
     // Loose rocks before and behind the feet.

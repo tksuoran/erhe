@@ -206,6 +206,9 @@ void add_kit_wire(Kit_mesh_builder& builder, std::span<const Kit_sweep_station> 
 // Each ring's metres along from the first, of rings of point_count points: a band as long as its longest cell, so that
 // cell is at the tile and the others denser.
 void get_kit_longest_cell_t(std::span<const glm::vec3> points, int point_count, std::vector<float>& out_ring_t);
+// Each point's share of the way around rings of point_count points (a loft's point_s): a column as wide as its widest
+// cell over all rings, so that cell is at the tile and the others denser. Returns the length around, the columns' sum.
+[[nodiscard]] auto get_kit_widest_cell_s(std::span<const glm::vec3> points, int point_count, Kit_loft_wrap wrap, std::vector<float>& out_point_s) -> float;
 // The station_s of a wire by get_kit_longest_cell_t() over its four corners.
 void get_kit_wire_station_s(std::span<const Kit_sweep_station> points, float half_up, float half_side, std::vector<float>& out_station_s);
 

@@ -10,7 +10,7 @@ construction" and `doc/editor/level_tools.md` "Kit brushes", and follows the
 conventions of `doc/erhe/geometry.md` "Shape texture coordinates".
 
 Done: A1 - A4 (with A3b), P0 - P15, R0 and R0F, R1 and R1F, B4, B5, C1,
-C2, C3, C4, C5, C6 (the plant and rock shapes of its files wait for C8 and C9), C7, R2, R2F, R2G, R3, R3F, R3G, R3G2, R3H; Q1 - Q9 ruled (U5, U6, U9), U7, U8, U10 - U15 ruled. Next: C8, C9, D1, D2, R4,
+C2, C3, C4, C5, C6 (the plant shapes of its files wait for C9), C7, C8 (the rock spire waits for a ruling), R2, R2F, R2G, R3, R3F, R3G, R3G2, R3H; Q1 - Q9 ruled (U5, U6, U9), U7, U8, U10 - U15 ruled. Next: the rock spire's ledges (C8), C9, D1, D2, R4,
 D3. Each unit's line under "Units" states its
 present state.
 
@@ -1270,9 +1270,50 @@ point or length), and adds the files' shapes to the enforcement list.
   re-rendered with `scripts/level_shape_render.py --fit --lights-off --sun 3
   --ambient 0.5`: each shape framed to its bounds, a uv pass and a tangent pass
   side by side, every tile labelled; C6's plant and rock shapes are left out.
-- C8 (`opus`) `kit_shapes_nature_rocks.cpp`,
-  `kit_shapes_nature_terrain.cpp` and the rock shapes left by C6: T11,
-  the projections of Q6 over the lofts (N4).
+- C8 (`opus`, done but the rock spire) `kit_shapes_nature_rocks.cpp`,
+  `kit_shapes_nature_terrain.cpp` and the rock shapes left by C6 (boulder
+  cluster, stepping stone, rock arch): T11 over the lofts.
+  `get_kit_widest_cell_s()` (`kit_blocks.cpp`) gives a loft's `point_s` and
+  length around from each column's widest cell over its rings (U12 around). The
+  cliff face is one surface patch of its grid: u along the rows, v down the
+  columns, by its widest columns and longest row bands; Q6's projection from
+  the front (R0) stretches 1.5 - 1.7 m per tile on 40 facets of the default
+  (cracks, buttresses), 3.1 at roughness 0.8 and 6.7 over layered shelves, so
+  K4 (U11) rules it out. The face's end columns and bottom row are hard edges
+  and the skirt maps planar; the shore's sand border is hard too. The dune takes
+  `ring_t` by its longest cells (52 facets failed K4, and K7, at asymmetry 0.8).
+  The boulders and the stepping stone map by widest columns and longest bands
+  (the defaults' stretched facets, 2.1 - 2.3 and 1.9 m per tile, are gone). The
+  rock arch states `seam_point` 0 (the opening's outline, its underside) and both
+  lengths from its dimensions, since its sections' draws follow `segments` (T9):
+  `Rock_arch_lengths`, the stated arch with the sides' middle draws and the
+  noise at its most outward, its longest line along and widest section around,
+  shared by the bands' longest and the columns' widest cells; the section point
+  is `get_rock_arch_section_point()` and the draw ranges named constants. The
+  dune, ground patch, boulder cluster, stepping stone and rock arch are enforced
+  (the cliff, shore, water and basalt columns were) and `Kit_texcoords.c8_forms`
+  checks 97 forms (each default in the other shading, derive range ends, seeds,
+  faceted and smooth). No vertex, facet or triangle count and no pin row changed.
+  Stopped, for the user to rule: the rock spire's default fails K7 on its grass
+  slot. A ledge starts at column `draw % segments` and spans `2 + draw %
+  (segments / 3)` columns, so its shelf cells (grass) lie elsewhere at another
+  detail; a metric map's bounds
+  follow those cells and a planar map breaks K5 across the shelves' bent facets
+  under smooth shading. Placing the ledges by angle fixes it and moves the
+  default's ledges. Its stack and mesa forms also fail K4 (bands along at 1.6 -
+  1.7, a fallen block at 1.51 m per tile). Limits found (swept over the derive
+  range ends at seeds 0, 3, 7, faceted and smooth): a rock arch at roughness
+  0.75 - 0.9 with 20 - 24 segments fails K6 under smooth shading on 1 - 19
+  corners (twisted sections; the same at HEAD), and one of 384 (span 2.5,
+  thickness 0.8, depth 2.6, roughness 0.9, 24 segments, seed 3) K4 at 1.52 m per
+  tile along; 15 of 1152 cliffs, all 4 m high and 3 m deep at roughness 0.8, fail K6 under
+  smooth shading on 1 - 9 corners (steep crack and buttress facets); a ground
+  patch of 8 segments, size 6, dome 0.1 and irregularity 0.5 - 0.6 K6 under
+  smooth shading (2 - 10 corners; its generator is unchanged); a stepping stone
+  4 m wide and 0.05 m thick K5 (its bevel lies 3 degrees from the flat top, the
+  stone lantern's limit). For the user to review: the shore and the water map u
+  along Z and v along X, so their grid reads turned a quarter seen from the
+  front; the cliff face's and the shore's border hard edges under smooth shading.
 - C9 (`opus`) `kit_shapes_nature.cpp`, `kit_shapes_nature_plants.cpp` and
   the plant shapes left by C6 and C7: the bamboo leaf and the leaflets by
   `map_fitted()`, the wood and leaf kinds of every loft inside the wind

@@ -256,20 +256,34 @@ void generate_cliff(const Kit_parameter_values& values, GEO::Mesh& mesh)
             face[index(i, j)] = glm::vec3{x, y, z};
         }
     }
-    // The face: two triangles per cell, the diagonal alternating; Q6 projects it from its front.
-    const uint32_t face_facet = builder.get_facet_count();
+    // The face: two triangles per cell, the diagonal alternating; one surface patch (T11), u along the rows and v down
+    // the columns, each column as wide as its widest cell and each row band as long as its longest.
+    std::vector<float> face_s;
+    std::vector<float> face_t;
+    const float face_length = get_kit_widest_cell_s(face, columns + 1, Kit_loft_wrap::open, face_s);
+    get_kit_longest_cell_t(face, columns + 1, face_t);
     const uint32_t first = add_loft(builder, Kit_loft{
-        .points      = face,
-        .point_count = columns + 1,
-        .wrap        = Kit_loft_wrap::open,
-        .first_end   = Kit_loft_end::open,
-        .last_end    = Kit_loft_end::open,
-        .cell        = Kit_loft_cell::alternating
+        .points        = face,
+        .point_count   = columns + 1,
+        .wrap          = Kit_loft_wrap::open,
+        .first_end     = Kit_loft_end::open,
+        .last_end      = Kit_loft_end::open,
+        .cell          = Kit_loft_cell::alternating,
+        .around_length = face_length,
+        .point_s       = face_s,
+        .ring_t        = face_t
     });
-    builder.map_planar(face_facet, Kit_texture_frame{});
     const auto front = [first, &index](const int i, const int j) -> uint32_t {
         return first + static_cast<uint32_t>(index(i, j));
     };
+    // The flat ends and the base meet the face at hard edges.
+    for (int j = 0; j < row_count; ++j) {
+        builder.add_hard_edge(front(0, j), front(0, j + 1));
+        builder.add_hard_edge(front(columns, j), front(columns, j + 1));
+    }
+    for (int i = 0; i < columns; ++i) {
+        builder.add_hard_edge(front(i, 0), front(i + 1, 0));
+    }
     std::vector<uint32_t> front_bottom(static_cast<std::size_t>(columns + 1));
     std::vector<uint32_t> front_top   (static_cast<std::size_t>(columns + 1));
     std::vector<uint32_t> back_bottom (static_cast<std::size_t>(columns + 1));
@@ -387,6 +401,15 @@ void generate_shore(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const auto top = [first, &index](const int i, const int k) -> uint32_t {
         return first + static_cast<uint32_t>(index(i, k));
     };
+    // The flat skirt meets the sand at hard edges.
+    for (int i = 0; i < columns; ++i) {
+        builder.add_hard_edge(top(i, 0),    top(i + 1, 0));
+        builder.add_hard_edge(top(i, rows), top(i + 1, rows));
+    }
+    for (int k = 0; k < rows; ++k) {
+        builder.add_hard_edge(top(0, k),       top(0, k + 1));
+        builder.add_hard_edge(top(columns, k), top(columns, k + 1));
+    }
     const uint32_t back_left   = builder.add_vertex(glm::vec3{-0.5f * length, 0.0f, -0.5f * run});
     const uint32_t back_right  = builder.add_vertex(glm::vec3{ 0.5f * length, 0.0f, -0.5f * run});
     const uint32_t front_left  = builder.add_vertex(glm::vec3{-0.5f * length, 0.0f,  0.5f * run});
@@ -529,6 +552,9 @@ void generate_dune(const Kit_parameter_values& values, GEO::Mesh& mesh)
         }
     }
     Kit_mesh_builder builder{get_kit_crease_degrees(values)};
+    // Each band as long as its longest cell (U12): the windward side's, which a crest toward the lee lengthens.
+    std::vector<float> ring_t;
+    get_kit_longest_cell_t(points, 2 * half, ring_t);
     add_loft(builder, Kit_loft{
         .points        = points,
         .point_count   = 2 * half,
@@ -536,6 +562,7 @@ void generate_dune(const Kit_parameter_values& values, GEO::Mesh& mesh)
         .last_end      = Kit_loft_end::paired,
         .cell          = Kit_loft_cell::diagonal_a,
         .around_length = (2.0f * (length - width)) + (pi * width), // the stadium's perimeter
+        .ring_t        = ring_t,
         .seam_point    = get_kit_loft_texture_seam_point(points, 2 * half)
     });
     builder.write(mesh);

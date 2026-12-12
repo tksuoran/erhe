@@ -869,6 +869,32 @@ void get_kit_longest_cell_t(const std::span<const glm::vec3> points, const int p
     }
 }
 
+auto get_kit_widest_cell_s(const std::span<const glm::vec3> points, const int point_count, const Kit_loft_wrap wrap, std::vector<float>& out_point_s) -> float
+{
+    const std::size_t n          = static_cast<std::size_t>(point_count);
+    const std::size_t ring_count = points.size() / n;
+    const std::size_t cells      = (wrap == Kit_loft_wrap::closed) ? n : (n - 1);
+    out_point_s.assign(n, 0.0f);
+    float total = 0.0f;
+    for (std::size_t i = 0; i < cells; ++i) {
+        out_point_s[i] = total;
+        float widest = 0.0f;
+        for (std::size_t r = 0; r < ring_count; ++r) {
+            widest = std::max(widest, glm::length(points[(r * n) + ((i + 1) % n)] - points[(r * n) + i]));
+        }
+        total += widest;
+    }
+    if (cells < n) {
+        out_point_s[n - 1] = total;
+    }
+    if (total > 0.0f) {
+        for (float& share : out_point_s) {
+            share /= total;
+        }
+    }
+    return total;
+}
+
 void get_kit_wire_station_s(const std::span<const Kit_sweep_station> points, const float half_up, const float half_side, std::vector<float>& out_station_s)
 {
     const std::array<glm::vec2, 4> section{{{0.0f, -1.0f}, {1.0f, 0.0f}, {0.0f, 1.0f}, {-1.0f, 0.0f}}};

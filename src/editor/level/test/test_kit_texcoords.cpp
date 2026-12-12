@@ -1732,6 +1732,138 @@ TEST(Kit_texcoords, c7_forms)
     }
 }
 
+// The forms the defaults leave out of the rock and terrain shapes, over their derive ranges and seeds, faceted and smooth.
+TEST(Kit_texcoords, c8_forms)
+{
+    class Form
+    {
+    public:
+        const char*                                            shape_id;
+        std::vector<std::pair<const char*, const char*>>       values;
+    };
+    const std::vector<Form> forms{
+        {"nature.basalt_columns",  {{"shading", "smooth"}}},
+        {"nature.cliff",           {{"shading", "smooth"}}},
+        {"nature.shore",           {{"shading", "faceted"}}},
+        {"nature.water",           {{"shading", "smooth"}}},
+        {"nature.dune",            {{"shading", "faceted"}}},
+        {"nature.ground_patch",    {{"shading", "faceted"}}},
+        {"nature.boulder_cluster", {{"shading", "faceted"}}},
+        {"nature.stepping_stone",  {{"shading", "faceted"}}},
+        {"nature.rock_arch",       {{"shading", "smooth"}}},
+        {"nature.basalt_columns", {{"radius", "0.25"}}},
+        {"nature.basalt_columns", {{"radius", "3.0"}, {"column_width", "0.4"}}},
+        {"nature.basalt_columns", {{"radius", "8.0"}, {"column_width", "0.8"}, {"shading", "smooth"}}},
+        {"nature.basalt_columns", {{"height", "0.5"}, {"height_spread", "0.6"}}},
+        {"nature.basalt_columns", {{"height", "1.5"}, {"height_spread", "0.1"}, {"shading", "smooth"}}},
+        {"nature.basalt_columns", {{"radius", "1.0"}, {"column_width", "0.8"}, {"height", "1.5"}, {"step", "0.05"}}},
+        {"nature.basalt_columns", {{"seed", "3"}}},
+        {"nature.basalt_columns", {{"seed", "7"}, {"shading", "smooth"}}},
+        {"nature.cliff", {{"strata", "massive"}, {"ledges", "0"}, {"length", "2.0"}, {"height", "1.0"}}},
+        {"nature.cliff", {{"strata", "massive"}, {"ledges", "3"}, {"length", "16.0"}, {"height", "4.0"}, {"shading", "smooth"}}},
+        {"nature.cliff", {{"strata", "massive"}, {"overhang", "-0.2"}, {"roughness", "0.8"}, {"depth", "1.5"}, {"shading", "smooth"}}},
+        {"nature.cliff", {{"strata", "massive"}, {"overhang", "0.05"}, {"roughness", "0.3"}, {"depth", "3.0"}}},
+        {"nature.cliff", {{"strata", "massive"}, {"ledges", "2"}, {"seed", "3"}}},
+        {"nature.cliff", {{"strata", "massive"}, {"seed", "7"}, {"shading", "smooth"}}},
+        {"nature.cliff", {{"strata", "layered"}, {"ledges", "0"}, {"length", "2.0"}, {"height", "1.0"}}},
+        {"nature.cliff", {{"strata", "layered"}, {"ledges", "3"}, {"length", "16.0"}, {"height", "4.0"}, {"shading", "smooth"}}},
+        {"nature.cliff", {{"strata", "layered"}, {"overhang", "-0.2"}, {"roughness", "0.8"}, {"depth", "1.5"}, {"shading", "smooth"}}},
+        {"nature.cliff", {{"strata", "layered"}, {"overhang", "0.05"}, {"roughness", "0.3"}, {"depth", "3.0"}}},
+        {"nature.cliff", {{"strata", "layered"}, {"ledges", "2"}, {"seed", "3"}}},
+        {"nature.cliff", {{"strata", "layered"}, {"seed", "7"}, {"shading", "smooth"}}},
+        {"nature.cliff", {{"strata", "blocky"}, {"ledges", "0"}, {"length", "2.0"}, {"height", "1.0"}}},
+        {"nature.cliff", {{"strata", "blocky"}, {"ledges", "3"}, {"length", "16.0"}, {"height", "4.0"}, {"shading", "smooth"}}},
+        {"nature.cliff", {{"strata", "blocky"}, {"overhang", "-0.2"}, {"roughness", "0.8"}, {"depth", "1.5"}, {"shading", "smooth"}}},
+        {"nature.cliff", {{"strata", "blocky"}, {"overhang", "0.05"}, {"roughness", "0.3"}, {"depth", "3.0"}}},
+        {"nature.cliff", {{"strata", "blocky"}, {"ledges", "2"}, {"seed", "3"}}},
+        {"nature.cliff", {{"strata", "blocky"}, {"seed", "7"}, {"shading", "smooth"}}},
+        {"nature.cliff", {{"length", "64.0"}, {"height", "48.0"}, {"depth", "32.0"}}},
+        {"nature.cliff", {{"length", "1.0"}, {"height", "0.5"}, {"depth", "1.5"}, {"shading", "smooth"}}},
+        {"nature.shore", {{"length", "2.0"}, {"run", "5.0"}, {"undulation", "0.15"}, {"berm", "0.4"}}},
+        {"nature.shore", {{"length", "8.0"}, {"run", "10.0"}, {"undulation", "0.0"}, {"berm", "0.0"}, {"shading", "faceted"}}},
+        {"nature.shore", {{"length", "8.0"}, {"run", "5.0"}, {"undulation", "0.15"}, {"berm", "0.4"}, {"seed", "7"}}},
+        {"nature.shore", {{"length", "2.0"}, {"run", "10.0"}, {"berm", "0.0"}, {"seed", "3"}, {"shading", "faceted"}}},
+        {"nature.shore", {{"rise", "4.0"}, {"run", "10.0"}}},
+        {"nature.shore", {{"rise", "0.1"}, {"berm", "0.8"}}},
+        {"nature.shore", {{"length", "64.0"}, {"run", "64.0"}, {"undulation", "1.0"}}},
+        {"nature.water", {{"width", "4.0"}, {"depth", "16.0"}, {"subdivisions", "31"}}},
+        {"nature.water", {{"width", "16.0"}, {"depth", "4.0"}, {"subdivisions", "7"}, {"shading", "smooth"}}},
+        {"nature.water", {{"width", "1.0"}, {"depth", "64.0"}, {"subdivisions", "2"}}},
+        {"nature.dune", {{"segments", "8"}}},
+        {"nature.dune", {{"segments", "48"}, {"shading", "faceted"}}},
+        {"nature.dune", {{"asymmetry", "0.0"}, {"length", "9.0"}, {"width", "4.5"}}},
+        {"nature.dune", {{"asymmetry", "0.4"}, {"length", "15.0"}, {"width", "7.0"}, {"height", "0.85"}}},
+        {"nature.dune", {{"asymmetry", "0.8"}}},
+        {"nature.dune", {{"seed", "3"}}},
+        {"nature.dune", {{"seed", "7"}, {"segments", "9"}, {"shading", "faceted"}}},
+        {"nature.dune", {{"length", "64.0"}, {"width", "32.0"}, {"height", "8.0"}}},
+        {"nature.ground_patch", {{"size", "1.0"}, {"segments", "8"}}},
+        {"nature.ground_patch", {{"size", "6.0"}, {"irregularity", "0.5"}, {"dome", "0.1"}, {"segments", "48"}}},
+        {"nature.ground_patch", {{"irregularity", "0.1"}, {"dome", "0.0"}}},
+        {"nature.ground_patch", {{"thickness", "0.4"}}},
+        {"nature.ground_patch", {{"thickness", "0.01"}, {"seed", "3"}}},
+        {"nature.ground_patch", {{"seed", "7"}, {"segments", "13"}, {"shading", "faceted"}}},
+        {"nature.ground_patch", {{"size", "32.0"}, {"segments", "48"}, {"shading", "faceted"}}},
+        {"nature.boulder_cluster", {{"form", "angular"}, {"count", "3"}, {"radius", "1.0"}, {"roughness", "0.3"}}},
+        {"nature.boulder_cluster", {{"form", "angular"}, {"count", "9"}, {"radius", "4.0"}, {"roughness", "0.9"}, {"shading", "faceted"}}},
+        {"nature.boulder_cluster", {{"form", "angular"}, {"size_spread", "0.8"}, {"seed", "3"}}},
+        {"nature.boulder_cluster", {{"form", "angular"}, {"count", "2"}, {"roughness", "0.9"}, {"seed", "7"}}},
+        {"nature.boulder_cluster", {{"form", "angular"}, {"count", "10"}, {"size_spread", "0.3"}, {"shading", "faceted"}}},
+        {"nature.boulder_cluster", {{"form", "worn"}, {"count", "3"}, {"radius", "1.0"}, {"roughness", "0.3"}}},
+        {"nature.boulder_cluster", {{"form", "worn"}, {"count", "9"}, {"radius", "4.0"}, {"roughness", "0.9"}, {"shading", "faceted"}}},
+        {"nature.boulder_cluster", {{"form", "worn"}, {"size_spread", "0.8"}, {"seed", "3"}}},
+        {"nature.boulder_cluster", {{"form", "worn"}, {"count", "2"}, {"roughness", "0.9"}, {"seed", "7"}}},
+        {"nature.boulder_cluster", {{"form", "worn"}, {"count", "10"}, {"size_spread", "0.3"}, {"shading", "faceted"}}},
+        {"nature.boulder_cluster", {{"form", "mixed"}, {"count", "3"}, {"radius", "1.0"}, {"roughness", "0.3"}}},
+        {"nature.boulder_cluster", {{"form", "mixed"}, {"count", "9"}, {"radius", "4.0"}, {"roughness", "0.9"}, {"shading", "faceted"}}},
+        {"nature.boulder_cluster", {{"form", "mixed"}, {"size_spread", "0.8"}, {"seed", "3"}}},
+        {"nature.boulder_cluster", {{"form", "mixed"}, {"count", "2"}, {"roughness", "0.9"}, {"seed", "7"}}},
+        {"nature.boulder_cluster", {{"form", "mixed"}, {"count", "10"}, {"size_spread", "0.3"}, {"shading", "faceted"}}},
+        {"nature.boulder_cluster", {{"radius", "0.3"}, {"count", "5"}}},
+        {"nature.boulder_cluster", {{"radius", "16.0"}, {"count", "10"}, {"roughness", "1.0"}}},
+        {"nature.stepping_stone", {{"sides", "5"}, {"diameter", "0.6"}, {"thickness", "0.2"}}},
+        {"nature.stepping_stone", {{"sides", "5"}, {"diameter", "1.5"}, {"thickness", "0.4"}, {"shading", "faceted"}}},
+        {"nature.stepping_stone", {{"sides", "7"}, {"diameter", "1.5"}, {"thickness", "0.2"}, {"seed", "3"}}},
+        {"nature.stepping_stone", {{"sides", "7"}, {"diameter", "0.6"}, {"thickness", "0.4"}, {"seed", "7"}, {"shading", "faceted"}}},
+        {"nature.stepping_stone", {{"sides", "9"}, {"diameter", "0.6"}, {"thickness", "0.2"}}},
+        {"nature.stepping_stone", {{"sides", "9"}, {"diameter", "1.5"}, {"thickness", "0.4"}, {"shading", "faceted"}}},
+        {"nature.stepping_stone", {{"diameter", "0.3"}, {"thickness", "0.5"}}},
+        {"nature.rock_arch", {{"span", "2.5"}, {"rise", "2.6"}, {"thickness", "0.8"}, {"depth", "1.2"}, {"roughness", "0.3"}}},
+        {"nature.rock_arch", {{"span", "5.0"}, {"rise", "4.0"}, {"thickness", "2.0"}, {"depth", "2.6"}, {"roughness", "0.9"}, {"segments", "8"}}},
+        {"nature.rock_arch", {{"span", "2.5"}, {"rise", "4.0"}, {"thickness", "0.8"}, {"depth", "2.6"}, {"roughness", "0.6"}, {"shading", "smooth"}}},
+        {"nature.rock_arch", {{"segments", "8"}, {"shading", "smooth"}}},
+        {"nature.rock_arch", {{"segments", "24"}, {"roughness", "0.3"}, {"shading", "smooth"}}},
+        {"nature.rock_arch", {{"segments", "24"}, {"roughness", "0.9"}}},
+        {"nature.rock_arch", {{"span", "12.0"}, {"rise", "10.0"}}},
+        {"nature.rock_arch", {{"span", "1.0"}, {"rise", "1.0"}, {"thickness", "0.4"}, {"depth", "0.5"}}},
+        {"nature.rock_arch", {{"seed", "3"}}},
+        {"nature.rock_arch", {{"seed", "7"}, {"shading", "smooth"}}},
+        {"nature.rock_arch", {{"roughness", "0.9"}, {"seed", "5"}}}
+    };
+    const auto apply = [](editor::Kit_parameter_values& values, const char* name, const char* text) -> bool {
+        if (values.set_enum(name, text)) {
+            return true;
+        }
+        const std::string_view view{text};
+        if (view.find('.') == std::string_view::npos) {
+            return values.set_int(name, std::stoi(std::string{view}));
+        }
+        return values.set_float(name, std::stof(std::string{view}));
+    };
+    for (const Form& form : forms) {
+        editor::Kit_parameter_values values = defaults(get_shape(form.shape_id));
+        std::string                  label  = form.shape_id;
+        for (const std::pair<const char*, const char*>& value : form.values) {
+            ASSERT_TRUE(apply(values, value.first, value.second)) << form.shape_id << " " << value.first;
+            label += fmt::format(" {}={}", value.first, value.second);
+        }
+        const Kit_texcoord_report report = editor::check_kit_shape_texcoords(values);
+        EXPECT_TRUE(report.is_valid()) << label << ": " << report.failure_count() << " failures, first: " << (report.problems.empty() ? std::string{"none"} : report.problems.front());
+        const editor::Kit_mesh_report mesh_report = editor::check_kit_shape(values);
+        EXPECT_TRUE(mesh_report.is_valid()) << label << ": " << (mesh_report.problems.empty() ? std::string{"none"} : mesh_report.problems.front());
+    }
+}
+
 // The directions of a generated mesh's map, per facet.
 namespace {
 

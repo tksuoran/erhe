@@ -297,7 +297,13 @@ the ceiling at its range maxima.
     are planar, its tip ring, roots and crests hard. A band whose cells differ
     in length along takes its longest cell at the tile and the others denser
     (`get_kit_longest_cell_t()` over a loft's rings; `get_kit_wire_station_s()`
-    over a wire's four corners: worm, spring, lock washer).
+    over a wire's four corners: worm, spring, lock washer). A ring whose
+    cells differ in length around between its rings takes each column's
+    widest cell at the tile (`get_kit_widest_cell_s()`, the loft's `point_s`
+    and its length around: a boulder, a cliff face).
+  - A rock or terrain surface maps as one patch (T11) of its loft's own grid,
+    continuous across its smooth edges; the flat faces beside it (a cliff's
+    ends and base, a shore's skirt) map planar and meet it at hard edges.
   - A flat face group (the window wall's wall faces, the pediment's body, the
     stairs' flight body) maps by `map_planar()` from the piece's frame. A
     window surround's `ring_t` comes from its rings' offsets, a band as long
@@ -1609,6 +1615,13 @@ side -z (the flat back, for placing against a hill).
   least the agent's width at every value.
 - The back, the base and the grass top are one quad per column; each end is a
   fan of triangles from its back bottom corner, which sees the whole outline.
+- Texture coordinates: the face is one surface patch (T11): u along the rows
+  from the -X end, v down the columns from the top row, each column as wide
+  as its widest cell and each row band as long as its longest cell
+  (`get_kit_widest_cell_s()`, `get_kit_longest_cell_t()`), so no cell is
+  stretched and a cell beside a crack, a buttress or a shelf's setback is
+  denser. The back, the base, the ends and the grass top map planar from the
+  piece's frame; the face's end columns and its bottom row are hard edges.
 
 At the defaults (height derived from seed 1: 6.9 m) the cliff has 428
 triangles (budget 500); at its range maxima at most 2000.
@@ -1633,6 +1646,9 @@ triangle mesh body; seam side -y; smooth shading.
 - The bottom is one quad; the back, front and ends are fans of triangles
   from a bottom corner (the sand falls toward the front, so a back corner sees
   each end's outline).
+- Texture coordinates: the sand is one surface patch (T11), u along Z from the
+  back edge and v along X from the +X end, at the grid's measured lengths; the bottom, back, front and ends map
+  planar from the piece's frame, and the sand's outer edge is a hard edge.
 - Walkability (R2.10): the steepest slope, `atan(1.5 rise / slope run +
   2 pi undulation / 3)`, is at most the agent's maximum slope; the derive
   ranges keep a derived shore within 40 degrees.
@@ -1945,6 +1961,9 @@ convex hull body; tag `walkable`.
 - The base and the crest are strips of quads pairing each point with its
   mirror across x = 0 (a `paired` end of `add_loft()`):
   a fan from one point over a long narrow ring makes slivers.
+- Texture coordinates: the rings map around at the stadium's perimeter, and
+  each band as long as its longest cell, the windward side's; the base and the
+  crest map planar.
 - Walkability (R2.10): the next ring lies inside each ring by at least the
   half width times (0.94 less the drift), so the steepest slope is
   `atan(1.25 height / (0.95 x that distance))`; `editor_level_tests` checks
@@ -1964,6 +1983,8 @@ smooth shading; a convex hull body; tag `walkable`.
 - Walkability: the edge is at most the climb; the slope is measured on the
   patch's own top triangles (the outline varies between neighbouring
   points, so no closed form bounds it).
+- Texture coordinates: the rings map around at the circumference of the size
+  and the dome's top as a fan to its point (T7); the base maps planar.
 
 At the defaults the dune has 284 triangles (budget 290), about 0.3 ms, the
 most 860 (48 segments); the patch 144 (budget 150), about 0.2 ms, the most
@@ -2057,6 +2078,12 @@ shade round); a triangle mesh body.
   each boulder one or the other by an integer draw.
 - Topology follows from the count, the form and the seed's integer draws
   (side counts, fracture sides, forms) alone.
+- Texture coordinates: a boulder maps around from its seam at the back,
+  each column between two ring points as wide as its widest cell over the
+  rings and each band as long as its longest cell (U12), so the chamfers, the
+  fracture planes and the narrower upper rings are denser and nothing is
+  stretched; a worn top's fan runs on to its apex (T7), the base and a flat
+  top map planar.
 
 With the default mask's radius and count of seed 1 it has 332 triangles
 (budget 340); a boulder has at most 138 (a worn one of seven sides), so the
@@ -2081,6 +2108,8 @@ hull body; tag `walkable`.
   range keeps to it. A stone is narrower than the agent's standing room by
   intent, so it states no walkability check.
 - Topology follows from the sides alone: 6 facets a side and 2.
+- Texture coordinates: the boulder's (widest columns, longest bands); the
+  base and the level top map planar.
 
 At the defaults it has 108 triangles (budget 120); the most is 140 (9
 sides).
@@ -2145,6 +2174,15 @@ end and base; a triangle mesh body; seeded; tag `opening`.
   opening's outline and the two sides from the same seed.
 - Four loose rocks (two rings of six under a point) lie before and behind the
   feet.
+- Texture coordinates: the band maps along (T5): u along the arch, v around
+  each section from its point on the opening's outline (the underside, where
+  the seam lies). Both lengths come from the dimensions, since the stations'
+  draws follow `segments`: the arch of the stated half ellipse with the sides'
+  middle draws and the noise at its most outward, its longest line along and
+  its widest section around. The bands share the length along by their
+  longest cells and the columns the length around by their widest cells.
+  The feet's fans lie on the ground and map planar; the loose rocks map
+  around.
 - Walkability (R2.10): the clear width of the stated ellipse at the agent's
   height plus the margin, and the rise, pass the opening check.
 
