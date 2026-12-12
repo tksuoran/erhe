@@ -1,5 +1,3 @@
-include(GoogleTest)
-
 # Deviceless tests: std140/std430 layout math and the on-disk shader,
 # pipeline and present calibration caches; no graphics Device.
 # Built in every configuration (CI-friendly, GPU-less).
@@ -49,7 +47,7 @@ target_include_directories(${_deviceless_target} SYSTEM PRIVATE "${astcenc_SOURC
 
 erhe_target_settings(${_deviceless_target} "erhe/tests")
 
-gtest_discover_tests(${_deviceless_target})
+erhe_add_test(${_deviceless_target})
 add_dependencies(erhe_tests ${_deviceless_target})
 
 # Real-GPU tests: construct a Device and run actual render / compute work, then

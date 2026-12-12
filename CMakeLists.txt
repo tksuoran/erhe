@@ -77,6 +77,7 @@ set_option(ERHE_SPIRV                      "Enable SPIR-V"                      
 set_option(ERHE_USE_DETOUR                  "Editor navigation mesh with Detour; forced OFF on Android"                 "ON"       "ON;OFF")
 set_option(ERHE_USE_RECAST                  "Editor navigation mesh build with Recast (needs ERHE_USE_DETOUR); forced OFF on Android" "ON" "ON;OFF")
 set_option(ERHE_BUILD_TESTS                "Build erhe unit tests"                                                      "OFF"      "ON;OFF")
+set_option(ERHE_TESTS_PER_CASE             "Register each case of the deviceless test binaries as its own ctest process" "OFF"       "ON;OFF")
 set_option(ERHE_GPU_TESTS_PER_PROCESS       "Register each case of the gpu-labelled test binaries as its own ctest process" "OFF"      "ON;OFF")
 
 if (${ERHE_BUILD_TESTS} STREQUAL "ON")
@@ -965,7 +966,7 @@ CPMAddPackage(
 )
 
 # One googletest for every test directory; each test CMakeLists links
-# GTest::gtest and calls include(GoogleTest) itself.
+# GTest::gtest and registers with erhe_add_test() or erhe_add_gpu_test().
 if (${ERHE_BUILD_TESTS} STREQUAL "ON")
     CPMAddPackage(
         NAME              googletest

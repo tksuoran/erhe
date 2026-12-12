@@ -127,9 +127,9 @@ void terminate_process(Launched_editor& editor)
 
 // Spawns the editor detached from this process (no inherited handles, own
 // process group, no console window) with the given working directory and
-// the MCP port (and token file, when not empty), the deterministic clock
-// and the default layout (ERHE_DEFAULT_LAYOUT) in its environment. Fills
-// the process handle of editor. Returns false with the reason on stderr.
+// the MCP port (and token file, when not empty) and the variables of
+// doc/testing.md "mcp_server_tests" in its environment. Fills the process
+// handle of editor. Returns false with the reason on stderr.
 auto spawn_editor(
     const std::string& editor_path,
     const std::string& working_directory,
@@ -145,6 +145,7 @@ auto spawn_editor(
     SetEnvironmentVariableA("ERHE_AI_DRIVER",      "1");
     SetEnvironmentVariableA("ERHE_DETERMINISTIC_CLOCK", "1");
     SetEnvironmentVariableA("ERHE_DEFAULT_LAYOUT", "1");
+    SetEnvironmentVariableA("ERHE_DISABLE_POWER_SAVE", "1");
     SetEnvironmentVariableA("ERHE_MCP_TOKEN_FILE", token_file.empty() ? nullptr : token_file.c_str());
 
     std::string command_line = "\"" + editor_path + "\"";
@@ -199,6 +200,7 @@ auto spawn_editor(
         setenv("ERHE_AI_DRIVER", "1", 1);
         setenv("ERHE_DETERMINISTIC_CLOCK", "1", 1);
         setenv("ERHE_DEFAULT_LAYOUT", "1", 1);
+        setenv("ERHE_DISABLE_POWER_SAVE", "1", 1);
         if (token_file.empty()) {
             unsetenv("ERHE_MCP_TOKEN_FILE");
         } else {

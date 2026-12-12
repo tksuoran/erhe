@@ -297,7 +297,9 @@ Plans: `doc/plans/prepared_assets_design.md` (D8 per-step "Open" notes),
   `Mcp_test` input cases `injected_pointer_click_selects_the_mesh_under_it`,
   `mouse_wheel_over_a_viewport_zooms_the_camera` and
   `mouse_drag_on_a_transform_handle_moves_the_selection`, failing in D2,
-  passed). Suspect: the
+  passed). The three `Mcp_test` cases fail while the working tree's
+  `desktop_windows.json` hides `Viewport_window 1` and pass in a working
+  directory with the committed config (2026-12-12). Suspect for the script: the
   fly camera's relative cursor hold after Alt + right, a real SDL warp in a
   windowed build (`fly_camera_tool.cpp`, `sdl_window.cpp`).
 - Two imports of `00061_forest_ground.ptex` (1199 nodes, about 6.6 GB of

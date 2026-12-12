@@ -42,5 +42,4 @@ erhe_target_settings(${_target} "erhe/tests")
 
 add_dependencies(erhe_tests ${_target})
 
-include(GoogleTest)
-gtest_discover_tests(${_target})
+erhe_add_test(${_target})

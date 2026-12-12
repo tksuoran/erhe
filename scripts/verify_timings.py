@@ -1,7 +1,11 @@
 """Where the time of an MCP-driven verify script goes (doc/testing.md "Verify scripts").
 
+Usage: verify_timings.py <script> [<its arguments>]
+runs a script that launches its editors through prepared_asset_verify.Editor
+and has a main(), and prints its timings at the end.
+
 install(modules) wraps, for one run:
-- every top-level function named check_* / run_* of the given script modules
+- every top-level function named check_* / run_* / phase_* of the given script modules
   (wall time of each group the run calls, nested calls folded into their
   caller);
 - McpClient.call (count and time per tool);
@@ -14,6 +18,8 @@ unchanged.
 """
 
 import collections
+import importlib
+import os
 import sys
 import time
 
@@ -66,10 +72,10 @@ def _wrap_category(owner, name, category):
 def _wrap_call():
     original = erhe_mcp.McpClient.call
 
-    def call(self, tool, arguments=None):
+    def call(self, tool, arguments=None, timeout_s=10.0):
         begin = time.monotonic()
         try:
-            return original(self, tool, arguments)
+            return original(self, tool, arguments, timeout_s)
         finally:
             elapsed = time.monotonic() - begin
             _tool_count[tool] += 1
@@ -103,7 +109,7 @@ def install(modules):
         _wrap_category(pav.Editor, name, category)
     for module in modules:
         for name in list(vars(module)):
-            if (name.startswith("check_") or name.startswith("run_")) and callable(getattr(module, name)) and (name != "check"):
+            if name.startswith(("check_", "run_", "phase_")) and callable(getattr(module, name)) and (name != "check"):
                 _wrap_group(module, name)
 
 
@@ -128,3 +134,21 @@ def report(top=25):
     for tool, seconds in _tool_time.most_common(top):
         count = _tool_count[tool]
         print(f"  {seconds:8.1f} s  {count:6d} x  {1000.0 * seconds / count:8.1f} ms  {tool}")
+
+
+def main():
+    if len(sys.argv) < 2:
+        print(__doc__, file=sys.stderr)
+        return 2
+    sys.argv = sys.argv[1:]
+    # By name, not as __main__: the script and this file then share one prepared_asset_verify module.
+    module = importlib.import_module(os.path.splitext(os.path.basename(sys.argv[0]))[0])
+    install([module])
+    try:
+        return module.main()
+    finally:
+        report()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

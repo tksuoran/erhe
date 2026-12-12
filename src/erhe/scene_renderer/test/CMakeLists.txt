@@ -48,8 +48,7 @@ target_link_libraries(${_target}
 
 erhe_target_settings(${_target} "erhe/tests")
 
-include(GoogleTest)
-gtest_discover_tests(${_target})
+erhe_add_test(${_target} SHARDS 2)
 add_dependencies(erhe_tests ${_target})
 
 # Device-backed half (V2). erhe::gpu_test_support is defined by

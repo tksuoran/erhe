@@ -17,8 +17,8 @@ and `erhe_physics_tests` needs a backend that simulates
 that backend's own tests to the suite. Each builds an `erhe_<name>_tests`
 executable, gated behind `-DERHE_BUILD_TESTS=ON` (default OFF). The root
 `CMakeLists.txt` fetches googletest once for all of them; a new test directory
-links `GTest::gtest`, calls `include(GoogleTest)` and
-`add_dependencies(erhe_tests <target>)`. `erhe_smoke` (`doc/erhe/smoke.md`)
+links `GTest::gtest`, calls `erhe_add_test(<target>)` (`cmake/functions.cmake`)
+and `add_dependencies(erhe_tests <target>)`. `erhe_smoke` (`doc/erhe/smoke.md`)
 runs under ctest as a short randomized hierarchy stress run.
 
 - A test `main()` that exercises code which logs must bootstrap logging the way
@@ -26,15 +26,27 @@ runs under ctest as a short randomized hierarchy stress run.
   `erhe::file::log_file` by hand, then the library's `initialize_logging()`. The
   `log_*` globals are null `shared_ptr`s until then, so the first log call from
   a library under test is an access violation, not a silent no-op.
-- The deviceless suites register through `gtest_discover_tests`, which makes
-  every case its own ctest process: such a process is cheap, and CI's JUnit
-  results report case by case because of it. `ctest -j` runs these processes
-  concurrently, so a case that writes files never uses a fixed path shared
-  with other cases: `erhe_usd_tests` writes under
+- The deviceless suites register through `erhe_add_test()`: one ctest test per
+  binary, so all its cases run in one process. A process of a Debug binary
+  costs up to 0.3 s before its first case, which with one process per case is
+  most of a run. `erhe_add_test(<target> SHARDS <count>)` registers a suite of
+  more than about 10 s as `<count>` tests `<target>.shard_<index>` (gtest
+  sharding), so `ctest -j` runs it on several cores; more shards do not help
+  once the longest single case decides the time.
+- `-DERHE_TESTS_PER_CASE=ON` registers every deviceless case as its own ctest
+  test instead, for a run whose results must survive a crash in one case.
+- The cases of a binary share its process and shards run side by side, so a
+  case leaves no global state behind that a later one sees, and writes files
+  only under a path no other process uses: `erhe_usd_tests` writes under
   `erhe_usd_test::process_temporary_directory()`
   (`src/erhe/usd/test/test_temporary_directory.hpp`), a directory each process
-  claims for itself and removes at exit.
-- The four `gpu`-labelled binaries register through `erhe_add_gpu_test()`
+  claims for itself and removes at exit. `GTEST_SHUFFLE=1 ctest ...` runs the
+  cases in random order, which shows a dependency between them
+  (`GTEST_RANDOM_SEED=<N>` repeats one); fix it in the test.
+- Every registration writes its cases to
+  `<build>/test_case_results/<ctest test>.xml` (gtest XML);
+  `scripts/ci_run_tests.py` puts them into ctest's JUnit file ("CI" below).
+- The `gpu`-labelled binaries register through `erhe_add_gpu_test()`
   (`cmake/functions.cmake`) as one ctest test each, so all cases of a binary
   run in one process against one `Device`: every process pays the window and
   `Device` bring-up (about 1 s on Metal, 2.5 s on MoltenVK), which per case
@@ -88,9 +100,10 @@ the editor compiles; a second run passes. Judge that case on the second run.
 - Running the binary by hand against an editor you started yourself: point it
   at that editor with `ERHE_MCP_TEST_PORT` (default 3743); each case waits
   `ERHE_MCP_TEST_TIMEOUT_S` seconds (default 30) before launching one.
-- The editors run on the deterministic clock (`ERHE_DETERMINISTIC_CLOCK=1`)
-  and with the default window layout (`ERHE_DEFAULT_LAYOUT=1`), both
-  set by the launcher ("Verify scripts" below, `doc/agents/editor_runs.md`), and no case waits with a
+- The editors run on the deterministic clock (`ERHE_DETERMINISTIC_CLOCK=1`),
+  with the default window layout (`ERHE_DEFAULT_LAYOUT=1`) and without the
+  unfocused frame cap (`ERHE_DISABLE_POWER_SAVE=1`: a call waits for a frame,
+  which under the cap takes 33 ms), all set by the launcher ("Verify scripts" below, `doc/agents/editor_runs.md`), and no case waits with a
   time-based sleep: `wait_until_idle()` reads `get_async_status` after two
   `advance_time` frames until two consecutive reads are idle, a save is read
   with `get_save_status` between `wait_frames` calls, and the double-click
@@ -218,8 +231,7 @@ so gtest sharding runs every case in parallel processes
 (`seq 0 9 | xargs -P 10 -I{} env GTEST_TOTAL_SHARDS=10 GTEST_SHARD_INDEX={}
 bin/Debug/editor_level_tests --gtest_brief=1`; the slowest cases, the three
 `Kit_dune_widths` sweeps, take about 5 - 7 s each), as does
-`ctest -R Kit -j <N>`, which runs each discovered case as its own process
-(the `editor` label keeps `-j1`: its cases share the fixture editors).
+`ctest -R editor_level_tests -j <N>` with its registered shards.
 `ctest -C Debug -L editor -j1` takes about 43 s, of which the two fixture
 editors' startups are about 18 s.
 
@@ -250,12 +262,15 @@ fixtures). A machine without a GPU runs `ctest --label-exclude "gpu|editor"`;
 a new test that needs either must carry the label. A new binary that
 brings up a `Device` registers with `erhe_add_gpu_test(<target>)`, which
 applies the `gpu` label in both registration modes; `ctest -L gpu` then runs
-four processes, or one per case in a `-DERHE_GPU_TESTS_PER_PROCESS=ON` tree.
+one process per binary, or one per case in a `-DERHE_GPU_TESTS_PER_PROCESS=ON`
+tree. Both labels are registered `RUN_SERIAL`: whatever `-j` says, such a test
+runs alone.
 
 ## Discovery
 
-Test cases are discovered when `ctest` runs, not as a post-build step: the
-top-level `CMakeLists.txt` sets
+The trees and suites with one ctest test per case (`ERHE_TESTS_PER_CASE`,
+`ERHE_GPU_TESTS_PER_PROCESS`, `mcp_server_tests`) discover their cases when
+`ctest` runs, not as a post-build step: the top-level `CMakeLists.txt` sets
 `CMAKE_GTEST_DISCOVER_TESTS_DISCOVERY_MODE PRE_TEST`. Keep it that way --
 MSBuild's `Exec` task turns any stderr output of a post-build discovery run
 into a build error even when the run exits 0, so a test binary that prints
@@ -331,12 +346,17 @@ behavior report fails the test it happens in, and `ASAN_OPTIONS=detect_leaks=0`
 wrapper's build directory on its own runner and names its results
 `build_ninja_linux_vulkan_sanitizers` (the script's optional fourth
 argument). The Linux entries report erhe's compiler warnings without
-failing the build (`ERHE_WARNINGS_AS_ERRORS` applies to MSVC only). Each test is bounded to
-120 s and the ctest step to 30 minutes, so a hung test is reported as a
+failing the build (`ERHE_WARNINGS_AS_ERRORS` applies to MSVC only). Each suite or shard is bounded to
+600 s (the `TIMEOUT` of `erhe_add_test()`) and the ctest step to 30 minutes, so a hung test is reported as a
 Timeout and a runaway step ends while the job is still alive. The script
 tees ctest's output line by line to a `.log` next to the JUnit file (ctest's
 own `--output-log` is written only at exit); both are uploaded, and the log
-names the test that was running when a step was cut off. That ctest step
+names the tests that had finished when a step was cut off. It runs the
+deviceless tests on all cores of the runner and then replaces each ctest test
+in the JUnit file by its cases, so the results read case by case; a test that
+failed without a failed case (a crash, a timeout, a sanitizer report at exit)
+keeps its own entry with its output, whose last `[ RUN ]` line names the case
+that ended it. That ctest step
 does not fail its job, so the build badge stays a build verdict: the JUnit
 files are uploaded as `test-results-*` artifacts and
 `.github/workflows/tests.yml` (triggered when a build run completes)
@@ -363,12 +383,20 @@ lacks skip, as on any device (`doc/erhe/graphics_test_coverage.md`).
 
 ## Running
 
-Run via `ctest` from the build directory, or invoke the
-`.../bin/<config>/erhe_<name>_tests.exe` binary directly. Run suites serially
-and fix one failure at a time -- an abort hides the rest of the run. A GPU
-binary is one ctest test by default, so an abort in it also hides its later
-cases; rerun the binary with `--gtest_filter` past the aborting case, or use a
-`-DERHE_GPU_TESTS_PER_PROCESS=ON` tree (`GPU_MODE=ctest` in
+Run from the build directory with about half the machine's hardware threads as
+`<n>`; more gives no shorter run:
+
+```bash
+ctest -j <n> --output-on-failure                    # everything
+ctest -j <n> --output-on-failure -LE "gpu|editor"   # the deviceless set
+ctest --output-on-failure -L "gpu|editor"           # the rest, one at a time
+```
+
+For one suite or case, invoke the binary directly
+(`.../bin/<config>/erhe_<name>_tests --gtest_filter=<suite>.<case>`). A binary
+or shard is one ctest test, so an abort in it hides its later cases; rerun the
+binary with `--gtest_filter` past the aborting case, or use a tree with
+`-DERHE_TESTS_PER_CASE=ON` or `-DERHE_GPU_TESTS_PER_PROCESS=ON` (`GPU_MODE=ctest` in
 `scripts/run_graphics_tests_metal.sh` configures one) to get every case's
 result.
 
@@ -377,8 +405,8 @@ shared library that the deviceless suites exercise (`erhe::geometry`,
 `erhe::scene`, `erhe::item`, `erhe::math`, ...). A change confined to a
 graphics backend (`erhe_graphics/vulkan/`, `metal/`, `metal4/`, `gl/`) or to
 `erhe::graphics` itself can only break the suites that bring up a `Device`,
-which are exactly the two labels: `ctest -L "gpu|editor" -j1` (the `gpu` label
-is four processes, about 30 s on an M4 Pro Debug tree, most of it the scene
+which are exactly the two labels: `ctest -L "gpu|editor"` (the `gpu` label
+is one process per binary, about 30 s on an M4 Pro Debug tree, most of it the scene
 renderer suite's shader builds; `mcp_server_tests` about 1 minute). The
 deviceless suites cannot see a backend change; the build is their check. For a
 change inside one backend subsystem, run that subsystem's cases first

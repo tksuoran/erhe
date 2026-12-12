@@ -92,11 +92,17 @@ test executable (`editor_level_tests` and the like), a full verify script
   pushed.
 
 Every other change is checked with the checks of that change alone: the
-test cases it adds or touches (`--gtest_filter=<suite>.<case>`), the verify
+test cases it adds or touches (the test binary with
+`--gtest_filter=<suite>.<case>`), the verify
 script group it belongs to (`--only-<group>`), one MCP query. A plan's
 per-step gate list names what its final pass runs, not what every commit
 runs. A brief for a coding agent states this, since agents otherwise run
 everything.
+
+`ctest -j <n>` with half the machine's hardware threads runs the whole set:
+the deviceless suites side by side, the `gpu` and `editor` tests one at a
+time. `ctest -j <n> -LE "gpu|editor"` is the deviceless set alone, about a
+minute (`doc/testing.md` "Running").
 
 ## No Band-Aid Fixes
 

@@ -124,6 +124,48 @@ function(erhe_download_pinned_file)
   file(RENAME "${_temporary_file}" "${_arg_FILE}")
 endfunction()
 
+# ---- Register a gtest binary that needs no graphics Device ----
+
+#[==[
+erhe_add_test(<target> [SHARDS <count>])
+
+Registers the gtest executable <target> with ctest: one ctest test for the
+whole binary, or <count> tests "<target>.shard_<index>" that split its cases
+(doc/testing.md "Suites"). -DERHE_TESTS_PER_CASE=ON registers every case as
+its own ctest test instead.
+]==]
+function(erhe_add_test target)
+  cmake_parse_arguments(PARSE_ARGV 1 _arg "" "SHARDS" "")
+  if (ERHE_TESTS_PER_CASE STREQUAL "ON")
+    include(GoogleTest)
+    gtest_discover_tests(${target})
+    return()
+  endif ()
+  if (NOT _arg_SHARDS)
+    erhe_add_whole_gtest(${target} ${target})
+    set_tests_properties(${target} PROPERTIES TIMEOUT 600)
+    return()
+  endif ()
+  math(EXPR _last "${_arg_SHARDS} - 1")
+  foreach (_index RANGE ${_last})
+    set(_name "${target}.shard_${_index}")
+    erhe_add_whole_gtest(${_name} ${target})
+    set_tests_properties(${_name} PROPERTIES
+      TIMEOUT     600
+      ENVIRONMENT "GTEST_TOTAL_SHARDS=${_arg_SHARDS};GTEST_SHARD_INDEX=${_index}"
+    )
+  endforeach ()
+endfunction()
+
+# The results file is named after the ctest test: scripts/ci_run_tests.py
+# finds the cases of a test by that name.
+function(erhe_add_whole_gtest name target)
+  add_test(
+    NAME    ${name}
+    COMMAND ${target} "--gtest_output=xml:${CMAKE_BINARY_DIR}/test_case_results/${name}.xml"
+  )
+endfunction()
+
 # ---- Register a test binary that brings up a graphics Device ----
 
 #[==[
@@ -148,12 +190,12 @@ function(erhe_add_gpu_test target)
     include(GoogleTest)
     gtest_discover_tests(${target}
       DISCOVERY_MODE PRE_TEST
-      PROPERTIES LABELS "gpu"
+      PROPERTIES LABELS "gpu" RUN_SERIAL TRUE
     )
   else ()
-    add_test(NAME ${target} COMMAND ${target})
+    erhe_add_whole_gtest(${target} ${target})
     # erhe_graphics_gpu_tests takes about 7 s on Metal and 20 s on MoltenVK
     # in a Debug build; the bound leaves room for a slow software Vulkan.
-    set_tests_properties(${target} PROPERTIES LABELS "gpu" TIMEOUT 900)
+    set_tests_properties(${target} PROPERTIES LABELS "gpu" RUN_SERIAL TRUE TIMEOUT 900)
   endif ()
 endfunction()

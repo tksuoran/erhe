@@ -175,17 +175,16 @@ jobs:
       # are left out. The step's outcome is deliberately not the job's: the
       # tests workflow judges the uploaded JUnit file.
       #
-      # Bounds: the slowest test of any tree takes a few seconds and a whole
-      # tree about ten minutes, so a test that reaches 120 s (the script's
-      # ctest --timeout) has hung and a step that reaches 30 min has gone
-      # wrong. The per-test timeout turns a hang into a reported Timeout; the
+      # Bounds: a ctest test is a whole suite or a shard of one; one that
+      # reaches 600 s (erhe_add_test() in cmake/functions.cmake) has hung and
+      # a step that reaches 30 min has gone wrong. The per-test timeout turns a hang into a reported Timeout; the
       # step timeout ends a runaway step while the job is still alive, so the
       # step log is kept and the upload below still runs. Without them a hung
       # or memory-starved test can take the hosted runner down ("lost
       # communication with the server"), and such a job keeps no log at all.
       # The script tees ctest's output to test-results/<build_dir>.log line by
       # line (ctest's own --output-log is written only at exit), so the
-      # uploaded log names the test that was running when a step was cut off.
+      # uploaded log names the tests that had finished when a step was cut off.
       # `results` names the JUnit / log files and the artifact; it defaults
       # to the build directory and differs only where two entries share one.
       # The sanitizer runtime options are empty for every other entry.

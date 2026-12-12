@@ -28,8 +28,7 @@ endif ()
 
 erhe_target_settings(${_target} "erhe/tests")
 
-include(GoogleTest)
-gtest_discover_tests(${_target})
+erhe_add_test(${_target} SHARDS 4)
 add_dependencies(erhe_tests ${_target})
 
 # Device-backed only (see src/erhe/renderer/test/CMakeLists.txt).

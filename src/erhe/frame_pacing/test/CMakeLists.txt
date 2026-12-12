@@ -15,8 +15,7 @@ target_link_libraries(${_target}
 
 erhe_target_settings(${_target} "erhe/tests")
 
-include(GoogleTest)
-gtest_discover_tests(${_target})
+erhe_add_test(${_target} SHARDS 4)
 add_dependencies(erhe_tests ${_target})
 
 # Standalone timer wake-up jitter probe (implementation plan step P0.5):
