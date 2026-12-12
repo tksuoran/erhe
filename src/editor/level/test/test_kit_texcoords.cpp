@@ -897,6 +897,8 @@ TEST(Kit_texcoords, c3_forms)
         ASSERT_TRUE(apply(values, form.second_name, form.second_value)) << form.shape_id << " " << form.second_name;
         const Kit_texcoord_report report = editor::check_kit_shape_texcoords(values);
         EXPECT_TRUE(report.is_valid()) << form.shape_id << " " << form.first_name << " " << form.first_value << " " << form.second_name << " " << form.second_value << ": " << report.failure_count() << " failures, first: " << (report.problems.empty() ? std::string{"none"} : report.problems.front());
+        const editor::Kit_mesh_report mesh_report = editor::check_kit_shape(values);
+        EXPECT_TRUE(mesh_report.is_valid()) << form.shape_id << " " << form.first_name << " " << form.first_value << " " << form.second_name << " " << form.second_value << ": " << (mesh_report.problems.empty() ? std::string{"none"} : mesh_report.problems.front());
     }
 }
 
@@ -1727,6 +1729,249 @@ TEST(Kit_texcoords, c7_forms)
         EXPECT_TRUE(report.is_valid()) << label << ": " << report.failure_count() << " failures, first: " << (report.problems.empty() ? std::string{"none"} : report.problems.front());
         const editor::Kit_mesh_report mesh_report = editor::check_kit_shape(values);
         EXPECT_TRUE(mesh_report.is_valid()) << label << ": " << (mesh_report.problems.empty() ? std::string{"none"} : mesh_report.problems.front());
+    }
+}
+
+// The directions of a generated mesh's map, per facet.
+namespace {
+
+class Mapped_facet
+{
+public:
+    std::vector<glm::vec3> positions;
+    std::vector<glm::vec2> texcoords;
+    glm::vec3              normal{0.0f};
+    glm::vec3              dp_du {0.0f}; // the direction of the metres growing along u
+    glm::vec3              dp_dv {0.0f};
+    uint32_t               slot  {0};
+};
+
+[[nodiscard]] auto get_mapped_facets(const GEO::Mesh& mesh) -> std::vector<Mapped_facet>
+{
+    erhe::geometry::Attribute_present<GEO::vec2f> texcoord{mesh.facet_corners.attributes(), erhe::geometry::Attribute_descriptors::s_texcoord_0};
+    std::vector<uint32_t> slots;
+    editor::read_kit_facet_slots(mesh, slots);
+    std::vector<Mapped_facet> facets;
+    for (GEO::index_t f = 0; f < mesh.facets.nb(); ++f) {
+        Mapped_facet facet;
+        facet.slot = slots[f];
+        for (GEO::index_t c = 0, count = mesh.facets.nb_vertices(f); c < count; ++c) {
+            const GEO::vec3f p = erhe::geometry::get_pointf(mesh.vertices, mesh.facets.vertex(f, c));
+            const GEO::vec2f t = texcoord.get(mesh.facets.corner(f, c));
+            facet.positions.push_back(glm::vec3{p.x, p.y, p.z});
+            facet.texcoords.push_back(glm::vec2{t.x, t.y});
+        }
+        const glm::vec3 e1  = facet.positions[1] - facet.positions[0];
+        const glm::vec3 e2  = facet.positions[2] - facet.positions[0];
+        const glm::vec2 d1  = facet.texcoords[1] - facet.texcoords[0];
+        const glm::vec2 d2  = facet.texcoords[2] - facet.texcoords[0];
+        const float     det = (d1.x * d2.y) - (d2.x * d1.y);
+        const glm::vec3 cross = glm::cross(e1, e2);
+        if ((std::abs(det) < 1.0e-9f) || (glm::length(cross) < 1.0e-9f)) {
+            continue; // no direction to read
+        }
+        facet.normal = glm::normalize(cross);
+        facet.dp_du  = glm::normalize(((e1 * d2.y) - (e2 * d1.y)) / det);
+        facet.dp_dv  = glm::normalize(((e2 * d1.x) - (e1 * d2.x)) / det);
+        facets.push_back(std::move(facet));
+    }
+    return facets;
+}
+
+[[nodiscard]] auto get_min_y(const Mapped_facet& facet) -> float
+{
+    float low = std::numeric_limits<float>::max();
+    for (const glm::vec3& p : facet.positions) {
+        low = std::min(low, p.y);
+    }
+    return low;
+}
+
+[[nodiscard]] auto get_max_y(const Mapped_facet& facet) -> float
+{
+    float high = std::numeric_limits<float>::lowest();
+    for (const glm::vec3& p : facet.positions) {
+        high = std::max(high, p.y);
+    }
+    return high;
+}
+
+[[nodiscard]] auto generate_values(const editor::Kit_parameter_values& values) -> std::unique_ptr<GEO::Mesh>
+{
+    std::unique_ptr<GEO::Mesh> mesh = std::make_unique<GEO::Mesh>(3, true);
+    values.get_shape()->generator(values, *mesh);
+    return mesh;
+}
+
+} // anonymous namespace
+
+// Hand-made map directions: a box mapped upright again would pass every check, so each claim of a direction is read here.
+TEST(Kit_texcoords, c7_bridge_pier_shaft_maps_along_y_and_its_plinth_along_z)
+{
+    editor::Kit_parameter_values values = defaults(get_shape("architecture.bridge_deck"));
+    ASSERT_TRUE(values.set_enum("supports", "piers"));
+    const std::unique_ptr<GEO::Mesh>  mesh   = generate_values(values);
+    const std::vector<Mapped_facet>   facets = get_mapped_facets(*mesh);
+    std::size_t shaft_facets  = 0;
+    std::size_t plinth_facets = 0;
+    for (const Mapped_facet& facet : facets) {
+        if (std::abs(facet.normal.y) > 0.1f) {
+            continue;
+        }
+        const float low  = get_min_y(facet);
+        const float high = get_max_y(facet);
+        if ((low < 1.0e-5f) && (high < 0.3f) && (std::abs(facet.normal.x) > 0.99f)) {
+            // The plinth: its long faces run along Z.
+            ++plinth_facets;
+            EXPECT_GT(std::abs(facet.dp_du.z), 0.99f) << "plinth facet at y " << low << " - " << high;
+        } else if ((low > 1.0e-5f) && (low < 0.2f) && ((high - low) > 0.3f)) {
+            // The shaft: standing on it, its long faces run along Y.
+            ++shaft_facets;
+            EXPECT_GT(std::abs(facet.dp_du.y), 0.99f) << "shaft facet at y " << low << " - " << high;
+        }
+    }
+    EXPECT_GE(plinth_facets, 4u);
+    EXPECT_GE(shaft_facets,  4u);
+}
+
+TEST(Kit_texcoords, c7_buttress_drip_courses_map_along_x)
+{
+    const std::unique_ptr<GEO::Mesh> mesh = generate_values(defaults(get_shape("architecture.buttress")));
+    std::size_t courses = 0;
+    for (const Mapped_facet& facet : get_mapped_facets(*mesh)) {
+        // The trim slot holds the drip courses: boxes along X, whose four long faces map u along X.
+        if ((facet.slot != 1u) || (std::abs(facet.normal.x) > 0.1f)) {
+            continue;
+        }
+        ++courses;
+        EXPECT_GT(std::abs(facet.dp_du.x), 0.99f);
+    }
+    EXPECT_GE(courses, 4u);
+}
+
+TEST(Kit_texcoords, c4_tunnel_bore_maps_u_along_x_and_does_not_follow_segments)
+{
+    // The bore's facets, by the corners (position, texcoord) of the facets that stand inside the bore's width.
+    const auto get_bore = [](const int segments, float& out_half) -> std::vector<std::pair<glm::vec3, glm::vec2>> {
+        editor::Kit_parameter_values values = defaults(get_shape("architecture.tunnel"));
+        EXPECT_TRUE(values.set_int("segments", segments));
+        out_half = 0.5f * values.get_float("bore_width");
+        const std::unique_ptr<GEO::Mesh> mesh = generate_values(values);
+        std::vector<std::pair<glm::vec3, glm::vec2>> corners;
+        for (const Mapped_facet& facet : get_mapped_facets(*mesh)) {
+            bool inside = (std::abs(facet.normal.x) < 0.1f);
+            for (const glm::vec3& p : facet.positions) {
+                inside = inside && (std::abs(p.z) < (out_half + 1.0e-4f));
+            }
+            if (!inside) {
+                continue;
+            }
+            EXPECT_GT(std::abs(facet.dp_du.x), 0.99f);
+            for (std::size_t i = 0; i < facet.positions.size(); ++i) {
+                corners.emplace_back(facet.positions[i], facet.texcoords[i]);
+            }
+        }
+        return corners;
+    };
+    float half = 0.0f;
+    const std::vector<std::pair<glm::vec3, glm::vec2>> coarse = get_bore(8,  half);
+    const std::vector<std::pair<glm::vec3, glm::vec2>> fine   = get_bore(16, half);
+    ASSERT_FALSE(coarse.empty());
+    ASSERT_FALSE(fine.empty());
+    // Where a corner of the coarse bore stands, the fine bore has a corner with the same coordinates.
+    std::size_t matched = 0;
+    for (const std::pair<glm::vec3, glm::vec2>& corner : coarse) {
+        for (const std::pair<glm::vec3, glm::vec2>& other : fine) {
+            if ((glm::length(other.first - corner.first) < 1.0e-4f) && (glm::length(other.second - corner.second) < 1.0e-3f)) {
+                ++matched;
+                break;
+            }
+        }
+    }
+    EXPECT_GT(matched, coarse.size() / 2) << matched << " of " << coarse.size() << " corners";
+}
+
+TEST(Kit_texcoords, c5_bolt_shank_v_continues_across_the_turns)
+{
+    editor::Kit_parameter_values values = defaults(get_shape("machine.bolt"));
+    ASSERT_TRUE(values.set_enum("thread_style", "helix"));
+    const float root_radius = 0.84f * 0.5f * values.get_float("diameter");
+    // The roots of the thread by their angle: the same angle on every turn.
+    std::map<std::pair<int, int>, std::map<int, float>> by_angle; // (x, z in 0.1 mm) -> y in 0.1 mm -> v
+    const std::unique_ptr<GEO::Mesh> mesh = generate_values(values);
+    for (const Mapped_facet& facet : get_mapped_facets(*mesh)) {
+        if (std::abs(facet.normal.z) > 0.99f) {
+            continue; // the thread's start and end faces
+        }
+        for (std::size_t i = 0; i < facet.positions.size(); ++i) {
+            const glm::vec3& p = facet.positions[i];
+            if (std::abs(std::hypot(p.x, p.z) - root_radius) < 1.0e-5f) {
+                by_angle[{static_cast<int>(std::lround(p.x * 1.0e4f)), static_cast<int>(std::lround(p.z * 1.0e4f))}][static_cast<int>(std::lround(p.y * 1.0e4f))] = facet.texcoords[i].y;
+            }
+        }
+    }
+    std::size_t checked = 0;
+    for (const auto& [angle, turns] : by_angle) {
+        if (turns.size() < 4) {
+            continue;
+        }
+        // v falls by the same profile length from each turn's root to the next one up.
+        std::vector<float> steps;
+        for (auto it = turns.begin(); std::next(it) != turns.end(); ++it) {
+            steps.push_back(it->second - std::next(it)->second);
+        }
+        for (const float step : steps) {
+            EXPECT_GT(step, 0.0f);
+        }
+        EXPECT_NEAR(steps[0], steps[1], 1.0e-3f);
+        ++checked;
+    }
+    EXPECT_GE(checked, 4u);
+}
+
+TEST(Kit_texcoords, c4_boat_rim_seam_at_the_stem_is_a_whole_tile)
+{
+    const std::unique_ptr<GEO::Mesh> mesh   = generate_values(defaults(get_shape("harbour.boat")));
+    const std::vector<Mapped_facet>  facets = get_mapped_facets(*mesh);
+    // The stem's top: the highest point of the farthest-toward-+X vertices.
+    glm::vec3 stem{std::numeric_limits<float>::lowest()};
+    for (const Mapped_facet& facet : facets) {
+        for (const glm::vec3& p : facet.positions) {
+            if ((p.x > (stem.x + 1.0e-4f)) || ((std::abs(p.x - stem.x) < 1.0e-4f) && (p.y > stem.y))) {
+                stem = p;
+            }
+        }
+    }
+    std::vector<glm::vec2> at_stem;
+    for (const Mapped_facet& facet : facets) {
+        for (std::size_t i = 0; i < facet.positions.size(); ++i) {
+            if (glm::length(facet.positions[i] - stem) < 1.0e-4f) {
+                at_stem.push_back(facet.texcoords[i]);
+            }
+        }
+    }
+    // The two gunwales meet there one tile apart along s and equal across: a seam, not a continuation.
+    bool found = false;
+    for (const glm::vec2& a : at_stem) {
+        for (const glm::vec2& b : at_stem) {
+            if ((std::abs(std::abs(a.x - b.x) - editor::c_kit_metres_per_tile) < 1.0e-4f) && (std::abs(a.y - b.y) < 1.0e-4f)) {
+                found = true;
+            }
+        }
+    }
+    EXPECT_TRUE(found) << at_stem.size() << " corners at the stem";
+}
+
+// The driftwood form of the log: every check but K7's bounds (the bark patch of whole cells changes slot with `detail`).
+TEST(Kit_texcoords, c7_driftwood_fails_nothing_but_the_slot_bounds)
+{
+    for (const char* const shading : {"faceted", "smooth"}) {
+        editor::Kit_parameter_values values = defaults(get_shape("nature.log"));
+        ASSERT_TRUE(values.set_enum("form", "driftwood"));
+        ASSERT_TRUE(values.set_enum("shading", shading));
+        const Kit_texcoord_report report = editor::check_kit_shape_texcoords(values);
+        EXPECT_EQ(report.missing + report.zero_area + report.mirrored + report.density + report.discontinuous + report.tangents, 0u)
+            << shading << ": " << (report.problems.empty() ? std::string{"none"} : report.problems.front());
     }
 }
 

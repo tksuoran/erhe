@@ -198,26 +198,16 @@ public:
 // station's section; an open path's end rings are hard edges when it shades smooth. Returns the first vertex.
 auto add_sweep(Kit_mesh_builder& builder, const Kit_sweep& sweep) -> uint32_t;
 
-// A point of a wire's path: its middle, and the two unit directions its four corners stand off along: `up`, and
-// `side` (the direction of travel crossed with `up`).
-class Kit_wire_point
-{
-public:
-    glm::vec3 center{0.0f};
-    glm::vec3 up    {0.0f, 1.0f, 0.0f};
-    glm::vec3 side  {0.0f, 0.0f, 1.0f};
-};
-
-// A wire along its points: a sweep of four corners in triangles, between two end faces; its corners stand `half_up`
-// off along `up` and `half_side` off along `side`; station_s, when given, is each point's metres along (add_sweep()).
-// Returns the first vertex (add_sweep()).
-auto add_kit_wire(Kit_mesh_builder& builder, std::span<const Kit_wire_point> points, float half_up, float half_side, std::span<const float> station_s = {}) -> uint32_t;
-void add_kit_wire(Kit_mesh_builder& builder, std::span<const Kit_wire_point> points, float half);
+// A wire along its stations (unit `up` and `side`): a sweep of four corners in triangles, between two end faces; its
+// corners stand `half_up` off along `up` and `half_side` off along `side`; station_s, when given, is each station's
+// metres along. Returns the first vertex (add_sweep()).
+auto add_kit_wire(Kit_mesh_builder& builder, std::span<const Kit_sweep_station> points, float half_up, float half_side, std::span<const float> station_s = {}) -> uint32_t;
+void add_kit_wire(Kit_mesh_builder& builder, std::span<const Kit_sweep_station> points, float half);
 // Each ring's metres along from the first, of rings of point_count points: a band as long as its longest cell, so that
 // cell is at the tile and the others denser.
 void get_kit_longest_cell_t(std::span<const glm::vec3> points, int point_count, std::vector<float>& out_ring_t);
 // The station_s of a wire by get_kit_longest_cell_t() over its four corners.
-void get_kit_wire_station_s(std::span<const Kit_wire_point> points, float half_up, float half_side, std::vector<float>& out_station_s);
+void get_kit_wire_station_s(std::span<const Kit_sweep_station> points, float half_up, float half_side, std::vector<float>& out_station_s);
 
 // A plate with a bore: points holds four rings of point_count points, the rim at the base and at the top, the bore at
 // the top and at the base, each counter-clockwise seen from the top. The rim wall and the bore wall are lofts mapped

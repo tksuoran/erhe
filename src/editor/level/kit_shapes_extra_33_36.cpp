@@ -686,10 +686,7 @@ void generate_boat(const Kit_parameter_values& values, GEO::Mesh& mesh)
         out.push_back((outer_vertex != std::numeric_limits<uint32_t>::max()) ? outer_vertex : builder.add_vertex(outer_point));
         in .push_back((inner_vertex != std::numeric_limits<uint32_t>::max()) ? inner_vertex : builder.add_vertex(inner_point));
     }
-    // The skins' coordinates, in metres (T9): t the arc length across the station from the gunwale at -Z; s the same at
-    // every strake of a station, growing by the longest step along a strake with its sideways part along the station
-    // taken off, so no facet is stretched along s. A point of the stem meeting its mirror image has one value per side,
-    // so every facet states its corners from the (station, strake) grid.
+    // Skin coordinates from the (station, strake) grid: a stem point has one value per side (doc/editor/level_kit_shapes.md "Boat").
     std::vector<glm::vec2> outer_param(outer.size(), glm::vec2{0.0f});
     std::vector<glm::vec2> inner_param(inner.size(), glm::vec2{0.0f});
     const auto make_params = [&](const std::vector<glm::vec3>& points, std::vector<glm::vec2>& params) {
@@ -751,9 +748,7 @@ void generate_boat(const Kit_parameter_values& values, GEO::Mesh& mesh)
         builder.add_triangle(out[q], in[p], in[q]);
         builder.set_facet_params(std::array<glm::vec2, 3>{outer_q, inner_p, inner_q});
     };
-    // The gunwale's rim is one strip around the bow: s runs along the -Z gunwale to the bow and back along the +Z one,
-    // t grows across the rim from its outer edge. The two sides differ by a whole tile at the stem, a seam, so a tangent
-    // does not average across the turn.
+    // One strip around the bow; its two sides differ by a whole tile at the stem, so no tangent averages across the turn.
     const float bow_s = -outer_param[at(boat_bands, 0)].x;
     const auto add_gunwale_rim = [&](const std::size_t p, const std::size_t q, const float turn_s) {
         const auto get_corner = [&](const std::size_t k, const float width) -> glm::vec2 {

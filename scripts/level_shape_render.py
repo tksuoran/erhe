@@ -13,7 +13,8 @@ Usage:
                                           [--parameters <json object>] [--tag <name>] [--detail <x,y,z,distance>]
                                           [--azimuth <degrees>] [--elevation <degrees>]
                                           [--sun <intensity>] [--ambient <level>] [--light-shadows]
-                                          [--uv-check] [--uv-repeat <r>] [--shader-debug <n>] [--save <scene path>] [--keep-open]
+                                          [--uv-check] [--uv-repeat <r>] [--shader-debug <n>] [--fit] [--lights-off]
+                                          [--save <scene path>] [--keep-open]
 
 --only names shapes: a comma-separated list of shape ids (machine.cam, not machine.camshaft)
 and id prefixes (basic.).
@@ -30,7 +31,9 @@ or .glb path) so the windowed editor can open it; --keep-open leaves the launche
 editor running with the scene and prints its pid. --uv-check gives every slot of every
 piece one material with the numbered, arrowed grid texture res/editor/images/uv_check_grid.png
 (scripts/make_uv_check_grid.py); --uv-repeat <r> repeats it r times per tile along u and v
-(KHR_texture_transform uvScale on the material's base color texture). --shader-debug <n> renders
+(KHR_texture_transform uvScale on the material's base color texture). --fit frames each piece to
+its own bounds instead of its size class; --lights-off sets the intensity of the pieces' own lights to 0, so
+the sun and the ambient light alone light the image. --shader-debug <n> renders
 with that shader_debug value (4 tangent, 5 vertex_tangent_w, 6 bitangent, 7 texcoord_0).
 """
 
@@ -126,6 +129,8 @@ def lay_out(rows):
         max_z = box[1][2]
         half_extent = 0.5 * max(max_x - min_x, max_z - min_z, box[1][1]) + PAD_MARGIN
         row["class"] = size_class(half_extent)
+        row["middle_y"] = 0.5 * (box[0][1] + box[1][1])
+        row["fit"] = 0.5 * max(max_x - min_x, max_z - min_z, box[1][1]) * 1.05
         if previous_class is not None:
             z -= (3.0 * max(previous_class, row["class"])) + 2.0
         previous_class = row["class"]
@@ -139,11 +144,11 @@ def lay_out(rows):
 
 def camera_of(row, view):
     """The camera of the row's size class, relative to the row's center on the ground; a detail view looks at its own point."""
-    c = row["class"]
-    distance = 4.2 * c
+    c = row["fit"] if view["fit"] else row["class"]
+    distance = (3.4 if view["fit"] else 4.2) * c
     el = math.radians(view["elevation"])
     az = math.radians(view["azimuth"])
-    target = [row["center"][0], 0.45 * c, row["center"][2]]
+    target = [row["center"][0], row["middle_y"] if view["fit"] else (0.45 * c), row["center"][2]]
     near = 0.05 * c
     if view["detail"] is not None:
         x, y, z, distance = view["detail"]
@@ -244,6 +249,8 @@ def main():
     parser.add_argument("--uv-check", action="store_true", help="every slot of every piece gets the numbered, arrowed grid texture")
     parser.add_argument("--uv-repeat", type=float, default=1.0, help="with --uv-check: grid repeats per tile along u and v")
     parser.add_argument("--shader-debug", type=int, default=0, help="render_scene_image shader_debug value (4 tangent, 5 vertex_tangent_w, 6 bitangent, 7 texcoord_0)")
+    parser.add_argument("--fit", action="store_true", help="frame each piece to its own bounds, not its size class")
+    parser.add_argument("--lights-off", action="store_true", help="set the intensity of the pieces' own lights to 0")
     parser.add_argument("--save", default="", help="save the comparison scene to this .gltf or .glb path")
     parser.add_argument("--keep-open", action="store_true", help="leave the launched editor running with the scene")
     args = parser.parse_args()
@@ -251,7 +258,7 @@ def main():
     failures = []
     editor = None
     parameters = json.loads(args.parameters)
-    view = {"tag": args.tag, "shader_debug": args.shader_debug, "azimuth": args.azimuth, "elevation": args.elevation,
+    view = {"tag": args.tag, "shader_debug": args.shader_debug, "azimuth": args.azimuth, "elevation": args.elevation, "fit": args.fit,
             "detail": [float(v) for v in args.detail.split(",")] if args.detail else None}
     try:
         editor = Editor(args.editor)
@@ -274,6 +281,11 @@ def main():
             for piece in editor.call("level_get_pieces", {"scene_name": scene})["pieces"]:
                 for light in piece.get("lights", []):
                     editor.call("set_item_property", {"item_id": light["id"], "property": "cast_shadow", "value": True})
+            editor.wait_idle()
+        if args.lights_off:
+            for piece in editor.call("level_get_pieces", {"scene_name": scene})["pieces"]:
+                for light in piece.get("lights", []):
+                    editor.call("set_item_property", {"item_id": light["id"], "property": "intensity", "value": 0.0})
             editor.wait_idle()
         if args.ambient >= 0.0:
             editor.call("set_scene_settings", {"scene_name": scene, "ambient_light": [args.ambient, args.ambient, args.ambient]})

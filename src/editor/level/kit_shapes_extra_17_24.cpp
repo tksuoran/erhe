@@ -382,7 +382,7 @@ void generate_fire(const Kit_parameter_values& values, GEO::Mesh& mesh)
         for (int k = 0; k < 3; ++k) {
             const glm::vec2 point = get_kit_circle_point(k, 3);
             const glm::vec3 out{point.x, 0.0f, point.y};
-            const Kit_frame leg{.origin = ((0.42f * s) * out) + ((0.08f * s) * y_axis), .y = glm::vec3{-0.3f * out.x, 1.0f, -0.3f * out.z}};
+            const Kit_frame leg = make_kit_frame_leaning(((0.42f * s) * out) + ((0.08f * s) * y_axis), glm::vec2{-0.3f * out.x, -0.3f * out.z});
             builder.add_box(leg, glm::vec3{-0.03f * s, 0.0f, -0.03f * s}, glm::vec3{0.03f * s, 0.72f * s, 0.03f * s}, make_kit_box_map_along(Kit_axis::y));
         }
         {
@@ -400,7 +400,7 @@ void generate_fire(const Kit_parameter_values& values, GEO::Mesh& mesh)
         builder.set_slot(fire_stone_slot);
         builder.add_box(glm::vec3{-0.15f * s, 0.22f * s, -0.12f * s}, glm::vec3{0.15f * s, 0.7f * s, -0.05f * s});
         builder.set_slot(fire_metal_slot);
-        const Kit_frame shaft{.y = glm::vec3{0.0f, 1.0f, 0.34f}};
+        const Kit_frame shaft = make_kit_frame_leaning(glm::vec3{0.0f}, glm::vec2{0.0f, 0.34f});
         builder.add_box(shaft, glm::vec3{-0.035f * s, 0.0f, -0.035f * s}, glm::vec3{0.035f * s, 0.9f * s, 0.035f * s}, make_kit_box_map_along(Kit_axis::y));
         builder.add_box(Kit_frame{}, glm::vec3{-0.03f * s, 0.42f * s, -0.07f * s}, glm::vec3{0.03f * s, 0.48f * s, 0.19f * s}, make_kit_box_map_along(Kit_axis::z));
         {
@@ -435,7 +435,7 @@ void generate_fire(const Kit_parameter_values& values, GEO::Mesh& mesh)
             const float     high = (1.5f * s) + flame;
             // The rods cross on the axis under their heads.
             const float     lean = (1.05f * s) / (0.85f * high);
-            const Kit_frame rod{.origin = (1.05f * s) * out, .y = glm::vec3{-lean * out.x, 1.0f, -lean * out.z}};
+            const Kit_frame rod = make_kit_frame_leaning((1.05f * s) * out, glm::vec2{-lean * out.x, -lean * out.z});
             builder.add_box(rod, glm::vec3{-0.02f * s, 0.0f, -0.02f * s}, glm::vec3{0.02f * s, high, 0.02f * s}, make_kit_box_map_along(Kit_axis::y));
         }
     }
@@ -596,7 +596,7 @@ void generate_trestle(const Kit_parameter_values& values, GEO::Mesh& mesh)
     builder.add_box(Kit_frame{}, glm::vec3{-0.7f * leg, 0.0f, -(foot_z + leg)}, glm::vec3{0.7f * leg, 0.6f * leg, foot_z + leg}, make_kit_box_map_along(Kit_axis::z));
     builder.add_box(Kit_frame{}, glm::vec3{-0.7f * leg, height - leg, -half_w}, glm::vec3{0.7f * leg, height, half_w}, make_kit_box_map_along(Kit_axis::z));
     for (const float side : {-1.0f, 1.0f}) {
-        const Kit_frame place{.origin = glm::vec3{0.0f, low, side * foot_z}, .y = glm::vec3{0.0f, 1.0f, -side * splay}};
+        const Kit_frame place = make_kit_frame_leaning(glm::vec3{0.0f, low, side * foot_z}, glm::vec2{0.0f, -side * splay});
         builder.add_box(place, glm::vec3{-0.5f * leg, 0.0f, -0.5f * leg}, glm::vec3{0.5f * leg, high - low, 0.5f * leg}, make_kit_box_map_along(Kit_axis::y));
     }
     // The braces cross the bays between the sill and the cap, each the other way from the one below.
@@ -710,7 +710,7 @@ void generate_scaffold(const Kit_parameter_values& values, GEO::Mesh& mesh)
             const float slope = (high - low) / (2.0f * x_mid);
             const float way   = ((level % 2) == 0) ? -1.0f : 1.0f;
             builder.set_slot(scaffold_metal_slot);
-            Kit_frame place{.origin = glm::vec3{0.0f, 0.5f * (low + high), -z_mid - (0.25f * p)}, .x = glm::vec3{1.0f, way * slope, 0.0f}};
+            Kit_frame place = make_kit_frame_rising(glm::vec3{0.0f, 0.5f * (low + high), -z_mid - (0.25f * p)}, way * slope);
             builder.add_box(place, glm::vec3{-x_mid, -0.02f, -0.012f}, glm::vec3{x_mid, 0.02f, 0.012f}, make_kit_box_map_along(Kit_axis::x));
             if (form.braces == Scaffold_braces::cross) {
                 place.origin.z = -z_mid + (0.25f * p);

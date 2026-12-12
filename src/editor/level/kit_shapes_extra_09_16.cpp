@@ -159,7 +159,7 @@ void generate_quay_wall(const Kit_parameter_values& values, GEO::Mesh& mesh)
     builder.set_slot(quay_wood_slot);
     builder.add_box(Kit_frame{}, glm::vec3{-hl, form.height - 0.01f, ht - form.kerb}, glm::vec3{hl, form.height + std::min(0.12f, 0.8f * form.kerb), ht + 0.03f}, make_kit_box_map_along(Kit_axis::x));
     // The fenders lean with the water face, from over the plinth to under the coping.
-    const Kit_frame leaning{.origin = glm::vec3{0.0f, 0.0f, form.foot}, .y = glm::vec3{0.0f, 1.0f, -form.slope}};
+    const Kit_frame leaning = make_kit_frame_leaning(glm::vec3{0.0f, 0.0f, form.foot}, glm::vec2{0.0f, -form.slope});
     const float half = std::min(0.08f, 0.1f * hl);
     for (int k = 0; k < form.fenders; ++k) {
         const float x = -hl + ((2.0f * hl) * (static_cast<float>(k) + 0.5f) / static_cast<float>(form.fenders));
@@ -438,7 +438,7 @@ public:
 void add_table_leg(Kit_mesh_builder& builder, const glm::vec3& foot, const glm::vec3& head, const float half)
 {
     const glm::vec3 run = head - foot;
-    const Kit_frame place{.origin = foot, .y = glm::vec3{run.x / run.y, 1.0f, run.z / run.y}};
+    const Kit_frame place = make_kit_frame_leaning(foot, glm::vec2{run.x / run.y, run.z / run.y});
     builder.add_box(place, glm::vec3{-half, 0.0f, -half}, glm::vec3{half, run.y, half}, make_kit_box_map_along(Kit_axis::y));
 }
 
@@ -826,7 +826,7 @@ void generate_cart(const Kit_parameter_values& values, GEO::Mesh& mesh)
         constexpr std::array<uint32_t, 7> band_slots{
             cart_metal_slot, cart_wood_slot, cart_metal_slot, cart_metal_slot, cart_metal_slot, cart_wood_slot, cart_metal_slot
         };
-        const Kit_frame turned{.origin = glm::vec3{side * (form.half_w - b), form.axle_y, 0.0f}, .x = -y_axis, .y = x_axis, .z = z_axis};
+        const Kit_frame turned = make_kit_frame_along(glm::vec3{side * (form.half_w - b), form.axle_y, 0.0f}, x_axis);
         add_lathe(builder, turned, Kit_lathe{.rings = rings, .segments = form.segments, .phase = Kit_lathe_phase::side, .band_slots = band_slots});
     }
     builder.write(mesh);
@@ -931,7 +931,7 @@ void generate_well(const Kit_parameter_values& values, GEO::Mesh& mesh)
         const float axle_y = form.wall + (0.55f * (form.beam_y - form.wall));
         const float drum   = 0.6f * p;
         {
-            const Kit_frame turned{.origin = glm::vec3{0.0f, axle_y, 0.0f}, .x = -y_axis, .y = x_axis, .z = z_axis};
+            const Kit_frame turned = make_kit_frame_along(glm::vec3{0.0f, axle_y, 0.0f}, x_axis);
             const float reach = form.post_x + p;
             const std::array<Kit_lathe_ring, 6> rings{{
                 {0.4f * drum, -reach}, {0.4f * drum, -0.6f * r}, {drum, -0.6f * r}, {drum, 0.6f * r}, {0.4f * drum, 0.6f * r}, {0.4f * drum, reach}

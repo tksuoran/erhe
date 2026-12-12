@@ -839,18 +839,18 @@ auto make_kit_leaf_frame(const std::span<const glm::vec3> points, const glm::vec
     return Kit_leaf_frame{.attachment = origin + (nearest * direction), .tip = origin + (farthest * direction), .across = widest * side};
 }
 
-auto add_kit_wire(Kit_mesh_builder& builder, const std::span<const Kit_wire_point> points, const float half_up, const float half_side, const std::span<const float> station_s) -> uint32_t
+auto add_kit_wire(Kit_mesh_builder& builder, const std::span<const Kit_sweep_station> points, const float half_up, const float half_side, const std::span<const float> station_s) -> uint32_t
 {
     std::vector<Kit_sweep_station> stations;
     stations.reserve(points.size());
-    for (const Kit_wire_point& point : points) {
+    for (const Kit_sweep_station& point : points) {
         stations.push_back(Kit_sweep_station{.center = point.center, .side = -half_side * point.side, .up = half_up * point.up});
     }
     const std::array<glm::vec2, 4> section{{{0.0f, -1.0f}, {1.0f, 0.0f}, {0.0f, 1.0f}, {-1.0f, 0.0f}}};
     return add_sweep(builder, Kit_sweep{.stations = stations, .section = section, .cell = Kit_loft_cell::diagonal_a, .station_s = station_s});
 }
 
-void add_kit_wire(Kit_mesh_builder& builder, const std::span<const Kit_wire_point> points, const float half)
+void add_kit_wire(Kit_mesh_builder& builder, const std::span<const Kit_sweep_station> points, const float half)
 {
     add_kit_wire(builder, points, half, half);
 }
@@ -869,12 +869,12 @@ void get_kit_longest_cell_t(const std::span<const glm::vec3> points, const int p
     }
 }
 
-void get_kit_wire_station_s(const std::span<const Kit_wire_point> points, const float half_up, const float half_side, std::vector<float>& out_station_s)
+void get_kit_wire_station_s(const std::span<const Kit_sweep_station> points, const float half_up, const float half_side, std::vector<float>& out_station_s)
 {
     const std::array<glm::vec2, 4> section{{{0.0f, -1.0f}, {1.0f, 0.0f}, {0.0f, 1.0f}, {-1.0f, 0.0f}}};
     std::vector<glm::vec3> corners;
     corners.reserve(section.size() * points.size());
-    for (const Kit_wire_point& point : points) {
+    for (const Kit_sweep_station& point : points) {
         for (const glm::vec2& factor : section) {
             corners.push_back(point.center + ((-half_side * factor.x) * point.side) + ((half_up * factor.y) * point.up));
         }

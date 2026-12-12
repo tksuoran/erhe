@@ -113,7 +113,8 @@ the ceiling at its range maxima.
   period unwraps the s of each facet added while it lives against the
   facet's first corner (a difference above half the period moves by one
   period), so a ring closing with `(i + 1) % n` needs no seam vertex; the
-  builder verifies that each such facet spans less than half the period. `set_facet_params()` replaces the
+  builder verifies that each such facet spans less than half the period.
+  `set_facet_params()` replaces the
   corners of the facet added last, for a vertex that takes two values (a
   hard edge, a cap). `map_planar(first_facet, frame)` maps the facets from
   `first_facet` on in their own planes from a `Kit_texture_frame` (T4 of
@@ -204,7 +205,7 @@ the ceiling at its range maxima.
   stations follow `detail`; t around the first station's section), takes its
   seam point by the lathe's rule from the first station's frame; its end
   rings are hard edges by the loft's rule. `add_kit_wire()` is a
-  sweep of a four-corner section along `Kit_wire_point`s;
+  sweep of a four-corner section along `Kit_sweep_station`s;
   `add_kit_flat_prism()` an extrusion of a level outline down by a depth,
   either way around; `add_kit_outline_prism()` an extrusion of an (x, y)
   outline from one z to another (a dentil, a railing member);
@@ -264,7 +265,7 @@ the ceiling at its range maxima.
     loft's vertices carry that loft's (s, t), and a facet whose vertices all
     carry parameters takes them, so it would read two unrelated maps. A
     `ruled` strip writes its corners only, so a face on its vertices has no
-    coordinates until it states them (K1).
+    coordinates until it states them.
   - A ring roof's sides (the slab's underside, fascia and top, the body's
     wall and slope) are faces side by side between rings of corners, a
     triangle where a ring's side collapses (hip ends, ridge, apex), mapped
@@ -1420,12 +1421,11 @@ lantern independently.
   square one (1296); the topology follows from `cap` alone.
 - Texture coordinates: the flat fans of the pedestal, the platform, the flame,
   the collar and the cap's underside are flat faces (T4); the cap's top ring,
-  under its low top fan, and its hips (its corners' edges) are hard. The cap maps around at its widest
-  ring's length and along by its longest cells. A window panel is
-  two lofts, the opening's wall and the outer edge, each with its own length
-  around from the geometric mean of the outline's and the opening's shares,
-  and the front and back plates between them, flat (T4). The collar's top is
-  flat (0.927 on both rings) and the jewel starts at 0.928.
+  under its low top fan, and its hips (its corners' edges) are hard. The cap
+  maps around at its widest ring's length and along by its longest cells. A
+  window panel is two lofts, the opening's wall and the outer edge, each
+  around at its own widest ring's length, and the front and back plates
+  between them, flat (T4).
 
 ### Tunnel
 
@@ -1733,8 +1733,7 @@ edge (T7), the caps map by T4 (`planar`). Its `around_length` is the profile's
 length at scale 1 from the dimensions, so the tile count does not follow the
 profile's point count (T9); the palm trunk, crownshaft and nuts pass the
 circumference of their radius. A trunk's ring bulge or flare narrows the upper
-rings against the widest, which K4 reports as metric facets below 1 / 1.5 of
-a tile.
+rings against the widest, so their facets are denser than a tile.
 
 The builder's other helpers (P4 of `doc/plans/level_kit_extra_shapes.md`):
 `add_beam(a, b, width, height)` adds a box from a to b (a and b distinct, a
@@ -2245,8 +2244,8 @@ Texture coordinates:
   u along the rim from the first ear and v down from the rim's upper edge. The
   rim, and each notch's ray, are hard edges.
 - `starfish`: the arms' flanks are a loft (T6) around the outline, u by the
-  widest ring's shares, v by the longest cells; the
-  underside is flat (T4) and the upper side one patch seen from above (T11).
+  widest ring's shares, v by the longest cells; the underside is flat (T4)
+  and the upper side one patch seen from above (T11).
   The knobs are pyramids (L5).
 
 ### Blocky tree

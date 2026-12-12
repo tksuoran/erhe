@@ -10,7 +10,7 @@ construction" and `doc/editor/level_tools.md` "Kit brushes", and follows the
 conventions of `doc/erhe/geometry.md` "Shape texture coordinates".
 
 Done: A1 - A4 (with A3b), P0 - P15, R0 and R0F, R1 and R1F, B4, B5, C1,
-C2, C3, C4, C5, C6 (the plant and rock shapes of its files wait for C8 and C9), C7, R2, R2F, R2G, R3, R3F, R3G, R3G2; Q1 - Q9 ruled (U5, U6, U9), U7, U8, U10 - U15 ruled. Next: R3H, C8, C9, D1, D2, R4,
+C2, C3, C4, C5, C6 (the plant and rock shapes of its files wait for C8 and C9), C7, R2, R2F, R2G, R3, R3F, R3G, R3G2, R3H; Q1 - Q9 ruled (U5, U6, U9), U7, U8, U10 - U15 ruled. Next: C8, C9, D1, D2, R4,
 D3. Each unit's line under "Units" states its
 present state.
 
@@ -1121,9 +1121,8 @@ point or length), and adds the files' shapes to the enforcement list.
   lathes hard rings; the files' shapes enforced, `Kit_texcoords.c3_forms`
   checks the other forms.
 - C4 (`sonnet`, done) `kit_shapes_extra_17_24.cpp`, `kit_shapes_extra_25_32.cpp`,
-  `kit_shapes_extra_33_36.cpp`: the tunnel bore maps s along its outline
-  (measured on a fine outline, so it does not follow `segments`) and t along
-  X, its ends and outer faces planar; the boat's skins and rim state their
+  `kit_shapes_extra_33_36.cpp`: the tunnel bore maps `along` (U13: u along
+  X, v around its outline, which does not follow `segments`), its ends and outer faces planar; the boat's skins and rim state their
   corners from the (station, strake) grid (s the longest step along a strake,
   t the arc across the station) and its gunwale rim is one strip around the bow
   with a whole-tile seam at the stem; flat ends of lathes, the antenna dish's
@@ -1172,8 +1171,7 @@ point or length), and adds the files' shapes to the enforcement list.
   meet their bands at hard rings, its cap's hips are hard. The bridge deck, log, shell and
   stone lantern are enforced (the buttress and the blocky tree were) and
   `Kit_texcoords.c7_forms` checks the other forms of all six (about 200, a third
-  also smooth). For the user to review: the stone lantern's collar top is flat
-  (0.927 on both rings, 0.928 and 0.934 before); the scallop's rim and notch
+  also smooth). For the user to review: the scallop's rim and notch
   rays and the lantern's cap hips and flat tops shade as hard edges. Limits
   found (R3F re-ran the forms inside derive ranges; its line has the present
   list): the driftwood form (its bark patch of whole cells moves with the
@@ -1260,12 +1258,18 @@ point or length), and adds the files' shapes to the enforcement list.
   fitted and the projected maps, so it comes from the geometry, not the map).
   The 23 scallop rows are back in `c7_forms` with two forms of 11 and 12 ribs
   that the rim-length u failed; `c7_scallop_forms_but_stretch` is deleted.
-- R3H (`sonnet`) R3 findings 7 (the literal frames by the makers,
-  `Kit_wire_point` renamed `Kit_sweep_station`), 8, 9, 12 and 13: the shape
-  document without history or check labels, `c3_forms` running
-  `check_kit_shape()`, a driftwood row, tests of the direction and seam
-  claims, one-line comments, and contact sheets of C3 - C7 re-rendered lit
-  from above, framed to each shape, labelled.
+- R3H (`sonnet`, done) R3 findings 7 (the along, leaning and rising literal
+  `Kit_frame`s are the frame makers' now, the wire's points are
+  `Kit_sweep_station`s with unit `up` and `side`, so `Kit_wire_point` is gone;
+  no pin row moved), 8, 9, 12 and 13. `c3_forms` runs `check_kit_shape()`.
+  Tests of the direction and seam claims: the bridge pier shaft along Y and its
+  plinth along Z, the buttress drip courses along X, the tunnel bore along X and
+  independent of `segments`, the bolt shank's v across its turns, the boat
+  rim's whole-tile seam at the stem, and driftwood failing nothing but K7. The
+  contact sheets `logs/c3_contact_sheet.png` - `logs/c7_contact_sheet.png` are
+  re-rendered with `scripts/level_shape_render.py --fit --lights-off --sun 3
+  --ambient 0.5`: each shape framed to its bounds, a uv pass and a tangent pass
+  side by side, every tile labelled; C6's plant and rock shapes are left out.
 - C8 (`opus`) `kit_shapes_nature_rocks.cpp`,
   `kit_shapes_nature_terrain.cpp` and the rock shapes left by C6: T11,
   the projections of Q6 over the lofts (N4).

@@ -316,9 +316,8 @@ void add_split_quad(Kit_mesh_builder& builder, const uint32_t a, const uint32_t 
     builder.add_triangle(a, c, d);
 }
 
-// The shank from its tip as a right-hand helical thread whose last turn runs out (doc/editor/level_kit_shapes.md "Bolt").
-// Its coordinates: u around the axis from the back (the shank is under two tiles around, Q2), v the profile's arc length
-// from the top, the profile taken along the thread's rise, so the map continues across the turns.
+// The shank from its tip as a right-hand helical thread whose last turn runs out; its map continues across the turns
+// (doc/editor/level_kit_shapes.md "Bolt").
 void add_helical_shank(Kit_mesh_builder& builder, const float r, const float minor, const float thread, const int turns, const float length)
 {
     const int         points = get_bolt_helix_points(turns);
@@ -541,7 +540,7 @@ void generate_nut(const Kit_parameter_values& values, GEO::Mesh& mesh)
         add_lathe(builder, Kit_frame{}, Kit_lathe{.rings = rings, .segments = 12, .bottom = Kit_lathe_cap::loop, .top = Kit_lathe_cap::loop});
         // A wing leans out of each side.
         for (const float side : {-1.0f, 1.0f}) {
-            const Kit_frame place{.origin = glm::vec3{side * 0.72f * d, 0.15f * h, 0.0f}, .y = glm::vec3{side * 0.55f, 1.0f, 0.0f}};
+            const Kit_frame place = make_kit_frame_leaning(glm::vec3{side * 0.72f * d, 0.15f * h, 0.0f}, glm::vec2{side * 0.55f, 0.0f});
             const float     inner = (side > 0.0f) ? -0.3f : -0.4f; // each wing reaches further outward
             builder.add_box(place, glm::vec3{inner * d, 0.0f, -0.08f * d}, glm::vec3{(inner + 0.7f) * d, 1.75f * h, 0.08f * d});
         }
@@ -623,7 +622,7 @@ void generate_spring(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const int   total = spring.coils * spring_stretches;
     Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     builder.set_slot(spring_steel_slot);
-    std::vector<Kit_wire_point> points;
+    std::vector<Kit_sweep_station> points;
     std::vector<float>          station_s;
     if (spring.form == Spring_form::extension) {
         // Along X; no point of a coil lies straight under the axis, so the spring rests on two lines.
@@ -633,7 +632,7 @@ void generate_spring(const Kit_parameter_values& values, GEO::Mesh& mesh)
             const float     turn  = static_cast<float>(k) / static_cast<float>(spring_stretches);
             const float     angle = kit_two_pi * (turn + (0.5f / static_cast<float>(spring_stretches)));
             const glm::vec3 out{0.0f, -std::cos(angle), -std::sin(angle)};
-            points.push_back(Kit_wire_point{.center = glm::vec3{start + (pitch * turn), spring.axis_y, 0.0f} + (r * out), .up = x_axis, .side = out});
+            points.push_back(Kit_sweep_station{.center = glm::vec3{start + (pitch * turn), spring.axis_y, 0.0f} + (r * out), .side = out, .up = x_axis});
         }
         // A hook at each end: half a ring of the coil's radius from the coil's end point, in the plane through the
         // axis and that point, so it rises from the coil's lowest side.
@@ -641,14 +640,14 @@ void generate_spring(const Kit_parameter_values& values, GEO::Mesh& mesh)
         const glm::vec3 rise{0.0f, std::cos(end_angle), std::sin(end_angle)};
         const glm::vec3 normal = glm::cross(x_axis, rise);
         // One wire: the hooks continue the coil, the joints mitred between the coil's frame and the hook's.
-        const auto hook_point = [&](const float side, const int k) -> Kit_wire_point {
+        const auto hook_point = [&](const float side, const int k) -> Kit_sweep_station {
             const float     angle = pi * ((static_cast<float>(k) / static_cast<float>(spring_hook)) - 0.5f);
             const glm::vec3 out   = ((side * std::cos(angle)) * x_axis) + (std::sin(angle) * rise);
             const glm::vec3 center{side * (-start), spring.axis_y, 0.0f};
             // Toward the coil at the start, away from it at the end: `up` keeps the travel crossed with it `out`.
-            return Kit_wire_point{.center = center + (r * out), .up = normal, .side = out};
+            return Kit_sweep_station{.center = center + (r * out), .side = out, .up = normal};
         };
-        std::vector<Kit_wire_point> wire;
+        std::vector<Kit_sweep_station> wire;
         for (int k = spring_hook; k > 0; --k) {
             wire.push_back(hook_point(-1.0f, k));
         }
@@ -679,14 +678,14 @@ void generate_spring(const Kit_parameter_values& values, GEO::Mesh& mesh)
                     y = second + ((top - second) * static_cast<float>(k - spring_stretches) / static_cast<float>(total - spring_stretches));
                 }
             }
-            points.push_back(Kit_wire_point{.center = (r * out) + (y * y_axis), .up = y_axis, .side = out});
+            points.push_back(Kit_sweep_station{.center = (r * out) + (y * y_axis), .side = out, .up = y_axis});
         }
         const float leg = spring_leg * 2.0f * r;
         if (!compression) {
             // A leg from each end along the wire's tangent, the wire's own first and last stretch: toward +Z on the
             // ground, toward -Z at the top.
-            points.insert(points.begin(), Kit_wire_point{.center = glm::vec3{r, half, leg}, .up = y_axis, .side = x_axis});
-            points.push_back(Kit_wire_point{.center = glm::vec3{r, top, -leg}, .up = y_axis, .side = x_axis});
+            points.insert(points.begin(), Kit_sweep_station{.center = glm::vec3{r, half, leg}, .side = x_axis, .up = y_axis});
+            points.push_back(Kit_sweep_station{.center = glm::vec3{r, top, -leg}, .side = x_axis, .up = y_axis});
         }
         get_kit_wire_station_s(points, half, half, station_s);
         add_kit_wire(builder, points, half, half, station_s);

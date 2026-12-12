@@ -224,9 +224,8 @@ void add_arch_band(
     add_loft(builder, Kit_loft{.points = points, .point_count = 4, .band_slots = band_slots, .map = Kit_loft_map::along, .seam_point = 0});
 }
 
-// The wall between a polyline and the level line over it, through z = +-half_z: an extrusion (L5) along z of the outline
-// (the level line from the right, then the polyline back from the left) closed by one convex cell between neighbouring
-// points, so its faces front and back are flat (T4) and the seam lies at the level line's right corner, a hard edge.
+// The wall between a polyline and the level line over it, through z = +-half_z: an extrusion (L5) along z of the
+// outline in convex cells, so its front and back are flat (T4); the seam lies at the level line's right corner.
 void add_spandrel_wall(Kit_mesh_builder& builder, const std::span<const glm::vec2> lower, const float level, const float half_z)
 {
     const uint32_t count = static_cast<uint32_t>(lower.size());
@@ -1655,9 +1654,8 @@ constexpr std::array<glm::vec2, 12> lantern_circle_12{{
 
 enum class Lantern_window : unsigned int { open = 0, moon };
 
-// A window panel: a slab of the thickness behind `center` on its outer face, half_size wide and high, around an
-// opening: a rectangle inside a frame, or a round moon window: four rings, the outline's front, the opening's front and
-// back, the outline's back.
+// A window panel behind `center` on its outer face around an opening (a framed rectangle or a moon): four rings, the
+// outline's front, the opening's front and back, the outline's back.
 void add_lantern_panel(Kit_mesh_builder& builder, const glm::vec3& center, const glm::vec3& normal, const glm::vec2 half_size, const float thickness, const Lantern_window window)
 {
     const glm::vec3 right{normal.z, 0.0f, -normal.x}; // seen from outside

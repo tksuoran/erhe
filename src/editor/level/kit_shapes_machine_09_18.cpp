@@ -574,14 +574,14 @@ void generate_worm(const Kit_parameter_values& values, GEO::Mesh& mesh)
         const int total = worm.turns * worm_stretches;
         for (int start = 0; start < worm.starts; ++start) {
             // No point of a turn lies straight under the axis, so the worm rests on two lines.
-            std::vector<Kit_wire_point> points;
+            std::vector<Kit_sweep_station> points;
             std::vector<float>          station_s;
             for (int k = 0; k <= total; ++k) {
                 const float     turn  = static_cast<float>(k) / static_cast<float>(worm_stretches);
                 const float     angle = kit_two_pi * (turn + (0.5f / static_cast<float>(worm_stretches)) + (static_cast<float>(start) / static_cast<float>(worm.starts)));
                 const glm::vec3 out{0.0f, -std::cos(angle), -std::sin(angle)};
                 const float     x     = (-0.5f * worm.length) + worm.shift + (worm.lead * turn);
-                points.push_back(Kit_wire_point{.center = glm::vec3{x, worm.axis_y, 0.0f} + (worm.middle * out), .up = x_axis, .side = out});
+                points.push_back(Kit_sweep_station{.center = glm::vec3{x, worm.axis_y, 0.0f} + (worm.middle * out), .side = out, .up = x_axis});
             }
             get_kit_wire_station_s(points, worm.half, worm.depth, station_s);
             add_kit_wire(builder, points, worm.half, worm.depth, station_s);
@@ -674,11 +674,11 @@ void generate_washer(const Kit_parameter_values& values, GEO::Mesh& mesh)
         builder.set_slot(washer_steel_slot);
         const float half   = 0.5f * washer_section * t;
         const float center = std::max(0.75f * d, (0.55f * d) + half); // the bore clears a bolt of the diameter
-        std::vector<Kit_wire_point> points;
+        std::vector<Kit_sweep_station> points;
         for (int k = 0; k <= washer_stretches; ++k) {
             const glm::vec3 out  = get_kit_around_y(glm::radians(340.0f) * static_cast<float>(k) / static_cast<float>(washer_stretches));
             const float     rise = (k <= washer_flat) ? 0.0f : (static_cast<float>(k - washer_flat) / static_cast<float>(washer_stretches - washer_flat));
-            points.push_back(Kit_wire_point{.center = (center * out) + ((half + (rise * washer_rise * 2.0f * half)) * y_axis), .up = y_axis, .side = out});
+            points.push_back(Kit_sweep_station{.center = (center * out) + ((half + (rise * washer_rise * 2.0f * half)) * y_axis), .side = out, .up = y_axis});
         }
         std::vector<float> station_s;
         get_kit_wire_station_s(points, half, half, station_s);

@@ -510,7 +510,7 @@ void generate_tank(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const Kit_lathe_cap cap = (form.ends == Tank_ends::cone) ? Kit_lathe_cap::point : Kit_lathe_cap::polygon;
     Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     if (form.lying) {
-        const Kit_frame place{.origin = glm::vec3{-0.5f * l, form.axis_y, 0.0f}, .x = -y_axis, .y = x_axis, .z = z_axis};
+        const Kit_frame place = make_kit_frame_along(glm::vec3{-0.5f * l, form.axis_y, 0.0f}, x_axis);
         add_lathe(builder, place, Kit_lathe{.rings = rings, .segments = form.segments, .phase = Kit_lathe_phase::side, .bottom = cap, .top = cap, .bottom_y = 0.0f, .top_y = l, .band_slots = slots});
         // Two saddles under the drum.
         builder.set_slot(tank_trim_slot);

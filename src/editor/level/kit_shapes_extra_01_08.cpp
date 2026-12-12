@@ -298,7 +298,7 @@ void generate_barrel(const Kit_parameter_values& values, GEO::Mesh& mesh)
     Kit_frame place{.origin = glm::vec3{0.0f, half_h, 0.0f}};
     if (form.lying) {
         // The barrel's axis along +X; a side of each ring faces the ground.
-        place = Kit_frame{.origin = glm::vec3{0.0f, form.axis_height, 0.0f}, .x = -y_axis, .y = x_axis, .z = z_axis};
+        place = make_kit_frame_along(glm::vec3{0.0f, form.axis_height, 0.0f}, x_axis);
     }
     add_lathe(builder, place, Kit_lathe{.rings = rings, .segments = form.segments, .phase = Kit_lathe_phase::side, .band_slots = band_slots});
     if (form.lying) {
@@ -599,7 +599,7 @@ void generate_ladder(const Kit_parameter_values& values, GEO::Mesh& mesh)
     Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     builder.set_slot(ladder_wood_slot);
     // The rails: their feet and tops are level.
-    const Kit_frame leaning{.y = glm::vec3{0.0f, 1.0f, -form.run / form.height}};
+    const Kit_frame leaning = make_kit_frame_leaning(glm::vec3{0.0f}, glm::vec2{0.0f, -form.run / form.height});
     for (const float side : {-1.0f, 1.0f}) {
         const float x0 = side * (form.half_w - form.rail_w);
         const float x1 = side * form.half_w;

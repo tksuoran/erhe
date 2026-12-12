@@ -123,7 +123,8 @@ rows in `kit_shape_rows_starter.cpp` and their tests in
 prefix>] [--parameters <json object>] [--tag <name>] [--detail
 <x,y,z,distance>] [--azimuth <degrees>] [--elevation <degrees>] [--sun
 <intensity>] [--ambient <level>] [--light-shadows] [--uv-check]
-[--uv-repeat <r>] [--shader-debug <n>] [--save <path>] [--keep-open]` launches the editor and builds one scene with a row per shape
+[--uv-repeat <r>] [--shader-debug <n>] [--fit] [--lights-off] [--save <path>]
+[--keep-open]` launches the editor and builds one scene with a row per shape
 of `level_get_kits` (or the shapes `--only` names: a comma-separated list
 of shape ids and id prefixes) at the default values, each piece alone on a ground pad of
 its own (floor slabs, tiled where the pad is wider than a slab's 64 m); a
@@ -141,7 +142,9 @@ distance (a negative x is written `--detail=-1,2,0,6`); `--azimuth` and
 and `--ambient <level>` sets the scene's ambient light: a scene whose only
 light is a piece's own renders everything that light does not reach black,
 so a lit shape is rendered with both; `--light-shadows` turns shadow casting
-on for the pieces' light nodes. `--uv-check` gives every slot of every piece
+on for the pieces' light nodes; `--lights-off` sets their intensity to 0, so
+the sun and the ambient light alone light the image. `--fit` frames each piece
+to its own bounds instead of its size class. `--uv-check` gives every slot of every piece
 one material, `UV Grid`, with the texture `res/editor/images/uv_check_grid.png`
 (made by `scripts/make_uv_check_grid.py`): one image is one texture repeat,
 so one tile; each of its 8 x 8 cells carries a label, the column letter A -
