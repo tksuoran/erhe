@@ -1190,7 +1190,10 @@ or not visible; the locked session and the unfocused fullscreen window stay
 environment variable `ERHE_DISABLE_POWER_SAVE=1` turns power save off for one
 run without touching the file: a windowed editor a script launches in the
 background is unfocused, and each script decides whether it wants the
-reduced rate (`doc/testing.md` "Verify scripts"). OpenXR runs are never
+reduced rate (`doc/testing.md` "Verify scripts").
+`ERHE_FRAME_PACING_ENFORCE=0|1` overrides `frame_pacing_enforce` of
+`erhe_graphics.json` in the same way: with 0 the pacer only observes and
+frames follow each other as fast as the present mode lets them. OpenXR runs are never
 reduced (the desktop window only mirrors the headset).
 
 Who holds the unfocused rate depends on the frame pacer

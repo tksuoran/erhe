@@ -138,9 +138,6 @@ void Texture_graph_baker::release_finished_graphs()
         ++retired.age;
     }
     std::erase_if(m_retired_bytes, [](const Retired_bytes& retired) -> bool { return retired.age > c_retired_updates; });
-    if (!m_running_graphs.empty()) {
-        m_peak_released_bytes = std::max(m_peak_released_bytes, get_released_graph_bytes());
-    }
     // A graph shown, removed or finished since it was queued does not hold up the others.
     std::erase_if(
         m_bake_queue,
@@ -170,6 +167,10 @@ void Texture_graph_baker::release_finished_graphs()
             return true;
         }
     );
+    // After the releases: a bake that ran within this frame counts through its retired bytes.
+    if (!m_running_graphs.empty() || !m_retired_bytes.empty()) {
+        m_peak_released_bytes = std::max(m_peak_released_bytes, get_released_graph_bytes());
+    }
     std::erase_if(
         m_readback_holds,
         [](Readback_hold& hold) -> bool {

@@ -101,9 +101,9 @@ the editor compiles; a second run passes. Judge that case on the second run.
   at that editor with `ERHE_MCP_TEST_PORT` (default 3743); each case waits
   `ERHE_MCP_TEST_TIMEOUT_S` seconds (default 30) before launching one.
 - The editors run on the deterministic clock (`ERHE_DETERMINISTIC_CLOCK=1`),
-  with the default window layout (`ERHE_DEFAULT_LAYOUT=1`) and without the
-  unfocused frame cap (`ERHE_DISABLE_POWER_SAVE=1`: a call waits for a frame,
-  which under the cap takes 33 ms), all set by the launcher ("Verify scripts" below, `doc/agents/editor_runs.md`), and no case waits with a
+  with the default window layout (`ERHE_DEFAULT_LAYOUT=1`) and at the full
+  frame rate (`ERHE_DISABLE_POWER_SAVE=1`, `ERHE_FRAME_PACING_ENFORCE=0`), all
+  set by the launcher ("Verify scripts" below, `doc/agents/editor_runs.md`), and no case waits with a
   time-based sleep: `wait_until_idle()` reads `get_async_status` after two
   `advance_time` frames until two consecutive reads are idle, a save is read
   with `get_save_status` between `wait_frames` calls, and the double-click
@@ -161,7 +161,10 @@ editor: no time-based sleeps"):
 - `Editor` also sets `ERHE_DISABLE_POWER_SAVE=1`: a windowed editor a script
   launches is unfocused, and power save would cap it at `unfocused_fps`
   (`doc/editor/editor.md` "Power save"). Each script that launches an editor
-  itself decides the same; the wall-clock benchmarks (`bistro_frame_bench.py`,
+  itself decides the same. It sets `ERHE_FRAME_PACING_ENFORCE=0` too
+  (`doc/editor/editor.md` "Power save"): every MCP call waits for a frame,
+  about 17 ms under the pacer of a 60 Hz display and 1.6 ms without it.
+  The wall-clock benchmarks (`bistro_frame_bench.py`,
   `render_thread_bench.py`) and `frame_pacing_live_gate.py` set it.
 - The main loop serves the MCP queue once per frame, so each call of a client
   that waits for its reply lands in a later frame than the one before. A poll
@@ -214,8 +217,9 @@ same two environment variables, and their `Editor.create_scene()` isolates the
 new scene's viewport (`scripts/mcp_viewport_isolation.py`): a new scene's
 viewport opens as a hidden dock tab behind the Default Scene's.
 
-`--timings` (level_tools_verify, curve_verify; `scripts/verify_timings.py`)
-prints where a run's time went: wall time per top-level check group, the time
+`scripts/verify_timings.py <script> <its arguments>` runs a script that
+launches through `prepared_asset_verify.Editor` (level_tools_verify and
+curve_verify take `--timings` instead) and prints where its time went: wall time per top-level check group, the time
 in each `Editor` wait (startup, wait_idle, save, close, ...), the sleeps by
 the wait or function that slept, and count and time per MCP tool.
 

@@ -223,6 +223,8 @@ class Editor:
         env.setdefault("ERHE_DEFAULT_LAYOUT", "1")
         # A windowed editor launched in the background is unfocused: full rate, not the power save cap.
         env.setdefault("ERHE_DISABLE_POWER_SAVE", "1")
+        # Every MCP call waits for a frame: frames follow each other, not the display's refresh.
+        env.setdefault("ERHE_FRAME_PACING_ENFORCE", "0")
         flags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
         self.process = subprocess.Popen([self.exe], cwd=workdir, env=env, creationflags=flags,
                                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -2273,11 +2275,15 @@ def check_graph_renders(label, source_images, run_images):
 
 
 def make_workdir(work, name):
-    """A working directory for editors whose cache/ is their own."""
+    """A working directory for editors whose cache/ is their own. The shader and pipeline caches are the
+    repository's: their files are named by content and replaced atomically, and a cold start compiles for 12 s."""
     workdir = os.path.join(work, name)
     os.makedirs(workdir)
     shutil.copytree(os.path.join(REPO_ROOT, "config"), os.path.join(workdir, "config"))
-    os.symlink(os.path.join(REPO_ROOT, "res"), os.path.join(workdir, "res"), target_is_directory=True)
+    for shared in ("spirv_cache", "pipeline_cache"):
+        os.makedirs(os.path.join(REPO_ROOT, shared), exist_ok=True)
+    for linked in ("res", "spirv_cache", "pipeline_cache"):
+        os.symlink(os.path.join(REPO_ROOT, linked), os.path.join(workdir, linked), target_is_directory=True)
     return workdir
 
 

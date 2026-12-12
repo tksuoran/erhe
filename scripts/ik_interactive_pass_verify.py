@@ -600,6 +600,8 @@ def launch_editor(editor_exe):
     # The deterministic clock and the default dock layout (doc/testing.md "Verify scripts").
     env.setdefault("ERHE_DETERMINISTIC_CLOCK", "1")
     env.setdefault("ERHE_DEFAULT_LAYOUT", "1")
+    env.setdefault("ERHE_DISABLE_POWER_SAVE", "1")
+    env.setdefault("ERHE_FRAME_PACING_ENFORCE", "0")
     flags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
     process = subprocess.Popen([exe], cwd=REPO_ROOT, env=env, creationflags=flags,
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

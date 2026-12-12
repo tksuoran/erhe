@@ -378,6 +378,7 @@ void apply_graphics_config_environment_overrides(Graphics_config& graphics_confi
 {
     apply_graphics_config_environment_override("ERHE_FORCE_DISABLE_REVERSE_DEPTH", "force_disable_reverse_depth", graphics_config.force_disable_reverse_depth);
     apply_graphics_config_environment_override("ERHE_SPIRV_OPTIMIZATION",          "spirv_optimization",          graphics_config.spirv_optimization);
+    apply_graphics_config_environment_override("ERHE_FRAME_PACING_ENFORCE",        "frame_pacing_enforce",        graphics_config.frame_pacing_enforce);
 }
 
 // A thread count of 0 or less is one worker per hardware thread.
