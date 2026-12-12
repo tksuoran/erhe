@@ -22,7 +22,8 @@ enum class Block_encode_format : unsigned int {
 // The resampling filter of the levels (doc/erhe/graphics.md "Image reduction").
 enum class Mip_filter : unsigned int {
     box = 0, // 2x2 average on even sizes; no ringing, for masks and packed data
-    kaiser   // windowed sinc: sharper levels, slight ringing (clamped to [0, 1])
+    kaiser,  // windowed sinc: sharper levels, slight ringing (clamped to [0, 1])
+    lanczos  // LANCIR Lanczos a = 3: sharper still, more ringing (clamped to [0, 1])
 };
 
 // How the filter reads past an edge, per axis: wrap for a tiling texture.

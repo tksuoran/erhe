@@ -129,7 +129,7 @@ TEST(Image_encoder, wrapped_levels_follow_a_shift_of_a_tiling_image)
     constexpr int height = 32;
     for (const Format format : {Format::format_8_vec4_unorm, Format::format_8_vec4_srgb}) {
         const bool srgb = (format == Format::format_8_vec4_srgb);
-        for (const Mip_filter filter : {Mip_filter::box, Mip_filter::kaiser}) {
+        for (const Mip_filter filter : {Mip_filter::box, Mip_filter::kaiser, Mip_filter::lanczos}) {
             std::vector<std::vector<std::uint8_t>> levels;
             std::vector<std::vector<std::uint8_t>> shifted_levels;
             const Mip_filtering wrap{.filter = filter, .edge_u = Mip_edge::wrap, .edge_v = Mip_edge::wrap};
@@ -139,7 +139,7 @@ TEST(Image_encoder, wrapped_levels_follow_a_shift_of_a_tiling_image)
             ASSERT_EQ(levels[1].size(), static_cast<std::size_t>(width / 2) * (height / 2) * 4);
             EXPECT_LE(max_difference(levels[1], unshift_level_1(shifted_levels[1], width / 2, height / 2)), 1);
 
-            if (filter == Mip_filter::kaiser) {
+            if (filter != Mip_filter::box) {
                 // Clamped edges see the other side of the tile differently once shifted.
                 const Mip_filtering clamp{.filter = filter};
                 erhe::graphics::make_rgba8_mip_chain(make_periodic(width, height, 0, 0), width, height, srgb, clamp, 2, levels);
@@ -158,7 +158,7 @@ TEST(Image_encoder, mip_chain_keeps_a_constant_image_and_halves_odd_sizes)
     for (int i = 0; i < width * height; ++i) {
         pixels.insert(pixels.end(), {200, 90, 17, 128});
     }
-    for (const Mip_filter filter : {Mip_filter::box, Mip_filter::kaiser}) {
+    for (const Mip_filter filter : {Mip_filter::box, Mip_filter::kaiser, Mip_filter::lanczos}) {
         for (const Mip_edge edge : {Mip_edge::clamp, Mip_edge::wrap, Mip_edge::mirror}) {
             std::vector<std::vector<std::uint8_t>> levels;
             erhe::graphics::make_rgba8_mip_chain(pixels, width, height, true, Mip_filtering{.filter = filter, .edge_u = edge, .edge_v = edge}, 0, levels);
@@ -227,6 +227,134 @@ TEST(Image_encoder, astc_level_zero_decodes_close_to_the_source)
         max_error = std::max(max_error, std::abs(static_cast<int>(pixels[i]) - static_cast<int>(decoded[i])));
     }
     EXPECT_LE(max_error, 8);
+}
+
+// Lanczos a = 3 at resizing step k, the kernel LANCIR designs.
+[[nodiscard]] auto lanczos3(const double t) -> double
+{
+    constexpr double pi = 3.141592653589793;
+    if (std::abs(t) >= 3.0) {
+        return 0.0;
+    }
+    if (std::abs(t) < 1.0e-12) {
+        return 1.0;
+    }
+    const double x = pi * t;
+    return (std::sin(x) / x) * (std::sin(x / 3.0) / (x / 3.0));
+}
+
+// One halving of one channel of a wrapped image, from the kernel directly.
+[[nodiscard]] auto reference_halving(
+    const std::vector<std::uint8_t>& pixels,
+    const int                        width,
+    const int                        height,
+    const int                        channel
+) -> std::vector<std::uint8_t>
+{
+    constexpr double k     = 2.0;
+    constexpr int    reach = 6; // 3 * k
+    const int dst_width  = width  / 2;
+    const int dst_height = height / 2;
+    std::vector<std::uint8_t> result(static_cast<std::size_t>(dst_width) * static_cast<std::size_t>(dst_height));
+    for (int dst_y = 0; dst_y < dst_height; ++dst_y) {
+        for (int dst_x = 0; dst_x < dst_width; ++dst_x) {
+            // LANCIR centers the kernel at ox + ((k - 1) / 2) + (k * i).
+            const double center_x = (k * static_cast<double>(dst_x)) + ((k - 1.0) * 0.5);
+            const double center_y = (k * static_cast<double>(dst_y)) + ((k - 1.0) * 0.5);
+            const int    first_x  = static_cast<int>(std::floor(center_x)) - reach;
+            const int    first_y  = static_cast<int>(std::floor(center_y)) - reach;
+            double sum    = 0.0;
+            double weight = 0.0;
+            for (int y = first_y; y <= (first_y + (2 * reach)); ++y) {
+                const double weight_y = lanczos3((static_cast<double>(y) - center_y) / k);
+                const int    src_y    = ((y % height) + height) % height;
+                for (int x = first_x; x <= (first_x + (2 * reach)); ++x) {
+                    const double weight_x = lanczos3((static_cast<double>(x) - center_x) / k);
+                    const int    src_x    = ((x % width) + width) % width;
+                    const std::size_t index =
+                        ((((static_cast<std::size_t>(src_y) * static_cast<std::size_t>(width)) + static_cast<std::size_t>(src_x)) * 4) +
+                         static_cast<std::size_t>(channel));
+                    sum    += weight_y * weight_x * (static_cast<double>(pixels[index]) / 255.0);
+                    weight += weight_y * weight_x;
+                }
+            }
+            const double value = std::clamp(sum / weight, 0.0, 1.0);
+            result[(static_cast<std::size_t>(dst_y) * static_cast<std::size_t>(dst_width)) + static_cast<std::size_t>(dst_x)] =
+                static_cast<std::uint8_t>(std::lround(value * 255.0));
+        }
+    }
+    return result;
+}
+
+TEST(Image_encoder, lanczos_level_matches_a_reference_halving)
+{
+    constexpr int    width  = 16;
+    constexpr int    height = 16;
+    constexpr double two_pi = 6.283185307179586;
+    std::vector<std::uint8_t> pixels;
+    for (int y = 0; y < height; ++y) {
+        for (int x = 0; x < width; ++x) {
+            const double u     = static_cast<double>(x) / static_cast<double>(width);
+            const double v     = static_cast<double>(y) / static_cast<double>(height);
+            const double value = 127.5 + (80.0 * std::sin(two_pi * ((2.0 * u) + v)));
+            pixels.push_back(static_cast<std::uint8_t>(std::lround(value)));
+            pixels.push_back(0);
+            pixels.push_back(0);
+            pixels.push_back(255);
+        }
+    }
+    const Mip_filtering wrap{.filter = Mip_filter::lanczos, .edge_u = Mip_edge::wrap, .edge_v = Mip_edge::wrap};
+    std::vector<std::vector<std::uint8_t>> levels;
+    erhe::graphics::make_rgba8_mip_chain(pixels, width, height, false, wrap, 2, levels);
+    ASSERT_EQ(levels.size(), std::size_t{2});
+
+    const std::vector<std::uint8_t> reference = reference_halving(pixels, width, height, 0);
+    ASSERT_EQ(reference.size(), static_cast<std::size_t>(width / 2) * (height / 2));
+    int max_error = 0;
+    for (std::size_t i = 0; i < reference.size(); ++i) {
+        max_error = std::max(max_error, std::abs(static_cast<int>(levels[1][i * 4]) - static_cast<int>(reference[i])));
+    }
+    EXPECT_LE(max_error, 1);
+}
+
+TEST(Image_encoder, lanczos_levels_stay_in_range)
+{
+    constexpr int width  = 32;
+    constexpr int height = 8;
+
+    // A step edge: the texels the kernel does not reach keep the plateau value exactly.
+    std::vector<std::uint8_t> step;
+    for (int y = 0; y < height; ++y) {
+        for (int x = 0; x < width; ++x) {
+            const std::uint8_t value = (x < (width / 2)) ? 20 : 230;
+            step.insert(step.end(), {value, value, value, 255});
+        }
+    }
+    std::vector<std::vector<std::uint8_t>> levels;
+    const Mip_filtering clamp_edges{.filter = Mip_filter::lanczos};
+    erhe::graphics::make_rgba8_mip_chain(step, width, height, false, clamp_edges, 2, levels);
+    ASSERT_EQ(levels.size(), std::size_t{2});
+    for (int x = 0; x <= 4; ++x) { // the kernel reaches 6 source texels from 2x + 0.5
+        EXPECT_EQ(levels[1][static_cast<std::size_t>(x) * 4], 20);
+    }
+    for (int x = 11; x < (width / 2); ++x) {
+        EXPECT_EQ(levels[1][static_cast<std::size_t>(x) * 4], 230);
+    }
+
+    // A Nyquist checkerboard reduces to its mean, so the normalized kernel keeps [0, 1].
+    std::vector<std::uint8_t> checker;
+    for (int y = 0; y < height; ++y) {
+        for (int x = 0; x < width; ++x) {
+            const std::uint8_t value = (((x + y) % 2) == 0) ? 0 : 255;
+            checker.insert(checker.end(), {value, value, value, 255});
+        }
+    }
+    const Mip_filtering wrap{.filter = Mip_filter::lanczos, .edge_u = Mip_edge::wrap, .edge_v = Mip_edge::wrap};
+    erhe::graphics::make_rgba8_mip_chain(checker, width, height, false, wrap, 0, levels);
+    ASSERT_EQ(static_cast<int>(levels.size()), erhe::graphics::get_texture_level_count(width, height));
+    for (std::size_t i = 0; i < levels[1].size(); i += 4) {
+        EXPECT_NEAR(static_cast<int>(levels[1][i]), 128, 2);
+    }
 }
 
 } // anonymous namespace

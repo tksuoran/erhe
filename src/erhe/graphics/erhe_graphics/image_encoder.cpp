@@ -11,6 +11,7 @@
 #include <encoder/basisu_bc7e_scalar.h>
 #include <encoder/basisu_resampler.h>
 #include <encoder/basisu_resampler_filters.h>
+#include <lancir.h>
 
 #include <algorithm>
 #include <array>
@@ -59,6 +60,29 @@ constexpr std::size_t linear_to_srgb_table_size = 4096;
         case Mip_edge::mirror: return basisu::Resampler::BOUNDARY_REFLECT;
         case Mip_edge::clamp:
         default:               return basisu::Resampler::BOUNDARY_CLAMP;
+    }
+}
+
+// The source texel an index past an edge reads, per Mip_edge; a level smaller
+// than the Lanczos margin is read several times over.
+[[nodiscard]] auto edge_index(const int index, const int size, const Mip_edge edge) -> int
+{
+    if ((index >= 0) && (index < size)) {
+        return index;
+    }
+    switch (edge) {
+        case Mip_edge::wrap: {
+            const int wrapped = index % size;
+            return (wrapped < 0) ? (wrapped + size) : wrapped;
+        }
+        case Mip_edge::mirror: {
+            const int period    = 2 * size;
+            const int remainder = index % period;
+            const int reflected = (remainder < 0) ? (remainder + period) : remainder;
+            return (reflected < size) ? reflected : ((period - 1) - reflected);
+        }
+        case Mip_edge::clamp:
+        default: return std::clamp(index, 0, size - 1);
     }
 }
 
@@ -119,6 +143,33 @@ public:
     {
         const int dst_width  = std::max(1, m_width  / 2);
         const int dst_height = std::max(1, m_height / 2);
+        if (m_filtering.filter == Mip_filter::lanczos) {
+            next_level_lanczos(dst_width, dst_height);
+        } else {
+            next_level_contributors(dst_width, dst_height);
+        }
+        m_width  = dst_width;
+        m_height = dst_height;
+    }
+
+    void write_rgba8(std::vector<std::uint8_t>& out) const
+    {
+        const std::array<std::uint8_t, linear_to_srgb_table_size>& to_srgb = linear_to_srgb_table();
+        out.resize(m_level.size());
+        for (std::size_t i = 0, end = m_level.size(); i < end; ++i) {
+            const float value = m_level[i];
+            if (m_srgb && ((i % 4) != 3)) {
+                const std::size_t index = static_cast<std::size_t>(std::lround(value * static_cast<float>(linear_to_srgb_table_size - 1)));
+                out[i] = to_srgb[std::min(index, linear_to_srgb_table_size - 1)];
+            } else {
+                out[i] = static_cast<std::uint8_t>(std::clamp(std::lround(value * 255.0f), 0L, 255L));
+            }
+        }
+    }
+
+private:
+    void next_level_contributors(const int dst_width, const int dst_height)
+    {
         const Contributor_list columns{m_width,  dst_width,  m_filtering.edge_u, m_filtering.filter};
         const Contributor_list rows   {m_height, dst_height, m_filtering.edge_v, m_filtering.filter};
 
@@ -157,32 +208,60 @@ public:
                 dst_row[i] = std::clamp(dst_row[i], 0.0f, 1.0f);
             }
         }
-        m_width  = dst_width;
-        m_height = dst_height;
     }
 
-    void write_rgba8(std::vector<std::uint8_t>& out) const
+    // LANCIR replicates the edge texel, so the level is resized from a padded
+    // copy whose margin holds what the axis' Mip_edge reads past the edge.
+    void next_level_lanczos(const int dst_width, const int dst_height)
     {
-        const std::array<std::uint8_t, linear_to_srgb_table_size>& to_srgb = linear_to_srgb_table();
-        out.resize(m_level.size());
-        for (std::size_t i = 0, end = m_level.size(); i < end; ++i) {
-            const float value = m_level[i];
-            if (m_srgb && ((i % 4) != 3)) {
-                const std::size_t index = static_cast<std::size_t>(std::lround(value * static_cast<float>(linear_to_srgb_table_size - 1)));
-                out[i] = to_srgb[std::min(index, linear_to_srgb_table_size - 1)];
-            } else {
-                out[i] = static_cast<std::uint8_t>(std::clamp(std::lround(value * 255.0f), 0L, 255L));
+        fill_padded();
+        const int padded_width  = m_width  + (2 * lanczos_margin);
+        const int padded_height = m_height + (2 * lanczos_margin);
+        m_next.assign(static_cast<std::size_t>(dst_width) * static_cast<std::size_t>(dst_height) * 4, 0.0f);
+        avir::CLancIRParams params{};
+        params.kx = static_cast<double>(m_width)  / static_cast<double>(dst_width);
+        params.ky = static_cast<double>(m_height) / static_cast<double>(dst_height);
+        params.ox = static_cast<double>(lanczos_margin); // LANCIR adds the centering half step itself
+        params.oy = static_cast<double>(lanczos_margin);
+        const int line_count = m_lanczos.resizeImage<float, float>(
+            m_scratch.data(), padded_width, padded_height,
+            m_next.data(), dst_width, dst_height,
+            4, &params
+        );
+        ERHE_VERIFY(line_count == dst_height);
+        for (float& value : m_next) {
+            value = std::clamp(value, 0.0f, 1.0f); // a Lanczos lobe overshoots [0, 1]
+        }
+        m_level.swap(m_next);
+    }
+
+    void fill_padded()
+    {
+        const int padded_width  = m_width  + (2 * lanczos_margin);
+        const int padded_height = m_height + (2 * lanczos_margin);
+        m_scratch.assign(static_cast<std::size_t>(padded_width) * static_cast<std::size_t>(padded_height) * 4, 0.0f);
+        for (int y = 0; y < padded_height; ++y) {
+            const int    src_y   = edge_index(y - lanczos_margin, m_height, m_filtering.edge_v);
+            const float* src_row = &m_level  [static_cast<std::size_t>(src_y) * static_cast<std::size_t>(m_width)      * 4];
+            float*       dst_row = &m_scratch[static_cast<std::size_t>(y)     * static_cast<std::size_t>(padded_width) * 4];
+            for (int x = 0; x < padded_width; ++x) {
+                const int src_x = edge_index(x - lanczos_margin, m_width, m_filtering.edge_u);
+                std::memcpy(&dst_row[static_cast<std::size_t>(x) * 4], &src_row[static_cast<std::size_t>(src_x) * 4], 4 * sizeof(float));
             }
         }
     }
 
-private:
+    // Lanczos a = 3 at step 2 reaches 6 source texels; 8 keeps the padded width even.
+    static constexpr int lanczos_margin = 8;
+
     int                m_width;
     int                m_height;
     bool               m_srgb;
     Mip_filtering      m_filtering;
     std::vector<float> m_level;
     std::vector<float> m_scratch;
+    std::vector<float> m_next;
+    avir::CLancIR      m_lanczos; // holds its buffers between calls and is not thread-safe
 };
 
 void encode_bc7_level(

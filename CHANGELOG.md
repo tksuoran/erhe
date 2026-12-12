@@ -656,6 +656,7 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
   (`Camera_struct`): the colors and checker intensities of the editor's
   orthographic checkerboard canvas
   (`doc/editor/grid.md` "Orthographic canvas").
+- `erhe::graphics`: `Mip_filter::lanczos` resamples the levels with LANCIR (avaneev/avir), a Lanczos a = 3 resizer, from a padded copy of the level that carries the per-axis `Mip_edge` (`doc/erhe/graphics.md` "Image reduction").
 
 ### Fixed
 
