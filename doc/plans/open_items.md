@@ -21,7 +21,8 @@ being built and wait for the user's review of their rulings. Item 33
 is being built and waits for the user's review of its rulings. Item 34
 waits for the user's HDR decisions. Item 37 waits for the user's rulings. Item 39 waits for the user's test.
 Item 42 is done before the next whole-suite
-test run. Item 43 waits until the user asks for it.
+test run. Item 43 waits until the user asks for it. Item 44 waits for the user's
+answers to its questions Q1 - Q3.
 
 1. Quest session follow-ups: "Quest session follow-ups" below
    (`doc/agents/quest.md` "Bistro scene data on the device").
@@ -166,6 +167,9 @@ test run. Item 43 waits until the user asks for it.
     deferred this 2026-12-12): conventions, mechanism and checks into the
     subsystem documents, its "left for later" list into this file, code
     comments repointed, the plan deleted.
+44. Texture graph GPU memory: only final bakes resident, intermediates
+    released after each bake run (the 2026-12-12 out-of-memory):
+    `doc/plans/texture_graph_memory.md` "Build order".
 
 ## MoltenVK retirement
 

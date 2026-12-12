@@ -574,6 +574,7 @@ flowchart TD
 - [plans/terrain_resample.md](plans/terrain_resample.md) (in progress): Terrain: changing the resolution of a terrain (Upsample and Downsample operations: sample spacing and region size change by a factor of two, extent kept; choices, requirements, build order)
 - [plans/terrain_implementation.md](plans/terrain_implementation.md) (in progress): Terrain: build order of the minimum viable product (six steps with their gates, the user test)
 - [plans/texture_memory.md](plans/texture_memory.md) (proposed): Per-scene texture memory cost
+- [plans/texture_graph_memory.md](plans/texture_graph_memory.md) (proposed): Texture graph GPU memory: only final bakes stay resident (bake runs release their intermediates; the Texture Graph window keeps its graph resident)
 - [plans/timeline_editor.md](plans/timeline_editor.md) (in progress): Animation window remaining work: dope sheet, tangent handles, interpolation editing
 - [plans/worker_executors.md](plans/worker_executors.md) (in progress): Worker executors: a foreground and a lowered-priority background Taskflow executor; built on desktop, the Quest measurement remains
 - [plans/usd_compatibility.md](plans/usd_compatibility.md) (proposed): USD compatibility: remaining work
