@@ -53,7 +53,15 @@ void add_leaf(Kit_mesh_builder& builder, const Kit_leaf& leaf, GEO::Mesh& scratc
 
 // Sweeps into the scratch mesh, cleared first, and adds it to the builder, mapped as wood (doc/editor/level_kit_shapes.md
 // "Shared construction"); by_arc_length gives each station its arc length share as w1 (a branch scope is open).
-// around_length: the profile's length at scale 1 from the dimensions (T9), or 0 to measure the profile.
-void add_kit_sweep(Kit_mesh_builder& builder, const erhe::geometry::shapes::Sweep_parameters& parameters, GEO::Mesh& scratch, Kit_branch_w1 w1 = Kit_branch_w1::from_scope, float around_length = 0.0f);
+// around_length: the profile's length at scale 1 from the dimensions (T9), or 0 to measure the profile; widest_scale:
+// the widest scale the taper reaches from the dimensions, where its keys follow the stations, or 0 for the widest key.
+void add_kit_sweep(
+    Kit_mesh_builder&                               builder,
+    const erhe::geometry::shapes::Sweep_parameters& parameters,
+    GEO::Mesh&                                      scratch,
+    Kit_branch_w1                                   w1            = Kit_branch_w1::from_scope,
+    float                                           around_length = 0.0f,
+    float                                           widest_scale  = 0.0f
+);
 
 } // namespace editor

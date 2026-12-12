@@ -375,9 +375,9 @@ void Kit_mesh_builder::map_fitted(const uint32_t first_facet, const Kit_leaf_fra
     ERHE_VERIFY((axis2 > 0.0f) && (across2 > 0.0f));
     ERHE_VERIFY(std::is_sorted(wall_facets.begin(), wall_facets.end()) && (wall_facets.empty() || ((wall_facets.front() >= first_facet) && (wall_facets.back() < m_facets.size()))));
     const glm::vec3 upper = glm::normalize(glm::cross(axis, frame.across));
-    // A wall facet maps by T4 about the upper normal: u along the rim over the width, about the middle (the walls stay inside
-    // the faces' u from 0 to 1 at any detail), v across it over the length.
-    const Kit_texture_frame wall_frame{.origin = frame.tip, .x_axis = frame.across, .up_axis = upper};
+    // A wall facet maps by T4 about the upper normal from the attachment: u along the rim over the width, about the middle
+    // (a rim about the attachment stays inside the faces' u from 0 to 1 however many its sides), v across it over the length.
+    const Kit_texture_frame wall_frame{.origin = frame.attachment, .x_axis = frame.across, .up_axis = upper};
     const float             width  = 2.0f * std::sqrt(across2);
     const float             length = std::sqrt(axis2);
     std::size_t             wall   = 0;
@@ -395,7 +395,7 @@ void Kit_mesh_builder::map_fitted(const uint32_t first_facet, const Kit_leaf_fra
                 get_planar_directions(normal, wall_frame, wall_u, wall_v);
             }
             for (std::size_t c = 0; c < corners.size(); ++c) {
-                const glm::vec3 d = m_positions[corners[c]] - frame.tip;
+                const glm::vec3 d = m_positions[corners[c]] - frame.attachment;
                 m_corner_params[corner_offset + c] = glm::vec2{0.5f + (glm::dot(d, wall_u) / width), glm::dot(d, wall_v) / length};
             }
         } else {

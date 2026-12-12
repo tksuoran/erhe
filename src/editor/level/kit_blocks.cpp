@@ -155,6 +155,7 @@ auto add_loft(Kit_mesh_builder& builder, const Kit_loft& loft) -> uint32_t
     ERHE_VERIFY(loft.point_s.empty()    || (loft.point_s.size()    == n));
     ERHE_VERIFY(loft.ring_t.empty()     || (loft.ring_t.size() == ring_count) || (loop && (loft.ring_t.size() == (ring_count + 1))));
     ERHE_VERIFY(!fitted || (!loft.point_s.empty() && !loft.ring_t.empty()));
+    ERHE_VERIFY(loft.end_t.empty() || (!loop && (loft.end_t.size() == 2) && !loft.ring_t.empty()));
     ERHE_VERIFY((loft.seam_point < n) && (loft.mirror_run >= 1));
     ERHE_VERIFY(((loft.first_end != Kit_loft_end::paired) && (loft.last_end != Kit_loft_end::paired)) || (closed && ((n % 2) == 0) && (n >= 4)));
 
@@ -277,9 +278,12 @@ auto add_loft(Kit_mesh_builder& builder, const Kit_loft& loft) -> uint32_t
         }
         return std::array<float, 2>{here, next};
     };
+    // Around, t counts from the top end: the last ring, or the last fan point where end_t states it.
+    const bool  stated_top = !loft.end_t.empty() && (loft.last_end == Kit_loft_end::fan);
+    const float top_along  = stated_top ? loft.end_t[1] : along[ring_count - 1];
     const auto make_param = [&](const float along_value, const float around_value) -> glm::vec2 {
         switch (loft.map) {
-            case Kit_loft_map::around: return glm::vec2{around_value, along[ring_count - 1] - along_value};
+            case Kit_loft_map::around: return glm::vec2{around_value, top_along - along_value};
             case Kit_loft_map::along:  return glm::vec2{along_value, around_value};
             case Kit_loft_map::fitted: return glm::vec2{around_value, along_value};
         }
@@ -378,9 +382,12 @@ auto add_loft(Kit_mesh_builder& builder, const Kit_loft& loft) -> uint32_t
                 if (!loft.ring_w1.empty()) {
                     builder.set_vertex_w1(apex, loft.ring_w1[ring]);
                 }
-                // T7: the surface map continues to the point; fitted coordinates run on at the last band's rate.
+                // T7: the surface map continues to the point, at its end_t where given; else fitted coordinates run on at the
+                // last band's rate.
                 float apex_along = is_first ? (along[0] - reach) : (along[ring_count - 1] + reach);
-                if (fitted && (ring_count >= 2)) {
+                if (!loft.end_t.empty()) {
+                    apex_along = loft.end_t[is_first ? 0 : 1];
+                } else if (fitted && (ring_count >= 2)) {
                     const uint32_t inner    = is_first ? 1 : (ring_count - 2);
                     const float    distance = std::max(get_mean_distance(get_ring(ring), get_ring(inner)), 1.0e-6f);
                     apex_along = along[ring] + ((along[ring] - along[inner]) * (reach / distance));

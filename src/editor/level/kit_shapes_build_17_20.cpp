@@ -458,16 +458,18 @@ public:
     float     phase {0.0f};
 };
 
-// A leaf from the base along `out`: a flat top over a keel, pointed at both ends.
+// A leaf from the base along `out`: a flat top over a keel, pointed at both ends; mapped fitted (T8).
 void add_bamboo_leaf(Kit_mesh_builder& builder, const glm::vec3& base, const glm::vec3& out, const float length, const float width, const float lift, const float droop)
 {
-    const glm::vec3 left   = glm::normalize(glm::cross(y_axis, out));
-    const glm::vec3 middle = base + ((0.42f * length) * out) + ((lift * length) * y_axis);
+    const glm::vec3 left        = glm::normalize(glm::cross(y_axis, out));
+    const glm::vec3 middle      = base + ((0.42f * length) * out) + ((lift * length) * y_axis);
+    const glm::vec3 tip         = base + (length * out) + (((lift - droop) * length) * y_axis);
+    const uint32_t  first_facet = builder.get_facet_count();
     const uint32_t b = builder.add_vertex(base);
     const uint32_t l = builder.add_vertex(middle + ((0.5f * width) * left));
     const uint32_t r = builder.add_vertex(middle - ((0.5f * width) * left));
     const uint32_t k = builder.add_vertex(middle - ((0.22f * width) * y_axis));
-    const uint32_t t = builder.add_vertex(base + (length * out) + (((lift - droop) * length) * y_axis));
+    const uint32_t t = builder.add_vertex(tip);
     // The leaf coordinate: 0 at the base on the twig, 1 at the tip.
     builder.set_vertex_leaf_x(b, 0.0f);
     builder.set_vertex_leaf_x(l, 0.5f);
@@ -484,6 +486,8 @@ void add_bamboo_leaf(Kit_mesh_builder& builder, const glm::vec3& base, const glm
     for (const std::array<uint32_t, 2>& edge : {std::array<uint32_t, 2>{b, l}, {l, t}, {t, r}, {r, b}}) {
         builder.add_hard_edge(edge[0], edge[1]);
     }
+    // Across toward the right edge, so the upper face is the top (cross(attachment - tip, across) is up).
+    builder.map_fitted(first_facet, Kit_leaf_frame{.attachment = base, .tip = tip, .across = (-0.5f * width) * left});
 }
 
 // A twig from the anchor to the tip: a level triangle under a point, an extrusion to an apex (L5); the outline is the

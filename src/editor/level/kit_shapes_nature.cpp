@@ -11,6 +11,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -24,7 +25,8 @@ namespace {
 
 // A closed solid of rings on the loft (L3): fans to the two cap points, two triangles to a cell, mapped around (T6) at
 // around_length (a ring's points follow detail, so it states the length from the solid's dimensions, N2), smooth
-// shaded, hard edges at the rings in hard_rings; ring_w1, when given, is the w1 of each ring inside a branch scope.
+// shaded, hard edges at the rings in hard_rings; ring_w1, when given, is the w1 of each ring inside a branch scope;
+// ring_t and end_t, when given, the rings' and the cap points' metres along (Kit_loft).
 auto add_rounded_solid(
     Kit_mesh_builder&                builder,
     const std::span<const glm::vec3> points,
@@ -33,7 +35,9 @@ auto add_rounded_solid(
     const glm::vec3&                 top_point,
     const float                      around_length,
     const std::span<const uint32_t>  hard_rings = {},
-    const std::span<const float>     ring_w1    = {}
+    const std::span<const float>     ring_w1    = {},
+    const std::span<const float>     ring_t     = {},
+    const std::span<const float>     end_t      = {}
 ) -> uint32_t
 {
     return add_loft(builder, Kit_loft{
@@ -48,32 +52,51 @@ auto add_rounded_solid(
         .shading       = Kit_loft_shading::smooth,
         .ring_w1       = ring_w1,
         .around_length = around_length,
+        .ring_t        = ring_t,
+        .end_t         = end_t,
         .seam_point    = get_kit_loft_texture_seam_point(points, sides)
     });
 }
 
-// Radius factors of n columns in [1 - depth, 1]: three lobes of random phase and weight, so an outline is no circle.
-void make_lobes(Kit_random& random, const std::size_t n, const float depth, std::vector<float>& out_factors)
+// Radius factors in [1 - depth, 1] around a ring: three lobes of random phase and weight, so an outline is no circle.
+class Lobes
 {
-    constexpr std::array<float, 3> lobe_counts{2.0f, 3.0f, 5.0f};
-    std::array<float, 3> phases{};
-    std::array<float, 3> weights{};
-    float weight_sum = 0.0f;
-    for (std::size_t k = 0; k < lobe_counts.size(); ++k) {
-        phases[k]  = random.next_range(0.0f, kit_two_pi);
-        weights[k] = random.next_range(0.3f, 1.0f) / lobe_counts[k];
-        weight_sum += weights[k];
+public:
+    Lobes(Kit_random& random, const float depth)
+        : m_depth{depth}
+    {
+        for (std::size_t k = 0; k < lobe_counts.size(); ++k) {
+            m_phases[k]  = random.next_range(0.0f, kit_two_pi);
+            m_weights[k] = random.next_range(0.3f, 1.0f) / lobe_counts[k];
+            m_weight_sum += m_weights[k];
+        }
     }
-    out_factors.resize(n);
-    for (std::size_t i = 0; i < n; ++i) {
-        const float angle = kit_two_pi * static_cast<float>(i) / static_cast<float>(n);
+
+    [[nodiscard]] auto get(const float angle) const -> float
+    {
         float wave = 0.0f;
         for (std::size_t k = 0; k < lobe_counts.size(); ++k) {
-            wave += weights[k] * std::cos((lobe_counts[k] * angle) + phases[k]);
+            wave += m_weights[k] * std::cos((lobe_counts[k] * angle) + m_phases[k]);
         }
-        out_factors[i] = 1.0f - (depth * (0.5f + (0.5f * wave / weight_sum)));
+        return 1.0f - (m_depth * (0.5f + (0.5f * wave / m_weight_sum)));
     }
-}
+
+    // The factors of n columns at the angles i / n of a turn.
+    void get_columns(const std::size_t n, std::vector<float>& out_factors) const
+    {
+        out_factors.resize(n);
+        for (std::size_t i = 0; i < n; ++i) {
+            out_factors[i] = get(kit_two_pi * static_cast<float>(i) / static_cast<float>(n));
+        }
+    }
+
+private:
+    static constexpr std::array<float, 3> lobe_counts{2.0f, 3.0f, 5.0f};
+    float                m_depth;
+    std::array<float, 3> m_phases{};
+    std::array<float, 3> m_weights{};
+    float                m_weight_sum{0.0f};
+};
 
 //
 // Rock: pieces of stacked convex rings whose edges keep their directions from ring to ring, so every side face is a
@@ -321,14 +344,22 @@ void add_rock_piece(Kit_mesh_builder& builder, Kit_random& random, const Rock_fo
         apex = mean + (toward_a * (a - mean)) + (toward_b * (b - mean)) + glm::vec3{0.0f, form.crown * height, 0.0f};
     }
     const bool crowned = (form.crown > 0.0f);
+    // Each column at its widest cell and each band at its longest (U12): the sides and the strata differ.
+    std::vector<float> point_s;
+    std::vector<float> ring_t;
+    const float around_length = get_kit_widest_cell_s(points, static_cast<int>(side_count), Kit_loft_wrap::closed, point_s);
+    get_kit_longest_cell_t(points, static_cast<int>(side_count), ring_t);
     add_loft(builder, Kit_loft{
-        .points      = points,
-        .point_count = static_cast<int>(side_count),
-        .first_end   = Kit_loft_end::polygon,
-        .last_end    = crowned ? Kit_loft_end::fan : Kit_loft_end::polygon,
-        .last_point  = apex,
-        .cells       = cells,
-        .seam_point  = get_kit_loft_texture_seam_point(points, static_cast<int>(side_count))
+        .points        = points,
+        .point_count   = static_cast<int>(side_count),
+        .first_end     = Kit_loft_end::polygon,
+        .last_end      = crowned ? Kit_loft_end::fan : Kit_loft_end::polygon,
+        .last_point    = apex,
+        .cells         = cells,
+        .around_length = around_length,
+        .point_s       = point_s,
+        .ring_t        = ring_t,
+        .seam_point    = get_kit_loft_texture_seam_point(points, static_cast<int>(side_count))
     });
 }
 
@@ -410,7 +441,7 @@ void generate_land_mass(const Kit_parameter_values& values, GEO::Mesh& mesh)
     Kit_random random{values.get_seed()};
 
     std::vector<float> lobes;
-    make_lobes(random, n, land_lobe_depth, lobes);
+    Lobes{random, land_lobe_depth}.get_columns(n, lobes);
     std::vector<glm::vec3> directions(n);
     std::vector<float>     gullies   (n);
     for (uint32_t i = 0; i < n; ++i) {
@@ -513,49 +544,79 @@ constexpr uint32_t hill_rock_slot  = 1;
     return flank_end - (slope * foot * (u - (0.5f * (1.0f - ease) * u * u)));
 }
 
+constexpr float hill_lobe_depth      = 0.16f;
+constexpr float hill_crest_reach_min = 0.08f; // the crest's offset toward its direction, a share of the rim's reach
+constexpr float hill_crest_reach_max = 0.18f;
+constexpr float hill_spur_rise       = 0.12f; // of the flank's height, most in the middle of the flank
+constexpr float hill_noise_rise      = 0.05f;
+
+// The flank's rise over the profile at the distance share t from the crest: nothing at the rim, little near the crest,
+// which stays the top.
+[[nodiscard]] auto hill_middle(const float t) -> float
+{
+    return 4.0f * t * t * (1.0f - t);
+}
+
 class Hill_surface
 {
 public:
     uint32_t               n    {0}; // columns
     uint32_t               rings{0}; // from the rim on the ground up to the last one below the crest
     std::vector<glm::vec3> points;   // ring by ring, then the crest
-    uint32_t               steep_column{0};
+    float                  radius     {1.0f};
+    float                  height     {1.0f};
+    float                  steep_angle{0.0f}; // the crest's direction; that side is the steep one
+    glm::vec3              crest      {0.0f};
+    float                  spur_phase {0.0f};
+
+    // The surface without its noise at the angle and the distance share t from the crest (by angle, so a place on it
+    // is the same at every detail).
+    [[nodiscard]] auto get_point(const Lobes& lobes, const float angle, const float t) const -> glm::vec3
+    {
+        const glm::vec3 rim  = (radius * lobes.get(angle)) * get_kit_around_y(angle);
+        const glm::vec3 p    = crest + (t * (rim - crest));
+        const float     spur = std::cos((2.0f * angle) + spur_phase);
+        return glm::vec3{p.x, height * hill_profile(t) * (1.0f + (hill_middle(t) * hill_spur_rise * spur)), p.z};
+    }
 };
 
-[[nodiscard]] auto make_hill_surface(const Kit_parameter_values& values, Kit_random& random) -> Hill_surface
+[[nodiscard]] auto make_hill_surface(const Kit_parameter_values& values, Kit_random& random, std::optional<Lobes>& out_lobes) -> Hill_surface
 {
-    const float radius = values.get_float("radius");
-    const float height = values.get_float("height");
     Hill_surface surface;
-    surface.n     = static_cast<uint32_t>(values.get_int("segments"));
-    surface.rings = std::max(3u, (surface.n / 4u) + 1u);
+    surface.radius = values.get_float("radius");
+    surface.height = values.get_float("height");
+    surface.n      = static_cast<uint32_t>(values.get_int("segments"));
+    surface.rings  = std::max(3u, (surface.n / 4u) + 1u);
     const uint32_t n = surface.n;
 
-    std::vector<float> lobes;
-    make_lobes(random, n, 0.16f, lobes);
+    const Lobes& lobes = out_lobes.emplace(random, hill_lobe_depth);
+    std::vector<float> column_lobes;
+    lobes.get_columns(n, column_lobes);
     std::vector<glm::vec3> rim(n);
     for (uint32_t i = 0; i < n; ++i) {
         const float offset = random.next_range(-0.15f, 0.15f);
-        rim[i] = (radius * lobes[i]) * get_kit_around_y(kit_two_pi * (static_cast<float>(i) + offset) / static_cast<float>(n));
+        rim[i] = (surface.radius * column_lobes[i]) * get_kit_around_y(kit_two_pi * (static_cast<float>(i) + offset) / static_cast<float>(n));
     }
-    // The crest stands toward one column's rim point; that side is the steep one.
-    surface.steep_column = random.next_u32() % n;
-    const float     crest_draw = random.next_range(0.08f, 0.18f);
-    const glm::vec3 crest      = crest_draw * rim[surface.steep_column];
+    // The crest stands toward a direction drawn by angle, not by column, from a stream of its own, so neither the
+    // columns nor their draws move it (T9: the columns follow the detail).
+    Kit_random crest_random{values.get_seed(), "hill crest"};
+    surface.steep_angle = crest_random.next_range(0.0f, kit_two_pi);
+    const float crest_draw = crest_random.next_range(hill_crest_reach_min, hill_crest_reach_max);
+    surface.crest = (crest_draw * surface.radius * lobes.get(surface.steep_angle)) * get_kit_around_y(surface.steep_angle);
     // A spur: the flank stands higher along one direction and lower across it.
-    const float spur_phase = random.next_range(0.0f, kit_two_pi);
+    surface.spur_phase = crest_random.next_range(0.0f, kit_two_pi);
     for (uint32_t r = 0; r < surface.rings; ++r) {
         const float t      = 1.0f - (static_cast<float>(r) / static_cast<float>(surface.rings));
-        const float middle = 4.0f * t * t * (1.0f - t); // nothing at the rim, little near the crest, which stays the top
+        const float middle = hill_middle(t);
         for (uint32_t i = 0; i < n; ++i) {
             const float draw = draw_kit_signed(random);
-            const float spur = std::cos((2.0f * kit_two_pi * static_cast<float>(i) / static_cast<float>(n)) + spur_phase);
-            const float y    = (r == 0) ? 0.0f : (height * hill_profile(t) * (1.0f + (middle * ((0.12f * spur) + (0.05f * draw)))));
-            const glm::vec3 p = crest + (t * (rim[i] - crest));
+            const float spur = std::cos((2.0f * kit_two_pi * static_cast<float>(i) / static_cast<float>(n)) + surface.spur_phase);
+            const float y    = (r == 0) ? 0.0f : (surface.height * hill_profile(t) * (1.0f + (middle * ((hill_spur_rise * spur) + (hill_noise_rise * draw)))));
+            const glm::vec3 p = surface.crest + (t * (rim[i] - surface.crest));
             surface.points.push_back(glm::vec3{p.x, y, p.z});
         }
     }
-    surface.points.push_back(glm::vec3{crest.x, height, crest.z});
+    surface.points.push_back(glm::vec3{surface.crest.x, surface.height, surface.crest.z});
     return surface;
 }
 
@@ -584,41 +645,85 @@ public:
     return glm::degrees(std::acos(std::clamp(lowest_up, -1.0f, 1.0f)));
 }
 
-constexpr int hill_rock_max = 4;
+constexpr int      hill_rock_max         = 4;
+constexpr uint32_t hill_rock_levels      = 4;     // a rock stands at one of these distance shares from the crest
+constexpr float    hill_rock_step_degrees = 20.0f; // between the rocks around the crest's direction
+
+// The metres along a column from the rim to each ring and to the crest, from the dimensions (N2: the rings follow the
+// detail): the profile of the longest column, the crest at its farthest from the rim's far side and the flank at its
+// highest, so every band's longest cell is at most the tile and the others denser (U12).
+void get_hill_ring_t(const Hill_surface& surface, std::vector<float>& out_ring_t, float& out_crest_t)
+{
+    constexpr int   steps = 64;
+    constexpr float noise = hill_spur_rise + hill_noise_rise;
+    const float reach = surface.radius * (1.0f + hill_crest_reach_max);
+    const auto  at    = [&surface, reach](const float t) -> glm::vec2 {
+        return glm::vec2{t * reach, surface.height * hill_profile(t) * (1.0f + (hill_middle(t) * noise))};
+    };
+    // Arc length from the rim (t = 1) inward to the share t, by fixed steps of the whole profile.
+    const auto arc_from_rim = [&at](const float t_end) -> float {
+        float length = 0.0f;
+        glm::vec2 previous = at(1.0f);
+        for (int k = 1; k <= steps; ++k) {
+            const float     t     = 1.0f - ((1.0f - t_end) * static_cast<float>(k) / static_cast<float>(steps));
+            const glm::vec2 point = at(t);
+            length  += glm::length(point - previous);
+            previous = point;
+        }
+        return length;
+    };
+    out_ring_t.resize(surface.rings);
+    for (uint32_t r = 0; r < surface.rings; ++r) {
+        out_ring_t[r] = arc_from_rim(1.0f - (static_cast<float>(r) / static_cast<float>(surface.rings)));
+    }
+    out_crest_t = arc_from_rim(0.0f);
+}
 
 void generate_hill(const Kit_parameter_values& values, GEO::Mesh& mesh)
 {
     const float radius = values.get_float("radius");
     const int   rocks  = std::clamp(values.get_int("rocks"), 1, hill_rock_max);
     Kit_random random{values.get_seed()};
-    const Hill_surface surface = make_hill_surface(values, random);
+    std::optional<Lobes> lobes;
+    const Hill_surface surface = make_hill_surface(values, random, lobes);
     const uint32_t     n       = surface.n;
 
     Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     builder.set_slot(hill_grass_slot);
-    // The rings from the rim up, a fan to the crest over the last and one to the ground under the first.
+    // The rings from the rim up, a fan to the crest over the last and one to the ground under the first. Mapped around
+    // from the dimensions (T9): the footprint's circumference, v from the crest down the profile; the ground fan is
+    // flat and maps by T4.
+    std::vector<float> ring_t;
+    float              crest_t = 0.0f;
+    get_hill_ring_t(surface, ring_t, crest_t);
+    const std::array<float, 2> end_t{0.0f, crest_t};
+    const std::span<const glm::vec3> ring_points = std::span<const glm::vec3>{surface.points}.first(static_cast<std::size_t>(surface.rings) * n);
     add_loft(builder, Kit_loft{
-        .points      = std::span<const glm::vec3>{surface.points}.first(static_cast<std::size_t>(surface.rings) * n),
-        .point_count = static_cast<int>(n),
-        .first_end   = Kit_loft_end::fan,
-        .last_end    = Kit_loft_end::fan,
-        .first_point = glm::vec3{0.0f, 0.0f, 0.0f},
-        .last_point  = surface.points.back(),
-        .cell        = Kit_loft_cell::diagonal_a,
-        .seam_point  = get_kit_loft_texture_seam_point(std::span<const glm::vec3>{surface.points}.first(static_cast<std::size_t>(surface.rings) * n), static_cast<int>(n))
+        .points        = ring_points,
+        .point_count   = static_cast<int>(n),
+        .first_end     = Kit_loft_end::fan,
+        .last_end      = Kit_loft_end::fan,
+        .first_point   = glm::vec3{0.0f, 0.0f, 0.0f},
+        .last_point    = surface.points.back(),
+        .cell          = Kit_loft_cell::diagonal_a,
+        .around_length = kit_two_pi * radius,
+        .ring_t        = ring_t,
+        .end_t         = end_t,
+        .seam_point    = get_kit_loft_texture_seam_point(ring_points, static_cast<int>(n))
     });
 
-    // Outcrops: rocks sunk into the steep side, each at a grid point.
+    // Outcrops: rocks sunk into the steep side, placed by angle and distance share from the crest (T9).
     builder.set_slot(hill_rock_slot);
     Kit_random rock_random{values.get_seed(), "hill rocks"};
     const Rock_form form = get_rock_form("boulder");
+    const float     step = glm::radians(hill_rock_step_degrees);
     for (int k = 0; k < rocks; ++k) {
-        const uint32_t column    = (surface.steep_column + (n - 1) + static_cast<uint32_t>(k) + (rock_random.next_u32() % 2u)) % n;
-        const uint32_t ring      = 1u + (rock_random.next_u32() % (surface.rings - 1u));
-        const float    size_draw = rock_random.next_range(0.30f, 0.46f);
-        const float    turn      = rock_random.next_range(0.0f, kit_two_pi);
-        const float    size      = radius * size_draw / (1.0f + (0.25f * static_cast<float>(k)));
-        const glm::vec3 at       = surface.points[(ring * n) + column];
+        const float     angle     = surface.steep_angle + (step * (static_cast<float>(k - 1) + static_cast<float>(rock_random.next_u32() % 2u)));
+        const float     t         = 1.0f - (static_cast<float>(1u + (rock_random.next_u32() % hill_rock_levels)) / static_cast<float>(hill_rock_levels + 1u));
+        const float     size_draw = rock_random.next_range(0.30f, 0.46f);
+        const float     turn      = rock_random.next_range(0.0f, kit_two_pi);
+        const float     size      = radius * size_draw / (1.0f + (0.25f * static_cast<float>(k)));
+        const glm::vec3 at        = surface.get_point(lobes.value(), angle, t);
         const glm::vec3 origin{at.x, std::max(0.0f, at.y - (0.42f * size)), at.z};
         add_rock_piece(builder, rock_random, form, Rock_piece{.origin = origin, .size = size, .turn = turn, .roughness = 0.8f});
     }
@@ -913,9 +1018,30 @@ void add_conifer_tier(Kit_mesh_builder& builder, Kit_random& random, Kit_random&
             points.push_back(base + glm::vec3{reach * direction.x, y, reach * direction.z});
         }
     }
+    // Along from the dimensions (N2: the rings' points follow the detail): each band at its longest cell over the
+    // columns the draws can make (U12), the cap points at their distance from the inner ring and the widest upper ring.
+    std::vector<glm::vec3> profile;
+    profile.reserve(3 * 8);
+    for (int r = 0; r < 3; ++r) {
+        for (const float rim_draw : {1.0f, -1.0f}) {
+            for (const float droop_draw : {0.0f, 1.0f}) {
+                for (const float upper_draw : {1.0f, -1.0f}) {
+                    const glm::vec2 point = (r == 0)
+                        ? glm::vec2{0.28f * radius, 0.10f * height}
+                        : ((r == 1) ? glm::vec2{radius * (1.0f + (0.2f * rim_draw)), -droop * droop_draw} : glm::vec2{0.5f * radius * (1.0f + (0.12f * upper_draw)), 0.42f * height});
+                    profile.push_back(glm::vec3{point.x, point.y, 0.0f});
+                }
+            }
+        }
+    }
+    std::vector<float> ring_t;
+    get_kit_longest_cell_t(profile, 8, ring_t);
+    const float inner_reach = glm::length(glm::vec2{0.28f * radius, 0.06f * height});
+    const float upper_reach = glm::length(glm::vec2{0.5f * radius * (1.0f + 0.12f), 0.58f * height});
+    const std::array<float, 2> end_t{-inner_reach, ring_t.back() + upper_reach};
     constexpr std::array<uint32_t, 1> rim_ring{1u}; // the drooping rim
     const uint32_t first = add_rounded_solid(
-        builder, points, sides, base + glm::vec3{0.0f, 0.16f * height, 0.0f}, base + glm::vec3{0.0f, height, 0.0f}, kit_two_pi * radius, rim_ring
+        builder, points, sides, base + glm::vec3{0.0f, 0.16f * height, 0.0f}, base + glm::vec3{0.0f, height, 0.0f}, kit_two_pi * radius, rim_ring, {}, ring_t, end_t
     );
     // One turn of phase around the tier: neighbouring branches move nearly together. The caps stay on the trunk.
     // Every column has the tier's longest length, so resonance and amplitude scale are one around the closed skirt.
@@ -1204,8 +1330,9 @@ void add_nature_shapes(std::vector<Kit_shape_definition>& shapes)
         shape.hard_edge_angle_degrees = 38.0f;
         shape.default_shading   = Kit_shading::smooth;
         shape.check_walkability = [](const Kit_parameter_values& values, const Kit_agent& agent) -> std::string {
-            Kit_random random{values.get_seed()};
-            const float steepest = get_hill_steepest_degrees(make_hill_surface(values, random));
+            Kit_random           random{values.get_seed()};
+            std::optional<Lobes> lobes;
+            const float steepest = get_hill_steepest_degrees(make_hill_surface(values, random, lobes));
             if (steepest > agent.max_slope_degrees) {
                 return fmt::format("{}: slope {} degrees is steeper than the agent's {} degrees", values.get_shape()->id, steepest, agent.max_slope_degrees);
             }

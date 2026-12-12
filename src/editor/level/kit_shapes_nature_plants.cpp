@@ -129,12 +129,16 @@ void add_fan_leaf(
         top.push_back(rim + offset);
         folds.push_back(static_cast<uint32_t>(i + 1));
     }
+    // The frame of the fan's arc from its dimensions, not its rim points (T9: the sectors follow the detail).
+    const glm::vec3 direction = glm::normalize(u);
+    const float     nearest   = std::min(0.0f, radius * std::cos(half_angle));
+    const float     widest    = radius * ((half_angle >= (0.5f * std::numbers::pi_v<float>)) ? 1.0f : std::sin(half_angle));
     const uint32_t first = add_leaf_shell(builder, Kit_leaf_shell{
         .top    = top,
         .offset = -thickness * n,
         .rim    = Kit_shell_rim::open,
         .folds  = folds,
-        .frame  = make_kit_leaf_frame(top, center, glm::normalize(u), n)
+        .frame  = Kit_leaf_frame{.attachment = center + (nearest * direction), .tip = center + (radius * direction), .across = widest * glm::cross(direction, n)}
     });
     if (tip_x > 0.0f) {
         builder.set_leaf_x_by_distance(first, center, 0.0f, tip_x); // 0 where the stalk holds the center
@@ -241,7 +245,15 @@ void add_palm_tree(Kit_mesh_builder& builder, GEO::Mesh& scratch, const Palm_spe
             const float ring = ((i % 2) == 1) ? species.ring_amplitude : 0.0f;
             trunk.taper.emplace_back(t, evaluate_keys(species.taper, t) * (1.0f + ring));
         }
-        add_kit_sweep(builder, trunk, scratch, frond_branches ? Kit_branch_w1::from_scope : Kit_branch_w1::by_arc_length, 2.0f * std::numbers::pi_v<float> * radius);
+        // The widest the keys can reach, from the species (T9: the keys follow the trunk's steps).
+        float widest = 0.0f;
+        for (const glm::vec2& key : species.taper) {
+            widest = std::max(widest, key.y);
+        }
+        add_kit_sweep(
+            builder, trunk, scratch, frond_branches ? Kit_branch_w1::from_scope : Kit_branch_w1::by_arc_length, 2.0f * std::numbers::pi_v<float> * radius,
+            widest * (1.0f + species.ring_amplitude)
+        );
     }
     if (stem_branch.has_value()) {
         stem_branch->set_w1(1.0f); // the crown follows the stem's tip
@@ -591,8 +603,41 @@ enum class Ribbon_lines : unsigned int {
     hard        // a blade: its edges, midrib and keel are folds, each face flat across
 };
 
+// Metres along a round ribbon's arc from s = 0 (N2: from the dimensions, not its stations): at each step the longer of
+// the midrib's and the keel's, so every cell along is at most the tile (U12; the keel runs outside a curl). out_t
+// holds the value at each of the shares `at`, then at the arc's end.
+void get_ribbon_along(const Leaf_arc& arc, const float thickness, const std::span<const float> at, std::vector<float>& out_t)
+{
+    constexpr int steps = 64;
+    std::array<float, steps + 1> cumulative{};
+    glm::vec3 previous_center{0.0f};
+    glm::vec3 previous_keel  {0.0f};
+    for (int i = 0; i <= steps; ++i) {
+        const Leaf_frame frame = arc_frame(arc, static_cast<float>(i) / static_cast<float>(steps));
+        const glm::vec3  keel  = frame.center - (thickness * frame.up);
+        if (i > 0) {
+            const float step = std::max(glm::length(frame.center - previous_center), glm::length(keel - previous_keel));
+            cumulative[static_cast<std::size_t>(i)] = cumulative[static_cast<std::size_t>(i - 1)] + step;
+        }
+        previous_center = frame.center;
+        previous_keel   = keel;
+    }
+    const auto get = [&cumulative](const float share) -> float {
+        const float       x     = std::clamp(share, 0.0f, 1.0f) * static_cast<float>(steps);
+        const std::size_t lower = std::min(static_cast<std::size_t>(x), static_cast<std::size_t>(steps - 1));
+        const float       f     = x - static_cast<float>(lower);
+        return cumulative[lower] + (f * (cumulative[lower + 1] - cumulative[lower]));
+    };
+    out_t.clear();
+    for (const float share : at) {
+        out_t.push_back(get(share));
+    }
+    out_t.push_back(get(1.0f));
+}
+
 // A closed strip along the arc: at each station the two edges, the midrib and the keel under it; pointed at both ends.
-// The lifts raise the edges over the midrib (a V fold) or lower them. A loft (L3) mapped fitted (T8).
+// The lifts raise the edges over the midrib (a V fold) or lower them. A loft (L3): a blade maps fitted (T8, a leaf), a
+// round stalk around as wood (T6: u around from the back, v along from the tip).
 void add_ribbon(
     Kit_mesh_builder&            builder,
     const Leaf_arc&              arc,
@@ -615,17 +660,12 @@ void add_ribbon(
         points.push_back(frame.center - edge + lift);
         points.push_back(frame.center - (thickness * frame.up));
     }
-    const Leaf_frame first = arc_frame(arc, at.front());
-    const glm::vec3  base  = first.center - ((0.5f * (half_widths.front() + thickness)) * first.along);
+    const Leaf_frame first     = arc_frame(arc, at.front());
+    const float      base_back = 0.5f * (half_widths.front() + thickness);
+    const glm::vec3  base      = first.center - (base_back * first.along);
     std::vector<float> station_w1;
     get_station_w1(arc, at, station_w1);
-    std::vector<float> ring_t;
-    ring_t.reserve(at.size());
-    for (const float station : at) {
-        ring_t.push_back(1.0f - station); // T8: v 0 at the tip, 1 at the attachment
-    }
-    constexpr std::array<float, 4> across_s{0.0f, 0.5f, 1.0f, 0.5f}; // the edges, the midrib, the keel: folded across
-    static_cast<void>(add_loft(builder, Kit_loft{
+    Kit_loft loft{
         .points      = points,
         .point_count = 4,
         .first_end   = Kit_loft_end::fan,
@@ -633,11 +673,35 @@ void add_ribbon(
         .first_point = base,
         .last_point  = arc_frame(arc, 1.0f).center,
         .cell        = Kit_loft_cell::diagonal_a,
-        .ring_w1     = station_w1,
-        .map         = Kit_loft_map::fitted,
-        .point_s     = across_s,
-        .ring_t      = ring_t
-    }));
+        .ring_w1     = station_w1
+    };
+    std::vector<float>   ring_t;
+    std::array<float, 2> end_t{};
+    std::array<float, 4> point_s{};
+    if (lines == Ribbon_lines::hard) {
+        // T8: v 0 at the tip, 1 at the attachment; the base point and the tip by the arc's length (T9).
+        ring_t.reserve(at.size());
+        for (const float station : at) {
+            ring_t.push_back(1.0f - station);
+        }
+        end_t   = {1.0f - at.front() + (base_back / arc.length), 0.0f};
+        point_s = {0.0f, 0.5f, 1.0f, 0.5f}; // the edges, the midrib, the keel: folded across
+        loft.map = Kit_loft_map::fitted;
+    } else {
+        get_ribbon_along(arc, thickness, at, ring_t);
+        end_t = {ring_t.front() - base_back, ring_t.back()};
+        ring_t.pop_back();
+        // Around the section at its widest, the first station's (N2): edge, midrib, edge, keel.
+        const float side_length = std::sqrt((half_widths.front() * half_widths.front()) + (thickness * thickness));
+        const float around     = (2.0f * half_widths.front()) + (2.0f * side_length);
+        point_s = {0.0f, half_widths.front() / around, (2.0f * half_widths.front()) / around, ((2.0f * half_widths.front()) + side_length) / around};
+        loft.around_length = around;
+        loft.seam_point    = get_kit_loft_texture_seam_point(points, 4);
+    }
+    loft.point_s = point_s;
+    loft.ring_t  = ring_t;
+    loft.end_t   = end_t;
+    static_cast<void>(add_loft(builder, loft));
     if (!station_w1.empty()) {
         builder.set_vertex_w1(first_vertex + (4 * static_cast<uint32_t>(at.size())) + 1, 1.0f); // the tip point at the arc's end
     }
@@ -883,6 +947,7 @@ void add_frond(Kit_mesh_builder& builder, const Frond& frond)
     for (std::size_t k = 0; k < at.size(); ++k) {
         ring_t[k] = 1.0f - at[k]; // T8: v 0 at the tip, 1 at the attachment
     }
+    const std::array<float, 2>     end_t{1.0f + (frond.rachis_width / frond.arc.length), 0.0f}; // the base point and the tip, by the arc's length
     constexpr std::array<float, 3> across_s{0.0f, 1.0f, 0.5f}; // the two sides, the keel: folded across
     const uint32_t rachis_tip = static_cast<uint32_t>(builder.get_positions().size() + rachis.size()) + 1;
     static_cast<void>(add_loft(builder, Kit_loft{
@@ -896,7 +961,8 @@ void add_frond(Kit_mesh_builder& builder, const Frond& frond)
         .ring_w1     = station_w1,
         .map         = Kit_loft_map::fitted,
         .point_s     = across_s,
-        .ring_t      = ring_t
+        .ring_t      = ring_t,
+        .end_t       = end_t
     }));
     std::optional<Kit_arc_length> rachis_length;
     if (!station_w1.empty()) {
@@ -928,10 +994,17 @@ void add_frond(Kit_mesh_builder& builder, const Frond& frond)
             const glm::vec3 drop      = (frond.sag * length) * y_axis;
             const glm::vec3 face      = glm::normalize(sign * glm::cross(frame.along, direction));
             // The root's ends in the order that winds the upper faces counter-clockwise on either side of the rachis.
-            const uint32_t a     = builder.add_vertex(middle - ((sign * root) * frame.along));
-            const uint32_t b     = builder.add_vertex(middle + ((sign * root) * frame.along));
-            const uint32_t tip   = builder.add_vertex(middle + (length * direction) - drop);
-            const uint32_t ridge = builder.add_vertex(middle + ((0.42f * length) * direction) - (0.42f * drop) + ((0.6f * root) * face));
+            const std::array<glm::vec3, 4> corners{
+                middle - ((sign * root) * frame.along),
+                middle + ((sign * root) * frame.along),
+                middle + (length * direction) - drop,
+                middle + ((0.42f * length) * direction) - (0.42f * drop) + ((0.6f * root) * face)
+            };
+            const uint32_t first_facet = builder.get_facet_count();
+            const uint32_t a     = builder.add_vertex(corners[0]);
+            const uint32_t b     = builder.add_vertex(corners[1]);
+            const uint32_t tip   = builder.add_vertex(corners[2]);
+            const uint32_t ridge = builder.add_vertex(corners[3]);
             if (frond.leaflet_tip_x > 0.0f) {
                 builder.set_vertex_leaf_x(tip, frond.leaflet_tip_x);
                 builder.set_vertex_leaf_x(ridge, 0.42f * frond.leaflet_tip_x); // a and b stay 0 on the rachis
@@ -944,6 +1017,8 @@ void add_frond(Kit_mesh_builder& builder, const Frond& frond)
             for (const std::array<uint32_t, 2>& edge : {std::array<uint32_t, 2>{a, b}, {b, tip}, {tip, a}, {a, ridge}, {b, ridge}, {tip, ridge}}) {
                 builder.add_hard_edge(edge[0], edge[1]);
             }
+            // T8: one image per leaflet, the ridge's side its upper face.
+            builder.map_fitted(first_facet, make_kit_leaf_frame(corners, middle, direction, face));
         }
     }
 }
@@ -970,8 +1045,8 @@ public:
     float flare;  // share of the radius the root lobes take
 };
 
-// A loft (L3) of rings from the ground up, the base a fan about a vertex on the origin, mapped around (T6); scales
-// alternate the ring points in and out.
+// A loft (L3) of rings from the ground up, the base a fan about a vertex on the origin, mapped around (T6) from the
+// dimensions; scales alternate the ring points in and out.
 // The sides are own_sides at the default detail; the root lobes are drawn for those, so the detail moves no other draw.
 // Returns the top ring's center.
 auto add_stem(
@@ -996,15 +1071,25 @@ auto add_stem(
         roots[static_cast<std::size_t>(i)] = own_roots[static_cast<std::size_t>((i * own_sides) / sides)];
     }
     std::vector<glm::vec3> points;
-    std::vector<float>     ring_t; // metres along the centreline (N2)
+    // Along from the dimensions (N2): each band at its longest cell (U12) over the columns the draws can make, toward
+    // the lean and away from it, the scale in and out and the root lobe at either end of its range.
+    std::vector<glm::vec3> profile;
+    profile.reserve(stations.size() * 8);
+    const float lean_reach = glm::length(glm::vec2{lean.x, lean.z});
     points.reserve(stations.size() * static_cast<std::size_t>(sides));
-    float     widest = 0.0f;
-    glm::vec3 previous_center{0.0f};
+    float widest = 0.0f;
     for (std::size_t r = 0; r < stations.size(); ++r) {
         const Stem_station& station = stations[r];
         const glm::vec3     center{lean.x * station.t * station.t, station.t * height, lean.z * station.t * station.t};
-        ring_t.push_back((r == 0) ? 0.0f : (ring_t.back() + glm::length(center - previous_center)));
-        previous_center = center;
+        const float         turn = ((r % 2) == 0) ? scales : -scales; // a column's scale alternates ring by ring
+        for (const float side : {1.0f, -1.0f}) {
+            for (const float scale : {turn, -turn}) {
+                for (const float root : {1.0f, -1.0f}) {
+                    const float reach = radius * station.radius * (1.0f + scale) * (1.0f + (station.flare * root));
+                    profile.push_back(glm::vec3{(lean_reach * station.t * station.t) + (side * reach), station.t * height, 0.0f});
+                }
+            }
+        }
         widest = std::max(widest, station.radius);
         for (int i = 0; i < sides; ++i) {
             const glm::vec2 circle = get_kit_circle_point(i, sides);
@@ -1013,6 +1098,8 @@ auto add_stem(
             points.push_back(center + glm::vec3{reach * circle.x, 0.0f, reach * circle.y});
         }
     }
+    std::vector<float> ring_t;
+    get_kit_longest_cell_t(profile, 8, ring_t);
     const glm::vec3 top{lean.x, height, lean.z};
     static_cast<void>(add_loft(builder, Kit_loft{
         .points        = points,

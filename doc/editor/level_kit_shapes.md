@@ -136,7 +136,8 @@ the ceiling at its range maxima.
   of `cross(attachment - tip, across)`) and the underside each unmirrored
   from its own side; the facets named in the optional `wall_facets` (the rim
   wall and caps, ascending facet indices) by T4 about the upper normal in the
-  frame's units, about u = 0.5. `set_texture_kind()` marks the facets added after it `metric`,
+  frame's units, from the attachment, about u = 0.5 (a rim about the
+  attachment, a fan leaf's, stays inside the faces' u whatever its sides). `set_texture_kind()` marks the facets added after it `metric`,
   `planar` (a projection in the facet's own plane, without stretch) or
   `fitted` (a part spanning one image, a leaf), stored in the facet attribute
   `c_kit_texture_kind_attribute`, which the checks read and the brush's
@@ -169,7 +170,8 @@ the ceiling at its range maxima.
   slots per band, cell or end, and per cell of the fan ends
   (`end_cell_slots`). It maps `around` (s around from the seam
   point, the length around a whole number of tiles from two tiles up and
-  the s period set to it, t from the last ring, or `ring_t`; the rings
+  the s period set to it, t from the last ring, or `ring_t`, and from the
+  last fan point where `end_t` states the fan points' t (a hill's crest); the rings
   joined by bands that are no flat face are one surface, which takes its
   widest ring's share of the length around, so a bore keeps its own
   density apart from its rim), `along` (s along the rings, t around at its true
@@ -178,7 +180,8 @@ the ceiling at its range maxima.
   from its own side); polygon and paired ends, bands
   whose two rings lie in one plane and fans whose point lies in their
   ring's plane map by T4 from its `flat_frame`, other fans
-  continue the surface map to their point. A ring around such a flat face
+  continue the surface map to their point, at its `end_t` where stated (a
+  ribbon's tip at the end of its arc). A ring around such a flat face
   that would shade smooth into the band beside it (an edge within the
   builder's crease angle, or any edge of a `smooth` loft) is a hard edge, as
   are the rings in `hard_rings`. `add_lathe()` makes the rings of
@@ -223,12 +226,14 @@ the ceiling at its range maxima.
   `make_sweep()` and maps the sweep as wood (T6, T8): u around the profile
   from the point nearest the back (`get_kit_texture_seam_point()` on the
   first station's frame) at the widest taper key's scale of the length
-  around, a whole number of tiles from two tiles up (Q2); the length around
+  around, or the caller's `widest_scale` where the keys follow the stations
+  (a palm trunk's rings), a whole number of tiles from two tiles up (Q2); the length around
   is `around_length`, the profile's length at scale 1 from the caller's
   dimensions (T9: a polygon's own length follows its side count), or the
   measured profile at 0; v the spine's arc length from its end; a collapsed
   tip's corners take the middle u of their base edges and v 0 (T7); the
-  caps map by T4. `add_leaf()` makes a leaf's rings by `make_sweep()` and
+  caps map by T4, and a cap's ring that would shade smooth into the side is
+  a hard edge, as at a loft's flat end (a palm nut's top). `add_leaf()` makes a leaf's rings by `make_sweep()` and
   lofts them `fitted` with a fan to the tip: u each profile point's share
   across the width before the roll, v 1 less the ring's arc length share
   along the spine, the tip on at the last band's rate; its base cap's
@@ -1492,6 +1497,9 @@ a convex hull body; tags `obstacle` and `decoration`.
   toward the footprint's by the least share that keeps every edge at least 45
   percent of its length, which keeps each ring a valid polygon without a
   decision.
+- Texture coordinates: a piece maps around from its seam at the back, each
+  column at its widest cell and each band at its longest (U12 of
+  `doc/plans/level_kit_texcoords.md`); its base and a flat top map planar.
 
 162 triangles at the defaults.
 
@@ -1512,6 +1520,9 @@ base and top; a triangle mesh body; tags `walkable` and `ground`.
   are found by column index, so the slot of a facet is no float decision.
 - The walkability check holds the top at least the agent's width across at
   the outline's deepest lobe.
+- Texture coordinates: every facet maps planar from the piece's frame (Q6 of
+  `doc/plans/level_kit_texcoords.md`), which suits its faceted default; under
+  smooth shading the facets' maps do not continue across their smooth edges.
 
 280 triangles at the defaults.
 
@@ -1526,11 +1537,19 @@ hard edges at 38 degrees, so the hill is smooth and the rocks faceted; a
 convex hull body; tags `walkable` and `ground`.
 
 - A polar grid about a crest that stands 8 to 18 percent of the way toward
-  one rim point, so that side is steep and the opposite one long; a lobed
+  the foot along a direction drawn by angle (stream "hill crest", with the
+  spur's phase), so that side is steep and the opposite one long; a lobed
   foot, a rounded crest, a straight flank and an easing foot, and a spur that
-  lifts the flank along one direction.
+  lifts the flank along one direction. The crest and the rocks stand by
+  angle, not by column, so the detail moves neither.
 - The rocks crop out of the steep side: pieces of the rock's boulder form
-  sunk into the surface.
+  sunk into the surface without its noise, 20 degrees apart about the crest's
+  direction, at one of four distance shares from the crest.
+- Texture coordinates: the grass maps around at the foot's circumference
+  before its lobes, v from the crest down the profile of the longest column
+  (the crest at its farthest, the flank at its highest; U12), the rings and
+  the crest by `ring_t` and `end_t`; the ground fan maps planar. The rocks map
+  as the rock's pieces.
 - The walkability check measures the steepest facet of the generated surface
   against the agent's slope; the derive range of the height keeps the steep
   side at most 43 degrees at every seed.
@@ -1551,8 +1570,16 @@ and `foliage`; a triangle mesh body; tags `obstacle` and `decoration`.
   outline; `conifer` - four or five tiers, each a skirt with a ragged drooping
   edge, hollow underneath; `bare` - four forked limbs and three small tufts of
   leaves (slot `foliage`). Every part is a closed solid and they overlap.
-
-458 triangles at the defaults.
+- Texture coordinates (T8 of `doc/plans/level_kit_texcoords.md`): the trunk,
+  limbs and forks are wood, mapped around from the seam at the back (down on
+  a lying limb) at the circumference of their widest radius and along from
+  the top or tip; a clump maps around at the clump's widest circumference. A
+  conifer tier maps around at its radius, each band at its longest cell over
+  the columns its draws can make and its cap points at their distances from
+  the inner and the widest upper ring, all from the dimensions. Under smooth
+  shading a clump's ring vertex where its diagonal cells meet a half column
+  apart can take a tangent more than 60 degrees off a facet's u, so the tree
+  is not enforced for the texture checks.
 
 ### Bush
 
@@ -1560,8 +1587,8 @@ and `foliage`; a triangle mesh body; tags `obstacle` and `decoration`.
 lower clumps standing on the ground about it and two small clumps on top
 (slot `foliage`), with bare twigs reaching past the leaves (slot `bark`).
 Parameters `size` (its diameter, 1 module), `twigs` (1 - 6, default 3) and
-`seed`; a convex hull body; tags `obstacle` and `decoration`. 408 triangles
-at the defaults.
+`seed`; a convex hull body; tags `obstacle` and `decoration`. The clumps and
+twigs map as the tree's. 408 triangles at the defaults.
 
 ### Nature construction
 
@@ -1701,6 +1728,11 @@ rims hard edges; a triangle mesh body.
   `editor_level_tests` checks every species at the corners of its size
   parameters (least height with the longest, most drooping fronds, and the
   opposite corners) over four seeds: the base is the lowest point.
+- Texture coordinates: the trunk, crownshaft and nuts map as wood
+  (`add_kit_sweep()`, "Leaf helper"), a nut's top ring a hard edge; fronds and
+  a fan leaf's stalk map fitted (`add_leaf()`); a fan leaf maps fitted
+  (`map_fitted()`) from a frame of its arc's radius and half angle, not of its
+  rim points, which follow the detail.
 
 At the defaults (seed 1 derives height 11.1 m, bend 0.1, 20 fronds, droop
 0.69) it has 1390 triangles (budget 1600); over derived seeds every species
@@ -1741,14 +1773,17 @@ tip to 1 at the attachment, each face unmirrored from its own side. The
 `Kit_leaf_frame` is made by `make_kit_leaf_frame()` from the leaf's points, its
 chord and its first station's upper normal (turned by the roll); the
 facets of the caps, edge-on to the faces, are named to `map_fitted()` as wall
-facets and map by T4 about the upper normal. `add_kit_sweep()` maps metric (T5, T6, T9): s the arc
+facets and map by T4 about the upper normal from the attachment. `add_kit_sweep()` maps metric (T5, T6, T9): s the arc
 length of the spine from the sweep's base in metres, t around the profile in
 metres at the widest taper key's scale, in whole tiles from two tiles up,
 from index 0 of the profile; a collapsed tip's point takes the middle t of its base
-edge (T7), the caps map by T4 (`planar`). Its `around_length` is the profile's
+edge (T7), the caps map by T4 (`planar`) and a cap's ring that would shade
+smooth into the side is a hard edge (a nut's top). Its `around_length` is the profile's
 length at scale 1 from the dimensions, so the tile count does not follow the
 profile's point count (T9); the palm trunk, crownshaft and nuts pass the
-circumference of their radius. A trunk's ring bulge or flare narrows the upper
+circumference of their radius, and the trunk passes as its widest scale the
+species' widest taper key times its ring bulge, since its keys follow its
+steps. A trunk's ring bulge or flare narrows the upper
 rings against the widest, so their facets are denser than a tile.
 
 The builder's other helpers (P4 of `doc/plans/level_kit_extra_shapes.md`):
@@ -1824,9 +1859,18 @@ solids:
 - a stem (`add_stem()`): rings from the ground up, the base a fan about a
   vertex on the origin, mapped around (T6).
 
-Ribbons and a frond's rachis are lofts mapped `fitted` (u folded across
-the width, v 0 at the tip to 1 at the base), shells map fitted by
-`map_fitted()`, and stems map around.
+Texture coordinates (T8 of `doc/plans/level_kit_texcoords.md`): a blade and
+a frond's rachis are lofts mapped `fitted` (u folded across the width, v 0 at
+the tip to 1 at the base, the tip point at the arc's end and the base point
+behind the first station by the arc's length); a leaflet maps fitted by
+`map_fitted()`, its ridge's side the upper face; shells map fitted by
+`map_fitted()`. A stalk and a crozier are round wood: around at their first
+station's section length from the seam at the back, along from the tip by the
+longer of the midrib's and the keel's arc at every step (the keel runs
+outside a curl), so a band's longest cell is at most the tile (U12). A stem
+maps around at its widest station's circumference, along by the longest cell
+of each band over the columns its draws can make (toward the lean and away,
+its scale in and out, the root lobe at either end).
 
 Leaf k of n has a rank from 0 (oldest, lowest, drooping most) to 1 (youngest,
 standing); leaves follow each other by the golden angle.
@@ -2146,6 +2190,10 @@ modules, 0.1 - 4 m), `lean` (outward lean of the outermost canes, 5 degrees,
   points: a flat top over a keel, pointed at both ends, drooping. One spray
   stands on the cane's tip, the others leave the nodes below it, two to a node
   on opposite sides.
+- Texture coordinates: a cane maps around from the back at its widest ring's
+  circumference, along from its tip; a twig around its foot; a leaf fitted by
+  `map_fitted()` (u across, v 0 at the tip to 1 at the twig, the top the
+  upper face).
 - The more canes, the fewer sides, nodes and leaves each takes, so every count
   stays within the ceiling: up to 4 canes 6 sides, 8 internodes and 7 sprays
   of 4 leaves (384 triangles a cane); up to 8 canes 5, 6 and 5 sprays of 3

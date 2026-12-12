@@ -10,7 +10,7 @@ construction" and `doc/editor/level_tools.md` "Kit brushes", and follows the
 conventions of `doc/erhe/geometry.md` "Shape texture coordinates".
 
 Done: A1 - A4 (with A3b), P0 - P15, R0 and R0F, R1 and R1F, B4, B5, C1,
-C2, C3, C4, C5, C6 (the plant shapes of its files wait for C9), C7, C8, C8B (the rock spire's grass slot fails K7, a limit by U17), R2, R2F, R2G, R3, R3F, R3G, R3G2, R3H; Q1 - Q9 ruled (U5, U6, U9), U7, U8, U10 - U17 ruled. Next: C9, D1, D2, R4,
+C2, C3, C4, C5, C6, C7, C8, C8B (the rock spire's grass slot fails K7, a limit by U17), C9 (the tree and the smooth land mass are limits by U18), R2, R2F, R2G, R3, R3F, R3G, R3G2, R3H; Q1 - Q9 ruled (U5, U6, U9), U7, U8, U10 - U18 ruled. Next: D1, D2, R4,
 D3. Each unit's line under "Units" states its
 present state.
 
@@ -105,6 +105,15 @@ present state.
   narrower at another detail, so K7 on its grass slot measures the geometry,
   not the map. The spire keeps its continuous map (T11) and stays out of the
   enforcement list, a limit for the user's review; R4 judges it again.
+
+- U18 (orchestrator, 2026-12-12, from C9) The tree's foliage clumps keep
+  their offset rings and diagonals: the corner where a diagonal meets the
+  upper ring has no stable tangent under any around map, and only a
+  silhouette change avoids it, so the tree stays out of the enforcement list.
+  The land mass keeps its planar facets (Q6), which hold faceted only; under
+  smooth shading a continuous map would put its benches, placed by column,
+  into the grass slot's bounds as with U17. Both are limits for the user's
+  review; R4 judges them again.
 
 ## Source facts
 
@@ -1350,10 +1359,63 @@ point or length), and adds the files' shapes to the enforcement list.
   slot passes K7 in every form. No form joined `c8_forms`. For the user to
   review: the default's moved ledges (`logs/c8b_contact_sheet.png`, before and
   after).
-- C9 (`opus`) `kit_shapes_nature.cpp`, `kit_shapes_nature_plants.cpp` and
-  the plant shapes left by C6 and C7: the bamboo leaf and the leaflets by
-  `map_fitted()`, the wood and leaf kinds of every loft inside the wind
-  branch scopes.
+- C9 (`opus`, done but the tree) `kit_shapes_nature.cpp`, `kit_shapes_nature_plants.cpp`
+  and the plant shapes left by C6 and C7. Leaves: the bamboo leaf and the
+  leaflets map by `map_fitted()` (a leaflet's frame bounds its corners, its
+  ridge's side the upper face); a blade and a frond's rachis keep `fitted` and
+  state their fan points by `end_t` (a new `Kit_loft` member: a fan point's t,
+  and around, t counted from the last one), the tip at the arc's end, so a
+  curled crozier's tip no longer runs past v 0 at few stations (K7). A palm's
+  fan leaf takes its frame from its arc's radius and half angle (T9: its rim
+  points follow the sectors), and `map_fitted()` maps the wall facets from the
+  attachment, not the tip, so a fan's rim walls stay inside u 0 - 1 at three
+  sectors (the fan palm's and rhapis' K7). Wood (T8): the round stalks and
+  croziers of `add_ribbon()` map around as wood (u around the first station's
+  section from the seam at the back, v along from the tip by the longer of the
+  midrib's and the keel's arc, U12), the blades stay fitted; the stems'
+  `ring_t` is the longest cell of each band over the columns their draws can
+  make; the conifer tiers' bands and cap points come from the dimensions (K7 at
+  seed 7); the rock's pieces map by `get_kit_widest_cell_s()` and
+  `get_kit_longest_cell_t()` (the slab form's K4). Every other loft inside the
+  wind branch scopes (limbs, forks, twigs, canes, the palm trunk) already mapped
+  wood around from the back and along from the top, the clumps metric around.
+  `add_kit_sweep()` names a cap's ring hard where it would shade smooth (the
+  coconut's nut tops, the palm's 18 K5 failures) and takes a `widest_scale`:
+  the palm trunk passes its species' widest key times its ring bulge, since its
+  keys follow its steps (date and bottle K7). The hill by U16: the crest stands
+  toward an angle drawn from the stream "hill crest" (with the spur's phase),
+  the rocks 20 degrees apart about it at one of four distance shares, on the
+  surface without its noise, so neither moves with `segments`; its grass maps
+  around at the foot's circumference, v from the crest by the nominal longest
+  column (`end_t`). The default's crest moves (seed 1: centroid (-0.44, 0.46,
+  0.05) to (0.43, 0.47, 0.26); seed 3 (-0.51, 0.38, 0.09) to (0.01, 0.38,
+  0.55); seed 17 (0.15, 0.27, -0.65) to (0.01, 0.27, -0.63)); the rim, the
+  counts and the horizontal bounds are unchanged, the top moves with the rocks
+  (up to 2 cm), and the three pin rows are updated. No other vertex, facet,
+  triangle count or pin row changed; the wind data is unchanged. Enforced: rock,
+  hill, bush, palm, leaf plant, palm shrub, succulent, grass tuft, bamboo (the
+  land mass and palm clump were); `Kit_texcoords.c9_forms` checks 199 forms
+  (each default in the other shading, every species and form, derive range
+  ends, seeds 0, 3, 7, faceted and smooth) and
+  `c9_hill_crest_and_rocks_do_not_follow_segments` the crest and the rocks.
+  For the user to rule: the tree's default fails K6 under its smooth shading
+  on one corner of a foliage clump: a clump's rings stand half a column apart
+  and its diagonal cells put a triangle whose u runs along the lower ring at
+  the upper ring's vertex, 60 - 90 degrees off its neighbours' u (any map
+  around does it; a fix changes the clump's diagonals or sides, its
+  silhouette), so the tree is not enforced; over 12 forms each under smooth
+  shading the broadleaf fails on 9 (1 - 3 corners), the bare tree on 4 (1 - 2),
+  the bush on 6 (1 - 2; its default passes). The land mass under smooth shading
+  fails K5 on about 232 edges: Q6 maps it planar per facet, and a continuous
+  map (T11) would put its turf benches, placed by column (T9), in the grass
+  slot's bounds (K7), as U17. Limits: a fern's and a tree fern's croziers
+  under smooth shading fail K6 on 1 - 11 corners in 10 and 8 of 12 forms (7
+  stations through a full curl; the same corners failed under the fitted map).
+  Fractional seams for the reader: the shells' rim walls (`map_fitted()`'s T4
+  per wall facet; 60 - 300 edges on the fan and heart shapes), and stalks,
+  limbs and nuts under two tiles around. For the user to review
+  (`logs/c9_contact_sheet.png`): stalks and croziers now read the leaf
+  material as wood; the hill's moved crest; the nut tops' hard ring.
 
 ### D Completion
 

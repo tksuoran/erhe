@@ -332,6 +332,15 @@ auto get_texcoord_enforced_shapes() -> const std::vector<std::string>&
         "architecture.pediment",
         "architecture.railing",
         "architecture.stairs",
+        "nature.rock",
+        "nature.hill",
+        "nature.bush",
+        "nature.palm",
+        "nature.leaf_plant",
+        "nature.palm_shrub",
+        "nature.succulent",
+        "nature.grass_tuft",
+        "nature.bamboo",
     };
     return enforced;
 }

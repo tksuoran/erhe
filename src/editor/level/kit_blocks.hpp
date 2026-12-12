@@ -84,6 +84,7 @@ public:
     float                                  around_length{0.0f}; // metres; 0: the longest ring's measured length
     std::span<const float>                 point_s{};       // when given: each point's share of the way around
     std::span<const float>                 ring_t{};        // when given: each ring's metres along from the first (a loop: one more, the closing ring)
+    std::span<const float>                 end_t{};         // when given: the first and the last end's fan point's t as ring_t (around: t counts from the last one)
     uint32_t                               seam_point{0};   // the point around with s = 0
     Kit_texture_frame                      flat_frame{};    // of polygon, paired and flat fan ends and flat bands (N3)
 };

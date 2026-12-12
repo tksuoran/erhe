@@ -81,7 +81,7 @@ void get_first_station(const erhe::geometry::shapes::Sweep_parameters& parameter
 }
 
 // Wood by T6 in place of make_sweep()'s coordinates (doc/editor/level_kit_shapes.md "Shared construction").
-void write_sweep_wood_texcoords(const erhe::geometry::shapes::Sweep_parameters& parameters, GEO::Mesh& scratch, const float around_length)
+void write_sweep_wood_texcoords(const erhe::geometry::shapes::Sweep_parameters& parameters, GEO::Mesh& scratch, const float around_length, const float widest_scale)
 {
     const uint32_t profile_count = static_cast<uint32_t>(parameters.profile.size());
     const uint32_t steps         = static_cast<uint32_t>(std::max(1, parameters.spine_steps));
@@ -102,6 +102,9 @@ void write_sweep_wood_texcoords(const erhe::geometry::shapes::Sweep_parameters& 
     }
     if (parameters.taper.empty()) {
         widest = 1.0f;
+    }
+    if (widest_scale > 0.0f) {
+        widest = widest_scale;
     }
     glm::vec3 tangent{0.0f};
     glm::vec3 side   {0.0f};
@@ -400,7 +403,14 @@ void add_arched_folded_leaf(Kit_mesh_builder& builder, const Kit_leaf& leaf, GEO
 
 } // anonymous namespace
 
-void add_kit_sweep(Kit_mesh_builder& builder, const erhe::geometry::shapes::Sweep_parameters& parameters, GEO::Mesh& scratch, const Kit_branch_w1 w1, const float around_length)
+void add_kit_sweep(
+    Kit_mesh_builder&                               builder,
+    const erhe::geometry::shapes::Sweep_parameters& parameters,
+    GEO::Mesh&                                      scratch,
+    const Kit_branch_w1                             w1,
+    const float                                     around_length,
+    const float                                     widest_scale
+)
 {
     scratch.clear(true, true);
     erhe::geometry::shapes::make_sweep(scratch, parameters);
@@ -412,7 +422,7 @@ void add_kit_sweep(Kit_mesh_builder& builder, const erhe::geometry::shapes::Swee
     const bool     tip           = ((scratch.vertices.nb() % profile_count) == 1);
     const uint32_t cap_count     = (parameters.start_cap ? 1u : 0u) + ((parameters.end_cap && !tip) ? 1u : 0u);
     ERHE_VERIFY(scratch.facets.nb() == (((ring_count - 1) * profile_count) + (tip ? profile_count : 0u) + cap_count));
-    write_sweep_wood_texcoords(parameters, scratch, around_length);
+    write_sweep_wood_texcoords(parameters, scratch, around_length, widest_scale);
     const uint32_t first_facet = builder.get_facet_count();
     const uint32_t first       = static_cast<uint32_t>(builder.get_positions().size());
     builder.add_mesh(scratch);
@@ -421,6 +431,19 @@ void add_kit_sweep(Kit_mesh_builder& builder, const erhe::geometry::shapes::Swee
     const uint32_t cap_first = first_facet + (2 * (ring_count - 1) * profile_count) + (tip ? profile_count : 0);
     if (cap_first < builder.get_facet_count()) {
         builder.map_planar(cap_first, Kit_texture_frame{});
+    }
+    // A cap's ring that would shade smooth into the side is hard, as add_loft() names the ring of a flat end.
+    bool any_hard = false;
+    for (const uint32_t ring : {0u, ring_count - 1}) {
+        const bool capped = (ring == 0) ? parameters.start_cap : (parameters.end_cap && !tip);
+        const uint32_t ring_first = first + (ring * profile_count);
+        if (capped && builder.has_smooth_edge(ring_first, profile_count, Kit_strip_path::closed, first_facet)) {
+            builder.add_hard_loop(ring_first, profile_count);
+            any_hard = true;
+        }
+    }
+    if (any_hard) {
+        builder.add_hard_edges_by_angle(first_facet, builder.get_crease_degrees());
     }
 }
 

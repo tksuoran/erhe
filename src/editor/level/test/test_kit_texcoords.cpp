@@ -1864,6 +1864,241 @@ TEST(Kit_texcoords, c8_forms)
     }
 }
 
+// The plant shapes and the other shapes of kit_shapes_nature.cpp: each default in the other shading, the derive range
+// ends, species and forms, seeds; faceted and smooth (doc/plans/level_kit_texcoords.md C9 lists the forms left out).
+TEST(Kit_texcoords, c9_forms)
+{
+    class Form
+    {
+    public:
+        const char*                                      shape_id;
+        std::vector<std::pair<const char*, const char*>> values;
+    };
+    const std::vector<Form> forms{
+        {"nature.rock", {{"shading", "smooth"}}},
+        {"nature.rock", {{"form", "boulder"}, {"size", "0.6"}, {"roughness", "0.25"}, {"pieces", "1"}, {"seed", "0"}, {"shading", "faceted"}}},
+        {"nature.rock", {{"form", "boulder"}, {"size", "1.5"}, {"roughness", "0.25"}, {"pieces", "1"}, {"seed", "0"}, {"shading", "faceted"}}},
+        {"nature.rock", {{"form", "angular"}, {"size", "0.6"}, {"roughness", "0.25"}, {"pieces", "1"}, {"seed", "0"}, {"shading", "faceted"}}},
+        {"nature.rock", {{"form", "angular"}, {"size", "1.5"}, {"roughness", "0.25"}, {"pieces", "1"}, {"seed", "0"}, {"shading", "faceted"}}},
+        {"nature.rock", {{"form", "slab"}, {"size", "0.6"}, {"roughness", "0.25"}, {"pieces", "1"}, {"seed", "0"}, {"shading", "faceted"}}},
+        {"nature.rock", {{"form", "slab"}, {"size", "1.5"}, {"roughness", "0.25"}, {"pieces", "1"}, {"seed", "0"}, {"shading", "faceted"}}},
+        {"nature.rock", {{"form", "layered"}, {"size", "0.6"}, {"roughness", "0.25"}, {"pieces", "1"}, {"seed", "0"}, {"shading", "faceted"}}},
+        {"nature.rock", {{"form", "layered"}, {"size", "1.5"}, {"roughness", "0.25"}, {"pieces", "1"}, {"seed", "0"}, {"shading", "faceted"}}},
+        {"nature.rock", {{"form", "boulder"}, {"size", "0.6"}, {"roughness", "0.25"}, {"pieces", "1"}, {"seed", "0"}, {"shading", "smooth"}}},
+        {"nature.rock", {{"form", "boulder"}, {"size", "1.5"}, {"roughness", "0.25"}, {"pieces", "1"}, {"seed", "0"}, {"shading", "smooth"}}},
+        {"nature.rock", {{"form", "angular"}, {"size", "0.6"}, {"roughness", "0.25"}, {"pieces", "1"}, {"seed", "0"}, {"shading", "smooth"}}},
+        {"nature.rock", {{"form", "angular"}, {"size", "1.5"}, {"roughness", "0.25"}, {"pieces", "1"}, {"seed", "0"}, {"shading", "smooth"}}},
+        {"nature.rock", {{"form", "slab"}, {"size", "0.6"}, {"roughness", "0.25"}, {"pieces", "1"}, {"seed", "0"}, {"shading", "smooth"}}},
+        {"nature.rock", {{"form", "slab"}, {"size", "1.5"}, {"roughness", "0.25"}, {"pieces", "1"}, {"seed", "0"}, {"shading", "smooth"}}},
+        {"nature.rock", {{"form", "layered"}, {"size", "0.6"}, {"roughness", "0.25"}, {"pieces", "1"}, {"seed", "0"}, {"shading", "smooth"}}},
+        {"nature.rock", {{"form", "layered"}, {"size", "1.5"}, {"roughness", "0.25"}, {"pieces", "1"}, {"seed", "0"}, {"shading", "smooth"}}},
+        {"nature.hill", {{"shading", "faceted"}}},
+        {"nature.hill", {{"radius", "2.5"}, {"height", "0.5"}, {"rocks", "1"}, {"seed", "0"}, {"shading", "faceted"}}},
+        {"nature.hill", {{"radius", "2.5"}, {"height", "0.5"}, {"rocks", "3"}, {"seed", "0"}, {"shading", "faceted"}}},
+        {"nature.hill", {{"radius", "2.5"}, {"height", "0.9"}, {"rocks", "1"}, {"seed", "3"}, {"shading", "faceted"}}},
+        {"nature.hill", {{"radius", "2.5"}, {"height", "0.9"}, {"rocks", "3"}, {"seed", "7"}, {"shading", "faceted"}}},
+        {"nature.hill", {{"radius", "6.0"}, {"height", "0.5"}, {"rocks", "1"}, {"seed", "7"}, {"shading", "faceted"}}},
+        {"nature.hill", {{"radius", "6.0"}, {"height", "0.9"}, {"rocks", "1"}, {"seed", "0"}, {"shading", "faceted"}}},
+        {"nature.hill", {{"radius", "6.0"}, {"height", "0.9"}, {"rocks", "3"}, {"seed", "3"}, {"shading", "faceted"}}},
+        {"nature.hill", {{"radius", "2.5"}, {"height", "0.5"}, {"rocks", "1"}, {"seed", "0"}, {"shading", "smooth"}}},
+        {"nature.hill", {{"radius", "2.5"}, {"height", "0.5"}, {"rocks", "3"}, {"seed", "0"}, {"shading", "smooth"}}},
+        {"nature.hill", {{"radius", "2.5"}, {"height", "0.9"}, {"rocks", "1"}, {"seed", "3"}, {"shading", "smooth"}}},
+        {"nature.hill", {{"radius", "2.5"}, {"height", "0.9"}, {"rocks", "3"}, {"seed", "7"}, {"shading", "smooth"}}},
+        {"nature.hill", {{"radius", "6.0"}, {"height", "0.5"}, {"rocks", "1"}, {"seed", "7"}, {"shading", "smooth"}}},
+        {"nature.hill", {{"radius", "6.0"}, {"height", "0.9"}, {"rocks", "1"}, {"seed", "0"}, {"shading", "smooth"}}},
+        {"nature.hill", {{"radius", "6.0"}, {"height", "0.9"}, {"rocks", "3"}, {"seed", "3"}, {"shading", "smooth"}}},
+        {"nature.hill", {{"segments", "8"}, {"shading", "faceted"}}},
+        {"nature.hill", {{"segments", "40"}, {"shading", "faceted"}}},
+        {"nature.hill", {{"segments", "8"}, {"shading", "smooth"}}},
+        {"nature.hill", {{"segments", "40"}, {"shading", "smooth"}}},
+        {"nature.land_mass", {{"footprint", "3.0"}, {"height", "0.5"}, {"erosion", "0.2"}, {"seed", "3"}, {"shading", "faceted"}}},
+        {"nature.land_mass", {{"footprint", "3.0"}, {"height", "0.5"}, {"erosion", "0.9"}, {"seed", "3"}, {"shading", "faceted"}}},
+        {"nature.land_mass", {{"footprint", "3.0"}, {"height", "2.0"}, {"erosion", "0.2"}, {"seed", "3"}, {"shading", "faceted"}}},
+        {"nature.land_mass", {{"footprint", "3.0"}, {"height", "2.0"}, {"erosion", "0.9"}, {"seed", "3"}, {"shading", "faceted"}}},
+        {"nature.land_mass", {{"footprint", "8.0"}, {"height", "0.5"}, {"erosion", "0.2"}, {"seed", "3"}, {"shading", "faceted"}}},
+        {"nature.land_mass", {{"footprint", "8.0"}, {"height", "0.5"}, {"erosion", "0.9"}, {"seed", "3"}, {"shading", "faceted"}}},
+        {"nature.land_mass", {{"footprint", "8.0"}, {"height", "2.0"}, {"erosion", "0.2"}, {"seed", "3"}, {"shading", "faceted"}}},
+        {"nature.land_mass", {{"footprint", "8.0"}, {"height", "2.0"}, {"erosion", "0.9"}, {"seed", "3"}, {"shading", "faceted"}}},
+        {"nature.tree", {{"shading", "faceted"}}},
+        {"nature.tree", {{"species", "broadleaf"}, {"trunk_height", "0.4"}, {"canopy_size", "1.5"}, {"seed", "0"}, {"shading", "faceted"}}},
+        {"nature.tree", {{"species", "broadleaf"}, {"trunk_height", "0.4"}, {"canopy_size", "3.0"}, {"seed", "0"}, {"shading", "faceted"}}},
+        {"nature.tree", {{"species", "broadleaf"}, {"trunk_height", "0.8"}, {"canopy_size", "1.5"}, {"seed", "0"}, {"shading", "faceted"}}},
+        {"nature.tree", {{"species", "broadleaf"}, {"trunk_height", "0.8"}, {"canopy_size", "3.0"}, {"seed", "0"}, {"shading", "faceted"}}},
+        {"nature.tree", {{"species", "conifer"}, {"trunk_height", "0.4"}, {"canopy_size", "1.5"}, {"seed", "3"}, {"shading", "faceted"}}},
+        {"nature.tree", {{"species", "conifer"}, {"trunk_height", "0.4"}, {"canopy_size", "3.0"}, {"seed", "3"}, {"shading", "faceted"}}},
+        {"nature.tree", {{"species", "conifer"}, {"trunk_height", "0.8"}, {"canopy_size", "1.5"}, {"seed", "3"}, {"shading", "faceted"}}},
+        {"nature.tree", {{"species", "conifer"}, {"trunk_height", "0.8"}, {"canopy_size", "3.0"}, {"seed", "3"}, {"shading", "faceted"}}},
+        {"nature.tree", {{"species", "bare"}, {"trunk_height", "0.4"}, {"canopy_size", "1.5"}, {"seed", "7"}, {"shading", "faceted"}}},
+        {"nature.tree", {{"species", "bare"}, {"trunk_height", "0.4"}, {"canopy_size", "3.0"}, {"seed", "7"}, {"shading", "faceted"}}},
+        {"nature.tree", {{"species", "bare"}, {"trunk_height", "0.8"}, {"canopy_size", "1.5"}, {"seed", "7"}, {"shading", "faceted"}}},
+        {"nature.tree", {{"species", "broadleaf"}, {"trunk_height", "0.4"}, {"canopy_size", "1.5"}, {"seed", "3"}, {"shading", "smooth"}}},
+        {"nature.tree", {{"species", "conifer"}, {"trunk_height", "0.4"}, {"canopy_size", "1.5"}, {"seed", "0"}, {"shading", "smooth"}}},
+        {"nature.tree", {{"species", "conifer"}, {"trunk_height", "0.4"}, {"canopy_size", "3.0"}, {"seed", "0"}, {"shading", "smooth"}}},
+        {"nature.tree", {{"species", "conifer"}, {"trunk_height", "0.8"}, {"canopy_size", "1.5"}, {"seed", "0"}, {"shading", "smooth"}}},
+        {"nature.tree", {{"species", "conifer"}, {"trunk_height", "0.8"}, {"canopy_size", "3.0"}, {"seed", "3"}, {"shading", "smooth"}}},
+        {"nature.tree", {{"species", "bare"}, {"trunk_height", "0.4"}, {"canopy_size", "1.5"}, {"seed", "3"}, {"shading", "smooth"}}},
+        {"nature.tree", {{"species", "bare"}, {"trunk_height", "0.8"}, {"canopy_size", "1.5"}, {"seed", "3"}, {"shading", "smooth"}}},
+        {"nature.bush", {{"shading", "faceted"}}},
+        {"nature.bush", {{"size", "0.6"}, {"twigs", "2"}, {"seed", "0"}, {"shading", "faceted"}}},
+        {"nature.bush", {{"size", "0.6"}, {"twigs", "2"}, {"seed", "3"}, {"shading", "faceted"}}},
+        {"nature.bush", {{"size", "0.6"}, {"twigs", "4"}, {"seed", "0"}, {"shading", "faceted"}}},
+        {"nature.bush", {{"size", "0.6"}, {"twigs", "4"}, {"seed", "3"}, {"shading", "faceted"}}},
+        {"nature.bush", {{"size", "1.4"}, {"twigs", "2"}, {"seed", "0"}, {"shading", "faceted"}}},
+        {"nature.bush", {{"size", "1.4"}, {"twigs", "2"}, {"seed", "3"}, {"shading", "faceted"}}},
+        {"nature.bush", {{"size", "1.4"}, {"twigs", "4"}, {"seed", "0"}, {"shading", "faceted"}}},
+        {"nature.bush", {{"size", "1.4"}, {"twigs", "4"}, {"seed", "3"}, {"shading", "faceted"}}},
+        {"nature.bush", {{"size", "0.6"}, {"twigs", "2"}, {"seed", "0"}, {"shading", "smooth"}}},
+        {"nature.bush", {{"size", "0.6"}, {"twigs", "4"}, {"seed", "0"}, {"shading", "smooth"}}},
+        {"nature.bush", {{"size", "1.4"}, {"twigs", "2"}, {"seed", "7"}, {"shading", "smooth"}}},
+        {"nature.bush", {{"size", "1.4"}, {"twigs", "4"}, {"seed", "0"}, {"shading", "smooth"}}},
+        {"nature.palm", {{"shading", "faceted"}}},
+        {"nature.palm", {{"species", "coconut"}, {"height", "1.0"}, {"bend", "0.0"}, {"fronds", "8"}, {"frond_length", "3.0"}, {"droop", "0.2"}, {"seed", "0"}, {"shading", "faceted"}}},
+        {"nature.palm", {{"species", "coconut"}, {"height", "5.0"}, {"bend", "0.0"}, {"fronds", "8"}, {"frond_length", "3.0"}, {"droop", "0.2"}, {"seed", "0"}, {"shading", "faceted"}}},
+        {"nature.palm", {{"species", "date"}, {"height", "1.0"}, {"bend", "0.35"}, {"fronds", "20"}, {"frond_length", "3.0"}, {"droop", "0.7"}, {"seed", "3"}, {"shading", "faceted"}}},
+        {"nature.palm", {{"species", "date"}, {"height", "5.0"}, {"bend", "0.35"}, {"fronds", "20"}, {"frond_length", "3.0"}, {"droop", "0.7"}, {"seed", "3"}, {"shading", "faceted"}}},
+        {"nature.palm", {{"species", "royal"}, {"height", "1.0"}, {"bend", "0.35"}, {"fronds", "8"}, {"frond_length", "5.5"}, {"droop", "0.7"}, {"seed", "7"}, {"shading", "faceted"}}},
+        {"nature.palm", {{"species", "royal"}, {"height", "5.0"}, {"bend", "0.35"}, {"fronds", "8"}, {"frond_length", "5.5"}, {"droop", "0.7"}, {"seed", "7"}, {"shading", "faceted"}}},
+        {"nature.palm", {{"species", "fan"}, {"height", "5.0"}, {"bend", "0.0"}, {"fronds", "8"}, {"frond_length", "3.0"}, {"droop", "0.2"}, {"seed", "0"}, {"shading", "faceted"}}},
+        {"nature.palm", {{"species", "bottle"}, {"height", "1.0"}, {"bend", "0.0"}, {"fronds", "8"}, {"frond_length", "3.0"}, {"droop", "0.2"}, {"seed", "0"}, {"shading", "faceted"}}},
+        {"nature.palm", {{"species", "bottle"}, {"height", "5.0"}, {"bend", "0.35"}, {"fronds", "20"}, {"frond_length", "3.0"}, {"droop", "0.7"}, {"seed", "3"}, {"shading", "faceted"}}},
+        {"nature.palm", {{"species", "coconut"}, {"height", "1.0"}, {"bend", "0.0"}, {"fronds", "8"}, {"frond_length", "3.0"}, {"droop", "0.2"}, {"seed", "0"}, {"shading", "smooth"}}},
+        {"nature.palm", {{"species", "coconut"}, {"height", "5.0"}, {"bend", "0.0"}, {"fronds", "8"}, {"frond_length", "3.0"}, {"droop", "0.2"}, {"seed", "0"}, {"shading", "smooth"}}},
+        {"nature.palm", {{"species", "date"}, {"height", "1.0"}, {"bend", "0.35"}, {"fronds", "20"}, {"frond_length", "3.0"}, {"droop", "0.7"}, {"seed", "3"}, {"shading", "smooth"}}},
+        {"nature.palm", {{"species", "date"}, {"height", "5.0"}, {"bend", "0.35"}, {"fronds", "20"}, {"frond_length", "3.0"}, {"droop", "0.7"}, {"seed", "3"}, {"shading", "smooth"}}},
+        {"nature.palm", {{"species", "royal"}, {"height", "1.0"}, {"bend", "0.35"}, {"fronds", "8"}, {"frond_length", "5.5"}, {"droop", "0.7"}, {"seed", "7"}, {"shading", "smooth"}}},
+        {"nature.palm", {{"species", "royal"}, {"height", "5.0"}, {"bend", "0.35"}, {"fronds", "8"}, {"frond_length", "5.5"}, {"droop", "0.7"}, {"seed", "7"}, {"shading", "smooth"}}},
+        {"nature.palm", {{"species", "fan"}, {"height", "5.0"}, {"bend", "0.0"}, {"fronds", "8"}, {"frond_length", "3.0"}, {"droop", "0.2"}, {"seed", "0"}, {"shading", "smooth"}}},
+        {"nature.palm", {{"species", "bottle"}, {"height", "1.0"}, {"bend", "0.0"}, {"fronds", "8"}, {"frond_length", "3.0"}, {"droop", "0.2"}, {"seed", "0"}, {"shading", "smooth"}}},
+        {"nature.palm", {{"species", "bottle"}, {"height", "5.0"}, {"bend", "0.35"}, {"fronds", "20"}, {"frond_length", "3.0"}, {"droop", "0.7"}, {"seed", "3"}, {"shading", "smooth"}}},
+        {"nature.palm", {{"segments", "4"}, {"shading", "faceted"}}},
+        {"nature.palm", {{"segments", "12"}, {"shading", "faceted"}}},
+        {"nature.palm", {{"segments", "4"}, {"shading", "smooth"}}},
+        {"nature.palm", {{"segments", "12"}, {"shading", "smooth"}}},
+        {"nature.palm_clump", {{"shading", "faceted"}}},
+        {"nature.palm_clump", {{"species", "areca"}, {"stems", "3"}, {"height", "0.6"}, {"spread", "0.2"}, {"fronds", "4"}, {"seed", "0"}, {"shading", "faceted"}}},
+        {"nature.palm_clump", {{"species", "areca"}, {"stems", "3"}, {"height", "1.6"}, {"spread", "0.8"}, {"fronds", "4"}, {"seed", "3"}, {"shading", "faceted"}}},
+        {"nature.palm_clump", {{"species", "areca"}, {"stems", "9"}, {"height", "1.6"}, {"spread", "0.2"}, {"fronds", "4"}, {"seed", "0"}, {"shading", "faceted"}}},
+        {"nature.palm_clump", {{"species", "rhapis"}, {"stems", "3"}, {"height", "0.6"}, {"spread", "0.8"}, {"fronds", "4"}, {"seed", "3"}, {"shading", "faceted"}}},
+        {"nature.palm_clump", {{"species", "rhapis"}, {"stems", "9"}, {"height", "0.6"}, {"spread", "0.2"}, {"fronds", "4"}, {"seed", "0"}, {"shading", "faceted"}}},
+        {"nature.palm_clump", {{"species", "rhapis"}, {"stems", "9"}, {"height", "1.6"}, {"spread", "0.8"}, {"fronds", "4"}, {"seed", "3"}, {"shading", "faceted"}}},
+        {"nature.palm_clump", {{"species", "nipa"}, {"stems", "3"}, {"height", "1.6"}, {"spread", "0.2"}, {"fronds", "4"}, {"seed", "0"}, {"shading", "faceted"}}},
+        {"nature.palm_clump", {{"species", "nipa"}, {"stems", "9"}, {"height", "0.6"}, {"spread", "0.8"}, {"fronds", "4"}, {"seed", "3"}, {"shading", "faceted"}}},
+        {"nature.palm_clump", {{"species", "areca"}, {"stems", "3"}, {"height", "0.6"}, {"spread", "0.2"}, {"fronds", "4"}, {"seed", "0"}, {"shading", "smooth"}}},
+        {"nature.palm_clump", {{"species", "areca"}, {"stems", "3"}, {"height", "1.6"}, {"spread", "0.8"}, {"fronds", "4"}, {"seed", "3"}, {"shading", "smooth"}}},
+        {"nature.palm_clump", {{"species", "areca"}, {"stems", "9"}, {"height", "1.6"}, {"spread", "0.2"}, {"fronds", "4"}, {"seed", "0"}, {"shading", "smooth"}}},
+        {"nature.palm_clump", {{"species", "rhapis"}, {"stems", "3"}, {"height", "0.6"}, {"spread", "0.8"}, {"fronds", "4"}, {"seed", "3"}, {"shading", "smooth"}}},
+        {"nature.palm_clump", {{"species", "rhapis"}, {"stems", "9"}, {"height", "0.6"}, {"spread", "0.2"}, {"fronds", "4"}, {"seed", "0"}, {"shading", "smooth"}}},
+        {"nature.palm_clump", {{"species", "rhapis"}, {"stems", "9"}, {"height", "1.6"}, {"spread", "0.8"}, {"fronds", "4"}, {"seed", "3"}, {"shading", "smooth"}}},
+        {"nature.palm_clump", {{"species", "nipa"}, {"stems", "3"}, {"height", "1.6"}, {"spread", "0.2"}, {"fronds", "4"}, {"seed", "0"}, {"shading", "smooth"}}},
+        {"nature.palm_clump", {{"species", "nipa"}, {"stems", "9"}, {"height", "0.6"}, {"spread", "0.8"}, {"fronds", "4"}, {"seed", "3"}, {"shading", "smooth"}}},
+        {"nature.palm_shrub", {{"shading", "faceted"}}},
+        {"nature.palm_shrub", {{"species", "palmetto"}, {"size", "0.6"}, {"fronds", "5"}, {"seed", "0"}, {"shading", "faceted"}}},
+        {"nature.palm_shrub", {{"species", "palmetto"}, {"size", "0.6"}, {"fronds", "16"}, {"seed", "3"}, {"shading", "faceted"}}},
+        {"nature.palm_shrub", {{"species", "palmetto"}, {"size", "2.5"}, {"fronds", "16"}, {"seed", "0"}, {"shading", "faceted"}}},
+        {"nature.palm_shrub", {{"species", "cycad"}, {"size", "0.6"}, {"fronds", "5"}, {"seed", "3"}, {"shading", "faceted"}}},
+        {"nature.palm_shrub", {{"species", "cycad"}, {"size", "2.5"}, {"fronds", "5"}, {"seed", "0"}, {"shading", "faceted"}}},
+        {"nature.palm_shrub", {{"species", "cycad"}, {"size", "2.5"}, {"fronds", "16"}, {"seed", "3"}, {"shading", "faceted"}}},
+        {"nature.palm_shrub", {{"species", "seedling"}, {"size", "0.6"}, {"fronds", "16"}, {"seed", "0"}, {"shading", "faceted"}}},
+        {"nature.palm_shrub", {{"species", "seedling"}, {"size", "2.5"}, {"fronds", "5"}, {"seed", "3"}, {"shading", "faceted"}}},
+        {"nature.palm_shrub", {{"species", "palmetto"}, {"size", "0.6"}, {"fronds", "5"}, {"seed", "0"}, {"shading", "smooth"}}},
+        {"nature.palm_shrub", {{"species", "palmetto"}, {"size", "0.6"}, {"fronds", "16"}, {"seed", "3"}, {"shading", "smooth"}}},
+        {"nature.palm_shrub", {{"species", "palmetto"}, {"size", "2.5"}, {"fronds", "16"}, {"seed", "0"}, {"shading", "smooth"}}},
+        {"nature.palm_shrub", {{"species", "cycad"}, {"size", "0.6"}, {"fronds", "5"}, {"seed", "3"}, {"shading", "smooth"}}},
+        {"nature.palm_shrub", {{"species", "cycad"}, {"size", "2.5"}, {"fronds", "5"}, {"seed", "0"}, {"shading", "smooth"}}},
+        {"nature.palm_shrub", {{"species", "cycad"}, {"size", "2.5"}, {"fronds", "16"}, {"seed", "3"}, {"shading", "smooth"}}},
+        {"nature.palm_shrub", {{"species", "seedling"}, {"size", "0.6"}, {"fronds", "16"}, {"seed", "0"}, {"shading", "smooth"}}},
+        {"nature.palm_shrub", {{"species", "seedling"}, {"size", "2.5"}, {"fronds", "5"}, {"seed", "3"}, {"shading", "smooth"}}},
+        {"nature.leaf_plant", {{"shading", "faceted"}}},
+        {"nature.leaf_plant", {{"form", "banana"}, {"height", "0.4"}, {"leaves", "4"}, {"droop", "0.1"}, {"leaf_width", "0.25"}, {"seed", "0"}, {"shading", "faceted"}}},
+        {"nature.leaf_plant", {{"form", "banana"}, {"height", "0.4"}, {"leaves", "12"}, {"droop", "0.7"}, {"leaf_width", "0.25"}, {"seed", "3"}, {"shading", "faceted"}}},
+        {"nature.leaf_plant", {{"form", "banana"}, {"height", "4.0"}, {"leaves", "12"}, {"droop", "0.1"}, {"leaf_width", "0.25"}, {"seed", "0"}, {"shading", "faceted"}}},
+        {"nature.leaf_plant", {{"form", "taro"}, {"height", "0.4"}, {"leaves", "4"}, {"droop", "0.7"}, {"leaf_width", "0.25"}, {"seed", "3"}, {"shading", "faceted"}}},
+        {"nature.leaf_plant", {{"form", "taro"}, {"height", "4.0"}, {"leaves", "4"}, {"droop", "0.1"}, {"leaf_width", "0.25"}, {"seed", "0"}, {"shading", "faceted"}}},
+        {"nature.leaf_plant", {{"form", "taro"}, {"height", "4.0"}, {"leaves", "12"}, {"droop", "0.1"}, {"leaf_width", "0.45"}, {"seed", "7"}, {"shading", "faceted"}}},
+        {"nature.leaf_plant", {{"form", "strelitzia"}, {"height", "0.4"}, {"leaves", "12"}, {"droop", "0.1"}, {"leaf_width", "0.25"}, {"seed", "0"}, {"shading", "faceted"}}},
+        {"nature.leaf_plant", {{"form", "strelitzia"}, {"height", "4.0"}, {"leaves", "4"}, {"droop", "0.1"}, {"leaf_width", "0.45"}, {"seed", "7"}, {"shading", "faceted"}}},
+        {"nature.leaf_plant", {{"form", "fern"}, {"height", "0.4"}, {"leaves", "4"}, {"droop", "0.7"}, {"leaf_width", "0.25"}, {"seed", "3"}, {"shading", "faceted"}}},
+        {"nature.leaf_plant", {{"form", "fern"}, {"height", "0.4"}, {"leaves", "12"}, {"droop", "0.1"}, {"leaf_width", "0.45"}, {"seed", "7"}, {"shading", "faceted"}}},
+        {"nature.leaf_plant", {{"form", "fern"}, {"height", "4.0"}, {"leaves", "12"}, {"droop", "0.7"}, {"leaf_width", "0.25"}, {"seed", "3"}, {"shading", "faceted"}}},
+        {"nature.leaf_plant", {{"form", "tree_fern"}, {"height", "0.4"}, {"leaves", "12"}, {"droop", "0.1"}, {"leaf_width", "0.25"}, {"seed", "0"}, {"shading", "faceted"}}},
+        {"nature.leaf_plant", {{"form", "tree_fern"}, {"height", "4.0"}, {"leaves", "4"}, {"droop", "0.7"}, {"leaf_width", "0.25"}, {"seed", "3"}, {"shading", "faceted"}}},
+        {"nature.leaf_plant", {{"form", "banana"}, {"height", "0.4"}, {"leaves", "4"}, {"droop", "0.1"}, {"leaf_width", "0.25"}, {"seed", "0"}, {"shading", "smooth"}}},
+        {"nature.leaf_plant", {{"form", "banana"}, {"height", "0.4"}, {"leaves", "12"}, {"droop", "0.7"}, {"leaf_width", "0.25"}, {"seed", "3"}, {"shading", "smooth"}}},
+        {"nature.leaf_plant", {{"form", "banana"}, {"height", "4.0"}, {"leaves", "12"}, {"droop", "0.1"}, {"leaf_width", "0.25"}, {"seed", "0"}, {"shading", "smooth"}}},
+        {"nature.leaf_plant", {{"form", "taro"}, {"height", "0.4"}, {"leaves", "4"}, {"droop", "0.1"}, {"leaf_width", "0.45"}, {"seed", "7"}, {"shading", "smooth"}}},
+        {"nature.leaf_plant", {{"form", "taro"}, {"height", "4.0"}, {"leaves", "4"}, {"droop", "0.1"}, {"leaf_width", "0.25"}, {"seed", "0"}, {"shading", "smooth"}}},
+        {"nature.leaf_plant", {{"form", "taro"}, {"height", "4.0"}, {"leaves", "12"}, {"droop", "0.1"}, {"leaf_width", "0.45"}, {"seed", "7"}, {"shading", "smooth"}}},
+        {"nature.leaf_plant", {{"form", "strelitzia"}, {"height", "0.4"}, {"leaves", "12"}, {"droop", "0.7"}, {"leaf_width", "0.25"}, {"seed", "3"}, {"shading", "smooth"}}},
+        {"nature.leaf_plant", {{"form", "strelitzia"}, {"height", "4.0"}, {"leaves", "4"}, {"droop", "0.1"}, {"leaf_width", "0.45"}, {"seed", "7"}, {"shading", "smooth"}}},
+        {"nature.leaf_plant", {{"form", "fern"}, {"height", "4.0"}, {"leaves", "12"}, {"droop", "0.1"}, {"leaf_width", "0.45"}, {"seed", "7"}, {"shading", "smooth"}}},
+        {"nature.succulent", {{"shading", "faceted"}}},
+        {"nature.succulent", {{"form", "agave"}, {"size", "0.4"}, {"leaves", "8"}, {"spread", "20.0"}, {"seed", "0"}, {"shading", "faceted"}}},
+        {"nature.succulent", {{"form", "agave"}, {"size", "0.4"}, {"leaves", "24"}, {"spread", "20.0"}, {"seed", "7"}, {"shading", "faceted"}}},
+        {"nature.succulent", {{"form", "agave"}, {"size", "2.5"}, {"leaves", "24"}, {"spread", "80.0"}, {"seed", "3"}, {"shading", "faceted"}}},
+        {"nature.succulent", {{"form", "aloe"}, {"size", "0.4"}, {"leaves", "24"}, {"spread", "20.0"}, {"seed", "0"}, {"shading", "faceted"}}},
+        {"nature.succulent", {{"form", "aloe"}, {"size", "2.5"}, {"leaves", "8"}, {"spread", "20.0"}, {"seed", "7"}, {"shading", "faceted"}}},
+        {"nature.succulent", {{"form", "yucca"}, {"size", "0.4"}, {"leaves", "8"}, {"spread", "80.0"}, {"seed", "3"}, {"shading", "faceted"}}},
+        {"nature.succulent", {{"form", "yucca"}, {"size", "2.5"}, {"leaves", "8"}, {"spread", "20.0"}, {"seed", "0"}, {"shading", "faceted"}}},
+        {"nature.succulent", {{"form", "agave"}, {"size", "0.4"}, {"leaves", "8"}, {"spread", "20.0"}, {"seed", "0"}, {"shading", "smooth"}}},
+        {"nature.succulent", {{"form", "agave"}, {"size", "0.4"}, {"leaves", "24"}, {"spread", "20.0"}, {"seed", "7"}, {"shading", "smooth"}}},
+        {"nature.succulent", {{"form", "agave"}, {"size", "2.5"}, {"leaves", "24"}, {"spread", "80.0"}, {"seed", "3"}, {"shading", "smooth"}}},
+        {"nature.succulent", {{"form", "aloe"}, {"size", "0.4"}, {"leaves", "24"}, {"spread", "20.0"}, {"seed", "0"}, {"shading", "smooth"}}},
+        {"nature.succulent", {{"form", "aloe"}, {"size", "2.5"}, {"leaves", "8"}, {"spread", "20.0"}, {"seed", "7"}, {"shading", "smooth"}}},
+        {"nature.succulent", {{"form", "yucca"}, {"size", "0.4"}, {"leaves", "8"}, {"spread", "80.0"}, {"seed", "3"}, {"shading", "smooth"}}},
+        {"nature.succulent", {{"form", "yucca"}, {"size", "2.5"}, {"leaves", "8"}, {"spread", "20.0"}, {"seed", "0"}, {"shading", "smooth"}}},
+        {"nature.grass_tuft", {{"shading", "faceted"}}},
+        {"nature.grass_tuft", {{"form", "grass"}, {"height", "0.2"}, {"blades", "8"}, {"spread", "0.2"}, {"seed", "0"}, {"shading", "faceted"}}},
+        {"nature.grass_tuft", {{"form", "grass"}, {"height", "0.2"}, {"blades", "24"}, {"spread", "0.2"}, {"seed", "7"}, {"shading", "faceted"}}},
+        {"nature.grass_tuft", {{"form", "grass"}, {"height", "2.0"}, {"blades", "24"}, {"spread", "0.8"}, {"seed", "3"}, {"shading", "faceted"}}},
+        {"nature.grass_tuft", {{"form", "reed"}, {"height", "0.2"}, {"blades", "24"}, {"spread", "0.2"}, {"seed", "0"}, {"shading", "faceted"}}},
+        {"nature.grass_tuft", {{"form", "reed"}, {"height", "2.0"}, {"blades", "8"}, {"spread", "0.2"}, {"seed", "7"}, {"shading", "faceted"}}},
+        {"nature.grass_tuft", {{"form", "pampas"}, {"height", "0.2"}, {"blades", "8"}, {"spread", "0.8"}, {"seed", "3"}, {"shading", "faceted"}}},
+        {"nature.grass_tuft", {{"form", "pampas"}, {"height", "2.0"}, {"blades", "8"}, {"spread", "0.2"}, {"seed", "0"}, {"shading", "faceted"}}},
+        {"nature.grass_tuft", {{"form", "grass"}, {"height", "0.2"}, {"blades", "8"}, {"spread", "0.2"}, {"seed", "0"}, {"shading", "smooth"}}},
+        {"nature.grass_tuft", {{"form", "grass"}, {"height", "0.2"}, {"blades", "24"}, {"spread", "0.2"}, {"seed", "7"}, {"shading", "smooth"}}},
+        {"nature.grass_tuft", {{"form", "grass"}, {"height", "2.0"}, {"blades", "24"}, {"spread", "0.8"}, {"seed", "3"}, {"shading", "smooth"}}},
+        {"nature.grass_tuft", {{"form", "reed"}, {"height", "0.2"}, {"blades", "24"}, {"spread", "0.2"}, {"seed", "0"}, {"shading", "smooth"}}},
+        {"nature.grass_tuft", {{"form", "reed"}, {"height", "2.0"}, {"blades", "8"}, {"spread", "0.2"}, {"seed", "7"}, {"shading", "smooth"}}},
+        {"nature.grass_tuft", {{"form", "pampas"}, {"height", "0.2"}, {"blades", "8"}, {"spread", "0.8"}, {"seed", "3"}, {"shading", "smooth"}}},
+        {"nature.grass_tuft", {{"form", "pampas"}, {"height", "2.0"}, {"blades", "8"}, {"spread", "0.2"}, {"seed", "0"}, {"shading", "smooth"}}},
+        {"nature.bamboo", {{"shading", "faceted"}}},
+        {"nature.bamboo", {{"height", "1.0"}, {"culms", "3"}, {"radius", "0.3"}, {"lean", "0.0"}, {"cane_width", "0.07"}, {"seed", "0"}, {"shading", "faceted"}}},
+        {"nature.bamboo", {{"height", "1.0"}, {"culms", "3"}, {"radius", "0.3"}, {"lean", "10.0"}, {"cane_width", "0.14"}, {"seed", "7"}, {"shading", "faceted"}}},
+        {"nature.bamboo", {{"height", "1.0"}, {"culms", "16"}, {"radius", "1.0"}, {"lean", "10.0"}, {"cane_width", "0.07"}, {"seed", "3"}, {"shading", "faceted"}}},
+        {"nature.bamboo", {{"height", "4.0"}, {"culms", "3"}, {"radius", "0.3"}, {"lean", "0.0"}, {"cane_width", "0.07"}, {"seed", "0"}, {"shading", "faceted"}}},
+        {"nature.bamboo", {{"height", "4.0"}, {"culms", "3"}, {"radius", "0.3"}, {"lean", "10.0"}, {"cane_width", "0.14"}, {"seed", "7"}, {"shading", "faceted"}}},
+        {"nature.bamboo", {{"height", "4.0"}, {"culms", "16"}, {"radius", "1.0"}, {"lean", "10.0"}, {"cane_width", "0.07"}, {"seed", "3"}, {"shading", "faceted"}}},
+        {"nature.bamboo", {{"height", "1.0"}, {"culms", "3"}, {"radius", "0.3"}, {"lean", "0.0"}, {"cane_width", "0.07"}, {"seed", "0"}, {"shading", "smooth"}}},
+        {"nature.bamboo", {{"height", "1.0"}, {"culms", "3"}, {"radius", "0.3"}, {"lean", "10.0"}, {"cane_width", "0.14"}, {"seed", "7"}, {"shading", "smooth"}}},
+        {"nature.bamboo", {{"height", "1.0"}, {"culms", "16"}, {"radius", "1.0"}, {"lean", "10.0"}, {"cane_width", "0.07"}, {"seed", "3"}, {"shading", "smooth"}}},
+        {"nature.bamboo", {{"height", "4.0"}, {"culms", "3"}, {"radius", "0.3"}, {"lean", "0.0"}, {"cane_width", "0.07"}, {"seed", "0"}, {"shading", "smooth"}}},
+        {"nature.bamboo", {{"height", "4.0"}, {"culms", "3"}, {"radius", "0.3"}, {"lean", "10.0"}, {"cane_width", "0.14"}, {"seed", "7"}, {"shading", "smooth"}}},
+        {"nature.bamboo", {{"height", "4.0"}, {"culms", "16"}, {"radius", "1.0"}, {"lean", "10.0"}, {"cane_width", "0.07"}, {"seed", "3"}, {"shading", "smooth"}}}
+    };
+    const auto apply = [](editor::Kit_parameter_values& values, const char* name, const char* text) -> bool {
+        if (values.set_enum(name, text)) {
+            return true;
+        }
+        const std::string_view view{text};
+        if (view.find('.') == std::string_view::npos) {
+            return values.set_int(name, std::stoi(std::string{view}));
+        }
+        return values.set_float(name, std::stof(std::string{view}));
+    };
+    for (const Form& form : forms) {
+        editor::Kit_parameter_values values = defaults(get_shape(form.shape_id));
+        std::string                  label  = form.shape_id;
+        for (const std::pair<const char*, const char*>& value : form.values) {
+            ASSERT_TRUE(apply(values, value.first, value.second)) << form.shape_id << " " << value.first;
+            label += fmt::format(" {}={}", value.first, value.second);
+        }
+        const Kit_texcoord_report report = editor::check_kit_shape_texcoords(values);
+        EXPECT_TRUE(report.is_valid()) << label << ": " << report.failure_count() << " failures, first: " << (report.problems.empty() ? std::string{"none"} : report.problems.front());
+        const editor::Kit_mesh_report mesh_report = editor::check_kit_shape(values);
+        EXPECT_TRUE(mesh_report.is_valid()) << label << ": " << (mesh_report.problems.empty() ? std::string{"none"} : mesh_report.problems.front());
+    }
+}
+
 // The directions of a generated mesh's map, per facet.
 namespace {
 
@@ -2108,6 +2343,60 @@ TEST(Kit_texcoords, c7_driftwood_fails_nothing_but_the_slot_bounds)
 }
 
 // Writes logs/kit_texcoord_survey.txt: the work list of the units that give shapes their coordinates.
+// The hill's crest and outcrops stand by angle (T9): the same at the fewest and the most columns.
+TEST(Kit_texcoords, c9_hill_crest_and_rocks_do_not_follow_segments)
+{
+    editor::Kit_parameter_values few  = defaults(get_shape("nature.hill"));
+    editor::Kit_parameter_values many = few;
+    ASSERT_TRUE(few.set_int("segments", 8));
+    ASSERT_TRUE(many.set_int("segments", 40));
+    const std::unique_ptr<GEO::Mesh> few_mesh  = generate_values(few);
+    const std::unique_ptr<GEO::Mesh> many_mesh = generate_values(many);
+    std::vector<uint32_t> few_slots;
+    std::vector<uint32_t> many_slots;
+    editor::read_kit_facet_slots(*few_mesh, few_slots);
+    editor::read_kit_facet_slots(*many_mesh, many_slots);
+    // The highest grass vertex is the crest; the rocks' vertices, in order, are the same rocks.
+    const auto get_crest = [](const GEO::Mesh& mesh, const std::vector<uint32_t>& slots) -> glm::vec3 {
+        glm::vec3 crest{0.0f, std::numeric_limits<float>::lowest(), 0.0f};
+        for (GEO::index_t f = 0; f < mesh.facets.nb(); ++f) {
+            if (slots[f] != 0) {
+                continue;
+            }
+            for (GEO::index_t c = 0; c < mesh.facets.nb_vertices(f); ++c) {
+                const GEO::vec3f p = erhe::geometry::get_pointf(mesh.vertices, mesh.facets.vertex(f, c));
+                if (p.y > crest.y) {
+                    crest = glm::vec3{p.x, p.y, p.z};
+                }
+            }
+        }
+        return crest;
+    };
+    const auto get_rock_points = [](const GEO::Mesh& mesh, const std::vector<uint32_t>& slots) -> std::vector<glm::vec3> {
+        std::vector<glm::vec3> points;
+        for (GEO::index_t f = 0; f < mesh.facets.nb(); ++f) {
+            if (slots[f] != 1) {
+                continue;
+            }
+            for (GEO::index_t c = 0; c < mesh.facets.nb_vertices(f); ++c) {
+                const GEO::vec3f p = erhe::geometry::get_pointf(mesh.vertices, mesh.facets.vertex(f, c));
+                points.push_back(glm::vec3{p.x, p.y, p.z});
+            }
+        }
+        return points;
+    };
+    const glm::vec3 few_crest  = get_crest(*few_mesh, few_slots);
+    const glm::vec3 many_crest = get_crest(*many_mesh, many_slots);
+    EXPECT_NEAR(few_crest.x, many_crest.x, 1.0e-4f);
+    EXPECT_NEAR(few_crest.z, many_crest.z, 1.0e-4f);
+    const std::vector<glm::vec3> few_rocks  = get_rock_points(*few_mesh, few_slots);
+    const std::vector<glm::vec3> many_rocks = get_rock_points(*many_mesh, many_slots);
+    ASSERT_EQ(few_rocks.size(), many_rocks.size());
+    for (std::size_t i = 0; i < few_rocks.size(); ++i) {
+        EXPECT_NEAR(glm::length(few_rocks[i] - many_rocks[i]), 0.0f, 1.0e-3f) << i;
+    }
+}
+
 TEST(Kit_texcoords, DISABLED_survey)
 {
     std::filesystem::create_directories("logs");
