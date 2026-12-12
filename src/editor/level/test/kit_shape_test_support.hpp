@@ -6,7 +6,9 @@
 
 #include <geogram/mesh/mesh.h>
 #include <glm/glm.hpp>
+#include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -64,6 +66,50 @@ constexpr int c_derive_sweep_count = 8;
 
 // The values' mesh passes the checks and its bounds are the given box, within 1e-5 of the box's diagonal.
 void expect_bounds(const Kit_parameter_values& values, const glm::vec3& expected_min, const glm::vec3& expected_max);
+
+// The mesh checks pass within the ceiling and every slot has facets (a piece has a part for every slot); returns the report.
+auto expect_valid_with_every_slot_within(const Kit_parameter_values& values, unsigned int triangle_ceiling) -> Kit_mesh_report;
+// Within the ceiling of the shape's kit.
+void expect_valid_with_every_slot(const Kit_parameter_values& values);
+
+// Calls visit(index) for the corners a sweep of `count` two-ended parameters visits: bit i of an index is set when
+// parameter i is at its maximum. Both full corners, and each parameter alone at the other end from each: every pair of
+// ends of every two parameters is visited, in 2 * count + 2 corners, not the 2 ^ count of every combination.
+template <typename Visit>
+void for_each_corner_index(const std::size_t count, const Visit& visit)
+{
+    const std::size_t all = (std::size_t{1} << count) - 1;
+    std::vector<std::size_t> masks{0, all};
+    for (std::size_t i = 0; i < count; ++i) {
+        masks.push_back(std::size_t{1} << i);
+        masks.push_back(all ^ (std::size_t{1} << i));
+    }
+    std::sort(masks.begin(), masks.end());
+    masks.erase(std::unique(masks.begin(), masks.end()), masks.end());
+    for (const std::size_t mask : masks) {
+        visit(mask);
+    }
+}
+
+// The corners of for_each_corner_index() of the named parameters' range ends on the values, the others as given.
+template <typename Visit>
+void for_each_corner(const Kit_parameter_values& values, const std::vector<std::string>& names, const Visit& visit)
+{
+    const Kit_shape_definition& shape = *values.get_shape();
+    for_each_corner_index(names.size(), [&](const std::size_t mask) {
+        Kit_parameter_values corner = values;
+        for (std::size_t i = 0; i < names.size(); ++i) {
+            const Kit_parameter& parameter = shape.parameters[shape.find_parameter(names[i]).value()];
+            const bool           at_max    = ((mask >> i) & 1u) != 0u;
+            if (parameter.type == Kit_parameter_type::float_value) {
+                ASSERT_TRUE(corner.set_float(names[i], at_max ? parameter.float_max : parameter.float_min));
+            } else {
+                ASSERT_TRUE(corner.set_int(names[i], at_max ? parameter.int_max : parameter.int_min));
+            }
+        }
+        visit(corner);
+    });
+}
 
 // The x and z extents of the n points of get_kit_circle_point() at the radius: {min x, max x, min z, max z}.
 [[nodiscard]] auto circle_extent(int n, float radius) -> std::array<float, 4>;

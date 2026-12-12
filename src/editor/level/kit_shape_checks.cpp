@@ -380,13 +380,18 @@ auto kit_meshes_equal(const GEO::Mesh& lhs, const GEO::Mesh& rhs) -> bool
 
 auto check_kit_shape(const Kit_parameter_values& values) -> Kit_mesh_report
 {
+    GEO::Mesh mesh{3, true};
+    return check_kit_shape(values, mesh);
+}
+
+auto check_kit_shape(const Kit_parameter_values& values, GEO::Mesh& mesh) -> Kit_mesh_report
+{
     const Kit_shape_definition* shape = values.get_shape();
     if ((shape == nullptr) || !shape->generator) {
         Kit_mesh_report report;
         report.problems.push_back("values have no shape with a generator");
         return report;
     }
-    GEO::Mesh mesh{3, true};
     shape->generator(values, mesh);
     Kit_mesh_report report = check_kit_mesh(mesh, shape->mesh_kind);
     if (!report.problems.empty()) {

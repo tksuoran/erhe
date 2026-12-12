@@ -167,6 +167,26 @@ void expect_bounds(const Kit_parameter_values& values, const glm::vec3& expected
         << report.bounds_max.x << " " << report.bounds_max.y << " " << report.bounds_max.z;
 }
 
+auto expect_valid_with_every_slot_within(const Kit_parameter_values& values, const unsigned int triangle_ceiling) -> Kit_mesh_report
+{
+    SCOPED_TRACE(values.to_canonical_text());
+    GEO::Mesh mesh{3, true};
+    const Kit_mesh_report report = check_kit_shape(values, mesh);
+    EXPECT_TRUE(report.is_valid()) << describe(report);
+    EXPECT_LE(report.triangle_count, triangle_ceiling);
+    std::vector<uint32_t> facet_slots;
+    read_kit_facet_slots(mesh, facet_slots);
+    std::sort(facet_slots.begin(), facet_slots.end());
+    const std::size_t used = static_cast<std::size_t>(std::unique(facet_slots.begin(), facet_slots.end()) - facet_slots.begin());
+    EXPECT_EQ(used, values.get_shape()->material_slots.size());
+    return report;
+}
+
+void expect_valid_with_every_slot(const Kit_parameter_values& values)
+{
+    static_cast<void>(expect_valid_with_every_slot_within(values, get_library().find_kit(values.get_shape()->kit)->triangle_ceiling));
+}
+
 auto circle_extent(const int n, const float radius) -> std::array<float, 4>
 {
     std::array<float, 4> extent{

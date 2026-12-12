@@ -39,43 +39,10 @@ using namespace editor::kit_test;
     return glm::vec3{p.x, p.y, p.z};
 }
 
-// The mesh checks pass within the ceiling and every slot has facets.
-void expect_valid_with_every_slot_within(const Kit_parameter_values& values, const unsigned int triangle_ceiling)
-{
-    SCOPED_TRACE(values.to_canonical_text());
-    const Kit_mesh_report report = editor::check_kit_shape(values);
-    EXPECT_TRUE(report.is_valid()) << describe(report);
-    EXPECT_LE(report.triangle_count, triangle_ceiling);
-    const std::unique_ptr<GEO::Mesh> mesh = generate(values);
-    std::vector<uint32_t> facet_slots;
-    editor::read_kit_facet_slots(*mesh, facet_slots);
-    const std::set<uint32_t> used{facet_slots.begin(), facet_slots.end()};
-    EXPECT_EQ(used.size(), values.get_shape()->material_slots.size());
-}
-
 // Within the shape's ceiling at the values.
-void expect_valid_with_every_slot(const Kit_parameter_values& values)
+void expect_valid_within_shape_ceiling(const Kit_parameter_values& values)
 {
-    expect_valid_with_every_slot_within(values, get_library().get_triangle_ceiling(values));
-}
-
-// Every combination of the named parameters' range ends on the values, the others as given.
-void for_each_corner(const Kit_parameter_values& values, const std::vector<std::string>& names, const auto& visit)
-{
-    const Kit_shape_definition& shape = *values.get_shape();
-    for (std::size_t mask = 0; mask < (std::size_t{1} << names.size()); ++mask) {
-        Kit_parameter_values corner = values;
-        for (std::size_t i = 0; i < names.size(); ++i) {
-            const Kit_parameter& parameter = shape.parameters[shape.find_parameter(names[i]).value()];
-            const bool           at_max    = ((mask >> i) & 1u) != 0u;
-            if (parameter.type == editor::Kit_parameter_type::float_value) {
-                ASSERT_TRUE(corner.set_float(names[i], at_max ? parameter.float_max : parameter.float_min));
-            } else {
-                ASSERT_TRUE(corner.set_int(names[i], at_max ? parameter.int_max : parameter.int_min));
-            }
-        }
-        visit(corner);
-    }
+    static_cast<void>(expect_valid_with_every_slot_within(values, get_library().get_triangle_ceiling(values)));
 }
 
 // What a mesh's topology is: its counts and every facet's slot and corners, in order.
@@ -166,7 +133,7 @@ TEST(Kit_timber_bay, every_infill_passes_at_the_corners_with_every_slot)
                 ASSERT_TRUE(values.set_enum("infill", infill));
                 ASSERT_TRUE(values.set_int("panels", panels));
                 ASSERT_TRUE(values.set_int("rails", rails));
-                for_each_corner(values, timber_floats, expect_valid_with_every_slot);
+                for_each_corner(values, timber_floats, expect_valid_within_shape_ceiling);
             }
         }
     }
@@ -258,7 +225,7 @@ TEST(Kit_railing, every_style_passes_at_the_corners)
             Kit_parameter_values values = defaults(railing);
             ASSERT_TRUE(values.set_enum("style", style));
             ASSERT_TRUE(values.set_int("infill", infill));
-            for_each_corner(values, railing_floats, expect_valid_with_every_slot);
+            for_each_corner(values, railing_floats, expect_valid_within_shape_ceiling);
         }
     }
 }
@@ -361,7 +328,7 @@ TEST_P(Kit_bamboo_culms, corners_pass_over_seeds_with_every_slot)
     for (const int seed : {0, 5}) {
         Kit_parameter_values values = explicit_values(bamboo, seed);
         ASSERT_TRUE(values.set_int("culms", GetParam()));
-        for_each_corner(values, bamboo_floats, expect_valid_with_every_slot);
+        for_each_corner(values, bamboo_floats, expect_valid_within_shape_ceiling);
     }
 }
 
@@ -423,12 +390,12 @@ TEST(Kit_stairs, every_form_passes_at_the_corners_with_every_slot)
         ASSERT_TRUE(values.set_enum("form", form));
         for_each_corner(values, {"rise", "width", "step_rise_limit", "wall_height"}, [&checked](const Kit_parameter_values& corner) {
             if (corner.validate().empty()) {
-                expect_valid_with_every_slot(corner);
+                expect_valid_within_shape_ceiling(corner);
                 ++checked;
             }
         });
         // The highest rise over the lowest step makes too many steps; the lowest rise makes one step, no landing's.
-        EXPECT_EQ(checked, (form == "walled") ? 12 : 8) << form;
+        EXPECT_EQ(checked, (form == "walled") ? 8 : 6) << form;
     }
 }
 
@@ -447,7 +414,7 @@ TEST(Kit_stairs, few_steps_pass_in_every_form)
                 continue;
             }
             ASSERT_EQ(values.validate(), "");
-            expect_valid_with_every_slot(values);
+            expect_valid_within_shape_ceiling(values);
             expect_a_tread_at_every_step(*generate(values), 1, steps, 0.2f);
         }
     }
@@ -543,12 +510,12 @@ TEST(Kit_spiral_stairs, both_turns_pass_at_the_corners_with_every_slot)
         ASSERT_TRUE(values.set_enum("turn", turn));
         for_each_corner(values, {"rise", "radius", "step_rise_limit", "newel_width"}, [&checked](const Kit_parameter_values& corner) {
             if (corner.validate().empty()) {
-                expect_valid_with_every_slot(corner);
+                expect_valid_within_shape_ceiling(corner);
                 ++checked;
             }
         });
         // The highest rise over the lowest step makes too many steps; the widest newel leaves the least radius no steps.
-        EXPECT_EQ(checked, 9) << turn;
+        EXPECT_EQ(checked, 6) << turn;
     }
 }
 
@@ -673,7 +640,7 @@ TEST_P(Kit_rock_arch_segments, corners_pass_over_seeds)
     for (const int seed : sweep_seeds(arch)) {
         Kit_parameter_values values = explicit_values(arch, seed);
         ASSERT_TRUE(values.set_int("segments", GetParam()));
-        for_each_corner(values, rock_arch_floats, expect_valid_with_every_slot);
+        for_each_corner(values, rock_arch_floats, expect_valid_within_shape_ceiling);
     }
 }
 

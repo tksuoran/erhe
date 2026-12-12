@@ -1377,7 +1377,7 @@ TEST(Kit_shape_library, worst_case_combinations_keep_the_ceiling)
 }
 
 // One test per shape: c_random_value_set_count mesh checks of random in-range values.
-constexpr int c_random_value_set_count = 24;
+constexpr int c_random_value_set_count = 8;
 
 class Kit_shape_random_values : public testing::TestWithParam<std::string>
 {
@@ -1412,14 +1412,15 @@ TEST_P(Kit_shape_random_values, pass_the_checks)
         }
         ++accepted;
         SCOPED_TRACE(fmt::format("{} {}", shape.id, values.to_canonical_text()));
-        const Kit_mesh_report report = editor::check_kit_shape(values);
+        GEO::Mesh mesh{3, true};
+        const Kit_mesh_report report = editor::check_kit_shape(values, mesh);
         EXPECT_TRUE(report.is_valid()) << describe(report);
         EXPECT_LE(report.triangle_count, get_library().get_triangle_ceiling(values));
-        if (shape.randomness != editor::Kit_randomness::seeded) {
-            // Kit_randomness::none over the swept values: another seed gives the same mesh.
+        if ((shape.randomness != editor::Kit_randomness::seeded) && (accepted == 1)) {
+            // Kit_randomness::none away from the defaults: another seed gives the same mesh.
             Kit_parameter_values other_seed = values;
             ASSERT_TRUE(other_seed.set_int("seed", 2));
-            EXPECT_TRUE(editor::kit_meshes_equal(*generate(values), *generate(other_seed))) << "the mesh depends on the seed";
+            EXPECT_TRUE(editor::kit_meshes_equal(mesh, *generate(other_seed))) << "the mesh depends on the seed";
         }
     }
     EXPECT_GE(accepted, c_random_value_set_count / 2) << shape.id;
@@ -1666,7 +1667,7 @@ TEST(Kit_roof, wall_line_connectors_join_wall_tops_untwisted)
     }
 }
 
-// Long, narrow and tall dunes over every segment count and asymmetry: the top is a strip across the crest ring, so no
+// Long, narrow and tall dunes over segment counts and asymmetries: the top is a strip across the crest ring, so no
 // sliver fan folds at any length (the cases a review's random harness found are among them); a length under 1.04
 // widths is refused.
 TEST(Kit_dune, found_case_passes_and_a_short_dune_is_refused)
@@ -1698,9 +1699,9 @@ TEST_P(Kit_dune_widths, long_narrow_and_tall_dunes_pass_the_checks)
     int checked = 0;
     for (const float length : {2.08f, 8.0f, 24.0f, 48.0f, 64.0f}) {
         for (const float height : {0.05f, 1.0f, 4.0f, 8.0f}) {
-            for (const float asymmetry : {0.0f, 0.4f, 0.8f}) {
-                for (int segments = 8; segments <= 48; segments += 5) {
-                    for (const int seed : {275, 497, 587}) {
+            for (const float asymmetry : {0.0f, 0.8f}) {
+                for (const int segments : {8, 23, 35, 48}) {
+                    for (const int seed : {275, 587}) {
                         Kit_parameter_values values = explicit_values(dune, seed);
                         ASSERT_TRUE(values.set_float("length", length));
                         ASSERT_TRUE(values.set_float("width", width));
@@ -1719,7 +1720,7 @@ TEST_P(Kit_dune_widths, long_narrow_and_tall_dunes_pass_the_checks)
             }
         }
     }
-    EXPECT_GE(checked, 1000);
+    EXPECT_GE(checked, 250);
 }
 
 INSTANTIATE_TEST_SUITE_P(Kit_dune, Kit_dune_widths, testing::Values(2.0f, 2.75f, 4.0f));

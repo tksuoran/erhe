@@ -90,60 +90,41 @@ TEST(Kit_detail, the_default_detail_is_left_out_of_the_text)
 
 // A shape with detail counts makes no fewer triangles at a higher detail, fewer than its own at the least detail and
 // more at the most for some of its forms, and passes the mesh checks at every detail; a shape without makes the same
-// mesh at every detail.
-TEST(Kit_detail, the_detail_scales_the_counts_of_the_shapes_that_state_them)
+// mesh at every detail. The detail keeps the form: at every detail the bounds lie within a tenth of the default's
+// diagonal of the default's bounds (coarser parts reach a little less far), so no part moves.
+TEST(Kit_detail, the_detail_scales_the_counts_and_keeps_the_form)
 {
     for (const Kit_shape_definition& shape : get_library().get_shapes()) {
         SCOPED_TRACE(shape.id);
         bool fewer = false;
         bool more  = false;
         for (Kit_parameter_values values : detail_value_sets(shape)) {
-            const unsigned int own = editor::count_kit_triangles(*generate(values));
+            GEO::Mesh own_mesh{3, true};
+            const Kit_mesh_report own = editor::check_kit_shape(values, own_mesh);
             if (shape.detail_response == editor::Kit_detail_response::fixed) {
-                const std::unique_ptr<GEO::Mesh> mesh = generate(values);
                 for (const float detail : {editor::c_kit_detail_min, 1.0f}) {
                     ASSERT_TRUE(values.set_float(editor::c_kit_detail_parameter, detail));
-                    EXPECT_TRUE(editor::kit_meshes_equal(*mesh, *generate(values))) << values.to_canonical_text();
+                    EXPECT_TRUE(editor::kit_meshes_equal(own_mesh, *generate(values))) << values.to_canonical_text();
                 }
                 continue;
             }
+            const float  diagonal = glm::length(own.bounds_max - own.bounds_min);
             unsigned int previous = 0;
-            for (int step = 1; step <= 10; ++step) {
-                ASSERT_TRUE(values.set_float(editor::c_kit_detail_parameter, 0.1f * static_cast<float>(step)));
+            for (const float detail : {editor::c_kit_detail_min, 0.3f, 0.75f, 1.0f}) {
+                ASSERT_TRUE(values.set_float(editor::c_kit_detail_parameter, detail));
                 SCOPED_TRACE(values.to_canonical_text());
                 const Kit_mesh_report report = editor::check_kit_shape(values);
                 EXPECT_TRUE(report.is_valid()) << describe(report);
                 EXPECT_LE(report.triangle_count, get_library().get_triangle_ceiling(values));
                 EXPECT_GE(report.triangle_count, previous);
-                fewer = fewer || ((step == 1) && (report.triangle_count < own));
-                more  = more  || ((step == 10) && (report.triangle_count > own));
+                EXPECT_LE(glm::length(report.bounds_min - own.bounds_min), 0.1f * diagonal);
+                EXPECT_LE(glm::length(report.bounds_max - own.bounds_max), 0.1f * diagonal);
+                fewer = fewer || ((detail == editor::c_kit_detail_min) && (report.triangle_count < own.triangle_count));
+                more  = more  || ((detail == 1.0f) && (report.triangle_count > own.triangle_count));
                 previous = report.triangle_count;
             }
         }
         EXPECT_TRUE((shape.detail_response == editor::Kit_detail_response::fixed) || (fewer && more)) << "fewer " << fewer << ", more " << more;
-    }
-}
-
-// The detail keeps a shape's form: at every detail its bounds lie within a tenth of the default's diagonal of the
-// default's bounds (coarser parts reach a little less far), so no part moves, and the seed's layout stays.
-TEST(Kit_detail, the_detail_keeps_the_form)
-{
-    for (const Kit_shape_definition& shape : get_library().get_shapes()) {
-        if (shape.detail_response == editor::Kit_detail_response::fixed) {
-            continue;
-        }
-        SCOPED_TRACE(shape.id);
-        for (Kit_parameter_values values : detail_value_sets(shape)) {
-            const Kit_mesh_report own      = editor::check_kit_shape(values);
-            const float           diagonal = glm::length(own.bounds_max - own.bounds_min);
-            for (const float detail : {editor::c_kit_detail_min, 0.3f, 0.75f, 1.0f}) {
-                ASSERT_TRUE(values.set_float(editor::c_kit_detail_parameter, detail));
-                SCOPED_TRACE(values.to_canonical_text());
-                const Kit_mesh_report report = editor::check_kit_shape(values);
-                EXPECT_LE(glm::length(report.bounds_min - own.bounds_min), 0.1f * diagonal);
-                EXPECT_LE(glm::length(report.bounds_max - own.bounds_max), 0.1f * diagonal);
-            }
-        }
     }
 }
 

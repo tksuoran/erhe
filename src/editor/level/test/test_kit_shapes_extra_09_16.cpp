@@ -41,39 +41,6 @@ using namespace editor::kit_test;
     return glm::vec3{p.x, p.y, p.z};
 }
 
-// The mesh checks pass within the kit's ceiling and every slot has facets (a piece has a part for every slot).
-void expect_valid_with_every_slot(const Kit_parameter_values& values)
-{
-    SCOPED_TRACE(values.to_canonical_text());
-    const Kit_mesh_report report = editor::check_kit_shape(values);
-    EXPECT_TRUE(report.is_valid()) << describe(report);
-    EXPECT_LE(report.triangle_count, get_library().find_kit(values.get_shape()->kit)->triangle_ceiling);
-    const std::unique_ptr<GEO::Mesh> mesh = generate(values);
-    std::vector<uint32_t> facet_slots;
-    editor::read_kit_facet_slots(*mesh, facet_slots);
-    const std::set<uint32_t> used{facet_slots.begin(), facet_slots.end()};
-    EXPECT_EQ(used.size(), values.get_shape()->material_slots.size());
-}
-
-// Every combination of the named parameters' range ends on the values, the others as given.
-void for_each_corner(const Kit_parameter_values& values, const std::vector<std::string>& names, const auto& visit)
-{
-    const Kit_shape_definition& shape = *values.get_shape();
-    for (std::size_t mask = 0; mask < (std::size_t{1} << names.size()); ++mask) {
-        Kit_parameter_values corner = values;
-        for (std::size_t i = 0; i < names.size(); ++i) {
-            const Kit_parameter& parameter = shape.parameters[shape.find_parameter(names[i]).value()];
-            const bool           at_max    = ((mask >> i) & 1u) != 0u;
-            if (parameter.type == editor::Kit_parameter_type::float_value) {
-                ASSERT_TRUE(corner.set_float(names[i], at_max ? parameter.float_max : parameter.float_min));
-            } else {
-                ASSERT_TRUE(corner.set_int(names[i], at_max ? parameter.int_max : parameter.int_min));
-            }
-        }
-        visit(corner);
-    }
-}
-
 // What a mesh's topology is: its counts and every facet's slot and corners, in order.
 [[nodiscard]] auto topology_of(const Kit_parameter_values& values) -> std::vector<uint32_t>
 {

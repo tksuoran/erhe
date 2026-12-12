@@ -61,25 +61,6 @@ void expect_valid_plant(const Kit_parameter_values& values)
     EXPECT_GT(lowest_leaf, 0.0f);
 }
 
-// Every combination of the named parameters' range ends on the values, the others as given.
-void for_each_corner(const Kit_parameter_values& values, const std::vector<std::string>& names, const auto& visit)
-{
-    const Kit_shape_definition& shape = *values.get_shape();
-    for (std::size_t mask = 0; mask < (std::size_t{1} << names.size()); ++mask) {
-        Kit_parameter_values corner = values;
-        for (std::size_t i = 0; i < names.size(); ++i) {
-            const Kit_parameter& parameter = shape.parameters[shape.find_parameter(names[i]).value()];
-            const bool           at_max    = ((mask >> i) & 1u) != 0u;
-            if (parameter.type == editor::Kit_parameter_type::float_value) {
-                ASSERT_TRUE(corner.set_float(names[i], at_max ? parameter.float_max : parameter.float_min));
-            } else {
-                ASSERT_TRUE(corner.set_int(names[i], at_max ? parameter.int_max : parameter.int_min));
-            }
-        }
-        visit(corner);
-    }
-}
-
 // What a mesh's topology is: its counts and every facet's slot and corners, in order.
 [[nodiscard]] auto topology_of(const Kit_parameter_values& values) -> std::vector<uint32_t>
 {

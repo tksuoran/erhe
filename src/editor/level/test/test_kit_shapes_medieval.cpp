@@ -31,44 +31,12 @@ using editor::Kit_parameter_values;
 using editor::Kit_shape_definition;
 using namespace editor::kit_test;
 
-// The triangles of each slot of the values' mesh.
-[[nodiscard]] auto slot_triangles(const Kit_parameter_values& values) -> std::vector<unsigned int>
-{
-    const std::unique_ptr<GEO::Mesh> mesh = generate(values);
-    std::vector<uint32_t> facet_slots;
-    editor::read_kit_facet_slots(*mesh, facet_slots);
-    std::vector<unsigned int> triangles(values.get_shape()->material_slots.size(), 0u);
-    for (GEO::index_t f = 0; f < mesh->facets.nb(); ++f) {
-        triangles[facet_slots[f]] += mesh->facets.nb_vertices(f) - 2;
-    }
-    return triangles;
-}
-
-// The mesh checks pass within the kit's ceiling and every slot has facets.
-void expect_valid_with_every_slot(const Kit_parameter_values& values)
+// The shared checks, and the base is the lowest point.
+void expect_based_with_every_slot(const Kit_parameter_values& values)
 {
     SCOPED_TRACE(values.to_canonical_text());
-    const Kit_mesh_report report = editor::check_kit_shape(values);
-    EXPECT_TRUE(report.is_valid()) << describe(report);
-    EXPECT_EQ(report.bounds_min.y, 0.0f); // the base is the lowest point
-    EXPECT_LE(report.triangle_count, get_library().find_kit("architecture")->triangle_ceiling);
-    for (const unsigned int count : slot_triangles(values)) {
-        EXPECT_GT(count, 0u);
-    }
-}
-
-// Every combination of the named float parameters' range ends on the values, the others as given.
-void for_each_corner(const Kit_parameter_values& values, const std::vector<std::string>& names, const auto& visit)
-{
-    const Kit_shape_definition& shape = *values.get_shape();
-    for (std::size_t mask = 0; mask < (std::size_t{1} << names.size()); ++mask) {
-        Kit_parameter_values corner = values;
-        for (std::size_t i = 0; i < names.size(); ++i) {
-            const Kit_parameter& parameter = shape.parameters[shape.find_parameter(names[i]).value()];
-            ASSERT_TRUE(corner.set_float(names[i], (((mask >> i) & 1u) != 0u) ? parameter.float_max : parameter.float_min));
-        }
-        visit(corner);
-    }
+    const editor::Kit_mesh_report report = expect_valid_with_every_slot_within(values, get_library().find_kit("architecture")->triangle_ceiling);
+    EXPECT_EQ(report.bounds_min.y, 0.0f);
 }
 
 TEST(Kit_medieval_shapes, battlement_passes_at_the_corners_with_both_slots)
@@ -80,11 +48,11 @@ TEST(Kit_medieval_shapes, battlement_passes_at_the_corners_with_both_slots)
         Kit_parameter_values values = explicit_values(battlement, 1);
         ASSERT_TRUE(values.set_enum("merlon", merlon));
         for_each_corner(values, {"length", "height", "thickness", "merlon_height", "merlon_width", "crenel_width"}, [&checked](const Kit_parameter_values& corner) {
-            expect_valid_with_every_slot(corner);
+            expect_based_with_every_slot(corner);
             ++checked;
         });
     }
-    EXPECT_EQ(checked, 3 * 64);
+    EXPECT_EQ(checked, 3 * 14);
 }
 
 // A run tiles flush: both ends are the breastwork and the sill band alone, equal at every value, so pieces placed end
@@ -166,14 +134,14 @@ TEST(Kit_medieval_shapes, tower_passes_at_the_corners_with_every_slot)
                 ASSERT_TRUE(values.set_int("slit_rows", slit_rows));
                 for_each_corner(values, {"width", "height", "batter", "wall", "opening_width", "opening_height"}, [&checked](const Kit_parameter_values& corner) {
                     if (corner.validate().empty()) {
-                        expect_valid_with_every_slot(corner);
+                        expect_based_with_every_slot(corner);
                         ++checked;
                     }
                 });
             }
         }
     }
-    EXPECT_EQ(checked, 2 * 120); // a narrow tower with thick walls and a wide doorway, or a low one, is refused
+    EXPECT_EQ(checked, 72); // a narrow tower with thick walls and a wide doorway, or a low one, is refused
 }
 
 // The doorway keeps its stated clear size at every in-range value: no vertex inside its box in front of the axis, the

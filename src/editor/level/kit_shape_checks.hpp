@@ -42,6 +42,8 @@ public:
 
 // Generates the shape for the values and runs every check above that the definition states (R11.1).
 [[nodiscard]] auto check_kit_shape(const Kit_parameter_values& values) -> Kit_mesh_report;
+// The same, generating into the given empty mesh, which the caller reads afterwards.
+[[nodiscard]] auto check_kit_shape(const Kit_parameter_values& values, GEO::Mesh& mesh) -> Kit_mesh_report;
 
 // Tolerances of the texture coordinate checks (doc/plans/level_kit_texcoords.md "Checks").
 constexpr float c_kit_texcoord_zero_area       = 1.0e-6f; // K2: |uv area| at most this times the squared uv diagonal of the facet
