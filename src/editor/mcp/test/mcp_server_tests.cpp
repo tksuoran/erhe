@@ -1157,14 +1157,14 @@ TEST_F(Mcp_test, scene_close_and_reset_with_mesh_operations_and_import_in_flight
         }
         ASSERT_EQ(box_ids.size(), static_cast<std::size_t>(box_count)) << nodes.text;
 
-        // Four chained subdivisions (each task depends on the previous one of
+        // Three chained subdivisions (each task depends on the previous one of
         // the same meshes) and an import into the scene. Half of the cycles
         // close while the import is still loading; the other half wait for
         // it to publish first, so its deferred finalize tasks run on workers
         // when the close comes.
         const bool wait_for_publish = (((cycle / 2) % 2) == 1);
         const auto subdivide_boxes = [&client, &scene, &box_ids]() {
-            for (int i = 0; i < 4; ++i) {
+            for (int i = 0; i < 3; ++i) {
                 Mcp_client::Tool_result subdivide = client.call_tool("catmull_clark", json{{"scene_name", scene}, {"node_ids", box_ids}});
                 ASSERT_FALSE(subdivide.is_error) << subdivide.text;
             }

@@ -278,6 +278,7 @@ void Shadow_gpu_test::TearDown()
     m_light.reset();
     m_camera.reset();
     m_meshes.clear();
+    m_sphere.reset();
     m_material.reset();
     m_materials.clear();
     m_tie_stages.clear();

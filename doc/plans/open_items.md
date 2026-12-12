@@ -285,11 +285,11 @@ Plans: `doc/plans/prepared_assets_design.md` (D8 per-step "Open" notes),
 
 ## Editor defects found in passing
 
-- `Mcp_test.scene_close_and_reset_with_mesh_operations_and_import_in_flight`
-  fails every run on the Linux headless Debug clang tree (2026-12-07):
-  the Debug editor is busy about 10 s on the 4x catmull_clark chain, the
-  queued `import_gltf` and `close_scene` requests expire ("dropped expired
-  'close_scene'"), and `reset_editor_state` times out with scenes left.
+- A Debug editor is busy about 10 s on four chained `catmull_clark` steps
+  on eight boxes: MCP requests queued meanwhile expire ("dropped expired
+  'close_scene'") and `reset_editor_state` times out with scenes left
+  (2026-12-07). `Mcp_test.scene_close_and_reset_with_mesh_operations_and_import_in_flight`
+  chains three steps, which a Debug editor serves in time.
 - Injected pointer input does not reach the viewport in the windowed
   OpenXR Debug clang build on Linux (2026-12-12, level kit texcoords D2):
   `scripts/level_tools_verify.py` loses the kit preview after its Alt +
