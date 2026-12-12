@@ -10,6 +10,12 @@
 #   include <string>
 #endif
 
+#if defined(__linux__) && !defined(__ANDROID__)
+#   include <sys/prctl.h>
+#elif defined(__APPLE__)
+#   include <sys/resource.h>
+#endif
+
 namespace {
 
 auto make_formatter() -> cpptrace::formatter
@@ -100,4 +106,15 @@ auto erhe_get_callstack() -> std::string
 {
     static const cpptrace::formatter fmt = make_formatter();
     return fmt.format(cpptrace::generate_trace());
+}
+
+void erhe_disable_core_dumps()
+{
+#if defined(__linux__) && !defined(__ANDROID__)
+    // Not RLIMIT_CORE: a core_pattern that pipes to a crash reporter runs at a limit of 0.
+    prctl(PR_SET_DUMPABLE, 0);
+#elif defined(__APPLE__)
+    const rlimit limit{0, 0};
+    setrlimit(RLIMIT_CORE, &limit);
+#endif
 }

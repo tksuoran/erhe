@@ -9,6 +9,7 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::verify`: `erhe_disable_core_dumps()`, for test binaries with death tests (`doc/erhe/verify.md`).
 - `erhe::window`: `Window_mode`, `Window_configuration::mode` and `Context_window::is_headless()`: the SDL window library runs without a window, and `has_system_clipboard()` is false then (`doc/agents/editor_runs.md` "Headless runs").
 - `erhe::asset_store`: `Asset_store::is_intact()` checks the structure of the whole file (`doc/erhe/asset_store.md`).
 - `erhe::graphics`: `zstd_compress()` and `zstd_decompress()`, one Zstandard frame in memory (`doc/erhe/graphics.md` "Zstandard"); `erhe::asset_store`: `Item_kind::graph_bake` (16), a texture graph bake (`doc/erhe/asset_store.md`).

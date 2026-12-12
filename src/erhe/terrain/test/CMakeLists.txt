@@ -18,6 +18,7 @@ add_executable(${_target}
 target_link_libraries(${_target}
     PRIVATE
         erhe::terrain
+        erhe::verify
         erhe::file
         erhe::log
         GTest::gtest

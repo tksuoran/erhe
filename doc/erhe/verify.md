@@ -13,6 +13,7 @@ No classes -- macros plus a few free functions.
 - `ERHE_FATAL(format, ...)` -- Reports a printf-style formatted message with file and line, then aborts. On MSVC, triggers `DebugBreak()` first. On other compilers, calls `__builtin_trap()`.
 - `erhe_report_fatal(file, line, format, ...)` -- What both macros call before aborting: prints the `file:line message` line to stdout and the callstack (cpptrace) to stderr (both to logcat under tag `erhe` on Android), then passes message and callstack to the fatal handler.
 - `erhe_set_fatal_handler(Erhe_fatal_handler)` -- Installs `void (*)(const char* message, const char* callstack)`. `erhe::log::initialize_log_sinks()` installs one that writes both to `logs/log.txt` and flushes, so a crash reason is in the log file; before logging is initialized only stdout/stderr carry it. A fatal failure inside the handler skips the handler.
+- `erhe_disable_core_dumps()` -- For the `main()` of a test binary with death tests: the process and the children it forks write no core dump. A crash reporter that takes core dumps (apport on Ubuntu) otherwise collects one per expected death, more than a second each for a Debug binary. Linux and macOS; elsewhere it does nothing.
 - `erhe_dump_callstack()` / `erhe_get_callstack()` -- Print the current callstack to stderr / return it as a string.
 
 ## Dependencies

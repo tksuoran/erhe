@@ -66,5 +66,9 @@ void erhe_report_fatal(const char* file, int line, const char* format, ...) ERHE
 using Erhe_fatal_handler = void (*)(const char* message, const char* callstack);
 void erhe_set_fatal_handler(Erhe_fatal_handler handler);
 
+// For a test binary whose cases expect a fatal failure (death tests): this process and the children it forks write
+// no core dump, which a crash reporter otherwise collects for every expected death. Linux and macOS.
+void erhe_disable_core_dumps();
+
 void erhe_dump_callstack();
 auto erhe_get_callstack() -> std::string;

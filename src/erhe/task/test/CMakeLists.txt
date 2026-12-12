@@ -10,6 +10,7 @@ target_link_libraries(${_target}
         erhe::file
         erhe::log
         erhe::task
+        erhe::verify
         GTest::gtest
 )
 

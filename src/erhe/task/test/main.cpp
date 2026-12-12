@@ -5,6 +5,8 @@
 #include <spdlog/spdlog.h>
 #include <spdlog/sinks/stdout_color_sinks.h>
 
+#include "erhe_verify/verify.hpp"
+
 #include <gtest/gtest.h>
 
 int main(int argc, char** argv)
@@ -17,6 +19,7 @@ int main(int argc, char** argv)
 
     erhe::task::initialize_logging();
 
+    erhe_disable_core_dumps(); // the death tests
     testing::InitGoogleTest(&argc, argv);
     return RUN_ALL_TESTS();
 }
