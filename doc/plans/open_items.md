@@ -159,7 +159,7 @@ Item 41 is being built.
     cobblestones normal-map comparison and a floor / box render check are
     pending; then more .ptex files (`doc/plans/material_maker_parity.md` "Next").
 41. Level kit texture coordinates (set 0 and tangents from the shape
-    generators): C2 - C9 with reviews R2, R3, then D1 - D3
+    generators): R4 fixes R4G, R4F, R4H, R4I, then D2B and D3
     (`doc/plans/level_kit_texcoords.md` "Units", harness H0).
 
 ## MoltenVK retirement
@@ -279,6 +279,14 @@ Plans: `doc/plans/prepared_assets_design.md` (D8 per-step "Open" notes),
   the Debug editor is busy about 10 s on the 4x catmull_clark chain, the
   queued `import_gltf` and `close_scene` requests expire ("dropped expired
   'close_scene'"), and `reset_editor_state` times out with scenes left.
+- Injected pointer input does not reach the viewport in the windowed
+  OpenXR Debug clang build on Linux (2026-12-12, level kit texcoords D2):
+  `scripts/level_tools_verify.py` loses the kit preview after its Alt +
+  right click (8 checks), and `Mcp_test.injected_pointer_click_selects_the_mesh_under_it`,
+  `mouse_wheel_over_a_viewport_zooms_the_camera` and
+  `mouse_drag_on_a_transform_handle_moves_the_selection` fail. Suspect: the
+  fly camera's relative cursor hold after Alt + right, a real SDL warp in a
+  windowed build (`fly_camera_tool.cpp`, `sdl_window.cpp`).
 - Two imports of `00061_forest_ground.ptex` (1199 nodes, about 6.6 GB of
   VRAM each) in one scene exhaust a 12 GB GPU and the editor aborts with
   `VK_ERROR_OUT_OF_DEVICE_MEMORY` instead of refusing the import or the

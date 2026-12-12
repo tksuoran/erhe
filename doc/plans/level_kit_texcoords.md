@@ -9,10 +9,10 @@ shape. This plan extends `doc/editor/level_kit_shapes.md` "Shared
 construction" and `doc/editor/level_tools.md` "Kit brushes", and follows the
 conventions of `doc/erhe/geometry.md` "Shape texture coordinates".
 
-Done: A1 - A4 (with A3b), P0 - P15, R0 and R0F, R1 and R1F, B4, B5, C1,
-C2, C3, C4, C5, C6, C7, C8, C8B (the rock spire's grass slot fails K7, a limit by U17), C9 (the tree and the smooth land mass are limits by U18), R2, R2F, R2G, R3, R3F, R3G, R3G2, R3H, D1; Q1 - Q9 ruled (U5, U6, U9), U7, U8, U10 - U18 ruled. Next: D2, R4,
-D3. Each unit's line under "Units" states its
-present state.
+Done: A1 - A4 (with A3b), P0 - P15, R0 and R0F, R1 and R1F, B4, B5, C1 -
+C9 (with C8B), R2, R2F, R2G, R3, R3F, R3G, R3G2, R3H, D1, D2, R4; Q1 - Q9
+ruled (U5, U6, U9), U7, U8, U10 - U20 ruled. Next: R4G, R4F, R4H, R4I, D2B,
+D3. Each unit's line under "Units" states its present state.
 
 ## Rulings
 
@@ -115,6 +115,18 @@ present state.
   into the grass slot's bounds as with U17. Both are limits for the user's
   review; R4 judges them again.
 
+- U19 (orchestrator, 2026-12-12, from R4) The land mass maps around like the
+  hill (its walls continuous, the level fans flat) and places its benches by
+  angle (U16); this replaces U18 for the land mass. The rock spire takes the
+  map fixes of R4 finding 2 and a column at each ledge's exact start and end
+  angle, so its shelf is the same at every detail; its counts change. The
+  tree's clumps take the short diagonal and a per-ring s offset; if a corner
+  still has no stable tangent the tree stays a limit (U18).
+- U20 (orchestrator, 2026-12-12, from R4) A loft's seam is stated by angle
+  (a `Kit_loft` member), not snapped to the nearest vertex, so the map does
+  not turn with detail. The shore and the water map like every other level
+  face. K5 judges coordinate continuity on every edge whose facets lie within
+  the crease angle, whatever the shading.
 ## Source facts
 
 Read from the tree at `1aa29c69d`.
@@ -1445,8 +1457,32 @@ point or length), and adds the files' shapes to the enforcement list.
   Brush tool code; R4 judges whether it is involved. The pass fixed two
   script defects: the verify scripts' window handling skips the headset
   viewport, and `level_shape_render.py` without `--only` renders every shape.
-- R4 Review of the whole series (`memory-bank/topics/level_tools.md`
-  "Agent workflow traps"), then the fixes as one unit.
+- R4 (Fable, done) Review of the whole series: 28 findings
+  (`r4_findings.md` of the session, summarized in the units below), every
+  one accepted (U19, U20). The final pass's verify and MCP input failures are
+  independent of the series (no input, Brush tool or camera code changed);
+  they are an open item in `doc/plans/open_items.md`.
+- R4G (`opus`) Checks and tests (R4 findings 9 - 16): K5 by U20; seams bound
+  (no translation but a whole or stated period); setup failures counted; the
+  enforcement test asserts every listed id resolves and the list plus a named
+  exclusion list equals the library, over the seed rows; a test per excluded
+  shape and one `limits` test pinning each plan limit with its failing check;
+  the weak assertions made strict; the missing negative cases. Shapes the
+  stricter checks fail are listed for R4F, not fixed here.
+- R4F (`opus`) Shapes (R4 findings 1 - 8 and what R4G lists): the land mass,
+  rock spire and tree by U19; the window wall's `around_length`; `end_t` for
+  the fitted fans of `add_leaf()` and `add_blade`; the seam by angle (U20);
+  the shore and water by U20; the elbow pipe's bend length at its outer
+  radius.
+- R4H (`sonnet`) Consistency and style (R4 findings 17 - 22, 24 - 28): the
+  late helpers in the shapes that miss them, one flat-frame helper, the parts
+  that map two ways, the nut by `add_kit_bored_plate()`; long comment blocks,
+  plan labels in comments, the R0 leftovers.
+- R4I (`opus`) The preview tangent follow-ups of R1 (R4 finding 23): final
+  tangents only where read, no final brush per drag step, the flow preview
+  inside the preview scope, no ambient tangent state, a test that a piece's
+  brush after `set_parameters()` or a layout commit is the final one.
+- D2B The final pass again after R4F - R4I, as D2.
 - D3 The user's windowed test with tiling materials that carry normal
   maps (brick, stone, wood, metal from the Material Maker import) on
   pieces of every kit; then this plan's line leaves
