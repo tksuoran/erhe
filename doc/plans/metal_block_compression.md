@@ -15,7 +15,7 @@ compression", in place of the review and the final pass). State:
 - Unit 8, the fork change, is ffedfcbc on the branch `block-kernels` of
   `tksuoran/mango`, pull request tksuoran/mango#1 against the fork's `erhe`
   branch, and erhe's pin is that commit. The encode check equals the
-  reference blocks (8 of 8 on MoltenVK and KosmicKrisp) and
+  reference blocks (8 of 8 on KosmicKrisp) and
   `Block_compressor_test.*` passes on KosmicKrisp at the new pin. The license
   files the kernel comments name (`info/LICENSE-ASTC.md`,
   `info/LICENSE-BC7.md`) are absent from mango; the pull request says so.
@@ -231,7 +231,7 @@ One function resolves it, `get_block_family(device, choice)`:
 - The compress command's reply names the resolved family, as now.
 
 The property is not Metal's: a Vulkan device that samples both families
-(MoltenVK and KosmicKrisp on the M4 Pro) gets it, encoded by mango on the
+(KosmicKrisp on the M4 Pro) gets it, encoded by mango on the
 GPU, where ASTC `High` already writes dual plane blocks. Step 3 therefore
 depends on none of the Metal steps.
 
@@ -589,8 +589,8 @@ clone, read only; line numbers are of de944e4a.
 - It runs on native Metal. A standalone probe (2026-12-13, M4 Pro, Metal 3,
   4 x 4, `High` = effort 0, one candidate) translated the passes with erhe's
   SPIRV-Cross options and ran the encode; the kernel needs no change but its
-  push constant block. The blocks of mango's two 256 x 256 test images are
-  byte-identical to its MoltenVK references.
+  push constant block. Of the 4096 blocks of each of mango's two 256 x 256 test
+  images, 0 and 3 differ from its KosmicKrisp references.
 
 | Bump field, two channels | GPU `High` | CPU `medium_dual_plane`, one thread |
 |---|---|---|
@@ -739,3 +739,101 @@ BC7 ultrafast 43.8 dB (the color image, floor 40), BC5
   CPU ASTC bake config, for normal maps.
 - The open points of `doc/plans/mango_texture_compression.md` "Remaining"
   stay there.
+
+## Experiments from bc7f
+
+Proposed work; none of it is started, and units 9 and 10 come first. Read on
+2026-12-13 at the user's request. Sources:
+
+- Rich Geldreich on an independent port of bc7f:
+  <https://richg42.blogspot.com/2026/12/independent-verification-of-bc7fs.html>,
+  the port's measurements <https://www.shader.jp/blog/bc7-analytical-encoding-direct3d12/>
+  and code <https://github.com/shaderjp/BC7AnalyticalEncoder> (HLSL, D3D12,
+  Shader Model 6.6).
+- The algorithm:
+  <https://richg42.blogspot.com/2026/01/bc7f-new-real-time-analytical-bc7.html>
+  and the Basis Universal wiki page "Transcoder Internals: Analytical Real
+  Time Encoders and Transcoders".
+- <https://subquantumtech.com/bc7f_mathematical_analysis.pdf>: a ChatGPT
+  analysis of the equations; by its own words nothing in it was compiled or
+  measured. Its improvement ideas are hypotheses.
+
+### What it is
+
+bc7f predicts the error of each BC7 mode from statistics of the block instead
+of encoding every candidate, then encodes one (or the best two, "partial").
+The prediction is the sum of three terms: the residual of the line fit (the
+trace of the covariance less its largest eigenvalue), endpoint quantization
+noise, and index quantization noise, which grows with the squared length of
+the line. A two subset partition is found by splitting the texels on the sign
+of their projection and taking the legal mask with the fewest differing bits.
+The endpoints get one closed form least squares refit.
+
+The port's figures, on an RTX 4070 for one 1024 x 1024 photo (RGB PSNR):
+
+| Encoder | GPU ms | dB |
+|---|---|---|
+| bc7f analytical | 0.147 | 45.57 |
+| bc7f partial | 0.400 | 45.67 |
+| DirectXTex Quick | 0.539 | 44.03 |
+| DirectXTex Full | 16.075 | 46.22 |
+
+Its weak inputs are data textures: 50.8 against 54.9 dB (Full) on a normal
+map, 50.8 against 60.9 dB on an occlusion-roughness-metallic map. It was
+compared with DirectXTex only, not with `bc7e` or a mode 6 encoder like ours.
+
+### What it means here
+
+- The C++ bc7f is already in erhe's build: the pinned basis_universal has
+  `basist::bc7f` in `transcoder/basisu_transcoder.cpp`, with flags from mode 6
+  alone to every mode, and `fast_pack_astc()`, an ASTC 4x4 encoder from the
+  same analysis. Measuring it takes a test case, not a dependency.
+- mango's BC7 kernel (`getBc7Kernel()`) fits a principal axis, takes the
+  extreme projections as endpoints and stops. Read from its source: it has no
+  least squares refit; it chooses each P-bit from the endpoint's own rounding
+  error; it chooses indices by a luma weighted error (512 : 103 : 18 for
+  luma, Cr, Cb), which is wrong for data textures and costs RGB PSNR; its
+  axis iteration starts from a fixed all positive vector, which converges
+  badly where channels are anticorrelated. Opaque blocks decode to alpha 254.
+- BC7 carries base color and emissive in the bakes; normal and
+  metallic-roughness are BC5 there. The glTF load-time reduction writes BC7
+  for every slot, so the data texture cases matter there.
+- The speed is not the reason to do this: a 2048 chain takes 33 ms with the
+  present kernel, upload and readback included. The gain to look for is
+  quality, where the kernel is 0.5 to 2.5 dB under `bc7e_scalar` ultrafast.
+
+### Experiments, in order
+
+- X1. Measure first, on the CPU. `Block_compressor_test`'s disabled quality
+  case gains `fast_pack_bc7_auto_rgba()` at `cPackBC7FlagDefaultFaster`,
+  `cPackBC7FlagDefault` and `cPackBC7FlagDefaultPartiallyAnalytical` beside
+  the GPU kernel and `bc7e_scalar` ultrafast, on the test images and the
+  Sponza textures by kind (color, color with alpha, normal,
+  metallic-roughness): RGB and alpha PSNR, the share of each mode, and one
+  thread time. It answers two questions: what a port could gain on our
+  content, and whether bc7f should replace ultrafast as the CPU BC7 encoder.
+- X2. Improve the mode 6 kernel: plain RGBA error for the indices, one least
+  squares refit with the indices fixed and a second index pass, the P-bit pair
+  chosen by block error, the axis started from the covariance column with the
+  largest diagonal. Each change is measured alone. Small, and it helps every
+  block whichever mode selection follows. A P-bit of one for opaque blocks
+  (alpha 255) is measured separately, since it costs color precision.
+- X3. Modes 4 and 5 for blocks whose alpha does not follow the color, chosen
+  by channel correlation as bc7f does: the two worst of 14 Sponza textures
+  are the ones with alpha.
+- X4. A port of bc7f's whole analytical selection to the GLSL kernel (modes 1
+  and 3, 0 and 2, 7), only if X1 shows a gain that X2 and X3 leave. Ported
+  from the C++ of the pinned basis_universal (Apache-2.0), which is also the
+  reference to compare blocks with; the HLSL port differs from it in part of
+  the blocks by its own account. "Partial" is the same kernel with two
+  candidates encoded.
+- X5. `fast_pack_astc()` beside astc-encoder's `fast` and `medium` on the CPU,
+  for ASTC sources with alpha, which ASTC `High` does not encode, and for the
+  glTF load-time reduction.
+
+Rules for all of them: a changed kernel lives in the mango fork (decision M5)
+and serves Vulkan and Metal alike, so both backends keep equal quality; a
+kernel that is adopted bumps `c_bake_encode_recipe_version`; Vulkan is
+measured on KosmicKrisp. Modes are judged by selection regret (the error of
+the chosen mode less that of the best one) as well as PSNR, since a wrong
+choice matters only by what it costs.
