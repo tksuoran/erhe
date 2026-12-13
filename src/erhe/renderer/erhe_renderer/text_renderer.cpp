@@ -101,7 +101,8 @@ Text_renderer::Text_renderer(
     erhe::graphics::Command_buffer& init_command_buffer,
     const bool                      enabled,
     const int                       font_size,
-    const int                       view_count
+    const int                       view_count,
+    const float                     outline_ratio
 )
     : m_graphics_device  {graphics_device}
     , m_view_count       {std::max(1, view_count)}
@@ -208,8 +209,9 @@ Text_renderer::Text_renderer(
     ERHE_VERIFY(!m_frames.empty());
     ERHE_PROFILE_FUNCTION();
 
-    config.enabled   = enabled;
-    config.font_size = font_size;
+    config.enabled       = enabled;
+    config.font_size     = font_size;
+    config.outline_ratio = outline_ratio;
 
     if (m_view_count >= 2) {
         m_multiview_shader_stages.emplace(
@@ -240,7 +242,7 @@ auto Text_renderer::make_font_resources(erhe::graphics::Command_buffer& command_
         command_buffer,
         "res/fonts/SourceSansPro-Regular.otf",
         config.font_size,
-        0.0f // TODO reimplement outline better 1.0f
+        config.outline_ratio * static_cast<float>(config.font_size)
     );
     font_resources->texture_heap = std::make_unique<erhe::graphics::Texture_heap>(
         m_graphics_device,
@@ -294,7 +296,7 @@ void Text_renderer::print(const glm::vec3 text_position, const uint32_t text_col
 
     Frame&                frame                = get_recording_frame();
     const erhe::ui::Font& font                 = *frame.font_resources->font;
-    const std::size_t     quad_count_requested = font.get_glyph_count(text);
+    const std::size_t     quad_count_requested = font.get_quad_count(text);
     if (quad_count_requested == 0) {
         return;
     }

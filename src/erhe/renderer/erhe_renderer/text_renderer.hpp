@@ -43,8 +43,9 @@ public:
     class Config
     {
     public:
-        bool enabled{true};
-        int  font_size{14};
+        bool  enabled      {true};
+        int   font_size    {14};
+        float outline_ratio{0.0f};
     };
     Config config;
 
@@ -59,7 +60,8 @@ public:
         erhe::graphics::Command_buffer& init_command_buffer,
         bool                            enabled        = true,
         int                             font_size      = 14,
-        int                             view_count = 1
+        int                             view_count     = 1,
+        float                           outline_ratio  = 0.0f // width of the black outline, as a fraction of font_size
     );
     ~Text_renderer() noexcept;
 

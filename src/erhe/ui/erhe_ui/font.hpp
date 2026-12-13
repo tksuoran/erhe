@@ -45,6 +45,7 @@ public:
         return m_line_height;
     }
 
+    // Returns the number of quads written. out_bounds, as measure(), leaves the outline out.
     auto print(
         std::span<uint32_t> uint_data,
         std::string_view    text,
@@ -54,7 +55,8 @@ public:
         float               y_scale = 1.0f
     ) const -> size_t;
 
-    [[nodiscard]] auto get_glyph_count(std::string_view text) const -> size_t;
+    // The quads print() writes: one per visible glyph, two with an outline.
+    [[nodiscard]] auto get_quad_count(std::string_view text) const -> size_t;
 
     [[nodiscard]] auto measure(std::string_view text) const -> Rectangle;
 
@@ -155,15 +157,16 @@ private:
 
     struct ft_char
     {
+        // The quad in the atlas, outline included.
         int width    {0};
         int height   {0};
-        int g_left   {0};
-        int g_bottom {0};
-        int g_top    {0};
-        int g_height {0};
         int b_left   {0};
         int b_bottom {0};
-        int b_top    {0};
+        // The glyph without its outline, which the layout is made of.
+        int g_left   {0};
+        int g_bottom {0};
+        int g_width  {0};
+        int g_height {0};
         bool rotated{false};
         std::array<float, 4> u{0.0f, 0.0f, 0.0f, 0.0f};
         std::array<float, 4> v{0.0f, 0.0f, 0.0f, 0.0f};

@@ -3318,7 +3318,8 @@ public:
                     *m_app_context.current_command_buffer,
                     m_text_renderer_config.enabled,
                     get_text_font_size(m_window->get_scale_factor()),
-                    xr_view_count
+                    xr_view_count,
+                    c_text_outline_ratio
                 );
             }
 
@@ -4967,6 +4968,8 @@ public:
         m_window_resize_event = input_event;
         return true;
     }
+
+    static constexpr float c_text_outline_ratio = 1.0f / 14.0f; // one logical pixel at the default size
 
     // The configured size is in logical pixels. The headset views share the font, and they have no window scale.
     [[nodiscard]] auto get_text_font_size(const float window_scale_factor) const -> int

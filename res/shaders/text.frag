@@ -7,14 +7,7 @@ layout(location = 2) flat in uvec2 v_texture;
 layout(location = 2) flat in uint v_texture_index;
 #endif
 
-// layout(location =  3) flat in uint  v_vertex_id;
-// layout(location =  4) flat in uint  v_glyph_index;
-// layout(location =  5) flat in uint  v_quad_corner;
-// layout(location =  6) flat in uint  v_vertex_index;
-// layout(location =  7) flat in uvec4 v_data;
-// layout(location =  8) flat in int   v_x;
-// layout(location =  9) flat in int   v_y;
-// layout(location = 10) flat in vec2  v_zw;
+layout(location = 3) flat in uint v_fill_only;
 
 void main(void)
 {
@@ -28,7 +21,7 @@ void main(void)
 #endif
     float inside  = c.r;
     float outline = c.g;
-    float alpha   = max(inside, outline);
+    float alpha   = (v_fill_only != 0u) ? inside : max(inside, outline);
     vec3  color   = projection.color_scale * v_color.a * v_color.rgb * inside;
 
     out_color = vec4(color, v_color.a * alpha);

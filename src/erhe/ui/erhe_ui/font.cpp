@@ -27,6 +27,7 @@
 
 #include <SkylineBinPack.h> // RectangleBinPack
 
+#include <initializer_list>
 #include <span>
 #include <stdexcept>
 #include <string_view>
@@ -284,11 +285,10 @@ auto Font::render(erhe::graphics::Command_buffer& init_command_buffer) -> bool
         d.height   = box_height;
         d.g_left   = g->bitmap.left;
         d.g_bottom = g->bitmap.bottom;
-        d.g_top    = g->bitmap.top;
+        d.g_width  = g->bitmap.width;
         d.g_height = g->bitmap.height;
-        d.b_left   = box.left;  // g->bitmap.left    - x_extra;
-        d.b_bottom = box.bottom;// g->bitmap.bottom  - y_extra;
-        d.b_top    = box.top;
+        d.b_left   = box.left;
+        d.b_bottom = box.bottom;
         d.rotated  = rotated;
 
         if (!rotated) {
@@ -592,78 +592,89 @@ auto Font::print(
     unsigned int glyph_count{0};
     hb_glyph_info_t*     glyph_info       = hb_buffer_get_glyph_infos    (m_harfbuzz_buffer, &glyph_count);
     hb_glyph_position_t* glyph_pos        = hb_buffer_get_glyph_positions(m_harfbuzz_buffer, &glyph_count);
-    const uint32_t       text_position_zw = erhe::dataformat::pack_snorm2x16(text_position.z, 1.0f);
 
-    std::size_t chars_printed{0};
+    // The outlines of all glyphs come first, so none covers the fill of a neighbour.
+    enum class Layer : unsigned int { outline, fill };
+    const bool     has_outline    = m_outline_thickness > 0.0f;
+    const uint32_t zw_glyph       = erhe::dataformat::pack_snorm2x16(text_position.z, 1.0f);
+    const uint32_t zw_fill_only   = erhe::dataformat::pack_snorm2x16(text_position.z, 0.0f); // text.vert
+    const uint32_t outline_color  = text_color & 0xff000000u;
+    const auto     to_window_y    = [y_scale](const int y) -> int { return static_cast<int>(static_cast<float>(y) * y_scale); };
+
+    std::size_t quads_printed{0};
     std::size_t word_offset{0};
-    std::size_t glyph_space_remaining = uint_data.size() / (4 * 4);
-    for (unsigned int i = 0; i < glyph_count; ++i) {
-        const auto glyph_id  = glyph_info[i].codepoint;
-        const int  x_offset  = glyph_pos[i].x_offset  / 64;
-        const int  y_offset  = glyph_pos[i].y_offset  / 64;
-        const int  x_advance = glyph_pos[i].x_advance / 64;
-        const int  y_advance = glyph_pos[i].y_advance / 64;
-        auto j = m_glyph_to_char.find(glyph_id);
-        if (j != m_glyph_to_char.end()) {
-            auto c = j->second;
-            auto uc = static_cast<unsigned char>(c);
-            const ft_char& font_char = m_chars_256[uc];
-            if (font_char.width != 0) {
-
-                if (glyph_space_remaining-- == 0) {
-                    return chars_printed;
-                }
-
-                const int b  = font_char.g_bottom - font_char.b_bottom;
-                const int t  = font_char.g_top    - font_char.b_top;
-                const int w  = font_char.width;
-                const int h  = font_char.height;
-                const int ox = font_char.b_left;
-                const int oy = static_cast<int>(static_cast<float>(font_char.b_bottom + t + b) * y_scale);
-                const int x0 = static_cast<int>(text_position.x) + x_offset + ox;
-                const int y0 = static_cast<int>(text_position.y) + y_offset + oy;
-                const int x1 = x0 + w;
-                const int y1 = y0 + static_cast<int>(static_cast<float>(h) * y_scale);
-
-                //  3---2
-                //  |  /|
-                //  | / |
-                //  |/  |
-                //  0---1
-
-                uint_data[word_offset++] = erhe::dataformat::pack_int2x16(x0, y0);
-                uint_data[word_offset++] = text_position_zw;
-                uint_data[word_offset++] = text_color;
-                uint_data[word_offset++] = erhe::dataformat::pack_unorm2x16(font_char.u[0], font_char.v[0]);
-
-                uint_data[word_offset++] = erhe::dataformat::pack_int2x16(x1, y0);
-                uint_data[word_offset++] = text_position_zw;
-                uint_data[word_offset++] = text_color;
-                uint_data[word_offset++] = erhe::dataformat::pack_unorm2x16(font_char.u[1], font_char.v[1]);
-
-                uint_data[word_offset++] = erhe::dataformat::pack_int2x16(x1, y1);
-                uint_data[word_offset++] = text_position_zw;
-                uint_data[word_offset++] = text_color;
-                uint_data[word_offset++] = erhe::dataformat::pack_unorm2x16(font_char.u[2], font_char.v[2]);
-
-                uint_data[word_offset++] = erhe::dataformat::pack_int2x16(x0, y1);
-                uint_data[word_offset++] = text_position_zw;
-                uint_data[word_offset++] = text_color;
-                uint_data[word_offset++] = erhe::dataformat::pack_unorm2x16(font_char.u[3], font_char.v[3]);
-
-                out_bounds.extend_by(static_cast<float>(x0), static_cast<float>(y0));
-                out_bounds.extend_by(static_cast<float>(x1), static_cast<float>(y1));
-                ++chars_printed;
-            }
+    std::size_t quad_space_remaining = uint_data.size() / (4 * 4);
+    for (const Layer layer : {Layer::outline, Layer::fill}) {
+        if ((layer == Layer::outline) && !has_outline) {
+            continue;
         }
-        text_position.x += x_advance;
-        text_position.y += y_advance;
+        const uint32_t color = (layer == Layer::outline) ? outline_color : text_color;
+        const uint32_t zw    = ((layer == Layer::fill) && has_outline) ? zw_fill_only : zw_glyph;
+        glm::vec2      pen{text_position};
+        for (unsigned int i = 0; i < glyph_count; ++i) {
+            const auto glyph_id  = glyph_info[i].codepoint;
+            const int  x_offset  = glyph_pos[i].x_offset  / 64;
+            const int  y_offset  = glyph_pos[i].y_offset  / 64;
+            const int  x_advance = glyph_pos[i].x_advance / 64;
+            const int  y_advance = glyph_pos[i].y_advance / 64;
+            const auto j = m_glyph_to_char.find(glyph_id);
+            if (j != m_glyph_to_char.end()) {
+                const ft_char& font_char = m_chars_256[static_cast<unsigned char>(j->second)];
+                if (font_char.width != 0) {
+                    if (quad_space_remaining-- == 0) {
+                        return quads_printed;
+                    }
+
+                    const int x  = static_cast<int>(pen.x) + x_offset;
+                    const int y  = static_cast<int>(pen.y) + y_offset;
+                    const int x0 = x + font_char.b_left;
+                    const int y0 = y + to_window_y(font_char.b_bottom);
+                    const int x1 = x0 + font_char.width;
+                    const int y1 = y0 + to_window_y(font_char.height);
+
+                    //  3---2
+                    //  |  /|
+                    //  | / |
+                    //  |/  |
+                    //  0---1
+
+                    uint_data[word_offset++] = erhe::dataformat::pack_int2x16(x0, y0);
+                    uint_data[word_offset++] = zw;
+                    uint_data[word_offset++] = color;
+                    uint_data[word_offset++] = erhe::dataformat::pack_unorm2x16(font_char.u[0], font_char.v[0]);
+
+                    uint_data[word_offset++] = erhe::dataformat::pack_int2x16(x1, y0);
+                    uint_data[word_offset++] = zw;
+                    uint_data[word_offset++] = color;
+                    uint_data[word_offset++] = erhe::dataformat::pack_unorm2x16(font_char.u[1], font_char.v[1]);
+
+                    uint_data[word_offset++] = erhe::dataformat::pack_int2x16(x1, y1);
+                    uint_data[word_offset++] = zw;
+                    uint_data[word_offset++] = color;
+                    uint_data[word_offset++] = erhe::dataformat::pack_unorm2x16(font_char.u[2], font_char.v[2]);
+
+                    uint_data[word_offset++] = erhe::dataformat::pack_int2x16(x0, y1);
+                    uint_data[word_offset++] = zw;
+                    uint_data[word_offset++] = color;
+                    uint_data[word_offset++] = erhe::dataformat::pack_unorm2x16(font_char.u[3], font_char.v[3]);
+
+                    // The bounds leave the outline out, as measure() does.
+                    const int g_x0 = x + font_char.g_left;
+                    const int g_y0 = y + to_window_y(font_char.g_bottom);
+                    out_bounds.extend_by(static_cast<float>(g_x0), static_cast<float>(g_y0));
+                    out_bounds.extend_by(static_cast<float>(g_x0 + font_char.g_width), static_cast<float>(g_y0 + to_window_y(font_char.g_height)));
+                    ++quads_printed;
+                }
+            }
+            pen.x += static_cast<float>(x_advance);
+            pen.y += static_cast<float>(y_advance);
+        }
     }
 
-    return chars_printed;
+    return quads_printed;
 }
 
-auto Font::get_glyph_count(const std::string_view text) const -> size_t
+auto Font::get_quad_count(const std::string_view text) const -> size_t
 {
     if (text.empty()) {
         return 0;
@@ -699,7 +710,7 @@ auto Font::get_glyph_count(const std::string_view text) const -> size_t
         }
     }
 
-    return chars_printed;
+    return (m_outline_thickness > 0.0f) ? (2 * chars_printed) : chars_printed; // an outline and a fill quad each
 }
 
 auto Font::measure(const std::string_view text) const -> Rectangle
@@ -736,12 +747,10 @@ auto Font::measure(const std::string_view text) const -> Rectangle
             const auto uc = static_cast<unsigned char>(c);
             const ft_char& font_char = m_chars_256[uc];
             if (font_char.width != 0) {
-                const float b  = static_cast<float>(font_char.g_bottom - font_char.b_bottom);
-                const float t  = static_cast<float>(font_char.g_top    - font_char.b_top);
-                const float w  = static_cast<float>(font_char.width);
-                const float h  = static_cast<float>(font_char.height);
-                const float ox = static_cast<float>(font_char.b_left);
-                const float oy = static_cast<float>(font_char.b_bottom + t + b);
+                const float w  = static_cast<float>(font_char.g_width);
+                const float h  = static_cast<float>(font_char.g_height);
+                const float ox = static_cast<float>(font_char.g_left);
+                const float oy = static_cast<float>(font_char.g_bottom);
                 const float x0 = x + x_offset + ox;
                 const float y0 = y + y_offset + oy;
                 const float x1 = x0 + w;
@@ -768,7 +777,7 @@ auto Font::print(
 {
     return 0;
 }
-auto Font::get_glyph_count(const std::string_view) const -> size_t
+auto Font::get_quad_count(const std::string_view) const -> size_t
 {
     return 0;
 }

@@ -52,6 +52,9 @@ GPU rendering utilities for debug visualization and text overlay in 3D viewports
   1.0 otherwise); `release_frames()` drops the prints never drawn. The slot
   restarts at 0 in each device frame. A program
   with one view (the init pump, hextiles) prints into slot 0 and renders it.
+- The constructor's `outline_ratio` (default 0, none) draws the text with a
+  black outline of that fraction of the font size, which the layout leaves
+  out; the editor uses one logical pixel at the default size.
 - `Text_renderer::font_size()` is in framebuffer pixels. The editor passes the
   `font_size` of `config/editor/text_renderer.json`, which is in logical
   pixels, multiplied by the window's `Context_window::get_scale_factor()`
