@@ -831,6 +831,16 @@ auto Texture_material_output_node::has_compression() const -> bool
     return std::any_of(m_compressed.begin(), m_compressed.end(), [](const std::shared_ptr<erhe::graphics::Texture>& texture) -> bool { return static_cast<bool>(texture); });
 }
 
+auto Texture_material_output_node::get_compressed_family() const -> std::optional<Block_family>
+{
+    for (const std::shared_ptr<erhe::graphics::Texture>& texture : m_compressed) {
+        if (texture) {
+            return get_format_block_family(texture->get_pixelformat()); // one compression makes them all
+        }
+    }
+    return std::nullopt;
+}
+
 auto Texture_material_output_node::get_released_bakes() const -> std::span<const std::shared_ptr<const Stored_bake>>
 {
     return m_released;

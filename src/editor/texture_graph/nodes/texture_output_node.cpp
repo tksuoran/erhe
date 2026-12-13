@@ -261,6 +261,11 @@ auto Texture_output_node::has_compression() const -> bool
     return static_cast<bool>(m_compressed_texture);
 }
 
+auto Texture_output_node::get_compressed_family() const -> std::optional<Block_family>
+{
+    return m_compressed_texture ? get_format_block_family(m_compressed_texture->get_pixelformat()) : std::nullopt;
+}
+
 auto Texture_output_node::get_released_bakes() const -> std::span<const std::shared_ptr<const Stored_bake>>
 {
     return m_released;

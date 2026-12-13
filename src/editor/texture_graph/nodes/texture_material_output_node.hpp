@@ -97,6 +97,7 @@ public:
     // The compressed copies are bound into the assigned material's slots.
     void compress(Bake_compressor& compressor) override;
     [[nodiscard]] auto has_compression() const -> bool override;
+    [[nodiscard]] auto get_compressed_family() const -> std::optional<Block_family> override;
     void drop_compression() override;
     [[nodiscard]] auto get_released_bakes() const -> std::span<const std::shared_ptr<const Stored_bake>> override;
     void release_bake(std::size_t index, const std::shared_ptr<const Stored_bake>& stored) override;

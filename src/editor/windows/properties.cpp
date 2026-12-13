@@ -54,6 +54,7 @@
 #include "level/level_kits.hpp"
 #include "windows/config_ui.hpp"
 #include "config/generated/lod_config_serialization.hpp"
+#include "scene/generated/graph_bake_block_family.hpp"
 #include "scene/generated/graph_bake_format.hpp"
 #include "config/generated/navigation_settings_serialization.hpp"
 #include "windows/item_reference.hpp"
@@ -620,6 +621,38 @@ void Properties::scene_override_properties(erhe::scene::Scene& scene)
             m_context.texture_graph_baker->on_bake_format_changed(*scene_root);
         }
     }, "The version of the texture graph bakes the editor keeps on the GPU. A graph shown in a Texture Graph window is uncompressed. A prepared run is always compressed.");
+    if (m_context.texture_graph_baker != nullptr) {
+        add_entry(Property_row_id::properties_graph_bake_block_family, "Compressed Bake Family", [this, &scene_settings, scene_root]() {
+            Texture_graph_baker&          baker   = *m_context.texture_graph_baker;
+            const Sampled_block_families& sampled = baker.get_sampled_block_families();
+            if (sampled.bc && sampled.astc_4x4) {
+                if (imgui_enum_combo("##", scene_settings.graph_bake_block_family)) {
+                    baker.on_bake_family_changed(*scene_root);
+                }
+                return;
+            }
+            // The device leaves no choice: the row shows what it uses, and the stored choice stays.
+            ImGui::BeginDisabled();
+            if (sampled.bc || sampled.astc_4x4) {
+                Graph_bake_block_family used = sampled.bc ? Graph_bake_block_family::bc : Graph_bake_block_family::astc_4x4;
+                static_cast<void>(imgui_enum_combo("##", used));
+            } else {
+                ImGui::TextUnformatted("none");
+            }
+            ImGui::EndDisabled();
+        }, "The block family of the compressed texture graph bakes. Automatic is BC where the device samples it, else ASTC 4x4. An Export takes the family of its target.");
+        set_entry_tooltip_extra([this, &scene_settings]() -> std::string {
+            const Sampled_block_families& sampled = m_context.texture_graph_baker->get_sampled_block_families();
+            if (sampled.bc && sampled.astc_4x4) {
+                return {};
+            }
+            return fmt::format(
+                "\n\nThis device samples {}. The scene's choice, which a save keeps, is {}.",
+                sampled.bc ? "BC alone" : (sampled.astc_4x4 ? "ASTC 4x4 alone" : "neither family"),
+                to_string(scene_settings.graph_bake_block_family)
+            );
+        });
+    }
     const auto cache_limit = [this](int& limit_mib) -> void {
         ImGui::DragInt("##", &limit_mib, 8.0f, 0, 1024 * 1024, "%d MiB", ImGuiSliderFlags_AlwaysClamp);
         // At the release: applying a limit drops items.

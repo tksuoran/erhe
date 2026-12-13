@@ -127,15 +127,6 @@ auto c_str(const Bake_slot slot) -> const char*
     }
 }
 
-auto c_str(const Block_family family) -> const char*
-{
-    switch (family) {
-        case Block_family::bc:       return "bc";
-        case Block_family::astc_4x4: return "astc_4x4";
-        default:                     return "?";
-    }
-}
-
 auto get_bake_format(const Bake_slot slot) -> erhe::dataformat::Format
 {
     const bool color = (slot == Bake_slot::base_color) || (slot == Bake_slot::emissive);
@@ -167,11 +158,21 @@ auto samples_block_family(const erhe::graphics::Device& device, const Block_fami
     });
 }
 
-auto get_block_family(const erhe::graphics::Device& device) -> std::optional<Block_family>
+auto get_sampled_block_families(const erhe::graphics::Device& device) -> Sampled_block_families
+{
+    return Sampled_block_families{
+        .bc       = samples_block_family(device, Block_family::bc),
+        .astc_4x4 = samples_block_family(device, Block_family::astc_4x4)
+    };
+}
+
+auto get_format_block_family(const erhe::dataformat::Format format) -> std::optional<Block_family>
 {
     for (const Block_family family : {Block_family::bc, Block_family::astc_4x4}) {
-        if (samples_block_family(device, family)) {
-            return family;
+        for (const Bake_slot slot : c_bake_slots) {
+            if (get_bake_slot_policy(slot, family).format == format) {
+                return family;
+            }
         }
     }
     return std::nullopt;

@@ -2551,6 +2551,7 @@ auto Mcp_server::query_texture_graph_memory(const json& args) -> std::string
     std::size_t intermediate_bytes = 0;
     for (const Texture_graph_memory& entry : entries) {
         const std::shared_ptr<Scene_root> scene_root = get_hosting_scene_root(entry.graph_texture.get());
+        const std::optional<Block_family> family     = m_context.texture_graph_baker->get_block_family(*entry.graph_texture);
         json graph{
             {"graph_texture",      entry.graph_texture->get_name()},
             {"graph_texture_id",   entry.graph_texture->get_id()},
@@ -2558,6 +2559,7 @@ auto Mcp_server::query_texture_graph_memory(const json& args) -> std::string
             {"shown",              entry.residency == Graph_residency::shown},
             {"bake_pending",       entry.bake_pending},
             {"compressed",         entry.compressed},
+            {"block_family",       family.has_value() ? json(c_str(family.value())) : json(nullptr)}, // of compressed bakes
             {"final_count",        entry.final_count},
             {"final_bytes",        entry.final_bytes},
             {"intermediate_count", entry.intermediate_count},
@@ -2587,8 +2589,17 @@ auto Mcp_server::query_texture_graph_memory(const json& args) -> std::string
         final_bytes        += entry.final_bytes;
         intermediate_bytes += entry.intermediate_bytes;
     }
+    const Sampled_block_families& sampled = m_context.texture_graph_baker->get_sampled_block_families();
+    json sampled_families = json::array();
+    if (sampled.bc) {
+        sampled_families.push_back(c_str(Block_family::bc));
+    }
+    if (sampled.astc_4x4) {
+        sampled_families.push_back(c_str(Block_family::astc_4x4));
+    }
     return make_json_content({
         {"graphs",             graphs},
+        {"sampled_block_families", sampled_families},
         {"final_bytes",        final_bytes},
         {"intermediate_bytes", intermediate_bytes},
         {"peak_released_intermediate_bytes", m_context.texture_graph_baker->get_peak_released_bytes()}

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "texture_graph/block_family.hpp"
+
 #include "erhe_dataformat/dataformat.hpp"
 #include "erhe_graphics/image_encoder.hpp"
 #include "erhe_graphics/texture_properties.hpp"
@@ -69,11 +71,6 @@ public:
 // The choice of default settings, for a caller that has none.
 [[nodiscard]] auto get_default_bake_mip_choice(Bake_slot slot) -> Bake_mip_choice;
 
-enum class Block_family : unsigned int {
-    bc = 0,
-    astc_4x4
-};
-
 // Channels of the compressed texture the shader reads.
 enum class Bake_channel_layout : unsigned int {
     rgba = 0, // color + alpha
@@ -97,7 +94,6 @@ inline constexpr std::array<Bake_slot, 5> c_bake_slots{Bake_slot::base_color, Ba
 [[nodiscard]] auto get_bake_source_channels(const erhe::primitive::Material_values& values, Bake_slot slot) -> std::array<erhe::primitive::Texture_channel, 2>;
 
 [[nodiscard]] auto c_str(Bake_slot slot) -> const char*;
-[[nodiscard]] auto c_str(Block_family family) -> const char*;
 
 // The format of the bake a slot samples: an sRGB format for the color slots,
 // whose graph values are sRGB-encoded, else UNORM (doc/editor/texture_graph.md "Color encoding").
@@ -109,8 +105,10 @@ inline constexpr std::array<Bake_slot, 5> c_bake_slots{Bake_slot::base_color, Ba
 // Whether the device samples (with filtering) every format of the policy in family.
 [[nodiscard]] auto samples_block_family(const erhe::graphics::Device& device, Block_family family) -> bool;
 
-// BC when the device samples every BC format of the policy, else ASTC 4x4 when it samples those; nullopt otherwise.
-[[nodiscard]] auto get_block_family(const erhe::graphics::Device& device) -> std::optional<Block_family>;
+[[nodiscard]] auto get_sampled_block_families(const erhe::graphics::Device& device) -> Sampled_block_families;
+
+// The family whose policy names format; nullopt for a format that is not block-compressed.
+[[nodiscard]] auto get_format_block_family(erhe::dataformat::Format format) -> std::optional<Block_family>;
 
 // The material settings that read a compressed slot in the policy's layout.
 void apply_compressed_layout(erhe::primitive::Material& material, Bake_slot slot);

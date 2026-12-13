@@ -2572,7 +2572,7 @@ def phase_graph_textures(args, work):
 
         # An Export reads the bakes that are not on the GPU from the editor asset.
         def set_bake_format(value):
-            editor.call("set_scene_settings", {"scene_name": scene, "merge": True, "settings": {"_version": 7, "graph_bake_format": value}})
+            editor.call("set_scene_settings", {"scene_name": scene, "merge": True, "settings": {"_version": 8, "graph_bake_format": value}})
             editor.wait_idle()
         set_bake_format("native_compressed")
         memory = [g for g in editor.call("get_texture_graph_memory").get("graphs", []) if g.get("scene") == scene]

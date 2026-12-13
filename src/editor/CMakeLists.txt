@@ -903,6 +903,8 @@ erhe_target_sources_grouped(
     texture_graph/bake_compression.hpp
     texture_graph/bake_key.cpp
     texture_graph/bake_key.hpp
+    texture_graph/block_family.cpp
+    texture_graph/block_family.hpp
     texture_graph/bake_key_builder.cpp
     texture_graph/bake_key_builder.hpp
     texture_graph/graph_attribution.hpp
@@ -1352,6 +1354,8 @@ set(_codegen_sources
     ${_codegen_out}/variant_selection.hpp
     ${_codegen_out}/variant_selection_serialization.hpp
     ${_codegen_out}/variant_selection.cpp
+    ${_codegen_out}/graph_bake_block_family.hpp
+    ${_codegen_out}/graph_bake_block_family.cpp
     ${_codegen_out}/graph_bake_format.hpp
     ${_codegen_out}/graph_bake_format.cpp
     ${_codegen_out}/level_settings.hpp
@@ -1365,6 +1369,7 @@ erhe_codegen_generate(
     TARGET          ${_target}
     DEFINITIONS_DIR "${_codegen_defs}"
     OUTPUT_DIR      "${_codegen_out}"
+    ORDER_TARGET    editor_scene_codegen
     OUTPUTS         ${_codegen_sources}
     EXTRA_DEFINITIONS_DIRS
         "${_config_defs}:config/generated/"
@@ -1376,6 +1381,7 @@ erhe_codegen_generate(
         "${_codegen_defs}/gltf_source_reference.py"
         "${_codegen_defs}/lightmap_tile_override.py"
         "${_codegen_defs}/variant_selection.py"
+        "${_codegen_defs}/graph_bake_block_family.py"
         "${_codegen_defs}/graph_bake_format.py"
         "${_codegen_defs}/level_settings.py"
         "${_codegen_defs}/scene_settings.py"

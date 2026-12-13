@@ -353,6 +353,11 @@ auto Texture_graph_node::has_compression() const -> bool
     return false;
 }
 
+auto Texture_graph_node::get_compressed_family() const -> std::optional<Block_family>
+{
+    return std::nullopt;
+}
+
 void Texture_graph_node::drop_compression()
 {
 }

@@ -2,7 +2,7 @@
 
 Status: in progress
 
-Steps 1 and 2 are built (2026-12-13): the M4 Pro reports BC and ASTC 4x4 on both Metal
+Steps 1 - 3 are built (2026-12-13): the M4 Pro reports BC and ASTC 4x4 on both Metal
 backends and on Vulkan, and the CPU encoders are timed in "Measurements".
 
 Compressed texture graph bakes, and the other users of

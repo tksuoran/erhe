@@ -83,6 +83,16 @@ public:
     // Every graph of the scene, into the editor asset of the file just saved.
     void store_scene(Scene_root& scene_root, const std::filesystem::path& source_path, const std::filesystem::path& record_path);
 
+    // The stored item of a bake compressed for use in family; one of the cache database is in use from then on.
+    [[nodiscard]] auto read_blocks(
+        Graph_texture&                  graph_texture,
+        const Bake_container&           container,
+        const erhe::hash::Content_hash& bake_key,
+        const Bake_use&                 use,
+        Block_family                    family,
+        Graph_bake_image&               out
+    ) -> bool;
+
     // The change site of Scene_settings::cache_limit_pc_mib and cache_limit_quest_mib.
     void on_cache_limit_changed();
 
@@ -143,21 +153,28 @@ private:
         erhe::asset_store::Key       key;
     };
 
-    [[nodiscard]] auto get_family() -> const std::optional<Block_family>&;
-    [[nodiscard]] auto can_encode(const Bake_use& use) -> bool;
+    [[nodiscard]] auto can_encode(const Bake_use& use, const std::optional<Block_family>& family) const -> bool;
     // The bake with every compressed version its slots use; false when an item is missing or damaged.
-    [[nodiscard]] auto read_compressed(const Bake_container& container, const Node_bake& bake, Texture_renderer& renderer, Installed_bake& out) -> bool;
+    [[nodiscard]] auto read_compressed(
+        const Bake_container&              container,
+        const Node_bake&                   bake,
+        const std::optional<Block_family>& family,
+        Texture_renderer&                  renderer,
+        Installed_bake&                    out
+    ) -> bool;
     // Whether the store holds the normal bake that each widened use without its compressed version is encoded with.
-    [[nodiscard]] auto has_variance_source(const Bake_container& container, const Node_bake& bake) -> bool;
+    [[nodiscard]] auto has_variance_source(const Bake_container& container, const Node_bake& bake, const std::optional<Block_family>& family) const -> bool;
     // One entry per bake, each compressed where its slots sample a compressed version; false when an item is missing or damaged,
     // or when a use has to be encoded with a normal bake the store does not hold, so the node bakes.
     [[nodiscard]] auto read_node_compressed(
-        const Bake_container&        container,
-        std::span<const Node_bake>   bakes,
-        Texture_renderer&            renderer,
-        std::vector<Installed_bake>& out
+        const Bake_container&              container,
+        std::span<const Node_bake>         bakes,
+        const std::optional<Block_family>& family,
+        Texture_renderer&                  renderer,
+        std::vector<Installed_bake>&       out
     ) -> bool;
-    void add_cache_uses(const std::weak_ptr<Graph_texture>& graph_texture, const Node_bake& bake);
+    void add_cache_use (const std::weak_ptr<Graph_texture>& graph_texture, const erhe::asset_store::Key& key);
+    void add_cache_uses(const std::weak_ptr<Graph_texture>& graph_texture, const Node_bake& bake, const std::optional<Block_family>& family);
     void collect(Request& request);
     // False when the bake needs no task.
     [[nodiscard]] auto start_task(Request& request, Pending_bake& pending, Texture_renderer& renderer) -> bool;
@@ -172,11 +189,9 @@ private:
     bool                                m_cache_changed{false}; // used, written or its limit changed since the last update
     std::deque<Request>                 m_requests;
     std::shared_ptr<Background_task>    m_task;
-    std::optional<Block_family>         m_family;
-    bool                                m_family_known{false};
 };
 
-// The item keys of the current bakes of the scene's graphs, both versions (the prepared status). Main thread.
+// The item keys of the current bakes of the scene's graphs, uncompressed and in the scene's block family (the prepared status). Main thread.
 void collect_graph_bake_item_keys(App_context& context, const Scene_root& scene_root, std::vector<erhe::asset_store::Key>& out);
 
 } // namespace editor

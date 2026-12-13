@@ -12,8 +12,10 @@
 #include "app_context.hpp"
 #include "app_scenes.hpp"
 #include "assets/item_keys.hpp"
+#include "assets/prepared_keys.hpp"
 #include "editor_log.hpp"
 #include "content_library/content_library.hpp"
+#include "scene/generated/graph_bake_block_family.hpp"
 #include "scene/generated/graph_bake_format.hpp"
 #include "scene/scene_root.hpp"
 
@@ -429,6 +431,37 @@ void Texture_graph_baker::on_bake_format_changed(const Scene_root& scene_root)
     }
 }
 
+void Texture_graph_baker::on_bake_family_changed(Scene_root& scene_root)
+{
+    scene_root.get_prepared_keys().on_change(Prepared_key_change::settings);
+    const std::shared_ptr<Content_library> content_library = scene_root.get_content_library();
+    if (!content_library) {
+        return;
+    }
+    for (const std::shared_ptr<Graph_texture>& graph_texture : content_library->get_all<Graph_texture>()) {
+        request_format_update(graph_texture); // compress_bakes() leaves the former family
+    }
+}
+
+auto Texture_graph_baker::get_sampled_block_families() -> const Sampled_block_families&
+{
+    if (!m_sampled_block_families.has_value()) {
+        m_sampled_block_families = editor::get_sampled_block_families(*m_app_context.graphics_device);
+    }
+    return m_sampled_block_families.value();
+}
+
+auto Texture_graph_baker::get_block_family(const Scene_root& scene_root) -> std::optional<Block_family>
+{
+    return resolve_block_family(scene_root.get_scene_settings().graph_bake_block_family, get_sampled_block_families());
+}
+
+auto Texture_graph_baker::get_block_family(const Graph_texture& graph_texture) -> std::optional<Block_family>
+{
+    const std::shared_ptr<Scene_root> scene_root = get_hosting_scene_root(&graph_texture);
+    return scene_root ? get_block_family(*scene_root) : resolve_block_family(Graph_bake_block_family::automatic, get_sampled_block_families());
+}
+
 void Texture_graph_baker::on_stored_bakes_dropped(const Scene_root& scene_root)
 {
     const std::shared_ptr<Content_library> content_library = scene_root.get_content_library();
@@ -521,6 +554,9 @@ void Texture_graph_baker::update_format(const std::shared_ptr<Graph_texture>& gr
     if (get_wanted_format(*graph_texture) == Graph_bake_format::native_compressed) {
         Bake_compression_report report{};
         compress_bakes(*graph_texture, report);
+        if (report.bake_pending) {
+            return; // the bake requests the update again
+        }
         if (!report.error.empty()) {
             log_textures->info("Texture graph '{}' keeps its uncompressed bakes: {}", graph_texture->get_name(), report.error);
         }
@@ -707,6 +743,23 @@ void Texture_graph_baker::compress_graph_texture(Graph_texture& graph_texture, B
     }
 }
 
+auto Texture_graph_baker::leave_other_family(Graph_texture& graph_texture, const Block_family family) -> bool
+{
+    bool ok = true;
+    for (const std::shared_ptr<Texture_graph_node>& node : graph_texture.nodes()) {
+        if (!node->has_compression() || (node->get_compressed_family() == family)) {
+            continue;
+        }
+        if (restore_uncompressed(*node)) {
+            node->drop_compression();
+        } else {
+            node->request_preview_render(); // its stored copy is gone; the bake drops the compression
+            ok = false;
+        }
+    }
+    return ok;
+}
+
 void Texture_graph_baker::compress_bakes(Graph_texture& graph_texture, Bake_compression_report& report)
 {
     erhe::graphics::Block_compressor* const block_compressor = get_block_compressor();
@@ -714,7 +767,7 @@ void Texture_graph_baker::compress_bakes(Graph_texture& graph_texture, Bake_comp
         report.error = "the GPU block compressor is unavailable on this graphics backend; the bakes stay uncompressed";
         return;
     }
-    const std::optional<Block_family> family = get_block_family(*m_app_context.graphics_device);
+    const std::optional<Block_family> family = get_block_family(graph_texture);
     if (!family.has_value()) {
         report.error = "the device samples neither the BC nor the ASTC 4x4 formats of the bake policy; the bakes stay uncompressed";
         return;
@@ -726,25 +779,30 @@ void Texture_graph_baker::compress_bakes(Graph_texture& graph_texture, Bake_comp
         m_app_context.join_render_phase();
     }
 
+    if (!leave_other_family(graph_texture, family.value())) {
+        report.error        = "bake pending: the compressed bakes are of another block family, and an uncompressed one has to bake again; compress once it has";
+        report.bake_pending = true;
+        return;
+    }
+
     // The blocks the scene's container holds of the graph's bakes, by the uncompressed bake.
-    const std::shared_ptr<erhe::asset_store::Asset_store> store = m_bake_store->find_container(graph_texture).store;
-    std::vector<Node_bake>                                bakes;
-    if (store) {
+    const Bake_container   container = m_bake_store->find_container(graph_texture);
+    std::vector<Node_bake> bakes;
+    if (container.store) {
         for (const std::shared_ptr<Texture_graph_node>& node : graph_texture.nodes()) {
             node->collect_bakes(bakes);
         }
     }
     Bake_compressor compressor{
         *m_renderer, *block_compressor, family.value(), report,
-        [&store, &bakes, &family](
+        [this, &graph_texture, &container, &bakes, &family](
             const erhe::graphics::Texture& source,
             const Bake_use&                use,
             Graph_bake_image&              out
         ) -> bool {
             for (const Node_bake& bake : bakes) {
                 if ((bake.source.texture.get() == &source) && bake.key.key.has_value()) {
-                    const std::optional<erhe::asset_store::Key> key = make_graph_bake_use_key(bake.key.key.value(), use, family.value());
-                    return key.has_value() && read_graph_bake_item(*store, key.value(), out);
+                    return m_bake_store->read_blocks(graph_texture, container, bake.key.key.value(), use, family.value(), out);
                 }
             }
             return false;

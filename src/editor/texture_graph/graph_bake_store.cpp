@@ -253,24 +253,38 @@ auto Graph_bake_store::find_container(const Graph_texture& graph_texture) -> Bak
     return make_editor_asset_container(m_context.editor_asset_registry->find(scene_root->get_source_path()));
 }
 
-auto Graph_bake_store::get_family() -> const std::optional<Block_family>&
+auto Graph_bake_store::can_encode(const Bake_use& use, const std::optional<Block_family>& family) const -> bool
 {
-    if (!m_family_known) {
-        m_family       = get_block_family(*m_context.graphics_device);
-        m_family_known = true;
-    }
-    return m_family;
-}
-
-auto Graph_bake_store::can_encode(const Bake_use& use) -> bool
-{
-    const std::optional<Block_family>& family = get_family();
     return family.has_value() && can_encode_bake(m_context.block_compressor, get_bake_slot_policy(use.slot, family.value()).format);
 }
 
-auto Graph_bake_store::read_compressed(const Bake_container& container, const Node_bake& bake, Texture_renderer& renderer, Installed_bake& out) -> bool
+auto Graph_bake_store::read_blocks(
+    Graph_texture&                  graph_texture,
+    const Bake_container&           container,
+    const erhe::hash::Content_hash& bake_key,
+    const Bake_use&                 use,
+    const Block_family              family,
+    Graph_bake_image&               out
+) -> bool
 {
-    const std::optional<Block_family>& family = get_family();
+    const std::optional<Key> key = make_graph_bake_use_key(bake_key, use, family);
+    if (!key.has_value() || !read_graph_bake_item(*container.store, key.value(), out)) {
+        return false;
+    }
+    if (container.kind == Bake_container_kind::cache) {
+        add_cache_use(std::dynamic_pointer_cast<Graph_texture>(graph_texture.shared_from_this()), key.value());
+    }
+    return true;
+}
+
+auto Graph_bake_store::read_compressed(
+    const Bake_container&              container,
+    const Node_bake&                   bake,
+    const std::optional<Block_family>& family,
+    Texture_renderer&                  renderer,
+    Installed_bake&                    out
+) -> bool
+{
     if (!family.has_value() || bake.uses.empty() || !bake.key.key.has_value()) {
         return false;
     }
@@ -294,13 +308,12 @@ auto Graph_bake_store::read_compressed(const Bake_container& container, const No
     return true;
 }
 
-auto Graph_bake_store::has_variance_source(const Bake_container& container, const Node_bake& bake) -> bool
+auto Graph_bake_store::has_variance_source(const Bake_container& container, const Node_bake& bake, const std::optional<Block_family>& family) const -> bool
 {
-    const std::optional<Block_family>& family = get_family();
     return std::all_of(
         bake.uses.begin(), bake.uses.end(),
         [this, &container, &bake, &family](const Bake_use& use) -> bool {
-            if (!use.variance.has_value() || !can_encode(use) || !bake.key.key.has_value()) {
+            if (!use.variance.has_value() || !can_encode(use, family) || !bake.key.key.has_value()) {
                 return true;
             }
             const std::optional<Key> key = make_graph_bake_use_key(bake.key.key.value(), use, family.value());
@@ -310,10 +323,11 @@ auto Graph_bake_store::has_variance_source(const Bake_container& container, cons
 }
 
 auto Graph_bake_store::read_node_compressed(
-    const Bake_container&            container,
-    const std::span<const Node_bake> bakes,
-    Texture_renderer&                renderer,
-    std::vector<Installed_bake>&     out
+    const Bake_container&              container,
+    const std::span<const Node_bake>   bakes,
+    const std::optional<Block_family>& family,
+    Texture_renderer&                  renderer,
+    std::vector<Installed_bake>&       out
 ) -> bool
 {
     out.clear();
@@ -321,9 +335,9 @@ auto Graph_bake_store::read_node_compressed(
     // Every bake is read, also after a failure: each damaged item is removed, so it is stored again.
     for (const Node_bake& bake : bakes) {
         Installed_bake installed;
-        if (!read_compressed(container, bake, renderer, installed)) {
+        if (!read_compressed(container, bake, family, renderer, installed)) {
             // No compressed version serves it: no slot samples it, or nothing here encodes one.
-            const bool uncompressed = ((container.kind == Bake_container_kind::cache) && has_variance_source(container, bake)) || bake.uses.empty();
+            const bool uncompressed = ((container.kind == Bake_container_kind::cache) && has_variance_source(container, bake, family)) || bake.uses.empty();
             installed = Installed_bake{};
             installed.source.texture = uncompressed ? make_stored_bake_target(*container.store, bake.key, renderer) : std::shared_ptr<erhe::graphics::Texture>{};
             ok = ok && installed.source.texture;
@@ -333,25 +347,27 @@ auto Graph_bake_store::read_node_compressed(
     return ok;
 }
 
-void Graph_bake_store::add_cache_uses(const std::weak_ptr<Graph_texture>& graph_texture, const Node_bake& bake)
+void Graph_bake_store::add_cache_use(const std::weak_ptr<Graph_texture>& graph_texture, const Key& key)
 {
     m_cache_changed = true;
-    const auto add = [this, &graph_texture](const Key& key) -> void {
-        const bool known = std::any_of(
-            m_cache_uses.begin(), m_cache_uses.end(),
-            [&key, &graph_texture](const Cache_use& use) -> bool {
-                return (use.key == key) && !use.graph_texture.owner_before(graph_texture) && !graph_texture.owner_before(use.graph_texture);
-            }
-        );
-        if (!known) {
-            m_cache_uses.push_back(Cache_use{.graph_texture = graph_texture, .key = key});
+    const bool known = std::any_of(
+        m_cache_uses.begin(), m_cache_uses.end(),
+        [&key, &graph_texture](const Cache_use& use) -> bool {
+            return (use.key == key) && !use.graph_texture.owner_before(graph_texture) && !graph_texture.owner_before(use.graph_texture);
         }
-    };
-    add(make_graph_bake_key(bake.key.key.value()));
-    if (const std::optional<Block_family>& family = get_family(); family.has_value()) {
+    );
+    if (!known) {
+        m_cache_uses.push_back(Cache_use{.graph_texture = graph_texture, .key = key});
+    }
+}
+
+void Graph_bake_store::add_cache_uses(const std::weak_ptr<Graph_texture>& graph_texture, const Node_bake& bake, const std::optional<Block_family>& family)
+{
+    add_cache_use(graph_texture, make_graph_bake_key(bake.key.key.value()));
+    if (family.has_value()) {
         for (const Bake_use& use : bake.uses) {
             if (const std::optional<Key> key = make_graph_bake_use_key(bake.key.key.value(), use, family.value()); key.has_value()) {
-                add(key.value());
+                add_cache_use(graph_texture, key.value());
             }
         }
     }
@@ -365,6 +381,7 @@ auto Graph_bake_store::install(Graph_texture& graph_texture, Texture_renderer& r
     if (!container.store) {
         return 0;
     }
+    const std::optional<Block_family> family = m_context.texture_graph_baker->get_block_family(graph_texture);
     const bool                  cached          = (container.kind == Bake_container_kind::cache);
     std::size_t                 installed_count = 0;
     std::vector<Node_bake>      bakes;
@@ -383,7 +400,7 @@ auto Graph_bake_store::install(Graph_texture& graph_texture, Texture_renderer& r
         if (!stored) {
             continue;
         }
-        if ((format != Graph_bake_format::native_compressed) || !read_node_compressed(container, bakes, renderer, installed)) {
+        if ((format != Graph_bake_format::native_compressed) || !read_node_compressed(container, bakes, family, renderer, installed)) {
             installed.clear();
             // Every item is read, also after a failure: each damaged one is removed, so the bake stores them all again.
             for (const Node_bake& bake : bakes) {
@@ -398,7 +415,7 @@ auto Graph_bake_store::install(Graph_texture& graph_texture, Texture_renderer& r
         }
         if (cached) {
             for (const Node_bake& bake : bakes) {
-                add_cache_uses(std::dynamic_pointer_cast<Graph_texture>(graph_texture.shared_from_this()), bake);
+                add_cache_uses(std::dynamic_pointer_cast<Graph_texture>(graph_texture.shared_from_this()), bake, family);
             }
         }
         node->clear_preview_needs_render();
@@ -504,10 +521,11 @@ auto Graph_bake_store::start_task(Request& request, Pending_bake& pending, Textu
     // Baked again since: the texture no longer shows what the key names.
     const std::shared_ptr<erhe::graph::Node> node_owner = pending.node.lock();
     const Texture_graph_node* const          node       = dynamic_cast<const Texture_graph_node*>(node_owner.get());
-    if ((node == nullptr) || (node->get_bake_serial() != bake.bake_serial)) {
+    const std::shared_ptr<Graph_texture>     graph_texture = request.graph_texture.lock();
+    if ((node == nullptr) || !graph_texture || (node->get_bake_serial() != bake.bake_serial)) {
         return false;
     }
-    const std::optional<Block_family>& family = get_family();
+    const std::optional<Block_family> family = m_context.texture_graph_baker->get_block_family(*graph_texture);
     const Asset_store& store  = *request.container.store;
     const bool         cached = (request.container.kind == Bake_container_kind::cache);
     const erhe::hash::Content_hash& bake_key = bake.key.key.value();
@@ -518,7 +536,7 @@ auto Graph_bake_store::start_task(Request& request, Pending_bake& pending, Textu
         task->family = family.value();
         for (const Bake_use& use : bake.uses) {
             const std::optional<Key> key = make_graph_bake_use_key(bake_key, use, task->family);
-            if (!key.has_value() || !can_encode(use) || (bake.source.get_format() != get_bake_format(use.slot))) {
+            if (!key.has_value() || !can_encode(use, family) || (bake.source.get_format() != get_bake_format(use.slot))) {
                 compressed = false;
             } else if (!store.contains(key.value())) {
                 task->uses.push_back(use);
@@ -544,7 +562,7 @@ auto Graph_bake_store::start_task(Request& request, Pending_bake& pending, Textu
     // The cache holds what the device samples, the editor asset both versions.
     task->store_uncompressed = !(cached && compressed) && !store.contains(make_graph_bake_key(bake_key));
     if (cached) {
-        add_cache_uses(request.graph_texture, bake);
+        add_cache_uses(request.graph_texture, bake, family);
     }
     if (!task->store_uncompressed && task->uses.empty()) {
         return false;
@@ -713,10 +731,10 @@ auto Graph_bake_store::get_pending_count() const -> std::size_t
 void collect_graph_bake_item_keys(App_context& context, const Scene_root& scene_root, std::vector<Key>& out)
 {
     const std::shared_ptr<Content_library> content_library = scene_root.get_content_library();
-    if (!content_library || (context.graphics_device == nullptr)) {
+    if (!content_library || (context.graphics_device == nullptr) || (context.texture_graph_baker == nullptr)) {
         return;
     }
-    const std::optional<Block_family> family = get_block_family(*context.graphics_device);
+    const std::optional<Block_family> family = context.texture_graph_baker->get_block_family(scene_root);
     std::vector<Node_bake>            bakes;
     for (const std::shared_ptr<Graph_texture>& graph_texture : content_library->get_all<Graph_texture>()) {
         for (const std::shared_ptr<Texture_graph_node>& node : graph_texture->nodes()) {

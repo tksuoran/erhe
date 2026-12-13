@@ -1,5 +1,6 @@
 #pragma once
 
+#include "texture_graph/block_family.hpp"
 #include "texture_graph/texture_payload.hpp"
 #include "texture_graph/texture_renderer.hpp"
 #include "graph_editor/graph_editor_node.hpp"
@@ -235,6 +236,8 @@ public:
     // Binds them; those already bound are reported alone.
     virtual void compress(Bake_compressor& compressor);
     [[nodiscard]] virtual auto has_compression() const -> bool;
+    // Of the compressed versions; nullopt without one.
+    [[nodiscard]] virtual auto get_compressed_family() const -> std::optional<Block_family>;
     // Binds the uncompressed bakes again and restores the materials' layout settings; a released bake leaves its slot empty.
     virtual void drop_compression();
 

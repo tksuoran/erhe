@@ -2,6 +2,7 @@ set(_target "editor_texture_graph_tests")
 add_executable(${_target}
     main.cpp
     test_bake_key.cpp
+    test_block_family.cpp
     test_embedded_descriptor.cpp
     test_embedded_group.cpp
     test_generic_arity.cpp
@@ -17,6 +18,7 @@ add_executable(${_target}
     test_texture_graph_expressions.cpp
     test_texture_graph_ungroup.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../bake_key.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../block_family.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../embedded_descriptor.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../embedded_group.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../material_maker_expression.cpp
@@ -61,11 +63,14 @@ add_executable(${_target}
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/descriptors/texture_nodes_legacy.cpp
 )
 
-# "texture_graph/nodes/..." is reached relative to the editor source root.
-target_include_directories(${_target} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../..)
+# "texture_graph/nodes/..." is reached relative to the editor source root, "scene/generated/..." relative to its build root.
+target_include_directories(${_target} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../.. ${_codegen_out}/../..)
+# block_family.cpp includes a scene/generated header.
+add_dependencies(${_target} editor_scene_codegen)
 
 target_link_libraries(${_target}
     PRIVATE
+        erhe::codegen
         erhe::dataformat
         erhe::graph
         erhe::hash

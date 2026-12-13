@@ -26,7 +26,7 @@ enum class Prepared_key_change : unsigned int
     content = 0,   // a content mesh's primitives were replaced
     placement,     // a mesh the world-space bake admits moved
     mesh_set,      // a content mesh entered or left the scene
-    settings,      // the scene's export settings
+    settings,      // the scene's export settings, or the block family of its bakes
     prefab_reload, // the scene's prefab instances were reloaded (R10.6)
     stores,        // an editor asset or a prepared asset was written
     target,        // the status was asked for another target

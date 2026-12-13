@@ -229,8 +229,8 @@ bakes at each load. Loading the scene of the 14 graphs takes
 
 `Scene_settings::graph_bake_format` (Properties "Texture Graph Bakes", MCP
 `set_scene_settings`) is the version of the bakes the editor keeps on the GPU:
-`uncompressed` (the default) or `native_compressed`, the block family the
-device samples. A graph has one version of each bake resident:
+`uncompressed` (the default) or `native_compressed`, in the block family of
+the scene's choice below. A graph has one version of each bake resident:
 
 - **Uncompressed**: the bakes as rendered or uploaded, bound to the materials.
 - **Native compressed**: the compressed versions are bound ("Compressed
@@ -246,11 +246,35 @@ device samples. A graph has one version of each bake resident:
 - **The compress command** (`texture_graph.compress`, menu Edit > Compress
   Graph Texture on the selected `Graph_texture`; MCP `compress_graph_texture`)
   compresses one graph, shown or not, until its next bake or a change of the
-  scene's property. A shown one keeps its uncompressed bakes as well.
+  scene's bake format. A shown one keeps its uncompressed bakes as well.
 
 - **Prepared run**: always native compressed, whatever the scene says. An
   uncompressed bake with a key leaves the GPU without a stored copy, also when
   no cache file can be written: what needs it again bakes it.
+
+`Scene_settings::graph_bake_block_family` (Properties "Compressed Bake
+Family", MCP `set_scene_settings`) chooses the block family of the compressed
+bakes: `automatic` (the default), `bc` or `astc_4x4`. `resolve_block_family()`
+(`texture_graph/block_family.hpp`) maps it to what the device samples:
+
+| Choice | Device samples both | Only BC | Only ASTC 4x4 | Neither |
+|---|---|---|---|---|
+| `automatic` | BC | BC | ASTC 4x4 | none |
+| `bc` | BC | BC | ASTC 4x4 | none |
+| `astc_4x4` | ASTC 4x4 | BC | ASTC 4x4 | none |
+
+- On a device with one family the row is disabled and shows that family; its
+  tooltip names the stored choice, which a save keeps.
+- A change (`Texture_graph_baker::on_bake_family_changed()`) requests a format
+  update of each graph: one compressed in another family binds its
+  uncompressed bakes again, then takes the stored blocks of the new family or
+  encodes them. A graph the compress command compressed stays compressed, in
+  the new family.
+- An editor asset holds the items of both families side by side once a save
+  has stored each; Drop Unreferenced keeps those of the resolved family.
+- An Export takes the family of its target, not the scene's.
+- MCP `get_texture_graph_memory` reports `sampled_block_families` and, per
+  graph, the resolved `block_family`.
 
 The format follows events: a bake, a load, a store that finished, the window's
 graph, the property. Each calls `Texture_graph_baker::request_format_update()`,

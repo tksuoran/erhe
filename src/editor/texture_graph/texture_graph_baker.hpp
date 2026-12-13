@@ -1,8 +1,11 @@
 #pragma once
 
+#include "texture_graph/block_family.hpp"
+
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <unordered_set>
@@ -80,6 +83,12 @@ public:
     void request_format_update(const std::weak_ptr<Graph_texture>& graph_texture);
     // The change site of Scene_settings::graph_bake_format (Properties, MCP set_scene_settings).
     void on_bake_format_changed(const Scene_root& scene_root);
+    // The change site of Scene_settings::graph_bake_block_family: each compressed graph is compressed in the new family.
+    void on_bake_family_changed(Scene_root& scene_root);
+    [[nodiscard]] auto get_sampled_block_families() -> const Sampled_block_families&;
+    // The family of the compressed bakes of the scene, or of the graph's scene; nullopt where the device samples none.
+    [[nodiscard]] auto get_block_family(const Scene_root& scene_root) -> std::optional<Block_family>;
+    [[nodiscard]] auto get_block_family(const Graph_texture& graph_texture) -> std::optional<Block_family>;
     // Items of the scene's editor asset were dropped: a graph whose only uncompressed bake was one of them bakes again.
     void on_stored_bakes_dropped(const Scene_root& scene_root);
     // Graphs waiting for request_format_update(); a term of get_async_status.
@@ -160,6 +169,8 @@ private:
     void update_format(const std::shared_ptr<Graph_texture>& graph_texture);
     [[nodiscard]] auto get_wanted_format(const Graph_texture& graph_texture) const -> Graph_bake_format;
     void compress_bakes(Graph_texture& graph_texture, Bake_compression_report& report);
+    // Binds the uncompressed bakes where the compressed ones are of another family; false when one has to bake first.
+    [[nodiscard]] auto leave_other_family(Graph_texture& graph_texture, Block_family family) -> bool;
     void release_stored_bakes(Graph_texture& graph_texture);
     // Whether the graph's nodes may render in this update: its stored bakes were looked up.
     [[nodiscard]] auto take_stored_bakes(Graph_texture& graph_texture) -> Stored_bake_result;
@@ -171,6 +182,7 @@ private:
     App_context&                      m_app_context;
     std::unique_ptr<Texture_renderer> m_renderer;
     std::unique_ptr<Graph_bake_store> m_bake_store;
+    std::optional<Sampled_block_families> m_sampled_block_families; // asked of the device once
     bool                              m_looked_up_stored_bakes{false}; // in this update: one graph per update reads them
     std::uint64_t                     m_woken_program_generation{0};
     std::size_t                       m_iteration_run_count{0};

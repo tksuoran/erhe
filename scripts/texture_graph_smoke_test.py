@@ -3461,13 +3461,24 @@ def section_stored_bakes():
 
 def set_bake_format(scene_name, value):
     """The scene's Texture Graph Bakes property (Scene_settings.graph_bake_format)."""
-    mutate("set_scene_settings", {"scene_name": scene_name, "merge": True, "settings": {"_version": 7, "graph_bake_format": value}})
+    mutate("set_scene_settings", {"scene_name": scene_name, "merge": True, "settings": {"_version": 8, "graph_bake_format": value}})
+
+
+def set_bake_family(scene_name, value):
+    """The scene's Compressed Bake Family property (Scene_settings.graph_bake_block_family)."""
+    mutate("set_scene_settings", {"scene_name": scene_name, "merge": True, "settings": {"_version": 8, "graph_bake_block_family": value}})
+
+
+def sampled_families():
+    """The block families the device samples; the first is the one automatic takes."""
+    return call("get_texture_graph_memory")["sampled_block_families"]
 
 
 def section_bake_format():
     """One version of each bake is on the GPU (doc/editor/graph_texture.md "Bake format"): the scene's
     property switches it without a bake, a shown graph is uncompressed, an edit's uncompressed bake
-    leaves the GPU when a save has stored it, and what reads a released bake gets it back."""
+    leaves the GPU when a save has stored it, and what reads a released bake gets it back. The scene's
+    Compressed Bake Family switches the block formats, each family with its own stored blocks."""
     S = "bake-format"
     TMP_DIR.mkdir(parents=True, exist_ok=True)
     scene_name = _get_scene_name()
@@ -3504,7 +3515,6 @@ def section_bake_format():
             handle.seek(start)
             return handle.read().decode("utf-8", errors="replace")
 
-    baked_line = f"Texture graph: '{graph_name}' released its intermediate textures"
 
     def load(scene, scene_path):
         mutate("load_scene", {"path": str(scene_path)})
@@ -3513,6 +3523,20 @@ def section_bake_format():
 
     def material(scene, material_name=None):
         return call("get_material_details", {"scene_name": scene, "material_name": material_name or original_material})
+
+    families = sampled_families()
+    check(S, "the device samples a block family", bool(families))
+    if not families:
+        return
+
+    def policy_of(family):
+        return {slot: COMPRESSION_POLICY[family][slot] for slot in ("base_color", "normal", "metallic_roughness")}
+
+    def count_encoded(text):
+        """(blocks from the store, encoded blocks) of a log text."""
+        lines = [line for line in text.splitlines() if "Texture graph compression: '" in line and " as format_" in line]
+        stored = sum(1 for line in lines if ", stored)" in line)
+        return stored, len(lines) - stored
 
     def slots_of(scene):
         samplers = material(scene).get("texture_samplers", {})
@@ -3540,6 +3564,11 @@ def section_bake_format():
 
     def set_target(scene):
         mutate("set_texture_graph_target", {"graph_texture": graph_name, "scene_name": scene})
+
+    def bake_serial(scene):
+        """Grows at each render of the graph's bakes."""
+        set_target(scene)
+        return next(n["bake_serial"] for n in get_graph()["nodes"] if n.get("type") == "material_output")
 
     def target_node(node_type):
         return next(n["id"] for n in get_graph()["nodes"] if n.get("type") == node_type)
@@ -3573,24 +3602,37 @@ def section_bake_format():
         check(S, "a scene's bakes are uncompressed by default", alone(plain) and plain.get("compressed") is False, str(plain))
         plain_slots, plain_layout, plain_image = slots_of(name), layout_of(name), render(name, "plain")
 
-        start = log_mark()
-        set_bake_format(name, "native_compressed")
-        packed = entry(name)
-        check(S, "native_compressed: only the compressed bakes are on the GPU", alone(packed) and packed.get("compressed") is True and
-              packed["final_bytes"] * 3 < plain["final_bytes"], f"{plain} -> {packed}")
-        check(S, "without a bake", baked_line not in log_since(start))
-        check(S, "every compressed bake is from the editor asset", log_since(start).count(", stored)") >= 3 and "stored under" not in log_since(start))
-        difference = mean_abs_rgb_difference(plain_image, render(name, "packed"))
-        check(S, "the render matches", difference is not None and difference <= COMPRESSION_RENDER_THRESHOLD, f"mean abs difference={difference}")
-        packed_slots = slots_of(name)
+        check(S, "automatic is BC where the device samples it", plain.get("block_family") == families[0], f"{plain} {families}")
+        layouts = []
+        serial = bake_serial(name)
+        for family in families:
+            set_bake_family(name, family)
+            start = log_mark()
+            set_bake_format(name, "native_compressed")
+            packed = entry(name)
+            check(S, f"{family}: only the compressed bakes are on the GPU", alone(packed) and packed.get("compressed") is True and
+                  packed["final_bytes"] * 3 < plain["final_bytes"], f"{plain} -> {packed}")
+            check(S, f"{family}: the slots have the family's formats", packed.get("block_family") == family and slots_of(name) == policy_of(family), f"{packed} {slots_of(name)}")
+            check(S, f"{family}: without a bake", bake_serial(name) == serial)
+            if family == families[0]:
+                stored, encoded = count_encoded(log_since(start))
+                check(S, f"{family}: every compressed bake is from the editor asset", stored >= 3 and encoded == 0 and "stored under" not in log_since(start))
+            difference = mean_abs_rgb_difference(plain_image, render(name, f"packed_{family}"))
+            check(S, f"{family}: the render matches", difference is not None and difference <= COMPRESSION_RENDER_THRESHOLD, f"mean abs difference={difference}")
+            layouts.append(layout_of(name))
 
-        start = log_mark()
-        set_bake_format(name, "uncompressed")
-        back = entry(name)
-        check(S, "uncompressed again: the same bytes", alone(back) and back.get("compressed") is False and back["final_bytes"] == plain["final_bytes"], str(back))
-        check(S, "without a bake", baked_line not in log_since(start))
-        check(S, "with the slots, the layout and the pixels of before", slots_of(name) == plain_slots and layout_of(name) == plain_layout and
-              render(name, "back").read_bytes() == plain_image.read_bytes())
+            set_bake_format(name, "uncompressed")
+            back = entry(name)
+            check(S, f"{family}, uncompressed again: the same bytes", alone(back) and back.get("compressed") is False and back["final_bytes"] == plain["final_bytes"], str(back))
+            check(S, f"{family}, uncompressed again: without a bake", bake_serial(name) == serial)
+            check(S, f"{family}, uncompressed again: the slots, the layout and the pixels of before", slots_of(name) == plain_slots and layout_of(name) == plain_layout and
+                  render(name, "back").read_bytes() == plain_image.read_bytes())
+        check(S, "the material layout is the same in every family", all(layout == layouts[0] for layout in layouts), str(layouts))
+        mutate("set_scene_settings", {"scene_name": name, "merge": True, "settings": {"_version": 7, "cache_limit_pc_mib": 2048}})
+        kept = call("get_scene_settings", {"scene_name": name})
+        check(S, "a merge of an older version keeps the family", f'"graph_bake_block_family": "{families[-1]}"' in json.dumps(kept), json.dumps(kept)[:400])
+        set_bake_family(name, "automatic")
+        packed_slots = policy_of(families[0])
 
         # The window shows the graph uncompressed.
         set_bake_format(name, "native_compressed")
@@ -3640,13 +3682,68 @@ def section_bake_format():
               f"Texture graph '{graph_name}': the bakes of 1 output node(s) are from the editor asset" in log_since(start))
         check(S, "with the pixels of before the load", render(name, "loaded").read_bytes() == edited_image.read_bytes())
 
+        # A choice the device lacks is the family it samples.
+        for family in [family for family in COMPRESSION_POLICY if family not in families]:
+            set_bake_family(name, family)
+            lacking = entry(name)
+            check(S, f"{family}, which the device lacks, is {families[0]}", lacking.get("block_family") == families[0] and slots_of(name) == packed_slots, str(lacking))
+        # The family switch of a compressed scene: a save stores the new family beside the former one.
+        if len(families) > 1:
+            first, other = families[:2]
+            first_layout = layout_of(name)
+
+            def switch(label, family, from_store):
+                serial = bake_serial(name)
+                start = log_mark()
+                set_bake_family(name, family)
+                switched = entry(name)
+                stored, encoded = count_encoded(log_since(start))
+                check(S, f"{label}: the slots have its formats, alone on the GPU, without a bake", alone(switched) and switched.get("compressed") is True and
+                      slots_of(name) == policy_of(family) and bake_serial(name) == serial, f"{switched} {slots_of(name)}")
+                check(S, f"{label}: the material layout stays", layout_of(name) == first_layout, f"{first_layout} {layout_of(name)}")
+                check(S, f"{label}: " + ("every block is stored" if from_store else "the blocks are encoded"),
+                      (encoded == 0 and stored >= 3) if from_store else (stored == 0 and encoded >= 3), f"stored {stored} encoded {encoded}")
+
+            before_switch = keys_of(asset_path)
+            switch(f"switch to {other}", other, False)
+            difference = mean_abs_rgb_difference(edited_image, render(name, "switched"))
+            check(S, f"switch to {other}: the render matches", difference is not None and difference <= COMPRESSION_RENDER_THRESHOLD, f"mean abs difference={difference}")
+            wait_for_save(call, mutate("save_scene", {"scene_name": name, "path": str(path)}))
+            entry(name)
+            check(S, f"a save adds the {other} blocks", keys_of(asset_path) > before_switch and len(keys_of(asset_path)) >= len(before_switch) + 3,
+                  f"{len(before_switch)} -> {len(keys_of(asset_path))}")
+            switch(f"switch back to {first}", first, True)
+            check(S, f"switch back to {first}: the pixels of before", render(name, "switched_back").read_bytes() == edited_image.read_bytes())
+            switch(f"second switch to {other}", other, True)
+            check(S, "the switched scene closes", close_scene_and_wait(name))
+            start = log_mark()
+            loaded = load(name, path)
+            check(S, f"a load takes the {other} blocks of the saved choice", alone(loaded) and loaded.get("block_family") == other and slots_of(name) == policy_of(other) and
+                  "Texture graph compression:" not in log_since(start), f"{loaded} {slots_of(name)}")
+        set_bake_family(name, "automatic")
+        entry(name)
+        check(S, "automatic again", slots_of(name) == packed_slots, str(slots_of(name)))
+
         # The uncompressed items are gone: the switch bakes.
         check(S, "the uncompressed items are damaged", damage_uncompressed() > 0)
+        serial = bake_serial(name)
         set_bake_format(name, "uncompressed")
         rebaked = entry(name)
-        check(S, "a switch without a readable stored bake bakes it", alone(rebaked) and rebaked.get("compressed") is False and slots_of(name) == plain_slots, str(rebaked))
+        check(S, "a switch without a readable stored bake bakes it", bake_serial(name) > serial and alone(rebaked) and rebaked.get("compressed") is False and slots_of(name) == plain_slots, str(rebaked))
         difference = mean_abs_rgb_difference(edited_image, render(name, "rebaked"))
         check(S, "with the edit's pixels", difference is not None and difference <= COMPRESSION_RENDER_THRESHOLD, f"mean abs difference={difference}")
+        if len(families) > 1:
+            wait_for_save(call, mutate("save_scene", {"scene_name": name, "path": str(path)}))
+            entry(name)
+            set_bake_format(name, "native_compressed")
+            released = entry(name)
+            check(S, "the bakes are stored again", alone(released) and released.get("compressed") is True, str(released))
+            check(S, "the uncompressed items are damaged again", damage_uncompressed() > 0)
+            serial = bake_serial(name)
+            set_bake_family(name, families[1])
+            switched = entry(name)
+            check(S, "a family switch without a readable stored bake bakes it", bake_serial(name) > serial and switched.get("compressed") is True and
+                  slots_of(name) == policy_of(families[1]), f"{switched} {slots_of(name)}")
         check(S, "the last copy closes", close_scene_and_wait(name))
     finally:
         call("set_texture_graph_target", {"graph_texture": graph_name, "scene_name": scene_name})
@@ -4070,11 +4167,15 @@ def mean_abs_rgb_difference(path_a, path_b):
 
 def section_compression():
     """Bake compression (doc/editor/graph_texture.md "Compressed bakes"): compress_graph_texture and
-    the scene's native_compressed bake format bind block-compressed bakes in the policy's formats with the material's normal map
+    the scene's native_compressed bake format, in each block family the device samples, bind block-compressed bakes in the policy's formats with the material's normal map
     encoding and channels set for them, the render matches the uncompressed one within a threshold,
     and the next edit bakes uncompressed again with the material's settings restored."""
     S = "compression"
     TMP_DIR.mkdir(parents=True, exist_ok=True)
+    families = sampled_families()
+    check(S, "the device samples a block family", bool(families))
+    if not families:
+        return
     scene_name = _get_scene_name()
     suffix = os.getpid()  # names unique to this run: scenes of earlier loads keep theirs
 
@@ -4276,8 +4377,10 @@ def section_compression():
         """The spread of the normals widens the roughness of the compressed metallic-roughness levels
         (doc/editor/graph_texture.md "Compressed bakes"), also where no
         metallic-roughness channel is linked."""
-        wide_material = f"Compression Wide Material {suffix}"
-        wide_graph    = f"Compression Wide {suffix}"
+        S = f"compression {family}"
+        wide_material = f"Compression Wide Material {family} {suffix}"
+        wide_graph    = f"Compression Wide {family} {suffix}"
+        wide_name     = f"Wide Mat {family}"
         mutate("create_material", {"scene_name": scene, "name": wide_material})
         mutate("create_graph_texture", {"name": wide_graph, "scene_name": scene})
         noise  = add_node("perlin")["id"]
@@ -4291,7 +4394,7 @@ def section_compression():
         connect(noise, 0, normal, 0)
         connect(normal, 0, node, 6)
         connect(rough, 0, node, 4)
-        set_param(node, {"name": "Wide Mat", "size": 256, "assign": True, "material": wide_material})
+        set_param(node, {"name": wide_name, "size": 256, "assign": True, "material": wide_material})
 
         def wide():
             d = call("get_material_details", {"scene_name": scene, "material_name": wide_material})
@@ -4476,28 +4579,39 @@ def section_compression():
         reference = render(scene_name, "reference")
 
         # --- The MCP command.
-        reply = call("compress_graph_texture", {"graph_texture": graph_name, "scene_name": scene_name})
-        family = reply.get("family") if isinstance(reply, dict) else None
-        compressed_slots = sorted(entry.get("slot") for entry in reply.get("compressed", [])) if isinstance(reply, dict) else []
-        check(S, "compress_graph_texture compressed the four bound slots", compressed_slots == sorted(slots), str(reply))
-        check_compressed("command", scene_name, family)
-        check_render("command", reference, render(scene_name, "command"))
+        for family in families:
+            set_bake_family(scene_name, family)
+            reply = call("compress_graph_texture", {"graph_texture": graph_name, "scene_name": scene_name})
+            compressed_slots = sorted(entry.get("slot") for entry in reply.get("compressed", []))
+            check(S, f"{family}: compress_graph_texture compressed the four bound slots", compressed_slots == sorted(slots) and reply.get("family") == family, str(reply))
+            check_compressed(f"{family} command", scene_name, family)
+            check_render(f"{family} command", reference, render(scene_name, f"command_{family}"))
+            # The graph the command compressed stays compressed through a switch of the family.
+            for other in [other for other in families if other != family]:
+                set_bake_family(scene_name, other)
+                check_compressed(f"{family} command, switched to {other}", scene_name, other)
 
-        # Changing the node's material while compressed gives the old material its uncompressed bakes back.
-        set_param(mat_id[0], {"material": f"Compression Missing Material {suffix}"})
-        ok, seen = wait_formats(scene_name, uncompressed)
-        check(S, "material change: the old material gets its uncompressed bakes back", ok, f"formats={seen}")
-        d = details(scene_name)
-        restored = {key: d.get(key) for key in layout_keys}
-        check(S, "material change: the old material's encoding and channels are restored", restored == original_layout, f"restored={restored} original={original_layout}")
-        set_param(mat_id[0], material_parameters)
-        ok, seen = wait_until(lambda: (lambda n: (n == own_bakes, n))(bound_names(scene_name)))
-        check(S, "material change back: the slots hold this graph's bakes", ok, f"names={seen}")
-        edit_and_check_uncompressed("command", scene_name)
+            # Changing the node's material while compressed gives the old material its uncompressed bakes back.
+            set_param(mat_id[0], {"material": f"Compression Missing Material {suffix}"})
+            ok, seen = wait_formats(scene_name, uncompressed)
+            check(S, f"{family}, material change: the old material gets its uncompressed bakes back", ok, f"formats={seen}")
+            d = details(scene_name)
+            restored = {key: d.get(key) for key in layout_keys}
+            check(S, f"{family}, material change: the old material's encoding and channels are restored", restored == original_layout, f"restored={restored} original={original_layout}")
+            set_param(mat_id[0], material_parameters)
+            ok, seen = wait_until(lambda: (lambda n: (n == own_bakes, n))(bound_names(scene_name)))
+            check(S, f"{family}, material change back: the slots hold this graph's bakes", ok, f"names={seen}")
+            edit_and_check_uncompressed(f"{family} command", scene_name)
 
+            set_bake_family(scene_name, family)
+            check_roughness_widening(scene_name, family)
+            mutate("set_texture_graph_target", {"graph_texture": graph_name, "scene_name": scene_name})
+
+        # What does not depend on the family.
+        set_bake_family(scene_name, "automatic")
+        family = families[0]
         check_independent_slots(scene_name, family)
         check_refused_normal_bake(scene_name, family)
-        check_roughness_widening(scene_name, family)
         mutate("set_texture_graph_target", {"graph_texture": graph_name, "scene_name": scene_name})
 
         # --- A scene load.
@@ -4520,9 +4634,6 @@ def section_compression():
         check(S, "load: the loaded copy binds its bakes to the loaded scene's material", ok, f"names={seen}")
         ok, seen = wait_formats(loaded_scene, uncompressed)
         check(S, "load: the bakes are uncompressed, the scene's default", ok, f"formats={seen}")
-        set_bake_format(loaded_scene, "native_compressed")
-        check_compressed("load", loaded_scene, family)
-        loaded_compressed = render(loaded_scene, "load_compressed")
         mutate("set_texture_graph_target", {"graph_texture": graph_name, "scene_name": loaded_scene})
         loaded_mat = next((n["id"] for n in get_graph()["nodes"] if n.get("type") == "material_output"), None)
         check(S, "loaded graph has its material output node", loaded_mat is not None)
@@ -4532,17 +4643,24 @@ def section_compression():
         loaded_mip = params_of(loaded_mat).get("mip_filter", {})
         check(S, "load: the mip filter survives save and load", loaded_mip.get("color") == mip_color, f"mip_filter={loaded_mip}")
         check(S, "load: the normal variance strength survives save and load", params_of(loaded_mat).get("normal_variance_roughness") == 0.75, str(params_of(loaded_mat)))
-        # A scene in native_compressed compresses an edit's bake again at once, so the edit starts from
-        # the command's compression in an uncompressed scene, which lasts until the next bake.
-        set_bake_format(loaded_scene, "uncompressed")
-        ok, seen = wait_formats(loaded_scene, uncompressed)
-        check(S, "load: the scene's property restores the uncompressed bakes", ok, f"formats={seen}")
-        call("compress_graph_texture", {"graph_texture": graph_name, "scene_name": loaded_scene})
-        check_compressed("load command", loaded_scene, family)
-        edit_and_check_uncompressed("load", loaded_scene)
-        check_render("load", render(loaded_scene, "load_uncompressed"), loaded_compressed)
+        for family in families:
+            set_bake_family(loaded_scene, family)
+            set_bake_format(loaded_scene, "native_compressed")
+            check_compressed(f"{family} load", loaded_scene, family)
+            loaded_compressed = render(loaded_scene, f"load_compressed_{family}")
+            # A scene in native_compressed compresses an edit's bake again at once, so the edit starts from
+            # the command's compression in an uncompressed scene, which lasts until the next bake.
+            set_bake_format(loaded_scene, "uncompressed")
+            ok, seen = wait_formats(loaded_scene, uncompressed)
+            check(S, f"{family} load: the scene's property restores the uncompressed bakes", ok, f"formats={seen}")
+            call("compress_graph_texture", {"graph_texture": graph_name, "scene_name": loaded_scene})
+            check_compressed(f"{family} load command", loaded_scene, family)
+            edit_and_check_uncompressed(f"{family} load", loaded_scene)
+            check_render(f"{family} load", render(loaded_scene, "load_uncompressed"), loaded_compressed)
+        set_bake_family(loaded_scene, "automatic")
         check_refused_export(loaded_scene, loaded_mat)
     finally:
+        set_bake_family(scene_name, "automatic")
         # Unbind the original scene's material, so a later run or section binds it alone.
         mutate("set_texture_graph_target", {"graph_texture": graph_name, "scene_name": scene_name})
         mutate("texture_graph_remove_node", {"node_id": mat})
