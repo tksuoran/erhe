@@ -188,7 +188,10 @@ auto make_graph_bake_use_key(const erhe::hash::Content_hash& bake_key, const Bak
         .slot           = c_str(use.slot),
         .first_channel  = has_channels ? static_cast<std::uint32_t>(use.channels[0]) : 0u,
         .second_channel = has_channels ? static_cast<std::uint32_t>(use.channels[1]) : 0u,
-        .recipe         = c_bake_encode_recipe_version
+        .recipe         = c_bake_encode_recipe_version,
+        .mip_filter     = use.mip.filter,
+        .mip_lobes      = use.mip.lobes,
+        .mip_kaiser_alpha = use.mip.kaiser_alpha
     });
 }
 
@@ -535,7 +538,7 @@ void Graph_bake_store::run_store_task(Store_task& task)
     Bake_layout_pixels layout;
     for (const Bake_use& use : task.uses) {
         std::string error;
-        if (!make_bake_layout_pixels(task.image.data, task.image.width, task.image.height, use.slot, task.family, use.channels, layout, error)) {
+        if (!make_bake_layout_pixels(task.image.data, task.image.width, task.image.height, use.slot, task.family, use.channels, use.mip, layout, error)) {
             log_textures->warn("Texture graph bake '{}' is stored without its {} version: {}", task.name, c_str(use.slot), error);
             continue;
         }

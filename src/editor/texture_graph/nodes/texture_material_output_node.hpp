@@ -202,6 +202,7 @@ private:
     // Indexed by Bake_slot; each also attached under the owning asset while set.
     std::array<std::shared_ptr<erhe::graphics::Texture>, 5>             m_compressed;
     Material_layout_snapshot                                            m_layout_snapshot;
+    Bake_mip_settings                                                   m_mip_settings;
     std::uint64_t                                                       m_bake_serial{0}; // of every bake of the last render_products()
     Bake_layout_hash_cache                                              m_bake_hash_cache;
     Bake_refusal_cache                                                  m_bake_refusals;

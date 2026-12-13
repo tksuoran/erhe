@@ -63,6 +63,7 @@ class Bake_use
 public:
     Bake_slot                                       slot{Bake_slot::base_color};
     std::array<erhe::primitive::Texture_channel, 2> channels{erhe::primitive::Texture_channel::r, erhe::primitive::Texture_channel::g};
+    Bake_mip_choice                                 mip; // of the slot's filter class
 };
 
 // One bake of an Output or Material output node (Texture_graph_node::collect_bakes()).

@@ -2,9 +2,10 @@
 
 #include "erhe_asset_store/key.hpp"
 #include "erhe_graphics/basis_encoder.hpp"
-#include "erhe_hash/content_hash.hpp"
+#include "erhe_graphics/image_encoder.hpp"
 #include "erhe_graphics/ktx2_container.hpp"
 #include "erhe_graphics/texture_properties.hpp"
+#include "erhe_hash/content_hash.hpp"
 #include "erhe_primitive/lod.hpp"
 #include "erhe_primitive/mesh_optimizer.hpp"
 
@@ -165,7 +166,13 @@ public:
     std::uint32_t            first_channel {0};      // the bake channels the layout takes; 0 for a color slot
     std::uint32_t            second_channel{0};
     std::uint32_t            recipe        {0};      // c_bake_encode_recipe_version
+    erhe::graphics::Mip_filter mip_filter  {erhe::graphics::Mip_filter::box};
+    float                    mip_lobes       {3.0f};
+    float                    mip_kaiser_alpha{4.0f};
 };
+
+// Adds the mip filter of a bake: the lobes only for lanczos and kaiser, the kaiser alpha only for kaiser.
+void make_bake_mip_key(erhe::asset_store::Key_builder& builder, erhe::graphics::Mip_filter filter, float lobes, float kaiser_alpha);
 
 [[nodiscard]] auto make_graph_bake_block_key(const Graph_bake_block_key_inputs& inputs) -> erhe::asset_store::Key;
 

@@ -740,11 +740,12 @@ void Texture_graph_baker::compress_bakes(Graph_texture& graph_texture, Bake_comp
             const erhe::graphics::Texture&                          source,
             const Bake_slot                                         slot,
             const std::span<const erhe::primitive::Texture_channel> source_channels,
+            const Bake_mip_choice&                                  mip,
             Graph_bake_image&                                       out
         ) -> bool {
             for (const Node_bake& bake : bakes) {
                 if ((bake.source.texture.get() == &source) && bake.key.key.has_value()) {
-                    const Bake_use use{.slot = slot, .channels = {source_channels[0], source_channels[1]}};
+                    const Bake_use use{.slot = slot, .channels = {source_channels[0], source_channels[1]}, .mip = mip};
                     return read_graph_bake_item(*store, make_graph_bake_use_key(bake.key.key.value(), use, family.value()), out);
                 }
             }

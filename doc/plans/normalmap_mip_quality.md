@@ -326,6 +326,10 @@ Each step is one commit, checked with its own command alone (`AGENTS.md`
    Checks: `editor_asset_tests --gtest_filter=Item_keys.*`,
    `editor_texture_graph_tests --gtest_filter=Bake_key.*`.
 5. Editor: the rows, serialization and change path on both output nodes.
+   Export reads the default choice of each slot (step 4 left it so, since no
+   node had editable settings): this step carries the node's own settings to
+   `collect_graph_bakes()`, or an exported bake stops matching the
+   compressed one.
    Smoke test: `section_material_output` sets `mip_filter` through
    `texture_graph_set_parameter`, reads it back and undoes it;
    `section_compression` checks, beside its `scene` parameter check (line

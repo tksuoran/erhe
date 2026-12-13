@@ -185,7 +185,7 @@ void Texture_output_node::render_products(App_context& context, Texture_renderer
     }
     if ((m_installed != nullptr) && !m_installed->compressed.empty()) {
         const std::optional<Bake_use> use = get_bake_use();
-        adopt_compressed(m_installed->compressed.front().texture, use.value_or(Bake_use{.slot = m_installed->compressed.front().slot}));
+        adopt_compressed(m_installed->compressed.front().texture, use.value_or(Bake_use{.slot = m_installed->compressed.front().slot, .mip = get_bake_mip_choice(m_mip_settings, m_installed->compressed.front().slot)}));
     }
 }
 
@@ -331,7 +331,7 @@ void Texture_output_node::compress(Bake_compressor& compressor)
         return;
     }
     const std::shared_ptr<erhe::graphics::Texture> compressed = compressor.compress(
-        *m_registered_texture, use->slot, use->channels, m_texture_name + " compressed", m_bake_refusals, m_bake_serial
+        *m_registered_texture, use->slot, use->channels, use->mip, m_texture_name + " compressed", m_bake_refusals, m_bake_serial
     );
     if (compressed) {
         adopt_compressed(compressed, use.value());
@@ -382,7 +382,8 @@ auto Texture_output_node::get_bake_use() const -> std::optional<Bake_use>
     if (bound.conflict) {
         return {};
     }
-    Bake_use use{.slot = bound.slot.value_or(Bake_slot::base_color)};
+    const Bake_slot slot = bound.slot.value_or(Bake_slot::base_color);
+    Bake_use        use{.slot = slot, .mip = get_bake_mip_choice(m_mip_settings, slot)};
     for (std::size_t i = 0, end = bound.materials.size(); i < end; ++i) {
         // As the material reads the uncompressed bake, whose channels must be the same for all.
         erhe::primitive::Material_values values = bound.materials[i]->get_values();

@@ -430,4 +430,30 @@ TEST(Item_keys, graph_bake)
     other = inputs;
     other.recipe = 3;
     EXPECT_TRUE(differs(other));
+
+    // The mip filter: lobes count for lanczos and kaiser, alpha for kaiser only.
+    const auto lanczos = [&inputs](const float lobes) -> editor::Graph_bake_block_key_inputs {
+        editor::Graph_bake_block_key_inputs result = inputs;
+        result.mip_filter = erhe::graphics::Mip_filter::lanczos;
+        result.mip_lobes  = lobes;
+        return result;
+    };
+    const auto box = [&inputs](const float lobes) -> editor::Graph_bake_block_key_inputs {
+        editor::Graph_bake_block_key_inputs result = inputs;
+        result.mip_filter = erhe::graphics::Mip_filter::box;
+        result.mip_lobes  = lobes;
+        return result;
+    };
+    const auto kaiser = [&inputs](const float alpha) -> editor::Graph_bake_block_key_inputs {
+        editor::Graph_bake_block_key_inputs result = inputs;
+        result.mip_filter       = erhe::graphics::Mip_filter::kaiser;
+        result.mip_kaiser_alpha = alpha;
+        return result;
+    };
+    EXPECT_NE(editor::make_graph_bake_block_key(lanczos(3.0f)), editor::make_graph_bake_block_key(box(3.0f)));
+    EXPECT_NE(editor::make_graph_bake_block_key(lanczos(3.0f)), editor::make_graph_bake_block_key(kaiser(4.0f)));
+    EXPECT_NE(editor::make_graph_bake_block_key(lanczos(3.0f)), editor::make_graph_bake_block_key(lanczos(4.0f)));
+    EXPECT_EQ(editor::make_graph_bake_block_key(box(3.0f)), editor::make_graph_bake_block_key(box(4.0f)));
+    EXPECT_NE(editor::make_graph_bake_block_key(kaiser(4.0f)), editor::make_graph_bake_block_key(kaiser(6.0f)));
+    EXPECT_EQ(editor::make_graph_bake_block_key(lanczos(3.0f)), editor::make_graph_bake_block_key(lanczos(3.0f)));
 }

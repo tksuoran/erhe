@@ -722,7 +722,7 @@ void Texture_material_output_node::collect_bakes(std::vector<Node_bake>& out) co
                 ? (material && get_export_bake(*material, slot, bound))
                 : (material && ((slot != Bake_slot::occlusion) || (pick_channel(c_pin_occlusion).source.source_node != nullptr)));
             if (samples) {
-                bake.uses.push_back(Bake_use{.slot = slot, .channels = get_bake_source_channels(values, slot)});
+                bake.uses.push_back(Bake_use{.slot = slot, .channels = get_bake_source_channels(values, slot), .mip = get_bake_mip_choice(m_mip_settings, slot)});
             }
         }
     };
@@ -860,7 +860,7 @@ void Texture_material_output_node::compress(Bake_compressor& compressor)
         if (!holds(get_bake_slot_sampler(*material, slot), bake.get())) {
             continue; // unconnected channel, or the slot holds another texture
         }
-        compressed[i] = compressor.compress(*bake, slot, channels[i], fmt::format("{} {} compressed", m_base_name, c_str(slot)), m_bake_refusals, m_bake_serial);
+        compressed[i] = compressor.compress(*bake, slot, channels[i], get_bake_mip_choice(m_mip_settings, slot), fmt::format("{} {} compressed", m_base_name, c_str(slot)), m_bake_refusals, m_bake_serial);
     }
 
     for (const Bake_slot slot : c_bake_slots) {

@@ -1536,7 +1536,7 @@ void Scene_export::Impl::collect_graph_bakes(
                 }
                 layout = std::make_shared<Bake_layout_pixels>();
                 std::string layout_error;
-                if (!make_bake_layout_pixels(pixels.first->second.data, slot.bake.get_width(), slot.bake.get_height(), slot.slot, family, slot.channels, *layout, layout_error)) {
+                if (!make_bake_layout_pixels(pixels.first->second.data, slot.bake.get_width(), slot.bake.get_height(), slot.slot, family, slot.channels, get_default_bake_mip_choice(slot.slot), *layout, layout_error)) {
                     log_export->error(
                         "{} of '{}': the bake of graph texture '{}' is {} - the {} slot of material '{}' is written empty",
                         verb, scene_name, slot.graph_texture_name, layout_error, c_str(slot.slot), material->get_name()

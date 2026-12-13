@@ -242,6 +242,15 @@ auto make_graph_bake_key(const erhe::hash::Content_hash& bake_key) -> erhe::asse
     return builder.finish();
 }
 
+void make_bake_mip_key(erhe::asset_store::Key_builder& builder, const erhe::graphics::Mip_filter filter, const float lobes, const float kaiser_alpha)
+{
+    const bool reads_lobes = (filter == erhe::graphics::Mip_filter::lanczos) || (filter == erhe::graphics::Mip_filter::kaiser);
+    const bool reads_alpha = (filter == erhe::graphics::Mip_filter::kaiser);
+    builder.add_uint_setting ("mip_filter",       static_cast<std::uint64_t>(filter));
+    builder.add_float_setting("mip_lobes",        reads_lobes ? static_cast<double>(lobes) : 0.0);
+    builder.add_float_setting("mip_kaiser_alpha", reads_alpha ? static_cast<double>(kaiser_alpha) : 0.0);
+}
+
 auto make_graph_bake_block_key(const Graph_bake_block_key_inputs& inputs) -> erhe::asset_store::Key
 {
     erhe::asset_store::Key_builder builder{erhe::asset_store::Item_kind::graph_bake};
@@ -252,6 +261,7 @@ auto make_graph_bake_block_key(const Graph_bake_block_key_inputs& inputs) -> erh
     builder.add_uint_setting("first_channel",  inputs.first_channel);
     builder.add_uint_setting("second_channel", inputs.second_channel);
     builder.add_uint_setting("recipe",         inputs.recipe);
+    make_bake_mip_key(builder, inputs.mip_filter, inputs.mip_lobes, inputs.mip_kaiser_alpha);
     return builder.finish();
 }
 

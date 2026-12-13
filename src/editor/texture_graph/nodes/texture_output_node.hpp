@@ -130,6 +130,7 @@ private:
     std::shared_ptr<erhe::graphics::Texture>   m_registered_texture; // what is currently attached under the owning asset
     std::shared_ptr<erhe::graphics::Texture>   m_compressed_texture; // also attached under the owning asset while set
     std::vector<Material_layout_snapshot>      m_layout_snapshots;   // one per material bound when compressed
+    Bake_mip_settings                          m_mip_settings;
     Bake_use                                   m_compressed_use;     // of m_compressed_texture
     std::array<std::shared_ptr<const Stored_bake>, 1> m_released{};  // the uncompressed bake while it is not on the GPU
     const Installed_bake*                      m_installed{nullptr}; // install_bakes() only: render_products() takes it

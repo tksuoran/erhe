@@ -33,6 +33,40 @@ enum class Bake_slot : unsigned int {
     occlusion
 };
 
+// Which mip filter setting a slot follows: the metallic-roughness and occlusion slots share one bake.
+enum class Bake_filter_class : unsigned int {
+    color = 0,
+    normal,
+    data
+};
+
+[[nodiscard]] auto get_bake_filter_class(Bake_slot slot) -> Bake_filter_class;
+
+class Bake_mip_choice
+{
+public:
+    [[nodiscard]] auto operator==(const Bake_mip_choice& other) const -> bool = default;
+
+    erhe::graphics::Mip_filter filter      {erhe::graphics::Mip_filter::lanczos};
+    float                      lobes       {3.0f};
+    float                      kaiser_alpha{4.0f};
+};
+
+// By Bake_filter_class; the defaults are lanczos with 3 lobes for color and normal, box for data.
+class Bake_mip_settings
+{
+public:
+    std::array<Bake_mip_choice, 3> choices{
+        Bake_mip_choice{.filter = erhe::graphics::Mip_filter::lanczos},
+        Bake_mip_choice{.filter = erhe::graphics::Mip_filter::lanczos},
+        Bake_mip_choice{.filter = erhe::graphics::Mip_filter::box}
+    };
+};
+
+[[nodiscard]] auto get_bake_mip_choice(const Bake_mip_settings& settings, Bake_slot slot) -> const Bake_mip_choice&;
+// The choice of default settings, for a caller that has none.
+[[nodiscard]] auto get_default_bake_mip_choice(Bake_slot slot) -> Bake_mip_choice;
+
 enum class Block_family : unsigned int {
     bc = 0,
     astc_4x4
@@ -83,10 +117,9 @@ void apply_compressed_layout(erhe::primitive::Material_values& values, Bake_slot
 // The texture properties of a bake encoded in the policy of slot and family.
 [[nodiscard]] auto get_bake_texture_properties(Bake_slot slot, Block_family family) -> erhe::graphics::Texture_properties;
 
-// The level filtering of a slot's bake: lanczos for colors and normals, box for packed
-// data (no ringing); wrap on both axes, since the bakes tile. The normal slot's levels are
-// filtered as unit vectors and written as X and Y (doc/editor/graph_texture.md "Compressed bakes").
-[[nodiscard]] auto get_bake_mip_filtering(Bake_slot slot) -> erhe::graphics::Mip_filtering;
+// The level filtering of a slot's bake: the filter, lobes and kaiser alpha of mip; the content
+// and the wrap edges follow the slot, since the bakes tile (doc/editor/graph_texture.md "Compressed bakes").
+[[nodiscard]] auto get_bake_mip_filtering(Bake_slot slot, const Bake_mip_choice& mip) -> erhe::graphics::Mip_filtering;
 
 // The sampler of a bound bake: trilinear over its mip chain with the device's maximum anisotropy.
 [[nodiscard]] auto get_bake_sampler_state(const erhe::graphics::Device& device) -> erhe::primitive::Material_sampler_state;
@@ -114,6 +147,7 @@ public:
     Bake_slot                                         slot,
     Block_family                                      family,
     std::span<const erhe::primitive::Texture_channel> source_channels,
+    const Bake_mip_choice&                            mip,
     Bake_layout_pixels&                               out,
     std::string&                                      out_error
 ) -> bool;
@@ -203,6 +237,7 @@ using Stored_blocks_lookup = std::function<bool(
     const erhe::graphics::Texture&                    source,
     Bake_slot                                         slot,
     std::span<const erhe::primitive::Texture_channel> source_channels,
+    const Bake_mip_choice&                            mip,
     Graph_bake_image&                                 out
 )>;
 
@@ -274,6 +309,7 @@ public:
         const erhe::graphics::Texture&                    source,
         Bake_slot                                         slot,
         std::span<const erhe::primitive::Texture_channel> source_channels,
+        const Bake_mip_choice&                            mip,
         const std::string&                                name,
         Bake_refusal_cache&                               refusals,
         std::uint64_t                                     bake_serial

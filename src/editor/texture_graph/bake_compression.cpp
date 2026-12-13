@@ -304,6 +304,7 @@ auto Bake_compressor::compress(
     const erhe::graphics::Texture&                          source,
     const Bake_slot                                         slot,
     const std::span<const erhe::primitive::Texture_channel> source_channels,
+    const Bake_mip_choice&                                  mip,
     const std::string&                                      name,
     Bake_refusal_cache&                                     refusals,
     const std::uint64_t                                     bake_serial
@@ -323,13 +324,13 @@ auto Bake_compressor::compress(
         return {};
     }
     Graph_bake_image image;
-    const bool       stored = m_stored_blocks && m_stored_blocks(source, slot, source_channels, image);
+    const bool       stored = m_stored_blocks && m_stored_blocks(source, slot, source_channels, mip, image);
     if (!stored) {
         if (!read_source(source)) {
             return {};
         }
         std::string layout_error;
-        if (!make_bake_layout_pixels(m_source_pixels, source.get_width(), source.get_height(), slot, m_family, source_channels, m_layout, layout_error)) {
+        if (!make_bake_layout_pixels(m_source_pixels, source.get_width(), source.get_height(), slot, m_family, source_channels, mip, m_layout, layout_error)) {
             log_textures->error("Texture graph compression: '{}' is {}: the {} slot stays uncompressed", name, layout_error, c_str(slot));
             m_report.refused.push_back(Refused_bake{.slot = slot, .texture_name = name, .reason = layout_error});
             refusals.store(bake_serial, slot, std::move(layout_error));
@@ -394,15 +395,37 @@ auto get_bake_texture_properties(const Bake_slot slot, const Block_family family
     };
 }
 
-auto get_bake_mip_filtering(const Bake_slot slot) -> erhe::graphics::Mip_filtering
+auto get_bake_filter_class(const Bake_slot slot) -> Bake_filter_class
 {
-    const bool data   = (slot == Bake_slot::metallic_roughness) || (slot == Bake_slot::occlusion);
-    const bool normal = (slot == Bake_slot::normal);
+    switch (slot) {
+        case Bake_slot::normal:             return Bake_filter_class::normal;
+        case Bake_slot::metallic_roughness:
+        case Bake_slot::occlusion:          return Bake_filter_class::data;
+        case Bake_slot::base_color:
+        case Bake_slot::emissive:
+        default:                            return Bake_filter_class::color;
+    }
+}
+
+auto get_bake_mip_choice(const Bake_mip_settings& settings, const Bake_slot slot) -> const Bake_mip_choice&
+{
+    return settings.choices[static_cast<std::size_t>(get_bake_filter_class(slot))];
+}
+
+auto get_default_bake_mip_choice(const Bake_slot slot) -> Bake_mip_choice
+{
+    return get_bake_mip_choice(Bake_mip_settings{}, slot);
+}
+
+auto get_bake_mip_filtering(const Bake_slot slot, const Bake_mip_choice& mip) -> erhe::graphics::Mip_filtering
+{
     return erhe::graphics::Mip_filtering{
-        .content = normal ? erhe::graphics::Mip_content::unit_vector_xy : erhe::graphics::Mip_content::color,
-        .filter  = data ? erhe::graphics::Mip_filter::box : erhe::graphics::Mip_filter::lanczos,
-        .edge_u  = erhe::graphics::Mip_edge::wrap,
-        .edge_v  = erhe::graphics::Mip_edge::wrap
+        .content      = (slot == Bake_slot::normal) ? erhe::graphics::Mip_content::unit_vector_xy : erhe::graphics::Mip_content::color,
+        .filter       = mip.filter,
+        .edge_u       = erhe::graphics::Mip_edge::wrap,
+        .edge_v       = erhe::graphics::Mip_edge::wrap,
+        .lobes        = mip.lobes,
+        .kaiser_alpha = mip.kaiser_alpha
     };
 }
 
@@ -423,6 +446,7 @@ auto make_bake_layout_pixels(
     const Bake_slot                                         slot,
     const Block_family                                      family,
     const std::span<const erhe::primitive::Texture_channel> source_channels,
+    const Bake_mip_choice&                                  mip,
     Bake_layout_pixels&                                     out,
     std::string&                                            out_error
 ) -> bool
@@ -430,7 +454,7 @@ auto make_bake_layout_pixels(
     out_error.clear();
     out.policy        = get_bake_slot_policy(slot, family);
     out.family        = family;
-    out.mip_filtering = get_bake_mip_filtering(slot);
+    out.mip_filtering = get_bake_mip_filtering(slot, mip);
     out.width         = width;
     out.height        = height;
     const std::size_t pixel_count = static_cast<std::size_t>(width) * static_cast<std::size_t>(height);
