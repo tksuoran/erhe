@@ -136,6 +136,7 @@ private:
     bool                                       m_bake_current{false}; // the last render_products() made the bake
     std::uint64_t                              m_bake_serial{0};
     Bake_layout_hash_cache                     m_bake_hash_cache;
+    Bake_refusal_cache                         m_bake_refusals;
     std::string                                m_texture_name{"Texture Graph"};
     int                                        m_size_index{2};      // 0:256 1:512 2:1024 3:2048
     bool                                       m_assign_to_material{false};

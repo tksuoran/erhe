@@ -6,8 +6,11 @@
 
 #include "graph_editor/graph_editor_widgets.hpp" // imgui_enum_combo, imgui_color_edit
 
+#include "texture_graph/bake_compression.hpp"
+
 #include "erhe_math/hermite.hpp"
 
+#include <fmt/format.h>
 #include <imgui/imgui.h>
 
 #include <algorithm>
@@ -20,6 +23,21 @@ using erhe::texgen::Gradient_interpolation;
 using erhe::texgen::Curve_point;
 using erhe::texgen::Point_2d;
 using erhe::texgen::Spline_point;
+
+void imgui_bake_refusals(const Bake_refusal_cache& refusals, const std::uint64_t bake_serial)
+{
+    for (const Bake_refusal& refusal : refusals.get_refusals()) {
+        if (refusal.bake_serial != bake_serial) {
+            continue;
+        }
+        char text[256];
+        const fmt::format_to_n_result<char*> result = fmt::format_to_n(
+            text, sizeof(text) - 1, "{} slot not compressed: {}", c_str(refusal.slot), refusal.reason
+        );
+        *result.out = '\0';
+        graph_wrapped_text(ImVec4{1.0f, 0.5f, 0.2f, 1.0f}, text);
+    }
+}
 
 namespace {
 

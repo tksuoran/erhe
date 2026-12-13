@@ -1519,27 +1519,42 @@ void Scene_export::Impl::collect_graph_bakes(
                 continue;
             }
             std::shared_ptr<Bake_layout_pixels> layout;
-            const auto read_layout = [&]() -> bool {
+            // refused: the bake is not what its slot's level filtering needs; the slot is written empty and the rest is exported.
+            enum class Layout_read : unsigned int { ok = 0, failed, refused };
+            const auto read_layout = [&]() -> Layout_read {
                 if (renderer == nullptr) {
                     error = fmt::format("{} of '{}' failed: graph_textures prepare reads the texture graph bakes back, and this editor has no texture renderer", verb, scene_name);
-                    return false;
+                    return Layout_read::failed;
                 }
                 const std::pair<std::unordered_map<const void*, Graph_bake_image>::iterator, bool> pixels = bake_pixels.try_emplace(slot.bake.get_identity());
                 if (pixels.second) {
                     ++read_back_count;
                     if ((slot.bake.get_format() != get_bake_format(slot.slot)) || !read_bake_source(slot.bake, *renderer, pixels.first->second)) {
                         error = fmt::format("{} of '{}' failed: the bake of graph texture '{}' could not be read back", verb, scene_name, slot.graph_texture_name);
-                        return false;
+                        return Layout_read::failed;
                     }
                 }
                 layout = std::make_shared<Bake_layout_pixels>();
-                make_bake_layout_pixels(pixels.first->second.data, slot.bake.get_width(), slot.bake.get_height(), slot.slot, family, slot.channels, *layout);
-                return true;
+                std::string layout_error;
+                if (!make_bake_layout_pixels(pixels.first->second.data, slot.bake.get_width(), slot.bake.get_height(), slot.slot, family, slot.channels, *layout, layout_error)) {
+                    log_export->error(
+                        "{} of '{}': the bake of graph texture '{}' is {} - the {} slot of material '{}' is written empty",
+                        verb, scene_name, slot.graph_texture_name, layout_error, c_str(slot.slot), material->get_name()
+                    );
+                    layout.reset();
+                    return Layout_read::refused;
+                }
+                return Layout_read::ok;
             };
             std::optional<Bake_layout_hash> layout_hash = slot.hash_cache->find(slot.bake_serial, slot.bake.get_identity(), slot.slot, family, slot.channels);
             if (!layout_hash.has_value()) {
-                if (!read_layout()) {
+                const Layout_read read = read_layout();
+                if (read == Layout_read::failed) {
                     return;
+                }
+                if (read == Layout_read::refused) {
+                    ++empty_count;
+                    continue;
                 }
                 layout_hash = Bake_layout_hash{
                     .hash = erhe::hash::Xxh3_128_hasher::hash(std::as_bytes(std::span<const std::uint8_t>{layout->pixels}))
@@ -1573,8 +1588,16 @@ void Scene_export::Impl::collect_graph_bakes(
             if (known.second) {
                 // An Export encodes (Ensure, on the worker) only the items the editor asset lacks.
                 const bool missing = (store != nullptr) && !read_present_texture_meta(*store, key).has_value();
-                if (missing && !layout && !read_layout()) {
-                    return;
+                if (missing && !layout) {
+                    const Layout_read read = read_layout();
+                    if (read == Layout_read::failed) {
+                        return;
+                    }
+                    if (read == Layout_read::refused) {
+                        texture_of_key.erase(known.first); // nothing is pushed for this key
+                        ++empty_count;
+                        continue;
+                    }
                 }
                 Export_texture entry{
                     .texture     = slot.bake.texture.get(), // null for a released bake

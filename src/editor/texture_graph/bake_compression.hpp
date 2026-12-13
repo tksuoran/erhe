@@ -84,7 +84,8 @@ void apply_compressed_layout(erhe::primitive::Material_values& values, Bake_slot
 [[nodiscard]] auto get_bake_texture_properties(Bake_slot slot, Block_family family) -> erhe::graphics::Texture_properties;
 
 // The level filtering of a slot's bake: lanczos for colors and normals, box for packed
-// data (no ringing); wrap on both axes, since the bakes tile.
+// data (no ringing); wrap on both axes, since the bakes tile. The normal slot's levels are
+// filtered as unit vectors and written as X and Y (doc/editor/graph_texture.md "Compressed bakes").
 [[nodiscard]] auto get_bake_mip_filtering(Bake_slot slot) -> erhe::graphics::Mip_filtering;
 
 // The sampler of a bound bake: trilinear over its mip chain with the device's maximum anisotropy.
@@ -103,16 +104,19 @@ public:
 };
 
 // bake_pixels: RGBA8 UNORM level 0 (Texture_renderer::read_level_0()); source_channels: one per
-// layout channel, the bake channels the material reads (rgba ignores them).
-void make_bake_layout_pixels(
+// layout channel, the bake channels the material reads (rgba ignores them). False with a reason in
+// out_error for a normal bake that does not hold three-channel unit vectors, which the slot's
+// level filtering needs (doc/editor/graph_texture.md "Compressed bakes").
+[[nodiscard]] auto make_bake_layout_pixels(
     std::span<const std::uint8_t>                     bake_pixels,
     int                                               width,
     int                                               height,
     Bake_slot                                         slot,
     Block_family                                      family,
     std::span<const erhe::primitive::Texture_channel> source_channels,
-    Bake_layout_pixels&                               out
-);
+    Bake_layout_pixels&                               out,
+    std::string&                                      out_error
+) -> bool;
 
 // A new serial per bake a node renders (main thread); 0 is no bake.
 [[nodiscard]] auto next_bake_serial() -> std::uint64_t;
@@ -159,7 +163,7 @@ private:
 };
 
 // Bumped when encode_bake() writes other bytes for the same input (mip filter, encoder settings).
-inline constexpr std::uint32_t c_bake_encode_recipe_version = 3;
+inline constexpr std::uint32_t c_bake_encode_recipe_version = 4;
 
 // True where encode_bake() can encode format: BC needs the GPU block compressor, ASTC does not.
 [[nodiscard]] auto can_encode_bake(const erhe::graphics::Block_compressor* block_compressor, erhe::dataformat::Format format) -> bool;
@@ -210,6 +214,15 @@ public:
     std::string              texture_name;
 };
 
+// A slot make_bake_layout_pixels() refused: it keeps sampling the uncompressed bake.
+class Refused_bake
+{
+public:
+    Bake_slot   slot{Bake_slot::base_color};
+    std::string texture_name;
+    std::string reason;
+};
+
 class Bake_compression_report
 {
 public:
@@ -217,6 +230,29 @@ public:
     bool                         bake_pending{false}; // refused until the graph's pending bake has run
     Block_family                 family{Block_family::bc};
     std::vector<Compressed_bake> compressed;
+    std::vector<Refused_bake>    refused;
+};
+
+class Bake_refusal
+{
+public:
+    std::uint64_t bake_serial{0};
+    Bake_slot     slot{Bake_slot::base_color};
+    std::string   reason;
+};
+
+// The slots of a node's bakes compression refused, by bake serial: the node shows them and one bake reports once.
+class Bake_refusal_cache
+{
+public:
+    // The reason slot was refused for bake_serial, or nullptr.
+    [[nodiscard]] auto find(std::uint64_t bake_serial, Bake_slot slot) const -> const std::string*;
+    // Drops the entries of other bake serials.
+    void store(std::uint64_t bake_serial, Bake_slot slot, std::string&& reason);
+    [[nodiscard]] auto get_refusals() const -> std::span<const Bake_refusal>;
+
+private:
+    std::vector<Bake_refusal> m_refusals;
 };
 
 // Encodes bakes for one compress request (doc/editor/graph_texture.md "Compressed bakes").
@@ -233,11 +269,14 @@ public:
 
     // Takes stored_blocks; else reads source back, puts source_channels (one per layout channel; rgba ignores them) into the
     // slot's layout, encodes and uploads; nullptr (logged) on failure.
+    // refusals: the node's, with the serial of the bake; a slot refused for it is skipped and reported again.
     [[nodiscard]] auto compress(
         const erhe::graphics::Texture&                    source,
         Bake_slot                                         slot,
         std::span<const erhe::primitive::Texture_channel> source_channels,
-        const std::string&                                name
+        const std::string&                                name,
+        Bake_refusal_cache&                               refusals,
+        std::uint64_t                                     bake_serial
     ) -> std::shared_ptr<erhe::graphics::Texture>;
     // Reports a bake that is compressed already.
     void note_compressed(Bake_slot slot, const erhe::graphics::Texture& texture);

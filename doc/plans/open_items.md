@@ -823,6 +823,14 @@ carrying 1,000 items.
   'motion_mode': object is sealed" (2026-12-12, `erhe.property.log`, both
   starts). Not looked at: which load step writes a physics property of a
   locked object, and whether the value is lost.
+- `scripts/texture_graph_smoke_test.py --only compression` alone fails
+  "load: the edit restores encoding and channels": the edited material of the
+  loaded scene keeps the compressed layout (RG normal, metallic in R) instead
+  of restoring the uncompressed one. The same check passes in a run of
+  `material_output,bake_key,stored_bakes,bake_format,compression`, so the
+  state it needs comes from an earlier section (2026-12-13, pre-existing, not
+  from the normal slot refusal work). Not looked at: which section leaves it,
+  and whether the restore is wrong or the check is.
 - `scripts/texture_graph_node_verify.py` check 5: the references in
   `scripts/texture_graph_reference/` were recorded on Metal with `precise`
   hashes; the hashes are now Material Maker's text (`doc/erhe/texgen.md`),

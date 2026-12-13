@@ -2624,10 +2624,19 @@ auto Mcp_server::action_compress_graph_texture(const json& args) -> std::string
             {"texture", bake.texture_name}
         });
     }
+    json refused = json::array();
+    for (const Refused_bake& bake : report.refused) {
+        refused.push_back({
+            {"slot",    c_str(bake.slot)},
+            {"texture", bake.texture_name},
+            {"reason",  bake.reason}
+        });
+    }
     return make_json_content({
         {"graph_texture", name},
         {"family",        c_str(report.family)},
-        {"compressed",    compressed}
+        {"compressed",    compressed},
+        {"refused",       refused}
     }).dump();
 }
 

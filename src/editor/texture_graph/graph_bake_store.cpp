@@ -534,9 +534,12 @@ void Graph_bake_store::run_store_task(Store_task& task)
     std::vector<std::pair<Key, Graph_bake_image>> blocks; // encoded before the write transaction, which holds up other writers
     Bake_layout_pixels layout;
     for (const Bake_use& use : task.uses) {
-        make_bake_layout_pixels(task.image.data, task.image.width, task.image.height, use.slot, task.family, use.channels, layout);
-        Graph_bake_image image{.format = layout.policy.format, .width = layout.width, .height = layout.height, .data = {}};
         std::string error;
+        if (!make_bake_layout_pixels(task.image.data, task.image.width, task.image.height, use.slot, task.family, use.channels, layout, error)) {
+            log_textures->warn("Texture graph bake '{}' is stored without its {} version: {}", task.name, c_str(use.slot), error);
+            continue;
+        }
+        Graph_bake_image image{.format = layout.policy.format, .width = layout.width, .height = layout.height, .data = {}};
         if (encode_bake(layout, task.block_compressor, image.data, image.level_count, error)) {
             blocks.emplace_back(make_graph_bake_use_key(bake_key, use, task.family), std::move(image));
         } else {

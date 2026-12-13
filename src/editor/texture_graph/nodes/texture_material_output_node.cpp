@@ -7,6 +7,7 @@
 #include "texture_graph/node_bake.hpp"
 #include "texture_graph/texture_graph_baker.hpp"
 #include "texture_graph/texture_graph_compose.hpp"
+#include "texture_graph/texture_graph_widgets.hpp"
 #include "texture_graph/texture_payload.hpp"
 #include "texture_graph/texture_renderer.hpp"
 
@@ -859,7 +860,7 @@ void Texture_material_output_node::compress(Bake_compressor& compressor)
         if (!holds(get_bake_slot_sampler(*material, slot), bake.get())) {
             continue; // unconnected channel, or the slot holds another texture
         }
-        compressed[i] = compressor.compress(*bake, slot, channels[i], fmt::format("{} {} compressed", m_base_name, c_str(slot)));
+        compressed[i] = compressor.compress(*bake, slot, channels[i], fmt::format("{} {} compressed", m_base_name, c_str(slot)), m_bake_refusals, m_bake_serial);
     }
 
     for (const Bake_slot slot : c_bake_slots) {
@@ -1061,6 +1062,7 @@ void Texture_material_output_node::imgui()
     factor_row("Emission energy",    "##emission_energy",  m_emission_energy,  100.0f);
     factor_row("Normal scale",       "##normal_scale",     m_normal_scale,     10.0f);
     factor_row("Occlusion on light", "##occlusion_direct", m_occlusion_direct, 1.0f);
+    imgui_bake_refusals(m_bake_refusals, m_bake_serial);
 }
 
 void Texture_material_output_node::write_parameters(nlohmann::json& out) const

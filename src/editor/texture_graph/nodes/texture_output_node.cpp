@@ -7,6 +7,7 @@
 #include "texture_graph/node_bake.hpp"
 #include "texture_graph/texture_graph_baker.hpp"
 #include "texture_graph/texture_graph_compose.hpp"
+#include "texture_graph/texture_graph_widgets.hpp"
 #include "texture_graph/texture_payload.hpp"
 #include "texture_graph/texture_renderer.hpp"
 
@@ -329,7 +330,9 @@ void Texture_output_node::compress(Bake_compressor& compressor)
         );
         return;
     }
-    const std::shared_ptr<erhe::graphics::Texture> compressed = compressor.compress(*m_registered_texture, use->slot, use->channels, m_texture_name + " compressed");
+    const std::shared_ptr<erhe::graphics::Texture> compressed = compressor.compress(
+        *m_registered_texture, use->slot, use->channels, m_texture_name + " compressed", m_bake_refusals, m_bake_serial
+    );
     if (compressed) {
         adopt_compressed(compressed, use.value());
     }
@@ -610,6 +613,7 @@ void Texture_output_node::imgui()
     if (ImGui::Checkbox("##assign_to_base_color", &m_assign_to_material)) {
         mark_dirty();
     }
+    imgui_bake_refusals(m_bake_refusals, m_bake_serial);
 }
 
 void Texture_output_node::write_parameters(nlohmann::json& out) const

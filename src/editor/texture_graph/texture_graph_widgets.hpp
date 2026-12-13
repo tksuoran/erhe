@@ -2,9 +2,16 @@
 
 #include "erhe_texgen/node_descriptor.hpp"
 
+#include <cstdint>
 #include <vector>
 
 namespace editor {
+
+class Bake_refusal_cache;
+
+// One line per bake slot compression refused for bake_serial, under the node's rows
+// (doc/editor/graph_texture.md "Compressed bakes").
+void imgui_bake_refusals(const Bake_refusal_cache& refusals, std::uint64_t bake_serial);
 
 // Canvas-safe control-point editors for gradient and curve parameters. Both are
 // drawn with the ImGui draw list plus InvisibleButtons (no popups, so they are

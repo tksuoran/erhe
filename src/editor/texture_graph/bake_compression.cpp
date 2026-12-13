@@ -54,6 +54,31 @@ using erhe::dataformat::Format;
         (encoding == erhe::primitive::Normalmap_encoding::left_handed_two_channel_rg);
 }
 
+// Whether pixels hold tangent-space unit vectors (doc/editor/graph_texture.md "Compressed bakes").
+// A texel fails when its decoded Z is below -2 / 255 or its length is above 1 + 4 / 255; the
+// slot fails when more than 1 % of the texels do, fewer being stray texels.
+[[nodiscard]] auto check_unit_vector_pixels(const std::span<const std::uint8_t> pixels, const std::size_t pixel_count, std::string& out_error) -> bool
+{
+    constexpr float z_minimum      = -2.0f / 255.0f;
+    constexpr float length_maximum = 1.0f + (4.0f / 255.0f);
+    std::size_t     failed         = 0;
+    for (std::size_t p = 0; p < pixel_count; ++p) {
+        const std::uint8_t* const in = &pixels[p * 4];
+        const float x = (2.0f * (static_cast<float>(in[0]) / 255.0f)) - 1.0f;
+        const float y = (2.0f * (static_cast<float>(in[1]) / 255.0f)) - 1.0f;
+        const float z = (2.0f * (static_cast<float>(in[2]) / 255.0f)) - 1.0f;
+        if ((z < z_minimum) || (std::sqrt((x * x) + (y * y) + (z * z)) > length_maximum)) {
+            ++failed;
+        }
+    }
+    if ((failed * 100) <= pixel_count) {
+        return true;
+    }
+    const double share = (100.0 * static_cast<double>(failed)) / static_cast<double>(pixel_count);
+    out_error = fmt::format("not a three-channel normal bake ({:.1f} % of texels have Z below zero or a length above one)", share);
+    return false;
+}
+
 } // anonymous namespace
 
 auto get_bake_slot_sampler(const erhe::primitive::Material& material, const Bake_slot slot) -> const erhe::primitive::Material_texture_sampler&
@@ -279,7 +304,9 @@ auto Bake_compressor::compress(
     const erhe::graphics::Texture&                          source,
     const Bake_slot                                         slot,
     const std::span<const erhe::primitive::Texture_channel> source_channels,
-    const std::string&                                      name
+    const std::string&                                      name,
+    Bake_refusal_cache&                                     refusals,
+    const std::uint64_t                                     bake_serial
 ) -> std::shared_ptr<erhe::graphics::Texture>
 {
     // The encoder takes the bytes as stored, so the bake must be in the slot's own transfer.
@@ -290,13 +317,24 @@ auto Bake_compressor::compress(
         );
         return {};
     }
+    // Refused for this bake already: the slot stays uncompressed without a second error line.
+    if (const std::string* const refused = refusals.find(bake_serial, slot); refused != nullptr) {
+        m_report.refused.push_back(Refused_bake{.slot = slot, .texture_name = name, .reason = *refused});
+        return {};
+    }
     Graph_bake_image image;
     const bool       stored = m_stored_blocks && m_stored_blocks(source, slot, source_channels, image);
     if (!stored) {
         if (!read_source(source)) {
             return {};
         }
-        make_bake_layout_pixels(m_source_pixels, source.get_width(), source.get_height(), slot, m_family, source_channels, m_layout);
+        std::string layout_error;
+        if (!make_bake_layout_pixels(m_source_pixels, source.get_width(), source.get_height(), slot, m_family, source_channels, m_layout, layout_error)) {
+            log_textures->error("Texture graph compression: '{}' is {}: the {} slot stays uncompressed", name, layout_error, c_str(slot));
+            m_report.refused.push_back(Refused_bake{.slot = slot, .texture_name = name, .reason = layout_error});
+            refusals.store(bake_serial, slot, std::move(layout_error));
+            return {};
+        }
         image.format = m_layout.policy.format;
         image.width  = m_layout.width;
         image.height = m_layout.height;
@@ -358,11 +396,13 @@ auto get_bake_texture_properties(const Bake_slot slot, const Block_family family
 
 auto get_bake_mip_filtering(const Bake_slot slot) -> erhe::graphics::Mip_filtering
 {
-    const bool data = (slot == Bake_slot::metallic_roughness) || (slot == Bake_slot::occlusion);
+    const bool data   = (slot == Bake_slot::metallic_roughness) || (slot == Bake_slot::occlusion);
+    const bool normal = (slot == Bake_slot::normal);
     return erhe::graphics::Mip_filtering{
-        .filter = data ? erhe::graphics::Mip_filter::box : erhe::graphics::Mip_filter::lanczos,
-        .edge_u = erhe::graphics::Mip_edge::wrap,
-        .edge_v = erhe::graphics::Mip_edge::wrap
+        .content = normal ? erhe::graphics::Mip_content::unit_vector_xy : erhe::graphics::Mip_content::color,
+        .filter  = data ? erhe::graphics::Mip_filter::box : erhe::graphics::Mip_filter::lanczos,
+        .edge_u  = erhe::graphics::Mip_edge::wrap,
+        .edge_v  = erhe::graphics::Mip_edge::wrap
     };
 }
 
@@ -376,16 +416,18 @@ auto get_bake_sampler_state(const erhe::graphics::Device& device) -> erhe::primi
     };
 }
 
-void make_bake_layout_pixels(
+auto make_bake_layout_pixels(
     const std::span<const std::uint8_t>                     bake_pixels,
     const int                                               width,
     const int                                               height,
     const Bake_slot                                         slot,
     const Block_family                                      family,
     const std::span<const erhe::primitive::Texture_channel> source_channels,
-    Bake_layout_pixels&                                     out
-)
+    Bake_layout_pixels&                                     out,
+    std::string&                                            out_error
+) -> bool
 {
+    out_error.clear();
     out.policy        = get_bake_slot_policy(slot, family);
     out.family        = family;
     out.mip_filtering = get_bake_mip_filtering(slot);
@@ -401,11 +443,20 @@ void make_bake_layout_pixels(
         const erhe::primitive::Texture_channel channel = (i < source_channels.size()) ? source_channels[i] : erhe::primitive::Texture_channel::r;
         return (channel == erhe::primitive::Texture_channel::none) ? 0 : static_cast<std::size_t>(channel);
     };
-    const std::size_t first  = channel_index(0);
-    const std::size_t second = channel_index(1);
+    const std::size_t first      = channel_index(0);
+    const std::size_t second     = channel_index(1);
+    // A unit vector bake keeps its Z: the levels are filtered as vectors and written as X and Y.
+    const bool        unit_vector = (out.mip_filtering.content != erhe::graphics::Mip_content::color);
     for (std::size_t p = 0; p < pixel_count; ++p) {
         const std::uint8_t* const in  = &bake_pixels[p * 4];
         std::uint8_t* const       pixel = &out.pixels[p * 4];
+        if (unit_vector) {
+            for (std::size_t c = 0; c < 3; ++c) {
+                pixel[c] = in[c];
+            }
+            pixel[3] = 255;
+            continue;
+        }
         switch (out.policy.layout) {
             case Bake_channel_layout::rgba: {
                 for (std::size_t c = 0; c < 3; ++c) {
@@ -431,6 +482,7 @@ void make_bake_layout_pixels(
             }
         }
     }
+    return !unit_vector || check_unit_vector_pixels(out.pixels, pixel_count, out_error);
 }
 
 auto next_bake_serial() -> std::uint64_t
@@ -466,6 +518,27 @@ void Bake_layout_hash_cache::store(
 {
     std::erase_if(m_entries, [bake_serial](const Entry& entry) { return entry.bake_serial != bake_serial; });
     m_entries.push_back(Entry{.bake_serial = bake_serial, .bake = bake, .slot = slot, .family = family, .channels = channels, .value = value});
+}
+
+auto Bake_refusal_cache::find(const std::uint64_t bake_serial, const Bake_slot slot) const -> const std::string*
+{
+    for (const Bake_refusal& refusal : m_refusals) {
+        if ((refusal.bake_serial == bake_serial) && (refusal.slot == slot)) {
+            return &refusal.reason;
+        }
+    }
+    return nullptr;
+}
+
+void Bake_refusal_cache::store(const std::uint64_t bake_serial, const Bake_slot slot, std::string&& reason)
+{
+    std::erase_if(m_refusals, [bake_serial](const Bake_refusal& refusal) { return refusal.bake_serial != bake_serial; });
+    m_refusals.push_back(Bake_refusal{.bake_serial = bake_serial, .slot = slot, .reason = std::move(reason)});
+}
+
+auto Bake_refusal_cache::get_refusals() const -> std::span<const Bake_refusal>
+{
+    return std::span<const Bake_refusal>{m_refusals};
 }
 
 namespace {

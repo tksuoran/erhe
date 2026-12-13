@@ -4202,6 +4202,81 @@ def section_compression():
               (d.get("metallic_channel") == original["metallic_channel"]) and (d.get("roughness_channel") == original["roughness_channel"]),
               f"metallic={d.get('metallic_channel')} roughness={d.get('roughness_channel')} original={original}")
 
+    def check_refused_normal_bake(scene, family):
+        """A normal bake whose B is 0 (Z decodes to -1) is not three-channel and cannot be filtered
+        as unit vectors: the slot stays uncompressed, the report names it and the log has the
+        error line once (doc/plans/normalmap_mip_quality.md "A bake that is not XYZ")."""
+        refuse_material = f"Compression Refuse Material {suffix}"
+        mutate("create_material", {"scene_name": scene, "name": refuse_material})
+        refuse_graph = f"Compression Refuse {suffix}"
+        mutate("create_graph_texture", {"name": refuse_graph, "scene_name": scene})
+        mutate("set_texture_graph_target", {"graph_texture": refuse_graph, "scene_name": scene})
+        refuse_mat = add_node("material_output")["id"]
+        albedo  = add_node("uniform")["id"]
+        flat_xy = add_node("uniform")["id"]
+        set_param(albedo,  {"color": [0.4, 0.5, 0.6, 1.0]})
+        # The normal pin's convention is B = 0 for a flat normal (material_normal_convert): B = 1
+        # is a conventional normal map image fed straight in, and bakes with B = 0, Z = -1.
+        set_param(flat_xy, {"color": [0.5, 0.5, 1.0, 1.0]})
+        connect(albedo,  0, refuse_mat, 0)
+        connect(flat_xy, 0, refuse_mat, 6)
+        set_param(refuse_mat, {"name": f"Refuse Mat {suffix}", "size": 256, "assign": True, "material": refuse_material})
+
+        def refuse_formats():
+            samplers = call("get_material_details", {"scene_name": scene, "material_name": refuse_material}).get("texture_samplers", {})
+            return (samplers.get("base_color", {}).get("texture_format"), samplers.get("normal", {}).get("texture_format"))
+
+        ok, seen = wait_until(lambda: (lambda f: (f == (UNCOMPRESSED_COLOR_FORMAT, UNCOMPRESSED_FORMAT), f))(refuse_formats()))
+        check(S, "the refused graph bakes base color and normal uncompressed", ok, f"formats={seen}")
+        log_start = LOG_PATH.stat().st_size if LOG_PATH.is_file() else 0
+        reply = call("compress_graph_texture", {"graph_texture": refuse_graph, "scene_name": scene})
+        refused = reply.get("refused", []) if isinstance(reply, dict) else []
+        check(S, "the report names the refused normal slot", [entry.get("slot") for entry in refused] == ["normal"], str(reply))
+        check(S, "the refusal reason names the three-channel normal bake",
+              bool(refused) and ("three-channel normal bake" in str(refused[0].get("reason"))), str(refused))
+        expected = (COMPRESSION_POLICY.get(family, {}).get("base_color"), UNCOMPRESSED_FORMAT)
+        ok, seen = wait_until(lambda: (lambda f: (f == expected, f))(refuse_formats()))
+        check(S, "the refused normal slot stays uncompressed while base color compresses", ok, f"formats={seen} expected={expected}")
+        with open(LOG_PATH, "rb") as handle:
+            handle.seek(log_start)
+            log_text = handle.read().decode("utf-8", errors="replace")
+        count = log_text.count("is not a three-channel normal bake")
+        check(S, "the log has the refusal error line once", count == 1, f"count={count}")
+
+    def check_refused_export(scene, node_id):
+        """An Export under graph_textures prepare whose normal bake is refused reports the error,
+        writes that slot empty and finishes the rest (the user's ruling of 2026-12-13)."""
+        graph = get_graph()
+        link = next((entry for entry in graph.get("links", [])
+                     if (entry.get("sink_node_id") == node_id) and (entry.get("sink_slot") == 6)), None)
+        check(S, "export: the node's normal pin is linked", link is not None, str(graph.get("links"))[:300])
+        if link is None:
+            return
+        disconnect(link["source_node_id"], link["source_slot"], node_id, 6)
+        bad_normal = add_node("uniform")["id"]
+        set_param(bad_normal, {"color": [0.5, 0.5, 1.0, 1.0]})  # B = 1 in, B = 0 baked: not XYZ
+        connect(bad_normal, 0, node_id, 6)
+        ok, seen = wait_until(lambda: (lambda n: (n is not None, n))(
+            call("get_material_details", {"scene_name": scene, "material_name": material_name})
+            .get("texture_samplers", {}).get("normal", {}).get("texture_name")))
+        check(S, "export: the refused normal bake is bound to the material", ok, f"name={seen}")
+        mutate("set_scene_settings", {"scene_name": scene, "merge": True,
+                                      "settings": {"_version": 3, "export_settings": {"graph_textures": "prepare"}}})
+        log_start = LOG_PATH.stat().st_size if LOG_PATH.is_file() else 0
+        job = call("prepare_scene", {"scene_name": scene, "target": "pc"}).get("job_id")
+        ok, status = wait_until(lambda: (lambda st: (st.get("state") in ("done", "failed"), st))(
+            call("get_save_status", {"job_id": job})), timeout_s=900.0)
+        check(S, "export: an Export with a refused normal bake finishes", ok and (status.get("state") == "done"), str(status)[:400])
+        with open(LOG_PATH, "rb") as handle:
+            handle.seek(log_start)
+            log_lines = handle.read().decode("utf-8", errors="replace").splitlines()
+        refusals = [line for line in log_lines if ("not a three-channel normal bake" in line) and ("is written empty" in line)]
+        check(S, "export: the refused normal slot is reported once and written empty", len(refusals) == 1, str(refusals)[:400])
+        summary = [line for line in log_lines if "graph_textures prepare:" in line]
+        check(S, "export: the summary writes one slot empty and keys the others",
+              bool(summary) and ("1 slot(s) written empty" in summary[-1]) and ("Texture item key(s)" in summary[-1]),
+              summary[-1].strip() if summary else "no graph_textures line")
+
     mat_id = [mat]
     loaded_scene = f"compression_roundtrip_{suffix}"
     try:
@@ -4228,6 +4303,7 @@ def section_compression():
         edit_and_check_uncompressed("command", scene_name)
 
         check_independent_slots(scene_name, family)
+        check_refused_normal_bake(scene_name, family)
         mutate("set_texture_graph_target", {"graph_texture": graph_name, "scene_name": scene_name})
 
         # --- A scene load.
@@ -4261,6 +4337,7 @@ def section_compression():
         mat_id[0] = loaded_mat
         edit_and_check_uncompressed("load", loaded_scene)
         check_render("load", render(loaded_scene, "load_uncompressed"), loaded_compressed)
+        check_refused_export(loaded_scene, loaded_mat)
     finally:
         # Unbind the original scene's material, so a later run or section binds it alone.
         mutate("set_texture_graph_target", {"graph_texture": graph_name, "scene_name": scene_name})

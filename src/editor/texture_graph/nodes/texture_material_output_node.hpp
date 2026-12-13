@@ -204,6 +204,7 @@ private:
     Material_layout_snapshot                                            m_layout_snapshot;
     std::uint64_t                                                       m_bake_serial{0}; // of every bake of the last render_products()
     Bake_layout_hash_cache                                              m_bake_hash_cache;
+    Bake_refusal_cache                                                  m_bake_refusals;
     // The bakes by Node_bake::index: the separate channels, then the ORM bake.
     std::array<const Installed_bake*, 4>                                m_installed{};            // install_bakes() only
     std::array<std::shared_ptr<const Stored_bake>, 4>                   m_released{};             // the uncompressed bakes that are not on the GPU
