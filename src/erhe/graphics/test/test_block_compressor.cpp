@@ -870,7 +870,8 @@ TEST_F(Block_compressor_test, tall_image_equals_its_parts)
         }
         const Block_compression_result whole = compress_pixels(pixels, encoder_case.format, encoder_case.effort, width, height);
         ASSERT_EQ(whole.status, Block_compression_status::ready) << whole.error;
-        EXPECT_TRUE(whole.blocks == encode_parts(pixels, encoder_case, width, height, 512));
+        // 384 rows is no multiple of any upload band (256 or 1024), so the parts split elsewhere.
+        EXPECT_TRUE(whole.blocks == encode_parts(pixels, encoder_case, width, height, 384));
     }
 }
 

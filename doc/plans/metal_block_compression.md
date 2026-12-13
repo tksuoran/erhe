@@ -38,8 +38,25 @@ compression", in place of the review and the final pass). State:
   blocks are identical to KosmicKrisp's and closer to the source than the CPU
   encoder's. Every bake format is encoded on the GPU on Metal, Metal 4 and
   Vulkan with equal quality; ASTC with alpha is the CPU's on all three.
-- Unit 11, the final pass, is next, with a review of unit 10. Then the user's
-  windowed check (step 7) and "Experiments from bc7f".
+- Unit 11, the final pass, is done (2026-12-13), with a review of unit 10:
+  the graphics GPU tests (287 on Metal and Metal 4, 275 on KosmicKrisp), the
+  full `scripts/texture_graph_smoke_test.py` (1163 of 1163 on each of the
+  three), `scripts/prepared_asset_verify.py` on Metal (401 of 401),
+  `editor_asset_tests`, `editor_texture_graph_tests`, and the builds of
+  `build_xcode_none`, `example`, `hello_swap` and `hextiles`.
+
+What remains:
+
+- The user's windowed check (step 7), now with the GPU encoder.
+- The user's word on whether ASTC items the CPU encoder stored are encoded
+  again: `c_bake_encode_recipe_version` is unchanged (decision M4), so they
+  stay until their graph changes.
+- Windows and Android: mango's new sources have not been compiled with MSVC or
+  the NDK, nor the OpenGL side of `Submit_status`.
+- The pull requests tksuoran/mango#1 and #2, which the pin depends on.
+- A glTF texture whose upload faults on the GPU is logged and still used
+  (`Image_transfer::flush()`).
+- "Experiments from bc7f", for the quality of BC7.
 
 Compressed texture graph bakes, and the other users of
 `erhe::graphics::Block_compressor`, on the Metal and Metal 4 backends. Extends
@@ -618,16 +635,14 @@ clone, read only; line numbers are of de944e4a.
 
   GPU times are command buffer times of one submit, without upload and
   readback. The five pipelines `High` uses take about 1.5 s to create cold.
-- Traps for the port: erhe's `spirv_optimization` stays off for these kernels
-  (the same blocks, three times slower with it); `select` references the
+- Traps for the port: these kernels follow erhe's global `spirv_optimization`,
+  which makes them slower (a 2048 chain 72 against 37 ms; off by default, on
+  under `--benchmark`); `select` references the
   `Debug` buffer even when unused, so it is bound as a 16 byte dummy or
   dropped; `Bins` is zeroed once before the first chunk when there is more
   than one candidate; scratch is about 420 bytes per block (110 MB at 2048).
 - The kernel encodes RGB and writes alpha 255: sources with alpha stay on the
   CPU, as `reduce_rgba8_image()` does on Vulkan.
-- Not run: Metal 4, which has no automatic hazard tracking and needs a
-  barrier between the passes, and erhe's own block declarations (`Tables` and
-  `Results` are the awkward ones).
 
 Phase 2 units, briefed when it starts:
 

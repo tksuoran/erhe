@@ -293,6 +293,9 @@ auto Block_compressor_impl::get_program(const std::size_t kernel_index) -> const
             pass.pipeline.reset();
             pass.shader_stages.reset();
         }
+        if (kernel.type == Block_kernel_type::astc_high) {
+            m_astc_table_buffer.reset();
+        }
         program.error = fmt::format("the kernel {} was not built: {}", kernel.name, error_capture.get_errors());
     }
     return program;

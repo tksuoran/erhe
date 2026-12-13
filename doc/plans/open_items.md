@@ -181,9 +181,9 @@ Item 48 is worked first (user, 2026-12-13).
     node that owns a render target, defaulting to 1.0 of the consuming
     output, the largest where there are several; ruled, ready
     (`doc/plans/texture_graph_node_resolution.md`).
-48. Block compression on native Metal: the CPU path (milestone 1) is built;
-    phase 2, the GPU encoder, is next: unit 8's push and pin, then unit 9
-    (`doc/plans/metal_block_compression.md`, its state at the top).
+48. Block compression on native Metal: built, CPU and GPU; what remains is the
+    user's windowed check, the Windows and Android builds, then the BC7 quality
+    experiments (`doc/plans/metal_block_compression.md` "What remains").
 
 ## MoltenVK retirement
 
