@@ -13,9 +13,10 @@ On `main` since 2026-12-07 (3d6adbb3e). Verification: `ctest -L
 `scripts/texture_graph_smoke_test.py` 819 of 819, and every CI build job
 and the tests workflow green (Windows, Linux, macOS, Android).
 
-- erhe fetches mango with CPM from the fork `tksuoran/mango` at `de944e4a`
-  (branch `erhe`: upstream `6fd95d49` plus the two fixes of "Upstream
-  issues" that upstream does not carry yet; then upstream again):
+- erhe fetches mango with CPM from the fork `tksuoran/mango` at `ffedfcbc`
+  (branch `block-kernels`, tksuoran/mango#1: upstream `6fd95d49` plus the two
+  fixes of "Upstream issues" and the block kernels header; then upstream
+  again):
   mango-core, mango-image and, on Vulkan, `mango-vulkan-codec`; the
   vendored `src/mango/` is gone.
 - `erhe::graphics::Block_compressor` (Vulkan; the CPU encoders elsewhere,

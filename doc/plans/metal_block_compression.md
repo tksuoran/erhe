@@ -12,15 +12,14 @@ result. The user's windowed check of milestone 1 remains.
 Phase 2 is started (the user, 2026-12-13: "Instead do the metal gpu
 compression", in place of the review and the final pass). State:
 
-- Unit 8, the fork change, is committed as ffedfcbc on the local branch
-  `block-kernels` of the mango clone, on top of the pin de944e4a. It is not
-  pushed, its pull request is not open, and erhe's pin has not moved. The
-  five kernel sources are byte-identical to the pin's, the encode check
-  equals the reference blocks (8 of 8 on MoltenVK and KosmicKrisp), and
-  `mango-image` builds it without Vulkan. Not run: erhe's
-  `Block_compressor_test.*` on Vulkan against it (a scratch tree with
-  `-DCPM_mango_SOURCE=<the clone>`, or after the pin moves).
-- Unit 9, BC7 and the compute implementation, has not started; "Compute path
+- Unit 8, the fork change, is ffedfcbc on the branch `block-kernels` of
+  `tksuoran/mango`, pull request tksuoran/mango#1 against the fork's `erhe`
+  branch, and erhe's pin is that commit. The encode check equals the
+  reference blocks (8 of 8 on MoltenVK and KosmicKrisp) and
+  `Block_compressor_test.*` passes on KosmicKrisp at the new pin. The license
+  files the kernel comments name (`info/LICENSE-ASTC.md`,
+  `info/LICENSE-BC7.md`) are absent from mango; the pull request says so.
+- Unit 9, BC7 and the compute implementation, is being built; "Compute path
   on Metal" has what its brief needs.
 - Order after it: ASTC `High` (dual plane) before the other kernels, since
   the CPU takes 4 s for a 2048 dual plane chain and 0.1 s for BC7.
@@ -300,8 +299,8 @@ cache key.
 
 Ruled by the user (the words are at the top). Phase 2 takes the GLSL of
 mango's compute kernels from a header of the fork `tksuoran/mango`, on a pull
-request branch there, and erhe's CPM pin (`CMakeLists.txt`, today `de944e4a`
-on the fork branch `erhe`) moves to that commit
+request branch there, and erhe's CPM pin (`CMakeLists.txt`, `ffedfcbc`) is
+that commit
 (`doc/cmake_conventions.md`: the work happens in the clone the user prepares,
 the user pushes, the pin moves once the commit is on GitHub). erhe carries no
 copy of a kernel. The fork change is phase 2's unit 8 ("Fast path").
