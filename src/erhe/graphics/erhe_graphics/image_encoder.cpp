@@ -17,8 +17,11 @@
 #include <array>
 #include <cmath>
 #include <cstring>
+#include <limits>
+#include <memory>
 #include <mutex>
 #include <optional>
+#include <utility>
 
 namespace erhe::graphics {
 
@@ -251,12 +254,61 @@ private:
 class Mip_resampler
 {
 public:
-    Mip_resampler(const std::span<const std::uint8_t> level_0, const int width, const int height, const bool srgb, const Mip_filtering& filtering)
+    // A float level 0 used as is: the box chain of the vectors of a widening.
+    Mip_resampler(std::vector<float>&& level_0, const int width, const int height, const Mip_filtering& filtering)
+        : m_width    {width}
+        , m_height   {height}
+        , m_srgb     {false}
+        , m_filtering{filtering}
+        , m_level    {std::move(level_0)}
+    {
+    }
+
+    Mip_resampler(
+        const std::span<const std::uint8_t> level_0,
+        const int                           width,
+        const int                           height,
+        const bool                          srgb,
+        const Mip_filtering&                filtering,
+        const Mip_roughness_widening&       widening = {}
+    )
         : m_width    {width}
         , m_height   {height}
         , m_srgb     {srgb}
         , m_filtering{filtering}
     {
+        if ((!widening.unit_vectors.empty()) && (widening.strength > 0.0f) && (widening.roughness_factor > 0.0f)) {
+            ERHE_VERIFY(!srgb);
+            ERHE_VERIFY(widening.unit_vectors.size() == (static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * 4));
+            ERHE_VERIFY((widening.channel >= 0) && (widening.channel < 4));
+            m_widening = widening;
+            std::vector<float> normals(widening.unit_vectors.size());
+            for (std::size_t i = 0, end = normals.size(); i < end; i += 4) {
+                float n[3];
+                for (std::size_t c = 0; c < 3; ++c) {
+                    n[c] = ((2.0f * static_cast<float>(widening.unit_vectors[i + c])) / 255.0f) - 1.0f;
+                }
+                n[0] *= widening.vector_xy_scale;
+                n[1] *= widening.vector_xy_scale;
+                const float length = std::sqrt((n[0] * n[0]) + (n[1] * n[1]) + (n[2] * n[2]));
+                if (length < 1.0e-6f) {
+                    n[0] = 0.0f; n[1] = 0.0f; n[2] = 1.0f;
+                } else {
+                    for (float& value : n) {
+                        value /= length;
+                    }
+                }
+                for (std::size_t c = 0; c < 3; ++c) {
+                    normals[i + c] = (0.5f * n[c]) + 0.5f;
+                }
+                normals[i + 3] = 1.0f;
+            }
+            Mip_filtering box_filtering{};
+            box_filtering.edge_u = filtering.edge_u;
+            box_filtering.edge_v = filtering.edge_v;
+            m_vector_chain = std::make_unique<Mip_resampler>(std::move(normals), width, height, box_filtering);
+        }
+
         const std::array<float, 256>& to_linear = srgb_to_linear_table();
         const std::size_t value_count = static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * 4;
         m_level.resize(value_count);
@@ -295,6 +347,10 @@ public:
         }
         m_width  = dst_width;
         m_height = dst_height;
+        ++m_level_index;
+        if (m_vector_chain) {
+            m_vector_chain->next_level();
+        }
     }
 
     void write_rgba8(std::vector<std::uint8_t>& out) const
@@ -303,20 +359,57 @@ public:
         out.resize(m_level.size());
         if (m_filtering.content != Mip_content::color) {
             write_unit_vectors_rgba8(out);
-            return;
-        }
-        for (std::size_t i = 0, end = m_level.size(); i < end; ++i) {
-            const float value = m_level[i];
-            if (m_srgb && ((i % 4) != 3)) {
-                const std::size_t index = static_cast<std::size_t>(std::lround(value * static_cast<float>(linear_to_srgb_table_size - 1)));
-                out[i] = to_srgb[std::min(index, linear_to_srgb_table_size - 1)];
-            } else {
-                out[i] = static_cast<std::uint8_t>(std::clamp(std::lround(value * 255.0f), 0L, 255L));
+        } else {
+            for (std::size_t i = 0, end = m_level.size(); i < end; ++i) {
+                const float value = m_level[i];
+                if (m_srgb && ((i % 4) != 3)) {
+                    const std::size_t index = static_cast<std::size_t>(std::lround(value * static_cast<float>(linear_to_srgb_table_size - 1)));
+                    out[i] = to_srgb[std::min(index, linear_to_srgb_table_size - 1)];
+                } else {
+                    out[i] = static_cast<std::uint8_t>(std::clamp(std::lround(value * 255.0f), 0L, 255L));
+                }
             }
         }
+        widen_roughness(out);
     }
 
 private:
+    // Float rounding leaves the mean of equal normals up to 1.8e-7 short; two 8-bit normals one code apart, 7.7e-6.
+    static constexpr float c_no_spread = 1.0e-6f;
+
+    // The source's level 0 keeps its bytes; a byte only grows, and only where something is added.
+    void widen_roughness(std::vector<std::uint8_t>& out) const
+    {
+        if ((!m_vector_chain) || (m_level_index == 0)) {
+            return;
+        }
+        const float                factor  = m_widening.roughness_factor;
+        const std::size_t          channel = static_cast<std::size_t>(m_widening.channel);
+        const std::vector<float>& means   = m_vector_chain->m_level;
+        for (std::size_t i = 0, end = m_level.size(); i < end; i += 4) {
+            const float mx = (2.0f * means[i    ]) - 1.0f;
+            const float my = (2.0f * means[i + 1]) - 1.0f;
+            const float mz = (2.0f * means[i + 2]) - 1.0f;
+            const float r  = std::clamp(std::sqrt((mx * mx) + (my * my) + (mz * mz)), 0.0f, 1.0f);
+            if ((1.0f - r) < c_no_spread) {
+                continue;
+            }
+            float added = 0.0f; // strength / kappa
+            if (r <= 0.0f) {
+                added = std::numeric_limits<float>::infinity();
+            } else {
+                const float inverse_kappa = (1.0f - (r * r)) / ((3.0f * r) - (r * r * r));
+                added = m_widening.strength * inverse_kappa;
+            }
+            const float g       = m_level[i + channel];
+            const float alpha   = (factor * g) * (factor * g);
+            const float alpha_p = std::min(1.0f, std::sqrt((alpha * alpha) + added));
+            const float g_p     = std::min(1.0f, std::sqrt(alpha_p) / factor);
+            const std::uint8_t code = static_cast<std::uint8_t>(std::clamp(std::lround(g_p * 255.0f), 0L, 255L));
+            out[i + channel] = std::max(out[i + channel], code);
+        }
+    }
+
     static auto to_code(const float n) -> std::uint8_t
     {
         return static_cast<std::uint8_t>(std::clamp(std::lround(((0.5f * n) + 0.5f) * 255.0f), 0L, 255L));
@@ -487,6 +580,9 @@ private:
     std::vector<float> m_level;
     std::vector<float> m_scratch;
     std::vector<float> m_next;
+    int                            m_level_index{0};
+    Mip_roughness_widening         m_widening;
+    std::unique_ptr<Mip_resampler> m_vector_chain; // box mean of the level 0 normals, unnormalized
     Kernel_axis        m_kernel_u;
     Kernel_axis        m_kernel_v;
     avir::CLancIR      m_lanczos; // holds its buffers between calls and is not thread-safe
@@ -695,7 +791,7 @@ auto reduce_rgba8_image(
     }
     const bool srgb = (source_info.format == erhe::dataformat::Format::format_8_vec4_srgb);
 
-    Mip_resampler resampler{source_pixels, source_info.width, source_info.height, srgb, reduction.mip_filtering};
+    Mip_resampler resampler{source_pixels, source_info.width, source_info.height, srgb, reduction.mip_filtering, reduction.roughness_widening};
     std::vector<std::uint8_t> level;
     if (reduction.downscale_levels > 0) {
         for (int i = 0; i < reduction.downscale_levels; ++i) {
@@ -772,7 +868,8 @@ void make_rgba8_mip_chain(
     const bool                              srgb,
     const Mip_filtering&                    filtering,
     const int                               level_count,
-    std::vector<std::vector<std::uint8_t>>& out_levels
+    std::vector<std::vector<std::uint8_t>>& out_levels,
+    const Mip_roughness_widening&           widening
 )
 {
     ERHE_PROFILE_FUNCTION();
@@ -784,7 +881,7 @@ void make_rgba8_mip_chain(
         out_levels[0].assign(level_0.begin(), level_0.end());
         return;
     }
-    Mip_resampler resampler{level_0, width, height, srgb, filtering};
+    Mip_resampler resampler{level_0, width, height, srgb, filtering, widening};
     if (filtering.content == Mip_content::color) {
         out_levels[0].assign(level_0.begin(), level_0.end());
     } else {

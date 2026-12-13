@@ -52,13 +52,25 @@ public:
     float       kaiser_alpha{4.0f}; // kaiser only, clamped to [0, 16]: higher is softer
 };
 
+// Widens one channel by the spread of unit vectors (doc/plans/normalmap_mip_quality.md "Normal variance into roughness").
+class Mip_roughness_widening
+{
+public:
+    std::span<const std::uint8_t> unit_vectors;          // RGBA8 level 0 of the image's size, biased XYZ; empty for none
+    float                         vector_xy_scale {1.0f};
+    int                           channel         {1};   // of the image
+    float                         roughness_factor{1.0f};
+    float                         strength        {1.0f};
+};
+
 class Image_reduction
 {
 public:
-    Block_encode_format encode_format   {Block_encode_format::none};
-    int                 downscale_levels{0}; // halvings of the source before anything else
-    int                 max_level_count {0}; // encoded levels at most; 0 for the full chain
-    Mip_filtering       mip_filtering   {};
+    Block_encode_format    encode_format    {Block_encode_format::none};
+    int                    downscale_levels {0}; // halvings of the source before anything else
+    int                    max_level_count  {0}; // encoded levels at most; 0 for the full chain
+    Mip_filtering          mip_filtering    {};
+    Mip_roughness_widening roughness_widening{}; // levels below 0 only, so no change to is_identity()
 };
 
 [[nodiscard]] auto is_identity(const Image_reduction& reduction) -> bool;
@@ -87,7 +99,8 @@ void make_rgba8_mip_chain(
     bool                                    srgb,
     const Mip_filtering&                    filtering,
     int                                     level_count,
-    std::vector<std::vector<std::uint8_t>>& out_levels
+    std::vector<std::vector<std::uint8_t>>& out_levels,
+    const Mip_roughness_widening&           widening = {}
 );
 
 } // namespace erhe::graphics

@@ -589,5 +589,238 @@ TEST(Image_encoder, unit_vector_sources_without_a_direction_write_the_flat_norma
     }
 }
 
+using erhe::graphics::Mip_roughness_widening;
+
+[[nodiscard]] auto normal_code(const float n) -> std::uint8_t
+{
+    return static_cast<std::uint8_t>(std::lround(((0.5f * n) + 0.5f) * 255.0f));
+}
+
+// A normal field with the tilt of texel (x, y) from the callback, as an RGBA8 image.
+template <typename Tilt>
+[[nodiscard]] auto make_tilted_field(const int size, const Tilt& tilt) -> std::vector<std::uint8_t>
+{
+    std::vector<std::uint8_t> pixels;
+    for (int y = 0; y < size; ++y) {
+        for (int x = 0; x < size; ++x) {
+            float nx = 0.0f;
+            float ny = 0.0f;
+            tilt(x, y, nx, ny);
+            const float nz = std::sqrt(std::max(0.0f, 1.0f - (nx * nx) - (ny * ny)));
+            pixels.push_back(normal_code(nx));
+            pixels.push_back(normal_code(ny));
+            pixels.push_back(normal_code(nz));
+            pixels.push_back(255);
+        }
+    }
+    return pixels;
+}
+
+// Roughness (G) of a constant value; R, B, A are other constants.
+[[nodiscard]] auto make_roughness_image(const int size, const std::uint8_t g) -> std::vector<std::uint8_t>
+{
+    std::vector<std::uint8_t> pixels;
+    for (int i = 0; i < (size * size); ++i) {
+        pixels.push_back(200); pixels.push_back(g); pixels.push_back(40); pixels.push_back(255);
+    }
+    return pixels;
+}
+
+[[nodiscard]] auto make_noise_normals(const int size) -> std::vector<std::uint8_t>
+{
+    std::uint32_t state = 12345u;
+    return make_tilted_field(size, [&state](const int, const int, float& nx, float& ny) {
+        state = (state * 1664525u) + 1013904223u;
+        const float angle = 6.2831853f * (static_cast<float>(state >> 8) / 16777216.0f);
+        state = (state * 1664525u) + 1013904223u;
+        const float tilt  = 0.7f * (static_cast<float>(state >> 8) / 16777216.0f);
+        nx = tilt * std::cos(angle);
+        ny = tilt * std::sin(angle);
+    });
+}
+
+[[nodiscard]] auto make_chain(
+    const std::vector<std::uint8_t>& image,
+    const int                        size,
+    const Mip_roughness_widening&    widening
+) -> std::vector<std::vector<std::uint8_t>>
+{
+    std::vector<std::vector<std::uint8_t>> levels;
+    erhe::graphics::make_rgba8_mip_chain(image, size, size, false, Mip_filtering{}, 0, levels, widening);
+    return levels;
+}
+
+[[nodiscard]] auto make_widening(const std::vector<std::uint8_t>& normals, const float scale, const float factor, const float strength) -> Mip_roughness_widening
+{
+    return Mip_roughness_widening{
+        .unit_vectors     = normals,
+        .vector_xy_scale  = scale,
+        .channel          = 1,
+        .roughness_factor = factor,
+        .strength         = strength
+    };
+}
+
+[[nodiscard]] auto channel_sum(const std::vector<std::uint8_t>& level, const std::size_t channel) -> long
+{
+    long sum = 0;
+    for (std::size_t i = channel; i < level.size(); i += 4) {
+        sum += level[i];
+    }
+    return sum;
+}
+
+TEST(Image_encoder, widening_keeps_the_bytes_where_the_normals_do_not_spread)
+{
+    constexpr int size = 256;
+    const std::vector<std::vector<std::uint8_t>> normal_fields = {
+        make_tilted_field(size, [](const int, const int, float&, float&) {}),
+        make_tilted_field(size, [](const int, const int, float& nx, float& ny) { nx = 0.5f; ny = 0.2f; }),
+        make_tilted_field(size, [](const int, const int, float& nx, float& ny) { nx = -0.3f; ny = 0.6f; }),
+        make_tilted_field(size, [](const int, const int, float& nx, float& ny) { nx = 0.05f; ny = -0.01f; })
+    };
+    for (const std::uint8_t g : {0, 1, 5, 77, 255}) {
+        const std::vector<std::uint8_t> image = make_roughness_image(size, g);
+        const std::vector<std::vector<std::uint8_t>> plain = make_chain(image, size, {});
+        for (std::size_t field = 0; field < normal_fields.size(); ++field) {
+            for (const float scale : {1.0f, 2.0f}) {
+                const std::vector<std::vector<std::uint8_t>> widened = make_chain(image, size, make_widening(normal_fields[field], scale, 1.0f, 1.0f));
+                ASSERT_EQ(plain.size(), widened.size());
+                for (std::size_t level = 0; level < plain.size(); ++level) {
+                    EXPECT_EQ(plain[level], widened[level]) << "g " << static_cast<int>(g) << " field " << field << " scale " << scale << " level " << level;
+                }
+            }
+        }
+    }
+}
+
+// The length of a mean of equal normals rounds below one for a third of these directions.
+TEST(Image_encoder, widening_keeps_a_mirror_for_every_constant_normal)
+{
+    constexpr int size = 4;
+    const std::vector<std::uint8_t>              mirror = make_roughness_image(size, 0);
+    const std::vector<std::vector<std::uint8_t>> plain  = make_chain(mirror, size, {});
+    for (int y = -9; y <= 9; ++y) {
+        for (int x = -9; x <= 9; ++x) {
+            const float tilt_x = 0.07f * static_cast<float>(x);
+            const float tilt_y = 0.07f * static_cast<float>(y);
+            const std::vector<std::uint8_t> normals = make_tilted_field(size, [tilt_x, tilt_y](const int, const int, float& nx, float& ny) { nx = tilt_x; ny = tilt_y; });
+            for (const float scale : {1.0f, 2.0f}) {
+                EXPECT_EQ(plain, make_chain(mirror, size, make_widening(normals, scale, 1.0f, 1.0f))) << "normal " << tilt_x << ", " << tilt_y << " scale " << scale;
+            }
+        }
+    }
+}
+
+// One code between two normals is spread, not rounding.
+TEST(Image_encoder, widening_sees_one_code_of_spread)
+{
+    constexpr int size = 4;
+    const std::vector<std::uint8_t>              mirror = make_roughness_image(size, 0);
+    std::vector<std::uint8_t>                    normals;
+    for (int i = 0; i < (size * size); ++i) {
+        normals.push_back(static_cast<std::uint8_t>(128 + (i % 2))); normals.push_back(128); normals.push_back(255); normals.push_back(255);
+    }
+    const std::vector<std::vector<std::uint8_t>> widened = make_chain(mirror, size, make_widening(normals, 1.0f, 1.0f, 1.0f));
+    EXPECT_GT(widened[1][1], 0);
+}
+
+TEST(Image_encoder, widening_two_opposite_normals_gives_the_formula_at_level_one)
+{
+    constexpr int   size  = 16;
+    constexpr float angle = 0.34906585f; // 20 degrees
+    const std::vector<std::uint8_t> normals = make_tilted_field(size, [angle](const int x, const int, float& nx, float&) {
+        nx = ((x % 2) == 0) ? std::sin(angle) : -std::sin(angle);
+    });
+    const std::vector<std::uint8_t> image = make_roughness_image(size, 77);
+    for (const float factor : {1.0f, 0.8f}) {
+        const std::vector<std::vector<std::uint8_t>> levels = make_chain(image, size, make_widening(normals, 1.0f, factor, 1.0f));
+        // r from the 8-bit normals the chain reads
+        float mean[3] = {0.0f, 0.0f, 0.0f};
+        for (int x = 0; x < 2; ++x) {
+            float n[3];
+            for (int c = 0; c < 3; ++c) {
+                n[c] = (2.0f * static_cast<float>(normals[(static_cast<std::size_t>(x) * 4) + static_cast<std::size_t>(c)]) / 255.0f) - 1.0f;
+            }
+            const float length = std::sqrt((n[0] * n[0]) + (n[1] * n[1]) + (n[2] * n[2]));
+            for (int c = 0; c < 3; ++c) {
+                mean[c] += 0.5f * n[c] / length;
+            }
+        }
+        const float r     = std::sqrt((mean[0] * mean[0]) + (mean[1] * mean[1]) + (mean[2] * mean[2]));
+        const float kappa = ((3.0f * r) - (r * r * r)) / (1.0f - (r * r));
+        const float g     = 77.0f / 255.0f;
+        const float alpha = (factor * g) * (factor * g);
+        const float alpha_p = std::min(1.0f, std::sqrt((alpha * alpha) + (1.0f / kappa)));
+        const float g_p   = std::min(1.0f, std::sqrt(alpha_p) / factor);
+        const int   expected = static_cast<int>(std::lround(g_p * 255.0f));
+        EXPECT_GT(expected, 77);
+        EXPECT_LE(std::abs(static_cast<int>(levels[1][1]) - expected), 1) << "factor " << factor << " expected " << expected << " got " << static_cast<int>(levels[1][1]);
+        EXPECT_EQ(levels[0], image);
+    }
+}
+
+TEST(Image_encoder, widening_noise_only_raises_levels_below_zero)
+{
+    constexpr int size = 32;
+    const std::vector<std::uint8_t> normals = make_noise_normals(size);
+    const std::vector<std::uint8_t> image   = make_roughness_image(size, 77);
+    const std::vector<std::vector<std::uint8_t>> plain  = make_chain(image, size, {});
+    const std::vector<std::vector<std::uint8_t>> widened = make_chain(image, size, make_widening(normals, 1.0f, 1.0f, 1.0f));
+    ASSERT_EQ(plain.size(), widened.size());
+    EXPECT_EQ(plain[0], widened[0]);
+    for (std::size_t level = 1; level < plain.size(); ++level) {
+        for (std::size_t i = 0; i < plain[level].size(); i += 4) {
+            EXPECT_GE(widened[level][i + 1], plain[level][i + 1]);
+            EXPECT_EQ(widened[level][i], plain[level][i]);
+            EXPECT_EQ(widened[level][i + 2], plain[level][i + 2]);
+        }
+        EXPECT_GT(channel_sum(widened[level], 1), channel_sum(plain[level], 1)) << "level " << level;
+    }
+}
+
+TEST(Image_encoder, widening_with_no_strength_or_no_factor_changes_nothing)
+{
+    constexpr int size = 32;
+    const std::vector<std::uint8_t> normals = make_noise_normals(size);
+    const std::vector<std::uint8_t> image   = make_roughness_image(size, 77);
+    const std::vector<std::vector<std::uint8_t>> plain = make_chain(image, size, {});
+    EXPECT_EQ(plain, make_chain(image, size, make_widening(normals, 1.0f, 1.0f, 0.0f)));
+    EXPECT_EQ(plain, make_chain(image, size, make_widening(normals, 1.0f, 0.0f, 1.0f)));
+}
+
+TEST(Image_encoder, widening_grows_with_the_normal_scale)
+{
+    constexpr int size = 32;
+    const std::vector<std::uint8_t> normals = make_noise_normals(size);
+    const std::vector<std::uint8_t> image   = make_roughness_image(size, 40);
+    const std::vector<std::vector<std::uint8_t>> one = make_chain(image, size, make_widening(normals, 1.0f, 1.0f, 1.0f));
+    const std::vector<std::vector<std::uint8_t>> two = make_chain(image, size, make_widening(normals, 2.0f, 1.0f, 1.0f));
+    for (std::size_t level = 1; level < one.size(); ++level) {
+        EXPECT_GT(channel_sum(two[level], 1), channel_sum(one[level], 1)) << "level " << level;
+    }
+}
+
+TEST(Image_encoder, widening_a_smooth_field_adds_only_the_quantization)
+{
+    constexpr int size = 256;
+    const std::vector<std::uint8_t> normals = make_tilted_field(size, [](const int x, const int y, float& nx, float& ny) {
+        const float phase = 6.2831853f / static_cast<float>(size);
+        nx = 0.2f * std::cos(phase * static_cast<float>(x));
+        ny = 0.2f * std::sin(phase * static_cast<float>(y));
+    });
+    const std::vector<std::uint8_t> image = make_roughness_image(size, 26); // g 0.1
+    const std::vector<std::vector<std::uint8_t>> plain   = make_chain(image, size, {});
+    const std::vector<std::vector<std::uint8_t>> widened = make_chain(image, size, make_widening(normals, 1.0f, 1.0f, 1.0f));
+    // Levels 1 and 2 cover 2 and 4 texels of a 256 texel period; coarser levels hold real spread.
+    int worst = 0;
+    for (std::size_t level = 1; level <= 2; ++level) {
+        for (std::size_t i = 1; i < plain[level].size(); i += 4) {
+            worst = std::max(worst, static_cast<int>(widened[level][i]) - static_cast<int>(plain[level][i]));
+        }
+    }
+    EXPECT_LE(worst, 2) << "worst added codes " << worst;
+}
+
 } // anonymous namespace
 
