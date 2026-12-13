@@ -7,7 +7,18 @@ backends and on Vulkan, and the CPU encoders are timed in "Measurements".
 The Fable review R2 (and R1, which it was to include) and the final pass of
 step 7 were skipped on the user's word (2026-12-13): each step ran its own
 checks on Metal, Metal 4 and Vulkan, the whole suites did not run on the
-result. The user's windowed check and phase 2 remain.
+result. The user's windowed check of milestone 1 remains.
+
+Phase 2 is started (the user, 2026-12-13: "Instead do the metal gpu
+compression", in place of the review and the final pass). State:
+
+- Unit 8, the fork change, is committed as ffedfcbc on the local branch
+  `block-kernels` of the mango clone, on top of the pin de944e4a. It is not
+  pushed, its pull request is not open, and erhe's pin has not moved.
+- Unit 9, BC7 and the compute implementation, has not started; "Compute path
+  on Metal" has what its brief needs.
+- Order after it: ASTC `High` (dual plane) before the other kernels, since
+  the CPU takes 4 s for a 2048 dual plane chain and 0.1 s for BC7.
 
 Compressed texture graph bakes, and the other users of
 `erhe::graphics::Block_compressor`, on the Metal and Metal 4 backends. Extends
@@ -504,6 +515,39 @@ and the user pushes and opens the pull request.
   request says so and leaves writing it to upstream, as ruling D1 has it.
   ASTC `High` (Arm astc-encoder, Apache-2.0, with host-side tables) is not
   exported by this change; exporting it is part of the unit that ports it.
+
+### Compute path on Metal (for unit 9)
+
+Read from the source on 2026-12-13, nothing run:
+
+- Smallest examples: `make_probe()` in `test_resource_barriers.cpp` (compute
+  `texelFetch`, storage buffer, host readback) and `test_compute_ubo.cpp` (a
+  uniform and a storage block in one dispatch). A shader is built from a
+  string in memory (`Shader_stages_create_info::shaders`, wrapper
+  `Gpu_test::make_compute_program`); erhe emits `#version`, the sampler and
+  the blocks from the bind group layout and `interface_blocks`, so the source
+  is the kernel's body alone. Names have to match the body: the sampler
+  `uSrc`, the `Blocks` buffer and the parameter block's instance name.
+- No push constants; uniform and storage blocks take Metal buffer indices
+  0 - 12 (`doc/erhe/metal_backend.md`).
+- Threads: `get_command_buffer()`, the submits and
+  `Device::submit_command_buffer_and_wait()` assert no main or render role on
+  Metal and Metal 4; texture and buffer creation is allowed on any thread by
+  the tables of `doc/erhe/metal_backend.md`. No test does this on a worker
+  while frames run: the unit adds one. A worker needs its own
+  `Scoped_transient_object_pool` and the compressor its own command buffer
+  thread slot (3 - 5 are free; 7 is the synchronous readback of the main
+  thread) with a mutex around the calls, as Vulkan's serializes.
+- A command buffer allocated on a worker is charged to the frame current at
+  its allocation: check frame retirement against a long encode that crosses
+  frame ends.
+- The source goes into a `format_8_vec4_unorm` texture, so sRGB codes reach
+  the encoder unchanged. The compressor is made right after the `Device` in
+  `editor.cpp`; compile the shader on the first encode, as Vulkan does.
+- `test_block_compressor.cpp`: nine cases skip on `!is_available()` and become
+  the gate on Metal; the ASTC ones are gated on `can_encode()`,
+  `unavailable_off_vulkan` goes or inverts, and the never-written texture case
+  depends on what Metal tracks as a texture's layout.
 
 Phase 2 units, briefed when it starts:
 

@@ -24,7 +24,7 @@ Item 44 is next (user, 2026-12-12: "After context reset, we shall resume
 texture graph tests", on an Opus model); item 42 continues after it. Item 43
 waits until the user asks for it; item 45 follows item 44. Item 47 is
 planned and ruled.
-Item 48 waits for the user's windowed check.
+Item 48 is worked first (user, 2026-12-13).
 
 1. Quest session follow-ups: "Quest session follow-ups" below
    (`doc/agents/quest.md` "Bistro scene data on the device").
@@ -181,9 +181,9 @@ Item 48 waits for the user's windowed check.
     node that owns a render target, defaulting to 1.0 of the consuming
     output, the largest where there are several; ruled, ready
     (`doc/plans/texture_graph_node_resolution.md`).
-48. Block compression on native Metal: reviewed and ruled by the user
-    (2026-12-13), milestone 1 is built; the user's windowed check and phase 2 remain
-    (`doc/plans/metal_block_compression.md`).
+48. Block compression on native Metal: the CPU path (milestone 1) is built;
+    phase 2, the GPU encoder, is next: unit 8's push and pin, then unit 9
+    (`doc/plans/metal_block_compression.md`, its state at the top).
 
 ## MoltenVK retirement
 
