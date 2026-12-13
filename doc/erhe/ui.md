@@ -36,3 +36,8 @@ Font rasterization and text layout utilities. Renders TrueType/OpenType fonts in
   glyph alone. `print()` writes the outlines of the whole string as black
   quads first and then the fills, whose quads `text.vert` tells by w = 0, so
   no outline covers a neighbour's fill.
+- `print()` keeps the fraction of the pen position and rounds each glyph to a
+  pixel, so a line is as wide as `measure()` says. A glyph the packer rotated
+  has its top at the left edge of its atlas rectangle, so its padding is
+  measured from the top. `erhe_renderer_gpu_tests` (`Text_renderer_gpu_test`)
+  checks both, with and without an outline.

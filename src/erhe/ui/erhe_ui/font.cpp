@@ -27,6 +27,7 @@
 
 #include <SkylineBinPack.h> // RectangleBinPack
 
+#include <cmath>
 #include <initializer_list>
 #include <span>
 #include <stdexcept>
@@ -311,10 +312,11 @@ auto Font::render(erhe::graphics::Command_buffer& init_command_buffer) -> bool
             d.v[3] =  fy       * y_scale;
         }
         if (render) {
+            // A rotated glyph has its top at the left edge of its rectangle.
             m_bitmap->blit<false>(
                 g->bitmap.width,
                 g->bitmap.height,
-                r.x + 1 + std::max(0, rotated ? (g->bitmap.bottom - box.bottom) : (g->bitmap.left   - box.left  )),
+                r.x + 1 + std::max(0, rotated ? (box.top - g->bitmap.top) : (g->bitmap.left - box.left)),
                 r.y + 1 + std::max(0, rotated ? (g->bitmap.left   - box.left  ) : (g->bitmap.bottom - box.bottom)),
                 g->buffer(),
                 g->bitmap.pitch,
@@ -329,7 +331,7 @@ auto Font::render(erhe::graphics::Command_buffer& init_command_buffer) -> bool
                     m_bitmap->blit<true>(
                         og->bitmap.width,
                         og->bitmap.height,
-                        r.x + 1 + std::max(0, rotated ? (og->bitmap.bottom - box.bottom) : (og->bitmap.left   - box.left  )),
+                        r.x + 1 + std::max(0, rotated ? (box.top - og->bitmap.top) : (og->bitmap.left - box.left)),
                         r.y + 1 + std::max(0, rotated ? (og->bitmap.left   - box.left  ) : (og->bitmap.bottom - box.bottom)),
                         og->buffer(),
                         og->bitmap.pitch,
@@ -613,10 +615,6 @@ auto Font::print(
         glm::vec2      pen{text_position};
         for (unsigned int i = 0; i < glyph_count; ++i) {
             const auto glyph_id  = glyph_info[i].codepoint;
-            const int  x_offset  = glyph_pos[i].x_offset  / 64;
-            const int  y_offset  = glyph_pos[i].y_offset  / 64;
-            const int  x_advance = glyph_pos[i].x_advance / 64;
-            const int  y_advance = glyph_pos[i].y_advance / 64;
             const auto j = m_glyph_to_char.find(glyph_id);
             if (j != m_glyph_to_char.end()) {
                 const ft_char& font_char = m_chars_256[static_cast<unsigned char>(j->second)];
@@ -625,8 +623,9 @@ auto Font::print(
                         return quads_printed;
                     }
 
-                    const int x  = static_cast<int>(pen.x) + x_offset;
-                    const int y  = static_cast<int>(pen.y) + y_offset;
+                    // Each glyph is rounded to a pixel; the pen keeps its fraction, as in measure().
+                    const int x  = static_cast<int>(std::lround(pen.x + (static_cast<float>(glyph_pos[i].x_offset) / 64.0f)));
+                    const int y  = static_cast<int>(std::lround(pen.y + (static_cast<float>(glyph_pos[i].y_offset) / 64.0f)));
                     const int x0 = x + font_char.b_left;
                     const int y0 = y + to_window_y(font_char.b_bottom);
                     const int x1 = x0 + font_char.width;
@@ -666,8 +665,8 @@ auto Font::print(
                     ++quads_printed;
                 }
             }
-            pen.x += static_cast<float>(x_advance);
-            pen.y += static_cast<float>(y_advance);
+            pen.x += static_cast<float>(glyph_pos[i].x_advance) / 64.0f;
+            pen.y += static_cast<float>(glyph_pos[i].y_advance) / 64.0f;
         }
     }
 

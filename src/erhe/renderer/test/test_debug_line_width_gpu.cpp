@@ -20,7 +20,6 @@
 
 #include "erhe_renderer/debug_renderer.hpp"
 #include "erhe_renderer/primitive_renderer.hpp"
-#include "erhe_renderer/renderer_log.hpp"
 #include "erhe_renderer/view.hpp"
 
 #include "erhe_graphics/command_buffer.hpp"
@@ -155,12 +154,6 @@ protected:
     void SetUp() override
     {
         Gpu_test::SetUp();
-
-        static bool s_logging_initialized = false;
-        if (!s_logging_initialized) {
-            erhe::renderer::initialize_logging();
-            s_logging_initialized = true;
-        }
 
         ASSERT_TRUE(std::filesystem::exists("res/shaders/compute_before_line.comp"))
             << "Debug_renderer shaders not found from working directory " << std::filesystem::current_path().string();

@@ -7,14 +7,17 @@ if (TARGET erhe::gpu_test_support)
     add_executable(${_gpu_target}
         main.cpp
         test_debug_line_width_gpu.cpp
+        test_text_renderer_gpu.cpp
     )
 
     target_link_libraries(${_gpu_target}
         PRIVATE
             erhe::gpu_test_support
             erhe::renderer
+            erhe::file
             erhe::graphics
             erhe::log
+            erhe::ui
             erhe::verify
             GTest::gtest
     )
