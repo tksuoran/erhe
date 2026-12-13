@@ -48,9 +48,7 @@ compression", in place of the review and the final pass). State:
 What remains:
 
 - The user's windowed check (step 7), now with the GPU encoder.
-- The user's word on whether ASTC items the CPU encoder stored are encoded
-  again: `c_bake_encode_recipe_version` is unchanged (decision M4), so they
-  stay until their graph changes.
+- The encoder as a scene property (decision M6), being built.
 - Windows and Android: mango's new sources have not been compiled with MSVC or
   the NDK, nor the OpenGL side of `Submit_status`.
 - The pull requests tksuoran/mango#1 and #2, which the pin depends on.
@@ -310,6 +308,9 @@ the main thread while the editor draws.
 
 ### M4. A key names the encoder input, never the encoder
 
+For the bakes, decision M6 replaces this: their key names the scene's choice of
+encoder.
+
 Blocks of a CPU encoder and of a GPU encoder share the store key and the
 Texture item key of the same bake. This is the rule in force:
 `doc/editor/prepared_assets.md` ("The key names no encoder: the GPU
@@ -338,6 +339,30 @@ a commit of it
 (`doc/cmake_conventions.md`: the work happens in the clone the user prepares,
 the user pushes, the pin moves once the commit is on GitHub). erhe carries no
 copy of a kernel. The fork change is phase 2's unit 8 ("Fast path").
+
+### M6. The scene chooses the encoder, and the key names the choice
+
+The user, 2026-12-13, asked whether the ASTC items the CPU encoder stored are
+to be encoded again: "Make different encoders (CPU and GPU) explicitly
+selectable in Scene property". This replaces decision M4 for the bakes.
+
+- `Scene_settings::graph_bake_encoder`, enum `Graph_bake_encoder`: `gpu` (the
+  default) and `cpu`. Row "Compressed Bake Encoder" under "Texture Graph
+  Bakes" beside the family; MCP `set_scene_settings`; the struct's next
+  version. `cpu` encodes every bake with the CPU encoders on every backend;
+  `gpu` uses the GPU encoder where the backend has one for the format and the
+  source, else the CPU encoder (OpenGL, ASTC with alpha).
+- The key of a compressed bake names the choice, not the encoder that ran: a
+  scene finds its stored blocks on another backend or on the Quest without
+  encoding again, and the items of both choices lie side by side, so a switch
+  back reads them. Items stored before name no choice and are encoded again
+  once.
+- Change site and install as for the family (decision M2): each compressed
+  graph of the scene leaves its compression and is compressed again with the
+  new choice.
+- Export encodes a missing item with the scene's choice.
+- The glTF load-time reduction is not a bake and keeps its own chooser and
+  cache key.
 
 ## Rulings
 
