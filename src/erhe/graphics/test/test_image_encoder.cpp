@@ -130,7 +130,7 @@ TEST(Image_encoder, wrapped_levels_follow_a_shift_of_a_tiling_image)
     constexpr int height = 32;
     for (const Format format : {Format::format_8_vec4_unorm, Format::format_8_vec4_srgb}) {
         const bool srgb = (format == Format::format_8_vec4_srgb);
-        for (const Mip_filter filter : {Mip_filter::box, Mip_filter::lanczos}) {
+        for (const Mip_filter filter : {Mip_filter::box, Mip_filter::lanczos, Mip_filter::kaiser, Mip_filter::mitchell}) {
             std::vector<std::vector<std::uint8_t>> levels;
             std::vector<std::vector<std::uint8_t>> shifted_levels;
             const Mip_filtering wrap{.filter = filter, .edge_u = Mip_edge::wrap, .edge_v = Mip_edge::wrap};
@@ -159,7 +159,7 @@ TEST(Image_encoder, mip_chain_keeps_a_constant_image_and_halves_odd_sizes)
     for (int i = 0; i < width * height; ++i) {
         pixels.insert(pixels.end(), {200, 90, 17, 128});
     }
-    for (const Mip_filter filter : {Mip_filter::box, Mip_filter::lanczos}) {
+    for (const Mip_filter filter : {Mip_filter::box, Mip_filter::lanczos, Mip_filter::kaiser, Mip_filter::mitchell}) {
         for (const Mip_edge edge : {Mip_edge::clamp, Mip_edge::wrap, Mip_edge::mirror}) {
             std::vector<std::vector<std::uint8_t>> levels;
             erhe::graphics::make_rgba8_mip_chain(pixels, width, height, true, Mip_filtering{.filter = filter, .edge_u = edge, .edge_v = edge}, 0, levels);
@@ -358,6 +358,99 @@ TEST(Image_encoder, lanczos_levels_stay_in_range)
     }
 }
 
+// A step edge and a Nyquist checkerboard, of every filter: the plateaus the
+// kernel does not reach keep their value, and the checkerboard is its mean.
+TEST(Image_encoder, every_filter_keeps_plateaus_and_the_checkerboard_mean)
+{
+    constexpr int width  = 32;
+    constexpr int height = 8;
+
+    std::vector<std::uint8_t> step;
+    std::vector<std::uint8_t> checker;
+    for (int y = 0; y < height; ++y) {
+        for (int x = 0; x < width; ++x) {
+            const std::uint8_t step_value    = (x < (width / 2)) ? 20 : 230;
+            const std::uint8_t checker_value = (((x + y) % 2) == 0) ? 0 : 255;
+            step.insert   (step.end(),    {step_value,    step_value,    step_value,    255});
+            checker.insert(checker.end(), {checker_value, checker_value, checker_value, 255});
+        }
+    }
+
+    for (const Mip_filter filter : {Mip_filter::box, Mip_filter::lanczos, Mip_filter::kaiser, Mip_filter::mitchell}) {
+        std::vector<std::vector<std::uint8_t>> levels;
+        const Mip_filtering clamp_edges{.filter = filter};
+        erhe::graphics::make_rgba8_mip_chain(step, width, height, false, clamp_edges, 2, levels);
+        ASSERT_EQ(levels.size(), std::size_t{2});
+        for (int x = 0; x <= 4; ++x) { // the widest kernel reaches 8 source texels from 2x + 0.5
+            EXPECT_EQ(levels[1][static_cast<std::size_t>(x) * 4], 20) << "filter " << static_cast<unsigned int>(filter);
+        }
+        for (int x = 11; x < (width / 2); ++x) {
+            EXPECT_EQ(levels[1][static_cast<std::size_t>(x) * 4], 230) << "filter " << static_cast<unsigned int>(filter);
+        }
+
+        const Mip_filtering wrap{.filter = filter, .edge_u = Mip_edge::wrap, .edge_v = Mip_edge::wrap};
+        erhe::graphics::make_rgba8_mip_chain(checker, width, height, false, wrap, 0, levels);
+        ASSERT_EQ(static_cast<int>(levels.size()), erhe::graphics::get_texture_level_count(width, height));
+        for (std::size_t level = 1; level < levels.size(); ++level) {
+            for (std::size_t i = 0; i < levels[level].size(); i += 4) {
+                EXPECT_NEAR(static_cast<int>(levels[level][i]), 128, 2) << "filter " << static_cast<unsigned int>(filter) << " level " << level;
+            }
+        }
+    }
+}
+
+// A smooth tiling field: period 8 texels, so a halving loses little of it.
+[[nodiscard]] auto make_smooth(const int size) -> std::vector<std::uint8_t>
+{
+    constexpr double two_pi = 6.283185307179586;
+    std::vector<std::uint8_t> pixels;
+    for (int y = 0; y < size; ++y) {
+        for (int x = 0; x < size; ++x) {
+            const double u = static_cast<double>(x) / 8.0;
+            const double v = static_cast<double>(y) / 8.0;
+            pixels.push_back(static_cast<std::uint8_t>(std::lround(127.5 + (110.0 * std::sin(two_pi * u)))));
+            pixels.push_back(static_cast<std::uint8_t>(std::lround(127.5 + (110.0 * std::cos(two_pi * v)))));
+            pixels.push_back(static_cast<std::uint8_t>(std::lround(127.5 + (110.0 * std::sin(two_pi * (u + v))))));
+            pixels.push_back(255);
+        }
+    }
+    return pixels;
+}
+
+TEST(Image_encoder, kaiser_at_three_lobes_is_close_to_lanczos_at_three)
+{
+    constexpr int size = 32;
+    const std::vector<std::uint8_t> pixels = make_smooth(size);
+    std::vector<std::vector<std::uint8_t>> lanczos_levels;
+    std::vector<std::vector<std::uint8_t>> kaiser_levels;
+    const Mip_filtering lanczos{.filter = Mip_filter::lanczos, .edge_u = Mip_edge::wrap, .edge_v = Mip_edge::wrap};
+    const Mip_filtering kaiser {.filter = Mip_filter::kaiser,  .edge_u = Mip_edge::wrap, .edge_v = Mip_edge::wrap};
+    erhe::graphics::make_rgba8_mip_chain(pixels, size, size, false, lanczos, 3, lanczos_levels);
+    erhe::graphics::make_rgba8_mip_chain(pixels, size, size, false, kaiser,  3, kaiser_levels);
+    ASSERT_EQ(lanczos_levels.size(), std::size_t{3});
+    for (std::size_t level = 1; level < lanczos_levels.size(); ++level) {
+        // The windows differ; the lobe count, which decides the result, does not.
+        EXPECT_LE(max_difference(lanczos_levels[level], kaiser_levels[level]), 2) << "level " << level;
+    }
+}
+
+TEST(Image_encoder, the_lobe_count_changes_the_level)
+{
+    constexpr int width  = 64;
+    constexpr int height = 32;
+    const std::vector<std::uint8_t> pixels = make_periodic(width, height, 0, 0);
+    for (const Mip_filter filter : {Mip_filter::lanczos, Mip_filter::kaiser}) {
+        std::vector<std::vector<std::uint8_t>> two_lobes;
+        std::vector<std::vector<std::uint8_t>> three_lobes;
+        Mip_filtering filtering{.filter = filter, .edge_u = Mip_edge::wrap, .edge_v = Mip_edge::wrap};
+        filtering.lobes = 2.0f;
+        erhe::graphics::make_rgba8_mip_chain(pixels, width, height, false, filtering, 2, two_lobes);
+        filtering.lobes = 3.0f;
+        erhe::graphics::make_rgba8_mip_chain(pixels, width, height, false, filtering, 2, three_lobes);
+        EXPECT_GT(max_difference(two_lobes[1], three_lobes[1]), 1) << "filter " << static_cast<unsigned int>(filter);
+    }
+}
+
 // A tilted, tiling normal field: a constant one, or a sine height field's gradient.
 [[nodiscard]] auto make_normal_field(const int size, const bool sine) -> std::vector<std::uint8_t>
 {
@@ -415,7 +508,7 @@ TEST(Image_encoder, unit_vector_levels_stay_unit_length_where_color_levels_short
     constexpr float bound = 2.0f / 255.0f; // a length moves by at most this when its three codes round
     for (const bool sine : {false, true}) {
         const std::vector<std::uint8_t> source = make_normal_field(size, sine);
-        for (const Mip_filter filter : {Mip_filter::box, Mip_filter::lanczos}) {
+        for (const Mip_filter filter : {Mip_filter::box, Mip_filter::lanczos, Mip_filter::kaiser, Mip_filter::mitchell}) {
             Mip_filtering unit{.content = Mip_content::unit_vector_xyz};
             Mip_filtering color{};
             unit.filter  = filter;

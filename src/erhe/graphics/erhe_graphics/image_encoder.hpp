@@ -22,7 +22,9 @@ enum class Block_encode_format : unsigned int {
 // The resampling filter of the levels (doc/erhe/graphics.md "Image reduction").
 enum class Mip_filter : unsigned int {
     box = 0, // 2x2 average on even sizes; no ringing, for masks and packed data
-    lanczos  // LANCIR Lanczos a = 3: sharper levels, slight ringing (clamped to [0, 1])
+    lanczos, // LANCIR sinc windowed by sinc over lobes: the sharpest levels, slight ringing (clamped to [0, 1])
+    kaiser,  // sinc windowed by a Kaiser window of kaiser_alpha over lobes: lanczos with a softer window
+    mitchell // Mitchell-Netravali B = C = 1/3, support 2: the least ringing of the sinc filters, softer levels
 };
 
 // How the filter reads past an edge, per axis: wrap for a tiling texture.
@@ -43,9 +45,11 @@ class Mip_filtering
 {
 public:
     Mip_content content{Mip_content::color}; // a unit vector mode needs srgb false
-    Mip_filter filter{Mip_filter::box};
-    Mip_edge   edge_u{Mip_edge::clamp};
-    Mip_edge   edge_v{Mip_edge::clamp};
+    Mip_filter  filter {Mip_filter::box};
+    Mip_edge    edge_u {Mip_edge::clamp};
+    Mip_edge    edge_v {Mip_edge::clamp};
+    float       lobes       {3.0f}; // half the width of lanczos and kaiser, clamped to [2, 4]
+    float       kaiser_alpha{4.0f}; // kaiser only, clamped to [0, 16]: higher is softer
 };
 
 class Image_reduction

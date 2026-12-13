@@ -86,6 +86,125 @@ constexpr std::size_t linear_to_srgb_table_size = 4096;
     }
 }
 
+// The parameters are user settings: the ranges the filters are defined over.
+[[nodiscard]] auto get_lobes(const Mip_filtering& filtering) -> double
+{
+    return static_cast<double>(std::clamp(filtering.lobes, 2.0f, 4.0f));
+}
+
+[[nodiscard]] auto get_kaiser_alpha(const Mip_filtering& filtering) -> double
+{
+    return static_cast<double>(std::clamp(filtering.kaiser_alpha, 0.0f, 16.0f));
+}
+
+[[nodiscard]] auto sinc(const double x) -> double
+{
+    if (std::abs(x) < 1.0e-12) {
+        return 1.0;
+    }
+    const double pi_x = 3.141592653589793 * x;
+    return std::sin(pi_x) / pi_x;
+}
+
+// Modified Bessel function of the first kind of order zero, by its power series.
+[[nodiscard]] auto bessel_i0(const double x) -> double
+{
+    const double quarter_square = 0.25 * x * x;
+    double       term           = 1.0;
+    double       sum            = 1.0;
+    for (int i = 1; i < 64; ++i) {
+        term *= quarter_square / (static_cast<double>(i) * static_cast<double>(i));
+        sum  += term;
+        if (term < (1.0e-17 * sum)) {
+            break;
+        }
+    }
+    return sum;
+}
+
+[[nodiscard]] auto kaiser_weight(const double x, const double lobes, const double alpha) -> double
+{
+    if (std::abs(x) >= lobes) {
+        return 0.0;
+    }
+    const double t = x / lobes;
+    return sinc(x) * (bessel_i0(alpha * std::sqrt(1.0 - (t * t))) / bessel_i0(alpha));
+}
+
+[[nodiscard]] auto mitchell_weight(const double x) -> double
+{
+    constexpr double b = 1.0 / 3.0;
+    constexpr double c = 1.0 / 3.0;
+    const double     t = std::abs(x);
+    if (t < 1.0) {
+        return (((12.0 - (9.0 * b) - (6.0 * c)) * (t * t * t)) + ((-18.0 + (12.0 * b) + (6.0 * c)) * (t * t)) + (6.0 - (2.0 * b))) / 6.0;
+    }
+    if (t < 2.0) {
+        return (((-b - (6.0 * c)) * (t * t * t)) + (((6.0 * b) + (30.0 * c)) * (t * t)) + ((-(12.0 * b) - (48.0 * c)) * t) + ((8.0 * b) + (24.0 * c))) / 6.0;
+    }
+    return 0.0;
+}
+
+[[nodiscard]] auto kernel_weight(const Mip_filter filter, const double x, const double lobes, const double alpha) -> double
+{
+    return (filter == Mip_filter::kaiser) ? kaiser_weight(x, lobes, alpha) : mitchell_weight(x);
+}
+
+[[nodiscard]] auto kernel_support(const Mip_filter filter, const double lobes) -> double
+{
+    return (filter == Mip_filter::kaiser) ? lobes : 2.0;
+}
+
+// The source texels and weights of every destination texel of one axis: the
+// kernel stretched by the reduction factor, normalized to sum one per texel.
+class Kernel_axis
+{
+public:
+    void build(const int src_size, const int dst_size, const Mip_edge edge, const Mip_filtering& filtering)
+    {
+        m_offset.clear();
+        m_source_index.clear();
+        m_weight.clear();
+        const double lobes   = get_lobes(filtering);
+        const double alpha   = get_kaiser_alpha(filtering);
+        const double scale   = static_cast<double>(src_size) / static_cast<double>(dst_size);
+        const double reach   = kernel_support(filtering.filter, lobes) * scale;
+        for (int i = 0; i < dst_size; ++i) {
+            m_offset.push_back(static_cast<int>(m_weight.size()));
+            const double center = ((static_cast<double>(i) + 0.5) * scale) - 0.5;
+            const int    first  = static_cast<int>(std::ceil (center - reach));
+            const int    last   = static_cast<int>(std::floor(center + reach));
+            const std::size_t tap_begin = m_weight.size();
+            double            sum       = 0.0;
+            for (int j = first; j <= last; ++j) {
+                const double weight = kernel_weight(filtering.filter, (static_cast<double>(j) - center) / scale, lobes, alpha);
+                if (weight == 0.0) {
+                    continue;
+                }
+                m_source_index.push_back(edge_index(j, src_size, edge));
+                m_weight.push_back(static_cast<float>(weight));
+                sum += weight;
+            }
+            ERHE_VERIFY(sum > 0.0);
+            const float normalization = static_cast<float>(1.0 / sum);
+            for (std::size_t tap = tap_begin, end = m_weight.size(); tap < end; ++tap) {
+                m_weight[tap] *= normalization;
+            }
+        }
+        m_offset.push_back(static_cast<int>(m_weight.size()));
+    }
+
+    [[nodiscard]] auto get_first_tap(const int i) const -> int { return m_offset[static_cast<std::size_t>(i)]; }
+    [[nodiscard]] auto get_tap_end  (const int i) const -> int { return m_offset[static_cast<std::size_t>(i) + 1]; }
+    [[nodiscard]] auto get_source_index(const int tap) const -> int   { return m_source_index[static_cast<std::size_t>(tap)]; }
+    [[nodiscard]] auto get_weight      (const int tap) const -> float { return m_weight      [static_cast<std::size_t>(tap)]; }
+
+private:
+    std::vector<int>   m_offset;       // dst_size + 1 entries into the taps
+    std::vector<int>   m_source_index;
+    std::vector<float> m_weight;
+};
+
 [[nodiscard]] auto get_box_resample_filter() -> const basisu::resample_filter&
 {
     const int index = basisu::find_resample_filter("box");
@@ -167,10 +286,12 @@ public:
     {
         const int dst_width  = std::max(1, m_width  / 2);
         const int dst_height = std::max(1, m_height / 2);
-        if (m_filtering.filter == Mip_filter::lanczos) {
-            next_level_lanczos(dst_width, dst_height);
-        } else {
-            next_level_box(dst_width, dst_height);
+        switch (m_filtering.filter) {
+            case Mip_filter::lanczos:  next_level_lanczos(dst_width, dst_height); break;
+            case Mip_filter::kaiser:
+            case Mip_filter::mitchell: next_level_kernel (dst_width, dst_height); break;
+            case Mip_filter::box:
+            default:                   next_level_box    (dst_width, dst_height); break;
         }
         m_width  = dst_width;
         m_height = dst_height;
@@ -273,6 +394,47 @@ private:
         }
     }
 
+    // Two separable passes over the weight tables, which the resampler keeps.
+    void next_level_kernel(const int dst_width, const int dst_height)
+    {
+        m_kernel_u.build(m_width,  dst_width,  m_filtering.edge_u, m_filtering);
+        m_kernel_v.build(m_height, dst_height, m_filtering.edge_v, m_filtering);
+
+        // Horizontal pass: m_height rows of dst_width texels.
+        m_scratch.assign(static_cast<std::size_t>(dst_width) * static_cast<std::size_t>(m_height) * 4, 0.0f);
+        for (int y = 0; y < m_height; ++y) {
+            const float* src_row = &m_level  [static_cast<std::size_t>(y) * static_cast<std::size_t>(m_width)   * 4];
+            float*       dst_row = &m_scratch[static_cast<std::size_t>(y) * static_cast<std::size_t>(dst_width) * 4];
+            for (int x = 0; x < dst_width; ++x) {
+                float* out = &dst_row[static_cast<std::size_t>(x) * 4];
+                for (int tap = m_kernel_u.get_first_tap(x), end = m_kernel_u.get_tap_end(x); tap < end; ++tap) {
+                    const float  weight = m_kernel_u.get_weight(tap);
+                    const float* in     = &src_row[static_cast<std::size_t>(m_kernel_u.get_source_index(tap)) * 4];
+                    for (int c = 0; c < 4; ++c) {
+                        out[c] += weight * in[c];
+                    }
+                }
+            }
+        }
+
+        // Vertical pass into the new level, clamped: a sinc lobe rings past [0, 1].
+        m_level.assign(static_cast<std::size_t>(dst_width) * static_cast<std::size_t>(dst_height) * 4, 0.0f);
+        const std::size_t row_values = static_cast<std::size_t>(dst_width) * 4;
+        for (int y = 0; y < dst_height; ++y) {
+            float* dst_row = &m_level[static_cast<std::size_t>(y) * row_values];
+            for (int tap = m_kernel_v.get_first_tap(y), end = m_kernel_v.get_tap_end(y); tap < end; ++tap) {
+                const float  weight  = m_kernel_v.get_weight(tap);
+                const float* src_row = &m_scratch[static_cast<std::size_t>(m_kernel_v.get_source_index(tap)) * row_values];
+                for (std::size_t i = 0; i < row_values; ++i) {
+                    dst_row[i] += weight * src_row[i];
+                }
+            }
+            for (std::size_t i = 0; i < row_values; ++i) {
+                dst_row[i] = std::clamp(dst_row[i], 0.0f, 1.0f);
+            }
+        }
+    }
+
     // LANCIR replicates the edge texel, so the level is resized from a padded
     // copy whose margin holds what the axis' Mip_edge reads past the edge.
     void next_level_lanczos(const int dst_width, const int dst_height)
@@ -286,6 +448,7 @@ private:
         params.ky = static_cast<double>(m_height) / static_cast<double>(dst_height);
         params.ox = static_cast<double>(lanczos_margin); // LANCIR adds the centering half step itself
         params.oy = static_cast<double>(lanczos_margin);
+        params.la = get_lobes(m_filtering);
         const int line_count = m_lanczos.resizeImage<float, float>(
             m_scratch.data(), padded_width, padded_height,
             m_next.data(), dst_width, dst_height,
@@ -314,7 +477,7 @@ private:
         }
     }
 
-    // Lanczos a = 3 at step 2 reaches 6 source texels; 8 keeps the padded width even.
+    // Lanczos at 4 lobes and step 2 reaches 8 source texels, the widest setting.
     static constexpr int lanczos_margin = 8;
 
     int                m_width;
@@ -324,6 +487,8 @@ private:
     std::vector<float> m_level;
     std::vector<float> m_scratch;
     std::vector<float> m_next;
+    Kernel_axis        m_kernel_u;
+    Kernel_axis        m_kernel_v;
     avir::CLancIR      m_lanczos; // holds its buffers between calls and is not thread-safe
 };
 
