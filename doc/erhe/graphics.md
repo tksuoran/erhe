@@ -231,6 +231,12 @@ The contract for each entry point:
   `presentDrawable` on every swapchain whose cb engaged it via
   `begin_swapchain`. Implicit present is the rule: there is no
   separate `Device::present` call.
+- `submit_command_buffer_and_wait(command_buffer)` -- submit one cb and block
+  until the GPU is done with it, callable in the middle of a frame. Returns
+  `Submit_status`: `failed` when the cb ended with a GPU error (Metal and
+  Metal 4, which also log it) or was never begun; what it was to write is then
+  undefined. Vulkan stops the program on a lost device, and OpenGL reports no
+  outcome, so both return `completed`.
 - `end_frame(frame_id)` -- **end the oldest open frame. That is the entire
   contract.** Verifies that `frame_id` is the oldest open frame. Does not
   submit, does not present. Mechanically it signals the device timeline
@@ -1352,17 +1358,28 @@ Tests: `erhe_graphics_tests` `Basis_encoder.*`.
 ## GPU block compressor
 
 `Block_compressor` (`erhe_graphics/block_compressor.hpp`) encodes one level
-to block bytes on the GPU. The target is an `erhe::dataformat::Format`
-(`can_encode()`: BC1, BC3, BC4, BC5, BC6H, BC7 and ASTC 4x4, the only ASTC
-footprint `erhe::dataformat` names), the effort `fast` or `high`. The source
-is one of:
+to block bytes on the GPU. The target is an `erhe::dataformat::Format` the
+backend's encoder writes, the effort `fast` or `high`:
+
+| Backend | Implementation | `can_encode()` |
+|---|---|---|
+| Vulkan | `vulkan/vulkan_block_compressor.cpp` over mango's Vulkan codec | BC1, BC3, BC4, BC5, BC6H, BC7 and ASTC 4x4, the only ASTC footprint `erhe::dataformat` names |
+| Metal, Metal 4 | `compute_block_compressor.cpp`, "Compute block encoder" below | BC7 (UNORM and sRGB); both efforts give the same blocks |
+| OpenGL, none | a stub: `is_available()` is false, `compress()` returns `unavailable` | nothing |
+
+`can_encode()` false means "no GPU encoder of this format", not "cannot
+compress": every caller keeps the CPU encoders of "Image reduction"
+(`reduce_rgba8_image()` chooses per chain), so the texture graph bakes and the
+glTF load-time reduction compress on every backend. The source is one of:
 
 - RGBA8 host pixels, encoded as stored codes: the target format names their
   color space, so sRGB data reaches an sRGB target this way.
 - A `Texture` level of layer 0: a 2D, single sample texture with sampled
   usage, an uncompressed UNORM, SNORM or float color format (not sRGB, whose
   sampling would hand the encoder linear values; not integer or scaled), and
-  the level tracked in `SHADER_READ_ONLY_OPTIMAL`. Any extent is accepted;
+  on Vulkan the level tracked in `SHADER_READ_ONLY_OPTIMAL` (the Metal
+  backends track no layout, so a level never written is encoded as it is).
+  Any extent is accepted;
   partial edge blocks are encoded. The tracked layout advances when a
   barrier is recorded, not when it is submitted, and nothing records which
   command buffers wrote a texture, so the caller keeps this contract:
@@ -1370,24 +1387,65 @@ is one of:
   after it by a handoff), after the command buffer holding them was
   submitted (`submit_command_buffers()` / `submit_command_buffer_and_wait()`
   returned, or the frame that recorded them ended), and no other thread
-  records commands for the texture until `compress()` returns. Submission
-  order on the graphics queue then makes the writes visible to the encode.
+  records commands for the texture until `compress()` returns. On Vulkan
+  mango records no barrier for the source, so the barrier that ends the writes
+  also covers compute shader reads (`sampled` without a stage qualifier, or
+  with `compute_shader`); the compute encoder records its own.
 
 A refused source returns `invalid_source`, a format the encoder cannot
-write `unsupported_format`, each with a logged warning. On Vulkan the
-compressor owns one `mango::vulkan::Allocator` adopting the device's
-`VmaAllocator` and one `mango::vulkan::TextureCompressor` on the graphics
-queue, whose submits take `get_queue_mutex()` for the `vkQueueSubmit` only;
-`compress()` blocks until its fence signals, and calls are serialized. Each
-codec compiles its shaders on its first encode. Only the Vulkan backend has a
-GPU encoder: on OpenGL, Metal, Metal 4 and none `is_available()` is false and
-`compress()` returns `unavailable`. That means "no GPU block encoder", not
-"cannot compress": every caller keeps the CPU encoders of "Image reduction"
-(`reduce_rgba8_image()` chooses per chain), so the texture graph bakes and the
-glTF load-time reduction compress on those backends too. The
-compressor is destroyed before its `Device`. Plan:
-`doc/plans/mango_texture_compression.md`. Tests: `erhe_graphics_gpu_tests`
-`Block_compressor_test.*`.
+write `unsupported_format`, each with a logged warning; the checks every
+backend shares are in `block_compression_validation.cpp`. `compress()` blocks
+until the GPU has finished, runs on any thread, and calls are serialized.
+Shaders are compiled on the first encode that needs them. The compressor is
+destroyed before its `Device`.
+
+On Vulkan the compressor owns one `mango::vulkan::Allocator` adopting the
+device's `VmaAllocator` and one `mango::vulkan::TextureCompressor` on the
+graphics queue, whose submits take `get_queue_mutex()` for the
+`vkQueueSubmit` only; `compress()` waits for its fence.
+
+Plan: `doc/plans/mango_texture_compression.md`,
+`doc/plans/metal_block_compression.md`. Tests: `erhe_graphics_gpu_tests`
+`Block_compressor_test.*`; `DISABLED_bc7_quality_beside_the_cpu` and
+`DISABLED_bc7_chain_timing` log PSNR and wall time.
+
+### Compute block encoder
+
+`compute_block_compressor.cpp` runs mango's GLSL kernels
+(`mango/image/block_kernels.hpp`, the target `mango-image`) through
+`erhe::graphics` compute. `c_kernels` lists them: the formats a kernel writes,
+its source, and the name and the extra members of its parameter block. A
+kernel that encodes an image in one dispatch is one more entry.
+
+- Interface: the kernel's body is compiled unchanged behind declarations erhe
+  generates. The parameters (a push constant block in mango) are a uniform
+  block of the same instance name at binding 0, the blocks a storage block at
+  binding 1 (the define `blocks` names its array), `uSrc` a dedicated sampler.
+- Pixels go into a `format_8_vec4_unorm` texture through a host-visible
+  buffer, in bands of 1024 rows, one submit each. The texture and the buffers
+  are kept between encodes and only grow, so the bands bound what a large
+  image leaves allocated.
+- The body fetches level 0, so a source level above 0 is read through a
+  texture view that starts at it.
+- A kernel that does not build is the result `failed` of every encode that
+  needs it (`Shader_error_capture`), and the caller's CPU encoder takes over.
+- The command buffer is a `Command_buffer` the encode constructs and owns. One
+  from `Device::get_command_buffer()` belongs to the device frame current at
+  its allocation and is destroyed when that frame retires, which can happen
+  while a worker thread still records or submits it. The commit is counted to
+  the frame current at `begin()`, so `acquire_frame_slot()` of a later frame
+  may wait for an encode in flight. Where that frame retired before the
+  commit, Metal counts the commit to no frame and Metal 4 to the oldest frame
+  not retired yet; either way the encode's own wait keeps what it uses alive.
+- The encode takes no part in the frame model: its buffers, texture and
+  command buffer are its own, and the device entry points it calls are those
+  worker threads call beside the render phase. The main thread may therefore
+  encode in any frame phase.
+- A texture source is read behind a `texture_barrier` with
+  `Barrier_scope::earlier_submissions` after every kind of write, so the
+  barrier of the writer need not name compute reads.
+- An encode the GPU does not complete (`Submit_status::failed`) is the result
+  `failed`, without blocks.
 
 ## Zstandard
 
@@ -1589,7 +1647,7 @@ kernel filters, the unit vector modes and the widening), `erhe_graphics_gpu_test
 - **erhe libraries (backend target):** `erhe::window` (public; the surface and swapchain backends), `erhe::gl` (private, OpenGL backend only)
 - **erhe libraries (both targets, private):** `erhe::defer`, `erhe::file`, `erhe::hash`, `erhe::log`, `erhe::profile`, `erhe::time`, `erhe::utility`, `erhe::verify`
 - **erhe libraries (interface target, private):** `erhe::version` and `erhe::window` (the present calibration cache)
-- **External:** avir (header-only, MIT; `lancir.h`, the Lanczos resampler of "Image reduction", included by `image_encoder.cpp` alone), glm, fmt, mango (`mango-core`, fetched with CPM from the fork `tksuoran/mango`, branch `erhe`: upstream plus the fixes not merged upstream yet; static, no optional libraries or image formats, no vendored ASTC; the Vulkan codec target `mango-vulkan-codec` is built on the Vulkan API), concurrentqueue, nlohmann_json (private) and glslang (with `ERHE_SPIRV`) on the interface target; SPIRV-Tools (private, with `ERHE_SPIRV`; the optimizer) on the backend target; volk and VMA (Vulkan), metal-cpp and SPIRV-Cross (Metal) on the backend target, selected at CMake time
+- **External:** avir (header-only, MIT; `lancir.h`, the Lanczos resampler of "Image reduction", included by `image_encoder.cpp` alone), glm, fmt, mango (`mango-core`, fetched with CPM from the fork `tksuoran/mango`, branch `erhe`: upstream plus the fixes not merged upstream yet; static, no optional libraries or image formats, no vendored ASTC; the Vulkan codec target `mango-vulkan-codec` is built on the Vulkan API, and the backend target links `mango-image`, the kernels of "Compute block encoder", on Metal and Metal 4), concurrentqueue, nlohmann_json (private) and glslang (with `ERHE_SPIRV`) on the interface target; SPIRV-Tools (private, with `ERHE_SPIRV`; the optimizer) on the backend target; volk and VMA (Vulkan), metal-cpp and SPIRV-Cross (Metal) on the backend target, selected at CMake time
 
 ## Notes
 - All major types use the pimpl pattern (`*_impl` classes) to isolate backend-specific code. Backend implementations live in `gl/` (OpenGL), `vulkan/` (Vulkan), `metal/` (Metal), `metal4/` (Metal 4, `doc/erhe/metal4_backend.md`), and `null/` (compile-only, "Interface and backend targets").

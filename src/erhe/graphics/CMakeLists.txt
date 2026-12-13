@@ -436,6 +436,8 @@ erhe_target_sources_grouped(
     erhe_graphics/acceleration_structure.cpp
     erhe_graphics/bind_group_layout.cpp
     erhe_graphics/blit_command_encoder.cpp
+    erhe_graphics/block_compression_validation.cpp
+    erhe_graphics/block_compression_validation.hpp
     erhe_graphics/block_compressor.cpp
     erhe_graphics/buffer.cpp
     erhe_graphics/command_buffer.cpp
@@ -776,10 +778,17 @@ elseif (ERHE_GRAPHICS_API_METAL)
         erhe_graphics/metal/metal_vertex_input_state.hpp
     )
 endif ()
-# Link and include setup shared by the Metal family (metal and metal4).
+# Sources, link and include setup shared by the Metal family (metal and metal4).
 if (ERHE_GRAPHICS_API_METAL)
+    erhe_target_sources_grouped(
+        ${_target} TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES
+        erhe_graphics/compute_block_compressor.cpp
+        erhe_graphics/compute_block_compressor.hpp
+    )
     target_link_libraries(${_target}
         PRIVATE
+            # Block_compressor's kernels (compute_block_compressor.cpp)
+            mango-image
             spirv-cross-msl
             "-framework Metal"
             "-framework QuartzCore"

@@ -270,10 +270,10 @@ not read from the table: it is filterable where
 init, which includes the Apple7 and Apple8 Macs the table lacks) and
 unsupported otherwise. The M4 Pro reports BC and ASTC 4x4 on Metal and Metal 4,
 so the texture graph can compress its bakes in either family
-(`doc/editor/graph_texture.md` "Bake format"). Metal has no GPU block
-compressor (`doc/erhe/graphics.md` "GPU block compressor"); blocks come from
-the CPU encoders and are uploaded with the blit copies, which derive the
-pitches of a block compressed copy. Test: `erhe_graphics_gpu_tests`
+(`doc/editor/graph_texture.md` "Bake format"). BC7 blocks come from the
+compute encoder (`doc/erhe/graphics.md` "Compute block encoder"), those of
+the other formats from the CPU encoders; they are uploaded with the blit
+copies, which derive the pitches of a block compressed copy. Test: `erhe_graphics_gpu_tests`
 `Gpu_test.device_caps_block_formats_upload_and_sample`.
 
 ### Coordinate Conventions
@@ -807,7 +807,7 @@ buffer and its encoders are recorded by one thread.
 | command buffer completion handlers (Metal dispatch threads) | per-frame completed counts; presented-frame count; GPU timer results | `m_completion_mutex`; `m_presented_frames_mutex` (+ condition variable); `Gpu_timer_sample_pool::m_mutex` |
 | `get_frame_index`, `is_frame_ended`, `is_frame_completed` (any) | frame ids; `m_latest_completed_frame` | role-keyed as Vulkan; `m_frame_id_mutex`; `m_completion_mutex` |
 | `add_completion_handler` (any) | `m_completion_handlers` | `m_completion_handler_mutex`; stamped with the calling role's frame |
-| `get_command_buffer` (both) | `m_per_thread_command_buffers` | `m_per_thread_mutex`; a fresh `MTL::CommandBuffer` per call |
+| `get_command_buffer` (both) | `m_per_thread_command_buffers` | `m_per_thread_mutex`; a fresh `MTL::CommandBuffer` per call. The wrapper is destroyed when its frame retires, so a worker thread, whose recording no frame waits for, constructs and owns its `Command_buffer` instead (`doc/erhe/graphics.md` "Compute block encoder") |
 | `submit_command_buffers`, `submit_command_buffer_and_wait` (both) | the cbs' sync registrations; the presented-frame count; per-frame committed counts | per command buffer; `m_presented_frames_mutex`; `m_completion_mutex`. Queue order follows commit order across threads |
 | encoders (`Render_pass_impl`, `Compute_command_encoder_impl`) | the active render pass / compute encoder | `thread_local` trackers (`s_active_render_pass`, `s_active_encoder`); per command buffer state |
 | `allocate_ring_buffer_entry`, `Ring_buffer_client::acquire` | `Ring_buffer_pool` | the pool's mutex and per-role lists (`doc/erhe/ring_buffer_memory.md`) |

@@ -2,6 +2,8 @@
 
 #if defined(ERHE_GRAPHICS_API_VULKAN)
 # include "erhe_graphics/vulkan/vulkan_block_compressor.hpp"
+#elif defined(ERHE_GRAPHICS_API_METAL) // Metal 4 too
+# include "erhe_graphics/compute_block_compressor.hpp"
 #endif
 
 namespace erhe::graphics {
@@ -18,8 +20,8 @@ auto c_str(const Block_compression_status status) -> const char*
     }
 }
 
-#if !defined(ERHE_GRAPHICS_API_VULKAN)
-// OpenGL, Metal and none have no GPU block encoder.
+#if !defined(ERHE_GRAPHICS_API_VULKAN) && !defined(ERHE_GRAPHICS_API_METAL)
+// OpenGL and none have no GPU block encoder.
 class Block_compressor_impl
 {
 public:

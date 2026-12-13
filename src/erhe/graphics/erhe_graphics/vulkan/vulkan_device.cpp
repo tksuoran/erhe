@@ -1793,7 +1793,7 @@ void Device_impl::submit_command_buffers(std::span<Command_buffer* const> comman
     }
 }
 
-void Device_impl::submit_command_buffer_and_wait(Command_buffer& command_buffer)
+auto Device_impl::submit_command_buffer_and_wait(Command_buffer& command_buffer) -> Submit_status
 {
     ERHE_PROFILE_FUNCTION();
 
@@ -1827,6 +1827,7 @@ void Device_impl::submit_command_buffer_and_wait(Command_buffer& command_buffer)
             static_cast<int32_t>(reset_result), c_str(reset_result)
         );
     }
+    return Submit_status::completed; // a lost device aborted above
 }
 
 void Device_impl::add_completion_handler(std::function<void(Device_impl&)> callback)

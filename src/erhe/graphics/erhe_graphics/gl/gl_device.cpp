@@ -1810,12 +1810,13 @@ void Device_impl::submit_command_buffers(std::span<Command_buffer* const> comman
     }
 }
 
-void Device_impl::submit_command_buffer_and_wait(Command_buffer& command_buffer)
+auto Device_impl::submit_command_buffer_and_wait(Command_buffer& command_buffer) -> Submit_status
 {
     // GL has no fence-per-cb machinery here; submit then drain the driver.
     Command_buffer* command_buffers[] = { &command_buffer };
     submit_command_buffers(std::span<Command_buffer* const>{command_buffers});
-    gl::finish();
+    gl::finish(); // reports no outcome
+    return Submit_status::completed;
 }
 
 auto Device_impl::make_blit_command_encoder(Command_buffer& command_buffer) -> Blit_command_encoder

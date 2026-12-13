@@ -180,7 +180,7 @@ public:
     static thread_local Render_pass_impl* s_active_render_pass;
     [[nodiscard]] auto get_command_buffer(unsigned int thread_slot) -> Command_buffer&;
     void submit_command_buffers    (std::span<Command_buffer* const> command_buffers);
-    void submit_command_buffer_and_wait(Command_buffer& command_buffer);
+    [[nodiscard]] auto submit_command_buffer_and_wait(Command_buffer& command_buffer) -> Submit_status;
     void add_completion_handler    (std::function<void(Device_impl&)> callback);
     [[nodiscard]] auto get_indirect_count_encode_pipeline() const -> MTL::ComputePipelineState* { return m_indirect_count_encode_pipeline; }
     void on_thread_enter           ();

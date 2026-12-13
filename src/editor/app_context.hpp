@@ -338,7 +338,7 @@ public:
     // mcp_server_tests fixture this way); Editor::run() reads it.
     bool                                    close_requested       {false};
     erhe::graphics::Device*                 graphics_device       {nullptr};
-    // GPU block encodes, on the CPU where it is unavailable: graph bakes and glTF load reductions.
+    // GPU block encodes, on the CPU for a format it cannot encode: graph bakes and glTF load reductions.
     erhe::graphics::Block_compressor*       block_compressor      {nullptr};
     erhe::imgui::Imgui_renderer*            imgui_renderer        {nullptr};
     erhe::imgui::Imgui_windows*             imgui_windows         {nullptr};

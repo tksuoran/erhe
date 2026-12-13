@@ -40,6 +40,7 @@ enum class Image_layout : unsigned int;
 class Texture_subresource_range;
 enum class Barrier_scope : unsigned int;
 enum class Memory_barrier_mask : unsigned int;
+enum class Submit_status : unsigned int;
 
 // Metal 4 backend Command_buffer implementation. begin() takes a Recording
 // (MTL4::CommandBuffer + MTL4::CommandAllocator + commit options) from the
@@ -65,6 +66,8 @@ public:
     // Device_impl::get_command_buffer.
     [[nodiscard]] auto get_frame_id   () const noexcept -> std::uint64_t;
     [[nodiscard]] auto get_completion_frame_index() const noexcept -> std::uint64_t;
+    // The commit's feedback writes failed there; nothing when begin() was not called.
+    void set_submit_status_result(Submit_status* status) noexcept;
     void               set_frame_id   (std::uint64_t frame_id) noexcept;
 
     void begin();

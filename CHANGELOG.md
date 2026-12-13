@@ -9,6 +9,9 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::graphics`: `Block_compressor` encodes BC7 on Metal and Metal 4 with a compute shader: `is_available()` is true there and `can_encode()` true for `format_bc7_unorm` and `format_bc7_srgb` (`doc/erhe/graphics.md` "Compute block encoder").
+- `erhe::graphics`: `Submit_status`, returned by `Device::submit_command_buffer_and_wait()` (was `void`, now `[[nodiscard]]`): `failed` when the GPU did not complete the command buffer (`doc/erhe/graphics.md` "Frame lifecycle").
+- `erhe::graphics`: `Texture::get_usage_mask()`, the `Texture_create_info::usage_mask` the texture was created with.
 - `erhe::graphics`: `reduce_rgba8_image()` encodes `Block_encode_format::bc5` and `bc4` on the CPU (basis_universal's scalar BC4 / BC5 encoder), and `Cpu_astc_effort` with `Image_reduction::cpu_astc_effort` (default `fast`, the previous encoder) chooses the astc-encoder config of the CPU ASTC levels: `fast`, `medium`, `medium_dual_plane` (`doc/plans/metal_block_compression.md`).
 - `erhe::graphics`: `Mip_filter::kaiser` and `Mip_filter::mitchell`, and `Mip_filtering::lobes` (2 to 4, also the Lanczos `a`) and `kaiser_alpha` (0 to 16): a separable scalar kernel path beside LANCIR (`doc/erhe/graphics.md` "Filters").
 - `erhe::graphics`: `Mip_content` and `Mip_filtering::content`: unit vector levels (normal maps) are normalized at every level and may be written as X and Y alone (`doc/erhe/graphics.md` "Image content").

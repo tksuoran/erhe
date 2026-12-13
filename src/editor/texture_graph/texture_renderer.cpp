@@ -1078,7 +1078,9 @@ auto Texture_renderer::render_and_read_rgba8(
     );
     command_buffer.end();
 
-    m_device.submit_command_buffer_and_wait(command_buffer); // mid-frame safe, unlike wait_idle()
+    if (m_device.submit_command_buffer_and_wait(command_buffer) != erhe::graphics::Submit_status::completed) { // mid-frame safe, unlike wait_idle()
+        return false;
+    }
 
     const std::span<std::byte> mapped = readback->map_bytes(0, byte_count);
     out_pixels.resize(byte_count);
@@ -1115,7 +1117,9 @@ auto Texture_renderer::read_level_0(const erhe::graphics::Texture& texture, std:
         );
     }
     command_buffer.end();
-    m_device.submit_command_buffer_and_wait(command_buffer); // mid-frame safe, unlike wait_idle()
+    if (m_device.submit_command_buffer_and_wait(command_buffer) != erhe::graphics::Submit_status::completed) { // mid-frame safe, unlike wait_idle()
+        return false;
+    }
 
     const std::span<std::byte> mapped = readback->map_bytes(0, byte_count);
     out_pixels.resize(byte_count);
@@ -1186,7 +1190,9 @@ auto Texture_renderer::make_texture(
         }
     }
     command_buffer.end();
-    m_device.submit_command_buffer_and_wait(command_buffer); // mid-frame safe, unlike wait_idle()
+    if (m_device.submit_command_buffer_and_wait(command_buffer) != erhe::graphics::Submit_status::completed) { // mid-frame safe, unlike wait_idle()
+        return {};
+    }
     return texture;
 }
 
@@ -1225,7 +1231,9 @@ auto Texture_renderer::make_bake_target(
         blit.generate_mipmaps(target.get());
     }
     command_buffer.end();
-    m_device.submit_command_buffer_and_wait(command_buffer); // mid-frame safe, unlike wait_idle()
+    if (m_device.submit_command_buffer_and_wait(command_buffer) != erhe::graphics::Submit_status::completed) { // mid-frame safe, unlike wait_idle()
+        return {};
+    }
     return target;
 }
 

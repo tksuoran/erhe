@@ -113,7 +113,7 @@ public:
     void cmd_texture_barrier       (uint64_t usage_before, uint64_t usage_after);
     [[nodiscard]] auto get_command_buffer(unsigned int thread_slot) -> Command_buffer&;
     void submit_command_buffers    (std::span<Command_buffer* const> command_buffers);
-    void submit_command_buffer_and_wait(Command_buffer& command_buffer);
+    [[nodiscard]] auto submit_command_buffer_and_wait(Command_buffer& command_buffer) -> Submit_status;
     void upload_to_buffer          (const Buffer& buffer, size_t offset, const void* data, size_t length);
     [[nodiscard]] auto try_upload_to_buffer(const Buffer& buffer, size_t offset, const void* data, size_t length, size_t staging_capacity_byte_count) -> bool;
     void upload_to_texture         (const Texture& texture, int level, int x, int y, int width, int height, erhe::dataformat::Format pixelformat, const void* data, int row_stride);

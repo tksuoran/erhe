@@ -77,6 +77,13 @@ auto Command_buffer_impl::get_completion_frame_index() const noexcept -> std::ui
     return m_completion_frame_index;
 }
 
+void Command_buffer_impl::set_submit_status_result(Submit_status* const status) noexcept
+{
+    if (m_recording != nullptr) {
+        m_recording->submit_status = status;
+    }
+}
+
 void Command_buffer_impl::set_frame_id(const std::uint64_t frame_id) noexcept
 {
     m_frame_id = frame_id;

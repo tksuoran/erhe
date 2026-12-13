@@ -290,10 +290,11 @@ void Device_impl::submit_command_buffers(std::span<Command_buffer* const> comman
     // No-op for null backend; iteration target.
 }
 
-void Device_impl::submit_command_buffer_and_wait(Command_buffer& command_buffer)
+auto Device_impl::submit_command_buffer_and_wait(Command_buffer& command_buffer) -> Submit_status
 {
     static_cast<void>(command_buffer);
     // No-op for null backend; there is no GPU work to wait for.
+    return Submit_status::completed;
 }
 
 void Device_impl::upload_to_buffer(const Buffer& buffer, const size_t offset, const void* data, const size_t length)

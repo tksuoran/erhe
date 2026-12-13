@@ -132,6 +132,7 @@ public:
     [[nodiscard]] auto get_fixed_sample_locations() const -> bool;
     [[nodiscard]] auto get_sample_count          () const -> int;
     [[nodiscard]] auto get_texture_type          () const -> Texture_type;
+    [[nodiscard]] auto get_usage_mask            () const -> uint64_t; // Texture_create_info::usage_mask
     [[nodiscard]] auto is_layered                () const -> bool;
     [[nodiscard]] auto is_sparse                 () const -> bool;
     [[nodiscard]] auto get_impl                  () -> Texture_impl&;
@@ -162,6 +163,7 @@ public:
 
 private:
     std::unique_ptr<Texture_impl> m_impl;
+    uint64_t                      m_usage_mask          {0};
     // Counted into the process-wide totals; 0 for views and wrapped images.
     std::size_t                   m_estimated_byte_count{0};
     Texture_memory_class          m_memory_class{Texture_memory_class::other};

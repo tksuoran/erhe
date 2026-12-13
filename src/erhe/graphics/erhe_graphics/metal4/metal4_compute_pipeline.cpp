@@ -4,11 +4,12 @@
 #include "erhe_graphics/metal4/metal4_shader_stages.hpp"
 #include "erhe_graphics/device.hpp"
 #include "erhe_graphics/shader_stages.hpp"
-#include "erhe_graphics/graphics_log.hpp"
 #include "erhe_graphics/scoped_transient_object_pool.hpp"
 #include "erhe_verify/verify.hpp"
 
 #include <Metal/Metal.hpp>
+
+#include <fmt/format.h>
 
 namespace erhe::graphics {
 
@@ -23,7 +24,7 @@ Compute_pipeline_impl::Compute_pipeline_impl(Device& device, const Compute_pipel
     const Shader_stages_impl& stages_impl = shader_stages->get_impl();
     MTL4::LibraryFunctionDescriptor* compute_function = stages_impl.get_compute_function();
     if (compute_function == nullptr) {
-        log_startup->error("Metal: no compute function for '{}'", shader_stages->name());
+        device.shader_error(fmt::format("No compute function for '{}'", shader_stages->name()), "");
         return;
     }
 
@@ -35,7 +36,7 @@ Compute_pipeline_impl::Compute_pipeline_impl(Device& device, const Compute_pipel
     m_pipeline_state = device.get_impl().get_pipeline_compiler().new_compute_pipeline(descriptor, error);
     descriptor->release();
     if (m_pipeline_state == nullptr) {
-        log_startup->error("Metal compute pipeline state creation failed for '{}': {}", shader_stages->name(), error);
+        device.shader_error(fmt::format("Compute pipeline state creation failed for '{}': {}", shader_stages->name(), error), "");
     }
 }
 

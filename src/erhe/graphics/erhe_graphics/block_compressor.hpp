@@ -39,7 +39,7 @@ public:
 class Block_compression_request
 {
 public:
-    // 2D, sampled usage, level in shader-read layout, UNORM / SNORM / float, not sRGB; extent from the level.
+    // 2D, sampled usage, UNORM / SNORM / float, not sRGB, on Vulkan the level in shader-read layout; extent from the level.
     // Contract (unchecked): compress() runs on the thread that recorded the writes, or one ordered
     // after it, once their command buffer is submitted, and nothing records to the texture meanwhile.
     const Texture*                texture      {nullptr};

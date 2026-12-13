@@ -33,6 +33,8 @@ enum class Memory_barrier_mask : unsigned int;
 class Command_buffer final
 {
 public:
+    // Frames use Device::get_command_buffer(). Constructed directly on Metal and Metal 4, the owner keeps
+    // it past frame retirement (doc/erhe/graphics.md "Compute block encoder").
     explicit Command_buffer(Device& device, erhe::utility::Debug_label debug_label = {});
     ~Command_buffer        () noexcept;
     Command_buffer         (const Command_buffer&)            = delete;

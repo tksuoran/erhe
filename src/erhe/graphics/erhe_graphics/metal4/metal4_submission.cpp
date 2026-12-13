@@ -354,6 +354,7 @@ void Submission_pools::release_recording(Recording* const recording)
     recording->present_prefix     = false;
     recording->has_present_prefix = false;
     recording->present_frame_id   = 0;
+    recording->submit_status      = nullptr;
     recording->on_feedback      = nullptr;
     recording->user             = nullptr;
     recording->user_result      = nullptr;

@@ -19,10 +19,17 @@ compression", in place of the review and the final pass). State:
   `Block_compressor_test.*` passes on KosmicKrisp at the new pin. The license
   files the kernel comments name (`info/LICENSE-ASTC.md`,
   `info/LICENSE-BC7.md`) are absent from mango; the pull request says so.
-- Unit 9, BC7 and the compute implementation, is being built; "Compute path
-  on Metal" has what its brief needs.
-- Order after it: ASTC `High` (dual plane) before the other kernels, since
-  the CPU takes 4 s for a 2048 dual plane chain and 0.1 s for BC7.
+- Unit 9, BC7 and the compute implementation, is built and reviewed (R3):
+  `doc/erhe/graphics.md` "Compute block encoder". Its blocks have the PSNR of
+  Vulkan's on KosmicKrisp to every printed digit (42.39 dB color, 40.28 dB
+  detail; `bc7e_scalar` ultrafast 43.78 and 41.41). A Release chain, GPU
+  against CPU: 12 / 60 ms (1024), 33 / 240 ms (2048), about 100 / 960 ms
+  (4096); the first encode adds about 0.3 s for the shader.
+- Unit 10 is next: ASTC `High` first (the CPU takes 4 s for a 2048 dual plane
+  chain), then BC5 and BC4, so that every format of the bakes has the same
+  quality on Metal and Vulkan. mango exports the ASTC `High` kernel on the
+  branch `astc-high-kernel` (60c9cedd, pull request tksuoran/mango#2 on top
+  of #1); erhe's pin moves to it with the unit.
 
 Compressed texture graph bakes, and the other users of
 `erhe::graphics::Block_compressor`, on the Metal and Metal 4 backends. Extends

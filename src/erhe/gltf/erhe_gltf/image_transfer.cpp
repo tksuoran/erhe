@@ -90,7 +90,9 @@ void Image_transfer::flush()
     // Scoped_transient_object_pool.
     erhe::graphics::Scoped_transient_object_pool object_pool{};
     m_command_buffer->end();
-    m_graphics_device.submit_command_buffer_and_wait(*m_command_buffer);
+    if (m_graphics_device.submit_command_buffer_and_wait(*m_command_buffer) != erhe::graphics::Submit_status::completed) {
+        log_gltf->error("Image transfer: the GPU did not complete the uploads; their textures are undefined");
+    }
     m_command_buffer = nullptr;
     // Every consumer of the staged ranges was recorded in the command
     // buffer we just waited on, so all staging space is reclaimable.

@@ -34,6 +34,7 @@ namespace erhe::graphics {
 
 enum class Image_layout : unsigned int;
 enum class Memory_barrier_mask : unsigned int;
+enum class Submit_status : unsigned int;
 
 // Binding indices of the argument tables (the MSL contract of
 // doc/erhe/metal_backend.md "Explicit Metal Buffer Index Layout").
@@ -90,6 +91,8 @@ public:
     // closes the frame's GPU bracket.
     bool                        has_present_prefix{false};
     int64_t                     present_frame_id{0};
+    // Where a waiting submit reads the outcome; valid until its serial leaves m_in_flight_serials.
+    Submit_status*              submit_status   {nullptr};
     // Backend-internal recordings: their feedback and its arguments.
     Recording_feedback_function on_feedback     {nullptr};
     void*                       user            {nullptr};

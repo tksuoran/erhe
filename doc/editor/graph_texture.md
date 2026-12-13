@@ -373,8 +373,9 @@ at 4.1 s a chain in Release on one thread against 0.6 s.
   kinds, or to materials that read different channels, stays uncompressed.
 - A compressed texture is a content-library texture without
   `Item_flags::show_in_ui`, like the bake it replaces.
-- A backend without a GPU block compressor (OpenGL, Metal, Metal 4) encodes
-  every format of the policy with the CPU encoders. A device that samples
+- A format the GPU block compressor does not encode (all but BC7 on Metal and
+  Metal 4, all on OpenGL; `doc/erhe/graphics.md` "GPU block compressor") is
+  encoded by the CPU encoders. A device that samples
   neither family (`none`) leaves the bakes uncompressed, and the command
   reports so.
 - Each output node keeps, per material, the settings its compression of each

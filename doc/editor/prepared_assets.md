@@ -161,7 +161,7 @@ Records (`doc/erhe/asset_store.md` "Container"):
     level count (the full mip chain), the recipe version
     `c_bake_encode_recipe_version` (the mip filter and encoder settings) and
     the same transcode inputs. The key names no encoder: the GPU compressor
-    and the CPU astc-encoder write interchangeable items.
+    and the CPU encoders write interchangeable items.
 - Basis texture key (`make_basis_texture_key`, `Basis_texture_key_inputs`):
   kind `basis_texture`, code version `c_basis_texture_code_version`, the
   format stamp, the content hash of the source image, all five texture
@@ -364,8 +364,8 @@ follow it.
    inside the Scene item as the source bytes (logged with the reason and
    counted as `inline_image_count`). A graph bake's missing Texture item is
    its mip chain encoded here (`encode_bake()`: levels halved on the CPU,
-   each encoded by the GPU compressor, or by the CPU astc-encoder for ASTC
-   with alpha or without the compressor) as a raw block KTX2 file,
+   each encoded by the GPU compressor, or by a CPU encoder for a format it
+   does not encode and for ASTC with alpha) as a raw block KTX2 file,
    supercompressed as `texture_supercompression` says, `put` like a
    transcoded one. A graph bake item that is not made fails the Export: its
    slot has no source image to write inside the Scene item. A Texture item
@@ -454,10 +454,8 @@ says what Export does with them:
   when an Export finds its item missing from the editor asset; step 3
   encodes only those. An Export waits, like for any operation in flight,
   until no graph has a bake pending (`Scene_save_service::is_scene_quiescent()`).
-  A BC bake whose
-  format the GPU compressor does not encode (`can_encode_bake()`) fails the
-  Export ("... needs the GPU block compressor, which does not encode it on
-  this graphics backend - export on Vulkan, or choose graph_textures load"). Each slot is written against its Texture
+  Every format of the policy has a CPU encoder, so either target exports on
+  every graphics backend. Each slot is written against its Texture
   item (stamp `ktx2;blocks=astc_4x4` or `ktx2;blocks=bc`; the ORM bake of a
   Material output node is two items, metallic-roughness and occlusion), its
   image carrying the policy's texture properties (transfer function sRGB

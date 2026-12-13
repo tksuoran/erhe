@@ -295,7 +295,7 @@ public:
     // work in M2); the vkQueueSubmit2 and the implicit present run under
     // m_queue_mutex, the fence wait of submit_command_buffer_and_wait does not.
     void submit_command_buffers   (std::span<Command_buffer* const> command_buffers);
-    void submit_command_buffer_and_wait(Command_buffer& command_buffer);
+    [[nodiscard]] auto submit_command_buffer_and_wait(Command_buffer& command_buffer) -> Submit_status;
     // Any thread. The handler runs on the thread that observes the
     // completion of the calling role's current frame (get_frame_index()):
     // update_frame_completion (render role) or wait_idle.

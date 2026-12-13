@@ -589,6 +589,12 @@ class Frame_state;
 class Frame_begin_info;
 class Frame_end_info;
 
+// Outcome of a submit the caller waited for.
+enum class Submit_status : unsigned int {
+    completed,
+    failed     // the GPU did not run the command buffer to its end (logged); what it was to write is undefined
+};
+
 // While alive, the shader errors this thread reports to the device are collected
 // here instead of reaching the shader error callback (doc/erhe/graphics.md "Shader errors").
 class Shader_error_capture final
@@ -784,8 +790,8 @@ public:
     // frame state, so it is safe to call in the middle of a frame while
     // the frame's own command buffer is still recording. Vulkan waits on
     // the cb's implicit fence; other backends fall back to a full device
-    // wait after the submit.
-    void submit_command_buffer_and_wait(Command_buffer& command_buffer);
+    // wait after the submit. A caller that reads the results back checks the status.
+    [[nodiscard]] auto submit_command_buffer_and_wait(Command_buffer& command_buffer) -> Submit_status;
 
     void add_completion_handler    (std::function<void()> callback);
     void on_thread_enter           ();

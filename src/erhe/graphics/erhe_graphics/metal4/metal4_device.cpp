@@ -1144,6 +1144,9 @@ void Device_impl::on_commit_feedback(Recording& recording, MTL4::CommitFeedback*
             recording.frame_index,
             (error->localizedDescription() != nullptr) ? error->localizedDescription()->utf8String() : "(no description)"
         );
+        if (recording.submit_status != nullptr) {
+            *recording.submit_status = Submit_status::failed; // seen by the waiter through m_in_flight_mutex
+        }
     }
 
     if (recording.on_feedback != nullptr) {
@@ -1262,15 +1265,19 @@ void Device_impl::merge_present_gpu_bracket(const int64_t frame_id, const Presen
     write_present_gpu_bracket(frame_id, complete.prefix_begin, complete.presenting_end);
 }
 
-void Device_impl::submit_command_buffer_and_wait(Command_buffer& command_buffer)
+auto Device_impl::submit_command_buffer_and_wait(Command_buffer& command_buffer) -> Submit_status
 {
     // Commit the cb, then block until its feedback handler (and those of
     // earlier commits) has run - not for commits other threads made after it.
+    Submit_status status = Submit_status::completed;
+    command_buffer.get_impl().set_submit_status_result(&status);
     Command_buffer* command_buffers[] = { &command_buffer };
     const uint64_t serial = submit_command_buffers(std::span<Command_buffer* const>{command_buffers});
-    if (serial != 0) {
-        wait_for_commit(serial);
+    if (serial == 0) {
+        return Submit_status::failed; // begin() was not called
     }
+    wait_for_commit(serial); // after it the feedback no longer writes status
+    return status;
 }
 
 auto Device_impl::lock_submit() -> std::unique_lock<std::mutex>

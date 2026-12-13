@@ -1089,7 +1089,7 @@ void Device_impl::submit_command_buffers(std::span<Command_buffer* const> comman
     }
 }
 
-void Device_impl::submit_command_buffer_and_wait(Command_buffer& command_buffer)
+auto Device_impl::submit_command_buffer_and_wait(Command_buffer& command_buffer) -> Submit_status
 {
     // Metal: commit the cb, then block until this cb (only) has completed.
     // submit_command_buffers drops the Command_buffer's reference at commit,
@@ -1100,10 +1100,14 @@ void Device_impl::submit_command_buffer_and_wait(Command_buffer& command_buffer)
     }
     Command_buffer* command_buffers[] = { &command_buffer };
     submit_command_buffers(std::span<Command_buffer* const>{command_buffers});
-    if (mtl_cb != nullptr) {
-        mtl_cb->waitUntilCompleted();
-        mtl_cb->release();
+    if (mtl_cb == nullptr) {
+        return Submit_status::failed; // begin() got no command buffer from the queue
     }
+    mtl_cb->waitUntilCompleted();
+    // The completion handler of Command_buffer_impl::begin() logged the error.
+    const Submit_status status = (mtl_cb->status() == MTL::CommandBufferStatusCompleted) ? Submit_status::completed : Submit_status::failed;
+    mtl_cb->release();
+    return status;
 }
 
 void Device_impl::add_completion_handler(std::function<void(Device_impl&)> callback)
