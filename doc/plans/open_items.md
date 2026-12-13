@@ -179,8 +179,7 @@ planned and waits for the user's review of its plan. Item 47 is planned and rule
 46. Mip levels of the compressed bakes: steps 1 - 5 are built and pushed
     (three channel normal levels, the kaiser and mitchell filters, the normal
     slot refusal, the per class settings in the keys, the rows and JSON);
-    steps 6 - 10 remain, and the smoke test check named under "Verify
-    scripts" regressed at step 5 (`doc/plans/normalmap_mip_quality.md`).
+    steps 6 - 10 remain (`doc/plans/normalmap_mip_quality.md`).
 47. Texture graph node resolutions: an absolute or a relative size on every
     node that owns a render target, defaulting to 1.0 of the consuming
     output, the largest where there are several; ruled, ready
@@ -829,19 +828,6 @@ carrying 1,000 items.
   'motion_mode': object is sealed" (2026-12-12, `erhe.property.log`, both
   starts). Not looked at: which load step writes a physics property of a
   locked object, and whether the value is lost.
-- `scripts/texture_graph_smoke_test.py` fails "compression: load: the edit
-  restores encoding and channels": the edited material of the loaded scene
-  keeps the compressed layout (RG normal, metallic in R) instead of restoring
-  the uncompressed one. What is known (2026-12-13): the compression section
-  run alone has failed it from before the bake mip work; the five section run
-  `material_output,bake_key,stored_bakes,bake_format,compression` passed it
-  at the normal slot refusal commit (159 of 159) and fails it since the mip
-  filter rows commit (162 of 163). Ruled out: the node's mip settings in the
-  saved file - the check fails the same way with the settings left at their
-  defaults and no mip edit in the section at all. Next suspect: the mip
-  filter in `Texture_key_inputs`, which changes every graph_bake Export key
-  once and so changes which stored bake the loaded scene finds. Not looked
-  at: whether the restore is wrong or the check is.
 - `scripts/texture_graph_node_verify.py` check 5: the references in
   `scripts/texture_graph_reference/` were recorded on Metal with `precise`
   hashes; the hashes are now Material Maker's text (`doc/erhe/texgen.md`),

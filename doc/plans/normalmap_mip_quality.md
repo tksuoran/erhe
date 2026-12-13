@@ -2,12 +2,10 @@
 
 Status: in progress
 
-Steps 1 - 5 are built and pushed (2026-12-13); steps 6 - 10 remain. The
-smoke test check named in `doc/plans/open_items.md` "Verify scripts"
-regressed at step 5 and is open.
-The filters are verified on Linux Vulkan (lavapipe) only: the Windows and
-Android builds, which use LANCIR's SSE2, AVX and NEON paths, and a visual
-check of each filter on real hardware, are not done.
+Steps 1 - 5 are built (2026-12-13); steps 6 - 10 remain.
+The filters' tests pass on Linux Vulkan (lavapipe) and on macOS arm64
+(LANCIR's NEON path, MoltenVK): the Windows and Android builds and a visual
+check of each filter on real hardware are not done.
 
 The user, 2026-12-13: "Normalmaps should have mipmaps generated in native 3
 channel form, normalized, then converted to final 2 channel form." and: "Let

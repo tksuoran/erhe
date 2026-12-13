@@ -4112,8 +4112,6 @@ def section_compression():
     set_param(mat, material_parameters)
     # Before the first compression: an edit of the settings leaves compression, which would decompress
     # the material mid-flight and is not what this section tests.
-    # Before the first compression: an edit of the settings leaves compression, which would decompress
-    # the material mid-flight and is not what this section tests.
     mip_color = {"filter": "kaiser", "lobes": 2.5, "kaiser_alpha": 5.25}
     set_param(mat, {"mip_filter": {"color": mip_color}})
 
@@ -4363,6 +4361,13 @@ def section_compression():
         mat_id[0] = loaded_mat
         loaded_mip = params_of(loaded_mat).get("mip_filter", {})
         check(S, "load: the mip filter survives save and load", loaded_mip.get("color") == mip_color, f"mip_filter={loaded_mip}")
+        # A scene in native_compressed compresses an edit's bake again at once, so the edit starts from
+        # the command's compression in an uncompressed scene, which lasts until the next bake.
+        set_bake_format(loaded_scene, "uncompressed")
+        ok, seen = wait_formats(loaded_scene, uncompressed)
+        check(S, "load: the scene's property restores the uncompressed bakes", ok, f"formats={seen}")
+        call("compress_graph_texture", {"graph_texture": graph_name, "scene_name": loaded_scene})
+        check_compressed("load command", loaded_scene, family)
         edit_and_check_uncompressed("load", loaded_scene)
         check_render("load", render(loaded_scene, "load_uncompressed"), loaded_compressed)
         check_refused_export(loaded_scene, loaded_mat)
