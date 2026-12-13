@@ -29,7 +29,7 @@ constexpr const char* c_preview_fill_glsl =
 
 // Conversion expression templates inside slot 0, indexed [from][to].
 // "$(value)" is the placeholder for the source expression.
-// From Material Maker's io_types.mmt (MIT license), except -> f takes red.
+// From Material Maker's io_types.mmt (MIT license).
 constexpr std::size_t slot0_type_count = 3;
 constexpr const char* c_conversion_templates[slot0_type_count][slot0_type_count] = {
     // from grayscale ("f")

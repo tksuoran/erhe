@@ -55,14 +55,12 @@ nothing, and the cache file is 82 MiB. A scene that has export settings keeps
 the `graph_textures` value it was saved with.
 
 Resumed (user, 2026-12-12, after the faster tests work): steps 6 and 7 of
-"Build order". Start with `texture_graph_smoke_test.py`, which fails four
-checks with the Debug and the Release editor at e2a85fa9a, run in a scratch
-working directory (`git archive HEAD config`, `res`, `src` and the two
-shader caches linked): `implicit-conversions` "rgba -> f takes red" and
-"output f pin takes red" (pixel 102, expected 204), "reloaded asset keeps
-the cross-type link and bakes" (the reloaded asset has no output) and
-`nonfinite` "sqrt(-1) is NaN in every texel" (0 texels). Whether they fail
-in the repository root, and since which commit, is not known. The test
+"Build order". `texture_graph_smoke_test.py` passes 1014 of 1014 on macOS
+with KosmicKrisp in the repository root (2026-12-13): the two
+`implicit-conversions` pixel checks expected red where a color to grayscale
+link takes the channel average, and the reloaded asset check did not wait
+for the loaded graph's bake. The `nonfinite` check "sqrt(-1) is NaN in every
+texel" failed on Linux only (0 texels) and is open there. The test
 times and how to run scripts side by side are in
 `doc/plans/test_process_launches.md`; a Release tree with tests exists
 beside the Debug one. The user has not

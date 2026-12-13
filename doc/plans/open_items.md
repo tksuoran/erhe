@@ -22,8 +22,8 @@ is being built and waits for the user's review of its rulings. Item 34
 waits for the user's HDR decisions. Item 37 waits for the user's rulings. Item 39 waits for the user's test.
 Item 44 is next (user, 2026-12-12: "After context reset, we shall resume
 texture graph tests", on an Opus model); item 42 continues after it. Item 43
-waits until the user asks for it; item 45 follows item 44. Item 46 is
-planned and waits for the user's review of its plan. Item 47 is planned and ruled.
+waits until the user asks for it; item 45 follows item 44. Item 47 is
+planned and ruled.
 Item 48 is being built.
 
 1. Quest session follow-ups: "Quest session follow-ups" below
@@ -172,22 +172,18 @@ Item 48 is being built.
     subsystem documents, its "left for later" list into this file, code
     comments repointed, the plan deleted.
 44. Texture graph bake cache in editor assets and beside prepared assets
-    is built; its tests resume: first the four `texture_graph_smoke_test.py`
-    failures, then the Quest run and the final pass, steps 6 and 7 of
+    is built; its tests resume: the `nonfinite` smoke test check on Linux,
+    then the Quest run and the final pass, steps 6 and 7 of
     `doc/plans/texture_graph_memory.md` ("State").
 45. Geometry graph memory and caching: the same for `Graph_mesh` graphs,
     after item 44 ("Editor features" below).
-46. Mip levels of the compressed bakes: steps 1 - 9 are built
-    (three channel normal levels, the kaiser and mitchell filters, the normal
-    slot refusal, the per class settings in the keys, the rows and JSON);
-    step 10, the final pass, remains (`doc/plans/normalmap_mip_quality.md`).
 47. Texture graph node resolutions: an absolute or a relative size on every
     node that owns a render target, defaulting to 1.0 of the consuming
     output, the largest where there are several; ruled, ready
     (`doc/plans/texture_graph_node_resolution.md`).
 48. Block compression on native Metal: reviewed and ruled by the user
-    (2026-12-13), being built; its editor steps (3 on) follow item 46's
-    step 9 (`doc/plans/metal_block_compression.md`).
+    (2026-12-13), being built; step 3 is next
+    (`doc/plans/metal_block_compression.md`).
 
 ## MoltenVK retirement
 
@@ -301,6 +297,10 @@ Plans: `doc/plans/prepared_assets_design.md` (D8 per-step "Open" notes),
 
 ## Editor defects found in passing
 
+- `editor_level_tests` `Kit_texcoords.limits` fails on macOS arm64, Debug
+  (2026-12-13): the scallop shell (`nature.shell form=scallop ribs=12 seed=4
+  shading=smooth`) passes check K6, which the test pins as a known failure.
+  A float difference between the platforms is the likely cause; not looked at.
 - A scene row's context menu in a docked Scene Hierarchy window closes in
   the frame it opens, while a foliage stroke is held, once the
   `level_tools_verify.py` group "Level Kit window foliage brush" has run in
@@ -583,6 +583,11 @@ Plans: `doc/plans/prepared_assets_design.md` (D8 per-step "Open" notes),
 
 ## Interactive checks for the user
 
+- Compressed texture graph bakes at a distance, on a hardware GPU
+  (`doc/editor/graph_texture.md` "The mip settings", "Normal variance into
+  roughness"): the look of each mip filter, and of "Normal to roughness" at 0,
+  1 and 2. The Windows / MSVC and Android builds of the mip filters
+  (LANCIR's SSE2 and AVX paths) are not done either.
 - USD features verified headless only (Asset Browser import / save,
   references and instances, styles from class prims, variants, skinning,
   graphs, folders, physics, animation, DrawModes):

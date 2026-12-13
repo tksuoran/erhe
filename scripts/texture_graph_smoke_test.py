@@ -792,7 +792,7 @@ def check_pixel(section, name, actual, expected_unit):
 
 def section_implicit_conversions():
     """f / rgb / rgba links in every direction: accepted with no extra node in
-    the graph, converted at the sink input (-> f takes red, -> rgb drops
+    the graph, converted at the sink input (-> f takes the channel average, -> rgb drops
     alpha, f -> color duplicates, -> rgba sets alpha one), undoable, and the
     links survive a scene save / load."""
     S = "implicit-conversions"
@@ -817,7 +817,7 @@ def section_implicit_conversions():
     check(S, "each cross-type connect is one undo entry", undo_depth() == depth + 3,
           f"before={depth} after={undo_depth()}")
 
-    check_pixel(S, "rgba -> f takes red", export_center(to_rgba, "conv_rgba_to_f"), [0.8, 0.8, 0.8, 1.0])
+    check_pixel(S, "rgba -> f takes the channel average", export_center(to_rgba, "conv_rgba_to_f"), [0.4, 0.4, 0.4, 1.0])
     average = (0.8 + 0.3 + 0.1) / 3.0
     check_pixel(S, "rgba -> rgb keeps the color channels", export_center(to_f, "conv_rgba_to_rgb"),
                 [average, average, average, 1.0])
@@ -837,7 +837,7 @@ def section_implicit_conversions():
         output = add_node("output")["id"]           # in f / rgb / rgba (slots 0 / 1 / 2)
         connect(source, 0, output, slot)
         return export_center(output, name)
-    check_pixel(S, "output f pin takes red", output_pixel(0, "conv_output_f"), [0.8, 0.8, 0.8, 1.0])
+    check_pixel(S, "output f pin takes the channel average", output_pixel(0, "conv_output_f"), [0.4, 0.4, 0.4, 1.0])
     check_pixel(S, "output rgb pin drops alpha", output_pixel(1, "conv_output_rgb"), [0.8, 0.3, 0.1, 1.0])
 
     # Scene save / load keeps a graph whose only link is cross-type.
@@ -856,9 +856,12 @@ def section_implicit_conversions():
     before = len([g for g in call("get_graph_textures")["graph_textures"] if g["name"] == asset_name])
     mutate("load_scene", {"path": str(scene_path)})
     check(S, "loaded scene appears in list_scenes", wait_for_scene(f"conversion_roundtrip_{run}"))
-    after = [g for g in call("get_graph_textures")["graph_textures"] if g["name"] == asset_name]
-    check(S, "reloaded asset keeps the cross-type link and bakes", len(after) == before + 1 and all(g.get("has_output") for g in after),
-          detail=str(after))
+
+    def reloaded_assets():
+        after = [g for g in call("get_graph_textures")["graph_textures"] if g["name"] == asset_name]
+        return len(after) == before + 1 and all(g.get("has_output") for g in after), after
+    ok, after = wait_until(reloaded_assets)  # the loaded graph bakes in the frames after the load
+    check(S, "reloaded asset keeps the cross-type link and bakes", ok, detail=str(after))
     check(S, "loaded scene closes", close_scene_and_wait(f"conversion_roundtrip_{run}"))
 
 

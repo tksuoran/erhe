@@ -291,9 +291,6 @@ copy of a kernel. The fork change is phase 2's unit 8 ("Fast path").
 The user's rulings of 2026-12-13 on what earlier versions of this plan left
 open:
 
-- Start order: steps 1 and 2 run after the review of this plan, in a
-  worktree; steps 3 - 6 after the bake mip plan's step 9 ("Order with the
-  bake mip plan").
 - BC7 preset of bake encodes: ultrafast, shared with the glTF load, for
   milestone 1. Whether bakes take `basic` for BC7 is chosen from step 2's
   timing and PSNR, and lands with a recipe bump of its own.
@@ -435,28 +432,6 @@ On the user's other machines: the Windows OpenGL tree (bakes now compress
 there), the Android build, where `basisu_bc15_spmd.cpp` is compiled for the
 first time, and a Mac of family Apple7 or Apple8 for step 1's BC answer.
 
-## Order with the bake mip plan
-
-`doc/plans/normalmap_mip_quality.md` has its steps 7 - 10 open on this
-branch (step 7 is being coded) and shares files with the editor steps here:
-
-| Files | That plan | This plan |
-|---|---|---|
-| `bake_compression.{hpp,cpp}`, `texture_graph_baker.cpp`, `graph_bake_store.{hpp,cpp}`, `scene_export.cpp`, the output nodes' `compress()` | steps 7, 8 | steps 3, 4, 5 |
-| `section_compression` of the smoke test | step 8 | steps 3, 4, 5 |
-| `doc/erhe/graphics.md` "Image reduction", `doc/editor/graph_texture.md` "Compressed bakes" | step 9 | step 6 |
-
-Steps 1 and 2 touch `erhe::graphics` alone (the Metal backends, the table
-generator, `image_encoder.{hpp,cpp}`, the graphics tests, `CHANGELOG.md`),
-which that plan has finished with; once the user has reviewed this plan they
-run in a worktree beside it. Steps 3 - 6 start when that plan's step 9 is
-committed: its step 7 adds a second source image to the three encode callers
-and its step 8 a forced ORM bake, and the property and the jobs here are cut
-around those. Both plans raise `c_bake_encode_recipe_version`; each adds one
-to what it finds. That plan's step 10 (its final pass, on Linux Vulkan) runs
-before or after this plan; its remark that the `can_encode_bake()` gate keeps
-failing an export ends with step 4 here.
-
 ## Fast path (phase 2)
 
 A GPU encoder behind `Block_compressor` on Metal and Metal 4. Its largest
@@ -563,7 +538,7 @@ unit is one step; a brief copies the step's text and names the sections
   clone, one coder at a time, in order.
 - Scouts, `sonnet`, each before the brief it serves. Before step 3: every
   reader of `Graph_bake_store::get_family()` and of a `Block_family` member
-  after the bake mip plan's steps 7 and 8, and how a node leaves its
+  today, and how a node leaves its
   compression (`leave_compression()`, `drop_compression()`) and gets a
   released bake back. Before step 5: how a finished background task reaches
   the main thread in the editor (`Graph_bake_store::update()` polls

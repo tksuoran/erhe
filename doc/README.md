@@ -518,7 +518,6 @@ flowchart TD
 - [plans/mesh_modeling.md](plans/mesh_modeling.md) (in progress): Blender-style mesh modeling operations: remaining work
 - [plans/meshoptimizer.md](plans/meshoptimizer.md) (proposed): Mesh optimization: outstanding work
 - [plans/node_editor_native_rendering.md](plans/node_editor_native_rendering.md) (in progress): Node editor native-resolution rendering: live-interaction verification
-- [plans/normalmap_mip_quality.md](plans/normalmap_mip_quality.md) (proposed): Mip levels of the compressed bakes: normal maps normalized per level, the filter chosen on the output node, normal variance into roughness
 - [plans/level_tools.md](plans/level_tools.md) (proposed): Level tools: requirements (kit-bashing shape kits, basic and parametric shapes, placement tools, walkable area reads and spatial queries over UI and MCP)
 - [plans/level_tools_design.md](plans/level_tools_design.md) (in progress): Level tools: design (shape definitions, pieces as brush placements with a saved record, MCP and UI exposure, walkable area reads, spatial tools)
 - [plans/level_tools_implementation.md](plans/level_tools_implementation.md) (in progress): Level tools: implementation steps (the steps after the first testable version)
