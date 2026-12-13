@@ -176,9 +176,9 @@ planned and waits for the user's review of its plan.
     `doc/plans/texture_graph_memory.md` ("State").
 45. Geometry graph memory and caching: the same for `Graph_mesh` graphs,
     after item 44 ("Editor features" below).
-46. Normal map mip levels of the compressed bakes: three-channel chain,
-    normalized per level, then two channels; the filter choice waits for the
-    user's ruling, steps 1 - 3 do not (`doc/plans/normalmap_mip_quality.md`).
+46. Mip levels of the compressed bakes: normal maps filtered in three
+    channels and normalized per level, the filter and its parameters chosen on
+    the output nodes; two user rulings open (`doc/plans/normalmap_mip_quality.md`).
 
 ## MoltenVK retirement
 

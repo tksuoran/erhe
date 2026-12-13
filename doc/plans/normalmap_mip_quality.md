@@ -1,253 +1,268 @@
-# Normal map mip levels: three-channel chain, normalized, then two channels
+# Bake mip levels: normalized normal maps, filter chosen on the output node
 
 Status: proposed
 
-The user, 2026-12-13: "We might want Kaiser filter back - we need good quality
-filter for normalmaps. Normalmaps should have mipmaps generated in native 3
-channel form, normalized, then converted to final 2 channel form. Either put
-Kaiser back or find better filter." Extends `doc/editor/graph_texture.md`
-"Compressed bakes" and `doc/erhe/graphics.md` "Image reduction".
+The user, 2026-12-13: "Normalmaps should have mipmaps generated in native 3
+channel form, normalized, then converted to final 2 channel form." and: "Let
+user choose filter and settings for it in texture graph output node, you
+choose defaults. See what filtering we could do to normalmaps to reduce
+aliasing - lean or something - also add control settings for filtering to
+graph output node." Extends `doc/editor/graph_texture.md` "Compressed bakes"
+and `doc/erhe/graphics.md` "Image reduction".
 
-## The normal path today
+## The defect
 
-1. `Bake_compressor::compress()` (`src/editor/texture_graph/bake_compression.cpp:299`),
-   `Graph_bake_store::run_store_task()` (`graph_bake_store.cpp:537`) and the
-   export (`src/editor/assets/scene_export.cpp:1536`) call
-   `make_bake_layout_pixels()` (`bake_compression.cpp:379`) on the bake's
-   RGBA8 UNORM level 0.
-2. The normal slot's policy layout is `Bake_channel_layout::rg`
-   (`get_bake_slot_policy()`, `bake_compression.cpp:124`), so the function
-   writes `(in[R], in[G], 0, 255)` per texel (`:415`); the channels come from
-   `get_bake_source_channels()` (`:72`, R and G for the normal slot).
-3. `encode_bake()` (`:503`) hands these pixels to
-   `erhe::graphics::reduce_rgba8_image()`
-   (`src/erhe/graphics/erhe_graphics/image_encoder.cpp:454`), which copies
-   them as level 0 and builds every further level from them in
-   `Mip_resampler` with `Mip_filter::lanczos` (`get_bake_mip_filtering()`,
-   `bake_compression.cpp:359`).
-4. Each RGBA8 level goes to the GPU block compressor as it is
-   (`encode_level_on_gpu()`, `image_encoder.cpp:397`; BC5 keeps R and G) or
-   to the CPU ASTC encoder.
-
-The defect: every level below 0 is a filtered X and a filtered Y with Z
-dropped before filtering. A filtered normal is shorter than one, the shader
+`make_bake_layout_pixels()` (`src/editor/texture_graph/bake_compression.cpp:379`)
+writes the normal slot's level 0 as `(in[R], in[G], 0, 255)`, and
+`encode_bake()` builds every further level from that in `Mip_resampler`
+(`src/erhe/graphics/erhe_graphics/image_encoder.cpp:120`): a filtered X and
+a filtered Y, Z dropped before filtering. The shader
 (`res/shaders/standard.frag:1129`) reconstructs `Z = sqrt(1 - X^2 - Y^2)` from
-the shortened X and Y, and the reconstructed normal leans toward +Z: bumps
-flatten with distance, by an amount that depends on how much the normals under
-a texel disagree. Filtering X and Y alone is the bug; a two-channel level is
-correct only when it is the X and Y of a unit vector.
+the shortened X and Y, so the normal leans toward +Z and bumps flatten with
+distance. A two-channel level is correct only as the X and Y of a unit vector.
 
-## Where Z comes from
-
-Level 0 of the bake holds X, Y and Z in R, G and B; the graph bakes nothing
-new. Evidence: the Material output node bakes a flat normal to
-(128, 128, 255) (`doc/editor/texture_graph.md` "Material output";
-`scripts/texture_graph_smoke_test.py:2301` asserts it), the normal bake is
-RGBA8 UNORM (`get_bake_format()`), and `get_bake_source_channels()` returns R
-and G for the normal slot whatever the material's encoding, so the compressed
-path already takes X from R and Y from G of a three-channel bake. Z is
-discarded only at `bake_compression.cpp:417`. See question 2 for a graph that
-bakes two channels.
+Level 0 of the bake holds X, Y and Z in R, G and B (the normal pin and
+`material_normal_convert` are rgb; a flat normal bakes to (128, 128, 255),
+`scripts/texture_graph_smoke_test.py:2301`): the graph bakes nothing new.
 
 ## The new order
 
 Level 0 XYZ -> normalize -> [filter XYZ -> normalize -> write X and Y] per
-level -> block encode. The stages:
-
-- `make_bake_layout_pixels()` stops collapsing the normal slot: it copies R,
-  G and B and writes alpha 255. `Bake_layout_pixels::pixels` is then the
-  three-channel level 0 for that slot.
-- `erhe::graphics::Mip_resampler` normalizes and writes the two-channel
-  level, selected by a new `Mip_filtering::content`. The 3 -> 2 conversion
-  happens in `Mip_resampler::write_rgba8()`, on the RGBA8 level, before
-  `encode_level_on_gpu()` / the ASTC encoder; the block encoders are
-  untouched and see `(X, Y, 0, 255)` as they do today.
-
-Why the normalization lives in `erhe::graphics` and not in the editor: it has
-to run on the float level inside `Mip_resampler`. An editor-side pass over
-`make_rgba8_mip_chain()` output would normalize 8-bit codes of a shortened
-vector (the quantization error grows by 1 / length) and would need a second
-public entry that encodes prebuilt levels. `erhe::graphics` stays generic: the
-new enum describes the data ("RGB is a biased unit vector"), exactly as the
-`srgb` flag describes a transfer; which slot is a normal map, and that the
-final form is two channels, stays in `get_bake_mip_filtering()`.
+level -> block encode. `make_bake_layout_pixels()` copies R, G, B and writes
+alpha 255 for the normal slot. `Mip_resampler` normalizes on the float level
+and `write_rgba8()` does the 3 -> 2 conversion, selected by
+`Mip_filtering::content`; the block encoders see `(X, Y, 0, 255)` as today.
+It lives in `erhe::graphics` because an editor pass over 8-bit levels would
+normalize quantized, shortened vectors; the enum describes the data, as the
+`srgb` flag describes a transfer.
 
 ```cpp
-// What a level's RGB holds (doc/erhe/graphics.md "Image reduction").
 enum class Mip_content : unsigned int {
     color = 0,       // independent channels
     unit_vector_xyz, // a unit vector, 0.5 is 0: every level normalized, X Y Z in R G B
     unit_vector_xy   // the same vector written X in R, Y in G, B zero, A one; Z >= 0
 };
-// Mip_filtering gains: Mip_content content{Mip_content::color};
 ```
 
-Rules of the unit vector modes (`ERHE_VERIFY(!srgb)` for both):
+Rules of the unit vector modes (`ERHE_VERIFY(!srgb)`):
 
-- Decode and encode match the shader's default
-  (`Material::normal_texture_decode_scale` 2, `..._bias` -1): `n = 2 * v - 1`
-  on the float value `v = code / 255`, `code = round(255 * (0.5 * n + 0.5))`.
-  A flat (128, 128, 255) survives every level as (128, 128).
-- The constructor normalizes level 0 in place (stored biased), so every
-  source normal weighs the same in the filter.
-- `next_level()` is unchanged: it filters the biased values, which equals
-  filtering the signed ones since the weights sum to one. `m_level` keeps
-  the filtered, shortened vectors; a level is `normalize(filter^n(level 0))`,
-  so the normalization does not compound down the chain.
-- `write_rgba8()` normalizes each texel in signed space, then encodes. For
-  `unit_vector_xy` a texel with `Z < 0` is set to `Z = 0` and X, Y normalized
-  again, so the shader's reconstruction equals the written normal.
-- A texel shorter than `2 / 255` has no direction at 8 bits (level 0) or its
-  normals cancel (a level): it is written as (0, 0, 1), the flat normal.
-- Level 0 takes the same write path (`reduce_rgba8_image()` line 478 and
-  `make_rgba8_mip_chain()` line 553 copy the source for `color` only), so the
-  compressed level 0 is the direction the uncompressed three-channel bake
-  shows (`standard.frag:1137` normalizes it). On a unit-length source this
-  moves a code by at most 1.
-- Handedness needs nothing: the shader flips Y after decoding.
+- `n = 2 * v - 1` on `v = code / 255`, the shader's default decode. A flat
+  (128, 128, 255) survives as (128, 128).
+- The constructor normalizes level 0 in place. `next_level()` filters as for
+  color; `m_level` keeps the filtered, shortened vectors, so a level is
+  `normalize(filter^n(level 0))` and the normalization does not compound.
+- `write_rgba8()` normalizes each texel, then encodes; level 0 takes the
+  same path (a code moves by at most 1 on a unit-length source). The xy mode
+  sets a `Z < 0` texel to `Z = 0` and normalizes X, Y again. A texel shorter
+  than `2 / 255` is written as the flat normal.
 
-## The filter
+## Filters
 
-Measured on a 1-D 2x reduction with the three kernels as they are scaled here
-(numpy; step at an odd texel, the worst phase; "tilt" is the false slope in
-the flat texels beside a 45 degree crease after normalization; pass and alias
-are gains at 0.5 and 1.25 of the level's Nyquist frequency):
+`Mip_filter` becomes `{ box, lanczos, kaiser, mitchell }` and `Mip_filtering`
+gains `float lobes{3.0f}` and `float kaiser_alpha{4.0f}` beside `content`.
+
+- `lanczos` stays LANCIR; `lobes` feeds `avir::CLancIRParams::la` (2 to 4;
+  `lanczos_margin` 8 covers 4 at a 2x reduction).
+- `kaiser` and `mitchell` take a new separable path, `next_level_kernel()`:
+  per axis and destination texel, weights of the kernel stretched by the
+  reduction factor, normalized to sum one, sources through `edge_index()`,
+  in scratch the resampler keeps. Kaiser:
+  `sinc(x) * I0(alpha * sqrt(1 - (x / lobes)^2)) / I0(alpha)`, `|x| < lobes`.
+  Mitchell: B = C = 1/3, support 2, no parameter.
+
+A 1-D kernel model of a 2x reduction (numpy, not a run of the erhe
+resampler; "tilt" is the false slope beside a 45 degree crease after
+normalization; pass and alias are gains at 0.5 and 1.25 of Nyquist):
 
 | Filter | Overshoot | Tilt | Pass | Alias |
 |---|---|---|---|---|
 | box | 0 | 0 | 0.92 | 0.56 |
-| lanczos `la` 3 (today) | 8.2 % | 3.2 deg | 1.01 | 0.12 |
-| kaiser (basis_universal: support 3, alpha 4.12) | 7.7 % | 3.0 deg | 1.00 | 0.12 |
-| lanczos `la` 2 | 5.1 % | 2.0 deg | 0.94 | 0.22 |
+| lanczos, 3 lobes | 8.2 % | 3.2 deg | 1.01 | 0.12 |
+| kaiser, 3 lobes, alpha 4.12 | 7.7 % | 3.0 deg | 1.00 | 0.12 |
+| lanczos, 2 lobes | 5.1 % | 2.0 deg | 0.94 | 0.22 |
 | mitchell | 1.9 % | 0.8 deg | 0.84 | 0.17 |
 
-- basis_universal's Kaiser and LANCIR at `la` 3 are the same filter for this
-  purpose: a sinc over 3 lobes (6 source texels per axis at 2x) under a
-  window; only the window differs (Bessel against sinc), worth 6 % of the
-  ringing and nothing in the pass or stop band. Restoring
-  `Mip_filter::kaiser` (a revert of `f1aef22c5`) changes no visible result.
-- What distinguishes filters here is the lobe count. `la` 2 rings a third
-  less and lets twice the aliasing through; aliased normals sparkle under a
-  specular highlight, which is worse than a 3 degree halo beside a hard
-  crease.
-- The [0, 1] clamp after a level touches a normal component only at grazing
-  tilts (|X| or |Y| near 1); the normalization that follows absorbs it. The
-  clamp does not hide ringing in a normal map - the normalization keeps it as
-  tilt - which is why the table reports tilt.
+The lobe count decides the result, the window barely does. Fewer lobes ring
+less and alias more; aliased normals sparkle under a highlight.
 
-Recommendation: keep `Mip_filter::lanczos` at `la` 3 for the normal slot and
-add nothing. The loss the user sees comes from the missing normalization, not
-from the window. If the user rules for less ringing after seeing the result,
-the parameter is `float lanczos_lobes{3.0f}` on `Mip_filtering` (feeds
-`avir::CLancIRParams::la`; `lanczos_margin` 8 covers up to 4), set to 2 in
-`get_bake_mip_filtering()` for the normal slot; if the user rules for Kaiser,
-revert `f1aef22c5` and name it there (question 1).
+## Output node settings
+
+One value class as a member of both output nodes (both compress bakes; they
+share no base below `Texture_graph_node`), its rows and JSON in free functions.
+
+```cpp
+enum class Bake_filter_class : unsigned int { color = 0, normal, data }; // of a Bake_slot
+class Bake_mip_choice  { public: erhe::graphics::Mip_filter filter; float lobes{3.0f}; float kaiser_alpha{4.0f}; };
+class Bake_mip_settings { public: std::array<Bake_mip_choice, 3> choices; }; // by Bake_filter_class
+```
+
+The settings are per node and per class, not per slot: `metallic_roughness`
+and `occlusion` are one texture (`c_orm_bake`), and base color and emissive
+have no reason to differ. Defaults (mine; overrule freely):
+
+| Class | Slots | Filter | Why |
+|---|---|---|---|
+| color | base color, emissive | lanczos, 3 lobes | today's bytes; the sharpest levels, ringing clamped |
+| normal | normal | lanczos, 3 lobes | lowest alias gain of the set; 3 deg of tilt only beside hard creases |
+| data | ORM, occlusion | box | packed channels never over- or undershoot; today's choice |
+
+| Setting | Type, range | Default | Widget | JSON (`"mip_filter": {"color": {...}, "normal": ..., "data": ...}`) |
+|---|---|---|---|---|
+| filter | `Mip_filter` | table above | `imgui_enum_combo` "Color mips" / "Normal mips" / "Data mips" | `"filter"`: `"box"`, `"lanczos"`, `"kaiser"`, `"mitchell"` |
+| lobes | float, 2 to 4, rounded to 0.01 | 3: today's value; 4 rings more for little less alias | `ImGui::SliderFloat` row, shown for lanczos and kaiser | `"lobes"` |
+| kaiser alpha | float, 2 to 8, rounded to 0.01 | 4: near basis_universal's 4.12; higher is softer | slider row, shown for kaiser | `"kaiser_alpha"` |
+
+- Rows are `graph_parameter_row()` rows at the end of `imgui()`. The
+  Material output node shows the three classes; the Output node shows the
+  classes of the slots bound to its `Graph_texture` (`Bound_slots`), since
+  its one bake is encoded once per bound slot.
+- `read_parameters()` takes each key that is present, clamps and rounds; a
+  file without the object keeps the defaults.
+- The edge mode is not exposed: `Mip_edge` has to equal the address mode the
+  bake is sampled with (repeat, bakes tile). It is a fact, not a preference;
+  `content` follows the slot for the same reason.
+- The settings act where `encode_bake()` runs: compressed bakes and Export.
+  An uncompressed bake keeps the levels its render target generates.
+- Undo: the node's widgets call `mark_dirty()` with no undo entry and the
+  new rows do the same; `texture_graph_set_parameter` carries the new keys
+  through `read_parameters()` like every parameter. `texture_graph_properties`
+  registers descriptor nodes only.
+
+## From an edit to a rebake
+
+The widget is the change site: the combo when it returns true, a slider at
+`ImGui::IsItemDeactivatedAfterEdit()` (one encode per drag). It calls
+`leave_compression(); mark_dirty();`, as the Material combo does;
+`read_parameters()` calls `leave_compression()` when the settings differ.
+The render keys are unchanged, so the bake comes from the store, and the
+compression pass (`texture_graph_baker.cpp:758`) encodes under the new block
+key or reads the item of a choice encoded before. The user sees the new
+levels right after the edit, never a stale bake.
+
+The key carries the choice, since two nodes of one scene can differ:
+
+- `Bake_use` (`node_bake.hpp:61`) gains `Bake_mip_choice mip` with
+  `operator==`; `collect_bakes()` fills it from the node's settings.
+  `Bake_compressor::compress()`, `Stored_blocks_lookup` and
+  `make_bake_layout_pixels()` take the `Bake_use` in place of slot and
+  channels; `get_bake_mip_filtering(slot, choice)` builds the `Mip_filtering`.
+- `Graph_bake_block_key_inputs` (`src/editor/assets/item_keys.hpp:158`) and,
+  for Export, `Texture_key_inputs` gain `mip_filter` (text), `mip_lobes` and
+  `mip_kaiser_alpha` (the float bits), written by one `make_bake_mip_key()`
+  that zeroes a parameter the filter does not read, so box at 2 and at 3
+  lobes share an item.
+- The render key (`Bake_key_hasher`, `Bake_key_builder`) and
+  `Bake_layout_hash` do not change: no filter changes what they hash.
+
+## Normal map aliasing beyond resampling
+
+A normalized level keeps the mean direction and loses the spread of the
+normals under the texel; a smooth highlight on that mean sparkles. Present
+today: `ERHE_SPECULAR_ANTI_ALIASING` (`res/shaders/erhe_bxdf.glsl:59`,
+`standard.frag:1183`) widens the anisotropic BRDF by a kernel roughness from
+screen-space derivatives. It sees the change between pixels, not the spread
+a mip level averaged away.
+
+- Toksvig: stores nothing; the shader reads the length of the filtered,
+  unnormalized normal and lowers the specular power by it. Needs three
+  channel, unnormalized levels at run time, which BC5 and this plan exclude.
+- LEAN: stores the mean slope and its second moments (5 values, 16 bits
+  wanted, two textures); the shader rebuilds a 2x2 covariance and evaluates
+  an anisotropic lobe, correct under any hardware filtering. Needs a second
+  texture and sampler per material and a slope-space normal path: too heavy.
+- CLEAN: LEAN with one isotropic moment (3 values). The BC5 normal has no
+  third channel and ORM uses R, G and B, so it also needs a texture.
+- Normal variance into roughness (vMF; what Frostbite and Unreal ship as
+  baked specular anti-aliasing): stores nothing new and the shader does
+  nothing. At encode time each roughness level texel is widened by the
+  spread of the level 0 normals under it: `r = |mean n|`,
+  `kappa = (3r - r^3) / (1 - r^2)`, `alpha' = sqrt(alpha^2 + 1 / kappa)`.
+
+Recommendation: normal variance into roughness, as a follow-up plan; nothing
+of it in this one. It fits the formats and the shader as they are and adds
+to the screen-space kernel. Its cost is in the bake pipeline: roughness is G
+of the shared ORM bake, whose chain `encode_bake()` builds on its own (per
+slot, in `reduce_rgba8_image()`). The ORM encode then needs the normal bake's
+level 0 as a second input, its block key must hash the normal bake key and
+the node's normal scale, the ORM bake must exist whenever the normal pin is
+linked, and `r` needs a box chain of the normals (negative Lanczos weights
+make the length meaningless). Only the Material output node owns both bakes;
+its setting there is a strength float, 0 (off) to 2, default 1.
 
 ## Steps
 
-Each step is one commit, checked with its own command alone
-(`AGENTS.md` "When to run the slow test suites"). Build tree here:
-`build_ninja_linux_vulkan`.
+Each step is one commit, checked with its own command alone (`AGENTS.md`
+"When to run the slow test suites"). Build tree: `build_ninja_linux_vulkan`.
 
-1. `erhe::graphics`: `Mip_content` and `Mip_filtering::content` in
-   `src/erhe/graphics/erhe_graphics/image_encoder.hpp`; in
-   `image_encoder.cpp`, `Mip_resampler` gets the constructor normalization
-   and the unit vector branch of `write_rgba8()` (one private helper that
-   decodes, normalizes and applies the short-vector rule), and
-   `reduce_rgba8_image()` / `make_rgba8_mip_chain()` write level 0 through
-   the resampler unless the content is `color`. No caller sets the field, so
-   no encoded byte changes. `CHANGELOG.md` "Added" line. Tests in
-   `src/erhe/graphics/test/test_image_encoder.cpp`, in the style of
-   `lanczos_level_matches_a_reference_halving`
-   (`make_rgba8_mip_chain()`, wrap edges, both filters in a loop):
-   - `unit_vector_levels_of_a_tilted_constant_field_stay_unit_length`: a
-     32 x 32 constant normal tilted 30 degrees; every level of the
-     `unit_vector_xyz` chain decodes to length 1 within 2 / 255 and to the
-     source direction within 1 code.
-   - `unit_vector_levels_of_a_varying_field_stay_unit_length`: normals of a
-     sine height field; every texel of every level has length 1 within
-     2 / 255, where the `color` chain of the same pixels is measurably
-     shorter at level 2 (the defect, pinned).
-   - `unit_vector_xy_level_is_the_converted_xyz_level`: for every level, the
-     `unit_vector_xy` texel equals (R, G, 0, 255) of the `unit_vector_xyz`
-     texel.
-   - `unit_vector_xy_reconstructs_to_the_xyz_level`:
-     `sqrt(1 - X^2 - Y^2)` of an xy level matches the xyz level's Z within
-     2 codes (the shader's view).
-   - `unit_vector_degenerate_texels_are_flat`: a (128, 128, 128) source and
-     a 2 x 2 of cancelling normals write (128, 128, 255); a texel with B
-     below 128 writes Z = 0 with X, Y on the unit circle in the xy mode.
-   - `unit_vector_flat_field_is_unchanged`: (128, 128, 255) in, (128, 128,
-     255) and (128, 128, 0) out at every level.
+1. `erhe::graphics`: `Mip_content`, `Mip_filtering::content`, the constructor
+   normalization and the unit vector branch of `write_rgba8()`; level 0
+   through the resampler unless `color`. `CHANGELOG.md`. Tests in
+   `src/erhe/graphics/test/test_image_encoder.cpp`: a tilted constant field
+   and a sine height field stay unit length within 2 / 255 at every level,
+   where the `color` chain of the same pixels is shorter at level 2; the xy
+   level is (R, G, 0, 255) of the xyz level and reconstructs its Z within 2
+   codes; grey, cancelling and flat sources write the flat normal.
    Check: `erhe_graphics_tests --gtest_filter=Image_encoder.*`.
-2. Editor: in `src/editor/texture_graph/bake_compression.cpp`,
-   `get_bake_mip_filtering()` sets `content` to `unit_vector_xy` for
-   `Bake_slot::normal`; `make_bake_layout_pixels()` copies R, G, B with alpha
-   255 when `out.mip_filtering.content` is not `color` (before the layout
-   switch; `source_channels` stay unused for that slot, as R and G are
-   today). `c_bake_encode_recipe_version` 3 -> 4
-   (`bake_compression.hpp:162`). Comments: `Bake_layout_pixels` ("level 0 as
-   the encoder takes it: the policy layout, XYZ for the normal slot"), the
-   `get_bake_mip_filtering()` and `encode_bake()` declarations. Checks:
-   `editor_texture_graph_tests --gtest_filter=Bake_key.*` and
-   `scripts/texture_graph_smoke_test.py --only material_output,bake_key,stored_bakes,bake_format`
-   (`editor_texture_graph_tests` does not compile `bake_compression.cpp`, so
-   the per-level proof is step 1's and the smoke groups prove that normal
-   bakes compress, store and restore under the new recipe).
-3. Documents: `doc/erhe/graphics.md` "Image reduction" (`Mip_content`, the
-   rules above in present tense); `doc/editor/graph_texture.md` "Compressed
-   bakes" (the paragraph at line 296 and the Normal row of the table: "X in
-   R, Y in G of the normalized level, B zero"). Check:
+2. `erhe::graphics`: `Mip_filter::kaiser` and `mitchell`, `lobes`,
+   `kaiser_alpha`, `next_level_kernel()`; LANCIR reads `lobes`.
+   `CHANGELOG.md`. Tests, every filter in a loop: levels stay in range, a
+   constant image is unchanged, a wrapped level of a tiling image tiles;
+   kaiser at 3 lobes is within 2 codes of lanczos at 3 on a smooth image;
+   lobes 2 and 3 differ. Check: as step 1.
+3. Editor: `get_bake_mip_filtering()` sets `unit_vector_xy` for
+   `Bake_slot::normal`; `make_bake_layout_pixels()` copies R, G, B, alpha
+   255 for it; `c_bake_encode_recipe_version` 3 -> 4. Check:
+   `scripts/texture_graph_smoke_test.py --only material_output,bake_key,stored_bakes,bake_format`.
+4. Editor: `Bake_filter_class`, `Bake_mip_choice`, `Bake_mip_settings`,
+   `Bake_use::mip`, the `Bake_use` signatures, `make_bake_mip_key()` in both
+   keys; the nodes hold default settings, no UI. `Item_keys.graph_bake`
+   gains: keys differ by filter, by lobes for lanczos, not by lobes for box.
+   Checks: `editor_asset_tests --gtest_filter=Item_keys.*`,
+   `editor_texture_graph_tests --gtest_filter=Bake_key.*`.
+5. Editor: the rows, serialization and change path on both output nodes.
+   Smoke test: `section_material_output` sets `mip_filter` through
+   `texture_graph_set_parameter`, reads it back and undoes it;
+   `section_compression` checks, beside its `scene` parameter check (line
+   4247), that the object survives save and load and that a changed normal
+   filter gives the compressed normal texture other level 1 bytes.
+   Check: the step 3 command with `,compression` added.
+6. Documents: `doc/erhe/graphics.md` "Image reduction" (content, filters,
+   parameters); `doc/editor/graph_texture.md` "Compressed bakes" (normal row,
+   the settings, the block key); `doc/editor/texture_graph.md` "Material
+   output" and the Output node (the rows). Check:
    `python3 scripts/check_doc_links.py` (`py -3` on Windows).
-4. Only on the user's ruling in question 1: `lanczos_lobes` (or the revert
-   of `f1aef22c5`), one more test beside `lanczos_levels_stay_in_range`,
-   recipe 4 -> 5, the filter sentence of both documents.
-5. Final pass, once: `ctest -j 2 -LE "gpu|editor"`, the full
-   `erhe_graphics_tests` and `editor_texture_graph_tests`, the full
-   `scripts/texture_graph_smoke_test.py`; `src/example`, `src/hello_swap`
-   and `src/hextiles` build. Then delete this plan and its lines in
-   `doc/plans/open_items.md` and `doc/README.md`.
+7. Final pass, once: `ctest -j 2 -LE "gpu|editor"`, the full
+   `erhe_graphics_tests`, `editor_asset_tests`, `editor_texture_graph_tests`
+   and `scripts/texture_graph_smoke_test.py`; `src/example`,
+   `src/hello_swap` and `src/hextiles` build. Then delete this plan and its
+   lines in `doc/plans/open_items.md` and `doc/README.md`.
 
-On the user's machine, since this container has neither: the Windows / MSVC
-build, the Android build, and a look at a compressed normal bake at a
-distance on a hardware GPU (the container's Vulkan device is lavapipe, so its
-BC5 and ASTC encodes show that the path runs, not how it looks).
+On the user's machine: the Windows / MSVC and Android builds, and the look
+of each filter on a compressed normal bake at a distance on a hardware GPU
+(this container's Vulkan is lavapipe, about 190 ms per frame).
 
-## Keys and caches
+## Keys, caches and risks
 
-- `c_bake_encode_recipe_version` 3 -> 4 in step 2 (5 if step 4 happens):
-  every compressed store item and Export item of every slot gets a new key
-  and is encoded again on its next use; the items of the old recipe stay in
-  the store unread.
-- `Bake_layout_hash` keeps its definition (the hash of
-  `Bake_layout_pixels::pixels`) and its value changes for the normal slot,
-  since the pixels now carry Z. That is wanted: the encoded bytes now depend
-  on Z. `Bake_layout_hash_cache` lives in memory per node and is keyed by
-  the bake serial, so it needs no invalidation.
-- `c_bake_key_render_version` (`bake_key.hpp:20`) stays 1: the graph renders
-  the same bake.
-
-## Risks
-
-- Level 0 of a normal bake changes by up to one code where the source is
-  unit length and by more where it is not (a blend that leaves normals
-  short); the compressed bake then matches the uncompressed one better than
-  today.
-- A normal bake whose B is not Z (question 2) would be written as a rim
-  normal.
-- The glTF load-time reduction (`src/erhe/gltf/erhe_gltf/gltf_fastgltf.cpp`,
-  `Image_reduction`) and the prepared assets' basis_universal mip generation
-  (`doc/erhe/graphics.md:1336`) filter normal maps without normalizing them.
-  `Mip_filtering::content` is what the first would set; both are outside
-  this plan.
+- Recipe 3 -> 4 and the new key settings: every compressed store item and
+  Export item gets a new key and is encoded again on its next use; old items
+  stay in the store unread. `c_bake_key_render_version` stays 1. The normal
+  slot's `Bake_layout_hash` changes value (the pixels now carry Z); its
+  cache is in memory, keyed by the bake serial.
+- Each committed setting leaves one block item per slot in the scene's
+  container; committing sliders on release and rounding to 0.01 bound that.
+- Level 0 of a normal bake moves by more than one code where a blend left
+  the normals short.
+- `next_level_kernel()` is scalar and slower than LANCIR; step 2 reports
+  the time of a 2048 chain.
+- The glTF load-time reduction and the prepared assets' basis_universal
+  levels filter normal maps without normalizing; `Mip_filtering::content` is
+  what the first would set. Both are outside this plan.
 
 ## Questions for the user
 
-1. Filter: keep lanczos `la` 3 (recommended, table above), `la` 2 for the
-   normal slot, or basis_universal's Kaiser back? Steps 1 - 3 do not depend
-   on the answer.
-2. Does any graph bound to a normal slot bake two channels (B not Z)? The
-   documents describe three-channel bakes only. If one exists, step 2 also
-   carries the material's `Normalmap_encoding` to
-   `make_bake_layout_pixels()`, which reconstructs Z at level 0 for a
-   two-channel source.
+1. Does any graph bound to a normal slot bake two channels (B not Z)? If one
+   exists, step 3 also carries the material's `Normalmap_encoding` to
+   `make_bake_layout_pixels()`, which reconstructs Z at level 0; without that
+   such a bake is written as a rim normal.
+2. Normal variance into roughness: a follow-up plan (recommended, it changes
+   what the ORM bake depends on) or further steps of this one?
