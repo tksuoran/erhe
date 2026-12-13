@@ -19,6 +19,7 @@ using erhe::graphics::Image_info;
 using erhe::graphics::Image_reduction;
 using erhe::graphics::Mip_edge;
 using erhe::graphics::Mip_filter;
+using erhe::graphics::Mip_content;
 using erhe::graphics::Mip_filtering;
 
 [[nodiscard]] auto make_info(const int width, const int height, const Format format) -> Image_info
@@ -354,6 +355,144 @@ TEST(Image_encoder, lanczos_levels_stay_in_range)
     ASSERT_EQ(static_cast<int>(levels.size()), erhe::graphics::get_texture_level_count(width, height));
     for (std::size_t i = 0; i < levels[1].size(); i += 4) {
         EXPECT_NEAR(static_cast<int>(levels[1][i]), 128, 2);
+    }
+}
+
+// A tilted, tiling normal field: a constant one, or a sine height field's gradient.
+[[nodiscard]] auto make_normal_field(const int size, const bool sine) -> std::vector<std::uint8_t>
+{
+    std::vector<std::uint8_t> pixels;
+    for (int y = 0; y < size; ++y) {
+        for (int x = 0; x < size; ++x) {
+            float nx = 0.5f;
+            float ny = 0.2f;
+            if (sine) {
+                const float phase = 6.2831853f / 8.0f;
+                nx = 0.6f * std::cos(phase * static_cast<float>(x));
+                ny = 0.6f * std::sin(phase * static_cast<float>(y));
+            }
+            const float nz = std::sqrt(1.0f - (nx * nx) - (ny * ny));
+            pixels.push_back(static_cast<std::uint8_t>(std::lround(((0.5f * nx) + 0.5f) * 255.0f)));
+            pixels.push_back(static_cast<std::uint8_t>(std::lround(((0.5f * ny) + 0.5f) * 255.0f)));
+            pixels.push_back(static_cast<std::uint8_t>(std::lround(((0.5f * nz) + 0.5f) * 255.0f)));
+            pixels.push_back(255);
+        }
+    }
+    return pixels;
+}
+
+[[nodiscard]] auto texel_length(const std::vector<std::uint8_t>& level, const std::size_t texel) -> float
+{
+    float sum = 0.0f;
+    for (std::size_t c = 0; c < 3; ++c) {
+        const float n = ((static_cast<float>(level[(texel * 4) + c]) / 255.0f) * 2.0f) - 1.0f;
+        sum += n * n;
+    }
+    return std::sqrt(sum);
+}
+
+[[nodiscard]] auto min_length(const std::vector<std::uint8_t>& level) -> float
+{
+    float result = 10.0f;
+    for (std::size_t texel = 0; texel < (level.size() / 4); ++texel) {
+        result = std::min(result, texel_length(level, texel));
+    }
+    return result;
+}
+
+[[nodiscard]] auto max_length_error(const std::vector<std::uint8_t>& level) -> float
+{
+    float result = 0.0f;
+    for (std::size_t texel = 0; texel < (level.size() / 4); ++texel) {
+        result = std::max(result, std::abs(texel_length(level, texel) - 1.0f));
+    }
+    return result;
+}
+
+TEST(Image_encoder, unit_vector_levels_stay_unit_length_where_color_levels_shorten)
+{
+    constexpr int   size  = 32;
+    constexpr float bound = 2.0f / 255.0f; // a length moves by at most this when its three codes round
+    for (const bool sine : {false, true}) {
+        const std::vector<std::uint8_t> source = make_normal_field(size, sine);
+        for (const Mip_filter filter : {Mip_filter::box, Mip_filter::lanczos}) {
+            Mip_filtering unit{.content = Mip_content::unit_vector_xyz};
+            Mip_filtering color{};
+            unit.filter  = filter;
+            color.filter = filter;
+            unit.edge_u = unit.edge_v = color.edge_u = color.edge_v = Mip_edge::wrap;
+            std::vector<std::vector<std::uint8_t>> unit_levels;
+            std::vector<std::vector<std::uint8_t>> color_levels;
+            erhe::graphics::make_rgba8_mip_chain(source, size, size, false, unit,  0, unit_levels);
+            erhe::graphics::make_rgba8_mip_chain(source, size, size, false, color, 0, color_levels);
+            ASSERT_EQ(unit_levels.size(), color_levels.size());
+            for (std::size_t level = 0; level < unit_levels.size(); ++level) {
+                EXPECT_LE(max_length_error(unit_levels[level]), bound) << "sine " << sine << " level " << level;
+            }
+            if (sine && (filter == Mip_filter::box)) {
+                EXPECT_LT(min_length(color_levels[2]), 1.0f - (4.0f * bound));
+            }
+        }
+    }
+}
+
+TEST(Image_encoder, unit_vector_xy_level_is_the_xyz_level_without_z)
+{
+    constexpr int size = 32;
+    const std::vector<std::uint8_t> source = make_normal_field(size, true);
+    Mip_filtering xyz{.content = Mip_content::unit_vector_xyz};
+    Mip_filtering xy {.content = Mip_content::unit_vector_xy};
+    xyz.edge_u = xyz.edge_v = xy.edge_u = xy.edge_v = Mip_edge::wrap;
+    std::vector<std::vector<std::uint8_t>> xyz_levels;
+    std::vector<std::vector<std::uint8_t>> xy_levels;
+    erhe::graphics::make_rgba8_mip_chain(source, size, size, false, xyz, 0, xyz_levels);
+    erhe::graphics::make_rgba8_mip_chain(source, size, size, false, xy,  0, xy_levels);
+    ASSERT_EQ(xyz_levels.size(), xy_levels.size());
+    for (std::size_t level = 0; level < xy_levels.size(); ++level) {
+        for (std::size_t texel = 0; texel < (xy_levels[level].size() / 4); ++texel) {
+            const std::uint8_t* a = &xyz_levels[level][texel * 4];
+            const std::uint8_t* b = &xy_levels [level][texel * 4];
+            EXPECT_EQ(a[0], b[0]);
+            EXPECT_EQ(a[1], b[1]);
+            EXPECT_EQ(b[2], 0);
+            EXPECT_EQ(b[3], 255);
+            const float x = ((static_cast<float>(b[0]) / 255.0f) * 2.0f) - 1.0f;
+            const float y = ((static_cast<float>(b[1]) / 255.0f) * 2.0f) - 1.0f;
+            const float z = std::sqrt(std::max(0.0f, 1.0f - (x * x) - (y * y)));
+            const float z_code = ((z * 0.5f) + 0.5f) * 255.0f;
+            EXPECT_LE(std::abs(z_code - static_cast<float>(a[2])), 2.0f) << "level " << level;
+        }
+    }
+}
+
+TEST(Image_encoder, unit_vector_sources_without_a_direction_write_the_flat_normal)
+{
+    constexpr int size = 4;
+    std::vector<std::uint8_t> grey;
+    std::vector<std::uint8_t> cancelling;
+    std::vector<std::uint8_t> flat;
+    for (int i = 0; i < (size * size); ++i) {
+        const std::uint8_t cancel_x = ((i % 2) == 0) ? 255 : 1; // +x and -x average to zero
+        grey.insert      (grey.end(),       {128, 128, 128, 255});
+        cancelling.insert(cancelling.end(), {cancel_x, 128, 128, 255});
+        flat.insert      (flat.end(),       {128, 128, 255, 255});
+    }
+    for (const Mip_content content : {Mip_content::unit_vector_xyz, Mip_content::unit_vector_xy}) {
+        const Mip_filtering filtering{.content = content, .edge_u = Mip_edge::wrap, .edge_v = Mip_edge::wrap};
+        const std::uint8_t flat_z = (content == Mip_content::unit_vector_xyz) ? 255 : 0;
+        for (const std::vector<std::uint8_t>* source : {&grey, &cancelling, &flat}) {
+            std::vector<std::vector<std::uint8_t>> levels;
+            erhe::graphics::make_rgba8_mip_chain(*source, size, size, false, filtering, 0, levels);
+            const std::size_t first = (source == &cancelling) ? 1 : 0; // level 0 of the cancelling source holds real vectors
+            for (std::size_t level = first; level < levels.size(); ++level) {
+                for (std::size_t texel = 0; texel < (levels[level].size() / 4); ++texel) {
+                    EXPECT_EQ(levels[level][(texel * 4) + 0], 128);
+                    EXPECT_EQ(levels[level][(texel * 4) + 1], 128);
+                    EXPECT_EQ(levels[level][(texel * 4) + 2], flat_z);
+                    EXPECT_EQ(levels[level][(texel * 4) + 3], 255);
+                }
+            }
+        }
     }
 }
 

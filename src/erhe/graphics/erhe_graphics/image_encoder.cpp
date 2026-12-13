@@ -93,6 +93,18 @@ constexpr std::size_t linear_to_srgb_table_size = 4096;
     return basisu::g_resample_filters[index];
 }
 
+// n = 2 v - 1 of a texel's RGB, normalized; false below 2 / 255, where the direction is noise.
+[[nodiscard]] auto decode_unit_vector(const float* texel, std::array<float, 3>& n) -> bool
+{
+    n = {(2.0f * texel[0]) - 1.0f, (2.0f * texel[1]) - 1.0f, (2.0f * texel[2]) - 1.0f};
+    const float length = std::sqrt((n[0] * n[0]) + (n[1] * n[1]) + (n[2] * n[2]));
+    if (length < (2.0f / 255.0f)) {
+        return false;
+    }
+    n = {n[0] / length, n[1] / length, n[2] / length};
+    return true;
+}
+
 class Contributor_list
 {
 public:
@@ -133,6 +145,18 @@ public:
             const bool decode = srgb && ((i % 4) != 3);
             m_level[i] = decode ? to_linear[level_0[i]] : (static_cast<float>(level_0[i]) / 255.0f);
         }
+        if (filtering.content != Mip_content::color) {
+            ERHE_VERIFY(!srgb);
+            for (std::size_t i = 0; i < value_count; i += 4) {
+                std::array<float, 3> n;
+                if (!decode_unit_vector(&m_level[i], n)) {
+                    n = {0.0f, 0.0f, 1.0f};
+                }
+                for (std::size_t c = 0; c < 3; ++c) {
+                    m_level[i + c] = (0.5f * n[c]) + 0.5f;
+                }
+            }
+        }
     }
 
     [[nodiscard]] auto get_width () const -> int { return m_width; }
@@ -156,6 +180,10 @@ public:
     {
         const std::array<std::uint8_t, linear_to_srgb_table_size>& to_srgb = linear_to_srgb_table();
         out.resize(m_level.size());
+        if (m_filtering.content != Mip_content::color) {
+            write_unit_vectors_rgba8(out);
+            return;
+        }
         for (std::size_t i = 0, end = m_level.size(); i < end; ++i) {
             const float value = m_level[i];
             if (m_srgb && ((i % 4) != 3)) {
@@ -168,6 +196,41 @@ public:
     }
 
 private:
+    static auto to_code(const float n) -> std::uint8_t
+    {
+        return static_cast<std::uint8_t>(std::clamp(std::lround(((0.5f * n) + 0.5f) * 255.0f), 0L, 255L));
+    }
+
+    // Alpha is not a vector component: it is encoded as in the color path.
+    static auto alpha_code(const float value) -> std::uint8_t
+    {
+        return static_cast<std::uint8_t>(std::clamp(std::lround(value * 255.0f), 0L, 255L));
+    }
+
+    void write_unit_vectors_rgba8(std::vector<std::uint8_t>& out) const
+    {
+        const bool xy_only = (m_filtering.content == Mip_content::unit_vector_xy);
+        for (std::size_t i = 0, end = m_level.size(); i < end; i += 4) {
+            std::array<float, 3> n;
+            if (!decode_unit_vector(&m_level[i], n)) {
+                // the flat normal (128, 128, 255)
+                out[i] = 128; out[i + 1] = 128; out[i + 2] = xy_only ? 0 : 255;
+                out[i + 3] = xy_only ? 255 : alpha_code(m_level[i + 3]);
+                continue;
+            }
+            if (xy_only) {
+                if (n[2] < 0.0f) {
+                    const float xy_length = std::sqrt((n[0] * n[0]) + (n[1] * n[1]));
+                    n = (xy_length < 1.0e-6f) ? std::array<float, 3>{0.0f, 0.0f, 1.0f} : std::array<float, 3>{n[0] / xy_length, n[1] / xy_length, 0.0f};
+                }
+                out[i] = to_code(n[0]); out[i + 1] = to_code(n[1]); out[i + 2] = 0; out[i + 3] = 255;
+            } else {
+                out[i] = to_code(n[0]); out[i + 1] = to_code(n[1]); out[i + 2] = to_code(n[2]);
+                out[i + 3] = alpha_code(m_level[i + 3]);
+            }
+        }
+    }
+
     void next_level_box(const int dst_width, const int dst_height)
     {
         const Contributor_list columns{m_width,  dst_width,  m_filtering.edge_u};
@@ -474,6 +537,8 @@ auto reduce_rgba8_image(
             resampler.next_level();
         }
         resampler.write_rgba8(level);
+    } else if (reduction.mip_filtering.content != Mip_content::color) {
+        resampler.write_rgba8(level);
     } else {
         level.assign(source_pixels.begin(), source_pixels.end());
     }
@@ -550,11 +615,16 @@ void make_rgba8_mip_chain(
     const int full_level_count = get_texture_level_count(width, height);
     const int count            = (level_count > 0) ? std::min(level_count, full_level_count) : full_level_count;
     out_levels.resize(static_cast<std::size_t>(count));
-    out_levels[0].assign(level_0.begin(), level_0.end());
-    if (count == 1) {
+    if ((count == 1) && (filtering.content == Mip_content::color)) {
+        out_levels[0].assign(level_0.begin(), level_0.end());
         return;
     }
     Mip_resampler resampler{level_0, width, height, srgb, filtering};
+    if (filtering.content == Mip_content::color) {
+        out_levels[0].assign(level_0.begin(), level_0.end());
+    } else {
+        resampler.write_rgba8(out_levels[0]);
+    }
     for (int level = 1; level < count; ++level) {
         resampler.next_level();
         resampler.write_rgba8(out_levels[static_cast<std::size_t>(level)]);

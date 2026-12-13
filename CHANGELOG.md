@@ -9,6 +9,7 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::graphics`: `Mip_content` and `Mip_filtering::content`: unit vector levels (normal maps) are normalized at every level and may be written as X and Y alone (`doc/plans/normalmap_mip_quality.md`).
 - `erhe::verify`: `erhe_disable_core_dumps()`, for test binaries with death tests (`doc/erhe/verify.md`).
 - `erhe::window`: `Window_mode`, `Window_configuration::mode` and `Context_window::is_headless()`: the SDL window library runs without a window, and `has_system_clipboard()` is false then (`doc/agents/editor_runs.md` "Headless runs").
 - `erhe::asset_store`: `Asset_store::is_intact()` checks the structure of the whole file (`doc/erhe/asset_store.md`).

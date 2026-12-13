@@ -32,9 +32,17 @@ enum class Mip_edge : unsigned int {
     mirror
 };
 
+// What the channels of an image mean (doc/plans/normalmap_mip_quality.md "The new order").
+enum class Mip_content : unsigned int {
+    color = 0,       // independent channels
+    unit_vector_xyz, // a unit vector, 0.5 is 0: every level normalized, X Y Z in R G B
+    unit_vector_xy   // the same vector written X in R, Y in G, B zero, A one; Z >= 0
+};
+
 class Mip_filtering
 {
 public:
+    Mip_content content{Mip_content::color}; // a unit vector mode needs srgb false
     Mip_filter filter{Mip_filter::box};
     Mip_edge   edge_u{Mip_edge::clamp};
     Mip_edge   edge_v{Mip_edge::clamp};
