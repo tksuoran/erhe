@@ -22,10 +22,8 @@ is being built and waits for the user's review of its rulings. Item 34
 waits for the user's HDR decisions. Item 37 waits for the user's rulings. Item 39 waits for the user's test.
 Item 44 is next (user, 2026-12-12: "After context reset, we shall resume
 texture graph tests", on an Opus model); item 42 continues after it. Item 43
-waits until the user asks for it; item 45 follows item 44. Item 47 is
-planned and ruled.
-Item 48 waits for the user's windowed check; item 47 is next (proposed to the
-user on 2026-12-13).
+waits until the user asks for it; item 45 follows item 44.
+Item 48 waits for the user's windowed check.
 
 1. Quest session follow-ups: "Quest session follow-ups" below
    (`doc/agents/quest.md` "Bistro scene data on the device").
@@ -178,10 +176,6 @@ user on 2026-12-13).
     `doc/plans/texture_graph_memory.md` ("State").
 45. Geometry graph memory and caching: the same for `Graph_mesh` graphs,
     after item 44 ("Editor features" below).
-47. Texture graph node resolutions: an absolute or a relative size on every
-    node that owns a render target, defaulting to 1.0 of the consuming
-    output, the largest where there are several; ruled, ready
-    (`doc/plans/texture_graph_node_resolution.md`).
 48. Block compression on native Metal: built, CPU and GPU; what remains is the
     user's windowed check, the Windows and Android builds, then the BC7 quality
     experiments (`doc/plans/metal_block_compression.md` "What remains").
