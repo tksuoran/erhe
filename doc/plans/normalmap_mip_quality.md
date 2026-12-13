@@ -448,8 +448,10 @@ the editor.
   container; committing sliders on release and rounding to 0.01 bound that.
 - Level 0 of a normal bake moves by more than one code where a blend left
   the normals short.
-- `next_level_kernel()` is scalar and slower than LANCIR; step 2 reports
-  the time of a 2048 chain.
+- `next_level_kernel()` is scalar but not slower than LANCIR, measured on a
+  2048 chain in a Release build with box as the baseline: mitchell about
+  1.08x, kaiser at 3 lobes about 1.3x, lanczos at 3 lobes about 1.4x. The
+  narrower support outweighs LANCIR's vectorization.
 - The widening assumes the material samples the normal and the
   metallic-roughness texture with one texture coordinate transform, and
   that its factors are the node's. A material edited afterwards (another
