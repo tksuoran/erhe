@@ -2320,6 +2320,9 @@ erhe node except those "Scope" leaves out and these:
 
 ## Future work
 
+- Absolute and relative resolutions for the nodes that own a render target,
+  so a buffer defaults to the resolution of the output that consumes it:
+  `doc/plans/texture_graph_node_resolution.md`.
 - `autostop` of an iteration zone: it needs the largest difference of two
   iterations read back from the GPU. Until then `fill2`, `fill_from_colors`
   and `sd_mask_to_sdf` run all 50 iterations.
