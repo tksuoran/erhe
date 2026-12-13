@@ -650,7 +650,8 @@ def write_many_scene(directory, mesh_count):
 
 def read_store(path):
     """{key hex: (kind, target, stamp, meta, payload, info)} and the asset records of a container."""
-    connection = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    # Not mode=ro: that cannot open a cleanly closed WAL database (the cache), whose -shm file it may not create.
+    connection = sqlite3.connect(f"file:{path}?mode=rw", uri=True)
     try:
         items = {bytes(row[0]).hex(): tuple(row[1:]) for row in connection.execute(
             "SELECT i.key, i.kind, i.target, i.stamp, i.meta, p.payload, i.info FROM item AS i JOIN item_payload AS p ON p.id = i.id")}
