@@ -43,6 +43,9 @@ NOTES_RE = re.compile(r"(?<![A-Za-z0-9_-])(?:[A-Za-z0-9_./-]*/)?notes\.md\b")
 
 STABILITY_RE = re.compile(r"^Stability: (stable|mostly stable|experimental)\s*$")
 STATUS_RE = re.compile(r"^Status: (proposed|in progress|blocked)\s*$")
+HARNESS_RE = re.compile(r"^##+ +Harness *$", re.MULTILINE)
+UNITS_RE = re.compile(r"^##+ +(Steps|Phases) *$", re.MULTILINE)
+HARNESS_NONE_RE = re.compile(r"^Harness: none\b", re.MULTILINE)
 
 HEADER_EXEMPT_DIRS = ("doc/reference/", "doc/gltf_extensions/schema/")
 
@@ -105,6 +108,26 @@ def check_file(path: Path, problems: list[str], notes_ok: bool) -> None:
                     problems.append(f"{rel(path)}:{line_number}: broken link {match.group(1)}")
 
 
+# A plan that divides its work into units says who codes each unit and when the
+# units are reviewed (doc/agents/orchestration_harness.md), so that a session
+# picking the plan up does not invent the assignment. A plan with no units needs
+# none; one that predates the rule says so in a "Harness: none" line.
+def check_plan_harness(path: Path, relative: str, problems: list[str]) -> None:
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return
+    if not UNITS_RE.search(text):
+        return
+    if HARNESS_RE.search(text) or HARNESS_NONE_RE.search(text):
+        return
+    problems.append(
+        f"{relative}: a plan with a Steps or Phases section needs a '## Harness' section naming each unit's "
+        "coding model and the review points (doc/agents/orchestration_harness.md), or a 'Harness: none' line "
+        "saying why it needs none"
+    )
+
+
 def check_header(path: Path, problems: list[str]) -> None:
     relative = rel(path)
     if any(relative.startswith(prefix) for prefix in HEADER_EXEMPT_DIRS):
@@ -119,6 +142,7 @@ def check_header(path: Path, problems: list[str]) -> None:
     if is_plan:
         if len(status) != 1 or stability:
             problems.append(f"{relative}: plan needs exactly one 'Status: proposed | in progress | blocked' line in its first 10 lines")
+        check_plan_harness(path, relative, problems)
     else:
         if len(stability) != 1 or status:
             problems.append(f"{relative}: doc needs exactly one 'Stability: stable | mostly stable | experimental' line in its first 10 lines")

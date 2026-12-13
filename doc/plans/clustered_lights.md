@@ -1,6 +1,7 @@
 # Clustered light culling
 
 Status: in progress
+Harness: none stated; the session that resumes this plan assigns the coding model of each unit (`doc/agents/orchestration_harness.md`).
 
 Extends [../erhe/scene_renderer.md](../erhe/scene_renderer.md) (`Light_set`,
 `Light_buffer`, the forward passes) and

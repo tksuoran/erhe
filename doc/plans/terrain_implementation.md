@@ -1,6 +1,7 @@
 # Terrain: build order of the minimum viable product
 
 Status: in progress
+Harness: none stated; the session that resumes this plan assigns the coding model of each unit (`doc/agents/orchestration_harness.md`).
 
 The steps that build increment 1 of `doc/plans/terrain.md` by the design
 `doc/plans/terrain_design.md` (D-numbers). One step is one commit and one

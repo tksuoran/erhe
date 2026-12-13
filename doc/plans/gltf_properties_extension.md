@@ -1,6 +1,7 @@
 # `ERHE_*_properties` glTF extensions - implementation plan
 
 Status: in progress
+Harness: none stated; the session that resumes this plan assigns the coding model of each unit (`doc/agents/orchestration_harness.md`).
 
 This plan extends `doc/erhe/property_system.md` (section 6 points here and carries
 no content of its own) and `doc/editor/scene_serialization.md`, by giving the

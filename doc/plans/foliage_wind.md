@@ -1,6 +1,7 @@
 # Foliage wind animation
 
 Status: in progress
+Harness: none stated; the session that resumes this plan assigns the coding model of each unit (`doc/agents/orchestration_harness.md`).
 
 Idle and wind animation of vegetation kit shapes (`nature.tree`,
 `nature.bush`, `nature.palm`, `nature.palm_clump`, `nature.palm_shrub`,

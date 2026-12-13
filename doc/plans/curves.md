@@ -1,6 +1,7 @@
 # Curves: curve nodes, viewport editing, curve kit layouts, 2D Bezier editor
 
 Status: in progress
+Harness: none stated; the session that resumes this plan assigns the coding model of each unit (`doc/agents/orchestration_harness.md`).
 
 Requirements, design outline and build steps for 3D curves as scene nodes:
 a curve node type, editing of its control points in the 3D viewport, kit

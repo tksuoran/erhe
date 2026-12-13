@@ -1,6 +1,7 @@
 # Raymarched preview of voxel grids (NanoVDB)
 
 Status: in progress
+Harness: none stated; the session that resumes this plan assigns the coding model of each unit (`doc/agents/orchestration_harness.md`).
 
 Written 2026-12-04. Phases 1 - 8 are built and verified on Linux (Vulkan
 and OpenGL) and on macOS (Metal); what remains is the items of "Later".

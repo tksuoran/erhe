@@ -1,6 +1,7 @@
 # HDR and wide-gamut window output
 
 Status: in progress
+Harness: none stated; the session that resumes this plan assigns the coding model of each unit (`doc/agents/orchestration_harness.md`).
 
 The window's swapchain colorspace, the display's HDR state and the steps that
 write the swapchain agree on one output encoding. Extends

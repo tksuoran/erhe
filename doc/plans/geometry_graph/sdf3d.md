@@ -1,6 +1,7 @@
 # Analytic 3D SDF nodes in the geometry graph
 
 Status: in progress
+Harness: none stated; the session that resumes this plan assigns the coding model of each unit (`doc/agents/orchestration_harness.md`).
 
 Revised 2026-12-04. "Execution" is the run-book for the session that builds
 it.

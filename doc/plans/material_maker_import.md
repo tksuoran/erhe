@@ -1,6 +1,7 @@
 # Material Maker material import
 
 Status: proposed
+Harness: none stated; the session that resumes this plan assigns the coding model of each unit (`doc/agents/orchestration_harness.md`).
 
 The import is built; what is proposed is the work of "Later".
 

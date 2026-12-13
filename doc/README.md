@@ -37,7 +37,11 @@ below and is part of every documentation change.
 - `doc/plans/` holds future work: a design that is not built, the remaining
   phases of one that is, a session handoff. `doc/plans/<topic>/` groups plans
   of one subject. A plan names the current document it extends; that
-  document links to the plan from its "Future work" section.
+  document links to the plan from its "Future work" section. A plan that
+  divides its work into steps or phases also carries a "Harness" section
+  naming the coding model of each unit and the review points
+  (`doc/agents/orchestration_harness.md`); `scripts/check_doc_links.py`
+  checks that it is there.
 - `doc/reference/` holds material erhe does not own: bug reports and feature
   requests written for other projects, comparisons with other software,
   transcribed specifications, dated measurement reports.

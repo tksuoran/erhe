@@ -24,12 +24,14 @@ ones that match your session before starting work.
 | Vulkan / graphics backend code, shaders, UBO/SSBO layout | `doc/erhe/gpu_coding_rules.md` |
 | Quest / Android device work | `doc/agents/quest.md` |
 | Writing or moving documentation under `doc/` | `doc/README.md` |
-| Delegating to sub-agents | `doc/agents/orchestration_harness.md` |
+| Writing a plan with steps, or delegating to sub-agents | `doc/agents/orchestration_harness.md` |
 
 Project skills live in `.claude/skills/<name>/SKILL.md`; Claude Code discovers
 skills only there (`.gitignore` keeps `.claude/*` out except `.claude/skills/`).
 
 ## Session handoff: `doc/plans/open_items.md`
+
+A plan that divides its work into steps or phases names the coding model of each unit and its review points in a "Harness" section (`doc/agents/orchestration_harness.md`), so the session that picks it up does not invent the assignment.
 
 Outstanding work handed from one session to the next lives in `doc/plans/open_items.md`, which is committed and shared by every machine. Its "Work order" section lists the tasks to pick up and the order to work them in - at most three lines per task, naming the task, its ordering constraints (a user decision, hardware such as the Quest) and the dedicated document to read first; the other sections hold the open items that have no plan of their own. Read "Work order" at the start of a session that continues earlier work. Each task's details (state, decisions, verification recipes, gotchas) live in that task's own document under `doc/`, never in the list; when a task is done, remove its line in the commit that finishes it. The list holds outstanding work only: notes about work done belong in the commit messages, and durable statements of how the code behaves belong in the subsystem's document.
 

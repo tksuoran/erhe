@@ -1,6 +1,7 @@
 # Geometry graph: attribute projection node
 
 Status: proposed
+Harness: none stated; the session that resumes this plan assigns the coding model of each unit (`doc/agents/orchestration_harness.md`).
 
 This plan extends `doc/editor/geometry_nodes.md`, which describes the geometry node
 graph as it is. Motivated by creation 18 (the fish): a geometry-graph node

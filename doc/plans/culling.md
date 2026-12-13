@@ -1,6 +1,7 @@
 # Culling: one classification for every pass, then on the GPU
 
 Status: in progress
+Harness: none stated; the session that resumes this plan assigns the coding model of each unit (`doc/agents/orchestration_harness.md`).
 
 Extends [../erhe/draw_list_renderer.md](../erhe/draw_list_renderer.md) (Q6, the
 per-pass entry cull), [../erhe/shadows.md](../erhe/shadows.md) and

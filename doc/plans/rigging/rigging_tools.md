@@ -1,6 +1,7 @@
 # Rigging Tools - Master Plan
 
 Status: in progress
+Harness: none stated; the session that resumes this plan assigns the coding model of each unit (`doc/agents/orchestration_harness.md`).
 
 This plan extends `doc/editor/tools.md` (the tools the editor has for posing
 and selecting bones) and `doc/erhe/scene.md` (skins, joints and animation)
