@@ -22,7 +22,8 @@ is being built and waits for the user's review of its rulings. Item 34
 waits for the user's HDR decisions. Item 37 waits for the user's rulings. Item 39 waits for the user's test.
 Item 44 is next (user, 2026-12-12: "After context reset, we shall resume
 texture graph tests", on an Opus model); item 42 continues after it. Item 43
-waits until the user asks for it; item 45 follows item 44.
+waits until the user asks for it; item 45 follows item 44. Item 46 is
+planned and waits for the user's review of its plan.
 
 1. Quest session follow-ups: "Quest session follow-ups" below
    (`doc/agents/quest.md` "Bistro scene data on the device").
@@ -175,6 +176,9 @@ waits until the user asks for it; item 45 follows item 44.
     `doc/plans/texture_graph_memory.md` ("State").
 45. Geometry graph memory and caching: the same for `Graph_mesh` graphs,
     after item 44 ("Editor features" below).
+46. Normal map mip levels of the compressed bakes: three-channel chain,
+    normalized per level, then two channels; the filter choice waits for the
+    user's ruling, steps 1 - 3 do not (`doc/plans/normalmap_mip_quality.md`).
 
 ## MoltenVK retirement
 
