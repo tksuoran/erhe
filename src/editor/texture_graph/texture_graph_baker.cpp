@@ -1,5 +1,6 @@
 #include "texture_graph/texture_graph_baker.hpp"
 #include "texture_graph/bake_compression.hpp"
+#include "texture_graph/bake_encode_jobs.hpp"
 #include "texture_graph/graph_bake_store.hpp"
 #include "texture_graph/graph_texture.hpp"
 #include "texture_graph/texture_graph_node.hpp"
@@ -21,11 +22,11 @@
 
 #include "erhe_asset_store/asset_store.hpp"
 #include "erhe_dataformat/dataformat.hpp"
-#include "erhe_graphics/block_compressor.hpp"
 #include "erhe_graphics/command_buffer.hpp"
 #include "erhe_graphics/texture.hpp"
 #include "erhe_profile/profile.hpp"
 #include "erhe_utility/thread_roles.hpp"
+#include "erhe_verify/verify.hpp"
 
 #include <algorithm>
 #include <optional>
@@ -42,6 +43,10 @@ constexpr int c_readback_hold_updates = 8;
 // While released graphs hold this much, only the oldest pending bake renders, so loading a scene of many
 // graphs does not hold the intermediates of all of them at once.
 constexpr std::size_t c_bake_budget_bytes = std::size_t{512} * 1024 * 1024;
+
+// The layout pixels of the encode jobs a new graph's jobs start on top of: enough for every worker, and a scene of
+// many graphs does not hold the pixels of all of them.
+constexpr std::size_t c_encode_budget_bytes = std::size_t{128} * 1024 * 1024;
 
 // Safely more than frames in flight: the device frees a texture when the frames using it complete.
 constexpr int c_retired_updates = 4;
@@ -70,6 +75,7 @@ void clear_bake_inputs(Graph_texture& graph_texture)
 
 Texture_graph_baker::Texture_graph_baker(App_context& app_context)
     : m_app_context{app_context}
+    , m_encode_jobs{std::make_unique<Bake_encode_jobs>(app_context, [this](const std::weak_ptr<Graph_texture>& graph_texture) { on_encode_finished(graph_texture); })}
     , m_bake_store {std::make_unique<Graph_bake_store>(app_context)}
 {
 }
@@ -113,6 +119,10 @@ void Texture_graph_baker::update()
                 continue;
             }
             for (const std::shared_ptr<Graph_texture>& graph_texture : content_library->get_all<Graph_texture>()) {
+                if (graph_texture->missed_format_update()) {
+                    graph_texture->clear_missed_format_update();
+                    request_format_update(graph_texture);
+                }
                 evaluate_and_render(*graph_texture, wake);
             }
         }
@@ -521,7 +531,14 @@ void Texture_graph_baker::update_formats()
         m_format_requests,
         [this](const std::weak_ptr<Graph_texture>& entry) -> bool {
             const std::shared_ptr<Graph_texture> graph_texture = entry.lock();
-            return !graph_texture || !m_app_context.app_scenes->is_host_registered(graph_texture->get_item_host());
+            if (graph_texture && m_app_context.app_scenes->is_host_registered(graph_texture->get_item_host())) {
+                return false;
+            }
+            if (graph_texture) {
+                graph_texture->set_missed_format_update();
+                m_encode_jobs->retain(*graph_texture, {});
+            }
+            return true;
         }
     );
     // A pending bake requests the update again when it is done; the request stays for what does not bake.
@@ -537,10 +554,67 @@ void Texture_graph_baker::update_formats()
         m_format_requests.erase(i);
         update_format(graph_texture);
     }
+    resume_held_format_updates(); // jobs may have been dropped
+}
+
+auto Texture_graph_baker::admit_encodes(const Graph_texture& graph_texture) const -> bool
+{
+    // A graph with jobs takes their blocks or replaces them.
+    return m_encode_jobs->has_jobs(graph_texture) || (m_encode_jobs->get_pixel_byte_count() < c_encode_budget_bytes);
+}
+
+void Texture_graph_baker::resume_held_format_updates()
+{
+    if (m_held_format_requests.empty() || (m_encode_jobs->get_pixel_byte_count() >= c_encode_budget_bytes)) {
+        return;
+    }
+    for (const std::weak_ptr<Graph_texture>& graph_texture : m_held_format_requests) {
+        request_format_update(graph_texture);
+    }
+    m_held_format_requests.clear();
+}
+
+void Texture_graph_baker::on_encode_finished(const std::weak_ptr<Graph_texture>& weak_graph_texture)
+{
+    // One update once every job of the graph is done; none when the jobs were dropped or the command took them.
+    const std::shared_ptr<Graph_texture> graph_texture = weak_graph_texture.lock();
+    if (graph_texture && m_encode_jobs->has_jobs(*graph_texture) && !m_encode_jobs->has_unfinished_job(*graph_texture)) {
+        request_format_update(graph_texture);
+    }
+    resume_held_format_updates();
+}
+
+auto Texture_graph_baker::get_encode_graph_count() const -> std::size_t
+{
+    return m_encode_jobs->get_graph_count() + m_held_format_requests.size();
+}
+
+void Texture_graph_baker::collect_encode_jobs(const Graph_texture& graph_texture, std::vector<Shared_encode>& out) const
+{
+    m_encode_jobs->collect(graph_texture, out);
+}
+
+void Texture_graph_baker::on_close_scene(const Scene_root& scene_root)
+{
+    const std::shared_ptr<Content_library> content_library = scene_root.get_content_library();
+    if (!content_library) {
+        return;
+    }
+    for (const std::shared_ptr<Graph_texture>& graph_texture : content_library->get_all<Graph_texture>()) {
+        m_encode_jobs->retain(*graph_texture, {});
+    }
+    resume_held_format_updates();
+}
+
+void Texture_graph_baker::stop_encode_jobs()
+{
+    m_encode_jobs->stop();
+    m_held_format_requests.clear();
 }
 
 void Texture_graph_baker::update_format(const std::shared_ptr<Graph_texture>& graph_texture)
 {
+    std::erase_if(m_held_format_requests, [&graph_texture](const std::weak_ptr<Graph_texture>& entry) -> bool { return entry.lock() == graph_texture; });
     if (graph_texture->wants_store_after_load()) {
         graph_texture->clear_store_after_load();
         // Stored first, so a compression takes the stored blocks and nothing is encoded twice.
@@ -552,14 +626,22 @@ void Texture_graph_baker::update_format(const std::shared_ptr<Graph_texture>& gr
     }
     const bool shown = (get_residency(*graph_texture) == Graph_residency::shown);
     if (get_wanted_format(*graph_texture) == Graph_bake_format::native_compressed) {
+        // A store in progress writes the blocks, then requests the update again.
+        const Missing_blocks missing_blocks = m_bake_store->is_store_requested(*graph_texture) ? Missing_blocks::wait_for_store : Missing_blocks::encode;
+        if ((missing_blocks == Missing_blocks::encode) && !admit_encodes(*graph_texture)) {
+            m_held_format_requests.push_back(graph_texture);
+            return;
+        }
         Bake_compression_report report{};
-        compress_bakes(*graph_texture, report);
+        compress_bakes(graph_texture, missing_blocks, report);
         if (report.bake_pending) {
             return; // the bake requests the update again
         }
         if (!report.error.empty()) {
             log_textures->info("Texture graph '{}' keeps its uncompressed bakes: {}", graph_texture->get_name(), report.error);
         }
+    } else {
+        m_encode_jobs->retain(*graph_texture, {});
     }
     const bool compressed = (get_wanted_format(*graph_texture) == Graph_bake_format::native_compressed);
     for (const std::shared_ptr<Texture_graph_node>& node : graph_texture->nodes()) {
@@ -698,11 +780,6 @@ auto Texture_graph_baker::get_renderer() -> Texture_renderer*
     return m_renderer.get();
 }
 
-auto Texture_graph_baker::get_block_compressor() -> erhe::graphics::Block_compressor*
-{
-    return m_app_context.block_compressor;
-}
-
 auto Texture_graph_baker::has_pending_bakes() const -> bool
 {
     if (m_app_context.app_scenes == nullptr) {
@@ -734,7 +811,14 @@ void Texture_graph_baker::compress_graph_texture(Graph_texture& graph_texture, B
         report.bake_pending = true;
         return;
     }
-    compress_bakes(graph_texture, report);
+    const std::shared_ptr<Graph_texture> shared_graph_texture = std::dynamic_pointer_cast<Graph_texture>(graph_texture.shared_from_this());
+    compress_bakes(shared_graph_texture, Missing_blocks::encode, report);
+    if (report.pending_count > 0) {
+        m_encode_jobs->finish(graph_texture);
+        report = Bake_compression_report{};
+        compress_bakes(shared_graph_texture, Missing_blocks::encode, report);
+        ERHE_VERIFY(report.pending_count == 0);
+    }
     if (!report.compressed.empty()) {
         graph_texture.set_compressed_by_command();
         if (get_residency(graph_texture) == Graph_residency::released) {
@@ -760,9 +844,9 @@ auto Texture_graph_baker::leave_other_family(Graph_texture& graph_texture, const
     return ok;
 }
 
-void Texture_graph_baker::compress_bakes(Graph_texture& graph_texture, Bake_compression_report& report)
+void Texture_graph_baker::compress_bakes(const std::shared_ptr<Graph_texture>& shared_graph_texture, const Missing_blocks missing_blocks, Bake_compression_report& report)
 {
-    erhe::graphics::Block_compressor* const block_compressor = get_block_compressor();
+    Graph_texture& graph_texture = *shared_graph_texture;
     const std::optional<Block_family> family = get_block_family(graph_texture);
     if (!family.has_value()) {
         report.error = "the device samples neither the BC nor the ASTC 4x4 formats of the bake policy; the bakes stay uncompressed";
@@ -790,7 +874,7 @@ void Texture_graph_baker::compress_bakes(Graph_texture& graph_texture, Bake_comp
         }
     }
     Bake_compressor compressor{
-        *m_renderer, block_compressor, family.value(), report,
+        *m_renderer, *m_encode_jobs, shared_graph_texture, family.value(), missing_blocks, report,
         [this, &graph_texture, &container, &bakes, &family](
             const erhe::graphics::Texture& source,
             const Bake_use&                use,
@@ -809,7 +893,13 @@ void Texture_graph_baker::compress_bakes(Graph_texture& graph_texture, Bake_comp
         const bool        keeps = node->has_compression();
         const std::size_t begin = report.compressed.size();
         node->compress(compressor);
+        compressor.end_node();
         compressed_before += keeps ? (report.compressed.size() - begin) : 0u;
+    }
+    // The jobs of an earlier bake, use or family, and those whose blocks the nodes took.
+    m_encode_jobs->retain(graph_texture, compressor.get_needed_jobs());
+    if (report.compressed.empty() && (report.pending_count > 0)) {
+        return;
     }
     if (report.compressed.empty()) {
         report.error = "no bake was compressed (no output node has a bake bound to a material slot, or every encode failed; see the log)";

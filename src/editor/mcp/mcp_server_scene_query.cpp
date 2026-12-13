@@ -3669,11 +3669,12 @@ auto Mcp_server::query_async_status(const json& args) -> std::string
     // draw requested (doc/editor/geometry_nodes.md "Viewport preview"); texture_programs counts the
     // texture graph programs being compiled (doc/editor/texture_graph.md "Program compilation") and
     // texture_iteration_runs the iteration zones whose run continues ("Iteration"); texture_bakes the graphs no window shows whose
-    // bake runs (doc/editor/graph_texture.md "Residency"). Idle means all nine are zero. An in-flight lightmap prepare
+    // bake runs (doc/editor/graph_texture.md "Residency"); texture_encodes the graphs whose compressed bakes are being
+    // encoded ("Encode jobs"). An in-flight lightmap prepare
     // holds pending for its whole flight and is detailed in the
     // lightmap_prepare sub-object. The terms are reported individually
     // for diagnosis; "idle" is the verdict, and it comes from the single
-    // predicate App_context::is_scene_load_in_flight() that the editor itself
+    // predicate App_context::is_idle(), over the one that the editor itself
     // gates on, so the tool and the editor cannot drift apart.
     json result = {
         {"pending",               m_context.pending_async_ops.load()},
@@ -3685,7 +3686,8 @@ auto Mcp_server::query_async_status(const json& args) -> std::string
         {"texture_programs",      (m_context.texture_graph_baker   != nullptr) ? m_context.texture_graph_baker->get_pending_program_count()  : 0u},
         {"texture_iteration_runs", (m_context.texture_graph_baker  != nullptr) ? m_context.texture_graph_baker->get_iteration_run_count()    : 0u},
         {"texture_bakes",         (m_context.texture_graph_baker   != nullptr) ? m_context.texture_graph_baker->get_bake_run_count()         : 0u},
-        {"idle",                  !m_context.is_scene_load_in_flight()}
+        {"texture_encodes",       (m_context.texture_graph_baker   != nullptr) ? m_context.texture_graph_baker->get_encode_graph_count()     : 0u},
+        {"idle",                  m_context.is_idle()}
     };
     // Background work is reported per owner and has a verdict of its own; it is not part of idle.
     if (m_context.executor_status != nullptr) {

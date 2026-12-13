@@ -4573,6 +4573,159 @@ def section_compression():
               bool(summary) and ("1 slot(s) written empty" in summary[-1]) and ("Texture item key(s)" in summary[-1]),
               summary[-1].strip() if summary else "no graph_textures line")
 
+    def encodes():
+        """Graphs whose compressed bakes are being encoded."""
+        return call("get_async_status")["texture_encodes"]
+
+    def wait_encoding():
+        return wait_until(lambda: (lambda n: (n > 0, n))(encodes()))[0]
+
+    def wait_idle():
+        """Idle in five frames in a row: an edit is evaluated the frame after its operation."""
+        seen = [0]
+
+        def probe():
+            status = call("get_async_status")
+            seen[0] = seen[0] + 1 if status["idle"] else 0
+            return seen[0] == 5, status
+        return wait_until(probe, timeout_s=300.0)
+
+    def check_encode_jobs(scene, family):
+        """A format update encodes on workers (doc/editor/graph_texture.md "Encode jobs"): frames go on and the
+        material keeps its uncompressed bakes meanwhile, each slot is encoded once, and what changes under a running encode wins."""
+        S = f"compression {family} jobs"
+        jobs_material = f"Compression Jobs Material {suffix}"
+        jobs_graph    = f"Compression Jobs {suffix}"
+        jobs_name     = f"Jobs Mat {suffix}"
+        mutate("create_material", {"scene_name": scene, "name": jobs_material})
+        mutate("create_graph_texture", {"name": jobs_graph, "scene_name": scene})
+        noise  = add_node("perlin")["id"]
+        normal = add_node("normal_map")["id"]
+        node   = add_node("material_output")["id"]
+        connect(noise, 0, normal, 0)
+        connect(noise, 0, node, 0)
+        connect(normal, 0, node, 6)
+        set_param(node, {"name": jobs_name, "size": 1024, "assign": True, "material": jobs_material})
+
+        job_slots = ("base_color", "normal", "metallic_roughness")
+
+        def seen():
+            samplers = call("get_material_details", {"scene_name": scene, "material_name": jobs_material}).get("texture_samplers", {})
+            return {slot: samplers.get(slot, {}).get("texture_format") for slot in job_slots}
+
+        plain  = {slot: uncompressed[slot] for slot in job_slots}
+        packed = {slot: COMPRESSION_POLICY[family][slot] for slot in job_slots}
+
+        def serial():
+            return next(n["bake_serial"] for n in get_graph()["nodes"] if n["id"] == node)
+
+        def log_text(start):
+            with open(LOG_PATH, "rb") as handle:
+                handle.seek(start)
+                return handle.read().decode("utf-8", errors="replace")
+
+        def count_installed(start):
+            return sum(1 for line in log_text(start).splitlines() if f"compression: '{jobs_name} " in line and " as format_" in line)
+
+        def compress_again():
+            """Uncompressed and idle, then native_compressed with an encode seen in flight."""
+            set_bake_format(scene, "uncompressed")
+            ok, status = wait_idle()
+            check(S, "idle and uncompressed before the encode", ok and status["texture_encodes"] == 0 and seen() == plain, f"{status} {seen()}")
+            set_bake_format(scene, "native_compressed")
+            check(S, "get_async_status counts the graph that encodes", wait_encoding())
+
+        set_bake_family(scene, family)
+        window_visible = _graph_window_visible
+        show_graph_window(False)  # a shown graph stays uncompressed
+        wait_baked(scene, jobs_graph)
+        ok, _ = wait_until(lambda: (seen() == plain, None))
+        check(S, "the 1024 bakes are uncompressed", ok, str(seen()))
+        wait_idle()
+
+        # Frames go on, and the slots change together.
+        log_start = LOG_PATH.stat().st_size
+        baked = serial()
+        compress_again()
+        first = call("get_frame_ticks", {"max_count": 1})
+        states = []
+        while True:
+            status = call("get_async_status")
+            if status["texture_encodes"] == 0:
+                break
+            states.append((status["idle"], seen()))
+            wait_frames(1)
+        last = call("get_frame_ticks", {"after_tick": first["latest_tick"]})
+        frames = last["latest_tick"] - first["latest_tick"]
+        print(f"  {family}: {frames} frames while a 1024 graph encoded, {last['now_s'] - first['now_s']:.2f} s, longest ticks {[(tick[0] - first['latest_tick'], round(tick[2], 1)) for tick in sorted(last['ticks'], key=lambda tick: -tick[2])[:4]]}")
+        check(S, "the frame counter advances while the bakes encode", frames >= 10 and len(states) >= 2, f"frames={frames} polls={len(states)}")
+        check(S, "the editor is not idle while the bakes encode", all(not idle for idle, _ in states))
+        mixed = [state for _, state in states if state not in (plain, packed)]
+        check(S, "the slots keep the uncompressed bakes, then change together", not mixed and states[0][1] == plain, str(mixed[:2]))
+        ok, _ = wait_idle()
+        check(S, "the encoded blocks are bound without a bake", ok and seen() == packed and serial() == baked, f"{seen()} {baked} -> {serial()}")
+        check(S, "each slot is encoded once", count_installed(log_start) == len(job_slots), str(count_installed(log_start)))
+
+        # A repeated format update queues nothing; the command takes the jobs that run.
+        compress_again()
+        log_start = LOG_PATH.stat().st_size
+        set_bake_family(scene, family)
+        reply = call("compress_graph_texture", {"graph_texture": jobs_graph, "scene_name": scene})
+        check(S, "the command waits for the jobs in flight", sorted(entry["slot"] for entry in reply.get("compressed", [])) == sorted(job_slots) and seen() == packed, str(reply))
+        wait_idle()
+        check(S, "the command and the format update encode each slot once", count_installed(log_start) == len(job_slots), str(count_installed(log_start)))
+
+        # An edit: the blocks of the former bake are dropped.
+        compress_again()
+        baked = serial()
+        log_start = LOG_PATH.stat().st_size
+        set_param(noise, {"scale_x": 7.0})
+        ok, _ = wait_idle()
+        check(S, "an edit during an encode: the new bake is compressed", ok and serial() > baked and seen() == packed, f"{baked} -> {serial()} {seen()}")
+        check(S, "an edit during an encode: the former blocks are dropped", count_installed(log_start) == len(job_slots), str(count_installed(log_start)))
+
+        # The property back to uncompressed.
+        compress_again()
+        log_start = LOG_PATH.stat().st_size
+        set_bake_format(scene, "uncompressed")
+        ok, _ = wait_idle()
+        check(S, "uncompressed during an encode: the blocks are dropped", ok and seen() == plain and count_installed(log_start) == 0, str(seen()))
+
+        # Another family.
+        for other in [other for other in families if other != family]:
+            compress_again()
+            log_start = LOG_PATH.stat().st_size
+            set_bake_family(scene, other)
+            ok, _ = wait_idle()
+            check(S, f"{other} during an encode: the slots take its formats alone", ok and seen() == {slot: COMPRESSION_POLICY[other][slot] for slot in job_slots} and
+                  count_installed(log_start) == len(job_slots), str(seen()))
+            set_bake_family(scene, family)
+
+        # The node removed and restored; the graph deleted and restored.
+        compress_again()
+        mutate("texture_graph_remove_node", {"node_id": node})
+        ok, _ = wait_idle()
+        check(S, "a node removed during an encode leaves the slots empty", ok and not any(seen().values()), str(seen()))
+        undo()
+        ok, _ = wait_idle()
+        check(S, "the undo of the removal compresses its bakes", ok and seen() == packed, str(seen()))
+        compress_again()
+        graph_id = next(g["id"] for g in call("get_graph_textures", {"scene_name": scene})["graph_textures"] if g["name"] == jobs_graph)
+        mutate("select_items", {"ids": [graph_id], "scene_name": scene})
+        mutate("delete_selected_scene_items", {"scene_name": scene})
+        ok, _ = wait_idle()
+        check(S, "a graph deleted during an encode leaves the editor idle", ok and seen() != packed, str(seen()))
+        undo()
+        ok, _ = wait_idle()
+        check(S, "the undo of the delete compresses its bakes", ok and seen() == packed, str(seen()))
+
+        mutate("set_texture_graph_target", {"graph_texture": jobs_graph, "scene_name": scene})
+        set_bake_format(scene, "uncompressed")
+        set_bake_family(scene, "automatic")
+        mutate("texture_graph_remove_node", {"node_id": node})
+        wait_idle()
+        show_graph_window(window_visible)
+
     mat_id = [mat]
     loaded_scene = f"compression_roundtrip_{suffix}"
     try:
@@ -4612,6 +4765,7 @@ def section_compression():
         family = families[0]
         check_independent_slots(scene_name, family)
         check_refused_normal_bake(scene_name, family)
+        check_encode_jobs(scene_name, families[-1])  # ASTC where the device samples it: the slowest encoder
         mutate("set_texture_graph_target", {"graph_texture": graph_name, "scene_name": scene_name})
 
         # --- A scene load.
@@ -4659,6 +4813,17 @@ def section_compression():
             check_render(f"{family} load", render(loaded_scene, "load_uncompressed"), loaded_compressed)
         set_bake_family(loaded_scene, "automatic")
         check_refused_export(loaded_scene, loaded_mat)
+
+        # A scene closed while its bakes encode.
+        show_graph_window(False)
+        set_param(loaded_mat, {"size": 1024})
+        set_bake_family(loaded_scene, families[-1])
+        wait_idle()
+        set_bake_format(loaded_scene, "native_compressed")
+        check(S, "close: the loaded scene encodes", wait_encoding())
+        mutate("close_scene", {"scene_name": loaded_scene})
+        ok, status = wait_idle()
+        check(S, "close: a scene closed during an encode leaves the editor idle", ok and loaded_scene not in open_scenes(), str(status))
     finally:
         set_bake_family(scene_name, "automatic")
         # Unbind the original scene's material, so a later run or section binds it alone.

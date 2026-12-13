@@ -1,4 +1,5 @@
 #include "texture_graph/bake_compression.hpp"
+#include "texture_graph/bake_encode_jobs.hpp"
 #include "texture_graph/graph_bake_store.hpp"
 #include "texture_graph/node_bake.hpp"
 #include "texture_graph/texture_renderer.hpp"
@@ -276,17 +277,21 @@ void Material_layout_snapshot::apply_captured(const erhe::primitive::Material& m
 }
 
 Bake_compressor::Bake_compressor(
-    Texture_renderer&                       renderer,
-    erhe::graphics::Block_compressor* const block_compressor,
-    const Block_family                      family,
-    Bake_compression_report&                report,
-    Stored_blocks_lookup&&                  stored_blocks
+    Texture_renderer&                     renderer,
+    Bake_encode_jobs&                     jobs,
+    const std::shared_ptr<Graph_texture>& graph_texture,
+    const Block_family                    family,
+    const Missing_blocks                  missing_blocks,
+    Bake_compression_report&              report,
+    Stored_blocks_lookup&&                stored_blocks
 )
-    : m_renderer        {renderer}
-    , m_block_compressor{block_compressor}
-    , m_family          {family}
-    , m_report          {report}
-    , m_stored_blocks   {std::move(stored_blocks)}
+    : m_renderer      {renderer}
+    , m_jobs          {jobs}
+    , m_graph_texture {graph_texture}
+    , m_family        {family}
+    , m_missing_blocks{missing_blocks}
+    , m_report        {report}
+    , m_stored_blocks {std::move(stored_blocks)}
 {
 }
 
@@ -327,68 +332,116 @@ auto Bake_compressor::read_variance(const Bake_source& normal) -> bool
     return ok;
 }
 
-auto Bake_compressor::compress(
+auto Bake_compressor::make_pending(Slot_blocks&& blocks) -> Slot_blocks
+{
+    ++m_node_pending_count;
+    ++m_report.pending_count;
+    blocks.state = Slot_blocks_state::pending;
+    return std::move(blocks);
+}
+
+auto Bake_compressor::find_blocks(
     const erhe::graphics::Texture& source,
     const Bake_use&                use,
     const std::string&             name,
     Bake_refusal_cache&            refusals,
     const std::uint64_t            bake_serial
-) -> std::shared_ptr<erhe::graphics::Texture>
+) -> Slot_blocks
 {
     const Bake_slot slot = use.slot;
+    Slot_blocks     blocks{.slot = slot, .name = name};
     // The encoder takes the bytes as stored, so the bake must be in the slot's own transfer.
     if (source.get_pixelformat() != get_bake_format(slot)) {
         log_textures->warn(
             "Texture graph compression: bake '{}' is {}, the {} slot samples {}",
             source.get_name(), erhe::dataformat::c_str(source.get_pixelformat()), c_str(slot), erhe::dataformat::c_str(get_bake_format(slot))
         );
-        return {};
+        return blocks;
     }
     // Refused for this bake already: the slot stays uncompressed without a second error line.
     if (const std::string* const refused = refusals.find(bake_serial, slot); refused != nullptr) {
         m_report.refused.push_back(Refused_bake{.slot = slot, .texture_name = name, .reason = *refused});
+        return blocks;
+    }
+    const erhe::asset_store::Key job_key = make_bake_encode_key(bake_serial, use, m_family);
+    if (const std::shared_ptr<const Bake_encode_job> job = m_jobs.find(job_key); job) {
+        m_node_jobs.push_back(job_key);
+        if (!job->is_finished()) {
+            return make_pending(std::move(blocks));
+        }
+        if (const Graph_bake_image* const image = job->get_blocks(); image != nullptr) {
+            blocks.state = Slot_blocks_state::ready;
+            blocks.image = std::shared_ptr<const Graph_bake_image>{job, image};
+        }
+        return blocks;
+    }
+    Graph_bake_image stored;
+    if (m_stored_blocks && m_stored_blocks(source, use, stored)) {
+        blocks.state  = Slot_blocks_state::ready;
+        blocks.stored = true;
+        blocks.image  = std::make_shared<const Graph_bake_image>(std::move(stored));
+        return blocks;
+    }
+    if (m_missing_blocks == Missing_blocks::wait_for_store) {
+        return make_pending(std::move(blocks));
+    }
+    if (use.variance.has_value() && !read_variance(use.variance->normal)) {
+        log_textures->error("Texture graph compression: the normal bake that widens '{}' could not be read: the {} slot stays uncompressed", name, c_str(slot));
+        return blocks;
+    }
+    if (!read_source(source)) {
+        return blocks;
+    }
+    const std::span<const std::uint8_t> normal_pixels = use.variance.has_value() ? std::span<const std::uint8_t>{m_variance.pixels} : std::span<const std::uint8_t>{};
+    Bake_layout_pixels layout;
+    std::string        layout_error;
+    if (!make_bake_layout_pixels(m_source.pixels, source.get_width(), source.get_height(), use, m_family, normal_pixels, layout, layout_error)) {
+        log_textures->error("Texture graph compression: '{}' is {}: the {} slot stays uncompressed", name, layout_error, c_str(slot));
+        m_report.refused.push_back(Refused_bake{.slot = slot, .texture_name = name, .reason = layout_error});
+        refusals.store(bake_serial, slot, std::move(layout_error));
+        return blocks;
+    }
+    // Reported already where the normal slot was refused for this bake.
+    if (!layout.variance_refusal.empty() && (refusals.find(bake_serial, Bake_slot::normal) == nullptr)) {
+        log_textures->error("Texture graph compression: the normal bake that widens '{}' is {}: its roughness is not widened", name, layout.variance_refusal);
+        refusals.store(bake_serial, Bake_slot::normal, std::string{layout.variance_refusal});
+    }
+    m_jobs.queue(m_graph_texture, job_key, name, std::move(layout));
+    m_node_jobs.push_back(job_key);
+    return make_pending(std::move(blocks));
+}
+
+auto Bake_compressor::make_texture(const Slot_blocks& blocks) -> std::shared_ptr<erhe::graphics::Texture>
+{
+    if (blocks.state != Slot_blocks_state::ready) {
         return {};
     }
-    Graph_bake_image image;
-    const bool       stored = m_stored_blocks && m_stored_blocks(source, use, image);
-    if (!stored) {
-        if (use.variance.has_value() && !read_variance(use.variance->normal)) {
-            log_textures->error("Texture graph compression: the normal bake that widens '{}' could not be read: the {} slot stays uncompressed", name, c_str(slot));
-            return {};
-        }
-        if (!read_source(source)) {
-            return {};
-        }
-        const std::span<const std::uint8_t> normal_pixels = use.variance.has_value() ? std::span<const std::uint8_t>{m_variance.pixels} : std::span<const std::uint8_t>{};
-        std::string layout_error;
-        if (!make_bake_layout_pixels(m_source.pixels, source.get_width(), source.get_height(), use, m_family, normal_pixels, m_layout, layout_error)) {
-            log_textures->error("Texture graph compression: '{}' is {}: the {} slot stays uncompressed", name, layout_error, c_str(slot));
-            m_report.refused.push_back(Refused_bake{.slot = slot, .texture_name = name, .reason = layout_error});
-            refusals.store(bake_serial, slot, std::move(layout_error));
-            return {};
-        }
-        // Reported already where the normal slot was refused for this bake.
-        if (!m_layout.variance_refusal.empty() && (refusals.find(bake_serial, Bake_slot::normal) == nullptr)) {
-            log_textures->error("Texture graph compression: the normal bake that widens '{}' is {}: its roughness is not widened", name, m_layout.variance_refusal);
-            refusals.store(bake_serial, Bake_slot::normal, std::string{m_layout.variance_refusal});
-        }
-        image.format = m_layout.policy.format;
-        image.width  = m_layout.width;
-        image.height = m_layout.height;
-        std::string error;
-        if (!encode_bake(m_layout, m_block_compressor, image.data, image.level_count, error)) {
-            log_textures->warn("Texture graph compression: '{}' to {} failed: {}", name, erhe::dataformat::c_str(m_layout.policy.format), error);
-            return {};
-        }
-    }
-    std::shared_ptr<erhe::graphics::Texture> texture = m_renderer.make_texture(image.format, image.width, image.height, image.level_count, image.data, name);
+    const Graph_bake_image& image = *blocks.image;
+    std::shared_ptr<erhe::graphics::Texture> texture = m_renderer.make_texture(image.format, image.width, image.height, image.level_count, image.data, blocks.name);
     if (!texture) {
         return {};
     }
-    texture->set_texture_properties(get_bake_texture_properties(slot, m_family));
-    m_report.compressed.push_back(Compressed_bake{.slot = slot, .format = texture->get_pixelformat(), .texture_name = name});
-    log_textures->info("Texture graph compression: '{}' as {} ({}{})", name, erhe::dataformat::c_str(texture->get_pixelformat()), c_str(slot), stored ? ", stored" : "");
+    texture->set_texture_properties(get_bake_texture_properties(blocks.slot, m_family));
+    m_report.compressed.push_back(Compressed_bake{.slot = blocks.slot, .format = texture->get_pixelformat(), .texture_name = blocks.name});
+    log_textures->info(
+        "Texture graph compression: '{}' as {} ({}{})",
+        blocks.name, erhe::dataformat::c_str(texture->get_pixelformat()), c_str(blocks.slot), blocks.stored ? ", stored" : ""
+    );
     return texture;
+}
+
+void Bake_compressor::end_node()
+{
+    if (m_node_pending_count > 0) {
+        m_needed_jobs.insert(m_needed_jobs.end(), m_node_jobs.begin(), m_node_jobs.end());
+    }
+    m_node_pending_count = 0;
+    m_node_jobs.clear();
+}
+
+auto Bake_compressor::get_needed_jobs() const -> std::span<const erhe::asset_store::Key>
+{
+    return m_needed_jobs;
 }
 
 void Bake_compressor::note_compressed(const Bake_slot slot, const erhe::graphics::Texture& texture)

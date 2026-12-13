@@ -901,6 +901,8 @@ erhe_target_sources_grouped(
     scene/viewport_scene_views.hpp
     texture_graph/bake_compression.cpp
     texture_graph/bake_compression.hpp
+    texture_graph/bake_encode_jobs.cpp
+    texture_graph/bake_encode_jobs.hpp
     texture_graph/bake_key.cpp
     texture_graph/bake_key.hpp
     texture_graph/block_family.cpp

@@ -233,7 +233,7 @@ public:
     virtual void install_bakes(App_context& context, Texture_renderer& renderer, std::span<const Installed_bake> bakes);
 
     // The block-compressed versions of an output node's bakes (doc/editor/graph_texture.md "Compressed bakes"). Main thread.
-    // Binds them; those already bound are reported alone.
+    // Binds them once none is pending; those already bound are reported alone.
     virtual void compress(Bake_compressor& compressor);
     [[nodiscard]] virtual auto has_compression() const -> bool;
     // Of the compressed versions; nullopt without one.

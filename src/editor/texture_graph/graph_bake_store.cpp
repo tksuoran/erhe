@@ -1,5 +1,6 @@
 #include "texture_graph/graph_bake_store.hpp"
 
+#include "texture_graph/bake_encode_jobs.hpp"
 #include "texture_graph/graph_texture.hpp"
 #include "texture_graph/texture_graph_baker.hpp"
 #include "texture_graph/texture_graph_node.hpp"
@@ -23,6 +24,7 @@
 #include "erhe_dataformat/dataformat.hpp"
 #include "erhe_graphics/texture.hpp"
 #include "erhe_graphics/zstd_codec.hpp"
+#include "erhe_hash/content_hash.hpp"
 #include "erhe_profile/profile.hpp"
 
 #include <fmt/format.h>
@@ -204,6 +206,19 @@ auto make_graph_bake_use_key(const erhe::hash::Content_hash& bake_key, const Bak
         };
     }
     return make_graph_bake_block_key(inputs);
+}
+
+auto make_bake_encode_key(const std::uint64_t bake_serial, const Bake_use& use, const Block_family family) -> Key
+{
+    // A serial names every bake of one render of a node; the slot tells them apart.
+    erhe::hash::Xxh3_128_hasher hasher;
+    hasher.update_u64_le(bake_serial);
+    const erhe::hash::Content_hash bakes = hasher.finish();
+    Bake_use identified = use;
+    if (identified.variance.has_value()) {
+        identified.variance->normal_key = bakes;
+    }
+    return make_graph_bake_use_key(bakes, identified, family).value();
 }
 
 void Graph_bake_store::Background_task::finish()
@@ -469,7 +484,16 @@ void Graph_bake_store::release_stored(const Graph_texture& graph_texture, Textur
 
 void Graph_bake_store::request_store(const std::shared_ptr<Graph_texture>& graph_texture, const Bake_container& container, std::function<void()>&& on_done)
 {
-    m_requests.push_back(Request{.graph_texture = graph_texture, .container = container, .on_done = std::move(on_done), .bakes = {}});
+    Request& request = m_requests.emplace_back(Request{.graph_texture = graph_texture, .container = container, .on_done = std::move(on_done)});
+    m_context.texture_graph_baker->collect_encode_jobs(*graph_texture, request.encodes);
+}
+
+auto Graph_bake_store::is_store_requested(const Graph_texture& graph_texture) const -> bool
+{
+    return std::any_of(
+        m_requests.begin(), m_requests.end(),
+        [&graph_texture](const Request& request) -> bool { return request.graph_texture.lock().get() == &graph_texture; }
+    );
 }
 
 void Graph_bake_store::store_scene(Scene_root& scene_root, const std::filesystem::path& source_path, const std::filesystem::path& record_path)
@@ -539,7 +563,15 @@ auto Graph_bake_store::start_task(Request& request, Pending_bake& pending, Textu
             if (!key.has_value() || !can_encode(use, family) || (bake.source.get_format() != get_bake_format(use.slot))) {
                 compressed = false;
             } else if (!store.contains(key.value())) {
-                task->uses.push_back(use);
+                const Key encode_key = make_bake_encode_key(bake.bake_serial, use, task->family);
+                const std::vector<Shared_encode>::const_iterator shared = std::find_if(
+                    request.encodes.begin(), request.encodes.end(), [&encode_key](const Shared_encode& entry) -> bool { return entry.key == encode_key; }
+                );
+                if (shared != request.encodes.end()) {
+                    task->shared_encodes.push_back(Shared_encode{.key = key.value(), .job = shared->job});
+                } else {
+                    task->uses.push_back(use);
+                }
             }
         }
     }
@@ -564,7 +596,7 @@ auto Graph_bake_store::start_task(Request& request, Pending_bake& pending, Textu
     if (cached) {
         add_cache_uses(request.graph_texture, bake, family);
     }
-    if (!task->store_uncompressed && task->uses.empty()) {
+    if (!task->store_uncompressed && task->uses.empty() && task->shared_encodes.empty()) {
         return false;
     }
     if (m_context.join_render_phase) {
@@ -598,7 +630,7 @@ void Graph_bake_store::run_store_task(Store_task& task)
     ERHE_PROFILE_FUNCTION();
 
     const erhe::hash::Content_hash& bake_key = task.key.key.value();
-    std::vector<std::pair<Key, Graph_bake_image>> blocks; // encoded before the write transaction, which holds up other writers
+    std::vector<std::pair<Key, std::shared_ptr<const Graph_bake_image>>> blocks; // encoded before the write transaction, which holds up other writers
     Bake_layout_pixels layout;
     for (const Bake_use& use : task.uses) {
         std::string error;
@@ -612,13 +644,19 @@ void Graph_bake_store::run_store_task(Store_task& task)
         }
         Graph_bake_image image{.format = layout.policy.format, .width = layout.width, .height = layout.height, .data = {}};
         if (encode_bake(layout, task.block_compressor, image.data, image.level_count, error)) {
-            blocks.emplace_back(make_graph_bake_use_key(bake_key, use, task.family).value(), std::move(image));
+            blocks.emplace_back(make_graph_bake_use_key(bake_key, use, task.family).value(), std::make_shared<const Graph_bake_image>(std::move(image)));
         } else {
             log_textures->warn("Texture graph bake '{}' is stored without its {} version: {}", task.name, c_str(use.slot), error);
         }
     }
+    for (const Shared_encode& shared : task.shared_encodes) {
+        shared.job->finish();
+        if (const Graph_bake_image* const image = shared.job->get_blocks(); image != nullptr) {
+            blocks.emplace_back(shared.key, std::shared_ptr<const Graph_bake_image>{shared.job, image});
+        }
+    }
     // A cached bake whose encode failed is shown uncompressed.
-    const bool store_uncompressed = task.store_uncompressed || (task.cache && (blocks.size() < task.uses.size()));
+    const bool store_uncompressed = task.store_uncompressed || (task.cache && (blocks.size() < (task.uses.size() + task.shared_encodes.size())));
     bool ok = false;
     {
         erhe::asset_store::Write_transaction transaction{*task.container.store};
@@ -626,13 +664,16 @@ void Graph_bake_store::run_store_task(Store_task& task)
         if (ok && store_uncompressed) {
             ok = put_image(transaction, make_graph_bake_key(bake_key), task.image);
         }
-        for (const std::pair<Key, Graph_bake_image>& entry : blocks) {
-            ok = ok && put_image(transaction, entry.first, entry.second);
+        for (const std::pair<Key, std::shared_ptr<const Graph_bake_image>>& entry : blocks) {
+            ok = ok && put_image(transaction, entry.first, *entry.second);
         }
         ok = ok && transaction.commit();
     }
     if (ok) {
-        log_textures->info("Texture graph bake '{}' stored under {} ({} compressed version(s))", task.name, bake_key.to_hex(), blocks.size());
+        log_textures->info(
+            "Texture graph bake '{}' stored under {} ({} compressed version(s), {} from the encode jobs)",
+            task.name, bake_key.to_hex(), blocks.size(), task.shared_encodes.size()
+        );
     } else {
         log_textures->warn("Texture graph bake '{}' is not stored: '{}' took no write", task.name, task.container.store->get_path().string());
     }

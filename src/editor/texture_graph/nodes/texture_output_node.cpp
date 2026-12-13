@@ -336,8 +336,8 @@ void Texture_output_node::compress(Bake_compressor& compressor)
         );
         return;
     }
-    const std::shared_ptr<erhe::graphics::Texture> compressed = compressor.compress(
-        *m_registered_texture, use.value(), m_texture_name + " compressed", m_bake_refusals, m_bake_serial
+    const std::shared_ptr<erhe::graphics::Texture> compressed = compressor.make_texture(
+        compressor.find_blocks(*m_registered_texture, use.value(), m_texture_name + " compressed", m_bake_refusals, m_bake_serial)
     );
     if (compressed) {
         adopt_compressed(compressed, use.value());

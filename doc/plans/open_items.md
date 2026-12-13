@@ -182,7 +182,7 @@ Item 48 is being built.
     output, the largest where there are several; ruled, ready
     (`doc/plans/texture_graph_node_resolution.md`).
 48. Block compression on native Metal: reviewed and ruled by the user
-    (2026-12-13), being built; step 5 is next
+    (2026-12-13), being built; review R2 and steps 6 and 7 remain
     (`doc/plans/metal_block_compression.md`).
 
 ## MoltenVK retirement
@@ -712,6 +712,11 @@ Plans: `doc/plans/culling.md`, `doc/plans/occlusion_culling.md`.
 
 ## Graphics backends and frame pacing
 
+- astc-encoder: `astcenc_context_alloc()` rewrites global tables that other
+  encodes read at the same time (nine ThreadSanitizer reports of the graph
+  bake encodes, 2026-12-13; the glTF decode workers can meet it too). The
+  values written are the same, so the output does not change; it needs a
+  change in the library, or contexts made once.
 - Metal 4 gates at the Dell (pacing cached vs fresh, Metal 4 vs Metal 3,
   fullscreen re-gate on the Dell and ProMotion), then the Metal 3 keep or
   remove decision (`doc/plans/metal_backend.md` section 7).

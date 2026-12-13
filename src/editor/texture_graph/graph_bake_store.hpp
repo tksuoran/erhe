@@ -27,6 +27,7 @@ enum class Graph_bake_format : unsigned int; // scene/generated/graph_bake_forma
 namespace editor {
 
 class App_context;
+class Bake_encode_job;
 class Derived_data_cache;
 class Graph_texture;
 class Scene_root;
@@ -52,6 +53,18 @@ public:
 
 // The item of a bake compressed for use in family; nullopt when the normal bake of use.variance has no key.
 [[nodiscard]] auto make_graph_bake_use_key(const erhe::hash::Content_hash& bake_key, const Bake_use& use, Block_family family) -> std::optional<erhe::asset_store::Key>;
+
+// The encode of the bake of a serial (next_bake_serial()) for use in family: the inputs of make_graph_bake_use_key(), with
+// the serial in the place of the bake keys, which a bake may lack.
+[[nodiscard]] auto make_bake_encode_key(std::uint64_t bake_serial, const Bake_use& use, Block_family family) -> erhe::asset_store::Key;
+
+// An encode a format update queued and a store takes the blocks of.
+class Shared_encode
+{
+public:
+    erhe::asset_store::Key           key; // make_bake_encode_key(), or of the item the blocks go to
+    std::shared_ptr<Bake_encode_job> job;
+};
 
 // The texture graph bakes of the editor assets and of the prepared runs' cache database
 // (doc/editor/graph_texture.md "Stored bakes"). Main thread; compressing and writing run as one background task at a time.
@@ -80,6 +93,8 @@ public:
     // Queues the items container lacks of the graph's bakes; on_done runs once they are written or
     // given up (an edit baked over them). The bakes were submitted.
     void request_store(const std::shared_ptr<Graph_texture>& graph_texture, const Bake_container& container, std::function<void()>&& on_done);
+    // Whether a request_store() of the graph is not done yet.
+    [[nodiscard]] auto is_store_requested(const Graph_texture& graph_texture) const -> bool;
     // Every graph of the scene, into the editor asset of the file just saved.
     void store_scene(Scene_root& scene_root, const std::filesystem::path& source_path, const std::filesystem::path& record_path);
 
@@ -116,6 +131,7 @@ private:
         Bake_container                container;
         std::function<void()>         on_done;
         std::deque<Pending_bake>      bakes;
+        std::vector<Shared_encode>    encodes; // in flight when the store was requested
         bool                          collected{false};
     };
     class Background_task
@@ -142,6 +158,7 @@ private:
         Bake_key                            key;
         bool                                store_uncompressed{false};
         std::vector<Bake_use>               uses; // the compressed items to make, each with a key
+        std::vector<Shared_encode>          shared_encodes; // the compressed items made already
         Block_family                        family{Block_family::bc};
         erhe::graphics::Block_compressor*   block_compressor{nullptr};
     };

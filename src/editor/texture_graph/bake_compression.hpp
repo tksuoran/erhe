@@ -2,6 +2,7 @@
 
 #include "texture_graph/block_family.hpp"
 
+#include "erhe_asset_store/key.hpp"
 #include "erhe_dataformat/dataformat.hpp"
 #include "erhe_graphics/image_encoder.hpp"
 #include "erhe_graphics/texture_properties.hpp"
@@ -23,9 +24,11 @@ namespace erhe::primitive { class Material; class Material_sampler_state; class 
 
 namespace editor {
 
+class Bake_encode_jobs;
 class Bake_source;
 class Bake_use;
 class Graph_bake_image;
+class Graph_texture;
 class Texture_renderer;
 
 // The material slot a bake feeds; the slot decides its block format and channel layout.
@@ -278,6 +281,7 @@ public:
     Block_family                 family{Block_family::bc};
     std::vector<Compressed_bake> compressed;
     std::vector<Refused_bake>    refused;
+    std::size_t                  pending_count{0}; // slots whose blocks come later; their node keeps its uncompressed bakes
 };
 
 class Bake_refusal
@@ -302,30 +306,63 @@ private:
     std::vector<Bake_refusal> m_refusals;
 };
 
-// Encodes bakes for one compress request (doc/editor/graph_texture.md "Compressed bakes").
+// What a slot without stored blocks does.
+enum class Missing_blocks : unsigned int {
+    encode = 0,    // queues an encode job
+    wait_for_store // the graph's bakes are being stored, with their blocks
+};
+
+enum class Slot_blocks_state : unsigned int {
+    none = 0, // the slot stays uncompressed
+    pending,  // an encode or a store makes them
+    ready
+};
+
+// The blocks of one slot's bake, encoded by a job or stored.
+class Slot_blocks
+{
+public:
+    Slot_blocks_state                       state {Slot_blocks_state::none};
+    Bake_slot                               slot  {Bake_slot::base_color};
+    bool                                    stored{false};
+    std::string                             name;
+    std::shared_ptr<const Graph_bake_image> image; // while ready
+};
+
+// Finds the blocks of a graph's bakes for one compress request (doc/editor/graph_texture.md "Encode jobs"). Per node:
+// find_blocks() of each slot, then make_texture() of each unless one is pending, since a node's slots change together.
 class Bake_compressor
 {
 public:
     Bake_compressor(
-        Texture_renderer&                  renderer,
-        erhe::graphics::Block_compressor*  block_compressor,
-        Block_family                       family,
-        Bake_compression_report&           report,
-        Stored_blocks_lookup&&             stored_blocks
+        Texture_renderer&                     renderer,
+        Bake_encode_jobs&                     jobs,
+        const std::shared_ptr<Graph_texture>& graph_texture,
+        Block_family                          family,
+        Missing_blocks                        missing_blocks,
+        Bake_compression_report&              report,
+        Stored_blocks_lookup&&                stored_blocks
     );
 
-    // Takes stored_blocks; else reads source back (and the normal bake of use.variance), puts the channels of use
-    // into its slot's layout, encodes and uploads; nullptr (logged) on failure.
+    // Takes the blocks of a finished job, else stored_blocks; else reads source back (and the normal bake of use.variance),
+    // puts the channels of use into its slot's layout and queues a job. Logs why the slot stays uncompressed.
     // refusals: the node's, with the serial of the bake; a slot refused for it is skipped and reported again.
-    [[nodiscard]] auto compress(
+    [[nodiscard]] auto find_blocks(
         const erhe::graphics::Texture& source,
         const Bake_use&                use,
         const std::string&             name,
         Bake_refusal_cache&            refusals,
         std::uint64_t                  bake_serial
-    ) -> std::shared_ptr<erhe::graphics::Texture>;
+    ) -> Slot_blocks;
+    // Uploads and reports ready blocks; nullptr for others.
+    [[nodiscard]] auto make_texture(const Slot_blocks& blocks) -> std::shared_ptr<erhe::graphics::Texture>;
     // Reports a bake that is compressed already.
     void note_compressed(Bake_slot slot, const erhe::graphics::Texture& texture);
+
+    // After each node: its jobs are still needed when a slot of it is pending.
+    void end_node();
+    // The jobs (make_bake_encode_key()) the nodes still need.
+    [[nodiscard]] auto get_needed_jobs() const -> std::span<const erhe::asset_store::Key>;
 
 private:
     class Read_pixels
@@ -336,15 +373,20 @@ private:
     };
     [[nodiscard]] auto read_source  (const erhe::graphics::Texture& source) -> bool;
     [[nodiscard]] auto read_variance(const Bake_source& normal) -> bool;
+    [[nodiscard]] auto make_pending (Slot_blocks&& blocks) -> Slot_blocks;
 
-    Texture_renderer&                 m_renderer;
-    erhe::graphics::Block_compressor* m_block_compressor;
-    Block_family                      m_family;
-    Bake_compression_report&          m_report;
-    Stored_blocks_lookup              m_stored_blocks;
-    Read_pixels                       m_source;
-    Read_pixels                       m_variance; // the normal bake of a use with a variance
-    Bake_layout_pixels                m_layout;
+    Texture_renderer&                   m_renderer;
+    Bake_encode_jobs&                   m_jobs;
+    std::shared_ptr<Graph_texture>      m_graph_texture;
+    Block_family                        m_family;
+    Missing_blocks                      m_missing_blocks;
+    Bake_compression_report&            m_report;
+    Stored_blocks_lookup                m_stored_blocks;
+    Read_pixels                         m_source;
+    Read_pixels                         m_variance; // the normal bake of a use with a variance
+    std::size_t                         m_node_pending_count{0};
+    std::vector<erhe::asset_store::Key> m_node_jobs;
+    std::vector<erhe::asset_store::Key> m_needed_jobs;
 };
 
 } // namespace editor

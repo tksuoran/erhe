@@ -920,7 +920,7 @@ void Texture_material_output_node::compress(Bake_compressor& compressor)
         channels[static_cast<std::size_t>(slot)] = get_bake_source_channels(*material, slot);
     }
 
-    std::array<std::shared_ptr<erhe::graphics::Texture>, c_bake_slots.size()> compressed{};
+    std::array<Slot_blocks, c_bake_slots.size()> blocks{};
     for (const Bake_slot slot : c_bake_slots) {
         const std::size_t                               i    = static_cast<std::size_t>(slot);
         const std::shared_ptr<erhe::graphics::Texture>& bake = get_slot_bake(slot);
@@ -928,13 +928,18 @@ void Texture_material_output_node::compress(Bake_compressor& compressor)
             continue; // unconnected channel, or the slot holds another texture
         }
         const Bake_use use{.slot = slot, .channels = channels[i], .mip = get_bake_mip_choice(m_mip_settings, slot), .variance = get_bake_variance(slot)};
-        compressed[i] = compressor.compress(*bake, use, fmt::format("{} {} compressed", m_base_name, c_str(slot)), m_bake_refusals, m_bake_serial);
+        blocks[i] = compressor.find_blocks(*bake, use, fmt::format("{} {} compressed", m_base_name, c_str(slot)), m_bake_refusals, m_bake_serial);
+    }
+
+    // The slots change together, once every encode is done.
+    if (std::any_of(blocks.begin(), blocks.end(), [](const Slot_blocks& entry) -> bool { return entry.state == Slot_blocks_state::pending; })) {
+        return;
     }
 
     for (const Bake_slot slot : c_bake_slots) {
-        const std::size_t i = static_cast<std::size_t>(slot);
-        if (compressed[i]) {
-            hold_compressed(slot, compressed[i]);
+        const std::shared_ptr<erhe::graphics::Texture> compressed = compressor.make_texture(blocks[static_cast<std::size_t>(slot)]);
+        if (compressed) {
+            hold_compressed(slot, compressed);
             bind_slot(material, slot);
         }
     }

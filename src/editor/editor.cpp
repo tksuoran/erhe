@@ -707,7 +707,7 @@ public:
         // achieved rate must be within 0.5 Hz of the requested one.
         if (m_benchmark_driver->needs_settle_inputs()) {
             inputs.scene_settled =
-                !m_app_context.is_scene_load_in_flight() &&
+                m_app_context.is_idle() &&
                 (!m_scene_builder || m_scene_builder->is_brush_geometry_idle());
             // An animation camera path settles once its animation and node
             // are found in an open scene (polled here with the other settle
@@ -4693,6 +4693,10 @@ public:
         if (m_level_kits) {
             m_level_kits->get_thumbnails().stop();
         }
+        // The encodes that run finish; those no worker has started would each take seconds.
+        if (m_texture_graph_baker) {
+            m_texture_graph_baker->stop_encode_jobs();
+        }
         // A held or running solve returns at its next iteration.
         if (m_terrain_texture_map_jobs) {
             m_terrain_texture_map_jobs->stop();
@@ -5231,6 +5235,10 @@ public:
         // and piece nodes; drop them so the closed scene's content is released.
         if (m_lightmap_partitioner) {
             m_lightmap_partitioner->on_scene_closed(scene_root.get());
+        }
+
+        if (m_texture_graph_baker) {
+            m_texture_graph_baker->on_close_scene(*scene_root);
         }
 
         // A PVS bake of this scene fails; its captures hold the scene root

@@ -170,6 +170,11 @@ auto App_context::is_scene_load_in_flight() const -> bool
     return get_async_in_flight_count() != 0;
 }
 
+auto App_context::is_idle() const -> bool
+{
+    return !is_scene_load_in_flight() && ((texture_graph_baker == nullptr) || (texture_graph_baker->get_encode_graph_count() == 0));
+}
+
 auto App_context::get_streaming_executor() const -> tf::Executor*
 {
     erhe::utility::Thread_roles::assert_main_thread();

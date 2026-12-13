@@ -194,6 +194,21 @@ void Graph_texture::clear_compressed_by_command()
     m_compressed_by_command = false;
 }
 
+auto Graph_texture::missed_format_update() const -> bool
+{
+    return m_missed_format_update;
+}
+
+void Graph_texture::set_missed_format_update()
+{
+    m_missed_format_update = true;
+}
+
+void Graph_texture::clear_missed_format_update()
+{
+    m_missed_format_update = false;
+}
+
 auto Graph_texture::get_attribution() const -> const Graph_attribution&
 {
     return m_attribution;

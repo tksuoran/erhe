@@ -254,9 +254,8 @@ public:
     // "scene still changing".
     [[nodiscard]] auto get_async_in_flight_count() const -> std::size_t;
 
-    // True while any of the above is outstanding, i.e. exactly the condition
-    // under which the MCP get_async_status tool reports the editor as not
-    // idle. Every term can still change the content of a scene, and every
+    // True while any of the above is outstanding; is_idle() below is the
+    // verdict of MCP get_async_status. Every term can still change the content of a scene, and every
     // such change attaches, detaches or rebuilds raytrace instances, so this
     // is also the "the acceleration structure cannot settle" predicate: the
     // hover path (Scene_view::update_hover_with_raytrace) consults it and
@@ -264,6 +263,10 @@ public:
     // are part of it for the same reason - a load publishes its meshes into
     // the scene while it runs, not only when it finishes.
     [[nodiscard]] auto is_scene_load_in_flight() const -> bool;
+
+    // The verdict of MCP get_async_status: no load in flight and no texture graph bake being encoded, which changes
+    // what materials sample but no raytrace instance.
+    [[nodiscard]] auto is_idle() const -> bool;
 
     // Main thread, at a streaming site's spawn (doc/editor/editor.md "Worker executors"): the foreground executor
     // while is_scene_load_in_flight(), the background executor otherwise.

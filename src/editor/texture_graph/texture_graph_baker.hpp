@@ -15,7 +15,6 @@ namespace erhe::graph {
     class Node;
 }
 namespace erhe::graphics {
-    class Block_compressor;
     class Texture;
 }
 
@@ -25,13 +24,17 @@ namespace editor {
 
 class App_context;
 class Bake_compression_report;
+class Bake_encode_jobs;
 class Graph_bake_store;
 class Graph_texture;
 class Scene_root;
+class Shared_encode;
 class Texture_graph_node;
 class Texture_graph_textures;
 class Texture_graph_window;
 class Texture_renderer;
+
+enum class Missing_blocks : unsigned int;
 
 enum class Texture_program_wake : unsigned int
 {
@@ -75,7 +78,8 @@ public:
     // Null only without a graphics device.
     [[nodiscard]] auto get_renderer() -> Texture_renderer*;
 
-    // Main thread, after the bakes were submitted (doc/editor/graph_texture.md "Compressed bakes"); sets report.error on failure.
+    // Main thread, after the bakes were submitted (doc/editor/graph_texture.md "Compressed bakes"); returns once the
+    // graph's encode jobs are done. Sets report.error on failure.
     void compress_graph_texture(Graph_texture& graph_texture, Bake_compression_report& report);
 
     // The format of the bakes the materials sample, and what leaves the GPU with it (doc/editor/graph_texture.md
@@ -91,6 +95,14 @@ public:
     [[nodiscard]] auto get_block_family(const Graph_texture& graph_texture) -> std::optional<Block_family>;
     // Items of the scene's editor asset were dropped: a graph whose only uncompressed bake was one of them bakes again.
     void on_stored_bakes_dropped(const Scene_root& scene_root);
+    // Graphs whose bakes are being encoded, or wait until others are (doc/editor/graph_texture.md "Encode jobs"); a term of App_context::is_idle().
+    [[nodiscard]] auto get_encode_graph_count() const -> std::size_t;
+    // Appends the encode jobs of the graph, for a store of its bakes. Main thread.
+    void collect_encode_jobs(const Graph_texture& graph_texture, std::vector<Shared_encode>& out) const;
+    // Drops the encode jobs of the scene's graphs. Main thread.
+    void on_close_scene(const Scene_root& scene_root);
+    // Shutdown, before the executors are waited for: the jobs no worker has started never run.
+    void stop_encode_jobs();
     // Graphs waiting for request_format_update(); a term of get_async_status.
     [[nodiscard]] auto get_format_update_count() const -> std::size_t;
     // Uploads the node's released uncompressed bakes; false when one is not stored any more. Main thread.
@@ -99,8 +111,6 @@ public:
     // Whether a Graph_texture of an open scene has a bake pending (Graph_texture::has_pending_bake()).
     [[nodiscard]] auto has_pending_bakes() const -> bool;
 
-    // The editor's compressor (App_context::block_compressor); null without a graphics device.
-    [[nodiscard]] auto get_block_compressor() -> erhe::graphics::Block_compressor*;
     // The renderer's compile tasks whose programs are not installed yet; a term of get_async_status.
     [[nodiscard]] auto get_pending_program_count() const -> std::size_t;
     // Iteration zones whose run continued in the last rendered frame; a term of get_async_status.
@@ -168,7 +178,12 @@ private:
     void update_formats();
     void update_format(const std::shared_ptr<Graph_texture>& graph_texture);
     [[nodiscard]] auto get_wanted_format(const Graph_texture& graph_texture) const -> Graph_bake_format;
-    void compress_bakes(Graph_texture& graph_texture, Bake_compression_report& report);
+    void compress_bakes(const std::shared_ptr<Graph_texture>& graph_texture, Missing_blocks missing_blocks, Bake_compression_report& report);
+    void on_encode_finished(const std::weak_ptr<Graph_texture>& graph_texture);
+    // Whether a format update of the graph may queue encode jobs now (the encode budget).
+    [[nodiscard]] auto admit_encodes(const Graph_texture& graph_texture) const -> bool;
+    // Requests the updates the encode budget held back, once there is room.
+    void resume_held_format_updates();
     // Binds the uncompressed bakes where the compressed ones are of another family; false when one has to bake first.
     [[nodiscard]] auto leave_other_family(Graph_texture& graph_texture, Block_family family) -> bool;
     void release_stored_bakes(Graph_texture& graph_texture);
@@ -181,7 +196,8 @@ private:
 
     App_context&                      m_app_context;
     std::unique_ptr<Texture_renderer> m_renderer;
-    std::unique_ptr<Graph_bake_store> m_bake_store;
+    std::unique_ptr<Bake_encode_jobs> m_encode_jobs;
+    std::unique_ptr<Graph_bake_store> m_bake_store; // after the jobs: its task may hold some
     std::optional<Sampled_block_families> m_sampled_block_families; // asked of the device once
     bool                              m_looked_up_stored_bakes{false}; // in this update: one graph per update reads them
     std::uint64_t                     m_woken_program_generation{0};
@@ -193,6 +209,7 @@ private:
     std::vector<std::weak_ptr<Graph_texture>>     m_live_graphs;
     std::vector<const Graph_texture*>             m_running_graphs; // scratch of update(): released graphs that keep their intermediates
     std::vector<std::weak_ptr<Graph_texture>>     m_format_requests; // oldest first
+    std::vector<std::weak_ptr<Graph_texture>>     m_held_format_requests; // until the encode budget has room
     std::vector<std::weak_ptr<Graph_texture>>     m_bake_queue;     // released graphs with a pending bake, oldest first
     std::vector<Retired_bytes>                    m_retired_bytes;
     std::size_t                                   m_peak_released_bytes{0};

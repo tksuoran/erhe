@@ -97,6 +97,11 @@ public:
     void set_compressed_by_command();
     void clear_compressed_by_command();
 
+    // A format update was dropped while no open scene held the graph; it is requested again when one does (undo).
+    [[nodiscard]] auto missed_format_update() const -> bool;
+    void set_missed_format_update();
+    void clear_missed_format_update();
+
     // Saved with the graph JSON; shown by the texture graph window and written beside an exported material.
     [[nodiscard]] auto get_attribution() const -> const Graph_attribution&;
     void set_attribution(const Graph_attribution& attribution);
@@ -124,6 +129,7 @@ private:
     bool                                                 m_store_after_load{false};
     bool                                                 m_compressed_by_command{false};
     bool                                                 m_wants_stored_bakes{false};
+    bool                                                 m_missed_format_update{false};
     // Marks the nodes whose last render read $time dirty, in the groups' subgraphs too.
     void on_time_changed();
 
