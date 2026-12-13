@@ -83,7 +83,11 @@ public:
     // set_frame_slot() of each device frame.
     void set_frame_slot(std::size_t frame_slot);
     void print(glm::vec3 text_position, uint32_t text_color, std::string_view text);
+    // In framebuffer pixels.
     [[nodiscard]] auto font_size() -> float;
+    // Main thread, with the recording command_buffer submitted before the frame's render. Applies to
+    // the device frames first printed into after it; a frame in flight keeps the font it was printed with.
+    void set_font_size(erhe::graphics::Command_buffer& command_buffer, int font_size);
     [[nodiscard]] auto measure  (std::string_view text) const -> erhe::ui::Rectangle;
 
     void render(
@@ -99,6 +103,9 @@ public:
 private:
     auto build_shader_stages          () -> erhe::graphics::Shader_stages_prototype;
     auto build_multiview_shader_stages() -> erhe::graphics::Shader_stages_prototype;
+
+    class Font_resources;
+    [[nodiscard]] auto make_font_resources(erhe::graphics::Command_buffer& command_buffer) -> std::shared_ptr<Font_resources>;
 
     static constexpr std::size_t s_vertex_count{65536 * 8};
 
@@ -131,7 +138,7 @@ private:
     erhe::graphics::Bind_group_layout      m_bind_group_layout;
     erhe::graphics::Shader_stages          m_shader_stages;
     std::optional<erhe::graphics::Shader_stages> m_multiview_shader_stages;
-    std::unique_ptr<erhe::ui::Font>        m_font;
+    std::shared_ptr<Font_resources>        m_font_resources; // of the prints to come; null when disabled
     erhe::graphics::Ring_buffer_client     m_vertex_ssbo_buffer;
     erhe::graphics::Ring_buffer_client     m_projection_buffer;
     erhe::graphics::Vertex_input_state     m_vertex_input;
@@ -150,6 +157,7 @@ private:
         uint64_t                  frame_index         {std::numeric_limits<uint64_t>::max()}; // device frame printed into this entry
         std::size_t               frame_slot          {0};
         std::vector<Vertex_range> vertex_buffer_ranges{};
+        std::shared_ptr<Font_resources> font_resources; // what the prints were laid out with
     };
     // The entry of the calling role's device frame, claimed for that frame
     // (verifying the frame that used it before released its prints).
@@ -157,8 +165,7 @@ private:
 
     // One entry per device frame in flight, indexed by frame index % size;
     // sized at construction, never resized.
-    std::vector<Frame>                             m_frames;
-    std::unique_ptr<erhe::graphics::Texture_heap>  m_texture_heap;
+    std::vector<Frame>                     m_frames;
 };
 
 } // namespace erhe::renderer

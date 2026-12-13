@@ -432,8 +432,9 @@ void Hover_tool::tool_render(const Render_context& context)
     const uint32_t text_color = get_text_color_from_slot(entry->slot);
 
     const auto position_in_viewport = position_in_viewport_opt.value();
+    const float font_size = m_context.text_renderer->font_size();
     glm::vec3 position_at_fixed_depth{
-        position_in_viewport.x + 50.0f,
+        position_in_viewport.x + 3.5f * font_size,
         position_in_viewport.y,
         -0.5f
     };
@@ -493,7 +494,7 @@ void Hover_tool::tool_render(const Render_context& context)
             text_color,
             text_line.c_str()
         );
-        position_at_fixed_depth.y += 16.0f;
+        position_at_fixed_depth.y += 1.15f * font_size;
     }
 
 

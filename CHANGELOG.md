@@ -9,6 +9,7 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::renderer`: `Text_renderer::set_font_size()` changes the font size at run time (`doc/erhe/renderer.md`).
 - `erhe::graphics`: `Block_encoder` with `c_str()`, and a defaulted last parameter `out_encoder` of `reduce_rgba8_image()`: which encoder (CPU, GPU, or the GPU until it failed) wrote the levels (`doc/erhe/graphics.md` "Encoding").
 - `erhe::graphics`: `Block_compressor` encodes BC7, BC5, BC4 and ASTC 4x4 on Metal and Metal 4 with compute shaders: `is_available()` is true there and `can_encode()` true for `format_bc7_unorm`, `format_bc7_srgb`, `format_bc5_unorm`, `format_bc4_unorm`, `format_astc_4x4_unorm` and `format_astc_4x4_srgb`; ASTC `Block_compression_effort::high` writes dual plane blocks, `fast` single plane ones, as on Vulkan (`doc/erhe/graphics.md` "Compute block encoder").
 - `erhe::graphics`: `Submit_status`, returned by `Device::submit_command_buffer_and_wait()` (was `void`, now `[[nodiscard]]`): `failed` when the GPU did not complete the command buffer (`doc/erhe/graphics.md` "Frame lifecycle").

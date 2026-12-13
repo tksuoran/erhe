@@ -3200,7 +3200,7 @@ void Transform_tool::render_drag_readout(const Render_context& context)
                 const std::optional<vec3> name_in_window = context.viewport_scene_view->project_to_viewport(entry->position.value());
                 if (name_in_window.has_value()) {
                     placed_current = place(
-                        {name_in_window.value().x + 50.0f, name_in_window.value().y + 16.0f},
+                        {name_in_window.value().x + 3.5f * text_renderer->font_size(), name_in_window.value().y + 1.15f * text_renderer->font_size()},
                         fmt::format("{:.3f}, {:.3f}, {:.3f}", p1.x, p1.y, p1.z)
                     );
                 }

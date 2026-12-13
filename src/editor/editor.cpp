@@ -316,6 +316,7 @@
 #include <geogram/basic/logger.h>
 
 #include <algorithm>
+#include <cmath>
 #include <array>
 #include <atomic>
 #include <chrono>
@@ -3316,7 +3317,7 @@ public:
                     *m_graphics_device.get(),
                     *m_app_context.current_command_buffer,
                     m_text_renderer_config.enabled,
-                    m_text_renderer_config.font_size,
+                    get_text_font_size(m_window->get_scale_factor()),
                     xr_view_count
                 );
             }
@@ -4967,11 +4968,23 @@ public:
         return true;
     }
 
+    // The configured size is in logical pixels. The headset views share the font, and they have no window scale.
+    [[nodiscard]] auto get_text_font_size(const float window_scale_factor) const -> int
+    {
+#if defined(ERHE_XR_LIBRARY_OPENXR)
+        if (m_headset && (m_headset->get_xr_session() != nullptr)) {
+            return m_text_renderer_config.font_size;
+        }
+#endif
+        const float font_size = static_cast<float>(m_text_renderer_config.font_size) * window_scale_factor;
+        return std::max(1, static_cast<int>(std::lround(font_size)));
+    }
+
     auto on_window_scale_event(const erhe::window::Input_event& input_event) -> bool override
     {
         // Runtime DPI / display-scale change (e.g. window moved to a
-        // different-density external display). Update only the ImGui font
-        // scale; fonts rescale on demand (ImGui 1.92 dynamic font atlas), so
+        // different-density external display). Update the ImGui font scale and
+        // the text renderer's font; ImGui fonts rescale on demand (ImGui 1.92 dynamic font atlas), so
         // no atlas rebuild is needed. Deliberately not apply_limits() - only
         // scale_factor changes here. The framebuffer/swapchain side is driven
         // separately by the paired SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED, which
@@ -4980,6 +4993,12 @@ public:
         if (new_scale != m_app_settings.imgui.scale_factor) {
             m_app_settings.imgui.scale_factor = new_scale;
             m_imgui_renderer->on_font_config_changed(m_app_settings.imgui);
+            // The queue runs with the frame's upload command buffer open.
+            m_imgui_windows->queue(
+                [this, new_scale]() {
+                    m_text_renderer->set_font_size(*m_app_context.current_command_buffer, get_text_font_size(new_scale));
+                }
+            );
         }
         return true;
     }

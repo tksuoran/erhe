@@ -52,6 +52,14 @@ GPU rendering utilities for debug visualization and text overlay in 3D viewports
   1.0 otherwise); `release_frames()` drops the prints never drawn. The slot
   restarts at 0 in each device frame. A program
   with one view (the init pump, hextiles) prints into slot 0 and renders it.
+- `Text_renderer::font_size()` is in framebuffer pixels. The editor passes the
+  `font_size` of `config/editor/text_renderer.json`, which is in logical
+  pixels, multiplied by the window's `Context_window::get_scale_factor()`
+  (unscaled in a headset session, whose views share the font).
+  `set_font_size(command_buffer, font_size)` makes the font again when the
+  window's scale changes. Each device frame holds the font its first print
+  found, so a frame the render thread still draws keeps its own. Code that
+  places text spaces it by `font_size()` and `measure()`.
 
 ## Dependencies
 - erhe::graphics (Device, Ring_buffer_client, Shader_stages, Pipeline, Texture)
