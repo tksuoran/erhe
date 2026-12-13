@@ -14,7 +14,12 @@ compression", in place of the review and the final pass). State:
 
 - Unit 8, the fork change, is committed as ffedfcbc on the local branch
   `block-kernels` of the mango clone, on top of the pin de944e4a. It is not
-  pushed, its pull request is not open, and erhe's pin has not moved.
+  pushed, its pull request is not open, and erhe's pin has not moved. The
+  five kernel sources are byte-identical to the pin's, the encode check
+  equals the reference blocks (8 of 8 on MoltenVK and KosmicKrisp), and
+  `mango-image` builds it without Vulkan. Not run: erhe's
+  `Block_compressor_test.*` on Vulkan against it (a scratch tree with
+  `-DCPM_mango_SOURCE=<the clone>`, or after the pin moves).
 - Unit 9, BC7 and the compute implementation, has not started; "Compute path
   on Metal" has what its brief needs.
 - Order after it: ASTC `High` (dual plane) before the other kernels, since
@@ -490,8 +495,9 @@ and the user pushes and opens the pull request.
   `interface + body` and behave as before.
 - The exported interface, the smallest that suits erhe: one accessor per
   kernel (BC7, BC4, BC5, BC3, ASTC `Fast`) returning a `Block_kernel` of
-  two `std::string_view` - `interface`, the Vulkan declarations mango uses,
-  and `body`, plain GLSL with no `#version`, no `layout` and no Vulkan type -
+  two `std::string_view` - `interface_glsl`, the Vulkan declarations mango
+  uses (`interface` is a `<windows.h>` macro), and `body_glsl`, plain GLSL
+  with no `#version`, no `layout` and no Vulkan type -
   and, as a comment per kernel, the contract of the body: the names it reads
   (`uSrc`, `blocks[]`, the parameter block's instance name and members, the
   local size it assumes).
@@ -548,6 +554,43 @@ Read from the source on 2026-12-13, nothing run:
   the gate on Metal; the ASTC ones are gated on `can_encode()`,
   `unavailable_off_vulkan` goes or inverts, and the never-written texture case
   depends on what Metal tracks as a texture's layout.
+
+Contract of the bodies as built (`mango::image::getBc7Kernel()`,
+`getBc4Kernel()`, `getBc5Kernel()`, `getBc3Kernel()`, `getAstcFastKernel()`):
+`uSrc` (`sampler2D`, `texelFetch` of level 0), `blocks[]` (`uvec4`, `uvec2`
+for BC4), local size 8 x 8 x 1, `gl_GlobalInvocationID`; the parameter block
+is `u` (width, height, blocksX, _pad) for BC7 and ASTC `Fast`, `pc` (width,
+height, blocksX, channel, refinements) for BC4, BC5 and BC3. None uses
+specialization constants, shared memory or extensions.
+
+### ASTC High, what a port takes
+
+A survey of `source/mango/vulkan/compress/astc_arm_compute.cpp` in the mango
+clone, read only; line numbers are of de944e4a.
+
+- One GLSL source of about 4600 lines, compiled once per pass and block size
+  with defines in a preamble (`DIM_X`, `DIM_Y`, `SIZE_INDEX`, `PASS` and
+  tuning values, :5067). No specialization constants, no subgroups, no shared
+  memory; `GL_EXT_control_flow_attributes` is required (:57).
+- Seven passes: setup, sweep, rank, scan, scatter, refine, select (:5472),
+  with a barrier between them; scan and scatter are skipped with one
+  candidate (:5475). Groups of 64; the dispatch sizes are at :5462.
+- Ten storage buffers and the source texture at bindings 0 - 10 (:111):
+  `Blocks`, `Tables`, `Debug`, `Candidates`, `Results`, `Records`, `Partial`,
+  `Bins`, `Order`. Scratch is chunked to 256 MiB (:1905, :5400), so an image
+  runs in several chunks and no buffer grows with it.
+- Push constants of 36 bytes (:182): width, height, blocksX, effort, ntop,
+  blockBase, blockCount, groups, slots. They become a small uniform buffer.
+- Host tables: one buffer of `kTableWords` words filled by `buildTables()`
+  (:4855) from data generated out of astc-encoder (`src/gen_astc_arm_tables.py`).
+- Dual plane is part of the candidate set at every effort (`KDUAL`, :1591);
+  nothing has to be switched on.
+- To export beside the source: `buildTables()` and `kTableWords`, `kTopCount`,
+  `kSlotCount`, `kSizes`, the chunk and scratch formulas and the pass table.
+- Not known: whether SPIRV-Cross translates it well (large private arrays,
+  tuned by `MAX_TOP`, :5057) and what the Metal compiler makes of seven
+  pipelines of this size. Test this first, before any export is designed:
+  translate the seven passes with the SPIRV-Cross CLI and compile the MSL.
 
 Phase 2 units, briefed when it starts:
 
