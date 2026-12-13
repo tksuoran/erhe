@@ -13,13 +13,13 @@ On `main` since 2026-12-07 (3d6adbb3e). Verification: `ctest -L
 `scripts/texture_graph_smoke_test.py` 819 of 819, and every CI build job
 and the tests workflow green (Windows, Linux, macOS, Android).
 
-- erhe fetches mango with CPM from the fork `tksuoran/mango` at `ffedfcbc`
-  (branch `block-kernels`, tksuoran/mango#1: upstream `6fd95d49` plus the two
-  fixes of "Upstream issues" and the block kernels header; then upstream
-  again):
+- erhe fetches mango with CPM from the fork `tksuoran/mango` at `60c9cedd`
+  (branch `astc-high-kernel`, tksuoran/mango#2 on top of #1: upstream
+  `6fd95d49` plus the two fixes of "Upstream issues", the block kernels header
+  and the ASTC `High` kernel header; then upstream again):
   mango-core, mango-image and, on Vulkan, `mango-vulkan-codec`; the
   vendored `src/mango/` is gone.
-- `erhe::graphics::Block_compressor` (every format on Vulkan, BC7 on
+- `erhe::graphics::Block_compressor` (every format on Vulkan, BC7 and ASTC 4x4 on
   Metal and Metal 4, the CPU encoders for the rest, `doc/erhe/graphics.md` "GPU block compressor"), owned by the editor, used by the glTF load-time reduction and the
   texture graph.
 - Texture graph bakes compressed by a scene property and on the compress command

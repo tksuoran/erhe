@@ -270,9 +270,9 @@ not read from the table: it is filterable where
 init, which includes the Apple7 and Apple8 Macs the table lacks) and
 unsupported otherwise. The M4 Pro reports BC and ASTC 4x4 on Metal and Metal 4,
 so the texture graph can compress its bakes in either family
-(`doc/editor/graph_texture.md` "Bake format"). BC7 blocks come from the
-compute encoder (`doc/erhe/graphics.md` "Compute block encoder"), those of
-the other formats from the CPU encoders; they are uploaded with the blit
+(`doc/editor/graph_texture.md` "Bake format"). BC7 and ASTC 4x4 blocks come
+from the compute encoder (`doc/erhe/graphics.md` "Compute block encoder"),
+those of BC5 and BC4 and of ASTC with alpha from the CPU encoders; they are uploaded with the blit
 copies, which derive the pitches of a block compressed copy. Test: `erhe_graphics_gpu_tests`
 `Gpu_test.device_caps_block_formats_upload_and_sample`.
 

@@ -14,7 +14,7 @@ compression", in place of the review and the final pass). State:
 
 - Unit 8, the fork change, is ffedfcbc on the branch `block-kernels` of
   `tksuoran/mango`, pull request tksuoran/mango#1 against the fork's `erhe`
-  branch, and erhe's pin is that commit. The encode check equals the
+  branch. The encode check equals the
   reference blocks (8 of 8 on KosmicKrisp) and
   `Block_compressor_test.*` passes on KosmicKrisp at the new pin. The license
   files the kernel comments name (`info/LICENSE-ASTC.md`,
@@ -25,11 +25,17 @@ compression", in place of the review and the final pass). State:
   detail; `bc7e_scalar` ultrafast 43.78 and 41.41). A Release chain, GPU
   against CPU: 12 / 60 ms (1024), 33 / 240 ms (2048), about 100 / 960 ms
   (4096); the first encode adds about 0.3 s for the shader.
-- Unit 10 is next: ASTC `High` first (the CPU takes 4 s for a 2048 dual plane
-  chain), then BC5 and BC4, so that every format of the bakes has the same
-  quality on Metal and Vulkan. mango exports the ASTC `High` kernel on the
-  branch `astc-high-kernel` (60c9cedd, pull request tksuoran/mango#2 on top
-  of #1); erhe's pin moves to it with the unit.
+- Unit 10, ASTC: `High` (dual plane) and `Fast` are built on Metal and
+  Metal 4. mango exports the `High` kernel on the branch `astc-high-kernel`
+  (60c9cedd, pull request tksuoran/mango#2 on top of #1), which is erhe's pin.
+  Against KosmicKrisp, `High` blocks are identical on the 128 and 1024 test
+  images and 20 of 262144 differ at 2048, with the same PSNR. A Release chain
+  of the normal image, GPU against the CPU's `medium_dual_plane`: 12 / 1258 ms
+  (1024), 37 / 4158 ms (2048), 127 / 11804 ms (4096). The first encode takes
+  1.2 s more for the pipelines. On a noisy color image `High` is 1 dB under
+  the CPU's `medium` (42.5 against 43.5 dB), on Vulkan as on Metal.
+- Unit 10, BC5 and BC4, is next, so that every format of the bakes has the
+  same quality on Metal and Vulkan. Then unit 11.
 
 Compressed texture graph bakes, and the other users of
 `erhe::graphics::Block_compressor`, on the Metal and Metal 4 backends. Extends
@@ -306,8 +312,8 @@ cache key.
 
 Ruled by the user (the words are at the top). Phase 2 takes the GLSL of
 mango's compute kernels from a header of the fork `tksuoran/mango`, on a pull
-request branch there, and erhe's CPM pin (`CMakeLists.txt`, `ffedfcbc`) is
-that commit
+request branch there, and erhe's CPM pin (`CMakeLists.txt`) is
+a commit of it
 (`doc/cmake_conventions.md`: the work happens in the clone the user prepares,
 the user pushes, the pin moves once the commit is on GitHub). erhe carries no
 copy of a kernel. The fork change is phase 2's unit 8 ("Fast path").

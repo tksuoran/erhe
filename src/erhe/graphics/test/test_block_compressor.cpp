@@ -74,21 +74,22 @@ enum class Psnr_channels : unsigned int { rgb, rg, r };
     return pixels;
 }
 
-// Two channel normal map of a bumpy height field: X in R, Y in G, B zero.
-[[nodiscard]] auto make_normal_image() -> std::vector<std::uint8_t>
+// Two channel normal map of a bumpy height field, the same field stretched to any size: X in R, Y in G, B zero.
+[[nodiscard]] auto make_normal_image(const int size = c_size) -> std::vector<std::uint8_t>
 {
     constexpr double two_pi = 6.283185307179586;
-    std::vector<std::uint8_t> pixels(static_cast<std::size_t>(c_size) * c_size * 4);
-    for (int y = 0; y < c_size; ++y) {
-        for (int x = 0; x < c_size; ++x) {
-            const double fx = two_pi * static_cast<double>(x) / 32.0;
-            const double fy = two_pi * static_cast<double>(y) / 48.0;
+    const double     scale  = static_cast<double>(c_size) / static_cast<double>(size);
+    std::vector<std::uint8_t> pixels(static_cast<std::size_t>(size) * static_cast<std::size_t>(size) * 4);
+    for (int y = 0; y < size; ++y) {
+        for (int x = 0; x < size; ++x) {
+            const double fx = two_pi * scale * static_cast<double>(x) / 32.0;
+            const double fy = two_pi * scale * static_cast<double>(y) / 48.0;
             const double dx = 1.5 * std::cos(fx) * std::cos(fy);
             const double dy = -1.5 * std::sin(fx) * std::sin(fy) * (32.0 / 48.0);
             const double length = std::sqrt((dx * dx) + (dy * dy) + 1.0);
             const double nx = -dx / length;
             const double ny = -dy / length;
-            const std::size_t offset = ((static_cast<std::size_t>(y) * c_size) + x) * 4;
+            const std::size_t offset = ((static_cast<std::size_t>(y) * static_cast<std::size_t>(size)) + static_cast<std::size_t>(x)) * 4;
             pixels[offset + 0] = static_cast<std::uint8_t>(std::lround(((nx * 0.5) + 0.5) * 255.0));
             pixels[offset + 1] = static_cast<std::uint8_t>(std::lround(((ny * 0.5) + 0.5) * 255.0));
             pixels[offset + 2] = 0;
@@ -230,6 +231,25 @@ enum class Psnr_channels : unsigned int { rgb, rg, r };
         lowest = std::min(lowest, static_cast<int>(pixels[offset]));
     }
     return lowest;
+}
+
+// One encoder of each kind the compute implementation has.
+class Encoder_case
+{
+public:
+    Format                   format;
+    Block_compression_effort effort;
+};
+
+constexpr std::array<Encoder_case, 3> c_encoder_cases{
+    Encoder_case{.format = Format::format_bc7_unorm,      .effort = Block_compression_effort::high},
+    Encoder_case{.format = Format::format_astc_4x4_unorm, .effort = Block_compression_effort::fast},
+    Encoder_case{.format = Format::format_astc_4x4_unorm, .effort = Block_compression_effort::high}
+};
+
+[[nodiscard]] auto describe(const Encoder_case& encoder_case) -> std::string
+{
+    return std::string{erhe::dataformat::c_str(encoder_case.format)} + ((encoder_case.effort == Block_compression_effort::high) ? " high" : " fast");
 }
 
 constexpr const char* c_fetch_source = R"glsl(
@@ -386,29 +406,54 @@ protected:
         return lowest;
     }
 
+    // The image encoded in parts of row_count rows, each a request of its own.
+    [[nodiscard]] auto encode_parts(
+        std::span<const std::uint8_t> pixels,
+        const Encoder_case&           encoder_case,
+        const int                     width,
+        const int                     height,
+        const int                     row_count
+    ) -> std::vector<std::uint8_t>
+    {
+        std::vector<std::uint8_t> blocks;
+        const std::size_t row_bytes = static_cast<std::size_t>(width) * 4;
+        for (int y = 0; y < height; y += row_count) {
+            const int rows = std::min(row_count, height - y);
+            const Block_compression_result part = compress_pixels(
+                pixels.subspan(static_cast<std::size_t>(y) * row_bytes, static_cast<std::size_t>(rows) * row_bytes),
+                encoder_case.format, encoder_case.effort, width, rows
+            );
+            EXPECT_EQ(part.status, Block_compression_status::ready) << part.error;
+            blocks.insert(blocks.end(), part.blocks.begin(), part.blocks.end());
+        }
+        return blocks;
+    }
+
     std::unique_ptr<Block_compressor> m_compressor;
 };
 
-// What each backend encodes: Vulkan every family, Metal and Metal 4 BC7, the others nothing.
+// What each backend encodes: Vulkan every family, Metal and Metal 4 BC7 and ASTC 4x4, the others nothing.
 TEST_F(Block_compressor_test, formats_of_the_backend)
 {
 #if defined(ERHE_GRAPHICS_API_VULKAN)
-    constexpr bool encodes_bc7   = true;
-    constexpr bool encodes_other = true;
+    constexpr bool encodes_bc7_and_astc = true;
+    constexpr bool encodes_bc5_and_bc4  = true;
 #elif defined(ERHE_GRAPHICS_API_METAL)
-    constexpr bool encodes_bc7   = true;
-    constexpr bool encodes_other = false;
+    constexpr bool encodes_bc7_and_astc = true;
+    constexpr bool encodes_bc5_and_bc4  = false;
 #else
-    constexpr bool encodes_bc7   = false;
-    constexpr bool encodes_other = false;
+    constexpr bool encodes_bc7_and_astc = false;
+    constexpr bool encodes_bc5_and_bc4  = false;
 #endif
-    EXPECT_EQ(m_compressor->is_available(), encodes_bc7);
-    for (const Format format : {Format::format_bc7_unorm, Format::format_bc7_srgb}) {
-        EXPECT_EQ(m_compressor->can_encode(format), encodes_bc7) << erhe::dataformat::c_str(format);
+    EXPECT_EQ(m_compressor->is_available(), encodes_bc7_and_astc);
+    for (const Format format : {Format::format_bc7_unorm, Format::format_bc7_srgb, Format::format_astc_4x4_unorm, Format::format_astc_4x4_srgb}) {
+        EXPECT_EQ(m_compressor->can_encode(format), encodes_bc7_and_astc) << erhe::dataformat::c_str(format);
+    }
+    for (const Format format : {Format::format_bc5_unorm, Format::format_bc4_unorm}) {
+        EXPECT_EQ(m_compressor->can_encode(format), encodes_bc5_and_bc4) << erhe::dataformat::c_str(format);
     }
     const std::vector<std::uint8_t> pixels = make_color_image();
-    for (const Format format : {Format::format_bc5_unorm, Format::format_bc4_unorm, Format::format_astc_4x4_unorm, Format::format_astc_4x4_srgb}) {
-        EXPECT_EQ(m_compressor->can_encode(format), encodes_other) << erhe::dataformat::c_str(format);
+    for (const Format format : {Format::format_bc7_unorm, Format::format_astc_4x4_unorm, Format::format_bc5_unorm, Format::format_bc4_unorm}) {
         if (!m_compressor->can_encode(format)) {
             const Block_compression_result result = compress_pixels(pixels, format, Block_compression_effort::high);
             EXPECT_EQ(result.status, m_compressor->is_available() ? Block_compression_status::unsupported_format : Block_compression_status::unavailable);
@@ -474,36 +519,35 @@ TEST_F(Block_compressor_test, astc_4x4_normal_dual_plane)
 // A texture level as source: the same blocks as the host pixel source of the same texels.
 TEST_F(Block_compressor_test, texture_source_matches_pixels)
 {
-    if (!m_compressor->can_encode(Format::format_bc7_unorm)) {
-        GTEST_SKIP() << "no GPU encoder of this format on this backend";
-    }
     const std::vector<std::uint8_t> source = make_color_image();
     const std::shared_ptr<Texture> texture = make_sampled_texture(Texture_type::texture_2d, c_size, c_size, 1, 0, "block compressor source");
     seed_subresource_rgba8(*texture, 0, 0, source);
-
-    const Block_compression_result from_texture = m_compressor->compress(
-        Block_compression_request{
-            .texture       = texture.get(),
-            .texture_level = 0,
-            .format        = Format::format_bc7_unorm,
-            .effort        = Block_compression_effort::high
+    for (const Encoder_case& encoder_case : c_encoder_cases) {
+        SCOPED_TRACE(describe(encoder_case));
+        if (!m_compressor->can_encode(encoder_case.format)) {
+            GTEST_SKIP() << "no GPU encoder of this format on this backend";
         }
-    );
-    ASSERT_EQ(from_texture.status, Block_compression_status::ready) << from_texture.error;
-    EXPECT_EQ(from_texture.width,  c_size);
-    EXPECT_EQ(from_texture.height, c_size);
+        const Block_compression_result from_texture = m_compressor->compress(
+            Block_compression_request{
+                .texture       = texture.get(),
+                .texture_level = 0,
+                .format        = encoder_case.format,
+                .effort        = encoder_case.effort
+            }
+        );
+        ASSERT_EQ(from_texture.status, Block_compression_status::ready) << from_texture.error;
+        EXPECT_EQ(from_texture.width,  c_size);
+        EXPECT_EQ(from_texture.height, c_size);
 
-    const Block_compression_result from_pixels = compress_pixels(source, Format::format_bc7_unorm, Block_compression_effort::high);
-    ASSERT_EQ(from_pixels.status, Block_compression_status::ready) << from_pixels.error;
-    EXPECT_EQ(from_texture.blocks, from_pixels.blocks);
+        const Block_compression_result from_pixels = compress_pixels(source, encoder_case.format, encoder_case.effort);
+        ASSERT_EQ(from_pixels.status, Block_compression_status::ready) << from_pixels.error;
+        EXPECT_EQ(from_texture.blocks, from_pixels.blocks);
+    }
 }
 
 // A level past 0 with an extent that is not a multiple of 4: the view addresses the level, edge blocks are partial.
 TEST_F(Block_compressor_test, texture_source_level_2_of_6x6)
 {
-    if (!m_compressor->can_encode(Format::format_bc7_unorm)) {
-        GTEST_SKIP() << "no GPU encoder of this format on this backend";
-    }
     constexpr int level_size = 6;
     std::vector<std::uint8_t> texels(static_cast<std::size_t>(level_size) * level_size * 4);
     for (std::size_t i = 0; i < texels.size(); ++i) {
@@ -525,17 +569,40 @@ TEST_F(Block_compressor_test, texture_source_level_2_of_6x6)
     );
     seed_subresource_rgba8(*texture, 0, 2, texels);
 
-    const Block_compression_result from_texture = m_compressor->compress(
-        Block_compression_request{.texture = texture.get(), .texture_level = 2, .format = Format::format_bc7_unorm}
-    );
-    ASSERT_EQ(from_texture.status, Block_compression_status::ready) << from_texture.error;
-    EXPECT_EQ(from_texture.width,  level_size);
-    EXPECT_EQ(from_texture.height, level_size);
-    EXPECT_EQ(from_texture.blocks.size(), std::size_t{2 * 2 * 16});
+    for (const Encoder_case& encoder_case : c_encoder_cases) {
+        SCOPED_TRACE(describe(encoder_case));
+        if (!m_compressor->can_encode(encoder_case.format)) {
+            GTEST_SKIP() << "no GPU encoder of this format on this backend";
+        }
+        const Block_compression_result from_texture = m_compressor->compress(
+            Block_compression_request{.texture = texture.get(), .texture_level = 2, .format = encoder_case.format, .effort = encoder_case.effort}
+        );
+        ASSERT_EQ(from_texture.status, Block_compression_status::ready) << from_texture.error;
+        EXPECT_EQ(from_texture.width,  level_size);
+        EXPECT_EQ(from_texture.height, level_size);
+        EXPECT_EQ(from_texture.blocks.size(), std::size_t{2 * 2 * 16});
 
-    const Block_compression_result from_pixels = compress_pixels(texels, Format::format_bc7_unorm, Block_compression_effort::high, level_size, level_size);
-    ASSERT_EQ(from_pixels.status, Block_compression_status::ready) << from_pixels.error;
-    EXPECT_EQ(from_texture.blocks, from_pixels.blocks);
+        const Block_compression_result from_pixels = compress_pixels(texels, encoder_case.format, encoder_case.effort, level_size, level_size);
+        ASSERT_EQ(from_pixels.status, Block_compression_status::ready) << from_pixels.error;
+        EXPECT_EQ(from_texture.blocks, from_pixels.blocks);
+    }
+}
+
+// The ASTC kernels write no alpha: a direct encode of a source with alpha is ready and opaque, on every backend.
+TEST_F(Block_compressor_test, astc_direct_encode_is_opaque)
+{
+    if (!m_compressor->can_encode(Format::format_astc_4x4_unorm)) {
+        GTEST_SKIP() << "no GPU encoder of this format on this backend";
+    }
+    std::vector<std::uint8_t> source = make_color_image();
+    for (std::size_t offset = 3; offset < source.size(); offset += 4) {
+        source[offset] = static_cast<std::uint8_t>((offset / 4) % 251);
+    }
+    for (const Block_compression_effort effort : {Block_compression_effort::fast, Block_compression_effort::high}) {
+        const Block_compression_result result = compress_pixels(source, Format::format_astc_4x4_unorm, effort);
+        ASSERT_EQ(result.status, Block_compression_status::ready) << result.error;
+        EXPECT_EQ(get_lowest_alpha(decode_astc_on_cpu(result.blocks, c_size, c_size)), 255);
+    }
 }
 
 TEST_F(Block_compressor_test, srgb_texture_source_is_refused)
@@ -730,11 +797,8 @@ TEST_F(Block_compressor_test, reduction_keeps_astc_with_alpha_on_the_cpu)
 }
 
 // Extents that are not multiples of 4 encode as the image whose edge texels are repeated up to whole blocks.
-TEST_F(Block_compressor_test, bc7_partial_edge_blocks)
+TEST_F(Block_compressor_test, partial_edge_blocks)
 {
-    if (!m_compressor->can_encode(Format::format_bc7_unorm)) {
-        GTEST_SKIP() << "no GPU encoder of this format on this backend";
-    }
     const std::vector<std::uint8_t> detail = make_detail_image(c_size);
     for (const glm::ivec2 extent : {glm::ivec2{1, 1}, glm::ivec2{2, 2}, glm::ivec2{1, 9}, glm::ivec2{7, 5}, glm::ivec2{33, 34}}) {
         const glm::ivec2 padded_extent{((extent.x + 3) / 4) * 4, ((extent.y + 3) / 4) * 4};
@@ -748,22 +812,25 @@ TEST_F(Block_compressor_test, bc7_partial_edge_blocks)
             }
             return pixels;
         };
-        const Block_compression_result partial = compress_pixels(crop(extent), Format::format_bc7_unorm, Block_compression_effort::high, extent.x, extent.y);
-        const Block_compression_result whole   = compress_pixels(crop(padded_extent), Format::format_bc7_unorm, Block_compression_effort::high, padded_extent.x, padded_extent.y);
-        ASSERT_EQ(partial.status, Block_compression_status::ready) << partial.error;
-        ASSERT_EQ(whole.status, Block_compression_status::ready) << whole.error;
-        EXPECT_EQ(partial.width, extent.x);
-        EXPECT_EQ(partial.height, extent.y);
-        EXPECT_EQ(partial.blocks, whole.blocks) << extent.x << " x " << extent.y;
+        for (const Encoder_case& encoder_case : c_encoder_cases) {
+            SCOPED_TRACE(describe(encoder_case));
+            if (!m_compressor->can_encode(encoder_case.format)) {
+                GTEST_SKIP() << "no GPU encoder of this format on this backend";
+            }
+            const Block_compression_result partial = compress_pixels(crop(extent), encoder_case.format, encoder_case.effort, extent.x, extent.y);
+            const Block_compression_result whole   = compress_pixels(crop(padded_extent), encoder_case.format, encoder_case.effort, padded_extent.x, padded_extent.y);
+            ASSERT_EQ(partial.status, Block_compression_status::ready) << partial.error;
+            ASSERT_EQ(whole.status, Block_compression_status::ready) << whole.error;
+            EXPECT_EQ(partial.width, extent.x);
+            EXPECT_EQ(partial.height, extent.y);
+            EXPECT_EQ(partial.blocks, whole.blocks) << extent.x << " x " << extent.y;
+        }
     }
 }
 
-// An image taller than one upload of the compute encoder (1024 rows) equals its parts encoded alone.
-TEST_F(Block_compressor_test, bc7_tall_image_equals_its_parts)
+// An image taller than one upload of the compute encoder (at most 1024 rows) equals its parts encoded alone.
+TEST_F(Block_compressor_test, tall_image_equals_its_parts)
 {
-    if (!m_compressor->can_encode(Format::format_bc7_unorm)) {
-        GTEST_SKIP() << "no GPU encoder of this format on this backend";
-    }
     constexpr int width  = 20;
     constexpr int height = 2054;
     const std::vector<std::uint8_t> detail = make_detail_image(c_size);
@@ -772,30 +839,63 @@ TEST_F(Block_compressor_test, bc7_tall_image_equals_its_parts)
         const std::size_t offset = static_cast<std::size_t>((y * 7) % c_size) * c_size * 4;
         pixels.insert(pixels.end(), detail.begin() + static_cast<std::ptrdiff_t>(offset), detail.begin() + static_cast<std::ptrdiff_t>(offset + (width * 4)));
     }
-    const Block_compression_result whole = compress_pixels(pixels, Format::format_bc7_unorm, Block_compression_effort::high, width, height);
-    ASSERT_EQ(whole.status, Block_compression_status::ready) << whole.error;
-
-    std::vector<std::uint8_t> parts;
-    for (int y = 0; y < height; y += 512) {
-        const int rows = std::min(512, height - y);
-        const std::span<const std::uint8_t> part_pixels{pixels.data() + (static_cast<std::size_t>(y) * width * 4), static_cast<std::size_t>(rows) * width * 4};
-        const Block_compression_result part = compress_pixels(part_pixels, Format::format_bc7_unorm, Block_compression_effort::high, width, rows);
-        ASSERT_EQ(part.status, Block_compression_status::ready) << part.error;
-        parts.insert(parts.end(), part.blocks.begin(), part.blocks.end());
+    for (const Encoder_case& encoder_case : c_encoder_cases) {
+        SCOPED_TRACE(describe(encoder_case));
+        if (!m_compressor->can_encode(encoder_case.format)) {
+            GTEST_SKIP() << "no GPU encoder of this format on this backend";
+        }
+        const Block_compression_result whole = compress_pixels(pixels, encoder_case.format, encoder_case.effort, width, height);
+        ASSERT_EQ(whole.status, Block_compression_status::ready) << whole.error;
+        EXPECT_TRUE(whole.blocks == encode_parts(pixels, encoder_case, width, height, 512));
     }
-    EXPECT_EQ(whole.blocks, parts);
+}
+
+// A texture of 4096 x 4096 is more than one chunk of the ASTC High plan (639104 blocks) in one submit.
+TEST_F(Block_compressor_test, astc_4x4_chunks_equal_parts)
+{
+    if (!m_compressor->can_encode(Format::format_astc_4x4_unorm)) {
+        GTEST_SKIP() << "no GPU encoder of this format on this backend";
+    }
+    constexpr int size = 4096;
+    if (device().get_info().max_texture_size < size) {
+        GTEST_SKIP() << "the device has no texture of this size";
+    }
+    const std::vector<std::uint8_t> detail = make_detail_image(c_size);
+    std::vector<std::uint8_t> pixels;
+    pixels.reserve(static_cast<std::size_t>(size) * size * 4);
+    for (int y = 0; y < size; ++y) {
+        for (int x = 0; x < size; x += c_size) {
+            // Rows of the detail image, shifted from tile to tile.
+            const std::size_t offset = static_cast<std::size_t>(((y * 7) + (y / c_size) + (x / c_size) * 5) % c_size) * c_size * 4;
+            pixels.insert(pixels.end(), detail.begin() + static_cast<std::ptrdiff_t>(offset), detail.begin() + static_cast<std::ptrdiff_t>(offset + (c_size * 4)));
+        }
+    }
+    const std::shared_ptr<Texture> texture = make_sampled_texture(Texture_type::texture_2d, size, size, 1, 0, "block compressor chunked source");
+    seed_subresource_rgba8(*texture, 0, 0, pixels);
+    const Encoder_case encoder_case{.format = Format::format_astc_4x4_unorm, .effort = Block_compression_effort::high};
+    const Block_compression_result whole = m_compressor->compress(
+        Block_compression_request{.texture = texture.get(), .format = encoder_case.format, .effort = encoder_case.effort}
+    );
+    ASSERT_EQ(whole.status, Block_compression_status::ready) << whole.error;
+    EXPECT_TRUE(whole.blocks == encode_parts(pixels, encoder_case, size, size, 1024));
 }
 
 // A worker builds the kernel and encodes while this thread begins, submits, ends and retires frames.
-TEST_F(Block_compressor_test, bc7_on_a_worker_while_frames_run)
+class Block_compressor_worker_test : public Block_compressor_test
 {
-    if (!m_compressor->can_encode(Format::format_bc7_unorm)) {
+protected:
+    void encode_while_frames_run(const Encoder_case& encoder_case);
+};
+
+void Block_compressor_worker_test::encode_while_frames_run(const Encoder_case& encoder_case)
+{
+    if (!m_compressor->can_encode(encoder_case.format)) {
         GTEST_SKIP() << "no GPU encoder of this format on this backend";
     }
     constexpr int image_size   = 1024;
     constexpr int encode_count = 60;
     const std::vector<std::uint8_t> pixels = make_detail_image(image_size);
-    const Block_compression_result  expected = compress_pixels(pixels, Format::format_bc7_unorm, Block_compression_effort::high, image_size, image_size);
+    const Block_compression_result  expected = compress_pixels(pixels, encoder_case.format, encoder_case.effort, image_size, image_size);
     ASSERT_EQ(expected.status, Block_compression_status::ready) << expected.error;
 
     Block_compressor worker_compressor{Block_compressor_create_info{.device = device()}};
@@ -807,7 +907,7 @@ TEST_F(Block_compressor_test, bc7_on_a_worker_while_frames_run)
             int different = 0;
             for (int i = 0; i < encode_count; ++i) {
                 const Block_compression_result result = worker_compressor.compress(
-                    Block_compression_request{.pixels = pixels, .width = image_size, .height = image_size, .format = Format::format_bc7_unorm}
+                    Block_compression_request{.pixels = pixels, .width = image_size, .height = image_size, .format = encoder_case.format, .effort = encoder_case.effort}
                 );
                 if ((result.status != Block_compression_status::ready) || (result.blocks != expected.blocks)) {
                     ++different;
@@ -834,65 +934,96 @@ TEST_F(Block_compressor_test, bc7_on_a_worker_while_frames_run)
     GTEST_LOG_(INFO) << encode_count << " encodes during " << frame_count << " frames";
 }
 
-// Not a test of anything: the PSNR of the GPU encoder (mode 6 only) beside the CPU encoder's; bc7_color holds the floor.
-TEST_F(Block_compressor_test, DISABLED_bc7_quality_beside_the_cpu)
+TEST_F(Block_compressor_worker_test, bc7)
 {
-    if (!m_compressor->can_encode(Format::format_bc7_unorm)) {
-        GTEST_SKIP() << "no GPU encoder of this format on this backend";
+    encode_while_frames_run(Encoder_case{.format = Format::format_bc7_unorm, .effort = Block_compression_effort::high});
+}
+
+TEST_F(Block_compressor_worker_test, astc_4x4)
+{
+    encode_while_frames_run(Encoder_case{.format = Format::format_astc_4x4_unorm, .effort = Block_compression_effort::high});
+}
+
+// Not a test of anything: the PSNR of the GPU encoders beside the CPU encoder's of the bakes; the cases above hold the floors.
+TEST_F(Block_compressor_test, DISABLED_quality_beside_the_cpu)
+{
+    if (!m_compressor->can_encode(Format::format_bc7_unorm) || !m_compressor->can_encode(Format::format_astc_4x4_unorm)) {
+        GTEST_SKIP() << "no GPU encoder of these formats on this backend";
     }
     class Quality_case
     {
     public:
         const char*               name;
+        int                       size;
         std::vector<std::uint8_t> pixels;
         Psnr_channels             channels;
+        Cpu_astc_effort           cpu_astc_effort;
     };
     const Quality_case cases[] = {
-        {"color",  make_color_image(),        Psnr_channels::rgb},
-        {"normal", make_normal_image(),       Psnr_channels::rg},
-        {"detail", make_detail_image(c_size), Psnr_channels::rgb}
+        {"color",       c_size, make_color_image(),        Psnr_channels::rgb, Cpu_astc_effort::medium},
+        {"normal",      c_size, make_normal_image(),       Psnr_channels::rg,  Cpu_astc_effort::medium_dual_plane},
+        {"normal 1024", 1024,   make_normal_image(1024),   Psnr_channels::rg,  Cpu_astc_effort::medium_dual_plane},
+        {"normal 2048", 2048,   make_normal_image(2048),   Psnr_channels::rg,  Cpu_astc_effort::medium_dual_plane},
+        {"detail",      c_size, make_detail_image(c_size), Psnr_channels::rgb, Cpu_astc_effort::medium}
     };
-    const Image_info source_info{.width = c_size, .height = c_size, .depth = 1, .level_count = 1, .row_stride = c_size * 4, .format = Format::format_8_vec4_unorm};
     for (const Quality_case& quality_case : cases) {
-        const Block_compression_result gpu = compress_pixels(quality_case.pixels, Format::format_bc7_unorm, Block_compression_effort::high);
-        ASSERT_EQ(gpu.status, Block_compression_status::ready) << gpu.error;
-        Image_info                cpu_info{};
-        std::vector<std::uint8_t> cpu_blocks;
-        ASSERT_TRUE(reduce_rgba8_image(source_info, quality_case.pixels, Image_reduction{.encode_format = Block_encode_format::bc7, .max_level_count = 1}, cpu_info, cpu_blocks));
-        const std::vector<std::uint8_t> gpu_decoded = decode_bc_on_cpu(Format::format_bc7_unorm, gpu.blocks, c_size, c_size);
-        const std::vector<std::uint8_t> cpu_decoded = decode_bc_on_cpu(Format::format_bc7_unorm, cpu_blocks, c_size, c_size);
-        const double gpu_psnr = psnr(quality_case.pixels, gpu_decoded, quality_case.channels);
-        const double cpu_psnr = psnr(quality_case.pixels, cpu_decoded, quality_case.channels);
-        GTEST_LOG_(INFO) << "BC7 " << quality_case.name << ": GPU " << gpu_psnr << " dB, CPU ultrafast " << cpu_psnr
-                         << " dB; lowest alpha GPU " << get_lowest_alpha(gpu_decoded) << ", CPU " << get_lowest_alpha(cpu_decoded);
+        const int        size = quality_case.size;
+        const Image_info source_info{.width = size, .height = size, .depth = 1, .level_count = 1, .row_stride = size * 4, .format = Format::format_8_vec4_unorm};
+        const auto log_psnr = [&](const char* const encoder, const Format format, std::span<const std::uint8_t> blocks) {
+            const bool                      astc    = (format == Format::format_astc_4x4_unorm);
+            const std::vector<std::uint8_t> decoded = astc ? decode_astc_on_cpu(blocks, size, size) : decode_bc_on_cpu(format, blocks, size, size);
+            GTEST_LOG_(INFO) << quality_case.name << ", " << encoder << ": " << psnr(quality_case.pixels, decoded, quality_case.channels)
+                             << " dB, lowest alpha " << get_lowest_alpha(decoded) << ", dual plane share " << (astc ? dual_plane_share(blocks) : 0.0);
+        };
+        for (const Encoder_case& encoder_case : c_encoder_cases) {
+            const Block_compression_result gpu = compress_pixels(quality_case.pixels, encoder_case.format, encoder_case.effort, size, size);
+            ASSERT_EQ(gpu.status, Block_compression_status::ready) << gpu.error;
+            log_psnr(("GPU " + describe(encoder_case)).c_str(), encoder_case.format, gpu.blocks);
+        }
+        for (const Block_encode_format encode_format : {Block_encode_format::bc7, Block_encode_format::astc_4x4}) {
+            Image_info                cpu_info{};
+            std::vector<std::uint8_t> cpu_blocks;
+            const Image_reduction     reduction{.encode_format = encode_format, .cpu_astc_effort = quality_case.cpu_astc_effort, .max_level_count = 1};
+            ASSERT_TRUE(reduce_rgba8_image(source_info, quality_case.pixels, reduction, cpu_info, cpu_blocks));
+            log_psnr((encode_format == Block_encode_format::bc7) ? "CPU bc7 ultrafast" : "CPU astc of the bakes", cpu_info.format, cpu_blocks);
+        }
     }
 }
 
-// Not a test of anything: wall time of a full BC7 chain with and without the GPU encoder.
-TEST_F(Block_compressor_test, DISABLED_bc7_chain_timing)
+// Not a test of anything: wall time of a full chain with and without the GPU encoder, BC7 of a color and ASTC of a two channel image.
+TEST_F(Block_compressor_test, DISABLED_chain_timing)
 {
-    const auto run = [](const int size, const std::vector<std::uint8_t>& pixels, Block_compressor* const compressor) -> double {
-        const Image_info source_info{.width = size, .height = size, .depth = 1, .level_count = 1, .row_stride = size * 4, .format = Format::format_8_vec4_srgb};
-        Image_info                info{};
-        std::vector<std::uint8_t> chain;
-        const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
-        EXPECT_TRUE(reduce_rgba8_image(source_info, pixels, Image_reduction{.encode_format = Block_encode_format::bc7}, info, chain, compressor));
+    const auto milliseconds_since = [](const std::chrono::steady_clock::time_point start) -> double {
         return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
     };
-    if (m_compressor->can_encode(Format::format_bc7_srgb)) {
-        const std::vector<std::uint8_t> block(64, std::uint8_t{128});
-        for (const char* const name : {"first encode (builds the kernel)", "second encode"}) {
-            const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
-            EXPECT_EQ(compress_pixels(block, Format::format_bc7_srgb, Block_compression_effort::high, 4, 4).status, Block_compression_status::ready);
-            GTEST_LOG_(INFO) << "4 x 4 " << name << ": " << std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count() << " ms";
+    for (const Block_encode_format encode_format : {Block_encode_format::bc7, Block_encode_format::astc_4x4}) {
+        const bool        astc   = (encode_format == Block_encode_format::astc_4x4);
+        const char* const name   = astc ? "ASTC 4x4" : "BC7";
+        const Format      format = astc ? Format::format_astc_4x4_unorm : Format::format_bc7_unorm;
+        if (m_compressor->can_encode(format)) {
+            const std::vector<std::uint8_t> block(64, std::uint8_t{128});
+            for (const char* const encode : {"first encode (builds the kernel)", "second encode"}) {
+                const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
+                EXPECT_EQ(compress_pixels(block, format, Block_compression_effort::high, 4, 4).status, Block_compression_status::ready);
+                GTEST_LOG_(INFO) << name << " 4 x 4 " << encode << ": " << milliseconds_since(start) << " ms";
+            }
         }
-    }
-    for (const int size : {1024, 2048, 4096}) {
-        const std::vector<std::uint8_t> pixels = make_detail_image(size);
-        for (int round = 0; round < 3; ++round) {
-            const double gpu = run(size, pixels, m_compressor.get());
-            const double cpu = run(size, pixels, nullptr);
-            GTEST_LOG_(INFO) << "BC7 chain " << size << ": with the GPU encoder " << gpu << " ms, CPU alone " << cpu << " ms";
+        for (const int size : {1024, 2048, 4096}) {
+            const std::vector<std::uint8_t> pixels = astc ? make_normal_image(size) : make_detail_image(size);
+            const Image_info      source_info{.width = size, .height = size, .depth = 1, .level_count = 1, .row_stride = size * 4, .format = Format::format_8_vec4_unorm};
+            const Image_reduction reduction{.encode_format = encode_format, .cpu_astc_effort = Cpu_astc_effort::medium_dual_plane};
+            const auto run = [&](Block_compressor* const compressor) -> double {
+                Image_info                info{};
+                std::vector<std::uint8_t> chain;
+                const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
+                EXPECT_TRUE(reduce_rgba8_image(source_info, pixels, reduction, info, chain, compressor));
+                return milliseconds_since(start);
+            };
+            for (int round = 0; round < 3; ++round) {
+                const double gpu = run(m_compressor.get());
+                GTEST_LOG_(INFO) << name << " chain " << size << ": with the GPU encoder " << gpu << " ms";
+            }
+            GTEST_LOG_(INFO) << name << " chain " << size << ": CPU alone " << run(nullptr) << " ms";
         }
     }
 }

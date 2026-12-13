@@ -1364,8 +1364,15 @@ backend's encoder writes, the effort `fast` or `high`:
 | Backend | Implementation | `can_encode()` |
 |---|---|---|
 | Vulkan | `vulkan/vulkan_block_compressor.cpp` over mango's Vulkan codec | BC1, BC3, BC4, BC5, BC6H, BC7 and ASTC 4x4, the only ASTC footprint `erhe::dataformat` names |
-| Metal, Metal 4 | `compute_block_compressor.cpp`, "Compute block encoder" below | BC7 (UNORM and sRGB); both efforts give the same blocks |
+| Metal, Metal 4 | `compute_block_compressor.cpp`, "Compute block encoder" below | BC7 (both efforts give the same blocks) and ASTC 4x4, each UNORM and sRGB |
 | OpenGL, none | a stub: `is_available()` is false, `compress()` returns `unavailable` | nothing |
+
+For ASTC the effort picks the kernel, the same one on every backend: `fast`
+is a single plane encoder, `high` searches one and two planes and partitions.
+Neither writes alpha: a direct `compress()` of a source with alpha succeeds
+and its blocks are opaque (`high` ignores the alpha, `fast` lets it steer the
+color fit), so a caller that needs alpha encodes on the CPU, as
+`reduce_rgba8_image()` does.
 
 `can_encode()` false means "no GPU encoder of this format", not "cannot
 compress": every caller keeps the CPU encoders of "Image reduction"
@@ -1406,23 +1413,25 @@ graphics queue, whose submits take `get_queue_mutex()` for the
 
 Plan: `doc/plans/mango_texture_compression.md`,
 `doc/plans/metal_block_compression.md`. Tests: `erhe_graphics_gpu_tests`
-`Block_compressor_test.*`; `DISABLED_bc7_quality_beside_the_cpu` and
-`DISABLED_bc7_chain_timing` log PSNR and wall time.
+`Block_compressor*`; `DISABLED_quality_beside_the_cpu` and
+`DISABLED_chain_timing` log PSNR and wall time.
 
 ### Compute block encoder
 
 `compute_block_compressor.cpp` runs mango's GLSL kernels
-(`mango/image/block_kernels.hpp`, the target `mango-image`) through
-`erhe::graphics` compute. `c_kernels` lists them: the formats a kernel writes,
-its source, and the name and the extra members of its parameter block. A
-kernel that encodes an image in one dispatch is one more entry.
+(`mango/image/block_kernels.hpp` and `astc_kernels.hpp`, the target
+`mango-image`) through `erhe::graphics` compute. `c_kernels` lists them: the
+formats and the effort a kernel serves, the rows of one upload, and for a
+kernel that encodes an image in one dispatch its source and the name and the
+extra members of its parameter block; such a kernel is one more entry. ASTC
+`high` is the kernel of several passes ("ASTC High" below).
 
-- Interface: the kernel's body is compiled unchanged behind declarations erhe
+- Interface of a one dispatch kernel: the body is compiled unchanged behind declarations erhe
   generates. The parameters (a push constant block in mango) are a uniform
   block of the same instance name at binding 0, the blocks a storage block at
   binding 1 (the define `blocks` names its array), `uSrc` a dedicated sampler.
 - Pixels go into a `format_8_vec4_unorm` texture through a host-visible
-  buffer, in bands of 1024 rows, one submit each. The texture and the buffers
+  buffer, in bands of 1024 rows (256 for ASTC `high`), one submit each. The texture and the buffers
   are kept between encodes and only grow, so the bands bound what a large
   image leaves allocated.
 - The body fetches level 0, so a source level above 0 is read through a
@@ -1446,6 +1455,62 @@ kernel that encodes an image in one dispatch is one more entry.
   barrier of the writer need not name compute reads.
 - An encode the GPU does not complete (`Submit_status::failed`) is the result
   `failed`, without blocks.
+
+#### ASTC High
+
+`getAstcHighPlan()` gives the buffer sizes, the chunks and the workgroup
+counts of an image; erhe runs footprint 4x4 at effort 0, what mango's Vulkan
+codec runs for `High`.
+
+- Passes: setup, sweep, rank, refine and select. Effort 0 keeps one candidate
+  per block, so the plan skips scan and scatter, and only the passes it
+  dispatches are built.
+- Interface: a pass is compiled from mango's preamble, defines, storage buffer
+  declarations (bindings 1 to 7, 9 and 10) and body, all unchanged; erhe
+  generates the parameter block `u` as a uniform block at binding 8 and
+  `uSrc`.
+- Buffers: the constant tables (864 KB) are made once, with the pipelines. The
+  buffers the passes hand to each other are ranges of one scratch buffer of
+  about 420 bytes per block, kept between encodes. A band of 256 rows bounds
+  it to 28 MB for a 4096 wide image and costs about 9 % of a 4096 chain's time
+  against bands of 1024 rows (111 MB).
+- Chunks: each band has a plan of its own, one chunk at every texture width.
+  A texture source is one submit over the whole level, where the plan splits
+  an image of more than 639104 blocks (256 MB of scratch) into chunks that
+  reuse the buffers.
+- Barriers: a `memory_barrier()` stands between all dispatches, those of the
+  next chunk included.
+- `Graphics_config::spirv_optimization` is for every shader of the device, so
+  these kernels follow it. With it on (`--benchmark`, or set by the user) the
+  blocks stay the same and an encode takes longer: a 2048 chain 72 ms against
+  37 ms, the pipelines 1.9 s against 1.2 s. The SPIR-V optimizer's output
+  is slower code for these kernels on the M4 Pro.
+
+The first encode builds the five pipelines: 1.2 s cold, 0.04 s once the
+system's shader cache has them. It holds the compressor's mutex, so it delays
+other encodes and no frame: the bakes' encode jobs, the bake store task, an
+Export and the glTF decodes call from workers. The callers that encode on the
+main thread already block it for the encode: the compress command, which runs
+a job no worker has taken yet, and an inline glTF decode.
+
+Measured on the M4 Pro, Release, a chain of the two channel bump field
+(`DISABLED_chain_timing`, wall time with the CPU mip filter, upload and
+readback; the CPU is `medium_dual_plane`):
+
+| Chain (ms) | Metal | Metal 4 | CPU, one thread |
+|---|---|---|---|
+| 1024 | 12 | 13 | 1258 |
+| 2048 | 37 | 38 | 4158 |
+| 4096 | 127 | 127 | 11804 |
+
+PSNR of level 0 (dB), the same on Metal, Metal 4 and KosmicKrisp for `high`:
+
+| Image | GPU `fast` | GPU `high` | CPU config of the bakes |
+|---|---|---|---|
+| color, 128 | 42.3 | 46.9 | 45.8 (`medium`) |
+| detail (noise), 128 | 40.5 | 42.5 | 43.5 (`medium`) |
+| normal, 128 | 31.9 | 48.4 | 42.7 (`medium_dual_plane`) |
+| normal, 2048 | 53.4 | 61.0 | 59.3 (`medium_dual_plane`) |
 
 ## Zstandard
 

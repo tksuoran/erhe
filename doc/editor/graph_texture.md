@@ -352,10 +352,10 @@ that names block formats (decision D2 of
 The two channel sources are read from the channels the material reads before
 the change (the Material output node's ORM bake: roughness G, metallic B,
 occlusion R). An ASTC target whose source has alpha below one is encoded on
-the CPU (`reduce_rgba8_image`), since the GPU ASTC encoders (Vulkan) write no
-alpha.
+the CPU (`reduce_rgba8_image`), since the GPU ASTC encoders write no alpha.
 
-The CPU astc-encoder takes one config per slot layout
+Where no GPU encoder writes the ASTC blocks (a source with alpha, OpenGL, a
+failed GPU encode), the CPU astc-encoder takes one config per slot layout
 (`Image_reduction::cpu_astc_effort`, `doc/erhe/graphics.md` "Encoding"): the
 two channel slots (normal, metallic-roughness) `medium_dual_plane`, the others
 `medium` (the user's ruling of 2026-12-13: dual plane for two channel
@@ -373,7 +373,7 @@ at 4.1 s a chain in Release on one thread against 0.6 s.
   kinds, or to materials that read different channels, stays uncompressed.
 - A compressed texture is a content-library texture without
   `Item_flags::show_in_ui`, like the bake it replaces.
-- A format the GPU block compressor does not encode (all but BC7 on Metal and
+- A format the GPU block compressor does not encode (BC5 and BC4 on Metal and
   Metal 4, all on OpenGL; `doc/erhe/graphics.md` "GPU block compressor") is
   encoded by the CPU encoders. A device that samples
   neither family (`none`) leaves the bakes uncompressed, and the command
