@@ -586,10 +586,31 @@ clone, read only; line numbers are of de944e4a.
   nothing has to be switched on.
 - To export beside the source: `buildTables()` and `kTableWords`, `kTopCount`,
   `kSlotCount`, `kSizes`, the chunk and scratch formulas and the pass table.
-- Not known: whether SPIRV-Cross translates it well (large private arrays,
-  tuned by `MAX_TOP`, :5057) and what the Metal compiler makes of seven
-  pipelines of this size. Test this first, before any export is designed:
-  translate the seven passes with the SPIRV-Cross CLI and compile the MSL.
+- It runs on native Metal. A standalone probe (2026-12-13, M4 Pro, Metal 3,
+  4 x 4, `High` = effort 0, one candidate) translated the passes with erhe's
+  SPIRV-Cross options and ran the encode; the kernel needs no change but its
+  push constant block. The blocks of mango's two 256 x 256 test images are
+  byte-identical to its MoltenVK references.
+
+| Bump field, two channels | GPU `High` | CPU `medium_dual_plane`, one thread |
+|---|---|---|
+| 2048 level 0 | 11.5 ms, 61.0 dB | 2859 ms, 59.3 dB |
+| 2048 chain | 16.5 ms | 4.1 s |
+| 128, level 0 | 48.4 dB | 42.7 dB |
+| dual plane share, 2048 / 128 | 0.91 / 1.00 | 0.79 / 0.94 |
+
+  GPU times are command buffer times of one submit, without upload and
+  readback. The five pipelines `High` uses take about 1.5 s to create cold.
+- Traps for the port: erhe's `spirv_optimization` stays off for these kernels
+  (the same blocks, three times slower with it); `select` references the
+  `Debug` buffer even when unused, so it is bound as a 16 byte dummy or
+  dropped; `Bins` is zeroed once before the first chunk when there is more
+  than one candidate; scratch is about 420 bytes per block (110 MB at 2048).
+- The kernel encodes RGB and writes alpha 255: sources with alpha stay on the
+  CPU, as `reduce_rgba8_image()` does on Vulkan.
+- Not run: Metal 4, which has no automatic hazard tracking and needs a
+  barrier between the passes, and erhe's own block declarations (`Tables` and
+  `Results` are the awkward ones).
 
 Phase 2 units, briefed when it starts:
 
