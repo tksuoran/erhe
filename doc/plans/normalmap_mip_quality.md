@@ -367,6 +367,76 @@ of each filter and of the widening at strength 0, 1 and 2 on a compressed
 bake at a distance on a hardware GPU (this container's Vulkan is lavapipe,
 about 190 ms per frame).
 
+## Harness
+
+`doc/agents/orchestration_harness.md` governs roles, briefs, reports, review
+and integration; this section holds only what is specific to these steps. A
+unit is one step; a brief copies the step's text and names the sections of
+this plan the step refers to.
+
+| Step | Coder | Lane | Why this model |
+|---|---|---|---|
+| 1 | `sonnet` | graphics | enum, rules and tests are given above; no choice left |
+| 2 | `opus` | graphics | the kernel path's structure is open: weight tables, odd and 1-texel sizes, scratch, cost |
+| 3 | `opus` | editor | the refusal crosses three callers, a worker task, the report and the node's state |
+| 4 | `sonnet` | editor | types, signatures and key fields are named; scout B gives the call sites |
+| 5 | `sonnet` | editor | follows the node's existing rows and JSON; the change path is stated |
+| 6 | `sonnet` | graphics | class, formula and tests are given; a failed quantization bound is reported, not solved |
+| 7 | `opus` | editor | where the second image is read and captured (readback, store task, released bakes) is a threading and ownership call |
+| 8 | `opus` | editor | the forced ORM bake's life (bind, unbind, uses, keys) is stated as behaviour only |
+| 9 | `sonnet` | editor | documents, from this plan and the coders' report lines |
+| 10 | orchestrator | editor | runs the final pass itself |
+
+Lanes and order:
+
+- The graphics lane (steps 1, 2, 6) touches only
+  `src/erhe/graphics/erhe_graphics/image_encoder.{hpp,cpp}`, its test file
+  and `CHANGELOG.md`; the editor lane touches none of them. Each lane is
+  sequential in itself.
+- Dependencies: 3 needs 1; 4 needs 2; 5 needs 4; 7 needs 4 and 6; 8 needs 5
+  and 7. So: 1 alone, then 2 beside 3, then 6 beside 4 and 5, then 7, 8, 9,
+  10 alone. No other pair runs side by side.
+- The editor lane is the main clone and its `build_ninja_linux_vulkan`. The
+  graphics lane, while it runs beside it, is a worktree
+  (`git worktree add ../erhe-lane-graphics -b local/lane-graphics`) with its
+  own `build_ninja_linux_vulkan`, of which it builds the
+  `erhe_graphics_tests` target only; it starts no editor, so the lanes
+  share no port and no verify run. Step 1 runs in the main clone.
+- No preparation commit is needed: the units add no source file and share
+  no list.
+
+Fable medium reviews, three, each over the commits since the last one:
+
+- R1 after steps 1 to 3: the unit vector rules, the kernel path, the
+  refusal; the first shipped bytes.
+- R2 after steps 4 and 5: the keys (what is hashed, what is zeroed), the
+  change path and its use of `leave_compression()`.
+- R3 after steps 6 to 8: the widening's arithmetic against the shader, the
+  second source across threads, the forced ORM bake.
+
+At R1 and R3 `src/example`, `src/hello_swap` and `src/hextiles` are built.
+
+Scouts, each before the brief it serves:
+
+- A, `haiku`, before step 3: which graphs in the test scripts, creations
+  and resources link a Material output normal pin or bind an Output node to
+  a normal slot, and what node feeds each. Tells whether the refusal's 1 %
+  share meets a two-channel bake in practice.
+- B, `haiku`, before step 4: every site that constructs a `Bake_use`, calls
+  `Bake_compressor::compress()`, `make_bake_layout_pixels()` or
+  `make_graph_bake_use_key()`, or fills `Texture_key_inputs` for a graph
+  bake. The list is step 4's scope.
+- C, `sonnet`, before step 7: how `Graph_bake_store` creates and runs a
+  store task and how a released bake is read back (which thread holds which
+  pixels, when), so the brief can say where the normal image is captured.
+
+Token use: five of the nine coded units run on `sonnet` because this plan
+fixes their interfaces and tests, the lookups run on `haiku`, and Fable
+reads three groups in place of eight diffs. `opus` is spent on the four
+units that still decide structure (2, 3, 7, 8), where a wrong call costs a
+rework of the units after it. The graphics lane builds one test target, not
+the editor.
+
 ## Keys, caches and risks
 
 - Recipe 3 -> 4 and the new key settings: every compressed store item and
