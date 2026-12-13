@@ -4,6 +4,10 @@ Status: in progress
 
 Steps 1 - 6 are built (2026-12-13): the M4 Pro reports BC and ASTC 4x4 on both Metal
 backends and on Vulkan, and the CPU encoders are timed in "Measurements".
+The Fable review R2 (and R1, which it was to include) and the final pass of
+step 7 were skipped on the user's word (2026-12-13): each step ran its own
+checks on Metal, Metal 4 and Vulkan, the whole suites did not run on the
+result. The user's windowed check and phase 2 remain.
 
 Compressed texture graph bakes, and the other users of
 `erhe::graphics::Block_compressor`, on the Metal and Metal 4 backends. Extends
