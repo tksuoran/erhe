@@ -13,7 +13,13 @@ and `doc/erhe/graphics.md` "Image reduction".
 Rulings of the user, 2026-12-13: a normal slot bake is three-channel
 ("Assume now, report error if we run into that"); normal variance into
 roughness is part of this plan ("Include in this plan"); Kaiser and Mitchell
-are both offered ("include both").
+are both offered ("include both"). A refused slot reports and the work goes
+on: "Refused normal slot should report error, and processing should do what
+it can, either skipping or ignoring problem once error is reported" - so
+Export logs the error, skips that slot and finishes the rest, as the
+compressor and the store task already do; the `can_encode_bake()` gate, a
+backend limit on every slot, keeps failing the export. Tests render small:
+"Use lower texture resolution like 256 for tests".
 
 ## The defect
 
@@ -87,9 +93,9 @@ with an error text where it returns nothing today.
   bake serial: `imgui()` shows it as a line under the node's rows, and
   `compress()` skips a slot refused for the current serial, so one bake
   reports once. The store task writes no block item for the use; Export
-  refuses the slot where it already refuses one it cannot encode
-  (`scene_export.cpp:1550`, the `can_encode_bake()` gate, and the
-  `encode_bake()` failure at line 1822), logging through `log_export`.
+  logs through `log_export`, skips the slot and finishes the rest of the
+  export (the user's ruling above), leaving the material on its
+  uncompressed bake.
 
 ## Filters
 
