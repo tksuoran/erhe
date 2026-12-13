@@ -197,7 +197,9 @@ TEST(Image_encoder, bc7_encodes_the_full_mip_chain)
 
     std::vector<std::uint8_t> again;
     Image_info                again_info{};
-    ASSERT_TRUE(erhe::graphics::reduce_rgba8_image(make_info(64, 48, Format::format_8_vec4_srgb), pixels, reduction, again_info, again));
+    erhe::graphics::Block_encoder encoder{erhe::graphics::Block_encoder::none};
+    ASSERT_TRUE(erhe::graphics::reduce_rgba8_image(make_info(64, 48, Format::format_8_vec4_srgb), pixels, reduction, again_info, again, nullptr, &encoder));
+    EXPECT_EQ(encoder, erhe::graphics::Block_encoder::cpu);
     EXPECT_EQ(out_pixels, again);
 }
 

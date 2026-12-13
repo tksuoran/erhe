@@ -227,6 +227,7 @@ auto make_texture_key(const Texture_key_inputs& inputs) -> erhe::asset_store::Ke
         builder.add_uint_setting("height",       inputs.height);
         builder.add_uint_setting("level_count",  inputs.level_count);
         builder.add_uint_setting("recipe",       inputs.recipe);
+        builder.add_uint_setting("encoder",      static_cast<std::uint64_t>(inputs.encoder));
         make_bake_mip_key(builder, inputs.mip_filter, inputs.mip_lobes, inputs.mip_kaiser_alpha);
     }
     builder.add_text_setting("transfer_function", erhe::graphics::c_str(inputs.transfer_function));
@@ -262,6 +263,7 @@ auto make_graph_bake_block_key(const Graph_bake_block_key_inputs& inputs) -> erh
     builder.add_uint_setting("first_channel",  inputs.first_channel);
     builder.add_uint_setting("second_channel", inputs.second_channel);
     builder.add_uint_setting("recipe",         inputs.recipe);
+    builder.add_uint_setting("encoder",        static_cast<std::uint64_t>(inputs.encoder));
     make_bake_mip_key(builder, inputs.mip_filter, inputs.mip_lobes, inputs.mip_kaiser_alpha);
     if (inputs.variance.has_value()) {
         builder.add_text_setting ("variance_normal",       inputs.variance->normal_key.to_hex());

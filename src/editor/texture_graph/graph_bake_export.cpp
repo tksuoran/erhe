@@ -69,6 +69,7 @@ void collect_graph_bake_slots(
                     entry.bake_serial = output->get_bake_serial();
                     entry.hash_cache  = &output->get_bake_hash_cache();
                     entry.use.mip     = get_bake_mip_choice(output->get_mip_settings(), slot);
+                    entry.use.encoder = graph_texture->get_bake_encoder();
                     break;
                 }
             }
@@ -84,6 +85,7 @@ void collect_graph_bake_slots(
                     entry.bake_serial        = material_output->get_bake_serial();
                     entry.hash_cache         = &material_output->get_bake_hash_cache();
                     entry.use.mip            = get_bake_mip_choice(material_output->get_mip_settings(), slot);
+                    entry.use.encoder        = owners[i]->get_bake_encoder();
                     entry.use.variance       = material_output->get_bake_variance(slot);
                     found = true;
                     break;

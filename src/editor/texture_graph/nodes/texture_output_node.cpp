@@ -15,6 +15,7 @@
 #include "app_scenes.hpp"
 #include "content_library/content_library.hpp"
 #include "editor_log.hpp"
+#include "scene/generated/graph_bake_encoder.hpp"
 #include "scene/scene_root.hpp"
 
 #include "erhe_graphics/command_buffer.hpp"
@@ -186,7 +187,7 @@ void Texture_output_node::render_products(App_context& context, Texture_renderer
     }
     if ((m_installed != nullptr) && !m_installed->compressed.empty()) {
         const std::optional<Bake_use> use = get_bake_use();
-        adopt_compressed(m_installed->compressed.front().texture, use.value_or(Bake_use{.slot = m_installed->compressed.front().slot, .mip = get_bake_mip_choice(m_mip_settings, m_installed->compressed.front().slot)}));
+        adopt_compressed(m_installed->compressed.front().texture, use.value_or(Bake_use{.slot = m_installed->compressed.front().slot, .mip = get_bake_mip_choice(m_mip_settings, m_installed->compressed.front().slot), .encoder = get_bake_encoder()}));
     }
 }
 
@@ -264,6 +265,11 @@ auto Texture_output_node::has_compression() const -> bool
 auto Texture_output_node::get_compressed_family() const -> std::optional<Block_family>
 {
     return m_compressed_texture ? get_format_block_family(m_compressed_texture->get_pixelformat()) : std::nullopt;
+}
+
+auto Texture_output_node::get_compressed_encoder() const -> std::optional<Graph_bake_encoder>
+{
+    return m_compressed_texture ? std::optional<Graph_bake_encoder>{m_compressed_use.encoder} : std::nullopt;
 }
 
 auto Texture_output_node::get_released_bakes() const -> std::span<const std::shared_ptr<const Stored_bake>>
@@ -389,7 +395,7 @@ auto Texture_output_node::get_bake_use() const -> std::optional<Bake_use>
         return {};
     }
     const Bake_slot slot = bound.slot.value_or(Bake_slot::base_color);
-    Bake_use        use{.slot = slot, .mip = get_bake_mip_choice(m_mip_settings, slot)};
+    Bake_use        use{.slot = slot, .mip = get_bake_mip_choice(m_mip_settings, slot), .encoder = get_bake_encoder()};
     for (std::size_t i = 0, end = bound.materials.size(); i < end; ++i) {
         // As the material reads the uncompressed bake, whose channels must be the same for all.
         erhe::primitive::Material_values values = bound.materials[i]->get_values();

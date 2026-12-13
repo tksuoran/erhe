@@ -1358,6 +1358,8 @@ set(_codegen_sources
     ${_codegen_out}/variant_selection.cpp
     ${_codegen_out}/graph_bake_block_family.hpp
     ${_codegen_out}/graph_bake_block_family.cpp
+    ${_codegen_out}/graph_bake_encoder.hpp
+    ${_codegen_out}/graph_bake_encoder.cpp
     ${_codegen_out}/graph_bake_format.hpp
     ${_codegen_out}/graph_bake_format.cpp
     ${_codegen_out}/level_settings.hpp
@@ -1384,6 +1386,7 @@ erhe_codegen_generate(
         "${_codegen_defs}/lightmap_tile_override.py"
         "${_codegen_defs}/variant_selection.py"
         "${_codegen_defs}/graph_bake_block_family.py"
+        "${_codegen_defs}/graph_bake_encoder.py"
         "${_codegen_defs}/graph_bake_format.py"
         "${_codegen_defs}/level_settings.py"
         "${_codegen_defs}/scene_settings.py"

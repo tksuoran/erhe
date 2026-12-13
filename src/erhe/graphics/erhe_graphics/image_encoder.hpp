@@ -83,6 +83,16 @@ public:
 
 [[nodiscard]] auto is_identity(const Image_reduction& reduction) -> bool;
 
+// Which encoder wrote the levels of a reduced image.
+enum class Block_encoder : unsigned int {
+    none = 0, // no level is encoded
+    cpu,
+    gpu,
+    gpu_then_cpu // a GPU encode failed mid chain
+};
+
+[[nodiscard]] auto c_str(Block_encoder encoder) -> const char*;
+
 // The full mip chain of the downscaled size, in the encoded or source format.
 [[nodiscard]] auto get_reduced_byte_count(const Image_info& source_info, const Image_reduction& reduction) -> std::size_t;
 
@@ -94,7 +104,8 @@ public:
     const Image_reduction&        reduction,
     Image_info&                   out_info,
     std::vector<std::uint8_t>&    out_pixels,
-    Block_compressor*             block_compressor = nullptr
+    Block_compressor*             block_compressor = nullptr,
+    Block_encoder*                out_encoder      = nullptr // of the levels, on success
 ) -> bool;
 
 // The levels of an RGBA8 image, largest first, level 0 copied: each level resampled

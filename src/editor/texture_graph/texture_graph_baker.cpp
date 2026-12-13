@@ -17,11 +17,13 @@
 #include "editor_log.hpp"
 #include "content_library/content_library.hpp"
 #include "scene/generated/graph_bake_block_family.hpp"
+#include "scene/generated/graph_bake_encoder.hpp"
 #include "scene/generated/graph_bake_format.hpp"
 #include "scene/scene_root.hpp"
 
 #include "erhe_asset_store/asset_store.hpp"
 #include "erhe_dataformat/dataformat.hpp"
+#include "erhe_graphics/block_compressor.hpp"
 #include "erhe_graphics/command_buffer.hpp"
 #include "erhe_graphics/texture.hpp"
 #include "erhe_profile/profile.hpp"
@@ -443,13 +445,28 @@ void Texture_graph_baker::on_bake_format_changed(const Scene_root& scene_root)
 
 void Texture_graph_baker::on_bake_family_changed(Scene_root& scene_root)
 {
+    update_compressions(scene_root);
+}
+
+void Texture_graph_baker::on_bake_encoder_changed(Scene_root& scene_root)
+{
+    update_compressions(scene_root);
+}
+
+auto Texture_graph_baker::has_gpu_block_encoder() const -> bool
+{
+    return (m_app_context.block_compressor != nullptr) && m_app_context.block_compressor->is_available();
+}
+
+void Texture_graph_baker::update_compressions(Scene_root& scene_root)
+{
     scene_root.get_prepared_keys().on_change(Prepared_key_change::settings);
     const std::shared_ptr<Content_library> content_library = scene_root.get_content_library();
     if (!content_library) {
         return;
     }
     for (const std::shared_ptr<Graph_texture>& graph_texture : content_library->get_all<Graph_texture>()) {
-        request_format_update(graph_texture); // compress_bakes() leaves the former family
+        request_format_update(graph_texture); // compress_bakes() leaves the former compression
     }
 }
 
@@ -827,11 +844,12 @@ void Texture_graph_baker::compress_graph_texture(Graph_texture& graph_texture, B
     }
 }
 
-auto Texture_graph_baker::leave_other_family(Graph_texture& graph_texture, const Block_family family) -> bool
+auto Texture_graph_baker::leave_other_compression(Graph_texture& graph_texture, const Block_family family) -> bool
 {
+    const Graph_bake_encoder encoder = graph_texture.get_bake_encoder();
     bool ok = true;
     for (const std::shared_ptr<Texture_graph_node>& node : graph_texture.nodes()) {
-        if (!node->has_compression() || (node->get_compressed_family() == family)) {
+        if (!node->has_compression() || ((node->get_compressed_family() == family) && (node->get_compressed_encoder() == encoder))) {
             continue;
         }
         if (restore_uncompressed(*node)) {
@@ -859,8 +877,8 @@ void Texture_graph_baker::compress_bakes(const std::shared_ptr<Graph_texture>& s
         m_app_context.join_render_phase();
     }
 
-    if (!leave_other_family(graph_texture, family.value())) {
-        report.error        = "bake pending: the compressed bakes are of another block family, and an uncompressed one has to bake again; compress once it has";
+    if (!leave_other_compression(graph_texture, family.value())) {
+        report.error        = "bake pending: the compressed bakes are of another block family or encoder choice, and an uncompressed one has to bake again; compress once it has";
         report.bake_pending = true;
         return;
     }
@@ -896,7 +914,7 @@ void Texture_graph_baker::compress_bakes(const std::shared_ptr<Graph_texture>& s
         compressor.end_node();
         compressed_before += keeps ? (report.compressed.size() - begin) : 0u;
     }
-    // The jobs of an earlier bake, use or family, and those whose blocks the nodes took.
+    // The jobs of an earlier bake, use, family or encoder choice, and those whose blocks the nodes took.
     m_encode_jobs->retain(graph_texture, compressor.get_needed_jobs());
     if (report.compressed.empty() && (report.pending_count > 0)) {
         return;

@@ -199,6 +199,7 @@ public:
     // graph_bake: the bake in its slot's layout where the editor asset lacks the item, and the image name.
     std::shared_ptr<const Bake_layout_pixels>            bake_layout{};
     std::string                                          image_name{};
+    Graph_bake_encoder                                   bake_encoder{};
     // A texture graph of the Scene item samples it: the item holds the source bytes whatever texture_encoding says,
     // so the device bakes what the editor bakes.
     bool                                                 is_graph_input{false};
@@ -1594,6 +1595,7 @@ void Scene_export::Impl::collect_graph_bakes(
                 .height            = static_cast<std::uint32_t>(slot.bake.get_height()),
                 .level_count       = static_cast<std::uint32_t>(erhe::graphics::get_texture_level_count(slot.bake.get_width(), slot.bake.get_height())), // encode_bake() writes the full chain
                 .recipe            = c_bake_encode_recipe_version,
+                .encoder           = slot.use.encoder,
                 .mip_filter        = slot.use.mip.filter,
                 .mip_lobes         = slot.use.mip.lobes,
                 .mip_kaiser_alpha  = slot.use.mip.kaiser_alpha
@@ -1621,8 +1623,9 @@ void Scene_export::Impl::collect_graph_bakes(
                     .key         = key,
                     .file_index  = 0 // the graph textures are the scene's own content
                 };
-                entry.image_name  = fmt::format("{} {}", slot.graph_texture_name, c_str(slot.use.slot));
-                entry.bake_layout = missing ? layout : std::shared_ptr<Bake_layout_pixels>{};
+                entry.image_name   = fmt::format("{} {}", slot.graph_texture_name, c_str(slot.use.slot));
+                entry.bake_encoder = slot.use.encoder;
+                entry.bake_layout  = missing ? layout : std::shared_ptr<Bake_layout_pixels>{};
                 textures.push_back(std::move(entry));
             }
             texture_index = known.first->second;
@@ -1856,11 +1859,13 @@ auto Scene_export::Impl::make_texture_payload(const Asset_store& store, const Ex
             std::vector<std::uint8_t> blocks;
             int                       level_count = 0;
             std::string               encode_error;
-            if (!first.bake_layout || !encode_bake(*first.bake_layout, block_compressor, blocks, level_count, encode_error)) {
+            erhe::graphics::Block_encoder encoder{erhe::graphics::Block_encoder::none};
+            if (!first.bake_layout || !encode_bake(*first.bake_layout, first.bake_encoder, block_compressor, blocks, level_count, encoder, encode_error)) {
                 log_export->error("Export: the bake '{}' was not encoded: {}", first.image_name, first.bake_layout ? encode_error : std::string{"its layout was not read"});
                 break;
             }
             const Bake_layout_pixels& layout = *first.bake_layout;
+            log_export->info("Export: the bake '{}' encoded as {} ({})", first.image_name, erhe::dataformat::c_str(layout.policy.format), erhe::graphics::c_str(encoder));
             std::vector<std::span<const std::uint8_t>> levels;
             std::size_t offset = 0;
             for (int level = 0; level < level_count; ++level) {

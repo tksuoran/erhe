@@ -48,7 +48,9 @@ compression", in place of the review and the final pass). State:
 What remains:
 
 - The user's windowed check (step 7), now with the GPU encoder.
-- The encoder as a scene property (decision M6), being built.
+- The encoder as a scene property (decision M6) is built
+  (`doc/editor/graph_texture.md` "Bake format"). Not run: its Properties row in a
+  window, its disabled state on OpenGL, and a prepared run with `cpu`.
 - Windows and Android: mango's new sources have not been compiled with MSVC or
   the NDK, nor the OpenGL side of `Submit_status`.
 - The pull requests tksuoran/mango#1 and #2, which the pin depends on.

@@ -16,6 +16,8 @@
 namespace erhe::asset_store { class Asset_store; }
 namespace erhe::graphics    { class Texture; }
 
+enum class Graph_bake_encoder : unsigned int; // scene/generated/graph_bake_encoder.hpp
+
 namespace editor {
 
 class Editor_asset;
@@ -77,6 +79,7 @@ public:
     Bake_slot                                       slot{Bake_slot::base_color};
     std::array<erhe::primitive::Texture_channel, 2> channels{erhe::primitive::Texture_channel::r, erhe::primitive::Texture_channel::g};
     Bake_mip_choice                                 mip; // of the slot's filter class
+    Graph_bake_encoder                              encoder{}; // Graph_texture::get_bake_encoder()
     std::optional<Bake_variance_use>                variance; // metallic_roughness only
 };
 

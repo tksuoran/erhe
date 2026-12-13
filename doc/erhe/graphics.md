@@ -1720,7 +1720,10 @@ unoptimized ASTC encode of one 2048 chain took 372 s. The glTF decode workers
 call it with `Gltf_device_options::block_compressor`, concurrently;
 `compress()` serializes them. The two encoders write different bytes of the
 same format and size, so a cached reduction (`erhe_gltf`
-`image_reduction_cache`) is valid whichever encoder made it. Tests:
+`image_reduction_cache`) is valid whichever encoder made it; a texture graph
+bake's key names its scene's encoder choice instead
+(`doc/editor/graph_texture.md` "Bake format"). `out_encoder` reports which
+encoder wrote the levels (`Block_encoder`). Tests:
 `erhe_graphics_tests` `Image_encoder.*` (CPU; the BC5, BC4 and ASTC dual plane chains, the wrap, odd-size and Lanczos
 cases - one halving against the kernel, and the plateaus of a step edge - the
 kernel filters, the unit vector modes and the widening), `erhe_graphics_gpu_tests`

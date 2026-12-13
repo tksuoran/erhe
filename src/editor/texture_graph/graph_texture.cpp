@@ -3,6 +3,9 @@
 #include "texture_graph/nodes/texture_group_node.hpp"
 #include "texture_graph/nodes/texture_material_output_node.hpp"
 #include "texture_graph/nodes/texture_output_node.hpp"
+#include "scene/generated/graph_bake_encoder.hpp"
+#include "scene/generated/scene_settings.hpp"
+#include "scene/scene_root.hpp"
 
 #include "erhe_graph/link.hpp"
 #include "erhe_graph/node.hpp"
@@ -192,6 +195,12 @@ void Graph_texture::set_compressed_by_command()
 void Graph_texture::clear_compressed_by_command()
 {
     m_compressed_by_command = false;
+}
+
+auto Graph_texture::get_bake_encoder() const -> Graph_bake_encoder
+{
+    const std::shared_ptr<Scene_root> scene_root = get_hosting_scene_root(this);
+    return scene_root ? scene_root->get_scene_settings().graph_bake_encoder : Graph_bake_encoder::gpu;
 }
 
 auto Graph_texture::missed_format_update() const -> bool

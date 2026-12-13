@@ -10,6 +10,7 @@
 #include "app_context.hpp"
 #include "editor_log.hpp"
 #include "operations/operation_stack.hpp"
+#include "scene/generated/graph_bake_encoder.hpp"
 #include "tools/selection_tool.hpp"
 
 #include "erhe_dataformat/dataformat.hpp"
@@ -354,6 +355,11 @@ auto Texture_graph_node::has_compression() const -> bool
 }
 
 auto Texture_graph_node::get_compressed_family() const -> std::optional<Block_family>
+{
+    return std::nullopt;
+}
+
+auto Texture_graph_node::get_compressed_encoder() const -> std::optional<Graph_bake_encoder>
 {
     return std::nullopt;
 }
@@ -787,6 +793,12 @@ void Texture_graph_node::set_owning_graph_texture(const std::weak_ptr<Graph_text
 auto Texture_graph_node::get_owning_graph_texture() const -> std::shared_ptr<Graph_texture>
 {
     return m_owning_graph_texture.lock();
+}
+
+auto Texture_graph_node::get_bake_encoder() const -> Graph_bake_encoder
+{
+    const std::shared_ptr<Graph_texture> owning = get_owning_graph_texture();
+    return owning ? owning->get_bake_encoder() : Graph_bake_encoder::gpu;
 }
 
 auto Texture_graph_node::attach_bake(const std::shared_ptr<erhe::graphics::Texture>& bake) const -> bool

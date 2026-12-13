@@ -21,6 +21,7 @@
 #include "operations/item_insert_remove_operation.hpp"
 #include "operations/library_attach_operation.hpp"
 #include "operations/operation_stack.hpp"
+#include "scene/generated/graph_bake_encoder.hpp"
 #include "scene/scene_root.hpp"
 #include "texture_graph/bake_compression.hpp"
 #include "texture_graph/node_bake.hpp"
@@ -2560,6 +2561,7 @@ auto Mcp_server::query_texture_graph_memory(const json& args) -> std::string
             {"bake_pending",       entry.bake_pending},
             {"compressed",         entry.compressed},
             {"block_family",       family.has_value() ? json(c_str(family.value())) : json(nullptr)}, // of compressed bakes
+            {"bake_encoder",       std::string{to_string(entry.graph_texture->get_bake_encoder())}}, // the choice
             {"final_count",        entry.final_count},
             {"final_bytes",        entry.final_bytes},
             {"intermediate_count", entry.intermediate_count},
@@ -2600,6 +2602,7 @@ auto Mcp_server::query_texture_graph_memory(const json& args) -> std::string
     return make_json_content({
         {"graphs",             graphs},
         {"sampled_block_families", sampled_families},
+        {"gpu_block_encoder",  m_context.texture_graph_baker->has_gpu_block_encoder()},
         {"final_bytes",        final_bytes},
         {"intermediate_bytes", intermediate_bytes},
         {"peak_released_intermediate_bytes", m_context.texture_graph_baker->get_peak_released_bytes()}
@@ -2651,6 +2654,7 @@ auto Mcp_server::action_compress_graph_texture(const json& args) -> std::string
     return make_json_content({
         {"graph_texture", name},
         {"family",        c_str(report.family)},
+        {"encoder",       std::string{to_string(graph_texture->get_bake_encoder())}}, // the choice
         {"compressed",    compressed},
         {"refused",       refused}
     }).dump();

@@ -55,6 +55,7 @@ public:
     void compress(Bake_compressor& compressor) override;
     [[nodiscard]] auto has_compression() const -> bool override;
     [[nodiscard]] auto get_compressed_family() const -> std::optional<Block_family> override;
+    [[nodiscard]] auto get_compressed_encoder() const -> std::optional<Graph_bake_encoder> override;
     void drop_compression() override;
     [[nodiscard]] auto get_released_bakes() const -> std::span<const std::shared_ptr<const Stored_bake>> override;
     void release_bake(std::size_t index, const std::shared_ptr<const Stored_bake>& stored) override;

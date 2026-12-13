@@ -89,6 +89,10 @@ public:
     void on_bake_format_changed(const Scene_root& scene_root);
     // The change site of Scene_settings::graph_bake_block_family: each compressed graph is compressed in the new family.
     void on_bake_family_changed(Scene_root& scene_root);
+    // The change site of Scene_settings::graph_bake_encoder: each compressed graph is compressed again with the new choice.
+    void on_bake_encoder_changed(Scene_root& scene_root);
+    // Whether the backend has a GPU block encoder; without one the CPU encodes under either choice.
+    [[nodiscard]] auto has_gpu_block_encoder() const -> bool;
     [[nodiscard]] auto get_sampled_block_families() -> const Sampled_block_families&;
     // The family of the compressed bakes of the scene, or of the graph's scene; nullopt where the device samples none.
     [[nodiscard]] auto get_block_family(const Scene_root& scene_root) -> std::optional<Block_family>;
@@ -185,7 +189,9 @@ private:
     // Requests the updates the encode budget held back, once there is room.
     void resume_held_format_updates();
     // Binds the uncompressed bakes where the compressed ones are of another family; false when one has to bake first.
-    [[nodiscard]] auto leave_other_family(Graph_texture& graph_texture, Block_family family) -> bool;
+    [[nodiscard]] auto leave_other_compression(Graph_texture& graph_texture, Block_family family) -> bool;
+    // A setting the compressed versions of the scene's graphs are made with changed.
+    void update_compressions(Scene_root& scene_root);
     void release_stored_bakes(Graph_texture& graph_texture);
     // Whether the graph's nodes may render in this update: its stored bakes were looked up.
     [[nodiscard]] auto take_stored_bakes(Graph_texture& graph_texture) -> Stored_bake_result;

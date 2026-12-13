@@ -20,6 +20,7 @@ Bake_encode_job::Bake_encode_job(
     const std::shared_ptr<Bake_encode_sync>& sync,
     std::string                              name,
     Bake_layout_pixels&&                     layout,
+    const Graph_bake_encoder                 encoder,
     erhe::graphics::Block_compressor* const  block_compressor,
     std::function<void()>&&                  on_finished
 )
@@ -27,6 +28,7 @@ Bake_encode_job::Bake_encode_job(
     , m_name            {std::move(name)}
     , m_pixel_byte_count{layout.pixels.size() + layout.normal_pixels.size()}
     , m_layout          {std::move(layout)}
+    , m_encoder         {encoder}
     , m_block_compressor{block_compressor}
     , m_on_finished     {std::move(on_finished)}
 {
@@ -63,7 +65,7 @@ void Bake_encode_job::run()
     m_blocks.width  = m_layout.width;
     m_blocks.height = m_layout.height;
     std::string error;
-    const bool  ok = encode_bake(m_layout, m_block_compressor, m_blocks.data, m_blocks.level_count, error);
+    const bool  ok = encode_bake(m_layout, m_encoder, m_block_compressor, m_blocks.data, m_blocks.level_count, m_blocks.encoder, error);
     if (!ok) {
         log_textures->warn("Texture graph compression: '{}' to {} failed: {}", m_name, erhe::dataformat::c_str(m_blocks.format), error);
     }
@@ -116,11 +118,11 @@ Bake_encode_jobs::~Bake_encode_jobs() noexcept
     m_sync->condition.wait(lock, [this]() -> bool { return m_sync->running_count == 0; });
 }
 
-void Bake_encode_jobs::queue(const std::shared_ptr<Graph_texture>& graph_texture, const Key& key, const std::string& name, Bake_layout_pixels&& layout)
+void Bake_encode_jobs::queue(const std::shared_ptr<Graph_texture>& graph_texture, const Key& key, const std::string& name, Bake_layout_pixels&& layout, const Graph_bake_encoder encoder)
 {
     const std::weak_ptr<Graph_texture>     weak_graph_texture = graph_texture;
     const std::shared_ptr<Bake_encode_job> job = std::make_shared<Bake_encode_job>(
-        m_sync, name, std::move(layout), m_context.block_compressor,
+        m_sync, name, std::move(layout), encoder, m_context.block_compressor,
         [this, weak_graph_texture]() {
             m_context.scene_commit_queue->enqueue([this, weak_graph_texture]() { m_on_finished(weak_graph_texture); });
         }

@@ -160,8 +160,11 @@ Records (`doc/erhe/asset_store.md` "Container"):
     `source` = `graph_bake` field, the block format, width, height and
     level count (the full mip chain), the recipe version
     `c_bake_encode_recipe_version` (the mip filter and encoder settings) and
-    the same transcode inputs. The key names no encoder: the GPU compressor
-    and the CPU encoders write interchangeable items.
+    the same transcode inputs, and the scene's encoder choice
+    (`Scene_settings::graph_bake_encoder`, an `encoder` field: 0 `gpu`, 1
+    `cpu`; `doc/editor/graph_texture.md` "Bake format"). The choice is named,
+    not the encoder that ran, so the items of one choice are the same on
+    every backend.
 - Basis texture key (`make_basis_texture_key`, `Basis_texture_key_inputs`):
   kind `basis_texture`, code version `c_basis_texture_code_version`, the
   format stamp, the content hash of the source image, all five texture
@@ -198,8 +201,9 @@ document.
 - Texture graph bakes (`make_graph_bake_key()`,
   `make_graph_bake_block_key()`): the bake key
   (`doc/editor/graph_texture.md` "Bake keys"), and for a compressed version
-  the block format, the slot, the bake channels it takes and
-  `c_bake_encode_recipe_version`. Editor asset only.
+  the block format, the slot, the bake channels it takes, its mip filter,
+  `c_bake_encode_recipe_version` and the scene's encoder choice. Editor asset
+  and cache database.
 
 ## Several files
 
@@ -364,8 +368,9 @@ follow it.
    inside the Scene item as the source bytes (logged with the reason and
    counted as `inline_image_count`). A graph bake's missing Texture item is
    its mip chain encoded here (`encode_bake()`: levels halved on the CPU,
-   each encoded by the GPU compressor, or by a CPU encoder for a format it
-   does not encode and for ASTC with alpha) as a raw block KTX2 file,
+   each encoded as the scene's encoder choice says: under `gpu` by the GPU
+   compressor, or by a CPU encoder for a format it does not encode and for
+   ASTC with alpha; under `cpu` by a CPU encoder) as a raw block KTX2 file,
    supercompressed as `texture_supercompression` says, `put` like a
    transcoded one. A graph bake item that is not made fails the Export: its
    slot has no source image to write inside the Scene item. A Texture item

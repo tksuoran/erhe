@@ -3469,6 +3469,22 @@ def set_bake_family(scene_name, value):
     mutate("set_scene_settings", {"scene_name": scene_name, "merge": True, "settings": {"_version": 8, "graph_bake_block_family": value}})
 
 
+def set_bake_encoder(scene_name, value):
+    """The scene's Compressed Bake Encoder property (Scene_settings.graph_bake_encoder)."""
+    mutate("set_scene_settings", {"scene_name": scene_name, "merge": True, "settings": {"_version": 9, "graph_bake_encoder": value}})
+
+
+def encoder_of(choice):
+    """What encodes an opaque bake under choice: the CPU where the backend has no GPU block encoder."""
+    return "gpu" if choice == "gpu" and call("get_texture_graph_memory")["gpu_block_encoder"] else "cpu"
+
+
+def compression_sources(text, name=""):
+    """What the compressed bakes a log text installs came from, sorted: 'stored', or the encoder that ran."""
+    return sorted(line.rstrip().rsplit(", ", 1)[1].rstrip(")") for line in text.splitlines()
+                  if f"Texture graph compression: '{name}" in line and " as format_" in line)
+
+
 def sampled_families():
     """The block families the device samples; the first is the one automatic takes."""
     return call("get_texture_graph_memory")["sampled_block_families"]
@@ -3534,9 +3550,8 @@ def section_bake_format():
 
     def count_encoded(text):
         """(blocks from the store, encoded blocks) of a log text."""
-        lines = [line for line in text.splitlines() if "Texture graph compression: '" in line and " as format_" in line]
-        stored = sum(1 for line in lines if ", stored)" in line)
-        return stored, len(lines) - stored
+        sources = compression_sources(text)
+        return sources.count("stored"), len(sources) - sources.count("stored")
 
     def slots_of(scene):
         samplers = material(scene).get("texture_samplers", {})
@@ -3631,7 +3646,10 @@ def section_bake_format():
         mutate("set_scene_settings", {"scene_name": name, "merge": True, "settings": {"_version": 7, "cache_limit_pc_mib": 2048}})
         kept = call("get_scene_settings", {"scene_name": name})
         check(S, "a merge of an older version keeps the family", f'"graph_bake_block_family": "{families[-1]}"' in json.dumps(kept), json.dumps(kept)[:400])
-        set_bake_family(name, "automatic")
+        set_bake_encoder(name, "cpu")
+        mutate("set_scene_settings", {"scene_name": name, "merge": True, "settings": {"_version": 8, "graph_bake_block_family": "automatic"}})
+        check(S, "a merge of an older version keeps the encoder", entry(name).get("bake_encoder") == "cpu")
+        set_bake_encoder(name, "gpu")
         packed_slots = policy_of(families[0])
 
         # The window shows the graph uncompressed.
@@ -3723,6 +3741,55 @@ def section_bake_format():
         set_bake_family(name, "automatic")
         entry(name)
         check(S, "automatic again", slots_of(name) == packed_slots, str(slots_of(name)))
+
+        # The encoder switch: the items of both choices lie side by side, and the other choice encodes once.
+        check(S, "the encoder is gpu by default", entry(name).get("bake_encoder") == "gpu")
+        gpu_image, gpu_layout = render(name, "encoder_gpu"), layout_of(name)
+
+        def switch_encoder(label, choice, source):
+            serial = bake_serial(name)
+            start = log_mark()
+            set_bake_encoder(name, choice)
+            switched = entry(name)
+            sources = compression_sources(log_since(start))
+            check(S, f"{label}: the formats and the material layout stay, alone on the GPU, without a bake", alone(switched) and switched.get("compressed") is True and
+                  switched.get("bake_encoder") == choice and slots_of(name) == packed_slots and layout_of(name) == gpu_layout and bake_serial(name) == serial, f"{switched} {slots_of(name)}")
+            check(S, f"{label}: every compressed bake is from: {source}", len(sources) >= 3 and set(sources) == {source}, str(sources))
+
+        gpu_keys = keys_of(asset_path)
+        switch_encoder("encoder cpu", "cpu", "cpu")
+        cpu_image = render(name, "encoder_cpu")
+        difference = mean_abs_rgb_difference(edited_image, cpu_image)
+        check(S, "encoder cpu: the render matches", difference is not None and difference <= COMPRESSION_RENDER_THRESHOLD, f"mean abs difference={difference}")
+        wait_for_save(call, mutate("save_scene", {"scene_name": name, "path": str(path)}))
+        entry(name)
+        check(S, "a save adds the cpu blocks beside the gpu ones", keys_of(asset_path) > gpu_keys and len(keys_of(asset_path)) >= len(gpu_keys) + 3,
+              f"{len(gpu_keys)} -> {len(keys_of(asset_path))}")
+        switch_encoder("encoder gpu again", "gpu", "stored")
+        check(S, "encoder gpu again: the pixels of before", render(name, "encoder_gpu_again").read_bytes() == gpu_image.read_bytes())
+        switch_encoder("encoder cpu again", "cpu", "stored")
+        check(S, "the cpu scene closes", close_scene_and_wait(name))
+        start = log_mark()
+        loaded = load(name, path)
+        check(S, "a load keeps the encoder and takes its blocks", alone(loaded) and loaded.get("bake_encoder") == "cpu" and slots_of(name) == packed_slots and
+              "Texture graph compression:" not in log_since(start) and "encoded as" not in log_since(start), str(loaded))
+        check(S, "with the pixels of the cpu blocks", render(name, "encoder_cpu_loaded").read_bytes() == cpu_image.read_bytes())
+        # The store task encodes with the choice too: the bakes of an uncompressed scene.
+        set_bake_format(name, "uncompressed")
+        entry(name)
+        set_target(name)
+        set_param(target_node("perlin"), {"scale_x": 12.0})
+        entry(name)
+        for choice in ("cpu", "gpu"):
+            set_bake_encoder(name, choice)
+            start = log_mark()
+            wait_for_save(call, mutate("save_scene", {"scene_name": name, "path": str(path)}))
+            entry(name)
+            lines = [line.rstrip() for line in log_since(start).splitlines() if "Texture graph bake '" in line and "' encoded as " in line]
+            check(S, f"a save of an uncompressed {choice} scene encodes with {encoder_of(choice)}", len(lines) >= 3 and all(line.endswith(f", {encoder_of(choice)})") for line in lines), str(lines))
+        edited_image = render(name, "encoder_edited")
+        set_bake_format(name, "native_compressed")
+        entry(name)
 
         # The uncompressed items are gone: the switch bakes.
         check(S, "the uncompressed items are damaged", damage_uncompressed() > 0)
@@ -4701,6 +4768,17 @@ def section_compression():
                   count_installed(log_start) == len(job_slots), str(seen()))
             set_bake_family(scene, family)
 
+        # The other encoder.
+        compress_again()
+        log_start = LOG_PATH.stat().st_size
+        set_bake_encoder(scene, "cpu")
+        ok, _ = wait_idle()
+        sources = compression_sources(log_text(log_start), jobs_name)
+        check(S, "encoder cpu during an encode: the slots take its blocks alone", ok and seen() == packed and sources == ["cpu"] * len(job_slots), f"{seen()} {sources}")
+        reply = call("compress_graph_texture", {"graph_texture": jobs_graph, "scene_name": scene})
+        check(S, "the command's reply names the encoder choice", reply.get("encoder") == "cpu", str(reply))
+        set_bake_encoder(scene, "gpu")
+
         # The node removed and restored; the graph deleted and restored.
         compress_again()
         mutate("texture_graph_remove_node", {"node_id": node})
@@ -4739,6 +4817,16 @@ def section_compression():
             check(S, f"{family}: compress_graph_texture compressed the four bound slots", compressed_slots == sorted(slots) and reply.get("family") == family, str(reply))
             check_compressed(f"{family} command", scene_name, family)
             check_render(f"{family} command", reference, render(scene_name, f"command_{family}"))
+            # The encoder that ran, by the choice; a switch encodes the command's compression again.
+            for choice in ("cpu", "gpu"):
+                log_start = LOG_PATH.stat().st_size
+                set_bake_encoder(scene_name, choice)
+                wait_idle()
+                with open(LOG_PATH, "rb") as handle:
+                    handle.seek(log_start)
+                    sources = compression_sources(handle.read().decode("utf-8", errors="replace"), "Compression Mat ")
+                check(S, f"{family} command, encoder {choice}: each slot is encoded by {encoder_of(choice)}", sources == [encoder_of(choice)] * len(slots), str(sources))
+                check_compressed(f"{family} command, encoder {choice}", scene_name, family)
             # The graph the command compressed stays compressed through a switch of the family.
             for other in [other for other in families if other != family]:
                 set_bake_family(scene_name, other)

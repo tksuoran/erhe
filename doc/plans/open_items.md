@@ -24,7 +24,8 @@ Item 44 is next (user, 2026-12-12: "After context reset, we shall resume
 texture graph tests", on an Opus model); item 42 continues after it. Item 43
 waits until the user asks for it; item 45 follows item 44. Item 47 is
 planned and ruled.
-Item 48 is worked first (user, 2026-12-13).
+Item 48 waits for the user's windowed check; item 47 is next (proposed to the
+user on 2026-12-13).
 
 1. Quest session follow-ups: "Quest session follow-ups" below
    (`doc/agents/quest.md` "Bistro scene data on the device").

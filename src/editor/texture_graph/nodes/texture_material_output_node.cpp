@@ -16,6 +16,7 @@
 #include "assets/asset_manager.hpp"
 #include "content_library/content_library.hpp"
 #include "editor_log.hpp"
+#include "scene/generated/graph_bake_encoder.hpp"
 #include "scene/scene_root.hpp"
 
 #include "erhe_graphics/command_buffer.hpp"
@@ -594,6 +595,7 @@ void Texture_material_output_node::hold_compressed(const Bake_slot slot, const s
     texture->disable_flag_bits(erhe::Item_flags::show_in_ui);
     static_cast<void>(attach_bake(texture)); // without an owning asset the copy is bound but not listed
     m_compressed[static_cast<std::size_t>(slot)] = texture;
+    m_compressed_encoder = get_bake_encoder();
 }
 
 void Texture_material_output_node::bind_slot(const std::shared_ptr<erhe::primitive::Material>& material, const Bake_slot slot)
@@ -782,7 +784,7 @@ void Texture_material_output_node::collect_bakes(std::vector<Node_bake>& out) co
                 ? (material && get_export_bake(*material, slot, bound))
                 : (material && ((slot != Bake_slot::occlusion) || (pick_channel(c_pin_occlusion).source.source_node != nullptr)));
             if (samples) {
-                bake.uses.push_back(Bake_use{.slot = slot, .channels = get_bake_source_channels(values, slot), .mip = get_bake_mip_choice(m_mip_settings, slot), .variance = get_bake_variance(slot)});
+                bake.uses.push_back(Bake_use{.slot = slot, .channels = get_bake_source_channels(values, slot), .mip = get_bake_mip_choice(m_mip_settings, slot), .encoder = get_bake_encoder(), .variance = get_bake_variance(slot)});
             }
         }
     };
@@ -839,6 +841,11 @@ auto Texture_material_output_node::get_compressed_family() const -> std::optiona
         }
     }
     return std::nullopt;
+}
+
+auto Texture_material_output_node::get_compressed_encoder() const -> std::optional<Graph_bake_encoder>
+{
+    return has_compression() ? std::optional<Graph_bake_encoder>{m_compressed_encoder} : std::nullopt;
 }
 
 auto Texture_material_output_node::get_released_bakes() const -> std::span<const std::shared_ptr<const Stored_bake>>
@@ -927,7 +934,7 @@ void Texture_material_output_node::compress(Bake_compressor& compressor)
         if (!holds(get_bake_slot_sampler(*material, slot), bake.get())) {
             continue; // unconnected channel, or the slot holds another texture
         }
-        const Bake_use use{.slot = slot, .channels = channels[i], .mip = get_bake_mip_choice(m_mip_settings, slot), .variance = get_bake_variance(slot)};
+        const Bake_use use{.slot = slot, .channels = channels[i], .mip = get_bake_mip_choice(m_mip_settings, slot), .encoder = get_bake_encoder(), .variance = get_bake_variance(slot)};
         blocks[i] = compressor.find_blocks(*bake, use, fmt::format("{} {} compressed", m_base_name, c_str(slot)), m_bake_refusals, m_bake_serial);
     }
 

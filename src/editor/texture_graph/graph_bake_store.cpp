@@ -194,6 +194,7 @@ auto make_graph_bake_use_key(const erhe::hash::Content_hash& bake_key, const Bak
         .first_channel  = has_channels ? static_cast<std::uint32_t>(use.channels[0]) : 0u,
         .second_channel = has_channels ? static_cast<std::uint32_t>(use.channels[1]) : 0u,
         .recipe         = c_bake_encode_recipe_version,
+        .encoder        = use.encoder,
         .mip_filter     = use.mip.filter,
         .mip_lobes      = use.mip.lobes,
         .mip_kaiser_alpha = use.mip.kaiser_alpha
@@ -643,7 +644,8 @@ void Graph_bake_store::run_store_task(Store_task& task)
             log_textures->info("Texture graph bake '{}': its roughness is not widened, the normal bake is {}", task.name, layout.variance_refusal);
         }
         Graph_bake_image image{.format = layout.policy.format, .width = layout.width, .height = layout.height, .data = {}};
-        if (encode_bake(layout, task.block_compressor, image.data, image.level_count, error)) {
+        if (encode_bake(layout, use.encoder, task.block_compressor, image.data, image.level_count, image.encoder, error)) {
+            log_textures->info("Texture graph bake '{}' encoded as {} ({}, {})", task.name, erhe::dataformat::c_str(image.format), c_str(use.slot), erhe::graphics::c_str(image.encoder));
             blocks.emplace_back(make_graph_bake_use_key(bake_key, use, task.family).value(), std::make_shared<const Graph_bake_image>(std::move(image)));
         } else {
             log_textures->warn("Texture graph bake '{}' is stored without its {} version: {}", task.name, c_str(use.slot), error);

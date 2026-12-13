@@ -23,6 +23,8 @@ namespace erhe::asset_store { class Asset_store; }
 namespace erhe::gltf      { class Gltf_gpu_vertex_formats; }
 namespace erhe::primitive { class Triangle_soup; }
 
+enum class Graph_bake_encoder : unsigned int; // scene/generated/graph_bake_encoder.hpp
+
 // The keys of the items an Export makes (doc/plans/prepared_assets_design.md
 // D3) and the uri a Scene item names an item by (D1); doc/editor/prepared_assets.md.
 namespace editor {
@@ -147,6 +149,7 @@ public:
     std::uint32_t                               height     {0};
     std::uint32_t                               level_count{0};
     std::uint32_t                               recipe     {0}; // c_bake_encode_recipe_version
+    Graph_bake_encoder                          encoder    {};  // the scene's choice, not what ran; gpu
     erhe::graphics::Mip_filter                  mip_filter      {erhe::graphics::Mip_filter::box};
     float                                       mip_lobes       {3.0f};
     float                                       mip_kaiser_alpha{4.0f};
@@ -178,6 +181,7 @@ public:
     std::uint32_t            first_channel {0};      // the bake channels the layout takes; 0 for a color slot
     std::uint32_t            second_channel{0};
     std::uint32_t            recipe        {0};      // c_bake_encode_recipe_version
+    Graph_bake_encoder       encoder       {};       // the scene's choice, not what ran; gpu
     erhe::graphics::Mip_filter mip_filter  {erhe::graphics::Mip_filter::box};
     float                    mip_lobes       {3.0f};
     float                    mip_kaiser_alpha{4.0f};

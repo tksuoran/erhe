@@ -5,6 +5,7 @@
 #include "texture_graph/texture_renderer.hpp"
 
 #include "editor_log.hpp"
+#include "scene/generated/graph_bake_encoder.hpp"
 
 #include "erhe_graphics/block_compressor.hpp"
 #include "erhe_graphics/device.hpp"
@@ -406,7 +407,7 @@ auto Bake_compressor::find_blocks(
         log_textures->error("Texture graph compression: the normal bake that widens '{}' is {}: its roughness is not widened", name, layout.variance_refusal);
         refusals.store(bake_serial, Bake_slot::normal, std::string{layout.variance_refusal});
     }
-    m_jobs.queue(m_graph_texture, job_key, name, std::move(layout));
+    m_jobs.queue(m_graph_texture, job_key, name, std::move(layout), use.encoder);
     m_node_jobs.push_back(job_key);
     return make_pending(std::move(blocks));
 }
@@ -424,8 +425,8 @@ auto Bake_compressor::make_texture(const Slot_blocks& blocks) -> std::shared_ptr
     texture->set_texture_properties(get_bake_texture_properties(blocks.slot, m_family));
     m_report.compressed.push_back(Compressed_bake{.slot = blocks.slot, .format = texture->get_pixelformat(), .texture_name = blocks.name});
     log_textures->info(
-        "Texture graph compression: '{}' as {} ({}{})",
-        blocks.name, erhe::dataformat::c_str(texture->get_pixelformat()), c_str(blocks.slot), blocks.stored ? ", stored" : ""
+        "Texture graph compression: '{}' as {} ({}, {})",
+        blocks.name, erhe::dataformat::c_str(texture->get_pixelformat()), c_str(blocks.slot), blocks.stored ? "stored" : erhe::graphics::c_str(image.encoder)
     );
     return texture;
 }
@@ -718,14 +719,17 @@ auto can_encode_bake(const erhe::dataformat::Format format) -> bool
 
 auto encode_bake(
     const Bake_layout_pixels&         layout,
+    const Graph_bake_encoder          encoder,
     erhe::graphics::Block_compressor* block_compressor,
     std::vector<std::uint8_t>&        out_blocks,
     int&                              out_level_count,
+    erhe::graphics::Block_encoder&    out_encoder,
     std::string&                      out_error
 ) -> bool
 {
     out_blocks.clear();
     out_level_count = 0;
+    out_encoder     = erhe::graphics::Block_encoder::none;
     if (!can_encode_bake(layout.policy.format)) {
         out_error = fmt::format("{} is not a block format of the bake policy", erhe::dataformat::c_str(layout.policy.format));
         return false;
@@ -756,8 +760,9 @@ auto encode_bake(
         }
     };
     const std::span<const std::uint8_t> pixels{layout.pixels.data(), layout.pixels.size()};
+    erhe::graphics::Block_compressor* const gpu_encoder = (encoder == Graph_bake_encoder::gpu) ? block_compressor : nullptr;
     if (
-        !erhe::graphics::reduce_rgba8_image(source_info, pixels, reduction, out_info, out_blocks, block_compressor) ||
+        !erhe::graphics::reduce_rgba8_image(source_info, pixels, reduction, out_info, out_blocks, gpu_encoder, &out_encoder) ||
         (out_info.format != layout.policy.format)
     ) {
         out_error = fmt::format("the encode to {} failed", erhe::dataformat::c_str(layout.policy.format));

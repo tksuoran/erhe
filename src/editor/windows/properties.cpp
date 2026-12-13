@@ -55,6 +55,7 @@
 #include "windows/config_ui.hpp"
 #include "config/generated/lod_config_serialization.hpp"
 #include "scene/generated/graph_bake_block_family.hpp"
+#include "scene/generated/graph_bake_encoder.hpp"
 #include "scene/generated/graph_bake_format.hpp"
 #include "config/generated/navigation_settings_serialization.hpp"
 #include "windows/item_reference.hpp"
@@ -651,6 +652,26 @@ void Properties::scene_override_properties(erhe::scene::Scene& scene)
                 sampled.bc ? "BC alone" : (sampled.astc_4x4 ? "ASTC 4x4 alone" : "neither family"),
                 to_string(scene_settings.graph_bake_block_family)
             );
+        });
+        add_entry(Property_row_id::properties_graph_bake_encoder, "Compressed Bake Encoder", [this, &scene_settings, scene_root]() {
+            Texture_graph_baker& baker = *m_context.texture_graph_baker;
+            if (baker.has_gpu_block_encoder()) {
+                if (imgui_enum_combo("##", scene_settings.graph_bake_encoder)) {
+                    baker.on_bake_encoder_changed(*scene_root);
+                }
+                return;
+            }
+            // The backend leaves no choice: the row shows what it uses, and the stored choice stays.
+            Graph_bake_encoder used = Graph_bake_encoder::cpu;
+            ImGui::BeginDisabled();
+            static_cast<void>(imgui_enum_combo("##", used));
+            ImGui::EndDisabled();
+        }, "The encoder of the compressed texture graph bakes, also of those an Export writes. GPU falls back to the CPU encoder for a format the GPU encoder does not write, for ASTC 4x4 with alpha and after a failed GPU encode. Each choice has its own stored bakes.");
+        set_entry_tooltip_extra([this, &scene_settings]() -> std::string {
+            if (m_context.texture_graph_baker->has_gpu_block_encoder()) {
+                return {};
+            }
+            return fmt::format("\n\nThis graphics backend has no GPU block encoder, so the CPU encodes. The scene's choice, which a save keeps, is {}.", to_string(scene_settings.graph_bake_encoder));
         });
     }
     const auto cache_limit = [this](int& limit_mib) -> void {

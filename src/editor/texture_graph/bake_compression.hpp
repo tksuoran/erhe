@@ -22,6 +22,8 @@
 namespace erhe::graphics  { class Block_compressor; class Device; class Texture; }
 namespace erhe::primitive { class Material; class Material_sampler_state; class Material_texture_sampler; class Material_values; }
 
+enum class Graph_bake_encoder : unsigned int; // scene/generated/graph_bake_encoder.hpp
+
 namespace editor {
 
 class Bake_encode_jobs;
@@ -225,12 +227,15 @@ inline constexpr std::uint32_t c_bake_encode_recipe_version = 5;
 
 // The full mip chain in the policy format, resampled on the CPU with layout.mip_filtering
 // (reduce_rgba8_image()), largest first; false where can_encode_bake() is, or where a level
-// fails on every encoder. block_compressor is the GPU encoder tried first; null for the CPU encoders alone.
+// fails on every encoder. block_compressor is the GPU encoder, which encoder gpu tries first; null without one.
+// out_encoder is what ran.
 [[nodiscard]] auto encode_bake(
     const Bake_layout_pixels&         layout,
+    Graph_bake_encoder                encoder,
     erhe::graphics::Block_compressor* block_compressor,
     std::vector<std::uint8_t>&        out_blocks,
     int&                              out_level_count,
+    erhe::graphics::Block_encoder&    out_encoder,
     std::string&                      out_error
 ) -> bool;
 

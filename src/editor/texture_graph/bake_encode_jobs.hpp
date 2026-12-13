@@ -41,6 +41,7 @@ public:
         const std::shared_ptr<Bake_encode_sync>& sync,
         std::string                              name,
         Bake_layout_pixels&&                     layout,
+        Graph_bake_encoder                       encoder,
         erhe::graphics::Block_compressor*        block_compressor,
         std::function<void()>&&                  on_finished // runs on the encoding thread
     );
@@ -68,6 +69,7 @@ private:
     std::string                       m_name;
     std::size_t                       m_pixel_byte_count{0};
     Bake_layout_pixels                m_layout;             // the encoding thread's once running
+    Graph_bake_encoder                m_encoder;
     erhe::graphics::Block_compressor* m_block_compressor{nullptr};
     std::function<void()>             m_on_finished;
     Graph_bake_image                  m_blocks;             // written before encoded, then const
@@ -85,7 +87,7 @@ public:
     Bake_encode_jobs(const Bake_encode_jobs&) = delete;
     void operator=  (const Bake_encode_jobs&) = delete;
 
-    void queue(const std::shared_ptr<Graph_texture>& graph_texture, const erhe::asset_store::Key& key, const std::string& name, Bake_layout_pixels&& layout);
+    void queue(const std::shared_ptr<Graph_texture>& graph_texture, const erhe::asset_store::Key& key, const std::string& name, Bake_layout_pixels&& layout, Graph_bake_encoder encoder);
     // key: make_bake_encode_key(); null without a job.
     [[nodiscard]] auto find(const erhe::asset_store::Key& key) const -> std::shared_ptr<Bake_encode_job>;
     // Appends the graph's jobs; one held by the caller runs although it is dropped here.

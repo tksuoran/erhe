@@ -798,6 +798,17 @@ private:
 
 } // anonymous namespace
 
+auto c_str(const Block_encoder encoder) -> const char*
+{
+    switch (encoder) {
+        case Block_encoder::none:         return "none";
+        case Block_encoder::cpu:          return "cpu";
+        case Block_encoder::gpu:          return "gpu";
+        case Block_encoder::gpu_then_cpu: return "gpu then cpu";
+        default:                          return "?";
+    }
+}
+
 auto is_identity(const Image_reduction& reduction) -> bool
 {
     return (reduction.encode_format == Block_encode_format::none) && (reduction.downscale_levels == 0);
@@ -829,7 +840,8 @@ auto reduce_rgba8_image(
     const Image_reduction&        reduction,
     Image_info&                   out_info,
     std::vector<std::uint8_t>&    out_pixels,
-    Block_compressor* const       block_compressor
+    Block_compressor* const       block_compressor,
+    Block_encoder* const          out_encoder
 ) -> bool
 {
     ERHE_PROFILE_FUNCTION();
@@ -864,6 +876,9 @@ auto reduce_rgba8_image(
         out_info.level_count = 1;
         out_info.row_stride  = width * 4;
         out_pixels           = std::move(level);
+        if (out_encoder != nullptr) {
+            *out_encoder = Block_encoder::none;
+        }
         return true;
     }
 
@@ -875,6 +890,7 @@ auto reduce_rgba8_image(
     out_pixels.reserve(get_reduced_byte_count(source_info, reduction));
 
     bool use_gpu = can_encode_on_gpu(block_compressor, out_info.format, level);
+    int  gpu_level_count = 0;
     std::optional<Astc_encoder> astc_encoder;
     int level_width  = width;
     int level_height = height;
@@ -888,6 +904,7 @@ auto reduce_rgba8_image(
         if (use_gpu) {
             use_gpu = encode_level_on_gpu(*block_compressor, level, level_width, level_height, out_info.format, out_pixels);
             if (use_gpu) {
+                ++gpu_level_count;
                 continue;
             }
         }
@@ -905,6 +922,9 @@ auto reduce_rgba8_image(
         if (!astc_encoder->encode_level(level, level_width, level_height, out_pixels)) {
             return false;
         }
+    }
+    if (out_encoder != nullptr) {
+        *out_encoder = (gpu_level_count == level_count) ? Block_encoder::gpu : ((gpu_level_count == 0) ? Block_encoder::cpu : Block_encoder::gpu_then_cpu);
     }
     return true;
 }

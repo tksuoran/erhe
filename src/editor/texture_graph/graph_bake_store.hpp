@@ -43,6 +43,8 @@ public:
     int                       height     {0};
     int                       level_count{0};
     std::vector<std::uint8_t> data;
+    // What encoded data; none for an item read from a store.
+    erhe::graphics::Block_encoder encoder{erhe::graphics::Block_encoder::none};
 };
 
 // Any thread. False when the store has no readable item under the key; a damaged one is removed (logged), so it is stored again.
@@ -208,7 +210,7 @@ private:
     std::shared_ptr<Background_task>    m_task;
 };
 
-// The item keys of the current bakes of the scene's graphs, uncompressed and in the scene's block family (the prepared status). Main thread.
+// The item keys of the current bakes of the scene's graphs, uncompressed and in the scene's block family and encoder choice (the prepared status). Main thread.
 void collect_graph_bake_item_keys(App_context& context, const Scene_root& scene_root, std::vector<erhe::asset_store::Key>& out);
 
 } // namespace editor

@@ -98,6 +98,7 @@ public:
     void compress(Bake_compressor& compressor) override;
     [[nodiscard]] auto has_compression() const -> bool override;
     [[nodiscard]] auto get_compressed_family() const -> std::optional<Block_family> override;
+    [[nodiscard]] auto get_compressed_encoder() const -> std::optional<Graph_bake_encoder> override;
     void drop_compression() override;
     [[nodiscard]] auto get_released_bakes() const -> std::span<const std::shared_ptr<const Stored_bake>> override;
     void release_bake(std::size_t index, const std::shared_ptr<const Stored_bake>& stored) override;
@@ -219,6 +220,7 @@ private:
     Orm_bake                                                            m_orm_bake{Orm_bake::none}; // of m_orm_target, or of the released one
     // Indexed by Bake_slot; each also attached under the owning asset while set.
     std::array<std::shared_ptr<erhe::graphics::Texture>, 5>             m_compressed;
+    Graph_bake_encoder                                                  m_compressed_encoder{}; // of every texture of m_compressed
     Material_layout_snapshot                                            m_layout_snapshot;
     Bake_mip_settings                                                   m_mip_settings;
     std::uint64_t                                                       m_bake_serial{0}; // of every bake of the last render_products()

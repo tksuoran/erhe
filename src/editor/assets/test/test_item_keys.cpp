@@ -1,5 +1,7 @@
 #include "assets/item_keys.hpp"
 
+#include "scene/generated/graph_bake_encoder.hpp"
+
 #include "erhe_asset_store/item_kind.hpp"
 #include "erhe_asset_store/key.hpp"
 #include "erhe_dataformat/dataformat.hpp"
@@ -338,6 +340,18 @@ TEST(Item_keys, texture_key_reads_the_mip_filter_parameters_of_its_filter)
     const Key kaiser = editor::make_texture_key(make_inputs(Mip_filter::kaiser, 3.0f, 4.0f));
     EXPECT_NE(editor::make_texture_key(make_inputs(Mip_filter::kaiser, 2.0f, 4.0f)), kaiser);
     EXPECT_NE(editor::make_texture_key(make_inputs(Mip_filter::kaiser, 3.0f, 8.0f)), kaiser);
+
+    // The scene's choice of encoder; a texture that is no bake has none.
+    editor::Texture_key_inputs cpu = make_inputs(Mip_filter::box, 3.0f, 4.0f);
+    cpu.encoder = Graph_bake_encoder::cpu;
+    EXPECT_NE(editor::make_texture_key(cpu), box);
+    cpu.encoder = Graph_bake_encoder::gpu;
+    EXPECT_EQ(editor::make_texture_key(cpu), box);
+    editor::Texture_key_inputs image = make_inputs(Mip_filter::box, 3.0f, 4.0f);
+    image.source = editor::Texture_item_source::basis_source;
+    const Key image_key = editor::make_texture_key(image);
+    image.encoder = Graph_bake_encoder::cpu;
+    EXPECT_EQ(editor::make_texture_key(image), image_key);
 }
 
 // R7.5: a PNG / JPEG image's Texture key names its texture_encoding; a Basis source's key is the step 6b key.
@@ -462,6 +476,11 @@ TEST(Item_keys, graph_bake)
     other = inputs;
     other.recipe = 3;
     EXPECT_TRUE(differs(other));
+    other = inputs;
+    other.encoder = Graph_bake_encoder::cpu;
+    EXPECT_TRUE(differs(other));
+    other.encoder = Graph_bake_encoder::gpu;
+    EXPECT_FALSE(differs(other)); // the default
 
     // The mip filter: lobes count for lanczos and kaiser, alpha for kaiser only.
     const auto lanczos = [&inputs](const float lobes) -> editor::Graph_bake_block_key_inputs {
@@ -498,6 +517,7 @@ TEST(Item_keys, graph_bake)
     builder.add_uint_setting ("first_channel",    2);
     builder.add_uint_setting ("second_channel",   1);
     builder.add_uint_setting ("recipe",           2);
+    builder.add_uint_setting ("encoder",          0);
     builder.add_uint_setting ("mip_filter",       static_cast<std::uint64_t>(erhe::graphics::Mip_filter::box));
     builder.add_float_setting("mip_lobes",        0.0);
     builder.add_float_setting("mip_kaiser_alpha", 0.0);

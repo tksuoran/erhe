@@ -34,11 +34,14 @@ add_executable(${_target}
 
 # app_message.hpp (for Removed_items) is reached as "app_message.hpp", which
 # only the editor target has on its include path.
-target_include_directories(${_target} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../..)
+target_include_directories(${_target} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../.. ${_codegen_out}/../..)
+# test_item_keys.cpp includes a scene/generated header.
+add_dependencies(${_target} editor_scene_codegen)
 
 target_link_libraries(${_target}
     PRIVATE
         erhe::asset_store
+        erhe::codegen
         erhe::dataformat
         erhe::item
         erhe::file

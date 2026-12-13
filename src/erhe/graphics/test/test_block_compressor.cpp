@@ -721,7 +721,9 @@ TEST_F(Block_compressor_test, reduction_encodes_levels_on_the_gpu)
 
         Image_info                gpu_info{};
         std::vector<std::uint8_t> gpu_chain;
-        ASSERT_TRUE(reduce_rgba8_image(source_info, source, reduction, gpu_info, gpu_chain, m_compressor.get()));
+        Block_encoder             encoder{Block_encoder::none};
+        ASSERT_TRUE(reduce_rgba8_image(source_info, source, reduction, gpu_info, gpu_chain, m_compressor.get(), &encoder));
+        EXPECT_EQ(encoder, Block_encoder::gpu);
         EXPECT_EQ(gpu_info.format, format);
         EXPECT_EQ(gpu_info.level_count, get_texture_level_count(c_size, c_size));
         EXPECT_EQ(gpu_chain.size(), get_reduced_byte_count(source_info, reduction));
@@ -812,7 +814,9 @@ TEST_F(Block_compressor_test, reduction_keeps_astc_with_alpha_on_the_cpu)
     const Image_reduction reduction{.encode_format = Block_encode_format::astc_4x4};
     Image_info                with_compressor_info{};
     std::vector<std::uint8_t> with_compressor;
-    ASSERT_TRUE(reduce_rgba8_image(source_info, source, reduction, with_compressor_info, with_compressor, m_compressor.get()));
+    Block_encoder             encoder{Block_encoder::none};
+    ASSERT_TRUE(reduce_rgba8_image(source_info, source, reduction, with_compressor_info, with_compressor, m_compressor.get(), &encoder));
+    EXPECT_EQ(encoder, Block_encoder::cpu);
     Image_info                cpu_info{};
     std::vector<std::uint8_t> cpu_chain;
     ASSERT_TRUE(reduce_rgba8_image(source_info, source, reduction, cpu_info, cpu_chain));

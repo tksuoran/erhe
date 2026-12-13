@@ -2587,6 +2587,22 @@ def phase_graph_textures(args, work):
               json.dumps(memory) + " " + counts_text(status) + " " + str(status.get("error", "")) + " " + (summary[-1].strip() if summary else "no graph_textures line"))
         set_bake_format("uncompressed")
 
+        # The scene's encoder choice: the Texture items of both lie side by side in the editor asset.
+        def export_encoder(choice):
+            """The Export's status, the encoder that ran per encoded bake and the keys of the Texture items it wrote."""
+            editor.call("set_scene_settings", {"scene_name": scene, "merge": True, "settings": {"_version": 9, "graph_bake_encoder": choice}})
+            editor.wait_idle()
+            log_mark = len(read_log())
+            status = editor.export(scene, "quest")
+            encoders = [line.rstrip().rsplit("(", 1)[1].rstrip(")") for line in read_log()[log_mark:].splitlines() if "Export: the bake '" in line and "' encoded as " in line]
+            return status, encoders, {key for key, value in read_store(quest)[0].items() if value[0] == KIND_TEXTURE}
+        status, encoders, cpu_keys = export_encoder("cpu")
+        check("prepare: an Export with graph_bake_encoder cpu encodes four other Texture items on the CPU",
+              (status.get("state") == "done") and (encoders == ["cpu"] * 4) and (len(cpu_keys) == 4) and cpu_keys.isdisjoint(texture_items), f"{encoders} {sorted(cpu_keys)} {counts_text(status)}")
+        status, encoders, gpu_keys = export_encoder("gpu")
+        check("prepare: gpu again takes the stored Texture items of before",
+              (status.get("state") == "done") and (encoders == []) and (gpu_keys == set(texture_items)), f"{encoders} {sorted(gpu_keys)} {counts_text(status)}")
+
         # load: the Scene item keeps the graph textures; the device bakes them.
         editor.set_export_settings(scene, {"graph_textures": "load"})
         status = editor.export(scene, "quest")

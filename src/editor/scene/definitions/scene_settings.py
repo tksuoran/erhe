@@ -13,7 +13,7 @@ from erhe_codegen import *
 # the scene codegen unit and references them across units via the scene
 # erhe_codegen_generate() EXTRA_DEFINITIONS_DIRS entry (config/generated/).
 struct("Scene_settings",
-    version=8,
+    version=9,
     short_desc="Per-scene setting overrides",
     long_desc="Each field left null means: use the editor-global default.",
     fields=[
@@ -34,6 +34,7 @@ struct("Scene_settings",
         field("level", Optional(StructRef("Level_settings")), added_in=4, short_desc="Level", long_desc="The level's module and wall height (doc/editor/level_tools.md 'Level settings'). Null: the defaults, module 1 m and wall height 3 m."),
         field("graph_bake_format", EnumRef("Graph_bake_format"), added_in=6, default="Graph_bake_format::uncompressed", short_desc="Texture Graph Bakes", long_desc="The version of the texture graph bakes the editor keeps on the GPU (doc/editor/graph_texture.md 'Bake format'). A graph shown in a Texture Graph window is uncompressed."),
         field("graph_bake_block_family", EnumRef("Graph_bake_block_family"), added_in=8, default="Graph_bake_block_family::automatic", short_desc="Compressed Bake Family", long_desc="The block family of the compressed texture graph bakes (doc/editor/graph_texture.md 'Bake format'). Automatic: BC where the device samples it, else ASTC 4x4. A device that samples one family uses that one."),
+        field("graph_bake_encoder", EnumRef("Graph_bake_encoder"), added_in=9, default="Graph_bake_encoder::gpu", short_desc="Compressed Bake Encoder", long_desc="The encoder of the compressed texture graph bakes (doc/editor/graph_texture.md 'Bake format'). GPU: the GPU encoder where the graphics backend has one for the format and the source, else the CPU encoder. CPU: the CPU encoder always."),
         field("cache_limit_pc_mib", Int, added_in=7, default="2048", short_desc="Cache Limit (PC)", long_desc="The size in MiB the cache database of the prepared runs may reach on a PC (doc/editor/prepared_assets.md 'Cache database'). 0 keeps only what the open scenes use."),
         field("cache_limit_quest_mib", Int, added_in=7, default="512", short_desc="Cache Limit (Quest)", long_desc="The size in MiB the cache database of the prepared runs may reach on a Quest (doc/editor/prepared_assets.md 'Cache database'). 0 keeps only what the open scenes use."),
         field("variant_selections", Vector(StructRef("Variant_selection")), added_in=1, short_desc="Variant set selections", long_desc="Which variant each variant set of this scene has selected, one entry per set the user switched (doc/erhe/usd_compatibility_design.md X4). A set without an entry keeps the selection the file authored. Managed by Scene_root::select_variant / the Properties window / the MCP select_variant tool; not intended for hand editing."),

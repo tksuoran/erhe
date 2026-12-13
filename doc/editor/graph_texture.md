@@ -191,7 +191,8 @@ The editor asset of a scene (`doc/editor/prepared_assets.md`) holds the bakes
 of its graphs, so that a load does not bake them again. `Graph_bake_store`
 (`src/editor/texture_graph/graph_bake_store.hpp`, owned by the baker) keeps,
 per bake key, an uncompressed item and one for each block-compressed version
-the bake's material slots use in the family the device samples. An item is of
+the bake's material slots use in the family the device samples, encoded with
+the scene's encoder choice. An item is of
 kind `graph_bake`: its payload is one Zstandard frame (level 3) of level 0 of
 the uncompressed bake, or of the full mip chain of a compressed one; its meta
 names the format, size and level count.
@@ -278,6 +279,32 @@ bakes: `automatic` (the default), `bc` or `astc_4x4`. `resolve_block_family()`
 - MCP `get_texture_graph_memory` reports `sampled_block_families` and, per
   graph, the resolved `block_family`.
 
+`Scene_settings::graph_bake_encoder` (Properties "Compressed Bake Encoder",
+MCP `set_scene_settings`) chooses the encoder of the compressed bakes:
+
+- `gpu` (the default): the GPU encoder where the graphics backend has one that
+  writes the format and the source, else the CPU encoder ("Compressed bakes").
+- `cpu`: the CPU encoder on every backend.
+
+A `Graph_texture` takes the choice of its scene
+(`Graph_texture::get_bake_encoder()`), `gpu` without one.
+
+- The item key names the choice, not the encoder that ran: a scene finds its
+  stored blocks on another backend, and the items of both choices lie side by
+  side. Drop Unreferenced keeps those of the scene's choice.
+- A change (`Texture_graph_baker::on_bake_encoder_changed()`) acts as a change
+  of the family does: each compressed graph leaves its compression and takes
+  the stored blocks of the new choice or encodes them.
+- The store task and an Export encode with the choice too.
+- On a backend without a GPU block encoder (OpenGL) the row is disabled and
+  shows `CPU`; its tooltip names the stored choice, which a save keeps and
+  the keys name.
+- `get_texture_graph_memory` reports `gpu_block_encoder` and, per graph,
+  `bake_encoder`. The log names what ran: each "Texture graph compression:
+  '...' as <format> (<slot>, <source>)" line has `gpu`, `cpu`, `gpu then cpu`
+  (a GPU encode failed mid chain) or `stored`, and the store task and an
+  Export log an "encoded as" line per bake they encode.
+
 The format follows events: a bake, a load, a store that finished, the window's
 graph, the property. Each calls `Texture_graph_baker::request_format_update()`,
 and `update()` serves one graph per frame, one without a pending bake.
@@ -354,9 +381,9 @@ the change (the Material output node's ORM bake: roughness G, metallic B,
 occlusion R). An ASTC target whose source has alpha below one is encoded on
 the CPU (`reduce_rgba8_image`), since the GPU ASTC encoders write no alpha.
 
-Where no GPU encoder writes the ASTC blocks (a source with alpha, OpenGL, a
-failed GPU encode), the CPU astc-encoder takes one config per slot layout
-(`Image_reduction::cpu_astc_effort`, `doc/erhe/graphics.md` "Encoding"): the
+Where no GPU encoder writes the ASTC blocks (the encoder choice `cpu`, a
+source with alpha, OpenGL, a failed GPU encode), the CPU astc-encoder takes
+one config per slot layout (`Image_reduction::cpu_astc_effort`, `doc/erhe/graphics.md` "Encoding"): the
 two channel slots (normal, metallic-roughness) `medium_dual_plane`, the others
 `medium` (the user's ruling of 2026-12-13: dual plane for two channel
 textures, not for base color). Plain `medium` quits on a smooth two channel
@@ -373,8 +400,8 @@ at 4.1 s a chain in Release on one thread against 0.6 s.
   kinds, or to materials that read different channels, stays uncompressed.
 - A compressed texture is a content-library texture without
   `Item_flags::show_in_ui`, like the bake it replaces.
-- A format the GPU block compressor does not encode (all on OpenGL, none
-  on Vulkan, Metal and Metal 4; `doc/erhe/graphics.md` "GPU block compressor") is
+- Under the encoder choice `gpu`, a format the GPU block compressor does not
+  encode (all on OpenGL, none on Vulkan, Metal and Metal 4; `doc/erhe/graphics.md` "GPU block compressor") is
   encoded by the CPU encoders. A device that samples
   neither family (`none`) leaves the bakes uncompressed, and the command
   reports so.
@@ -384,9 +411,9 @@ at 4.1 s a chain in Release on one thread against 0.6 s.
   and a save writes the uncompressed layout ("Saving and Export").
 
 The encoding is `make_bake_layout_pixels()` (the bake in its slot's layout)
-and `encode_bake()` (the GPU compressor where the backend has one that
-writes the format, else the CPU encoders), which the encode jobs, the store
-task and an Export share.
+and `encode_bake()` (under the encoder choice `gpu` the GPU compressor where
+the backend has one that writes the format, else the CPU encoders), which the encode
+jobs, the store task and an Export share.
 
 ### Encode jobs
 
@@ -395,8 +422,8 @@ slot's encode of one bake. It owns its layout pixels (`Bake_layout_pixels`)
 and holds no texture, so a background worker runs it and any thread may drop
 the last reference. `Bake_encode_jobs` holds the jobs of the editor, keyed by
 `make_bake_encode_key()`: the bake serial of the node's render, the slot's
-`Bake_use` and the block family. A job of an older bake or another family
-therefore never matches a later request.
+`Bake_use` (with the encoder choice) and the block family. A job of an older
+bake, another family or another choice therefore never matches a later request.
 
 `Bake_compressor::find_blocks()` of each slot takes the blocks of a finished
 job, else the stored blocks, else reads the bake back, makes the layout pixels
@@ -424,8 +451,8 @@ every job of its graph is done that call requests one format update, whose
   again, and finishes them as the command does, on its worker.
 - **Drops**: each compression keeps the jobs its nodes still need and drops
   the rest, so a removed node, an edit that bakes again, a switch of the block
-  family or a switch to uncompressed drops the jobs concerned. A scene close
-  (`Texture_graph_baker::on_close_scene()`) drops those of its graphs. A job
+  family or the encoder or a switch to uncompressed drops the jobs
+  concerned. A scene close (`Texture_graph_baker::on_close_scene()`) drops those of its graphs. A job
   that has not started never runs; one that runs finishes and its blocks are
   dropped.
 - **Quitting**: `stop_encode_jobs()` runs in the shutdown order of

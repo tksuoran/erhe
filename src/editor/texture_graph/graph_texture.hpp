@@ -18,6 +18,8 @@
 #include <string_view>
 #include <vector>
 
+enum class Graph_bake_encoder : unsigned int; // scene/generated/graph_bake_encoder.hpp
+
 namespace editor {
 
 // A procedural texture asset backed by a node graph.
@@ -96,6 +98,9 @@ public:
     [[nodiscard]] auto is_compressed_by_command() const -> bool;
     void set_compressed_by_command();
     void clear_compressed_by_command();
+
+    // The encoder the graph's scene chooses for the compressed bakes, the default without a scene.
+    [[nodiscard]] auto get_bake_encoder() const -> Graph_bake_encoder;
 
     // A format update was dropped while no open scene held the graph; it is requested again when one does (undo).
     [[nodiscard]] auto missed_format_update() const -> bool;

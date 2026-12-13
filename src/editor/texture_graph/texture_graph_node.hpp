@@ -17,6 +17,8 @@
 
 struct ImDrawList;
 
+enum class Graph_bake_encoder : unsigned int; // scene/generated/graph_bake_encoder.hpp
+
 namespace ax::NodeEditor { class EditorContext; }
 namespace erhe::graphics { class Texture; }
 namespace erhe::hash     { class Content_hash; }
@@ -238,6 +240,8 @@ public:
     [[nodiscard]] virtual auto has_compression() const -> bool;
     // Of the compressed versions; nullopt without one.
     [[nodiscard]] virtual auto get_compressed_family() const -> std::optional<Block_family>;
+    // The choice the compressed versions were made with; nullopt without one.
+    [[nodiscard]] virtual auto get_compressed_encoder() const -> std::optional<Graph_bake_encoder>;
     // Binds the uncompressed bakes again and restores the materials' layout settings; a released bake leaves its slot empty.
     virtual void drop_compression();
 
@@ -273,6 +277,8 @@ public:
     // library, so this is always set for a node in a graph.
     void set_owning_graph_texture(const std::weak_ptr<Graph_texture>& graph_texture);
     [[nodiscard]] auto get_owning_graph_texture() const -> std::shared_ptr<Graph_texture>;
+    // Graph_texture::get_bake_encoder(), the default without an owner.
+    [[nodiscard]] auto get_bake_encoder() const -> Graph_bake_encoder;
 
     // The time of the outermost Graph Texture holding this node, through enclosing groups ($time).
     [[nodiscard]] auto get_graph_time() const -> float;
