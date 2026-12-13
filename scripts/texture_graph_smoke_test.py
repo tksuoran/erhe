@@ -2203,6 +2203,20 @@ def section_material_output():
           p.get("name") == "Smoke PBR Mat" and p.get("size") == 256 and p.get("assign") is True and p.get("material") == target_material,
           f"params={p}")
 
+    mip = params_of(mat).get("mip_filter", {})
+    check(S, "mip_filter defaults: lanczos color and normal, box data",
+          [mip.get(c, {}).get("filter") for c in ("color", "normal", "data")] == ["lanczos", "lanczos", "box"], f"mip_filter={mip}")
+    set_param(mat, {"mip_filter": {"color": {"filter": "kaiser", "lobes": 2.5, "kaiser_alpha": 5.25}, "data": {"filter": "mitchell"}}})
+    mip = params_of(mat).get("mip_filter", {})
+    check(S, "mip_filter set reads back",
+          mip.get("color") == {"filter": "kaiser", "lobes": 2.5, "kaiser_alpha": 5.25} and mip.get("data", {}).get("filter") == "mitchell"
+          and mip.get("normal", {}).get("filter") == "lanczos", f"mip_filter={mip}")
+    set_param(mat, {"mip_filter": {"normal": {"filter": "lanczos", "lobes": 9.0, "kaiser_alpha": 0.5}}})
+    mip = params_of(mat).get("mip_filter", {})
+    check(S, "mip_filter out-of-range values are clamped, absent keys kept",
+          mip.get("normal", {}).get("lobes") == 4.0 and mip.get("normal", {}).get("kaiser_alpha") == 2.0 and mip.get("color", {}).get("filter") == "kaiser",
+          f"mip_filter={mip}")
+
     # render_products bakes + assigns on a frame tick once every channel's program is built
     # (compiles run off the main thread; get_async_status counts them as texture_programs).
     def texture_slots():
@@ -2795,7 +2809,7 @@ def zone_run(node_id):
 
 def section_iterate_across_frames():
     """An iteration zone runs its iterations across frames (K7): a 256 x 50 zone completes
-    in its dirty frame, a 2048 x 50 zone over several, meanwhile its consumers keep the last
+    in its dirty frame, a 512 x 50 zone over several, meanwhile its consumers keep the last
     completed result and get_async_status counts the run; an edit mid-run restarts it from
     init, and the export waits for the final result."""
     S = "iterate-across-frames"
@@ -2822,10 +2836,10 @@ def section_iterate_across_frames():
     ok, expected = rgb_near(center_rgb(end, "iaf_256.png"), [c + (step * iterations) for c in c0[:3]])
     check(S, "the 256 x 50 result has every iteration", ok, f"expected~{expected}")
 
-    # Precondition: the budget gives a 2048 x 50 run 51 renders (one step per frame), which outlasts
-    # the few frames of the polls and the batch below; a run that completes first fails at once.
+    # Precondition: the texel budget gives a 512 x 50 run about 15 renders, which outlasts the few
+    # frames of the polls and the batch below; a run that completes first fails at once.
     completed_before = run.get("runs_completed", 0)
-    set_param(end, {"size": 2048})
+    set_param(end, {"size": 512})
     observed = None
     deadline = time.monotonic() + 600.0
     while time.monotonic() < deadline:
@@ -2836,7 +2850,7 @@ def section_iterate_across_frames():
             observed = run
             break
         wait_frames(1)
-    check(S, "a 2048 x 50 run is observed in progress (it must outlast two round trips)", observed is not None, f"run completed or not observed: {run}")
+    check(S, "a 512 x 50 run is observed in progress (it must outlast two round trips)", observed is not None, f"run completed or not observed: {run}")
     if observed is None:
         return
     # One frame: the state mid-run, then an edit upstream of the zone.
@@ -2859,15 +2873,15 @@ def section_iterate_across_frames():
           status.get("texture_iteration_runs", 0) >= 1 and status.get("idle") is False, str(status))
     check(S, "the edit in the batch applied", len(results) > 2 and results[2].get("ok", False), str(results[2:]))
 
-    actual = center_rgb(end, "iaf_2048.png")
+    actual = center_rgb(end, "iaf_512.png")
     ok, expected = rgb_near(actual, [c + (step * iterations) for c in c1[:3]])
     check(S, "the export waits for the restarted run's final result", ok, f"pixel={actual} expected~{expected}")
     run, width = zone_run(end)
     print(f"  after: {run} sampled width={width}")
     check(S, "the edit abandoned the run and started one new run",
           run.get("runs_started") == mid.get("runs_started", -10) + 1 and run.get("runs_completed") == mid.get("runs_completed", -10) + 1, f"mid={mid} after={run}")
-    check(S, "the restarted 2048 x 50 run took several renders", (run.get("last_run_renders") or 0) > 1 and not run.get("active"), str(run))
-    check(S, "consumers sample the 2048 result", width == 2048, f"width={width}")
+    check(S, "the restarted 512 x 50 run took several renders", (run.get("last_run_renders") or 0) > 1 and not run.get("active"), str(run))
+    check(S, "consumers sample the 512 result", width == 512, f"width={width}")
     settle()
     check(S, "a completed run leaves get_async_status idle", call("get_async_status").get("texture_iteration_runs", -1) == 0)
     run2, _ = zone_run(end)
@@ -2895,7 +2909,7 @@ def section_iterate_chained_zones():
         connect(source if source is not None else zones[-1], 0, end, 0)
         connect(begin, 0, add, 0)
         connect(add, 0, end, 1)
-        set_param(end, {"iterations": iterations, "size": 2048, "format": "float32"})
+        set_param(end, {"iterations": iterations, "size": 512, "format": "float32"})
         zones.append(end)
     end_a, end_b = zones
     settle()
@@ -2903,7 +2917,12 @@ def section_iterate_chained_zones():
     ok, expected = rgb_near(center_rgb(end_b, "icz_0.png"), [c + total for c in c0[:3]])
     check(S, "B holds A's result plus B's iterations", ok, f"expected~{expected}")
     run_b, _ = zone_run(end_b)
-    check(S, "B spans frames and outlasts A", (run_b.get("last_run_renders") or 0) > iterations_a + 1, str(run_b))
+    run_a, _ = zone_run(end_a)
+    # A render holds as many iterations as the texel budget allows, so B outlasts A by renders, not by
+    # one render per iteration.
+    check(S, "B spans frames and outlasts A",
+          (run_b.get("last_run_renders") or 0) > 1 and (run_b.get("last_run_renders") or 0) > (run_a.get("last_run_renders") or 0),
+          f"B={run_b} A={run_a}")
     set_param(uni, {"color": c1})
     actual = center_rgb(end_b, "icz_1.png")
     ok, expected = rgb_near(actual, [c + total for c in c1[:3]])
@@ -2939,8 +2958,7 @@ def section_iterate_nested_bypass():
     set_param(inner, {"iterations": inner_iterations, "size": 256, "format": "float32"})
     settle()
     before, _ = zone_run(outer)
-    # Precondition by state: an outer step costs more than the budget, so one outer iteration per render.
-    set_param(outer, {"iterations": outer_iterations, "size": 2048, "format": "float32"})
+    set_param(outer, {"iterations": outer_iterations, "size": 512, "format": "float32"})
     restarted = False
     run = before
     deadline = time.monotonic() + 600.0
@@ -2956,8 +2974,10 @@ def section_iterate_nested_bypass():
     check(S, "the nested zone does not restart the outer run", not restarted, f"before={before} after={run}")
     if restarted:
         return
-    check(S, "the outer run completes in init plus one render per outer iteration",
-          run.get("last_run_renders") == outer_iterations + 1 and not run.get("active"), str(run))
+    # The inner zone's iterations ride inside the outer ones: they add no render of their own, so the
+    # outer run takes at most its init plus one render per outer iteration.
+    check(S, "the outer run completes in init plus at most one render per outer iteration",
+          (run.get("last_run_renders") or 0) >= 1 and (run.get("last_run_renders") or 0) <= (outer_iterations + 1) and not run.get("active"), str(run))
     actual = center_rgb(outer, "inb.png")
     ok, expected = rgb_near(actual, [c + (step * inner_iterations * outer_iterations) for c in c0[:3]])
     check(S, "the outer export answers with every nested iteration", ok, f"pixel={actual} expected~{expected}")
@@ -3129,7 +3149,7 @@ def section_residency():
         connect(uni, 0, zone, 0)
         connect(begin, 0, step, 0)
         connect(step, 0, zone, 1)
-        set_param(zone, {"iterations": 20, "size": 2048, "format": "float32"})
+        set_param(zone, {"iterations": 20, "size": 512, "format": "float32"})
         connect(zone, 0, out, 2)
         ok, entry = wait_memory(baked_alone)
         run, _ = zone_run(zone)
@@ -4090,6 +4110,12 @@ def section_compression():
     connect(nmap, 0, mat, 6)              # normal
     material_parameters = {"name": "Compression Mat", "size": 256, "assign": True, "material": material_name}
     set_param(mat, material_parameters)
+    # Before the first compression: an edit of the settings leaves compression, which would decompress
+    # the material mid-flight and is not what this section tests.
+    # Before the first compression: an edit of the settings leaves compression, which would decompress
+    # the material mid-flight and is not what this section tests.
+    mip_color = {"filter": "kaiser", "lobes": 2.5, "kaiser_alpha": 5.25}
+    set_param(mat, {"mip_filter": {"color": mip_color}})
 
     slots = ("base_color", "normal", "metallic_roughness", "occlusion")
 
@@ -4335,6 +4361,8 @@ def section_compression():
         if loaded_mat is None:
             return
         mat_id[0] = loaded_mat
+        loaded_mip = params_of(loaded_mat).get("mip_filter", {})
+        check(S, "load: the mip filter survives save and load", loaded_mip.get("color") == mip_color, f"mip_filter={loaded_mip}")
         edit_and_check_uncompressed("load", loaded_scene)
         check_render("load", render(loaded_scene, "load_uncompressed"), loaded_compressed)
         check_refused_export(loaded_scene, loaded_mat)

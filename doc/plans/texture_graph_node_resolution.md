@@ -78,15 +78,13 @@ A node with no materializing consumer (not yet connected, or connected only
 to previews) resolves to the preview size, 128, as its render target does
 now.
 
-## Open point for the user
+## Several consumers
 
-A buffer reachable from several materializing nodes of different sizes has
-no single consumer to scale from. This plan takes the largest, so no
-consumer is ever fed a target coarser than it asks for, and shows the
-resolved number beside the scale combo so the cost is visible. The
-alternatives are the smallest (cheapest, blurs the larger consumer) or
-refusing the relative mode for such a node (an error the user has to
-resolve by hand).
+A node reachable from several materializing nodes of different sizes scales
+from the largest of them (the user's ruling, 2026-12-13), so no consumer is
+ever fed a target coarser than it asks for. The resolved number is shown
+beside the scale combo, so the cost of the largest consumer is visible on the
+node.
 
 ## Keys
 

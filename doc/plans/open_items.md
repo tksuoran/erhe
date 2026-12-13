@@ -23,8 +23,7 @@ waits for the user's HDR decisions. Item 37 waits for the user's rulings. Item 3
 Item 44 is next (user, 2026-12-12: "After context reset, we shall resume
 texture graph tests", on an Opus model); item 42 continues after it. Item 43
 waits until the user asks for it; item 45 follows item 44. Item 46 is
-planned and waits for the user's review of its plan. Item 47 is planned and
-waits for the user's answer to its open point.
+planned and waits for the user's review of its plan. Item 47 is planned and ruled.
 
 1. Quest session follow-ups: "Quest session follow-ups" below
    (`doc/agents/quest.md` "Bistro scene data on the device").
@@ -177,13 +176,14 @@ waits for the user's answer to its open point.
     `doc/plans/texture_graph_memory.md` ("State").
 45. Geometry graph memory and caching: the same for `Graph_mesh` graphs,
     after item 44 ("Editor features" below).
-46. Mip levels of the compressed bakes: normal maps filtered in three
-    channels and normalized per level, the filter chosen on the output nodes,
-    normal variance into roughness; ruled, ready (`doc/plans/normalmap_mip_quality.md`).
+46. Mip levels of the compressed bakes: steps 1 - 5 are built and pushed
+    (three channel normal levels, the kaiser and mitchell filters, the normal
+    slot refusal, the per class settings in the keys, the rows and JSON);
+    steps 6 - 10 remain, and the smoke test check named under "Verify
+    scripts" regressed at step 5 (`doc/plans/normalmap_mip_quality.md`).
 47. Texture graph node resolutions: an absolute or a relative size on every
     node that owns a render target, defaulting to 1.0 of the consuming
-    output; one open point (which consumer a buffer with several of them
-    scales from) needs the user
+    output, the largest where there are several; ruled, ready
     (`doc/plans/texture_graph_node_resolution.md`).
 
 ## MoltenVK retirement
@@ -829,14 +829,19 @@ carrying 1,000 items.
   'motion_mode': object is sealed" (2026-12-12, `erhe.property.log`, both
   starts). Not looked at: which load step writes a physics property of a
   locked object, and whether the value is lost.
-- `scripts/texture_graph_smoke_test.py --only compression` alone fails
-  "load: the edit restores encoding and channels": the edited material of the
-  loaded scene keeps the compressed layout (RG normal, metallic in R) instead
-  of restoring the uncompressed one. The same check passes in a run of
-  `material_output,bake_key,stored_bakes,bake_format,compression`, so the
-  state it needs comes from an earlier section (2026-12-13, pre-existing, not
-  from the normal slot refusal work). Not looked at: which section leaves it,
-  and whether the restore is wrong or the check is.
+- `scripts/texture_graph_smoke_test.py` fails "compression: load: the edit
+  restores encoding and channels": the edited material of the loaded scene
+  keeps the compressed layout (RG normal, metallic in R) instead of restoring
+  the uncompressed one. What is known (2026-12-13): the compression section
+  run alone has failed it from before the bake mip work; the five section run
+  `material_output,bake_key,stored_bakes,bake_format,compression` passed it
+  at the normal slot refusal commit (159 of 159) and fails it since the mip
+  filter rows commit (162 of 163). Ruled out: the node's mip settings in the
+  saved file - the check fails the same way with the settings left at their
+  defaults and no mip edit in the section at all. Next suspect: the mip
+  filter in `Texture_key_inputs`, which changes every graph_bake Export key
+  once and so changes which stored bake the loaded scene finds. Not looked
+  at: whether the restore is wrong or the check is.
 - `scripts/texture_graph_node_verify.py` check 5: the references in
   `scripts/texture_graph_reference/` were recorded on Metal with `precise`
   hashes; the hashes are now Material Maker's text (`doc/erhe/texgen.md`),
