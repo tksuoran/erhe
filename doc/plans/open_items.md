@@ -24,7 +24,7 @@ Item 44 is next (user, 2026-12-12: "After context reset, we shall resume
 texture graph tests", on an Opus model); item 42 continues after it. Item 43
 waits until the user asks for it; item 45 follows item 44. Item 46 is
 planned and waits for the user's review of its plan. Item 47 is planned and ruled.
-Item 48 is planned and waits for the user's review of its open decisions.
+Item 48 waits for the user's review of its plan; do not start it before.
 
 1. Quest session follow-ups: "Quest session follow-ups" below
    (`doc/agents/quest.md` "Bistro scene data on the device").
@@ -185,9 +185,9 @@ Item 48 is planned and waits for the user's review of its open decisions.
     node that owns a render target, defaulting to 1.0 of the consuming
     output, the largest where there are several; ruled, ready
     (`doc/plans/texture_graph_node_resolution.md`).
-48. Block compression on native Metal: planned; starts after item 46's
-    step 9, and the user reviews open decisions O1 - O4 first
-    (`doc/plans/metal_block_compression.md`).
+48. Block compression on native Metal: planned; the user reviews the plan
+    and its open decisions O1 - O4 before any step starts, then it follows
+    item 46's step 9 (`doc/plans/metal_block_compression.md`).
 
 ## MoltenVK retirement
 
