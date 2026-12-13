@@ -982,6 +982,8 @@ erhe_target_sources_grouped(
     texture_graph/nodes/texture_node_builder.hpp
     texture_graph/nodes/texture_node_includes.cpp
     texture_graph/nodes/texture_node_includes.hpp
+    texture_graph/nodes/texture_target_size.cpp
+    texture_graph/nodes/texture_target_size.hpp
     texture_graph/nodes/texture_target_tables.cpp
     texture_graph/nodes/texture_target_tables.hpp
     texture_graph/nodes/texture_sdf_render_node.cpp

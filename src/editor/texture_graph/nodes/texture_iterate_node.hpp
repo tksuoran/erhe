@@ -1,5 +1,6 @@
 #pragma once
 
+#include "texture_graph/nodes/texture_target_size.hpp"
 #include "texture_graph/texture_graph_node.hpp"
 
 #include <array>
@@ -82,7 +83,8 @@ enum class Texture_iteration_budget : unsigned int
 class Texture_iterate_end_node : public Texture_graph_node
 {
 public:
-    Texture_iterate_end_node();
+    // size_mode is the new-node default, or what a saved graph without the key reads as.
+    explicit Texture_iterate_end_node(Target_size_mode size_mode);
 
     // Implements Texture_graph_node
     void evaluate        (Texture_graph& graph) override;
@@ -104,6 +106,7 @@ public:
     [[nodiscard]] auto get_target_options         () const -> Texture_target_options override;
     [[nodiscard]] auto preview_output_index       () const -> int override;
     [[nodiscard]] auto render_target_size         () const -> int override;
+    [[nodiscard]] auto get_target_size            () -> Target_size* override;
     [[nodiscard]] auto uses_display_scaled_preview() const -> bool override;
     [[nodiscard]] auto exports_input              () const -> bool override;
 
@@ -145,7 +148,7 @@ private:
     std::weak_ptr<Texture_iterate_begin_node>             m_begin;
     bool                                                  m_begin_in_graph{false};
     std::size_t                                           m_saved_zone    {0};
-    int                                                   m_size_index    {2};    // 0:128 1:256 2:512 3:1024 4:2048
+    Target_size                                           m_target_size;
     int                                                   m_iterations    {5};
     bool                                                  m_shrink        {false};
     Texture_target_format                                 m_format        {Texture_target_format::float16};

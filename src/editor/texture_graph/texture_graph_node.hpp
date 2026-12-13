@@ -36,6 +36,7 @@ class Graph_texture;
 class Installed_bake;
 class Node_bake;
 class Stored_bake;
+class Target_size;
 class Texture_compose_dag;
 class Texture_graph;
 
@@ -149,6 +150,13 @@ public:
 
     // Resolution of the rendered preview / bake texture (square).
     [[nodiscard]] virtual auto render_target_size() const -> int;
+
+    // The size choice of a node that owns an intermediate target (buffer, iteration end), else null.
+    [[nodiscard]] virtual auto get_target_size() -> Target_size*;
+
+    // A change the target sizes depend on that is no node or link change of the graph: the next
+    // evaluation of the outermost graph holding this node resolves them.
+    void request_target_sizes();
 
     // Whether the preview texture resolution follows the thumbnail's actual
     // on-canvas display size (zoom-scaled, quantized to powers of two in

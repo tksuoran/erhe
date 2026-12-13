@@ -996,6 +996,31 @@ namespace {
     return result;
 }
 
+// Appends the buffers and iteration zones inside group: path holds the node index at each group level.
+void add_inner_targets_json(const Texture_group_node& group, const json& path, json& out)
+{
+    if (!group.get_subgraph()) {
+        return;
+    }
+    const std::vector<std::shared_ptr<Texture_graph_node>>& nodes = group.get_subgraph()->nodes();
+    for (std::size_t i = 0, end = nodes.size(); i < end; ++i) {
+        json inner_path = path;
+        inner_path.push_back(i);
+        if (const Texture_group_node* inner_group = dynamic_cast<const Texture_group_node*>(nodes[i].get()); inner_group != nullptr) {
+            add_inner_targets_json(*inner_group, inner_path, out);
+        } else if (nodes[i]->get_target_size() != nullptr) {
+            json parameters = json::object();
+            nodes[i]->get_target_size()->write(parameters);
+            out.push_back({
+                {"path",        std::move(inner_path)},
+                {"type",        nodes[i]->get_factory_type_name()},
+                {"parameters",  std::move(parameters)},
+                {"target_size", nodes[i]->render_target_size()}
+            });
+        }
+    }
+}
+
 [[nodiscard]] auto texture_graph_node_json(Texture_graph_window& window, Texture_graph_node& node) -> json
 {
     json inputs = json::array();
@@ -1113,13 +1138,16 @@ namespace {
                 }
             }
         }
+        json inner_targets = json::array();
+        add_inner_targets_json(*group, json::array(), inner_targets);
         result["group"] = json{
             {"state",             c_state_names[static_cast<std::size_t>(group->get_state())]},
             {"error",             group->get_error()},
             {"asset",             group->get_asset_key()},
             {"node_count",        group->get_subgraph() ? group->get_subgraph()->nodes().size() : std::size_t{0}},
             {"parameters",        group_parameters},
-            {"inner_expressions", inner_expressions}
+            {"inner_expressions", inner_expressions},
+            {"inner_targets",     std::move(inner_targets)}
         };
     }
     if (const Texture_iterate_end_node* zone = dynamic_cast<const Texture_iterate_end_node*>(&node); zone != nullptr) {
@@ -1131,6 +1159,10 @@ namespace {
             {"runs_completed",   run.runs_completed},
             {"last_run_renders", run.last_run_renders}
         };
+    }
+    // The size a buffer or iteration zone renders at, as of the last evaluation; "size" of its parameters is the absolute choice.
+    if (node.get_target_size() != nullptr) {
+        result["target_size"] = node.render_target_size();
     }
     // The texture a sampler source (buffer, image, iteration zone) binds downstream.
     const erhe::graphics::Texture* sampled_texture = node.is_sampler_source() ? node.get_sampled_texture() : nullptr;

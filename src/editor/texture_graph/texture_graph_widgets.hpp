@@ -12,11 +12,16 @@ namespace editor {
 
 class Bake_refusal_cache;
 class Bake_mip_settings;
+class Target_size;
 enum class Bake_filter_class : unsigned int;
 
 // One line per bake slot compression refused for bake_serial, under the node's rows
 // (doc/editor/graph_texture.md "Compressed bakes").
 void imgui_bake_refusals(const Bake_refusal_cache& refusals, std::uint64_t bake_serial);
+
+// The resolution rows of a buffer or an iteration zone: the mode, then the scale with the resolved size
+// beside it, or the absolute size. True when a choice changed.
+[[nodiscard]] auto imgui_target_size_rows(Target_size& target_size, float scale) -> bool;
 
 // The mip filter rows of the classes (doc/editor/graph_texture.md). True at the edit that changes
 // the settings: a combo pick, or the end of a slider drag.

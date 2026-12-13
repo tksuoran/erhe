@@ -579,6 +579,7 @@ void Texture_output_node::imgui()
     // Output size (power-of-two stepper).
     graph_parameter_row("Size");
     if (imgui_enum_combo("size", m_size_index, c_size_names, 4, content_scale())) {
+        request_target_sizes();
         mark_dirty();
     }
 
@@ -672,7 +673,10 @@ void Texture_output_node::read_parameters(const nlohmann::json& in)
         const int size = in["size"].get<int>();
         for (int i = 0; i < 4; ++i) {
             if (c_size_values[i] == size) {
-                m_size_index = i;
+                if (m_size_index != i) {
+                    m_size_index = i;
+                    request_target_sizes();
+                }
                 break;
             }
         }

@@ -482,6 +482,23 @@ auto Texture_graph_node::render_target_size() const -> int
     return 128;
 }
 
+auto Texture_graph_node::get_target_size() -> Target_size*
+{
+    return nullptr;
+}
+
+void Texture_graph_node::request_target_sizes()
+{
+    const Texture_graph_node* outermost = this;
+    while (outermost->m_enclosing_group != nullptr) {
+        outermost = outermost->m_enclosing_group;
+    }
+    // A node outside a graph needs no request: entering one is a node change.
+    if (const std::shared_ptr<Graph_texture> graph_texture = outermost->get_owning_graph_texture(); graph_texture) {
+        graph_texture->graph().request_target_sizes();
+    }
+}
+
 auto Texture_graph_node::uses_display_scaled_preview() const -> bool
 {
     return true;

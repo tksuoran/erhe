@@ -448,7 +448,7 @@ NODE_SPECS = {
     "scratches":           ([],                      ["f"],    {"length": 0.25, "width": 0.4, "layers": 5.0, "waviness": 0.3, "angle": 0.0, "randomness": 0.3}),
     "profile":             (["f"],                   ["f"],    {"style": 0, "gradient": "GRADIENT", "width": 0.05}),
     "japanese_glyphs":     (["f"],                   ["f"],    {"sys": 0, "char": 1.0, "scale": 1.0, "rad": 0.025, "gs": 1.0, "bevel": 0.01}),
-    "buffer":              (["f", "rgb", "rgba"],    ["f", "rgb", "rgba"], {"size": 512, "pause": False, "format": "float16", "filter": "linear", "mipmap": False}),
+    "buffer":              (["f", "rgb", "rgba"],    ["f", "rgb", "rgba"], {"size": 512, "size_mode": "relative", "size_scale": 1.0, "pause": False, "format": "float16", "filter": "linear", "mipmap": False}),
     "output":              (["f", "rgb", "rgba"],    [],       {"name": "Texture Graph", "size": 1024, "assign": False}),
     "material_output":     (["rgba", "rgb", "f", "rgba", "f", "rgba", "rgb", "rgba", "f", "rgba", "rgb", "rgba"],
                             [],       {"name": "Material", "size": 1024, "assign": True}),
@@ -2017,6 +2017,7 @@ def section_buffer_format():
     direct, _, _, _, _ = reds_of(perlin, "direct")
     check(S, "the perlin reaches above 0.5", max(direct) > 128, f"max={max(direct)}")
 
+    set_param(buf, {"size": 512})  # the buffer has no output to take a size from
     chain(2, 4.0, 2, 0.25)  # A*4 then A*0.25
     for fmt in ["unorm8", "float16", "float32"]:
         set_param(buf, {"format": fmt})

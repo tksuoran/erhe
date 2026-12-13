@@ -7,6 +7,8 @@
 #include "graph_editor/graph_editor_widgets.hpp" // imgui_enum_combo, imgui_color_edit
 
 #include "texture_graph/bake_compression.hpp"
+#include "texture_graph/nodes/texture_target_size.hpp"
+#include "texture_graph/nodes/texture_target_tables.hpp"
 
 #include "erhe_math/hermite.hpp"
 
@@ -38,6 +40,38 @@ void imgui_bake_refusals(const Bake_refusal_cache& refusals, const std::uint64_t
         *result.out = '\0';
         graph_wrapped_text(ImVec4{1.0f, 0.5f, 0.2f, 1.0f}, text);
     }
+}
+
+auto imgui_target_size_rows(Target_size& target_size, const float scale) -> bool
+{
+    bool changed    = false;
+    int  mode_index = static_cast<int>(target_size.get_mode());
+    graph_parameter_row("Resolution");
+    if (imgui_enum_combo("size_mode", mode_index, c_target_size_mode_labels, c_target_size_mode_count, scale)) {
+        target_size.set_mode(static_cast<Target_size_mode>(mode_index));
+        changed = true;
+    }
+    if (target_size.get_mode() == Target_size_mode::absolute) {
+        int size_index = target_size.get_size_index();
+        graph_parameter_row("Size");
+        if (imgui_enum_combo("size", size_index, texture_target_tables::c_size_names, texture_target_tables::c_size_count, scale)) {
+            target_size.set_size_index(size_index);
+            changed = true;
+        }
+        return changed;
+    }
+    int scale_index = target_size.get_scale_index();
+    graph_parameter_row("Scale");
+    // The widest resolved size leaves the combo the same width at every one.
+    const float text_width = ImGui::CalcTextSize("2048").x;
+    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - text_width - ImGui::GetStyle().ItemSpacing.x);
+    if (imgui_enum_combo("size_scale", scale_index, c_target_scale_labels, c_target_scale_count, scale)) {
+        target_size.set_scale_index(scale_index);
+        changed = true;
+    }
+    ImGui::SameLine();
+    ImGui::Text("%d", target_size.get_size());
+    return changed;
 }
 
 namespace {

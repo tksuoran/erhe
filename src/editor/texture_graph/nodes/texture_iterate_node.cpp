@@ -8,6 +8,7 @@
 
 #include "texture_graph/texture_graph.hpp"
 #include "texture_graph/texture_graph_compose.hpp"
+#include "texture_graph/texture_graph_widgets.hpp"
 #include "texture_graph/texture_payload.hpp"
 #include "texture_graph/texture_renderer.hpp"
 
@@ -179,8 +180,9 @@ auto Texture_iterate_begin_node::get_end() const -> std::shared_ptr<Texture_grap
     return m_end.lock();
 }
 
-Texture_iterate_end_node::Texture_iterate_end_node()
+Texture_iterate_end_node::Texture_iterate_end_node(const Target_size_mode size_mode)
     : Texture_graph_node{"Iterate End"}
+    , m_target_size     {size_mode}
 {
     make_input_pin (Texture_pin_key::rgba, "init");
     make_input_pin (Texture_pin_key::rgba, "loop");
@@ -193,6 +195,7 @@ void Texture_iterate_end_node::set_begin(const std::shared_ptr<Texture_iterate_b
     if (begin) {
         begin->set_end(std::dynamic_pointer_cast<Texture_graph_node>(node_from_this()));
     }
+    request_target_sizes(); // the consumers of the begin's image outside the loop count for the zone
     mark_dirty();
 }
 
@@ -217,8 +220,8 @@ void Texture_iterate_end_node::evaluate(Texture_graph& graph)
 
 void Texture_iterate_end_node::imgui()
 {
-    graph_parameter_row("Resolution");
-    if (imgui_enum_combo("size", m_size_index, c_size_names, c_size_count, content_scale())) {
+    if (imgui_target_size_rows(m_target_size, content_scale())) {
+        request_target_sizes();
         mark_dirty();
     }
     graph_parameter_row("Iterations");
@@ -258,7 +261,7 @@ void Texture_iterate_end_node::write_parameters(nlohmann::json& out) const
 {
     const std::shared_ptr<Texture_iterate_begin_node> begin = m_begin.lock();
     out["zone"]       = begin ? begin->get_id() : std::size_t{0};
-    out["size"]       = render_target_size();
+    m_target_size.write(out);
     out["iterations"] = m_iterations;
     out["shrink"]     = m_shrink;
     out["format"]     = c_format_keys[static_cast<int>(m_format)];
@@ -270,14 +273,8 @@ void Texture_iterate_end_node::read_parameters(const nlohmann::json& in)
 {
     // An absent or unknown key keeps the current value (partial updates of texture_graph_set_parameter).
     m_saved_zone = read_zone(in, m_saved_zone);
-    if (in.contains("size") && in["size"].is_number_integer()) {
-        const int size = in["size"].get<int>();
-        for (int i = 0; i < c_size_count; ++i) {
-            if (c_size_values[i] == size) {
-                m_size_index = i;
-                break;
-            }
-        }
+    if (m_target_size.read(in)) {
+        request_target_sizes();
     }
     if (in.contains("iterations") && in["iterations"].is_number()) {
         m_iterations = std::clamp(in["iterations"].get<int>(), c_min_iterations, c_max_iterations);
@@ -404,8 +401,12 @@ auto Texture_iterate_end_node::preview_output_index() const -> int
 
 auto Texture_iterate_end_node::render_target_size() const -> int
 {
-    const int index = std::clamp(m_size_index, 0, c_size_count - 1);
-    return c_size_values[index];
+    return m_target_size.get_size();
+}
+
+auto Texture_iterate_end_node::get_target_size() -> Target_size*
+{
+    return &m_target_size;
 }
 
 auto Texture_iterate_end_node::uses_display_scaled_preview() const -> bool

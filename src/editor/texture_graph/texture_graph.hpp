@@ -13,6 +13,9 @@ namespace editor {
 // here (doc/editor/texture_graph.md decision 8). evaluate_if_dirty() runs
 // directly on the live graph.
 //
+// Relative target sizes (doc/editor/texture_graph.md "Buffer node") are resolved
+// before an evaluation, and only after a node, a link or a size changed.
+//
 // Evaluation is incremental: only dirty nodes and their downstream dependents
 // re-run; clean nodes keep their cached output payloads. Structural edits mark
 // the affected nodes dirty at the edit site (Texture_graph_window insert /
@@ -24,11 +27,18 @@ public:
     // dirty.
     void evaluate_if_dirty();
 
+    // The same for a group's subgraph, whose target sizes the outermost graph resolves.
+    void evaluate_subgraph_if_dirty();
+
+    // The next evaluation resolves the target sizes again. Node and link changes of this graph
+    // request it by themselves; Texture_graph_node::request_target_sizes() forwards the others.
+    void request_target_sizes();
+
     // Forces the next evaluation to re-run every node regardless of per-node
     // dirty state.
     void mark_dirty();
 
-    // True when any node (or the whole graph) is marked dirty.
+    // True when any node (or the whole graph) is marked dirty, or target sizes are to be resolved.
     [[nodiscard]] auto is_evaluation_needed() const -> bool;
 
     // Returns whether a full re-evaluation was requested and clears the
@@ -41,9 +51,13 @@ public:
     [[nodiscard]] auto are_keys_compatible(std::size_t source_key, std::size_t sink_key) const -> bool override;
 
 private:
-    void evaluate();
+    void evaluate_nodes();
 
-    bool m_dirty{true};
+    // Sets the size of every relative target here and in the subgraphs; one that changes is marked dirty.
+    void resolve_target_sizes();
+
+    bool m_dirty               {true};
+    bool m_target_sizes_pending{true};
 };
 
 } // namespace editor

@@ -5,6 +5,7 @@
 
 #include "texture_graph/bake_key_builder.hpp"
 #include "texture_graph/texture_graph_compose.hpp"
+#include "texture_graph/texture_graph_widgets.hpp"
 #include "texture_graph/texture_payload.hpp"
 #include "texture_graph/texture_renderer.hpp"
 
@@ -16,15 +17,15 @@
 #include <imgui/imgui.h>
 #include <nlohmann/json.hpp>
 
-#include <algorithm>
 #include <string>
 
 namespace editor {
 
 using namespace texture_target_tables;
 
-Texture_buffer_node::Texture_buffer_node(App_context& context, const Texture_target_format format)
+Texture_buffer_node::Texture_buffer_node(App_context& context, const Texture_target_format format, const Target_size_mode size_mode)
     : Texture_graph_node{"Buffer"}
+    , m_target_size     {size_mode}
     , m_format          {format}
 {
     // context is unused during construction (the part-ctor rule forbids reading
@@ -76,8 +77,12 @@ auto Texture_buffer_node::preview_output_index() const -> int
 
 auto Texture_buffer_node::render_target_size() const -> int
 {
-    const int index = std::clamp(m_size_index, 0, c_size_count - 1);
-    return c_size_values[index];
+    return m_target_size.get_size();
+}
+
+auto Texture_buffer_node::get_target_size() -> Target_size*
+{
+    return &m_target_size;
 }
 
 auto Texture_buffer_node::connected_input_index() const -> int
@@ -160,8 +165,8 @@ auto Texture_buffer_node::request_programs(Texture_renderer& renderer) -> Textur
 
 void Texture_buffer_node::imgui()
 {
-    graph_parameter_row("Resolution");
-    if (imgui_enum_combo("size", m_size_index, c_size_names, c_size_count, content_scale())) {
+    if (imgui_target_size_rows(m_target_size, content_scale())) {
+        request_target_sizes();
         mark_dirty();
     }
     graph_parameter_row("Format");
@@ -190,7 +195,7 @@ void Texture_buffer_node::imgui()
 
 void Texture_buffer_node::write_parameters(nlohmann::json& out) const
 {
-    out["size"]   = render_target_size();
+    m_target_size.write(out);
     out["pause"]  = m_pause;
     out["format"] = c_format_keys[static_cast<int>(m_format)];
     out["filter"] = c_filter_keys[static_cast<int>(m_filter)];
@@ -199,14 +204,8 @@ void Texture_buffer_node::write_parameters(nlohmann::json& out) const
 
 void Texture_buffer_node::read_parameters(const nlohmann::json& in)
 {
-    if (in.contains("size")) {
-        const int size = in["size"].get<int>();
-        for (int i = 0; i < c_size_count; ++i) {
-            if (c_size_values[i] == size) {
-                m_size_index = i;
-                break;
-            }
-        }
+    if (m_target_size.read(in)) {
+        request_target_sizes();
     }
     m_pause = in.value("pause", m_pause);
     // An absent or unknown key keeps the current value (partial updates of texture_graph_set_parameter).

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "texture_graph/nodes/texture_target_size.hpp"
 #include "texture_graph/texture_graph_node.hpp"
 
 namespace editor {
@@ -8,8 +9,8 @@ class App_context;
 
 // Buffer node: an explicit render-to-texture cut point
 // (doc/editor/texture_graph.md; Material Maker's gen_buffer.gd). It renders its
-// connected input subtree ONCE into a persistent square texture at a chosen
-// power-of-two resolution, then exposes that texture as a sampler2D source
+// connected input subtree ONCE into a persistent square texture at an absolute
+// power-of-two resolution or a scale of its consumers' (Target_size), then exposes that texture as a sampler2D source
 // downstream - so a filter that samples its input many times (blur, warp) reads
 // cheap texture taps instead of the whole upstream subtree being inlined per
 // tap.
@@ -29,8 +30,8 @@ class App_context;
 class Texture_buffer_node : public Texture_graph_node
 {
 public:
-    // format is the new-node default, or the one a saved graph without the key reads as.
-    Texture_buffer_node(App_context& context, Texture_target_format format);
+    // format and size_mode are the new-node defaults, or what a saved graph without the keys reads as.
+    Texture_buffer_node(App_context& context, Texture_target_format format, Target_size_mode size_mode);
 
     // Implements Texture_graph_node
     void evaluate           (Texture_graph& graph) override;
@@ -45,8 +46,9 @@ public:
     [[nodiscard]] auto get_target_options   () const -> Texture_target_options override;
     [[nodiscard]] auto preview_output_index () const -> int   override;
     [[nodiscard]] auto render_target_size   () const -> int   override;
+    [[nodiscard]] auto get_target_size      () -> Target_size* override;
     // The buffer's texture is sampled by downstream compositions at its
-    // configured resolution (the "size" parameter) - never display-scaled.
+    // own resolution - never display-scaled.
     [[nodiscard]] auto uses_display_scaled_preview() const -> bool override { return false; }
 
 private:
@@ -54,7 +56,7 @@ private:
     // channel count (rgba > rgb > f); -1 when nothing is connected.
     [[nodiscard]] auto connected_input_index() const -> int;
 
-    int                   m_size_index{2};    // 0:128 1:256 2:512 3:1024 4:2048
+    Target_size           m_target_size;
     bool                  m_pause     {false};
     Texture_target_format m_format    {Texture_target_format::float16};
     Texture_target_filter m_filter    {Texture_target_filter::linear};

@@ -60,10 +60,12 @@ enum class Node_defaults : unsigned int
         node->set_factory_type_name(type_name);
         return node;
     }
+    // A saved target without a size key rendered at the 512 the absolute choice starts with.
+    const Target_size_mode size_mode = (defaults == Node_defaults::saved_graph) ? Target_size_mode::absolute : Target_size_mode::relative;
     if (type_name == "buffer") {
         // A saved buffer without the format key was rendered 8-bit.
         const Texture_target_format format = (defaults == Node_defaults::saved_graph) ? Texture_target_format::unorm8 : Texture_target_format::float16;
-        std::shared_ptr<Texture_graph_node> node = std::make_shared<Texture_buffer_node>(context, format);
+        std::shared_ptr<Texture_graph_node> node = std::make_shared<Texture_buffer_node>(context, format, size_mode);
         node->set_factory_type_name(type_name);
         return node;
     }
@@ -73,7 +75,7 @@ enum class Node_defaults : unsigned int
         return node;
     }
     if (type_name == texture_iterate_end_type) {
-        std::shared_ptr<Texture_graph_node> node = std::make_shared<Texture_iterate_end_node>();
+        std::shared_ptr<Texture_graph_node> node = std::make_shared<Texture_iterate_end_node>(size_mode);
         node->set_factory_type_name(type_name);
         return node;
     }

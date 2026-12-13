@@ -483,6 +483,7 @@ Texture_group_node::~Texture_group_node() noexcept
 
 void Texture_group_node::release_subgraph()
 {
+    request_target_sizes(); // every change of the subgraph, a new asset included, releases the previous one
     if (m_subgraph) {
         for (const std::shared_ptr<Texture_graph_node>& node : m_subgraph->nodes()) {
             node->set_enclosing_group(nullptr);
@@ -1212,7 +1213,7 @@ void Texture_group_node::evaluate(Texture_graph&)
         }
         m_inputs_dirty = false;
     }
-    m_subgraph->graph().evaluate_if_dirty();
+    m_subgraph->graph().evaluate_subgraph_if_dirty();
 }
 
 auto Texture_group_node::get_linked_output(const std::size_t i) const -> Texture_payload
