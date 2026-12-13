@@ -1,6 +1,6 @@
 # Block compression on native Metal
 
-Status: proposed
+Status: in progress
 
 Compressed texture graph bakes, and the other users of
 `erhe::graphics::Block_compressor`, on the Metal and Metal 4 backends. Extends
@@ -121,15 +121,18 @@ looks further. `ASTCENC_FLG_MAP_NORMAL` is not the answer: it sets the
 weights for the L + A layout (X in RGB, Y in alpha), which is not the
 layout the shader reads.
 
-The bake config (`Block_compression_effort::high` on the CPU): preset
-medium, then `tune_db_limit` set to the very thorough preset's value, so a
-single plane result never ends the search, and
-`tune_2plane_early_out_limit_correlation` 0.99, the value astc-encoder itself
-uses for normal maps. It is used for every slot of a bake, as decision D2
-gives every ASTC bake target the high effort encoder. `fast` stays the
-fastest preset, unchanged, for the glTF load-time reduction.
+The CPU encoder therefore takes one of three configs, `Cpu_astc_effort`:
 
-Cost: every block runs medium's full search (four partitions, 77 % of the
+- `fast`: the fastest preset, unchanged, for the glTF load-time reduction.
+- `medium`: the plain medium preset, for the bakes of base color, emissive
+  and occlusion.
+- `medium_dual_plane`: preset medium, then `tune_db_limit` set to the very
+  thorough preset's value, so a single plane result never ends the search,
+  and `tune_2plane_early_out_limit_correlation` 0.99, the value astc-encoder
+  itself uses for normal maps. For the two channel bakes: normal and
+  metallic-roughness.
+
+Cost of `medium_dual_plane`: every block runs medium's full search (four partitions, 77 % of the
 block modes, three candidates) with no early exit - several times the
 fastest preset. The repository has no figure for it; one megapixel per second
 on one core in Release is a guess (1.4 s for a 1024 chain, 5.6 s for 2048),
@@ -170,7 +173,7 @@ uncompressed with the existing "samples neither" report.
 `Scene_settings::graph_bake_block_family`, enum `Graph_bake_block_family`:
 `automatic` (the default), `bc`, `astc_4x4`. Row "Compressed Bake Family"
 under "Texture Graph Bakes" in Properties; MCP `set_scene_settings`; the
-struct's next version (8). The name and the default are open decision O5.
+struct's next version (8).
 
 One function resolves it, `get_block_family(device, choice)`:
 
@@ -297,8 +300,14 @@ open:
   worktree; steps 3 - 6 after the bake mip plan's step 9 ("Order with the
   bake mip plan").
 - BC7 preset of bake encodes: ultrafast, shared with the glTF load, for
-  milestone 1. Whether `high` means `basic` for BC7 is chosen from step 2's
+  milestone 1. Whether bakes take `basic` for BC7 is chosen from step 2's
   timing and PSNR, and lands with a recipe bump of its own.
+- ASTC configs: "Use dual plane for 2 channel textures, not for base color
+  for example". The dual plane config is for normal and metallic-roughness;
+  the other slots take plain medium.
+- The scene property of decision M2 is named, valued and defaulted as
+  written there, and a choice the device lacks falls back silently, with the
+  row showing why.
 
 ## Steps
 
@@ -329,23 +338,23 @@ scripts launch their editors with `--headless`.
    `basisu::bc_spmd::encode_bc5()` / `encode_bc4()` (scalar, `high_quality`
    true), after `bc_spmd::init()` once; the "has no CPU encoder" branch goes;
    the `Block_encode_format` comments read "R and G" and "R".
-   ASTC: `Image_reduction::cpu_effort` (`Block_compression_effort`, default
-   `fast`); `Astc_encoder` takes it, and `high` is the bake config of "ASTC
-   dual plane on the CPU". No caller sets `high` yet, so no stored byte
+   ASTC: `Image_reduction::cpu_astc_effort` (`Cpu_astc_effort`, default
+   `fast`) with the three configs of "ASTC dual plane on the CPU";
+   `Astc_encoder` takes it. No caller sets it yet, so no stored byte
    changes. `CHANGELOG.md`.
    Tests, `test_image_encoder.cpp`: a BC5 and a BC4 chain have
    `get_reduced_byte_count()` bytes and the full level count; level 0 of the
    normal image of `test_block_compressor.cpp` decodes (in the test: two
    endpoints, eight values) within 41 dB over R and G, the floor of
    `Block_compressor_test.bc5_normal`; constant 0 and constant 255 decode
-   exactly. ASTC `high` on that normal image in the two channel layout: at
+   exactly. ASTC `medium_dual_plane` on that normal image in the two channel layout: at
    least half of the blocks are dual plane (`astcenc_get_block_info()`) and
    the PSNR over R and G clears 45 dB, the floor of
    `Block_compressor_test.astc_4x4_normal_dual_plane`; `fast` writes a
-   smaller share and stays under `high`. A share or a floor that is not
+   smaller share and stays under it. A share or a floor that is not
    reached is reported with the figures, not tuned in the step.
    `test_block_compressor.cpp`: `reduction_encodes_levels_on_the_cpu`
-   reduces with a null compressor to BC7, BC5, BC4 and ASTC 4x4 (`high`) and
+   reduces with a null compressor to BC7, BC5, BC4 and ASTC 4x4 (`medium_dual_plane`) and
    holds the floors of the GPU cases through `expect_psnr_floor()`, which
    decodes on the GPU where the device samples the format.
    `Image_encoder.DISABLED_encode_timing` logs the wall time and PSNR of one
@@ -376,7 +385,8 @@ scripts launch their editors with `--headless`.
 4. Editor: the gates and the bake effort. `can_encode_bake(format)` is true
    for every format `get_block_encode_format()` names and takes no
    compressor; `encode_bake()` loses its "needs the GPU block compressor"
-   text and sets `cpu_effort` `high`; `c_bake_encode_recipe_version` goes up
+   text and sets `cpu_astc_effort` by the slot's layout (two channels:
+   `medium_dual_plane`, else `medium`); `c_bake_encode_recipe_version` goes up
    by one; `Texture_graph_baker::compress_bakes()` loses the `is_available()`
    return and `Bake_compressor` holds a `Block_compressor*`; the export gate
    and its text in `scene_export.cpp` go; `Graph_bake_store::can_encode()`,
@@ -531,26 +541,6 @@ Phase 2 units, briefed when it starts:
   ask for (`sonnet` for BC5 / BC4 and ASTC `Fast`, `opus` for ASTC `High`).
 - 11. Documents and the final pass.
 
-## Open decisions
-
-Each needs the user's ruling before the step it names starts. The labels
-skip the decisions already ruled ("Rulings", decision M5).
-
-- O2. What is left of the CPU and GPU quality gap. The ASTC bake config and
-  the recipe bump are decided ("ASTC dual plane on the CPU", decision M4);
-  the keys stay shared. Left for step 2's figures: if the config costs too
-  much on the color slots (base color, emissive, occlusion), they take plain
-  medium and only the two channel slots take the dual plane config.
-  Recommendation: one config for every slot unless a 2048 chain takes more
-  than a few seconds in Release.
-- O5. The property's name, values and default (step 3). Recommendation as in
-  decision M2: `graph_bake_block_family`, `automatic` / `bc` / `astc_4x4`,
-  default `automatic` = BC where sampled, so no existing scene changes. The
-  alternative default for a Quest project is `astc_4x4`, set per scene.
-- O6. A choice the device lacks falls back silently, with the row showing
-  why (decision M2). Recommendation: keep it silent; the alternative is one
-  log line per scene load.
-
 ## Harness
 
 `doc/agents/orchestration_harness.md` governs roles, briefs, reports, review
@@ -606,8 +596,8 @@ the nodes; the graphics lane builds test targets, not the editor.
 ## Measurements
 
 Filled by step 2: wall time and PSNR of one chain per format and effort (BC7,
-BC5, BC4, ASTC 4x4 `fast` and `high`) at 1024 and 2048, Debug and Release, on
-one worker, and the dual plane share of ASTC `high` on the two channel normal
+BC5, BC4, ASTC 4x4 in its three configs) at 1024 and 2048, Debug and Release, on
+one worker, and the dual plane share of `medium_dual_plane` on the two channel normal
 map.
 
 ## Later
