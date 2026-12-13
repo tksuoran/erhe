@@ -182,7 +182,7 @@ Item 48 is being built.
     output, the largest where there are several; ruled, ready
     (`doc/plans/texture_graph_node_resolution.md`).
 48. Block compression on native Metal: reviewed and ruled by the user
-    (2026-12-13), being built; review R2 and steps 6 and 7 remain
+    (2026-12-13), being built; review R2 and step 7 remain
     (`doc/plans/metal_block_compression.md`).
 
 ## MoltenVK retirement

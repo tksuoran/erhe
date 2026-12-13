@@ -242,6 +242,11 @@ The texture heap manages Path A samplers through Metal argument buffers.
 - `allocate(texture, sampler)` returns a material index into the
   texture-heap sampler's array; the shader reads this index from the
   material UBO and samples via `s_textures[index]` / equivalent.
+- `allocate()` also takes the Metal texture and sampler handles of the slot.
+  `bind()` and the argument buffer encode may run on the render thread after
+  the main thread destroyed a `Texture` the heap names; the Metal object lives
+  until the frames in flight complete, the `Texture` does not, so they never
+  read the `Texture` again (`metal4_texture_heap` does the same).
 - `bind()` encodes when the slots changed or the current argument buffer
   was encoded in an earlier frame, then calls `setFragmentBuffer` +
   `useResource(Read | Sample)` for the fragment stage only (a vertex
@@ -253,6 +258,23 @@ The texture heap manages Path A samplers through Metal argument buffers.
   There are no "reserved slots" for named samplers anymore -- dedicated
   samplers (shadow, post-process inputs, etc.) live in discrete set 0 and
   never consume argument-buffer slots.
+
+### Block compressed formats
+
+`get_format_properties()` reads the generated table
+(`metal_pixel_format_table.cpp`, `scripts/metal_format_tables/generate.py`)
+for the GPU family the device resolves, Apple families before Mac2. The table
+holds ASTC LDR rows, filterable in every Apple family and absent in Mac2. BC is
+not read from the table: it is filterable where
+`MTL::Device::supportsBCTextureCompression()` is true (read once at device
+init, which includes the Apple7 and Apple8 Macs the table lacks) and
+unsupported otherwise. The M4 Pro reports BC and ASTC 4x4 on Metal and Metal 4,
+so the texture graph can compress its bakes in either family
+(`doc/editor/graph_texture.md` "Bake format"). Metal has no GPU block
+compressor (`doc/erhe/graphics.md` "GPU block compressor"); blocks come from
+the CPU encoders and are uploaded with the blit copies, which derive the
+pitches of a block compressed copy. Test: `erhe_graphics_gpu_tests`
+`Gpu_test.device_caps_block_formats_upload_and_sample`.
 
 ### Coordinate Conventions
 

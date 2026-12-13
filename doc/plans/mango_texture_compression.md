@@ -18,8 +18,8 @@ and the tests workflow green (Windows, Linux, macOS, Android).
   issues" that upstream does not carry yet; then upstream again):
   mango-core, mango-image and, on Vulkan, `mango-vulkan-codec`; the
   vendored `src/mango/` is gone.
-- `erhe::graphics::Block_compressor` (Vulkan; unavailable elsewhere),
-  owned by the editor, used by the glTF load-time reduction and the
+- `erhe::graphics::Block_compressor` (Vulkan; the CPU encoders elsewhere,
+  `doc/erhe/graphics.md` "GPU block compressor"), owned by the editor, used by the glTF load-time reduction and the
   texture graph.
 - Texture graph bakes compressed by a scene property and on the compress command
   (`texture_graph.compress`, MCP `compress_graph_texture`), formats from
@@ -39,8 +39,6 @@ and the tests workflow green (Windows, Linux, macOS, Android).
 3. Open points, each unverified or outside this plan's steps:
    - the `pc` target under `graph_textures` `prepare` (BC7 / BC5 / BC4)
      has not run; the verify group covers `quest`;
-   - the GPU ASTC path in the editor has run only in the export: a device
-     that samples BC (the M4 Pro) compresses bakes to BC;
    - a material whose layout settings come from a style gets the defaults
      back when a compressed bake is dropped;
    - an OpenXR runtime submits to the graphics queue inside `xrEndFrame`
@@ -126,8 +124,10 @@ User rulings of 2026-12-06.
   candidates; the two channel sources leave B at zero, so the second plane
   falls on G. An ASTC target whose source has alpha below one is encoded by
   erhe's CPU astc-encoder (`reduce_rgba8_image`) until mango encodes alpha
-  (t0rakka/mango#69). The family is BC where the running device samples BC, else ASTC
-  4x4; the `quest` target of the prepared assets always asks for ASTC.
+  (t0rakka/mango#69). The family is the scene's choice resolved against what the
+  running device samples (`Scene_settings::graph_bake_block_family`, automatic
+  is BC where sampled, `doc/editor/graph_texture.md` "Bake format"); the `quest`
+  target of the prepared assets always asks for ASTC.
 
   The standard shader already reads both layouts: the normal map encoding
   selects the two channel RG decode, and the per-material channel indices

@@ -1379,8 +1379,12 @@ compressor owns one `mango::vulkan::Allocator` adopting the device's
 `VmaAllocator` and one `mango::vulkan::TextureCompressor` on the graphics
 queue, whose submits take `get_queue_mutex()` for the `vkQueueSubmit` only;
 `compress()` blocks until its fence signals, and calls are serialized. Each
-codec compiles its shaders on its first encode. On OpenGL, Metal and none
-`is_available()` is false and `compress()` returns `unavailable`. The
+codec compiles its shaders on its first encode. Only the Vulkan backend has a
+GPU encoder: on OpenGL, Metal, Metal 4 and none `is_available()` is false and
+`compress()` returns `unavailable`. That means "no GPU block encoder", not
+"cannot compress": every caller keeps the CPU encoders of "Image reduction"
+(`reduce_rgba8_image()` chooses per chain), so the texture graph bakes and the
+glTF load-time reduction compress on those backends too. The
 compressor is destroyed before its `Device`. Plan:
 `doc/plans/mango_texture_compression.md`. Tests: `erhe_graphics_gpu_tests`
 `Block_compressor_test.*`.
@@ -1396,9 +1400,9 @@ Universal brings. Both run on any thread; an inflate to any other size than
 
 `reduce_rgba8_image()` (`erhe_graphics/image_encoder.hpp`) turns a
 single-level RGBA8 image into a downscaled and, with an encode format, block
-encoded mip chain (BC7 or ASTC 4x4, `doc/plans/memory_budget.md` step 6;
-BC5 and BC4, which only the GPU compressor encodes, for the texture graph
-bakes of doc/editor/graph_texture.md); `max_level_count` stops the chain
+encoded mip chain (BC7, BC5, BC4 or ASTC 4x4, `doc/plans/memory_budget.md`
+step 6; BC5 and BC4 serve the texture graph bakes of
+doc/editor/graph_texture.md); `max_level_count` stops the chain
 after that many levels.
 The levels are halved on the CPU: each level from the one above, kept in
 float, with sRGB RGB in linear light and alpha linear, clamped to [0, 1].
@@ -1524,14 +1528,58 @@ without normalizing or widening.
 `make_rgba8_mip_chain()` returns the RGBA8 levels without encoding them. Given a `Block_compressor` that can encode the target format, each
 level is encoded on the GPU from host pixels with the `high` effort, sRGB
 codes going to the sRGB target unchanged; ASTC sources with alpha below one
-stay on the CPU encoders (bc7e ultrafast, astc-encoder fastest), since the
+stay on the CPU encoders, since the
 GPU ASTC encoders write no alpha (t0rakka/mango#69). A failed GPU encode is
-logged and the CPU encodes the rest of the chain. The glTF decode workers
+logged and the CPU encodes the rest of the chain. Without a compressor, or
+one that cannot encode the format, every level is encoded on the CPU, on any
+backend and on the calling thread.
+
+The four CPU encoders: BC7 (`bc7e_scalar`, ultrafast), BC5 and BC4
+(`basisu::bc_spmd::encode_bc5()` / `encode_bc4()`, scalar, high quality; BC5
+is two BC4 blocks) and ASTC 4x4 (astc-encoder). The 4 x 4 blocks are gathered
+with the edge clamp. `Image_reduction::cpu_astc_effort` (`Cpu_astc_effort`)
+picks the astc-encoder config:
+
+- `fast`: preset fastest, the default and the glTF load-time reduction's.
+- `medium`: preset medium.
+- `medium_dual_plane`: preset medium with `tune_db_limit` of the very thorough
+  preset and `tune_2plane_early_out_limit_correlation` 0.99. Every preset can
+  write dual plane blocks, but a block whose single plane result meets the
+  quality target (medium: 52.9 dB) never looks for one, and a smooth two
+  channel image meets it; the changed values remove that early out. The
+  config is for the two channel images (X and Y, or metallic and roughness,
+  in R and G with the identity swizzle, which the texture graph bakes use);
+  `ASTCENC_FLG_MAP_NORMAL` sets weights for another layout (X in RGB, Y in
+  alpha) and is not used.
+
+Measured on the M4 Pro, one thread, one chain of a two channel bump field
+(R and G; `Image_encoder.DISABLED_encode_timing`, run with
+`--gtest_also_run_disabled_tests`); Debug has the encoder target optimized:
+
+| Chain (ms) | 1024 Debug | 1024 Release | 2048 Debug | 2048 Release | PSNR 2048 (dB) |
+|---|---|---|---|---|---|
+| BC7 ultrafast | 178 | 63 | 639 | 136 | - |
+| BC5 | 144 | 22 | 569 | 79 | 61.1 |
+| BC4 | 133 | 11 | 530 | 46 | 59.4 |
+| ASTC `fast` | 179 | 68 | 658 | 214 | 53.2 |
+| ASTC `medium` | 372 | 257 | 1079 | 627 | 54.4 |
+| ASTC `medium_dual_plane` | 1371 | 1236 | 4612 | 4075 | 59.3 |
+
+The dual plane share of the ASTC blocks at 2048 is 0 (`fast`), 0.07
+(`medium`) and 0.79 (`medium_dual_plane`). On the denser 128 x 128 normal
+image of the tests `medium` and `medium_dual_plane` both reach 42.7 dB with a
+share of 0.94, and astc-encoder reaches 44.7 dB at most at any preset, so the
+CPU floor of the tests is 42 dB against the GPU `high` encoder's 45 dB.
+
+The encoder sources (astc-encoder and basis_universal's BC7, BC4 and BC5
+encoders, with the resampler) are the static library `erhe_graphics_encoders`,
+compiled with optimization in Debug (`-O2`; MSVC keeps its Debug flags): an
+unoptimized ASTC encode of one 2048 chain took 372 s. The glTF decode workers
 call it with `Gltf_device_options::block_compressor`, concurrently;
 `compress()` serializes them. The two encoders write different bytes of the
 same format and size, so a cached reduction (`erhe_gltf`
 `image_reduction_cache`) is valid whichever encoder made it. Tests:
-`erhe_graphics_tests` `Image_encoder.*` (CPU; the wrap, odd-size and Lanczos
+`erhe_graphics_tests` `Image_encoder.*` (CPU; the BC5, BC4 and ASTC dual plane chains, the wrap, odd-size and Lanczos
 cases - one halving against the kernel, and the plateaus of a step edge - the
 kernel filters, the unit vector modes and the widening), `erhe_graphics_gpu_tests`
 `Block_compressor_test.reduction_*` (GPU).

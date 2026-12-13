@@ -234,7 +234,9 @@ the scene's choice below. A graph has one version of each bake resident:
 
 - **Uncompressed**: the bakes as rendered or uploaded, bound to the materials.
 - **Native compressed**: the compressed versions are bound ("Compressed
-  bakes"), from the editor asset where it holds them, else encoded. An
+  bakes"), from the editor asset where it holds them, else encoded by
+  background jobs ("Encode jobs"); the uncompressed bakes stay bound until the
+  blocks are ready. An
   uncompressed bake leaves the GPU when every slot that samples it samples a
   compressed version and the editor asset holds its item; the output node
   keeps where it is stored (`Stored_bake`). Without a stored copy - no editor
@@ -305,7 +307,8 @@ bakes.
 
 A compression takes the stored blocks of a bake where the editor asset holds
 them, else reads the bake back to host pixels
-(`Texture_renderer::read_level_0()`, a self-contained submit and wait), so it
+(`Texture_renderer::read_level_0()`, a self-contained submit and wait) and
+queues an encode job ("Encode jobs"), so it
 runs where the frames that recorded the bakes were submitted: the start of
 `Texture_graph_baker::update()`, the MCP dispatch, which precedes the frame's
 bakes, and an `Imgui_windows::queue()` entry, which runs at the start of the
@@ -315,9 +318,9 @@ the texture graph exports do. A graph with a bake
 pending (`Graph_texture::has_pending_bake()`: an evaluation, an output
 node's render or its program, or an iteration run in progress) is not
 compressed: the command
-reports "bake pending". The pixels go to
-`erhe::graphics::Block_compressor` as host pixels, never as a texture source:
-the two channel layouts are rearranged on the host. A bake is in its slot's
+reports "bake pending". The pixels go to the encoder as host pixels
+(`encode_bake()`, which hands them to `reduce_rgba8_image()`), never as a
+texture source: the two channel layouts are rearranged on the host. A bake is in its slot's
 format (`get_bake_format()`: sRGB for the color slots, UNORM for the data
 slots; `doc/editor/texture_graph.md` "Color encoding"), so the encoder takes
 its codes as stored; a bake in another format is left uncompressed with a
@@ -336,8 +339,8 @@ gives every compressed store item and Export item a new key.
 The slot a bake feeds decides its format and layout through
 `get_bake_slot_policy()` (`texture_graph/bake_compression.hpp`), the one place
 that names block formats (decision D2 of
-`doc/plans/mango_texture_compression.md`). The family is BC where the device
-samples every BC format of the policy, else ASTC 4x4:
+`doc/plans/mango_texture_compression.md`). The block family of "Bake format"
+(BC or ASTC 4x4) picks the column:
 
 | Slot | BC | ASTC | Layout | Material setting |
 |---|---|---|---|---|
@@ -349,7 +352,17 @@ samples every BC format of the policy, else ASTC 4x4:
 The two channel sources are read from the channels the material reads before
 the change (the Material output node's ORM bake: roughness G, metallic B,
 occlusion R). An ASTC target whose source has alpha below one is encoded on
-the CPU (`reduce_rgba8_image`), since the GPU ASTC encoders write no alpha.
+the CPU (`reduce_rgba8_image`), since the GPU ASTC encoders (Vulkan) write no
+alpha.
+
+The CPU astc-encoder takes one config per slot layout
+(`Image_reduction::cpu_astc_effort`, `doc/erhe/graphics.md` "Encoding"): the
+two channel slots (normal, metallic-roughness) `medium_dual_plane`, the others
+`medium` (the user's ruling of 2026-12-13: dual plane for two channel
+textures, not for base color). Plain `medium` quits on a smooth two channel
+image after one plane (its 52.9 dB target) and writes dual plane blocks for 7 %
+of a 2048 field, 54.4 dB; `medium_dual_plane` writes 79 % and reaches 59.3 dB,
+at 4.1 s a chain in Release on one thread against 0.6 s.
 
 - The Material output node compresses each of its bakes that its assigned
   material's slot holds, and binds the compressed texture into that slot.
@@ -360,16 +373,68 @@ the CPU (`reduce_rgba8_image`), since the GPU ASTC encoders write no alpha.
   kinds, or to materials that read different channels, stays uncompressed.
 - A compressed texture is a content-library texture without
   `Item_flags::show_in_ui`, like the bake it replaces.
-- Off Vulkan the compressor is unavailable: the command reports so, and the
-  bakes stay uncompressed.
+- A backend without a GPU block compressor (OpenGL, Metal, Metal 4) encodes
+  every format of the policy with the CPU encoders. A device that samples
+  neither family (`none`) leaves the bakes uncompressed, and the command
+  reports so.
 - Each output node keeps, per material, the settings its compression of each
   slot changed (`Material_layout_snapshot`, only those of the slot), so two
   nodes compressing different slots of one material restore only their own,
   and a save writes the uncompressed layout ("Saving and Export").
 
 The encoding is `make_bake_layout_pixels()` (the bake in its slot's layout)
-and `encode_bake()` (the GPU compressor, or the CPU astc-encoder), which the
-compress command and an Export share.
+and `encode_bake()` (the GPU compressor where the backend has one that
+writes the format, else the CPU encoders), which the encode jobs, the store
+task and an Export share.
+
+### Encode jobs
+
+An encode job (`Bake_encode_job`, `texture_graph/bake_encode_jobs.hpp`) is one
+slot's encode of one bake. It owns its layout pixels (`Bake_layout_pixels`)
+and holds no texture, so a background worker runs it and any thread may drop
+the last reference. `Bake_encode_jobs` holds the jobs of the editor, keyed by
+`make_bake_encode_key()`: the bake serial of the node's render, the slot's
+`Bake_use` and the block family. A job of an older bake or another family
+therefore never matches a later request.
+
+`Bake_compressor::find_blocks()` of each slot takes the blocks of a finished
+job, else the stored blocks, else reads the bake back, makes the layout pixels
+and queues a job on `App_context::background_executor`. The readback, the
+layout and the install run on the main thread; only `encode_bake()` runs on a
+worker. A job that finishes enqueues a call on `Scene_commit_queue`; once
+every job of its graph is done that call requests one format update, whose
+`compress()` finds the blocks and uploads them.
+
+- **A node's slots change together**: a node binds none of its compressed
+  textures until no slot of it is pending, so the material layout never
+  changes for one slot alone.
+- **Limit**: a graph starts jobs only while the layout pixels alive in jobs
+  are below 128 MiB (`c_encode_budget_bytes`), a graph that has jobs always
+  excepted; the format update of another graph waits (it counts in
+  `get_encode_graph_count()`) until a job finishes. One graph may exceed the
+  limit.
+- **The compress command** (`Texture_graph_baker::compress_graph_texture()`)
+  ignores the limit and waits: `Bake_encode_jobs::finish()` runs on the
+  calling thread every job no worker has started, one after the other, then
+  waits for those that run on workers, and the command reports from the
+  blocks. Workers take jobs meanwhile, and no job runs twice.
+- **Sharing with a store**: the store task takes the blocks of the jobs in
+  flight for a bake it stores (`Shared_encode`) instead of encoding them
+  again, and finishes them as the command does, on its worker.
+- **Drops**: each compression keeps the jobs its nodes still need and drops
+  the rest, so a removed node, an edit that bakes again, a switch of the block
+  family or a switch to uncompressed drops the jobs concerned. A scene close
+  (`Texture_graph_baker::on_close_scene()`) drops those of its graphs. A job
+  that has not started never runs; one that runs finishes and its blocks are
+  dropped.
+- **Quitting**: `stop_encode_jobs()` runs in the shutdown order of
+  `doc/editor/editor.md` "Worker executors" and drops every job, one a store
+  holds included: none starts from then on, and the baker's destructor waits
+  for the encodes that run.
+- **Reporting**: MCP `get_async_status` `texture_encodes` counts the graphs
+  with jobs and those waiting for the limit; `idle` waits for them
+  (`App_context::is_idle()`). They are not part of `is_scene_load_in_flight()`,
+  which turns off hover and delays saves.
 
 ### The mip settings
 

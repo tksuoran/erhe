@@ -1489,7 +1489,9 @@ Returns: `{undo: [{description, error?}], redo: [{description, error?}], can_und
 
 Get pending/running async operation counts. The scene is settled only when
 `pending`, `running`, `queued_operations`, `pending_scene_commits` and
-`asset_loads` are all 0.
+`asset_loads` are all 0. `texture_encodes` counts the texture graphs whose
+compressed bakes are being encoded by background jobs, or wait for them
+(`doc/editor/graph_texture.md` "Encode jobs"); `idle` is false while it is not 0.
 
 ```bash
 curl -X POST http://127.0.0.1:3743/mcp \
@@ -1497,7 +1499,7 @@ curl -X POST http://127.0.0.1:3743/mcp \
   -d '{"jsonrpc":"2.0","id":"1","method":"tools/call","params":{"name":"get_async_status","arguments":{}}}'
 ```
 
-Returns: `{pending, running, queued_operations, pending_scene_commits, asset_loads, idle, failed_loads, lightmap_prepare?, background, background_idle}`.
+Returns: `{pending, running, queued_operations, pending_scene_commits, asset_loads, texture_encodes, idle, failed_loads, lightmap_prepare?, background, background_idle}`.
 `failed_loads` lists the most recent failed asset loads as `{path, error}`
 (`doc/editor/async_asset_loading.md` "Failed loads"); `reset_editor_state`
 clears it. `background` reports each owner of background work

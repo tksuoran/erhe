@@ -1009,6 +1009,7 @@ run on the background executor, each given it by `Editor`:
 | `Shader_analytics_service`, `Shader_session_programs` | offline compiler analysis and SPIR-V module statistics (`doc/editor/shader_analytics.md`) |
 | `Asset_browser` | the directory walk and the glTF content peek (`doc/editor/asset_browser_scan.md`) |
 | `Kit_thumbnails` | the Level Kit window's shape thumbnail builds (`doc/editor/level_tools.md` "Shape thumbnails") |
+| `Bake_encode_jobs` | the block encodes of the texture graph bakes, one job per slot (`doc/editor/graph_texture.md` "Encode jobs"); not an owner of `get_async_status` `background`: `texture_encodes` counts them and `idle` waits for them |
 
 The streaming sites choose at each spawn: `App_context::get_streaming_executor()`
 (main thread, asserted) returns the foreground executor while
@@ -1065,11 +1066,15 @@ streamers of the open scenes summed, from
 counts of a task-spawning owner come from a shared
 `Background_task_counter` (`background_work.hpp`). An owner describes its
 own work whichever executor or thread runs it. Background work stays out of
-`idle` and `App_context::is_scene_load_in_flight()`.
+`idle` and `App_context::is_scene_load_in_flight()`; the encode jobs of the
+texture graph bakes are no owner and are part of `idle`
+(`App_context::is_idle()`).
 
 Shutdown stops the owners of pending background work (the shader analytics
 service, which waits for its running jobs; `Brush_geometry_queue`;
 `Kit_thumbnails`, which drops its finished builds on the main thread; the
+texture graph baker's encode jobs (`Texture_graph_baker::stop_encode_jobs()`:
+the encodes that run finish, those no worker has started never run); the
 shader session programs; `Terrain_texture_map_jobs`, which cancels its
 solves), waits for the foreground executor and then the background
 executor (a foreground task may spawn background work, never the reverse),
