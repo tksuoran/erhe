@@ -1,6 +1,6 @@
 # Texture graph: absolute and relative resolutions for intermediate targets
 
-Status: proposed
+Status: in progress
 
 Extends `doc/editor/texture_graph.md` "Buffer" and "Iteration zones".
 
@@ -17,12 +17,14 @@ Most nodes own no resolution at all: a graph composes into one fragment
 shader per materializing node, so an ordinary node is inlined and evaluated
 at the resolution of whatever target consumes it. Resolution exists only on
 the nodes that own a render target: Output and Material output (default
-1024), Buffer (default 512), the iteration end and zone nodes, `sdf_render`
-and `image`. Each keeps its own `m_size_index` into a table of 128 to 2048
-and serializes it as `"size"`; `render_target_size()` returns it. Nothing
-relates one of those sizes to another, so a buffer feeding a 256 output
-renders 2048 x 2048 (64 MB, 64 times the fill rate) for detail the output
-discards.
+1024), Buffer and the iteration end (default 512). Each keeps its own
+`m_size_index` into a table of 128 to 2048 (the outputs: 256 to 2048) and
+serializes it as `"size"`; `render_target_size()` returns it. Every other
+node, `sdf_render` and `image` included, renders only a thumbnail whose
+size follows its display (`uses_display_scaled_preview()`), so it has no
+mode. Nothing relates one of those sizes to another, so a buffer feeding a
+256 output renders 2048 x 2048 (64 MB, 64 times the fill rate) for detail
+the output discards.
 
 The Buffer node's fixed size is deliberate - it is the explicit
 render-to-texture cut point, as Material Maker's `gen_buffer` is - so the
@@ -46,7 +48,10 @@ what it renders.
 
 JSON: `"size_mode"` (`"relative"` or `"absolute"`) beside the existing
 `"size"`, and `"size_scale"` for the relative mode. `read_parameters()`
-takes each key that is present; a file without `"size_mode"` is `absolute`.
+takes each key that is present: `"size_mode"` sets the mode, `"size"`
+without `"size_mode"` sets `absolute`, and a partial update with neither
+(`texture_graph_set_parameter` of `"pause"`) keeps the mode. `"size"` is
+always the stored absolute choice, never the resolved size.
 
 ## Resolving a relative size
 
@@ -74,6 +79,16 @@ feeding an iteration zone feeding an output) resolves against the already
 resolved consumer, and a cycle through an iteration zone resolves against
 the zone's own target.
 
+The walk crosses group boundaries in both directions, as
+`Texture_iterate_end_node::request_consumer_previews()` does: a buffer
+inside a group scales from the consumers of the group's output, and a
+buffer feeding a group input from the buffers and zones inside. Each group
+instance holds its own subgraph, so each instance resolves by itself, and
+only the outermost graph starts a resolution.
+
+A relative size above the table (2.0 of a 2048 output) is 2048, one below it
+is 128.
+
 A node with no materializing consumer (not yet connected, or connected only
 to previews) resolves to the preview size, 128, as its render target does
 now.
@@ -97,25 +112,23 @@ the same size render the same bytes.
 
 ## Steps
 
-1. Editor: `Target_size_mode`, the `scale` member and the resolved size on
-   the Buffer node alone, its two rows, its JSON and `read_parameters()`,
-   and `resolve_target_sizes()` driven from the link and size change sites.
-   Checks: a case in `src/editor/texture_graph/test/` proving that a
-   resolved size moves the target key (the `Bake_key` suite is the only key
-   suite there now; a `Target_key` suite is new), and
-   `scripts/texture_graph_smoke_test.py --only buffer,residency`.
-2. Editor: the same on the iteration end and zone nodes, `sdf_render` and
-   `image`, sharing the Buffer node's free functions.
-   Check: `scripts/texture_graph_smoke_test.py --only
-   iterate_across_frames,iterate_chained_zones,iterate_nested_bypass,sdf_render`.
-3. Smoke test: a buffer at 1.0 behind a 256 output renders 256; at 2.0
+1. Editor: `Target_size_mode`, the scale and the resolved size on the
+   Buffer and iteration end nodes through shared code, their rows, JSON and
+   `read_parameters()`, and `resolve_target_sizes()` driven from the link,
+   size, and load change sites, groups included.
+   Checks: deviceless cases in `src/editor/texture_graph/test/` for the
+   size arithmetic and the JSON rule, and
+   `scripts/texture_graph_smoke_test.py --only
+   buffer,residency,iterate_across_frames,iterate_chained_zones,iterate_nested_bypass`.
+2. Smoke test: a buffer at 1.0 behind a 256 output renders 256; at 2.0
    renders 512; an absolute buffer keeps its size; a graph saved by this
    editor and loaded keeps mode and scale; a graph whose file has only
-   `"size"` loads as absolute.
-4. Documents: `doc/editor/texture_graph.md` "Buffer" and "Iteration zones"
+   `"size"` loads as absolute; a buffer inside a group follows the output
+   outside it; two outputs of different sizes give the larger.
+3. Documents: `doc/editor/texture_graph.md` "Buffer" and "Iteration zones"
    (the two modes, the default, what a relative size resolves against, the
    several-consumer rule), and the node parameter table.
-5. Final pass, once: `ctest -j 2 -LE "gpu|editor"` and the full
+4. Final pass, once: `ctest -j 2 -LE "gpu|editor"` and the full
    `scripts/texture_graph_smoke_test.py`.
 
 ## Harness
@@ -123,13 +136,11 @@ the same size render the same bytes.
 | Unit | Model | Why |
 |---|---|---|
 | 1 | opus | the resolution pass and its change sites are the design call of the plan |
-| 2 | sonnet | the same shape applied to four more nodes, interface fixed by step 1 |
-| 3 | sonnet | smoke test cases against a specified behaviour |
-| 4 | sonnet | documents against built code |
-| 5 | orchestrator | the final pass |
+| 2, 3 | sonnet | smoke test cases and documents against built behaviour |
+| 4 | orchestrator | the final pass |
 
 Reviews: after step 1 (the change sites - that nothing polls and nothing is
-missed), and after step 3 (the whole behaviour). The reviewer reads the diff
+missed), and after step 2 (the whole behaviour). The reviewer reads the diff
 and the orchestrator re-runs the step's own checks; a reviewer that did not
 run the code gives its reading as a hypothesis, which the orchestrator
 confirms with a repro (`doc/agents/orchestration_harness.md`).
