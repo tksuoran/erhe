@@ -871,6 +871,22 @@ The defaults (white, 1, 1, 1, 1, 0) pass the bakes through unchanged. An
 unconnected metallic pin bakes 0, where Material Maker reads `$metallic`
 and renders `metallic * metallic`; the import notes that case.
 
+The node's mip rows set how its compressed bakes are resampled: "Color mips",
+"Normal mips" and "Data mips", each a filter combo with `lobes` and
+`kaiser alpha` sliders where the filter reads them (`doc/editor/graph_texture.md`
+"The mip settings"). "Normal to roughness" (`normal_variance_roughness`, 0 to
+2, default 1, 0 off) widens the compressed roughness levels below 0 by the
+spread of the linked normal. With no ORM channel linked the node bakes a
+constant (1, 0.5, 1) and binds it to metallic-roughness only, with material
+roughness 1 and metallic 0; without that bake they are 0.5 and 0. "Normal
+scale" and "Roughness" re-encode the ORM bake when their edit ends while the
+widening is in use (`doc/editor/graph_texture.md` "Normal variance into
+roughness").
+
+The `output` node has the same mip rows, for the classes of the slots bound to
+its `Graph_texture` (its one bake is encoded once per bound slot). It has no
+normal to roughness row: its bake has no partner normal bake.
+
 ### Color encoding
 
 Graph values are what Material Maker computes and shows: a color is

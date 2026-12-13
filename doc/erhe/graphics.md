@@ -1408,13 +1408,119 @@ filter reads across the tile edge; `mirror`). `Mip_filter::box`, the default,
 is a 2x2 average on even sizes, from basis_universal's resampler (its
 contributor lists, `Resampler::make_clist()`, applied to all four channels at
 once), which reads past an edge by the axis' edge mode itself.
-`Mip_filter::lanczos` is LANCIR (`avir::CLancIR`, `a` 3): sharper levels with
-more ringing, for the texture graph bakes of `doc/editor/graph_texture.md`.
-LANCIR replicates the edge texel, so the level is resized from a padded copy
-whose 8-texel margin holds what the axis' edge mode reads past the edge, with
-the resizing step and start offset placing the kernel on the unpadded level;
-a level narrower than the margin is read several times over. Odd sizes are
+`Mip_filter::lanczos` is LANCIR (`avir::CLancIR`, `a` = `Mip_filtering::lobes`),
+sharper levels with more ringing, for the texture graph bakes of
+`doc/editor/graph_texture.md`. LANCIR replicates the edge texel, so the level
+is resized from a padded copy whose 8-texel margin holds what the axis' edge
+mode reads past the edge (it covers 4 lobes at a 2x reduction), with the
+resizing step and start offset placing the kernel on the unpadded level; a
+level narrower than the margin is read several times over. Odd sizes are
 resampled to `max(1, size / 2)` with fractional coverage.
+
+### Filters
+
+`Mip_filter::kaiser` and `Mip_filter::mitchell` are a scalar separable kernel
+path (`next_level_kernel()`): per axis and destination texel, the weights of
+the kernel stretched by the reduction factor, normalized to sum one, sources
+through the edge mode, in scratch the resampler keeps. Kaiser is
+`sinc(x) * I0(alpha * sqrt(1 - (x / lobes)^2)) / I0(alpha)` for `|x| < lobes`,
+with `Mip_filtering::kaiser_alpha`; Mitchell is B = C = 1/3 with support 2 and
+no parameter. `lobes` (2 to 4, default 3) is half the width of lanczos and
+kaiser; `kaiser_alpha` (0 to 16, default 4, near basis_universal's 4.12) is
+higher for softer levels. Both are clamped. The kernel path costs about
+1.08x (mitchell), 1.3x (kaiser, 3 lobes) and 1.4x (lanczos, 3 lobes) of box
+on a 2048 chain in Release; the narrower support outweighs LANCIR's
+vectorization.
+
+A 1-D kernel model of a 2x reduction (numpy; "tilt" is the false slope beside
+a 45 degree crease after normalization; pass and alias are the gains at 0.5
+and 1.25 of Nyquist):
+
+| Filter | Overshoot | Tilt | Pass | Alias |
+|---|---|---|---|---|
+| box | 0 | 0 | 0.92 | 0.56 |
+| lanczos, 3 lobes | 8.2 % | 3.2 deg | 1.01 | 0.12 |
+| kaiser, 3 lobes, alpha 4.12 | 7.7 % | 3.0 deg | 1.00 | 0.12 |
+| lanczos, 2 lobes | 5.1 % | 2.0 deg | 0.94 | 0.22 |
+| mitchell | 1.9 % | 0.8 deg | 0.84 | 0.17 |
+
+The lobe count decides the result, the window barely does: fewer lobes ring
+less and alias more, and aliased normals sparkle under a highlight. Box never
+over- or undershoots, so it suits packed data channels; a wide sinc gives the
+sharpest color and the lowest alias gain, at the price of ringing (clamped)
+and, on normals, a few degrees of tilt beside hard creases.
+
+### Image content
+
+`Mip_filtering::content` says what the channels mean (`srgb` must be false for
+a unit vector mode):
+
+- `Mip_content::color`: independent channels.
+- `Mip_content::unit_vector_xyz`: a unit vector biased by 0.5 (`n = 2 * v - 1`),
+  X, Y, Z in R, G, B. Every level is normalized.
+- `Mip_content::unit_vector_xy`: the same vector written X in R, Y in G, B zero,
+  A one, with `Z >= 0` (a negative `Z` is set to 0 and X, Y normalized again).
+
+A level of a normal map is filtered as the three channels and normalized
+because a two-channel level is correct only as the X and Y of a unit vector: a
+filtered X and Y drop the length lost in Z, the shader's `Z = sqrt(1 - X^2 -
+Y^2)` then leans the normal toward +Z and bumps flatten with distance. The
+constructor normalizes level 0; `next_level()` filters as for color and keeps
+the filtered, shortened vectors in `m_level`, so a level is
+`normalize(filter^n(level 0))` and the normalization does not compound;
+`write_rgba8()` normalizes each texel and, in the xy mode, drops Z. A texel
+shorter than `2 / 255` is written as the flat normal (128, 128). The
+normalization lives here, not in an editor pass over 8-bit levels, which would
+normalize quantized, shortened vectors.
+
+### Normal variance into roughness
+
+A normalized level keeps the mean direction and loses the spread of the
+normals under the texel, and a highlight on that mean sparkles.
+`Image_reduction::roughness_widening` (`Mip_roughness_widening`, also the
+last parameter of `make_rgba8_mip_chain()`) widens one channel of the levels
+below 0, a roughness, by that spread. `unit_vectors` is the RGBA8 level 0 of
+the image's size holding a biased XYZ normal map, with `vector_xy_scale` (the
+material's normal scale), `channel` (that holds roughness), `roughness_factor`
+and `strength`; an empty `unit_vectors` is no widening.
+
+The mean of the level 0 normals under a texel comes from a second chain: a
+box `Mip_resampler` over them, stepped with the image's chain, its shortened
+`m_level` read as the mean. It is box whatever the image's filter, since
+negative Lanczos weights make a length meaningless; it costs one more float
+RGBA chain per encode. Per texel, with `g` the filtered roughness:
+
+```
+r      = length(mean normal)
+kappa  = (3r - r^3) / (1 - r^2)          // vMF concentration estimated from r; nothing added at r = 1
+alpha  = (factor * g)^2                  // the shader's roughness to alpha
+alpha' = min(1, sqrt(alpha^2 + strength / kappa))
+g'     = min(1, sqrt(alpha') / factor)   // g' = g when factor is 0
+```
+
+The normals are decoded with X and Y multiplied by the normal scale and
+normalized, as the shader does. `1 / kappa` is the variance of a von
+Mises-Fisher lobe fitted to the normals under the texel, added to the squared
+alpha: the baked specular anti-aliasing of Frostbite and Unreal. The widening
+is applied in `write_rgba8()` to the written level only, so it does not
+compound; level 0 has `r = 1` and keeps its bytes, and `g'` is at least `g`
+(the byte only grows) and at most 1. A texel with `1 - r` below
+`c_no_spread` (`image_encoder.cpp`, 1e-6) counts as having no spread: float
+rounding leaves the mean of equal normals up to 1.8e-7 short, while two 8-bit
+normals one code apart are 7.7e-6 short and do widen. The quantization of an
+8-bit normal map therefore reads as a small spread: a smooth curved surface
+gains a code or two at roughness 0.1, and up to about 13 codes at roughness 0.
+
+Not taken: Toksvig reads the length of unnormalized three-channel levels at
+run time, which BC5 and normalized levels exclude; LEAN (mean slope and
+second moments, two textures and a slope-space normal path) and CLEAN (one
+isotropic moment) need a second texture and sampler per material. The baked
+widening stores nothing new and the shader does nothing. The glTF load-time
+reduction and the prepared assets' basis_universal levels filter normal maps
+without normalizing or widening.
+
+### Encoding
+
 `make_rgba8_mip_chain()` returns the RGBA8 levels without encoding them. Given a `Block_compressor` that can encode the target format, each
 level is encoded on the GPU from host pixels with the `high` effort, sRGB
 codes going to the sRGB target unchanged; ASTC sources with alpha below one
@@ -1426,7 +1532,8 @@ call it with `Gltf_device_options::block_compressor`, concurrently;
 same format and size, so a cached reduction (`erhe_gltf`
 `image_reduction_cache`) is valid whichever encoder made it. Tests:
 `erhe_graphics_tests` `Image_encoder.*` (CPU; the wrap, odd-size and Lanczos
-cases - one halving against the kernel, and the plateaus of a step edge), `erhe_graphics_gpu_tests`
+cases - one halving against the kernel, and the plateaus of a step edge - the
+kernel filters, the unit vector modes and the widening), `erhe_graphics_gpu_tests`
 `Block_compressor_test.reduction_*` (GPU).
 
 ## Dependencies

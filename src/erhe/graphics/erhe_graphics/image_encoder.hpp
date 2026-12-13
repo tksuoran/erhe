@@ -34,7 +34,7 @@ enum class Mip_edge : unsigned int {
     mirror
 };
 
-// What the channels of an image mean (doc/plans/normalmap_mip_quality.md "The new order").
+// What the channels of an image mean (doc/erhe/graphics.md "Image content").
 enum class Mip_content : unsigned int {
     color = 0,       // independent channels
     unit_vector_xyz, // a unit vector, 0.5 is 0: every level normalized, X Y Z in R G B
@@ -52,7 +52,7 @@ public:
     float       kaiser_alpha{4.0f}; // kaiser only, clamped to [0, 16]: higher is softer
 };
 
-// Widens one channel by the spread of unit vectors (doc/plans/normalmap_mip_quality.md "Normal variance into roughness").
+// Widens one channel by the spread of unit vectors (doc/erhe/graphics.md "Normal variance into roughness").
 class Mip_roughness_widening
 {
 public:

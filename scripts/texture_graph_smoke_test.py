@@ -4355,7 +4355,7 @@ def section_compression():
     def check_refused_normal_bake(scene, family):
         """A normal bake whose B is 0 (Z decodes to -1) is not three-channel and cannot be filtered
         as unit vectors: the slot stays uncompressed, the report names it and the log has the
-        error line once (doc/plans/normalmap_mip_quality.md "A bake that is not XYZ")."""
+        error line once (doc/editor/graph_texture.md "The normal slot")."""
         refuse_material = f"Compression Refuse Material {suffix}"
         mutate("create_material", {"scene_name": scene, "name": refuse_material})
         refuse_graph = f"Compression Refuse {suffix}"

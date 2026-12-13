@@ -302,9 +302,10 @@ Export writes, and the chain is uploaded into a new texture
 (`Texture_renderer::make_texture()`). The levels are resampled on the CPU
 from level 0 (`erhe::graphics::reduce_rgba8_image()`, `doc/erhe/graphics.md`
 "Image reduction") with the slot's `get_bake_mip_filtering()`: wrap on
-both axes, since the bakes tile; lanczos for base color, emissive and
-normal, box for metallic-roughness and occlusion, where a sinc's ringing
-would shift packed values; the sRGB slots are filtered in linear light.
+both axes, since the bakes tile (`Mip_edge` has to equal the address mode the
+bake is sampled with); the normal slot is a unit vector bake
+(`Mip_content::unit_vector_xy`, "The normal slot"); the sRGB slots are
+filtered in linear light, and "The mip settings" choose the filters.
 `c_bake_encode_recipe_version` versions these bytes: a change to the filter
 gives every compressed store item and Export item a new key.
 
@@ -345,6 +346,110 @@ the CPU (`reduce_rgba8_image`), since the GPU ASTC encoders write no alpha.
 The encoding is `make_bake_layout_pixels()` (the bake in its slot's layout)
 and `encode_bake()` (the GPU compressor, or the CPU astc-encoder), which the
 compress command and an Export share.
+
+### The mip settings
+
+Each output node carries a `Bake_mip_settings`: one `Bake_mip_choice` (filter,
+`lobes`, `kaiser_alpha`; `doc/erhe/graphics.md` "Filters") per
+`Bake_filter_class`, not per slot, since `metallic_roughness` and `occlusion`
+are one texture (`c_orm_bake`) and base color and emissive have no reason to
+differ:
+
+| Class | Slots | Default | Why |
+|---|---|---|---|
+| color | base color, emissive | lanczos, 3 lobes | the sharpest levels, ringing clamped |
+| normal | normal | lanczos, 3 lobes | lowest alias gain of the set; 3 degrees of tilt only beside hard creases |
+| data | ORM, occlusion | box | packed channels never over- or undershoot |
+
+The Material output node shows the rows "Color mips", "Normal mips" and
+"Data mips" (an enum combo, and sliders for `lobes` (lanczos, kaiser) and
+`kaiser alpha` (kaiser), rounded to 0.01) and the Output node those of the
+classes of the slots bound to its `Graph_texture`. The JSON is the object
+`"mip_filter": {"color": {...}, "normal": ..., "data": ...}` with `"filter"`,
+`"lobes"` and `"kaiser_alpha"`; `read_parameters()` takes each key that is
+present, clamps and rounds it, and a file without the object keeps the
+defaults. The widgets are the change site: a combo when it returns true, a
+slider at `IsItemDeactivatedAfterEdit()` (one encode per drag), each calling
+`leave_compression()` and `mark_dirty()` with no undo entry (as a Material
+change does); the render keys are unchanged, so the bake comes from the store
+and the compression pass encodes it under the new block key. The settings act
+where `encode_bake()` runs, compressed bakes and Export; an uncompressed bake
+keeps the levels its render target generates.
+
+The block key carries the choice (`Bake_use::mip`, `Graph_bake_block_key_inputs`
+and, for Export, `Texture_key_inputs`: `mip_filter`, `mip_lobes`,
+`mip_kaiser_alpha`), written by `make_bake_mip_key()`, which zeroes a
+parameter the filter does not read, so box at 2 and at 3 lobes share an item.
+Two nodes of one scene may differ, and each setting commit leaves one block
+item per slot in the scene's container. The render key (`Bake_key_hasher`) and
+`Bake_layout_hash` do not change by a filter.
+
+### The normal slot
+
+`make_bake_layout_pixels()` copies R, G and B of the normal bake and writes
+alpha 255; `encode_bake()` filters the XYZ levels, normalizes each and writes
+X and Y (`doc/erhe/graphics.md` "Image content"), so the block encoders see
+(X, Y, 0, 255) and a level is `normalize(filter^n(level 0))`.
+
+A bake that is not three-channel XYZ is refused, from the pixels alone: a
+texel fails when its decoded Z is below -2 / 255 (B under 126; a tangent-space
+normal has `Z >= 0`) or its length is above `1 + 4 / 255` (an average of unit
+vectors is never longer than one; a short one is a legitimate blend), and the
+slot fails when more than 1 % of the texels do. It catches B = 0 and B = 1
+with tilted X, Y. It misses a B that stays in [0.5, 1] under a total length
+below one (a height in B over small tilts), which is filtered as XYZ and comes
+out too flat. A refused slot is not compressed: the material keeps sampling the
+uncompressed bake, since the two-channel filtering is the defect and a second
+path would hide a graph that is not supported.
+
+The refusal is reported once per bake by the compressor
+(`log_textures` error "is not a three-channel normal bake", a
+`Refused_bake` in `Bake_compression_report::refused`, and the reason under
+the node's rows, kept with the bake serial so `compress()` skips a slot
+refused for the current serial) and once by Export (`log_export`; the slot is
+skipped and the rest of the export finishes). The store task reads a refused
+normal bake back and checks it again at every save, with its log line; that
+is intended (user, 2026-12-13). The store task writes no block item for it.
+
+### Normal variance into roughness
+
+The Material output node's "Normal to roughness" (`normal_variance_roughness`,
+0 to 2, default 1, 0 off; JSON beside `"mip_filter"`) widens the levels below 0
+of the compressed metallic-roughness bake by the spread of the linked
+normal (`doc/erhe/graphics.md` "Normal variance into roughness"). Roughness is
+G of the ORM bake, a different bake from the normal one, so the ORM encode
+takes the level 0 pixels of the normal bake of the same node and bake serial
+as a second input (the compressor a second readback, the store task a second
+image captured with the task).
+
+- `Bake_use::variance` (`Bake_variance_use`: the normal bake's key, the
+  normal scale, the roughness factor, the strength) is filled by
+  `collect_bakes()` for the metallic-roughness use when the normal pin is
+  linked and the strength is above 0; the occlusion use of the same bake has
+  none. The Output node has no partner normal bake: it shows no row and
+  widens nothing.
+- With the normal pin linked and the strength above 0, the node bakes the ORM
+  texture even when occlusion, roughness and metallic are all unlinked: a
+  constant (1, 0.5, 1) bound to the metallic-roughness slot only, with
+  material roughness 1 and metallic 0. Without that bake the material has
+  roughness 0.5 and metallic 0, so level 0 keeps its look; a texel of 1 has
+  no room to widen.
+- The block key and `Bake_layout_hash` add the variance (normal bake key,
+  normal scale, roughness factor, strength) only when the use has one, so an
+  unwidened ORM keeps its key.
+- A prepared load that holds neither the widened blocks nor the normal's
+  pixels bakes the node again. A use whose normal bake cannot be read is not
+  compressed, with an error; a normal bake that is refused ("The normal slot")
+  leaves the roughness as it is.
+- "Normal scale" and "Roughness" call `leave_compression()` at
+  `IsItemDeactivatedAfterEdit()` while a variance is in use, like the strength
+  row: one ORM encode per drag, the levels keeping the old widening during it.
+  A material edited after the bake (normal scale, roughness factor, another
+  texture coordinate transform) keeps the baked widening until the node bakes
+  again, since the widening assumes the factors of the node and one transform
+  for both textures.
+- A material with a linked normal and no ORM input gains one ORM bake and a
+  bound metallic-roughness texture.
 
 ## Saving and Export
 

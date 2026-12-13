@@ -9,9 +9,9 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
-- `erhe::graphics`: `Mip_filter::kaiser` and `Mip_filter::mitchell`, and `Mip_filtering::lobes` (2 to 4, also the Lanczos `a`) and `kaiser_alpha` (0 to 16): a separable scalar kernel path beside LANCIR (`doc/plans/normalmap_mip_quality.md`).
-- `erhe::graphics`: `Mip_content` and `Mip_filtering::content`: unit vector levels (normal maps) are normalized at every level and may be written as X and Y alone (`doc/plans/normalmap_mip_quality.md`).
-- `erhe::graphics`: `Mip_roughness_widening`, `Image_reduction::roughness_widening` and a defaulted last parameter of `make_rgba8_mip_chain()`: a channel of the levels below 0 is widened by the spread of the level 0 unit vectors under each texel (`doc/plans/normalmap_mip_quality.md` "Normal variance into roughness").
+- `erhe::graphics`: `Mip_filter::kaiser` and `Mip_filter::mitchell`, and `Mip_filtering::lobes` (2 to 4, also the Lanczos `a`) and `kaiser_alpha` (0 to 16): a separable scalar kernel path beside LANCIR (`doc/erhe/graphics.md` "Filters").
+- `erhe::graphics`: `Mip_content` and `Mip_filtering::content`: unit vector levels (normal maps) are normalized at every level and may be written as X and Y alone (`doc/erhe/graphics.md` "Image content").
+- `erhe::graphics`: `Mip_roughness_widening`, `Image_reduction::roughness_widening` and a defaulted last parameter of `make_rgba8_mip_chain()`: a channel of the levels below 0 is widened by the spread of the level 0 unit vectors under each texel (`doc/erhe/graphics.md` "Normal variance into roughness").
 - `erhe::verify`: `erhe_disable_core_dumps()`, for test binaries with death tests (`doc/erhe/verify.md`).
 - `erhe::window`: `Window_mode`, `Window_configuration::mode` and `Context_window::is_headless()`: the SDL window library runs without a window, and `has_system_clipboard()` is false then (`doc/agents/editor_runs.md` "Headless runs").
 - `erhe::asset_store`: `Asset_store::is_intact()` checks the structure of the whole file (`doc/erhe/asset_store.md`).

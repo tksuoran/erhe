@@ -177,10 +177,10 @@ Item 48 is being built.
     `doc/plans/texture_graph_memory.md` ("State").
 45. Geometry graph memory and caching: the same for `Graph_mesh` graphs,
     after item 44 ("Editor features" below).
-46. Mip levels of the compressed bakes: steps 1 - 8 are built
+46. Mip levels of the compressed bakes: steps 1 - 9 are built
     (three channel normal levels, the kaiser and mitchell filters, the normal
     slot refusal, the per class settings in the keys, the rows and JSON);
-    steps 9 and 10 remain (`doc/plans/normalmap_mip_quality.md`).
+    step 10, the final pass, remains (`doc/plans/normalmap_mip_quality.md`).
 47. Texture graph node resolutions: an absolute or a relative size on every
     node that owns a render target, defaulting to 1.0 of the consuming
     output, the largest where there are several; ruled, ready

@@ -2,7 +2,7 @@
 
 Status: in progress
 
-Steps 1 - 8 are built (2026-12-13); R3 and steps 9 and 10 remain. R1 and R2 are done.
+Steps 1 - 9 are built (2026-12-13); R3 and step 10 remain. R1 and R2 are done.
 The filters' tests pass on Linux Vulkan (lavapipe) and on macOS arm64
 (LANCIR's NEON path, MoltenVK): the Windows and Android builds and a visual
 check of each filter on real hardware are not done.
