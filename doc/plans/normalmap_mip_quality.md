@@ -1,4 +1,4 @@
-# Bake mip levels: normalized normal maps, filter chosen on the output node
+# Bake mip levels: normalized normal maps, chosen filters, normal variance into roughness
 
 Status: proposed
 
@@ -9,6 +9,11 @@ choose defaults. See what filtering we could do to normalmaps to reduce
 aliasing - lean or something - also add control settings for filtering to
 graph output node." Extends `doc/editor/graph_texture.md` "Compressed bakes"
 and `doc/erhe/graphics.md` "Image reduction".
+
+Rulings of the user, 2026-12-13: a normal slot bake is three-channel
+("Assume now, report error if we run into that"); normal variance into
+roughness is part of this plan ("Include in this plan"); Kaiser and Mitchell
+are both offered ("include both").
 
 ## The defect
 
@@ -56,6 +61,36 @@ Rules of the unit vector modes (`ERHE_VERIFY(!srgb)`):
   sets a `Z < 0` texel to `Z = 0` and normalizes X, Y again. A texel shorter
   than `2 / 255` is written as the flat normal.
 
+### A bake that is not XYZ
+
+`make_bake_layout_pixels()` is where every caller (`Bake_compressor::compress()`,
+`Graph_bake_store::run_store_task()`, the export) first reads the XYZ level
+0, so the check sits there, for the normal slot; the function returns false
+with an error text where it returns nothing today.
+
+- The pixels are the only signal. A texel fails when its decoded `Z` is
+  below `-2 / 255` (B under 126: a tangent-space normal has `Z >= 0`) or its
+  length is above `1 + 4 / 255` (an average of unit vectors is never longer
+  than one; a short one is a legitimate blend). The slot fails when more
+  than 1 % of the texels fail; fewer are stray texels and take the rules
+  above. This catches B = 0 and B = 1 with tilted X, Y. It misses a B that
+  stays in [0.5, 1] with a total length under one (a height in B over small
+  tilts): that bake is filtered as XYZ and comes out too flat.
+- A failed slot is not compressed: the material keeps sampling the
+  uncompressed bake, as where `encode_bake()` fails (`bake_compression.cpp:305`).
+  The two-channel filtering is not kept as a fallback: it is the defect, and
+  a second path would hide a graph this plan does not support.
+- Report: `log_textures->error("Texture graph compression: '{}' is not a
+  three-channel normal bake ({} % of texels): the normal slot stays
+  uncompressed")`, and a `Refused_bake{slot, texture_name, reason}` in
+  `Bake_compression_report::refused`. The node keeps the reason with the
+  bake serial: `imgui()` shows it as a line under the node's rows, and
+  `compress()` skips a slot refused for the current serial, so one bake
+  reports once. The store task writes no block item for the use; Export
+  refuses the slot where it already refuses one it cannot encode
+  (`scene_export.cpp:1550`, the `can_encode_bake()` gate, and the
+  `encode_bake()` failure at line 1822), logging through `log_export`.
+
 ## Filters
 
 `Mip_filter` becomes `{ box, lanczos, kaiser, mitchell }` and `Mip_filtering`
@@ -98,7 +133,7 @@ class Bake_mip_settings { public: std::array<Bake_mip_choice, 3> choices; }; // 
 
 The settings are per node and per class, not per slot: `metallic_roughness`
 and `occlusion` are one texture (`c_orm_bake`), and base color and emissive
-have no reason to differ. Defaults (mine; overrule freely):
+have no reason to differ. Defaults:
 
 | Class | Slots | Filter | Why |
 |---|---|---|---|
@@ -111,6 +146,7 @@ have no reason to differ. Defaults (mine; overrule freely):
 | filter | `Mip_filter` | table above | `imgui_enum_combo` "Color mips" / "Normal mips" / "Data mips" | `"filter"`: `"box"`, `"lanczos"`, `"kaiser"`, `"mitchell"` |
 | lobes | float, 2 to 4, rounded to 0.01 | 3: today's value; 4 rings more for little less alias | `ImGui::SliderFloat` row, shown for lanczos and kaiser | `"lobes"` |
 | kaiser alpha | float, 2 to 8, rounded to 0.01 | 4: near basis_universal's 4.12; higher is softer | slider row, shown for kaiser | `"kaiser_alpha"` |
+| normal to roughness | float, 0 (off) to 2, rounded to 0.01 | 1: the derived amount | slider row "Normal to roughness", Material output node only | `"normal_variance_roughness"`, beside `"mip_filter"` |
 
 - Rows are `graph_parameter_row()` rows at the end of `imgui()`. The
   Material output node shows the three classes; the Output node shows the
@@ -174,20 +210,80 @@ a mip level averaged away.
   third channel and ORM uses R, G and B, so it also needs a texture.
 - Normal variance into roughness (vMF; what Frostbite and Unreal ship as
   baked specular anti-aliasing): stores nothing new and the shader does
-  nothing. At encode time each roughness level texel is widened by the
-  spread of the level 0 normals under it: `r = |mean n|`,
-  `kappa = (3r - r^3) / (1 - r^2)`, `alpha' = sqrt(alpha^2 + 1 / kappa)`.
+  nothing; each roughness level texel is widened at encode time. Chosen.
 
-Recommendation: normal variance into roughness, as a follow-up plan; nothing
-of it in this one. It fits the formats and the shader as they are and adds
-to the screen-space kernel. Its cost is in the bake pipeline: roughness is G
-of the shared ORM bake, whose chain `encode_bake()` builds on its own (per
-slot, in `reduce_rgba8_image()`). The ORM encode then needs the normal bake's
-level 0 as a second input, its block key must hash the normal bake key and
-the node's normal scale, the ORM bake must exist whenever the normal pin is
-linked, and `r` needs a box chain of the normals (negative Lanczos weights
-make the length meaningless). Only the Material output node owns both bakes;
-its setting there is a strength float, 0 (off) to 2, default 1.
+## Normal variance into roughness
+
+Roughness is G of the ORM bake (`c_orm_bake`), a different bake from the
+normal one, and `encode_bake()` builds each slot's chain on its own. The
+`metallic_roughness` encode therefore takes the normal bake's level 0 as a
+second input.
+
+Per texel of an ORM level below 0, with `g` the filtered roughness texel:
+
+```
+r      = length(box average of the level 0 normals under the texel)
+kappa  = (3r - r^3) / (1 - r^2)            // nothing added at r = 1
+alpha  = (factor * g)^2                    // erhe_bxdf.glsl:220, standard.frag:1086
+alpha' = min(1, sqrt(alpha^2 + strength / kappa))
+g'     = min(1, sqrt(alpha') / factor)     // g' = g when factor is 0
+```
+
+- The level 0 normals are decoded, X and Y multiplied by the node's normal
+  scale and normalized, as the shader does. `factor` is the node's
+  roughness factor, which the shader multiplies the texel by.
+- `r` comes from a second chain: a box `Mip_resampler` over those normals,
+  stepped with the ORM chain, its shortened `m_level` read as the mean. It
+  is built only for this, whatever the normal slot's filter: negative
+  Lanczos weights make a length meaningless. Cost: one more float RGBA
+  chain per ORM encode (67 MB at 2048 for level 0) and its box halvings.
+- The widening is applied in `write_rgba8()`, to the written level only, so
+  it does not compound; level 0 has `r = 1` and keeps its bytes. `g'` is at
+  least `g` and at most 1.
+
+`erhe::graphics` stays generic (`Image_reduction::roughness_widening`, and
+a defaulted last parameter of `make_rgba8_mip_chain()`):
+
+```cpp
+// Widens one channel by the spread of unit vectors (doc/erhe/graphics.md "Image reduction").
+class Mip_roughness_widening
+{
+public:
+    std::span<const std::uint8_t> unit_vectors;          // RGBA8 level 0 of the image's size, biased XYZ; empty for none
+    float                         vector_xy_scale {1.0f};
+    int                           channel         {1};   // of the image
+    float                         roughness_factor{1.0f};
+    float                         strength        {1.0f};
+};
+```
+
+In the editor:
+
+- `Bake_use` gains `Bake_variance_use variance` (the normal bake's key, the
+  normal scale, the roughness factor, the strength), filled by
+  `collect_bakes()` for `Bake_slot::metallic_roughness` when the normal pin
+  is linked and the strength is above 0; `channel` is the layout channel
+  that holds roughness. The `occlusion` use of the same bake has none.
+- `Bake_layout_pixels` gains the normal level 0 and the three floats; the
+  three callers of `make_bake_layout_pixels()` read the normal bake of the
+  same node and bake serial (the compressor a second readback, the store
+  task a second image captured with the task). The two-channel check above
+  covers these pixels too: a failed normal bake leaves ORM unwidened and is
+  reported once.
+- Keys: `make_graph_bake_block_key()` adds `variance_normal` (the normal
+  bake key), `variance_normal_scale`, `variance_roughness` and
+  `variance_strength` (float bits), only when the use has a variance, so an
+  unwidened ORM keeps its key. `Bake_layout_hash` covers the same four for
+  the Export key.
+- With the normal pin linked and the strength above 0, `compose_orm()`
+  composes the ORM bake even when occlusion, roughness and metallic are all
+  unlinked (G = 1, so the factor alone is widened), and the node binds it
+  to the metallic-roughness slot.
+- The strength row, and "Normal scale" and "Roughness" while a variance is
+  in use, call `leave_compression()` at `IsItemDeactivatedAfterEdit()`:
+  one ORM encode per drag; during the drag the levels keep the old widening.
+- The Output node does nothing: its one bake has no partner normal bake.
+  It shows no row and reports nothing.
 
 ## Steps
 
@@ -211,8 +307,12 @@ Each step is one commit, checked with its own command alone (`AGENTS.md`
    lobes 2 and 3 differ. Check: as step 1.
 3. Editor: `get_bake_mip_filtering()` sets `unit_vector_xy` for
    `Bake_slot::normal`; `make_bake_layout_pixels()` copies R, G, B, alpha
-   255 for it; `c_bake_encode_recipe_version` 3 -> 4. Check:
-   `scripts/texture_graph_smoke_test.py --only material_output,bake_key,stored_bakes,bake_format`.
+   255 for it and makes the check of "A bake that is not XYZ" (the bool
+   and error text, `Refused_bake`, the node's reason line and serial);
+   `c_bake_encode_recipe_version` 3 -> 4. Smoke test, `section_compression`:
+   a material whose normal bake reads back with B = 0 keeps an uncompressed
+   normal slot, the report names it, the log has the error line once. Check:
+   `scripts/texture_graph_smoke_test.py --only material_output,bake_key,stored_bakes,bake_format,compression`.
 4. Editor: `Bake_filter_class`, `Bake_mip_choice`, `Bake_mip_settings`,
    `Bake_use::mip`, the `Bake_use` signatures, `make_bake_mip_key()` in both
    keys; the nodes hold default settings, no UI. `Item_keys.graph_bake`
@@ -225,21 +325,47 @@ Each step is one commit, checked with its own command alone (`AGENTS.md`
    `section_compression` checks, beside its `scene` parameter check (line
    4247), that the object survives save and load and that a changed normal
    filter gives the compressed normal texture other level 1 bytes.
-   Check: the step 3 command with `,compression` added.
-6. Documents: `doc/erhe/graphics.md` "Image reduction" (content, filters,
-   parameters); `doc/editor/graph_texture.md` "Compressed bakes" (normal row,
-   the settings, the block key); `doc/editor/texture_graph.md` "Material
-   output" and the Output node (the rows). Check:
-   `python3 scripts/check_doc_links.py` (`py -3` on Windows).
-7. Final pass, once: `ctest -j 2 -LE "gpu|editor"`, the full
+   Check: the step 3 command.
+6. `erhe::graphics`: `Mip_roughness_widening`, the box vector chain, the
+   widening in `write_rgba8()`. `CHANGELOG.md`. Tests: a flat and a tilted
+   constant normal field give the bytes of the chain without widening; two
+   alternating normals at +-20 degrees give level 1 the formula's `g'`
+   within 1 code; a noise field gives `g <= g' <= 1` at every level and
+   level 0 unchanged; strength 0 and factor 0 change nothing; scale 2 adds
+   more than scale 1; a smooth 8-bit sine field at `g` 0.1 adds at most 2
+   codes (quantization of the normals). Check: as step 1.
+7. Editor: `Bake_variance_use`, the `Bake_layout_pixels` fields, the second
+   source in the three callers, the keys and the layout hash. The nodes pass
+   no variance, so no key and no byte changes. `Item_keys.graph_bake` gains:
+   the key differs by each of the four, and equals today's without a
+   variance. Checks: as step 4.
+8. Editor: the strength member (default 1), its row and JSON, the forced
+   ORM bake, the compression drop of the two factor rows. Smoke test,
+   `section_compression`: a material with a noise normal and a constant
+   roughness has level 2 of its compressed metallic-roughness texture
+   rougher than level 0, equal at strength 0, and unchanged level 0; a flat
+   normal changes no level; the strength survives save and load; an Output
+   node bound to a roughness slot is untouched. Check: the step 5 command.
+9. Documents: `doc/erhe/graphics.md` "Image reduction" (content, filters,
+   parameters, widening); `doc/editor/graph_texture.md` "Compressed bakes"
+   (normal row, the settings, the block key, the refused bake, the
+   widening); `doc/editor/texture_graph.md` "Material output" and the
+   Output node (the rows). Check: `python3 scripts/check_doc_links.py`
+   (`py -3` on Windows).
+10. Final pass, once: `ctest -j 2 -LE "gpu|editor"`, the full
    `erhe_graphics_tests`, `editor_asset_tests`, `editor_texture_graph_tests`
    and `scripts/texture_graph_smoke_test.py`; `src/example`,
    `src/hello_swap` and `src/hextiles` build. Then delete this plan and its
    lines in `doc/plans/open_items.md` and `doc/README.md`.
 
+Shipped bytes change first in step 3 (the normal slot's levels, every key
+through the recipe) and, for the ORM levels below 0 of a material with a
+linked normal, in step 8. Steps 1, 2, 4, 6 and 7 change none.
+
 On the user's machine: the Windows / MSVC and Android builds, and the look
-of each filter on a compressed normal bake at a distance on a hardware GPU
-(this container's Vulkan is lavapipe, about 190 ms per frame).
+of each filter and of the widening at strength 0, 1 and 2 on a compressed
+bake at a distance on a hardware GPU (this container's Vulkan is lavapipe,
+about 190 ms per frame).
 
 ## Keys, caches and risks
 
@@ -254,15 +380,18 @@ of each filter on a compressed normal bake at a distance on a hardware GPU
   the normals short.
 - `next_level_kernel()` is scalar and slower than LANCIR; step 2 reports
   the time of a 2048 chain.
+- The widening assumes the material samples the normal and the
+  metallic-roughness texture with one texture coordinate transform, and
+  that its factors are the node's. A material edited afterwards (another
+  normal scale, roughness factor or transform) keeps the baked widening
+  until the node bakes again.
+- A material with a linked normal and no ORM input gains an ORM bake and a
+  bound metallic-roughness texture: one more texture per such material.
+- Quantization of an 8-bit normal map reads as a small spread: a smooth
+  surface at low roughness gains a code or two below level 0 (step 6 pins
+  the bound).
+- The 1 % share of the two-channel check and the missed case it states.
 - The glTF load-time reduction and the prepared assets' basis_universal
-  levels filter normal maps without normalizing; `Mip_filtering::content` is
-  what the first would set. Both are outside this plan.
-
-## Questions for the user
-
-1. Does any graph bound to a normal slot bake two channels (B not Z)? If one
-   exists, step 3 also carries the material's `Normalmap_encoding` to
-   `make_bake_layout_pixels()`, which reconstructs Z at level 0; without that
-   such a bake is written as a rim normal.
-2. Normal variance into roughness: a follow-up plan (recommended, it changes
-   what the ORM bake depends on) or further steps of this one?
+  levels filter normal maps without normalizing or widening;
+  `Mip_filtering::content` is what the first would set. Both are outside
+  this plan.
