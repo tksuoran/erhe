@@ -11,11 +11,21 @@ Compressed texture graph bakes, and the other users of
 The user, 2026-12-13: "We need to support native metal as well - ask Fable to
 plan how do we get there. It is ok to use slower compressor paths initially."
 
-Milestone 1 (steps 1 - 5): every bake format of the slot policy is encoded on
-Metal and Metal 4 by CPU encoders, off the main thread, and the compression
-sections of `scripts/texture_graph_smoke_test.py` pass there. Phase 2 ("Fast
-path") gives `Block_compressor` a GPU implementation on Metal and is decided
-from the measurements of step 1.
+Rulings of the user, 2026-12-13: "I want to review the native metal plan
+before it is started" - no step starts before that review - and: "We want to
+support also ASTC, dual plane, on Mac. I believe M4 does support ASTC. Add
+Scene property which lets user to choose BC vs ASTC formats on devices that
+support both." And: "The plan is otherwise ok" - decisions M1, M3 and M4
+stand as rulings, as do the start order and the BC7 preset ("Rulings"). On
+mango's kernel sources: "we can make PR in our mango fork and pin erhe to use
+the PR. I'll prepare fork clone." (decision M5).
+
+Milestone 1 (steps 1 - 7): the scene chooses the block family of its bakes;
+every bake format of the slot policy, in both families, is encoded on Metal
+and Metal 4 by CPU encoders, ASTC with dual plane blocks, off the main
+thread; and the compression sections of `scripts/texture_graph_smoke_test.py`
+pass there in both families. Phase 2 ("Fast path") gives `Block_compressor` a
+GPU implementation on Metal and is decided from the measurements of step 2.
 
 ## State of the source
 
@@ -46,6 +56,13 @@ Read from the source on 2026-12-13; nothing was built or run for this plan.
   `run_parallel(executor, ...)`; `Bake_compressor::compress()` encodes on the
   main thread, from `Texture_graph_baker::update_format()` and from the
   compress command.
+- The family: `get_block_family(device)` is called by
+  `Texture_graph_baker::compress_bakes()`, by `Graph_bake_store::get_family()`
+  (cached once for the store; read by `can_encode()`, `read_compressed()`,
+  `add_cache_uses()` and `start_task()`) and by
+  `collect_graph_bake_item_keys()`. Export takes its family from the export
+  target (`scene_export.cpp`: `astc_4x4` for `quest`, BC for `pc`) and asks
+  the device only whether it samples BC, for the stamps.
 - Readback and upload: `Texture_renderer::read_level_0()` uses
   `Blit_command_encoder::copy_from_texture()` into a host buffer and
   `Device::submit_command_buffer_and_wait()`; `make_texture()` uploads the
@@ -53,6 +70,15 @@ Read from the source on 2026-12-13; nothing was built or run for this plan.
   their blit encoders derive the pitches of a block-compressed copy
   (`get_texel_pitch()`). The first run of step 2 is the first time these
   carry a compressed bake on Metal.
+- The Metal answer for block formats: `get_format_properties()` reads the
+  table `scripts/metal_format_tables/generate.py` writes
+  (`metal_pixel_format_table.cpp`, and its Metal 4 twin), in the column of
+  the family `metal_resolve_gpu_family()` picks, Apple families before Mac2.
+  The BC rows are filterable in the Apple9, Apple10 and Mac2 columns. The
+  generator leaves ASTC out ("not used by erhe on macOS"), so an ASTC format
+  falls to the "absent from the table" branch, which reports every color
+  format as filterable. `MTL::Device::supportsBCTextureCompression()`
+  (metal-cpp has it) is not consulted.
 
 ## Encoders in the dependencies
 
@@ -61,13 +87,55 @@ From `.cpm_cache/` at the pinned revisions.
 | Dependency | BC4 / BC5 | BC7 | ASTC 4x4 | Notes |
 |---|---|---|---|---|
 | basis_universal (fork, `3cab8c5`) | `encoder/basisu_bc15_spmd.cpp`: `basisu::bc_spmd::encode_bc4()`, `encode_bc5()`; scalar on ARM, an SSE4.1 kernel behind `BASISU_SUPPORT_SSE` | `basisu_bc7e_scalar.cpp` (in use), presets ultrafast to slowest | UASTC and ASTC LDR encoders, part of the full encoder | `basisu_bc15_spmd.cpp` is compiled only under `ERHE_BASIS_ENCODER` (off on Android); its object file has no undefined symbol outside the C and C++ runtime (`nm -u` on the Debug and Release objects of a Metal tree), so it links alone like `bc7e_scalar` |
-| astc-encoder 5.3.0 | - | - | `astcenc_compress_image()` (in use), presets fastest to exhaustive, its own multi-thread interface | ASTC only |
+| astc-encoder 5.3.0 | - | - | `astcenc_compress_image()` (in use), presets fastest to exhaustive, its own multi-thread interface | ASTC only; dual plane under "ASTC dual plane on the CPU" |
 | mango-image (fork, `de944e4a`) | `source/external/bc/BC4BC5.cpp` (DirectXTex) | `BC6HBC7.cpp` (DirectXTex) | astc-encoder, off (`LIBRARY_ASTC OFF`) | `TextureCompression::compress()` spreads block rows over mango's own thread pool; linked today only by `erhe_graphics_gpu_tests`, for decoding |
 | mango-vulkan-codec | GPU | GPU, mode 6 only (bc7enc's fit) | GPU, `Fast` and `High` | GLSL 450 compute sources as raw string literals in anonymous namespaces of `source/mango/vulkan/compress/*_compute.cpp`, compiled at first use by `mango::vulkan::Compiler` (glslang, Vulkan 1.2, SPIR-V 1.5) |
 
 The BC4 encoder of basis_universal writes eight-value blocks only (a solid
 block included), fits the bounding box and, with `high_quality`, refits the
 endpoints by least squares; BC5 is two of them.
+
+## ASTC dual plane on the CPU
+
+From `Source/astcenc_compress_symbolic.cpp` and `astcenc_entry.cpp` of the
+pinned astc-encoder. Every preset can write dual plane blocks; two early
+outs decide whether a block gets there:
+
+1. The single plane search comes first and ends the block when its error is
+   under the quality target `tune_db_limit` ("quality hit"). For 4 x 4 LDR
+   blocks the target is 43.1 dB (fastest and fast), 52.9 dB (medium), 62.9 dB
+   (thorough) and 158 dB (very thorough, exhaustive).
+2. Then the dual plane modes are tried, one per component, unless the lowest
+   correlation between two channels of the block is above
+   `tune_2plane_early_out_limit_correlation`: 0.85 (fastest), 0.90, 0.95
+   (medium), 0.97, 0.98, 0.99 (exhaustive). A constant channel counts as
+   correlation 1 and its own plane is skipped.
+
+erhe's two channel layout (X or metallic in R, Y or roughness in G, B zero,
+alpha 255) with the identity swizzle it passes therefore leaves the R - G
+correlation as the only one in play and G and R as the plane candidates: the
+layout allows dual plane. What stops it today is early out 1: the measured
+CPU encode of `doc/plans/mango_texture_compression.md` (medium, 59.66 dB, no
+dual plane block) passes medium's 52.9 dB target in a single plane and never
+looks further. `ASTCENC_FLG_MAP_NORMAL` is not the answer: it sets the
+weights for the L + A layout (X in RGB, Y in alpha), which is not the
+layout the shader reads.
+
+The bake config (`Block_compression_effort::high` on the CPU): preset
+medium, then `tune_db_limit` set to the very thorough preset's value, so a
+single plane result never ends the search, and
+`tune_2plane_early_out_limit_correlation` 0.99, the value astc-encoder itself
+uses for normal maps. It is used for every slot of a bake, as decision D2
+gives every ASTC bake target the high effort encoder. `fast` stays the
+fastest preset, unchanged, for the glTF load-time reduction.
+
+Cost: every block runs medium's full search (four partitions, 77 % of the
+block modes, three candidates) with no early exit - several times the
+fastest preset. The repository has no figure for it; one megapixel per second
+on one core in Release is a guess (1.4 s for a 1024 chain, 5.6 s for 2048),
+and step 2 replaces it with its timing. Step 2's test shows the dual plane
+blocks: their share of the blocks (`astcenc_get_block_info()`), and a PSNR
+floor the `fast` config stays under.
 
 ## Decisions
 
@@ -97,33 +165,68 @@ the device samples a family. `none` reports no format as filterable
 (`null_device.cpp`), so `get_block_family()` is empty and the bakes stay
 uncompressed with the existing "samples neither" report.
 
-### M2. Apple GPUs keep the family `get_block_family()` gives: BC where sampled
+### M2. The scene chooses the family; automatic is BC where sampled
 
-The Metal backends answer `get_format_properties()` from Apple's feature set
-table (`metal_pixel_format_table.cpp`), in the column of the family
-`metal_resolve_gpu_family()` picks, Apple families before Mac2:
+`Scene_settings::graph_bake_block_family`, enum `Graph_bake_block_family`:
+`automatic` (the default), `bc`, `astc_4x4`. Row "Compressed Bake Family"
+under "Texture Graph Bakes" in Properties; MCP `set_scene_settings`; the
+struct's next version (8). The name and the default are open decision O5.
 
-- BC rows are filterable in the Apple9, Apple10 and Mac2 columns only. The
-  M4 Pro resolves to Apple9, so it gets BC, as it does on Vulkan.
-- Apple2 - Apple8 report BC as not filterable and get ASTC 4x4: the iPhone
-  and iPad GPUs before Apple9, and by this table also an Apple silicon Mac
-  whose highest family is Apple7 or Apple8, whatever
-  `MTLDevice::supportsBCTextureCompression()` says there ("Later").
-- The ASTC rows are absent from the table, so the backend's fallback reports
-  ASTC as filterable on every Metal device.
+One function resolves it, `get_block_family(device, choice)`:
 
-BC is the better family for a CPU path. Three of the five slots (normal,
-metallic-roughness, occlusion) are BC5 or BC4, whose encoder is an integer
-bounding box fit per channel; only base color and emissive need the slow BC7
-encoder. With ASTC all five slots go through astc-encoder, and its fastest
-preset writes no dual plane blocks for the two channel slots:
-`doc/plans/mango_texture_compression.md` "Measurements" has the CPU encoder
-at 59.66 dB (medium) against 68.55 dB for the GPU `High` encoder on the two
-channel normal map, where BC5 holds each channel in its own 8 bit endpoints.
+| Choice | Device samples both | Only BC | Only ASTC 4x4 | Neither |
+|---|---|---|---|---|
+| `automatic` | BC | BC | ASTC 4x4 | none |
+| `bc` | BC | BC | ASTC 4x4 | none |
+| `astc_4x4` | ASTC 4x4 | BC | ASTC 4x4 | none |
+
+- A scene moves between machines with its choice: where the device samples
+  only the other family the bakes are compressed in that one, and the stored
+  choice stays as it is. Nothing is reported; the row shows why.
+- The row: on a device that samples both, the three values. On a device with
+  one family the combo is disabled and shows that family, with a tooltip
+  naming the stored choice; a save writes the stored choice.
+- Every caller of `get_block_family(device)` listed in "State of the source"
+  resolves through the scene of the graph it serves; the store's one cached
+  family goes, since two open scenes may differ.
+- Change site: `Texture_graph_baker::on_bake_family_changed(scene_root)`,
+  called by the row and by `set_scene_settings` beside
+  `on_bake_format_changed()`. Each graph of the scene leaves its compression
+  and requests a format update; a bake that left the GPU is encoded from its
+  stored uncompressed item (`read_bake_source()`).
+- Switching back finds the blocks: a block key names the block format
+  (`make_graph_bake_use_key()`), so the items of both families lie side by
+  side in the editor asset and the second switch reads them. Drop
+  Unreferenced and the cache limit of a prepared run keep the resolved
+  family's items (`collect_graph_bake_item_keys()`, `add_cache_uses()`).
+- The material layout is the same in both families (the Layout column of
+  decision D2), so a switch changes no material setting.
+- A prepared run resolves the same way from the scene's settings; a Quest
+  samples ASTC alone and gets it under every choice.
+- Export under `graph_textures` `prepare` is unchanged: the target owns the
+  format (`pc` BC, `quest` ASTC 4x4, decision D5), whatever the scene chose.
+- The compress command's reply names the resolved family, as now.
+
+The property is not Metal's: a Vulkan device that samples both families
+(MoltenVK and KosmicKrisp on the M4 Pro) gets it, encoded by mango on the
+GPU, where ASTC `High` already writes dual plane blocks. Step 3 therefore
+depends on none of the Metal steps.
+
+Automatic stays BC first: three of the five slots are BC5 or BC4, a cheap
+integer fit per channel that holds each channel in its own 8 bit endpoints,
+and only base color and emissive need the slow BC7 encoder. ASTC is the
+choice for a scene whose target is ASTC (what the Quest shows), at the cost
+of astc-encoder on all five slots.
+
+The device's answer has to be right for this, on Metal above all (step 1):
+the ASTC rows enter the table (filterable in every Apple family column, absent
+in Mac2), and BC is filterable where `supportsBCTextureCompression()` says so,
+which adds the Apple silicon Macs of family Apple7 and Apple8. The M4 Pro
+(Apple9) then reports both families from the table, not from a fallback.
 
 ### M3. CPU encodes of a bake run on the background executor
 
-Cost estimate, not a measurement (step 1 measures). A full chain is 4 / 3 of
+Cost estimate, not a measurement (step 2 measures). A full chain is 4 / 3 of
 level 0: 1.40 megapixels (87 381 blocks) at 1024, 5.59 megapixels (349 525
 blocks) at 2048. The Sponza run of `doc/plans/mango_texture_compression.md`
 gives the one measured figure: 72 chains of 4096 x 4096 to BC7 take 404.7 s
@@ -136,14 +239,14 @@ glTF decode workers - 0.25 s of wall time per megapixel across W workers.
 | 2048 | 1.4 s | 14 s |
 
 A Release build is several times faster; BC5 and BC4 are a small fraction of
-BC7; ASTC fastest is of BC7's order. Even the lower bound is twenty frames,
-so the decision holds whatever step 1 measures: a bake's CPU encode never
+BC7; the ASTC bake config is slower than BC7 ("ASTC dual plane on the CPU"). Even the lower bound is twenty frames,
+so the decision holds whatever step 2 measures: a bake's CPU encode never
 runs on the main thread while the editor draws.
 
 - The store task and Export already encode on workers.
 - `Bake_compressor::compress()` hands each encode to the background executor
   as a job that owns its layout pixels, and the finished blocks are installed
-  on the main thread by the path that installs stored blocks (step 3).
+  on the main thread by the path that installs stored blocks (step 5).
 - The compress command (`compress_graph_texture`, the menu entry) runs the
   same jobs and waits for them before it returns: its reply lists what was
   compressed, and the smoke test reads it. Its wait is the longest slot, not
@@ -166,112 +269,186 @@ CPU-made ASTC item, by the source's alpha. Format, size, level count and
 layout are equal, so an editor asset or prepared scene made on one backend
 loads on another without encoding again.
 
-`c_bake_encode_recipe_version` and the key fields are unchanged by this plan:
-step 1 adds encoders for formats that had none on the CPU and changes no byte
-of an item that exists. Both encoders are held to the same PSNR floors by the
-tests of step 1. What the rule gives up is stated as open decision O2.
+The key fields are unchanged. `c_bake_encode_recipe_version` goes up by one
+in step 4, where the bakes take the CPU ASTC bake config: the CPU-made ASTC
+items that exist (sources with alpha below one on Vulkan, every ASTC item
+made on Metal) were encoded with the fastest preset and are made again. The
+BC items keep their bytes, but the recipe is one number, so they are encoded
+again once too. Both encoders are held to the same PSNR floors by the tests
+of step 2. The glTF load-time reduction keeps the fastest preset and its own
+cache key.
+
+### M5. mango's kernels reach erhe through a header the fork exports
+
+Ruled by the user (the words are at the top). Phase 2 takes the GLSL of
+mango's compute kernels from a header of the fork `tksuoran/mango`, on a pull
+request branch there, and erhe's CPM pin (`CMakeLists.txt`, today `de944e4a`
+on the fork branch `erhe`) moves to that commit
+(`doc/cmake_conventions.md`: the work happens in the clone the user prepares,
+the user pushes, the pin moves once the commit is on GitHub). erhe carries no
+copy of a kernel. The fork change is phase 2's unit 8 ("Fast path").
+
+## Rulings
+
+The user's rulings of 2026-12-13 on what earlier versions of this plan left
+open:
+
+- Start order: steps 1 and 2 run after the review of this plan, in a
+  worktree; steps 3 - 6 after the bake mip plan's step 9 ("Order with the
+  bake mip plan").
+- BC7 preset of bake encodes: ultrafast, shared with the glTF load, for
+  milestone 1. Whether `high` means `basic` for BC7 is chosen from step 2's
+  timing and PSNR, and lands with a recipe bump of its own.
 
 ## Steps
 
 Each step is one commit, checked with its own command alone (`AGENTS.md`
 "When to run the slow test suites"). Editor runs and GPU tests use the Debug
-trees `build_xcode_metal` and `build_xcode_metal4`; the scripts launch their
-editors with `--headless`.
+trees `build_xcode_metal`, `build_xcode_metal4` and `build_xcode_vulkan`; the
+scripts launch their editors with `--headless`.
 
-1. `erhe::graphics`: BC5 and BC4 on the CPU.
-   `src/erhe/graphics/CMakeLists.txt`: `encoder/basisu_bc15_spmd.cpp` moves
-   from the `ERHE_BASIS_ENCODER` list to `_basisu_standalone_sources`, with
-   `BASISU_SUPPORT_SSE=0` on it. `image_encoder.cpp`: a level encoder that
-   gathers each 4 x 4 block with the edge clamp `encode_bc7_level()` uses and
-   calls `basisu::bc_spmd::encode_bc5()` / `encode_bc4()` (scalar,
-   `high_quality` true), after `bc_spmd::init()` once; the "has no CPU
-   encoder" branch goes; the `Block_encode_format` comments read "R and G"
-   and "R". `CHANGELOG.md`.
+1. `erhe::graphics`, Metal and Metal 4: the device's answer for block
+   formats. `scripts/metal_format_tables/generate.py` gains the ASTC LDR rows
+   from Apple's feature set tables (filter in every Apple family column,
+   absent in Mac2) and both tables are generated again;
+   `get_format_properties()` reports a BC format as filterable where
+   `supportsBCTextureCompression()` is true, read once at device init beside
+   `supports32BitFloatFiltering()`, and a block format the device lacks as
+   unsupported. Test, `test_device_caps.cpp`: for BC7, BC5, BC4 and ASTC 4x4
+   (UNORM and sRGB), a format reported as supported and filterable takes a
+   one-block texture upload and a sample; the case logs which formats the
+   device reports. Check: `erhe_graphics_gpu_tests --gtest_filter=Device_caps*`
+   in `build_xcode_metal` and `build_xcode_metal4`; the log names both
+   families on the M4 Pro.
+2. `erhe::graphics`: the CPU encoders.
+   BC5 and BC4: `src/erhe/graphics/CMakeLists.txt` moves
+   `encoder/basisu_bc15_spmd.cpp` from the `ERHE_BASIS_ENCODER` list to
+   `_basisu_standalone_sources`, with `BASISU_SUPPORT_SSE=0` on it;
+   `image_encoder.cpp` gets a level encoder that gathers each 4 x 4 block
+   with the edge clamp `encode_bc7_level()` uses and calls
+   `basisu::bc_spmd::encode_bc5()` / `encode_bc4()` (scalar, `high_quality`
+   true), after `bc_spmd::init()` once; the "has no CPU encoder" branch goes;
+   the `Block_encode_format` comments read "R and G" and "R".
+   ASTC: `Image_reduction::cpu_effort` (`Block_compression_effort`, default
+   `fast`); `Astc_encoder` takes it, and `high` is the bake config of "ASTC
+   dual plane on the CPU". No caller sets `high` yet, so no stored byte
+   changes. `CHANGELOG.md`.
    Tests, `test_image_encoder.cpp`: a BC5 and a BC4 chain have
    `get_reduced_byte_count()` bytes and the full level count; level 0 of the
    normal image of `test_block_compressor.cpp` decodes (in the test: two
    endpoints, eight values) within 41 dB over R and G, the floor of
    `Block_compressor_test.bc5_normal`; constant 0 and constant 255 decode
-   exactly. `test_block_compressor.cpp`:
-   `reduction_encodes_levels_on_the_cpu` reduces with a null compressor to
-   BC7, BC5, BC4 and ASTC 4x4 and holds the floors of the GPU cases through
-   `expect_psnr_floor()`, which decodes on the GPU where the device samples
-   the format. `Image_encoder.DISABLED_encode_timing` logs the wall time of
-   one chain per format at 1024 and 2048.
+   exactly. ASTC `high` on that normal image in the two channel layout: at
+   least half of the blocks are dual plane (`astcenc_get_block_info()`) and
+   the PSNR over R and G clears 45 dB, the floor of
+   `Block_compressor_test.astc_4x4_normal_dual_plane`; `fast` writes a
+   smaller share and stays under `high`. A share or a floor that is not
+   reached is reported with the figures, not tuned in the step.
+   `test_block_compressor.cpp`: `reduction_encodes_levels_on_the_cpu`
+   reduces with a null compressor to BC7, BC5, BC4 and ASTC 4x4 (`high`) and
+   holds the floors of the GPU cases through `expect_psnr_floor()`, which
+   decodes on the GPU where the device samples the format.
+   `Image_encoder.DISABLED_encode_timing` logs the wall time and PSNR of one
+   chain per format and effort at 1024 and 2048.
    Checks: `erhe_graphics_tests --gtest_filter=Image_encoder.*`;
    `erhe_graphics_gpu_tests --gtest_filter=Block_compressor_test.*` in
    `build_xcode_metal` and `build_xcode_metal4`; the timing case with
    `--gtest_also_run_disabled_tests` in Debug and Release, its figures
    written into "Measurements".
-2. Editor: the gates. `can_encode_bake(format)` is true for every format
-   `get_block_encode_format()` names and takes no compressor;
-   `encode_bake()` loses its "needs the GPU block compressor" text;
-   `Texture_graph_baker::compress_bakes()` loses the `is_available()` return
-   and `Bake_compressor` holds a `Block_compressor*`; the export gate and its
-   text in `scene_export.cpp` go; `Graph_bake_store::can_encode()`,
+3. Editor: the scene property (decision M2). The enum definition and the
+   `Scene_settings` field (codegen, version 8), the Properties row with its
+   one-family state, `set_scene_settings` and the change site
+   `on_bake_family_changed()`; `get_block_family(device, choice)` and its
+   callers; the store resolves per scene. An MCP reply
+   (`get_texture_graph_memory` of a scene) names the families the device
+   samples and the resolved one. `editor_texture_graph_tests`: the table of
+   decision M2, every cell.
+   Smoke test: `section_compression` and `section_bake_format` run their
+   compression checks once per family the device samples, setting the
+   property (`COMPRESSION_POLICY` holds both families already); added checks:
+   a switch to the other family reaches its formats with the material
+   settings unchanged, the switch back installs stored blocks (the log's
+   ", stored" lines, no encode), and a choice the device lacks resolves to
+   the sampled family (on a device with one family).
+   Check, on `build_xcode_vulkan` (KosmicKrisp, both families, the GPU
+   encoder): `scripts/texture_graph_smoke_test.py --editor <tree>/bin/Debug/editor --only stored_bakes,bake_format,compression`.
+   This step needs steps 1 and 2 only on Metal; on Vulkan it stands alone.
+4. Editor: the gates and the bake effort. `can_encode_bake(format)` is true
+   for every format `get_block_encode_format()` names and takes no
+   compressor; `encode_bake()` loses its "needs the GPU block compressor"
+   text and sets `cpu_effort` `high`; `c_bake_encode_recipe_version` goes up
+   by one; `Texture_graph_baker::compress_bakes()` loses the `is_available()`
+   return and `Bake_compressor` holds a `Block_compressor*`; the export gate
+   and its text in `scene_export.cpp` go; `Graph_bake_store::can_encode()`,
    `start_task()` and `collect_graph_bake_item_keys()` follow the signature.
    The encode still runs where it runs today.
-   Smoke test: the docstring names the backends; no expectation changes (the
-   sections take the family from the editor's reply).
-   Check, on each of the two trees:
-   `scripts/texture_graph_smoke_test.py --editor <tree>/bin/Debug/editor --only stored_bakes,bake_format,compression`.
-   A failure of readback or of the compressed upload on Metal is fixed in
-   the backend in this step, and reported.
-3. Editor: encode jobs (decision M3). `Bake_compressor::compress()` without
+   Smoke test: the docstring names the backends; no expectation changes.
+   Check: the step 3 command on `build_xcode_metal` and `build_xcode_metal4`,
+   where it now runs both families. A failure of readback or of the
+   compressed upload on Metal is fixed in the backend in this step, and
+   reported.
+5. Editor: encode jobs (decision M3). `Bake_compressor::compress()` without
    stored blocks reads the bake back, makes the layout pixels and records the
    refusal as now, then queues a job; the job runs `encode_bake()` on
    `App_context::background_executor` and owns everything it reads. A
    finished job requests one format update of its graph on the main thread;
    that update's `compress()` takes the job's blocks through the
    `Stored_blocks_lookup` seam and installs them when the node's bake serial
-   is still the job's, else drops them. The command waits for the jobs it
-   queued. `get_async_status` counts graphs with jobs in flight, and the
-   baker waits for its jobs before it is destroyed.
+   and the scene's resolved family are still the job's, else drops them. The
+   command waits for the jobs it queued. `get_async_status` counts graphs
+   with jobs in flight, and the baker waits for its jobs before it is
+   destroyed.
    Smoke test, `section_compression`: after a compressing format update the
    scene reaches the compressed formats by the existing `wait_formats()`
    loops; one added check reads `get_async_status` while a 1024 bake
    compresses and again when idle.
-   Check: the step 2 command on both trees.
-4. Documents. `doc/erhe/graphics.md`: "GPU block compressor" (which backends
-   have one), "Image reduction" (the four CPU encoders, their presets, where
-   BC5 and BC4 come from). `doc/editor/graph_texture.md` "Compressed bakes"
-   and "Bake format": the jobs, the command's wait, the line "Off Vulkan the
-   compressor is unavailable" replaced by what runs there.
-   `doc/plans/mango_texture_compression.md` "Built": `Block_compressor`
-   "(Vulkan; the CPU encoders elsewhere)". Check:
-   `python3 scripts/check_doc_links.py`.
-5. Final pass of milestone 1, once, by the orchestrator: the full
+   Check: the step 3 command on both Metal trees.
+6. Documents. `doc/erhe/graphics.md`: "GPU block compressor" (which backends
+   have one), "Image reduction" (the four CPU encoders, the two efforts,
+   where BC5 and BC4 come from), the Metal block format answer.
+   `doc/editor/graph_texture.md` "Compressed bakes" and "Bake format": the
+   property and its resolution table, the jobs, the command's wait, the line
+   "Off Vulkan the compressor is unavailable" replaced by what runs there.
+   `doc/plans/mango_texture_compression.md`: "Built" (`Block_compressor`
+   "(Vulkan; the CPU encoders elsewhere)"), D2's family sentence, and the
+   open point "the GPU ASTC path in the editor has run only in the export",
+   which step 3 closes. Check: `python3 scripts/check_doc_links.py`.
+7. Final pass of milestone 1, once, by the orchestrator: the full
    `erhe_graphics_tests`; `scripts/run_graphics_tests_metal.sh` and the same
    with `METAL_BACKEND=metal4`; the full `scripts/texture_graph_smoke_test.py`
-   on both Metal trees and on the Vulkan tree
-   (`build_xcode_vulkan`, KosmicKrisp); `editor_asset_tests` and
-   `editor_texture_graph_tests`; `build_xcode_none` builds `editor`;
+   on both Metal trees and on the Vulkan tree; `editor_asset_tests` and
+   `editor_texture_graph_tests`; `scripts/prepared_asset_verify.py` (it sets
+   the scene's bake format); `build_xcode_none` builds `editor`;
    `src/example`, `src/hello_swap` and `src/hextiles` build. Then the user's
    windowed check: a 2048 material graph in a `native_compressed` scene on
-   the windowed Metal editor stays interactive while its bakes compress.
+   the windowed Metal editor stays interactive while its bakes compress, in
+   BC and in ASTC, and the ASTC normal map looks right at a distance.
 
 On the user's other machines: the Windows OpenGL tree (bakes now compress
-there), and the Android build, where `basisu_bc15_spmd.cpp` is compiled for
-the first time.
+there), the Android build, where `basisu_bc15_spmd.cpp` is compiled for the
+first time, and a Mac of family Apple7 or Apple8 for step 1's BC answer.
 
 ## Order with the bake mip plan
 
-`doc/plans/normalmap_mip_quality.md` steps 6 - 10 are open on this branch and
-share files with every step here:
+`doc/plans/normalmap_mip_quality.md` has its steps 7 - 10 open on this
+branch (step 7 is being coded) and shares files with the editor steps here:
 
 | Files | That plan | This plan |
 |---|---|---|
-| `image_encoder.{hpp,cpp}`, `test_image_encoder.cpp`, `CHANGELOG.md` | step 6 | step 1 |
-| `bake_compression.{hpp,cpp}`, `texture_graph_baker.cpp`, `graph_bake_store.cpp`, `scene_export.cpp`, the output nodes' `compress()` | steps 7, 8 | steps 2, 3 |
-| `section_compression` of the smoke test | step 8 | steps 2, 3 |
-| `doc/erhe/graphics.md` "Image reduction", `doc/editor/graph_texture.md` "Compressed bakes" | step 9 | step 4 |
+| `bake_compression.{hpp,cpp}`, `texture_graph_baker.cpp`, `graph_bake_store.{hpp,cpp}`, `scene_export.cpp`, the output nodes' `compress()` | steps 7, 8 | steps 3, 4, 5 |
+| `section_compression` of the smoke test | step 8 | steps 3, 4, 5 |
+| `doc/erhe/graphics.md` "Image reduction", `doc/editor/graph_texture.md` "Compressed bakes" | step 9 | step 6 |
 
-This plan starts when that plan's step 9 is committed. Step 7 there adds a
-second source image to the three encode callers and step 8 a forced ORM
-bake; the jobs of step 3 here are cut around those, so they come after. That
-plan's step 10 (its final pass, on Linux Vulkan) runs before or after this
-plan; its remark that the `can_encode_bake()` gate keeps failing an export
-ends with step 2 here.
+Steps 1 and 2 touch `erhe::graphics` alone (the Metal backends, the table
+generator, `image_encoder.{hpp,cpp}`, the graphics tests, `CHANGELOG.md`),
+which that plan has finished with; once the user has reviewed this plan they
+run in a worktree beside it. Steps 3 - 6 start when that plan's step 9 is
+committed: its step 7 adds a second source image to the three encode callers
+and its step 8 a forced ORM bake, and the property and the jobs here are cut
+around those. Both plans raise `c_bake_encode_recipe_version`; each adds one
+to what it finds. That plan's step 10 (its final pass, on Linux Vulkan) runs
+before or after this plan; its remark that the `can_encode_bake()` gate keeps
+failing an export ends with step 4 here.
 
 ## Fast path (phase 2)
 
@@ -281,98 +458,164 @@ against 197.2 s), then BC7 bakes; BC5 and BC4 need none.
 
 | Option | What it takes | Assessment |
 |---|---|---|
-| A. mango's kernels through erhe's shader pipeline | The kernels are GLSL 450 compute shaders: a `sampler2D` read with `texelFetch`, one `std430` output buffer, a `push_constant` block, local size 8 x 8; BC7, BC4 / BC5 and ASTC `Fast` are one dispatch each. erhe compiles GLSL compute shaders for every backend already (glslang, then SPIRV-Cross to MSL on Metal: `res/shaders/*.comp`), so SPIRV-Cross translates them as a matter of course. The interface block is rewritten to erhe's binding rules (no push constants, the Metal texture and buffer index rules of `doc/erhe/metal_backend.md`); the kernel body is kept. The implementation is a second `Block_compressor_impl` written against `erhe::graphics` (compute pipeline, buffers, a blocking submit), so one file serves Metal, Metal 4 and OpenGL | Recommended. BC7 first |
+| A. mango's kernels through erhe's shader pipeline | The kernels are GLSL 450 compute shaders: a `sampler2D` read with `texelFetch`, one `std430` output buffer, a `push_constant` block, local size 8 x 8; BC7, BC4 / BC5 and ASTC `Fast` are one dispatch each. erhe compiles GLSL compute shaders for every backend already (glslang, then SPIRV-Cross to MSL on Metal: `res/shaders/*.comp`), so SPIRV-Cross translates them as a matter of course. The interface block is rewritten to erhe's binding rules (no push constants, the Metal texture and buffer index rules of `doc/erhe/metal_backend.md`); the kernel body is kept (decision M5). The implementation is a second `Block_compressor_impl` written against `erhe::graphics` (compute pipeline, buffers, a blocking submit), so one file serves Metal, Metal 4 and OpenGL | Recommended. BC7 first |
 | B. A Metal codec in the mango fork | mango has no Metal layer; `TextureCompressor` and every `*_compute.cpp` are written against Vulkan handles. A Metal twin is a new backend in mango, twice (Metal 3 and the Metal 4 command model), maintained in the fork until upstream wants it | Most work, least reuse |
 | C. Own compute shaders | Option A without mango's tested kernels | No reason while A is possible |
 
-What decides: the Release figures of step 1 (if a 2048 BC7 chain on a worker
-is short enough for the user, phase 2 serves only the glTF load); whether the
-kernel sources reach erhe as copies under `res/shaders/` or through a header
-the mango fork exports (O4; t0rakka/mango#59 on the shader licenses is open);
+What decides the extent: the Release figures of step 2 (if a 2048 BC7 chain
+on a worker is short enough for the user, phase 2 serves only the glTF load)
 and quality, since mango's GPU BC7 writes mode 6 only - its PSNR against
 `bc7e_scalar` is measured with the existing `Block_compressor_test` helpers
-before the kernel is adopted. `ASTC High` (5642 lines, ten storage buffers)
-is ported only when a Metal device of the ASTC family is a target.
+before the kernel is adopted. `ASTC High` (5642 lines, ten storage buffers,
+tables generated on the host) is the large port; whether it follows BC7 is
+decided from step 2's ASTC timing, since the property makes ASTC a family a
+Mac user picks.
 
-Phase 2 units, briefed when it starts: 6. the BC7 kernel and the compute
-implementation (`opus`: backend path, binding rules, blocking submit and the
-texture source contract), `Block_compressor_test.*` running on Metal;
-7. BC5 / BC4 and ASTC `Fast` kernels on the pattern of 6 (`sonnet`), only
-those the measurements ask for; 8. documents and the final pass.
+### The fork change (unit 8)
+
+Waits for the clone of the fork the user prepares; the coder commits there
+and the user pushes and opens the pull request.
+
+- Today each kernel is a string private to its `*_compute.cpp` in
+  mango-vulkan-codec: `kBc7Source` (`bc7_compute.cpp`), `makeBc4Source()` and
+  its BC5 and BC3 siblings over `kBc4Helpers` (`bc4_compute.cpp`),
+  `kAstcSource` (`astc_niepp_compute.cpp`, ASTC `Fast`). Each starts with its
+  interface - `#version 450`, the local size, `sampler2D uSrc`, the `Blocks`
+  storage buffer, the `push_constant` block - and continues with helpers and
+  `main()`.
+- The change splits each of these strings at that seam into `interface` and
+  `body`, and moves both into a new pair: `include/mango/image/block_kernels.hpp`
+  (declarations) and `source/mango/image/block_kernels.cpp` (the strings),
+  compiled into the target `mango-image`. That target holds mango's CPU
+  block codecs, has no Vulkan in it, is built in every erhe tree (the
+  graphics GPU tests link it on Metal) and is already a dependency of
+  mango-vulkan-codec, whose `*_compute.cpp` then compile
+  `interface + body` and behave as before.
+- The exported interface, the smallest that suits erhe: one accessor per
+  kernel (BC7, BC4, BC5, BC3, ASTC `Fast`) returning a `Block_kernel` of
+  two `std::string_view` - `interface`, the Vulkan declarations mango uses,
+  and `body`, plain GLSL with no `#version`, no `layout` and no Vulkan type -
+  and, as a comment per kernel, the contract of the body: the names it reads
+  (`uSrc`, `blocks[]`, the parameter block's instance name and members, the
+  local size it assumes).
+- erhe (unit 9) writes its own interface and appends `body` unchanged: the
+  parameter block becomes a uniform block of the same instance name and
+  members, backed by a small uniform buffer, since `erhe::graphics` has no
+  push constants; `uSrc` and `Blocks` are declared by erhe's sampler and
+  storage block rules (`doc/erhe/metal_backend.md` for the Metal indices).
+  `erhe::graphics` links `mango-image` privately where it builds this
+  implementation.
+- Fit for upstream: all of it. It is a split and a move with no change of
+  behaviour, and it lets any backend reuse the kernels; the same commit is
+  offered to t0rakka/mango, and erhe returns to an upstream pin when it and
+  the two fixes of `doc/plans/mango_texture_compression.md` "Upstream
+  issues" are merged.
+- Licenses (t0rakka/mango#59). The kernels name their origins in the comments
+  above them: BC7 from bc7enc (MIT or Unlicense) by way of ArmorPaint (zlib),
+  BC4 / BC5 / BC3 mango's own (zlib), ASTC `Fast` from niepp/astc_encoder
+  (MIT). Those comments move with the strings into `block_kernels.cpp`. The
+  file they point to, `info/LICENSE-ASTC.md`, is absent upstream; the pull
+  request says so and leaves writing it to upstream, as ruling D1 has it.
+  ASTC `High` (Arm astc-encoder, Apache-2.0, with host-side tables) is not
+  exported by this change; exporting it is part of the unit that ports it.
+
+Phase 2 units, briefed when it starts:
+
+- 8. The fork change above (`sonnet`: a mechanical split with the files and
+  the interface named; check: the fork's own encode tests in its clone, then
+  erhe's `Block_compressor_test.*` on `build_xcode_vulkan` at the new pin).
+- 9. The BC7 kernel and the compute implementation (`opus`: backend path,
+  binding rules, blocking submit and the texture source contract),
+  `Block_compressor_test.*` running on Metal and Metal 4.
+- 10. The further kernels on the pattern of 9, only those the measurements
+  ask for (`sonnet` for BC5 / BC4 and ASTC `Fast`, `opus` for ASTC `High`).
+- 11. Documents and the final pass.
 
 ## Open decisions
 
-- O1. Starting before the bake mip plan closes. Recommendation: wait for its
-  step 9 ("Order with the bake mip plan"); starting earlier means rebasing
-  steps 2 and 3 over its steps 7 and 8.
-- O2. Shared keys (decision M4) let a lower quality CPU item stand in for a
-  GPU item for as long as it is stored: ASTC from astc-encoder fastest is
-  about 9 dB under the GPU `High` encoder on a two channel normal map, and a
-  `quest` export made on Metal ships it. Recommendation: keep the shared
-  key, and raise the CPU ASTC preset of bake encodes to medium once step 1
-  has its timing (workers make the time affordable), with a bump of
-  `c_bake_encode_recipe_version` in that commit. The alternative is an
-  encoder class field in both keys, which makes every store encode again
-  when it moves between backends.
-- O3. BC7 preset of bake encodes: ultrafast today, shared with the glTF
-  load. Recommendation: keep it for milestone 1; choose from the step 1
-  timing and a PSNR figure whether bakes take `basic`, with the same recipe
-  bump as O2.
-- O4. How mango's kernel sources reach erhe (phase 2). Recommendation: ask
-  upstream for a header that exports them, and until then carry copies under
-  `res/shaders/` with their license headers.
+Each needs the user's ruling before the step it names starts. The labels
+skip the decisions already ruled ("Rulings", decision M5).
+
+- O2. What is left of the CPU and GPU quality gap. The ASTC bake config and
+  the recipe bump are decided ("ASTC dual plane on the CPU", decision M4);
+  the keys stay shared. Left for step 2's figures: if the config costs too
+  much on the color slots (base color, emissive, occlusion), they take plain
+  medium and only the two channel slots take the dual plane config.
+  Recommendation: one config for every slot unless a 2048 chain takes more
+  than a few seconds in Release.
+- O5. The property's name, values and default (step 3). Recommendation as in
+  decision M2: `graph_bake_block_family`, `automatic` / `bc` / `astc_4x4`,
+  default `automatic` = BC where sampled, so no existing scene changes. The
+  alternative default for a Quest project is `astc_4x4`, set per scene.
+- O6. A choice the device lacks falls back silently, with the row showing
+  why (decision M2). Recommendation: keep it silent; the alternative is one
+  log line per scene load.
 
 ## Harness
 
 `doc/agents/orchestration_harness.md` governs roles, briefs, reports, review
 and integration; this section holds only what is specific to these steps. A
-unit is one step; a brief copies the step's text and names the decisions
-(M1 - M4) the step refers to.
+unit is one step; a brief copies the step's text and names the sections
+(M1 - M4, "ASTC dual plane on the CPU") the step refers to.
 
-| Step | Coder | Why this model |
-|---|---|---|
-| 1 | `sonnet` | the source file, the functions to call, the tests and their floors are given |
-| 2 | `sonnet` | a signature change and removals at named sites; a Metal backend failure is reported, then fixed on the orchestrator's word |
-| 3 | `opus` | ownership and threading of the jobs, the install through the stored blocks seam, shutdown |
-| 4 | `sonnet` | documents, from this plan and the coders' report lines |
-| 5 | orchestrator | runs the final pass itself |
+| Step | Coder | Lane | Why this model |
+|---|---|---|---|
+| 1 | `sonnet` | graphics | the rows, the query and the test are given; the generator shows the pattern |
+| 2 | `sonnet` | graphics | the source file, the functions, the config values, the tests and their floors are given; a missed floor is reported, not solved |
+| 3 | `opus` | editor | the family becomes per scene in the store, the change site re-encodes released bakes, the row has a device-dependent state |
+| 4 | `sonnet` | editor | a signature change, removals and two set values at named sites; a Metal backend failure is reported, then fixed on the orchestrator's word |
+| 5 | `opus` | editor | ownership and threading of the jobs, the install through the stored blocks seam, shutdown |
+| 6 | `sonnet` | editor | documents, from this plan and the coders' report lines |
+| 7 | orchestrator | editor | runs the final pass itself |
 
-- One coder at a time, in the main clone; steps 1 - 3 depend on each other in
-  order and share no lane worth a worktree.
-- Scout, `sonnet`, before the step 3 brief: how a finished background task
-  reaches the main thread in the editor (`Graph_bake_store::update()` polls
+- Lanes: the graphics lane (steps 1, 2) is a worktree
+  (`git worktree add ../erhe-lane-graphics -b local/lane-graphics`) with its
+  own `build_xcode_metal` and `build_xcode_metal4`, of which it builds the
+  graphics test targets only, while the main clone carries the bake mip
+  plan; it starts no editor. The editor lane (steps 3 - 6) is the main
+  clone, one coder at a time, in order.
+- Scouts, `sonnet`, each before the brief it serves. Before step 3: every
+  reader of `Graph_bake_store::get_family()` and of a `Block_family` member
+  after the bake mip plan's steps 7 and 8, and how a node leaves its
+  compression (`leave_compression()`, `drop_compression()`) and gets a
+  released bake back. Before step 5: how a finished background task reaches
+  the main thread in the editor (`Graph_bake_store::update()` polls
   `Background_task::is_done()`; whether a thread-safe main-thread queue
-  exists), and what the two output nodes' `compress()` keep between calls
-  after the bake mip plan's step 8. Steps 1 and 2 need no scout: "State of
-  the source" and the step texts name the sites.
-- Fable medium review, one for milestone 1: R1 after step 3, over the
-  commits of steps 1 - 3 - the encoder's block gathering and edge blocks,
-  what the removed gates still guarded, and the jobs (what a job owns, the
-  serial check, the command's wait, shutdown). At R1 `build_xcode_vulkan`
-  runs the step 2 command, and `build_xcode_none`, `src/example`,
-  `src/hello_swap` and `src/hextiles` build. Phase 2 has R2 after its unit 6.
+  exists), and what the two output nodes' `compress()` keep between calls.
+  Steps 1, 2 and 4 need no scout: "State of the source" and the step texts
+  name the sites.
+- Fable medium reviews, two, each over the commits since the last one. R1
+  after step 3: the Metal answer, the encoders (block gathering, edge
+  blocks, the ASTC config against the figures of "Measurements"), and the
+  property (resolution, the per scene store, the switch and the switch
+  back). R2 after step 5: what the removed gates still guarded, the recipe
+  bump, and the jobs (what a job owns, the serial and family check, the
+  command's wait, shutdown). At R1 and R2 `build_xcode_none`, `src/example`,
+  `src/hello_swap` and `src/hextiles` build. Phase 2 has R3 after its unit 9.
 - Each brief states: the build tree and its editor path, `ERHE_MCP_PORT`
   when the user's editor may be running (`doc/agents/editor_runs.md`), the
-  step's own check and nothing wider, and that timing figures are reported,
-  never asserted.
+  step's own check and nothing wider, and that timing and PSNR figures are
+  reported, never asserted beyond the floors the step names.
 
-Token use: three of the four coded units run on `sonnet` because this plan
-names their sites, interfaces and tests; `opus` is spent on the one unit that
-decides structure; Fable reads one group in place of three diffs; one scout
-replaces the orchestrator reading the baker and the store.
+Token use: four of the six coded units run on `sonnet` because this plan
+names their sites, interfaces, values and tests; `opus` is spent on the two
+units that decide structure (3, 5); Fable reads two groups in place of six
+diffs; two scouts replace the orchestrator reading the baker, the store and
+the nodes; the graphics lane builds test targets, not the editor.
 
 ## Measurements
 
-Filled by step 1: wall time of one chain per format (BC7, BC5, BC4, ASTC 4x4)
-at 1024 and 2048, Debug and Release, on one worker.
+Filled by step 2: wall time and PSNR of one chain per format and effort (BC7,
+BC5, BC4, ASTC 4x4 `fast` and `high`) at 1024 and 2048, Debug and Release, on
+one worker, and the dual plane share of ASTC `high` on the two channel normal
+map.
 
 ## Later
 
-- `Device::get_format_properties()` on Metal consults
-  `supportsBCTextureCompression()`, so an Apple silicon Mac of family Apple7
-  or Apple8 gets BC; the ASTC rows enter the table.
 - A level's block rows spread over workers (astc-encoder's own thread
   interface, independent `bc7e_scalar` rows), which shortens the compress
   command's wait.
+- The glTF load-time reduction and the prepared assets' Basis levels on the
+  CPU ASTC bake config, for normal maps.
 - The open points of `doc/plans/mango_texture_compression.md` "Remaining"
   stay there.

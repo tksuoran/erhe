@@ -506,7 +506,7 @@ flowchart TD
 - [plans/mango_texture_compression.md](plans/mango_texture_compression.md) (in progress): mango as an external CMake dependency, GPU block compression of texture graph bakes and glTF textures; on main, open points and the return to an upstream pin remain
 - [plans/lod_gpu_selection.md](plans/lod_gpu_selection.md) (in progress): Automatic LOD selection in the culling classification (CPU lanes and cull_classify.comp, bit-identical), shadows (D3), hysteresis, CPU consumers
 - [plans/metal_backend.md](plans/metal_backend.md) (in progress): Metal backend: parity work
-- [plans/metal_block_compression.md](plans/metal_block_compression.md) (proposed): Block compression on native Metal: CPU encoders for every bake format with the encodes on workers, then a GPU encoder behind `Block_compressor` from mango's compute kernels
+- [plans/metal_block_compression.md](plans/metal_block_compression.md) (proposed): Block compression on native Metal: a scene property for the BC or ASTC family, CPU encoders for every bake format (ASTC with dual plane) with the encodes on workers, then a GPU encoder behind `Block_compressor` from mango's compute kernels
 - [plans/mcp_image_resolution.md](plans/mcp_image_resolution.md) (proposed): MCP image tools: requested resolution
 - [plans/mesh_component_selection.md](plans/mesh_component_selection.md) (proposed): Mesh component selection: outstanding work
 - [plans/material_maker_asset_browser.md](plans/material_maker_asset_browser.md) (in progress): Material Maker `.ptex` files in the Asset Browser: the row and its tooltip, import as a Graph Texture with a bound Material, drag onto a mesh; rulings, units with coder models, review checkpoints
