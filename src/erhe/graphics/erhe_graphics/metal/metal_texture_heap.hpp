@@ -42,6 +42,10 @@ private:
     std::size_t                      m_used_slot_count    {0};
     std::vector<const Texture*>      m_textures;
     std::vector<const Sampler*>      m_samplers;
+    // Of the slots, taken in allocate(): bind() may run on the render thread after the main thread destroyed the Texture,
+    // whose Metal object lives until the frames in flight complete.
+    std::vector<MTL::Texture*>       m_mtl_textures;
+    std::vector<MTL::SamplerState*>  m_mtl_samplers;
 
     // Argument buffer state -- created once at construction, never changes
     MTL::ArgumentEncoder*            m_argument_encoder{nullptr};

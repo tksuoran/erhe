@@ -172,6 +172,8 @@ void Texture_heap_impl::reset_heap(Command_buffer& command_buffer)
     Scoped_debug_group debug_group{command_buffer, "Texture_heap_impl::reset_heap()"};
     m_textures.clear();
     m_samplers.clear();
+    m_mtl_textures.clear();
+    m_mtl_samplers.clear();
     m_used_slot_count = 0;
     m_reported_full   = false;
     m_dirty = true;
@@ -211,6 +213,8 @@ auto Texture_heap_impl::allocate(const Texture* texture, const Sampler* sampler)
 
     m_textures.push_back(texture);
     m_samplers.push_back(sampler);
+    m_mtl_textures.push_back(texture->get_impl().get_mtl_texture());
+    m_mtl_samplers.push_back(sampler->get_impl().get_mtl_sampler());
 
     uint64_t material_index = static_cast<uint64_t>(m_used_slot_count);
     ++m_used_slot_count;
@@ -273,10 +277,8 @@ void Texture_heap_impl::encode_argument_buffer()
     // bound via Render_command_encoder::set_sampled_image(), not through
     // the argument buffer.
     for (std::size_t slot = 0; slot < m_used_slot_count; ++slot) {
-        const Texture* texture = m_textures[slot];
-        const Sampler* sampler = m_samplers[slot];
-        MTL::Texture*      mtl_texture = (texture != nullptr) ? texture->get_impl().get_mtl_texture() : fallback_mtl_texture;
-        MTL::SamplerState* mtl_sampler = (sampler != nullptr) ? sampler->get_impl().get_mtl_sampler() : fallback_mtl_sampler;
+        MTL::Texture*      mtl_texture = m_mtl_textures[slot];
+        MTL::SamplerState* mtl_sampler = m_mtl_samplers[slot];
         if (mtl_texture == nullptr) { mtl_texture = fallback_mtl_texture; }
         if (mtl_sampler == nullptr) { mtl_sampler = fallback_mtl_sampler; }
 
