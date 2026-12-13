@@ -94,6 +94,8 @@ private:
     [[nodiscard]] auto get_bake_use() const -> std::optional<Bake_use>;
     // The material slots bound to the owning Graph_texture.
     void get_bound_slots(Bound_slots& out) const;
+    // Caches the filter class of the bound slots for imgui(); runs where the bindings change.
+    void update_bound_filter_class();
     // The format of the bake: that of the bound slot kind; unbound, base color.
     [[nodiscard]] auto get_bake_target_options() const -> Texture_target_options;
 
@@ -132,6 +134,7 @@ private:
     std::shared_ptr<erhe::graphics::Texture>   m_compressed_texture; // also attached under the owning asset while set
     std::vector<Material_layout_snapshot>      m_layout_snapshots;   // one per material bound when compressed
     Bake_mip_settings                          m_mip_settings;
+    std::optional<Bake_filter_class>           m_bound_filter_class{get_bake_filter_class(Bake_slot::base_color)}; // none: bound to slots of different kinds
     Bake_use                                   m_compressed_use;     // of m_compressed_texture
     std::array<std::shared_ptr<const Stored_bake>, 1> m_released{};  // the uncompressed bake while it is not on the GPU
     const Installed_bake*                      m_installed{nullptr}; // install_bakes() only: render_products() takes it

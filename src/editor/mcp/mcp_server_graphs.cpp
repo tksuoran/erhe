@@ -2614,7 +2614,12 @@ auto Mcp_server::action_compress_graph_texture(const json& args) -> std::string
     Bake_compression_report report{};
     m_context.texture_graph_baker->compress_graph_texture(*graph_texture, report);
     if (!report.error.empty()) {
-        return make_error_content("compress_graph_texture: " + report.error);
+        // Every bound slot refused: the reasons are what the caller needs.
+        std::string message = "compress_graph_texture: " + report.error;
+        for (const Refused_bake& bake : report.refused) {
+            message += fmt::format("; refused {} ({}): {}", c_str(bake.slot), bake.texture_name, bake.reason);
+        }
+        return make_error_content(message);
     }
     json compressed = json::array();
     for (const Compressed_bake& bake : report.compressed) {

@@ -308,6 +308,36 @@ TEST(Item_keys, texture_key_separates_every_input)
     EXPECT_EQ(editor::make_texture_stamp(erhe::graphics::Ktx2_block_target::astc_4x4), "ktx2;blocks=astc_4x4");
 }
 
+// The mip filter of a Texture key: the lobes count for lanczos and kaiser, the kaiser alpha for kaiser alone.
+TEST(Item_keys, texture_key_reads_the_mip_filter_parameters_of_its_filter)
+{
+    const auto make_inputs = [](const erhe::graphics::Mip_filter filter, const float lobes, const float alpha) -> editor::Texture_key_inputs {
+        return editor::Texture_key_inputs{
+            .source           = editor::Texture_item_source::graph_bake,
+            .content_hash     = make_key(7),
+            .stamp            = editor::make_texture_stamp(erhe::graphics::Ktx2_block_target::bc),
+            .mip_filter       = filter,
+            .mip_lobes        = lobes,
+            .mip_kaiser_alpha = alpha
+        };
+    };
+    using erhe::graphics::Mip_filter;
+    const Key box = editor::make_texture_key(make_inputs(Mip_filter::box, 3.0f, 4.0f));
+    EXPECT_NE(editor::make_texture_key(make_inputs(Mip_filter::lanczos,  3.0f, 4.0f)), box);
+    EXPECT_NE(editor::make_texture_key(make_inputs(Mip_filter::kaiser,   3.0f, 4.0f)), box);
+    EXPECT_NE(editor::make_texture_key(make_inputs(Mip_filter::mitchell, 3.0f, 4.0f)), box);
+    // box reads neither parameter
+    EXPECT_EQ(editor::make_texture_key(make_inputs(Mip_filter::box, 2.0f, 8.0f)), box);
+    // lanczos reads the lobes, not the alpha
+    const Key lanczos = editor::make_texture_key(make_inputs(Mip_filter::lanczos, 3.0f, 4.0f));
+    EXPECT_NE(editor::make_texture_key(make_inputs(Mip_filter::lanczos, 2.0f, 4.0f)), lanczos);
+    EXPECT_EQ(editor::make_texture_key(make_inputs(Mip_filter::lanczos, 3.0f, 8.0f)), lanczos);
+    // kaiser reads both
+    const Key kaiser = editor::make_texture_key(make_inputs(Mip_filter::kaiser, 3.0f, 4.0f));
+    EXPECT_NE(editor::make_texture_key(make_inputs(Mip_filter::kaiser, 2.0f, 4.0f)), kaiser);
+    EXPECT_NE(editor::make_texture_key(make_inputs(Mip_filter::kaiser, 3.0f, 8.0f)), kaiser);
+}
+
 // R7.5: a PNG / JPEG image's Texture key names its texture_encoding; a Basis source's key is the step 6b key.
 TEST(Item_keys, texture_key_separates_texture_item_sources)
 {

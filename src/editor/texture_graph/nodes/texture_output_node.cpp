@@ -153,6 +153,7 @@ void Texture_output_node::evaluate(Texture_graph&)
 
 void Texture_output_node::render_products(App_context& context, Texture_renderer& renderer)
 {
+    update_bound_filter_class(); // a node added to a bound graph gets no users change
     if (context.current_command_buffer == nullptr) {
         return;
     }
@@ -453,8 +454,16 @@ auto Texture_output_node::get_bake_target_options() const -> Texture_target_opti
     return Texture_target_options{.format = srgb ? Texture_target_format::srgb8 : Texture_target_format::unorm8, .mipmap = Texture_target_mipmap::generated};
 }
 
+void Texture_output_node::update_bound_filter_class()
+{
+    Bound_slots bound;
+    get_bound_slots(bound);
+    m_bound_filter_class = bound.conflict ? std::optional<Bake_filter_class>{} : std::optional<Bake_filter_class>{get_bake_filter_class(bound.slot.value_or(Bake_slot::base_color))};
+}
+
 void Texture_output_node::on_users_changed()
 {
+    update_bound_filter_class();
     if (m_compressed_texture) {
         const std::optional<Bake_use> use = get_bake_use();
         if (use.has_value() && (use->slot == m_compressed_use.slot) && (use->channels == m_compressed_use.channels)) {
@@ -615,10 +624,8 @@ void Texture_output_node::imgui()
         mark_dirty();
     }
     // The classes of the slots the bake is encoded for; a conflicting binding is not compressed.
-    Bound_slots bound;
-    get_bound_slots(bound);
-    if (!bound.conflict) {
-        const std::array<Bake_filter_class, 1> classes{get_bake_filter_class(bound.slot.value_or(Bake_slot::base_color))};
+    if (m_bound_filter_class.has_value()) {
+        const std::array<Bake_filter_class, 1> classes{m_bound_filter_class.value()};
         if (imgui_bake_mip_rows(m_mip_settings, classes, content_scale())) {
             leave_compression();
             mark_dirty();

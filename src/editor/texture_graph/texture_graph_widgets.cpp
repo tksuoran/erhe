@@ -55,6 +55,23 @@ constexpr float                     c_mip_alpha_max       = 8.0f;
     return std::round(std::clamp(value, min_value, max_value) * 100.0f) / 100.0f;
 }
 
+// The drag shows its own value; value takes the clamped, rounded one at the edit's end. True then.
+[[nodiscard]] auto imgui_mip_slider(const char* label, float& value, const float min_value, const float max_value) -> bool
+{
+    ImGuiStorage* const storage = ImGui::GetStateStorage();
+    const ImGuiID       id      = ImGui::GetID(label);
+    float               shown   = (ImGui::GetActiveID() == id) ? storage->GetFloat(id, value) : value;
+    ImGui::SliderFloat(label, &shown, min_value, max_value, "%.2f");
+    if (ImGui::IsItemActive()) {
+        storage->SetFloat(id, shown);
+    }
+    if (!ImGui::IsItemDeactivatedAfterEdit()) {
+        return false;
+    }
+    value = clamp_round(shown, min_value, max_value);
+    return true;
+}
+
 constexpr float pi = 3.14159265359f;
 
 [[nodiscard]] auto clamp01(const float v) -> float
@@ -834,17 +851,13 @@ auto imgui_bake_mip_rows(Bake_mip_settings& settings, const std::span<const Bake
         const bool reads_lobes = (choice.filter == erhe::graphics::Mip_filter::lanczos) || (choice.filter == erhe::graphics::Mip_filter::kaiser);
         if (reads_lobes) {
             graph_parameter_row("lobes");
-            ImGui::SliderFloat("##lobes", &choice.lobes, c_mip_lobes_min, c_mip_lobes_max, "%.2f");
-            if (ImGui::IsItemDeactivatedAfterEdit()) {
-                choice.lobes = clamp_round(choice.lobes, c_mip_lobes_min, c_mip_lobes_max);
+            if (imgui_mip_slider("##lobes", choice.lobes, c_mip_lobes_min, c_mip_lobes_max)) {
                 changed = true;
             }
         }
         if (choice.filter == erhe::graphics::Mip_filter::kaiser) {
             graph_parameter_row("kaiser alpha");
-            ImGui::SliderFloat("##kaiser_alpha", &choice.kaiser_alpha, c_mip_alpha_min, c_mip_alpha_max, "%.2f");
-            if (ImGui::IsItemDeactivatedAfterEdit()) {
-                choice.kaiser_alpha = clamp_round(choice.kaiser_alpha, c_mip_alpha_min, c_mip_alpha_max);
+            if (imgui_mip_slider("##kaiser_alpha", choice.kaiser_alpha, c_mip_alpha_min, c_mip_alpha_max)) {
                 changed = true;
             }
         }
