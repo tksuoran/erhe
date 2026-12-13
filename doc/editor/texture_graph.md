@@ -791,7 +791,7 @@ renders at `size_scale` times the size of its largest consumer, clamped to
 stays 2048 and scale 0.25 behind a 256 output is 128. A new node is
 relative at 1.0, so an intermediate target matches the resolution of the
 output it feeds. A relative target without a consumer renders at 128, the
-size of a preview. The node shows the resolved size beside the scale combo.
+size of a preview. The node shows the resolved size below the scale combo.
 
 The consumers of a node are the first outputs, material outputs, buffers and
 iteration ends reached downstream of it; the walk passes through every other

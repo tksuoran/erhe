@@ -62,14 +62,11 @@ auto imgui_target_size_rows(Target_size& target_size, const float scale) -> bool
     }
     int scale_index = target_size.get_scale_index();
     graph_parameter_row("Scale");
-    // The widest resolved size leaves the combo the same width at every one.
-    const float text_width = ImGui::CalcTextSize("2048").x;
-    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - text_width - ImGui::GetStyle().ItemSpacing.x);
     if (imgui_enum_combo("size_scale", scale_index, c_target_scale_labels, c_target_scale_count, scale)) {
         target_size.set_scale_index(scale_index);
         changed = true;
     }
-    ImGui::SameLine();
+    graph_parameter_row("Size");
     ImGui::Text("%d", target_size.get_size());
     return changed;
 }
