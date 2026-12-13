@@ -10,178 +10,193 @@ into its subsystem's plan (or is fixed) and its line here is removed.
 
 ## Work order
 
-The tasks a session continuing earlier work picks up, in order (`AGENTS.md`
-"Session handoff"). Items 1 and 2 come first; items 3 - 13 each need a user
-decision or hardware (Quest, the external 120 Hz display, an NVIDIA GPU):
-ask the user which to pick. Item 14 starts with writing its plan. Items 15,
-17, 18 and 20 wait for the user's review. Item 21 continues at its final pass. Item 22 waits
-for the user's test. Item 26 waits for the user's ruling. Item 27 waits for
-the user's review. Item 30 waits for the user's test. Items 31 and 32 are
-being built and wait for the user's review of their rulings. Item 33
-is being built and waits for the user's review of its rulings. Item 34
-waits for the user's HDR decisions. Item 37 waits for the user's rulings. Item 39 waits for the user's test.
-Item 44 is next (user, 2026-12-12: "After context reset, we shall resume
-texture graph tests", on an Opus model); item 42 continues after it. Item 43
-waits until the user asks for it; item 45 follows item 44.
-Item 48 waits for the user's windowed check.
+The tasks a session continuing earlier work picks up (`AGENTS.md` "Session
+handoff"), the ones to do next first. A task keeps its number when it moves,
+and a new task takes the next unused number, so the numbers are not in order.
 
-1. Quest session follow-ups: "Quest session follow-ups" below
-   (`doc/agents/quest.md` "Bistro scene data on the device").
-2. LOD follow-ups: `doc/plans/lod_gpu_selection.md` step 6 "Results" and
-   "Later"; shadow culling in `doc/plans/occlusion_culling.md` "Open".
-3. PVS: the Quest wall gate (plan step 8), the bake at 10 cells per frame,
-   the other "Open" items (`doc/plans/pvs.md`, `doc/editor/pvs.md`).
-4. Raster occlusion culling, user decisions first: the step 5 second draw,
-   fill cost at the Bistro bench camera, headset per-eye culling
-   (`doc/plans/occlusion_culling.md` "Build order" and "Open").
-5. Metal 4 gates at the external display, then the Metal 3 keep or remove
-   decision (`doc/plans/metal_backend.md` section 7;
-   `doc/plans/resource_barriers.md` for the barrier leftovers).
-6. Frame pacing re-gates: fixed 60 Hz, the display's update granularity,
-   MoltenVK fullscreen (`doc/plans/frame_pacing_adaptive_sync.md`
-   "Verification").
-7. Quest 3 performance (needs the headset): `doc/plans/quest_performance.md`;
-   the Bistro configuration sweep continues its "Next configurations" list.
-8. Quest fragment shader, the mobile shading variant (needs the headset
-   for the device gates; the desktop gates run headless):
-   `doc/plans/quest_fragment_shader.md` "Build order".
-9. Prepared scene phantom shadow (Intel ANV ring-mode indirect draws;
-   user deferred the minimal repro, start only when asked):
-   `doc/plans/prepared_scene_shadow_phantom.md`.
-10. Background scene save follow-ups: `doc/plans/background_scene_save.md`,
-    then `doc/editor/scene_serialization.md` "Saving in the background".
-11. Scene round-trip device loss (needs the NVIDIA GPU):
-    `doc/plans/scene_roundtrip_failures.md`.
-12. Audit follow-ups: `doc/plans/audit_2026_09_30_followups.md`.
-13. Bistro load decisions (step 5 KTX2, step 7c lazy attribute stores,
-    geogram colocate serialization, worker release reopen cost):
-    `doc/plans/bistro_load_profiling.md` "Status".
+### Next
 
-14. Triangle classification from walkable sample points: a plan to write,
-    then build (`doc/plans/navigation_mesh.md` "Triangle classification from
-    walkable sample points"; the navigation mesh it reads is built).
-15. Level tools: the user's windowed review of the steps built on
-    2026-11-18 (`doc/plans/level_tools_implementation.md` "Built"), then the
-    push (U58).
-16. Level tools and curves: the "On hold" steps of
-    `doc/plans/level_tools_implementation.md` "Next steps" and the "Steps" of
-    `doc/plans/curves.md` wait for the user to make them active.
-17. Level kit connections: every step is built. The user's windowed test
-    ("User test (windowed, pending)") and rulings ("For the user to rule
-    on") of `doc/plans/level_kit_connections_implementation.md`, and the
-    review of design K0. Riders (`doc/plans/level_kit_connections.md` C10, design
-    K13) are built and the user verified them windowed; open is the
-    review of the choices of ruling L26, and the full verify scripts and
-    `ctest` before the push.
-18. Kit layout composition (GitHub issue 301): the user's rulings on the
-    open questions of `doc/plans/kit_layout_composition.md`, then its build
-    order.
-19. Worker executors: built and measured on desktop
-    (`doc/plans/worker_executors.md` "State" and "Remaining"); the Quest
-    measurement waits for the headset.
-    Curve hover gizmo (U62 - U65) waits for the
-    user's windowed review; its last commit (the miniature scale) is not
-    built.
-20. Level kit surface attachments (GitHub issue 304): every step is built.
-    The user's windowed test ("State") and the review of the planner's
-    choices ("For the user to review") of
-    `doc/plans/level_kit_surface_attachment.md`.
-21. Foliage paint tool (GitHub issue 302): steps 1 - 8 are built and
-    committed; step 9 is in progress - read
-    `doc/plans/foliage_paint_tool_implementation.md` "9 Final pass" first
-    (uncommitted fixes of a coder may be in the working tree, its report in
-    `logs/foliage_final_fixes_report.md`). Then the user's windowed test
-    and rulings (`doc/plans/foliage_paint_tool.md` "For the user to rule
-    on"), then the push.
-22. Detail blend weight (height blended per vertex weight): every step
-    is built. The user's windowed test ("User test") and rulings ("Open")
-    of `doc/plans/detail_blend_weight_implementation.md`, then the push.
-23. Leaf material follow-ups (textures, baked translucency, ray query
-    path, USD): `doc/plans/leaf_material.md`.
-24. Level kit shared points: the user's later pick of the deferred joins
-    (tower merlons, roof courses, entablature, nut, container, stairs, stone
-    lantern): `doc/plans/level_kit_shared_points.md` "Not yet fixed".
-25. Level kit level of detail: convert the remaining shapes to the shared
-    `detail` parameter, curved ones first, then automatic LOD chains
-    (`doc/plans/level_kit_detail.md`).
-26. Level kit normals: the default shading of the rocks, the cliff and the
-    land mass, and a review of the other shapes' defaults
-    (`doc/plans/level_kit_normals.md` "For the user to decide").
-27. Transparent shadows (tinted light through leaf materials, cutouts and
-    glass): built and verified on Vulkan, on in the desktop presets; the
-    Metal and Windows runs
-    (`doc/plans/transparent_shadows.md` "Verification open").
-28. Foliage wind animation: every step is built and the gates pass; the
-    user's windowed test and rulings, then the push
-    (`doc/plans/foliage_wind.md` "User test"). Working notes:
-    `memory-bank/topics/foliage_wind.md`.
-29. Terrain: built, tested by the user and through its final pass
-    (`doc/plans/terrain_design_2_3.md` "Final pass"); unpushed. The user
-    decides the two points at the end of that section and the push.
-30. Navigation mesh on terrain: steep ground as an area, a smooth
-    automatic border, polygon painting (the Navigation Paint tool), the
-    visualization's depth bias and the span tops. All built; the user's
-    windowed test is under way, then the user's ruling on the terrain's
-    walkability layer and the final pass
-    (`doc/plans/navigation_walkable_paint.md` "Build order" and "State on
-    2026-11-30").
-31. Terrain surface materials, first round (tint and wetness painting,
-    macro variation): built on the planner's recommendations (user,
-    2026-11-30: "Work independently, i'll review later"); the user reviews
-    the answers M1 - M12 and tests windowed, then the final pass
-    (`doc/plans/terrain_materials.md` "Build order of the first round").
-32. Content placed on a terrain follows the sculpted height: built on
-    the planner's recommendations, as item 31; the user reviews the
-    answers F1 - F10 and tests windowed
-    (`doc/plans/terrain_content_follow.md` "Build order").
-33. Simple game: built through step 10; waits for the user's windowed
-    test and review of rulings G1 - G10 (`doc/plans/simple_game.md`
-    "User's windowed test", "Rulings").
-34. HDR and wide-gamut window output: HDR on Linux Wayland needs the
-    user's three decisions (`doc/plans/hdr_output.md` "Verification",
-    "Open decisions"); then S11 (OpenXR mirror, after `doc/plans/xr.md`
-    "Desktop mirror").
-35. Analytic 3D SDF nodes in the geometry graph, with the raymarched
-    preview: phases 1 - 8 built (8b is `doc/plans/geometry_graph/nanovdb_preview.md`);
-    phase 9 (material ids) is future work (`doc/plans/geometry_graph/sdf3d.md` "Execution").
-36. mango GPU texture compression, on `main`: the open points, the return
-    to an upstream mango pin once t0rakka/mango#72 and #73 merge, and the
-    worktree cleanup (`doc/plans/mango_texture_compression.md` "Remaining").
-37. Material Maker materials in the Asset Browser: built; the user's
-    windowed test is deferred, and one MCP test failure to settle
-    (`doc/plans/material_maker_asset_browser.md` "State").
-38. Material Maker groups kept on import, parameter expressions, graph
-    time: built; the `.usda` round trips (a USD build tree) and the user's
-    windowed test remain (`doc/plans/material_maker_import_groups.md`
-    "State").
-39. Power save as an input of the frame pacer: built, enforcement on; the
-    user's test on the Radeon 890M machine remains, including the frames
-    over 200 ms seen after focus returned (`doc/plans/power_save_pacing.md`
-    "User test").
-40. Material Maker parity, node by node: cracked clay matches; the user's
-    cobblestones normal-map comparison and a floor / box render check are
-    pending; then more .ptex files (`doc/plans/material_maker_parity.md` "Next").
-42. Faster tests: one process per suite, headless editor runs, a first
-    round of less work per test, `level_tools_verify.py --jobs 3` and its
-    docked window layout are built and measured in Debug and Release; next,
-    automated runs leave the user's window state out, then its "Next"
-    4 - 10 (`doc/plans/test_process_launches.md`).
-43. Retire `doc/plans/level_kit_texcoords.md` (all units done, the user
-    deferred this 2026-12-12): conventions, mechanism and checks into the
-    subsystem documents, its "left for later" list into this file, code
-    comments repointed, the plan deleted.
-44. Texture graph bake cache in editor assets and beside prepared assets
-    is built; its tests resume: the `nonfinite` smoke test check on Linux,
-    then the Quest run and the final pass, steps 6 and 7 of
-    `doc/plans/texture_graph_memory.md` ("State").
-45. Geometry graph memory and caching: the same for `Graph_mesh` graphs,
-    after item 44 ("Editor features" below).
-48. Block compression on native Metal: built, CPU and GPU; what remains is the
-    user's windowed check, the Windows and Android builds, then the BC7 quality
-    experiments (`doc/plans/metal_block_compression.md` "What remains").
-49. Outlined, display-scaled text (`erhe::ui::Font`, `Text_renderer`): run the
-    full `ctest` and `texture_graph_smoke_test.py`, and `erhe_renderer_gpu_tests`
-    on Vulkan, Metal 4 and OpenGL; look at `hextiles` text in a window.
+Worked in this order. Item 44 is for an Opus model (user, 2026-12-12); item 45
+follows it. The windowed check of item 48 is the user's.
+
+- **49.** Outlined, display-scaled text (`erhe::ui::Font`, `Text_renderer`): run the
+  full `ctest` and `texture_graph_smoke_test.py`, and `erhe_renderer_gpu_tests`
+  on Vulkan, Metal 4 and OpenGL; look at `hextiles` text in a window.
+- **48.** Block compression on native Metal: built, CPU and GPU; what remains is the
+  user's windowed check, the Windows and Android builds, then the BC7 quality
+  experiments (`doc/plans/metal_block_compression.md` "What remains").
+- **44.** Texture graph bake cache in editor assets and beside prepared assets
+  is built; its tests resume: the `nonfinite` smoke test check on Linux,
+  then the Quest run and the final pass, steps 6 and 7 of
+  `doc/plans/texture_graph_memory.md` ("State").
+- **42.** Faster tests: one process per suite, headless editor runs, a first
+  round of less work per test, `level_tools_verify.py --jobs 3` and its
+  docked window layout are built and measured in Debug and Release; next,
+  automated runs leave the user's window state out, then its "Next"
+  4 - 10 (`doc/plans/test_process_launches.md`).
+- **45.** Geometry graph memory and caching: the same for `Graph_mesh` graphs,
+  after item 44 ("Editor features" below).
+
+### Ready to start
+
+Needs no user decision and no particular hardware to begin.
+
+- **2.** LOD follow-ups: `doc/plans/lod_gpu_selection.md` step 6 "Results" and
+  "Later"; shadow culling in `doc/plans/occlusion_culling.md` "Open".
+- **21.** Foliage paint tool (GitHub issue 302): steps 1 - 8 are built and
+  committed; step 9 is in progress - read
+  `doc/plans/foliage_paint_tool_implementation.md` "9 Final pass" first
+  (uncommitted fixes of a coder may be in the working tree, its report in
+  `logs/foliage_final_fixes_report.md`). Then the user's windowed test
+  and rulings (`doc/plans/foliage_paint_tool.md` "For the user to rule
+  on"), then the push.
+- **10.** Background scene save follow-ups: `doc/plans/background_scene_save.md`,
+  then `doc/editor/scene_serialization.md` "Saving in the background".
+- **12.** Audit follow-ups: `doc/plans/audit_2026_09_30_followups.md`.
+- **14.** Triangle classification from walkable sample points: a plan to write,
+  then build (`doc/plans/navigation_mesh.md` "Triangle classification from
+  walkable sample points"; the navigation mesh it reads is built).
+- **25.** Level kit level of detail: convert the remaining shapes to the shared
+  `detail` parameter, curved ones first, then automatic LOD chains
+  (`doc/plans/level_kit_detail.md`).
+- **23.** Leaf material follow-ups (textures, baked translucency, ray query
+  path, USD): `doc/plans/leaf_material.md`.
+- **36.** mango GPU texture compression, on `main`: the open points, the return
+  to an upstream mango pin once t0rakka/mango#72 and #73 merge, and the
+  worktree cleanup (`doc/plans/mango_texture_compression.md` "Remaining").
+
+### Built, waiting for the user's test or review
+
+- **15.** Level tools: the user's windowed review of the steps built on
+  2026-11-18 (`doc/plans/level_tools_implementation.md` "Built"), then the
+  push (U58).
+- **17.** Level kit connections: every step is built. The user's windowed test
+  ("User test (windowed, pending)") and rulings ("For the user to rule
+  on") of `doc/plans/level_kit_connections_implementation.md`, and the
+  review of design K0. Riders (`doc/plans/level_kit_connections.md` C10, design
+  K13) are built and the user verified them windowed; open is the
+  review of the choices of ruling L26, and the full verify scripts and
+  `ctest` before the push.
+- **20.** Level kit surface attachments (GitHub issue 304): every step is built.
+  The user's windowed test ("State") and the review of the planner's
+  choices ("For the user to review") of
+  `doc/plans/level_kit_surface_attachment.md`.
+- **22.** Detail blend weight (height blended per vertex weight): every step
+  is built. The user's windowed test ("User test") and rulings ("Open")
+  of `doc/plans/detail_blend_weight_implementation.md`, then the push.
+- **27.** Transparent shadows (tinted light through leaf materials, cutouts and
+  glass): built and verified on Vulkan, on in the desktop presets; the
+  Metal and Windows runs
+  (`doc/plans/transparent_shadows.md` "Verification open").
+- **28.** Foliage wind animation: every step is built and the gates pass; the
+  user's windowed test and rulings, then the push
+  (`doc/plans/foliage_wind.md` "User test"). Working notes:
+  `memory-bank/topics/foliage_wind.md`.
+- **29.** Terrain: built, tested by the user and through its final pass
+  (`doc/plans/terrain_design_2_3.md` "Final pass"); unpushed. The user
+  decides the two points at the end of that section and the push.
+- **30.** Navigation mesh on terrain: steep ground as an area, a smooth
+  automatic border, polygon painting (the Navigation Paint tool), the
+  visualization's depth bias and the span tops. All built; the user's
+  windowed test is under way, then the user's ruling on the terrain's
+  walkability layer and the final pass
+  (`doc/plans/navigation_walkable_paint.md` "Build order" and "State on
+  2026-11-30").
+- **31.** Terrain surface materials, first round (tint and wetness painting,
+  macro variation): built on the planner's recommendations (user,
+  2026-11-30: "Work independently, i'll review later"); the user reviews
+  the answers M1 - M12 and tests windowed, then the final pass
+  (`doc/plans/terrain_materials.md` "Build order of the first round").
+- **32.** Content placed on a terrain follows the sculpted height: built on
+  the planner's recommendations, as item 31; the user reviews the
+  answers F1 - F10 and tests windowed
+  (`doc/plans/terrain_content_follow.md` "Build order").
+- **33.** Simple game: built through step 10; waits for the user's windowed
+  test and review of rulings G1 - G10 (`doc/plans/simple_game.md`
+  "User's windowed test", "Rulings").
+- **37.** Material Maker materials in the Asset Browser: built; the user's
+  windowed test is deferred, and one MCP test failure to settle
+  (`doc/plans/material_maker_asset_browser.md` "State").
+- **38.** Material Maker groups kept on import, parameter expressions, graph
+  time: built; the `.usda` round trips (a USD build tree) and the user's
+  windowed test remain (`doc/plans/material_maker_import_groups.md`
+  "State").
+- **39.** Power save as an input of the frame pacer: built, enforcement on; the
+  user's test on the Radeon 890M machine remains, including the frames
+  over 200 ms seen after focus returned (`doc/plans/power_save_pacing.md`
+  "User test").
+- **40.** Material Maker parity, node by node: cracked clay matches; the user's
+  cobblestones normal-map comparison and a floor / box render check are
+  pending; then more .ptex files (`doc/plans/material_maker_parity.md` "Next").
+
+### Waiting for a user decision
+
+Ask the user which to pick.
+
+- **4.** Raster occlusion culling, user decisions first: the step 5 second draw,
+  fill cost at the Bistro bench camera, headset per-eye culling
+  (`doc/plans/occlusion_culling.md` "Build order" and "Open").
+- **13.** Bistro load decisions (step 5 KTX2, step 7c lazy attribute stores,
+  geogram colocate serialization, worker release reopen cost):
+  `doc/plans/bistro_load_profiling.md` "Status".
+- **18.** Kit layout composition (GitHub issue 301): the user's rulings on the
+  open questions of `doc/plans/kit_layout_composition.md`, then its build
+  order.
+- **24.** Level kit shared points: the user's later pick of the deferred joins
+  (tower merlons, roof courses, entablature, nut, container, stairs, stone
+  lantern): `doc/plans/level_kit_shared_points.md` "Not yet fixed".
+- **26.** Level kit normals: the default shading of the rocks, the cliff and the
+  land mass, and a review of the other shapes' defaults
+  (`doc/plans/level_kit_normals.md` "For the user to decide").
+- **34.** HDR and wide-gamut window output: HDR on Linux Wayland needs the
+  user's three decisions (`doc/plans/hdr_output.md` "Verification",
+  "Open decisions"); then S11 (OpenXR mirror, after `doc/plans/xr.md`
+  "Desktop mirror").
+
+### Waiting for hardware
+
+The Quest, the external 120 Hz display or an NVIDIA GPU, as each item or its
+document says.
+
+- **1.** Quest session follow-ups: "Quest session follow-ups" below
+  (`doc/agents/quest.md` "Bistro scene data on the device").
+- **3.** PVS: the Quest wall gate (plan step 8), the bake at 10 cells per frame,
+  the other "Open" items (`doc/plans/pvs.md`, `doc/editor/pvs.md`).
+- **5.** Metal 4 gates at the external display, then the Metal 3 keep or remove
+  decision (`doc/plans/metal_backend.md` section 7;
+  `doc/plans/resource_barriers.md` for the barrier leftovers).
+- **6.** Frame pacing re-gates: fixed 60 Hz, the display's update granularity,
+  MoltenVK fullscreen (`doc/plans/frame_pacing_adaptive_sync.md`
+  "Verification").
+- **7.** Quest 3 performance (needs the headset): `doc/plans/quest_performance.md`;
+  the Bistro configuration sweep continues its "Next configurations" list.
+- **8.** Quest fragment shader, the mobile shading variant (needs the headset
+  for the device gates; the desktop gates run headless):
+  `doc/plans/quest_fragment_shader.md` "Build order".
+- **11.** Scene round-trip device loss (needs the NVIDIA GPU):
+  `doc/plans/scene_roundtrip_failures.md`.
+- **19.** Worker executors: built and measured on desktop
+  (`doc/plans/worker_executors.md` "State" and "Remaining"); the Quest
+  measurement waits for the headset.
+  Curve hover gizmo (U62 - U65) waits for the
+  user's windowed review; its last commit (the miniature scale) is not
+  built.
+
+### On hold until the user asks
+
+- **9.** Prepared scene phantom shadow (Intel ANV ring-mode indirect draws;
+  user deferred the minimal repro, start only when asked):
+  `doc/plans/prepared_scene_shadow_phantom.md`.
+- **16.** Level tools and curves: the "On hold" steps of
+  `doc/plans/level_tools_implementation.md` "Next steps" and the "Steps" of
+  `doc/plans/curves.md` wait for the user to make them active.
+- **35.** Analytic 3D SDF nodes in the geometry graph, with the raymarched
+  preview: phases 1 - 8 built (8b is `doc/plans/geometry_graph/nanovdb_preview.md`);
+  phase 9 (material ids) is future work (`doc/plans/geometry_graph/sdf3d.md` "Execution").
+- **43.** Retire `doc/plans/level_kit_texcoords.md` (all units done, the user
+  deferred this 2026-12-12): conventions, mechanism and checks into the
+  subsystem documents, its "left for later" list into this file, code
+  comments repointed, the plan deleted.
 
 ## MoltenVK retirement
 
