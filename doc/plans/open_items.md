@@ -292,6 +292,14 @@ Plans: `doc/plans/prepared_assets_design.md` (D8 per-step "Open" notes),
 
 ## Editor defects found in passing
 
+- Text drawn by `erhe::renderer::Text_renderer` - the startup loading
+  messages (`Init_status_display`) and the text in the viewports - is small on
+  a high-DPI display (the user, macOS, 2026-12-13). `editor.cpp` gives it the
+  fixed `font_size` of `config/editor/text_renderer.json` (14) in framebuffer
+  pixels, while the ImGui fonts are multiplied by the window's scale
+  (`Context_window::get_scale_factor()`). To do: apply the same scale, and
+  rebuild the font when the window moves to a display of another scale, as
+  `editor.cpp` does for `imgui.scale_factor`.
 - `editor_level_tests` `Kit_texcoords.limits` fails on macOS arm64, Debug
   (2026-12-13): the scallop shell (`nature.shell form=scallop ribs=12 seed=4
   shading=smooth`) passes check K6, which the test pins as a known failure.

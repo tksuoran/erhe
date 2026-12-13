@@ -47,7 +47,9 @@ compression", in place of the review and the final pass). State:
 
 What remains:
 
-- The user's windowed check (step 7), now with the GPU encoder.
+- The user's windowed check (step 7) of the CPU encoder. With the GPU encoder
+  the user saw no difference between uncompressed, BC7 and ASTC 4x4 base color
+  (Metal, 2026-12-13); the other slots were not looked at.
 - The encoder as a scene property (decision M6) is built
   (`doc/editor/graph_texture.md` "Bake format"). Not run: its Properties row in a
   window, its disabled state on OpenGL, and a prepared run with `cpu`.
