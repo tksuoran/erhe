@@ -1363,11 +1363,12 @@ backend's encoder writes, the effort `fast` or `high`:
 
 | Backend | Implementation | `can_encode()` |
 |---|---|---|
-| Vulkan | `vulkan/vulkan_block_compressor.cpp` over mango's Vulkan codec | BC1, BC3, BC4, BC5, BC6H, BC7 and ASTC 4x4, the only ASTC footprint `erhe::dataformat` names |
-| Metal, Metal 4 | `compute_block_compressor.cpp`, "Compute block encoder" below | BC7 (both efforts give the same blocks) and ASTC 4x4, each UNORM and sRGB |
+| Vulkan | `vulkan/vulkan_block_compressor.cpp` over mango's Vulkan codec | BC1, BC3, BC4, BC5, BC6H (unsigned), BC7 and ASTC 4x4, the only ASTC footprint `erhe::dataformat` names; no SNORM format |
+| Metal, Metal 4 | `compute_block_compressor.cpp`, "Compute block encoder" below | BC7 and ASTC 4x4 (UNORM and sRGB), BC5 and BC4 (UNORM): every format of the bakes and of the glTF reduction |
 | OpenGL, none | a stub: `is_available()` is false, `compress()` returns `unavailable` | nothing |
 
-For ASTC the effort picks the kernel, the same one on every backend: `fast`
+The effort changes nothing for BC7. For BC5 (R and G) and BC4 (R) `high` adds
+one refinement pass of the block endpoints. For ASTC it picks the kernel, the same one on every backend: `fast`
 is a single plane encoder, `high` searches one and two planes and partitions.
 Neither writes alpha: a direct `compress()` of a source with alpha succeeds
 and its blocks are opaque (`high` ignores the alpha, `fast` lets it steer the
@@ -1423,7 +1424,8 @@ Plan: `doc/plans/mango_texture_compression.md`,
 `mango-image`) through `erhe::graphics` compute. `c_kernels` lists them: the
 formats and the effort a kernel serves, the rows of one upload, and for a
 kernel that encodes an image in one dispatch its source and the name and the
-extra members of its parameter block; such a kernel is one more entry. ASTC
+extra members of its parameter block with their value per effort; such a kernel
+is one more entry. ASTC
 `high` is the kernel of several passes ("ASTC High" below).
 
 - Interface of a one dispatch kernel: the body is compiled unchanged behind declarations erhe
@@ -1455,6 +1457,23 @@ extra members of its parameter block; such a kernel is one more entry. ASTC
   barrier of the writer need not name compute reads.
 - An encode the GPU does not complete (`Submit_status::failed`) is the result
   `failed`, without blocks.
+
+#### BC5 and BC4
+
+The blocks of both Metal backends equal KosmicKrisp's, and the encoder is
+closer to the source than the CPU's (`DISABLED_quality_beside_the_cpu`, PSNR
+of level 0 in dB; `DISABLED_chain_timing`, a 2048 chain on Metal in Release):
+
+| | GPU `high` | CPU |
+|---|---|---|
+| BC5, normal, 128 | 43.7 | 43.2 |
+| BC5, detail (noise), 128 | 42.2 | 41.9 |
+| BC5, normal, 1024 | 63.8 | 55.9 |
+| BC4, normal, 128 | 42.8 | 42.2 |
+| BC4, detail (noise), 128 | 42.3 | 41.9 |
+| BC4, normal, 1024 | 61.0 | 55.2 |
+| BC5 chain, 2048 | 18 ms | 82 ms |
+| BC4 chain, 2048 | 17 ms | 47 ms |
 
 #### ASTC High
 

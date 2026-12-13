@@ -36,8 +36,9 @@ namespace erhe::graphics {
 class Block_kernel_parameter
 {
 public:
-    const char*   name {nullptr};
-    std::uint32_t value{0};
+    const char*   name      {nullptr};
+    std::uint32_t fast_value{0};
+    std::uint32_t high_value{0};
 };
 
 enum class Block_kernel_type : unsigned int {
@@ -53,7 +54,7 @@ public:
     Block_kernel_type                       type;
     erhe::dataformat::Format                unorm_format;
     erhe::dataformat::Format                srgb_format; // format_undefined where the family has none
-    std::optional<Block_compression_effort> effort;      // empty: writes the same blocks for every effort
+    std::optional<Block_compression_effort> effort;      // the one it serves; empty: every effort
     int                                     band_rows;   // of one pixel upload and submit; a multiple of the block extent
 
     // one_dispatch only
@@ -67,7 +68,7 @@ namespace {
 constexpr int c_one_dispatch_band_rows = 1024;
 constexpr int c_astc_high_band_rows    = 256;
 
-constexpr std::array<Block_kernel, 3> c_kernels{
+constexpr std::array<Block_kernel, 5> c_kernels{
     Block_kernel{
         .name            = "block_compress_bc7",
         .type            = Block_kernel_type::one_dispatch,
@@ -78,6 +79,29 @@ constexpr std::array<Block_kernel, 3> c_kernels{
         .get_source      = &mango::image::getBc7Kernel,
         .parameters_name = "u",
         .parameters      = {Block_kernel_parameter{.name = "_pad"}, Block_kernel_parameter{}}
+    },
+    // channel and refinements are those of mango's Vulkan codec (texture_compressor.cpp, refinePasses()).
+    Block_kernel{
+        .name            = "block_compress_bc5",
+        .type            = Block_kernel_type::one_dispatch,
+        .unorm_format    = erhe::dataformat::Format::format_bc5_unorm,
+        .srgb_format     = erhe::dataformat::Format::format_undefined,
+        .effort          = {},
+        .band_rows       = c_one_dispatch_band_rows,
+        .get_source      = &mango::image::getBc5Kernel,
+        .parameters_name = "pc",
+        .parameters      = {Block_kernel_parameter{.name = "channel"}, Block_kernel_parameter{.name = "refinements", .fast_value = 0, .high_value = 1}}
+    },
+    Block_kernel{
+        .name            = "block_compress_bc4",
+        .type            = Block_kernel_type::one_dispatch,
+        .unorm_format    = erhe::dataformat::Format::format_bc4_unorm,
+        .srgb_format     = erhe::dataformat::Format::format_undefined,
+        .effort          = {},
+        .band_rows       = c_one_dispatch_band_rows,
+        .get_source      = &mango::image::getBc4Kernel,
+        .parameters_name = "pc",
+        .parameters      = {Block_kernel_parameter{.name = "channel"}, Block_kernel_parameter{.name = "refinements", .fast_value = 0, .high_value = 1}}
     },
     Block_kernel{
         .name            = "block_compress_astc_4x4_fast",
@@ -156,6 +180,11 @@ constexpr std::array<std::uint32_t, 7> c_astc_high_search_bindings{3, 4, 5, 6, 7
         }
     }
     return {};
+}
+
+[[nodiscard]] auto get_value(const Block_kernel_parameter& parameter, const Block_compression_effort effort) -> std::uint32_t
+{
+    return (effort == Block_compression_effort::fast) ? parameter.fast_value : parameter.high_value;
 }
 
 void reserve_host_buffer(Device& device, std::unique_ptr<Buffer>& buffer, const std::size_t byte_count, const Buffer_usage usage, const char* const debug_label)
@@ -484,6 +513,7 @@ auto Block_compressor_impl::compress_pixels(
             Encode{
                 .kernel     = kernel,
                 .program    = program,
+                .effort     = request.effort,
                 .texture    = *m_pixel_texture,
                 .upload     = request.pixels.subspan(static_cast<std::size_t>(y) * row_bytes, static_cast<std::size_t>(rows) * row_bytes),
                 .width      = request.width,
@@ -529,6 +559,7 @@ auto Block_compressor_impl::compress_texture(
         Encode{
             .kernel     = kernel,
             .program    = program,
+            .effort     = request.effort,
             .texture    = level_view ? *level_view : texture,
             .upload     = {},
             .width      = result.width,
@@ -550,8 +581,8 @@ auto Block_compressor_impl::prepare_one_dispatch(const Encode& encode, const std
         static_cast<std::uint32_t>(encode.width),
         static_cast<std::uint32_t>(encode.height),
         static_cast<std::uint32_t>(blocks_x),
-        encode.kernel.parameters[0].value,
-        encode.kernel.parameters[1].value
+        get_value(encode.kernel.parameters[0], encode.effort),
+        get_value(encode.kernel.parameters[1], encode.effort)
     };
     static_assert(sizeof(parameters) <= c_parameter_byte_count);
     reserve_host_buffer(m_device, m_parameter_buffer, c_parameter_byte_count, Buffer_usage::uniform, "block compressor parameters");

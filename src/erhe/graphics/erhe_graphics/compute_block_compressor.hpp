@@ -39,7 +39,7 @@ public:
     [[nodiscard]] auto compress    (const Block_compression_request& request) -> Block_compression_result;
 
 private:
-    static constexpr std::size_t s_kernel_count   = 3;
+    static constexpr std::size_t s_kernel_count   = 5;
     static constexpr std::size_t s_max_pass_count = 7;
 
     class Pass
@@ -68,6 +68,7 @@ private:
     public:
         const Block_kernel&           kernel;
         const Program&                program;
+        Block_compression_effort      effort;
         const Texture&                texture;
         std::span<const std::uint8_t> upload;
         int                           width {0};

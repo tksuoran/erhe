@@ -19,8 +19,8 @@ and the tests workflow green (Windows, Linux, macOS, Android).
   and the ASTC `High` kernel header; then upstream again):
   mango-core, mango-image and, on Vulkan, `mango-vulkan-codec`; the
   vendored `src/mango/` is gone.
-- `erhe::graphics::Block_compressor` (every format on Vulkan, BC7 and ASTC 4x4 on
-  Metal and Metal 4, the CPU encoders for the rest, `doc/erhe/graphics.md` "GPU block compressor"), owned by the editor, used by the glTF load-time reduction and the
+- `erhe::graphics::Block_compressor` (every format of the bakes on Vulkan, Metal and
+  Metal 4, the CPU encoders elsewhere and for ASTC with alpha, `doc/erhe/graphics.md` "GPU block compressor"), owned by the editor, used by the glTF load-time reduction and the
   texture graph.
 - Texture graph bakes compressed by a scene property and on the compress command
   (`texture_graph.compress`, MCP `compress_graph_texture`), formats from

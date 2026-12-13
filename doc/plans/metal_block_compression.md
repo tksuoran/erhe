@@ -34,8 +34,12 @@ compression", in place of the review and the final pass). State:
   (1024), 37 / 4158 ms (2048), 127 / 11804 ms (4096). The first encode takes
   1.2 s more for the pipelines. On a noisy color image `High` is 1 dB under
   the CPU's `medium` (42.5 against 43.5 dB), on Vulkan as on Metal.
-- Unit 10, BC5 and BC4, is next, so that every format of the bakes has the
-  same quality on Metal and Vulkan. Then unit 11.
+- Unit 10, BC5 and BC4, is built (`doc/erhe/graphics.md` "BC5 and BC4"): the
+  blocks are identical to KosmicKrisp's and closer to the source than the CPU
+  encoder's. Every bake format is encoded on the GPU on Metal, Metal 4 and
+  Vulkan with equal quality; ASTC with alpha is the CPU's on all three.
+- Unit 11, the final pass, is next, with a review of unit 10. Then the user's
+  windowed check (step 7) and "Experiments from bc7f".
 
 Compressed texture graph bakes, and the other users of
 `erhe::graphics::Block_compressor`, on the Metal and Metal 4 backends. Extends

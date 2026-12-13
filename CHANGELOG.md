@@ -9,7 +9,7 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
-- `erhe::graphics`: `Block_compressor` encodes BC7 and ASTC 4x4 on Metal and Metal 4 with compute shaders: `is_available()` is true there and `can_encode()` true for `format_bc7_unorm`, `format_bc7_srgb`, `format_astc_4x4_unorm` and `format_astc_4x4_srgb`; ASTC `Block_compression_effort::high` writes dual plane blocks, `fast` single plane ones, as on Vulkan (`doc/erhe/graphics.md` "Compute block encoder").
+- `erhe::graphics`: `Block_compressor` encodes BC7, BC5, BC4 and ASTC 4x4 on Metal and Metal 4 with compute shaders: `is_available()` is true there and `can_encode()` true for `format_bc7_unorm`, `format_bc7_srgb`, `format_bc5_unorm`, `format_bc4_unorm`, `format_astc_4x4_unorm` and `format_astc_4x4_srgb`; ASTC `Block_compression_effort::high` writes dual plane blocks, `fast` single plane ones, as on Vulkan (`doc/erhe/graphics.md` "Compute block encoder").
 - `erhe::graphics`: `Submit_status`, returned by `Device::submit_command_buffer_and_wait()` (was `void`, now `[[nodiscard]]`): `failed` when the GPU did not complete the command buffer (`doc/erhe/graphics.md` "Frame lifecycle").
 - `erhe::graphics`: `Texture::get_usage_mask()`, the `Texture_create_info::usage_mask` the texture was created with.
 - `erhe::graphics`: `reduce_rgba8_image()` encodes `Block_encode_format::bc5` and `bc4` on the CPU (basis_universal's scalar BC4 / BC5 encoder), and `Cpu_astc_effort` with `Image_reduction::cpu_astc_effort` (default `fast`, the previous encoder) chooses the astc-encoder config of the CPU ASTC levels: `fast`, `medium`, `medium_dual_plane` (`doc/plans/metal_block_compression.md`).
