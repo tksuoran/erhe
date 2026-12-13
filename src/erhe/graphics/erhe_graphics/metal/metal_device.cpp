@@ -103,6 +103,7 @@ Device_impl::Device_impl(Device& device, const Surface_create_info& surface_crea
     // silicon). Query it once and apply it in get_format_properties(), mirroring
     // MoltenVK's modifyMTLFormatCapabilities runtime adjustment.
     m_supports_32bit_float_filtering = m_mtl_device->supports32BitFloatFiltering();
+    m_supports_bc_texture_compression = m_mtl_device->supportsBCTextureCompression();
 
     m_mtl_command_queue = m_mtl_device->newCommandQueue();
 
@@ -1500,6 +1501,21 @@ auto Device_impl::get_format_properties(const erhe::dataformat::Format format) c
         properties.color_renderable  = is_color;
         properties.filter            = is_color;
         properties.framebuffer_blend = is_color;
+    }
+
+    // Block formats: BC is sampled where supportsBCTextureCompression() says so
+    // (Apple7 and Apple8 Macs included, which the table lacks); any other block
+    // format the table does not grant this family is unsupported.
+    if (erhe::dataformat::is_block_compressed(format)) {
+        const bool is_bc = (pixel_format >= MTL::PixelFormatBC1_RGBA) && (pixel_format <= MTL::PixelFormatBC7_RGBAUnorm_sRGB);
+        if (is_bc) {
+            if (!m_supports_bc_texture_compression) {
+                return Format_properties{};
+            }
+            properties.filter = true;
+        } else if (caps == metal::texture_capability_none) {
+            return Format_properties{};
+        }
     }
 
     // Runtime adjustment over the static table: the feature-set tables list the

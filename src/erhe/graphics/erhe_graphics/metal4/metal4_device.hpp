@@ -427,6 +427,8 @@ private:
     // filtering of 32-bit float color formats (true on all Apple-silicon GPUs).
     // Queried once and applied on top of the table in get_format_properties().
     bool                             m_supports_32bit_float_filtering{false};
+    // supportsBCTextureCompression(), read once at device init.
+    bool                             m_supports_bc_texture_compression{false};
     [[nodiscard]] auto get_frame_slot_index(uint64_t frame_id) const -> std::size_t;
     // Frame ids, as in the Vulkan backend: m_frame_id_mutex guards every
     // write of the two and every read by a thread that does not write the

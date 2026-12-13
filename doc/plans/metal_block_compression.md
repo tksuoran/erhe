@@ -2,6 +2,9 @@
 
 Status: in progress
 
+Step 1 is built (2026-12-13): the M4 Pro reports BC and ASTC 4x4 on both Metal
+backends and on Vulkan.
+
 Compressed texture graph bakes, and the other users of
 `erhe::graphics::Block_compressor`, on the Metal and Metal 4 backends. Extends
 `doc/erhe/graphics.md` ("GPU block compressor", "Image reduction") and

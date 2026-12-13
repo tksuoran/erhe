@@ -165,12 +165,19 @@ add(['Depth24Unorm_Stencil8'], D24S8)
 add(['X24_Stencil8'], X24S8)
 add(['X32_Stencil8'], X32S8)
 
-# BC compressed (desktop + Apple9+). ASTC/EAC/ETC/PVRTC are Apple-family,
-# Filter-only formats; they are intentionally omitted here (not used by erhe on
-# macOS) and can be appended following the same pattern.
+# BC compressed (desktop + Apple9+). Apple7/Apple8 Macs sample BC too; that is
+# supportsBCTextureCompression(), applied at runtime.
 add(['BC1_RGBA','BC1_RGBA_sRGB','BC2_RGBA','BC2_RGBA_sRGB','BC3_RGBA',
      'BC3_RGBA_sRGB','BC4_RUnorm','BC4_RSnorm','BC5_RGUnorm','BC5_RGSnorm',
      'BC6H_RGBFloat','BC6H_RGBUfloat','BC7_RGBAUnorm','BC7_RGBAUnorm_sRGB'], BC)
+
+# ASTC LDR: Filter on every Apple family (Apple2..Apple10), absent on Metal3,
+# Metal4 and Mac2. Sparse is not transcribed for these rows. ASTC HDR, EAC, ETC
+# and PVRTC are omitted (not used by erhe).
+ASTC = by_family(None,None,'F','F','F','F','F','F','F','F','F',None)
+add(['ASTC_%s_%s' % (b, k) for b in
+     ('4x4','5x4','5x5','6x5','6x6','8x5','8x6','8x8','10x5','10x6','10x8',
+      '10x10','12x10','12x12') for k in ('LDR','sRGB')], ASTC)
 
 def mask(s):
     if s is None:

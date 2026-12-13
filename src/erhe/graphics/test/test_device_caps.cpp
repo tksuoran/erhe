@@ -1,13 +1,24 @@
 #include "gpu_test_fixture.hpp"
 
 #include "erhe_dataformat/dataformat.hpp"
+#include "erhe_graphics/bind_group_layout.hpp"
+#include "erhe_graphics/blit_command_encoder.hpp"
+#include "erhe_graphics/buffer.hpp"
+#include "erhe_graphics/command_buffer.hpp"
 #include "erhe_graphics/device.hpp"
 #include "erhe_graphics/enums.hpp"
+#include "erhe_graphics/sampler.hpp"
+#include "erhe_graphics/texture.hpp"
+#include "erhe_log/log.hpp"
 
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
+#include <cstring>
+#include <memory>
+#include <span>
 #include <vector>
 
 namespace erhe::graphics::test {
@@ -19,6 +30,23 @@ namespace {
 {
     return (n != 0u) && ((n & (n - 1u)) == 0u);
 }
+
+auto get_caps_log() -> spdlog::logger&
+{
+    static const std::shared_ptr<spdlog::logger> logger = []() {
+        std::shared_ptr<spdlog::logger> result = erhe::log::make_logger("erhe.graphics.device_caps_test");
+        result->set_level(spdlog::level::info);
+        return result;
+    }();
+    return *logger;
+}
+
+constexpr const char* c_block_sample_source = R"glsl(
+void main()
+{
+    out_color = texture(s_texture, IMAGE_POSITION / vec2(4.0, 4.0));
+}
+)glsl";
 
 } // namespace
 
@@ -200,6 +228,106 @@ TEST_F(Gpu_test, device_caps_device_info_self_consistent)
         if (i > 0) {
             EXPECT_GT(counts[i], counts[i - 1]) << "sample counts not strictly ascending (no duplicates)";
         }
+    }
+}
+
+// A block format the device reports as supported and filterable takes a
+// one-block upload and a filtered sample. The log names what the device reports.
+TEST_F(Gpu_test, device_caps_block_formats_upload_and_sample)
+{
+    using erhe::dataformat::Format;
+    erhe::graphics::Device& graphics_device = device();
+
+    const std::array<Format, 6> formats{
+        Format::format_bc7_unorm,
+        Format::format_bc7_srgb,
+        Format::format_bc5_unorm,
+        Format::format_bc4_unorm,
+        Format::format_astc_4x4_unorm,
+        Format::format_astc_4x4_srgb
+    };
+    int tested = 0;
+    for (const Format format : formats) {
+        const erhe::graphics::Format_properties properties = graphics_device.get_format_properties(format);
+        get_caps_log().info(
+            "{}: supported {}, filter {}", erhe::dataformat::c_str(format), properties.supported, properties.filter
+        );
+        if (!properties.supported || !properties.filter) {
+            continue;
+        }
+        const std::size_t block_bytes = erhe::dataformat::get_block_size_bytes(format);
+        std::vector<std::uint8_t> block(block_bytes);
+        for (std::size_t i = 0; i < block_bytes; ++i) {
+            block[i] = static_cast<std::uint8_t>((i * 29u) + 5u);
+        }
+        const std::shared_ptr<erhe::graphics::Buffer> staging = make_host_buffer(block_bytes, erhe::graphics::Buffer_usage::transfer_src, "block caps staging");
+        {
+            const std::span<std::byte> mapped = staging->map_bytes(0, block_bytes);
+            std::memcpy(mapped.data(), block.data(), block_bytes);
+            staging->unmap();
+        }
+        const std::shared_ptr<erhe::graphics::Texture> texture = std::make_shared<erhe::graphics::Texture>(
+            graphics_device,
+            erhe::graphics::Texture_create_info{
+                .device      = graphics_device,
+                .usage_mask  = erhe::graphics::Image_usage_flag_bit_mask::sampled | erhe::graphics::Image_usage_flag_bit_mask::transfer_dst,
+                .type        = erhe::graphics::Texture_type::texture_2d,
+                .pixelformat = format,
+                .width       = 4,
+                .height      = 4,
+                .debug_label = erhe::utility::Debug_label{"block caps texture"}
+            }
+        );
+        submit_and_wait(
+            [&](erhe::graphics::Command_buffer& command_buffer) {
+                erhe::graphics::Blit_command_encoder blit = graphics_device.make_blit_command_encoder(command_buffer);
+                blit.copy_from_buffer(
+                    erhe::graphics::Buffer_texel_location{.buffer = staging.get(), .offset = 0, .bytes_per_row = 0, .bytes_per_image = 0},
+                    glm::ivec3{4, 4, 1},
+                    erhe::graphics::Texture_location{.texture = texture.get(), .slice = 0, .level = 0, .origin = glm::ivec3{0, 0, 0}}
+                );
+            }
+        );
+
+        const erhe::graphics::Sampler sampler{
+            graphics_device,
+            erhe::graphics::Sampler_create_info{
+                .min_filter   = erhe::graphics::Filter::linear,
+                .mag_filter   = erhe::graphics::Filter::linear,
+                .mipmap_mode  = erhe::graphics::Sampler_mipmap_mode::not_mipmapped,
+                .address_mode = {
+                    erhe::graphics::Sampler_address_mode::clamp_to_edge,
+                    erhe::graphics::Sampler_address_mode::clamp_to_edge,
+                    erhe::graphics::Sampler_address_mode::clamp_to_edge
+                },
+                .debug_label  = erhe::utility::Debug_label{"block caps sampler"}
+            }
+        };
+        const erhe::graphics::Bind_group_layout layout{
+            graphics_device,
+            erhe::graphics::Bind_group_layout_create_info{
+                .bindings = {
+                    erhe::graphics::Bind_group_layout_binding{
+                        .binding_point = 0,
+                        .type          = erhe::graphics::Binding_type::combined_image_sampler,
+                        .name          = "s_texture",
+                        .glsl_type     = erhe::graphics::Glsl_type::sampler_2d,
+                        .stage_flags   = erhe::graphics::Shader_stage_flags::fragment
+                    }
+                },
+                .debug_label       = erhe::utility::Debug_label{"block caps layout"},
+                .uses_texture_heap = false
+            }
+        };
+        const std::array<Sampled_image, 1> images{Sampled_image{.binding_point = 0, .texture = texture.get(), .sampler = &sampler}};
+        const std::shared_ptr<erhe::graphics::Texture> output = render_fullscreen_pass(layout, c_block_sample_source, {}, images, 4, 4);
+        ASSERT_NE(output.get(), nullptr) << erhe::dataformat::c_str(format) << " sample pass failed";
+        const std::vector<std::uint8_t> pixels = read_texture_rgba8(*output);
+        EXPECT_EQ(pixels.size(), std::size_t{4 * 4 * 4}) << erhe::dataformat::c_str(format);
+        ++tested;
+    }
+    if (tested == 0) {
+        GTEST_SKIP() << "the device reports no filterable block format";
     }
 }
 
