@@ -2,7 +2,7 @@
 
 Status: in progress
 
-Steps 1 - 7 are built (2026-12-13); steps 8 - 10 remain. R1 and R2 are done.
+Steps 1 - 8 are built (2026-12-13); R3 and steps 9 and 10 remain. R1 and R2 are done.
 The filters' tests pass on Linux Vulkan (lavapipe) and on macOS arm64
 (LANCIR's NEON path, MoltenVK): the Windows and Android builds and a visual
 check of each filter on real hardware are not done.
@@ -244,7 +244,8 @@ g'     = min(1, sqrt(alpha') / factor)     // g' = g when factor is 0
 
 - The level 0 normals are decoded, X and Y multiplied by the node's normal
   scale and normalized, as the shader does. `factor` is the node's
-  roughness factor, which the shader multiplies the texel by.
+  roughness factor, which the shader multiplies the texel by; it is 1 for
+  the ORM bake of unlinked channels.
 - `r` comes from a second chain: a box `Mip_resampler` over those normals,
   stepped with the ORM chain, its shortened `m_level` read as the mean. It
   is built only for this, whatever the normal slot's filter: negative
@@ -290,8 +291,10 @@ In the editor:
   the Export key.
 - With the normal pin linked and the strength above 0, `compose_orm()`
   composes the ORM bake even when occlusion, roughness and metallic are all
-  unlinked (G = 1, so the factor alone is widened), and the node binds it
-  to the metallic-roughness slot.
+  unlinked, and the node binds it to the metallic-roughness slot. It holds
+  (1, 0.5, 1), with material roughness 1 and metallic 0: the 0.5 and 0 the
+  node gives a material without an ORM bake, so level 0 keeps its look. A
+  texel of 1 has no room to widen, since `g'` is at most 1.
 - The strength row, and "Normal scale" and "Roughness" while a variance is
   in use, call `leave_compression()` at `IsItemDeactivatedAfterEdit()`:
   one ORM encode per drag; during the drag the levels keep the old widening.

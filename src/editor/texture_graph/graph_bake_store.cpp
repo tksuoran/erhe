@@ -295,6 +295,21 @@ auto Graph_bake_store::read_compressed(const Bake_container& container, const No
     return true;
 }
 
+auto Graph_bake_store::has_variance_source(const Bake_container& container, const Node_bake& bake) -> bool
+{
+    const std::optional<Block_family>& family = get_family();
+    return std::all_of(
+        bake.uses.begin(), bake.uses.end(),
+        [this, &container, &bake, &family](const Bake_use& use) -> bool {
+            if (!use.variance.has_value() || !can_encode(use) || !bake.key.key.has_value()) {
+                return true;
+            }
+            const std::optional<Key> key = make_graph_bake_use_key(bake.key.key.value(), use, family.value());
+            return key.has_value() && (container.store->contains(key.value()) || container.store->contains(make_graph_bake_key(use.variance->normal_key.value())));
+        }
+    );
+}
+
 auto Graph_bake_store::read_node_compressed(
     const Bake_container&            container,
     const std::span<const Node_bake> bakes,
@@ -309,7 +324,7 @@ auto Graph_bake_store::read_node_compressed(
         Installed_bake installed;
         if (!read_compressed(container, bake, renderer, installed)) {
             // No compressed version serves it: no slot samples it, or nothing here encodes one.
-            const bool uncompressed = (container.kind == Bake_container_kind::cache) || bake.uses.empty();
+            const bool uncompressed = ((container.kind == Bake_container_kind::cache) && has_variance_source(container, bake)) || bake.uses.empty();
             installed = Installed_bake{};
             installed.source.texture = uncompressed ? make_stored_bake_target(*container.store, bake.key, renderer) : std::shared_ptr<erhe::graphics::Texture>{};
             ok = ok && installed.source.texture;

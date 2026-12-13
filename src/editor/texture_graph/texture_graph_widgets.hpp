@@ -28,6 +28,12 @@ void write_bake_mip_settings(nlohmann::json& out, const Bake_mip_settings& setti
 // Takes each key that is present, clamped and rounded. True when the settings changed.
 [[nodiscard]] auto read_bake_mip_settings(const nlohmann::json& in, Bake_mip_settings& settings) -> bool;
 
+// The "Normal to roughness" row and its parameter "normal_variance_roughness", 0 (off) to 2. The row and
+// the read return as the mip filter ones do.
+[[nodiscard]] auto imgui_normal_variance_row(float& strength) -> bool;
+void write_normal_variance(nlohmann::json& out, float strength);
+[[nodiscard]] auto read_normal_variance(const nlohmann::json& in, float& strength) -> bool;
+
 // Canvas-safe control-point editors for gradient and curve parameters. Both are
 // drawn with the ImGui draw list plus InvisibleButtons (no popups, so they are
 // legal inside the ax::NodeEditor canvas) and return true when the control-point

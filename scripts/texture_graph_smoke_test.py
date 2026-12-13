@@ -2217,6 +2217,14 @@ def section_material_output():
           mip.get("normal", {}).get("lobes") == 4.0 and mip.get("normal", {}).get("kaiser_alpha") == 2.0 and mip.get("color", {}).get("filter") == "kaiser",
           f"mip_filter={mip}")
 
+    check(S, "normal_variance_roughness defaults to 1", params_of(mat).get("normal_variance_roughness") == 1.0, str(params_of(mat)))
+    set_param(mat, {"normal_variance_roughness": 0.333})
+    check(S, "normal_variance_roughness is rounded to 0.01", approx(params_of(mat).get("normal_variance_roughness"), 0.33, 1e-5), str(params_of(mat)))
+    set_param(mat, {"normal_variance_roughness": 9.0})
+    check(S, "normal_variance_roughness is clamped to 2", params_of(mat).get("normal_variance_roughness") == 2.0, str(params_of(mat)))
+    undo()
+    check(S, "its undo brings the former value back", approx(params_of(mat).get("normal_variance_roughness"), 0.33, 1e-5), str(params_of(mat)))
+
     # render_products bakes + assigns on a frame tick once every channel's program is built
     # (compiles run off the main thread; get_async_status counts them as texture_programs).
     def texture_slots():
@@ -4113,7 +4121,7 @@ def section_compression():
     # Before the first compression: an edit of the settings leaves compression, which would decompress
     # the material mid-flight and is not what this section tests.
     mip_color = {"filter": "kaiser", "lobes": 2.5, "kaiser_alpha": 5.25}
-    set_param(mat, {"mip_filter": {"color": mip_color}})
+    set_param(mat, {"mip_filter": {"color": mip_color}, "normal_variance_roughness": 0.75})
 
     slots = ("base_color", "normal", "metallic_roughness", "occlusion")
 
@@ -4203,10 +4211,15 @@ def section_compression():
         before = fix_details()
         original = {key: before.get(key) for key in layout_keys}
         call("compress_graph_texture", {"graph_texture": normal_graph, "scene_name": scene})
-        call("compress_graph_texture", {"graph_texture": orm_graph, "scene_name": scene})
+        orm_reply = call("compress_graph_texture", {"graph_texture": orm_graph, "scene_name": scene})
         expected = COMPRESSION_POLICY.get(family, {})
         ok, seen = wait_until(lambda: (lambda f: (f == (expected.get("normal"), expected.get("metallic_roughness")), f))((fix_format("normal"), fix_format("metallic_roughness"))))
         check(S, "both Output graphs compressed", ok, f"formats={seen}")
+
+        outputs = [n["id"] for n in get_graph()["nodes"] if n.get("type") == "output"]  # the ORM graph is the target
+        check(S, "an Output node has no normal variance parameter", len(outputs) == 1 and "normal_variance_roughness" not in params_of(outputs[0]), str(outputs))
+        levels = [texture_level(scene, orm_reply, "metallic_roughness", level) for level in (0, 1, 2)]
+        check(S, "an Output graph bound to the metallic-roughness slot has equal levels", levels[0][0] == levels[1][0] == levels[2][0], str([entry[0] for entry in levels]))
 
         mutate("set_texture_graph_target", {"graph_texture": normal_graph, "scene_name": scene})
         set_param(normal_uniform, {"color": [0.5, 0.5, 1.0, 1.0]})
@@ -4225,6 +4238,119 @@ def section_compression():
         check(S, "the dropped compression restores metallic and roughness channels",
               (d.get("metallic_channel") == original["metallic_channel"]) and (d.get("roughness_channel") == original["roughness_channel"]),
               f"metallic={d.get('metallic_channel')} roughness={d.get('roughness_channel')} original={original}")
+
+    def wait_baked(scene, name):
+        """Until every bake of the graph is done, the metallic-roughness one of a linked normal included."""
+        def probe():
+            entry = next((g for g in call("get_texture_graph_memory")["graphs"] if g["graph_texture"] == name and g["scene"] == scene), {})
+            return entry.get("bake_pending") is False, entry
+        return wait_until(probe)
+
+    def texture_level(scene, reply, slot, level):
+        """Mean (R, G) and the byte image of a level of the 256 texture a compress_graph_texture reply names
+        for slot: an Image node samples it, and an export of (256 >> level) texels reads that level texel by texel."""
+        target = get_graph()["graph_texture_name"]
+        name = next(entry["texture"] for entry in reply["compressed"] if entry["slot"] == slot)
+        ids = [entry["id"] for entry in call("get_scene_textures", {"scene_name": scene})["textures"] if entry["name"] == name]
+        if len(ids) != 1:
+            raise RuntimeError(f"{len(ids)} textures are named '{name}'")
+        mutate("set_item_property", {"item_id": ids[0], "property": "show_in_ui", "value": "true"})  # an Image node takes a listed texture
+        reader = f"Compression Level Reader {suffix}"
+        if not any(g["name"] == reader for g in call("get_graph_textures", {"scene_name": scene})["graph_textures"]):
+            mutate("create_graph_texture", {"name": reader, "scene_name": scene})
+        mutate("set_texture_graph_target", {"graph_texture": reader, "scene_name": scene})
+        image = add_node("image")["id"]
+        set_param(image, {"texture": name})
+        path = TMP_DIR / "compression_level.png"
+        export_png(image, path, 256 >> level)
+        w, h, ch, buf = decode_png(path)
+        mutate("texture_graph_remove_node", {"node_id": image})
+        mutate("set_texture_graph_target", {"graph_texture": target, "scene_name": scene})
+        pixels = [pixel(w, ch, buf, x, y) for y in range(h) for x in range(w)]
+        return tuple(sum(p[c] for p in pixels) / len(pixels) for c in (0, 1)), bytes(buf)
+
+    def check_roughness_widening(scene, family):
+        """The spread of the normals widens the roughness of the compressed metallic-roughness levels
+        (doc/editor/graph_texture.md "Compressed bakes"), also where no
+        metallic-roughness channel is linked."""
+        wide_material = f"Compression Wide Material {suffix}"
+        wide_graph    = f"Compression Wide {suffix}"
+        mutate("create_material", {"scene_name": scene, "name": wide_material})
+        mutate("create_graph_texture", {"name": wide_graph, "scene_name": scene})
+        noise  = add_node("perlin")["id"]
+        flat   = add_node("uniform_greyscale")["id"]
+        normal = add_node("normal_map")["id"]
+        rough  = add_node("uniform_greyscale")["id"]
+        node   = add_node("material_output")["id"]
+        set_param(noise, {"scale_x": 32.0, "scale_y": 32.0, "iterations": 3.0})
+        set_param(flat,  {"color": 0.5})
+        set_param(rough, {"color": 0.3})
+        connect(noise, 0, normal, 0)
+        connect(normal, 0, node, 6)
+        connect(rough, 0, node, 4)
+        set_param(node, {"name": "Wide Mat", "size": 256, "assign": True, "material": wide_material})
+
+        def wide():
+            d = call("get_material_details", {"scene_name": scene, "material_name": wide_material})
+            samplers = d.get("texture_samplers", {})
+            return {"format": samplers.get("metallic_roughness", {}).get("texture_format"),
+                    "occlusion": samplers.get("occlusion", {}).get("texture_format"),
+                    "metallic": d.get("metallic"), "roughness": d.get("roughness")}
+
+        def levels(name):
+            """Compresses the graph once it has baked: the metallic-roughness levels 0 and 2."""
+            ok, entry = wait_baked(scene, wide_graph)
+            check(S, f"{name}: the graph bakes uncompressed", ok and wide()["format"] == UNCOMPRESSED_FORMAT, f"{entry} {wide()}")
+            reply = call("compress_graph_texture", {"graph_texture": wide_graph, "scene_name": scene})
+            check(S, f"{name}: the metallic-roughness slot is compressed", wide()["format"] == COMPRESSION_POLICY.get(family, {}).get("metallic_roughness"), str(reply))
+            result = [texture_level(scene, reply, "metallic_roughness", level) for level in (0, 2)]
+            print(f"  {name}: mean (metallic, roughness) level 0 {result[0][0]} level 2 {result[1][0]}")
+            return result
+
+        default = levels("noise normal")
+        check(S, "noise normal: level 2 is rougher than level 0", default[1][0][1] > default[0][0][1] + 3.0, f"{default[0][0]} {default[1][0]}")
+        check(S, "noise normal: level 0 holds the linked roughness", abs(default[0][0][1] - (0.3 * 255)) <= 2.0, str(default[0][0]))
+        check(S, "noise normal: metallic is the same in both levels", default[0][0][0] == default[1][0][0], f"{default[0][0]} {default[1][0]}")
+        set_param(node, {"normal_scale": 0.25})
+        weaker = levels("normal scale 0.25")
+        check(S, "a smaller normal scale widens less", weaker[1][0][1] < default[1][0][1], f"{weaker[1][0]} {default[1][0]}")
+        set_param(node, {"normal_scale": 1.0, "normal_variance_roughness": 0.0})
+        off = levels("strength 0")
+        check(S, "strength 0: level 2 equals level 0", off[0][0] == off[1][0], f"{off[0][0]} {off[1][0]}")
+        check(S, "level 0 does not depend on the strength", off[0][1] == default[0][1])
+        set_param(node, {"normal_variance_roughness": 1.0})
+        again = levels("strength 1 again")
+        check(S, "strength 1 again: the levels of before", again[0][1] == default[0][1] and again[1][1] == default[1][1])
+        disconnect(noise, 0, normal, 0)
+        connect(flat, 0, normal, 0)
+        even = levels("flat normal")
+        check(S, "a flat normal changes no level", even[0][0] == even[1][0], f"{even[0][0]} {even[1][0]}")
+        disconnect(flat, 0, normal, 0)
+        connect(noise, 0, normal, 0)
+
+        # No metallic-roughness channel is linked: a bake of the roughness the material has without one.
+        def state(name, expected_format, metallic, roughness):
+            wait_baked(scene, wide_graph)
+            seen = wide()
+            check(S, f"{name}", seen["format"] == expected_format and seen["occlusion"] is None and approx(seen["metallic"], metallic) and
+                  approx_list(seen["roughness"], [roughness, roughness]), str(seen))
+
+        disconnect(rough, 0, node, 4)
+        state("the normal alone binds a metallic-roughness bake", UNCOMPRESSED_FORMAT, 0.0, 1.0)
+        alone = levels("normal alone")
+        check(S, "normal alone: level 0 is metallic 1 and roughness 0.5", abs(alone[0][0][0] - 255) <= 1.0 and abs(alone[0][0][1] - 127.5) <= 1.0, str(alone[0][0]))
+        check(S, "normal alone: level 2 is rougher than level 0", alone[1][0][1] > alone[0][0][1] + 3.0, f"{alone[0][0]} {alone[1][0]}")
+        set_param(node, {"normal_variance_roughness": 0.0})
+        state("strength 0 unbinds it and restores metallic and roughness", None, 0.0, 0.5)
+        undo()
+        state("the undo of strength 0 binds it", UNCOMPRESSED_FORMAT, 0.0, 1.0)
+        connect(rough, 0, node, 4)
+        state("a linked roughness is scaled by the node's factors", UNCOMPRESSED_FORMAT, 1.0, 1.0)
+        disconnect(rough, 0, node, 4)
+        disconnect(normal, 0, node, 6)
+        state("without the normal link there is no bake", None, 0.0, 0.5)
+        undo()
+        state("the undo of the normal's unlink binds it", UNCOMPRESSED_FORMAT, 0.0, 1.0)
 
     def check_refused_normal_bake(scene, family):
         """A normal bake whose B is 0 (Z decodes to -1) is not three-channel and cannot be filtered
@@ -4251,7 +4377,7 @@ def section_compression():
             return (samplers.get("base_color", {}).get("texture_format"), samplers.get("normal", {}).get("texture_format"))
 
         ok, seen = wait_until(lambda: (lambda f: (f == (UNCOMPRESSED_COLOR_FORMAT, UNCOMPRESSED_FORMAT), f))(refuse_formats()))
-        check(S, "the refused graph bakes base color and normal uncompressed", ok, f"formats={seen}")
+        check(S, "the refused graph bakes base color and normal uncompressed", ok and wait_baked(scene, refuse_graph)[0], f"formats={seen}")
         log_start = LOG_PATH.stat().st_size if LOG_PATH.is_file() else 0
         reply = call("compress_graph_texture", {"graph_texture": refuse_graph, "scene_name": scene})
         refused = reply.get("refused", []) if isinstance(reply, dict) else []
@@ -4328,6 +4454,7 @@ def section_compression():
 
         check_independent_slots(scene_name, family)
         check_refused_normal_bake(scene_name, family)
+        check_roughness_widening(scene_name, family)
         mutate("set_texture_graph_target", {"graph_texture": graph_name, "scene_name": scene_name})
 
         # --- A scene load.
@@ -4361,6 +4488,7 @@ def section_compression():
         mat_id[0] = loaded_mat
         loaded_mip = params_of(loaded_mat).get("mip_filter", {})
         check(S, "load: the mip filter survives save and load", loaded_mip.get("color") == mip_color, f"mip_filter={loaded_mip}")
+        check(S, "load: the normal variance strength survives save and load", params_of(loaded_mat).get("normal_variance_roughness") == 0.75, str(params_of(loaded_mat)))
         # A scene in native_compressed compresses an edit's bake again at once, so the edit starts from
         # the command's compression in an uncompressed scene, which lasts until the next bake.
         set_bake_format(loaded_scene, "uncompressed")

@@ -147,7 +147,10 @@ private:
     [[nodiscard]] auto can_encode(const Bake_use& use) -> bool;
     // The bake with every compressed version its slots use; false when an item is missing or damaged.
     [[nodiscard]] auto read_compressed(const Bake_container& container, const Node_bake& bake, Texture_renderer& renderer, Installed_bake& out) -> bool;
-    // One entry per bake, each compressed where its slots sample a compressed version; false when an item is missing or damaged.
+    // Whether the store holds the normal bake that each widened use without its compressed version is encoded with.
+    [[nodiscard]] auto has_variance_source(const Bake_container& container, const Node_bake& bake) -> bool;
+    // One entry per bake, each compressed where its slots sample a compressed version; false when an item is missing or damaged,
+    // or when a use has to be encoded with a normal bake the store does not hold, so the node bakes.
     [[nodiscard]] auto read_node_compressed(
         const Bake_container&        container,
         std::span<const Node_bake>   bakes,

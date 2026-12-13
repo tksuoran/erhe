@@ -49,6 +49,9 @@ constexpr float                     c_mip_lobes_min       = 2.0f;
 constexpr float                     c_mip_lobes_max       = 4.0f;
 constexpr float                     c_mip_alpha_min       = 2.0f;
 constexpr float                     c_mip_alpha_max       = 8.0f;
+constexpr const char*               c_variance_key        = "normal_variance_roughness";
+constexpr float                     c_variance_min        = 0.0f;
+constexpr float                     c_variance_max        = 2.0f;
 
 [[nodiscard]] auto clamp_round(const float value, const float min_value, const float max_value) -> float
 {
@@ -910,6 +913,28 @@ auto read_bake_mip_settings(const nlohmann::json& in, Bake_mip_settings& setting
         }
     }
     return !(before.choices == settings.choices);
+}
+
+auto imgui_normal_variance_row(float& strength) -> bool
+{
+    graph_parameter_row("Normal to roughness");
+    return imgui_mip_slider("##normal_variance_roughness", strength, c_variance_min, c_variance_max);
+}
+
+void write_normal_variance(nlohmann::json& out, const float strength)
+{
+    out[c_variance_key] = strength;
+}
+
+auto read_normal_variance(const nlohmann::json& in, float& strength) -> bool
+{
+    const nlohmann::json::const_iterator value = in.find(c_variance_key);
+    if ((value == in.end()) || !value->is_number()) {
+        return false;
+    }
+    const float before = strength;
+    strength = clamp_round(value->get<float>(), c_variance_min, c_variance_max);
+    return strength != before;
 }
 
 } // namespace editor

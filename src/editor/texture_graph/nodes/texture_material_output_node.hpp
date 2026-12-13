@@ -10,6 +10,7 @@
 #include <array>
 #include <cstddef>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -61,6 +62,8 @@ public:
 //                                        (roughness = .g, metallic = .b) and,
 //                                        when occlusion is connected, also to
 //                                        occlusion.texture (occlusion = .r).
+//                                        Baked for a linked normal alone too
+//                                        (get_bake_variance()).
 //
 // Each channel has two type-tagged input pins so common generators connect
 // (colorize / uniform emit rgba, normal_map / color_noise emit rgb, the noise
@@ -136,6 +139,15 @@ private:
     void drop_slot_compression(Bake_slot slot);
     // Back to the uncompressed bakes, uploaded again where they were released.
     void leave_compression();
+    // Whether any of the three channels of the ORM bake is linked.
+    [[nodiscard]] auto is_orm_linked() const -> bool;
+    // Whether the spread of a linked normal widens the roughness of the compressed ORM bake.
+    [[nodiscard]] auto widens_roughness() const -> bool;
+    // is_orm_linked(), or widens_roughness(), which needs an ORM bake by itself.
+    [[nodiscard]] auto has_orm_bake() const -> bool;
+    // The factor the material multiplies the ORM bake's roughness by: 1 for a bake of unlinked channels.
+    [[nodiscard]] auto get_orm_roughness_factor() const -> float;
+    [[nodiscard]] auto make_bake_key(const Texture_compose_dag& dag, const Texture_target_options& options) const -> std::optional<erhe::hash::Content_hash>;
     // Hides texture and holds it as the compressed version of slot.
     void hold_compressed(Bake_slot slot, const std::shared_ptr<erhe::graphics::Texture>& texture);
     // Binds the slot's bake, the compressed version with its layout where the node holds one.
@@ -223,6 +235,7 @@ private:
     float                                                               m_emission_energy  {1.0f};
     float                                                               m_normal_scale     {1.0f};
     float                                                               m_occlusion_direct {0.0f};
+    float                                                               m_normal_variance_roughness{1.0f}; // strength of the widening, 0 for none
 };
 
 } // namespace editor
