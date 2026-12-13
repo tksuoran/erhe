@@ -23,7 +23,9 @@ on: "Refused normal slot should report error, and processing should do what
 it can, either skipping or ignoring problem once error is reported" - so
 Export logs the error, skips that slot and finishes the rest, as the
 compressor and the store task already do; the `can_encode_bake()` gate, a
-backend limit on every slot, keeps failing the export. Tests render small:
+backend limit on every slot, keeps failing the export. The store task reads a
+refused normal bake back and checks it again at every save, with its log
+line: "this is desired behavior" (the user, 2026-12-13). Tests render small:
 "Use lower texture resolution like 256 for tests".
 
 ## The defect
