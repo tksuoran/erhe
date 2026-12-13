@@ -1,5 +1,6 @@
 #include "texture_graph/bake_compression.hpp"
 #include "texture_graph/graph_bake_store.hpp"
+#include "texture_graph/node_bake.hpp"
 #include "texture_graph/texture_renderer.hpp"
 
 #include "editor_log.hpp"
@@ -14,7 +15,9 @@
 #include <fmt/format.h>
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
+#include <utility>
 
 namespace editor {
 
@@ -288,28 +291,50 @@ Bake_compressor::Bake_compressor(
 
 auto Bake_compressor::read_source(const erhe::graphics::Texture& source) -> bool
 {
-    if (m_read_source == &source) {
+    if (m_source.bake == &source) {
         return true;
     }
-    m_read_source = nullptr;
-    if (!m_renderer.read_level_0(source, m_source_pixels)) {
+    m_source.bake = nullptr;
+    if (!m_renderer.read_level_0(source, m_source.pixels)) {
         log_textures->warn("Texture graph compression: reading back bake '{}' failed", source.get_name());
         return false;
     }
-    m_read_source = &source;
+    m_source.bake = &source;
     return true;
 }
 
+auto Bake_compressor::read_variance(const Bake_source& normal) -> bool
+{
+    if (!normal.has_bake()) {
+        return false;
+    }
+    if (m_variance.bake == normal.get_identity()) {
+        return true;
+    }
+    // The normal slot compresses before the metallic-roughness slot, so its pixels are usually the last ones read.
+    if (m_source.bake == normal.get_identity()) {
+        std::swap(m_source, m_variance);
+        return true;
+    }
+    m_variance.bake = nullptr;
+    Graph_bake_image image{.data = std::move(m_variance.pixels)};
+    const bool       ok = read_bake_source(normal, m_renderer, image);
+    m_variance.pixels = std::move(image.data);
+    if (ok) {
+        m_variance.bake = normal.get_identity();
+    }
+    return ok;
+}
+
 auto Bake_compressor::compress(
-    const erhe::graphics::Texture&                          source,
-    const Bake_slot                                         slot,
-    const std::span<const erhe::primitive::Texture_channel> source_channels,
-    const Bake_mip_choice&                                  mip,
-    const std::string&                                      name,
-    Bake_refusal_cache&                                     refusals,
-    const std::uint64_t                                     bake_serial
+    const erhe::graphics::Texture& source,
+    const Bake_use&                use,
+    const std::string&             name,
+    Bake_refusal_cache&            refusals,
+    const std::uint64_t            bake_serial
 ) -> std::shared_ptr<erhe::graphics::Texture>
 {
+    const Bake_slot slot = use.slot;
     // The encoder takes the bytes as stored, so the bake must be in the slot's own transfer.
     if (source.get_pixelformat() != get_bake_format(slot)) {
         log_textures->warn(
@@ -324,17 +349,27 @@ auto Bake_compressor::compress(
         return {};
     }
     Graph_bake_image image;
-    const bool       stored = m_stored_blocks && m_stored_blocks(source, slot, source_channels, mip, image);
+    const bool       stored = m_stored_blocks && m_stored_blocks(source, use, image);
     if (!stored) {
+        if (use.variance.has_value() && !read_variance(use.variance->normal)) {
+            log_textures->error("Texture graph compression: the normal bake that widens '{}' could not be read: the {} slot stays uncompressed", name, c_str(slot));
+            return {};
+        }
         if (!read_source(source)) {
             return {};
         }
+        const std::span<const std::uint8_t> normal_pixels = use.variance.has_value() ? std::span<const std::uint8_t>{m_variance.pixels} : std::span<const std::uint8_t>{};
         std::string layout_error;
-        if (!make_bake_layout_pixels(m_source_pixels, source.get_width(), source.get_height(), slot, m_family, source_channels, mip, m_layout, layout_error)) {
+        if (!make_bake_layout_pixels(m_source.pixels, source.get_width(), source.get_height(), use, m_family, normal_pixels, m_layout, layout_error)) {
             log_textures->error("Texture graph compression: '{}' is {}: the {} slot stays uncompressed", name, layout_error, c_str(slot));
             m_report.refused.push_back(Refused_bake{.slot = slot, .texture_name = name, .reason = layout_error});
             refusals.store(bake_serial, slot, std::move(layout_error));
             return {};
+        }
+        // Reported already where the normal slot was refused for this bake.
+        if (!m_layout.variance_refusal.empty() && (refusals.find(bake_serial, Bake_slot::normal) == nullptr)) {
+            log_textures->error("Texture graph compression: the normal bake that widens '{}' is {}: its roughness is not widened", name, m_layout.variance_refusal);
+            refusals.store(bake_serial, Bake_slot::normal, std::string{m_layout.variance_refusal});
         }
         image.format = m_layout.policy.format;
         image.width  = m_layout.width;
@@ -443,28 +478,41 @@ auto make_bake_layout_pixels(
     const std::span<const std::uint8_t>                     bake_pixels,
     const int                                               width,
     const int                                               height,
-    const Bake_slot                                         slot,
+    const Bake_use&                                         use,
     const Block_family                                      family,
-    const std::span<const erhe::primitive::Texture_channel> source_channels,
-    const Bake_mip_choice&                                  mip,
+    const std::span<const std::uint8_t>                     variance_normal_pixels,
     Bake_layout_pixels&                                     out,
     std::string&                                            out_error
 ) -> bool
 {
     out_error.clear();
-    out.policy        = get_bake_slot_policy(slot, family);
+    out.policy        = get_bake_slot_policy(use.slot, family);
     out.family        = family;
-    out.mip_filtering = get_bake_mip_filtering(slot, mip);
+    out.mip_filtering = get_bake_mip_filtering(use.slot, use.mip);
     out.width         = width;
     out.height        = height;
     const std::size_t pixel_count = static_cast<std::size_t>(width) * static_cast<std::size_t>(height);
     ERHE_VERIFY(bake_pixels.size() >= (pixel_count * 4));
 
+    out.normal_pixels.clear();
+    out.variance_refusal.clear();
+    ERHE_VERIFY(use.variance.has_value() == !variance_normal_pixels.empty());
+    if (use.variance.has_value()) {
+        ERHE_VERIFY(use.slot == Bake_slot::metallic_roughness);
+        ERHE_VERIFY(variance_normal_pixels.size() == (pixel_count * 4)); // a node's bakes have one size
+        if (check_unit_vector_pixels(variance_normal_pixels, pixel_count, out.variance_refusal)) {
+            out.normal_pixels.assign(variance_normal_pixels.begin(), variance_normal_pixels.end());
+        }
+        out.normal_scale      = use.variance->normal_scale;
+        out.roughness_factor  = use.variance->roughness_factor;
+        out.variance_strength = use.variance->strength;
+    }
+
     // The bake is in the slot's transfer (get_bake_format), so the encoder takes the
     // codes as stored; the rg / r layouts take their channels from the bake channels the material reads.
     out.pixels.resize(pixel_count * 4);
-    const auto channel_index = [&source_channels](const std::size_t i) -> std::size_t {
-        const erhe::primitive::Texture_channel channel = (i < source_channels.size()) ? source_channels[i] : erhe::primitive::Texture_channel::r;
+    const auto channel_index = [&use](const std::size_t i) -> std::size_t {
+        const erhe::primitive::Texture_channel channel = use.channels[i];
         return (channel == erhe::primitive::Texture_channel::none) ? 0 : static_cast<std::size_t>(channel);
     };
     const std::size_t first      = channel_index(0);
@@ -515,16 +563,45 @@ auto next_bake_serial() -> std::uint64_t
     return ++serial;
 }
 
+auto make_bake_layout_hash(const Bake_layout_pixels& layout) -> Bake_layout_hash
+{
+    erhe::hash::Xxh3_128_hasher hasher;
+    hasher.update(std::as_bytes(std::span<const std::uint8_t>{layout.pixels}));
+    if (!layout.normal_pixels.empty()) {
+        hasher.update(std::as_bytes(std::span<const std::uint8_t>{layout.normal_pixels}));
+        for (const float value : {layout.normal_scale, layout.roughness_factor, layout.variance_strength}) {
+            hasher.update_u64_le(std::bit_cast<std::uint32_t>(value));
+        }
+    }
+    return Bake_layout_hash{.hash = hasher.finish()};
+}
+
+auto Bake_layout_hash_cache::get_variance(const Bake_use& use) -> std::optional<Variance>
+{
+    if (!use.variance.has_value()) {
+        return std::nullopt;
+    }
+    return Variance{
+        .normal           = use.variance->normal.get_identity(),
+        .normal_scale     = use.variance->normal_scale,
+        .roughness_factor = use.variance->roughness_factor,
+        .strength         = use.variance->strength
+    };
+}
+
 auto Bake_layout_hash_cache::find(
-    const std::uint64_t                                   bake_serial,
-    const void* const                                     bake,
-    const Bake_slot                                       slot,
-    const Block_family                                    family,
-    const std::array<erhe::primitive::Texture_channel, 2> channels
+    const std::uint64_t bake_serial,
+    const void* const   bake,
+    const Bake_use&     use,
+    const Block_family  family
 ) const -> std::optional<Bake_layout_hash>
 {
+    const std::optional<Variance> variance = get_variance(use);
     for (const Entry& entry : m_entries) {
-        if ((entry.bake_serial == bake_serial) && (entry.bake == bake) && (entry.slot == slot) && (entry.family == family) && (entry.channels == channels)) {
+        if (
+            (entry.bake_serial == bake_serial) && (entry.bake == bake) && (entry.slot == use.slot) && (entry.family == family) &&
+            (entry.channels == use.channels) && (entry.variance == variance)
+        ) {
             return entry.value;
         }
     }
@@ -532,16 +609,15 @@ auto Bake_layout_hash_cache::find(
 }
 
 void Bake_layout_hash_cache::store(
-    const std::uint64_t                                   bake_serial,
-    const void* const                                     bake,
-    const Bake_slot                                       slot,
-    const Block_family                                    family,
-    const std::array<erhe::primitive::Texture_channel, 2> channels,
-    const Bake_layout_hash&                               value
+    const std::uint64_t     bake_serial,
+    const void* const       bake,
+    const Bake_use&         use,
+    const Block_family      family,
+    const Bake_layout_hash& value
 )
 {
     std::erase_if(m_entries, [bake_serial](const Entry& entry) { return entry.bake_serial != bake_serial; });
-    m_entries.push_back(Entry{.bake_serial = bake_serial, .bake = bake, .slot = slot, .family = family, .channels = channels, .value = value});
+    m_entries.push_back(Entry{.bake_serial = bake_serial, .bake = bake, .slot = use.slot, .family = family, .channels = use.channels, .variance = get_variance(use), .value = value});
 }
 
 auto Bake_refusal_cache::find(const std::uint64_t bake_serial, const Bake_slot slot) const -> const std::string*
@@ -623,10 +699,17 @@ auto encode_bake(
     };
     erhe::graphics::Image_info out_info{};
     const erhe::graphics::Image_reduction reduction{
-        .encode_format    = encode_format,
-        .downscale_levels = 0,
-        .max_level_count  = 0,
-        .mip_filtering    = layout.mip_filtering
+        .encode_format      = encode_format,
+        .downscale_levels   = 0,
+        .max_level_count    = 0,
+        .mip_filtering      = layout.mip_filtering,
+        .roughness_widening = erhe::graphics::Mip_roughness_widening{
+            .unit_vectors     = std::span<const std::uint8_t>{layout.normal_pixels},
+            .vector_xy_scale  = layout.normal_scale,
+            .channel          = 1, // roughness in the rg layout of metallic_roughness
+            .roughness_factor = layout.roughness_factor,
+            .strength         = layout.variance_strength
+        }
     };
     const std::span<const std::uint8_t> pixels{layout.pixels.data(), layout.pixels.size()};
     if (

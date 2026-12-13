@@ -1,5 +1,6 @@
 #include "assets/item_keys.hpp"
 
+#include "erhe_asset_store/item_kind.hpp"
 #include "erhe_asset_store/key.hpp"
 #include "erhe_dataformat/dataformat.hpp"
 #include "erhe_dataformat/vertex_format.hpp"
@@ -9,6 +10,7 @@
 
 #include <array>
 #include <cmath>
+#include <functional>
 #include <span>
 #include <cstring>
 #include <string>
@@ -486,4 +488,38 @@ TEST(Item_keys, graph_bake)
     EXPECT_EQ(editor::make_graph_bake_block_key(box(3.0f)), editor::make_graph_bake_block_key(box(4.0f)));
     EXPECT_NE(editor::make_graph_bake_block_key(kaiser(4.0f)), editor::make_graph_bake_block_key(kaiser(6.0f)));
     EXPECT_EQ(editor::make_graph_bake_block_key(lanczos(3.0f)), editor::make_graph_bake_block_key(lanczos(3.0f)));
+
+    // Without a variance the key has these fields alone.
+    erhe::asset_store::Key_builder builder{erhe::asset_store::Item_kind::graph_bake};
+    builder.add_code_version(editor::c_graph_bake_code_version);
+    builder.add_content_hash(editor::to_key(bake_a));
+    builder.add_text_setting ("block_format",     erhe::dataformat::c_str(inputs.block_format));
+    builder.add_text_setting ("slot",             "metallic_roughness");
+    builder.add_uint_setting ("first_channel",    2);
+    builder.add_uint_setting ("second_channel",   1);
+    builder.add_uint_setting ("recipe",           2);
+    builder.add_uint_setting ("mip_filter",       static_cast<std::uint64_t>(erhe::graphics::Mip_filter::box));
+    builder.add_float_setting("mip_lobes",        0.0);
+    builder.add_float_setting("mip_kaiser_alpha", 0.0);
+    EXPECT_EQ(key, builder.finish());
+
+    // The normal variance: each of its four inputs counts.
+    const auto widened = [&inputs, &bake_b](const std::function<void(editor::Graph_bake_variance_key_inputs&)>& edit) -> Key {
+        editor::Graph_bake_block_key_inputs result = inputs;
+        result.variance = editor::Graph_bake_variance_key_inputs{.normal_key = bake_b};
+        edit(result.variance.value());
+        return editor::make_graph_bake_block_key(result);
+    };
+    const Key widened_key = widened([](editor::Graph_bake_variance_key_inputs&) {});
+    EXPECT_NE(widened_key, key);
+    EXPECT_EQ(widened_key, widened([](editor::Graph_bake_variance_key_inputs&) {}));
+    EXPECT_NE(widened_key, widened([&bake_a](editor::Graph_bake_variance_key_inputs& variance) { variance.normal_key       = bake_a; }));
+    EXPECT_NE(widened_key, widened([](editor::Graph_bake_variance_key_inputs& variance)        { variance.normal_scale     = 2.0f; }));
+    EXPECT_NE(widened_key, widened([](editor::Graph_bake_variance_key_inputs& variance)        { variance.roughness_factor = 0.5f; }));
+    EXPECT_NE(widened_key, widened([](editor::Graph_bake_variance_key_inputs& variance)        { variance.strength         = 0.5f; }));
+    // Equal values in different fields are different keys.
+    EXPECT_NE(
+        widened([](editor::Graph_bake_variance_key_inputs& variance) { variance.normal_scale = 0.5f; }),
+        widened([](editor::Graph_bake_variance_key_inputs& variance) { variance.strength     = 0.5f; })
+    );
 }

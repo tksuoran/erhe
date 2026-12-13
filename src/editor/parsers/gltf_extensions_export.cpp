@@ -851,7 +851,7 @@ void add_gltf_editor_state(
             material_override.roughness_channel  = source_values.roughness_channel;
             material_override.occlusion_channel  = source_values.occlusion_channel;
             for (const Graph_bake_slot& graph_slot : graph_slots) {
-                get_gltf_override_slot(material_override, graph_slot.slot) = erhe::gltf::Gltf_slot_texture_item{};
+                get_gltf_override_slot(material_override, graph_slot.use.slot) = erhe::gltf::Gltf_slot_texture_item{};
             }
         }
         if (!overrides->empty()) {

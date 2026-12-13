@@ -737,16 +737,14 @@ void Texture_graph_baker::compress_bakes(Graph_texture& graph_texture, Bake_comp
     Bake_compressor compressor{
         *m_renderer, *block_compressor, family.value(), report,
         [&store, &bakes, &family](
-            const erhe::graphics::Texture&                          source,
-            const Bake_slot                                         slot,
-            const std::span<const erhe::primitive::Texture_channel> source_channels,
-            const Bake_mip_choice&                                  mip,
-            Graph_bake_image&                                       out
+            const erhe::graphics::Texture& source,
+            const Bake_use&                use,
+            Graph_bake_image&              out
         ) -> bool {
             for (const Node_bake& bake : bakes) {
                 if ((bake.source.texture.get() == &source) && bake.key.key.has_value()) {
-                    const Bake_use use{.slot = slot, .channels = {source_channels[0], source_channels[1]}, .mip = mip};
-                    return read_graph_bake_item(*store, make_graph_bake_use_key(bake.key.key.value(), use, family.value()), out);
+                    const std::optional<erhe::asset_store::Key> key = make_graph_bake_use_key(bake.key.key.value(), use, family.value());
+                    return key.has_value() && read_graph_bake_item(*store, key.value(), out);
                 }
             }
             return false;

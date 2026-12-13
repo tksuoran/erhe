@@ -119,6 +119,8 @@ public:
         Bake_slot                        slot,
         Bake_source&                     out_bake
     ) const -> bool;
+    // The widening of the slot's use: the one source of collect_bakes(), compress() and Export.
+    [[nodiscard]] auto get_bake_variance(Bake_slot slot) const -> std::optional<Bake_variance_use>;
     // Puts back into values the layout settings a compression changed on material.
     void apply_source_layout(const erhe::primitive::Material& material, erhe::primitive::Material_values& values) const;
     [[nodiscard]] auto get_bake_serial() const -> std::uint64_t override;

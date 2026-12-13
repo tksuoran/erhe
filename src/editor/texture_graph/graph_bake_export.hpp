@@ -5,7 +5,6 @@
 
 #include "erhe_gltf/gltf.hpp"
 
-#include <array>
 #include <memory>
 #include <span>
 #include <string>
@@ -26,14 +25,12 @@ class Graph_texture;
 class Graph_bake_slot
 {
 public:
-    Bake_slot                                       slot{Bake_slot::base_color};
-    Bake_source                                     bake{};   // none: the graph has not baked
-    std::array<erhe::primitive::Texture_channel, 2> channels{erhe::primitive::Texture_channel::r, erhe::primitive::Texture_channel::g}; // the bake channels the material reads
-    const Graph_texture*                            graph_texture{nullptr};
-    std::string                                     graph_texture_name{};
-    std::uint64_t                                   bake_serial{0};
-    Bake_layout_hash_cache*                         hash_cache{nullptr}; // the owning node's
-    Bake_mip_choice                                 mip{}; // the owning node's choice for the slot
+    Bake_use                use{};  // as the owning node compresses the bake
+    Bake_source             bake{}; // none: the graph has not baked
+    const Graph_texture*    graph_texture{nullptr};
+    std::string             graph_texture_name{};
+    std::uint64_t           bake_serial{0};
+    Bake_layout_hash_cache* hash_cache{nullptr}; // the owning node's
 };
 
 // Appends the slots of material bound to a Graph_texture, or holding a bake (or its compressed

@@ -263,6 +263,12 @@ auto make_graph_bake_block_key(const Graph_bake_block_key_inputs& inputs) -> erh
     builder.add_uint_setting("second_channel", inputs.second_channel);
     builder.add_uint_setting("recipe",         inputs.recipe);
     make_bake_mip_key(builder, inputs.mip_filter, inputs.mip_lobes, inputs.mip_kaiser_alpha);
+    if (inputs.variance.has_value()) {
+        builder.add_text_setting ("variance_normal",       inputs.variance->normal_key.to_hex());
+        builder.add_float_setting("variance_normal_scale", static_cast<double>(inputs.variance->normal_scale));
+        builder.add_float_setting("variance_roughness",    static_cast<double>(inputs.variance->roughness_factor));
+        builder.add_float_setting("variance_strength",     static_cast<double>(inputs.variance->strength));
+    }
     return builder.finish();
 }
 

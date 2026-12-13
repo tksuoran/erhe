@@ -3,12 +3,14 @@
 #include "texture_graph/bake_compression.hpp"
 #include "texture_graph/bake_key.hpp"
 
+#include "erhe_hash/content_hash.hpp"
 #include "erhe_primitive/enums.hpp"
 
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <vector>
 
 namespace erhe::asset_store { class Asset_store; }
@@ -57,6 +59,17 @@ public:
     std::shared_ptr<const Stored_bake>       stored; // set only while texture is null
 };
 
+// The normal bake, of the same node and bake serial, whose spread of normals widens a metallic-roughness use.
+class Bake_variance_use
+{
+public:
+    std::optional<erhe::hash::Content_hash> normal_key; // of the normal bake; without one the widened use has no item key
+    Bake_source                             normal;     // the pixels of that bake
+    float                                   normal_scale    {1.0f};
+    float                                   roughness_factor{1.0f};
+    float                                   strength        {1.0f};
+};
+
 // A material slot a bake feeds, with the bake channels the material reads while the bake is uncompressed.
 class Bake_use
 {
@@ -64,6 +77,7 @@ public:
     Bake_slot                                       slot{Bake_slot::base_color};
     std::array<erhe::primitive::Texture_channel, 2> channels{erhe::primitive::Texture_channel::r, erhe::primitive::Texture_channel::g};
     Bake_mip_choice                                 mip; // of the slot's filter class
+    std::optional<Bake_variance_use>                variance; // metallic_roughness only
 };
 
 // One bake of an Output or Material output node (Texture_graph_node::collect_bakes()).

@@ -57,7 +57,7 @@ void collect_graph_bake_slots(
         if (reference == nullptr) {
             continue;
         }
-        Graph_bake_slot entry{.slot = slot, .channels = get_bake_source_channels(out_source_values, slot)};
+        Graph_bake_slot entry{.use = Bake_use{.slot = slot, .channels = get_bake_source_channels(out_source_values, slot)}};
         bool found = false;
         // A slot bound to a Graph_texture samples its Output node's bake.
         if (const Graph_texture* const graph_texture = dynamic_cast<const Graph_texture*>(reference); graph_texture != nullptr) {
@@ -68,7 +68,7 @@ void collect_graph_bake_slots(
                     entry.bake        = output->get_export_bake();
                     entry.bake_serial = output->get_bake_serial();
                     entry.hash_cache  = &output->get_bake_hash_cache();
-                    entry.mip         = get_bake_mip_choice(output->get_mip_settings(), slot);
+                    entry.use.mip     = get_bake_mip_choice(output->get_mip_settings(), slot);
                     break;
                 }
             }
@@ -83,7 +83,8 @@ void collect_graph_bake_slots(
                     entry.graph_texture_name = owners[i]->get_name();
                     entry.bake_serial        = material_output->get_bake_serial();
                     entry.hash_cache         = &material_output->get_bake_hash_cache();
-                    entry.mip                = get_bake_mip_choice(material_output->get_mip_settings(), slot);
+                    entry.use.mip            = get_bake_mip_choice(material_output->get_mip_settings(), slot);
+                    entry.use.variance       = material_output->get_bake_variance(slot);
                     found = true;
                     break;
                 }

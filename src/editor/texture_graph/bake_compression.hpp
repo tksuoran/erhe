@@ -21,6 +21,8 @@ namespace erhe::primitive { class Material; class Material_sampler_state; class 
 
 namespace editor {
 
+class Bake_source;
+class Bake_use;
 class Graph_bake_image;
 class Texture_renderer;
 
@@ -134,20 +136,26 @@ public:
     int                           width        {0};
     int                           height       {0};
     std::vector<std::uint8_t>     pixels; // RGBA8; sRGB codes for an sRGB policy format
+    // The roughness widening of a use with a variance; no pixels: none.
+    std::vector<std::uint8_t>     normal_pixels; // level 0 of the normal bake, RGBA8 of the same size
+    float                         normal_scale     {1.0f};
+    float                         roughness_factor {1.0f};
+    float                         variance_strength{1.0f};
+    std::string                   variance_refusal; // why the normal bake of the use widens nothing
 };
 
-// bake_pixels: RGBA8 UNORM level 0 (Texture_renderer::read_level_0()); source_channels: one per
-// layout channel, the bake channels the material reads (rgba ignores them). False with a reason in
+// bake_pixels: RGBA8 UNORM level 0 (Texture_renderer::read_level_0()). False with a reason in
 // out_error for a normal bake that does not hold three-channel unit vectors, which the slot's
 // level filtering needs (doc/editor/graph_texture.md "Compressed bakes").
+// variance_normal_pixels: level 0 of use.variance's normal bake, empty without a variance; one that
+// is no unit vector bake leaves the roughness as it is, with the reason in out.variance_refusal.
 [[nodiscard]] auto make_bake_layout_pixels(
     std::span<const std::uint8_t>                     bake_pixels,
     int                                               width,
     int                                               height,
-    Bake_slot                                         slot,
+    const Bake_use&                                   use,
     Block_family                                      family,
-    std::span<const erhe::primitive::Texture_channel> source_channels,
-    const Bake_mip_choice&                            mip,
+    std::span<const std::uint8_t>                     variance_normal_pixels,
     Bake_layout_pixels&                               out,
     std::string&                                      out_error
 ) -> bool;
@@ -158,31 +166,44 @@ public:
 class Bake_layout_hash
 {
 public:
-    erhe::hash::Content_hash hash; // of Bake_layout_pixels::pixels
+    erhe::hash::Content_hash hash; // of Bake_layout_pixels::pixels, and of the widening inputs where it has them
 };
+
+[[nodiscard]] auto make_bake_layout_hash(const Bake_layout_pixels& layout) -> Bake_layout_hash;
 
 // The layout hashes of a node's bakes, so an unchanged bake is keyed without a read back.
 class Bake_layout_hash_cache
 {
 public:
     [[nodiscard]] auto find(
-        std::uint64_t                                   bake_serial,
-        const void*                                     bake, // Bake_source::get_identity()
-        Bake_slot                                       slot,
-        Block_family                                    family,
-        std::array<erhe::primitive::Texture_channel, 2> channels
+        std::uint64_t   bake_serial,
+        const void*     bake, // Bake_source::get_identity()
+        const Bake_use& use,
+        Block_family    family
     ) const -> std::optional<Bake_layout_hash>;
     // Drops the entries of other bake serials.
     void store(
-        std::uint64_t                                   bake_serial,
-        const void*                                     bake,
-        Bake_slot                                       slot,
-        Block_family                                    family,
-        std::array<erhe::primitive::Texture_channel, 2> channels,
-        const Bake_layout_hash&                         value
+        std::uint64_t           bake_serial,
+        const void*             bake,
+        const Bake_use&         use,
+        Block_family            family,
+        const Bake_layout_hash& value
     );
 
 private:
+    // What a variance adds to the layout hash; holds no bake, so a released one leaves the GPU.
+    class Variance
+    {
+    public:
+        [[nodiscard]] auto operator==(const Variance& other) const -> bool = default;
+
+        const void* normal{nullptr}; // Bake_source::get_identity()
+        float       normal_scale    {1.0f};
+        float       roughness_factor{1.0f};
+        float       strength        {1.0f};
+    };
+    [[nodiscard]] static auto get_variance(const Bake_use& use) -> std::optional<Variance>;
+
     class Entry
     {
     public:
@@ -191,6 +212,7 @@ private:
         Bake_slot                                       slot{Bake_slot::base_color};
         Block_family                                    family{Block_family::bc};
         std::array<erhe::primitive::Texture_channel, 2> channels{};
+        std::optional<Variance>                         variance;
         Bake_layout_hash                                value;
     };
     std::vector<Entry> m_entries;
@@ -232,14 +254,8 @@ private:
     std::array<bool, 4>                                             m_captured{};
 };
 
-// The stored blocks of source encoded for slot and channels; false when there are none.
-using Stored_blocks_lookup = std::function<bool(
-    const erhe::graphics::Texture&                    source,
-    Bake_slot                                         slot,
-    std::span<const erhe::primitive::Texture_channel> source_channels,
-    const Bake_mip_choice&                            mip,
-    Graph_bake_image&                                 out
-)>;
+// The stored blocks of source encoded for use; false when there are none.
+using Stored_blocks_lookup = std::function<bool(const erhe::graphics::Texture& source, const Bake_use& use, Graph_bake_image& out)>;
 
 class Compressed_bake
 {
@@ -302,31 +318,36 @@ public:
         Stored_blocks_lookup&&             stored_blocks
     );
 
-    // Takes stored_blocks; else reads source back, puts source_channels (one per layout channel; rgba ignores them) into the
-    // slot's layout, encodes and uploads; nullptr (logged) on failure.
+    // Takes stored_blocks; else reads source back (and the normal bake of use.variance), puts the channels of use
+    // into its slot's layout, encodes and uploads; nullptr (logged) on failure.
     // refusals: the node's, with the serial of the bake; a slot refused for it is skipped and reported again.
     [[nodiscard]] auto compress(
-        const erhe::graphics::Texture&                    source,
-        Bake_slot                                         slot,
-        std::span<const erhe::primitive::Texture_channel> source_channels,
-        const Bake_mip_choice&                            mip,
-        const std::string&                                name,
-        Bake_refusal_cache&                               refusals,
-        std::uint64_t                                     bake_serial
+        const erhe::graphics::Texture& source,
+        const Bake_use&                use,
+        const std::string&             name,
+        Bake_refusal_cache&            refusals,
+        std::uint64_t                  bake_serial
     ) -> std::shared_ptr<erhe::graphics::Texture>;
     // Reports a bake that is compressed already.
     void note_compressed(Bake_slot slot, const erhe::graphics::Texture& texture);
 
 private:
-    [[nodiscard]] auto read_source(const erhe::graphics::Texture& source) -> bool;
+    class Read_pixels
+    {
+    public:
+        const void*               bake{nullptr}; // whose pixels these are, null for none
+        std::vector<std::uint8_t> pixels;
+    };
+    [[nodiscard]] auto read_source  (const erhe::graphics::Texture& source) -> bool;
+    [[nodiscard]] auto read_variance(const Bake_source& normal) -> bool;
 
     Texture_renderer&                 m_renderer;
     erhe::graphics::Block_compressor& m_block_compressor;
     Block_family                      m_family;
     Bake_compression_report&          m_report;
     Stored_blocks_lookup              m_stored_blocks;
-    const erhe::graphics::Texture*    m_read_source{nullptr}; // whose pixels m_source_pixels holds
-    std::vector<std::uint8_t>         m_source_pixels;
+    Read_pixels                       m_source;
+    Read_pixels                       m_variance; // the normal bake of a use with a variance
     Bake_layout_pixels                m_layout;
 };
 

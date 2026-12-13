@@ -50,8 +50,8 @@ public:
 // The pixels of an uncompressed bake, read back or from its editor asset. Main thread; the render of a resident one was submitted.
 [[nodiscard]] auto read_bake_source(const Bake_source& source, Texture_renderer& renderer, Graph_bake_image& out) -> bool;
 
-// The item of a bake compressed for use in family.
-[[nodiscard]] auto make_graph_bake_use_key(const erhe::hash::Content_hash& bake_key, const Bake_use& use, Block_family family) -> erhe::asset_store::Key;
+// The item of a bake compressed for use in family; nullopt when the normal bake of use.variance has no key.
+[[nodiscard]] auto make_graph_bake_use_key(const erhe::hash::Content_hash& bake_key, const Bake_use& use, Block_family family) -> std::optional<erhe::asset_store::Key>;
 
 // The texture graph bakes of the editor assets and of the prepared runs' cache database
 // (doc/editor/graph_texture.md "Stored bakes"). Main thread; compressing and writing run as one background task at a time.
@@ -128,9 +128,10 @@ private:
         std::shared_ptr<Derived_data_cache> cache; // of a cache container
         std::string                         name;
         Graph_bake_image                    image;
+        Graph_bake_image                    variance_normal; // the node's normal bake, where a use has a variance
         Bake_key                            key;
         bool                                store_uncompressed{false};
-        std::vector<Bake_use>               uses; // the compressed items to make
+        std::vector<Bake_use>               uses; // the compressed items to make, each with a key
         Block_family                        family{Block_family::bc};
         erhe::graphics::Block_compressor*   block_compressor{nullptr};
     };

@@ -178,11 +178,14 @@ auto read_graph_bake_item(Asset_store& store, const Key& key, Graph_bake_image& 
     return true;
 }
 
-auto make_graph_bake_use_key(const erhe::hash::Content_hash& bake_key, const Bake_use& use, const Block_family family) -> Key
+auto make_graph_bake_use_key(const erhe::hash::Content_hash& bake_key, const Bake_use& use, const Block_family family) -> std::optional<Key>
 {
+    if (use.variance.has_value() && !use.variance->normal_key.has_value()) {
+        return std::nullopt;
+    }
     const Bake_slot_policy policy       = get_bake_slot_policy(use.slot, family);
     const bool             has_channels = (policy.layout != Bake_channel_layout::rgba); // which takes the bake as it is
-    return make_graph_bake_block_key(Graph_bake_block_key_inputs{
+    Graph_bake_block_key_inputs inputs{
         .bake_key       = bake_key,
         .block_format   = policy.format,
         .slot           = c_str(use.slot),
@@ -192,7 +195,16 @@ auto make_graph_bake_use_key(const erhe::hash::Content_hash& bake_key, const Bak
         .mip_filter     = use.mip.filter,
         .mip_lobes      = use.mip.lobes,
         .mip_kaiser_alpha = use.mip.kaiser_alpha
-    });
+    };
+    if (use.variance.has_value()) {
+        inputs.variance = Graph_bake_variance_key_inputs{
+            .normal_key       = use.variance->normal_key.value(),
+            .normal_scale     = use.variance->normal_scale,
+            .roughness_factor = use.variance->roughness_factor,
+            .strength         = use.variance->strength
+        };
+    }
+    return make_graph_bake_block_key(inputs);
 }
 
 void Graph_bake_store::Background_task::finish()
@@ -266,8 +278,9 @@ auto Graph_bake_store::read_compressed(const Bake_container& container, const No
     out.source.stored = std::make_shared<const Stored_bake>(Stored_bake{.container = container, .key = bake.key});
     Graph_bake_image image;
     for (const Bake_use& use : bake.uses) {
+        const std::optional<Key> key = make_graph_bake_use_key(bake.key.key.value(), use, family.value());
         if (
-            !read_graph_bake_item(*container.store, make_graph_bake_use_key(bake.key.key.value(), use, family.value()), image) ||
+            !key.has_value() || !read_graph_bake_item(*container.store, key.value(), image) ||
             (image.width != bake.key.size) || (image.height != bake.key.size) || (image.format != get_bake_slot_policy(use.slot, family.value()).format)
         ) {
             return false;
@@ -323,7 +336,9 @@ void Graph_bake_store::add_cache_uses(const std::weak_ptr<Graph_texture>& graph_
     add(make_graph_bake_key(bake.key.key.value()));
     if (const std::optional<Block_family>& family = get_family(); family.has_value()) {
         for (const Bake_use& use : bake.uses) {
-            add(make_graph_bake_use_key(bake.key.key.value(), use, family.value()));
+            if (const std::optional<Key> key = make_graph_bake_use_key(bake.key.key.value(), use, family.value()); key.has_value()) {
+                add(key.value());
+            }
         }
     }
 }
@@ -483,15 +498,31 @@ auto Graph_bake_store::start_task(Request& request, Pending_bake& pending, Textu
     const bool         cached = (request.container.kind == Bake_container_kind::cache);
     const erhe::hash::Content_hash& bake_key = bake.key.key.value();
     std::shared_ptr<Store_task> task = std::make_shared<Store_task>();
+    task->name = bake.source.texture ? bake.source.texture->get_name() : std::string{bake.key.channel};
     bool compressed = family.has_value() && !bake.uses.empty(); // every slot samples a compressed version
     if (family.has_value()) {
         task->family = family.value();
         for (const Bake_use& use : bake.uses) {
-            if (!can_encode(use) || (bake.source.get_format() != get_bake_format(use.slot))) {
+            const std::optional<Key> key = make_graph_bake_use_key(bake_key, use, task->family);
+            if (!key.has_value() || !can_encode(use) || (bake.source.get_format() != get_bake_format(use.slot))) {
                 compressed = false;
-            } else if (!store.contains(make_graph_bake_use_key(bake_key, use, task->family))) {
+            } else if (!store.contains(key.value())) {
                 task->uses.push_back(use);
             }
+        }
+    }
+    // The normal bake's own task may have run or be skipped, so this one reads and owns its pixels.
+    const std::vector<Bake_use>::const_iterator variance_use = std::find_if(
+        task->uses.begin(), task->uses.end(), [](const Bake_use& use) -> bool { return use.variance.has_value(); }
+    );
+    if (variance_use != task->uses.end()) {
+        if (m_context.join_render_phase) {
+            m_context.join_render_phase(); // the bake's frame may still render (frame pipelining)
+        }
+        if (!read_bake_source(variance_use->variance->normal, renderer, task->variance_normal)) {
+            log_textures->error("Texture graph bake '{}' is stored without its {} version: the normal bake that widens it could not be read", task->name, c_str(variance_use->slot));
+            task->uses.erase(variance_use);
+            compressed = false;
         }
     }
     // The cache holds what the device samples, the editor asset both versions.
@@ -505,7 +536,6 @@ auto Graph_bake_store::start_task(Request& request, Pending_bake& pending, Textu
     if (m_context.join_render_phase) {
         m_context.join_render_phase(); // the bake's frame may still render (frame pipelining)
     }
-    task->name = bake.source.texture ? bake.source.texture->get_name() : std::string{bake.key.channel};
     if (!read_bake_source(bake.source, renderer, task->image)) {
         log_textures->warn("Texture graph bake '{}' could not be read; it is not stored", task->name);
         return false;
@@ -538,13 +568,17 @@ void Graph_bake_store::run_store_task(Store_task& task)
     Bake_layout_pixels layout;
     for (const Bake_use& use : task.uses) {
         std::string error;
-        if (!make_bake_layout_pixels(task.image.data, task.image.width, task.image.height, use.slot, task.family, use.channels, use.mip, layout, error)) {
+        const std::span<const std::uint8_t> normal_pixels = use.variance.has_value() ? std::span<const std::uint8_t>{task.variance_normal.data} : std::span<const std::uint8_t>{};
+        if (!make_bake_layout_pixels(task.image.data, task.image.width, task.image.height, use, task.family, normal_pixels, layout, error)) {
             log_textures->warn("Texture graph bake '{}' is stored without its {} version: {}", task.name, c_str(use.slot), error);
             continue;
         }
+        if (!layout.variance_refusal.empty()) {
+            log_textures->info("Texture graph bake '{}': its roughness is not widened, the normal bake is {}", task.name, layout.variance_refusal);
+        }
         Graph_bake_image image{.format = layout.policy.format, .width = layout.width, .height = layout.height, .data = {}};
         if (encode_bake(layout, task.block_compressor, image.data, image.level_count, error)) {
-            blocks.emplace_back(make_graph_bake_use_key(bake_key, use, task.family), std::move(image));
+            blocks.emplace_back(make_graph_bake_use_key(bake_key, use, task.family).value(), std::move(image));
         } else {
             log_textures->warn("Texture graph bake '{}' is stored without its {} version: {}", task.name, c_str(use.slot), error);
         }
@@ -678,8 +712,11 @@ void collect_graph_bake_item_keys(App_context& context, const Scene_root& scene_
                 }
                 out.push_back(make_graph_bake_key(bake.key.key.value()));
                 for (const Bake_use& use : bake.uses) {
-                    if (family.has_value() && can_encode_bake(context.block_compressor, get_bake_slot_policy(use.slot, family.value()).format)) {
-                        out.push_back(make_graph_bake_use_key(bake.key.key.value(), use, family.value()));
+                    if (!family.has_value() || !can_encode_bake(context.block_compressor, get_bake_slot_policy(use.slot, family.value()).format)) {
+                        continue;
+                    }
+                    if (const std::optional<Key> key = make_graph_bake_use_key(bake.key.key.value(), use, family.value()); key.has_value()) {
+                        out.push_back(key.value());
                     }
                 }
             }
