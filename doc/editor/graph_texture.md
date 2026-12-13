@@ -430,3 +430,5 @@ which a load reads as a choice of that scene when one of that name is open.
   first and second start of a prepared run on the Quest.
 - [plans/mango_texture_compression.md](../plans/mango_texture_compression.md) -
   the remaining steps of block-compressed bakes.
+- [plans/metal_block_compression.md](../plans/metal_block_compression.md) -
+  compressed bakes on the Metal backends.
