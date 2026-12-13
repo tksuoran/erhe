@@ -1581,14 +1581,6 @@ void Scene_export::Impl::collect_graph_bakes(
                 slot.hash_cache->store(slot.bake_serial, slot.bake.get_identity(), slot.use, family, layout_hash.value());
             }
             const Bake_slot_policy policy = get_bake_slot_policy(slot.use.slot, family);
-            if (export_items && !can_encode_bake(block_compressor, policy.format)) {
-                error = fmt::format(
-                    "{} of '{}' failed: graph_textures prepare encodes the bake of graph texture '{}' to {}, which needs the GPU block compressor, "
-                    "which does not encode it on this graphics backend - export on Vulkan, or choose graph_textures load",
-                    verb, scene_name, slot.graph_texture_name, erhe::dataformat::c_str(policy.format)
-                );
-                return;
-            }
             const erhe::graphics::Texture_properties properties = get_bake_texture_properties(slot.use.slot, family);
             const Key key = make_texture_key(Texture_key_inputs{
                 .source            = Texture_item_source::graph_bake,

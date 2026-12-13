@@ -276,11 +276,11 @@ void Material_layout_snapshot::apply_captured(const erhe::primitive::Material& m
 }
 
 Bake_compressor::Bake_compressor(
-    Texture_renderer&                 renderer,
-    erhe::graphics::Block_compressor& block_compressor,
-    const Block_family                family,
-    Bake_compression_report&          report,
-    Stored_blocks_lookup&&            stored_blocks
+    Texture_renderer&                       renderer,
+    erhe::graphics::Block_compressor* const block_compressor,
+    const Block_family                      family,
+    Bake_compression_report&                report,
+    Stored_blocks_lookup&&                  stored_blocks
 )
     : m_renderer        {renderer}
     , m_block_compressor{block_compressor}
@@ -376,7 +376,7 @@ auto Bake_compressor::compress(
         image.width  = m_layout.width;
         image.height = m_layout.height;
         std::string error;
-        if (!encode_bake(m_layout, &m_block_compressor, image.data, image.level_count, error)) {
+        if (!encode_bake(m_layout, m_block_compressor, image.data, image.level_count, error)) {
             log_textures->warn("Texture graph compression: '{}' to {} failed: {}", name, erhe::dataformat::c_str(m_layout.policy.format), error);
             return {};
         }
@@ -656,20 +656,11 @@ namespace {
     }
 }
 
-[[nodiscard]] auto is_gpu_available(const erhe::graphics::Block_compressor* const block_compressor) -> bool
-{
-    return (block_compressor != nullptr) && block_compressor->is_available();
-}
-
 } // anonymous namespace
 
-auto can_encode_bake(const erhe::graphics::Block_compressor* const block_compressor, const erhe::dataformat::Format format) -> bool
+auto can_encode_bake(const erhe::dataformat::Format format) -> bool
 {
-    switch (get_block_encode_format(format)) {
-        case erhe::graphics::Block_encode_format::astc_4x4: return true; // the CPU astc-encoder where the GPU cannot
-        case erhe::graphics::Block_encode_format::none:     return false;
-        default:                                            return is_gpu_available(block_compressor) && block_compressor->can_encode(format);
-    }
+    return get_block_encode_format(format) != erhe::graphics::Block_encode_format::none;
 }
 
 auto encode_bake(
@@ -682,8 +673,8 @@ auto encode_bake(
 {
     out_blocks.clear();
     out_level_count = 0;
-    if (!can_encode_bake(block_compressor, layout.policy.format)) {
-        out_error = fmt::format("{} needs the GPU block compressor, which does not encode it on this graphics backend (the CPU encoder writes ASTC only)", erhe::dataformat::c_str(layout.policy.format));
+    if (!can_encode_bake(layout.policy.format)) {
+        out_error = fmt::format("{} is not a block format of the bake policy", erhe::dataformat::c_str(layout.policy.format));
         return false;
     }
     const erhe::graphics::Block_encode_format encode_format = get_block_encode_format(layout.policy.format);
@@ -699,6 +690,7 @@ auto encode_bake(
     erhe::graphics::Image_info out_info{};
     const erhe::graphics::Image_reduction reduction{
         .encode_format      = encode_format,
+        .cpu_astc_effort    = (layout.policy.layout == Bake_channel_layout::rg) ? erhe::graphics::Cpu_astc_effort::medium_dual_plane : erhe::graphics::Cpu_astc_effort::medium,
         .downscale_levels   = 0,
         .max_level_count    = 0,
         .mip_filtering      = layout.mip_filtering,
@@ -712,7 +704,7 @@ auto encode_bake(
     };
     const std::span<const std::uint8_t> pixels{layout.pixels.data(), layout.pixels.size()};
     if (
-        !erhe::graphics::reduce_rgba8_image(source_info, pixels, reduction, out_info, out_blocks, is_gpu_available(block_compressor) ? block_compressor : nullptr) ||
+        !erhe::graphics::reduce_rgba8_image(source_info, pixels, reduction, out_info, out_blocks, block_compressor) ||
         (out_info.format != layout.policy.format)
     ) {
         out_error = fmt::format("the encode to {} failed", erhe::dataformat::c_str(layout.policy.format));

@@ -255,7 +255,7 @@ auto Graph_bake_store::find_container(const Graph_texture& graph_texture) -> Bak
 
 auto Graph_bake_store::can_encode(const Bake_use& use, const std::optional<Block_family>& family) const -> bool
 {
-    return family.has_value() && can_encode_bake(m_context.block_compressor, get_bake_slot_policy(use.slot, family.value()).format);
+    return family.has_value() && can_encode_bake(get_bake_slot_policy(use.slot, family.value()).format);
 }
 
 auto Graph_bake_store::read_blocks(
@@ -746,7 +746,7 @@ void collect_graph_bake_item_keys(App_context& context, const Scene_root& scene_
                 }
                 out.push_back(make_graph_bake_key(bake.key.key.value()));
                 for (const Bake_use& use : bake.uses) {
-                    if (!family.has_value() || !can_encode_bake(context.block_compressor, get_bake_slot_policy(use.slot, family.value()).format)) {
+                    if (!family.has_value() || !can_encode_bake(get_bake_slot_policy(use.slot, family.value()).format)) {
                         continue;
                     }
                     if (const std::optional<Key> key = make_graph_bake_use_key(bake.key.key.value(), use, family.value()); key.has_value()) {

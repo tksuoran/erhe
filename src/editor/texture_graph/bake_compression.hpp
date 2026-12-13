@@ -215,14 +215,14 @@ private:
 };
 
 // Bumped when encode_bake() writes other bytes for the same input (mip filter, encoder settings).
-inline constexpr std::uint32_t c_bake_encode_recipe_version = 4;
+inline constexpr std::uint32_t c_bake_encode_recipe_version = 5;
 
-// True where encode_bake() can encode format: BC needs the GPU block compressor, ASTC does not.
-[[nodiscard]] auto can_encode_bake(const erhe::graphics::Block_compressor* block_compressor, erhe::dataformat::Format format) -> bool;
+// True where encode_bake() can encode format: every block format of the slot policy has a CPU encoder.
+[[nodiscard]] auto can_encode_bake(erhe::dataformat::Format format) -> bool;
 
 // The full mip chain in the policy format, resampled on the CPU with layout.mip_filtering
 // (reduce_rgba8_image()), largest first; false where can_encode_bake() is, or where a level
-// fails on every encoder.
+// fails on every encoder. block_compressor is the GPU encoder tried first; null for the CPU encoders alone.
 [[nodiscard]] auto encode_bake(
     const Bake_layout_pixels&         layout,
     erhe::graphics::Block_compressor* block_compressor,
@@ -308,7 +308,7 @@ class Bake_compressor
 public:
     Bake_compressor(
         Texture_renderer&                  renderer,
-        erhe::graphics::Block_compressor&  block_compressor,
+        erhe::graphics::Block_compressor*  block_compressor,
         Block_family                       family,
         Bake_compression_report&           report,
         Stored_blocks_lookup&&             stored_blocks
@@ -338,7 +338,7 @@ private:
     [[nodiscard]] auto read_variance(const Bake_source& normal) -> bool;
 
     Texture_renderer&                 m_renderer;
-    erhe::graphics::Block_compressor& m_block_compressor;
+    erhe::graphics::Block_compressor* m_block_compressor;
     Block_family                      m_family;
     Bake_compression_report&          m_report;
     Stored_blocks_lookup              m_stored_blocks;

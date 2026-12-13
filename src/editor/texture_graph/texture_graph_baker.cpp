@@ -763,10 +763,6 @@ auto Texture_graph_baker::leave_other_family(Graph_texture& graph_texture, const
 void Texture_graph_baker::compress_bakes(Graph_texture& graph_texture, Bake_compression_report& report)
 {
     erhe::graphics::Block_compressor* const block_compressor = get_block_compressor();
-    if ((block_compressor == nullptr) || !block_compressor->is_available()) {
-        report.error = "the GPU block compressor is unavailable on this graphics backend; the bakes stay uncompressed";
-        return;
-    }
     const std::optional<Block_family> family = get_block_family(graph_texture);
     if (!family.has_value()) {
         report.error = "the device samples neither the BC nor the ASTC 4x4 formats of the bake policy; the bakes stay uncompressed";
@@ -794,7 +790,7 @@ void Texture_graph_baker::compress_bakes(Graph_texture& graph_texture, Bake_comp
         }
     }
     Bake_compressor compressor{
-        *m_renderer, *block_compressor, family.value(), report,
+        *m_renderer, block_compressor, family.value(), report,
         [this, &graph_texture, &container, &bakes, &family](
             const erhe::graphics::Texture& source,
             const Bake_use&                use,

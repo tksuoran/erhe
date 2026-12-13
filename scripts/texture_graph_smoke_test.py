@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Comprehensive procedural texture graph smoke test.
 
-Drives the in-editor MCP server (headless Vulkan build) through the whole
+Drives the in-editor MCP server (headless build: Vulkan, Metal or Metal 4) through the whole
 texture graph feature: every node type constructs with the expected pins and
 default parameters, parameter sweeps round-trip with undo/redo, out-of-range
 parameter abuse never crashes, connect/disconnect obey the pin rules (any
