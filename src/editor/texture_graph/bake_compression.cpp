@@ -504,7 +504,6 @@ auto make_bake_layout_pixels(
             out.normal_pixels.assign(variance_normal_pixels.begin(), variance_normal_pixels.end());
         }
         out.normal_scale      = use.variance->normal_scale;
-        out.roughness_factor  = use.variance->roughness_factor;
         out.variance_strength = use.variance->strength;
     }
 
@@ -569,7 +568,7 @@ auto make_bake_layout_hash(const Bake_layout_pixels& layout) -> Bake_layout_hash
     hasher.update(std::as_bytes(std::span<const std::uint8_t>{layout.pixels}));
     if (!layout.normal_pixels.empty()) {
         hasher.update(std::as_bytes(std::span<const std::uint8_t>{layout.normal_pixels}));
-        for (const float value : {layout.normal_scale, layout.roughness_factor, layout.variance_strength}) {
+        for (const float value : {layout.normal_scale, layout.variance_strength}) {
             hasher.update_u64_le(std::bit_cast<std::uint32_t>(value));
         }
     }
@@ -582,10 +581,9 @@ auto Bake_layout_hash_cache::get_variance(const Bake_use& use) -> std::optional<
         return std::nullopt;
     }
     return Variance{
-        .normal           = use.variance->normal.get_identity(),
-        .normal_scale     = use.variance->normal_scale,
-        .roughness_factor = use.variance->roughness_factor,
-        .strength         = use.variance->strength
+        .normal       = use.variance->normal.get_identity(),
+        .normal_scale = use.variance->normal_scale,
+        .strength     = use.variance->strength
     };
 }
 
@@ -707,7 +705,7 @@ auto encode_bake(
             .unit_vectors     = std::span<const std::uint8_t>{layout.normal_pixels},
             .vector_xy_scale  = layout.normal_scale,
             .channel          = 1, // roughness in the rg layout of metallic_roughness
-            .roughness_factor = layout.roughness_factor,
+            .roughness_factor = 1.0f, // the bake holds the material's roughness
             .strength         = layout.variance_strength
         }
     };

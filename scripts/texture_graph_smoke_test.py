@@ -4328,6 +4328,40 @@ def section_compression():
         disconnect(flat, 0, normal, 0)
         connect(noise, 0, normal, 0)
 
+        # The bake holds the node's roughness factor, so a factor below 1 does not cap the widening.
+        def check_factor(name, roughness):
+            set_param(node, {"normal_variance_roughness": 0.0})
+            plain = levels(f"{name}, strength 0")
+            plain_factor = wide()["roughness"][0]
+            set_param(node, {"normal_variance_roughness": 1.0})
+            widened = levels(name)
+            factor = wide()["roughness"][0]
+            check(S, f"{name}: the factor is on the material at strength 0 and in the bake at 1",
+                  approx(plain_factor, params_of(node)["roughness"]) and approx(factor, 1.0), f"{plain_factor} {factor}")
+            check(S, f"{name}: level 0 times the factor is the roughness without widening",
+                  abs(widened[0][0][1] * factor - plain[0][0][1] * plain_factor) <= 1.0 and abs(widened[0][0][1] - roughness * 255) <= 1.0,
+                  f"{widened[0][0]} * {factor}, {plain[0][0]} * {plain_factor}")
+            check(S, f"{name}: level 2 is rougher than the factor alone allows", widened[1][0][1] > roughness * 255 + 10.0, f"{widened[0][0]} {widened[1][0]}")
+
+        set_param(rough, {"color": 1.0})
+        set_param(node, {"roughness": 0.5})
+        check_factor("linked roughness 1, factor 0.5", 0.5)
+        disconnect(rough, 0, node, 4)
+        connect(rough, 0, node, 2)  # metallic
+        set_param(node, {"roughness": 0.3})
+        check_factor("metallic alone, factor 0.3", 0.3)
+        exported = call("texture_graph_export_material", {"node_id": node, "dir": str(TMP_DIR / "wide"), "width": 16, "height": 16})
+        w, _, ch, buf = decode_png(pathlib.Path(next(f for f in exported["files"] if f.endswith("_metallic_roughness.png"))))
+        check(S, "a channel export keeps the unscaled roughness", pixel(w, ch, buf, 8, 8)[1] == 255, str(pixel(w, ch, buf, 8, 8)))
+        set_param(node, {"assign": False})
+        wait_baked(scene, wide_graph)
+        seen = wide()
+        check(S, "assign off: the material keeps its bake, with the factor of that bake", seen["format"] == UNCOMPRESSED_FORMAT and approx(seen["roughness"][0], 0.3), str(seen))
+        set_param(node, {"assign": True, "roughness": 1.0})
+        disconnect(rough, 0, node, 2)
+        connect(rough, 0, node, 4)
+        set_param(rough, {"color": 0.3})
+
         # No metallic-roughness channel is linked: a bake of the roughness the material has without one.
         def state(name, expected_format, metallic, roughness):
             wait_baked(scene, wide_graph)
@@ -4344,6 +4378,12 @@ def section_compression():
         state("strength 0 unbinds it and restores metallic and roughness", None, 0.0, 0.5)
         undo()
         state("the undo of strength 0 binds it", UNCOMPRESSED_FORMAT, 0.0, 1.0)
+        check(S, "the normal alone has an ORM bake", {channel for _, channel in bake_keys(wide_graph, scene)} == {"normal", "orm"}, str(bake_keys(wide_graph, scene)))
+        set_param(node, {"assign": False})
+        state("assign off drops the bake of the normal alone", None, 0.0, 0.5)
+        check(S, "assign off: no ORM bake", {channel for _, channel in bake_keys(wide_graph, scene)} == {"normal"}, str(bake_keys(wide_graph, scene)))
+        set_param(node, {"assign": True})
+        state("assign on bakes it", UNCOMPRESSED_FORMAT, 0.0, 1.0)
         connect(rough, 0, node, 4)
         state("a linked roughness is scaled by the node's factors", UNCOMPRESSED_FORMAT, 1.0, 1.0)
         disconnect(rough, 0, node, 4)

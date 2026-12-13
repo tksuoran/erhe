@@ -423,33 +423,45 @@ as a second input (the compressor a second readback, the store task a second
 image captured with the task).
 
 - `Bake_use::variance` (`Bake_variance_use`: the normal bake's key, the
-  normal scale, the roughness factor, the strength) is filled by
-  `collect_bakes()` for the metallic-roughness use when the normal pin is
-  linked and the strength is above 0; the occlusion use of the same bake has
+  normal scale, the strength) is filled by `collect_bakes()` for the
+  metallic-roughness use when the normal pin is linked, the strength is above
+  0 and "Assign to material" is on; the occlusion use of the same bake has
   none. The Output node has no partner normal bake: it shows no row and
   widens nothing.
-- With the normal pin linked and the strength above 0, the node bakes the ORM
-  texture even when occlusion, roughness and metallic are all unlinked: a
+- While the roughness is widened the ORM bake holds the roughness the material
+  has, and the material's roughness factor is 1: G is the linked roughness (or
+  1) times the node's "Roughness". A factor below 1 on the material would cap
+  what the widening can reach. The factor is an input of the composition, so
+  the bake key covers it. Without widening G is the linked roughness and the
+  factor is on the material.
+- With occlusion, roughness and metallic all unlinked, the widened bake is a
   constant (1, 0.5, 1) bound to the metallic-roughness slot only, with
   material roughness 1 and metallic 0. Without that bake the material has
-  roughness 0.5 and metallic 0, so level 0 keeps its look; a texel of 1 has
-  no room to widen.
+  roughness 0.5 and metallic 0, so level 0 keeps its look.
+- A bake that goes with another roughness factor (the strength crossing 0, the
+  normal linked or unlinked) is rendered into a new texture and bound together
+  with its factor. Until it has rendered, the material keeps the former
+  texture and factor, and so does any other holder of the former texture.
+- An Export writes the pair the material has: the scaled texture with
+  roughness factor 1. `texture_graph_export_material` writes the channels as
+  linked, with the roughness unscaled and no constant ORM image.
 - The block key and `Bake_layout_hash` add the variance (normal bake key,
-  normal scale, roughness factor, strength) only when the use has one, so an
-  unwidened ORM keeps its key.
+  normal scale, strength) only when the use has one, so an unwidened ORM keeps
+  its key.
 - A prepared load that holds neither the widened blocks nor the normal's
   pixels bakes the node again. A use whose normal bake cannot be read is not
   compressed, with an error; a normal bake that is refused ("The normal slot")
   leaves the roughness as it is.
-- "Normal scale" and "Roughness" call `leave_compression()` at
-  `IsItemDeactivatedAfterEdit()` while a variance is in use, like the strength
-  row: one ORM encode per drag, the levels keeping the old widening during it.
+- A drag of "Normal scale" or "Roughness" bakes as it goes, like any edit of
+  the graph, and a bake drops the compression; the graph is shown then, so
+  nothing is encoded before it is hidden or compressed by the command.
   A material edited after the bake (normal scale, roughness factor, another
   texture coordinate transform) keeps the baked widening until the node bakes
   again, since the widening assumes the factors of the node and one transform
   for both textures.
-- A material with a linked normal and no ORM input gains one ORM bake and a
-  bound metallic-roughness texture.
+- An assigned material with a linked normal and no ORM input gains one ORM bake
+  and a bound metallic-roughness texture; turning "Assign to material" off
+  drops both and gives it roughness 0.5 and metallic 0.
 
 ## Saving and Export
 

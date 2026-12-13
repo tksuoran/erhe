@@ -266,7 +266,6 @@ auto make_graph_bake_block_key(const Graph_bake_block_key_inputs& inputs) -> erh
     if (inputs.variance.has_value()) {
         builder.add_text_setting ("variance_normal",       inputs.variance->normal_key.to_hex());
         builder.add_float_setting("variance_normal_scale", static_cast<double>(inputs.variance->normal_scale));
-        builder.add_float_setting("variance_roughness",    static_cast<double>(inputs.variance->roughness_factor));
         builder.add_float_setting("variance_strength",     static_cast<double>(inputs.variance->strength));
     }
     return builder.finish();

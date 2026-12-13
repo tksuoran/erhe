@@ -200,7 +200,6 @@ auto make_graph_bake_use_key(const erhe::hash::Content_hash& bake_key, const Bak
         inputs.variance = Graph_bake_variance_key_inputs{
             .normal_key       = use.variance->normal_key.value(),
             .normal_scale     = use.variance->normal_scale,
-            .roughness_factor = use.variance->roughness_factor,
             .strength         = use.variance->strength
         };
     }
@@ -527,7 +526,7 @@ auto Graph_bake_store::start_task(Request& request, Pending_bake& pending, Textu
         }
     }
     // The normal bake's own task may have run or be skipped, so this one reads and owns its pixels.
-    const std::vector<Bake_use>::const_iterator variance_use = std::find_if(
+    const std::vector<Bake_use>::iterator variance_use = std::find_if(
         task->uses.begin(), task->uses.end(), [](const Bake_use& use) -> bool { return use.variance.has_value(); }
     );
     if (variance_use != task->uses.end()) {
@@ -538,6 +537,8 @@ auto Graph_bake_store::start_task(Request& request, Pending_bake& pending, Textu
             log_textures->error("Texture graph bake '{}' is stored without its {} version: the normal bake that widens it could not be read", task->name, c_str(variance_use->slot));
             task->uses.erase(variance_use);
             compressed = false;
+        } else {
+            variance_use->variance->normal = {}; // the worker must not hold the last reference to a texture
         }
     }
     // The cache holds what the device samples, the editor asset both versions.

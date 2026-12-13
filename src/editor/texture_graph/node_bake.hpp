@@ -59,15 +59,15 @@ public:
     std::shared_ptr<const Stored_bake>       stored; // set only while texture is null
 };
 
-// The normal bake, of the same node and bake serial, whose spread of normals widens a metallic-roughness use.
+// The normal bake, of the same node and bake serial, whose spread of normals widens a metallic-roughness use;
+// the widened bake holds the roughness the material has, its factor included.
 class Bake_variance_use
 {
 public:
     std::optional<erhe::hash::Content_hash> normal_key; // of the normal bake; without one the widened use has no item key
     Bake_source                             normal;     // the pixels of that bake
-    float                                   normal_scale    {1.0f};
-    float                                   roughness_factor{1.0f};
-    float                                   strength        {1.0f};
+    float                                   normal_scale{1.0f};
+    float                                   strength    {1.0f};
 };
 
 // A material slot a bake feeds, with the bake channels the material reads while the bake is uncompressed.

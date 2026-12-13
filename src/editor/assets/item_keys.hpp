@@ -159,14 +159,13 @@ inline constexpr std::uint32_t c_graph_bake_code_version = 1;
 // The key of a texture graph bake's uncompressed item; bake_key: doc/editor/graph_texture.md "Bake keys".
 [[nodiscard]] auto make_graph_bake_key(const erhe::hash::Content_hash& bake_key) -> erhe::asset_store::Key;
 
-// The normal bake that widens the roughness of a block-compressed bake, and the factors of the widening.
+// The normal bake that widens the roughness of a block-compressed bake, and the parameters of the widening.
 class Graph_bake_variance_key_inputs
 {
 public:
     erhe::hash::Content_hash normal_key;
-    float                    normal_scale    {1.0f};
-    float                    roughness_factor{1.0f};
-    float                    strength        {1.0f};
+    float                    normal_scale{1.0f};
+    float                    strength    {1.0f};
 };
 
 // What a block-compressed version of a bake depends on beside the bake.

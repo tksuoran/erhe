@@ -141,12 +141,19 @@ private:
     void leave_compression();
     // Whether any of the three channels of the ORM bake is linked.
     [[nodiscard]] auto is_orm_linked() const -> bool;
-    // Whether the spread of a linked normal widens the roughness of the compressed ORM bake.
+    // Whether the spread of a linked normal widens the roughness of the assigned material's compressed ORM bake.
     [[nodiscard]] auto widens_roughness() const -> bool;
-    // is_orm_linked(), or widens_roughness(), which needs an ORM bake by itself.
-    [[nodiscard]] auto has_orm_bake() const -> bool;
-    // The factor the material multiplies the ORM bake's roughness by: 1 for a bake of unlinked channels.
-    [[nodiscard]] auto get_orm_roughness_factor() const -> float;
+    // What the ORM bake holds (doc/editor/graph_texture.md "Normal variance into roughness").
+    enum class Orm_bake : unsigned int {
+        none = 0,
+        channels, // the linked channels; the node's roughness factor is on the material
+        widened,  // the same with the roughness factor in G; the material's is 1
+        unlinked  // the constant of a linked normal alone; the material's roughness factor is 1
+    };
+    [[nodiscard]] auto get_orm_bake() const -> Orm_bake;
+    [[nodiscard]] auto build_current_orm_dag() const -> Texture_compose_dag;
+    // The metallic and roughness that go with m_orm_bake.
+    void write_orm_factors(erhe::primitive::Material& material) const;
     [[nodiscard]] auto make_bake_key(const Texture_compose_dag& dag, const Texture_target_options& options) const -> std::optional<erhe::hash::Content_hash>;
     // Hides texture and holds it as the compressed version of slot.
     void hold_compressed(Bake_slot slot, const std::shared_ptr<erhe::graphics::Texture>& texture);
@@ -178,13 +185,7 @@ private:
         const Texture_input&   input,
         int                    size
     );
-    void render_orm(
-        Texture_renderer&      renderer,
-        const Texture_payload& occlusion,
-        const Texture_payload& roughness,
-        const Texture_payload& metallic,
-        int                    size
-    );
+    void render_orm(Texture_renderer& renderer, int size);
 
     void register_texture  (Baked_texture& slot, const std::string& name);
     void unregister_texture(Baked_texture& slot);
@@ -214,6 +215,7 @@ private:
     std::array<Baked_texture, static_cast<std::size_t>(Separate_channel::count)> m_separate;
     std::shared_ptr<erhe::graphics::Texture>                            m_orm_target;
     std::shared_ptr<erhe::graphics::Texture>                            m_orm_registered;
+    Orm_bake                                                            m_orm_bake{Orm_bake::none}; // of m_orm_target, or of the released one
     // Indexed by Bake_slot; each also attached under the owning asset while set.
     std::array<std::shared_ptr<erhe::graphics::Texture>, 5>             m_compressed;
     Material_layout_snapshot                                            m_layout_snapshot;

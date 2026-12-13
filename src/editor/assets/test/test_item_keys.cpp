@@ -503,7 +503,7 @@ TEST(Item_keys, graph_bake)
     builder.add_float_setting("mip_kaiser_alpha", 0.0);
     EXPECT_EQ(key, builder.finish());
 
-    // The normal variance: each of its four inputs counts.
+    // The normal variance: each of its three inputs counts.
     const auto widened = [&inputs, &bake_b](const std::function<void(editor::Graph_bake_variance_key_inputs&)>& edit) -> Key {
         editor::Graph_bake_block_key_inputs result = inputs;
         result.variance = editor::Graph_bake_variance_key_inputs{.normal_key = bake_b};
@@ -513,10 +513,9 @@ TEST(Item_keys, graph_bake)
     const Key widened_key = widened([](editor::Graph_bake_variance_key_inputs&) {});
     EXPECT_NE(widened_key, key);
     EXPECT_EQ(widened_key, widened([](editor::Graph_bake_variance_key_inputs&) {}));
-    EXPECT_NE(widened_key, widened([&bake_a](editor::Graph_bake_variance_key_inputs& variance) { variance.normal_key       = bake_a; }));
-    EXPECT_NE(widened_key, widened([](editor::Graph_bake_variance_key_inputs& variance)        { variance.normal_scale     = 2.0f; }));
-    EXPECT_NE(widened_key, widened([](editor::Graph_bake_variance_key_inputs& variance)        { variance.roughness_factor = 0.5f; }));
-    EXPECT_NE(widened_key, widened([](editor::Graph_bake_variance_key_inputs& variance)        { variance.strength         = 0.5f; }));
+    EXPECT_NE(widened_key, widened([&bake_a](editor::Graph_bake_variance_key_inputs& variance) { variance.normal_key   = bake_a; }));
+    EXPECT_NE(widened_key, widened([](editor::Graph_bake_variance_key_inputs& variance)        { variance.normal_scale = 2.0f; }));
+    EXPECT_NE(widened_key, widened([](editor::Graph_bake_variance_key_inputs& variance)        { variance.strength     = 0.5f; }));
     // Equal values in different fields are different keys.
     EXPECT_NE(
         widened([](editor::Graph_bake_variance_key_inputs& variance) { variance.normal_scale = 0.5f; }),

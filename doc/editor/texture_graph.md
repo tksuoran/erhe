@@ -863,7 +863,8 @@ the output.
 The node's factors are the material scalars of its baked channels, as
 Material Maker's `material.mmg` applies them: `albedo_color` (rgb) is the
 base color factor of the albedo bake, `metallic` and `roughness` scale the
-ORM bake's metallic and roughness, `emission_energy` is the emissive
+ORM bake's metallic and roughness (the roughness factor is in the bake while
+"Normal to roughness" is in use, below), `emission_energy` is the emissive
 factor, `normal_scale` the normal texture scale, and `occlusion_direct`
 the material's `occlusion_direct_strength`, the share of the occlusion that
 also darkens direct light (Material Maker's `ao`, Godot's AO light affect).
@@ -876,12 +877,12 @@ The node's mip rows set how its compressed bakes are resampled: "Color mips",
 `kaiser alpha` sliders where the filter reads them (`doc/editor/graph_texture.md`
 "The mip settings"). "Normal to roughness" (`normal_variance_roughness`, 0 to
 2, default 1, 0 off) widens the compressed roughness levels below 0 by the
-spread of the linked normal. With no ORM channel linked the node bakes a
-constant (1, 0.5, 1) and binds it to metallic-roughness only, with material
-roughness 1 and metallic 0; without that bake they are 0.5 and 0. "Normal
-scale" and "Roughness" re-encode the ORM bake when their edit ends while the
-widening is in use (`doc/editor/graph_texture.md` "Normal variance into
-roughness").
+spread of the linked normal of an assigned material. While it does, the ORM
+bake holds `roughness` in G (linked roughness times the factor) and the
+material's roughness factor is 1. With no ORM channel linked the node then
+bakes a constant (1, 0.5, 1) and binds it to metallic-roughness only, with
+material roughness 1 and metallic 0; without that bake they are 0.5 and 0.
+`doc/editor/graph_texture.md` "Normal variance into roughness" has the rules.
 
 The `output` node has the same mip rows, for the classes of the slots bound to
 its `Graph_texture` (its one bake is encoded once per bound slot). It has no

@@ -139,7 +139,6 @@ public:
     // The roughness widening of a use with a variance; no pixels: none.
     std::vector<std::uint8_t>     normal_pixels; // level 0 of the normal bake, RGBA8 of the same size
     float                         normal_scale     {1.0f};
-    float                         roughness_factor {1.0f};
     float                         variance_strength{1.0f};
     std::string                   variance_refusal; // why the normal bake of the use widens nothing
 };
@@ -198,9 +197,8 @@ private:
         [[nodiscard]] auto operator==(const Variance& other) const -> bool = default;
 
         const void* normal{nullptr}; // Bake_source::get_identity()
-        float       normal_scale    {1.0f};
-        float       roughness_factor{1.0f};
-        float       strength        {1.0f};
+        float       normal_scale{1.0f};
+        float       strength    {1.0f};
     };
     [[nodiscard]] static auto get_variance(const Bake_use& use) -> std::optional<Variance>;
 

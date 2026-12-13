@@ -23,6 +23,7 @@
 #include "erhe_graphics/sampler.hpp"
 #include "erhe_graphics/texture.hpp"
 #include "erhe_primitive/material.hpp"
+#include "erhe_texgen/compose_node.hpp"
 #include "erhe_texgen/composer.hpp"
 #include "erhe_texgen/node_descriptor.hpp"
 #include "erhe_texgen/shader_code.hpp"
@@ -107,6 +108,24 @@ constexpr float c_unlinked_roughness = 0.5f;
     return descriptor;
 }
 
+// orm_combiner_descriptor() with the roughness factor in G, for a bake whose roughness is widened:
+// a factor below 1 on the material would cap what the widening can reach.
+[[nodiscard]] auto widened_orm_descriptor() -> const erhe::texgen::Node_descriptor&
+{
+    static const erhe::texgen::Node_descriptor descriptor = [] {
+        erhe::texgen::Node_descriptor d = orm_combiner_descriptor();
+        d.name       = "material_widened_orm";
+        d.parameters = {
+            erhe::texgen::Parameter_descriptor{.name = "roughness_factor", .label = "Roughness", .default_float = 1.0f}
+        };
+        d.outputs = {
+            erhe::texgen::Output_descriptor{.type = erhe::texgen::Value_type::rgb, .expression = "vec3($occlusion($uv), $roughness($uv)*$roughness_factor, $metallic($uv))"}
+        };
+        return d;
+    }();
+    return descriptor;
+}
+
 enum class Material_channel_kind : unsigned int { color = 0, normal = 1 };
 
 // The normal channel's sink: Material Maker's material.mmg conversion of its normal encoding
@@ -163,14 +182,24 @@ enum class Material_channel_kind : unsigned int { color = 0, normal = 1 };
     return build_texture_input_dag(input);
 }
 
-// The composition of the packed ORM texture.
+// The composition of the packed ORM texture as the node's channels have it.
 [[nodiscard]] auto build_orm_dag(const Texture_payload& occlusion, const Texture_payload& roughness, const Texture_payload& metallic) -> Texture_compose_dag
 {
-    if ((occlusion.source_node == nullptr) && (roughness.source_node == nullptr) && (metallic.source_node == nullptr)) {
-        return build_texture_combiner_dag(unlinked_orm_descriptor(), {});
-    }
     const std::vector<Texture_payload> roots{occlusion, roughness, metallic};
     return build_texture_combiner_dag(orm_combiner_descriptor(), roots);
+}
+
+[[nodiscard]] auto build_widened_orm_dag(
+    const Texture_payload& occlusion,
+    const Texture_payload& roughness,
+    const Texture_payload& metallic,
+    const float            roughness_factor
+) -> Texture_compose_dag
+{
+    const std::vector<Texture_payload> roots{occlusion, roughness, metallic};
+    Texture_compose_dag dag = build_texture_combiner_dag(widened_orm_descriptor(), roots);
+    dag.sink->set_float("roughness_factor", roughness_factor);
+    return dag;
 }
 
 // Albedo and emissive are colors, stored sRGB-encoded as Material Maker writes them; normals are data.
@@ -305,6 +334,7 @@ void Texture_material_output_node::on_removed_from_graph()
         unregister_texture(slot);
     }
     unregister_orm();
+    m_orm_bake = Orm_bake::none;
     m_released.fill({});
     // Only a resolved material can carry this node's assignments; an
     // unresolved reference never assigned anything, so nothing to clear.
@@ -578,17 +608,23 @@ void Texture_material_output_node::bind_slot(const std::shared_ptr<erhe::primiti
     material->set_slot_sampler(sampler, get_bake_sampler_state(*m_context.graphics_device));
 }
 
-void Texture_material_output_node::render_orm(
-    Texture_renderer&      renderer,
-    const Texture_payload& occlusion,
-    const Texture_payload& roughness,
-    const Texture_payload& metallic,
-    const int              size
-)
+void Texture_material_output_node::render_orm(Texture_renderer& renderer, const int size)
 {
-    const std::shared_ptr<erhe::primitive::Material> material = get_material();
+    static constexpr std::array<Bake_slot, 2> slots{Bake_slot::metallic_roughness, Bake_slot::occlusion};
+    const std::shared_ptr<erhe::primitive::Material> material    = get_material();
+    const Orm_bake                                   orm_bake    = get_orm_bake();
+    const Orm_bake                                   former_bake = m_orm_bake;
+    // The slots of the material that hold the former bake, also where it is no longer assigned.
+    std::array<bool, slots.size()> held{};
+    for (std::size_t i = 0; i < slots.size(); ++i) {
+        const std::size_t slot_index = static_cast<std::size_t>(slots[i]);
+        held[i] = material && (
+            holds(get_bake_slot_sampler(*material, slots[i]), m_orm_target.get()) ||
+            holds(get_bake_slot_sampler(*material, slots[i]), m_compressed[slot_index].get())
+        );
+    }
     Material_channel_export composed{};
-    const bool any = has_orm_bake() && compose_export(build_orm_dag(occlusion, roughness, metallic), composed);
+    const bool any = (orm_bake != Orm_bake::none) && compose_export(build_current_orm_dag(), composed);
     if (composed.reads_time) {
         note_time_read();
     }
@@ -596,10 +632,11 @@ void Texture_material_output_node::render_orm(
     if (!any) {
         unregister_orm();
         m_orm_target.reset();
+        m_orm_bake = Orm_bake::none;
         m_released[c_orm_bake].reset();
         drop_slot_compression(Bake_slot::metallic_roughness);
         drop_slot_compression(Bake_slot::occlusion);
-        if (m_assign_to_material && material) {
+        if (material && (m_assign_to_material || (held[0] && (former_bake == Orm_bake::unlinked)))) {
             const erhe::primitive::Material_texture_samplers& samplers = material->get_data().texture_samplers;
             material->set_metallic_roughness_texture({});
             material->set_slot_sampler(samplers.metallic_roughness, {});
@@ -615,9 +652,15 @@ void Texture_material_output_node::render_orm(
         return;
     }
     const Installed_bake* const installed = m_installed[c_orm_bake];
+    // A bake that takes another roughness factor is a new texture: whatever still holds the former one keeps its factor too.
+    const std::shared_ptr<erhe::graphics::Texture> former_target = m_orm_target;
+    if (orm_bake != former_bake) {
+        m_orm_target.reset();
+    }
     if (installed != nullptr) {
         m_orm_target = installed->source.texture;
     } else if (defer_for_sampled_texture(renderer, composed, m_orm_target, c_orm_target_options)) {
+        m_orm_target = former_target;
         return; // keeps the previous texture / assignment; the window wakes the node
     }
     const bool ok = (installed != nullptr) || renderer.render_into(
@@ -625,23 +668,23 @@ void Texture_material_output_node::render_orm(
         composed.fragment, composed.uniforms, composed.sampler_decls, composed.sampler_bindings, c_orm_target_options
     );
     if (!ok) {
+        m_orm_target = former_target;
         return;
     }
+    m_orm_bake = orm_bake;
     register_orm();
-    static constexpr std::array<Bake_slot, 2> slots{Bake_slot::metallic_roughness, Bake_slot::occlusion};
     finish_bake(c_orm_bake, slots);
 
     if (m_assign_to_material && material) {
         const erhe::primitive::Material_texture_samplers& samplers = material->get_data().texture_samplers;
-        // Packed texture drives roughness (.g) and metallic (.b), scaled by the node's factors.
+        // Packed texture drives roughness (.g) and metallic (.b).
         bind_slot(material, Bake_slot::metallic_roughness);
-        material->set_metallic(is_orm_linked() ? m_metallic : c_unlinked_metallic);
-        material->set_roughness(glm::vec2{get_orm_roughness_factor(), get_orm_roughness_factor()});
+        write_orm_factors(*material);
 
         // erhe samples occlusion from a separate slot (.r); assign the same
         // packed texture there only when occlusion is actually connected, else
         // leave occlusion at the shader default of 1.0.
-        if (occlusion.source_node != nullptr) {
+        if (pick_channel(c_pin_occlusion).source.source_node != nullptr) {
             bind_slot(material, Bake_slot::occlusion);
             material->set_occlusion_texture_strength(1.0f);
             material->set_occlusion_direct_strength(m_occlusion_direct);
@@ -649,7 +692,24 @@ void Texture_material_output_node::render_orm(
             material->set_occlusion_texture({});
             material->set_slot_sampler(samplers.occlusion, {});
         }
+    } else if (material && (orm_bake != former_bake)) {
+        // No longer assigned, the material follows the bakes it holds, with the factor of this one.
+        for (std::size_t i = 0; i < slots.size(); ++i) {
+            if (held[i]) {
+                bind_slot(material, slots[i]);
+            }
+        }
+        if (held[0]) {
+            write_orm_factors(*material);
+        }
     }
+}
+
+void Texture_material_output_node::write_orm_factors(erhe::primitive::Material& material) const
+{
+    const float roughness = (m_orm_bake == Orm_bake::channels) ? m_roughness : 1.0f; // else the bake holds the factor
+    material.set_metallic((m_orm_bake == Orm_bake::unlinked) ? c_unlinked_metallic : m_metallic);
+    material.set_roughness(glm::vec2{roughness, roughness});
 }
 
 void Texture_material_output_node::register_orm()
@@ -691,13 +751,7 @@ void Texture_material_output_node::render_products(App_context& context, Texture
     render_separate_channel(renderer, Separate_channel::albedo,   pick_channel(c_pin_albedo),   size);
     render_separate_channel(renderer, Separate_channel::normal,   pick_channel(c_pin_normal),   size);
     render_separate_channel(renderer, Separate_channel::emissive, pick_channel(c_pin_emissive), size);
-    render_orm(
-        renderer,
-        pick_channel(c_pin_occlusion).source,
-        pick_channel(c_pin_roughness).source,
-        pick_channel(c_pin_metallic).source,
-        size
-    );
+    render_orm(renderer, size);
 
     m_bake_serial = next_bake_serial();
 
@@ -743,12 +797,9 @@ void Texture_material_output_node::collect_bakes(std::vector<Node_bake>& out) co
     add_separate(Separate_channel::albedo,   "albedo",   c_pin_albedo,   Bake_slot::base_color);
     add_separate(Separate_channel::normal,   "normal",   c_pin_normal,   Bake_slot::normal);
     add_separate(Separate_channel::emissive, "emissive", c_pin_emissive, Bake_slot::emissive);
-    const Texture_payload occlusion = pick_channel(c_pin_occlusion).source;
-    const Texture_payload roughness = pick_channel(c_pin_roughness).source;
-    const Texture_payload metallic  = pick_channel(c_pin_metallic).source;
-    if (has_orm_bake()) {
+    if (get_orm_bake() != Orm_bake::none) {
         static constexpr std::array<Bake_slot, 2> slots{Bake_slot::metallic_roughness, Bake_slot::occlusion};
-        add(c_orm_bake, "orm", build_orm_dag(occlusion, roughness, metallic), c_orm_target_options, slots);
+        add(c_orm_bake, "orm", build_current_orm_dag(), c_orm_target_options, slots);
     }
 }
 
@@ -765,7 +816,7 @@ void Texture_material_output_node::install_bakes(App_context& context, Texture_r
     take(static_cast<std::size_t>(Separate_channel::albedo),   is_connected(c_pin_albedo));
     take(static_cast<std::size_t>(Separate_channel::normal),   is_connected(c_pin_normal));
     take(static_cast<std::size_t>(Separate_channel::emissive), is_connected(c_pin_emissive));
-    take(c_orm_bake, has_orm_bake());
+    take(c_orm_bake, get_orm_bake() != Orm_bake::none);
     render_products(context, renderer);
     m_installed.fill(nullptr);
 }
@@ -889,17 +940,27 @@ auto Texture_material_output_node::is_orm_linked() const -> bool
 
 auto Texture_material_output_node::widens_roughness() const -> bool
 {
-    return (m_normal_variance_roughness > 0.0f) && (pick_channel(c_pin_normal).source.source_node != nullptr);
+    return m_assign_to_material && (m_normal_variance_roughness > 0.0f) && (pick_channel(c_pin_normal).source.source_node != nullptr);
 }
 
-auto Texture_material_output_node::has_orm_bake() const -> bool
+auto Texture_material_output_node::get_orm_bake() const -> Orm_bake
 {
-    return is_orm_linked() || widens_roughness();
+    if (is_orm_linked()) {
+        return widens_roughness() ? Orm_bake::widened : Orm_bake::channels;
+    }
+    return widens_roughness() ? Orm_bake::unlinked : Orm_bake::none;
 }
 
-auto Texture_material_output_node::get_orm_roughness_factor() const -> float
+auto Texture_material_output_node::build_current_orm_dag() const -> Texture_compose_dag
 {
-    return is_orm_linked() ? m_roughness : 1.0f;
+    const Texture_payload occlusion = pick_channel(c_pin_occlusion).source;
+    const Texture_payload roughness = pick_channel(c_pin_roughness).source;
+    const Texture_payload metallic  = pick_channel(c_pin_metallic).source;
+    switch (get_orm_bake()) {
+        case Orm_bake::widened:  return build_widened_orm_dag(occlusion, roughness, metallic, m_roughness);
+        case Orm_bake::unlinked: return build_texture_combiner_dag(unlinked_orm_descriptor(), {});
+        default:                 return build_orm_dag(occlusion, roughness, metallic);
+    }
 }
 
 auto Texture_material_output_node::make_bake_key(const Texture_compose_dag& dag, const Texture_target_options& options) const -> std::optional<erhe::hash::Content_hash>
@@ -917,16 +978,16 @@ auto Texture_material_output_node::get_bake_variance(const Bake_slot slot) const
     }
     constexpr std::size_t normal_index = static_cast<std::size_t>(Separate_channel::normal);
     // After a render both bakes are of it: a channel whose render failed keeps an older one, of any size.
-    if ((m_bake_serial != 0) && (!m_bake_current[normal_index] || !m_bake_current[c_orm_bake])) {
+    const bool current = m_bake_current[normal_index] && m_bake_current[c_orm_bake] && (m_orm_bake != Orm_bake::channels);
+    if ((m_bake_serial != 0) && !current) {
         return std::nullopt;
     }
     constexpr Material_channel_kind kind = Material_channel_kind::normal;
     Bake_variance_use variance{
-        .normal_key       = make_bake_key(build_channel_dag(pick_channel(c_pin_normal), kind), get_channel_target_options(kind)),
-        .normal           = {},
-        .normal_scale     = m_normal_scale,
-        .roughness_factor = get_orm_roughness_factor(),
-        .strength         = m_normal_variance_roughness
+        .normal_key   = make_bake_key(build_channel_dag(pick_channel(c_pin_normal), kind), get_channel_target_options(kind)),
+        .normal       = {},
+        .normal_scale = m_normal_scale,
+        .strength     = m_normal_variance_roughness
     };
     if (m_bake_current[normal_index]) {
         variance.normal = Bake_source{.texture = get_slot_bake(Bake_slot::normal), .stored = m_released[normal_index]};
@@ -1119,33 +1180,10 @@ void Texture_material_output_node::imgui()
             mark_dirty();
         }
     };
-    // A factor the widening reads: a drag writes it to the material alone and its end bakes, for one encode per drag.
-    const auto widening_factor_row = [this, &factor_row](const char* label, const char* id, float& value, const float max_value, const auto& write_material) {
-        if (!widens_roughness()) {
-            factor_row(label, id, value, max_value);
-            return;
-        }
-        graph_parameter_row(label);
-        if (ImGui::DragFloat(id, &value, 0.01f, 0.0f, max_value)) {
-            value = std::clamp(value, 0.0f, max_value);
-            const std::shared_ptr<erhe::primitive::Material> material = get_material();
-            if (m_assign_to_material && material) {
-                write_material(*material);
-            }
-        }
-        if (ImGui::IsItemDeactivatedAfterEdit()) {
-            leave_compression();
-            mark_dirty();
-        }
-    };
-    factor_row("Metallic", "##metallic", m_metallic, 1.0f);
-    widening_factor_row("Roughness", "##roughness", m_roughness, 1.0f, [this](erhe::primitive::Material& material) {
-        material.set_roughness(glm::vec2{get_orm_roughness_factor(), get_orm_roughness_factor()});
-    });
-    factor_row("Emission energy", "##emission_energy", m_emission_energy, 100.0f);
-    widening_factor_row("Normal scale", "##normal_scale", m_normal_scale, 10.0f, [this](erhe::primitive::Material& material) {
-        material.set_normal_texture_scale(m_normal_scale);
-    });
+    factor_row("Metallic",           "##metallic",         m_metallic,         1.0f);
+    factor_row("Roughness",          "##roughness",        m_roughness,        1.0f);
+    factor_row("Emission energy",    "##emission_energy",  m_emission_energy,  100.0f);
+    factor_row("Normal scale",       "##normal_scale",     m_normal_scale,     10.0f);
     factor_row("Occlusion on light", "##occlusion_direct", m_occlusion_direct, 1.0f);
     constexpr std::array<Bake_filter_class, 3> classes{Bake_filter_class::color, Bake_filter_class::normal, Bake_filter_class::data};
     if (imgui_bake_mip_rows(m_mip_settings, classes, content_scale())) {
