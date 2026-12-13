@@ -3086,7 +3086,7 @@ def section_residency():
         buf = add_node("buffer")["id"]
         out = add_node("output")["id"]
         set_param(uni, {"color": c0})
-        set_param(buf, {"size": 1024})
+        set_param(buf, {"size": 256})
         connect(uni, 0, buf, 2)
         connect(buf, 2, out, 2)
         ok, entry = wait_memory(baked_alone)
@@ -3532,7 +3532,7 @@ def section_bake_format():
     connect(buf, 2, mat, 0)
     connect(normal, 0, mat, 6)
     connect(perlin, 0, mat, 4)
-    set_param(mat, {"name": "Format Mat", "size": 512, "assign": True, "material": original_material})
+    set_param(mat, {"name": "Format Mat", "size": 256, "assign": True, "material": original_material})
     copy_name = f"{name}_copy"
     try:
         settle_bakes()
