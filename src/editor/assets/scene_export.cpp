@@ -1536,7 +1536,7 @@ void Scene_export::Impl::collect_graph_bakes(
                 }
                 layout = std::make_shared<Bake_layout_pixels>();
                 std::string layout_error;
-                if (!make_bake_layout_pixels(pixels.first->second.data, slot.bake.get_width(), slot.bake.get_height(), slot.slot, family, slot.channels, get_default_bake_mip_choice(slot.slot), *layout, layout_error)) {
+                if (!make_bake_layout_pixels(pixels.first->second.data, slot.bake.get_width(), slot.bake.get_height(), slot.slot, family, slot.channels, slot.mip, *layout, layout_error)) {
                     log_export->error(
                         "{} of '{}': the bake of graph texture '{}' is {} - the {} slot of material '{}' is written empty",
                         verb, scene_name, slot.graph_texture_name, layout_error, c_str(slot.slot), material->get_name()
@@ -1582,7 +1582,10 @@ void Scene_export::Impl::collect_graph_bakes(
                 .width             = static_cast<std::uint32_t>(slot.bake.get_width()),
                 .height            = static_cast<std::uint32_t>(slot.bake.get_height()),
                 .level_count       = static_cast<std::uint32_t>(erhe::graphics::get_texture_level_count(slot.bake.get_width(), slot.bake.get_height())), // encode_bake() writes the full chain
-                .recipe            = c_bake_encode_recipe_version
+                .recipe            = c_bake_encode_recipe_version,
+                .mip_filter        = slot.mip.filter,
+                .mip_lobes         = slot.mip.lobes,
+                .mip_kaiser_alpha  = slot.mip.kaiser_alpha
             });
             const std::pair<std::map<Key, std::size_t>::iterator, bool> known = texture_of_key.try_emplace(key, textures.size());
             if (known.second) {

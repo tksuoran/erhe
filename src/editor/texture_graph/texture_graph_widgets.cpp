@@ -12,6 +12,7 @@
 
 #include <fmt/format.h>
 #include <imgui/imgui.h>
+#include <nlohmann/json.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -40,6 +41,19 @@ void imgui_bake_refusals(const Bake_refusal_cache& refusals, const std::uint64_t
 }
 
 namespace {
+
+constexpr const char*               c_mip_filter_names[]  = { "box", "lanczos", "kaiser", "mitchell" };
+constexpr const char*               c_mip_class_names[]   = { "color", "normal", "data" };
+constexpr const char*               c_mip_class_labels[]  = { "Color mips", "Normal mips", "Data mips" };
+constexpr float                     c_mip_lobes_min       = 2.0f;
+constexpr float                     c_mip_lobes_max       = 4.0f;
+constexpr float                     c_mip_alpha_min       = 2.0f;
+constexpr float                     c_mip_alpha_max       = 8.0f;
+
+[[nodiscard]] auto clamp_round(const float value, const float min_value, const float max_value) -> float
+{
+    return std::round(std::clamp(value, min_value, max_value) * 100.0f) / 100.0f;
+}
 
 constexpr float pi = 3.14159265359f;
 
@@ -802,6 +816,87 @@ auto texture_lattice_editor(
     storage->SetInt(sel_key, selected);
     ImGui::PopID();
     return changed;
+}
+
+auto imgui_bake_mip_rows(Bake_mip_settings& settings, const std::span<const Bake_filter_class> classes, const float scale) -> bool
+{
+    bool changed = false;
+    for (const Bake_filter_class filter_class : classes) {
+        const std::size_t index  = static_cast<std::size_t>(filter_class);
+        Bake_mip_choice&  choice = settings.choices[index];
+        ImGui::PushID(static_cast<int>(index));
+        graph_parameter_row(c_mip_class_labels[index]);
+        int filter_index = static_cast<int>(choice.filter);
+        if (imgui_enum_combo("filter", filter_index, c_mip_filter_names, 4, scale)) {
+            choice.filter = static_cast<erhe::graphics::Mip_filter>(filter_index);
+            changed = true;
+        }
+        const bool reads_lobes = (choice.filter == erhe::graphics::Mip_filter::lanczos) || (choice.filter == erhe::graphics::Mip_filter::kaiser);
+        if (reads_lobes) {
+            graph_parameter_row("lobes");
+            ImGui::SliderFloat("##lobes", &choice.lobes, c_mip_lobes_min, c_mip_lobes_max, "%.2f");
+            if (ImGui::IsItemDeactivatedAfterEdit()) {
+                choice.lobes = clamp_round(choice.lobes, c_mip_lobes_min, c_mip_lobes_max);
+                changed = true;
+            }
+        }
+        if (choice.filter == erhe::graphics::Mip_filter::kaiser) {
+            graph_parameter_row("kaiser alpha");
+            ImGui::SliderFloat("##kaiser_alpha", &choice.kaiser_alpha, c_mip_alpha_min, c_mip_alpha_max, "%.2f");
+            if (ImGui::IsItemDeactivatedAfterEdit()) {
+                choice.kaiser_alpha = clamp_round(choice.kaiser_alpha, c_mip_alpha_min, c_mip_alpha_max);
+                changed = true;
+            }
+        }
+        ImGui::PopID();
+    }
+    return changed;
+}
+
+void write_bake_mip_settings(nlohmann::json& out, const Bake_mip_settings& settings)
+{
+    nlohmann::json classes = nlohmann::json::object();
+    for (std::size_t i = 0; i < settings.choices.size(); ++i) {
+        const Bake_mip_choice& choice = settings.choices[i];
+        classes[c_mip_class_names[i]] = {
+            {"filter",       c_mip_filter_names[static_cast<std::size_t>(choice.filter)]},
+            {"lobes",        choice.lobes},
+            {"kaiser_alpha", choice.kaiser_alpha}
+        };
+    }
+    out["mip_filter"] = std::move(classes);
+}
+
+auto read_bake_mip_settings(const nlohmann::json& in, Bake_mip_settings& settings) -> bool
+{
+    const nlohmann::json::const_iterator object = in.find("mip_filter");
+    if ((object == in.end()) || !object->is_object()) {
+        return false;
+    }
+    const Bake_mip_settings before = settings;
+    for (std::size_t i = 0; i < settings.choices.size(); ++i) {
+        const nlohmann::json::const_iterator entry = object->find(c_mip_class_names[i]);
+        if ((entry == object->end()) || !entry->is_object()) {
+            continue;
+        }
+        Bake_mip_choice& choice = settings.choices[i];
+        if (const nlohmann::json::const_iterator filter = entry->find("filter"); (filter != entry->end()) && filter->is_string()) {
+            const std::string name = filter->get<std::string>();
+            for (std::size_t f = 0; f < 4; ++f) {
+                if (name == c_mip_filter_names[f]) {
+                    choice.filter = static_cast<erhe::graphics::Mip_filter>(f);
+                    break;
+                }
+            }
+        }
+        if (const nlohmann::json::const_iterator lobes = entry->find("lobes"); (lobes != entry->end()) && lobes->is_number()) {
+            choice.lobes = clamp_round(lobes->get<float>(), c_mip_lobes_min, c_mip_lobes_max);
+        }
+        if (const nlohmann::json::const_iterator alpha = entry->find("kaiser_alpha"); (alpha != entry->end()) && alpha->is_number()) {
+            choice.kaiser_alpha = clamp_round(alpha->get<float>(), c_mip_alpha_min, c_mip_alpha_max);
+        }
+    }
+    return !(before.choices == settings.choices);
 }
 
 } // namespace editor

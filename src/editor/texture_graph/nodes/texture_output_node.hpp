@@ -78,6 +78,7 @@ public:
     [[nodiscard]] auto get_export_bake() const -> Bake_source;
     [[nodiscard]] auto get_bake_serial() const -> std::uint64_t override;
     [[nodiscard]] auto get_bake_hash_cache() -> Bake_layout_hash_cache&;
+    [[nodiscard]] auto get_mip_settings() const -> const Bake_mip_settings& { return m_mip_settings; }
     // Puts back into values the layout settings a compression changed on material.
     void apply_source_layout(const erhe::primitive::Material& material, erhe::primitive::Material_values& values) const;
 

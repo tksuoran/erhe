@@ -1062,6 +1062,11 @@ void Texture_material_output_node::imgui()
     factor_row("Emission energy",    "##emission_energy",  m_emission_energy,  100.0f);
     factor_row("Normal scale",       "##normal_scale",     m_normal_scale,     10.0f);
     factor_row("Occlusion on light", "##occlusion_direct", m_occlusion_direct, 1.0f);
+    constexpr std::array<Bake_filter_class, 3> classes{Bake_filter_class::color, Bake_filter_class::normal, Bake_filter_class::data};
+    if (imgui_bake_mip_rows(m_mip_settings, classes, content_scale())) {
+        leave_compression();
+        mark_dirty();
+    }
     imgui_bake_refusals(m_bake_refusals, m_bake_serial);
 }
 
@@ -1076,6 +1081,7 @@ void Texture_material_output_node::write_parameters(nlohmann::json& out) const
     out["emission_energy"]  = m_emission_energy;
     out["normal_scale"]     = m_normal_scale;
     out["occlusion_direct"] = m_occlusion_direct;
+    write_bake_mip_settings(out, m_mip_settings);
     // Empty means the scene hosting the graph, so a loaded copy binds in the scene it is loaded into.
     const std::shared_ptr<Scene_root> scene_root = m_scene_root.lock();
     const bool other_scene = scene_root && (scene_root != get_hosting_scene_root(get_owning_graph_texture().get()));
@@ -1115,6 +1121,9 @@ void Texture_material_output_node::read_parameters(const nlohmann::json& in)
     m_emission_energy  = std::max  (in.value("emission_energy",  m_emission_energy),  0.0f);
     m_normal_scale     = std::max  (in.value("normal_scale",     m_normal_scale),     0.0f);
     m_occlusion_direct = std::clamp(in.value("occlusion_direct", m_occlusion_direct), 0.0f, 1.0f);
+    if (read_bake_mip_settings(in, m_mip_settings)) {
+        leave_compression();
+    }
 
     if (in.contains("scene")) {
         const std::string scene_name = in.value("scene", "");

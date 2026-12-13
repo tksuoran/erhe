@@ -2,16 +2,31 @@
 
 #include "erhe_texgen/node_descriptor.hpp"
 
+#include <nlohmann/json_fwd.hpp>
+
 #include <cstdint>
+#include <span>
 #include <vector>
 
 namespace editor {
 
 class Bake_refusal_cache;
+class Bake_mip_settings;
+enum class Bake_filter_class : unsigned int;
 
 // One line per bake slot compression refused for bake_serial, under the node's rows
 // (doc/editor/graph_texture.md "Compressed bakes").
 void imgui_bake_refusals(const Bake_refusal_cache& refusals, std::uint64_t bake_serial);
+
+// The mip filter rows of the classes (doc/editor/graph_texture.md). True at the edit that changes
+// the settings: a combo pick, or the end of a slider drag.
+[[nodiscard]] auto imgui_bake_mip_rows(Bake_mip_settings& settings, std::span<const Bake_filter_class> classes, float scale) -> bool;
+
+// "mip_filter": {"color": {...}, "normal": {...}, "data": {...}}.
+void write_bake_mip_settings(nlohmann::json& out, const Bake_mip_settings& settings);
+
+// Takes each key that is present, clamped and rounded. True when the settings changed.
+[[nodiscard]] auto read_bake_mip_settings(const nlohmann::json& in, Bake_mip_settings& settings) -> bool;
 
 // Canvas-safe control-point editors for gradient and curve parameters. Both are
 // drawn with the ImGui draw list plus InvisibleButtons (no popups, so they are

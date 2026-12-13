@@ -33,6 +33,7 @@ public:
     std::string                                     graph_texture_name{};
     std::uint64_t                                   bake_serial{0};
     Bake_layout_hash_cache*                         hash_cache{nullptr}; // the owning node's
+    Bake_mip_choice                                 mip{}; // the owning node's choice for the slot
 };
 
 // Appends the slots of material bound to a Graph_texture, or holding a bake (or its compressed

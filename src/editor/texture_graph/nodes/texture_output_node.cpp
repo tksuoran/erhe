@@ -614,6 +614,16 @@ void Texture_output_node::imgui()
     if (ImGui::Checkbox("##assign_to_base_color", &m_assign_to_material)) {
         mark_dirty();
     }
+    // The classes of the slots the bake is encoded for; a conflicting binding is not compressed.
+    Bound_slots bound;
+    get_bound_slots(bound);
+    if (!bound.conflict) {
+        const std::array<Bake_filter_class, 1> classes{get_bake_filter_class(bound.slot.value_or(Bake_slot::base_color))};
+        if (imgui_bake_mip_rows(m_mip_settings, classes, content_scale())) {
+            leave_compression();
+            mark_dirty();
+        }
+    }
     imgui_bake_refusals(m_bake_refusals, m_bake_serial);
 }
 
@@ -622,6 +632,7 @@ void Texture_output_node::write_parameters(nlohmann::json& out) const
     out["name"]   = m_texture_name;
     out["size"]   = render_target_size();
     out["assign"] = m_assign_to_material;
+    write_bake_mip_settings(out, m_mip_settings);
     // Empty means the scene hosting the graph, so a loaded copy binds in the scene it is loaded into.
     const std::shared_ptr<Scene_root> scene_root = m_scene_root.lock();
     const bool other_scene = scene_root && (scene_root != get_hosting_scene_root(get_owning_graph_texture().get()));
@@ -649,6 +660,9 @@ void Texture_output_node::read_parameters(const nlohmann::json& in)
         }
     }
     m_assign_to_material = in.value("assign", m_assign_to_material);
+    if (read_bake_mip_settings(in, m_mip_settings)) {
+        leave_compression();
+    }
 
     if (in.contains("scene")) {
         const std::string scene_name = in.value("scene", "");

@@ -147,6 +147,9 @@ public:
     std::uint32_t                               height     {0};
     std::uint32_t                               level_count{0};
     std::uint32_t                               recipe     {0}; // c_bake_encode_recipe_version
+    erhe::graphics::Mip_filter                  mip_filter      {erhe::graphics::Mip_filter::box};
+    float                                       mip_lobes       {3.0f};
+    float                                       mip_kaiser_alpha{4.0f};
 };
 
 [[nodiscard]] auto make_texture_key(const Texture_key_inputs& inputs) -> erhe::asset_store::Key;
