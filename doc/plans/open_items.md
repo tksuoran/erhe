@@ -179,6 +179,9 @@ Item 48 waits for the user's windowed check.
 48. Block compression on native Metal: built, CPU and GPU; what remains is the
     user's windowed check, the Windows and Android builds, then the BC7 quality
     experiments (`doc/plans/metal_block_compression.md` "What remains").
+49. Outlined, display-scaled text (`erhe::ui::Font`, `Text_renderer`): run the
+    full `ctest` and `texture_graph_smoke_test.py`, and `erhe_renderer_gpu_tests`
+    on Vulkan, Metal 4 and OpenGL; look at `hextiles` text in a window.
 
 ## MoltenVK retirement
 
