@@ -4923,6 +4923,251 @@ def section_compression():
             mutate("close_scene", {"scene_name": loaded_scene})
 
 
+def section_target_size():
+    """Buffer and iteration end sizes (doc/editor/texture_graph.md "Buffer node"): a relative
+    target is its scale times its largest consumer, 128 - 2048, 128 without a consumer; an
+    absolute one keeps its size. Each check reads the reported target_size and, where the
+    node has one, the width of the sampled texture."""
+    S = "target_size"
+    TMP_DIR.mkdir(parents=True, exist_ok=True)
+
+    def sizes(node_id):
+        settle()
+        node = node_by_id(get_graph(), node_id) or {}
+        return (node.get("target_size"), (node.get("sampled_texture") or {}).get("width"))
+
+    def square(value):
+        return (value, value)
+
+    def inner(node_id):
+        settle()
+        return sorted((tuple(entry["path"]), entry["target_size"]) for entry in group_entry(node_id).get("inner_targets", []))
+
+    def loaded_buffers():
+        """Ids of the targeted graph's buffers, upstream one first (node ids may differ after a load)."""
+        settle()
+        found = [n for n in get_graph()["nodes"] if n["type"] == "buffer"]
+        found.sort(key=lambda n: n["parameters"].get("size_mode") != "relative")
+        return [n["id"] for n in found]
+
+    def expect(name, actual, expected):
+        check(S, name, actual == expected, f"actual={actual} expected={expected}")
+
+    def asset(path, buffer_parameters=None, nested=None, extra_output=False):
+        """group input -> (buffer | nested group) -> group output; the inner output is a node of the asset."""
+        nodes = [{"type": "group_input", "parameters": {"name": "in", "type": "rgba", "order": 0}},
+                 ({"type": "group", "parameters": {"path": str(nested)}} if nested else {"type": "buffer", "parameters": dict(buffer_parameters or {})}),
+                 {"type": "group_output", "parameters": {"name": "out", "type": "rgba", "order": 0}}]
+        slot = 0 if nested else 2
+        links = [{"source_node": 0, "source_slot": 0, "sink_node": 1, "sink_slot": slot},
+                 {"source_node": 1, "source_slot": slot, "sink_node": 2, "sink_slot": 0}]
+        if extra_output:
+            nodes.append({"type": "output", "parameters": {"size": 2048}})
+            links.append({"source_node": 1, "source_slot": slot, "sink_node": 3, "sink_slot": 2})
+        pathlib.Path(path).write_text(json.dumps({"version": 1, "nodes": nodes, "links": links}), encoding="utf-8")
+
+    # A buffer behind an output.
+    fresh_graph()
+    uni = add_node("uniform")["id"]
+    buf = add_node("buffer")["id"]
+    out = add_node("output")["id"]
+    connect(uni, 0, buf, 2)
+    expect("a buffer without a consumer is 128", sizes(buf), square(128))
+    connect(buf, 2, out, 2)
+    expect("a new buffer is relative 1.0 of the default 1024 output", sizes(buf), square(1024))
+    params = params_of(buf)
+    check(S, "a new buffer reports relative 1.0", (params.get("size_mode") == "relative") and (params.get("size_scale") == 1.0), f"params={params}")
+    set_param(out, {"size": 256})
+    expect("a 256 output gives a 256 buffer", sizes(buf), square(256))
+    set_param(buf, {"size_scale": 2.0})
+    expect("scale 2.0 gives 512", sizes(buf), square(512))
+    set_param(buf, {"size_scale": 0.25})
+    expect("scale 0.25 clamps to 128", sizes(buf), square(128))
+    set_param(buf, {"size_scale": 1.0})
+    set_param(out, {"size": 1024})
+    expect("growing the output to 1024 resizes the buffer", sizes(buf), square(1024))
+    set_param(out, {"size": 2048})
+    set_param(buf, {"size_scale": 2.0})
+    expect("scale 2.0 behind a 2048 output stays 2048", sizes(buf), square(2048))
+
+    # Absolute and relative modes.
+    set_param(buf, {"size_scale": 1.0, "size": 512})
+    check(S, "setting only size makes the buffer absolute", params_of(buf).get("size_mode") == "absolute", f"params={params_of(buf)}")
+    set_param(out, {"size": 256})
+    expect("an absolute buffer keeps its size when the output changes", sizes(buf), square(512))
+    set_param(buf, {"pause": True})
+    check(S, "setting only pause keeps the mode", params_of(buf).get("size_mode") == "absolute")
+    set_param(buf, {"pause": False, "size_mode": "relative"})
+    expect("size_mode relative makes it follow again", sizes(buf), square(256))
+    set_param(buf, {"pause": True})
+    check(S, "setting only pause keeps the relative mode", params_of(buf).get("size_mode") == "relative")
+    set_param(buf, {"pause": False})
+
+    # Several consumers.
+    out2 = add_node("output")["id"]
+    set_param(out2, {"size": 1024})
+    connect(buf, 2, out2, 2)
+    expect("two outputs give the larger", sizes(buf), square(1024))
+    disconnect(buf, 2, out2, 2)
+    expect("removing the larger one's link gives the smaller", sizes(buf), square(256))
+    undo()
+    expect("undo of that restores the larger", sizes(buf), square(1024))
+
+    # A chain of relative buffers.
+    fresh_graph()
+    uni = add_node("uniform")["id"]
+    first = add_node("buffer")["id"]
+    second = add_node("buffer")["id"]
+    out = add_node("output")["id"]
+    set_param(out, {"size": 1024})
+    connect(uni, 0, first, 2)
+    connect(first, 2, second, 2)
+    connect(second, 2, out, 2)
+    set_param(first, {"size_scale": 0.5})
+    set_param(second, {"size_scale": 0.5})
+    expect("a chain of two 0.5 buffers: the last", sizes(second), square(512))
+    expect("a chain of two 0.5 buffers: the first", sizes(first), square(256))
+
+    # An iteration zone and a buffer inside its loop.
+    fresh_graph()
+    uni = add_node("uniform")["id"]
+    end = add_node("iterate")["id"]
+    begin = params_of(end)["zone"]
+    inside = add_node("buffer")["id"]
+    out = add_node("output")["id"]
+    set_param(out, {"size": 256})
+    connect(uni, 0, end, 0)
+    connect(begin, 0, inside, 2)
+    connect(inside, 2, end, 1)
+    connect(end, 0, out, 2)
+    set_param(inside, {"size_scale": 0.5})
+    expect("an iteration zone follows its output", sizes(end), square(256))
+    expect("a relative buffer inside the loop follows the zone", sizes(inside), square(128))
+    set_param(out, {"size": 1024})
+    expect("the zone grows with its output", sizes(end), square(1024))
+    expect("the buffer inside the loop grows with the zone", sizes(inside), square(512))
+
+    # Groups.
+    inner_asset = TMP_DIR / "target_size_inner.json"
+    outer_asset = TMP_DIR / "target_size_outer.json"
+    relative = {"size": 512, "size_mode": "relative", "size_scale": 0.5}
+    asset(inner_asset, relative)
+    fresh_graph()
+    uni = add_node("uniform")["id"]
+    group = add_node("group")["id"]
+    out = add_node("output")["id"]
+    set_param(out, {"size": 1024})
+    set_param(group, {"path": str(inner_asset)})
+    connect(uni, 0, group, 0)
+    connect(group, 0, out, 2)
+    expect("a buffer inside a group follows the output outside", inner(group), [((1,), 512)])
+    set_param(out, {"size": 512})
+    expect("... and its resizes", inner(group), [((1,), 256)])
+    # Two instances of one group asset behind different outputs.
+    group2 = add_node("group")["id"]
+    out2 = add_node("output")["id"]
+    set_param(out2, {"size": 2048})
+    set_param(group2, {"path": str(inner_asset)})
+    connect(uni, 0, group2, 0)
+    connect(group2, 0, out2, 2)
+    expect("two instances behind different outputs: the first", inner(group), [((1,), 256)])
+    expect("two instances behind different outputs: the second", inner(group2), [((1,), 1024)])
+
+    # A group inside a group, and an output inside a group, which is no consumer.
+    asset(outer_asset, nested=inner_asset)
+    group3 = add_node("group")["id"]
+    set_param(group3, {"path": str(outer_asset)})
+    connect(uni, 0, group3, 0)
+    disconnect(group2, 0, out2, 2)
+    connect(group3, 0, out2, 2)
+    expect("a buffer two groups deep follows the output outside", inner(group3), [((1, 1), 1024)])
+    asset(outer_asset, relative, extra_output=True)
+    reload_group_asset(outer_asset)
+    set_param(out2, {"size": 512})
+    expect("a 2048 output inside the group does not count", inner(group3), [((1,), 256)])
+
+    # A buffer feeding a group whose inner consumer is an absolute buffer.
+    asset(inner_asset, {"size": 256})
+    reload_group_asset(inner_asset)
+    fresh_graph()
+    uni = add_node("uniform")["id"]
+    feeder = add_node("buffer")["id"]
+    group = add_node("group")["id"]
+    out = add_node("output")["id"]
+    set_param(out, {"size": 2048})
+    set_param(group, {"path": str(inner_asset)})
+    connect(uni, 0, feeder, 2)
+    connect(feeder, 2, group, 0)
+    connect(group, 0, out, 2)
+    expect("a buffer feeding a group follows the absolute inner buffer", sizes(feeder), square(256))
+    expect("the absolute inner buffer keeps its size", inner(group), [((1,), 256)])
+
+    # Saving and loading.
+    fresh_graph()
+    graph_name = get_graph()["graph_texture_name"]
+    uni = add_node("uniform")["id"]
+    rel = add_node("buffer")["id"]
+    absolute = add_node("buffer")["id"]
+    out = add_node("output")["id"]
+    set_param(out, {"size": 256})
+    set_param(rel, {"size_scale": 2.0})
+    set_param(absolute, {"size": 1024})
+    connect(uni, 0, rel, 2)
+    connect(rel, 2, absolute, 2)
+    connect(absolute, 2, out, 2)
+    expect("before saving: the relative buffer is 2.0 of the absolute 1024", sizes(rel), square(2048))
+    scene_name = _get_scene_name()
+    saved_path = TMP_DIR / "target_size_saved.glb"
+    wait_for_save(call, mutate("save_scene", {"scene_name": scene_name, "path": str(saved_path)}))
+    document = read_glb_json(saved_path)
+    nodes = saved_graph(document, graph_name).get("nodes", [])
+    buffers = [n["parameters"] for n in nodes if n["type"] == "buffer"]
+    modes = sorted((p.get("size_mode"), p.get("size_scale"), p.get("size")) for p in buffers)
+    expect("the scene file stores mode, scale and size", modes, [("absolute", 1.0, 1024), ("relative", 2.0, 512)])
+    legacy_document = json.loads(json.dumps(document))
+    for n in saved_graph(legacy_document, graph_name).get("nodes", []):
+        if n["type"] == "buffer":
+            n["parameters"].pop("size_mode", None)
+            n["parameters"].pop("size_scale", None)
+            n["parameters"]["size"] = 2048
+    legacy_path = TMP_DIR / "target_size_legacy.glb"
+    legacy_path.write_bytes(saved_path.read_bytes())
+    write_glb_json(legacy_path, legacy_document)
+    keys = bake_keys(graph_name, scene_name)
+    mutate("load_scene", {"path": str(saved_path)})
+    check(S, "the saved scene loads", wait_for_scene("target_size_saved"))
+    check(S, "the loaded graph bakes under the same keys", sorted(map(str, bake_keys(graph_name, "target_size_saved").values())) == sorted(map(str, keys.values())),
+          f"keys={keys}")
+    mutate("set_texture_graph_target", {"graph_texture": graph_name, "scene_name": "target_size_saved"})
+    loaded_rel, loaded_abs = loaded_buffers()
+    # The loaded scene shows no graph window, so only the reported target_size is read.
+    expect("the loaded relative buffer keeps its resolved size", sizes(loaded_rel)[0], 2048)
+    expect("the loaded absolute buffer keeps its size", sizes(loaded_abs)[0], 1024)
+    mutate("set_texture_graph_target", {"graph_texture": graph_name, "scene_name": scene_name})
+    resaved_path = TMP_DIR / "target_size_resaved.glb"
+    wait_for_save(call, mutate("save_scene", {"scene_name": "target_size_saved", "path": str(resaved_path)}))
+    resaved = sorted((p.get("size_mode"), p.get("size_scale"), p.get("size")) for p in
+                     [n["parameters"] for n in saved_graph(read_glb_json(resaved_path), graph_name).get("nodes", []) if n["type"] == "buffer"])
+    expect("a loaded scene saves the same mode, scale and size", resaved, modes)
+    check(S, "the loaded scene closes", close_scene_and_wait("target_size_saved"))
+    mutate("load_scene", {"path": str(legacy_path)})
+    check(S, "the scene without size_mode loads", wait_for_scene("target_size_legacy"))
+    relegacy = sorted((p.get("size_mode"), p.get("size")) for p in
+                      [n["parameters"] for n in saved_graph(read_glb_json(legacy_path), graph_name).get("nodes", []) if n["type"] == "buffer"])
+    expect("the edited file has only size", relegacy, [(None, 2048), (None, 2048)])
+    mutate("set_texture_graph_target", {"graph_texture": graph_name, "scene_name": "target_size_legacy"})
+    first_buffer, second_buffer = loaded_buffers()
+    expect("the buffers with only size render at that size: first", sizes(first_buffer)[0], 2048)
+    expect("the buffers with only size render at that size: second", sizes(second_buffer)[0], 2048)
+    mutate("set_texture_graph_target", {"graph_texture": graph_name, "scene_name": scene_name})
+    resaved_path = TMP_DIR / "target_size_legacy_resaved.glb"
+    wait_for_save(call, mutate("save_scene", {"scene_name": "target_size_legacy", "path": str(resaved_path)}))
+    legacy_saved = [(p.get("size_mode"), p.get("size")) for p in
+                    [n["parameters"] for n in saved_graph(read_glb_json(resaved_path), graph_name).get("nodes", []) if n["type"] == "buffer"]]
+    expect("a buffer with only size loads absolute at that size", legacy_saved, [("absolute", 2048), ("absolute", 2048)])
+    check(S, "the legacy scene closes", close_scene_and_wait("target_size_legacy"))
+
+
 def main():
     sections = [
         section_every_node_type,
@@ -4944,6 +5189,7 @@ def main():
         section_switch,
         section_buffer,
         section_buffer_format,
+        section_target_size,
         section_many_samplers,
         section_iterate_unsourced_init,
         section_blur,

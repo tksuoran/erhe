@@ -776,11 +776,60 @@ with their saved keys:
 
 | Key | Values | New node | Saved graph without the key |
 |---|---|---|---|
-| `size`   | 128, 256, 512, 1024, 2048 | 512 | 512 |
+| `size_mode`  | `relative`, `absolute` | `relative` | `absolute` |
+| `size_scale` | 0.25, 0.5, 1.0, 2.0 (relative mode) | 1.0 | 1.0 |
+| `size`   | 128, 256, 512, 1024, 2048 (absolute mode) | 512 | 512 |
 | `format` | `unorm8`, `float16`, `float32` (RGBA 8-bit unorm, 16-bit float, 32-bit float) | `float16` | `unorm8` |
 | `filter` | `nearest`, `linear` | `linear` | `linear` |
 | `mipmap` | `true`, `false` | `false` | `false` |
 | `pause`  | `true`, `false` | `false` | `false` |
+
+**Size.** A buffer or an iteration zone (`Target_size`, shared code) takes
+its resolution in one of two modes. `absolute` renders at `size`. `relative`
+renders at `size_scale` times the size of its largest consumer, clamped to
+128 - 2048, so scale 2.0 behind a 2048 output
+stays 2048 and scale 0.25 behind a 256 output is 128. A new node is
+relative at 1.0, so an intermediate target matches the resolution of the
+output it feeds. A relative target without a consumer renders at 128, the
+size of a preview. The node shows the resolved size beside the scale combo.
+
+The consumers of a node are the first outputs, material outputs, buffers and
+iteration ends reached downstream of it; the walk passes through every other
+node. A relative buffer or zone is a consumer at its own resolved size, so a
+chain resolves from the output upstream. The walk crosses group boundaries in both directions,
+as `request_consumer_previews()` does: a buffer inside a group scales from
+the consumers of the group's output, a buffer feeding a group input from
+the targets inside the group. Each group instance holds its own subgraph,
+so two instances of one asset behind outputs of different sizes resolve by
+themselves. A node with several consumers scales from the largest. An
+`output` or `material_output` inside a group is no consumer: a target that
+feeds only such an output renders at 128.
+
+Inside an iteration zone the begin's image has the size of its end. A
+consumer of the begin outside the loop counts for the zone; a relative
+target inside the loop takes its size from the zone and never gives it one.
+A group parameter linked to the inner `size` (the `pow2` map) makes that
+target absolute, since the group writes the value; a buffer feeding that
+group follows it.
+
+`size` is always the stored absolute choice, never the resolved size. A
+saved graph or a `texture_graph_set_parameter` call that carries `size`
+without `size_mode` sets `absolute`, so a file written before the modes
+renders as before; a call with neither key (`pause`) keeps the mode.
+`get_texture_graph` reports `size_mode`, `size_scale` and the resolved
+`target_size` (as of the last evaluation) of each buffer and zone end, and
+a group's `inner_targets` list the resolved size of the targets inside it,
+each with its `path`: the index of the node among its group's nodes, one per
+group level.
+
+The resolution runs when something it depends on changed: a node is added
+or removed, a link is made or broken, a size, mode or scale is edited, or a
+group asset reloads. `Graph::m_is_sorted`, which the graph clears on every
+structural change, is the signal. The outermost graph runs
+`Texture_graph::resolve_target_sizes()` before its evaluation, and no node
+polls. A node whose resolved size differs from its last one is marked
+dirty, so its target is re-created once. The bake key takes the resolved
+size: two nodes that resolve to the same size share bytes.
 
 A float buffer carries values outside [0, 1] and more than 8 bits of
 precision from one subtree to the next; an 8-bit buffer clamps. A buffer
@@ -1010,12 +1059,16 @@ undo step:
 | Key | Values | New node |
 |---|---|---|
 | `zone`       | the id of its `iterate_begin` | - |
+| `size_mode`  | `relative`, `absolute` | `relative` |
+| `size_scale` | 0.25, 0.5, 1.0, 2.0 | 1.0 |
 | `size`       | 128, 256, 512, 1024, 2048 | 512 |
 | `iterations` | 1 - 50 | 5 |
 | `shrink`     | `true`, `false` | `false` |
 | `format`     | `unorm8`, `float16`, `float32` | `float16` |
 | `filter`     | `nearest`, `linear` | `linear` |
 | `mipmap`     | `true`, `false` | `false` |
+
+The size keys behave as those of the buffer ("Buffer node").
 
 The end holds its begin (`Texture_iterate_end_node::set_begin()`); the begin
 saves its own id as `zone` and the end the id of its begin. Graph load and
@@ -1132,7 +1185,7 @@ each edit. A target whose node holds the value in another form names a
 
 | `map` | Takes | Writes |
 |---|---|---|
-| `pow2` | a size exponent, an integer 7 - 11 | the target size 2^n in pixels (a buffer's or an iteration zone's `size`, 128 - 2048) |
+| `pow2` | a size exponent, an integer 7 - 11 | the target size 2^n in pixels (a buffer's or an iteration zone's `size`, 128 - 2048), which makes that target absolute |
 | `f32_format` | a bool | the target `format`: `float32` for true, `float16` for false |
 
 A linked parameter may state its own `kind` (`bool`, `float` or `size`),
@@ -2337,9 +2390,6 @@ erhe node except those "Scope" leaves out and these:
 
 ## Future work
 
-- Absolute and relative resolutions for the nodes that own a render target,
-  so a buffer defaults to the resolution of the output that consumes it:
-  `doc/plans/texture_graph_node_resolution.md`.
 - `autostop` of an iteration zone: it needs the largest difference of two
   iterations read back from the GPU. Until then `fill2`, `fill_from_colors`
   and `sd_mask_to_sdf` run all 50 iterations.
