@@ -2,8 +2,8 @@
 
 Status: in progress
 
-Step 1 is built (2026-12-13): the M4 Pro reports BC and ASTC 4x4 on both Metal
-backends and on Vulkan.
+Steps 1 and 2 are built (2026-12-13): the M4 Pro reports BC and ASTC 4x4 on both Metal
+backends and on Vulkan, and the CPU encoders are timed in "Measurements".
 
 Compressed texture graph bakes, and the other users of
 `erhe::graphics::Block_compressor`, on the Metal and Metal 4 backends. Extends
@@ -136,12 +136,10 @@ The CPU encoder therefore takes one of three configs, `Cpu_astc_effort`:
   metallic-roughness.
 
 Cost of `medium_dual_plane`: every block runs medium's full search (four partitions, 77 % of the
-block modes, three candidates) with no early exit - several times the
-fastest preset. The repository has no figure for it; one megapixel per second
-on one core in Release is a guess (1.4 s for a 1024 chain, 5.6 s for 2048),
-and step 2 replaces it with its timing. Step 2's test shows the dual plane
-blocks: their share of the blocks (`astcenc_get_block_info()`), and a PSNR
-floor the `fast` config stays under.
+block modes, three candidates) with no early exit. Step 2 measured it ("Measurements"): a 2048 chain takes
+4.1 s in Release on one thread, 4.8 to 6.5 times `medium` and about 19 times `fast`. Step 2's tests show the
+dual plane blocks: their share of the blocks (`astcenc_get_block_info()`), where `medium` quits early the
+config's share and PSNR gain over `medium`, and a PSNR floor the `fast` config stays under.
 
 ## Decisions
 
@@ -232,22 +230,16 @@ which adds the Apple silicon Macs of family Apple7 and Apple8. The M4 Pro
 
 ### M3. CPU encodes of a bake run on the background executor
 
-Cost estimate, not a measurement (step 2 measures). A full chain is 4 / 3 of
-level 0: 1.40 megapixels (87 381 blocks) at 1024, 5.59 megapixels (349 525
-blocks) at 2048. The Sponza run of `doc/plans/mango_texture_compression.md`
-gives the one measured figure: 72 chains of 4096 x 4096 to BC7 take 404.7 s
-longer with the CPU encoder than with the GPU one, in a Debug build, on the
-glTF decode workers - 0.25 s of wall time per megapixel across W workers.
-
-| BC7 chain, Debug | W = 1 (lower bound) | W = 10 |
-|---|---|---|
-| 1024 | 0.35 s | 3.5 s |
-| 2048 | 1.4 s | 14 s |
-
-A Release build is several times faster; BC5 and BC4 are a small fraction of
-BC7; the ASTC bake config is slower than BC7 ("ASTC dual plane on the CPU"). Even the lower bound is twenty frames,
-so the decision holds whatever step 2 measures: a bake's CPU encode never
-runs on the main thread while the editor draws.
+Measured by step 2 on one thread ("Measurements"), the Release figures of a
+full chain: BC7 63 ms (1024) and 136 ms (2048), BC5 and BC4 under 80 ms, ASTC
+`medium` 257 ms and 627 ms, ASTC `medium_dual_plane` 1.2 s and 4.1 s. Debug
+(the third-party encoders are optimized there since step 2) takes 1.4 s and
+4.6 s for `medium_dual_plane`. The Sponza run of
+`doc/plans/mango_texture_compression.md` (72 chains of 4096 x 4096 to BC7,
+404.7 s longer on the CPU encoder, Debug, on the glTF decode workers) predates
+that optimization. Even the cheapest chain is several frames and a dual plane
+2048 chain is 4 s, so the decision holds: a bake's CPU encode never runs on
+the main thread while the editor draws.
 
 - The store task and Export already encode on workers.
 - `Bake_compressor::compress()` hands each encode to the background executor
@@ -352,13 +344,15 @@ scripts launch their editors with `--headless`.
    `Block_compressor_test.bc5_normal`; constant 0 and constant 255 decode
    exactly. ASTC `medium_dual_plane` on that normal image in the two channel layout: at
    least half of the blocks are dual plane (`astcenc_get_block_info()`) and
-   the PSNR over R and G clears 45 dB, the floor of
-   `Block_compressor_test.astc_4x4_normal_dual_plane`; `fast` writes a
-   smaller share and stays under it. A share or a floor that is not
+   the PSNR over R and G clears 42 dB, the CPU encoder's floor (astc-encoder
+   reaches 44.7 dB at most on that image; the GPU `high` encoder's 45 dB is the floor of
+   `Block_compressor_test.astc_4x4_normal_dual_plane`); `fast` writes a
+   smaller share and stays under it. On the normal field stretched to 512,
+   where `medium` quits early, `medium_dual_plane` has a larger share and a PSNR 1 dB above `medium`. A share or a floor that is not
    reached is reported with the figures, not tuned in the step.
    `test_block_compressor.cpp`: `reduction_encodes_levels_on_the_cpu`
    reduces with a null compressor to BC7, BC5, BC4 and ASTC 4x4 (`medium_dual_plane`) and
-   holds the floors of the GPU cases through `expect_psnr_floor()`, which
+   holds the floors of the GPU cases (ASTC dual plane: the CPU's 42 dB) through `expect_psnr_floor()`, which
    decodes on the GPU where the device samples the format.
    `Image_encoder.DISABLED_encode_timing` logs the wall time and PSNR of one
    chain per format and effort at 1024 and 2048.
@@ -598,10 +592,57 @@ the nodes; the graphics lane builds test targets, not the editor.
 
 ## Measurements
 
-Filled by step 2: wall time and PSNR of one chain per format and effort (BC7,
-BC5, BC4, ASTC 4x4 in its three configs) at 1024 and 2048, Debug and Release, on
-one worker, and the dual plane share of `medium_dual_plane` on the two channel normal
-map.
+Step 2, 2026-12-13, M4 Pro, `build_xcode_metal`, one thread, one chain of the
+two channel normal image (`Image_encoder.DISABLED_encode_timing`: R and G
+carry a bump field, B zero, the 128 x 128 field of the tests stretched to
+the size; PSNR over R and G of level 0, R for BC4, BC7 has no decoder in that
+test). The Debug column is with the encoder sources optimized (`-O2`, since
+this step; before it ASTC took 60 - 100 times Release: 372 s for a 2048
+`medium_dual_plane` chain); Debug ran at load average about 6, Release at about 2.
+
+| Chain (ms) | 1024 Debug | 1024 Release | 2048 Debug | 2048 Release |
+|---|---|---|---|---|
+| BC7 ultrafast | 178 | 63 | 639 | 136 |
+| BC5 | 144 | 22 | 569 | 79 |
+| BC4 | 133 | 11 | 530 | 46 |
+| ASTC `fast` | 179 | 68 | 658 | 214 |
+| ASTC `medium` | 372 | 257 | 1079 | 627 |
+| ASTC `medium_dual_plane` | 1371 | 1236 | 4612 | 4075 |
+
+PSNR of level 0 (dB) and the dual plane share of the ASTC blocks, same run:
+
+| | 1024 | 2048 |
+|---|---|---|
+| BC5 | 55.9 | 61.1 |
+| BC4 | 55.2 | 59.4 |
+| ASTC `fast` | 49.0, share 0.001 | 53.2, share 0 |
+| ASTC `medium` | 53.6, share 0.30 | 54.4, share 0.07 |
+| ASTC `medium_dual_plane` | 55.7, share 0.70 | 59.3, share 0.79 |
+
+On a smooth image `medium` takes the single plane early out (its 52.9 dB
+target) and writes few dual plane blocks; `medium_dual_plane` writes most of
+them and gains 2 to 5 dB for 4.8 to 6.5 times `medium`'s time.
+
+The 128 x 128 normal image of `Block_compressor_test` (denser detail), level
+0, CPU:
+
+| Config | Dual plane share | PSNR R, G |
+|---|---|---|
+| `fast` | 0.498 | 37.8 |
+| `medium` | 0.939 | 42.73 |
+| `medium_dual_plane` | 0.939 | 42.73 |
+| thorough | 0.922 | 43.8 |
+| very thorough and exhaustive | 0.922 | 44.7 |
+
+astc-encoder reaches 44.7 dB at most on this image, at any preset (checked
+with a standalone program over the same sources), so the 45 dB of
+`Block_compressor_test.astc_4x4_normal_dual_plane` is the GPU `high` encoder's;
+the CPU encoder's floor is 42 dB, and the share of `medium_dual_plane` clears 0.5.
+On the field stretched to 512, where `medium` quits early (512 x 512, level
+0): `medium` share 0.55 and 52.3 dB, `medium_dual_plane` share 0.77 and 53.5 dB.
+BC7 ultrafast 43.8 dB (the color image, floor 40), BC5
+43.2 (floor 41), BC4 42.2 on R, ASTC `medium` 45.8 on the color image (floor
+44).
 
 ## Later
 

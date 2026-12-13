@@ -8,6 +8,7 @@
 #include "erhe_verify/verify.hpp"
 
 #include <astcenc.h>
+#include <encoder/basisu_bc15_spmd.h>
 #include <encoder/basisu_bc7e_scalar.h>
 #include <encoder/basisu_resampler.h>
 #include <encoder/basisu_resampler_filters.h>
@@ -623,13 +624,60 @@ void encode_bc7_level(
     }
 }
 
+// bc5 encodes R and G, bc4 R. Edge blocks clamp like the BC7 path.
+void encode_bc45_level(
+    const std::vector<std::uint8_t>& pixels,
+    const int                        width,
+    const int                        height,
+    const Block_encode_format        encode_format,
+    std::vector<std::uint8_t>&       out
+)
+{
+    static std::once_flag s_init;
+    std::call_once(s_init, []() { basisu::bc_spmd::init(); });
+
+    const int         block_columns = (width  + 3) / 4;
+    const int         block_rows    = (height + 3) / 4;
+    const std::size_t block_bytes   = (encode_format == Block_encode_format::bc5) ? 16 : 8;
+    std::vector<basisu::color_rgba> block_texels(static_cast<std::size_t>(block_columns) * 16);
+    const std::size_t offset = out.size();
+    out.resize(offset + (static_cast<std::size_t>(block_columns) * static_cast<std::size_t>(block_rows) * block_bytes));
+    for (int block_row = 0; block_row < block_rows; ++block_row) {
+        for (int block_column = 0; block_column < block_columns; ++block_column) {
+            for (int texel = 0; texel < 16; ++texel) {
+                const int x = std::min((block_column * 4) + (texel % 4), width  - 1);
+                const int y = std::min((block_row    * 4) + (texel / 4), height - 1);
+                std::memcpy(
+                    &block_texels[(static_cast<std::size_t>(block_column) * 16) + texel],
+                    &pixels[((static_cast<std::size_t>(y) * width) + x) * 4],
+                    4
+                );
+            }
+        }
+        void* row_blocks = out.data() + offset + (static_cast<std::size_t>(block_row) * static_cast<std::size_t>(block_columns) * block_bytes);
+        if (encode_format == Block_encode_format::bc5) {
+            basisu::bc_spmd::encode_bc5(row_blocks, block_texels.data(), static_cast<std::uint32_t>(block_columns), false, true);
+        } else {
+            basisu::bc_spmd::encode_bc4(row_blocks, block_texels.data(), static_cast<std::uint32_t>(block_columns), false, true);
+        }
+    }
+}
+
 class Astc_encoder
 {
 public:
-    explicit Astc_encoder(const bool srgb)
+    Astc_encoder(const bool srgb, const Cpu_astc_effort effort)
     {
+        const astcenc_profile profile = srgb ? ASTCENC_PRF_LDR_SRGB : ASTCENC_PRF_LDR;
         astcenc_config config{};
-        astcenc_error error = astcenc_config_init(srgb ? ASTCENC_PRF_LDR_SRGB : ASTCENC_PRF_LDR, 4, 4, 1, ASTCENC_PRE_FASTEST, 0, &config);
+        astcenc_error error = astcenc_config_init(profile, 4, 4, 1, (effort == Cpu_astc_effort::fast) ? ASTCENC_PRE_FASTEST : ASTCENC_PRE_MEDIUM, 0, &config);
+        if ((error == ASTCENC_SUCCESS) && (effort == Cpu_astc_effort::medium_dual_plane)) {
+            // A single plane result never ends the search, and dual plane is tried unless the channels are almost the same.
+            astcenc_config very_thorough{};
+            error = astcenc_config_init(profile, 4, 4, 1, ASTCENC_PRE_VERYTHOROUGH, 0, &very_thorough);
+            config.tune_db_limit                          = very_thorough.tune_db_limit;
+            config.tune_2plane_early_out_limit_correlation = 0.99f;
+        }
         if (error == ASTCENC_SUCCESS) {
             error = astcenc_context_alloc(&config, 1, &m_context);
         }
@@ -848,11 +896,11 @@ auto reduce_rgba8_image(
             continue;
         }
         if ((reduction.encode_format == Block_encode_format::bc5) || (reduction.encode_format == Block_encode_format::bc4)) {
-            log_texture->warn("{} has no CPU encoder; it needs the GPU block compressor", erhe::dataformat::c_str(out_info.format));
-            return false;
+            encode_bc45_level(level, level_width, level_height, reduction.encode_format, out_pixels);
+            continue;
         }
         if (!astc_encoder.has_value()) {
-            astc_encoder.emplace(srgb);
+            astc_encoder.emplace(srgb, reduction.cpu_astc_effort);
         }
         if (!astc_encoder->encode_level(level, level_width, level_height, out_pixels)) {
             return false;

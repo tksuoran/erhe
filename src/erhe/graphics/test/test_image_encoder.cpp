@@ -6,15 +6,18 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
+#include <limits>
 #include <vector>
 
 namespace {
 
 using erhe::dataformat::Format;
 using erhe::graphics::Block_encode_format;
+using erhe::graphics::Cpu_astc_effort;
 using erhe::graphics::Image_info;
 using erhe::graphics::Image_reduction;
 using erhe::graphics::Mip_edge;
@@ -672,7 +675,7 @@ template <typename Tilt>
 
 TEST(Image_encoder, widening_keeps_the_bytes_where_the_normals_do_not_spread)
 {
-    constexpr int size = 256;
+    constexpr int size = 512;
     const std::vector<std::vector<std::uint8_t>> normal_fields = {
         make_tilted_field(size, [](const int, const int, float&, float&) {}),
         make_tilted_field(size, [](const int, const int, float& nx, float& ny) { nx = 0.5f; ny = 0.2f; }),
@@ -803,7 +806,7 @@ TEST(Image_encoder, widening_grows_with_the_normal_scale)
 
 TEST(Image_encoder, widening_a_smooth_field_adds_only_the_quantization)
 {
-    constexpr int size = 256;
+    constexpr int size = 512;
     const std::vector<std::uint8_t> normals = make_tilted_field(size, [](const int x, const int y, float& nx, float& ny) {
         const float phase = 6.2831853f / static_cast<float>(size);
         nx = 0.2f * std::cos(phase * static_cast<float>(x));
@@ -822,5 +825,322 @@ TEST(Image_encoder, widening_a_smooth_field_adds_only_the_quantization)
     EXPECT_LE(worst, 2) << "worst added codes " << worst;
 }
 
-} // anonymous namespace
+// Two channel normal map of a bumpy height field: X in R, Y in G, B zero (the layout of the normal bakes).
+[[nodiscard]] auto make_two_channel_normals(const int size) -> std::vector<std::uint8_t>
+{
+    constexpr double two_pi = 6.283185307179586;
+    const double     scale  = 128.0 / static_cast<double>(size);
+    std::vector<std::uint8_t> pixels;
+    pixels.reserve(static_cast<std::size_t>(size) * size * 4);
+    for (int y = 0; y < size; ++y) {
+        for (int x = 0; x < size; ++x) {
+            const double fx = two_pi * static_cast<double>(x) * scale / 32.0;
+            const double fy = two_pi * static_cast<double>(y) * scale / 48.0;
+            const double dx = 1.5 * std::cos(fx) * std::cos(fy);
+            const double dy = -1.5 * std::sin(fx) * std::sin(fy) * (32.0 / 48.0);
+            const double length = std::sqrt((dx * dx) + (dy * dy) + 1.0);
+            pixels.push_back(static_cast<std::uint8_t>(std::lround(((-dx / length * 0.5) + 0.5) * 255.0)));
+            pixels.push_back(static_cast<std::uint8_t>(std::lround(((-dy / length * 0.5) + 0.5) * 255.0)));
+            pixels.push_back(0);
+            pixels.push_back(255);
+        }
+    }
+    return pixels;
+}
 
+[[nodiscard]] auto make_constant_image(const int size, const std::uint8_t value) -> std::vector<std::uint8_t>
+{
+    std::vector<std::uint8_t> pixels(static_cast<std::size_t>(size) * size * 4, value);
+    return pixels;
+}
+
+// One BC4 block (8 bytes) of 16 values; the 8 value mode (red0 > red1) and the 6 value mode.
+void decode_bc4_block(const std::uint8_t* block, std::uint8_t out[16])
+{
+    const int r0 = block[0];
+    const int r1 = block[1];
+    int palette[8];
+    palette[0] = r0;
+    palette[1] = r1;
+    if (r0 > r1) {
+        for (int i = 1; i < 7; ++i) {
+            palette[1 + i] = (((7 - i) * r0) + (i * r1) + 3) / 7;
+        }
+    } else {
+        for (int i = 1; i < 5; ++i) {
+            palette[1 + i] = (((5 - i) * r0) + (i * r1) + 2) / 5;
+        }
+        palette[6] = 0;
+        palette[7] = 255;
+    }
+    std::uint64_t indices = 0;
+    for (int i = 0; i < 6; ++i) {
+        indices |= static_cast<std::uint64_t>(block[2 + i]) << (8 * i);
+    }
+    for (int i = 0; i < 16; ++i) {
+        out[i] = static_cast<std::uint8_t>(palette[(indices >> (3 * i)) & 7u]);
+    }
+}
+
+// Level 0 of a BC5 (two blocks per 4 x 4, R then G) or BC4 chain as RGBA8 with the missing channels zero.
+[[nodiscard]] auto decode_bc45_level_0(const std::vector<std::uint8_t>& blocks, const int width, const int height, const Block_encode_format encode_format) -> std::vector<std::uint8_t>
+{
+    const bool bc5 = (encode_format == Block_encode_format::bc5);
+    std::vector<std::uint8_t> decoded(static_cast<std::size_t>(width) * height * 4, 0);
+    const int         block_columns = (width + 3) / 4;
+    const std::size_t block_bytes   = bc5 ? 16 : 8;
+    for (int block_row = 0; block_row < ((height + 3) / 4); ++block_row) {
+        for (int block_column = 0; block_column < block_columns; ++block_column) {
+            const std::uint8_t* block = &blocks[((static_cast<std::size_t>(block_row) * block_columns) + block_column) * block_bytes];
+            std::uint8_t red[16];
+            std::uint8_t green[16] = {};
+            decode_bc4_block(block, red);
+            if (bc5) {
+                decode_bc4_block(block + 8, green);
+            }
+            for (int texel = 0; texel < 16; ++texel) {
+                const int x = (block_column * 4) + (texel % 4);
+                const int y = (block_row    * 4) + (texel / 4);
+                if ((x < width) && (y < height)) {
+                    std::uint8_t* out = &decoded[((static_cast<std::size_t>(y) * width) + x) * 4];
+                    out[0] = red[texel];
+                    out[1] = green[texel];
+                    out[3] = 255;
+                }
+            }
+        }
+    }
+    return decoded;
+}
+
+// PSNR over the first channel_count channels of RGBA8 images.
+[[nodiscard]] auto channel_psnr(const std::vector<std::uint8_t>& reference, const std::vector<std::uint8_t>& decoded, const std::size_t channel_count) -> double
+{
+    double      squared_error = 0.0;
+    std::size_t sample_count  = 0;
+    for (std::size_t texel = 0; (texel * 4) < reference.size(); ++texel) {
+        for (std::size_t channel = 0; channel < channel_count; ++channel) {
+            const double difference = static_cast<double>(reference[(texel * 4) + channel]) - static_cast<double>(decoded[(texel * 4) + channel]);
+            squared_error += difference * difference;
+            ++sample_count;
+        }
+    }
+    if (squared_error == 0.0) {
+        return std::numeric_limits<double>::infinity();
+    }
+    return 10.0 * std::log10((255.0 * 255.0) / (squared_error / static_cast<double>(sample_count)));
+}
+
+class Astc_decoder
+{
+public:
+    Astc_decoder()
+    {
+        astcenc_config config{};
+        EXPECT_EQ(astcenc_config_init(ASTCENC_PRF_LDR, 4, 4, 1, ASTCENC_PRE_FASTEST, ASTCENC_FLG_DECOMPRESS_ONLY, &config), ASTCENC_SUCCESS);
+        EXPECT_EQ(astcenc_context_alloc(&config, 1, &m_context), ASTCENC_SUCCESS);
+    }
+    ~Astc_decoder() noexcept { astcenc_context_free(m_context); }
+    Astc_decoder(const Astc_decoder&) = delete;
+    Astc_decoder& operator=(const Astc_decoder&) = delete;
+
+    [[nodiscard]] auto decode_level_0(const std::vector<std::uint8_t>& blocks, const int width, const int height) -> std::vector<std::uint8_t>
+    {
+        std::vector<std::uint8_t> decoded(static_cast<std::size_t>(width) * height * 4);
+        void* slices[1] = { decoded.data() };
+        astcenc_image image{.dim_x = static_cast<unsigned int>(width), .dim_y = static_cast<unsigned int>(height), .dim_z = 1, .data_type = ASTCENC_TYPE_U8, .data = slices};
+        const astcenc_swizzle swizzle{ASTCENC_SWZ_R, ASTCENC_SWZ_G, ASTCENC_SWZ_B, ASTCENC_SWZ_A};
+        const std::size_t level_0_bytes = static_cast<std::size_t>((width + 3) / 4) * static_cast<std::size_t>((height + 3) / 4) * 16;
+        EXPECT_EQ(astcenc_decompress_image(m_context, blocks.data(), level_0_bytes, &image, &swizzle, 0), ASTCENC_SUCCESS);
+        return decoded;
+    }
+
+    // Share of the level 0 blocks that are dual plane blocks (astcenc_get_block_info()).
+    [[nodiscard]] auto get_dual_plane_share(const std::vector<std::uint8_t>& blocks, const int width, const int height) -> double
+    {
+        const std::size_t block_count = static_cast<std::size_t>((width + 3) / 4) * static_cast<std::size_t>((height + 3) / 4);
+        std::size_t dual = 0;
+        for (std::size_t i = 0; i < block_count; ++i) {
+            astcenc_block_info info{};
+            EXPECT_EQ(astcenc_get_block_info(m_context, &blocks[i * 16], &info), ASTCENC_SUCCESS);
+            if ((info.profile != ASTCENC_PRF_LDR) && (info.profile != ASTCENC_PRF_LDR_SRGB)) {
+                continue;
+            }
+            if (!info.is_constant_block && info.is_dual_plane_block) {
+                ++dual;
+            }
+        }
+        return static_cast<double>(dual) / static_cast<double>(block_count);
+    }
+
+private:
+    astcenc_context* m_context{nullptr};
+};
+
+[[nodiscard]] auto reduce_to(
+    const std::vector<std::uint8_t>& pixels,
+    const int                        size,
+    const Image_reduction&           reduction,
+    Image_info&                      out_info,
+    std::vector<std::uint8_t>&       out_pixels
+) -> bool
+{
+    return erhe::graphics::reduce_rgba8_image(make_info(size, size, Format::format_8_vec4_unorm), pixels, reduction, out_info, out_pixels);
+}
+
+TEST(Image_encoder, bc5_and_bc4_chains_have_the_reduced_size_and_level_count)
+{
+    // 48 x 36: edge blocks and odd levels (clamped past the edge).
+    constexpr int width  = 48;
+    constexpr int height = 36;
+    const std::vector<std::uint8_t> pixels = make_gradient(width, height);
+    for (const Block_encode_format encode_format : {Block_encode_format::bc5, Block_encode_format::bc4}) {
+        const Image_reduction reduction{.encode_format = encode_format};
+        Image_info                out_info{};
+        std::vector<std::uint8_t> out_pixels;
+        ASSERT_TRUE(erhe::graphics::reduce_rgba8_image(make_info(width, height, Format::format_8_vec4_unorm), pixels, reduction, out_info, out_pixels));
+        EXPECT_EQ(out_info.format, (encode_format == Block_encode_format::bc5) ? Format::format_bc5_unorm : Format::format_bc4_unorm);
+        EXPECT_EQ(out_info.level_count, erhe::graphics::get_texture_level_count(width, height));
+        EXPECT_EQ(out_pixels.size(), erhe::graphics::get_reduced_byte_count(make_info(width, height, Format::format_8_vec4_unorm), reduction));
+    }
+}
+
+TEST(Image_encoder, bc5_and_bc4_level_zero_decode_close_to_the_source)
+{
+    constexpr int size = 128;
+    const std::vector<std::uint8_t> pixels = make_two_channel_normals(size);
+    {
+        Image_info                out_info{};
+        std::vector<std::uint8_t> out_pixels;
+        ASSERT_TRUE(reduce_to(pixels, size, Image_reduction{.encode_format = Block_encode_format::bc5}, out_info, out_pixels));
+        EXPECT_GE(channel_psnr(pixels, decode_bc45_level_0(out_pixels, size, size, Block_encode_format::bc5), 2), 41.0);
+    }
+    {
+        Image_info                out_info{};
+        std::vector<std::uint8_t> out_pixels;
+        ASSERT_TRUE(reduce_to(pixels, size, Image_reduction{.encode_format = Block_encode_format::bc4}, out_info, out_pixels));
+        EXPECT_GE(channel_psnr(pixels, decode_bc45_level_0(out_pixels, size, size, Block_encode_format::bc4), 1), 41.0);
+    }
+}
+
+TEST(Image_encoder, bc5_and_bc4_constant_images_decode_exactly)
+{
+    constexpr int size = 16;
+    for (const std::uint8_t value : {std::uint8_t{0}, std::uint8_t{255}}) {
+        const std::vector<std::uint8_t> pixels = make_constant_image(size, value);
+        for (const bool bc5 : {true, false}) {
+            Image_info                out_info{};
+            std::vector<std::uint8_t> out_pixels;
+            ASSERT_TRUE(reduce_to(pixels, size, Image_reduction{.encode_format = bc5 ? Block_encode_format::bc5 : Block_encode_format::bc4}, out_info, out_pixels));
+            const std::vector<std::uint8_t> decoded = decode_bc45_level_0(out_pixels, size, size, bc5 ? Block_encode_format::bc5 : Block_encode_format::bc4);
+            for (std::size_t texel = 0; texel < (static_cast<std::size_t>(size) * size); ++texel) {
+                ASSERT_EQ(decoded[(texel * 4) + 0], value) << "red, value " << static_cast<int>(value);
+                if (bc5) {
+                    ASSERT_EQ(decoded[(texel * 4) + 1], value) << "green, value " << static_cast<int>(value);
+                }
+            }
+        }
+    }
+}
+
+TEST(Image_encoder, astc_dual_plane_config_writes_dual_plane_blocks_for_two_channel_normals)
+{
+    constexpr int    size  = 128;
+    constexpr double floor = 42.0; // the CPU encoder's floor; the GPU high encoder has 45
+    const std::vector<std::uint8_t> pixels = make_two_channel_normals(size);
+    Astc_decoder decoder;
+
+    Image_info                fast_info{};
+    std::vector<std::uint8_t> fast_blocks;
+    ASSERT_TRUE(reduce_to(pixels, size, Image_reduction{.encode_format = Block_encode_format::astc_4x4, .cpu_astc_effort = Cpu_astc_effort::fast}, fast_info, fast_blocks));
+    const double fast_share = decoder.get_dual_plane_share(fast_blocks, size, size);
+    const double fast_psnr  = channel_psnr(pixels, decoder.decode_level_0(fast_blocks, size, size), 2);
+
+    Image_info                medium_info{};
+    std::vector<std::uint8_t> medium_blocks;
+    ASSERT_TRUE(reduce_to(pixels, size, Image_reduction{.encode_format = Block_encode_format::astc_4x4, .cpu_astc_effort = Cpu_astc_effort::medium}, medium_info, medium_blocks));
+    const double medium_share = decoder.get_dual_plane_share(medium_blocks, size, size);
+    const double medium_psnr  = channel_psnr(pixels, decoder.decode_level_0(medium_blocks, size, size), 2);
+
+    Image_info                dual_info{};
+    std::vector<std::uint8_t> dual_blocks;
+    ASSERT_TRUE(reduce_to(pixels, size, Image_reduction{.encode_format = Block_encode_format::astc_4x4, .cpu_astc_effort = Cpu_astc_effort::medium_dual_plane}, dual_info, dual_blocks));
+    const double dual_share = decoder.get_dual_plane_share(dual_blocks, size, size);
+    const double dual_psnr  = channel_psnr(pixels, decoder.decode_level_0(dual_blocks, size, size), 2);
+
+    GTEST_LOG_(INFO) << "dual plane share / PSNR(R,G): fast " << fast_share << " / " << fast_psnr
+                     << ", medium " << medium_share << " / " << medium_psnr
+                     << ", medium_dual_plane " << dual_share << " / " << dual_psnr;
+    EXPECT_GE(dual_share, 0.5);
+    EXPECT_GE(dual_psnr, floor);
+    EXPECT_LT(fast_share, dual_share);
+    EXPECT_LT(fast_psnr, floor);
+}
+
+// Where medium quits early (a smooth field passes its 52.9 dB target in one plane), dual plane is what medium_dual_plane adds.
+TEST(Image_encoder, astc_dual_plane_config_beats_medium_where_medium_quits_early)
+{
+    constexpr int size = 512;
+    const std::vector<std::uint8_t> pixels = make_two_channel_normals(size);
+    Astc_decoder decoder;
+    Image_info                medium_info{};
+    std::vector<std::uint8_t> medium_blocks;
+    ASSERT_TRUE(reduce_to(pixels, size, Image_reduction{.encode_format = Block_encode_format::astc_4x4, .cpu_astc_effort = Cpu_astc_effort::medium}, medium_info, medium_blocks));
+    Image_info                dual_info{};
+    std::vector<std::uint8_t> dual_blocks;
+    ASSERT_TRUE(reduce_to(pixels, size, Image_reduction{.encode_format = Block_encode_format::astc_4x4, .cpu_astc_effort = Cpu_astc_effort::medium_dual_plane}, dual_info, dual_blocks));
+    const double medium_share = decoder.get_dual_plane_share(medium_blocks, size, size);
+    const double dual_share   = decoder.get_dual_plane_share(dual_blocks, size, size);
+    const double medium_psnr  = channel_psnr(pixels, decoder.decode_level_0(medium_blocks, size, size), 2);
+    const double dual_psnr    = channel_psnr(pixels, decoder.decode_level_0(dual_blocks, size, size), 2);
+    GTEST_LOG_(INFO) << "512: medium share / PSNR " << medium_share << " / " << medium_psnr << ", medium_dual_plane " << dual_share << " / " << dual_psnr;
+    EXPECT_GE(dual_share, 0.5);
+    EXPECT_GE(dual_share, medium_share + 0.2);
+    EXPECT_GE(dual_psnr, medium_psnr + 1.0);
+}
+
+// Not a test of anything: wall time and PSNR of one chain per format and config (doc/plans/metal_block_compression.md "Measurements").
+TEST(Image_encoder, DISABLED_encode_timing)
+{
+    class Timing_case
+    {
+    public:
+        const char*         name;
+        Block_encode_format encode_format;
+        Cpu_astc_effort     effort;
+    };
+    const Timing_case cases[] = {
+        {"bc7",                         Block_encode_format::bc7,      Cpu_astc_effort::fast},
+        {"bc5",                         Block_encode_format::bc5,      Cpu_astc_effort::fast},
+        {"bc4",                         Block_encode_format::bc4,      Cpu_astc_effort::fast},
+        {"astc_4x4 fast",               Block_encode_format::astc_4x4, Cpu_astc_effort::fast},
+        {"astc_4x4 medium",             Block_encode_format::astc_4x4, Cpu_astc_effort::medium},
+        {"astc_4x4 medium_dual_plane",  Block_encode_format::astc_4x4, Cpu_astc_effort::medium_dual_plane}
+    };
+    Astc_decoder decoder;
+    for (const int size : {1024, 2048}) {
+        const std::vector<std::uint8_t> pixels = make_two_channel_normals(size);
+        for (const Timing_case& timing_case : cases) {
+            Image_info                out_info{};
+            std::vector<std::uint8_t> out_pixels;
+            const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
+            const bool ok = reduce_to(pixels, size, Image_reduction{.encode_format = timing_case.encode_format, .cpu_astc_effort = timing_case.effort}, out_info, out_pixels);
+            const double milliseconds = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+            ASSERT_TRUE(ok);
+            double psnr = -1.0; // BC7 has no decoder in this test (Block_compressor_test.reduction_encodes_levels_on_the_cpu)
+            double share = -1.0;
+            if (timing_case.encode_format == Block_encode_format::bc5) {
+                psnr = channel_psnr(pixels, decode_bc45_level_0(out_pixels, size, size, Block_encode_format::bc5), 2);
+            } else if (timing_case.encode_format == Block_encode_format::bc4) {
+                psnr = channel_psnr(pixels, decode_bc45_level_0(out_pixels, size, size, Block_encode_format::bc4), 1);
+            } else if (timing_case.encode_format == Block_encode_format::astc_4x4) {
+                psnr  = channel_psnr(pixels, decoder.decode_level_0(out_pixels, size, size), 2);
+                share = decoder.get_dual_plane_share(out_pixels, size, size);
+            }
+            GTEST_LOG_(INFO) << "encode_timing " << size << " " << timing_case.name << ": " << milliseconds << " ms, PSNR(level 0) " << psnr
+                             << ", dual plane share " << share;
+        }
+    }
+}
+
+} // anonymous namespace

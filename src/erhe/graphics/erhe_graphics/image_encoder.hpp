@@ -15,8 +15,8 @@ enum class Block_encode_format : unsigned int {
     none = 0, // keep RGBA8
     bc7,
     astc_4x4,
-    bc5, // R and G; the GPU compressor only
-    bc4  // R; the GPU compressor only
+    bc5, // R and G
+    bc4  // R
 };
 
 // The resampling filter of the levels (doc/erhe/graphics.md "Image reduction").
@@ -63,10 +63,18 @@ public:
     float                         strength        {1.0f};
 };
 
+// The astc-encoder config of the CPU ASTC levels (doc/plans/metal_block_compression.md "ASTC dual plane on the CPU").
+enum class Cpu_astc_effort : unsigned int {
+    fast = 0,         // preset fastest
+    medium,           // preset medium
+    medium_dual_plane // preset medium searching dual plane blocks always; for two channel images (R and G)
+};
+
 class Image_reduction
 {
 public:
     Block_encode_format    encode_format    {Block_encode_format::none};
+    Cpu_astc_effort        cpu_astc_effort  {Cpu_astc_effort::fast}; // astc_4x4 levels the CPU encodes
     int                    downscale_levels {0}; // halvings of the source before anything else
     int                    max_level_count  {0}; // encoded levels at most; 0 for the full chain
     Mip_filtering          mip_filtering    {};

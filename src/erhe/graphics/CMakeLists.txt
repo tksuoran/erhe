@@ -278,7 +278,6 @@ set(_astcenc_sources
     astcenc_weight_quant_xfer_tables.cpp
 )
 list(TRANSFORM _astcenc_sources PREPEND "${astcenc_SOURCE_DIR}/Source/")
-target_sources(${_interface_target} PRIVATE ${_astcenc_sources})
 set_source_files_properties(${_astcenc_sources} PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 if (MSVC)
     # Third-party source: exempt from warnings-as-errors.
@@ -293,20 +292,40 @@ target_include_directories(${_interface_target} SYSTEM PRIVATE "${astcenc_SOURCE
 # basis_universal package (built on every platform, unlike the encoder below).
 set(_basisu_standalone_sources
     "${basis_universal_SOURCE_DIR}/encoder/basisu_bc7e_scalar.cpp"
+    "${basis_universal_SOURCE_DIR}/encoder/basisu_bc15_spmd.cpp"
     "${basis_universal_SOURCE_DIR}/encoder/basisu_resampler.cpp"
     "${basis_universal_SOURCE_DIR}/encoder/basisu_resample_filters.cpp"
 )
-target_sources(${_interface_target} PRIVATE ${_basisu_standalone_sources})
 set_source_files_properties(${_basisu_standalone_sources} PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+# BC4 and BC5 encoders (scalar): the SSE 4.1 kernel is not built.
+set_source_files_properties(
+    "${basis_universal_SOURCE_DIR}/encoder/basisu_bc15_spmd.cpp"
+    PROPERTIES COMPILE_DEFINITIONS "BASISU_SUPPORT_SSE=0;BASISU_SUPPORT_OPENCL=0;BASISU_SUPPORT_ASTCENC=0"
+)
 if (MSVC)
     set_source_files_properties(${_basisu_standalone_sources} PROPERTIES COMPILE_OPTIONS "/WX-;/W0")
 else ()
     set_source_files_properties(${_basisu_standalone_sources} PROPERTIES COMPILE_OPTIONS "-Wno-error;-w")
 endif ()
 
+# The encoder sources above are their own library so that Debug can optimize
+# them (doc/cmake_conventions.md "Dependencies"); MSVC keeps its Debug flags,
+# whose /RTC1 excludes /O2.
+set(_encoders_target "erhe_graphics_encoders")
+add_library(${_encoders_target} STATIC ${_astcenc_sources} ${_basisu_standalone_sources})
+target_compile_features(${_encoders_target} PRIVATE cxx_std_20)
+target_include_directories(${_encoders_target} SYSTEM PRIVATE "${astcenc_SOURCE_DIR}/Source" "${basis_universal_SOURCE_DIR}")
+if (XCODE)
+    # Xcode drops per-config compile options; its optimization level is a build setting.
+    set_target_properties(${_encoders_target} PROPERTIES "XCODE_ATTRIBUTE_GCC_OPTIMIZATION_LEVEL[variant=Debug]" "2")
+elseif (NOT MSVC)
+    target_compile_options(${_encoders_target} PRIVATE "$<$<CONFIG:Debug>:-O2>")
+endif ()
+target_link_libraries(${_interface_target} PUBLIC ${_encoders_target})
+
 # Basis Universal encoder (basis_encoder: Export's Basis texture items,
 # doc/erhe/graphics.md "Basis Universal encoder"), from the same download as
-# the transcoder above, which it links against; bc7e_scalar and the resampler are listed above.
+# the transcoder above, which it links against; bc7e_scalar, bc15_spmd and the resampler are listed above.
 # Without ERHE_BASIS_ENCODER (Android) basis_encoder_none.cpp reports it absent.
 if (ERHE_BASIS_ENCODER)
     set(_basisu_encoder_sources
@@ -317,7 +336,6 @@ if (ERHE_BASIS_ENCODER)
         basisu_astc_ldr_fencode.cpp
         basisu_backend.cpp
         basisu_basis_file.cpp
-        basisu_bc15_spmd.cpp
         basisu_bc15_spmd_sse.cpp
         basisu_bc7enc.cpp
         basisu_comp.cpp

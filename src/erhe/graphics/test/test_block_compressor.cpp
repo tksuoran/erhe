@@ -42,7 +42,7 @@ using erhe::dataformat::Format;
 
 constexpr int c_size = 128;
 
-enum class Psnr_channels : unsigned int { rgb, rg };
+enum class Psnr_channels : unsigned int { rgb, rg, r };
 
 // Smooth gradients with a sine pattern in blue and a small high contrast checker.
 [[nodiscard]] auto make_color_image() -> std::vector<std::uint8_t>
@@ -88,7 +88,7 @@ enum class Psnr_channels : unsigned int { rgb, rg };
 
 [[nodiscard]] auto psnr(std::span<const std::uint8_t> reference, std::span<const std::uint8_t> decoded, const Psnr_channels channels) -> double
 {
-    const std::size_t channel_count = (channels == Psnr_channels::rgb) ? 3 : 2;
+    const std::size_t channel_count = (channels == Psnr_channels::rgb) ? 3 : ((channels == Psnr_channels::rg) ? 2 : 1);
     double      squared_error = 0.0;
     std::size_t sample_count  = 0;
     for (std::size_t texel = 0; (texel * 4) < reference.size(); ++texel) {
@@ -157,6 +157,7 @@ enum class Psnr_channels : unsigned int { rgb, rg };
     const mango::u32 compression =
         (format == Format::format_bc7_unorm) ? static_cast<mango::u32>(mango::image::TextureCompression::BC7_UNORM) :
         (format == Format::format_bc5_unorm) ? static_cast<mango::u32>(mango::image::TextureCompression::BC5_UNORM) :
+        (format == Format::format_bc4_unorm) ? static_cast<mango::u32>(mango::image::TextureCompression::BC4_UNORM) :
         static_cast<mango::u32>(mango::image::TextureCompression::NONE);
     const mango::image::TextureCompression info{compression};
     const mango::image::Surface surface{
@@ -550,6 +551,59 @@ TEST_F(Block_compressor_test, reduction_encodes_levels_on_the_gpu)
         EXPECT_EQ(cpu_info.format, gpu_info.format);
         EXPECT_EQ(cpu_chain.size(), gpu_chain.size());
         EXPECT_NE(cpu_chain, gpu_chain) << "the CPU and GPU encoders write the same bytes";
+    }
+}
+
+// reduce_rgba8_image without a compressor: the CPU encoders of every format hold the floors of the GPU cases.
+TEST_F(Block_compressor_test, reduction_encodes_levels_on_the_cpu)
+{
+    class Cpu_case
+    {
+    public:
+        Block_encode_format encode_format;
+        Cpu_astc_effort     effort;
+        Format              format;
+        bool                normal_image;
+        Psnr_channels       channels;
+        double              floor;
+    };
+    const Cpu_case cases[] = {
+        {Block_encode_format::bc7,      Cpu_astc_effort::fast,              Format::format_bc7_unorm,       false, Psnr_channels::rgb, 40.0},
+        {Block_encode_format::bc5,      Cpu_astc_effort::fast,              Format::format_bc5_unorm,       true,  Psnr_channels::rg,  41.0},
+        {Block_encode_format::bc4,      Cpu_astc_effort::fast,              Format::format_bc4_unorm,       true,  Psnr_channels::r,   41.0},
+        {Block_encode_format::astc_4x4, Cpu_astc_effort::medium,            Format::format_astc_4x4_unorm,  false, Psnr_channels::rgb, 44.0},
+        {Block_encode_format::astc_4x4, Cpu_astc_effort::medium_dual_plane, Format::format_astc_4x4_unorm,  true,  Psnr_channels::rg,  42.0} // the CPU encoder's floor; the GPU high encoder has 45
+    };
+    const std::vector<std::uint8_t> color  = make_color_image();
+    const std::vector<std::uint8_t> normal = make_normal_image();
+    const Image_info source_info{
+        .width       = c_size,
+        .height      = c_size,
+        .depth       = 1,
+        .level_count = 1,
+        .row_stride  = c_size * 4,
+        .format      = Format::format_8_vec4_unorm
+    };
+    for (const Cpu_case& cpu_case : cases) {
+        const std::vector<std::uint8_t>& source = cpu_case.normal_image ? normal : color;
+        const Image_reduction reduction{.encode_format = cpu_case.encode_format, .cpu_astc_effort = cpu_case.effort};
+        Image_info                info{};
+        std::vector<std::uint8_t> chain;
+        ASSERT_TRUE(reduce_rgba8_image(source_info, source, reduction, info, chain)) << erhe::dataformat::c_str(cpu_case.format);
+        EXPECT_EQ(info.format, cpu_case.format);
+        EXPECT_EQ(info.level_count, get_texture_level_count(c_size, c_size));
+        EXPECT_EQ(chain.size(), get_reduced_byte_count(source_info, reduction));
+
+        Block_compression_result level_0{};
+        level_0.status = Block_compression_status::ready;
+        level_0.format = cpu_case.format;
+        level_0.width  = c_size;
+        level_0.height = c_size;
+        const std::size_t level_0_bytes = erhe::dataformat::get_image_level_size_bytes(cpu_case.format, c_size, c_size);
+        ASSERT_GE(chain.size(), level_0_bytes);
+        level_0.blocks.assign(chain.begin(), chain.begin() + static_cast<std::ptrdiff_t>(level_0_bytes));
+        const double lowest = expect_psnr_floor(source, level_0, cpu_case.channels, cpu_case.floor);
+        GTEST_LOG_(INFO) << erhe::dataformat::c_str(cpu_case.format) << " lowest PSNR " << lowest;
     }
 }
 

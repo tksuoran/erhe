@@ -70,6 +70,7 @@ dependencies. The configure options themselves are tabulated in
   user to prepare one when none exists), commit there, then prompt the user to
   arrange branches and perform pushes - never push yourself. Bump the
   `CPMAddPackage` `GIT_TAG` only after the commit is on GitHub.
+- **Encoder sources are optimized in Debug.** The astc-encoder and basis_universal sources compiled into `erhe_graphics` get `-O2` in the Debug config on clang and gcc (astc-encoder at `-O0` is 60 - 100 times slower, which makes Debug editor runs unusable); MSVC keeps its Debug flags, whose `/RTC1` excludes `/O2`.
 - Reading third-party sources: CPM fetches every dependency's sources into
   `.cpm_cache/` at configure time; read them there.
 - Geogram's submodules in the CPM cache (`OpenNL`, `amgcl`, `libMeshb`,

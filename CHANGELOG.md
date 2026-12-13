@@ -9,6 +9,7 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::graphics`: `reduce_rgba8_image()` encodes `Block_encode_format::bc5` and `bc4` on the CPU (basis_universal's scalar BC4 / BC5 encoder), and `Cpu_astc_effort` with `Image_reduction::cpu_astc_effort` (default `fast`, the previous encoder) chooses the astc-encoder config of the CPU ASTC levels: `fast`, `medium`, `medium_dual_plane` (`doc/plans/metal_block_compression.md`).
 - `erhe::graphics`: `Mip_filter::kaiser` and `Mip_filter::mitchell`, and `Mip_filtering::lobes` (2 to 4, also the Lanczos `a`) and `kaiser_alpha` (0 to 16): a separable scalar kernel path beside LANCIR (`doc/erhe/graphics.md` "Filters").
 - `erhe::graphics`: `Mip_content` and `Mip_filtering::content`: unit vector levels (normal maps) are normalized at every level and may be written as X and Y alone (`doc/erhe/graphics.md` "Image content").
 - `erhe::graphics`: `Mip_roughness_widening`, `Image_reduction::roughness_widening` and a defaulted last parameter of `make_rgba8_mip_chain()`: a channel of the levels below 0 is widened by the spread of the level 0 unit vectors under each texel (`doc/erhe/graphics.md` "Normal variance into roughness").
