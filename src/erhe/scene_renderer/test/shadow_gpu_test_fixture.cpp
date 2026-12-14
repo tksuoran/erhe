@@ -163,14 +163,16 @@ void Shadow_gpu_test::SetUp()
 
     erhe::graphics::Device& graphics_device = device();
 
-    m_mesh_memory = std::make_unique<Mesh_memory>(m_mesh_memory_config, graphics_device);
-    m_program_interface_config.shader_paths = {
-        repo_path("res/shaders"),
-        repo_path("src/erhe/scene_renderer/test/shaders")
-    };
-    m_program_interface    = std::make_unique<Program_interface>(graphics_device, *m_mesh_memory, m_program_interface_config);
-    m_shader_variant_cache = std::make_unique<Shader_variant_cache>(graphics_device, *m_program_interface);
-    m_fallback_sampler     = std::make_unique<erhe::graphics::Sampler>(
+    if (!s_mesh_memory) {
+        s_mesh_memory = std::make_unique<Mesh_memory>(s_mesh_memory_config, graphics_device);
+        s_program_interface_config.shader_paths = {
+            repo_path("res/shaders"),
+            repo_path("src/erhe/scene_renderer/test/shaders")
+        };
+        s_program_interface    = std::make_unique<Program_interface>(graphics_device, *s_mesh_memory, s_program_interface_config);
+        s_shader_variant_cache = std::make_unique<Shader_variant_cache>(graphics_device, *s_program_interface);
+    }
+    m_fallback_sampler = std::make_unique<erhe::graphics::Sampler>(
         graphics_device,
         erhe::graphics::Sampler_create_info{.debug_label = "shadow test fallback sampler"}
     );
@@ -183,8 +185,8 @@ void Shadow_gpu_test::SetUp()
             m_material_set = std::make_unique<Material_set>(
                 Material_set_create_info{
                     .graphics_device        = &graphics_device,
-                    .material_interface     = &m_program_interface->material_interface,
-                    .bind_group_layout      = m_program_interface->bind_group_layout.get(),
+                    .material_interface     = &s_program_interface->material_interface,
+                    .bind_group_layout      = s_program_interface->bind_group_layout.get(),
                     .fallback_texture       = m_fallback_texture.get(),
                     .fallback_sampler       = m_fallback_sampler.get(),
                     .max_textures           = 16,
@@ -192,9 +194,9 @@ void Shadow_gpu_test::SetUp()
                     .debug_label            = erhe::utility::Debug_label{"shadow test material set"}
                 }
             );
-            m_pass_resources   = std::make_unique<Scene_pass_resources>(graphics_device, command_buffer, *m_program_interface, nullptr, *m_material_set);
-            m_forward_renderer = std::make_unique<Forward_renderer>(graphics_device, *m_mesh_memory, *m_program_interface, *m_shader_variant_cache, *m_pass_resources);
-            m_shadow_renderer  = std::make_unique<Shadow_renderer>(graphics_device, command_buffer, *m_mesh_memory, *m_program_interface, *m_shader_variant_cache);
+            m_pass_resources   = std::make_unique<Scene_pass_resources>(graphics_device, command_buffer, *s_program_interface, nullptr, *m_material_set);
+            m_forward_renderer = std::make_unique<Forward_renderer>(graphics_device, *s_mesh_memory, *s_program_interface, *s_shader_variant_cache, *m_pass_resources);
+            m_shadow_renderer  = std::make_unique<Shadow_renderer>(graphics_device, command_buffer, *s_mesh_memory, *s_program_interface, *s_shader_variant_cache);
         }
     );
 
@@ -290,10 +292,14 @@ void Shadow_gpu_test::TearDown()
     m_material_set.reset();
     m_fallback_sampler.reset();
     m_fallback_texture.reset();
-    m_shader_variant_cache.reset();
-    m_program_interface.reset();
-    m_mesh_memory.reset();
     Gpu_test::TearDown();
+}
+
+void Shadow_gpu_test::TearDownTestSuite()
+{
+    s_shader_variant_cache.reset();
+    s_program_interface.reset();
+    s_mesh_memory.reset();
 }
 
 auto Shadow_gpu_test::get_shadow_depth_formats() -> std::vector<erhe::dataformat::Format>
@@ -358,7 +364,7 @@ auto Shadow_gpu_test::make_box_mesh(const char* name, const glm::vec3& min_corne
 
     std::optional<erhe::primitive::Buffer_mesh> buffer_mesh = erhe::primitive::build_buffer_mesh_from_triangle_soup(
         soup,
-        m_mesh_memory->make_primitive_buffer_info()
+        s_mesh_memory->make_primitive_buffer_info()
     );
     EXPECT_TRUE(buffer_mesh.has_value()) << "box mesh build failed";
     if (!buffer_mesh.has_value()) {
@@ -375,7 +381,7 @@ void Shadow_gpu_test::flush_meshes()
 {
     submit_and_wait(
         [&](erhe::graphics::Command_buffer& command_buffer) {
-            m_mesh_memory->flush(command_buffer);
+            s_mesh_memory->flush(command_buffer);
         }
     );
 }
@@ -438,7 +444,7 @@ void Shadow_gpu_test::add_sphere(const glm::vec3& center, const float radius, co
     }
     std::optional<erhe::primitive::Buffer_mesh> buffer_mesh = erhe::primitive::build_buffer_mesh_from_triangle_soup(
         soup,
-        m_mesh_memory->make_primitive_buffer_info()
+        s_mesh_memory->make_primitive_buffer_info()
     );
     ASSERT_TRUE(buffer_mesh.has_value()) << "sphere mesh build failed";
     std::shared_ptr<erhe::scene::Mesh> mesh = std::make_shared<erhe::scene::Mesh>("caster sphere");
@@ -502,7 +508,7 @@ void Shadow_gpu_test::set_light(const Shadow_light_kind light_kind, const Shadow
 
     const std::shared_ptr<erhe::scene::Light> lights[] = { m_light };
     m_light_set.invalidate();
-    m_light_set.resolve(std::span<const std::shared_ptr<erhe::scene::Light>>{lights}, Light_count_limits::uniform(1, 0), m_program_interface->light_interface.max_light_count);
+    m_light_set.resolve(std::span<const std::shared_ptr<erhe::scene::Light>>{lights}, Light_count_limits::uniform(1, 0), s_program_interface->light_interface.max_light_count);
 }
 
 void Shadow_gpu_test::render_shadow_map(const Shadow_map_settings& settings)
@@ -930,7 +936,7 @@ auto Shadow_gpu_test::get_tie_stages(const Shadow_filter_case& filter_case) -> e
         .no_vertex_input = true
     };
     erhe::graphics::Shader_stages_prototype prototype = erhe::graphics::build_shader_stages(
-        m_program_interface->make_prototype(std::move(create_info))
+        s_program_interface->make_prototype(std::move(create_info))
     );
     EXPECT_TRUE(prototype.is_valid()) << "shadow_tie shader failed to compile/link";
     if (!prototype.is_valid()) {

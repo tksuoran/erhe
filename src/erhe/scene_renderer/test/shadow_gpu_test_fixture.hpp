@@ -177,6 +177,8 @@ protected:
     static constexpr int   c_tie_height      = 128;
     static constexpr int   c_tie_max_ulps    = 4;     // k runs -c_tie_max_ulps .. +c_tie_max_ulps
 
+    static void TearDownTestSuite();
+
     void SetUp   () override;
     void TearDown() override;
 
@@ -210,8 +212,8 @@ protected:
     // the distance technique every k band evaluates the same head-on tie.
     [[nodiscard]] auto render_tie(const Shadow_filter_case& filter_case) -> Shadow_tie_result;
 
-    [[nodiscard]] auto get_program_interface() -> Program_interface& { return *m_program_interface; }
-    [[nodiscard]] auto get_mesh_memory      () -> Mesh_memory&       { return *m_mesh_memory; }
+    [[nodiscard]] auto get_program_interface() -> Program_interface& { return *s_program_interface; }
+    [[nodiscard]] auto get_mesh_memory      () -> Mesh_memory&       { return *s_mesh_memory; }
     [[nodiscard]] auto get_light_projections() const -> const Light_projections& { return m_light_projections; }
     [[nodiscard]] auto get_world_from_station() const -> const glm::mat4& { return m_world_from_station; }
 
@@ -220,11 +222,13 @@ private:
     [[nodiscard]] auto get_tie_stages(const Shadow_filter_case& filter_case) -> erhe::graphics::Shader_stages*;
     void flush_meshes();
 
-    Mesh_memory_config                                         m_mesh_memory_config{};
-    std::unique_ptr<Mesh_memory>                               m_mesh_memory;
-    Program_interface_config                                   m_program_interface_config{};
-    std::unique_ptr<Program_interface>                         m_program_interface;
-    std::unique_ptr<Shader_variant_cache>                      m_shader_variant_cache;
+    // Shared by the cases of a suite, made by the first one: loading the shader variants is most of a case's time.
+    static inline Mesh_memory_config                           s_mesh_memory_config{};
+    static inline std::unique_ptr<Mesh_memory>                 s_mesh_memory;
+    static inline Program_interface_config                     s_program_interface_config{};
+    static inline std::unique_ptr<Program_interface>           s_program_interface;
+    static inline std::unique_ptr<Shader_variant_cache>        s_shader_variant_cache;
+
     std::shared_ptr<erhe::graphics::Texture>                   m_fallback_texture;
     std::unique_ptr<erhe::graphics::Sampler>                   m_fallback_sampler;
     std::unique_ptr<Material_set>                              m_material_set;
