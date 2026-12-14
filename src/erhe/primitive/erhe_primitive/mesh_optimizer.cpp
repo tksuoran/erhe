@@ -203,7 +203,9 @@ auto optimize_indexed_mesh(
     result.statistics.vertex_count_before = vertex_count_in;
     result.statistics.triangle_count      = triangle_count;
 
-    {
+    // The overdraw figure rasterizes the mesh: for small meshes it costs more than the optimization.
+    result.statistics.analyzed = log_primitive->should_log(spdlog::level::debug);
+    if (result.statistics.analyzed) {
         const meshopt_VertexCacheStatistics before_cache = meshopt_analyzeVertexCache(
             indices.data(), index_count, vertex_count_in, cache_size, warp_size, primgroup_size
         );
@@ -374,7 +376,7 @@ auto optimize_indexed_mesh(
     }
 
     result.statistics.vertex_count_after = vertex_count_out;
-    {
+    if (result.statistics.analyzed) {
         const meshopt_VertexCacheStatistics after_cache = meshopt_analyzeVertexCache(
             indices.data(), index_count, vertex_count_out, cache_size, warp_size, primgroup_size
         );
@@ -878,22 +880,22 @@ auto encode_implicit_sum_joint_weights(const glm::vec4& sorted_weights) -> std::
 
 auto Mesh_optimize_totals::acmr_before() const -> float
 {
-    return (triangle_count > 0) ? static_cast<float>(acmr_before_weighted / static_cast<double>(triangle_count)) : 0.0f;
+    return (analyzed_triangle_count > 0) ? static_cast<float>(acmr_before_weighted / static_cast<double>(analyzed_triangle_count)) : 0.0f;
 }
 
 auto Mesh_optimize_totals::acmr_after() const -> float
 {
-    return (triangle_count > 0) ? static_cast<float>(acmr_after_weighted / static_cast<double>(triangle_count)) : 0.0f;
+    return (analyzed_triangle_count > 0) ? static_cast<float>(acmr_after_weighted / static_cast<double>(analyzed_triangle_count)) : 0.0f;
 }
 
 auto Mesh_optimize_totals::overdraw_before() const -> float
 {
-    return (triangle_count > 0) ? static_cast<float>(overdraw_before_weighted / static_cast<double>(triangle_count)) : 0.0f;
+    return (analyzed_triangle_count > 0) ? static_cast<float>(overdraw_before_weighted / static_cast<double>(analyzed_triangle_count)) : 0.0f;
 }
 
 auto Mesh_optimize_totals::overdraw_after() const -> float
 {
-    return (triangle_count > 0) ? static_cast<float>(overdraw_after_weighted / static_cast<double>(triangle_count)) : 0.0f;
+    return (analyzed_triangle_count > 0) ? static_cast<float>(overdraw_after_weighted / static_cast<double>(analyzed_triangle_count)) : 0.0f;
 }
 
 namespace {
@@ -903,6 +905,11 @@ namespace {
 // the main thread, and no one of those owns the answer.
 std::mutex           g_totals_mutex;
 Mesh_optimize_totals g_totals;
+
+[[nodiscard]] auto percent_change(const std::size_t before, const std::size_t after) -> float
+{
+    return (before > 0) ? (100.0f * (static_cast<float>(after) - static_cast<float>(before)) / static_cast<float>(before)) : 0.0f;
+}
 
 } // anonymous namespace
 
@@ -925,27 +932,27 @@ void log_mesh_optimize_totals()
         return;
     }
     log_primitive->info(
-        "mesh optimize totals: {} primitives, "
-        "vertices {} -> {} ({:+.1f}%), {} triangles, ACMR {:.3f} -> {:.3f}, overdraw {:.3f} -> {:.3f}, "
-        "fetch {} -> {} bytes ({:+.1f}%), {:.1f} ms total",
+        "mesh optimize totals: {} primitives, vertices {} -> {} ({:+.1f}%), {} triangles, {:.1f} ms total",
         totals.primitive_count,
         totals.vertex_count_before,
         totals.vertex_count_after,
-        (totals.vertex_count_before > 0)
-            ? 100.0f * (static_cast<float>(totals.vertex_count_after) - static_cast<float>(totals.vertex_count_before)) / static_cast<float>(totals.vertex_count_before)
-            : 0.0f,
+        percent_change(totals.vertex_count_before, totals.vertex_count_after),
         totals.triangle_count,
-        totals.acmr_before(),
-        totals.acmr_after(),
-        totals.overdraw_before(),
-        totals.overdraw_after(),
-        totals.fetch_bytes_before,
-        totals.fetch_bytes_after,
-        (totals.fetch_bytes_before > 0)
-            ? 100.0f * (static_cast<float>(totals.fetch_bytes_after) - static_cast<float>(totals.fetch_bytes_before)) / static_cast<float>(totals.fetch_bytes_before)
-            : 0.0f,
         1000.0 * totals.elapsed_seconds
     );
+    if (totals.analyzed_triangle_count > 0) {
+        log_primitive->debug(
+            "mesh optimize totals analysis: {} triangles, ACMR {:.3f} -> {:.3f}, overdraw {:.3f} -> {:.3f}, fetch {} -> {} bytes ({:+.1f}%)",
+            totals.analyzed_triangle_count,
+            totals.acmr_before(),
+            totals.acmr_after(),
+            totals.overdraw_before(),
+            totals.overdraw_after(),
+            totals.fetch_bytes_before,
+            totals.fetch_bytes_after,
+            percent_change(totals.fetch_bytes_before, totals.fetch_bytes_after)
+        );
+    }
 }
 
 void log_mesh_optimize_statistics(const std::string_view name, const Mesh_optimize_statistics& statistics)
@@ -956,6 +963,7 @@ void log_mesh_optimize_statistics(const std::string_view name, const Mesh_optimi
         g_totals.vertex_count_before += statistics.vertex_count_before;
         g_totals.vertex_count_after  += statistics.vertex_count_after;
         g_totals.triangle_count           += statistics.triangle_count;
+        g_totals.analyzed_triangle_count  += statistics.analyzed ? statistics.triangle_count : 0;
         g_totals.fetch_bytes_before       += statistics.fetch_bytes_before;
         g_totals.fetch_bytes_after        += statistics.fetch_bytes_after;
         const double triangles = static_cast<double>(statistics.triangle_count);
@@ -967,23 +975,26 @@ void log_mesh_optimize_statistics(const std::string_view name, const Mesh_optimi
     }
 
     log_primitive->info(
-        "mesh optimize {}: {} triangles, vertices {} -> {} ({:+.1f}%), ACMR {:.3f} -> {:.3f}, "
-        "overdraw {:.3f} -> {:.3f}, fetch {} -> {} bytes, {:.1f} ms",
+        "mesh optimize {}: {} triangles, vertices {} -> {} ({:+.1f}%), {:.1f} ms",
         name,
         statistics.triangle_count,
         statistics.vertex_count_before,
         statistics.vertex_count_after,
-        (statistics.vertex_count_before > 0)
-            ? 100.0f * (static_cast<float>(statistics.vertex_count_after) - static_cast<float>(statistics.vertex_count_before)) / static_cast<float>(statistics.vertex_count_before)
-            : 0.0f,
-        statistics.acmr_before,
-        statistics.acmr_after,
-        statistics.overdraw_before,
-        statistics.overdraw_after,
-        statistics.fetch_bytes_before,
-        statistics.fetch_bytes_after,
+        percent_change(statistics.vertex_count_before, statistics.vertex_count_after),
         1000.0f * statistics.elapsed_seconds
     );
+    if (statistics.analyzed) {
+        log_primitive->debug(
+            "mesh optimize analysis {}: ACMR {:.3f} -> {:.3f}, overdraw {:.3f} -> {:.3f}, fetch {} -> {} bytes",
+            name,
+            statistics.acmr_before,
+            statistics.acmr_after,
+            statistics.overdraw_before,
+            statistics.overdraw_after,
+            statistics.fetch_bytes_before,
+            statistics.fetch_bytes_after
+        );
+    }
 }
 
 } // namespace erhe::primitive

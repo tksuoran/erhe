@@ -242,8 +242,14 @@ Without worker contexts everything builds synchronously in the commit.
 
 ### Statistics
 
-Per-primitive log line (counts, ACMR / overdraw / fetch before-after, weld
-delta, elapsed) plus a process-wide `Mesh_optimize_totals`; the MCP
+ACMR, overdraw and fetch bytes before and after are measured only while
+`erhe.primitive.primitive` logs at debug (`logging.json`, or the MCP
+`set_log_levels` tool): `meshopt_analyzeOverdraw()` rasterizes the mesh, which
+costs more than the optimization of a small one. `Mesh_optimize_statistics::analyzed`
+and `Mesh_optimize_totals::analyzed_triangle_count` (the triangles the means
+are over) say whether they were.
+
+Per-primitive log line (counts, weld delta, elapsed) plus a process-wide `Mesh_optimize_totals`; the MCP
 `get_memory_usage` tool's `mesh_optimization` section is the only complete
 aggregate -- geometry-path optimizations land asynchronously in deferred
 finalize tasks, so no single log point has them all (the

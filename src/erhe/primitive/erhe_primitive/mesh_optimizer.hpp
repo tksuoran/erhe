@@ -39,13 +39,15 @@ public:
 // Before/after measurements from meshopt_analyze*(), for logging. The "after"
 // fields stay zero when no optimization ran (Mesh_optimize_result::triangle_soup
 // null) - they are never seeded from the "before" values, so a consumer can tell
-// "unchanged" from "not measured".
+// "unchanged" from "not measured". ACMR, overdraw and fetch are measured when
+// erhe.primitive.primitive logs at debug (doc/erhe/meshoptimizer_integration.md "Statistics").
 class Mesh_optimize_statistics
 {
 public:
     std::size_t vertex_count_before{0};
     std::size_t vertex_count_after {0};
     std::size_t triangle_count     {0};
+    bool        analyzed           {false}; // the figures below are measured
 
     float acmr_before        {0.0f}; // meshopt_analyzeVertexCache().acmr
     float acmr_after         {0.0f};
@@ -318,6 +320,7 @@ public:
     std::size_t vertex_count_before  {0};
     std::size_t vertex_count_after   {0};
     std::size_t triangle_count       {0};
+    std::size_t analyzed_triangle_count{0}; // of the primitives the figures below were measured for
     std::size_t fetch_bytes_before   {0};
     std::size_t fetch_bytes_after    {0};
     double      acmr_before_weighted {0.0}; // sum of acmr * triangle_count
@@ -326,7 +329,7 @@ public:
     double      overdraw_after_weighted {0.0};
     double      elapsed_seconds      {0.0};
 
-    // Triangle-weighted means, 0 when nothing measured.
+    // Triangle-weighted means over the analyzed primitives, 0 when there is none.
     [[nodiscard]] auto acmr_before    () const -> float;
     [[nodiscard]] auto acmr_after     () const -> float;
     [[nodiscard]] auto overdraw_before() const -> float;

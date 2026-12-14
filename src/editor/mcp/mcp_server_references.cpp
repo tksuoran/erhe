@@ -364,6 +364,7 @@ auto Mcp_server::query_memory_usage(const json& args) -> std::string
             {"vertex_count_before", totals.vertex_count_before},
             {"vertex_count_after",  totals.vertex_count_after},
             {"triangle_count",      totals.triangle_count},
+            {"analyzed_triangle_count", totals.analyzed_triangle_count},
             {"acmr_before",         totals.acmr_before()},
             {"acmr_after",          totals.acmr_after()},
             {"overdraw_before",     totals.overdraw_before()},

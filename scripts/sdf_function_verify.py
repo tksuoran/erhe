@@ -337,6 +337,10 @@ class Mesh_chain:
     def feed(self, function_node):
         self.graph.connect(function_node, 0, self.rasterize, 0)
 
+    def release(self, function_node):
+        """Cuts the link of feed(): a later edit of the function then evaluates no mesh."""
+        self.graph.call("geometry_graph_disconnect", {"source_node_id": function_node, "source_slot": 0, "sink_node_id": self.rasterize, "sink_slot": 0})
+
     def state(self):
         """(rasterize node, sdf payload, clipped payload, mesh payload) after evaluation."""
         graph = self.graph.get()
@@ -428,6 +432,7 @@ def run_nodes(editor):
             else:
                 check(f"{type_name}: sdf_rasterize -> sdf_mesh -> output gives a non-empty mesh",
                       vertex_count(mesh_payload) > 0, f"sdf={sdf_payload} mesh={mesh_payload}")
+            chain.release(node_id)
 
         parameters = node["parameters"]
         if not parameters:

@@ -1,4 +1,5 @@
 #include "erhe_primitive/mesh_optimizer.hpp"
+#include "erhe_primitive/primitive_log.hpp"
 
 #include <geogram/basic/numeric.h>
 #include "erhe_primitive/build_info.hpp"
@@ -191,8 +192,19 @@ TEST(Mesh_optimizer, the_remaps_agree_with_each_other)
 TEST(Mesh_optimizer, reports_before_and_after_statistics)
 {
     const Triangle_soup soup = make_unwelded_grid(16);
+    const spdlog::level::level_enum level = erhe::primitive::log_primitive->level();
+    erhe::primitive::log_primitive->set_level(spdlog::level::info);
+    const Mesh_optimize_result unmeasured = optimize_triangle_soup(soup, Mesh_optimize_options{});
+    erhe::primitive::log_primitive->set_level(spdlog::level::debug);
     const Mesh_optimize_result result = optimize_triangle_soup(soup, Mesh_optimize_options{});
+    erhe::primitive::log_primitive->set_level(level);
+    ASSERT_NE(unmeasured.triangle_soup, nullptr);
     ASSERT_NE(result.triangle_soup, nullptr);
+    EXPECT_FALSE(unmeasured.statistics.analyzed);
+    EXPECT_EQ(unmeasured.statistics.overdraw_before, 0.0f);
+    EXPECT_TRUE(result.statistics.analyzed);
+    EXPECT_EQ(unmeasured.triangle_soup->index_data, result.triangle_soup->index_data);
+    EXPECT_EQ(unmeasured.triangle_soup->vertex_data, result.triangle_soup->vertex_data);
 
     // Unwelded, column-major input is close to the worst case for both metrics,
     // so both must improve rather than merely change.

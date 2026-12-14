@@ -6610,8 +6610,8 @@ def run_uv_jobs(editor, scene):
           and (status.get("background_idle") is True) and (no_job is not None) and ("no texture coordinate job" in no_job),
           f"{json.dumps(cancelled_job)[:300]}, refusal {no_job}")
 
-    # A stroke while the job runs: the result is discarded with the reason, the stroke stays.
-    editor.call("terrain_generate_texture_coordinates", {"scene_name": scene, "terrain_name": UV_NAME, "hold": True})
+    # A stroke while the job runs: the result is discarded with the reason, the stroke stays (the transport method solves faster).
+    editor.call("terrain_generate_texture_coordinates", {"scene_name": scene, "terrain_name": UV_NAME, "method": "area_transport", "hold": True})
     uv_wait_held(editor, scene)
     stroke_reply = stroke(editor, scene, UV_NAME, "raise", [[-20.0, 30.0]], radius=10.0, strength=4.0, time_step=0.5)
     editor.call("terrain_release_texture_coordinates_hold", {"scene_name": scene, "terrain_name": UV_NAME})
@@ -6787,7 +6787,8 @@ def run_uv_properties(editor):
     """The Properties Terrain group: Generate, the job row with its Cancel, Clear; the screenshot is kept with --keep."""
     scene = create_scene(editor)
     add_sun(editor, scene)
-    created = editor.call("terrain_create", dict(UV_ARGS, scene_name=scene))
+    # A quarter of the samples: the isotropic solves of this group are its time.
+    created = editor.call("terrain_create", dict(UV_ARGS, scene_name=scene, region_size=64))
     editor.wait_idle()
     properties = "Properties"
     editor.call("set_window_visibility", {"title": properties, "visible": True, "focus": True})
@@ -7846,11 +7847,12 @@ def run_follow_cost(editor):
     editor.call("terrain_create", dict(FOLLOW_ARGS, scene_name=scene))
     editor.wait_idle()
     step = 128.0 / FOLLOW_GRID_COUNT
+    editor.call("create_shape", {"scene_name": scene, "shape": "box", "size": [0.5, 0.5, 0.5], "name": "grid box", "instance": False, "add_brush": True})
     calls = []
     for i in range(FOLLOW_GRID_COUNT):
         for j in range(FOLLOW_GRID_COUNT):
-            calls.append({"tool": "create_shape", "arguments": {"scene_name": scene, "shape": "box", "size": [0.5, 0.5, 0.5], "motion_mode": "none",
-                                                                "position": [(i + 0.5) * step, FOLLOW_SURFACE + 0.25, (j + 0.5) * step], "name": f"grid {i} {j}"}})
+            calls.append({"tool": "place_brush", "arguments": {"scene_name": scene, "brush_name": "grid box", "motion_mode": "none",
+                                                               "position": [(i + 0.5) * step, FOLLOW_SURFACE + 0.25, (j + 0.5) * step], "name": f"grid {i} {j}"}})
     for first in range(0, len(calls), 250):
         editor.call("batch", {"calls": calls[first:first + 250]})
         editor.wait_idle()

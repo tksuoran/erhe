@@ -144,6 +144,16 @@ The unit tests again (2026-12-14), each found with a stack sampler:
   set waited for them, and the GPU tests ran beside two idle test editors,
   which made them twice as slow.
 
+The mesh optimizer (2026-12-14): every mesh build measured ACMR, overdraw and
+fetch bytes before and after the optimization for one log line;
+`meshopt_analyzeOverdraw()` rasterizes the mesh, a quarter of the main thread
+while a script creates small shapes. Measured now only while
+`erhe.primitive.primitive` logs at debug. With it, in two scripts:
+`sdf_function_verify` fed each function node's mesh chain through three more
+evaluations while it checked the node's edit, undo and redo (nodes group 31 s
+-> 8.5 s), and the terrain `follow` group made 2000 boxes with 2000 meshes
+where one brush serves (36 s -> 7 s).
+
 Considered and not done:
 
 - Async MCP calls with handles (user, 2026-12-12). `level_tools_verify.py`
@@ -187,19 +197,17 @@ Considered and not done:
 8. `Mcp_test.scene_close_and_reset_with_mesh_operations_and_import_in_flight`
    takes 26 s of the 70 s of the editor tests.
 10. Measured on 2026-12-14 (`verify_timings.py`, Debug): `navigation_verify`
-   7 s, `curve_verify` 35 s, `foliage_wind_verify` 36 s, `character_verify`
-   65 s, `material_maker_import_verify` 160 s (149 s of it the equivalence of
-   34 files), `terrain_verify` 275 s for all 701 checks in one run. Of it
-   the groups `uv` take 62 s, `follow` 37 s, `save` 30 s and `resample` 30 s.
-   A terrain of 2 x 2 regions of 256 is made or loaded in 2 s (7 s and 5 s
-   before its noise ran on scalars and its raytraces and body shapes on the
-   workers); what is left of that is the chunk meshes on the main thread.
-   `mesh_modeling_verify` 12 s. Next: measure `sdf_function_verify` and the
-   texture graph ones, then look at the `uv` and `follow` groups.
-   Not run yet: `terrain_verify.py --only-resample-limit` since it became a
-   group of its own, and a whole `ctest` on the commits of 2026-12-14 from
-   the scalar terrain noise on (due before the push). The gain of the
-   terrain chunks' worker builds in Release is not measured.
+   7 s, `mesh_modeling_verify` 12 s, `curve_verify` 35 s,
+   `foliage_wind_verify` 36 s, `sdf_function_verify` 49 s (79 s before "The
+   mesh optimizer" above), `character_verify` 65 s, `texture_graph_smoke_test`
+   68 s, `texture_graph_node_verify` 68 s, `material_maker_import_verify`
+   160 s (149 s of it the equivalence of 34 files), `terrain_verify` 242 s.
+   Of the terrain script the largest groups are `uv` 48 s (three isotropic
+   solves of 6 s on one thread), `save` 33 s, `resample` 30 s, `sculpt` 22 s
+   and `regions` 21 s.
+   Not run yet: a whole `ctest` on the commits of 2026-12-14 from the scalar
+   terrain noise on (due before the push). The gain of the terrain chunks'
+   worker builds in Release is not measured.
 
 ## Known failures
 
