@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Image gate of the shadow map cache (doc/erhe/shadows.md "Shadow map cache").
 
-Launches the windowed editor on its default scene (ERHE_AI_DRIVER=1, from the
-repo root), adds a shadow-casting spot and point light, then runs a sequence
+Launches a headless editor on its default scene (prepared_asset_verify.Editor,
+on the deterministic clock), adds a shadow-casting spot and point light, then runs a sequence
 of edits: a static frame, a caster move, a spot move, a point light move, a
 spot cone change, a move of the viewport camera (the directional fits
 follow it) and a second caster move. After each edit, with the cache on, the
@@ -51,25 +51,25 @@ editor's default) the CPU selection lanes do not run per frame and the
 cache's level test reads the per-column level changes of each frame once
 the GPU completed it, frames in flight late: a level change redraws the
 passes that many frames after it happened. Every step waits far longer
-(--settle-s), so the step expectations are the same.
+(--settle-frames), so the step expectations are the same.
 
 Needs Pillow and numpy. Example:
   python3 scripts/shadow_map_cache_check.py --editor build_xcode_metal/bin/Release/editor
+Without --editor it launches the editor of this platform's build tree.
 """
 
 import argparse
 import math
 import os
-import subprocess
 import sys
 import tempfile
-import time
 
 import numpy as np
 from PIL import Image
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import bistro_frame_bench as bench  # noqa: E402  (mcp(), wait_for_ready(), scene_names())
+import editor_build  # noqa: E402
+import prepared_asset_verify  # noqa: E402
 
 # A skinned (and animated, not playing) glTF: the skinned caster steps.
 SKINNED_GLB = "res/editor/assets/RiggedFigure/RiggedFigure.glb"
@@ -81,11 +81,11 @@ SKINNED_GLB = "res/editor/assets/RiggedFigure/RiggedFigure.glb"
 status_bar_top_fraction = 1.0
 
 
-def status_bar_top(port):
+def status_bar_top(editor):
     """The status bar window's top edge as a fraction of the default ImGui host's height."""
-    hosts = bench.mcp(port, "get_imgui_hosts", {}).get("hosts", [])
+    hosts = editor.call("get_imgui_hosts").get("hosts", [])
     host = next((entry for entry in hosts if entry.get("default")), None)
-    windows = bench.mcp(port, "get_imgui_windows", {}).get("windows", [])
+    windows = editor.call("get_imgui_windows").get("windows", [])
     bar = next((entry for entry in windows if "StatusBar" in str(entry.get("name", ""))), None)
     if (host is None) or (bar is None) or (float(host.get("height", 0.0)) <= 0.0):
         sys.exit("cannot locate the status bar window (get_imgui_hosts / get_imgui_windows)")
@@ -103,9 +103,9 @@ def pixel_diff(path_a, path_b):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--editor", required=True, help="windowed editor executable (repo-root relative or absolute)")
+    parser.add_argument("--editor", default=editor_build.default_editor(), help="editor executable (repo-root relative or absolute)")
     parser.add_argument("--out", default="", help="directory for the captures (default: a temporary directory)")
-    parser.add_argument("--settle-s", type=float, default=0.5, help="seconds to wait after each edit / cache switch")
+    parser.add_argument("--settle-frames", type=int, default=8, help="frames to wait after each edit / cache switch")
     parser.add_argument("--lod", action="store_true", help="automatic level of detail selection on, LOD chains on the default scene's meshes, and the level test sequence")
     parser.add_argument("--lod-cpu-selection", choices=("every_frame", "on_demand"), default="every_frame",
                         help="with --lod: the graphics preset's lod_cpu_selection")
@@ -113,26 +113,31 @@ def main():
 
     out_dir = args.out or tempfile.mkdtemp(prefix="shadow_map_cache_")
     os.makedirs(out_dir, exist_ok=True)
-    log_path = os.path.join(bench.REPO_ROOT, "logs", "log.txt")
-    if os.path.exists(log_path):
-        os.remove(log_path)  # wait_for_ready() reads the MCP port from the new log
-    editor = args.editor if os.path.isabs(args.editor) else os.path.join(bench.REPO_ROOT, args.editor)
-    process = subprocess.Popen([editor], cwd=bench.REPO_ROOT, env=dict(os.environ, ERHE_AI_DRIVER="1"),
-                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    port, _ = bench.wait_for_ready(process, 600.0)
-    if port is None:
-        sys.exit("editor did not become ready; see logs/log.txt")
-    time.sleep(2.0)
+    editor = prepared_asset_verify.Editor(args.editor)
+    try:
+        failed = run(editor, args, out_dir)
+    finally:
+        editor.stop()
+    print(f"captures in {out_dir}")
+    print("PASS" if not failed else f"FAIL: {', '.join(failed)}")
+    return 1 if failed else 0
+
+
+def run(editor, args, out_dir):
+    """Returns the tags of the failed steps."""
     global status_bar_top_fraction
-    status_bar_top_fraction = status_bar_top(port)
+    editor.wait_idle()
+    status_bar_top_fraction = status_bar_top(editor)
 
     def call(tool, **arguments):
-        reply = bench.mcp(port, tool, arguments)
-        if (not isinstance(reply, dict)) or reply.get("isError"):
-            print(f"{tool}: {str(reply)[:300]}")
-        return reply
+        return editor.call(tool, arguments)
 
-    scene = bench.scene_names(port)[0]
+    def settle(periods=1):
+        """Queued work done, then the frames an edit or a cache switch takes to reach every pass."""
+        editor.wait_idle()
+        editor.wait_frames(args.settle_frames * periods)
+
+    scene = editor.scene_names()[0]
     down = [-0.70710678, 0.0, 0.0, 0.70710678]
     call("create_light", scene_name=scene, type="spot", name="Spot T", position=[0.0, 2.0, 0.0], range=10.0,
          intensity=20.0, outer_spot_angle=0.9, inner_spot_angle=0.6)
@@ -144,16 +149,11 @@ def main():
     if args.lod:
         call("set_graphics_preset", lod_enabled=True, lod_threshold_pixels=4.0, lod_bias=0, lod_hysteresis_band=0.25, lod_cpu_selection=args.lod_cpu_selection)
         call("create_shape", scene_name=scene, shape="torus", name="LOD torus", position=[0.0, 0.5, -1.2], scale=0.4, motion_mode="none")
-        time.sleep(args.settle_s * 2.0)
+        settle(2)
         nodes = call("get_scene_nodes", scene_name=scene)["nodes"]
         mesh_ids = [node["id"] for node in nodes if "Mesh" in str(node.get("type", ""))]
         call("generate_lods", scene_name=scene, node_ids=mesh_ids, settings={"level_count": 6})
-        start = time.time()
-        while (time.time() - start) < 120.0:
-            status = call("get_async_status")
-            if isinstance(status, dict) and status.get("idle", False):
-                break
-            time.sleep(0.5)
+        editor.wait_idle()
         print(f"lod: chains generated for {len(mesh_ids)} meshes")
     cp = camera["position"]
     identity = [0.0, 0.0, 0.0, 1.0]
@@ -175,16 +175,16 @@ def main():
         with_cache = os.path.join(out_dir, f"{tag}_cache.png")
         call("capture_screenshot", path=with_cache)
         call("set_shadow_map_cache_enabled", enabled=False)
-        time.sleep(args.settle_s)
+        settle()
         without_cache = os.path.join(out_dir, f"{tag}_no_cache.png")
         call("capture_screenshot", path=without_cache)
         return pixel_diff(with_cache, without_cache), without_cache
 
     for tag, edit in steps:
         call("set_shadow_map_cache_enabled", enabled=True)
-        time.sleep(args.settle_s * 2.0)
+        settle(2)
         edit()
-        time.sleep(args.settle_s)
+        settle()
         lights = call("get_scene_lights", scene_name=scene).get("lights", [])
         kept = sum(bin(int(light.get("shadow_cube_cached_faces") or 0)).count("1") + int(light.get("shadow_cached") or 0) for light in lights)
         mismatch, without_cache = compare(tag)
@@ -217,10 +217,10 @@ def main():
         ]
         for tag, edit, must_redraw, must_keep in lod_steps:
             call("set_shadow_map_cache_enabled", enabled=True)
-            time.sleep(args.settle_s * 2.0)
+            settle(2)
             before = pass_counts()
             edit()
-            time.sleep(args.settle_s * 2.0)
+            settle(2)
             after = pass_counts()
             redrawn = sorted(name for name in after if (name in before) and (after[name] != before[name]))
             ok = all(name in redrawn for name in must_redraw) and not any(name in redrawn for name in must_keep)
@@ -242,7 +242,7 @@ def main():
 
     for name, position in (("Box A", beside(light_a, 0.3, -0.6, 0.1)), ("Box B", beside(light_b, -0.3, -0.6, 0.1))):
         call("create_shape", scene_name=scene, shape="box", name=name, size=[0.2, 0.2, 0.2], position=position, motion_mode="none")
-    time.sleep(args.settle_s * 4.0)
+    settle(4)
 
     def face_counts():
         lights = call("get_scene_lights", scene_name=scene).get("lights", [])
@@ -258,19 +258,9 @@ def main():
             position = [start[k] + ((end[k] - start[k]) * t) for k in range(3)]
             call("set_node_transform", scene_name=scene, node_name=node_name, space="world", translation=position, rotation_xyzw=identity)
 
-    def wait_until_idle(timeout_s=60.0):
-        start = time.time()
-        time.sleep(0.5)
-        while (time.time() - start) < timeout_s:
-            status = call("get_async_status")
-            if isinstance(status, dict) and (status.get("asset_loads", 0) + status.get("queued_operations", 0) + status.get("pending_scene_commits", 0)) == 0:
-                return
-            time.sleep(0.25)
-        print("async work did not settle")
-
     def import_skinned_beside_b():
         call("import_gltf", scene_name=scene, path=SKINNED_GLB)
-        wait_until_idle()
+        editor.wait_idle()
         call("set_node_transform", scene_name=scene, node_name="RiggedFigure.glb", space="world",
              translation=beside(light_b, 0.5, -0.9, 0.0), rotation_xyzw=identity, scale=[0.5, 0.5, 0.5])
 
@@ -281,7 +271,7 @@ def main():
         call("select_mesh_components", scene_name=scene, node_name="Proxy", mode="vertex", vertices=[0, 1, 2, 3])
         for i in range(1, 6):
             call("transform_selection", space="global", translation=[0.0, 0.0, 0.02 * i], end_edit=(i == 5))
-        wait_until_idle()
+        editor.wait_idle()
         call("set_mesh_component_mode", mode="object")
 
     box_a_start = beside(light_a, 0.3, -0.6, 0.1)
@@ -322,10 +312,10 @@ def main():
         if args.lod and (tag in layout_steps):
             must_keep = []
         call("set_shadow_map_cache_enabled", enabled=True)
-        time.sleep(args.settle_s * 2.0)
+        settle(2)
         before = face_counts()
         edit()
-        time.sleep(args.settle_s * 2.0)
+        settle(2)
         after = face_counts()
         redrawn = {}
         ok = True
@@ -363,16 +353,16 @@ def main():
         with_cache = os.path.join(out_dir, f"{tag}_fit_cache.png")
         call("capture_screenshot", path=with_cache)
         call("set_shadow_fit_cache_enabled", enabled=False)
-        time.sleep(args.settle_s)
+        settle()
         without_cache = os.path.join(out_dir, f"{tag}_no_fit_cache.png")
         call("capture_screenshot", path=without_cache)
         call("set_shadow_fit_cache_enabled", enabled=True)
         return pixel_diff(with_cache, without_cache)
 
     call("set_shadow_map_cache_enabled", enabled=True)
-    time.sleep(args.settle_s * 2.0)
+    settle(2)
     before = fit_state()
-    time.sleep(args.settle_s)
+    settle()
     after = fit_state()
     ok = bool(before) and all(after[name][0] is True for name in after) and (before == after)
     mismatch = compare_fit("fit_static")
@@ -380,10 +370,10 @@ def main():
     if (mismatch != 0) or not ok:
         failed.append("fit_static")
 
-    time.sleep(args.settle_s * 2.0)
+    settle(2)
     before = fit_state()
     call("set_node_transform", scene_name=scene, node_name="Point A", space="world", translation=beside(light_a, 0.05, 0.0, 0.0), rotation_xyzw=identity)
-    time.sleep(args.settle_s * 2.0)
+    settle(2)
     after = fit_state()
     refit = sorted(name for name in after if (name in before) and (after[name][1] != before[name][1]))
     ok = (refit == ["Point A"])
@@ -392,14 +382,7 @@ def main():
     if (mismatch != 0) or not ok:
         failed.append("fit_move_point_a")
 
-    call("request_exit")
-    try:
-        process.wait(120)
-    except subprocess.TimeoutExpired:
-        process.kill()
-    print(f"captures in {out_dir}")
-    print("PASS" if not failed else f"FAIL: {', '.join(failed)}")
-    return 1 if failed else 0
+    return failed
 
 
 if __name__ == "__main__":

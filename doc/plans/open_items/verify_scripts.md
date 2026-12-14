@@ -18,7 +18,7 @@ Read first: `doc/testing.md`, `doc/plans/test_process_launches.md`.
   scripts that launch the editor through `editor_build.launch_editor()` and
   `mcp_server_tests` follow the rule. These launch the editor themselves
   without `ERHE_DETERMINISTIC_CLOCK=1` and still sleep on editor waits:
-  `shadow_map_cache_check.py`, `creations/common.py`, `shadow_fit_ab.py`,
+  `creations/common.py`, `shadow_fit_ab.py`,
   `mesh_ab_capture.py`, `physics_node_pose_gate.py`, `attr_encoding_ab.py`,
   `brush_geometry_queue_soak.py`, `usd_wg_asset_survey.py`. Scripts that
   drive an editor someone else started also sleep on editor waits:
