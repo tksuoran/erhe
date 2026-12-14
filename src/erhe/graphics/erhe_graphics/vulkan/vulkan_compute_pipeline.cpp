@@ -85,6 +85,7 @@ Compute_pipeline_impl::Compute_pipeline_impl(Device& device, const Compute_pipel
         m_vk_pipeline = VK_NULL_HANDLE;
         return;
     }
+    device_impl.on_pipeline_created();
 
     if (data.name != nullptr) {
         device_impl.set_debug_label(

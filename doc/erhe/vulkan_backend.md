@@ -623,16 +623,23 @@ Every `vkCreateGraphicsPipelines` / `vkCreateComputePipelines` call goes
 through the device's one `VkPipelineCache`, and that cache is persisted
 across runs (`vulkan_pipeline_cache_file.hpp`): device init reads
 `<cwd>/pipeline_cache/vk_<vendorID>_<deviceID>_<pipelineCacheUUID>.bin` and
-passes it as the cache's initial data, and `~Device_impl` writes
-`vkGetPipelineCacheData` back to that file (temporary file + rename). The
+passes it as the cache's initial data, and `Pipeline_cache_writer`
+(`vulkan_pipeline_cache_writer.hpp`) writes `vkGetPipelineCacheData` back to
+that file (temporary file + rename). Every created pipeline notifies the
+writer; its thread writes 1 s after the last one, or 5 s after the first one
+the file may lack, and the device's destruction writes what is pending. The
+writes do not depend on an orderly exit, which the Quest, where the system
+ends the process, does not have. A cache of the size of the file is not
+written: every pipeline came from it. The
 file name and the `VkPipelineCacheHeaderVersionOne` check in
 `read_pipeline_cache_file` keep the data of one device + driver build apart
 from every other, so a machine with several Vulkan devices keeps one file
 each and a driver update (new `pipelineCacheUUID`) starts a fresh file. With
 a warm file the first-frame pipeline compilation that dominates start-up on
 tile-based mobile drivers (Adreno on Quest) becomes a cache lookup. The
-read / write functions take no Vulkan handles and are covered by
-`erhe_graphics_tests` (`test_pipeline_cache_file.cpp`); `Spirv_cache` is
+read / write functions and the writer take no Vulkan handles and are covered by
+`erhe_graphics_tests` (`test_pipeline_cache_file.cpp`,
+`test_pipeline_cache_writer.cpp`); `Spirv_cache` is
 covered there too (`test_spirv_cache.cpp`). The Metal 4 backend's
 equivalent is its pipeline archive (`doc/erhe/metal4_backend.md` "Pipeline
 archive"); the Metal 3 backend has none

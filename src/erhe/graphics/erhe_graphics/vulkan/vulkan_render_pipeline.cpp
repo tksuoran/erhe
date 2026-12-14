@@ -315,6 +315,7 @@ Render_pipeline_impl::Render_pipeline_impl(Device& device, const Render_pipeline
         m_vk_pipeline = VK_NULL_HANDLE;
         return;
     }
+    device_impl.on_pipeline_created();
 
     // Debug label
     if (!base.debug_label.empty()) {

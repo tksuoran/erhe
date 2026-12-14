@@ -593,6 +593,8 @@ if (ERHE_GRAPHICS_API_VULKAN)
         erhe_graphics/vulkan/vulkan_device.hpp
         erhe_graphics/vulkan/vulkan_pipeline_cache_file.cpp
         erhe_graphics/vulkan/vulkan_pipeline_cache_file.hpp
+        erhe_graphics/vulkan/vulkan_pipeline_cache_writer.cpp
+        erhe_graphics/vulkan/vulkan_pipeline_cache_writer.hpp
         erhe_graphics/vulkan/vulkan_helpers.cpp
         erhe_graphics/vulkan/vulkan_helpers.hpp
         erhe_graphics/vulkan/vulkan_fragment_invocation_capture.cpp

@@ -346,6 +346,7 @@ void Compute_command_encoder_impl::set_compute_pipeline_state(const Compute_pipe
         log_program->error("vkCreateComputePipelines() failed with {}", static_cast<int32_t>(result));
         return;
     }
+    device_impl.on_pipeline_created();
 
     vkCmdBindPipeline(command_buffer, VK_PIPELINE_BIND_POINT_COMPUTE, vk_pipeline);
 

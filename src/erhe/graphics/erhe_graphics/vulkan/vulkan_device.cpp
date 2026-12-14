@@ -329,7 +329,7 @@ Device_impl::~Device_impl() noexcept
         vkDestroyDescriptorSetLayout(m_vulkan_device, m_descriptor_set_layout, nullptr);
     }
     if (m_pipeline_cache != VK_NULL_HANDLE) {
-        write_pipeline_cache();
+        m_pipeline_cache_writer.reset(); // writes what is pending
         vkDestroyPipelineCache(m_vulkan_device, m_pipeline_cache, nullptr);
     }
     // NOTE: This adds completion handlers for destroying related vulkan objects
@@ -430,24 +430,35 @@ auto Device_impl::get_pipeline_cache() const -> VkPipelineCache
     return m_pipeline_cache;
 }
 
+void Device_impl::on_pipeline_created()
+{
+    if (m_pipeline_cache_writer) {
+        m_pipeline_cache_writer->on_pipeline_created();
+    }
+}
+
 void Device_impl::write_pipeline_cache() noexcept
 {
-    // Called from the noexcept destructor: a failed allocation or write
-    // skips the cache write instead of terminating the process.
+    // A failed allocation or write skips the cache write instead of terminating the process.
     try {
         std::size_t data_size = 0;
         VkResult result = vkGetPipelineCacheData(m_vulkan_device, m_pipeline_cache, &data_size, nullptr);
-        if ((result != VK_SUCCESS) || (data_size == 0)) {
-            return;
+        if ((result != VK_SUCCESS) || (data_size == 0) || (data_size == m_pipeline_cache_file_size)) {
+            return; // the same size: every pipeline came from the cache
         }
         std::vector<uint8_t> data(data_size);
         result = vkGetPipelineCacheData(m_vulkan_device, m_pipeline_cache, &data_size, data.data());
+        // VK_INCOMPLETE: it grew since the size query, and those pipelines ask for another write.
+        if (result == VK_INCOMPLETE) {
+            return;
+        }
         if (result != VK_SUCCESS) {
             log_context->warn("vkGetPipelineCacheData() failed with {} {}", static_cast<int32_t>(result), c_str(result));
             return;
         }
         data.resize(data_size);
         if (write_pipeline_cache_file(m_pipeline_cache_path, data)) {
+            m_pipeline_cache_file_size = data.size();
             log_context->info("Pipeline cache {}: wrote {} bytes", m_pipeline_cache_path.string(), data.size());
         }
     } catch (const std::exception& e) {
@@ -600,6 +611,7 @@ auto Device_impl::create_graphics_pipeline(const VkGraphicsPipelineCreateInfo& c
         log_program->error("vkCreateGraphicsPipelines() failed with {}", static_cast<int32_t>(result));
         return VK_NULL_HANDLE;
     }
+    on_pipeline_created();
 
     set_debug_label(VK_OBJECT_TYPE_PIPELINE, reinterpret_cast<uint64_t>(pipeline),
         fmt::format("Pipeline hash={:016x}", hash).c_str());

@@ -7,6 +7,7 @@
 #include "erhe_graphics/ring_buffer_pool.hpp"
 #include "erhe_graphics/shader_monitor.hpp"
 #include "erhe_graphics/vulkan/vulkan_pipeline_cache_file.hpp"
+#include "erhe_graphics/vulkan/vulkan_pipeline_cache_writer.hpp"
 #include "erhe_dataformat/dataformat.hpp"
 #include "erhe_frame_pacing/frame_time_recorder.hpp"
 #include "erhe_profile/profile.hpp"
@@ -538,7 +539,9 @@ public:
     [[nodiscard]] auto get_memory_type                  (uint32_t memory_type_index) const -> const VkMemoryType&;
     [[nodiscard]] auto get_memory_heap                  (uint32_t memory_heap_index) const -> const VkMemoryHeap&;
     [[nodiscard]] auto get_pipeline_cache               () const -> VkPipelineCache;
-    // vkGetPipelineCacheData -> the file of m_pipeline_cache_path (destructor).
+    // After every successful vkCreate*Pipelines; any thread.
+    void               on_pipeline_created              ();
+    // vkGetPipelineCacheData -> the file of m_pipeline_cache_path, when it has grown (Pipeline_cache_writer).
     void               write_pipeline_cache            () noexcept;
     [[nodiscard]] auto get_descriptor_set_layout        () const -> VkDescriptorSetLayout;
     [[nodiscard]] auto has_push_descriptor              () const -> bool;
@@ -888,10 +891,12 @@ private:
 
     // Pipeline infrastructure. The pipeline cache is persisted across runs
     // (vulkan_pipeline_cache_file.hpp): created from the file of this
-    // device's identity, written back in the destructor.
+    // device's identity, written back by m_pipeline_cache_writer.
     Pipeline_cache_identity                       m_pipeline_cache_identity  {};
     std::filesystem::path                         m_pipeline_cache_path      {};
     VkPipelineCache                               m_pipeline_cache           {VK_NULL_HANDLE};
+    std::size_t                                   m_pipeline_cache_file_size {0}; // the writer's, once it exists
+    std::unique_ptr<Pipeline_cache_writer>        m_pipeline_cache_writer;
     VkDescriptorSetLayout                         m_descriptor_set_layout    {VK_NULL_HANDLE};
     VkDescriptorSetLayout                         m_texture_set_layout       {VK_NULL_HANDLE};
     uint32_t                                      m_texture_heap_size{0};
