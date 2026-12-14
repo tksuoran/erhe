@@ -59,15 +59,15 @@ Resumed (user, 2026-12-12, after the faster tests work): steps 6 and 7 of
 with KosmicKrisp in the repository root (2026-12-13): the two
 `implicit-conversions` pixel checks expected red where a color to grayscale
 link takes the channel average, and the reloaded asset check did not wait
-for the loaded graph's bake. The `nonfinite` check "sqrt(-1) is NaN in every
-texel" failed on Linux only (0 texels) and is open there. The test
+for the loaded graph's bake. On Linux it passes 1138 of 1138 (2026-12-14):
+the `nonfinite` failure was the count itself, whose test in the shader
+NVIDIA's compiler removed. The test
 times and how to run scripts side by side are in
 `doc/plans/test_process_launches.md`; a Release tree with tests exists
 beside the Debug one. The user has not
 tested steps 1 to 5 in a window yet: a reload that bakes nothing, the "Texture
 Graph Bakes" switch, the two "Cache Limit" rows, and a prepared asset started
-twice with its source moved away. Every build and check listed above is of
-commit 6449c4b75 or earlier; the smoke test was not run after step 4.
+twice with its source moved away.
 
 ## Rulings (user, 2026-12-12)
 

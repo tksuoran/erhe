@@ -1802,11 +1802,12 @@ def section_new_filters():
 
 
 def section_nonfinite_mask():
-    """Positive and negative control of export_png's count_nonfinite mask.
+    """Positive and negative control of export_png's count_nonfinite.
 
     The node verify script requires nonfinite_texels == 0 for every node; this
-    shows the mask sees a NaN when there is one. A/B and sqrt(A) read their
-    operands from uniforms, so the compiler cannot fold the NaN away."""
+    shows the count sees a NaN and an infinity when there is one. The operands
+    are uniforms, so the compiler cannot fold the result. exp(200) overflows
+    without a division; sqrt(-1) is undefined in GLSL and proves nothing."""
     S = "nonfinite"
     TMP_DIR.mkdir(parents=True, exist_ok=True)
     fresh_graph()
@@ -1822,8 +1823,8 @@ def section_nonfinite_mask():
     texels = 16 * 16
     got = count("zero_div_zero", {"op": 3, "default_in1": 0.0, "default_in2": 0.0, "clamp": False})
     check(S, "0/0 is NaN in every texel", got == texels, f"nonfinite_texels={got}")
-    got = count("sqrt_negative", {"op": 36, "default_in1": -1.0, "default_in2": 0.0, "clamp": False})
-    check(S, "sqrt(-1) is NaN in every texel", got == texels, f"nonfinite_texels={got}")
+    got = count("exp_overflow", {"op": 31, "default_in1": 200.0, "default_in2": 0.0, "clamp": False})
+    check(S, "exp(200) is infinite in every texel", got == texels, f"nonfinite_texels={got}")
     got = count("finite", {"op": 3, "default_in1": 0.5, "default_in2": 0.25, "clamp": False})
     check(S, "0.5/0.25 is finite in every texel", got == 0, f"nonfinite_texels={got}")
 

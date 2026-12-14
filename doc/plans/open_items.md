@@ -26,8 +26,8 @@ follows it. The windowed check of item 48 is the user's.
   user's windowed check, the Windows and Android builds, then the BC7 quality
   experiments (`doc/plans/metal_block_compression.md` "What remains").
 - **44.** Texture graph bake cache in editor assets and beside prepared assets
-  is built; its tests resume: the `nonfinite` smoke test check on Linux,
-  then the Quest run and the final pass, steps 6 and 7 of
+  is built; what remains is the Quest run (needs the headset) and the
+  final pass, steps 6 and 7 of
   `doc/plans/texture_graph_memory.md` ("State").
 - **42.** Faster tests: one process per suite, headless editor runs, a first
   round of less work per test, `level_tools_verify.py --jobs 3` and its
@@ -860,7 +860,19 @@ carrying 1,000 items.
   hashes; the hashes are now Material Maker's text (`doc/erhe/texgen.md`),
   so seeded nodes may differ from them on other drivers. The user handles
   the Metal and cross-driver references separately (2026-12-11); not
-  re-recorded yet.
+  re-recorded yet. On Linux the whole sweep fails 283 of 1473 checks
+  (2026-12-14), 254 of them check 5.
+- `scripts/texture_graph_node_verify.py` non-finite results: since
+  `count_nonfinite` tests the float values on the CPU, NVIDIA reports cases
+  its shader compiler hid before. Not finite at a parameter's end and in no
+  exception list: `bezier_curve` and `polycurve` width, `scale` scale_x and
+  scale_y (NVIDIA and Intel), `crop` y1 and y2 (NVIDIA). One to some texels,
+  by driver: `gaussian_blur_x_hq` and `_y_hq` size, `dilate_dilate_pass_1`
+  and `fill2_dilate_pass_1` d. Compare each with Material Maker's code, then
+  fix the port or list it. `NONFINITE_OK` is two-sided, and these entries are
+  finite here: `voronoi_triangle` randomness (both), `tones` in_mid and
+  in_max, `fill_to_uv2` (NVIDIA); decide whether an entry may name its
+  drivers.
 - `erhe::scene::Physics_node_geometry::node` and the node-keyed path of
   `parsers/physics_import.cpp` are never filled since the fastgltf 1.0
   port (its collider geometry has no node): remove them or keep them for

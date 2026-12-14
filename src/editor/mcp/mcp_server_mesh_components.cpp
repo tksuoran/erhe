@@ -95,7 +95,7 @@ namespace {
 // Reads a byte range out of a mesh pool buffer. The pools are device-local, so
 // the bytes have to come back through a host-visible staging buffer: record one
 // buffer-to-buffer copy on the readback thread slot, submit, wait, map. Same
-// shape as Texture_renderer::render_and_read_rgba8, minus the layout
+// shape as Texture_renderer::render_and_read, minus the layout
 // transitions only a texture needs. No pool usage bit has to be widened for
 // this - every Vulkan buffer is created with TRANSFER_SRC (vulkan_buffer.cpp).
 //

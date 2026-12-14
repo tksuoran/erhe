@@ -1485,7 +1485,7 @@ whose program or sampled texture waits keeps its previous texture while the
 other channels render, so the material can mix old and new channels until
 the program arrives.
 
-`render_and_read_rgba8()` (the export tools) waits for a pending job of its
+`render_and_read()` (the export tools) waits for a pending job of its
 program (spawning it when deferred) and compiles an absent one in place, so
 a readback never shows another program's image. `texture_graph_export_png`
 and `texture_graph_export_material` answer on a later frame while a texture
@@ -2227,7 +2227,9 @@ Maker's, node by node, for one `.ptex`:
      output of `bricks` for `fill` take part once those exist, and until
      then an input of such a type fails check 2 naming the missing source;
   1. the node alone, each output exported at 64 x 64: the export succeeds,
-     the export's `count_nonfinite` mask finds no NaN or infinite value, and
+     the export's `count_nonfinite` finds no NaN or infinite value (a second
+     render into a float target, tested on the CPU: a shader compiler may
+     assume finite values and remove a test in the shader), and
      the image is not one constant unless every input's default expression
      (from the list tool) is constant, that is, reads no `$uv` other than
      through another input (`$in($uv)`), or the node

@@ -190,7 +190,7 @@ public:
     ) -> bool;
 
     // Renders the assembled fragment into a width x height texture and reads it
-    // back to host memory as tightly packed 8-bit RGBA (color_format()), using
+    // back to host memory as tightly packed texels of to_dataformat(format), using
     // a self-contained command buffer that is submitted and waited on before
     // returning. Unlike render_into(), this does NOT record into a frame command
     // buffer: it owns its own submit + wait_idle, so it must be called on the
@@ -199,15 +199,16 @@ public:
     // for infrequent diagnostic export (texture_graph_export_png), not the hot
     // path. A pending program is waited for, an absent one is compiled in place.
     // A caller sampling frame-rendered targets first calls App_context::join_render_phase.
-    // Returns true on success; false on shader compile failure.
-    [[nodiscard]] auto render_and_read_rgba8(
+    // Returns true on success; false on shader compile failure or when format is not renderable.
+    [[nodiscard]] auto render_and_read(
         int                                               width,
         int                                               height,
         const std::string&                                fragment_body,
         const std::vector<erhe::texgen::Uniform>&         uniforms,
         std::vector<std::uint8_t>&                        out_pixels,
         const std::vector<erhe::texgen::Sampler_binding>& sampler_decls = {},
-        const std::vector<Texture_sample_binding>&        sampler_bindings = {}
+        const std::vector<Texture_sample_binding>&        sampler_bindings = {},
+        Texture_target_format                             format = Texture_target_format::unorm8
     ) -> bool;
 
     // Level 0 of a submitted uncompressed texture, tightly packed (doc/editor/graph_texture.md "Compressed bakes").

@@ -1016,25 +1016,31 @@ auto Texture_renderer::render_into(
     return true;
 }
 
-auto Texture_renderer::render_and_read_rgba8(
+auto Texture_renderer::render_and_read(
     const int                                         width,
     const int                                         height,
     const std::string&                                fragment_body,
     const std::vector<erhe::texgen::Uniform>&         uniforms,
     std::vector<std::uint8_t>&                        out_pixels,
     const std::vector<erhe::texgen::Sampler_binding>& sampler_decls,
-    const std::vector<Texture_sample_binding>&        sampler_bindings
+    const std::vector<Texture_sample_binding>&        sampler_bindings,
+    const Texture_target_format                       format
 ) -> bool
 {
+    const Texture_target_options target_options = resolve_target_options(Texture_target_options{.format = format});
+    if (target_options.format != format) {
+        return false; // not renderable on this device; the caller reads texels of format
+    }
+
     // Never an image of another program: wait for a pending one, compile an absent one in place.
     {
-        const std::size_t key = program_key(fragment_body, uniforms, sampler_decls, Texture_target_format::unorm8);
+        const std::size_t key = program_key(fragment_body, uniforms, sampler_decls, format);
         if (has_job(key)) {
             wait_for_jobs(key);
         }
         Compiled* compiled = nullptr;
         const Texture_program_state state = request_compiled(
-            fragment_body, uniforms, sampler_decls, Texture_target_format::unorm8, Compile_site::in_place, nullptr, compiled
+            fragment_body, uniforms, sampler_decls, format, Compile_site::in_place, nullptr, compiled
         );
         if (state != Texture_program_state::ready) {
             return false;
@@ -1043,7 +1049,7 @@ auto Texture_renderer::render_and_read_rgba8(
 
     const int         clamped_width  = std::max(1, width);
     const int         clamped_height = std::max(1, height);
-    const std::size_t bytes_per_row  = static_cast<std::size_t>(clamped_width) * 4u;
+    const std::size_t bytes_per_row  = static_cast<std::size_t>(clamped_width) * erhe::dataformat::get_format_size_bytes(to_dataformat(format));
     const std::size_t byte_count     = bytes_per_row * static_cast<std::size_t>(clamped_height);
 
     // Host-visible readback buffer for the texture->buffer blit.
@@ -1061,7 +1067,10 @@ auto Texture_renderer::render_and_read_rgba8(
     // Passing a null target makes render_into create a fresh texture (with
     // transfer_src usage) and transition it out of UNDEFINED.
     std::shared_ptr<erhe::graphics::Texture> target;
-    const bool rendered = render_into(command_buffer, target, clamped_width, clamped_height, fragment_body, uniforms, sampler_decls, sampler_bindings);
+    const bool rendered = render_into(
+        command_buffer, target, clamped_width, clamped_height, fragment_body, uniforms, sampler_decls, sampler_bindings,
+        target_options
+    );
     if (!rendered || !target) {
         command_buffer.end();
         return false; // compile failure - nothing rendered

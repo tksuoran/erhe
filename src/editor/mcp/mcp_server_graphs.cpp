@@ -74,6 +74,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <filesystem>
 #include <map>
 #include <memory>
@@ -2503,7 +2504,7 @@ auto Mcp_server::action_texture_graph_export_png(const json& args) -> std::strin
     std::vector<Texture_sample_binding> sampler_bindings;
     make_texture_sample_bindings(dag, sampler_bindings); // the buffers' rendered textures, as the editor binds them
     std::vector<std::uint8_t> pixels;
-    if (!renderer->render_and_read_rgba8(width, height, fragment, shader_code.get_uniforms(), pixels, shader_code.get_samplers(), sampler_bindings)) {
+    if (!renderer->render_and_read(width, height, fragment, shader_code.get_uniforms(), pixels, shader_code.get_samplers(), sampler_bindings)) {
         const std::string compile_error = renderer->get_compile_error(fragment, shader_code.get_uniforms(), shader_code.get_samplers());
         if (!compile_error.empty()) {
             return make_error_content("Shader compile failed: " + compile_error);
@@ -2544,25 +2545,21 @@ auto Mcp_server::action_texture_graph_export_png(const json& args) -> std::strin
         result["glsl_path"] = glsl_path;
     }
     if (args.value("count_nonfinite", false)) {
-        // The unorm target clamps NaN / Inf away, so a second render writes a mask of the float value's bits.
-        erhe::texgen::Compose_options value_options = texture_graph_compose_options(dag);
-        value_options.function_name = "texture_graph_value";
-        const erhe::texgen::Composer    value_composer{value_options};
-        const erhe::texgen::Shader_code value_code = value_composer.compose(*dag.sink, dag.sink_output_index);
-        const std::string mask_fragment =
-            value_composer.assemble_fragment(value_code) +
-            "void texture_graph_main() {\n"
-            "    texture_graph_value();\n"
-            "    uvec4 exponent = floatBitsToUint(out_color) & uvec4(0x7f800000u);\n"
-            "    out_color = any(equal(exponent, uvec4(0x7f800000u))) ? vec4(1.0) : vec4(0.0, 0.0, 0.0, 1.0);\n"
-            "}\n";
-        std::vector<std::uint8_t> mask;
-        if (!renderer->render_and_read_rgba8(width, height, mask_fragment, value_code.get_uniforms(), mask, value_code.get_samplers(), sampler_bindings)) {
-            return make_error_content("Non-finite mask shader compile failed: " + renderer->get_compile_error(mask_fragment, value_code.get_uniforms(), value_code.get_samplers()));
+        // The unorm target clamps NaN / Inf away, so a second render writes the float values. They are
+        // tested here: a shader compiler may assume finite values and remove the test (NVIDIA does).
+        constexpr std::size_t     channel_count = 4;
+        std::vector<std::uint8_t> value_bytes;
+        if (!renderer->render_and_read(
+            width, height, fragment, shader_code.get_uniforms(), value_bytes, shader_code.get_samplers(), sampler_bindings, Texture_target_format::float32
+        )) {
+            return make_error_content("Render / readback of the float values failed");
         }
+        std::vector<float> values(value_bytes.size() / sizeof(float));
+        std::memcpy(values.data(), value_bytes.data(), value_bytes.size());
         std::size_t nonfinite_texels = 0;
-        for (std::size_t i = 0, end = mask.size(); i < end; i += 4) {
-            if (mask[i] > 127) {
+        for (std::size_t i = 0, end = values.size(); i < end; i += channel_count) {
+            const std::span<const float> texel{values.data() + i, channel_count};
+            if (!std::all_of(texel.begin(), texel.end(), [](const float value) { return std::isfinite(value); })) {
                 ++nonfinite_texels;
             }
         }
@@ -2761,7 +2758,7 @@ auto Mcp_server::action_texture_graph_export_material(const json& args) -> std::
     }
     for (const Material_channel_export& channel : exports) {
         std::vector<std::uint8_t> pixels;
-        if (!renderer->render_and_read_rgba8(width, height, channel.fragment, channel.uniforms, pixels, channel.sampler_decls, channel.sampler_bindings)) {
+        if (!renderer->render_and_read(width, height, channel.fragment, channel.uniforms, pixels, channel.sampler_decls, channel.sampler_bindings)) {
             const std::string compile_error = renderer->get_compile_error(channel.fragment, channel.uniforms, channel.sampler_decls);
             if (!compile_error.empty()) {
                 return make_error_content("Shader compile failed for channel '" + channel.suffix + "': " + compile_error);

@@ -538,7 +538,7 @@ for frames 1 to 12; run scripts wait for frame 12.
 - **Paths outside the gates.** The region scan was not driven under TSan,
   and its readback sometimes returns an empty or partial id set (timing
   dependent; pre-existing). The standalone main-thread submits outside the
-  lightmap baker and streamer (`Texture_renderer::render_and_read_rgba8`,
+  lightmap baker and streamer (`Texture_renderer::render_and_read`,
   the mesh pool read) and the windowed capture path are unaudited for the
   pipelined schedule; `Scene_pass_resources` state set in R (lightmap
   texture, bicubic, DDGI) may be read by previews rendered in M2.
