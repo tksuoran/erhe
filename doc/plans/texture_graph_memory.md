@@ -169,8 +169,11 @@ Built: `doc/editor/prepared_assets.md` "Cache database".
 5. **Export default** (B4): built. The gate is `phase_graph_inputs()` of
    `prepared_asset_verify.py --only-graph-textures`.
 6. **Quest**: run ("State"); whether to bound one graph's bake is open.
-7. **Final pass**: the suites of `AGENTS.md` "When to run the slow test
-   suites", `material_maker_import_verify.py`, the user's windowed test.
+7. **Final pass**: the scripts pass (Linux Vulkan Debug, 2026-12-14): `ctest`
+   177 of 177, `texture_graph_smoke_test.py` 1138 of 1138,
+   `material_maker_import_verify.py` 342 of 342 without its `.usda` legs,
+   `prepared_asset_verify.py` 403 of 403. The user's windowed test ("State")
+   remains.
 
 Each step moves what it builds into `doc/editor/graph_texture.md`,
 `doc/editor/prepared_assets.md` or `doc/erhe/asset_store.md`; the last one
