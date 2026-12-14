@@ -1237,6 +1237,7 @@ auto Mcp_server::get_dispatch_table() -> std::span<const Mcp_server::Tool_dispat
         { "texture_graph_export_png",       &Mcp_server::action_texture_graph_export_png      },
         { "texture_graph_export_material",  &Mcp_server::action_texture_graph_export_material },
         { "get_texture_graph_memory",       &Mcp_server::query_texture_graph_memory           },
+        { "texture_graph_bake_profile",     &Mcp_server::action_texture_graph_bake_profile    },
         { "compress_graph_texture",         &Mcp_server::action_compress_graph_texture        },
         { "texture_graph_select_nodes",     &Mcp_server::action_texture_graph_select_nodes    },
         { "texture_graph_clipboard",        &Mcp_server::action_texture_graph_clipboard       },

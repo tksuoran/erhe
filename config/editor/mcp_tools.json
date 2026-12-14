@@ -13249,6 +13249,26 @@
     "name": "get_texture_graph_memory"
   },
   {
+    "description": "Record where the time of texture graph bakes goes (doc/editor/graph_texture.md \"Bake profile\"): 'start' before the load or edit that bakes, 'stop' when get_async_status is idle. 'stop' returns frames [{state, graph, begin_us, end_us, longest_us, frame_count, pass_count}] (consecutive frames with one state: render, wait_programs, wait_memory, wait_stored, wait_former, finish, idle), spans [{stage, name, thread, begin_us, end_us}] (schedule, readback, layout, encode gpu, encode cpu, write, store task, format update) and gpu [{name, us}] per bake pass. scripts/texture_graph_bake_profile.py summarizes the result.",
+    "inputSchema": {
+      "properties": {
+        "action": {
+          "description": "'start' or 'stop'",
+          "enum": [
+            "start",
+            "stop"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "type": "object"
+    },
+    "name": "texture_graph_bake_profile"
+  },
+  {
     "description": "Open a new Geometry Graph window (in addition to the primary one), optionally targeting a named Graph Mesh asset. Multiple windows can target different assets at once (issue #252).",
     "inputSchema": {
       "properties": {

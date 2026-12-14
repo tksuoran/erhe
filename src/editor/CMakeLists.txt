@@ -906,6 +906,8 @@ erhe_target_sources_grouped(
     texture_graph/bake_key.cpp
     texture_graph/bake_key.hpp
     texture_graph/bake_schedule.cpp
+    texture_graph/bake_profile.cpp
+    texture_graph/bake_profile.hpp
     texture_graph/bake_run.cpp
     texture_graph/bake_run.hpp
     texture_graph/bake_schedule.hpp

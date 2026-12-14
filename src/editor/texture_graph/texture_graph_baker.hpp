@@ -23,7 +23,9 @@ namespace editor {
 
 class App_context;
 class Bake_compression_report;
+enum class Bake_frame_state : unsigned int;
 class Bake_encode_jobs;
+class Bake_gpu_timers;
 class Bake_run;
 class Graph_bake_store;
 class Graph_texture;
@@ -179,6 +181,8 @@ private:
     // Renders the next passes when the run is the graph's; true when its bakes are done.
     [[nodiscard]] auto update_bake_run(Graph_texture& graph_texture) -> bool;
     [[nodiscard]] auto get_unfinished_format_count() const -> std::size_t;
+    // The frame's entry of a recorded bake profile.
+    void record_frame();
     void update_bake_queue(Graph_texture& graph_texture);
     // Serves the oldest request whose graph has no bake pending.
     void update_formats();
@@ -219,6 +223,8 @@ private:
     std::size_t                                   m_peak_released_bytes{0};
     std::unique_ptr<Texture_target_pool>          m_target_pool;
     std::unique_ptr<Bake_run>                     m_bake_run;
+    std::unique_ptr<Bake_gpu_timers>              m_gpu_timers; // while a bake profile is recorded
+    std::optional<Bake_frame_state>               m_frame_state; // of the bake run's update in this frame
     bool                                          m_visited_bake_run_graph{false}; // in this update
     std::vector<std::weak_ptr<Graph_texture>>     m_program_requests; // queued graphs whose programs were requested
     std::weak_ptr<Graph_texture>                  m_interrupted_graph; // an edit ended its last bake early

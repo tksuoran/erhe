@@ -202,14 +202,30 @@ deletes this plan.
   threads beside the bakes. `Spirv_cache` already does this on one machine; its
   key is a `std::hash` of the final source, so an asset made on another
   platform needs a portable key.
-- The pipeline cache is never kept on the Quest: `~Device_impl` alone writes
-  it, and the system ends the app without running it ("0 bytes of initial
-  data" at every start). Writing it while the app runs gains 3.7 s at every
-  start, with or without texture graphs.
-- The stall of a first start is one frame's GPU work, over 5 s, in
-  `01391_hammered_copper` or `01310_dune_bricks`, with every program cached
-  too: a pass of one large target is the least a frame renders. Rendering such
-  a pass in tiles over several frames would end it.
+  The user keeps the intention; where the time goes is measured first (next
+  point).
+- Where a first start spends its time (Quest 3, 2026-12-14, the 12 graphs, two
+  runs of `texture_graph_bake_profile` within 2 % of each other):
+
+  | The baker | Time | Share |
+  |---|---|---|
+  | renders passes | 20.3 s | 44 % |
+  | waits for frames in flight to free textures | 16.4 s | 36 % |
+  | waits for the former graph's compression and store | 6.0 s | 13 % |
+  | is done, the last compression and store run | 2.6 s | 6 % |
+  | waits for programs | 0.5 s | 1 % |
+  | session | 45.9 s | |
+
+  The passes take 25.7 s of GPU time, 56 % of the session: one pass of
+  `01310_dune_bricks` (1024 x 1024) 5.7 s, the 5 longest of 321 passes 43 %, the
+  20 longest 67 %. The 40 encodes take about 8.5 s when no bake runs beside
+  them. Writing takes 1.9 s, reading back 0.7 s, the schedule 0.1 s.
+- The stall of a first start is that one pass of 5.7 s; a frame renders at least
+  one pass. Rendering a long pass in tiles over several frames ends the stall
+  and leaves the total as it is. A shorter total needs cheaper passes first.
+- On the desktop (Debug, RTX 5070 laptop) the same load is the other way round:
+  8.0 s of GPU time for the passes of 41.6 s, and 30.1 s waiting for the store
+  tasks, which run one at a time.
 - Geometry graphs (`doc/plans/open_items.md` Work order item 45): the same
   residency, and their output meshes in the editor asset and the cache
   database under an input key.

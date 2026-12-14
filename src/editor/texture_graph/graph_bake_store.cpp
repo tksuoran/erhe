@@ -1,3 +1,4 @@
+#include "texture_graph/bake_profile.hpp"
 #include "texture_graph/graph_bake_store.hpp"
 
 #include "texture_graph/bake_encode_jobs.hpp"
@@ -630,6 +631,7 @@ void Graph_bake_store::run_store_task(Store_task& task)
 {
     ERHE_PROFILE_FUNCTION();
 
+    const Scoped_bake_span task_span{"store task", task.name};
     const erhe::hash::Content_hash& bake_key = task.key.key.value();
     std::vector<std::pair<Key, std::shared_ptr<const Graph_bake_image>>> blocks; // encoded before the write transaction, which holds up other writers
     Bake_layout_pixels layout;
@@ -661,6 +663,7 @@ void Graph_bake_store::run_store_task(Store_task& task)
     const bool store_uncompressed = task.store_uncompressed || (task.cache && (blocks.size() < (task.uses.size() + task.shared_encodes.size())));
     bool ok = false;
     {
+        const Scoped_bake_span span{"write", task.name};
         erhe::asset_store::Write_transaction transaction{*task.container.store};
         ok = transaction.is_active();
         if (ok && store_uncompressed) {

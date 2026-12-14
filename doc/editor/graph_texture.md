@@ -178,6 +178,25 @@ memory for buffers, minimize what needs to stay live").
 Not done: a texture rendered twice to free it in between, and memory shared by
 textures of different shapes (aliased allocations).
 
+## Bake profile
+
+MCP `texture_graph_bake_profile` (`start`, `stop`) records where the time of
+bakes goes; `bake_profile.{hpp,cpp}` holds one recording for the editor, off
+until it starts. `scripts/texture_graph_bake_profile.py` summarizes the reply of
+`stop` and writes a trace for ui.perfetto.dev.
+
+- **Frames**: every update of the baker has one state, so the states add up to
+  the session: `render` (at least one pass), `wait_programs`, `wait_memory`
+  (textures of frames in flight), `wait_stored` (the lookup of stored bakes),
+  `wait_former` (the former graphs' compression and store before the next
+  graph), `finish` (compression and store alone), `idle`.
+- **Spans**: `schedule`, `readback`, `layout`, `encode gpu` or `encode cpu`,
+  `write`, `store task` (which contains the encodes and the write) and
+  `format update`, each with its thread. They overlap the frames.
+- **GPU**: the GPU time of each bake pass (`Bake_gpu_timers`), named by graph,
+  node, pass and size. An `encode gpu` span is the time its thread waits, which
+  includes the bake passes queued before it.
+
 ## Bake keys
 
 Each bake of an Output or Material output node has a key made from what

@@ -1,5 +1,6 @@
 #include "texture_graph/bake_compression.hpp"
 #include "texture_graph/bake_encode_jobs.hpp"
+#include "texture_graph/bake_profile.hpp"
 #include "texture_graph/graph_bake_store.hpp"
 #include "texture_graph/node_bake.hpp"
 #include "texture_graph/texture_renderer.hpp"
@@ -540,6 +541,7 @@ auto make_bake_layout_pixels(
     std::string&                                            out_error
 ) -> bool
 {
+    const Scoped_bake_span span{"layout", {}};
     out_error.clear();
     out.policy        = get_bake_slot_policy(use.slot, family);
     out.family        = family;
@@ -759,6 +761,8 @@ auto encode_bake(
             .strength         = layout.variance_strength
         }
     };
+    const std::string span_name = bake_profile::is_recording() ? fmt::format("{} {}", erhe::dataformat::c_str(layout.policy.format), layout.width) : std::string{};
+    const Scoped_bake_span span{((encoder == Graph_bake_encoder::gpu) && (block_compressor != nullptr)) ? "encode gpu" : "encode cpu", span_name};
     const std::span<const std::uint8_t> pixels{layout.pixels.data(), layout.pixels.size()};
     erhe::graphics::Block_compressor* const gpu_encoder = (encoder == Graph_bake_encoder::gpu) ? block_compressor : nullptr;
     if (

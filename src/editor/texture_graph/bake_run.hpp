@@ -15,9 +15,19 @@ namespace erhe::graph {
 namespace editor {
 
 class App_context;
+class Bake_gpu_timers;
 class Graph_texture;
 class Texture_graph_node;
 class Texture_target_pool;
+
+// What ended the passes of a frame.
+enum class Bake_run_stop : unsigned int
+{
+    complete = 0,
+    budget   = 1, // the frame has its texels, or an iteration run goes on
+    programs = 2,
+    memory   = 3
+};
 
 enum class Bake_pace : unsigned int
 {
@@ -37,8 +47,10 @@ public:
     Bake_run(const Bake_run&)        = delete;
     void operator=(const Bake_run&) = delete;
 
-    // Renders the next passes into the frame command buffer.
-    void update(App_context& context, Texture_renderer& renderer, Texture_target_pool& pool, Bake_pace pace);
+    // Renders the next passes into the frame command buffer. gpu_timers: null when no profile is recorded.
+    auto update(App_context& context, Texture_renderer& renderer, Texture_target_pool& pool, Bake_pace pace, Bake_gpu_timers* gpu_timers) -> Bake_run_stop;
+    // The passes the last update() rendered; a part of an iteration run counts.
+    [[nodiscard]] auto get_updated_pass_count() const -> std::size_t;
 
     // Every pass is done; the textures of the held nodes are still there.
     [[nodiscard]] auto is_complete() const -> bool;
@@ -88,6 +100,7 @@ private:
     std::vector<Output>                             m_outputs;
     std::size_t                                     m_next           {0};
     std::size_t                                     m_peak_byte_count{0};
+    std::size_t                                     m_updated_pass_count{0};
     bool                                            m_requested_programs{false};
     bool                                            m_pass_continues    {false}; // an iteration run spans frames
 };

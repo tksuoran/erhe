@@ -3198,9 +3198,16 @@ def section_bake_schedule():
             source, slot = buffer, 2
         name = get_graph()["graph_texture_name"]
         log_start = LOG_PATH.stat().st_size
+        call("texture_graph_bake_profile", {"action": "start"})
         connect(source, slot, out, 2)
         ok, entry = wait_memory(lambda m: m.get("final_count", 0) == 1 and m.get("intermediate_count", -1) == 0)
         check(S, "the chain bakes", ok, str(entry))
+        profile = call("texture_graph_bake_profile", {"action": "stop"})
+        frames = profile["frames"]
+        check(S, "the bake profile has every pass of the bake",
+              sum(f["pass_count"] for f in frames if f["state"] == "render" and f["graph"] == name) == count + 1, str(frames)[:600])
+        check(S, "the frames of the bake profile leave no gap",
+              all(a["end_us"] == b["begin_us"] for a, b in zip(frames, frames[1:])), str(frames)[:600])
         with open(LOG_PATH, "rb") as handle:
             handle.seek(log_start)
             text = handle.read().decode("utf-8", errors="replace")

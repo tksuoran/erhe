@@ -1,4 +1,5 @@
 #include "texture_graph/texture_renderer.hpp"
+#include "texture_graph/bake_profile.hpp"
 #include "texture_graph/texture_target_pool.hpp"
 #include "editor_log.hpp"
 
@@ -1152,6 +1153,7 @@ auto Texture_renderer::read_level_0(const erhe::graphics::Texture& texture, std:
     if (byte_count == 0) {
         return false;
     }
+    const Scoped_bake_span span{"readback", texture.get_name()};
 
     std::shared_ptr<erhe::graphics::Buffer> readback = make_host_buffer(
         m_device, byte_count, erhe::graphics::Buffer_usage::transfer_dst, "texture graph bake readback"

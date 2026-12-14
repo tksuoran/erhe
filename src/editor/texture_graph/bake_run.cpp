@@ -1,5 +1,6 @@
 #include "texture_graph/bake_run.hpp"
 
+#include "texture_graph/bake_profile.hpp"
 #include "texture_graph/bake_schedule.hpp"
 #include "texture_graph/graph_texture.hpp"
 #include "texture_graph/nodes/texture_iterate_node.hpp"
@@ -299,7 +300,10 @@ Bake_run::Bake_run(
     for (const std::shared_ptr<Texture_graph_node>& node : graph_texture->nodes()) {
         node->release_intermediates();
     }
-    Builder{*this, renderer}.build();
+    {
+        const Scoped_bake_span span{"schedule", graph_texture->get_name()};
+        Builder{*this, renderer}.build();
+    }
     // From here on a request is one for another bake.
     for (const Output& output : m_outputs) {
         output.node->clear_preview_needs_render();
@@ -389,7 +393,18 @@ void Bake_run::finish_pass(const Pass& pass, Texture_target_pool& pool)
     }
 }
 
-void Bake_run::update(App_context& context, Texture_renderer& renderer, Texture_target_pool& pool, const Bake_pace pace)
+auto Bake_run::get_updated_pass_count() const -> std::size_t
+{
+    return m_updated_pass_count;
+}
+
+auto Bake_run::update(
+    App_context&         context,
+    Texture_renderer&    renderer,
+    Texture_target_pool& pool,
+    const Bake_pace      pace,
+    Bake_gpu_timers*     gpu_timers
+) -> Bake_run_stop
 {
     ERHE_PROFILE_FUNCTION();
 
@@ -400,18 +415,19 @@ void Bake_run::update(App_context& context, Texture_renderer& renderer, Texture_
             static_cast<void>(pass.node->request_bake_pass_programs(renderer, pass.index));
         }
     }
+    m_updated_pass_count = 0;
     std::uint64_t texels = 0;
     while (m_next < m_passes.size()) {
         const Pass& pass = m_passes[m_next];
         if (!m_pass_continues) {
             if (pass.node->request_bake_pass_programs(renderer, pass.index) == Texture_program_state::pending) {
-                return;
+                return Bake_run_stop::programs;
             }
             if ((pace == Bake_pace::spread) && (texels != 0) && ((texels + pass.texels) > c_frame_texel_budget)) {
-                return;
+                return Bake_run_stop::budget;
             }
             if (!reserve(pass, pool, pace)) {
-                return;
+                return Bake_run_stop::memory;
             }
             for (const std::size_t r : pass.writes) {
                 if (m_resources[r].node != nullptr) {
@@ -422,19 +438,31 @@ void Bake_run::update(App_context& context, Texture_renderer& renderer, Texture_
         const std::uint64_t deferred_before = renderer.get_deferred_render_count();
         {
             const Texture_renderer::Scoped_target_pool scoped_pool{renderer, pass.node->is_bake_output() ? nullptr : &pool};
+            if (gpu_timers != nullptr) {
+                const std::shared_ptr<Graph_texture> graph_texture = m_graph_texture.lock();
+                gpu_timers->begin(
+                    *context.current_command_buffer,
+                    fmt::format("{} {} {}:{} {}", graph_texture ? graph_texture->get_name() : std::string{}, pass.node->get_name(), pass.node->get_id(), pass.index, pass.node->render_target_size())
+                );
+            }
             pass.node->render_bake_pass(context, renderer, pass.index);
+            if (gpu_timers != nullptr) {
+                gpu_timers->end(*context.current_command_buffer);
+            }
         }
         if (renderer.get_deferred_render_count() != deferred_before) {
-            return; // a program is pending after all: the pass renders again
+            return Bake_run_stop::programs; // a program is pending after all: the pass renders again
         }
+        ++m_updated_pass_count;
         m_pass_continues = !pass.node->is_bake_output() && pass.node->has_run_in_progress();
         if (m_pass_continues) {
-            return;
+            return Bake_run_stop::budget;
         }
         texels += pass.texels;
         finish_pass(pass, pool);
         ++m_next;
     }
+    return Bake_run_stop::complete;
 }
 
 void Bake_run::finish(Texture_target_pool& pool)

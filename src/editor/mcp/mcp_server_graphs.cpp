@@ -23,6 +23,7 @@
 #include "operations/operation_stack.hpp"
 #include "scene/generated/graph_bake_encoder.hpp"
 #include "scene/scene_root.hpp"
+#include "texture_graph/bake_profile.hpp"
 #include "texture_graph/bake_compression.hpp"
 #include "texture_graph/node_bake.hpp"
 #include "texture_graph/graph_texture.hpp"
@@ -2566,6 +2567,20 @@ auto Mcp_server::action_texture_graph_export_png(const json& args) -> std::strin
         result["nonfinite_texels"] = nonfinite_texels;
     }
     return make_json_content(result).dump();
+}
+
+auto Mcp_server::action_texture_graph_bake_profile(const json& args) -> std::string
+{
+    const std::string action = args.value("action", std::string{});
+    if (action == "start") {
+        bake_profile::start();
+        return make_json_content(json{{"recording", true}}).dump();
+    }
+    if (action == "stop") {
+        bake_profile::stop();
+        return make_json_content(bake_profile::to_json()).dump();
+    }
+    return make_error_content("action is 'start' or 'stop'");
 }
 
 auto Mcp_server::query_texture_graph_memory(const json& args) -> std::string

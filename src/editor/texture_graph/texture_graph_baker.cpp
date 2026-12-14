@@ -1,6 +1,7 @@
 #include "texture_graph/texture_graph_baker.hpp"
 #include "texture_graph/bake_compression.hpp"
 #include "texture_graph/bake_encode_jobs.hpp"
+#include "texture_graph/bake_profile.hpp"
 #include "texture_graph/bake_run.hpp"
 #include "texture_graph/graph_bake_store.hpp"
 #include "texture_graph/graph_texture.hpp"
@@ -93,6 +94,7 @@ void Texture_graph_baker::update()
     m_running_graphs.clear();
     m_looked_up_stored_bakes = false;
     m_visited_bake_run_graph = false;
+    m_frame_state.reset();
     if (m_renderer) {
         // Before this frame's bakes: those they read back were submitted.
         m_bake_store->update(*m_renderer);
@@ -137,6 +139,7 @@ void Texture_graph_baker::update()
         end_bake_run(); // its graph left the library
     }
     release_finished_graphs();
+    record_frame();
 }
 
 void Texture_graph_baker::release_finished_graphs()
@@ -287,6 +290,29 @@ void Texture_graph_baker::update_bake_queue(Graph_texture& graph_texture)
     }
 }
 
+void Texture_graph_baker::record_frame()
+{
+    if (!m_renderer || !bake_profile::is_recording()) {
+        m_gpu_timers.reset();
+        return;
+    }
+    if (!m_gpu_timers) {
+        m_gpu_timers = std::make_unique<Bake_gpu_timers>(*m_app_context.graphics_device);
+    }
+    m_gpu_timers->collect();
+    if (m_frame_state.has_value()) {
+        return; // recorded with its graph
+    }
+    std::shared_ptr<Graph_texture> next;
+    if (!m_bake_queue.empty()) {
+        next = m_bake_queue.front().lock();
+    }
+    const Bake_frame_state state =
+        next                                ? (next->wants_stored_bakes() ? Bake_frame_state::wait_stored : Bake_frame_state::wait_former) :
+        (get_unfinished_format_count() > 0) ? Bake_frame_state::finish                                                                    : Bake_frame_state::idle;
+    bake_profile::add_frame(state, next ? next->get_name() : std::string{}, 0);
+}
+
 auto Texture_graph_baker::get_unfinished_format_count() const -> std::size_t
 {
     // A request of a graph that has to bake first waits for that bake.
@@ -362,7 +388,16 @@ auto Texture_graph_baker::update_bake_run(Graph_texture& graph_texture) -> bool
     const bool was_complete = m_bake_run->is_complete();
     if (!was_complete) {
         const bool interrupted = (m_interrupted_graph.lock().get() == &graph_texture);
-        m_bake_run->update(m_app_context, *m_renderer, *m_target_pool, interrupted ? Bake_pace::whole : Bake_pace::spread);
+        const Bake_run_stop stop = m_bake_run->update(
+            m_app_context, *m_renderer, *m_target_pool, interrupted ? Bake_pace::whole : Bake_pace::spread, m_gpu_timers.get()
+        );
+        m_frame_state =
+            (m_bake_run->get_updated_pass_count() > 0) ? Bake_frame_state::render        :
+            (stop == Bake_run_stop::programs)          ? Bake_frame_state::wait_programs :
+            (stop == Bake_run_stop::memory)            ? Bake_frame_state::wait_memory   : Bake_frame_state::render;
+        if (m_gpu_timers) {
+            bake_profile::add_frame(m_frame_state.value(), graph_texture.get_name(), m_bake_run->get_updated_pass_count());
+        }
         if (!m_bake_run->is_complete()) {
             return false;
         }
@@ -586,6 +621,7 @@ void Texture_graph_baker::update_formats()
     if (i != m_format_requests.end()) {
         const std::shared_ptr<Graph_texture> graph_texture = i->lock();
         m_format_requests.erase(i);
+        const Scoped_bake_span span{"format update", graph_texture->get_name()};
         update_format(graph_texture);
     }
     resume_held_format_updates(); // jobs may have been dropped
