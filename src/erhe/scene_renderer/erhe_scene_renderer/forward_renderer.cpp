@@ -553,6 +553,9 @@ auto Forward_renderer::prewarm_standard_variants(const Prewarm_parameters& param
                     .specular_anti_aliasing = parameters.specular_anti_aliasing,
                     .fp16_paths             = parameters.fp16_paths,
                     .multiview_count        = view_count,
+                    .ddgi_enabled           = parameters.ddgi,
+                    .lightmap_enabled       = parameters.lightmap,
+                    .flat_draw_color        = parameters.flat_draw_color,
                     .shadow_tint_enabled    = parameters.shadow_tint
                 }
             );

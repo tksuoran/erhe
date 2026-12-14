@@ -59,6 +59,18 @@ auto get_indirect_diffuse_field(const App_context& context) -> Probe_field
     }
 }
 
+auto is_indirect_diffuse_field_selected(const App_context& context) -> bool
+{
+    if (context.editor_settings == nullptr) {
+        return false;
+    }
+    switch (context.editor_settings->indirect_diffuse_source) {
+        case Indirect_diffuse_source::ddgi:              return (context.ddgi_renderer              != nullptr) && context.ddgi_renderer->is_supported();
+        case Indirect_diffuse_source::radiance_cascades: return (context.radiance_cascades_renderer != nullptr) && context.radiance_cascades_renderer->is_supported();
+        default:                                         return false;
+    }
+}
+
 auto has_rendered_indirect_diffuse_field(const App_context& context) -> bool
 {
     switch (context.render_settings->indirect_diffuse_source) {

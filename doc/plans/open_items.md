@@ -355,11 +355,6 @@ Plans: `doc/plans/prepared_assets_design.md` (D8 per-step "Open" notes),
   whose buffers lock a mutex of the destroyed `Device_impl`. `~Editor` now
   drops the queued messages first; repeat the runs on the Quest. The desktop
   never showed the abort.
-- `Forward_renderer::prewarm_standard_variants()` sets no DDGI, lightmap
-  or flat draw color axis, so its keys differ from the runtime keys when
-  DDGI or a lightmap is active (`doc/erhe/shader_variants.md` "Environment
-  key").
-
 - A USD scene save writes every library material but only the textures a
   material slot names by source file: an unused library texture is lost
   (`doc/editor/scene_serialization.md` "Library" covers glTF only).

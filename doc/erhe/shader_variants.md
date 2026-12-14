@@ -606,8 +606,11 @@ multiview count, DDGI, lightmap, flat draw color, shadow tint), and
 environment key. `Forward_renderer::prepare()` (shader debug and overdraw
 only), `Forward_renderer::render()`, `prewarm_standard_variants()` and the
 draw-list color path (`Draw_color_parameters::environment`, compared by
-the resulting key) each fill one from their own inputs. The prewarm fills
-no DDGI, lightmap or flat draw color value.
+the resulting key) each fill one from their own inputs. The editor's prewarm
+fills DDGI from the selected indirect diffuse source
+(`is_indirect_diffuse_field_selected()`: the probe field itself comes with
+the first frame), lightmap from the bound atlas and flat draw color from the
+graphics preset.
 
 ### SDF raymarch
 

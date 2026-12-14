@@ -1,11 +1,13 @@
 #include "preview/scene_preview.hpp"
 
 #include "app_context.hpp"
+#include "app_rendering.hpp"
 #include "app_scenes.hpp"
 #include "app_settings.hpp"
 #include "config/generated/graphics_preset_entry.hpp"
 #include "erhe_scene_renderer/mesh_memory.hpp"
 #include "erhe_scene_renderer/program_interface.hpp"
+#include "renderers/indirect_diffuse.hpp"
 #include "renderers/material_set_factory.hpp"
 #include "renderers/programs.hpp"
 #include "renderers/viewport_config.hpp"
@@ -380,7 +382,10 @@ void Scene_preview::prewarm_variants(erhe::scene_renderer::Forward_renderer& for
         .shadow_technique       = static_cast<uint32_t>(preset.shadow_technique),
         .shadow_depth_bits      = m_shadow_texture ? erhe::scene_renderer::get_shadow_depth_bits_axis(m_shadow_texture->get_pixelformat()) : 0u,
         .specular_anti_aliasing = static_cast<erhe::scene_renderer::Specular_anti_aliasing>(preset.specular_anti_aliasing),
-        .fp16_paths             = static_cast<uint32_t>(preset.shader_fp16_paths)
+        .fp16_paths             = static_cast<uint32_t>(preset.shader_fp16_paths),
+        .ddgi                   = is_indirect_diffuse_field_selected(m_context),
+        .lightmap               = (m_context.app_rendering != nullptr) && (m_context.app_rendering->get_lightmap_texture() != nullptr),
+        .flat_draw_color        = preset.flat_draw_color
     };
     forward_renderer.prewarm_standard_variants(params);
 }

@@ -67,6 +67,11 @@ void set_indirect_diffuse_source(App_context& context, Indirect_diffuse_source s
 // to the forward pass and what the MCP irradiance query samples.
 [[nodiscard]] auto get_indirect_diffuse_field(const App_context& context) -> Probe_field;
 
+// Main thread: whether the settings select a producer the device supports, so
+// frames with scene content publish a field. For the shader prewarm, which
+// runs before the first field exists.
+[[nodiscard]] auto is_indirect_diffuse_field_selected(const App_context& context) -> bool;
+
 // Main thread: whether the last rendered frame (App_context::
 // last_rendered_frame_index) published a field of the selected producer,
 // from the producers' Rendered_state. The main thread's view of

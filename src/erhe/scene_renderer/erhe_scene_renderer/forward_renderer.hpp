@@ -293,6 +293,13 @@ public:
         // maps a pass takes either value (on in a frame whose shadow lists
         // hold a tint caster), so a caller warms both.
         bool                                                        shadow_tint{false};
+        // The USE_DDGI axis value to prewarm: whether the frames after the
+        // prewarm publish an indirect diffuse probe field (set_ddgi()).
+        bool                                                        ddgi{false};
+        // The USE_LIGHTMAP axis value to prewarm: whether a lightmap atlas is bound.
+        bool                                                        lightmap{false};
+        // The FLAT_DRAW_COLOR axis value to prewarm.
+        bool                                                        flat_draw_color{false};
     };
 
     // Returns the number of Device::warmup_render_pipeline calls issued

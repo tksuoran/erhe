@@ -10,6 +10,7 @@
 #include "preview/material_preview.hpp"
 #include "renderers/composer.hpp"
 #include "renderers/composition_pass.hpp"
+#include "renderers/indirect_diffuse.hpp"
 #include "rendergraph/shadow_render_node.hpp"
 #include "scene/scene_root.hpp"
 #if defined(ERHE_XR_LIBRARY_OPENXR)
@@ -82,6 +83,9 @@ void prewarm_all(
     const uint32_t fp16_paths = (context.app_settings != nullptr)
         ? static_cast<uint32_t>(context.app_settings->graphics.current_graphics_preset.shader_fp16_paths)
         : 0u;
+    const bool flat_draw_color = (context.app_settings != nullptr) && context.app_settings->graphics.current_graphics_preset.flat_draw_color;
+    const bool ddgi            = is_indirect_diffuse_field_selected(context);
+    const bool lightmap        = (context.app_rendering->get_lightmap_texture() != nullptr);
     // ERHE_SHADOW_DEPTH_BITS follows the shadow map's actual format, which
     // is the format Shadow_render_node::reconfigure() creates for the preset's
     // requested bit count (choose_shadow_depth_format) - not the request.
@@ -203,7 +207,10 @@ void prewarm_all(
                 .shadow_technique              = shadow_technique,
                 .shadow_depth_bits             = shadow_depth_bits,
                 .specular_anti_aliasing        = specular_anti_aliasing,
-                .fp16_paths                    = fp16_paths
+                .fp16_paths                    = fp16_paths,
+                .ddgi                          = ddgi,
+                .lightmap                      = lightmap,
+                .flat_draw_color               = flat_draw_color
             };
             forward_pipeline_warmups += context.forward_renderer->prewarm_standard_variants(params);
             // With the shadow tint maps a pass also runs the USE_SHADOW_TINT

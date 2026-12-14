@@ -898,7 +898,7 @@ TEST(Shader_key, sdf_raymarch_id_key)
 
 namespace {
 
-// The environment keys of the former inline sites, as they were written in
+// The environment keys of the former inline sites (the prewarm one with the DDGI, lightmap and flat draw color axes), as written in
 // Forward_renderer::render(), Forward_renderer::prepare(),
 // Forward_renderer::prewarm_standard_variants() and
 // Color_environment::make_environment_key().
@@ -947,7 +947,7 @@ public:
     return environment_key;
 }
 
-[[nodiscard]] auto former_prewarm_key(const Environment_inputs& in) -> Shader_key
+[[nodiscard]] auto prewarm_key(const Environment_inputs& in) -> Shader_key
 {
     Shader_key environment_key{};
     set_light_partition_axes(environment_key, in.partition);
@@ -959,6 +959,9 @@ public:
     environment_key.set(Shader_int::SPECULAR_ANTI_ALIASING, static_cast<uint32_t>(in.specular_anti_aliasing));
     environment_key.set(Shader_int::FP16_PATHS,             in.fp16_paths);
     environment_key.set(Shader_int::SHADER_MULTIVIEW_COUNT, in.multiview_count);
+    environment_key.set(Shader_bool::USE_DDGI,              in.ddgi);
+    environment_key.set(Shader_bool::USE_LIGHTMAP,          in.lightmap);
+    environment_key.set(Shader_bool::FLAT_DRAW_COLOR,       in.flat_draw_color);
     environment_key.set(Shader_bool::USE_SHADOW_TINT,       in.shadow_tint);
     return environment_key;
 }
@@ -1023,9 +1026,10 @@ TEST(Shader_key, sdf_environment_key_equals_the_former_inline_sites)
                 .light_partition = in.partition, .shader_debug = in.shader_debug, .shadow_filter = in.shadow_filter,
                 .shadow_bias = in.shadow_bias, .shadow_technique = in.shadow_technique, .shadow_depth_bits = in.shadow_depth_bits,
                 .specular_anti_aliasing = in.specular_anti_aliasing, .fp16_paths = in.fp16_paths,
-                .multiview_count = in.multiview_count, .shadow_tint_enabled = in.shadow_tint
+                .multiview_count = in.multiview_count, .ddgi_enabled = in.ddgi, .lightmap_enabled = in.lightmap,
+                .flat_draw_color = in.flat_draw_color, .shadow_tint_enabled = in.shadow_tint
             }),
-            former_prewarm_key(in)
+            prewarm_key(in)
         );
         // Draw_list_renderer (the former Color_environment)
         EXPECT_EQ(
