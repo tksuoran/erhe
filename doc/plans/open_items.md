@@ -353,24 +353,15 @@ Plans: `doc/plans/prepared_assets_design.md` (D8 per-step "Open" notes),
   (site ids 1105, 1181) in the Debug Metal build: frames are
   GPU-bound (`wait_for_frame_gpu_completion`, 5 s main loop stalls), not
   hung; not yet measured in Release.
-- `request_exit` on the Quest aborts in 3 of 6 runs (2026-12-14, after
-  `load_scene` and `set_headset_scene`): `~App_message_bus` runs `~Scene_root`,
-  whose buffers lock a mutex of the destroyed `Device_impl`. A message still
-  queued at exit probably holds the last reference to the scene; the bus has
-  to let go of its messages before the graphics device is destroyed.
-- `Device_impl::create_graphics_pipeline` (Vulkan, `vulkan_device.cpp`
-  595 - 617) stores `m_pipeline_map[hash]` without a re-check, so two
-  threads recording encoders at once would leak a `VkPipeline`; the
-  compatible render pass had the same pattern (fixed by the texture graph
-  K4b).
+- `request_exit` on the Quest aborted in 3 of 6 runs (2026-12-14, after
+  `load_scene` and `set_headset_scene`): `~App_message_bus` ran `~Scene_root`,
+  whose buffers lock a mutex of the destroyed `Device_impl`. `~Editor` now
+  drops the queued messages first; repeat the runs on the Quest. The desktop
+  never showed the abort.
 - Loading a glTF scene with materials logs "property 'motion_mode': object
   is sealed" errors (five in a full `texture_graph_smoke_test.py` run, the
   first right after "Processing 18 materials" of `cross_slot_bad.glb`);
   present on `game` before the texture graph E8 change.
-- The tasks of `Sdf_raymarch_renderer::request_variant()` and
-  `request_caster_program()` build pipelines without a
-  `Scoped_worker_context`, which OpenGL needs on a worker thread (Vulkan,
-  Metal and the null device do not); found by the texture graph E8 scout.
 - A Graph Texture (`create_graph_texture`, bound with
   `set_material_texture_source`) as a material's base color renders flat
   gray in `render_scene_image` on an SDF and on a mesh sphere, although
@@ -392,17 +383,6 @@ Plans: `doc/plans/prepared_assets_design.md` (D8 per-step "Open" notes),
   same `logs/log.txt` as a windowed editor the user runs there, and
   truncates it at its start; the scripts need a log path of their own.
 
-- "GPU timer slot pool exhausted" warnings are logged when a third scene
-  is open (seen in `scripts/terrain_verify.py --only-save`, whose
-  field-less meta check scans terrain log lines only because of them).
-
-- Foliage Paint tool: its stroke commands become the active mouse command
-  at the first pointer motion, not at the press. A left press after a right
-  press whose remove stroke was refused begins a paint stroke that the
-  first motion ends, and Escape before the first motion goes to
-  `Logs.toggle_pause`. The Terrain tool activates its stroke command at the
-  press (`doc/editor/terrain.md` "Terrain tool"); the same change applies.
-
 - Box3D: `ICollision_shape::get_penetration_depth()`
   (`box3d_collision_shape.cpp`, used by `find_overlaps()`) has not been
   compiled or run (no Box3D build tree on the machines used).
@@ -416,17 +396,6 @@ Plans: `doc/plans/prepared_assets_design.md` (D8 per-step "Open" notes),
   (U+F00E3) were seen rendering blank in the item tree (feature icons);
   check the glyph range built in `imgui_renderer.cpp`
   (`ICON_MIN_MDI`..`ICON_MAX_MDI`, `ImWchar` width).
-- Four viewports exhaust the Vulkan GPU timer pool (`s_max_gpu_timers` =
-  128, `vulkan_device.hpp`): "GPU timer slot pool exhausted" warnings
-  follow and the extra timers are inert.
-- A mouse drag that is active when its tool loses priority keeps the mouse:
-  `Commands::on_mouse_button_event()` skips bindings whose host is disabled,
-  so the release never reaches the command, it stays Active and
-  `m_active_mouse_command` is never cleared; every later mouse command is
-  refused. `Physics_tool` does not inactivate its drag command on priority
-  loss, `Weight_paint_tool` ends its stroke but leaves the command Active.
-  Reproduce: Weight Paint tool, left drag, a hotbar key, then release. Found by reading; the fix belongs in `erhe::commands` (a held
-  command whose host is disabled is made inactive).
 - `Mesh_operation::make_entries()` holds the scene's `item_host_mutex` for
   the whole geometry computation of an async mesh operation, so the main
   thread stalls in `flush_draw_lists` while it runs (five chained
@@ -991,8 +960,3 @@ carrying 1,000 items.
   (each named by a `Property_row_id` enumerator) into registered properties,
   so every row is identified by its property; then remove `Property_row_id`
   (`doc/editor/properties_window.md` "Row ids").
-- Asset fetch: show each source's license beside its Fetch button (the
-  Khronos Sponza's Cryengine Limited License Agreement, the Intel scenes'
-  CC BY 4.0; `doc/editor/asset_fetch.md`). A `license` string in
-  `Asset_fetch_source`, drawn by `Asset_fetch::imgui()`. The repository states
-  no license for the Bistro download: show that, unless the user names it.

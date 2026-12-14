@@ -9,6 +9,8 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::commands`: `Command_host::set_enabled(false)` and `disable_command_host()` end the gestures of the host's commands, and `Commands::end_gesture()` ends one command's (`doc/erhe/commands.md`).
+- `erhe::message_bus`: `Message_bus::discard_messages()` drops the queued messages without delivering them (`doc/erhe/message_bus.md`).
 - `erhe::imgui`: `Imgui_window::is_available()`, a virtual that is true by default: a window that returns false is not drawn whatever its stored visibility (`doc/erhe/imgui.md`).
 - `erhe::task`: `for_each_index()`, a loop over independent indices on the calling thread and an executor's workers (`doc/erhe/task.md` "Spawn wrappers").
 - `erhe::terrain`: `simplex_noise()`, `glm::simplex` in scalar code with the same bits on every compiler; noise fills use it, so their heights may differ from earlier ones in the last bits (`doc/erhe/terrain.md`).
