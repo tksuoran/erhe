@@ -168,9 +168,6 @@ Considered and not done:
    seeds per claim, `c31` 30 s in one case), `Area_transport` and
    `Isotropic_map` (49 s), `Kit_bolt_heads` (16 s),
    `Light_cluster_test.spot_cone_lists_are_conservative` (13 s).
-8. `erhe::math::optimal_enclosing_sphere()` takes 6 s in a Debug build for
-   33 000 points on a sphere (`Sphere.points_on_a_sphere_surface` 9 s,
-   `Sdf_lit.matches_mesh` 7 s, and every such mesh a user imports).
 9. `Shadow_tint_gpu_test`: 60 cases of 0.4 s; each case builds the
    fixture's renderers and loads its shader variants from the SPIR-V cache
    again. A fixture shared by the suite's cases would take most of it.

@@ -362,7 +362,32 @@ auto optimal_enclosing_sphere(const std::vector<glm::vec3>& pts) -> Sphere
 
     // The so-far constructed minimal sphere.
     Sphere s = optimal_enclosing_sphere(pts[sp[0]], pts[sp[1]], pts[sp[2]], pts[sp[3]]);
-    for (std::size_t i = 4; i < num_points; ++i) {
+
+    // Pivot on the farthest point while that grows the sphere: a few passes over the input reach the support, where
+    // the search below restarts its pass for each of thousands of points of a round mesh.
+    for (;;) {
+        std::size_t farthest           = 0;
+        float       farthest_distance2 = -1.0f;
+        for (std::size_t i = 0; i < num_points; ++i) {
+            const float distance2 = glm::distance2(s.center, pts[i]);
+            if (distance2 > farthest_distance2) {
+                farthest_distance2 = distance2;
+                farthest           = i;
+            }
+        }
+        if (contains_within_tolerance(s, pts[farthest])) {
+            break;
+        }
+        std::size_t  redundant = 4;
+        const Sphere grown     = optimal_enclosing_sphere(pts[sp[0]], pts[sp[1]], pts[sp[2]], pts[sp[3]], pts[farthest], redundant);
+        if ((redundant == 4) || !(grown.radius > s.radius)) {
+            break; // rounding: the search below settles it
+        }
+        s             = grown;
+        sp[redundant] = farthest;
+    }
+
+    for (std::size_t i = 0; i < num_points; ++i) {
         if (i == sp[0] || i == sp[1] || i == sp[2] || i == sp[3]) {
             continue; // Take care not to add the same point twice to the support set.
         }
