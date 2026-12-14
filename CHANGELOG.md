@@ -9,6 +9,7 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::imgui`: `Window_state_source`, a defaulted last constructor parameter of `Imgui_windows`: the windows' open state from `windows.json` or from the never written `default_windows.json` (`doc/erhe/imgui.md`).
 - `erhe::renderer`: `Text_renderer::set_font_size()` changes the font size at run time, and a defaulted last constructor parameter `outline_ratio` draws a black outline (`doc/erhe/renderer.md`).
 - `erhe::ui`: `Font::get_glyph_count()` is now `get_quad_count()`: an outlined glyph is two quads; `measure()` and the bounds of `print()` leave the outline out (`doc/erhe/ui.md`).
 - `erhe::graphics`: `Block_encoder` with `c_str()`, and a defaulted last parameter `out_encoder` of `reduce_rgba8_image()`: which encoder (CPU, GPU, or the GPU until it failed) wrote the levels (`doc/erhe/graphics.md` "Encoding").

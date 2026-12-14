@@ -82,7 +82,8 @@ into an AI chat):
   `config/editor/desktop_window_imgui_host_imgui.ini` is read (so a seeded
   layout, such as the creations' large headless viewports, applies) but never
   written; with `ERHE_DEFAULT_LAYOUT=1` it is not read either.
-- Window visibility (`config/editor/desktop_windows.json`) and the dock
+- Without `ERHE_DEFAULT_LAYOUT=1` (below), window visibility
+  (`config/editor/desktop_windows.json`) and the dock
   layout come from the working copy, so an extra viewport window may be
   open and the scene's viewport may be a hidden dock tab that renders
   nothing. A script that measures or gates one viewport calls
@@ -105,11 +106,17 @@ Leave it unset for what measures wall time (benchmarks, profiling) and for a
 user's interactive session.
 
 `ERHE_DEFAULT_LAYOUT=1` (`is_default_layout()`) runs the editor without
-reading the per-user dock layout
-`config/editor/desktop_window_imgui_host_imgui.ini`: the layout is the
-default one built from `config/editor/default_layout.json`, so viewport
-positions and sizes are the same on every machine and after any windowed
-session. `prepared_asset_verify.Editor` and the `mcp_server_tests` launcher
+the window state of the user's sessions: the per-user dock layout
+`config/editor/desktop_window_imgui_host_imgui.ini`, the open windows of
+`config/editor/desktop_windows.json` and the `.ini` files of the hosts in the
+scene are neither read nor written. The layout is the default one built from
+`config/editor/default_layout.json`, and the windows
+`config/editor/desktop_default_windows.json` names as open are open, so
+viewport positions and sizes are the same on every machine and after any
+windowed session. A new window that scripts expect closed gets an entry in
+that file. Settings (`editor_settings.json`, `graphics_presets.json`) are
+still the working copy's. `--headless` alone does not set it, since a run may
+seed a layout of its own. `prepared_asset_verify.Editor` and the `mcp_server_tests` launcher
 set it. A run that seeds its own layout through the `.ini` (the creations'
 large headless viewports) leaves it unset. A script waits for the editor by reading a
 reported state - an MCP reply, or a log line read again after each

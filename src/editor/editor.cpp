@@ -3611,7 +3611,10 @@ public:
                     *m_graphics_device.get(),
                     *m_rendergraph.get(),
                     conditionally_enable_window_imgui_host(m_window.get(), m_app_context.OpenXR),
-                    get_imgui_config_path(m_app_context.OpenXR)
+                    get_imgui_config_path(m_app_context.OpenXR),
+                    (is_default_layout() && !m_app_context.OpenXR)
+                        ? erhe::imgui::Window_state_source::defaults
+                        : erhe::imgui::Window_state_source::persistent
                 );
 #if defined(ERHE_SPIRV)
                 if (m_shader_session_programs) {

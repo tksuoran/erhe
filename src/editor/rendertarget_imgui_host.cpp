@@ -2,6 +2,7 @@
 
 #include "rendertarget_imgui_host.hpp"
 
+#include "ai_driver.hpp"
 #include "app_context.hpp"
 #include "editor_log.hpp"
 #include "rendertarget_mesh.hpp"
@@ -45,7 +46,7 @@ Rendertarget_imgui_host::Rendertarget_imgui_host(
         rendergraph,
         imgui_renderer,
         debug_label,
-        imgui_ini,
+        imgui_ini && !is_default_layout(),
         imgui_renderer.get_font_atlas()
     }
     , m_app_context{app_context}

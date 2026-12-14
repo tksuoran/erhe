@@ -31,6 +31,12 @@ class Imgui_host;
 class Imgui_renderer;
 class Window_imgui_host;
 
+// Where the open state of the windows comes from at startup (doc/erhe/imgui.md).
+enum class Window_state_source : unsigned int {
+    persistent = 0, // <config_path>windows.json, written by save_window_state()
+    defaults   = 1  // <config_path>default_windows.json, never written
+};
+
 class Imgui_windows : public erhe::window::Input_event_handler
 {
 public:
@@ -39,7 +45,8 @@ public:
         erhe::graphics::Device&         graphics_device,
         erhe::rendergraph::Rendergraph& rendergraph,
         erhe::window::Context_window*   context_window,
-        std::string_view                config_path // prefix for windows.json and imgui_ini
+        std::string_view                config_path, // prefix for windows.json and imgui_ini
+        Window_state_source             window_state_source = Window_state_source::persistent
     );
 
     ~Imgui_windows();
@@ -108,6 +115,7 @@ public:
 
 private:
     auto get_windows_config() const -> const Windows_visibility_config&;
+    [[nodiscard]] auto get_windows_config_path() const -> std::string;
 
     Imgui_renderer&                    m_imgui_renderer;
     erhe::window::Context_window*      m_context_window{nullptr};
@@ -119,6 +127,7 @@ private:
     std::vector<std::function<void()>> m_queued_operations;
     erhe::rendergraph::Rendergraph&    m_rendergraph;
     std::string                        m_config_path;
+    Window_state_source                m_window_state_source{Window_state_source::persistent};
     std::string                        m_imgui_ini_path;
 
     mutable std::unique_ptr<Windows_visibility_config> m_windows_config;

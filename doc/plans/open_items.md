@@ -28,9 +28,9 @@ follows it. The windowed check of item 48 is the user's.
   `doc/plans/texture_graph_memory.md` ("State").
 - **42.** Faster tests: one process per suite, headless editor runs, a first
   round of less work per test, `level_tools_verify.py --jobs 3` and its
-  docked window layout are built and measured in Debug and Release; next,
-  automated runs leave the user's window state out, then its "Next"
-  4 - 10 (`doc/plans/test_process_launches.md`).
+  docked window layout are built and measured in Debug and Release, and
+  automated runs leave the user's window state out; next, its "Next"
+  2 and 4 - 10 (`doc/plans/test_process_launches.md`).
 - **45.** Geometry graph memory and caching: the same for `Graph_mesh` graphs,
   after item 44 ("Editor features" below).
 
@@ -335,9 +335,7 @@ Plans: `doc/plans/prepared_assets_design.md` (D8 per-step "Open" notes),
   `Mcp_test` input cases `injected_pointer_click_selects_the_mesh_under_it`,
   `mouse_wheel_over_a_viewport_zooms_the_camera` and
   `mouse_drag_on_a_transform_handle_moves_the_selection`, failing in D2,
-  passed). The three `Mcp_test` cases fail while the working tree's
-  `desktop_windows.json` hides `Viewport_window 1` and pass in a working
-  directory with the committed config (2026-12-12). Suspect for the script: the
+  passed). Suspect for the script: the
   fly camera's relative cursor hold after Alt + right, a real SDL warp in a
   windowed build (`fly_camera_tool.cpp`, `sdl_window.cpp`).
   The script passes whole with `--headless` (2461 checks, 2026-12-12).
@@ -896,10 +894,6 @@ carrying 1,000 items.
   removing them.
 - `scripts/viewport_input_focus_verify.py` needs `--launch`: without it
   the script attaches to whatever editor holds port 3743.
-- `Mcp_test.property_row_is_addressable_by_its_label` fails in the
-  Windows headless Debug `ctest -L editor` when the working tree has the
-  user's own edits of `config/editor/desktop_windows.json` /
-  `editor_settings.json`, and passes with the committed config.
 - `scripts/viewport_input_focus_verify.py` fails check 6.1 (a brush dragged
   from the Hierarchy and dropped on a box adds one node): the drag never
   starts. `erhe::imgui::begin_drag_drop_source()` (`imgui_helpers.cpp`)
@@ -938,28 +932,6 @@ carrying 1,000 items.
   needs a wrapper that starts the editor and sets its `PORT`.
 - `ctest -L editor`: `Mcp_test.undo_of_gltf_import_clears_the_animation_target`
   failed once of two runs on Linux headless (2026-11-20); not looked into.
-- `ERHE_DEFAULT_LAYOUT=1` covers the dock layout only: window visibility
-  comes from the tracked `config/editor/desktop_windows.json` (and settings
-  from `editor_settings.json`), so a windowed session's edits to them change
-  scripted runs. With `"operations": false` twelve Brush tool hover / click
-  placement checks of `level_tools_verify.py --only-brush-normal` fail (11
-  of 51 on a Linux Release tree), with `"asset_browser": false` one Create >
-  Level Kit node-row click of `--only-create-menu`. A file that hides
-  `Viewport_window 1` and shows `Viewport_window 2` fails eight
-  `ctest -L editor` cases on both macOS headless trees (2026-12-01:
-  `injected_pointer_click_selects_the_mesh_under_it`,
-  `mouse_wheel_over_a_viewport_zooms_the_camera`,
-  `mouse_drag_on_a_transform_handle_moves_the_selection`,
-  `imgui_click_focuses_a_text_field_that_type_text_edits`,
-  `imgui_hover_and_scroll_act_on_the_resolved_target`,
-  `imgui_scroll_to_item_brings_a_clipped_item_into_view`,
-  `capture_screenshot_annotates_imgui_items`,
-  `property_row_is_addressable_by_its_label`), which pass with the
-  committed file. A test launcher could take the window set from the run,
-  as `ERHE_DEFAULT_LAYOUT` does the dock layout; until then
-  `level_tools_verify.py --cwd <dir>` runs against a copy of the committed
-  config. To look at: why a hidden Operations window changes viewport hover
-  and clicks.
 - `Mcp_test.mouse_drag_on_a_transform_handle_moves_the_selection` fails
   with the committed config on the macOS windowed Debug tree
   `build_xcode_metal` (2026-12-05: `moved_x` 0.036, the threshold 0.05,

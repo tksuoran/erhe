@@ -124,37 +124,17 @@ Considered and not done:
 ## Next
 
 1. Automated runs use the committed configuration, not the user's edited
-   files (user, 2026-12-12: "yes. Instead of touching filesystem, change erhe
-   code so ImGui ini files are not used"): no scratch working directory per
-   run; the editor itself leaves the per-user window state out of an
-   automated run. Facts for it:
-   - `ERHE_DEFAULT_LAYOUT=1` (`is_default_layout()`, `ai_driver.hpp`) already
-     gives the window host no `.ini` path (`editor.cpp`, before
-     `install_default_layout()`). The other hosts still have one: the HUD
-     (`hud.cpp`, `openxr_hud_imgui.ini`) and each `Rendertarget_imgui_host`
-     (`Imgui_host`'s constructor, `<label>_imgui.ini`).
-   - The failures below come from `config/editor/desktop_windows.json`, the
-     open state of the windows (`Imgui_windows`, `config_path`), which is
-     tracked and which a windowed session rewrites. Leaving out the `.ini`
-     files alone does not fix them: an automated run has to leave this file
-     out too and open the default set of windows. Where that default set
-     comes from (the windows' own defaults, or `default_layout.json`, which
-     already lists the windows it places) is to be settled in the code; the
-     committed `desktop_windows.json` shows the set the tests expect.
-   - `editor_settings.json` and `graphics_presets.json` are also tracked and
-     edited by the user's sessions; no failure is known from them. An
-     automated run leaves them out as well (user, 2026-12-12: "yes - but
-     future work for now").
-   - `--headless` is the natural switch beside `ERHE_DEFAULT_LAYOUT`;
-     `ERHE_VERIFY_WINDOWED=1` runs need it too.
-   Check: with a `desktop_windows.json` that hides `Viewport_window 1` and
-   shows `Viewport_window 3`, `ctest -L editor` fails only the known case
-   below, and `level_tools_verify.py --only-connectors` passes without
-   `--cwd`.
-2. Then the scripts' `--cwd` option and the notes in `open_items.md`
-   "Verify scripts" about the window set can go.
-3. `AGENTS.md`, `doc/testing.md`: state the rule of 1; this plan's line
-   leaves `open_items.md` when 1 and 2 are done. For the user to decide:
+   files (user, 2026-12-12). The window state is done: `ERHE_DEFAULT_LAYOUT=1`
+   leaves out the layout `.ini` files and `desktop_windows.json`
+   (`doc/agents/editor_runs.md`). `editor_settings.json` and
+   `graphics_presets.json` are still the working copy's; leaving them out is
+   future work (user, 2026-12-12), and no failure is known from them.
+2. Scripts that launch an editor without `prepared_asset_verify.Editor` and
+   without `ERHE_DEFAULT_LAYOUT=1` (`gi_verify.py`, `shadow_verify.py`,
+   `lod_roundtrip_verify.py`, `lod_dolly_verify.py`, `shader_fp16_verify.py`,
+   `scene_load_profile.py`) still read the user's window state: move them to
+   the shared launcher, or set the variable where the script seeds no layout.
+3. For the user to decide:
    running verify scripts side by side (they share `logs/log.txt` and
    `cache/` per working directory, and the GPU), and leaving out the display
    refresh calibration (0.6 s per windowed start) when pacing is off at
@@ -197,21 +177,3 @@ where checked:
 
 - `prepared_asset_verify.py` R2.5 (read-only directory fallbacks), Release,
   scratch working directory: 400 of 401. Not run with the Debug editor.
-- `Mcp_test` cases that click or drag in the viewport fail in one of two
-  whole-`ctest` runs each (73, 142, 145, 146): the user's
-  `desktop_windows.json` ("Next" 1).
- (2026-12-12)
-
-- With the user's `desktop_windows.json` (viewport 1 hidden, 3 shown) five
-  `Mcp_test` cases fail, and pass with the committed file:
-  `injected_pointer_click_selects_the_mesh_under_it`,
-  `mouse_wheel_over_a_viewport_zooms_the_camera`,
-  `mouse_drag_on_a_transform_handle_moves_the_selection`,
-  `node_transform_in_component_mode_with_empty_component_selection`,
-  `lattice_designation_and_binding_switch_the_gizmo_owner` (the last two
-  depend on the case order, which ctest takes from earlier run times).
-- `texture_graph_smoke_test.py` fails 4 of 941, windowed and headless, before
-  and after this work, not looked into: three `implicit-conversions` checks
-  (pixel 102 where 204 is expected) and `nonfinite` (sqrt(-1) gives no NaN).
-- `level_tools_verify.py` passes 2461 of 2461 headless with the committed
-  configuration (`--cwd`), and stops at the connector checks with the user's.

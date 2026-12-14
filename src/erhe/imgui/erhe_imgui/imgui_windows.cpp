@@ -26,12 +26,14 @@ Imgui_windows::Imgui_windows(
     erhe::graphics::Device&         graphics_device,
     erhe::rendergraph::Rendergraph& rendergraph,
     erhe::window::Context_window*   context_window,
-    std::string_view                config_path
+    std::string_view                config_path,
+    const Window_state_source       window_state_source
 )
-    : m_imgui_renderer{imgui_renderer}
-    , m_context_window{context_window}
-    , m_rendergraph   {rendergraph}
-    , m_config_path   {config_path}
+    : m_imgui_renderer     {imgui_renderer}
+    , m_context_window     {context_window}
+    , m_rendergraph        {rendergraph}
+    , m_config_path        {config_path}
+    , m_window_state_source{window_state_source}
 {
     ERHE_PROFILE_FUNCTION();
 
@@ -182,14 +184,22 @@ auto Imgui_windows::get_windows_config() const -> const Windows_visibility_confi
 {
     if (!m_windows_config) {
         m_windows_config = std::make_unique<Windows_visibility_config>(
-            erhe::codegen::load_config<Windows_visibility_config>(m_config_path + "windows.json")
+            erhe::codegen::load_config<Windows_visibility_config>(get_windows_config_path())
         );
     }
     return *m_windows_config;
 }
 
+auto Imgui_windows::get_windows_config_path() const -> std::string
+{
+    return m_config_path + ((m_window_state_source == Window_state_source::defaults) ? "default_windows.json" : "windows.json");
+}
+
 void Imgui_windows::save_window_state()
 {
+    if (m_window_state_source == Window_state_source::defaults) {
+        return;
+    }
     // A read_only persistence policy (an AI-driven run) writes no configuration by design.
     if (m_config_path.empty() || (erhe::codegen::get_config_persistence() == erhe::codegen::Config_persistence::read_only)) {
         return;
@@ -202,9 +212,10 @@ void Imgui_windows::save_window_state()
         }
         config.windows.emplace(std::move(label), imgui_window->is_window_visible());
     }
-    const bool save_ok = erhe::codegen::save_config(config, m_config_path + "windows.json");
+    const std::string path    = get_windows_config_path();
+    const bool        save_ok = erhe::codegen::save_config(config, path);
     if (!save_ok) {
-        log_imgui->warn("Imgui_windows::save_window_state() failed to write {}", m_config_path + "windows.json");
+        log_imgui->warn("Imgui_windows::save_window_state() failed to write {}", path);
     }
 }
 
