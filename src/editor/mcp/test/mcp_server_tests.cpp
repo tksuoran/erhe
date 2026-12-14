@@ -5319,6 +5319,35 @@ TEST_F(Mcp_test, inject_input_events_validates_arguments_and_tracks_pointer_stat
     EXPECT_FALSE(state.payload["gesture"].value("active", true));
 }
 
+// A joint created with no connected node joins the world, whatever else is selected.
+TEST_F(Mcp_test, create_joint_without_a_connected_node_joins_the_world)
+{
+    Mcp_env&    env    = Mcp_env::get();
+    Mcp_client& client = env.client();
+    const json  scene  = env.scene_name();
+
+    // create_shape leaves its node selected.
+    Mcp_client::Tool_result shape = client.call_tool("create_shape", json{
+        {"scene_name", scene}, {"shape", "box"}, {"name", "joint_world_box"}, {"motion_mode", "dynamic"}, {"position", {0.0, 5.0, 0.0}}
+    });
+    ASSERT_FALSE(shape.is_error) << shape.text;
+    ASSERT_TRUE(wait_until_idle(client, 10000));
+    ASSERT_FALSE(client.call_tool("create_node", json{
+        {"scene_name", scene}, {"name", "joint_world_anchor"}, {"parent_node_name", "joint_world_box"}, {"position", {0.0, 5.5, 0.0}}
+    }).is_error);
+    ASSERT_TRUE(wait_until_idle(client, 10000));
+    Mcp_client::Tool_result selected = client.call_tool("select_items", json{{"scene_name", scene}, {"paths", {"joint_world_box"}}});
+    ASSERT_FALSE(selected.is_error) << selected.text;
+
+    Mcp_client::Tool_result joint = client.call_tool("create_joint", json{{"scene_name", scene}, {"node_name", "joint_world_anchor"}});
+    ASSERT_FALSE(joint.is_error) << joint.text;
+    ASSERT_TRUE(wait_until_idle(client, 10000));
+    Mcp_client::Tool_result details = client.call_tool("get_node_details", json{{"scene_name", scene}, {"node_name", "joint_world_anchor"}});
+    ASSERT_FALSE(details.is_error) << details.text;
+    ASSERT_EQ(details.payload.at("joints").size(), 1u) << details.text;
+    EXPECT_EQ(details.payload.at("joints").at(0).value("connected_node", std::string{}), "(world)");
+}
+
 // The launched test editors run in automated test mode; the tool switches it, and gestures enter the window anew.
 TEST_F(Mcp_test, set_automated_test_mode_round_trips_and_injected_input_passes)
 {

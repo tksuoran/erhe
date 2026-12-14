@@ -8,8 +8,8 @@ Usage:
     py -3 scripts/test_editor_mcp.py [OPTIONS]
 
 Options:
-    --host HOST          MCP server host (default: 127.0.0.1)
-    --port PORT          MCP server port (default: 3743)
+    --editor PATH        Headless editor to launch (default: editor_build.default_editor())
+    --port PORT          Drive the editor that runs on this port instead
     --seed SEED          Random seed for smoke test (default: random)
     --smoke-time SECS    Smoke test duration in seconds (default: 10, 0=run until Ctrl+C)
     --unit-only          Run only unit tests
@@ -23,6 +23,8 @@ import sys
 import time
 import urllib.error
 import urllib.request
+
+from prepared_asset_verify import add_editor_arguments, editor_client
 
 
 # ---------------------------------------------------------------------------
@@ -78,14 +80,13 @@ class McpClient:
             raise RuntimeError(f"{tool_name} returned error: {parsed}")
         return parsed
 
-    def wait_async(self, timeout=10.0, poll_interval=0.1):
+    def wait_async(self, timeout=10.0):
         """Poll get_async_status until pending+running+asset_loads reach 0. Returns True if settled."""
         start = time.time()
         while time.time() - start < timeout:
             status = self.call_ok("get_async_status")
             if status["pending"] == 0 and status["running"] == 0 and status.get("asset_loads", 0) == 0:
                 return True
-            time.sleep(poll_interval)
         return False
 
     def tools_list(self):
@@ -259,7 +260,7 @@ class UnitTestRunner:
             raise SkipTest("no nodes in scene")
         node_name = nodes[0]["name"]
         detail = self.client.call_ok("get_node_details", {"scene_name": self.scene_name, "node_name": node_name})
-        for key in ("name", "id", "world_position", "local_transform", "attachments", "children"):
+        for key in ("name", "id", "world_position", "local_transform", "mesh", "physics", "children"):
             assert key in detail, f"Missing key: {key}"
         assert "translation" in detail["local_transform"]
 
@@ -626,7 +627,6 @@ class UnitTestRunner:
             stack = self.client.call_ok("get_undo_redo_stack")
             if len(stack["undo"]) > undo_before:
                 break
-            time.sleep(0.1)
         stack = self.client.call_ok("get_undo_redo_stack")
         assert len(stack["undo"]) > undo_before, f"Undo stack did not grow after {command_name}"
         self.client.call("undo")  # undo geometry op
@@ -701,7 +701,6 @@ class UnitTestRunner:
                 stack = self.client.call_ok("get_undo_redo_stack")
                 if len(stack["undo"]) >= target:
                     break
-                time.sleep(0.1)
 
         stack = self.client.call_ok("get_undo_redo_stack")
         assert len(stack["undo"]) >= undo_before + len(chain), f"Expected at least {len(chain)} new undo entries"
@@ -738,7 +737,6 @@ class UnitTestRunner:
             stack = self.client.call_ok("get_undo_redo_stack")
             if len(stack["undo"]) > undo_before:
                 break
-            time.sleep(0.1)
 
         stack = self.client.call_ok("get_undo_redo_stack")
         assert len(stack["undo"]) > undo_before, f"Undo stack did not grow after {command_name}"
@@ -779,7 +777,6 @@ class UnitTestRunner:
         while time.time() < deadline:
             if len(self.client.call_ok("get_undo_redo_stack")["undo"]) > undo_before:
                 return True
-            time.sleep(0.1)
         return len(self.client.call_ok("get_undo_redo_stack")["undo"]) > undo_before
 
     def _place_brush_at(self, position, motion_mode=None):
@@ -803,15 +800,12 @@ class UnitTestRunner:
         return node["position"]
 
     def _node_vertex_count(self, node_id):
-        """Total vertex count across the node's mesh attachment primitives, or None."""
+        """Total vertex count across the mesh's primitives, or None."""
         nodes = self.client.call_ok("get_scene_nodes", {"scene_name": self.scene_name})["nodes"]
         node = next((n for n in nodes if n["id"] == node_id), None)
         assert node is not None, f"Node {node_id} not found"
-        detail = self.client.call_ok("get_node_details", {"scene_name": self.scene_name, "node_name": node["name"]})
-        for att in detail["attachments"]:
-            if "vertex_count" in att:
-                return att["vertex_count"]
-        return None
+        detail = self.client.call_ok("get_node_details", {"scene_name": self.scene_name, "node_id": node_id})
+        return (detail["mesh"] or {}).get("vertex_count")
 
     def _create_dense_sphere(self):
         """Create a fairly dense uv_sphere instance; return its node_id (undoable)."""
@@ -1071,7 +1065,6 @@ class SmokeTestRunner:
                 counts = self.client.call_ok("get_brush_geometry_states", {"scene_name": self.scene_name})["counts"]
                 if (counts.get("queued", 0) == 0) and (counts.get("preparing", 0) == 0):
                     break
-                time.sleep(0.2)
             brushes = self.client.call_ok("get_scene_brushes", {"scene_name": self.scene_name})["brushes"]
             small_brushes = [b for b in brushes
                             if (b.get("facet_count") is not None)
@@ -1299,7 +1292,6 @@ class SmokeTestRunner:
                 stack = self.client.call_ok("get_undo_redo_stack")
                 if len(stack["undo"]) > undo_before:
                     break
-                time.sleep(0.1)
         self._try("csg", action)
 
     def _do_geometry_chain(self):
@@ -1332,7 +1324,6 @@ class SmokeTestRunner:
                     stack = self.client.call_ok("get_undo_redo_stack")
                     if len(stack["undo"]) >= target:
                         break
-                    time.sleep(0.1)
         self._try("geometry", action)
 
     def _do_undo_redo(self):
@@ -1348,8 +1339,7 @@ class SmokeTestRunner:
 
 def main():
     parser = argparse.ArgumentParser(description="Test erhe editor MCP server")
-    parser.add_argument("--host", default="127.0.0.1", help="MCP server host")
-    parser.add_argument("--port", type=int, default=3743, help="MCP server port")
+    add_editor_arguments(parser)
     parser.add_argument("--seed", type=int, default=None, help="Random seed for smoke test")
     parser.add_argument("--smoke-time", type=float, default=10.0, help="Smoke test duration (0=infinite)")
     parser.add_argument("--unit-only", action="store_true", help="Run only unit tests")
@@ -1359,18 +1349,12 @@ def main():
     parser.add_argument("--max-brush-vertices", type=int, default=20, help="Max brush vertex count for smoke test (default: 20)")
     args = parser.parse_args()
 
-    client = McpClient(args.host, args.port)
+    with editor_client(args) as launched:
+        passed = run(McpClient(port=launched.port), args)
+    sys.exit(0 if passed else 1)
 
-    # Check connectivity
-    try:
-        client.health()
-    except (urllib.error.URLError, ConnectionRefusedError, OSError) as e:
-        print(f"Cannot connect to editor MCP server at {args.host}:{args.port}")
-        print(f"Make sure the editor is running. Error: {e}")
-        sys.exit(1)
 
-    print(f"Connected to MCP server at {args.host}:{args.port}\n")
-
+def run(client, args):
     all_passed = True
 
     if not args.smoke_only:
@@ -1387,7 +1371,7 @@ def main():
             all_passed = False
         print()
 
-    sys.exit(0 if all_passed else 1)
+    return all_passed
 
 
 if __name__ == "__main__":

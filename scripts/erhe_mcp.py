@@ -27,6 +27,7 @@ DEFAULT_TIMEOUT_S = 60.0
 
 class McpClient:
     def __init__(self, port: int = DEFAULT_PORT) -> None:
+        self.port = port
         self.url = f"http://127.0.0.1:{port}/mcp"
         self.next_id = 0
         self.headers = {"Content-Type": "application/json"}

@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """Regression sweep: a physics drag never pulls a jointed body's joint apart.
 
-Drives a RUNNING editor over its MCP server (this script launches no editor
-and closes none). For every case it rebuilds the Newton's cradle of
+Launches a headless editor, or drives the one on --port. For every case it rebuilds the Newton's cradle of
 scripts/creations/creation_21_newtons_cradle.py (--reuse --scene-only
 --no-save, which CLOSES the editor's open scenes first) so each drag starts
 from a cradle at rest: an undamped cradle keeps the energy of every earlier
@@ -18,7 +17,7 @@ Each case drags one ball through one tool with release=false, holds the drag
   - physics_drag (the Physics tool's right-drag path), grabbed off center at
     ball center + (0.047, 0.017, 0.054): the same seven translations and the
     reported drag of Ball 5 to world (0.87, 0.36, -0.22) over 60 frames.
-A sampler thread reads get_scene_nodes continuously from the drag start to the
+The seconds are simulated time, 60 frames each. A sampler thread reads get_scene_nodes continuously from the drag start to the
 end of the after-release window, composes the world positions of every
 "Ball N Hinge" (under the ball) and "Ball N Pivot" (under the frame) from the
 parent-local transforms, and records the worst hinge-to-pivot distance of any
@@ -33,12 +32,8 @@ The physics backend is not reported over MCP, so pass --box3d for a Box3D
 editor (the flag picks the cradle's ball gap, see creation 21); --jolt is the
 default. When logs/log.txt names a different backend, a warning is printed.
 
-Launching a headless editor for it (repo root as working directory):
-    build_vs2026_vulkan/bin/Debug/editor.exe --commands config/editor/commands_empty.json
-    (build_vs2026_vulkan_box3d/... for Box3D, then pass --box3d)
-with ERHE_AI_DRIVER=1 in the environment; wait until logs/log.txt contains
-"completed frame 12", then run:
-    py -3 scripts/physics_drag_joint_sweep.py [--box3d] [--port 3743]
+Usage:
+    py -3 scripts/physics_drag_joint_sweep.py [--editor <path> | --port <port>] [--box3d]
 """
 
 import argparse
@@ -52,7 +47,9 @@ import time
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(REPO_ROOT, "scripts"))
 sys.path.insert(0, os.path.join(REPO_ROOT, "scripts", "creations"))
+import editor_build  # noqa: E402
 from erhe_mcp import McpClient  # noqa: E402
+from prepared_asset_verify import add_editor_arguments, editor_client  # noqa: E402
 from common import Creation  # noqa: E402
 
 CRADLE_SCRIPT = os.path.join(REPO_ROOT, "scripts", "creations", "creation_21_newtons_cradle.py")
@@ -183,7 +180,6 @@ class Sampler:
                 self.errors += 1
                 if not self.first_error:
                     self.first_error = str(error)
-                time.sleep(0.02)
                 continue
             self.samples[phase] += 1
             if sample[0] > self.worst[phase][0]:
@@ -227,13 +223,13 @@ def run_case(c, args, tool, label, ball, drag):
     started = time.perf_counter()
     try:
         c.mutate(tool, request)
-        time.sleep(args.hold_s)
+        c.wait_seconds(args.hold_s)
         c.mutate(tool, {"action": "release"})
         hold_seconds = time.perf_counter() - started
         sampler.phase = "after"
         if tool == "drag_selection":
             c.clear_selection()
-        time.sleep(args.after_s)
+        c.wait_seconds(args.after_s)
         after_seconds = time.perf_counter() - started - hold_seconds
     finally:
         sampler.stop()
@@ -249,7 +245,7 @@ def run_case(c, args, tool, label, ball, drag):
 
 
 def check_backend(backend):
-    log_path = os.path.join(REPO_ROOT, "logs", "log.txt")
+    log_path = editor_build.log_path()
     try:
         with open(log_path, "r", encoding="utf-8", errors="replace") as log:
             head = log.read(200000)
@@ -257,13 +253,13 @@ def check_backend(backend):
         return
     logged = "box3d" if "box3d physics backend initialized" in head else "jolt"
     if logged != backend:
-        print(f"warning: logs/log.txt names the {logged} backend but --{backend} is in effect; "
+        print(f"warning: {log_path} names the {logged} backend but --{backend} is in effect; "
               f"pass --{logged} if that log is this editor's", flush=True)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--port", type=int, default=int(os.environ.get("ERHE_MCP_PORT", "3743")))
+    add_editor_arguments(parser)
     backend = parser.add_mutually_exclusive_group()
     backend.add_argument("--jolt", dest="backend", action="store_const", const="jolt",
                          help="the editor runs the Jolt backend (default)")
@@ -278,7 +274,12 @@ def main():
     parser.add_argument("--only", default=None,
                         help="run only the cases whose tool or label contains this text")
     args = parser.parse_args()
+    with editor_client(args) as client:
+        args.port = client.port
+        return sweep(args)
 
+
+def sweep(args):
     check_backend(args.backend)
     cases = [case for case in CASES
              if (args.only is None) or (args.only in case[0]) or (args.only in case[1])]

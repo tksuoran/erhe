@@ -19,21 +19,21 @@ settling:
     only growth beyond the built value indicates stretch).
 
 Usage:
-  py -3 scripts/mcp_ragdoll_leg.py [--port 3743] [--scene NAME] [--wait 30]
+  py -3 scripts/mcp_ragdoll_leg.py [--editor <path> | --port N] [--scene NAME]
       [--name leg] [--position X Y Z] [--height 1.2] [--scale 1.0]
       [--clearance 0.025] [--angular-limit 0.7] [--free] [--material NAME]
       [--simulate] [--settle 3.0]
 
-The editor must already be running. Exit code 0 = built and verified.
+Launches a headless editor unless --port names a running one. Exit code 0 = built and verified.
 """
 
 import argparse
 import math
 import sys
-import time
 
-from erhe_mcp import McpClient, check_true, pick_scene, report, wait_for_server
+from erhe_mcp import check_true, pick_scene, report
 from mcp_ragdoll_spider import Spider_builder, set_dynamic_physics, v_add, v_distance, v_normalize, v_scale
+from prepared_asset_verify import add_editor_arguments, editor_client
 
 
 class Leg_builder(Spider_builder):
@@ -115,9 +115,8 @@ def link_distances(centers):
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--port",          type=int,   default=3743)
+    add_editor_arguments(parser)
     parser.add_argument("--scene",         type=str,   default="")
-    parser.add_argument("--wait",          type=float, default=30.0)
     parser.add_argument("--name",          type=str,   default="leg", help="Node name prefix")
     parser.add_argument("--position",      type=float, nargs=3, default=[0.0, 0.0, 0.0], metavar=("X", "Y", "Z"), help="Base position; the hip sits --height above it")
     parser.add_argument("--height",        type=float, default=1.2,   help="Hip height above the base position")
@@ -130,10 +129,11 @@ def main() -> int:
     parser.add_argument("--settle",        type=float, default=3.0,   help="Seconds to wait after enabling physics before sampling")
     args = parser.parse_args()
 
-    client = McpClient(args.port)
-    print(f"Waiting for MCP server on port {args.port} ...")
-    wait_for_server(client, args.wait)
+    with editor_client(args) as client:
+        return run(client, args)
 
+
+def run(client, args) -> int:
     required_tools = {"create_shape", "create_node", "create_joint", "create_physics_joint_settings", "transform_selection"}
     missing = required_tools - client.tool_names()
     if missing:
@@ -191,7 +191,7 @@ def main() -> int:
     if args.simulate:
         set_dynamic_physics(client, True)
         print(f"Dynamic physics enabled; settling {args.settle} s ...")
-        time.sleep(args.settle)
+        client.call("wait_frames", {"frames": round(args.settle * 60.0)})
         settled_centers = segment_centers(client, scene_name, prefix)
         for k, t in enumerate(settled_centers):
             print(f"  {prefix}_seg{k + 1}: world = [{t[0]:.3f}, {t[1]:.3f}, {t[2]:.3f}] (moved {v_distance(built_centers[k], settled_centers[k]):.3f})")
@@ -203,6 +203,7 @@ def main() -> int:
         print("Joint pivot separation (mm):    " + ", ".join(f"{label} {distance * 1000.0:.1f}" for label, distance in separations))
         worst_label, worst_separation = max(separations, key=lambda entry: entry[1])
         print(f"Worst joint violation: {worst_label} at {worst_separation * 1000.0:.1f} mm")
+        check_true("every joint holds its pivot", worst_separation < 0.01, f"{worst_label} {worst_separation * 1000.0:.1f} mm")
         check_true("chain moved under physics", v_distance(built_centers[5], settled_centers[5]) > 0.01)
     elif original_physics:
         set_dynamic_physics(client, True)  # restore the state we found

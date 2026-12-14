@@ -1231,9 +1231,10 @@ auto Scene_commands::create_new_joint(
         }
     }
     std::shared_ptr<erhe::scene::Node> frame_1 = body_1;
-    if (frame_0 && !frame_1) {
+    if (!body_0 && frame_0 && !frame_1) {
         // Convenience for the bare command: join another selected node in the
-        // same scene, when there is one.
+        // same scene, when there is one. A caller that names the first frame
+        // node means the world by naming no second one.
         for (const std::shared_ptr<erhe::Item_base>& item : m_context.selection->get_selected_items()) {
             const std::shared_ptr<erhe::scene::Node> other = std::dynamic_pointer_cast<erhe::scene::Node>(item);
             if (other && (other != frame_0) && (other->get_item_host() == frame_0->get_item_host())) {

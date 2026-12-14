@@ -350,7 +350,8 @@ public:
     // A new Joint prim below `parent` (undoable; the active item when parent
     // is null), joining the nearest self-or-ancestor rigid body of body_0 to
     // that of body_1 (no body_1 = the world). body_0 defaults to the nearest
-    // node the joint is placed below. Settings may be empty (a free six-dof
+    // node the joint is placed below, and body_1 then to another selected
+    // node. Settings may be empty (a free six-dof
     // joint); assign shared Physics_joint_settings later in the properties.
     auto create_new_joint(
         erhe::Hierarchy*                                              parent           = nullptr,

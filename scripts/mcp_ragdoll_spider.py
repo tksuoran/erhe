@@ -22,20 +22,20 @@ Dynamic physics is toggled off while building so parts stay posed; pass
 --simulate to enable it at the end and watch the spider collapse.
 
 Usage:
-  py -3 scripts/mcp_ragdoll_spider.py [--port 3743] [--scene NAME] [--wait 30]
+  py -3 scripts/mcp_ragdoll_spider.py [--editor <path> | --port N] [--scene NAME]
       [--name spider] [--position X Y Z] [--height 0.85] [--scale 1.0]
       [--clearance 0.025] [--material NAME] [--simulate] [--settle 3.0]
 
-The editor must already be running. Exit code 0 = spider built, all sampled
+Launches a headless editor unless --port names a running one. Exit code 0 = spider built, all sampled
 joints report a created constraint, and no parts intersect.
 """
 
 import argparse
 import math
 import sys
-import time
 
-from erhe_mcp import McpClient, check_true, pick_scene, report, wait_for_server
+from erhe_mcp import check_true, pick_scene, report
+from prepared_asset_verify import add_editor_arguments, editor_client
 
 
 def v_add(a, b):       return [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
@@ -281,9 +281,8 @@ def set_dynamic_physics(client, enabled):
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--port",      type=int,   default=3743)
+    add_editor_arguments(parser)
     parser.add_argument("--scene",     type=str,   default="")
-    parser.add_argument("--wait",      type=float, default=30.0)
     parser.add_argument("--name",      type=str,   default="spider", help="Node name prefix")
     parser.add_argument("--position",  type=float, nargs=3, default=[0.0, 0.0, 0.0], metavar=("X", "Y", "Z"), help="Base position; the body floats --height above it")
     parser.add_argument("--height",    type=float, default=0.85,  help="Body height above the base position")
@@ -294,10 +293,11 @@ def main() -> int:
     parser.add_argument("--settle",    type=float, default=3.0,   help="Seconds to wait after enabling physics before sampling")
     args = parser.parse_args()
 
-    client = McpClient(args.port)
-    print(f"Waiting for MCP server on port {args.port} ...")
-    wait_for_server(client, args.wait)
+    with editor_client(args) as client:
+        return run(client, args)
 
+
+def run(client, args) -> int:
     required_tools = {"create_shape", "create_node", "create_joint", "create_physics_joint_settings", "transform_selection"}
     missing = required_tools - client.tool_names()
     if missing:
@@ -354,7 +354,7 @@ def main() -> int:
         before = foot["world_transform"]["translation"]
         set_dynamic_physics(client, True)
         print(f"Dynamic physics enabled; settling {args.settle} s ...")
-        time.sleep(args.settle)
+        client.call("wait_frames", {"frames": round(args.settle * 60.0)})
         after = client.call("get_node_details", {"scene_name": scene_name, "node_name": f"{prefix}_leg_r1_seg6"})["world_transform"]["translation"]
         moved = v_distance(before, after)
         print(f"  foot {prefix}_leg_r1_seg6 moved {moved:.3f} m (ragdoll active)")

@@ -19,10 +19,8 @@ Read first: `doc/testing.md`, `doc/plans/test_process_launches.md`.
   `mcp_server_tests` follow the rule. These launch the editor themselves
   without `ERHE_DETERMINISTIC_CLOCK=1` and still sleep on editor waits:
   `mesh_ab_capture.py`, `attr_encoding_ab.py`, `usd_wg_asset_survey.py`.
-  `pvs_verify.py` launches through it and still sleeps. Scripts that
-  drive an editor someone else started also sleep on editor waits:
-  `test_editor_mcp.py`, `occlusion_wall_check.py`,
-  `geometry_graph_zoom_harness.py`, `physics_drag_joint_sweep.py`, the `mcp_ragdoll_*.py` scripts. Wall-time measurements
+  `pvs_verify.py` launches through it and still sleeps. Wall-time
+  measurements
   (`bistro_frame_bench.py`, `render_thread_bench.py`,
   `tracy_startup_profile.py`, `scene_load_profile.py`,
   `frame_pacing_live_gate.py`, `vk_alloc_census.py`, `idle_memory_check.py`)

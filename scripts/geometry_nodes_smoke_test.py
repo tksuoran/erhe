@@ -91,7 +91,6 @@ def call(tool, args=None, timeout=180, deadline_s=900):
         except RuntimeError as error:
             if not is_busy_error(error) or (time.time() > deadline):
                 raise
-            time.sleep(5.0)
 
 
 def mutate(tool, args=None, deadline_s=900):
@@ -109,7 +108,6 @@ def mutate(tool, args=None, deadline_s=900):
             except RuntimeError as poll_error:
                 if not is_busy_error(poll_error) or (time.time() > deadline):
                     raise
-                time.sleep(5.0)
 
 
 def wait_frames(count):
