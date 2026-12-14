@@ -304,6 +304,12 @@ Plans: `doc/plans/prepared_assets_design.md` (D8 per-step "Open" notes),
   drop it when the user agrees. `doc/plans/prepare_pvs_export.md` is
   superseded except its "Established" section.
 
+- The texture graph programs of a prepared asset ("Graph programs" of
+  `doc/editor/prepared_assets.md`) are built and run on Linux Vulkan and the
+  Quest; Metal and Windows are unbuilt with them. `ctest` and the full
+  `prepared_asset_verify.py` have not run since (its `--only-graph-textures`
+  has): run both before the push.
+
 ## Editor defects found in passing
 
 - `editor_level_tests` `Kit_texcoords.limits` fails on macOS arm64, Debug
