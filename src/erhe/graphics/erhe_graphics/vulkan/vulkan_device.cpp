@@ -624,8 +624,16 @@ auto Device_impl::create_graphics_pipeline(const VkGraphicsPipelineCreateInfo& c
     }
     entry.handles[3] = reinterpret_cast<uint64_t>(create_info.renderPass);
 
-    std::lock_guard<std::mutex> lock{m_pipeline_map_mutex};
-    m_pipeline_map[hash] = entry;
+    {
+        std::lock_guard<std::mutex> lock{m_pipeline_map_mutex};
+        const auto [it, inserted] = m_pipeline_map.try_emplace(hash, entry);
+        if (inserted) {
+            return pipeline;
+        }
+        pipeline = it->second.pipeline;
+    }
+    // Another thread stored the same pipeline meanwhile; this one was never bound.
+    vkDestroyPipeline(m_vulkan_device, entry.pipeline, nullptr);
     return pipeline;
 }
 
@@ -2072,7 +2080,7 @@ auto Device_impl::acquire_frame_slot(const uint64_t frame_id) -> bool
         // but because the slice may still be in the "never reset" state on
         // the first frame, where reading is undefined.
         std::array<bool, s_max_gpu_timers> fired_snapshot{};
-        bool     any_fired        = false;
+        std::size_t fired_end     = 0; // one past the last slot that fired
         uint64_t slice_frame_id   = 0;
         {
             const std::lock_guard<std::mutex> lock{m_gpu_timer_mutex};
@@ -2081,13 +2089,13 @@ auto Device_impl::acquire_frame_slot(const uint64_t frame_id) -> bool
             for (std::size_t i = 0; i < s_max_gpu_timers; ++i) {
                 fired_snapshot[i] = fired[i];
                 if (fired[i]) {
-                    any_fired  = true;
+                    fired_end  = i + 1;
                     fired[i]   = false;
                 }
             }
         }
 
-        if (any_fired) {
+        if (fired_end > 0) {
             ERHE_PROFILE_SCOPE("vkGetQueryPoolResults");
             const std::size_t slice_size = s_max_gpu_timers * 2;
             const std::size_t slice_base = slot * slice_size;
@@ -2099,14 +2107,14 @@ auto Device_impl::acquire_frame_slot(const uint64_t frame_id) -> bool
                 m_vulkan_device,
                 m_gpu_timer_query_pool,
                 static_cast<uint32_t>(slice_base),
-                static_cast<uint32_t>(slice_size),
-                sizeof(uint64_t) * 2 * slice_size,
+                static_cast<uint32_t>(fired_end * 2),
+                sizeof(uint64_t) * 2 * 2 * fired_end,
                 results.data(),
                 sizeof(uint64_t) * 2,
                 VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WITH_AVAILABILITY_BIT
             );
             if ((get_result == VK_SUCCESS) || (get_result == VK_NOT_READY)) {
-                for (std::size_t i = 0; i < s_max_gpu_timers; ++i) {
+                for (std::size_t i = 0; i < fired_end; ++i) {
                     if (!fired_snapshot[i]) {
                         continue;
                     }

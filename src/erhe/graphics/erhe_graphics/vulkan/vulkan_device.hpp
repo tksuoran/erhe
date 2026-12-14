@@ -386,7 +386,7 @@ public:
     // after the timeline wait guarantees the slice has completed on the GPU.
     // Every member of the timer state is guarded by m_gpu_timer_mutex. See
     // vulkan_gpu_timer.cpp for details.
-    static constexpr std::size_t s_max_gpu_timers = 128;
+    static constexpr std::size_t s_max_gpu_timers = 1024; // a viewport takes about 30
     [[nodiscard]] auto allocate_gpu_timer_slot       (Gpu_timer_impl* timer) -> int;
                   void retire_gpu_timer_slot        (int slot);
                   void release_gpu_timer_slot       (int slot);
