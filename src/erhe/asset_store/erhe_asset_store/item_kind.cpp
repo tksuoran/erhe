@@ -21,13 +21,14 @@ auto c_str(const Item_kind kind) -> const char*
         case Item_kind::terrain_walkability: return "terrain_walkability";
         case Item_kind::terrain_color:       return "terrain_color";
         case Item_kind::graph_bake:          return "graph_bake";
+        case Item_kind::graph_program:       return "graph_program";
         default:                       return "?";
     }
 }
 
 auto item_kind_from_value(const std::uint32_t value) -> std::optional<Item_kind>
 {
-    if ((value >= static_cast<std::uint32_t>(Item_kind::scene)) && (value <= static_cast<std::uint32_t>(Item_kind::graph_bake))) {
+    if ((value >= static_cast<std::uint32_t>(Item_kind::scene)) && (value <= static_cast<std::uint32_t>(Item_kind::graph_program))) {
         return static_cast<Item_kind>(value);
     }
     return {};

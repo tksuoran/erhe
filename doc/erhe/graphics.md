@@ -801,6 +801,29 @@ DDGI and radiance cascades trace compute shaders grew 1.5 - 1.8x (their GPU
 cost is unmeasured); the Bistro GPU frame span went from 7.84 ms to 7.70 /
 7.45 ms.
 
+## Portable programs
+
+A program whose SPIR-V is compiled on one machine and used on another, so
+that the other does not compile it (the texture graph programs of a prepared
+asset, `doc/editor/prepared_assets.md` "Graph programs").
+
+- `make_portable_program_source()` writes each stage of a
+  `Shader_stages_create_info` as text that no device decides: `final_source()`
+  holds what `Device_info` reports (workarounds, the draw id, the shader types),
+  the portable source the interface blocks, the fragment outputs, the sampler
+  declarations and the stage's inline source alone. A stage that names anything
+  else does not compile.
+- `Portable_program_source::get_hash()` hashes that text with the compile
+  settings and the glslang and SPIRV-Tools versions, with hashes that are equal
+  on every platform. Equal hashes mean equal modules.
+- `compile_portable_program()` compiles it: no debug info and no names, the
+  optimizer on, whatever the build and `spirv_optimization` say. The modules are
+  kept in the `Spirv_cache`.
+- `Shader_stages_create_info::stage_modules` takes the modules; the stages are
+  then not compiled. Vulkan alone uses them (`uses_stage_modules()`): the Metal
+  backends find a module's resources by the names it lacks. A shader variant
+  browser recording compiles too, since it shows the sources.
+
 ## SPIR-V cache records
 
 With `Graphics_config::spirv_cache_records` on (`auto`: on except on

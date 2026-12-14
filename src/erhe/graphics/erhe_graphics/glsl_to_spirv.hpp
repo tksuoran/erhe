@@ -3,6 +3,7 @@
 #include "erhe_graphics/enums.hpp"
 #include "glslang/Public/ShaderLang.h"
 
+#include <cstdint>
 #include <memory>
 #include <span>
 #include <string>
@@ -22,6 +23,9 @@ class Shader_stage;
 class Shader_stages_prototype_impl;
 class Spirv_cache;
 
+// What decides the modules of compile_portable_program() beside the source; the same in every build.
+[[nodiscard]] auto get_portable_compile_settings_hash() -> uint64_t;
+
 class Glslang_shader_stages
 {
 public:
@@ -39,6 +43,7 @@ public:
 
 private:
     void notify_program(Device& device) const;
+    [[nodiscard]] auto use_stage_modules(Device& device) -> bool;
     Shader_stages_prototype_impl&                                        m_shader_stages_prototype;
     Spirv_cache*                                                         m_cache{nullptr};
     std::unordered_map<::EShLanguage, std::shared_ptr<glslang::TShader>> m_glslang_shaders;

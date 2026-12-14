@@ -16,11 +16,15 @@
 #endif
 
 #include "erhe_graphics/device.hpp"
+#if defined(ERHE_SPIRV)
+# include "erhe_graphics/glsl_to_spirv.hpp"
+#endif
 #include "erhe_profile/profile.hpp"
 #include "erhe_verify/verify.hpp"
 
 #include <fmt/format.h>
 
+#include <span>
 #include <sstream>
 
 namespace erhe::graphics {
@@ -220,5 +224,36 @@ auto build_shader_stages(Device& device, Shader_stages_create_info create_info) 
 {
     return build_shader_stages(Shader_stages_prototype{device, std::move(create_info)});
 }
+
+auto Portable_program_source::get_hash() const -> erhe::hash::Content_hash
+{
+    erhe::hash::Xxh3_128_hasher hasher;
+#if defined(ERHE_SPIRV)
+    hasher.update_u64_le(get_portable_compile_settings_hash());
+#endif
+    for (const Stage& stage : stages) {
+        hasher.update_u64_le(static_cast<std::uint64_t>(stage.type));
+        hasher.update_u64_le(stage.source.size());
+        hasher.update(std::as_bytes(std::span<const char>{stage.source.data(), stage.source.size()}));
+    }
+    return hasher.finish();
+}
+
+auto uses_stage_modules(Device& device) -> bool
+{
+#if defined(ERHE_GRAPHICS_API_VULKAN)
+    return device.get_shader_variant_report() == nullptr; // a recording needs the sources of every stage
+#else
+    static_cast<void>(device); // Metal maps its bindings by the names the modules lack
+    return false;
+#endif
+}
+
+#if !defined(ERHE_SPIRV)
+auto compile_portable_program(Device&, const Portable_program_source&) -> std::vector<Shader_stage_module>
+{
+    return {};
+}
+#endif
 
 } // namespace erhe::graphics

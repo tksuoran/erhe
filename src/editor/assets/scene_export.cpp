@@ -4,6 +4,7 @@
 #include "assets/asset_manager.hpp"
 #include "assets/asset_paths.hpp"
 #include "assets/editor_asset.hpp"
+#include "assets/graph_program_item.hpp"
 #include "content_library/content_library.hpp"
 #include "prefabs/instance_structure.hpp"
 #include "prefabs/prefab_library.hpp"
@@ -24,6 +25,7 @@
 #include "scene/world_space_form.hpp"
 #include "renderers/pvs_baker.hpp"
 #include "texture_graph/bake_compression.hpp"
+#include "texture_graph/bake_run.hpp"
 #include "texture_graph/graph_bake_export.hpp"
 #include "texture_graph/graph_bake_store.hpp"
 #include "texture_graph/graph_texture.hpp"
@@ -41,6 +43,7 @@
 #include "erhe_graphics/block_compressor.hpp"
 #include "erhe_graphics/device.hpp"
 #include "erhe_graphics/ktx2_container.hpp"
+#include "erhe_graphics/shader_stages.hpp"
 #include "erhe_graphics/texture.hpp"
 #include "erhe_primitive/material.hpp"
 #include "erhe_primitive/prepared_primitive.hpp"
@@ -96,6 +99,7 @@ auto c_str(const Scene_export_stage stage) -> const char*
         case Scene_export_stage::navigation_triangles: return "reading triangles";
         case Scene_export_stage::navigation_tiles:     return "building tiles";
         case Scene_export_stage::navigation_flood:     return "flooding";
+        case Scene_export_stage::graph_programs:       return "compiling texture graph programs";
         default:                             return "?";
     }
 }
@@ -625,6 +629,9 @@ public:
     // (nullopt: written empty, as for a graph the Scene item holds), and each material's values with
     // its bakes uncompressed (doc/editor/prepared_assets.md "Export").
     std::unordered_set<const Graph_texture*>                                 exported_graphs;
+    // export_items: the programs their bakes use, and the items made of them.
+    std::vector<erhe::graphics::Portable_program_source>                     graph_program_sources;
+    std::vector<Graph_program_item>                                          graph_programs;
     erhe::graphics::Block_compressor*                                        block_compressor{nullptr}; // App_context::block_compressor
     std::map<std::pair<const erhe::primitive::Material*, Bake_slot>, std::optional<std::size_t>> graph_slots;
     std::map<const erhe::primitive::Material*, erhe::primitive::Material_values> graph_source_values;
@@ -690,6 +697,9 @@ public:
     // Main thread: the graph bake slots of materials; under prepare their bakes read back, keyed
     // and (export_items, GPU) encoded. Sets error on failure.
     void collect_graph_bakes(App_context& context, const std::vector<const erhe::primitive::Material*>& materials, std::unordered_set<const erhe::graphics::Texture*>& out_bakes);
+    // Main thread: the programs of the graphs the Scene item holds, for make_graph_programs().
+    void collect_graph_programs(App_context& context);
+    void make_graph_programs();
     [[nodiscard]] auto make_material_override(const erhe::primitive::Material& material) const -> std::optional<erhe::gltf::Gltf_material_override>;
     // Main thread: the loaded form replaces the scene's; the admitted nodes it draws.
     auto install_form() -> std::size_t;
@@ -888,6 +898,9 @@ auto begin_scene_export(
     std::unordered_set<const erhe::graphics::Texture*> graph_bakes;
     if (mode != Scene_export_mode::bake_world_meshes) {
         impl.collect_graph_bakes(context, materials, graph_bakes);
+        if (mode == Scene_export_mode::export_items) {
+            impl.collect_graph_programs(context);
+        }
         if (mode != Scene_export_mode::export_items) {
             collect_graph_bake_item_keys(context, scene_root, impl.graph_bake_item_keys);
         }
@@ -1639,6 +1652,55 @@ void Scene_export::Impl::collect_graph_bakes(
     }
 }
 
+void Scene_export::Impl::collect_graph_programs(App_context& context)
+{
+    Texture_renderer* const renderer = (context.texture_graph_baker != nullptr) ? context.texture_graph_baker->get_renderer() : nullptr;
+    if (exported_graphs.empty() || (renderer == nullptr)) {
+        return;
+    }
+    graphics_device = context.graphics_device;
+    for (const std::shared_ptr<Graph_texture>& graph_texture : scene_root.get_content_library()->get_all<Graph_texture>()) {
+        if (exported_graphs.contains(graph_texture.get())) {
+            graph_texture->graph().evaluate_if_dirty();
+            collect_bake_programs(*graph_texture, *renderer, graph_program_sources);
+        }
+    }
+}
+
+void Scene_export::Impl::make_graph_programs()
+{
+    ERHE_PROFILE_FUNCTION();
+    // Equal programs of two graphs are one item.
+    std::map<erhe::hash::Content_hash, const erhe::graphics::Portable_program_source*> sources;
+    for (const erhe::graphics::Portable_program_source& source : graph_program_sources) {
+        sources.emplace(source.get_hash(), &source);
+    }
+    if (sources.empty()) {
+        return;
+    }
+    const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
+    begin_stage(Scene_export_stage::graph_programs, sources.size());
+    const std::vector<std::pair<erhe::hash::Content_hash, const erhe::graphics::Portable_program_source*>> programs{sources.begin(), sources.end()};
+    std::vector<std::optional<Graph_program_item>> items(programs.size());
+    run_parallel(executor, programs.size(), [this, &programs, &items](const std::size_t i) {
+        items[i] = make_graph_program_item(programs[i].first, erhe::graphics::compile_portable_program(*graphics_device, *programs[i].second));
+        advance();
+    });
+    std::size_t byte_count = 0;
+    for (std::optional<Graph_program_item>& item : items) {
+        if (item.has_value()) {
+            byte_count += item->payload.size();
+            graph_programs.push_back(std::move(item.value()));
+        }
+    }
+    // One that is missing is compiled on the device.
+    log_export->info(
+        "Export of '{}': {} of {} texture graph programs compiled, {} bytes, in {:.1f} ms",
+        scene_name, graph_programs.size(), programs.size(), byte_count,
+        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count()
+    );
+}
+
 auto Scene_export::Impl::make_material_override(const erhe::primitive::Material& material) const -> std::optional<erhe::gltf::Gltf_material_override>
 {
     const std::map<const erhe::primitive::Material*, erhe::primitive::Material_values>::const_iterator source_values = graph_source_values.find(&material);
@@ -2303,6 +2365,7 @@ auto Scene_export::Impl::copy(const std::string& scene_item, const Key& scene_ke
         report.counts[Item_kind::pvs].present = 0;
         pvs_key.reset();
     }
+    make_graph_programs();
     begin_stage(Scene_export_stage::copy, referenced.size());
 
     Asset_store& source = editor_asset->get_store();
@@ -2341,6 +2404,7 @@ auto Scene_export::Impl::copy(const std::string& scene_item, const Key& scene_ke
     Prepared_write_request request{
         .prepared_asset_path = prepared_asset_path,
         .items               = {},
+        .graph_programs      = std::move(graph_programs),
         .source              = erhe::asset_store::Source_record{
             .relative_path = relative_path_text(source_path, prepared_asset_path.parent_path()),
             .scene_id      = scene_id

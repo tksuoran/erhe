@@ -338,6 +338,16 @@ auto write_prepared_asset(const Prepared_write_request& request) -> Prepared_wri
                     request.advance();
                 }
             }
+            for (const Graph_program_item& item : request.graph_programs) {
+                if (!result.error.empty()) {
+                    break;
+                }
+                if (!put_graph_program_item(transaction, item)) {
+                    result.error = fmt::format("item {} ({}) was not written into '{}'", item.key.to_hex(), c_str(erhe::asset_store::Item_kind::graph_program), temporary_text);
+                    break;
+                }
+                ++result.written[erhe::asset_store::Item_kind::graph_program];
+            }
             if (result.error.empty()) {
                 const bool records_written =
                     transaction.set_source_record(request.source) &&

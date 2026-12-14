@@ -108,5 +108,7 @@ private:
 // Requests the programs of the graph's pending bakes: their compiles need no render targets, so they run while other
 // graphs bake. The graph is evaluated.
 void request_bake_programs(const Graph_texture& graph_texture, Texture_renderer& renderer);
+// Appends the sources of every program a bake of the graph's outputs uses, baked or not. The graph is evaluated.
+void collect_bake_programs(const Graph_texture& graph_texture, Texture_renderer& renderer, std::vector<erhe::graphics::Portable_program_source>& out);
 
 } // namespace editor

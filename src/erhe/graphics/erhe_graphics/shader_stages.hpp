@@ -2,6 +2,7 @@
 
 #include "erhe_graphics/shader_resource.hpp"
 #include "erhe_graphics/enums.hpp"
+#include "erhe_hash/content_hash.hpp"
 #include "erhe_utility/debug_label.hpp"
 
 #include <cstdint>
@@ -65,6 +66,14 @@ public:
 // empty when value is not a number or no constant names it.
 [[nodiscard]] auto get_define_value_expression(const Shader_define_constants& constants, std::string_view value) -> std::string;
 
+// The SPIR-V module of one stage.
+class Shader_stage_module
+{
+public:
+    Shader_type               type{Shader_type::vertex_shader};
+    std::vector<unsigned int> spirv;
+};
+
 class Shader_stages_create_info
 {
 public:
@@ -117,12 +126,43 @@ public:
     std::vector<Shader_stage>                        shaders               {};
     std::vector<std::filesystem::path>               extra_include_paths   {};
     const Bind_group_layout*                         bind_group_layout     {nullptr};
+    // compile_portable_program() of these stages: used in place of a compile where uses_stage_modules().
+    std::vector<Shader_stage_module>                 stage_modules         {};
     uint32_t                                         view_count            {0};
     bool                                             dump_reflection       {false};
     bool                                             dump_interface        {false};
     bool                                             dump_final_source     {false};
     bool                                             dump_spirv_disassembly{false};
 };
+
+// The stages of a program as text that is the same on every device
+// (doc/erhe/graphics.md "Portable programs").
+class Portable_program_source
+{
+public:
+    class Stage
+    {
+    public:
+        Shader_type type{Shader_type::vertex_shader};
+        std::string source;
+    };
+
+    // Of the stages, the compile settings and the compiler versions: equal hashes mean equal modules.
+    [[nodiscard]] auto get_hash() const -> erhe::hash::Content_hash;
+
+    std::string        name; // of log messages; not hashed
+    std::vector<Stage> stages;
+};
+
+// create_info has inline sources alone: no files, defines, extensions, pragmas, vertex format or multiview.
+[[nodiscard]] auto make_portable_program_source(const Shader_stages_create_info& create_info) -> Portable_program_source;
+
+// One optimized module without debug info per stage, from the device's Spirv_cache where it holds
+// them; empty when a stage does not compile (logged) and without SPIR-V support. Any thread.
+[[nodiscard]] auto compile_portable_program(Device& device, const Portable_program_source& source) -> std::vector<Shader_stage_module>;
+
+// Whether the device builds programs from Shader_stages_create_info::stage_modules.
+[[nodiscard]] auto uses_stage_modules(Device& device) -> bool;
 
 class Shader_stages_prototype_impl;
 class Shader_stages_prototype final

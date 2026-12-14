@@ -328,14 +328,15 @@ enum class Non_semantic_debug_info : unsigned int { off = 0, on = 1 };
     };
 }
 
-} // anonymous namespace
+// Whether optimize() removes the names and source lines of a module.
+enum class Debug_info : unsigned int { keep = 0, strip = 1 };
 
 // spirv-opt's performance passes with the entry point interface preserved
 // (the stages of a program are optimized one at a time, so no stage may
 // drop an input or output the other side declares). Returns the optimized
 // module, or nothing when the optimizer fails or its output does not
 // validate; the caller then keeps the unoptimized module.
-auto optimize_spirv(const std::span<const unsigned int> spirv, const std::string_view label) -> std::optional<std::vector<unsigned int>>
+[[nodiscard]] auto optimize(const std::span<const unsigned int> spirv, const std::string_view label, const Debug_info debug_info) -> std::optional<std::vector<unsigned int>>
 {
     std::string messages;
     const spvtools::MessageConsumer consumer = [&messages](
@@ -351,6 +352,10 @@ auto optimize_spirv(const std::span<const unsigned int> spirv, const std::string
 
     spvtools::Optimizer optimizer{c_spirv_tools_target_env};
     optimizer.SetMessageConsumer(consumer);
+    if (debug_info == Debug_info::strip) {
+        optimizer.RegisterPass(spvtools::CreateStripDebugInfoPass());
+        optimizer.RegisterPass(spvtools::CreateStripNonSemanticInfoPass());
+    }
     optimizer.RegisterPerformancePasses(true);
     spvtools::OptimizerOptions optimizer_options{};
     optimizer_options.set_run_validator(false);
@@ -367,6 +372,83 @@ auto optimize_spirv(const std::span<const unsigned int> spirv, const std::string
         return {};
     }
     return optimized;
+}
+
+[[nodiscard]] auto get_portable_spirv_options() -> glslang::SpvOptions
+{
+    glslang::SpvOptions options = get_spirv_options_for(Non_semantic_debug_info::off);
+    options.generateDebugInfo = false;
+    return options;
+}
+
+} // anonymous namespace
+
+auto optimize_spirv(const std::span<const unsigned int> spirv, const std::string_view label) -> std::optional<std::vector<unsigned int>>
+{
+    return optimize(spirv, label, Debug_info::keep);
+}
+
+auto get_portable_compile_settings_hash() -> uint64_t
+{
+    static const uint64_t hash = erhe::hash::hash(
+        static_cast<uint8_t>(Debug_info::strip),
+        compute_optimized_compile_settings_hash(compute_compile_settings_hash(get_portable_spirv_options()))
+    );
+    return hash;
+}
+
+auto compile_portable_program(Device& device, const Portable_program_source& source) -> std::vector<Shader_stage_module>
+{
+    Spirv_cache&                     cache = device.get_spirv_cache();
+    std::vector<Shader_stage_module> modules;
+    for (const Portable_program_source::Stage& stage : source.stages) {
+        std::vector<unsigned int> cached = cache.get(stage.source, stage.type, get_portable_compile_settings_hash());
+        if (cached.empty()) {
+            break;
+        }
+        modules.push_back(Shader_stage_module{.type = stage.type, .spirv = std::move(cached)});
+    }
+    if (modules.size() == source.stages.size()) {
+        return modules;
+    }
+    modules.clear();
+
+    // Before the program, which refers to them.
+    std::vector<std::unique_ptr<glslang::TShader>> shaders;
+    glslang::TProgram                              program;
+    for (const Portable_program_source::Stage& stage : source.stages) {
+        const EShLanguage  language = to_glslang(stage.type);
+        glslang::TShader&  shader   = *shaders.emplace_back(std::make_unique<glslang::TShader>(language));
+        const char* const  string   = stage.source.data();
+        const int          length   = static_cast<int>(stage.source.size());
+        shader.setStringsWithLengths(&string, &length, 1);
+        shader.setEnvInput (glslang::EShSource::EShSourceGlsl, language, c_env_client, c_env_input_version);
+        shader.setEnvClient(c_env_client, c_env_client_version);
+        shader.setEnvTarget(c_env_target, c_env_target_version);
+        if (!shader.parse(::GetDefaultResources(), c_default_version, c_forward_compatible, static_cast<const EShMessages>(c_parse_messages))) {
+            log_glsl->warn("Portable program '{}': the {} stage does not compile:\n{}", source.name, glslang_stage_name(language), shader.getInfoLog());
+            return {};
+        }
+        program.addShader(&shader);
+    }
+    if (!program.link(static_cast<const EShMessages>(c_link_messages))) {
+        log_program->warn("Portable program '{}' does not link:\n{}", source.name, program.getInfoLog());
+        return {};
+    }
+    for (const Portable_program_source::Stage& stage : source.stages) {
+        const EShLanguage         language = to_glslang(stage.type);
+        spv::SpvBuildLogger       logger;
+        glslang::SpvOptions       options = get_portable_spirv_options();
+        std::vector<unsigned int> spirv;
+        GlslangToSpv(*program.getIntermediate(language), spirv, &logger, &options);
+        std::optional<std::vector<unsigned int>> optimized = optimize(spirv, source.name, Debug_info::strip);
+        if (!optimized.has_value()) {
+            return {}; // logged
+        }
+        cache.put(stage.source, stage.type, get_portable_compile_settings_hash(), optimized.value());
+        modules.push_back(Shader_stage_module{.type = stage.type, .spirv = std::move(optimized.value())});
+    }
+    return modules;
 }
 
 auto get_spirv_tools_version() -> std::string
@@ -818,8 +900,25 @@ void Glslang_shader_stages::notify_program(Device& device) const
     device.notify_shader_program(create_info, modules);
 }
 
+auto Glslang_shader_stages::use_stage_modules(Device& device) -> bool
+{
+    const Shader_stages_create_info& create_info = m_shader_stages_prototype.create_info();
+    if (create_info.stage_modules.empty() || !uses_stage_modules(device)) {
+        return false;
+    }
+    ERHE_VERIFY(create_info.stage_modules.size() == create_info.shaders.size());
+    for (const Shader_stage_module& module : create_info.stage_modules) {
+        m_spirv_shaders[to_glslang(module.type)] = module.spirv;
+    }
+    notify_program(device);
+    return true;
+}
+
 auto Glslang_shader_stages::try_load_all_from_cache(Device& device) -> bool
 {
+    if (use_stage_modules(device)) {
+        return true;
+    }
     if (m_cache == nullptr) {
         return false;
     }

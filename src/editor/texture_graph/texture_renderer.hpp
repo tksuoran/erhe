@@ -13,6 +13,7 @@
 #include <span>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace erhe::graphics {
@@ -26,6 +27,8 @@ namespace erhe::graphics {
     class Shader_resource;
     class Shader_stages;
     class Texture;
+    class Portable_program_source;
+    class Shader_stages_create_info;
 }
 namespace tf {
     class Executor;
@@ -90,6 +93,7 @@ public:
     [[nodiscard]] auto get_byte_count() const -> std::size_t;
 };
 
+class Prepared_asset;
 class Texture_target_pool;
 
 // Whether a composition's program (its stages and the pipeline of one target format) can draw.
@@ -164,6 +168,12 @@ public:
     [[nodiscard]] auto get_pending_program_count() const -> std::size_t;
     // Programs in the cache, built or failed; main thread. A value edit adds none.
     [[nodiscard]] auto get_program_count() const -> std::size_t;
+    // Those of them whose SPIR-V came from a prepared asset; main thread.
+    [[nodiscard]] auto get_prepared_program_count() const -> std::size_t;
+
+    // Main thread. Where the programs requested from now on look for their SPIR-V before they are
+    // compiled; null for a graph of no prepared run.
+    void set_prepared_asset(const std::shared_ptr<const Prepared_asset>& prepared_asset);
 
     // Main thread. Grows each time a render or request found its program pending, or
     // note_deferred_render() was called: a caller compares it around a render.
@@ -279,6 +289,20 @@ public:
         Texture_renderer& m_renderer;
     };
 
+    // While it lives, request_program() compiles nothing: it appends the sources of the program to
+    // sources (equal programs once each) and reports it ready. Main thread.
+    class Scoped_program_collection
+    {
+    public:
+        Scoped_program_collection(Texture_renderer& renderer, std::vector<erhe::graphics::Portable_program_source>& sources);
+        ~Scoped_program_collection() noexcept;
+        Scoped_program_collection(const Scoped_program_collection&) = delete;
+        void operator=           (const Scoped_program_collection&) = delete;
+
+    private:
+        Texture_renderer& m_renderer;
+    };
+
 private:
     // One compiled composition: shader stages, the format-matched pipelines and
     // the std140 UBO layout. A cache entry whose shader_stages is null marks a
@@ -301,6 +325,7 @@ private:
         bool                                              has_ubo     {false};
         bool                                              has_samplers{false};
         bool                                              valid       {false};
+        bool                                              is_prepared {false}; // its SPIR-V is a prepared asset's
         std::string                                       error;
     };
 
@@ -327,6 +352,7 @@ private:
         // Inputs of a stages job, made on the main thread.
         std::string                                       fragment_source;
         std::unique_ptr<erhe::graphics::Shader_resource>  ubo_block;
+        std::shared_ptr<const Prepared_asset>             prepared_asset; // may hold the program's SPIR-V
         // A stages job's program, built by the task; null for a pipeline job.
         std::unique_ptr<Compiled>                         stages;
         // A pipeline job's installed program, whose stages and layout the task reads.
@@ -364,6 +390,7 @@ private:
     // Runs on a worker thread (under a worker context) or in place.
     void build(Compile_job& job) const;
     void build_stages  (Compile_job& job) const;
+    [[nodiscard]] auto make_stages_create_info(const Compile_job& job) const -> erhe::graphics::Shader_stages_create_info;
     void build_pipeline(Compile_job& job, const Compiled& compiled) const;
     // Spawns job, or hands its inputs to its requester's job that has not started, or
     // defers it while its requester's job runs.
@@ -405,6 +432,10 @@ private:
     std::array<std::vector<std::shared_ptr<erhe::graphics::Buffer>>, s_frame_ring> m_ubo_ring;
     std::size_t                                                     m_current_slot{0};
     Texture_target_pool*                                            m_target_pool{nullptr}; // Scoped_target_pool
+    std::shared_ptr<const Prepared_asset>                           m_prepared_asset;
+    std::size_t                                                     m_prepared_program_count{0};
+    std::vector<erhe::graphics::Portable_program_source>*           m_collected_programs{nullptr}; // Scoped_program_collection
+    std::unordered_set<std::size_t>                                 m_collected_program_keys;
 };
 
 } // namespace editor

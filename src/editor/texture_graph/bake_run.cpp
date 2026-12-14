@@ -10,6 +10,7 @@
 #include "editor_log.hpp"
 
 #include "erhe_graph/node.hpp"
+#include "erhe_graphics/shader_stages.hpp"
 #include "erhe_profile/profile.hpp"
 
 #include <fmt/format.h>
@@ -87,11 +88,8 @@ void collect_rendering_nodes(
     }
 }
 
-} // anonymous namespace
-
-void request_bake_programs(const Graph_texture& graph_texture, Texture_renderer& renderer)
+void request_output_programs(const std::span<Texture_graph_node* const> outputs, Texture_renderer& renderer)
 {
-    const std::vector<Texture_graph_node*> outputs = collect_pending_outputs(graph_texture);
     std::vector<Texture_graph_node*>       nodes;
     Node_inputs                            inputs;
     collect_rendering_nodes(outputs, {}, nodes, inputs);
@@ -103,6 +101,25 @@ void request_bake_programs(const Graph_texture& graph_texture, Texture_renderer&
             static_cast<void>(output->request_bake_pass_programs(renderer, i));
         }
     }
+}
+
+} // anonymous namespace
+
+void request_bake_programs(const Graph_texture& graph_texture, Texture_renderer& renderer)
+{
+    request_output_programs(collect_pending_outputs(graph_texture), renderer);
+}
+
+void collect_bake_programs(const Graph_texture& graph_texture, Texture_renderer& renderer, std::vector<erhe::graphics::Portable_program_source>& out)
+{
+    std::vector<Texture_graph_node*> outputs;
+    for (const std::shared_ptr<Texture_graph_node>& node : graph_texture.nodes()) {
+        if (node->is_bake_output()) {
+            outputs.push_back(node.get());
+        }
+    }
+    const Texture_renderer::Scoped_program_collection collection{renderer, out};
+    request_output_programs(outputs, renderer);
 }
 
 // Flattens the graph and its groups into passes: one per sampled texture or iteration zone, and one per final bake.

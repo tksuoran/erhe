@@ -204,6 +204,9 @@ document.
   the block format, the slot, the bake channels it takes, its mip filter,
   `c_bake_encode_recipe_version` and the scene's encoder choice. Editor asset
   and cache database.
+- Texture graph programs (`make_graph_program_key()`): the hash of the
+  program's portable source (`doc/erhe/graphics.md` "Portable programs").
+  Prepared asset alone.
 
 ## Several files
 
@@ -405,7 +408,8 @@ follow it.
    `<file name>.tmp-<16 hex digits>` file an earlier, killed Export left
    beside the target, creates a new container at such a temporary path, and
    in one write transaction copies each key the Scene item names, the Scene
-   item and the PVS item `pvs_mode` names from the editor asset of its file
+   item and the PVS item `pvs_mode` names from the editor asset of its file,
+   puts the graph programs ("Graph programs" below)
    and writes the records ("Locations"). A key an editor asset lacks fails
    the Export, naming the key and its kind ("Export of '<scene>' failed:
    item <key> (<kind>) the Scene item names is not in the editor asset
@@ -492,6 +496,31 @@ Each Export with such slots logs "<verb> of '<scene>': graph_textures
 <value>: <n> material slot(s) sample graph bakes; <k> Texture item key(s),
 <e> slot(s) written empty; <r> bake(s) read back". A status job keys the
 bakes the same way and encodes nothing.
+
+### Graph programs
+
+A prepared asset with texture graphs to bake (`graph_textures` `load`) holds
+the SPIR-V of the programs their bakes use, so that the first start compiles
+none of them (user, 2026-12-14: "Editor and prepared assets could store
+compiled and potentially optimized spir-v for each graph node"). The code is
+`src/editor/assets/graph_program_item`.
+
+- An item of kind `graph_program` is one program: one Zstandard frame of its
+  vertex and fragment modules, their sizes in the meta. A program is a
+  composition ("Program compilation" of doc/editor/texture_graph.md), so a
+  node's program holds the nodes that feed it.
+- Step 1 of an Export composes the programs of the exported graphs on the main
+  thread (`collect_bake_programs()`, which renders nothing), and step 6 compiles
+  them on the worker threads. No editor asset holds them: the `Spirv_cache` of
+  the exporting machine makes a later Export cheap. A program that does not
+  compile is left out (logged).
+- In a prepared run `Texture_renderer` looks a program up by the hash of its
+  portable source before it compiles it. A program that is not there - another
+  compiler version, an edit, an asset without programs - is compiled as in any
+  scene. MCP `get_texture_graph_memory` reports `program_count` and
+  `prepared_program_count`.
+- The status of a prepared asset does not compare them, since they follow from
+  the Scene item and the build.
 
 ## PVS
 

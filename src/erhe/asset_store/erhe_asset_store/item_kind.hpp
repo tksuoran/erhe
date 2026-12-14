@@ -23,7 +23,8 @@ enum class Item_kind : std::uint32_t
     terrain_texcoord = 13, // the texture displacements of one terrain region (erhe::terrain displacement byte form)
     terrain_walkability = 14, // the walkability layer of one terrain region (erhe::terrain walkability byte form)
     terrain_color       = 15, // the color layer of one terrain region (erhe::terrain color byte form)
-    graph_bake          = 16  // a texture graph bake, under a key made from the graph's inputs
+    graph_bake          = 16, // a texture graph bake, under a key made from the graph's inputs
+    graph_program       = 17  // the SPIR-V of one program of a texture graph, in a prepared asset
 };
 
 [[nodiscard]] auto c_str(Item_kind kind) -> const char*;

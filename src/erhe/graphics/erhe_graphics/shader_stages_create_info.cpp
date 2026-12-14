@@ -572,6 +572,37 @@ auto Shader_stages_create_info::final_source(
     return sb.str();
 }
 
+auto make_portable_program_source(const Shader_stages_create_info& create_info) -> Portable_program_source
+{
+    ERHE_VERIFY(create_info.pragmas.empty() && create_info.defines.empty() && create_info.extensions.empty());
+    ERHE_VERIFY((create_info.vertex_format == nullptr) && (create_info.view_count <= 1));
+    Portable_program_source program{.name = create_info.name, .stages = {}};
+    const std::string struct_and_block_source = create_info.struct_and_block_source();
+    for (const Shader_stage& shader : create_info.shaders) {
+        ERHE_VERIFY(shader.paths.empty());
+        std::stringstream sb;
+        sb << "#version 460 core\n";
+        // As final_source() for Vulkan and Metal.
+        sb << "#define gl_VertexID gl_VertexIndex\n";
+        sb << "#define gl_InstanceID gl_InstanceIndex\n";
+        if (shader.type == Shader_type::fragment_shader) {
+            sb << create_info.fragment_outputs_source();
+        }
+        sb << struct_and_block_source;
+        if (create_info.bind_group_layout != nullptr) {
+            const Shader_resource& default_uniform_block = create_info.bind_group_layout->get_default_uniform_block();
+            if (!default_uniform_block.get_members().empty()) {
+                const uint32_t sampler_offset = create_info.bind_group_layout->get_sampler_binding_offset();
+                sb << "#define ERHE_SAMPLER_BINDING_OFFSET " << sampler_offset << "\n";
+                sb << default_uniform_block.get_source(0, sampler_offset) << "\n";
+            }
+        }
+        sb << shader.source << "\n";
+        program.stages.push_back(Portable_program_source::Stage{.type = shader.type, .source = sb.str()});
+    }
+    return program;
+}
+
 void Shader_stages_create_info::add_interface_block(const Shader_resource* interface_block)
 {
     ERHE_VERIFY(interface_block != nullptr);

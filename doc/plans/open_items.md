@@ -22,9 +22,9 @@ follows it. The windowed check of item 48 is the user's.
 - **48.** Block compression on native Metal: built, CPU and GPU; what remains is the
   user's windowed check, the Windows build, then the BC7 quality
   experiments (`doc/plans/metal_block_compression.md` "What remains").
-- **44.** Texture graph bakes: what remains is SPIR-V of the graph programs in the
-  assets; not started, waits for a ruling (prepared assets alone, recommended, or
-  editor assets too) (`doc/plans/texture_graph_memory.md` "Later").
+- **44.** Texture graph bakes: SPIR-V of the graph programs is built for prepared
+  assets; what remains is the ruling on editor assets (not recommended: no
+  shorter load was measured) (`doc/plans/texture_graph_memory.md` "Later").
 - **42.** Faster tests: one process per suite, headless editor runs, a first
   round of less work per test, `level_tools_verify.py --jobs 3` and its
   docked window layout are built and measured in Debug and Release, and

@@ -163,6 +163,7 @@ if (_gpu_tests_supported)
         test_sampler_comparison.cpp
         test_depth_readback.cpp
         test_float32_render.cpp
+        test_portable_program.cpp
         test_snorm_render.cpp
         test_struct_types.cpp
         test_msaa_resolve.cpp

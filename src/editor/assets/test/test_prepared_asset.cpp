@@ -1,5 +1,6 @@
 #include "assets/item_keys.hpp"
 #include "assets/prepared_asset.hpp"
+#include "assets/prepared_status.hpp"
 
 #include "erhe_asset_store/asset_store.hpp"
 #include "erhe_asset_store/item_kind.hpp"
@@ -647,6 +648,47 @@ TEST_F(Prepared_write_test, replaces_the_target_with_a_new_container)
     EXPECT_EQ(store->get_prepared_scene()->scene_key, m_scene_key);
     EXPECT_EQ(store->get_record(editor::c_prepared_bvh_stamp_record), std::optional<std::string>{"none"});
     EXPECT_EQ(store->get_record(editor::c_prepared_texture_stamps_record), std::optional<std::string>{""});
+}
+
+TEST_F(Prepared_write_test, graph_programs_read_back)
+{
+    using erhe::graphics::Shader_stage_module;
+    using erhe::graphics::Shader_type;
+    const std::vector<Shader_stage_module> modules{
+        Shader_stage_module{.type = Shader_type::vertex_shader,   .spirv = {0x07230203u, 1u, 2u}},
+        Shader_stage_module{.type = Shader_type::fragment_shader, .spirv = {0x07230203u, 3u, 4u, 5u}}
+    };
+    const erhe::hash::Content_hash program{.bytes = {1}};
+    const erhe::hash::Content_hash other  {.bytes = {2}};
+    const erhe::hash::Content_hash damaged{.bytes = {3}};
+    EXPECT_FALSE(editor::make_graph_program_item(program, {}).has_value()); // it did not compile
+    std::optional<editor::Graph_program_item> item         = editor::make_graph_program_item(program, modules);
+    std::optional<editor::Graph_program_item> damaged_item = editor::make_graph_program_item(damaged, modules);
+    ASSERT_TRUE(item.has_value() && damaged_item.has_value());
+    damaged_item->payload.back() ^= 0xffu;
+
+    editor::Prepared_write_request request = make_request();
+    request.graph_programs.push_back(std::move(item.value()));
+    request.graph_programs.push_back(std::move(damaged_item.value()));
+    const editor::Prepared_write_result result = editor::write_prepared_asset(request);
+    ASSERT_TRUE(result.error.empty()) << result.error;
+    EXPECT_EQ(result.written.at(Item_kind::graph_program), 2u);
+    EXPECT_EQ(result.item_count, 4u);
+
+    const std::unique_ptr<Asset_store> store = Asset_store::open(target(), Open_mode::prepared_read_only);
+    ASSERT_TRUE(store);
+    const std::vector<Shader_stage_module> read = editor::read_graph_program_item(*store, program);
+    ASSERT_EQ(read.size(), modules.size());
+    for (std::size_t i = 0; i < modules.size(); ++i) {
+        EXPECT_EQ(read[i].type,  modules[i].type);
+        EXPECT_EQ(read[i].spirv, modules[i].spirv);
+    }
+    EXPECT_TRUE(editor::read_graph_program_item(*store, other).empty());
+    EXPECT_TRUE(editor::read_graph_program_item(*store, damaged).empty());
+
+    // A status compares the items the editor asset knows.
+    std::string mismatch;
+    EXPECT_TRUE(editor::compare_prepared_items(*store, {m_mesh_key, m_scene_key}, m_scene_key, "pc", mismatch)) << mismatch;
 }
 
 TEST_F(Prepared_write_test, missing_item_fails_naming_it_and_leaves_the_target)

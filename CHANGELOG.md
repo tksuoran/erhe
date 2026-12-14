@@ -9,6 +9,7 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::graphics`: `make_portable_program_source()`, `Portable_program_source::get_hash()`, `compile_portable_program()`, `Shader_stage_module`, `Shader_stages_create_info::stage_modules` and `uses_stage_modules()`: a program built from SPIR-V compiled on another machine (`doc/erhe/graphics.md` "Portable programs"); `erhe::asset_store`: `Item_kind::graph_program` (17), the SPIR-V of a texture graph program (`doc/erhe/asset_store.md`).
 - `erhe::imgui`: `Window_state_source`, a defaulted last constructor parameter of `Imgui_windows`: the windows' open state from `windows.json` or from the never written `default_windows.json` (`doc/erhe/imgui.md`).
 - `erhe::renderer`: `Text_renderer::set_font_size()` changes the font size at run time, and a defaulted last constructor parameter `outline_ratio` draws a black outline (`doc/erhe/renderer.md`).
 - `erhe::ui`: `Font::get_glyph_count()` is now `get_quad_count()`: an outlined glyph is two quads; `measure()` and the bounds of `print()` leave the outline out (`doc/erhe/ui.md`).

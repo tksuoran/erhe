@@ -112,6 +112,9 @@ void Texture_graph_baker::update()
             if (!content_library) {
                 continue;
             }
+            if (m_renderer) {
+                m_renderer->set_prepared_asset(scene_root->get_prepared_asset());
+            }
             for (const std::shared_ptr<Graph_texture>& graph_texture : content_library->get_all<Graph_texture>()) {
                 if (graph_texture->missed_format_update()) {
                     graph_texture->clear_missed_format_update();
@@ -120,6 +123,9 @@ void Texture_graph_baker::update()
                 evaluate_and_render(*graph_texture, wake);
             }
         }
+    }
+    if (m_renderer) {
+        m_renderer->set_prepared_asset({});
     }
     // An open group asset is in no content library.
     if (const std::shared_ptr<Texture_group_document>& document = m_app_context.texture_graph_window->get_group_document(); document) {

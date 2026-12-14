@@ -117,7 +117,8 @@ enum class Scene_export_stage : unsigned int
     basis_texture_items, // the Basis texture items of texture_encoding target
     navigation_triangles, // Build Navigation Mesh: the input triangles (doc/editor/navigation.md "Job")
     navigation_tiles,     // Build Navigation Mesh: the tiles
-    navigation_flood      // Build Navigation Mesh: the reachability flood
+    navigation_flood,     // Build Navigation Mesh: the reachability flood
+    graph_programs        // the programs of the texture graphs the Scene item holds
 };
 
 [[nodiscard]] auto c_str(Scene_export_stage stage) -> const char*;

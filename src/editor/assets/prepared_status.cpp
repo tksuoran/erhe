@@ -168,6 +168,9 @@ auto compare_prepared_items(
     std::size_t held  = 0;
     std::size_t extra = 0;
     if (!prepared.for_each_item([&asked, &held, &extra](const Item_info& info) {
+        if (info.kind == erhe::asset_store::Item_kind::graph_program) {
+            return; // made from the Scene item's graphs
+        }
         if (asked.contains(info.key)) {
             ++held;
         } else {

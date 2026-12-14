@@ -158,6 +158,7 @@ target_link_libraries(${_interface_target}
         erhe::circular_ring_buffer
         erhe::dataformat
         erhe::frame_pacing
+        erhe::hash
         erhe::item
         erhe::math
         fmt::fmt
@@ -170,7 +171,6 @@ target_link_libraries(${_interface_target}
         nlohmann_json::nlohmann_json
         erhe::defer
         erhe::file
-        erhe::hash
         erhe::log
         erhe::profile
         erhe::time

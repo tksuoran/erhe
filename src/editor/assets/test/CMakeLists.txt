@@ -10,6 +10,7 @@ add_executable(${_target}
     ${CMAKE_CURRENT_SOURCE_DIR}/../editor_asset_load.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../local_mesh_items.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../item_keys.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../graph_program_item.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../prepared_asset.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../prepared_status.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../editor_log.cpp

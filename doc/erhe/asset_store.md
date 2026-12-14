@@ -32,7 +32,8 @@ container; scenes, glTF and the item formats belong to its callers.
   `navigation_mesh` (a scene's navigation mesh, `doc/editor/navigation.md`
   "Saving"), `terrain` (10), `terrain_region` (11), `terrain_surface` (12),
   `graph_bake` (16) (a texture graph bake, `doc/editor/graph_texture.md`
-  "Stored bakes"),
+  "Stored bakes"), `graph_program` (17) (the SPIR-V of a texture graph
+  program, `doc/editor/prepared_assets.md` "Graph programs"),
   `terrain_texcoord` (13), `terrain_walkability` (14) and `terrain_color`
   (15) (a terrain's settings, one region's heights, one region's surface
   map, one region's texture displacements, one region's walkability layer

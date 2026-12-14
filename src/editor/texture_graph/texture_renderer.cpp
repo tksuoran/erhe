@@ -1,6 +1,8 @@
 #include "texture_graph/texture_renderer.hpp"
 #include "texture_graph/bake_profile.hpp"
 #include "texture_graph/texture_target_pool.hpp"
+#include "assets/graph_program_item.hpp"
+#include "assets/prepared_asset.hpp"
 #include "editor_log.hpp"
 
 #include "erhe_graphics/bind_group_layout.hpp"
@@ -287,6 +289,7 @@ void Texture_renderer::Compile_job::take_inputs(Compile_job& newer)
     format          = newer.format;
     fragment_source = std::move(newer.fragment_source);
     ubo_block       = std::move(newer.ubo_block);
+    prepared_asset  = std::move(newer.prepared_asset);
     stages          = std::move(newer.stages);
     installed       = newer.installed;
 }
@@ -412,6 +415,7 @@ auto Texture_renderer::make_stages_job(
     job->format          = format;
     job->fragment_source = std::string{c_fragment_varying} + fragment_body + ((format == Texture_target_format::srgb8) ? c_fragment_main_srgb_target : c_fragment_main);
     job->stages          = std::make_unique<Compiled>();
+    job->prepared_asset  = m_prepared_asset;
     Compiled& compiled = *job->stages;
     compiled.has_ubo      = !uniforms.empty();
     compiled.has_samplers = !sampler_decls.empty();
@@ -498,21 +502,20 @@ void Texture_renderer::build(Compile_job& job) const
     const bool on_main_thread = (std::this_thread::get_id() == erhe::utility::Thread_roles::get_main_thread());
     log_graph_editor->debug(
         "Texture graph: built {} {:016x} in {} ms on {}",
-        job.stages ? "program" : "pipeline",
+        !job.stages ? "pipeline" : (job.stages->is_prepared ? "prepared program" : "program"),
         job.key,
         std::chrono::duration_cast<std::chrono::milliseconds>(end_time - start_time).count(),
         on_main_thread ? "the main thread" : "a worker thread"
     );
 }
 
-void Texture_renderer::build_stages(Compile_job& job) const
+auto Texture_renderer::make_stages_create_info(const Compile_job& job) const -> erhe::graphics::Shader_stages_create_info
 {
-    Compiled& compiled = *job.stages;
     std::vector<const erhe::graphics::Shader_resource*> interface_blocks;
     if (job.ubo_block) {
         interface_blocks.push_back(job.ubo_block.get());
     }
-    erhe::graphics::Shader_stages_create_info shader_create_info{
+    return erhe::graphics::Shader_stages_create_info{
         .name             = "texture_graph_fragment",
         .interface_blocks = interface_blocks,
         .fragment_outputs = m_fragment_outputs.get(),
@@ -521,8 +524,21 @@ void Texture_renderer::build_stages(Compile_job& job) const
             { erhe::graphics::Shader_type::vertex_shader,   std::string_view{m_vertex_source} },
             { erhe::graphics::Shader_type::fragment_shader, std::string_view{job.fragment_source} }
         },
-        .bind_group_layout = compiled.layout
+        .bind_group_layout = job.stages->layout
     };
+}
+
+void Texture_renderer::build_stages(Compile_job& job) const
+{
+    Compiled& compiled = *job.stages;
+    erhe::graphics::Shader_stages_create_info shader_create_info = make_stages_create_info(job);
+    if (job.prepared_asset && erhe::graphics::uses_stage_modules(m_device)) {
+        shader_create_info.stage_modules = read_graph_program_item(
+            job.prepared_asset->get_store(),
+            erhe::graphics::make_portable_program_source(shader_create_info).get_hash()
+        );
+        compiled.is_prepared = !shader_create_info.stage_modules.empty();
+    }
     // A composed program may fail to compile, link or create its pipeline; that is a result for the
     // caller, not a fatal shader error. Every backend creates the pipeline here, not at draw time.
     const erhe::graphics::Shader_error_capture error_capture{m_device};
@@ -670,7 +686,9 @@ void Texture_renderer::install(Compile_job& job)
         if (job.pipeline) {
             compiled.pipelines[format_index(job.format)] = std::move(job.pipeline);
         }
-        static_cast<void>(m_cache.try_emplace(job.key, std::move(compiled)));
+        if (m_cache.try_emplace(job.key, std::move(compiled)).first->second.is_prepared) {
+            ++m_prepared_program_count;
+        }
         return;
     }
     const std::unordered_map<std::size_t, Compiled>::iterator it = m_cache.find(job.key);
@@ -733,6 +751,32 @@ auto Texture_renderer::get_pending_program_count() const -> std::size_t
 auto Texture_renderer::get_program_count() const -> std::size_t
 {
     return m_cache.size();
+}
+
+auto Texture_renderer::get_prepared_program_count() const -> std::size_t
+{
+    return m_prepared_program_count;
+}
+
+void Texture_renderer::set_prepared_asset(const std::shared_ptr<const Prepared_asset>& prepared_asset)
+{
+    m_prepared_asset = prepared_asset;
+}
+
+Texture_renderer::Scoped_program_collection::Scoped_program_collection(
+    Texture_renderer&                                     renderer,
+    std::vector<erhe::graphics::Portable_program_source>& sources
+)
+    : m_renderer{renderer}
+{
+    ERHE_VERIFY(m_renderer.m_collected_programs == nullptr);
+    m_renderer.m_collected_programs = &sources;
+}
+
+Texture_renderer::Scoped_program_collection::~Scoped_program_collection() noexcept
+{
+    m_renderer.m_collected_programs = nullptr;
+    m_renderer.m_collected_program_keys.clear();
 }
 
 auto Texture_renderer::get_deferred_render_count() const -> std::uint64_t
@@ -873,8 +917,17 @@ auto Texture_renderer::request_program(
     const std::shared_ptr<erhe::graphics::Texture>&   requester
 ) -> Texture_program_state
 {
+    const Texture_target_format format = resolve_target_options(target_options).format;
+    if (m_collected_programs != nullptr) {
+        const std::size_t key = program_key(fragment_body, uniforms, sampler_decls, format);
+        if (m_collected_program_keys.insert(key).second) {
+            const std::unique_ptr<Compile_job> job = make_stages_job(key, format, fragment_body, uniforms, sampler_decls);
+            m_collected_programs->push_back(erhe::graphics::make_portable_program_source(make_stages_create_info(*job)));
+        }
+        return Texture_program_state::ready;
+    }
     Compiled* compiled = nullptr;
-    return request_compiled(fragment_body, uniforms, sampler_decls, resolve_target_options(target_options).format, Compile_site::task, &requester, compiled);
+    return request_compiled(fragment_body, uniforms, sampler_decls, format, Compile_site::task, &requester, compiled);
 }
 
 auto Texture_renderer::get_compile_error(

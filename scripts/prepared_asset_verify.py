@@ -178,6 +178,7 @@ KIND_RAYTRACE_BVH = 4
 KIND_TEXTURE      = 5
 KIND_BASIS_TEXTURE = 6
 KIND_PVS          = 7
+KIND_GRAPH_PROGRAM = 17
 # Basis Universal KTX2 images of the Bistro download (doc/agents/linux.md); the texture checks skip without them.
 BASIS_DIR    = os.path.join(REPO_ROOT, "res", "editor", "assets", "bistro_lights_compressed")
 BASIS_IMAGES = ("MASTER_Trim_Cornice_BaseColor-MASTER_Trim_Cornice_BaseColor.ktx2", "MASTER_Trim_Cornice_Normal.ktx2")
@@ -905,6 +906,12 @@ def compare_images(path_a, path_b):
         return False, -1, wa * ha
     differing = sum(1 for i in range(0, len(a), 4) if a[i:i + 4] != b[i:i + 4])
     return differing == 0, differing, wa * ha
+
+
+def max_channel_difference(path_a, path_b):
+    wa, ha, a = decode_png(path_a)
+    wb, hb, b = decode_png(path_b)
+    return max(abs(x - y) for x, y in zip(a, b)) if (wa, ha) == (wb, hb) else 255
 
 
 def distinct_colors(path):
@@ -2382,8 +2389,9 @@ def phase_cache_database(args, work, prepared, source_images, images_dir):
     cache = os.path.join(workdir, "cache", "derived_data.erhe_cache")
     prepared_hash = sha256_of(prepared)
     from_cache = f"Texture graph '{GRAPH_NAME}': the bakes of 1 output node(s) are from the cache database"
+    programs = {}  # (programs, those with the prepared asset's SPIR-V) of the graph's bakes, by label
 
-    def run_once(label, tag, then=None):
+    def run_once(label, tag, then=None, prepared=prepared):
         """(log, memory entry of the graph, peak intermediate bytes, images) of one start and load."""
         editor = Editor(args.editor, workdir)
         try:
@@ -2396,6 +2404,7 @@ def phase_cache_database(args, work, prepared, source_images, images_dir):
             check(f"{label}: the material slots hold the graph's compressed bakes",
                   baked and all(names[slot] == f"Verify Mat {slot} compressed" for slot in GRAPH_BAKES), json.dumps(names))
             memory = editor.call("get_texture_graph_memory")
+            programs[label] = (memory["program_count"], memory["prepared_program_count"])
             entry  = next((g for g in memory["graphs"] if g["scene"] == run), {})
             check(f"{label}: no uncompressed bake stays on the GPU", entry.get("compressed") and (entry.get("intermediate_count") == 0), json.dumps(entry))
             images = render_textures(editor, run, images_dir, tag)
@@ -2414,6 +2423,10 @@ def phase_cache_database(args, work, prepared, source_images, images_dir):
     formats  = sorted(json.loads(item[3])["format"] for item in items.values())
     check("cache: the first start bakes and stores the compressed versions alone",
           (from_cache not in text) and (peak > 0) and (len(items) == 4) and not any("format_8_" in name for name in formats), json.dumps(formats))
+    program_items = [item for item in read_store(prepared)[0].values() if item[0] == KIND_GRAPH_PROGRAM]
+    total, from_asset = programs["cache: the first start"]
+    check("cache: the first start takes the SPIR-V of every program from the prepared asset",
+          (total > 0) and (from_asset == total) and (len(program_items) == total), f"{programs} {len(program_items)} items")
     check("cache: each item carries its last use", all(item[5].isdigit() and int(item[5]) > 0 for item in items.values()), str([item[5] for item in items.values()]))
 
     # A stranger last used long ago, and one used after the scene's own items.
@@ -2465,6 +2478,20 @@ def phase_cache_database(args, work, prepared, source_images, images_dir):
     run_once("cache: the start after it", "graph_cache_repaired")
     text, _, _ = run_once("cache: the second start after it", "graph_cache_repaired_second")
     check("cache: the file was recreated and holds the bakes again", (from_cache in text) and (set(read_store(cache)[0]) == set(items)))
+
+    os.remove(cache)
+    without_programs = os.path.join(os.path.dirname(prepared), "without_programs.quest.erhe_prepared")
+    shutil.copyfile(prepared, without_programs)
+    with contextlib.closing(sqlite3.connect(without_programs)) as connection:
+        connection.execute("DELETE FROM item_payload WHERE id IN (SELECT id FROM item WHERE kind = ?)", (KIND_GRAPH_PROGRAM,))
+        connection.execute("DELETE FROM item WHERE kind = ?", (KIND_GRAPH_PROGRAM,))
+        connection.commit()
+    label = "cache: a first start of an asset without programs"
+    _, _, compiled_images = run_once(label, "graph_cache_compiled", prepared=without_programs)
+    # The asset's modules are optimized and these are not, which rounds a few pixels otherwise (with
+    # ERHE_SPIRV_OPTIMIZATION=1 the images are identical).
+    difference = max(max_channel_difference(first_images[key], compiled_images[key]) for key in first_images)
+    check("cache: it compiles them and renders as the first within 1/255", (programs[label] == (total, 0)) and (difference <= 1), f"{programs} max difference {difference}")
 
     os.remove(cache)
     text, _, deleted_images = run_once("cache: a start with the file deleted", "graph_cache_deleted")

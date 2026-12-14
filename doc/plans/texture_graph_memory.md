@@ -187,41 +187,24 @@ deletes this plan.
   graph is exported rather than its bakes.
 - Compiled programs in the assets (user, 2026-12-14: "Editor and prepared
   assets could store compiled and potentially optimized spir-v for each graph
-  node, so that those can be skipped on (re)load"). A load that finds its bakes
-  compiles no graph program, so only a first start and an edit gain. Measured
-  on the Quest (2026-12-14, the 12 graphs baked in every run, two runs each;
-  what is kept from the run before):
+  node, so that those can be skipped on (re)load"). Built for prepared assets
+  (`doc/editor/prepared_assets.md` "Graph programs"). First starts on the Quest
+  (2026-12-14, the 12 graphs, one build, a fresh install per run, two runs each;
+  four earlier runs loaded in 38.0 and 35.8 s without, 36.0 and 35.9 s with):
 
-  | Kept | Load until idle | Editor start to frame 12 | Compile steps, wall time (CPU time) |
-  |---|---|---|---|
-  | nothing | 47.6, 50.2 s | 10.5, 10.8 s | 7.4 s (glslang 4 s, SPIR-V optimizer 19 s, pipelines 15 s) |
-  | SPIR-V | 46.6, 46.4 s | 6.0, 5.8 s | 3.2 s (pipelines 15 s) |
-  | SPIR-V and pipeline cache | 45.9, 46.0 s | 2.2, 2.1 s | 0.1 s |
+  | Prepared asset | Size | Load until idle | CPU time of the load | Programs compiled |
+  |---|---|---|---|---|
+  | without programs | 0.79 MB | 36.0, 36.1 s | 36.1, 36.2 s | 155 |
+  | with programs | 1.44 MB | 35.9, 36.1 s | 27.7, 27.5 s | 0 |
 
-  SPIR-V in the asset gains 1 to 4 s of 48 s, since the compiles run on worker
-  threads beside the bakes. `Spirv_cache` already does this on one machine; its
-  key is a `std::hash` of the final source, so an asset made on another
-  platform needs a portable key.
-  The user keeps the intention (2026-12-14); the baker now waits 0.7 to 1.6 s for
-  programs in a first start of 36 s, so the gain is about that.
+  The load does not get shorter: the compiles ran on worker threads beside the
+  bakes, which the GPU limits. A quarter of the CPU time goes away. The Export
+  takes 6 s longer the first time (Debug build). The renders are identical to
+  those of locally compiled programs when both are optimized.
 
-  Open ruling, asked 2026-12-14: prepared assets alone (recommended: the PC's
-  Export holds the Quest's modules, which is where the gain is) or editor assets
-  too (they help a scene moved to another machine; each machine has its
-  `Spirv_cache`). Nothing is built yet. What is known:
-  - The seam is `Texture_renderer::build_stages()`, which calls
-    `erhe::graphics::build_shader_stages()`; `Glslang_shader_stages::try_load_all_from_cache()`
-    is what a hit skips (parse, link, SPIR-V generation and optimizer).
-  - The Quest compiles with other settings than a PC: no debug info
-    (`c_spirv_debug_info`) and the optimizer on, so an Export has to compile for
-    its target, not copy its own cache.
-  - The key has to be portable (`erhe::hash::Content_hash`, not `std::hash`) and
-    name the source, the settings, and the glslang and SPIRV-Tools versions.
-  - To check first: `Shader_stages_create_info::final_source()` and
-    `get_built_in_resources()` read the device, so whether a graph program has the
-    same final source on both is not known. Compare the two for one program.
-  - The modules go into a new `Item_kind` (the values are stored: append).
-  - The 12 graphs have 160 programs.
+  Open ruling: editor assets too? Not recommended: they would help only a scene
+  moved to another machine, since each machine has its `Spirv_cache`, and the
+  load would gain as little.
 - Where a first start spent its time before the cheaper shaders below (Quest 3,
   2026-12-14, the 12 graphs, two runs of `texture_graph_bake_profile` within 2 %
   of each other):

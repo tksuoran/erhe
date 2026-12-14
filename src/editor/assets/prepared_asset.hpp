@@ -1,5 +1,7 @@
 #pragma once
 
+#include "assets/graph_program_item.hpp"
+
 #include "erhe_asset_store/asset_store.hpp"
 #include "erhe_asset_store/item_kind.hpp"
 #include "erhe_asset_store/key.hpp"
@@ -125,6 +127,7 @@ class Prepared_write_request
 public:
     std::filesystem::path                      prepared_asset_path;
     std::vector<Prepared_write_item>           items;
+    std::vector<Graph_program_item>            graph_programs; // in no editor asset: made by each Export
     erhe::asset_store::Source_record           source;
     erhe::asset_store::Prepared_scene_record   scene;
     Prepared_stamp_records                     stamps;

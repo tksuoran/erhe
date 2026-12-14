@@ -2643,8 +2643,11 @@ auto Mcp_server::query_texture_graph_memory(const json& args) -> std::string
     if (sampled.astc_4x4) {
         sampled_families.push_back(c_str(Block_family::astc_4x4));
     }
+    const Texture_renderer* const renderer = m_context.texture_graph_baker->get_renderer();
     return make_json_content({
         {"graphs",             graphs},
+        {"program_count",          (renderer != nullptr) ? renderer->get_program_count() : 0},
+        {"prepared_program_count", (renderer != nullptr) ? renderer->get_prepared_program_count() : 0}, // their SPIR-V is a prepared asset's
         {"sampled_block_families", sampled_families},
         {"gpu_block_encoder",  m_context.texture_graph_baker->has_gpu_block_encoder()},
         {"final_bytes",        final_bytes},

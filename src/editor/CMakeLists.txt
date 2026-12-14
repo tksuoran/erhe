@@ -157,6 +157,8 @@ erhe_target_sources_grouped(
     assets/editor_asset_load.hpp
     assets/scene_export.cpp
     assets/scene_export.hpp
+    assets/graph_program_item.cpp
+    assets/graph_program_item.hpp
     assets/prepared_asset.cpp
     assets/prepared_asset.hpp
     assets/prepared_keys.cpp
