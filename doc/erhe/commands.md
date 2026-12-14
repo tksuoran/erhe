@@ -64,6 +64,10 @@ bindings, and a per-command override replaces them.
   gesture go inactive. A command that rests active (a hover preview) keeps its state and takes no
   input until the focus returns. The editor's game play takes the input this way
   (`doc/editor/game.md` "Player input").
+- `Command_host::set_enabled(false)` / `disable_command_host()` ends the gestures of the host's
+  commands the same way: a Ready one and the active mouse gesture go inactive (their
+  `on_inactive()` runs), since the button release does not reach a command of a disabled host. A
+  command is of the host `Command::set_host()` named last.
 - `commands.sort_bindings()` -- Re-sort the dispatch tables by command priority after a priority
   change (e.g. a tool switch), rebuilding them first if bindings changed. `tick()` runs commands
   with the command mutex held, and the mutex is recursive, so a command may call back into
@@ -123,4 +127,4 @@ The editor's Input Bindings window, the `input_bindings.json` file and the MCP b
   command dispatched by `tick()`, masked key bindings dispatching before mask-less ones, the
   active gesture's host taking its keys first, a command refusing a binding, an exact drag modifier
   match, the input focus host taking the input while set (the releases of held keys and the end of
-  a running and a Ready gesture at each change), focus-only commands and their conflicts.
+  a running and a Ready gesture at each change), the end of a gesture whose host is disabled, focus-only commands and their conflicts.

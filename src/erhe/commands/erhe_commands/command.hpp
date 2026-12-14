@@ -5,6 +5,7 @@
 #include <functional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #if defined(ERHE_XR_LIBRARY_OPENXR)
 namespace erhe::xr {
@@ -18,6 +19,7 @@ namespace erhe::xr {
 namespace erhe::commands {
 
 class Binding_desc;
+class Command;
 class Commands;
 struct Input_arguments;
 
@@ -30,13 +32,17 @@ public:
     [[nodiscard]] auto         is_enabled     () const -> bool;
     [[nodiscard]] auto         get_description() const -> const char*;
     void set_description     (std::string_view description);
+    // Disabling ends the gestures of the host's commands: their input no longer reaches them.
     void set_enabled         (bool enabled);
     void enable_command_host ();
     void disable_command_host();
 
 private:
-    std::string m_description;
-    bool        m_enabled{true};
+    friend class Command; // keeps m_hosted_commands
+
+    std::string           m_description;
+    std::vector<Command*> m_hosted_commands;
+    bool                  m_enabled{true};
 };
 
 class Command
@@ -71,11 +77,14 @@ public:
     [[nodiscard]] auto is_accepted() const -> bool;
     [[nodiscard]] auto get_name() const -> const char*;
     void set_host    (Command_host* host);
+    void end_gesture ();
     void set_inactive();
     void set_ready   ();
     void set_active  ();
 
 private:
+    friend class Command_host; // clears m_host when it is destroyed first
+
     auto get_base_priority() const -> int;
     auto get_host_priority() const -> int;
 

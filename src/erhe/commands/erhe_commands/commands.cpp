@@ -763,15 +763,20 @@ void Commands::set_input_focus_host(const Command_host* const host)
             static_cast<void>(binding.on_key(release, false, keycode, m_last_modifier_mask));
         }
     }
-    // A press waiting for its gesture and the running gesture end; a command that rests active (a hover preview)
-    // keeps its state and takes no input until the focus comes back.
     for (Command* const command : m_commands) {
-        const bool gesture = (command->get_command_state() == State::Ready) || (command == m_active_mouse_command);
-        if (gesture && takes_input(*command, previous) && !takes_input(*command, host)) {
-            command->set_inactive();
+        if (takes_input(*command, previous) && !takes_input(*command, host)) {
+            end_gesture(*command);
         }
     }
     m_input_focus_host = host;
+}
+
+void Commands::end_gesture(Command& command)
+{
+    std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::recursive_mutex)> lock{m_command_mutex};
+    if ((command.get_command_state() == State::Ready) || (&command == m_active_mouse_command)) {
+        command.set_inactive();
+    }
 }
 
 auto Commands::get_input_focus_host() const -> const Command_host*

@@ -481,6 +481,57 @@ TEST(Binding_overrides, exact_drag_binding_matches_the_press_modifiers_exactly)
     EXPECT_EQ(effective[0].drag_modifier_match, erhe::commands::Drag_modifier_match::exact);
 }
 
+TEST(Binding_overrides, disabling_a_host_ends_its_gestures)
+{
+    Commands commands;
+    erhe::commands::Command_host tool;
+    erhe::commands::Command_host other_tool;
+    Drag_command drag      {commands, "Test.drag"};
+    Drag_command turn      {commands, "Test.turn"};
+    Drag_command other_drag{commands, "Test.other_drag"};
+    Drag_command preview   {commands, "Test.preview"};
+    drag      .set_host(&tool);
+    turn      .set_host(&tool);
+    preview   .set_host(&tool);
+    other_drag.set_host(&other_tool);
+    commands.register_command(&drag);
+    commands.register_command(&turn);
+    commands.register_command(&other_drag);
+    commands.bind_command_to_mouse_drag(&drag,       erhe::window::Mouse_button_left,  false);
+    commands.bind_command_to_mouse_drag(&other_drag, erhe::window::Mouse_button_left,  false);
+    commands.bind_command_to_mouse_drag(&turn,       erhe::window::Mouse_button_right, false);
+    other_tool.set_enabled(false);
+    preview.set_active();
+
+    // The running drag ends with its host; its release goes nowhere.
+    send(commands, mouse_button_event(erhe::window::Mouse_button_left, true));
+    send(commands, mouse_move_event(10.0f, 10.0f, 5.0f, 0.0f));
+    ASSERT_EQ(commands.get_active_mouse_command(), &drag);
+    tool.disable_command_host();
+    EXPECT_EQ(drag.get_command_state(), erhe::commands::State::Inactive);
+    EXPECT_EQ(commands.get_active_mouse_command(), nullptr);
+    EXPECT_EQ(preview.get_command_state(), erhe::commands::State::Active) << "a command that rests active is no gesture";
+    send(commands, mouse_button_event(erhe::window::Mouse_button_left, false));
+
+    // The next tool's drag is accepted.
+    other_tool.enable_command_host();
+    send(commands, mouse_button_event(erhe::window::Mouse_button_left, true));
+    send(commands, mouse_move_event(20.0f, 10.0f, 5.0f, 0.0f));
+    EXPECT_EQ(commands.get_active_mouse_command(), &other_drag);
+    send(commands, mouse_button_event(erhe::window::Mouse_button_left, false));
+    other_tool.disable_command_host();
+
+    // A press waiting for its first motion does not start a drag once the host is enabled again.
+    tool.enable_command_host();
+    send(commands, mouse_button_event(erhe::window::Mouse_button_right, true));
+    ASSERT_EQ(turn.get_command_state(), erhe::commands::State::Ready);
+    tool.disable_command_host();
+    send(commands, mouse_button_event(erhe::window::Mouse_button_right, false));
+    tool.enable_command_host();
+    send(commands, mouse_move_event(30.0f, 10.0f, 5.0f, 0.0f));
+    EXPECT_EQ(turn.get_command_state(), erhe::commands::State::Inactive);
+}
+
 TEST(Binding_overrides, input_focus_host_takes_the_input_while_set)
 {
     Commands commands;

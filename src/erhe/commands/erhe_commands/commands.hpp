@@ -192,6 +192,10 @@ public:
 
     void command_inactivated(Command* command);
 
+    // A press waiting for its gesture and the running gesture end; a command that rests active (a hover preview)
+    // keeps its state.
+    void end_gesture(Command& command);
+
     [[nodiscard]] auto last_mouse_button_bits   () const -> uint32_t;
     [[nodiscard]] auto last_mouse_position      () const -> glm::vec2;
     [[nodiscard]] auto last_mouse_position_delta() const -> glm::vec2;

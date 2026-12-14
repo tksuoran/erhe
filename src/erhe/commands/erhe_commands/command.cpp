@@ -12,7 +12,12 @@
 
 namespace erhe::commands {
 
-Command_host::~Command_host() noexcept = default;
+Command_host::~Command_host() noexcept
+{
+    for (Command* const command : m_hosted_commands) {
+        command->m_host = nullptr;
+    }
+}
 
 void Command_host::set_description(const std::string_view description)
 {
@@ -36,17 +41,25 @@ auto Command_host::is_enabled() const -> bool
 
 void Command_host::set_enabled(const bool enabled)
 {
+    if (m_enabled == enabled) {
+        return;
+    }
     m_enabled = enabled;
+    if (!enabled) {
+        for (Command* const command : m_hosted_commands) {
+            command->end_gesture();
+        }
+    }
 }
 
 void Command_host::enable_command_host()
 {
-    m_enabled = true;
+    set_enabled(true);
 }
 
 void Command_host::disable_command_host()
 {
-    m_enabled = false;
+    set_enabled(false);
 }
 
 
@@ -58,6 +71,7 @@ Command::Command(Commands& commands, const std::string_view name)
 
 Command::~Command() noexcept
 {
+    set_host(nullptr);
 }
 
 void Command::try_ready()
@@ -110,6 +124,11 @@ auto Command::is_enabled() const -> bool
 auto Command::get_target_command() -> Command&
 {
     return *this;
+}
+
+void Command::end_gesture()
+{
+    m_commands.end_gesture(*this);
 }
 
 void Command::set_inactive()
@@ -178,7 +197,16 @@ auto Command::get_name() const -> const char*
 
 void Command::set_host(Command_host* host)
 {
+    if (m_host == host) {
+        return;
+    }
+    if (m_host != nullptr) {
+        std::erase(m_host->m_hosted_commands, this);
+    }
     m_host = host;
+    if (m_host != nullptr) {
+        m_host->m_hosted_commands.push_back(this);
+    }
 }
 
 auto Command::get_base_priority() const -> int
