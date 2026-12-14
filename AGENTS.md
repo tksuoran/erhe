@@ -59,6 +59,17 @@ the user's own instances. When a process the user started has to stop, ask
 the user to stop it - it may be attached to a debugger, where a signal does
 not end it and a kill can disrupt the user's debugging session.
 
+## Automated editor runs are headless
+
+An agent, script or test that runs the editor for a check runs it with
+`--headless`, launched through `scripts/editor_build.py` (`launch_editor()`
+from Python, the program itself from a shell). A window is for what only a
+window shows (frame pacing and presentation, RenderDoc captures, input from
+the window system) and for a run the user looks at. A windowed automated run
+sets `ERHE_AUTOMATED_TEST=1`, which `editor_build.py` does: the editor then
+ignores the user's mouse and keyboard and says so in its title and status bar
+(`doc/agents/editor_runs.md` "Headless runs", "Automated test mode").
+
 ## Waiting for the editor: no time-based sleeps
 
 Code that drives the editor (verify scripts, tests, agent shell loops) never

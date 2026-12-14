@@ -250,7 +250,6 @@ def build_frog(c, skin):
     while c.node_by_name("Frog") is None:
         if time.time() > deadline:
             raise RuntimeError("create_node 'Frog' did not appear")
-        time.sleep(0.1)
     frog_node_id = c.node_by_name("Frog")["id"]
     rig_id = c.group("Frog Rig", [0.0, 0.0, 0.0], parent_node_id=frog_node_id)
 

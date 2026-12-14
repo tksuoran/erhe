@@ -15,7 +15,6 @@ pendulum joint reuse, a physics-driven moving light.
 import math
 import os
 import sys
-import time
 
 sys.path.insert(0, os.path.dirname(__file__))
 from common import Creation, axis_angle_quaternion, quat_mul, standard_args  # noqa: E402
@@ -271,7 +270,7 @@ def main():
     print("Releasing the lamp...")
     c.set_physics(True)
     c.wake_physics()
-    time.sleep(1.2)
+    c.wait_seconds(1.2)
     c.screenshot("logs/creations/glass_audience_swing.png")
     if not args.no_save:
         c.save("res/editor/scenes/creations/glass_audience.glb")

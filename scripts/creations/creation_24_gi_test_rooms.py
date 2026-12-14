@@ -393,7 +393,6 @@ def read_grid(c, deadline_s=30.0):
                     "counts": counts, "probe_count": stats.get("probe_count")}
         if time.time() > deadline:
             raise RuntimeError(f"DDGI did not become active: {stats}")
-        time.sleep(0.1)
 
 
 def wait_ddgi_updates(c, updates=300, deadline_s=90.0):
@@ -405,7 +404,6 @@ def wait_ddgi_updates(c, updates=300, deadline_s=90.0):
         now = c.call("get_indirect_diffuse_stats").get("ddgi", {}).get("update_count", 0)
         if now - start >= updates:
             return now - start
-        time.sleep(0.25)
     return None
 
 
@@ -416,7 +414,7 @@ def reset_ddgi_volume(c):
     station's extent over)."""
     set_ddgi(c, False)
     c.settle()
-    time.sleep(0.3)
+    c.wait_frames(18)
 
 
 # --- stations ----------------------------------------------------------------------
@@ -558,7 +556,7 @@ def build_probe_offset_sweep(c, root):
     pillar_z = nearest_plane(PILLAR_NOMINAL[1], oz, sz)
     c.set_node_transform("Annex Pillar", translation=[pillar_x, 0.5 * (slab_top + ROOM_H), pillar_z])
     c.settle()
-    time.sleep(0.3)
+    c.wait_frames(18)
     after = read_grid(c)
     same = (after["counts"] == grid["counts"]) and all(
         abs(a - b) < 1e-4 for a, b in zip(after["origin"] + after["spacing"], grid["origin"] + grid["spacing"]))
@@ -1083,7 +1081,7 @@ def run_station(c, name, report):
     # One capture of the first view with DDGI off (the flat ambient term).
     set_ddgi(c, False)
     c.settle()
-    time.sleep(0.3)
+    c.wait_frames(18)
     v = info["views"][0]
     place_view(c, v)
     c.screenshot(f"{BASE}_{name}_{v['name']}_ddgi_off.png")

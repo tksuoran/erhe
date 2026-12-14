@@ -18,7 +18,6 @@ Usage:
 
 import argparse
 import os
-import socket
 import subprocess
 import sys
 import time
@@ -26,7 +25,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import editor_build  # noqa: E402
 
-from erhe_mcp import McpClient, wait_for_server  # noqa: E402
+from erhe_mcp import McpClient  # noqa: E402
 
 
 # Error lines every startup emits today; they predate this queue and are not
@@ -40,23 +39,6 @@ KNOWN_ERROR_SUBSTRINGS = (
 PLACEMENT_COUNT = 10
 
 
-def find_free_port() -> int:
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-        s.bind(("127.0.0.1", 0))
-        return int(s.getsockname()[1])
-
-
-def read_log_tail(log_path: str, offset: int) -> str:
-    if not os.path.isfile(log_path):
-        return ""
-    with open(log_path, "r", encoding="utf-8", errors="replace") as f:
-        size = os.fstat(f.fileno()).st_size
-        # The editor truncates the log at startup, so an offset past the end
-        # means the file was rewritten and the whole of it is this run's.
-        f.seek(offset if offset <= size else 0)
-        return f.read()
-
-
 def check_log(text: str, problems: list[str]) -> None:
     for line in text.splitlines():
         if "MESH CORRUPT" in line:
@@ -66,26 +48,12 @@ def check_log(text: str, problems: list[str]) -> None:
 
 
 def run_once(run_index: int, editor_path: str, repo_root: str, timeout_s: float) -> bool:
-    port = find_free_port()
-    log_path = os.path.join(repo_root, "logs", "log.txt")
-    log_offset = os.path.getsize(log_path) if os.path.isfile(log_path) else 0
-
-    environment = dict(os.environ)
-    environment["ERHE_AI_DRIVER"] = "1"
-    environment["ERHE_DEBUG_VALIDATE_GEOMETRY"] = "1"
-    environment["ERHE_MCP_PORT"] = str(port)
-
-    process = subprocess.Popen(
-        [editor_path, *editor_build.MODE_ARGUMENTS],
-        cwd=repo_root,
-        env=environment,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-    )
+    log_path = editor_build.log_path(repo_root)
+    environment = dict(editor_build.check_environment(), ERHE_DEBUG_VALIDATE_GEOMETRY="1")
+    process, port = editor_build.launch_editor(editor_path, environment=environment, timeout_s=timeout_s)
     problems: list[str] = []
     try:
         client = McpClient(port=port)
-        wait_for_server(client, timeout_s)
         scene = client.call("list_scenes")["scenes"][0]["name"]
 
         states = client.call("get_brush_geometry_states", {"scene_name": scene})["states"]
@@ -117,7 +85,6 @@ def run_once(run_index: int, editor_path: str, repo_root: str, timeout_s: float)
             if time.monotonic() >= deadline:
                 problems.append(f"brushes did not finish preparing: {counts}")
                 break
-            time.sleep(0.2)
 
         if counts["failed"] != 0:
             problems.append(f"{counts['failed']} brush(es) failed to prepare")
@@ -139,7 +106,8 @@ def run_once(run_index: int, editor_path: str, repo_root: str, timeout_s: float)
     if exit_code not in (0, None):
         problems.append(f"editor exit code {exit_code}")
 
-    check_log(read_log_tail(log_path, log_offset), problems)
+    with open(log_path, "r", encoding="utf-8", errors="replace") as handle:
+        check_log(handle.read(), problems)
 
     if problems:
         print(f"run {run_index}: FAIL")
@@ -153,29 +121,12 @@ def run_once(run_index: int, editor_path: str, repo_root: str, timeout_s: float)
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--runs", type=int, default=20, help="number of editor startups (default 20)")
-    parser.add_argument(
-        "--build-dir",
-        default="build_vs2026_vulkan",
-        help="build tree holding the editor (default build_vs2026_vulkan)",
-    )
-    parser.add_argument("--config", default="Debug", help="multi-config build type (default Debug)")
+    parser.add_argument("--editor", default=editor_build.default_editor(), help="editor executable (repo-root relative or absolute)")
     parser.add_argument("--timeout", type=float, default=180.0, help="per-phase timeout in seconds (default 180)")
     arguments = parser.parse_args()
 
     repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    candidates = [
-        os.path.join(repo_root, arguments.build_dir, "bin", arguments.config, "editor.exe"),
-        os.path.join(repo_root, arguments.build_dir, "bin", "editor.exe"),
-        os.path.join(repo_root, arguments.build_dir, "bin", arguments.config, "editor"),
-        os.path.join(repo_root, arguments.build_dir, "bin", "editor"),
-    ]
-    editor_path = next((path for path in candidates if os.path.isfile(path)), "")
-    if not editor_path:
-        print(f"editor not found under {arguments.build_dir}; looked at:")
-        for candidate in candidates:
-            print(f"    {candidate}")
-        return 1
-
+    editor_path = os.path.join(repo_root, arguments.editor)
     print(f"editor: {editor_path}")
     passed = 0
     for run_index in range(1, arguments.runs + 1):

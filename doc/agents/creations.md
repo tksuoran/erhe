@@ -162,8 +162,11 @@ re-derive" rule). Highlights:
   (`rand_quat` Shoemake, `tilt_yaw_quat`, `power_law_size`,
   `quantize_scale`), pose probes (`probe_tilt`, `probe_pose`,
   `hierarchy_report`).
-- **Standard flags** (`standard_args`): `--reuse` (attach to the running
-  editor, close previous scenes), `--editor-exe` (pick a build),
+- **Standard flags** (`standard_args`): `--windowed` (show the build
+  to the user and leave the editor open; the default is a headless editor
+  stopped at the end), `--leave-open` (keep the headless editor),
+  `--reuse` (attach to the running editor on `--port`, close previous
+  scenes), `--editor-exe` (pick a build),
   `--pause N` (recording pause), `--no-save`, `--reframe <glb>`
   (camera/screenshot stage only, seconds instead of a rebuild),
   `--only <object>` (delete + rebuild one object's subtree against the

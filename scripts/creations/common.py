@@ -1,13 +1,14 @@
 """Shared helpers for the MCP "creations" showcase scripts.
 
-Each creation script drives the in-editor MCP server (headless Vulkan build
-preferred, so capture_screenshot works) to build one self-contained scene:
-procedural texture graphs, geometry node graphs, brush placement and direct
-geometry operations. Run with:
+Each creation script drives the in-editor MCP server to build one
+self-contained scene: procedural texture graphs, geometry node graphs, brush
+placement and direct geometry operations. Run with:
 
-    py -3 scripts/creations/<script>.py [--port 3743]
+    py -3 scripts/creations/<script>.py [--windowed | --leave-open | --reuse --port <port>]
 
-The editor must already be running (see doc/agents/editor_runs.md "In-editor MCP server").
+It launches a headless editor of its own (editor_build.launch_editor) and
+stops it at the end; --windowed shows the build in a window and leaves the
+editor open (doc/agents/editor_runs.md).
 """
 
 import argparse
@@ -16,38 +17,38 @@ import contextlib
 import json
 import math
 import os
-import subprocess
 import sys
 import time
 import traceback
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+import editor_build  # noqa: E402
 from erhe_mcp import McpClient, wait_for_save, wait_for_server  # noqa: E402
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-DEFAULT_EDITOR_EXE = os.path.join(REPO_ROOT, "build_vs2026_vulkan", "bin", "Release", "editor.exe")
 EMPTY_COMMANDS = os.path.join("config", "editor", "commands_empty.json")
 
 
-def launch_editor(editor_exe):
-    """Kill any running editor and launch a fresh one WITHOUT a default scene
-    (--commands config/editor/commands_empty.json), so the creation's own
-    scene is the only scene (one set of viewport/shadow resources)."""
-    if not os.path.isabs(editor_exe):
-        editor_exe = os.path.join(REPO_ROOT, editor_exe)
-    subprocess.run(["taskkill", "/IM", "editor.exe", "/F"],
-                   capture_output=True, check=False)
-    time.sleep(2.0)
-    env = dict(os.environ)
-    env["ERHE_AI_DRIVER"] = "1"
-    flags = 0
-    if os.name == "nt":
-        flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NO_WINDOW
-    subprocess.Popen(
-        [editor_exe, "--commands", EMPTY_COMMANDS],
-        cwd=REPO_ROOT, env=env, creationflags=flags,
-        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    print(f"launched {editor_exe} (no default scene)")
+class Launch_options:
+    """How Creation launches its editor; standard_args() sets them from the command line."""
+    windowed = False
+    leave_open = False
+
+
+def launch_editor(editor_exe=None):
+    """Launches an editor WITHOUT a default scene (--commands config/editor/commands_empty.json), so
+    the creation's own scene is the only scene (one set of viewport/shadow resources), and returns
+    (process, port). Editors that already run are left alone."""
+    environment = editor_build.check_environment()
+    if Launch_options.windowed:
+        # A showing: the user's window layout and the wall clock.
+        environment["ERHE_DETERMINISTIC_CLOCK"] = "0"
+        environment["ERHE_DEFAULT_LAYOUT"] = "0"
+    process, port = editor_build.launch_editor(
+        editor_exe or editor_build.default_editor(), ["--commands", EMPTY_COMMANDS], environment=environment,
+        mode_arguments=([] if Launch_options.windowed else None))
+    print(f"launched {editor_exe or editor_build.default_editor()} (pid {process.pid}, MCP port {port}, no default scene)")
+    return process, port
 
 
 class Creation:
@@ -61,10 +62,15 @@ class Creation:
         # manage_windows=False (--keep-windows): presentation() leaves every
         # editor window's visibility and focus alone.
         self.manage_windows = manage_windows
+        self.process = None
         if not reuse:
-            launch_editor(editor_exe or DEFAULT_EDITOR_EXE)
+            self.process, port = launch_editor(editor_exe)
         self.client = McpClient(port)
         wait_for_server(self.client, wait_s)
+        # The user's mouse over the window stays out of the build and its screenshots.
+        self._restore_user_input = not self.client.call("get_input_state")["automated_test_mode"] or Launch_options.windowed
+        self.client.call("set_automated_test_mode", {"enabled": True})
+        atexit.register(self._finish)
         self.scene = None
         # Iteration hygiene: a reused (already-running) editor still holds
         # the previous run's scenes; close them so iterations do not
@@ -89,6 +95,24 @@ class Creation:
         self._presented_scene = None
         self._my_viewport = None
         atexit.register(self._print_call_stats)
+
+    def _finish(self):
+        """At exit: the editor launched here stops, or goes to the user with its input accepted again."""
+        if (self.process is not None) and not (Launch_options.windowed or Launch_options.leave_open):
+            self.process.terminate()
+            self.process.wait()
+        elif self._restore_user_input:
+            try:
+                self.client.call("set_automated_test_mode", {"enabled": False})
+            except (OSError, RuntimeError):
+                pass  # the editor is gone already
+
+    def wait_frames(self, frames=1):
+        self.call("wait_frames", {"frames": frames})
+
+    def wait_seconds(self, seconds):
+        """That much simulated time of a running simulation, at 60 frames a second."""
+        self.wait_frames(max(1, round(seconds * 60.0)))
 
     def _record_pause(self):
         if self._record_pause_done or self.pause_s <= 0:
@@ -122,15 +146,12 @@ class Creation:
     def call(self, tool, args=None, deadline_s=600.0):
         """Query-style call: retry freely while the server is busy."""
         deadline = time.time() + deadline_s
-        pause = 0.25
         while True:
             try:
                 return self._timed(tool, args)
             except RuntimeError as error:
                 if not self._busy(error) or time.time() > deadline:
                     raise
-                time.sleep(pause)
-                pause = min(pause * 1.6, 2.0)
 
     def mutate(self, tool, args=None, deadline_s=600.0):
         """Mutation: issue ONCE; on a server-side timeout poll until the server
@@ -141,7 +162,6 @@ class Creation:
             if not self._busy(error):
                 raise
             deadline = time.time() + deadline_s
-            pause = 0.25
             while True:
                 try:
                     self._timed("get_undo_redo_stack", None)
@@ -149,8 +169,6 @@ class Creation:
                 except RuntimeError as poll_error:
                     if not self._busy(poll_error) or time.time() > deadline:
                         raise
-                    time.sleep(pause)
-                    pause = min(pause * 1.6, 2.0)
 
     def batch(self, calls):
         """Execute [{"tool": ..., "arguments": {...}}, ...] in one request,
@@ -177,7 +195,6 @@ class Creation:
         while time.time() < deadline:
             if not self.call("list_scenes").get("scenes", []):
                 return
-            time.sleep(0.2)
 
     def load(self, glb_path):
         """Reframe mode: load a previously saved scene .glb and activate it
@@ -199,7 +216,6 @@ class Creation:
                 self.mutate("set_active_scene", {"scene_name": self.scene})
                 self.settle()
                 return self.scene
-            time.sleep(0.2)
         raise RuntimeError(f"load_scene did not surface a scene for {glb_path}")
 
     def new_scene(self):
@@ -219,7 +235,6 @@ class Creation:
                 self.scene = fresh[0]
                 self.mutate("set_active_scene", {"scene_name": self.scene})
                 return self.scene
-            time.sleep(0.1)
         raise RuntimeError("create_scene did not surface a new scene")
 
     def attach_scene(self, scene_name=None):
@@ -252,23 +267,21 @@ class Creation:
         self.settle()
         return result
 
-    def settle(self, deadline_s=600.0, extra_sleep=0.0):
+    def settle(self, deadline_s=600.0):
         """Wait until pending + running + queued_operations +
-        pending_scene_commits + asset_loads == 0. Polls at 0.1 s - typical
-        geometry ops finish inside one or two cycles, and settle sleeps (not
-        MCP latency) dominate a build's wall time."""
+        pending_scene_commits + asset_loads == 0 in three consecutive frames
+        (each call is answered in a later frame than the one before)."""
         deadline = time.time() + deadline_s
+        settled = 0
         while time.time() < deadline:
             status = self.call("get_async_status")
             total = (status.get("pending", 0) + status.get("running", 0)
                      + status.get("queued_operations", 0)
                      + status.get("pending_scene_commits", 0)
                      + status.get("asset_loads", 0))
-            if total == 0:
-                if extra_sleep > 0.0:
-                    time.sleep(extra_sleep)
+            settled = (settled + 1) if total == 0 else 0
+            if settled >= 3:
                 return
-            time.sleep(0.1)
         raise RuntimeError("scene did not settle in time")
 
     def nodes(self):
@@ -430,6 +443,13 @@ class Creation:
         was made with manage_windows=False (--keep-windows)."""
         if not self.manage_windows:
             return
+        if not Launch_options.windowed and (self.process is not None):
+            # Headless: nobody's layout to respect, the viewport takes the whole window.
+            if self._presented_scene != self.scene:
+                title = next(v["title"] for v in self.call("get_viewports")["viewports"] if v.get("scene") == self.scene)
+                self.mutate("set_window_layout", {"placements": [{"window": title}]})
+                self._presented_scene = self.scene
+            return
         if self._presented_scene == self.scene:
             if self._my_viewport:
                 self.mutate("set_window_visibility",
@@ -452,12 +472,11 @@ class Creation:
         os.makedirs(os.path.dirname(path), exist_ok=True)
         self.settle(deadline_s=settle_deadline_s)
         self.presentation()
-        time.sleep(0.4)  # let a few frames render with final state
+        self.wait_frames(8)  # the final state reaches the swapchain
         try:
             result = self.call("capture_screenshot", {"path": path})
         except RuntimeError as error:
-            # The windowed build has no frame capture; a recording session
-            # should still reach save_scene.
+            # A surface without a capturable format; the build still reaches save_scene.
             print(f"screenshot skipped: {error}")
             return None
         print(f"screenshot: {json.dumps(result)}")
@@ -571,7 +590,6 @@ class Creation:
         while self.node_by_name(node_name) is None:
             if time.time() > deadline:
                 raise RuntimeError(f"create_node '{node_name}' did not appear")
-            time.sleep(0.1)
         self.mutate("set_node_graph_mesh", {
             "node_name": node_name, "graph_mesh": graph_mesh, "scene_name": self.scene,
         })
@@ -603,7 +621,6 @@ class Creation:
             except RuntimeError as error:
                 if ("Node not found" not in str(error)) or (time.time() > deadline):
                     raise
-                time.sleep(0.05)
 
     def move_node_id(self, node_id, translation=None, rotation_xyzw=None, scale=None):
         self.set_node_transform(int(node_id), translation=translation,
@@ -968,7 +985,6 @@ class Creation:
             if status.get("pending_seconds", 0.0) <= 0.0:
                 self.advance_time(mode="wall_clock")
                 return status
-            time.sleep(0.1)
         raise RuntimeError("run_simulation: manual advance did not drain in time")
 
     def wind(self, enabled=True, direction=(1.0, 0.0, 0.3), speed=3.5,
@@ -1276,7 +1292,7 @@ def probe_tilt(creation, node_names, seconds=6.0, interval=0.25):
     steps = max(1, int(seconds / interval))
     series = {name: [] for name in node_names}
     for _ in range(steps):
-        time.sleep(interval)
+        creation.wait_seconds(interval)
         for name in node_names:
             details = creation.call("get_node_details", {"scene_name": creation.scene, "node_name": name})
             qx, qy, qz, qw = details["world_transform"]["rotation_xyzw"]
@@ -1303,7 +1319,7 @@ def probe_pose(creation, node_name, rest_elevation, label, seconds=6.0, interval
     heights, leans = [], []
     position = None
     for _ in range(steps):
-        time.sleep(interval)
+        creation.wait_seconds(interval)
         details = creation.call("get_node_details", {"scene_name": creation.scene, "node_name": node_name})
         position = details["world_transform"]["translation"]
         heights.append(position[1])
@@ -1497,7 +1513,7 @@ def sim(c, seconds, max_step_ms=500.0):
     (place a body, tick, measure, place the next)."""
     c.advance_time(seconds=seconds, max_step_ms=max_step_ms)
     while c.advance_time().get("pending_seconds", 0.0) > 0.0:
-        time.sleep(0.05)
+        pass  # each call is answered in a later frame
 
 
 def reframe(args, title, base_path, views):
@@ -1531,10 +1547,13 @@ def standard_args(description, add_arguments=None):
     parser.add_argument("--pause", type=float, default=10.0,
                         help="seconds to pause after the first visible mesh, "
                              "for starting a screen recording (0 disables)")
-    parser.add_argument("--editor-exe", default=DEFAULT_EDITOR_EXE,
-                        help="editor executable to launch (default: windowed "
-                             "Vulkan Release; pass the headless build for "
-                             "screenshot runs)")
+    parser.add_argument("--editor-exe", default=None,
+                        help="editor executable to launch (default: editor_build.default_editor())")
+    parser.add_argument("--windowed", action="store_true",
+                        help="show the build in a window, in the user's layout and at real speed, "
+                             "and leave the editor open (default: headless, stopped at the end)")
+    parser.add_argument("--leave-open", action="store_true",
+                        help="leave the headless editor running, for --reuse --port <port> runs after this one")
     parser.add_argument("--reuse", action="store_true",
                         help="use the already-running editor instead of "
                              "launching a fresh one without a default scene; "
@@ -1558,4 +1577,7 @@ def standard_args(description, add_arguments=None):
                              "object (scripts that support it)")
     if add_arguments is not None:
         add_arguments(parser)
-    return parser.parse_args()
+    args = parser.parse_args()
+    Launch_options.windowed = args.windowed
+    Launch_options.leave_open = args.leave_open
+    return args

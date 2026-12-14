@@ -9,16 +9,13 @@ fit must produce byte-identical output files.
 import argparse
 import json
 import math
-import os
-import signal
-import subprocess
 import sys
-import time
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "scripts"))
 import editor_build  # noqa: E402
+from erhe_mcp import McpClient  # noqa: E402
 import render_thread_bench as rtb  # noqa: E402
 
 binary = Path(sys.argv[1])
@@ -27,30 +24,17 @@ commands = sys.argv[3] if len(sys.argv) > 3 else "config/editor/commands_bench_h
 SCENE = sys.argv[4] if len(sys.argv) > 4 else "Bench Heavy"
 
 root = REPO / "logs" / "shadow_fit_capture"
+root.mkdir(parents=True, exist_ok=True)
 run_dir = rtb.make_run_dir(
     argparse.Namespace(overrides=[], viewport_size=""), root, "ab_" + binary.name,
     ["editor_settings.json:shadow_frustum_fit.collect_debug=true", "erhe_graphics.json:force_disable_vsync=true"],
 )
-env = dict(os.environ)
-env.update({"ERHE_AI_DRIVER": "1", "VK_DRIVER_FILES": "/usr/share/vulkan/icd.d/intel_icd.json", "VK_LOADER_LAYERS_DISABLE": "~implicit~"})
-proc = subprocess.Popen([str(binary), *editor_build.MODE_ARGUMENTS, "--commands", commands], cwd=run_dir, env=env,
-                        stdout=(run_dir / "editor_stdout.log").open("wb"), stderr=subprocess.STDOUT, start_new_session=True)
+env = editor_build.check_environment()
+env.update({"VK_DRIVER_FILES": "/usr/share/vulkan/icd.d/intel_icd.json", "VK_LOADER_LAYERS_DISABLE": "~implicit~"})
+proc, port = editor_build.launch_editor(str(binary.resolve()), ["--commands", commands], working_directory=str(run_dir), environment=env,
+                                        stderr_path=str(run_dir / "editor_stderr.log"))
 try:
-    log = run_dir / "logs" / "log.txt"
-    for _ in range(600):
-        if proc.poll() is not None:
-            raise SystemExit("editor exited early")
-        if log.is_file() and "Main loop: completed frame 12" in log.read_text(errors="replace"):
-            break
-        time.sleep(0.5)
-    else:
-        raise SystemExit("editor not ready")
-
-    def mcp(tool, args):
-        r = subprocess.run(["python3", str(REPO / "scripts" / "mcp_call.py"), tool, json.dumps(args)], capture_output=True, text=True, cwd=REPO)
-        if r.returncode != 0:
-            raise SystemExit(f"{tool} failed: {r.stdout[:300]} {r.stderr[:300]}")
-        return json.loads(r.stdout)
+    mcp = McpClient(port).call
 
     def quat_look_at(pos, target):
         f = [target[i] - pos[i] for i in range(3)]
@@ -136,5 +120,5 @@ try:
     print("recorded", out_path)
 finally:
     if proc.poll() is None:
-        os.kill(proc.pid, signal.SIGKILL)
+        proc.kill()
         proc.wait()

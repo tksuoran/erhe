@@ -11,41 +11,25 @@ second and then dragged, and an edit made while the simulation is paused. Run
 it on two builds and compare the two files: the positions must be identical.
 The run directories go under logs/physics_gate.
 """
-import argparse, json, os, signal, subprocess, sys, time
+import argparse, json, sys
 from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "scripts"))
 import editor_build  # noqa: E402
+from erhe_mcp import McpClient  # noqa: E402
 import render_thread_bench as rtb  # noqa: E402
 
 binary, out_path = Path(sys.argv[1]), Path(sys.argv[2])
 root = REPO / "logs" / "physics_gate"
 root.mkdir(parents=True, exist_ok=True)
 run_dir = rtb.make_run_dir(argparse.Namespace(overrides=[], viewport_size=""), root, "gate_" + binary.name, ["erhe_graphics.json:force_disable_vsync=true"])
-env = dict(os.environ)
-env.update({"ERHE_AI_DRIVER": "1", "VK_DRIVER_FILES": "/usr/share/vulkan/icd.d/intel_icd.json", "VK_LOADER_LAYERS_DISABLE": "~implicit~"})
-proc = subprocess.Popen([str(binary), *editor_build.MODE_ARGUMENTS, "--commands", "config/editor/commands.json"], cwd=run_dir, env=env,
-                        stdout=(run_dir / "editor_stdout.log").open("wb"), stderr=subprocess.STDOUT, start_new_session=True)
+env = editor_build.check_environment()
+env.update({"VK_DRIVER_FILES": "/usr/share/vulkan/icd.d/intel_icd.json", "VK_LOADER_LAYERS_DISABLE": "~implicit~"})
+proc, port = editor_build.launch_editor(str(binary.resolve()), ["--commands", "config/editor/commands.json"], working_directory=str(run_dir),
+                                        environment=env, stderr_path=str(run_dir / "editor_stderr.log"))
 result = {"steps": []}
 try:
-    log = run_dir / "logs" / "log.txt"
-    for _ in range(600):
-        if proc.poll() is not None:
-            raise SystemExit("editor exited early")
-        if log.is_file() and "Main loop: completed frame 12" in log.read_text(errors="replace"):
-            break
-        time.sleep(0.5)
-    else:
-        raise SystemExit("editor not ready")
-
-    def mcp(tool, args=None):
-        r = subprocess.run(["python3", str(REPO / "scripts" / "mcp_call.py"), tool, json.dumps(args or {})], capture_output=True, text=True, cwd=REPO)
-        if r.returncode != 0:
-            raise SystemExit(f"{tool} {args} failed: {r.stdout[:400]} {r.stderr[:400]}")
-        try:
-            return json.loads(r.stdout)
-        except json.JSONDecodeError:
-            return {"raw": r.stdout.strip()}
+    mcp = McpClient(port).call
 
     scenes = mcp("list_scenes")
     scene = (scenes["scenes"][0]["name"] if isinstance(scenes, dict) else scenes[0]["name"])
@@ -55,14 +39,12 @@ try:
             hit = [n for n in nodes if n["name"] == name]
             if hit:
                 return hit[0]["id"]
-            time.sleep(0.05)
         raise SystemExit("node not found " + name)
     def advance(seconds):
         mcp("advance_time", {"seconds": seconds, "max_step_ms": 50})
         for _ in range(2000):
             if mcp("advance_time", {}).get("pending_seconds", 0) == 0:
                 return
-            time.sleep(0.02)
         raise SystemExit("advance did not drain")
     def state(nid, label):
         s = mcp("get_physics_state", {"scene_name": scene, "node_id": nid})
@@ -124,5 +106,5 @@ try:
     print("wrote", out_path)
 finally:
     if proc.poll() is None:
-        os.kill(proc.pid, signal.SIGKILL)
+        proc.kill()
         proc.wait()

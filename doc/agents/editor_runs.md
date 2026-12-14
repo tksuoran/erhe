@@ -5,16 +5,26 @@ Stability: stable
 How an agent session launches the editor, drives it over the in-editor MCP
 server, captures screenshots, and hands off to the user. Skill:
 **`erhe-headless-verify`** is the condensed run-book for the standard loop
-(build headless -> launch -> wait for the MCP server -> drive tools ->
-screenshot -> clean up). Tool reference: `doc/agents/mcp_server_usage.md`;
+(build -> launch headless -> drive tools -> screenshot -> clean up). Tool reference: `doc/agents/mcp_server_usage.md`;
 UI driving: `doc/agents/mcp_ui_driving.md`; MCP tool design rules:
 `doc/agents/mcp_api_guidelines.md`.
 
 ## Launching
 
+Automated runs are headless and launched through `scripts/editor_build.py`,
+which does everything below and prints the editor's pid, MCP port and log
+once it serves calls:
+
+```bash
+python3 scripts/editor_build.py                   # --editor <path>; editor arguments after --
+```
+
+A Python script calls `editor_build.launch_editor()`. Launching by hand:
+
 - Run the editor with the repo root as working directory (`config/`, `res/`,
   `logs/` are cwd-relative).
-- Set `ERHE_AI_DRIVER=1` in the editor's environment (below).
+- Pass `--headless`, and set the variables of
+  `editor_build.check_environment()` in the editor's environment (below).
 - Kill any editor left over from a previous run before launching (a stale
   editor keeps the MCP port and silently answers every call from an old
   binary) - but only editors you started: the user may be running their own
@@ -23,7 +33,7 @@ UI driving: `doc/agents/mcp_ui_driving.md`; MCP tool design rules:
   and set `ERHE_MCP_PORT` for the client scripts.
 - Windows: the editor is a console-subsystem binary; launch it with a hidden
   console:
-  `powershell Start-Process -FilePath <build>\bin\editor.exe -WorkingDirectory <repo> -WindowStyle Hidden`.
+  `powershell Start-Process -FilePath <build>\bin\editor.exe -ArgumentList "--headless" -WorkingDirectory <repo> -WindowStyle Hidden`.
 - Poll readiness, never blind-sleep: `GET /health` answers 200 once the main
   loop serves requests, or grep `logs/log.txt` for
   `Main loop: completed frame 12`.

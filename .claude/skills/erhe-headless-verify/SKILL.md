@@ -1,6 +1,6 @@
 ---
 name: erhe-headless-verify
-description: Verify editor behavior end-to-end without a display -- build the editor, launch it with --headless, wait for its embedded MCP server, drive it with scripts/mcp_call.py (scene queries and mutations, geometry graph tools, undo/redo, render_scene_image for scene content, capture_screenshot for the UI), read the PNG to SEE the result, then clean up. Use this whenever a change needs runtime verification and no interactive UI is required or no live display is available -- "does the mesh render", "does save/load round-trip", "does undo restore state", "what does the viewport look like now". This is the standard verification loop for editor changes on Windows; the same MCP loop (including capture_screenshot, windowed since 2026-08-08) also works against a windowed run, but a windowed run aborts at startup when the display is off/asleep.
+description: Verify editor behavior end-to-end without a display -- build the editor, launch it with --headless, wait for its embedded MCP server, drive it with scripts/mcp_call.py (scene queries and mutations, geometry graph tools, undo/redo, render_scene_image for scene content, capture_screenshot for the UI), read the PNG to SEE the result, then clean up. Use this whenever a change needs runtime verification and no interactive UI is required or no live display is available -- "does the mesh render", "does save/load round-trip", "does undo restore state", "what does the viewport look like now". This is the standard verification loop for editor changes on every platform; automated runs are always headless unless only a window can show the result.
 ---
 
 # erhe headless verification (editor --headless + in-editor MCP)
@@ -8,66 +8,50 @@ description: Verify editor behavior end-to-end without a display -- build the ed
 The condensed run-book for the loop used to verify editor changes headlessly.
 Full reference: `doc/agents/editor_runs.md`.
 
+`python3` below is `py -3` on Windows.
+
 ## Step 1 -- build
 
-```bat
-cmake --build build_vs2026_vulkan --target editor --config Debug
-```
+Build the platform's editor tree (`doc/agents/windows.md`, `macos.md`,
+`linux.md`; `editor` target). There is no separate headless tree: the editor
+the user runs takes `--headless`. `scripts/editor_build.py` picks the first
+tree of the platform that has an editor; `--editor` or `ERHE_EDITOR` names
+another.
 
-If `build_vs2026_vulkan/` does not exist, configure once with
-`scripts\configure_vs2026_vulkan.bat`. (The ninja build
-`scripts\build_ninja_win_vulkan.bat editor` verifies compilation faster, and
-its editor takes `--headless` too.)
-
-## Step 2 -- launch and wait for the MCP server (NEVER blind-sleep)
-
-FIRST kill any editor left over from a previous run. A stale editor.exe keeps
-port 3743 and SILENTLY eats every MCP call, so you drive an OLD binary and see
-impossible results (a fix that "does nothing", node counts that grow across
-runs) -- this wastes a lot of time. Then launch from the **repo root** (config/,
-res/, logs/ are cwd-relative) and poll `logs/log.txt` for the listening line
-(startup takes a variable few seconds; the port can fall back within [3743, 3763)):
-
-```powershell
-Get-Process editor -ErrorAction SilentlyContinue | Stop-Process -Force   # no stale server on 3743
-Start-Sleep -Milliseconds 800
-if (Test-Path logs\log.txt) { Clear-Content logs\log.txt }
-$p = Start-Process -FilePath "build_vs2026_vulkan\bin\Debug\editor.exe" -ArgumentList "--headless" -WorkingDirectory (Get-Location) -PassThru -WindowStyle Hidden
-for ($i = 0; $i -lt 60; $i++) {
-    Start-Sleep -Milliseconds 1000
-    if ((Test-Path logs\log.txt) -and (Select-String -Path logs\log.txt -Pattern "MCP server: listening" -Quiet)) { break }
-}
-Select-String -Path logs\log.txt -Pattern "MCP server: listening"   # "... on 127.0.0.1:3743 (pid <pid>, built <ts>)"
-```
-
-Then CONFIRM you are talking to the process you just launched (not a stale one):
+## Step 2 -- launch
 
 ```bash
-py -3 scripts/mcp_call.py get_server_info    # { name, version, pid, build, port }
+python3 scripts/editor_build.py        # {"pid": 12345, "port": 3743, "log": ".../logs/verify_log.txt"}
 ```
 
-Assert the reported `pid` == `$p.Id` and `build` is your just-built binary; a
-mismatch, or a fallback port (3744+) in the listening line, means another
-editor.exe owns 3743. When that editor is a leftover of yours, kill it and
-relaunch; when it may be the user's own editor, leave it running and drive yours
-on the port from the listening line (`ERHE_MCP_PORT=<port>` or `--port <port>`).
-Remember `$p.Id` for cleanup.
+It launches `--headless` from the repository root with the environment of an
+automated run (deterministic clock, default window layout, automated test
+mode, no config writes) and returns once the editor serves calls, so no wait
+follows it. Keep `pid` for cleanup, and pass `port` to every call: it is not
+3743 when another editor, possibly the user's, holds that port. Leave editors
+you did not launch alone; never stop one by name.
+
+An editor of yours from before a rebuild answers with the old code: stop it
+first. `get_server_info` reports `pid` and `build` when in doubt.
+
+A check worth keeping is a Python script: `prepared_asset_verify.Editor` or
+`editor_client()` launches, waits and stops (`doc/testing.md` "Verify
+scripts").
 
 ## Step 3 -- drive it with scripts/mcp_call.py
 
 ```bash
-py -3 scripts/mcp_call.py --list                          # discover tools (--list <substring> filters)
-py -3 scripts/mcp_call.py list_scenes
-py -3 scripts/mcp_call.py render_scene_image b64:<base64-of-{"camera":{"eye":[0,2,5],"target":[0,0,0]}}>  # -> logs/render_scene_image.png
-py -3 scripts/mcp_call.py capture_screenshot              # -> logs/mcp_screenshot.png
-py -3 scripts/mcp_call.py get_scene_nodes b64:<base64-of-{"scene_name":"Default Scene"}>
+python3 scripts/mcp_call.py --port <port> --list                          # discover tools (--list <substring> filters)
+python3 scripts/mcp_call.py --port <port> list_scenes
+python3 scripts/mcp_call.py --port <port> render_scene_image b64:<base64-of-{"camera":{"eye":[0,2,5],"target":[0,0,0]}}>  # -> logs/render_scene_image.png
+python3 scripts/mcp_call.py --port <port> capture_screenshot              # -> logs/mcp_screenshot.png
+python3 scripts/mcp_call.py --port <port> get_scene_nodes b64:<base64-of-{"scene_name":"Default Scene"}>
 ```
 
 - Pass tool arguments as `b64:<base64 of the JSON object>` (or `-` + stdin).
   Do NOT inline JSON with spaces on a PowerShell command line -- PowerShell 5.1
   mangles the quotes. In PowerShell:
   `$b64 = "b64:" + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($json))`.
-- Non-default port: `--port <n>` (from the listening line).
 - Mutations (create_shape, geometry_graph_*, transform_selection, ...) take
   effect synchronously -- query tools immediately reflect them, and the
   geometry graph tools are undoable (drive `undo` / `redo` as tools, inspect
@@ -79,7 +63,7 @@ py -3 scripts/mcp_call.py get_scene_nodes b64:<base64-of-{"scene_name":"Default 
   a timed-out mutation (it double-executes and corrupts undo/redo counts) --
   poll a cheap query until the server drains. Reference implementation:
   `call()` / `mutate()` in `scripts/geometry_nodes_smoke_test.py`.
-- Geometry nodes regression sweep: `py -3 scripts/geometry_nodes_smoke_test.py`
+- Geometry nodes regression sweep: `python3 scripts/geometry_nodes_smoke_test.py`
   (exit 0 = pass; it launches its own editor). Clean up `res/editor/graphs/smoke_*.json` after.
 - Pick the image tool by what is verified. Scene content (rendering, lighting,
   GI, materials, A/B comparisons): `render_scene_image` renders the scene
@@ -100,28 +84,15 @@ py -3 scripts/mcp_call.py get_scene_nodes b64:<base64-of-{"scene_name":"Default 
 
 ## Step 4 -- clean up (always)
 
-```powershell
-Stop-Process -Id <pid> -Force
-git status --short    # confirm the run dirtied no tracked file
-```
-
-An `ERHE_AI_DRIVER=1` run writes no config file (doc/agents/editor_runs.md):
-the tracked `config/editor/*.json` files and the gitignored ImGui ini
-(`config/editor/desktop_window_imgui_host_imgui.ini`) are read but never
-written, so `git status` stays clean. Leave the ini alone.
+Stop the editor by the pid of Step 2 (`kill <pid>`; PowerShell
+`Stop-Process -Id <pid>`), then check `git status --short`: an automated run
+writes no tracked file.
 
 ## Gotchas
 
-- `capture_screenshot` works in BOTH builds (windowed since 2026-08-08:
-  one-shot swapchain readback with a one-frame deferral inside the MCP
-  server -- transparent to the caller). For deeper windowed GPU inspection
-  (textures, pixel debugging) use the RenderDoc fork /
-  erhe-renderdoc-gpu-debug.
-- The windowed editor needs a live, awake display; headless does not.
-- The scripted startup scene comes from `config/editor/commands.json` --
-  adjust it when a test needs a reproducible scene before init completes.
-- One editor instance at a time. A second instance binds the next port in
-  [3743, 3763), so your `mcp_call.py` (which defaults to 3743) keeps hitting the
-  FIRST, stale one. Always kill all editors before launching (Step 2) and verify
-  `get_server_info` reports the pid/build you expect. `get_server_info` + the
-  `(pid ..., built ...)` suffix on the listening line exist precisely for this.
+- `capture_screenshot` works headless and windowed. For textures and pixel
+  debugging use erhe-renderdoc-gpu-debug, which needs a window.
+- The scripted startup scene comes from `config/editor/commands.json`; a run
+  that needs another one passes `-- --commands <file>` to `editor_build.py`.
+- Wait on what the editor reports (`get_async_status`, `wait_frames`, a log
+  line), never on a sleep.

@@ -67,30 +67,20 @@ they carry the current idioms.
 
 ## Workflow
 
-- Every script self-launches the WINDOWED Release editor with
+- Every script launches a HEADLESS editor of its own with
   `--commands config/editor/commands_empty.json` (no default scene; the
-  creation scene is the ONLY scene). Flags from `common.standard_args`:
-  `--reuse` (attach to running editor), `--editor-exe` (pick a build),
+  creation scene is the ONLY scene) and stops it at the end. Flags from
+  `common.standard_args`: `--windowed` (show the build to the user, editor
+  left open), `--leave-open` (keep the headless editor for `--reuse` runs),
+  `--reuse --port <port>` (attach to a running editor), `--editor-exe`
+  (pick a build, e.g. a Release one),
   `--pause N` (recording pause after first visible mesh, default 10 s),
-  `--no-save` (optional: skip `save_scene`; windowed saves work since
-  the exporter's content-flag filter, 2026-08-08).
-- **Iterate with screenshots**: `capture_screenshot` works in BOTH
-  builds since 2026-08-08 (windowed captures the editor's own composited
-  frame -- one frame of extra latency, handled inside the MCP server).
-  Iterating against the WINDOWED build is now fine and needs no ini
-  ritual; the headless build (`--editor-exe
-  build_vs2026_vulkan/bin/Release/editor.exe`) is still
-  useful when the display is off or the user is using the machine.
+  `--no-save` (optional: skip `save_scene`).
+- **Iterate with screenshots, headless**: the viewport fills the editor
+  window (`set_window_layout`), whatever the user's own layout is.
   Judge the PNG in `logs/creations/`, fix, rerun. Expect 2-4
   iterations; composition problems (occlusion, framing, washed
   lighting) are the usual finds.
-- HEADLESS ONLY: big viewports need
-  `config/editor/desktop_window_imgui_host_imgui.ini` seeded with
-  `[Window][Viewport_window N]` `Pos=8,28` `Size=2288,1160` for N=2..12
-  BEFORE launch. **Back up the user's ini first and restore it after
-  the headless iterations** (previous sessions keep a backup at
-  `%TEMP%\erhe_imgui_ini_backup.ini`). Windowed runs use the user's
-  real layout and skip all of this.
 - Iteration modes (2026-08-08): `--reuse` attaches to the running
   editor AND closes the previous run's scenes first (`--keep-scenes`
   opts out) - iterate without relaunching or leaking scenes.
@@ -123,22 +113,13 @@ they carry the current idioms.
   a `*_failed.glb`) before the process exits, instead of losing the
   whole run's evidence. It also restores the wall clock if the crash
   happened mid-manual-settle. EVERY new creation wires this.
-- When done: commit the script (see Conventions), restore the ini (if
-  headless was used), then run the script windowed with `--no-save` so
-  the user can watch it build; the editor is left open.
-- **Windowed screenshot pollution + tiny-viewport gotchas (2026-08-11)**:
-  (a) if the physical mouse cursor sits inside the viewport, the hotbar
-  and the hover label (+ leader line) render into `capture_screenshot`
-  frames - check every batch and retake if polluted; (b) after several
+- When done: commit the script (see Conventions), then run it with
+  `--windowed --no-save` so the user can watch it build; the editor is left
+  open, and accepts the user's input once the script ends.
+- **Tiny viewport in a windowed run (2026-08-11)**: after several
   `--reuse` scene close/reopen cycles the fresh scene's viewport window
   can spawn as a tiny corner window instead of taking the docked slot -
   kill and relaunch the editor (fresh launch restores the user layout).
-- **Debug headless editor startup outlasts create_scene's request
-  timeout** (2026-09-17): a fresh `build_vs2026_vulkan/bin/Debug`
-  editor drops the first `create_scene` as expired while its first frames
-  are still building, and `new_scene()` then raises. Launch it first
-  (`common.launch_editor(...)`), wait for `Main loop: completed frame 12`
-  in `logs/log.txt`, then run the script with `--reuse`.
 - **Look nodes up by type, not bare name**: `create_shape` with a pooled
   brush names the library brush after the shape, so `get_node_details
   node_name="Ball 1"` can answer with the Brush entry (no transform).

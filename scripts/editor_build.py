@@ -4,9 +4,16 @@ default_editor() is the editor of the first build tree of this platform that has
 names another. MODE_ARGUMENTS goes on the command line of every editor a verify script launches:
 --headless, or nothing with ERHE_VERIFY_WINDOWED=1, for what only a window shows.
 check_environment() and measurement_environment() are the environment of such an editor.
-launch_editor() launches one and returns once it serves MCP calls.
+launch_editor() launches one and returns once it serves MCP calls. As a program it does that from a shell and
+leaves the editor running:
+
+    python3 scripts/editor_build.py [--editor <path>] [-- <editor arguments>]
+
+prints {"pid": ..., "port": ..., "log": ...}; stop the editor by that pid.
 """
 
+import argparse
+import json
 import os
 import re
 import subprocess
@@ -74,9 +81,10 @@ def default_editor():
     return next((path for path in _CANDIDATES if os.path.isfile(os.path.join(REPO_ROOT, path))), _CANDIDATES[0])
 
 
-def launch_editor(editor_exe, extra_arguments=(), working_directory=REPO_ROOT, environment=None, stderr_path=None, timeout_s=300.0):
+def launch_editor(editor_exe, extra_arguments=(), working_directory=REPO_ROOT, environment=None, stderr_path=None, timeout_s=300.0,
+                  mode_arguments=None):
     """Launches an editor (a path relative to the repository root, or absolute) and returns (process, port) once its log names
-    the MCP port of this process and frame 12 is done. The environment is check_environment() unless given."""
+    the MCP port of this process and frame 12 is done. The environment is check_environment() and the mode MODE_ARGUMENTS unless given."""
     exe = editor_exe if os.path.isabs(editor_exe) else os.path.join(REPO_ROOT, editor_exe)
     if not os.path.isfile(exe):
         raise RuntimeError(f"no editor at {exe}")
@@ -85,7 +93,7 @@ def launch_editor(editor_exe, extra_arguments=(), working_directory=REPO_ROOT, e
     open(log, "w").close()
     flags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
     with open(stderr_path or os.devnull, "w", encoding="utf-8") as stderr_file:
-        process = subprocess.Popen([exe, *MODE_ARGUMENTS, *extra_arguments], cwd=working_directory,
+        process = subprocess.Popen([exe, *(MODE_ARGUMENTS if mode_arguments is None else mode_arguments), *extra_arguments], cwd=working_directory,
                                    env=check_environment() if environment is None else environment,
                                    creationflags=flags, stdout=subprocess.DEVNULL, stderr=stderr_file)
     try:
@@ -112,3 +120,21 @@ def _wait_ready(process, log, timeout_s):
             continue
         raise RuntimeError(f"editor exited with {code} during startup; see {log}")
     raise RuntimeError(f"editor did not become ready; see {log}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--editor", default=default_editor(), help="editor executable (repository-root relative or absolute)")
+    parser.add_argument("arguments", nargs="*", help="arguments of the editor, after --")
+    args = parser.parse_args()
+    if sys.platform != "win32":
+        try:
+            os.setsid()  # the editor outlives the shell command that started it
+        except PermissionError:
+            pass  # a process group leader: an interactive shell, which leaves it running
+    process, port = launch_editor(args.editor, args.arguments)
+    print(json.dumps({"pid": process.pid, "port": port, "log": log_path()}))
+
+
+if __name__ == "__main__":
+    main()

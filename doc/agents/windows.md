@@ -34,8 +34,9 @@ Every executable and shared library of a build tree is written to
 e.g. `build_vs2026_vulkan/bin/Debug/editor.exe`,
 `build_ninja_win_vulkan/bin/editor.exe`.
 
-Kill `editor.exe` before every relink: a running editor holds the executable
-and the link fails with LNK1168.
+A running editor holds its executable, and the link fails with LNK1168: stop
+the editors you launched, by pid, before a relink, and ask the user to close
+theirs.
 
 A configure while the solution is open in Visual Studio can pop a modal dialog
 that blocks the Visual Studio MCP server; tell the user before configuring and

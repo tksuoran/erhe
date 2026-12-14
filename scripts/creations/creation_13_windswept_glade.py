@@ -33,7 +33,6 @@ import math
 import os
 import random
 import sys
-import time
 
 sys.path.insert(0, os.path.dirname(__file__))
 from common import (  # noqa: E402
@@ -797,7 +796,7 @@ def main():
 
     c.place_camera([6.8, 3.2, 7.6], [0.0, 1.3, -0.8])
     c.screenshot("logs/creations/windswept_glade.png")
-    time.sleep(3.0)
+    c.wait_seconds(3.0)
     c.screenshot("logs/creations/windswept_glade_gust.png")
     if not args.no_save:
         c.save("res/editor/scenes/creations/windswept_glade.glb")

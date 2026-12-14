@@ -173,8 +173,8 @@ Considered and not done:
    future work (user, 2026-12-12), and no failure is known from them.
 2. The scripts that launch an editor themselves take its environment from
    `editor_build.check_environment()` (`doc/testing.md` "Verify scripts"), so
-   they no longer read the user's window state. Left are
-   `brush_geometry_queue_soak.py` and `usd_wg_asset_survey.py`.
+   they no longer read the user's window state. Left is
+   `usd_wg_asset_survey.py`.
 3. For the user to decide:
    running verify scripts side by side (they share `logs/log.txt` and
    `cache/` per working directory, and the GPU), and leaving out the display

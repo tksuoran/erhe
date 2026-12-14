@@ -16,7 +16,6 @@ anchor-node pivots), dynamic bodies, staged simulation control.
 import math
 import os
 import sys
-import time
 
 sys.path.insert(0, os.path.dirname(__file__))
 from common import Creation, axis_angle_quaternion, standard_args  # noqa: E402
@@ -213,7 +212,7 @@ def main():
     print("Releasing the wrecking ball...")
     c.set_physics(True)
     c.wake_physics()
-    time.sleep(8.0)
+    c.wait_seconds(8.0)
     c.set_physics(False)  # freeze the aftermath pose
     c.screenshot("logs/creations/ragdoll_rumble_aftermath.png")
     if not args.no_save:
