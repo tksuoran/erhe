@@ -3180,11 +3180,11 @@ scene's foliage index; a foliage shape gives its items their default radius.
     step take it, and the circle shows it.
   - `Foliage_paint.cancel`, Escape with any modifiers: cancels the open
     stroke; it declines when none is open.
-  While a stroke is open both drag commands are ready for their button's
-  plain press and consume it without starting anything, so a press of the
-  other button between the stroke's press and its first motion reaches no
-  lower command (the context menu, a camera drag) and begins no second
-  stroke.
+  The press makes its command the active mouse command at once, with or
+  without a stroke: while that button is held, no mouse command accepts the
+  other button's press (it begins no second stroke, and the camera and the
+  context menu do not see it), and the tool's keys come first (Escape
+  cancels also before the first pointer motion).
 - The brush (`Foliage_brush`: the scene, the center, the unit normal and the
   pointer ray that found them): read at the hover changes - the
   `hover_scene_view` and `hover_mesh` messages the Brush tool subscribes

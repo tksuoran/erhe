@@ -122,6 +122,8 @@ auto Foliage_paint_stroke_command::try_call_with_input(erhe::commands::Input_arg
             return true;
         }
         m_tool.begin_stroke(m_kind);
+        // Active from the press: no other mouse command accepts the other button, and Escape reaches the tool first.
+        set_active();
         return true;
     }
     return get_command_state() == erhe::commands::State::Active;
