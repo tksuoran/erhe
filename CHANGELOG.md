@@ -9,6 +9,7 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::scene`: a layout solves only after a change of what it reads: `Scene::on_node_content_changed()` and `on_node_children_changed()`, `Layout_system::on_content_changed()`, `on_children_changed()` and `get_solve_count()` (`doc/erhe/layout.md` "When a layout solves").
 - `erhe::commands`: `Command_host::set_enabled(false)` and `disable_command_host()` end the gestures of the host's commands, and `Commands::end_gesture()` ends one command's (`doc/erhe/commands.md`).
 - `erhe::message_bus`: `Message_bus::discard_messages()` drops the queued messages without delivering them (`doc/erhe/message_bus.md`).
 - `erhe::imgui`: `Imgui_window::is_available()`, a virtual that is true by default: a window that returns false is not drawn whatever its stored visibility (`doc/erhe/imgui.md`).

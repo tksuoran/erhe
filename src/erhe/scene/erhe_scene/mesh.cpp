@@ -268,6 +268,10 @@ void Mesh::notify_primitives_changed()
     if (scene_host == nullptr) {
         return;
     }
+    Scene* const scene = scene_host->get_hosted_scene();
+    if (scene != nullptr) {
+        scene->on_node_content_changed(*this);
+    }
     scene_host->on_mesh_primitives_changed(shared_this);
 }
 
@@ -442,6 +446,10 @@ void Mesh::notify_primitive_bounds_changed()
     Scene_host* scene_host = get_scene_host();
     if (scene_host == nullptr) {
         return;
+    }
+    Scene* const scene = scene_host->get_hosted_scene();
+    if (scene != nullptr) {
+        scene->on_node_content_changed(*this);
     }
     scene_host->on_mesh_bounds_changed(shared_this);
 }

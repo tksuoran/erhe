@@ -302,6 +302,7 @@ void Scene::mark_node_transform_dirty(const Node& node)
         // covers those nodes.
         return;
     }
+    on_node_content_changed(node);
     if (node.node_data.transforms.scene_transform_dirty) {
         // A non-owner write upgrades an owner-dirty node: carry semantics win
         // (see scene_transform_dirty_by_owner).
@@ -723,6 +724,16 @@ void Scene::on_node_active_changed(Node& node)
 void Scene::update_layouts()
 {
     m_layout_system.update();
+}
+
+void Scene::on_node_content_changed(const Node& node)
+{
+    m_layout_system.on_content_changed(node);
+}
+
+void Scene::on_node_children_changed(const Node& node)
+{
+    m_layout_system.on_children_changed(node);
 }
 
 auto Scene::get_layout_system() const -> const Layout_system&

@@ -122,6 +122,8 @@ public:
     // Overrides Typed: registers / unregisters the node with the scene host
     // and carries the host to the prim subtree.
     void handle_item_host_update (erhe::Item_host* old_scene_host, erhe::Item_host* new_scene_host) override;
+    void handle_add_child        (const std::shared_ptr<erhe::Hierarchy>& child, std::size_t position) override;
+    void handle_remove_child     (erhe::Hierarchy* child) override;
     // Called wherever this prim's world transform changed: notifies the
     // transform observers, pushes the transform properties to expressions and
     // queues the subtree for propagation. A subclass that mirrors the

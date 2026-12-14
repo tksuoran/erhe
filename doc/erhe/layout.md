@@ -74,11 +74,31 @@ back to `none`. Per-child overrides are the `Layout.*` per-child hints
   group (`doc/erhe/scene.md` "Node systems"): it keeps one `Layout_data` record
   per layout node, refreshed whenever a value of the group changes, so the pass
   touches the layout nodes alone, never scans the hierarchy and reads no
-  property store. The records are sorted by node depth every pass, so a parent
-  layout runs before a nested child layout; depth changes with reparenting,
-  which is why the (small) list is sorted rather than cached. Every container
-  the pass uses is a member cleared at the start of its use, so a steady-state
-  pass allocates nothing. Every layout is recomputed each pass.
+  property store. It solves the layouts that were marked since the last pass,
+  sorted by node depth, so a parent layout runs before a nested child layout.
+  Every container the pass uses is a member cleared at the start of its use.
+
+### When a layout solves
+
+A layout solves in the frame after something it reads has changed, and a frame
+without such a change solves none. What marks a layout node
+(`Layout_system::on_*`, any thread):
+
+- a `Layout` value of the node, and the node entering the scene;
+- a `Layout` hint of a child (every value of the group calls
+  `node_system_property_changed`);
+- a child added, removed or moved in order
+  (`Xformable::handle_add_child()` / `handle_remove_child()`);
+- the transform of a child or of a node below it
+  (`Scene::mark_node_transform_dirty()`), so a child something else moved goes
+  back to its place; the layout's own writes of its children do not mark it;
+- the primitives or the bounds of a mesh below it
+  (`Mesh::notify_primitives_changed()`, `notify_primitive_bounds_changed()`).
+
+A change marks the first layout node above it alone: a layout further up
+measures that one by its declared volume, so a change of the nested volume or
+of `Layout.type` marks the layout above too. `get_solve_count()` counts the
+solves.
 
 ### Algorithms
 - **Stack**: children packed along the signed primary axis; each child's cell is

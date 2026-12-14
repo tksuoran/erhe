@@ -264,11 +264,14 @@ public:
     void on_node_values_changed(Node& node, const erhe::property::Dependency_property& property);
     void on_node_active_changed(Node& node);
 
-    // Arrange the children of every layout node of this scene, shallow-to-deep
-    // so a parent layout runs before any nested child layout (a nested
-    // layout then re-runs later in the same pass). Call once per frame
-    // before update_node_transforms(). No-op when no layouts are hosted.
+    // Arrange the children of the layout nodes of this scene that something
+    // was changed for (doc/erhe/layout.md "When a layout solves"). Call once
+    // per frame before update_node_transforms().
     void update_layouts();
+
+    // Any thread: a layout above may measure the node (its children).
+    void on_node_content_changed (const Node& node);
+    void on_node_children_changed(const Node& node);
 
     // The scene's own node system for the `Layout` value group
     // (doc/erhe/property_system.md section 4.13): the layout nodes and their

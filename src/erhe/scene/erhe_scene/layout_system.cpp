@@ -171,29 +171,98 @@ Layout_system::~Layout_system() noexcept = default;
 
 void Layout_system::on_node_registered(Node& node)
 {
-    const std::optional<Layout_data> data = read_layout(node);
-    if (!data.has_value()) {
-        return;
-    }
-    m_records.insert_or_assign(&node, data.value());
+    refresh_record(node);
 }
 
 void Layout_system::on_node_unregistered(Node& node)
 {
-    m_records.erase(&node);
+    const std::lock_guard<std::mutex> lock{m_mutex};
+    if (m_records.erase(&node) > 0) {
+        std::erase(m_changed, &node);
+    }
 }
 
-void Layout_system::on_values_changed(Node& node, const erhe::property::Dependency_property&)
+void Layout_system::on_values_changed(Node& node, const erhe::property::Dependency_property& property)
 {
-    // Every container value reaches here, so the record is the effective set
-    // as of the last change and the per-frame solve reads it without touching
-    // the property store.
-    const std::optional<Layout_data> data = read_layout(node);
-    if (!data.has_value()) {
-        m_records.erase(&node);
+    // The systems hear of every node value group of the scene.
+    if (property.get_owner_type() != Layout::property_owner_type()) {
         return;
     }
-    m_records.insert_or_assign(&node, data.value());
+    refresh_record(node);
+}
+
+void Layout_system::refresh_record(Node& node)
+{
+    const std::optional<Layout_data>       data   = read_layout(node);
+    const std::shared_ptr<erhe::Hierarchy> parent = node.get_parent().lock();
+
+    const std::lock_guard<std::mutex> lock{m_mutex};
+    if (data.has_value()) {
+        m_records.insert_or_assign(&node, data.value());
+        m_changed.push_back(&node);
+    } else if (m_records.erase(&node) > 0) {
+        std::erase(m_changed, &node);
+    }
+    // The layout above reads the node's hints and, of a layout node, its volume.
+    mark_first_layout(parent.get());
+}
+
+void Layout_system::on_content_changed(const Node& node)
+{
+    const std::shared_ptr<erhe::Hierarchy> parent = node.get_parent().lock();
+
+    const std::lock_guard<std::mutex> lock{m_mutex};
+    if (&node != m_placed_child) {
+        mark_first_layout(parent.get());
+    }
+}
+
+void Layout_system::on_children_changed(const Node& node)
+{
+    const std::lock_guard<std::mutex> lock{m_mutex};
+    mark_first_layout(&node);
+}
+
+void Layout_system::mark_first_layout(const erhe::Hierarchy* item)
+{
+    if (m_records.empty()) {
+        return;
+    }
+    // The first one only: the layouts above it measure it by its volume. A
+    // prim that is no node contributes no content to what is above it.
+    std::shared_ptr<erhe::Hierarchy> parent;
+    while (item != nullptr) {
+        const Node* const node = dynamic_cast<const Node*>(item);
+        if (node == nullptr) {
+            return;
+        }
+        const std::unordered_map<Node*, Layout_data>::const_iterator i = m_records.find(const_cast<Node*>(node));
+        if (i != m_records.end()) {
+            if (m_changed.empty() || (m_changed.back() != i->first)) {
+                m_changed.push_back(i->first);
+            }
+            return;
+        }
+        parent = item->get_parent().lock();
+        item   = parent.get();
+    }
+}
+
+void Layout_system::place_child(Node& child, const Trs_transform& parent_from_node)
+{
+    {
+        const std::lock_guard<std::mutex> lock{m_mutex};
+        m_placed_child = &child;
+    }
+    child.set_parent_from_node(parent_from_node);
+    const std::lock_guard<std::mutex> lock{m_mutex};
+    m_placed_child = nullptr;
+}
+
+auto Layout_system::get_solve_count() const -> std::uint64_t
+{
+    const std::lock_guard<std::mutex> lock{m_mutex};
+    return m_solve_count;
 }
 
 void Layout_system::on_node_active_changed(Node&)
@@ -216,25 +285,24 @@ auto Layout_system::find(const Node& node) const -> const Layout_data*
 
 void Layout_system::update()
 {
-    if (m_records.empty()) {
-        return;
-    }
     ERHE_PROFILE_FUNCTION();
 
-    // Sort by hierarchy depth so a parent layout runs before any nested child
-    // layout. Depth changes with reparenting, so the (small) list is sorted
-    // every pass rather than cached.
-    m_sorted.clear();
-    for (const std::pair<Node* const, Layout_data>& record : m_records) {
-        m_sorted.emplace_back(record.first->get_depth(), record.first);
-    }
-    std::stable_sort(
-        m_sorted.begin(),
-        m_sorted.end(),
-        [](const std::pair<std::size_t, Node*>& lhs, const std::pair<std::size_t, Node*>& rhs) -> bool {
-            return lhs.first < rhs.first;
+    {
+        const std::lock_guard<std::mutex> lock{m_mutex};
+        if (m_changed.empty()) {
+            return;
         }
-    );
+        // Sort by hierarchy depth so a parent layout runs before any nested
+        // child layout.
+        m_sorted.clear();
+        for (Node* const node : m_changed) {
+            m_sorted.emplace_back(node->get_depth(), node);
+        }
+        m_changed.clear();
+        std::sort(m_sorted.begin(), m_sorted.end());
+        m_sorted.erase(std::unique(m_sorted.begin(), m_sorted.end()), m_sorted.end());
+        m_solve_count += m_sorted.size();
+    }
     for (const std::pair<std::size_t, Node*>& entry : m_sorted) {
         const std::unordered_map<Node*, Layout_data>::const_iterator i = m_records.find(entry.second);
         if (i == m_records.end()) {
@@ -301,7 +369,7 @@ void Layout_system::layout_stack(Node& layout_node, const Layout_data& data)
 
         const Resolved_item params = resolve_item(*child);
         const Trs_transform placement = compute_child_placement(cell, content, params.alignment, params.margin_min, params.margin_max);
-        child->set_parent_from_node(placement);
+        place_child(*child, placement);
     }
 }
 
@@ -403,7 +471,7 @@ void Layout_system::layout_grid(Node& layout_node, const Layout_data& data)
         };
 
         const Trs_transform placement = compute_child_placement(cell, content, params.alignment, params.margin_min, params.margin_max);
-        child->set_parent_from_node(placement);
+        place_child(*child, placement);
     }
 }
 
@@ -508,7 +576,7 @@ void Layout_system::layout_flow(Node& layout_node, const Layout_data& data)
 
                 const Resolved_item params = resolve_item(*m_flow_children[i]);
                 const Trs_transform placement = compute_child_placement(cell, m_flow_contents[i], params.alignment, params.margin_min, params.margin_max);
-                m_flow_children[i]->set_parent_from_node(placement);
+                place_child(*m_flow_children[i], placement);
 
                 primary_cursor += (primary_sign > 0.0f) ? primary_gap : -primary_gap;
             }

@@ -13,6 +13,7 @@
 #include <gtest/gtest.h>
 
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 
 namespace {
@@ -129,4 +130,114 @@ TEST(Layout_system, update_arranges_the_children_of_a_stack_layout_node)
     b->set_parent_from_node(erhe::scene::Trs_transform{glm::vec3{5.0f, 0.0f, 0.0f}});
     host.scene.update_layouts();
     EXPECT_EQ(b->parent_from_node_transform().get_translation().x, 5.0f);
+}
+
+namespace {
+
+// Solves until nothing is left to solve; returns how many layouts solved.
+auto settle(Test_scene_host& host) -> std::uint64_t
+{
+    const std::uint64_t before = host.scene.get_layout_system().get_solve_count();
+    host.scene.update_layouts();
+    host.scene.update_node_transforms();
+    const std::uint64_t after = host.scene.get_layout_system().get_solve_count();
+    host.scene.update_layouts();
+    EXPECT_EQ(host.scene.get_layout_system().get_solve_count(), after) << "a solve makes no further solve";
+    return after - before;
+}
+
+[[nodiscard]] auto make_child(const std::shared_ptr<Xform>& parent, const char* name) -> std::shared_ptr<Xform>
+{
+    std::shared_ptr<Xform> node = std::make_shared<Xform>(name);
+    node->set_parent(parent);
+    return node;
+}
+
+void make_stack(const std::shared_ptr<Xform>& node)
+{
+    node->set_value(Layout::type_property, Layout_type::stack);
+    node->set_value(Layout::volume_min_property, glm::vec3{0.0f, 0.0f, 0.0f});
+    node->set_value(Layout::volume_max_property, glm::vec3{10.0f, 1.0f, 1.0f});
+    node->set_value(Layout::gap_property, glm::vec3{1.0f, 0.0f, 0.0f});
+}
+
+[[nodiscard]] auto x_of(const std::shared_ptr<Xform>& node) -> float
+{
+    return node->parent_from_node_transform().get_translation().x;
+}
+
+} // anonymous namespace
+
+TEST(Layout_system, a_layout_solves_only_after_a_change_of_what_it_reads)
+{
+    Test_scene_host host;
+    const std::shared_ptr<Xform> layout    = make_hosted_node(host, "layout");
+    const std::shared_ptr<Xform> unrelated = make_hosted_node(host, "unrelated");
+    make_stack(layout);
+    const std::shared_ptr<Xform> a = make_child(layout, "a");
+    const std::shared_ptr<Xform> b = make_child(layout, "b");
+    EXPECT_EQ(settle(host), 1u);
+    EXPECT_EQ(x_of(b), 1.0f);
+    EXPECT_EQ(settle(host), 0u);
+
+    unrelated->set_parent_from_node(erhe::scene::Trs_transform{glm::vec3{5.0f, 0.0f, 0.0f}});
+    layout   ->set_parent_from_node(erhe::scene::Trs_transform{glm::vec3{7.0f, 0.0f, 0.0f}});
+    EXPECT_EQ(settle(host), 0u) << "the layout node's own place changes nothing below it";
+
+    // A value of the layout node.
+    layout->set_value(Layout::gap_property, glm::vec3{2.0f, 0.0f, 0.0f});
+    EXPECT_EQ(settle(host), 1u);
+    EXPECT_EQ(x_of(b), 2.0f);
+
+    // A hint of a child.
+    b->set_value(Layout::margin_min_property, glm::vec3{0.0f, 0.25f, 0.0f});
+    EXPECT_EQ(settle(host), 1u);
+    EXPECT_EQ(b->parent_from_node_transform().get_translation().y, 0.25f);
+
+    // The child list.
+    const std::shared_ptr<Xform> c = make_child(layout, "c");
+    EXPECT_EQ(settle(host), 1u);
+    EXPECT_EQ(x_of(c), 4.0f);
+    a->set_parent(std::shared_ptr<erhe::Hierarchy>{});
+    EXPECT_EQ(settle(host), 1u);
+    EXPECT_EQ(x_of(b), 0.0f);
+    EXPECT_EQ(x_of(c), 2.0f);
+
+    // A child moved by something else goes back to its place.
+    c->set_parent_from_node(erhe::scene::Trs_transform{glm::vec3{9.0f, 0.0f, 0.0f}});
+    EXPECT_EQ(settle(host), 1u);
+    EXPECT_EQ(x_of(c), 2.0f);
+
+    // Content below a child.
+    const std::shared_ptr<Xform> below = make_child(b, "below");
+    EXPECT_EQ(settle(host), 1u);
+    below->set_parent_from_node(erhe::scene::Trs_transform{glm::vec3{0.0f, 3.0f, 0.0f}});
+    EXPECT_EQ(settle(host), 1u);
+}
+
+TEST(Layout_system, a_nested_layout_is_content_by_its_volume_alone)
+{
+    Test_scene_host host;
+    const std::shared_ptr<Xform> outer = make_hosted_node(host, "outer");
+    make_stack(outer);
+    const std::shared_ptr<Xform> inner = make_child(outer, "inner");
+    const std::shared_ptr<Xform> last  = make_child(outer, "last");
+    make_stack(inner);
+    const std::shared_ptr<Xform> leaf = make_child(inner, "leaf");
+    EXPECT_EQ(settle(host), 2u);
+    EXPECT_EQ(x_of(last), 11.0f);
+
+    // What the inner layout arranges is its own business ...
+    leaf->set_value(Layout::margin_min_property, glm::vec3{0.0f, 0.5f, 0.0f});
+    EXPECT_EQ(settle(host), 1u);
+
+    // ... its volume is the outer one's too.
+    inner->set_value(Layout::volume_max_property, glm::vec3{4.0f, 1.0f, 1.0f});
+    EXPECT_EQ(settle(host), 2u);
+    EXPECT_EQ(x_of(last), 5.0f);
+
+    // No layout any more: an empty node.
+    inner->clear_value(Layout::type_property);
+    EXPECT_EQ(settle(host), 1u);
+    EXPECT_EQ(x_of(last), 1.0f);
 }

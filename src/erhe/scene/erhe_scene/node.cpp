@@ -443,6 +443,24 @@ void Xformable::handle_item_host_update(erhe::Item_host* const old_item_host, er
     ERHE_VERIFY(node_data.host == new_item_host);
 }
 
+void Xformable::handle_add_child(const std::shared_ptr<erhe::Hierarchy>& child, const std::size_t position)
+{
+    Typed::handle_add_child(child, position);
+    Scene* const scene = get_scene();
+    if (scene != nullptr) {
+        scene->on_node_children_changed(*this);
+    }
+}
+
+void Xformable::handle_remove_child(erhe::Hierarchy* const child)
+{
+    Typed::handle_remove_child(child);
+    Scene* const scene = get_scene();
+    if (scene != nullptr) {
+        scene->on_node_children_changed(*this);
+    }
+}
+
 bool Xformable::s_check_no_transform_update_writes{false};
 
 void Xformable::handle_transform_update(const uint64_t serial)

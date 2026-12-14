@@ -5,20 +5,24 @@
 
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <memory>
+#include <mutex>
 #include <unordered_map>
 #include <utility>
 #include <vector>
 
+namespace erhe { class Hierarchy; }
+
 namespace erhe::scene {
 
+class Trs_transform;
 class Xformable; using Node = Xformable;
 
 // The per-scene owner of the `Layout` value group's runtime state
-// (doc/erhe/scene.md "Node systems"): the set of layout nodes the solve pass
-// runs over, and each one's
-// effective container values. One of these is owned by each `Scene` and added
-// to it, which drives it from the three node-system change sites.
+// (doc/erhe/scene.md "Node systems"): the layout nodes, each one's effective
+// container values, and which of them have to solve again (doc/erhe/layout.md
+// "When a layout solves"). Each `Scene` owns one.
 //
 // The record is keyed by a raw `Node*` and holds no `shared_ptr`, and
 // `on_node_unregistered` erases it, so a scene close releases everything the
@@ -43,14 +47,27 @@ public:
     // needs.
     [[nodiscard]] auto find(const Node& node) const -> const Layout_data*;
 
-    // Arrange the children of every layout node, shallow-to-deep so a parent
-    // layout runs before any nested child layout. Called once per frame by
-    // Scene::update_layouts() before the world-transform passes. Every
-    // container it walks is a member cleared at the start of its use, so a
-    // steady-state pass allocates nothing.
+    // Any thread. The node's transform or its own mesh content changed: the
+    // layout that measures the node solves at the next update().
+    void on_content_changed (const Node& node);
+
+    // Any thread. A child of the node was added, removed or moved in order.
+    void on_children_changed(const Node& node);
+
+    // Arrange the children of the layout nodes something was changed for
+    // since the last call, shallow-to-deep so a parent layout runs before any
+    // nested child layout. Called once per frame by Scene::update_layouts()
+    // before the world-transform passes.
     void update();
 
+    // Layouts solved since the scene was made.
+    [[nodiscard]] auto get_solve_count() const -> std::uint64_t;
+
 private:
+    void refresh_record   (Node& node);
+    void mark_first_layout(const erhe::Hierarchy* item); // m_mutex held
+    void place_child      (Node& child, const Trs_transform& parent_from_node);
+
     void apply       (Node& layout_node, const Layout_data& data);
     void layout_stack(Node& layout_node, const Layout_data& data);
     void layout_grid (Node& layout_node, const Layout_data& data);
@@ -80,6 +97,11 @@ private:
     };
 
     std::unordered_map<Node*, Layout_data>    m_records;
+
+    mutable std::mutex                        m_mutex; // the records and the members below; held for no callback
+    std::vector<Node*>                        m_changed; // layout nodes to solve, with repeats
+    const Node*                               m_placed_child{nullptr}; // its transform is being written by this system
+    std::uint64_t                             m_solve_count{0};
 
     // Scratch of update(); cleared at the start of each use, capacity kept.
     std::vector<std::pair<std::size_t, Node*>> m_sorted;
