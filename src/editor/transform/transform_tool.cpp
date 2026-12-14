@@ -639,14 +639,30 @@ void Transform_tool_shared::apply_reference_frame()
     world_from_anchor = world_from_anchor_initial_state;
 }
 
+namespace {
+
+// The frame moved by an offset in its own space. Its rotation is kept as a quaternion: a matrix
+// product would lose the quaternion's sign, which the Euler angles of the Transform window show.
+[[nodiscard]] auto offset_frame(const erhe::scene::Trs_transform& frame, const glm::vec3 offset) -> erhe::scene::Trs_transform
+{
+    if (offset == glm::vec3{0.0f}) {
+        return frame;
+    }
+    erhe::scene::Trs_transform result = frame;
+    result.set_translation(glm::vec3{frame.get_matrix() * glm::vec4{offset, 1.0f}});
+    return result;
+}
+
+} // anonymous namespace
+
 auto Transform_tool_shared::get_world_from_origin() const -> erhe::scene::Trs_transform
 {
-    return component_mode ? world_from_anchor : (world_from_anchor * anchor_from_origin);
+    return component_mode ? world_from_anchor : offset_frame(world_from_anchor, anchor_from_origin.get_translation());
 }
 
 auto Transform_tool_shared::get_world_from_origin_initial_state() const -> erhe::scene::Trs_transform
 {
-    return component_mode ? world_from_anchor_initial_state : (world_from_anchor_initial_state * anchor_from_origin);
+    return component_mode ? world_from_anchor_initial_state : offset_frame(world_from_anchor_initial_state, anchor_from_origin.get_translation());
 }
 
 auto Transform_tool_shared::has_origin_offset() const -> bool
@@ -656,7 +672,7 @@ auto Transform_tool_shared::has_origin_offset() const -> bool
 
 void Transform_tool_shared::set_anchor_from_origin(const erhe::scene::Trs_transform& updated_world_from_origin)
 {
-    world_from_anchor = updated_world_from_origin * erhe::scene::Trs_transform::inverse(anchor_from_origin);
+    world_from_anchor = offset_frame(updated_world_from_origin, -anchor_from_origin.get_translation());
 }
 
 void Transform_tool::on_reference_settings_changed()
