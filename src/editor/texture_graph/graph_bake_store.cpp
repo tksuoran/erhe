@@ -27,6 +27,7 @@
 #include "erhe_graphics/zstd_codec.hpp"
 #include "erhe_hash/content_hash.hpp"
 #include "erhe_profile/profile.hpp"
+#include "erhe_task/task.hpp"
 
 #include <fmt/format.h>
 #include <nlohmann/json.hpp>
@@ -486,7 +487,7 @@ void Graph_bake_store::release_stored(const Graph_texture& graph_texture, Textur
 
 void Graph_bake_store::request_store(const std::shared_ptr<Graph_texture>& graph_texture, const Bake_container& container, std::function<void()>&& on_done)
 {
-    Request& request = m_requests.emplace_back(Request{.graph_texture = graph_texture, .container = container, .on_done = std::move(on_done)});
+    Request& request = m_requests.emplace_back(Request{.graph_texture = graph_texture, .container = container, .on_done = std::move(on_done), .bakes = {}, .encodes = {}});
     m_context.texture_graph_baker->collect_encode_jobs(*graph_texture, request.encodes);
 }
 
@@ -620,7 +621,7 @@ void Graph_bake_store::run_in_background(const std::shared_ptr<Background_task>&
 {
     m_task = task;
     if (m_context.background_executor != nullptr) {
-        m_context.background_executor->silent_async([task, function = std::move(function)]() { function(); task->finish(); });
+        erhe::task::spawn(*m_context.background_executor, [task, function = std::move(function)]() { function(); task->finish(); });
     } else {
         function();
         task->finish();
