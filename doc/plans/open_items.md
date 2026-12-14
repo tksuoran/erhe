@@ -57,5 +57,7 @@ verify scripts ran on them in the Linux Vulkan Debug tree on 2026-12-14:
 1473 (`open_items/verify_scripts.md`, `open_items/texture_graph.md`), and 9
 gates of `shadow_verify.py`, all in its `shadow_cull_mode=cull_front`
 configurations. `sdf_function_verify.py` as a whole needs a cold start and
-passed all but that check. Commits after these need only their own checks;
-run the whole set again before the push if a later commit changes code.
+passed all but that check. The evening's commits after
+that run change code (automated test mode, `create_joint`, drag and drop
+sources) and most script launchers, and ran only their own checks: run the
+whole set again before the push.
