@@ -53,8 +53,8 @@ What remains:
 - The encoder as a scene property (decision M6) is built
   (`doc/editor/graph_texture.md` "Bake format"). Not run: its Properties row in a
   window, its disabled state on OpenGL, and a prepared run with `cpu`.
-- Windows and Android: mango's new sources have not been compiled with MSVC or
-  the NDK.
+- Windows: mango's new sources have not been compiled with MSVC (they compile
+  with the NDK, Quest release APK, 2026-12-14).
 - The pull requests tksuoran/mango#1 and #2, which the pin depends on.
 - A glTF texture whose upload faults on the GPU is logged and still used
   (`Image_transfer::flush()`).

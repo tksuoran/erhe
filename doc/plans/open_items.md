@@ -20,7 +20,7 @@ Worked in this order. Item 44 is for an Opus model (user, 2026-12-12); item 45
 follows it. The windowed check of item 48 is the user's.
 
 - **48.** Block compression on native Metal: built, CPU and GPU; what remains is the
-  user's windowed check, the Windows and Android builds, then the BC7 quality
+  user's windowed check, the Windows build, then the BC7 quality
   experiments (`doc/plans/metal_block_compression.md` "What remains").
 - **44.** Texture graph bake cache in editor assets and beside prepared assets
   is built; what remains is the Quest run (needs the headset) and the
