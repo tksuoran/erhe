@@ -16,12 +16,11 @@ under its cutoff everywhere is not in the set and one whose opacity is above
 it is; from the back pose two one-sided rectangles (front face only, facing
 +Z, away from the camera) show their back faces: the double-sided one (its
 material's double_sided property) is in the set, the single-sided one is not.
-Prints the counts. Quits the editor at the end and restores the editor config
-files a run may write.
+Prints the counts. Quits the editor at the end.
 
 This is the first piece of the plan's scripts/pvs_verify.py.
 
-Usage: python3 scripts/visible_entries_check.py [--editor build_xcode_metal/bin/Debug/editor]
+Usage: python3 scripts/visible_entries_check.py [--editor <editor>]
                                                 [--scene "Default Scene"] [--repeats 10]
 """
 
@@ -29,10 +28,8 @@ import argparse
 import json
 import os
 import re
-import shutil
 import subprocess
 import sys
-import tempfile
 import time
 
 from occlusion_wall_check import BEHIND, EYE, FRONT, box, mcp
@@ -41,15 +38,6 @@ import editor_build  # noqa: E402
 
 REPO     = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LOG_PATH = os.path.join(REPO, "logs", "log.txt")
-
-# The editor config files a run may write (window layout, settings).
-CONFIG_FILES = [
-    "config/editor/desktop_window_imgui_host_imgui.ini",
-    "config/editor/desktop_windows.json",
-    "config/editor/editor_settings.json",
-    "config/editor/erhe_graphics.json",
-    "config/editor/default_viewport_config.json",
-]
 
 WALL_NAME    = "occlusion_wall"
 BEHIND_NAMES = [f"occlusion_behind_{i}" for i in range(len(BEHIND))]
@@ -66,40 +54,13 @@ DOUBLE_SIDED  = "visible_double_sided_rectangle"
 SINGLE_SIDED  = "visible_single_sided_rectangle"
 
 
-class Config_backup:
-    def __init__(self):
-        self.directory = tempfile.mkdtemp(prefix="visible_entries_check_")
-        self.saved = []
-        for relative in CONFIG_FILES:
-            source = os.path.join(REPO, relative)
-            if os.path.isfile(source):
-                target = os.path.join(self.directory, relative.replace("/", "__"))
-                shutil.copyfile(source, target)
-                self.saved.append((relative, target))
-
-    def restore(self):
-        for relative, target in self.saved:
-            destination = os.path.join(REPO, relative)
-            with open(target, "rb") as handle:
-                data = handle.read()
-            current = None
-            if os.path.isfile(destination):
-                with open(destination, "rb") as handle:
-                    current = handle.read()
-            if current != data:
-                with open(destination, "wb") as handle:
-                    handle.write(data)
-                print(f"restored {relative}")
-        shutil.rmtree(self.directory, ignore_errors=True)
-
-
 def launch_editor(editor):
     exe = editor if os.path.isabs(editor) else os.path.join(REPO, editor)
     if not os.path.isfile(exe):
         raise RuntimeError(f"no editor at {exe}")
     os.makedirs(os.path.dirname(LOG_PATH), exist_ok=True)
     open(LOG_PATH, "w").close()
-    env = dict(os.environ, ERHE_AI_DRIVER="1")
+    env = editor_build.check_environment()
     process = subprocess.Popen([exe, *editor_build.MODE_ARGUMENTS], cwd=REPO, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     pattern = re.compile(r"MCP server: listening on 127\.0\.0\.1:(\d+) \(pid (\d+)")
     deadline = time.monotonic() + 240.0
@@ -224,12 +185,11 @@ def run(port, scene, repeats):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--editor", default=os.path.join("build_xcode_metal", "bin", "Debug", "editor"))
+    parser.add_argument("--editor", default=editor_build.default_editor())
     parser.add_argument("--scene", default="Default Scene")
     parser.add_argument("--repeats", type=int, default=10)
     args = parser.parse_args()
 
-    backup = Config_backup()
     process = None
     port = None
     try:
@@ -239,7 +199,6 @@ def main():
     finally:
         if process is not None:
             stop_editor(port, process)
-        backup.restore()
     print("PASS" if not failures else "FAIL: " + "; ".join(failures))
     return 0 if not failures else 1
 

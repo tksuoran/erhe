@@ -129,11 +129,10 @@ Considered and not done:
    (`doc/agents/editor_runs.md`). `editor_settings.json` and
    `graphics_presets.json` are still the working copy's; leaving them out is
    future work (user, 2026-12-12), and no failure is known from them.
-2. Scripts that launch an editor without `prepared_asset_verify.Editor` and
-   without `ERHE_DEFAULT_LAYOUT=1` (`gi_verify.py`, `shadow_verify.py`,
-   `lod_roundtrip_verify.py`, `lod_dolly_verify.py`, `shader_fp16_verify.py`,
-   `scene_load_profile.py`) still read the user's window state: move them to
-   the shared launcher, or set the variable where the script seeds no layout.
+2. The scripts that launch an editor themselves take its environment from
+   `editor_build.check_environment()` (`doc/testing.md` "Verify scripts"), so
+   they no longer read the user's window state. Left are
+   `brush_geometry_queue_soak.py` and `usd_wg_asset_survey.py`.
 3. For the user to decide:
    running verify scripts side by side (they share `logs/log.txt` and
    `cache/` per working directory, and the GPU), and leaving out the display
@@ -177,3 +176,13 @@ where checked:
 
 - `prepared_asset_verify.py` R2.5 (read-only directory fallbacks), Release,
   scratch working directory: 400 of 401. Not run with the Debug editor.
+
+Seen on 2026-12-14 (Debug), the same before and after the shared environment:
+
+- `geometry_spreadsheet_verify.py`: 2 checks, "position edit refreshes the
+  facet normal" (the edit moves the vertex within the facet's plane, so the
+  normal stays) and "fill down source differs from the targets".
+- `pvs_verify.py` section `bistro`: the MCP call `get_pvs_bake_status` times
+  out. `sampled`, `wall` and `heavy` pass.
+- `shadow_verify.py` reports the same gates as FAIL in both runs; without
+  `--enforce` its exit code is 0.

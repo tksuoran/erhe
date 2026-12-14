@@ -25,7 +25,7 @@ Worked in this order. The windowed check of item 48 is the user's.
   round of less work per test, `level_tools_verify.py --jobs 3` and its
   docked window layout are built and measured in Debug and Release, and
   automated runs leave the user's window state out; next, its "Next"
-  2 and 4 - 10 (`doc/plans/test_process_launches.md`).
+  4 - 10 (`doc/plans/test_process_launches.md`).
 - **45.** Geometry graph memory and caching: what the texture graphs have
   (`doc/plans/texture_graph_memory.md`) for `Graph_mesh` graphs ("Editor
   features" below).

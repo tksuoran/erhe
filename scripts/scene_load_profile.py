@@ -174,7 +174,7 @@ def main():
         capture_process = subprocess.Popen([capture_exe, "-o", args.out, "-f"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         time.sleep(1.0)
 
-    env = dict(os.environ, ERHE_AI_DRIVER="1")
+    env = editor_build.measurement_environment()
     if args.port is not None:
         env["ERHE_MCP_PORT"] = str(args.port)
     creation_flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)

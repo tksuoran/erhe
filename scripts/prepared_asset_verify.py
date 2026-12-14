@@ -219,16 +219,7 @@ class Editor:
         self.log_path = os.path.join(workdir, "logs", "log.txt")
         os.makedirs(os.path.dirname(self.log_path), exist_ok=True)
         open(self.log_path, "w").close()
-        env = dict(os.environ, ERHE_AI_DRIVER="1")
-        # The deterministic clock (doc/testing.md "Verify scripts"): ImGui, animation and simulation
-        # advance a fixed step per frame, so a run times the same on every machine.
-        env.setdefault("ERHE_DETERMINISTIC_CLOCK", "1")
-        # The default dock layout, not the one a windowed session left in the per-user .ini.
-        env.setdefault("ERHE_DEFAULT_LAYOUT", "1")
-        # A windowed editor launched in the background is unfocused: full rate, not the power save cap.
-        env.setdefault("ERHE_DISABLE_POWER_SAVE", "1")
-        # Every MCP call waits for a frame: frames follow each other, not the display's refresh.
-        env.setdefault("ERHE_FRAME_PACING_ENFORCE", "0")
+        env = editor_build.check_environment()
         flags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
         self.process = subprocess.Popen([self.exe, *editor_build.MODE_ARGUMENTS], cwd=workdir, env=env, creationflags=flags,
                                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

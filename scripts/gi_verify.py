@@ -81,9 +81,8 @@ larger, by < 3 standard errors) between two checks one relaxation time
 average MEASURE_SAMPLES samples per point.
 
 Without --reuse the script launches its own headless editor
-(ERHE_AI_DRIVER=1, empty startup commands), backs up the editor config files
-it could touch and restores them byte-exactly afterwards, and stops only the
-editor process it launched.
+(ERHE_AI_DRIVER=1, empty startup commands), which writes no configuration
+file, and stops only the editor process it launched.
 """
 
 import argparse
@@ -96,7 +95,6 @@ import shutil
 import statistics
 import subprocess
 import sys
-import tempfile
 import time
 
 SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -112,13 +110,6 @@ DEFAULT_EDITOR = editor_build.default_editor()
 LOG_PATH = os.path.join(REPO_ROOT, "logs", "log.txt")
 OUT_DIR = os.path.join(REPO_ROOT, "logs", "gi_verify")
 SOURCES = ["ambient", "ddgi", "radiance_cascades"]
-CONFIG_FILES = [
-    "config/editor/desktop_window_imgui_host_imgui.ini",
-    "config/editor/desktop_windows.json",
-    "config/editor/editor_settings.json",
-    "config/editor/erhe_graphics.json",
-    "config/editor/default_viewport_config.json",
-]
 
 # Convergence: the group means change by less than this between two checks
 # spaced a full relaxation apart (see wait_converged).
@@ -184,36 +175,7 @@ def ratio(a, b):
     return a / b
 
 
-# --- editor process + config hygiene -------------------------------------------
-
-class Config_backup:
-    """Byte-exact copies of the editor config files an editor run could write."""
-
-    def __init__(self):
-        self.directory = tempfile.mkdtemp(prefix="gi_verify_config_")
-        self.saved = []
-        for relative in CONFIG_FILES:
-            source = os.path.join(REPO_ROOT, relative)
-            if os.path.isfile(source):
-                target = os.path.join(self.directory, relative.replace("/", "__"))
-                shutil.copyfile(source, target)
-                self.saved.append((relative, target))
-
-    def restore(self):
-        for relative, target in self.saved:
-            destination = os.path.join(REPO_ROOT, relative)
-            with open(target, "rb") as handle:
-                data = handle.read()
-            current = None
-            if os.path.isfile(destination):
-                with open(destination, "rb") as handle:
-                    current = handle.read()
-            if current != data:
-                with open(destination, "wb") as handle:
-                    handle.write(data)
-                print(f"restored {relative}")
-        shutil.rmtree(self.directory, ignore_errors=True)
-
+# --- editor process ------------------------------------------------------------
 
 def launch_editor(editor_exe):
     """Launch a headless editor without a default scene; return (process, port)."""
@@ -222,7 +184,7 @@ def launch_editor(editor_exe):
         raise RuntimeError(f"no editor at {exe}")
     os.makedirs(os.path.dirname(LOG_PATH), exist_ok=True)
     open(LOG_PATH, "w").close()
-    env = dict(os.environ, ERHE_AI_DRIVER="1")
+    env = editor_build.check_environment()
     flags = 0
     if os.name == "nt":
         flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NO_WINDOW
@@ -947,11 +909,9 @@ def main():
         label += "_multi_bounce"
     shot_root = os.path.join(OUT_DIR, f"{label}_{stamp}")
 
-    backup = None
     process = None
     port = args.port
     if not args.reuse:
-        backup = Config_backup()
         process, port = launch_editor(args.editor)
         print(f"launched editor pid {process.pid} on port {port}")
     c = None
@@ -1006,8 +966,6 @@ def main():
     finally:
         if process is not None:
             stop_editor(c, process) if c is not None else process.kill()
-        if backup is not None:
-            backup.restore()
 
 
 if __name__ == "__main__":

@@ -355,7 +355,8 @@ def launch_editor(editor_exe, port, forward_z, root_dir=REPO_ROOT):
     log_path = os.path.join(root_dir, "logs", "log.txt")
     if not os.path.isfile(exe):
         raise RuntimeError(f"no editor at {exe}")
-    env = dict(os.environ, ERHE_AI_DRIVER="1", ERHE_MCP_PORT=str(port))
+    env = editor_build.check_environment()
+    env["ERHE_MCP_PORT"] = str(port)
     if forward_z:
         env["ERHE_FORCE_DISABLE_REVERSE_DEPTH"] = "1"
     else:

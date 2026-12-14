@@ -138,6 +138,11 @@ the editor compiles; a second run passes. Judge that case on the second run.
 
 ## Verify scripts
 
+A script that launches an editor takes its environment from
+`scripts/editor_build.py`: `check_environment()` for a check (the variables
+above), `measurement_environment()` for what is timed (the wall clock, the
+default window layout). A variable the caller has set stays.
+
 The MCP-driven verify scripts (`scripts/level_tools_verify.py`,
 `scripts/curve_verify.py`, `scripts/navigation_verify.py`,
 `scripts/prepared_asset_verify.py`, `scripts/prepared_asset_bistro_verify.py`,

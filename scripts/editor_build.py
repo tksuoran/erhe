@@ -3,6 +3,7 @@
 default_editor() is the editor of the first build tree of this platform that has one; ERHE_EDITOR
 names another. MODE_ARGUMENTS goes on the command line of every editor a verify script launches:
 --headless, or nothing with ERHE_VERIFY_WINDOWED=1, for what only a window shows.
+check_environment() and measurement_environment() are the environment of such an editor.
 """
 
 import os
@@ -28,6 +29,26 @@ else:
     )
 
 MODE_ARGUMENTS = [] if os.environ.get("ERHE_VERIFY_WINDOWED") == "1" else ["--headless"]
+
+
+def measurement_environment():
+    """Of an editor that is timed: the wall clock, without the window state of the user's sessions."""
+    env = dict(os.environ, ERHE_AI_DRIVER="1")
+    # The default dock layout, not the one a windowed session left in the per-user .ini.
+    env.setdefault("ERHE_DEFAULT_LAYOUT", "1")
+    return env
+
+
+def check_environment():
+    """Of an editor a check drives (doc/testing.md "Verify scripts"); a variable the caller has set stays."""
+    env = measurement_environment()
+    # ImGui, animation and simulation advance a fixed step per frame, so a run times the same on every machine.
+    env.setdefault("ERHE_DETERMINISTIC_CLOCK", "1")
+    # A windowed editor launched in the background is unfocused: full rate, not the power save cap.
+    env.setdefault("ERHE_DISABLE_POWER_SAVE", "1")
+    # Every MCP call waits for a frame: frames follow each other, not the display's refresh.
+    env.setdefault("ERHE_FRAME_PACING_ENFORCE", "0")
+    return env
 
 
 def default_editor():

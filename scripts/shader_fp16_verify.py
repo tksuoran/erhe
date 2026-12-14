@@ -133,7 +133,8 @@ def launch_editor(editor_exe, port, extra_args):
     if not os.path.isfile(exe):
         raise RuntimeError(f"no editor at {exe}")
     log_path = os.path.join(REPO_ROOT, "logs", "log.txt")
-    env = dict(os.environ, ERHE_AI_DRIVER="1", ERHE_MCP_PORT=str(port))
+    env = editor_build.check_environment()
+    env["ERHE_MCP_PORT"] = str(port)
     flags = 0
     if os.name == "nt":
         flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NO_WINDOW

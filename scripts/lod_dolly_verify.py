@@ -114,7 +114,7 @@ def launch_editor(editor_exe):
         raise RuntimeError(f"no editor at {exe}")
     os.makedirs(os.path.dirname(LOG_PATH), exist_ok=True)
     open(LOG_PATH, "w").close()
-    env = dict(os.environ, ERHE_AI_DRIVER="1")
+    env = editor_build.check_environment()
     flags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
     process = subprocess.Popen([exe, *editor_build.MODE_ARGUMENTS], cwd=REPO_ROOT, env=env, creationflags=flags,
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

@@ -88,9 +88,9 @@ the size of the union of the sampled visible sets, over the checked cells.
 
 Prints the grid, the bake times, the GPU pass times, the database bytes and
 the hashes, then a PASS / FAIL line. Quits each editor at the end, deletes the
-saved scene file and restores the editor config files a run may write.
+saved scene file.
 
-Usage: python3 scripts/pvs_verify.py [--editor build_xcode_metal/bin/Debug/editor]
+Usage: python3 scripts/pvs_verify.py [--editor <editor>]
                                      [--scene "Default Scene"] [--samples-per-cell 9]
                                      [--modes gpu,cpu] [--sections sampled,wall,heavy,bistro,streaming]
                                      [--viewpoints 12] [--face-resolution 1024]
@@ -112,7 +112,7 @@ import time
 from mcp_call import rpc
 from mcp_viewport_isolation import isolate_viewport
 from occlusion_wall_check import BEHIND, BEYOND, FRONT, ROOM, box, mcp
-from visible_entries_check import LOG_PATH, Config_backup, launch_editor, stop_editor
+from visible_entries_check import LOG_PATH, launch_editor, stop_editor
 import editor_build  # noqa: E402
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -692,7 +692,7 @@ def launch_with(editor, extra_args):
     os.makedirs(os.path.dirname(LOG_PATH), exist_ok=True)
     time.sleep(3.0)  # a previous editor's last log writes
     open(LOG_PATH, "w").close()
-    env = dict(os.environ, ERHE_AI_DRIVER="1")
+    env = editor_build.check_environment()
     process = subprocess.Popen([exe, *editor_build.MODE_ARGUMENTS] + extra_args, cwd=REPO, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     pattern = re.compile(r"MCP server: listening on 127\.0\.0\.1:(\d+) \(pid (\d+)")
     deadline = time.monotonic() + 300.0
@@ -1268,7 +1268,7 @@ def run_streaming(args, failures):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--editor", default=os.path.join("build_xcode_metal", "bin", "Debug", "editor"))
+    parser.add_argument("--editor", default=editor_build.default_editor())
     parser.add_argument("--scene", default="Default Scene")
     parser.add_argument("--samples-per-cell", type=int, default=9)
     parser.add_argument("--modes", default="gpu,cpu", help="culling classification modes of the consumer section")
@@ -1284,7 +1284,6 @@ def main():
     args = parser.parse_args()
     sections = [s for s in args.sections.split(",") if s]
 
-    backup = Config_backup()
     failures = []
     try:
         if ("sampled" in sections) or ("wall" in sections):
@@ -1315,7 +1314,6 @@ def main():
     except Exception as error:  # noqa: BLE001 - report and fail
         failures.append(f"exception: {error}")
     finally:
-        backup.restore()
         for leftover in (SAVE_PATH, EDITOR_ASSET_PATH, EDITOR_ASSET_PATH + "-wal", EDITOR_ASSET_PATH + "-shm"):
             if os.path.isfile(os.path.join(REPO, leftover)):
                 os.remove(os.path.join(REPO, leftover))

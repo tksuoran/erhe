@@ -597,12 +597,7 @@ def launch_editor(editor_exe):
         open(LOG_PATH, "w").close()
     except OSError:
         pass
-    env = dict(os.environ, ERHE_AI_DRIVER="1")
-    # The deterministic clock and the default dock layout (doc/testing.md "Verify scripts").
-    env.setdefault("ERHE_DETERMINISTIC_CLOCK", "1")
-    env.setdefault("ERHE_DEFAULT_LAYOUT", "1")
-    env.setdefault("ERHE_DISABLE_POWER_SAVE", "1")
-    env.setdefault("ERHE_FRAME_PACING_ENFORCE", "0")
+    env = editor_build.check_environment()
     flags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
     process = subprocess.Popen([exe, *editor_build.MODE_ARGUMENTS], cwd=REPO_ROOT, env=env, creationflags=flags,
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
