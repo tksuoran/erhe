@@ -23114,9 +23114,16 @@ class Window_layout:
         return self.raw_call(tool, arguments, timeout_s)
 
 
+def group_windows(name):
+    """GROUP_WINDOWS of the group; a part of the Level Kit window group that an --only option runs alone shows what the whole one does."""
+    if (name not in GROUP_WINDOWS) and name.startswith("Level Kit window "):
+        name = "Level Kit window"
+    return GROUP_WINDOWS.get(name, [])
+
+
 def run_group(editor, name, function, *arguments):
     """Runs one group of checks and checks that it closed what it created and restored what it changed."""
-    listed = GROUP_WINDOWS.get(name, [])
+    listed = group_windows(name)
     editor.window_layout.set(listed, GROUP_COLUMN_FRACTION.get(name, Window_layout.COLUMN_FRACTION))
     before = editor_state(editor)
     result = None
