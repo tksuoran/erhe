@@ -92,11 +92,6 @@ shared by every `Mcp_test.*` case, and `mcp_editor_auth` (port 3774) is a
 dedicated editor started with a configure-time test token
 (`ERHE_MCP_TOKEN_FILE`) for `Mcp_auth_test.*`.
 
-After a shader source change the SPIR-V cache is cold, and the first
-`ctest -L editor` run of a Debug tree can fail
-`Mcp_test.get_async_status_reports_background_work` on its 60 s wait while
-the editor compiles; a second run passes. Judge that case on the second run.
-
 - Each fixture's start test runs `mcp_server_tests --start-editor`, which
   spawns `editor` detached from the repo root with its standard streams on the
   null device (a fixture setup test must exit before its dependents run, CMake

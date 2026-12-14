@@ -571,24 +571,37 @@ TEST_F(Mcp_test, get_executor_status_reports_both_executors)
 TEST_F(Mcp_test, get_async_status_reports_background_work)
 {
     Mcp_client& client = Mcp_env::get().client();
+    // Not shader_session_programs: on a cold SPIR-V cache its statistics take minutes in a Debug build.
+    const std::array<const char*, 6> settling_owners{
+        "brush_geometry", "scene_payload_release", "asset_browser", "kit_thumbnails", "texture_file_loader", "pvs_page_streamer"
+    };
+    const auto is_busy = [](const json& counts) -> bool {
+        return
+            (counts.value("queued",  std::size_t{1}) != 0) ||
+            (counts.value("running", std::size_t{1}) != 0) ||
+            (counts.value("ready",   std::size_t{1}) != 0);
+    };
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{60};
     Mcp_client::Tool_result status;
-    bool background_idle = false;
-    while (!background_idle && (std::chrono::steady_clock::now() < deadline)) {
+    std::string             busy_owner;
+    do {
         advance_frames(client, 2);
         status = client.call_tool("get_async_status", json::object());
         ASSERT_FALSE(status.is_error) << status.text;
-        background_idle = status.payload.value("background_idle", false);
-    }
-    EXPECT_TRUE(background_idle) << status.text;
-    ASSERT_TRUE(status.payload.contains("background") && status.payload["background"].is_object()) << status.text;
-    for (const char* owner : {"brush_geometry", "scene_payload_release", "asset_browser", "kit_thumbnails", "texture_file_loader", "pvs_page_streamer"}) {
-        ASSERT_TRUE(status.payload["background"].contains(owner)) << owner << ": " << status.text;
-        const json& counts = status.payload["background"][owner];
-        EXPECT_EQ(counts.value("queued",  std::size_t{1}), 0u) << owner << ": " << status.text;
-        EXPECT_EQ(counts.value("running", std::size_t{1}), 0u) << owner << ": " << status.text;
-        EXPECT_EQ(counts.value("ready",   std::size_t{1}), 0u) << owner << ": " << status.text;
-    }
+        ASSERT_TRUE(status.payload.contains("background") && status.payload["background"].is_object()) << status.text;
+        busy_owner.clear();
+        for (const char* owner : settling_owners) {
+            ASSERT_TRUE(status.payload["background"].contains(owner)) << owner << ": " << status.text;
+            if (is_busy(status.payload["background"][owner])) {
+                busy_owner = owner;
+            }
+        }
+    } while (!busy_owner.empty() && (std::chrono::steady_clock::now() < deadline));
+    EXPECT_TRUE(busy_owner.empty()) << busy_owner << " stays busy: " << status.text;
+
+    const json& background = status.payload["background"];
+    const bool  any_busy   = std::any_of(background.begin(), background.end(), is_busy);
+    EXPECT_EQ(status.payload.value("background_idle", any_busy), !any_busy) << status.text;
     EXPECT_TRUE(status.payload.value("idle", false)) << status.text;
 }
 
@@ -2624,8 +2637,8 @@ void advance_frames(Mcp_client& client, int frames)
         return scene;
     }
     client.call_tool("import_gltf", json{{"scene_name", scene}, {"path", c_undo_ref_gltf}});
-    advance_frames(client, 10);
-    return scene;
+    // The import scans and parses on workers and queues its operation after that.
+    return wait_until_idle(client, 60000) ? scene : std::string{};
 }
 
 [[nodiscard]] auto first_animation_name(Mcp_client& client, const std::string& scene) -> std::string

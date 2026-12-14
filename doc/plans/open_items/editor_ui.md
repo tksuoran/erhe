@@ -21,21 +21,22 @@ physics: `doc/editor/physics.md`.
   `Active_scene_changed_message` (`Selection::get_active_scene_root()`,
   `doc/editor/selection.md` "The active scene"); no defect is known from
   it.
+- Box3D has not been compiled or run since these were written: configure a
+  tree with `-DERHE_PHYSICS_LIBRARY=box3d` (`doc/building.md`), run
+  `erhe_physics_tests` and a level kit and physics pass in its editor.
+  `ICollision_shape::get_penetration_depth()` (`box3d_collision_shape.cpp`,
+  used by `find_overlaps()`), `set_collision_shape()` and the shape scale
+  paths.
 
 ## Needs another platform or hardware
 
-- Box3D: `ICollision_shape::get_penetration_depth()`
-  (`box3d_collision_shape.cpp`, used by `find_overlaps()`) has not been
-  compiled or run (no Box3D build tree on the machines used).
 - Collision under scale, what remains (`doc/editor/physics.md` "Collision
   shapes follow the node's scale"): a brush of a density other than the
   default writes the mass of its placed volume, which a later scale change
   does not follow; a body loaded from a scene saved before 2026-11-16 keeps
   the explicit mass its brush wrote then. An implicit imported collider on a
   node without a mesh, or a compound with a rotated child, under a scale the
-  backend cannot take, gets the nearest valid scale with a warning. The
-  Box3D backend's `set_collision_shape()` and the shape scale paths have not
-  been compiled or run (no Box3D tree on the machines used).
+  backend cannot take, gets the nearest valid scale with a warning.
 - `erhe::raytrace` hit filters (`doc/erhe/raytrace.md` "Hit filters"): the
   tinybvh and embree paths are verified only by `erhe_raytrace_tests` in
   macOS arm64 Debug scratch builds (tinybvh 55/55, embree 36/36 without the

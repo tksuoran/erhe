@@ -19,18 +19,6 @@ Read first: `doc/testing.md`, `doc/plans/test_process_launches.md`.
   `render_thread_bench.py`, `scene_load_profile.py`,
   `tracy_startup_profile.py`, `frame_pacing_live_gate.py`,
   `vk_alloc_census.py`, `level_test_session.py`, `device_loss_repro.py`.
-- `ctest -L editor`: `Mcp_test.undo_of_gltf_import_clears_the_animation_target`
-  failed once of two runs on Linux headless (2026-11-20); not looked into.
-- `Mcp_test.get_async_status_reports_background_work` failed once in a
-  full `ctest -L "gpu|editor"` run on `build_xcode_vulkan` with
-  KosmicKrisp (2026-12-07, mango merge): `background_idle` stayed false for
-  its 60 s; it passed alone, in two runs of the `Mcp_test` group and in
-  the next full run. The busy owner was not captured (no
-  `--output-on-failure`).
-- `Mcp_test.get_async_status_reports_background_work` times out (60 s) on
-  the first `ctest -L editor` run after a shader source change in Debug:
-  the shader module stats are recomputed on the cold SPIR-V cache and
-  keep `background_idle` false. The second run passes.
 
 ## Needs another platform or hardware
 
