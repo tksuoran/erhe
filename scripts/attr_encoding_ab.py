@@ -1,6 +1,6 @@
 """A/B image set for the optimized variant's compact attribute encodings.
 
-    python scripts/attr_encoding_ab.py
+    python3 scripts/attr_encoding_ab.py [--editor <path>] [--scene <file>]
 
 Produces, in logs/attr_encoding_ab/, the images the user looks at to accept or
 reject doc/erhe/meshoptimizer_attribute_encodings.md. Rendering identity is NOT
@@ -9,7 +9,7 @@ expected result is a small non-zero difference. The acceptance test is visual.
 
 ABeautifulGame only - Bistro is out of scope for this work.
 
-What it captures (each one a full editor launch; ~1 minute each):
+What it captures (mesh_ab_capture.capture(), one headless editor launch each):
 
     off_a     optimize_meshes = false                      control
     off_b     optimize_meshes = false                      control
@@ -33,43 +33,21 @@ is what makes the on_qoff / on_qon split meaningful and why there is only one
 
 For each comparison: a side-by-side PNG, an amplified difference PNG (absolute
 difference times 8, so a 1-LSB difference is actually visible), and the
-differing-pixel percentage over the cropped viewport.
+differing-pixel percentage over the image.
 
 It also records what the GPU buffers actually contain, because a passing control
 pair is necessary and NOT sufficient - the code path under test may not be
 reached at all. If the optimized stride in summary.txt is not smaller than the
 base one, the images below are comparing two float builds and mean nothing.
-
-Restores config/editor/*.json afterwards.
 """
+import argparse
 import os
-import shutil
-import subprocess
-import sys
-import time
 
-REPO = r"D:\erhe"
-OUT_DIR_REL = os.path.join("logs", "attr_encoding_ab")
-OUT_DIR = os.path.join(REPO, OUT_DIR_REL)
+import editor_build
+import mesh_ab_capture
 
-# The tree the encoding work was built in. Both sides of every comparison must
-# use the SAME executable, so this is set once, here.
-EXE = os.environ.get("ERHE_SHOT_EXE") or os.path.join(REPO, r"build_vs2026_vulkan\bin\Debug\editor.exe")
-
-os.environ["ERHE_SHOT_EXE"] = EXE
-os.environ.setdefault("ERHE_SHOT_SCENE", "res/editor/assets/ABeautifulGame.glb")
-
-sys.path.insert(0, os.path.join(REPO, "scripts"))
-import mesh_ab_capture as cap  # noqa: E402  (env above has to be set first)
-
-CFG_MESH_MEMORY = os.path.join(REPO, "config", "editor", "mesh_memory.json")
-
-# The ImGui panels surround the viewport and do not participate in the
-# comparison; they are pixel-identical in every run, so including them only
-# dilutes the percentages. At 2304x1200 with the pinned layout the 3D viewport
-# starts near x=700 (there are TWO panel columns on the left, not one).
-CROP_LEFT = 700
-CROP_TOP = 75
+REPO    = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+OUT_DIR = os.path.join(REPO, "logs", "attr_encoding_ab")
 
 CAPTURES = [
     # name,      optimize_meshes, quantize_vertex_positions
@@ -87,59 +65,7 @@ COMPARISONS = [
 ]
 
 
-def capture(name, optimize, quantize, buffer_report):
-    """One editor launch. Mirrors mesh_ab_capture.__main__, plus a buffer dump."""
-    png_rel = os.path.join(OUT_DIR_REL, name + ".png").replace("\\", "/")
-    target = os.path.join(REPO, png_rel)
-    if os.path.exists(target):
-        os.remove(target)
-
-    cap.set_flag("optimize_meshes", optimize)
-    cap.set_flag("quantize_vertex_positions", quantize)
-
-    # The editor rewrites its window layout on exit and a different layout moves
-    # the viewport - a ~96% difference that is not a rendering difference. Pin it.
-    live = os.path.join(REPO, "config", "editor", "desktop_windows.json")
-    layout = os.path.join(REPO, "cache", "desktop_windows.pinned.json")
-    if os.path.exists(layout):
-        shutil.copyfile(layout, live)
-    elif os.path.exists(live):
-        os.makedirs(os.path.dirname(layout), exist_ok=True)
-        shutil.copyfile(live, layout)
-
-    # A leftover editor keeps port 3743; the new one then fails to bind and every
-    # RPC silently drives the OLD process with the OLD config.
-    try:
-        import urllib.request
-        with urllib.request.urlopen(cap.BASE + "/health", timeout=2):
-            raise SystemExit("an editor is already serving %s - kill it first" % cap.BASE)
-    except SystemExit:
-        raise
-    except Exception:
-        pass
-
-    print("=== capture %s (optimize=%s quantize=%s)" % (name, optimize, quantize))
-    proc = subprocess.Popen([EXE, "--scene", os.environ["ERHE_SHOT_SCENE"]], cwd=REPO)
-    try:
-        if not cap.wait_health(time.time() + 150):
-            raise SystemExit("MCP never came up")
-        time.sleep(30)
-        act = cap.rpc("get_active_scene", {})
-        scene = act.get("active_scene") or "ABeautifulGame.glb"
-        cap.set_exposure(scene)
-        cap.frame_scene(scene)
-        cap.rpc("set_ddgi", {"enabled": False})
-        cap.rpc("advance_time", {"mode": "paused"})
-        time.sleep(6)
-        print("capture:", cap.rpc("capture_screenshot", {"path": png_rel}))
-        buffer_report.append((name, describe_buffers(scene)))
-    finally:
-        proc.kill()
-        proc.wait()
-    return target
-
-
-def describe_buffers(scene):
+def describe_buffers(editor, scene):
     """What the GPU vertex buffers actually hold, per variant.
 
     A passing control pair is necessary and not sufficient: it cannot tell you
@@ -148,20 +74,17 @@ def describe_buffers(scene):
     buffer mesh at all.
     """
     lines = []
-    nodes = cap.rpc("get_scene_nodes", {"scene_name": scene})
-    names = nodes.get("nodes", nodes) if isinstance(nodes, dict) else nodes
-    names = [n if isinstance(n, str) else n.get("name") for n in (names or [])]
+    names = [node["name"] for node in editor.call("get_scene_nodes", {"scene_name": scene})["nodes"]]
     reported = 0
     for node_name in [n for n in names if n]:
         if reported >= 3:
             break
         rows = []
         for variant in ("original", "optimized"):
-            info = cap.rpc("get_mesh_buffer_info", {
-                "scene_name": scene, "node_name": node_name, "variant": variant
-            })
-            if not isinstance(info, dict) or "vertex_streams" not in info:
-                rows.append("  %-26s %-10s %s" % (node_name, variant, str(info)[:120]))
+            try:
+                info = editor.call("get_mesh_buffer_info", {"scene_name": scene, "node_name": node_name, "variant": variant})
+            except RuntimeError as error:
+                rows.append("  %-26s %-10s %s" % (node_name, variant, str(error)[:120]))
                 continue
             rows.append("  %-26s %-10s position_encoding %s"
                         % (node_name, variant, info.get("position_encoding")))
@@ -181,11 +104,10 @@ def describe_buffers(scene):
     return lines
 
 
-def load_cropped(path):
+def load_image(path):
     from PIL import Image
     import numpy as np
     image = Image.open(path).convert("RGB")
-    image = image.crop((CROP_LEFT, CROP_TOP, image.width, image.height))
     return image, np.asarray(image).astype("int16")
 
 
@@ -193,8 +115,8 @@ def compare(name, left_name, right_name, note, summary, results):
     from PIL import Image
     import numpy as np
 
-    left_image, left = load_cropped(os.path.join(OUT_DIR, left_name + ".png"))
-    right_image, right = load_cropped(os.path.join(OUT_DIR, right_name + ".png"))
+    left_image, left = load_image(os.path.join(OUT_DIR, left_name + ".png"))
+    right_image, right = load_image(os.path.join(OUT_DIR, right_name + ".png"))
     if left.shape != right.shape:
         summary.append("%-11s SHAPE MISMATCH %s vs %s" % (name, left.shape, right.shape))
         return
@@ -206,8 +128,8 @@ def compare(name, left_name, right_name, note, summary, results):
     worst = int(channel_difference.max()) if channel_difference.size else 0
     within_4 = (100.0 * float((channel_difference <= 4).sum()) / float(channel_difference.size)) if channel_difference.size else 100.0
 
-    # Saturation check: a blown-out viewport compares equal to another blown-out
-    # viewport, and that meaningless 0 reads exactly like a passing A/B.
+    # Saturation check: a blown-out image compares equal to another blown-out
+    # one, and that meaningless 0 reads exactly like a passing A/B.
     saturated = 100.0 * float(np.all(left >= 254, axis=2).sum()) / float(differing.size)
 
     side_by_side = Image.new("RGB", (left_image.width * 2, left_image.height))
@@ -228,18 +150,26 @@ def compare(name, left_name, right_name, note, summary, results):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--editor", default=editor_build.default_editor(), help="the same for every capture")
+    parser.add_argument("--scene", default=mesh_ab_capture.DEFAULT_SCENE)
+    args = parser.parse_args()
     os.makedirs(OUT_DIR, exist_ok=True)
     buffer_report = []
     for name, optimize, quantize in CAPTURES:
-        capture(name, optimize, quantize, buffer_report)
+        lines = mesh_ab_capture.capture(
+            os.path.join(OUT_DIR, name + ".png"), {"optimize_meshes": optimize, "quantize_vertex_positions": quantize},
+            args.scene, args.editor, inspect=describe_buffers
+        )
+        buffer_report.append((name, lines))
 
     summary = []
     results = {}
     for name, left, right, note in COMPARISONS:
         compare(name, left, right, note, summary, results)
 
-    text = ["Optimized-variant attribute encodings, A/B on ABeautifulGame", ""]
-    text.append("executable: %s" % EXE)
+    text = ["Optimized-variant attribute encodings, A/B on %s" % args.scene, ""]
+    text.append("executable: %s" % args.editor)
     text.append("")
     text += summary
     text.append("")
@@ -270,24 +200,5 @@ def main():
     print("images in", OUT_DIR)
 
 
-SESSION_STATE = [
-    os.path.join(REPO, "config", "editor", "mesh_memory.json"),
-    os.path.join(REPO, "config", "editor", "desktop_windows.json"),
-    os.path.join(REPO, "config", "editor", "editor_settings.json"),
-]
-
-
 if __name__ == "__main__":
-    # The editor rewrites these on exit and this script edits mesh_memory.json
-    # directly. Restore the files as they were WHEN THIS RUN STARTED - not with
-    # git checkout, which would also throw away whatever the user already had
-    # uncommitted in them.
-    saved = {}
-    for path in SESSION_STATE:
-        if os.path.exists(path):
-            saved[path] = open(path, "rb").read()
-    try:
-        main()
-    finally:
-        for path, content in saved.items():
-            open(path, "wb").write(content)
+    main()

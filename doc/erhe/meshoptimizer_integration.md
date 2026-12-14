@@ -616,44 +616,22 @@ the optimized variant is selected and rendered.
 
 ### How to verify: the A/B screenshot harness
 
-`scripts/mesh_ab_capture.py <off|on> <out.png>`; its docstring
-carries the full rationale. Every one of these matters:
+`scripts/mesh_ab_capture.py <off|on> <out.png>` launches a headless editor
+in a run directory of its own with `optimize_meshes` set, turns DDGI off
+(it accumulates across frames, the largest source of run-to-run
+divergence), pauses the clock and renders the scene through a fixed camera
+with `render_scene_image`, which has no editor UI in it. What is left to the
+person running it:
 
-- MCP port is 3743, NOT 8080.
-- `set_ddgi {enabled:false}` -- the single biggest source of run-to-run
-  divergence -- and `advance_time {mode:"paused"}`.
-- The harness pins the window layout itself
-  (`cache/desktop_windows.pinned.json`, snapshotted on first run). The
-  editor rewrites `config/editor/desktop_windows.json` on exit, and a
-  different layout moves the viewport -- a ~96% pixel difference that is
-  not a rendering difference. `desktop_windows.json`,
-  `editor_settings.json` and `mesh_memory.json` are session state: restore
-  with git checkout after runs.
-- Crop the ImGui panels out (viewport starts near x=350, y=75 at
-  2304x1200).
 - ALWAYS run a same-setting control pair first -- and a passing control
-  pair is NECESSARY, NOT SUFFICIENT: a saturated or black viewport
-  compares equal to another one (check the saturated-pixel fraction), and
-  the code path under test may not be reached at all -- MUTATION-CHECK it
+  pair is NECESSARY, NOT SUFFICIENT: a saturated or black image
+  compares equal to another one (the script prints the saturated share),
+  and the code path under test may not be reached at all -- MUTATION-CHECK it
   (halving the optimized index buffer moved 34.0% of viewport pixels).
-- Kill leftover editors: the harness refuses to start when something
-  already answers on 3743 -- a leftover keeps the port, the new editor
-  fails to bind, and every RPC then drives the OLD process with the OLD
-  config.
-
-Bistro, specifically:
-
-    ERHE_SHOT_SCENE=res/editor/assets/niagara_bistro/bistro.gltf
-    ERHE_SHOT_EXPOSURE=0.001
-    ERHE_SHOT_FRAME=0
-    ERHE_SHOT_EXE=build_ninja_win_vulkan_release/bin/editor.exe
-
-Bistro saturates the viewport to near-white at default exposure (still
-almost entirely clipped at 0.02, measured); 0.001 makes it readable.
-`ERHE_SHOT_FRAME=0` keeps the asset's authored camera: `frame_scene()`
-costs one RPC per node -- thousands of round trips on Bistro, minutes per
-run, looks like a hang -- and the authored camera is just as deterministic.
-Both sides of one comparison must use the same executable.
+- Both sides of one comparison use the same `--editor`.
+- Bistro saturates to near-white at default exposure (still almost entirely
+  clipped at 0.02, measured): `--exposure 0.001` makes it readable, and a
+  Release editor makes it bearable.
 
 ## Traps
 

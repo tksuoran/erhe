@@ -171,10 +171,6 @@ Considered and not done:
    (`doc/agents/editor_runs.md`). `editor_settings.json` and
    `graphics_presets.json` are still the working copy's; leaving them out is
    future work (user, 2026-12-12), and no failure is known from them.
-2. The scripts that launch an editor themselves take its environment from
-   `editor_build.check_environment()` (`doc/testing.md` "Verify scripts"), so
-   they no longer read the user's window state. Left is
-   `usd_wg_asset_survey.py`.
 3. For the user to decide:
    running verify scripts side by side (they share `logs/log.txt` and
    `cache/` per working directory, and the GPU), and leaving out the display

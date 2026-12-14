@@ -13,20 +13,12 @@ Read first: `doc/testing.md`, `doc/plans/test_process_launches.md`.
   docked window layout are built and measured in Debug and Release, and
   automated runs leave the user's window state out; next, its "Next"
   4, 5 and 8 (`doc/plans/test_process_launches.md`).
-- Deterministic clock and no time-based sleeps (AGENTS.md "Waiting for the
-  editor: no time-based sleeps"; `doc/testing.md` "Verify scripts"). The
-  scripts that launch the editor through `editor_build.launch_editor()` and
-  `mcp_server_tests` follow the rule. These launch the editor themselves
-  without `ERHE_DETERMINISTIC_CLOCK=1` and still sleep on editor waits:
-  `mesh_ab_capture.py`, `attr_encoding_ab.py`, `usd_wg_asset_survey.py`.
-  `pvs_verify.py` launches through it and still sleeps. Wall-time
-  measurements
-  (`bistro_frame_bench.py`, `render_thread_bench.py`,
-  `tracy_startup_profile.py`, `scene_load_profile.py`,
-  `frame_pacing_live_gate.py`, `vk_alloc_census.py`, `idle_memory_check.py`)
-  and device scripts (`quest_bench.py`, `soak_quest.py`,
-  `device_loss_repro.py`) keep the wall clock; their editor waits still
-  follow the rule.
+- No time-based sleeps (AGENTS.md "Waiting for the editor: no time-based
+  sleeps"): the checks follow the rule. Left are the editor waits of the
+  measurement and hand-off scripts: `bistro_frame_bench.py`,
+  `render_thread_bench.py`, `scene_load_profile.py`,
+  `tracy_startup_profile.py`, `frame_pacing_live_gate.py`,
+  `vk_alloc_census.py`, `level_test_session.py`, `device_loss_repro.py`.
 - `scripts/viewport_input_focus_verify.py` fails check 6.1 (a brush dragged
   from the Hierarchy and dropped on a box adds one node): the drag never
   starts. `erhe::imgui::begin_drag_drop_source()` (`imgui_helpers.cpp`)

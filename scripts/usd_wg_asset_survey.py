@@ -663,53 +663,30 @@ class Mcp:
                 busy = ("Request timed out" in text) or ("Server busy" in text)
                 if (not busy) or (time.monotonic() >= deadline):
                     raise
-                time.sleep(1.0)
 
 
 class Editor:
     """The headless editor process, restarted after every crash."""
 
-    def __init__(self, exe: pathlib.Path, port: int, log_path: pathlib.Path) -> None:
+    def __init__(self, exe: pathlib.Path) -> None:
         self.exe = exe
-        self.port = port
-        self.log_path = log_path
+        self.port = 0
+        self.log_path = pathlib.Path(editor_build.log_path(str(pathlib.Path.cwd())))
         self.process = None
-        self.mcp = Mcp(port)
+        self.mcp = None  # start()
         self.launches = 0
         self.baseline_scenes = set()
 
     def start(self, ready_timeout: float) -> None:
         self.stop()
-        environment = dict(os.environ)
-        environment["ERHE_AI_DRIVER"] = "1"
-        environment["ERHE_MCP_PORT"] = str(self.port)
-        creation_flags = 0
-        if os.name == "nt":
-            creation_flags = subprocess.CREATE_NO_WINDOW  # hidden console (doc/agents/editor_runs.md)
-        self.process = subprocess.Popen(
-            [str(self.exe), *editor_build.MODE_ARGUMENTS], cwd=str(pathlib.Path.cwd()), env=environment,
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-            creationflags=creation_flags,
-        )
+        self.process, self.port = editor_build.launch_editor(str(self.exe.resolve()), working_directory=str(pathlib.Path.cwd()), timeout_s=ready_timeout)
+        self.mcp = Mcp(self.port)
         self.launches += 1
-        deadline = time.monotonic() + ready_timeout
-        while True:
-            if self.process.poll() is not None:
-                raise RuntimeError(f"editor exited with code {self.process.returncode} before answering MCP")
-            try:
-                self.mcp.rpc("initialize", {}, timeout=10.0)
-                self.baseline_scenes = {s.get("name") for s in
-                                        self.mcp.call("list_scenes", {}, timeout=120.0).get("scenes", [])}
-                # Captures are compared against the renders each asset ships,
-                # which hold neither of these. Session-only: the editor's
-                # stored settings are left alone.
-                self.mcp.call("set_graphics_settings",
-                              {"sky_enabled": False, "grid_visible": False}, timeout=30.0)
-                return
-            except EditorDown:
-                if time.monotonic() >= deadline:
-                    raise RuntimeError(f"editor did not answer MCP within {ready_timeout} s")
-                time.sleep(1.0)
+        self.baseline_scenes = {s.get("name") for s in self.mcp.call("list_scenes", {}, timeout=120.0).get("scenes", [])}
+        # Captures are compared against the renders each asset ships,
+        # which hold neither of these. Session-only: the editor's
+        # stored settings are left alone.
+        self.mcp.call("set_graphics_settings", {"sky_enabled": False, "grid_visible": False}, timeout=30.0)
 
     def stop(self) -> None:
         if self.process is None:
@@ -898,7 +875,6 @@ def wait_for_new_scene(editor: Editor, before: set, timeout: float) -> str:
         added = scene_names(editor, timeout) - before
         if added:
             return sorted(added)[0]
-        time.sleep(0.25)
     return ""
 
 
@@ -907,7 +883,6 @@ def wait_for_scene_gone(editor: Editor, name: str, timeout: float) -> bool:
     while time.monotonic() < deadline:
         if name not in scene_names(editor, timeout):
             return True
-        time.sleep(0.25)
     return False
 
 
@@ -929,11 +904,9 @@ def close_extra_scenes(editor: Editor, timeout: float) -> None:
 
 
 def wait_frames(editor: Editor, count: int, timeout: float) -> None:
-    """Let the editor render `count` frames. Every MCP call is dispatched on
-    the main thread once per frame, so a round trip is at least one frame."""
-    for _ in range(max(count, 0)):
-        editor.mcp.call("list_scenes", {}, timeout=timeout)
-        time.sleep(0.1)
+    """Let the editor render `count` frames."""
+    if count > 0:
+        editor.mcp.call("wait_frames", {"frames": count}, timeout=timeout)
 
 
 # get_async_status counters that must all read 0 before the scene is settled:
@@ -966,11 +939,10 @@ def wait_until_idle(editor: Editor, timeout: float) -> tuple:
         if waited >= timeout:
             in_flight = ", ".join(f"{name} {value}" for name, value in counters.items() if value > 0)
             return waited, f"still in flight after {waited:.0f} s: {in_flight}"
-        time.sleep(0.2)
 
 
 def survey_entry(editor: Editor, root: pathlib.Path, entry: dict, shots_dir: pathlib.Path,
-                 load_timeout: float, close_wait: float, settle_frames: int,
+                 load_timeout: float, close_frames: int, settle_frames: int,
                  usd_tools: Usd_tools = None, storm_threshold: float = 0.0) -> dict:
     absolute = (root / entry["path"]).resolve()
     slug = entry_slug(entry["path"])
@@ -1098,7 +1070,7 @@ def survey_entry(editor: Editor, root: pathlib.Path, entry: dict, shots_dir: pat
         try:
             editor.mcp.call("close_scene", {"scene_name": record["scene_name"]}, timeout=load_timeout)
             wait_for_scene_gone(editor, record["scene_name"], 30.0)
-            time.sleep(close_wait)  # the leak watchdog reports 60 frames after the close
+            wait_frames(editor, close_frames, load_timeout)  # the leak watchdog reports 60 frames after the close
         except EditorDown as error:
             record["crash"] = True
             record["crash_detail"] = f"close_scene: {error}"
@@ -1995,7 +1967,7 @@ def refresh_camera_fields(args, summary: dict) -> int:
             if any(t.get("type_name") == "Camera" for t in (record.get("authored_types") or []))]
     if not todo:
         return 0
-    editor = Editor(args.editor, args.port, pathlib.Path("logs/log.txt"))
+    editor = Editor(args.editor)
     editor.start(args.ready_timeout)
     refreshed = 0
     try:
@@ -2110,7 +2082,7 @@ def run_self_test(args, usd_tools: Usd_tools = None) -> int:
         print(f"editor not found: {args.editor}", file=sys.stderr)
         return 2
     shot = args.shots / "selftest.png"
-    editor = Editor(args.editor, args.port, pathlib.Path("logs/log.txt"))
+    editor = Editor(args.editor)
     editor.start(args.ready_timeout)
     try:
         before = scene_names(editor)
@@ -2174,12 +2146,11 @@ def main() -> int:
     parser.add_argument("--root", default=os.environ.get("ERHE_USD_WG_ASSETS", ""),
                         help="root of a clone of github.com/usd-wg/assets (default: ERHE_USD_WG_ASSETS)")
     parser.add_argument("--editor", type=pathlib.Path, default=DEFAULT_EDITOR, help="headless editor executable")
-    parser.add_argument("--port", type=int, default=int(os.environ.get("ERHE_MCP_PORT", "3743")), help="MCP port")
     parser.add_argument("--doc", type=pathlib.Path, default=DEFAULT_DOC, help="document to write")
     parser.add_argument("--shots", type=pathlib.Path, default=DEFAULT_SHOTS, help="screenshot and summary directory")
     parser.add_argument("--load-timeout", type=float, default=400.0, help="seconds a single load may take")
     parser.add_argument("--ready-timeout", type=float, default=300.0, help="seconds to wait for a launched editor")
-    parser.add_argument("--close-wait", type=float, default=7.0, help="seconds to wait for the scene-close leak watchdog")
+    parser.add_argument("--close-frames", type=int, default=90, help="frames to wait for the scene-close leak watchdog")
     parser.add_argument("--settle-frames", type=int, default=6, help="frames to render after framing, before the capture")
     parser.add_argument("--self-test", action="store_true", help="prove the capture on a known-good scene and exit")
     parser.add_argument("--self-test-file", default="src/erhe/usd/test/data/cube.usda", help="scene the self-test opens")
@@ -2334,7 +2305,7 @@ def main() -> int:
         print(f"editor not found: {args.editor}", file=sys.stderr)
         return 2
 
-    editor = Editor(args.editor, args.port, pathlib.Path("logs/log.txt"))
+    editor = Editor(args.editor)
     started = time.monotonic()
     records = []
     print(f"{len(entries)} entries; launching {args.editor}")
@@ -2348,7 +2319,7 @@ def main() -> int:
             entry_log_position = editor.log_size()
             try:
                 record = survey_entry(editor, root, entry, args.shots, args.load_timeout,
-                                      args.close_wait, args.settle_frames,
+                                      args.close_frames, args.settle_frames,
                                       usd_tools, args.storm_threshold)
             except (RuntimeError, EditorDown) as error:
                 # An editor that stops answering while a load holds the main

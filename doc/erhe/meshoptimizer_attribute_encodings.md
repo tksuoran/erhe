@@ -239,10 +239,11 @@ the position quantization epsilon is expected and is itself the proof that the
 optimized variant is being rendered. **The acceptance criterion is user visual
 inspection.**
 
-`scripts/attr_encoding_ab.py` produces the image set, on **ABeautifulGame
-only**. It builds on the harness in `doc/erhe/meshoptimizer_integration.md` ("How
-to verify"): MCP port 3743, DDGI off, paused time, pinned layout, control pair
-first. Four editor launches, into `logs/attr_encoding_ab/`:
+`scripts/attr_encoding_ab.py` produces the image set, on **ABeautifulGame**
+(`--scene` names another file). It builds on the harness in
+`doc/erhe/meshoptimizer_integration.md` ("How to verify"): DDGI off, paused
+time, a fixed camera, control pair first. Four headless editor launches, into
+`logs/attr_encoding_ab/`:
 
 | capture | `optimize_meshes` | `quantize_vertex_positions` |
 |---|---|---|
@@ -254,10 +255,10 @@ There is only one `off` side, because `quantize_vertex_positions` affects the
 optimized variant alone - which is what makes the `on_qoff` / `on_qon` split
 separate the attribute encodings from the position epsilon. Each comparison
 gets a side-by-side PNG, a difference PNG amplified 8x so a 1-LSB difference
-is visible, and a percentage over the cropped viewport.
+is visible, and a percentage over the image.
 
-Expected magnitudes (differing pixels of the cropped viewport, VS 2026 Vulkan
-Debug):
+Expected magnitudes (VS 2026 Vulkan Debug; measured on the viewport of a
+windowed editor, before the harness rendered offscreen):
 
 | comparison | differing | worst | within 4 LSB |
 |---|---|---|---|
