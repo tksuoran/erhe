@@ -1,10 +1,14 @@
 #include "erhe_terrain/terrain_data.hpp"
 #include "erhe_terrain/terrain_fill.hpp"
 
+#include <glm/gtc/noise.hpp>
+
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
+#include <cstdint>
 #include <limits>
 #include <vector>
 
@@ -144,6 +148,27 @@ TEST(Terrain_data, noise_fill_continuous_across_region_border)
     Region_fill other = fill;
     other.noise.seed = 4321u;
     EXPECT_NE(erhe::terrain::sample_noise(fill.noise, glm::vec2{10.0f, 10.0f}), erhe::terrain::sample_noise(other.noise, glm::vec2{10.0f, 10.0f}));
+}
+
+TEST(Terrain_data, simplex_noise_is_glm_simplex_with_the_same_bits_on_every_compiler)
+{
+    // Steps that meet cell edges (0.25), both triangles of a cell, the wrap at 289 and coarse floats far out.
+    std::uint64_t hash = 1469598103934665603u;
+    for (const glm::vec2 origin : {glm::vec2{0.0f, 0.0f}, glm::vec2{-300.0f, 280.0f}, glm::vec2{12345.6f, -98765.4f}, glm::vec2{-1.0e7f, 3.0e6f}}) {
+        for (const float step : {0.25f, 0.37f, 7.3f}) {
+            for (int j = -40; j < 40; ++j) {
+                for (int i = -40; i < 40; ++i) {
+                    const glm::vec2 offset   = step * glm::vec2{static_cast<float>(i), static_cast<float>(j)};
+                    const glm::vec2 position = origin + offset;
+                    const float     value    = erhe::terrain::simplex_noise(position);
+                    // glm's own last bits depend on whether the compiler fuses its products.
+                    ASSERT_NEAR(value, glm::simplex(position), 1.0e-6f) << "at " << position.x << ", " << position.y;
+                    hash = (hash ^ std::bit_cast<std::uint32_t>(value)) * 1099511628211u;
+                }
+            }
+        }
+    }
+    EXPECT_EQ(hash, 0xbebc0b8446fa01e3u);
 }
 
 TEST(Terrain_data, height_and_normal_on_a_plane)

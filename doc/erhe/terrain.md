@@ -49,7 +49,9 @@ into a scene. Every function runs on whichever thread owns the
   (64, 128, 256, 512 or 1024, default 256), both fixed at construction, and
   a `Region_map` (a `std::map` ordered by j, then i).
 - `Region_fill` -- `Fill_kind::flat` at `height`, or `Fill_kind::noise`:
-  `height` plus octaves of `glm::simplex` over the local position
+  `height` plus octaves of `simplex_noise()` (`glm::simplex` on scalars:
+  fast in an unoptimized build, and the same bits whether or not the
+  compiler fuses multiplications into additions) over the local position
   (`Noise_parameters`: amplitude and feature size of the first octave in
   metres, octave count, seed; each octave halves both). The seed picks a
   per octave offset of the noise input. The noise is a function of the

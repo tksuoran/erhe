@@ -41,6 +41,9 @@ public:
     Noise_parameters noise{};
 };
 
+// 2D simplex noise, about -1 .. 1: glm::simplex, with the same bits on every compiler.
+[[nodiscard]] auto simplex_noise(glm::vec2 position) -> float;
+
 // The noise height at local (x, z) in metres; the parameters must be valid.
 [[nodiscard]] auto sample_noise(const Noise_parameters& noise, glm::vec2 position) -> float;
 
