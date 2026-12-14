@@ -4,6 +4,7 @@
 #include "texture_graph/nodes/texture_material_output_node.hpp"
 #include "texture_graph/nodes/texture_output_node.hpp"
 #include "scene/generated/graph_bake_encoder.hpp"
+#include "scene/generated/graph_evaluation.hpp"
 #include "scene/generated/scene_settings.hpp"
 #include "scene/scene_root.hpp"
 
@@ -15,6 +16,24 @@
 namespace editor {
 
 namespace {
+
+// True when a node follows the scene's choice.
+auto mark_scene_evaluated_dirty(const std::vector<std::shared_ptr<Texture_graph_node>>& nodes) -> bool
+{
+    bool any = false;
+    for (const std::shared_ptr<Texture_graph_node>& node : nodes) {
+        if (node->follows_scene_evaluation()) {
+            node->mark_dirty();
+            any = true;
+        }
+        if (const Texture_group_node* group = dynamic_cast<const Texture_group_node*>(node.get()); group != nullptr) {
+            if (const std::shared_ptr<Graph_texture>& subgraph = group->get_subgraph(); subgraph) {
+                any = mark_scene_evaluated_dirty(subgraph->nodes()) || any;
+            }
+        }
+    }
+    return any;
+}
 
 void mark_time_readers_dirty(const std::vector<std::shared_ptr<Texture_graph_node>>& nodes)
 {
@@ -200,6 +219,19 @@ void Graph_texture::set_compressed_by_command()
 void Graph_texture::clear_compressed_by_command()
 {
     m_compressed_by_command = false;
+}
+
+auto Graph_texture::get_evaluation() const -> Graph_evaluation
+{
+    const std::shared_ptr<Scene_root> scene_root = get_hosting_scene_root(this);
+    return scene_root ? scene_root->get_scene_settings().graph_evaluation : Graph_evaluation::faster;
+}
+
+void Graph_texture::on_evaluation_changed()
+{
+    if (mark_scene_evaluated_dirty(nodes())) {
+        graph().request_target_sizes();
+    }
 }
 
 auto Graph_texture::get_bake_encoder() const -> Graph_bake_encoder

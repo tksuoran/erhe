@@ -17,6 +17,11 @@ inline constexpr const char* c_filter_labels[] = { "Nearest", "Linear" };
 inline constexpr const char* c_filter_keys  [] = { "nearest", "linear" };
 inline constexpr int         c_filter_count    = 2;
 
+// Indexed by Buffer_evaluation.
+inline constexpr const char* c_evaluation_labels[] = { "Buffer", "Scene Default", "Faster", "Exact" };
+inline constexpr const char* c_evaluation_keys  [] = { "buffer", "scene_default", "faster", "exact" };
+inline constexpr int         c_evaluation_count    = 4;
+
 // Index of key in keys, or -1.
 [[nodiscard]] auto find_key(const std::string& key, const char* const* keys, int count) -> int;
 

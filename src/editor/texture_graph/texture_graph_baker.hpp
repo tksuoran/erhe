@@ -94,6 +94,8 @@ public:
     void on_bake_family_changed(Scene_root& scene_root);
     // The change site of Scene_settings::graph_bake_encoder: each compressed graph is compressed again with the new choice.
     void on_bake_encoder_changed(Scene_root& scene_root);
+    // The change site of Scene_settings::graph_evaluation: the graphs with a node that follows it bake again.
+    void on_graph_evaluation_changed(Scene_root& scene_root);
     // Whether the backend has a GPU block encoder; without one the CPU encodes under either choice.
     [[nodiscard]] auto has_gpu_block_encoder() const -> bool;
     [[nodiscard]] auto get_sampled_block_families() -> const Sampled_block_families&;

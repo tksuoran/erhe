@@ -1455,6 +1455,10 @@ def run_type_map(out, check, material_maker_dir=""):
     return 0
 
 
+# Inputs a compound reads many times per texel: group -> input names. erhe's own edit (doc/editor/texture_graph.md
+# "Faster and exact evaluation").
+EVALUATION_BUFFERS = {"multi_warp2": ["heightmap"]}
+
 # Conversions of a linked parameter's value per target ("Groups"); the names and the exponent range mirror
 # Texture_group_target_map and apply_texture_group_target_map() in texture_group_node.cpp, which refuses
 # an exponent outside the range.
@@ -2124,10 +2128,35 @@ class Group_converter:
                 else:
                     self.lack("remote", f"{where}: widget type '{widget['type']}'")
 
+    def add_evaluation_buffers(self):
+        """EVALUATION_BUFFERS: a buffer behind a group input, and the parameter that chooses whether it buffers."""
+        for input_name in EVALUATION_BUFFERS.get(self.name, []):
+            source = next(i for i, n in enumerate(self.nodes) if n["type"] == "group_input" and n["parameters"]["name"] == input_name)
+            parameters = self.nodes[source]["parameters"]
+            index = len(self.nodes)
+            self.nodes.append({
+                "type": "buffer",
+                "parameters": {"size_mode": "relative", "size_scale": 2.0, "format": "float32", "filter": "linear", "mipmap": False, "pause": False,
+                               "evaluation": "scene_default"},
+                "x": self.nodes[source]["x"] + 220.0,
+                "y": self.nodes[source]["y"] + 120.0,
+            })
+            slot = BUFFER_SLOTS[parameters["type"]]
+            for link in self.links:
+                if link["source_node"] == source:
+                    link["source_node"], link["source_slot"] = index, slot
+            self.links.append({"source_node": source, "source_slot": 0, "sink_node": index, "sink_slot": slot})
+            self.parameters.append({
+                "name": "evaluation", "label": "Evaluation", "default": 0,
+                "configurations": [{"label": label, "values": [{"node": index, "parameter": "evaluation", "value": value}]}
+                                   for label, value in (("Scene Default", "scene_default"), ("Faster", "faster"), ("Exact", "exact"))],
+            })
+
     def convert(self):
         self.convert_nodes()
         self.convert_links()
         self.convert_parameters()
+        self.add_evaluation_buffers()
         asset = {
             "version":     1,
             "label":       self.label,

@@ -496,6 +496,7 @@ auto Mcp_server::action_set_scene_settings(const json& args) -> std::string
         const bool graph_bake_format_changed = (sr->get_scene_settings().graph_bake_format != new_settings.graph_bake_format);
         const bool graph_bake_family_changed = (sr->get_scene_settings().graph_bake_block_family != new_settings.graph_bake_block_family);
         const bool graph_bake_encoder_changed = (sr->get_scene_settings().graph_bake_encoder != new_settings.graph_bake_encoder);
+        const bool graph_evaluation_changed = (sr->get_scene_settings().graph_evaluation != new_settings.graph_evaluation);
         const bool cache_limit_changed =
             (sr->get_scene_settings().cache_limit_pc_mib    != new_settings.cache_limit_pc_mib) ||
             (sr->get_scene_settings().cache_limit_quest_mib != new_settings.cache_limit_quest_mib);
@@ -508,6 +509,9 @@ auto Mcp_server::action_set_scene_settings(const json& args) -> std::string
         }
         if (graph_bake_encoder_changed && (m_context.texture_graph_baker != nullptr)) {
             m_context.texture_graph_baker->on_bake_encoder_changed(*sr);
+        }
+        if (graph_evaluation_changed && (m_context.texture_graph_baker != nullptr)) {
+            m_context.texture_graph_baker->on_graph_evaluation_changed(*sr);
         }
         if (cache_limit_changed && (m_context.texture_graph_baker != nullptr)) {
             m_context.texture_graph_baker->get_bake_store().on_cache_limit_changed();

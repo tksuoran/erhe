@@ -18,6 +18,7 @@
 #include <string_view>
 #include <vector>
 
+enum class Graph_evaluation : unsigned int; // scene/generated/graph_evaluation.hpp
 enum class Graph_bake_encoder : unsigned int; // scene/generated/graph_bake_encoder.hpp
 
 namespace editor {
@@ -103,6 +104,10 @@ public:
 
     // The encoder the graph's scene chooses for the compressed bakes, the default without a scene.
     [[nodiscard]] auto get_bake_encoder() const -> Graph_bake_encoder;
+    // Scene_settings::graph_evaluation of the hosting scene; faster without one.
+    [[nodiscard]] auto get_evaluation() const -> Graph_evaluation;
+    // The change site of that setting, or of the hosting scene: what follows it evaluates again.
+    void on_evaluation_changed();
 
     // A format update was dropped while no open scene held the graph; it is requested again when one does (undo).
     [[nodiscard]] auto missed_format_update() const -> bool;

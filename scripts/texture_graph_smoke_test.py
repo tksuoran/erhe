@@ -3222,6 +3222,71 @@ def section_bake_schedule():
         show_graph_window(True)
 
 
+def section_evaluation():
+    """Multi Warp's heightmap: rendered to a texture once (faster) or computed at every read (exact), by the scene's
+    choice or the node's own (doc/editor/texture_graph.md "Faster and exact evaluation")."""
+    S = "evaluation"
+    TMP_DIR.mkdir(parents=True, exist_ok=True)
+    scene = _get_scene_name()
+
+    def set_scene(value):
+        mutate("set_scene_settings", {"scene_name": scene, "merge": True, "settings": {"_version": 10, "graph_evaluation": value}})
+
+    def settle_bake(change):
+        """The passes the bake after change renders, and its image."""
+        call("texture_graph_bake_profile", {"action": "start"})
+        change()
+        wait_frames(2)
+        ok, entry = wait_memory(lambda m: m.get("final_count", 0) == 1 and m.get("intermediate_count", -1) == 0)
+        frames = call("texture_graph_bake_profile", {"action": "stop"})["frames"]
+        check(S, "the graph bakes", ok, str(entry))
+        path = TMP_DIR / "evaluation.png"
+        export_png(out, path, size=256)
+        return sum(f["pass_count"] for f in frames if f["state"] == "render"), path.read_bytes()
+
+    try:
+        show_graph_window(False)
+        fresh_graph()
+        check(S, "a scene evaluates faster by default", (call("get_scene_settings", {"scene_name": scene}).get("settings") or {}).get("graph_evaluation", "faster") == "faster")
+        shape  = add_node("shape")["id"]
+        height = add_node("perlin")["id"]
+        set_param(height, {"scale_x": 32.0, "scale_y": 32.0, "iterations": 6.0})
+        warp = add_node("multi_warp2")["id"]
+        set_param(warp, {"param0": 8, "param1": 2.0, "param2": 4.0})
+        out = add_node("output")["id"]
+        set_param(out, {"size": 256})
+        connect(shape, 0, warp, 0)
+        connect(height, 0, warp, 1)
+        check(S, "a node follows the scene by default", node_by_id(get_graph(), warp)["parameters"].get("evaluation") == 0)
+        faster_passes, faster = settle_bake(lambda: connect(warp, 0, out, 2))
+        exact_passes, exact = settle_bake(lambda: set_scene("exact"))
+        check(S, "exact renders one texture less", exact_passes == faster_passes - 1, f"{exact_passes} and {faster_passes} passes")
+        check(S, "the choice changes the image", exact != faster)
+
+        _, image = settle_bake(lambda: set_param(warp, {"evaluation": 1}))
+        check(S, "a faster node in an exact scene", image == faster)
+        _, image = settle_bake(lambda: (set_scene("faster"), set_param(warp, {"evaluation": 2})))
+        check(S, "an exact node in a faster scene", image == exact)
+        call("texture_graph_bake_profile", {"action": "start"})
+        set_scene("exact")
+        wait_frames(5)
+        frames = call("texture_graph_bake_profile", {"action": "stop"})["frames"]
+        check(S, "the scene's choice bakes no graph whose nodes choose", all(f["pass_count"] == 0 for f in frames), str(frames)[:400])
+
+        # A heightmap that is a texture already is read as it is.
+        buffer = add_node("buffer")["id"]
+        set_param(buffer, {"size": 256, "format": "float32"})
+        connect(height, 0, buffer, 0)
+        settle_bake(lambda: disconnect(height, 0, warp, 1))
+        exact_passes, exact = settle_bake(lambda: connect(buffer, 0, warp, 1))
+        passes, image = settle_bake(lambda: set_param(warp, {"evaluation": 1}))
+        check(S, "a texture is not buffered again", passes == exact_passes and image == exact, f"{passes} and {exact_passes} passes")
+    finally:
+        call("texture_graph_bake_profile", {"action": "stop"})
+        set_scene("faster")
+        show_graph_window(True)
+
+
 def bake_keys(graph_name=None, scene_name=None):
     """{(node id, channel): key} of a graph, by default the one the tools target."""
     name = graph_name or get_graph()["graph_texture_name"]
@@ -5256,6 +5321,7 @@ def main():
         section_export_pending_render,
         section_residency,
         section_bake_schedule,
+        section_evaluation,
         section_bake_key,
         section_stored_bakes,
         section_bake_format,

@@ -17,6 +17,7 @@
 
 struct ImDrawList;
 
+enum class Graph_evaluation : unsigned int; // scene/generated/graph_evaluation.hpp
 enum class Graph_bake_encoder : unsigned int; // scene/generated/graph_bake_encoder.hpp
 
 namespace ax::NodeEditor { class EditorContext; }
@@ -84,6 +85,9 @@ public:
 
     // True for a node whose outputs are the outputs of other nodes (a group): composing it composes them.
     [[nodiscard]] virtual auto forwards_outputs() const -> bool;
+
+    // Whether the node leaves the choice between faster and exact to the scene.
+    [[nodiscard]] virtual auto follows_scene_evaluation() const -> bool;
 
     // The group whose subgraph holds this node; mark_dirty() reports to it.
     void set_enclosing_group(Texture_graph_node* group);
@@ -301,6 +305,8 @@ public:
     [[nodiscard]] auto get_owning_graph_texture() const -> std::shared_ptr<Graph_texture>;
     // Graph_texture::get_bake_encoder(), the default without an owner.
     [[nodiscard]] auto get_bake_encoder() const -> Graph_bake_encoder;
+    // Graph_texture::get_evaluation() of the outermost graph, the default without an owner.
+    [[nodiscard]] auto get_scene_evaluation() const -> Graph_evaluation;
 
     // The time of the outermost Graph Texture holding this node, through enclosing groups ($time).
     [[nodiscard]] auto get_graph_time() const -> float;

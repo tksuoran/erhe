@@ -98,6 +98,7 @@ enum class Property_row_id : uint32_t
     properties_graph_bake_format,
     properties_graph_bake_block_family,
     properties_graph_bake_encoder,
+    properties_graph_evaluation,
     properties_cache_limit_pc,
     properties_cache_limit_quest,
     properties_export,

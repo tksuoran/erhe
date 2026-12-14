@@ -32,6 +32,9 @@ class Texture_graph_node;
 // source to `type` at that input. Never registered in the factory or palette.
 [[nodiscard]] auto texture_conversion_descriptor(erhe::texgen::Value_type type) -> const erhe::texgen::Node_descriptor&;
 
+// A buffer that renders nothing: one input of `type`, read through an f, an rgb and an rgba output.
+[[nodiscard]] auto texture_pass_through_descriptor(erhe::texgen::Value_type type) -> const erhe::texgen::Node_descriptor&;
+
 // One sampler source (buffer or image node) reached while building the DAG: its
 // texture is bound at `binding` and sampled as "tex_<binding>" by the composed
 // shader. The caller resolves source_node's texture at render time.

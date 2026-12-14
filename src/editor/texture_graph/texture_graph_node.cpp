@@ -12,6 +12,7 @@
 #include "editor_log.hpp"
 #include "operations/operation_stack.hpp"
 #include "scene/generated/graph_bake_encoder.hpp"
+#include "scene/generated/graph_evaluation.hpp"
 #include "tools/selection_tool.hpp"
 
 #include "erhe_dataformat/dataformat.hpp"
@@ -879,6 +880,21 @@ void Texture_graph_node::set_owning_graph_texture(const std::weak_ptr<Graph_text
 auto Texture_graph_node::get_owning_graph_texture() const -> std::shared_ptr<Graph_texture>
 {
     return m_owning_graph_texture.lock();
+}
+
+auto Texture_graph_node::get_scene_evaluation() const -> Graph_evaluation
+{
+    const Texture_graph_node* outermost = this;
+    while (outermost->m_enclosing_group != nullptr) {
+        outermost = outermost->m_enclosing_group;
+    }
+    const std::shared_ptr<Graph_texture> owning = outermost->get_owning_graph_texture();
+    return owning ? owning->get_evaluation() : Graph_evaluation::faster;
+}
+
+auto Texture_graph_node::follows_scene_evaluation() const -> bool
+{
+    return false;
 }
 
 auto Texture_graph_node::get_bake_encoder() const -> Graph_bake_encoder

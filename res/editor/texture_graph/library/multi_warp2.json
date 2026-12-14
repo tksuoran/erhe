@@ -69,11 +69,25 @@
             },
             "x": -114.245552062988,
             "y": -6.38561820983887
+        },
+        {
+            "type": "buffer",
+            "parameters": {
+                "size_mode": "relative",
+                "size_scale": 2.0,
+                "format": "float32",
+                "filter": "linear",
+                "mipmap": false,
+                "pause": false,
+                "evaluation": "scene_default"
+            },
+            "x": -652.666625976562,
+            "y": -43.39285278320301
         }
     ],
     "links": [
         {
-            "source_node": 1,
+            "source_node": 6,
             "source_slot": 0,
             "sink_node": 3,
             "sink_slot": 1
@@ -100,6 +114,12 @@
             "source_node": 5,
             "source_slot": 2,
             "sink_node": 2,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 1,
+            "source_slot": 0,
+            "sink_node": 6,
             "sink_slot": 0
         }
     ],
@@ -169,6 +189,43 @@
                     "node": 5,
                     "parameter": "format",
                     "map": "f32_format"
+                }
+            ]
+        },
+        {
+            "name": "evaluation",
+            "label": "Evaluation",
+            "default": 0,
+            "configurations": [
+                {
+                    "label": "Scene Default",
+                    "values": [
+                        {
+                            "node": 6,
+                            "parameter": "evaluation",
+                            "value": "scene_default"
+                        }
+                    ]
+                },
+                {
+                    "label": "Faster",
+                    "values": [
+                        {
+                            "node": 6,
+                            "parameter": "evaluation",
+                            "value": "faster"
+                        }
+                    ]
+                },
+                {
+                    "label": "Exact",
+                    "values": [
+                        {
+                            "node": 6,
+                            "parameter": "evaluation",
+                            "value": "exact"
+                        }
+                    ]
                 }
             ]
         }

@@ -783,6 +783,7 @@ with their saved keys:
 | `filter` | `nearest`, `linear` | `linear` | `linear` |
 | `mipmap` | `true`, `false` | `false` | `false` |
 | `pause`  | `true`, `false` | `false` | `false` |
+| `evaluation` | `buffer`, `scene_default`, `faster`, `exact` ("Faster and exact evaluation") | `buffer` | `buffer` |
 
 **Size.** A buffer or an iteration zone (`Target_size`, shared code) takes
 its resolution in one of two modes. `absolute` renders at `size`. `relative`
@@ -866,6 +867,39 @@ silicon GPU) is sampled nearest and gets no mip levels, since mip
 generation blits with linear filtering; a format that is not color
 renderable falls back to `unorm8`. The renderer logs a warning naming the
 substitution when it creates such a target.
+
+### Faster and exact evaluation
+
+A shader that reads an input many times per texel computes everything inlined
+into that input each time: a Multi Warp of quality 50 reads its heightmap about
+280 times, and a 9 octave noise behind it made one pass of 5.7 s on a Quest 3. A
+buffer on the input is far cheaper, but it changes the image: detail finer than
+its texels is lost or moves, and Material Maker has no such buffer. The user
+chooses (user, 2026-12-14):
+
+- **Scene**: `Scene_settings::graph_evaluation` (Properties "Graph
+  Evaluation", MCP `set_scene_settings`), `faster` (the default) or `exact`. A
+  change (`Texture_graph_baker::on_graph_evaluation_changed()`) bakes the graphs
+  again that have a node following it. A graph outside a scene (an open group
+  asset) takes `faster`.
+- **Node**: Multi Warp's "Evaluation", `Scene Default` (the default), `Faster`
+  or `Exact`. It is a configuration parameter of the library group `multi_warp2`,
+  which sets the `evaluation` of a buffer on its heightmap input (`float32`, 2
+  times the size of the node's target, at most 2048).
+- **Buffer node**: `evaluation` offers the same choice to any graph; `buffer`,
+  its default, always buffers.
+
+A buffer passes its input (`Texture_buffer_node::passes_input()`) when the
+choice is `exact`, and when the input is a texture already (a buffer, an image,
+an iteration zone), which a second texture would only blur. It then is a node
+like any other: no sampler source, composed as the identity
+(`texture_pass_through_descriptor()`), no consumer for a relative size upstream.
+`exact` bakes are byte-identical to those of a graph without the buffer. The two
+choices have different bake keys, so an editor asset holds the bakes of both
+once each was saved.
+
+`mmg_convert.py` adds the buffer and the parameter to the groups of its
+`EVALUATION_BUFFERS` table.
 
 ### Material output
 

@@ -11,6 +11,7 @@
 
 #include "app_context.hpp"
 #include "editor_log.hpp"
+#include "scene/generated/graph_evaluation.hpp"
 
 #include "erhe_texgen/value_type.hpp"
 
@@ -53,13 +54,59 @@ void Texture_buffer_node::on_removed_from_graph()
     mark_dirty();
 }
 
+auto Texture_buffer_node::is_exact() const -> bool
+{
+    return
+        (m_evaluation == Buffer_evaluation::exact) ||
+        ((m_evaluation == Buffer_evaluation::scene_default) && (get_scene_evaluation() == Graph_evaluation::exact));
+}
+
+auto Texture_buffer_node::passes_input() const -> bool
+{
+    return is_exact() || m_input_is_texture;
+}
+
+auto Texture_buffer_node::follows_scene_evaluation() const -> bool
+{
+    return m_evaluation == Buffer_evaluation::scene_default;
+}
+
 auto Texture_buffer_node::is_sampler_source() const -> bool
 {
-    return true;
+    return !passes_input();
+}
+
+auto Texture_buffer_node::descriptor() const -> const erhe::texgen::Node_descriptor*
+{
+    if (!passes_input()) {
+        return nullptr;
+    }
+    const int input_index = connected_input_index();
+    return &texture_pass_through_descriptor(
+        (input_index == 0) ? erhe::texgen::Value_type::grayscale :
+        (input_index == 1) ? erhe::texgen::Value_type::rgb       : erhe::texgen::Value_type::rgba
+    );
+}
+
+auto Texture_buffer_node::compose_input_count() const -> std::size_t
+{
+    return passes_input() ? 1 : Texture_graph_node::compose_input_count();
+}
+
+auto Texture_buffer_node::compose_input(const std::size_t i) const -> Texture_payload
+{
+    if (!passes_input()) {
+        return Texture_graph_node::compose_input(i);
+    }
+    const int input_index = connected_input_index();
+    return (input_index >= 0) ? input_from_links(static_cast<std::size_t>(input_index)) : Texture_payload{};
 }
 
 auto Texture_buffer_node::get_target_options() const -> Texture_target_options
 {
+    if (passes_input()) {
+        return Texture_graph_node::get_target_options(); // of the preview
+    }
     // A grayscale source renders into one channel, as Material Maker's buffer does (doc/editor/texture_graph.md "Buffer node").
     return Texture_target_options{
         .format = (connected_input_index() == 0) ? red_target_format(m_format) : m_format,
@@ -70,9 +117,9 @@ auto Texture_buffer_node::get_target_options() const -> Texture_target_options
 
 auto Texture_buffer_node::preview_output_index() const -> int
 {
-    // render_products() is fully overridden (it renders the buffer's own input
-    // subtree into its texture), so the base preview path is not used.
-    return -1;
+    // Buffering, render_products() renders the buffer's own input, so the base preview path is not used.
+    const int input_index = connected_input_index();
+    return passes_input() ? ((input_index >= 0) ? input_index : 2) : -1;
 }
 
 auto Texture_buffer_node::render_target_size() const -> int
@@ -82,7 +129,7 @@ auto Texture_buffer_node::render_target_size() const -> int
 
 auto Texture_buffer_node::get_target_size() -> Target_size*
 {
-    return &m_target_size;
+    return passes_input() ? nullptr : &m_target_size; // nothing upstream renders for it
 }
 
 auto Texture_buffer_node::connected_input_index() const -> int
@@ -99,6 +146,16 @@ auto Texture_buffer_node::connected_input_index() const -> int
 void Texture_buffer_node::evaluate(Texture_graph&)
 {
     pull_inputs();
+    const int  input_index      = connected_input_index();
+    const bool input_is_texture =
+        (m_evaluation != Buffer_evaluation::buffer) && (input_index >= 0) &&
+        input_from_links(static_cast<std::size_t>(input_index)).source_node->is_sampler_source();
+    if (input_is_texture != m_input_is_texture) {
+        m_input_is_texture = input_is_texture;
+        if (!is_exact()) {
+            request_target_sizes(); // a buffer that passes its input is no consumer
+        }
+    }
     // Each output slot advertises this live node as its producer with its slot's
     // value type; the compose DAG turns that into a sampler-source reading this
     // buffer's rendered texture (converted to the slot type).
@@ -119,6 +176,11 @@ void Texture_buffer_node::evaluate(Texture_graph&)
 void Texture_buffer_node::render_products(App_context& context, Texture_renderer& renderer)
 {
     if (context.current_command_buffer == nullptr) {
+        return;
+    }
+    if (passes_input()) {
+        m_shows_held_image = false;
+        Texture_graph_node::render_products(context, renderer);
         return;
     }
     if (m_pause && get_preview_texture()) {
@@ -151,8 +213,8 @@ auto Texture_buffer_node::make_sampled_key(Bake_key_builder& builder) const -> s
 
 auto Texture_buffer_node::request_programs(Texture_renderer& renderer) -> Texture_program_state
 {
-    if (m_pause && get_preview_texture()) {
-        return Texture_program_state::ready; // renders nothing
+    if (passes_input() || (m_pause && get_preview_texture())) {
+        return Texture_program_state::ready; // renders nothing that is sampled
     }
     const int           input_index = connected_input_index();
     const Texture_input input       = (input_index >= 0) ? typed_input_from_links(static_cast<std::size_t>(input_index)) : Texture_input{};
@@ -182,6 +244,13 @@ auto Texture_buffer_node::get_sampled_byte_count(const Texture_renderer& rendere
 
 void Texture_buffer_node::imgui()
 {
+    graph_parameter_row("Evaluation");
+    int evaluation_index = static_cast<int>(m_evaluation);
+    if (imgui_enum_combo("evaluation", evaluation_index, c_evaluation_labels, c_evaluation_count, content_scale())) {
+        m_evaluation = static_cast<Buffer_evaluation>(evaluation_index);
+        request_target_sizes();
+        mark_dirty();
+    }
     if (imgui_target_size_rows(m_target_size, content_scale())) {
         request_target_sizes();
         mark_dirty();
@@ -213,6 +282,7 @@ void Texture_buffer_node::imgui()
 void Texture_buffer_node::write_parameters(nlohmann::json& out) const
 {
     m_target_size.write(out);
+    out["evaluation"] = c_evaluation_keys[static_cast<int>(m_evaluation)];
     out["pause"]  = m_pause;
     out["format"] = c_format_keys[static_cast<int>(m_format)];
     out["filter"] = c_filter_keys[static_cast<int>(m_filter)];
@@ -226,6 +296,13 @@ void Texture_buffer_node::read_parameters(const nlohmann::json& in)
     }
     m_pause = in.value("pause", m_pause);
     // An absent or unknown key keeps the current value (partial updates of texture_graph_set_parameter).
+    if (in.contains("evaluation") && in["evaluation"].is_string()) {
+        const int index = find_key(in["evaluation"].get<std::string>(), c_evaluation_keys, c_evaluation_count);
+        if (index >= 0) {
+            m_evaluation = static_cast<Buffer_evaluation>(index);
+            request_target_sizes();
+        }
+    }
     if (in.contains("format") && in["format"].is_string()) {
         const int index = find_key(in["format"].get<std::string>(), c_format_keys, c_format_count);
         if (index >= 0) {

@@ -63,6 +63,33 @@ auto texture_conversion_descriptor(const erhe::texgen::Value_type type) -> const
     return descriptors[static_cast<std::size_t>(type)];
 }
 
+auto texture_pass_through_descriptor(const erhe::texgen::Value_type type) -> const erhe::texgen::Node_descriptor&
+{
+    using erhe::texgen::Value_type;
+    static const std::array<Value_type, 3> types{Value_type::grayscale, Value_type::rgb, Value_type::rgba}; // a buffer's pins
+    static const std::array<erhe::texgen::Node_descriptor, 3> descriptors = [] {
+        std::array<erhe::texgen::Node_descriptor, 3> result{};
+        for (std::size_t i = 0; i < types.size(); ++i) {
+            erhe::texgen::Node_descriptor& d = result[i];
+            d.name   = fmt::format("pass_through_{}", erhe::texgen::value_type_name(types[i]));
+            d.label  = "Pass through";
+            d.inputs = {
+                erhe::texgen::Input_descriptor{
+                    .name               = "in",
+                    .type               = types[i],
+                    .default_expression = fmt::format("{}(0.0)", erhe::texgen::glsl_type_name(types[i])) // an unlinked buffer is black
+                }
+            };
+            for (const Value_type output_type : types) {
+                d.outputs.push_back(erhe::texgen::Output_descriptor{.type = output_type, .expression = erhe::texgen::convert("$in($uv)", types[i], output_type)});
+            }
+        }
+        return result;
+    }();
+    const std::size_t index = static_cast<std::size_t>(std::find(types.begin(), types.end(), type) - types.begin());
+    return descriptors.at(index);
+}
+
 namespace {
 
 // Depth-first builder mapping each editor node to one Compose_node, shared when

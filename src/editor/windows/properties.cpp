@@ -674,6 +674,11 @@ void Properties::scene_override_properties(erhe::scene::Scene& scene)
             return fmt::format("\n\nThis graphics backend has no GPU block encoder, so the CPU encodes. The scene's choice, which a save keeps, is {}.", to_string(scene_settings.graph_bake_encoder));
         });
     }
+    add_entry(Property_row_id::properties_graph_evaluation, "Graph Evaluation", [this, &scene_settings, scene_root]() {
+        if (imgui_enum_combo("##", scene_settings.graph_evaluation) && (m_context.texture_graph_baker != nullptr)) {
+            m_context.texture_graph_baker->on_graph_evaluation_changed(*scene_root);
+        }
+    }, "How texture graph nodes that read an input many times per texel evaluate it (Multi Warp). Faster renders the input to a texture once, which changes detail finer than its texels. Exact computes the input at every read, as Material Maker does. A node's own Evaluation overrides this.");
     const auto cache_limit = [this](int& limit_mib) -> void {
         ImGui::DragInt("##", &limit_mib, 8.0f, 0, 1024 * 1024, "%d MiB", ImGuiSliderFlags_AlwaysClamp);
         // At the release: applying a limit drops items.

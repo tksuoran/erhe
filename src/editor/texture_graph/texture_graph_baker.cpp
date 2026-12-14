@@ -500,6 +500,18 @@ void Texture_graph_baker::on_bake_family_changed(Scene_root& scene_root)
     update_compressions(scene_root);
 }
 
+void Texture_graph_baker::on_graph_evaluation_changed(Scene_root& scene_root)
+{
+    scene_root.get_prepared_keys().on_change(Prepared_key_change::settings);
+    const std::shared_ptr<Content_library> content_library = scene_root.get_content_library();
+    if (!content_library) {
+        return;
+    }
+    for (const std::shared_ptr<Graph_texture>& graph_texture : content_library->get_all<Graph_texture>()) {
+        graph_texture->on_evaluation_changed();
+    }
+}
+
 void Texture_graph_baker::on_bake_encoder_changed(Scene_root& scene_root)
 {
     update_compressions(scene_root);

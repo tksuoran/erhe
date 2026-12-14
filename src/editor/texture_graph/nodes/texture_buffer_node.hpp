@@ -7,6 +7,15 @@ namespace editor {
 
 class App_context;
 
+// Whether a buffer renders its input to a texture (doc/editor/texture_graph.md "Faster and exact evaluation").
+enum class Buffer_evaluation : unsigned int
+{
+    buffer        = 0, // always
+    scene_default = 1, // Scene_settings::graph_evaluation
+    faster        = 2, // unless the input is a texture already
+    exact         = 3  // never: the input composes into each reader
+};
+
 // Buffer node: an explicit render-to-texture cut point
 // (doc/editor/texture_graph.md; Material Maker's gen_buffer.gd). It renders its
 // connected input subtree ONCE into a persistent square texture at an absolute
@@ -52,15 +61,24 @@ public:
     [[nodiscard]] auto get_sampled_byte_count(const Texture_renderer& renderer) -> std::size_t override;
     // The buffer's texture is sampled by downstream compositions at its
     // own resolution - never display-scaled.
-    [[nodiscard]] auto uses_display_scaled_preview() const -> bool override { return false; }
+    [[nodiscard]] auto uses_display_scaled_preview() const -> bool override { return passes_input(); }
+    [[nodiscard]] auto follows_scene_evaluation() const -> bool override;
+    // Of a buffer that passes its input.
+    [[nodiscard]] auto descriptor         () const -> const erhe::texgen::Node_descriptor* override;
+    [[nodiscard]] auto compose_input_count() const -> std::size_t override;
+    [[nodiscard]] auto compose_input      (std::size_t i) const -> Texture_payload override;
 
 private:
     // Index (0..2) of the connected input pin to render, preferring the highest
     // channel count (rgba > rgb > f); -1 when nothing is connected.
     [[nodiscard]] auto connected_input_index() const -> int;
+    [[nodiscard]] auto is_exact             () const -> bool;
+    [[nodiscard]] auto passes_input         () const -> bool;
 
     Target_size           m_target_size;
     bool                  m_pause     {false};
+    Buffer_evaluation     m_evaluation{Buffer_evaluation::buffer};
+    bool                  m_input_is_texture{false}; // at the last evaluation
     Texture_target_format m_format    {Texture_target_format::float16};
     Texture_target_filter m_filter    {Texture_target_filter::linear};
     Texture_target_mipmap m_mipmap    {Texture_target_mipmap::none};
