@@ -817,6 +817,7 @@ def run_lightmap(s, pieces, columns):
     moved, _ = moved_counts(s, "flag_released_last", columns)
     check("flag set on the last partition source: the partition reverts, the tree shows again and sways",
           not state["lightmap_source"] and not state["proxy_hidden"] and (moved[0] >= MIN_CHANGED_PIXELS), f"{json.dumps(state)}, changed pixels {moved}")
+    s.e.call("lightmap_set_render", {"enabled": False})  # a viewport draws shadow maps again
     s.e.call("lightmap_revert_tiles", {})
     s.e.wait_idle()
 
@@ -1605,6 +1606,12 @@ def run_bounds(e):
     run_bounds_edge(e)
 
 
+def close_scenes(editor, kept):
+    """Closes a group's scenes: each holds a viewport with shadow maps, and ten of them exhaust a 12 GB GPU."""
+    for name in sorted(set(editor.scene_names()) - kept):
+        editor.close(name)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--editor", default=DEFAULT_EDITOR)
@@ -1634,55 +1641,82 @@ def main():
         editor.wait_idle()
         # Manual time from the start: the frames before the freeze do not move the wind time.
         editor.call("advance_time", {"mode": "manual"})
+        kept = set(editor.scene_names())
         if run_all or args.only_sway:
             scene, pieces = build_scene(editor, PIECES, ROW_CENTER)
             run_sway(Session(editor, scene), pieces)
             editor.call("advance_time", {"mode": "manual"})
+        close_scenes(editor, kept)
+
         if run_all or args.only_spectrum:
             scene, pieces = build_scene(editor, SPECTRUM_PIECES, SPECTRUM_CENTER)
             run_spectrum(Session(editor, scene, SPECTRUM_CENTER, "spectrum_"), pieces)
             editor.call("advance_time", {"mode": "manual"})
+        close_scenes(editor, kept)
+
         if run_all or args.only_flag:
             scene, pieces = build_scene(editor, FLAG_PIECES, SPECTRUM_CENTER)
             run_flag(Session(editor, scene, SPECTRUM_CENTER, "flag_"), pieces)
             editor.call("advance_time", {"mode": "manual"})
+        close_scenes(editor, kept)
+
         if run_all or args.only_branches:
             scene, pieces = build_scene(editor, BRANCH_PIECES, BRANCH_CENTER)
             run_branches(Session(editor, scene, BRANCH_CENTER, "branches_", BRANCH_CAMERA, BRANCH_SIZE), pieces)
             editor.call("advance_time", {"mode": "manual"})
+        close_scenes(editor, kept)
+
         if run_all or args.only_direction:
             scene, pieces = build_scene(editor, DIRECTION_PIECES, 0.0)
             run_direction(Session(editor, scene, 0.0, "direction_", DIRECTION_CAMERA, DIRECTION_SIZE), pieces)
             editor.call("advance_time", {"mode": "manual"})
+        close_scenes(editor, kept)
+
         if run_all or args.only_gusts:
             scene, pieces = build_scene(editor, GUST_PIECES, 0.0)
             run_gusts(Session(editor, scene, 0.0, "gusts_", GUST_CAMERA, GUST_SIZE), pieces)
             editor.call("advance_time", {"mode": "manual"})
+        close_scenes(editor, kept)
+
         if run_all or args.only_flutter:
             scene, pieces = build_scene(editor, FLUTTER_PIECES, 0.5)
             run_flutter(Session(editor, scene, 0.5, "flutter_", FLUTTER_CAMERA, FLUTTER_SIZE), pieces)
             editor.call("advance_time", {"mode": "manual"})
+        close_scenes(editor, kept)
+
         if run_all or args.only_bounds:
             run_bounds(editor)
             editor.call("advance_time", {"mode": "manual"})
+        close_scenes(editor, kept)
+
         if run_all or args.only_normals:
             scene, pieces = build_scene(editor, NORMAL_PIECES, 0.0)
             run_normals(Session(editor, scene, 0.0, "normals_", NORMAL_CAMERA, NORMAL_SIZE), pieces)
             editor.call("advance_time", {"mode": "manual"})
+        close_scenes(editor, kept)
+
         if run_all or args.only_continuity:
             scene, pieces = build_scene(editor, CONTINUITY_PIECES, CONTINUITY_X, CONTINUITY_Z)
             run_continuity(Session(editor, scene, CONTINUITY_X, "continuity_", CONTINUITY_CAMERA, CONTINUITY_SIZE), pieces)
             editor.call("advance_time", {"mode": "manual"})
+        close_scenes(editor, kept)
+
         if run_all or args.only_picking:
             scene, pieces = build_scene(editor, PICKING_PIECES, 0.0)
             run_picking(Session(editor, scene, 0.0, "picking_"), pieces)
             editor.call("advance_time", {"mode": "manual"})
+        close_scenes(editor, kept)
+
         if run_all or args.only_bake:
             run_bake(editor)
             editor.call("advance_time", {"mode": "manual"})
+        close_scenes(editor, kept)
+
         if run_all or args.only_shadow_passes:
             run_shadow_passes(editor)
             editor.call("advance_time", {"mode": "manual"})
+        close_scenes(editor, kept)
+
         if run_all or args.only_lines:
             scene, pieces = build_scene(editor, LINES_PIECES, 0.0)
             run_lines(Session(editor, scene, 0.0, "lines_"), pieces)

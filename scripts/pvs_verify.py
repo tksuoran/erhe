@@ -106,15 +106,13 @@ import json
 import math
 import os
 import random
-import re
-import subprocess
 import sys
 import time
 
 from mcp_call import rpc
 from mcp_viewport_isolation import isolate_viewport
 from occlusion_wall_check import BEHIND, BEYOND, FRONT, ROOM, box, mcp
-from visible_entries_check import LOG_PATH, launch_editor, stop_editor
+from visible_entries_check import stop_editor
 import editor_build  # noqa: E402
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -688,34 +686,6 @@ def run_wall(port, scene, args, failures):
         failures.append(f"[wall] inside the 6 m box the PVS lacks {sorted({ROOM_NAME, BEYOND_NAME} - names)}")
 
 
-def launch_with(editor, extra_args):
-    """launch_editor() with extra editor arguments (--commands)."""
-    exe = editor if os.path.isabs(editor) else os.path.join(REPO, editor)
-    os.makedirs(os.path.dirname(LOG_PATH), exist_ok=True)
-    time.sleep(3.0)  # a previous editor's last log writes
-    open(LOG_PATH, "w").close()
-    env = editor_build.check_environment()
-    process = subprocess.Popen([exe, *editor_build.MODE_ARGUMENTS] + extra_args, cwd=REPO, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    pattern = re.compile(r"MCP server: listening on 127\.0\.0\.1:(\d+) \(pid (\d+)")
-    deadline = time.monotonic() + 300.0
-    while time.monotonic() < deadline:
-        if process.poll() is not None:
-            raise RuntimeError(f"editor exited with {process.returncode} during startup; see {editor_build.LOG_FILE}")
-        try:
-            with open(LOG_PATH, "r", encoding="utf-8", errors="replace") as handle:
-                text = handle.read()
-        except OSError:
-            text = ""
-        for match in pattern.finditer(text):
-            if (int(match.group(2)) == process.pid) and ("Main loop: completed frame 12" in text):
-                return process, int(match.group(1))
-        time.sleep(1.0)
-    # No fallback to a default port: an answer there could come from another
-    # editor, and the gate would drive the wrong one.
-    process.kill()
-    raise RuntimeError("editor did not become ready (no MCP listening line of this pid in the log)")
-
-
 def content_bounds(port, scene, cell_size):
     """The static entries' bounds, as a bake without a region sees them
     (started and cancelled at once: the region defaults to them)."""
@@ -848,7 +818,7 @@ HEAVY_Y = [0.2, 4.2]
 
 
 def run_heavy(args, failures):
-    process, port = launch_with(args.editor, ["--commands", "config/editor/commands_bench_heavy.json"])
+    process, port = editor_build.launch_editor(args.editor, ["--commands", "config/editor/commands_bench_heavy.json"])
     try:
         scene = "Bench Heavy"
         wait_for_scene(port, scene, 300.0)
@@ -942,7 +912,7 @@ def bistro_images(port, scene, cells, failures):
 
 
 def run_bistro(args, failures, save_for_streaming):
-    process, port = launch_with(args.editor, [])
+    process, port = editor_build.launch_editor(args.editor, [])
     try:
         # One open, then wait until the scene is listed.
         call(port, "open_scene", {"path": BISTRO_PATH})
@@ -1016,7 +986,7 @@ def bake_streaming_scene(args, save_path):
     """Opens Bistro, bakes it (disocclusion, the region of the bistro
     section) and saves it with its PVS to save_path, a scratch file under
     logs/ (the asset in the repository is never written)."""
-    process, port = launch_with(args.editor, [])
+    process, port = editor_build.launch_editor(args.editor, [])
     try:
         call(port, "open_scene", {"path": BISTRO_PATH})
         deadline = time.monotonic() + 300.0
@@ -1120,7 +1090,7 @@ def run_streaming(args, failures):
     save_path = args.streaming_scene
     if not os.path.isfile(os.path.join(REPO, save_path)):
         bake_streaming_scene(args, save_path)
-    process, port = launch_with(args.editor, [])
+    process, port = editor_build.launch_editor(args.editor, [])
     try:
         before = set(scene_names(port))
         # load_scene: the erhe scene open that attaches the file's PVS
@@ -1292,7 +1262,7 @@ def main():
             process = None
             port = None
             try:
-                process, port = launch_editor(args.editor)
+                process, port = editor_build.launch_editor(args.editor)
                 print(f"editor pid {process.pid} on port {port}")
                 if "sampled" in sections:
                     failures += run(port, args.scene, args.samples_per_cell, [m for m in args.modes.split(",") if m])

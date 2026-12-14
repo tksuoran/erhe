@@ -212,6 +212,7 @@ class Editor:
     def __init__(self, exe, workdir=None):
         if workdir is None:
             workdir = REPO_ROOT  # read here: a script's --cwd replaces it
+        self.exe      = exe
         self.workdir  = workdir
         self.log_path = editor_build.log_path(workdir)
         self.process, port = editor_build.launch_editor(exe, working_directory=workdir)
