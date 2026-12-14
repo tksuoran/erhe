@@ -19,9 +19,6 @@ and a new task takes the next unused number, so the numbers are not in order.
 Worked in this order. Item 44 is for an Opus model (user, 2026-12-12); item 45
 follows it. The windowed check of item 48 is the user's.
 
-- **49.** Outlined, display-scaled text (`erhe::ui::Font`, `Text_renderer`): run the
-  full `ctest` and `texture_graph_smoke_test.py`, and `erhe_renderer_gpu_tests`
-  on Vulkan, Metal 4 and OpenGL; look at `hextiles` text in a window.
 - **48.** Block compression on native Metal: built, CPU and GPU; what remains is the
   user's windowed check, the Windows and Android builds, then the BC7 quality
   experiments (`doc/plans/metal_block_compression.md` "What remains").
@@ -155,9 +152,12 @@ Ask the user which to pick.
 
 ### Waiting for hardware
 
-The Quest, the external 120 Hz display or an NVIDIA GPU, as each item or its
+The Quest, the external 120 Hz display, an NVIDIA GPU or a Mac, as each item or its
 document says.
 
+- **49.** Outlined, display-scaled text (`erhe::ui::Font`, `Text_renderer`): run
+  `erhe_renderer_gpu_tests` on Metal 4. Linux passes on Vulkan and OpenGL
+  (2026-12-14).
 - **1.** Quest session follow-ups: "Quest session follow-ups" below
   (`doc/agents/quest.md` "Bistro scene data on the device").
 - **3.** PVS: the Quest wall gate (plan step 8), the bake at 10 cells per frame,

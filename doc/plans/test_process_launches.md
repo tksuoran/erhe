@@ -195,11 +195,6 @@ Considered and not done:
 Seen in the Release pass of 2026-12-12, each the same with the Debug editor
 where checked:
 
-- `texture_graph_smoke_test.py`, Debug and Release, scratch working
-  directory: `implicit-conversions` (rgba -> f gives 102, expected 204; the
-  reloaded asset has no output) and `nonfinite` (sqrt(-1) gives no NaN
-  texel). Not looked at; they belong to the texture graph work
-  (`doc/plans/texture_graph_memory.md` "State").
 - `prepared_asset_verify.py` R2.5 (read-only directory fallbacks), Release,
   scratch working directory: 400 of 401. Not run with the Debug editor.
 - `Mcp_test` cases that click or drag in the viewport fail in one of two
