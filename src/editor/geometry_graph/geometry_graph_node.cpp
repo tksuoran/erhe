@@ -7,6 +7,7 @@
 #include "config/generated/editor_settings_config.hpp"
 #include "operations/operation_stack.hpp"
 #include "renderers/sdf_raymarch_renderer.hpp"
+#include "scene/scene_root.hpp"
 #include "tools/selection_tool.hpp"
 
 #include "erhe_defer/defer.hpp"
@@ -614,6 +615,11 @@ void Geometry_graph_node::set_log_source_id(const std::size_t id)
 auto Geometry_graph_node::get_owning_graph_mesh() const -> std::shared_ptr<Graph_mesh>
 {
     return m_owning_graph_mesh.lock();
+}
+
+auto Geometry_graph_node::get_owning_scene_root() const -> std::shared_ptr<Scene_root>
+{
+    return get_hosting_scene_root(get_owning_graph_mesh().get());
 }
 
 void Geometry_graph_node::set_owning_graph_mesh(const std::shared_ptr<Graph_mesh>& graph_mesh)

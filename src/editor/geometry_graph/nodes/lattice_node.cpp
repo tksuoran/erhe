@@ -3,6 +3,7 @@
 
 #include "app_context.hpp"
 #include "graph_editor/graph_editor_widgets.hpp"
+#include "scene/scene_root.hpp"
 
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_geometry/operation/lattice_deform.hpp"
@@ -81,7 +82,7 @@ void Lattice_node::resolve_transform_reference()
     if (m_transform_node_reference.get_key().name.empty()) {
         return;
     }
-    m_transform_node_reference.resolve(*m_context.asset_manager);
+    m_transform_node_reference.resolve(*m_context.asset_manager, get_owning_scene_root().get());
 }
 
 auto Lattice_node::capture_transform() -> bool

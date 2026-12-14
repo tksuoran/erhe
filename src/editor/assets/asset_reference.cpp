@@ -129,7 +129,7 @@ void Asset_reference::set_key(const Asset_key& key)
     m_key = key;
 }
 
-auto Asset_reference::resolve(Asset_manager& manager) -> const std::shared_ptr<erhe::Item_base>&
+auto Asset_reference::resolve(Asset_manager& manager, const Scene_root* const own_scene) -> const std::shared_ptr<erhe::Item_base>&
 {
     if (m_state == Asset_resolve_state::resolved) {
         return m_resolved;
@@ -137,7 +137,7 @@ auto Asset_reference::resolve(Asset_manager& manager) -> const std::shared_ptr<e
     if (m_state == Asset_resolve_state::failed) {
         return s_empty_item; // latched; reset_resolution() allows retry
     }
-    const Asset_acquire_result acquired = manager.acquire_or_pending(m_key);
+    const Asset_acquire_result acquired = manager.acquire_or_pending(m_key, own_scene);
     if (!acquired.item) {
         if (acquired.state == Asset_acquire_state::pending) {
             // The container is loading. Never latch: resolve() is retried on

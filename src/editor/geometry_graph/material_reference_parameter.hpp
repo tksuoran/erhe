@@ -24,7 +24,7 @@ public:
 
     // Main thread only. Scene-local misses do not latch, so calls double as
     // the retry. Does not mark any node dirty.
-    void resolve();
+    void resolve(const Geometry_graph_node& node);
 
     [[nodiscard]] auto get_material() const -> std::shared_ptr<erhe::primitive::Material>;
 

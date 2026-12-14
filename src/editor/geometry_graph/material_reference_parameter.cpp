@@ -22,12 +22,12 @@ Material_reference_parameter::Material_reference_parameter(App_context& context,
     m_reference.set_user_label(user_label);
 }
 
-void Material_reference_parameter::resolve()
+void Material_reference_parameter::resolve(const Geometry_graph_node& node)
 {
     if (m_reference.get() || m_reference.get_key().name.empty()) {
         return;
     }
-    m_reference.resolve(*m_context.asset_manager);
+    m_reference.resolve(*m_context.asset_manager, node.get_owning_scene_root().get());
 }
 
 auto Material_reference_parameter::get_material() const -> std::shared_ptr<erhe::primitive::Material>
@@ -40,7 +40,7 @@ void Material_reference_parameter::imgui(Geometry_graph_node& node)
     // Per-frame retry of a deferred / broken reference while the node is
     // visible (the R2 slot-resolve cadence; scene_local misses do not latch).
     const bool was_unresolved = (m_reference.get() == nullptr) && !m_reference.get_key().name.empty();
-    resolve();
+    resolve(node);
     const std::shared_ptr<erhe::primitive::Material> current_material = get_material();
     if (was_unresolved && current_material) {
         node.mark_dirty(); // re-publish a bake made while the reference was unresolved
@@ -49,7 +49,7 @@ void Material_reference_parameter::imgui(Geometry_graph_node& node)
     // Material selection, from the owning asset's scene content library (the
     // asset's Item_host is its owning scene; falls back to the single scene
     // root when the asset cannot say).
-    std::shared_ptr<Scene_root> scene_root = get_hosting_scene_root(node.get_owning_graph_mesh().get());
+    std::shared_ptr<Scene_root> scene_root = node.get_owning_scene_root();
     if (!scene_root) {
         scene_root = m_context.app_scenes->get_single_scene_root();
     }

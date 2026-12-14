@@ -263,13 +263,14 @@ public:
     // now, so these never report `pending`. This is what the user-facing verbs
     // keep using (asset browser / Scene_root context menu / debug_acquire).
     auto acquire(const Asset_key& key) -> std::shared_ptr<erhe::Item_base>;
-    auto acquire(const Asset_key& key, std::string& out_error) -> std::shared_ptr<erhe::Item_base>;
+    // own_scene: see Asset_reference::resolve().
+    auto acquire(const Asset_key& key, std::string& out_error, const Scene_root* own_scene = nullptr) -> std::shared_ptr<erhe::Item_base>;
 
     // Pending-capable acquire (plan 2.9): a container that is loading reports
     // `pending` with a null item rather than failing. Used by Asset_reference
     // and, from step 6 on, by the parse-time substitution sites, which must
     // suspend rather than silently keep an imported copy.
-    auto acquire_or_pending(const Asset_key& key) -> Asset_acquire_result;
+    auto acquire_or_pending(const Asset_key& key, const Scene_root* own_scene = nullptr) -> Asset_acquire_result;
 
     // Queue an asynchronous load of an erhe-authored glTF scene. The handle
     // is returned immediately, before the load has advanced at all - the
@@ -310,9 +311,11 @@ public:
     [[nodiscard]] auto get_load_task_count() const -> std::size_t;
 
     // The most recent failed loads (oldest first, at most
-    // c_max_failed_loads), recorded when their tasks are reaped.
+    // c_max_failed_loads).
     [[nodiscard]] auto get_failed_loads() const -> const std::vector<Asset_load_failure>&;
     void clear_failed_loads();
+    // Records and announces a load that failed; load tasks and the synchronous paths.
+    void report_failed_load(const std::filesystem::path& path, std::string_view error);
 
     // This frame's GPU upload allowance for the asynchronous loads
     // (doc/editor/async_asset_loading.md "Upload budget while loading"):
@@ -568,7 +571,6 @@ private:
     // Cancels every live load task and BLOCKS until their workers are idle.
     // Called from the destructor; see the definition for why it must block.
     void cancel_and_reap_load_tasks();
-    void record_failed_load(const Asset_load_handle& handle);
 
     // Live Asset_load_task count (plan 2.12). Mirrors m_load_tasks, kept as
     // an atomic because the idle accounting is read from stale-data guards
@@ -624,7 +626,7 @@ private:
 
     auto resolve_builtin     (const Asset_key& key, std::string& out_error) const -> std::shared_ptr<erhe::Item_base>;
     auto resolve_in_container(const Asset_container_record& record, const Asset_key& key, std::string& out_error) const -> std::shared_ptr<erhe::Item_base>;
-    auto resolve_scene_local (const Asset_key& key, std::string& out_error) const -> std::shared_ptr<erhe::Item_base>;
+    auto resolve_scene_local (const Asset_key& key, std::string& out_error, const Scene_root* own_scene = nullptr) const -> std::shared_ptr<erhe::Item_base>;
 
     // Points the path index at the record's (possibly new) path: releases
     // the slot the record held, then claims the new one. A path already

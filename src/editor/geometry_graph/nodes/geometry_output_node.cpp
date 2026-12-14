@@ -319,7 +319,7 @@ void Geometry_output_node::apply_evaluated_to_scene()
     // set for a node in a graph.
     const std::shared_ptr<Graph_mesh> owning_graph_mesh = get_owning_graph_mesh();
     if (owning_graph_mesh) {
-        m_material_parameter.resolve(); // main thread; deferred key resolves here at the latest
+        m_material_parameter.resolve(*this); // main thread; deferred key resolves here at the latest
         Graph_mesh_baked_products products;
         products.geometry            = std::move(m_evaluated_geometry);
         products.primitive           = std::move(m_evaluated_primitive);

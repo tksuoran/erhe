@@ -6,6 +6,7 @@
 #include "assets/asset_manager.hpp"
 #include "editor_log.hpp"
 #include "windows/item_reference.hpp"
+#include "scene/scene_root.hpp"
 
 #include "erhe_math/curve_path.hpp"
 #include "erhe_scene/curve.hpp"
@@ -78,7 +79,7 @@ void Sdf_curve_profile_node::resolve_reference()
     if (m_curve_reference.get() || m_curve_reference.get_key().name.empty()) {
         return;
     }
-    m_curve_reference.resolve(*m_context.asset_manager);
+    m_curve_reference.resolve(*m_context.asset_manager, get_owning_scene_root().get());
     if (m_curve_reference.get()) {
         subscribe();
         capture_profile();

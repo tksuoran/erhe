@@ -7133,6 +7133,67 @@ TEST_F(Mcp_test, chained_mesh_operations_each_apply_to_the_result_of_the_one_bef
     advance_frames(client, 3);
 }
 
+// A geometry graph names its material in its own scene, also when another open
+// scene has one of the same name (doc/editor/asset_manager.md "Resolution precedence and the ambiguity policy").
+TEST_F(Mcp_test, graph_material_name_resolves_in_the_scene_of_the_graph)
+{
+    Mcp_env&          env           = Mcp_env::get();
+    Mcp_client&       client        = env.client();
+    const std::string material_name = "shared_name_material";
+
+    const std::size_t other_material = ensure_material(client, env.scene_name(), material_name);
+    ASSERT_NE(other_material, 0u);
+
+    const std::vector<std::string> before = scene_names(client);
+    client.call_tool("create_scene", json::object());
+    advance_frames(client, 6);
+    std::string scene;
+    for (const std::string& name : scene_names(client)) {
+        if (std::find(before.begin(), before.end(), name) == before.end()) {
+            scene = name;
+        }
+    }
+    ASSERT_FALSE(scene.empty());
+    const std::size_t own_material = ensure_material(client, scene, material_name);
+    ASSERT_NE(own_material, 0u);
+    ASSERT_NE(own_material, other_material);
+
+    ASSERT_FALSE(client.call_tool("create_graph_mesh", json{{"name", "material name graph"}, {"scene_name", scene}}).is_error);
+    Mcp_client::Tool_result box    = client.call_tool("geometry_graph_add_node", json{{"type", "box"}});
+    Mcp_client::Tool_result output = client.call_tool("geometry_graph_add_node", json{{"type", "output"}});
+    ASSERT_FALSE(box.is_error) << box.text;
+    ASSERT_FALSE(output.is_error) << output.text;
+    ASSERT_FALSE(client.call_tool("geometry_graph_set_parameter", json{
+        {"node_id", output.payload.at("id")}, {"parameters", {{"material", material_name}}}
+    }).is_error);
+    ASSERT_FALSE(client.call_tool("geometry_graph_connect", json{
+        {"source_node_id", box.payload.at("id")}, {"source_slot", 0}, {"sink_node_id", output.payload.at("id")}, {"sink_slot", 0}
+    }).is_error);
+    ASSERT_FALSE(client.call_tool("get_geometry_graph", json::object()).is_error); // evaluation barrier
+    ASSERT_FALSE(client.call_tool("create_node", json{{"name", "material name node"}, {"scene_name", scene}}).is_error);
+    advance_frames(client, 2);
+    ASSERT_FALSE(client.call_tool("set_node_graph_mesh", json{
+        {"scene_name", scene}, {"node_name", "material name node"}, {"graph_mesh", "material name graph"}
+    }).is_error);
+    ASSERT_TRUE(wait_until_idle(client, 30000));
+
+    std::size_t mesh = 0;
+    Mcp_client::Tool_result nodes = client.call_tool("get_scene_nodes", json{{"scene_name", scene}});
+    ASSERT_FALSE(nodes.is_error) << nodes.text;
+    for (const json& node : nodes.payload.at("nodes")) {
+        if (node.value("name", "") == "material name node Mesh") {
+            mesh = node.at("id").get<std::size_t>();
+        }
+    }
+    ASSERT_NE(mesh, 0u) << nodes.text;
+    const Record_slot slot = read_record_slot(client, scene, mesh);
+    ASSERT_TRUE(slot.found);
+    EXPECT_EQ(slot.material_id, own_material);
+
+    EXPECT_FALSE(client.call_tool("close_scene", json{{"scene_name", scene}}).is_error);
+    advance_frames(client, 3);
+}
+
 // A registered mesh mirrored by its scale moves to the draw lists of the other
 // winding and back (doc/erhe/draw_list_renderer.md R10b).
 TEST_F(Mcp_test, a_mirrored_scale_moves_a_mesh_to_the_lists_of_the_other_winding)

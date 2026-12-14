@@ -99,7 +99,7 @@ void Brush_geometry_node::resolve_reference()
     if (m_brush_reference.get_key().name.empty()) {
         return;
     }
-    m_brush_reference.resolve(*m_context.asset_manager);
+    m_brush_reference.resolve(*m_context.asset_manager, get_owning_scene_root().get());
     const std::shared_ptr<Brush> brush = m_brush_reference.get_as<Brush>();
     if (brush) {
         m_source_geometry = brush->get_geometry();
@@ -262,7 +262,7 @@ void Scene_mesh_geometry_node::resolve_reference()
     if (m_mesh_reference.get_key().name.empty()) {
         return;
     }
-    m_mesh_reference.resolve(*m_context.asset_manager);
+    m_mesh_reference.resolve(*m_context.asset_manager, get_owning_scene_root().get());
     if (m_mesh_reference.get()) {
         capture_source_geometry();
         mark_dirty();

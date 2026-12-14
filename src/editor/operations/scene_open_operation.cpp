@@ -187,12 +187,25 @@ void queue_open_scene_gltf(
     }
 
     // Blocking path (async_gltf_load off), scan included.
+    const auto report_failure = [&context, &path](const std::string_view error) {
+        if (context.asset_manager != nullptr) {
+            context.asset_manager->report_failed_load(path, error);
+        }
+    };
+    const auto finish = [&report_failure, &on_erhe_scene_opened](const std::shared_ptr<Scene_root>& scene_root) {
+        if (!scene_root) {
+            report_failure("the file does not read as an erhe scene");
+        } else if (on_erhe_scene_opened) {
+            on_erhe_scene_opened(scene_root);
+        }
+    };
     if (is_prepared_asset_path(path)) {
         if (!prepared_open) {
             prepared_open = std::make_shared<Prepared_open>(resolve_prepared_open(path, get_prepared_build_formats(context)));
         }
         if (prepared_open->kind == Prepared_open_kind::failed) {
             log_operations->error("Open scene: '{}' failed: {}", erhe::file::to_string(path), prepared_open->error);
+            report_failure(prepared_open->error);
             return;
         }
         log_prepared_open(path, *prepared_open);
@@ -201,20 +214,19 @@ void queue_open_scene_gltf(
             return;
         }
         std::shared_ptr<Scene_root> scene_root = editor::open_scene_gltf(context, path, prepared_open.get());
-        if (scene_root && on_erhe_scene_opened) {
-            on_erhe_scene_opened(scene_root);
-        }
+        finish(scene_root);
         return;
     }
-    if (erhe_scene_open == Erhe_scene_open::full_scene) {
-        const Gltf_scan_summary summary = editor::scan_gltf(path);
-        if (is_erhe_scene(summary.extensions_used)) {
-            std::shared_ptr<Scene_root> scene_root = editor::open_scene_gltf(context, path);
-            if (scene_root && on_erhe_scene_opened) {
-                on_erhe_scene_opened(scene_root);
-            }
-            return;
-        }
+    const Gltf_scan_summary summary = editor::scan_gltf(path);
+    if (!summary.errors.empty()) {
+        log_operations->error("Open scene: '{}' failed: {}", erhe::file::to_string(path), summary.errors.front());
+        report_failure(summary.errors.front());
+        return;
+    }
+    if ((erhe_scene_open == Erhe_scene_open::full_scene) && is_erhe_scene(summary.extensions_used)) {
+        std::shared_ptr<Scene_root> scene_root = editor::open_scene_gltf(context, path);
+        finish(scene_root);
+        return;
     }
     log_operations->info("Open scene: '{}' opens as foreign glTF", erhe::file::to_string(path));
     context.operation_stack->queue(std::make_shared<Scene_open_operation>(path));

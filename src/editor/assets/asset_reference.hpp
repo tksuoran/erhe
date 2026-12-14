@@ -13,6 +13,7 @@ namespace erhe {
 namespace editor {
 
 class Asset_manager;
+class Scene_root;
 
 enum class Asset_resolve_state : int {
     unresolved = 0,
@@ -60,7 +61,9 @@ public:
     // on success. On success with a name-resolved key, the key self-heals
     // upward: it learns the asset's uid so the reference re-persists with
     // uid addressing (plan D1).
-    auto resolve(Asset_manager& manager) -> const std::shared_ptr<erhe::Item_base>&;
+    // own_scene: the scene the reference belongs to; a scene_local name means
+    // its asset before a same-named one of another open scene.
+    auto resolve(Asset_manager& manager, const Scene_root* own_scene = nullptr) -> const std::shared_ptr<erhe::Item_base>&;
 
     // Adopt an already-loaded asset object (e.g. a drag-and-drop payload):
     // sets the key from the manager's make_key() and registers this

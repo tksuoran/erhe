@@ -515,7 +515,9 @@ sees a fast failure. The reap is where the outcome is handed on:
 `get_failed_loads()` (the most recent eight, oldest first, kept until
 `clear_failed_loads()`), and after the reap sends `Asset_load_failed_message`
 synchronously on `App_message_bus::asset_load_failed`, before the frame's
-prepare phase. Readers:
+prepare phase. With `load.async_gltf_load` off, the blocking paths (scene open,
+import, prefab template) record and announce their failures with the same call,
+`Asset_manager::report_failed_load()`. Readers:
 
 - The Operations window lists the failed loads under its progress bars, with
   a "Clear failed loads" button.

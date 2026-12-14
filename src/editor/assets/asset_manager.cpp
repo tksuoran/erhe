@@ -399,16 +399,18 @@ void Asset_manager::clear_failed_loads()
     m_failed_loads.clear();
 }
 
-void Asset_manager::record_failed_load(const Asset_load_handle& handle)
+void Asset_manager::report_failed_load(const std::filesystem::path& path, const std::string_view error)
 {
-    std::string error = handle.get_error();
-    if (error.empty()) {
-        error = "failed";
-    }
+    verify_main_thread();
     if (m_failed_loads.size() >= c_max_failed_loads) {
         m_failed_loads.erase(m_failed_loads.begin());
     }
-    m_failed_loads.push_back(Asset_load_failure{.path = handle.get_path(), .error = std::move(error)});
+    m_failed_loads.push_back(Asset_load_failure{.path = path, .error = error.empty() ? std::string{"failed"} : std::string{error}});
+    // A copy: a subscriber may start another load.
+    const Asset_load_failure failure = m_failed_loads.back();
+    m_app_message_bus.asset_load_failed.send_message(
+        Asset_load_failed_message{.path = failure.path, .error = failure.error}
+    );
 }
 
 void Asset_manager::cancel_loads_for_scene(const Scene_root* const scene_root)
@@ -473,25 +475,22 @@ void Asset_manager::tick(Asset_load_tick_context& tick_context)
     // (plan 2.3 invariant 4). A failed load's outcome is recorded here, as
     // its handle leaves get_load_handles() with the task.
     const std::size_t before = m_load_tasks.size();
-    std::size_t       failed_count = 0;
+    std::vector<std::shared_ptr<Asset_load_handle>> failed_handles;
     std::erase_if(
         m_load_tasks,
-        [this, &failed_count](const std::unique_ptr<Asset_load_task>& task) {
+        [&failed_handles](const std::unique_ptr<Asset_load_task>& task) {
             if (!editor::is_settled(task->get_state()) || !task->is_worker_idle()) {
                 return false;
             }
             if (task->get_state() == Asset_load_state::failed) {
-                record_failed_load(*task->get_handle());
-                ++failed_count;
+                failed_handles.push_back(task->get_handle());
             }
             return true;
         }
     );
     // Sent after the reap: a subscriber may queue another load.
-    for (std::size_t i = m_failed_loads.size() - std::min(failed_count, m_failed_loads.size()); i < m_failed_loads.size(); ++i) {
-        m_app_message_bus.asset_load_failed.send_message(
-            Asset_load_failed_message{.path = m_failed_loads[i].path, .error = m_failed_loads[i].error}
-        );
+    for (const std::shared_ptr<Asset_load_handle>& handle : failed_handles) {
+        report_failed_load(handle->get_path(), handle->get_error());
     }
     if (m_load_tasks.size() != before) {
         m_load_task_count.store(m_load_tasks.size(), std::memory_order_relaxed);
@@ -570,11 +569,11 @@ auto Asset_manager::get_load_task_count() const -> std::size_t
     return m_load_task_count.load(std::memory_order_relaxed);
 }
 
-auto Asset_manager::acquire_or_pending(const Asset_key& key) -> Asset_acquire_result
+auto Asset_manager::acquire_or_pending(const Asset_key& key, const Scene_root* const own_scene) -> Asset_acquire_result
 {
     verify_main_thread();
     Asset_acquire_result result{};
-    result.item = acquire(key, result.error);
+    result.item = acquire(key, result.error, own_scene);
     if (result.item) {
         result.state = Asset_acquire_state::resolved;
         return result;
@@ -598,7 +597,7 @@ auto Asset_manager::acquire(const Asset_key& key) -> std::shared_ptr<erhe::Item_
     return item;
 }
 
-auto Asset_manager::acquire(const Asset_key& key, std::string& out_error) -> std::shared_ptr<erhe::Item_base>
+auto Asset_manager::acquire(const Asset_key& key, std::string& out_error, const Scene_root* const own_scene) -> std::shared_ptr<erhe::Item_base>
 {
     verify_main_thread();
     switch (key.scope) {
@@ -617,7 +616,7 @@ auto Asset_manager::acquire(const Asset_key& key, std::string& out_error) -> std
             return resolve_in_container(*record, key, out_error);
         }
         case Asset_scope::scene_local: {
-            return resolve_scene_local(key, out_error);
+            return resolve_scene_local(key, out_error, own_scene);
         }
         case Asset_scope::none:
         default: {
@@ -695,7 +694,7 @@ auto Asset_manager::resolve_in_container(const Asset_container_record& record, c
     return {};
 }
 
-auto Asset_manager::resolve_scene_local(const Asset_key& key, std::string& out_error) const -> std::shared_ptr<erhe::Item_base>
+auto Asset_manager::resolve_scene_local(const Asset_key& key, std::string& out_error, const Scene_root* const own_scene) const -> std::shared_ptr<erhe::Item_base>
 {
     const Asset_type_info* info = get_asset_type_info(key.type);
     if (info == nullptr) {
@@ -707,9 +706,9 @@ auto Asset_manager::resolve_scene_local(const Asset_key& key, std::string& out_e
         return {};
     }
 
-    // Deterministic resolution order (plan risk 6): the manager registry
-    // first (builtins, then containers in path order), then open scene
-    // libraries in registration order; the first match wins and
+    // Deterministic resolution order (plan risk 6): the reference's own
+    // scene first, then the manager registry (builtins, then containers in
+    // path order), then the open scenes in registration order; the first match wins and
     // multi-matches are debug-logged. Match counting dedupes by object
     // identity (R5.5): a path-bound open scene's record entries and the
     // scene library walk below find the SAME object - one object is one
@@ -732,6 +731,45 @@ auto Asset_manager::resolve_scene_local(const Asset_key& key, std::string& out_e
         }
     };
 
+    const auto consider_scene = [&key, &consider, info](const Scene_root& scene_root) {
+        if (key.type == Asset_type::mesh) {
+            // Meshes are scene content, not library entries: match by the
+            // mesh prim's name over the scene's nodes.
+            scene_root.get_scene().for_each_node([&](const std::shared_ptr<erhe::scene::Node>& node) {
+                const std::shared_ptr<erhe::scene::Mesh> mesh = erhe::scene::get_mesh(node.get());
+                if (mesh && (mesh->get_name() == key.name)) {
+                    consider(mesh);
+                }
+                return true;
+            });
+            return;
+        }
+        if (key.type == Asset_type::node) {
+            // Scene nodes are scene content, not library entries: match by
+            // node name over the scene's nodes.
+            scene_root.get_scene().for_each_node([&](const std::shared_ptr<erhe::scene::Node>& node) {
+                if (node && (node->get_name() == key.name)) {
+                    consider(node);
+                }
+                return true;
+            });
+            return;
+        }
+        const std::shared_ptr<Content_library> library = scene_root.get_content_library();
+        const uint64_t kind_type_bit = Content_library::get_kind_type_bit_of_type(info->item_type_bit);
+        if (!library || (kind_type_bit == 0)) {
+            return;
+        }
+        for (const std::shared_ptr<erhe::Item_base>& item : library->get_all_of_kind(kind_type_bit)) {
+            if (item && (item->get_name() == key.name)) {
+                consider(item);
+            }
+        }
+    };
+
+    if (own_scene != nullptr) {
+        consider_scene(*own_scene);
+    }
     {
         const auto type_it = m_builtins.find(key.type);
         if (type_it != m_builtins.end()) {
@@ -760,39 +798,7 @@ auto Asset_manager::resolve_scene_local(const Asset_key& key, std::string& out_e
         }
     }
     for (const std::shared_ptr<Scene_root>& scene_root : m_app_scenes.get_scene_roots()) {
-        if (key.type == Asset_type::mesh) {
-            // Meshes are scene content, not library entries: match by the
-            // mesh prim's name over the scene's nodes.
-            scene_root->get_scene().for_each_node([&](const std::shared_ptr<erhe::scene::Node>& node) {
-                const std::shared_ptr<erhe::scene::Mesh> mesh = erhe::scene::get_mesh(node.get());
-                if (mesh && (mesh->get_name() == key.name)) {
-                    consider(mesh);
-                }
-                return true;
-            });
-            continue;
-        }
-        if (key.type == Asset_type::node) {
-            // Scene nodes are scene content, not library entries: match by
-            // node name over the scene's nodes.
-            scene_root->get_scene().for_each_node([&](const std::shared_ptr<erhe::scene::Node>& node) {
-                if (node && (node->get_name() == key.name)) {
-                    consider(node);
-                }
-                return true;
-            });
-            continue;
-        }
-        const std::shared_ptr<Content_library> library = scene_root->get_content_library();
-        const uint64_t kind_type_bit = Content_library::get_kind_type_bit_of_type(info->item_type_bit);
-        if (!library || (kind_type_bit == 0)) {
-            continue;
-        }
-        for (const std::shared_ptr<erhe::Item_base>& item : library->get_all_of_kind(kind_type_bit)) {
-            if (item && (item->get_name() == key.name)) {
-                consider(item);
-            }
-        }
+        consider_scene(*scene_root);
     }
 
     if (!match) {

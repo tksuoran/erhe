@@ -162,7 +162,17 @@ Item_insert_remove_operation::Item_insert_remove_operation(const Parameters& par
 void Item_insert_remove_operation::on_materials_changed(App_context& context) const
 {
     // A material entering or leaving a content library changes which kit layout items read.
-    if ((context.level_kits != nullptr) && erhe::is<erhe::primitive::Material>(m_item.get())) {
+    if (context.level_kits == nullptr) {
+        return;
+    }
+    bool has_material = false;
+    m_item->for_each<erhe::primitive::Material>( // a Scope takes its materials along
+        [&has_material](erhe::primitive::Material&) {
+            has_material = true;
+            return false;
+        }
+    );
+    if (has_material) {
         context.level_kits->on_scene_materials_changed();
     }
 }

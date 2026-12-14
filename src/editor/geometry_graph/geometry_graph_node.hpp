@@ -24,6 +24,7 @@ namespace editor {
 class App_context;
 class Geometry_graph;
 class Graph_mesh;
+class Scene_root;
 
 // Applies the Geometry::process() flags every generator / operation node
 // needs on its output geometry, so downstream operation nodes find
@@ -156,6 +157,8 @@ public:
     // nodes. The output node uses it to publish its evaluated products
     // to the asset instead of creating a self-owned scene node.
     [[nodiscard]] auto get_owning_graph_mesh() const -> std::shared_ptr<Graph_mesh>;
+    // The scene of the owning Graph Mesh; null while neither is there.
+    [[nodiscard]] auto get_owning_scene_root() const -> std::shared_ptr<Scene_root>;
     void set_owning_graph_mesh(const std::shared_ptr<Graph_mesh>& graph_mesh);
 
     // Per-node mesh preview thumbnails (texture-graph-style; enabled per

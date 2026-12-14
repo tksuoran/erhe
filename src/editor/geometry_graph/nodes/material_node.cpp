@@ -13,7 +13,7 @@ Material_node::Material_node(App_context& context)
 
 void Material_node::prepare_for_evaluation()
 {
-    m_material_parameter.resolve();
+    m_material_parameter.resolve(*this);
     m_captured_material = m_material_parameter.get_material();
 }
 

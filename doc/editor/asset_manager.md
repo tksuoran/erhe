@@ -134,6 +134,11 @@ container and the ambiguity (e.g. "name 'X' is ambiguous in container 'Y'
 guessing. The remedies are stamping uids into the file (any erhe export
 does) or renaming in the authoring tool.
 
+A `scene_local` name is looked up first in the scene the reference belongs to
+(the `own_scene` of `Asset_reference::resolve()`, which the geometry graph
+nodes pass), then in the builtins, the loaded containers in path order and the
+other open scenes. The first match wins, and several are logged.
+
 Keys **self-heal upward**: a key resolved via the name fallback learns the
 asset's uid and re-persists with it, so stored keys migrate to uid
 addressing organically on each save.

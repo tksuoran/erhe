@@ -554,7 +554,12 @@ void Prefab_library::get_or_load_async(
         }
     );
     if (!handle) {
-        on_ready(get_or_load(canonical_path, prim_path, variant_selections)); // async_gltf_load is off
+        // async_gltf_load is off
+        const std::shared_ptr<Prefab> prefab = get_or_load(canonical_path, prim_path, variant_selections);
+        if (!prefab) {
+            m_context.asset_manager->report_failed_load(canonical_path, "the prefab did not load");
+        }
+        on_ready(prefab);
     }
 }
 

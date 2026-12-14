@@ -1390,6 +1390,10 @@ auto make_import_gltf_operation(
             std::chrono::duration_cast<std::chrono::milliseconds>(parse_duration).count()
         );
 
+        if (!gltf_data.errors.empty() && (context.asset_manager != nullptr)) {
+            context.asset_manager->report_failed_load(path, gltf_data.errors.front());
+        }
+
         // Detach root_node from temp_scene before it goes out of scope. The
         // Item_insert_remove_operation sub-op below will attach root_node to
         // scene_root_node on execute().

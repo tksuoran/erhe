@@ -325,11 +325,6 @@ Plans: `doc/plans/prepared_assets_design.md` (D8 per-step "Open" notes),
   flag,Level Kit window foliage brush"` fails: the Brush tool's hover does
   not follow the second pointer move. What "anchor snap" leaves behind is
   not in `editor_state()`.
-- A Debug editor is busy about 10 s on four chained `catmull_clark` steps
-  on eight boxes: MCP requests queued meanwhile expire ("dropped expired
-  'close_scene'") and `reset_editor_state` times out with scenes left
-  (2026-12-07). `Mcp_test.scene_close_and_reset_with_mesh_operations_and_import_in_flight`
-  chains three steps, which a Debug editor serves in time.
 - Injected pointer input does not reach the viewport in the windowed
   OpenXR Debug clang build on Linux (2026-12-12, level kit texcoords D2):
   `scripts/level_tools_verify.py` loses the kit preview after its Alt +
@@ -351,10 +346,6 @@ Plans: `doc/plans/prepared_assets_design.md` (D8 per-step "Open" notes),
   its 60 s; it passed alone, in two runs of the `Mcp_test` group and in
   the next full run. The busy owner was not captured (no
   `--output-on-failure`).
-- A geometry graph output node given the material name "Titanium" in a
-  new scene resolved to the Default Scene's Titanium, not the new scene's
-  (seen 2026-12-06 while fixing the scene-close courtesy unload; suspect
-  `Material_reference_parameter` name resolution across scenes).
 - The Material Maker import survey times out on the largest site graphs
   (site ids 1105, 1181) in the Debug Metal build: frames are
   GPU-bound (`wait_for_frame_gpu_completion`, 5 s main loop stalls), not
@@ -395,12 +386,6 @@ Plans: `doc/plans/prepared_assets_design.md` (D8 per-step "Open" notes),
   (U+F00E3) were seen rendering blank in the item tree (feature icons);
   check the glyph range built in `imgui_renderer.cpp`
   (`ICON_MIN_MDI`..`ICON_MAX_MDI`, `ImWchar` width).
-- `Mesh_operation::make_entries()` holds the scene's `item_host_mutex` for
-  the whole geometry computation of an async mesh operation, so the main
-  thread stalls in `flush_draw_lists` while it runs (five chained
-  Catmull-Clark steps on eight boxes time out an MCP request in a headless
-  Release run). The lock should cover the reads of the scene only
-  (`doc/plans/worker_executors.md` D5.5). Found at worker executors step 3.
 - Scene close under running tasks has had no thread sanitizer run: the
   sanitizer tree is not built on the Linux machine (disk), and its editor is
   windowed. The scenario is the `mcp_server_tests` case
@@ -414,14 +399,6 @@ Plans: `doc/plans/prepared_assets_design.md` (D8 per-step "Open" notes),
   last piece is refreshed and replaces a navigation clear or settings edit
   made in the window. The raytrace kickoff of the open still works on the
   loaded primitives that the refresh replaces (worker time only).
-- Mirroring a registered mesh at run time is fatal: `set_node_transform` with
-  scale [-1, 1, 1] on a placed kit piece, or `level_place_pieces` under a
-  mirrored parent, logs "Runtime negative-determinant flip on registered mesh
-  ... not supported in initial scope" and `Draw_list_scene::flush_pending()`
-  (`draw_list_scene.cpp`) asserts `observed_negative_determinant ==
-  object.negative_determinant`. A mirrored kit piece's snap to surface has
-  unit tests only until this is fixed (`doc/editor/level_tools.md` "Surface
-  placement").
 - A headless Metal Debug editor once stopped in the render thread's "tick:
   submit + end_frame" (watchdog "Main loop STALLED") during the persistence
   group of `scripts/level_tools_verify.py` (2026-11-18, step 79 work); the
@@ -487,9 +464,6 @@ Plans: `doc/plans/prepared_assets_design.md` (D8 per-step "Open" notes),
   Same signature as KhronosGroup/SPIRV-Tools issue 6711 (open); the pin
   already holds the one merged fix (PR 6885). Next: capture the module that
   triggers it.
-- With `load.async_gltf_load` off, a failed synchronous load is not
-  recorded in `Asset_manager::get_failed_loads()` (Operations and MCP
-  `get_async_status` report nothing for it).
 - Quest: a launch with no scene aborts in `scene_view.cpp:332`.
 - Quest: `render_scene_image` crashes (SIGSEGV in
   `Render_pass::start_render_pass` from `Shadow_renderer::draw` in the capture
@@ -530,10 +504,6 @@ Plans: `doc/plans/prepared_assets_design.md` (D8 per-step "Open" notes),
 - Kit pieces: `set_item_style` and `set_prefab_template_property` can
   carry `Kit_piece.connectors_enabled` / `Kit_piece.disabled_connectors`
   values without the write check of `check_connector_switch_write()`.
-- Kit layout outlines: removing a whole Scope that holds materials does not
-  drop the outline cache (`Level_kits::on_scene_materials_changed()` runs
-  only when a Material itself is the inserted or removed item), so a layout
-  naming such a material keeps its outline until its next value change.
 - A bot blocked by another bot reports `stuck` and stays until its next
   planning event (`doc/editor/character_controller.md` "Bots"); in a
   round the game's rules give it the player's position again after each
