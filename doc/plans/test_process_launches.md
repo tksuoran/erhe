@@ -194,8 +194,12 @@ Considered and not done:
    A terrain of 2 x 2 regions of 256 is made or loaded in 2 s (7 s and 5 s
    before its noise ran on scalars and its raytraces and body shapes on the
    workers); what is left of that is the chunk meshes on the main thread.
-   Not measured: `sdf_function_verify`, `mesh_modeling_verify`, the texture
-   graph ones.
+   `mesh_modeling_verify` 12 s. Next: measure `sdf_function_verify` and the
+   texture graph ones, then look at the `uv` and `follow` groups.
+   Not run yet: `terrain_verify.py --only-resample-limit` since it became a
+   group of its own, and a whole `ctest` on the commits of 2026-12-14 from
+   the scalar terrain noise on (due before the push). The gain of the
+   terrain chunks' worker builds in Release is not measured.
 
 ## Known failures
 
