@@ -4,10 +4,14 @@ default_editor() is the editor of the first build tree of this platform that has
 names another. MODE_ARGUMENTS goes on the command line of every editor a verify script launches:
 --headless, or nothing with ERHE_VERIFY_WINDOWED=1, for what only a window shows.
 check_environment() and measurement_environment() are the environment of such an editor.
+launch_editor() launches one and returns once it serves MCP calls.
 """
 
 import os
+import re
+import subprocess
 import sys
+import time
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -66,3 +70,43 @@ def default_editor():
     if named:
         return named
     return next((path for path in _CANDIDATES if os.path.isfile(os.path.join(REPO_ROOT, path))), _CANDIDATES[0])
+
+
+def launch_editor(editor_exe, extra_arguments=(), working_directory=REPO_ROOT, environment=None, stderr_path=None, timeout_s=300.0):
+    """Launches an editor (a path relative to the repository root, or absolute) and returns (process, port) once its log names
+    the MCP port of this process and frame 12 is done. The environment is check_environment() unless given."""
+    exe = editor_exe if os.path.isabs(editor_exe) else os.path.join(REPO_ROOT, editor_exe)
+    if not os.path.isfile(exe):
+        raise RuntimeError(f"no editor at {exe}")
+    log = log_path(working_directory)
+    os.makedirs(os.path.dirname(log), exist_ok=True)
+    open(log, "w").close()
+    flags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
+    with open(stderr_path or os.devnull, "w", encoding="utf-8") as stderr_file:
+        process = subprocess.Popen([exe, *MODE_ARGUMENTS, *extra_arguments], cwd=working_directory,
+                                   env=check_environment() if environment is None else environment,
+                                   creationflags=flags, stdout=subprocess.DEVNULL, stderr=stderr_file)
+    try:
+        return process, _wait_ready(process, log, timeout_s)
+    except BaseException:  # an interrupt too: nothing else knows the process yet
+        process.kill()
+        process.wait()
+        raise
+
+
+def _wait_ready(process, log, timeout_s):
+    pattern = re.compile(r"MCP server: listening on 127\.0\.0\.1:(\d+) \(pid (\d+)")
+    deadline = time.monotonic() + timeout_s
+    while time.monotonic() < deadline:
+        with open(log, "r", encoding="utf-8", errors="replace") as handle:
+            text = handle.read()
+        ports = [int(m.group(1)) for m in pattern.finditer(text) if int(m.group(2)) == process.pid]
+        if ports and ("Main loop: completed frame 12" in text):
+            return ports[0]
+        # Before the MCP server answers, the log is the only report: read it again after a while, or at once when the process exits.
+        try:
+            code = process.wait(timeout=0.1)
+        except subprocess.TimeoutExpired:
+            continue
+        raise RuntimeError(f"editor exited with {code} during startup; see {log}")
+    raise RuntimeError(f"editor did not become ready; see {log}")

@@ -54,6 +54,7 @@ import zlib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import editor_build  # noqa: E402
 
+from erhe_mcp import DEFAULT_TIMEOUT_S  # noqa: E402
 from prepared_asset_verify import REPO_ROOT, Editor  # noqa: E402
 
 DEFAULT_EDITOR = editor_build.default_editor()
@@ -545,10 +546,10 @@ class Session:
         self.linked   = set()   # (node id, input slot) of the links made through connect()
         self.passthrough = {}   # output slot -> input slot of the node under check, from PASSTHROUGH_OUTPUTS
 
-    def call(self, tool, arguments=None, timeout_s=10.0):
+    def call(self, tool, arguments=None, timeout_s=DEFAULT_TIMEOUT_S):
         return self.editor.call(tool, arguments, timeout_s)
 
-    def try_call(self, tool, arguments=None, timeout_s=10.0):
+    def try_call(self, tool, arguments=None, timeout_s=DEFAULT_TIMEOUT_S):
         """(payload, None) on success, (None, error text) on an error result."""
         try:
             return self.call(tool, arguments, timeout_s), None

@@ -62,7 +62,6 @@ several ICDs, VK_DRIVER_FILES).
 import argparse
 import json
 import os
-import re
 import subprocess
 import sys
 import time
@@ -126,38 +125,11 @@ def mask_name(mask):
 
 
 def launch_editor(editor_exe, port, extra_args):
-    """Launch a headless editor without a default scene; return (process,
-    port). The editor is identified by its pid in its 'MCP server:
-    listening' log line."""
-    exe = editor_exe if os.path.isabs(editor_exe) else os.path.join(REPO_ROOT, editor_exe)
-    if not os.path.isfile(exe):
-        raise RuntimeError(f"no editor at {exe}")
-    log_path = editor_build.log_path(REPO_ROOT)
-    env = editor_build.check_environment()
-    env["ERHE_MCP_PORT"] = str(port)
-    flags = 0
-    if os.name == "nt":
-        flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NO_WINDOW
-    command = [exe, *editor_build.MODE_ARGUMENTS, "--commands", os.path.join("config", "editor", "commands_empty.json")] + list(extra_args)
-    process = subprocess.Popen(command, cwd=REPO_ROOT, env=env, creationflags=flags,
-                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    pattern = re.compile(r"MCP server: listening on 127\.0\.0\.1:(\d+) \(pid (\d+)")
-    deadline = time.monotonic() + 300.0
-    while time.monotonic() < deadline:
-        if process.poll() is not None:
-            raise RuntimeError(f"editor exited with {process.returncode} during startup; see {editor_build.LOG_FILE}")
-        try:
-            with open(log_path, "r", encoding="utf-8", errors="replace") as handle:
-                text = handle.read()
-        except OSError:
-            text = ""
-        for match in pattern.finditer(text):
-            if int(match.group(2)) == process.pid:
-                if "Main loop: completed frame 12" in text[match.end():]:
-                    return process, int(match.group(1))
-        time.sleep(1.0)
-    process.kill()
-    raise RuntimeError("editor did not become ready")
+    """Launch a headless editor without a default scene; return (process, port)."""
+    env = dict(editor_build.check_environment(), ERHE_MCP_PORT=str(port))
+    return editor_build.launch_editor(
+        editor_exe, ("--commands", os.path.join("config", "editor", "commands_empty.json"), *extra_args), environment=env
+    )
 
 
 def stop_editor(c, process):

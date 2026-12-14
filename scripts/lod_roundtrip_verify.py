@@ -37,7 +37,6 @@ import hashlib
 import json
 import math
 import os
-import re
 import signal
 import struct
 import subprocess
@@ -54,34 +53,6 @@ DEFAULT_EDITOR = editor_build.default_editor()
 MESHES         = ("torus", "capsule")
 LEVEL_COUNT    = 6
 TARGET         = [0.0, 1.0, -4.0]
-
-
-def launch_editor(editor_exe):
-    exe = editor_exe if os.path.isabs(editor_exe) else os.path.join(REPO_ROOT, editor_exe)
-    if not os.path.isfile(exe):
-        raise RuntimeError(f"no editor at {exe}")
-    os.makedirs(os.path.dirname(LOG_PATH), exist_ok=True)
-    open(LOG_PATH, "w").close()
-    env = editor_build.check_environment()
-    flags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
-    process = subprocess.Popen([exe, *editor_build.MODE_ARGUMENTS], cwd=REPO_ROOT, env=env, creationflags=flags,
-                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    deadline = time.monotonic() + 300.0
-    pattern = re.compile(r"MCP server: listening on 127\.0\.0\.1:(\d+) \(pid (\d+)")
-    while time.monotonic() < deadline:
-        if process.poll() is not None:
-            raise RuntimeError(f"editor exited with {process.returncode} during startup; see {editor_build.LOG_FILE}")
-        try:
-            with open(LOG_PATH, "r", encoding="utf-8", errors="replace") as handle:
-                text = handle.read()
-            matches = [m for m in pattern.finditer(text) if int(m.group(2)) == process.pid]
-            if matches and ("Main loop: completed frame 12" in text):
-                return process, int(matches[0].group(1))
-        except OSError:
-            pass
-        time.sleep(1.0)
-    process.kill()
-    raise RuntimeError("editor did not become ready")
 
 
 # --- The soup GLB -------------------------------------------------------------
@@ -213,7 +184,7 @@ class Roundtrip:
                     return
             else:
                 idle_count = 0
-            time.sleep(0.3)
+            self.call("wait_frames", {"frames": 1})
         raise RuntimeError("editor not idle")
 
     def wait_scene(self, name, timeout=120.0):
@@ -221,7 +192,7 @@ class Roundtrip:
         while time.monotonic() < deadline:
             if any(scene["name"] == name for scene in self.call("list_scenes")["scenes"]):
                 return
-            time.sleep(0.3)
+            self.call("wait_frames", {"frames": 1})
         raise RuntimeError(f"no scene {name}")
 
     def load(self, path):
@@ -392,7 +363,7 @@ def main():
     args = parser.parse_args()
     os.makedirs(args.out, exist_ok=True)
 
-    process, port = launch_editor(args.editor)
+    process, port = editor_build.launch_editor(args.editor)
     try:
         Roundtrip(McpClient(port), args.out).run()
     finally:

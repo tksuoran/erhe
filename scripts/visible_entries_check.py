@@ -25,19 +25,15 @@ Usage: python3 scripts/visible_entries_check.py [--editor <editor>]
 """
 
 import argparse
-import json
 import os
-import re
 import subprocess
 import sys
-import time
 
 from occlusion_wall_check import BEHIND, EYE, FRONT, box, mcp
 from mcp_viewport_isolation import isolate_viewport
 import editor_build  # noqa: E402
 
 REPO     = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-LOG_PATH = editor_build.log_path(REPO)
 
 WALL_NAME    = "occlusion_wall"
 BEHIND_NAMES = [f"occlusion_behind_{i}" for i in range(len(BEHIND))]
@@ -52,32 +48,6 @@ ALPHA_SHOWN   = "visible_alpha_test_kept"
 # the wall, above the boxes' silhouettes: the back pose sees their back faces.
 DOUBLE_SIDED  = "visible_double_sided_rectangle"
 SINGLE_SIDED  = "visible_single_sided_rectangle"
-
-
-def launch_editor(editor):
-    exe = editor if os.path.isabs(editor) else os.path.join(REPO, editor)
-    if not os.path.isfile(exe):
-        raise RuntimeError(f"no editor at {exe}")
-    os.makedirs(os.path.dirname(LOG_PATH), exist_ok=True)
-    open(LOG_PATH, "w").close()
-    env = editor_build.check_environment()
-    process = subprocess.Popen([exe, *editor_build.MODE_ARGUMENTS], cwd=REPO, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    pattern = re.compile(r"MCP server: listening on 127\.0\.0\.1:(\d+) \(pid (\d+)")
-    deadline = time.monotonic() + 240.0
-    while time.monotonic() < deadline:
-        if process.poll() is not None:
-            raise RuntimeError(f"editor exited with {process.returncode} during startup; see {editor_build.LOG_FILE}")
-        try:
-            with open(LOG_PATH, "r", encoding="utf-8", errors="replace") as handle:
-                text = handle.read()
-        except OSError:
-            text = ""
-        for match in pattern.finditer(text):
-            if (int(match.group(2)) == process.pid) and ("Main loop: completed frame 12" in text):
-                return process, int(match.group(1))
-        time.sleep(1.0)
-    process.kill()
-    raise RuntimeError("editor did not become ready")
 
 
 def stop_editor(port, process):
@@ -130,7 +100,7 @@ def run(port, scene, repeats):
             "scene_name": scene, "shape": "rectangle", "name": name, "width": 0.8, "height": 0.6,
             "front_face": True, "back_face": False, "position": [x, 2.5, -9.0], "motion_mode": "none", "material_name": material
         })
-    time.sleep(1.0) # the property write is applied on the next frame
+    mcp(port, "wait_frames", {"frames": 2}) # the property write is applied on the next frame
 
     # The viewport camera's pose, as set above.
     front_pose = {"position": EYE, "orientation": [0.0, 0.0, 0.0, 1.0]}
@@ -193,7 +163,7 @@ def main():
     process = None
     port = None
     try:
-        process, port = launch_editor(args.editor)
+        process, port = editor_build.launch_editor(args.editor)
         print(f"editor pid {process.pid} on port {port}")
         failures = run(port, args.scene, args.repeats)
     finally:

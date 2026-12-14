@@ -84,7 +84,6 @@ import argparse
 import hashlib
 import math
 import os
-import re
 import signal
 import subprocess
 import sys
@@ -95,7 +94,6 @@ import editor_build  # noqa: E402
 from erhe_mcp import McpClient, check_true, report  # noqa: E402
 
 REPO_ROOT      = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-LOG_PATH       = editor_build.log_path(REPO_ROOT)
 DEFAULT_EDITOR = editor_build.default_editor()
 TORUS_POSITION = [0.0, 0.8, -4.0]
 LEVEL_COUNT    = 6
@@ -106,34 +104,6 @@ OUTLINE_THRESHOLD = 16.0
 # on_demand: classified frames each outline capture waits after an edit
 # (more than the frames in flight of any backend).
 OUTLINE_SETTLE_FRAMES = 8
-
-
-def launch_editor(editor_exe):
-    exe = editor_exe if os.path.isabs(editor_exe) else os.path.join(REPO_ROOT, editor_exe)
-    if not os.path.isfile(exe):
-        raise RuntimeError(f"no editor at {exe}")
-    os.makedirs(os.path.dirname(LOG_PATH), exist_ok=True)
-    open(LOG_PATH, "w").close()
-    env = editor_build.check_environment()
-    flags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
-    process = subprocess.Popen([exe, *editor_build.MODE_ARGUMENTS], cwd=REPO_ROOT, env=env, creationflags=flags,
-                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    deadline = time.monotonic() + 300.0
-    pattern = re.compile(r"MCP server: listening on 127\.0\.0\.1:(\d+) \(pid (\d+)")
-    while time.monotonic() < deadline:
-        if process.poll() is not None:
-            raise RuntimeError(f"editor exited with {process.returncode} during startup; see {editor_build.LOG_FILE}")
-        try:
-            with open(LOG_PATH, "r", encoding="utf-8", errors="replace") as handle:
-                text = handle.read()
-            matches = [m for m in pattern.finditer(text) if int(m.group(2)) == process.pid]
-            if matches and ("Main loop: completed frame 12" in text):
-                return process, int(matches[0].group(1))
-        except OSError:
-            pass
-        time.sleep(1.0)
-    process.kill()
-    raise RuntimeError("editor did not become ready")
 
 
 def box_distance(origin, center, extent):
@@ -187,7 +157,7 @@ class Dolly:
             status = self.call("get_async_status")
             if status.get("idle", False):
                 break
-            time.sleep(0.5)
+            self.call("wait_frames", {"frames": 1})
         info = self.call("get_lod_info", {"scene_name": self.scene, "node_id": self.torus})
         levels = info["primitives"][0]["levels"]
         self.errors = [level["error"] for level in levels]
@@ -489,7 +459,7 @@ def main():
     args = parser.parse_args()
     os.makedirs(args.out, exist_ok=True)
 
-    process, port = launch_editor(args.editor)
+    process, port = editor_build.launch_editor(args.editor)
     try:
         client = McpClient(port)
         scene  = client.call("list_scenes")["scenes"][0]["name"]

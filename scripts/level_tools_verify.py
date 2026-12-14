@@ -276,6 +276,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import editor_build  # noqa: E402
+from erhe_mcp import DEFAULT_TIMEOUT_S  # noqa: E402
 import prepared_asset_verify as pav  # noqa: E402
 from prepared_asset_verify import Editor, check  # noqa: E402
 from mcp_viewport_isolation import isolate_viewport  # noqa: E402
@@ -23186,7 +23187,7 @@ class Window_layout:
             else:
                 self.raw_call("set_window_visibility", {"title": self.titles[name], "visible": False})
 
-    def call(self, tool, arguments=None, timeout_s=10.0):
+    def call(self, tool, arguments=None, timeout_s=DEFAULT_TIMEOUT_S):
         """Editor.call: a window a call shows, or addresses by name, is docked first; a hide undocks it."""
         arguments = arguments or {}
         if tool == "set_window_visibility":

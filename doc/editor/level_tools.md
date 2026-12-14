@@ -3350,8 +3350,7 @@ scene's foliage index; a foliage shape gives its items their default radius.
   the scene BVH half a second after they are painted. A headless MCP run
   has no hover and commits once per stamp: an item stays outside the BVH
   for the next 30 stamps, and every candidate ray of a stamp visits each
-  such item (Debug, a stamp of 302 attempts: 0.9 s over 300 such items, 9 s
-  over 1,200).
+  such item's box.
 
 ### Wind
 

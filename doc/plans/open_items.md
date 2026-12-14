@@ -422,13 +422,6 @@ Plans: `doc/plans/prepared_assets_design.md` (D8 per-step "Open" notes),
   run end to end: it was written on 2026-11-15 while the user's editor was
   open, and only its read-only queries were checked against that editor. Run
   it at the next hand-off and fix what fails.
-- The Save Scene warning "glTF export: reference material 'Rendertarget
-  Node' has no file-scope asset key" (after the Hotbar's rendertarget node
-  entered the scene) did not appear in 5 saves of
-  `scripts/terrain_verify.py --only-surface` on 2026-11-29. After one
-  `--only-place` run of `scripts/level_tools_verify.py` without it, remove
-  its two warning filters (the surface group's `PAINT_KNOWN_WARNINGS`,
-  the place group's `unrelated` list) and this line.
 - SPIRV-Tools `MergeReturnPass` aborts in a Debug editor (assertion in
   `Instruction::unique_id()` from `UserEntryLess` during a def-use update in
   `MergeReturnPass::BranchToBlock`), reached from the shader statistics job
@@ -752,18 +745,6 @@ carrying 1,000 items.
   `Active_scene_changed_message` (`Selection::get_active_scene_root()`,
   `doc/editor/selection.md` "The active scene"); no defect is known from
   it.
-- `scripts/terrain_verify.py` resample group: the 17 region Big Terrain's
-  `terrain_create` takes about 7 s in one MCP call against the client's
-  10 s timeout; with another editor run beside it the whole run stops
-  with TimeoutError (2026-11-30). Run it alone.
-- `scripts/terrain_verify.py` on a Debug editor on macOS: `terrain_create`
-  of the navigation and walkability tool groups takes longer than the
-  client's 10 s request timeout (2026-11-30). The groups pass with a longer
-  timeout; the script needs one of its own for that call.
-- `scripts/texture_graph_smoke_test.py` `settle()` waits a fixed number of
-  frames before most exports. An export already waits for the programs and
-  renders it samples, so the calls can go; run the whole script after
-  removing them.
 - `scripts/viewport_input_focus_verify.py` needs `--launch`: without it
   the script attaches to whatever editor holds port 3743.
 - `scripts/viewport_input_focus_verify.py` fails check 6.1 (a brush dragged
@@ -781,10 +762,6 @@ carrying 1,000 items.
   `res/editor/scenes/` while the running editor still holds the stores
   open after `close_scene`, which Windows refuses (WinError 32). The files
   stay behind (gitignored).
-- `scripts/shader_fp16_verify.py` station `grazing` times out in the
-  Windows headless Debug editor: `create_shape` of the 192 x 96 uv sphere
-  takes about 10.6 s against the 10 s MCP client timeout. The other four
-  stations pass.
 - `Mcp_test.get_async_status_reports_background_work` times out (60 s) on
   the first `ctest -L editor` run after a shader source change in Debug:
   the shader module stats are recomputed on the cold SPIR-V cache and
@@ -793,8 +770,6 @@ carrying 1,000 items.
   background_idle" failed once on 2026-11-29 and passed on every rerun; a
   timing dependence in the cancel path of the texture coordinate job or in
   the check, not looked into.
-- `scripts/mesh_modeling_verify.py` has no section selection, so its
-  component box and paint select checks run only with the whole script.
 - `ctest -L editor`: `Mcp_test.undo_of_gltf_import_clears_the_animation_target`
   failed once of two runs on Linux headless (2026-11-20); not looked into.
 - `Mcp_test.mouse_drag_on_a_transform_handle_moves_the_selection` fails
@@ -804,14 +779,11 @@ carrying 1,000 items.
   the drag or the threshold is off on that tree.
 - Deterministic clock and no time-based sleeps (AGENTS.md "Waiting for the
   editor: no time-based sleeps"; `doc/testing.md` "Verify scripts"). The
-  scripts that launch the editor through `prepared_asset_verify.Editor` and
+  scripts that launch the editor through `editor_build.launch_editor()` and
   `mcp_server_tests` follow the rule. These launch the editor themselves
   without `ERHE_DETERMINISTIC_CLOCK=1` and still sleep on editor waits:
-  `shadow_map_cache_check.py`, `creations/common.py`,
-  `shadow_verify.py`, `gi_verify.py`, `visible_entries_check.py`,
-  `shader_fp16_verify.py`, `shadow_fit_ab.py`, `mesh_modeling_verify.py`,
-  `mesh_ab_capture.py`, `lod_dolly_verify.py`, `lod_roundtrip_verify.py`,
-  `physics_node_pose_gate.py`, `attr_encoding_ab.py`,
+  `shadow_map_cache_check.py`, `creations/common.py`, `shadow_fit_ab.py`,
+  `mesh_ab_capture.py`, `physics_node_pose_gate.py`, `attr_encoding_ab.py`,
   `brush_geometry_queue_soak.py`, `usd_wg_asset_survey.py`. Scripts that
   drive an editor someone else started also sleep on editor waits:
   `test_editor_mcp.py`, `occlusion_wall_check.py`,

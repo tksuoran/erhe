@@ -80,7 +80,7 @@ rendering, followed by undo. The editor's stderr (where a crash stack goes) is w
 logs/editor_stderr.txt.
 
 Usage:
-    py -3 scripts/mesh_modeling_verify.py [--editor <path to editor.exe>]
+    py -3 scripts/mesh_modeling_verify.py [--editor <path to editor.exe>] [--only <section>,<section>]
 
 Exit code 0 when every check passes; otherwise the failing checks are named.
 """
@@ -88,56 +88,27 @@ Exit code 0 when every check passes; otherwise the failing checks are named.
 import argparse
 import math
 import os
-import re
-import subprocess
 import sys
-import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import editor_build  # noqa: E402
 from erhe_mcp import McpClient, check_true, report  # noqa: E402
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-LOG_PATH = editor_build.log_path(REPO_ROOT)
 STDERR_PATH = os.path.join(REPO_ROOT, "logs", "editor_stderr.txt")
 DEFAULT_EDITOR = editor_build.default_editor()
 BOX = "mm_box"
 
 
 def launch_editor(editor_exe):
-    exe = editor_exe if os.path.isabs(editor_exe) else os.path.join(REPO_ROOT, editor_exe)
-    if not os.path.isfile(exe):
-        raise RuntimeError(f"no editor at {exe}")
-    os.makedirs(os.path.dirname(LOG_PATH), exist_ok=True)
-    open(LOG_PATH, "w").close()
-    env = editor_build.check_environment()
-    flags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
     # The cpptrace crash stack goes to stderr; keep it for the post-mortem.
-    stderr_file = open(STDERR_PATH, "w", encoding="utf-8")
-    process = subprocess.Popen([exe, *editor_build.MODE_ARGUMENTS], cwd=REPO_ROOT, env=env, creationflags=flags,
-                               stdout=subprocess.DEVNULL, stderr=stderr_file)
-    stderr_file.close()
-    deadline = time.monotonic() + 180.0
-    pattern = re.compile(r"MCP server: listening on 127\.0\.0\.1:(\d+)")
-    while time.monotonic() < deadline:
-        if process.poll() is not None:
-            raise RuntimeError(f"editor exited with {process.returncode} during startup; see {editor_build.LOG_FILE} and logs/editor_stderr.txt")
-        try:
-            with open(LOG_PATH, "r", encoding="utf-8", errors="replace") as handle:
-                text = handle.read()
-            match = pattern.search(text)
-            if match and ("Main loop: completed frame 12" in text):
-                return process, int(match.group(1))
-        except OSError:
-            pass
-        time.sleep(1.0)
-    process.kill()
-    raise RuntimeError("editor did not become ready")
+    return editor_build.launch_editor(editor_exe, stderr_path=STDERR_PATH)
 
 
 class Editor:
-    def __init__(self, client, scene):
+    def __init__(self, client, scene, process):
         self.c = client
+        self.process = process
         self.scene = scene
 
     def call(self, tool, args=None):
@@ -459,7 +430,6 @@ def wait_idle(e, tries=600):
         if all(int(status.get(key, 0)) == 0 for key in keys):
             e.advance(1)
             return True
-        time.sleep(0.05)
     return False
 
 
@@ -482,14 +452,35 @@ def undo_and_check(e, label, node_name, expected):
     expect(f"{label}: undo restores the counts", geometry_counts(e, node_name), expected)
 
 
-def run_delete_dissolve(e):
-    """Delete and dissolve (doc/plans/mesh_modeling.md section 4.3)."""
-    e.call("clear_mesh_component_selection")
-    e.call("set_mesh_component_mode", {"mode": "object"})
+def ensure_cc_box(e):
+    """The Catmull-Clark box the sections share, made by the first that needs it, out of the way of the pointer."""
+    nodes = e.call("get_scene_nodes", {"scene_name": e.scene})["nodes"]
+    if any(node["name"] == CC_BOX for node in nodes):
+        return
     e.call("create_shape", {"scene_name": e.scene, "shape": "box", "name": CC_BOX, "steps": [0, 0, 0], "motion_mode": "none"})
     e.advance(4)
     e.call("catmull_clark", {"scene_name": e.scene, "node_name": CC_BOX})
     wait_idle(e)
+    e.call("set_node_transform", {"scene_name": e.scene, "node_name": CC_BOX, "translation": [0.0, -200.0, 0.0]})
+    e.advance(2)
+
+
+def hover_viewport(e):
+    """Keyboard commands need the pointer over a viewport, and Delete and Ctrl+X its focus; the first hover also puts the
+    Hotbar's node into the scene."""
+    viewport = e.call("get_viewports")["viewports"][0]
+    e.call("set_window_visibility", {"title": viewport["title"], "visible": True, "focus": True})
+    x = viewport["x"] + (viewport["width"] / 2.0)
+    y = viewport["y"] + (viewport["height"] / 2.0)
+    e.call("inject_input_events", {"events": [{"type": "mouse_move", "x": x, "y": y, "frame": 0}]})
+    e.advance(3)
+
+
+def run_delete_dissolve(e):
+    """Delete and dissolve (doc/plans/mesh_modeling.md section 4.3)."""
+    e.call("clear_mesh_component_selection")
+    e.call("set_mesh_component_mode", {"mode": "object"})
+    ensure_cc_box(e)
     base = geometry_counts(e, CC_BOX)
     expect("Catmull-Clark box -> 26 vertices, 48 edges, 24 facets", base, (26, 48, 24))
     v, ed, f = base
@@ -610,6 +601,7 @@ def run_merge(e):
     """Merge (doc/plans/mesh_modeling.md section 4.4)."""
     e.call("clear_mesh_component_selection")
     e.call("set_mesh_component_mode", {"mode": "object"})
+    ensure_cc_box(e)
     base = geometry_counts(e, CC_BOX)
     expect("merge: Catmull-Clark box at its base counts", base, (26, 48, 24))
     v, ed, f = base
@@ -789,6 +781,7 @@ def run_slide(e):
     doc/editor/transform.md "Scalar edits") on the Catmull-Clark box."""
     e.call("clear_mesh_component_selection")
     e.call("set_mesh_component_mode", {"mode": "object"})
+    ensure_cc_box(e)
     e.call("set_node_transform", {
         "scene_name": e.scene, "node_name": CC_BOX,
         "translation": [0.0, -200.0, 0.0], "rotation_xyzw": [0.0, 0.0, 0.0, 1.0]
@@ -1106,6 +1099,7 @@ def run_loop_cut(e):
 
     # The Catmull-Clark box: the ring from a middle edge closes across a quad
     # around the box (8 edges): (26 + 8, 48 + 16, 24 + 8).
+    ensure_cc_box(e)
     cc_base = geometry_counts(e, CC_BOX)
     expect("loop cut: Catmull-Clark box at its base counts", cc_base, (26, 48, 24))
     cc_p = vertex_positions(e, CC_BOX, range(cc_base[0]))
@@ -1209,7 +1203,7 @@ def run_loop_cut(e):
     e.advance(2)
 
 
-def run_empty_results(e, process):
+def run_empty_results(e):
     """Operations whose result has no facet: the mesh keeps an empty
     primitive that renders and raytraces nothing (doc/erhe/primitive.md
     "Empty primitives"), the editor keeps running, and undo restores the box."""
@@ -1220,7 +1214,7 @@ def run_empty_results(e, process):
     e.advance()
 
     def check_alive_and_rendering(label):
-        check_true(f"{label}: editor alive", process.poll() is None, f"exit code {process.poll()}")
+        check_true(f"{label}: editor alive", e.process.poll() is None, f"exit code {e.process.poll()}")
         shot = e.call("capture_screenshot", {})
         check_true(f"{label}: capture_screenshot works", int(shot.get("width", 0)) > 0, str(shot))
         image = e.call("render_scene_image", {
@@ -2261,11 +2255,7 @@ def run_normals_smooth(e):
     expect("recalculate: undo returns to the two flipped faces", outward_facets(e, BOX), {**all_out, 0: False, 2: False})
 
     # The keys, with the pointer over a viewport.
-    viewport = e.call("get_viewports")["viewports"][0]
-    x = viewport["x"] + (viewport["width"] / 2.0)
-    y = viewport["y"] + (viewport["height"] / 2.0)
-    e.call("inject_input_events", {"events": [{"type": "mouse_move", "x": x, "y": y, "frame": 0}]})
-    e.advance(3)
+    hover_viewport(e)
     e.call("set_mesh_component_mode", {"mode": "face"})
     select_on(e, BOX, facets=list(range(6)))
     frames = frame_node_count(e)
@@ -2295,6 +2285,7 @@ def run_normals_smooth(e):
 
     # Smooth one vertex of the Catmull-Clark box with factor 1: it lands on
     # the average of its edge-connected neighbours.
+    ensure_cc_box(e)
     vertex_count, _, facet_count = geometry_counts(e, CC_BOX)
     facets = e.call("get_mesh_attribute_values", {
         "scene_name": e.scene, "node_name": CC_BOX, "domain": "facet", "indices": list(range(facet_count))
@@ -2342,10 +2333,7 @@ def run_normals_smooth(e):
     e.call("set_mesh_component_mode", {"mode": "object"})
 
 
-def run(e):
-    # First, while nothing is object-selected: it moves the box.
-    run_region_select(e)
-
+def run_select(e):
     # Flush: a facet selects its edges and vertices.
     e.select(mode="face", facets=[0])
     expect("face mode, facet 0 -> 4 vertices, 4 edges, 1 facet", e.counts(), (4, 4, 1))
@@ -2418,51 +2406,50 @@ def run(e):
     e.call("clear_mesh_component_selection")
     e.call("set_mesh_component_mode", {"mode": "object"})
 
-    run_loop_select_mcp(e)
-    run_loop_select_clicks(e)
 
-    # It moves the box.
-    run_transform_in_component_mode(e)
-
-    run_delete_dissolve(e)
-
-    run_merge(e)
-
-    run_subdivide_edges(e)
-
-    run_slide(e)
-
-    run_loop_cut(e)
-
-    run_inset(e)
-
-    run_bevel(e)
-
-    run_split_rip_separate(e)
-
-    run_knife(e)
-
-    run_fill_connect(e)
-
-    run_bridge(e)
-
-    run_normals_smooth(e)
+# In the order of the whole run: region_select first, while nothing is object-selected (it moves the box).
+SECTIONS = {
+    "region_select":   run_region_select,
+    "select":          run_select,
+    "loop_select_mcp": run_loop_select_mcp,
+    "loop_select":     run_loop_select_clicks,
+    "transform":       run_transform_in_component_mode,  # moves the box
+    "delete_dissolve": run_delete_dissolve,
+    "merge":           run_merge,
+    "subdivide_edges": run_subdivide_edges,
+    "slide":           run_slide,
+    "loop_cut":        run_loop_cut,
+    "inset":           run_inset,
+    "bevel":           run_bevel,
+    "split":           run_split_rip_separate,
+    "knife":           run_knife,
+    "fill_connect":    run_fill_connect,
+    "bridge":          run_bridge,
+    "normals_smooth":  run_normals_smooth,
+    "empty_results":   run_empty_results
+}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--editor", default=DEFAULT_EDITOR)
+    parser.add_argument("--only", help="comma separated sections to run alone: " + ", ".join(SECTIONS))
     args = parser.parse_args()
+    names = args.only.split(",") if args.only else list(SECTIONS)
+    unknown = [name for name in names if name not in SECTIONS]
+    if unknown:
+        parser.error(f"no section {', '.join(unknown)}; the sections are {', '.join(SECTIONS)}")
 
     process, port = launch_editor(args.editor)
     try:
         client = McpClient(port)
         scene = client.call("list_scenes")["scenes"][0]["name"]
-        e = Editor(client, scene)
+        e = Editor(client, scene, process)
         e.call("create_shape", {"scene_name": scene, "shape": "box", "name": BOX, "steps": [0, 0, 0], "motion_mode": "none"})
         e.advance(4)
-        run(e)
-        run_empty_results(e, process)
+        hover_viewport(e)
+        for name in names:
+            SECTIONS[name](e)
     finally:
         process.kill()
     return report()

@@ -72,7 +72,7 @@ def _wrap_category(owner, name, category):
 def _wrap_call():
     original = erhe_mcp.McpClient.call
 
-    def call(self, tool, arguments=None, timeout_s=10.0):
+    def call(self, tool, arguments=None, timeout_s=erhe_mcp.DEFAULT_TIMEOUT_S):
         begin = time.monotonic()
         try:
             return original(self, tool, arguments, timeout_s)

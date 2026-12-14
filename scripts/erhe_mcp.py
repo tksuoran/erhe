@@ -20,6 +20,10 @@ import urllib.request
 # Matches the editor's default preferred port; both sides honor ERHE_MCP_PORT.
 DEFAULT_PORT = int(os.environ.get("ERHE_MCP_PORT", "3743"))
 
+# How long a call may take: a tool works on the editor's main thread, and one that makes a large mesh or a terrain takes
+# over 10 s in a Debug build. Only an editor that hangs reaches it.
+DEFAULT_TIMEOUT_S = 60.0
+
 
 class McpClient:
     def __init__(self, port: int = DEFAULT_PORT) -> None:
@@ -33,7 +37,7 @@ class McpClient:
             if token:
                 self.headers["Authorization"] = f"Bearer {token}"
 
-    def rpc(self, method: str, params: dict, timeout_s: float = 10.0) -> dict:
+    def rpc(self, method: str, params: dict, timeout_s: float = DEFAULT_TIMEOUT_S) -> dict:
         self.next_id += 1
         request = {
             "jsonrpc": "2.0",
@@ -49,7 +53,7 @@ class McpClient:
             raise RuntimeError(f"JSON-RPC error from {method}: {reply['error']}")
         return reply["result"]
 
-    def call(self, tool: str, arguments: dict | None = None, timeout_s: float = 10.0) -> dict:
+    def call(self, tool: str, arguments: dict | None = None, timeout_s: float = DEFAULT_TIMEOUT_S) -> dict:
         """Call a tool and return its JSON payload (parsed from the text content).
         A tool that waits for editor work (a deferred barrier) takes a longer timeout_s."""
         result = self.rpc("tools/call", {"name": tool, "arguments": arguments or {}}, timeout_s)

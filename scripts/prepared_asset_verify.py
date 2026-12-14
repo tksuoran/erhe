@@ -166,7 +166,7 @@ import zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import editor_build  # noqa: E402
-from erhe_mcp import McpClient  # noqa: E402
+from erhe_mcp import DEFAULT_TIMEOUT_S, McpClient  # noqa: E402
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LOG_PATH  = editor_build.log_path(REPO_ROOT)
@@ -212,44 +212,19 @@ class Editor:
     def __init__(self, exe, workdir=None):
         if workdir is None:
             workdir = REPO_ROOT  # read here: a script's --cwd replaces it
-        self.exe = exe if os.path.isabs(exe) else os.path.join(REPO_ROOT, exe)
-        if not os.path.isfile(self.exe):
-            raise RuntimeError(f"no editor at {self.exe}")
         self.workdir  = workdir
         self.log_path = editor_build.log_path(workdir)
-        os.makedirs(os.path.dirname(self.log_path), exist_ok=True)
-        open(self.log_path, "w").close()
-        env = editor_build.check_environment()
-        flags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
-        self.process = subprocess.Popen([self.exe, *editor_build.MODE_ARGUMENTS], cwd=workdir, env=env, creationflags=flags,
-                                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.process, port = editor_build.launch_editor(exe, working_directory=workdir)
         LAUNCHED.append(self)
-        pattern = re.compile(r"MCP server: listening on 127\.0\.0\.1:(\d+) \(pid (\d+)")
-        deadline = time.monotonic() + 300.0
-        while time.monotonic() < deadline:
-            if self.process.poll() is not None:
-                raise RuntimeError(f"editor exited with {self.process.returncode} during startup; see {self.log_path}")
-            text = self.read_log()
-            ports = [int(m.group(1)) for m in pattern.finditer(text) if int(m.group(2)) == self.process.pid]
-            if ports and ("Main loop: completed frame 12" in text):
-                self.client = McpClient(ports[0])
-                # The image checks compare forms and runs at full detail: the LOD chains of a
-                # World-space mesh item are simplified from baked vertices, so coarse levels differ.
-                self.call("set_graphics_preset", {"lod_enabled": False})
-                return
-            # Before the MCP server answers, the log is the only report: read it again once the
-            # process has run a while longer, or at once when it exits.
-            try:
-                self.process.wait(timeout=0.1)
-            except subprocess.TimeoutExpired:
-                pass
-        self.process.kill()
-        raise RuntimeError("editor did not become ready")
+        self.client = McpClient(port)
+        # The image checks compare forms and runs at full detail: the LOD chains of a
+        # World-space mesh item are simplified from baked vertices, so coarse levels differ.
+        self.call("set_graphics_preset", {"lod_enabled": False})
 
     def read_log(self):
         return read_log(self.log_path)
 
-    def call(self, tool, arguments=None, timeout_s=10.0):
+    def call(self, tool, arguments=None, timeout_s=DEFAULT_TIMEOUT_S):
         return self.client.call(tool, arguments or {}, timeout_s)
 
     def wait_frames(self, frames=1):

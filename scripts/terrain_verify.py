@@ -3676,9 +3676,9 @@ def run_place(editor):
     run_place_foliage(editor, scene)  # closes the scene
     # Two warnings of other subsystems: a kit item drag's preview material (R5.2b) and the hovered view's Hotbar quad
     # material in the glTF export.
-    unrelated = ("Material 'Kit Stone' on mesh 'brush-Block' entered scene", "glTF export: reference material 'Rendertarget Node' has no file-scope asset key")
-    warnings = [line for line in group_warnings(log_start) if not any(text in line for text in unrelated)]
-    check("place: the group logs no warning or error besides the two unrelated ones", warnings == [], "; ".join(warnings[:3])[:400])
+    unrelated = "Material 'Kit Stone' on mesh 'brush-Block' entered scene"
+    warnings = [line for line in group_warnings(log_start) if unrelated not in line]
+    check("place: the group logs no warning or error besides the unrelated one", warnings == [], "; ".join(warnings[:3])[:400])
 
 
 def terrain_ray_down(editor, scene, name, x, z):
@@ -5225,8 +5225,7 @@ PAINT_S3     = [30.0, 15.0]    # region 1: the paint stroke of the paint-only sa
 
 # The GPU timer pool of several open scenes (doc/plans/open_items.md), the box generator's normal fallback and the
 # Hotbar quad material's glTF export warning.
-PAINT_KNOWN_WARNINGS = ("GPU timer slot pool exhausted", "Used fallback smooth normal",
-                        "glTF export: reference material 'Rendertarget Node' has no file-scope asset key")
+PAINT_KNOWN_WARNINGS = ("GPU timer slot pool exhausted", "Used fallback smooth normal")
 
 
 def paint_call(editor, scene, tool, **arguments):

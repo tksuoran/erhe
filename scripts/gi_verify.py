@@ -90,7 +90,6 @@ import datetime
 import json
 import math
 import os
-import re
 import shutil
 import statistics
 import subprocess
@@ -107,7 +106,6 @@ import creation_24_gi_test_rooms as rooms  # noqa: E402
 from common import Creation  # noqa: E402
 
 DEFAULT_EDITOR = editor_build.default_editor()
-LOG_PATH = editor_build.log_path(REPO_ROOT)
 OUT_DIR = os.path.join(REPO_ROOT, "logs", "gi_verify")
 SOURCES = ["ambient", "ddgi", "radiance_cascades"]
 
@@ -179,33 +177,7 @@ def ratio(a, b):
 
 def launch_editor(editor_exe):
     """Launch a headless editor without a default scene; return (process, port)."""
-    exe = editor_exe if os.path.isabs(editor_exe) else os.path.join(REPO_ROOT, editor_exe)
-    if not os.path.isfile(exe):
-        raise RuntimeError(f"no editor at {exe}")
-    os.makedirs(os.path.dirname(LOG_PATH), exist_ok=True)
-    open(LOG_PATH, "w").close()
-    env = editor_build.check_environment()
-    flags = 0
-    if os.name == "nt":
-        flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NO_WINDOW
-    process = subprocess.Popen([exe, *editor_build.MODE_ARGUMENTS, "--commands", rooms_empty_commands()], cwd=REPO_ROOT, env=env,
-                               creationflags=flags, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    pattern = re.compile(r"MCP server: listening on 127\.0\.0\.1:(\d+) \(pid (\d+)")
-    deadline = time.monotonic() + 240.0
-    while time.monotonic() < deadline:
-        if process.poll() is not None:
-            raise RuntimeError(f"editor exited with {process.returncode} during startup; see {editor_build.LOG_FILE}")
-        try:
-            with open(LOG_PATH, "r", encoding="utf-8", errors="replace") as handle:
-                text = handle.read()
-        except OSError:
-            text = ""
-        for match in pattern.finditer(text):
-            if (int(match.group(2)) == process.pid) and ("Main loop: completed frame 12" in text):
-                return process, int(match.group(1))
-        time.sleep(1.0)
-    process.kill()
-    raise RuntimeError("editor did not become ready")
+    return editor_build.launch_editor(editor_exe, ("--commands", rooms_empty_commands()))
 
 
 def rooms_empty_commands():
@@ -268,7 +240,7 @@ class Field:
                 break
             if time.time() > deadline:
                 raise RuntimeError(f"radiance_cascades did not become active: {rc}")
-            time.sleep(0.1)
+            self.c.call("wait_frames", {"frames": 1})
         if not rc.get("has_field"):
             self.sampled = "ambient"
         return rc
@@ -332,7 +304,7 @@ class Field:
         while self.update_count() < target:
             if time.time() > deadline:
                 raise RuntimeError(f"{self.source}: update_count did not reach {target}")
-            time.sleep(0.02)
+            self.c.call("wait_frames", {"frames": 1})
 
 
 def group_means(lum):
@@ -668,7 +640,7 @@ def capture_view(c, info, view, path, screenshot_source):
         return None
     rooms.place_view(c, view)
     c.settle()
-    time.sleep(0.3)
+    c.call("wait_frames", {"frames": 8})  # the dock layout and the viewport image of the new view
     c.call("capture_screenshot", {"path": path})
     return rooms.viewport_rect(c)
 

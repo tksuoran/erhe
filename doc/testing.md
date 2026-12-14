@@ -141,7 +141,9 @@ the editor compiles; a second run passes. Judge that case on the second run.
 A script that launches an editor takes its environment from
 `scripts/editor_build.py`: `check_environment()` for a check (the variables
 above), `measurement_environment()` for what is timed (the wall clock, the
-default window layout). A variable the caller has set stays. A script takes
+default window layout). A variable the caller has set stays.
+`launch_editor()` there launches one and returns its process and port once
+its log says it serves calls. A script takes
 `--editor` and `--port` from `prepared_asset_verify.add_editor_arguments()`
 and its client from `editor_client()`, which launches a headless editor for
 the run, or attaches to the one `--port` names.
@@ -235,8 +237,9 @@ editor: no time-based sleeps"):
   of 55 in curve_verify, whose gizmo shows its XZ plane small); `handles:
   false` answers `probe_points` alone, which the gizmo grab helper uses for
   its probe call.
-- `Editor.call()` takes `timeout_s` (default 10 s, the `McpClient` socket
-  timeout); a tool that defers until editor work ends - `get_geometry_graph`
+- `Editor.call()` takes `timeout_s` (default `erhe_mcp.DEFAULT_TIMEOUT_S`,
+  60 s, the `McpClient` socket timeout: a large mesh or terrain takes over
+  10 s to make in a Debug build); a tool that defers until editor work ends - `get_geometry_graph`
   while a graph run builds raymarch programs, `render_scene_image` while a
   raymarch pipeline variant builds - is called with a longer one
   (`sdf_function_verify.py` uses 120 s).
