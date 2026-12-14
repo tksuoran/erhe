@@ -19,13 +19,15 @@ namespace {
 void Sample_window::init(const std::size_t capacity)
 {
     m_samples.assign(capacity, 0.0);
-    m_scratch.reserve(capacity);
+    m_sorted.clear();
+    m_sorted.reserve(capacity);
     m_head  = 0;
     m_count = 0;
 }
 
 void Sample_window::clear()
 {
+    m_sorted.clear();
     m_head  = 0;
     m_count = 0;
 }
@@ -35,6 +37,10 @@ void Sample_window::push(const double value)
     if (m_samples.empty()) {
         return;
     }
+    if (m_count == m_samples.size()) {
+        m_sorted.erase(std::lower_bound(m_sorted.begin(), m_sorted.end(), m_samples[m_head])); // the sample value replaces
+    }
+    m_sorted.insert(std::upper_bound(m_sorted.begin(), m_sorted.end(), value), value);
     m_samples[m_head] = value;
     m_head = (m_head + 1) % m_samples.size();
     if (m_count < m_samples.size()) {
@@ -99,18 +105,11 @@ auto Sample_window::quantile(const double p, const double fallback) const -> dou
     if (m_count == 0) {
         return fallback;
     }
-    m_scratch.clear();
-    const std::size_t capacity = m_samples.size();
-    const std::size_t start    = (m_head + capacity - m_count) % capacity;
-    for (std::size_t i = 0; i < m_count; ++i) {
-        m_scratch.push_back(m_samples[(start + i) % capacity]);
-    }
-    std::sort(m_scratch.begin(), m_scratch.end());
     const double      raw_index = std::ceil(p * static_cast<double>(m_count)) - 1.0;
     const std::size_t clamped   = static_cast<std::size_t>(
         std::clamp(raw_index, 0.0, static_cast<double>(m_count - 1))
     );
-    return m_scratch[clamped];
+    return m_sorted[clamped];
 }
 
 auto Frame_pacer::get_usable_refresh_granularity(const Frame_pacer_tunables& tunables) -> double
@@ -1120,8 +1119,15 @@ auto Frame_pacer::deadline_evidence() -> double
     // below the deadline (a GPU spike) must not lend their share to an
     // uncorrelated late frame of a larger margin.
     m_deadline_samples_scratch.clear();
+    std::size_t total_late_count = 0;
     for (std::size_t i = 0; i < m_deadline_sample_count; ++i) {
         m_deadline_samples_scratch.push_back(m_deadline_samples[i]);
+        if (m_deadline_samples[i].late) {
+            ++total_late_count;
+        }
+    }
+    if (total_late_count < std::max<std::size_t>(1, m_tunables.deadline_evidence_min_late)) {
+        return 0.0; // no band can hold enough late frames
     }
     std::sort(
         m_deadline_samples_scratch.begin(),

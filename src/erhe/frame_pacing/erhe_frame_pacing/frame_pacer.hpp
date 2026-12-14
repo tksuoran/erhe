@@ -250,10 +250,10 @@ public:
     [[nodiscard]] auto quantile(double p, double fallback) const -> double;
 
 private:
-    std::vector<double>         m_samples; // ring storage
-    mutable std::vector<double> m_scratch; // sort scratch for quantile()
-    std::size_t                 m_head {0};
-    std::size_t                 m_count{0};
+    std::vector<double> m_samples; // ring storage
+    std::vector<double> m_sorted;  // the window's samples in ascending order
+    std::size_t         m_head {0};
+    std::size_t         m_count{0};
 };
 
 class Frame_pacer
