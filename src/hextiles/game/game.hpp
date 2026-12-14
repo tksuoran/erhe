@@ -10,6 +10,7 @@
 #include "etl/vector.h"
 
 #include <string>
+#include <string_view>
 
 namespace erhe::imgui {
     class Imgui_windows;
@@ -39,9 +40,10 @@ public:
     Move_unit_command(
         erhe::commands::Commands& commands,
         Game&                     game,
+        const std::string_view    name,
         const direction_t         direction
     )
-        : Command    {commands, "move_unit"}
+        : Command    {commands, name}
         , m_game     {game}
         , m_direction{direction}
     {
@@ -61,9 +63,10 @@ public:
     Select_unit_command(
         erhe::commands::Commands& commands,
         Game&                     game,
+        const std::string_view    name,
         const int                 direction
     )
-        : Command    {commands, "select_unit"}
+        : Command    {commands, name}
         , m_game     {game}
         , m_direction{direction}
     {

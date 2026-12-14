@@ -40,14 +40,14 @@ Game::Game(
     , m_menu_window{menu_window}
     , m_tile_renderer{tile_renderer}
     , m_tiles{tiles}
-    , m_move_unit_n_command         {commands, *this, direction_north     }
-    , m_move_unit_ne_command        {commands, *this, direction_north_east}
-    , m_move_unit_se_command        {commands, *this, direction_south_east}
-    , m_move_unit_s_command         {commands, *this, direction_south     }
-    , m_move_unit_sw_command        {commands, *this, direction_south_west}
-    , m_move_unit_nw_command        {commands, *this, direction_north_west}
-    , m_select_previous_unit_command{commands, *this, -1}
-    , m_select_next_unit_command    {commands, *this, 1}
+    , m_move_unit_n_command         {commands, *this, "Game.move_unit_n",    direction_north     }
+    , m_move_unit_ne_command        {commands, *this, "Game.move_unit_ne",   direction_north_east}
+    , m_move_unit_se_command        {commands, *this, "Game.move_unit_se",   direction_south_east}
+    , m_move_unit_s_command         {commands, *this, "Game.move_unit_s",    direction_south     }
+    , m_move_unit_sw_command        {commands, *this, "Game.move_unit_sw",   direction_south_west}
+    , m_move_unit_nw_command        {commands, *this, "Game.move_unit_nw",   direction_north_west}
+    , m_select_previous_unit_command{commands, *this, "Game.select_previous_unit", -1}
+    , m_select_next_unit_command    {commands, *this, "Game.select_next_unit",      1}
 {
     commands.register_command(&m_move_unit_n_command );
     commands.register_command(&m_move_unit_ne_command);

@@ -137,7 +137,13 @@ Tile_renderer::Tile_renderer(
     , m_bind_group_layout{
         graphics_device,
         erhe::graphics::Bind_group_layout_create_info{
-            .bindings    = {{0, erhe::graphics::Binding_type::uniform_buffer}},
+            .bindings    = {
+                erhe::graphics::Bind_group_layout_binding{
+                    .binding_point = 0,
+                    .type          = erhe::graphics::Binding_type::uniform_buffer,
+                    .stage_flags   = erhe::graphics::Shader_stage_flags::vertex
+                }
+            },
             .debug_label = "Tile renderer"
         }
     }
