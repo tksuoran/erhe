@@ -358,17 +358,10 @@ Plans: `doc/plans/prepared_assets_design.md` (D8 per-step "Open" notes),
   whose buffers lock a mutex of the destroyed `Device_impl`. `~Editor` now
   drops the queued messages first; repeat the runs on the Quest. The desktop
   never showed the abort.
-- Loading a glTF scene with materials logs "property 'motion_mode': object
-  is sealed" errors (five in a full `texture_graph_smoke_test.py` run, the
-  first right after "Processing 18 materials" of `cross_slot_bad.glb`);
-  present on `game` before the texture graph E8 change.
 - A Graph Texture (`create_graph_texture`, bound with
   `set_material_texture_source`) as a material's base color renders flat
   gray in `render_scene_image` on an SDF and on a mesh sphere, although
   `get_scene_textures` lists the baked texture.
-
-- Loading the default scene logs `property 'motion_mode': object is
-  sealed` (`erhe.property.log`) during the glTF physics import.
 
 - `Forward_renderer::prewarm_standard_variants()` sets no DDGI, lightmap
   or flat draw color axis, so its keys differ from the runtime keys when
@@ -458,12 +451,6 @@ Plans: `doc/plans/prepared_assets_design.md` (D8 per-step "Open" notes),
   `Hierarchy` tests, which abort in Embree's instance stack on nested
   instances); the editor has not run on either backend.
   `scripts/test_raytrace_all_backends.bat` covers the backends on Windows.
-- A runtime flip of a registered mesh's world determinant to negative (a
-  node scaled through zero to a negative scale: `set_node_transform`, a
-  scale gizmo drag) aborts a Debug editor on the `ERHE_VERIFY` in
-  `draw_list_scene.cpp` `flush_pending()`
-  (`observed_negative_determinant == object.negative_determinant`); the
-  draw list supports the flip only at registration.
 - `scripts/level_test_session.py` (the hand-off script of
   `doc/agents/editor_runs.md` "Handing the editor to the user") has not been
   run end to end: it was written on 2026-11-15 while the user's editor was
@@ -541,10 +528,6 @@ Plans: `doc/plans/prepared_assets_design.md` (D8 per-step "Open" notes),
   drop the outline cache (`Level_kits::on_scene_materials_changed()` runs
   only when a Material itself is the inserted or removed item), so a layout
   naming such a material keeps its outline until its next value change.
-- Deleting a selected node with a rigid body and undoing the delete logs
-  "node <name> already in physics disabled nodes"
-  (`Scene_root`'s selection handling in `scene/scene_root.cpp`): the
-  restored node is still listed as acquired by the selection.
 - A bot blocked by another bot reports `stuck` and stays until its next
   planning event (`doc/editor/character_controller.md` "Bots"); in a
   round the game's rules give it the player's position again after each
@@ -815,10 +798,6 @@ carrying 1,000 items.
   Windows trees and run `ctest -L "gpu|editor"` there; the configure wrappers
   of the separate headless trees are gone, so a machine's old
   `*_headless` trees can be deleted.
-- Loading the prepared asset of a 14 graph scene logs "property
-  'motion_mode': object is sealed" (2026-12-12, `erhe.property.log`, both
-  starts). Not looked at: which load step writes a physics property of a
-  locked object, and whether the value is lost.
 - `scripts/texture_graph_node_verify.py` check 5: the references in
   `scripts/texture_graph_reference/` were recorded on Metal with `precise`
   hashes; the hashes are now Material Maker's text (`doc/erhe/texgen.md`),
