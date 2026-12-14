@@ -32,6 +32,7 @@ import contextlib
 import json
 import math
 import os
+import re
 import pathlib
 import sqlite3
 import struct
@@ -3175,6 +3176,45 @@ def section_residency():
         show_graph_window(True)
 
 
+def section_bake_schedule():
+    """A chain of buffers of a hidden graph bakes in the memory of two of them, reused down the chain, and shows
+    the source's color (doc/editor/graph_texture.md "Bake schedule")."""
+    S = "bake-schedule"
+    TMP_DIR.mkdir(parents=True, exist_ok=True)
+    count = 8
+    color = [0.3, 0.6, 0.2, 1.0]
+    try:
+        show_graph_window(False)
+        fresh_graph()
+        source = add_node("uniform")["id"]
+        set_param(source, {"color": color})
+        out = add_node("output")["id"]
+        set_param(out, {"size": 256})
+        slot = 0
+        for _ in range(count):
+            buffer = add_node("buffer")["id"]
+            set_param(buffer, {"size": 1024, "format": "float16"})
+            connect(source, slot, buffer, 2)
+            source, slot = buffer, 2
+        name = get_graph()["graph_texture_name"]
+        log_start = LOG_PATH.stat().st_size
+        connect(source, slot, out, 2)
+        ok, entry = wait_memory(lambda m: m.get("final_count", 0) == 1 and m.get("intermediate_count", -1) == 0)
+        check(S, "the chain bakes", ok, str(entry))
+        with open(LOG_PATH, "rb") as handle:
+            handle.seek(log_start)
+            text = handle.read().decode("utf-8", errors="replace")
+        plans = re.findall(rf"'{re.escape(name)}': bake of (\d+) passes, \d+ textures of (\d+) MiB, peak (\d+) MiB", text)
+        # A 1024 x 1024 rgba float16 buffer has 8 MiB.
+        check(S, "its peak is two buffers, not all of them",
+              bool(plans) and (int(plans[-1][0]) == count + 1) and (int(plans[-1][1]) >= 8 * count) and (int(plans[-1][2]) == 16), str(plans))
+        pixel = center_rgb(out, "bake_schedule.png")
+        ok, expected = rgb_near(pixel, color)
+        check(S, "the last buffer shows the source's color", ok, f"pixel={pixel} expected~{expected}")
+    finally:
+        show_graph_window(True)
+
+
 def bake_keys(graph_name=None, scene_name=None):
     """{(node id, channel): key} of a graph, by default the one the tools target."""
     name = graph_name or get_graph()["graph_texture_name"]
@@ -5208,6 +5248,7 @@ def main():
         section_iterate_nested_bypass,
         section_export_pending_render,
         section_residency,
+        section_bake_schedule,
         section_bake_key,
         section_stored_bakes,
         section_bake_format,

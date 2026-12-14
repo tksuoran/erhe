@@ -121,33 +121,62 @@ GPU resources in memory."):
   target, closed.
 - Every other graph is **released**: it holds its final bakes, the textures
   of its Output and Material output nodes. While such a bake is pending
-  (`Graph_texture::has_pending_bake()`), the baker renders what the output
-  nodes' compositions sample (`mark_bake_inputs()`: buffers, images,
-  iteration zones, through groups) and the output nodes, over as many frames
-  as compiles and iteration runs take, then calls
-  `Texture_graph_node::release_intermediates()` on every node. No thumbnail
-  is rendered, and a graph without an output node renders nothing. An edit
-  of a released graph renders every sampled texture again; a paused buffer
-  renders its current input then, since its held image is an intermediate.
+  (`Graph_texture::has_pending_bake()`) it waits for its turn, then a
+  `Bake_run` renders it ("Bake schedule"), giving each texture back after its
+  last reader. No thumbnail is rendered, and a graph without an output node
+  renders nothing. An edit of a released graph renders every sampled texture
+  again; a paused buffer renders its current input then, since its held image
+  is an intermediate.
 - A graph that leaves its library (delete, undo of an import, scene close)
   releases its intermediates the same way and keeps its final bakes for a
   redo.
 - An MCP readback of a released graph (`texture_graph_export_png`,
   `texture_graph_export_material`) calls `hold_for_readback()` while it waits
-  for the textures it samples; they are released a few frames after its last
-  call.
-
-The bakes of released graphs share a budget, so a scene of many graphs does
-not hold the intermediates of all of them while it loads: they queue in the
-order they became pending, and while they hold `c_bake_budget_bytes`
-(512 MiB, with what was released in the last frames and may be in flight)
-only the oldest renders. The budget bounds what a new bake starts on top of;
-one graph may need more than it. Loading a scene of the 14 Material Maker
-graphs that exhausted a 12 GiB GPU peaks at 2.4 GiB of intermediates.
+  for the textures it samples: a `Bake_run` renders them before the waiting
+  bakes and keeps them until a few frames after the last call.
 
 MCP `get_texture_graph_memory` reports the final and intermediate bytes per
 graph and the peak of the released ones; `get_async_status` counts the released graphs whose bake runs as
 `texture_bakes`.
+
+## Bake schedule
+
+One released graph bakes at a time, with as little GPU memory as its passes
+allow (user, 2026-12-14: "Only bake one texture graph at time. [...] do
+something like data flow analysis for the nodes memory requirements, reuse
+memory for buffers, minimize what needs to stay live").
+
+- **Passes** (`Bake_run`, `bake_run.{hpp,cpp}`): the graph and its groups are
+  flattened into one pass per sampled texture (a buffer, the sRGB copy of an
+  image), per iteration zone with everything inside its loop, and per final
+  bake: each channel of a Material output node is a pass of its own. A pass
+  names the textures it reads, those it writes and what it needs beside them
+  (a zone's second ping-pong target).
+- **Order** (`make_bake_schedule()`, `bake_schedule.{hpp,cpp}`, no graphics):
+  the order with the lowest peak of live bytes, a texture being live from its
+  writer to its last reader and a final bake to the end. The search bisects on
+  a limit. For one limit it walks the sets of finished passes, most advanced
+  first, and runs at once every pass that fits under the limit and leaves no
+  more live than before, which costs no order that fits. 2000 sets per limit;
+  `Bake_schedule::lower_bound` is the limit below which the search proved
+  there is no order. The log line "bake of <n> passes" reports the bytes of
+  all textures, the peak and, where the two differ, that bound.
+- **Reuse** (`Texture_target_pool`): a texture its last reader is done with is
+  rendered into by the next pass of the same size, format and mip chain, in the
+  same frame. The pool holds the planned peak: where a pass needs another shape
+  it drops the free texture whose shape is used last, and waits for the frames
+  in flight to let go of it. Below 64 MiB nothing waits.
+- **Frames**: a frame renders passes of at most 2048 x 2048 texels together,
+  and at least one. An edit ends the run before the graph is evaluated; the
+  next run of a graph that was interrupted does not spread over frames, so a
+  graph edited in every frame still bakes.
+- **Next graph**: it starts once at most one former graph waits for its
+  compression or its store, so the uncompressed bakes of many graphs do not
+  pile up. The programs of the waiting graphs compile meanwhile
+  (`request_bake_programs()`).
+
+Not done: a texture rendered twice to free it in between, and memory shared by
+textures of different shapes (aliased allocations).
 
 ## Bake keys
 

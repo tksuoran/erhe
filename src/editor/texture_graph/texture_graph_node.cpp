@@ -7,6 +7,7 @@
 #include "texture_graph/texture_graph_operations.hpp"
 #include "texture_graph/texture_graph_window.hpp"
 #include "texture_graph/texture_renderer.hpp"
+#include "texture_graph/texture_target_pool.hpp"
 #include "app_context.hpp"
 #include "editor_log.hpp"
 #include "operations/operation_stack.hpp"
@@ -274,6 +275,11 @@ void Texture_graph_node::clear_preview_needs_render()
 {
     m_preview_needs_render = false;
     m_reads_time           = false; // the render that follows notes it again
+}
+
+void Texture_graph_node::drop_render_request()
+{
+    m_preview_needs_render = false;
 }
 
 auto Texture_graph_node::get_graph_time() const -> float
@@ -783,19 +789,82 @@ auto Texture_graph_node::is_bake_output() const -> bool
     return false;
 }
 
-void Texture_graph_node::mark_bake_input()
+namespace {
+
+void collect_sampled_sources(Texture_graph_node* const node, std::vector<Texture_graph_node*>& out, std::unordered_set<const Texture_graph_node*>& visited)
 {
-    m_bake_input = true;
+    if ((node == nullptr) || !visited.insert(node).second) {
+        return;
+    }
+    if (node->is_sampler_source()) {
+        out.push_back(node);
+        return;
+    }
+    // The compose inputs cross group boundaries.
+    for (std::size_t i = 0, end = node->compose_input_count(); i < end; ++i) {
+        collect_sampled_sources(node->compose_input(i).source_node, out, visited);
+    }
+    if (node->forwards_outputs()) {
+        for (std::size_t i = 0, end = node->get_output_pins().size(); i < end; ++i) {
+            collect_sampled_sources(node->get_linked_output(i).source_node, out, visited);
+        }
+    }
 }
 
-void Texture_graph_node::clear_bake_input()
+} // anonymous namespace
+
+void collect_sampled_sources(Texture_graph_node* const node, std::vector<Texture_graph_node*>& out)
 {
-    m_bake_input = false;
+    std::unordered_set<const Texture_graph_node*> visited;
+    collect_sampled_sources(node, out, visited);
 }
 
-auto Texture_graph_node::is_bake_input() const -> bool
+auto Texture_graph_node::get_bake_pass_count() const -> std::size_t
 {
-    return m_bake_input;
+    return 1;
+}
+
+void Texture_graph_node::collect_bake_pass_sources(std::size_t, std::vector<Texture_graph_node*>&)
+{
+}
+
+void Texture_graph_node::collect_bake_pass_shapes(const Texture_renderer&, std::size_t, std::vector<Texture_target_shape>&)
+{
+}
+
+auto Texture_graph_node::get_bake_pass_texels(std::size_t) -> std::uint64_t
+{
+    return static_cast<std::uint64_t>(render_target_size()) * static_cast<std::uint64_t>(render_target_size());
+}
+
+auto Texture_graph_node::request_bake_pass_programs(Texture_renderer& renderer, std::size_t) -> Texture_program_state
+{
+    return request_programs(renderer);
+}
+
+void Texture_graph_node::render_bake_pass(App_context& context, Texture_renderer& renderer, std::size_t)
+{
+    render_products(context, renderer);
+}
+
+void Texture_graph_node::begin_bake()
+{
+}
+
+void Texture_graph_node::end_bake()
+{
+}
+
+auto Texture_graph_node::get_sampled_byte_count(const Texture_renderer&) -> std::size_t
+{
+    return 0;
+}
+
+void Texture_graph_node::recycle_targets(Texture_target_pool& pool)
+{
+    pool.recycle(std::move(m_preview_texture));
+    m_preview_needs_render = true;
+    m_program_wait         = false;
 }
 
 void Texture_graph_node::set_owning_graph_texture(const std::weak_ptr<Graph_texture>& graph_texture)

@@ -47,6 +47,9 @@ public:
     [[nodiscard]] auto preview_output_index () const -> int   override;
     [[nodiscard]] auto render_target_size   () const -> int   override;
     [[nodiscard]] auto get_target_size      () -> Target_size* override;
+    void collect_bake_pass_sources(std::size_t pass, std::vector<Texture_graph_node*>& out) override;
+    void collect_bake_pass_shapes (const Texture_renderer& renderer, std::size_t pass, std::vector<Texture_target_shape>& out) override;
+    [[nodiscard]] auto get_sampled_byte_count(const Texture_renderer& renderer) -> std::size_t override;
     // The buffer's texture is sampled by downstream compositions at its
     // own resolution - never display-scaled.
     [[nodiscard]] auto uses_display_scaled_preview() const -> bool override { return false; }

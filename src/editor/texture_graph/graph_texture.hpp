@@ -75,6 +75,8 @@ public:
     void on_users_changed();
     // An evaluation, an output node's bake or its program, or an iteration run waits for Texture_graph_baker::update().
     [[nodiscard]] auto has_pending_bake() const -> bool;
+    // A Bake_run renders the graph: its output nodes have no request left, and their bakes are not there yet.
+    void set_bake_running(bool running);
 
     // The output node calls this when the texture get_referenced_texture()
     // returns becomes a different object, which is what every holder's
@@ -134,6 +136,7 @@ private:
     bool                                                 m_store_after_load{false};
     bool                                                 m_compressed_by_command{false};
     bool                                                 m_wants_stored_bakes{false};
+    bool                                                 m_bake_running{false};
     bool                                                 m_missed_format_update{false};
     // Marks the nodes whose last render read $time dirty, in the groups' subgraphs too.
     void on_time_changed();

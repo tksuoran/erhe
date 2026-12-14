@@ -11,6 +11,7 @@
 #include "texture_graph/texture_graph_widgets.hpp"
 #include "texture_graph/texture_payload.hpp"
 #include "texture_graph/texture_renderer.hpp"
+#include "texture_graph/texture_target_pool.hpp"
 
 #include "app_context.hpp"
 #include "editor_log.hpp"
@@ -105,6 +106,22 @@ void Texture_iterate_begin_node::on_removed_from_graph()
     // The image is the end's target; an undo re-inserts the zone dirty and the end renders it again.
     m_preview_texture.reset();
     mark_dirty();
+}
+
+auto Texture_iterate_begin_node::get_sampled_byte_count(const Texture_renderer& renderer) -> std::size_t
+{
+    const std::shared_ptr<Texture_graph_node> end = m_end.lock();
+    const Texture_iterate_end_node* const     zone = dynamic_cast<const Texture_iterate_end_node*>(end.get());
+    return (zone != nullptr) ? zone->get_input_byte_count(renderer) : 0u;
+}
+
+void Texture_iterate_begin_node::recycle_targets(Texture_target_pool& pool)
+{
+    Texture_graph_node::recycle_targets(pool); // the end still holds the image
+    const std::shared_ptr<Texture_graph_node> end = m_end.lock();
+    if (Texture_iterate_end_node* const zone = dynamic_cast<Texture_iterate_end_node*>(end.get()); zone != nullptr) {
+        zone->recycle_input(pool);
+    }
 }
 
 auto Texture_iterate_begin_node::is_waiting_for_program() const -> bool
@@ -557,6 +574,94 @@ void Texture_iterate_end_node::render_whole_run(App_context& context, Texture_re
     render_run(context, renderer, Texture_iteration_budget::whole_run);
 }
 
+void Texture_iterate_end_node::render_bake_pass(App_context& context, Texture_renderer& renderer, std::size_t)
+{
+    render_run(context, renderer, Texture_iteration_budget::bake_pass);
+}
+
+void Texture_iterate_end_node::collect_bake_interior(std::vector<Texture_graph_node*>& out)
+{
+    const std::shared_ptr<Texture_iterate_begin_node> begin = m_begin_in_graph ? m_begin.lock() : nullptr;
+    collect_zone_interior(begin.get(), typed_input_from_links(c_loop_input));
+    for (Texture_graph_node* node : m_interior) {
+        out.push_back(node);
+        if (Texture_iterate_end_node* const zone = dynamic_cast<Texture_iterate_end_node*>(node); zone != nullptr) {
+            zone->collect_bake_interior(out);
+        }
+    }
+}
+
+void Texture_iterate_end_node::collect_bake_pass_sources(const std::size_t pass, std::vector<Texture_graph_node*>& out)
+{
+    collect_sampled_sources(input_from_links(c_init_input).source_node, out);
+    collect_sampled_sources(input_from_links(c_loop_input).source_node, out);
+    std::vector<Texture_graph_node*> interior;
+    collect_bake_interior(interior);
+    for (Texture_graph_node* node : interior) {
+        if (node != this) {
+            node->collect_bake_pass_sources(pass, out);
+        }
+    }
+}
+
+void Texture_iterate_end_node::collect_bake_pass_shapes(const Texture_renderer& renderer, const std::size_t pass, std::vector<Texture_target_shape>& out)
+{
+    const Texture_target_shape shape = renderer.get_target_shape(render_target_size(), render_target_size(), get_target_options());
+    out.push_back(shape); // a shrinking zone takes less: its smaller targets add up to less than one
+    out.push_back(shape);
+    std::vector<Texture_graph_node*> interior;
+    collect_bake_interior(interior);
+    for (Texture_graph_node* node : interior) {
+        if (dynamic_cast<Texture_iterate_end_node*>(node) != nullptr) {
+            const Texture_target_shape inner = renderer.get_target_shape(node->render_target_size(), node->render_target_size(), node->get_target_options());
+            out.push_back(inner);
+            out.push_back(inner);
+        } else {
+            node->collect_bake_pass_shapes(renderer, pass, out);
+        }
+    }
+}
+
+auto Texture_iterate_end_node::get_bake_pass_texels(std::size_t) -> std::uint64_t
+{
+    std::vector<Texture_graph_node*> interior;
+    collect_bake_interior(interior); // get_run_texels() counts the collected interiors
+    return std::min(get_run_texels(), c_iteration_texel_budget);
+}
+
+auto Texture_iterate_end_node::get_sampled_byte_count(const Texture_renderer& renderer) -> std::size_t
+{
+    const int size = m_shrink ? std::max(1, render_target_size() >> m_iterations) : render_target_size();
+    return renderer.get_target_shape(size, size, get_target_options()).get_byte_count();
+}
+
+auto Texture_iterate_end_node::get_input_byte_count(const Texture_renderer& renderer) const -> std::size_t
+{
+    const int size = m_shrink ? std::max(1, render_target_size() >> (m_iterations - 1)) : render_target_size();
+    return renderer.get_target_shape(size, size, get_target_options()).get_byte_count();
+}
+
+void Texture_iterate_end_node::clear_target(const erhe::graphics::Texture* const texture)
+{
+    for (std::shared_ptr<erhe::graphics::Texture>& target : m_targets) {
+        if (target.get() == texture) {
+            target.reset();
+        }
+    }
+}
+
+void Texture_iterate_end_node::recycle_targets(Texture_target_pool& pool)
+{
+    clear_target(get_preview_texture().get());
+    Texture_graph_node::recycle_targets(pool); // without iterations the input is the same texture, and gives it back
+}
+
+void Texture_iterate_end_node::recycle_input(Texture_target_pool& pool)
+{
+    clear_target(m_published_input.get());
+    pool.recycle(std::move(m_published_input));
+}
+
 auto Texture_iterate_end_node::get_run_status() const -> Texture_iteration_run_status
 {
     return Texture_iteration_run_status{
@@ -692,7 +797,7 @@ void Texture_iterate_end_node::render_run(App_context& context, Texture_renderer
             while (m_run_next <= m_iterations) {
                 const std::uint64_t iteration_texels = get_iteration_texels(m_run_next);
                 // At least one step per render, so a run always advances.
-                if ((budget == Texture_iteration_budget::per_frame) && (texels != 0) && ((texels + iteration_texels) > c_iteration_texel_budget)) {
+                if ((budget != Texture_iteration_budget::whole_run) && (texels != 0) && ((texels + iteration_texels) > c_iteration_texel_budget)) {
                     break;
                 }
                 const int iteration_size = m_shrink ? std::max(1, size >> m_run_next) : size;

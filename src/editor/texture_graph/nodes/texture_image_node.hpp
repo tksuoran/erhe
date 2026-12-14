@@ -34,6 +34,12 @@ public:
     [[nodiscard]] auto is_sampler_source  () const -> bool override;
     [[nodiscard]] auto get_sampled_texture() const -> const erhe::graphics::Texture* override;
     [[nodiscard]] auto get_target_options () const -> Texture_target_options override;
+    void collect_bake_pass_shapes(const Texture_renderer& renderer, std::size_t pass, std::vector<Texture_target_shape>& out) override;
+    [[nodiscard]] auto get_bake_pass_texels  (std::size_t pass) -> std::uint64_t override;
+    [[nodiscard]] auto get_sampled_byte_count(const Texture_renderer& renderer) -> std::size_t override;
+    // Without the thumbnail.
+    void render_bake_pass(App_context& context, Texture_renderer& renderer, std::size_t pass) override;
+    void recycle_targets (Texture_target_pool& pool) override;
 
     // The library texture the node samples; null while its name resolves to none.
     [[nodiscard]] auto get_image() const -> const std::shared_ptr<erhe::graphics::Texture>&;
@@ -48,6 +54,7 @@ private:
     // An sRGB texture is sampled through m_codes, a copy of its stored codes,
     // since graph values are sRGB-encoded as in Material Maker; false while it renders.
     [[nodiscard]] auto render_codes(App_context& context, Texture_renderer& renderer) -> bool;
+    [[nodiscard]] auto needs_codes() const -> bool;
 
     App_context&                                          m_context;
     std::string                                           m_texture_name;

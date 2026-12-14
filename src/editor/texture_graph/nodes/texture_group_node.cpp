@@ -1231,7 +1231,7 @@ auto Texture_group_node::exports_input() const -> bool
     return false;
 }
 
-void Texture_group_node::render_inner_targets(App_context& context, Texture_renderer& renderer, const Texture_render_scope scope)
+void Texture_group_node::render_inner_targets(App_context& context, Texture_renderer& renderer)
 {
     if (!m_subgraph) {
         return;
@@ -1242,19 +1242,16 @@ void Texture_group_node::render_inner_targets(App_context& context, Texture_rend
         if ((node == nullptr) || !node->preview_render_pending()) {
             continue;
         }
-        if ((scope == Texture_render_scope::bake_inputs) && !node->is_bake_input()) {
-            continue;
-        }
         node->clear_preview_needs_render();
         if (Texture_group_node* inner_group = dynamic_cast<Texture_group_node*>(node); inner_group != nullptr) {
-            inner_group->render_inner_targets(context, renderer, scope);
+            inner_group->render_inner_targets(context, renderer);
         } else if (node->is_sampler_source()) {
             node->render_products(context, renderer);
         }
     }
 }
 
-auto Texture_group_node::request_inner_programs(Texture_renderer& renderer, const Texture_render_scope scope) -> Texture_program_state
+auto Texture_group_node::request_inner_programs(Texture_renderer& renderer) -> Texture_program_state
 {
     Texture_program_state state = Texture_program_state::ready;
     if (!m_subgraph) {
@@ -1266,11 +1263,8 @@ auto Texture_group_node::request_inner_programs(Texture_renderer& renderer, cons
         if ((node == nullptr) || !node->preview_render_pending()) {
             continue;
         }
-        if ((scope == Texture_render_scope::bake_inputs) && !node->is_bake_input()) {
-            continue;
-        }
         if (Texture_group_node* inner_group = dynamic_cast<Texture_group_node*>(node); inner_group != nullptr) {
-            state = combine_program_states(state, inner_group->request_inner_programs(renderer, scope));
+            state = combine_program_states(state, inner_group->request_inner_programs(renderer));
         } else if (node->is_sampler_source()) {
             state = combine_program_states(state, node->request_programs(renderer));
         }
@@ -1288,7 +1282,7 @@ void Texture_group_node::render_products(App_context& context, Texture_renderer&
     const Texture_compose_dag dag = (input.source.source_node != nullptr) ? build_texture_input_dag(input) : Texture_compose_dag{};
 
     // All inner targets and the preview render with ready programs, or none does (the previous images stay).
-    Texture_program_state state = request_inner_programs(renderer, Texture_render_scope::all);
+    Texture_program_state state = request_inner_programs(renderer);
     if (input.source.source_node != nullptr) {
         state = combine_program_states(state, request_dag_program(renderer, dag, m_preview_texture));
     }
@@ -1296,7 +1290,7 @@ void Texture_group_node::render_products(App_context& context, Texture_renderer&
         return;
     }
 
-    render_inner_targets(context, renderer, Texture_render_scope::all);
+    render_inner_targets(context, renderer);
     if (!has_output) {
         return;
     }
@@ -1305,15 +1299,6 @@ void Texture_group_node::render_products(App_context& context, Texture_renderer&
         return;
     }
     static_cast<void>(render_dag(context, renderer, dag, m_preview_texture, get_preview_desired_texture_size()));
-}
-
-void Texture_group_node::render_bake_inputs(App_context& context, Texture_renderer& renderer)
-{
-    // As render_products(): all inner targets render with ready programs, or none does.
-    if (request_inner_programs(renderer, Texture_render_scope::bake_inputs) == Texture_program_state::pending) {
-        return;
-    }
-    render_inner_targets(context, renderer, Texture_render_scope::bake_inputs);
 }
 
 void Texture_group_node::release_intermediates()

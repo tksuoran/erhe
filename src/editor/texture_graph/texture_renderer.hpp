@@ -77,6 +77,21 @@ public:
 
 [[nodiscard]] auto to_dataformat(Texture_target_format format) -> erhe::dataformat::Format;
 
+// What makes one target as good as another: size, resolved format and mip chain.
+class Texture_target_shape
+{
+public:
+    int                   width {0};
+    int                   height{0};
+    Texture_target_format format{Texture_target_format::unorm8};
+    Texture_target_mipmap mipmap{Texture_target_mipmap::none};
+
+    [[nodiscard]] auto operator==(const Texture_target_shape&) const -> bool = default;
+    [[nodiscard]] auto get_byte_count() const -> std::size_t;
+};
+
+class Texture_target_pool;
+
 // Whether a composition's program (its stages and the pipeline of one target format) can draw.
 enum class Texture_program_state : unsigned int
 {
@@ -249,6 +264,20 @@ public:
     // The options a target gets on this device: a format without linear
     // filtering is sampled nearest and gets no mip levels.
     [[nodiscard]] auto resolve_target_options(const Texture_target_options& options) const -> Texture_target_options;
+    [[nodiscard]] auto get_target_shape(int width, int height, const Texture_target_options& options) const -> Texture_target_shape;
+
+    // While it lives, render_into() takes its targets from the pool and gives the ones it replaces back; main thread.
+    class Scoped_target_pool
+    {
+    public:
+        Scoped_target_pool(Texture_renderer& renderer, Texture_target_pool* pool);
+        ~Scoped_target_pool() noexcept;
+        Scoped_target_pool(const Scoped_target_pool&) = delete;
+        void operator=    (const Scoped_target_pool&) = delete;
+
+    private:
+        Texture_renderer& m_renderer;
+    };
 
 private:
     // One compiled composition: shader stages, the format-matched pipelines and
@@ -375,6 +404,7 @@ private:
     std::size_t                                                     m_continuing_iteration_runs{0};
     std::array<std::vector<std::shared_ptr<erhe::graphics::Buffer>>, s_frame_ring> m_ubo_ring;
     std::size_t                                                     m_current_slot{0};
+    Texture_target_pool*                                            m_target_pool{nullptr}; // Scoped_target_pool
 };
 
 } // namespace editor

@@ -8,7 +8,6 @@
 #include <optional>
 #include <span>
 #include <string>
-#include <unordered_set>
 #include <vector>
 
 namespace erhe::graph {
@@ -25,6 +24,7 @@ namespace editor {
 class App_context;
 class Bake_compression_report;
 class Bake_encode_jobs;
+class Bake_run;
 class Graph_bake_store;
 class Graph_texture;
 class Scene_root;
@@ -33,6 +33,7 @@ class Texture_graph_node;
 class Texture_graph_textures;
 class Texture_graph_window;
 class Texture_renderer;
+class Texture_target_pool;
 
 enum class Missing_blocks : unsigned int;
 
@@ -148,12 +149,6 @@ private:
         const Texture_graph_window*  window{nullptr}; // identity only
         std::weak_ptr<Graph_texture> graph_texture;
     };
-    class Retired_bytes
-    {
-    public:
-        std::size_t byte_count{0};
-        int         age{0}; // updates since the release
-    };
     class Readback_hold
     {
     public:
@@ -171,12 +166,19 @@ private:
 
     void evaluate_and_render(Graph_texture& graph_texture, Texture_program_wake wake);
     [[nodiscard]] auto is_held(const Graph_texture& graph_texture) const -> bool;
-    // Marks what the output nodes' and the held nodes' compositions sample, through groups.
-    void mark_bake_inputs(Graph_texture& graph_texture);
-    void visit_bake_input(Texture_graph_node* node);
+    // Every node a window shows renders its texture; true when one rendered.
+    [[nodiscard]] auto render_shown_graph(Graph_texture& graph_texture, bool& out_baked) -> bool;
     void release_finished_graphs();
-    // Whether a released graph's bake may render now (doc/editor/graph_texture.md "Residency", the bake budget).
-    [[nodiscard]] auto admit_bake(const Graph_texture& graph_texture) -> bool;
+    // One released graph bakes at a time (doc/editor/graph_texture.md "Bake schedule"), and the next one starts once
+    // the former ones' uncompressed bakes have left the GPU, where their format lets them.
+    [[nodiscard]] auto can_start_bake_run(const Graph_texture& graph_texture) const -> bool;
+    void start_bake_run(const std::shared_ptr<Graph_texture>& graph_texture);
+    // Once for each graph that waits for its turn.
+    void request_waiting_programs(const Graph_texture& graph_texture);
+    void end_bake_run();
+    // Renders the next passes when the run is the graph's; true when its bakes are done.
+    [[nodiscard]] auto update_bake_run(Graph_texture& graph_texture) -> bool;
+    [[nodiscard]] auto get_unfinished_format_count() const -> std::size_t;
     void update_bake_queue(Graph_texture& graph_texture);
     // Serves the oldest request whose graph has no bake pending.
     void update_formats();
@@ -195,9 +197,6 @@ private:
     void release_stored_bakes(Graph_texture& graph_texture);
     // Whether the graph's nodes may render in this update: its stored bakes were looked up.
     [[nodiscard]] auto take_stored_bakes(Graph_texture& graph_texture) -> Stored_bake_result;
-    // Intermediates of the released graphs, and those released so recently that a frame in flight may hold them.
-    [[nodiscard]] auto get_released_graph_bytes() const -> std::size_t;
-    [[nodiscard]] auto get_retired_bytes() const -> std::size_t;
     [[nodiscard]] auto measure(const std::shared_ptr<Graph_texture>& graph_texture) const -> Texture_graph_memory;
 
     App_context&                      m_app_context;
@@ -211,16 +210,18 @@ private:
     std::size_t                       m_bake_run_count{0};
     std::vector<Shown_graph>          m_shown_graphs;
     std::vector<Readback_hold>        m_readback_holds;
-    // The graphs that rendered since their intermediates were last released.
+    // The shown graphs that rendered since their intermediates were last released.
     std::vector<std::weak_ptr<Graph_texture>>     m_live_graphs;
     std::vector<const Graph_texture*>             m_running_graphs; // scratch of update(): released graphs that keep their intermediates
     std::vector<std::weak_ptr<Graph_texture>>     m_format_requests; // oldest first
     std::vector<std::weak_ptr<Graph_texture>>     m_held_format_requests; // until the encode budget has room
     std::vector<std::weak_ptr<Graph_texture>>     m_bake_queue;     // released graphs with a pending bake, oldest first
-    std::vector<Retired_bytes>                    m_retired_bytes;
     std::size_t                                   m_peak_released_bytes{0};
-    std::unordered_set<const Texture_graph_node*> m_visited;        // scratch of mark_bake_inputs()
-    std::vector<Texture_graph_node*>              m_visit_stack;
+    std::unique_ptr<Texture_target_pool>          m_target_pool;
+    std::unique_ptr<Bake_run>                     m_bake_run;
+    bool                                          m_visited_bake_run_graph{false}; // in this update
+    std::vector<std::weak_ptr<Graph_texture>>     m_program_requests; // queued graphs whose programs were requested
+    std::weak_ptr<Graph_texture>                  m_interrupted_graph; // an edit ended its last bake early
 };
 
 } // namespace editor

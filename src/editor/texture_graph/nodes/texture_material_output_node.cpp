@@ -258,6 +258,16 @@ enum class Material_channel_kind : unsigned int { color = 0, normal = 1 };
     }
 }
 
+// The first input pin of a separate channel's bake.
+[[nodiscard]] auto get_first_pin(const std::size_t pass) -> std::size_t
+{
+    switch (pass) {
+        case 1:  return c_pin_normal;
+        case 2:  return c_pin_emissive;
+        default: return c_pin_albedo;
+    }
+}
+
 [[nodiscard]] auto holds(const erhe::primitive::Material_texture_sampler& sampler, const erhe::graphics::Texture* texture) -> bool
 {
     return (texture != nullptr) && (sampler.texture_reference.get() == static_cast<const erhe::graphics::Texture_reference*>(texture));
@@ -748,24 +758,89 @@ void Texture_material_output_node::update_preview_texture()
 
 void Texture_material_output_node::render_products(App_context& context, Texture_renderer& renderer)
 {
-    static_cast<void>(context);
     if (m_context.current_command_buffer == nullptr) {
         return;
     }
-    resolve_reference(); // main thread; deferred material key resolves here at the latest
+    begin_bake();
+    for (std::size_t pass = 0, end = get_bake_pass_count(); pass < end; ++pass) {
+        render_bake_pass(context, renderer, pass);
+    }
+    end_bake();
+}
 
-    const int size = render_target_size();
+void Texture_material_output_node::begin_bake()
+{
+    resolve_reference(); // main thread; deferred material key resolves here at the latest
     m_shows_held_image = false;
     m_bake_current.fill(false);
+}
 
-    render_separate_channel(renderer, Separate_channel::albedo,   pick_channel(c_pin_albedo),   size);
-    render_separate_channel(renderer, Separate_channel::normal,   pick_channel(c_pin_normal),   size);
-    render_separate_channel(renderer, Separate_channel::emissive, pick_channel(c_pin_emissive), size);
-    render_orm(renderer, size);
-
+void Texture_material_output_node::end_bake()
+{
     m_bake_serial = next_bake_serial();
-
     update_preview_texture();
+}
+
+auto Texture_material_output_node::get_bake_pass_count() const -> std::size_t
+{
+    return c_orm_bake + 1;
+}
+
+void Texture_material_output_node::render_bake_pass(App_context&, Texture_renderer& renderer, const std::size_t pass)
+{
+    const int size = render_target_size();
+    if (pass == c_orm_bake) {
+        render_orm(renderer, size);
+    } else {
+        render_separate_channel(renderer, static_cast<Separate_channel>(pass), pick_channel(get_first_pin(pass)), size);
+    }
+}
+
+auto Texture_material_output_node::build_bake_pass_dag(const std::size_t pass, Texture_target_options& out_options) const -> Texture_compose_dag
+{
+    if (pass == c_orm_bake) {
+        out_options = c_orm_target_options;
+        return (get_orm_bake() != Orm_bake::none) ? build_current_orm_dag() : Texture_compose_dag{};
+    }
+    const Material_channel_kind kind  = (static_cast<Separate_channel>(pass) == Separate_channel::normal) ? Material_channel_kind::normal : Material_channel_kind::color;
+    const Texture_input         input = pick_channel(get_first_pin(pass));
+    out_options = get_channel_target_options(kind);
+    return (input.source.source_node != nullptr) ? build_channel_dag(input, kind) : Texture_compose_dag{};
+}
+
+void Texture_material_output_node::collect_bake_pass_sources(const std::size_t pass, std::vector<Texture_graph_node*>& out)
+{
+    Texture_target_options    options{};
+    const Texture_compose_dag dag = build_bake_pass_dag(pass, options);
+    for (const Texture_sampler_source& sampler_source : dag.sampler_sources) {
+        out.push_back(sampler_source.source_node);
+    }
+}
+
+void Texture_material_output_node::collect_bake_pass_shapes(const Texture_renderer& renderer, const std::size_t pass, std::vector<Texture_target_shape>& out)
+{
+    Texture_target_options    options{};
+    const Texture_compose_dag dag   = build_bake_pass_dag(pass, options);
+    const int                 size  = render_target_size();
+    const std::shared_ptr<erhe::graphics::Texture>& bake = (pass == c_orm_bake) ? m_orm_target : m_separate[pass].target;
+    if (dag.ok && (!bake || (bake->get_width() != size))) {
+        out.push_back(renderer.get_target_shape(size, size, options));
+    }
+}
+
+auto Texture_material_output_node::get_bake_pass_texels(const std::size_t pass) -> std::uint64_t
+{
+    Texture_target_options options{};
+    return build_bake_pass_dag(pass, options).ok ? Texture_graph_node::get_bake_pass_texels(pass) : 0u;
+}
+
+auto Texture_material_output_node::request_bake_pass_programs(Texture_renderer& renderer, const std::size_t pass) -> Texture_program_state
+{
+    Texture_target_options    options{};
+    const Texture_compose_dag dag = build_bake_pass_dag(pass, options);
+    return dag.ok
+        ? request_dag_program(renderer, dag, (pass == c_orm_bake) ? m_orm_target : m_separate[pass].target, options)
+        : Texture_program_state::ready; // an unlinked channel renders nothing
 }
 
 void Texture_material_output_node::collect_bakes(std::vector<Node_bake>& out) const

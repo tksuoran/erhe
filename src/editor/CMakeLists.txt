@@ -905,6 +905,10 @@ erhe_target_sources_grouped(
     texture_graph/bake_encode_jobs.hpp
     texture_graph/bake_key.cpp
     texture_graph/bake_key.hpp
+    texture_graph/bake_schedule.cpp
+    texture_graph/bake_run.cpp
+    texture_graph/bake_run.hpp
+    texture_graph/bake_schedule.hpp
     texture_graph/block_family.cpp
     texture_graph/block_family.hpp
     texture_graph/bake_key_builder.cpp
@@ -967,6 +971,8 @@ erhe_target_sources_grouped(
     texture_graph/texture_payload.hpp
     texture_graph/texture_renderer.cpp
     texture_graph/texture_renderer.hpp
+    texture_graph/texture_target_pool.cpp
+    texture_graph/texture_target_pool.hpp
     texture_graph/nodes/texture_buffer_node.cpp
     texture_graph/nodes/texture_buffer_node.hpp
     texture_graph/nodes/texture_descriptor_node.cpp

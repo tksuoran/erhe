@@ -22,11 +22,10 @@ follows it. The windowed check of item 48 is the user's.
 - **48.** Block compression on native Metal: built, CPU and GPU; what remains is the
   user's windowed check, the Windows build, then the BC7 quality
   experiments (`doc/plans/metal_block_compression.md` "What remains").
-- **44.** Texture graph bake cache in editor assets and beside prepared assets
-  is built and measured on the Quest; done through its final
-  pass; what remains is the two open points of step 6 in
-  `doc/plans/texture_graph_memory.md` ("State"), the user deciding whether a
-  graph's bake is spread over frames before item 45, then the plan is retired.
+- **44.** Texture graph bakes: cached in the assets and baked with the lowest
+  peak of memory, measured on the Quest; open is the user's idea of compiled
+  programs in the assets, whose gain is measured first, then the plan is retired
+  (`doc/plans/texture_graph_memory.md` "Later").
 - **42.** Faster tests: one process per suite, headless editor runs, a first
   round of less work per test, `level_tools_verify.py --jobs 3` and its
   docked window layout are built and measured in Debug and Release, and

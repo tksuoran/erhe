@@ -122,7 +122,8 @@ public:
     // recomposes and re-renders its preview / bakes its output once, then the
     // result is cached. See Texture_graph_baker::update().
     [[nodiscard]] auto preview_needs_render() const -> bool;
-    void clear_preview_needs_render();
+    void clear_preview_needs_render(); // before the render, which notes again whether it reads $time
+    void drop_render_request();        // after it
     // Re-renders the products once without re-evaluating (a sampled texture changed, the composition did not).
     virtual void request_preview_render();
 
@@ -266,10 +267,23 @@ public:
     // Whether the last render of the node's texture shows, or samples, an image a paused buffer holds.
     [[nodiscard]] auto shows_held_image() const -> bool;
 
-    // Marks the nodes the bake of a graph no window shows renders (Texture_graph_baker).
-    void mark_bake_input();
-    void clear_bake_input();
-    [[nodiscard]] auto is_bake_input() const -> bool;
+    // The passes a Bake_run renders of this node (doc/editor/graph_texture.md "Bake schedule"): one of a sampler source,
+    // one per bake of an output node. The graph is evaluated. Main thread.
+    [[nodiscard]] virtual auto get_bake_pass_count() const -> std::size_t;
+    // Appends the sampler sources the pass reads; one may be listed more than once.
+    virtual void collect_bake_pass_sources(std::size_t pass, std::vector<Texture_graph_node*>& out);
+    // Appends the targets the pass takes; none for a bake whose texture is there already.
+    virtual void collect_bake_pass_shapes(const Texture_renderer& renderer, std::size_t pass, std::vector<Texture_target_shape>& out);
+    [[nodiscard]] virtual auto get_bake_pass_texels(std::size_t pass) -> std::uint64_t;
+    [[nodiscard]] virtual auto request_bake_pass_programs(Texture_renderer& renderer, std::size_t pass) -> Texture_program_state;
+    virtual void render_bake_pass(App_context& context, Texture_renderer& renderer, std::size_t pass);
+    // Around the passes of an output node.
+    virtual void begin_bake();
+    virtual void end_bake();
+    // The size of the texture a sampler source shows once its pass is done.
+    [[nodiscard]] virtual auto get_sampled_byte_count(const Texture_renderer& renderer) -> std::size_t;
+    // Gives a sampler source's texture back; a later render makes it again.
+    virtual void recycle_targets(Texture_target_pool& pool);
 
     // Why an input's link cannot compose (an input read as $in.texture fed by a non-buffer), or empty.
     [[nodiscard]] auto get_link_error() const -> const std::string&;
@@ -378,7 +392,6 @@ protected:
     std::shared_ptr<erhe::graphics::Texture> m_preview_texture;
     bool                                     m_preview_needs_render{true};
     bool                                     m_program_wait{false};
-    bool                                     m_bake_input{false};
     bool                                     m_reads_time{false};
     bool                                     m_shows_held_image{false};
     float                                    m_preview_display_size{96.0f}; // screen px, zoom-scaled
@@ -406,5 +419,8 @@ void make_texture_sample_bindings(const Texture_compose_dag& dag, std::vector<Te
 // group waits for a requested render, it or a node upstream of it has an iteration run in
 // progress, or a node upstream of it changed and is not evaluated.
 [[nodiscard]] auto texture_dag_samples_pending_texture(const Texture_compose_dag& dag) -> bool;
+
+// Appends the sampler sources a composition of node samples, node itself when it is one.
+void collect_sampled_sources(Texture_graph_node* node, std::vector<Texture_graph_node*>& out);
 
 } // namespace editor

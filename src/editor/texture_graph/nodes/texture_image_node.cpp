@@ -5,6 +5,7 @@
 #include "texture_graph/texture_graph_compose.hpp"
 #include "texture_graph/texture_payload.hpp"
 #include "texture_graph/texture_renderer.hpp"
+#include "texture_graph/texture_target_pool.hpp"
 
 #include "app_context.hpp"
 #include "app_message_bus.hpp"
@@ -182,9 +183,54 @@ void Texture_image_node::evaluate(Texture_graph&)
     set_output(0, payload);
 }
 
+namespace {
+
+constexpr Texture_target_options c_codes_options{
+    .format = Texture_target_format::unorm8,
+    .filter = Texture_target_filter::nearest,
+    .mipmap = Texture_target_mipmap::generated
+};
+
+} // anonymous namespace
+
+auto Texture_image_node::needs_codes() const -> bool
+{
+    return m_texture && erhe::dataformat::is_srgb(m_texture->get_pixelformat());
+}
+
+void Texture_image_node::collect_bake_pass_shapes(const Texture_renderer& renderer, std::size_t, std::vector<Texture_target_shape>& out)
+{
+    if (needs_codes()) {
+        out.push_back(renderer.get_target_shape(m_texture->get_width(), m_texture->get_height(), c_codes_options));
+    }
+}
+
+auto Texture_image_node::get_bake_pass_texels(std::size_t) -> std::uint64_t
+{
+    return needs_codes() ? (static_cast<std::uint64_t>(m_texture->get_width()) * static_cast<std::uint64_t>(m_texture->get_height())) : 0u;
+}
+
+auto Texture_image_node::get_sampled_byte_count(const Texture_renderer& renderer) -> std::size_t
+{
+    return needs_codes() ? renderer.get_target_shape(m_texture->get_width(), m_texture->get_height(), c_codes_options).get_byte_count() : 0u;
+}
+
+void Texture_image_node::render_bake_pass(App_context& context, Texture_renderer& renderer, std::size_t)
+{
+    if (m_texture && (context.current_command_buffer != nullptr)) {
+        static_cast<void>(render_codes(context, renderer));
+    }
+}
+
+void Texture_image_node::recycle_targets(Texture_target_pool& pool)
+{
+    pool.recycle(std::move(m_codes));
+    Texture_graph_node::recycle_targets(pool);
+}
+
 auto Texture_image_node::render_codes(App_context& context, Texture_renderer& renderer) -> bool
 {
-    if (!erhe::dataformat::is_srgb(m_texture->get_pixelformat())) {
+    if (!needs_codes()) {
         m_codes.reset();
         return true;
     }
@@ -198,11 +244,6 @@ auto Texture_image_node::render_codes(App_context& context, Texture_renderer& re
         "}\n";
     static const std::vector<erhe::texgen::Uniform>         uniforms{};
     static const std::vector<erhe::texgen::Sampler_binding> sampler_decls{erhe::texgen::Sampler_binding{.name = "tex_0", .binding = 0}};
-    const Texture_target_options options{
-        .format = Texture_target_format::unorm8,
-        .filter = Texture_target_filter::nearest,
-        .mipmap = Texture_target_mipmap::generated
-    };
     const std::vector<Texture_sample_binding> sampler_bindings{
         Texture_sample_binding{
             .binding = 0,
@@ -213,7 +254,7 @@ auto Texture_image_node::render_codes(App_context& context, Texture_renderer& re
     };
     return renderer.render_into(
         *context.current_command_buffer, m_codes, m_texture->get_width(), m_texture->get_height(),
-        fragment, uniforms, sampler_decls, sampler_bindings, options
+        fragment, uniforms, sampler_decls, sampler_bindings, c_codes_options
     );
 }
 

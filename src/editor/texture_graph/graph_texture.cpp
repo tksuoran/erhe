@@ -102,7 +102,7 @@ auto Graph_texture::take_users_changed() -> bool
 
 auto Graph_texture::has_pending_bake() const -> bool
 {
-    if (graph().is_evaluation_needed()) {
+    if (m_bake_running || graph().is_evaluation_needed()) {
         return true;
     }
     for (const std::shared_ptr<Texture_graph_node>& node : nodes()) {
@@ -114,6 +114,11 @@ auto Graph_texture::has_pending_bake() const -> bool
         }
     }
     return false;
+}
+
+void Graph_texture::set_bake_running(const bool running)
+{
+    m_bake_running = running;
 }
 
 void Graph_texture::on_users_changed()

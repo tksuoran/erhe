@@ -89,6 +89,15 @@ public:
     void evaluate         (Texture_graph& graph) override;
     void imgui            () override;
     void release_intermediates() override;
+    // One pass per bake, by Node_bake::index.
+    [[nodiscard]] auto get_bake_pass_count() const -> std::size_t override;
+    void collect_bake_pass_sources(std::size_t pass, std::vector<Texture_graph_node*>& out) override;
+    void collect_bake_pass_shapes (const Texture_renderer& renderer, std::size_t pass, std::vector<Texture_target_shape>& out) override;
+    [[nodiscard]] auto get_bake_pass_texels      (std::size_t pass) -> std::uint64_t override;
+    [[nodiscard]] auto request_bake_pass_programs(Texture_renderer& renderer, std::size_t pass) -> Texture_program_state override;
+    void render_bake_pass(App_context& context, Texture_renderer& renderer, std::size_t pass) override;
+    void begin_bake() override;
+    void end_bake  () override;
     void collect_textures     (Texture_graph_textures& out) const override;
     [[nodiscard]] auto is_bake_output() const -> bool override { return true; }
     void collect_bakes(std::vector<Node_bake>& out) const override;
@@ -154,6 +163,8 @@ private:
     };
     [[nodiscard]] auto get_orm_bake() const -> Orm_bake;
     [[nodiscard]] auto build_current_orm_dag() const -> Texture_compose_dag;
+    // The composition of a bake pass; not ok for a channel that is not linked.
+    [[nodiscard]] auto build_bake_pass_dag(std::size_t pass, Texture_target_options& out_options) const -> Texture_compose_dag;
     // The metallic and roughness that go with m_orm_bake.
     void write_orm_factors(erhe::primitive::Material& material) const;
     [[nodiscard]] auto make_bake_key(const Texture_compose_dag& dag, const Texture_target_options& options) const -> std::optional<erhe::hash::Content_hash>;

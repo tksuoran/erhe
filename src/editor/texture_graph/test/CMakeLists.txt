@@ -2,6 +2,7 @@ set(_target "editor_texture_graph_tests")
 add_executable(${_target}
     main.cpp
     test_bake_key.cpp
+    test_bake_schedule.cpp
     test_block_family.cpp
     test_embedded_descriptor.cpp
     test_embedded_group.cpp
@@ -19,6 +20,7 @@ add_executable(${_target}
     test_texture_graph_expressions.cpp
     test_texture_graph_ungroup.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../bake_key.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../bake_schedule.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../block_family.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../embedded_descriptor.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../embedded_group.cpp

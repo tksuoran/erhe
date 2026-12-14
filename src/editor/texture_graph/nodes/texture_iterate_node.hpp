@@ -44,6 +44,9 @@ public:
     [[nodiscard]] auto preview_output_index       () const -> int override;
     [[nodiscard]] auto uses_display_scaled_preview() const -> bool override;
 
+    [[nodiscard]] auto get_sampled_byte_count(const Texture_renderer& renderer) -> std::size_t override;
+    void recycle_targets(Texture_target_pool& pool) override; // the zone's input image
+
     // Called by the zone's iterate_end; null while no iteration has an image.
     void set_loop_texture(const std::shared_ptr<erhe::graphics::Texture>& texture, const Texture_target_options& options);
 
@@ -75,7 +78,8 @@ public:
 enum class Texture_iteration_budget : unsigned int
 {
     per_frame = 0, // c_iteration_texel_budget; the rest of the run continues on later frames
-    whole_run = 1  // every iteration: a zone inside another zone's loop
+    whole_run = 1, // every iteration: a zone inside another zone's loop
+    bake_pass = 2  // as per_frame; the Bake_run renders the consumers, so none is requested
 };
 
 // End of an iteration zone: renders `init`, then `iterations` times the `loop` subtree,
@@ -110,6 +114,19 @@ public:
     [[nodiscard]] auto uses_display_scaled_preview() const -> bool override;
     [[nodiscard]] auto exports_input              () const -> bool override;
 
+    // The zone's pass renders the targets inside its loop too, at every depth.
+    void collect_bake_pass_sources(std::size_t pass, std::vector<Texture_graph_node*>& out) override;
+    void collect_bake_pass_shapes (const Texture_renderer& renderer, std::size_t pass, std::vector<Texture_target_shape>& out) override;
+    [[nodiscard]] auto get_bake_pass_texels  (std::size_t pass) -> std::uint64_t override;
+    [[nodiscard]] auto get_sampled_byte_count(const Texture_renderer& renderer) -> std::size_t override;
+    void render_bake_pass(App_context& context, Texture_renderer& renderer, std::size_t pass) override;
+    void recycle_targets (Texture_target_pool& pool) override; // the result
+    // Appends the buffers and zones inside the loop, at every depth, without this zone.
+    void collect_bake_interior(std::vector<Texture_graph_node*>& out);
+    // The image the begin shows after the last iteration.
+    [[nodiscard]] auto get_input_byte_count(const Texture_renderer& renderer) const -> std::size_t;
+    void recycle_input(Texture_target_pool& pool);
+
     void set_begin(const std::shared_ptr<Texture_iterate_begin_node>& begin);
     [[nodiscard]] auto get_begin() const -> std::shared_ptr<Texture_iterate_begin_node>;
     [[nodiscard]] auto get_saved_zone() const -> std::size_t;
@@ -128,6 +145,8 @@ protected:
 
 private:
     void render_run(App_context& context, Texture_renderer& renderer, Texture_iteration_budget budget);
+    // Clears the ping-pong slots that hold texture.
+    void clear_target(const erhe::graphics::Texture* texture);
     // Texels one iteration of index (1-based) renders, its interior targets included.
     [[nodiscard]] auto get_iteration_texels(int iteration) const -> std::uint64_t;
     // Ends the run: its targets become the published result and the begin's image.

@@ -163,6 +163,23 @@ auto Texture_buffer_node::request_programs(Texture_renderer& renderer) -> Textur
     return request_dag_program(renderer, dag, get_preview_texture_ref(), get_target_options());
 }
 
+void Texture_buffer_node::collect_bake_pass_sources(std::size_t, std::vector<Texture_graph_node*>& out)
+{
+    if (const int input_index = connected_input_index(); input_index >= 0) {
+        collect_sampled_sources(input_from_links(static_cast<std::size_t>(input_index)).source_node, out);
+    }
+}
+
+void Texture_buffer_node::collect_bake_pass_shapes(const Texture_renderer& renderer, std::size_t, std::vector<Texture_target_shape>& out)
+{
+    out.push_back(renderer.get_target_shape(render_target_size(), render_target_size(), get_target_options()));
+}
+
+auto Texture_buffer_node::get_sampled_byte_count(const Texture_renderer& renderer) -> std::size_t
+{
+    return renderer.get_target_shape(render_target_size(), render_target_size(), get_target_options()).get_byte_count();
+}
+
 void Texture_buffer_node::imgui()
 {
     if (imgui_target_size_rows(m_target_size, content_scale())) {

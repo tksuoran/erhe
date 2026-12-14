@@ -191,6 +191,34 @@ void Texture_output_node::render_products(App_context& context, Texture_renderer
     }
 }
 
+void Texture_output_node::collect_bake_pass_sources(std::size_t, std::vector<Texture_graph_node*>& out)
+{
+    if (const int input_index = connected_input_index(); input_index >= 0) {
+        collect_sampled_sources(input_from_links(static_cast<std::size_t>(input_index)).source_node, out);
+    }
+}
+
+void Texture_output_node::collect_bake_pass_shapes(const Texture_renderer& renderer, std::size_t, std::vector<Texture_target_shape>& out)
+{
+    const Texture_target_shape shape = renderer.get_target_shape(render_target_size(), render_target_size(), get_bake_target_options());
+    const std::shared_ptr<erhe::graphics::Texture>& bake = get_preview_texture();
+    const bool reused = bake && (bake->get_width() == shape.width) && (bake->get_pixelformat() == to_dataformat(shape.format));
+    if (!reused && (connected_input_index() >= 0)) {
+        out.push_back(shape);
+    }
+}
+
+auto Texture_output_node::request_bake_pass_programs(Texture_renderer& renderer, std::size_t) -> Texture_program_state
+{
+    update_bound_filter_class(); // decides the target options, as in render_products()
+    const int           input_index = connected_input_index();
+    const Texture_input input       = (input_index >= 0) ? typed_input_from_links(static_cast<std::size_t>(input_index)) : Texture_input{};
+    if (input.source.source_node == nullptr) {
+        return Texture_program_state::ready; // renders nothing
+    }
+    return request_dag_program(renderer, build_texture_input_dag(input), get_preview_texture_ref(), get_bake_target_options());
+}
+
 void Texture_output_node::install_bakes(App_context& context, Texture_renderer& renderer, const std::span<const Installed_bake> bakes)
 {
     m_installed = &bakes.front();

@@ -15,7 +15,8 @@ Built, and described in `doc/editor/graph_texture.md` "Baking" and
 - `Texture_graph_baker` evaluates and bakes the graphs, window open or not;
 - only a graph a Texture Graph window draws keeps its intermediate textures;
   every other graph releases them when its bake is done;
-- the bakes of the graphs no window shows queue under a 512 MiB budget.
+- one graph no window shows bakes at a time, in the order of its passes with the
+  lowest peak of memory ("Bake schedule", 2026-12-14).
 
 Results: the session of 2026-12-12 that ran out of memory with 8.26 GiB of
 texture graph targets leaves 688 MiB; loading a scene of its 14 graphs, which
@@ -74,26 +75,24 @@ two "Cache Limit" rows take a typed value; a `pc` prepared asset without its
 source starts in 25.3 s, then in 2.3 s with 11 graphs from the cache database.
 
 Step 6 (Quest 3, release APK, 2026-12-14, off-head, `load_scene` of the Quest
-export of the 14 graph scene: 12 graphs, 2 as their bakes):
+export of the 14 graph scene: 12 graphs, 2 as their bakes), before and with the
+bake schedule:
 
-| | First start | Second start |
-|---|---|---|
-| load until idle | 46 s | 5.0 s |
-| graphs from the cache database | 0 | 11 |
-| peak of released intermediates | 2440 MiB | 0 |
-| GPU memory (kgsl) before / peak | 593 / 3416 MiB | 594 / 984 MiB |
-| least available system memory | 855 MiB | 3364 MiB |
+| | First start, before | First start | Second start |
+|---|---|---|---|
+| load until idle | 46 s | 48 s | 5.0 s |
+| graphs from the cache database | 0 | 0 | 11 |
+| peak of released intermediates | 2440 MiB | 500 MiB | 0 |
+| GPU memory (kgsl) before / peak | 593 / 3416 MiB | 596 / 1317 MiB | 597 / 860 MiB |
+| least available system memory | 855 MiB | 2332 MiB | 3226 MiB |
+| main loop stalls (watchdog) | 1, over 5.6 s | 0 | 0 |
 
-Final bakes 172 MiB (BC); no crash and no Vulkan error. `00595_generic_rock`
-has no bake on the desktop either. Before this, no library group loaded on
-Android (`texture_group_library.cpp` listed the internal storage). Open:
-
-- The first graph alone makes the peak and holds the main loop about 9 s (the
-  watchdog reports a stall; the system kills background apps): the budget
-  bounds what starts beside a graph, not one graph. A bake spread over
-  frames, releasing intermediates as it goes, would bound both.
-- A bake whose compression is refused (`00033_sandstone_bricks` Normal) is
-  read back, tried and stored again at every start: the refusal is not kept.
+On the desktop the 14 graphs peak at 501 MiB in place of 2441 MiB, in the same
+time, and the 48 stored bakes whose keys did not change are byte-identical.
+`00595_generic_rock` has no bake on the desktop either. The largest graph has
+textures of 2457 MiB in all; no order of its passes is below 418 MiB, so less
+needs another means: memory shared by textures of different shapes, a texture
+rendered twice, or buffers at the size their consumers need.
 
 ## Rulings (user, 2026-12-12)
 
@@ -172,7 +171,7 @@ Built: `doc/editor/prepared_assets.md` "Cache database".
    `prepared_asset_verify.py --only-graph-textures`.
 5. **Export default** (B4): built. The gate is `phase_graph_inputs()` of
    `prepared_asset_verify.py --only-graph-textures`.
-6. **Quest**: run ("State"); whether to bound one graph's bake is open.
+6. **Quest**: run ("State").
 7. **Final pass**: the scripts pass (Linux Vulkan Debug, 2026-12-14): `ctest`
    177 of 177, `texture_graph_smoke_test.py` 1138 of 1138,
    `material_maker_import_verify.py` 342 of 342 without its `.usda` legs,
@@ -186,6 +185,17 @@ deletes this plan.
 
 - A group file a graph uses could be written as an embedded group, so that the
   graph is exported rather than its bakes.
+- Compiled programs in the assets (user, 2026-12-14: "Editor and prepared
+  assets could store compiled and potentially optimized spir-v for each graph
+  node, so that those can be skipped on (re)load"). A load that finds its bakes
+  compiles no graph program; what would gain is the first start of a prepared
+  asset and an edit after a load. A program belongs to a composition (a buffer
+  and what is inlined into it), not to a node. First measure the share of
+  glslang and of the driver's pipeline creation in the first start on the
+  Quest; `Spirv_cache` (`doc/erhe/vulkan_backend.md`) already keeps the SPIR-V
+  by its source on one machine. In the 48 s first start of 2026-12-14 the first
+  graph takes 13 s, while the programs of all 12 compile; how much of it is
+  the compiles is not measured.
 - Geometry graphs (`doc/plans/open_items.md` Work order item 45): the same
   residency, and their output meshes in the editor asset and the cache
   database under an input key.

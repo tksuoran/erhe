@@ -46,6 +46,9 @@ public:
     void evaluate         (Texture_graph& graph) override;
     void imgui            () override;
     void release_intermediates() override;
+    void collect_bake_pass_sources(std::size_t pass, std::vector<Texture_graph_node*>& out) override;
+    void collect_bake_pass_shapes (const Texture_renderer& renderer, std::size_t pass, std::vector<Texture_target_shape>& out) override;
+    [[nodiscard]] auto request_bake_pass_programs(Texture_renderer& renderer, std::size_t pass) -> Texture_program_state override;
     void collect_textures     (Texture_graph_textures& out) const override;
     [[nodiscard]] auto is_bake_output() const -> bool override { return true; }
     void collect_bakes(std::vector<Node_bake>& out) const override;

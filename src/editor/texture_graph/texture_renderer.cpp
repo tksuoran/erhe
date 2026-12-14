@@ -1,4 +1,5 @@
 #include "texture_graph/texture_renderer.hpp"
+#include "texture_graph/texture_target_pool.hpp"
 #include "editor_log.hpp"
 
 #include "erhe_graphics/bind_group_layout.hpp"
@@ -311,6 +312,36 @@ auto Texture_renderer::resolve_target_options(const Texture_target_options& opti
         resolved.mipmap = Texture_target_mipmap::none; // mip generation blits with linear filtering
     }
     return resolved;
+}
+
+auto Texture_target_shape::get_byte_count() const -> std::size_t
+{
+    int level_count = 1;
+    if (mipmap == Texture_target_mipmap::generated) {
+        for (int size = std::max(width, height); size > 1; size >>= 1) {
+            ++level_count;
+        }
+    }
+    return erhe::dataformat::get_mip_chain_byte_count(
+        to_dataformat(format), static_cast<std::size_t>(width), static_cast<std::size_t>(height), static_cast<std::size_t>(level_count)
+    );
+}
+
+auto Texture_renderer::get_target_shape(const int width, const int height, const Texture_target_options& options) const -> Texture_target_shape
+{
+    const Texture_target_options resolved = resolve_target_options(options);
+    return Texture_target_shape{.width = std::max(1, width), .height = std::max(1, height), .format = resolved.format, .mipmap = resolved.mipmap};
+}
+
+Texture_renderer::Scoped_target_pool::Scoped_target_pool(Texture_renderer& renderer, Texture_target_pool* const pool)
+    : m_renderer{renderer}
+{
+    m_renderer.m_target_pool = pool;
+}
+
+Texture_renderer::Scoped_target_pool::~Scoped_target_pool() noexcept
+{
+    m_renderer.m_target_pool = nullptr;
 }
 
 auto Texture_renderer::make_target(const int width, const int height, const Texture_target_options& options) -> std::shared_ptr<erhe::graphics::Texture>
@@ -924,10 +955,20 @@ auto Texture_renderer::render_into(
             );
         }
         // The old target is released here; the backend frees it once the frames using it complete.
-        target = make_target(clamped_width, clamped_height, options);
-        // Move the fresh texture out of UNDEFINED so the render pass can declare
-        // layout_before = shader_read_only_optimal uniformly.
-        command_buffer.transition_texture_layout(*target, erhe::graphics::Image_layout::shader_read_only_optimal);
+        const Texture_target_shape shape = get_target_shape(clamped_width, clamped_height, options);
+        if (m_target_pool != nullptr) {
+            m_target_pool->recycle(std::move(target));
+            target = m_target_pool->take(shape);
+        }
+        if ((m_target_pool == nullptr) || !target) {
+            target = make_target(clamped_width, clamped_height, options);
+            // Move the fresh texture out of UNDEFINED so the render pass can declare
+            // layout_before = shader_read_only_optimal uniformly.
+            command_buffer.transition_texture_layout(*target, erhe::graphics::Image_layout::shader_read_only_optimal);
+            if (m_target_pool != nullptr) {
+                m_target_pool->note_lent(*target, shape);
+            }
+        }
     }
 
     const erhe::graphics::Bind_group_layout& layout = *compiled->layout;
