@@ -74,13 +74,28 @@ void Fourier_transform::radix2(const std::span<std::complex<double>> data) const
             std::swap(data[i], data[j]);
         }
     }
+    // Plain doubles (an array of std::complex<double> is one of real, imaginary pairs): operator* checks for NaN
+    // and, without optimization, is a call per operation.
+    double* const       values   = reinterpret_cast<double*>(data.data());
+    const double* const twiddles = reinterpret_cast<const double*>(m_twiddles.data());
     for (std::size_t half = 1; half < n; half *= 2) {
         const std::size_t stride = n / (2 * half);
         for (std::size_t start = 0; start < n; start += 2 * half) {
+            double* const low  = values + (2 * start);
+            double* const high = low    + (2 * half);
             for (std::size_t k = 0; k < half; ++k) {
-                const std::complex<double> t = m_twiddles[k * stride] * data[start + k + half];
-                data[start + k + half] = data[start + k] - t;
-                data[start + k]        = data[start + k] + t;
+                const double w_re = twiddles[2 * k * stride];
+                const double w_im = twiddles[(2 * k * stride) + 1];
+                const double h_re = high[2 * k];
+                const double h_im = high[(2 * k) + 1];
+                const double t_re = (w_re * h_re) - (w_im * h_im);
+                const double t_im = (w_re * h_im) + (w_im * h_re);
+                const double l_re = low[2 * k];
+                const double l_im = low[(2 * k) + 1];
+                high[2 * k]       = l_re - t_re;
+                high[(2 * k) + 1] = l_im - t_im;
+                low [2 * k]       = l_re + t_re;
+                low [(2 * k) + 1] = l_im + t_im;
             }
         }
     }
