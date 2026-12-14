@@ -198,6 +198,7 @@ auto get_bistro_fetch_source() -> Asset_fetch_source
     const std::filesystem::path gltf_path = std::filesystem::path{"bistro_lights_compressed"} / "bistro_lights_c.gltf";
     return Asset_fetch_source{
         .name         = "Bistro",
+        .license      = "not stated by the download",
         .archive_root = std::filesystem::path{"res"} / "editor" / "assets",
         .marker_path  = gltf_path,
         .archives     = {
@@ -218,6 +219,7 @@ auto get_intel_sponza_fetch_source() -> Asset_fetch_source
     const std::filesystem::path curtains_gltf{"NewSponza_Curtains_glTF.gltf"};
     return Asset_fetch_source{
         .name         = "Intel Sponza",
+        .license      = "CC BY 4.0",
         .archive_root = std::filesystem::path{"res"} / "editor" / "assets",
         .marker_path  = sponza_directory / "sponza.gltf",
         .archives     = {
@@ -252,6 +254,7 @@ auto get_khronos_sponza_fetch_source() -> Asset_fetch_source
     const std::filesystem::path sponza_directory{"khronos_sponza"};
     return Asset_fetch_source{
         .name         = "Khronos Sponza",
+        .license      = "Cryengine Limited License Agreement",
         .archive_root = std::filesystem::path{"res"} / "editor" / "assets",
         .marker_path  = sponza_directory / "Sponza.gltf",
         .archives     = {
@@ -378,6 +381,7 @@ void Asset_fetch::imgui(const Asset_fetch_source& source, const float button_wid
         m_context.imgui_windows->queue([this, source]() { fetch(source); }); // out of the ImGui iteration: starts a thread
     }
     ImGui::EndDisabled();
+    ImGui::TextWrapped("License: %s", source.license.c_str());
     if ((m_status.state != Asset_fetch_state::idle) && this_source) {
         if (m_status.message.empty()) {
             ImGui::TextUnformatted(c_str(m_status.state));

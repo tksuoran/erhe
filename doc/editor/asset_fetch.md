@@ -25,6 +25,9 @@ the last glTF-Sample-Assets commit that changed `Models/Sponza`
 model is one mesh under a node with a 0.008 scale (centimeters to meters),
 Y-up, without lights or cameras; it needs no host file.
 
+Each source's license (`Asset_fetch_source::license`) is shown below its
+button. The Bistro download states none, and the line says so.
+
 Every fetch is started by the user (or MCP); erhe never commits or
 redistributes the fetched files.
 

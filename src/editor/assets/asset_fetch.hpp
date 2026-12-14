@@ -51,6 +51,7 @@ class Asset_fetch_source
 {
 public:
     std::string                            name;
+    std::string                            license; // shown below the fetch button
     std::filesystem::path                  archive_root;
     std::filesystem::path                  marker_path; // relative to archive_root; present == already fetched
     std::vector<Asset_fetch_archive>       archives;
