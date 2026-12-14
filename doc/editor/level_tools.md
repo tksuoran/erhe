@@ -3330,19 +3330,22 @@ scene's foliage index; a foliage shape gives its items their default radius.
   one floor slab: one more stamp of 64 attempts 7 - 18 ms (Release) and
   75 ms (Debug); a set_node_transform move of an unrelated kit piece 7 ms
   (67 ms) and of the carrying slab 24 ms (102 ms); a width change of the
-  slab, which carries its 1,000 items with one surface search each, 0.25 s
-  (17.6 s); the frame with nothing changing 3.9 ms (3.8 ms), as before the
+  slab, which carries its 1,000 items with one surface search each, 0.31 s
+  in Debug (Linux, 2026-12-14: the rays test the box of each item that
+  moved, "The kit's surface ray" below); the frame with nothing changing 3.9 ms (3.8 ms), as before the
   painting (3.6 ms); the saved scene 36.6 MB, about 26 KB per item, since
   each item's mesh is written into the file; its open 2.4 s (74 s) until
   idle, its slowest frame 0.5 s (5.2 s). At 5,002 items (Release) the move
-  of an unrelated piece takes 17 ms, the carry of 1,000 items 0.29 s, the
+  of an unrelated piece takes 17 ms (a piece without typed connectors now
+  reads no other piece), the
   save 109 MB and the open 13.5 s, with a frame of 4.9 s. One
   `level_foliage_remove` stroke of one stamp at density 1 over 1,058 grass
   tufts on one floor slab takes 0.047 s in Release (0.045 ms per item) and
   2.2 s in Debug (2.1 ms per item); the selection update each removal runs
   is about 1 % of that (the stroke without it: 2.19 s in Debug).
-- The kit's surface ray visits each raytrace instance that changed in the
-  last 30 commits of the scene, outside the scene BVH; the hover ray of an
+- The kit's surface ray tests the bounding box of each raytrace instance
+  that changed in the last 30 commits of the scene, outside the scene BVH
+  (`doc/erhe/raytrace.md` "Backends"); the hover ray of an
   interactive session commits once a frame, so the items of a stroke reach
   the scene BVH half a second after they are painted. A headless MCP run
   has no hover and commits once per stamp: an item stays outside the BVH

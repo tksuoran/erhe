@@ -202,7 +202,7 @@ Backend selected at CMake time via `ERHE_RAYTRACE_LIBRARY`:
 - Parallel BVH build via `bvh::v2::ThreadPool` + `bvh::v2::ParallelExecutor`
 - BVH export / import, see "Prebuilt BVH"
 - Manual ray traversal with precomputed triangles
-- No scene-level acceleration -- O(N) linear scan of instances per ray
+- Scene-level BVH (`Bvh_scene`) over the children that no commit of the last 30 saw modified, rebuilt on a worker when a task spawner is set. The other instances are traversed linearly, each behind a test of the ray against its bounding box, which a commit reads (a modified instance is traversed without the test until the next commit)
 - Multi-level instance nesting supported (recursive traversal)
 - Uses `vertex_buffer_info->byte_stride` for vertex position lookups (corrected from earlier bug that used index stride)
 
@@ -235,7 +235,7 @@ Backend selected at CMake time via `ERHE_RAYTRACE_LIBRARY`:
 
 | Backend | Scene acceleration | Intersect complexity | commit() |
 |---------|-------------------|---------------------|----------|
-| bvh     | None (linear scan) | O(N) per ray | No-op |
+| bvh     | BVH over settled children | O(log N), plus a box test per recently modified instance | Reads the boxes of modified instances, starts a BVH build |
 | tinybvh | TLAS (optional, default on) | O(log N) with TLAS | Builds TLAS |
 | embree  | Native TLAS | O(log N) | rtcCommitScene() |
 | none    | N/A | N/A | No-op |

@@ -206,6 +206,7 @@ void Bvh_scene::on_child_modified(const Bvh_geometry* geometry)
     }
     Bvh_scene_child& child = m_children[index];
     child.last_modified_tick = m_tick;
+    child.has_cull_bbox      = false;
     if (child.in_pending_tlas) {
         m_build_aborted = true;
     }
@@ -223,6 +224,7 @@ void Bvh_scene::on_child_modified(const Bvh_instance* instance)
     }
     Bvh_scene_child& child = m_children[index];
     child.last_modified_tick = m_tick;
+    child.has_cull_bbox      = false;
     if (child.in_pending_tlas) {
         m_build_aborted = true;
     }
@@ -289,7 +291,26 @@ void Bvh_scene::commit()
     ERHE_PROFILE_FUNCTION();
 
     ++m_tick;
+    update_cull_bboxes();
     update_tlas();
+}
+
+void Bvh_scene::update_cull_bboxes()
+{
+    for (Bvh_scene_child& child : m_children) {
+        if (child.has_cull_bbox || (child.instance == nullptr)) {
+            continue;
+        }
+        const erhe::math::Aabb bbox = child.instance->get_bbox();
+        if (!bbox.is_valid_3d()) {
+            continue;
+        }
+        const glm::vec3 extent = glm::max(glm::abs(bbox.min), glm::abs(bbox.max));
+        const float     margin = 1.0e-5f * (1.0f + std::max({extent.x, extent.y, extent.z}));
+        child.cull_min      = bbox.min - glm::vec3{margin};
+        child.cull_max      = bbox.max + glm::vec3{margin};
+        child.has_cull_bbox = true;
+    }
 }
 
 void Bvh_scene::update_tlas()
@@ -537,6 +558,32 @@ auto Bvh_scene::intersect_instance(Ray& ray, Hit& hit, Bvh_instance* in_instance
     return intersect_children(ray, hit, in_instance);
 }
 
+namespace {
+
+// False only when the ray's interval cannot meet the box.
+[[nodiscard]] auto may_hit_bbox(const Ray& ray, const glm::vec3& min, const glm::vec3& max) -> bool
+{
+    float t_enter = ray.t_near;
+    float t_exit  = ray.t_far;
+    for (int axis = 0; axis < 3; ++axis) {
+        const float origin    = ray.origin[axis];
+        const float direction = ray.direction[axis];
+        if (direction == 0.0f) {
+            if ((origin < min[axis]) || (origin > max[axis])) {
+                return false;
+            }
+            continue;
+        }
+        const float t0 = (min[axis] - origin) / direction;
+        const float t1 = (max[axis] - origin) / direction;
+        t_enter = std::max(t_enter, std::min(t0, t1));
+        t_exit  = std::min(t_exit,  std::max(t0, t1));
+    }
+    return t_enter <= t_exit;
+}
+
+} // anonymous namespace
+
 auto Bvh_scene::intersect_children(Ray& ray, Hit& hit, Bvh_instance* in_instance) -> bool
 {
     // The scene level BVH usually produces a near hit cheaply, which narrows
@@ -544,7 +591,7 @@ auto Bvh_scene::intersect_children(Ray& ray, Hit& hit, Bvh_instance* in_instance
     bool is_hit = m_tlas_ready && intersect_tlas(ray, hit, in_instance);
 
     for (const Bvh_scene_child& child : m_children) {
-        if (child.in_tlas) {
+        if (child.in_tlas || (child.has_cull_bbox && !may_hit_bbox(ray, child.cull_min, child.cull_max))) {
             continue;
         }
         const bool child_is_hit = (child.instance != nullptr)

@@ -51,6 +51,14 @@ public:
     // while in_tlas is set.
     std::size_t   tlas_index        {0};
 
+    // Bounding box of an instance for the linear traversal, grown to cover
+    // rounding. Read by commit(); a modification drops it until the next one,
+    // and a child without it is traversed without a test.
+    glm::vec3     cull_min          {0.0f};
+    glm::vec3     cull_max          {0.0f};
+    bool          has_cull_bbox     {false};
+
+
     [[nodiscard]] auto get_bbox() const -> erhe::math::Aabb;
 };
 
@@ -172,6 +180,7 @@ private:
     // Pure function of its input; safe to run on a worker thread.
     static void build_tlas(Tlas_build_task& task);
 
+    void update_cull_bboxes();
     void update_tlas       ();
     void start_tlas_build  ();
     void collect_tlas_build();

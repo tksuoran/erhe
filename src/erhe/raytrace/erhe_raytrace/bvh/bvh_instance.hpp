@@ -50,7 +50,8 @@ public:
 
 private:
     std::vector<Bvh_scene*> m_parent_scenes;
-    glm::mat4   m_transform{1.0f};
+    glm::mat4   m_transform        {1.0f};
+    glm::mat4   m_inverse_transform{1.0f};
     bool        m_enabled  {true};
     IScene*     m_scene    {nullptr};
     uint32_t    m_mask     {0xffffffffu};

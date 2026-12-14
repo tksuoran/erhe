@@ -682,15 +682,11 @@ the scale step of the foliage paint tool (`doc/editor/level_tools.md`
 `doc/plans/foliage_paint_tool.md` F12). Headless editor, one support
 carrying 1,000 items.
 
-- The carry of a surface attachment is one surface search per item:
-  `Level_kits::compute_surface_carry()`
-  (`level_kits_surface_attachment.cpp`, from
-  `build_surface_carry_follow_ups()`) costs 17 ms per item in Debug and
-  0.22 ms in Release, linear in the carried count: a shape change of a
-  support with 1,000 items takes 17.6 s in Debug, 0.25 s in Release, and
-  runs at every step of a live parameter drag. The remedy is a carry by
-  proportional place without a search
-  (`doc/plans/foliage_paint_tool_design.md` FD0.9).
+- The carry of a surface attachment is one surface search per item
+  (`Level_kits::compute_surface_carry()`): a shape change of a support with
+  1,000 items takes 0.31 s in Debug, at every step of a live parameter drag
+  too, nearly all of it rays tested against the box of every item. Casting
+  them against the support alone would make the carry linear in the count.
 - `Level_kits::build_auto_connections()` (`level_kits.cpp`) reads the
   connectors of every kit piece of the scene when a changed piece has typed
   connectors (a wall; a piece without them reads nothing), about 7 us per
@@ -714,7 +710,7 @@ carrying 1,000 items.
 - A reopened scene runs about 1.5 ms per frame slower than the same scene
   before its save (the cause is not known).
 - Items painted in one MCP call stay out of the raytrace scene's BVH for
-  30 commits, so the rays of that call's later stamps test them linearly;
+  30 commits, so the rays of that call's later stamps test the box of each;
   interactive painting commits once a frame and is not affected.
 
 ## Verify scripts

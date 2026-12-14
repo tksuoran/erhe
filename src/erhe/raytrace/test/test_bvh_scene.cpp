@@ -12,6 +12,8 @@
 
 #include <gtest/gtest.h>
 
+#include <random>
+
 namespace {
 
 using namespace erhe::raytrace;
@@ -308,6 +310,67 @@ TEST(Bvh_scene, TlasWithInstances)
         ASSERT_TRUE(scene->intersect(ray, hit)) << "miss for instance " << i;
         EXPECT_EQ(hit.instance, instances[i].get());
         EXPECT_NEAR(ray.t_far, 10.0f, 0.001f);
+    }
+}
+
+// The bounding box test of the linear traversal changes no hit: rays before the commit that reads the boxes against rays
+// after it, with turned, sheared and mirrored instances, axis aligned and slanted rays and directions of any length.
+TEST(Bvh_scene, LinearBoundsTestKeepsEveryHit)
+{
+    Test_geometry tg = make_unit_triangle();
+    auto child_scene = IScene::create_unique("child");
+    child_scene->attach(tg.geometry.get());
+
+    std::mt19937 random{7};
+    std::uniform_real_distribution<float> unit{-1.0f, 1.0f};
+    std::vector<std::unique_ptr<IInstance>> instances;
+    auto  scene     = IScene::create_unique("instances");
+    auto* bvh_scene = as_bvh_scene(scene.get());
+    for (int i = 0; i < 64; ++i) {
+        glm::mat4 transform = glm::translate(glm::mat4{1.0f}, 4.0f * glm::vec3{unit(random), unit(random), unit(random)});
+        if ((i % 4) != 0) { // every fourth one is flat in z
+            transform = glm::rotate(transform, 3.0f * unit(random), glm::normalize(glm::vec3{unit(random), unit(random), 1.5f}));
+            transform = glm::scale(transform, glm::vec3{1.0f + unit(random) * 0.9f, 2.0f, ((i % 2) == 0) ? 1.0f : -1.0f});
+        }
+        auto instance = IInstance::create_unique("inst");
+        instance->set_scene(child_scene.get());
+        instance->set_transform(transform);
+        scene->attach(instance.get());
+        instances.push_back(std::move(instance));
+    }
+    class Expected
+    {
+    public:
+        Ray   ray;
+        Ray   after;
+        Hit   hit;
+        bool  is_hit{false};
+    };
+    std::vector<Expected> rays;
+    std::size_t           hit_count = 0;
+    for (int i = 0; i < 2000; ++i) {
+        const glm::vec3 origin{6.0f * unit(random), 6.0f * unit(random), 6.0f};
+        glm::vec3       direction{0.0f, 0.0f, -1.0f};
+        if ((i % 2) == 0) {
+            direction = (0.1f + std::abs(unit(random)) * 5.0f) * glm::normalize(glm::vec3{unit(random), unit(random), -1.0f});
+        }
+        Expected expected{.ray = make_ray(origin, direction), .after = {}, .hit = {}};
+        expected.after  = expected.ray;
+        expected.is_hit = scene->intersect(expected.after, expected.hit);
+        hit_count += expected.is_hit ? 1 : 0;
+        rays.push_back(expected);
+    }
+    EXPECT_GT(hit_count, 200u);
+    scene->commit();
+    ASSERT_EQ(bvh_scene->get_tlas_member_count(), 0);
+    for (const Expected& expected : rays) {
+        Ray ray = expected.ray;
+        Hit hit{};
+        ASSERT_EQ(scene->intersect(ray, hit), expected.is_hit);
+        if (expected.is_hit) {
+            EXPECT_EQ(hit.instance, expected.hit.instance);
+            EXPECT_EQ(ray.t_far, expected.after.t_far);
+        }
     }
 }
 

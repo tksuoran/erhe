@@ -103,7 +103,8 @@ auto Bvh_instance::is_enabled() const -> bool
 void Bvh_instance::set_transform(const glm::mat4 transform)
 {
     // log_frame->trace("Bvh_instance::set_transform {}", m_debug_label);
-    m_transform = transform;
+    m_transform         = transform;
+    m_inverse_transform = glm::inverse(transform);
     notify_parents_modified();
 }
 
@@ -150,9 +151,7 @@ auto Bvh_instance::intersect(Ray& ray, Hit& hit) -> bool
         return false;
     }
 
-    const auto transform         = get_transform();
-    const auto inverse_transform = glm::inverse(transform);
-    Ray        local_ray         = ray.transform(inverse_transform);
+    Ray        local_ray         = ray.transform(m_inverse_transform);
     auto*      instance_scene    = get_scene();
     auto*      bvh_scene         = reinterpret_cast<Bvh_scene*>(instance_scene);
     const bool is_hit            = bvh_scene->intersect_instance(local_ray, hit, this); // instance to scene -> depth increment
