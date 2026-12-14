@@ -4752,6 +4752,11 @@ public:
             m_clipboard->set_contents(std::vector<std::shared_ptr<erhe::Item_base>>{});
         }
 
+        // A message still queued can hold the last reference to a scene, whose buffers need the device.
+        if (m_app_message_bus) {
+            m_app_message_bus->discard_messages();
+        }
+
         // Tear the operation stack down ahead of Scene_builder so any
         // pending or executed operations holding raw Scene_builder*
         // (see Scene_builder_floor_resources_operation) are destroyed

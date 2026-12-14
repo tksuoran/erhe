@@ -34,4 +34,30 @@ void App_message_bus::update()
     material_maker_import.update();
 }
 
+void App_message_bus::discard_messages()
+{
+    hover_mesh.discard_messages();
+    hover_tree_node.discard_messages();
+    graphics_settings.discard_messages();
+    load_scene_file.discard_messages();
+    create_scene.discard_messages();
+    close_scene.discard_messages();
+    home_tools.discard_messages();
+    release_tools.discard_messages();
+    skin_registered.discard_messages();
+    bone_changed.discard_messages();
+    foliage_animation_changed.discard_messages();
+    lightmap_partition_released.discard_messages();
+    mesh_component_selection_changed.discard_messages();
+    scene_lighting_changed.discard_messages();
+    kit_layout_changed.discard_messages();
+    kit_piece_connectors_changed.discard_messages();
+    pvs_state_changed.discard_messages();
+    graph_mesh_binding_changed.discard_messages();
+    sdf_raymarch_draw_failed.discard_messages();
+    graph_mesh_sdf_function.discard_messages();
+    texture_group_file_chosen.discard_messages();
+    material_maker_import.discard_messages();
+}
+
 }

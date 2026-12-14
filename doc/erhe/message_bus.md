@@ -19,6 +19,7 @@ auto sub = bus.subscribe([](MyMessage& msg){ /* handle */ });
 bus.send_message(MyMessage{...});   // sync dispatch (immediate)
 bus.queue_message(MyMessage{...});  // deferred dispatch
 bus.update();                       // deliver queued messages
+bus.discard_messages();             // drop queued messages undelivered, e.g. at exit
 ```
 
 ## Dependencies

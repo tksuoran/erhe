@@ -12,6 +12,9 @@ public:
 
     void update();
 
+    // At exit, while what the messages hold can still be destroyed.
+    void discard_messages();
+
     static constexpr auto sync  = erhe::message_bus::Dispatch_policy::sync_only;
     static constexpr auto queue = erhe::message_bus::Dispatch_policy::queue_only;
     static constexpr auto both  = erhe::message_bus::Dispatch_policy::both;

@@ -108,6 +108,26 @@ public:
         }
     }
 
+    // Drops the queued messages undelivered. A message destroyed here may queue another; that one goes too.
+    void discard_messages() requires (policy == Dispatch_policy::queue_only || policy == Dispatch_policy::both)
+    {
+        for (;;) {
+            std::queue<Message_type> messages;
+            std::queue<Message_type> queued_messages;
+            {
+                std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_messages_mutex};
+                messages.swap(m_messages);
+            }
+            {
+                std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_queued_messages_mutex};
+                queued_messages.swap(m_queued_messages);
+            }
+            if (messages.empty() && queued_messages.empty()) {
+                return;
+            }
+        }
+    }
+
 private:
     void prune_expired()
     {
