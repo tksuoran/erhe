@@ -26,18 +26,17 @@ Checks, each driven as a user does through the MCP input gestures:
    drop preview follows the hover (the brush lands on the hovered face, one
    instance) while the drag owns the input (the camera does not move).
 
-    py -3 scripts/viewport_input_focus_verify.py [--port N] [--launch]
+    py -3 scripts/viewport_input_focus_verify.py [--editor <path> | --port N]
 
---launch starts build_vs2026_vulkan/bin/Debug/editor.exe (or
---editor), reads its MCP port from logs/log.txt and asks it to exit at the
-end. One PASS/FAIL line per check, exit code 1 when any check fails.
+Launches a headless editor, or drives the one on --port. One PASS/FAIL line per check, exit code 1 when any check fails.
 """
 
 import argparse
 import sys
 
-from erhe_mcp import DEFAULT_PORT, McpClient, check_true, report, wait_for_server
-from ik_interactive_pass_verify import DEFAULT_EDITOR, Editor, ensure_group_open, ensure_row_visible, launch_editor
+from erhe_mcp import check_true, report
+from ik_interactive_pass_verify import Editor, ensure_group_open, ensure_row_visible
+from prepared_asset_verify import add_editor_arguments, editor_client
 
 # ImGui's ConfigMacOSXBehaviors swaps Cmd and Ctrl, so an ImGui shortcut's Ctrl is Cmd on macOS.
 IMGUI_CTRL = ["super"] if sys.platform == "darwin" else ["ctrl"]
@@ -265,7 +264,7 @@ def check_brush_drop(s: Session):
         return
     nodes_before = {n["id"] for n in e.call("get_scene_nodes", {"scene_name": s.scene})["nodes"]}
     camera_before = s.camera()
-    e.call("mouse_drag", {"from": [row["center_x"], row["center_y"]], "to": s.viewport_center(), "frames": 20})
+    e.call("mouse_drag", {"from": [row["center_x"], row["center_y"]], "to": s.viewport_center(), "frames": 2})  # fast: off the row in the first step
     e.advance(6)
     nodes = e.call("get_scene_nodes", {"scene_name": s.scene})["nodes"]
     added = [n for n in nodes if (n["id"] not in nodes_before) and n["name"].startswith(DROP_BRUSH)]
@@ -277,37 +276,22 @@ def check_brush_drop(s: Session):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--port", type=int, default=None)
-    parser.add_argument("--launch", action="store_true", help="start the headless editor and stop it at the end")
-    parser.add_argument("--editor", default=DEFAULT_EDITOR, help=f"editor executable for --launch (default {DEFAULT_EDITOR})")
+    add_editor_arguments(parser)
     args = parser.parse_args()
-
-    process = None
-    port = args.port if args.port is not None else DEFAULT_PORT
-    if args.launch:
-        process, port = launch_editor(args.editor)
-        print(f"launched {args.editor} (MCP port {port})")
-    client = McpClient(port)
-    wait_for_server(client, 60.0)
-    e = Editor(client)
-    session = None
-    try:
-        session = setup(e)
-        check_idle_wheel(session)
-        check_drag_field(session)
-        check_name_field(session)
-        check_text_field(session)
-        check_pointer_capture(session)
-        check_brush_drop(session)
-    finally:
-        if session is not None:
-            e.close_scene(session.scene)
-        if process is not None:
-            try:
-                client.call("request_exit")
-                process.wait(timeout=60)
-            except Exception:
-                process.kill()
+    with editor_client(args) as client:
+        e = Editor(client)
+        session = None
+        try:
+            session = setup(e)
+            check_idle_wheel(session)
+            check_drag_field(session)
+            check_name_field(session)
+            check_text_field(session)
+            check_pointer_capture(session)
+            check_brush_drop(session)
+        finally:
+            if session is not None:
+                e.close_scene(session.scene)
     return report()
 
 

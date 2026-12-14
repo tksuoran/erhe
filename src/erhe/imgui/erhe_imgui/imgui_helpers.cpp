@@ -430,18 +430,16 @@ auto begin_drag_drop_source(ImGuiDragDropFlags flags) -> bool
     ImGuiContext* const g = ImGui::GetCurrentContext();
     ERHE_VERIFY(g != nullptr);
 
-    if (!ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenBlockedByPopup)) {
+    if ((g->CurrentItemFlags & ImGuiItemFlags_Disabled) != 0) {
         return false;
     }
 
-    if (g->CurrentItemFlags & ImGuiItemFlags_Disabled) {
-        return false;
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenBlockedByPopup)) {
+        ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
     }
-
-    ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+    // The pressed item is the source, not the hovered one: a fast drag leaves the item before ImGui reports a drag.
     return ImGui::BeginDragDropSource(flags);
 }
-
 
 auto combo_fit_width(const char* label, int* current_item, const char* const items[], int items_count) -> bool
 {

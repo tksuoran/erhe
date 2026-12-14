@@ -19,18 +19,6 @@ Read first: `doc/testing.md`, `doc/plans/test_process_launches.md`.
   `render_thread_bench.py`, `scene_load_profile.py`,
   `tracy_startup_profile.py`, `frame_pacing_live_gate.py`,
   `vk_alloc_census.py`, `level_test_session.py`, `device_loss_repro.py`.
-- `scripts/viewport_input_focus_verify.py` fails check 6.1 (a brush dragged
-  from the Hierarchy and dropped on a box adds one node): the drag never
-  starts. `erhe::imgui::begin_drag_drop_source()` (`imgui_helpers.cpp`)
-  requires the source item to be hovered on the frame the drag starts, and
-  the script's 20-frame `mouse_drag` leaves the Hierarchy row on its first
-  step, before ImGui reports a drag, so no payload is set; whether it
-  starts depends on the window layout. Decide: drop the hover gate (ImGui's
-  own `BeginDragDropSource` checks the active item), or keep the script's
-  first drag step inside the row.
-  On Linux with the default layout it passes 17 of 17 (2026-11-30).
-- `scripts/viewport_input_focus_verify.py` needs `--launch`: without it
-  the script attaches to whatever editor holds port 3743.
 - `ctest -L editor`: `Mcp_test.undo_of_gltf_import_clears_the_animation_target`
   failed once of two runs on Linux headless (2026-11-20); not looked into.
 - `Mcp_test.get_async_status_reports_background_work` failed once in a

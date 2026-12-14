@@ -402,9 +402,7 @@ Remaining:
   windowed Debug tree with the downloaded library in
   `res/editor/assets/material_maker/`: the tooltip, both context menu
   verbs, the viewport drop over a mesh and over no mesh, the hierarchy
-  drop, one undo each, and the double click doing nothing. A drag starts
-  only while the pointer is on the row (`erhe::imgui::begin_drag_drop_source()`
-  needs `IsItemHovered`).
+  drop, one undo each, and the double click doing nothing.
 - When the test passes: remove item 37 of `doc/plans/open_items.md` "Work
   order" and move the durable statements to the subsystem documents.
 
