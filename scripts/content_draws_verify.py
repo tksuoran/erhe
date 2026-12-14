@@ -1,7 +1,8 @@
 """Verification of the content draws switch (set_content_draws,
 src/editor/renderers/content_draws.hpp).
 
-Drives a running editor over MCP (doc/agents/editor_runs.md): creates a new
+Launches a headless editor, or drives the one on --port, over MCP
+(doc/agents/editor_runs.md): creates a new
 scene, points its camera down -Z and stacks three full-screen rectangles
 facing it, one opaque (farthest), one alpha_test and one alpha_blend, then
 reads the viewport's rasterized overdraw count (set_overdraw_visualization,
@@ -11,28 +12,21 @@ depth test does. Content draws all: 3 per pixel. Content draws opaque_only:
 on the bucket path and the draw-list path (culling classification cpu and
 gpu), occlusion culling off.
 
-Usage: python3 scripts/content_draws_verify.py
+Usage: python3 scripts/content_draws_verify.py [--editor PATH | --port N]
 Exit code 0 = pass.
 """
 
+import argparse
 import sys
-import time
 
-from erhe_mcp import McpClient, check_true, report
+from erhe_mcp import check_true, report
 from mcp_viewport_isolation import isolate_viewport
-from overdraw_verify import settled_stats, single_bin
+from overdraw_verify import create_scene, settled_stats, single_bin
+from prepared_asset_verify import add_editor_arguments, editor_client
 
 
-def main() -> int:
-    client = McpClient()
-    before = {s["name"] for s in client.call("list_scenes")["scenes"]}
-    client.call("create_scene")
-    scene = None
-    deadline = time.time() + 10.0
-    while (scene is None) and (time.time() < deadline):
-        time.sleep(0.2)
-        added = [s["name"] for s in client.call("list_scenes")["scenes"] if s["name"] not in before]
-        scene = added[0] if added else None
+def run(client) -> int:
+    scene = create_scene(client)
     check_true("scene created", scene is not None)
     if scene is None:
         return report()
@@ -90,6 +84,14 @@ def main() -> int:
     client.call("set_overdraw_visualization", {"viewport": viewport, "mode": "off"})
     client.call("set_draw_lists_enabled", {"enabled": True})
     return report()
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    add_editor_arguments(parser)
+    args = parser.parse_args()
+    with editor_client(args) as client:
+        return run(client)
 
 
 if __name__ == "__main__":

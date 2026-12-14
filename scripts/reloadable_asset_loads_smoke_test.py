@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """Smoke test for reloadable asset loads.
 
-Drives the in-editor MCP server against a RUNNING editor (start one first;
-this script does not launch it).
+Launches a headless editor (--editor), or drives the one on --port.
 
 Covers doc/editor/reloadable_asset_loads.md: a recorded glTF import owns everything
 it created, so undoing a large import used to free nothing until the entry
@@ -16,13 +15,16 @@ watermark), so every sample advances frames first.
 Test asset: res/editor/assets/RiggedFigure/RiggedFigure.glb.
 """
 
+import argparse
 import json
 import pathlib
 import sys
 import time
 import urllib.request
 
-PORT = 3743
+from prepared_asset_verify import add_editor_arguments, editor_client
+
+CLIENT = None
 GLTF = "res/editor/assets/RiggedFigure/RiggedFigure.glb"
 LOG_PATH = pathlib.Path("logs/log.txt")
 RESULTS = []
@@ -31,7 +33,7 @@ RESULTS = []
 def rpc(method, params, timeout=180):
     body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}).encode("utf-8")
     request = urllib.request.Request(
-        f"http://127.0.0.1:{PORT}/mcp", data=body, headers={"Content-Type": "application/json"}
+        CLIENT.url, data=body, headers=CLIENT.headers
     )
     with urllib.request.urlopen(request, timeout=timeout) as response:
         return json.loads(response.read().decode("utf-8"))
@@ -65,7 +67,6 @@ def call(tool, args=None, timeout=180, deadline_s=600):
         except RuntimeError as error:
             if not is_busy_error(error) or (time.time() > deadline):
                 raise
-            time.sleep(5.0)
 
 
 def check(section, name, condition, detail=""):
@@ -378,13 +379,15 @@ def section_missing_file():
 
 
 def main():
-    try:
-        call("list_scenes")
-    except Exception as error:  # noqa: BLE001 - the editor is simply not up
-        print(f"Cannot reach the editor MCP server on port {PORT}: {error}")
-        print("Start the editor first (it serves MCP on 127.0.0.1:3743).")
-        return 2
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    add_editor_arguments(parser)
+    args = parser.parse_args()
+    global CLIENT
+    with editor_client(args) as CLIENT:
+        return run_sections()
 
+
+def run_sections():
     def run(section_name, function, *args):
         try:
             return function(*args)

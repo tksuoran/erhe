@@ -25,7 +25,6 @@ Worked in this order. The windowed check of item 48 is the user's.
   round of less work per test, `level_tools_verify.py --jobs 3` and its
   docked window layout are built and measured in Debug and Release, and
   automated runs leave the user's window state out; next, its "Next"
-  11 (scripts that need an editor someone started), the rest of 10, then
   4, 5 and 8 (`doc/plans/test_process_launches.md`).
 - **45.** Geometry graph caching: output meshes stored like the texture graph
   bakes (`doc/plans/texture_graph_memory.md`); a plan to write first ("Editor
@@ -921,13 +920,6 @@ carrying 1,000 items.
   the check, not looked into.
 - `scripts/mesh_modeling_verify.py` has no section selection, so its
   component box and paint select checks run only with the whole script.
-- `scripts/undo_reference_clearing_smoke_test.py` fails 1 of 58 on the
-  headless editor: "tool references: brdf_slice armed". The BRDF slice gets
-  its material only while the Properties window draws the selected material
-  with its "BRDF Slice" tree node expanded (`Brdf_slice::show_brdf_slice()`,
-  called from `properties.cpp`), and the script selects the material without
-  expanding that node. The script also has no port or editor option: it
-  needs a wrapper that starts the editor and sets its `PORT`.
 - `ctest -L editor`: `Mcp_test.undo_of_gltf_import_clears_the_animation_target`
   failed once of two runs on Linux headless (2026-11-20); not looked into.
 - `Mcp_test.mouse_drag_on_a_transform_handle_moves_the_selection` fails
@@ -944,17 +936,11 @@ carrying 1,000 items.
   `shadow_verify.py`, `gi_verify.py`, `visible_entries_check.py`,
   `shader_fp16_verify.py`, `shadow_fit_ab.py`, `mesh_modeling_verify.py`,
   `mesh_ab_capture.py`, `lod_dolly_verify.py`, `lod_roundtrip_verify.py`,
-  `physics_node_pose_gate.py`,
-  `geometry_spreadsheet_verify.py`, `attr_encoding_ab.py`,
+  `physics_node_pose_gate.py`, `attr_encoding_ab.py`,
   `brush_geometry_queue_soak.py`, `usd_wg_asset_survey.py`. Scripts that
   drive an editor someone else started also sleep on editor waits:
-  `scene_roundtrip_verify.py`,
-  `test_editor_mcp.py`, `overdraw_verify.py`,
-  `rc_texel_verify.py`, `occlusion_wall_check.py`,
-  `geometry_graph_zoom_harness.py`, `physics_drag_joint_sweep.py`,
-  `content_draws_verify.py`,
-  `reloadable_asset_loads_smoke_test.py`, `undo_reference_clearing_smoke_test.py`,
-  the `mcp_ragdoll_*.py` scripts and the creations. Wall-time measurements
+  `test_editor_mcp.py`, `occlusion_wall_check.py`,
+  `geometry_graph_zoom_harness.py`, `physics_drag_joint_sweep.py`, the `mcp_ragdoll_*.py` scripts and the creations. Wall-time measurements
   (`bistro_frame_bench.py`, `render_thread_bench.py`,
   `tracy_startup_profile.py`, `scene_load_profile.py`,
   `frame_pacing_live_gate.py`, `vk_alloc_census.py`, `idle_memory_check.py`)

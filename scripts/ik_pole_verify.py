@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Acceptance criteria 1-9 and 12 of doc/plans/rigging/pole_target.md, over MCP.
 
-Runs against an ALREADY RUNNING editor (headless is enough; see doc/agents/editor_runs.md
+Launches a headless editor, or drives the one on --port (doc/agents/editor_runs.md
 "In-editor MCP server"). It creates its own scene, imports the tracked
 RiggedFigure fixture, authors the effector bone's Ik.* values and a pole node,
 and drives the `ik_drag` tool, computing the chain's bend direction (R11
@@ -9,7 +9,7 @@ step 3) and the swivel angles itself from the reported joint positions.
 Criteria 9 and 12 save and re-open scenes through a scratch directory of the
 OS temp area, so nothing is written into the repository.
 
-    py -3 scripts/ik_pole_verify.py [--port N] [--effector arm_joint_L_3]
+    py -3 scripts/ik_pole_verify.py [--editor PATH | --port N] [--effector arm_joint_L_3]
 
 One PASS/FAIL line per criterion with the measured number; exit code 1 when
 any criterion fails. Every scene it opened is closed again at the end.
@@ -24,7 +24,8 @@ import sys
 import tempfile
 import time
 
-from erhe_mcp import DEFAULT_PORT, McpClient, check_true, report, wait_for_server
+from erhe_mcp import check_true, report
+from prepared_asset_verify import add_editor_arguments, editor_client
 
 GLTF_PATH = "res/editor/assets/RiggedFigure/RiggedFigure.glb"
 # A minimal tracked USD layer, opened as a USD-backed scene so that criterion
@@ -257,13 +258,14 @@ def ik_drag(client, scene, effector, target):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--port", type=int, default=DEFAULT_PORT)
+    add_editor_arguments(parser)
     parser.add_argument("--effector", default="arm_joint_L_3", help="effector bone name (default arm_joint_L_3)")
     args = parser.parse_args()
+    with editor_client(args) as client:
+        return run(client, args)
 
-    client = McpClient(args.port)
-    wait_for_server(client, 60.0)
 
+def run(client, args):
     # --- criterion 1: fixture scene -------------------------------------
     scene = make_scene(client)
     details = client.call("get_node_details", {"scene_name": scene, "node_name": args.effector})

@@ -112,8 +112,7 @@ same station build; the raw checks once. Switching into or out of
 per_neighbour_trace refits, so the script waits for two new sweeps then.
 
 Without --reuse the script launches the headless editor
-(build_vs2026_vulkan) like gi_verify.py, backs up the editor config
-files first and restores them byte-exactly at the end. Exit code 0 when
+like gi_verify.py and stops it at the end. Exit code 0 when
 every checked texel passes, 1 otherwise.
 """
 
@@ -437,7 +436,6 @@ def wait_sweeps(c, count, deadline_s=180.0):
             return rc
         if time.time() > deadline:
             raise RuntimeError(f"radiance cascades did not complete {count} sweeps: {rc}")
-        time.sleep(0.2)
 
 
 def wait_updates(c, count, deadline_s=60.0):
@@ -450,7 +448,6 @@ def wait_updates(c, count, deadline_s=60.0):
             return rc
         if time.time() > deadline:
             raise RuntimeError("radiance cascades stopped updating")
-        time.sleep(0.1)
 
 
 def read_all_texels(c, rc):
@@ -1146,11 +1143,9 @@ def main():
     parser.add_argument("--editor", default=gi_verify.DEFAULT_EDITOR)
     args = parser.parse_args()
 
-    backup = None
     process = None
     port = args.port
     if not args.reuse:
-        backup = gi_verify.Config_backup()
         process, port = gi_verify.launch_editor(args.editor)
         print(f"launched editor pid {process.pid} on port {port}")
     c = None
@@ -1175,8 +1170,6 @@ def main():
     finally:
         if process is not None:
             gi_verify.stop_editor(c, process) if c is not None else process.kill()
-        if backup is not None:
-            backup.restore()
 
 
 if __name__ == "__main__":

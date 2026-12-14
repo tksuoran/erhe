@@ -209,14 +209,15 @@ Considered and not done:
    worker builds in Release is not measured.
    Also measured: `detail_blend_verify` 16 s, `shadow_tint_verify` 8 s,
    `geometry_edit_node_order_verify` 3 s, `geometry_nodes_smoke_test` 39 s.
-   Not measured: `joint_visualization`, `leaf_material`, `skeleton_editing`,
-   `viewport_context_menu`, `viewport_input_focus`.
-11. These scripts stop with a connection error, or after 60 s, when no editor
-   runs already: `content_draws`, `overdraw`, `scene_roundtrip`,
-   `ik_effector_orientation`, `ik_pole`, `joint_constraint_assets`. Let them
-   launch their own as `geometry_nodes_smoke_test.py` does (look for a
-   `--launch` option first). `rc_texel_verify.py` does not start: it uses
-   `gi_verify.Config_backup`, which is gone.
+   `content_draws_verify` 4 s, `overdraw_verify` 8 s, `scene_roundtrip_verify`
+   6 s, `ik_effector_orientation_verify` 2 s, `ik_pole_verify` 3 s,
+   `joint_constraint_assets_verify` 6 s, `joint_visualization_verify` 8 s,
+   `leaf_material_verify` 17 s, `skeleton_editing_verify` 83 s,
+   `viewport_context_menu_verify` 8 s, `viewport_input_focus_verify` 15 s,
+   `geometry_spreadsheet_verify` 21 s, `rc_texel_verify` 90 s,
+   `reloadable_asset_loads_smoke_test` 5 s,
+   `undo_reference_clearing_smoke_test` 10 s,
+   `rotation_inspector_smoke_test` 31 s.
 
 ## Known failures
 
@@ -228,9 +229,6 @@ where checked:
 
 Seen on 2026-12-14 (Debug), the same before and after the shared environment:
 
-- `geometry_spreadsheet_verify.py`: 2 checks, "position edit refreshes the
-  facet normal" (the edit moves the vertex within the facet's plane, so the
-  normal stays) and "fill down source differs from the targets".
 - `shadow_verify.py` reports the same gates as FAIL in both runs; without
   `--enforce` its exit code is 0.
 - `terrain_verify.py --only-resample` timed out once (2026-12-14, Debug): the

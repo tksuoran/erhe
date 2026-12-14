@@ -1,7 +1,8 @@
 """Numeric verification of the viewport overdraw counting
 (doc/plans/overdraw_visualization.md "Verification").
 
-Drives a running editor over MCP (doc/agents/editor_runs.md): creates a new
+Launches a headless editor, or drives the one on --port, over MCP
+(doc/agents/editor_runs.md): creates a new
 scene, points its camera down -Z and stacks N full-screen rectangles facing
 it, then reads get_overdraw_stats with the overdraw visualization in both
 counting modes, for each material blending mode and on the bucket path and
@@ -40,7 +41,7 @@ value as the viewport.
 
 Then turns the mode off and checks the statistics are released.
 
-Usage: python3 scripts/overdraw_verify.py [--count N]
+Usage: python3 scripts/overdraw_verify.py [--count N] [--editor PATH | --port N]
 Exit code 0 = pass.
 """
 
@@ -50,8 +51,21 @@ import struct
 import sys
 import time
 
-from erhe_mcp import McpClient, check_true, report
+from erhe_mcp import check_true, report
 from mcp_viewport_isolation import isolate_viewport
+from prepared_asset_verify import add_editor_arguments, editor_client
+
+
+def create_scene(client, timeout_s=10.0):
+    """A new scene's name, or None when it did not appear."""
+    before = {s["name"] for s in client.call("list_scenes")["scenes"]}
+    client.call("create_scene")
+    deadline = time.monotonic() + timeout_s
+    while time.monotonic() < deadline:
+        added = [s["name"] for s in client.call("list_scenes")["scenes"] if s["name"] not in before]
+        if added:
+            return added[0]
+    return None
 
 
 def wait_for_stats(client, viewport, min_frame_index, timeout_s=20.0):
@@ -61,7 +75,6 @@ def wait_for_stats(client, viewport, min_frame_index, timeout_s=20.0):
         stats = client.call("get_overdraw_stats", {"viewport": viewport})
         if stats.get("valid") and (stats.get("frame_index", 0) > min_frame_index) and (stats.get("counted_mode") == stats.get("mode")):
             return stats
-        time.sleep(0.2)
     raise RuntimeError(f"no overdraw statistics newer than frame {min_frame_index}: {stats}")
 
 
@@ -111,7 +124,7 @@ def wait_for_analysis(client, timeout_s=300.0):
         service = analytics.get("service") or {}
         if (not service) or ((service.get("queued") == 0) and (service.get("running") == 0)):
             return analytics if analytics.get("loaded") else None
-        time.sleep(0.5)
+        client.call("wait_frames", {"frames": 1})
     raise RuntimeError("the background shader analysis did not finish")
 
 
@@ -152,21 +165,8 @@ def check_cost_mode(client, scene, viewport, n):
     check_true("render_scene_image cost max_value", (reply.get("max_count") == 100) and (abs(reply.get("max_value", 0.0) - max_value) < 1.0e-9), str(reply))
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--count", type=int, default=4, help="rectangles per stack")
-    args = parser.parse_args()
-    n = args.count
-
-    client = McpClient()
-    before = {s["name"] for s in client.call("list_scenes")["scenes"]}
-    client.call("create_scene")
-    scene = None
-    deadline = time.time() + 10.0
-    while (scene is None) and (time.time() < deadline):
-        time.sleep(0.2)
-        added = [s["name"] for s in client.call("list_scenes")["scenes"] if s["name"] not in before]
-        scene = added[0] if added else None
+def run(client, n) -> int:
+    scene = create_scene(client)
     check_true("scene created", scene is not None)
     if scene is None:
         return report()
@@ -293,12 +293,24 @@ def main() -> int:
         check_true(f"render_scene_image refuses {label}", refused is not None, str(refused)[:200])
 
     client.call("set_overdraw_visualization", {"viewport": viewport, "mode": "off"})
-    time.sleep(1.0)
-    stats = client.call("get_overdraw_stats", {"viewport": viewport})
+    deadline = time.monotonic() + 10.0
+    while True:
+        stats = client.call("get_overdraw_stats", {"viewport": viewport})
+        if (stats.get("valid") is False) or (time.monotonic() > deadline):
+            break
     check_true("mode off releases the statistics", (stats.get("mode") == "off") and (stats.get("valid") is False), str(stats))
 
     client.call("set_draw_lists_enabled", {"enabled": True})
     return report()
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--count", type=int, default=4, help="rectangles per stack")
+    add_editor_arguments(parser)
+    args = parser.parse_args()
+    with editor_client(args) as client:
+        return run(client, args.count)
 
 
 if __name__ == "__main__":

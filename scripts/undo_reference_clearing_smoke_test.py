@@ -1,9 +1,7 @@
 #!/usr/bin/env python3
 """Smoke test for clearing editor references to content removed by an undo.
 
-Drives the in-editor MCP server against a RUNNING editor (this script does
-not launch one - start the editor first, or use scripts/run_mcp_tests.ps1
-for the C++ suite).
+Launches a headless editor (--editor), or drives the one on --port.
 
 Covers doc/editor/import_undo_reference_clearing.md: undoing a glTF import, or
 undoing "open glTF as a scene", must make every editor part drop the
@@ -15,13 +13,16 @@ Test asset: res/editor/assets/RiggedFigure/RiggedFigure.glb (tracked;
 22 nodes, 1 skin, 1 animation with 13 channels).
 """
 
+import argparse
 import json
 import pathlib
 import sys
 import time
 import urllib.request
 
-PORT = 3743
+from prepared_asset_verify import add_editor_arguments, editor_client
+
+CLIENT = None
 GLTF = "res/editor/assets/RiggedFigure/RiggedFigure.glb"
 # The erhe_usd test cube: repo-relative, tiny, and it carries a materialBind
 # GeomSubset, two materials, a camera and a light.
@@ -33,7 +34,7 @@ RESULTS = []
 def rpc(method, params, timeout=180):
     body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}).encode("utf-8")
     request = urllib.request.Request(
-        f"http://127.0.0.1:{PORT}/mcp", data=body, headers={"Content-Type": "application/json"}
+        CLIENT.url, data=body, headers=CLIENT.headers
     )
     with urllib.request.urlopen(request, timeout=timeout) as response:
         return json.loads(response.read().decode("utf-8"))
@@ -67,7 +68,6 @@ def call(tool, args=None, timeout=180, deadline_s=600):
         except RuntimeError as error:
             if not is_busy_error(error) or (time.time() > deadline):
                 raise
-            time.sleep(5.0)
 
 
 def call_expect_error(tool, args=None):
@@ -305,12 +305,12 @@ def section_route_2_open_scene():
     """Open the glTF as its own scene, target an animation, undo."""
     section = "route 2 (open scene)"
     call("open_scene", {"path": GLTF})
-    advance(10)
-    scenes = call("list_scenes").get("scenes", [])
     scene = None
-    for entry in scenes:
-        if "RiggedFigure" in entry.get("name", ""):
-            scene = entry["name"]
+    deadline = time.monotonic() + 60.0
+    while (scene is None) and (time.monotonic() < deadline):
+        scenes = call("list_scenes").get("scenes", [])
+        scene = next((entry["name"] for entry in scenes if "RiggedFigure" in entry.get("name", "")), None)
+    advance(4)
     if not check(section, "glTF opened as a scene", scene is not None, json.dumps(scenes)):
         return
     animation = first_animation_name(scene)
@@ -424,9 +424,15 @@ def section_tool_references():
     # material in their render path, so a selection is what arms them. Without
     # this the assertions below would pass on an empty implementation.
     call("set_window_visibility", {"title": "Operations", "visible": True})
+    call("set_window_visibility", {"title": "Properties", "visible": True, "focus": True})
     advance()
     call("select_items", {"scene_name": scene, "ids": [material_id]})
     advance(8)
+    # The slice takes the material only while its tree node is open.
+    if name_of(refs()["brdf_slice"]) != material:
+        call("imgui_scroll_to_item", {"window": "Properties", "label": "BRDF Slice"})
+        call("imgui_click", {"window": "Properties", "label": "BRDF Slice"})
+        advance(4)
 
     before = refs()
     armed = {
@@ -673,24 +679,27 @@ def section_no_close_regression():
 
 
 def main():
-    try:
-        call("list_scenes")
-    except Exception as error:  # noqa: BLE001 - the editor is simply not up
-        print(f"Cannot reach the editor MCP server on port {PORT}: {error}")
-        print("Start the editor first (it serves MCP on 127.0.0.1:3743).")
-        return 2
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    add_editor_arguments(parser)
+    args = parser.parse_args()
+    global CLIENT
+    with editor_client(args) as CLIENT:
+        return run_sections()
 
-    def run(section_name, function, *args):
+
+def run_sections():
+    def run(section_name, function):
+        scenes_before = set(scene_names())
         try:
-            return function(*args)
+            function()
+            # Each scene keeps a viewport with its own shadow maps, about 1 GB of GPU memory.
+            for name in set(scene_names()) - scenes_before:
+                drop_scene(name)
         except Exception as error:  # noqa: BLE001 - report, do not abort the run
             check(section_name, "section completed", False, f"{type(error).__name__}: {error}"[:400])
-            return None
 
-    scene = run("route 1 (import)", section_route_1_import)
-    run("redo", section_redo_is_not_resurrection, scene)
-    usd_scene = run("usd import", section_usd_import)
-    drop_scene(usd_scene)
+    run("route 1 (import), redo", lambda: section_redo_is_not_resurrection(section_route_1_import()))
+    run("usd import", section_usd_import)
     run("route 2 (open scene)", section_route_2_open_scene)
     run("properties pin", section_properties_pin)
     run("announcement", section_announcement_content)

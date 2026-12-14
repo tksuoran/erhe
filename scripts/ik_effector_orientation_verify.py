@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Acceptance criteria of doc/plans/rigging/ik_drag_options.md section 1.4, over MCP.
 
-Runs against an ALREADY RUNNING editor (headless is enough; see doc/agents/editor_runs.md
+Launches a headless editor, or drives the one on --port (doc/agents/editor_runs.md
 "In-editor MCP server"). It creates its own scene, imports the tracked
 RiggedFigure fixture, and drives the `ik_drag` tool once per effector
 orientation mode, measuring the effector's world and local rotation before and
 after each drag.
 
-    py -3 scripts/ik_effector_orientation_verify.py [--port N] [--effector arm_joint_L_3]
+    py -3 scripts/ik_effector_orientation_verify.py [--editor PATH | --port N] [--effector arm_joint_L_3]
 
 One PASS/FAIL line per criterion with the measured number; exit code 1 when any
 criterion fails. The scene it created is closed again at the end.
@@ -18,7 +18,8 @@ import math
 import sys
 import time
 
-from erhe_mcp import DEFAULT_PORT, McpClient, check_true, report, wait_for_server
+from erhe_mcp import check_true, report
+from prepared_asset_verify import add_editor_arguments, editor_client
 
 GLTF_PATH = "res/editor/assets/RiggedFigure/RiggedFigure.glb"
 
@@ -123,13 +124,14 @@ def undo(client, result):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--port", type=int, default=DEFAULT_PORT)
+    add_editor_arguments(parser)
     parser.add_argument("--effector", default="arm_joint_L_3", help="effector bone name (default arm_joint_L_3)")
     args = parser.parse_args()
+    with editor_client(args) as client:
+        return run(client, args)
 
-    client = McpClient(args.port)
-    wait_for_server(client, 60.0)
 
+def run(client, args):
     scene = make_scene(client)
     try:
         # A drag toward the effector's own start position reports the

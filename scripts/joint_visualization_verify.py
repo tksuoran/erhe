@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Joint constraint visualization checks (doc/editor/tools.md "Debug_visualizations"), over MCP.
 
-Runs against an ALREADY RUNNING editor (headless is enough; see
-doc/agents/editor_runs.md). Builds its content in the "Default Scene" (the
+Launches a headless editor, or drives the one on --port
+(doc/agents/editor_runs.md). Builds its content in the "Default Scene" (the
 scene the default viewport shows, so the screenshots see it):
 
   - a dynamic box "Hinge Bob" hung from a world-anchored joint at "Hinge Pivot"
@@ -25,14 +25,15 @@ Checks (PASS / FAIL per line, exit code 1 on any failure):
 Screenshots of the `all` state (in range, violated, IK) are written to
 logs/joint_visualization_*.png for a visual look; READ them.
 
-    py -3 scripts/joint_visualization_verify.py [--port N]
+    py -3 scripts/joint_visualization_verify.py [--editor PATH | --port N]
 """
 
 import argparse
 import math
 import sys
 
-from erhe_mcp import DEFAULT_PORT, McpClient, check_true, report, wait_for_server
+from erhe_mcp import check_true, report
+from prepared_asset_verify import add_editor_arguments, editor_client
 
 SCENE      = "Default Scene"
 TREE       = "Scene Hierarchy [1]"
@@ -110,12 +111,13 @@ def hover_row(client, label):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--port", type=int, default=DEFAULT_PORT)
+    add_editor_arguments(parser)
     args = parser.parse_args()
+    with editor_client(args) as client:
+        return run(client)
 
-    client = McpClient(args.port)
-    wait_for_server(client, 60.0)
 
+def run(client):
     # --- content --------------------------------------------------------
     client.call("create_shape", {"scene_name": SCENE, "shape": "box", "size": [0.2, 0.2, 0.2], "name": "Hinge Bob",
                                  "position": [PIVOT[0], PIVOT[1] - ARM, PIVOT[2]]})

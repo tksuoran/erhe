@@ -396,6 +396,28 @@ class Editor:
         self.call("render_scene_image", {"scene": scene, "camera": camera, "width": 480, "height": 270, "output": "png", "path": path})
 
 
+def add_editor_arguments(parser):
+    """--editor and --port, for editor_client()."""
+    parser.add_argument("--editor", default=editor_build.default_editor(), help="headless editor to launch")
+    parser.add_argument("--port", type=int, default=0, help="drive an editor that runs on this port; none is launched or stopped")
+
+
+@contextlib.contextmanager
+def editor_client(args):
+    """The McpClient of an editor launched for the block, or of the one that runs on --port; the
+    working directory is the repository root, where that editor's relative paths and log are."""
+    os.chdir(REPO_ROOT)
+    if args.port != 0:
+        yield McpClient(args.port)
+        return
+    editor = Editor(args.editor)
+    try:
+        yield editor.client
+    finally:
+        editor.stop()
+
+
+
 # R12.2: log lines of a glTF file parse that read derived data (prepared mesh data names its document).
 FILE_PARSE_READS = []
 FILE_PARSE_READ_PATTERN = re.compile(r"prepared mesh data: ([1-9]\d*) used, .* in (\S+\.(?:glb|gltf))\s*$", re.MULTILINE)

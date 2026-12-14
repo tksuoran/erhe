@@ -39,9 +39,9 @@ verification of doc/editor/gltf_scene_roundtrip.md:
    ERHE_USDCHECKER). The two legs share the diff helpers and nothing else:
    neither format is ever converted into the other.
 
-Run each invocation against a FRESH headless editor session:
+Launches a headless editor (--editor), or drives the one on --port, which
+has to be a fresh session:
 
-    build_vs2026_vulkan\\bin\\Debug\\editor.exe   (from repo root)
     py -3 scripts/scene_roundtrip_verify.py
 
 Exit code 0 = every executed check passed (skipped sections do not fail).
@@ -63,8 +63,9 @@ import time
 import urllib.request
 
 from erhe_mcp import wait_for_save
+from prepared_asset_verify import add_editor_arguments, editor_client
 
-PORT = 3743
+CLIENT = None
 # The Lod group values the glTF leg authors on "P6 Box" and checks after the
 # reload, in the string form get_item_properties reports.
 LOD_VALUES = {
@@ -97,7 +98,7 @@ ALL_ERHE_EXTENSIONS = [
 def rpc(method, params, timeout=180):
     body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}).encode("utf-8")
     request = urllib.request.Request(
-        f"http://127.0.0.1:{PORT}/mcp", data=body, headers={"Content-Type": "application/json"}
+        CLIENT.url, data=body, headers=CLIENT.headers
     )
     with urllib.request.urlopen(request, timeout=timeout) as response:
         return json.loads(response.read().decode("utf-8"))
@@ -132,7 +133,6 @@ def call(tool, args=None, timeout=180, deadline_s=900):
         except RuntimeError as error:
             if not is_busy_error(error) or (time.time() > deadline):
                 raise
-            time.sleep(5.0)
 
 
 def mutate(tool, args=None, deadline_s=900):
@@ -152,7 +152,16 @@ def mutate(tool, args=None, deadline_s=900):
             except RuntimeError as poll_error:
                 if not is_busy_error(poll_error) or (time.time() > deadline):
                     raise
-                time.sleep(5.0)
+
+
+def wait_until(condition, timeout_s=60.0):
+    """condition()'s first true value, or its last one at the timeout. Each MCP call it makes is
+    answered in a later editor frame, so the loop needs no sleep."""
+    deadline = time.monotonic() + timeout_s
+    while True:
+        value = condition()
+        if value or (time.monotonic() > deadline):
+            return value
 
 
 def scene_brushes_prepared(scene_name, deadline_s=300):
@@ -166,12 +175,12 @@ def scene_brushes_prepared(scene_name, deadline_s=300):
     is why the poll goes through it rather than through repeated listings.
     """
     brushes = call("get_scene_brushes", {"scene_name": scene_name}).get("brushes", [])
-    deadline = time.time() + deadline_s
-    while time.time() < deadline:
+
+    def is_drained():
         counts = call("get_brush_geometry_states", {"scene_name": scene_name}).get("counts", {})
-        if (counts.get("queued", 0) == 0) and (counts.get("preparing", 0) == 0):
-            break
-        time.sleep(0.2)
+        return (counts.get("queued", 0) == 0) and (counts.get("preparing", 0) == 0)
+
+    wait_until(is_drained, deadline_s)
     return call("get_scene_brushes", {"scene_name": scene_name}).get("brushes", brushes)
 
 
@@ -395,47 +404,41 @@ def validate_erhe_extensions(section, glb_path, expect_all_extensions):
 # Scene snapshot + diff
 # --------------------------------------------------------------------------
 
-def wait_for_scene(scene_name, tries=100):
+def scene_names():
+    return {scene.get("name") for scene in call("list_scenes").get("scenes", [])}
+
+
+def scene_nodes(scene_name):
+    return call("get_scene_nodes", {"scene_name": scene_name}).get("nodes", [])
+
+
+def wait_for_scene(scene_name):
     """load_scene is queued; poll list_scenes until the scene appears."""
-    for _ in range(tries):
-        scenes = call("list_scenes").get("scenes", [])
-        if any(s.get("name") == scene_name for s in scenes):
-            return True
-        time.sleep(0.2)
-    return False
+    return wait_until(lambda: scene_name in scene_names())
 
 
-def wait_for_scene_node(scene_name, node_name, tries=100):
-    for _ in range(tries):
-        nodes = call("get_scene_nodes", {"scene_name": scene_name}).get("nodes", [])
-        if any(n.get("name") == node_name for n in nodes):
-            return True
-        time.sleep(0.1)
-    return False
+def wait_for_scene_node(scene_name, node_name):
+    return wait_until(lambda: any(node.get("name") == node_name for node in scene_nodes(scene_name)))
 
 
-def wait_for_mesh_child(scene_name, node_name, tries=100):
+def wait_for_mesh_child(scene_name, node_name):
     """A Mesh is a child prim of the node it belongs to
     (doc/erhe/usd_compatibility_design.md C5)."""
-    for _ in range(tries):
-        nodes = call("get_scene_nodes", {"scene_name": scene_name}).get("nodes", [])
-        for node in nodes:
-            if node.get("parent") == node_name and node.get("type") == "Mesh":
-                return True
-        time.sleep(0.1)
-    return False
+    return wait_until(lambda: any(
+        (node.get("parent") == node_name) and (node.get("type") == "Mesh") for node in scene_nodes(scene_name)
+    ))
 
 
-def wait_for_async_idle(tries=600):
+def wait_for_async_idle():
     """Async asset loads (glTF prefab templates) publish on a later frame:
     poll get_async_status until every counter is zero."""
     keys = ["pending", "running", "queued_operations", "pending_scene_commits", "asset_loads"]
-    for _ in range(tries):
+
+    def is_idle():
         status = call("get_async_status")
-        if all(int(status.get(key, 0)) == 0 for key in keys):
-            return True
-        time.sleep(0.2)
-    return False
+        return all(int(status.get(key, 0)) == 0 for key in keys)
+
+    return wait_until(is_idle, 120.0)
 
 
 def round_vec(values, digits=4):
@@ -789,14 +792,11 @@ E2E_STATE = {}
 
 
 def create_fresh_scene(section):
-    before = {s["name"] for s in call("list_scenes").get("scenes", [])}
+    before = scene_names()
     mutate("create_scene")
-    for _ in range(100):
-        names = {s["name"] for s in call("list_scenes").get("scenes", [])}
-        added = names - before
-        if added:
-            return sorted(added)[0]
-        time.sleep(0.1)
+    added = wait_until(lambda: scene_names() - before)
+    if added:
+        return sorted(added)[0]
     check(section, "create_scene produced a new scene", False)
     return None
 
@@ -1139,15 +1139,7 @@ def section_save_and_validate():
     instantiated = mutate("instantiate_prefab", {"scene_name": scene, "path": DECCER_GLB, "position": [0.0, 0.0, -4.0]})
     check(S, "instantiate_prefab accepted", bool(instantiated) and instantiated.get("queued"), str(instantiated))
     check(S, "async prefab load drained", wait_for_async_idle())
-    added = []
-    for _ in range(100):
-        added = [
-            n for n in call("get_scene_nodes", {"scene_name": scene}).get("nodes", [])
-            if n.get("id") not in before_ids
-        ]
-        if added:
-            break
-        time.sleep(0.2)
+    added = wait_until(lambda: [node for node in scene_nodes(scene) if node.get("id") not in before_ids])
     check(S, "prefab instance node present", bool(added), str(instantiated))
 
     saved = wait_for_save(call, mutate("save_scene", {"scene_name": scene, "path": str(E2E_GLB)}))
@@ -1286,7 +1278,7 @@ def section_reload_and_diff():
     check(S, "load_scene queued", bool(queued) and queued.get("queued"), str(queued))
     loaded_scene = E2E_GLB.stem
     check(S, "loaded scene appears in list_scenes", wait_for_scene(loaded_scene))
-    check(S, "graph mesh re-baked on load", wait_for_mesh_child(loaded_scene, "P6 GM Node", tries=300))
+    check(S, "graph mesh re-baked on load", wait_for_mesh_child(loaded_scene, "P6 GM Node"))
 
     loaded = snapshot_scene(loaded_scene, exported_materials, detail_nodes)
     # The authored values equal to their default load as defaults (D32).
@@ -1444,7 +1436,7 @@ def section_rig_reload():
         return
     imported = mutate("import_gltf", {"scene_name": importing, "path": str(E2E_GLB)})
     check(S, "import_gltf of the saved scene", bool(imported) and imported.get("imported"), str(imported))
-    check(S, "imported bone appears", wait_for_scene_node(importing, IK_BONE, tries=300))
+    check(S, "imported bone appears", wait_for_scene_node(importing, IK_BONE))
     state = ik_bone_state(importing)
     check(S, "imported bone found", state is not None, str(state))
     if state is not None:
@@ -1459,13 +1451,8 @@ def section_rig_reload():
 # Section 3b: R6 asset references (ERHE_asset_reference wire format)
 # --------------------------------------------------------------------------
 
-def wait_for_scene_gone(scene_name, tries=100):
-    for _ in range(tries):
-        scenes = call("list_scenes").get("scenes", [])
-        if not any(s.get("name") == scene_name for s in scenes):
-            return True
-        time.sleep(0.2)
-    return False
+def wait_for_scene_gone(scene_name):
+    return wait_until(lambda: scene_name not in scene_names())
 
 
 def section_asset_references():
@@ -2764,17 +2751,15 @@ GLTF_VARIANTS_SOURCE = pathlib.Path("src/erhe/gltf/test/data/variants.gltf")
 GLTF_VARIANTS_SAVE   = pathlib.Path("logs") / "gltf_roundtrip_variants.glb"
 
 
-def wait_for_mesh_materials(scene_name, node_name, expected, tries=100):
+def wait_for_mesh_materials(scene_name, node_name, expected):
     """select_variant is queued on the operation stack; poll the mesh until it
     shows the expected materials."""
-    materials = None
-    for _ in range(tries):
+    def get_materials():
         details = call("get_node_details", {"scene_name": scene_name, "node_name": node_name})
-        materials = details.get("mesh", {}).get("materials")
-        if materials == expected:
-            return materials
-        time.sleep(0.1)
-    return materials
+        return details.get("mesh", {}).get("materials")
+
+    wait_until(lambda: get_materials() == expected)
+    return get_materials()
 
 
 def gltf_variant_sets(scene_name):
@@ -3029,16 +3014,19 @@ def section_scene_ambient_light():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--port", type=int, default=3743, help="MCP server port (default 3743)")
+    add_editor_arguments(parser)
     parser.add_argument("--gltf-validator", help="path to the Khronos gltf_validator executable")
     parser.add_argument("--blender", help="path to the Blender executable")
     parser.add_argument("--usdchecker", help="path to the OpenUSD usdchecker executable")
     parser.add_argument("--keep-files", action="store_true", help="keep the saved .glb test artifacts")
     arguments = parser.parse_args()
 
-    global PORT
-    PORT = arguments.port
+    global CLIENT
+    with editor_client(arguments) as CLIENT:
+        return run(arguments)
 
+
+def run(arguments):
     sections = [
         section_build_scene,
         section_save_and_validate,

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Checks the joint constraint test asset against a running editor, over MCP.
+"""Checks the joint constraint test asset in a headless editor, over MCP.
 
 The asset (res/editor/assets/joint_constraints/joint_constraints.glb) is
 built by scripts/creations/creation_23_joint_constraint_test.py, whose
@@ -28,12 +28,9 @@ them, so the two cannot drift. It loads the asset with load_scene and runs:
 The physics backend is detected from the hinge's enforced shape (Jolt twists
 about X, Box3D's revolute joint about the hinge axis Z).
 
-    py -3 scripts/joint_constraint_assets_verify.py [--port N]
+    py -3 scripts/joint_constraint_assets_verify.py [--editor PATH | --port N]
 
-Launch the editor first (repo root as working directory, ERHE_AI_DRIVER=1),
-e.g. build_vs2026_vulkan/bin/Debug/editor.exe --commands
-config/editor/commands_empty.json, and wait for "completed frame 12" in
-logs/log.txt. Exit code 1 when any check fails.
+Launches its editor, or drives the one on --port. Exit code 1 when any check fails.
 """
 
 import argparse
@@ -46,7 +43,8 @@ REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(REPO_ROOT, "scripts"))
 sys.path.insert(0, os.path.join(REPO_ROOT, "scripts", "creations"))
 
-from erhe_mcp import DEFAULT_PORT, McpClient, check_true, report, wait_for_server  # noqa: E402
+from erhe_mcp import check_true, report  # noqa: E402
+from prepared_asset_verify import add_editor_arguments, editor_client  # noqa: E402
 import creation_23_joint_constraint_test as asset  # noqa: E402
 
 ASSET_PATH = asset.SAVE_PATH
@@ -255,7 +253,7 @@ def check_stress(client, scene, impulse, angular_tolerance, linear_tolerance):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--port", type=int, default=DEFAULT_PORT)
+    add_editor_arguments(parser)
     # About 1.3 m/s at a 1 kg box. Harder hits push Jolt's default solver
     # (10 velocity / 2 position steps) past combined swing + twist limits:
     # measured 2.6 m/s -> ~15 mm, 3.7 m/s -> ~28 mm pivot separation on the
@@ -265,9 +263,11 @@ def main():
     parser.add_argument("--linear-tolerance", type=float, default=0.003, help="meters a stressed joint may exceed its limits by (default 0.003)")
     parser.add_argument("--skip-stress", action="store_true", help="skip the physics stress section")
     args = parser.parse_args()
+    with editor_client(args) as client:
+        return run(client, args)
 
-    client = McpClient(args.port)
-    wait_for_server(client, 60.0)
+
+def run(client, args):
     client.call("toggle_physics", {"enabled": False})
     scene = load_asset(client)
     print(f"loaded {ASSET_PATH} as '{scene}'")

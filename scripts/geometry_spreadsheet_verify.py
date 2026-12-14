@@ -16,50 +16,16 @@ Exit code 0 when every check passes.
 import argparse
 import base64
 import os
-import re
 import struct
-import subprocess
 import sys
-import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import editor_build  # noqa: E402
-from erhe_mcp import McpClient, check_true, report  # noqa: E402
+from erhe_mcp import check_true, report  # noqa: E402
+from prepared_asset_verify import add_editor_arguments, editor_client  # noqa: E402
 
-REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-LOG_PATH = os.path.join(REPO_ROOT, "logs", "log.txt")
-DEFAULT_EDITOR = editor_build.default_editor()
 WINDOW = "Geometry Spreadsheet"
 BOX = "gs_box"
 TOLERANCE = 1.0e-4  # the window shows 4 decimals by default
-
-
-def launch_editor(editor_exe):
-    exe = editor_exe if os.path.isabs(editor_exe) else os.path.join(REPO_ROOT, editor_exe)
-    if not os.path.isfile(exe):
-        raise RuntimeError(f"no editor at {exe}")
-    os.makedirs(os.path.dirname(LOG_PATH), exist_ok=True)
-    open(LOG_PATH, "w").close()
-    env = editor_build.check_environment()
-    flags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
-    process = subprocess.Popen([exe, *editor_build.MODE_ARGUMENTS], cwd=REPO_ROOT, env=env, creationflags=flags,
-                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    deadline = time.monotonic() + 180.0
-    pattern = re.compile(r"MCP server: listening on 127\.0\.0\.1:(\d+)")
-    while time.monotonic() < deadline:
-        if process.poll() is not None:
-            raise RuntimeError(f"editor exited with {process.returncode} during startup; see logs/log.txt")
-        try:
-            with open(LOG_PATH, "r", encoding="utf-8", errors="replace") as handle:
-                text = handle.read()
-            match = pattern.search(text)
-            if match and ("Main loop: completed frame 12" in text):
-                return process, int(match.group(1))
-        except OSError:
-            pass
-        time.sleep(1.0)
-    process.kill()
-    raise RuntimeError("editor did not become ready")
 
 
 class Editor:
@@ -459,11 +425,13 @@ def phase_4(e):
     p0 = attribute_value(e, "vertex", "position", 0)
     facets_of_0 = [element["facet"] for element in e.values("corner", list(range(384))) if element["vertex"] == 0]
     normal_before = attribute_value(e, "facet", "facet_normal", facets_of_0[0])
-    e.call("set_mesh_attribute_values", {"scene_name": e.scene, "node_name": BOX, "attribute": "position", "elements": [0], "value": [p0[0] + 0.25, p0[1], p0[2]]})
+    # Out of the facet's plane, so its normal turns.
+    moved = [p + (0.25 * n) for p, n in zip(p0, normal_before)]
+    e.call("set_mesh_attribute_values", {"scene_name": e.scene, "node_name": BOX, "attribute": "position", "elements": [0], "value": moved})
     e.advance(4)
     p0_after = attribute_value(e, "vertex", "position", 0)
     normal_after = attribute_value(e, "facet", "facet_normal", facets_of_0[0])
-    check_true("position edit moves the vertex", close(p0_after[0], p0[0] + 0.25), f"{p0} -> {p0_after}")
+    check_true("position edit moves the vertex", close_all(p0_after, moved), f"{p0} -> {p0_after}")
     check_true("position edit refreshes the facet normal", not close_all(normal_before, normal_after), f"{normal_before} -> {normal_after}")
     e.call("undo", {})
     e.advance(4)
@@ -503,10 +471,12 @@ def phase_4(e):
     # Fill down: select rows, right-click a source cell, Set Selected Rows.
     e.click_row(1)
     e.click_row(3, modifiers=["shift"])
-    source_y = attribute_value(e, "vertex", "position", 20)[1]
     before_ys = [attribute_value(e, "vertex", "position", v)[1] for v in (1, 2, 3)]
-    check_true("fill down source differs from the targets", not any(close(v, source_y) for v in before_ys), f"{before_ys} vs {source_y}")
-    x, y = cell_point(e, 20, "position.y")
+    candidates = {row: attribute_value(e, "vertex", "position", row)[1] for row in range(4, 24)}
+    source = next((row for row, value in candidates.items() if not any(close(v, value) for v in before_ys)), None)
+    check_true("a fill down source differs from the targets", source is not None, f"{before_ys} vs {candidates}")
+    source_y = candidates[source]
+    x, y = cell_point(e, source, "position.y")
     e.call("mouse_click", {"x": x, "y": y, "button": "right"})
     e.advance(3)
     e.call("imgui_click", {"label": "Set Selected Rows To This Value"})
@@ -541,12 +511,9 @@ def phase_4(e):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--editor", default=DEFAULT_EDITOR)
+    add_editor_arguments(parser)
     args = parser.parse_args()
-
-    process, port = launch_editor(args.editor)
-    try:
-        client = McpClient(port)
+    with editor_client(args) as client:
         scene = client.call("list_scenes")["scenes"][0]["name"]
         e = Editor(client, scene)
         e.call("create_shape", {"scene_name": scene, "shape": "box", "name": BOX})
@@ -554,8 +521,6 @@ def main():
         phase_2(e)
         phase_3(e)
         phase_4(e)
-    finally:
-        process.kill()
     return report()
 
 

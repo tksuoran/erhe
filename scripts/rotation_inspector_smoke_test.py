@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Smoke test: the Transform window's Euler angle row keeps the quaternion sign.
 
-Drives a RUNNING editor over its MCP server (the script does not launch one)
+Launches a headless editor, or drives the one on --port, over its MCP server
 through the same widgets a user types into: the Rotation group's Euler row
 of the Transform window (Rotation_inspector, src/editor/transform/).
 
@@ -30,7 +30,7 @@ Z = 250, X = 200 and then dragging Y must leave the row (get_transform_rotation)
 showing 250 and 200, not the equivalent (-110, -160).
 
 Usage:
-  py -3 scripts/rotation_inspector_smoke_test.py [--port 3743] [--wait 30]
+  py -3 scripts/rotation_inspector_smoke_test.py [--editor PATH | --port N]
 
 Exit code 0 = all checks passed.
 """
@@ -39,7 +39,8 @@ import argparse
 import math
 import sys
 
-from erhe_mcp import McpClient, check_close, check_true, pick_scene, report, wait_for_server
+from erhe_mcp import check_close, check_true, pick_scene, report
+from prepared_asset_verify import add_editor_arguments, editor_client
 
 NODE_NAME = "rotation inspector smoke test"
 WINDOW    = "Transform"
@@ -161,14 +162,14 @@ def fmt(q):
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--port",  type=int,   default=None, help="MCP server port (default ERHE_MCP_PORT or 3743)")
-    parser.add_argument("--scene", type=str,   default="",   help="Scene name (default: first scene)")
-    parser.add_argument("--wait",  type=float, default=30.0, help="Seconds to wait for the MCP server")
+    add_editor_arguments(parser)
+    parser.add_argument("--scene", type=str, default="", help="Scene name (default: first scene)")
     args = parser.parse_args()
+    with editor_client(args) as client:
+        return run(client, pick_scene(client, args.scene))
 
-    client = McpClient(args.port) if args.port is not None else McpClient()
-    wait_for_server(client, args.wait)
-    scene = pick_scene(client, args.scene)
+
+def run(client, scene) -> int:
     print(f"Scene: {scene}")
 
     client.call("create_node", {"scene_name": scene, "name": NODE_NAME})

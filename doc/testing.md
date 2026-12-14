@@ -141,7 +141,10 @@ the editor compiles; a second run passes. Judge that case on the second run.
 A script that launches an editor takes its environment from
 `scripts/editor_build.py`: `check_environment()` for a check (the variables
 above), `measurement_environment()` for what is timed (the wall clock, the
-default window layout). A variable the caller has set stays.
+default window layout). A variable the caller has set stays. A script takes
+`--editor` and `--port` from `prepared_asset_verify.add_editor_arguments()`
+and its client from `editor_client()`, which launches a headless editor for
+the run, or attaches to the one `--port` names.
 
 The MCP-driven verify scripts (`scripts/level_tools_verify.py`,
 `scripts/curve_verify.py`, `scripts/navigation_verify.py`,
