@@ -393,7 +393,8 @@ def create_scene(editor):
         added = sorted(set(editor.scene_names()) - before)
         if added:
             editor.wait_idle()
-            editor.window_layout.close_floating()
+            if getattr(editor, "window_layout", None) is not None:
+                editor.window_layout.close_floating()
             return added[0]
     raise RuntimeError("create_scene made no scene")
 
@@ -11445,11 +11446,12 @@ TRANSFORM_WINDOW = "Transform"
 
 
 def open_window(editor, name):
-    """Shows the window, docked beside the viewport (Window_layout); True when it is shown."""
+    """Shows the window, docked beside the viewport where the script has a Window_layout; True when it is shown."""
     def shown():
         windows = editor.call("get_imgui_windows").get("windows", [])
         return any((w.get("display_name") == name) and w.get("active") and not w.get("hidden") for w in windows)
-    editor.window_layout.ensure(name)
+    if getattr(editor, "window_layout", None) is not None:
+        editor.window_layout.ensure(name)
     if not shown():
         # Hidden in its dock place (a check hid it): the Window menu shows it there, also while a stroke is held.
         editor.call("imgui_click", {"label": "Window"})

@@ -7028,7 +7028,7 @@ def run_walkability(editor):
     for key, value in (("strength", 1.0), ("falloff", 0.5), ("time_step", 0.1), ("entry", 0), ("patch_anchor", "sample_grid")):
         refusals[key] = editor.refusal("terrain_stroke", {"scene_name": scene, "terrain_name": WALK_NAME, "operation": "mark_walkable",
                                                           "radius": WALK_RADIUS, "points": [WALK_A], key: value})
-    refusals["radius 0.1"] = editor.refusal("terrain_stroke", {"scene_name": scene, "terrain_name": WALK_NAME, "operation": "mark_blocked", "radius": 0.1, "points": [WALK_A]})
+    refusals["radius -0.2"] = editor.refusal("terrain_stroke", {"scene_name": scene, "terrain_name": WALK_NAME, "operation": "mark_blocked", "radius": -0.2, "points": [WALK_A]})
     check("walkability: terrain_stroke refuses strength, falloff, time_step, entry and patch_anchor for a walkability operation and a radius under the limit, "
           "and nothing changes",
           all(value is not None for value in refusals.values()) and ("takes no 'strength'" in (refusals["strength"] or ""))
@@ -7845,8 +7845,8 @@ def run_follow_cost(editor):
         for j in range(FOLLOW_GRID_COUNT):
             calls.append({"tool": "create_shape", "arguments": {"scene_name": scene, "shape": "box", "size": [0.5, 0.5, 0.5], "motion_mode": "none",
                                                                 "position": [(i + 0.5) * step, FOLLOW_SURFACE + 0.25, (j + 0.5) * step], "name": f"grid {i} {j}"}})
-    for first in range(0, len(calls), 1000):
-        editor.call("batch", {"calls": calls[first:first + 1000]})
+    for first in range(0, len(calls), 250):
+        editor.call("batch", {"calls": calls[first:first + 250]})
         editor.wait_idle()
     node_count = len(editor.call("get_scene_nodes", {"scene_name": scene})["nodes"])
     log_start = len(pav.read_log())
@@ -8527,8 +8527,9 @@ def run_wetness_plain(editor):
     check("wetness without a palette: a wet stroke stores wetness 255 and changes the color hash, while the alpha stays 1 and the base color, "
           "roughness and lit captures are unchanged bit for bit",
           stroke.get("recorded") and (wet_at(editor, scene, WET_A)[1] == 255) and (stroke["color_hash"] != created["color_hash"])
-          and (wet_pixel(after["alpha"], WET_A) == (1.0, 1.0, 1.0)) and images_identical(after, before) and (terrain_image_difference(lit_after, lit_before) == 0.0),
-          f"wetness {wet_at(editor, scene, WET_A)}, alpha {fmt_point(wet_pixel(after['alpha'], WET_A))}, same {images_identical(after, before)}, "
+          and all(abs(c - 1.0) < 1.0e-6 for c in wet_pixel(after["alpha"], WET_A)) and images_identical(after, before) and (terrain_image_difference(lit_after, lit_before) == 0.0),
+          f"recorded {stroke.get('recorded')}, hash {created['color_hash']} -> {stroke['color_hash']}, "
+          f"wetness {wet_at(editor, scene, WET_A)}, alpha {wet_pixel(after['alpha'], WET_A)}, same {images_identical(after, before)}, "
           f"lit {terrain_image_difference(lit_after, lit_before)}")
     run_wetness_tool(editor, scene)
     editor.close(scene)

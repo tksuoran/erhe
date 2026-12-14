@@ -186,9 +186,14 @@ Considered and not done:
    Less of it needs fewer value sets.
 8. `Mcp_test.scene_close_and_reset_with_mesh_operations_and_import_in_flight`
    takes 26 s of the 70 s of the editor tests.
-10. The verify scripts not measured yet (`curve_verify.py`,
-   `navigation_verify.py`, `terrain_verify.py`, `character_verify.py`,
-   `foliage_wind_verify.py`, the texture graph and Material Maker ones).
+10. Measured on 2026-12-14 (`verify_timings.py`, Debug): `navigation_verify`
+   7 s, `curve_verify` 35 s, `foliage_wind_verify` 36 s, `character_verify`
+   65 s, `material_maker_import_verify` 160 s (149 s of it the equivalence of
+   34 files), `terrain_verify` about 300 s. Next is the terrain one: 2 x 2
+   regions of 256 made anew 41 times (`terrain_create` 2 s each) and 34
+   loads (2.6 s each); its groups could take smaller terrains or share one.
+   Not measured: `sdf_function_verify`, `mesh_modeling_verify`, the texture
+   graph ones.
 
 ## Known failures
 
@@ -207,3 +212,11 @@ Seen on 2026-12-14 (Debug), the same before and after the shared environment:
   out. `sampled`, `wall` and `heavy` pass.
 - `shadow_verify.py` reports the same gates as FAIL in both runs; without
   `--enforce` its exit code is 0.
+- `terrain_verify.py` (2026-12-14, Debug): groups `save` and `resample` end
+  with a request time out (`list_scenes`, `wait_frames`, or the client's 10 s)
+  in some runs. Creating or loading a terrain of 2 x 2 regions of 256 blocks
+  the main thread for about 5 s, the limit of a request. Every other group
+  passes. A single run of all groups stops at the first time out, so run the
+  groups behind it by name.
+- `foliage_wind_verify.py --only-bounds` timed out in its first render once
+  and passed in two runs after it (a cold shader cache is the likely cause).
