@@ -46,6 +46,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <unordered_map>
 #include <string_view>
 #include <vector>
 
@@ -780,6 +781,15 @@ public:
 
     // D3.12: the connectors of the piece's record values in its local space, all or the enabled ones (U33) in the
     // shape's order (parses the record: once per drag, not per step).
+    // The connectors of a piece record, read once per shape and parameter text (doc/editor/level_tools.md "Connectors").
+    class Record_connectors
+    {
+    public:
+        std::string                problem; // why the record does not read, or empty
+        std::vector<Kit_connector> connectors;
+    };
+    // Valid until the next call.
+    [[nodiscard]] auto read_record_connectors(const Kit_piece_data& record) const -> const Record_connectors&;
     [[nodiscard]] auto get_local_connectors(const erhe::scene::Node& node, std::vector<Kit_connector>& out_connectors, Kit_connector_set set) const -> std::string;
 
     // The piece's connector switches with the connectors its locked path or segments layout hides (U39): the one query
@@ -1526,6 +1536,8 @@ private:
     std::vector<const erhe::scene::Node*> m_follow_user;              // the change's moved nodes: moved by the user
     std::vector<const erhe::scene::Node*> m_follow_dirty;             // nodes whose connectors move in this change
     std::vector<const erhe::scene::Node*> m_follow_joined;            // the followers joined in this change
+    mutable std::unordered_map<std::string, Record_connectors> m_record_connectors; // by shape id and parameter text
+    mutable std::string                   m_record_connectors_key;    // scratch of read_record_connectors()
     std::vector<Kit_connector>            m_follow_connectors;        // scratch of resolve_connector_of_values()
     std::vector<Kit_follow_entry>         m_follow_entries;           // scratch of follow_attachments()
     Kit_follow_order                      m_follow_order;

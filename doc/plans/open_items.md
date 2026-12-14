@@ -691,14 +691,14 @@ carrying 1,000 items.
   runs at every step of a live parameter drag. The remedy is a carry by
   proportional place without a search
   (`doc/plans/foliage_paint_tool_design.md` FD0.9).
-- `Level_kits::build_auto_connections()` (`level_kits.cpp`) calls
-  `get_local_connectors()` on every kit piece of the scene on every follow
-  operation, about 35 us per piece in Debug: most of the time of moving
-  one unrelated piece (7 ms at 1,200 items and 17 ms at 5,000 in Release).
-  It should read only the pieces near the changed ones.
+- `Level_kits::build_auto_connections()` (`level_kits.cpp`) reads the
+  connectors of every kit piece of the scene when a changed piece has typed
+  connectors (a wall; a piece without them reads nothing), about 7 us per
+  piece in Debug. It should read only the pieces near the changed ones.
 - `gather_attachments()` (`level_kits_attachment.cpp`) runs three times
-  per follow operation, each a scan of the scene with a hash map of its
-  own; one gather per follow operation serves all three.
+  per follow operation in a scene with connections, each a scan of the
+  scene with a hash map of its own; one gather per follow operation serves
+  all three.
 - A saved scene carries each item's mesh, about 26 KB per item (36.6 MB
   at 1,200 items, 109 MB at 5,000), and the open uploads all of it before
   the kit refresh points the items at the shared kit brushes. Kit pieces

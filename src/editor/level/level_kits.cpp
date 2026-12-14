@@ -57,6 +57,7 @@
 #include "erhe_scene/mesh.hpp"
 #include "erhe_scene/node.hpp"
 #include "erhe_scene/scene.hpp"
+#include "erhe_utility/thread_roles.hpp"
 #include "erhe_scene/trs_transform.hpp"
 #include "erhe_scene/xform.hpp"
 #include "erhe_scene_renderer/mesh_memory.hpp"
@@ -2246,6 +2247,30 @@ void collect_descendant_nodes(const erhe::Hierarchy& hierarchy, std::vector<std:
 
 } // anonymous namespace
 
+auto Level_kits::read_record_connectors(const Kit_piece_data& record) const -> const Record_connectors&
+{
+    erhe::utility::Thread_roles::assert_main_thread();
+    m_record_connectors_key.assign(record.shape);
+    m_record_connectors_key.push_back('\n');
+    m_record_connectors_key.append(record.parameters);
+    const std::unordered_map<std::string, Record_connectors>::const_iterator i = m_record_connectors.find(m_record_connectors_key);
+    if (i != m_record_connectors.end()) {
+        return i->second;
+    }
+    // A parameter drag leaves a record per step behind.
+    constexpr std::size_t max_count = 4096;
+    if (m_record_connectors.size() >= max_count) {
+        m_record_connectors.clear();
+    }
+    Record_connectors&   read = m_record_connectors[m_record_connectors_key];
+    Kit_parameter_values values;
+    read.problem = read_piece_values(record, values);
+    if (read.problem.empty()) {
+        get_shape_connectors(values, read.connectors);
+    }
+    return read;
+}
+
 auto Level_kits::get_local_connectors(const erhe::scene::Node& node, std::vector<Kit_connector>& out_connectors, const Kit_connector_set set) const -> std::string
 {
     out_connectors.clear();
@@ -2257,12 +2282,11 @@ auto Level_kits::get_local_connectors(const erhe::scene::Node& node, std::vector
         }
         return fmt::format("'{}' is not a kit piece", node.get_name());
     }
-    Kit_parameter_values values;
-    const std::string problem = read_piece_values(record.value(), values);
-    if (!problem.empty()) {
-        return fmt::format("'{}': {}", node.get_name(), problem);
+    const Record_connectors& read = read_record_connectors(record.value());
+    if (!read.problem.empty()) {
+        return fmt::format("'{}': {}", node.get_name(), read.problem);
     }
-    get_shape_connectors(values, out_connectors);
+    out_connectors.assign(read.connectors.begin(), read.connectors.end());
     if (set == Kit_connector_set::enabled) {
         remove_disabled_connectors(get_connector_switches(node, out_connectors), out_connectors);
     }
@@ -4831,6 +4855,16 @@ void Level_kits::build_auto_connections(
     std::vector<Frame> frames;
     std::vector<Kit_connector> local;
     std::vector<Kit_connector> world;
+    // Only typed connectors auto-connect: without one on a changed piece nothing can join, and the scene is not read.
+    const bool may_join = std::any_of(pieces.begin(), pieces.end(), [this, &local](const std::shared_ptr<erhe::scene::Node>& piece) {
+        return piece && (carries_kit_piece(*piece) || is_floor_layout(*piece)) && get_local_connectors(*piece, local, Kit_connector_set::enabled).empty() &&
+            std::any_of(local.begin(), local.end(), [](const Kit_connector& connector) {
+                return (connector.types.bits & ~Kit_connector_types::of(Kit_connector_type::generic).bits) != 0;
+            });
+    });
+    if (!may_join) {
+        return;
+    }
     scene_root.get_scene().for_each_node([&](const std::shared_ptr<erhe::scene::Node>& node) -> bool {
         if (!(carries_kit_piece(*node) || is_floor_layout(*node)) || !get_local_connectors(*node, local, Kit_connector_set::enabled).empty() ||
             !transform_connectors(local, node->world_from_node(), world)) {

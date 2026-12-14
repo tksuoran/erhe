@@ -825,6 +825,9 @@ auto Level_kits::resolve_connector_of_values(
 void Level_kits::gather_attachments(const Scene_root& scene_root, std::vector<Attached_piece>& out_attached) const
 {
     out_attached.clear();
+    if (!has_attachments(scene_root)) {
+        return;
+    }
     // Each uid once: a target is looked up in the map, and a uid of more than one node is ambiguous.
     std::unordered_map<std::string_view, Uid_lookup> uids;
     scene_root.get_scene().for_each_node(

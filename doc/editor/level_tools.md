@@ -1984,6 +1984,9 @@ space, computed from its current parameter values
 (`Kit_shape_definition::get_connectors`, `level/kit_connector.hpp`). The
 shapes and their connectors are listed in D1.12 of
 `doc/plans/level_tools_design.md`; the nature shapes have none.
+`Level_kits::get_local_connectors()` reads them once per shape and parameter
+text (`read_record_connectors()`), so a pass over every piece of a scene
+parses no record twice.
 
 Each connector accepts a set of connector types (`Kit_connector_types`,
 `Kit_connector_type`: `generic`, `wall`, `wall-floor`, `floor`, `rail`;
