@@ -85,7 +85,7 @@ bake schedule:
 | peak of released intermediates | 2440 MiB | 500 MiB | 0 |
 | GPU memory (kgsl) before / peak | 593 / 3416 MiB | 596 / 1317 MiB | 597 / 860 MiB |
 | least available system memory | 855 MiB | 2332 MiB | 3226 MiB |
-| main loop stalls (watchdog) | 1, over 5.6 s | 0 | 0 |
+| main loop stalls (watchdog, over 5 s) | 1 | 0 here, 1 in 3 of 6 later runs | 0 |
 
 On the desktop the 14 graphs peak at 501 MiB in place of 2441 MiB, in the same
 time, and the 48 stored bakes whose keys did not change are byte-identical.
@@ -188,14 +188,28 @@ deletes this plan.
 - Compiled programs in the assets (user, 2026-12-14: "Editor and prepared
   assets could store compiled and potentially optimized spir-v for each graph
   node, so that those can be skipped on (re)load"). A load that finds its bakes
-  compiles no graph program; what would gain is the first start of a prepared
-  asset and an edit after a load. A program belongs to a composition (a buffer
-  and what is inlined into it), not to a node. First measure the share of
-  glslang and of the driver's pipeline creation in the first start on the
-  Quest; `Spirv_cache` (`doc/erhe/vulkan_backend.md`) already keeps the SPIR-V
-  by its source on one machine. In the 48 s first start of 2026-12-14 the first
-  graph takes 13 s, while the programs of all 12 compile; how much of it is
-  the compiles is not measured.
+  compiles no graph program, so only a first start and an edit gain. Measured
+  on the Quest (2026-12-14, the 12 graphs baked in every run, two runs each;
+  what is kept from the run before):
+
+  | Kept | Load until idle | Editor start to frame 12 | Compile steps, wall time (CPU time) |
+  |---|---|---|---|
+  | nothing | 47.6, 50.2 s | 10.5, 10.8 s | 7.4 s (glslang 4 s, SPIR-V optimizer 19 s, pipelines 15 s) |
+  | SPIR-V | 46.6, 46.4 s | 6.0, 5.8 s | 3.2 s (pipelines 15 s) |
+  | SPIR-V and pipeline cache | 45.9, 46.0 s | 2.2, 2.1 s | 0.1 s |
+
+  SPIR-V in the asset gains 1 to 4 s of 48 s, since the compiles run on worker
+  threads beside the bakes. `Spirv_cache` already does this on one machine; its
+  key is a `std::hash` of the final source, so an asset made on another
+  platform needs a portable key.
+- The pipeline cache is never kept on the Quest: `~Device_impl` alone writes
+  it, and the system ends the app without running it ("0 bytes of initial
+  data" at every start). Writing it while the app runs gains 3.7 s at every
+  start, with or without texture graphs.
+- The stall of a first start is one frame's GPU work, over 5 s, in
+  `01391_hammered_copper` or `01310_dune_bricks`, with every program cached
+  too: a pass of one large target is the least a frame renders. Rendering such
+  a pass in tiles over several frames would end it.
 - Geometry graphs (`doc/plans/open_items.md` Work order item 45): the same
   residency, and their output meshes in the editor asset and the cache
   database under an input key.

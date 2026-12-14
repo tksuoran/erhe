@@ -24,7 +24,7 @@ follows it. The windowed check of item 48 is the user's.
   experiments (`doc/plans/metal_block_compression.md` "What remains").
 - **44.** Texture graph bakes: cached in the assets and baked with the lowest
   peak of memory, measured on the Quest; open is the user's idea of compiled
-  programs in the assets, whose gain is measured first, then the plan is retired
+  programs in the assets, measured at 1 to 4 s of a 48 s first start (a ruling)
   (`doc/plans/texture_graph_memory.md` "Later").
 - **42.** Faster tests: one process per suite, headless editor runs, a first
   round of less work per test, `level_tools_verify.py --jobs 3` and its
@@ -357,6 +357,11 @@ Plans: `doc/plans/prepared_assets_design.md` (D8 per-step "Open" notes),
   (site ids 1105, 1181) in the Debug Metal build: frames are
   GPU-bound (`wait_for_frame_gpu_completion`, 5 s main loop stalls), not
   hung; not yet measured in Release.
+- `request_exit` on the Quest aborts in 3 of 6 runs (2026-12-14, after
+  `load_scene` and `set_headset_scene`): `~App_message_bus` runs `~Scene_root`,
+  whose buffers lock a mutex of the destroyed `Device_impl`. A message still
+  queued at exit probably holds the last reference to the scene; the bus has
+  to let go of its messages before the graphics device is destroyed.
 - `Device_impl::create_graphics_pipeline` (Vulkan, `vulkan_device.cpp`
   595 - 617) stores `m_pipeline_map[hash]` without a re-check, so two
   threads recording encoders at once would leak a `VkPipeline`; the
