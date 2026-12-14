@@ -14439,13 +14439,29 @@
     "name": "inject_input_events"
   },
   {
-    "description": "Report the input state the injected events (inject_input_events) have built up, with active_tool (the stable name of the active toolbox tool: brush, move, rotate, scale, selection, paint, material_paint, weight_paint, physics, foliage_paint, terrain, navigation_paint or travel (the OpenXR headset travel tool), null when none; set_active_tool sets it), active_mouse_command (the name of the mouse command a drag keeps active, null when none) and last_hovered_scene (the name of the scene of the last hovered viewport, which the Level Kit window acts on; null when none), hovered_scene (the scene of the viewport the pointer is over now; null when none): the pointer position in window pixels and whether one has been set, the mouse buttons held, the modifier keys the next event without its own 'modifiers' will carry, whether cursor_enter / window_focus have been sent, and whether an input gesture is currently stepping (with its frame, total frames, injected event count, pending event count and held_frames: the frames a new click's press has been held so that ImGui does not read it as the second click of the previous one). The headless window reports no cursor position of its own, so this is the record of where the injected pointer is.",
+    "description": "Report the input state the injected events (inject_input_events) have built up, with active_tool (the stable name of the active toolbox tool: brush, move, rotate, scale, selection, paint, material_paint, weight_paint, physics, foliage_paint, terrain, navigation_paint or travel (the OpenXR headset travel tool), null when none; set_active_tool sets it), active_mouse_command (the name of the mouse command a drag keeps active, null when none) and last_hovered_scene (the name of the scene of the last hovered viewport, which the Level Kit window acts on; null when none), hovered_scene (the scene of the viewport the pointer is over now; null when none): the pointer position in window pixels and whether one has been set, the mouse buttons held, the modifier keys the next event without its own 'modifiers' will carry, whether cursor_enter / window_focus have been sent, whether the editor ignores the user's own input (automated_test_mode), and whether an input gesture is currently stepping (with its frame, total frames, injected event count, pending event count and held_frames: the frames a new click's press has been held so that ImGui does not read it as the second click of the previous one). The headless window reports no cursor position of its own, so this is the record of where the injected pointer is.",
     "inputSchema": {
       "properties": {},
       "required": [],
       "type": "object"
     },
     "name": "get_input_state"
+  },
+  {
+    "description": "Switch automated test mode: while it is on the editor ignores the user's mouse (hover included), keyboard and controllers, and shows so in the window title, the status bar and the mouse cursor; injected input (mouse_drag, inject_input_events, ...) still works and closing the window still closes it. Not persisted. A run started with ERHE_AUTOMATED_TEST=1 is in the mode from the start. A script that drives an editor the user started switches it on first and gives the previous state back at its end (get_input_state automated_test_mode reads it). Refused while an input gesture steps.",
+    "inputSchema": {
+      "properties": {
+        "enabled": {
+          "description": "true = ignore the user's input, false = accept it",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "enabled"
+      ],
+      "type": "object"
+    },
+    "name": "set_automated_test_mode"
   },
   {
     "description": "Make a toolbox tool the active (priority) tool, as choosing it in the hotbar does, or make no tool active with null. Takes the stable names get_input_state reports as active_tool: brush, move, rotate, scale, selection, paint, material_paint, weight_paint, physics, travel, foliage_paint, terrain, navigation_paint. Returns the active_tool after the change. As with the hotbar, the Move, Rotate and Scale tools show their gizmo part while active and hide it when another tool becomes active (set_gizmo_visibility gives the parts back); the Selection tool clears the selection when it loses priority, and the Brush tool ends its kit mode and drops its active brush. A call without 'tool' is refused, and so is a name whose tool this build or run lacks (travel outside OpenXR).",

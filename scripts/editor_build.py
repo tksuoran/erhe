@@ -40,10 +40,12 @@ MODE_ARGUMENTS = [] if os.environ.get("ERHE_VERIFY_WINDOWED") == "1" else ["--he
 
 
 def measurement_environment():
-    """Of an editor that is timed: the wall clock, without the window state of the user's sessions."""
+    """Of an editor that is timed: the wall clock, without the window state of the user's sessions or their input."""
     env = dict(os.environ, ERHE_AI_DRIVER="1", ERHE_LOG_FILE=LOG_FILE)
     # The default dock layout, not the one a windowed session left in the per-user .ini.
     env.setdefault("ERHE_DEFAULT_LAYOUT", "1")
+    # Automated test mode: the user's mouse over a windowed run hovers nothing; injected input still works.
+    env.setdefault("ERHE_AUTOMATED_TEST", "1")
     return env
 
 

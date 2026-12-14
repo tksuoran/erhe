@@ -1,5 +1,6 @@
 #include "windows/status_line.hpp"
 
+#include "ai_driver.hpp"
 #include "app_context.hpp"
 #include "scene/scene_save_service.hpp"
 #include "time.hpp"
@@ -10,6 +11,17 @@ namespace editor {
 
 void Status_line::imgui(App_context& context)
 {
+    if ((context.context_window != nullptr) && (get_automated_test_mode(*context.context_window) == Automated_test_mode::on)) {
+        const char* const text     = " AUTOMATED TEST MODE: user input is ignored ";
+        const ImVec2      top_left = ImGui::GetCursorScreenPos();
+        const ImVec2      size     = ImGui::CalcTextSize(text);
+        ImGui::GetWindowDrawList()->AddRectFilled(top_left, ImVec2{top_left.x + size.x, top_left.y + size.y}, IM_COL32(255, 176, 0, 255));
+        ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(0, 0, 0, 255));
+        ImGui::TextUnformatted(text);
+        ImGui::PopStyleColor();
+        ImGui::SameLine();
+    }
+
     const float frame_ms          = (context.time != nullptr) ? context.time->get_frame_time_average_ms() : 0.0f;
     const int   running_async_ops = context.running_async_ops.load();
     const int   pending_async_ops = context.pending_async_ops.load();

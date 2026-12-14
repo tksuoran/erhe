@@ -384,7 +384,13 @@ def editor_client(args):
     working directory is the repository root, where that editor's relative paths and log are."""
     os.chdir(REPO_ROOT)
     if args.port != 0:
-        yield McpClient(args.port)
+        client = McpClient(args.port)
+        was_on = client.call("get_input_state")["automated_test_mode"]
+        client.call("set_automated_test_mode", {"enabled": True})
+        try:
+            yield client
+        finally:
+            client.call("set_automated_test_mode", {"enabled": was_on})
         return
     editor = Editor(args.editor)
     try:

@@ -1119,6 +1119,9 @@ auto Context_window::open(const Window_configuration& configuration) -> bool
 
     s_window_count++;
     m_is_mouse_relative_hold_enabled = false;
+    if (configuration.device_input == Device_input::ignore) {
+        set_cursor(Mouse_cursor_NotAllowed); // before m_configuration: the cursor is fixed from there on
+    }
     m_configuration = configuration;
 #if defined(ERHE_GRAPHICS_API_OPENGL)
     // Effective depth of the GL default framebuffer; the other backends pick
@@ -1271,10 +1274,12 @@ void Context_window::poll_events(float wait_time)
     // SDL_WINDOW_MOUSE_FOCUS flag each poll so has_cursor() is correct from the first frame and
     // self-heals from any missed enter/leave event. handle_cursor_enter_event() de-duplicates,
     // so this is a no-op when the state already matches.
-    handle_cursor_enter_event(
-        static_cast<int64_t>(SDL_GetTicksNS()),
-        (SDL_GetWindowFlags(window) & SDL_WINDOW_MOUSE_FOCUS) != 0
-    );
+    if (m_configuration.device_input == Device_input::accept) {
+        handle_cursor_enter_event(
+            static_cast<int64_t>(SDL_GetTicksNS()),
+            (SDL_GetWindowFlags(window) & SDL_WINDOW_MOUSE_FOCUS) != 0
+        );
+    }
 
     swap_input_events();
 }
@@ -1291,9 +1296,39 @@ void Context_window::swap_input_events()
     m_input_event_queue_write = old_read_buffer;
 }
 
+namespace {
+
+[[nodiscard]] auto is_device_input_event(const uint32_t sdl_event_type) -> bool
+{
+    switch (sdl_event_type) {
+        case SDL_EVENT_MOUSE_MOTION:
+        case SDL_EVENT_MOUSE_BUTTON_UP:
+        case SDL_EVENT_MOUSE_BUTTON_DOWN:
+        case SDL_EVENT_MOUSE_WHEEL:
+        case SDL_EVENT_KEY_DOWN:
+        case SDL_EVENT_KEY_UP:
+        case SDL_EVENT_TEXT_INPUT:
+        case SDL_EVENT_WINDOW_FOCUS_GAINED:
+        case SDL_EVENT_WINDOW_FOCUS_LOST:
+        case SDL_EVENT_WINDOW_MOUSE_ENTER:
+        case SDL_EVENT_WINDOW_MOUSE_LEAVE:
+        case SDL_EVENT_JOYSTICK_AXIS_MOTION:
+        case SDL_EVENT_JOYSTICK_BUTTON_DOWN:
+        case SDL_EVENT_JOYSTICK_BUTTON_UP:
+            return true;
+        default:
+            return false;
+    }
+}
+
+}
+
 void Context_window::handle_sdl_event(void* sdl_event)
 {
     SDL_Event& poll_event = *static_cast<SDL_Event*>(sdl_event);
+    if ((m_configuration.device_input == Device_input::ignore) && is_device_input_event(poll_event.type)) {
+        return;
+    }
     {
         const int64_t timestamp = static_cast<int64_t>(poll_event.common.timestamp);
         switch (poll_event.type) {
@@ -1451,6 +1486,32 @@ void Context_window::inject_input_event(const Input_event& event)
     m_input_events[m_input_event_queue_write].push_back(event);
 }
 
+void Context_window::set_device_input(const Device_input device_input)
+{
+    if (m_configuration.device_input == device_input) {
+        return;
+    }
+    const int64_t timestamp = static_cast<int64_t>(SDL_GetTicksNS());
+    if (device_input == Device_input::ignore) {
+        // Nothing the user holds or hovers stays behind.
+        set_cursor_relative_hold(false);
+        set_cursor(Mouse_cursor_NotAllowed);
+        m_key_modifiers = 0;
+        handle_cursor_enter_event(timestamp, false);
+        handle_window_focus_event(timestamp, false);
+        m_configuration.device_input = device_input;
+    } else {
+        // poll_events() reports the cursor, the next set_cursor() its shape.
+        m_configuration.device_input = device_input;
+        handle_window_focus_event(timestamp, is_focused());
+    }
+}
+
+auto Context_window::get_device_input() const -> Device_input
+{
+    return m_configuration.device_input;
+}
+
 void Context_window::set_input_event_synthesizer_callback(std::function<void(Context_window& context_window)> callback)
 {
     m_input_event_synthesizer_callback = callback;
@@ -1458,7 +1519,7 @@ void Context_window::set_input_event_synthesizer_callback(std::function<void(Con
 
 void Context_window::get_cursor_position(float& xpos, float& ypos)
 {
-    if (is_headless()) {
+    if (is_headless() || (m_configuration.device_input == Device_input::ignore)) {
         xpos = 0.0f;
         ypos = 0.0f;
         return;
@@ -1504,7 +1565,7 @@ void Context_window::set_cursor(const Mouse_cursor cursor)
     if (window == nullptr) {
         return;
     }
-    if (m_current_mouse_cursor == cursor) {
+    if ((m_current_mouse_cursor == cursor) || (m_configuration.device_input == Device_input::ignore)) {
         return;
     }
     if (m_is_mouse_relative_hold_enabled) {
@@ -1528,7 +1589,10 @@ void Context_window::set_cursor(const Mouse_cursor cursor)
 }
 
 void Context_window::set_cursor_relative_hold(const bool relative_hold_enabled)
-{    
+{
+    if (m_configuration.device_input == Device_input::ignore) {
+        return; // an injected drag does not capture the user's mouse
+    }
     auto* const window = reinterpret_cast<SDL_Window*>(m_sdl_window);
     if (window != nullptr) 
     {

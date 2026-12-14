@@ -10,7 +10,7 @@ instead (`doc/agents/editor_runs.md`).
 
 Several `erhe::*` libraries have gtest suites under `src/erhe/<name>/test/`
 (circular_ring_buffer, codegen, dataformat, geometry, gltf, graphics, item, math,
-physics, primitive, raytrace, renderer, usd), plus `mcp_server_tests` for the editor's
+physics, primitive, raytrace, renderer, usd, window), plus `mcp_server_tests` for the editor's
 MCP server. `erhe_usd_tests` additionally needs `-DERHE_USD_LIBRARY=lightusd`,
 and `erhe_physics_tests` needs a backend that simulates
 (`-DERHE_PHYSICS_LIBRARY=jolt`, the default, or `box3d`); a `box3d` tree adds
@@ -125,7 +125,8 @@ the editor compiles; a second run passes. Judge that case on the second run.
   at that editor with `ERHE_MCP_TEST_PORT` (default 3743); each case waits
   `ERHE_MCP_TEST_TIMEOUT_S` seconds (default 30) before launching one.
 - The editors run on the deterministic clock (`ERHE_DETERMINISTIC_CLOCK=1`),
-  with the default window layout (`ERHE_DEFAULT_LAYOUT=1`) and at the full
+  with the default window layout (`ERHE_DEFAULT_LAYOUT=1`), in automated test
+  mode (`ERHE_AUTOMATED_TEST=1`) and at the full
   frame rate (`ERHE_DISABLE_POWER_SAVE=1`, `ERHE_FRAME_PACING_ENFORCE=0`), all
   set by the launcher ("Verify scripts" below, `doc/agents/editor_runs.md`), and no case waits with a
   time-based sleep: `wait_until_idle()` reads `get_async_status` after two
@@ -141,7 +142,9 @@ the editor compiles; a second run passes. Judge that case on the second run.
 A script that launches an editor takes its environment from
 `scripts/editor_build.py`: `check_environment()` for a check (the variables
 above), `measurement_environment()` for what is timed (the wall clock, the
-default window layout). A variable the caller has set stays.
+default window layout). Both start the editor in automated test mode, where
+it ignores the user's mouse and keyboard (`doc/agents/editor_runs.md`
+"Automated test mode"). A variable the caller has set stays.
 `launch_editor()` there launches one and returns its process and port once
 its log says it serves calls. A script takes
 `--editor` and `--port` from `prepared_asset_verify.add_editor_arguments()`

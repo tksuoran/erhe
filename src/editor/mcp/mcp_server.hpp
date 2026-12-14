@@ -672,6 +672,7 @@ private:
     // and then hands it to step_input_gesture(), so there is one gesture
     // builder and one stepping path.
     auto action_inject_input_events           (const nlohmann::json& args) -> std::string;
+    auto action_set_automated_test_mode       (const nlohmann::json& args) -> std::string;
     auto action_mouse_click                   (const nlohmann::json& args) -> std::string;
     auto action_mouse_drag                    (const nlohmann::json& args) -> std::string;
     auto action_mouse_release                 (const nlohmann::json& args) -> std::string;

@@ -245,6 +245,16 @@ void Context_window::set_input_event_synthesizer_callback(std::function<void(Con
     m_input_event_synthesizer_callback = std::move(callback);
 }
 
+void Context_window::set_device_input(const Device_input device_input)
+{
+    m_configuration.device_input = device_input;
+}
+
+auto Context_window::get_device_input() const -> Device_input
+{
+    return m_configuration.device_input;
+}
+
 void Context_window::inject_input_event(const Input_event& event)
 {
     m_input_events[m_input_event_queue_write].push_back(event);

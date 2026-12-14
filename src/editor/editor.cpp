@@ -2814,7 +2814,14 @@ public:
             log_startup->info("Detected LIBGL_ALWAYS_SOFTWARE is not set");
         }
 
-        return std::make_unique<erhe::window::Context_window>(configuration);
+        if (is_automated_test_run()) {
+            log_startup->info("ERHE_AUTOMATED_TEST = 1: automated test mode, the window ignores the user's input");
+            configuration.device_input = erhe::window::Device_input::ignore;
+        }
+
+        std::unique_ptr<erhe::window::Context_window> context_window = std::make_unique<erhe::window::Context_window>(configuration);
+        set_editor_window_title(*context_window, configuration.title);
+        return context_window;
     }
 
     // Before the device exists: a recording session clears the browser
@@ -3153,7 +3160,8 @@ public:
                 }
             );
 
-            m_window->set_title(
+            set_editor_window_title(
+                *m_window,
                 erhe::window::format_window_title(
                     "erhe editor by Timo Suoranta",
                     m_graphics_device->get_info().api_info

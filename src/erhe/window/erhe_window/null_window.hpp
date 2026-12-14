@@ -119,6 +119,8 @@ public:
     void set_input_event_synthesizer_callback(std::function<void(Context_window& context_window)> callback);
     void inject_input_event                  (const Input_event& event);
     void set_mouse_wheel_direction           (Mouse_wheel_direction direction);
+    void set_device_input                    (Device_input device_input);
+    [[nodiscard]] auto get_device_input() const -> Device_input;
 
     [[nodiscard]] auto get_modifier_mask () const -> Key_modifier_mask;
     [[nodiscard]] auto get_device_pointer() const -> void*;

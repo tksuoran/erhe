@@ -523,6 +523,7 @@ auto Context_window::open(const Window_configuration& configuration) -> bool
     glfwSetCursorEnterCallback  (window, window_cursor_enter_callback);
 
     m_configuration = configuration;
+    m_configuration.device_input = Device_input::accept; // until the cursors exist
     m_configuration.color_bit_depth = 8; // the hints above request an 8-bit sRGB capable framebuffer
     if (primary) {
 
@@ -589,6 +590,10 @@ auto Context_window::open(const Window_configuration& configuration) -> bool
 
     glfwGetCursorPos(window, &m_last_mouse_x, &m_last_mouse_y);
 
+    if (configuration.device_input == Device_input::ignore) {
+        set_cursor(Mouse_cursor_NotAllowed);
+        m_configuration.device_input = Device_input::ignore;
+    }
     return true;
 }
 
@@ -628,7 +633,7 @@ void Context_window::poll_events(float wait_time)
         glfwPollEvents();
     }
 
-    if (m_joystick_scan_done.load()) {
+    if (m_joystick_scan_done.load() && (m_configuration.device_input == Device_input::accept)) {
         for (int jid = GLFW_JOYSTICK_1; jid <= GLFW_JOYSTICK_LAST; ++jid) {
             int present = glfwJoystickPresent(jid);
             if (present) {
@@ -714,6 +719,33 @@ void Context_window::inject_input_event(const Input_event& event)
     m_input_events[m_input_event_queue_write].push_back(event);
 }
 
+void Context_window::set_device_input(const Device_input device_input)
+{
+    if (m_configuration.device_input == device_input) {
+        return;
+    }
+    const int64_t timestamp_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    auto* const   window       = reinterpret_cast<GLFWwindow*>(m_glfw_window);
+    if (device_input == Device_input::ignore) {
+        // Nothing the user holds or hovers stays behind.
+        set_cursor_relative_hold(false);
+        set_cursor(Mouse_cursor_NotAllowed);
+        m_glfw_key_modifiers = 0;
+        handle_cursor_enter_event(timestamp_ns, GLFW_FALSE);
+        handle_window_focus_event(timestamp_ns, GLFW_FALSE);
+        m_configuration.device_input = device_input;
+    } else {
+        m_configuration.device_input = device_input;
+        handle_window_focus_event(timestamp_ns, glfwGetWindowAttrib(window, GLFW_FOCUSED));
+        handle_cursor_enter_event(timestamp_ns, glfwGetWindowAttrib(window, GLFW_HOVERED));
+    }
+}
+
+auto Context_window::get_device_input() const -> Device_input
+{
+    return m_configuration.device_input;
+}
+
 void Context_window::set_input_event_synthesizer_callback(std::function<void(Context_window& context_window)> callback)
 {
     m_input_event_synthesizer_callback = callback;
@@ -721,6 +753,11 @@ void Context_window::set_input_event_synthesizer_callback(std::function<void(Con
 
 void Context_window::get_cursor_position(float& xpos, float& ypos)
 {
+    if (m_configuration.device_input == Device_input::ignore) {
+        xpos = 0.0f;
+        ypos = 0.0f;
+        return;
+    }
     auto* const window = reinterpret_cast<GLFWwindow*>(m_glfw_window);
     if (window != nullptr) {
         double xpos_double{0.0};
@@ -767,7 +804,7 @@ void Context_window::set_cursor(const Mouse_cursor cursor)
     if (window == nullptr) {
         return;
     }
-    if (m_current_mouse_cursor == cursor) {
+    if ((m_current_mouse_cursor == cursor) || (m_configuration.device_input == Device_input::ignore)) {
         return;
     }
 
@@ -790,6 +827,9 @@ void Context_window::set_cursor(const Mouse_cursor cursor)
 
 void Context_window::set_cursor_relative_hold(const bool capture)
 {
+    if (m_configuration.device_input == Device_input::ignore) {
+        return; // an injected drag does not capture the user's mouse
+    }
     auto* const window = reinterpret_cast<GLFWwindow*>(m_glfw_window);
     if (window != nullptr) {
         if (capture) {
@@ -823,6 +863,9 @@ auto Context_window::get_modifier_mask() const -> Key_modifier_mask
 
 void Context_window::handle_key_event(int64_t timestamp_ns, int key, int scancode, int action, int glfw_modifiers)
 {
+    if (m_configuration.device_input == Device_input::ignore) {
+        return;
+    }
     static_cast<void>(scancode);
 
     m_glfw_key_modifiers = glfw_modifiers;
@@ -896,6 +939,9 @@ void Context_window::handle_window_close_event(int64_t timestamp_ns)
 
 void Context_window::handle_window_focus_event(int64_t timestamp_ns, int focused)
 {
+    if (m_configuration.device_input == Device_input::ignore) {
+        return;
+    }
     m_input_events[m_input_event_queue_write].push_back(
         Input_event{
             .type = Input_event_type::window_focus_event,
@@ -912,6 +958,9 @@ void Context_window::handle_window_focus_event(int64_t timestamp_ns, int focused
 
 void Context_window::handle_cursor_enter_event(int64_t timestamp_ns, int entered)
 {
+    if (m_configuration.device_input == Device_input::ignore) {
+        return;
+    }
     m_input_events[m_input_event_queue_write].push_back(
         Input_event{
             .type = Input_event_type::cursor_enter_event,
@@ -928,6 +977,9 @@ void Context_window::handle_cursor_enter_event(int64_t timestamp_ns, int entered
 
 void Context_window::handle_char_event(int64_t timestamp_ns, unsigned int codepoint)
 {
+    if (m_configuration.device_input == Device_input::ignore) {
+        return;
+    }
     m_input_events[m_input_event_queue_write].push_back(
         Input_event{
             .type = Input_event_type::char_event,
@@ -943,6 +995,9 @@ void Context_window::handle_char_event(int64_t timestamp_ns, unsigned int codepo
 
 void Context_window::handle_mouse_button_event(int64_t timestamp_ns, int button, int action, int glfw_modifiers)
 {
+    if (m_configuration.device_input == Device_input::ignore) {
+        return;
+    }
     m_glfw_key_modifiers = glfw_modifiers;
 
     m_input_events[m_input_event_queue_write].push_back(
@@ -967,6 +1022,9 @@ void Context_window::set_mouse_wheel_direction(const Mouse_wheel_direction direc
 
 void Context_window::handle_mouse_wheel_event(int64_t timestamp_ns, double x, double y)
 {
+    if (m_configuration.device_input == Device_input::ignore) {
+        return;
+    }
     if (m_mouse_wheel_direction == Mouse_wheel_direction::inverted) {
         x = -x;
         y = -y;
@@ -988,6 +1046,9 @@ void Context_window::handle_mouse_wheel_event(int64_t timestamp_ns, double x, do
 
 void Context_window::handle_mouse_move(int64_t timestamp_ns, double x, double y)
 {
+    if (m_configuration.device_input == Device_input::ignore) {
+        return;
+    }
     if (m_is_mouse_captured) {
         double dx = x - m_mouse_capture_xpos;
         double dy = y - m_mouse_capture_ypos;

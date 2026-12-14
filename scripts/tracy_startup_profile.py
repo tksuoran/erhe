@@ -58,7 +58,7 @@ def capture(editor, capture_exe, out_path, timeout_s):
         [capture_exe, "-o", out_path, "-f"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
     )
     time.sleep(1.0)
-    env = dict(os.environ, ERHE_AI_DRIVER="1")
+    env = dict(os.environ, ERHE_AI_DRIVER="1", ERHE_AUTOMATED_TEST="1")
     start = time.time()
     editor_process = subprocess.Popen(
         [editor], cwd=REPO_ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,

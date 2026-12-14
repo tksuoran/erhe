@@ -83,7 +83,7 @@ class Bench_editor:
             raise RuntimeError(f"no editor at {self.exe}")
         os.makedirs(os.path.dirname(LOG_PATH), exist_ok=True)
         open(LOG_PATH, "w").close()
-        env = dict(os.environ, ERHE_AI_DRIVER="1", ERHE_DEFAULT_LAYOUT="1", ERHE_DETERMINISTIC_CLOCK="0")
+        env = dict(os.environ, ERHE_AI_DRIVER="1", ERHE_AUTOMATED_TEST="1", ERHE_DEFAULT_LAYOUT="1", ERHE_DETERMINISTIC_CLOCK="0")
         flags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
         self.process = subprocess.Popen([self.exe], cwd=WORK_DIR, env=env, creationflags=flags,
                                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

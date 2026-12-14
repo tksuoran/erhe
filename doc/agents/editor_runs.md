@@ -123,6 +123,29 @@ reported state - an MCP reply, or a log line read again after each
 `wait_frames` call - never with a time-based sleep (AGENTS.md "Waiting for
 the editor: no time-based sleeps").
 
+### Automated test mode
+
+In automated test mode the editor ignores the user's mouse (hover included),
+keyboard and controllers, so a user at the machine cannot change what a
+windowed test run does. Injected input (the MCP gesture tools) works as
+usual, an injected drag does not capture the user's mouse, and closing the
+window or sending SIGTERM still ends the editor. The user sees the mode in
+three places: the window title starts with `[AUTOMATED TEST - input
+ignored]`, the status bar shows "AUTOMATED TEST MODE: user input is
+ignored", and the mouse cursor over the window is the "not allowed" one.
+OpenXR controllers are not covered.
+
+- `ERHE_AUTOMATED_TEST=1` starts the editor in the mode.
+  `editor_build.check_environment()` and `measurement_environment()`, the
+  benchmarks and the `mcp_server_tests` launcher set it. An editor launched
+  for the user to test runs without it.
+- The MCP tool `set_automated_test_mode` switches it at run time, and
+  `get_input_state` reports it as `automated_test_mode`. A script that
+  attaches to a running editor through `editor_client()` (`--port`) switches
+  it on and gives the previous state back at its end; after a script that was
+  killed, `scripts/mcp_call.py set_automated_test_mode` with `enabled` false
+  returns the editor to the user.
+
 `ERHE_FORCE_DISABLE_REVERSE_DEPTH=1` (or `0`) overrides
 `force_disable_reverse_depth` of `config/editor/erhe_graphics.json` for one
 run, so a script launches a forward-Z editor without rewriting the config

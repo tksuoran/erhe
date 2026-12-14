@@ -104,3 +104,8 @@ if (${ERHE_WINDOW_LIBRARY} STREQUAL "sdl")
 endif ()
 
 erhe_target_settings(${_target} "erhe")
+
+# The tests push SDL events into a headless window, which OpenGL does not have.
+if ((${ERHE_BUILD_TESTS} STREQUAL "ON") AND (${ERHE_WINDOW_LIBRARY} STREQUAL "sdl") AND NOT ERHE_GRAPHICS_API_OPENGL)
+    add_subdirectory(test)
+endif ()

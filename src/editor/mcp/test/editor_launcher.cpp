@@ -145,6 +145,7 @@ auto spawn_editor(
     SetEnvironmentVariableA("ERHE_AI_DRIVER",      "1");
     SetEnvironmentVariableA("ERHE_DETERMINISTIC_CLOCK", "1");
     SetEnvironmentVariableA("ERHE_DEFAULT_LAYOUT", "1");
+    SetEnvironmentVariableA("ERHE_AUTOMATED_TEST", "1");
     SetEnvironmentVariableA("ERHE_DISABLE_POWER_SAVE", "1");
     SetEnvironmentVariableA("ERHE_FRAME_PACING_ENFORCE", "0");
     SetEnvironmentVariableA("ERHE_MCP_TOKEN_FILE", token_file.empty() ? nullptr : token_file.c_str());
@@ -201,6 +202,7 @@ auto spawn_editor(
         setenv("ERHE_AI_DRIVER", "1", 1);
         setenv("ERHE_DETERMINISTIC_CLOCK", "1", 1);
         setenv("ERHE_DEFAULT_LAYOUT", "1", 1);
+        setenv("ERHE_AUTOMATED_TEST", "1", 1);
         setenv("ERHE_DISABLE_POWER_SAVE", "1", 1);
         setenv("ERHE_FRAME_PACING_ENFORCE", "0", 1);
         if (token_file.empty()) {

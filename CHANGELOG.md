@@ -9,6 +9,7 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::window`: `Device_input`, `Window_configuration::device_input`, `Context_window::set_device_input()` and `get_device_input()`: a window that ignores the input of its user and reports injected events only (`doc/erhe/window.md` "Device input").
 - `erhe::raytrace`: with the `bvh` backend a ray tests the bounding box of a recently modified instance before it enters it; `commit()` reads the boxes (`doc/erhe/raytrace.md` "Backends").
 - `erhe::scene_renderer`: `Forward_renderer::Prewarm_parameters::ddgi`, `lightmap` and `flat_draw_color`: the prewarmed values of those axes (`doc/erhe/shader_variants.md` "Environment key").
 - `erhe::log`: the environment variable `ERHE_LOG_FILE` names the main log file in place of `logs/log.txt` (`doc/erhe/log.md`).

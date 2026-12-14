@@ -54,6 +54,21 @@ XR event types (`Xr_action_boolean`, etc.) are forward-declared in `window_event
 - Joystick / gamepad input is opt-in: `Window_configuration::enable_joystick` (the `enable_joystick` field of `window.json`) defaults to `false`. When it is set, `Context_window::open` initializes the SDL joystick and gamepad subsystems on the main thread, which takes about one second on Windows: SDL's GameInput backend blocks that long in Microsoft's `GameInputInitialize`. SDL skips that backend when both `SDL_HINT_JOYSTICK_GAMEINPUT` and `SDL_HINT_JOYSTICK_GAMEINPUT_RAW` are off (the raw one defaults to on and serves GIP raw-report devices only), which leaves about 0.13 s.
 - The SDL backend is the default and recommended choice.
 
+## Device input
+
+`Window_configuration::device_input` and `Context_window::set_device_input()`
+(`Device_input` `accept`, the default, or `ignore`) say whether the window
+reports what its user does. With `ignore` the mouse, keyboard, text,
+controller, cursor enter / leave and focus events produce no input events,
+`get_cursor_position()` is (0, 0), the cursor over the window is the "not
+allowed" shape whatever `set_cursor()` asks, and
+`set_cursor_relative_hold()` does nothing. Resize, refresh, scale and close
+events and injected events pass. Switching to `ignore` reports the cursor as
+having left and the focus as lost, so no hover or held key stays behind;
+switching back reports the window's actual focus and cursor. The editor's
+automated test mode uses it (`doc/agents/editor_runs.md` "Automated test
+mode"); `erhe_window_tests` covers the SDL window.
+
 ## Injected input events
 
 `Context_window::inject_input_event(const Input_event&)` appends an event to
@@ -90,4 +105,5 @@ indistinguishable from a real one to every consumer.
   `null_window` ignores the hold request itself.
 
 ## Future work
+- The GLFW backend does not compile: `glfw_window.cpp` reads `Window_configuration::width` and `height` (now `size`), and its share context constructor is not declared for every graphics API. Repair it or remove it.
 - [plans/hdr_output.md](../plans/hdr_output.md) - HDR window output: verification on an HDR display.

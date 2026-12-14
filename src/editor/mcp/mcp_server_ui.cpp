@@ -46,6 +46,7 @@
 #include "mcp/mcp_server.hpp"
 #include "mcp/mcp_server_shared.hpp"
 
+#include "ai_driver.hpp"
 #include "app_context.hpp"
 #include "editor_log.hpp"
 #include "scene/scene_root.hpp"
@@ -1205,6 +1206,27 @@ auto Mcp_server::action_set_active_tool(const nlohmann::json& args) -> std::stri
     return make_json_content({{"active_tool", get_active_tool_json(m_context)}}).dump();
 }
 
+// set_automated_test_mode - doc/agents/editor_runs.md "Automated test mode".
+auto Mcp_server::action_set_automated_test_mode(const nlohmann::json& args) -> std::string
+{
+    if (!args.contains("enabled") || !args["enabled"].is_boolean()) {
+        return make_error_content("enabled (boolean) is required");
+    }
+    if (m_context.context_window == nullptr) {
+        return make_error_content("No context window");
+    }
+    if (m_input_gesture_steps.request != nullptr) {
+        return make_error_content("An input gesture is stepping");
+    }
+    const Automated_test_mode mode = args["enabled"].get<bool>() ? Automated_test_mode::on : Automated_test_mode::off;
+    if (get_automated_test_mode(*m_context.context_window) != mode) {
+        set_automated_test_mode(*m_context.context_window, mode);
+        // The window reported its focus and cursor anew: the next gesture enters again.
+        m_input_pointer_state = Input_pointer_state{};
+    }
+    return make_json_content({{"enabled", mode == Automated_test_mode::on}}).dump();
+}
+
 // get_input_state - doc/agents/mcp_ui_driving.md.
 auto Mcp_server::query_input_state(const nlohmann::json& args) -> std::string
 {
@@ -1235,6 +1257,7 @@ auto Mcp_server::query_input_state(const nlohmann::json& args) -> std::string
         {"buttons",        buttons_to_json  (m_input_pointer_state.button_mask)},
         {"modifiers",      modifiers_to_json(m_input_pointer_state.modifier_mask)},
         {"cursor_entered", m_input_pointer_state.entered},
+        {"automated_test_mode", (m_context.context_window != nullptr) && (get_automated_test_mode(*m_context.context_window) == Automated_test_mode::on)},
         {"gesture", {
             {"active",           active},
             {"frame",            active ? steps.frame : 0},

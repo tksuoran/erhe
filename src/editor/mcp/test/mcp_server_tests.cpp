@@ -5319,6 +5319,28 @@ TEST_F(Mcp_test, inject_input_events_validates_arguments_and_tracks_pointer_stat
     EXPECT_FALSE(state.payload["gesture"].value("active", true));
 }
 
+// The launched test editors run in automated test mode; the tool switches it, and gestures enter the window anew.
+TEST_F(Mcp_test, set_automated_test_mode_round_trips_and_injected_input_passes)
+{
+    Mcp_client& client = Mcp_env::get().client();
+    const bool start = client.call_tool("get_input_state", json::object()).payload.value("automated_test_mode", false);
+
+    EXPECT_TRUE(client.call_tool("set_automated_test_mode", json::object()).is_error) << "a missing argument was accepted";
+    for (const bool enabled : {!start, start}) {
+        Mcp_client::Tool_result set = client.call_tool("set_automated_test_mode", json{{"enabled", enabled}});
+        ASSERT_FALSE(set.is_error) << set.text;
+        Mcp_client::Tool_result state = client.call_tool("get_input_state", json::object());
+        EXPECT_EQ(state.payload.value("automated_test_mode", !enabled), enabled);
+        EXPECT_FALSE(state.payload.value("cursor_entered", true)) << "the switch kept the injected cursor";
+
+        Mcp_client::Tool_result moved = client.call_tool("inject_input_events", json{
+            {"events", json::array({json{{"type", "mouse_move"}, {"x", 13.0}, {"y", 24.0}}})}
+        });
+        ASSERT_FALSE(moved.is_error) << moved.text;
+        EXPECT_TRUE(client.call_tool("get_input_state", json::object()).payload.value("cursor_entered", false));
+    }
+}
+
 // U56: get_input_state reports the active tool by its stable name; set_active_tool sets it, none with null, and
 // refuses a missing key or an unknown name. The tools switched leave the selection and the Brush tool's brush alone
 // (the Selection and Brush tools clear them when they lose priority); a transform tool hides its gizmo part when it

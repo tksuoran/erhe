@@ -1181,6 +1181,7 @@ auto Mcp_server::get_dispatch_table() -> std::span<const Mcp_server::Tool_dispat
         { "key_press",                      &Mcp_server::action_key_press                     },
         { "type_text",                      &Mcp_server::action_type_text                     },
         { "get_input_state",                &Mcp_server::query_input_state                    },
+        { "set_automated_test_mode",        &Mcp_server::action_set_automated_test_mode       },
         { "set_active_tool",                &Mcp_server::action_set_active_tool               },
         { "list_input_bindings",            &Mcp_server::query_input_bindings                 },
         { "set_command_bindings",           &Mcp_server::action_set_command_bindings          },

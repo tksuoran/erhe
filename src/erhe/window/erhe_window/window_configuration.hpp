@@ -15,10 +15,17 @@ enum class Window_mode : unsigned int {
     headless
 };
 
+// Input of the mouse, the keyboard and the controllers; injected events always pass (doc/erhe/window.md "Device input").
+enum class Device_input : unsigned int {
+    accept = 0,
+    ignore
+};
+
 class Window_configuration
 {
 public:
     Window_mode     mode                    {Window_mode::windowed};
+    Device_input    device_input            {Device_input::accept};
     int             color_bit_depth         {8};
     bool            use_depth               {false};
     bool            use_stencil             {false};
