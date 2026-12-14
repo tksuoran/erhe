@@ -184,7 +184,7 @@ public:
                 return {};
             }
             shape = make_implicit_shape(physics.shapes[shape_index]);
-        } else if (geometry.mesh || geometry.node) {
+        } else if (geometry.mesh) {
             // Jolt restriction: triangle mesh shapes are usable with static /
             // kinematic bodies only; dynamic bodies fall back to a convex hull.
             bool convex_hull = geometry.convex_hull;
@@ -195,24 +195,19 @@ public:
                 );
                 convex_hull = true;
             }
-            // Current spec keys collider geometry by mesh; the older spec
-            // revision keyed it by a mesh-providing node.
-            shape = geometry.mesh
-                ? build_shape_from_mesh(geometry.mesh.get(), convex_hull)
-                : build_shape_from_node_mesh(geometry.node.get(), convex_hull);
+            shape = build_shape_from_mesh(geometry.mesh.get(), convex_hull);
             if (!shape) {
                 log_parsers->warn(
-                    "physics import: node '{}' {} collider could not be built from {} '{}' geometry",
+                    "physics import: node '{}' {} collider could not be built from mesh '{}' geometry",
                     collider_node.get_name(),
                     convex_hull ? "convex hull" : "mesh",
-                    geometry.mesh ? "mesh" : "node",
-                    geometry.mesh ? geometry.mesh->get_name() : geometry.node->get_name()
+                    geometry.mesh->get_name()
                 );
                 return {};
             }
         } else {
             log_parsers->warn(
-                "physics import: node '{}' collider geometry has neither shape nor mesh nor node - skipping",
+                "physics import: node '{}' collider geometry has neither shape nor mesh - skipping",
                 collider_node.get_name()
             );
             return {};
@@ -770,7 +765,7 @@ void import_physics(
                         .node_space_shape = std::move(node_space_shape)
                     }
                 );
-                if (collider.geometry.mesh || collider.geometry.node) {
+                if (collider.geometry.mesh) {
                     ++mesh_geometry_count;
                     if (description->node.get() != root) {
                         collision_mesh = erhe::scene::get_mesh(description->node.get());

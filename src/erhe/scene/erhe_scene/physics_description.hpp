@@ -131,8 +131,7 @@ class Physics_node_geometry
 {
 public:
     std::optional<std::size_t> shape_index; // into Physics_description::shapes
-    std::shared_ptr<Mesh>      mesh;        // mesh-keyed geometry (current spec)
-    std::shared_ptr<Node>      node;        // mesh-providing node (older spec revision)
+    std::shared_ptr<Mesh>      mesh;
     bool                       convex_hull{false};
 };
 
