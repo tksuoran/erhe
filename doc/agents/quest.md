@@ -20,12 +20,16 @@ needs beyond `AGENTS.md`. Building, packaging and the flavors are described in
 
 ## Launch protocol
 
-- **Interactive launch** (the user will wear the headset): install the APK
+Only a launch the user is to test needs a launch prompt; an automated test
+never does (user, 2026-12-14).
+
+- **Interactive launch** (the user tests in the headset): install the APK
   first, prompt the user to put the headset on and activate the
   controllers, and wait for explicit confirmation before EVERY one-off
   `adb shell am start`; a confirmation covers only that launch.
-- **Automated run** (`scripts/quest_bench.py`, `scripts/soak_quest.py`, any
-  non-interactive test): no user prompt. The proximity-sensor bypass is
+- **Automated test** (`scripts/quest_bench.py`, `scripts/soak_quest.py`, any
+  run an agent drives and reads itself, first launches and relaunches after an
+  install alike): launch without asking. The proximity-sensor bypass is
   required before the launch, and normal sensor operation must be restored
   after each run, also on failure or interruption; the commands are in
   "Off-head runs" below.

@@ -345,8 +345,9 @@ manifest, `src/loader/AndroidManifest.xml.in` in the OpenXR-SDK source:
 
 ## Verifying a change on device
 
-Install the APK first, then prompt the user to put the headset on before every
-launch; see the `erhe-quest-launch` skill for the full protocol. The rungs to
+Install the APK first. A launch the user tests needs a prompt to put the headset
+on, every time; an automated test launches without asking
+(`doc/agents/quest.md` "Launch protocol"). The rungs to
 check, in order:
 
 1. `xrCreateInstance` succeeds on Quest 3.

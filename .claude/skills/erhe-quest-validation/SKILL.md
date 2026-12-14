@@ -30,7 +30,7 @@ $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
    scripts\install_android.bat quest
    ```
 
-3. Launch via the standard headset-prompt protocol (see `erhe-quest-launch`). Validation messages route through:
+3. Launch by the launch protocol of `erhe-quest-launch` (a prompt only when the user tests in the headset). Validation messages route through:
    ```
    debug_utils_messenger_callback (vulkan_device_debug.cpp)
      -> Device::device_message

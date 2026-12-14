@@ -1,6 +1,6 @@
 ---
 name: erhe-quest-launch
-description: Build, install, and launch the erhe editor APK on a Meta Quest 3 attached over adb. Enforces the headset-prompt protocol (install before asking the user to put the headset on, never launch without acknowledged readiness; batch/soak runs confirm once up front) and walks through the canonical script invocations. Also covers the persistent logcat capture (scripts/quest_logcat.sh -- start it BEFORE every launch), filtering captures to erhe-only lines, readiness signals (never blind-sleep), Android SDK/JDK locations, and the mobile (non-Quest) Android sideload security-check dialog.
+description: Build, install, and launch the erhe editor APK on a Meta Quest 3 attached over adb. Holds the launch protocol (a launch the user tests in the headset needs a prompt and the user's acknowledgement; automated tests launch without asking, with the proximity sensor bypassed) and walks through the canonical script invocations. Also covers the persistent logcat capture (scripts/quest_logcat.sh -- start it BEFORE every launch), filtering captures to erhe-only lines, readiness signals (never blind-sleep), Android SDK/JDK locations, and the mobile (non-Quest) Android sideload security-check dialog.
 ---
 
 # erhe Quest launch
@@ -23,10 +23,10 @@ Build the editor APK, install it on a connected Meta Quest 3, then launch it int
    Verify by reading `lastUpdateTime` from `adb shell dumpsys package org.libsdl.app.quest`; it should advance with each install.
 
 3. **Decide the launch class.**
-   - *Interactive launch* (the user will wear the headset): **prompt the user** to put on the headset and pick up the controllers, then **wait for explicit acknowledgement**. Pure builds and installs (no `am start`) do not need the prompt; only the launch step does. A confirmation applies ONLY to that one launch -- every later one-off interactive launch needs a fresh prompt; never assume the user is still wearing the headset.
-   - *Automated run* (`scripts/quest_bench.py`, `scripts/soak_quest.py`, any non-interactive test): **no user prompt**, but the proximity sensor MUST be bypassed before the launch and restored to normal operation after EVERY run, also on failure or interruption (the scripts do this in a `try/finally`; by hand: `adb shell input keyevent KEYCODE_WAKEUP`, `adb shell am broadcast -a com.oculus.vrpowermanager.prox_close`, `adb shell setprop debug.oculus.guardian_pause 1` before; `adb shell am force-stop org.libsdl.app.quest`, `adb shell am broadcast -a com.oculus.vrpowermanager.automation_disable`, `adb shell setprop debug.oculus.guardian_pause 0` after). With the bypass the session reaches FOCUSED and renders at the full refresh rate with the headset on the desk (verified 2026-10-24); `doc/agents/quest.md` "Off-head runs" is the canonical recipe.
+   - *Interactive launch* (the user tests in the headset): **prompt the user** to put on the headset and pick up the controllers, then **wait for explicit acknowledgement**. Pure builds and installs (no `am start`) do not need the prompt; only the launch step does. A confirmation applies ONLY to that one launch -- every later one-off interactive launch needs a fresh prompt; never assume the user is still wearing the headset.
+   - *Automated test* (`scripts/quest_bench.py`, `scripts/soak_quest.py`, any run you drive and read yourself, relaunches after an install included): **launch without asking**, but the proximity sensor MUST be bypassed before the launch and restored to normal operation after EVERY run, also on failure or interruption (the scripts do this in a `try/finally`; by hand: `adb shell input keyevent KEYCODE_WAKEUP`, `adb shell am broadcast -a com.oculus.vrpowermanager.prox_close`, `adb shell setprop debug.oculus.guardian_pause 1` before; `adb shell am force-stop org.libsdl.app.quest`, `adb shell am broadcast -a com.oculus.vrpowermanager.automation_disable`, `adb shell setprop debug.oculus.guardian_pause 0` after). With the bypass the session reaches FOCUSED and renders at the full refresh rate with the headset on the desk (verified 2026-10-24); `doc/agents/quest.md` "Off-head runs" is the canonical recipe.
 
-4. **Launch** only after the user acknowledges -- and ALWAYS start the persistent logcat capture first. The in-memory logcat ring rolls over within seconds once the editor enters a per-frame error loop (e.g. an `XR_FRAME_DISCARDED` storm), so only a disk capture keeps the full startup trace:
+4. **Launch** -- an interactive launch only after the user acknowledges -- and ALWAYS start the persistent logcat capture first. The in-memory logcat ring rolls over within seconds once the editor enters a per-frame error loop (e.g. an `XR_FRAME_DISCARDED` storm), so only a disk capture keeps the full startup trace:
    ```
    bash scripts/quest_logcat.sh             # prints the new capture path
    $LOCALAPPDATA/Android/Sdk/platform-tools/adb.exe shell am start -n org.libsdl.app.quest/org.libsdl.app.ErheActivity
@@ -39,7 +39,7 @@ Build the editor APK, install it on a connected Meta Quest 3, then launch it int
   ```
   scripts\run_android.bat quest
   ```
-  Same headset-prompt rule applies before invoking it (`run_android.bat` ends with `am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -c com.oculus.intent.category.VR ...` so the Horizon shell enters immersive composition).
+  The launch class of step 3 decides whether it needs the prompt (`run_android.bat` ends with `am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -c com.oculus.intent.category.VR ...` so the Horizon shell enters immersive composition).
 
 - Force a fresh on-device SPIR-V cache (e.g. after a glslang patch) by uninstalling first instead of `force-stop` + install:
   ```
