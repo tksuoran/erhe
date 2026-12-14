@@ -29,6 +29,8 @@ namespace editor {
 
 class App_message_bus;
 
+enum class Restore_request : unsigned int { none = 0, requested };
+
 // What one sdf_function_output node publishes (doc/editor/geometry_nodes.md "SDF").
 class Graph_mesh_sdf_function_output
 {
@@ -99,6 +101,13 @@ public:
     [[nodiscard]] auto get_baked_products() const -> const Graph_mesh_baked_products&;
     [[nodiscard]] auto get_baked_revision() const -> uint64_t;
 
+    // Residency (doc/editor/geometry_nodes.md "Residency"), main thread. The release keeps the published products.
+    void release_intermediates();
+    [[nodiscard]] auto is_missing_intermediates(Geometry_graph_previews previews) const -> bool;
+    // The next run evaluates what the nodes miss.
+    void set_restore_requested(Restore_request request);
+    [[nodiscard]] auto is_restore_requested() const -> bool;
+
     // Out-of-band request to re-push the current baked products to the bound
     // nodes (set when a bound node re-enters a scene after missing a push,
     // or when the output node leaves the graph). Consumed by
@@ -139,6 +148,7 @@ private:
     Graph_mesh_baked_products                         m_baked_products;
     uint64_t                                          m_baked_revision{0};
     bool                                              m_node_push_requested{false};
+    bool                                              m_restore_requested{false};
     std::vector<std::size_t>                          m_sdf_raymarch_node_ids; // parallel to m_sdf_raymarch_sources
     std::vector<Sdf_raymarch_source>                  m_sdf_raymarch_sources;
     uint64_t                                          m_sdf_raymarch_revision{0};

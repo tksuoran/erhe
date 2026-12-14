@@ -86,6 +86,8 @@ public:
     >;
 
     [[nodiscard]] auto has_value    () const -> bool;
+    // Holds a mesh, points, instances or a grid: what a graph no window shows releases.
+    [[nodiscard]] auto is_intermediate() const -> bool;
     [[nodiscard]] auto get_geometry () const -> std::shared_ptr<erhe::geometry::Geometry>;
     [[nodiscard]] auto get_float    (float fallback = 0.0f) const -> float;
     [[nodiscard]] auto get_int      (int fallback = 0) const -> int;

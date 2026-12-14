@@ -88,7 +88,7 @@ handed to the worker, since the item's lazy geometry getters are not safe on
 the evaluation worker.
 
 **Node previews.** With "Show node previews" on, the evaluation worker builds
-each evaluated node's thumbnail input, `take_preview()` moves it to the live
+each evaluated node's thumbnail input when the graph is resident ("Residency" below), `take_preview()` moves it to the live
 node when the run finishes and arms a render, and
 `Geometry_graph_window::update_node_previews()` renders at most two armed
 thumbnails per frame into the node's texture, which the node draws under its
@@ -110,6 +110,33 @@ parameter block capacity, a tree with no GLSL form
 failed compile shows a warning in place of the thumbnail, and nothing is
 compiled for the first two; `Geometry_graph_node::get_warnings()` reports it too, so it
 reaches `get_geometry_graph`.
+
+**Residency.** Only a graph shown in the editor keeps its previews and
+intermediate payloads (user, 2026-12-12: "release intermediate resources when
+editor is not open and final bake is ready"); every other graph keeps the
+published output mesh. `Geometry_graph_residency` decides:
+
+- A graph a Geometry Graph window draws is **shown**. The window reports it
+  with `set_shown_graph()` when that changes: drawn, hidden (also behind
+  another dock tab), another target, closed.
+- A graph read by MCP `get_geometry_graph` is **held**: treated as shown until
+  60 frames pass without a read.
+- Any other graph is **released** 60 frames after its last run. Until then
+  the next edit finds its inputs, so a drag of a transform driver evaluates
+  incrementally. The release drops the payloads that hold meshes, points,
+  instances or grids, the preview primitives and the preview textures; numbers,
+  materials and SDF function trees stay (a tree over a grid keeps that grid).
+- A run of a released graph evaluates the edited nodes and their dependents as
+  always, and before them the clean nodes whose released output those read
+  ("restoring node" in the `editor.graph_editor` trace). It builds no previews.
+- A released graph that is shown or held runs once to restore its payloads and
+  previews. Such a run marks nothing dirty and publishes nothing:
+  `Graph_mesh::get_baked_revision()` stays, and the bound nodes keep their
+  meshes and bodies. A restored source node reads its brush or scene mesh as it
+  is now.
+
+MCP `get_geometry_graph_memory` reports what each graph holds without holding
+it. The gate is `scripts/geometry_nodes_smoke_test.py --only residency`.
 
 **Grid trees in the previews.** A function tree with an
 `sdf_function_from_grid` leaf carries the grid's NanoVDB words as emitter
@@ -472,7 +499,7 @@ The geometry graph is fully scriptable over the in-editor MCP server:
 `geometry_graph_set_parameter`, `geometry_graph_connect`,
 `geometry_graph_disconnect`, `geometry_graph_save`, `geometry_graph_load`,
 `geometry_graph_clear`, `get_geometry_graph_palette` (the palette categories
-and their factory type names). Every mutation is undoable and re-evaluates the graph
+and their factory type names), `get_geometry_graph_memory` ("Residency"). Every mutation is undoable and re-evaluates the graph
 immediately, with no window visibility needed. `get_geometry_graph` and
 `geometry_graph_add_node` report each node's current `parameters` object and
 per-output vertex / facet / point / instance counts (for an SDF function its
@@ -484,8 +511,9 @@ each pin's `multi_link` flag and, for a node that shows warnings, a
 
 ## Verification
 
-`scripts/geometry_nodes_smoke_test.py` sweeps the whole feature against a
-running headless editor over MCP, in one long editor session. It covers every
+`scripts/geometry_nodes_smoke_test.py` sweeps the whole feature over MCP, in
+one long session of a headless editor it launches (`--port` drives one that
+runs already, `--only` names sections). It covers every
 node type with per-node output payload verification, parameter sweeps with
 undo/redo round-trips on every parameter of every node type, incremental
 evaluation proved from the trace log (editing one chain re-evaluates only that
@@ -696,6 +724,7 @@ src/editor/geometry_graph/
     geometry_graph_node.hpp / .cpp        -- Base class + stepper widgets + JSON vec3 helpers
     geometry_graph_node_factory.hpp / .cpp -- make_geometry_graph_node(), shared by windows and group assets
     geometry_graph_operations.hpp         -- Undoable node / link / whole-graph-replace / parameter operations
+    geometry_graph_residency.hpp / .cpp   -- Which graphs keep their previews and payloads ("Residency")
     geometry_graph_window.hpp / .cpp      -- The graph window, node spawn grid, edit API
     geometry_payload.hpp / .cpp           -- Variant payload type + typed pin keys
     graph_mesh.hpp / .cpp                 -- The Graph_mesh asset (doc/editor/geometry_graph_mesh.md)

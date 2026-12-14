@@ -77,6 +77,19 @@ public:
 
     virtual void evaluate(Geometry_graph& graph);
 
+    // Residency (doc/editor/geometry_nodes.md "Residency"). Releasing drops the preview and the payloads
+    // that hold meshes, points, instances or grids; numbers, materials and functions stay.
+    void release_intermediates();
+    [[nodiscard]] auto has_released_input () const -> bool;
+    [[nodiscard]] auto has_released_output() const -> bool;
+    [[nodiscard]] auto is_preview_missing () const -> bool;
+    // A run evaluated the node without building its preview: the old one goes.
+    void mark_preview_missing();
+    void copy_residency(const Geometry_graph_node& from);
+    // Set by Geometry_graph::evaluate() on a clean node it evaluates for its released output alone.
+    void set_restoring(bool restoring);
+    [[nodiscard]] auto is_restoring() const -> bool;
+
     // True for terminal nodes that publish scene products (the output
     // node). Geometry_graph::evaluate() runs these in a final phase so a
     // display / ghost designation can read any other node's payload
@@ -214,6 +227,10 @@ protected:
     // primitive must NOT wipe the live node's cached preview.
     bool                                        m_preview_built{false};
     bool                                        m_evaluated_in_run{false}; // shadow side, as m_preview_built
+    bool                                        m_input_released{false};
+    bool                                        m_output_released{false};
+    bool                                        m_preview_missing{false};
+    bool                                        m_restoring{false};        // shadow side, within one evaluate()
     bool                                        m_preview_needs_render{false};
     glm::quat                                   m_preview_orientation{1.0f, 0.0f, 0.0f, 0.0f};
     float                                       m_preview_display_size{128.0f}; // screen px, zoom-scaled

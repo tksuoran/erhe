@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Comprehensive geometry nodes smoke test.
 
-Drives the in-editor MCP server (headless build) through the full
+Launches a headless editor (--editor; --port drives one that runs already) and
+drives its MCP server through the full
 geometry nodes feature: every node type, parameter sweeps with undo/redo,
 incremental evaluation proof (trace log), multi-link join, structural
 churn with deep undo/redo, output node edge cases, multi-link partial
@@ -9,7 +10,8 @@ disconnects, invalid connect rejection (type mismatch, self links,
 cycles), bad group asset files, out-of-range parameter abuse, output
 physics edge cases, the Graph Mesh asset + the node's graph-mesh binding
 (create/select/bind/re-bake/shared-bake/physics/unbind + scene v7
-save/load round-trip), and stress chains. Prints a structured PASS/FAIL
+save/load round-trip), residency (a hidden graph's release and restore),
+and stress chains. --only names sections. Prints a structured PASS/FAIL
 report.
 
 Geometry graphs only live in Graph_mesh content-library assets (no window
@@ -22,16 +24,21 @@ nodes still read subgraph JSON files; the test authors those files
 directly (write_graph_file).
 """
 
+import argparse
 import json
+import os
 import pathlib
 import sys
 import time
 import urllib.request
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from erhe_mcp import wait_for_save  # noqa: E402
+import editor_build  # noqa: E402
+from erhe_mcp import McpClient, wait_for_save  # noqa: E402
+from prepared_asset_verify import REPO_ROOT, Editor  # noqa: E402
 
 PORT = 3743
+CLIENT = None
 LOG_PATH = pathlib.Path("logs/log.txt")
 RESULTS = []
 
@@ -39,7 +46,7 @@ RESULTS = []
 def rpc(method, params, timeout=180):
     body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}).encode("utf-8")
     request = urllib.request.Request(
-        f"http://127.0.0.1:{PORT}/mcp", data=body, headers={"Content-Type": "application/json"}
+        f"http://127.0.0.1:{PORT}/mcp", data=body, headers=CLIENT.headers
     )
     with urllib.request.urlopen(request, timeout=timeout) as response:
         return json.loads(response.read().decode("utf-8"))
@@ -103,6 +110,10 @@ def mutate(tool, args=None, deadline_s=900):
                 if not is_busy_error(poll_error) or (time.time() > deadline):
                     raise
                 time.sleep(5.0)
+
+
+def wait_frames(count):
+    call("wait_frames", {"frames": count})
 
 
 def check(section, name, condition, detail=""):
@@ -652,11 +663,12 @@ def section_incremental():
     connect(sphere, 0, conway, 0)
     connect(conway, 0, out2, 0)
     set_param(out2, {"name": "Chain Two"})
-    time.sleep(0.5)
+    get_graph()
 
     mark = log_size()
     set_param(box, {"size": [2.0, 2.0, 2.0]})
-    time.sleep(0.5)
+    get_graph()
+    wait_frames(2)
     tail = log_tail(mark)
     eval_lines = [line for line in tail.splitlines() if "evaluating node" in line]
     chain1_ids = {str(box), str(sub), str(out1)}
@@ -671,7 +683,8 @@ def section_incremental():
 
     mark = log_size()
     set_param(conway, {"operation": 1})
-    time.sleep(0.5)
+    get_graph()
+    wait_frames(2)
     tail = log_tail(mark)
     eval_lines = [line for line in tail.splitlines() if "evaluating node" in line]
     evaluated_ids = {line.rsplit(" ", 1)[-1] for line in eval_lines}
@@ -918,9 +931,9 @@ def section_invalid_connects():
           f"before={depth_before} after={undo_depth()}")
 
     # The graph must settle: no sort failures, no per-frame re-evaluation.
-    time.sleep(1.0)
+    wait_frames(30)
     mark = log_size()
-    time.sleep(1.5)
+    wait_frames(90)
     tail = log_tail(mark)
     check(S, "evaluation settles after rejected connects",
           ("evaluating node" not in tail) and ("not acyclic" not in tail),
@@ -1186,13 +1199,13 @@ def read_glb_json(path):
     raise RuntimeError(f"no JSON chunk in GLB: {path}")
 
 
-def wait_for_scene(scene_name, tries=50):
+def wait_for_scene(scene_name, tries=6000):
     """load_scene is queued; poll list_scenes until the scene appears."""
     for _ in range(tries):
         scenes = call("list_scenes").get("scenes", [])
         if any(s.get("name") == scene_name for s in scenes):
             return True
-        time.sleep(0.2)
+        wait_frames(1)
     return False
 
 
@@ -1253,7 +1266,7 @@ def node_physics(scene_name, node_name):
     return details.get("physics") if isinstance(details, dict) else None
 
 
-def wait_for_scene_node(scene_name, node_name, tries=50):
+def wait_for_scene_node(scene_name, node_name, tries=6000):
     # create_node queues the insert operation; it lands on a later frame's
     # request batch, so poll rather than assuming same-batch visibility.
     for _ in range(tries):
@@ -1267,7 +1280,7 @@ def wait_for_scene_node(scene_name, node_name, tries=50):
             walk(data.get("nodes", []))
         if node_name in names:
             return True
-        time.sleep(0.1)
+        wait_frames(1)
     return False
 
 
@@ -1410,6 +1423,113 @@ def section_graph_mesh_asset():
     check(S, "empty state after cleanup", get_graph().get("selected") is False)
 
 
+GRAPH_WINDOW = "Geometry Graph"
+# Frames after which Geometry_graph_residency has released a graph that nothing shows or reads, with a margin.
+RELEASE_FRAMES = 90
+
+
+def graph_memory():
+    return next(g for g in call("get_geometry_graph_memory")["graphs"] if g["graph_mesh"] == _current_graph_name)
+
+
+def wait_memory(predicate, tries=3000):
+    entry = graph_memory()
+    while not predicate(entry) and (tries > 0):
+        wait_frames(1)
+        tries -= 1
+        entry = graph_memory()
+    return entry
+
+
+def evaluation_log(mark):
+    """(evaluated, restored) node ids logged since `mark`."""
+    wait_frames(2)
+    lines = log_tail(mark).splitlines()
+    ids = lambda word: sorted(int(line.rsplit(" ", 1)[-1]) for line in lines if f"Geometry_graph: {word} node" in line)
+    return ids("evaluating"), ids("restoring")
+
+
+def is_released(entry):
+    return (entry["payload_count"], entry["preview_count"], entry["preview_texture_count"]) == (0, 0, 0)
+
+
+def section_residency():
+    S = "residency"
+    call("set_log_levels", {"loggers": {"editor.graph_editor": "trace"}})
+    call("set_window_visibility", {"title": GRAPH_WINDOW, "visible": False})
+    fresh_graph()
+    box       = add_node("box")["id"]
+    subdivide = add_node("subdivide")["id"]
+    transform = add_node("transform")["id"]
+    output    = add_node("output")["id"]
+    sphere    = add_node("sphere")["id"]
+    measured  = add_node("passthrough")["id"]
+    connect(box, 0, subdivide, 0)
+    connect(subdivide, 0, transform, 0)
+    connect(transform, 0, output, 0)
+    connect(sphere, 0, measured, 0)
+    node_ids = (box, subdivide, transform, sphere, measured)
+
+    def payloads():
+        graph = get_graph()
+        return {node_id: node_by_id(graph, node_id)["output_payloads"] for node_id in node_ids}
+
+    before = payloads()
+    held = graph_memory()
+    check(S, "get_geometry_graph holds the payloads of a hidden graph",
+          held["resident"] and not held["shown"] and (held["payload_count"] > 0) and all(p[0]["vertex_count"] > 0 for p in before.values()), str(held))
+
+    wait_frames(RELEASE_FRAMES)
+    released = graph_memory()
+    check(S, "a hidden graph nobody reads releases its payloads and previews and keeps its bake",
+          is_released(released) and not released["resident"] and (released["baked_revision"] == held["baked_revision"]) and current_graph_has_bake(), str(released))
+
+    mark = log_size()
+    after = payloads()
+    evaluated, restored = evaluation_log(mark)
+    check(S, "a read restores the same payloads, evaluates no edit and publishes no bake",
+          (after == before) and (evaluated == []) and (restored == sorted(node_ids)) and (graph_memory()["baked_revision"] == held["baked_revision"]),
+          f"evaluated {evaluated}, restored {restored}, {after}")
+
+    wait_frames(RELEASE_FRAMES)
+    mark = log_size()
+    check(S, "released again", is_released(graph_memory()), str(graph_memory()))
+    set_param(transform, {"translation": [1.0, 2.0, 3.0]})
+    edited = wait_memory(lambda e: not e["evaluation_pending"])
+    evaluated, restored = evaluation_log(mark)
+    check(S, "an edit of a released graph restores its sources alone and builds no preview",
+          (evaluated == sorted((transform, output))) and (restored == sorted((box, subdivide))) and (edited["baked_revision"] > held["baked_revision"])
+          and (edited["preview_count"] == 0), f"evaluated {evaluated}, restored {restored}, {edited}")
+
+    mark = log_size()
+    set_param(transform, {"translation": [1.0, 2.0, 4.0]})
+    wait_memory(lambda e: not e["evaluation_pending"])
+    evaluated, restored = evaluation_log(mark)
+    check(S, "the next edit right after it restores nothing", (evaluated == sorted((transform, output))) and (restored == []), f"evaluated {evaluated}, restored {restored}")
+
+    wait_frames(RELEASE_FRAMES)
+    revision = graph_memory()["baked_revision"]
+    mark = log_size()
+    mutate("geometry_graph_set_display_flags", {"node_id": sphere, "display": True})
+    displayed = wait_memory(lambda e: not e["evaluation_pending"])
+    evaluated, restored = evaluation_log(mark)
+    check(S, "a display node set on a released graph is restored for the bake", (evaluated == [output]) and (sphere in restored) and (displayed["baked_revision"] > revision),
+          f"evaluated {evaluated}, restored {restored}, {displayed}")
+    undo()
+
+    call("set_window_visibility", {"title": GRAPH_WINDOW, "visible": True, "focus": True})
+    shown = wait_memory(lambda e: e["shown"] and not e["evaluation_pending"] and (e["preview_texture_count"] >= len(node_ids)))
+    check(S, "a shown graph has every preview", shown["shown"] and (shown["preview_count"] == len(node_ids)) and (shown["preview_texture_count"] == len(node_ids)), str(shown))
+    wait_frames(2 * RELEASE_FRAMES)
+    kept = graph_memory()
+    check(S, "and keeps them", (kept["payload_count"] == shown["payload_count"]) and (kept["preview_texture_count"] == len(node_ids)), str(kept))
+    call("set_window_visibility", {"title": GRAPH_WINDOW, "visible": False})
+    hidden = wait_memory(is_released, RELEASE_FRAMES)
+    check(S, "hiding the window releases the graph", is_released(hidden) and (hidden["baked_revision"] == shown["baked_revision"]), str(hidden))
+    call("set_window_visibility", {"title": GRAPH_WINDOW, "visible": True, "focus": True})
+    call("set_log_levels", {"loggers": {"editor.graph_editor": "info"}})
+
+
 def main():
     sections = [
         section_every_node_type,
@@ -1423,16 +1543,41 @@ def main():
         section_parameter_abuse,
         section_output_physics_edges,
         section_graph_mesh_asset,
+        section_residency,
         section_stress,
     ]
-    for section in sections:
-        print(f"\n=== {section.__name__} ===")
-        try:
-            section()
-        except Exception as error:  # keep sweeping; report the wreck
-            check(section.__name__, "section completed without exception", False, repr(error))
-
-    call("capture_screenshot", {"path": "logs/smoke_final.png"})
+    parser = argparse.ArgumentParser(description="Geometry nodes smoke test")
+    parser.add_argument("--editor", default=editor_build.default_editor(), help="headless editor to launch")
+    parser.add_argument("--port", type=int, default=0, help="drive an editor that runs on this port; none is launched or stopped")
+    parser.add_argument("--only", default="", help="comma separated section names")
+    args = parser.parse_args()
+    if args.only:
+        wanted = {f"section_{name}" for name in args.only.split(",")}
+        unknown = wanted - {section.__name__ for section in sections}
+        if unknown:
+            print(f"unknown sections: {sorted(unknown)}")
+            return 2
+        sections = [section for section in sections if section.__name__ in wanted]
+    global PORT, CLIENT
+    os.chdir(REPO_ROOT)
+    editor = None
+    if args.port != 0:
+        CLIENT = McpClient(args.port)
+    else:
+        editor = Editor(args.editor)
+        CLIENT = editor.client
+    PORT = int(CLIENT.url.rsplit(":", 1)[1].split("/")[0])
+    try:
+        for section in sections:
+            print(f"\n=== {section.__name__} ===")
+            try:
+                section()
+            except Exception as error:  # keep sweeping; report the wreck
+                check(section.__name__, "section completed without exception", False, repr(error))
+        call("capture_screenshot", {"path": "logs/smoke_final.png"})
+    finally:
+        if editor is not None:
+            editor.stop()
 
     print("\n===== SUMMARY =====")
     failed = [r for r in RESULTS if not r[2]]

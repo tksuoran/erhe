@@ -20,6 +20,11 @@ auto Geometry_payload::has_value() const -> bool
     return !std::holds_alternative<std::monostate>(value);
 }
 
+auto Geometry_payload::is_intermediate() const -> bool
+{
+    return get_geometry() || get_points() || get_instances() || get_sdf();
+}
+
 auto Geometry_payload::get_geometry() const -> std::shared_ptr<erhe::geometry::Geometry>
 {
     const std::shared_ptr<erhe::geometry::Geometry>* geometry = std::get_if<std::shared_ptr<erhe::geometry::Geometry>>(&value);

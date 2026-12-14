@@ -2375,8 +2375,16 @@ def section_graph_texture_asset():
           detail=str(graph.get("graph_texture_name")))
     check(S, "nodes land in the selected asset", len(graph["nodes"]) == 2, detail=str(len(graph["nodes"])))
 
-    listed = call("get_graph_textures", {"scene_name": scene_name})["graph_textures"]
-    asset = next((g for g in listed if g["name"] == "Smoke Asset"), None)
+    def smoke_asset():
+        listed = call("get_graph_textures", {"scene_name": scene_name})["graph_textures"]
+        return next((g for g in listed if g["name"] == "Smoke Asset"), {})
+
+    # The bake waits for its program, which a worker builds.
+    def baked():
+        asset = smoke_asset()
+        return asset.get("has_output") is True, asset
+
+    _done, asset = wait_until(baked)
     check(S, "asset bakes an output after connect", bool(asset) and asset.get("has_output") is True, detail=str(asset))
 
     # Bind a material's base_color to the asset (the material -> graph back-ref).

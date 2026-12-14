@@ -8,6 +8,7 @@
 #include "geometry_graph/geometry_graph_node_factory.hpp"
 #include "geometry_graph/geometry_graph_mesh_system.hpp"
 #include "geometry_graph/geometry_graph_operations.hpp"
+#include "geometry_graph/geometry_graph_residency.hpp"
 #include "geometry_graph/graph_mesh.hpp"
 #include "geometry_graph/nodes/geometry_output_node.hpp"
 #include "geometry_graph/nodes/geometry_source_nodes.hpp"
@@ -107,6 +108,9 @@ Geometry_graph_window::Geometry_graph_window(
 
 Geometry_graph_window::~Geometry_graph_window() noexcept
 {
+    if (m_announced_graph != nullptr) {
+        m_app_context.geometry_graph_residency->set_shown_graph(*this, {});
+    }
     // The worker reaches the run through m_evaluation_run's ownership; it must end before the run does.
     if (m_evaluation_run) {
         std::unique_lock<std::mutex> lock{m_evaluation_run->mutex};
@@ -117,6 +121,22 @@ Geometry_graph_window::~Geometry_graph_window() noexcept
 auto Geometry_graph_window::flags() -> ImGuiWindowFlags
 {
     return ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse;
+}
+
+void Geometry_graph_window::hidden()
+{
+    m_drawn = false;
+    announce_shown_graph();
+}
+
+void Geometry_graph_window::announce_shown_graph()
+{
+    const std::shared_ptr<Graph_mesh> shown = m_drawn ? m_graph_mesh : std::shared_ptr<Graph_mesh>{};
+    if (shown.get() == m_announced_graph) {
+        return;
+    }
+    m_announced_graph = shown.get();
+    m_app_context.geometry_graph_residency->set_shown_graph(*this, shown);
 }
 
 void Geometry_graph_window::resolve_target()
@@ -144,6 +164,7 @@ void Geometry_graph_window::resolve_target()
         // Restart the spawn grid for the newly edited graph so new nodes do
         // not continue from another graph's high-water mark.
         m_spawn_count = 0;
+        announce_shown_graph();
     }
 }
 
@@ -497,7 +518,7 @@ auto Geometry_graph_window::is_layout_input_settled() -> bool
     if (!graph_mesh) {
         return true;
     }
-    return !graph_mesh->graph().is_evaluation_needed();
+    return !graph_mesh->graph().is_evaluation_needed() && !graph_mesh->is_restore_requested();
 }
 
 auto Geometry_graph_window::paste_nodes(const nlohmann::json& clipboard, const ImVec2& position) -> std::vector<std::size_t>
@@ -660,13 +681,21 @@ auto Geometry_graph_window::is_evaluation_run_done() -> bool
     return m_evaluation_run->done;
 }
 
+auto Geometry_graph_window::is_run_needed(Graph_mesh& graph_mesh) -> bool
+{
+    if (graph_mesh.is_restore_requested() && !m_app_context.geometry_graph_residency->is_resident(graph_mesh)) {
+        graph_mesh.set_restore_requested(Restore_request::none); // hidden again before its turn came
+    }
+    return graph_mesh.graph().is_evaluation_needed() || graph_mesh.is_restore_requested();
+}
+
 auto Geometry_graph_window::next_graph_needing_evaluation() -> std::shared_ptr<Graph_mesh>
 {
     // The currently edited graph may be an orphan (asset removed from its
     // library by undo/delete while still selected); it is not reachable
     // through the content libraries below, but edits to it must still
     // evaluate or the get_geometry_graph barrier returns stale payloads.
-    if (m_graph_mesh && m_graph_mesh->graph().is_evaluation_needed()) {
+    if (m_graph_mesh && is_run_needed(*m_graph_mesh)) {
         return m_graph_mesh;
     }
     if (m_app_context.app_scenes != nullptr) {
@@ -676,7 +705,7 @@ auto Geometry_graph_window::next_graph_needing_evaluation() -> std::shared_ptr<G
                 continue;
             }
             for (const std::shared_ptr<Graph_mesh>& graph_mesh : content_library->get_all<Graph_mesh>()) {
-                if (graph_mesh->graph().is_evaluation_needed()) {
+                if (is_run_needed(*graph_mesh)) {
                     return graph_mesh;
                 }
             }
@@ -696,7 +725,11 @@ void Geometry_graph_window::launch_evaluation(const std::shared_ptr<Graph_mesh>&
     Geometry_graph&                                          live_graph = graph_mesh->graph();
 
     std::shared_ptr<Evaluation_run> run = std::make_shared<Evaluation_run>();
-    run->target = graph_mesh;
+    run->target    = graph_mesh;
+    run->publishes = live_graph.is_evaluation_needed();
+    const bool is_resident = m_app_context.geometry_graph_residency->is_resident(*graph_mesh);
+    run->shadow_graph.set_evaluation_scope(is_resident ? Evaluation_scope::missing : Evaluation_scope::edits);
+    graph_mesh->set_restore_requested(Restore_request::none);
     run->shadow_nodes.reserve(live_nodes.size());
     run->live_node_ids.reserve(live_nodes.size());
     for (const std::shared_ptr<Geometry_graph_node>& node : live_nodes) {
@@ -724,6 +757,7 @@ void Geometry_graph_window::launch_evaluation(const std::shared_ptr<Graph_mesh>&
         for (std::size_t slot = 0; slot < output_count; ++slot) {
             shadow->set_output(slot, node->get_output(slot));
         }
+        shadow->copy_residency(*node);
         // read_parameters() marked the shadow dirty; the snapshot decides.
         if (node->is_dirty()) {
             shadow->mark_dirty();
@@ -759,10 +793,10 @@ void Geometry_graph_window::launch_evaluation(const std::shared_ptr<Graph_mesh>&
     // shadow graph (raw copy - the snapshot's per-node dirty flags are
     // authoritative and must not be disturbed).
     run->shadow_graph.copy_display_designation_from(live_graph);
-    // Per-node previews: the worker builds a preview primitive for every
-    // node it evaluates (mesh_memory's buffer writes are worker-safe here -
+    // Per-node previews of a graph that is shown or read: the worker builds a
+    // preview primitive for every node it evaluates (mesh_memory's buffer writes are worker-safe here -
     // the output node already builds its renderable mesh on this worker).
-    if ((m_app_context.editor_settings != nullptr) && m_app_context.editor_settings->graph_node_previews.enabled) {
+    if (is_resident && (m_app_context.editor_settings != nullptr) && m_app_context.editor_settings->graph_node_previews.enabled) {
         run->shadow_graph.set_preview_mesh_memory(m_app_context.mesh_memory);
     }
     run->shadow_graph.set_sdf_raymarch_renderer(m_app_context.sdf_raymarch_renderer);
@@ -800,8 +834,10 @@ void Geometry_graph_window::launch_evaluation(const std::shared_ptr<Graph_mesh>&
             run->shadow_graph.evaluate_if_dirty();
         } catch (const std::exception& e) {
             log_graph_editor->error("Geometry graph evaluation failed: {}", e.what());
+            run->failed = true;
         } catch (...) {
             log_graph_editor->error("Geometry graph evaluation failed: unknown exception");
+            run->failed = true;
         }
         --context.running_async_ops;
         --context.pending_async_ops;
@@ -850,6 +886,7 @@ void Geometry_graph_window::finish_evaluation()
             live_node->set_output(slot, shadow_node->get_output(slot));
         }
         live_node->adopt_evaluation_state(*shadow_node);
+        live_node->copy_residency(*shadow_node);
         live_node->take_preview(*shadow_node);
         if (live_node->get_preview_sdf().input && (live_node->get_preview_sdf_status() == Sdf_raymarch_status::pending)) {
             prepare_sdf_preview(*live_node);
@@ -875,7 +912,15 @@ void Geometry_graph_window::finish_evaluation()
     // An asset-owned output node just published fresh baked products to
     // the target asset; push them to every bound node. Evaluation
     // finishes are rare, so the scene sweep costs nothing per frame.
-    apply_baked_products_to_bound_nodes(run->target);
+    if (run->publishes) {
+        apply_baked_products_to_bound_nodes(run->target);
+    }
+    Geometry_graph_residency& residency = *m_app_context.geometry_graph_residency;
+    residency.start_idle_count(run->target);
+    run->target->set_restore_requested(Restore_request::none);
+    if (!run->failed) { // a failed run would miss the same payloads again
+        residency.restore_if_resident(*run->target); // shown while the run was in flight
+    }
 }
 
 void Geometry_graph_window::apply_baked_products_to_bound_nodes(const std::shared_ptr<Graph_mesh>& graph_mesh)
@@ -940,6 +985,8 @@ void Geometry_graph_window::update_evaluation()
             launch_evaluation(next);
         }
     }
+
+    m_app_context.geometry_graph_residency->update(m_evaluation_run ? m_evaluation_run->target.get() : nullptr);
 
     update_node_previews();
 }
@@ -1025,28 +1072,7 @@ void Geometry_graph_window::set_node_previews_enabled(const bool enabled)
     if (!enabled) {
         return;
     }
-    // Preview primitives are only built when a node evaluates; force a full
-    // run of every graph so clean nodes get previews too (the setting is
-    // editor-global, so every Graph_mesh in every scene participates).
-    const auto mark_graph = [](const std::shared_ptr<Graph_mesh>& graph_mesh) {
-        if (graph_mesh) {
-            graph_mesh->graph().mark_dirty();
-        }
-    };
-    mark_graph(m_graph_mesh);
-    if (m_app_context.app_scenes != nullptr) {
-        for (const std::shared_ptr<Scene_root>& scene_root : m_app_context.app_scenes->get_scene_roots()) {
-            const std::shared_ptr<Content_library> content_library = scene_root->get_content_library();
-            if (!content_library) {
-                continue;
-            }
-            for (const std::shared_ptr<Graph_mesh>& graph_mesh : content_library->get_all<Graph_mesh>()) {
-                if (graph_mesh != m_graph_mesh) {
-                    mark_graph(graph_mesh);
-                }
-            }
-        }
-    }
+    m_app_context.geometry_graph_residency->on_previews_enabled();
 }
 
 void Geometry_graph_window::prepare_sdf_preview(Geometry_graph_node& node)
@@ -1303,6 +1329,9 @@ void Geometry_graph_window::controls_imgui()
 
 void Geometry_graph_window::imgui()
 {
+    m_drawn = true;
+    announce_shown_graph();
+
     update_edit_focus(m_app_context);
 
     // One-shot focus request (set by set_node_editor_zoom): bring this window

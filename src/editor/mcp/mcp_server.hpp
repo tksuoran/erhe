@@ -750,6 +750,7 @@ private:
     auto action_open_four_view                (const nlohmann::json& args) -> std::string;
     auto query_four_views                     (const nlohmann::json& args) -> std::string;
     auto query_geometry_graph                 (const nlohmann::json& args) -> std::string;
+    auto query_geometry_graph_memory          (const nlohmann::json& args) -> std::string;
     auto query_geometry_graph_palette         (const nlohmann::json& args) -> std::string;
     auto action_set_geometry_graph_target     (const nlohmann::json& args) -> std::string;
     auto action_geometry_graph_add_node       (const nlohmann::json& args) -> std::string;

@@ -27,9 +27,9 @@ Worked in this order. The windowed check of item 48 is the user's.
   automated runs leave the user's window state out; next, its "Next"
   10 (what the terrain script has left, the scripts not measured yet), then
   4, 5 and 8 (`doc/plans/test_process_launches.md`).
-- **45.** Geometry graph memory and caching: what the texture graphs have
-  (`doc/plans/texture_graph_memory.md`) for `Graph_mesh` graphs ("Editor
-  features" below).
+- **45.** Geometry graph caching: output meshes stored like the texture graph
+  bakes (`doc/plans/texture_graph_memory.md`); a plan to write first ("Editor
+  features" below). The release of hidden graphs is built.
 
 ### Ready to start
 
@@ -958,7 +958,7 @@ carrying 1,000 items.
   `geometry_spreadsheet_verify.py`, `attr_encoding_ab.py`,
   `brush_geometry_queue_soak.py`, `usd_wg_asset_survey.py`. Scripts that
   drive an editor someone else started also sleep on editor waits:
-  `scene_roundtrip_verify.py`, `geometry_nodes_smoke_test.py`,
+  `scene_roundtrip_verify.py`,
   `test_editor_mcp.py`, `overdraw_verify.py`,
   `rc_texel_verify.py`, `occlusion_wall_check.py`,
   `geometry_graph_zoom_harness.py`, `physics_drag_joint_sweep.py`,
@@ -1004,19 +1004,13 @@ carrying 1,000 items.
   tool as it was, a non-chosen row carries the shape's defaults, a kit slot's
   values are used as stored (not resolved against the scene's lengths again),
   and a kit slot in the Inventory grid activates on a click.
-- Geometry graph memory (user, 2026-12-12: "similar feature is needed for
-  Geometry graph as well - release intermediate resources when editor is not
-  open and final bake is ready"): every node of every `Graph_mesh` keeps its
-  preview texture, its preview primitive and its input and output payloads
-  (`geometry_graph_node.hpp`), and
-  `Geometry_graph_window::update_node_previews()` renders previews for the
-  graphs of every scene, shown or not. Wanted: only a graph shown in the
-  editor holds them; the others hold the final output mesh once it is ready.
-  The residency and release rules are those of
-  `doc/editor/graph_texture.md` "Residency", and the results go into the
-  caches of `doc/plans/texture_graph_memory.md` ("Later"). Needs a plan: the evaluation runs on
-  shadow clones in the background, and released payloads make the next edit
-  evaluate the whole graph again.
+- Geometry graph caching: the residency is built
+  (`doc/editor/geometry_nodes.md` "Residency"). Left is storing the output
+  meshes in the editor asset and the cache database, as the texture graph
+  bakes are (`doc/plans/texture_graph_memory.md` "Later"), so a load evaluates
+  no unchanged graph. Needs a plan: an input key over the graph, its group
+  files and the brushes, scene meshes, curves and transform drivers its source
+  nodes read; and a graph whose mesh came from the store starts released.
 - Property rows: migrate the remaining hand-written `Property_editor` rows
   (each named by a `Property_row_id` enumerator) into registered properties,
   so every row is identified by its property; then remove `Property_row_id`

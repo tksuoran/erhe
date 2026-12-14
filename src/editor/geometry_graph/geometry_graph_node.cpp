@@ -140,6 +140,7 @@ void Geometry_graph_node::pull_inputs()
     for (std::size_t i = 0, end = m_input_payloads.size(); i < end; ++i) {
         m_input_payloads[i] = accumulate_input_from_links(i);
     }
+    m_input_released = false;
 }
 
 auto Geometry_graph_node::get_input(const std::size_t i) const -> const Geometry_payload&
@@ -284,14 +285,80 @@ void Geometry_graph_node::after_node_content(App_context& context)
 
 void Geometry_graph_node::on_removed_from_graph()
 {
-    // The node object may stay alive in the undo stack; GPU resources
-    // (preview texture + primitive buffers) must not stay alive with it
-    // (texture-graph precedent). Re-insertion re-marks the node dirty, so
-    // the preview rebuilds.
+    // The node object may stay alive in the undo stack; its preview and its
+    // payloads must not stay alive with it (texture-graph precedent).
+    // Re-insertion re-marks the node dirty, so both are made again.
+    release_intermediates();
+}
+
+namespace {
+
+[[nodiscard]] auto release_payloads(std::vector<Geometry_payload>& payloads) -> bool
+{
+    bool released = false;
+    for (Geometry_payload& payload : payloads) {
+        if (payload.is_intermediate()) {
+            payload  = Geometry_payload{};
+            released = true;
+        }
+    }
+    return released;
+}
+
+}
+
+void Geometry_graph_node::release_intermediates()
+{
+    m_input_released  = release_payloads(m_input_payloads ) || m_input_released;
+    m_output_released = release_payloads(m_output_payloads) || m_output_released;
+    if (has_preview()) {
+        mark_preview_missing();
+    }
+}
+
+auto Geometry_graph_node::has_released_input() const -> bool
+{
+    return m_input_released;
+}
+
+auto Geometry_graph_node::has_released_output() const -> bool
+{
+    return m_output_released;
+}
+
+auto Geometry_graph_node::is_preview_missing() const -> bool
+{
+    return m_preview_missing;
+}
+
+void Geometry_graph_node::mark_preview_missing()
+{
+    m_preview_missing = true;
     m_preview_primitive.reset();
     m_preview_sdf = Sdf_raymarch_source{};
     m_preview_texture.reset();
     m_preview_needs_render = false;
+}
+
+void Geometry_graph_node::copy_residency(const Geometry_graph_node& from)
+{
+    m_input_released  = from.m_input_released;
+    m_output_released = from.m_output_released;
+    if (from.m_preview_missing) {
+        mark_preview_missing();
+    } else {
+        m_preview_missing = false;
+    }
+}
+
+void Geometry_graph_node::set_restoring(const bool restoring)
+{
+    m_restoring = restoring;
+}
+
+auto Geometry_graph_node::is_restoring() const -> bool
+{
+    return m_restoring;
 }
 
 void Geometry_graph_node::build_preview_primitive(erhe::scene_renderer::Mesh_memory& mesh_memory, Sdf_raymarch_renderer* const renderer)
@@ -302,7 +369,8 @@ void Geometry_graph_node::build_preview_primitive(erhe::scene_renderer::Mesh_mem
     // stays null: take_preview() must adopt that emptiness (clearing the
     // stale thumbnail), which only the flag can distinguish from a shadow
     // that never evaluated.
-    m_preview_built = true;
+    m_preview_built   = true;
+    m_preview_missing = false;
 
     const etl::vector<erhe::graph::Pin, erhe::graph::max_pin_count>& pins = get_output_pins();
     if (!pins.empty() && (pins.front().get_key() == Geometry_pin_key::sdf_function)) {
@@ -366,6 +434,7 @@ void Geometry_graph_node::build_preview_primitive(erhe::scene_renderer::Mesh_mem
 void Geometry_graph_node::mark_evaluated()
 {
     m_evaluated_in_run = true;
+    m_output_released  = false;
 }
 
 void Geometry_graph_node::adopt_evaluation_state(Geometry_graph_node& from)

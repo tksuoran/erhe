@@ -38,6 +38,37 @@ auto Graph_mesh::get_baked_revision() const -> uint64_t
     return m_baked_revision;
 }
 
+void Graph_mesh::release_intermediates()
+{
+    for (const std::shared_ptr<Geometry_graph_node>& node : nodes()) {
+        node->release_intermediates();
+    }
+    m_restore_requested = false;
+}
+
+auto Graph_mesh::is_missing_intermediates(const Geometry_graph_previews previews) const -> bool
+{
+    return std::any_of(
+        nodes().begin(), nodes().end(),
+        [previews](const std::shared_ptr<Geometry_graph_node>& node) -> bool {
+            return
+                node->has_released_input () ||
+                node->has_released_output() ||
+                ((previews == Geometry_graph_previews::built) && node->is_preview_missing());
+        }
+    );
+}
+
+void Graph_mesh::set_restore_requested(const Restore_request request)
+{
+    m_restore_requested = (request == Restore_request::requested);
+}
+
+auto Graph_mesh::is_restore_requested() const -> bool
+{
+    return m_restore_requested;
+}
+
 void Graph_mesh::request_node_push()
 {
     m_node_push_requested = true;

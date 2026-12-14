@@ -98,6 +98,7 @@ public:
     // (see controls_imgui()) so the two can be laid out independently.
     void imgui() override;
     auto flags() -> ImGuiWindowFlags override;
+    void hidden() override;
 
     // Renders the edited-asset header ("Editing: <name>" / empty-state hint)
     // and the node-creation palette, plus the background-evaluation status
@@ -135,9 +136,7 @@ public:
 
     // Sets the editor-global "Show node previews" setting
     // (Editor_settings_config::graph_node_previews.enabled; persistent, on
-    // by default). Turning previews ON forces a full background
-    // re-evaluation of every Graph_mesh so clean nodes get preview
-    // primitives too. Used by the checkbox in controls_imgui and the MCP
+    // by default). Turning previews ON builds those of the shown graphs. Used by the checkbox in controls_imgui and the MCP
     // geometry_graph_set_node_previews tool.
     void set_node_previews_enabled(bool enabled);
 
@@ -260,6 +259,8 @@ private:
         std::mutex                                        mutex;
         std::condition_variable                           condition;
         bool                                              done{false};   // guarded by mutex
+        bool                                              failed{false}; // written before done is set
+        bool                                              publishes{true}; // false: it restores intermediates alone
     };
 
     // Calls Geometry_graph_node::update_live() on every live node of every
@@ -267,6 +268,12 @@ private:
     // tracking external state (lattice transform driver) can mark themselves
     // dirty. Called once per frame from update_evaluation().
     void update_live_nodes();
+
+    // Tells Geometry_graph_residency which graph the canvas draws, when that changes.
+    void announce_shown_graph();
+
+    // The graph was edited, or is shown and misses intermediates.
+    [[nodiscard]] auto is_run_needed(Graph_mesh& graph_mesh) -> bool;
 
     // The next graph that needs evaluation: the currently edited graph
     // first (it may be a library orphan), then the Graph_mesh assets of
@@ -316,6 +323,8 @@ private:
     // The resolved target: m_target.lock(), refreshed by resolve_target()
     // on every access. Null when the target is unset / expired (empty state).
     std::shared_ptr<Graph_mesh>                       m_graph_mesh;
+    const Graph_mesh*                                 m_announced_graph{nullptr}; // compared, never read
+    bool                                              m_drawn{false};
     std::unique_ptr<ax::NodeEditor::EditorContext>    m_node_editor;
     bool                                              m_focus_requested{false};
     std::shared_ptr<Evaluation_run>                   m_evaluation_run; // non-null while a run is in flight

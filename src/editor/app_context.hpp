@@ -160,6 +160,7 @@ class Sheet_window;
 class Sdf_raymarch_renderer;
 class Sky_renderer;
 class Texture_graph_baker;
+class Geometry_graph_residency;
 class Texture_graph_window;
 class Texture_file_loader;
 class Thumbnails;
@@ -475,6 +476,7 @@ public:
     Sdf_raymarch_renderer*             sdf_raymarch_renderer{nullptr};
     Sheet_window*                      sheet_window         {nullptr};
     Texture_graph_baker*               texture_graph_baker  {nullptr};
+    Geometry_graph_residency*          geometry_graph_residency{nullptr};
     Texture_graph_window*              texture_graph_window {nullptr};
     Material_maker_import_window*      material_maker_import_window{nullptr};
     Texture_file_loader*               texture_file_loader  {nullptr};

@@ -99,6 +99,7 @@
 #include "experiments/gradient_editor.hpp"
 #include "experiments/network_window.hpp"
 #include "experiments/sheet_window.hpp"
+#include "geometry_graph/geometry_graph_residency.hpp"
 #include "geometry_graph/geometry_graph_window.hpp"
 #include "geometry_graph/graph_mesh.hpp"
 #include "geometry_graph/nodes/sdf_function_node.hpp"
@@ -3738,6 +3739,7 @@ public:
                 m_clipboard_window       = std::make_unique<Clipboard_window                >(*m_imgui_renderer.get(), *m_imgui_windows.get(),  m_app_context);
                 m_commands_window        = std::make_unique<Commands_window                 >(*m_imgui_renderer.get(), *m_imgui_windows.get(),  m_app_context);
                 m_input_bindings_window  = std::make_unique<Input_bindings_window           >(*m_commands.get(),       *m_imgui_renderer.get(), *m_imgui_windows.get(),  m_app_context);
+                m_geometry_graph_residency = std::make_unique<Geometry_graph_residency      >(m_app_context);
                 m_geometry_graph_window  = std::make_unique<Geometry_graph_window           >(*m_imgui_renderer.get(), *m_imgui_windows.get(),  m_app_context);
                 m_geometry_graph_palette_window = std::make_unique<Graph_editor_palette_window>(*m_imgui_renderer.get(), *m_imgui_windows.get(), *m_geometry_graph_window.get(), "Geometry Graph Palette", "geometry_graph_palette");
                 m_texture_graph_baker    = std::make_unique<Texture_graph_baker             >(m_app_context);
@@ -4833,6 +4835,7 @@ public:
         m_app_context.app_windows              = m_app_windows           .get();
         m_app_context.editor_windows           = m_editor_windows        .get();
         m_app_context.fly_camera_tool          = m_fly_camera_tool       .get();
+        m_app_context.geometry_graph_residency = m_geometry_graph_residency.get();
         m_app_context.geometry_graph_window    = m_geometry_graph_window .get();
         m_app_context.rendergraph_window       = m_rendergraph_window    .get();
         m_app_context.texture_graph_baker      = m_texture_graph_baker   .get();
@@ -6295,6 +6298,7 @@ public:
     std::unique_ptr<Clipboard_window                >        m_clipboard_window;
     std::unique_ptr<Commands_window                 >        m_commands_window;
     std::unique_ptr<Input_bindings_window           >        m_input_bindings_window;
+    std::unique_ptr<Geometry_graph_residency        >        m_geometry_graph_residency; // before the windows, which tell it what they show
     std::unique_ptr<Geometry_graph_window           >        m_geometry_graph_window;
     std::unique_ptr<Graph_editor_palette_window     >        m_geometry_graph_palette_window;
     std::unique_ptr<Texture_graph_baker             >        m_texture_graph_baker; // before the windows, which tell it what they show

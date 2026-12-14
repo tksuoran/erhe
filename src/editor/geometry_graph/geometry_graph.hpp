@@ -11,6 +11,15 @@ namespace editor {
 class Geometry_graph_node;
 class Sdf_raymarch_renderer;
 
+// Whether a run builds the node previews.
+enum class Geometry_graph_previews : unsigned int { off = 0, built };
+
+// What a run evaluates (doc/editor/geometry_nodes.md "Residency").
+enum class Evaluation_scope : unsigned int {
+    edits = 0, // dirty nodes, their dependents and the released inputs those need
+    missing    // the same, and every released payload and missing preview
+};
+
 // Geometry node graph: erhe::graph::Graph with eager, dirty-flag driven
 // evaluation. Geometry flows through nodes as
 // std::shared_ptr<erhe::geometry::Geometry>; nodes that modify geometry
@@ -77,6 +86,8 @@ public:
     // default) disables preview builds.
     void set_preview_mesh_memory(erhe::scene_renderer::Mesh_memory* mesh_memory);
 
+    void set_evaluation_scope(Evaluation_scope scope);
+
     // Set on background-evaluation shadow graphs: the run builds the raymarch programs of the
     // sources it emits (doc/editor/geometry_nodes.md "Node previews"). Null disables the builds.
     void set_sdf_raymarch_renderer(Sdf_raymarch_renderer* renderer);
@@ -84,9 +95,13 @@ public:
 
 private:
     void evaluate();
+    // Before the nodes run: spreads dirtiness downstream, and marks as restoring the clean nodes whose
+    // released output is needed.
+    void plan_evaluation();
     void mark_scene_output_nodes_dirty();
 
     bool                               m_dirty{true};
+    Evaluation_scope                   m_scope{Evaluation_scope::edits};
     std::size_t                        m_display_node_id{0};
     std::size_t                        m_ghost_node_id{0};
     erhe::scene_renderer::Mesh_memory* m_preview_mesh_memory{nullptr};

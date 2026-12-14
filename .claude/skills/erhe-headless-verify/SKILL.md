@@ -80,9 +80,7 @@ py -3 scripts/mcp_call.py get_scene_nodes b64:<base64-of-{"scene_name":"Default 
   poll a cheap query until the server drains. Reference implementation:
   `call()` / `mutate()` in `scripts/geometry_nodes_smoke_test.py`.
 - Geometry nodes regression sweep: `py -3 scripts/geometry_nodes_smoke_test.py`
-  (65 checks; exit 0 = pass). Its incremental section needs
-  `config/editor/logging.json` `"editor.graph_editor": "trace"` before launch
-  -- revert before committing. Clean up `res/editor/graphs/smoke_*.json` after.
+  (exit 0 = pass; it launches its own editor). Clean up `res/editor/graphs/smoke_*.json` after.
 - Pick the image tool by what is verified. Scene content (rendering, lighting,
   GI, materials, A/B comparisons): `render_scene_image` renders the scene
   offscreen through an explicit camera (`camera` {eye, target, fov_y_degrees,

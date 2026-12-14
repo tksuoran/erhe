@@ -113,9 +113,80 @@ void Geometry_graph::mark_scene_output_nodes_dirty()
     }
 }
 
+void Geometry_graph::set_evaluation_scope(const Evaluation_scope scope)
+{
+    m_scope = scope;
+}
+
+void Geometry_graph::plan_evaluation()
+{
+    // The nodes are in topological order: a mark set on a sink is seen when its turn comes.
+    for (erhe::graph::Node* node : m_nodes) {
+        Geometry_graph_node* const geometry_graph_node = dynamic_cast<Geometry_graph_node*>(node);
+        if (geometry_graph_node == nullptr) {
+            continue;
+        }
+        if (m_dirty) {
+            geometry_graph_node->mark_dirty();
+        }
+        geometry_graph_node->set_restoring(
+            (m_scope == Evaluation_scope::missing) && !geometry_graph_node->is_dirty() && geometry_graph_node->has_released_output()
+        );
+        if (!geometry_graph_node->is_dirty()) {
+            continue;
+        }
+        for (erhe::graph::Pin& pin : geometry_graph_node->get_output_pins()) {
+            for (erhe::graph::Link* link : pin.get_links()) {
+                Geometry_graph_node* const sink_node = dynamic_cast<Geometry_graph_node*>(link->get_sink()->get_owner_node());
+                if (sink_node != nullptr) {
+                    sink_node->mark_dirty();
+                }
+            }
+        }
+    }
+
+    // The scene outputs read the display / ghost nodes without a link.
+    Geometry_graph_node* const designated_nodes[] = { find_node_by_log_id(m_display_node_id), find_node_by_log_id(m_ghost_node_id) };
+    bool scene_output_runs = false;
+    for (erhe::graph::Node* node : m_nodes) {
+        const Geometry_graph_node* const geometry_graph_node = dynamic_cast<const Geometry_graph_node*>(node);
+        if ((geometry_graph_node != nullptr) && geometry_graph_node->is_scene_output() && geometry_graph_node->is_dirty()) {
+            scene_output_runs = true;
+        }
+    }
+    for (const Geometry_graph_node* const designated_node : designated_nodes) {
+        if ((designated_node != nullptr) && designated_node->is_dirty()) {
+            mark_scene_output_nodes_dirty(); // a re-evaluated designated node re-bakes the outputs
+            scene_output_runs = true;
+        }
+    }
+    if (scene_output_runs) {
+        for (Geometry_graph_node* const designated_node : designated_nodes) {
+            if ((designated_node != nullptr) && !designated_node->is_dirty() && designated_node->has_released_output()) {
+                designated_node->set_restoring(true);
+            }
+        }
+    }
+
+    for (std::size_t i = m_nodes.size(); i > 0; --i) {
+        Geometry_graph_node* const geometry_graph_node = dynamic_cast<Geometry_graph_node*>(m_nodes[i - 1]);
+        if ((geometry_graph_node == nullptr) || (!geometry_graph_node->is_dirty() && !geometry_graph_node->is_restoring())) {
+            continue;
+        }
+        for (const erhe::graph::Pin& pin : geometry_graph_node->get_input_pins()) {
+            for (const erhe::graph::Link* link : pin.get_links()) {
+                Geometry_graph_node* const source_node = dynamic_cast<Geometry_graph_node*>(link->get_source()->get_owner_node());
+                if ((source_node != nullptr) && !source_node->is_dirty() && source_node->has_released_output()) {
+                    source_node->set_restoring(true);
+                }
+            }
+        }
+    }
+}
+
 void Geometry_graph::evaluate_if_dirty()
 {
-    if (!is_evaluation_needed()) {
+    if (!is_evaluation_needed() && (m_scope == Evaluation_scope::edits)) {
         return;
     }
     evaluate();
@@ -124,16 +195,13 @@ void Geometry_graph::evaluate_if_dirty()
 void Geometry_graph::evaluate()
 {
     sort();
-    const bool evaluate_all = m_dirty;
+    plan_evaluation();
 
     // Phase 1: every node except the scene outputs, in topological order.
     // The scene outputs are deferred to phase 2 because the display / ghost
     // designation lets them read ANOTHER node's cached output payload, and
     // that node may be an unconnected subtree the topological sort placed
     // after them (sort() only constrains linked nodes).
-    const Geometry_graph_node* display_node = find_node_by_log_id(m_display_node_id);
-    const Geometry_graph_node* ghost_node   = find_node_by_log_id(m_ghost_node_id);
-    bool designated_node_evaluated = false;
     for (erhe::graph::Node* node : m_nodes) {
         Geometry_graph_node* geometry_graph_node = dynamic_cast<Geometry_graph_node*>(node);
         if (geometry_graph_node == nullptr) {
@@ -142,47 +210,43 @@ void Geometry_graph::evaluate()
         if (geometry_graph_node->is_scene_output()) {
             continue; // phase 2
         }
-        if (evaluate_all) {
-            geometry_graph_node->mark_dirty();
+        const bool evaluates = geometry_graph_node->is_dirty() || geometry_graph_node->is_restoring();
+        if (evaluates) {
+            log_graph_editor->trace(
+                "Geometry_graph: {} node '{}' {}",
+                geometry_graph_node->is_dirty() ? "evaluating" : "restoring", geometry_graph_node->get_name(), geometry_graph_node->get_log_id()
+            );
+            geometry_graph_node->evaluate(*this);
+            geometry_graph_node->mark_evaluated();
+            geometry_graph_node->clear_dirty();
+            geometry_graph_node->set_restoring(false);
+        } else if (m_scope == Evaluation_scope::edits) {
+            continue; // a clean node keeps its cached output payloads
+        } else if (geometry_graph_node->has_released_input()) {
+            geometry_graph_node->pull_inputs();
         }
-        if (!geometry_graph_node->is_dirty()) {
-            continue; // clean node keeps its cached output payloads
-        }
-        log_graph_editor->trace("Geometry_graph: evaluating node '{}' {}", geometry_graph_node->get_name(), geometry_graph_node->get_log_id());
-        geometry_graph_node->evaluate(*this);
-        geometry_graph_node->mark_evaluated();
-        geometry_graph_node->clear_dirty();
-        if (m_preview_mesh_memory != nullptr) {
-            geometry_graph_node->build_preview_primitive(*m_preview_mesh_memory, m_sdf_raymarch_renderer);
-        }
-        if ((geometry_graph_node == display_node) || (geometry_graph_node == ghost_node)) {
-            designated_node_evaluated = true;
-        }
-        // Nodes are visited in topological order, so marking link sinks
-        // dirty here reaches every downstream node in this same pass.
-        for (erhe::graph::Pin& pin : geometry_graph_node->get_output_pins()) {
-            for (erhe::graph::Link* link : pin.get_links()) {
-                Geometry_graph_node* sink_node = dynamic_cast<Geometry_graph_node*>(link->get_sink()->get_owner_node());
-                if (sink_node != nullptr) {
-                    sink_node->mark_dirty();
-                }
+        if (m_preview_mesh_memory == nullptr) {
+            if (evaluates) {
+                geometry_graph_node->mark_preview_missing();
             }
+        } else if (evaluates || geometry_graph_node->is_preview_missing()) {
+            geometry_graph_node->build_preview_primitive(*m_preview_mesh_memory, m_sdf_raymarch_renderer);
         }
     }
 
     // Phase 2: scene-output nodes. Every phase-1 payload is final now, so a
     // display / ghost designation resolves to fresh data; a re-evaluated
     // designated node forces a re-bake even when the output's wired input
-    // did not change.
+    // did not change (plan_evaluation()).
     for (erhe::graph::Node* node : m_nodes) {
         Geometry_graph_node* geometry_graph_node = dynamic_cast<Geometry_graph_node*>(node);
         if ((geometry_graph_node == nullptr) || !geometry_graph_node->is_scene_output()) {
             continue;
         }
-        if (evaluate_all || designated_node_evaluated) {
-            geometry_graph_node->mark_dirty();
-        }
         if (!geometry_graph_node->is_dirty()) {
+            if ((m_scope == Evaluation_scope::missing) && geometry_graph_node->has_released_input()) {
+                geometry_graph_node->pull_inputs();
+            }
             continue;
         }
         log_graph_editor->trace("Geometry_graph: evaluating node '{}' {}", geometry_graph_node->get_name(), geometry_graph_node->get_log_id());

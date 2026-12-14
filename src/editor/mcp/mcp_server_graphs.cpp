@@ -13,6 +13,7 @@
 #include "geometry_graph/geometry_graph_mesh.hpp"
 #include "geometry_graph/geometry_graph_node.hpp"
 #include "geometry_graph/geometry_graph_operations.hpp"
+#include "geometry_graph/geometry_graph_residency.hpp"
 #include "geometry_graph/geometry_graph_window.hpp"
 #include "geometry_graph/graph_mesh.hpp"
 #include "geometry_graph/nodes/sdf_raymarch_node.hpp"
@@ -79,6 +80,7 @@
 #include <filesystem>
 #include <map>
 #include <memory>
+#include <set>
 #include <span>
 #include <string>
 #include <system_error>
@@ -330,6 +332,9 @@ auto Mcp_server::query_geometry_graph(const json& args) -> std::string
         return make_error_content("Geometry graph window not available");
     }
 
+    // The reply reports payloads and preview states, which a graph no window shows has released.
+    m_context.geometry_graph_residency->hold(window->get_current_graph_mesh());
+
     // The evaluation barrier (mutation tools return without waiting): defer
     // until every graph is evaluated; an in-flight run counts as progress.
     if (window->advance_evaluation() == Evaluation_state::in_flight) {
@@ -388,6 +393,64 @@ auto Mcp_server::query_geometry_graph(const json& args) -> std::string
     result["display_node_id"] = graph_mesh->graph().get_display_node_id();
     result["ghost_node_id"]   = graph_mesh->graph().get_ghost_node_id();
     return make_json_content(result).dump();
+}
+
+auto Mcp_server::query_geometry_graph_memory(const json& args) -> std::string
+{
+    static_cast<void>(args);
+    Geometry_graph_window* const window = m_context.geometry_graph_window;
+    if ((window == nullptr) || (m_context.app_scenes == nullptr)) {
+        return make_error_content("Geometry graph window not available");
+    }
+    json graphs = json::array();
+    for (const std::shared_ptr<Scene_root>& scene_root : m_context.app_scenes->get_scene_roots()) {
+        const std::shared_ptr<Content_library> library = scene_root->get_content_library();
+        if (!library) {
+            continue;
+        }
+        for (const std::shared_ptr<Graph_mesh>& graph_mesh : library->get_all<Graph_mesh>()) {
+            std::set<const erhe::geometry::Geometry*> geometries; // payloads share them
+            std::size_t payload_count         = 0;
+            std::size_t vertex_count          = 0;
+            std::size_t preview_count         = 0;
+            std::size_t preview_texture_count = 0;
+            const auto add_payload = [&](const Geometry_payload& payload) {
+                if (!payload.is_intermediate()) {
+                    return;
+                }
+                ++payload_count;
+                const std::shared_ptr<erhe::geometry::Geometry> geometry = payload.get_geometry();
+                if (geometry && geometries.insert(geometry.get()).second) {
+                    vertex_count += geometry->get_mesh().vertices.nb();
+                }
+            };
+            for (const std::shared_ptr<Geometry_graph_node>& node : graph_mesh->nodes()) {
+                for (std::size_t slot = 0, end = node->get_input_pins().size(); slot < end; ++slot) {
+                    add_payload(node->get_input(slot));
+                }
+                for (std::size_t slot = 0, end = node->get_output_pins().size(); slot < end; ++slot) {
+                    add_payload(node->get_output(slot));
+                }
+                preview_count         += node->has_preview() ? 1 : 0;
+                preview_texture_count += node->get_preview_texture() ? 1 : 0;
+            }
+            graphs.push_back(json{
+                {"graph_mesh",            graph_mesh->get_name()},
+                {"graph_mesh_id",         graph_mesh->get_id()},
+                {"scene",                 scene_root->get_name()},
+                {"shown",                 m_context.geometry_graph_residency->is_shown(*graph_mesh)},
+                {"resident",              m_context.geometry_graph_residency->is_resident(*graph_mesh)},
+                {"evaluation_pending",    window->is_evaluation_pending(*graph_mesh) || graph_mesh->is_restore_requested()},
+                {"baked_revision",        graph_mesh->get_baked_revision()},
+                {"payload_count",         payload_count},
+                {"geometry_count",        geometries.size()},
+                {"vertex_count",          vertex_count},
+                {"preview_count",         preview_count},
+                {"preview_texture_count", preview_texture_count}
+            });
+        }
+    }
+    return make_json_content({{"graphs", graphs}}).dump();
 }
 
 auto Mcp_server::query_geometry_graph_palette(const json& args) -> std::string
