@@ -879,6 +879,18 @@ TEST_F(Mcp_test, lattice_designation_and_binding_switch_the_gizmo_owner)
     ASSERT_FALSE(client.call_tool("redo", json::object()).is_error);
     EXPECT_TRUE(lattice_owns_gizmo()) << "redo restores the designation";
 
+    // The gizmo outlives the release of the hidden graph's payloads.
+    ASSERT_FALSE(client.call_tool("set_window_visibility", json{{"title", "Geometry Graph"}, {"visible", false}}).is_error);
+    advance_frames(client, 90);
+    Mcp_client::Tool_result memory = client.call_tool("get_geometry_graph_memory", json::object());
+    ASSERT_FALSE(memory.is_error) << memory.text;
+    for (const json& entry : memory.payload["graphs"]) {
+        if (entry.value("graph_mesh", "") == "lattice gizmo graph") {
+            EXPECT_EQ(entry.value("payload_count", std::size_t{1}), 0u) << entry.dump();
+        }
+    }
+    EXPECT_TRUE(lattice_owns_gizmo()) << "the graph window is hidden and its payloads released";
+
     ASSERT_FALSE(client.call_tool("geometry_graph_remove_node", json{{"node_id", lattice}}).is_error);
     EXPECT_FALSE(lattice_owns_gizmo()) << "the designated node left the graph";
     ASSERT_FALSE(client.call_tool("undo", json::object()).is_error);

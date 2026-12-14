@@ -4,10 +4,12 @@
 #include "geometry_graph/geometry_graph_node.hpp"
 
 #include "erhe_geometry/operation/lattice_deform.hpp"
+#include "erhe_math/aabb.hpp"
 #include "erhe_property/dependency_property.hpp"
 
 #include <glm/glm.hpp>
 
+#include <optional>
 #include <vector>
 
 namespace erhe::scene { class Xformable; using Node = Xformable; }
@@ -41,6 +43,7 @@ public:
     void update_live() override;
     void prepare_for_evaluation() override;
     void capture_evaluation_state(const Geometry_graph_node& live_node) override;
+    void take_evaluation_state(const Geometry_graph_node& from) override;
 
     // Viewport editing API (Lattice_tool). Main
     // thread, live node only.
@@ -50,8 +53,8 @@ public:
     [[nodiscard]] auto get_control_point_offset(glm::ivec3 point) const -> glm::vec3;
     void set_control_point_offset(glm::ivec3 point, glm::vec3 offset); // marks the node dirty
     // The effective cage exactly as evaluate() uses it (auto fit from the
-    // input geometry + degenerate axis padding). False when auto fit has no
-    // input geometry payload to fit against.
+    // input geometry + degenerate axis padding). False when auto fit had no
+    // input geometry to fit against in the last evaluation.
     [[nodiscard]] auto resolve_cage(glm::vec3& out_cage_min, glm::vec3& out_cage_max) const -> bool;
     // The captured cage frame: the driver's local transform (identity when
     // no driver node is set / resolved). Control point consumers (viewport
@@ -92,6 +95,8 @@ private:
     // Re-captures the driver's world transform; true when it changed.
     auto capture_transform() -> bool;
     [[nodiscard]] auto has_deformation() const -> bool;
+    // Auto fit turned off: the fitted cage becomes the manual one.
+    void freeze_fitted_cage();
     // Rebuilds m_offsets for m_divisions, resampling the previous offset
     // field (trilinearly) so an authored deformation survives a resolution
     // change. The single place that resizes m_offsets.
@@ -105,6 +110,8 @@ private:
     bool                   m_auto_fit             {true};
     glm::vec3              m_cage_min             {-1.0f, -1.0f, -1.0f}; // used when !m_auto_fit
     glm::vec3              m_cage_max             { 1.0f,  1.0f,  1.0f};
+    // The input's bounds at the last evaluation: Lattice_tool reads them while the payload may be released.
+    std::optional<erhe::math::Aabb> m_fitted_cage;
     glm::ivec3             m_divisions            {2, 2, 2};
     int                    m_interpolation        {0}; // erhe::geometry::operation::Lattice_interpolation
     std::vector<glm::vec3> m_offsets;

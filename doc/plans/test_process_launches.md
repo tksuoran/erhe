@@ -205,8 +205,7 @@ Considered and not done:
    Of the terrain script the largest groups are `uv` 48 s (three isotropic
    solves of 6 s on one thread), `save` 33 s, `resample` 30 s, `sculpt` 22 s
    and `regions` 21 s.
-   Not run yet: a whole `ctest` on the commits of 2026-12-14 from the scalar
-   terrain noise on (due before the push). The gain of the terrain chunks'
+   The gain of the terrain chunks'
    worker builds in Release is not measured.
 
 ## Known failures
@@ -222,8 +221,6 @@ Seen on 2026-12-14 (Debug), the same before and after the shared environment:
 - `geometry_spreadsheet_verify.py`: 2 checks, "position edit refreshes the
   facet normal" (the edit moves the vertex within the facet's plane, so the
   normal stays) and "fill down source differs from the targets".
-- `pvs_verify.py` section `bistro`: the MCP call `get_pvs_bake_status` times
-  out. `sampled`, `wall` and `heavy` pass.
 - `shadow_verify.py` reports the same gates as FAIL in both runs; without
   `--enforce` its exit code is 0.
 - `terrain_verify.py --only-resample` timed out once (2026-12-14, Debug): the

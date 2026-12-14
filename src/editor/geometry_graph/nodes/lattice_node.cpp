@@ -127,6 +127,19 @@ void Lattice_node::capture_evaluation_state(const Geometry_graph_node& live_node
     }
 }
 
+void Lattice_node::take_evaluation_state(const Geometry_graph_node& from)
+{
+    m_fitted_cage = static_cast<const Lattice_node&>(from).m_fitted_cage;
+}
+
+void Lattice_node::freeze_fitted_cage()
+{
+    if (m_fitted_cage.has_value()) {
+        m_cage_min = m_fitted_cage.value().min;
+        m_cage_max = m_fitted_cage.value().max;
+    }
+}
+
 auto Lattice_node::has_deformation() const -> bool
 {
     return std::any_of(
@@ -185,13 +198,11 @@ void Lattice_node::set_control_point_offset(const glm::ivec3 point, const glm::v
 auto Lattice_node::resolve_cage(glm::vec3& out_cage_min, glm::vec3& out_cage_max) const -> bool
 {
     if (m_auto_fit) {
-        const std::shared_ptr<erhe::geometry::Geometry> source = get_input(0).get_geometry();
-        if (!source) {
+        if (!m_fitted_cage.has_value()) {
             return false;
         }
-        const erhe::math::Aabb aabb = source->get_aabb();
-        out_cage_min = aabb.min;
-        out_cage_max = aabb.max;
+        out_cage_min = m_fitted_cage.value().min;
+        out_cage_max = m_fitted_cage.value().max;
     } else {
         out_cage_min = m_cage_min;
         out_cage_max = m_cage_max;
@@ -214,9 +225,11 @@ void Lattice_node::evaluate(Geometry_graph&)
     pull_inputs();
     const std::shared_ptr<erhe::geometry::Geometry> source = get_input(0).get_geometry();
     if (!source) {
+        m_fitted_cage.reset();
         set_output(0, Geometry_payload{});
         return;
     }
+    m_fitted_cage = source->get_aabb();
 
     // The cage wireframe is emitted into the destination's debug lines, so
     // even an identity lattice must produce a copy when the cage is shown -
@@ -285,12 +298,7 @@ const erhe::property::Property<bool> Lattice_node::auto_fit_property =
                         // Freeze the fitted cage (same as the canvas toggle):
                         // keep deforming from the bounds the lattice was
                         // authored against instead of tracking the input.
-                        const std::shared_ptr<erhe::geometry::Geometry> source = node.get_input(0).get_geometry();
-                        if (source) {
-                            const erhe::math::Aabb aabb = source->get_aabb();
-                            node.m_cage_min = aabb.min;
-                            node.m_cage_max = aabb.max;
-                        }
+                        node.freeze_fitted_cage();
                     }
                     node.m_auto_fit = new_value;
                     node.mark_dirty();
@@ -487,12 +495,7 @@ void Lattice_node::imgui()
         if (!m_auto_fit) {
             // Freeze the fitted cage: keep deforming from the bounds the
             // lattice was authored against instead of tracking the input.
-            const std::shared_ptr<erhe::geometry::Geometry> source = get_input(0).get_geometry();
-            if (source) {
-                const erhe::math::Aabb aabb = source->get_aabb();
-                m_cage_min = aabb.min;
-                m_cage_max = aabb.max;
-            }
+            freeze_fitted_cage();
         }
         mark_dirty();
     }
