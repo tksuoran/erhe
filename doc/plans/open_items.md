@@ -355,11 +355,6 @@ Plans: `doc/plans/prepared_assets_design.md` (D8 per-step "Open" notes),
   whose buffers lock a mutex of the destroyed `Device_impl`. `~Editor` now
   drops the queued messages first; repeat the runs on the Quest. The desktop
   never showed the abort.
-- A Graph Texture (`create_graph_texture`, bound with
-  `set_material_texture_source`) as a material's base color renders flat
-  gray in `render_scene_image` on an SDF and on a mesh sphere, although
-  `get_scene_textures` lists the baked texture.
-
 - `Forward_renderer::prewarm_standard_variants()` sets no DDGI, lightmap
   or flat draw color axis, so its keys differ from the runtime keys when
   DDGI or a lightmap is active (`doc/erhe/shader_variants.md` "Environment

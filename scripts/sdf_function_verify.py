@@ -147,7 +147,8 @@ with no temporal effect, and the undo restores the source the cached program
 was built for. 7. A grid tree (sdf_function_from_grid, OpenVDB builds) draws lit. 8. A
 material with a base color texture (a glTF's uniform color PNG) shows
 the texture on the SDF: the image differs from the one without it, its mean
-color lies within 8 / 255 of the texture's, and binding adds no evaluation run.
+color lies within 8 / 255 of the texture's, and binding adds no evaluation run;
+a Graph Texture of the same color in the slot shows the same color.
 
 Group pick (--only-pick; doc/editor/geometry_nodes.md "Viewport preview"): the shadows
 group's scene (the mesh sphere hidden) in its viewport, each case by pick_at,
@@ -2042,7 +2043,6 @@ def lit_case_8(editor, image_dir):
     texture_color = (51, 178, 76)
     work_directory = tempfile.mkdtemp(prefix="sdf_function_verify_lit_")
     try:
-        # The texture comes from a loaded glTF: a Graph Texture shows as a flat gray in render_scene_image.
         source_scene = editor.open_foreign(write_texture_source(work_directory, texture_color))
         textures = editor.call("get_scene_textures", {"scene_name": source_scene}).get("textures", [])
         check("lit 8: the glTF's texture is in the content library", len(textures) >= 1, f"{textures}")
@@ -2066,9 +2066,13 @@ def lit_case_8(editor, image_dir):
         runs = evaluation_runs(offset)
         mean, count = png_difference(plain, textured, 8)
         # The linear render (no tone mapping) against the sRGB-decoded texture.
-        linear = scene.linear("textured.pfm")
         points = list(interior_pixels(covered, 2))
-        mean_color = [sum(linear[(((y * LIT_SIZE[0]) + x) * 3) + c] for (x, y) in points) / max(len(points), 1) for c in range(3)]
+
+        def mean_linear(name):
+            linear = scene.linear(name)
+            return [sum(linear[(((y * LIT_SIZE[0]) + x) * 3) + c] for (x, y) in points) / max(len(points), 1) for c in range(3)]
+
+        mean_color = mean_linear("textured.pfm")
         expected = [((v / 255.0) / 12.92) if (v / 255.0) <= 0.04045 else ((((v / 255.0) + 0.055) / 1.055) ** 2.4) for v in texture_color]
         worst = max(abs(mean_color[c] - expected[c]) for c in range(3))
         print(f"  lit 8: textured image differs from the plain one by {mean:.2f} / 255 ({count} pixels differ by more than 8); "
@@ -2078,6 +2082,20 @@ def lit_case_8(editor, image_dir):
         check("lit 8: the mean linear color of the SDF lies within 8 / 255 of the texture's", (len(points) > 100) and (worst <= LIT_TOLERANCE),
               f"mean={mean_color} texture={expected} worst={worst * 255.0:.2f}/255")
         check("lit 8: binding the texture adds no evaluation run", runs == 0, f"{runs} evaluating node lines")
+
+        # A Graph Texture of the same color in the slot shows the same.
+        graph_texture = "lit case 8 graph texture"
+        editor.call("create_graph_texture", {"scene_name": scene.scene, "name": graph_texture})
+        uniform = editor.call("texture_graph_add_node", {"type": "uniform"})["id"]
+        editor.call("texture_graph_set_parameter", {"node_id": uniform, "parameters": {"color": [v / 255.0 for v in texture_color] + [1.0]}})
+        output = editor.call("texture_graph_add_node", {"type": "output"})["id"]
+        editor.call("texture_graph_connect", {"source_node_id": uniform, "source_slot": 0, "sink_node_id": output, "sink_slot": 2})
+        editor.call("set_material_texture_source", {"scene_name": scene.scene, "material_name": material_name, "slot": "base_color", "graph_texture": graph_texture})
+        editor.wait_idle()
+        graph_color = mean_linear("graph_textured.pfm")
+        worst = max(abs(graph_color[c] - expected[c]) for c in range(3))
+        check("lit 8: with a Graph Texture of that color in the slot the mean linear color lies within 8 / 255 of it too", worst <= LIT_TOLERANCE,
+              f"mean={graph_color} expected={expected} worst={worst * 255.0:.2f}/255")
     finally:
         shutil.rmtree(work_directory, ignore_errors=True)
 
