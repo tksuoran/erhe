@@ -220,9 +220,25 @@ deletes this plan.
   `01310_dune_bricks` (1024 x 1024) 5.7 s, the 5 longest of 321 passes 43 %, the
   20 longest 67 %. The 40 encodes take about 8.5 s when no bake runs beside
   them. Writing takes 1.9 s, reading back 0.7 s, the schedule 0.1 s.
-- The stall of a first start is that one pass of 5.7 s; a frame renders at least
-  one pass. Rendering a long pass in tiles over several frames ends the stall
-  and leaves the total as it is. A shorter total needs cheaper passes first.
+- Cheaper shaders with the same result (`doc/editor/texture_graph.md`
+  "Following Material Maker upstream", 2026-12-14) take the passes from 25.7 s to
+  20.8 s of GPU time and the load from 47 s to 41 s. The longest passes left:
+
+  | Pass | GPU time | What it does |
+  |---|---|---|
+  | `01310_dune_bricks` Multi Warp, 1024 | 4.1 s (was 5.7) | 94 steps, 3 reads each of a 9 octave Voronoise that is inlined |
+  | `00598_flat_cut_stone` HBAO, 2048 | 1.7 s | 128 scattered reads of a one-channel buffer |
+  | `00593_stone_wall_trimsheet` nested tilers, 1024 | 1.2 s | a tiler in a tiler |
+  | `00598_flat_cut_stone` albedo, 2048 | 1.1 s | many inlined Perlin FBM layers |
+
+- Open (a ruling): a buffer on Multi Warp's heightmap input takes the dune graph
+  from 1152 ms to 340 ms on the desktop. Material Maker has no such buffer, and
+  the noise is finer than a texel, so the fine grain moves: the two normal bakes
+  it feeds differ by 1.4 and 2.4 of 255 on average, 154 and 164 at most. A larger
+  buffer does not come closer.
+- The longest frame of a first start is that 4.1 s pass, below the 5 s of the
+  watchdog; a frame renders at least one pass. Rendering a long pass in tiles
+  over several frames ends the stall and leaves the total as it is.
 - On the desktop (Debug, RTX 5070 laptop) the same load is the other way round:
   8.0 s of GPU time for the passes of 41.6 s, and 30.1 s waiting for the store
   tasks, which run one at a time.

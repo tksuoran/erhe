@@ -1551,6 +1551,16 @@ out at it:
 6. Move the pinned commit in "Porting a Material Maker node" and update the
    coverage tables.
 
+Some of erhe's own edits make a shader cheaper with the same result; an
+upstream change of these functions is carried in by hand:
+
+- `voronoise_noise_2d` and `old_voronoise_noise_2d` visit 4 x 4 cells in place
+  of 5 x 5 at offset 0, where the points of the other cells are out of reach
+  (bit-identical).
+- The emboss loops of `smooth_curvature` and `emboss2` use the offset vector
+  in place of `cos(atan())` of it, and `hbao` compares sines in place of angles
+  (equal up to rounding: a few steps of 255 at most).
+
 The importer's type map, `src/editor/texture_graph/material_maker_type_map.cpp`,
 is generated from `REPLACEMENTS` and `INNER_TYPES` in `mmg_convert.py`:
 `--type-map` writes it and `--type-map --check` exits 1 when the committed

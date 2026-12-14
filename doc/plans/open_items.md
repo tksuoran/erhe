@@ -24,8 +24,8 @@ follows it. The windowed check of item 48 is the user's.
   experiments (`doc/plans/metal_block_compression.md` "What remains").
 - **44.** Texture graph bakes: cached in the assets and baked with the lowest
   peak of memory, measured on the Quest; open is the user's idea of compiled
-  programs in the assets (1 to 4 s of a 48 s first start), after the GPU time of
-  the bake passes, 56 % of that start
+  programs in the assets (1 to 4 s of a 48 s first start), measured
+  before the passes' shaders got cheaper (41 s now); long passes in tiles
   (`doc/plans/texture_graph_memory.md` "Later").
 - **42.** Faster tests: one process per suite, headless editor runs, a first
   round of less work per test, `level_tools_verify.py --jobs 3` and its
