@@ -30,6 +30,12 @@ Worked in this order. The windowed check of item 48 is the user's.
   bakes (`doc/plans/texture_graph_memory.md`); a plan to write first ("Editor
   features" below). The release of hidden graphs is built.
 
+- **50.** Open items an agent can close alone (user, 2026-12-14: "Pick items you
+  can work on without user doing interactive testing"): continue down "Editor
+  defects found in passing" and "Verify scripts". Before the push, run `ctest`
+  and the full verify scripts: neither has run on the commits after acf743e9d,
+  which were checked by their own cases.
+
 ### Ready to start
 
 Needs no user decision and no particular hardware to begin.
@@ -612,11 +618,6 @@ Plans: `doc/plans/prepared_assets_design.md` (D8 per-step "Open" notes),
   sit) with `doc/editor/render_thread.md` sections 2.1 - 2.7, 3.3 and 3.4;
   report and propose improvements before building them
   (`scripts/render_thread_bench.py --tracy`, `scripts/tracy_zone_summary.py`).
-- Layout nodes recompute only when there is a need. `Layout_system::update`
-  recomputes every layout every frame (`doc/erhe/layout.md`); it shall run
-  a layout when a `Layout` value of the node or of a child changes, when
-  the child list changes and when a child's measured content changes, and
-  do nothing in a frame without such a change.
 - GPU memory on Bistro after Generate LODs (2026-11-09 out-of-memory abort on
   a 12 GB card): the mesh vertex pools held 5.9 GB in 352 blocks of 32 MB
   (index pools 384 MB), about 5 - 7x what Bistro's 3.8M level-0 + 3.0M LOD
