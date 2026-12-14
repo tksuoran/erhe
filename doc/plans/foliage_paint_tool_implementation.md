@@ -49,7 +49,7 @@ and the settings tools ("Foliage paint", verify group
 held stroke); step 7b, the palette entries' parameter rows; step 8, scale:
 the child name index of `erhe::item` (`doc/erhe/item.md`), the timed stamp
 case, the measured numbers ("Foliage paint", Scale) and the costs left
-open (`doc/plans/open_items.md` "Foliage scale").
+open (`doc/plans/open_items/level_kit.md`).
 
 Step 9, the final pass: the series was reviewed as one diff, its findings
 were fixed, and that fix round was reviewed twice more. The gates on the
@@ -58,8 +58,7 @@ Windows headless Debug tree, with the committed config: `editor_level_tests`
 19, `level_tools_verify.py` (one full run) 2432 of 2432,
 `viewport_context_menu_verify.py` 42, `navigation_verify.py` 76,
 `curve_verify.py` 156 of 157 and `ctest -C Debug -L editor -j1` 108 (the
-one `curve_verify.py` check is the known one of `doc/plans/open_items.md`
-"Verify scripts").
+one failing `curve_verify.py` check is a known one).
 
 ## Open
 

@@ -7001,7 +7001,7 @@ Kit window and the MCP tools both call; their scene-free parts are in
   counted in `on_sealed_support`, and painting the floor beside it; and,
   the weight check's items deleted to keep the scene small, a save, close
   and load keeping the foliage. A mirrored support is not painted: mirroring a registered mesh at
-  run time is fatal (`doc/plans/open_items.md` "Editor defects found in passing").
+  run time is fatal (`doc/plans/open_items/level_kit.md`).
   `--only-foliage-remove` runs the foliage remove stroke checks ("Foliage
   paint"). Its reference is the foliage as
   `level_get_pieces`, `get_scene_nodes` and `get_node_details` give it, and

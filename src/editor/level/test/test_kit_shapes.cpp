@@ -1430,7 +1430,7 @@ INSTANTIATE_TEST_SUITE_P(Kit_shape_library, Kit_shape_random_values, testing::Va
 
 // D1.8 and R2.10 at other level lengths: every derivable parameter of every shape derived from 300 seeds gives values
 // the shape accepts, and a walkable shape stays walkable. Six built shapes whose derive ranges scale with the lengths are
-// left out of the walkability part (doc/plans/open_items.md "Derived walkability at other level lengths").
+// left out of the walkability part (doc/plans/open_items/level_kit.md "Derived walkability at other level lengths").
 TEST(Kit_derive, derived_values_are_accepted_and_walkable_at_other_level_lengths)
 {
     const std::vector<std::string> open_ids = get_union(&Kit_shape_rows::walkability_open);

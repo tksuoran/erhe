@@ -546,8 +546,7 @@ plan.
 
 ## Remaining
 
-- The Quest runs of W8.5 (`doc/plans/open_items.md` "Quest session
-  follow-ups").
+- The Quest runs of W8.5 (`doc/plans/open_items/quest.md`).
 - The user's review of R5.
 - The macOS and Windows branches of `Worker_priority::lowered` and the
   embree branch of `erhe::raytrace::start_thread_pool()` are not compiled

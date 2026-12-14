@@ -27,7 +27,7 @@ graphics preset field `shadow_tint`, on in the committed desktop presets
   `Gpu_test.multiple_render_targets_independent_blend` and
   `Shadow_tint_gpu_test.*` pass. The two editor scripts are not run there:
   the OpenGL editor does not start on that driver
-  (`open_items.md` "Graphics backends and frame pacing"). Run them on an
+  (`doc/plans/open_items/graphics_backends.md`). Run them on an
   OpenGL driver the editor starts on.
 - **Point cubes in the GPU tests.** The shadow GPU test fixture has
   directional and spot lights only; the cubes' tint maps are covered by

@@ -51,7 +51,7 @@ User, 2026-11-28:
 User, 2026-11-28, on the first rendered terrain:
 
 - G10 Shadow acne on the terrain is solved (user, 2026-11-29): the preset
-  combination of `doc/plans/open_items.md` "Rendering features" removes
+  combination of `doc/plans/open_items/rendering.md` removes
   it.
 - G11 Visible faceting of chunks at the coarser levels of detail at mid
   distance is acceptable in the minimum viable product; smoother level

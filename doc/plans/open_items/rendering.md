@@ -1,0 +1,98 @@
+# Open items: Rendering: shadows, materials, culling, level of detail
+
+Status: in progress
+
+One topic of `doc/plans/open_items.md`, which states the rules of the list.
+
+Read first: `doc/erhe/scene_renderer.md`; shadows: `doc/erhe/shadows.md` and
+`memory-bank/topics/shadows.md`; culling: `doc/plans/culling.md`,
+`doc/plans/occlusion_culling.md`.
+
+## An agent can close
+
+- Shadow robustness review issues 2 and 4 - 11
+  (`doc/reference/shadow_robustness_review_2026_09_29.md`); Metal runs and G7
+  profiling (`doc/plans/shadow_robustness.md`).
+- Shadow lines at triangle creases under the default `receiver_plane`
+  bias with `pcf_4x4` and `cull_back`: 1 px dark lines on the edges
+  between lit triangles that meet at an angle (a noise terrain's 1 m
+  triangles near the camera, the facet edges of a low-poly torus). They
+  are in the shadow visibility term, fade with `shadow_bias`
+  `normal_offset` and vanish with `shadow_cull_mode` `cull_front`. The
+  receiver plane extrapolated across an edge is compared against the
+  neighbour triangle's depth; the mode needs a crease term
+  (`doc/erhe/shadows.md`, the receiver plane taps). Solved on terrain
+  (`doc/plans/terrain.md` G10, user, 2026-11-29) by a preset
+  combination (user, 2026-11-29):
+  `shadow_bias` `normal_offset` in place of slope scaled "hides most
+  issues", and with it a shadow depth bias constant of 1 and slope of -1
+  "removes remaining aliasing". The crease term stays open for the
+  default mode.
+- Radiance cascades remaining work and the change-driven refit for both
+  probe producers (`doc/plans/radiance_cascades.md` "Remaining work",
+  `doc/plans/ddgi.md`).
+- **23.** Leaf material follow-ups (textures, baked translucency, ray query
+  path, USD): `doc/plans/leaf_material.md`.
+- **2.** LOD follow-ups: `doc/plans/lod_gpu_selection.md` step 6 "Results" and
+  "Later"; shadow culling in `doc/plans/occlusion_culling.md` "Open".
+- Survivor tracking is purpose-wide; color passes on the CPU path patch
+  records per pass; a selected node makes the draw lists change every frame;
+  the draws scene runs as one job.
+- `cull: none` doubles the occlusion pass's fragments.
+- Debug line anti-aliasing: joined polylines, content wide lines, a Metal run
+  (`doc/plans/debug_renderer_anti_aliasing.md`).
+- Window transparency: ImGui draws the viewport image with straight-alpha
+  blending over premultiplied content, so partly transparent viewport pixels
+  (a Clear Color alpha between 0 and 1, anti-aliased edges against it) come
+  out darker than intended; the sky colors' alpha channel carries the falloff
+  powers, so the sky itself cannot be transparent
+  (`doc/erhe/window.md` "Window transparency").
+- fp16: the first render after a variant switch is an outlier in the chains.
+- Shader fp16 open questions (`doc/plans/shader_fp16.md`): P1 roughness in
+  fp32, sharp metal silhouette pixels, R3 for spot and point lights.
+- The id renderer's region-scan readback sometimes returns 0 entries
+  (`gate_id.py` JSON varies run to run).
+
+## Needs another platform or hardware
+
+- **27.** Transparent shadows (tinted light through leaf materials, cutouts and
+  glass): built and verified on Vulkan, on in the desktop presets; the
+  Metal and Windows runs
+  (`doc/plans/transparent_shadows.md` "Verification open").
+- KosmicKrisp: 3 - 8 pixel 1-LSB differences in selected image cases.
+- GL and Metal are not run for the record indexing and GPU shadow command
+  paths.
+- Metal counts overdraw per sample under MSAA
+  (`doc/plans/overdraw_visualization.md`).
+- Overdraw visualization: Metal, GL and the mode-off gates are unverified
+  (`doc/plans/overdraw_visualization.md`).
+
+## Needs the user
+
+- **4.** Raster occlusion culling, user decisions first: the step 5 second draw,
+  fill cost at the Bistro bench camera, headset per-eye culling
+  (`doc/plans/occlusion_culling.md` "Build order" and "Open").
+- User decisions: occlusion culling on by default; the step 5 second draw;
+  the fill cost of large near boxes (screen-size threshold or hierarchical
+  Z); an occlusion view for the headset's union frustum view.
+- **22.** Detail blend weight (height blended per vertex weight): every step
+  is built. The user's windowed test ("User test") and rulings ("Open")
+  of `doc/plans/detail_blend_weight_implementation.md`, then the push.
+- **34.** HDR and wide-gamut window output: HDR on Linux Wayland needs the
+  user's three decisions (`doc/plans/hdr_output.md` "Verification",
+  "Open decisions"); then S11 (OpenXR mirror, after `doc/plans/xr.md`
+  "Desktop mirror").
+- Content edge lines on the vertex-shader ribbon (`content_line_ribbon.vert`,
+  `doc/erhe/scene_renderer.md`): the skinned variant (a posed skinned mesh's
+  edge lines follow the pose) and the multiview variant in the headset have
+  not run.
+- Viewport review: light visualization (spot cylinder, directional light at
+  the vanishing point, light picking); the headset runtime of these is
+  untested.
+- LOD window interactive pass; LOD testing in the headset.
+
+## On hold
+
+- **9.** Prepared scene phantom shadow (Intel ANV ring-mode indirect draws;
+  user deferred the minimal repro, start only when asked):
+  `doc/plans/prepared_scene_shadow_phantom.md`.

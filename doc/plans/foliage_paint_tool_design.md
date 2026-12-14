@@ -41,7 +41,7 @@ FD-numbers.
 - FD0.9 Foliage painted on a kit piece is carried on every shape change of
   that piece (G5): one surface search per item per change, also at every
   step of a live parameter drag. With 1,000 items on one support a change
-  takes 0.31 s in Debug (`doc/plans/open_items.md` "Foliage scale").
+  takes 0.31 s in Debug (`doc/plans/open_items/level_kit.md`).
 - FD0.10 An item painted with Align To Surface is recorded by its origin
   and its own rotation (FD6.2). The other reading, a record that turns the
   item onto the surface at every carry, moved aligned items by 4 - 11 mm

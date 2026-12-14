@@ -277,7 +277,7 @@ its viewport:
     `joint_constraint_assets_verify.py`; `navigation_verify.py`,
     `viewport_context_menu_verify.py`, `viewport_input_focus_verify.py` and
     `level_tools_verify.py` pass on Jolt. The editor runs use the committed
-    `config/` (`doc/plans/open_items.md` "Verify scripts" on the window set).
+    `config/` (`doc/plans/open_items/verify_scripts.md` on the window set).
     The documents are `doc/editor/character_controller.md`,
     `doc/editor/game.md` and `doc/editor/character_test_level.md`, linked
     from `doc/editor/editor.md`, `terrain.md`, `level_tools.md`,

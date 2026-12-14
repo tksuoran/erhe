@@ -547,7 +547,18 @@ flowchart TD
 - [plans/occlusion_culling.md](plans/occlusion_culling.md) (proposed): Raster occlusion culling
 - [plans/quest_fragment_shader.md](plans/quest_fragment_shader.md) (proposed): Quest fragment shader: the mobile shading variant (mobile shadow lookup, fp16 chain, 16-bit material record, measured Adreno 740 costs)
 - [plans/quest_performance.md](plans/quest_performance.md) (proposed): Quest 3 performance: baseline, ranking, items
-- [plans/open_items.md](plans/open_items.md) (in progress): Open items across subsystems without a plan of their own: defects found in passing, unverified paths, user checks and decisions
+- [plans/open_items.md](plans/open_items.md) (in progress): Open items across subsystems: the index, with one file per topic
+- [plans/open_items/assets_io.md](plans/open_items/assets_io.md) (in progress): Open items: Assets, scene files, import and export, USD
+- [plans/open_items/editor_ui.md](plans/open_items/editor_ui.md) (in progress): Open items: Editor windows, input, physics, rigging
+- [plans/open_items/geometry_graph_sdf.md](plans/open_items/geometry_graph_sdf.md) (in progress): Open items: Geometry graph, SDF, mesh editing
+- [plans/open_items/graphics_backends.md](plans/open_items/graphics_backends.md) (in progress): Open items: Graphics backends, frame pacing, libraries
+- [plans/open_items/level_kit.md](plans/open_items/level_kit.md) (in progress): Open items: Level kit, layouts, curves, foliage
+- [plans/open_items/performance.md](plans/open_items/performance.md) (in progress): Open items: Performance and memory
+- [plans/open_items/quest.md](plans/open_items/quest.md) (in progress): Open items: Quest
+- [plans/open_items/rendering.md](plans/open_items/rendering.md) (in progress): Open items: Rendering: shadows, materials, culling, level of detail
+- [plans/open_items/terrain_navigation.md](plans/open_items/terrain_navigation.md) (in progress): Open items: Terrain, navigation mesh, bots, simple game
+- [plans/open_items/texture_graph.md](plans/open_items/texture_graph.md) (in progress): Open items: Texture graph, Material Maker, block compression
+- [plans/open_items/verify_scripts.md](plans/open_items/verify_scripts.md) (in progress): Open items: Tests and verify scripts
 - [plans/overdraw_visualization.md](plans/overdraw_visualization.md) (in progress): Overdraw visualization
 - [plans/parallel_editor_init.md](plans/parallel_editor_init.md) (proposed): Parallel editor initialization: a Taskflow graph over the init steps
 - [plans/physics.md](plans/physics.md) (in progress): Physics: outstanding work

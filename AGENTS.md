@@ -33,9 +33,9 @@ skills only there (`.gitignore` keeps `.claude/*` out except `.claude/skills/`).
 
 A plan that divides its work into steps or phases names the coding model of each unit and its review points in a "Harness" section (`doc/agents/orchestration_harness.md`), so the session that picks it up does not invent the assignment.
 
-Outstanding work handed from one session to the next lives in `doc/plans/open_items.md`, which is committed and shared by every machine. Its "Work order" section lists the tasks to pick up and the order to work them in - at most three lines per task, naming the task, its ordering constraints (a user decision, hardware such as the Quest) and the dedicated document to read first; the other sections hold the open items that have no plan of their own. Read "Work order" at the start of a session that continues earlier work. Each task's details (state, decisions, verification recipes, gotchas) live in that task's own document under `doc/`, never in the list; when a task is done, remove its line in the commit that finishes it. The list holds outstanding work only: notes about work done belong in the commit messages, and durable statements of how the code behaves belong in the subsystem's document.
+Outstanding work handed from one session to the next lives in `doc/plans/open_items.md`, a short index, and one file per topic under `doc/plans/open_items/`; both are committed and shared by every machine. At the start of a session that continues earlier work read the index and then ONE topic file, and work that topic: each topic needs its own documents, and reading several spends the context. A topic file names what to read first and groups its items by who can close them; a task takes at most three lines, naming its ordering constraints and its dedicated document; an item without a plan of its own is stated in full. Each task's details (state, decisions, verification recipes, gotchas) live in that task's own document under `doc/`, never in the list; when a task is done, remove its line in the commit that finishes it. The list holds outstanding work only: notes about work done belong in the commit messages, and durable statements of how the code behaves belong in the subsystem's document.
 
-`prompt_queue.txt` (an untracked per-machine handoff file) is retired: when one exists in the repo root, move each of its outstanding items into `doc/plans/open_items.md` (the pointer into "Work order", any detail into the task's document), commit, and delete the file.
+`prompt_queue.txt` (an untracked per-machine handoff file) is retired: when one exists in the repo root, move each of its outstanding items into `doc/plans/open_items.md` (the pointer into its topic file, any detail into the task's document), commit, and delete the file.
 
 ## Documentation
 
@@ -78,7 +78,7 @@ default one and not the dock layout a windowed session left in the per-user
 `.ini`. Wall-clock runs are for what measures wall time (benchmarks,
 profiling) or for a user's interactive session. `doc/testing.md` "Verify
 scripts" describes the waits; the scripts not converted yet are listed in
-`doc/plans/open_items.md` "Verify scripts".
+`doc/plans/open_items/verify_scripts.md`.
 
 ## When to run the slow test suites
 

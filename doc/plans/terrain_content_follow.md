@@ -273,7 +273,7 @@ tree): the build of every target clean; `ctest` without the gpu and
 editor labels 3267 of 3267, `-L editor` 109 of 109, `-L gpu` 4 of 5 (the
 known RADV failure); `scripts/terrain_verify.py` whole 710 of 710; the
 other verify scripts pass but the known failures of
-`doc/plans/open_items.md` "Verify scripts"; Box3D physics tests 117 of
+`doc/plans/open_items/verify_scripts.md`; Box3D physics tests 117 of
 117 and the collision and follow groups 95 of 95; a Vulkan validation run
 over a textured palette, tint, wetness, macro variation, height blending
 on and off and the terrain debug modes: no error.

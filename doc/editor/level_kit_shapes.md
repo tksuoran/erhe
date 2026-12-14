@@ -723,7 +723,7 @@ torii, the tower, the dune and the window wall state the sizes the agent
 bounds in meters, so their derived values are accepted and walkable at any
 level lengths; six shapes (the wedge, stairs, floor slab, arch, land mass
 and shore) scale theirs with the lengths and derive unwalkable values at
-other lengths (`doc/plans/open_items.md` "Editor defects found in passing").
+other lengths (`doc/plans/open_items/level_kit.md`).
 
 ## Basic kit
 

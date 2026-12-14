@@ -247,7 +247,7 @@ Run per unit on the headless Metal Debug tree only: `editor_navigation_tests`,
 `scripts/navigation_verify.py` (108 of 108 after the span tops), the
 `--only-navigation` and `--only-walkability-tool` groups of
 `scripts/terrain_verify.py` (with a longer MCP request timeout,
-`doc/plans/open_items.md` "Verify scripts").
+`doc/plans/open_items/verify_scripts.md`).
 
 For the final pass, not run yet: the whole of `scripts/terrain_verify.py`
 (its radius refusal check sends -0.2 since the radius limit is 0), `ctest`,

@@ -1586,7 +1586,7 @@ point or length), and adds the files' shapes to the enforcement list.
   graph bake mip chains) The final pass again after R4F - R4I, as D2:
   every target builds; `ctest` passes 3978 of 3979 (the one failure is
   `Mcp_test.scene_close_and_reset_with_mesh_operations_and_import_in_flight`,
-  `doc/plans/open_items.md` "Editor defects found in passing"; the three
+  `doc/plans/open_items/level_kit.md`; the three
   `Mcp_test` input cases failing in D2 pass);
   `scripts/level_tools_verify.py` passes 2453 of 2461 (the known injected
   input section, run twice, as in D2); `scripts/level_shape_render.py`

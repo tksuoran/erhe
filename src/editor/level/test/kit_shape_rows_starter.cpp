@@ -41,7 +41,7 @@ auto get_starter_rows() -> Kit_shape_rows
         {"nature.hill", Kit_component_rule::exactly, 3}, {"nature.tree", Kit_component_rule::more_than, 5},
         {"nature.bush", Kit_component_rule::more_than, 5}, {"nature.rock_spire", Kit_component_rule::more_than, 2}
     };
-    // Built shapes whose derive ranges scale with the lengths (doc/plans/open_items.md "Derived walkability at other level lengths").
+    // Built shapes whose derive ranges scale with the lengths (doc/plans/open_items/level_kit.md "Derived walkability at other level lengths").
     rows.walkability_open = {"basic.wedge", "basic.stairs", "basic.floor_slab", "architecture.arch", "nature.land_mass", "nature.shore"};
     rows.triangle_counts = {
         {"basic.block", 12}, {"basic.wedge", 8}, {"basic.cylinder", 60}, {"basic.stairs", 180}, {"basic.floor_slab", 12},

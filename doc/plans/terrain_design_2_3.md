@@ -218,7 +218,7 @@ Tested windowed by the user and accepted:
   (since replaced by the shared height map).
 - Edge lines on terrain (`doc/plans/terrain_edge_lines.md`).
 - The crease shadow lines: a preset combination removes them
-  (`doc/plans/open_items.md` "Rendering features").
+  (`doc/plans/open_items/rendering.md`).
 
 Built after those; the user tested them windowed and accepted them ("1
 pass", user, 2026-11-29):
@@ -299,7 +299,7 @@ headless Vulkan Release tree), after the user's windowed test.
   geometry and mesh modeling ones, ik_effector, joint_visualization, gi and
   rc_texel pass. The failures of scene_roundtrip, curve, skeleton_editing,
   ik_interactive, joint_constraint_assets and pvs are in
-  `doc/plans/open_items.md` "Verify scripts"; the one that came from this
+  `doc/plans/open_items/verify_scripts.md`; the one that came from this
   round (a leaf preset's front reflectance lost by a save) is fixed.
 - Vulkan validation with a textured palette, painting, a height map with
   height blending, the Terrain UV source, edge lines (terrain, skinned and
