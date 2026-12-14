@@ -700,7 +700,7 @@ def launch_with(editor, extra_args):
     deadline = time.monotonic() + 300.0
     while time.monotonic() < deadline:
         if process.poll() is not None:
-            raise RuntimeError(f"editor exited with {process.returncode} during startup; see logs/log.txt")
+            raise RuntimeError(f"editor exited with {process.returncode} during startup; see {editor_build.LOG_FILE}")
         try:
             with open(LOG_PATH, "r", encoding="utf-8", errors="replace") as handle:
                 text = handle.read()
@@ -713,7 +713,7 @@ def launch_with(editor, extra_args):
     # No fallback to a default port: an answer there could come from another
     # editor, and the gate would drive the wrong one.
     process.kill()
-    raise RuntimeError("editor did not become ready (no MCP listening line of this pid in logs/log.txt)")
+    raise RuntimeError("editor did not become ready (no MCP listening line of this pid in the log)")
 
 
 def content_bounds(port, scene, cell_size):

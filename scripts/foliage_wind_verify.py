@@ -749,7 +749,7 @@ def lightmap_state(s, name):
 
 
 def log_count(text):
-    with open(os.path.join(REPO_ROOT, "logs", "log.txt"), "r", encoding="utf-8", errors="replace") as handle:
+    with open(editor_build.log_path(REPO_ROOT), "r", encoding="utf-8", errors="replace") as handle:
         return handle.read().count(text)
 
 
@@ -1463,7 +1463,7 @@ BAKE_DIR = os.path.join(OUTPUT_DIR, "bake")
 
 def kept_reasons(log_start):
     """reason -> count of the last world-space bake logged after log offset log_start."""
-    with open(os.path.join(REPO_ROOT, "logs", "log.txt"), "r", encoding="utf-8", errors="replace") as handle:
+    with open(editor_build.log_path(REPO_ROOT), "r", encoding="utf-8", errors="replace") as handle:
         text = handle.read()[log_start:]
     planned = text.rfind("world-space bake planned")
     reasons = {}
@@ -1473,7 +1473,7 @@ def kept_reasons(log_start):
 
 
 def log_size():
-    return os.path.getsize(os.path.join(REPO_ROOT, "logs", "log.txt"))
+    return os.path.getsize(editor_build.log_path(REPO_ROOT))
 
 
 def run_bake(e):

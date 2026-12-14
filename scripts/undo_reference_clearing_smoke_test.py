@@ -20,6 +20,7 @@ import sys
 import time
 import urllib.request
 
+import editor_build
 from prepared_asset_verify import add_editor_arguments, editor_client
 
 CLIENT = None
@@ -27,7 +28,7 @@ GLTF = "res/editor/assets/RiggedFigure/RiggedFigure.glb"
 # The erhe_usd test cube: repo-relative, tiny, and it carries a materialBind
 # GeomSubset, two materials, a camera and a light.
 USD = "src/erhe/usd/test/data/cube.usda"
-LOG_PATH = pathlib.Path("logs/log.txt")
+LOG_PATH = pathlib.Path(editor_build.log_path())
 RESULTS = []
 
 

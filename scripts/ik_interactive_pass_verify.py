@@ -16,7 +16,7 @@ states the measures.
     py -3 scripts/ik_interactive_pass_verify.py [--port N] [--launch] [--section 3 --section 4 ...]
 
 --launch starts build_vs2026_vulkan/bin/Debug/editor.exe (or
---editor), reads its MCP port from logs/log.txt and asks it to exit at the
+--editor), reads its MCP port from its log and asks it to exit at the
 end. Without it the script drives an already running editor. One PASS/FAIL
 line per check, exit code 1 when any check fails. A check that cannot run
 (no Pillow for the screenshot analysis) becomes a MANUAL line.
@@ -40,7 +40,7 @@ import editor_build  # noqa: E402
 REPO_ROOT  = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ASSET_PATH = "res/editor/assets/skin_test/skin_test_3_boxes.glb"
 USD_PATH   = "src/erhe/usd/test/data/cube.usda"
-LOG_PATH   = os.path.join(REPO_ROOT, "logs", "log.txt")
+LOG_PATH   = editor_build.log_path(REPO_ROOT)
 DEFAULT_EDITOR = editor_build.default_editor()
 SHOT_DIR = os.path.join(REPO_ROOT, "logs", "ik_interactive_pass")  # screenshots the checks analyze
 
@@ -605,7 +605,7 @@ def launch_editor(editor_exe):
     pattern = re.compile(r"MCP server: listening on 127\.0\.0\.1:(\d+) \(pid (\d+)")
     while time.monotonic() < deadline:
         if process.poll() is not None:
-            raise RuntimeError(f"editor exited with {process.returncode} during startup; see logs/log.txt")
+            raise RuntimeError(f"editor exited with {process.returncode} during startup; see {editor_build.LOG_FILE}")
         try:
             with open(LOG_PATH, "r", encoding="utf-8", errors="replace") as handle:
                 text = handle.read()

@@ -107,7 +107,7 @@ import creation_24_gi_test_rooms as rooms  # noqa: E402
 from common import Creation  # noqa: E402
 
 DEFAULT_EDITOR = editor_build.default_editor()
-LOG_PATH = os.path.join(REPO_ROOT, "logs", "log.txt")
+LOG_PATH = editor_build.log_path(REPO_ROOT)
 OUT_DIR = os.path.join(REPO_ROOT, "logs", "gi_verify")
 SOURCES = ["ambient", "ddgi", "radiance_cascades"]
 
@@ -194,7 +194,7 @@ def launch_editor(editor_exe):
     deadline = time.monotonic() + 240.0
     while time.monotonic() < deadline:
         if process.poll() is not None:
-            raise RuntimeError(f"editor exited with {process.returncode} during startup; see logs/log.txt")
+            raise RuntimeError(f"editor exited with {process.returncode} during startup; see {editor_build.LOG_FILE}")
         try:
             with open(LOG_PATH, "r", encoding="utf-8", errors="replace") as handle:
                 text = handle.read()

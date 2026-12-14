@@ -356,7 +356,7 @@ def main():
     if args.cwd is not None:
         args.editor = args.editor if os.path.isabs(args.editor) else os.path.join(pav.REPO_ROOT, args.editor)
         pav.REPO_ROOT = os.path.abspath(args.cwd)
-        pav.LOG_PATH  = os.path.join(pav.REPO_ROOT, "logs", "log.txt")
+        pav.LOG_PATH  = editor_build.log_path(pav.REPO_ROOT)
 
     editor = Editor(args.editor)
     try:

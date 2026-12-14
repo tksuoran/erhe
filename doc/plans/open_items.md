@@ -34,7 +34,7 @@ Worked in this order. The windowed check of item 48 is the user's.
   can work on without user doing interactive testing"): continue down "Editor
   defects found in passing" and "Verify scripts". Before the push, run `ctest`
   and the full verify scripts: neither has run on the commits after acf743e9d,
-  which were checked by their own cases.
+  which were checked by their own cases ("Verify scripts" below, first item).
 
 ### Ready to start
 
@@ -369,9 +369,6 @@ Plans: `doc/plans/prepared_assets_design.md` (D8 per-step "Open" notes),
   material slot names by source file: an unused library texture is lost
   (`doc/editor/scene_serialization.md` "Library" covers glTF only).
 
-- An editor a verify script launches from the repository root writes the
-  same `logs/log.txt` as a windowed editor the user runs there, and
-  truncates it at its start; the scripts need a log path of their own.
 
 - Box3D: `ICollision_shape::get_penetration_depth()`
   (`box3d_collision_shape.cpp`, used by `find_overlaps()`) has not been
@@ -382,10 +379,6 @@ Plans: `doc/plans/prepared_assets_design.md` (D8 per-step "Open" notes),
 - A rigid body on an animated node rewrites the node's base transform
   each physics step, conflicting with the animated layer (seen
   2026-09-12; not checked since).
-- Material Design icons `ICON_MDI_LINK` (U+F0337) and `ICON_MDI_BRUSH`
-  (U+F00E3) were seen rendering blank in the item tree (feature icons);
-  check the glyph range built in `imgui_renderer.cpp`
-  (`ICON_MIN_MDI`..`ICON_MAX_MDI`, `ImWchar` width).
 - Scene close under running tasks has had no thread sanitizer run: the
   sanitizer tree is not built on the Linux machine (disk), and its editor is
   windowed. The scenario is the `mcp_server_tests` case
@@ -488,11 +481,6 @@ Plans: `doc/plans/prepared_assets_design.md` (D8 per-step "Open" notes),
   seams keep no LOD chain; a reparent that changes only the carrier is not
   re-resolved.
 - fp16: the first render after a variant switch is an outlier in the chains.
-- Snap to surface, unverified: a base-point line that passes exactly
-  through an edge shared by two triangles (a base center over the diagonal
-  of a slab) may miss both triangles, so that line sees no surface there
-  (`find_surface_placement()`, `doc/editor/level_tools.md` "Surface
-  placement"). Check with a unit test of the bvh backend's triangle test.
 - Snap to surface, unverified: under a parent with non-uniform scale a
   rotated child's local transform has shear, which the stored translate /
   rotate / scale drops, so the child lands off its planned pose
@@ -759,11 +747,18 @@ carrying 1,000 items.
 - Items painted in one MCP call stay out of the raytrace scene's BVH for
   30 commits, so the rays of that call's later stamps test them linearly;
   interactive painting commits once a frame and is not affected.
-- `erhe.raytrace.geometry` logs one info line per mesh at load ("BVH
-  build ... in 0 ms"): one line per foliage item.
 
 ## Verify scripts
 
+- To watch for in the next full run (2026-12-14): a geometry operation no
+  longer holds up the main thread, so a script that counts frames after one
+  instead of waiting for `get_async_status` idle reads too early
+  (`geometry_edit_node_order_verify.py` did). The log path moved to
+  `logs/verify_log.txt` in 21 scripts, of which seven have run since; not yet
+  `level_tools_verify`, `terrain_verify`, `foliage_wind_verify`,
+  `detail_blend_verify`, `sdf_function_verify`, `pvs_verify`, `gi_verify`,
+  `shadow_verify`, `shader_fp16_verify`, `lod_roundtrip_verify`,
+  `mesh_modeling_verify` and the two graph smoke tests.
 - `editor --headless` (`doc/agents/editor_runs.md` "Headless runs") is built
   and tested on Linux Vulkan only (2026-12-12). Build the Metal, Metal 4 and
   Windows trees and run `ctest -L "gpu|editor"` there; the configure wrappers
@@ -787,10 +782,6 @@ carrying 1,000 items.
   finite here: `voronoi_triangle` randomness (both), `tones` in_mid and
   in_max, `fill_to_uv2` (NVIDIA); decide whether an entry may name its
   drivers.
-- `erhe::scene::Physics_node_geometry::node` and the node-keyed path of
-  `parsers/physics_import.cpp` are never filled since the fastgltf 1.0
-  port (its collider geometry has no node): remove them or keep them for
-  a later format.
 - With nothing explicitly active and several scenes open, the hovered
   view's scene becomes the active scene without an
   `Active_scene_changed_message` (`Selection::get_active_scene_root()`,

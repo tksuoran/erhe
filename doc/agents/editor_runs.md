@@ -141,6 +141,12 @@ stdout stays empty even when the app runs fine. Verify init-time and runtime
 behavior by grepping `logs/log.txt`. On Android / Quest the same lines flow
 through `adb logcat` (tag `erhe`).
 
+The verify scripts give their editors a log of their own,
+`logs/verify_log.txt` (`ERHE_LOG_FILE`, set by `scripts/editor_build.py`), so
+a script run leaves the log of an editor the user runs alone. A script that
+attaches to a running editor with `--port` reads that editor's log when it is
+started with `ERHE_LOG_FILE=logs/log.txt`.
+
 ## In-editor MCP server
 
 The `editor` executable embeds an MCP server

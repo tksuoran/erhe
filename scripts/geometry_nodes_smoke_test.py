@@ -39,7 +39,7 @@ from prepared_asset_verify import REPO_ROOT, Editor  # noqa: E402
 
 PORT = 3743
 CLIENT = None
-LOG_PATH = pathlib.Path("logs/log.txt")
+LOG_PATH = pathlib.Path(editor_build.log_path())
 RESULTS = []
 
 

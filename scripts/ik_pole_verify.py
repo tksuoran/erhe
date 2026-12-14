@@ -24,6 +24,7 @@ import sys
 import tempfile
 import time
 
+import editor_build
 from erhe_mcp import check_true, report
 from prepared_asset_verify import add_editor_arguments, editor_client
 
@@ -31,7 +32,7 @@ GLTF_PATH = "res/editor/assets/RiggedFigure/RiggedFigure.glb"
 # A minimal tracked USD layer, opened as a USD-backed scene so that criterion
 # 12's save takes the USD writer (save_scene follows the scene's own format).
 USD_PATH  = "src/erhe/usd/test/data/cube.usda"
-LOG_PATH  = "logs/log.txt"
+LOG_PATH  = editor_build.log_path()
 
 # Doc tolerances (acceptance criteria 3-7).
 ANGLE_TOLERANCE_DEG = 2.0

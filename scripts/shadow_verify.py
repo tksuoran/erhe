@@ -352,7 +352,7 @@ def launch_editor(editor_exe, port, forward_z, root_dir=REPO_ROOT):
     root_dir; return (process, port). The editor is identified by its pid in
     its 'MCP server: listening' log line."""
     exe = editor_exe if os.path.isabs(editor_exe) else os.path.join(REPO_ROOT, editor_exe)
-    log_path = os.path.join(root_dir, "logs", "log.txt")
+    log_path = editor_build.log_path(root_dir)
     if not os.path.isfile(exe):
         raise RuntimeError(f"no editor at {exe}")
     env = editor_build.check_environment()
@@ -371,7 +371,7 @@ def launch_editor(editor_exe, port, forward_z, root_dir=REPO_ROOT):
     deadline = time.monotonic() + 300.0
     while time.monotonic() < deadline:
         if process.poll() is not None:
-            raise RuntimeError(f"editor exited with {process.returncode} during startup; see logs/log.txt")
+            raise RuntimeError(f"editor exited with {process.returncode} during startup; see {editor_build.LOG_FILE}")
         try:
             with open(log_path, "r", encoding="utf-8", errors="replace") as handle:
                 text = handle.read()

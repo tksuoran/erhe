@@ -29,7 +29,7 @@ import time
 import editor_build  # noqa: E402
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-LOG_PATH = os.path.join(REPO_ROOT, "logs", "log.txt")
+LOG_PATH = editor_build.log_path(REPO_ROOT)
 READY_LINE = "Main loop: completed frame 12"
 DEFAULT_SCENE = "res/editor/assets/bistro_lights_compressed/bistro_lights_c.gltf"
 
@@ -184,7 +184,7 @@ def main():
     )
     port, ready_s = wait_for_ready(editor_process, 600.0)
     if port is None:
-        sys.exit(f"editor did not reach frame 12 (exit code {editor_process.poll()}); see logs/log.txt")
+        sys.exit(f"editor did not reach frame 12 (exit code {editor_process.poll()}); see {editor_build.LOG_FILE}")
     print(f"editor ready in {ready_s:.1f} s, MCP port {port}")
 
     scene_path = args.scene

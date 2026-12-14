@@ -37,7 +37,7 @@ from mcp_viewport_isolation import isolate_viewport
 import editor_build  # noqa: E402
 
 REPO     = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-LOG_PATH = os.path.join(REPO, "logs", "log.txt")
+LOG_PATH = editor_build.log_path(REPO)
 
 WALL_NAME    = "occlusion_wall"
 BEHIND_NAMES = [f"occlusion_behind_{i}" for i in range(len(BEHIND))]
@@ -66,7 +66,7 @@ def launch_editor(editor):
     deadline = time.monotonic() + 240.0
     while time.monotonic() < deadline:
         if process.poll() is not None:
-            raise RuntimeError(f"editor exited with {process.returncode} during startup; see logs/log.txt")
+            raise RuntimeError(f"editor exited with {process.returncode} during startup; see {editor_build.LOG_FILE}")
         try:
             with open(LOG_PATH, "r", encoding="utf-8", errors="replace") as handle:
                 text = handle.read()

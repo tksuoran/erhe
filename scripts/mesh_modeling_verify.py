@@ -98,7 +98,7 @@ import editor_build  # noqa: E402
 from erhe_mcp import McpClient, check_true, report  # noqa: E402
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-LOG_PATH = os.path.join(REPO_ROOT, "logs", "log.txt")
+LOG_PATH = editor_build.log_path(REPO_ROOT)
 STDERR_PATH = os.path.join(REPO_ROOT, "logs", "editor_stderr.txt")
 DEFAULT_EDITOR = editor_build.default_editor()
 BOX = "mm_box"
@@ -121,7 +121,7 @@ def launch_editor(editor_exe):
     pattern = re.compile(r"MCP server: listening on 127\.0\.0\.1:(\d+)")
     while time.monotonic() < deadline:
         if process.poll() is not None:
-            raise RuntimeError(f"editor exited with {process.returncode} during startup; see logs/log.txt and logs/editor_stderr.txt")
+            raise RuntimeError(f"editor exited with {process.returncode} during startup; see {editor_build.LOG_FILE} and logs/editor_stderr.txt")
         try:
             with open(LOG_PATH, "r", encoding="utf-8", errors="replace") as handle:
                 text = handle.read()

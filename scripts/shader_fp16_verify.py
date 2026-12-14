@@ -132,7 +132,7 @@ def launch_editor(editor_exe, port, extra_args):
     exe = editor_exe if os.path.isabs(editor_exe) else os.path.join(REPO_ROOT, editor_exe)
     if not os.path.isfile(exe):
         raise RuntimeError(f"no editor at {exe}")
-    log_path = os.path.join(REPO_ROOT, "logs", "log.txt")
+    log_path = editor_build.log_path(REPO_ROOT)
     env = editor_build.check_environment()
     env["ERHE_MCP_PORT"] = str(port)
     flags = 0
@@ -145,7 +145,7 @@ def launch_editor(editor_exe, port, extra_args):
     deadline = time.monotonic() + 300.0
     while time.monotonic() < deadline:
         if process.poll() is not None:
-            raise RuntimeError(f"editor exited with {process.returncode} during startup; see logs/log.txt")
+            raise RuntimeError(f"editor exited with {process.returncode} during startup; see {editor_build.LOG_FILE}")
         try:
             with open(log_path, "r", encoding="utf-8", errors="replace") as handle:
                 text = handle.read()

@@ -169,7 +169,7 @@ import editor_build  # noqa: E402
 from erhe_mcp import McpClient  # noqa: E402
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-LOG_PATH  = os.path.join(REPO_ROOT, "logs", "log.txt")
+LOG_PATH  = editor_build.log_path(REPO_ROOT)
 ITEM_URI  = "erhe-item:"
 KIND_SCENE        = 1
 KIND_LOCAL_MESH   = 2
@@ -207,7 +207,7 @@ def check(label, condition, detail=""):
 
 class Editor:
     """One headless editor launched by this script in workdir (where it reads config/ and res/ and writes
-    logs/log.txt); stopped by its own pid. Other verify scripts launch theirs through it too."""
+    logs/verify_log.txt); stopped by its own pid. Other verify scripts launch theirs through it too."""
 
     def __init__(self, exe, workdir=None):
         if workdir is None:
@@ -216,7 +216,7 @@ class Editor:
         if not os.path.isfile(self.exe):
             raise RuntimeError(f"no editor at {self.exe}")
         self.workdir  = workdir
-        self.log_path = os.path.join(workdir, "logs", "log.txt")
+        self.log_path = editor_build.log_path(workdir)
         os.makedirs(os.path.dirname(self.log_path), exist_ok=True)
         open(self.log_path, "w").close()
         env = editor_build.check_environment()
@@ -3731,7 +3731,7 @@ def log_since(mark):
 
 
 def wait_log_line(editor, mark, text, timeout=120.0):
-    """True once logs/log.txt holds text after mark; the editor runs a frame between readings."""
+    """True once the log holds text after mark; the editor runs a frame between readings."""
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         if text in log_since(mark):

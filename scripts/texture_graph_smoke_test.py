@@ -48,7 +48,7 @@ from prepared_asset_verify import REPO_ROOT, Editor, png_bytes  # noqa: E402
 
 DEFAULT_EDITOR = editor_build.default_editor()
 PORT = 3743
-LOG_PATH = pathlib.Path(REPO_ROOT) / "logs" / "log.txt"
+LOG_PATH = pathlib.Path(editor_build.log_path())
 TMP_DIR = pathlib.Path(REPO_ROOT) / "logs" / "texgraph_smoke"
 CLIENT = None
 RESULTS = []

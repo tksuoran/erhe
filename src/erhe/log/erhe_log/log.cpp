@@ -25,6 +25,7 @@
 #include <array>
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <thread>
 #include <unordered_map>
 #include <vector>
@@ -326,7 +327,9 @@ public:
         // the "erhe" tag so output shows up in `adb logcat`.
         m_sink_log_file = std::make_shared<spdlog::sinks::android_sink_mt>("erhe");
 #else
-        m_sink_log_file = std::make_shared<spdlog::sinks::basic_file_sink_mt>("logs/log.txt", true);
+        const char* const log_file_env = std::getenv("ERHE_LOG_FILE");
+        const std::string log_file     = ((log_file_env != nullptr) && (log_file_env[0] != '\0')) ? log_file_env : "logs/log.txt";
+        m_sink_log_file = std::make_shared<spdlog::sinks::basic_file_sink_mt>(log_file, true);
 #endif
 
         // If you get a crash here:

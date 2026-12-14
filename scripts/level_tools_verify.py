@@ -2498,11 +2498,11 @@ def check_surface_layouts(editor):
     # S5.3, P7: a shrink to one segment removes element 1: its picture is detached at its world pose to the scene root.
     root_id = scene_tree(editor, scene)[run["id"]]["parent_id"]
     world_before = piece(picture2["id"])["position"]
-    with open(os.path.join(pav.REPO_ROOT, "logs", "log.txt"), "r", errors="replace") as f:
+    with open(editor_build.log_path(pav.REPO_ROOT), "r", errors="replace") as f:
         log_start = len(f.read())
     editor.call("set_curve", {"scene_name": scene, "curve_id": run["id"], "closed": False, "points": [{"position": c} for c in points[0:2]]})
     editor.wait_idle()
-    with open(os.path.join(pav.REPO_ROOT, "logs", "log.txt"), "r", errors="replace") as f:
+    with open(editor_build.log_path(pav.REPO_ROOT), "r", errors="replace") as f:
         log_tail = f.read()[log_start:]
     check("removing segment 1 removes element 1 and detaches its picture to the scene root at its world pose, with an info line",
           (len(layout()["children"]) == 1) and (parent(picture2["id"]) == root_id) and (piece(picture2["id"]).get("surface_attachment") is None) and
@@ -6387,7 +6387,7 @@ def check_stairs_layouts(editor, directory, image_prefix):
               (undo_depth(editor) == depth + 1) and (child_snapshot(refused) == child_snapshot(before)) and all(text in problem for text in expected), problem[:300])
         editor.call("undo")
         editor.wait_idle()
-    with open(os.path.join(pav.REPO_ROOT, "logs", "log.txt"), "r", errors="replace") as f:
+    with open(editor_build.log_path(pav.REPO_ROOT), "r", errors="replace") as f:
         log_text = f.read()
     check("each refused curve edit logs a warning that the layout keeps its children",
           log_text.count("Kit layout 'straight' keeps its children after the curve edit") >= 2, "")
@@ -6636,7 +6636,7 @@ def check_stairs_layouts(editor, directory, image_prefix):
         editor.call("undo")
         editor.wait_idle()
         log_text = ""
-        with open(os.path.join(pav.REPO_ROOT, "logs", "log.txt"), "r", errors="replace") as f:
+        with open(editor_build.log_path(pav.REPO_ROOT), "r", errors="replace") as f:
             log_text = f.read()
         times = layout_step_times(log_text, 1)
         if times:
@@ -23405,7 +23405,7 @@ def main():
         # The editor reads config/ and res/ and writes logs/ under its working directory.
         args.editor = args.editor if os.path.isabs(args.editor) else os.path.join(pav.REPO_ROOT, args.editor)
         pav.REPO_ROOT = os.path.abspath(args.cwd)
-        pav.LOG_PATH  = os.path.join(pav.REPO_ROOT, "logs", "log.txt")
+        pav.LOG_PATH  = editor_build.log_path(pav.REPO_ROOT)
     if args.timings:
         import verify_timings
         verify_timings.install([sys.modules[__name__]])

@@ -65,7 +65,7 @@ a grid function and a sphere through sdf_raymarch against sdf_rasterize ->
 sdf_mesh, each with silhouettes overlapping by at least 97 % (the helpers of
 the preview group; r2_case2_*.png, r2_case3_*.png); a smooth union of two
 grid functions of different voxel sizes that draws with no sink warning; and
-the "uploaded sdf_buffer" / "released sdf_buffer" lines of logs/log.txt after
+the "uploaded sdf_buffer" / "released sdf_buffer" lines of the log after
 a marker: no upload for a parameter edit downstream of the grid, one upload
 and one release for a voxel size edit upstream, and the first image back
 after its undo.
@@ -89,7 +89,7 @@ doc/plans/geometry_graph/nanovdb_preview.md): a grid tree (sdf_sphere ->
 sdf_function_from_grid) is built with tools that do not wait for the
 evaluation, then get_async_status is polled, each reply timed, until the
 "built thumbnail program" line of the tree's thumbnail appears in
-logs/log.txt (120 s). One get_geometry_graph sent on its own thread at
+the log (120 s). One get_geometry_graph sent on its own thread at
 the start defers until the run is done (R6): get_async_status answers
 meanwhile, and its reply follows the line and carries the grid function
 without warnings. No reply takes longer than 1 s, the line names a
@@ -1135,7 +1135,7 @@ LOG_WAIT_TIMEOUT     = 60.0
 
 
 def log_offset():
-    """The size of logs/log.txt: the marker a later log_counts() reads from."""
+    """The size of the log: the marker a later log_counts() reads from."""
     try:
         return os.path.getsize(pav.LOG_PATH)
     except OSError:
