@@ -15,6 +15,7 @@
 #include "erhe_graphics/ring_buffer.hpp"
 #include "erhe_graphics/ring_buffer_range.hpp"
 #include "erhe_graphics/scoped_debug_group.hpp"
+#include "erhe_graphics/scoped_worker_context.hpp"
 #include "erhe_graphics/shader_stages.hpp"
 #include "erhe_graphics/texture.hpp"
 #include "erhe_file/file.hpp"
@@ -739,6 +740,7 @@ void Sdf_raymarch_renderer::build_variant(const Sdf_raymarch_input& input, const
 {
     ERHE_PROFILE_FUNCTION();
 
+    const erhe::graphics::Scoped_worker_context worker_context{m_device};
     const std::chrono::steady_clock::time_point start_time = std::chrono::steady_clock::now();
     const Sdf_raymarch_program* const program = compile_lit(input, key.program.shader_key);
     // A caster form's request is its program; its variants are made at the draw.
