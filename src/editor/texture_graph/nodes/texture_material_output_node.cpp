@@ -130,7 +130,8 @@ constexpr float c_unlinked_roughness = 0.5f;
 enum class Material_channel_kind : unsigned int { color = 0, normal = 1 };
 
 // The normal channel's sink: Material Maker's material.mmg conversion of its normal encoding
-// (a flat normal is (0.5, 0.5, 0.0)) to the tangent-space encoding standard.frag reads.
+// (a flat normal is (0.5, 0.5, 0.0)) to the tangent-space encoding standard.frag reads. Z comes from X and Y, as in
+// Material Maker's preview (doc/editor/texture_graph.md "Material output"): a blend of normals is no unit vector.
 [[nodiscard]] auto normal_convert_descriptor() -> const erhe::texgen::Node_descriptor&
 {
     static const erhe::texgen::Node_descriptor descriptor = [] {
@@ -141,8 +142,15 @@ enum class Material_channel_kind : unsigned int { color = 0, normal = 1 };
             erhe::texgen::Input_descriptor{.name = "normal", .type = erhe::texgen::Value_type::rgb, .default_expression = "vec3(0.5, 0.5, 0.0)"}
         };
         d.outputs = {
-            erhe::texgen::Output_descriptor{.type = erhe::texgen::Value_type::rgb, .expression = "$normal($uv)*vec3(-1.0, 1.0, -1.0)+vec3(1.0, 0.0, 1.0)"}
+            erhe::texgen::Output_descriptor{.type = erhe::texgen::Value_type::rgb, .expression = "material_unit_normal($normal($uv)*vec3(-1.0, 1.0, -1.0)+vec3(1.0, 0.0, 1.0))"}
         };
+        d.global =
+            "vec3 material_unit_normal(vec3 encoded) {\n"
+            "    vec2 xy = encoded.xy * 2.0 - 1.0;\n"
+            "    xy /= max(1.0, length(xy));\n"
+            "    float z = sqrt(max(0.0, 1.0 - dot(xy, xy)));\n"
+            "    return vec3(xy, (encoded.z < (126.0 / 255.0)) ? -z : z) * 0.5 + 0.5;\n" // a map that is none of Material Maker's stays refused
+            "}\n";
         return d;
     }();
     return descriptor;

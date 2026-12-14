@@ -506,7 +506,9 @@ item per slot in the scene's container. The render key (`Bake_key_hasher`) and
 `make_bake_layout_pixels()` copies R, G and B of the normal bake and writes
 alpha 255; `encode_bake()` filters the XYZ levels, normalizes each and writes
 X and Y (`doc/erhe/graphics.md` "Image content"), so the block encoders see
-(X, Y, 0, 255) and a level is `normalize(filter^n(level 0))`.
+(X, Y, 0, 255) and a level is `normalize(filter^n(level 0))`. The Material
+output node bakes unit vectors whatever its normal input is
+(`doc/editor/texture_graph.md` "Material output"), but for the sign of Z.
 
 A bake that is not three-channel XYZ is refused, from the pixels alone: a
 texel fails when its decoded Z is below -2 / 255 (B under 126; a tangent-space

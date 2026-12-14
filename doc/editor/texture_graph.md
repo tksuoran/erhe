@@ -904,7 +904,13 @@ The normal pin takes Material Maker's normal encoding, in which a flat
 normal is (0.5, 0.5, 0.0) (`normal_map`, `normal_blend2` and every other
 ported node). The node converts it as Material Maker's `material.mmg`
 does, `n*vec3(-1.0, 1.0, -1.0)+vec3(1.0, 0.0, 1.0)`, into the tangent-space
-encoding of the normal slot, so a flat normal bakes to (128, 128, 255). A
+encoding of the normal slot, so a flat normal bakes to (128, 128, 255), and
+then rebuilds Z as `sqrt(1 - x*x - y*y)` (X and Y are scaled back where they
+are longer than one). Material Maker's preview does the same (Godot ignores
+the Z of a normal map), and a graph relies on it: `mwf_output` overlays two
+normals channel by channel, which leaves no unit vector. Z keeps its sign, so
+a conventional normal map linked straight in is still refused by the
+compression (`doc/editor/graph_texture.md` "The normal slot"). A
 graph that binds an `output` node's texture to a material's normal slot
 puts `normal_map_convert` ("From/To OpenGL", the same conversion) before
 the output.
