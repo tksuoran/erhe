@@ -1954,24 +1954,13 @@ void Draw_list_scene::flush_pending()
                         break;
                     }
                 }
-                // R10b: the negative_determinant flag is maintained by
-                // handle_transform_update(); a change relative to the
-                // value sampled at registration means the object was
-                // mirrored at runtime, which the initial scope does not
-                // support (assert in debug, log otherwise).
+                // The object was mirrored since its registration (R10b): its
+                // entries move to the lists of the other winding.
                 const bool observed_negative_determinant = (op.flag_bits & erhe::Item_flags::negative_determinant) != 0u;
-                const Draw_list_object& object = m_objects[id.index];
-                if (observed_negative_determinant != object.negative_determinant) {
+                if (observed_negative_determinant != m_objects[id.index].negative_determinant) {
                     ++m_determinant_flip_count;
-                    log_draw_list->error(
-                        "Runtime negative-determinant flip on registered mesh '{}' (registered {}, now {}) - not supported in initial scope",
-                        op.mesh->get_name(),
-                        object.negative_determinant,
-                        observed_negative_determinant
-                    );
-#if !defined(NDEBUG)
-                    ERHE_VERIFY(observed_negative_determinant == object.negative_determinant);
-#endif
+                    reregister_object(id);
+                    break;
                 }
                 set_object_flags(id, op.flag_bits);
                 break;

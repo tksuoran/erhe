@@ -192,7 +192,7 @@ partitioning, are:
 
 Unrelated to environment, but the one identity component that could change at
 runtime: `negative_determinant` is transform-driven. A runtime sign flip on a
-registered object is reported and asserts in debug (R10b).
+registered object re-registers it (R10b).
 
 Requirements following from this:
 
@@ -829,15 +829,15 @@ Drawing:
   `handle_item_host_update` (and thus `register_mesh`) *before*
   `handle_node_transform_update` (which sets the flag), so a mesh attached
   under a mirrored parent would otherwise register with the flag clear and flip
-  one call later. A runtime determinant sign change on a registered object is
-  not supported: `flush_pending()` compares the observed bit against the
-  registered value, logs an error and asserts in debug. Known cases that trip
-  it: mirroring an object by negative scale interactively; reparenting a node
-  under a mirrored parent within the same host (transform update only, no
-  re-registration); and a cross-host reparent under a mirrored ancestor
-  (`Node::handle_parent_update` registers before `update_world_from_node()`,
-  and descendants' world transforms refresh only in the queued propagation
-  pass, so registration can sample a stale determinant there).
+  one call later. When the sign changes on a registered object,
+  `flush_pending()` sees the observed bit differ from the registered value and
+  re-registers the object, as it does for a mobility change (R12). The cases:
+  mirroring an object by negative scale; reparenting a node under a mirrored
+  parent within the same host (transform update only); and a cross-host
+  reparent under a mirrored ancestor (`Node::handle_parent_update` registers
+  before `update_world_from_node()`, and descendants' world transforms refresh
+  only in the queued propagation pass, so registration can sample a stale
+  determinant there). `get_determinant_flip_count()` counts them.
 - R11: Knows which entries in which draw lists belong to it, so unregistration
   and incremental updates are O(entries of this object), not a scan of all draw
   lists.
@@ -1553,10 +1553,9 @@ Drawing:
 - Q10: The existing prewarm stays authoritative; both renderers share the
   variant and pipeline caches; draw-list resolution compiles only on a miss and
   only off the per-frame hot path (R22).
-- Q11: A registered object's determinant sign change at runtime is reported and
-  asserts in debug (R10b). Registration samples the determinant from the world
-  transform because of the attach ordering; the assert is known to trip on
-  interactive mirroring and on reparenting under a mirrored parent.
+- Q11: A registered object's determinant sign change at runtime re-registers
+  it (R10b). Registration samples the determinant from the world transform
+  because of the attach ordering.
 
 ## 9. Implementation shape
 

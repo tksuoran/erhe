@@ -311,10 +311,7 @@ is started from this list alone.
     world bottom and it rests buried by its height (or finds no surface when
     standing on one). The fix picks the base and top faces by the sign of
     the Y scale (the up axis is right as it is: from the maximum face to the
-    minimum one it is the rotated +Y). A check needs a piece created
-    mirrored: a `set_node_transform` that flips the sign of a placed mesh's
-    determinant trips the VERIFY on runtime determinant flips in
-    `draw_list_scene.cpp` `flush_pending()` (Debug).
+    minimum one it is the rotated +Y).
 37. An oriented rest with the base center on an edge where both faces end (a
     ramp tile beside a floor tile that ends at the seam, a ridge) is not a
     fixed point: the tie rule of `find_surface_placement()` sees both faces

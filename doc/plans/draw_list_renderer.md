@@ -19,11 +19,8 @@ fit and never culled.
 
 ## 2. Re-list on a negative-determinant flip
 
-R10b reports and asserts instead of re-listing. The mechanism is the same as
-R12's re-register: route the `negative_determinant` flag change that
-`Mesh::handle_node_transform_update` produces to a reregister when the observed
-value differs from the registered one. Interactive mirroring by negative scale
-and reparenting under a mirrored parent both trip the assert today.
+Done: R10b in `doc/erhe/draw_list_renderer.md`. (The number stays so that the
+audit reports' references to this item resolve.)
 
 ## 3. A static mobility source, and static uploads
 

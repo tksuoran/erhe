@@ -7089,6 +7089,50 @@ namespace {
 
 } // anonymous namespace
 
+// A registered mesh mirrored by its scale moves to the draw lists of the other
+// winding and back (doc/erhe/draw_list_renderer.md R10b).
+TEST_F(Mcp_test, a_mirrored_scale_moves_a_mesh_to_the_lists_of_the_other_winding)
+{
+    Mcp_env&           env    = Mcp_env::get();
+    Mcp_client&        client = env.client();
+    const std::string& scene  = env.scene_name();
+    const std::string  name   = "mirror_test_box";
+
+    const std::size_t mesh = create_mesh_node(client, scene, name, 3.0);
+    ASSERT_NE(mesh, 0u);
+    advance_frames(client, 3);
+
+    const auto mirrored_entries = [&client, &scene]() -> std::size_t {
+        std::size_t count = 0;
+        Mcp_client::Tool_result result = client.call_tool("get_draw_lists", json{{"scene_name", scene}, {"verbose", true}});
+        EXPECT_FALSE(result.is_error) << result.text;
+        for (const json& list : result.payload.value("draw_lists", json::array())) {
+            if (list.at("negative_determinant").get<bool>()) {
+                count += list.at("entry_count").get<std::size_t>();
+            }
+        }
+        return count;
+    };
+    const auto set_scale = [&client, &scene, &name](const json& scale) {
+        Mcp_client::Tool_result result = client.call_tool("set_node_transform", json{{"scene_name", scene}, {"node_name", name}, {"scale", scale}});
+        EXPECT_FALSE(result.is_error) << result.text;
+        advance_frames(client, 3);
+    };
+
+    const std::size_t before = mirrored_entries();
+    set_scale({-1.0, 1.0, 1.0});
+    const std::size_t mirrored = mirrored_entries();
+    EXPECT_GT(mirrored, before);
+    set_scale({-1.0, -1.0, 1.0});
+    EXPECT_EQ(mirrored_entries(), before);
+    set_scale({-1.0, -1.0, -1.0});
+    EXPECT_EQ(mirrored_entries(), mirrored);
+
+    EXPECT_FALSE(client.call_tool("delete_nodes", json{{"scene_name", scene}, {"names", {name}}}).is_error);
+    advance_frames(client, 3);
+    EXPECT_EQ(mirrored_entries(), before);
+}
+
 TEST_F(Mcp_test, world_space_draws_follow_the_identity_path)
 {
     Mcp_env&           env    = Mcp_env::get();
