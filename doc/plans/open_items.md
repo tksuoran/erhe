@@ -16,22 +16,19 @@ and a new task takes the next unused number, so the numbers are not in order.
 
 ### Next
 
-Worked in this order. Item 44 is for an Opus model (user, 2026-12-12); item 45
-follows it. The windowed check of item 48 is the user's.
+Worked in this order. The windowed check of item 48 is the user's.
 
 - **48.** Block compression on native Metal: built, CPU and GPU; what remains is the
   user's windowed check, the Windows build, then the BC7 quality
   experiments (`doc/plans/metal_block_compression.md` "What remains").
-- **44.** Texture graph bakes: SPIR-V of the graph programs is built for prepared
-  assets; what remains is the ruling on editor assets (not recommended: no
-  shorter load was measured) (`doc/plans/texture_graph_memory.md` "Later").
 - **42.** Faster tests: one process per suite, headless editor runs, a first
   round of less work per test, `level_tools_verify.py --jobs 3` and its
   docked window layout are built and measured in Debug and Release, and
   automated runs leave the user's window state out; next, its "Next"
   2 and 4 - 10 (`doc/plans/test_process_launches.md`).
-- **45.** Geometry graph memory and caching: the same for `Graph_mesh` graphs,
-  after item 44 ("Editor features" below).
+- **45.** Geometry graph memory and caching: what the texture graphs have
+  (`doc/plans/texture_graph_memory.md`) for `Graph_mesh` graphs ("Editor
+  features" below).
 
 ### Ready to start
 

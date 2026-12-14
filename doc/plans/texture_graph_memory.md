@@ -202,9 +202,8 @@ deletes this plan.
   takes 6 s longer the first time (Debug build). The renders are identical to
   those of locally compiled programs when both are optimized.
 
-  Open ruling: editor assets too? Not recommended: they would help only a scene
-  moved to another machine, since each machine has its `Spirv_cache`, and the
-  load would gain as little.
+  Ruling (user, 2026-12-14): "For now, editor assets do not store compiled
+  programs". Each machine has its `Spirv_cache`.
 - Where a first start spent its time before the cheaper shaders below (Quest 3,
   2026-12-14, the 12 graphs, two runs of `texture_graph_bake_profile` within 2 %
   of each other):
