@@ -5,6 +5,7 @@
 #include "erhe_property/dependency_object.hpp"
 
 #include <memory>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -47,11 +48,13 @@ class Compound_operation;
 // class, inserted into the Styles folder of the first item's scene library
 // and assigned to every unsealed item of that class - one undo entry.
 // Null when no item takes it or the bag holds nothing the class has.
+// out_names, when given, takes the names of the values the style holds.
 [[nodiscard]] auto make_style_from_values(
     App_context&                                         context,
     const std::vector<std::shared_ptr<erhe::Item_base>>& items,
     const erhe::property::Property_set&                  values,
-    std::string_view                                     name
+    std::string_view                                     name,
+    std::vector<std::string>*                            out_names = nullptr
 ) -> std::shared_ptr<Compound_operation>;
 
 } // namespace editor

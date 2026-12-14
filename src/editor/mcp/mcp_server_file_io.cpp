@@ -24,6 +24,8 @@
 #include "app_settings.hpp"
 #include "graphics/thumbnails.hpp"
 #include "editor_log.hpp"
+#include "level/kit_piece.hpp"
+#include "level/level_kits.hpp"
 #include "operations/operation_stack.hpp"
 #include "operations/scene_open_operation.hpp"
 #include "parsers/gltf.hpp"
@@ -1521,6 +1523,9 @@ auto Mcp_server::action_set_prefab_template_property(const json& args) -> std::s
     if (property->is_read_only()) {
         return make_error_content("Property '" + property_name + "' is read-only");
     }
+    if (is_piece_record_property(*property) && !is_connector_switch_property(*property)) {
+        return make_error_content("Property '" + property_name + "' is part of a kit piece's record, which its mesh follows: edit the piece in the template's file");
+    }
 
     const auto value_it = args.find("value");
     if ((value_it == args.end()) || value_it->is_null()) {
@@ -1567,6 +1572,12 @@ auto Mcp_server::action_set_prefab_template_property(const json& args) -> std::s
     std::string validation_error;
     if (!item->validate_value(*property, value.value(), validation_error)) {
         return make_error_content("'" + text + "' was rejected by property '" + property_name + "': " + validation_error);
+    }
+    if (m_context.level_kits != nullptr) {
+        const std::string refusal = m_context.level_kits->check_connector_switch_write(*item, *property, value.value());
+        if (!refusal.empty()) {
+            return make_error_content("set_prefab_template_property: " + refusal + "; nothing was changed");
+        }
     }
     if (!item->set_value(*property, value.value())) {
         return make_error_content("Property '" + property_name + "' refused the value '" + text + "'");

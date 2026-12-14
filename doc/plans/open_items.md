@@ -439,16 +439,6 @@ Plans: `doc/plans/prepared_assets_design.md` (D8 per-step "Open" notes),
   `--only-place` run of `scripts/level_tools_verify.py` without it, remove
   its two warning filters (the surface group's `PAINT_KNOWN_WARNINGS`,
   the place group's `unrelated` list) and this line.
-- Scene geometry hides the desktop Hotbar: the quad sits 0.7 m in front of
-  the hovered view's camera at the bottom of the view, and with the camera
-  low and looking level that spot is below the floor. Seen 2026-11-28 in
-  the Default Scene (camera at height 0.30 m, quad at y -0.09 to -0.07,
-  floor top at y -0.001; a screenshot showed only the top sliver of the
-  icons; raising the camera brought the Hotbar back). Next: confirm the
-  depth state of the "Rendertarget view anchored" pass
-  (`app_rendering.cpp`), then draw the view-anchored Hotbar without the
-  depth test on desktop; under OpenXR the Hotbar is an object in the world
-  and keeps the depth test.
 - SPIRV-Tools `MergeReturnPass` aborts in a Debug editor (assertion in
   `Instruction::unique_id()` from `UserEntryLess` during a def-use update in
   `MergeReturnPass::BranchToBlock`), reached from the shader statistics job
@@ -481,17 +471,6 @@ Plans: `doc/plans/prepared_assets_design.md` (D8 per-step "Open" notes),
   seams keep no LOD chain; a reparent that changes only the carrier is not
   re-resolved.
 - fp16: the first render after a variant switch is an outlier in the chains.
-- Snap to surface, unverified: under a parent with non-uniform scale a
-  rotated child's local transform has shear, which the stored translate /
-  rotate / scale drops, so the child lands off its planned pose
-  (`plan_surface_snaps()`; `level_snap_to_surface` records an operation
-  whenever a place is found, so a node that does not move can shift).
-- Kit pieces: a Paste Properties (or raw write) of another shape's
-  `Kit_piece.shape` / `Kit_piece.parameters` changes the record without
-  rebuilding the mesh, so the mesh and the record disagree.
-- Kit pieces: `set_item_style` and `set_prefab_template_property` can
-  carry `Kit_piece.connectors_enabled` / `Kit_piece.disabled_connectors`
-  values without the write check of `check_connector_switch_write()`.
 - A bot blocked by another bot reports `stuck` and stays until its next
   planning event (`doc/editor/character_controller.md` "Bots"); in a
   round the game's rules give it the player's position again after each

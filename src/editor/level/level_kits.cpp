@@ -1724,21 +1724,32 @@ void plan_surface_snaps(
         if (!records) {
             continue;
         }
-        const glm::mat4 world_from_node =
-            erhe::math::create_translation<float>(plan.placement.pose.position) *
-            glm::mat4_cast(plan.placement.pose.rotation) *
-            erhe::math::create_scale<float>(plan.placement.pose.scale);
-        const std::shared_ptr<erhe::scene::Node> parent = mesh->get_parent_node();
-        glm::mat4 parent_from_node = world_from_node;
-        if (parent) {
-            const std::optional<glm::mat4> parent_moved = find_planned_world(*parent, planned);
-            parent_from_node = (parent_moved.has_value() ? glm::inverse(parent_moved.value()) : parent->node_from_world()) * world_from_node;
+        const erhe::scene::Trs_transform&        before  = mesh->parent_from_node_transform();
+        const std::shared_ptr<erhe::scene::Node> parent  = mesh->get_parent_node();
+        const bool                               rotated = (plan.placement.pose.rotation != start.rotation);
+        erhe::scene::Trs_transform               after   = before;
+        glm::mat4                                world_from_node = world.get_matrix();
+        if (plan.moved) {
+            glm::mat4 parent_from_world{1.0f};
+            if (parent) {
+                const std::optional<glm::mat4> parent_moved = find_planned_world(*parent, planned);
+                parent_from_world = parent_moved.has_value() ? glm::inverse(parent_moved.value()) : parent->node_from_world();
+            }
+            if (rotated) {
+                // The turn from the start pose, so the world shear of a turned node under a non-uniform scale stays.
+                world_from_node    = glm::mat4_cast(plan.placement.pose.rotation * glm::inverse(start.rotation)) * world_from_node;
+                world_from_node[3] = glm::vec4{plan.placement.pose.position, 1.0f};
+                after = erhe::scene::Trs_transform{parent_from_world * world_from_node};
+            } else {
+                world_from_node[3] = glm::vec4{plan.placement.pose.position, 1.0f};
+                after.set_translation(glm::vec3{parent_from_world * world_from_node[3]});
+            }
         }
         plan.operation = std::make_shared<Node_transform_operation>(
             Node_transform_operation::Parameters{
                 .node                    = mesh,
-                .parent_from_node_before = mesh->parent_from_node_transform(),
-                .parent_from_node_after  = erhe::scene::Trs_transform{parent_from_node},
+                .parent_from_node_before = before,
+                .parent_from_node_after  = after,
                 .xform_op_stack_before   = mesh->copy_xform_op_stack()
             }
         );
@@ -3836,6 +3847,74 @@ auto Level_kits::make_parameters_operation(const std::shared_ptr<erhe::scene::No
         .animation       = before.animation
     };
     return std::make_shared<Kit_piece_parameters_operation>(mesh, std::move(before), std::move(after));
+}
+
+void Level_kits::append_record_mesh_follow_up(const std::shared_ptr<erhe::scene::Node>& node, std::vector<std::shared_ptr<Operation>>& out_operations)
+{
+    const std::shared_ptr<erhe::scene::Mesh> mesh       = std::dynamic_pointer_cast<erhe::scene::Mesh>(node);
+    Scene_root* const                        scene_root = mesh ? dynamic_cast<Scene_root*>(mesh->get_item_host()) : nullptr;
+    const std::optional<Kit_piece_data>      record     = mesh ? read_kit_piece(*mesh) : std::optional<Kit_piece_data>{};
+    Kit_parameter_values values;
+    if ((scene_root == nullptr) || !record.has_value() || read_only_part_refusal(*mesh).has_value() || !read_piece_values(record.value(), values).empty()) {
+        return;
+    }
+    const Kit_shape_definition& shape = *values.get_shape();
+    if (mesh->get_primitives().size() != shape.material_slots.size()) {
+        return; // keeps its mesh, as at a load
+    }
+    if (is_previewing(*mesh)) {
+        cancel_parameter_preview();
+    }
+    const std::shared_ptr<Brush> brush  = get_brush(values, Kit_tangents::final);
+    const Brush::Scaled* const   scaled = brush ? brush->get_scaled(1.0) : nullptr;
+    if ((scaled == nullptr) || (scaled->part_primitives.size() != shape.material_slots.size()) || shares_part_primitives(*mesh, *scaled)) {
+        return;
+    }
+    const std::optional<Brush_placement_data> placement = read_brush_placement(*mesh);
+    Kit_piece_mesh_state before{
+        .shape           = record.value().shape,
+        .primitives      = mesh->get_primitives(),
+        .collision_shape = get_node_source_collision_shape(*mesh),
+        .brush           = placement.has_value() ? placement.value().brush : std::shared_ptr<Brush>{},
+        .parameters      = record.value().parameters,
+        .motion_mode     = get_piece_motion_mode(*mesh),
+        .ground          = get_piece_ground(*mesh),
+        .animation       = get_piece_animation(*mesh)
+    };
+    // As replace_shape(): across a bodiless shape the piece gets what a fresh placement gets. The record before the write
+    // is gone, so a piece without a body that is passed through counts as one of a bodiless shape.
+    const bool was_bodiless = (before.motion_mode == erhe::physics::Motion_mode::e_none) && (before.ground == Kit_piece_ground::pass_through);
+    const bool fresh        = was_bodiless || (shape.collision == Kit_collision::none);
+    Kit_piece_mesh_state after = before;
+    after.primitives  = with_brush_primitives(before.primitives, *scaled);
+    after.brush       = brush;
+    after.motion_mode = fresh ? get_placed_motion_mode(*scaled) : before.motion_mode;
+    after.ground      = fresh ? get_placed_ground(shape) : before.ground;
+    if (after.motion_mode != erhe::physics::Motion_mode::e_none) {
+        after.collision_shape = scaled->collision_shape;
+    } else if (fresh) {
+        after.collision_shape.reset();
+    }
+    if (!shape.wind.has_value()) {
+        after.animation = Kit_piece_animation::still;
+    }
+    out_operations.push_back(std::make_shared<Kit_piece_parameters_operation>(mesh, std::move(before), std::move(after)));
+    m_light_sync.append(m_context, *scene_root, mesh, values, out_operations);
+}
+
+auto Level_kits::check_record_write(const erhe::scene::Node& node, const Kit_piece_data& record) const -> std::string
+{
+    Kit_parameter_values values;
+    const std::string problem = read_piece_values(record, values);
+    if (!problem.empty()) {
+        return fmt::format("the record does not read: {}", problem);
+    }
+    const erhe::scene::Mesh* const mesh            = dynamic_cast<const erhe::scene::Mesh*>(&node);
+    const std::size_t              primitive_count = (mesh != nullptr) ? mesh->get_primitives().size() : 0;
+    const std::size_t              slot_count      = values.get_shape()->material_slots.size();
+    return (primitive_count == slot_count)
+        ? std::string{}
+        : fmt::format("the mesh has {} primitives, {} {} material slots (Replace gives a piece another shape)", primitive_count, record.shape, slot_count);
 }
 
 void Level_kits::build_connection_flow(

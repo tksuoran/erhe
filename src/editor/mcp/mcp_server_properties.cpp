@@ -554,13 +554,10 @@ auto Mcp_server::action_set_item_style(const json& args) -> std::string
         return make_error_content(refusal.value() + "; nothing was changed");
     }
     const erhe::property::Property_set source_values = erhe::property::Property_set::read_local_values(*source);
-    const std::shared_ptr<Compound_operation> compound = make_style_from_values(m_context, {item}, source_values, source->get_name());
+    std::vector<std::string> names;
+    const std::shared_ptr<Compound_operation> compound = make_style_from_values(m_context, {item}, source_values, source->get_name(), &names);
     if (!compound) {
         return make_error_content("Item '" + source->get_name() + "' has no local values that '" + item->get_name() + "' (" + std::string{item->get_type_name()} + ") could use, or the item is in no scene");
-    }
-    json names = json::array();
-    for (const erhe::property::Property_set::Entry& entry : source_values.entries()) {
-        names.push_back(std::string{entry.property->get_name()});
     }
     m_context.operation_stack->queue(compound);
     return make_json_content(

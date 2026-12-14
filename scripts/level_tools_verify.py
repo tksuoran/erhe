@@ -1479,6 +1479,29 @@ def check_snap_to_surface(editor):
         {"shape": "nature.hill", "position": [-8.0, 0.0, 6.0], "name": "hill b", "parameters": {"seed": 2, "height": 1.0, "derive": []}},
         {"shape": "architecture.wall", "position": [0.0, 0.0, -10.0], "name": "wall"}]})
     editor.wait_idle()
+    # A turned node under a non-uniform scale: its world transform has shear, which the snap keeps.
+    editor.call("create_node", {"scene_name": scene, "name": "sheared parent", "position": [-12.0, 0.0, -6.0]})
+    editor.call("create_shape", {"scene_name": scene, "shape": "box", "name": "sheared box", "size": [1.0, 1.0, 1.0], "position": [-12.0, 1.2, -6.0], "motion_mode": "none"})
+    editor.wait_idle()
+    ids = {n["name"]: n["id"] for n in editor.call("get_scene_nodes", {"scene_name": scene})["nodes"]}
+    sheared = {"scene_name": scene, "node_id": ids["sheared box"]}
+    editor.call("set_node_transform", dict(sheared, rotation_xyzw=yaw_xyzw(30.0)))
+    editor.call("reparent_item", {"scene_name": scene, "item_id": ids["sheared box"], "parent_id": ids["sheared parent"]})
+    editor.call("set_node_transform", {"scene_name": scene, "node_id": ids["sheared parent"], "scale": [2.0, 1.0, 1.0]})
+    editor.wait_idle()
+    before = editor.call("get_node_details", sheared)
+    editor.call("level_snap_to_surface", {"scene_name": scene, "node_ids": [sheared["node_id"]], "attach": False})
+    editor.wait_idle()
+    after = editor.call("get_node_details", sheared)
+    kept = all(after[space][key] == before[space][key] for space in ("local_transform", "world_transform") for key in ("rotation_xyzw", "scale", "skew"))
+    check("a snap of a sheared node moves it onto the floor and keeps its rotation, scale and skew, local and world, exactly",
+          (abs(before["world_transform"]["skew"][1]) > 0.5) and kept and (abs(after["world_transform"]["translation"][1] - 0.5) <= TOLERANCE),
+          json.dumps([before["local_transform"], after["local_transform"], after["world_transform"]]))
+    editor.call("level_snap_to_surface", {"scene_name": scene, "node_ids": [sheared["node_id"]], "attach": False})
+    editor.wait_idle()
+    check("a second snap of the sheared node leaves its transform bit for bit", editor.call("get_node_details", sheared)["local_transform"] == after["local_transform"], "")
+    editor.call("delete_nodes", {"scene_name": scene, "ids": [ids["sheared box"], ids["sheared parent"]]})
+    editor.wait_idle()
     # The hills alone, sampled before any piece stands on them: the expectations of surface_found per element.
     grid_a = Hill_grid(editor, scene, [1.0, 1.0], [11.0, 13.0], 0.05)
     grid_b = Hill_grid(editor, scene, [-14.0, 1.0], [-2.0, 11.0], 0.05)
@@ -13267,7 +13290,34 @@ def check_paste_connector_switches(editor, scene, edited_id, wall_id, other_wall
     check("Paste Properties of a wall (back disabled) onto a block: one entry, the block carries the wall's record and its back disabled",
           (pasted["shape"] == "architecture.wall") and (pasted_states[1] == ["back"]) and (undo_depth(editor) == depth + 1),
           json.dumps([pasted["shape"], pasted_states, undo_depth(editor) - depth]))
+    other_wall = piece_by_id(editor, scene, other_wall_id)
+    check("the pasted record's mesh is the wall's: the block follows the kit with the wall's brush and collision shape",
+          pasted["follows_kit"] and (pasted["brush_id"] == other_wall["brush_id"]) and
+          (pasted["physics"]["collision_shape"] == other_wall["physics"]["collision_shape"]),
+          json.dumps({k: [pasted.get(k), other_wall.get(k)] for k in ("follows_kit", "brush_id", "physics")}))
     editor.call("undo")
+    editor.wait_idle()
+    undone = piece_by_id(editor, scene, block["id"])
+    check("undo of the paste gives the block back its record, mesh and collision shape",
+          (undone["shape"] == "basic.block") and undone["follows_kit"] and (undone["brush_id"] == block["brush_id"]), json.dumps(undone))
+    # A shape of another slot count would leave the block's one primitive under its record: refused.
+    tree = editor.call("level_place_pieces", {"scene_name": scene, "pieces": [{"shape": "nature.tree", "position": [54.0, 0.0, 0.0], "name": "sw paste tree"}]})["pieces"][0]
+    editor.wait_idle()
+    depth = undo_depth(editor)
+    menu(tree["id"], "Copy Properties")
+    menu(block["id"], "Paste Properties")
+    kept = piece_by_id(editor, scene, block["id"])
+    check("Paste Properties of a tree (two slots) onto a block is refused, nothing pasted, the refusal naming the slot counts",
+          (kept["shape"] == "basic.block") and kept["follows_kit"] and (undo_depth(editor) == depth) and
+          ("Paste Properties onto 'sw paste block' refused, nothing pasted: the mesh has 1 primitives, nature.tree 2 material slots" in pav.read_log()), json.dumps(kept))
+    # A mesh that is no kit piece takes the other values, not the record.
+    plain = editor.call("create_shape", {"scene_name": scene, "shape": "box"})
+    editor.wait_idle()
+    plain_id = plain.get("node_id", plain.get("id"))
+    menu(other_wall_id, "Copy Properties")
+    menu(plain_id, "Paste Properties")
+    check("Paste Properties of a wall onto an ordinary box makes no kit piece of it", piece_by_id(editor, scene, plain_id) is None, "")
+    editor.call("delete_nodes", {"scene_name": scene, "ids": [tree["id"], plain_id]})
     editor.wait_idle()
     # A source holding a list its shape refuses: nothing pasted, logged.
     before = connector_switches(editor, scene, wall_id)
@@ -13700,8 +13750,10 @@ def check_attachments(editor, directory):
     check("a raw write of the target's Kit_piece.parameters is followed by its attached pieces in the same entry",
           joined(b["id"], "start", a["id"], "end") and joined(c["id"], "start", b["id"], "end") and (undo_depth(editor) == depth + 1) and
           (piece_by_id(editor, scene, a["id"])["parameters_text"] != raw_text), f"undo {undo_depth(editor) - depth}")
+    check("the raw write's piece follows the kit with the written values' mesh", piece_by_id(editor, scene, a["id"])["follows_kit"], "")
     editor.call("undo")
     editor.wait_idle()
+    check("undo of the raw write gives the target its mesh back", piece_by_id(editor, scene, a["id"])["follows_kit"], "")
 
     # Selected together with its target, a follower is the user's: the drag's own pose is kept, live and at the release, never
     # joined again. A Transform drag maps the whole selection by one affine map, so the pair stays on its join and attached.

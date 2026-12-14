@@ -187,6 +187,15 @@ A piece is a mesh node carrying the attached value group `Kit_piece`
 - `Kit_piece.shape` (string, the key property): the shape id.
 - `Kit_piece.parameters` (string): the canonical text of the values.
 
+The mesh follows a write of the record made outside the kit's own entry points
+(`set_item_property`, a developer row, Paste Properties): once the two values
+read, the write's follow-ups give the piece the kit brush's primitives (its
+materials kept, slot by slot), collision shape, brush placement and lights, in
+the same undo entry (`Level_kits::append_record_mesh_follow_up()`). A record
+whose shape has another number of material slots than the mesh has primitives
+leaves the mesh as it is, as at a load. The record of a prefab template is not
+written through `set_prefab_template_property`.
+
 Both carry the serialize flag, so they ride the node's `ERHE_node`
 properties. Both are developer-only rows (`Property_ui::developer_only`): the
 Properties window shows the piece through its parameter rows ("Parameter
@@ -2146,13 +2155,17 @@ connectors.
   edit is taken back without an undo entry. Paste Properties checks the
   record the paste leaves on each target: a paste carries every local value
   of the source, the record included, so a piece pasted from a piece of
-  another shape takes that shape's record and switches together; a paste
-  whose switches the left record refuses pastes nothing on any target, logged
+  another shape takes that shape's record, mesh and switches together; a paste
+  that leaves a record which does not read or has another number of slots than
+  the target's mesh has primitives, or whose switches the left record refuses,
+  pastes nothing on any target, logged
   as `Paste Properties onto '<name>' refused, nothing pasted: <reason>`. A
   source with every connector on holds no switch value and leaves the
   target's switches: Paste Properties copies local values only
   (`doc/erhe/property_system.md` D12: Copy Properties reads the item's local
-  values), for every property.
+  values), for every property. A target that is no kit piece takes none of the
+  record's values (`is_piece_record_property()`), and no target takes the
+  source's `Brush_placement` values.
 - Change: every write of either value, its undo and redo reach
   `App_context::on_item_property_changed()`, which drops the piece's cached
   indicator frames and queues `Kit_piece_connectors_changed_message`; the

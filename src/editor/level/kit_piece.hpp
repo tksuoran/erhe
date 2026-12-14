@@ -73,6 +73,10 @@ void write_kit_piece(erhe::scene::Node& node, const Kit_piece_data& data);
 // The node is a mesh carrying Editor_item_flags::foliage.
 [[nodiscard]] auto is_foliage_mesh(const erhe::scene::Node& node) -> bool;
 
+// True for the Kit_piece values that describe one piece (its shape, parameters, switches, attachments and version), not
+// the foliage radius, which any foliage mesh takes.
+[[nodiscard]] auto is_piece_record_property(const erhe::property::Dependency_property& property) -> bool;
+
 // True for Kit_piece.connectors_enabled and Kit_piece.disabled_connectors.
 [[nodiscard]] auto is_connector_switch_property(const erhe::property::Dependency_property& property) -> bool;
 

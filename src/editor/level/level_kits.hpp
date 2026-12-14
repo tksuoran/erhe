@@ -964,7 +964,12 @@ public:
     [[nodiscard]] auto is_flow_previewing() const -> bool;
     // The follow operation of each scene of the nodes, whose moves are earlier operations of the same entry.
     void append_attachment_follow_ups(std::span<const std::shared_ptr<erhe::scene::Node>> moved_nodes, std::vector<std::shared_ptr<Operation>>& out_operations);
-    // A write of Kit_piece.parameters or Kit_piece.shape outside these entry points (a paste, a raw row): the follow operation.
+    // What a written Kit_piece record must pass to be followed by the node's mesh; the refusal, or empty.
+    [[nodiscard]] auto check_record_write(const erhe::scene::Node& node, const Kit_piece_data& record) const -> std::string;
+    // The written record's mesh, collision shape, brush and lights; nothing when the mesh has them or cannot take them.
+    void append_record_mesh_follow_up(const std::shared_ptr<erhe::scene::Node>& node, std::vector<std::shared_ptr<Operation>>& out_operations);
+    // A write of Kit_piece.parameters or Kit_piece.shape outside these entry points (a paste, a raw row): the meshes of
+    // the new records and the follow operation.
     void append_kit_piece_record_follow_ups(
         std::span<const std::shared_ptr<erhe::Item_base>> items,
         const erhe::property::Dependency_property&        property,

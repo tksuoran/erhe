@@ -226,6 +226,11 @@ auto read_piece_connector_switches(const erhe::scene::Node& node) -> Kit_connect
     };
 }
 
+auto is_piece_record_property(const erhe::property::Dependency_property& property) -> bool
+{
+    return (property.get_owner_type() == Kit_piece::property_owner_type()) && (&property != &Kit_piece::foliage_radius_property.get());
+}
+
 auto is_connector_switch_property(const erhe::property::Dependency_property& property) -> bool
 {
     return (&property == &Kit_piece::connectors_enabled_property.get()) || (&property == &Kit_piece::disabled_connectors_property.get());

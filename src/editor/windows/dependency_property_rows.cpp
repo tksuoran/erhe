@@ -8,8 +8,10 @@
 
 #include "app_context.hpp"
 #include "app_settings.hpp"
+#include "brushes/brush_placement.hpp"
 #include "editor_log.hpp"
 #include "level/kit_layout.hpp"
+#include "level/kit_piece.hpp"
 #include "level/level_kits.hpp"
 #include "operations/compound_operation.hpp"
 #include "operations/operation_stack.hpp"
@@ -1860,8 +1862,8 @@ void Dependency_property_rows::clear_style()
 
 namespace {
 
-// The Kit_piece record a paste of the values leaves on the item, and the refusal of its connector switches (U33).
-[[nodiscard]] auto check_pasted_connector_switches(const Level_kits& level_kits, const erhe::Item_base& item, const erhe::property::Property_set& values) -> std::string
+// The Kit_piece record a paste of the values leaves on the item: the refusal of the record and of its connector switches (U33).
+[[nodiscard]] auto check_pasted_kit_record(const Level_kits& level_kits, const erhe::Item_base& item, const erhe::property::Property_set& values) -> std::string
 {
     const erhe::scene::Node* const node = dynamic_cast<const erhe::scene::Node*>(&item);
     std::optional<Kit_piece_data> record = (node != nullptr) ? read_kit_piece(*node) : std::optional<Kit_piece_data>{};
@@ -1874,6 +1876,13 @@ namespace {
             record = Kit_piece_data{.shape = *text, .parameters = record.has_value() ? record->parameters : std::string{}};
         } else if ((entry.property == &Kit_piece::parameters_property.get()) && record.has_value()) {
             record->parameters = *text;
+        }
+    }
+    const std::optional<Kit_piece_data> record_before = (node != nullptr) ? read_kit_piece(*node) : std::optional<Kit_piece_data>{};
+    if (record_before.has_value() && ((record->shape != record_before->shape) || (record->parameters != record_before->parameters))) {
+        const std::string refusal = level_kits.check_record_write(*node, record.value());
+        if (!refusal.empty()) {
+            return refusal;
         }
     }
     for (const erhe::property::Property_set::Entry& entry : values.entries()) {
@@ -1905,6 +1914,9 @@ void Dependency_property_rows::paste_properties()
         if (item->is_sealed()) {
             continue; // D24
         }
+        // A node that is no kit piece has no mesh of a kit brush for a piece's record.
+        const erhe::scene::Node* const node     = dynamic_cast<const erhe::scene::Node*>(item.get());
+        const bool                     is_piece = (node != nullptr) && carries_kit_piece(*node);
         // Only the properties this item's type has (by identity, not name).
         erhe::property::Property_set filtered;
         for (const erhe::property::Property_set::Entry& entry : source.entries()) {
@@ -1919,13 +1931,20 @@ void Dependency_property_rows::paste_properties()
             if (entry.property == &Kit_piece::surface_attachment_property.get()) {
                 continue;
             }
+            if (!is_piece && is_piece_record_property(*entry.property)) {
+                continue;
+            }
+            // The brush placement names the brush the item's own mesh was made from.
+            if (entry.property->get_owner_type() == Brush_placement::property_owner_type()) {
+                continue;
+            }
             if (registry.find_for_object(item->get_property_owner_type(), registry.qualified_name(*entry.property)) == entry.property) {
                 filtered.set(*entry.property, entry.value);
             }
         }
-        // U33: connector switches are checked against the record the paste leaves on the piece; a refusal pastes nothing.
+        // The record the paste leaves on a piece and its connector switches (U33) are checked; a refusal pastes nothing.
         if (m_context.level_kits != nullptr) {
-            const std::string refusal = check_pasted_connector_switches(*m_context.level_kits, *item, filtered);
+            const std::string refusal = check_pasted_kit_record(*m_context.level_kits, *item, filtered);
             if (!refusal.empty()) {
                 log_operations->warn("Paste Properties onto '{}' refused, nothing pasted: {}", item->get_name(), refusal);
                 return;

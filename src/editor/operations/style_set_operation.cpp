@@ -79,7 +79,8 @@ auto make_style_from_values(
     App_context&                                         context,
     const std::vector<std::shared_ptr<erhe::Item_base>>& items,
     const erhe::property::Property_set&                  values,
-    const std::string_view                               name
+    const std::string_view                               name,
+    std::vector<std::string>* const                      out_names
 ) -> std::shared_ptr<Compound_operation>
 {
     if (items.empty() || !items.front()) {
@@ -102,6 +103,9 @@ auto make_style_from_values(
         }
         if (style->set_value(*entry.property, entry.value)) {
             ++value_count;
+            if (out_names != nullptr) {
+                out_names->push_back(std::string{entry.property->get_name()});
+            }
         }
     }
     if (value_count == 0) {

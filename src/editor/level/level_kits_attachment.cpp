@@ -793,6 +793,9 @@ void Level_kits::append_kit_piece_record_follow_ups(
                 nodes.push_back(std::move(node));
             }
         }
+        for (const std::shared_ptr<erhe::scene::Node>& node : nodes) {
+            append_record_mesh_follow_up(node, out_operations);
+        }
         std::shared_ptr<Operation> follow = make_attachment_follow_operation(*scene_root, {}, nodes);
         if (follow) {
             out_operations.push_back(std::move(follow));
