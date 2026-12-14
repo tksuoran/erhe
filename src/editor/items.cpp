@@ -2,6 +2,7 @@
 #include "app_context.hpp"
 #include "editor_log.hpp"
 #include "operations/mesh_operation.hpp"
+#include "operations/operation_stack.hpp"
 #include "renderers/lightmap_report.hpp"
 #include "scene/scene_root.hpp"
 #include "tools/mesh_component_selection.hpp"
@@ -17,6 +18,8 @@
 
 #include <taskflow/taskflow.hpp>
 
+#include <algorithm>
+#include <deque>
 #include <exception>
 #include <unordered_map>
 
@@ -27,7 +30,7 @@ namespace editor {
 // entries for destroyed items are harmless and get purged here.
 //
 // Completed entries MUST be purged deterministically (once per frame via
-// purge_completed_item_async_tasks), not just opportunistically on the next
+// update_item_async_tasks), not just opportunistically on the next
 // submission: a retained tf::AsyncTask handle keeps the underlying task node
 // alive, and taskflow destroys the task lambda - and so its captures (scene
 // root, mesh node items) - only when the last handle is released, not at
@@ -36,20 +39,97 @@ namespace editor {
 // captures the Scene_root).
 namespace {
 
-std::unordered_map<std::size_t, tf::AsyncTask> s_item_tasks;
+class Item_task
+{
+public:
+    tf::AsyncTask task;
+    // The task, or one it is chained after, makes an operation.
+    bool          makes_operation{false};
+};
+
+std::unordered_map<std::size_t, Item_task> s_item_tasks;
+
+// A mesh operation that waits until the earlier ones of its items have applied:
+// started sooner, it would read the mesh without their results and replace them.
+class Waiting_request
+{
+public:
+    std::shared_ptr<Scene_root>                                 scene_root;
+    std::vector<std::shared_ptr<erhe::Item_base>>               items;
+    std::function<void(Mesh_operation_parameters&& parameters)> op;
+};
+
+std::deque<Waiting_request> s_waiting_requests; // main thread only, in request order
 
 void purge_completed_tasks()
 {
     std::erase_if(s_item_tasks, [](const auto& entry) {
-        return entry.second.empty() || entry.second.is_done();
+        return entry.second.task.empty() || entry.second.task.is_done();
     });
 }
 
+[[nodiscard]] auto has_common_item(
+    const std::vector<std::shared_ptr<erhe::Item_base>>& lhs,
+    const std::vector<std::shared_ptr<erhe::Item_base>>& rhs
+) -> bool
+{
+    return std::any_of(
+        lhs.begin(), lhs.end(),
+        [&rhs](const std::shared_ptr<erhe::Item_base>& item) {
+            return std::find(rhs.begin(), rhs.end(), item) != rhs.end();
+        }
+    );
+}
+
+// Whether an operation made earlier for one of the items has not applied yet, requests
+// before s_waiting_requests[request_index] included.
+[[nodiscard]] auto has_earlier_operation(
+    App_context&                                         context,
+    const std::vector<std::shared_ptr<erhe::Item_base>>& items,
+    const std::size_t                                    request_index
+) -> bool
+{
+    for (std::size_t i = 0; i < request_index; ++i) {
+        if (has_common_item(s_waiting_requests[i].items, items)) {
+            return true;
+        }
+    }
+    for (const std::shared_ptr<erhe::Item_base>& item : items) {
+        const auto it = s_item_tasks.find(item->get_id());
+        if ((it != s_item_tasks.end()) && it->second.makes_operation && !it->second.task.empty() && !it->second.task.is_done()) {
+            return true;
+        }
+    }
+    // After the tasks: a task queues its operation before it is done.
+    return (context.operation_stack != nullptr) && (context.operation_stack->get_queued_count() > 0);
+}
+
+void start_item_task(
+    App_context&                                                context,
+    const std::shared_ptr<Scene_root>&                          scene_root,
+    const std::vector<std::shared_ptr<erhe::Item_base>>&        input_items,
+    std::function<void(Mesh_operation_parameters&& parameters)> op,
+    bool                                                        op_builds_gpu_meshes
+);
+
 } // anonymous namespace
 
-void purge_completed_item_async_tasks()
+void update_item_async_tasks(App_context& context)
 {
     purge_completed_tasks();
+
+    for (std::size_t i = 0; i < s_waiting_requests.size();) {
+        if (has_earlier_operation(context, s_waiting_requests[i].items, i)) {
+            ++i;
+            continue;
+        }
+        const Waiting_request request = std::move(s_waiting_requests[i]);
+        s_waiting_requests.erase(s_waiting_requests.begin() + static_cast<std::ptrdiff_t>(i));
+        --context.pending_async_ops;
+        if (!request.scene_root->is_closed()) {
+            start_item_task(context, request.scene_root, request.items, request.op, true);
+        }
+    }
 }
 
 void snapshot_component_selection(
@@ -132,40 +212,59 @@ void async_for_nodes_with_mesh(
     if (item_host == nullptr) {
         return;
     }
-    Scene_root* scene_root = static_cast<Scene_root*>(item_host);
     // Held by the task, so the scene and the host pointers its op reads outlive it; the op's own
     // locked sections check that the scene is still open (Scene_task_lock).
-    std::shared_ptr<Scene_root> shared_scene_root = std::dynamic_pointer_cast<Scene_root>(scene_root->shared_from_this());
-    ERHE_VERIFY(shared_scene_root);
+    const std::shared_ptr<Scene_root> scene_root = std::dynamic_pointer_cast<Scene_root>(static_cast<Scene_root*>(item_host)->shared_from_this());
+    ERHE_VERIFY(scene_root);
 
-    std::unique_lock<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> scene_lock{scene_root->item_host_mutex};
-
-    // Gather items with mesh and collect their pending tasks as dependencies
     std::vector<std::shared_ptr<erhe::Item_base>> items;
-    std::vector<tf::AsyncTask> item_tasks;
     for (const std::shared_ptr<erhe::Item_base>& item : input_items) {
-        const bool is_content = erhe::utility::test_bit_set(item->get_flag_bits(), erhe::Item_flags::content);
-        if (!is_content) {
+        if (!erhe::utility::test_bit_set(item->get_flag_bits(), erhe::Item_flags::content)) {
             continue;
         }
-
         const std::shared_ptr<erhe::scene::Node> node = std::dynamic_pointer_cast<erhe::scene::Node>(item);
-        if (!node) {
+        if (!node || !erhe::scene::get_mesh(node.get())) {
             continue;
         }
-        const erhe::scene::Node* raw_node = node.get();
-        std::shared_ptr<erhe::scene::Mesh> mesh = erhe::scene::get_mesh(raw_node);
-        if (!mesh) {
-            continue;
-        }
-        // All participating nodes share one host: the scene_lock above is
-        // only correct under this invariant (callers pass a single scene's
-        // items - the active scene's selection bucket).
+        // Callers pass a single scene's items (the active scene's selection bucket).
         ERHE_VERIFY(item->get_item_host() == item_host);
         items.push_back(item);
-        auto it = s_item_tasks.find(item->get_id());
-        if (it != s_item_tasks.end() && !it->second.empty()) {
-            item_tasks.push_back(it->second);
+    }
+
+    if (op_builds_gpu_meshes && has_earlier_operation(context, items, s_waiting_requests.size())) {
+        ++context.pending_async_ops;
+        s_waiting_requests.push_back(Waiting_request{.scene_root = scene_root, .items = std::move(items), .op = std::move(op)});
+        return;
+    }
+    start_item_task(context, scene_root, items, std::move(op), op_builds_gpu_meshes);
+}
+
+namespace {
+
+void start_item_task(
+    App_context&                                                context,
+    const std::shared_ptr<Scene_root>&                          scene_root,
+    const std::vector<std::shared_ptr<erhe::Item_base>>&        input_items,
+    std::function<void(Mesh_operation_parameters&& parameters)> op,
+    const bool                                                  op_builds_gpu_meshes
+)
+{
+    std::unique_lock<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> scene_lock{scene_root->item_host_mutex};
+
+    // Gather the items with their pending tasks as dependencies. An item that
+    // left the scene while the request waited is dropped.
+    std::vector<std::shared_ptr<erhe::Item_base>> items;
+    std::vector<tf::AsyncTask>                    item_tasks;
+    bool                                          makes_operation = op_builds_gpu_meshes;
+    for (const std::shared_ptr<erhe::Item_base>& item : input_items) {
+        if (item->get_item_host() != static_cast<erhe::Item_host*>(scene_root.get())) {
+            continue;
+        }
+        items.push_back(item);
+        const auto it = s_item_tasks.find(item->get_id());
+        if ((it != s_item_tasks.end()) && !it->second.task.empty()) {
+            item_tasks.push_back(it->second.task);
+            makes_operation = makes_operation || it->second.makes_operation;
         }
     }
 
@@ -187,7 +286,7 @@ void async_for_nodes_with_mesh(
 
     ++context.pending_async_ops;
     auto run_operation =
-        [&context, op, op_builds_gpu_meshes, shared_scene_root, items, selected_facets = std::move(selected_facets), component_selection = std::move(component_selection)]()
+        [&context, op, op_builds_gpu_meshes, scene_root, items, selected_facets = std::move(selected_facets), component_selection = std::move(component_selection)]()
         {
             ++context.running_async_ops;
             // Geometry operations call into Geogram, whose assertion mechanism
@@ -262,19 +361,23 @@ void async_for_nodes_with_mesh(
     tf::AsyncTask task = erhe::task::spawn_dependent(*context.foreground_executor, std::move(run_operation), item_tasks.begin(), item_tasks.end());
 
     for (const std::shared_ptr<erhe::Item_base>& item : items) {
-        s_item_tasks.insert_or_assign(item->get_id(), task);
+        s_item_tasks.insert_or_assign(item->get_id(), Item_task{.task = task, .makes_operation = makes_operation});
     }
 }
+
+} // anonymous namespace
 
 Item_async_task_guard::Item_async_task_guard() = default;
 
 void Item_async_task_guard::clear() noexcept
 {
+    s_waiting_requests.clear();
     s_item_tasks.clear();
 }
 
 Item_async_task_guard::~Item_async_task_guard() noexcept
 {
+    s_waiting_requests.clear();
     s_item_tasks.clear();
 }
 

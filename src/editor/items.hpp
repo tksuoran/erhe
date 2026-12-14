@@ -77,6 +77,8 @@ auto count(const std::vector<std::shared_ptr<erhe::Item_base>>& items) -> std::s
 // on the calling (main) thread instead of dispatching. Pass false for an op
 // that manages its own worker-context scope or does no GPU work (the
 // deferred glTF finalize).
+// An op that builds renderable meshes waits until the operations made earlier for its items
+// have applied (doc/editor/operations.md "Async Execution"). Main thread only.
 void async_for_nodes_with_mesh(
     App_context&                                         context,
     const std::vector<std::shared_ptr<erhe::Item_base>>& items,
@@ -95,12 +97,13 @@ void snapshot_component_selection(
     std::unordered_map<const erhe::geometry::Geometry*, erhe::geometry::operation::Geometry_component_selection>& component_selection
 );
 
-// Drops the handles of completed async tasks. A retained tf::AsyncTask
+// Starts the mesh operations whose items have no earlier operation left to apply, and
+// drops the handles of completed async tasks. A retained tf::AsyncTask
 // handle keeps the whole task node alive - including the task lambda and its
 // captures (scene root, mesh node items); completion alone does not free
 // them. Called once per frame (Editor::tick, main thread) so a closed
 // scene's content is not pinned by handles of its already-finished tasks.
-void purge_completed_item_async_tasks();
+void update_item_async_tasks(App_context& context);
 
 // RAII guard that clears async task handles on destruction.
 // Must be destroyed before the executor and loggers.

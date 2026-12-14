@@ -78,7 +78,7 @@ closing, or it keeps showing / editing / simulating content of a dead scene
   `App_scenes::is_host_registered(item->get_item_host())` (precedent:
   `Geometry_graph_window::resolve_target()`).
 - `Editor::on_close_scene()` arms a **scene-close leak watchdog**: 60 frames
-  after a close it logs a `scene-close leak: ...` warning for every tracked
+  after a close, frames with an async operation pending not counted, it logs a `scene-close leak: ...` warning for every tracked
   item of the closed scene still alive (and an all-released info line when
   clean). Treat these warnings as bugs of this class; when touching close /
   teardown paths, close a scene and grep `logs/log.txt` for

@@ -52,6 +52,8 @@
 
 #include <cmath>
 #include <limits>
+#include <optional>
+#include <utility>
 
 using erhe::geometry::to_geo_mat4f;
 
@@ -65,7 +67,7 @@ Catmull_clark_subdivision_operation::Catmull_clark_subdivision_operation(Mesh_op
         [post_process_flags](
             const erhe::geometry::Geometry& before_geometry,
             erhe::geometry::Geometry&       after_geometry,
-            erhe::scene::Node*              /*node*/,
+            const Mesh_operation_source&    /*source*/,
             const std::set<GEO::index_t>*   selected_facets,
             const erhe::geometry::operation::Geometry_component_selection* remap_source,
             erhe::geometry::operation::Geometry_component_selection*       remap_destination
@@ -85,7 +87,7 @@ Sqrt3_subdivision_operation::Sqrt3_subdivision_operation(Mesh_operation_paramete
         [post_process_flags](
             const erhe::geometry::Geometry& before_geometry,
             erhe::geometry::Geometry&       after_geometry,
-            erhe::scene::Node*              /*node*/,
+            const Mesh_operation_source&    /*source*/,
             const std::set<GEO::index_t>*   selected_facets,
             const erhe::geometry::operation::Geometry_component_selection* remap_source,
             erhe::geometry::operation::Geometry_component_selection*       remap_destination
@@ -113,7 +115,7 @@ Join_operation::Join_operation(Mesh_operation_parameters&& context)
         [](
             const erhe::geometry::Geometry& before_geometry,
             erhe::geometry::Geometry&       after_geometry,
-            erhe::scene::Node*              /*node*/,
+            const Mesh_operation_source&    /*source*/,
             const std::set<GEO::index_t>*   selected_facets,
             const erhe::geometry::operation::Geometry_component_selection* remap_source,
             erhe::geometry::operation::Geometry_component_selection*       remap_destination
@@ -133,7 +135,7 @@ Kis_operation::Kis_operation(Mesh_operation_parameters&& context, float height)
         [height](
             const erhe::geometry::Geometry& before_geometry,
             erhe::geometry::Geometry&       after_geometry,
-            erhe::scene::Node*              /*node*/,
+            const Mesh_operation_source&    /*source*/,
             const std::set<GEO::index_t>*   selected_facets,
             const erhe::geometry::operation::Geometry_component_selection* remap_source,
             erhe::geometry::operation::Geometry_component_selection*       remap_destination
@@ -153,7 +155,7 @@ Subdivide_operation::Subdivide_operation(Mesh_operation_parameters&& context)
         [](
             const erhe::geometry::Geometry& before_geometry,
             erhe::geometry::Geometry&       after_geometry,
-            erhe::scene::Node*              /*node*/,
+            const Mesh_operation_source&    /*source*/,
             const std::set<GEO::index_t>*   selected_facets,
             const erhe::geometry::operation::Geometry_component_selection* remap_source,
             erhe::geometry::operation::Geometry_component_selection*       remap_destination
@@ -173,7 +175,7 @@ Meta_operation::Meta_operation(Mesh_operation_parameters&& context)
         [](
             const erhe::geometry::Geometry& before_geometry,
             erhe::geometry::Geometry&       after_geometry,
-            erhe::scene::Node*              /*node*/,
+            const Mesh_operation_source&    /*source*/,
             const std::set<GEO::index_t>*   selected_facets,
             const erhe::geometry::operation::Geometry_component_selection* remap_source,
             erhe::geometry::operation::Geometry_component_selection*       remap_destination
@@ -193,7 +195,7 @@ Gyro_operation::Gyro_operation(Mesh_operation_parameters&& context, float ratio)
         [ratio](
             const erhe::geometry::Geometry& before_geometry,
             erhe::geometry::Geometry&       after_geometry,
-            erhe::scene::Node*              /*node*/,
+            const Mesh_operation_source&    /*source*/,
             const std::set<GEO::index_t>*   selected_facets,
             const erhe::geometry::operation::Geometry_component_selection* remap_source,
             erhe::geometry::operation::Geometry_component_selection*       remap_destination
@@ -213,7 +215,7 @@ Chamfer3_operation::Chamfer3_operation(Mesh_operation_parameters&& context, floa
         [bevel_ratio](
             const erhe::geometry::Geometry& before_geometry,
             erhe::geometry::Geometry&       after_geometry,
-            erhe::scene::Node*              /*node*/,
+            const Mesh_operation_source&    /*source*/,
             const std::set<GEO::index_t>*   selected_facets,
             const erhe::geometry::operation::Geometry_component_selection* remap_source,
             erhe::geometry::operation::Geometry_component_selection*       remap_destination
@@ -249,7 +251,7 @@ Truncate_operation::Truncate_operation(Mesh_operation_parameters&& context, floa
         [ratio](
             const erhe::geometry::Geometry& before_geometry,
             erhe::geometry::Geometry&       after_geometry,
-            erhe::scene::Node*              /*node*/,
+            const Mesh_operation_source&    /*source*/,
             const std::set<GEO::index_t>*   selected_facets,
             const erhe::geometry::operation::Geometry_component_selection* remap_source,
             erhe::geometry::operation::Geometry_component_selection*       remap_destination
@@ -269,7 +271,7 @@ Merge_faces_operation::Merge_faces_operation(Mesh_operation_parameters&& context
         [](
             const erhe::geometry::Geometry& before_geometry,
             erhe::geometry::Geometry&       after_geometry,
-            erhe::scene::Node*              /*node*/,
+            const Mesh_operation_source&    /*source*/,
             const std::set<GEO::index_t>*   selected_facets,
             const erhe::geometry::operation::Geometry_component_selection* remap_source,
             erhe::geometry::operation::Geometry_component_selection*       remap_destination
@@ -319,7 +321,7 @@ Delete_components_operation::Delete_components_operation(
         [delete_context](
             const erhe::geometry::Geometry& before_geometry,
             erhe::geometry::Geometry&       after_geometry,
-            erhe::scene::Node*              /*node*/,
+            const Mesh_operation_source&    /*source*/,
             const std::set<GEO::index_t>*   /*selected_facets*/,
             const erhe::geometry::operation::Geometry_component_selection* remap_source,
             erhe::geometry::operation::Geometry_component_selection*       remap_destination
@@ -342,7 +344,7 @@ Dissolve_faces_operation::Dissolve_faces_operation(
         [options](
             const erhe::geometry::Geometry& before_geometry,
             erhe::geometry::Geometry&       after_geometry,
-            erhe::scene::Node*              /*node*/,
+            const Mesh_operation_source&    /*source*/,
             const std::set<GEO::index_t>*   /*selected_facets*/,
             const erhe::geometry::operation::Geometry_component_selection* remap_source,
             erhe::geometry::operation::Geometry_component_selection*       remap_destination
@@ -365,7 +367,7 @@ Dissolve_edges_operation::Dissolve_edges_operation(
         [options](
             const erhe::geometry::Geometry& before_geometry,
             erhe::geometry::Geometry&       after_geometry,
-            erhe::scene::Node*              /*node*/,
+            const Mesh_operation_source&    /*source*/,
             const std::set<GEO::index_t>*   /*selected_facets*/,
             const erhe::geometry::operation::Geometry_component_selection* remap_source,
             erhe::geometry::operation::Geometry_component_selection*       remap_destination
@@ -388,7 +390,7 @@ Dissolve_vertices_operation::Dissolve_vertices_operation(
         [options](
             const erhe::geometry::Geometry& before_geometry,
             erhe::geometry::Geometry&       after_geometry,
-            erhe::scene::Node*              /*node*/,
+            const Mesh_operation_source&    /*source*/,
             const std::set<GEO::index_t>*   /*selected_facets*/,
             const erhe::geometry::operation::Geometry_component_selection* remap_source,
             erhe::geometry::operation::Geometry_component_selection*       remap_destination
@@ -415,7 +417,7 @@ Dissolve_limited_operation::Dissolve_limited_operation(
         [options, whole_mesh](
             const erhe::geometry::Geometry& before_geometry,
             erhe::geometry::Geometry&       after_geometry,
-            erhe::scene::Node*              /*node*/,
+            const Mesh_operation_source&    /*source*/,
             const std::set<GEO::index_t>*   /*selected_facets*/,
             const erhe::geometry::operation::Geometry_component_selection* remap_source,
             erhe::geometry::operation::Geometry_component_selection*       remap_destination
@@ -456,14 +458,14 @@ Merge_vertices_operation::Merge_vertices_operation(
         [options, world_position](
             const erhe::geometry::Geometry& before_geometry,
             erhe::geometry::Geometry&       after_geometry,
-            erhe::scene::Node*              node,
+            const Mesh_operation_source&    source,
             const std::set<GEO::index_t>*   /*selected_facets*/,
             const erhe::geometry::operation::Geometry_component_selection* remap_source,
             erhe::geometry::operation::Geometry_component_selection*       remap_destination
         ) -> void {
             erhe::geometry::operation::Merge_vertices_options entry_options = options;
-            if (world_position.has_value() && (node != nullptr)) {
-                const glm::vec3 local_position = node->transform_point_from_world_to_local(world_position.value());
+            if (world_position.has_value()) {
+                const glm::vec3 local_position = glm::vec3{source.node_from_world * glm::vec4{world_position.value(), 1.0f}};
                 entry_options.position = GEO::vec3f{local_position.x, local_position.y, local_position.z};
             }
             erhe::geometry::operation::Component_remap remap{remap_source, remap_destination};
@@ -488,7 +490,7 @@ Merge_by_distance_operation::Merge_by_distance_operation(
         [options, whole_mesh](
             const erhe::geometry::Geometry& before_geometry,
             erhe::geometry::Geometry&       after_geometry,
-            erhe::scene::Node*              /*node*/,
+            const Mesh_operation_source&    /*source*/,
             const std::set<GEO::index_t>*   /*selected_facets*/,
             const erhe::geometry::operation::Geometry_component_selection* remap_source,
             erhe::geometry::operation::Geometry_component_selection*       remap_destination
@@ -512,7 +514,7 @@ Subdivide_edges_operation::Subdivide_edges_operation(
         [options](
             const erhe::geometry::Geometry& before_geometry,
             erhe::geometry::Geometry&       after_geometry,
-            erhe::scene::Node*              /*node*/,
+            const Mesh_operation_source&    /*source*/,
             const std::set<GEO::index_t>*   /*selected_facets*/,
             const erhe::geometry::operation::Geometry_component_selection* remap_source,
             erhe::geometry::operation::Geometry_component_selection*       remap_destination
@@ -545,7 +547,7 @@ Split_components_operation::Split_components_operation(Mesh_operation_parameters
         [](
             const erhe::geometry::Geometry& before_geometry,
             erhe::geometry::Geometry&       after_geometry,
-            erhe::scene::Node*              /*node*/,
+            const Mesh_operation_source&    /*source*/,
             const std::set<GEO::index_t>*   /*selected_facets*/,
             const erhe::geometry::operation::Geometry_component_selection* remap_source,
             erhe::geometry::operation::Geometry_component_selection*       remap_destination
@@ -580,14 +582,14 @@ Rip_vertices_operation::Rip_vertices_operation(
         [options, world_position](
             const erhe::geometry::Geometry& before_geometry,
             erhe::geometry::Geometry&       after_geometry,
-            erhe::scene::Node*              node,
+            const Mesh_operation_source&    source,
             const std::set<GEO::index_t>*   /*selected_facets*/,
             const erhe::geometry::operation::Geometry_component_selection* remap_source,
             erhe::geometry::operation::Geometry_component_selection*       remap_destination
         ) -> void {
             const erhe::geometry::operation::Geometry_component_selection& selection = selection_or_empty(remap_source);
             erhe::geometry::operation::Rip_options entry_options = options;
-            if (world_position.has_value() && (node != nullptr)) {
+            if (world_position.has_value()) {
                 // Toward the point from the centroid of the torn vertices.
                 std::set<GEO::index_t> torn = selection.vertices;
                 if (torn.empty()) {
@@ -607,7 +609,7 @@ Rip_vertices_operation::Rip_vertices_operation(
                 }
                 if (count > 0) {
                     centroid = centroid / static_cast<float>(count);
-                    const glm::vec3 local_position = node->transform_point_from_world_to_local(world_position.value());
+                    const glm::vec3 local_position = glm::vec3{source.node_from_world * glm::vec4{world_position.value(), 1.0f}};
                     entry_options.direction = GEO::vec3f{local_position.x, local_position.y, local_position.z} - centroid;
                 }
             }
@@ -626,7 +628,7 @@ Fill_operation::Fill_operation(Mesh_operation_parameters&& context)
         [](
             const erhe::geometry::Geometry& before_geometry,
             erhe::geometry::Geometry&       after_geometry,
-            erhe::scene::Node*              /*node*/,
+            const Mesh_operation_source&    /*source*/,
             const std::set<GEO::index_t>*   /*selected_facets*/,
             const erhe::geometry::operation::Geometry_component_selection* remap_source,
             erhe::geometry::operation::Geometry_component_selection*       remap_destination
@@ -647,7 +649,7 @@ Connect_vertices_operation::Connect_vertices_operation(Mesh_operation_parameters
         [](
             const erhe::geometry::Geometry& before_geometry,
             erhe::geometry::Geometry&       after_geometry,
-            erhe::scene::Node*              /*node*/,
+            const Mesh_operation_source&    /*source*/,
             const std::set<GEO::index_t>*   /*selected_facets*/,
             const erhe::geometry::operation::Geometry_component_selection* remap_source,
             erhe::geometry::operation::Geometry_component_selection*       remap_destination
@@ -671,7 +673,7 @@ Bridge_loops_operation::Bridge_loops_operation(
         [options](
             const erhe::geometry::Geometry& before_geometry,
             erhe::geometry::Geometry&       after_geometry,
-            erhe::scene::Node*              /*node*/,
+            const Mesh_operation_source&    /*source*/,
             const std::set<GEO::index_t>*   /*selected_facets*/,
             const erhe::geometry::operation::Geometry_component_selection* remap_source,
             erhe::geometry::operation::Geometry_component_selection*       remap_destination
@@ -692,7 +694,7 @@ Flip_facets_operation::Flip_facets_operation(Mesh_operation_parameters&& context
         [](
             const erhe::geometry::Geometry& before_geometry,
             erhe::geometry::Geometry&       after_geometry,
-            erhe::scene::Node*              /*node*/,
+            const Mesh_operation_source&    /*source*/,
             const std::set<GEO::index_t>*   /*selected_facets*/,
             const erhe::geometry::operation::Geometry_component_selection* remap_source,
             erhe::geometry::operation::Geometry_component_selection*       remap_destination
@@ -724,7 +726,7 @@ Recalculate_normals_operation::Recalculate_normals_operation(
         [side, whole_mesh](
             const erhe::geometry::Geometry& before_geometry,
             erhe::geometry::Geometry&       after_geometry,
-            erhe::scene::Node*              /*node*/,
+            const Mesh_operation_source&    /*source*/,
             const std::set<GEO::index_t>*   /*selected_facets*/,
             const erhe::geometry::operation::Geometry_component_selection* remap_source,
             erhe::geometry::operation::Geometry_component_selection*       remap_destination
@@ -808,12 +810,10 @@ Bake_transform_operation::Bake_transform_operation(Mesh_operation_parameters&& c
         [&](
             const erhe::geometry::Geometry& before_geometry,
             erhe::geometry::Geometry&       after_geometry,
-            erhe::scene::Node*              node
+            const Mesh_operation_source&    source
         ) -> void
         {
-            const glm::mat4 transform = m_parameters.transform.has_value()
-                ? m_parameters.transform.value()
-                : node->world_from_node();
+            const glm::mat4 transform = source.transform.value_or(source.world_from_node);
             erhe::geometry::operation::bake_transform(before_geometry, after_geometry, to_geo_mat4f(transform));
         }
     );
@@ -909,18 +909,18 @@ Make_atlas_operation::Make_atlas_operation(
         [usage_index, hard_angles_threshold, parameterizer, packer, lightmap_texels_per_meter, chart_gutter_texels, chart_min_side_texels, report, per_facet_chart_order = std::move(per_facet_chart_order)](
             const erhe::geometry::Geometry& source,
             erhe::geometry::Geometry&       destination,
-            erhe::scene::Node*              node
+            const Mesh_operation_source&    mesh_source
         ) {
             // Mesh-local density = world density times the node's linear
             // scale (uniform-scale approximation from the 3x3 determinant).
             double density = 0.0;
             if (lightmap_texels_per_meter > 0.0f) {
-                const float det = (node != nullptr) ? glm::determinant(glm::mat3{node->world_from_node()}) : 1.0f;
+                const float det = glm::determinant(glm::mat3{mesh_source.world_from_node});
                 density = static_cast<double>(lightmap_texels_per_meter) * std::pow(static_cast<double>(std::abs(det)), 1.0 / 3.0);
             }
-            const auto order_it = per_facet_chart_order.find(&source);
+            const auto order_it = per_facet_chart_order.find(mesh_source.scene_geometry);
             const std::vector<float>* const order_keys = (order_it != per_facet_chart_order.end()) ? &order_it->second : nullptr;
-            const std::string subject = (node != nullptr) ? node->get_name() : source.get_name();
+            const std::string& subject = mesh_source.name;
             // Geogram parameterizers (ABF++ & co) throw on assertion
             // failures for degenerate input. Retry once with the per-facet
             // parameterizer, which skips Geogram entirely and cannot throw,
@@ -1074,8 +1074,8 @@ auto Binary_mesh_operation::make_operations(
     if (item_host == nullptr) {
         return {};
     }
-    const Scene_task_lock scene_lock{*item_host};
-    if (!scene_lock.is_scene_open()) {
+    std::optional<Scene_task_lock> scene_lock{std::in_place, *item_host};
+    if (!scene_lock->is_scene_open()) {
         // The compound is refused through this child (Compound_operation::execute).
         std::shared_ptr<Mesh_operation> refused = std::make_shared<Mesh_operation>(
             Mesh_operation_parameters{.context = parameters.context, .build_info = parameters.build_info}
@@ -1126,7 +1126,10 @@ auto Binary_mesh_operation::make_operations(
             if (!geometry) {
                 continue;
             }
-            entries.emplace_back(geometry, target_from_entry_node);
+            // A copy: in-place edits write the scene's geometry under the lock.
+            std::shared_ptr<erhe::geometry::Geometry> geometry_copy = std::make_shared<erhe::geometry::Geometry>();
+            geometry_copy->copy_with_transform(*geometry, to_geo_mat4f(glm::mat4{1.0f}));
+            entries.emplace_back(std::move(geometry_copy), target_from_entry_node);
             if (normal_style == erhe::primitive::Normal_style::none) {
                 normal_style = shape->get_normal_style();
             }
@@ -1140,6 +1143,16 @@ auto Binary_mesh_operation::make_operations(
         log_operations->info("CSG {}: need a target mesh node plus at least one tool mesh node", operation_name);
         return {};
     }
+
+    const Mesh_operation::Entry::Version           physics_before    = Mesh_operation::capture_physics(*target_node.get());
+    const std::vector<erhe::scene::Mesh_primitive> primitives_before = target_mesh->get_primitives();
+    std::vector<std::shared_ptr<erhe::Hierarchy>>  tool_parents;
+    tool_parents.reserve(tool_nodes.size());
+    for (const std::shared_ptr<erhe::scene::Node>& tool_node : tool_nodes) {
+        tool_parents.push_back(tool_node->get_parent().lock());
+    }
+    // The boolean works on the copies: the main thread does not wait for it.
+    scene_lock.reset();
 
     // Merge inputs into the target's local space and run the boolean. The CSG
     // implementations (and merge) reach Geogram, which must not run
@@ -1190,13 +1203,12 @@ auto Binary_mesh_operation::make_operations(
 
     // The result replaces the target mesh's primitives in place; the target
     // keeps its material unless it had none (then the first tool material).
-    const Mesh_operation::Entry::Version physics_before = Mesh_operation::capture_physics(*target_node.get());
     Mesh_operation::Entry entry{
         .scene_mesh = target_mesh,
         .before = {
             .collision_shape       = physics_before.collision_shape,
             .motion_mode           = physics_before.motion_mode,
-            .primitives            = target_mesh->get_primitives(),
+            .primitives            = primitives_before,
             .collision_shape_scale = physics_before.collision_shape_scale
         },
         .after = {
@@ -1241,13 +1253,13 @@ auto Binary_mesh_operation::make_operations(
 
     Compound_operation::Parameters compound_operation_parameters;
     compound_operation_parameters.operations.push_back(std::move(mesh_operation));
-    for (const std::shared_ptr<erhe::scene::Node>& tool_node : tool_nodes) {
+    for (std::size_t i = 0, end = tool_nodes.size(); i < end; ++i) {
         compound_operation_parameters.operations.push_back(
             std::make_shared<Item_insert_remove_operation>(
                 Item_insert_remove_operation::Parameters{
                     .context = parameters.context,
-                    .item    = tool_node,
-                    .parent  = tool_node->get_parent().lock(),
+                    .item    = tool_nodes[i],
+                    .parent  = tool_parents[i],
                     .mode    = Item_insert_remove_operation::Mode::remove
                 }
             )

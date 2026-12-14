@@ -553,8 +553,7 @@ plan.
   embree branch of `erhe::raytrace::start_thread_pool()` are not compiled
   yet; the first build on each platform is their check.
 - Open items found on the way (`doc/plans/open_items.md`): the thread
-  sanitizer run of scene close under tasks; `Mesh_operation::make_entries()`
-  holding the scene lock across its geometry work; verify checks that
+  sanitizer run of scene close under tasks; verify checks that
   depend on the window set of `desktop_windows.json`.
 - Not enforced in code: D3.5 (a `Scene_root` is never constructed by
   background work). The oneTBB warm-up of D3.4 waits until every worker has

@@ -21,10 +21,11 @@ Exit code 0 when every check passes.
 import argparse
 import os
 import sys
+import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from erhe_mcp import McpClient, check_true, report  # noqa: E402
-from geometry_spreadsheet_verify import DEFAULT_EDITOR, launch_editor  # noqa: E402
+from erhe_mcp import check_true, report  # noqa: E402
+from prepared_asset_verify import add_editor_arguments, editor_client  # noqa: E402
 
 BOXES = ["order_a", "order_b", "order_c"]
 
@@ -40,6 +41,13 @@ class Editor:
     def advance(self, frames=3):
         for _ in range(frames):
             self.call("advance_time", {"seconds": 0.016})
+
+    def wait_idle(self, timeout=60.0):
+        """Returns once no geometry operation runs or waits to apply."""
+        deadline = time.monotonic() + timeout
+        while not self.call("get_async_status")["idle"]:
+            if time.monotonic() > deadline:
+                raise RuntimeError("the editor does not become idle")
 
     def order(self):
         """(parent id, name) of every node, in scene tree walk order."""
@@ -68,6 +76,7 @@ def check_order(e, label, expected):
 def check_operation(e, label, baseline, run):
     """Run one edit, then its undo; the order must match the baseline after each."""
     run()
+    e.wait_idle()
     e.advance(3)
     check_order(e, f"{label}: order kept ({e.top_undo()})", baseline)
     e.undo()
@@ -173,20 +182,11 @@ def run_checks(e):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--editor", default=DEFAULT_EDITOR)
+    add_editor_arguments(parser)
     args = parser.parse_args()
-
-    process, port = launch_editor(args.editor)
-    try:
-        client = McpClient(port)
+    with editor_client(args) as client:
         scene = client.call("list_scenes")["scenes"][0]["name"]
         run_checks(Editor(client, scene))
-    finally:
-        try:
-            McpClient(port).call("request_exit", {})
-            process.wait(timeout=30)
-        except Exception:
-            process.kill()
     return report()
 
 

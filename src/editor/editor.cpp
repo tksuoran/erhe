@@ -1855,11 +1855,12 @@ public:
 
         m_app_message_bus->update(); // Flushes queued messages
 
-        // Release completed per-item async task handles: a retained handle
+        // Start the mesh operations that waited for an earlier one to apply, and
+        // release completed per-item async task handles: a retained handle
         // keeps the task lambda's captures (scene root, mesh nodes) alive
         // past completion and would pin a closed scene's content (see
         // items.cpp).
-        purge_completed_item_async_tasks();
+        update_item_async_tasks(m_app_context);
 
         // Scene-close leak watchdog: arms watches for scenes closed by the
         // pump above (after EVERY close_scene subscriber has run) and checks
@@ -5433,6 +5434,11 @@ public:
                 m_asset_manager->courtesy_unload_container(watch.courtesy_unload_record);
                 watch.courtesy_unload_record = 0;
             }
+        }
+
+        // An async operation holds its scene until it is done, however many frames that takes.
+        if (m_app_context.pending_async_ops.load() > 0) {
+            return;
         }
 
         for (std::size_t i = 0; i < m_scene_close_leak_watches.size(); ) {

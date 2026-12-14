@@ -7089,6 +7089,50 @@ namespace {
 
 } // anonymous namespace
 
+// Geometry operations requested while earlier ones of the same mesh are still
+// running each work on the result of the one before (doc/editor/operations.md
+// "Async Execution").
+TEST_F(Mcp_test, chained_mesh_operations_each_apply_to_the_result_of_the_one_before)
+{
+    Mcp_env&           env    = Mcp_env::get();
+    Mcp_client&        client = env.client();
+    const std::string& scene  = env.scene_name();
+    const std::string  name   = "chained_operations_box";
+
+    const std::size_t mesh = create_mesh_node(client, scene, name, 3.0);
+    ASSERT_NE(mesh, 0u);
+    ASSERT_TRUE(wait_until_idle(client, 30000));
+    const auto facet_count = [&client, &scene, &name]() -> int {
+        Mcp_client::Tool_result details = client.call_tool("get_node_details", json{{"scene_name", scene}, {"node_name", name}});
+        EXPECT_FALSE(details.is_error) << details.text;
+        const json mesh_json = details.payload.value("mesh", json{});
+        return mesh_json.is_object() ? mesh_json.value("facet_count", -1) : -1;
+    };
+    const int facets_before = facet_count();
+    ASSERT_GT(facets_before, 0);
+
+    constexpr int step_count = 3;
+    int expected = facets_before;
+    for (int i = 0; i < step_count; ++i) {
+        Mcp_client::Tool_result subdivide = client.call_tool("catmull_clark", json{{"scene_name", scene}, {"node_name", name}});
+        ASSERT_FALSE(subdivide.is_error) << subdivide.text;
+        expected *= 4;
+    }
+    ASSERT_TRUE(wait_until_idle(client, 60000));
+    EXPECT_EQ(facet_count(), expected);
+
+    for (int i = 0; i < step_count; ++i) {
+        Mcp_client::Tool_result undone = client.call_tool("undo", json::object());
+        ASSERT_FALSE(undone.is_error) << undone.text;
+        advance_frames(client, 2);
+        expected /= 4;
+        EXPECT_EQ(facet_count(), expected) << "undo " << i;
+    }
+
+    EXPECT_FALSE(client.call_tool("delete_nodes", json{{"scene_name", scene}, {"names", {name}}}).is_error);
+    advance_frames(client, 3);
+}
+
 // A registered mesh mirrored by its scale moves to the draw lists of the other
 // winding and back (doc/erhe/draw_list_renderer.md R10b).
 TEST_F(Mcp_test, a_mirrored_scale_moves_a_mesh_to_the_lists_of_the_other_winding)

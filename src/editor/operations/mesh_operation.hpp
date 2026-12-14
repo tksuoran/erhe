@@ -4,6 +4,7 @@
 
 #include "erhe_geometry/operation/geometry_operation.hpp"
 #include "erhe_primitive/build_info.hpp"
+#include "erhe_primitive/primitive.hpp"
 #include "erhe_physics/irigid_body.hpp"
 #include "erhe_scene/mesh.hpp"
 
@@ -75,6 +76,18 @@ public:
     //         Compound_operation::Parameters&
     //     )
     // >                           make_operations_result_callback;
+};
+
+// What a geometry operation may read of the mesh it works on: captured under the scene lock,
+// since the operation itself runs without it.
+class Mesh_operation_source
+{
+public:
+    std::string                     name;
+    glm::mat4                       world_from_node{1.0f};
+    glm::mat4                       node_from_world{1.0f};
+    std::optional<glm::mat4>        transform{};             // Mesh_operation_parameters::transform of this node
+    const erhe::geometry::Geometry* scene_geometry{nullptr}; // identity only: the operation reads a copy
 };
 
 class Mesh_operation : public Operation
@@ -154,7 +167,7 @@ public:
             void(
                 const erhe::geometry::Geometry&                               before_geometry,
                 erhe::geometry::Geometry&                                     after_geometry,
-                erhe::scene::Node*                                            node,
+                const Mesh_operation_source&                                  source,
                 const std::set<GEO::index_t>*                                 selected_facets,
                 const erhe::geometry::operation::Geometry_component_selection* remap_source,
                 erhe::geometry::operation::Geometry_component_selection*       remap_destination
@@ -166,7 +179,7 @@ public:
             void(
                 const erhe::geometry::Geometry& before_geometry,
                 erhe::geometry::Geometry&       after_geo_mesh,
-                erhe::scene::Node*              node
+                const Mesh_operation_source&    source
             )
         > geometry_operation
     );
@@ -178,7 +191,6 @@ public:
             )
         > geometry_operation
     );
-    void make_entries(std::function<void(const std::shared_ptr<erhe::scene::Mesh>& mesh)> mesh_operation);
 
 protected:
     auto describe_entries() const -> std::string;
@@ -194,6 +206,40 @@ protected:
     // different meshes run in parallel on worker threads) sets this false
     // in its constructor BEFORE calling make_entries().
     bool                      m_callback_requires_geogram_lock{true};
+
+private:
+    class Captured_primitive
+    {
+    public:
+        Mesh_operation_source                        source;
+        std::shared_ptr<erhe::geometry::Geometry>    geometry;
+        std::shared_ptr<erhe::primitive::Material>   material;
+        std::optional<erhe::primitive::Lod_settings> lod_settings;
+        erhe::primitive::Normal_style                normal_style;
+    };
+    class Captured_mesh
+    {
+    public:
+        Entry                           entry;
+        std::vector<Captured_primitive> primitives{};
+    };
+
+    // Reads the meshes of the items under the scene lock; false when there is nothing to work on.
+    [[nodiscard]] auto capture_meshes(std::vector<Captured_mesh>& out_meshes) -> bool;
+
+    void make_entry(
+        Captured_mesh& captured_mesh,
+        const std::function<
+            void(
+                const erhe::geometry::Geometry&,
+                erhe::geometry::Geometry&,
+                const Mesh_operation_source&,
+                const std::set<GEO::index_t>*,
+                const erhe::geometry::operation::Geometry_component_selection*,
+                erhe::geometry::operation::Geometry_component_selection*
+            )
+        >& geometry_operation
+    );
 };
 
 }
