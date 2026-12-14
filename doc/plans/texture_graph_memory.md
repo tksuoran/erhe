@@ -64,10 +64,14 @@ the `nonfinite` failure was the count itself, whose test in the shader
 NVIDIA's compiler removed. The test
 times and how to run scripts side by side are in
 `doc/plans/test_process_launches.md`; a Release tree with tests exists
-beside the Debug one. The user has not
-tested steps 1 to 5 in a window yet: a reload that bakes nothing, the "Texture
-Graph Bakes" switch, the two "Cache Limit" rows, and a prepared asset started
-twice with its source moved away.
+beside the Debug one. The
+windowed user test of steps 1 to 5 is replaced by measurements (user,
+2026-12-14: the logs and times show it better), Linux Debug, scene of 14
+graphs, the rows driven in the UI: a reload takes 3.2 s, 13 graphs from the
+editor asset, nothing encoded; the "Texture Graph Bakes" row switches
+687 MiB to 210 MiB in 1.9 s and back in 1.7 s, nothing baked or encoded; the
+two "Cache Limit" rows take a typed value; a `pc` prepared asset without its
+source starts in 25.3 s, then in 2.3 s with 11 graphs from the cache database.
 
 Step 6 (Quest 3, release APK, 2026-12-14, off-head, `load_scene` of the Quest
 export of the 14 graph scene: 12 graphs, 2 as their bakes):
@@ -172,8 +176,7 @@ Built: `doc/editor/prepared_assets.md` "Cache database".
 7. **Final pass**: the scripts pass (Linux Vulkan Debug, 2026-12-14): `ctest`
    177 of 177, `texture_graph_smoke_test.py` 1138 of 1138,
    `material_maker_import_verify.py` 342 of 342 without its `.usda` legs,
-   `prepared_asset_verify.py` 403 of 403. The user's windowed test ("State")
-   remains.
+   `prepared_asset_verify.py` 403 of 403. The windowed checks are done ("State").
 
 Each step moves what it builds into `doc/editor/graph_texture.md`,
 `doc/editor/prepared_assets.md` or `doc/erhe/asset_store.md`; the last one
