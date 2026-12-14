@@ -12,7 +12,9 @@ them, so a session loads this page, one topic file and that topic's documents.
   another session (`/clear` first). Each file names what to read first and
   keeps items that touch the same code next to each other.
 - The groups of a file say who can close an item: "An agent can close" (no
-  user decision, no particular machine), "Needs another platform or hardware",
+  user decision, no particular machine; a build option no existing tree has,
+  such as another physics, raytrace or USD library, is one configure away and
+  belongs here), "Needs another platform or hardware",
   "Needs the user" (a windowed test, a ruling, a review), "On hold" (until the
   user asks).
 - Read a file's groups from the top, the items of "An agent can close" in

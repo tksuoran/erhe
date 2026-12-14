@@ -27,6 +27,13 @@ physics: `doc/editor/physics.md`.
   `ICollision_shape::get_penetration_depth()` (`box3d_collision_shape.cpp`,
   used by `find_overlaps()`), `set_collision_shape()` and the shape scale
   paths.
+- `erhe::raytrace` hit filters (`doc/erhe/raytrace.md` "Hit filters"): the
+  tinybvh and embree paths are verified only by `erhe_raytrace_tests` in
+  macOS arm64 Debug scratch builds (tinybvh 55/55, embree 36/36 without the
+  `Hierarchy` tests, which abort in Embree's instance stack on nested
+  instances); the editor has not run on either backend (a tree with
+  `-DERHE_RAYTRACE_LIBRARY=tinybvh` or `embree`).
+  `scripts/test_raytrace_all_backends.bat` covers the backends on Windows.
 
 ## Needs another platform or hardware
 
@@ -37,12 +44,6 @@ physics: `doc/editor/physics.md`.
   the explicit mass its brush wrote then. An implicit imported collider on a
   node without a mesh, or a compound with a rotated child, under a scale the
   backend cannot take, gets the nearest valid scale with a warning.
-- `erhe::raytrace` hit filters (`doc/erhe/raytrace.md` "Hit filters"): the
-  tinybvh and embree paths are verified only by `erhe_raytrace_tests` in
-  macOS arm64 Debug scratch builds (tinybvh 55/55, embree 36/36 without the
-  `Hierarchy` tests, which abort in Embree's instance stack on nested
-  instances); the editor has not run on either backend.
-  `scripts/test_raytrace_all_backends.bat` covers the backends on Windows.
 - Three Scene Hierarchy MCP tests failed on one machine (suspected: the
   ini's Scene Hierarchy height 37); `ctest -L editor` passes in full on
   macOS at 3b181b4f4; re-check on Windows.

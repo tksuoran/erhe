@@ -39,6 +39,13 @@ save: `doc/editor/scene_serialization.md`.
   without an image.
 - Existing erhe-saved scenes whose settings are all defaults open with a copy
   of the editor's export settings; verify Prepare and Export on one.
+- In a tree with `-DERHE_USD_LIBRARY=lightusd` (no tree on the Linux machine
+  has it yet): the USD refusal of Export is untested, and the USD save's
+  warning for a Curve node (`doc/editor/curves.md` "USD") has not been
+  compiled.
+- A USD scene save writes every library material but only the textures a
+  material slot names by source file: an unused library texture is lost
+  (`doc/editor/scene_serialization.md` "Library" covers glTF only).
 
 ## Needs another platform or hardware
 
@@ -50,13 +57,6 @@ save: `doc/editor/scene_serialization.md`.
 - On Windows, renaming over a prepared asset that a prepared run holds open
   fails the Export (documented, not run); deleting a prepared asset while a
   run holds it is untested.
-- The USD refusal of Export is untested (no LightUSD build).
-- A USD scene save writes every library material but only the textures a
-  material slot names by source file: an unused library texture is lost
-  (`doc/editor/scene_serialization.md` "Library" covers glTF only).
-- Curves: the USD save's warning for a Curve node (`doc/editor/curves.md`
-  "USD") has not been compiled; the build trees use
-  `ERHE_USD_LIBRARY=none`.
 
 ## Needs the user
 
