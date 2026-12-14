@@ -1366,8 +1366,8 @@ a pin that no longer matches is not connected, and the log names the link.
 Material Maker's license text beside the assets (`LICENSE.md`).
 `texture_group_library.{hpp,cpp}` lists the directory once, when
 `Texture_graph_window` is constructed on the main thread, sorted by name
-(`std::filesystem` on the desktop, `SDL_EnumerateDirectory()` on Android,
-where `res/` is in the APK's assets; files are read with
+(`std::filesystem` on the desktop, `SDL_EnumerateDirectory()` with an
+`assets://` path on Android, where `res/` is in the APK's assets; files are read with
 `erhe::file::read()`). Each file is parsed at the listing, since the
 palette needs its label and category, and its JSON is kept. A file whose
 name is a descriptor or a built-in node type is skipped with an error.

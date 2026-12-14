@@ -32,7 +32,8 @@ constexpr std::string_view c_json_extension{".json"};
 {
     std::vector<std::string> names;
 #if defined(ERHE_OS_ANDROID)
-    const std::string directory{texture_group_library_directory};
+    // SDL resolves a relative path against the internal storage, not the APK's assets.
+    const std::string directory = fmt::format("assets://{}", texture_group_library_directory);
     const bool listed = SDL_EnumerateDirectory(
         directory.c_str(),
         [](void* userdata, const char*, const char* file_name) -> SDL_EnumerationResult {

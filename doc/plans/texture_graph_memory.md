@@ -69,6 +69,28 @@ tested steps 1 to 5 in a window yet: a reload that bakes nothing, the "Texture
 Graph Bakes" switch, the two "Cache Limit" rows, and a prepared asset started
 twice with its source moved away.
 
+Step 6 (Quest 3, release APK, 2026-12-14, off-head, `load_scene` of the Quest
+export of the 14 graph scene: 12 graphs, 2 as their bakes):
+
+| | First start | Second start |
+|---|---|---|
+| load until idle | 46 s | 5.0 s |
+| graphs from the cache database | 0 | 11 |
+| peak of released intermediates | 2440 MiB | 0 |
+| GPU memory (kgsl) before / peak | 593 / 3416 MiB | 594 / 984 MiB |
+| least available system memory | 855 MiB | 3364 MiB |
+
+Final bakes 172 MiB (BC); no crash and no Vulkan error. `00595_generic_rock`
+has no bake on the desktop either. Before this, no library group loaded on
+Android (`texture_group_library.cpp` listed the internal storage). Open:
+
+- The first graph alone makes the peak and holds the main loop about 9 s (the
+  watchdog reports a stall; the system kills background apps): the budget
+  bounds what starts beside a graph, not one graph. A bake spread over
+  frames, releasing intermediates as it goes, would bound both.
+- A bake whose compression is refused (`00033_sandstone_bricks` Normal) is
+  read back, tried and stored again at every start: the refusal is not kept.
+
 ## Rulings (user, 2026-12-12)
 
 - **Residency**: "Only graphs that are shown in editor shall have
@@ -146,8 +168,7 @@ Built: `doc/editor/prepared_assets.md` "Cache database".
    `prepared_asset_verify.py --only-graph-textures`.
 5. **Export default** (B4): built. The gate is `phase_graph_inputs()` of
    `prepared_asset_verify.py --only-graph-textures`.
-6. **Quest**: first and second launch times and the memory peak of the first
-   (the 512 MiB budget is a desktop figure). Needs the headset.
+6. **Quest**: run ("State"); whether to bound one graph's bake is open.
 7. **Final pass**: the suites of `AGENTS.md` "When to run the slow test
    suites", `material_maker_import_verify.py`, the user's windowed test.
 
