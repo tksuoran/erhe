@@ -361,7 +361,9 @@ Scene_root::Scene_root(
             [this](Selection_message& message) {
                 Selection_change& selection_change = message.selection_change;
                 for (const auto& item : selection_change.no_longer_selected) {
-                    if (item->get_item_host() != this) {
+                    // Erased also for a node that has left the scene (a delete), or its return would find it listed.
+                    const bool acquired = std::erase(m_physics_disabled_nodes, item) > 0;
+                    if (!acquired || (item->get_item_host() != this)) {
                         continue;
                     }
                     const auto& node = std::dynamic_pointer_cast<erhe::scene::Node>(item);
@@ -374,11 +376,6 @@ Scene_root::Scene_root(
                     }
                     // Only a body the selection made kinematic is handed back
                     // (a jointed dynamic body was left dynamic on select).
-                    const auto i = std::remove(m_physics_disabled_nodes.begin(), m_physics_disabled_nodes.end(), item);
-                    if (i == m_physics_disabled_nodes.end()) {
-                        continue;
-                    }
-                    m_physics_disabled_nodes.erase(i, m_physics_disabled_nodes.end());
                     log_physics->trace("release physics: {}", node->describe());
                     m_node_physics_system->end_interaction(*node.get());
                 }
