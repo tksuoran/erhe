@@ -158,8 +158,10 @@ opening the file loads them ("Storage").
   runs `build_chunk_mesh()`, fills a new soup and a new stored chain
   (reserved to size; the build takes the chain by move and frees it, so it is
   not reused), uploads two vertex and two index ranges, and builds the BVH of
-  the raytrace; about 7 ms per chunk in a Release build (64 chunks of the
-  verify script's noise terrain in one MCP stroke).
+  the raytrace. `update_chunks()` makes the buffer meshes one after the other
+  on the main thread, then the BVHs of all of them on the main thread and
+  the foreground executor's workers (`erhe::task::for_each_index()`), then
+  puts the chunks into the scene.
 - The chunk's raytrace is built straight from the soup
   (`Primitive::make_soup_raytrace()`, triangle t of the BVH being soup
   triangle t), so a rebuild makes no Geometry; the shape keeps the default
@@ -291,7 +293,9 @@ opening the file loads them ("Storage").
 - When the bodies follow the heights: `update_chunks()` marks a chunk
   rebuilt for a height change collision dirty (a new chunk starts dirty;
   a look change such as the snow height marks nothing), and
-  `Terrain::update_collision()` builds the shapes of the dirty chunks. The
+  `Terrain::update_collision()` builds the shapes of the dirty chunks, on
+  the main thread and the foreground executor's workers, and then sets them
+  on the bodies. The
   change sites call it directly: a stroke's end (`Terrain_stroke::end()`,
   the Terrain tool's release and MCP `terrain_stroke` alike), the execute
   and undo of a stroke and of a region add or remove, the first execute of
@@ -2060,7 +2064,7 @@ file's bytes; a Save As onto an older container of the scene that holds a
 terrain the reopened scene does not know is refused; a save after every
 terrain is deleted leaves an empty `terrain.items` that reopens clean;
 `terrain_create` is refused in a prepared run; the save and open times of
-a 1024 x 1024 terrain; no warning or error in the log outside the cases
+a 512 x 512 sample terrain of 16 regions; no warning or error in the log outside the cases
 that expect them) and `--only-place` (a Block row dragged from the Level
 Kit window with module and surface snap on: over a flat terrain 3.5 m
 above the editor grid, over a sculpted plateau, and after the drag crossed
@@ -2228,8 +2232,9 @@ stays within 1 cm and asleep again; undo and redo restore the states; a
 downsample after the upsample is the original bit for bit; a downsample of
 the original clamps the checker cells to 64 and its undo restores 128; the
 refusals of a 0.25 m spacing, a region size of 64, a bad or missing
-direction, an unknown argument, a chunk id and 17 regions of 512 (the
-sample limit) change nothing; the Properties buttons are disabled on the
+direction, an unknown argument and a chunk id change nothing, and that of
+17 regions of 512 (the sample limit, 1088 chunks) is checked by
+`--only-resample-limit`, which a whole run leaves out; the Properties buttons are disabled on the
 refused terrain and a click upsamples; a save after the upsample rewrites
 every region at 256 over those of 128, its undo marks every region dirty,
 the next save rewrites them at 128 and reopens as the original, and the

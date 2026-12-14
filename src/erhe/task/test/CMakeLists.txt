@@ -3,6 +3,7 @@ add_executable(${_target}
     main.cpp
     test_executor.cpp
     test_executors.cpp
+    test_for_each_index.cpp
 )
 
 target_link_libraries(${_target}

@@ -2,6 +2,8 @@
 
 #include <taskflow/taskflow.hpp>
 
+#include <cstddef>
+#include <functional>
 #include <source_location>
 #include <utility>
 
@@ -63,6 +65,16 @@ template <typename F, typename I>
     verify_executor_may_spawn(executor, location);
     return executor.silent_dependent_async(std::forward<F>(f), first, last);
 }
+
+// Calls f(0) .. f(count - 1) once each, in no order, on the calling thread and the executor's workers; returns when
+// every call has returned. The caller takes indices too, so busy or blocked workers delay it and never stop it.
+// f must not throw.
+void for_each_index(
+    tf::Executor&                            executor,
+    std::size_t                              count,
+    const std::function<void(std::size_t)>&  f,
+    const std::source_location               location = std::source_location::current()
+);
 
 // executor.run: the schedule point for a built tf::Taskflow.
 [[nodiscard]] inline auto run(

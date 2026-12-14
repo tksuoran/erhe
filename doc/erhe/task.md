@@ -51,6 +51,11 @@ finds call sites that reach `tf::Executor` / `tf::Subflow` directly and
   `tf::Executor::silent_dependent_async`; returns the `tf::AsyncTask`.
 - `run(executor, taskflow)` -- `tf::Executor::run` of a built `tf::Taskflow`;
   returns the `tf::Future<void>`.
+- `for_each_index(executor, count, f)` -- calls `f(i)` once for every index
+  below `count` and returns when all have returned. The calling thread takes
+  indices beside the workers, so the call completes also while every worker
+  is busy or blocked, and a worker of the executor may make it. One index
+  runs on the caller without a spawn.
 - `emplace(subflow, f)` -- `tf::Subflow::emplace`, the checkable proxy for the
   join that schedules the children.
 

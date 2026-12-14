@@ -22,6 +22,7 @@
 #include <string_view>
 #include <vector>
 
+namespace erhe::physics   { class ICollision_shape; }
 namespace erhe::primitive { class Buffer_info; class Indexed_edge_lines; class Primitive; class Triangle_soup; }
 
 namespace editor {
@@ -96,6 +97,7 @@ public:
     [[nodiscard]] auto is_walkability_class_built() const -> bool;
 
 private:
+    // The buffer meshes only; the caller makes the raytrace before the primitive enters the scene.
     [[nodiscard]] auto make_chunk_primitive(
         App_context&                                     context,
         const Terrain&                                   terrain,
@@ -110,14 +112,14 @@ private:
     auto rebuild_for_walkability_class(App_context& context) -> std::size_t;
     // A chunk the height rule dirties, without the walkability reach.
     [[nodiscard]] auto is_height_dirty_chunk(glm::ivec2 chunk, std::span<const erhe::terrain::Sample_rectangle> changed_samples) const -> bool;
-    // The chunk's collision index list from the build buffers.
-    void take_collision_indices(const Terrain& terrain, Terrain_chunk& chunk) const;
+    // The soup's surface with the index list of the terrain's collision level, from the build buffers.
+    [[nodiscard]] auto make_collision_surface(const Terrain& terrain, std::shared_ptr<erhe::primitive::Triangle_soup> soup) const -> Terrain_collision_surface;
     // The world box over changed chunk samples, at every height.
     [[nodiscard]] auto get_changed_bounds(const Terrain& terrain, const erhe::terrain::Sample_rectangle& changed) const -> erhe::math::Aabb;
     // Builds the dirty chunks' bodies, then lifts the dynamic bodies the new surface rose under by its rise over
     // previous_height(local x, z), empty where no previous surface is. Returns the number of bodies built.
     template <typename Previous_height>
-    auto build_collision(Terrain& terrain, const Previous_height& previous_height) -> std::size_t;
+    auto build_collision(App_context& context, Terrain& terrain, const Previous_height& previous_height) -> std::size_t;
     template <typename Previous_height>
     auto lift_buried_bodies(const Terrain& terrain, const Previous_height& previous_height) -> std::size_t;
 
@@ -129,6 +131,18 @@ private:
     // Scratch of update_chunks(), cleared and reused.
     erhe::terrain::Chunk_mesh_buffers        m_chunk_buffers;
     std::vector<glm::ivec2>                  m_dirty_chunks;
+    // A chunk update_chunks() has built and not yet put into the scene.
+    class Chunk_build
+    {
+    public:
+        glm::ivec2                                  coordinate{0, 0};
+        glm::vec3                                   origin{0.0f};
+        glm::vec2                                   height_range{0.0f};
+        std::size_t                                 level0_surface_index_count{0};
+        Terrain_collision_surface                   surface;
+        std::shared_ptr<erhe::primitive::Primitive> primitive;
+    };
+    std::vector<Chunk_build>                 m_chunk_builds;
     // What the chunk builds use while the class is built: taken when the first view shows the overlay, when the first
     // terrain enters and at each export settings change.
     erhe::terrain::Walkability_parameters    m_walkability_parameters{};
@@ -141,6 +155,15 @@ private:
         Terrain_collision_surface previous_surface;
     };
     std::vector<Built_chunk>                 m_collision_built;
+    // A body shape build_collision() makes, valid during the call.
+    class Collision_build
+    {
+    public:
+        glm::ivec2                                      coordinate{0, 0};
+        Terrain_chunk*                                  chunk{nullptr};
+        std::shared_ptr<erhe::physics::ICollision_shape> shape;
+    };
+    std::vector<Collision_build>             m_collision_builds;
     // Owned by the chunk meshes alone: a list lives no longer than they do, and a shape no chunk uses frees its list.
     class Shape_edge_lines
     {
