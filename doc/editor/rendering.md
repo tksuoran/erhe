@@ -140,12 +140,13 @@ conditional no-ops per frame, noted below):
 | 26 | Brush | polygon_fill | brush layer, `VARIANT_BRUSH_PREVIEW` variant, two pipelines in sequence (cull back then cull front), premultiplied alpha |
 | 27 | Bone solid (N.V) | polygon_fill | bone proxies, six stencil-assisted pipelines; after every content pass because passes 1-2 of it leave stencil tags the edge-line pipelines test |
 | 28 | Rendertarget | polygon_fill | rendertarget-mesh UI (hotbar quad); overlay pass that ignores camera exposure and runs after post-processing (issue #230) |
-| 29 | Rendertarget view anchored | polygon_fill | as above, for the view-anchored hotbar of the hovered view only |
+| 29 | Rendertarget view anchored | polygon_fill | as above, for the view-anchored hotbar of the hovered view only; runs under OpenXR |
+| 30 | Rendertarget view anchored on top | polygon_fill | as pass 29 without the depth test, so scene geometry near the camera does not hide the hotbar; runs on the desktop |
 
 Content shown in some views only is scoped by a pass's filter or
 `is_enabled`, never by toggling item flags between the views of a frame:
 the draw lists mirror the flags once per frame, so the last toggle would win
-for every view (the view-anchored hotbar of pass 29 is the precedent).
+for every view (the view-anchored hotbar of passes 29 and 30 is the precedent).
 
 The order serves the GPU's early depth test (on Apple GPUs, hidden surface
 removal; doc/erhe/primitive.md "Blending classes"): a draw that writes depth

@@ -160,7 +160,9 @@ The Hotbar quad sits `hotbar.z` in front of the camera of the hovered view,
 facing it, offset by `hotbar.x` and touching the top or bottom of the view
 (`hotbar.anchor`, inset by `hotbar.padding`). Its height is `hotbar.height` of
 the view's vertical extent at that depth, capped so that every slot fits the
-horizontal extent. On the desktop the extents are the camera's frustum at the
+horizontal extent. On the desktop it is drawn on top of the scene, so a
+floor or wall nearer than `hotbar.z` does not hide it; under OpenXR it is an
+object in the world and is depth tested. On the desktop the extents are the camera's frustum at the
 hotbar's depth. Under OpenXR, with the headset camera, they are the rectangle
 at that depth that both eyes see (`Headset_view::get_binocular_extents_at_depth()`,
 from each eye's located pose and fov), inset on every side by

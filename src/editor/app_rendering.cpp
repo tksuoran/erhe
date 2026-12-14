@@ -989,6 +989,13 @@ App_rendering::App_rendering(
     // rendergraph: the draw lists mirror item flags once per frame (in
     // flush_pending()), so with several views a per-view toggle leaves only
     // the last toggle of the frame in effect for every view of the next one.
+    // Two passes share the content: under OpenXR the quad is an object in the
+    // world and is depth tested; on the desktop it is drawn on top, since
+    // geometry nearer than its distance from the camera would hide it.
+    const auto is_hotbar_view = [](const Render_context& context) -> bool {
+        const Hotbar* const hotbar = context.app_context.hotbar;
+        return (hotbar != nullptr) && (hotbar->get_hover_scene_view() == &context.scene_view);
+    };
     rendertarget_view_anchored = make_composition_pass(
         "Rendertarget view anchored",
         Composition_pass_data{
@@ -1003,14 +1010,22 @@ App_rendering::App_rendering(
                 .require_all_bits_clear       = 0
             },
             .is_enabled{
-                [](const Render_context& context) -> bool {
-                    const Hotbar* const hotbar = context.app_context.hotbar;
-                    return (hotbar != nullptr) && (hotbar->get_hover_scene_view() == &context.scene_view);
+                [is_hotbar_view](const Render_context& context) -> bool {
+                    return context.app_context.OpenXR && is_hotbar_view(context);
                 }
             },
         },
         not_selected
     );
+    rendertarget_view_anchored_on_top = make_composition_pass(
+        "Rendertarget view anchored on top",
+        rendertarget_view_anchored,
+        Blending_mode_policy::allow_all
+    );
+    rendertarget_view_anchored_on_top->data.base_render_pipelines = { &m_pipeline_passes.polygon_fill_on_top };
+    rendertarget_view_anchored_on_top->data.is_enabled            = [is_hotbar_view](const Render_context& context) -> bool {
+        return !context.app_context.OpenXR && is_hotbar_view(context);
+    };
 
     m_graphics_settings_subscription = app_message_bus.graphics_settings.subscribe(
         [&](Graphics_settings_message& message) {
@@ -1506,6 +1521,21 @@ Pipeline_renderpasses::Pipeline_renderpasses(
                     .test_mask       = 0b00000000u,
                     .write_mask      = 0b10000000u
                 },
+            }
+        }
+    }
+
+    , polygon_fill_on_top{
+        graphics_device,
+        erhe::graphics::Base_render_pipeline_create_info{
+            .debug_label    = erhe::utility::Debug_label{"Polygon Fill On Top"},
+            .input_assembly = Input_assembly_state::triangle,
+            .rasterization  = Rasterization_state::cull_mode_back_ccw.with_winding_flip_if(m_y_flip),
+            .depth_stencil  = {
+                .depth_test_enable   = false,
+                .depth_write_enable  = false,
+                .depth_compare_op    = erhe::graphics::Compare_operation::always,
+                .stencil_test_enable = false
             }
         }
     }

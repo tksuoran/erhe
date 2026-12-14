@@ -74,6 +74,8 @@ public:
     // base pipeline per selection state suffices.
     erhe::graphics::Base_render_pipeline polygon_fill_standard;
     erhe::graphics::Base_render_pipeline polygon_fill_standard_selected;
+    // Fill on top of everything drawn: no depth test or write.
+    erhe::graphics::Base_render_pipeline polygon_fill_on_top;
     // Selection stencil masks: polygon_fill_standard_selected's stencil state,
     // no depth test or write, color writes disabled.
     erhe::graphics::Base_render_pipeline selection_stencil_mask;
@@ -308,6 +310,7 @@ public:
     // Same, for the meshes flagged editor::Editor_item_flags::view_anchored: runs only in the
     // view the hotbar is anchored to.
     std::shared_ptr<Composition_pass> rendertarget_view_anchored;
+    std::shared_ptr<Composition_pass> rendertarget_view_anchored_on_top;
 
 private:
     void handle_graphics_settings_changed(Graphics_preset_entry* graphics_preset);
