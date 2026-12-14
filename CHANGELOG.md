@@ -9,6 +9,7 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::imgui`: `Imgui_window::is_available()`, a virtual that is true by default: a window that returns false is not drawn whatever its stored visibility (`doc/erhe/imgui.md`).
 - `erhe::task`: `for_each_index()`, a loop over independent indices on the calling thread and an executor's workers (`doc/erhe/task.md` "Spawn wrappers").
 - `erhe::terrain`: `simplex_noise()`, `glm::simplex` in scalar code with the same bits on every compiler; noise fills use it, so their heights may differ from earlier ones in the last bits (`doc/erhe/terrain.md`).
 - `erhe::graphics`: `make_portable_program_source()`, `Portable_program_source::get_hash()`, `compile_portable_program()`, `Shader_stage_module`, `Shader_stages_create_info::stage_modules` and `uses_stage_modules()`: a program built from SPIR-V compiled on another machine (`doc/erhe/graphics.md` "Portable programs"); `erhe::asset_store`: `Item_kind::graph_program` (17), the SPIR-V of a texture graph program (`doc/erhe/asset_store.md`).

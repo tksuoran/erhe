@@ -38,7 +38,7 @@ namespace {
 
 } // anonymous namespace
 
-TEST(Pvs_disocclusion, figure_2_tile_in_both_cones_is_disoccluded)
+TEST(DISABLED_Pvs_disocclusion, figure_2_tile_in_both_cones_is_disoccluded)
 {
     const Pvs_test_case           test_case = make_figure_2_case();
     const Pvs_disocclusion_result result    = run(test_case);
@@ -57,7 +57,7 @@ TEST(Pvs_disocclusion, figure_2_tile_in_both_cones_is_disoccluded)
     EXPECT_TRUE (has_pvs_test_entry(result, 2)) << "layer 2 is seen through W1";
 }
 
-TEST(Pvs_disocclusion, empty_buffer_is_disoccluded_everywhere)
+TEST(DISABLED_Pvs_disocclusion, empty_buffer_is_disoccluded_everywhere)
 {
     const Pvs_test_case           test_case = make_empty_case();
     const Pvs_disocclusion_result result    = run(test_case);
@@ -77,7 +77,7 @@ TEST(Pvs_disocclusion, empty_buffer_is_disoccluded_everywhere)
     }
 }
 
-TEST(Pvs_disocclusion, closed_layer_0_occludes_everything_behind_it)
+TEST(DISABLED_Pvs_disocclusion, closed_layer_0_occludes_everything_behind_it)
 {
     const Pvs_test_case           test_case = make_closed_layer_0_case();
     const Pvs_disocclusion_result result    = run(test_case);
@@ -92,7 +92,7 @@ TEST(Pvs_disocclusion, closed_layer_0_occludes_everything_behind_it)
     }
 }
 
-TEST(Pvs_disocclusion, surface_crossing_a_layer_boundary_occludes)
+TEST(DISABLED_Pvs_disocclusion, surface_crossing_a_layer_boundary_occludes)
 {
     const Pvs_test_case           test_case = make_intersection_case();
     const Pvs_disocclusion_result result    = run(test_case);
@@ -105,7 +105,7 @@ TEST(Pvs_disocclusion, surface_crossing_a_layer_boundary_occludes)
     EXPECT_FALSE(has_pvs_test_entry(result, 8)) << "behind the surface";
 }
 
-TEST(Pvs_disocclusion, degenerate_window_sets_its_column)
+TEST(DISABLED_Pvs_disocclusion, degenerate_window_sets_its_column)
 {
     const Pvs_test_case           test_case = make_degenerate_case();
     const Pvs_disocclusion_result result    = run(test_case);
@@ -126,7 +126,7 @@ TEST(Pvs_disocclusion, degenerate_window_sets_its_column)
 // tile's frustum segment in layer L, followed to a random depth of layer J:
 // the tile they land in is inside the cone rectangle (sides all closed: no
 // clamp to the column).
-TEST(Pvs_disocclusion, cone_rectangle_contains_sampled_rays)
+TEST(DISABLED_Pvs_disocclusion, cone_rectangle_contains_sampled_rays)
 {
     std::mt19937 random{20261030u};
     std::uniform_real_distribution<double> unit{0.0, 1.0};
@@ -182,7 +182,7 @@ TEST(Pvs_disocclusion, cone_rectangle_contains_sampled_rays)
     }
 }
 
-TEST(Pvs_disocclusion, grazing_band_closes_its_run)
+TEST(DISABLED_Pvs_disocclusion, grazing_band_closes_its_run)
 {
     const Pvs_test_case           test_case = make_grazing_band_case();
     const Pvs_disocclusion_result result    = run(test_case);
@@ -194,7 +194,7 @@ TEST(Pvs_disocclusion, grazing_band_closes_its_run)
     EXPECT_FALSE(has_pvs_test_entry(result, 9));
 }
 
-TEST(Pvs_disocclusion, gated_spawning_needs_a_reachable_window)
+TEST(DISABLED_Pvs_disocclusion, gated_spawning_needs_a_reachable_window)
 {
     const Pvs_test_case           closed_case   = make_gating_closed_case();
     const Pvs_disocclusion_result closed_result = run(closed_case);
@@ -228,7 +228,7 @@ namespace {
 
 } // anonymous namespace
 
-TEST(Pvs_disocclusion, rule_3_stair_step_plane_has_no_silhouette)
+TEST(DISABLED_Pvs_disocclusion, rule_3_stair_step_plane_has_no_silhouette)
 {
     const Pvs_test_case           test_case = make_rule_3_stair_case();
     const Pvs_disocclusion_result result    = run(test_case);
@@ -239,7 +239,7 @@ TEST(Pvs_disocclusion, rule_3_stair_step_plane_has_no_silhouette)
     EXPECT_FALSE(has_pvs_test_entry(result, c_rule_3_behind)) << "behind the plane";
 }
 
-TEST(Pvs_disocclusion, rule_3_box_edge_keeps_its_sloped_side)
+TEST(DISABLED_Pvs_disocclusion, rule_3_box_edge_keeps_its_sloped_side)
 {
     const Pvs_test_case           test_case = make_rule_3_box_edge_case();
     const Pvs_disocclusion_result result    = run(test_case);
@@ -247,7 +247,7 @@ TEST(Pvs_disocclusion, rule_3_box_edge_keeps_its_sloped_side)
     EXPECT_TRUE(has_pvs_test_entry(result, c_rule_3_behind)) << "seen past the box edge";
 }
 
-TEST(Pvs_disocclusion, rule_3_crease_has_no_silhouette)
+TEST(DISABLED_Pvs_disocclusion, rule_3_crease_has_no_silhouette)
 {
     const Pvs_test_case           test_case = make_rule_3_crease_case();
     const Pvs_disocclusion_result result    = run(test_case);
@@ -257,7 +257,7 @@ TEST(Pvs_disocclusion, rule_3_crease_has_no_silhouette)
     EXPECT_FALSE(has_pvs_test_entry(result, c_rule_3_behind)) << "behind the crease";
 }
 
-TEST(Pvs_disocclusion, rule_3_one_gap_row_keeps_the_sloped_side)
+TEST(DISABLED_Pvs_disocclusion, rule_3_one_gap_row_keeps_the_sloped_side)
 {
     const Pvs_test_case           test_case = make_rule_3_one_row_case();
     const Pvs_disocclusion_result result    = run(test_case);
@@ -265,7 +265,7 @@ TEST(Pvs_disocclusion, rule_3_one_gap_row_keeps_the_sloped_side)
     EXPECT_TRUE(has_pvs_test_entry(result, c_rule_3_behind));
 }
 
-TEST(Pvs_disocclusion, rule_3_silhouette_inside_the_window_keeps_the_sloped_side)
+TEST(DISABLED_Pvs_disocclusion, rule_3_silhouette_inside_the_window_keeps_the_sloped_side)
 {
     const Pvs_test_case           test_case = make_rule_3_inner_edge_case();
     const Pvs_disocclusion_result result    = run(test_case);
@@ -273,7 +273,7 @@ TEST(Pvs_disocclusion, rule_3_silhouette_inside_the_window_keeps_the_sloped_side
     EXPECT_TRUE(has_pvs_test_entry(result, c_rule_3_behind));
 }
 
-TEST(Pvs_disocclusion, rule_3_step_above_the_tolerance_is_a_silhouette)
+TEST(DISABLED_Pvs_disocclusion, rule_3_step_above_the_tolerance_is_a_silhouette)
 {
     const Pvs_test_case           test_case = make_rule_3_small_step_case();
     const Pvs_disocclusion_result result    = run(test_case);
@@ -285,7 +285,7 @@ TEST(Pvs_disocclusion, rule_3_step_above_the_tolerance_is_a_silhouette)
     EXPECT_TRUE(sloped) << "a 1.5-slope step is a silhouette at tolerance " << pvs_gap_slope_tolerance;
 }
 
-TEST(Pvs_disocclusion, rule_3_ledge_inside_the_window_keeps_the_sloped_side)
+TEST(DISABLED_Pvs_disocclusion, rule_3_ledge_inside_the_window_keeps_the_sloped_side)
 {
     const Pvs_test_case           test_case = make_rule_3_ledge_case();
     const Pvs_disocclusion_result result    = run(test_case);
@@ -298,7 +298,7 @@ TEST(Pvs_disocclusion, rule_3_ledge_inside_the_window_keeps_the_sloped_side)
     EXPECT_TRUE(sloped) << "the ledge between rows 5 and 6 is a silhouette";
 }
 
-TEST(Pvs_disocclusion, rule_1_run_with_an_inner_step_does_not_close)
+TEST(DISABLED_Pvs_disocclusion, rule_1_run_with_an_inner_step_does_not_close)
 {
     const Pvs_test_case           test_case = make_rule_1_step_case();
     const Pvs_disocclusion_result result    = run(test_case);
@@ -307,7 +307,7 @@ TEST(Pvs_disocclusion, rule_1_run_with_an_inner_step_does_not_close)
     EXPECT_EQ(result.runs[(3u * c_pvs_test_tiles) + 4u] & 0xffu, c_pvs_test_layer_count) << "no run";
 }
 
-TEST(Pvs_disocclusion, gap_test_has_a_depth_epsilon)
+TEST(DISABLED_Pvs_disocclusion, gap_test_has_a_depth_epsilon)
 {
     const Pvs_disocclusion_result ulp  = run(make_epsilon_case(Pvs_epsilon_step::none));
     const Pvs_disocclusion_result step = run(make_epsilon_case(Pvs_epsilon_step::one_centimeter));
@@ -316,7 +316,7 @@ TEST(Pvs_disocclusion, gap_test_has_a_depth_epsilon)
     EXPECT_EQ(step.runs[column] & 0xffu, c_pvs_test_layer_count) << "a 1 cm step at 10 m with zero slope is a gap";
 }
 
-TEST(Pvs_disocclusion, word_boundary_case_uses_the_high_mask_word)
+TEST(DISABLED_Pvs_disocclusion, word_boundary_case_uses_the_high_mask_word)
 {
     const Pvs_test_case           test_case = make_word_boundary_case();
     const Pvs_disocclusion_result result    = run(test_case);
@@ -331,7 +331,7 @@ TEST(Pvs_disocclusion, word_boundary_case_uses_the_high_mask_word)
     EXPECT_TRUE(layer_32_cone);
 }
 
-TEST(Pvs_disocclusion, bounds_vote_cases)
+TEST(DISABLED_Pvs_disocclusion, bounds_vote_cases)
 {
     const Pvs_test_case           test_case = make_bounds_vote_case();
     const Pvs_disocclusion_result result    = run(test_case);
@@ -348,7 +348,7 @@ TEST(Pvs_disocclusion, bounds_vote_cases)
 
 // The random buffer the GPU test compares bit for bit exercises every pass:
 // cones, confirmed intersections, degenerate columns and votes.
-TEST(Pvs_disocclusion, random_case_exercises_every_pass)
+TEST(DISABLED_Pvs_disocclusion, random_case_exercises_every_pass)
 {
     for (const uint32_t seed : {1u, 2u, 3u}) {
         const Pvs_test_case           test_case = make_random_case(seed);

@@ -43,7 +43,7 @@ auto find_pvs_viewport_camera(App_context& context, const Scene_root& scene_root
 }
 
 Pvs_window::Pvs_window(erhe::imgui::Imgui_renderer& imgui_renderer, erhe::imgui::Imgui_windows& imgui_windows, App_context& app_context)
-    : erhe::imgui::Imgui_window{imgui_renderer, imgui_windows, "PVS", "pvs"}
+    : erhe::imgui::Imgui_window{imgui_renderer, imgui_windows, "PVS", "pvs", true}
     , m_context{app_context}
 {
     // The window bakes with the conservative method at the plan's defaults
@@ -51,6 +51,12 @@ Pvs_window::Pvs_window(erhe::imgui::Imgui_renderer& imgui_renderer, erhe::imgui:
     m_request.method          = erhe::scene::Pvs_bake_method::disocclusion;
     m_request.face_resolution = 1024;
     set_min_size(320.0f, 240.0f);
+    set_default_visibility(erhe::imgui::Window_visibility::hidden);
+}
+
+auto Pvs_window::is_available() const -> bool
+{
+    return m_context.developer_mode;
 }
 
 void Pvs_window::imgui()

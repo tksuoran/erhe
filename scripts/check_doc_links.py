@@ -13,8 +13,8 @@ Rules checked (see doc/README.md for the conventions they enforce):
    doc/ as doc/erhe/<name>.md / doc/editor/<subdir>.md.
 4. Every `.md` under doc/ (except doc/reference/, doc/gltf_extensions/schema/)
    has, within its first ten lines, exactly one of:
-       Stability: stable | mostly stable | experimental   (doc/*.md, doc/erhe/, doc/editor/, doc/<topic>/)
-       Status: proposed | in progress | blocked           (doc/plans/**)
+       Stability: stable | mostly stable | experimental | mothballed   (doc/*.md, doc/erhe/, doc/editor/, doc/<topic>/)
+       Status: proposed | in progress | blocked | mothballed           (doc/plans/**)
 
 Exit code 0 when clean, 1 when any check fails. Run from anywhere:
 
@@ -41,8 +41,8 @@ DOC_PATH_RE = re.compile(r"\bdoc/[A-Za-z0-9_][A-Za-z0-9_./-]*\.(?:md|json)\b")
 MD_LINK_RE = re.compile(r"\]\(([^)\s]+)\)")
 NOTES_RE = re.compile(r"(?<![A-Za-z0-9_-])(?:[A-Za-z0-9_./-]*/)?notes\.md\b")
 
-STABILITY_RE = re.compile(r"^Stability: (stable|mostly stable|experimental)\s*$")
-STATUS_RE = re.compile(r"^Status: (proposed|in progress|blocked)\s*$")
+STABILITY_RE = re.compile(r"^Stability: (stable|mostly stable|experimental|mothballed)\s*$")
+STATUS_RE = re.compile(r"^Status: (proposed|in progress|blocked|mothballed)\s*$")
 HARNESS_RE = re.compile(r"^##+ +Harness *$", re.MULTILINE)
 UNITS_RE = re.compile(r"^##+ +(Steps|Phases) *$", re.MULTILINE)
 HARNESS_NONE_RE = re.compile(r"^Harness: none\b", re.MULTILINE)
@@ -141,11 +141,11 @@ def check_header(path: Path, problems: list[str]) -> None:
     status = [line for line in head if STATUS_RE.match(line)]
     if is_plan:
         if len(status) != 1 or stability:
-            problems.append(f"{relative}: plan needs exactly one 'Status: proposed | in progress | blocked' line in its first 10 lines")
+            problems.append(f"{relative}: plan needs exactly one 'Status: proposed | in progress | blocked | mothballed' line in its first 10 lines")
         check_plan_harness(path, relative, problems)
     else:
         if len(stability) != 1 or status:
-            problems.append(f"{relative}: doc needs exactly one 'Stability: stable | mostly stable | experimental' line in its first 10 lines")
+            problems.append(f"{relative}: doc needs exactly one 'Stability: stable | mostly stable | experimental | mothballed' line in its first 10 lines")
 
 
 def main() -> int:

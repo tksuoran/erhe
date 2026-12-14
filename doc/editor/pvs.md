@@ -1,6 +1,20 @@
 # Potentially visible sets
 
-Stability: experimental
+Stability: mothballed
+
+The PVS is mothballed (user, 2026-12-14: "no further work to test or maintain
+it"). The code, the MCP tools and the file format stay:
+
+- The PVS window, its overlay, and the PVS rows of the Settings, Scene Control
+  and Properties (Export) windows show in developer mode only. What a scene or
+  the settings already state still takes effect: `pvs_mode` (default off) at
+  Export, `pvs_culling` when a ready database exists.
+- No routine or final pass runs its checks. The `Pvs_*` and `Gltf_pvs` unit
+  tests are `DISABLED_` suites (`--gtest_also_run_disabled_tests`), and
+  `prepared_asset_verify.py` and `prepared_asset_bistro_verify.py` run their PVS
+  phases with `--mothballed`. `Cull_lanes.pvs_*` stay enabled: they cover the
+  classification every frame runs.
+- A change that breaks the PVS at run time needs no repair; it has to compile.
 
 A potentially visible set (PVS) is, per cell of a uniform grid over a
 region of the scene, the set of draw-list entries that can be seen from

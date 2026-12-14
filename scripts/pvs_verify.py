@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Gate of the potentially visible set bake (doc/plans/pvs.md "Verification").
+"""Gate of the potentially visible set bake (doc/editor/pvs.md "Verification").
+
+The PVS is mothballed: no routine or final pass runs this script.
 
 Section "sampled": the sampled bake on the wall scene. Launches an editor
 (ERHE_AI_DRIVER=1, the default startup scene) from the repo root, waits for

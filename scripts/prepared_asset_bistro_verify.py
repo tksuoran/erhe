@@ -44,7 +44,7 @@ Checks (one PASS / FAIL line each, with numbers):
    differs from the source scene's image in at most 0.5 % of the pixels by
    more than 2 / 255 (doc/editor/world_space_bake.md "Verification"; the share
    differing at all is printed).
-7. pvs_mode rebake (quest): the Export bakes the PVS, the quest prepared asset
+7. With --mothballed, pvs_mode rebake (quest): the Export bakes the PVS, the quest prepared asset
    holds exactly what its Scene item names and nothing of target pc, and its
    prepared run on the host reports the PVS ready.
 8. R12.2, R12.3: no .gltf / .glb file of the work directory carries a
@@ -53,7 +53,7 @@ Checks (one PASS / FAIL line each, with numbers):
    touches no file in one an earlier build left).
 
 Usage: python3 scripts/prepared_asset_bistro_verify.py --editor <headless editor> --bistro <copy>/bistro_lights_c.gltf
-       [--work <parent dir>] [--keep] [--skip-kill] [--skip-pvs] [--keep-quest <dir>]
+       [--work <parent dir>] [--keep] [--skip-kill] [--mothballed] [--keep-quest <dir>]
 --keep-quest moves the quest prepared asset (with its PVS) into <dir> and
 copies the source asset (the saved erhe scene) beside it, the Quest baseline to
 compare the prepared run with (doc/agents/quest.md "Prepared assets on the
@@ -615,7 +615,7 @@ def main():
     parser.add_argument("--work", default=None, help="parent directory of the work directory (default: the system temporary directory)")
     parser.add_argument("--keep", action="store_true", help="keep the work directory")
     parser.add_argument("--skip-kill", action="store_true", help="skip the kill checks")
-    parser.add_argument("--skip-pvs", action="store_true", help="skip the PVS rebake (about 200 s)")
+    parser.add_argument("--mothballed", action="store_true", help="also run the PVS rebake (mothballed, doc/editor/pvs.md; about 200 s)")
     parser.add_argument("--keep-quest", default=None, metavar="DIR", help="move the quest prepared asset and copy the source asset into DIR")
     args = parser.parse_args()
     args.bistro = os.path.abspath(args.bistro)
@@ -650,7 +650,7 @@ def main():
         if not args.skip_kill:
             phase_kill(args, work, state)
         phase_prepared_run(args, work, state)
-        if not args.skip_pvs:
+        if args.mothballed:
             phase_pvs(args, work, state)
     except Exception as error:  # noqa: BLE001 - a failed step is a failed check
         check("run completed without an error", False, f"{type(error).__name__}: {error}")

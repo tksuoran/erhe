@@ -59,7 +59,7 @@ public:
 
 } // anonymous namespace
 
-TEST(Pvs_page_upload_queue, applies_in_frame_order_up_to_the_frame)
+TEST(DISABLED_Pvs_page_upload_queue, applies_in_frame_order_up_to_the_frame)
 {
     Pvs_page_upload_queue queue;
     for (uint32_t i = 0; i < Pvs_page_upload_queue::capacity; ++i) {
@@ -97,7 +97,7 @@ TEST(Pvs_page_upload_queue, applies_in_frame_order_up_to_the_frame)
     EXPECT_EQ(queue.get_size(), 0u);
 }
 
-TEST(Pvs_page_upload_queue, the_render_phase_drops_uploads_of_a_previous_generation)
+TEST(DISABLED_Pvs_page_upload_queue, the_render_phase_drops_uploads_of_a_previous_generation)
 {
     // Draw_list_scene::apply_pvs_uploads(): every upload of the frame and
     // before is consumed, those of another generation than the frame's
@@ -117,7 +117,7 @@ TEST(Pvs_page_upload_queue, the_render_phase_drops_uploads_of_a_previous_generat
     EXPECT_EQ(queue.get_size(), 0u);
 }
 
-TEST(Pvs_page_streamer, reads_requested_pages_and_cancel_drops_results)
+TEST(DISABLED_Pvs_page_streamer, reads_requested_pages_and_cancel_drops_results)
 {
     const std::shared_ptr<const erhe::scene::Pvs_database> database = make_streaming_database();
     Pvs_page_streamer streamer{nullptr}; // inline reads

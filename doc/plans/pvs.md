@@ -1,6 +1,8 @@
 # Potentially visible sets: outstanding work
 
-Status: in progress
+Status: mothballed
+
+No work on this plan (user, 2026-12-14; `doc/editor/pvs.md`).
 
 This plan extends [../editor/pvs.md](../editor/pvs.md), which describes the
 landed subsystem (the method, the rules D1 to D7, the bake, the

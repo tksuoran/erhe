@@ -310,7 +310,7 @@ void Imgui_windows::draw_imgui_windows()
                     continue;
                 }
                 bool hidden = true;
-                if (imgui_window->is_window_visible()) {
+                if (imgui_window->is_window_visible() && imgui_window->is_available()) {
                     ERHE_PROFILE_SCOPE("Imgui_window");
                     ERHE_PROFILE_DATA("Imgui_window", imgui_window->get_title().data(), imgui_window->get_title().size());
                     ImGui::PushID(++window_id);

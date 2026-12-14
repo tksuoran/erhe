@@ -108,6 +108,11 @@ auto Imgui_window::show_in_menu() const -> bool
     return m_show_in_menu;
 }
 
+auto Imgui_window::is_available() const -> bool
+{
+    return true;
+}
+
 auto Imgui_window::is_window_visible() const -> bool
 {
     return m_is_visible;

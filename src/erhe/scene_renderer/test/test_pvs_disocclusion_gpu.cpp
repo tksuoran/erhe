@@ -66,7 +66,7 @@ namespace {
 
 } // anonymous namespace
 
-class Pvs_disocclusion_gpu_test : public Gpu_test
+class DISABLED_Pvs_disocclusion_gpu_test : public Gpu_test
 {
 protected:
     void SetUp() override
@@ -186,43 +186,43 @@ protected:
     }
 };
 
-TEST_F(Pvs_disocclusion_gpu_test, figure_2_matches_reference)
+TEST_F(DISABLED_Pvs_disocclusion_gpu_test, figure_2_matches_reference)
 {
     run_and_compare(make_figure_2_case());
 }
 
-TEST_F(Pvs_disocclusion_gpu_test, empty_matches_reference)
+TEST_F(DISABLED_Pvs_disocclusion_gpu_test, empty_matches_reference)
 {
     run_and_compare(make_empty_case());
 }
 
-TEST_F(Pvs_disocclusion_gpu_test, closed_layer_0_matches_reference)
+TEST_F(DISABLED_Pvs_disocclusion_gpu_test, closed_layer_0_matches_reference)
 {
     run_and_compare(make_closed_layer_0_case());
 }
 
-TEST_F(Pvs_disocclusion_gpu_test, intersection_matches_reference)
+TEST_F(DISABLED_Pvs_disocclusion_gpu_test, intersection_matches_reference)
 {
     run_and_compare(make_intersection_case());
 }
 
-TEST_F(Pvs_disocclusion_gpu_test, degenerate_matches_reference)
+TEST_F(DISABLED_Pvs_disocclusion_gpu_test, degenerate_matches_reference)
 {
     run_and_compare(make_degenerate_case());
 }
 
-TEST_F(Pvs_disocclusion_gpu_test, grazing_band_matches_reference)
+TEST_F(DISABLED_Pvs_disocclusion_gpu_test, grazing_band_matches_reference)
 {
     run_and_compare(make_grazing_band_case());
 }
 
-TEST_F(Pvs_disocclusion_gpu_test, gating_matches_reference)
+TEST_F(DISABLED_Pvs_disocclusion_gpu_test, gating_matches_reference)
 {
     run_and_compare(make_gating_closed_case());
     run_and_compare(make_gating_open_case());
 }
 
-TEST_F(Pvs_disocclusion_gpu_test, rule_3_matches_reference)
+TEST_F(DISABLED_Pvs_disocclusion_gpu_test, rule_3_matches_reference)
 {
     run_and_compare(make_rule_3_stair_case());
     run_and_compare(make_rule_3_box_edge_case());
@@ -236,12 +236,12 @@ TEST_F(Pvs_disocclusion_gpu_test, rule_3_matches_reference)
     run_and_compare(make_epsilon_case(Pvs_epsilon_step::one_centimeter));
 }
 
-TEST_F(Pvs_disocclusion_gpu_test, bounds_vote_matches_reference)
+TEST_F(DISABLED_Pvs_disocclusion_gpu_test, bounds_vote_matches_reference)
 {
     run_and_compare(make_bounds_vote_case());
 }
 
-TEST_F(Pvs_disocclusion_gpu_test, production_layer_count_matches_reference)
+TEST_F(DISABLED_Pvs_disocclusion_gpu_test, production_layer_count_matches_reference)
 {
     run_and_compare(make_word_boundary_case());
     for (const uint32_t seed : {4u, 5u}) {
@@ -249,7 +249,7 @@ TEST_F(Pvs_disocclusion_gpu_test, production_layer_count_matches_reference)
     }
 }
 
-TEST_F(Pvs_disocclusion_gpu_test, random_matches_reference)
+TEST_F(DISABLED_Pvs_disocclusion_gpu_test, random_matches_reference)
 {
     for (const uint32_t seed : {1u, 2u, 3u}) {
         run_and_compare(make_random_case(seed));

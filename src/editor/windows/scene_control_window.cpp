@@ -150,11 +150,13 @@ void Scene_control_window::culling_imgui()
     }
     static_cast<void>(ImGui::Checkbox("Occlusion Culling", &settings.occlusion_culling));
     ImGui::SetItemTooltip("Raster occlusion test (gpu culling classification only): the entries' boxes are drawn against each view's opaque depth; the next frame skips the entries found hidden.");
-    static_cast<void>(ImGui::Checkbox("PVS Culling", &settings.pvs_culling));
-    ImGui::SetItemTooltip("Cull the entries outside the potentially visible set of the cells around each camera, when the scene has a ready PVS database. A stale or absent database culls nothing.");
-    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 8.0f);
-    static_cast<void>(ImGui::DragFloat("PVS Query Margin", &settings.pvs_query_margin, 0.005f, 0.0f, 10.0f, "%.3f m"));
-    ImGui::SetItemTooltip("Half the size of the box around a camera whose cells' potentially visible sets the PVS culling reads.");
+    if (m_context.developer_mode) { // mothballed (doc/editor/pvs.md)
+        static_cast<void>(ImGui::Checkbox("PVS Culling", &settings.pvs_culling));
+        ImGui::SetItemTooltip("Cull the entries outside the potentially visible set of the cells around each camera, when the scene has a ready PVS database. A stale or absent database culls nothing.");
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 8.0f);
+        static_cast<void>(ImGui::DragFloat("PVS Query Margin", &settings.pvs_query_margin, 0.005f, 0.0f, 10.0f, "%.3f m"));
+        ImGui::SetItemTooltip("Half the size of the box around a camera whose cells' potentially visible sets the PVS culling reads.");
+    }
     {
         Content_draws& content_draws = app_settings.content_draws_session;
         int            index         = static_cast<int>(content_draws);

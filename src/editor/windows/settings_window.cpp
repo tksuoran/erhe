@@ -869,38 +869,40 @@ void Settings_window::imgui()
             // lists' publish (doc/plans/occlusion_culling.md).
             static_cast<void>(ImGui::Checkbox("##", &settings.occlusion_culling));
         }, "Run the raster occlusion test in the viewports (gpu culling classification only): the entries' boxes are drawn against each view's opaque depth and the visible entries are marked. The next frame skips the entries found hidden (one frame of lag).");
-        add_entry(Property_row_id::settings_pvs_culling, "PVS Culling", [&settings](){
-            // The render settings snapshot carries the value to the draw
-            // lists' publish (doc/plans/pvs.md).
-            static_cast<void>(ImGui::Checkbox("##", &settings.pvs_culling));
-        }, "Cull the entries outside the potentially visible set of the cells around each viewport camera, when the scene has a ready PVS database (both culling classification paths). A stale or absent database culls nothing.");
-        add_entry(Property_row_id::settings_pvs_query_margin, "PVS Query Margin", [&settings](){
-            // Read by the viewports' culling views through the render
-            // settings snapshot (doc/plans/pvs.md).
-            static_cast<void>(ImGui::DragFloat("##", &settings.pvs_query_margin, 0.005f, 0.0f, 10.0f, "%.3f m"));
-        }, "Half the size of the box around a viewport camera whose cells' potentially visible sets the PVS culling reads.");
-        add_entry(Property_row_id::settings_pvs_resident_pages, "PVS Resident Pages", [this, &settings](){
-            // The change site (doc/plans/pvs.md "Residency and streaming"):
-            // pushed to every scene's draw lists once the edit is done; a
-            // change remakes the resident set.
-            static_cast<void>(ImGui::DragInt(
-                "##", &settings.pvs_resident_pages, 1.0f,
-                static_cast<int>(erhe::scene_renderer::Pvs_streaming_settings::min_resident_pages),
-                static_cast<int>(erhe::scene_renderer::Pvs_streaming_settings::max_resident_pages)
-            ));
-            if (ImGui::IsItemDeactivatedAfterEdit() && (m_context.app_scenes != nullptr)) {
-                m_context.app_scenes->set_pvs_streaming_settings(m_context.app_scenes->get_pvs_streaming_settings());
-            }
-        }, "Number of PVS database pages resident on the GPU at once. Pages without a slot read as everything visible; the pages around each viewport camera stream in from the scene file, one page per frame.");
-        add_entry(Property_row_id::settings_pvs_stream_radius, "PVS Stream Radius", [this, &settings](){
-            static_cast<void>(ImGui::DragInt(
-                "##", &settings.pvs_stream_radius_pages, 0.05f, 0,
-                static_cast<int>(erhe::scene_renderer::Pvs_streaming_settings::max_stream_radius_pages)
-            ));
-            if (ImGui::IsItemDeactivatedAfterEdit() && (m_context.app_scenes != nullptr)) {
-                m_context.app_scenes->set_pvs_streaming_settings(m_context.app_scenes->get_pvs_streaming_settings());
-            }
-        }, "The radius, in pages, around a viewport camera's PVS page that is requested when the camera enters another page (1: the 27 pages around it).");
+        if (m_context.developer_mode) { // mothballed (doc/editor/pvs.md)
+            add_entry(Property_row_id::settings_pvs_culling, "PVS Culling", [&settings](){
+                // The render settings snapshot carries the value to the draw
+                // lists' publish (doc/plans/pvs.md).
+                static_cast<void>(ImGui::Checkbox("##", &settings.pvs_culling));
+            }, "Cull the entries outside the potentially visible set of the cells around each viewport camera, when the scene has a ready PVS database (both culling classification paths). A stale or absent database culls nothing.");
+            add_entry(Property_row_id::settings_pvs_query_margin, "PVS Query Margin", [&settings](){
+                // Read by the viewports' culling views through the render
+                // settings snapshot (doc/plans/pvs.md).
+                static_cast<void>(ImGui::DragFloat("##", &settings.pvs_query_margin, 0.005f, 0.0f, 10.0f, "%.3f m"));
+            }, "Half the size of the box around a viewport camera whose cells' potentially visible sets the PVS culling reads.");
+            add_entry(Property_row_id::settings_pvs_resident_pages, "PVS Resident Pages", [this, &settings](){
+                // The change site (doc/plans/pvs.md "Residency and streaming"):
+                // pushed to every scene's draw lists once the edit is done; a
+                // change remakes the resident set.
+                static_cast<void>(ImGui::DragInt(
+                    "##", &settings.pvs_resident_pages, 1.0f,
+                    static_cast<int>(erhe::scene_renderer::Pvs_streaming_settings::min_resident_pages),
+                    static_cast<int>(erhe::scene_renderer::Pvs_streaming_settings::max_resident_pages)
+                ));
+                if (ImGui::IsItemDeactivatedAfterEdit() && (m_context.app_scenes != nullptr)) {
+                    m_context.app_scenes->set_pvs_streaming_settings(m_context.app_scenes->get_pvs_streaming_settings());
+                }
+            }, "Number of PVS database pages resident on the GPU at once. Pages without a slot read as everything visible; the pages around each viewport camera stream in from the scene file, one page per frame.");
+            add_entry(Property_row_id::settings_pvs_stream_radius, "PVS Stream Radius", [this, &settings](){
+                static_cast<void>(ImGui::DragInt(
+                    "##", &settings.pvs_stream_radius_pages, 0.05f, 0,
+                    static_cast<int>(erhe::scene_renderer::Pvs_streaming_settings::max_stream_radius_pages)
+                ));
+                if (ImGui::IsItemDeactivatedAfterEdit() && (m_context.app_scenes != nullptr)) {
+                    m_context.app_scenes->set_pvs_streaming_settings(m_context.app_scenes->get_pvs_streaming_settings());
+                }
+            }, "The radius, in pages, around a viewport camera's PVS page that is requested when the camera enters another page (1: the 27 pages around it).");
+        }
         add_entry(Property_row_id::settings_content_draws, "Content Draws", [this](){
             // Session only; the render settings snapshot carries it to the
             // alpha-tested and translucent composition passes

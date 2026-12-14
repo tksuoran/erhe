@@ -87,6 +87,8 @@ public:
 
     virtual void imgui               () = 0;
     virtual void hidden              ();
+    // False: the window is not drawn, whatever its stored visibility.
+    [[nodiscard]] virtual auto is_available() const -> bool;
     virtual void on_begin            ();
     virtual void on_end              ();
     virtual auto flags               () -> ImGuiWindowFlags;

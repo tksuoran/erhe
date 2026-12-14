@@ -144,7 +144,7 @@ Checks (one PASS / FAIL line each):
    byte-identical. No Export leaves a temporary file.
 
 Usage: python3 scripts/prepared_asset_verify.py --editor <headless editor>
-       [--mesh-count N] [--keep] [--negative-control image|items|drop|multi] [--skip-kill] [--only-world] [--only-pvs] [--only-pvs-bodies] [--only-encoding] [--only-multi] [--only-navigation] [--only-graph-textures] [--only-status]
+       [--mesh-count N] [--keep] [--negative-control image|items|drop|multi] [--skip-kill] [--only-world] [--mothballed] [--only-pvs] [--only-pvs-bodies] [--only-encoding] [--only-multi] [--only-navigation] [--only-graph-textures] [--only-status]
 Exit code 0 = every check passed.
 """
 
@@ -3504,7 +3504,7 @@ def phase_pvs(args, work):
 
 def phase_pvs_bodies(args, work):
     """The world-space bake admits no node of a scene whose every mesh carries a static body: the empty
-    form is available, draws as the source, and an Export (pvs_mode off and rebake) finishes with the PVS."""
+    form is available, draws as the source, and an Export finishes; with --mothballed also one that rebakes the PVS."""
     foreign_dir = os.path.join(work, "bodies_foreign")
     source_dir  = os.path.join(work, "bodies_source")
     images_dir  = os.path.join(work, "bodies_images")
@@ -3541,17 +3541,18 @@ def phase_pvs_bodies(args, work):
               (off.get("state") == "done") and (len(kind_items(prepared, KIND_WORLD_MESH)) == 0) and (children == []),
               counts_text(off) + f" world space children {children}")
 
-        editor.set_export_settings(scene, {"pvs_mode": "rebake", "pvs_region_min": [-3.5, 0.1, -3.0], "pvs_region_max": [3.5, 3.0, 3.5], "pvs_cell_size": 2.0})
-        rebake = editor.export(scene)
-        pvs_counts = export_counts(rebake, "pvs")
-        editor_pvs = kind_items(editor_asset, KIND_PVS)
-        pvs_key = read_store(editor_asset)[1].get("pvs.key")
-        uids = {node["name"]: node.get("gltf_uid") for node in editor.call("get_scene_nodes", {"scene_name": scene})["nodes"]}
-        column_uids = [uid for uid, _ in json.loads(editor_pvs[pvs_key][0])["column_uids"]] if pvs_key in editor_pvs else []
-        check("bodies: Export with pvs_mode rebake bakes the PVS on the empty form, its columns the bodies' nodes, and writes it",
-              (rebake.get("state") == "done") and (pvs_counts.get("made") == 1) and (pvs_counts.get("written") == 1) and
-              (set(kind_items(prepared, KIND_PVS)) == set(editor_pvs)) and (set(column_uids) == {uids.get(node) for node in WORLD_NODES}),
-              counts_text(rebake) + f" columns {len(column_uids)} cells {rebake.get('export', {}).get('pvs_cell_count')}")
+        if args.mothballed:
+            editor.set_export_settings(scene, {"pvs_mode": "rebake", "pvs_region_min": [-3.5, 0.1, -3.0], "pvs_region_max": [3.5, 3.0, 3.5], "pvs_cell_size": 2.0})
+            rebake = editor.export(scene)
+            pvs_counts = export_counts(rebake, "pvs")
+            editor_pvs = kind_items(editor_asset, KIND_PVS)
+            pvs_key = read_store(editor_asset)[1].get("pvs.key")
+            uids = {node["name"]: node.get("gltf_uid") for node in editor.call("get_scene_nodes", {"scene_name": scene})["nodes"]}
+            column_uids = [uid for uid, _ in json.loads(editor_pvs[pvs_key][0])["column_uids"]] if pvs_key in editor_pvs else []
+            check("bodies: Export with pvs_mode rebake bakes the PVS on the empty form, its columns the bodies' nodes, and writes it",
+                  (rebake.get("state") == "done") and (pvs_counts.get("made") == 1) and (pvs_counts.get("written") == 1) and
+                  (set(kind_items(prepared, KIND_PVS)) == set(editor_pvs)) and (set(column_uids) == {uids.get(node) for node in WORLD_NODES}),
+                  counts_text(rebake) + f" columns {len(column_uids)} cells {rebake.get('export', {}).get('pvs_cell_count')}")
         editor.close(scene)
     finally:
         editor.stop()
@@ -4224,6 +4225,7 @@ def main():
     parser.add_argument("--negative-control", choices=("image", "items", "drop", "multi"), help="break one check on purpose: it must FAIL")
     parser.add_argument("--skip-kill", action="store_true", help="skip the kill checks")
     parser.add_argument("--only-world", action="store_true", help="run the world-space checks alone")
+    parser.add_argument("--mothballed", action="store_true", help="also run the PVS checks (mothballed, doc/editor/pvs.md)")
     parser.add_argument("--only-pvs", action="store_true", help="run the PVS checks alone")
     parser.add_argument("--only-pvs-bodies", action="store_true", help="run the checks of a scene whose every mesh carries a body alone")
     parser.add_argument("--only-encoding", action="store_true", help="run the texture_encoding checks alone")
@@ -4274,7 +4276,8 @@ def main():
         phase_graph_textures(args, work)
         phase_identities(args, work)
         phase_world_space(args, work)
-        phase_pvs(args, work)
+        if args.mothballed:
+            phase_pvs(args, work)
         phase_pvs_bodies(args, work)
         phase_several_files(args, work)
         phase_navigation(args, work)

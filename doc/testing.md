@@ -547,21 +547,16 @@ verification"; the commands:
 
 ## Potentially visible set verification
 
-What each gate checks and the current results are in
-[`editor/pvs.md`](editor/pvs.md) "Verification"; the commands:
+The PVS is mothballed ([`editor/pvs.md`](editor/pvs.md)): no routine or final
+pass runs these. Its "Verification" section holds what each gate checks.
 
-- **Unit tests** (deviceless): `erhe_scene_tests --gtest_filter=Pvs_database.*`,
-  `erhe_gltf_tests --gtest_filter=Gltf_pvs.*` and
-  `erhe_scene_renderer_tests --gtest_filter=Pvs_*:Cull_lanes.pvs_*`.
-- **Library GPU tests** (label `gpu`): `erhe_scene_renderer_gpu_tests
-  --gtest_filter=Pvs_disocclusion_gpu_test.*`.
-- **Gates** (headless editor; usage in each docstring):
-  `scripts/visible_entries_check.py --editor <editor>` and
+- **Unit tests**: `DISABLED_` suites; run them with
+  `--gtest_also_run_disabled_tests --gtest_filter=*Pvs_*:*Gltf_pvs*` on
+  `erhe_scene_tests`, `erhe_gltf_tests`, `erhe_scene_renderer_tests` and
+  `erhe_scene_renderer_gpu_tests`.
+- **Gates**: `scripts/visible_entries_check.py --editor <editor>` and
   `scripts/pvs_verify.py --editor <editor> --sections
-  sampled,wall,heavy,bistro,streaming` (each section can run alone, `wall`
-  after `sampled` in the same run; `--trace` buckets the misses with the
-  bake trace). They launch their own editor and restore the editor config
-  files a run may write.
+  sampled,wall,heavy,bistro,streaming`.
 
 ## Prepared asset verification
 

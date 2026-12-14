@@ -39,8 +39,9 @@ public:
 
     // Implements Imgui_window
     void imgui() override;
+    [[nodiscard]] auto is_available() const -> bool override; // developer mode only: the PVS is mothballed (doc/editor/pvs.md)
 
-    [[nodiscard]] auto is_overlay_enabled() const -> bool { return m_show_overlay; }
+    [[nodiscard]] auto is_overlay_enabled() const -> bool { return m_show_overlay && is_available(); }
 
 private:
     void region_imgui     (Scene_root& scene_root);

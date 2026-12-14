@@ -39,7 +39,7 @@ constexpr std::array<uint32_t, 2> c_layer_counts{64u, 32u};
 
 } // anonymous namespace
 
-TEST(Pvs_layers, front_depths_are_monotone_and_cover_the_range)
+TEST(DISABLED_Pvs_layers, front_depths_are_monotone_and_cover_the_range)
 {
     using erhe::scene_renderer::pvs_layer_front_depth;
     for (const Layer_range& range : c_ranges) {
@@ -58,7 +58,7 @@ TEST(Pvs_layers, front_depths_are_monotone_and_cover_the_range)
     }
 }
 
-TEST(Pvs_layers, layer_of_front_depth_is_the_layer)
+TEST(DISABLED_Pvs_layers, layer_of_front_depth_is_the_layer)
 {
     using erhe::scene_renderer::pvs_layer_front_depth;
     using erhe::scene_renderer::pvs_layer_of_depth;
@@ -85,7 +85,7 @@ TEST(Pvs_layers, layer_of_front_depth_is_the_layer)
     }
 }
 
-TEST(Pvs_layers, last_layer_back_is_z_far)
+TEST(DISABLED_Pvs_layers, last_layer_back_is_z_far)
 {
     using erhe::scene_renderer::pvs_layer_front_depth;
     using erhe::scene_renderer::pvs_layer_of_depth;
@@ -103,7 +103,7 @@ TEST(Pvs_layers, last_layer_back_is_z_far)
     }
 }
 
-TEST(Pvs_layers, layers_are_geometric)
+TEST(DISABLED_Pvs_layers, layers_are_geometric)
 {
     using erhe::scene_renderer::pvs_layer_front_depth;
     // Layer k starts at z_near * r^k, r = (z_far / z_near)^(1 / N), to the

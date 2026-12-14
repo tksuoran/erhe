@@ -1,6 +1,6 @@
 # Prepare and the potentially visible set: clean export
 
-Status: proposed
+Status: mothballed
 
 Prepare (PC / Quest, `doc/editor/world_space_bake.md` "Prepare (export)")
 writes the scene's existing PVS database (`doc/editor/pvs.md`) as it is. It

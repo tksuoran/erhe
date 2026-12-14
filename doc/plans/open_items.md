@@ -157,8 +157,6 @@ document says.
   (2026-12-14).
 - **1.** Quest session follow-ups: "Quest session follow-ups" below
   (`doc/agents/quest.md` "Bistro scene data on the device").
-- **3.** PVS: the Quest wall gate (plan step 8), the bake at 10 cells per frame,
-  the other "Open" items (`doc/plans/pvs.md`, `doc/editor/pvs.md`).
 - **5.** Metal 4 gates at the external display, then the Metal 3 keep or remove
   decision (`doc/plans/metal_backend.md` section 7;
   `doc/plans/resource_barriers.md` for the barrier leftovers).
@@ -274,9 +272,6 @@ Plans: `doc/plans/prepared_assets_design.md` (D8 per-step "Open" notes),
   which other trees may have relied on transitively. `erhe::asset_store` is
   unbuilt on MSVC.
 - `mcp_server_tests` (windowed) is unrun since the prepared-asset work.
-- `pvs_verify.py --sections streaming` opens a saved scene, which holds no
-  PVS any more; the case converts to a prepared run.
-- An open scene does not load the PVS item of its editor asset.
 - Prefab templates and imports do not load from items.
 - A template stub material from a missing container is not detected.
 - Bake World-Space Meshes does not read dependency files first.
@@ -302,8 +297,7 @@ Plans: `doc/plans/prepared_assets_design.md` (D8 per-step "Open" notes),
 - Existing erhe-saved scenes whose settings are all defaults open with a copy
   of the editor's export settings; verify Prepare and Export on one.
 - The `git stash` entry with the `ERHE_pvs` column rewrite is superseded;
-  drop it when the user agrees. `doc/plans/prepare_pvs_export.md` is
-  superseded except its "Established" section.
+  drop it when the user agrees.
 
 - The texture graph programs of a prepared asset ("Graph programs" of
   `doc/editor/prepared_assets.md`) are built and run on Linux Vulkan and the
@@ -532,10 +526,6 @@ Plans: `doc/plans/prepared_assets_design.md` (D8 per-step "Open" notes),
   Same signature as KhronosGroup/SPIRV-Tools issue 6711 (open); the pin
   already holds the one merged fix (PR 6885). Next: capture the module that
   triggers it.
-- `Hit::normal` points outward for mirrored instances since the hit filter
-  work, which changes the PVS baker's front / back tests for scenes with
-  negative-determinant nodes: re-check the PVS reference hashes
-  (`doc/editor/pvs.md`) on a scene that has such nodes.
 - With `load.async_gltf_load` off, a failed synchronous load is not
   recorded in `Asset_manager::get_failed_loads()` (Operations and MCP
   `get_async_status` report nothing for it).
@@ -950,7 +940,7 @@ carrying 1,000 items.
   scripts that launch the editor through `prepared_asset_verify.Editor` and
   `mcp_server_tests` follow the rule. These launch the editor themselves
   without `ERHE_DETERMINISTIC_CLOCK=1` and still sleep on editor waits:
-  `pvs_verify.py`, `shadow_map_cache_check.py`, `creations/common.py`,
+  `shadow_map_cache_check.py`, `creations/common.py`,
   `shadow_verify.py`, `gi_verify.py`, `visible_entries_check.py`,
   `shader_fp16_verify.py`, `shadow_fit_ab.py`, `mesh_modeling_verify.py`,
   `mesh_ab_capture.py`, `lod_dolly_verify.py`, `lod_roundtrip_verify.py`,
@@ -1018,7 +1008,3 @@ carrying 1,000 items.
 - Asset fetch: show each source's license beside its Fetch button (the
   Khronos Sponza's Cryengine Limited License Agreement, the Intel scenes'
   CC BY 4.0; `doc/editor/asset_fetch.md`).
-- Window defaults: the PVS, LOD and Light Mixer windows are hidden by
-  default (user, 2026-11-15; `Imgui_window::set_default_visibility`). Today
-  they are visible by default and open floating over the viewport when
-  `desktop_windows.json` has no entry for them.

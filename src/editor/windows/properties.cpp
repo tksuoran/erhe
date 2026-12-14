@@ -728,24 +728,26 @@ void Properties::scene_override_properties(erhe::scene::Scene& scene)
             }
         }, "Vertex and index bytes the bake may add by duplicating shared primitives.");
     }
-    add_entry(Property_row_id::properties_pvs_region_min, "PVS Region Min", [&export_settings, scene_root]() {
-        ImGui::DragFloat3("##", &export_settings.pvs_region_min.x, 0.1f);
-        if (ImGui::IsItemDeactivatedAfterEdit()) {
-            scene_root->on_export_settings_changed();
-        }
-    }, "Minimum corner of the PVS bake region; both corners zero: the union of the baked entries' bounds.");
-    add_entry(Property_row_id::properties_pvs_region_max, "PVS Region Max", [&export_settings, scene_root]() {
-        ImGui::DragFloat3("##", &export_settings.pvs_region_max.x, 0.1f);
-        if (ImGui::IsItemDeactivatedAfterEdit()) {
-            scene_root->on_export_settings_changed();
-        }
-    }, "Maximum corner of the PVS bake region.");
-    add_entry(Property_row_id::properties_pvs_cell_size, "PVS Cell Size", [&export_settings, scene_root]() {
-        ImGui::DragFloat("##", &export_settings.pvs_cell_size, 0.05f, 0.05f, 100.0f, "%.2f m");
-        if (ImGui::IsItemDeactivatedAfterEdit()) {
-            scene_root->on_export_settings_changed();
-        }
-    }, "Edge length of one PVS bake grid cell.");
+    if (m_context.developer_mode) { // mothballed (doc/editor/pvs.md)
+        add_entry(Property_row_id::properties_pvs_region_min, "PVS Region Min", [&export_settings, scene_root]() {
+            ImGui::DragFloat3("##", &export_settings.pvs_region_min.x, 0.1f);
+            if (ImGui::IsItemDeactivatedAfterEdit()) {
+                scene_root->on_export_settings_changed();
+            }
+        }, "Minimum corner of the PVS bake region; both corners zero: the union of the baked entries' bounds.");
+        add_entry(Property_row_id::properties_pvs_region_max, "PVS Region Max", [&export_settings, scene_root]() {
+            ImGui::DragFloat3("##", &export_settings.pvs_region_max.x, 0.1f);
+            if (ImGui::IsItemDeactivatedAfterEdit()) {
+                scene_root->on_export_settings_changed();
+            }
+        }, "Maximum corner of the PVS bake region.");
+        add_entry(Property_row_id::properties_pvs_cell_size, "PVS Cell Size", [&export_settings, scene_root]() {
+            ImGui::DragFloat("##", &export_settings.pvs_cell_size, 0.05f, 0.05f, 100.0f, "%.2f m");
+            if (ImGui::IsItemDeactivatedAfterEdit()) {
+                scene_root->on_export_settings_changed();
+            }
+        }, "Edge length of one PVS bake grid cell.");
+    }
     add_entry(Property_row_id::properties_texture_supercompression, "Texture Supercompression", [&export_settings, scene_root]() {
         if (imgui_enum_combo("##", export_settings.texture_supercompression)) {
             scene_root->on_export_settings_changed();
@@ -761,11 +763,13 @@ void Properties::scene_override_properties(erhe::scene::Scene& scene)
             scene_root->on_export_settings_changed();
         }
     }, "A prepared asset carries the Raytrace BVH of its meshes; off leaves it out and a prepared run builds it in memory.");
-    add_entry(Property_row_id::properties_pvs_mode, "PVS Mode", [&export_settings, scene_root]() {
-        if (imgui_enum_combo("##", export_settings.pvs_mode)) {
-            scene_root->on_export_settings_changed();
-        }
-    }, "What Export does about the PVS: off writes none; reuse copies the editor asset's PVS item as it is (unsafe: nothing checks it matches the exported geometry); rebake bakes it on the world-space form during every Export (needs the PVS region).");
+    if (m_context.developer_mode) { // mothballed (doc/editor/pvs.md)
+        add_entry(Property_row_id::properties_pvs_mode, "PVS Mode", [&export_settings, scene_root]() {
+            if (imgui_enum_combo("##", export_settings.pvs_mode)) {
+                scene_root->on_export_settings_changed();
+            }
+        }, "What Export does about the PVS: off writes none; reuse copies the editor asset's PVS item as it is (unsafe: nothing checks it matches the exported geometry); rebake bakes it on the world-space form during every Export (needs the PVS region).");
+    }
     // The navigation mesh build settings (doc/editor/navigation.md "Settings"); a drag commits at its release.
     Navigation_settings& navigation = export_settings.navigation;
     push_group(Property_row_id::properties_navigation, "Navigation", ImGuiTreeNodeFlags_Framed);

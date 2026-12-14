@@ -58,9 +58,10 @@ Every document states its standing in its first ten lines:
   covers (its API and behavior), not the completeness of the text. `stable`:
   the design is settled and changes are additive. `mostly stable`: the design
   is settled but parts are still moving. `experimental`: expect the design
-  itself to change.
-- A plan carries `Status: proposed`, `Status: in progress` or
-  `Status: blocked`.
+  itself to change. `mothballed`: the code stays and builds, and nobody works
+  on it, tests it or keeps it working; its UI shows in developer mode only.
+- A plan carries `Status: proposed`, `Status: in progress`, `Status: blocked`
+  or `Status: mothballed`.
 - Reference material carries neither.
 
 ## Writing rules
@@ -367,7 +368,7 @@ flowchart TD
 - [editor/prepared_assets.md](editor/prepared_assets.md) (experimental): Editor assets and prepared assets: locations, records, item keys, the Export job (Ensure, Copy) and the MCP prepare_scene / get_save_status fields
 - [editor/prewarm.md](editor/prewarm.md) (stable): Init-time GPU shader and pipeline prewarming
 - [editor/properties_window.md](editor/properties_window.md) (stable): Properties window single registered-property row path
-- [editor/pvs.md](editor/pvs.md) (experimental): Potentially visible sets: disocclusion-buffer bake per grid cell, its rules (D1 to D7), the bake steps, verification and the documents of its parts
+- [editor/pvs.md](editor/pvs.md) (mothballed): Potentially visible sets: disocclusion-buffer bake per grid cell, its rules (D1 to D7), the bake steps, verification and the documents of its parts
 - [editor/shader_analytics.md](editor/shader_analytics.md) (experimental): Background Mali / PowerVR offline compiler analysis, and the in-editor analysis of the session's programs from SPIR-V cache records of every program the editor builds, for the shader cost overdraw modes: enabling, compiler lookup, report cache, task limits
 - [editor/radiance_cascades.md](editor/radiance_cascades.md) (experimental): Radiance cascades: indirect diffuse source selection, cascade layout and atlases, trace, merge, reduce, probe overlay, window and MCP tools
 - [editor/raytrace.md](editor/raytrace.md) (experimental): GPU ray-query raytracing
@@ -460,7 +461,7 @@ flowchart TD
 - [plans/curves.md](plans/curves.md) (in progress): Curves: curve node type, control point editing in the 3D viewport, kit layouts along a curve, 2D Bezier editor widget
 - [plans/prepared_assets.md](plans/prepared_assets.md) (proposed): Source, editor and prepared assets: requirements (three assets, content-addressed items, SQLite container, Export)
 - [plans/prepared_assets_design.md](plans/prepared_assets_design.md) (proposed): Source, editor and prepared assets: design and incremental build plan (MVP first)
-- [plans/prepare_pvs_export.md](plans/prepare_pvs_export.md) (proposed): Prepare and the potentially visible set: PVS mode export setting, baking the PVS after the world-space bake
+- [plans/prepare_pvs_export.md](plans/prepare_pvs_export.md) (mothballed): Prepare and the potentially visible set: PVS mode export setting, baking the PVS after the world-space bake
 - [plans/bistro_load_profiling.md](plans/bistro_load_profiling.md) (in progress): Bistro load time: profile and optimization candidates
 - [plans/bistro_viewport_gpu.md](plans/bistro_viewport_gpu.md) (in progress): Bistro main viewport GPU cost: measurements, light selection by scene order, options; clustered light culling chosen (clustered_lights.md), geometry open
 - [plans/brushes.md](plans/brushes.md) (proposed): Brushes: outstanding work
@@ -553,7 +554,7 @@ flowchart TD
 - [plans/post_processing.md](plans/post_processing.md) (proposed): Post-processing follow-ups
 - [plans/procedural_sky.md](plans/procedural_sky.md) (proposed): Procedural sky verification
 - [plans/prepared_scene_shadow_phantom.md](plans/prepared_scene_shadow_phantom.md) (in progress): Phantom shadow caster with stored vertex streams (prepared runs): GPU-generated shadow commands; findings, reproduction, hypotheses
-- [plans/pvs.md](plans/pvs.md) (in progress): Potentially visible sets: outstanding work (headset and Quest gates, rule 3, near-plane clipped occluders, adaptive cells, page compression)
+- [plans/pvs.md](plans/pvs.md) (mothballed): Potentially visible sets: outstanding work (headset and Quest gates, rule 3, near-plane clipped occluders, adaptive cells, page compression)
 - [plans/property_system.md](plans/property_system.md) (proposed): Property system: remaining work
 - [plans/radiance_cascades.md](plans/radiance_cascades.md) (in progress): Radiance cascades: design, gates and measurements, remaining work (failing gates, per-child segments, cascade 0 relocation, change-driven refit)
 - [plans/raytrace.md](plans/raytrace.md) (proposed): Ray tracing follow-ups

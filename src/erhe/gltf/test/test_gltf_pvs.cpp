@@ -192,7 +192,7 @@ constexpr const char* c_pvs_item_uri = "erhe-item:00112233445566778899aabbccddee
 // A PVS item (doc/erhe/gltf.md "PVS items"): a document written against it
 // carries no PVS bytes, and its parse through the item reads the database
 // back bit for bit, with the columns resolved to the document's nodes.
-TEST(Gltf_pvs, item_round_trip_is_exact)
+TEST(DISABLED_Gltf_pvs, item_round_trip_is_exact)
 {
     erhe::scene::Scene scene{"source", nullptr};
     static_cast<void>(make_node(scene, "Other", "uid_c", glm::vec3{0.0f, 5.0f, 0.0f}));
@@ -230,7 +230,7 @@ TEST(Gltf_pvs, item_round_trip_is_exact)
     EXPECT_EQ(result.get_bits(), source->get_bits());
 }
 
-TEST(Gltf_pvs, item_column_outside_the_export_skips_the_extension)
+TEST(DISABLED_Gltf_pvs, item_column_outside_the_export_skips_the_extension)
 {
     erhe::scene::Scene scene{"source", nullptr};
     static_cast<void>(make_node(scene, "A", "uid_a", glm::vec3{0.7f, 0.0f, 0.0f}));
@@ -241,12 +241,12 @@ TEST(Gltf_pvs, item_column_outside_the_export_skips_the_extension)
     EXPECT_FALSE(declares_pvs(glb));
 }
 
-TEST(Gltf_pvs, stale_database_makes_no_item)
+TEST(DISABLED_Gltf_pvs, stale_database_makes_no_item)
 {
     EXPECT_FALSE(erhe::gltf::write_pvs_item(*make_database(erhe::scene::Pvs_state::stale)).has_value());
 }
 
-TEST(Gltf_pvs, a_file_parse_reads_no_pvs)
+TEST(DISABLED_Gltf_pvs, a_file_parse_reads_no_pvs)
 {
     erhe::scene::Scene scene{"source", nullptr};
     static_cast<void>(make_node(scene, "A", "uid_a", glm::vec3{0.7f, 0.0f, 0.0f}));
@@ -261,7 +261,7 @@ TEST(Gltf_pvs, a_file_parse_reads_no_pvs)
     EXPECT_EQ(data.nodes.size(), 2u);
 }
 
-TEST(Gltf_pvs, no_database_no_extension)
+TEST(DISABLED_Gltf_pvs, no_database_no_extension)
 {
     erhe::scene::Scene scene{"source", nullptr};
     static_cast<void>(make_node(scene, "A", "uid_a", glm::vec3{0.7f, 0.0f, 0.0f}));
