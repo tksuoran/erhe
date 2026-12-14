@@ -174,6 +174,7 @@ Lod_window::Lod_window(
     , m_settings{to_lod_settings(defaults)}
 {
     set_min_size(320.0f, 240.0f);
+    set_default_visibility(erhe::imgui::Window_visibility::hidden);
 
     m_close_scene_subscription = app_message_bus.close_scene.subscribe(
         [this](Close_scene_message& message) {

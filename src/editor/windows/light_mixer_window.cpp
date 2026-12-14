@@ -71,6 +71,7 @@ Light_mixer_window::Light_mixer_window(
     , m_context{app_context}
 {
     set_min_size(480.0f, 160.0f);
+    set_default_visibility(erhe::imgui::Window_visibility::hidden);
 
     m_close_scene_subscription = app_message_bus.close_scene.subscribe(
         [this](Close_scene_message& message) {
