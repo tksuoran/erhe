@@ -1398,6 +1398,23 @@ auto Mcp_server::query_transform_handles(const nlohmann::json& args) -> std::str
     if ((search != "auto") && (search != "grid")) {
         return make_error_content("search must be 'auto' or 'grid'");
     }
+    // handle_values: the handles the caller is after; no other one is searched for or reported.
+    std::vector<Handle> wanted_handles;
+    if (args.contains("handle_values")) {
+        const nlohmann::json& values = args.at("handle_values");
+        if (!values.is_array() || values.empty()) {
+            return make_error_content("handle_values must be a non-empty array of Handle enumerator values");
+        }
+        for (const nlohmann::json& value : values) {
+            if (!value.is_number_unsigned()) {
+                return make_error_content("handle_values must be a non-empty array of Handle enumerator values");
+            }
+            wanted_handles.push_back(static_cast<Handle>(value.get<unsigned int>()));
+        }
+    }
+    const auto is_wanted = [&wanted_handles](const Handle handle) -> bool {
+        return wanted_handles.empty() || (std::find(wanted_handles.begin(), wanted_handles.end(), handle) != wanted_handles.end());
+    };
 
     // A handle's grab point: the window point aimed at, in viewport pixels.
     class Found_handle
@@ -1417,6 +1434,7 @@ auto Mcp_server::query_transform_handles(const nlohmann::json& args) -> std::str
     std::vector<Handle>                expected;
     if (find_handles && (search == "auto")) {
         visualizations->get_grab_candidates(eye_position, candidates);
+        std::erase_if(candidates, [&is_wanted](const Handle_grab_candidate& candidate) { return !is_wanted(candidate.handle); });
     }
     // The handles drawn from this view come first in the reply, before those only a hover brings up.
     for (const Handle_grab_candidate& candidate : candidates) {
@@ -1546,8 +1564,8 @@ auto Mcp_server::query_transform_handles(const nlohmann::json& args) -> std::str
         // pass missed, so the reply's handle set does not depend on whether the grid ran.
         const bool grid_only = (search == "grid");
         for (std::size_t i = 0; i < best_cells.size(); ++i) {
-            const bool wanted = grid_only || (std::find(missing.begin(), missing.end(), best_cells[i].handle) != missing.end());
-            if (wanted && !is_found(best_cells[i].handle)) {
+            const bool listed = (grid_only && is_wanted(best_cells[i].handle)) || (std::find(missing.begin(), missing.end(), best_cells[i].handle) != missing.end());
+            if (listed && !is_found(best_cells[i].handle)) {
                 const int ix = best_index[i] % c_handle_probe_samples;
                 const int iy = best_index[i] / c_handle_probe_samples;
                 found.push_back(Found_handle{.handle = best_cells[i].handle, .position_in_viewport = sample_position(ix, iy)});

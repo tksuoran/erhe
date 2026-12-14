@@ -71,6 +71,7 @@
 #include <limits>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -669,9 +670,9 @@ auto Mcp_server::query_level_kit_thumbnails(const json& args) -> std::string
 
 auto Mcp_server::query_level_kits(const json& args) -> std::string
 {
-    const std::string unrecognized = unrecognized_keys(args, {"scene_name"});
+    const std::string unrecognized = unrecognized_keys(args, {"scene_name", "shapes"});
     if (!unrecognized.empty()) {
-        return make_error_content("level_get_kits: unrecognized argument(s): " + unrecognized + " (accepted: scene_name)");
+        return make_error_content("level_get_kits: unrecognized argument(s): " + unrecognized + " (accepted: scene_name, shapes)");
     }
     const std::string scene_name = args.value("scene_name", "");
     Scene_root* const scene_root = find_scene(scene_name);
@@ -681,6 +682,22 @@ auto Mcp_server::query_level_kits(const json& args) -> std::string
     Level_kits&              level_kits = *m_context.level_kits;
     const Kit_shape_library& library    = level_kits.get_library();
     const Kit_lengths        lengths    = level_kits.get_lengths(*scene_root);
+
+    // The bounds of every listed shape are those of a generated mesh, so a caller lists the shapes it reads.
+    std::optional<std::set<std::string>> listed_shapes;
+    if (args.contains("shapes")) {
+        const json& ids = args.at("shapes");
+        if (!ids.is_array()) {
+            return make_error_content("level_get_kits: shapes must be an array of shape ids");
+        }
+        listed_shapes.emplace();
+        for (const json& id : ids) {
+            if (!id.is_string() || (library.find(id.get<std::string>()) == nullptr)) {
+                return make_error_content("level_get_kits: no shape " + id.dump());
+            }
+            listed_shapes->insert(id.get<std::string>());
+        }
+    }
 
     json kits = json::array();
     for (const Kit_definition& kit : library.get_kits()) {
@@ -699,6 +716,9 @@ auto Mcp_server::query_level_kits(const json& args) -> std::string
     }
     json shapes = json::array();
     for (const Kit_shape_definition& shape : library.get_shapes()) {
+        if (listed_shapes.has_value() && !listed_shapes->contains(shape.id)) {
+            continue;
+        }
         json parameters = json::array();
         for (const Kit_parameter& parameter : shape.parameters) {
             parameters.push_back(parameter_json(parameter, lengths.module, lengths.wall_height));
@@ -763,7 +783,7 @@ auto Mcp_server::query_level_kits(const json& args) -> std::string
         {"scene_name",  scene_root->get_name()},
         {"level",       {{"module", lengths.module}, {"wall_height", lengths.wall_height}}},
         {"kits",        kits},
-        {"shape_count", shapes.size()},
+        {"shape_count", library.get_shapes().size()},
         {"shapes",      shapes},
         {"palette",     palette},
         {"cached_brush_count", level_kits.get_cached_brush_count()},

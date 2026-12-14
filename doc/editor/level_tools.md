@@ -5048,7 +5048,8 @@ MCP: `set_inventory_slot` with `kit_item`, `get_inventory_slots` and
 
 ## MCP
 
-- `level_get_kits {scene_name}`: the kits and, per shape, its id, kind,
+- `level_get_kits {scene_name, shapes?}`: the kits and, per shape (all, or the
+  ids of `shapes`; `[]` lists none, which costs no mesh generation), its id, kind,
   description, tags, parameters (type, unit, range, the default resolved
   against the scene's level settings, its scale and factor, an enum's values;
   `derive` `fixed` or `derivable`, `default_derived`, and for a derivable float

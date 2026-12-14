@@ -21,8 +21,8 @@ it works now is in `doc/testing.md` "Suites", "What a test costs", "CI" and
 | `texture_graph_smoke_test.py` | 130 s | 49 s | |
 | `prepared_asset_verify.py --only-graph-textures` | 89 s | 34 s | |
 | `prepared_asset_verify.py` | not measured | 174 s | |
-| `level_tools_verify.py` | not measured | 609 s | 441 s |
-| `level_tools_verify.py --jobs 3` | | | 152 s |
+| `level_tools_verify.py` | not measured | 609 s | 441 s; 277 s on 2026-12-14 |
+| `level_tools_verify.py --jobs 3` | | | 152 s; 122 s on 2026-12-14 |
 
 A Release tree (clang, tests on) on the same machine, 2026-12-12:
 
@@ -112,6 +112,20 @@ in parallel might be a good choice"). What decides the gain:
   1440 and 152 s at 1536 x 960 with three jobs, and the jobs run at the
   smaller size.
 
+`level_tools_verify.py` again (2026-12-14, 375 s -> 277 s serial, the same
+checks):
+
+- Four waits never held and cost their whole 10 s each, and the checks after
+  them passed all the same: two aimed at a point behind a piece placed
+  before, two undid rotate steps in the wrong direction. A wait that gives up
+  now prints a `NOTE:` line with its callers and the last state it read.
+- `get_transform_handles` fell back to its 6561 ray grid (1 s) for a plane
+  handle another handle covers: more analytic points per plane, and
+  `handle_values` searches for the handle a drag needs alone.
+- `level_get_kits` generates every shape's mesh for its bounds (240 ms): the
+  catalog is read once per pair of level lengths (`get_kits()`), and the
+  brush counters with `shapes: []`.
+
 Considered and not done:
 
 - Async MCP calls with handles (user, 2026-12-12). `level_tools_verify.py`
@@ -144,15 +158,10 @@ Considered and not done:
 5. The other verify scripts take `--cwd` and `--jobs` the same way where
    their groups are independent; `ctest -L editor` and the GPU suites share the GPU with
    them.
-6. `level_tools_verify.py` serial (441 s; `--timings` prints the tables). By MCP
-   tool: `get_async_status` 74 s (4793 `wait_idle` calls, each the minimum
-   of three frames - a wait that the editor answers in the first idle frame
-   would take a third), `get_transform_handles` 45 s (306 calls of 147 ms),
-   `level_get_placement_preview` 41 s (18 000 polls; `wait_preview` has a
-   10 s timeout, so four waits whose condition never holds would explain
-   it - find them), `mouse_drag` 26 s, `level_place_pieces` 24 s,
-   `level_get_kits` 12 s (57 calls of 216 ms). `verify_timings.py` names
-   every group `run_group`; it should print the group's label.
+6. `level_tools_verify.py` serial (277 s; `--timings` prints the tables) is
+   flat: its waits are `wait_idle` (4749 calls of three frames, 45 s), the
+   rest is the editor's own work. A `wait_idle` of two frames would save about
+   15 s serial; which checks need the third frame is not known.
 7. Unit tests left above 5 s of CPU: `Kit_texcoords` forms (about 45 s;
    `check_kit_shape_texcoords()` generates each value set four times, two
    of them for the K7 detail comparison), `Frame_pacer_claims` (94 s, three

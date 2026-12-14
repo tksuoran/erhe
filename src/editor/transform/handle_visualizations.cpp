@@ -1892,21 +1892,30 @@ void Handle_visualizations::get_grab_candidates(const glm::vec3& eye_position, s
         }
     }
 
-    // Plane sectors and the uniform-scale wedges: the middle of the drawn (camera-facing) quadrant. A
-    // plane seen nearly edge-on is a sliver no press can aim at reliably, so it is optional there.
+    // Plane sectors and the uniform-scale wedges: the middle of the drawn (camera-facing) quadrant, then points
+    // around it, since another handle can cover the middle. A plane seen nearly edge-on is a sliver no press can
+    // aim at reliably, so it is optional there.
     const bool               box_mode = settings.scale_gizmo_mode == Scale_gizmo_mode::bounding_box;
     const Plane_shell_layout shells   = get_plane_shell_layout(gz, shown.scale, shown.translate, shown.scale && !box_mode);
     const vec3               to_eye   = normalize(eye_position - c);
     for (int perp = 0; perp < 3; ++perp) {
         const vec3 su       = octant_signs[(perp + 1) % 3] ? basis[(perp + 1) % 3] : -basis[(perp + 1) % 3];
         const vec3 sv       = octant_signs[(perp + 2) % 3] ? basis[(perp + 2) % 3] : -basis[(perp + 2) % 3];
-        const vec3 diagonal = normalize(su + sv);
         const Grab_candidate_expectation plane_expectation = (std::abs(dot(to_eye, basis[perp])) >= c_grab_plane_edge_on_cosine)
             ? Grab_candidate_expectation::expected
             : Grab_candidate_expectation::optional;
-        add(translate_plane_handles[perp], c + (s * 0.5f * (shells.translate_inner + shells.translate_outer)) * diagonal, plane_expectation);
-        add(scale_plane_handles[perp],     c + (s * 0.5f * (shells.scale_inner     + shells.scale_outer    )) * diagonal, plane_expectation);
-        add(Handle::e_handle_scale_xyz,    c + (s * 0.5f * shells.uniform_outer) * diagonal,                             Grab_candidate_expectation::expected);
+        const auto add_sector = [&](const Handle handle, const float inner, const float outer, const Grab_candidate_expectation expectation) {
+            for (const float angle_fraction : {0.5f, 0.25f, 0.75f, 0.125f, 0.875f}) {
+                const float theta     = glm::half_pi<float>() * angle_fraction;
+                const vec3  direction = (std::cos(theta) * su) + (std::sin(theta) * sv);
+                for (const float radius_fraction : {0.5f, 0.25f, 0.75f}) {
+                    add(handle, c + (s * glm::mix(inner, outer, radius_fraction)) * direction, expectation);
+                }
+            }
+        };
+        add_sector(translate_plane_handles[perp], shells.translate_inner, shells.translate_outer, plane_expectation);
+        add_sector(scale_plane_handles[perp],     shells.scale_inner,     shells.scale_outer,     plane_expectation);
+        add_sector(Handle::e_handle_scale_xyz,    0.0f,                   shells.uniform_outer,   Grab_candidate_expectation::expected);
     }
 
     // Rotate rings: points around each ring, nearest the eye first (in visible-arcs mode the near arcs are the drawn ones).

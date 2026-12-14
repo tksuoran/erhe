@@ -398,13 +398,26 @@ def create_scene(editor):
     raise RuntimeError("create_scene made no scene")
 
 
+def note_wait_gave_up(what, state=None):
+    """A wait whose condition never held costs its whole limit: names the line that made it and the state it last read."""
+    lines = []
+    frame = sys._getframe(2)
+    while (frame is not None) and (len(lines) < 3):
+        lines.append(f"{frame.f_code.co_name}:{frame.f_lineno}")
+        frame = frame.f_back
+    print(f"NOTE: {what} gave up, called from {' < '.join(lines)}" + (f"; last {json.dumps(state)[:1200]}" if state is not None else ""), flush=True)
+
+
 def wait_until(editor, predicate, frames=120):
     """True once predicate() holds, read again after each editor frame (at most frames of them)."""
     for _ in range(frames):
         if predicate():
             return True
         editor.wait_frames()
-    return predicate()
+    held = predicate()
+    if not held:
+        note_wait_gave_up("wait_until")
+    return held
 
 
 def popup_item(editor, label):
@@ -638,13 +651,26 @@ def check_level_settings(editor, scene):
     check_snap(editor, scene, 2.0, [3.1, 0.4, 0.9], [4.0, 0.0, 0.0], "module 2")
 
 
+KIT_CATALOGS = {}  # level_get_kits replies by level lengths, for get_kits()
+
+
+def get_kits(editor, scene):
+    """The level_get_kits catalog at the scene's level lengths. The shapes and their defaults depend on the lengths alone and
+    are read from the editor once per pair; the reply's brush counters are not for use: cached_brush_count(), brush_builds()."""
+    level = editor.call("level_get_kits", {"scene_name": scene, "shapes": []})["level"]
+    key = (level["module"], level["wall_height"])
+    if key not in KIT_CATALOGS:
+        KIT_CATALOGS[key] = json.dumps(editor.call("level_get_kits", {"scene_name": scene}))
+    return json.loads(KIT_CATALOGS[key])
+
+
 def cached_brush_count(editor, scene):
-    return editor.call("level_get_kits", {"scene_name": scene})["cached_brush_count"]
+    return editor.call("level_get_kits", {"scene_name": scene, "shapes": []})["cached_brush_count"]
 
 
 def brush_builds(editor, scene):
     """The kit brushes made per tangent kind since the start: {'final': n, 'preview': m} (doc/editor/level_tools.md "Kit brushes")."""
-    return editor.call("level_get_kits", {"scene_name": scene})["brush_builds"]
+    return editor.call("level_get_kits", {"scene_name": scene, "shapes": []})["brush_builds"]
 
 
 def piece_by_id(editor, scene, node_id):
@@ -798,7 +824,7 @@ def check_surface_lift(editor, scene):
     slab_top = slab["world_aabb"]["max"][1]
     # A spot on the hill's slope lower than the bush is tall: the bush rises at most its own height. The hill is
     # faceted, so the spot is inside one facet: the rays 2 cm around it hit the same plane.
-    bush_shape = next(s for s in editor.call("level_get_kits", {"scene_name": scene})["shapes"] if s["id"] == "nature.bush")
+    bush_shape = next(s for s in get_kits(editor, scene)["shapes"] if s["id"] == "nature.bush")
     bush_height = bush_shape["default_size"][1]
     bush_xz = None
     hill_hit = {}
@@ -967,7 +993,7 @@ def build_navigation(editor, scene, timeout=600.0):
 def check_walkable_level(editor, image_path):
     """A floor slab, stairs at their defaults and an upper slab, built into a navigation mesh (doc/editor/level_tools.md "Walkable area reads")."""
     scene = create_scene(editor)
-    shapes = {shape["id"]: shape for shape in editor.call("level_get_kits", {"scene_name": scene})["shapes"]}
+    shapes = {shape["id"]: shape for shape in get_kits(editor, scene)["shapes"]}
     stairs_bounds = shapes["basic.stairs"]["default_bounds"]
     rise       = stairs_bounds["max"][1] - stairs_bounds["min"][1]
     front_z    = stairs_bounds["max"][2]  # the stairs rise toward -z from their front edge
@@ -3264,7 +3290,7 @@ def check_layout_patterns(editor):
     # from_piece_id: the piece is the item, the node takes its place, the piece is replaced by element 0 in one entry.
     group = editor.call("level_group_nodes", {"scene_name": scene, "node_ids": [ground[0]["id"]], "name": "source parent"})
     editor.wait_idle()
-    kits = editor.call("level_get_kits", {"scene_name": scene})
+    kits = get_kits(editor, scene)
     block_slot = next(s for s in kits["shapes"] if s["id"] == "basic.block")["material_slots"][0]
     alternative = block_slot["alternatives"][0]
     source = editor.call("level_place_pieces", {"scene_name": scene, "pieces": [
@@ -6990,7 +7016,7 @@ def check_layouts(editor, directory):
           child_snapshot(layout_of(gap_line["id"])) == before_gap, "")
 
     # Several items: element i takes item i modulo the item count; materials per item.
-    kits = editor.call("level_get_kits", {"scene_name": scene})
+    kits = get_kits(editor, scene)
     block_slot = next(s for s in kits["shapes"] if s["id"] == "basic.block")["material_slots"][0]
     alternative = block_slot["alternatives"][0] if block_slot["alternatives"] else block_slot["default_material"]
     two = create({"position": [0.0, 0.0, -20.0], "items": [{"shape": "basic.block", "materials": {block_slot["slot"]: alternative}}, {"shape": "basic.cylinder"}],
@@ -7881,7 +7907,7 @@ def check_properties_layout(editor, scene):
           lambda l: f"{[c['shape'] for c in l['children']]}")
     entry("Properties: typing 2 into the first item's width row gives its pieces width 2 as one undo entry", lambda: p_type("width", "2", 0),
           lambda l: (l["items"][0]["parameters"]["width"] == 2.0) and (l["children"][0]["parameters"]["width"] == 2.0), lambda l: f"{[i['parameters'] for i in l['items']]}")
-    kits = editor.call("level_get_kits", {"scene_name": scene})
+    kits = get_kits(editor, scene)
     block_slot = next(s for s in kits["shapes"] if s["id"] == "basic.block")["material_slots"][0]
     alternative = block_slot["alternatives"][0]
 
@@ -9794,7 +9820,7 @@ def check_reloaded(label, editor, before, materials_before, name):
     check(f"{label}: equal values share one mesh and different values do not ({groups} pieces share an earlier piece's mesh)",
           shared and distinct and (groups > 0 or label == "walkable level"), f"{len(brushes)} value sets")
     # A piece of a shape without collision (water, plants, ...) has no body (P5) and keeps its pass_through flag through the file.
-    no_body = {shape["id"] for shape in editor.call("level_get_kits", {"scene_name": name})["shapes"] if shape["collision"] == "none"}
+    no_body = {shape["id"] for shape in get_kits(editor, name)["shapes"] if shape["collision"] == "none"}
     bodies = [p["name"] for p in after if (p["shape"] not in no_body) and not (p["physics"]["has_body"] and p["physics"]["motion_mode"] == "static")]
     bodiless = [p["name"] for p in after if (p["shape"] in no_body) and (p["physics"]["has_body"] or not p["pass_through"])]
     check(f"{label}: every reloaded piece has its static body, a piece of a shape without collision none and its pass_through flag", not bodies and not bodiless, ", ".join((bodies + bodiless)[:5]))
@@ -9925,6 +9951,8 @@ def wait_preview(editor, predicate, timeout=10.0):
     reply = preview(editor)
     while (not predicate(reply)) and (time.monotonic() < deadline):
         reply = preview(editor)
+    if not predicate(reply):
+        note_wait_gave_up("wait_preview", reply)
     return reply
 
 
@@ -10501,7 +10529,7 @@ def check_level_kit_window(editor, image_path):
     place_here("stacking", stack_aim, state)
 
     # A rotate step turns the preview and the next piece by 90 degrees about the up axis.
-    rotate_aim = [-2.1, slab_top, -2.1]
+    rotate_aim = [0.9, slab_top, -2.9]  # in view beside the placed blocks
     hover(editor, viewport, rotate_aim)
     editor.call("key_press", {"key": rotate_key})
     state = wait_preview(editor, lambda r: r.get("visible") and (r.get("yaw_steps") != 0) and close(r.get("hover_position") or [9, 9, 9], rotate_aim, 0.15))
@@ -10821,8 +10849,8 @@ def check_brush_surface_normal(editor, window_scene):
     check(f"U51 the rotate binding ({rotate_key}) turns the oriented preview by 90 degrees about the wall's normal",
           close(up, [0.0, 0.0, 1.0], 1.0e-4) and (abs(dot(x_before, x_after)) < 1.0e-4) and (abs(x_after[2]) < 1.0e-4),
           f"yaw_steps {state.get('yaw_steps')}, up {fmt3(up)}, x {fmt3(x_before)} -> {fmt3(x_after)}")
-    per_turn = 4
-    for _ in range((per_turn - (state.get("yaw_steps") or 0)) % per_turn):
+    # rotate_cw counts the steps down, so as many presses again come back to 0.
+    for _ in range(state.get("yaw_steps") or 0):
         editor.call("key_press", {"key": rotate_key})
     wait_preview(editor, lambda r: r.get("yaw_steps") == 0)
 
@@ -11462,7 +11490,7 @@ def click_site(editor, label, site):
 def gizmo_handle(editor, viewport, values):
     """The first shown gizmo handle of the viewport whose handle_value is in values."""
     def find():
-        handles = editor.call("get_transform_handles", {"viewport": viewport["title"]})
+        handles = editor.call("get_transform_handles", {"viewport": viewport["title"], "handle_values": list(values)})
         return next((h for h in handles.get("handles", []) if (h.get("handle_value") in values) and ("world" in h)), None)
 
     handle = find()
@@ -11617,7 +11645,7 @@ def check_transform_surface(editor, image_path):
     check("with Snap To Surface a gizmo X drag of a raised block rests its base on the slab, one undo entry",
           close(moved["position"], [-0.5, slab_top, 0.0], 0.02) and (abs(moved["world_aabb"]["min"][1] - slab_top) < TOLERANCE) and (undo_depth(editor) == depth + 1),
           f"{fmt3(moved['position'])}, undo {undo_depth(editor) - depth}")
-    handles = editor.call("get_transform_handles", {"viewport": viewport["title"]})
+    handles = editor.call("get_transform_handles", {"viewport": viewport["title"], "handles": False})
     check("the gizmo anchor follows the rested block", close(handles["anchor"]["world"], moved["position"], 0.02),
           f"anchor {fmt3(handles['anchor']['world'])}, block {fmt3(moved['position'])}")
 
@@ -11835,7 +11863,7 @@ def check_anchor_snap(editor):
     depth = undo_depth(editor)
     gizmo_drag(editor, viewport, TRANSLATE_X, [1.0, 0.0, 0.0])
     moved = piece_by_id(editor, scene, mover["id"])
-    anchor = editor.call("get_transform_handles", {"viewport": viewport["title"]})["anchor"]["world"]
+    anchor = editor.call("get_transform_handles", {"viewport": viewport["title"], "handles": False})["anchor"]["world"]
     check("an X-handle drag with Snap To Surface lands the block's origin (the anchor) on the ground below, one undo entry",
           close(moved["position"], [-2.0, ground_top, 0.0], 0.02) and (abs(moved["position"][1] - ground_top) < 1.0e-4) and
           close(anchor, moved["position"], 1.0e-3) and (undo_depth(editor) == depth + 1),
@@ -11874,7 +11902,7 @@ def check_anchor_snap(editor):
     select(editor, scene, [mover["id"]])
     gizmo_drag(editor, viewport, TRANSLATE_XZ, [0.0, 0.0, 0.5])
     flush = piece_by_id(editor, scene, mover["id"])
-    flush_anchor = editor.call("get_transform_handles", {"viewport": viewport["title"]})["anchor"]["world"]
+    flush_anchor = editor.call("get_transform_handles", {"viewport": viewport["title"], "handles": False})["anchor"]["world"]
     check("with Surface Rest leading face the same XZ drag rests the block flush against the wall (its +X face on the wall), the gizmo at its origin",
           (abs(flush["world_aabb"]["max"][0] - wall_face) < 1.0e-4) and close(flush["position"], [wall_face - 0.5, 1.0, 0.5], 0.02) and
           close(flush_anchor, flush["position"], 1.0e-3), f"{fmt3(flush['position'])} anchor {fmt3(flush_anchor)}")
@@ -11904,7 +11932,7 @@ def check_anchor_snap(editor):
     editor.call("mouse_release", {})
     editor.wait_idle()
     after = piece_by_id(editor, scene, mover["id"])
-    cancel_anchor = editor.call("get_transform_handles", {"viewport": viewport["title"]})["anchor"]["world"]
+    cancel_anchor = editor.call("get_transform_handles", {"viewport": viewport["title"], "handles": False})["anchor"]["world"]
     check("Surface Rest leading face: Escape mid-drag after the block rested restores the start pose and the gizmo, no undo entry",
           (abs(mid["world_aabb"]["min"][1] - ground_top) < 1.0e-4) and close(after["position"], before["position"], 1.0e-6) and
           close(cancel_anchor, before["position"], 1.0e-3) and (undo_depth(editor) == depth),
@@ -11984,7 +12012,7 @@ def check_anchor_snap(editor):
     editor.wait_idle()
     gizmo_drag(editor, viewport, TRANSLATE_X, [1.0, 0.0, 0.0])
     locked = piece_by_id(editor, scene, mover["id"])
-    locked_anchor = editor.call("get_transform_handles", {"viewport": viewport["title"]})["anchor"]["world"]
+    locked_anchor = editor.call("get_transform_handles", {"viewport": viewport["title"], "handles": False})["anchor"]["world"]
     editor.call("set_item_property", {"item_id": mover["id"], "property": "lock_translation_y", "value": "false"})
     editor.wait_idle()
     check("with lock_translation_y the snap (needing Y) is refused: the block keeps its height and the gizmo anchor stays at its origin",
@@ -12002,7 +12030,7 @@ def check_anchor_snap(editor):
     editor.call("mouse_release", {})
     editor.wait_idle()
     after = piece_by_id(editor, scene, mover["id"])
-    cancel_anchor = editor.call("get_transform_handles", {"viewport": viewport["title"]})["anchor"]["world"]
+    cancel_anchor = editor.call("get_transform_handles", {"viewport": viewport["title"], "handles": False})["anchor"]["world"]
     check("Escape mid-drag after the anchor snapped restores the start pose and the anchor, no undo entry",
           (abs(mid["position"][1] - ground_top) < 1.0e-4) and close(after["position"], before["position"], 1.0e-6) and
           close(cancel_anchor, before["position"], 1.0e-3) and (undo_depth(editor) == depth),
@@ -12685,7 +12713,7 @@ def kept_place(before, after):
 def check_replace(editor):
     """R5.8, D3.10: level_replace_pieces gives pieces another shape, one undo entry, keeping the node, its transform and matched slots."""
     scene = create_scene(editor)
-    kits = editor.call("level_get_kits", {"scene_name": scene})
+    kits = get_kits(editor, scene)
     by_id = {shape["id"]: shape for shape in kits["shapes"]}
     defaults = {shape_id: {s["slot"]: s["default_material"] for s in shape["material_slots"]} for shape_id, shape in by_id.items()}
     placed = editor.call("level_place_pieces", {"scene_name": scene, "pieces": [
@@ -13874,7 +13902,7 @@ def check_connectors(editor):
     # Its joins test the join geometry alone: Auto-connect (C5) would connect the pieces those joins leave touching.
     editor.call("set_surface_snap_settings", {"auto_connect": False})
     scene = create_scene(editor)
-    kits = editor.call("level_get_kits", {"scene_name": scene})
+    kits = get_kits(editor, scene)
     by_id = {shape["id"]: shape for shape in kits["shapes"]}
     names = {shape_id: [c["name"] for c in shape["connectors"]] for shape_id, shape in by_id.items()}
     check("level_get_kits lists the connectors of the architecture and basic shapes, the land mass's base and top, none for the other "
@@ -14058,7 +14086,7 @@ def frames_match(actual, expected, tolerance=1.0e-4):
 
 def check_connector_scale(editor, scene):
     """D1.12, D3.12 (U22): a connector follows its node's full world transform, scale included."""
-    kits = editor.call("level_get_kits", {"scene_name": scene})
+    kits = get_kits(editor, scene)
     wall_local = next(shape for shape in kits["shapes"] if shape["id"] == "architecture.wall")["connectors"]
     uniform, stretched, plain, other = editor.call("level_place_pieces", {"scene_name": scene, "pieces": [
         {"shape": "architecture.wall", "position": [100.0, 0.0, 0.0], "name": "s uniform"},
@@ -14502,7 +14530,7 @@ def check_connector_snap(editor):
     editor.call("set_surface_snap_settings", {"snap": False, "orient": False, "connector_snap_distance": 0.0})
     scene = create_scene(editor)
     editor.call("set_active_scene", {"scene_name": scene})
-    kits = editor.call("level_get_kits", {"scene_name": scene})
+    kits = get_kits(editor, scene)
     wall_shape = next(shape for shape in kits["shapes"] if shape["id"] == "architecture.wall")
     local = {c["name"]: c["position"] for c in wall_shape["connectors"]}
     distance = 0.5
@@ -15143,7 +15171,7 @@ def check_connector_snap_rotate_scale(editor):
     editor.call("set_surface_snap_settings", {"snap": False, "orient": False, "connector_snap_distance": distance, "connector_snap_axis_mode": "full_offset"})
     scene = create_scene(editor)
     editor.call("set_active_scene", {"scene_name": scene})
-    kits = editor.call("level_get_kits", {"scene_name": scene})
+    kits = get_kits(editor, scene)
     wall_shape = next(shape for shape in kits["shapes"] if shape["id"] == "architecture.wall")
     local = {c["name"]: c["position"] for c in wall_shape["connectors"]}
     half = -local["start"][0]
@@ -15657,7 +15685,7 @@ def check_connector_snap_orientation(editor):
     editor.call("set_surface_snap_settings", {"snap": False, "orient": False, "connector_snap_distance": distance, "connector_snap_axis_mode": "full_offset"})
     scene = create_scene(editor)
     editor.call("set_active_scene", {"scene_name": scene})
-    kits = editor.call("level_get_kits", {"scene_name": scene})
+    kits = get_kits(editor, scene)
     wall_shape = next(shape for shape in kits["shapes"] if shape["id"] == "architecture.wall")
     local = {c["name"]: c["position"] for c in wall_shape["connectors"]}
     turn = yaw_xyzw(20.0)
@@ -16054,7 +16082,7 @@ def check_connector_snap_orientation_on_slope(editor):
     editor.call("cancel_transform_drag", {})
     editor.wait_idle()
     check("on the 12 degree slope the oriented rest takes B's up axis to the slope normal", close(rest_up, normal, 1.0e-4), f"{fmt3(rest_up)} {fmt3(normal)}")
-    a_local_end = next(c for c in editor.call("level_get_kits", {"scene_name": scene})["shapes"] if c["id"] == "architecture.wall")
+    a_local_end = next(c for c in get_kits(editor, scene)["shapes"] if c["id"] == "architecture.wall")
     a_local_end = next(c["position"] for c in a_local_end["connectors"] if c["name"] == "end")
     a_end_goal = [rest_start[0] - 0.15, rest_start[1] + 0.05, rest_start[2] + 0.1]
     place_at(editor, scene, a["id"], [a_end_goal[i] - a_local_end[i] for i in range(3)])
@@ -16102,7 +16130,7 @@ def check_connector_snap_surface(editor):
     """The connector snap after the snap to surface, and a locked surface-snapped layout below the dragged wall."""
     scene = create_scene(editor)
     editor.call("set_active_scene", {"scene_name": scene})
-    kits = editor.call("level_get_kits", {"scene_name": scene})
+    kits = get_kits(editor, scene)
     wall_shape = next(shape for shape in kits["shapes"] if shape["id"] == "architecture.wall")
     local = {c["name"]: c["position"] for c in wall_shape["connectors"]}
     distance = 0.5
@@ -16655,7 +16683,7 @@ def check_more_shapes(editor):
     the cliff, the palm, the shore and the water - catalog, placement and bounds, ranges, slots, bodies, snap, scatter, Replace,
     derive from seed and the navigation input - and the shape images logs/shape_<id>_<n>.png."""
     scene = create_scene(editor)
-    kits = editor.call("level_get_kits", {"scene_name": scene})
+    kits = get_kits(editor, scene)
     by_id = {shape["id"]: shape for shape in kits["shapes"]}
     check(f"level_get_kits lists {SHAPE_COUNT} shapes; every kit's triangle ceiling is 2000 (P1)",
           (kits["shape_count"] == SHAPE_COUNT) and all(k["triangle_ceiling"] == 2000 for k in kits["kits"]) and all(s in by_id for s in MORE_SHAPES),
@@ -16971,7 +16999,7 @@ def check_more_shapes_2(editor):
     navigation through a tower's doorway and a torii - and the shape images logs/shape_<id>_<n>.png with one composed image
     per culture (logs/shape_classical_1.png, logs/shape_medieval_1.png, logs/shape_japanese_1.png)."""
     scene = create_scene(editor)
-    kits = editor.call("level_get_kits", {"scene_name": scene})
+    kits = get_kits(editor, scene)
     by_id = {shape["id"]: shape for shape in kits["shapes"]}
     check(f"level_get_kits lists {SHAPE_COUNT} shapes, the six of the second batch among them",
           (kits["shape_count"] == SHAPE_COUNT) and all(s in by_id for s in MORE_SHAPES_2), f"{kits['shape_count']} shapes")
@@ -17374,7 +17402,7 @@ def check_more_shapes_3(editor):
     logs/shape_<id>_<n>.png with one composed image per theme (logs/shape_rocky_coast_1.png, logs/shape_roofed_house_1.png,
     logs/shape_beach_corner_1.png)."""
     scene = create_scene(editor)
-    kits = editor.call("level_get_kits", {"scene_name": scene})
+    kits = get_kits(editor, scene)
     by_id = {shape["id"]: shape for shape in kits["shapes"]}
     check(f"level_get_kits lists {SHAPE_COUNT} shapes, the seven of the third batch among them",
           (kits["shape_count"] == SHAPE_COUNT) and all(s in by_id for s in MORE_SHAPES_3), f"{kits['shape_count']} shapes")
@@ -17725,7 +17753,7 @@ REGION_HANDLE_IMAGE = os.path.join("logs", "level_region_handles.png")
 def check_door_arch_runs(editor):
     """The door wall and arch in runs of walls: flush, without a level check finding, walked through."""
     scene = create_scene(editor)
-    by_id = {shape["id"]: shape for shape in editor.call("level_get_kits", {"scene_name": scene})["shapes"]}
+    by_id = {shape["id"]: shape for shape in get_kits(editor, scene)["shapes"]}
 
     # A run of walls with the door wall in it, and behind it a run with the arch between two walls, on a slab no wider
     # than the runs: the way from the front to the back leads through both openings.
@@ -18814,7 +18842,7 @@ def changed_value(parameter):
 def check_piece_lights(editor, directory, shape_id=PIECE_LIGHTS_SHAPE):
     """D3.15, P2: a lit shape's pieces own light nodes on its frames, which keep their edits through every regeneration."""
     scene = create_scene(editor)
-    kits = editor.call("level_get_kits", {"scene_name": scene})
+    kits = get_kits(editor, scene)
     shape = next((s for s in kits["shapes"] if s["id"] == shape_id), None)
     check(f"{shape_id} is in the library and states one to four light frames",
           (shape is not None) and (1 <= len(shape.get("light_frames", [])) <= 4),
@@ -19270,7 +19298,7 @@ def check_collision_scale(editor, directory):
           "the closed container, the quay wall without fenders or batter and the whole cracked floor too; the round pillar, three tiers, "
           "the open crate, the fan vent, the open container, the fendered quay and the broken floor keep their own kind",
           all(kind_results.values()), json.dumps({n: (r["collision"], r["physics"]["collision_shape"], r["physics"]["box"]) for n, r in kind_rows.items()})[:600])
-    level_check_kinds = editor.call("level_get_kits", {"scene_name": scene})["shapes"]
+    level_check_kinds = get_kits(editor, scene)["shapes"]
     by_values = sorted(k["id"] for k in level_check_kinds if k.get("collision_by_values"))
     boxes = sorted(k["id"] for k in level_check_kinds if k["collision"] == "box")
     check("U54 level_get_kits: the block, the floor slab, the wall and at their defaults the pillar, the container, the crate and the vent "
@@ -19724,7 +19752,7 @@ def check_create_menu(editor):
     editor.call("set_active_scene", {"scene_name": scene})
     editor.wait_idle()
     hide_windows_over_viewports(editor)
-    kits = editor.call("level_get_kits", {"scene_name": scene})
+    kits = get_kits(editor, scene)
 
     def stairs_ok(layout):
         child = (layout or {}).get("children", [{}])[0] if (layout or {}).get("children") else {}
@@ -20026,7 +20054,7 @@ def check_machine_kit(editor):
     boundary connectors and two gears joined by them at the operating distance, the pillow block's two or four bolts and
     the bolt's helical thread; images logs/shape_machine.<name>_<n>.png."""
     scene = create_scene(editor)
-    kits = editor.call("level_get_kits", {"scene_name": scene})
+    kits = get_kits(editor, scene)
     by_id = {shape["id"]: shape for shape in kits["shapes"]}
     boundary = ["base", "axis", "mesh", "mesh_2", "mesh_3", "mesh_4"]
     names = {i: [c["name"] for c in by_id[i]["connectors"]] for i in ("machine.gear", "machine.bevel_gear", "machine.nut")}
@@ -20890,7 +20918,7 @@ def check_foliage_paint(editor, directory):
 
     # Variants bound the meshes (FD7.2); a palette material the scene lacks is inserted with the stroke and leaves with its undo.
     material = "Kit Autumn Foliage"
-    bush_slots = [slot["slot"] for slot in next(shape for shape in editor.call("level_get_kits", {"scene_name": scene})["shapes"]
+    bush_slots = [slot["slot"] for slot in next(shape for shape in get_kits(editor, scene)["shapes"]
                                                  if shape["id"] == "nature.bush")["material_slots"]]
     bush_materials = [material if (slot == "foliage") else "" for slot in bush_slots]
 
@@ -22670,7 +22698,7 @@ def check_kit_drag(editor):
     # Released outside every viewport: nothing placed, no preview left.
     before = tool_state()
     depth = undo_depth(editor)
-    aim = [-2.1, slab_top, -2.2]
+    aim = [2.2, slab_top, 1.2]  # clear of the placed wall
     press_row("Wall", viewport_point(aim))
     shown = drag_state(aim, lambda d: d.get("visible"))
     back = item_rect(editor, WINDOW, "Block")
@@ -22757,6 +22785,8 @@ def wait_slot(editor, section, index, predicate, timeout=10.0):
     slot = inventory_slots(editor)[section][index]
     while (not predicate(slot)) and (time.monotonic() < deadline):
         slot = inventory_slots(editor)[section][index]
+    if not predicate(slot):
+        note_wait_gave_up("wait_slot", slot)
     return slot
 
 
@@ -22798,7 +22828,7 @@ def check_kit_slots(editor):
                    and set_checkbox(editor, "Place As Layout", False))
     saved_distance = editor.call("get_surface_snap_settings", {}).get("connector_snap_distance", 0.0)
     editor.call("set_surface_snap_settings", {"connector_snap_distance": 0.0})
-    kits = editor.call("level_get_kits", {"scene_name": scene})
+    kits = get_kits(editor, scene)
     shapes = {s["id"]: s for s in kits["shapes"]}
 
     def defaults_of(shape_id):
@@ -23471,12 +23501,12 @@ def main():
         window_thumbnails = [
             lambda e, s, _: check_window_thumbnails(e, s, thumbnails_image_path),
             lambda e, s, stairs: check_properties_rows(e, s, stairs, properties_image_path),
-            lambda e, s, stairs: check_live_drags(e, s, stairs, e.call("level_get_kits", {"scene_name": s})),
+            lambda e, s, stairs: check_live_drags(e, s, stairs, get_kits(e, s)),
         ]
         window_all = [
             *window_thumbnails[0:2],
             lambda e, s, _: check_from_seed_toggle(e, s),
-            lambda e, s, stairs: check_live_drags(e, s, stairs, e.call("level_get_kits", {"scene_name": s})),
+            lambda e, s, stairs: check_live_drags(e, s, stairs, get_kits(e, s)),
             lambda e, s, _: check_window_queries(e, s, queries_image_path),
             *window_layout,
             lambda e, s, _: check_window_group(e, s, group_image_path),

@@ -95,7 +95,9 @@ def _wrap_group(module, name):
         finally:
             _group_depth[0] -= 1
             if _group_depth[0] == 0:
-                _groups.append((name, time.monotonic() - begin))
+                # A runner that takes the group's name (run_group) is reported under that name.
+                label = next((argument for argument in args if isinstance(argument, str)), name) if name == "run_group" else name
+                _groups.append((label, time.monotonic() - begin))
     group.__name__ = original.__name__
     setattr(module, name, group)
 

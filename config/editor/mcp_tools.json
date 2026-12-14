@@ -2689,6 +2689,13 @@
         "scene_name": {
           "description": "Name of the scene",
           "type": "string"
+        },
+        "shapes": {
+          "description": "Ids of the shapes to list (default: every shape). The bounds of each listed shape are measured on a generated mesh; an empty array returns the level lengths, kits, palette and brush counters alone",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
         }
       },
       "required": [
@@ -14704,8 +14711,15 @@
     "description": "Report where the transform gizmo's handles are, in the editor window pixels mouse_drag aims at. The gizmo has no meshes - it is hit tested analytically - so this proposes points on each shown handle's geometry (arrow heads, cube centers, the middle of plane sectors, ring points) and keeps, per handle, the first one that the editor's own handle pick confirms together with the points one grid step around it; a handle with no confirmed point falls back to the pick over a grid of rays through the gizmo's screen area (the sample deepest inside its region). Returns per handle that point plus the world point the ray hits. The reported point is a whole window pixel, confirmed with the points 2 px (or a grid step, when larger) around it. A handle only a hover brings up (the back-facing arrow of the single-arrow mode) and a plane seen nearly edge-on are reported only when a point on them is confirmed; the grid fills in the other shown handles, so the handles reported do not depend on whether the grid ran. Each entry carries the handle's name (which names the axis, not the direction) and handle_value, the Handle enumerator debug_set_transform_hover takes. Also reports the gizmo anchor and its radius. Requires a selection; pass 'viewport' to probe a viewport other than the first. A rotate ring entry also carries ring_axis, the world axis that ring turns about, and euler_gimbal: in Euler gimbal mode (Transform window Rotation shown as Euler Angles, Orthogonal Gizmo off) the rings are the Euler order's rings, so the handle named 'Rotate X' is the first ring of the order (for ZYX it turns about Z) - choose a ring by ring_axis, not by name. Pass probe_points to also get, per given window point, the handle it picks (handle / handle_value, 'None' / 0 for no handle) and, when it picks one, the world point the ray hits (the grab point a press there starts the drag from) in 'probes' - to confirm a grab point before a mouse_drag, since a rotate ring is only a few pixels wide where it crosses another. The editor floors pointer positions to whole pixels, so probe and press at integer points. Pass handles false with probe_points to skip the handle grid (handles is then empty) when only the probes are wanted.",
     "inputSchema": {
       "properties": {
+        "handle_values": {
+          "description": "The handles to search for and report, as handle_value numbers (default: every shown handle); name the one a drag needs, since a handle that is hard to aim at costs the grid search",
+          "items": {
+            "type": "integer"
+          },
+          "type": "array"
+        },
         "handles": {
-          "description": "Find the handles over the probe grid (default true); false reports probes, anchor and radius alone",
+          "description": "Find the handles (default true); false reports probes, anchor and radius alone",
           "type": "boolean"
         },
         "probe_points": {

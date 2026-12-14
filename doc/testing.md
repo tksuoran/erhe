@@ -211,6 +211,9 @@ editor: no time-based sleeps"):
   together with the reads of that frame, so the simulation advances one step
   per frame and no step goes unread; it sets `wall_clock` mode back at the
   end.
+- A wait of `level_tools_verify.py` whose condition never holds prints
+  `NOTE: ... gave up` with its callers and the last state: it cost its whole
+  limit and its condition is wrong or the check after it is too weak.
 - A context menu, a window or a row is awaited by reading it
   (`get_imgui_windows`, `get_imgui_items`) until it shows or is gone.
 - Separate press calls stay single clicks: the gesture tools hold the first

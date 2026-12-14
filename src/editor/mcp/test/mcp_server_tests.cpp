@@ -5597,6 +5597,12 @@ TEST_F(Mcp_test, transform_handle_grab_points_agree_with_the_grid_search)
             << "the grab point of " << analytic.payload.at("handles")[i].dump() << " picks " << probes[i].dump();
     }
 
+    // handle_values: the named handle alone, at the same point.
+    const json& last_handle = analytic.payload.at("handles").back();
+    Mcp_client::Tool_result named = client.call_tool("get_transform_handles", json{{"handle_values", json::array({last_handle.at("handle_value")})}});
+    ASSERT_FALSE(named.is_error) << named.text;
+    EXPECT_EQ(named.payload.at("handles"), json::array({last_handle}));
+
     client.call_tool("delete_nodes", json{{"scene_name", env.scene_name()}, {"names", json::array({box_name})}});
     advance_frames(client, 3);
 }
