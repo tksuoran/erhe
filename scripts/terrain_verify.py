@@ -91,7 +91,7 @@ Launches a headless editor (ERHE_AI_DRIVER=1, stopped by its own pid) and checks
   journal is rolled back at the open; a schema-only container opens as none and stores; a first save onto another
   scene's container (also in WAL mode) and a Save As onto an older container holding an unknown terrain are refused
   with the bytes kept; deleting every terrain leaves an empty terrain.items that reopens clean; terrain_create is
-  refused in a prepared run; the save and open times of a 1024 x 1024 sample terrain are printed; the group logs no
+  refused in a prepared run; the save and open times of a 512 x 512 sample terrain of 16 regions are printed; the group logs no
   warning or error outside the unreadable cases;
 - place: a Block row dragged from the Level Kit window (module and surface snap on) over a flat terrain 3.5 m above the
   editor grid, over a sculpted plateau and, after the drag crossed the grid, over both and over a terrain at height 0
@@ -160,7 +160,7 @@ Launches a headless editor (ERHE_AI_DRIVER=1, stopped by its own pid) and checks
   terrain_get_height at 15 points and the world positions a view draws (a downsample's positions, the control, differ);
   a stroke works on it; a box asleep on the flat region stays at rest; undo and redo restore the states; a downsample
   after the upsample is the original bit for bit; a downsample of the original clamps the checker cells and its undo
-  restores them; the refusals (spacing, region size, direction, unknown argument, a chunk id, the sample limit) change
+  restores them; the refusals (spacing, region size, direction, unknown argument, a chunk id; the sample limit with --only-resample-limit, which a whole run leaves out) change
   nothing; the Properties buttons are disabled where refused and a click upsamples; a save after the upsample rewrites
   every region at 256 and reopens as the upsampled terrain, and save, undo, save at 128 reopens as the original; the log
   has no warning or error;
@@ -2824,10 +2824,14 @@ def last_log_match(log_start, pattern):
     return matches[-1] if matches else None
 
 
+# The extent and the region borders of TERRAIN_ARGS with a quarter of its samples and chunks: the group loads it 30 times.
+SAVE_ARGS = dict(TERRAIN_ARGS, sample_spacing=2.0, region_size=128)
+
+
 def run_save(editor):
     scene = create_scene(editor)
     log_start = len(pav.read_log())
-    created = create_terrain(editor, scene)
+    created = create_terrain(editor, scene, SAVE_ARGS)
     storage_id = terrain_get(editor, scene).get("storage_id")
     stroke(editor, scene, TERRAIN_NAME, "raise", [[TERRAIN_ORIGIN[0] + 300.0, TERRAIN_ORIGIN[2] + 300.0]], radius=30.0, strength=4.0, time_step=0.5)
     path_a = os.path.join(OUTPUT_DIR, "save_a.glb")
@@ -3125,10 +3129,10 @@ def run_save(editor):
     # Creating a terrain is refused where Save Scene stores none: a USD-backed scene needs a USD build (this tree has none).
     run_save_integrity(editor, path_c, path_other)
 
-    # Timing on 1024 x 1024 samples: all regions dirty, then one region, then the open.
+    # Timing on 512 x 512 samples in 16 regions (doc/editor/terrain.md has the times of 1024 x 1024): all regions dirty, then one region, then the open.
     timing_log_start = len(pav.read_log())
     timing = create_scene(editor)
-    big_args = dict(TERRAIN_ARGS, name="Big Terrain", region_count=[4, 4], region_size=256)
+    big_args = dict(SAVE_ARGS, name="Big Terrain", region_count=[4, 4])
     create_terrain(editor, timing, big_args)
     path_t = os.path.join(OUTPUT_DIR, "timing.glb")
     log_start = len(pav.read_log())
@@ -3143,7 +3147,7 @@ def run_save(editor):
     editor.load(path_t)
     loaded = last_log_match(log_start, r"Terrain store of scene '[^']*': loaded [^\n]*")
     print(f"timing: save all {first.get('save_ms')} ms ({first_store}); save one region {second_save.get('save_ms')} ms ({second_store}); open: {loaded}", flush=True)
-    check("save: the 1024 x 1024 timing saves wrote 16 regions, then 1", (first_store is not None) and ("16 regions, 0 surface maps, 0 texture displacement maps, 0 walkability layers and 0 color layers written" in first_store) and (second_store is not None) and ("1 regions, 0 surface maps, 0 texture displacement maps, 0 walkability layers and 0 color layers written" in second_store),
+    check("save: the timing saves wrote 16 regions, then 1", (first_store is not None) and ("16 regions, 0 surface maps, 0 texture displacement maps, 0 walkability layers and 0 color layers written" in first_store) and (second_store is not None) and ("1 regions, 0 surface maps, 0 texture displacement maps, 0 walkability layers and 0 color layers written" in second_store),
           f"{first_store}; {second_store}")
     check("save: the timing saves and open log no warning or error", log_problems(timing_log_start) == [], "; ".join(log_problems(timing_log_start)[:3])[:400])
 
@@ -3322,7 +3326,7 @@ def run_save_integrity(editor, path_c, path_other):
     # Two open scenes on one file: the second store of the first scene finds another scene's token and writes whole.
     path_two = os.path.join(OUTPUT_DIR, "two.glb")
     first = create_scene(editor)
-    create_terrain(editor, first)
+    create_terrain(editor, first, SAVE_ARGS)
     save_scene(editor, first, path_two)
     second = editor.load(path_two)
     raise_at(editor, second, REGION_00_POINT)
@@ -3340,7 +3344,7 @@ def run_save_integrity(editor, path_c, path_other):
     # The container replaced under the open scene (a backup restored): the next save writes whole.
     path_restore = os.path.join(OUTPUT_DIR, "restore.glb")
     restore = create_scene(editor)
-    create_terrain(editor, restore)
+    create_terrain(editor, restore, SAVE_ARGS)
     save_scene(editor, restore, path_restore)
     backup = container_of(path_restore) + ".backup"
     shutil.copyfile(container_of(path_restore), backup)
@@ -3395,7 +3399,7 @@ def run_save_integrity(editor, path_c, path_other):
     schema = editor.load(path_schema)
     schema_problems = log_problems(log_start)
     no_terrain = editor.refusal("terrain_get", {"scene_name": schema, "terrain_name": TERRAIN_NAME}) is not None
-    create_terrain(editor, schema)
+    create_terrain(editor, schema, SAVE_ARGS)
     schema_reply = store_reply(save_scene(editor, schema, path_schema))
     check("save: a container of the asset tables alone opens as no terrains without an error, and a terrain made then is stored whole",
           no_terrain and (schema_problems == []) and (schema_reply.get("outcome") == "stored") and (schema_reply.get("written_region_count") == 4),
@@ -3442,7 +3446,7 @@ def run_save_integrity(editor, path_c, path_other):
     # Every terrain deleted: the container keeps an empty list, reopens clean and stores a terrain made later.
     path_gone = os.path.join(OUTPUT_DIR, "gone.glb")
     gone = create_scene(editor)
-    made = create_terrain(editor, gone)
+    made = create_terrain(editor, gone, SAVE_ARGS)
     save_scene(editor, gone, path_gone)
     editor.call("delete_nodes", {"scene_name": gone, "ids": [made["id"]]})
     editor.wait_idle()
@@ -3452,7 +3456,7 @@ def run_save_integrity(editor, path_c, path_other):
     log_start = len(pav.read_log())
     gone = editor.load(path_gone)
     gone_problems = log_problems(log_start)
-    create_terrain(editor, gone)
+    create_terrain(editor, gone, SAVE_ARGS)
     again = store_reply(save_scene(editor, gone, path_gone))
     check("save: a save after every terrain is deleted leaves an empty terrain.items; the reopen is clean and a new terrain stores",
           (gone_reply.get("outcome") == "stored") and (gone_reply.get("removed_item_count") == 5) and (terrains == {}) and (regions == {})
@@ -6046,23 +6050,25 @@ def run_resample(editor):
     check("resample: the upsampled terrain saved and reopened is the upsampled one",
           (resample_state(stored_up) == resample_state(up)) and (stored_up.get("storage", {}).get("unread_regions") == []), f"reopened {resample_state(stored_up)}")
 
-    # The sample limit: 17 regions of 512 would become more than 4096 x 4096 samples.
-    big_scene = create_scene(editor)
-    big = editor.call("terrain_create", {"scene_name": big_scene, "name": "Big Terrain", "sample_spacing": 1.0, "region_size": 512,
-                                         "region_count": [17, 1], "fill": {"kind": "flat", "height": 0.0}})
-    editor.wait_idle()
-    big_refusal = editor.refusal("terrain_resample", {"scene_name": big_scene, "terrain_name": "Big Terrain", "direction": "upsample"})
-    check("resample: an upsample past 4096 x 4096 samples is refused with the reason, the terrain unchanged",
-          (big_refusal is not None) and ("samples" in big_refusal) and (terrain_get_named(editor, big_scene, "Big Terrain").get("hash") == big.get("hash")),
-          str(big_refusal)[:200])
-    editor.close(big_scene)
-
     # The scene image capture beside the open scenes' viewports exhausts the GPU timer pool (doc/plans/open_items.md "GPU timer slot pool exhausted").
     warnings = [line for line in group_warnings(log_start) if "GPU timer slot pool exhausted" not in line]
     check("resample: the group logs no warning or error besides the GPU timer pool warning", warnings == [], "; ".join(warnings[:3])[:400])
     timings = re.findall(r"Terrain (?:up|down)sample of " + RESAMPLE_NAME + r": spacing \S+ m, region size \d+, (\d+) chunks and (\d+) bodies built in ([0-9.]+) ms",
                          pav.read_log()[log_start:])
     print(f"resample timings (chunks, bodies, ms): {timings}", flush=True)
+
+
+def run_resample_limit(editor):
+    """17 regions of 512 would become more than 4096 x 4096 samples. Not part of a whole run: 1088 chunks for one refusal."""
+    big_scene = create_scene(editor)
+    big = editor.call("terrain_create", {"scene_name": big_scene, "name": "Big Terrain", "sample_spacing": 1.0, "region_size": 512,
+                                         "region_count": [17, 1], "fill": {"kind": "flat", "height": 0.0}}, timeout_s=300.0)
+    editor.wait_idle()
+    big_refusal = editor.refusal("terrain_resample", {"scene_name": big_scene, "terrain_name": "Big Terrain", "direction": "upsample"})
+    check("resample: an upsample past 4096 x 4096 samples is refused with the reason, the terrain unchanged",
+          (big_refusal is not None) and ("samples" in big_refusal) and (terrain_get_named(editor, big_scene, "Big Terrain").get("hash") == big.get("hash")),
+          str(big_refusal)[:200])
+    editor.close(big_scene)
 
 
 # --- uv (texture coordinates) --------------------------------------------------------------------
@@ -8770,6 +8776,7 @@ def main():
     parser.add_argument("--only-surface", action="store_true", help="run only the surface group (palette, rule and painting)")
     parser.add_argument("--only-edges",  action="store_true", help="run only the edges group (edge lines on the chunks)")
     parser.add_argument("--only-resample", action="store_true", help="run only the resample group (upsample and downsample)")
+    parser.add_argument("--only-resample-limit", action="store_true", help="run only the resample sample limit check (1088 chunks; a run without --only leaves it out)")
     parser.add_argument("--only-uv", action="store_true", help="run only the uv group (generated texture coordinates)")
     parser.add_argument("--only-walkability", action="store_true", help="run only the walkability group (the walkability layer)")
     parser.add_argument("--only-walkability-tool", action="store_true", help="run only the walkability tool group (the Terrain tool without walkability operations, and the overlay)")
@@ -8780,7 +8787,7 @@ def main():
     parser.add_argument("--keep", action="store_true", help="keep the work directory with the rendered images")
     args = parser.parse_args()
     run_all = not (args.only_create or args.only_render or args.only_pick or args.only_query or args.only_collision or args.only_regions or args.only_sculpt or args.only_undo or args.only_save
-                   or args.only_place or args.only_navigation or args.only_surface or args.only_edges or args.only_resample or args.only_uv
+                   or args.only_place or args.only_navigation or args.only_surface or args.only_edges or args.only_resample or args.only_resample_limit or args.only_uv
                    or args.only_walkability or args.only_walkability_tool or args.only_follow or args.only_tint
                    or args.only_wetness or args.only_macro)
 
@@ -8854,6 +8861,8 @@ def main():
             run_surface(editor)
         if run_all or args.only_resample:
             run_resample(editor)
+        if args.only_resample_limit:
+            run_resample_limit(editor)
         if run_all or args.only_walkability:
             log_start = len(pav.read_log())
             run_walkability(editor)

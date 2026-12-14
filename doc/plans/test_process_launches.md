@@ -189,9 +189,11 @@ Considered and not done:
 10. Measured on 2026-12-14 (`verify_timings.py`, Debug): `navigation_verify`
    7 s, `curve_verify` 35 s, `foliage_wind_verify` 36 s, `character_verify`
    65 s, `material_maker_import_verify` 160 s (149 s of it the equivalence of
-   34 files), `terrain_verify` about 300 s. Next is the terrain one: 2 x 2
-   regions of 256 made anew 41 times (`terrain_create` 2 s each) and 34
-   loads (2.6 s each); its groups could take smaller terrains or share one.
+   34 files), `terrain_verify` 275 s for all 701 checks in one run. Of it
+   the groups `uv` take 62 s, `follow` 37 s, `save` 30 s and `resample` 30 s.
+   A terrain of 2 x 2 regions of 256 is made or loaded in 2 s (7 s and 5 s
+   before its noise ran on scalars and its raytraces and body shapes on the
+   workers); what is left of that is the chunk meshes on the main thread.
    Not measured: `sdf_function_verify`, `mesh_modeling_verify`, the texture
    graph ones.
 
@@ -212,11 +214,13 @@ Seen on 2026-12-14 (Debug), the same before and after the shared environment:
   out. `sampled`, `wall` and `heavy` pass.
 - `shadow_verify.py` reports the same gates as FAIL in both runs; without
   `--enforce` its exit code is 0.
-- `terrain_verify.py` (2026-12-14, Debug): groups `save` and `resample` end
-  with a request time out (`list_scenes`, `wait_frames`, or the client's 10 s)
-  in some runs. Creating or loading a terrain of 2 x 2 regions of 256 blocks
-  the main thread for about 5 s, the limit of a request. Every other group
-  passes. A single run of all groups stops at the first time out, so run the
-  groups behind it by name.
+- `terrain_verify.py --only-resample` timed out once (2026-12-14, Debug): the
+  main thread stood for 5.4 s in "tick: prepare_render" on the first frames
+  after a scene was closed and another opened, with no log line between. Six
+  runs of the group and 60 loops of the same close and open after it stayed
+  below 40 ms there. The last reference to a closed scene can be dropped in
+  that phase (`Scene_view::capture_render_view()`), so `~Scene_root` with
+  the physics world's thread pool runs there; whether it was the cause is
+  not known.
 - `foliage_wind_verify.py --only-bounds` timed out in its first render once
   and passed in two runs after it (a cold shader cache is the likely cause).
