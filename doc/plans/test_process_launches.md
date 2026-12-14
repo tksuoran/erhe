@@ -24,6 +24,10 @@ it works now is in `doc/testing.md` "Suites", "What a test costs", "CI" and
 | `level_tools_verify.py` | not measured | 609 s | 441 s; 277 s on 2026-12-14 |
 | `level_tools_verify.py --jobs 3` | | | 152 s; 122 s on 2026-12-14 |
 
+The same on 2026-12-14, before and after the round of that day: whole
+`ctest -j 12` 221 s -> 122 s, deviceless set 52 s -> 46 s, `ctest -L gpu`
+58 s -> 51 s, `erhe_frame_pacing_tests` 76 s -> 4 s of CPU time.
+
 A Release tree (clang, tests on) on the same machine, 2026-12-12:
 
 | Run | Debug | Release |
@@ -126,6 +130,20 @@ checks):
   catalog is read once per pair of level lengths (`get_kits()`), and the
   brush counters with `shapes: []`.
 
+The unit tests again (2026-12-14), each found with a stack sampler:
+
+- `Sample_window::quantile()` of the frame pacer sorted its window on every
+  call, 88 % of `erhe_frame_pacing_tests`; the window is kept sorted.
+- `optimal_enclosing_sphere()` was quadratic for points on a sphere.
+- `std::complex` operators in the terrain Fourier transform and `glm::uvec4`
+  operators in `sdf_hash()`: the same arithmetic on scalars, the same bits,
+  2 to 3 times faster without optimization.
+- The shadow GPU fixture loaded its shader variants for every case; the cases
+  of a suite share them.
+- Whole `ctest`: the GPU and editor tests were `RUN_SERIAL`, so the deviceless
+  set waited for them, and the GPU tests ran beside two idle test editors,
+  which made them twice as slow.
+
 Considered and not done:
 
 - Async MCP calls with handles (user, 2026-12-12). `level_tools_verify.py`
@@ -162,15 +180,12 @@ Considered and not done:
    flat: its waits are `wait_idle` (4749 calls of three frames, 45 s), the
    rest is the editor's own work. A `wait_idle` of two frames would save about
    15 s serial; which checks need the third frame is not known.
-7. Unit tests left above 5 s of CPU: `Kit_texcoords` forms (about 45 s;
-   `check_kit_shape_texcoords()` generates each value set four times, two
-   of them for the K7 detail comparison), `Frame_pacer_claims` (94 s, three
-   seeds per claim, `c31` 30 s in one case), `Area_transport` and
-   `Isotropic_map` (49 s), `Kit_bolt_heads` (16 s),
-   `Light_cluster_test.spot_cone_lists_are_conservative` (13 s).
-9. `Shadow_tint_gpu_test`: 60 cases of 0.4 s; each case builds the
-   fixture's renderers and loads its shader variants from the SPIR-V cache
-   again. A fixture shared by the suite's cases would take most of it.
+7. The kit shape tests are what is left of the deviceless set
+   (`editor_level_tests`, 210 of about 500 s of CPU time). A profile of them
+   is flat: mesh generation and `check_kit_mesh()` without optimization.
+   Less of it needs fewer value sets.
+8. `Mcp_test.scene_close_and_reset_with_mesh_operations_and_import_in_flight`
+   takes 26 s of the 70 s of the editor tests.
 10. The verify scripts not measured yet (`curve_verify.py`,
    `navigation_verify.py`, `terrain_verify.py`, `character_verify.py`,
    `foliage_wind_verify.py`, the texture graph and Material Maker ones).

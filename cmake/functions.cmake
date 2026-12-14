@@ -184,18 +184,24 @@ test (one process per case): slower, but a crash or abort in one case cannot
 take the following cases with it. Discovery runs when ctest runs (PRE_TEST,
 doc/testing.md "Discovery"), never at build time, since the binary creates a
 graphics instance.
+
+The GPU tests and the tests that drive an editor share the lock "gpu_device",
+one at a time beside the deviceless tests, and the GPU tests come after the
+test editors have exited: an idle editor renders frames and slows them down.
 ]==]
 function(erhe_add_gpu_test target)
+  # Ignored by ctest where the run has no such test.
+  set(_editor_stops mcp_server_tests_fixture_mcp_editor_stop mcp_server_tests_fixture_mcp_editor_auth_stop)
   if (ERHE_GPU_TESTS_PER_PROCESS STREQUAL "ON")
     include(GoogleTest)
     gtest_discover_tests(${target}
       DISCOVERY_MODE PRE_TEST
-      PROPERTIES LABELS "gpu" RUN_SERIAL TRUE
+      PROPERTIES LABELS "gpu" RESOURCE_LOCK "gpu_device"
     )
   else ()
     erhe_add_whole_gtest(${target} ${target})
     # erhe_graphics_gpu_tests takes about 7 s on Metal and 20 s on MoltenVK
     # in a Debug build; the bound leaves room for a slow software Vulkan.
-    set_tests_properties(${target} PROPERTIES LABELS "gpu" RUN_SERIAL TRUE TIMEOUT 900)
+    set_tests_properties(${target} PROPERTIES LABELS "gpu" RESOURCE_LOCK "gpu_device" TIMEOUT 900 DEPENDS "${_editor_stops}")
   endif ()
 endfunction()

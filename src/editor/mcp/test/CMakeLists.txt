@@ -89,7 +89,7 @@ function(erhe_add_mcp_editor_fixture fixture port environment)
         ENVIRONMENT    "ERHE_MCP_TEST_PORT=${port};${environment}"
         TIMEOUT        240
         LABELS         "editor"
-        RUN_SERIAL     TRUE
+        RESOURCE_LOCK  "gpu_device"
     )
     add_test(
         NAME    ${_stop}
@@ -100,12 +100,15 @@ function(erhe_add_mcp_editor_fixture fixture port environment)
         ENVIRONMENT      "ERHE_MCP_TEST_PORT=${port};${environment}"
         TIMEOUT          150
         LABELS           "editor"
-        RUN_SERIAL       TRUE
+        RESOURCE_LOCK    "gpu_device"
     )
 endfunction()
 
 erhe_add_mcp_editor_fixture(mcp_editor      3773 "")
 erhe_add_mcp_editor_fixture(mcp_editor_auth 3774 "ERHE_MCP_TEST_TOKEN_FILE=${_token_file}")
+
+# One editor at a time: an idle one renders frames beside the other's tests.
+set_tests_properties(mcp_server_tests_fixture_mcp_editor_start PROPERTIES DEPENDS mcp_server_tests_fixture_mcp_editor_auth_stop)
 
 include(GoogleTest)
 # One ENVIRONMENT variable per call: gtest_discover_tests forwards
@@ -120,19 +123,17 @@ gtest_discover_tests(${_target}
     TEST_FILTER "Mcp_test.*"
     PROPERTIES
         FIXTURES_REQUIRED "mcp_editor"
-        # The client tests share one editor: run them one at a time.
-        RESOURCE_LOCK     "mcp_editor"
+        # One at a time: the client tests share one editor, and the GPU tests the device with it.
+        RESOURCE_LOCK     "gpu_device"
         ENVIRONMENT       "ERHE_MCP_TEST_PORT=3773"
         LABELS            "editor"
-        RUN_SERIAL        TRUE
 )
 gtest_discover_tests(${_target}
     TEST_FILTER "Mcp_auth_test.*"
     PROPERTIES
         FIXTURES_REQUIRED "mcp_editor_auth"
-        RESOURCE_LOCK     "mcp_editor_auth"
+        RESOURCE_LOCK     "gpu_device"
         ENVIRONMENT       "ERHE_MCP_TEST_AUTH_PORT=3774"
         LABELS            "editor"
-        RUN_SERIAL        TRUE
 )
 add_dependencies(erhe_tests ${_target})

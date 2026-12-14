@@ -331,8 +331,10 @@ a new test that needs either must carry the label. A new binary that
 brings up a `Device` registers with `erhe_add_gpu_test(<target>)`, which
 applies the `gpu` label in both registration modes; `ctest -L gpu` then runs
 one process per binary, or one per case in a `-DERHE_GPU_TESTS_PER_PROCESS=ON`
-tree. Both labels are registered `RUN_SERIAL`: whatever `-j` says, such a test
-runs alone.
+tree. Both labels hold the ctest lock `gpu_device`: whatever `-j` says, such
+tests run one at a time, beside the deviceless ones. The GPU tests start after
+both test editors have exited (`DEPENDS`), since an idle editor renders frames
+and slows them down.
 
 ## Discovery
 
