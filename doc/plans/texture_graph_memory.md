@@ -202,10 +202,29 @@ deletes this plan.
   threads beside the bakes. `Spirv_cache` already does this on one machine; its
   key is a `std::hash` of the final source, so an asset made on another
   platform needs a portable key.
-  The user keeps the intention; where the time goes is measured first (next
-  point).
-- Where a first start spends its time (Quest 3, 2026-12-14, the 12 graphs, two
-  runs of `texture_graph_bake_profile` within 2 % of each other):
+  The user keeps the intention (2026-12-14); the baker now waits 0.7 to 1.6 s for
+  programs in a first start of 36 s, so the gain is about that.
+
+  Open ruling, asked 2026-12-14: prepared assets alone (recommended: the PC's
+  Export holds the Quest's modules, which is where the gain is) or editor assets
+  too (they help a scene moved to another machine; each machine has its
+  `Spirv_cache`). Nothing is built yet. What is known:
+  - The seam is `Texture_renderer::build_stages()`, which calls
+    `erhe::graphics::build_shader_stages()`; `Glslang_shader_stages::try_load_all_from_cache()`
+    is what a hit skips (parse, link, SPIR-V generation and optimizer).
+  - The Quest compiles with other settings than a PC: no debug info
+    (`c_spirv_debug_info`) and the optimizer on, so an Export has to compile for
+    its target, not copy its own cache.
+  - The key has to be portable (`erhe::hash::Content_hash`, not `std::hash`) and
+    name the source, the settings, and the glslang and SPIRV-Tools versions.
+  - To check first: `Shader_stages_create_info::final_source()` and
+    `get_built_in_resources()` read the device, so whether a graph program has the
+    same final source on both is not known. Compare the two for one program.
+  - The modules go into a new `Item_kind` (the values are stored: append).
+  - The 12 graphs have 160 programs.
+- Where a first start spent its time before the cheaper shaders below (Quest 3,
+  2026-12-14, the 12 graphs, two runs of `texture_graph_bake_profile` within 2 %
+  of each other):
 
   | The baker | Time | Share |
   |---|---|---|
