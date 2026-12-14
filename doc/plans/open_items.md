@@ -25,7 +25,7 @@ Worked in this order. The windowed check of item 48 is the user's.
   round of less work per test, `level_tools_verify.py --jobs 3` and its
   docked window layout are built and measured in Debug and Release, and
   automated runs leave the user's window state out; next, its "Next"
-  10 (what the terrain script has left, the scripts not measured yet), then
+  11 (scripts that need an editor someone started), the rest of 10, then
   4, 5 and 8 (`doc/plans/test_process_launches.md`).
 - **45.** Geometry graph caching: output meshes stored like the texture graph
   bakes (`doc/plans/texture_graph_memory.md`); a plan to write first ("Editor
@@ -1007,4 +1007,6 @@ carrying 1,000 items.
   (`doc/editor/properties_window.md` "Row ids").
 - Asset fetch: show each source's license beside its Fetch button (the
   Khronos Sponza's Cryengine Limited License Agreement, the Intel scenes'
-  CC BY 4.0; `doc/editor/asset_fetch.md`).
+  CC BY 4.0; `doc/editor/asset_fetch.md`). A `license` string in
+  `Asset_fetch_source`, drawn by `Asset_fetch::imgui()`. The repository states
+  no license for the Bistro download: show that, unless the user names it.

@@ -207,6 +207,16 @@ Considered and not done:
    and `regions` 21 s.
    The gain of the terrain chunks'
    worker builds in Release is not measured.
+   Also measured: `detail_blend_verify` 16 s, `shadow_tint_verify` 8 s,
+   `geometry_edit_node_order_verify` 3 s, `geometry_nodes_smoke_test` 39 s.
+   Not measured: `joint_visualization`, `leaf_material`, `skeleton_editing`,
+   `viewport_context_menu`, `viewport_input_focus`.
+11. These scripts stop with a connection error, or after 60 s, when no editor
+   runs already: `content_draws`, `overdraw`, `scene_roundtrip`,
+   `ik_effector_orientation`, `ik_pole`, `joint_constraint_assets`. Let them
+   launch their own as `geometry_nodes_smoke_test.py` does (look for a
+   `--launch` option first). `rc_texel_verify.py` does not start: it uses
+   `gi_verify.Config_backup`, which is gone.
 
 ## Known failures
 
