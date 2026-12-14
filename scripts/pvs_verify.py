@@ -111,7 +111,7 @@ import time
 
 from mcp_call import rpc
 from mcp_viewport_isolation import isolate_viewport
-from occlusion_wall_check import BEHIND, BEYOND, FRONT, ROOM, box, mcp
+from occlusion_wall_check import BEHIND, BEYOND, FRONT, ROOM, box, mcp, settle
 from visible_entries_check import stop_editor
 import editor_build  # noqa: E402
 
@@ -154,7 +154,7 @@ def save_to(port, scene, path, set_as_source=False):
             break
         if time.monotonic() > deadline:
             raise RuntimeError(f"save did not finish: {save}")
-        time.sleep(0.2)
+        mcp(port, "wait_frames", {"frames": 1})  # get_save_status is answered off the main loop
     if save.get("state") != "done":
         raise RuntimeError(f"save failed: {save.get('error', save)}")
 
@@ -193,7 +193,6 @@ def bake(port, scene, samples_per_cell, timeout_s):
         if time.monotonic() > deadline:
             mcp(port, "pvs_cancel", {})
             raise RuntimeError(f"the bake did not finish in {timeout_s} s: {status}")
-        time.sleep(1.0)
     if status["state"] != "done":
         raise RuntimeError(f"the bake ended {status['state']}: {status.get('error', '')}")
     return started, status
@@ -250,7 +249,7 @@ def consumer(port, scene, viewport, mode, failures):
     title  = viewport["title"]
     print(mcp(port, "set_culling_classification", {"mode": mode}))
     mcp(port, "set_pvs_culling", {"enabled": True})
-    time.sleep(2.0)
+    settle(port)
     status = pvs_status(port, scene)
     views  = status.get("views", [])
     print(f"[{mode}] pvs status: state {status.get('state')}, culling_enabled {status.get('culling_enabled')}, frame_culling_active {status.get('frame_culling_active')}, camera {status.get('camera')}, views {views}")
@@ -292,7 +291,7 @@ def consumer(port, scene, viewport, mode, failures):
     render_hashes = {}
     for enabled in (True, False):
         mcp(port, "set_pvs_culling", {"enabled": enabled})
-        time.sleep(1.5)
+        settle(port)
         tag  = "on" if enabled else "off"
         shot = os.path.join(SHOT_DIR, f"{mode}_{tag}_viewport.png")
         mcp(port, "capture_screenshot", {"path": shot})
@@ -325,13 +324,13 @@ def stale_check(port, scene, failures):
     hide_pvs_window(port)
     mcp(port, "set_node_transform", {"scene_name": scene, "node_name": viewport["camera"], "translation": CONSUMER_EYE, "rotation_xyzw": [0, 0, 0, 1], "space": "world"})
     mcp(port, "set_viewport_mesh_form", {"scene_name": scene, "mesh_form": "world_space"})
-    time.sleep(1.5)
+    settle(port)
     before = pvs_status(port, scene).get("views", [])
     print(f"stale: before the move, views {before}")
     if (len(before) != 1) or (before[0].get("culled") != len(BEHIND_NAMES)):
         failures.append(f"before the stale mark: views {before}, expected one view culling {len(BEHIND_NAMES)}")
     mcp(port, "set_node_transform", {"scene_name": scene, "node_name": FRONT_NAMES[0], "translation": [FRONT[0][0] + 0.25, FRONT[0][1], FRONT[0][2]], "space": "world"})
-    time.sleep(1.5)
+    settle(port)
     status = pvs_status(port, scene)
     views = status.get("views", [])
     form = mcp(port, "get_world_space_meshes", {"scene_name": scene})
@@ -358,7 +357,7 @@ def run(port, scene, samples_per_cell, modes):
         box(port, scene, name, p, [1.0, 1.0, 1.0])
     for name, p in zip(FRONT_NAMES, FRONT):
         box(port, scene, name, p, [0.4, 0.4, 0.4])
-    time.sleep(1.0)  # the inserts land on the next frames
+    wait_async_idle(port, "wall", 60.0)
     give_source(port, scene)
 
     started, done = bake(port, scene, samples_per_cell, timeout_s=1800.0)
@@ -416,7 +415,7 @@ def run(port, scene, samples_per_cell, modes):
     mcp(port, "set_node_transform", {"scene_name": scene, "node_name": viewport["camera"], "translation": CONSUMER_EYE, "rotation_xyzw": [0, 0, 0, 1], "space": "world"})
     # R8.10: the PVS culls in a viewport drawing the world-space form, nothing in one drawing source meshes.
     mcp(port, "set_viewport_mesh_form", {"scene_name": scene, "mesh_form": "source"})
-    time.sleep(1.5)
+    settle(port)
     source_views = pvs_status(port, scene).get("views", [])
     print(f"source form: views {source_views}")
     if any(view.get("tested", 0) != 0 for view in source_views):
@@ -436,8 +435,6 @@ def run(port, scene, samples_per_cell, modes):
         added = sorted(set(scene_names(port)) - before)
         if added:
             loaded = added[0]
-        else:
-            time.sleep(0.5)
     if loaded is None:
         raise RuntimeError("load_scene: no new scene appeared")
     reloaded = pvs_status(port, loaded)
@@ -445,7 +442,7 @@ def run(port, scene, samples_per_cell, modes):
     if reloaded.get("state") != "absent":
         failures.append(f"reloaded state {reloaded.get('state')}, expected absent")
     mcp(port, "close_scene", {"scene_name": loaded})
-    time.sleep(1.0)
+    wait_async_idle(port, "reload", 60.0)
     for leftover in (reload_path, os.path.join("logs", "pvs_verify_reload.erhe_editor")):
         if os.path.isfile(os.path.join(REPO, leftover)):
             os.remove(os.path.join(REPO, leftover))
@@ -498,7 +495,6 @@ def bake_disocclusion(port, scene, arguments, timeout_s):
         if (time.monotonic() - last_print) > 30.0:
             print(f"  bake: {status['cells_done']}/{status['cell_count']} cells, {status['seconds_elapsed']:.0f} s, about {status['seconds_remaining']:.0f} s left")
             last_print = time.monotonic()
-        time.sleep(1.0)
     if status["state"] != "done":
         raise RuntimeError(f"the disocclusion bake ended {status['state']}: {status.get('error', '')}")
     # pvs_bake returns in its world-space stage, before the grid: the done status has it.
@@ -649,7 +645,7 @@ def misses_check(port, scene, label, cells, viewpoints, rng, failures):
 def run_wall(port, scene, args, failures):
     box(port, scene, ROOM_NAME,   ROOM,   [6.0, 6.0, 6.0])
     box(port, scene, BEYOND_NAME, BEYOND, [1.0, 1.0, 1.0])
-    time.sleep(1.0)
+    wait_async_idle(port, "wall", 60.0)
     parameters = {
         "cell_size": CELL_SIZE, "region_min": REGION_MIN, "region_max": REGION_MAX,
         "face_resolution": args.face_resolution, "face_fov_degrees": args.face_fov
@@ -697,12 +693,14 @@ def content_bounds(port, scene, cell_size):
     while (started.get("state") == "running") and (started.get("stage") != "baking cells"):
         if time.monotonic() > deadline:
             raise RuntimeError(f"content_bounds: the bake did not reach its cells: {started}")
-        time.sleep(0.2)
         started = call(port, "get_pvs_bake_status", {})
     if started.get("stage") != "baking cells":
         raise RuntimeError(f"content_bounds: the bake ended {started.get('state')}: {started.get('error', '')}")
     call(port, "pvs_cancel", {})
-    time.sleep(2.0)  # the cancelled bake's node retires
+    while call(port, "get_pvs_bake_status", {}).get("state") == "running":
+        if time.monotonic() > deadline:
+            raise RuntimeError("content_bounds: the cancelled bake did not end")
+    settle(port)  # its render node retires
     origin = started["grid_origin"]
     counts = started["cell_counts"]
     return origin, [origin[i] + counts[i] * started["cell_size"] for i in range(3)]
@@ -810,7 +808,6 @@ def wait_for_scene(port, name, timeout_s):
         names = scene_names(port)
         if name in names:
             return
-        time.sleep(1.0)
     raise RuntimeError(f"scene {name!r} did not appear")
 
 
@@ -822,7 +819,7 @@ def run_heavy(args, failures):
     try:
         scene = "Bench Heavy"
         wait_for_scene(port, scene, 300.0)
-        time.sleep(5.0)
+        wait_async_idle(port, "heavy", 300.0)
         # The bench instances carry dynamic bodies (not in the static set,
         # doc/plans/pvs.md D3): make every body static so the bake has the
         # ~1500 instances as columns, and turn physics off.
@@ -847,7 +844,7 @@ def run_heavy(args, failures):
                     raise
                 # a node without a rigid body
         print(f"[heavy] {made_static} of {len(node_list)} nodes' bodies made static")
-        time.sleep(3.0)
+        wait_async_idle(port, "heavy", 300.0)
         give_source(port, scene)
         bounds_min, bounds_max = content_bounds(port, scene, 4.0)
         print(f"[heavy] content bounds {bounds_min} .. {bounds_max}")
@@ -888,7 +885,7 @@ def bistro_images(port, scene, cells, failures):
         culled = None
         for enabled in (True, False):
             mcp(port, "set_pvs_culling", {"enabled": enabled})
-            time.sleep(1.5)
+            settle(port)
             tag  = "on" if enabled else "off"
             shot = os.path.join(SHOT_DIR, f"bistro_{index}_{tag}_viewport.png")
             mcp(port, "capture_screenshot", {"path": shot})
@@ -920,7 +917,6 @@ def run_bistro(args, failures, save_for_streaming):
         while BISTRO_SCENE not in scene_names(port):
             if time.monotonic() > deadline:
                 raise RuntimeError(f"open_scene: {BISTRO_SCENE} did not appear")
-            time.sleep(1.0)
         # The open is listed before its content is: wait until the loads
         # settled, so a bake sees the whole static set.
         wait_async_idle(port, "bistro", 600.0)
@@ -958,7 +954,6 @@ def wait_async_idle(port, label, timeout_s):
         idle_polls = (idle_polls + 1) if (isinstance(status, dict) and status.get("idle")) else 0
         if time.monotonic() > deadline:
             raise RuntimeError(f"[{label}] the editor did not settle in {timeout_s} s: {status}")
-        time.sleep(0.5)
 
 
 def save_scene_to(port, scene, path):
@@ -977,7 +972,7 @@ def wait_save(port, job, timeout_s):
             break
         if time.monotonic() > deadline:
             raise RuntimeError(f"save did not finish: {save}")
-        time.sleep(0.5)
+        call(port, "wait_frames", {"frames": 1})  # get_save_status is answered off the main loop
     if save.get("state") != "done":
         raise RuntimeError(f"save failed: {save.get('error', save)}")
 
@@ -993,7 +988,6 @@ def bake_streaming_scene(args, save_path):
         while BISTRO_SCENE not in scene_names(port):
             if time.monotonic() > deadline:
                 raise RuntimeError(f"open_scene: {BISTRO_SCENE} did not appear")
-            time.sleep(1.0)
         wait_async_idle(port, "streaming", 600.0)
         bounds_min, bounds_max = content_bounds(port, BISTRO_SCENE, 4.0)
         region_min = [bounds_min[0], BISTRO_Y[0], bounds_min[2]]
@@ -1041,7 +1035,6 @@ def wait_streaming_settled(port, scene, timeout_s, check_classification, checks)
         )
         if settled or (time.monotonic() > deadline):
             return status, settled
-        time.sleep(0.25)
 
 
 def streaming_path_cells(port, scene, status):
@@ -1104,8 +1097,6 @@ def run_streaming(args, failures):
                 scene = added[0]
             elif time.monotonic() > deadline:
                 raise RuntimeError(f"open_scene {save_path}: no scene appeared")
-            else:
-                time.sleep(1.0)
         wait_async_idle(port, "streaming", 600.0)
         status = pvs_status(port, scene)
         streaming = status.get("streaming", {})
@@ -1127,7 +1118,7 @@ def run_streaming(args, failures):
         # The saved scene authors no camera: frame_scene binds it to a
         # viewport with an 'MCP frame camera' the poses then move.
         print(f"[streaming] frame_scene: {call(port, 'frame_scene', {'scene_name': scene})}")
-        time.sleep(3.0)
+        settle(port)
         viewport = isolate_viewport(lambda tool, arguments: mcp(port, tool, arguments), scene_name=scene)
         if not viewport.get("camera"):
             raise RuntimeError(f"the viewport of {scene!r} has no camera: {viewport}")
@@ -1198,7 +1189,7 @@ def run_streaming(args, failures):
             culled = None
             for enabled in (True, False):
                 mcp(port, "set_pvs_culling", {"enabled": enabled})
-                time.sleep(1.5)
+                settle(port)
                 tag  = "on" if enabled else "off"
                 shot = os.path.join(SHOT_DIR, f"streaming_{index}_{tag}_viewport.png")
                 mcp(port, "capture_screenshot", {"path": shot})

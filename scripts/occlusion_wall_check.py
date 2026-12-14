@@ -20,6 +20,7 @@ import argparse
 import json
 import sys
 
+from erhe_mcp import McpClient
 from mcp_viewport_isolation import isolate_viewport
 from prepared_asset_verify import add_editor_arguments, editor_client
 
@@ -35,10 +36,20 @@ ROOM        = [0.0, 1.3, 40.0]
 BEYOND      = [0.0, 1.3, 34.0]
 
 
-def box(call, scene, name, position, size):
+def mcp(port, tool, args):
+    """The reply's JSON object, or its text when it is none."""
+    reply = McpClient(port).call(tool, args, timeout_s=600.0)
+    return reply["text"] if list(reply) == ["text"] else reply
+
+
+def settle(port):
+    mcp(port, "wait_frames", {"frames": SETTLE_FRAMES})
+
+
+def box(port, scene, name, position, size):
     # Static bodies: with physics enabled a dynamic box would fall and the
     # wall would be pushed out of the floor, moving what the gate measures.
-    call("create_shape", {"scene_name": scene, "shape": "box", "name": name, "size": size, "position": position, "motion_mode": "none"})
+    mcp(port, "create_shape", {"scene_name": scene, "shape": "box", "name": name, "size": size, "position": position, "motion_mode": "none"})
 
 
 def only_view(check):
@@ -55,30 +66,30 @@ def main():
     parser.add_argument("--scene", default="Default Scene")
     args = parser.parse_args()
     with editor_client(args) as client:
-        return run(client.call, args.scene)
+        return run(client.port, args.scene)
 
 
-def run(call, scene):
+def run(port, scene):
 
     # The scene's viewport is the only one rendering, whatever window state
     # the working copy's config restores (a hidden dock tab renders nothing,
     # and the check then waits for a frame that never comes).
-    viewport = isolate_viewport(call, scene_name=scene)
+    viewport = isolate_viewport(lambda tool, arguments: mcp(port, tool, arguments), scene_name=scene)
     camera = viewport["camera"]
     # The camera looks down -Z with the identity rotation.
-    call("set_node_transform", {"scene_name": scene, "node_name": camera, "translation": EYE, "rotation_xyzw": [0, 0, 0, 1], "space": "world"})
-    call("edit_camera", {"scene_name": scene, "camera_name": camera, "z_near": Z_NEAR})
-    box(call, scene, "occlusion_wall", [0.0, 3.0, -2.0], [30.0, 12.0, 0.4])
+    mcp(port, "set_node_transform", {"scene_name": scene, "node_name": camera, "translation": EYE, "rotation_xyzw": [0, 0, 0, 1], "space": "world"})
+    mcp(port, "edit_camera", {"scene_name": scene, "camera_name": camera, "z_near": Z_NEAR})
+    box(port, scene, "occlusion_wall", [0.0, 3.0, -2.0], [30.0, 12.0, 0.4])
     for i, p in enumerate(BEHIND):
-        box(call, scene, f"occlusion_behind_{i}", p, [1.0, 1.0, 1.0])
+        box(port, scene, f"occlusion_behind_{i}", p, [1.0, 1.0, 1.0])
     for i, p in enumerate(FRONT):
-        box(call, scene, f"occlusion_front_{i}", p, [0.4, 0.4, 0.4])
-    box(call, scene, "occlusion_near", NEAR_BOX, [0.2, 0.2, 0.2])
-    print(call("set_culling_classification", {"mode": "gpu"}))
-    print(call("set_occlusion_culling", {"enabled": True}))
-    call("wait_frames", {"frames": SETTLE_FRAMES})
+        box(port, scene, f"occlusion_front_{i}", p, [0.4, 0.4, 0.4])
+    box(port, scene, "occlusion_near", NEAR_BOX, [0.2, 0.2, 0.2])
+    print(mcp(port, "set_culling_classification", {"mode": "gpu"}))
+    print(mcp(port, "set_occlusion_culling", {"enabled": True}))
+    settle(port)
 
-    check = call("get_occlusion_check", {"scene_name": scene})
+    check = mcp(port, "get_occlusion_check", {"scene_name": scene})
     print(json.dumps(check, indent=2))
     view = only_view(check)
     occluded = {e["name"] for e in view["first_occluded"]}
@@ -106,11 +117,11 @@ def run(call, scene):
     # marked visible without a test (its box reaches the near plane). The
     # box's walls, back faces from inside, are not in the depth buffer
     # either, so a box beyond its far wall is visible, not occluded.
-    box(call, scene, "occlusion_room", ROOM, [6.0, 6.0, 6.0])
-    box(call, scene, "occlusion_beyond", BEYOND, [1.0, 1.0, 1.0])
-    call("set_node_transform", {"scene_name": scene, "node_name": camera, "translation": ROOM, "rotation_xyzw": [0, 0, 0, 1], "space": "world"})
-    call("wait_frames", {"frames": SETTLE_FRAMES})
-    check = call("get_occlusion_check", {"scene_name": scene})
+    box(port, scene, "occlusion_room", ROOM, [6.0, 6.0, 6.0])
+    box(port, scene, "occlusion_beyond", BEYOND, [1.0, 1.0, 1.0])
+    mcp(port, "set_node_transform", {"scene_name": scene, "node_name": camera, "translation": ROOM, "rotation_xyzw": [0, 0, 0, 1], "space": "world"})
+    settle(port)
+    check = mcp(port, "get_occlusion_check", {"scene_name": scene})
     view = only_view(check)
     occluded = {e["name"] for e in view["first_occluded"]}
     for name in ("occlusion_room", "occlusion_beyond"):
