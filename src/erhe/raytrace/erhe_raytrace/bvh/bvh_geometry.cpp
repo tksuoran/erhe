@@ -30,6 +30,8 @@
 #include <bvh/v2/thread_pool.h>
 
 #include <algorithm>
+#include <cmath>
+#include <limits>
 #include <optional>
 
 namespace erhe::raytrace {
@@ -100,6 +102,21 @@ using Bvh            = bvh::v2::Bvh<Node>;
 using PrecomputedTri = bvh::v2::PrecomputedTri<Scalar>;
 
 static constexpr bool should_permute = true; // TODO
+
+[[nodiscard]] auto get_component_sum(const Vec3& v) -> float
+{
+    return std::abs(v[0]) + std::abs(v[1]) + std::abs(v[2]);
+}
+
+// The rounding error of the barycentric coordinates PrecomputedTri::intersect() computes, negated:
+// a ray through an edge two triangles share then hits one of them (doc/erhe/raytrace.md "Shared edges").
+[[nodiscard]] auto get_edge_tolerance(const PrecomputedTri& triangle, const bvh::v2::Ray<Scalar, 3>& ray) -> float
+{
+    constexpr float operation_count = 4.0f;
+    const float     edges           = get_component_sum(triangle.e1) + get_component_sum(triangle.e2);
+    const float     error           = get_component_sum(triangle.p0 - ray.org) * get_component_sum(ray.dir) * edges;
+    return -operation_count * std::numeric_limits<float>::epsilon() * error * std::abs(1.0f / dot(triangle.n, ray.dir));
+}
 
 // Traversal stack capacity in intersect_instance(); also the deepest a
 // prebuilt BVH may be (inner ancestors of any node).
@@ -483,7 +500,7 @@ auto Bvh_geometry::intersect_instance(Ray& ray, Hit& hit, Bvh_instance* instance
         [&] (const size_t begin, const size_t end) {
             for (size_t i = begin; i < end; ++i) {
                 size_t j = should_permute ? i : m_bvh.prim_ids[i];
-                if (auto hit = m_precomputed_triangles[j].intersect(bvh_ray)) {
+                if (auto hit = m_precomputed_triangles[j].intersect(bvh_ray, get_edge_tolerance(m_precomputed_triangles[j], bvh_ray))) {
                     if (ray.filter != nullptr) {
                         const Hit candidate{
                             .normal      = glm::vec3{get_hit_normal_transform() * glm::vec4{from_bvh(m_precomputed_triangles[j].n), 0.0f}},

@@ -72,6 +72,14 @@ points out of the solid as the local normal does
 (`get_normal_transform()`, `normal_transform.hpp`). Embree reports `Ng` in
 object space; its backend applies the same transform.
 
+## Shared edges
+
+A ray through an edge two triangles share hits one of them. The `bvh` backend
+gives its triangle test a tolerance that covers the rounding error of the
+barycentric coordinates, which grows with the distance from the ray origin to
+the triangle (`get_edge_tolerance()`); `Shared_edge_ray` of
+`erhe_raytrace_tests` checks it up to 900 m.
+
 ## Releasing the input buffers
 
 `IGeometry::release_buffers()`, called after `commit()`, makes the geometry

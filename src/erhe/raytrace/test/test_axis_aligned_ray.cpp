@@ -142,4 +142,46 @@ TEST(Axis_aligned_ray, InstancedTorusOverFloor)
     expect_hit(*root_scene, Expected_hit{.origin = {-3.0f, 5.0f, -3.0f}, .direction = {0.0f, -1.0f, 0.0f}, .geometry = floor.geometry.get(), .t = 5.0f});
 }
 
+// A ray through a point of the edge two triangles share hits one of them: a base point line of
+// the editor's snap to surface meets the diagonal of a slab (doc/editor/level_tools.md "Surface placement").
+TEST(Shared_edge_ray, HitsOneOfTheTwoTriangles)
+{
+    constexpr int pose_count  = 64;
+    constexpr int point_count = 127;
+    for (const float distance : {1.7f, 20.0f, 100.0f, 900.0f}) {
+        std::size_t miss_count = 0;
+        for (int pose = 0; pose < pose_count; ++pose) {
+            const float     angle    = 0.1f * static_cast<float>(pose);
+            const glm::vec3 offset   = 0.37f * static_cast<float>(pose) * glm::vec3{1.0f, 0.3f, -0.7f};
+            const glm::mat3 turn     = glm::mat3_cast(glm::angleAxis(angle, glm::normalize(glm::vec3{0.3f, 1.0f, 0.2f})));
+            const auto      to_world = [&turn, &offset](const glm::vec3 p) { return offset + (turn * p); };
+            const std::vector<glm::vec3> corners{
+                to_world({-3.1f, 0.0f, -2.3f}), to_world({3.1f, 0.0f, -2.3f}), to_world({3.1f, 0.0f, 2.3f}), to_world({-3.1f, 0.0f, 2.3f})
+            };
+            Test_geometry quad = make_triangle_geometry("quad", corners, { {0, 2, 1}, {0, 3, 2} });
+            std::unique_ptr<IScene> scene = IScene::create_unique("scene");
+            scene->attach(quad.geometry.get());
+            scene->commit();
+            const glm::vec3 normal = turn * glm::vec3{0.0f, 1.0f, 0.0f};
+            for (const glm::vec3 direction : {-normal, glm::vec3{0.0f, -1.0f, 0.0f}}) {
+                for (int i = 1; i <= point_count; ++i) {
+                    const float     t      = static_cast<float>(i) / static_cast<float>(point_count + 1);
+                    const glm::vec3 target = glm::mix(corners[0], corners[2], t); // the shared diagonal
+                    Ray ray = make_ray(target - (distance * direction), direction);
+                    Hit hit{};
+                    if (!scene->intersect(ray, hit)) {
+                        ++miss_count;
+                    }
+                }
+            }
+            // The outer edges stay where they are: a ray 1 mm outside one misses.
+            const glm::vec3 outside = to_world({3.101f, 0.0f, 0.4f});
+            Ray ray = make_ray(outside + (1.7f * normal), -normal);
+            Hit hit{};
+            EXPECT_FALSE(scene->intersect(ray, hit));
+        }
+        EXPECT_EQ(miss_count, 0u) << "from " << distance << " m";
+    }
+}
+
 } // namespace
