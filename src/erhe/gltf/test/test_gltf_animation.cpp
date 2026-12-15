@@ -27,6 +27,7 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -94,17 +95,18 @@ void expect_same_bits(const std::vector<float>& lhs, const std::vector<float>& r
     }
 }
 
-[[nodiscard]] auto find_channel(const Animation& animation, const std::string_view target_name, const Dependency_property* property) -> const Animation_channel*
+// By uid, the identity that survives the file: two items can share a name.
+[[nodiscard]] auto find_channel(const Animation& animation, const std::string_view target_uid, const Dependency_property* property) -> const Animation_channel*
 {
     for (const Animation_channel& channel : animation.channels) {
-        if (channel.target && (channel.target->get_name() == target_name) && (channel.property == property)) {
+        if (channel.target && (channel.target->get_gltf_uid() == target_uid) && (channel.property == property)) {
             return &channel;
         }
     }
     return nullptr;
 }
 
-// Every channel of `source` is in `loaded`, on the item of the same name, with the same keys.
+// Every channel of `source` is in `loaded`, on the item of the same uid, with the same keys.
 void expect_same_animation(const Animation& source, const Animation& loaded)
 {
     EXPECT_EQ(source.get_name(),       loaded.get_name());
@@ -112,7 +114,7 @@ void expect_same_animation(const Animation& source, const Animation& loaded)
     ASSERT_EQ(source.channels.size(),  loaded.channels.size());
     for (const Animation_channel& channel : source.channels) {
         const std::string        what         = fmt::format("{}.{}", channel.target->get_name(), channel.property->get_name());
-        const Animation_channel* loaded_match = find_channel(loaded, channel.target->get_name(), channel.property);
+        const Animation_channel* loaded_match = find_channel(loaded, channel.target->get_gltf_uid(), channel.property);
         ASSERT_NE(loaded_match, nullptr) << what;
         EXPECT_EQ(loaded_match->value_offset, channel.value_offset) << what;
         const Animation_sampler& source_sampler = source.samplers.at(channel.sampler_index);
@@ -208,7 +210,7 @@ TEST(Gltf_animation, transform_float_color_and_bool_channels)
     expect_same_animation(*animation, *data.animations[0]);
 
     // The target is the parsed item itself, and the channel plays on it.
-    const Animation_channel* const color = find_channel(*data.animations[0], "Paint", erhe::primitive::Material::base_color_property.get_ptr());
+    const Animation_channel* const color = find_channel(*data.animations[0], "material-uid", erhe::primitive::Material::base_color_property.get_ptr());
     ASSERT_NE(color, nullptr);
     ASSERT_EQ(data.materials.size(), 1u);
     EXPECT_EQ(color->target, data.materials[0]);
@@ -221,6 +223,38 @@ TEST(Gltf_animation, transform_float_color_and_bool_channels)
     EXPECT_EQ(root.at_pointer("/animations/0/channels").get_array().size(), 2u);
     EXPECT_EQ(root.at_pointer("/extensions/ERHE_animation/animations/0/channels").get_array().size(), 8u);
     EXPECT_NE(root.at_pointer("/extensions/ERHE_animation/animations/0/placeholder_sampler").error(), simdjson::SUCCESS);
+}
+
+// Two lights and two nodes of one name: every channel comes back on its own item with its own keys.
+TEST(Gltf_animation, targets_of_one_name)
+{
+    const Content                             content;
+    const std::shared_ptr<erhe::scene::Light> other_light = std::make_shared<erhe::scene::Light>("Lamp");
+    const std::shared_ptr<erhe::scene::Xform> other_node  = std::make_shared<erhe::scene::Xform>("Node");
+    other_light->set_parent(content.node);
+    other_node ->set_parent(content.node);
+    make_content(*other_light);
+    make_content(*other_node);
+    other_light->set_gltf_uid("other-light-uid");
+    other_node ->set_gltf_uid("other-node-uid");
+    ASSERT_EQ(other_light->get_name(), content.light->get_name());
+    ASSERT_EQ(other_node->get_name(),  content.node->get_name());
+
+    const std::shared_ptr<Animation> animation = make_animation("twins");
+    const auto add_keys = [&animation](const std::shared_ptr<erhe::Item_base>& target, const Dependency_property* property, std::vector<float> values) {
+        animation->samplers.emplace_back(Animation_interpolation_mode::LINEAR).set(std::vector<float>{c_times}, std::move(values));
+        add_channel(*animation, target, property, animation->samplers.size() - 1);
+    };
+    const Dependency_property* const intensity = erhe::scene::Light::intensity_property.get_ptr();
+    add_keys(other_light,   intensity,     {1.0f, 2.0f, 3.0f});
+    add_keys(content.light, intensity,     {4.0f, 5.0f, 6.0f});
+    add_keys(other_node,    translation(), {1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f, 7.0f, 8.0f, 9.0f});
+    add_keys(content.node,  translation(), {9.0f, 8.0f, 7.0f, 6.0f, 5.0f, 4.0f, 3.0f, 2.0f, 1.0f});
+
+    erhe::scene::Scene          loaded_scene{"loaded", nullptr};
+    const erhe::gltf::Gltf_data data = parse_file(write_temporary_file("animation_twins.glb", content.export_glb({animation})), loaded_scene);
+    ASSERT_EQ(data.animations.size(), 1u);
+    expect_same_animation(*animation, *data.animations[0]);
 }
 
 TEST(Gltf_animation, no_transform_channel)
@@ -289,7 +323,7 @@ TEST(Gltf_animation, transform_channels_core_refuses)
     ASSERT_EQ(loaded.channels.size(), 3u);
     EXPECT_EQ(loaded.samplers.at(loaded.channels[0].sampler_index).interpolation_mode, Animation_interpolation_mode::LINEAR);
     EXPECT_EQ(loaded.samplers.at(loaded.channels[1].sampler_index).interpolation_mode, Animation_interpolation_mode::STEP);
-    const Animation_channel* const cubic = find_channel(loaded, "Lamp", rotation());
+    const Animation_channel* const cubic = find_channel(loaded, "light-uid", rotation());
     ASSERT_NE(cubic, nullptr);
     expect_same_bits(animation->samplers[2].data, loaded.samplers.at(cubic->sampler_index).data, "one key");
 }

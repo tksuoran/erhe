@@ -11,17 +11,20 @@ their floats.
   first play and in the next one after a revert; a keep records one
   "Physics play" entry whose undo and redo give both states exactly with the bodies at rest at their nodes; a save is
   refused during a play; a node reparented or deleted during a play, for both ends; a held physics_drag ends with the
-  play; a scene closed while playing leaves nothing behind.
+  play and stays held when a second start is refused; a scene closed while it plays, with a player and without one, ends
+  its play in the close and leaves nothing behind.
 
 - controls: the viewport toolbar's Play, Stop and Revert clicked through imgui_click, Ctrl+F6 and Ctrl+Shift+F6 pressed
   over the viewport (Ctrl+F6 starts no game play), the state read through get_physics_play_state and the undo stack, the
-  Physics window's controls, and a screenshot of a playing and a stopped viewport (the status bar text is read there).
+  Physics window's controls, the status bar's text of a playing and a stopped scene, and the disabled Play of a scene
+  without a physics world with its refusal as the tooltip. --screenshot-dir adds screenshots for a person to look at.
 
 Usage: python3 scripts/physics_play_verify.py [--editor <binary>] [--cwd <working directory>] [--only-ends] [--only-controls]
        [--screenshot-dir <directory>]
 """
 
 import argparse
+import json
 import os
 import shutil
 import sys
@@ -36,19 +39,24 @@ NODES  = ("Box", "Chain Top", "Chain Link", "Chain Bottom")
 BODIES = ("Box", "Chain Top", "Chain Bottom")
 
 
+def create_scene(editor):
+    """The name of a new scene."""
+    before = set(editor.scene_names())
+    editor.call("create_scene")
+    deadline = time.monotonic() + 60.0
+    while not (set(editor.scene_names()) - before):
+        if time.monotonic() > deadline:
+            raise RuntimeError("create_scene made no scene")
+    editor.wait_idle()
+    return sorted(set(editor.scene_names()) - before)[0]
+
+
 class Scene:
     """One open scene of the group, addressed by its name."""
 
     def __init__(self, editor):
         self.editor = editor
-        before = set(editor.scene_names())
-        editor.call("create_scene")
-        deadline = time.monotonic() + 60.0
-        while not (set(editor.scene_names()) - before):
-            if time.monotonic() > deadline:
-                raise RuntimeError("create_scene made no scene")
-        self.name = sorted(set(editor.scene_names()) - before)[0]
-        editor.wait_idle()
+        self.name = create_scene(editor)
         self.call("toggle_physics", enabled=False)
         self.shape("Floor", [20.0, 1.0, 20.0], [0.0, -0.5, 0.0], "static")
         self.shape("Box", [0.5, 0.5, 0.5], [2.0, 1.1, 0.4], "dynamic")
@@ -115,6 +123,17 @@ class Scene:
         containers = self.editor.call("query_asset_manager")["containers"]
         return (self.editor.call("get_undo_redo_stack"), [(c["id"], c["dirty"]) for c in containers],
                 self.call("get_prepared_status")["stale"])
+
+
+def check_close(editor, name, label):
+    """Closes a playing scene: the play ends inside the close, not when the last reference to the scene goes."""
+    start = len(editor.read_log())
+    editor.close(name)
+    editor.wait_frames(64)  # the scene-close watchdog reports 60 idle frames after the close
+    log   = editor.read_log()[start:]
+    ended = log.find(f"play of '{name}' abandoned after")
+    check(f"{label} ends its play in the close", 0 <= ended < log.find(f"Closed scene '{name}'"), f"at {ended}")
+    check(f"{label} is released", "scene-close leak" not in log)
 
 
 def run_ends(editor, work):
@@ -214,13 +233,24 @@ def run_ends(editor, work):
     check("ends: a held physics_drag ends with the play",
           (held["released"] is False) and (editor.refusal("physics_drag", {"action": "release"}) is not None), f"{held['state']['attached']}")
 
-    # A close while playing.
+    # A second start is refused before it ends anything: the held drag is still there to release.
     scene.play(4)
-    close_start = len(editor.read_log())
-    editor.close(scene.name)
-    editor.wait_frames(64)  # the scene-close watchdog reports 60 idle frames after the close
+    scene.call("physics_drag", node_name="Box", translation=[0.0, 1.0, 0.0], frames=4, release=False)
+    refusals = [scene.refusal(tool) for tool in ("game_play", "physics_play")]
+    released = editor.refusal("physics_drag", {"action": "release"})
+    check("ends: a playing scene refuses a second play, which leaves its held drag alone",
+          all((refusal is not None) and ("already playing" in refusal) for refusal in refusals) and (released is None), f"{refusals} {released}")
+
+    # A close while playing.
+    check_close(editor, scene.name, "ends: a scene closed while it plays")
+    for attempt in ("first", "second"):  # the second player plays only when the first one's play ended
+        game = Scene(editor)
+        player = game.call("character_create", position=[5.0, 0.1, 5.0])["node_id"]
+        editor.wait_idle()
+        game.call("game_play", player_node_id=player)
+        editor.wait_frames(4)
+        check_close(editor, game.name, f"ends: the {attempt} scene closed while its player plays")
     log = editor.read_log()
-    check("ends: a scene closed while it plays is released", "scene-close leak" not in log[close_start:])
     provoked = "refused: the scene is playing; stop or revert the play first"
     lines = [line for line in log[log_start:].splitlines()
              if (("] [W] [" in line) or ("] [E] [" in line)) and (provoked not in line) and ("Used fallback smooth normal" not in line)]
@@ -242,28 +272,73 @@ def click_toolbar(editor, window, suffix):
     editor.wait_frames(3)
 
 
+def status_texts(editor):
+    """The status bar's lines that name a playing scene."""
+    items = editor.call("get_imgui_items", {"limit": 5000})["items"]
+    return [item["label"] for item in items if ("StatusBar" in item.get("window", "")) and item.get("label", "").startswith(("Physics: ", "Game: "))]
+
+
+def load_scene_without_world(editor, work):
+    """An empty scene whose file says it has no physics world."""
+    path = os.path.join(work, "no_world.gltf")
+    name = create_scene(editor)
+    editor.save(name, path)
+    editor.close(name)
+    with open(path, "r", encoding="utf-8") as file:
+        document = json.load(file)
+    for scene in document["scenes"]:
+        scene["extensions"]["ERHE_scene"]["enable_physics"] = False
+    with open(path, "w", encoding="utf-8") as file:
+        json.dump(document, file)
+    return editor.load(path)
+
+
+def show_viewport(editor, name):
+    """Brings the viewport that shows the scene to the front, so it draws its toolbar; returns its ImGui window."""
+    viewport = [v for v in editor.call("get_viewports")["viewports"] if v.get("scene") == name][0]
+    editor.call("set_window_visibility", {"title": viewport["title"], "visible": True, "focus": True})
+    editor.wait_frames(8)
+    return [w["name"] for w in editor.call("get_imgui_windows")["windows"] if w["name"].startswith(f"{name}###Viewport_window") and ("/" not in w["name"])][0]
+
+
+def check_disabled_play(editor, work):
+    name    = load_scene_without_world(editor, work)
+    window  = show_viewport(editor, name)
+    cause   = "the scene has no physics world"
+    refusal = editor.refusal("physics_play", {"scene_name": name})
+    play    = toolbar_item(editor, window, "##physics_play")
+    check("controls: Play is disabled in a scene without a physics world", (play is not None) and play["status"]["disabled"] and (cause in str(refusal)), f"{play} {refusal}")
+    editor.call("imgui_hover", {"window": window, "id": play["id"]})
+    # The tooltip comes after ImGui's hover delay, which counts frames of the deterministic clock.
+    texts    = []
+    deadline = time.monotonic() + 30.0
+    while (cause not in texts) and (time.monotonic() < deadline):
+        editor.wait_frames(2)
+        items = editor.call("get_imgui_items", {"label_contains": cause, "limit": 100})["items"]
+        texts = [item["label"] for item in items if item.get("window", "").startswith("##Tooltip_")]
+    check("controls: the disabled Play's tooltip is the refusal", texts == [cause], f"{texts}")
+    editor.close(name)
+
+
 def play_state(scene):
     return scene.call("get_physics_play_state")["state"]
 
 
 def run_controls(editor, work, screenshot_dir):
+    log_start = len(editor.read_log())
     scene = Scene(editor)
-    # The viewport that shows the scene, its dock tab in front, so it draws its toolbar.
-    viewport = [v for v in editor.call("get_viewports")["viewports"] if v.get("scene") == scene.name][0]
-    editor.call("set_window_visibility", {"title": viewport["title"], "visible": True, "focus": True})
-    editor.wait_frames(8)
-    windows = [w["name"] for w in editor.call("get_imgui_windows")["windows"] if w["name"].startswith(f"{scene.name}###Viewport_window") and ("/" not in w["name"])]
-    window = windows[0]
-    editor.wait_frames(4)
+    window = show_viewport(editor, scene.name)
     start = scene.transforms()
     depth = len(editor.call("get_undo_redo_stack")["undo"])
 
     # The toolbar.
     check("controls: a stopped scene shows Play and no Stop", (toolbar_item(editor, window, "##physics_play") is not None) and (toolbar_item(editor, window, "##physics_stop") is None))
+    check("controls: the status bar names no scene while none plays", status_texts(editor) == [], f"{status_texts(editor)}")
     if screenshot_dir:
         editor.call("capture_screenshot", {"path": os.path.join(screenshot_dir, "physics_controls_stopped.png")})
     click_toolbar(editor, window, "##physics_play")
     check("controls: Play starts the play", play_state(scene) == "playing", f"{play_state(scene)}")
+    check("controls: the status bar names the playing scene", status_texts(editor) == [f"Physics: {scene.name}"], f"{status_texts(editor)}")
     check("controls: a playing scene shows Stop and Revert and no Play",
           all(toolbar_item(editor, window, suffix) is not None for suffix in ("##physics_stop", "##physics_revert")) and (toolbar_item(editor, window, "##physics_play") is None))
     editor.wait_frames(12)
@@ -271,6 +346,7 @@ def run_controls(editor, work, screenshot_dir):
         editor.call("capture_screenshot", {"path": os.path.join(screenshot_dir, "physics_controls_playing.png")})
     click_toolbar(editor, window, "##physics_revert")
     check("controls: Revert ends the play and gives the nodes back", (play_state(scene) == "stopped") and (scene.transforms() == start))
+    check("controls: the status bar names no scene after the play", status_texts(editor) == [], f"{status_texts(editor)}")
     check("controls: Revert records nothing", len(editor.call("get_undo_redo_stack")["undo"]) == depth)
 
     click_toolbar(editor, window, "##physics_play")
@@ -315,7 +391,9 @@ def run_controls(editor, work, screenshot_dir):
     editor.wait_frames(3)
     check("controls: the Physics window's Revert ends the play", (play_state(scene) == "stopped") and (scene.transforms() == start))
 
-    log = editor.read_log()
+    check_disabled_play(editor, work)
+
+    log = editor.read_log()[log_start:]
     lines = [line for line in log.splitlines() if (("] [W] [" in line) or ("] [E] [" in line)) and ("Used fallback smooth normal" not in line) and ("no bearer token" not in line)]
     check("controls: the group logs no warning or error", lines == [], "; ".join(lines[:3])[:400])
 

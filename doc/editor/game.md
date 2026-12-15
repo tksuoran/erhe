@@ -32,9 +32,8 @@ A scene plays with a player or without one, and one player plays at a time.
   `Play_options` holds `player` (a character node, or none), `round` (`Round_rules::on`, the default: with a player
   a round runs, "Rules") and `player_driver` (`Player_driver_kind::input`, the
   default, or `bot`: a script gives the player goals, "MCP"). With
-  a player it is refused while a player plays in any scene, while the scene
-  plays without a player, for a node that is not a character of the scene and
-  for an inactive one; then the player's character gets a `Player_driver`
+  a player it is also refused while a player plays in any scene, for a node
+  that is not a character of the scene and for an inactive one; then the player's character gets a `Player_driver`
   instead of the `Scripted_driver`, `Game_play` becomes the scene's
   `Play_observer`, the game's commands take the input ("Player input") and
   the follow camera takes a viewport camera of the scene ("Follow camera").
@@ -59,10 +58,9 @@ A scene plays with a player or without one, and one player plays at a time.
   world transform when its parent changed). A refused stop changes nothing.
 - The player's side ends in `Game_play::end_player_play()`, the one place
   that gives the input focus back and clears the scene's `Play_observer`: at
-  the stop, at the scene's close (`Close_scene_message`, camera not
-  restored), when the scene is destroyed while playing
-  (`Play_observer::on_play_abandoned()` from
-  `Scene_characters::abandon_play()`, called by `Scene_play::abandon()`) and at editor exit, where the teardown
+  the stop, at the scene's close (camera not restored; `Close_scene_message`,
+  or `Play_observer::on_play_abandoned()` from the `Scene_play::abandon()` of
+  `Editor::on_close_scene()`, whichever runs first) and at editor exit, where the teardown
   of `Editor` calls `Game_play::shutdown()` before any part is destroyed (the
   focus change walks every command). The destructor of `Game_play` verifies
   that nothing is left to release. An undo that removes the camera node

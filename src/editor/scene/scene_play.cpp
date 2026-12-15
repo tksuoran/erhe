@@ -83,18 +83,14 @@ Scene_play::Scene_play(Scene_root& scene_root)
 {
 }
 
-auto Scene_play::play(const Play_options& options) -> bool
+void Scene_play::play(const Play_options& options)
 {
     erhe::utility::Thread_roles::assert_main_thread_in_phase(erhe::utility::Frame_phase::m2_prepare);
-    if (!m_scene_root.has_physics_world()) {
-        return false;
-    }
+    ERHE_VERIFY(m_scene_root.has_physics_world());
     std::size_t body_count{0};
     {
         const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
-        if (m_state == Scene_play_state::playing) {
-            return true;
-        }
+        ERHE_VERIFY(m_state == Scene_play_state::stopped);
         m_state      = Scene_play_state::playing;
         m_step_count = 0;
         record_bodies();
@@ -104,7 +100,6 @@ auto Scene_play::play(const Play_options& options) -> bool
     Scene_characters& characters = m_scene_root.get_scene_characters();
     characters.begin_play(options);
     log_game->info("play '{}': {} characters, {} dynamic bodies", m_scene_root.get_name(), characters.get_character_count(), body_count);
-    return true;
 }
 
 auto Scene_play::make_start(erhe::scene::Node& node) -> Play_node_start
@@ -225,13 +220,19 @@ auto Scene_play::stop(const Play_end end) -> std::vector<Play_node_start>
 
 void Scene_play::abandon()
 {
+    uint64_t step_count{0};
     {
         const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
+        if (m_state == Scene_play_state::stopped) {
+            return;
+        }
         m_body_starts.clear();
         m_character_starts.clear();
-        m_state = Scene_play_state::stopped;
+        m_state    = Scene_play_state::stopped;
+        step_count = m_step_count;
     }
     m_scene_root.get_scene_characters().abandon_play();
+    log_game->info("play of '{}' abandoned after {} fixed steps", m_scene_root.get_name(), step_count);
 }
 
 auto Scene_play::is_playing() const -> bool
@@ -289,6 +290,9 @@ auto get_play_refusal(App_context& context, const Scene_root& scene_root) -> con
     if (!scene_root.has_physics_world()) {
         return "the scene has no physics world";
     }
+    if (scene_root.get_scene_play().is_playing()) {
+        return "the scene is already playing";
+    }
     // A save writes the scene from a worker; play would move the character nodes under it.
     if ((context.scene_save_service != nullptr) && context.scene_save_service->is_read_only(scene_root)) {
         return "a save or Export of the scene is running";
@@ -326,11 +330,8 @@ auto play_scene(App_context& context, Scene_root& scene_root, const Play_options
         return result;
     }
     end_drags(context, scene_root);
-    result.started = scene_root.get_scene_play().play(options);
-    if (!result.started) {
-        result.refusal = "the scene has no physics world";
-        return result;
-    }
+    scene_root.get_scene_play().play(options);
+    result.started = true;
     context.app_message_bus->scene_play.send_message(Scene_play_message{.scene_root = scene_root.shared_from_this()});
     return result;
 }

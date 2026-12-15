@@ -40,7 +40,8 @@ verification of doc/editor/gltf_scene_roundtrip.md:
    neither format is ever converted into the other.
 7. Round-trips an animation whose channels drive a light, a material, a
    visibility and the scene item (ERHE_animation), keys compared bit for
-   bit (--only-animation runs this group alone).
+   bit, and loads the file as an asset container, which names the channel
+   it loses (--only-animation runs this group alone).
 
 Launches a headless editor (--editor), or drives the one on --port, which
 has to be a fresh session:
@@ -68,7 +69,7 @@ import time
 import urllib.request
 
 from erhe_mcp import wait_for_save
-from prepared_asset_verify import add_editor_arguments, editor_client
+from prepared_asset_verify import add_editor_arguments, editor_client, read_log
 
 CLIENT = None
 # The Lod group values the glTF leg authors on "P6 Box" and checks after the
@@ -3249,6 +3250,14 @@ def section_animation():
           (read_glb_json(ANIMATION_RESAVE_GLB)["extensions"]["ERHE_animation"] == doc["extensions"]["ERHE_animation"]))
     mutate("close_scene", {"scene_name": reloaded})
     check(S, f"scene '{reloaded}' closed", wait_for_scene_gone(reloaded))
+
+    # An asset container has no scene for the ambient_light channel.
+    log_start = len(read_log())
+    loaded = call("load_asset_file", {"path": str(ANIMATION_SOURCE)})
+    warnings = [line for line in read_log()[log_start:].splitlines() if "loads without the channels it cannot make" in line]
+    check(S, "a container load names its lost channel in one warning for the animation",
+          (len(warnings) == 1) and ("asset container" in warnings[0]) and ("animation 'Properties'" in warnings[0]) and ("'ambient_light' of 'the scene'" in warnings[0]),
+          f"{loaded} {warnings}")
 
 
 def main():

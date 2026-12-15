@@ -75,11 +75,11 @@ class Scene_play
 public:
     explicit Scene_play(Scene_root& scene_root);
 
-    // Main thread, prepare phase; play_scene() and stop_scene() check the refusals. False without a physics world.
-    [[nodiscard]] auto play(const Play_options& options) -> bool;
+    // Main thread, prepare phase; play_scene() and stop_scene() check the refusals first.
+    void play(const Play_options& options);
     // Returns the record of each node whose authored transform the play changed: kept, or written back by a revert.
     [[nodiscard]] auto stop(Play_end end) -> std::vector<Play_node_start>;
-    // Ends play without writing any node: the scene is being destroyed.
+    // Ends play without writing any node: the scene closes, or is destroyed without a close (editor exit).
     void abandon();
 
     [[nodiscard]] auto is_playing    () const -> bool;

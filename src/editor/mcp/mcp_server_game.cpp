@@ -608,9 +608,6 @@ auto Mcp_server::action_physics_play(const json& args) -> std::string
     if (!scene_root) {
         return make_error_content(error);
     }
-    if (scene_root->get_scene_play().is_playing()) {
-        return make_error_content(fmt::format("physics_play: '{}' is already playing", scene_root->get_name()));
-    }
     const Scene_play_result result = play_scene(m_context, *scene_root, Play_options{});
     if (!result.started) {
         return make_error_content("physics_play: " + result.refusal);

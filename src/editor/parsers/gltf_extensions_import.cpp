@@ -41,7 +41,6 @@
 #include <nlohmann/json.hpp>
 
 #include <cmath>
-#include <map>
 #include <mutex>
 #include <unordered_set>
 
@@ -1156,7 +1155,7 @@ public:
     void execute(App_context&) override
     {
         m_made_count.assign(m_entries.size(), 0);
-        std::map<std::string, std::string> refusals; // by animation name
+        Lost_animation_channels lost;
         for (std::size_t i = 0, end = m_entries.size(); i < end; ++i) {
             const erhe::gltf::Unresolved_animation_channel& entry = m_entries[i];
             const bool is_scene = (entry.target_kind == erhe::gltf::Animation_target_kind::scene);
@@ -1171,11 +1170,10 @@ public:
                 entry.animation->notify_keyframes_changed();
                 continue;
             }
-            std::string& text = refusals[entry.animation->get_name()];
-            text += fmt::format("{}'{}' of '{}' ({})", text.empty() ? "" : ", ", entry.property_name, is_scene ? m_scene_root->get_name() : entry.target_path, refusal);
+            lost.add(entry, is_scene ? m_scene_root->get_name() : entry.target_path, refusal);
         }
-        for (const auto& [animation_name, text] : refusals) {
-            log_parsers->warn("ERHE_animation: animation '{}' loads without the channels it cannot make: {}", animation_name, text);
+        for (const std::string& warning : lost.get_warnings()) {
+            log_parsers->warn("{}", warning);
         }
     }
 
@@ -1283,6 +1281,27 @@ void append_unresolved_object_property_operations(
             operations.push_back(std::make_shared<Item_object_property_by_name_operation>(scene_root, entry));
         }
     }
+}
+
+void Lost_animation_channels::add(const erhe::gltf::Unresolved_animation_channel& channel, const std::string_view target_name, const std::string_view reason)
+{
+    std::vector<Entry>::iterator i = std::find_if(
+        m_entries.begin(), m_entries.end(),
+        [&channel](const Entry& entry) { return entry.animation == channel.animation; }
+    );
+    if (i == m_entries.end()) {
+        i = m_entries.insert(i, Entry{.animation = channel.animation, .channels = {}});
+    }
+    i->channels += fmt::format("{}'{}' of '{}' ({})", i->channels.empty() ? "" : ", ", channel.property_name, target_name, reason);
+}
+
+auto Lost_animation_channels::get_warnings() const -> std::vector<std::string>
+{
+    std::vector<std::string> warnings;
+    for (const Entry& entry : m_entries) {
+        warnings.push_back(fmt::format("ERHE_animation: animation '{}' loads without the channels it cannot make: {}", entry.animation->get_name(), entry.channels));
+    }
+    return warnings;
 }
 
 void append_unresolved_animation_channel_operation(

@@ -483,7 +483,7 @@ Scene_root::~Scene_root() noexcept
     if (m_scene && (m_payload_release != nullptr)) {
         collect_mesh_primitives(released_primitives);
     }
-    // The scene goes away: its characters leave play without writing their nodes.
+    // Editor exit destroys a playing scene without a close; the sever below must not write its nodes.
     if (m_scene_characters) {
         m_scene_play->abandon();
     }

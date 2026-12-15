@@ -13,6 +13,7 @@
 #include "operations/operation_stack.hpp"
 #include "scene/scene_root.hpp"
 #include "tools/selection_tool.hpp"
+#include "windows/armed_accent.hpp"
 
 // From IconsMaterialDesignIcons.h - that header also defines the (non-inline)
 // icon name/code arrays for the icon browser, so it must only be included in
@@ -479,8 +480,8 @@ void Animation_window::keying_toolbar()
         const Autokey_mode mode = player->get_autokey_mode();
         const bool armed = mode != Autokey_mode::off;
         if (armed) {
-            ImGui::PushStyleColor(ImGuiCol_FrameBg,        ImVec4{0.55f, 0.15f, 0.15f, 1.0f});
-            ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, ImVec4{0.65f, 0.20f, 0.20f, 1.0f});
+            ImGui::PushStyleColor(ImGuiCol_FrameBg,        c_armed_accent);
+            ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, c_armed_accent_hovered);
         }
         ImGui::SetNextItemWidth(100.0f);
         if (ImGui::BeginCombo("##autokey", c_str(mode))) {

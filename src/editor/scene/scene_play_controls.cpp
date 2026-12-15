@@ -9,8 +9,10 @@
 #include "scene/scene_root.hpp"
 #include "scene/viewport_scene_view.hpp"
 #include "scene/viewport_scene_views.hpp"
+#include "windows/armed_accent.hpp"
 
 #include "erhe_commands/commands.hpp"
+#include "erhe_imgui/imgui_item_recorder.hpp"
 #include "erhe_imgui/imgui_renderer.hpp"
 #include "erhe_imgui/imgui_windows.hpp"
 #include "erhe_window/window_event_handler.hpp"
@@ -197,8 +199,8 @@ void Scene_play_controls::imgui(const std::shared_ptr<Scene_root>& scene_root, c
         const bool use_icon = (style == Play_controls_style::icons) && (icon_font != nullptr);
         ImGui::BeginDisabled(enable == Control_enable::disabled);
         if (accent == Control_accent::playing) {
-            ImGui::PushStyleColor(ImGuiCol_Button,        ImVec4{0.55f, 0.15f, 0.15f, 1.0f});
-            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4{0.65f, 0.20f, 0.20f, 1.0f});
+            ImGui::PushStyleColor(ImGuiCol_Button,        c_armed_accent);
+            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, c_armed_accent_hovered);
         }
         if (use_icon) {
             ImGui::PushFont(icon_font, font_size);
@@ -211,8 +213,9 @@ void Scene_play_controls::imgui(const std::shared_ptr<Scene_root>& scene_root, c
             ImGui::PopStyleColor(2);
         }
         ImGui::EndDisabled();
-        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-            ImGui::SetTooltip("%s", (disabled_reason != nullptr) ? disabled_reason : labels.tooltip);
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled) && ImGui::BeginTooltip()) {
+            erhe::imgui::recorded_text((disabled_reason != nullptr) ? disabled_reason : labels.tooltip);
+            ImGui::EndTooltip();
         }
         return pressed;
     };

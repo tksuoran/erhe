@@ -5255,8 +5255,9 @@ public:
         // Out of the set first; the viewports let go of the scene below, in this
         // same handler, before any frame renders without the scene's snapshot.
         scene_root->unregister_from_editor_scenes(*m_app_scenes);
-        // The status text names playing scenes of the set: a playing scene leaves it here.
+        // Ends the play before the scene's lock is taken: the player's end runs in other parts (doc/editor/game.md).
         if (scene_root->get_scene_play().is_playing()) {
+            scene_root->get_scene_play().abandon();
             m_app_message_bus->scene_play.send_message(Scene_play_message{.scene_root = scene_root});
         }
         {

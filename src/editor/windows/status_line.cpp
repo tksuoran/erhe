@@ -6,6 +6,8 @@
 #include "scene/scene_save_service.hpp"
 #include "time.hpp"
 
+#include "erhe_imgui/imgui_item_recorder.hpp"
+
 #include <imgui/imgui.h>
 
 namespace editor {
@@ -41,7 +43,7 @@ void Status_line::imgui(App_context& context)
     if (context.scene_play_controls != nullptr) {
         const std::string& play_text = context.scene_play_controls->get_status_text();
         if (!play_text.empty()) {
-            ImGui::TextUnformatted(play_text.c_str());
+            erhe::imgui::recorded_text(play_text);
             ImGui::SameLine();
         }
     }

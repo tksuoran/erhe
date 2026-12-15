@@ -203,7 +203,10 @@ record type covers three flavors:
 
 Nested references are deliberately **not resolved when loading a
 container**: a contained reference proxy is served with its stub fallback
-appearance and a warning. This also makes cross-file reference cycles
+appearance and a warning. Likewise an `ERHE_animation` channel whose target
+is the scene item or an item named by path is not made, since a container has
+no scene to find it in; one warning per animation names the lost channels.
+This also makes cross-file reference cycles
 impossible by construction - only scene open/import resolves references,
 and container loads never recurse.
 

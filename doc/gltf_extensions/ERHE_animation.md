@@ -109,13 +109,20 @@ that has no channel at all is written.
 only in the scene the content enters: `Gltf_data::unresolved_animation_channels`
 hands those channels to the editor, which makes them after the file's items
 are in the scene (a `scene` channel of an imported file drives the scene it
-is imported into). The channels of an animation follow its core channels, in
+is imported into). A `path` target is looked up in that scene by the rule of
+the other references written as a path (the object references of `ERHE_node`
+`properties`): a text holding `/` is a path from the scene's root, and a text
+that is no path or matches none is an item name. The scene is the one the
+file is imported into, with the content it already had, so a path can find an
+item that did not come from the file. The channels of an animation follow its core channels, in
 file order.
 
 A channel is made for every property whose type has an accessor type above.
 A target that does not exist, a property the target does not have, a type
 with no keyframe form and a sampler that does not fit are named in one
-warning per animation; the other channels load. Malformed entries are
+warning per animation; the other channels load. A file loaded as an asset
+container enters no scene: its `scene` and `path` channels are lost and named
+in the same form. Malformed entries are
 counted in a warning; a `version` other than 1 makes the loader ignore the
 extension.
 

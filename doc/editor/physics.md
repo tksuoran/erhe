@@ -124,7 +124,8 @@ Play_end)` ends it; the MCP tools `physics_play`, `physics_stop` and
 player is `doc/editor/game.md` "Play and stop".
 
 - A play is refused, with a text naming the cause, for a scene without a
-  physics world or with static physics off, while a save or Export runs, and
+  physics world or with static physics off, for one that already plays (the
+  refusal ends no drag), while a save or Export runs, and
   while the scenes are not quiescent (`Scene_save_service::get_busy_reason()`,
   the test the start of a save makes: queued or running operations, commits
   and loads, a live edit, a mouse drag).
@@ -160,7 +161,12 @@ player is `doc/editor/game.md` "Play and stop".
   recorded local transform, which an undo of the delete brings back. A keep
   leaves both out of the "Physics play" entry: the edit's own entry holds
   them, and its undo gives the transform the node had when it was edited.
-- A scene that closes while it plays ends the play without writing a node.
+- A scene that closes while it plays ends the play without writing a node:
+  `Editor::on_close_scene()` calls `Scene_play::abandon()` before it takes the
+  scene's `item_host_mutex`, so the record, the controllers and the player's
+  side end in the close, however long something still holds the scene. The
+  destructor of `Scene_root` calls it as well, for editor exit, which destroys
+  a playing scene without closing it.
 
 The writeback takes parents before children, and the plain nodes between two
 bodies get the upper body's fresh pose before the lower body's local transform
@@ -180,7 +186,7 @@ touches:
   its tooltip (`get_play_refusal()`, `get_stop_refusal()`, the same
   functions `play_scene()` and `stop_scene()` start with); without a scene
   the tooltip says so. The controls of a playing scene are drawn in the
-  accent color of an armed Autokey. A click is queued
+  accent color of an armed Autokey (`windows/armed_accent.hpp`). A click is queued
   (`Imgui_windows::queue()`) and runs in the prepare phase.
 - Commands > Physics holds `Physics.toggle_play` (Ctrl+F6: plays the scene of
   the hovered viewport, else of the last hovered one; a playing scene stops,

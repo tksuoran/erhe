@@ -241,10 +241,6 @@ auto Game_play::play(Scene_root& scene_root, const Play_options& options) -> Sce
             refused.refusal = fmt::format("the player plays in '{}'; stop it first", player_scene->get_name());
             return refused;
         }
-        if (scene_root.get_scene_play().is_playing()) {
-            refused.refusal = "the scene plays without a player; stop it first";
-            return refused;
-        }
         if (scene_root.get_scene_characters().find_character_node(player->get_id()) != player) {
             refused.refusal = fmt::format("node '{}' is not a character of the scene", player->get_name());
             return refused;

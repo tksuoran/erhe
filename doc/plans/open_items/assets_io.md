@@ -11,6 +11,10 @@ save: `doc/editor/scene_serialization.md`.
 
 ## An agent can close
 
+- `config/editor/logging.json` has no `editor.asset` entry, so `log_asset`
+  drops its info and warning lines. Add it, run the asset scripts that assert
+  a log without warnings, and move the container warning of
+  `Asset_manager::get_or_load_container()` from `log_parsers` to `log_asset`.
 - **10.** Background scene save follow-ups: `doc/plans/background_scene_save.md`,
   then `doc/editor/scene_serialization.md` "Saving in the background".
 - **12.** Audit follow-ups: `doc/plans/audit_2026_09_30_followups.md`.

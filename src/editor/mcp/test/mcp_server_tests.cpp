@@ -7923,6 +7923,7 @@ TEST_F(Mcp_test, physics_play_refusals_name_their_cause)
     expect_refusal("physics_stop", json{{"result", "revert"}}, "not playing");
     chain.play_for(2);
     expect_refusal("physics_play", json::object(),             "already playing");
+    expect_refusal("game_play",    json::object(),             "already playing");
     expect_refusal("physics_stop", json{{"result", "maybe"}},  "'result' must be");
     expect_refusal("physics_stop", json::object(),             "'result' must be");
     EXPECT_EQ(chain.call("get_physics_play_state", json::object()).at("state"), "playing");
@@ -7931,6 +7932,10 @@ TEST_F(Mcp_test, physics_play_refusals_name_their_cause)
     // A play with a player ends with a revert only.
     const json player = chain.call("character_create", json{{"position", {8.0, 1.0, 8.0}}}).at("node_id");
     ASSERT_TRUE(wait_until_idle(client, 10000));
+    chain.play_for(2);
+    expect_refusal("game_play", json{{"player_node_id", player}}, "already playing");
+    EXPECT_EQ(chain.call("get_physics_play_state", json::object()).at("player_node_id"), nullptr);
+    chain.call("physics_stop", json{{"result", "revert"}});
     chain.call("game_play", json{{"player_node_id", player}});
     EXPECT_EQ(chain.call("get_physics_play_state", json::object()).at("player_node_id"), player);
     expect_refusal("physics_stop", json{{"result", "keep"}}, "a play with a player");

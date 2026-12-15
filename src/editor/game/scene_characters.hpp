@@ -128,7 +128,7 @@ public:
     virtual ~Play_observer() noexcept = default;
     // After the fixed steps' node writeback changed the player's pose.
     virtual void on_player_moved  () = 0;
-    // Play ended without a stop: the scene is being destroyed.
+    // Play ended without a stop: the scene closes or is being destroyed.
     virtual void on_play_abandoned() = 0;
 };
 

@@ -973,7 +973,7 @@ shortened, yaw, pitch) and the `round` of the collection game (`state` none,
 playing or won, `score`, `pickup_count`, `pickups_left`, `caught_count`,
 `start_position`, each pickup and each bot's goal). With a player,
 `game_play` runs a round unless `round` is false (`doc/editor/game.md`
-"Rules"). Undo and redo are refused while a scene plays. A script drives the
+"Rules"). `game_play` is refused for a scene that is already playing. Undo and redo are refused while a scene plays. A script drives the
 player with `key_press` and `mouse_drag` over the scene's viewport, the path
 real input takes, or, with `game_play` `player_driver: "bot"`, with
 `character_set_goal` on the player (`doc/editor/game.md` "MCP").

@@ -8,13 +8,14 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <unordered_map>
 #include <vector>
 
 namespace erhe        { class Item_base; }
-namespace erhe::gltf  { class Gltf_data; }
-namespace erhe::scene { class Xformable; using Node = Xformable; }
+namespace erhe::gltf  { class Gltf_data; class Unresolved_animation_channel; }
+namespace erhe::scene { class Animation; class Xformable; using Node = Xformable; }
 
 namespace editor {
 
@@ -129,6 +130,23 @@ void append_unresolved_object_property_operations(
     const std::shared_ptr<Scene_root>&       scene_root,
     std::vector<std::shared_ptr<Operation>>& operations
 );
+
+// The channels a load loses, as one warning text per animation (doc/gltf_extensions/ERHE_animation.md "Loading (erhe)").
+class Lost_animation_channels
+{
+public:
+    void add(const erhe::gltf::Unresolved_animation_channel& channel, std::string_view target_name, std::string_view reason);
+    [[nodiscard]] auto get_warnings() const -> std::vector<std::string>;
+
+private:
+    class Entry
+    {
+    public:
+        std::shared_ptr<erhe::scene::Animation> animation;
+        std::string                             channels;
+    };
+    std::vector<Entry> m_entries;
+};
 
 // The ERHE_animation channels on the scene item or on an item the parse does
 // not hold (Gltf_data::unresolved_animation_channels). Runs after the imported

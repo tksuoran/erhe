@@ -140,8 +140,8 @@ holds it.
   recording another start pose.
 - `play_scene()` is the entry point of `Game_play::play()` (MCP
   `game_play`, `doc/editor/game.md`): it
-  refuses a scene without a physics world, with static physics off, and
-  while a save, Export or navigation build runs or work is in flight
+  refuses a scene without a physics world, with static physics off or
+  already playing, and while a save, Export or navigation build runs or work is in flight
   (`doc/editor/physics.md` "Play"). A playing scene simulates whatever
   the scene's simulation setting (`doc/editor/game.md` "Play and stop").
 - `stop()` destroys the controllers and drivers and, for a revert, writes

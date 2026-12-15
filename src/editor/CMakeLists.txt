@@ -1168,6 +1168,7 @@ erhe_target_sources_grouped(
     windows/IconsMaterialDesignIcons.h
     windows/active_scene_highlight.cpp
     windows/active_scene_highlight.hpp
+    windows/armed_accent.hpp
     windows/config_ui.cpp
     windows/config_ui.hpp
     windows/editor_windows.cpp

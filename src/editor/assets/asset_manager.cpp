@@ -14,10 +14,12 @@
 #include "editor_log.hpp"
 #include "operations/operation_stack.hpp"
 #include "parsers/gltf.hpp"
+#include "parsers/gltf_extensions_import.hpp"
 #include "prefabs/prefab_library.hpp"
 #include "scene/scene_root.hpp"
 
 #include "erhe_file/file.hpp"
+#include "erhe_gltf/gltf_animation.hpp"
 #include "erhe_gltf/image_transfer.hpp"
 #include "erhe_scene_renderer/mesh_memory.hpp"
 #include "erhe_graphics/texture.hpp"
@@ -1305,6 +1307,16 @@ auto Asset_manager::get_or_load_container(const std::filesystem::path& path, std
                 );
             }
         }
+    }
+
+    // As the proxies above: a channel on the scene item or on an item by path needs a scene, which a container is not.
+    Lost_animation_channels lost_channels;
+    for (const erhe::gltf::Unresolved_animation_channel& channel : record->gltf_data.unresolved_animation_channels) {
+        const bool is_scene = (channel.target_kind == erhe::gltf::Animation_target_kind::scene);
+        lost_channels.add(channel, is_scene ? std::string_view{"the scene"} : std::string_view{channel.target_path}, "an asset container has no scene");
+    }
+    for (const std::string& warning : lost_channels.get_warnings()) {
+        log_parsers->warn("asset container '{}': {}", record->display_path, warning);
     }
 
     build_type_entries(*record, Asset_type::material,  record->gltf_data.materials);
