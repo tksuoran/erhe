@@ -137,7 +137,8 @@ void color_graph(
 
 // Substitutes THE managed object for a parsed material everywhere in the
 // parse: the materials vector (index-based consumers - ERHE_brushes,
-// ERHE_node_graphs - see the shared object too) and every mesh primitive.
+// ERHE_node_graphs - see the shared object too), every mesh primitive and
+// every animation channel.
 void substitute_material_in_parse(
     erhe::gltf::Gltf_data&                            gltf_data,
     const std::size_t                                 material_index,
@@ -158,6 +159,16 @@ void substitute_material_in_parse(
         for (std::size_t i = 0, end = mesh_primitives.size(); i < end; ++i) {
             if (mesh_primitives[i].material == parsed) {
                 mesh->set_primitive_material(i, resolved);
+            }
+        }
+    }
+    for (const std::shared_ptr<erhe::scene::Animation>& animation : gltf_data.animations) {
+        if (!animation) {
+            continue;
+        }
+        for (erhe::scene::Animation_channel& channel : animation->channels) {
+            if (channel.target == parsed) {
+                channel.target = resolved;
             }
         }
     }
@@ -1683,6 +1694,7 @@ auto make_import_gltf_operation(
     // reference written as a path names an item of the scene by the same
     // rule.
     append_unresolved_object_property_operations(gltf_data, scene_root, operations);
+    append_unresolved_animation_channel_operation(gltf_data, scene_root, operations);
     append_library_folders_operation(gltf_data, scene_root, operations);
 
     operations.push_back(
@@ -2626,6 +2638,7 @@ auto finish_open_scene_gltf(
     {
         std::vector<std::shared_ptr<Operation>> folder_operations;
         append_unresolved_object_property_operations(gltf_data, scene_root, folder_operations);
+        append_unresolved_animation_channel_operation(gltf_data, scene_root, folder_operations);
         append_library_folders_operation(gltf_data, scene_root, folder_operations);
         for (const std::shared_ptr<Operation>& operation : folder_operations) {
             operation->execute(context);

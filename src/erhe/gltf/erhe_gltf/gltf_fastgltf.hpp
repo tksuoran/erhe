@@ -1,5 +1,6 @@
 #pragma once
 
+#include "gltf_animation.hpp"
 #include "gltf_export_progress.hpp"
 #include "gltf_item_flags.hpp"
 #include "erhe_primitive/enums.hpp"
@@ -483,6 +484,8 @@ public:
     // name did not resolve during the parse (see Unresolved_object_property);
     // the editor resolves them in its scene once its operations ran.
     std::vector<Unresolved_object_property>                 unresolved_object_properties;
+    // ERHE_animation channels whose target is the scene item or an item of it the parse does not hold.
+    std::vector<Unresolved_animation_channel>               unresolved_animation_channels;
 
     // glTF 2.1 (see Gltf_file_reference / Gltf_external_asset above).
     // node_external_assets parallels nodes: entry i holds the index into
@@ -1104,8 +1107,9 @@ public:
     // (pre-phase-0 behavior).
     std::function<std::shared_ptr<const Gltf_image_source>(const erhe::graphics::Texture*)> image_source_provider{};
     // Animations to export (the editor passes the content-library
-    // animations). Channels targeting nodes outside the exported subtree
-    // are skipped with a warning.
+    // animations). Channels core glTF cannot carry are written in
+    // ERHE_animation (doc/gltf_extensions/ERHE_animation.md); channels
+    // targeting content outside the export are named in one warning per animation.
     std::vector<std::shared_ptr<erhe::scene::Animation>> animations{};
     // ERHE_* extension payloads to attach to exported objects; the caller
     // must also list each extension name in extensions_used.

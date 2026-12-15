@@ -6,6 +6,7 @@ add_executable(${_target}
     main.cpp
     gltf_test_util.cpp
     gltf_test_util.hpp
+    test_gltf_animation.cpp
     test_gltf_authoring.cpp
     test_gltf_content_hash.cpp
     test_gltf_curve.cpp

@@ -1,0 +1,43 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "ERHE_animation.schema.json",
+    "title": "ERHE_animation glTF asset root extension",
+    "type": "object",
+    "properties": {
+        "version": {"type": "integer", "const": 1},
+        "animations": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+                "type": "object",
+                "properties": {
+                    "animation":           {"type": "integer", "minimum": 0, "description": "index into animations"},
+                    "placeholder_sampler": {"type": "integer", "minimum": 0, "description": "the animation's last sampler, which only its node-less core channel uses"},
+                    "channels": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "sampler": {"type": "integer", "minimum": 0, "description": "index into the animation's samplers"},
+                                "target": {
+                                    "type": "object",
+                                    "anyOf": [{"required": ["uid"]}, {"required": ["scene"]}, {"required": ["path"]}],
+                                    "properties": {
+                                        "uid":   {"type": "string", "description": "uid of a node or a material of the file"},
+                                        "scene": {"type": "integer", "const": 0, "description": "index into scenes: the scene item"},
+                                        "path":  {"type": "string", "description": "reference path of an item of the scene"}
+                                    },
+                                    "additionalProperties": false
+                                },
+                                "property": {"type": "string", "description": "registered property name, as the target addresses it"}
+                            },
+                            "required": ["sampler", "target", "property"]
+                        }
+                    }
+                },
+                "required": ["animation", "channels"]
+            }
+        }
+    },
+    "required": ["version", "animations"]
+}

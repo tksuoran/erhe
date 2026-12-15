@@ -1,6 +1,7 @@
 // #define SPDLOG_ACTIVE_LEVEL SPDLOG_LEVEL_TRACE
 
 #include "gltf_fastgltf.hpp"
+#include "gltf_animation.hpp"
 #include "gltf_curve.hpp"
 #include "gltf_item_flags.hpp"
 #include "gltf_log.hpp"
@@ -46,6 +47,7 @@
 #include "erhe_scene/node.hpp"
 #include "erhe_scene/trs_transform.hpp"
 #include "erhe_scene/light.hpp"
+#include "erhe_scene/scene.hpp"
 #include "erhe_scene/skin.hpp"
 #include "erhe_scene/xform.hpp"
 #include "erhe_time/timer.hpp"
@@ -4150,6 +4152,7 @@ public:
                 parse_animation(i);
             }
         }
+        append_extension_animation_channels();
         const long long animation_ms = elapsed_ms(animation_start_time);
 
         log_gltf->trace("parsing physics");
@@ -4299,6 +4302,25 @@ private:
             );
 
             switch (outputAccessor.type) {
+                case fastgltf::AccessorType::Scalar: {
+                    fastgltf::iterateAccessorWithIndex<float>(
+                        asset, outputAccessor,
+                        [&](float value, std::size_t idx) {
+                           values[idx] = value;
+                        }
+                    );
+                    break;
+                }
+                case fastgltf::AccessorType::Vec2: {
+                    fastgltf::iterateAccessorWithIndex<fastgltf::math::fvec2>(
+                        asset, outputAccessor,
+                        [&](fastgltf::math::fvec2 value, std::size_t idx) {
+                           values[idx * 2 + 0] = value.x();
+                           values[idx * 2 + 1] = value.y();
+                        }
+                    );
+                    break;
+                }
                 case fastgltf::AccessorType::Vec3: {
                     fastgltf::iterateAccessorWithIndex<fastgltf::math::fvec3>(
                         asset, outputAccessor,
@@ -4323,16 +4345,29 @@ private:
                     break;
                 }
                 default: {
-                    // TODO log warning
+                    log_gltf->warn(
+                        "Animation `{}` sampler {} has {} output, which no animated value has - its values read as zero",
+                        animation_name, sampler_index, fastgltf::internal::getAccessorTypeName(outputAccessor.type)
+                    );
                     break;
                 }
             }
 
             erhe_sampler.set(std::move(timestamps), std::move(values));
         }
-        erhe_animation->channels.resize(animation.channels.size());
+        // The sampler only the placeholder channel uses is not content.
+        const auto                       extension_it        = m_animation_extensions.find(animation_index);
+        const std::optional<std::size_t> placeholder_sampler = (extension_it != m_animation_extensions.end())
+            ? extension_it->second.placeholder_sampler
+            : std::optional<std::size_t>{};
+        if (placeholder_sampler.has_value()) {
+            erhe_animation->samplers.pop_back(); // validated as the last one
+        }
         for (std::size_t channel_index = 0, end = animation.channels.size(); channel_index < end; ++channel_index) {
             const fastgltf::AnimationChannel& channel = animation.channels.at(channel_index);
+            if (placeholder_sampler.has_value() && (channel.samplerIndex == placeholder_sampler.value())) {
+                continue;
+            }
             if (!channel.nodeIndex.has_value()) {
                 log_gltf->warn("Animation `{}` channel {} has no target", animation_name, channel_index);
                 continue;
@@ -4340,6 +4375,10 @@ private:
             erhe::scene::Animation_path path = to_erhe(channel.path);
             size_t target_node_index = channel.nodeIndex.value();
             const auto& target_node = m_data_out.nodes.at(target_node_index);
+            if (!target_node) {
+                log_gltf->warn("Animation `{}` channel {} targets node {}, which has no transform - skipping channel", animation_name, channel_index, target_node_index);
+                continue;
+            }
             log_gltf->trace(
                 "Channel {} target = {}, pos = {} path = {}, sampler index = {}",
                 channel_index,
@@ -4378,15 +4417,87 @@ private:
                 continue;
             }
             const fastgltf::AnimationSampler& sampler = animation.samplers.at(channel.samplerIndex);
-            erhe_animation->channels[channel_index] = erhe::scene::make_transform_channel(
-                target_node,
-                path,
-                channel.samplerIndex,
-                (sampler.interpolation == fastgltf::AnimationInterpolation::CubicSpline) ? get_component_count(path) : 0
+            erhe_animation->channels.push_back(
+                erhe::scene::make_transform_channel(
+                    target_node,
+                    path,
+                    channel.samplerIndex,
+                    (sampler.interpolation == fastgltf::AnimationInterpolation::CubicSpline) ? get_component_count(path) : 0
+                )
             );
         }
         m_data_out.animations[animation_index] = erhe_animation;
     }
+
+    // Turns the ERHE_animation channels into channels of the parsed animations; runs after parse_animation() of all.
+    void append_extension_animation_channels()
+    {
+        if (m_animation_extensions.empty()) {
+            return;
+        }
+        std::unordered_map<std::string_view, std::shared_ptr<erhe::Item_base>> items_by_uid;
+        for (std::size_t i = 0, end = m_data_out.prims.size(); i < end; ++i) {
+            if (m_data_out.prims[i]) {
+                items_by_uid.emplace(m_object_uids.nodes[i], m_data_out.prims[i]);
+            }
+        }
+        for (std::size_t i = 0, end = m_data_out.materials.size(); i < end; ++i) {
+            if (m_data_out.materials[i]) {
+                items_by_uid.emplace(m_object_uids.materials[i], m_data_out.materials[i]);
+            }
+        }
+        for (const auto& [animation_index, extension] : m_animation_extensions) {
+            const std::shared_ptr<erhe::scene::Animation>& animation = m_data_out.animations[animation_index];
+            std::string refusals;
+            for (const Animation_extension_channel& channel : extension.channels) {
+                if (channel.target_uid.empty()) {
+                    m_data_out.unresolved_animation_channels.push_back(
+                        Unresolved_animation_channel{
+                            .animation     = animation,
+                            .target_kind   = channel.target_path.empty() ? Animation_target_kind::scene : Animation_target_kind::path,
+                            .target_path   = channel.target_path,
+                            .property_name = channel.property_name,
+                            .sampler_index = channel.sampler_index
+                        }
+                    );
+                    continue;
+                }
+                const auto        item_it = items_by_uid.find(channel.target_uid);
+                const std::string refusal = (item_it == items_by_uid.end())
+                    ? std::string{"the file holds no such item"}
+                    : append_property_channel(*animation, item_it->second, channel.property_name, channel.sampler_index);
+                if (!refusal.empty()) {
+                    refusals += fmt::format(
+                        "{}'{}' of '{}' ({})",
+                        refusals.empty() ? "" : ", ",
+                        channel.property_name,
+                        (item_it != items_by_uid.end()) ? item_it->second->get_name() : channel.target_uid,
+                        refusal
+                    );
+                }
+            }
+            if (!refusals.empty()) {
+                log_gltf->warn("ERHE_animation: animation '{}' loads without the channels it cannot make: {}", animation->get_name(), refusals);
+            }
+        }
+    }
+
+    // One entry of ERHE_animation (doc/gltf_extensions/ERHE_animation.md), by animation index.
+    class Animation_extension_channel
+    {
+    public:
+        std::size_t sampler_index{0};
+        std::string target_uid;    // a node or a material of the file
+        std::string target_path;   // an item of the scene; with target_uid empty too, the scene item
+        std::string property_name;
+    };
+    class Animation_extension
+    {
+    public:
+        std::optional<std::size_t>               placeholder_sampler;
+        std::vector<Animation_extension_channel> channels;
+    };
+    std::map<std::size_t, Animation_extension> m_animation_extensions;
     // CPU half of image loading, first step: record where the encoded source
     // stream is (for residency to decode from, and for byte-exact
     // re-embedding on export) - a byte range of the file, read just in time,
@@ -5407,6 +5518,82 @@ public:
         }
         if (rejected_count > 0) {
             log_gltf->warn("ERHE_texture_properties: {} entries rejected (their images derive their properties)", rejected_count);
+        }
+    }
+
+    // ERHE_animation (asset root; doc/gltf_extensions/ERHE_animation.md). Called by parse_gltf() before parse_and_build().
+    void read_animation_extension(const std::string& extension_json)
+    {
+        simdjson::dom::parser  json_parser;
+        simdjson::dom::element root;
+        if (json_parser.parse(extension_json).get(root) != simdjson::SUCCESS) {
+            log_gltf->warn("ERHE_animation: invalid JSON - extension ignored");
+            return;
+        }
+        std::uint64_t version = 0;
+        if ((root["version"].get_uint64().get(version) != simdjson::SUCCESS) || (version != 1)) {
+            log_gltf->warn("ERHE_animation: unsupported version {} - extension ignored", version);
+            return;
+        }
+        simdjson::dom::array animations;
+        if (root["animations"].get_array().get(animations) != simdjson::SUCCESS) {
+            log_gltf->warn("ERHE_animation: no animations array - extension ignored");
+            return;
+        }
+        std::size_t rejected_count = 0;
+        for (const simdjson::dom::element entry : animations) {
+            std::uint64_t        animation_index = 0;
+            simdjson::dom::array channels;
+            if (
+                (entry["animation"].get_uint64().get(animation_index) != simdjson::SUCCESS) ||
+                (entry["channels"].get_array().get(channels)          != simdjson::SUCCESS) ||
+                (animation_index >= m_asset->animations.size())
+            ) {
+                ++rejected_count;
+                continue;
+            }
+            Animation_extension& extension = m_animation_extensions[static_cast<std::size_t>(animation_index)];
+            std::uint64_t placeholder_sampler = 0;
+            if (entry["placeholder_sampler"].get_uint64().get(placeholder_sampler) == simdjson::SUCCESS) {
+                if ((placeholder_sampler + 1) == m_asset->animations[animation_index].samplers.size()) {
+                    extension.placeholder_sampler = static_cast<std::size_t>(placeholder_sampler);
+                } else {
+                    ++rejected_count;
+                }
+            }
+            for (const simdjson::dom::element channel_element : channels) {
+                std::uint64_t         sampler_index = 0;
+                std::string_view      property_name;
+                simdjson::dom::object target;
+                if (
+                    (channel_element["sampler"].get_uint64().get(sampler_index)  != simdjson::SUCCESS) ||
+                    (channel_element["property"].get_string().get(property_name) != simdjson::SUCCESS) ||
+                    (channel_element["target"].get_object().get(target)          != simdjson::SUCCESS)
+                ) {
+                    ++rejected_count;
+                    continue;
+                }
+                Animation_extension_channel channel{
+                    .sampler_index = static_cast<std::size_t>(sampler_index),
+                    .target_uid    = {},
+                    .target_path   = {},
+                    .property_name = std::string{property_name}
+                };
+                std::string_view text;
+                std::uint64_t    scene_index = 0;
+                if ((target.at_key("uid").get_string().get(text) == simdjson::SUCCESS) && !text.empty()) {
+                    channel.target_uid = std::string{text};
+                } else if ((target.at_key("path").get_string().get(text) == simdjson::SUCCESS) && !text.empty()) {
+                    channel.target_path = std::string{text};
+                } else if ((target.at_key("scene").get_uint64().get(scene_index) != simdjson::SUCCESS) || (scene_index != 0)) {
+                    ++rejected_count;
+                    continue;
+                }
+                extension.channels.push_back(std::move(channel));
+            }
+        }
+        if (rejected_count > 0) {
+            log_gltf->warn("ERHE_animation: {} malformed entries rejected", rejected_count);
         }
     }
 
@@ -8331,6 +8518,9 @@ auto parse_gltf(const Gltf_parse_arguments& arguments) -> Gltf_data
         }
         if (extension_name == "ERHE_texture_properties") {
             erhe_parser.apply_texture_properties_extension(extension_value);
+        }
+        if (extension_name == "ERHE_animation") {
+            erhe_parser.read_animation_extension(extension_value);
         }
     }
 
@@ -12881,6 +13071,8 @@ private:
     // Animation_sampler storage is already glTF-native (timestamps + flat
     // output floats, CUBICSPLINE interleaved [in_tangent, value, out_tangent],
     // quaternions in glTF [x,y,z,w] order), so export is a near-passthrough.
+    // A channel core glTF has no carrier for goes to ERHE_animation
+    // (doc/gltf_extensions/ERHE_animation.md).
 
     [[nodiscard]] static auto from_erhe(const erhe::scene::Animation_path path) -> fastgltf::AnimationPath
     {
@@ -12911,92 +13103,252 @@ private:
         }
     }
 
+    // Where the target of an ERHE_animation channel is in the file; the uid is read after stamp_uids().
+    enum class Animation_target_location : unsigned int {
+        outside = 0, // content the export does not write
+        node,
+        material,
+        scene,
+        path         // an item the exporter writes no uid for; the reader finds it in the scene
+    };
+    class Exported_animation_channel
+    {
+    public:
+        std::size_t               sampler_index{0};
+        Animation_target_location target_location{Animation_target_location::outside};
+        std::size_t               target_index{0}; // glTF node or material index
+        std::string               target_path;     // Animation_target_location::path only
+        std::string               property_name;
+    };
+    class Exported_animation
+    {
+    public:
+        std::optional<std::size_t>              placeholder_sampler;
+        std::vector<Exported_animation_channel> channels;
+    };
+    std::map<std::size_t, Exported_animation> m_animation_extensions; // by glTF animation index
+
+    void locate_animation_target(const erhe::Item_base& target, Exported_animation_channel& channel) const
+    {
+        if (const erhe::scene::Scene* const scene = dynamic_cast<const erhe::scene::Scene*>(&target); scene != nullptr) {
+            if (scene->get_root_node().get() == &m_arguments.root_node) {
+                channel.target_location = Animation_target_location::scene;
+            }
+            return;
+        }
+        if (const erhe::primitive::Material* const material = dynamic_cast<const erhe::primitive::Material*>(&target); material != nullptr) {
+            const auto it = m_exported_materials.find(material);
+            if (it == m_exported_materials.end()) {
+                return;
+            }
+            // A proxy has no uid in this file: its identity is in its own container.
+            if (!m_arguments.material_asset_references.contains(material)) {
+                channel.target_location = Animation_target_location::material;
+                channel.target_index    = it->second;
+                return;
+            }
+        } else if (const erhe::scene::Node* const node = dynamic_cast<const erhe::scene::Node*>(&target); node != nullptr) {
+            const auto it = m_erhe_node_to_gltf_node_index.find(node);
+            if (it != m_erhe_node_to_gltf_node_index.end()) {
+                channel.target_location = Animation_target_location::node;
+                channel.target_index    = it->second;
+            }
+            return;
+        } else if (const erhe::Typed* const prim = dynamic_cast<const erhe::Typed*>(&target); prim != nullptr) {
+            const auto it = m_erhe_prim_to_gltf_node_index.find(prim);
+            if (it != m_erhe_prim_to_gltf_node_index.end()) {
+                channel.target_location = Animation_target_location::node;
+                channel.target_index    = it->second;
+                return;
+            }
+            if (dynamic_cast<const erhe::Scope*>(prim) != nullptr) {
+                return;
+            }
+        }
+        channel.target_location = Animation_target_location::path;
+        channel.target_path     = target.get_reference_path();
+    }
+
+    [[nodiscard]] auto add_animation_sampler(
+        fastgltf::Animation&                            gltf_animation,
+        const std::span<const float>                    timestamps,
+        const std::span<const float>                    values,
+        const std::size_t                               component_count,
+        const erhe::scene::Animation_interpolation_mode interpolation_mode
+    ) -> std::size_t
+    {
+        fastgltf::AccessorType output_type{fastgltf::AccessorType::Scalar};
+        switch (component_count) {
+            case 1:  output_type = fastgltf::AccessorType::Scalar; break;
+            case 2:  output_type = fastgltf::AccessorType::Vec2;   break;
+            case 3:  output_type = fastgltf::AccessorType::Vec3;   break;
+            case 4:  output_type = fastgltf::AccessorType::Vec4;   break;
+            default: ERHE_FATAL("unexpected component count");
+        }
+        fastgltf::AnimationSampler gltf_sampler{};
+        // Animation input accessors require min / max.
+        gltf_sampler.inputAccessor  = add_float_accessor(timestamps, fastgltf::AccessorType::Scalar, timestamps.size(), true, "animation_input");
+        gltf_sampler.outputAccessor = add_float_accessor(values, output_type, values.size() / component_count, false, "animation_output");
+        gltf_sampler.interpolation  = from_erhe(interpolation_mode);
+        const std::size_t gltf_sampler_index = gltf_animation.samplers.size();
+        gltf_animation.samplers.emplace_back(std::move(gltf_sampler));
+        return gltf_sampler_index;
+    }
+
     void process_animation(const erhe::scene::Animation& animation)
     {
         fastgltf::Animation gltf_animation{};
         gltf_animation.name = std::string{animation.get_name()};
+        Exported_animation extension{};
 
-        // erhe sampler index -> emitted glTF sampler index, filled lazily:
-        // the output accessor type comes from the channel path, and samplers
-        // referenced only by skipped channels must not be emitted.
-        std::vector<std::optional<std::size_t>> sampler_map(animation.samplers.size());
+        // (erhe sampler index, component count) -> glTF sampler index, filled lazily: the output accessor type comes
+        // from the channel's property, and a sampler only skipped channels reference is not written.
+        std::map<std::pair<std::size_t, std::size_t>, std::size_t> sampler_map;
 
-        bool non_transform_channel_warned{false};
+        std::string skipped;
+        const auto skip_channel = [&skipped](const erhe::scene::Animation_channel& channel, const std::string_view reason) {
+            skipped += fmt::format(
+                "{}'{}' of '{}' ({})",
+                skipped.empty() ? "" : ", ",
+                (channel.property != nullptr) ? channel.property->get_name() : std::string_view{"<no property>"},
+                channel.target ? channel.target->get_name() : std::string{"<no target>"},
+                reason
+            );
+        };
+
         for (const erhe::scene::Animation_channel& channel : animation.channels) {
+            if (!channel.target || (channel.property == nullptr)) {
+                skip_channel(channel, "drives nothing");
+                continue;
+            }
+            const std::size_t component_count = erhe::scene::get_component_count(channel);
+            if (component_count == 0) {
+                skip_channel(channel, "its type has no keyframe form");
+                continue;
+            }
+            if (channel.sampler_index >= animation.samplers.size()) {
+                skip_channel(channel, "no sampler");
+                continue;
+            }
+            const erhe::scene::Animation_sampler& sampler     = animation.samplers[channel.sampler_index];
+            const bool                            cubic       = (sampler.interpolation_mode == erhe::scene::Animation_interpolation_mode::CUBICSPLINE);
+            const std::size_t                     value_count = sampler.timestamps.size() * component_count * (cubic ? 3 : 1);
+            if (sampler.timestamps.empty() || (sampler.data.size() < value_count)) {
+                skip_channel(channel, "inconsistent keyframe data");
+                continue;
+            }
+            Exported_animation_channel extension_channel{};
+            locate_animation_target(*channel.target, extension_channel);
+            if (extension_channel.target_location == Animation_target_location::outside) {
+                skip_channel(channel, "outside the exported content");
+                continue;
+            }
+
+            const std::pair<std::size_t, std::size_t> sampler_key{channel.sampler_index, component_count};
+            auto sampler_it = sampler_map.find(sampler_key);
+            if (sampler_it == sampler_map.end()) {
+                const std::size_t gltf_sampler_index = add_animation_sampler(
+                    gltf_animation, sampler.timestamps, std::span<const float>{sampler.data}.first(value_count), component_count, sampler.interpolation_mode
+                );
+                sampler_it = sampler_map.emplace(sampler_key, gltf_sampler_index).first;
+            }
+
+            // Core glTF: one channel per (node, path), and at least two keys in a CUBICSPLINE sampler.
             const erhe::scene::Animation_path path = erhe::scene::get_animation_path(channel);
-            if (path == erhe::scene::Animation_path::INVALID) {
-                // glTF animates the three transform components and morph
-                // target weights; a channel driving any other property has no
-                // carrier here (USD time samples carry it instead).
-                if (!non_transform_channel_warned) {
-                    non_transform_channel_warned = true;
-                    log_gltf->warn(
-                        "glTF export: animation '{}' has channels driving properties glTF cannot carry - skipping them",
-                        animation.get_name()
-                    );
-                }
-                continue;
-            }
-            const std::size_t component_count = erhe::scene::get_component_count(path);
-            if ((component_count == 0) || (channel.sampler_index >= animation.samplers.size())) {
-                continue;
-            }
-            const std::optional<std::size_t> target_node_index = find_gltf_node_index(erhe::scene::get_target_node(channel));
-            if (!target_node_index.has_value()) {
-                log_gltf->warn(
-                    "glTF export: animation '{}' channel targets node '{}' outside the exported subtree - skipping channel",
-                    animation.get_name(),
-                    channel.target ? channel.target->get_name() : std::string{"<null>"}
+            const bool is_core_channel =
+                (path != erhe::scene::Animation_path::INVALID) &&
+                (!cubic || (sampler.timestamps.size() >= 2)) &&
+                std::none_of(
+                    gltf_animation.channels.begin(), gltf_animation.channels.end(),
+                    [&extension_channel, path](const fastgltf::AnimationChannel& other) {
+                        return (other.nodeIndex.value() == extension_channel.target_index) && (other.path == from_erhe(path));
+                    }
                 );
+            if (is_core_channel) {
+                fastgltf::AnimationChannel gltf_channel{};
+                gltf_channel.samplerIndex = sampler_it->second;
+                gltf_channel.nodeIndex    = extension_channel.target_index;
+                gltf_channel.path         = from_erhe(path);
+                gltf_animation.channels.emplace_back(std::move(gltf_channel));
                 continue;
             }
+            extension_channel.sampler_index = sampler_it->second;
+            extension_channel.property_name = erhe::property::Property_registry::get().qualified_name(*channel.target, *channel.property);
+            extension.channels.push_back(std::move(extension_channel));
+        }
 
-            if (!sampler_map[channel.sampler_index].has_value()) {
-                const erhe::scene::Animation_sampler& sampler = animation.samplers[channel.sampler_index];
-                const bool        cubic       = (sampler.interpolation_mode == erhe::scene::Animation_interpolation_mode::CUBICSPLINE);
-                const std::size_t value_count = sampler.timestamps.size() * component_count * (cubic ? 3 : 1);
-                if (sampler.timestamps.empty() || (sampler.data.size() < value_count)) {
-                    log_gltf->warn(
-                        "glTF export: animation '{}' sampler {} has inconsistent keyframe data - skipping channel",
-                        animation.get_name(), channel.sampler_index
-                    );
-                    continue;
-                }
-                const std::size_t input_accessor = add_float_accessor(
-                    std::span<const float>{sampler.timestamps.data(), sampler.timestamps.size()},
-                    fastgltf::AccessorType::Scalar,
-                    sampler.timestamps.size(),
-                    true, // animation input accessors require min/max
-                    "animation_input"
-                );
-                const std::size_t output_accessor = add_float_accessor(
-                    std::span<const float>{sampler.data.data(), value_count},
-                    (component_count == 4) ? fastgltf::AccessorType::Vec4 : fastgltf::AccessorType::Vec3,
-                    sampler.timestamps.size() * (cubic ? 3 : 1),
-                    false,
-                    "animation_output"
-                );
-                fastgltf::AnimationSampler gltf_sampler{};
-                gltf_sampler.inputAccessor  = input_accessor;
-                gltf_sampler.outputAccessor = output_accessor;
-                gltf_sampler.interpolation  = from_erhe(sampler.interpolation_mode);
-                sampler_map[channel.sampler_index] = gltf_animation.samplers.size();
-                gltf_animation.samplers.emplace_back(std::move(gltf_sampler));
+        if (!skipped.empty()) {
+            log_gltf->warn("glTF export: animation '{}' is written without the channels the file cannot hold: {}", animation.get_name(), skipped);
+        }
+        if (gltf_animation.channels.empty()) {
+            if (extension.channels.empty() && !animation.channels.empty()) {
+                log_gltf->warn("glTF export: animation '{}' has no exportable channels - skipped", animation.get_name());
+                return;
             }
-
+            // Core glTF requires a channel and a sampler: one that targets no node, which every reader ignores.
+            constexpr std::array<float, 1> placeholder_timestamps{0.0f};
+            constexpr std::array<float, 3> placeholder_values{0.0f, 0.0f, 0.0f};
+            extension.placeholder_sampler = add_animation_sampler(
+                gltf_animation, placeholder_timestamps, placeholder_values, 3, erhe::scene::Animation_interpolation_mode::STEP
+            );
             fastgltf::AnimationChannel gltf_channel{};
-            gltf_channel.samplerIndex = sampler_map[channel.sampler_index].value();
-            gltf_channel.nodeIndex    = target_node_index.value();
-            gltf_channel.path         = from_erhe(path);
+            gltf_channel.samplerIndex = extension.placeholder_sampler.value();
+            gltf_channel.path         = fastgltf::AnimationPath::Translation;
             gltf_animation.channels.emplace_back(std::move(gltf_channel));
         }
-
-        if (gltf_animation.channels.empty()) {
-            log_gltf->warn("glTF export: animation '{}' has no exportable channels - skipped", animation.get_name());
-            return;
+        const std::size_t gltf_animation_index = m_gltf_asset.animations.size();
+        if (extension.placeholder_sampler.has_value() || !extension.channels.empty()) {
+            m_animation_extensions.emplace(gltf_animation_index, std::move(extension));
         }
-        m_exported_animations.insert({&animation, m_gltf_asset.animations.size()});
+        m_exported_animations.insert({&animation, gltf_animation_index});
         m_gltf_asset.animations.emplace_back(std::move(gltf_animation));
+    }
+
+    // The ERHE_animation JSON value; after stamp_uids().
+    [[nodiscard]] auto write_animation_extension() const -> std::string
+    {
+        std::string out{"{\"version\":1,\"animations\":["};
+        const char* animation_separator = "";
+        for (const auto& [animation_index, extension] : m_animation_extensions) {
+            out += fmt::format("{}{{\"animation\":{}", animation_separator, animation_index);
+            if (extension.placeholder_sampler.has_value()) {
+                out += fmt::format(",\"placeholder_sampler\":{}", extension.placeholder_sampler.value());
+            }
+            out += ",\"channels\":[";
+            const char* channel_separator = "";
+            for (const Exported_animation_channel& channel : extension.channels) {
+                out += fmt::format("{}{{\"sampler\":{},\"target\":{{", channel_separator, channel.sampler_index);
+                switch (channel.target_location) {
+                    case Animation_target_location::node: {
+                        out += "\"uid\":";
+                        append_json_string(out, m_gltf_asset.nodes[channel.target_index].uid);
+                        break;
+                    }
+                    case Animation_target_location::material: {
+                        out += "\"uid\":";
+                        append_json_string(out, m_gltf_asset.materials[channel.target_index].uid);
+                        break;
+                    }
+                    case Animation_target_location::path: {
+                        out += "\"path\":";
+                        append_json_string(out, channel.target_path);
+                        break;
+                    }
+                    default: {
+                        out += "\"scene\":0";
+                        break;
+                    }
+                }
+                out += "},\"property\":";
+                append_json_string(out, channel.property_name);
+                out += "}";
+                channel_separator = ",";
+            }
+            out += "]}";
+            animation_separator = ",";
+        }
+        out += "]}";
+        return out;
     }
 
     std::unordered_map<const erhe::scene::Animation*, std::size_t> m_exported_animations;
@@ -13366,6 +13718,7 @@ private:
 
         const std::size_t gltf_node_index = m_gltf_asset.nodes.size();
         m_gltf_asset.nodes.emplace_back(std::move(gltf_node));
+        m_erhe_prim_to_gltf_node_index.insert({&erhe_prim, gltf_node_index});
         record_node_extensions(erhe_prim, gltf_node_index, {}, {});
         return gltf_node_index;
     }
@@ -13912,6 +14265,7 @@ private:
             targets.insert(targets.end(), category_targets.begin(), category_targets.end());
         };
         add_targets(m_gltf_asset.nodes,      m_erhe_node_to_gltf_node_index);
+        add_targets(m_gltf_asset.nodes,      m_erhe_prim_to_gltf_node_index);
         // The glTF mesh entries are not stamped: a Mesh is a prim, so its
         // identity is the node entry stamped above, and the mesh entry is a
         // synthesized object of the serialization like an accessor or a
@@ -14012,6 +14366,7 @@ private:
     std::unordered_map<std::size_t, std::string> m_asset_reference_material_extensions;
 
     std::unordered_map<const erhe::scene::Node*, std::size_t>  m_erhe_node_to_gltf_node_index;
+    std::unordered_map<const erhe::Typed*, std::size_t>        m_erhe_prim_to_gltf_node_index; // prims that carry no transform
     std::unordered_map<const erhe::scene::Light*, std::size_t> m_exported_lights;
 
     // Adds an extension name to extensionsUsed once.
@@ -14123,7 +14478,6 @@ auto Gltf_exporter::export_gltf() -> Gltf_export_document
     // After the node pass (indices resolved), before combine_buffers()
     // (both add buffers).
     process_skins();
-    process_animations();
 
     // Unreferenced materials (R7 asset container files): before
     // combine_buffers() and stamp_uids() - embedding texture sources adds
@@ -14139,6 +14493,8 @@ auto Gltf_exporter::export_gltf() -> Gltf_export_document
             static_cast<void>(process_texture(extra_texture.get(), erhe::primitive::Material_sampler_state{}));
         }
     }
+    // After every node and material pass (the channels target either).
+    process_animations();
 
     // glTF 2.1 features in use: loaders must understand the files array
     // (externalAsset instancing and/or ERHE_asset_reference proxies), so
@@ -14414,6 +14770,10 @@ auto Gltf_exporter::export_gltf() -> Gltf_export_document
                 fmt::format("\"ERHE_texture_properties\":{{\"version\":1,\"images\":[{}]}}", entries)
             );
             declare_extension_used("ERHE_texture_properties");
+        }
+        if (!m_animation_extensions.empty()) {
+            merge_extension_members(export_extras_context.asset_extensions, fmt::format("\"ERHE_animation\":{}", write_animation_extension()));
+            declare_extension_used("ERHE_animation");
         }
         if (!m_pvs_extension.empty()) {
             merge_extension_members(export_extras_context.asset_extensions, fmt::format("\"ERHE_pvs\":{}", m_pvs_extension));

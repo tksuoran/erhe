@@ -18,6 +18,7 @@ extensions specified here. Conventions shared by all of them:
 - Floats are written in shortest-round-trip decimal form.
 - Cross-references use **glTF indices within the same asset** (node index,
   material index, mesh index); names appear only inside node-graph JSON.
+  `ERHE_animation` targets are the exception: they name the target's `uid`.
 - The `ERHE_` prefix is registered (to be registered) in the Khronos glTF
   registry `extensions/Prefixes.md`.
 
@@ -47,6 +48,7 @@ and a glTF file parse reads none of them.
 | [`ERHE_brushes`](ERHE_brushes.md) | asset root | brush library (geometry via unreferenced meshes) |
 | [`ERHE_node_graphs`](ERHE_node_graphs.md) | asset root | procedural texture / mesh node graphs + bindings |
 | [`ERHE_collections`](ERHE_collections.md) | asset root | named node collections (item tags) |
+| [`ERHE_animation`](ERHE_animation.md) | asset root | animation channels core glTF cannot carry: any registered property with a keyframe form |
 | [`ERHE_texture_properties`](ERHE_texture_properties.md) | asset root | draft: per-image texture properties (transfer function, normal encoding, mipmap generation, wrap) |
 | [`ERHE_asset_reference`](ERHE_asset_reference.md) | top-level object (materials first) | proxy for a definition in another glTF file ({file, uid}) |
 
@@ -55,7 +57,7 @@ the extension's JSON value (the object stored under the extension name in
 `"extensions"`).
 
 Writer / reader: `src/erhe/gltf/erhe_gltf/gltf_fastgltf.cpp` (library-domain
-extensions: geometry, node, camera, light, curve, material, the prepared mesh data
+extensions: animation, geometry, node, camera, light, curve, material, the prepared mesh data
 (including the LOD chains),
 texture_ktx2, texture_properties, pvs) and
 `src/editor/parsers/gltf_extensions_export.cpp` /

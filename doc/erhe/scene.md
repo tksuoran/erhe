@@ -232,8 +232,9 @@ transform target through `Xformable::clear_animated_local_transform`, which
 restores the three components together and runs that same tail once with the
 transform whole, and clears every other channel's property on its own.
 
-glTF carries transform channels only: a channel driving any other property is
-skipped on export, with one warning per animation.
+Core glTF carries transform channels only; a channel driving any other
+property is written in `ERHE_animation`
+(`doc/gltf_extensions/ERHE_animation.md`).
 
 glTF does not carry the stack (`doc/erhe/usd_compatibility_design.md` C1): a glTF
 save writes the composed TRS, and a glTF scene has no stack to start with.

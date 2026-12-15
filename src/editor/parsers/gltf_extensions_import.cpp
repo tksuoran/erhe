@@ -23,11 +23,13 @@
 
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_gltf/gltf.hpp"
+#include "erhe_gltf/gltf_animation.hpp"
 #include "erhe_gltf/gltf_item_flags.hpp"
 #include "erhe_graphics/sampler.hpp"
 #include "erhe_primitive/material.hpp"
 #include "erhe_property/dependency_property.hpp"
 #include "erhe_primitive/primitive.hpp"
+#include "erhe_scene/animation.hpp"
 #include "erhe_scene/mesh.hpp"
 #include "erhe_scene/node.hpp"
 #include "erhe_scene/scene.hpp"
@@ -39,7 +41,9 @@
 #include <nlohmann/json.hpp>
 
 #include <cmath>
+#include <map>
 #include <mutex>
+#include <unordered_set>
 
 #include <geogram/mesh/mesh.h>
 
@@ -1138,6 +1142,66 @@ private:
     std::optional<erhe::property::Local_state>   m_before;
 };
 
+// Gives the animations of one file the channels whose targets the parse could not resolve.
+class Animation_channel_resolve_operation : public Operation
+{
+public:
+    Animation_channel_resolve_operation(std::shared_ptr<Scene_root> scene_root, std::vector<erhe::gltf::Unresolved_animation_channel> entries)
+        : m_scene_root{std::move(scene_root)}
+        , m_entries   {std::move(entries)}
+    {
+        set_description(fmt::format("[{}] Resolve {} animation channel targets", get_serial(), m_entries.size()));
+    }
+
+    void execute(App_context&) override
+    {
+        m_made_count.assign(m_entries.size(), 0);
+        std::map<std::string, std::string> refusals; // by animation name
+        for (std::size_t i = 0, end = m_entries.size(); i < end; ++i) {
+            const erhe::gltf::Unresolved_animation_channel& entry = m_entries[i];
+            const bool is_scene = (entry.target_kind == erhe::gltf::Animation_target_kind::scene);
+            const std::shared_ptr<erhe::Item_base> target = is_scene
+                ? std::static_pointer_cast<erhe::Item_base>(m_scene_root->get_scene_item())
+                : find_item_in_scene_by_reference(*m_scene_root, entry.target_path);
+            const std::string refusal = target
+                ? erhe::gltf::append_property_channel(*entry.animation, target, entry.property_name, entry.sampler_index)
+                : std::string{"the scene holds no such item"};
+            if (refusal.empty()) {
+                m_made_count[i] = 1;
+                entry.animation->notify_keyframes_changed();
+                continue;
+            }
+            std::string& text = refusals[entry.animation->get_name()];
+            text += fmt::format("{}'{}' of '{}' ({})", text.empty() ? "" : ", ", entry.property_name, is_scene ? m_scene_root->get_name() : entry.target_path, refusal);
+        }
+        for (const auto& [animation_name, text] : refusals) {
+            log_parsers->warn("ERHE_animation: animation '{}' loads without the channels it cannot make: {}", animation_name, text);
+        }
+    }
+
+    void undo(App_context&) override
+    {
+        for (std::size_t i = m_entries.size(); i > 0; --i) {
+            if (m_made_count[i - 1] != 0) {
+                m_entries[i - 1].animation->channels.pop_back();
+                m_entries[i - 1].animation->notify_keyframes_changed();
+            }
+        }
+    }
+
+    void collect_item_references(std::unordered_set<const erhe::Item_base*>& out_items) const override
+    {
+        for (const erhe::gltf::Unresolved_animation_channel& entry : m_entries) {
+            out_items.insert(entry.animation.get());
+        }
+    }
+
+private:
+    std::shared_ptr<Scene_root>                           m_scene_root;
+    std::vector<erhe::gltf::Unresolved_animation_channel> m_entries;
+    std::vector<std::size_t>                              m_made_count; // per entry, the channels execute() appended
+};
+
 void import_material_styles(
     const erhe::gltf::Gltf_data&             gltf_data,
     const std::shared_ptr<Content_library>&  content_library,
@@ -1218,6 +1282,17 @@ void append_unresolved_object_property_operations(
         if (entry.item) {
             operations.push_back(std::make_shared<Item_object_property_by_name_operation>(scene_root, entry));
         }
+    }
+}
+
+void append_unresolved_animation_channel_operation(
+    const erhe::gltf::Gltf_data&             gltf_data,
+    const std::shared_ptr<Scene_root>&       scene_root,
+    std::vector<std::shared_ptr<Operation>>& operations
+)
+{
+    if (!gltf_data.unresolved_animation_channels.empty()) {
+        operations.push_back(std::make_shared<Animation_channel_resolve_operation>(scene_root, gltf_data.unresolved_animation_channels));
     }
 }
 

@@ -42,7 +42,8 @@ or skipped with a log line); **n/a** - the direction does not apply.
 | Images PNG / JPEG | yes | yes | export re-embeds the retained source bytes; a texture whose source cannot be reconstructed loses its slot with a warning (`doc/editor/scene_serialization.md`, "What is not persisted") |
 | Cameras, perspective and orthographic | yes | yes | |
 | Skins | yes | yes | a skin whose joints are outside the first scene fails |
-| Animations on node TRS, STEP / LINEAR / CUBICSPLINE | yes | yes | channels on other properties export nowhere (USD carries them) |
+| Animations on node TRS, STEP / LINEAR / CUBICSPLINE | yes | yes | |
+| Animations on other registered properties | yes | yes | in `ERHE_animation` (`doc/gltf_extensions/ERHE_animation.md`), which only erhe plays |
 | Several animations playing at once | no | n/a | `Animation_player` plays one |
 | Non-destructive playback (rest pose) | no | n/a | a sampled pose is written into the node transform |
 | `extras` | partial | partial | the legacy erhe carriers are read; editor state rides the `ERHE_*` extensions instead |
@@ -70,7 +71,7 @@ or skipped with a log line); **n/a** - the direction does not apply.
 | `KHR_materials_pbrSpecularGlossiness` | no | no | parsed, not mapped |
 | `KHR_materials_anisotropy` | no | no | erhe has anisotropic roughness, carried in `ERHE_material` only |
 | `KHR_materials_dispersion`, `_diffuse_transmission` | no | no | |
-| `KHR_animation_pointer` | no | no | |
+| `KHR_animation_pointer` | no | no | such channels ride `ERHE_animation` |
 | `KHR_xmp_json_ld` | no | no | |
 | `KHR_implicit_shapes` + `KHR_physics_rigid_bodies` | yes | partial | plane shapes, inertia overrides, world-attached joints and static-body mass are not written (`doc/erhe/khr_physics_rigid_bodies_support.md`, "Known limitations") |
 | `EXT_mesh_polygon` (draft) | no | no | polygon rings ride `ERHE_geometry` until it ratifies (`doc/plans/gltf.md`) |

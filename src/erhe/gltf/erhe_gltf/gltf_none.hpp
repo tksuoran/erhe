@@ -2,6 +2,7 @@
 
 #include "erhe_hash/content_hash.hpp"
 
+#include "gltf_animation.hpp"
 #include "gltf_export_progress.hpp"
 #include "gltf_item_flags.hpp"
 #include "erhe_primitive/lod.hpp"
@@ -205,6 +206,8 @@ public:
     // name did not resolve during the parse (see Unresolved_object_property);
     // the editor resolves them in its scene once its operations ran.
     std::vector<Unresolved_object_property>                 unresolved_object_properties;
+    // ERHE_animation channels whose target is the scene item or an item of it the parse does not hold.
+    std::vector<Unresolved_animation_channel>               unresolved_animation_channels;
 
     std::vector<Gltf_file_reference>        files;
     std::vector<Gltf_external_asset>        external_assets;

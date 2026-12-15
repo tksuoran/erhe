@@ -39,7 +39,7 @@ JSON, erhe state attaches at three levels:
 |---|---|
 | per object (node / camera / material / mesh primitive) | `ERHE_node`, `ERHE_camera`, `ERHE_light`, `ERHE_material`, `ERHE_geometry` |
 | the glTF `scene` object | `ERHE_scene` (the scene's settings, ambient light, the scene item's local property values and style, enable_physics) |
-| asset root (`extensions`) | `ERHE_brushes`, `ERHE_node_graphs`, `ERHE_collections`, plus the Khronos physics extensions' shape/material/filter tables |
+| asset root (`extensions`) | `ERHE_brushes`, `ERHE_node_graphs`, `ERHE_collections`, `ERHE_animation`, plus the Khronos physics extensions' shape/material/filter tables |
 
 A glTF node with a `mesh`, a `camera` or a `KHR_lights_punctual` light IS
 that prim - an `erhe::scene::Mesh`, `Camera` or `Light`
@@ -222,7 +222,9 @@ The same functions write the Scene item of an Export
    them once from the material slots that use each image
    (doc/editor/prepared_assets.md "Texture properties").
 5. **Animations** - `collect_gltf_export_animations()` exports every
-   animation in the content library (samplers + channels, glTF-native).
+   animation in the content library (samplers + channels, glTF-native; a
+   channel on a property other than a node transform in the asset-root
+   `ERHE_animation`, [spec](../gltf_extensions/ERHE_animation.md)).
    **Library**: a scene file writes every material and every texture the
    content library lists, used or not (`Gltf_export_arguments::extra_materials`,
    `extra_textures`), and an open gives each back as a library item with its

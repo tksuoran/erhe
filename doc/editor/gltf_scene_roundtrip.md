@@ -48,7 +48,7 @@ it runs, and the list of what is and is not persisted, is
 | light cast_shadow, Item flags | `ERHE_light` extension; KHR_lights_punctual has no shadow flag |
 | materials plus erhe fields | core plus `ERHE_material` extension |
 | textures / images / samplers | core; KTX2 (Basis Universal) images through `KHR_texture_basisu` (required, no fallback image) |
-| animations | core |
+| animations | core for node transforms; `ERHE_animation` extension for channels on any other property |
 | skins | core |
 | meshes (triangle soup) | core |
 | meshes (geometry-normative, geogram) | core TRIANGLES plus `ERHE_geometry` extension (polygon rings plus attribute dump) |

@@ -108,15 +108,13 @@ from a document without reading the code behind it. Nothing was built or run.
   `Property_set_operation` and `Style_set_operation` only. An animated write
   reaches the object's own change hook and its observers and nothing of that
   function.
-- F11 (code) glTF import makes transform channels only; a `weights` channel
-  is skipped with a warning. glTF export writes transform channels only: a
-  channel on any other property is skipped with one warning per animation,
-  and an animation left without a channel is not written at all
-  (`erhe_gltf/gltf_fastgltf.cpp`); `KHR_animation_pointer` is not read or
-  written (`doc/erhe/scene_format_support.md`). A scene saves as one glTF
-  file (`doc/editor/scene_serialization.md`), so a save loses every such
-  channel. Today they come from a USD import alone (the table of F12): the
-  editor's keying makes transform channels only (F6).
+- F11 (code) A glTF save and load keep every channel whose property has a
+  sampler packing: transform channels as core channels, the rest in
+  `ERHE_animation` (`doc/gltf_extensions/ERHE_animation.md`). A `weights`
+  channel is skipped with a warning; `KHR_animation_pointer` is not read or
+  written. A scene saves as one glTF file
+  (`doc/editor/scene_serialization.md`). Prefab instances carry no
+  animations. The editor's keying makes transform channels only (F6).
 - F12 (doc) USD carries time samples on `xformOp`s, `SkelAnimation` joint
   channels and a closed table of seven attributes (`Light.intensity`,
   `Light.color`, `Material.base_color`, `roughness`, `metallic`, `opacity`,
@@ -169,10 +167,6 @@ Each is checked by the step that depends on it, before that step's code.
   `Scene.ambient_light` and the cache limits of
   `scene/scene_setting_properties.cpp`, and how the sky settings reach the
   renderer. S5.
-- A4 The fastgltf fork's extension callbacks reach an animation object and
-  its channels, for writing and reading `ERHE_animation`, and the form of an
-  animation that has no core channel (core glTF requires one). S9.
-- A5 The erhe scene file carries a version the reader checks. S9.
 - A6 How a USD save writes a scene that holds more than one animation. S15.
 - A7 A D29 sub-object index stays usable across the undo of a structural
   edit of the owning item. S14.
@@ -464,14 +458,12 @@ Each is checked by the step that depends on it, before that step's code.
 
 ### Serialization
 
-- Z1 glTF, part A: an `ERHE_animation` extension on each glTF animation
-  carries every channel the core cannot: the sampler index, the target by
-  the file's item uid and the property by its registered owner and name.
-  Transform channels stay core channels, so another reader plays them. With
-  it a save keeps every channel and every animation (F11). The
-  specification and schema go to `doc/gltf_extensions/`.
-- Z2 The carrier comes first: S9 lands before the keying funnel (S6) lets
-  the user make a channel that F11 would lose.
+- Z1 glTF, part A: the asset root extension `ERHE_animation` carries every
+  channel the core cannot (`doc/gltf_extensions/ERHE_animation.md`). It sits
+  on the asset root because fastgltf passes no extension of an animation
+  through; `ERHE_sequences` (Z3) sits there for the same reason.
+- Z2 The carrier is in place before the keying funnel (S6) lets the user make
+  a property channel.
 - Z3 glTF, part B: a root `ERHE_sequences` extension lists the sequences
   (properties, tracks, clips by animation index) and `ERHE_scene`
   names the scene's one. A reader without the extension sees the animations
@@ -492,8 +484,9 @@ Each is checked by the step that depends on it, before that step's code.
   transform by `authored_parent_from_node_transform()`; other properties by
   A11), whatever the playback state.
   For erhe's own glTF files Z1 and Z3 make the list empty.
-- Z7 The erhe scene file version is raised by S9 and S15 (A5); a file of an
-  older version is remade from its source.
+- Z7 The glTF scene file has no version of its own; each ERHE extension
+  carries a `version`, which a change of its form raises. A file of an older
+  version is remade from its source.
 
 ### Physics exclusivity
 
@@ -622,15 +615,8 @@ Part A, animatable properties (S1 - S10); none depends on part B.
   STEP-only menu for the types of N5. Files: `animation/
   animation_window.cpp`. Checks: `--only-window` reads the channel list
   through the window's MCP state and a screenshot. Depends on S2.
-- S9 glTF `ERHE_animation` (Z1, Z6, Z7; A4, A5 first): written for every
-  channel the core cannot carry, read into a channel for every property
-  whose type has a packing (F2). It needs no other step and runs first
-  (Z2). Files: `erhe_gltf/gltf_fastgltf.cpp`, the new specification and
-  schema of Z1, `doc/erhe/scene_format_support.md`. Checks:
-  `erhe_gltf_tests` round trip of an animation with a transform, a float, a
-  color and a bool channel, and of one with no transform channel, keys
-  compared bit for bit; `scene_roundtrip_verify.py` group that saves and
-  reloads a scene holding such channels.
+- S9 Done: `ERHE_animation` (Z1, F11). Checks that stay: `Gltf_animation.*`
+  in `erhe_gltf_tests`, `scene_roundtrip_verify.py --only-animation`.
 - S10 USD table (Z4). Files: `erhe_usd/usd_import.cpp`, `usd_export.cpp`,
   `doc/erhe/usd.md`, `doc/erhe/usd_compatibility.md`. Checks: USD test cases
   per new attribute, both directions, in a USD-enabled tree; reported as not
@@ -715,7 +701,7 @@ specific to the plan.
   finds a reader an animated write does not reach (A1) stops and reports;
   the orchestrator decides whether the property keeps its place in N3.
 - H3 Scouts before the briefs: `sonnet` for A1 (per owner: how the renderer
-  reads the value), A3, A4, A6, A7 and A11; `haiku` for A5, A8, A9 and for the
+  reads the value), A3, A6, A7 and A11; `haiku` for A8, A9 and for the
   callers of `Animation_player` and of `key_nodes()`.
 - H4 Review checkpoints: the physics plan's O4.
 - H5 Final pass after S21: `ctest`, `scripts/animation_verify.py`,

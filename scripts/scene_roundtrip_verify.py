@@ -38,6 +38,9 @@ verification of doc/editor/gltf_scene_roundtrip.md:
    handed to usdchecker when one is available (--usdchecker or
    ERHE_USDCHECKER). The two legs share the diff helpers and nothing else:
    neither format is ever converted into the other.
+7. Round-trips an animation whose channels drive a light, a material, a
+   visibility and the scene item (ERHE_animation), keys compared bit for
+   bit (--only-animation runs this group alone).
 
 Launches a headless editor (--editor), or drives the one on --port, which
 has to be a fresh session:
@@ -50,12 +53,14 @@ res/editor/scenes/ are removed on success unless --keep-files is given.
 """
 
 import argparse
+import base64
 import glob
 import json
 import os
 import pathlib
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -3033,12 +3038,226 @@ def section_scene_ambient_light():
     usd_close_scene(S, legacy_name)
 
 
+# --------------------------------------------------------------------------
+# ERHE_animation: channels on properties other than a node transform
+# --------------------------------------------------------------------------
+
+ANIMATION_SOURCE     = pathlib.Path("res/editor/scenes/phase6_animation_source.gltf")
+ANIMATION_GLB        = pathlib.Path("res/editor/scenes/phase6_animation.glb")
+ANIMATION_RESAVE_GLB = pathlib.Path("res/editor/scenes/phase6_animation_resave.glb")
+
+# Key times as float bits: the float after 0.1, 1/3 and the float after 1.0.
+ANIMATION_TIMES = [0x3dccccce, 0x3eaaaaab, 0x3f800001]
+ANIMATION_COMPONENTS = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
+
+
+def float_bits(values):
+    return list(struct.unpack(f"<{len(values)}I", struct.pack(f"<{len(values)}f", *values)))
+
+
+def write_animation_source():
+    """Two animations: "Mixed" has a translation channel and shares its sampler with a light color, "Properties"
+    has no transform channel."""
+    binary, views, accessors = bytearray(), [], []
+
+    def add_accessor(bits, accessor_type, bounds):
+        views.append({"buffer": 0, "byteOffset": len(binary), "byteLength": 4 * len(bits)})
+        binary.extend(struct.pack(f"<{len(bits)}I", *bits))
+        accessor = {"bufferView": len(views) - 1, "componentType": 5126,
+                    "count": len(bits) // ANIMATION_COMPONENTS[accessor_type], "type": accessor_type}
+        if bounds:
+            values = struct.unpack(f"<{len(bits)}f", struct.pack(f"<{len(bits)}I", *bits))
+            accessor.update({"min": [min(values)], "max": [max(values)]})
+        accessors.append(accessor)
+        return len(accessors) - 1
+
+    times = add_accessor(ANIMATION_TIMES, "SCALAR", True)
+
+    def sampler(values, accessor_type, interpolation):
+        return {"input": times, "output": add_accessor(float_bits(values), accessor_type, False), "interpolation": interpolation}
+
+    tangents = [0.1, 0.2, 0.3]
+    cubic    = tangents + [0.25, 0.5, 0.75] + tangents + tangents + [0.5, 0.25, 0.125] + tangents + tangents + [0.1, 0.9, 0.3] + tangents
+    animations = [
+        {
+            "name": "Mixed", "uid": "anim-mixed",
+            "samplers": [sampler(cubic, "VEC3", "CUBICSPLINE"), sampler([1.5, 2.75, 3.3], "SCALAR", "LINEAR"), sampler([0.0, 1.0, 0.0], "SCALAR", "STEP")],
+            "channels": [{"sampler": 0, "target": {"node": 0, "path": "translation"}}],
+        },
+        {
+            "name": "Properties", "uid": "anim-properties",
+            "samplers": [sampler([0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9], "VEC3", "LINEAR"), sampler([0.1, 0.2, 0.3, 0.4, 0.5, 0.6], "VEC2", "LINEAR"),
+                         {"input": add_accessor([0], "SCALAR", True), "output": add_accessor([0, 0, 0], "VEC3", False), "interpolation": "STEP"}],
+            "channels": [{"sampler": 2, "target": {"path": "translation"}}],
+        },
+    ]
+    document = {
+        "asset": {"version": "2.1"},
+        "extensionsUsed": ["KHR_lights_punctual", "ERHE_animation"],
+        "extensions": {
+            "KHR_lights_punctual": {"lights": [{"type": "point", "color": [1.0, 1.0, 1.0], "intensity": 7.0}]},
+            "ERHE_animation": {"version": 1, "animations": [
+                {"animation": 0, "channels": [
+                    {"sampler": 0, "target": {"uid": "lamp"},  "property": "color"},
+                    {"sampler": 1, "target": {"uid": "lamp"},  "property": "intensity"},
+                    {"sampler": 2, "target": {"uid": "mover"}, "property": "visible"},
+                ]},
+                {"animation": 1, "placeholder_sampler": 2, "channels": [
+                    {"sampler": 0, "target": {"uid": "paint"}, "property": "base_color"},
+                    {"sampler": 1, "target": {"uid": "paint"}, "property": "roughness"},
+                    {"sampler": 0, "target": {"scene": 0},     "property": "ambient_light"},
+                ]},
+            ]},
+        },
+        "buffers": [{"byteLength": len(binary), "uri": "data:application/octet-stream;base64," + base64.b64encode(bytes(binary)).decode("ascii")}],
+        "bufferViews": views, "accessors": accessors, "animations": animations,
+        "materials": [{"name": "Paint", "uid": "paint", "pbrMetallicRoughness": {"baseColorFactor": [0.25, 0.5, 0.75, 1.0]}}],
+        "nodes": [{"name": "Mover", "uid": "mover"},
+                  {"name": "Lamp", "uid": "lamp", "extensions": {"KHR_lights_punctual": {"light": 0}}}],
+        "scene": 0, "scenes": [{"nodes": [0, 1]}],
+    }
+    ANIMATION_SOURCE.write_text(json.dumps(document, indent=1), encoding="utf-8")
+
+
+def animation_file_channels(path):
+    """Every animation of a file by name: its channels by (target name, property), each with the interpolation and
+    the bit patterns of its keys."""
+    doc = read_glb_json(path)
+    uri = doc["buffers"][0].get("uri", "")
+    if uri.startswith("data:"):
+        binary = base64.b64decode(uri.split(",", 1)[1])
+    else:
+        blob = pathlib.Path(path).read_bytes()
+        json_length = int.from_bytes(blob[12:16], "little")
+        binary = blob[20 + json_length + 8:]
+
+    def accessor_bits(index):
+        accessor = doc["accessors"][index]
+        offset = doc["bufferViews"][accessor["bufferView"]].get("byteOffset", 0) + accessor.get("byteOffset", 0)
+        return list(struct.unpack_from(f"<{accessor['count'] * ANIMATION_COMPONENTS[accessor['type']]}I", binary, offset))
+
+    names   = {item["uid"]: item["name"] for kind in ("nodes", "materials") for item in doc.get(kind, []) if "uid" in item}
+    entries = {entry["animation"]: entry for entry in doc.get("extensions", {}).get("ERHE_animation", {}).get("animations", [])}
+    result  = {}
+    for index, animation in enumerate(doc.get("animations", [])):
+        channels = {}
+
+        def add(target, prop, sampler_index):
+            sampler = animation["samplers"][sampler_index]
+            channels[(target, prop)] = (sampler.get("interpolation", "LINEAR"), accessor_bits(sampler["input"]), accessor_bits(sampler["output"]))
+
+        for channel in animation["channels"]:
+            if "node" in channel["target"]:
+                add(doc["nodes"][channel["target"]["node"]]["name"], channel["target"]["path"], channel["sampler"])
+        for channel in entries.get(index, {}).get("channels", []):
+            target = channel["target"]
+            add("<scene>" if "scene" in target else names.get(target.get("uid"), target), channel["property"], channel["sampler"])
+        result[animation["name"]] = channels
+    return result
+
+
+def animation_channels(scene_name):
+    """The scene's animations as (animation, target, property, components, interpolation, keys), the scene item as <scene>."""
+    return sorted(
+        (animation["name"], "<scene>" if channel["target"] == scene_name else channel["target"], channel["property"],
+         channel["components"], channel["interpolation"], channel["keyframes"])
+        for animation in call("get_scene_animations", {"scene_name": scene_name}).get("animations", [])
+        for channel in animation["channels"]
+    )
+
+
+def animation_property(scene_name, item_name, prop):
+    properties = call("get_item_properties", {"scene_name": scene_name, "item_name": item_name}).get("properties", [])
+    entry = next((p for p in properties if p.get("name") == prop), {})
+    return entry.get("source"), entry.get("value")
+
+
+def section_animation():
+    S = "animation"
+    write_animation_source()
+    expected_channels = sorted([
+        ("Mixed",      "Mover",   "translation",   3, "Cubic Spline", 3),
+        ("Mixed",      "Lamp",    "color",         3, "Cubic Spline", 3),
+        ("Mixed",      "Lamp",    "intensity",     1, "Linear",       3),
+        ("Mixed",      "Mover",   "visible",       1, "Step",         3),
+        ("Properties", "Paint",   "base_color",    3, "Linear",       3),
+        ("Properties", "Paint",   "roughness",     2, "Linear",       3),
+        ("Properties", "<scene>", "ambient_light", 3, "Linear",       3),
+    ])
+    source_keys = animation_file_channels(ANIMATION_SOURCE)
+
+    # Import path (Scene_open_operation), then save.
+    imported = ANIMATION_SOURCE.name
+    mutate("open_scene", {"path": str(ANIMATION_SOURCE)})
+    if not check(S, f"scene '{imported}' appears in list_scenes", wait_for_scene(imported)):
+        return
+    wait_for_async_idle()
+    channels = animation_channels(imported)
+    check(S, "the import makes every channel, on the light, the material, the node and the scene item", channels == expected_channels, str(channels))
+
+    # An import into a scene that has content, its undo and its redo.
+    mutate("import_gltf", {"scene_name": imported, "path": str(ANIMATION_SOURCE)})
+    wait_for_async_idle()
+    twice = animation_channels(imported)
+    mutate("undo", {})
+    wait_for_async_idle()
+    undone = animation_channels(imported)
+    mutate("redo", {})
+    wait_for_async_idle()
+    redone = animation_channels(imported)
+    mutate("undo", {})
+    wait_for_async_idle()
+    check(S, "a second import adds its own channels; undo takes them away and redo makes them once",
+          (len(twice) == 2 * len(expected_channels)) and (undone == expected_channels) and (redone == twice), f"{twice} / {undone} / {redone}")
+
+    saved = wait_for_save(call, mutate("save_scene", {"scene_name": imported, "path": str(ANIMATION_GLB)}))
+    if not check(S, "save_scene wrote the scene", bool(saved) and saved.get("saved") and ANIMATION_GLB.is_file(), str(saved)):
+        return
+    doc = validate_erhe_extensions(S, ANIMATION_GLB, expect_all_extensions=False)
+    check(S, "the file declares and carries ERHE_animation", "ERHE_animation" in doc.get("extensions", {}), str(doc.get("extensionsUsed")))
+    check(S, "every core animation has a channel and a sampler", all(a.get("channels") and a.get("samplers") for a in doc.get("animations", [])))
+    check(S, "the saved channels and their keys are bit-identical to the source", animation_file_channels(ANIMATION_GLB) == source_keys,
+          str(animation_file_channels(ANIMATION_GLB)))
+    mutate("close_scene", {"scene_name": imported})
+    check(S, f"scene '{imported}' closed", wait_for_scene_gone(imported))
+
+    # Scene path (load_scene of an erhe scene).
+    reloaded = ANIMATION_GLB.stem
+    mutate("load_scene", {"path": str(ANIMATION_GLB)})
+    if not check(S, f"scene '{reloaded}' appears in list_scenes", wait_for_scene(reloaded)):
+        return
+    wait_for_async_idle()
+    channels = animation_channels(reloaded)
+    check(S, "the reload makes every channel again", channels == expected_channels, str(channels))
+
+    # The reloaded channels play on their targets and leave the authored values.
+    watched = {"Mixed": [("Lamp", "intensity"), ("Lamp", "color")], "Properties": [("Paint", "base_color"), (reloaded, "ambient_light")]}
+    for animation, items in watched.items():
+        before = [animation_property(reloaded, item, prop) for item, prop in items]
+        mutate("animation_playback", {"scene_name": reloaded, "animation": animation, "time": 1.0 / 3.0})
+        posed = [animation_property(reloaded, item, prop) for item, prop in items]
+        mutate("animation_playback", {"scene_name": reloaded, "animation": animation, "action": "stop"})
+        after = [animation_property(reloaded, item, prop) for item, prop in items]
+        check(S, f"'{animation}' drives its targets at the playhead and stop returns them to their authored values",
+              all(p[0] == "animated" for p in posed) and (after == before) and all(p[1] != b[1] for p, b in zip(posed, before)),
+              f"{before} / {posed} / {after}")
+
+    saved = wait_for_save(call, mutate("save_scene", {"scene_name": reloaded, "path": str(ANIMATION_RESAVE_GLB)}))
+    check(S, "second save_scene", bool(saved) and saved.get("saved"), str(saved))
+    check(S, "the second save holds the same channels, keys and ERHE_animation payload",
+          ANIMATION_RESAVE_GLB.is_file() and (animation_file_channels(ANIMATION_RESAVE_GLB) == source_keys) and
+          (read_glb_json(ANIMATION_RESAVE_GLB)["extensions"]["ERHE_animation"] == doc["extensions"]["ERHE_animation"]))
+    mutate("close_scene", {"scene_name": reloaded})
+    check(S, f"scene '{reloaded}' closed", wait_for_scene_gone(reloaded))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     add_editor_arguments(parser)
     parser.add_argument("--gltf-validator", help="path to the Khronos gltf_validator executable")
     parser.add_argument("--blender", help="path to the Blender executable")
     parser.add_argument("--usdchecker", help="path to the OpenUSD usdchecker executable")
+    parser.add_argument("--only-animation", action="store_true", help="run only the animation group (ERHE_animation channels)")
     parser.add_argument("--keep-files", action="store_true", help="keep the saved .glb test artifacts")
     arguments = parser.parse_args()
 
@@ -3061,7 +3280,10 @@ def run(arguments):
         lambda: section_usd_round_trip(arguments.usdchecker),
         section_gltf_variants,
         section_scene_ambient_light,
+        section_animation,
     ]
+    if arguments.only_animation:
+        sections = [section_animation]
     for section in sections:
         name = getattr(section, "__name__", "lambda section")
         print(f"\n=== {name} ===")
@@ -3079,7 +3301,7 @@ def run(arguments):
     if not failed and not arguments.keep_files:
         for artifact in [E2E_GLB, E2E_RESAVE_GLB, FOREIGN_GLB, PREFAB_RESAVE_GLB, R6_GLTF, R6_RESAVE_GLTF,
                          GLTF_VARIANTS_SAVE, AMBIENT_LOCAL_GLB, AMBIENT_STYLE_GLB, STATIC_COMPOUND_GLTF,
-                         STATIC_COMPOUND_RESAVE_GLTF] + R6_BUFFERS + STATIC_COMPOUND_BUFFERS + USD_ARTIFACTS:
+                         STATIC_COMPOUND_RESAVE_GLTF, ANIMATION_SOURCE, ANIMATION_GLB, ANIMATION_RESAVE_GLB] + R6_BUFFERS + STATIC_COMPOUND_BUFFERS + USD_ARTIFACTS:
             artifact.unlink(missing_ok=True)
     elif arguments.keep_files:
         print(f"(kept {E2E_GLB}, {E2E_RESAVE_GLB}, {FOREIGN_GLB}, {PREFAB_RESAVE_GLB}, {R6_GLTF} and {R6_RESAVE_GLTF})")
