@@ -230,6 +230,8 @@ import editor_build  # noqa: E402
 import prepared_asset_verify as pav  # noqa: E402
 from prepared_asset_verify import Editor, check  # noqa: E402
 from mcp_viewport_isolation import isolate_viewport  # noqa: E402
+import verify_jobs  # noqa: E402
+from verify_window_layout import Window_layout  # noqa: E402
 
 DEFAULT_EDITOR = editor_build.default_editor()
 OUTPUT_DIR     = ""  # the work directory main() makes
@@ -257,6 +259,7 @@ def create_scene(editor):
         added = sorted(set(editor.scene_names()) - before)
         if added:
             editor.wait_idle()
+            editor.window_layout.close_floating()
             return added[0]
     raise RuntimeError("create_scene made no scene")
 
@@ -367,8 +370,12 @@ def run_create(editor, scene, created):
     check("create: the chunks are under the terrain's chunk root, content, and not listed",
           (listed_chunks == []) and (len(parented) == 64) and all(nodes[chunk_id].get("content") for chunk_id in parented),
           f"{len(listed_chunks)} listed, {len(parented)} under the terrain")
+    layout = editor.window_layout
+    for name in [name for name in layout.titles if name.startswith(layout.HIERARCHY)]:  # titled by slot, not by scene
+        layout.ensure(name, declared=True)
+    editor.wait_idle()
     rows = editor.call("get_imgui_items", {"label_contains": TERRAIN_NAME, "visible_only": False, "limit": 200}).get("items", [])
-    labels = [row.get("display_label", "") for row in rows if row.get("window", "").startswith("Scene Hierarchy")]
+    labels = [row.get("display_label", "") for row in rows if row.get("window", "").startswith(layout.HIERARCHY)]
     check("create: the Hierarchy window has a row of the terrain and none of a chunk",
           (TERRAIN_NAME in labels) and not any("chunk" in label for label in labels), str(labels)[:300])
 
@@ -1562,10 +1569,18 @@ def run_collision_redo(editor, scene, surface):
     editor.wait_idle()
 
 
+# The box generator's own normal fallback (the dropped boxes).
+BOX_NORMAL_WARNING = "Used fallback smooth normal"
+
+
+def log_warnings(log_start):
+    """The warning and error lines since log_start."""
+    return [line for line in pav.read_log()[log_start:].splitlines() if ("] [W] [" in line) or ("] [E] [" in line)]
+
+
 def group_warnings(log_start):
-    """The warning and error lines since log_start, less the box generator's own normal fallback (the dropped boxes)."""
-    return [line for line in pav.read_log()[log_start:].splitlines()
-            if (("] [W] [" in line) or ("] [E] [" in line)) and ("Used fallback smooth normal" not in line)]
+    """log_warnings() without the box generator's."""
+    return [line for line in log_warnings(log_start) if BOX_NORMAL_WARNING not in line]
 
 
 def check_close_released_named(editor, scene, group):
@@ -2590,6 +2605,7 @@ EDGE_LINE_WIDTH = -1.0
 EDGES_FLAT_NAME = "Edges Flat Terrain"
 # The near quarter of the low view draws levels 0 and 1 with LOD on: 45629 of 59257 line pixels when measured.
 EDGES_NEAR_QUARTER_MIN_SHARE = 0.7
+EDGES_VIEWPORT_HEIGHT = 1360  # of that measurement; the LOD threshold, in pixels, is scaled to the viewport of the run
 
 
 def is_line_pixel(r, g, b):
@@ -2652,6 +2668,7 @@ def run_edges(editor, scene):
     editor.call("edit_camera", {"scene_name": scene, "camera_id": camera["id"], "z_near": 0.1, "z_far": 2000.0})
     saved = editor.call("set_viewport_style", {})
     saved_selected = editor.call("set_viewport_style", {"style": "selected"})
+    lod_threshold = find_key(editor.call("set_graphics_preset", {}), "lod_threshold_pixels")
     try:
         chunk_count, with_lines, list_count = counts()
         check("edges: every chunk's primitive refers to a shared edge list, a handful of lists for all chunks (R2)",
@@ -2702,6 +2719,8 @@ def run_edges(editor, scene):
         full_levels = lod_levels(editor)
         editor.call("set_graphics_preset", {"lod_enabled": True})
         editor.wait_idle()
+        editor.call("set_graphics_preset", {"lod_threshold_pixels": lod_threshold * viewport["height"] / EDGES_VIEWPORT_HEIGHT})
+        editor.wait_idle()
         levels = lod_levels(editor)
         for _ in range(120):
             if sum(levels[1:]) > 0:
@@ -2746,6 +2765,7 @@ def run_edges(editor, scene):
         editor.wait_idle()
         print(f"  edges: images {on_path}, {lod_path}, {after_path}")
     finally:
+        editor.call("set_graphics_preset", {"lod_threshold_pixels": lod_threshold})
         restore = {key: bool(find_key(saved, key)) for key in ("polygon_fill", "edge_lines", "corner_points", "polygon_centroids", "solid_wireframe")}
         editor.call("set_viewport_style", dict(restore, line_color=find_key(saved, "line_color"), line_width=find_key(saved, "line_width")))
         restore = {key: bool(find_key(saved_selected, key)) for key in ("polygon_fill", "edge_lines", "corner_points", "polygon_centroids", "solid_wireframe")}
@@ -3629,11 +3649,11 @@ def run_place(editor):
             placed = added[0] if len(added) == 1 else {}
             position = drag.get("position") or [99.0, 99.0, 99.0]
             ground = named_height(editor, scene, terrain, position[0], position[2])
+            hover = held.get("hover_position") or [99.0, 99.0, 99.0]  # the aim, moved to the center of its pixel
             if slope:
                 # On a slope the base is offset along the surface normal: the shown position is bounded by the block's size.
                 aabb = drag.get("world_aabb") or {}
                 size = max((aabb.get("max", [0, 0, 0])[i] - aabb.get("min", [0, 0, 0])[i]) for i in range(3)) if aabb else 0.0
-                hover = held.get("hover_position") or [99.0, 99.0, 99.0]
                 check(f"place: dragging the Block row over {label} shows the preview with a surface found, its position within the "
                       f"block's size of the pointer's surface point",
                       bool(drag.get("visible")) and (drag.get("surface_found") is True) and (0.0 < size < 10.0)
@@ -3644,7 +3664,7 @@ def run_place(editor):
                       f"terrain_get_height under its position within 1 mm, x and z the pointer's rounded to the module",
                       bool(drag.get("visible")) and drag.get("surface_found") and (ground is not None)
                       and (abs(position[1] - ground) <= 1.0e-3) and (abs(drag.get("world_aabb", {}).get("min", [0, 99, 0])[1] - ground) <= 1.0e-3)
-                      and all(abs(position[i] - round(aim[i])) < 1.0e-4 for i in (0, 2)),
+                      and all((abs(hover[i] - aim[i]) <= 0.15) and (abs(position[i] - round(hover[i])) < 1.0e-4) for i in (0, 2)),
                       f"crossed the grid at {crossed}, hover {held.get('hover_position')}, shown {position} {drag.get('world_aabb')}, ground {ground}")
             check(f"place: the release over {label} places one block at the shown pose, one undo entry",
                   (len(added) == 1) and (placed.get("shape") == "basic.block") and ltv.close(placed.get("position", [9, 9, 9]), position, 1.0e-5)
@@ -8760,6 +8780,39 @@ def run_macro(editor):
     editor.close(reopened)
 
 
+# The windows each group shows beside the viewport (Window_layout); one a check shows besides is docked on the spot.
+GROUP_WINDOWS = {
+    "regions":          ["Create", "Properties"],
+    "place":            ["Level Kit", "Tool Properties"],
+    "surface":          ["Properties"],
+    "resample":         ["Properties"],
+    "walkability tool": ["Tool Properties"],
+    "follow":           ["Tool Properties"],
+    "tint":             ["Tool Properties"],
+    "wetness":          ["Tool Properties"],
+    "uv":               ["Properties"],
+}
+
+
+def get_baseline_image(editor, scene):
+    """Rendered by the baseline group, or here when this run's job starts at the render group."""
+    path = os.path.join(OUTPUT_DIR, "empty.pfm")
+    if not os.path.isfile(path):
+        render_baseline(editor, scene)
+    return path
+
+
+def render_baseline(editor, scene):
+    """The render group's empty image: its camera with the terrain undone, so it runs while the terrain is the last edit."""
+    eye_x, eye_z = TERRAIN_ORIGIN[0] + 40.0, TERRAIN_ORIGIN[2] + 40.0
+    ground = height_at(editor, scene, eye_x, eye_z)["height"]
+    editor.call("undo")
+    editor.wait_idle()
+    render(editor, scene, "empty.pfm", [eye_x, ground + 4.0, eye_z], [eye_x + 120.0, ground - 40.0, eye_z + 120.0])
+    editor.call("redo")
+    editor.wait_idle()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--editor", default=DEFAULT_EDITOR)
@@ -8786,11 +8839,12 @@ def main():
     parser.add_argument("--only-macro", action="store_true", help="run only the macro group (the terrain's macro variation)")
     parser.add_argument("--only-wetness", action="store_true", help="run only the wetness group (the color layer's wetness and its settings)")
     parser.add_argument("--keep", action="store_true", help="keep the work directory with the rendered images")
+    verify_jobs.add_arguments(parser)
     args = parser.parse_args()
-    run_all = not (args.only_create or args.only_render or args.only_pick or args.only_query or args.only_collision or args.only_regions or args.only_sculpt or args.only_undo or args.only_save
-                   or args.only_place or args.only_navigation or args.only_surface or args.only_edges or args.only_resample or args.only_resample_limit or args.only_uv
-                   or args.only_walkability or args.only_walkability_tool or args.only_follow or args.only_tint
-                   or args.only_wetness or args.only_macro)
+    if verify_jobs.is_parent(args):
+        return verify_jobs.run_jobs(args, "terrain")
+    verify_jobs.enter_working_directory(args)
+    only = {name for name, value in vars(args).items() if name.startswith("only_") and value}
 
     start = time.monotonic()
     global OUTPUT_DIR
@@ -8799,104 +8853,60 @@ def main():
     editor = None
     try:
         editor = Editor(args.editor)
+        Window_layout(editor).set([])
         scene = create_scene(editor)
         add_sun(editor, scene)
-        baseline_path = None
         created = create_terrain(editor, scene)
-        if run_all or args.only_render:
-            # The baseline is the same camera with the terrain undone.
-            eye_x, eye_z = TERRAIN_ORIGIN[0] + 40.0, TERRAIN_ORIGIN[2] + 40.0
-            ground = height_at(editor, scene, eye_x, eye_z)["height"]
-            editor.call("undo")
-            editor.wait_idle()
-            baseline_path, _ = render(editor, scene, "empty.pfm", [eye_x, ground + 4.0, eye_z], [eye_x + 120.0, ground - 40.0, eye_z + 120.0])
-            editor.call("redo")
-            editor.wait_idle()
-        if run_all or args.only_create:
-            log_start = len(pav.read_log())
-            run_create(editor, scene, created)
-            warnings = [line for line in pav.read_log()[log_start:].splitlines() if ("] [W] [" in line) or ("] [E] [" in line)]
-            check("create: the group logs no warning or error", warnings == [], "; ".join(warnings[:3])[:400])
-        if run_all or args.only_render:
-            run_render(editor, scene, created, baseline_path)
-        if run_all or args.only_pick:
-            run_pick(editor, scene, created)
-        if run_all or args.only_query:
-            log_start = len(pav.read_log())
-            run_query(editor)
-            warnings = [line for line in pav.read_log()[log_start:].splitlines() if ("] [W] [" in line) or ("] [E] [" in line)]
-            check("query: the group logs no warning or error", warnings == [], "; ".join(warnings[:3])[:400])
-        if run_all or args.only_collision:
-            log_start = len(pav.read_log())
-            run_collision(editor)
-            warnings = group_warnings(log_start)
-            check("collision: the group logs no warning or error", warnings == [], "; ".join(warnings[:3])[:400])
-        if run_all or args.only_regions:
-            log_start = len(pav.read_log())
-            run_regions(editor, scene)
-            warnings = [line for line in pav.read_log()[log_start:].splitlines() if ("] [W] [" in line) or ("] [E] [" in line)]
-            check("regions: the group logs no warning or error", warnings == [], "; ".join(warnings[:3])[:400])
-        for group, enabled, run in (("sculpt", args.only_sculpt, run_sculpt), ("undo", args.only_undo, run_undo)):
-            if run_all or enabled:
-                settle_viewport_hover(editor, scene)
-                log_start = len(pav.read_log())
-                run(editor, scene)
-                warnings = group_warnings(log_start)
-                check(f"{group}: the group logs no warning or error", warnings == [], "; ".join(warnings[:3])[:400])
-        if run_all or args.only_edges:
-            settle_viewport_hover(editor, scene)
-            log_start = len(pav.read_log())
-            run_edges(editor, scene)
-            check_edges_log(log_start)
-        if run_all or args.only_place:
-            run_place(editor)
-        if run_all or args.only_navigation:
-            log_start = len(pav.read_log())
-            run_navigation(editor)
+        paint_known = "the known ones"
+        timer_known = "the GPU timer pool warning"
+        # (name, the --only option's name, the checks, the warnings the group may log and how its check calls them, or None: no check of the log)
+        table = [
+            ("baseline",         "only_render",           lambda: render_baseline(editor, scene), None),
+            ("create",           "only_create",           lambda: run_create(editor, scene, created), ((), None)),
+            ("render",           "only_render",           lambda: run_render(editor, scene, created, get_baseline_image(editor, scene)), None),
+            ("pick",             "only_pick",             lambda: run_pick(editor, scene, created), None),
+            ("query",            "only_query",            lambda: run_query(editor), ((), None)),
+            ("collision",        "only_collision",        lambda: run_collision(editor), ((BOX_NORMAL_WARNING,), None)),
+            ("regions",          "only_regions",          lambda: run_regions(editor, scene), ((), None)),
+            ("sculpt",           "only_sculpt",           lambda: run_sculpt(editor, scene), ((BOX_NORMAL_WARNING,), None)),
+            ("undo",             "only_undo",             lambda: run_undo(editor, scene), ((BOX_NORMAL_WARNING,), None)),
+            ("edges",            "only_edges",            lambda: run_edges(editor, scene), None),
+            ("place",            "only_place",            lambda: run_place(editor), None),
             # The bell's scene images exhaust the GPU timer pool (doc/plans/open_items.md "GPU timer slot pool exhausted").
-            warnings = [line for line in group_warnings(log_start) if "GPU timer slot pool exhausted" not in line]
-            check("navigation: the group logs no warning or error besides the GPU timer pool warning", warnings == [], "; ".join(warnings[:3])[:400])
-        if run_all or args.only_save:
-            run_save(editor)
-        if run_all or args.only_surface:
-            run_surface(editor)
-        if run_all or args.only_resample:
-            run_resample(editor)
-        if args.only_resample_limit:
-            run_resample_limit(editor)
-        if run_all or args.only_walkability:
+            ("navigation",       "only_navigation",       lambda: run_navigation(editor), (PAINT_KNOWN_WARNINGS, timer_known)),
+            ("save",             "only_save",             lambda: run_save(editor), None),
+            ("surface",          "only_surface",          lambda: run_surface(editor), None),
+            ("resample",         "only_resample",         lambda: run_resample(editor), None),
+            ("resample limit",   "only_resample_limit",   lambda: run_resample_limit(editor), None),
+            ("walkability",      "only_walkability",      lambda: run_walkability(editor), (PAINT_KNOWN_WARNINGS, paint_known)),
+            ("walkability tool", "only_walkability_tool", lambda: run_walkability_tool(editor), (PAINT_KNOWN_WARNINGS, paint_known)),
+            ("follow",           "only_follow",           lambda: run_follow(editor), (PAINT_KNOWN_WARNINGS, timer_known)),
+            ("tint",             "only_tint",             lambda: run_tint(editor), (PAINT_KNOWN_WARNINGS, paint_known)),
+            ("wetness",          "only_wetness",          lambda: run_wetness(editor), (PAINT_KNOWN_WARNINGS, paint_known)),
+            ("macro",            "only_macro",            lambda: run_macro(editor), (PAINT_KNOWN_WARNINGS, paint_known)),
+            # Last: its exit check stops the shared editor.
+            ("uv",               "only_uv",               lambda: run_uv(editor), None),
+        ]
+        groups = [(name, function, log_rule) for name, option, function, log_rule in table
+                  if (option in only) or ((not only) and (name != "resample limit"))]
+
+        def run_group(name, function, log_rule):
+            editor.window_layout.set(GROUP_WINDOWS.get(name, []))
+            if name in ("sculpt", "undo", "edges"):
+                settle_viewport_hover(editor, scene)
             log_start = len(pav.read_log())
-            run_walkability(editor)
-            warnings = [line for line in group_warnings(log_start) if not any(known in line for known in PAINT_KNOWN_WARNINGS)]
-            check("walkability: the group logs no warning or error besides the known ones", warnings == [], "; ".join(warnings[:3])[:400])
-        if run_all or args.only_walkability_tool:
-            log_start = len(pav.read_log())
-            run_walkability_tool(editor)
-            warnings = [line for line in group_warnings(log_start) if not any(known in line for known in PAINT_KNOWN_WARNINGS)]
-            check("walkability tool: the group logs no warning or error besides the known ones", warnings == [], "; ".join(warnings[:3])[:400])
-        if run_all or args.only_follow:
-            log_start = len(pav.read_log())
-            run_follow(editor)
-            warnings = [line for line in group_warnings(log_start) if "GPU timer slot pool exhausted" not in line]
-            check("follow: the group logs no warning or error besides the GPU timer pool warning", warnings == [], "; ".join(warnings[:3])[:400])
-        if run_all or args.only_tint:
-            log_start = len(pav.read_log())
-            run_tint(editor)
-            warnings = [line for line in group_warnings(log_start) if not any(known in line for known in PAINT_KNOWN_WARNINGS)]
-            check("tint: the group logs no warning or error besides the known ones", warnings == [], "; ".join(warnings[:3])[:400])
-        if run_all or args.only_wetness:
-            log_start = len(pav.read_log())
-            run_wetness(editor)
-            warnings = [line for line in group_warnings(log_start) if not any(known in line for known in PAINT_KNOWN_WARNINGS)]
-            check("wetness: the group logs no warning or error besides the known ones", warnings == [], "; ".join(warnings[:3])[:400])
-        if run_all or args.only_macro:
-            log_start = len(pav.read_log())
-            run_macro(editor)
-            warnings = [line for line in group_warnings(log_start) if not any(known in line for known in PAINT_KNOWN_WARNINGS)]
-            check("macro: the group logs no warning or error besides the known ones", warnings == [], "; ".join(warnings[:3])[:400])
-        # Last: its exit check stops the shared editor.
-        if run_all or args.only_uv:
-            run_uv(editor)
+            function()
+            if editor.window_layout.undeclared:
+                print(f"NOTE: group {name} shows windows GROUP_WINDOWS does not list: {editor.window_layout.undeclared}", flush=True)
+            if name == "edges":
+                check_edges_log(log_start)
+            if log_rule is not None:
+                known, known_name = log_rule
+                warnings = [line for line in log_warnings(log_start) if not any(text in line for text in known)]
+                besides = f" besides {known_name}" if known_name is not None else ""
+                check(f"{name}: the group logs no warning or error{besides}", warnings == [], "; ".join(warnings[:3])[:400])
+
+        verify_jobs.run_groups("terrain", verify_jobs.select_groups(args, groups), run_group)
     except Exception as error:  # noqa: BLE001 - a failed step is a failed check
         check("run completed without an error", False, f"{type(error).__name__}: {error}")
     finally:

@@ -155,7 +155,7 @@ ones named by --only-<group>):
   exported with texture_graph_export_material: every channel image has
   content and the attribution file is written beside the images. The
   images stay in --out for reading.
-- equivalence: the first EQUIVALENCE_COUNT library files (sorted) of
+- equivalence: the first EQUIVALENCE_FILE_COUNT library files (sorted) of
   res/editor/assets/material_maker/material/ whose JSON holds an inline graph
   node and whose keep import keeps a group import with material "create"
   in keep mode and in flatten mode; once the bakes are done the material
@@ -166,7 +166,7 @@ ones named by --only-<group>):
 ~/git/material-maker; the render group falls back to the fixture with a
 message when it is absent.
 
-The editor runs in --workdir (default: the repository root), where it
+The editor runs in --cwd (default: the repository root), where it
 reads config/ and res/ and writes logs/log.txt. Editor-driving scripts run
 where config/editor/ is the committed one (doc/plans/material_maker_import.md
 "Build trees"): a worktree, or a directory holding a committed config/ copy
@@ -186,6 +186,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import editor_build  # noqa: E402
 import prepared_asset_verify  # noqa: E402
+import verify_jobs  # noqa: E402
 from prepared_asset_verify import decode_png, distinct_colors  # noqa: E402
 
 REPO_ROOT    = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -195,7 +196,7 @@ GROUPS       = ("import", "undo", "material", "assign", "roundtrip", "embedded_e
 BROWSER_DIR  = os.path.join("res", "editor", "assets", "material_maker_verify")
 RENDER_SIZE  = 256
 LIBRARY_DIR  = os.path.join("res", "editor", "assets", "material_maker", "material")
-EQUIVALENCE_COUNT = 30
+EQUIVALENCE_FILE_COUNT = 34
 EQUIVALENCE_SIZE  = 64
 MATERIAL_MAKER_POSITION_SCALE = 2.0  # material_maker_position_scale in material_maker_import.hpp
 
@@ -2393,100 +2394,97 @@ def equivalence_import(editor, scene, path, name, groups, out_dir):
     return group_count, images, None
 
 
-def run_equivalence(editor, workdir, work_dir):
-    files = equivalence_files(workdir)
-    if files is None:
-        print(f"equivalence: SKIPPED, no {os.path.join(workdir, LIBRARY_DIR)} (the downloaded library)", flush=True)
+def run_equivalence(editor, path, work_dir):
+    """One file of equivalence_files(): its channel images are equal with its groups kept and flattened."""
+    stem = os.path.splitext(os.path.basename(path))[0]
+    # One scene per import: a large library graph's render targets take several GB of device memory.
+    scene = editor.new_scene()
+    keep_groups, keep, keep_error = equivalence_import(editor, scene, path, "Keep", "keep", os.path.join(work_dir, "eq_keep"))
+    editor.close(scene)
+    if not keep_groups:
+        # Only files whose keep import keeps a group are the sample.
+        print(f"equivalence {stem}: not in the sample, the import kept no group", flush=True)
         return
-    equal, differing, failed, no_groups = [], [], [], []
-    for index, path in enumerate(files):
-        if len(equal) + len(differing) + len(failed) == EQUIVALENCE_COUNT:
-            break
-        stem = os.path.splitext(os.path.basename(path))[0]
-        # One scene per import: a large library graph's render targets take several GB of device memory.
-        scene = editor.new_scene()
-        keep_groups, keep, keep_error = equivalence_import(editor, scene, path, f"Keep{index}", "keep", os.path.join(work_dir, f"eq_keep_{index}"))
-        editor.close(scene)
-        if not keep_groups:
-            # Only files whose keep import keeps a group are the sample.
-            no_groups.append(stem)
-            continue
-        scene = editor.new_scene()
-        flat_groups, flat, flat_error = equivalence_import(editor, scene, path, f"Flat{index}", "flatten", os.path.join(work_dir, f"eq_flat_{index}"))
-        editor.close(scene)
-        if (keep_error is not None) or (flat_error is not None):
-            failed.append((stem, "keep" if flat_error is None else ("flatten" if keep_error is None else "both")))
-            check(f"equivalence {stem} (keep groups {keep_groups}): both imports export", False,
-                  f"keep: {(keep_error or 'ok')[:300]} | flatten: {(flat_error or 'ok')[:300]}")
-            continue
-        channels = sorted(set(keep) | set(flat))
-        diff = [c for c in channels if keep.get(c) != flat.get(c)]
-        if diff:
-            differing.append((stem, diff))
-        else:
-            equal.append(stem)
-        check(f"equivalence {stem} (keep groups {keep_groups}, flatten groups {flat_groups}): channel images equal",
-              not diff, f"differing {diff}" if diff else f"{len(channels)} channels")
-    print(f"equivalence: {len(equal)} equal, {len(differing)} differing, {len(failed)} failed; "
-          f"{len(no_groups)} files with an inline graph kept no group ({', '.join(no_groups)})", flush=True)
-    for stem, diff in differing:
-        print(f"  differing: {stem}: {', '.join(diff)}", flush=True)
-    for stem, mode in failed:
-        print(f"  failed: {stem}: in {mode}", flush=True)
+    scene = editor.new_scene()
+    flat_groups, flat, flat_error = equivalence_import(editor, scene, path, "Flat", "flatten", os.path.join(work_dir, "eq_flat"))
+    editor.close(scene)
+    if (keep_error is not None) or (flat_error is not None):
+        check(f"equivalence {stem} (keep groups {keep_groups}): both imports export", False,
+              f"keep: {(keep_error or 'ok')[:300]} | flatten: {(flat_error or 'ok')[:300]}")
+        return
+    channels = sorted(set(keep) | set(flat))
+    diff = [c for c in channels if keep.get(c) != flat.get(c)]
+    check(f"equivalence {stem} (keep groups {keep_groups}, flatten groups {flat_groups}): channel images equal",
+          not diff, f"differing {diff}" if diff else f"{len(channels)} channels")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--editor", default=DEFAULT_EDITOR)
-    parser.add_argument("--workdir", default=REPO_ROOT, help="the editor's working directory (config/, res/, logs/)")
     parser.add_argument("--material-maker", default=os.environ.get("MATERIAL_MAKER_DIR", os.path.expanduser("~/git/material-maker")))
     parser.add_argument("--out", default=os.path.join(REPO_ROOT, "logs", "material_maker_import_verify"))
     for group in GROUPS:
         parser.add_argument(f"--only-{group}", action="store_true", help=f"run the {group} group")
+    verify_jobs.add_arguments(parser)
     args = parser.parse_args()
+    if verify_jobs.is_parent(args):
+        return verify_jobs.run_jobs(args, "material_maker_import")
+    verify_jobs.enter_working_directory(args)
+    workdir  = prepared_asset_verify.REPO_ROOT
+    out      = os.path.abspath(args.out)
     selected = [g for g in GROUPS if getattr(args, f"only_{g}")] or list(GROUPS)
 
     work_dir = tempfile.mkdtemp(prefix="material_maker_import_verify_")
-    editor = Editor(args.editor, os.path.abspath(args.workdir))
-    try:
-        if "import" in selected:
-            run_import(editor, work_dir)
-        if "undo" in selected:
-            run_undo(editor)
-        if "material" in selected:
-            run_material(editor)
-        if "assign" in selected:
-            run_assign(editor, os.path.abspath(args.out) + "_assign")
-        if "roundtrip" in selected:
-            run_roundtrip(editor, work_dir)
-            run_roundtrip_embedded(editor, work_dir)
-            run_paste_unused_descriptor(editor, work_dir)
-            run_roundtrip_groups(editor, work_dir)
-        if "embedded_edit" in selected:
-            run_embedded_edit(editor, work_dir)
-        if "ungroup" in selected:
-            run_ungroup(editor, work_dir)
-        if "expressions" in selected:
-            run_expressions(editor, work_dir)
-            run_imported_formulas(editor, work_dir)
-            run_graph_time(editor, work_dir)
-            run_zone_time(editor, work_dir)
-        if "inline" in selected:
-            run_inline(editor, work_dir)
-        if "sdf" in selected:
-            run_sdf(editor, args.material_maker, os.path.abspath(args.out) + "_sdf", work_dir)
-        if "render" in selected:
-            run_render(editor, args.material_maker, os.path.abspath(args.out))
+    editor = Editor(args.editor, workdir)
+
+    def run_all_roundtrips():
+        run_roundtrip(editor, work_dir)
+        run_roundtrip_embedded(editor, work_dir)
+        run_paste_unused_descriptor(editor, work_dir)
+        run_roundtrip_groups(editor, work_dir)
+
+    def run_all_expressions():
+        run_expressions(editor, work_dir)
+        run_imported_formulas(editor, work_dir)
+        run_graph_time(editor, work_dir)
+        run_zone_time(editor, work_dir)
+
+    def run_browser():
+        # One group: its parts write and remove the same fixtures under res/, which the jobs share.
         if "browser_row" in selected:
-            run_browser_row(editor, os.path.abspath(args.workdir))
+            run_browser_row(editor, workdir)
         if "browser_tooltip" in selected:
-            run_browser_tooltip(editor, os.path.abspath(args.workdir), os.path.abspath(args.out))
+            run_browser_tooltip(editor, workdir, out)
         if "browser_import" in selected:
-            run_browser_import(editor, os.path.abspath(args.workdir), os.path.abspath(args.out))
+            run_browser_import(editor, workdir, out)
         if "browser_drag" in selected:
-            run_browser_drag(editor, os.path.abspath(args.workdir), os.path.abspath(args.out) + "_drag")
-        if "equivalence" in selected:
-            run_equivalence(editor, os.path.abspath(args.workdir), work_dir)
+            run_browser_drag(editor, workdir, out + "_drag")
+
+    functions = {
+        "import":        lambda: run_import(editor, work_dir),
+        "undo":          lambda: run_undo(editor),
+        "material":      lambda: run_material(editor),
+        "assign":        lambda: run_assign(editor, out + "_assign"),
+        "roundtrip":     run_all_roundtrips,
+        "embedded_edit": lambda: run_embedded_edit(editor, work_dir),
+        "ungroup":       lambda: run_ungroup(editor, work_dir),
+        "expressions":   run_all_expressions,
+        "inline":        lambda: run_inline(editor, work_dir),
+        "sdf":           lambda: run_sdf(editor, args.material_maker, out + "_sdf", work_dir),
+        "render":        lambda: run_render(editor, args.material_maker, out),
+    }
+    groups = [(name, function) for name, function in functions.items() if name in selected]
+    if any(name.startswith("browser_") for name in selected):
+        groups.append(("browser", run_browser))
+    if "equivalence" in selected:
+        files = equivalence_files(workdir)
+        if files is None:
+            print(f"equivalence: SKIPPED, no {os.path.join(workdir, LIBRARY_DIR)} (the downloaded library)", flush=True)
+        for path in (files or [])[:EQUIVALENCE_FILE_COUNT]:
+            # A group per file, so the jobs divide them.
+            groups.append((f"equivalence {os.path.splitext(os.path.basename(path))[0]}", run_equivalence, editor, path, work_dir))
+    try:
+        verify_jobs.run_groups("material_maker_import", verify_jobs.select_groups(args, groups), lambda name, function, *arguments: function(*arguments))
     finally:
         editor.stop()
         shutil.rmtree(work_dir, ignore_errors=True)

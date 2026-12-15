@@ -170,7 +170,7 @@ fixtures and a manifest into `res/editor/assets/material_maker_verify/` and
 remove it, the tooltip group writing `<--out>_tooltip_*.png`;
 `--material-maker` or `MATERIAL_MAKER_DIR` names the Material Maker
 checkout, else the repository fixture is imported) launches through its own
-`Editor` with `--workdir`, a working directory where `config/` is the
+`Editor` in `--cwd`, a working directory where `config/` is the
 committed one. `scripts/material_maker_survey.py --dir <graphs>
 [--workdir <dir>]` imports every `.ptex` or site-API JSON of a directory
 through the same `Editor`, renders each graph and prints whole, partial
@@ -253,8 +253,10 @@ same two environment variables, and their `Editor.create_scene()` isolates the
 new scene's viewport (`scripts/mcp_viewport_isolation.py`): a new scene's
 viewport opens as a hidden dock tab behind the Default Scene's.
 
-`level_tools_verify.py --jobs <n>` runs the groups in `<n>` editors side by
-side (three on a 12 GB GPU; `doc/plans/test_process_launches.md` "Editors
+`--jobs <n>` of `level_tools_verify.py`, `terrain_verify.py` and
+`material_maker_import_verify.py` runs the groups in `<n>` editors side by
+side (`scripts/verify_jobs.py`, whose docstring shows how a script takes part;
+three on a 12 GB GPU, two for the Material Maker graphs; `doc/plans/test_process_launches.md` "Editors
 side by side" has the measurements):
 
 - Each job is a run of the script with an editor and a working directory of
@@ -269,20 +271,25 @@ side by side" has the measurements):
   which serves their frames in turn.
 - A job runs one consecutive range of the full run's groups, in that order,
   so a group meets the state the groups before it leave. The ranges are of
-  about equal time by `logs/level_tools_group_seconds.json`, which every
+  about equal time by `logs/<script>_group_seconds.json`, which every
   run writes; without it they are of equal count.
 - `ERHE_VERIFY_KEEP_JOBS=1` keeps the jobs' directories for their logs.
-- `--groups "<name>,<name>"` runs the named groups of the full run alone in
+- `res/` is one directory for all jobs: checks that write under it are one
+  group (the Asset Browser checks of `material_maker_import_verify.py`).
+- `level_tools_verify.py --groups "<name>,<name>"` runs the named groups of the full run alone in
   the given order, in one editor: the way to find a group that fails only
   after another.
 
-`level_tools_verify.py` lays out the editor window itself (`Window_layout`,
-MCP `set_window_layout`): the group's viewport and, docked in at most two
+`level_tools_verify.py` and `terrain_verify.py` lay out the editor window
+themselves (`Window_layout` in `scripts/verify_window_layout.py`, MCP
+`set_window_layout`): the group's viewport and, docked in at most two
 columns at its left, the windows the group lists in `GROUP_WINDOWS`; every
 other window is closed and none floats, so the viewport keeps at least 60 %
 of the width at any editor window size. A window a check shows or addresses
-by name is docked on the spot, and the group then fails its "shows only the
-windows it lists" check, which names the window to add to the list. Checks
+by name is docked on the spot, which moves the viewport: a check that measured
+it before aims at the wrong place. The group of `level_tools_verify.py` then
+fails its "shows only the windows it lists" check, that of `terrain_verify.py`
+prints a `NOTE:`; both name the window to add to the list. Checks
 of cases a user is unlikely to meet (closing a scene mid-stroke) are
 mothballed: they run with `--mothballed` only.
 

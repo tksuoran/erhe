@@ -269,18 +269,18 @@ import math
 import os
 import shutil
 import struct
-import subprocess
 import sys
 import tempfile
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import editor_build  # noqa: E402
-from erhe_mcp import DEFAULT_TIMEOUT_S  # noqa: E402
 import prepared_asset_verify as pav  # noqa: E402
 from prepared_asset_verify import Editor, check  # noqa: E402
 from mcp_viewport_isolation import isolate_viewport  # noqa: E402
 import curve_verify as cv  # noqa: E402
+import verify_jobs  # noqa: E402
+from verify_window_layout import Window_layout  # noqa: E402
 
 DEFAULT_IMAGE   = os.path.join("logs", "level_tools_catalog_row.png")
 DEFAULT_SURFACE_IMAGE = os.path.join("logs", "level_tools_surface_placement.png")
@@ -23115,98 +23115,6 @@ GROUP_COLUMN_FRACTION = {
 GROUP_WINDOWS_FILE = os.path.join("logs", "level_tools_group_windows.json")
 
 
-class Window_layout:
-    """The editor window's dock layout during the run: the primary viewport and, in columns of two at its left, the
-    windows the running group needs. No window floats, and a window no group needs is closed, so the viewport is
-    as large as the group allows (set_window_layout)."""
-
-    COLUMN_FRACTION = 0.2
-    HIERARCHY = "Scene Hierarchy"
-
-    def __init__(self, editor):
-        self.editor = editor
-        self.raw_call = editor.call
-        self.windows = None  # the shown windows' titles beside the viewport; None before the first apply
-        self.hierarchies = False
-        self.column_fraction = self.COLUMN_FRACTION
-        self.undeclared = []
-        try:
-            self.raw_call("set_window_layout", {"placements": [{"window": "\x00"}]})
-            titles = []
-        except RuntimeError as error:
-            titles = json.loads(str(error).split("failed: ", 1)[1])["titles"]
-        # Tool windows by the name the checks use: the title before its "###" id. Viewport windows are not laid out here.
-        self.titles = {title.split("###")[0]: title for title in titles if "###Viewport_window" not in title}
-        editor.window_layout = self
-        editor.call = self.call
-        wait_scene = editor.wait_scene
-
-        def wait_scene_and_close_floating(name, timeout=600.0):
-            wait_scene(name, timeout)
-            self.close_floating()
-        editor.wait_scene = wait_scene_and_close_floating
-
-    def apply(self):
-        """At most two columns left of the viewport (it keeps 60 % of the width), the windows stacked in them."""
-        placements = [{"window": "$primary_viewport"}]
-        count = len(self.windows)
-        columns = [self.windows[:(count + 1) // 2], self.windows[(count + 1) // 2:]] if count > 2 else [self.windows]
-        for column in columns:
-            for row, name in enumerate(column):
-                if row == 0:
-                    placements.append({"window": self.titles[name], "target": "$primary_viewport", "direction": "left", "fraction": self.column_fraction})
-                else:
-                    placements.append({"window": self.titles[name], "target": self.titles[column[row - 1]], "direction": "down",
-                                       "fraction": (len(column) - row) / len(column)})
-        self.raw_call("set_window_layout", {"placements": placements})
-        self.raw_call("wait_frames", {"frames": 2})
-
-    def set(self, names, column_fraction=COLUMN_FRACTION):
-        if column_fraction != self.column_fraction:
-            self.column_fraction = column_fraction
-            self.windows = None
-        # "Scene Hierarchy" in a group's list: the hierarchy window of each scene the group creates is docked.
-        self.hierarchies = self.HIERARCHY in names
-        names = [name for name in names if name != self.HIERARCHY]
-        if names != self.windows:
-            self.windows = names
-            self.apply()
-        self.undeclared = []
-
-    def ensure(self, name, declared=False):
-        if (name in self.titles) and (name not in self.windows):
-            self.windows.append(name)
-            if not declared:
-                self.undeclared.append(self.HIERARCHY if name.startswith(self.HIERARCHY) else name)
-            self.apply()
-
-    def close_floating(self):
-        """Hides the shown windows the layout does not hold: a new scene's hierarchy window opens floating over the
-        viewport, or as a tab where ImGui remembers one of its name. A check that addresses one by name gets it docked."""
-        scenes = set(self.editor.scene_names())
-        for window in self.raw_call("get_imgui_windows").get("windows", []):
-            name = window.get("display_name", "")
-            if ((not window.get("active")) or (not name) or ("/" in name) or ("##" in window.get("name", ""))
-                    or name.startswith("erhe root window") or (name in scenes) or (name == "Viewport") or (name in self.windows)):
-                continue
-            self.titles.setdefault(name, name)
-            if name.startswith(self.HIERARCHY) and self.hierarchies:
-                self.ensure(name, declared=True)
-            else:
-                self.raw_call("set_window_visibility", {"title": self.titles[name], "visible": False})
-
-    def call(self, tool, arguments=None, timeout_s=DEFAULT_TIMEOUT_S):
-        """Editor.call: a window a call shows, or addresses by name, is docked first; a hide undocks it."""
-        arguments = arguments or {}
-        if tool == "set_window_visibility":
-            # A window of the layout is hidden and shown in its dock place; another one is docked when it is shown.
-            if arguments.get("visible", True):
-                self.ensure(arguments.get("title", ""))
-        elif isinstance(arguments.get("window"), str) and ("##" not in arguments["window"]):
-            self.ensure(arguments["window"])  # a menu or popup is named with its "###" id, a window by its title
-        return self.raw_call(tool, arguments, timeout_s)
-
-
 def group_windows(name):
     """GROUP_WINDOWS of the group; a part of the Level Kit window group that an --only option runs alone shows what the whole one does."""
     if (name not in GROUP_WINDOWS) and name.startswith("Level Kit window "):
@@ -23229,149 +23137,12 @@ def run_group(editor, name, function, *arguments):
     editor.wait_idle()
     used = listed + [window for window in editor.window_layout.undeclared if window not in listed]
     check(f"group {name} shows only the windows it lists in GROUP_WINDOWS", used == listed, f"listed {listed}, also showed {used[len(listed):]}")
-    write_group_seconds(os.path.join(pav.REPO_ROOT, GROUP_WINDOWS_FILE), {name: used})
+    verify_jobs.write_group_seconds(os.path.join(pav.REPO_ROOT, GROUP_WINDOWS_FILE), {name: used})
     editor.window_layout.set(listed, GROUP_COLUMN_FRACTION.get(name, Window_layout.COLUMN_FRACTION))
     editor.wait_idle()
     differences = state_differences(before, editor_state(editor))
     check(f"group {name} leaves the editor as it found it (scenes, tool, settings, selection, windows)", not differences, differences)
     return result
-
-
-# The seconds each group took in the last run, by group name: what --jobs divides the groups by.
-GROUP_SECONDS_FILE = os.path.join("logs", "level_tools_group_seconds.json")
-
-
-def read_group_seconds(path):
-    try:
-        with open(path, "r", encoding="utf-8") as f:
-            return json.load(f)
-    except (OSError, ValueError):
-        return {}
-
-
-def write_group_seconds(path, group_seconds):
-    """Adds the measured groups to the file; groups this run left out keep their value."""
-    merged = read_group_seconds(path)
-    merged.update(group_seconds)
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w", encoding="utf-8") as f:
-        json.dump(merged, f, indent=1, sort_keys=True)
-
-
-def job_ranges(names, seconds, job_count):
-    """Consecutive ranges [first, end) of the groups, one per job, of about equal time: a job runs its groups in the
-    order of the full run, so a group meets the state the groups before it leave, as in the full run. A group without
-    a measured time counts as the mean of the measured ones."""
-    known = [seconds[name] for name in names if name in seconds]
-    mean = (sum(known) / len(known)) if known else 1.0
-    weights = [seconds.get(name, mean) for name in names]
-    total = sum(weights)
-    ranges = []
-    first = 0
-    passed = 0.0
-    for job in range(job_count):
-        end = first
-        target = total * (job + 1) / job_count
-        while (end < len(names)) and ((job == job_count - 1) or (passed + 0.5 * weights[end] < target)):
-            passed += weights[end]
-            end += 1
-        ranges.append((first, end))
-        first = end
-    return ranges
-
-
-def lighten_graphics_presets(config_directory):
-    """One shadow mapped light per light type and no MSAA in every graphics preset of the directory, the other lights
-    unshadowed. An editor at the Medium preset holds 2.7 GB of GPU memory, half of it shadow maps; like this the jobs
-    fit side by side (1.7 GB each)."""
-    path = os.path.join(config_directory, "graphics_presets.json")
-    with open(path, "r", encoding="utf-8") as f:
-        document = json.load(f)
-    for presets in (value for value in document.values() if isinstance(value, list)):
-        for preset in presets:
-            for kind in ("directional", "spot", "point"):
-                shadowed = preset.get(f"{kind}_shadow_light_count", 0)
-                if shadowed > 1:
-                    preset[f"{kind}_unshadowed_light_count"] = preset.get(f"{kind}_unshadowed_light_count", 0) + shadowed - 1
-                    preset[f"{kind}_shadow_light_count"] = 1
-            # The editors share one GPU, which serves their frames in turn: without MSAA a frame takes less of it.
-            preset["msaa_sample_count"] = int(os.environ.get("ERHE_VERIFY_JOB_MSAA", "1"))
-    with open(path, "w", encoding="utf-8") as f:
-        json.dump(document, f, indent=4)
-
-
-JOB_WINDOW_SIZE = (1536, 960)
-
-
-def run_jobs(args):
-    """--jobs: runs this script once per job, side by side. Each run has an editor and a working directory of its own
-    (the config/ of this one copied, res/ and the shader caches linked) and runs one consecutive range of the groups."""
-    root = os.path.abspath(args.cwd) if args.cwd is not None else pav.REPO_ROOT
-    editor_path = args.editor if os.path.isabs(args.editor) else os.path.join(pav.REPO_ROOT, args.editor)
-    arguments = []
-    skip = False
-    for argument in sys.argv[1:]:
-        if skip:
-            skip = False
-        elif argument in ("--jobs", "--cwd", "--editor"):
-            skip = True
-        elif not argument.startswith(("--jobs=", "--cwd=", "--editor=")):
-            arguments.append(argument)
-    base = tempfile.mkdtemp(prefix="level_tools_jobs_")
-    seconds_path = os.path.join(root, GROUP_SECONDS_FILE)
-    start = time.monotonic()
-    runs = []
-    try:
-        for job in range(args.jobs):
-            directory = os.path.join(base, f"job_{job}")
-            shutil.copytree(os.path.join(root, "config"), os.path.join(directory, "config"))
-            os.makedirs(os.path.join(directory, "logs"))
-            lighten_graphics_presets(os.path.join(directory, "config", "editor"))
-            window_path = os.path.join(directory, "config", "editor", "window.json")
-            with open(window_path, "r", encoding="utf-8") as f:
-                window = json.load(f)
-            window["size"] = list(JOB_WINDOW_SIZE)  # fewer pixels a frame for the shared GPU
-            with open(window_path, "w", encoding="utf-8") as f:
-                json.dump(window, f, indent=4)
-            for name in ("res", "spirv_cache", "pipeline_cache"):
-                if os.path.exists(os.path.join(root, name)):
-                    os.symlink(os.path.join(root, name), os.path.join(directory, name))
-            output = open(os.path.join(base, f"job_{job}.txt"), "w+")
-            process = subprocess.Popen([sys.executable, os.path.abspath(__file__), *arguments, "--editor", editor_path, "--cwd", directory, "--job", f"{job}/{args.jobs}", "--group-seconds", seconds_path],
-                                       stdout=output, stderr=subprocess.STDOUT)
-            runs.append((directory, output, process))
-        passed = 0
-        failed = 0
-        exit_codes = []
-        for job, (directory, output, process) in enumerate(runs):
-            exit_codes.append(process.wait())
-            output.seek(0)
-            for line in output:
-                if line.startswith("PASS: "):
-                    passed += 1
-                elif line.startswith("FAIL: "):
-                    failed += 1
-                elif "checks passed" in line:
-                    continue  # the run's own count; the sum is printed below
-                print(line, end="")
-            output.close()
-            write_group_seconds(seconds_path, read_group_seconds(os.path.join(directory, GROUP_SECONDS_FILE)))
-            write_group_seconds(os.path.join(root, GROUP_WINDOWS_FILE), read_group_seconds(os.path.join(directory, GROUP_WINDOWS_FILE)))
-            # The images the groups wrote under their working directory's logs/.
-            for name in os.listdir(os.path.join(directory, "logs")):
-                if name.endswith(".png"):
-                    os.makedirs(os.path.join(root, "logs"), exist_ok=True)
-                    shutil.copyfile(os.path.join(directory, "logs", name), os.path.join(root, "logs", name))
-    finally:
-        for _, _, process in runs:
-            if process.poll() is None:
-                process.terminate()
-        if os.environ.get("ERHE_VERIFY_KEEP_JOBS") == "1":
-            print(f"job directories kept in {base}")
-        else:
-            shutil.rmtree(base, ignore_errors=True)
-    print(f"\n{passed}/{passed + failed} checks passed, {failed} failed in {time.monotonic() - start:.0f} s ({args.jobs} jobs, exit codes {exit_codes})")
-    return 1 if (failed or any(exit_codes)) else 0
 
 
 def main():
@@ -23451,22 +23222,15 @@ def main():
     parser.add_argument("--only-machine-kit", action="store_true", help="run the machine kit checks of U53 alone (cap nut, gear boundary connectors, pillow block bolts, helical thread)")
     parser.add_argument("--layout-drag-image", default=DEFAULT_LAYOUT_DRAG_IMAGE, help="mid-drag layout screenshot PNG (relative to the repository root or absolute)")
     parser.add_argument("--timings", action="store_true", help="print where the run's time went: per group, per wait, per MCP tool (scripts/verify_timings.py)")
-    parser.add_argument("--cwd", default=None, help="working directory of the editor: its config/, res/ and logs/ (default: the repository root)")
-    parser.add_argument("--jobs", type=int, default=1, help="run the groups in this many editors side by side, each in a working directory of its own (doc/testing.md \"Verify scripts\")")
+    verify_jobs.add_arguments(parser)
     parser.add_argument("--mothballed", action="store_true", help="also run the mothballed checks (cases a user is unlikely to meet, e.g. closing a scene mid-stroke)")
-    parser.add_argument("--job", default=None, help=argparse.SUPPRESS)  # "<index>/<count>": set by --jobs for its child runs
-    parser.add_argument("--group-seconds", default=None, help=argparse.SUPPRESS)  # the file --jobs divides the groups by
     parser.add_argument("--groups", default=None, help="run these groups of the full run alone, in the given order: their names, comma separated (the names of the 'group <name> leaves the editor as it found it' lines)")
     args = parser.parse_args()
     global MOTHBALLED
     MOTHBALLED = args.mothballed
-    if (args.jobs > 1) and (args.job is None):
-        return run_jobs(args)
-    if args.cwd is not None:
-        # The editor reads config/ and res/ and writes logs/ under its working directory.
-        args.editor = args.editor if os.path.isabs(args.editor) else os.path.join(pav.REPO_ROOT, args.editor)
-        pav.REPO_ROOT = os.path.abspath(args.cwd)
-        pav.LOG_PATH  = editor_build.log_path(pav.REPO_ROOT)
+    if verify_jobs.is_parent(args):
+        return verify_jobs.run_jobs(args, "level_tools", merged_files=(GROUP_WINDOWS_FILE,))
+    verify_jobs.enter_working_directory(args)
     if args.timings:
         import verify_timings
         verify_timings.install([sys.modules[__name__]])
@@ -23769,23 +23533,14 @@ def main():
         if args.groups is not None:
             by_name = {group[0]: group for group in groups}
             groups = [by_name[name.strip()] for name in args.groups.split(",")]
-        job_index, job_count = (int(part) for part in args.job.split("/")) if args.job is not None else (0, 1)
-        if job_count > 1:
-            first, end = job_ranges([group[0] for group in groups], read_group_seconds(args.group_seconds), job_count)[job_index]
-            groups = groups[first:end]
-        group_seconds = {}
-        for name, function, *arguments in groups:
-            group_start = time.monotonic()
-            run_group(editor, name, function, *arguments)
-            group_seconds[name] = round(time.monotonic() - group_start, 1)
-        write_group_seconds(os.path.join(pav.REPO_ROOT, GROUP_SECONDS_FILE), group_seconds)
+        verify_jobs.run_groups("level_tools", verify_jobs.select_groups(args, groups), functools.partial(run_group, editor))
         end_state = editor_state(editor)
         check("the run ends with the scenes it started with open and the tool it started with active",
               (end_state["scenes"] == start_state["scenes"]) and (end_state["active tool"] == start_state["active tool"]) and
               (end_state["Brush tool active"] == start_state["Brush tool active"]) and (end_state["kit mode"] == start_state["kit mode"]),
               state_differences(start_state, end_state))
         # Last: it ends the editor (plan check 11 of doc/plans/foliage_paint_tool_implementation.md step 7).
-        if (args.only_foliage_tool or (not any(getattr(args, name) for name in vars(args) if name.startswith("only_")))) and (args.groups is None) and (job_index == job_count - 1):
+        if (args.only_foliage_tool or (not any(getattr(args, name) for name in vars(args) if name.startswith("only_")))) and (args.groups is None) and verify_jobs.is_last_job(args):
             check_foliage_tool_exit(editor)
     except Exception as error:  # noqa: BLE001 - a failed step is a failed check
         check("run completed without an error", False, f"{type(error).__name__}: {error}")

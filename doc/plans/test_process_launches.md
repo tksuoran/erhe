@@ -44,7 +44,7 @@ A Release tree (clang, tests on) on the same machine, 2026-12-12:
 The GPU suites take 26 s alone and 67 s inside `ctest -j 12`, beside the
 deviceless set. The three scripts below `level_tools_verify.py` take no
 `--cwd`; they ran in a scratch working directory through a wrapper that
-sets `prepared_asset_verify.REPO_ROOT` and `LOG_PATH` ("Next" 5).
+sets `prepared_asset_verify.REPO_ROOT` and `LOG_PATH` (now `--cwd`).
 
 "At the start" of the whole `ctest` is one process per case, of the others a
 windowed editor paced to a 60 Hz display. What brought the time down in the
@@ -184,11 +184,13 @@ Considered and not done:
    refresh calibration (0.6 s per windowed start) when pacing is off at
    start, which would take the measured refresh period from the observer mode.
 
-4. The other verify scripts lay out their windows the same way
-   (`Window_layout` moves to a shared module).
-5. The other verify scripts take `--cwd` and `--jobs` the same way where
-   their groups are independent; `ctest -L editor` and the GPU suites share the GPU with
-   them.
+4. The docked window layout (`scripts/verify_window_layout.py`) and `--cwd` /
+   `--jobs` (`scripts/verify_jobs.py`) are in `level_tools_verify.py` and
+   `terrain_verify.py`, the jobs also in `material_maker_import_verify.py`.
+   The longest scripts without them are `prepared_asset_verify.py`,
+   `rc_texel_verify.py`, `skeleton_editing_verify.py` and
+   `texture_graph_smoke_test.py`; `ctest -L editor` and the GPU suites share
+   the GPU with them.
 6. `level_tools_verify.py` serial (277 s; `--timings` prints the tables) is
    flat: its waits are `wait_idle` (4749 calls of three frames, 45 s), the
    rest is the editor's own work. A `wait_idle` of two frames would save about
