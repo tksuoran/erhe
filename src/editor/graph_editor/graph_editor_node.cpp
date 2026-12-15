@@ -33,6 +33,32 @@ const erhe::property::Enum_info c_pin_edge_enum_info{"Pin_edge", c_pin_edge_entr
 
 } // anonymous namespace
 
+const Property<glm::vec2> Graph_editor_node::canvas_position_property = Property<glm::vec2>::register_property(
+    "canvas_position", Graph_editor_node::property_owner_type(),
+    Property_metadata{
+        .default_value = glm::vec2{0.0f, 0.0f},
+        .flags         = erhe::property::Property_flags::none,
+        .ui            = Property_ui{
+            .step         = 1.0f,
+            .group        = c_layout_group,
+            .tooltip      = "Position of the node on the canvas, in canvas units",
+            .label        = "Position",
+            // The rendergraph viewer's nodes have their position on its canvas only.
+            .visible_when = [](const Dependency_object& object) -> bool { return static_cast<const Graph_editor_node&>(object).has_canvas_position(); }
+        },
+        .bridge        = Property_bridge{
+            .get = [](const Dependency_object& object) -> Property_value {
+                const Graph_editor_node& node = static_cast<const Graph_editor_node&>(object);
+                return glm::vec2{node.get_canvas_x(), node.get_canvas_y()};
+            },
+            .set = [](Dependency_object& object, const Property_value& value) {
+                const glm::vec2 position = std::get<glm::vec2>(value);
+                static_cast<Graph_editor_node&>(object).set_canvas_position(position.x, position.y);
+            }
+        }
+    }
+);
+
 const Property<glm::vec2> Graph_editor_node::node_size_property = Property<glm::vec2>::register_property(
     "node_size", Graph_editor_node::property_owner_type(),
     Property_metadata{

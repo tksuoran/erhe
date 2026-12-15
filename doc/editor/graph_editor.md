@@ -311,6 +311,31 @@ bounds-check its index, though - a combo indexes its name table directly,
 and the graph-file and MCP `set_parameter` paths can drive an enum out of
 range.
 
+## Undo of the canvas layout
+
+Node positions, requested sizes, pin label widths, pin edges and the routing of
+links are saved with the graph, so each edit of them is undoable. They live on
+the graph (`Graph_editor_node`, `erhe::graph::Link`), and
+`Graph_editor_window_base::sync_canvas_with_model()` makes every window's canvas
+agree with it, so an operation writes the graph alone.
+
+- Canvas edits (a node move or resize, the wire tools, the link rows of Node
+  Properties) reach the graph through the sync, which notes what each touched
+  node and link was before; once no mouse button is down and no widget is
+  active, the gesture is one `Graph_layout_operation`.
+- The "Node Layout" rows of Node Properties are registered properties of
+  `Graph_editor_node` and record as every property row does.
+- The MCP `*_graph_set_node_layout` and `geometry_graph_set_link_*` tools
+  record one `Graph_layout_operation` per call.
+- The Automatic Layout commands are edits (`Layout_origin::user_edit`). A layout
+  that follows from building or opening a graph is not
+  (`Layout_origin::graph_build`): it writes the graph along with the canvas, so
+  the sync finds nothing to record.
+- A `Graph_link_record` carries the link's routing, so undoing a disconnection
+  or a node removal restores the wire's shape.
+
+The rendergraph viewer's layout is not saved and records nothing.
+
 ---
 
 ## The shared layer (`src/editor/graph_editor/`)

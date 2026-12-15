@@ -60,7 +60,45 @@ public:
     return ((pin.get_key() == record.key) && (pin.get_name() == record.name)) ? &pin : nullptr;
 }
 
-// A link endpoint pair, with owning-node shared pointers.
+// The shape of a link's wire, saved with the graph.
+class Graph_link_routing
+{
+public:
+    std::vector<erhe::graph::Link_mid_point> mid_points;
+    erhe::graph::Link_curve_params           curve_params;
+
+    [[nodiscard]] auto operator==(const Graph_link_routing& other) const -> bool
+    {
+        return (mid_points == other.mid_points) && (curve_params == other.curve_params);
+    }
+};
+
+[[nodiscard]] inline auto find_graph_link(const erhe::graph::Pin* source_pin, erhe::graph::Pin* sink_pin) -> erhe::graph::Link*
+{
+    for (erhe::graph::Link* const link : sink_pin->get_links()) {
+        if (link->get_source() == source_pin) {
+            return link;
+        }
+    }
+    return nullptr;
+}
+
+[[nodiscard]] inline auto get_graph_link_routing(const erhe::graph::Link& link) -> Graph_link_routing
+{
+    return Graph_link_routing{.mid_points = link.get_mid_points(), .curve_params = link.get_curve_params()};
+}
+
+// No-op when the pins are not linked.
+inline void set_graph_link_routing(const erhe::graph::Pin* source_pin, erhe::graph::Pin* sink_pin, const Graph_link_routing& routing)
+{
+    erhe::graph::Link* const link = find_graph_link(source_pin, sink_pin);
+    if (link != nullptr) {
+        link->set_mid_points  (routing.mid_points);
+        link->set_curve_params(routing.curve_params);
+    }
+}
+
+// A link endpoint pair, with owning-node shared pointers, and the link's routing when the record was made.
 template <typename NodeT>
 class Graph_link_record
 {
@@ -69,6 +107,7 @@ public:
     std::shared_ptr<NodeT> sink_node;
     Graph_pin_record       source_pin;
     Graph_pin_record       sink_pin;
+    Graph_link_routing     routing;
 
     // Resolves both pins; false, with the reason logged, when a node no longer has the recorded pin.
     [[nodiscard]] auto resolve(const char* label, erhe::graph::Pin*& out_source, erhe::graph::Pin*& out_sink) const -> bool
@@ -94,6 +133,10 @@ template <typename NodeT>
     record.sink_pin    = make_graph_pin_record(*sink_pin);
     record.source_node = std::dynamic_pointer_cast<NodeT>(source_pin->get_owner_node()->node_from_this());
     record.sink_node   = std::dynamic_pointer_cast<NodeT>(sink_pin  ->get_owner_node()->node_from_this());
+    const erhe::graph::Link* const link = find_graph_link(source_pin, sink_pin);
+    if (link != nullptr) {
+        record.routing = get_graph_link_routing(*link);
+    }
     return record;
 }
 
@@ -150,6 +193,7 @@ private:
             erhe::graph::Pin* sink_pin   = nullptr;
             if (record.resolve(Traits::label, source_pin, sink_pin)) {
                 m_window.connect_pins(*m_asset, source_pin, sink_pin);
+                set_graph_link_routing(source_pin, sink_pin, record.routing);
             }
         }
         m_links.clear();
@@ -299,6 +343,7 @@ private:
         erhe::graph::Pin* sink_pin   = nullptr;
         if (m_link.resolve(Traits::label, source_pin, sink_pin)) {
             m_window.connect_pins(*m_asset, source_pin, sink_pin);
+            set_graph_link_routing(source_pin, sink_pin, m_link.routing);
         }
     }
 
@@ -307,6 +352,10 @@ private:
         erhe::graph::Pin* source_pin = nullptr;
         erhe::graph::Pin* sink_pin   = nullptr;
         if (m_link.resolve(Traits::label, source_pin, sink_pin)) {
+            const erhe::graph::Link* const link = find_graph_link(source_pin, sink_pin);
+            if (link != nullptr) {
+                m_link.routing = get_graph_link_routing(*link); // edited since the connection was made
+            }
             m_window.disconnect_pins(*m_asset, source_pin, sink_pin);
         }
     }

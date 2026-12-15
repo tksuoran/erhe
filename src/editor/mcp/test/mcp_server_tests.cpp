@@ -7389,6 +7389,116 @@ TEST_F(Mcp_test, scene_settings_edits_are_undoable)
     EXPECT_EQ(settings(), original);
 }
 
+// The canvas layout is saved with the graph, so every edit of it is undoable
+// (doc/editor/graph_editor.md "Undo of the canvas layout"); the automatic
+// layout that follows from building a graph records nothing.
+TEST_F(Mcp_test, graph_canvas_layout_edits_are_undoable)
+{
+    Mcp_env&    env    = Mcp_env::get();
+    Mcp_client& client = env.client();
+
+    const auto undo_depth = [&client]() -> std::size_t {
+        return client.call_tool("get_undo_redo_stack", json::object()).payload.at("undo").size();
+    };
+    const auto step = [&client](const char* tool) {
+        ASSERT_FALSE(client.call_tool(tool, json::object()).is_error) << tool;
+        advance_frames(client, 3);
+    };
+    ASSERT_FALSE(client.call_tool("create_graph_mesh", json{{"name", "canvas graph"}, {"scene_name", env.scene_name()}}).is_error);
+    ASSERT_FALSE(client.call_tool("geometry_graph_set_view", json{{"zoom", 1.0}}).is_error);
+    const auto add_node = [&client](const char* type) -> int {
+        Mcp_client::Tool_result node = client.call_tool("geometry_graph_add_node", json{{"type", type}});
+        EXPECT_FALSE(node.is_error) << node.text;
+        return node.payload.value("id", 0);
+    };
+    const int  box    = add_node("box");
+    const int  output = add_node("output");
+    const json link{{"source_node_id", box}, {"source_slot", 0}, {"sink_node_id", output}, {"sink_slot", 0}};
+    ASSERT_FALSE(client.call_tool("geometry_graph_connect", link).is_error);
+    ASSERT_TRUE(wait_until_idle(client, 30000));
+    advance_frames(client, 10);
+    const std::size_t depth = undo_depth();
+
+    const auto layout = [&client](const int node_id) -> json {
+        return client.call_tool("geometry_graph_set_node_layout", json{{"node_id", node_id}}).payload;
+    };
+    const auto routing = [&client]() -> json {
+        Mcp_client::Tool_result graph = client.call_tool("get_geometry_graph", json::object());
+        EXPECT_FALSE(graph.is_error) << graph.text;
+        const json links = graph.payload.value("links", json::array());
+        return links.empty() ? json{} : links.at(0);
+    };
+
+    // The tool, one entry for all its arguments.
+    const json box_before = layout(box);
+    ASSERT_FALSE(client.call_tool("geometry_graph_set_node_layout", json{{"node_id", box}, {"position", json::array({40, 60})}, {"width", 400}, {"input_edge", "right"}}).is_error);
+    advance_frames(client, 3);
+    const json box_after = layout(box);
+    EXPECT_EQ(box_after.at("position"), json::array({40.0, 60.0}));
+    EXPECT_EQ(undo_depth(), depth + 1);
+    step("undo");
+    EXPECT_EQ(layout(box), box_before);
+    step("redo");
+    EXPECT_EQ(layout(box), box_after);
+    step("undo");
+
+    // The position row.
+    ASSERT_FALSE(client.call_tool("set_item_property", json{{"item_id", box}, {"property", "canvas_position"}, {"value", "-30 25"}}).is_error);
+    advance_frames(client, 3);
+    EXPECT_EQ(layout(box).at("position"), json::array({-30.0, 25.0}));
+    EXPECT_EQ(undo_depth(), depth + 1);
+    step("undo");
+    EXPECT_EQ(layout(box), box_before);
+
+    // Link routing, which also survives a disconnection and its undo.
+    const json plain = routing();
+    json curve = link;
+    curve["tension"] = 0.5;
+    ASSERT_FALSE(client.call_tool("geometry_graph_set_link_curve", curve).is_error);
+    json mid_points = link;
+    mid_points["mid_points"] = json::array({json::array({100, 50})});
+    ASSERT_FALSE(client.call_tool("geometry_graph_set_link_mid_points", mid_points).is_error);
+    advance_frames(client, 3);
+    const json routed = routing();
+    EXPECT_NE(routed, plain);
+    EXPECT_EQ(undo_depth(), depth + 2);
+    ASSERT_FALSE(client.call_tool("geometry_graph_disconnect", link).is_error);
+    advance_frames(client, 3);
+    step("undo");
+    EXPECT_EQ(routing(), routed) << "a disconnection and its undo lost the link's routing";
+    step("undo");
+    step("undo");
+    EXPECT_EQ(routing(), plain);
+
+    // A drag of the node's title on the canvas is one entry. The title is above
+    // the node's first parameter widget, the topmost item below the window's header rows.
+    Mcp_client::Tool_result items = client.call_tool("get_imgui_items", json{{"window", "Geometry Graph"}, {"visible_only", true}, {"limit", 100}});
+    ASSERT_FALSE(items.is_error) << items.text;
+    float x = 0.0f;
+    float y = 100000.0f;
+    for (const json& item : items.payload.at("items")) {
+        const float item_y = item.value("center_y", 0.0f);
+        if ((item_y > 100.0f) && (item_y < y) && (item.value("height", 0.0f) < 40.0f)) {
+            x = item.value("center_x", 0.0f);
+            y = item_y;
+        }
+    }
+    ASSERT_GT(x, 0.0f) << items.text;
+    const json output_before = layout(output);
+    Mcp_client::Tool_result drag = client.call_tool("mouse_drag", json{
+        {"from", json::array({x, y - 42.0f})}, {"to", json::array({x + 90.0f, y + 8.0f})}, {"frames", 8}
+    });
+    ASSERT_FALSE(drag.is_error) << drag.text;
+    advance_frames(client, 4);
+    const bool box_moved    = (layout(box)    != box_before);
+    const bool output_moved = (layout(output) != output_before);
+    EXPECT_TRUE(box_moved != output_moved) << "the drag moves one node";
+    EXPECT_EQ(undo_depth(), depth + 1);
+    step("undo");
+    EXPECT_EQ(layout(box),    box_before);
+    EXPECT_EQ(layout(output), output_before);
+}
+
 // The canvas layout of a graph node is registered properties of
 // Graph_editor_node (doc/erhe/property_system.md section 4.5): a kind with
 // parameter properties (box) and one without (passthrough) list them, a write

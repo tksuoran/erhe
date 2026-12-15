@@ -311,6 +311,7 @@ holds them).
 
 | Property | Storage | Notes |
 |---|---|---|
+| canvas_position | bridge | vec2 canvas units; listed once the node has a position on the graph |
 | node_size | bridge | vec2 canvas units, 0 = automatic; clamped to 4096 |
 | pin_label_width | bridge | slider 0 - 400; below 20 is 0 (labels on hover) |
 | input_pin_edge, output_pin_edge | bridge | enumeration Left / Right |

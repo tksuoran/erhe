@@ -52,6 +52,7 @@ public:
     };
 
     // Canvas layout, bridged to the accessors below; the graph JSON is the serializer.
+    static const erhe::property::Property<glm::vec2> canvas_position_property;
     static const erhe::property::Property<glm::vec2> node_size_property;
     static const erhe::property::Property<float>     pin_label_width_property;
     static const erhe::property::Property<Pin_edge>  input_pin_edge_property;

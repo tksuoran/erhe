@@ -1,5 +1,7 @@
 #pragma once
 
+#include "graph_editor/graph_layout_operation.hpp"
+
 #include "erhe_imgui/imgui_window.hpp"
 
 #include "erhe_graph/link.hpp"
@@ -119,7 +121,11 @@ public:
     // are measured canvas extents, so it waits until every node has been
     // drawn with a stable size (a node can grow a frame after it first
     // appears, e.g. when a preview thumbnail arrives).
-    void request_automatic_layout();
+    enum class Layout_origin : unsigned int {
+        user_edit = 0, // recorded for undo
+        graph_build    // follows from building or opening the graph: not recorded
+    };
+    void request_automatic_layout(Layout_origin origin);
 
     // Requests a plain grid layout instead of the DAG layout: nodes in graph
     // order, row-major, each cell sized to the widest / tallest node so nothing
@@ -222,7 +228,9 @@ protected:
     // model; otherwise a model change from elsewhere (another window, MCP,
     // load) is pushed to the canvas. Call right after the canvas End(),
     // before apply_automatic_layout().
-    void sync_canvas_with_model();
+    // What it writes to the model is a user's edit of the canvas, recorded as
+    // one Graph_layout_operation per gesture.
+    void sync_canvas_with_model(App_context& context);
 
     // Canvas node id for a graph node. The graph editors draw graph nodes
     // directly, so the canvas id is the node's item id (default); the
@@ -341,7 +349,14 @@ private:
     // deleted graphs are never dereferenced - the key is only compared
     // against the live current graph.
     enum class Layout_mode : unsigned int { dag = 0, grid = 1 };
-    std::unordered_map<const erhe::graph::Graph*, Layout_mode> m_pending_layouts;
+    class Pending_layout
+    {
+    public:
+        Layout_mode   mode  {Layout_mode::dag};
+        Layout_origin origin{Layout_origin::graph_build};
+    };
+    std::unordered_map<const erhe::graph::Graph*, Pending_layout> m_pending_layouts;
+    void place_node(ax::NodeEditor::EditorContext& node_editor, erhe::graph::Node& node, const ImVec2& position, Layout_origin origin);
     bool                                            m_navigate_to_content_pending{false};
     const erhe::graph::Graph*                       m_layout_size_graph{nullptr};
     float                                           m_layout_size_sum{-1.0f};
@@ -362,6 +377,28 @@ private:
         erhe::graph::Link_curve_params           curve_params;
     };
     std::unordered_map<const erhe::graph::Link*, Synced_link_routing> m_synced_link_routing;
+
+    // The canvas edit not yet recorded: what each touched node and link was before it.
+    class Edited_node
+    {
+    public:
+        std::weak_ptr<Graph_editor_node> node;
+        Graph_node_layout                before;
+    };
+    class Edited_link
+    {
+    public:
+        std::weak_ptr<erhe::graph::Node> source_node;
+        std::weak_ptr<erhe::graph::Node> sink_node;
+        Graph_pin_record                 source_pin;
+        Graph_pin_record                 sink_pin;
+        Graph_link_routing               before;
+    };
+    std::vector<Edited_node> m_edited_nodes;
+    std::vector<Edited_link> m_edited_links;
+    void note_layout_edit  (Graph_editor_node& node);       // before the model is written
+    void note_layout_edit  (erhe::graph::Link& link);
+    void record_layout_edit(App_context& context);          // once the gesture has ended
     // Reused scratch for the context menu / shortcut selection queries
     // (cleared at point of use, capacity kept).
     std::vector<std::shared_ptr<Graph_editor_node>> m_selected_nodes_scratch;

@@ -267,13 +267,6 @@ void Node_properties_window::graph_editor_node_properties(Graph_editor_window_ba
     m_property_editor.add_entry(Property_row_id::graph_type, "Type",   [node]() { ImGui::TextUnformatted(node->get_factory_type_name().c_str()); });
     m_property_editor.add_entry(Property_row_id::graph_id_2, "Id",     [node]() { ImGui::Text("%u", static_cast<unsigned int>(node->get_id())); });
     m_property_editor.add_entry(Property_row_id::graph_window, "Window", [&window]() { ImGui::TextUnformatted(window.get_title().c_str()); });
-    m_property_editor.add_entry(Property_row_id::graph_position, "Position", [&window, node]() {
-        const ImVec2 position = window.get_node_position(*node.get());
-        float xy[2] = {position.x, position.y};
-        if (ImGui::DragFloat2("##position", xy, 1.0f)) {
-            window.set_node_position(*node.get(), ImVec2{xy[0], xy[1]});
-        }
-    });
     // Ports that grow (doc/editor/texture_graph.md): the change is an undoable operation, run out of the ImGui iteration.
     Texture_graph_window* texture_window = dynamic_cast<Texture_graph_window*>(&window);
     const std::shared_ptr<Texture_descriptor_node> descriptor_node = std::dynamic_pointer_cast<Texture_descriptor_node>(node);
@@ -430,7 +423,10 @@ void Node_properties_window::imgui()
         ImGui::PushID(id++);
         ERHE_DEFER( ImGui::PopID(); );
         ERHE_VERIFY(item);
-        item_properties(item);
+        // Shader graph nodes, which no scene saves; a scene's items have their undoable rows in Properties.
+        if (erhe::is<erhe::graph::Node>(item.get())) {
+            item_properties(item);
+        }
     }
 
     const auto selected_graph_node = get<erhe::graph::Node>(selected_items);

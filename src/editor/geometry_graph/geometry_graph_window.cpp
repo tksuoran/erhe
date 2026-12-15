@@ -307,6 +307,10 @@ auto Geometry_graph_window::describe_graph_location() -> std::string
 
 auto Geometry_graph_window::get_node_position(const Graph_editor_node& node) -> ImVec2
 {
+    // The node's own position: this canvas adopts a change made elsewhere when it is next drawn.
+    if (node.has_canvas_position()) {
+        return ImVec2{node.get_canvas_x(), node.get_canvas_y()};
+    }
     return m_node_editor->GetNodePosition(ax::NodeEditor::NodeId{node.get_id()});
 }
 
@@ -1304,7 +1308,7 @@ void Geometry_graph_window::controls_imgui()
     }
     ImGui::Text("Editing: %s", m_graph_mesh->get_name().c_str());
     if (ImGui::Button("Automatic Layout")) {
-        request_automatic_layout();
+        request_automatic_layout(Layout_origin::user_edit);
     }
     // Per-node mesh preview thumbnails on the canvas; editor-global and
     // persistent (Editor_settings_config::graph_node_previews), on by
@@ -1401,7 +1405,7 @@ void Geometry_graph_window::imgui()
     // Reconcile this window's canvas with the layout stored in the graph
     // model (node positions, link routing) - local edits flow to the model,
     // model changes from other windows / MCP flow to this canvas.
-    sync_canvas_with_model();
+    sync_canvas_with_model(m_app_context);
 
     // Pending automatic layout (palette "Automatic Layout" button); waits
     // for stable measured node sizes, then frames the result.

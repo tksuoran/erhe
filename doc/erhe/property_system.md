@@ -1630,9 +1630,9 @@ cycle when its own write reaches the funnel. A canvas drag on an expression-driv
 overwritten at the next delivery, the same way the gizmo behaves on a
 driven translation (D22).
 
-The canvas layout is four properties of `Graph_editor_node` itself, bridged
+The canvas layout is five properties of `Graph_editor_node` itself, bridged
 to its accessors and shown in the group "Node Layout" on every kind:
-`node_size`, `pin_label_width`, `input_pin_edge` and `output_pin_edge`. They
+`canvas_position`, `node_size`, `pin_label_width`, `input_pin_edge` and `output_pin_edge`. They
 carry no serialize flag either: the graph JSON holds them beside the
 parameters, and a write does not mark the node dirty.
 

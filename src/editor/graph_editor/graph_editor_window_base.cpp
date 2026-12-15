@@ -7,6 +7,7 @@
 #include "app_context.hpp"
 #include "geometry_graph/geometry_graph_window.hpp"
 #include "texture_graph/texture_graph_window.hpp"
+#include "operations/operation_stack.hpp"
 #include "tools/selection_tool.hpp"
 #include "windows/inventory_slot_payload.hpp"
 
@@ -104,7 +105,10 @@ void Graph_editor_window_base::apply_node_resize(ax::NodeEditor::EditorContext& 
     if (!node) {
         return;
     }
-    node->set_ui_size(size.x, size.y);
+    if ((size.x != node->get_ui_width()) || (size.y != node->get_ui_height())) {
+        note_layout_edit(*node);
+        node->set_ui_size(size.x, size.y);
+    }
     // Left / top edge pivots move the node; right / bottom keep Min in place.
     const ImVec2 current_position = node_editor.GetNodePosition(node_id);
     if ((current_position.x != position.x) || (current_position.y != position.y)) {
@@ -117,13 +121,13 @@ auto Graph_editor_window_base::get_layout_node_id(const erhe::graph::Node& node)
     return node.get_id();
 }
 
-void Graph_editor_window_base::request_automatic_layout()
+void Graph_editor_window_base::request_automatic_layout(const Layout_origin origin)
 {
     const erhe::graph::Graph* graph = get_current_graph();
     if (graph == nullptr) {
         return;
     }
-    m_pending_layouts[graph] = Layout_mode::dag;
+    m_pending_layouts[graph] = Pending_layout{.mode = Layout_mode::dag, .origin = origin};
     m_layout_size_sum = -1.0f;
 }
 
@@ -133,7 +137,7 @@ void Graph_editor_window_base::request_grid_layout()
     if (graph == nullptr) {
         return;
     }
-    m_pending_layouts[graph] = Layout_mode::grid;
+    m_pending_layouts[graph] = Pending_layout{.mode = Layout_mode::grid, .origin = Layout_origin::graph_build}; // of nodes just added
     m_layout_size_sum = -1.0f;
 }
 
@@ -196,7 +200,106 @@ void Graph_editor_window_base::complete_node_set(std::vector<std::shared_ptr<Gra
 {
 }
 
-void Graph_editor_window_base::sync_canvas_with_model()
+void Graph_editor_window_base::place_node(
+    ax::NodeEditor::EditorContext& node_editor,
+    erhe::graph::Node&             node,
+    const ImVec2&                  position,
+    const Layout_origin            origin
+)
+{
+    node_editor.SetNodePosition(ax::NodeEditor::NodeId{get_layout_node_id(node)}, position);
+    // With the model written here, the next sync finds nothing to record.
+    Graph_editor_node* const editor_node = dynamic_cast<Graph_editor_node*>(&node);
+    if ((origin == Layout_origin::graph_build) && (editor_node != nullptr)) {
+        editor_node->set_canvas_position(position.x, position.y);
+    }
+}
+
+void Graph_editor_window_base::note_layout_edit(Graph_editor_node& node)
+{
+    for (const Edited_node& edited : m_edited_nodes) {
+        if (edited.node.lock().get() == &node) {
+            return;
+        }
+    }
+    m_edited_nodes.push_back(
+        Edited_node{
+            .node   = std::dynamic_pointer_cast<Graph_editor_node>(node.node_from_this()),
+            .before = get_graph_node_layout(node)
+        }
+    );
+}
+
+void Graph_editor_window_base::note_layout_edit(erhe::graph::Link& link)
+{
+    const Graph_link_record<erhe::graph::Node> record = make_graph_link_record<erhe::graph::Node>(link.get_source(), link.get_sink());
+    for (const Edited_link& edited : m_edited_links) {
+        if (
+            (edited.source_node.lock() == record.source_node) && (edited.source_pin.slot == record.source_pin.slot) &&
+            (edited.sink_node  .lock() == record.sink_node  ) && (edited.sink_pin  .slot == record.sink_pin  .slot)
+        ) {
+            return;
+        }
+    }
+    m_edited_links.push_back(
+        Edited_link{
+            .source_node = record.source_node,
+            .sink_node   = record.sink_node,
+            .source_pin  = record.source_pin,
+            .sink_pin    = record.sink_pin,
+            .before      = record.routing
+        }
+    );
+}
+
+void Graph_editor_window_base::record_layout_edit(App_context& context)
+{
+    if (m_edited_nodes.empty() && m_edited_links.empty()) {
+        return;
+    }
+    if (ImGui::IsAnyMouseDown() || ImGui::IsAnyItemActive()) {
+        return; // the gesture continues
+    }
+    std::vector<Graph_layout_operation::Node_change> nodes;
+    std::vector<Graph_layout_operation::Link_change> links;
+    for (const Edited_node& edited : m_edited_nodes) {
+        const std::shared_ptr<Graph_editor_node> node = edited.node.lock();
+        if (!node) {
+            continue;
+        }
+        const Graph_node_layout after = get_graph_node_layout(*node);
+        if (after != edited.before) {
+            nodes.push_back(Graph_layout_operation::Node_change{.node = node, .before = edited.before, .after = after});
+        }
+    }
+    for (const Edited_link& edited : m_edited_links) {
+        Graph_link_record<erhe::graph::Node> record;
+        record.source_node = edited.source_node.lock();
+        record.sink_node   = edited.sink_node.lock();
+        record.source_pin  = edited.source_pin;
+        record.sink_pin    = edited.sink_pin;
+        if (!record.source_node || !record.sink_node) {
+            continue;
+        }
+        erhe::graph::Pin* const source_pin = resolve_graph_pin_record(record.source_node->get_output_pins(), record.source_pin);
+        erhe::graph::Pin* const sink_pin   = resolve_graph_pin_record(record.sink_node  ->get_input_pins (), record.sink_pin);
+        const erhe::graph::Link* const link = ((source_pin != nullptr) && (sink_pin != nullptr)) ? find_graph_link(source_pin, sink_pin) : nullptr;
+        if (link == nullptr) {
+            continue; // disconnected during the gesture
+        }
+        Graph_link_routing after = get_graph_link_routing(*link);
+        if (!(after == edited.before)) {
+            links.push_back(Graph_layout_operation::Link_change{.link = std::move(record), .before = edited.before, .after = std::move(after)});
+        }
+    }
+    m_edited_nodes.clear();
+    m_edited_links.clear();
+    if (!nodes.empty() || !links.empty()) {
+        context.operation_stack->queue(std::make_shared<Graph_layout_operation>(std::move(nodes), std::move(links)));
+    }
+}
+
+void Graph_editor_window_base::sync_canvas_with_model(App_context& context)
 {
     erhe::graph::Graph* graph = get_current_graph();
     ax::NodeEditor::EditorContext* node_editor = get_node_editor();
@@ -225,6 +328,7 @@ void Graph_editor_window_base::sync_canvas_with_model()
         } else if ((context_position.x != synced_it->second.first) || (context_position.y != synced_it->second.second)) {
             // Moved locally since the last agreement (drag, resize adopt,
             // paste, automatic layout): the model follows, live.
+            note_layout_edit(*node);
             node->set_canvas_position(context_position.x, context_position.y);
         } else if ((node->get_canvas_x() != context_position.x) || (node->get_canvas_y() != context_position.y)) {
             // Unchanged here but the model moved elsewhere (another window
@@ -260,6 +364,7 @@ void Graph_editor_window_base::sync_canvas_with_model()
             }
         } else if ((canvas_mid_points != synced_it->second.mid_points) || !(canvas_curve_params == synced_it->second.curve_params)) {
             // Edited locally (pen-tool gestures, Node Properties link rows).
+            note_layout_edit(*link);
             link->set_mid_points(canvas_mid_points);
             link->set_curve_params(canvas_curve_params);
         } else if ((canvas_mid_points != link->get_mid_points()) || !(canvas_curve_params == link->get_curve_params())) {
@@ -277,6 +382,8 @@ void Graph_editor_window_base::sync_canvas_with_model()
         );
     }
     m_synced_link_routing.swap(next_synced_links);
+
+    record_layout_edit(context);
 }
 
 void Graph_editor_window_base::apply_automatic_layout()
@@ -307,7 +414,7 @@ void Graph_editor_window_base::apply_automatic_layout()
                     }
                 }
                 if (all_on_one_spot) {
-                    m_pending_layouts[graph] = Layout_mode::dag;
+                    m_pending_layouts[graph] = Pending_layout{.mode = Layout_mode::dag, .origin = Layout_origin::graph_build};
                 }
             }
         }
@@ -373,7 +480,8 @@ void Graph_editor_window_base::apply_automatic_layout()
         m_layout_size_sum = size_sum;
         return; // sizes still settling - retry next frame
     }
-    const Layout_mode layout_mode = pending_it->second;
+    const Layout_mode   layout_mode   = pending_it->second.mode;
+    const Layout_origin layout_origin = pending_it->second.origin;
     m_pending_layouts.erase(pending_it);
 
     const auto node_size_for = [this, node_editor](const erhe::graph::Node& node) -> ImVec2 {
@@ -398,12 +506,13 @@ void Graph_editor_window_base::apply_automatic_layout()
         for (std::size_t i = 0, end = nodes.size(); i < end; ++i) {
             const std::size_t column = i % columns;
             const std::size_t row    = i / columns;
-            node_editor->SetNodePosition(
-                ax::NodeEditor::NodeId{get_layout_node_id(*nodes[i])},
+            place_node(
+                *node_editor, *nodes[i],
                 ImVec2{
                     static_cast<float>(column) * (cell.x + cell_gap),
                     static_cast<float>(row)    * (cell.y + cell_gap)
-                }
+                },
+                layout_origin
             );
         }
         m_navigate_to_content_pending = true;
@@ -566,7 +675,7 @@ void Graph_editor_window_base::apply_automatic_layout()
             float y = component_top;
             for (const std::size_t node : column) {
                 const ImVec2 size = node_size_of(node);
-                node_editor->SetNodePosition(ax::NodeEditor::NodeId{get_layout_node_id(*nodes[node])}, ImVec2{x, y});
+                place_node(*node_editor, *nodes[node], ImVec2{x, y}, layout_origin);
                 y += size.y + row_gap;
                 column_width = std::max(column_width, size.x);
             }
@@ -782,7 +891,7 @@ void Graph_editor_window_base::node_background_context_menu(ax::NodeEditor::Edit
             paste_clipboard(spawn_position);
         }
         if (ImGui::MenuItem("Automatic Layout", nullptr, false, get_current_graph() != nullptr)) {
-            request_automatic_layout();
+            request_automatic_layout(Layout_origin::user_edit);
         }
         ImGui::Separator();
         build_palette();

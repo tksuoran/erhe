@@ -453,7 +453,6 @@ enum class Property_row_id : uint32_t
     graph_type,
     graph_id_2,
     graph_window,
-    graph_position,
     graph_extra,
     graph_parameters,
     graph_source,

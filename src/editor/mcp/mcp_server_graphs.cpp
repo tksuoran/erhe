@@ -267,48 +267,87 @@ namespace {
     return false;
 }
 
+// Empty, or why the operation was refused.
+[[nodiscard]] auto execute_graph_layout(
+    App_context&                                       context,
+    std::vector<Graph_layout_operation::Node_change>&& nodes,
+    std::vector<Graph_layout_operation::Link_change>&& links
+) -> std::string
+{
+    const std::shared_ptr<Graph_layout_operation> operation = std::make_shared<Graph_layout_operation>(std::move(nodes), std::move(links));
+    return (context.operation_stack->execute_now(operation) == Operation_outcome::refused) ? operation->get_error() : std::string{};
+}
+
+// Records the routing a tool has just written to a link; empty, or why it was refused (the link has its routing back).
+[[nodiscard]] auto record_link_routing(App_context& context, erhe::graph::Link& link, const Graph_link_routing& before) -> std::string
+{
+    Graph_link_routing after = get_graph_link_routing(link);
+    if (after == before) {
+        return {};
+    }
+    erhe::graph::Pin* const source_pin = link.get_source();
+    erhe::graph::Pin* const sink_pin   = link.get_sink();
+    std::vector<Graph_layout_operation::Link_change> links;
+    links.push_back(
+        Graph_layout_operation::Link_change{
+            .link = make_graph_link_record<erhe::graph::Node>(source_pin, sink_pin), .before = before, .after = std::move(after)
+        }
+    );
+    const std::string refusal = execute_graph_layout(context, {}, std::move(links));
+    if (!refusal.empty()) {
+        set_graph_link_routing(source_pin, sink_pin, before);
+    }
+    return refusal;
+}
+
 // Shared implementation of the *_graph_set_node_layout tools: applies the
 // optional layout arguments (canvas position, ui scale, pin edges) to a
-// graph editor node and reports the resulting layout.
-[[nodiscard]] auto apply_node_layout(Graph_editor_window_base& window, Graph_editor_node& node, const json& args) -> std::string
+// graph editor node and reports the resulting layout, one undo entry.
+[[nodiscard]] auto apply_node_layout(App_context& context, Graph_editor_window_base& window, Graph_editor_node& node, const json& args) -> std::string
 {
+    const Graph_node_layout before = get_graph_node_layout(node);
+    Graph_node_layout       after  = before;
     if (args.contains("position")) {
         if (!args["position"].is_array() || (args["position"].size() != 2)) {
             return make_error_content("'position' must be an array of two numbers");
         }
-        const float x = args["position"][0].get<float>();
-        const float y = args["position"][1].get<float>();
-        window.set_node_position(node, ImVec2{x, y});
+        after.position = glm::vec2{args["position"][0].get<float>(), args["position"][1].get<float>()};
     }
-    if (args.contains("width") || args.contains("height")) {
-        if (args.contains("width") && !args["width"].is_number()) {
+    if (args.contains("width")) {
+        if (!args["width"].is_number()) {
             return make_error_content("'width' must be a number (canvas units; 0 = automatic)");
         }
-        if (args.contains("height") && !args["height"].is_number()) {
+        after.size.x = args["width"].get<float>();
+    }
+    if (args.contains("height")) {
+        if (!args["height"].is_number()) {
             return make_error_content("'height' must be a number (canvas units; 0 = automatic)");
         }
-        const float width  = args.contains("width")  ? args["width"].get<float>()  : node.get_ui_width();
-        const float height = args.contains("height") ? args["height"].get<float>() : node.get_ui_height();
-        node.set_ui_size(width, height);
+        after.size.y = args["height"].get<float>();
     }
     if (args.contains("pin_label_width")) {
         if (!args["pin_label_width"].is_number()) {
             return make_error_content("'pin_label_width' must be a number (canvas units; 0 = labels on pin hover only)");
         }
-        node.set_pin_label_width(args["pin_label_width"].get<float>());
+        after.pin_label_width = args["pin_label_width"].get<float>();
     }
-    int edge = 0;
-    if (args.contains("input_edge")) {
-        if (!parse_node_edge(args["input_edge"], edge)) {
-            return make_error_content("'input_edge' must be \"left\" or \"right\"");
-        }
-        node.set_input_pin_edge(edge);
+    if (args.contains("input_edge") && !parse_node_edge(args["input_edge"], after.input_pin_edge)) {
+        return make_error_content("'input_edge' must be \"left\" or \"right\"");
     }
-    if (args.contains("output_edge")) {
-        if (!parse_node_edge(args["output_edge"], edge)) {
-            return make_error_content("'output_edge' must be \"left\" or \"right\"");
+    if (args.contains("output_edge") && !parse_node_edge(args["output_edge"], after.output_pin_edge)) {
+        return make_error_content("'output_edge' must be \"left\" or \"right\"");
+    }
+    if (after != before) {
+        std::vector<Graph_layout_operation::Node_change> nodes;
+        nodes.push_back(
+            Graph_layout_operation::Node_change{
+                .node = std::dynamic_pointer_cast<Graph_editor_node>(node.node_from_this()), .before = before, .after = after
+            }
+        );
+        const std::string refusal = execute_graph_layout(context, std::move(nodes), {});
+        if (!refusal.empty()) {
+            return make_error_content(refusal);
         }
-        node.set_output_pin_edge(edge);
     }
     const ImVec2 position = window.get_node_position(node);
     json result;
@@ -535,7 +574,7 @@ auto Mcp_server::action_geometry_graph_add_node(const json& args) -> std::string
     // graph construction never places nodes, so without this the canvas
     // ends up a spawn-grid pile. Applied deferred, once the window has
     // drawn every node with a stable measured size.
-    window->request_automatic_layout();
+    window->request_automatic_layout(Graph_editor_window_base::Layout_origin::graph_build);
     return make_json_content(geometry_graph_node_json(*node)).dump();
 }
 
@@ -551,7 +590,7 @@ auto Mcp_server::action_geometry_graph_remove_node(const json& args) -> std::str
         return make_error_content("Node not found");
     }
     window->remove_node(std::dynamic_pointer_cast<Geometry_graph_node>(node->node_from_this()));
-    window->request_automatic_layout();
+    window->request_automatic_layout(Graph_editor_window_base::Layout_origin::graph_build);
 
     json result;
     result["removed"] = true;
@@ -681,7 +720,7 @@ auto Mcp_server::action_geometry_graph_connect(const json& args) -> std::string
     if (!connected) {
         return make_error_content("Connect failed (pin key mismatch, or the link would create a cycle)");
     }
-    window->request_automatic_layout();
+    window->request_automatic_layout(Graph_editor_window_base::Layout_origin::graph_build);
 
     json result;
     result["connected"] = true;
@@ -708,7 +747,7 @@ auto Mcp_server::action_geometry_graph_disconnect(const json& args) -> std::stri
         return make_error_content("Pin slot out of range");
     }
     window->disconnect(&source_node->get_output_pins().at(source_slot), &sink_node->get_input_pins().at(sink_slot));
-    window->request_automatic_layout();
+    window->request_automatic_layout(Graph_editor_window_base::Layout_origin::graph_build);
 
     json result;
     result["disconnected"] = true;
@@ -751,9 +790,14 @@ auto Mcp_server::action_geometry_graph_set_link_mid_points(const json& args) -> 
     // Write the MODEL (erhe::graph::Link); every window canvas adopts it on
     // its next sync pass - works with the window hidden, and the routing is
     // serialized with the graph.
+    const Graph_link_routing before = get_graph_link_routing(*graph_link);
     const bool applied = link_routing_from_json(*graph_link, mid_points_json);
     if (!applied) {
         return make_error_content("'mid_points' entries must be [x, y] pairs or {pos, mode, in, out} objects (see graph_link_routing.hpp)");
+    }
+    const std::string refusal = record_link_routing(m_context, *graph_link, before);
+    if (!refusal.empty()) {
+        return make_error_content(refusal);
     }
     // Make the routing observable in the next capture_screenshot.
     window->request_window_focus();
@@ -802,7 +846,12 @@ auto Mcp_server::action_geometry_graph_set_link_curve(const json& args) -> std::
         .continuity = std::clamp(args.value("continuity", 0.0f), -1.0f, 1.0f),
         .bias       = std::clamp(args.value("bias",       0.0f), -1.0f, 1.0f)
     };
+    const Graph_link_routing before = get_graph_link_routing(*graph_link);
     graph_link->set_curve_params(curve_params);
+    const std::string refusal = record_link_routing(m_context, *graph_link, before);
+    if (!refusal.empty()) {
+        return make_error_content(refusal);
+    }
     // Make the curve change observable in the next capture_screenshot.
     window->request_window_focus();
 
@@ -954,7 +1003,7 @@ auto Mcp_server::action_geometry_graph_set_node_layout(const json& args) -> std:
     if (node == nullptr) {
         return make_error_content("Node not found");
     }
-    return apply_node_layout(*window, *node, args);
+    return apply_node_layout(m_context, *window, *node, args);
 }
 
 namespace {
@@ -1992,7 +2041,7 @@ auto Mcp_server::action_texture_graph_add_node(const json& args) -> std::string
         const float y = args["position"][1].get<float>();
         window->set_node_position(*node, ImVec2{x, y});
     } else {
-        window->request_automatic_layout();
+        window->request_automatic_layout(Graph_editor_window_base::Layout_origin::graph_build);
     }
     return make_json_content(texture_graph_node_json(*window, *node)).dump();
 }
@@ -2009,7 +2058,7 @@ auto Mcp_server::action_texture_graph_remove_node(const json& args) -> std::stri
         return make_error_content("Node not found");
     }
     window->remove_node(std::dynamic_pointer_cast<Texture_graph_node>(node->node_from_this()));
-    window->request_automatic_layout();
+    window->request_automatic_layout(Graph_editor_window_base::Layout_origin::graph_build);
 
     json result;
     result["removed"] = true;
@@ -2149,7 +2198,7 @@ auto Mcp_server::action_texture_graph_connect(const json& args) -> std::string
     if (!connected) {
         return make_error_content("Connect failed (incompatible pin types, or the link would create a cycle)");
     }
-    window->request_automatic_layout();
+    window->request_automatic_layout(Graph_editor_window_base::Layout_origin::graph_build);
 
     json result;
     result["connected"] = true;
@@ -2176,7 +2225,7 @@ auto Mcp_server::action_texture_graph_disconnect(const json& args) -> std::strin
         return make_error_content("Pin slot out of range");
     }
     window->disconnect(&source_node->get_output_pins().at(source_slot), &sink_node->get_input_pins().at(sink_slot));
-    window->request_automatic_layout();
+    window->request_automatic_layout(Graph_editor_window_base::Layout_origin::graph_build);
 
     json result;
     result["disconnected"] = true;
@@ -3028,7 +3077,7 @@ auto Mcp_server::action_texture_graph_set_node_layout(const json& args) -> std::
     if (node == nullptr) {
         return make_error_content("Node not found");
     }
-    return apply_node_layout(*window, *node, args);
+    return apply_node_layout(m_context, *window, *node, args);
 }
 
 auto Mcp_server::action_texture_graph_group_asset(const json& args) -> std::string

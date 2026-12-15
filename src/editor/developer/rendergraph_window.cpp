@@ -367,7 +367,7 @@ void Rendergraph_window::sync_proxy_nodes(erhe::rendergraph::Rendergraph& render
     // The node set changed (first show, viewport opened / closed): re-run
     // the shared automatic layout so the graph stays readable without
     // manual arranging.
-    request_automatic_layout();
+    request_automatic_layout(Layout_origin::graph_build);
 
     m_pin_remap.clear();
     for (const auto& entry : m_proxy_nodes) {

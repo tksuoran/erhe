@@ -62,6 +62,7 @@ void Texture_graph_arity_operation::connect_links(const std::vector<Texture_grap
         erhe::graph::Pin* sink_pin   = nullptr;
         if (record.resolve(Texture_graph_op_traits::label, source_pin, sink_pin)) {
             static_cast<void>(m_window.connect_pins(*m_asset, source_pin, sink_pin));
+            set_graph_link_routing(source_pin, sink_pin, record.routing);
         }
     }
 }

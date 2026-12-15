@@ -406,6 +406,8 @@ erhe_target_sources_grouped(
     graph_editor/graph_link_routing.hpp
     graph_editor/graph_node_drag_payload.hpp
     graph_editor/graph_node_property_bridge.hpp
+    graph_editor/graph_layout_operation.cpp
+    graph_editor/graph_layout_operation.hpp
     graph_editor/graph_operations.hpp
     graph_editor/graph_serialization.hpp
     graph_editor/node_edge.hpp

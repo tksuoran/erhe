@@ -9,14 +9,6 @@ physics: `doc/editor/physics.md`.
 
 ## An agent can close
 
-- State saved with the scene is undoable (user, 2026-12-15); these edits
-  record nothing yet. Graph canvas, all graph editors: a node move and a
-  resize on the canvas, the Position row of Node Properties, a link's mid
-  points, tangents and curve (`node_properties.cpp`,
-  `Graph_editor_window_base::apply_node_resize` and
-  `sync_canvas_positions_with_model`), and the MCP `*_set_node_layout`,
-  `geometry_graph_set_link_*` tools. The raw flag checkboxes of Node
-  Properties (`item_flags`).
 - Property rows of authored item state that are still hand-written though
   undoable (`doc/editor/properties_window.md` "Row ids"), one group per
   commit: the terrain's surface settings (`properties_terrain.cpp`: they edit
