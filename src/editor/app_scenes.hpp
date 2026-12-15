@@ -85,6 +85,7 @@ public:
     void rebuild_draw_mode_proxies           ();
     // Main thread, once per frame after the transform propagation: one Curve_changed_message per curve
     // that changed in the frame (doc/editor/curves.md "Change notification"); nothing when none did.
+    void apply_terrain_surfaces(); // the settings property writes stored (Terrain::write_surface())
     void flush_curve_changes                 ();
     // Step 2 of the per-frame material schedule
     // (doc/erhe/draw_list_material_set.md D6), for every registered root:
@@ -222,6 +223,7 @@ private:
     std::vector<std::shared_ptr<erhe::scene::Mesh>>   m_display_color_meshes;
     // Scratch of flush_curve_changes(); cleared after use, capacity kept.
     std::vector<std::shared_ptr<Scene_root>>          m_curve_change_roots;
+    std::vector<std::shared_ptr<Scene_root>>          m_terrain_surface_roots;
     std::vector<std::shared_ptr<erhe::scene::Curve>>  m_changed_curves;
     std::vector<bool>                                 m_changed_curve_shapes;
     std::vector<Display_color_build>                  m_display_color_builds;

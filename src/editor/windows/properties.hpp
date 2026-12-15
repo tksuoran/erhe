@@ -71,22 +71,6 @@ enum class Kit_detach_row : unsigned int {
     shown
 };
 
-// The Terrain group's previewed sliders: the drag writes the terrain, the release records one operation.
-enum class Terrain_blend_slider : unsigned int {
-    blend_width = 0,
-    height_influence,
-    height_map_rotation,
-    height_map_scale,
-    height_map_offset,
-    wet_roughness,
-    wet_darkening,
-    macro_color_0,
-    macro_color_1,
-    macro_scale_0,
-    macro_scale_1,
-    macro_strength
-};
-
 class Properties : public erhe::imgui::Imgui_window, public Property_editor
 {
 public:
@@ -164,7 +148,7 @@ private:
     // One curve edit: a widget edit applies live; its end records one Curve_set_operation from the path at its start.
     void curve_edit(const std::shared_ptr<erhe::scene::Curve>& curve, const erhe::math::Curve_path& after, const char* what);
     void brush_placement_properties   (const erhe::scene::Node& node);
-    // A terrain's "Terrain" group (doc/editor/terrain.md "Properties"): settings, snow height and the region grid.
+    // A terrain's "Terrain" group (doc/editor/terrain.md "Properties"): read-backs, the region grid, the palette.
     void terrain_properties           (const std::shared_ptr<Terrain>& terrain);
     void terrain_region_grid          (const std::shared_ptr<Terrain>& terrain);
     void terrain_resample_buttons     (const std::shared_ptr<Terrain>& terrain);
@@ -172,15 +156,6 @@ private:
     void terrain_texture_job_row      (const std::shared_ptr<Terrain>& terrain);
     void terrain_palette_rows         (const std::shared_ptr<Terrain>& terrain);
     void terrain_surface_rule_rows    (const std::shared_ptr<Terrain>& terrain);
-    void terrain_blend_slider         (const std::shared_ptr<Terrain>& terrain, Terrain_blend_slider slider);
-    void terrain_height_map_texture   (const std::shared_ptr<Terrain>& terrain);
-    void terrain_height_map_channel   (const std::shared_ptr<Terrain>& terrain);
-    void terrain_macro_edit           (const std::shared_ptr<Terrain>& terrain, Terrain_blend_slider slider);
-    void terrain_height_map_drag      (const std::shared_ptr<Terrain>& terrain, Terrain_blend_slider slider);
-    // Writes the pre-drag value back when a previewed drag ends without its release.
-    void cancel_terrain_blend_preview ();
-    // After the rows are drawn: a drag whose row was not drawn this frame is given up (ImGui reports no deactivation).
-    void end_lost_terrain_blend_edit  ();
 
     void animation_properties         (const std::shared_ptr<erhe::scene::Animation>& animation);
     void light_properties             (erhe::scene::Light& light);
@@ -272,7 +247,7 @@ private:
     erhe::math::Curve_path   m_curve_edit_before;
 
     // The terrain group: the fill of a region the grid adds, the region a first click armed for removal and the refusal
-    // shown under the grid (each by terrain id, 0 for none), and the snow height while its drag is active.
+    // shown under the grid (each by terrain id, 0 for none).
     void reset_terrain_grid_state();
     erhe::terrain::Region_fill m_terrain_region_fill{};
     // The method and the isotropy weight of the next Texture Coordinates generate.
@@ -282,19 +257,6 @@ private:
     glm::ivec2                 m_terrain_armed_region{0, 0};
     std::size_t                m_terrain_message_id{0};
     std::string                m_terrain_message;
-    std::size_t                m_terrain_snow_edit_id{0};
-    float                      m_terrain_snow_edit{0.0f};
-    std::size_t                m_terrain_checker_edit_id{0};
-    int                        m_terrain_checker_exponent{0};
-    std::size_t                m_terrain_collision_edit_id{0};
-    int                        m_terrain_collision_level{0};
-    std::size_t                m_terrain_blend_edit_id{0}; // terrain id while a previewed drag is active
-    Terrain_blend_slider       m_terrain_blend_edit_slider{Terrain_blend_slider::blend_width};
-    float                      m_terrain_blend_edit_value{0.0f};
-    Terrain_height_map         m_terrain_height_map_edit{}; // the height map rows' previewed value
-    Terrain_macro_variation    m_terrain_macro_edit{};
-    int                        m_terrain_blend_seen_frame{0};
-    std::weak_ptr<Terrain>     m_terrain_blend_target;
     std::vector<std::shared_ptr<erhe::Item_base>> m_terrain_palette_candidates; // scratch of the palette rows
 
     // Reused scratch for the mesh-primitive material picker (cleared + refilled each use).

@@ -142,6 +142,7 @@ private:
     void clear_edit_session();
     [[nodiscard]] auto is_session_row(const erhe::property::Dependency_property& property) const -> bool;
     void end_edit   (const erhe::property::Dependency_property& property);
+    void end_held_edit(const erhe::property::Dependency_property& property); // Property_ui::Commit::on_release
     void queue_set  (const erhe::property::Dependency_property& property, const std::optional<erhe::property::Local_state>& after);
     // D3.9: a Kit_layout write of item i its node cannot take is taken back here and not queued; true when refused.
     [[nodiscard]] auto refuse_kit_write(std::size_t i, const erhe::property::Dependency_property& property, const std::optional<erhe::property::Local_state>& after) -> bool;
@@ -200,6 +201,7 @@ private:
     glm::vec3                                                m_edit_euler_degrees{0.0f}; // quaternion rows edit in Euler space
     bool                                                     m_edit_hooks_begun{false};  // the session's first live write reached the hooks
     const erhe::property::Dependency_property*               m_edit_recorded{nullptr};
+    std::optional<erhe::property::Property_value>            m_edit_held;                // Property_ui::Commit::on_release: the edited value, not written yet
     // The session's items, kept past the draw only while the session is open; released when their scene closes.
     std::shared_ptr<const std::vector<std::shared_ptr<erhe::Item_base>>> m_edit_items;
     std::optional<std::size_t>                               m_edit_sub_object;

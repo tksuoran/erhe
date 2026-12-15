@@ -295,6 +295,22 @@ inheriting and none of them serialized (session values, D5).
 |---|---|---|
 | material | member | object reference, a Material; no clear (a brush keeps a material) |
 
+### Terrain (`src/editor/terrain/terrain_surface_properties.cpp`)
+
+Group "Terrain Surface", no serialize flag (the terrain container stores them);
+a write is applied in the prepare phase (`doc/editor/terrain.md` "Surface
+settings as properties").
+
+| Property | Storage | Notes |
+|---|---|---|
+| snow_height, collision_level | bridge | written when the edit ends (`Property_ui::Commit::on_release`) |
+| checker_cells | bridge | enumeration of the powers of two; validated against the region size |
+| height_blend, blend_width, height_influence | bridge | |
+| height_map, height_map_channel, height_map_rotation, height_map_scale, height_map_offset | bridge | the map is an object reference to a texture of the scene's library |
+| texture_source | bridge | enumeration |
+| wet_roughness, wet_darkening | bridge | |
+| macro_variation, macro_color_1, macro_color_2, macro_scale_1, macro_scale_2, macro_strength | bridge | |
+
 ### Geometry_graph_mesh (`src/editor/geometry_graph/geometry_graph_mesh.cpp`)
 
 Attached to `erhe::scene::Node` (section 4.25), group "Geometry Graph Mesh".

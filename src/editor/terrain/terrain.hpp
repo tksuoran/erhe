@@ -105,6 +105,31 @@ public:
         return erhe::scene::Xformable::get_static_type() | editor::Editor_item_types::terrain;
     }
 
+    // The checker cells per region side, by value (c_checker_cells_entries).
+    enum class Checker_cells : int {};
+
+    // The surface settings (doc/editor/terrain.md "Surface settings as properties").
+    static const erhe::property::Property<float>                            snow_height_property;
+    static const erhe::property::Property<Checker_cells>                    checker_cells_property;
+    static const erhe::property::Property<int>                              collision_level_property;
+    static const erhe::property::Property<bool>                             height_blend_property;
+    static const erhe::property::Property<float>                            blend_width_property;
+    static const erhe::property::Property<float>                            height_influence_property;
+    static const erhe::property::Property<erhe::property::Object_reference> height_map_property;
+    static const erhe::property::Property<erhe::primitive::Texture_channel> height_map_channel_property;
+    static const erhe::property::Property<float>                            height_map_rotation_property;
+    static const erhe::property::Property<glm::vec2>                        height_map_scale_property;
+    static const erhe::property::Property<glm::vec2>                        height_map_offset_property;
+    static const erhe::property::Property<erhe::primitive::Texgen_mode>     texture_source_property;
+    static const erhe::property::Property<float>                            wet_roughness_property;
+    static const erhe::property::Property<float>                            wet_darkening_property;
+    static const erhe::property::Property<bool>                             macro_variation_property;
+    static const erhe::property::Property<glm::vec3>                        macro_color_1_property;
+    static const erhe::property::Property<glm::vec3>                        macro_color_2_property;
+    static const erhe::property::Property<float>                            macro_scale_1_property;
+    static const erhe::property::Property<float>                            macro_scale_2_property;
+    static const erhe::property::Property<float>                            macro_strength_property;
+
     [[nodiscard]] auto get_data       () -> erhe::terrain::Terrain_data&;
     [[nodiscard]] auto get_data       () const -> const erhe::terrain::Terrain_data&;
     [[nodiscard]] auto get_snow_height() const -> float;
@@ -125,9 +150,6 @@ public:
     // must pass blend_width_refusal() and height_influence_refusal(); the switch acts once the palette has an entry
     // and the terrain has a height map.
     void set_height_blend(Terrain_height_blend height_blend, float blend_width, float height_influence);
-    // Writes the material's transition width and height influence only, the settings unchanged (a Properties drag's
-    // preview); the values must pass the refusals. set_height_blend() or this call with the settings restores it.
-    void preview_height_blend(float blend_width, float height_influence);
     [[nodiscard]] auto get_texture_source() const -> erhe::primitive::Texgen_mode;
     // Writes the material's base color texgen mode, which the palette materials sample with; rebuilds nothing.
     void set_texture_source(erhe::primitive::Texgen_mode texture_source);
@@ -135,23 +157,22 @@ public:
     // Writes the material's own detail blend slot, the layers' shared height map; rebuilds nothing. Must pass
     // height_map_refusal().
     void set_height_map(const Terrain_height_map& height_map);
-    // Writes the material's slot only, the setting unchanged (a Properties drag's preview); must pass
-    // height_map_refusal(). set_height_map() or this call with the setting restores it.
-    void preview_height_map(const Terrain_height_map& height_map);
     // The wetness settings (doc/editor/terrain.md "Color layer"), written to the material; rebuilds nothing; must pass
     // wetness_refusal(). They act under a palette, where the chunk vertex color alpha is the wetness.
     [[nodiscard]] auto get_wetness() const -> const Terrain_wetness&;
     void set_wetness(const Terrain_wetness& wetness);
-    // Writes the material only, the settings unchanged (a Properties drag's preview); set_wetness() or this call with
-    // the settings restores it.
-    void preview_wetness(const Terrain_wetness& wetness);
     // The macro variation (doc/editor/terrain.md "Macro variation"), written to the material; rebuilds nothing; must
-    // pass macro_variation_refusal(). preview_macro_variation() writes the material only (a Properties drag).
+    // pass macro_variation_refusal().
     [[nodiscard]] auto get_macro_variation() const -> const Terrain_macro_variation&;
     void set_macro_variation(const Terrain_macro_variation& macro_variation);
-    void preview_macro_variation(const Terrain_macro_variation& macro_variation);
     // Rebuilds the chunks only when the snow height changes, the bodies only when the collision level does.
     auto set_surface(App_context& context, const Terrain_surface& surface) -> Terrain_surface_rebuild;
+    // The write of a property: stores the settings and queues the terrain at its Terrain_system, whose prepare phase
+    // step runs apply_written_surface(). Any ImGui-time edit may call it.
+    void write_surface(const Terrain_surface& surface);
+    // Writes the material, and rebuilds what is built for another snow height or collision level.
+    void apply_written_surface(App_context& context);
+    [[nodiscard]] auto has_written_surface() const -> bool { return m_surface_written; }
 
     // The surface materials (doc/editor/terrain.md "Surface materials").
     [[nodiscard]] auto get_palette     () const -> const Terrain_palette&;
@@ -286,6 +307,9 @@ private:
     float                                        m_snow_height{default_snow_height};
     int                                          m_checker_cells{default_checker_cells};
     int                                          m_collision_level{default_collision_level};
+    float                                        m_built_snow_height{default_snow_height};         // the chunks'
+    int                                          m_built_collision_level{default_collision_level}; // the bodies'
+    bool                                         m_surface_written{false}; // not applied yet
     Terrain_height_blend                         m_height_blend{default_height_blend};
     float                                        m_blend_width{default_blend_width};
     float                                        m_height_influence{default_height_influence};

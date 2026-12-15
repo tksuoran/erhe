@@ -1042,6 +1042,7 @@ erhe_target_sources_grouped(
     task_guard.cpp
     task_guard.hpp
     terrain/terrain.cpp
+    terrain/terrain_surface_properties.cpp
     terrain/terrain.hpp
     terrain/terrain_content_follow.cpp
     terrain/terrain_content_follow.hpp

@@ -166,12 +166,29 @@ void Terrain_system::register_terrain(Terrain& terrain)
     }
     if (std::find(m_terrains.begin(), m_terrains.end(), &terrain) == m_terrains.end()) {
         m_terrains.push_back(&terrain);
+        if (terrain.has_written_surface()) {
+            queue_written_surface(terrain);
+        }
     }
+}
+
+void Terrain_system::queue_written_surface(Terrain& terrain)
+{
+    m_written_surfaces.push_back(&terrain);
+}
+
+void Terrain_system::apply_written_surfaces(App_context& context)
+{
+    for (Terrain* const terrain : m_written_surfaces) {
+        terrain->apply_written_surface(context);
+    }
+    m_written_surfaces.clear();
 }
 
 void Terrain_system::unregister_terrain(Terrain& terrain)
 {
     std::erase(m_terrains, &terrain);
+    std::erase(m_written_surfaces, &terrain);
     terrain.forget_stored();
     // A result would land in a terrain outside every scene; the removal's undo brings it back without the job.
     const std::shared_ptr<Texture_map_job>& job = terrain.get_texture_map_job();

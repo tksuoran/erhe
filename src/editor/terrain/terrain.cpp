@@ -119,7 +119,8 @@ auto Terrain::get_chunk_root() const -> const std::shared_ptr<erhe::scene::Node>
 auto Terrain::set_snow_height(App_context& context, const float snow_height) -> std::size_t
 {
     ERHE_VERIFY(!snow_height_refusal(snow_height).has_value());
-    m_snow_height = snow_height;
+    m_snow_height       = snow_height;
+    m_built_snow_height = snow_height;
     return update_all_chunks(context);
 }
 
@@ -163,11 +164,6 @@ auto Terrain::get_macro_variation() const -> const Terrain_macro_variation&
 void Terrain::set_macro_variation(const Terrain_macro_variation& macro_variation)
 {
     m_macro_variation = macro_variation;
-    preview_macro_variation(macro_variation);
-}
-
-void Terrain::preview_macro_variation(const Terrain_macro_variation& macro_variation)
-{
     ERHE_VERIFY(!macro_variation_refusal(macro_variation).has_value());
     m_material->set_lock_edit(false);
     m_material->set_macro_variation(
@@ -191,11 +187,6 @@ auto Terrain::get_wetness() const -> const Terrain_wetness&
 void Terrain::set_wetness(const Terrain_wetness& wetness)
 {
     m_wetness = wetness;
-    preview_wetness(wetness);
-}
-
-void Terrain::preview_wetness(const Terrain_wetness& wetness)
-{
     ERHE_VERIFY(!wetness_refusal(wetness).has_value());
     // The terrain's own write to its sealed part; the chunk vertex color alpha is the wetness under a palette.
     m_material->set_lock_edit(false);
@@ -217,11 +208,6 @@ auto Terrain::get_height_map() const -> const Terrain_height_map&
 void Terrain::set_height_map(const Terrain_height_map& height_map)
 {
     m_height_map = height_map;
-    preview_height_map(height_map);
-}
-
-void Terrain::preview_height_map(const Terrain_height_map& height_map)
-{
     ERHE_VERIFY(!height_map_refusal(height_map).has_value());
     // The terrain's own write to its sealed part. Its detail blend switch stays off: the slot is the layers' height.
     const erhe::primitive::Material_texture_sampler& slot = m_material->get_data().texture_samplers.detail_blend;
@@ -283,16 +269,6 @@ void Terrain::set_height_blend(const Terrain_height_blend height_blend, const fl
     m_material->set_lock_edit(true);
 }
 
-void Terrain::preview_height_blend(const float blend_width, const float height_influence)
-{
-    ERHE_VERIFY(!blend_width_refusal(blend_width).has_value());
-    ERHE_VERIFY(!height_influence_refusal(height_influence).has_value());
-    m_material->set_lock_edit(false);
-    m_material->set_detail_blend_transition_width(blend_width);
-    m_material->set_detail_blend_height_influence(height_influence);
-    m_material->set_lock_edit(true);
-}
-
 auto Terrain::set_surface(App_context& context, const Terrain_surface& surface) -> Terrain_surface_rebuild
 {
     Terrain_surface_rebuild rebuild{};
@@ -309,6 +285,45 @@ auto Terrain::set_surface(App_context& context, const Terrain_surface& surface) 
         rebuild.chunks = set_snow_height(context, surface.snow_height);
     }
     return rebuild;
+}
+
+void Terrain::write_surface(const Terrain_surface& surface)
+{
+    m_snow_height      = surface.snow_height;
+    m_checker_cells    = surface.checker_cells;
+    m_collision_level  = surface.collision_level;
+    m_height_blend     = surface.height_blend;
+    m_blend_width      = surface.blend_width;
+    m_height_influence = surface.height_influence;
+    m_texture_source   = surface.texture_source;
+    m_height_map       = surface.height_map;
+    m_wetness          = surface.wetness;
+    m_macro_variation  = surface.macro_variation;
+    if (m_surface_written) {
+        return;
+    }
+    m_surface_written = true;
+    Terrain_system* const system = find_terrain_system(*this);
+    if (system != nullptr) { // else register_terrain() queues it
+        system->queue_written_surface(*this);
+    }
+}
+
+void Terrain::apply_written_surface(App_context& context)
+{
+    if (!m_surface_written) {
+        return;
+    }
+    m_surface_written = false;
+    const bool snow_height_changed     = (m_snow_height     != m_built_snow_height);
+    const bool collision_level_changed = (m_collision_level != m_built_collision_level);
+    static_cast<void>(set_surface(context, get_surface())); // the material; the settings are the stored ones
+    if (collision_level_changed) {
+        static_cast<void>(set_collision_level(context, m_collision_level));
+    }
+    if (snow_height_changed) {
+        static_cast<void>(set_snow_height(context, m_snow_height));
+    }
 }
 
 auto Terrain::get_palette() const -> const Terrain_palette&
@@ -397,7 +412,8 @@ auto Terrain::get_collision_level() const -> int
 auto Terrain::set_collision_level(App_context& context, const int collision_level) -> std::size_t
 {
     ERHE_VERIFY(!collision_level_refusal(collision_level).has_value());
-    m_collision_level = collision_level;
+    m_collision_level       = collision_level;
+    m_built_collision_level = collision_level;
     Terrain_system* const system = find_terrain_system(*this);
     if (system == nullptr) {
         return 0;

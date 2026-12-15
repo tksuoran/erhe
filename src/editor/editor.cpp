@@ -1916,6 +1916,11 @@ public:
             m_transform_update_stats_tracker->sample_frame(*m_app_scenes.get());
         }
 
+        // The terrain settings property edits have stored: the material, the chunks and the bodies are
+        // written here, outside the ImGui iteration, before the draw lists take the rebuilt chunks.
+        erhe::log::set_breadcrumb("tick: apply_terrain_surfaces");
+        m_app_scenes->apply_terrain_surfaces();
+
         // Apply queued draw list changes (register / unregister / flags from
         // this frame's edits and async loads) after transform propagation
         // (registration samples node world transforms, R10b) and before the

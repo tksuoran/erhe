@@ -58,6 +58,9 @@ migrated" table lists the hand-written rows that are authored state; section
    writes commit at once and reach no hook. The one hook is the kit layout
    move preview and move hook of a transform row drag
    (`doc/editor/level_tools.md` "Live layout preview").
+   A property registered with `Property_ui::Commit::on_release` is not written
+   during its edit: the row shows the edited value, the write and its one undo
+   entry are made when the edit ends, and no hook runs.
 5. An edit the window gives up records nothing: the live-written values go
    back to the ones from before the edit and the hooks end. Every owner of
    a `Dependency_property_rows` (the Properties window, the Node Properties

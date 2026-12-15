@@ -11,10 +11,9 @@ physics: `doc/editor/physics.md`.
 
 - Property rows of authored item state that are still hand-written though
   undoable (`doc/editor/properties_window.md` "Row ids"), one group per
-  commit: the terrain's surface settings (`properties_terrain.cpp`: they edit
-  a copy, commit on release through `Terrain_surface_operation` and preview
-  into the material, so the generic row first needs a way to do the same),
-  the curve, and the scene's settings (`scene_override_properties`).
+  commit: the curve (`curve_properties`) and the scene's settings
+  (`scene_override_properties`). The terrain's palette and surface rule stay
+  list editors.
 - A rigid body on an animated node rewrites the node's base transform
   each physics step, conflicting with the animated layer (seen
   2026-09-12; not checked since).

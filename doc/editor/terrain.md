@@ -827,6 +827,30 @@ logged at info and shown under the button, and otherwise the make and the
 `Terrain_create_operation` run at the start of the next frame, outside the
 ImGui iteration (the chunk build uploads buffers).
 
+## Surface settings as properties
+
+The scalar settings of `Terrain_surface` - snow height, checker cells, collision
+level, the height blend and its height map, the texture source, the wetness and
+the macro variation - are registered properties of `Terrain`
+(`terrain/terrain_surface_properties.cpp`), shown in the group "Terrain
+Surface". They are bridged to the terrain's members, validated by the
+refusals every input uses, and carry no serialize flag: the terrain container
+stores them.
+
+- A write (`Terrain::write_surface()`) stores the settings and queues the
+  terrain at its `Terrain_system`; `App_scenes::apply_terrain_surfaces()`, a
+  prepare phase step outside the ImGui iteration, then writes the material, and
+  rebuilds the chunks or the bodies when the snow height or the collision level
+  differs from the one they were built for. So a drag of a setting the material
+  holds is seen in every step of it.
+- Snow Height and Collision Level are `Property_ui::Commit::on_release`: the row
+  shows the dragged value, and the one write at its end makes the one rebuild.
+- Checker Cells is a list of the powers of two; the counts above the region size
+  are listed disabled.
+- An edit is one `Property_set_operation`. `Terrain_surface_operation` is the
+  form MCP `terrain_set_surface` records: several settings in one entry, applied
+  at once with the rebuild counts for its reply.
+
 ## Properties
 
 A single selected terrain shows the Terrain group in the Properties window
@@ -840,14 +864,6 @@ A single selected terrain shows the Terrain group in the Properties window
   (`write_terrain_resample_refusal()`) is disabled with the reason under
   it. MCP addresses them as `Resolution.upsample` and
   `Resolution.downsample` (item roles).
-- Snow Height: the drag edits a copy, and its release queues one
-  `Terrain_surface_operation`, so the chunks are rebuilt once per
-  committed edit.
-- Checker Cells: a slider over the exponent of the allowed counts, showing
-  the count and the cell size in metres; it edits a copy, and its release
-  queues one `Terrain_surface_operation`.
-- Collision Level: a slider 0 .. 4 that edits a copy; its release queues
-  one `Terrain_surface_operation`.
 - New Region Fill: the fill widgets of the Create form, for the regions the
   grid adds (default flat at 0 m).
 - Regions: a grid of the region layout's columns (i, to the right) and rows
@@ -870,30 +886,6 @@ A single selected terrain shows the Terrain group in the Properties window
 - Surface Rule: Flat, Steep and Snow combos listing "(unset: entry 0)" and the
   eight entries by material name; a pick queues one `Terrain_palette_operation`
   of the rule.
-- Height Blend: a checkbox; a click queues one `Terrain_surface_operation`.
-  Its tooltip states the order rule and that without a height map the
-  entries blend linearly.
-- Blend Width and Height Influence: sliders 0 .. 1 whose drag writes the
-  terrain material only (`Terrain::preview_height_blend()`, deferred to the
-  next frame's start; the values rebuild nothing), so the look follows it
-  while the terrain's settings, which a save stores, keep the committed
-  value. The release queues one `Terrain_surface_operation`, so undo returns
-  to the pre-drag value. A drag that ends without a release (its row not
-  drawn in a frame, a selection or target change, the window hidden), without
-  a change or with a refused value writes the committed settings back to the
-  material and records nothing.
-- Height Map: an `item_reference_imgui()` field of the library's textures
-  (drop a texture, pick one, clear); a change queues one
-  `Terrain_surface_operation` of the height map, and a texture not in the
-  scene's library is refused and logged at info. Height Channel: a combo of
-  r, g, b and a; a pick queues one operation. Height Map Rotation (degrees),
-  Height Map Scale and Height Map Offset (two components each): drags that
-  preview on the terrain material as Blend Width does
-  (`Terrain::preview_height_map()`) and record one operation at the release.
-  The rows follow Height Influence, below the region grid.
-- Texture Source: a combo of the texgen modes ("World XZ", "Terrain UV",
-  ...), below the region grid; a pick queues one
-  `Terrain_surface_operation`.
 - Texture Coordinates, last in the group so the rows above the region grid
   keep it in the pane: the stored state (none, or current or out of date
   with the method; then the area error, the anisotropy and the flatness
@@ -924,17 +916,6 @@ A single selected terrain shows the Terrain group in the Properties window
   operation is queued; then the last outcome, with the rebuilt chunk count
   when applied and the reason otherwise. The bar reads the job's progress
   under its mutex, which the worker holds only for a progress write.
-- Wet Roughness and Wet Darkening ("Color layer"), last in the group: sliders
-  0 .. 1 that preview on the terrain material while dragged
-  (`Terrain::preview_wetness()`) and record one `Terrain_surface_operation`
-  at the release, as Blend Width does.
-- Macro Variation ("Macro variation"), after them: a checkbox (one
-  operation per click), Macro Color 1 and 2 (`ColorEdit3` of the linear
-  values without the picker popup, in a group so the three fields are one
-  edit), Macro Scale 1 and 2 (drags in metres) and Macro Strength (a slider
-  0 .. 1); each previews on the terrain material while edited
-  (`Terrain::preview_macro_variation()`) and records one
-  `Terrain_surface_operation` at the release.
 
 ## Strokes
 
@@ -1159,7 +1140,7 @@ under a palette, and without one it is stored and carried but not drawn.
   edit rebuilds no chunk and no body. `Terrain_surface_operation` edits them
   (`wet_roughness`, `wet_darkening` of `Terrain_surface_change`), the store
   keeps them in the terrain record (a record without them opens with the
-  defaults), the Properties rows "Wet Roughness" and "Wet Darkening" and
+  defaults), the properties `wet_roughness` and `wet_darkening` and
   `terrain_set_surface` set them, and `terrain_get` reports them.
 - The Tint Color is a linear factor per channel, 0 .. 1, as every color edit
   of the editor (a material's base color, the Paint tool's vertex color);

@@ -42,6 +42,9 @@ public:
     // Scene_root::register_node / unregister_node report every terrain entering and leaving the scene.
     void register_terrain  (Terrain& terrain);
     void unregister_terrain(Terrain& terrain);
+    // Terrain::write_surface() queues; App_scenes::apply_terrain_surfaces() applies, in the prepare phase.
+    void queue_written_surface (Terrain& terrain);
+    void apply_written_surfaces(App_context& context);
 
     // A terrain container that did not read, or holds what this scene does not know, and why: no store writes to it.
     void set_unreadable_container(const std::filesystem::path& container, std::string_view reason);
@@ -125,6 +128,7 @@ private:
 
     Scene_root&                              m_scene_root;
     std::vector<Terrain*>                    m_terrains;
+    std::vector<Terrain*>                    m_written_surfaces; // of m_terrains
     std::map<std::filesystem::path, std::string>             m_unreadable_containers;
     std::map<std::filesystem::path, std::set<std::uint64_t>> m_known_storage_ids;
     std::map<std::filesystem::path, std::string>             m_container_tokens;

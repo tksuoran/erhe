@@ -16,6 +16,7 @@
 #include "scene/scene_commit_queue.hpp"
 #include "scene/scene_root.hpp"
 #include "scene/scene_settings_resolve.hpp"
+#include "terrain/terrain_system.hpp"
 #include "game/scene_characters.hpp"
 #include "time.hpp"
 #include "config/generated/physics_config.hpp"
@@ -289,6 +290,22 @@ void App_scenes::rebuild_display_colors()
         m_display_color_meshes.clear();
     }
     m_display_color_roots.clear();
+}
+
+void App_scenes::apply_terrain_surfaces()
+{
+    ERHE_PROFILE_FUNCTION();
+
+    {
+        const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
+        m_terrain_surface_roots = m_scene_roots;
+    }
+    for (const std::shared_ptr<Scene_root>& scene_root : m_terrain_surface_roots) {
+        if (!is_saving(*scene_root)) {
+            scene_root->get_terrain_system().apply_written_surfaces(m_context);
+        }
+    }
+    m_terrain_surface_roots.clear();
 }
 
 void App_scenes::flush_curve_changes()

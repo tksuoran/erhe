@@ -895,6 +895,11 @@ void Dependency_property_rows::row(Property_editor& editor, const Dependency_pro
             for (std::size_t i = 1; i < m_items->size(); ++i) {
                 mixed |= mixed_mask(original, target(i)->get_value(property));
             }
+            const bool hold = (metadata.ui.commit == Property_ui::Commit::on_release);
+            if (hold && is_session_row(property) && m_edit_held.has_value()) {
+                value = m_edit_held.value();
+                mixed = 0u;
+            }
             const bool read_only = property.is_read_only() || sealed;
             ImGui::BeginDisabled(read_only);
             bool immediate = false;
@@ -914,7 +919,12 @@ void Dependency_property_rows::row(Property_editor& editor, const Dependency_pro
                 if (is_session_row(property) && (m_edit_seen_frame >= (ImGui::GetFrameCount() - 1))) {
                     m_edit_seen_frame = ImGui::GetFrameCount();
                 }
-                if (changed) {
+                if (changed && hold) {
+                    if (!is_session_row(property)) {
+                        begin_edit(property);
+                    }
+                    m_edit_held = value;
+                } else if (changed) {
                     if (!is_session_row(property)) {
                         begin_edit(property); // keyboard edits can change without a separate activation frame
                     }
@@ -933,7 +943,11 @@ void Dependency_property_rows::row(Property_editor& editor, const Dependency_pro
                 }
                 // Before the activation: Tab to the next component of a row ends one edit and begins the next in one frame.
                 if (ImGui::IsItemDeactivatedAfterEdit()) {
-                    end_edit(property);
+                    if (hold) {
+                        end_held_edit(property);
+                    } else {
+                        end_edit(property);
+                    }
                 } else if (is_session_row(property) && ImGui::IsItemDeactivated()) {
                     abandon_edit(); // activated, never edited
                 }
@@ -1432,8 +1446,10 @@ auto Dependency_property_rows::draw_widget(
             if (ImGui::BeginCombo("##", std::string{current_label}.c_str())) {
                 if (info != nullptr) {
                     for (const erhe::property::Enum_entry& entry : info->get_entries()) {
-                        const bool selected = !any_mixed && (entry.value == current);
-                        if (ImGui::Selectable(std::string{entry.label}.c_str(), selected) && !selected) {
+                        const bool  selected = !any_mixed && (entry.value == current);
+                        std::string refusal; // an entry this object cannot take is listed disabled
+                        const bool  allowed  = selected || target(0)->validate_value(property, erhe::property::Enum_value{entry.value}, refusal);
+                        if (ImGui::Selectable(std::string{entry.label}.c_str(), selected, allowed ? ImGuiSelectableFlags_None : ImGuiSelectableFlags_Disabled) && !selected) {
                             value   = erhe::property::Enum_value{entry.value};
                             changed = true;
                         }
@@ -1523,6 +1539,7 @@ void Dependency_property_rows::clear_edit_session()
 {
     m_edit_property   = nullptr;
     m_edit_recorded   = nullptr;
+    m_edit_held.reset();
     m_edit_items.reset();
     m_edit_sub_object.reset();
     m_edit_seen_frame = 0;
@@ -1588,6 +1605,25 @@ void Dependency_property_rows::release_edit_items(const std::function<bool(const
     m_edit_items     = std::move(remaining);
     m_edit_before    = std::move(before);
     m_edit_abandoned = true;
+}
+
+void Dependency_property_rows::end_held_edit(const Dependency_property& property)
+{
+    if (is_session_row(property) && m_edit_held.has_value()) {
+        const Property_value value = m_edit_held.value();
+        bool        differs = false;
+        std::string refusal;
+        for (std::size_t i = 0; (i < m_items->size()) && refusal.empty(); ++i) {
+            differs = differs || !(target(i)->get_value(property) == value);
+            static_cast<void>(target(i)->validate_value(property, value, refusal));
+        }
+        if (!refusal.empty()) {
+            log_operations->info("property '{}' edit refused: {}", property.get_name(), refusal);
+        } else if (differs) {
+            queue_set(property, value);
+        }
+    }
+    clear_edit_session();
 }
 
 void Dependency_property_rows::end_edit(const Dependency_property& property)

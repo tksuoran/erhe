@@ -51,7 +51,7 @@ Launches a headless editor (ERHE_AI_DRIVER=1, stopped by its own pid) and checks
   the Create window's Terrain form makes a terrain of its defaults; the Properties window with the terrain selected
   shows the Terrain group (a capture_screenshot whose allocated region cells are drawn in their color), its grid
   submits a few dozen cells with a region 3000 regions away, a click on a + cell adds a region, two clicks on it
-  remove it, a selection change and an MCP add drop an armed removal, a drag of Snow Height and a drag of Checker
+  remove it, a selection change and an MCP add drop an armed removal, a drag of Snow Height and a pick of Checker
   Cells record one undo entry each;
   the group logs no warning or error;
 - sculpt: on a flat terrain one raise dab raises the centre sample by strength times the time step and leaves a
@@ -1781,7 +1781,41 @@ def click_cell(editor, window, region):
 
 def item_by_label(editor, window, label):
     items = editor.call("get_imgui_items", {"window": window, "limit": 3000, "visible_only": False, "label_contains": label}).get("items", [])
-    return next((item for item in items if (item.get("label") == label) or (item.get("display_label") == label) or item.get("display_label", "").startswith(label + ".")), None)
+    # "* " marks a property row whose value differs from the default.
+    names = [(item, item.get("display_label", "").removeprefix("* ")) for item in items]
+    return next((item for item, name in names if (item.get("label") == label) or (name == label) or name.startswith(label + ".")), None)
+
+
+def open_terrain_groups(editor, window):
+    """Opens the groups of the selected terrain: its settings' property rows and the hand-written rows."""
+    for group in ("Terrain Surface", "Terrain"):
+        headers = [i for i in editor.call("get_imgui_items", {"window": window, "limit": 3000, "visible_only": False, "label_contains": group}).get("items", [])
+                   if (i.get("display_label") == group) and i.get("status", {}).get("openable")]
+        if headers and not headers[-1].get("status", {}).get("opened"):
+            editor.call("imgui_scroll_to_item", {"window": window, "id": headers[-1]["id"]})
+            editor.call("imgui_click", {"window": window, "id": headers[-1]["id"]})
+            editor.wait_idle()
+
+
+def pick_in_combo(editor, window, label, entry):
+    """Opens the combo of the labelled row and clicks the entry; False when either is not listed."""
+    item = item_by_label(editor, window, label)
+    if item is None:
+        return False
+    editor.call("imgui_scroll_to_item", {"window": window, "id": item["id"], "align": "center"})
+    editor.wait_frames(2)
+    editor.call("imgui_click", {"window": window, "id": item["id"]})
+    editor.wait_frames(2)
+    popups = [w.get("name") for w in editor.call("get_imgui_windows").get("windows", []) if w.get("name", "").startswith("##Combo") and not w.get("hidden", True)]
+    picked = item_by_label(editor, popups[0], entry) if popups else None
+    if picked is None:
+        return False
+    # The popup may list more entries than it shows.
+    editor.call("imgui_scroll_to_item", {"window": popups[0], "id": picked["id"]})
+    editor.wait_frames(2)
+    editor.call("imgui_click", {"window": popups[0], "id": picked["id"]})
+    editor.wait_idle()
+    return True
 
 
 def run_regions_ui(editor, scene, hash0):
@@ -1811,12 +1845,7 @@ def run_regions_ui(editor, scene, hash0):
     editor.call("set_window_visibility", {"title": properties, "visible": True, "focus": True})
     editor.call("select_items", {"scene_name": scene, "ids": [terrain_id]})
     editor.wait_idle()
-    headers = [i for i in editor.call("get_imgui_items", {"window": properties, "limit": 3000, "visible_only": False, "label_contains": "Terrain"}).get("items", [])
-               if (i.get("display_label") == "Terrain") and i.get("status", {}).get("openable")]
-    if headers and not headers[-1].get("status", {}).get("opened"):
-        editor.call("imgui_scroll_to_item", {"window": properties, "id": headers[-1]["id"]})
-        editor.call("imgui_click", {"window": properties, "id": headers[-1]["id"]})
-        editor.wait_idle()
+    open_terrain_groups(editor, properties)
     cells = region_cells(editor, properties)
     if (0, 0) in cells:
         editor.call("imgui_scroll_to_item", {"window": properties, "label": cells[(0, 0)]["display_label"], "align": "center"})
@@ -1893,19 +1922,13 @@ def run_regions_ui(editor, scene, hash0):
     editor.wait_idle()
     check("regions: undo of the snow height edit gives 120 m back", terrain_get(editor, scene).get("snow_height") == 120.0)
 
-    # The Checker Cells slider: a drag to the right records one entry with a denser power of two, the heights unchanged.
+    # The Checker Cells combo lists the powers of two; a pick is one entry, the heights unchanged.
     depth = undo_depth(editor)
-    cells_item = item_by_label(editor, properties, "Checker Cells")
-    if cells_item is not None:
-        editor.call("imgui_scroll_to_item", {"window": properties, "id": cells_item["id"]})
-        rect = editor.call("get_imgui_item_rect", {"window": properties, "id": cells_item["id"]})
-        x, y = rect["center_x"], rect["center_y"]
-        editor.call("mouse_drag", {"from": [x, y], "to": [x + 60.0, y], "frames": 10})
-        editor.wait_idle()
+    picked = pick_in_combo(editor, properties, "Checker Cells", "32")
     after = terrain_get(editor, scene)
     cells = after.get("checker_cells", 16)
-    check("regions: a drag of Checker Cells records one entry with a denser power of two, the snow height and the heights unchanged",
-          (cells_item is not None) and (cells > 16) and ((cells & (cells - 1)) == 0) and (after.get("snow_height") == 120.0)
+    check("regions: a pick of 32 in Checker Cells records one entry, the snow height and the heights unchanged",
+          picked and (cells == 32) and (after.get("snow_height") == 120.0)
           and (after.get("hash") == hash0) and (undo_depth(editor) == depth + 1), f"cells {cells}, depth {undo_depth(editor) - depth}")
     editor.call("undo")
     editor.wait_idle()
@@ -5179,12 +5202,7 @@ def run_surface_height_blend_properties(editor, scene):
     editor.call("set_window_visibility", {"title": properties, "visible": True, "focus": True})
     editor.call("select_items", {"scene_name": scene, "ids": [terrain_id]})
     editor.wait_idle()
-    headers = [i for i in editor.call("get_imgui_items", {"window": properties, "limit": 3000, "visible_only": False, "label_contains": "Terrain"}).get("items", [])
-               if (i.get("display_label") == "Terrain") and i.get("status", {}).get("openable")]
-    if headers and not headers[-1].get("status", {}).get("opened"):
-        editor.call("imgui_scroll_to_item", {"window": properties, "id": headers[-1]["id"]})
-        editor.call("imgui_click", {"window": properties, "id": headers[-1]["id"]})
-        editor.wait_idle()
+    open_terrain_groups(editor, properties)
 
     def row_rect(label):
         item = item_by_label(editor, properties, label)
@@ -6005,12 +6023,7 @@ def run_resample(editor):
     editor.call("set_window_visibility", {"title": properties, "visible": True, "focus": True})
     editor.call("select_items", {"scene_name": scene, "ids": [fine_before["id"]]})
     editor.wait_idle()
-    headers = [i for i in editor.call("get_imgui_items", {"window": properties, "limit": 3000, "visible_only": False, "label_contains": "Terrain"}).get("items", [])
-               if (i.get("display_label") == "Terrain") and i.get("status", {}).get("openable")]
-    if headers and not headers[-1].get("status", {}).get("opened"):
-        editor.call("imgui_scroll_to_item", {"window": properties, "id": headers[-1]["id"]})
-        editor.call("imgui_click", {"window": properties, "id": headers[-1]["id"]})
-        editor.wait_idle()
+    open_terrain_groups(editor, properties)
     fine_up = item_by_label(editor, properties, "Resolution.upsample")
     fine_down = item_by_label(editor, properties, "Resolution.downsample")
     editor.call("select_items", {"scene_name": scene, "ids": [terrain_id]})
@@ -6813,12 +6826,7 @@ def run_uv_properties(editor):
     editor.call("set_window_visibility", {"title": properties, "visible": True, "focus": True})
     editor.call("select_items", {"scene_name": scene, "ids": [created["id"]]})
     editor.wait_idle()
-    headers = [i for i in editor.call("get_imgui_items", {"window": properties, "limit": 3000, "visible_only": False, "label_contains": "Terrain"}).get("items", [])
-               if (i.get("display_label") == "Terrain") and i.get("status", {}).get("openable")]
-    if headers and not headers[-1].get("status", {}).get("opened"):
-        editor.call("imgui_scroll_to_item", {"window": properties, "id": headers[-1]["id"]})
-        editor.call("imgui_click", {"window": properties, "id": headers[-1]["id"]})
-        editor.wait_idle()
+    open_terrain_groups(editor, properties)
     generate = uv_properties_item(editor, "Texture Coordinates.generate")
     clear = uv_properties_item(editor, "Texture Coordinates.clear")
     check("uv: the Properties Texture Coordinates row has Generate enabled and Clear disabled on a terrain without coordinates, and no job row",
@@ -6871,27 +6879,10 @@ def run_uv_properties(editor):
 
     # The Texture Source combo: a pick of Terrain UV in its popup is one undo entry.
     depth = undo_depth(editor)
-    source = uv_properties_item(editor, "Texture Source")
-    picked = None
-    if source is not None:
-        editor.call("imgui_scroll_to_item", {"window": properties, "id": source["id"], "align": "center"})
-        editor.wait_frames(2)
-        source = uv_properties_item(editor, "Texture Source")
-    if source is not None:
-        editor.call("imgui_click", {"window": properties, "id": source["id"]})
-        editor.wait_frames(2)
-        popups = [w.get("name") for w in editor.call("get_imgui_windows").get("windows", []) if w.get("name", "").startswith("##Combo") and not w.get("hidden", True)]
-        if popups:
-            picked = item_by_label(editor, popups[0], "Terrain UV")
-            if picked is not None:
-                # The entry is the last of a list longer than the popup shows.
-                editor.call("imgui_scroll_to_item", {"window": popups[0], "id": picked["id"]})
-                editor.wait_frames(2)
-                editor.call("imgui_click", {"window": popups[0], "id": picked["id"]})
-                editor.wait_idle()
+    picked = pick_in_combo(editor, properties, "Texture Source", "Terrain UV")
     check("uv: the Properties Texture Source combo lists Terrain UV, and its pick sets the source as one undo entry",
-          (source is not None) and (picked is not None) and (uv_state(editor, scene).get("texture_source") == "terrain_uv") and (undo_depth(editor) == depth + 1),
-          f"combo {source is not None}, entry {picked is not None}, source {uv_state(editor, scene).get('texture_source')}, depth {undo_depth(editor)} after {depth}")
+          picked and (uv_state(editor, scene).get("texture_source") == "terrain_uv") and (undo_depth(editor) == depth + 1),
+          f"picked {picked}, source {uv_state(editor, scene).get('texture_source')}, depth {undo_depth(editor)} after {depth}")
     editor.call("select_items", {"scene_name": scene, "ids": []})
     editor.wait_idle()
     editor.close(scene)

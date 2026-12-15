@@ -111,6 +111,14 @@ public:
         editable
     };
 
+    // When an edit of the row writes the value: in every step of it, or once
+    // at its end (a value whose consequence is too slow for every step); the
+    // row shows the edited value meanwhile.
+    enum class Commit : uint8_t {
+        every_step = 0,
+        on_release
+    };
+
     // Row shown only while this returns true for the inspected object
     // (e.g. a material's alpha cutoff only in the alpha-test blending
     // mode); unset = always shown.
@@ -125,6 +133,7 @@ public:
     uint16_t             group_id      {0}; // set at registration: Property_registry::get_group_id(group)
     std::string_view     tooltip       {};
     bool                 developer_only{false};
+    Commit               commit        {Commit::every_step};
     Array_size           array_size    {Array_size::fixed}; // array rows: may the user add and remove elements
     std::string_view     label         {}; // row label; empty = the property name
     Visible_when         visible_when  {};
