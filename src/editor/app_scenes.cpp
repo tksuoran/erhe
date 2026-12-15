@@ -1,6 +1,7 @@
 #include "app_scenes.hpp"
 #include "renderers/ray_trace_scene.hpp"
 
+#include "animation/scene_animation.hpp"
 #include "app_context.hpp"
 #include "app_message_bus.hpp"
 #include "scene/scene_save_service.hpp"
@@ -14,6 +15,7 @@
 #include "tools/selection_tool.hpp"
 #include "scene/draw_mode_system.hpp"
 #include "scene/scene_commit_queue.hpp"
+#include "scene/item_lookup.hpp"
 #include "scene/scene_play.hpp"
 #include "scene/scene_root.hpp"
 #include "scene/scene_settings_defaults.hpp"
@@ -30,6 +32,7 @@
 #include "erhe_primitive/primitive.hpp"
 #include "erhe_primitive/triangle_soup.hpp"
 #include "erhe_profile/profile.hpp"
+#include "erhe_scene/animation.hpp"
 #include "erhe_scene/curve.hpp"
 #include "erhe_scene/mesh.hpp"
 #include "erhe_scene/node.hpp"
@@ -830,6 +833,24 @@ auto App_scenes::get_ray_trace_geometry_count() -> std::size_t
         }
     }
     return count;
+}
+
+void App_scenes::update_scene_animations(const int64_t advance_ns)
+{
+    for (const std::shared_ptr<Scene_root>& scene_root : m_scene_roots) {
+        scene_root->get_scene_animation().update(advance_ns);
+    }
+}
+
+void App_scenes::release_scene_animations(const Scene_root& closing_scene)
+{
+    for (const std::shared_ptr<Scene_root>& scene_root : m_scene_roots) {
+        Scene_animation&                               playback  = scene_root->get_scene_animation();
+        const std::shared_ptr<erhe::scene::Animation>& animation = playback.get_animation();
+        if (animation && ((scene_root.get() == &closing_scene) || is_item_of_scene(m_context, *animation, closing_scene))) {
+            playback.set_animation({});
+        }
+    }
 }
 
 void App_scenes::update_layout_nodes()

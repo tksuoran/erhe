@@ -3,7 +3,7 @@
 
 #include "app_context.hpp"
 #include "editor_log.hpp"
-#include "animation/animation_player.hpp"
+#include "animation/scene_animation.hpp"
 #include "operations/compound_operation.hpp"
 #include "operations/node_transform_operation.hpp"
 #include "operations/operation_stack.hpp"
@@ -261,16 +261,15 @@ auto clear_bone_pose(
     // As Reset Bones to Bind Pose: an animation playing on the bones would
     // hide the cleared transforms, and the current poses read below must be
     // the authored ones.
-    if (context.animation_player != nullptr) {
-        static_cast<void>(context.animation_player->stop_if_targeting(
-            [&targets](const erhe::scene::Node& node) {
-                return std::any_of(
-                    targets.begin(), targets.end(),
-                    [&node](const std::shared_ptr<erhe::scene::Node>& target) { return target.get() == &node; }
-                );
-            }
-        ));
-    }
+    stop_playback_targeting(
+        context,
+        [&targets](const erhe::scene::Node& node) {
+            return std::any_of(
+                targets.begin(), targets.end(),
+                [&node](const std::shared_ptr<erhe::scene::Node>& target) { return target.get() == &node; }
+            );
+        }
+    );
 
     Bone_pose_plan plan;
     plan_clear_pose(targets, channels, plan);
@@ -290,8 +289,9 @@ auto paste_bone_pose(
 {
     // As clear_bone_pose, for the bones of the target skeleton.
     const std::shared_ptr<erhe::scene::Node> skeleton_root = get_skeleton_root(skeleton_bone);
-    if ((context.animation_player != nullptr) && skeleton_root) {
-        static_cast<void>(context.animation_player->stop_if_targeting(
+    if (skeleton_root) {
+        stop_playback_targeting(
+            context,
             [&skeleton_root](const erhe::scene::Node& node) {
                 if (!erhe::scene::is_bone(&node)) {
                     return false;
@@ -302,7 +302,7 @@ auto paste_bone_pose(
                 }
                 return root == skeleton_root.get();
             }
-        ));
+        );
     }
 
     Bone_pose_plan plan;

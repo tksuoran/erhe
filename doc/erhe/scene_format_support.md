@@ -44,7 +44,7 @@ or skipped with a log line); **n/a** - the direction does not apply.
 | Skins | yes | yes | a skin whose joints are outside the first scene fails |
 | Animations on node TRS, STEP / LINEAR / CUBICSPLINE | yes | yes | |
 | Animations on other registered properties | yes | yes | in `ERHE_animation` (`doc/gltf_extensions/ERHE_animation.md`), which only erhe plays |
-| Several animations playing at once | no | n/a | `Animation_player` plays one |
+| Several animations playing at once | partial | n/a | each open scene plays one (`Scene_animation`) |
 | Non-destructive playback (rest pose) | no | n/a | a sampled pose is written into the node transform |
 | `extras` | partial | partial | the legacy erhe carriers are read; editor state rides the `ERHE_*` extensions instead |
 | `extensionsRequired` naming an unsupported extension | partial | n/a | the file loads and the extension is ignored |

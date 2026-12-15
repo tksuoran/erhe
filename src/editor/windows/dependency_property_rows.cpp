@@ -7,7 +7,7 @@
 #include "windows/property_origin.hpp"
 
 #include "animation/animation_keying.hpp"
-#include "animation/animation_player.hpp"
+#include "animation/scene_animation.hpp"
 #include "animation/animation_window.hpp"
 #include "animation/pose_adoption.hpp"
 #include "app_context.hpp"
@@ -1618,7 +1618,7 @@ void Dependency_property_rows::adopt_shown_value(const std::size_t i)
         return; // no channel drives a sub-object
     }
     erhe::Item_base& item = *(*m_edit_items)[i];
-    if (!item.has_animated_value(*m_edit_recorded) || !can_adopt_playback_pose(m_context)) {
+    if (!item.has_animated_value(*m_edit_recorded) || !can_adopt_playback_pose(m_context, item)) {
         return;
     }
     const Property_value shown = item.get_value(*m_edit_recorded);
@@ -1630,15 +1630,16 @@ void Dependency_property_rows::adopt_shown_value(const std::size_t i)
 auto Dependency_property_rows::get_edited_value(const std::size_t i, const Dependency_property& property) const -> Property_value
 {
     const erhe::property::Dependency_object& object = *target(i);
-    return (object.has_animated_value(property) && !can_adopt_playback_pose(m_context)) ? object.get_animation_base_value(property) : object.get_value(property);
+    return (object.has_animated_value(property) && !can_adopt_playback_pose(m_context, *(*m_items)[i])) ? object.get_animation_base_value(property) : object.get_value(property);
 }
 
 auto Dependency_property_rows::is_autokeyed(const erhe::Item_base& item, const Dependency_property& property) const -> bool
 {
-    const Animation_player* const player = m_context.animation_player;
-    return
-        (player != nullptr) && (player->get_autokey_mode() != Autokey_mode::off) && player->get_animation() &&
-        !m_sub_object.has_value() && erhe::scene::is_animatable(item, property);
+    if (m_sub_object.has_value() || (m_context.animation_window == nullptr) || (m_context.animation_window->get_autokey_mode() == Autokey_mode::off)) {
+        return false;
+    }
+    const Scene_animation* const playback = find_scene_animation(m_context, item);
+    return (playback != nullptr) && playback->get_animation() && erhe::scene::is_animatable(item, property);
 }
 
 auto Dependency_property_rows::is_written_before_queue(const Dependency_property& property, const std::vector<Item_write>& writes) const -> bool
@@ -1966,14 +1967,15 @@ void Dependency_property_rows::context_menu(const Dependency_property& property,
 
 auto Dependency_property_rows::get_key_mark(const Dependency_property& property) const -> Key_mark
 {
-    if (m_sub_object.has_value() || (m_context.animation_player == nullptr)) {
+    if (m_sub_object.has_value()) {
         return Key_mark::none;
     }
     // A selection shows a key when every item has one there, a channel when any item has one.
     Key_mark lowest  = Key_mark::key;
     Key_mark highest = Key_mark::none;
     for (const std::shared_ptr<erhe::Item_base>& item : *m_items) {
-        const Key_mark mark = m_context.animation_player->get_key_mark(*item, property);
+        Scene_animation* const playback = find_scene_animation(m_context, *item);
+        const Key_mark         mark     = (playback != nullptr) ? playback->get_key_mark(*item, property) : Key_mark::none;
         lowest  = std::min(lowest, mark);
         highest = std::max(highest, mark);
     }
@@ -1996,12 +1998,13 @@ void Dependency_property_rows::open_key_menu(const Dependency_property& property
     m_key_removable_body_count = offer.removable_body_count;
     m_key_menu_mark            = Key_mark::none;
     m_key_removable            = false;
-    const std::shared_ptr<erhe::scene::Animation> animation = (m_context.animation_player != nullptr) ? m_context.animation_player->get_animation() : std::shared_ptr<erhe::scene::Animation>{};
-    if (!animation) {
-        return;
-    }
     for (const std::shared_ptr<erhe::Item_base>& item : *m_items) {
-        const Key_mark mark = m_context.animation_player->get_key_mark(*item, property);
+        Scene_animation* const playback = find_scene_animation(m_context, *item);
+        if ((playback == nullptr) || !playback->get_animation()) {
+            continue;
+        }
+        const std::shared_ptr<erhe::scene::Animation>& animation = playback->get_animation();
+        const Key_mark mark = playback->get_key_mark(*item, property);
         m_key_menu_mark = std::max(m_key_menu_mark, mark);
         std::size_t channel_index = 0;
         if ((mark == Key_mark::key) && erhe::scene::find_channel(*animation, item.get(), &property, channel_index)) {
@@ -2037,27 +2040,42 @@ void Dependency_property_rows::key_menu(const Dependency_property& property)
         remove_channel(property);
     }
     if (ImGui::MenuItem("Show in Animation Window", nullptr, false, has_channel && (m_context.animation_window != nullptr))) {
-        m_context.animation_window->show_channels(*m_items, property);
+        show_in_animation_window(property);
     }
+}
+
+void Dependency_property_rows::show_in_animation_window(const Dependency_property& property)
+{
+    const std::vector<std::shared_ptr<erhe::Item_base>>::const_iterator i = std::find_if(
+        m_items->begin(), m_items->end(),
+        [this, &property](const std::shared_ptr<erhe::Item_base>& item) -> bool {
+            Scene_animation* const playback = find_scene_animation(m_context, *item);
+            return (playback != nullptr) && (playback->get_key_mark(*item, property) != Key_mark::none);
+        }
+    );
+    if (i == m_items->end()) {
+        return;
+    }
+    m_context.animation_window->set_animation(find_scene_animation(m_context, **i)->get_animation());
+    m_context.animation_window->show_channels(*m_items, property);
 }
 
 void Dependency_property_rows::remove_key(const Dependency_property& property)
 {
-    const std::shared_ptr<erhe::scene::Animation> animation = m_context.animation_player->get_animation();
-    std::string                                   refusal;
-    const std::shared_ptr<Operation>              operation = delete_keys(animation, make_keying_requests(property), m_context.animation_player->get_time(), refusal);
+    std::string                      refusal;
+    const std::shared_ptr<Operation> operation = delete_keys(m_context, make_keying_requests(property), {}, refusal);
     if (!refusal.empty()) {
         m_context.operation_stack->note_refusal("Remove Key: " + refusal);
     }
-    if (operation && (m_context.operation_stack->queue_applied(operation) != Operation_outcome::refused)) {
-        m_context.animation_player->on_animation_edited(animation);
+    if (operation) {
+        static_cast<void>(m_context.operation_stack->queue_applied(operation));
     }
 }
 
 void Dependency_property_rows::remove_channel(const Dependency_property& property)
 {
     std::string                      refusal;
-    const std::shared_ptr<Operation> operation = make_remove_channels_operation(m_context.animation_player->get_animation(), make_keying_requests(property), refusal);
+    const std::shared_ptr<Operation> operation = make_remove_channels_operation(m_context, make_keying_requests(property), refusal);
     if (!refusal.empty()) {
         m_context.operation_stack->note_refusal("Remove Channel: " + refusal);
     }

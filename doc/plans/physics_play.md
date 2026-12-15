@@ -91,10 +91,9 @@ what was not read to the bottom.
   overwrites the authored base each step, and a stop or a save yields the
   physics pose. The same function respawns a body that falls below y = -100
   at (0, 8, 0).
-- F6 The animated layer exists only while `Animation_player` has applied an
+- F6 The animated layer exists only while a scene's `Scene_animation` has applied an
   animation (`Animation::apply()` / `clear_applied()`,
-  `doc/erhe/scene.md` "Animation playback"). The player is one object for the
-  editor and holds one animation; `set_animation()`, `play()` and `seek()`
+  `doc/erhe/scene.md` "Animation playback"). Each scene has one and it holds one animation; `set_animation()`, `play()` and `seek()`
   each lead to an apply, `stop()` clears the layer. A channel names a target
   item and any animatable registered property of it; the editor's keying
   makes transform channels only (`key_nodes()`,
@@ -459,9 +458,7 @@ plan's playback state is its P1 - P4.
 
 - B1 Two states. A scene's `Scene_play` (P1) and its `Scene_animation` (the
   animation plan's P1) are separate members of `Scene_root`; neither reads
-  or writes the other, and no file holds either. Until the animation plan's
-  S11 the editor-wide `Animation_player` stands for `Scene_animation` in
-  every statement of this section.
+  or writes the other, and no file holds either.
 - B2 E3 makes the two write disjoint sets of nodes, so neither can change
   what the other computes. Starting a play, and ending it with keep or with
   revert, leaves the playback state, the playhead and the animated layer as
@@ -656,9 +653,7 @@ MCP replies) with one group per step that names it.
   rewrote the authored transform of an animated camera, which E7 now refuses.
   Checks that stay: `Animation_physics_exclusivity.*`,
   `Mcp_test.physics_exclusivity_*`, `physics_play_verify.py
-  --only-exclusivity`. Known: autokey and "+ Key" can key a node of another
-  scene than the animation's, which no scan of one scene sees (A-S11 makes
-  playback per scene).
+  --only-exclusivity`.
 - S11 Done: the conflicts of loaded data (E6, Q3), described in
   `doc/editor/physics.md` "Conflicts in loaded data", with the MCP tool
   `resolve_physics_conflict`; MCP `create_physics_body` records an undo entry.
@@ -701,8 +696,7 @@ refers here. "P-S3" is S3 of this plan, "A-S9" is S9 of
   - P-S4 and A-S7 both edit `windows/dependency_property_rows.cpp`, and P-S4
     and A-S17 - A-S18 add gestures: a gesture that exists when P-S4 lands is
     P-S4's, every later one is A-S20's (G4).
-  - P-S1 and A-S11 each add a member to `Scene_root`; A-S11 removes
-    `Animation_player`, whose name this plan uses only in F6 and B1.
+  - P-S1 and A-S11 each add a member to `Scene_root`.
   - P-S3 and A-S11, A-S14 meet in `mcp/mcp_server.cpp`: the step that lands
     second adds the other's transport and read tools to `get_play_tools()`
     (G3).

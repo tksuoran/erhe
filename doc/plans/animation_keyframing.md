@@ -45,7 +45,7 @@ nodes. Outstanding:
   instead create and target an animation, as "+ Key" does (Unity record
   behavior).
 - Persist the autokey mode and the frames-display setting (item 1) in the
-  editor settings; the mode lives only in `Animation_player` for the session.
+  editor settings; the mode lives only in `Animation_window` for the session.
 
 ### 4. Scene markers on the strip
 

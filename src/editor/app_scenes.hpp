@@ -11,6 +11,7 @@
 #include <glm/glm.hpp>
 
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <mutex>
 #include <vector>
@@ -63,6 +64,10 @@ public:
     void before_physics_simulation_steps     ();
     void update_physics_simulation_fixed_step(const Time_context& time);
     void after_physics_simulation_steps      ();
+    // M2: every scene's playback takes the frame advance (doc/editor/editor.md "Scene playback").
+    void update_scene_animations             (int64_t advance_ns);
+    // The scene closes: its own playback, and one that plays an animation the scene holds, let go of their targets.
+    void release_scene_animations            (const Scene_root& closing_scene);
     void update_layout_nodes                 ();
     void update_node_transforms              ();
     // Main thread, once per frame before any scene renders: applies queued

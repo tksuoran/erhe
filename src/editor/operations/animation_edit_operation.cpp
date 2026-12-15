@@ -1,6 +1,5 @@
 #include "operations/animation_edit_operation.hpp"
 
-#include "animation/animation_player.hpp"
 #include "app_context.hpp"
 #include "assets/asset_manager.hpp"
 #include "editor_log.hpp"
@@ -58,9 +57,7 @@ void Animation_edit_operation::apply(App_context& context, const std::vector<erh
     for (const erhe::scene::Animation_sampler_state& state : states) {
         restore_sampler_state(*m_animation.get(), state);
     }
-    if (context.animation_player != nullptr) {
-        context.animation_player->on_animation_edited(m_animation);
-    }
+    on_animation_edited(context, m_animation);
     // R5.8: the edit dirties the animation's defining container (apply runs
     // for execute and undo alike - the file no longer matches either way).
     if (context.asset_manager != nullptr) {
@@ -118,16 +115,15 @@ void Animation_structure_operation::undo(App_context& context)
 
 void Animation_structure_operation::apply(App_context& context, const erhe::scene::Animation_state& state)
 {
-    if ((context.animation_player != nullptr) && (context.animation_player->get_animation() == m_animation)) {
+    const Scene_animation* const playback = find_playback_of(context, *m_animation);
+    if ((playback != nullptr) && (playback->get_state() != Playback_state::stopped)) {
         clear_animated_values_of_dropped_channels(*m_animation.get(), state);
     }
     restore_animation_state(*m_animation.get(), state);
     if (Scene_root* const scene_root = dynamic_cast<Scene_root*>(m_animation->get_item_host()); scene_root != nullptr) {
         scene_root->get_scene_exclusivity().mark_stale();
     }
-    if (context.animation_player != nullptr) {
-        context.animation_player->on_animation_edited(m_animation, m_pose);
-    }
+    on_animation_edited(context, m_animation, m_pose);
     // See Animation_edit_operation::apply.
     if (context.asset_manager != nullptr) {
         context.asset_manager->mark_item_dirty(*m_animation);

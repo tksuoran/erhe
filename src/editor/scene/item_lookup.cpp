@@ -222,7 +222,7 @@ auto is_item_of_scene(const App_context& context, const erhe::Item_base& item, c
     return (context.asset_manager != nullptr) && context.asset_manager->is_defined_by(item, scene_host);
 }
 
-auto find_scene_root_for_item(App_context& context, const erhe::Item_base& item) -> Scene_root*
+auto find_scene_root_for_item(const App_context& context, const erhe::Item_base& item) -> Scene_root*
 {
     if (context.app_scenes == nullptr) {
         return nullptr;

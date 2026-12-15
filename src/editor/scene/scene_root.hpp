@@ -98,6 +98,7 @@ class Draw_mode_system;
 class Rig_system;
 class Geometry_graph_mesh_system;
 class Node_physics_system;
+class Scene_animation;
 class Scene_characters;
 class Scene_exclusivity;
 class Scene_play;
@@ -458,6 +459,10 @@ public:
     // The scene's play state and the record a stop restores (doc/editor/game.md "Play and stop").
     [[nodiscard]] auto get_scene_play() -> Scene_play&;
     [[nodiscard]] auto get_scene_play() const -> const Scene_play&;
+
+    // The scene's animation playback (doc/editor/editor.md "Scene playback"), independent of the play state.
+    [[nodiscard]] auto get_scene_animation() -> Scene_animation&;
+    [[nodiscard]] auto get_scene_animation() const -> const Scene_animation&;
 
     // The nodes that are animated and physics-bound (doc/editor/physics.md "Conflicts in loaded data").
     [[nodiscard]] auto get_scene_exclusivity() -> Scene_exclusivity&;
@@ -869,6 +874,7 @@ private:
     std::unique_ptr<Geometry_graph_mesh_system>     m_geometry_graph_mesh_system;
     std::unique_ptr<Node_physics_system>            m_node_physics_system;
     std::unique_ptr<Scene_play>                     m_scene_play; // outlives m_scene_characters, which records into it
+    std::unique_ptr<Scene_animation>                m_scene_animation;
     std::unique_ptr<Scene_characters>               m_scene_characters;
     std::unique_ptr<Scene_exclusivity>              m_scene_exclusivity;
     std::unique_ptr<Foliage_system>                 m_foliage_system;

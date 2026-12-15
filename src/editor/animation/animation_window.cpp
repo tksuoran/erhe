@@ -1,7 +1,7 @@
 #include "animation/animation_window.hpp"
 
 #include "animation/animation_keying.hpp"
-#include "animation/animation_player.hpp"
+#include "animation/scene_animation.hpp"
 #include "app_context.hpp"
 #include "assets/asset_manager.hpp"
 #include "app_message_bus.hpp"
@@ -11,6 +11,8 @@
 #include "operations/compound_operation.hpp"
 #include "operations/operation_stack.hpp"
 #include "operations/play_gate_scope.hpp"
+#include "scene/item_lookup.hpp"
+#include "scene/scene_play_controls.hpp"
 #include "scene/scene_root.hpp"
 #include "tools/selection_tool.hpp"
 #include "windows/armed_accent.hpp"
@@ -165,7 +167,7 @@ void Animation_window::on_items_removed(const Removed_items& removed)
     // Keeping it here would show and play content that is no longer in the
     // editor, and pin the asset (doc/editor/import_undo_reference_clearing.md).
     if (m_animation && removed.lookup.contains(m_animation.get())) {
-        set_animation({}); // also clears the player
+        set_animation({});
     }
 }
 
@@ -182,6 +184,17 @@ void Animation_window::set_animation(const std::shared_ptr<erhe::scene::Animatio
 {
     if (m_animation == animation) {
         return;
+    }
+    if (animation) {
+        Scene_animation* const playback = find_scene_animation(m_context, *animation);
+        if (playback != nullptr) {
+            playback->set_animation(animation);
+        }
+    } else {
+        Scene_animation* const playback = find_playback_of(m_context, *m_animation);
+        if (playback != nullptr) {
+            playback->set_animation({});
+        }
     }
     m_animation = animation;
     m_selection.clear();
@@ -200,9 +213,34 @@ void Animation_window::set_animation(const std::shared_ptr<erhe::scene::Animatio
     }
     m_frame_all_queued = true;
     on_channels_changed();
-    if (m_context.animation_player != nullptr) {
-        m_context.animation_player->set_animation(animation);
+}
+
+auto Animation_window::get_shown_scene() const -> Scene_root*
+{
+    if (m_animation) {
+        return find_scene_root_for_item(m_context, *m_animation);
     }
+    const std::shared_ptr<Scene_root> scene_root = m_context.scene_play_controls->pick_scene_root();
+    return scene_root ? scene_root.get() : m_context.selection->get_active_scene_root().get();
+}
+
+auto Animation_window::get_playback() const -> Scene_animation*
+{
+    if (m_animation) {
+        return find_playback_of(m_context, *m_animation);
+    }
+    Scene_root* const scene_root = get_shown_scene();
+    return (scene_root != nullptr) ? &scene_root->get_scene_animation() : nullptr;
+}
+
+void Animation_window::set_autokey_mode(const Autokey_mode mode)
+{
+    m_autokey_mode = mode;
+}
+
+auto Animation_window::get_autokey_mode() const -> Autokey_mode
+{
+    return m_autokey_mode;
 }
 
 auto Animation_window::get_animation() const -> const std::shared_ptr<erhe::scene::Animation>&
@@ -408,7 +446,11 @@ void Animation_window::animation_combo()
             if (!content_library) {
                 continue;
             }
-            for (const std::shared_ptr<erhe::scene::Animation>& animation : content_library->get_all<erhe::scene::Animation>()) {
+            const std::vector<std::shared_ptr<erhe::scene::Animation>>& animations = content_library->get_all<erhe::scene::Animation>();
+            if (!animations.empty()) {
+                ImGui::TextDisabled("%s", scene_root->get_name().c_str());
+            }
+            for (const std::shared_ptr<erhe::scene::Animation>& animation : animations) {
                 ImGui::PushID(static_cast<int>(animation->get_id()));
                 const bool is_selected = animation == m_animation;
                 if (ImGui::Selectable(animation->get_name().c_str(), is_selected)) {
@@ -424,10 +466,20 @@ void Animation_window::animation_combo()
     ImGui::EndCombo();
 }
 
+void Animation_window::shown_scene_label()
+{
+    const Scene_root* const scene_root = get_shown_scene();
+    ImGui::SameLine();
+    ImGui::TextUnformatted((scene_root != nullptr) ? scene_root->get_name().c_str() : "(no scene)");
+    if (ImGui::IsItemHovered()) {
+        ImGui::SetTooltip("The scene the transport plays");
+    }
+}
+
 void Animation_window::transport_toolbar()
 {
-    Animation_player* player = m_context.animation_player;
-    if (player == nullptr) {
+    Scene_animation* const playback = get_playback();
+    if (playback == nullptr) {
         return;
     }
 
@@ -453,7 +505,7 @@ void Animation_window::transport_toolbar()
 
     ImGui::SameLine();
     if (icon_button(ICON_MDI_SKIP_PREVIOUS, "Seek to start")) {
-        player->seek(player->get_start_time());
+        playback->seek(playback->get_start_time());
     }
 
     ImGui::SameLine();
@@ -462,19 +514,19 @@ void Animation_window::transport_toolbar()
     }
 
     ImGui::SameLine();
-    if (player->is_playing()) {
+    if (playback->is_playing()) {
         if (icon_button(ICON_MDI_PAUSE, "Pause")) {
-            player->pause();
+            playback->pause();
         }
     } else {
         if (icon_button(ICON_MDI_PLAY, "Play")) {
-            player->play();
+            playback->play();
         }
     }
 
     ImGui::SameLine();
     if (icon_button(ICON_MDI_STOP, "Stop (seek to start)")) {
-        player->stop();
+        playback->stop();
     }
 
     ImGui::SameLine();
@@ -484,29 +536,28 @@ void Animation_window::transport_toolbar()
 
     ImGui::SameLine();
     if (icon_button(ICON_MDI_SKIP_NEXT, "Seek to end")) {
-        player->seek(player->get_end_time());
+        playback->seek(playback->get_end_time());
     }
 
     ImGui::SameLine();
     {
-        const bool looping = player->is_looping();
-        if (looping) {
+        if (playback->get_loop() == Playback_loop::repeat) {
             if (icon_button(ICON_MDI_REPEAT, "Looping - press to play once")) {
-                player->set_looping(false);
+                playback->set_loop(Playback_loop::once);
             }
         } else {
             if (icon_button(ICON_MDI_REPEAT_OFF, "Play once - press to loop")) {
-                player->set_looping(true);
+                playback->set_loop(Playback_loop::repeat);
             }
         }
     }
 
     ImGui::SameLine();
     {
-        float speed = player->get_speed();
+        float speed = playback->get_speed();
         ImGui::SetNextItemWidth(110.0f);
         if (ImGui::DragFloat("##speed", &speed, 0.01f, -100.0f, 100.0f, "speed %.2fx", ImGuiSliderFlags_NoRoundToFormat)) {
-            player->set_speed(speed);
+            playback->set_speed(speed);
         }
         if (ImGui::IsItemHovered()) {
             ImGui::SetTooltip("Playback speed; negative plays backwards");
@@ -515,10 +566,10 @@ void Animation_window::transport_toolbar()
 
     ImGui::SameLine();
     {
-        float time = player->get_time();
+        float time = playback->get_time();
         ImGui::SetNextItemWidth(130.0f);
-        if (ImGui::DragFloat("##time", &time, 0.01f, player->get_start_time(), player->get_end_time(), "t = %.3f s", ImGuiSliderFlags_NoRoundToFormat | ImGuiSliderFlags_AlwaysClamp)) {
-            player->seek(time);
+        if (ImGui::DragFloat("##time", &time, 0.01f, playback->get_start_time(), playback->get_end_time(), "t = %.3f s", ImGuiSliderFlags_NoRoundToFormat | ImGuiSliderFlags_AlwaysClamp)) {
+            playback->seek(time);
         }
         if (ImGui::IsItemHovered()) {
             ImGui::SetTooltip("Current time (drag to scrub)");
@@ -533,16 +584,11 @@ void Animation_window::transport_toolbar()
 
 void Animation_window::keying_toolbar()
 {
-    Animation_player* player = m_context.animation_player;
-    if (player == nullptr) {
-        return;
-    }
-
     // Autokey mode (3ds-Max-style red tint while armed)
     ImGui::TextUnformatted("Autokey");
     ImGui::SameLine();
     {
-        const Autokey_mode mode = player->get_autokey_mode();
+        const Autokey_mode mode = m_autokey_mode;
         const bool armed = mode != Autokey_mode::off;
         if (armed) {
             ImGui::PushStyleColor(ImGuiCol_FrameBg,        c_armed_accent);
@@ -553,7 +599,7 @@ void Animation_window::keying_toolbar()
             const Autokey_mode modes[3] = {Autokey_mode::off, Autokey_mode::modified_paths, Autokey_mode::all_paths};
             for (const Autokey_mode candidate : modes) {
                 if (ImGui::Selectable(c_str(candidate), candidate == mode)) {
-                    player->set_autokey_mode(candidate);
+                    set_autokey_mode(candidate);
                 }
             }
             ImGui::EndCombo();
@@ -565,7 +611,7 @@ void Animation_window::keying_toolbar()
             ImGui::SetTooltip(
                 "Autokey: key edited nodes at the current time when a transform edit ends.\n"
                 "Modified keys only the changed paths (move -> translation); All keys T, R and S.\n"
-                "Requires a targeted animation."
+                "Keys go into the animation the scene of the node plays; a scene without one takes none."
             );
         }
     }
@@ -587,7 +633,7 @@ void Animation_window::keying_toolbar()
     if (ImGui::IsItemHovered()) {
         ImGui::SetTooltip(
             "Create keys for the selected objects at the current time on the checked paths (T / R / S).\n"
-            "Missing channels are created; with no animation targeted, a new animation is created.\n"
+            "Missing channels are created; a scene without an animation to play gets a new one.\n"
             "A node with a rigid body is not keyed, nor one above a body: the press offers to remove the body."
         );
     }
@@ -687,14 +733,14 @@ void Animation_window::collect_key_marker_times()
 
 void Animation_window::seek_to_adjacent_key(const Key_step step)
 {
-    Animation_player* player = m_context.animation_player;
-    if ((player == nullptr) || !m_animation) {
+    Scene_animation* const playback = get_playback();
+    if ((playback == nullptr) || !m_animation) {
         return;
     }
     collect_key_marker_times();
     // Keys closer than this to the current time count as the current key.
     constexpr float epsilon = 1.0e-4f;
-    const float now = player->get_time();
+    const float now = playback->get_time();
     bool  found  = false;
     float target = now;
     if (step == Key_step::next) {
@@ -715,14 +761,14 @@ void Animation_window::seek_to_adjacent_key(const Key_step step)
         }
     }
     if (found) {
-        player->seek(target);
+        playback->seek(target);
     }
 }
 
 void Animation_window::timeline_strip()
 {
-    Animation_player* player = m_context.animation_player;
-    if (player == nullptr) {
+    Scene_animation* const playback = get_playback();
+    if (playback == nullptr) {
         return;
     }
 
@@ -734,10 +780,10 @@ void Animation_window::timeline_strip()
 
     // Editable timeline range (LightWave-style): start field, strip, end field.
     {
-        float start_time = player->get_start_time();
+        float start_time = playback->get_start_time();
         ImGui::SetNextItemWidth(field_width);
         if (ImGui::DragFloat("##timeline_start", &start_time, 0.01f, 0.0f, 0.0f, "%.2f", ImGuiSliderFlags_NoRoundToFormat)) {
-            player->set_start_time(start_time);
+            playback->set_start_time(start_time);
         }
         if (ImGui::IsItemHovered()) {
             ImGui::SetTooltip("Timeline start time");
@@ -751,8 +797,8 @@ void Animation_window::timeline_strip()
     size.y = height;
     const ImVec2 max{pos.x + size.x, pos.y + size.y};
 
-    float range_min = player->get_start_time();
-    float range_max = player->get_end_time();
+    float range_min = playback->get_start_time();
+    float range_max = playback->get_end_time();
     if (!(range_max > range_min)) {
         range_max = range_min + 1.0f;
     }
@@ -773,7 +819,7 @@ void Animation_window::timeline_strip()
 
     // Moving the timeline: click / drag anywhere on the strip scrubs.
     if (active && ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
-        player->seek(strip_x_to_time(io.MousePos.x));
+        playback->seek(strip_x_to_time(io.MousePos.x));
         m_strip_scrubbing = true;
     } else {
         m_strip_scrubbing = false;
@@ -819,7 +865,7 @@ void Animation_window::timeline_strip()
     // an animation is active: the current time matters even without one
     // (Create Key / autokey key at the current time).
     {
-        const float time = player->get_time();
+        const float time = playback->get_time();
         const float x    = strip_time_to_x(time);
         const ImU32 playhead_color = IM_COL32(90, 200, 220, 255);
         draw_list->AddLine(ImVec2{x, pos.y}, ImVec2{x, max.y}, playhead_color, 2.0f);
@@ -855,10 +901,10 @@ void Animation_window::timeline_strip()
 
     ImGui::SameLine();
     {
-        float end_time = player->get_end_time();
+        float end_time = playback->get_end_time();
         ImGui::SetNextItemWidth(field_width);
         if (ImGui::DragFloat("##timeline_end", &end_time, 0.01f, 0.0f, 0.0f, "%.2f", ImGuiSliderFlags_NoRoundToFormat)) {
-            player->set_end_time(end_time);
+            playback->set_end_time(end_time);
         }
         if (ImGui::IsItemHovered()) {
             ImGui::SetTooltip("Timeline end time");
@@ -904,8 +950,7 @@ void Animation_window::key_refused_popup()
 
 void Animation_window::create_key_for_selection(const Keying_bodies bodies)
 {
-    Animation_player* player = m_context.animation_player;
-    if ((player == nullptr) || (m_context.operation_stack == nullptr)) {
+    if (m_context.operation_stack == nullptr) {
         return;
     }
     if (m_context.operation_stack->refuse_during_play("Create Key")) {
@@ -932,13 +977,22 @@ void Animation_window::create_key_for_selection(const Keying_bodies bodies)
     if (!m_key_refusal.empty()) {
         m_remove_body_label = (body_count > 0) ? get_remove_body_label(body_count) : std::string{};
         ImGui::OpenPopup("key_refused");
+        return;
+    }
+    show_edit_target_of(*nodes.front());
+}
+
+void Animation_window::show_edit_target_of(const erhe::scene::Node& node)
+{
+    const Scene_animation* const playback = find_scene_animation(m_context, node);
+    if ((playback != nullptr) && playback->get_animation()) {
+        set_animation(playback->get_animation());
     }
 }
 
 void Animation_window::delete_key_for_selection()
 {
-    Animation_player* player = m_context.animation_player;
-    if ((player == nullptr) || (m_context.operation_stack == nullptr) || !m_animation) {
+    if (m_context.operation_stack == nullptr) {
         return;
     }
     if (m_context.operation_stack->refuse_during_play("Delete Key")) {
@@ -955,7 +1009,7 @@ void Animation_window::delete_key_for_selection()
         requests.push_back(Keying_request{.item = node, .properties = {}});
     }
     std::string                refusal;
-    std::shared_ptr<Operation> operation = delete_keys(m_animation, requests, player->get_time(), refusal);
+    std::shared_ptr<Operation> operation = delete_keys(m_context, requests, {}, refusal);
     if (!refusal.empty()) {
         m_context.operation_stack->note_refusal("Delete Key: " + refusal);
     }
@@ -963,7 +1017,7 @@ void Animation_window::delete_key_for_selection()
         return;
     }
     m_context.operation_stack->queue(std::move(operation));
-    player->on_animation_edited(m_animation);
+    show_edit_target_of(*nodes.front());
 }
 
 void Animation_window::on_channels_changed()
@@ -1214,9 +1268,7 @@ void Animation_window::apply_key_drag(const float time_delta, const float value_
         }
     }
 
-    if (m_context.animation_player != nullptr) {
-        m_context.animation_player->on_animation_edited(m_animation);
-    }
+    on_animation_edited(m_context, m_animation);
 }
 
 void Animation_window::set_channel_interpolation(const std::size_t channel_index, const erhe::scene::Animation_interpolation_mode mode)
@@ -1244,9 +1296,7 @@ void Animation_window::set_channel_interpolation(const std::size_t channel_index
             std::move(after)
         )
     );
-    if (m_context.animation_player != nullptr) {
-        m_context.animation_player->on_animation_edited(m_animation);
-    }
+    on_animation_edited(m_context, m_animation);
 }
 
 void Animation_window::smooth_channel_tangents(const std::size_t channel_index)
@@ -1272,9 +1322,7 @@ void Animation_window::smooth_channel_tangents(const std::size_t channel_index)
             std::move(after)
         )
     );
-    if (m_context.animation_player != nullptr) {
-        m_context.animation_player->on_animation_edited(m_animation);
-    }
+    on_animation_edited(m_context, m_animation);
 }
 
 void Animation_window::build_tangent_handles()
@@ -1356,9 +1404,7 @@ void Animation_window::apply_handle_drag(const ImVec2 mouse_px)
         set_keyframe_tangent(animation, point.channel_index, point.key_index, point.component, erhe::scene::Tangent_side::in,  slope);
         set_keyframe_tangent(animation, point.channel_index, point.key_index, point.component, erhe::scene::Tangent_side::out, slope);
     }
-    if (m_context.animation_player != nullptr) {
-        m_context.animation_player->on_animation_edited(m_animation);
-    }
+    on_animation_edited(m_context, m_animation);
 }
 
 void Animation_window::finish_handle_drag(const bool moved)
@@ -1477,9 +1523,7 @@ void Animation_window::delete_selected_keys()
             std::move(after)
         )
     );
-    if (m_context.animation_player != nullptr) {
-        m_context.animation_player->on_animation_edited(m_animation);
-    }
+    on_animation_edited(m_context, m_animation);
 }
 
 void Animation_window::insert_key_at(const float time, const ImVec2 mouse_px)
@@ -1515,22 +1559,20 @@ void Animation_window::insert_key_at(const float time, const ImVec2 mouse_px)
 
     m_selection.clear();
     m_selection.push_back(Curve_point{.channel_index = channel_index, .component = component, .key_index = key_index});
-    if (m_context.animation_player != nullptr) {
-        m_context.animation_player->on_animation_edited(m_animation);
-    }
+    on_animation_edited(m_context, m_animation);
 }
 
 void Animation_window::insert_keys_at_current_time()
 {
-    Animation_player* player = m_context.animation_player;
-    if (!m_animation || (player == nullptr) || (m_context.operation_stack == nullptr)) {
+    const Scene_animation* const playback = get_playback();
+    if (!m_animation || (playback == nullptr) || (m_context.operation_stack == nullptr)) {
         return;
     }
     if (m_context.operation_stack->refuse_during_play("Insert keyframes")) {
         return;
     }
     erhe::scene::Animation& animation = *m_animation.get();
-    const float time = player->get_time();
+    const float time = playback->get_time();
 
     // Samplers to key: those of the selected keys' channels, else of the
     // shown channels. A sampler shared by channels is keyed once.
@@ -1588,7 +1630,7 @@ void Animation_window::insert_keys_at_current_time()
     );
     // Key indices shifted: the selection names keys by index.
     m_selection.clear();
-    player->on_animation_edited(m_animation);
+    on_animation_edited(m_context, m_animation);
 }
 
 auto Animation_window::find_curve_near(
@@ -1636,8 +1678,9 @@ auto Animation_window::find_curve_near(
 
 void Animation_window::curve_canvas()
 {
-    const ImGuiIO&    io        = ImGui::GetIO();
-    ImDrawList* const draw_list = ImGui::GetWindowDrawList();
+    const ImGuiIO&         io        = ImGui::GetIO();
+    ImDrawList* const      draw_list = ImGui::GetWindowDrawList();
+    Scene_animation* const playback  = get_playback();
 
     const ImVec2 canvas_pos  = ImGui::GetCursorScreenPos();
     ImVec2       canvas_size = ImGui::GetContentRegionAvail();
@@ -1765,8 +1808,8 @@ void Animation_window::curve_canvas()
     if (canvas_hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
         if (in_ruler) {
             m_drag_mode = Drag_mode::scrub;
-            if (m_context.animation_player != nullptr) {
-                m_context.animation_player->seek(x_to_time(io.MousePos.x));
+            if (playback != nullptr) {
+                playback->seek(x_to_time(io.MousePos.x));
             }
         } else if (m_hovered_handle >= 0) {
             m_dragged_handle = m_tangent_handles[static_cast<std::size_t>(m_hovered_handle)];
@@ -1826,8 +1869,8 @@ void Animation_window::curve_canvas()
 
     if (m_drag_mode == Drag_mode::scrub) {
         if (ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
-            if (m_context.animation_player != nullptr) {
-                m_context.animation_player->seek(x_to_time(io.MousePos.x));
+            if (playback != nullptr) {
+                playback->seek(x_to_time(io.MousePos.x));
             }
         } else {
             m_drag_mode = Drag_mode::none;
@@ -2115,8 +2158,8 @@ void Animation_window::curve_canvas()
     }
 
     // Playhead
-    if ((m_context.animation_player != nullptr) && m_animation && (m_context.animation_player->get_animation() == m_animation)) {
-        const float time = m_context.animation_player->get_time();
+    if ((playback != nullptr) && m_animation) {
+        const float time = playback->get_time();
         if ((time >= m_view_time_min) && (time <= m_view_time_max)) {
             const float x = time_to_x(time);
             const ImU32 playhead_color = IM_COL32(90, 200, 220, 255);
@@ -2178,6 +2221,7 @@ void Animation_window::imgui()
     prune_stale_selection();
 
     animation_combo();
+    shown_scene_label();
     transport_toolbar();
     keying_toolbar();
     timeline_strip();

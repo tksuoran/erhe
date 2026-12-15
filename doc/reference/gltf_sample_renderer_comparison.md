@@ -27,7 +27,7 @@ against it, and the specification text is the authority for each one.
 | World transform propagation | full re-walk with dirty flags | dirty-list driven `Scene::update_node_transforms` | ✅ |
 | Skinning | `skin.js`, joint texture, inverse bind matrices | `Skin_data::get_world_from_bind`, `Joint_buffer` | ✅ |
 | Animation TRS | STEP / LINEAR / CUBICSPLINE + slerp | same | ✅ since `3aa6d8b47` |
-| Animation, multiple active | `animationIndices[]` | one animation in `Animation_player` | ⚠ gap |
+| Animation, multiple active | `animationIndices[]` | one animation per scene in `Scene_animation` | ⚠ gap |
 | Animation, rest pose | `AnimatableProperty.restValue` + `resetAnimatedProperties()` | applies destructively into `parent_from_node` | ⚠ gap |
 | Morph targets / weights | full (`primitive.js`, `WEIGHTS` channels) | none, anywhere | ⚠ gap |
 | KHR_animation_pointer | yes (JSON-pointer targets) | no | gap, out of scope |
@@ -228,8 +228,8 @@ how often they bite on real assets:
   site in `parse_primitive`).
 - **Draco** — commented out in both extension masks.
 - **KHR_materials_variants** — no representation.
-- **Multiple simultaneous animations** — `Animation_player` holds one; the
-  reference plays a set (`state.animationIndices`).
+- **Multiple simultaneous animations** — `Scene_animation` holds one per
+  scene; the reference plays a set (`state.animationIndices`).
 - **Rest pose / non-destructive animation** — the reference keeps `restValue`
   per animatable property and calls `resetAnimatedProperties()` every frame;
   erhe writes the sampled pose permanently into `parent_from_node`, so

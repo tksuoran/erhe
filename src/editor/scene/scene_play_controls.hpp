@@ -53,14 +53,16 @@ public:
     // ImGui time. A click queues the action, which runs in the prepare phase.
     void imgui(const std::shared_ptr<Scene_root>& scene_root, Play_controls_style style);
 
-    // Command calls, prepare phase: the scene of the hovered viewport, else of the last hovered one.
+    // The scene of the hovered viewport, else of the last hovered one; null when no viewport shows a scene.
+    [[nodiscard]] auto pick_scene_root() const -> std::shared_ptr<Scene_root>;
+
+    // Command calls, prepare phase, on pick_scene_root().
     void toggle_play();
     void revert     ();
 
     [[nodiscard]] auto get_status_text() const -> const std::string&;
 
 private:
-    [[nodiscard]] auto pick_scene_root() const -> std::shared_ptr<Scene_root>;
     void play  (Scene_root& scene_root);
     void stop  (Scene_root& scene_root, Play_end end);
     void queue_play(const std::shared_ptr<Scene_root>& scene_root);

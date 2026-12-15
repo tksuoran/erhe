@@ -6,7 +6,7 @@
 #include "config/generated/debug_visualizations_style.hpp"
 #include "config/generated/editor_settings_config.hpp"
 
-#include "animation/animation_player.hpp"
+#include "animation/scene_animation.hpp"
 #include "app_context.hpp"
 #include "operations/operation_stack.hpp"
 #include "operations/scene_settings_operation.hpp"
@@ -2081,16 +2081,13 @@ void Debug_visualizations::animation_paths_visualization(const Render_context& c
 {
     ERHE_PROFILE_FUNCTION();
 
-    const Animation_player* const player = context.app_context.animation_player;
-    if (player == nullptr) {
-        return;
-    }
-    const std::shared_ptr<erhe::scene::Animation>& animation = player->get_animation();
-    if (!animation || animation->channels.empty()) {
-        return;
-    }
     const std::shared_ptr<Scene_root> scene_root = context.scene_view.get_scene_root();
     if (!scene_root) {
+        return;
+    }
+    const Scene_animation&                         playback  = scene_root->get_scene_animation();
+    const std::shared_ptr<erhe::scene::Animation>& animation = playback.get_animation();
+    if (!animation || animation->channels.empty()) {
         return;
     }
     const erhe::scene::Scene* const view_scene = scene_root->get_hosted_scene();
@@ -2100,7 +2097,7 @@ void Debug_visualizations::animation_paths_visualization(const Render_context& c
         return;
     }
     const float interval = std::max(m_settings.animation_path_interval, 0.001f);
-    const float now      = player->get_time();
+    const float now      = playback.get_time();
 
     constexpr glm::vec4 cyan   {0.0f, 1.0f, 1.0f, 1.0f};
     constexpr glm::vec4 magenta{1.0f, 0.0f, 1.0f, 1.0f};

@@ -23,7 +23,7 @@ public:
     // The edit: the authored values show. Does nothing while can_adopt_playback_pose() says no.
     void drop(App_context& context) const;
 
-    // Undo and give-up: the pose at the playhead shows again, if the animation player shows one.
+    // Undo and give-up: the pose at the playhead shows again, if the item's scene shows one.
     void show(App_context& context) const;
 
 private:

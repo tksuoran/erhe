@@ -214,16 +214,16 @@ def section_route_1_import():
     before = refs()
     check(section, "animation window holds the animation",
           name_of(before["animation_window"]) == animation, json.dumps(before["animation_window"]))
-    check(section, "animation player holds the animation",
-          name_of(before["animation_player"]) == animation, json.dumps(before["animation_player"]))
+    check(section, "the scene's playback holds the animation",
+          [name_of(entry["animation"]) for entry in before["scene_animations"]] == [animation], json.dumps(before["scene_animations"]))
 
     undo()
     advance()
     after = refs()
     check(section, "animation window cleared by undo",
           after["animation_window"] is None, json.dumps(after["animation_window"]))
-    check(section, "animation player cleared by undo",
-          after["animation_player"] is None, json.dumps(after["animation_player"]))
+    check(section, "the scene's playback cleared by undo",
+          after["scene_animations"] == [], json.dumps(after["scene_animations"]))
     return scene
 
 
@@ -280,9 +280,9 @@ def section_usd_import():
     check(section, "removed items pruned from the selection", not still, json.dumps(still))
     remaining = [
         label
-        for label in ("animation_window", "animation_player", "material_paint_tool", "brdf_slice")
+        for label in ("animation_window", "material_paint_tool", "brdf_slice")
         if after.get(label) is not None
-    ]
+    ] + [entry["scene"] for entry in after["scene_animations"]]
     check(section, "no editor part holds imported content", not remaining, json.dumps(remaining))
     return scene
 
@@ -328,8 +328,8 @@ def section_route_2_open_scene():
     after = refs()
     check(section, "animation window cleared by undo of the scene open",
           after["animation_window"] is None, json.dumps(after["animation_window"]))
-    check(section, "animation player cleared by undo of the scene open",
-          after["animation_player"] is None, json.dumps(after["animation_player"]))
+    check(section, "the scene's playback cleared by undo of the scene open",
+          after["scene_animations"] == [], json.dumps(after["scene_animations"]))
 
 
 def section_properties_pin():
@@ -586,8 +586,8 @@ def section_truly_released():
 
     stale = refs()
     check(section, "no window still holds the removed animation",
-          stale["animation_window"] is None and stale["animation_player"] is None,
-          json.dumps({"window": stale["animation_window"], "player": stale["animation_player"]}))
+          stale["animation_window"] is None and stale["scene_animations"] == [],
+          json.dumps({"window": stale["animation_window"], "scenes": stale["scene_animations"]}))
     check(section, "no tool still holds a removed material",
           stale["material_paint_tool"] is None, json.dumps(stale["material_paint_tool"]))
     check(section, "no tool still holds a removed brush",

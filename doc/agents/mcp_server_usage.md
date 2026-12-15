@@ -1206,17 +1206,34 @@ python3 scripts/mcp_call.py resolve_physics_conflict '{"scene_name":"robot.glb",
 
 Each channel entry carries `label` (the text of the Animation window's channel list: the target's name and the property qualified by its owner, as `Lamp Light.color`), `component_names` (`r g b a` for a color, `x y z w` otherwise, empty for a scalar) and `interpolation_modes` (the modes the channel's menu offers: `Step` alone for a bool, int, enumeration or integer vector).
 
+### animation_playback
+
+Play, pause, stop or seek the animation of one scene; every scene plays its own
+(`doc/editor/editor.md` "Scene playback"). `scene_name` names the scene, the
+default is the scene of the Animation window's target (`set_animation_target`).
+`animation` names an animation to play and makes it the window's target, the
+one of `scene_name` when several scenes hold the name. `autokey` is one mode for
+the whole editor; the other arguments are the scene's. Times are seconds.
+`set_animation_target` without `animation` clears the target and takes the
+animation out of its scene's playback.
+
+```bash
+python3 scripts/mcp_call.py animation_playback '{"scene_name": "Default Scene", "action": "play", "looping": true}'
+# -> {"scene": "Default Scene", "state": "playing", "animation": "Walk", "playing": true, "looping": true, "speed": 1.0, "time": 0.0, "start_time": 0.0, "end_time": 10.0, "autokey": "off"}
+```
+
 ### animation_create_key, animation_delete_key
 
-Key any animatable property of any item of a scene into the targeted animation
-(`set_animation_target`, `animation_playback` `animation`); the rules are in
+Key any animatable property of any item of a scene into the animation that scene
+plays (`set_animation_target`, `animation_playback` `animation`); the items of one
+call are of one scene. The rules are in
 `doc/editor/editor.md` "Keyframing". `items` lists names, paths or session ids (a
 light, a camera, a material, the scene by its name) and defaults to the
 selection; `properties` lists names as `get_item_properties` gives them and
 defaults to `translation`, `rotation` and `scale`, which only nodes have. `time`
 defaults to the playhead. `animation_create_key` makes and targets an animation
-when none is targeted; that and the keys are one undo entry, and after its undo
-no animation is targeted. `animation_delete_key` without `properties` takes the
+when the scene plays none; that and the keys are one undo entry, and after its undo
+the scene has none again. `animation_delete_key` without `properties` takes the
 keys of every channel of the items; the last key of a channel stays.
 
 ```bash

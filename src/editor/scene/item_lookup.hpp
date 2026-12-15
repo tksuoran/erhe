@@ -33,7 +33,7 @@ class Scene_root;
 // or, for an asset-typed item (materials never claim a host), the scene
 // whose container defines it. nullptr when neither applies (a preview or
 // tool scene item, an unregistered asset).
-[[nodiscard]] auto find_scene_root_for_item(App_context& context, const erhe::Item_base& item) -> Scene_root*;
+[[nodiscard]] auto find_scene_root_for_item(const App_context& context, const erhe::Item_base& item) -> Scene_root*;
 
 // Whether the scene is the one the item belongs to, by the rule of find_scene_root_for_item().
 [[nodiscard]] auto is_item_of_scene(const App_context& context, const erhe::Item_base& item, const Scene_root& scene_root) -> bool;

@@ -25,7 +25,8 @@ with ERHE_animation channels, one animation per animated property.
   a bool (Item_base.visible), a transform (translation) and a material color channel, read through
   get_scene_animations: the label names the target and the owner-qualified property, the components are r g b a for
   a color and x y z for a vector and none for a scalar, and the bool channel's menu offers STEP alone. A screenshot of
-  the window is taken (--shots keeps it).
+  the window is taken (--shots keeps it). With a second scene open, + Key keys the scene of the selection and turns the
+  window to it, and Stop stops that scene alone.
 - rows: keys from the rows of the Properties window, driven through the input tools. The row's context menu inserts and
   removes a key and a channel, refuses a property that takes none, and offers the removal of a body; the tooltip names
   the key mark, which follows the playhead, undo and redo. A slider drag, a checkbox on two items and Reset to default
@@ -890,7 +891,13 @@ def check_marks_after_scene_close(editor):
     editor.wait_frames(2)
     rows = Rows(editor, closing)
     rows.select("Lamp")
-    check("rows: the pasted animation marks the item it names", rows.mark("Intensity") == "key")
+    check("rows: an item shows the marks of the animation its own scene plays", rows.mark("Intensity") == "key")
+    # The marks of the staying scene are read once before the close, so they know the light that dies.
+    rows.select()
+    create_light(staying, "Before")
+    before_close = Rows(editor, staying)
+    before_close.select("Before")
+    check("rows: an item the animation does not name has no mark", before_close.mark("Intensity") == "none")
     # Nothing else keeps the light alive past the close: the clipboard and the undo stack let go of it.
     editor.call("create_node", {"scene_name": staying, "name": "Other", "position": [0.0, 0.0, 0.0]})
     editor.wait_idle()
@@ -944,7 +951,47 @@ def run_window(editor, shots):
     if shots:
         os.makedirs(shots, exist_ok=True)
         editor.call("capture_screenshot", {"path": os.path.abspath(os.path.join(shots, "window_channels.png"))})
+    check_window_scenes(editor, scene)
     editor.close(scene)
+
+
+def check_window_scenes(editor, first):
+    """The transport drives the scene of the target and names it; a key button turns the window to the scene it keyed."""
+    before = set(editor.scene_names())
+    editor.call("create_scene")
+    editor.wait_idle()
+    second = next(name for name in editor.scene_names() if name not in before)
+    editor.call("create_node", {"scene_name": second, "name": "Other", "position": [0.0, 0.0, 0.0]})
+    editor.wait_idle()
+
+    def items():
+        return editor.call("get_imgui_items", {"window": "Animation", "limit": 5000})["items"]
+
+    def press(found):
+        editor.call("imgui_click", {"window": found["window"], "id": found["id"]})
+        editor.wait_frames(2)
+        editor.wait_idle()
+
+    def button(*labels):
+        return next(item for item in items() if item.get("label") in labels)
+
+    def state(scene):
+        return editor.call("animation_playback", {"scene_name": scene})["state"]
+
+    check("window: no scene but the target's has a playback", [entry["scene"] for entry in editor.call("get_editor_references")["scene_animations"]] == [first])
+    editor.call("animation_playback", {"scene_name": first, "action": "play", "looping": True})
+    editor.call("select_items", {"scene_name": second, "paths": ["Other"]})
+    editor.wait_frames(3)
+    press(button("+ Key"))
+    target     = editor.call("get_editor_references")["animation_window"]
+    animations = editor.call("get_scene_animations", {"scene_name": second})["animations"]
+    check("window: + Key in another scene keys that scene's new animation and targets it",
+          (len(animations) == 1) and (target is not None) and (target["uid"] == animations[0]["id"]), f"{target} {len(animations)}")
+    check("window: the first scene plays on", state(first) == "playing", state(first))
+    press(button("\U000f04db", "Stop (seek to start)"))
+    check("window: Stop stops the scene of the target alone", (state(first), state(second)) == ("playing", "stopped"), f"{state(first)} {state(second)}")
+    editor.call("animation_playback", {"scene_name": first, "action": "stop"})
+    editor.close(second)
 
 
 class Posed:

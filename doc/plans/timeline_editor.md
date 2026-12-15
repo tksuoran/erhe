@@ -19,9 +19,9 @@ lossless.
 
 ## Starting point
 
-- `Animation_player` (`animation/animation_player.{hpp,cpp}`) owns playback
-  and is advanced from `Editor::tick()` (`editor.cpp`), independent of window
-  visibility.
+- `Scene_animation` (`animation/scene_animation.{hpp,cpp}`), one per scene, owns
+  playback and is advanced from `Editor::tick()` (`editor.cpp`), independent of
+  window visibility.
 - `Animation_window` (`animation/animation_window.{hpp,cpp}`) is a single
   window with: animation combo, transport and keying toolbars, timeline strip,
   channel list (name filter, per-component visibility, All / None / Animated)

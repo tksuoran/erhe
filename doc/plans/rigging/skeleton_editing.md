@@ -382,7 +382,7 @@ hands-on pass (`interactive_test_pass.md`).
   `src/editor/rig/bone_commands.hpp` queue one `Compound_operation` of
   `Node_transform_operation`s (nothing when no bone changes). Like Reset
   Bones to Bind Pose they first stop an animation playing on the affected
-  bones (`Animation_player::stop_if_targeting`), whose animated layer would
+  bones (`stop_playback_targeting`), whose animated layer would
   hide the result. The pose
   buffer is `Scene_commands::set_pose_buffer` / `get_pose_buffer` (names and
   local TRS only).

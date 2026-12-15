@@ -73,7 +73,8 @@ enum class Keying_bodies : unsigned int {
     Keying_bodies                                  bodies = Keying_bodies::refuse
 ) -> std::shared_ptr<Operation>;
 
-// Whether the keys can be inserted into the edit target, the player's animation, or into a new one when there is none.
+// The edit target of an item is the animation its own scene plays, and the playhead that scene's (doc/editor/editor.md
+// "Keyframing"). Whether the keys can be inserted into it, or into a new one when there is none.
 class Insert_key_offer
 {
 public:
@@ -94,7 +95,7 @@ class Insert_keys_parameters
 public:
     Keying_bodies        bodies{Keying_bodies::refuse};
     Key_entry            entry {Key_entry::queued};
-    std::optional<float> time  {}; // the playhead when empty
+    std::optional<float> time  {}; // the playhead of the items' scene when empty
 };
 
 class Insert_keys_result
@@ -103,37 +104,38 @@ public:
     std::string                             refusal         {}; // empty: every request is keyed
     std::shared_ptr<erhe::scene::Animation> animation       {}; // what was keyed, null after a refusal
     std::size_t                             channels_created{0};
+    float                                   time            {0.0f};
 };
 
 // Keys the requests as one undo entry, with the removal of the bodies and the new animation it takes. Asks
 // get_insert_key_offer() itself; a refusal is the status bar's notice, is returned, and leaves nothing behind.
 auto insert_keys(App_context& context, const std::vector<Keying_request>& requests, const Insert_keys_parameters& parameters) -> Insert_keys_result;
 
-// Takes the channels of the requested properties out of the animation when the operation executes; null when there is
-// none, and with the reason in `out_refusal` when the animation or an item cannot be edited.
+// Takes the channels of the requested properties out of the edit target of each item when the operation executes; null
+// when there is none, and with the reason in `out_refusal` when an animation or an item cannot be edited.
 [[nodiscard]] auto make_remove_channels_operation(
-    const std::shared_ptr<erhe::scene::Animation>& animation,
-    const std::vector<Keying_request>&             requests,
-    std::string&                                   out_refusal
+    const App_context&                 context,
+    const std::vector<Keying_request>& requests,
+    std::string&                       out_refusal
 ) -> std::shared_ptr<Operation>;
 
-// Autokey of a finished edit: keys the edited properties at the playhead into the player's animation, as the autokey
+// Autokey of a finished edit: keys the edited properties at the playhead into each item's edit target, as the autokey
 // mode says. The items hold the edited values. A property that takes no key is left out with a notice, since the edit
 // stands. Null when autokey is off or nothing is keyed; the caller adds the operation to the edit's own undo entry.
 [[nodiscard]] auto make_autokey_operation(App_context& context, std::vector<Keying_request> edits) -> std::shared_ptr<Operation>;
 
-// Deletes the keys at (approximately) `time` from the channels of the requested properties; a request without
-// properties names every channel of its item. Applies and returns as key_items() does.
+// Deletes the keys at (approximately) `time`, the playhead when empty, from the channels of the requested properties in
+// the edit target of each item; a request without properties names every channel of its item. Applies and returns as key_items() does.
 [[nodiscard]] auto delete_keys(
-    const std::shared_ptr<erhe::scene::Animation>& animation,
-    const std::vector<Keying_request>&             requests,
-    float                                          time,
-    std::string&                                   out_refusal
+    const App_context&                 context,
+    const std::vector<Keying_request>& requests,
+    std::optional<float>               time,
+    std::string&                       out_refusal
 ) -> std::shared_ptr<Operation>;
 
-// Whether an edit may adopt the pose that is shown: a playing animation keeps its pose and the edit writes the base
-// under it, and a physics play freezes the authored state.
-[[nodiscard]] auto can_adopt_playback_pose(const App_context& context) -> bool;
+// Whether an edit of the item may adopt the pose it shows: a scene whose animation plays keeps its pose and the edit
+// writes the base under it, and a physics play freezes the authored state.
+[[nodiscard]] auto can_adopt_playback_pose(const App_context& context, const erhe::Item_base& item) -> bool;
 
 // The start of an edit that can_adopt_playback_pose() allows: the pose becomes the node's authored transform and its
 // animated layer goes, so the edit shows (doc/editor/editor.md "Adopting a pose"). False when the node holds no pose.

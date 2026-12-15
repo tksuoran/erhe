@@ -18,8 +18,8 @@
 #include "mcp/mcp_server_shared.hpp"
 #include "mcp/mcp_process_memory.hpp"
 
-#include "animation/animation_player.hpp"
 #include "animation/animation_window.hpp"
+#include "animation/scene_animation.hpp"
 #include "app_context.hpp"
 #include "assets/asset_manager.hpp"
 #include "brushes/brush.hpp"
@@ -118,9 +118,16 @@ auto Mcp_server::query_editor_references(const json& args) -> std::string
     result["animation_window"] = (m_context.animation_window != nullptr)
         ? reference_json(m_context.animation_window->get_animation())
         : json{nullptr};
-    result["animation_player"] = (m_context.animation_player != nullptr)
-        ? reference_json(m_context.animation_player->get_animation())
-        : json{nullptr};
+    json scene_animations = json::array(); // the scenes whose playback holds an animation
+    if (m_context.app_scenes != nullptr) {
+        for (const std::shared_ptr<Scene_root>& scene_root : m_context.app_scenes->get_scene_roots()) {
+            const std::shared_ptr<erhe::scene::Animation>& animation = scene_root->get_scene_animation().get_animation();
+            if (animation) {
+                scene_animations.push_back({{"scene", scene_root->get_name()}, {"animation", reference_json(animation)}});
+            }
+        }
+    }
+    result["scene_animations"] = scene_animations;
 
     json properties = json::array();
     // The primary window is owned by Editor and reached through App_context;

@@ -177,6 +177,7 @@ private:
     [[nodiscard]] auto make_keying_requests(const erhe::property::Dependency_property& property) const -> std::vector<Keying_request>;
     void open_key_menu (const erhe::property::Dependency_property& property);
     void key_menu      (const erhe::property::Dependency_property& property);
+    void show_in_animation_window(const erhe::property::Dependency_property& property);
     void remove_key    (const erhe::property::Dependency_property& property);
     void remove_channel(const erhe::property::Dependency_property& property);
     void reset_to_default  (const erhe::property::Dependency_property& property);

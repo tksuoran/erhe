@@ -1,6 +1,6 @@
 #include "assets/asset_manager.hpp"
 
-#include "animation/animation_player.hpp"
+#include "animation/scene_animation.hpp"
 #include "app_context.hpp"
 #include "assets/load_memory_budget.hpp"
 #include "app_message_bus.hpp"
@@ -1758,8 +1758,8 @@ void Asset_manager::on_close_scene(Scene_root* scene_root)
                         ++dropped_target_count;
                     }
                 }
-                if ((dropped_target_count != dropped_before) && (m_context.animation_player != nullptr)) {
-                    m_context.animation_player->on_animation_edited(animation, Pose_after_edit::as_shown);
+                if (dropped_target_count != dropped_before) {
+                    on_animation_edited(m_context, animation, Pose_after_edit::as_shown);
                 }
             }
         );

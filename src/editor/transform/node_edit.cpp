@@ -110,7 +110,7 @@ void capture_node_edit(const std::shared_ptr<erhe::scene::Node>& node, Node_edit
 
 void adopt_node_pose(App_context& context, Node_edit_start& start)
 {
-    if (!start.node->is_local_transform_animated() || !can_adopt_playback_pose(context)) {
+    if (!start.node->is_local_transform_animated() || !can_adopt_playback_pose(context, *start.node)) {
         return;
     }
     if (start.has_adopted || !start.is_posed) {

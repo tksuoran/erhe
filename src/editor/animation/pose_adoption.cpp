@@ -1,7 +1,7 @@
 #include "animation/pose_adoption.hpp"
 
 #include "animation/animation_keying.hpp"
-#include "animation/animation_player.hpp"
+#include "animation/scene_animation.hpp"
 #include "app_context.hpp"
 
 #include "erhe_item/item.hpp"
@@ -31,7 +31,7 @@ auto Pose_adoption::get_item() const -> const std::shared_ptr<erhe::Item_base>&
 
 void Pose_adoption::drop(App_context& context) const
 {
-    if (is_empty() || !can_adopt_playback_pose(context)) {
+    if (is_empty() || !can_adopt_playback_pose(context, *m_item)) {
         return;
     }
     for (const erhe::property::Dependency_property* const property : m_properties) {
@@ -41,8 +41,9 @@ void Pose_adoption::drop(App_context& context) const
 
 void Pose_adoption::show(App_context& context) const
 {
-    if (!is_empty() && (context.animation_player != nullptr)) {
-        context.animation_player->show_pose(*m_item, m_properties);
+    Scene_animation* const playback = is_empty() ? nullptr : find_scene_animation(context, *m_item);
+    if (playback != nullptr) {
+        playback->show_pose(*m_item, m_properties);
     }
 }
 
@@ -52,7 +53,7 @@ auto find_pose_adoption(
     const std::vector<const erhe::property::Dependency_property*>& properties
 ) -> Pose_adoption
 {
-    if (!item || !can_adopt_playback_pose(context)) {
+    if (!item || !can_adopt_playback_pose(context, *item)) {
         return {};
     }
     std::vector<const erhe::property::Dependency_property*> adopted;

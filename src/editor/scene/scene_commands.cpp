@@ -4,7 +4,7 @@
 #include "config/generated/make_mesh_args.hpp"
 #include "config/generated/graphics_preset_entry.hpp"
 
-#include "animation/animation_player.hpp"
+#include "animation/scene_animation.hpp"
 #include "app_context.hpp"
 #include "app_message_bus.hpp"
 #include "app_scenes.hpp"
@@ -1002,11 +1002,7 @@ auto Scene_commands::reset_bones_to_bind_pose(const std::shared_ptr<erhe::scene:
     // (doc/erhe/property_system.md D5), which would hide the reset authored
     // transforms: stop it first, so the current worlds read below (a skin
     // root's parent, the skinned mesh) are the authored ones too.
-    if (m_context.animation_player != nullptr) {
-        static_cast<void>(m_context.animation_player->stop_if_targeting(
-            [&visited](const erhe::scene::Node& node) { return visited.contains(&node); }
-        ));
-    }
+    stop_playback_targeting(m_context, [&visited](const erhe::scene::Node& node) { return visited.contains(&node); });
 
     // Each bone's local transform in the bind pose, from the skin's inverse
     // bind matrices (erhe::scene::get_bind_pose_parent_from_node - the value

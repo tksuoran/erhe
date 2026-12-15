@@ -1,5 +1,5 @@
 // Mcp_server animation tools (issue #243): query scene animations, drive the
-// Animation window / Animation_player, and edit keyframes (undoable).
+// Animation window / the scenes' playback, and edit keyframes (undoable).
 // Split out of mcp_server.cpp; shares helpers via mcp_server_shared.hpp.
 
 #include "mcp/mcp_server.hpp"
@@ -7,8 +7,8 @@
 
 #include "erhe_scene/animation_edit.hpp"
 #include "animation/animation_keying.hpp"
-#include "animation/animation_player.hpp"
 #include "animation/animation_window.hpp"
+#include "animation/scene_animation.hpp"
 #include "app_context.hpp"
 #include "app_scenes.hpp"
 #include "content_library/content_library.hpp"
@@ -74,18 +74,20 @@ namespace {
     }
 }
 
-[[nodiscard]] auto playback_state_json(const Animation_player& player) -> json
+[[nodiscard]] auto playback_state_json(const std::string& scene_name, const Scene_animation& playback, const Autokey_mode autokey_mode) -> json
 {
-    const std::shared_ptr<erhe::scene::Animation>& animation = player.get_animation();
+    const std::shared_ptr<erhe::scene::Animation>& animation = playback.get_animation();
     return json{
+        {"scene",      scene_name},
+        {"state",      c_str(playback.get_state())},
         {"animation",  animation ? animation->get_name() : ""},
-        {"playing",    player.is_playing()},
-        {"looping",    player.is_looping()},
-        {"speed",      player.get_speed()},
-        {"time",       player.get_time()},
-        {"start_time", player.get_start_time()},
-        {"end_time",   player.get_end_time()},
-        {"autokey",    autokey_mode_lc(player.get_autokey_mode())}
+        {"playing",    playback.is_playing()},
+        {"looping",    playback.get_loop() == Playback_loop::repeat},
+        {"speed",      playback.get_speed()},
+        {"time",       playback.get_time()},
+        {"start_time", playback.get_start_time()},
+        {"end_time",   playback.get_end_time()},
+        {"autokey",    autokey_mode_lc(autokey_mode)}
     };
 }
 
@@ -215,11 +217,11 @@ enum class Default_properties : unsigned int {
     return requests;
 }
 
-// The time argument, else the playhead; empty with the error text set when it is no time.
-[[nodiscard]] auto get_key_time(const json& args, const Animation_player& player, std::string& out_error) -> std::optional<float>
+// The time argument; empty for the playhead, and with the error text set when it is no time.
+[[nodiscard]] auto get_key_time(const json& args, std::string& out_error) -> std::optional<float>
 {
     if (!args.contains("time")) {
-        return player.get_time();
+        return {};
     }
     if (!args["time"].is_number()) {
         out_error = "'time' must be a number of seconds; got " + args["time"].dump();
@@ -350,80 +352,86 @@ auto Mcp_server::action_set_animation_target(const json& args) -> std::string
 
 auto Mcp_server::action_animation_playback(const json& args) -> std::string
 {
-    Animation_player* player = m_context.animation_player;
-    if (player == nullptr) {
-        return make_error_content("Animation player not available");
+    Animation_window* const window = m_context.animation_window;
+    if (window == nullptr) {
+        return make_error_content("Animation window not available");
     }
 
-    // Optional retarget by name so playback can be driven without the window.
-    const std::string name = args.value("animation", "");
+    const std::string name       = args.value("animation", "");
+    const std::string scene_name = args.value("scene_name", "");
+    Scene_root*       scene_root = nullptr;
     if (!name.empty()) {
-        const std::shared_ptr<erhe::scene::Animation> found = find_animation_in_scenes(m_context.app_scenes, name, args.value("scene_name", ""));
+        const std::shared_ptr<erhe::scene::Animation> found = find_animation_in_scenes(m_context.app_scenes, name, scene_name);
         if (!found) {
             return make_error_content("Animation not found: " + name);
         }
-        if (m_context.animation_window != nullptr) {
-            m_context.animation_window->set_animation(found); // keeps window and player in sync
-        } else {
-            player->set_animation(found);
+        window->set_animation(found);
+        scene_root = find_scene_root_for_item(m_context, *found);
+    } else if (!scene_name.empty()) {
+        scene_root = find_scene(scene_name);
+        if (scene_root == nullptr) {
+            return make_error_content("Scene not found: " + scene_name);
         }
+    } else if (window->get_animation()) {
+        scene_root = find_scene_root_for_item(m_context, *window->get_animation());
     }
-
-    if (!player->get_animation()) {
-        return make_error_content("No animation targeted; pass 'animation' or call set_animation_target first");
+    if ((scene_root == nullptr) || !scene_root->get_scene_animation().get_animation()) {
+        return make_error_content(
+            scene_name.empty()
+                ? std::string{"No animation targeted; pass 'animation' or call set_animation_target first"}
+                : fmt::format("Scene '{}' has no animation to play; pass 'animation'", scene_name)
+        );
     }
+    Scene_animation& playback = scene_root->get_scene_animation();
 
     if (args.contains("autokey") && args["autokey"].is_string()) {
         const std::string autokey = args["autokey"].get<std::string>();
         if (autokey == "off") {
-            player->set_autokey_mode(Autokey_mode::off);
+            window->set_autokey_mode(Autokey_mode::off);
         } else if (autokey == "modified") {
-            player->set_autokey_mode(Autokey_mode::modified_paths);
+            window->set_autokey_mode(Autokey_mode::modified_paths);
         } else if (autokey == "all") {
-            player->set_autokey_mode(Autokey_mode::all_paths);
+            window->set_autokey_mode(Autokey_mode::all_paths);
         } else {
             return make_error_content("Unknown autokey mode: " + autokey + " (use off, modified or all)");
         }
     }
     if (args.contains("speed") && args["speed"].is_number()) {
-        player->set_speed(args["speed"].get<float>());
+        playback.set_speed(args["speed"].get<float>());
     }
     if (args.contains("looping") && args["looping"].is_boolean()) {
-        player->set_looping(args["looping"].get<bool>());
+        playback.set_loop(args["looping"].get<bool>() ? Playback_loop::repeat : Playback_loop::once);
     }
     if (args.contains("time") && args["time"].is_number()) {
-        player->seek(args["time"].get<float>());
+        playback.seek(args["time"].get<float>());
     }
     const std::string action = args.value("action", "");
     if (action == "play") {
-        player->play();
+        playback.play();
     } else if (action == "pause") {
-        player->pause();
+        playback.pause();
     } else if (action == "stop") {
-        player->stop();
+        playback.stop();
     } else if (!action.empty()) {
         return make_error_content("Unknown action: " + action + " (use play, pause or stop)");
     }
 
-    // Apply pending seek immediately so the pose is visible to a
-    // capture_screenshot on the next frame.
-    player->update(0.0f);
+    // The pose shows now, for a capture_screenshot on the next frame.
+    playback.update(0);
 
-    return make_json_content(playback_state_json(*player)).dump();
+    return make_json_content(playback_state_json(scene_root->get_name(), playback, window->get_autokey_mode())).dump();
 }
 
 auto Mcp_server::action_animation_create_key(const json& args) -> std::string
 {
-    Animation_window* window = m_context.animation_window;
-    Animation_player* player = m_context.animation_player;
-    if ((window == nullptr) || (player == nullptr) || (m_context.operation_stack == nullptr)) {
-        return make_error_content("Animation window / player not available");
+    if (m_context.operation_stack == nullptr) {
+        return make_error_content("Operation stack not available");
     }
 
     std::string error;
     const std::vector<Keying_request> requests = collect_keying_requests(m_context, args, Default_properties::transform, error);
-    const std::optional<float>        time     = requests.empty() ? std::optional<float>{} : get_key_time(args, *player, error);
-    if (!time.has_value()) {
+    const std::optional<float>        time     = requests.empty() ? std::optional<float>{} : get_key_time(args, error);
+    if (!error.empty()) {
         return make_error_content("animation_create_key: " + error);
     }
 
@@ -434,7 +442,7 @@ auto Mcp_server::action_animation_create_key(const json& args) -> std::string
     return make_json_content({
         {"animation",        result.animation->get_name()},
         {"items",            keying_requests_json(requests)},
-        {"time",             time.value()},
+        {"time",             result.time},
         {"channels_created", result.channels_created},
         {"channels",         result.animation->channels.size()}
     }).dump();
@@ -442,25 +450,24 @@ auto Mcp_server::action_animation_create_key(const json& args) -> std::string
 
 auto Mcp_server::action_animation_delete_key(const json& args) -> std::string
 {
-    Animation_window* window = m_context.animation_window;
-    Animation_player* player = m_context.animation_player;
-    if ((window == nullptr) || (player == nullptr) || (m_context.operation_stack == nullptr)) {
-        return make_error_content("Animation window / player not available");
-    }
-    const std::shared_ptr<erhe::scene::Animation> animation = window->get_animation();
-    if (!animation) {
-        return make_error_content("No animation targeted; call set_animation_target first");
+    if (m_context.operation_stack == nullptr) {
+        return make_error_content("Operation stack not available");
     }
 
     std::string error;
     const std::vector<Keying_request> requests = collect_keying_requests(m_context, args, Default_properties::every_channel, error);
-    const std::optional<float>        time     = requests.empty() ? std::optional<float>{} : get_key_time(args, *player, error);
-    if (!time.has_value()) {
+    const std::optional<float>        time     = requests.empty() ? std::optional<float>{} : get_key_time(args, error);
+    if (!error.empty()) {
         return make_error_content("animation_delete_key: " + error);
     }
+    const Scene_animation* const playback = find_scene_animation(m_context, *requests.front().item);
+    if ((playback == nullptr) || !playback->get_animation()) {
+        return make_error_content("No animation targeted in the scene of '" + requests.front().item->get_name() + "'; call set_animation_target first");
+    }
+    const float reply_time = time.value_or(playback->get_time());
 
     std::string                refusal;
-    std::shared_ptr<Operation> operation = delete_keys(animation, requests, time.value(), refusal);
+    std::shared_ptr<Operation> operation = delete_keys(m_context, requests, time, refusal);
     if (!refusal.empty()) {
         return make_error_content("animation_delete_key: " + refusal + "; nothing was changed");
     }
@@ -468,9 +475,8 @@ auto Mcp_server::action_animation_delete_key(const json& args) -> std::string
         return make_error_content("No keys at the given time for the given items");
     }
     m_context.operation_stack->execute_now(std::move(operation));
-    player->on_animation_edited(animation);
 
-    return make_json_content({{"deleted", true}, {"items", keying_requests_json(requests)}, {"time", time.value()}}).dump();
+    return make_json_content({{"deleted", true}, {"items", keying_requests_json(requests)}, {"time", reply_time}}).dump();
 }
 
 namespace {

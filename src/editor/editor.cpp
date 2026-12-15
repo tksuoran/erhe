@@ -63,7 +63,6 @@
 #include "executor_status.hpp"
 #include "thread_pools.hpp"
 
-#include "animation/animation_player.hpp"
 #include "animation/animation_window.hpp"
 #include "asset_browser/asset_browser.hpp"
 #include "assets/asset_load_tick_context.hpp"
@@ -1411,7 +1410,7 @@ public:
         // frame_dt per measured frame (0 before), whatever the wall clock
         // and the pacer say, so every run simulates the same timeline. The
         // display advance is the one source of the frame's simulation
-        // advance (Time::prepare_update and the animation player).
+        // advance (Time::prepare_update and App_scenes::update_scene_animations).
         if (m_benchmark_driver) {
             packet.display_advance_ns = m_benchmark_driver->get_frame_advance_ns();
         }
@@ -1681,7 +1680,7 @@ public:
         // clock otherwise (Time::get_frame_advance_ns).
         const int64_t animation_advance_ns = m_time->get_frame_advance_ns();
         if (!scene_save_active) {
-            m_animation_player->update(static_cast<float>(animation_advance_ns) * 1.0e-9f);
+            m_app_scenes->update_scene_animations(animation_advance_ns);
         }
         m_fly_camera_tool->on_frame_begin();
 
@@ -3230,7 +3229,6 @@ public:
                 m_viewport_context_menu = std::make_unique<Viewport_context_menu>(commands, m_app_context);
                 m_prefab_library       = std::make_unique<Prefab_library>(m_app_context);
                 m_texture_file_loader  = std::make_unique<Texture_file_loader>(m_app_context);
-                m_animation_player     = std::make_unique<Animation_player>(m_app_context, app_message_bus);
                 m_app_scenes           = std::make_unique<App_scenes    >(m_app_context);
                 m_asset_manager        = std::make_unique<Asset_manager >(m_app_context, app_message_bus, *m_app_scenes.get());
                 m_app_windows          = std::make_unique<App_windows   >(m_app_context, commands);
@@ -4933,7 +4931,6 @@ public:
         m_app_context.thumbnails               = m_thumbnails            .get();
         m_app_context.time                     = m_time                  .get();
         m_app_context.frame_tick_history       = m_frame_tick_history    .get();
-        m_app_context.animation_player         = m_animation_player      .get();
         m_app_context.animation_window         = m_animation_window      .get();
         m_app_context.tools                    = m_tools                 .get();
         m_app_context.transform_tool           = m_transform_tool        .get();
@@ -5250,6 +5247,9 @@ public:
         // The close clears the undo history: an open live edit (a foliage stroke) is cancelled first, while its scene is whole.
         m_operation_stack->abandon_live_edit();
 
+        // While the scene is whole: the targets in the scenes that stay show their authored values again.
+        m_app_scenes->release_scene_animations(*scene_root);
+
         const bool is_tools_scene = m_tools_attached_to_scene && (m_tools_scene_root.lock() == scene_root);
 
         // Out of the set first; the viewports let go of the scene below, in this
@@ -5328,8 +5328,7 @@ public:
         // Part-owned close cleanup (tool state, caches) is NOT here: parts
         // subscribe to close_scene themselves and drop their own hosted
         // references (Brush_tool, Material_paint_tool, Material_preview,
-        // Brdf_slice, Physics_tool, Operations, Animation_player /
-        // Animation_window; see doc/editor/coding_rules.md "Scene-hosted references").
+        // Brdf_slice, Physics_tool, Operations, Animation_window; see doc/editor/coding_rules.md "Scene-hosted references").
         {
             erhe::Item_host* const closing_host = static_cast<erhe::Item_host*>(scene_root.get());
             for_each_graph_window(
@@ -6363,7 +6362,6 @@ public:
     std::unique_ptr<Scene_control_window            >        m_scene_control_window;
     std::unique_ptr<Lightmap_texture_window         >        m_lightmap_texture_window;
     std::unique_ptr<Rendergraph_window              >        m_rendergraph_window;
-    std::unique_ptr<Animation_player                >        m_animation_player;
     std::unique_ptr<Animation_window                >        m_animation_window;
     std::unique_ptr<Tool_properties_window          >        m_tool_properties_window;
     std::unique_ptr<erhe::imgui::Logs               >        m_logs;

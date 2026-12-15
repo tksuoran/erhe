@@ -33,6 +33,7 @@
 #include <atomic>
 #include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -2755,7 +2756,9 @@ TEST_F(Mcp_test, undo_of_gltf_import_clears_the_animation_target)
     ASSERT_TRUE(before["animation_window"].is_object())
         << "animation window did not take the target: " << before["animation_window"].dump();
     EXPECT_EQ(before["animation_window"].value("name", ""), animation);
-    EXPECT_EQ(before["animation_player"].value("name", ""), animation);
+    ASSERT_EQ(before["scene_animations"].size(), 1u) << before["scene_animations"].dump();
+    EXPECT_EQ(before["scene_animations"][0].value("scene", ""), scene);
+    EXPECT_EQ(before["scene_animations"][0]["animation"].value("name", ""), animation);
 
     client.call_tool("undo", json::object());
     advance_frames(client, 4);
@@ -2763,8 +2766,8 @@ TEST_F(Mcp_test, undo_of_gltf_import_clears_the_animation_target)
     json after = editor_references(client);
     EXPECT_TRUE(after["animation_window"].is_null())
         << "animation window still holds removed content: " << after["animation_window"].dump();
-    EXPECT_TRUE(after["animation_player"].is_null())
-        << "animation player still holds removed content: " << after["animation_player"].dump();
+    EXPECT_TRUE(after["scene_animations"].empty())
+        << "a scene's playback still holds removed content: " << after["scene_animations"].dump();
 
     client.call_tool("close_scene", json{{"scene_name", scene}});
     advance_frames(client, 4);
@@ -2804,9 +2807,9 @@ TEST_F(Mcp_test, undo_of_open_scene_clears_the_animation_target)
     EXPECT_TRUE(after["animation_window"].is_null())
         << "animation window still points into the unregistered scene: "
         << after["animation_window"].dump();
-    EXPECT_TRUE(after["animation_player"].is_null())
-        << "animation player still points into the unregistered scene: "
-        << after["animation_player"].dump();
+    EXPECT_TRUE(after["scene_animations"].empty())
+        << "a scene's playback still points into the unregistered scene: "
+        << after["scene_animations"].dump();
 }
 
 // doc/plans/rigging/pole_target.md R22: one ik_drag call is one complete IK
@@ -9560,14 +9563,14 @@ TEST_F(Mcp_test, animation_create_key_is_one_undo_entry)
         EXPECT_TRUE(animations().empty());
         EXPECT_EQ(scene.stacks().at("undo").size(), depth);
         EXPECT_EQ(scene.source("lamp", "intensity"), "local");
-        EXPECT_TRUE(editor_references(client)["animation_player"].is_null());
+        EXPECT_TRUE(editor_references(client)["scene_animations"].empty());
         scene.step("redo");
         EXPECT_EQ(animations().dump(), keyed.dump());
 
         // A refusal with no animation to key into makes none.
         scene.step("undo");
         scene.expect_refusal("animation_create_key", json{{"items", {"lamp", "box"}}, {"time", 0.0}}, "'box' has a rigid body");
-        EXPECT_TRUE(editor_references(client)["animation_player"].is_null());
+        EXPECT_TRUE(editor_references(client)["scene_animations"].empty());
     }
 
     // The camera the editor adds to a file without one is saved once it is keyed, and no more when the key is undone.
@@ -9675,13 +9678,10 @@ TEST_F(Mcp_test, animation_key_refusals_leave_nothing_behind)
     scene.key_property("lamp", "intensity", 0.0);
     scene.key_property("lamp", "intensity", 1.0);
     {
-        Exclusivity_scene other{client};
+        Property_keying_scene other{client};
         other.build("create_material", json{{"name", "varnish"}});
-        const std::string text = "'leaf' is not in scene '" + scene.get_name() + "' of the animation '";
-        other.expect_refusal("animation_create_key", json{{"items", {"leaf"}}, {"properties", {"visible"}}}, text);
-        other.expect_refusal("animation_create_key", json{{"items", {"varnish"}}, {"properties", {"roughness"}}}, "'varnish' is not in scene '" + scene.get_name() + "'");
 
-        // Autokey into the animation of another scene records the edit alone.
+        // The scene has no animation of its own: autokey records the edit alone, whatever another scene plays.
         ASSERT_FALSE(client.call_tool("animation_playback", json{{"autokey", "all"}}).is_error);
         const json        animations = scene.call("get_scene_animations", json::object());
         const std::size_t depth      = other.stacks().at("undo").size();
@@ -9689,8 +9689,20 @@ TEST_F(Mcp_test, animation_key_refusals_leave_nothing_behind)
         advance_frames(client, 2);
         other.build("transform_selection", json{{"translation", {1.0, 0.0, 0.0}}});
         EXPECT_EQ(scene.call("get_scene_animations", json::object()).dump(), animations.dump());
+        EXPECT_TRUE(other.channels().empty());
         EXPECT_EQ(other.stacks().at("undo").size(), depth + 1);
         ASSERT_FALSE(client.call_tool("animation_playback", json{{"autokey", "off"}}).is_error);
+
+        // A key goes into the animation of its item's scene, so one call keys one scene.
+        const std::string            before = scene.state().dump() + other.state().dump();
+        const Mcp_client::Tool_result mixed = client.call_tool("animation_create_key", json{{"items", {"varnish", scene.call("get_item_properties", json{{"item_name", "lamp"}}).at("item").at("id")}}, {"properties", {"visible"}}});
+        EXPECT_TRUE(mixed.is_error);
+        EXPECT_NE(mixed.text.find("'lamp' is not in scene '" + other.get_name() + "'; key the items of one scene at a time"), std::string::npos) << mixed.text;
+        EXPECT_EQ(scene.state().dump() + other.state().dump(), before);
+        other.key_property("varnish", "roughness", 0.0);
+        EXPECT_EQ(other.channels().size(), 1u);
+        EXPECT_EQ(scene.call("get_scene_animations", json::object()).dump(), animations.dump());
+        ASSERT_EQ(editor_references(client)["scene_animations"].size(), 2u);
     }
 
     const json key       = json{{"items", {"lamp"}}, {"properties", {"intensity"}}, {"time", 1.0}};
@@ -9705,6 +9717,189 @@ TEST_F(Mcp_test, animation_key_refusals_leave_nothing_behind)
         scene.build("unlock_items", ids);
     }
     scene.build("animation_delete_key", key);
+}
+
+namespace {
+
+// A scene whose node "free" moves from its authored place to `end` in one second, stopped.
+void key_move(Property_keying_scene& scene, const json& end)
+{
+    const json start = scene.local_transform("free").at("translation");
+    scene.key("free", json{"translation"}, 0.0);
+    scene.stop();
+    scene.build("set_node_transform", json{{"node_name", "free"}, {"translation", end}});
+    scene.key("free", json{"translation"}, 1.0);
+    scene.stop();
+    scene.build("set_node_transform", json{{"node_name", "free"}, {"translation", start}});
+}
+
+// The world transform of "free" as hexadecimal floats.
+[[nodiscard]] auto hex_pose(const json& scene_nodes) -> std::string
+{
+    for (const json& node : scene_nodes.at("nodes")) {
+        if (node.at("name") == "free") {
+            return node.at("world_from_node_hex").dump();
+        }
+    }
+    return {};
+}
+
+} // anonymous namespace
+
+// doc/editor/editor.md "Scene playback": each scene plays, pauses and stops its own animation.
+TEST_F(Mcp_test, animation_two_scenes_play_and_stop_on_their_own)
+{
+    Mcp_client&           client = Mcp_env::get().client();
+    Property_keying_scene first {client};
+    Property_keying_scene second{client};
+    key_move(first,  {9.0, 0.0, 0.0});
+    key_move(second, {0.0, 9.0, 0.0});
+    const auto state = [](Property_keying_scene& scene) -> json { return scene.call("animation_playback", json::object()); };
+    const json authored = second.local_transform("free");
+
+    // The window's target is of the second scene; the scene name drives the first one.
+    first.playback(json{{"action", "play"}, {"looping", true}});
+    EXPECT_EQ(state(first).at("state"),  "playing");
+    EXPECT_EQ(state(first).at("scene"),  first.get_name());
+    EXPECT_EQ(state(second).at("state"), "stopped");
+    EXPECT_EQ(client.call_tool("animation_playback", json::object()).payload.at("scene"), second.get_name()) << "the default is the scene of the target";
+    EXPECT_EQ(second.local_transform("free").dump(), authored.dump());
+    second.playback(json{{"action", "play"}, {"looping", true}, {"speed", 0.5}});
+    EXPECT_EQ(state(first).at("speed"), 1.0);
+
+    const auto expect_playing = [&client, &state](Property_keying_scene& scene) {
+        const json before = state(scene);
+        EXPECT_EQ(before.at("state"), "playing");
+        const json pose = scene.local_transform("free");
+        EXPECT_FALSE(client.call_tool("wait_frames", json{{"frames", 3}}).is_error);
+        EXPECT_NE(state(scene).at("time"), before.at("time"));
+        EXPECT_NE(scene.local_transform("free").dump(), pose.dump());
+    };
+    expect_playing(first);
+    expect_playing(second);
+
+    // The target moves to the first scene: the second one plays on.
+    const json animation = first.call("get_scene_animations", json::object()).at("animations").at(0).at("name");
+    first.call("set_animation_target", json{{"animation", animation}});
+    expect_playing(first);
+    expect_playing(second);
+
+    second.stop();
+    EXPECT_EQ(state(second).at("state"), "stopped");
+    EXPECT_EQ(second.local_transform("free").dump(), authored.dump());
+    expect_playing(first);
+
+    // The cleared target takes the animation of its own scene out of the playback, no other.
+    second.playback(json{{"action", "play"}});
+    EXPECT_FALSE(client.call_tool("set_animation_target", json::object()).is_error);
+    advance_frames(client, 2);
+    EXPECT_EQ(first.source("free", "translation"), "local");
+    EXPECT_TRUE(client.call_tool("animation_playback", json{{"scene_name", first.get_name()}}).is_error);
+    EXPECT_TRUE(client.call_tool("animation_playback", json::object()).is_error);
+    expect_playing(second);
+}
+
+// The playhead is a count of nanoseconds, so a play of as many frames ends on the same bits.
+TEST_F(Mcp_test, animation_play_of_the_same_frames_gives_identical_poses)
+{
+    Mcp_client& client = Mcp_env::get().client();
+    if (client.call_tool("advance_time", json::object()).payload.value("host_clock", "") != "deterministic") {
+        GTEST_SKIP() << "the editor runs on the wall clock";
+    }
+    Property_keying_scene scene{client};
+    key_move(scene, {9.1, -3.3, 0.7});
+    const json pause = json{{"tool", "animation_playback"}, {"arguments", {{"scene_name", scene.get_name()}, {"action", "pause"}}}};
+    const json nodes = json{{"tool", "get_scene_nodes"},    {"arguments", {{"scene_name", scene.get_name()}}}};
+
+    // The frames between two requests vary, so the play repeats until three have met a time that was played before.
+    std::map<std::string, std::string> pose_at_time;
+    int                                repeated = 0;
+    for (int run = 0; (run < 60) && (repeated < 3); ++run) {
+        scene.call("animation_playback", json{{"action", "stop"}});
+        scene.call("animation_playback", json{{"action", "play"}, {"looping", true}, {"speed", 0.7}});
+        EXPECT_FALSE(client.call_tool("wait_frames", json{{"frames", 25}}).is_error);
+        const Mcp_client::Tool_result end = client.call_tool("batch", json{{"calls", json::array({pause, nodes})}});
+        ASSERT_FALSE(end.is_error) << end.text;
+        const json&       results = end.payload.at("results");
+        std::array<char, 64> time{};
+        std::snprintf(time.data(), time.size(), "%a", results.at(0).at("result").at("time").get<double>());
+        const std::string pose    = hex_pose(results.at(1).at("result"));
+        ASSERT_FALSE(pose.empty());
+        const auto [i, is_new] = pose_at_time.emplace(time.data(), pose);
+        if (!is_new) {
+            EXPECT_EQ(i->second, pose) << "at " << time.data();
+            ++repeated;
+        }
+    }
+    EXPECT_EQ(repeated, 3) << pose_at_time.size() << " times, none played twice";
+}
+
+// doc/editor/editor.md "Adopting a pose": the item's own scene decides, whatever another scene plays.
+TEST_F(Mcp_test, animation_edit_adopts_while_another_scene_plays)
+{
+    Mcp_client&           client = Mcp_env::get().client();
+    Property_keying_scene playing{client};
+    Property_keying_scene paused {client};
+    key_move(playing, {9.0, 0.0, 0.0});
+    key_move(paused,  {0.0, 9.0, 0.0});
+    playing.playback(json{{"action", "play"}, {"looping", true}});
+    paused.seek(0.5);
+    const std::string pose = paused.property("free", "translation");
+    ASSERT_EQ(paused.source("free", "translation"), "animated");
+
+    const json edit{{"node_name", "free"}, {"translation", {2.0, 3.0, 4.0}}};
+    paused.build("set_node_transform", edit);
+    EXPECT_EQ(paused.property("free", "translation"), "2 3 4");
+    EXPECT_EQ(paused.source("free", "translation"), "local");
+    paused.step("undo");
+    EXPECT_EQ(paused.property("free", "translation"), pose);
+    EXPECT_EQ(paused.source("free", "translation"), "animated");
+
+    playing.build("set_node_transform", edit);
+    EXPECT_EQ(playing.source("free", "translation"), "animated") << "the playing scene keeps its pose";
+    playing.stop();
+    EXPECT_EQ(playing.property("free", "translation"), "2 3 4");
+    EXPECT_EQ(paused.property("free", "translation"), pose);
+}
+
+// A pasted animation keeps its targets, so it may drive an item of another scene than its own.
+TEST_F(Mcp_test, animation_close_of_a_scene_leaves_no_pose_in_another)
+{
+    Mcp_client&           client = Mcp_env::get().client();
+    Property_keying_scene targets{client};
+    targets.key_property("lamp", "intensity", 0.0);
+    targets.stop();
+    const std::string authored  = "11";
+    targets.set("lamp", "intensity", 11.0);
+    const json        animation = targets.call("get_scene_animations", json::object()).at("animations").at(0);
+    EXPECT_EQ(targets.call("clipboard_copy_nodes", json{{"node_ids", {animation.at("id")}}}).at("copied_count"), 1);
+    const auto show_in = [&client](Property_keying_scene& scene) {
+        scene.build("clipboard_paste", json::object());
+        const json copy = scene.call("get_scene_animations", json::object()).at("animations").at(0).at("name");
+        scene.playback(json{{"animation", copy}, {"action", "play"}, {"looping", true}});
+    };
+
+    // The scene of the animation closes.
+    {
+        Property_keying_scene player{client};
+        show_in(player);
+        EXPECT_EQ(targets.source("lamp", "intensity"), "animated");
+        EXPECT_EQ(targets.property("lamp", "intensity"), "4");
+    }
+    EXPECT_EQ(targets.source("lamp", "intensity"), "local");
+    EXPECT_EQ(targets.property("lamp", "intensity"), authored);
+
+    // The scene of the targets closes: the playback goes on with nothing to drive.
+    Property_keying_scene player{client};
+    show_in(player);
+    EXPECT_FALSE(client.call_tool("close_scene", json{{"scene_name", targets.get_name()}}).is_error);
+    advance_frames(client, 4);
+    EXPECT_EQ(player.call("animation_playback", json::object()).at("state"), "playing");
+    EXPECT_EQ(player.channels().at(0).at("target"), "");
+    const json references = editor_references(client)["scene_animations"];
+    ASSERT_EQ(references.size(), 1u) << references.dump();
+    EXPECT_EQ(references.at(0).at("scene"), player.get_name());
+    player.stop();
 }
 
 namespace {
@@ -10075,6 +10270,34 @@ TEST_F(Mcp_test, physics_conflict_resolution_keeps_the_pose_the_playback_shows)
     playback(json{{"action", "stop"}});
     scene.resolve("hit", "channels");
     EXPECT_EQ(scene.local_transform("free").dump(), authored.at("free").at("details").at("local_transform").dump()) << "the edit applies a stopped animation";
+    scene.step("undo");
+    EXPECT_EQ(scene.sides().dump(), authored.dump());
+}
+
+// The same in a scene the Animation window does not show: the pose follows the playback of the animation's own scene.
+TEST_F(Mcp_test, animation_channel_removal_and_undo_outside_the_scene_of_the_window)
+{
+    Mcp_client&           client = Mcp_env::get().client();
+    Conflict_scene        scene{client};
+    Property_keying_scene shown{client};
+    const json            authored = scene.sides();
+    ASSERT_FALSE(client.call_tool("animation_playback", json{{"scene_name", scene.get_name()}, {"animation", "Clip"}, {"action", "pause"}, {"time", 0.5}}).is_error);
+    advance_frames(client, 3);
+    const json posed = scene.sides();
+    EXPECT_NE(posed.dump(), authored.dump());
+    shown.key_property("lamp", "intensity", 0.0); // makes an animation and targets it
+    ASSERT_NE(editor_references(client)["animation_window"].value("name", ""), "Clip");
+
+    scene.resolve("hit", "channels");
+    EXPECT_EQ(scene.local_transform("hit").dump(), authored.at("hit").at("details").at("local_transform").dump());
+    scene.step("undo");
+    EXPECT_EQ(scene.sides().dump(), posed.dump());
+
+    // Stopped in its own scene: the undo brings the channel and no pose.
+    ASSERT_FALSE(client.call_tool("animation_playback", json{{"scene_name", scene.get_name()}, {"action", "stop"}}).is_error);
+    advance_frames(client, 2);
+    EXPECT_EQ(scene.sides().dump(), authored.dump());
+    scene.resolve("hit", "channels");
     scene.step("undo");
     EXPECT_EQ(scene.sides().dump(), authored.dump());
 }

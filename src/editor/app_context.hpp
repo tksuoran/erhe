@@ -66,7 +66,6 @@ class Shader_analytics;
 class Shader_analytics_service;
 class Shader_session_programs;
 class Shader_variants_window;
-class Animation_player;
 class Animation_window;
 class Asset_fetch;
 class Asset_manager;
@@ -377,7 +376,6 @@ public:
     erhe::scene_renderer::Program_interface*          program_interface         {nullptr};
 
     erhe::window::Context_window*      context_window       {nullptr};
-    Animation_player*                  animation_player     {nullptr};
     Animation_window*                  animation_window     {nullptr};
     Asset_fetch*                       asset_fetch          {nullptr};
     Asset_manager*                     asset_manager        {nullptr};

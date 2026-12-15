@@ -77,7 +77,7 @@ public:
     void set_active_control_value(Variable variable, float value);
 
     // Whether the controller's own motion may adopt the pose its node shows (can_adopt_playback_pose()).
-    void set_pose_adoption_query(std::function<bool()> query);
+    void set_pose_adoption_query(std::function<bool(const erhe::scene::Node&)> query);
 
     [[nodiscard]] auto get_position            () const -> glm::vec3;
     [[nodiscard]] auto get_orientation         () const -> glm::quat;
@@ -144,7 +144,7 @@ private:
     // Set by the controller's own motion (not by a readback), consumed by the
     // next update(): only that write may adopt a paused playback pose.
     bool      m_user_motion{false};
-    std::function<bool()> m_pose_adoption_query;
+    std::function<bool(const erhe::scene::Node&)> m_pose_adoption_query;
 #if ERHE_CAMERA_ROLL_DIAGNOSTICS
     Camera_roll_monitor m_roll_monitor;
     // Drift watchdog. With a normalized quaternion this should never fire; it

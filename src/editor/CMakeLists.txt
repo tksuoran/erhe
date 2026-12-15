@@ -98,14 +98,16 @@ erhe_target_sources_grouped(
     ${_target} TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES
     animation/animation_keying.cpp
     animation/animation_keying.hpp
-    animation/animation_player.cpp
-    animation/animation_player.hpp
     animation/animation_window.cpp
     animation/animation_window.hpp
     animation/key_mark_cache.cpp
     animation/key_mark_cache.hpp
+    animation/playback_time.cpp
+    animation/playback_time.hpp
     animation/pose_adoption.cpp
     animation/pose_adoption.hpp
+    animation/scene_animation.cpp
+    animation/scene_animation.hpp
     ai_driver.cpp
     ai_driver.hpp
     app_context.cpp

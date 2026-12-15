@@ -71,14 +71,11 @@ from a document without reading the code behind it. Nothing was built or run.
   `doc/erhe/property.md`). An animated write is validated and coerced, is
   accepted on a sealed object, is refused on a computed or read-only
   property, and is seen by inheritance descendants (D5, D6).
-- F5 (code) `Animation_player` (`src/editor/animation/animation_player.*`) is
-  one object for the whole editor and holds one animation, a `float` play
-  position, a user-editable range, speed, loop and the autokey mode.
-  `Editor::tick()` advances it by `Time::get_frame_advance_ns()` and skips it
-  while a scene save is active. `stop()` rewinds and calls `clear_applied()`.
-  It applies only on a frame where it advanced or something asked for an
-  apply: `seek()`, `set_animation()`, an edit of the animation. Play, stop
-  and revert of a scene's physics do not reach it.
+- F5 (code) Each scene's `Scene_animation` (S11) holds one animation, the
+  playhead in nanoseconds, a user-editable range, speed and loop;
+  `doc/editor/editor.md` "Scene playback" describes it. The autokey mode is the
+  Animation window's. Play, stop and revert of a scene's physics do not reach
+  the playback.
 - F6 (code) Keying knows the three transform paths only: `Keying_request` is
   a node and three booleans, `ensure_channel()` and `find_channel()` take an
   `Animation_path`, autokey is called from
@@ -356,9 +353,9 @@ Each is checked by the step that depends on it, before that step's code.
   plan's B1, B2), and a scene's "play", "stop" and "revert" name the physics
   play (its P1). It holds the playhead, the state
   (`Playback_state::stopped`, `paused` or `playing`), speed, the source
-  (P3) and the evaluator. The editor-wide `Animation_player` goes; its
-  callers (the Transform tool's autokey, the fly camera, the bone commands,
-  the Animation window, MCP) ask the scene of the item they act on. The
+  (P3) and the evaluator. The
+  Transform tool's autokey, the fly camera, the bone commands,
+  the Animation window and MCP ask the scene of the item they act on. The
   autokey mode stays an editor setting.
 - P2 Time. `Editor::tick()` hands every scene's `Scene_animation` the frame
   advance of F5 in nanoseconds, and the playhead is a 64-bit nanosecond
@@ -388,9 +385,10 @@ Each is checked by the step that depends on it, before that step's code.
   `Animation::apply`, factored out and shared). Cost per frame is
   proportional to the lanes that have a writer; nothing is allocated.
 - P6 Several open scenes each have their state and play or stop on their
-  own. The Timeline and Animation windows show the scene of the hovered
+  own. The Animation window shows the scene of its target animation; without
+  a target, and in the Timeline window, the scene is that of the hovered
   viewport, else of the last hovered one, as the physics plan's T3 commands
-  do, and name it.
+  do. Both name it.
 - P7 The edit target is the animation that keys go into, with the time
   mapping they use. With the sequence as source it is the animation of the
   clip selected in the Timeline window, and a key lands at
@@ -622,16 +620,13 @@ Part A, animatable properties (S1 - S10); none depends on part B.
 
 Part B, the sequence (S11 - S20).
 
-- S11 Per-scene playback (P1, P2, P6): `Scene_animation` owned by
-  `Scene_root`, the nanosecond playhead, `Animation_player` removed and its
-  callers moved, `animation_playback` with `scene_name`; the source is one
-  animation, as today. Where the physics plan's `get_play_tools()` exists,
-  the transport and read tools are in it. Checks: MCP cases - two scenes
-  play different animations at once and stop independently; N frames of play twice from
-  stop give identical poses; the two existing target-clearing cases.
-  `Animation_structure_operation::apply()` takes the pose of a dropped channel
-  off only when the one `Animation_player` holds the animation; the test
-  becomes "applied in its scene".
+- S11 Done: `Scene_animation` (P1, P2, P6), described in `doc/editor/editor.md`
+  "Scene playback". The edit target of an item is the animation its own scene
+  plays, so an item of another scene than the window's target is keyed in its
+  own. Checks that stay: the `Mcp_test.animation_*` cases on two scenes,
+  `Playback_time*`, `animation_verify.py --only-window`. Known: a pasted
+  animation may drive an item of another scene; the marks and the adoption of
+  that item ask its own scene.
 - S12 Sequence model (C1 - C5, C8): `Animation_sequence`, tracks, clips as
   sub-objects, `get_clip_local_time()`, the lane build and the placement
   refusal. Files: new `erhe_scene/animation_sequence.*`, `erhe_item/
@@ -703,8 +698,7 @@ specific to the plan.
   finds a reader an animated write does not reach (A1) stops and reports;
   the orchestrator decides whether the property keeps its place in N3.
 - H3 Scouts before the briefs: `sonnet` for A1 (per owner: how the renderer
-  reads the value), A3, A6, A7 and A11; `haiku` for A8, A9 and for the
-  callers of `Animation_player` and of `key_nodes()`.
+  reads the value), A3, A6, A7 and A11; `haiku` for A8 and A9.
 - H4 Review checkpoints: the physics plan's O4.
 - H5 Final pass after S21: `ctest`, `scripts/animation_verify.py`,
   `scripts/scene_roundtrip_verify.py`, `scripts/check_doc_links.py`, and the
@@ -757,9 +751,6 @@ specific to the plan.
   animation evaluated at different local times in one frame reseek the
   cursor. C5 makes that case impossible for one property; the preview source
   and the sequence source never run together (P3).
-- X5 S11 moves every caller of the editor-wide player; a caller that picks
-  the wrong scene keys or plays in another scene. The MCP case with two
-  scenes is the check.
 - X6 Refusing overlaps (C5) at the end of an animation edit: adding a
   channel to an animation placed twice can create an overlap that no clip
   edit made. The channel creation is the edit that is refused, with the two

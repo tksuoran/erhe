@@ -13460,7 +13460,7 @@
     "name": "get_scene_animations"
   },
   {
-    "description": "Point the Animation window (curve editor) and the animation player at a named animation and show the window. Optionally restrict which channels' curves are visible (deterministic view for screenshots). Empty/omitted 'animation' clears the target.",
+    "description": "Make a named animation the Animation window's (curve editor) target and the one its scene plays, and show the window; the playback of other scenes goes on. Optionally restrict which channels' curves are visible (deterministic view for screenshots). Empty/omitted 'animation' clears the target and takes the animation out of its scene's playback.",
     "inputSchema": {
       "properties": {
         "animation": {
@@ -13484,7 +13484,7 @@
     "name": "set_animation_target"
   },
   {
-    "description": "Control animation playback (Animation_player): play / pause / stop, seek to a time, set speed, looping and the autokey mode. Applies the sampled pose to the target nodes immediately, so a capture_screenshot on the next frame shows it. Optionally retargets to a named animation first.",
+    "description": "Control the animation playback of one scene: play / pause / stop, seek to a time, set speed and looping; every scene plays its own animation (doc/editor/editor.md \"Scene playback\"). Also sets the editor's autokey mode. Applies the sampled pose to the targets immediately, so a capture_screenshot on the next frame shows it. Optionally retargets the Animation window and the scene to a named animation first. Replies scene, state (stopped, paused, playing), animation, playing, looping, speed, time, start_time, end_time and autokey.",
     "inputSchema": {
       "properties": {
         "action": {
@@ -13492,7 +13492,7 @@
           "type": "string"
         },
         "animation": {
-          "description": "Animation name to target first (optional; default: current target)",
+          "description": "Animation name to target first (optional; default: the animation the scene plays)",
           "type": "string"
         },
         "autokey": {
@@ -13504,7 +13504,7 @@
           "type": "boolean"
         },
         "scene_name": {
-          "description": "Scene to search when 'animation' is given (default: all scenes)",
+          "description": "Scene whose playback the call drives, and the one to search when 'animation' is given (default: the scene of the Animation window's target; with 'animation', the first scene that holds one of that name)",
           "type": "string"
         },
         "speed": {
@@ -13521,7 +13521,7 @@
     "name": "animation_playback"
   },
   {
-    "description": "Create keys (LightWave 'Create Key') on the targeted animation at a time: writes each item's effective value of each property (the pose while one is shown, else the authored value), creating missing channels on demand, and an animation when none is targeted. One undo entry, the new animation included. Refused whole, with nothing changed, when a property takes no key (not animatable, computed), has an expression, the item or the animation is locked, an item is not in the animation's scene, or a node carries a rigid body, a character or a pickup or is keyed in its transform above a node that does (doc/editor/editor.md \"Keyframing\").",
+    "description": "Create keys (LightWave 'Create Key') on the animation the items' scene plays, at a time: writes each item's effective value of each property (the pose while one is shown, else the authored value), creating missing channels on demand, and an animation when the scene plays none. One undo entry, the new animation included. Refused whole, with nothing changed, when a property takes no key (not animatable, computed), has an expression, the item or the animation is locked, the items are not all in one scene, or a node carries a rigid body, a character or a pickup or is keyed in its transform above a node that does (doc/editor/editor.md \"Keyframing\").",
     "inputSchema": {
       "properties": {
         "items": {
@@ -13555,7 +13555,7 @@
     "name": "animation_create_key"
   },
   {
-    "description": "Delete keys (LightWave 'Delete Key') from the targeted animation: removes the keys at (approximately) a time from the channels of the given items and properties; the last key of a channel stays. Undoable. Refused whole when an item or the animation is locked.",
+    "description": "Delete keys (LightWave 'Delete Key') from the animation the items' scene plays: removes the keys at (approximately) a time from the channels of the given items and properties; the last key of a channel stays. Undoable. Refused whole when an item or the animation is locked.",
     "inputSchema": {
       "properties": {
         "items": {
@@ -14363,7 +14363,7 @@
     }
   },
   {
-    "description": "Report every cross-frame reference the editor parts cache: the animation window / player target, each Properties window's target and inspected material, the brush tool's active and drag-and-drop brush, the material paint tool, material preview, BRDF slice, Operations make-mesh material, Create brush, physics tool target mesh, each graph editor window target, each item tree's hovered / popup item and cached row count, each grid's frame node, and the selection. Also reports items_removed_announcement_count, last_announced_uids and selection_change_count. Use to verify that content removed by an undo was actually let go (doc/import-undo-reference-clearing.md).",
+    "description": "Report every cross-frame reference the editor parts cache: the animation window target, the animation each scene's playback holds (scene_animations), each Properties window's target and inspected material, the brush tool's active and drag-and-drop brush, the material paint tool, material preview, BRDF slice, Operations make-mesh material, Create brush, physics tool target mesh, each graph editor window target, each item tree's hovered / popup item and cached row count, each grid's frame node, and the selection. Also reports items_removed_announcement_count, last_announced_uids and selection_change_count. Use to verify that content removed by an undo was actually let go (doc/import-undo-reference-clearing.md).",
     "inputSchema": {
       "properties": {},
       "required": [],

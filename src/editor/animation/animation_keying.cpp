@@ -1,7 +1,7 @@
 #include "animation/animation_keying.hpp"
 
-#include "animation/animation_player.hpp"
 #include "animation/animation_window.hpp"
+#include "animation/scene_animation.hpp"
 #include "app_context.hpp"
 #include "assets/asset_manager.hpp"
 #include "content_library/content_library.hpp"
@@ -116,8 +116,7 @@ auto get_keying_refusal(
         return get_item_edit_refusal(*animation);
     }
     // A new animation is in no scene until the entry that keys it attaches it: the items say which.
-    const Scene_root* const animation_scene = (animation != nullptr) ? find_scene_root_for_item(context, *animation) : nullptr;
-    const Scene_root*       scene_root      = animation_scene;
+    const Scene_root* scene_root = (animation != nullptr) ? find_scene_root_for_item(context, *animation) : nullptr;
     for (const Keying_request& request : requests) {
         if (!keys_anything(request)) {
             continue;
@@ -130,12 +129,7 @@ auto get_keying_refusal(
             }
         }
         if (!is_item_of_scene(context, item, *scene_root)) {
-            return (animation_scene != nullptr)
-                ? fmt::format(
-                    "'{}' is not in scene '{}' of the animation '{}'; target an animation of its own scene to key it",
-                    item.get_name(), scene_root->get_name(), animation->get_name()
-                )
-                : fmt::format("'{}' is not in scene '{}'; key the items of one scene at a time", item.get_name(), scene_root->get_name());
+            return fmt::format("'{}' is not in scene '{}'; key the items of one scene at a time", item.get_name(), scene_root->get_name());
         }
         std::string edit_refusal = get_item_edit_refusal(item);
         if (!edit_refusal.empty()) {
@@ -201,9 +195,10 @@ auto adopt_playback_value(erhe::Item_base& item, const erhe::property::Dependenc
     return true;
 }
 
-auto can_adopt_playback_pose(const App_context& context) -> bool
+auto can_adopt_playback_pose(const App_context& context, const erhe::Item_base& item) -> bool
 {
-    if ((context.animation_player != nullptr) && context.animation_player->is_playing()) {
+    const Scene_animation* const playback = find_scene_animation(context, item);
+    if ((playback != nullptr) && playback->is_playing()) {
         return false;
     }
     return (context.operation_stack == nullptr) || !context.operation_stack->is_any_scene_playing();
@@ -260,10 +255,9 @@ auto key_items(
 
 auto get_insert_key_offer(App_context& context, const std::vector<Keying_request>& requests) -> Insert_key_offer
 {
-    if ((context.animation_player == nullptr) || (context.operation_stack == nullptr)) {
-        return Insert_key_offer{.refusal = "there is no animation player"};
-    }
-    const erhe::scene::Animation* const animation = context.animation_player->get_animation().get();
+    const std::vector<Keying_request>::const_iterator first     = std::find_if(requests.begin(), requests.end(), keys_anything);
+    const Scene_animation* const                      playback  = (first != requests.end()) ? find_scene_animation(context, *first->item) : nullptr;
+    const erhe::scene::Animation* const               animation = (playback != nullptr) ? playback->get_animation().get() : nullptr;
     // What the removal of the bodies does not resolve comes first.
     std::string refusal = get_keying_refusal(context, animation, requests, Keying_bodies::removed_by_entry);
     if (!refusal.empty()) {
@@ -285,7 +279,7 @@ auto insert_keys(App_context& context, const std::vector<Keying_request>& reques
     if (first == requests.end()) {
         return {};
     }
-    if ((context.operation_stack != nullptr) && context.operation_stack->refuse_during_play("Insert Key")) {
+    if (context.operation_stack->refuse_during_play("Insert Key")) {
         return Insert_keys_result{.refusal = context.operation_stack->get_refusal_notice()};
     }
     Insert_key_offer offer = get_insert_key_offer(context, requests);
@@ -297,9 +291,7 @@ auto insert_keys(App_context& context, const std::vector<Keying_request>& reques
         offer.refusal = context.operation_stack->get_execute_now_refusal();
     }
     if (!offer.refusal.empty()) {
-        if (context.operation_stack != nullptr) {
-            context.operation_stack->note_refusal(offer.refusal);
-        }
+        context.operation_stack->note_refusal(offer.refusal);
         return Insert_keys_result{.refusal = std::move(offer.refusal)};
     }
 
@@ -308,13 +300,14 @@ auto insert_keys(App_context& context, const std::vector<Keying_request>& reques
         compound_parameters.operations = make_remove_body_operations(requests);
     }
 
-    // No edit target: a new animation in the scene's content library becomes it.
-    Animation_player&                       player    = *context.animation_player;
-    std::shared_ptr<erhe::scene::Animation> animation = player.get_animation();
-    const bool                              is_new    = !animation;
+    // No edit target: a new animation in the scene's content library becomes it. The offer has checked that there is a scene.
+    Scene_root* const                       scene_root = find_scene_root_for_item(context, *first->item);
+    Scene_animation&                        playback   = scene_root->get_scene_animation();
+    const float                             time       = parameters.time.value_or(playback.get_time());
+    std::shared_ptr<erhe::scene::Animation> animation  = playback.get_animation();
+    const bool                              is_new     = !animation;
     if (is_new) {
-        Scene_root* const                      scene_root = find_scene_root_for_item(context, *first->item);
-        const std::shared_ptr<Content_library> library    = (scene_root != nullptr) ? scene_root->get_content_library() : std::shared_ptr<Content_library>{};
+        const std::shared_ptr<Content_library> library = scene_root->get_content_library();
         if (!library || (context.asset_manager == nullptr)) {
             std::string refusal = fmt::format("the scene of '{}' cannot hold an animation", first->item->get_name());
             context.operation_stack->note_refusal(refusal);
@@ -338,7 +331,7 @@ auto insert_keys(App_context& context, const std::vector<Keying_request>& reques
     const std::size_t                channels_before = animation->channels.size();
     std::string                      refusal;
     const std::shared_ptr<Operation> keying_operation = key_items(
-        context, animation, requests, parameters.time.value_or(player.get_time()), refusal, remove_bodies ? Keying_bodies::removed_by_entry : Keying_bodies::refuse
+        context, animation, requests, time, refusal, remove_bodies ? Keying_bodies::removed_by_entry : Keying_bodies::refuse
     );
     if (!keying_operation) {
         return Insert_keys_result{.refusal = std::move(refusal)};
@@ -357,29 +350,62 @@ auto insert_keys(App_context& context, const std::vector<Keying_request>& reques
     }
 
     if (is_new) {
+        playback.set_animation(animation); // a queued entry attaches it later, so the window could not tell its scene
         if (context.animation_window != nullptr) {
-            context.animation_window->set_animation(animation); // the window and the player
-        } else {
-            player.set_animation(animation);
+            context.animation_window->set_animation(animation);
         }
     }
-    player.on_animation_edited(animation);
-    return Insert_keys_result{.animation = animation, .channels_created = animation->channels.size() - channels_before};
+    on_animation_edited(context, animation);
+    return Insert_keys_result{.animation = animation, .channels_created = animation->channels.size() - channels_before, .time = time};
 }
 
-auto make_autokey_operation(App_context& context, std::vector<Keying_request> edits) -> std::shared_ptr<Operation>
+namespace {
+
+// The requests on the items of one scene, with the playback that holds their edit target and playhead.
+class Scene_requests
 {
-    Animation_player* const player = context.animation_player;
-    if ((player == nullptr) || (player->get_autokey_mode() == Autokey_mode::off) || !player->get_animation()) {
-        return {};
-    }
-    const std::shared_ptr<erhe::scene::Animation> animation = player->get_animation();
-    for (Keying_request& edit : edits) {
-        if (!edit.item) {
+public:
+    Scene_animation*            playback{nullptr};
+    std::vector<Keying_request> requests;
+};
+
+// The requests per scene; an item whose scene has no edit target is left out.
+[[nodiscard]] auto split_by_edit_target(const App_context& context, const std::vector<Keying_request>& requests) -> std::vector<Scene_requests>
+{
+    std::vector<Scene_requests> result;
+    for (const Keying_request& request : requests) {
+        Scene_animation* const playback = request.item ? find_scene_animation(context, *request.item) : nullptr;
+        if ((playback == nullptr) || !playback->get_animation()) {
             continue;
         }
+        std::vector<Scene_requests>::iterator i = std::find_if(
+            result.begin(), result.end(),
+            [playback](const Scene_requests& scene_requests) -> bool { return scene_requests.playback == playback; }
+        );
+        if (i == result.end()) {
+            i = result.insert(result.end(), Scene_requests{.playback = playback, .requests = {}});
+        }
+        i->requests.push_back(request);
+    }
+    return result;
+}
+
+[[nodiscard]] auto make_entry(std::vector<std::shared_ptr<Operation>>&& operations) -> std::shared_ptr<Operation>
+{
+    if (operations.empty()) {
+        return {};
+    }
+    return (operations.size() == 1)
+        ? operations.front()
+        : std::make_shared<Compound_operation>(Compound_operation::Parameters{.operations = std::move(operations)});
+}
+
+// Takes out of `edits` what takes no key, and gives the rest the value to key.
+void prepare_autokey_edits(App_context& context, const Autokey_mode mode, const erhe::scene::Animation& animation, std::vector<Keying_request>& edits)
+{
+    for (Keying_request& edit : edits) {
         const std::vector<const erhe::property::Dependency_property*> edited = edit.properties;
-        if ((player->get_autokey_mode() == Autokey_mode::all_paths) && erhe::is<erhe::scene::Node>(edit.item)) {
+        if ((mode == Autokey_mode::all_paths) && erhe::is<erhe::scene::Node>(edit.item)) {
             for (const erhe::scene::Animation_path path : c_transform_paths) {
                 const erhe::property::Dependency_property* const property = erhe::scene::get_transform_property(path);
                 if (std::find(edit.properties.begin(), edit.properties.end(), property) == edit.properties.end()) {
@@ -391,7 +417,7 @@ auto make_autokey_operation(App_context& context, std::vector<Keying_request> ed
         std::erase_if(
             edit.properties,
             [&context, &animation, &edit, &first_refusal](const erhe::property::Dependency_property* const property) -> bool {
-                const std::string refusal = get_keying_refusal(context, animation.get(), {Keying_request{.item = edit.item, .properties = {property}}});
+                const std::string refusal = get_keying_refusal(context, &animation, {Keying_request{.item = edit.item, .properties = {property}}});
                 if (first_refusal.empty()) {
                     first_refusal = refusal;
                 }
@@ -409,12 +435,28 @@ auto make_autokey_operation(App_context& context, std::vector<Keying_request> ed
             }
         }
     }
-    std::string                refusal;
-    std::shared_ptr<Operation> operation = key_items(context, animation, edits, player->get_time(), refusal);
-    if (operation) {
-        player->on_animation_edited(animation);
+}
+
+} // anonymous namespace
+
+auto make_autokey_operation(App_context& context, std::vector<Keying_request> edits) -> std::shared_ptr<Operation>
+{
+    const Autokey_mode mode = (context.animation_window != nullptr) ? context.animation_window->get_autokey_mode() : Autokey_mode::off;
+    if (mode == Autokey_mode::off) {
+        return {};
     }
-    return operation;
+    std::vector<std::shared_ptr<Operation>> operations;
+    for (Scene_requests& scene_edits : split_by_edit_target(context, edits)) {
+        const std::shared_ptr<erhe::scene::Animation> animation = scene_edits.playback->get_animation();
+        prepare_autokey_edits(context, mode, *animation, scene_edits.requests);
+        std::string                refusal;
+        std::shared_ptr<Operation> operation = key_items(context, animation, scene_edits.requests, scene_edits.playback->get_time(), refusal);
+        if (operation) {
+            on_animation_edited(context, animation);
+            operations.push_back(std::move(operation));
+        }
+    }
+    return make_entry(std::move(operations));
 }
 
 namespace {
@@ -450,72 +492,77 @@ namespace {
     );
 }
 
+// The requests per scene, or none with the first reason why one cannot be edited in `out_refusal`.
+[[nodiscard]] auto split_for_removal(const App_context& context, const std::vector<Keying_request>& requests, std::string& out_refusal) -> std::vector<Scene_requests>
+{
+    out_refusal.clear();
+    std::vector<Scene_requests> result = split_by_edit_target(context, requests);
+    for (const Scene_requests& scene_requests : result) {
+        out_refusal = get_removal_refusal(*scene_requests.playback->get_animation(), scene_requests.requests);
+        if (!out_refusal.empty()) {
+            return {};
+        }
+    }
+    return result;
+}
+
 } // anonymous namespace
 
 auto make_remove_channels_operation(
-    const std::shared_ptr<erhe::scene::Animation>& animation,
-    const std::vector<Keying_request>&             requests,
-    std::string&                                   out_refusal
+    const App_context&                 context,
+    const std::vector<Keying_request>& requests,
+    std::string&                       out_refusal
 ) -> std::shared_ptr<Operation>
 {
-    out_refusal.clear();
-    if (!animation || requests.empty()) {
-        return {};
+    std::vector<std::shared_ptr<Operation>> operations;
+    for (const Scene_requests& scene_requests : split_for_removal(context, requests, out_refusal)) {
+        const std::shared_ptr<erhe::scene::Animation>& animation = scene_requests.playback->get_animation();
+        erhe::scene::Animation_state before = capture_animation_state(*animation);
+        erhe::scene::Animation_state after  = before;
+        erhe::scene::remove_channels(
+            after,
+            [&scene_requests](const erhe::scene::Animation_channel& channel) -> bool { return is_requested(channel, scene_requests.requests); }
+        );
+        if (after.channels.size() == before.channels.size()) {
+            continue;
+        }
+        operations.push_back(
+            std::make_shared<Animation_structure_operation>(
+                "Remove channels", animation, std::move(before), std::move(after), Pose_after_edit::as_shown
+            )
+        );
     }
-    out_refusal = get_removal_refusal(*animation, requests);
-    if (!out_refusal.empty()) {
-        return {};
-    }
-    erhe::scene::Animation_state before = capture_animation_state(*animation);
-    erhe::scene::Animation_state after  = before;
-    erhe::scene::remove_channels(
-        after,
-        [&requests](const erhe::scene::Animation_channel& channel) -> bool { return is_requested(channel, requests); }
-    );
-    if (after.channels.size() == before.channels.size()) {
-        return {};
-    }
-    return std::make_shared<Animation_structure_operation>(
-        "Remove channels", animation, std::move(before), std::move(after), Pose_after_edit::as_shown
-    );
+    return make_entry(std::move(operations));
 }
 
 auto delete_keys(
-    const std::shared_ptr<erhe::scene::Animation>& animation,
-    const std::vector<Keying_request>&             requests,
-    const float                                    time,
-    std::string&                                   out_refusal
+    const App_context&                 context,
+    const std::vector<Keying_request>& requests,
+    const std::optional<float>         time,
+    std::string&                       out_refusal
 ) -> std::shared_ptr<Operation>
 {
-    out_refusal.clear();
-    if (!animation || requests.empty()) {
-        return {};
-    }
-    out_refusal = get_removal_refusal(*animation, requests);
-    if (!out_refusal.empty()) {
-        return {};
-    }
+    std::vector<std::shared_ptr<Operation>> operations;
+    for (const Scene_requests& scene_requests : split_for_removal(context, requests, out_refusal)) {
+        const std::shared_ptr<erhe::scene::Animation> animation = scene_requests.playback->get_animation();
+        const float                                   key_time  = time.value_or(scene_requests.playback->get_time());
+        erhe::scene::Animation_state                  before    = capture_animation_state(*animation);
 
-    erhe::scene::Animation_state before = capture_animation_state(*animation.get());
-
-    bool any_deleted = false;
-    for (std::size_t channel_index = 0; channel_index < animation->channels.size(); ++channel_index) {
-        if (is_requested(animation->channels[channel_index], requests)) {
-            any_deleted = delete_key_at_time(*animation.get(), channel_index, time) || any_deleted;
+        bool any_deleted = false;
+        for (std::size_t channel_index = 0; channel_index < animation->channels.size(); ++channel_index) {
+            if (is_requested(animation->channels[channel_index], scene_requests.requests)) {
+                any_deleted = delete_key_at_time(*animation, channel_index, key_time) || any_deleted;
+            }
         }
+        if (!any_deleted) {
+            continue;
+        }
+        operations.push_back(
+            std::make_shared<Animation_structure_operation>("Delete keys", animation, std::move(before), capture_animation_state(*animation))
+        );
+        on_animation_edited(context, animation);
     }
-
-    if (!any_deleted) {
-        return {};
-    }
-
-    erhe::scene::Animation_state after = capture_animation_state(*animation.get());
-    return std::make_shared<Animation_structure_operation>(
-        "Delete keys",
-        animation,
-        std::move(before),
-        std::move(after)
-    );
+    return make_entry(std::move(operations));
 }
 
 }

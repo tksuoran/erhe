@@ -245,7 +245,7 @@ void Frame_controller::update()
     }
     m_user_motion      = false;
     m_transform_update = true;
-    if (m_pose_adoption_query && m_pose_adoption_query()) {
+    if (m_pose_adoption_query && m_pose_adoption_query(*node)) {
         static_cast<void>(adopt_playback_pose(*node));
     }
     node->set_world_from_node(erhe::scene::Trs_transform{m_position, m_orientation});
@@ -365,7 +365,7 @@ void Frame_controller::update_fixed_step()
     update();
 }
 
-void Frame_controller::set_pose_adoption_query(std::function<bool()> query)
+void Frame_controller::set_pose_adoption_query(std::function<bool(const erhe::scene::Node&)> query)
 {
     m_pose_adoption_query = std::move(query);
 }

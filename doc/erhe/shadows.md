@@ -431,7 +431,7 @@ the frame's joint poses. `publish()` takes the poses the frame captured
 get_render_joint_poses()`) and compares each skinned shadow caster's
 `world_from_bind` matrices bitwise with the ones it was last published with
 (`Draw_list_object::published_pose`). The poses are what the passes draw
-with, so the compare catches every writer - the animation player, IK and
+with, so the compare catches every writer - animation playback, IK and
 rigging tools, MCP pose edits, undo - including the skin's own joint list
 and inverse bind edits, which have no change notification (joint node
 transforms do: `world_from_node_serial`); it is a memcmp over the joints of

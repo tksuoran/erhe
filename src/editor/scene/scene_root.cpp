@@ -10,6 +10,7 @@
 #include "scene/scene_settings_defaults.hpp"
 #include "editor_item_bits.hpp"
 #include "physics/physics_drag_constraint.hpp"
+#include "animation/scene_animation.hpp"
 #include "scene/item_lookup.hpp"
 
 #include "config/generated/physics_config.hpp"
@@ -298,6 +299,7 @@ Scene_root::Scene_root(
     m_node_physics_system = std::make_unique<Node_physics_system>(*this);
     m_scene->add_node_system(*m_node_physics_system.get());
     m_scene_play = std::make_unique<Scene_play>(*this);
+    m_scene_animation = std::make_unique<Scene_animation>(m_app_message_bus);
     m_scene_characters = std::make_unique<Scene_characters>(*this);
     m_scene->add_node_system(*m_scene_characters.get());
     m_rig_system = std::make_unique<Rig_system>(m_app_message_bus);
@@ -378,6 +380,8 @@ Scene_root::Scene_root(
 
 void Scene_root::on_items_removed(const Removed_items& removed)
 {
+    m_scene_animation->on_items_removed(removed);
+
     // A brush keeps the material a placed instance gets; when that material
     // leaves the editor (undo of the import or of the create that brought it
     // in) the brush lets go, or the dead material lives on in the library
@@ -2640,6 +2644,16 @@ auto Scene_root::get_scene_play() -> Scene_play&
 auto Scene_root::get_scene_play() const -> const Scene_play&
 {
     return *m_scene_play.get();
+}
+
+auto Scene_root::get_scene_animation() -> Scene_animation&
+{
+    return *m_scene_animation.get();
+}
+
+auto Scene_root::get_scene_animation() const -> const Scene_animation&
+{
+    return *m_scene_animation.get();
 }
 
 auto Scene_root::get_scene_exclusivity() -> Scene_exclusivity&

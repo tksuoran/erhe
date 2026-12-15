@@ -36,6 +36,8 @@ namespace editor {
 
 class App_context;
 class App_message_bus;
+class Scene_animation;
+class Scene_root;
 
 // Animation timeline / curve graph editor (issue #243), in the spirit of
 // Blender's Graph Editor. Shows the keyframe curves of a glTF animation as
@@ -47,8 +49,9 @@ class App_message_bus;
 //     (time and value), keyframe insert (Ctrl+click near a curve) and delete
 //     (Delete / X), all undoable through the operation stack.
 //
-// Playback state lives in Animation_player (updated once per frame from
-// Editor::tick()); this window is the UI in front of it.
+// The window is the UI in front of the Scene_animation of one scene: the one
+// of its target, else of the hovered viewport (doc/editor/editor.md
+// "Animation window and playback").
 class Animation_window : public erhe::imgui::Imgui_window
 {
 public:
@@ -62,10 +65,16 @@ public:
     // Implements Imgui_window
     void imgui() override;
 
-    // Points the editor (and Animation_player) at an animation. Used by the
-    // animation combo, the Properties window and the MCP animation tools.
+    // Makes the animation the window's target and the source of its scene's
+    // playback; no other scene's playback changes. Null takes the target out
+    // of both. Used by the animation combo, the Properties window and MCP.
     void set_animation(const std::shared_ptr<erhe::scene::Animation>& animation);
     [[nodiscard]] auto get_animation() const -> const std::shared_ptr<erhe::scene::Animation>&;
+
+    // Finished edits of the Transform tool and of the Properties rows key the
+    // edited properties (make_autokey_operation()); one mode for the editor.
+    void set_autokey_mode(Autokey_mode mode);
+    [[nodiscard]] auto get_autokey_mode() const -> Autokey_mode;
 
     // The animation's channels changed: rebuilds the cached labels.
     void on_channels_changed();
@@ -129,13 +138,18 @@ private:
     };
 
     // Scene close: drop the edited animation when the closing scene's
-    // content library hosts it (set_animation({}) also clears the player).
+    // content library hosts it (set_animation({}) also clears its scene's playback).
     void on_close_scene     (erhe::Item_host* closing_host);
     // Content removed without a scene closing (undo of a glTF import): drop
     // the edited animation when it is one of the removed items.
     void on_items_removed   (const Removed_items& removed);
 
+    // The scene the window shows and its playback: the target's, else the hovered viewport's, else the active one.
+    [[nodiscard]] auto get_shown_scene() const -> Scene_root*;
+    [[nodiscard]] auto get_playback   () const -> Scene_animation*;
+
     void animation_combo    ();
+    void shown_scene_label  ();
     void transport_toolbar  ();
     void keying_toolbar     ();
     void timeline_strip     ();
@@ -147,6 +161,8 @@ private:
     // Offers the removal of the bodies that refused "+ Key".
     void key_refused_popup();
     void delete_key_for_selection();
+    // The window shows what a key button changed, which is in the scene of the selection.
+    void show_edit_target_of(const erhe::scene::Node& node);
     void collect_key_marker_times();
     // Seeks to the nearest key time before / after the current time among
     // the strip's marker source (collect_key_marker_times); no-op at the ends.
@@ -200,6 +216,7 @@ private:
     erhe::message_bus::Subscription<Items_removed_message> m_items_removed_subscription;
 
     std::shared_ptr<erhe::scene::Animation> m_animation;
+    Autokey_mode                            m_autokey_mode{Autokey_mode::off};
 
     // One label per channel, rebuilt by on_channels_changed() and when an item name changes.
     std::vector<std::string> m_channel_labels;

@@ -1,10 +1,10 @@
 #pragma once
 
+#include "animation/scene_animation.hpp"
 #include "assets/asset_reference.hpp"
 #include "operations/operation.hpp"
 
 #include "erhe_scene/animation_edit.hpp"
-#include "animation/animation_player.hpp"
 
 #include <memory>
 #include <string>
