@@ -5,6 +5,7 @@ add_executable(${_target}
     test_animation_edit.cpp
     test_animation_light_camera.cpp
     test_animation_sampler.cpp
+    test_animation_sequence.cpp
     test_camera_light_prims.cpp
     test_camera_properties.cpp
     test_curve_prims.cpp

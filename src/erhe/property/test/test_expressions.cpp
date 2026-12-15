@@ -781,3 +781,45 @@ TEST(Expressions, rnd_and_rndi_compute_material_makers_param_rnd)
     EXPECT_EQ(evaluate("0.5",         "rndi(1, 6, {ex_source} + 34.41211700439453)"),     4.0f);
     EXPECT_EQ(evaluate("0.123456789", "rndi(1, 6, {ex_source} + 17)"),                    5.0f);
 }
+
+namespace {
+
+auto type_limited() -> Owner_type { static const Owner_type id = allocate_owner_type(root_owner_type, "type_limited"); return id; }
+
+class Limited_object : public Named_object
+{
+public:
+    explicit Limited_object(std::string name) : Named_object{std::move(name), type_limited()} {}
+    float value{1.0f};
+    float limit{10.0f};
+};
+
+const Property<float> limited_value = Property<float>::register_member(
+    "limited_value", type_limited(), &Limited_object::value,
+    Property_metadata{
+        .bridge = Property_bridge{
+            .validate = [](const Dependency_object& object, const Property_value& value, std::string& out_error) -> bool {
+                if (std::get<float>(value) <= static_cast<const Limited_object&>(object).limit) {
+                    return true;
+                }
+                out_error = "above the limit";
+                return false;
+            }
+        }
+    }
+);
+
+} // anonymous namespace
+
+// Catches: register_member() dropping an object-level validate, and an expression result written past one.
+TEST(Expressions, an_object_level_validate_of_a_member_holds_for_values_and_results)
+{
+    Limited_object o{"a"};
+    EXPECT_FALSE(o.set_value(limited_value.get(), 11.0f));
+    EXPECT_EQ(o.value, 1.0f);
+    ASSERT_TRUE(o.set_expression(limited_value.get(), "5 + 6"));
+    EXPECT_EQ(o.get_expression_error(limited_value.get()), "above the limit");
+    EXPECT_EQ(o.value, 1.0f);
+    ASSERT_TRUE(o.set_expression(limited_value.get(), "5 + 4"));
+    EXPECT_EQ(o.value, 9.0f);
+}

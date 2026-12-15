@@ -43,43 +43,45 @@ public:
     static constexpr uint64_t application_mask = (uint64_t{1} << library_first_index) - 2u; // bits 1..31
 
     static constexpr uint64_t index_animation              = library_first_index +  0;
-    static constexpr uint64_t index_camera                 = library_first_index +  1;
-    static constexpr uint64_t index_light                  = library_first_index +  2;
-    static constexpr uint64_t index_material               = library_first_index +  3;
-    static constexpr uint64_t index_mesh                   = library_first_index +  4;
-    static constexpr uint64_t index_scene                  = library_first_index +  5;
-    static constexpr uint64_t index_skin                   = library_first_index +  6;
-    static constexpr uint64_t index_texture                = library_first_index +  7;
+    static constexpr uint64_t index_animation_sequence     = library_first_index +  1;
+    static constexpr uint64_t index_camera                 = library_first_index +  2;
+    static constexpr uint64_t index_light                  = library_first_index +  3;
+    static constexpr uint64_t index_material               = library_first_index +  4;
+    static constexpr uint64_t index_mesh                   = library_first_index +  5;
+    static constexpr uint64_t index_scene                  = library_first_index +  6;
+    static constexpr uint64_t index_skin                   = library_first_index +  7;
+    static constexpr uint64_t index_texture                = library_first_index +  8;
     // A capability, not a class: the item implements
     // erhe::graphics::Texture_reference (a Texture, or an application class
     // that resolves to one), so it can be the value of a texture slot
     // (erhe::primitive::Material's texture properties).
-    static constexpr uint64_t index_texture_reference      = library_first_index +  8;
+    static constexpr uint64_t index_texture_reference      = library_first_index +  9;
     // A capability, not a class: the item can be the style source of other
     // objects (erhe::property::Dependency_object::set_style; its secondary
     // property owner type names the class it applies to), so it is what
     // Item_base::style_property accepts.
-    static constexpr uint64_t index_style_source           = library_first_index +  9;
-    static constexpr uint64_t index_xformable              = library_first_index + 10;
-    static constexpr uint64_t index_graph_node             = library_first_index + 11;
-    static constexpr uint64_t index_rendergraph_node       = library_first_index + 12;
-    static constexpr uint64_t index_physics_material       = library_first_index + 13;
-    static constexpr uint64_t index_collision_filter       = library_first_index + 14;
-    static constexpr uint64_t index_physics_joint_settings = library_first_index + 15;
-    static constexpr uint64_t index_scope                  = library_first_index + 16;
-    static constexpr uint64_t index_typed                  = library_first_index + 17;
-    static constexpr uint64_t index_imageable              = library_first_index + 18;
-    static constexpr uint64_t index_xform                  = library_first_index + 19;
-    static constexpr uint64_t index_boundable              = library_first_index + 20;
-    static constexpr uint64_t index_gprim                  = library_first_index + 21;
-    static constexpr uint64_t index_point_instancer        = library_first_index + 22;
-    static constexpr uint64_t index_curve                  = library_first_index + 23;
+    static constexpr uint64_t index_style_source           = library_first_index + 10;
+    static constexpr uint64_t index_xformable              = library_first_index + 11;
+    static constexpr uint64_t index_graph_node             = library_first_index + 12;
+    static constexpr uint64_t index_rendergraph_node       = library_first_index + 13;
+    static constexpr uint64_t index_physics_material       = library_first_index + 14;
+    static constexpr uint64_t index_collision_filter       = library_first_index + 15;
+    static constexpr uint64_t index_physics_joint_settings = library_first_index + 16;
+    static constexpr uint64_t index_scope                  = library_first_index + 17;
+    static constexpr uint64_t index_typed                  = library_first_index + 18;
+    static constexpr uint64_t index_imageable              = library_first_index + 19;
+    static constexpr uint64_t index_xform                  = library_first_index + 20;
+    static constexpr uint64_t index_boundable              = library_first_index + 21;
+    static constexpr uint64_t index_gprim                  = library_first_index + 22;
+    static constexpr uint64_t index_point_instancer        = library_first_index + 23;
+    static constexpr uint64_t index_curve                  = library_first_index + 24;
     // One past the last library index (c_bit_labels has library_count entries).
-    static constexpr uint64_t library_end_index            = library_first_index + 24;
+    static constexpr uint64_t library_end_index            = library_first_index + 25;
     static constexpr uint64_t library_count                = library_end_index - library_first_index;
 
     static constexpr uint64_t none                   =  uint64_t{0};
     static constexpr uint64_t animation              = (uint64_t{1} << index_animation             );
+    static constexpr uint64_t animation_sequence     = (uint64_t{1} << index_animation_sequence    );
     static constexpr uint64_t camera                 = (uint64_t{1} << index_camera                );
     static constexpr uint64_t light                  = (uint64_t{1} << index_light                 );
     static constexpr uint64_t material               = (uint64_t{1} << index_material              );
@@ -108,6 +110,7 @@ public:
     // its drag and drop payloads by them); indexed by index - library_first_index.
     static constexpr const char* c_bit_labels[] = {
         "Animation",
+        "Animation_sequence",
         "Camera",
         "Light",
         "Material",

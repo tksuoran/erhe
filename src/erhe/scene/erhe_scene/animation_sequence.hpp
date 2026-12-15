@@ -1,0 +1,180 @@
+#pragma once
+
+#include "erhe_scene/animation.hpp"
+#include "erhe_item/typed.hpp"
+#include "erhe_property/dependency_object.hpp"
+#include "erhe_property/dependency_property.hpp"
+
+#include <cstddef>
+#include <memory>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace erhe::scene {
+
+class Animation_sequence;
+
+enum class Clip_direction : int {
+    forward = 0,
+    reverse
+};
+
+// What a clip gives its lane in the gap beside it.
+enum class Clip_hold : int {
+    hold = 0, // the clip's first or last sample
+    release   // the authored value
+};
+
+enum class Sequence_loop : int {
+    once = 0,
+    repeat
+};
+
+// One placement of an animation on a track: a property sub-object of its sequence (doc/erhe/scene.md "Animation sequence").
+// Member-backed properties only, as the sequence holds its clips by value (doc/erhe/property_system.md section 4.32).
+class Animation_clip : public erhe::property::Dependency_object
+{
+public:
+    Animation_clip();
+    // The source range is the keyed range the animation has now.
+    Animation_clip(const std::shared_ptr<Animation>& animation, std::size_t track, float start);
+    // The link to the owning sequence stays with the slot: a copy has none.
+    Animation_clip(const Animation_clip& other);
+    Animation_clip& operator=(const Animation_clip& other);
+    ~Animation_clip() noexcept override;
+
+    [[nodiscard]] static auto property_owner_type() -> erhe::property::Owner_type;
+    [[nodiscard]] auto get_property_owner_type() const -> erhe::property::Owner_type override { return property_owner_type(); }
+
+    // A write get_write_refusal() has a text for is refused.
+    static const erhe::property::Property<erhe::property::Weak_object_reference> animation_property;
+    static const erhe::property::Property<std::string>                           name_property;
+    static const erhe::property::Property<float>                                 start_property;
+    static const erhe::property::Property<float>                                 source_in_property;
+    static const erhe::property::Property<float>                                 source_out_property;
+    static const erhe::property::Property<float>                                 speed_property;
+    static const erhe::property::Property<Clip_direction>                        direction_property;
+    static const erhe::property::Property<float>                                 repeat_count_property;
+    static const erhe::property::Property<Clip_hold>                             before_property;
+    static const erhe::property::Property<Clip_hold>                             after_property;
+    static const erhe::property::Property<bool>                                  muted_property;
+
+    // Why this clip may not take the values of `values`; empty when it may. A clip of a sequence answers for its place there.
+    [[nodiscard]] auto get_write_refusal(const Animation_clip& values) const -> std::string;
+
+    [[nodiscard]] auto get_length  () const -> float; // sequence seconds
+    [[nodiscard]] auto get_end_time() const -> float; // a clip that starts here touches this one
+
+    std::weak_ptr<Animation> animation;           // empty: a missing animation, the clip drives nothing
+    std::string              name;
+    std::size_t              track       {0};     // index in Animation_arrangement::tracks
+    float                    start       {0.0f};  // sequence seconds
+    float                    source_in   {0.0f};  // animation seconds
+    float                    source_out  {0.0f};  // animation seconds
+    float                    speed       {1.0f};
+    Clip_direction           direction   {Clip_direction::forward};
+    float                    repeat_count{1.0f};
+    Clip_hold                before      {Clip_hold::hold};
+    Clip_hold                after       {Clip_hold::hold};
+    bool                     muted       {false};
+
+private:
+    friend class Animation_sequence;
+
+    const Animation_sequence* m_sequence{nullptr}; // null outside a sequence
+    std::size_t               m_index   {0};
+};
+
+// The animation time the clip plays at a sequence time; outside the clip that of its first or last sample.
+[[nodiscard]] auto get_clip_local_time(const Animation_clip& clip, float time) -> float;
+
+class Animation_track
+{
+public:
+    std::string name;
+    bool        muted{false};
+};
+
+// The content of a sequence, and the snapshot an undo entry holds. Clips are in placement order, which no clip edit changes.
+class Animation_arrangement
+{
+public:
+    std::vector<Animation_track> tracks;
+    std::vector<Animation_clip>  clips;
+};
+
+// Why `placement` may not be clip `clip_index` of the arrangement (the clip count: a new one); empty when it may.
+[[nodiscard]] auto get_placement_refusal(const Animation_arrangement& arrangement, std::size_t clip_index, const Animation_clip& placement) -> std::string;
+
+class Animation_lane_clip
+{
+public:
+    std::size_t clip_index   {0}; // in Animation_arrangement::clips
+    std::size_t channel_index{0}; // in the clip's animation
+};
+
+// The clips that drive one property of one target, by start time.
+class Animation_lane
+{
+public:
+    std::shared_ptr<erhe::Item_base>           target    {};
+    const erhe::property::Dependency_property* property  {nullptr};
+    std::size_t                                first_clip{0}; // in Animation_lanes::clips
+    std::size_t                                clip_count{0};
+};
+
+class Animation_lanes
+{
+public:
+    [[nodiscard]] auto get_clips(const Animation_lane& lane) const -> std::span<const Animation_lane_clip>;
+
+    std::vector<Animation_lane>      lanes;
+    std::vector<Animation_lane_clip> clips;
+};
+
+// Derived state: whoever changes the arrangement or the channels of a placed animation builds it again.
+void build_animation_lanes(const Animation_arrangement& arrangement, Animation_lanes& out_lanes);
+
+// Clips on tracks, on one time axis that starts at zero (doc/erhe/scene.md "Animation sequence").
+class Animation_sequence : public Item<Item_base, erhe::Typed, Animation_sequence>
+{
+public:
+    explicit Animation_sequence(const Animation_sequence& src);
+    Animation_sequence& operator=(const Animation_sequence& src);
+    ~Animation_sequence() noexcept override;
+
+    explicit Animation_sequence(std::string_view name);
+
+    // Implements Item_base
+    static constexpr std::string_view static_type_name{"Animation_sequence"};
+    [[nodiscard]] static constexpr auto get_static_type() -> uint64_t { return erhe::Typed::get_static_type() | Item_type::animation_sequence; }
+
+    // Implements Item_base (D29): the clips are the sub-objects.
+    [[nodiscard]] auto get_property_sub_object_count() const -> std::size_t override;
+    [[nodiscard]] auto get_property_sub_object      (std::size_t index) -> erhe::property::Dependency_object* override;
+    [[nodiscard]] auto get_property_sub_object      (std::size_t index) const -> const erhe::property::Dependency_object* override;
+    [[nodiscard]] auto get_property_sub_object_label(std::size_t index) const -> std::string override;
+
+    // Overrides erhe::Typed: the class fixes the token.
+    [[nodiscard]] auto get_class_type_name() const -> std::string_view override { return "Animation_sequence"; }
+
+    static const erhe::property::Property<float>         frame_rate_property;
+    static const erhe::property::Property<float>         end_time_property; // the authored end
+    static const erhe::property::Property<Sequence_loop> loop_property;
+
+    // The authored end, or the end of the last clip when that is later.
+    [[nodiscard]] auto get_end_time   () const -> float;
+    [[nodiscard]] auto get_arrangement() const -> const Animation_arrangement&;
+
+    // Returns why the arrangement is refused, the sequence then unchanged; empty when it was taken.
+    [[nodiscard]] auto set_arrangement(Animation_arrangement arrangement) -> std::string;
+
+private:
+    void stamp_clip_owners();
+
+    Animation_arrangement m_arrangement;
+};
+
+} // namespace erhe::scene

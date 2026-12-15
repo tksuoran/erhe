@@ -21,6 +21,7 @@ A glTF-like 3D scene graph providing hierarchical transforms, prim classes (see 
 - `Transform` -- Matrix + inverse matrix pair with factory methods for projection setups.
 - `Trs_transform` -- Extends `Transform` with decomposed translation, rotation, scale, and skew. Supports interpolation.
 - `Animation` / `Animation_sampler` / `Animation_channel` -- Keyframe animation system supporting step, linear, and cubic spline interpolation of any animatable property of any item (see "Animation playback"). `Animation` is a typed prim (`erhe::Typed`, `doc/erhe/item.md` "Prim classes") with the fixed `typeName` token `Animation`, as `Skin` is with `Skin`.
+- `Animation_sequence` / `Animation_track` / `Animation_clip` -- An arrangement of animations on one time axis (see "Animation sequence"), a typed prim with the token `Animation_sequence`.
 - `Skin` -- Skeletal skinning data (joint nodes + inverse bind matrices, plus the optional glTF `skeleton` pivot node). `get_skin_transform_root()` returns the node an editor should transform to move a skinned mesh: skinning ignores the mesh node's own transform (glTF 2.0 requires it), so only a common ancestor of the joints moves the posed result. Uses `Skin_data::skeleton` when set, else the closest common ancestor of the joints. One `Skin` is shared by every `Mesh` it skins, and each of those meshes registers it with the scene, so `Scene::register_skin()` / `Scene::unregister_skin()` count the uses: `get_skins()` holds one entry per skin, the entry appears with the first skinned mesh and leaves with the last, and the returned `Skin_registry_change` tells a caller that announces the change (`Scene_root` publishes `Skin_registered_message`) to announce it once.
 - `Mesh_layer` / `Light_layer` -- Organize meshes and lights into layers with flags and IDs.
 - `Lod` -- a value group of the node itself (`lod.hpp`, doc/erhe/property_system.md section 4.29): mesh level of detail control, keyed on `Lod.apply_lod`; `Lod_system` (see "Level of detail control") mirrors each mesh's effective record into the scene host.
@@ -291,6 +292,65 @@ property is written in `ERHE_animation`
 
 glTF does not carry the stack (`doc/erhe/usd_compatibility_design.md` C1): a glTF
 save writes the composed TRS, and a glTF scene has no stack to start with.
+
+## Animation sequence
+
+An `Animation_sequence` (`erhe_scene/animation_sequence.hpp`) places
+animations on tracks along one time axis that starts at zero. An
+`Animation_clip` is one placement: it names an `Animation` and holds no keys,
+so every clip of an animation plays the same keys on the same targets. The
+tracks and clips together are the `Animation_arrangement`;
+`get_arrangement()` reads it, and a copy of it is the snapshot an undo entry
+holds. Times are seconds in `float`, the unit of the sampler timestamps; a
+caller whose playhead has another unit converts it before it asks.
+
+A clip plays the source range `source_in` - `source_out` of its animation
+`repeat_count` times at `speed`, forward or in reverse, so it is
+`(source_out - source_in) * repeat_count / speed` long. A new clip takes the
+keyed range the animation has at that moment; keys added later leave the range
+as it is. `get_clip_local_time(clip, time)` is the one mapping from sequence
+time to animation time. A seam between two repeats plays the first sample of
+the repeat that starts there, the end plays the last sample, and a time outside
+the clip gives the first or the last sample. A clip of one key has no length
+and plays that key.
+
+The sequence ends at `get_end_time()`: its `end_time` property, or the end of
+its last clip when that is later.
+
+A sequence holds no arrangement in which two clips write one property at one
+time. `get_placement_refusal()` says why a clip may not take a place, in a text
+that names both clips:
+
+- clips of one track do not overlap, whatever they drive, muted ones included;
+- clips on different tracks do not overlap when both animations drive one
+  property of one target, unless the clip or the track of one is muted. A
+  channel `get_animation_refusal()` has a text for drives nothing.
+
+A clip owns the time from its start up to, not including, its end, and always
+the moment it starts at, so a clip that starts at `Animation_clip::get_end_time()`
+of its neighbor is accepted. `set_arrangement()` returns the refusal and
+leaves the sequence unchanged. A write of one clip property asks the same
+function through the property's object-level validation, so a Properties row,
+MCP and an expression are refused with the same text. The check runs at these
+edits: whoever adds a channel to an animation that a clip places checks the
+sequence before adding it.
+
+A clip refers to its animation weakly, as the scene's content library owns it.
+A clip whose animation is gone, or that names none, keeps its place and its
+length and drives nothing. Whoever removes an animation from a scene clears the
+references of its clips, since an undo entry keeps the removed animation
+alive.
+
+`build_animation_lanes()` fills an `Animation_lanes` the caller owns: one
+`Animation_lane` for each (target, property) that a clip drives, with its clips by
+start time. Muted clips and channels that do not play are in no lane, and of
+two channels of one animation on one property the last is the writer, as in
+`Animation::apply`. The lanes are derived state, built again by whoever changes
+the arrangement or the channels of a placed animation.
+
+The clips are the sequence's property sub-objects
+(`doc/erhe/property_system.md` section 4.32). A copy of a sequence has its own
+tracks and clips and places the same animations.
 
 ## Instance overrides
 

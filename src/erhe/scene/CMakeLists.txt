@@ -7,6 +7,8 @@ erhe_target_sources_grouped(
     erhe_scene/animation.hpp
     erhe_scene/animation_edit.cpp
     erhe_scene/animation_edit.hpp
+    erhe_scene/animation_sequence.cpp
+    erhe_scene/animation_sequence.hpp
     erhe_scene/boundable.cpp
     erhe_scene/boundable.hpp
     erhe_scene/camera.cpp

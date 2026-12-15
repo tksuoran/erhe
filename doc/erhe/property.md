@@ -74,7 +74,8 @@ inventory (and the owner's design section when the design changed).
   the library from a pointer-to-member or an accessor lambda returning a
   reference to the member, with an optional `after_set(Owner&)` hook run
   after a write that changed the member (an unchanged write does
-  nothing). `Member_value_traits<Member>` converts member and stored
+  nothing). An object-level `validate` set in the metadata's bridge is
+  kept. `Member_value_traits<Member>` converts member and stored
   value: identity for every storable type; a `std::shared_ptr<U>` member
   is stored as an `Object_reference`, cast to and from `U`, with a
   validate rejecting a pointee that is not a `U` (instantiate where `U`

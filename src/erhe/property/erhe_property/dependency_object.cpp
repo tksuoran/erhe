@@ -1283,6 +1283,11 @@ auto Dependency_object::evaluate_into(Effective_value_entry& entry, const Depend
         return false;
     }
     const Property_metadata& metadata = get_metadata(property);
+    std::string validation_error;
+    if (metadata.bridge.validate && !metadata.bridge.validate(*this, result.value(), validation_error)) {
+        entry.expression->set_error(validation_error);
+        return false;
+    }
     if (metadata.bridge.is_bound() && !entry.has_animated()) {
         metadata.bridge.set(*this, result.value());
     } else {

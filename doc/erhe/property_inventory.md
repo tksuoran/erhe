@@ -257,6 +257,14 @@ All of them are `native_gltf` and inherit, and all of them refresh the two
 |---|---|---|
 | first_time, last_time, sampler_count, channel_count | computed | read-only over the samplers and channels; notify_keyframes_changed pushes to expressions |
 
+### Animation_sequence and Animation_clip (`src/erhe/scene/erhe_scene/animation_sequence.cpp`, section 4.32)
+
+| Owner | Property | Storage | Notes |
+|---|---|---|---|
+| Animation_sequence | frame_rate, end_time, loop | entry | frame_rate above zero, end_time zero or later |
+| Animation_clip (sub-object) | animation | member | weak object reference, Animation |
+| Animation_clip (sub-object) | name, start, source_in, source_out, speed, direction, repeat_count, before, after, muted | member | a write the sequence has no place for is refused (`doc/erhe/scene.md` "Animation sequence") |
+
 ### Joint (`src/editor/scene/joint.cpp`, section 4.17)
 
 | Property | Storage | Notes |

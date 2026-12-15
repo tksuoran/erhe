@@ -425,7 +425,8 @@ public:
     // Member_value_traits and then runs `after_set(owner)`, the consequence
     // a hand-written bridge ran inline; a write of the value the member
     // already holds does neither (R4: consequences follow effective changes
-    // only). The traits' validate is combined with `validate`. An
+    // only). The traits' validate is combined with `validate`, and an
+    // object-level `metadata.bridge.validate` is kept. An
     // enumeration member takes the Enum_info the way register_property does.
     template <typename Owner, typename Member, typename Accessor>
         requires (!Property_enum_type<T>) && std::is_same_v<typename Member_value_traits<Member>::stored_type, T>
@@ -603,7 +604,8 @@ private:
                 if (after_set) {
                     after_set(owner);
                 }
-            }
+            },
+            .validate = std::move(metadata.bridge.validate)
         };
         Validate_callback combined = [validate = std::move(validate)](const Property_value& value) -> bool {
             return Traits::validate(value) && ((!validate) || validate(value));

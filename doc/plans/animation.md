@@ -170,8 +170,9 @@ Each is checked by the step that depends on it, before that step's code.
   copies each frame; a sky field becomes animatable once it is a property, for
   which `make_metadata` there is the pattern ("later" in N3).
 - A6 How a USD save writes a scene that holds more than one animation. S15.
-- A7 A D29 sub-object index stays usable across the undo of a structural
-  edit of the owning item. S14.
+- A7 Holds with an index: clips stay in placement order, only a removal shifts
+  indices, and the undo's snapshot brings them back. A selection outside the
+  undo stack follows removals itself.
 - A8 `mouse_drag` drives a canvas drag of an ImGui window in a headless run.
   S18.
 - A9 Read: the wind response is no registered property and its setter
@@ -303,8 +304,8 @@ Each is checked by the step that depends on it, before that step's code.
   the UI says Animation, Clip and Sequence.
 - C2 `erhe::scene::Animation_sequence` is a typed item beside `Animation`
   (class token `Animation_sequence`), held in the scene's content library
-  under `Sequences`. It holds `tracks`, each a name, a mute state and its
-  clips sorted by start. Registered
+  under `Sequences`. It holds `tracks`, each a name and a mute state, and the clips,
+  each naming its track, in placement order, so a clip edit keeps the index. Registered
   properties: `frame_rate` (default 30, for display and snapping; time is
   stored in seconds), `end_time` (the authored end; the clips extend it and
   never shrink it, the rule F5 has for keys), and `loop` (an
@@ -627,13 +628,9 @@ Part B, the sequence (S11 - S20).
   `Playback_time*`, `animation_verify.py --only-window`. Known: a pasted
   animation may drive an item of another scene; the marks and the adoption of
   that item ask its own scene.
-- S12 Sequence model (C1 - C5, C8): `Animation_sequence`, tracks, clips as
-  sub-objects, `get_clip_local_time()`, the lane build and the placement
-  refusal. Files: new `erhe_scene/animation_sequence.*`, `erhe_item/
-  item_type.hpp`. Checks: new `test_animation_sequence.cpp` - the time
-  mapping for trim, speed, reverse and a fractional repeat; lanes of two
-  animations sharing one property and of disjoint ones; each refusal of C5
-  with its text; a clip with an empty reference.
+- S12 Done: `Animation_sequence` (C1 - C5, C8, A7), described in
+  `doc/erhe/scene.md` "Animation sequence". Checks that stay:
+  `test_animation_sequence.cpp`.
 - S13 Evaluator (C6, C7, P4, P5): apply, hold, release and stop over lanes,
   the shared transform tail. Checks: unit cases - the value before, inside,
   between and after clips for each combination of the two hold settings; a
@@ -648,10 +645,20 @@ Part B, the sequence (S11 - S20).
   inside each and in the gap; switch source and back; a refused overlap
   leaves the sequence unchanged; undo and redo of each edit action; a key
   made at the playhead lands at the clip-local time. Depends on S11, S13.
+  From S12: removing an animation clears the references of its clips in the same
+  entry, since the undo stack keeps it alive; X6's refusal sits at the channel
+  creation; two queued edits of one frame must not start from one snapshot.
+  A key at the playhead past the end of the edit target's clip (P7) extends the
+  clip's `source_out` in the same entry when the clip ended at the animation's
+  last key, runs forward, plays once and the longer clip is accepted by C5; any other key
+  outside the clip is refused. So a sequence of "+ Key" grows the clip the first
+  one made.
 - S15 Sequence serialization (Z3, Z5, Z6, Z7; A6 first). Checks:
   `erhe_gltf_tests` and USD round trips of a sequence with two tracks and a
   trimmed, a retimed and a repeated clip;
   `scene_roundtrip_verify.py` group. Depends on S12.
+  A file whose arrangement C5 refuses loads its tracks and every clip in order
+  that is accepted, and names each one left out in one warning.
 - S16 `Time_axis` factored out of `Animation_window` (T3); no behavior
   change. Checks: `--only-window`, a screenshot of the curve canvas equal to
   the one before the step.

@@ -546,7 +546,10 @@ table, see D2a), and references to other objects (D28).
   nested member), `set` writes the member and then runs the optional
   `after_set(owner)` hook - the consequence a hand-written bridge ran
   inline - and a write of the value the member already holds does
-  neither (R4). `Member_value_traits<Member>` converts between the member
+  neither (R4). An object-level `validate` in the metadata's bridge is
+  kept, and an expression result (D22) that it refuses is not written: the
+  refusal is the expression's error.
+  `Member_value_traits<Member>` converts between the member
   type and the stored value: the identity for every storable type, and
   for a `std::shared_ptr<U>` member the cast to and from an
   `Object_reference` (D28) plus a validate that rejects a pointee that is
@@ -2788,6 +2791,27 @@ the runtime state - the sensors while a round runs - is owned by
 `editor::Scene_characters`, one per scene (`doc/editor/game.md` "Pickups").
 The values ride the node's `ERHE_node` `properties` map by their qualified
 names (D14).
+
+### 4.32 Animation_sequence and Animation_clip
+
+`Animation_sequence` registers `frame_rate`, `end_time` and `loop` in the entry
+store. Its clips are property sub-objects (D29) with the owner type
+`Animation_clip`, member-backed as the storage rule of section 4.9 asks, since
+the sequence holds them by value in a vector. `animation` is a weak reference
+(D28): the content library owns the animation, and a strong one would close a
+cycle through a channel that targets the scene which names the sequence.
+
+Each clip property carries an object-level `validate` that makes a copy of the
+clip with the new value and asks `Animation_clip::get_write_refusal()`
+(`doc/erhe/scene.md` "Animation sequence"); the clip reaches its sequence
+through an owner link the sequence stamps and a copy does not take.
+
+The sub-object index is the clip's place in the order of placement. A property
+write and a move to another track leave it as it is, whatever they do to the
+order in time. A removal moves the indices behind it, and the undo that
+restores the arrangement brings them back, so an entry of the undo stack can
+name a clip by its index. What lives outside the undo stack, a selection for
+example, follows a removal itself.
 
 ## 5. Out of scope
 
