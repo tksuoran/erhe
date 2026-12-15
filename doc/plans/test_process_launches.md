@@ -44,7 +44,7 @@ A Release tree (clang, tests on) on the same machine, 2026-12-12:
 The GPU suites take 26 s alone and 67 s inside `ctest -j 12`, beside the
 deviceless set. The three scripts below `level_tools_verify.py` take no
 `--cwd`; they ran in a scratch working directory through a wrapper that
-sets `prepared_asset_verify.REPO_ROOT` and `LOG_PATH` (now `--cwd`).
+sets `prepared_asset_verify.REPO_ROOT` and `LOG_PATH` ("Next" 4).
 
 "At the start" of the whole `ctest` is one process per case, of the others a
 windowed editor paced to a 60 Hz display. What brought the time down in the
