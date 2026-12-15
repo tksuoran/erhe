@@ -6,6 +6,7 @@
 #include "erhe_primitive/enums.hpp"
 #include "erhe_primitive/lod.hpp"
 #include "erhe_hash/content_hash.hpp"
+#include "erhe_scene/animation_sequence.hpp"
 #include "erhe_scene/physics_description.hpp"
 
 #include "erhe_graphics/image_encoder.hpp"
@@ -486,6 +487,8 @@ public:
     std::vector<Unresolved_object_property>                 unresolved_object_properties;
     // ERHE_animation channels whose target is the scene item or an item of it the parse does not hold.
     std::vector<Unresolved_animation_channel>               unresolved_animation_channels;
+    // ERHE_sequences, in file order. The caller makes the unresolved animation channels, then judges each arrangement.
+    std::vector<erhe::scene::Loaded_animation_sequence>     sequences;
 
     // glTF 2.1 (see Gltf_file_reference / Gltf_external_asset above).
     // node_external_assets parallels nodes: entry i holds the index into
@@ -1111,6 +1114,9 @@ public:
     // ERHE_animation (doc/gltf_extensions/ERHE_animation.md); channels
     // targeting content outside the export are named in one warning per animation.
     std::vector<std::shared_ptr<erhe::scene::Animation>> animations{};
+    // Sequences to export, written to ERHE_sequences in this order (doc/gltf_extensions/ERHE_sequences.md). An animation
+    // one of them places is written even when no channel of it can be.
+    std::vector<std::shared_ptr<erhe::scene::Animation_sequence>> sequences{};
     // ERHE_* extension payloads to attach to exported objects; the caller
     // must also list each extension name in extensions_used.
     Gltf_export_extension_payloads extension_payloads{};

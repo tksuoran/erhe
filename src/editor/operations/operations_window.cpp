@@ -32,6 +32,7 @@
 #include "operations/play_gate_scope.hpp"
 #include "operations/scene_open_operation.hpp"
 #include "operations/separate_operation.hpp"
+#include "operations/sequence_edit_operation.hpp"
 #include "parsers/gltf.hpp"
 #include "parsers/usd.hpp"
 #include "parsers/physics_export.hpp"
@@ -3786,6 +3787,7 @@ void Operations::export_callback(const char* const* filelist, int filter)
                 .external_assets       = collect_prefab_external_assets(*root_node, path.value().parent_path()),
                 .image_source_provider = make_gltf_image_source_provider(scene_root->get_content_library()),
                 .animations            = collect_gltf_export_animations(scene_root->get_content_library()),
+                .sequences             = get_sequences(*scene_root),
                 .excluded_item_flag_bits = Editor_item_flags::rendertarget,
                 .excluded_item_type_bits = Editor_item_types::joint
             },

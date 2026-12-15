@@ -374,10 +374,11 @@ void append_usd_content_library_operations(
         );
     }
     // The animation the file's time-sampled xformOps became, attached the way
-    // a glTF file's animations are.
+    // a glTF file's animations are. One with a prim of its own is placed by
+    // place_usd_animations_and_sequences().
     for (std::size_t i = 0, end = usd_data.animations.size(); i < end; ++i) {
         const std::shared_ptr<erhe::scene::Animation>& animation = usd_data.animations[i];
-        if (!animation) {
+        if (!animation || !usd_data.animation_stage_paths[i].empty()) {
             continue;
         }
         operations.push_back(
@@ -998,6 +999,51 @@ void resolve_usd_classes(
         return {};
     }
     return std::static_pointer_cast<erhe::primitive::Material>(prim->shared_from_this());
+}
+
+// The `Animation` and `Animation_sequence` prims of the file (doc/erhe/usd.md,
+// "Animation and sequence prims"), each at the place its prim has: they ride
+// the loaded tree into the scene. The animations first, as the clips name them.
+void place_usd_animations_and_sequences(
+    App_context&                              context,
+    const std::shared_ptr<Content_library>&   content_library,
+    const erhe::usd::Usd_data&                usd_data,
+    const std::shared_ptr<erhe::scene::Node>& container_node,
+    const std::string&                        path_string,
+    std::vector<std::shared_ptr<Operation>>&  operations
+)
+{
+    if (!content_library) {
+        return;
+    }
+    const auto place = [&](const std::shared_ptr<erhe::Typed>& item, const std::string& stage_path, const std::size_t index, const char* const item_type) {
+        const Gltf_source_reference source{
+            .gltf_path  = path_string,
+            .item_name  = item->get_name(),
+            .item_index = static_cast<int>(index),
+            .item_type  = item_type,
+        };
+        const std::string                      parent_path = parent_prim_path(stage_path);
+        const std::shared_ptr<erhe::Hierarchy> parent      = parent_path.empty()
+            ? std::static_pointer_cast<erhe::Hierarchy>(container_node)
+            : find_prim_hierarchy(container_node, parent_path);
+        if (parent) {
+            item->set_parent(parent);
+            content_library->set_gltf_source(item, source);
+            return;
+        }
+        log_parsers->warn("USD prim '{}' names a holding prim the import did not make - the {} is placed in the scope of its kind", stage_path, item_type);
+        operations.push_back(make_library_attach_operation(context, content_library, item, source));
+    };
+    for (std::size_t i = 0, end = usd_data.animations.size(); i < end; ++i) {
+        if (!usd_data.animation_stage_paths[i].empty()) {
+            place(usd_data.animations[i], usd_data.animation_stage_paths[i], i, "animation");
+        }
+    }
+    for (std::size_t i = 0, end = usd_data.sequences.size(); i < end; ++i) {
+        accept_loaded_arrangement(usd_data.sequences[i]);
+        place(usd_data.sequences[i].sequence, usd_data.sequences[i].stage_path, i, "sequence");
+    }
 }
 
 // The build info a brush's primitive is built with, which is the one the
@@ -2868,6 +2914,7 @@ public:
     // when the file carries it, and is then the item's complete local set.
     std::optional<std::vector<std::pair<std::string, std::string>>> properties;
     std::string                                                     style_name;
+    std::string                                                     sequence_path; // the prim of the sequence the scene plays
 };
 
 [[nodiscard]] auto parse_usd_scene_state(const erhe::usd::Usd_data& usd_data) -> Usd_scene_state
@@ -2906,6 +2953,9 @@ public:
     }
     if (payload.contains("style") && payload["style"].is_string()) {
         state.style_name = payload["style"].get<std::string>();
+    }
+    if (payload.contains("sequence") && payload["sequence"].is_string()) {
+        state.sequence_path = payload["sequence"].get<std::string>();
     }
     if (payload.contains("graph_meshes") && payload["graph_meshes"].is_array()) {
         for (const nlohmann::json& entry : payload["graph_meshes"]) {
@@ -3067,6 +3117,7 @@ auto make_import_usd_operation(
     resolve_usd_physics(context, usd_data, scene_root, root_node, path, mesh_node_items, operations);
     append_usd_content_library_operations(context, content_library, textures, usd_data, path_string, operations);
     resolve_usd_brushes(context, content_library, usd_data, root_node, path_string, operations);
+    place_usd_animations_and_sequences(context, content_library, usd_data, root_node, path_string, operations);
     // An imported file's own scene block says which of its prims its geometry
     // graphs are bound to; everything else the block carries belongs to the
     // scene the file is, which an import does not become.
@@ -3171,6 +3222,11 @@ auto load_usd_prefab_template(
         std::span<const std::shared_ptr<erhe::scene::Node>>{usd_data.nodes},
         nullptr
     );
+
+    // No warning: an internal arc of a scene that plays the sequence itself comes here too.
+    for (const erhe::scene::Loaded_animation_sequence& loaded : usd_data.sequences) {
+        log_parsers->info("Prefab '{}': instances do not carry the sequence '{}'", path.generic_string(), loaded.sequence->get_name());
+    }
 
     // Which prim the template is rooted at, and the prim the selection is
     // measured from: the arc's prim path, else the file's default prim, else
@@ -3464,6 +3520,7 @@ auto open_scene_usd(App_context& context, const std::filesystem::path& path) -> 
     apply_usd_physics_scene(usd_data, *scene_root.get());
     append_usd_content_library_operations(context, content_library, textures, usd_data, path.generic_string(), operations);
     resolve_usd_brushes(context, content_library, usd_data, container_node, path.generic_string(), operations);
+    place_usd_animations_and_sequences(context, content_library, usd_data, container_node, path.generic_string(), operations);
     resolve_usd_node_graphs(
         context, content_library, usd_data, scene_state.graph_meshes,
         container_node, path.generic_string(), operations
@@ -3488,6 +3545,18 @@ auto open_scene_usd(App_context& context, const std::filesystem::path& path) -> 
     // file's class prims became to reach the content library, which is what
     // the prims entering the scene above does.
     apply_scene_item_style(content_library, scene, scene_state.style_name);
+
+    if (!scene_state.sequence_path.empty()) {
+        const std::vector<erhe::scene::Loaded_animation_sequence>::const_iterator i = std::find_if(
+            usd_data.sequences.begin(), usd_data.sequences.end(),
+            [&scene_state](const erhe::scene::Loaded_animation_sequence& loaded) -> bool { return loaded.stage_path == scene_state.sequence_path; }
+        );
+        if (i != usd_data.sequences.end()) {
+            scene.set_value(erhe::scene::Scene::sequence_property, erhe::property::Weak_object_reference{i->sequence});
+        } else {
+            log_parsers->warn("open_scene_usd: '{}' names the sequence '{}', which it does not hold", erhe::file::to_string(path), scene_state.sequence_path);
+        }
+    }
 
     // A file that authors no camera is looked at through the editor's own
     // default camera, fitted to the content the way a foreign glTF scene is
@@ -3878,7 +3947,7 @@ auto save_scene_usd(App_context& context, Scene_root& scene_root, const std::fil
         .path                    = path,
         .root_node               = root_node,
         .excluded_item_flag_bits = Editor_item_flags::rendertarget,
-        .excluded_item_type_bits = Editor_item_types::joint | erhe::Item_type::animation_sequence
+        .excluded_item_type_bits = Editor_item_types::joint
     };
     save_arguments.time_codes_per_second = scene_root.get_usd_time_codes().time_codes_per_second;
 
@@ -3929,9 +3998,6 @@ auto save_scene_usd(App_context& context, Scene_root& scene_root, const std::fil
         // the skeleton they drive (doc/erhe/usd_compatibility_design.md K1); every
         // other channel travels as the sampled xformOps of its prim.
         save_arguments.animations = content_library->get_all<erhe::scene::Animation>();
-        for (const std::shared_ptr<erhe::scene::Animation_sequence>& sequence : content_library->get_all<erhe::scene::Animation_sequence>()) {
-            log_parsers->warn("save_scene_usd '{}': the sequence '{}' is not written - no scene file carries one", erhe::file::to_string(path), sequence->get_name());
-        }
         collect_usd_brushes(*content_library.get(), path, save_arguments.brushes);
         collect_usd_node_graphs(
             *content_library.get(),
@@ -4027,15 +4093,21 @@ auto save_scene_usd(App_context& context, Scene_root& scene_root, const std::fil
         // the style it uses (doc/erhe/property_system.md section 4.20), in the
         // form the glTF ERHE_scene block writes them.
         {
-            const nlohmann::json scene_properties = nlohmann::json::parse(
+            nlohmann::json scene_properties = nlohmann::json::parse(
                 erhe::gltf::item_local_properties_to_json(scene), nullptr, false
             );
             if (scene_properties.is_object()) {
+                scene_properties.erase(std::string{erhe::scene::Scene::sequence_property.get().get_name()}); // named by its prim below
                 scene_json["properties"] = scene_properties;
             }
             if (scene.get_style()) {
                 scene_json["style"] = scene.get_style()->get_reference_path();
             }
+        }
+        const std::shared_ptr<erhe::Item_base> scene_sequence =
+            std::dynamic_pointer_cast<erhe::Item_base>(scene.get_value(erhe::scene::Scene::sequence_property).object.lock());
+        if (const std::map<const erhe::Item_base*, std::string>::const_iterator i = planned_paths.find(scene_sequence.get()); i != planned_paths.end()) {
+            scene_json["sequence"] = i->second;
         }
         if (content_library) {
             const nlohmann::json graph_meshes = collect_usd_graph_mesh_states(

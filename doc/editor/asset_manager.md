@@ -206,6 +206,8 @@ container**: a contained reference proxy is served with its stub fallback
 appearance and a warning. Likewise an `ERHE_animation` channel whose target
 is the scene item or an item named by path is not made, since a container has
 no scene to find it in; one warning per animation names the lost channels.
+The sequences of the file are not served and are named in one log line each; a
+scene opened from the container gets them.
 This also makes cross-file reference cycles
 impossible by construction - only scene open/import resolves references,
 and container loads never recurse.
@@ -270,7 +272,9 @@ and container loads never recurse.
 ### Dirty tracking and saving
 
 Asset-edit paths (material change, animation edit/keying operations) mark
-the edited asset's **defining** container dirty. A successful scene save
+the edited asset's **defining** container dirty. An edit of an animation
+sequence - its tracks, clips and properties - or a property of the scene item
+marks the record of its scene. A successful scene save
 clears the scene's own record. `save_container(path)`:
 
 - a record open as a scene delegates to the scene save;

@@ -31,6 +31,7 @@
 #include "erhe_property/dependency_property.hpp"
 #include "erhe_primitive/primitive.hpp"
 #include "erhe_scene/animation.hpp"
+#include "erhe_scene/animation_sequence.hpp"
 #include "erhe_scene/mesh.hpp"
 #include "erhe_scene/node.hpp"
 #include "erhe_scene/scene.hpp"
@@ -165,6 +166,9 @@ auto parse_gltf_scene_state(const erhe::gltf::Gltf_data& gltf_data) -> std::opti
     }
     if (payload.contains("style") && payload["style"].is_string()) {
         state.style_name = payload["style"].get<std::string>();
+    }
+    if (payload.contains("sequence") && payload["sequence"].is_number_unsigned()) {
+        state.sequence_index = payload["sequence"].get<std::size_t>();
     }
     if (payload.contains("editor_asset") && payload["editor_asset"].is_string()) {
         state.editor_asset = payload["editor_asset"].get<std::string>();
@@ -1205,6 +1209,38 @@ private:
     std::vector<std::size_t>                              m_made_count; // per entry, the channels execute() appended
 };
 
+// Arranges a loaded sequence once; after an undo it still has its clips.
+class Sequence_arrangement_operation : public Operation
+{
+public:
+    explicit Sequence_arrangement_operation(erhe::scene::Loaded_animation_sequence loaded)
+        : m_loaded{std::move(loaded)}
+    {
+        set_description(fmt::format("[{}] Arrange the loaded sequence '{}'", get_serial(), m_loaded.sequence->get_name()));
+    }
+
+    void execute(App_context&) override
+    {
+        if (!m_is_arranged) {
+            accept_loaded_arrangement(m_loaded);
+            m_is_arranged = true;
+        }
+    }
+
+    void undo(App_context&) override
+    {
+    }
+
+    void collect_item_references(std::unordered_set<const erhe::Item_base*>& out_items) const override
+    {
+        out_items.insert(m_loaded.sequence.get());
+    }
+
+private:
+    erhe::scene::Loaded_animation_sequence m_loaded;
+    bool                                   m_is_arranged{false};
+};
+
 void import_material_styles(
     const erhe::gltf::Gltf_data&             gltf_data,
     const std::shared_ptr<Content_library>&  content_library,
@@ -1317,6 +1353,49 @@ void append_unresolved_animation_channel_operation(
 {
     if (!gltf_data.unresolved_animation_channels.empty()) {
         operations.push_back(std::make_shared<Animation_channel_resolve_operation>(scene_root, gltf_data.unresolved_animation_channels));
+    }
+}
+
+void accept_loaded_arrangement(const erhe::scene::Loaded_animation_sequence& loaded)
+{
+    std::string text;
+    for (const std::string& refusal : loaded.sequence->set_accepted_arrangement(loaded.arrangement)) {
+        text += fmt::format("{}{}", text.empty() ? "" : "; ", refusal);
+    }
+    if (!text.empty()) {
+        log_parsers->warn("sequence '{}' loads without the clips it may not have: {}", loaded.sequence->get_name(), text);
+    }
+}
+
+void append_sequence_operations(
+    App_context&                             context,
+    const erhe::gltf::Gltf_data&             gltf_data,
+    const std::shared_ptr<Scene_root>&       scene_root,
+    const std::filesystem::path&             path,
+    std::vector<std::shared_ptr<Operation>>& operations
+)
+{
+    const std::shared_ptr<Content_library> content_library = scene_root->get_content_library();
+    if (!content_library) {
+        return;
+    }
+    for (std::size_t i = 0, end = gltf_data.sequences.size(); i < end; ++i) {
+        const erhe::scene::Loaded_animation_sequence& loaded = gltf_data.sequences[i];
+        operations.push_back(std::make_shared<Sequence_arrangement_operation>(loaded));
+        operations.push_back(
+            make_library_attach_operation(
+                context, content_library, loaded.sequence,
+                Gltf_source_reference{
+                    .gltf_path  = path.generic_string(),
+                    .item_name  = loaded.sequence->get_name(),
+                    .item_index = static_cast<int>(i),
+                    .item_type  = "sequence",
+                }
+            )
+        );
+        if (!loaded.style_path.empty()) {
+            operations.push_back(std::make_shared<Item_style_by_name_operation>(content_library, loaded.sequence, loaded.style_path));
+        }
     }
 }
 

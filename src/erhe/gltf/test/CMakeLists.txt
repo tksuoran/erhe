@@ -16,6 +16,7 @@ add_executable(${_target}
     test_gltf_pvs.cpp
     test_gltf_raw_block_images.cpp
     test_gltf_roundtrip.cpp
+    test_gltf_sequences.cpp
     test_gltf_soup_reload.cpp
     test_gltf_texture_properties.cpp
     test_image_reduction_cache.cpp

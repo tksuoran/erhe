@@ -38,8 +38,8 @@ JSON, erhe state attaches at three levels:
 | Level | Extensions |
 |---|---|
 | per object (node / camera / material / mesh primitive) | `ERHE_node`, `ERHE_camera`, `ERHE_light`, `ERHE_material`, `ERHE_geometry` |
-| the glTF `scene` object | `ERHE_scene` (the scene's settings, ambient light, the scene item's local property values and style, enable_physics) |
-| asset root (`extensions`) | `ERHE_brushes`, `ERHE_node_graphs`, `ERHE_collections`, `ERHE_animation`, plus the Khronos physics extensions' shape/material/filter tables |
+| the glTF `scene` object | `ERHE_scene` (the scene's settings, ambient light, the scene item's local property values and style, the sequence it plays, enable_physics) |
+| asset root (`extensions`) | `ERHE_brushes`, `ERHE_node_graphs`, `ERHE_collections`, `ERHE_animation`, `ERHE_sequences`, plus the Khronos physics extensions' shape/material/filter tables |
 
 A glTF node with a `mesh`, a `camera` or a `KHR_lights_punctual` light IS
 that prim - an `erhe::scene::Mesh`, `Camera` or `Light`
@@ -224,7 +224,10 @@ The same functions write the Scene item of an Export
 5. **Animations** - `collect_gltf_export_animations()` exports every
    animation in the content library (samplers + channels, glTF-native; a
    channel on a property other than a node transform in the asset-root
-   `ERHE_animation`, [spec](../gltf_extensions/ERHE_animation.md)).
+   `ERHE_animation`, [spec](../gltf_extensions/ERHE_animation.md)), and
+   `get_sequences()` every animation sequence, in the asset-root
+   `ERHE_sequences` ([spec](../gltf_extensions/ERHE_sequences.md)). The
+   playback is session state.
    **Library**: a scene file writes every material and every texture the
    content library lists, used or not (`Gltf_export_arguments::extra_materials`,
    `extra_textures`), and an open gives each back as a library item with its
@@ -239,7 +242,7 @@ The same functions write the Scene item of an Export
    extension payloads and `extensionsUsed` entries:
    - per node: node bindings for graph meshes;
    - scene level: `ERHE_scene` - ambient light, the scene item's own
-     `properties` map and `style`, `enable_physics`, and the
+     `properties` map and `style`, the path of the prim of the `sequence` it plays, `enable_physics`, and the
      scene's `Scene_settings`, serialized through
      the codegen struct (`scene/definitions/scene_settings.py`). One field
      of it is scene content rather than a setting:
@@ -477,7 +480,13 @@ JSON-only, no buffer decode) and branches on
      the scene's root prim) and apply the `ERHE_scene` selection.
      A file carries no PVS: a scene opens with the PVS state `absent`
      (the PVS item of the editor asset is not read at the open).
-  9. Kick off `Async_raytrace_kickoff_operation` (BVH builds on worker
+  9. With the nodes in place: the object references and animation channels
+     that name an item of the scene, then the sequences
+     (`append_sequence_operations()`), whose clips are judged against those
+     channels, then `library_folders`, then `Scene.sequence` from the index in
+     `ERHE_scene`. A sequence whose clips may not all be together loads the
+     ones that may, and one warning names the rest.
+  10. Kick off `Async_raytrace_kickoff_operation` (BVH builds on worker
      threads, synchronized via the scene's `Item_host` mutex).
 - The handler then wires UI for the returned scene root: a browser window,
   a viewport (an existing empty viewport is repurposed when present, else a
@@ -489,6 +498,13 @@ Legacy pre-extension files: node `extras.erhe_flags` and the material extras
 carrier (`roughness_y`, `bxdf_model`, `blending_mode`, ...) are still parsed
 (never written) so files exported before the `ERHE_*` extensions existed
 keep their state on import.
+
+A file with sequences through the other paths: an import into an open scene
+(glTF or USD) adds its sequences to the content library and leaves the one the
+scene plays; a prefab instance carries neither animations nor sequences, and the
+load names each sequence once; an asset container serves none and keeps them for
+the scene the file opens as; every export, the plain interchange one and Export
+included, writes them.
 
 ## Parts map
 
@@ -518,10 +534,6 @@ keep their state on import.
   serialize flag, so a placed-brush node reloads as a plain mesh node
   without the link back to its source brush. The legacy scene.json format
   did not persist them either.
-- **Animation sequences are not persisted**, in a glTF and in a USD file: the
-  save names each one in a warning and writes neither it nor `Scene.sequence`,
-  which is registered without the serialize flag. The animations they place
-  are saved.
 - A static rigid body's mass is not persisted (KHR_physics_rigid_bodies has
   no `motion` object for static bodies); the value is meaningless for
   statics and is shape-derived on reload.
@@ -604,6 +616,13 @@ the record's order, and the instance content below it is not written - the arcs'
 arc names the target file relative to the layer being written, or no file at
 all when it targets a prim of that same layer.
 
+A scene with a sequence or with several animations has a prim per animation and
+per sequence where each sits (`doc/erhe/usd.md`, "Animation and sequence
+prims"). The stage holds one set of time samples per attribute, so of two
+animations that drive one property the second loses its keys in the file, as
+does a key on a transform whose prim has no sampled `xformOp`; the save names
+them per animation and the scene keeps them.
+
 Every content-library kind is a prim of the layer where it sits: a style is
 a `class` prim ([`usd_compatibility_design.md`](../erhe/usd_compatibility_design.md)
 X3), a brush a `Brush` prim holding its geometry as a child `Mesh`, a node
@@ -635,6 +654,10 @@ round-trips `res/editor/scenes/Prefab test.glb` when present, and runs the
 optional foreign-tool checks (Khronos glTF validator via
 `--gltf-validator` / `ERHE_GLTF_VALIDATOR`; Blender headless import+render
 via `--blender` / `ERHE_BLENDER`). Exit 0 = all executed checks passed.
+
+`--only-sequence` runs the animation sequence group alone, in glTF and, in a
+build with USD, in USD: tracks, clip values and playing poses before the save
+and after the reload, and the import, prefab and container paths.
 
 The graph asset round-trips are additionally covered by
 `scripts/geometry_nodes_smoke_test.py` and

@@ -100,7 +100,8 @@ reader of this extension drops it and the channel.
 The exporter writes a channel when its target is in the file. Channels on
 content outside the export, without a target, or with keys that do not fit
 their property are named in one warning per animation and stay in the scene;
-an animation all of whose channels are such is not written. An animation
+an animation all of whose channels are such is not written, unless a sequence
+places it ([`ERHE_sequences`](ERHE_sequences.md)). An animation
 that has no channel at all is written.
 
 ## Loading (erhe)

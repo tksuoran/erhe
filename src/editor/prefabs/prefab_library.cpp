@@ -33,6 +33,7 @@
 #include "erhe_property/dependency_property.hpp"
 #include "erhe_property/property_metadata.hpp"
 #include "erhe_scene/animation.hpp"
+#include "erhe_scene/animation_sequence.hpp"
 #include "erhe_scene/instance_override.hpp"
 #include "erhe_scene/mesh.hpp"
 #include "erhe_scene/node.hpp"
@@ -674,6 +675,9 @@ auto Prefab_library::finish_load_template(
             "Prefab '{}' contains skins/animations; instances are static for now (joint/animation target remapping is not implemented)",
             prefab.name
         );
+    }
+    for (const erhe::scene::Loaded_animation_sequence& loaded : prefab.gltf_data.sequences) {
+        log_parsers->warn("Prefab '{}': instances do not carry the sequence '{}'", prefab.name, loaded.sequence->get_name());
     }
     return true;
 }

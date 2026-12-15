@@ -1261,7 +1261,7 @@ An `erhe::scene::Animation_sequence` (`doc/erhe/scene.md` "Animation sequence") 
 - Every other edit of the tracks and clips is a `Sequence_edit_operation` (`doc/editor/operations.md` "Sequence edits"), which MCP `sequence_edit` makes; `get_scene_sequence` reads the tracks, clips, lanes and the playback.
 - `Scene_animation` follows `Scene.sequence` through an observer and the arrangement through the callback of the sequence, so an undo, a script and an expression reach the pose as a row does. When the scene names no sequence any more, the preview is the source and the scene is stopped.
 - A sequence places animations of its own scene only. A paste or a move that would break that is refused, and so is a clip property that names an animation of another scene.
-- No scene file carries a sequence: a save names each one in a warning (`doc/editor/scene_serialization.md`).
+- A glTF and a USD scene file carry the sequences and the one the scene names; what a USD file loses of the animations is in `doc/editor/scene_serialization.md` "USD-backed scenes".
 
 ### Animation window and playback
 

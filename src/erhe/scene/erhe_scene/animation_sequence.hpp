@@ -92,6 +92,17 @@ private:
     std::size_t         m_index   {0};
 };
 
+// The values of a clip that a scene file carries: every property but the animation, which a file names in its own way.
+// A value an expression drives is its result, as a file holds no expression.
+void for_each_clip_file_value(
+    const Animation_clip&                                                                                      clip,
+    const std::function<void(const erhe::property::Dependency_property&, const erhe::property::Property_value&)>& callback
+);
+
+// Reads one of them from its text. False, the clip then unchanged: no such value, or the text is none. Asks no refusal, since
+// the values of a file are judged together (Animation_sequence::set_accepted_arrangement()).
+[[nodiscard]] auto set_clip_file_value(Animation_clip& clip, std::string_view property_name, std::string_view text) -> bool;
+
 // The animation time the clip plays at a sequence time; outside the clip that of its first or last sample.
 [[nodiscard]] auto get_clip_local_time(const Animation_clip& clip, float time) -> float;
 
@@ -195,6 +206,10 @@ public:
     // Returns why the arrangement is refused, the sequence then unchanged; empty when it was taken.
     [[nodiscard]] auto set_arrangement(Animation_arrangement arrangement) -> std::string;
 
+    // For the content of a file: takes the tracks and, in order, every clip that may join the ones before it. Returns the
+    // refusal of each clip it leaves out.
+    [[nodiscard]] auto set_accepted_arrangement(const Animation_arrangement& arrangement) -> std::vector<std::string>;
+
     // Runs after every change of the arrangement, a write of a clip property included. The sequence has one, that of its
     // player; empty: none. A copy of the sequence has none.
     void set_arrangement_changed_callback(std::function<void()> callback);
@@ -207,6 +222,17 @@ private:
 
     Animation_arrangement m_arrangement;
     std::function<void()> m_arrangement_changed;
+};
+
+// A sequence read from a scene file. The item has its own values and no track or clip yet: the arrangement is judged with
+// set_accepted_arrangement() once the animations it places have all their channels.
+class Loaded_animation_sequence
+{
+public:
+    std::shared_ptr<Animation_sequence> sequence;
+    Animation_arrangement               arrangement;
+    std::string                         style_path; // the style of the item by reference path; empty: none
+    std::string                         stage_path; // the prim of a USD file; empty in any other
 };
 
 } // namespace erhe::scene

@@ -28,6 +28,9 @@ plain interchange exports never do.
 - `style` (optional): the name of the style item the scene uses
   (`doc/editor/style_library.md` D3), assigned after `styles` below has
   created every style of the file. Omitted when the scene uses none.
+- `sequence` (optional): the animation sequence the scene plays, an index into
+  `ERHE_sequences` `sequences`. The `properties` map leaves the property out.
+  Omitted when the scene names none.
 - `enable_physics`: whether the scene owns a physics world.
 - `editor_asset` (optional): the path of the scene's editor asset relative
   to the file (`doc/plans/prepared_assets.md` R2.2;

@@ -170,7 +170,12 @@ Each is checked by the step that depends on it, before that step's code.
   and the fit settings are fields of `Scene_settings` that the render snapshot
   copies each frame; a sky field becomes animatable once it is a property, for
   which `make_metadata` there is the pattern ("later" in N3).
-- A6 How a USD save writes a scene that holds more than one animation. S15.
+- A6 Read: a stage holds one set of samples per attribute, so a USD save merges
+  the animations. `Animation` prims name the samples each one owns, and a load
+  gives each its own again (S15). Keys of a second animation on a property
+  another one has written, and transform keys on a prim with no sampled
+  `xformOp`, are not held: the save names them, one warning per animation. See
+  Q7.
 - A7 Holds with an index: clips stay in placement order, only a removal shifts
   indices, and the undo's snapshot brings them back. A selection outside the
   undo stack follows removals itself.
@@ -561,6 +566,15 @@ stay listed as what a later request could pick up.
   of an option on `play_scene()` and of a transport that moves when physics
   is reverted. It can follow without changing a file.
 
+Open (the user's, raised 2026-12-16; nothing waits for it):
+
+- Q7 Keys a USD stage cannot hold (A6): a second animation on one property, and
+  transform keys of nodes without a sampled `xformOp`. Today a USD save drops
+  them and names them. Recommended: the `Animation` prim carries those keys as
+  erhe data, which changes Z4's "samples alone"; another USD reader still sees
+  the stage's samples. Alternative: keep the loss and its warning; glTF is the
+  format that holds everything.
+
 ## Steps
 
 One commit each; the physics plan's "Combined order with the animation
@@ -645,16 +659,13 @@ Part B, the sequence (S11 - S20).
   Open: a queued removal of a placed animation and a "+ Key" of the same frame
   may undo in the wrong order, since `key_items()` applies at once and queues its
   entry; not tested.
-- S15 Sequence serialization (Z3, Z5, Z6, Z7; A6 first). Checks:
-  `erhe_gltf_tests` and USD round trips of a sequence with two tracks and a
-  trimmed, a retimed and a repeated clip;
-  `scene_roundtrip_verify.py` group. Depends on S12.
-  A file whose arrangement C5 refuses loads its tracks and every clip in order
-  that is accepted, and names each one left out in one warning.
-  From S14: `Scene.sequence` gets its `serialize` flag; the save warnings and the
-  type exclusions in `gltf_extensions_export.cpp` and `usd.cpp` go; a load
-  attaches animations before sequences; `Sequence_edit_operation` marks the
-  scene's asset dirty.
+- S15 Done: sequences in both file formats (Z3, Z5, Z6, A6), described in
+  `doc/gltf_extensions/ERHE_sequences.md`, `doc/erhe/usd.md` and
+  `doc/editor/scene_serialization.md`. Checks that stay:
+  `test_gltf_sequences.cpp`, `test_usd_sequences.cpp`,
+  `scene_roundtrip_verify.py --only-sequence`,
+  `Mcp_test.animation_sequence_survives_a_save`. Known: LightUSD prints sample
+  values and time codes with six digits, so USD keys are not bit exact.
 - S16 `Time_axis` factored out of `Animation_window` (T3); no behavior
   change. Checks: `--only-window`, a screenshot of the curve canvas equal to
   the one before the step.

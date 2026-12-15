@@ -27,6 +27,7 @@
 #include "level/kit_piece.hpp"
 #include "level/level_kits.hpp"
 #include "operations/operation_stack.hpp"
+#include "operations/sequence_edit_operation.hpp"
 #include "operations/scene_open_operation.hpp"
 #include "parsers/gltf.hpp"
 #include "parsers/usd.hpp"
@@ -1154,6 +1155,7 @@ auto Mcp_server::action_export_gltf(const json& args) -> std::string
         .external_assets       = collect_prefab_external_assets(*root_node, export_path.parent_path()),
         .image_source_provider = make_gltf_image_source_provider(sr->get_content_library()),
         .animations            = collect_gltf_export_animations(sr->get_content_library()),
+        .sequences             = get_sequences(*sr),
         .excluded_item_flag_bits = Editor_item_flags::rendertarget,
         .excluded_item_type_bits = Editor_item_types::joint
     };

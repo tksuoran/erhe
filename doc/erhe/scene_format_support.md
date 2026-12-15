@@ -44,7 +44,8 @@ or skipped with a log line); **n/a** - the direction does not apply.
 | Skins | yes | yes | a skin whose joints are outside the first scene fails |
 | Animations on node TRS, STEP / LINEAR / CUBICSPLINE | yes | yes | |
 | Animations on other registered properties | yes | yes | in `ERHE_animation` (`doc/gltf_extensions/ERHE_animation.md`), which only erhe plays |
-| Several animations playing at once | partial | n/a | each open scene plays one, or its sequence of them (`Scene_animation`); no file carries a sequence |
+| Several animations playing at once | partial | n/a | each open scene plays one, or its sequence of them (`Scene_animation`) |
+| Animation sequences | yes | yes | in `ERHE_sequences` (`doc/gltf_extensions/ERHE_sequences.md`), which only erhe plays |
 | Non-destructive playback (rest pose) | no | n/a | a sampled pose is written into the node transform |
 | `extras` | partial | partial | the legacy erhe carriers are read; editor state rides the `ERHE_*` extensions instead |
 | `extensionsRequired` naming an unsupported extension | partial | n/a | the file loads and the extension is ignored |
@@ -170,7 +171,8 @@ registered with Khronos (`doc/plans/gltf.md`).
 | `SkelRoot`, `Skeleton`, `SkelBindingAPI` | yes | yes | |
 | `SkelAnimation` | yes | yes | |
 | Blend shapes | no | no | |
-| Time samples on xformOps | yes | yes | one animation per file |
+| Time samples on xformOps | yes | yes | one set of samples per attribute, shared out to the animations that name them (`doc/erhe/usd.md`, "Animation and sequence prims") |
+| Animation sequences | yes | yes | `Animation_sequence` prims of erhe, which only erhe plays |
 | Time samples on light, material and `visibility` attributes | yes | yes | the attributes listed in `doc/erhe/usd_compatibility.md`, "Animation"; any other attribute is warned about |
 | `Ts` splines | partial | partial | on `intensity`, `roughness`, `metallic`, `opacity` |
 | `UsdPhysics` bodies, colliders, mass, materials, collision groups, scene | yes | yes | |

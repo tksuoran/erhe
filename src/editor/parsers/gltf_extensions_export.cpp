@@ -39,7 +39,6 @@
 #include "erhe_physics/physics_joint_settings.hpp"
 #include "erhe_physics/physics_material.hpp"
 #include "erhe_primitive/material.hpp"
-#include "erhe_scene/animation_sequence.hpp"
 #include "erhe_scene/mesh.hpp"
 #include "erhe_scene/node.hpp"
 #include "erhe_scene/scene.hpp"
@@ -430,11 +429,6 @@ void add_gltf_editor_state(
 
     const erhe::scene::Scene& scene = scene_root.get_scene();
     const std::shared_ptr<Content_library> content_library = scene_root.get_content_library();
-    if (scene_file && content_library) {
-        for (const std::shared_ptr<erhe::scene::Animation_sequence>& sequence : content_library->get_all<erhe::scene::Animation_sequence>()) {
-            log_parsers->warn("save of '{}': the sequence '{}' is not written - no scene file carries one", export_path.string(), sequence->get_name());
-        }
-    }
     const std::shared_ptr<erhe::scene::Node> scene_root_node = scene.get_root_node();
 
     // KHR_materials_variants (doc/erhe/usd_compatibility_design.md X4): the scene's
@@ -506,9 +500,16 @@ void add_gltf_editor_state(
         // map is the item's complete local set, so an ambient color a style
         // holds is still style-held after a reload.
         {
-            const nlohmann::json scene_properties = json_properties(scene);
+            nlohmann::json scene_properties = json_properties(scene);
             if (scene_properties.is_object()) {
+                scene_properties.erase(std::string{erhe::scene::Scene::sequence_property.get().get_name()}); // named by its index below
                 scene_json["properties"] = scene_properties;
+            }
+            const std::shared_ptr<erhe::property::Dependency_object> scene_sequence = scene.get_value(erhe::scene::Scene::sequence_property).object.lock();
+            for (std::size_t i = 0, end = arguments.sequences.size(); i < end; ++i) {
+                if (arguments.sequences[i] == scene_sequence) {
+                    scene_json["sequence"] = i; // index in ERHE_sequences
+                }
             }
             if (scene.get_style()) {
                 scene_json["style"] = scene.get_style()->get_reference_path();
@@ -628,9 +629,8 @@ void add_gltf_editor_state(
                     kind_scopes.insert(kind_scope.get());
                 }
             }
-            // No file carries a sequence (doc/editor/scene_serialization.md), so no entry names one.
             const auto is_session_only = [](const erhe::Hierarchy& prim) -> bool {
-                return ((prim.get_flag_bits() & erhe::Item_flags::session_only) != 0) || erhe::is<erhe::scene::Animation_sequence>(&prim);
+                return (prim.get_flag_bits() & erhe::Item_flags::session_only) != 0;
             };
             const std::function<void(const erhe::Hierarchy&)> collect_prim =
                 [&](const erhe::Hierarchy& prim) -> void

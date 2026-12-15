@@ -36,7 +36,9 @@
 #include "erhe_raytrace/prebuilt_bvh.hpp"
 #include "erhe_property/dependency_object.hpp"
 #include "erhe_property/dependency_property.hpp"
+#include "erhe_property/property_string.hpp"
 #include "erhe_scene/animation.hpp"
+#include "erhe_scene/animation_sequence.hpp"
 #include "erhe_scene/camera.hpp"
 #include "erhe_scene/curve.hpp"
 #include "erhe_scene/projection.hpp"
@@ -5598,6 +5600,102 @@ public:
         }
     }
 
+    // ERHE_sequences (asset root; doc/gltf_extensions/ERHE_sequences.md). Called by parse_gltf() after parse_and_build(),
+    // since the clips name the parsed animations.
+    void read_sequences_extension(const std::string& extension_json)
+    {
+        simdjson::dom::parser  json_parser;
+        simdjson::dom::element root;
+        if (json_parser.parse(extension_json).get(root) != simdjson::SUCCESS) {
+            log_gltf->warn("ERHE_sequences: invalid JSON - extension ignored");
+            return;
+        }
+        std::uint64_t version = 0;
+        if ((root["version"].get_uint64().get(version) != simdjson::SUCCESS) || (version != 1)) {
+            log_gltf->warn("ERHE_sequences: unsupported version {} - extension ignored", version);
+            return;
+        }
+        simdjson::dom::array sequences;
+        if (root["sequences"].get_array().get(sequences) != simdjson::SUCCESS) {
+            log_gltf->warn("ERHE_sequences: no sequences array - extension ignored");
+            return;
+        }
+        for (const simdjson::dom::element element : sequences) {
+            // An entry keeps its index whatever it holds: ERHE_scene names the scene's sequence by it.
+            std::string_view text;
+            const bool       has_name = (element["name"].get_string().get(text) == simdjson::SUCCESS);
+            erhe::scene::Loaded_animation_sequence loaded{
+                .sequence    = std::make_shared<erhe::scene::Animation_sequence>(has_name ? text : std::string_view{"Sequence"}),
+                .arrangement = {},
+                .style_path  = {},
+                .stage_path  = {}
+            };
+            erhe::scene::Animation_sequence& sequence = *loaded.sequence;
+            sequence.set_source_path(m_arguments.path);
+            sequence.enable_flag_bits(erhe::Item_flags::show_in_ui);
+            if (element["style"].get_string().get(text) == simdjson::SUCCESS) {
+                loaded.style_path = std::string{text};
+            }
+            simdjson::dom::object properties;
+            if (element["properties"].get_object().get(properties) == simdjson::SUCCESS) {
+                for (const simdjson::dom::key_value_pair member : properties) {
+                    if (member.value.get_string().get(text) == simdjson::SUCCESS) {
+                        static_cast<void>(apply_item_local_property(sequence, member.key, text, m_data_out.unresolved_object_properties));
+                    }
+                }
+            }
+            std::size_t          malformed_count = 0;
+            simdjson::dom::array tracks;
+            if (element["tracks"].get_array().get(tracks) == simdjson::SUCCESS) {
+                for (const simdjson::dom::element track_element : tracks) {
+                    erhe::scene::Animation_track track{};
+                    if (track_element["name"].get_string().get(text) == simdjson::SUCCESS) {
+                        track.name = std::string{text};
+                    }
+                    if (track_element["muted"].get_bool().get(track.muted) != simdjson::SUCCESS) {
+                        track.muted = false;
+                    }
+                    loaded.arrangement.tracks.push_back(std::move(track));
+                }
+            }
+            simdjson::dom::array clips;
+            if (element["clips"].get_array().get(clips) == simdjson::SUCCESS) {
+                for (const simdjson::dom::element clip_element : clips) {
+                    erhe::scene::Animation_clip clip{};
+                    std::uint64_t               track_index = 0;
+                    if (
+                        (clip_element["track"].get_uint64().get(track_index)        != simdjson::SUCCESS) ||
+                        (clip_element["properties"].get_object().get(properties)    != simdjson::SUCCESS)
+                    ) {
+                        ++malformed_count;
+                        continue;
+                    }
+                    clip.track = static_cast<std::size_t>(track_index);
+                    // A clip without the member places no animation (a missing one).
+                    simdjson::dom::element animation_element;
+                    if (clip_element["animation"].get(animation_element) == simdjson::SUCCESS) {
+                        std::uint64_t animation_index = 0;
+                        if ((animation_element.get_uint64().get(animation_index) == simdjson::SUCCESS) && (animation_index < m_data_out.animations.size())) {
+                            clip.animation = m_data_out.animations[static_cast<std::size_t>(animation_index)];
+                        } else {
+                            ++malformed_count;
+                        }
+                    }
+                    for (const simdjson::dom::key_value_pair member : properties) {
+                        if ((member.value.get_string().get(text) != simdjson::SUCCESS) || !erhe::scene::set_clip_file_value(clip, member.key, text)) {
+                            ++malformed_count;
+                        }
+                    }
+                    loaded.arrangement.clips.push_back(std::move(clip));
+                }
+            }
+            if (malformed_count > 0) {
+                log_gltf->warn("ERHE_sequences: sequence '{}' loads without {} malformed clip entries", sequence.get_name(), malformed_count);
+            }
+            m_data_out.sequences.push_back(std::move(loaded));
+        }
+    }
+
     // ERHE_pvs (asset root; doc/erhe/gltf.md "PVS items"): the scene's
     // potentially visible set database. Called by parse_gltf() after
     // parse_and_build(), so every column's node index resolves to the parsed
@@ -8719,8 +8817,11 @@ auto parse_gltf(const Gltf_parse_arguments& arguments) -> Gltf_data
 
     erhe_parser.parse_and_build();
 
-    // ERHE_pvs resolves its column node indices to the parsed nodes' uids.
+    // ERHE_pvs resolves its column node indices to the parsed nodes' uids, ERHE_sequences its clips to the parsed animations.
     for (const auto& [extension_name, extension_value] : parse_extras_context.asset_extensions.entries) {
+        if (extension_name == "ERHE_sequences") {
+            erhe_parser.read_sequences_extension(extension_value);
+        }
         if (extension_name == "ERHE_pvs") {
             if (arguments.document == Gltf_document::item) {
                 erhe_parser.read_pvs_extension(extension_value);
@@ -13282,7 +13383,7 @@ private:
             log_gltf->warn("glTF export: animation '{}' is written without the channels the file cannot hold: {}", animation.get_name(), skipped);
         }
         if (gltf_animation.channels.empty()) {
-            if (extension.channels.empty() && !animation.channels.empty()) {
+            if (extension.channels.empty() && !animation.channels.empty() && !is_placed_by_exported_sequence(animation)) {
                 log_gltf->warn("glTF export: animation '{}' has no exportable channels - skipped", animation.get_name());
                 return;
             }
@@ -13303,6 +13404,79 @@ private:
         }
         m_exported_animations.insert({&animation, gltf_animation_index});
         m_gltf_asset.animations.emplace_back(std::move(gltf_animation));
+    }
+
+    [[nodiscard]] auto is_placed_by_exported_sequence(const erhe::scene::Animation& animation) const -> bool
+    {
+        for (const std::shared_ptr<erhe::scene::Animation_sequence>& sequence : m_arguments.sequences) {
+            for (const erhe::scene::Animation_clip& clip : sequence->get_arrangement().clips) {
+                if (clip.animation.lock().get() == &animation) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    // The ERHE_sequences JSON value; after process_animations().
+    [[nodiscard]] auto write_sequences_extension() const -> std::string
+    {
+        std::string out{"{\"version\":1,\"sequences\":["};
+        const char* sequence_separator = "";
+        for (const std::shared_ptr<erhe::scene::Animation_sequence>& sequence : m_arguments.sequences) {
+            const erhe::scene::Animation_arrangement& arrangement = sequence->get_arrangement();
+            out += sequence_separator;
+            out += "{\"name\":";
+            append_json_string(out, sequence->get_name());
+            out += fmt::format(",\"properties\":{}", item_local_properties_to_json(*sequence));
+            if (sequence->get_style()) {
+                out += ",\"style\":";
+                append_json_string(out, sequence->get_style()->get_reference_path());
+            }
+            out += ",\"tracks\":[";
+            const char* separator = "";
+            for (const erhe::scene::Animation_track& track : arrangement.tracks) {
+                out += fmt::format("{}{{\"name\":", separator);
+                append_json_string(out, track.name);
+                out += fmt::format(",\"muted\":{}}}", track.muted);
+                separator = ",";
+            }
+            out += "],\"clips\":[";
+            separator = "";
+            for (const erhe::scene::Animation_clip& clip : arrangement.clips) {
+                out += fmt::format("{}{{\"track\":{}", separator, clip.track);
+                const std::shared_ptr<erhe::scene::Animation> animation = clip.animation.lock();
+                if (animation) {
+                    const auto it = m_exported_animations.find(animation.get());
+                    if (it != m_exported_animations.end()) {
+                        out += fmt::format(",\"animation\":{}", it->second);
+                    } else {
+                        log_gltf->warn(
+                            "glTF export: sequence '{}' places the animation '{}', which the file does not hold - the clip is written without it",
+                            sequence->get_name(), animation->get_name()
+                        );
+                    }
+                }
+                out += ",\"properties\":{";
+                const char* value_separator = "";
+                erhe::scene::for_each_clip_file_value(
+                    clip,
+                    [&out, &value_separator](const erhe::property::Dependency_property& property, const erhe::property::Property_value& value) {
+                        out += value_separator;
+                        append_json_string(out, property.get_name());
+                        out += ':';
+                        append_json_string(out, erhe::property::to_string(property, value));
+                        value_separator = ",";
+                    }
+                );
+                out += "}}";
+                separator = ",";
+            }
+            out += "]}";
+            sequence_separator = ",";
+        }
+        out += "]}";
+        return out;
     }
 
     // The ERHE_animation JSON value; after stamp_uids().
@@ -14782,6 +14956,10 @@ auto Gltf_exporter::export_gltf() -> Gltf_export_document
         if (!m_animation_extensions.empty()) {
             merge_extension_members(export_extras_context.asset_extensions, fmt::format("\"ERHE_animation\":{}", write_animation_extension()));
             declare_extension_used("ERHE_animation");
+        }
+        if (!m_arguments.sequences.empty()) {
+            merge_extension_members(export_extras_context.asset_extensions, fmt::format("\"ERHE_sequences\":{}", write_sequences_extension()));
+            declare_extension_used("ERHE_sequences");
         }
         if (!m_pvs_extension.empty()) {
             merge_extension_members(export_extras_context.asset_extensions, fmt::format("\"ERHE_pvs\":{}", m_pvs_extension));

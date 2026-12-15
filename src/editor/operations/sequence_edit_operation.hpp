@@ -50,6 +50,7 @@ public:
 
 private:
     [[nodiscard]] auto apply(
+        App_context&                              context,
         const erhe::scene::Animation_arrangement& arrangement,
         std::span<const std::size_t>              removed_clips,
         std::span<const std::size_t>              added_clips

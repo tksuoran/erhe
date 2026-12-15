@@ -57,6 +57,7 @@
             }
         },
         "collision_filter_names": {"type": "array", "items": {"type": "string"}, "description": "Names of the KHR_physics_rigid_bodies collisionFilters entries, by index"},
+        "sequence": {"type": "integer", "minimum": 0, "description": "The animation sequence the scene plays: index into ERHE_sequences sequences"},
         "library_folders": {
             "type": "array",
             "items": {

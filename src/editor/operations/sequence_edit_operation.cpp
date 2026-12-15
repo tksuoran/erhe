@@ -1,6 +1,8 @@
 #include "operations/sequence_edit_operation.hpp"
 
 #include "animation/scene_animation.hpp"
+#include "app_context.hpp"
+#include "assets/asset_manager.hpp"
 #include "content_library/content_library.hpp"
 #include "editor_log.hpp"
 #include "operations/compound_operation.hpp"
@@ -47,7 +49,7 @@ Sequence_edit_operation::Sequence_edit_operation(
     set_description(fmt::format("[{}] {} of sequence '{}'", get_serial(), label, m_sequence->get_name()));
 }
 
-void Sequence_edit_operation::execute(App_context&)
+void Sequence_edit_operation::execute(App_context& context)
 {
     log_operations->trace("Op Execute {}", describe());
     if (m_is_applied) {
@@ -62,7 +64,7 @@ void Sequence_edit_operation::execute(App_context&)
             for (std::size_t i = m_before.clips.size() - edit.removed_clips.size(), end = edit.arrangement.clips.size(); i < end; ++i) {
                 added.push_back(i);
             }
-            refusal = apply(edit.arrangement, edit.removed_clips, added);
+            refusal = apply(context, edit.arrangement, edit.removed_clips, added);
             m_added_clips = std::move(added);
         }
         if (!refusal.empty()) {
@@ -76,26 +78,27 @@ void Sequence_edit_operation::execute(App_context&)
         return;
     }
     m_is_applied = true;
-    const std::string refusal = apply(m_after, m_removed_clips, m_added_clips);
+    const std::string refusal = apply(context, m_after, m_removed_clips, m_added_clips);
     if (!refusal.empty()) {
         log_operations->error("{}: the redo was refused: {}", describe(), refusal);
     }
 }
 
-void Sequence_edit_operation::undo(App_context&)
+void Sequence_edit_operation::undo(App_context& context)
 {
     log_operations->trace("Op Undo {}", describe());
     if (!m_is_applied) {
         return;
     }
     m_is_applied = false;
-    const std::string refusal = apply(m_before, m_added_clips, m_removed_clips);
+    const std::string refusal = apply(context, m_before, m_added_clips, m_removed_clips);
     if (!refusal.empty()) {
         log_operations->error("{}: the undo was refused: {}", describe(), refusal);
     }
 }
 
 auto Sequence_edit_operation::apply(
+    App_context&                              context,
     const erhe::scene::Animation_arrangement& arrangement,
     const std::span<const std::size_t>        removed_clips,
     const std::span<const std::size_t>        added_clips
@@ -104,6 +107,9 @@ auto Sequence_edit_operation::apply(
     std::string refusal = m_sequence->set_arrangement(arrangement); // tells the playback that plays it
     if (!refusal.empty()) {
         return refusal;
+    }
+    if (context.asset_manager != nullptr) {
+        context.asset_manager->mark_item_dirty(*m_sequence);
     }
     Scene_root* const scene_root = dynamic_cast<Scene_root*>(m_sequence->get_item_host());
     if ((scene_root != nullptr) && (scene_root->get_scene_animation().get_sequence() == m_sequence)) {

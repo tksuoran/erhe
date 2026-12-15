@@ -27,6 +27,7 @@
 #include "erhe_item/item.hpp"
 #include "erhe_primitive/material.hpp"
 #include "erhe_scene/animation.hpp"
+#include "erhe_scene/animation_sequence.hpp"
 #include "erhe_scene/mesh.hpp"
 #include "erhe_scene/node.hpp"
 #include "erhe_scene/scene.hpp"
@@ -998,6 +999,14 @@ void Asset_manager::mark_item_dirty(const erhe::Item_base& item)
         }
         return;
     }
+    // A sequence and the scene item are content of the scene's own file, which no record lists as an asset.
+    if (erhe::is<erhe::scene::Animation_sequence>(&item) || erhe::is<erhe::scene::Scene>(&item)) {
+        const std::shared_ptr<Asset_container_record> record = find_scene_record(dynamic_cast<const Scene_root*>(item.get_item_host()));
+        if (record && !record->dirty) {
+            record->dirty = true;
+            log_asset->info("container record {} ({}) marked dirty by edit of {} '{}'", record->id, describe_scene_record(*record), item.get_type_name(), item.get_name());
+        }
+    }
 }
 
 void Asset_manager::on_scene_saved(Scene_root& scene_root)
@@ -1046,6 +1055,7 @@ auto Asset_manager::save_container(const std::filesystem::path& path, std::strin
         gltf_data.nodes.empty()              &&
         gltf_data.meshes.empty()             &&
         gltf_data.animations.empty()         &&
+        gltf_data.sequences.empty()          &&
         gltf_data.skins.empty()              &&
         gltf_data.cameras.empty()            &&
         gltf_data.lights.empty();
@@ -1318,6 +1328,9 @@ auto Asset_manager::get_or_load_container(const std::filesystem::path& path, std
     }
     for (const std::string& warning : lost_channels.get_warnings()) {
         log_parsers->warn("asset container '{}': {}", record->display_path, warning);
+    }
+    for (const erhe::scene::Loaded_animation_sequence& loaded : record->gltf_data.sequences) {
+        log_asset->info("asset container '{}': the sequence '{}' is not served - it plays in the scene the file opens as", record->display_path, loaded.sequence->get_name());
     }
 
     build_type_entries(*record, Asset_type::material,  record->gltf_data.materials);

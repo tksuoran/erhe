@@ -1,5 +1,6 @@
 #pragma once
 
+#include "erhe_scene/animation_sequence.hpp"
 #include "erhe_scene/draw_mode_description.hpp"
 #include "erhe_scene/instance_override.hpp"
 #include "erhe_scene/physics_description.hpp"
@@ -905,7 +906,15 @@ public:
     // (doc/erhe/usd.md, "Time samples"). Empty when the file samples no
     // transform. It is a library item like the animations of a glTF file, and
     // the caller attaches it to the content library the same way.
+    // A file with `Animation` prims (doc/erhe/usd.md, "Animation and sequence
+    // prims") has one Animation per prim instead, each with the channels it
+    // names, and the one named after the file last when channels are left.
     std::vector<std::shared_ptr<erhe::scene::Animation>> animations;
+    // The prim path of each of `animations`, empty for the file's own one.
+    std::vector<std::string> animation_stage_paths;
+    // The `Animation_sequence` prims of the file. The caller places each at
+    // the path its prim has and judges its arrangement.
+    std::vector<erhe::scene::Loaded_animation_sequence> sequences;
     // The skins the file's skinned meshes bind
     // (doc/erhe/usd_compatibility_design.md K1). One skin per (`Skeleton`,
     // `primvars:skel:geomBindTransform`) pair: the meshes one skeleton skins
@@ -1308,7 +1317,9 @@ public:
     // writes and authors those as that skeleton's `SkelAnimation` prim; every
     // other channel is carried by the sampled `xformOp`s of the prim it
     // drives, so an animation the list does not name loses only its joint
-    // channels.
+    // channels. A tree that holds an `Animation_sequence`, or a list of more
+    // than one, is written with the animations of the tree as prims of their
+    // own (doc/erhe/usd.md, "Animation and sequence prims").
     std::vector<std::shared_ptr<erhe::scene::Animation>>    animations;
     // The point instancers the scene's tree holds, one entry per instancer
     // prim. An instancer prim of the tree the list does not name is written

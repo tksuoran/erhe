@@ -52,6 +52,20 @@ constexpr std::string_view c_brush_normal_style_attribute   {"erhe:Brush:normal_
 constexpr std::string_view c_brush_density_value_name       {"Brush.density"};
 constexpr std::string_view c_brush_normal_style_value_name  {"Brush.normal_style"};
 
+// How animations and sequences travel in a USD file beside the time samples (doc/erhe/usd.md, "Animation and sequence prims").
+constexpr std::string_view c_animation_prim_type_name         {"Animation"};
+constexpr std::string_view c_animation_channel_prim_type_name {"Animation_channel"};
+constexpr std::string_view c_animation_channel_target         {"erhe:Animation_channel:target"};
+constexpr std::string_view c_animation_channel_property       {"erhe:Animation_channel:property"};
+constexpr std::string_view c_sequence_prim_type_name          {"Animation_sequence"};
+constexpr std::string_view c_track_prim_type_name             {"Animation_track"};
+constexpr std::string_view c_track_name_attribute             {"erhe:Animation_track:name"};
+constexpr std::string_view c_track_muted_attribute            {"erhe:Animation_track:muted"};
+constexpr std::string_view c_clip_prim_type_name              {"Animation_clip"};
+constexpr std::string_view c_clip_attribute_prefix            {"erhe:Animation_clip:"}; // and the property name
+constexpr std::string_view c_clip_track_attribute             {"erhe:Animation_clip:track"};
+constexpr std::string_view c_clip_animation_relationship      {"erhe:Animation_clip:animation"};
+
 // How a node graph travels in a USD file (doc/erhe/usd_node_graphs.md 2.1
 // and section 4). The graph is a `NodeGraph` prim carrying the marker
 // attribute that says it is erhe's - a `NodeGraph` without it is a foreign

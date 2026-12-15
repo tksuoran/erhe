@@ -603,7 +603,9 @@ now owns its behavior; `git log` on that record has the history.
     one prim of its own beside its kind scopes names that prim as the
     stage's `defaultPrim` and writes the scopes beside it. A skin and an
     animation are library resources the `Skeleton` prim and the sampled
-    `xformOp`s carry, so those items are not written as prims. The
+    `xformOp`s carry, so those items are not written as prims, but for the
+    `Animation` prims of a scene with several animations or a sequence
+    (`doc/erhe/usd.md`, "Animation and sequence prims"). The
     round-trip script's library-folder leg drives the editor's own folders
     through a save and a reload.
 - S1 USD Assets Working Group survey: every entry asset of the ASWF USD

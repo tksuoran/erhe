@@ -10387,26 +10387,97 @@ TEST_F(Mcp_test, animation_sequence_and_preview_play_in_two_scenes)
     preview.expect_authored();
 }
 
-// No file carries a sequence yet: the rest of the scene is saved whole.
-TEST_F(Mcp_test, animation_sequence_is_left_out_of_a_save)
+namespace {
+
+// What get_scene_sequence replies of a sequence, less the session ids.
+[[nodiscard]] auto without_ids(json sequence) -> json
+{
+    sequence.erase("id");
+    for (json& clip : sequence.at("clips")) {
+        clip.erase("animation_id");
+    }
+    return sequence;
+}
+
+[[nodiscard]] auto is_scene_dirty(Mcp_client& client, const std::string& scene) -> bool
+{
+    const json containers = json::parse(client.call_tool("query_asset_manager", json::object()).text).at("containers");
+    for (const json& container : containers) {
+        if (container.value("scene_name", "") == scene) {
+            return container.at("dirty").get<bool>();
+        }
+    }
+    ADD_FAILURE() << "no container of the scene " << scene;
+    return false;
+}
+
+} // anonymous namespace
+
+// doc/gltf_extensions/ERHE_sequences.md: a saved scene has its sequences, the one it plays and its poses again, stopped.
+TEST_F(Mcp_test, animation_sequence_survives_a_save)
 {
     Mcp_client&    client = Mcp_env::get().client();
     Sequence_scene scene{client};
+    scene.edit(json{{"action", "create_sequence"}, {"name", "Spare"}});
+    scene.build("set_item_property", json{{"item_id", scene.sequence().at("id")}, {"property", "name"}, {"value", "Sequence"}});
     scene.place("Rise", 0.0);
+    scene.place("Fall", 1.5);
+    scene.place("Tint", 0.25, 1);
+    scene.place("Rise", 4.0);
+    scene.edit(json{{"action", "edit_clip"}, {"clip", 0}, {"source_in", 0.1}, {"source_out", 0.7}, {"name", "Trimmed"}});
+    scene.edit(json{{"action", "edit_clip"}, {"clip", 1}, {"speed", 0.7}, {"after", "release"}});
+    scene.edit(json{{"action", "edit_clip"}, {"clip", 2}, {"repeat_count", 2.3}});
+    scene.edit(json{{"action", "edit_clip"}, {"clip", 3}, {"direction", "reverse"}, {"muted", true}});
+    scene.edit(json{{"action", "create_sequence"}, {"name", "Other"}});
     scene.play_sequence();
-    scene.seek(0.5);
-    const json before = scene.sequence();
+    const std::vector<double> times{0.0, 0.4, 1.0, 2.0, 3.5};
+    const auto                read_value = [](Physics_play_scene& in, const char* const item, const std::string& name) -> std::string {
+        const json properties = in.call("get_item_properties", json{{"item_name", item}}).at("properties");
+        for (const json& entry : properties) {
+            if (entry.value("name", "") == name) {
+                return entry.at("value").get<std::string>();
+            }
+        }
+        return "no such property";
+    };
+    const auto                read_poses = [&times, &read_value](Physics_play_scene& in) {
+        std::vector<std::string> poses;
+        for (const double time : times) {
+            in.call("animation_playback", json{{"source", "sequence"}, {"time", time}});
+            poses.push_back(read_value(in, "lamp", "intensity") + " / " + read_value(in, "paint", "metallic"));
+        }
+        return poses;
+    };
+    const std::vector<std::string> poses  = read_poses(scene);
+    const json                     before = scene.read();
+
     Reloaded_play_scene file{client, scene.get_name(), "erhe_animation_sequence_save"};
     Physics_play_scene  reloaded{client, file.get_name()};
-    EXPECT_TRUE(reloaded.call("get_scene_sequence", json::object()).at("sequences").empty());
-    EXPECT_EQ(reloaded.call("get_scene_animations", json::object()).at("animations").size(), 3u);
-    std::ifstream     stream{file.get_path(), std::ios::binary};
-    const std::string bytes{std::istreambuf_iterator<char>{stream}, std::istreambuf_iterator<char>{}};
-    EXPECT_FALSE(bytes.empty());
-    EXPECT_EQ(bytes.find("\"Sequence"), std::string::npos) << "the file names the sequence";
-    EXPECT_EQ(bytes.find("\"sequence"), std::string::npos) << "the file names the sequence";
-    EXPECT_EQ(scene.sequence().dump(), before.dump());
-    EXPECT_NEAR(scene.intensity(), 6.0, 1.0e-4);
+    const json          after = reloaded.call("get_scene_sequence", json::object());
+    EXPECT_EQ(without_ids(after.at("sequence")).dump(), without_ids(before.at("sequence")).dump());
+    EXPECT_EQ(after.at("sequences").size(), 2u);
+    EXPECT_EQ(after.at("lanes").size(), before.at("lanes").size());
+    EXPECT_EQ(after.at("playback").at("source"), "animation") << "the playback is no content of the file";
+    EXPECT_EQ(after.at("playback").at("state"),  "stopped");
+    EXPECT_EQ(read_value(reloaded, "lamp", "intensity"), "5");
+    EXPECT_EQ(read_poses(reloaded), poses);
+    EXPECT_EQ(without_ids(scene.sequence()).dump(), without_ids(before.at("sequence")).dump());
+
+    // An edit of the sequence is an unsaved edit of the scene.
+    const auto edit_and_save = [&client, &file](const char* const tool, const json& arguments) {
+        EXPECT_FALSE(is_scene_dirty(client, file.get_name()));
+        const Mcp_client::Tool_result edited = client.call_tool(tool, arguments);
+        EXPECT_FALSE(edited.is_error) << edited.text;
+        advance_frames(client, 4);
+        EXPECT_TRUE(is_scene_dirty(client, file.get_name())) << tool << arguments.dump();
+        const Mcp_client::Tool_result saved = save_and_wait(client, "save_scene", json{{"scene_name", file.get_name()}, {"path", file.get_path()}}, 60000);
+        EXPECT_FALSE(saved.is_error) << saved.text;
+    };
+    edit_and_save("sequence_edit", json{{"scene_name", file.get_name()}, {"action", "edit_clip"}, {"clip", 0}, {"start", 0.125}});
+    edit_and_save("undo", json::object());
+    edit_and_save("set_item_property", json{{"item_id", after.at("sequence").at("id")}, {"sub_object", 0}, {"property", "speed"}, {"value", "1.5"}});
+    edit_and_save("set_item_property", json{{"item_id", after.at("sequence").at("id")}, {"property", "end_time"}, {"value", "9"}});
+    EXPECT_FALSE(is_scene_dirty(client, file.get_name()));
 }
 
 namespace {

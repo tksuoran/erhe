@@ -42,6 +42,12 @@ verification of doc/editor/gltf_scene_roundtrip.md:
    visibility and the scene item (ERHE_animation), keys compared bit for
    bit, and loads the file as an asset container, which names the channel
    it loses (--only-animation runs this group alone).
+8. Round-trips an animation sequence in both formats (ERHE_sequences, and
+   the Animation and Animation_sequence prims of a USD file): the tracks,
+   every clip value as a hexadecimal float, the sequence the scene plays and
+   the poses it shows. The same file is imported into an open scene, loaded
+   as an asset container and instantiated as a prefab
+   (--only-sequence runs this group alone).
 
 Launches a headless editor (--editor), or drives the one on --port, which
 has to be a fresh session:
@@ -3279,6 +3285,229 @@ def section_animation():
           f"{loaded} {warnings}")
 
 
+# --------------------------------------------------------------------------
+# Animation sequences (ERHE_sequences; doc/erhe/usd.md "Animation and sequence prims")
+# --------------------------------------------------------------------------
+
+SEQUENCE_GLB        = pathlib.Path("res/editor/scenes/phase6_sequence.glb")
+SEQUENCE_RESAVE_GLB = pathlib.Path("res/editor/scenes/phase6_sequence_resave.glb")
+SEQUENCE_TIMES      = [0.0, 0.3, 0.55, 1.1, 2.6, 3.3, 4.75, 9.0]
+
+
+def sequence_state(scene_name):
+    """The sequences of the scene and the one it plays, without what a session gives them (ids, the playback)."""
+    reply    = call("get_scene_sequence", {"scene_name": scene_name})
+    sequence = reply["sequence"]
+    if sequence:
+        sequence = {key: value for key, value in sequence.items() if key != "id"}
+        sequence["clips"] = [{key: value for key, value in clip.items() if key != "animation_id"} for clip in sequence["clips"]]
+    nodes   = {node["id"]: node for node in call("get_scene_nodes", {"scene_name": scene_name}).get("nodes", [])}
+    folders = {}
+    for entry in reply["sequences"]:
+        parent = nodes.get(nodes.get(entry["id"], {}).get("parent_id"), {})
+        folders[entry["name"]] = parent.get("name")
+    return {"names": sorted(entry["name"] for entry in reply["sequences"]), "folders": folders, "sequence": sequence, "lanes": len(reply["lanes"])}
+
+
+def unique_sequence_names(state):
+    """The names without the number a name gets beside its equal."""
+    return [re.sub(r"_[0-9]+$", "", name) for name in state["names"]]
+
+
+def sequence_poses(scene_name, items):
+    """The text of each (item, property) at each time of the playing sequence, stopped again after."""
+    poses = []
+    for time in SEQUENCE_TIMES:
+        mutate("animation_playback", {"scene_name": scene_name, "source": "sequence", "time": time})
+        poses.append([animation_property(scene_name, item, prop) for item, prop in items])
+    mutate("animation_playback", {"scene_name": scene_name, "action": "stop"})
+    return poses
+
+
+def author_sequence(S, scene_name, first, second):
+    """Two tracks: `first` trimmed, retimed and reversed, `second` repeated, and a clip whose animation is removed."""
+    def edit(**arguments):
+        mutate("sequence_edit", {"scene_name": scene_name, **arguments})
+        wait_for_async_idle()
+
+    def animation_id(name):
+        return next(entry["id"] for entry in call("get_scene_animations", {"scene_name": scene_name})["animations"] if entry["name"] == name)
+
+    for name in ("Upper", "Lower"):
+        edit(action="add_track", name=name)
+    edit(action="place_clip", animation=first, start=0.2, track=0)
+    edit(action="edit_clip", clip=0, name="Trimmed", source_in=0.35, source_out=0.9)
+    edit(action="place_clip", animation=first, start=1.0, track=0)
+    edit(action="edit_clip", clip=1, name="Retimed", speed=0.7, before="release")
+    edit(action="place_clip", animation=first, start=4.0, track=0)
+    edit(action="edit_clip", clip=2, name="Reversed", direction="reverse", after="release")
+    edit(action="place_clip", animation=second, start=0.5, track=1)
+    edit(action="edit_clip", clip=3, name="Repeated", repeat_count=2.3)
+    known = {entry["name"] for entry in call("get_scene_animations", {"scene_name": scene_name})["animations"]}
+    mutate("set_animation_target", {})
+    mutate("create_node", {"scene_name": scene_name, "name": "Passing", "position": [0.0, 0.0, 0.0]})
+    wait_for_async_idle()
+    mutate("animation_create_key", {"scene_name": scene_name, "items": ["Passing"], "properties": ["visible"], "time": 0.0})
+    wait_for_async_idle()
+    made = [entry["name"] for entry in call("get_scene_animations", {"scene_name": scene_name})["animations"] if entry["name"] not in known]
+    if check(S, f"{scene_name}: one more animation", len(made) == 1, str(made)):
+        edit(action="place_clip", animation=made[0], start=20.0, track=1)
+        mutate("delete_nodes", {"scene_name": scene_name, "ids": [animation_id(made[0])]})
+        wait_for_async_idle()
+    sequence_id = call("get_scene_sequence", {"scene_name": scene_name})["sequence"]["id"]
+    for prop, value in (("name", "Main"), ("frame_rate", "23.976"), ("end_time", "21.7"), ("loop", "Repeat")):
+        mutate("set_item_property", {"item_id": sequence_id, "property": prop, "value": value})
+    edit(action="create_sequence", name="Spare")
+    mutate("create_scope", {"scene_name": scene_name, "path": "Sequences/Shots"})
+    mutate("reparent_item", {"scene_name": scene_name, "item_name": "Main", "parent_name": "Sequences/Shots"})
+    wait_for_async_idle()
+    folders = sequence_state(scene_name)["folders"]
+    check(S, f"{scene_name}: one sequence is in a folder", folders == {"Main": "Shots", "Spare": "Sequences"}, str(folders))
+
+
+def sequence_round_trip(S, scene_name, items, path, save, load):
+    """Saves, reloads and compares; returns the name of the reloaded scene, or None."""
+    state = sequence_state(scene_name)
+    poses = sequence_poses(scene_name, items)
+    check(S, f"{scene_name}: the sequence has its clips, and one lost its animation",
+          (len(state["sequence"]["clips"]) == 5) and (state["sequence"]["clips"][4]["animation"] is None), str(state))
+    check(S, f"{scene_name}: the sequence moves what it drives", all(len({str(pose[i]) for pose in poses}) > 1 for i in range(len(items))), str(poses))
+    log_start = len(read_log())
+    if not check(S, f"{scene_name}: saved as {path.name}", save(), ""):
+        return None
+    warnings = [line for line in read_log()[log_start:].splitlines() if ("sequence" in line) and ("warn" in line.lower())]
+    check(S, f"{scene_name}: the save names no sequence as lost", not warnings, str(warnings))
+    mutate("close_scene", {"scene_name": scene_name})
+    check(S, f"scene '{scene_name}' closed", wait_for_scene_gone(scene_name))
+    if not check(S, f"{path.name} opens", load(), ""):
+        return None
+    wait_for_async_idle()
+    mismatches = []
+    diff_json(sequence_state(path.stem), state, "sequence", mismatches)
+    check(S, f"{path.name}: the reloaded sequence is the saved one, every time bit for bit", not mismatches, str(mismatches[:6]))
+    playback = call("get_scene_sequence", {"scene_name": path.stem})["playback"]
+    check(S, f"{path.name}: the reloaded scene is stopped", playback["state"] == "stopped", str(playback))
+    again = sequence_poses(path.stem, items)
+    check(S, f"{path.name}: the reloaded sequence shows the poses of the saved one", again == poses, f"{again} / {poses}")
+    return path.stem
+
+
+def section_sequence():
+    S = "sequence"
+    write_animation_source()
+    imported = ANIMATION_SOURCE.name
+    mutate("open_scene", {"path": str(ANIMATION_SOURCE)})
+    if not check(S, f"scene '{imported}' appears in list_scenes", wait_for_scene(imported)):
+        return
+    wait_for_async_idle()
+    author_sequence(S, imported, "Mixed", "Properties")
+    items = [("Mover", "translation"), ("Lamp", "intensity"), ("Paint", "base_color")]
+
+    def save_gltf(name, path):
+        saved = wait_for_save(call, mutate("save_scene", {"scene_name": name, "path": str(path)}))
+        return bool(saved) and bool(saved.get("saved")) and path.is_file()
+
+    def load_gltf(path):
+        mutate("load_scene", {"path": str(path)})
+        return wait_for_scene(path.stem)
+
+    reloaded = sequence_round_trip(S, imported, items, SEQUENCE_GLB, lambda: save_gltf(imported, SEQUENCE_GLB), lambda: load_gltf(SEQUENCE_GLB))
+    if reloaded is None:
+        return
+    doc = validate_erhe_extensions(S, SEQUENCE_GLB, expect_all_extensions=False)
+    check(S, "the file carries two sequences and names the one the scene plays",
+          (len(doc["extensions"]["ERHE_sequences"]["sequences"]) == 2) and (doc["extensions"]["ERHE_sequences"]["sequences"][doc["scenes"][0]["extensions"]["ERHE_scene"]["sequence"]]["name"] == "Main"),
+          str(doc["extensions"].get("ERHE_sequences"))[:300])
+    check(S, "second save_scene", save_gltf(reloaded, SEQUENCE_RESAVE_GLB))
+    check(S, "the second save holds the same ERHE_sequences payload",
+          SEQUENCE_RESAVE_GLB.is_file() and (read_glb_json(SEQUENCE_RESAVE_GLB)["extensions"]["ERHE_sequences"] == doc["extensions"]["ERHE_sequences"]))
+
+    plain = SEQUENCE_GLB.with_name("phase6_sequence_plain.glb")
+    mutate("export_gltf", {"scene_name": reloaded, "path": str(plain)})
+    check(S, "a plain export carries the same sequences",
+          plain.is_file() and (read_glb_json(plain)["extensions"]["ERHE_sequences"] == doc["extensions"]["ERHE_sequences"]))
+    plain.unlink(missing_ok=True)
+
+    # The other paths: an import adds the sequences and changes none the scene plays; a prefab and a container name them.
+    before = sequence_state(reloaded)
+    mutate("import_gltf", {"scene_name": reloaded, "path": str(SEQUENCE_GLB)})
+    wait_for_async_idle()
+    twice = sequence_state(reloaded)
+    mutate("undo", {})
+    wait_for_async_idle()
+    undone = sequence_state(reloaded)
+    mutate("redo", {})
+    wait_for_async_idle()
+    redone = sequence_state(reloaded)
+    mutate("undo", {})
+    wait_for_async_idle()
+    check(S, "an import into the open scene adds the sequences beside the one it plays; undo takes them away and redo gives them back",
+          (unique_sequence_names(twice) == sorted(before["names"] * 2)) and (twice["sequence"] == before["sequence"]) and (undone == before) and (redone == twice),
+          f"{twice['names']} / {undone['names']} / {redone['names']}")
+    log_start = len(read_log())
+    mutate("instantiate_prefab", {"scene_name": reloaded, "path": str(SEQUENCE_RESAVE_GLB), "position": [0.0, 0.0, 0.0]})
+    wait_for_async_idle()
+    named = [line for line in read_log()[log_start:].splitlines() if "instances do not carry the sequence" in line]
+    check(S, "a prefab made of the file names each sequence once and adds none", (len(named) == 2) and (sequence_state(reloaded) == before), str(named))
+    mutate("close_scene", {"scene_name": reloaded})
+    check(S, f"scene '{reloaded}' closed", wait_for_scene_gone(reloaded))
+    loaded = call("load_asset_file", {"path": str(SEQUENCE_RESAVE_GLB)})
+    check(S, "the file loads as an asset container with its animations", loaded.get("animation_count") == 2, str(loaded))
+    if check(S, "the container opens as a scene", load_gltf(SEQUENCE_RESAVE_GLB)):
+        wait_for_async_idle()
+        check(S, "and the scene it opens as has the sequence", sequence_state(SEQUENCE_RESAVE_GLB.stem) == before, str(sequence_state(SEQUENCE_RESAVE_GLB.stem))[:400])
+        mutate("close_scene", {"scene_name": SEQUENCE_RESAVE_GLB.stem})
+        check(S, f"scene '{SEQUENCE_RESAVE_GLB.stem}' closed", wait_for_scene_gone(SEQUENCE_RESAVE_GLB.stem))
+
+
+def section_usd_sequence():
+    S = "usd-sequence"
+    if not usd_support_available():
+        skip(S, "USD sequence round trip", "editor built without USD support")
+        return
+    scene_name = "time_samples"
+    if not usd_open_scene(S, USD_DATA_DIR / "time_samples.usda", scene_name):
+        return
+    wait_for_async_idle()
+    # A second animation: the file's samples are the keys of both, so each has to find its own again.
+    mutate("set_animation_target", {})
+    for time, value in ((0.0, "true"), (1.0, "false"), (1.5, "true")):
+        mutate("set_item_property", {"item_id": usd_item_id(scene_name, "node", "not_sampled"), "property": "visible", "value": value})
+        mutate("animation_create_key", {"scene_name": scene_name, "items": ["not_sampled"], "properties": ["visible"], "time": time})
+        wait_for_async_idle()
+        mutate("animation_playback", {"scene_name": scene_name, "action": "stop"})
+    blink = [entry for entry in call("get_scene_animations", {"scene_name": scene_name})["animations"] if entry["name"] != scene_name]
+    if not check(S, "a second animation is keyed", len(blink) == 1, str(blink)):
+        return
+    mutate("set_item_property", {"item_id": blink[0]["id"], "property": "name", "value": "Blink"})
+    author_sequence(S, scene_name, scene_name, "Blink")
+    items = [("animated", "translation"), ("animated", "rotation"), ("not_sampled", "visible")]
+    path  = USD_SAVE_DIR / "usd_sequence.usda"
+
+    def load():
+        return usd_open_scene(S, path, path.stem)
+
+    counts = lambda name: {entry["name"]: len(entry["channels"]) for entry in call("get_scene_animations", {"scene_name": name})["animations"]}
+    channels = counts(scene_name)
+    reloaded = sequence_round_trip(S, scene_name, items, path, lambda: usd_save_scene(S, scene_name, path), load)
+    if reloaded is None:
+        return
+    check(S, "each animation has its own channels again", counts(reloaded) == channels, f"{counts(reloaded)} / {channels}")
+    second = USD_SAVE_DIR / "usd_sequence_2.usda"
+    if usd_save_scene(S, reloaded, second):
+        check(S, "second save is textually identical", path.read_text(encoding="utf-8") == second.read_text(encoding="utf-8"))
+    before = sequence_state(reloaded)
+    mutate("import_usd", {"scene_name": reloaded, "path": str(path)})
+    wait_for_async_idle()
+    twice = sequence_state(reloaded)
+    mutate("undo", {})
+    wait_for_async_idle()
+    undone = sequence_state(reloaded)
+    check(S, "an import into the open scene adds the sequences beside the one it plays, and undo takes them away",
+          (unique_sequence_names(twice) == sorted(before["names"] * 2)) and (twice["sequence"] == before["sequence"]) and (undone == before), f"{twice['names']} / {undone['names']}")
+    usd_close_scene(S, reloaded)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     add_editor_arguments(parser)
@@ -3286,12 +3515,17 @@ def main():
     parser.add_argument("--blender", help="path to the Blender executable")
     parser.add_argument("--usdchecker", help="path to the OpenUSD usdchecker executable")
     parser.add_argument("--only-animation", action="store_true", help="run only the animation group (ERHE_animation channels)")
+    parser.add_argument("--only-sequence", action="store_true", help="run only the animation sequence group, in both formats")
     parser.add_argument("--keep-files", action="store_true", help="keep the saved .glb test artifacts")
     arguments = parser.parse_args()
 
     global CLIENT
     with editor_client(arguments) as CLIENT:
-        return run(arguments)
+        result = run(arguments)
+    if (result == 0) and not arguments.keep_files:
+        # The editor holds its editor asset of the saved scene open until it exits.
+        SEQUENCE_GLB.with_suffix(".erhe_editor").unlink(missing_ok=True)
+    return result
 
 
 def run(arguments):
@@ -3309,9 +3543,13 @@ def run(arguments):
         section_gltf_variants,
         section_scene_ambient_light,
         section_animation,
+        section_sequence,
+        section_usd_sequence,
     ]
     if arguments.only_animation:
         sections = [section_animation]
+    if arguments.only_sequence:
+        sections = [section_sequence, section_usd_sequence]
     for section in sections:
         name = getattr(section, "__name__", "lambda section")
         print(f"\n=== {name} ===")
@@ -3329,7 +3567,8 @@ def run(arguments):
     if not failed and not arguments.keep_files:
         for artifact in [E2E_GLB, E2E_RESAVE_GLB, FOREIGN_GLB, PREFAB_RESAVE_GLB, R6_GLTF, R6_RESAVE_GLTF,
                          GLTF_VARIANTS_SAVE, AMBIENT_LOCAL_GLB, AMBIENT_STYLE_GLB, STATIC_COMPOUND_GLTF,
-                         STATIC_COMPOUND_RESAVE_GLTF, ANIMATION_SOURCE, ANIMATION_GLB, ANIMATION_RESAVE_GLB] + R6_BUFFERS + STATIC_COMPOUND_BUFFERS + USD_ARTIFACTS:
+                         STATIC_COMPOUND_RESAVE_GLTF, ANIMATION_SOURCE, ANIMATION_GLB, ANIMATION_RESAVE_GLB,
+                         SEQUENCE_GLB, SEQUENCE_RESAVE_GLB] + R6_BUFFERS + STATIC_COMPOUND_BUFFERS + USD_ARTIFACTS:
             artifact.unlink(missing_ok=True)
     elif arguments.keep_files:
         print(f"(kept {E2E_GLB}, {E2E_RESAVE_GLB}, {FOREIGN_GLB}, {PREFAB_RESAVE_GLB}, {R6_GLTF} and {R6_RESAVE_GLTF})")

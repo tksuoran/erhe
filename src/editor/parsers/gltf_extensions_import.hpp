@@ -15,7 +15,7 @@
 
 namespace erhe        { class Item_base; }
 namespace erhe::gltf  { class Gltf_data; class Unresolved_animation_channel; }
-namespace erhe::scene { class Animation; class Xformable; using Node = Xformable; }
+namespace erhe::scene { class Animation; class Loaded_animation_sequence; class Xformable; using Node = Xformable; }
 
 namespace editor {
 
@@ -47,6 +47,8 @@ public:
     std::string                                                     style_name;
     // R2.2: the editor asset the file records, relative to the file; empty for none.
     std::string                                                     editor_asset;
+    // The sequence the scene plays, an index in ERHE_sequences.
+    std::optional<std::size_t>                                      sequence_index;
 };
 
 [[nodiscard]] auto parse_gltf_scene_state(const erhe::gltf::Gltf_data& gltf_data) -> std::optional<Gltf_scene_state>;
@@ -156,6 +158,19 @@ void append_unresolved_animation_channel_operation(
     const std::shared_ptr<Scene_root>&       scene_root,
     std::vector<std::shared_ptr<Operation>>& operations
 );
+
+// The sequences of the file (Gltf_data::sequences) as library items, each with the clips of its arrangement that may be
+// together. After append_unresolved_animation_channel_operation(), which completes the animations they place.
+void append_sequence_operations(
+    App_context&                             context,
+    const erhe::gltf::Gltf_data&             gltf_data,
+    const std::shared_ptr<Scene_root>&       scene_root,
+    const std::filesystem::path&             path,
+    std::vector<std::shared_ptr<Operation>>& operations
+);
+
+// Gives the sequence of a loaded file its tracks and clips; one warning names the clips it may not have.
+void accept_loaded_arrangement(const erhe::scene::Loaded_animation_sequence& loaded);
 
 // ERHE_scene library_folders: the tree position of every resource the file
 // places somewhere other than its kind scope (doc/editor/content_library_folders.md

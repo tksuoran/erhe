@@ -1192,7 +1192,8 @@ code. The samples are what the file authored, so:
   authority over the stack's composition.
 
 The playable projection of the samples is an `erhe::scene::Animation` - one
-per file, named after the file, listed in `Usd_data::animations` and attached
+per file, named after the file, unless the file says which animations they came
+from ("Animation and sequence prims" below) - listed in `Usd_data::animations` and attached
 to the content library the way a glTF file's animations are. It holds one
 channel per sampled op, keyed in seconds (`time code / timeCodesPerSecond`)
 and interpolated linearly, which is what USD does with the time samples of a
@@ -1299,14 +1300,80 @@ there is no authored-sample record beside them, unlike `Xform_op::samples` -
 one sample per key, at `key time * timeCodesPerSecond` and beside the default
 the writer already wrote from the item's own value. The samples extend the
 same `startTimeCode` / `endTimeCode` range the sampled `xformOp`s do. A
-channel driving any property outside the table is not written, and one
-warning per animation names the properties. A channel of the other projection's
+channel driving any property outside the table is not written; one warning per
+animation names every channel the stage holds no keys of ("Animation and
+sequence prims" below). A channel of the other projection's
 field of view or clip planes, or a spot angle channel on a light that is not a
 spot light, is named in one warning too. The orthographic extents, a sampled
 orthographic aperture and a sampled light `inputs:exposure` are not carried.
 
 Not carried: time samples on any attribute other than those above, an
 `xformOp` or a `SkelAnimation` array.
+
+#### Animation and sequence prims
+
+The stage holds one set of time samples per attribute, and no word on which of
+several animations they came from. A save of a tree that holds an
+`erhe::scene::Animation_sequence`, or of more than one animation, therefore
+writes each animation of the tree as a prim where it sits; a single animation
+with no sequence is written as its samples alone.
+
+```
+def Animation "Walk"
+{
+    def Animation_channel "channel_0"
+    {
+        custom string erhe:Animation_channel:property = "intensity"
+        custom rel erhe:Animation_channel:target = </World/Lamp>
+    }
+}
+def Animation_sequence "Main"
+{
+    custom float erhe:Animation_sequence:frame_rate = 24
+    def Animation_track "track_0"
+    {
+        custom bool erhe:Animation_track:muted = 0
+        custom string erhe:Animation_track:name = "Body"
+    }
+    def Animation_clip "clip_0"
+    {
+        custom rel erhe:Animation_clip:animation = </World/Animations/Walk>
+        custom float erhe:Animation_clip:start = 0
+        custom int erhe:Animation_clip:track = 0
+    }
+}
+```
+
+- An `Animation` prim names the samples that are its own, by the prim and the
+  erhe property, and holds no keys. The first animation of
+  `Usd_save_arguments::animations` that drives a property owns its samples. The
+  samples a load makes beside them - the other components of a prim's
+  transform, the other joints of the skeleton, the other half of a converted
+  pair - belong to the same animation. A joint is named by its path below the
+  `Skeleton`.
+- Every channel without samples of its own is named in one warning per
+  animation: a second animation of the property, a property with no attribute,
+  and a transform whose prim has no sampled `xformOp` of it. The animation keeps
+  its prim, an empty one too.
+- An `Animation_sequence` prim has its own values as `erhe:` attributes and its
+  tracks and clips as child prims, in order. A clip carries every value of
+  `for_each_clip_file_value()` (`doc/erhe/scene.md` "Animation sequence"), the
+  index of its track, and its animation as a relationship, which two animations
+  of one name and a rename do not disturb. Without the relationship the clip is
+  one of a missing animation. A float reads back to the same bits; the time
+  samples themselves are printed by LightUSD with six digits.
+- Another USD reader sees each animation at its own times and no arrangement;
+  the save says so in one info line per sequence.
+
+A load shares the channels of the file's animation out to the `Animation` prims
+that name them; `Usd_data::animation_stage_paths` holds the prim of each. What
+no prim names, such as the samples another tool added, stays in the animation
+named after the file, the last of the list. `Usd_data::sequences` holds the
+sequences with their arrangements to be judged by the caller
+(`Animation_sequence::set_accepted_arrangement()`), which also places both kinds
+of item, as it does a brush. A clip without a track is dropped, a relationship
+to no `Animation` prim loads as a missing animation, and a value that does not
+parse keeps its default; one warning per sequence counts them.
 
 #### Ts splines
 
@@ -1550,7 +1617,8 @@ over the tree with no file work in it.
   doc/editor/content_library_folders.md). A skin and an animation are library
   resources carried by what they drive - the `Skeleton` prim's arrays and the
   skinned mesh's primvars (K1), and the sampled `xformOp`s of the prims an
-  animation drives - so the item itself is not written wherever it sits. The
+  animation drives - so the item itself is not written wherever it sits, but
+  for "Animation and sequence prims" above. The
   stage names one `defaultPrim`: the single top-level prim, the single
   top-level prim that is not a `Scope` when the folder scopes sit beside it,
   or a `World` `Xform` gathering the top-level prims when the scene has
@@ -1576,8 +1644,9 @@ over the tree with no file work in it.
   stage, and it leaves an empty kind scope out of the file. Every resource
   kind travels: materials, styles, brushes and node graphs as prims of their
   own, the physics items as the `UsdPhysics` prims and API schemas they are,
-  and the folder tree as its `Scope` prims; a skin and an animation ride what
-  they drive rather than being written as prims.
+  and the folder tree as its `Scope` prims; a skin rides what it drives rather
+  than being written as a prim, and so does an animation outside "Animation and
+  sequence prims".
 - Two passes. The first decides every prim's stage path - the sanitized,
   sibling-unique name under each parent, and the `World` wrapper when the
   scene has several top-level prims - and records where each material and

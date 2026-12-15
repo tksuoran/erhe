@@ -37,6 +37,7 @@
 #include "operations/import_gltf_operation.hpp"
 #include "operations/item_insert_remove_operation.hpp"
 #include "operations/operation_stack.hpp"
+#include "operations/sequence_edit_operation.hpp"
 #include "prefabs/prefab_library.hpp"
 
 #include "scene/generated/gltf_source_reference.hpp"
@@ -67,6 +68,7 @@
 #include "erhe_primitive/material.hpp"
 #include "erhe_scene_renderer/mesh_memory.hpp"
 #include "erhe_scene/animation.hpp"
+#include "erhe_scene/animation_sequence.hpp"
 #include "erhe_scene/camera.hpp"
 #include "erhe_scene/light.hpp"
 #include "erhe_scene/mesh.hpp"
@@ -1695,6 +1697,7 @@ auto make_import_gltf_operation(
     // rule.
     append_unresolved_object_property_operations(gltf_data, scene_root, operations);
     append_unresolved_animation_channel_operation(gltf_data, scene_root, operations);
+    append_sequence_operations(context, gltf_data, scene_root, path, operations);
     append_library_folders_operation(gltf_data, scene_root, operations);
 
     operations.push_back(
@@ -2067,6 +2070,7 @@ auto begin_scene_save_gltf(
             : collect_prefab_external_assets(*root_node, path.parent_path()),
         .image_source_provider = make_gltf_image_source_provider(scene_root.get_content_library()),
         .animations            = collect_gltf_export_animations(scene_root.get_content_library()),
+        .sequences             = get_sequences(scene_root),
         .excluded_item_flag_bits = Editor_item_flags::rendertarget,
         .excluded_item_type_bits = Editor_item_types::joint
     });
@@ -2642,9 +2646,20 @@ auto finish_open_scene_gltf(
         std::vector<std::shared_ptr<Operation>> folder_operations;
         append_unresolved_object_property_operations(gltf_data, scene_root, folder_operations);
         append_unresolved_animation_channel_operation(gltf_data, scene_root, folder_operations);
+        append_sequence_operations(context, gltf_data, scene_root, path, folder_operations);
         append_library_folders_operation(gltf_data, scene_root, folder_operations);
         for (const std::shared_ptr<Operation>& operation : folder_operations) {
             operation->execute(context);
+        }
+        if (scene_state->sequence_index.has_value()) {
+            if (scene_state->sequence_index.value() < gltf_data.sequences.size()) {
+                scene.set_value(
+                    erhe::scene::Scene::sequence_property,
+                    erhe::property::Weak_object_reference{gltf_data.sequences[scene_state->sequence_index.value()].sequence}
+                );
+            } else {
+                log_parsers->warn("open_scene_gltf: '{}' names sequence {}, which it does not hold", erhe::file::to_string(path), scene_state->sequence_index.value());
+            }
         }
     }
 

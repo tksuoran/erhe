@@ -20,6 +20,7 @@
 #include "erhe_property/property_string.hpp"
 #include "erhe_property/property_value.hpp"
 #include "erhe_scene/animation.hpp"
+#include "erhe_scene/animation_sequence.hpp"
 #include "erhe_scene/camera.hpp"
 #include "erhe_scene/instance_override.hpp"
 #include "erhe_scene/light.hpp"
@@ -60,6 +61,7 @@
 #include <glm/trigonometric.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdlib>
 #include <map>
@@ -997,6 +999,8 @@ public:
         // (doc/erhe/usd.md, "Time samples").
         collect_transform_channels();
         collect_attribute_channels();
+        collect_companion_samples();
+        m_writes_animation_prims = (m_arguments.animations.size() > 1) || holds_animation_sequence(*m_arguments.root_node.get());
 
         // Pass one: where every prim lands on the stage. A prim's path is
         // only known once its ancestors have their sanitized, sibling-unique
@@ -1090,6 +1094,8 @@ public:
         std::vector<Plan_prim>& plan              = prim_plan.prims;
         const bool              wrap              = prim_plan.wrapped;
         const std::string&      default_prim_name = prim_plan.default_prim_name;
+
+        report_lost_animation_channels();
 
         // Pass two: the prims themselves.
         lightusd::Stage             stage;
@@ -1197,6 +1203,13 @@ private:
     // The channels driving a non-xformOp attribute, by the item each drives
     // (doc/erhe/usd.md, "Time samples").
     std::map<const erhe::Item_base*, Item_attribute_channels>    m_attribute_channels;
+    // The animation whose keys the time samples of one property are, and the
+    // same the other way around (doc/erhe/usd.md, "Animation and sequence
+    // prims").
+    using Sampled_property = std::pair<const erhe::Item_base*, const erhe::property::Dependency_property*>;
+    std::map<Sampled_property, const erhe::scene::Animation*>              m_sample_owners;
+    std::map<const erhe::scene::Animation*, std::vector<Sampled_property>> m_owned_samples;
+    bool                                                                   m_writes_animation_prims{false};
     std::set<const erhe::scene::Node*>                          m_write_back_refusals;
     bool                                                        m_warned_interpolation{false};
 
@@ -2389,7 +2402,9 @@ private:
             // both are written by what they drive and the item itself is left
             // out wherever it sits - a folder scope written since E4d holds
             // them the way any other scope holds its resources.
-            if (erhe::is<erhe::scene::Skin>(child_prim) || erhe::is<erhe::scene::Animation>(child_prim)) {
+            // A scene with several animations or a sequence has a prim per
+            // animation, which says what samples are whose.
+            if (erhe::is<erhe::scene::Skin>(child_prim) || (erhe::is<erhe::scene::Animation>(child_prim) && !m_writes_animation_prims)) {
                 continue;
             }
             if ((child_node != nullptr) && (m_joint_items.count(child_prim) != 0)) {
@@ -2712,7 +2727,9 @@ private:
             is_style_prim(prim)                        ||
             is_brush_prim(prim)                        ||
             is_node_graph_prim(prim)                   ||
-            is_physics_resource_prim(prim)
+            is_physics_resource_prim(prim)             ||
+            erhe::is<erhe::scene::Animation_sequence>(&prim) ||
+            (m_writes_animation_prims && erhe::is<erhe::scene::Animation>(&prim))
         ) {
             return true;
         }
@@ -3668,6 +3685,12 @@ private:
         if (is_node_graph_prim(*plan_prim.item)) {
             return write_node_graph_prim(*plan_prim.item, plan_prim.name, plan_prim.path);
         }
+        if (const erhe::scene::Animation* const animation = dynamic_cast<const erhe::scene::Animation*>(plan_prim.item); animation != nullptr) {
+            return write_animation_prim(*animation, plan_prim.name);
+        }
+        if (const erhe::scene::Animation_sequence* const sequence = dynamic_cast<const erhe::scene::Animation_sequence*>(plan_prim.item); sequence != nullptr) {
+            return write_sequence_prim(*sequence, plan_prim.name);
+        }
         if (m_physics_material_record.count(plan_prim.item) != 0) {
             return write_physics_material_prim(*plan_prim.item, plan_prim.name, plan_prim.path);
         }
@@ -4055,9 +4078,7 @@ private:
     // Index the channels driving the attributes a save carries beyond the
     // transform, by the item each drives (doc/erhe/usd.md, "Time
     // samples"). A channel reading its sampler at a value offset is left out
-    // for the reason collect_transform_channels() gives, and a channel
-    // driving any other property is named in one warning per animation: USD
-    // has no carrier for it in this writer.
+    // for the reason collect_transform_channels() gives.
     void collect_attribute_channels()
     {
         using erhe::primitive::Material;
@@ -4067,7 +4088,6 @@ private:
             if (!animation) {
                 continue;
             }
-            std::set<std::string> skipped_property_names;
             for (const erhe::scene::Animation_channel& channel : animation->channels) {
                 if (
                     !channel.target ||
@@ -4130,29 +4150,277 @@ private:
                 } else if (channel.property == Camera::exposure_property.get_ptr()) {
                     target = &entry.exposure;
                 } else {
-                    skipped_property_names.insert(std::string{channel.property->get_name()});
-                    continue;
+                    continue; // report_lost_animation_channels() names it
                 }
                 if (*target == nullptr) {
                     *target = &sampler;
+                    claim_samples(*animation, *channel.target, *channel.property);
                 }
-            }
-            if (!skipped_property_names.empty()) {
-                std::string names;
-                for (const std::string& name : skipped_property_names) {
-                    if (!names.empty()) {
-                        names += ", ";
-                    }
-                    names += name;
-                }
-                add_warning(
-                    fmt::format(
-                        "animation '{}' drives {} - USD carries no time samples for that property here, so the channel is not written",
-                        animation->get_name(), names
-                    )
-                );
             }
         }
+    }
+
+    // The first animation that drives a property is the one whose keys the stage's samples are.
+    void claim_samples(const erhe::scene::Animation& animation, const erhe::Item_base& target, const erhe::property::Dependency_property& property)
+    {
+        const Sampled_property sampled{&target, &property};
+        if (m_sample_owners.emplace(sampled, &animation).second) {
+            m_owned_samples[&animation].push_back(sampled);
+        }
+    }
+
+    // Whether the prim of the node carries time samples of one component of its transform.
+    [[nodiscard]] auto holds_transform_samples(const erhe::scene::Node& node, const erhe::scene::Animation_path path) const -> bool
+    {
+        if (m_joint_items.contains(&node)) {
+            return true;
+        }
+        const erhe::scene::Xform_op_stack* const stack = node.get_xform_op_stack();
+        if ((stack == nullptr) || !stack->has_time_samples()) {
+            return false;
+        }
+        if (!get_xform_op_stack_animation_refusal(*stack).empty()) {
+            return true; // baked: the composed pose has all three
+        }
+        return std::any_of(
+            stack->ops.begin(), stack->ops.end(),
+            [path](const erhe::scene::Xform_op& op) -> bool {
+                erhe::scene::Animation_path op_path{erhe::scene::Animation_path::INVALID};
+                return !op.samples.empty() && get_xform_op_animation_path(op.type, op_path) && (op_path == path);
+            }
+        );
+    }
+
+    // Samples a load reads back that no channel drives belong to the animation that drives what they are written with:
+    // the other components of a prim's transform, the other joints of a skeleton, the other half of a computed pair.
+    void collect_companion_samples()
+    {
+        using erhe::scene::Animation;
+        using erhe::scene::Camera;
+        using erhe::scene::Light;
+        const std::array<std::pair<const erhe::property::Dependency_property*, const erhe::property::Dependency_property*>, 4> pairs{{
+            {Light ::outer_spot_angle_property   .get_ptr(), Light ::inner_spot_angle_property  .get_ptr()},
+            {Camera::fov_x_property              .get_ptr(), Camera::fov_y_property             .get_ptr()},
+            {Camera::perspective_z_near_property .get_ptr(), Camera::perspective_z_far_property .get_ptr()},
+            {Camera::orthographic_z_near_property.get_ptr(), Camera::orthographic_z_far_property.get_ptr()}
+        }};
+        std::map<const erhe::scene::Node*, const Skeleton_record*> skeleton_of_joint;
+        for (const std::pair<const erhe::Item_base* const, Skeleton_record>& entry : m_skeletons) {
+            for (const erhe::scene::Node* const joint : entry.second.joints) {
+                if (joint != nullptr) {
+                    skeleton_of_joint.emplace(joint, &entry.second);
+                }
+            }
+        }
+        const auto claim_transform = [this](const Animation& animation, const erhe::scene::Node& node) {
+            for (const erhe::scene::Animation_path path : {
+                erhe::scene::Animation_path::TRANSLATION, erhe::scene::Animation_path::ROTATION, erhe::scene::Animation_path::SCALE
+            }) {
+                if (holds_transform_samples(node, path)) {
+                    claim_samples(animation, node, *erhe::scene::get_transform_property(path));
+                }
+            }
+        };
+        for (const std::shared_ptr<Animation>& animation : m_arguments.animations) {
+            if (!animation) {
+                continue;
+            }
+            const std::vector<Sampled_property> owned = m_owned_samples[animation.get()]; // a copy: claims append to it
+            for (const auto& [item, property] : owned) {
+                for (const auto& [first, second] : pairs) {
+                    if (property == first) {
+                        claim_samples(*animation, *item, *second);
+                    } else if (property == second) {
+                        claim_samples(*animation, *item, *first);
+                    }
+                }
+                const erhe::scene::Node* const node = dynamic_cast<const erhe::scene::Node*>(item);
+                const bool is_transform =
+                    (property == erhe::scene::get_transform_property(erhe::scene::Animation_path::TRANSLATION)) ||
+                    (property == erhe::scene::get_transform_property(erhe::scene::Animation_path::ROTATION))    ||
+                    (property == erhe::scene::get_transform_property(erhe::scene::Animation_path::SCALE));
+                if ((node == nullptr) || !is_transform) {
+                    continue;
+                }
+                claim_transform(*animation, *node);
+                const std::map<const erhe::scene::Node*, const Skeleton_record*>::const_iterator i = skeleton_of_joint.find(node);
+                if (i != skeleton_of_joint.end()) {
+                    for (const erhe::scene::Node* const joint : i->second->joints) {
+                        if (joint != nullptr) {
+                            claim_transform(*animation, *joint);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // One warning per animation names every channel whose keys the stage does not hold.
+    void report_lost_animation_channels()
+    {
+        for (const std::shared_ptr<erhe::scene::Animation>& animation : m_arguments.animations) {
+            if (!animation) {
+                continue;
+            }
+            std::string lost;
+            for (const erhe::scene::Animation_channel& channel : animation->channels) {
+                if (!channel.target || (channel.property == nullptr)) {
+                    continue;
+                }
+                const std::map<Sampled_property, const erhe::scene::Animation*>::const_iterator i =
+                    m_sample_owners.find(Sampled_property{channel.target.get(), channel.property});
+                if ((i != m_sample_owners.end()) && (i->second == animation.get())) {
+                    continue;
+                }
+                lost += fmt::format(
+                    "{}'{}' of '{}' ({})",
+                    lost.empty() ? "" : ", ", channel.property->get_name(), channel.target->get_name(),
+                    (i != m_sample_owners.end())
+                        ? fmt::format("its time samples are the keys of '{}'", i->second->get_name())
+                        : std::string{"USD carries no time samples of it here"}
+                );
+            }
+            if (!lost.empty()) {
+                add_warning(fmt::format("animation '{}' is written without the channels the file cannot hold: {}", animation->get_name(), lost));
+            }
+        }
+    }
+
+    [[nodiscard]] static auto holds_animation_sequence(const erhe::Hierarchy& parent) -> bool
+    {
+        const std::vector<std::shared_ptr<erhe::Hierarchy>>& children = parent.get_children();
+        return std::any_of(
+            children.begin(), children.end(),
+            [](const std::shared_ptr<erhe::Hierarchy>& child) -> bool {
+                return child && (erhe::is<erhe::scene::Animation_sequence>(child.get()) || holds_animation_sequence(*child));
+            }
+        );
+    }
+
+    // Where an animated item is on the stage: its prim, or the path of a joint below its skeleton. Empty: nowhere.
+    [[nodiscard]] auto get_animated_path(const erhe::Item_base& item) const -> std::string
+    {
+        const std::map<const erhe::Item_base*, std::string>::const_iterator i = m_planned_paths.find(&item);
+        if (i != m_planned_paths.end()) {
+            return i->second;
+        }
+        const erhe::scene::Node* const joint = dynamic_cast<const erhe::scene::Node*>(&item);
+        if ((joint == nullptr) || !m_joint_items.contains(joint)) {
+            return {};
+        }
+        for (const std::pair<const erhe::Item_base* const, Skeleton_record>& entry : m_skeletons) {
+            const std::map<const erhe::Item_base*, std::string>::const_iterator skeleton = m_planned_paths.find(entry.first);
+            const std::string                                                   token    = joint_token_of(*entry.second.node, *joint);
+            if ((skeleton != m_planned_paths.end()) && !token.empty()) {
+                return skeleton->second + "/" + token;
+            }
+        }
+        return {};
+    }
+
+    [[nodiscard]] static auto make_custom_model(const std::string& name, const std::string_view type_name) -> lightusd::Model
+    {
+        lightusd::Model model;
+        model.name           = name;
+        model.prim_type_name = std::string{type_name};
+        return model;
+    }
+
+    template <typename T>
+    static void add_custom_value(lightusd::Model& model, const std::string_view name, const T& value)
+    {
+        lightusd::Attribute attribute;
+        attribute.set_value(value);
+        model.props.emplace(std::string{name}, lightusd::Property{std::move(attribute), true});
+    }
+
+    void add_model_child(lightusd::Prim& prim, const lightusd::Model& child)
+    {
+        std::string error;
+        if (!prim.add_child(lightusd::Prim{child}, false, &error)) {
+            add_warning(fmt::format("the prim '{}' could not be added: {}", child.name, error));
+        }
+    }
+
+    // An animation as the prim that names the time samples it owns (doc/erhe/usd.md, "Animation and sequence prims").
+    [[nodiscard]] auto write_animation_prim(const erhe::scene::Animation& animation, const std::string& prim_name) -> lightusd::Prim
+    {
+        lightusd::Model model = make_custom_model(prim_name, c_animation_prim_type_name);
+        write_token_visibility_and_purpose(animation, model.props);
+        write_active(animation, model);
+        write_erhe_properties(animation, model);
+        lightusd::Prim prim{model};
+
+        std::vector<std::pair<std::string, std::string>> channels; // by path and name, the same on every save
+        const std::map<const erhe::scene::Animation*, std::vector<Sampled_property>>::const_iterator i = m_owned_samples.find(&animation);
+        if (i != m_owned_samples.end()) {
+            for (const auto& [item, property] : i->second) {
+                std::string path = get_animated_path(*item);
+                if (!path.empty()) {
+                    channels.emplace_back(std::move(path), erhe::property::Property_registry::get().qualified_name(*item, *property));
+                }
+            }
+        }
+        std::sort(channels.begin(), channels.end());
+        for (std::size_t index = 0, end = channels.size(); index < end; ++index) {
+            lightusd::Model channel = make_custom_model(fmt::format("channel_{}", index), c_animation_channel_prim_type_name);
+            add_relationship_property(channel.props, std::string{c_animation_channel_target}, {channels[index].first}, Attribute_form::custom_attribute);
+            add_custom_value(channel, c_animation_channel_property, channels[index].second);
+            add_model_child(prim, channel);
+        }
+        return prim;
+    }
+
+    // A sequence as the prim holding its tracks and clips, each a child prim in order.
+    [[nodiscard]] auto write_sequence_prim(const erhe::scene::Animation_sequence& sequence, const std::string& prim_name) -> lightusd::Prim
+    {
+        lightusd::Model model = make_custom_model(prim_name, c_sequence_prim_type_name);
+        write_token_visibility_and_purpose(sequence, model.props);
+        write_active(sequence, model);
+        write_erhe_properties(sequence, model);
+        lightusd::Prim prim{model};
+
+        const erhe::scene::Animation_arrangement& arrangement = sequence.get_arrangement();
+        for (std::size_t index = 0, end = arrangement.tracks.size(); index < end; ++index) {
+            lightusd::Model track = make_custom_model(fmt::format("track_{}", index), c_track_prim_type_name);
+            add_custom_value(track, c_track_name_attribute,  arrangement.tracks[index].name);
+            add_custom_value(track, c_track_muted_attribute, arrangement.tracks[index].muted);
+            add_model_child(prim, track);
+        }
+        for (std::size_t index = 0, end = arrangement.clips.size(); index < end; ++index) {
+            const erhe::scene::Animation_clip& clip      = arrangement.clips[index];
+            lightusd::Model                    clip_prim = make_custom_model(fmt::format("clip_{}", index), c_clip_prim_type_name);
+            add_custom_value(clip_prim, c_clip_track_attribute, static_cast<std::int32_t>(clip.track));
+            erhe::scene::for_each_clip_file_value(
+                clip,
+                [&clip_prim](const erhe::property::Dependency_property& property, const erhe::property::Property_value& value) {
+                    clip_prim.props.emplace(
+                        fmt::format("{}{}", c_clip_attribute_prefix, property.get_name()),
+                        lightusd::Property{make_custom_attribute(property, value), true}
+                    );
+                }
+            );
+            const std::shared_ptr<erhe::scene::Animation> animation = clip.animation.lock();
+            if (animation) {
+                const std::map<const erhe::Item_base*, std::string>::const_iterator i = m_planned_paths.find(animation.get());
+                if (i != m_planned_paths.end()) {
+                    add_relationship_property(clip_prim.props, std::string{c_clip_animation_relationship}, {i->second}, Attribute_form::custom_attribute);
+                } else {
+                    add_warning(
+                        fmt::format(
+                            "sequence '{}' places the animation '{}', which is no prim of the written scene - the clip is written without it",
+                            sequence.get_name(), animation->get_name()
+                        )
+                    );
+                }
+            }
+            add_model_child(prim, clip_prim);
+        }
+        log_usd->info(
+            "USD '{}': the sequence '{}' is written as erhe data - another USD reader sees each animation at its own times and no arrangement",
+            m_arguments.path.generic_string(), sequence.get_name()
+        );
+        return prim;
     }
 
     // The channels of one item, or an empty record.
@@ -4383,15 +4651,18 @@ private:
             }
             for (const erhe::scene::Animation_channel& channel : animation->channels) {
                 const std::shared_ptr<erhe::scene::Node> target_node = erhe::scene::get_target_node(channel);
-                if (
-                    !target_node ||
-                    (channel.sampler_index >= animation->samplers.size()) ||
-                    (channel.value_offset != 0)
-                ) {
+                if (!target_node || (channel.sampler_index >= animation->samplers.size())) {
                     continue;
                 }
                 const erhe::scene::Animation_path path = erhe::scene::get_animation_path(channel);
                 if (path == erhe::scene::Animation_path::INVALID) {
+                    continue;
+                }
+                if (m_joint_items.contains(target_node.get())) {
+                    claim_samples(*animation, *channel.target, *channel.property); // write_skel_animation_prim() samples it
+                    continue;
+                }
+                if (channel.value_offset != 0) {
                     continue;
                 }
                 Node_transform_channels&               entry   = m_transform_channels[target_node.get()];
@@ -4402,6 +4673,9 @@ private:
                                                                          &entry.scale;
                 if (*target == nullptr) {
                     *target = &sampler;
+                }
+                if (holds_transform_samples(*target_node, path)) {
+                    claim_samples(*animation, *channel.target, *channel.property);
                 }
             }
         }

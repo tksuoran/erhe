@@ -6,6 +6,7 @@
 #include "gltf_export_progress.hpp"
 #include "gltf_item_flags.hpp"
 #include "erhe_primitive/lod.hpp"
+#include "erhe_scene/animation_sequence.hpp"
 #include "erhe_scene/physics_description.hpp"
 
 #include "erhe_graphics/image_encoder.hpp"
@@ -208,6 +209,7 @@ public:
     std::vector<Unresolved_object_property>                 unresolved_object_properties;
     // ERHE_animation channels whose target is the scene item or an item of it the parse does not hold.
     std::vector<Unresolved_animation_channel>               unresolved_animation_channels;
+    std::vector<erhe::scene::Loaded_animation_sequence>     sequences;
 
     std::vector<Gltf_file_reference>        files;
     std::vector<Gltf_external_asset>        external_assets;
@@ -452,6 +454,7 @@ public:
     std::map<const erhe::primitive::Material*, Gltf_export_asset_reference> material_asset_references;
     std::function<std::shared_ptr<const Gltf_image_source>(const erhe::graphics::Texture*)> image_source_provider;
     std::vector<std::shared_ptr<erhe::scene::Animation>> animations;
+    std::vector<std::shared_ptr<erhe::scene::Animation_sequence>> sequences;
     Gltf_export_extension_payloads extension_payloads;
     std::vector<std::string> extensions_used;
     std::unordered_set<const erhe::scene::Mesh*> excluded_meshes;

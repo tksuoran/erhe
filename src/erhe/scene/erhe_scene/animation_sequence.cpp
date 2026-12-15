@@ -1,5 +1,7 @@
 #include "erhe_scene/animation_sequence.hpp"
 
+#include "erhe_property/property_string.hpp"
+
 #include <fmt/format.h>
 
 #include <algorithm>
@@ -268,6 +270,50 @@ const Property<bool> Animation_clip::muted_property = Property<bool>::register_m
     "muted", Animation_clip::property_owner_type(), &Animation_clip::muted,
     make_clip_metadata(&Animation_clip::muted, false, Property_ui{.tooltip = "A muted clip drives nothing and keeps its place on the track", .label = "Muted"})
 );
+
+namespace {
+
+template <typename F>
+void for_each_clip_file_member(F&& f)
+{
+    f(Animation_clip::name_property.get(),         &Animation_clip::name);
+    f(Animation_clip::start_property.get(),        &Animation_clip::start);
+    f(Animation_clip::source_in_property.get(),    &Animation_clip::source_in);
+    f(Animation_clip::source_out_property.get(),   &Animation_clip::source_out);
+    f(Animation_clip::speed_property.get(),        &Animation_clip::speed);
+    f(Animation_clip::direction_property.get(),    &Animation_clip::direction);
+    f(Animation_clip::repeat_count_property.get(), &Animation_clip::repeat_count);
+    f(Animation_clip::before_property.get(),       &Animation_clip::before);
+    f(Animation_clip::after_property.get(),        &Animation_clip::after);
+    f(Animation_clip::muted_property.get(),        &Animation_clip::muted);
+}
+
+} // anonymous namespace
+
+void for_each_clip_file_value(const Animation_clip& clip, const std::function<void(const Dependency_property&, const Property_value&)>& callback)
+{
+    for_each_clip_file_member(
+        [&clip, &callback](const Dependency_property& property, const auto) { callback(property, clip.get_value(property)); }
+    );
+}
+
+auto set_clip_file_value(Animation_clip& clip, const std::string_view property_name, const std::string_view text) -> bool
+{
+    bool is_set = false;
+    for_each_clip_file_member(
+        [&clip, property_name, text, &is_set]<typename Member>(const Dependency_property& property, Member Animation_clip::* const member) {
+            if (property.get_name() != property_name) {
+                return;
+            }
+            const std::optional<Property_value> value = erhe::property::parse_value(clip, property, text);
+            if (value.has_value()) {
+                clip.*member = erhe::property::Member_value_traits<Member>::from_value(value.value());
+                is_set = true;
+            }
+        }
+    );
+    return is_set;
+}
 
 auto get_clip_local_time(const Animation_clip& clip, const float time) -> float
 {
@@ -640,6 +686,24 @@ auto Animation_sequence::set_arrangement(Animation_arrangement arrangement) -> s
     stamp_clip_owners();
     on_arrangement_changed();
     return {};
+}
+
+auto Animation_sequence::set_accepted_arrangement(const Animation_arrangement& arrangement) -> std::vector<std::string>
+{
+    std::vector<std::string> refusals;
+    Animation_arrangement    accepted{.tracks = arrangement.tracks, .clips = {}};
+    for (const Animation_clip& clip : arrangement.clips) {
+        std::string refusal = get_placement_refusal(accepted, accepted.clips.size(), clip);
+        if (refusal.empty()) {
+            accepted.clips.push_back(clip);
+        } else {
+            refusals.push_back(std::move(refusal));
+        }
+    }
+    m_arrangement = std::move(accepted);
+    stamp_clip_owners();
+    on_arrangement_changed();
+    return refusals;
 }
 
 void Animation_sequence::set_arrangement_changed_callback(std::function<void()> callback)

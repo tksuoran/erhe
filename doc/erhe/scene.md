@@ -346,6 +346,15 @@ MCP and an expression are refused with the same text. The check runs at these
 edits: whoever adds a channel to an animation that a clip places asks
 `get_channel_placement_refusal()` before adding it.
 
+The content of a scene file goes through `set_accepted_arrangement()`: it takes
+the tracks and, in order, every clip that may join the ones before it, and
+returns the refusals of the others. A loader hands the item and the clips over
+apart, as a `Loaded_animation_sequence`, since the clips are judged only when
+their animations have all their channels. `for_each_clip_file_value()` and
+`set_clip_file_value()` are the values a file carries of a clip
+(`doc/gltf_extensions/ERHE_sequences.md`, `doc/erhe/usd.md` "Animation and
+sequence prims").
+
 `set_arrangement_changed_callback()` names the one function that runs after every
 change of the arrangement, a write of a clip property included. The player of
 the sequence sets it, and hands its evaluator the arrangement again.

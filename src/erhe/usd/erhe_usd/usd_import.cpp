@@ -34,6 +34,7 @@
 #include "erhe_scene/skin.hpp"
 #include "erhe_scene/xform.hpp"
 #include "erhe_scene/animation.hpp"
+#include "erhe_scene/animation_sequence.hpp"
 #include "erhe_scene/xform_op.hpp"
 
 // LightUSD headers. Together with usd.cpp this is the only place in erhe
@@ -66,6 +67,7 @@
 
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -989,6 +991,8 @@ public:
         elide_default_local_values();
         apply_authored_opinions();
         build_animation();
+        share_out_animation();
+        build_sequences();
         read_physics();
         read_draw_modes();
 
@@ -5506,6 +5510,11 @@ private:
         if (m_brush_paths.count(usd_node.abs_path) != 0) {
             return;
         }
+        // An `Animation` or `Animation_sequence` prim is a library item the
+        // caller places (doc/erhe/usd.md, "Animation and sequence prims").
+        if (m_animation_prim_paths.count(usd_node.abs_path) != 0) {
+            return;
+        }
         // A marked `NodeGraph` prim is a texture graph asset
         // (doc/erhe/usd_node_graphs.md R1): the caller rebuilds it from the
         // record, and its `Shader` children are the graph's nodes, so the
@@ -6876,6 +6885,12 @@ private:
             read_brush_prim(path, spec);
             return;
         }
+        if ((spec.typeName() == c_animation_prim_type_name) || (spec.typeName() == c_sequence_prim_type_name)) {
+            record_spec_inherits(path, spec);
+            m_animation_prim_paths.insert(path);
+            ((spec.typeName() == c_animation_prim_type_name) ? m_animation_prims : m_sequence_prims).emplace_back(path, &spec);
+            return;
+        }
         // A marked `NodeGraph` prim is an erhe texture graph
         // (doc/erhe/usd_node_graphs.md R1): its `Shader` children are the
         // graph's nodes rather than a shading network of the scene, so the
@@ -7254,6 +7269,212 @@ private:
     [[nodiscard]] static auto read_spec_material_binding(const lightusd::PrimSpec& spec) -> std::string
     {
         return read_material_binding(spec.props());
+    }
+
+    // The first target of a custom relationship, empty when the prim has none.
+    [[nodiscard]] static auto read_spec_relationship(const lightusd::PrimSpec& spec, const std::string_view name) -> std::string
+    {
+        const std::map<std::string, lightusd::Property>::const_iterator i = spec.props().find(std::string{name});
+        if ((i == spec.props().end()) || !i->second.is_relationship()) {
+            return std::string{};
+        }
+        const lightusd::Relationship& relationship = i->second.get_relationship();
+        if (relationship.is_path()) {
+            return relationship.targetPath.full_path_name();
+        }
+        return (relationship.is_pathvector() && !relationship.targetPathVector.empty())
+            ? relationship.targetPathVector.front().full_path_name()
+            : std::string{};
+    }
+
+    // The text of a custom attribute, or nothing when the prim has none. A
+    // float is read as the number, not through its print.
+    [[nodiscard]] static auto read_spec_text(const lightusd::PrimSpec& spec, const std::string_view name) -> std::optional<std::string>
+    {
+        const std::map<std::string, lightusd::Property>::const_iterator i = spec.props().find(std::string{name});
+        if ((i == spec.props().end()) || !i->second.is_attribute()) {
+            return std::nullopt;
+        }
+        const lightusd::Attribute& attribute = i->second.get_attribute();
+        float                      number{0.0f};
+        bool                       flag{false};
+        if (attribute.get_value<float>(&number)) {
+            return erhe::property::to_string(erhe::property::Property_value{number});
+        }
+        if (attribute.get_value<bool>(&flag)) {
+            return std::string{flag ? "true" : "false"};
+        }
+        return attribute_literal(attribute);
+    }
+
+    // The items a channel of the file's animation drives, by stage path: the
+    // prims, the materials and the joints below their skeletons.
+    [[nodiscard]] auto get_animated_items() const -> std::map<std::string, std::shared_ptr<erhe::Item_base>>
+    {
+        std::map<std::string, std::shared_ptr<erhe::Item_base>> items;
+        for (const std::pair<const std::string, std::shared_ptr<erhe::scene::Node>>& entry : m_node_by_path) {
+            items.emplace(entry.first, entry.second);
+        }
+        for (std::size_t i = 0, end = std::min(m_scene->materials.size(), m_result.data.materials.size()); i < end; ++i) {
+            items.emplace(m_scene->materials[i].abs_path, m_result.data.materials[i]);
+        }
+        for (const std::pair<const std::string, std::size_t>& entry : m_skeleton_index_by_path) {
+            if ((entry.second >= m_skeleton_joint_nodes.size()) || (entry.second >= m_skeleton_nodes.size())) {
+                continue;
+            }
+            const erhe::Hierarchy* const skeleton = m_skeleton_nodes[entry.second].get();
+            for (const std::shared_ptr<erhe::scene::Node>& joint : m_skeleton_joint_nodes[entry.second]) {
+                std::string                      path;
+                std::shared_ptr<erhe::Hierarchy> at = joint;
+                while (at && (at.get() != skeleton)) {
+                    path = "/" + at->get_name() + path;
+                    at   = at->get_parent().lock();
+                }
+                if (at) {
+                    items.emplace(entry.first + path, joint);
+                }
+            }
+        }
+        return items;
+    }
+
+    // Gives each `Animation` prim the channels of the file's animation it
+    // names; what no prim names stays with the animation named after the file
+    // (doc/erhe/usd.md, "Animation and sequence prims").
+    void share_out_animation()
+    {
+        std::vector<std::shared_ptr<erhe::scene::Animation>>& animations  = m_result.data.animations;
+        std::vector<std::string>&                             stage_paths = m_result.data.animation_stage_paths;
+        stage_paths.assign(animations.size(), std::string{});
+        if (m_animation_prims.empty()) {
+            return;
+        }
+        const std::shared_ptr<erhe::scene::Animation> rest = animations.empty() ? std::shared_ptr<erhe::scene::Animation>{} : animations.front();
+        animations.clear();
+        stage_paths.clear();
+        const std::map<std::string, std::shared_ptr<erhe::Item_base>> items = get_animated_items();
+        for (const Path_and_spec& entry : m_animation_prims) {
+            const lightusd::PrimSpec& spec = *entry.second;
+            const std::shared_ptr<erhe::scene::Animation> animation = std::make_shared<erhe::scene::Animation>(spec.name());
+            animation->set_source_path(m_arguments.path);
+            animation->enable_flag_bits(erhe::Item_flags::content | erhe::Item_flags::show_in_ui);
+            std::vector<erhe::scene::Instance_override_value> values;
+            read_spec_values(spec, values);
+            erhe::scene::apply_property_values(*animation, values, entry.first);
+            record_inherits(entry.first, animation);
+            for (const lightusd::PrimSpec& child : spec.children()) {
+                const std::optional<std::string> property_name = read_spec_text(child, c_animation_channel_property);
+                const std::map<std::string, std::shared_ptr<erhe::Item_base>>::const_iterator item_it =
+                    items.find(read_spec_relationship(child, c_animation_channel_target));
+                if (!rest || !property_name.has_value() || (item_it == items.end()) || !item_it->second) {
+                    continue; // another tool removed the prim or its samples
+                }
+                const erhe::property::Dependency_property* const property =
+                    erhe::property::Property_registry::get().find_for_object(*item_it->second, property_name.value());
+                const std::vector<erhe::scene::Animation_channel>::iterator channel = std::find_if(
+                    rest->channels.begin(), rest->channels.end(),
+                    [&item_it, property](const erhe::scene::Animation_channel& candidate) -> bool {
+                        return (candidate.target == item_it->second) && (candidate.property == property);
+                    }
+                );
+                if (channel == rest->channels.end()) {
+                    continue;
+                }
+                animation->samplers.push_back(rest->samplers.at(channel->sampler_index));
+                animation->channels.push_back(*channel);
+                animation->channels.back().sampler_index = animation->samplers.size() - 1;
+                rest->channels.erase(channel);
+            }
+            animation->notify_keyframes_changed();
+            m_animation_by_path.emplace(entry.first, animation);
+            animations.push_back(animation);
+            stage_paths.push_back(entry.first);
+        }
+        if (!rest || rest->channels.empty()) {
+            return;
+        }
+        std::vector<erhe::scene::Animation_sampler> samplers;
+        for (erhe::scene::Animation_channel& channel : rest->channels) {
+            samplers.push_back(rest->samplers.at(channel.sampler_index));
+            channel.sampler_index = samplers.size() - 1;
+        }
+        rest->samplers = std::move(samplers);
+        rest->notify_keyframes_changed();
+        animations.push_back(rest);
+        stage_paths.emplace_back();
+    }
+
+    void build_sequences()
+    {
+        for (const Path_and_spec& entry : m_sequence_prims) {
+            const lightusd::PrimSpec& spec = *entry.second;
+            erhe::scene::Loaded_animation_sequence loaded{
+                .sequence    = std::make_shared<erhe::scene::Animation_sequence>(spec.name()),
+                .arrangement = {},
+                .style_path  = {},
+                .stage_path  = entry.first
+            };
+            loaded.sequence->set_source_path(m_arguments.path);
+            loaded.sequence->enable_flag_bits(erhe::Item_flags::show_in_ui);
+            std::vector<erhe::scene::Instance_override_value> values;
+            read_spec_values(spec, values);
+            erhe::scene::apply_property_values(*loaded.sequence, values, entry.first);
+            record_inherits(entry.first, loaded.sequence);
+            std::size_t malformed_count = 0;
+            for (const lightusd::PrimSpec& child : spec.children()) {
+                if (child.typeName() == c_track_prim_type_name) {
+                    loaded.arrangement.tracks.push_back(
+                        erhe::scene::Animation_track{
+                            .name  = read_spec_text(child, c_track_name_attribute ).value_or(std::string{}),
+                            .muted = read_spec_text(child, c_track_muted_attribute).value_or(std::string{}) == "true"
+                        }
+                    );
+                } else if (child.typeName() == c_clip_prim_type_name) {
+                    malformed_count += read_clip_prim(child, loaded.arrangement.clips);
+                }
+            }
+            if (malformed_count > 0) {
+                add_warning(fmt::format("USD prim '{}': the sequence loads without {} malformed clip entries", entry.first, malformed_count));
+            }
+            m_result.data.sequences.push_back(std::move(loaded));
+        }
+    }
+
+    // Appends the clip and returns how many of its entries could not be read; a clip without a track is none.
+    [[nodiscard]] auto read_clip_prim(const lightusd::PrimSpec& spec, std::vector<erhe::scene::Animation_clip>& out_clips) const -> std::size_t
+    {
+        const std::optional<std::string> track_text = read_spec_text(spec, c_clip_track_attribute);
+        std::size_t                      track      = 0;
+        if (
+            !track_text.has_value() ||
+            (std::from_chars(track_text->data(), track_text->data() + track_text->size(), track).ec != std::errc{})
+        ) {
+            return 1;
+        }
+        std::size_t                 malformed_count = 0;
+        erhe::scene::Animation_clip clip{};
+        clip.track = track;
+        const std::string animation_path = read_spec_relationship(spec, c_clip_animation_relationship);
+        if (!animation_path.empty()) {
+            const std::map<std::string, std::shared_ptr<erhe::scene::Animation>>::const_iterator i = m_animation_by_path.find(animation_path);
+            if (i != m_animation_by_path.end()) {
+                clip.animation = i->second;
+            } else {
+                ++malformed_count;
+            }
+        }
+        for (const std::pair<const std::string, lightusd::Property>& property : spec.props()) {
+            const std::string& name = property.first;
+            if (!property.second.is_attribute() || (name == c_clip_track_attribute) || !name.starts_with(c_clip_attribute_prefix)) {
+                continue;
+            }
+            const std::string_view value_name = std::string_view{name}.substr(c_clip_attribute_prefix.size());
+            if (!erhe::scene::set_clip_file_value(clip, value_name, read_spec_text(spec, name).value_or(std::string{}))) {
+                ++malformed_count;
+            }
+        }
+        out_clips.push_back(std::move(clip));
+        return malformed_count;
     }
 
     // The absolute path the `material:binding` of one property map names,
@@ -8323,6 +8544,14 @@ private:
     // read_layer_composition: what convert_node skips
     // (doc/erhe/usd_compatibility_design.md E4a).
     std::set<std::string>                          m_brush_paths;
+
+    // The `Animation` and `Animation_sequence` prims of the composed layer,
+    // which m_impl keeps, in the order the layer spells them.
+    using Path_and_spec = std::pair<std::string, const lightusd::PrimSpec*>;
+    std::vector<Path_and_spec>                     m_animation_prims;
+    std::vector<Path_and_spec>                     m_sequence_prims;
+    std::set<std::string>                          m_animation_prim_paths;
+    std::map<std::string, std::shared_ptr<erhe::scene::Animation>> m_animation_by_path;
 
     // The absolute path of every marked `NodeGraph` prim of the layer, filled
     // by read_layer_composition: what the scene conversion stops at, and what

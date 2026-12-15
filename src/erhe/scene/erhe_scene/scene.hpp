@@ -293,7 +293,7 @@ public:
     static const erhe::property::Property<glm::vec3> ambient_light_property;
 
     // The sequence the scene plays, an Animation_sequence of its own content library or none (doc/erhe/scene.md
-    // "Animation sequence"). Not serialized: no file format carries a sequence.
+    // "Animation sequence"). A scene file names it by its place in the file, not by its text.
     static const erhe::property::Property<erhe::property::Weak_object_reference> sequence_property;
 
     // Overrides Dependency_object: refreshes the m_ambient_light mirror for

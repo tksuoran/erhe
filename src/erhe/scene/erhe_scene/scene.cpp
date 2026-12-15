@@ -46,7 +46,7 @@ const erhe::property::Property<erhe::property::Weak_object_reference> Scene::seq
     "sequence", Scene::property_owner_type(),
     erhe::property::Property_metadata{
         .inherits = false,
-        .flags    = erhe::property::Property_flags::none,
+        .flags    = erhe::property::Property_flags::serialize,
         .ui       = erhe::property::Property_ui{
             .tooltip              = "The sequence the scene plays",
             .label                = "Sequence",
