@@ -43,10 +43,17 @@ save: `doc/editor/scene_serialization.md`.
   without an image.
 - Existing erhe-saved scenes whose settings are all defaults open with a copy
   of the editor's export settings; verify Prepare and Export on one.
-- In a tree with `-DERHE_USD_LIBRARY=lightusd` (no tree on the Linux machine
-  has it yet): the USD refusal of Export is untested, and the USD save's
+- In a tree with `-DERHE_USD_LIBRARY=lightusd` (any configure can have it): the USD refusal of Export is untested, and the USD save's
   warning for a Curve node (`doc/editor/curves.md` "USD") has not been
   compiled.
+- `scripts/scene_roundtrip_verify.py` in a USD tree fails 2 of 515: the reload
+  of `texture_graph.usda` lists a node named "Texture Graph" the original does
+  not have (`usd-roundtrip: texture_graph round-trip diff`). The saved file holds
+  no such prim and a second save is identical, so the load makes it. Seen
+  2026-12-15, the first run of that section on Linux; when it began is unknown.
+- A UsdLux light's sampled `inputs:exposure` is ignored without a warning, and
+  sampled `inputs:intensity` keys leave out the exposure the static value folds
+  in, so a light with both jumps when the clip plays (`usd_import.cpp`).
 - A USD scene save writes every library material but only the textures a
   material slot names by source file: an unused library texture is lost
   (`doc/editor/scene_serialization.md` "Library" covers glTF only).

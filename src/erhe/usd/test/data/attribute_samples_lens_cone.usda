@@ -1,0 +1,89 @@
+#usda 1.0
+(
+    metersPerUnit = 1
+    upAxis = "Y"
+    timeCodesPerSecond = 24
+    startTimeCode = 0
+    endTimeCode = 24
+    defaultPrim = "World"
+)
+
+def Xform "World"
+{
+    def Scope "Materials"
+    {
+        def Material "glow"
+        {
+            token outputs:surface.connect = </World/Materials/glow/surface.outputs:surface>
+
+            def Shader "surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:emissiveColor = (0, 0, 0)
+                color3f inputs:emissiveColor.timeSamples = {
+                    0: (0, 0, 0),
+                    24: (1, 0.5, 0),
+                }
+
+                float inputs:ior = 1.25
+                float inputs:ior.timeSamples = {
+                    0: 1.25,
+                    24: 1.75,
+                }
+
+                token outputs:surface
+            }
+        }
+    }
+
+    def SphereLight "spot"
+    (
+        apiSchemas = ["ShapingAPI"]
+    )
+    {
+        bool inputs:enableColorTemperature = 1
+        float inputs:colorTemperature = 3000
+        float inputs:colorTemperature.timeSamples = {
+            0: 3000,
+            24: 6500,
+        }
+
+        float inputs:radius = 0
+        float inputs:shaping:cone:angle = 30
+        float inputs:shaping:cone:angle.timeSamples = {
+            0: 30,
+            24: 60,
+        }
+
+        float inputs:shaping:cone:softness = 0
+        float inputs:shaping:cone:softness.timeSamples = {
+            0: 0,
+            24: 0.5,
+        }
+    }
+
+    def Camera "cam"
+    {
+        float2 clippingRange = (0.5, 100)
+        float2 clippingRange.timeSamples = {
+            0: (0.5, 100),
+            24: (1, 200),
+        }
+
+        float exposure = 0
+        float exposure.timeSamples = {
+            0: 0,
+            24: 2,
+        }
+
+        float focalLength = 50
+        float focalLength.timeSamples = {
+            0: 50,
+            24: 100,
+        }
+
+        float horizontalAperture = 20
+        token projection = "perspective"
+        float verticalAperture = 15
+    }
+}

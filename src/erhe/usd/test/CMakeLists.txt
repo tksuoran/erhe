@@ -6,6 +6,7 @@ add_executable(${_target}
     test_usd_active.cpp
     test_usd_arc_supplied_xform_ops.cpp
     test_usd_attribute_samples.cpp
+    test_usd_attribute_samples_lens_cone.cpp
     test_usd_attribute_splines.cpp
     test_usd_brushes.cpp
     test_usd_class_prototypes.cpp

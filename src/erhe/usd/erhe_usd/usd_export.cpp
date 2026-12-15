@@ -1,4 +1,5 @@
 #include "erhe_usd/usd.hpp"
+#include "erhe_usd/usd_conversions.hpp"
 #include "erhe_usd/usd_impl.hpp"
 #include "erhe_usd/usd_log.hpp"
 
@@ -548,6 +549,18 @@ public:
     const erhe::scene::Animation_sampler* roughness {nullptr};
     const erhe::scene::Animation_sampler* metallic  {nullptr};
     const erhe::scene::Animation_sampler* opacity   {nullptr};
+    const erhe::scene::Animation_sampler* temperature   {nullptr};
+    const erhe::scene::Animation_sampler* outer_spot    {nullptr};
+    const erhe::scene::Animation_sampler* inner_spot    {nullptr};
+    const erhe::scene::Animation_sampler* emissive      {nullptr};
+    const erhe::scene::Animation_sampler* ior           {nullptr};
+    const erhe::scene::Animation_sampler* fov_x         {nullptr};
+    const erhe::scene::Animation_sampler* fov_y         {nullptr};
+    const erhe::scene::Animation_sampler* perspective_z_near {nullptr};
+    const erhe::scene::Animation_sampler* perspective_z_far  {nullptr};
+    const erhe::scene::Animation_sampler* orthographic_z_near{nullptr};
+    const erhe::scene::Animation_sampler* orthographic_z_far {nullptr};
+    const erhe::scene::Animation_sampler* exposure      {nullptr};
 };
 
 class Skeleton_record final
@@ -2043,11 +2056,26 @@ private:
             const glm::vec3 emissive = material.get_animation_base_value(Material::emissive_property);
             surface.emissiveColor.set_value(lightusd::value::color3f{emissive.x, emissive.y, emissive.z});
         }
+        write_sampled_attribute<lightusd::value::color3f>(
+            surface.emissiveColor, get_attribute_channels(material).emissive, 3,
+            [](const glm::vec4& value) -> lightusd::value::color3f {
+                return lightusd::value::color3f{value.x, value.y, value.z};
+            }
+        );
         // `metallic`, `roughness` and `opacity` are written below, beside the
         // keys of the clip driving them: a cubic clip writes the attribute as
         // a `Ts` spline carrying its own default.
-        if (is_local(material, Material::ior_property.get())) {
-            surface.ior.set_value(material.get_animation_base_value(Material::ior_property));
+        const std::optional<float> ior = is_local(material, Material::ior_property.get())
+            ? std::optional<float>{material.get_animation_base_value(Material::ior_property)}
+            : std::optional<float>{};
+        if (!write_spline_attribute(surface.props, "inputs:ior", get_attribute_channels(material).ior, 1, ior)) {
+            if (ior.has_value()) {
+                surface.ior.set_value(ior.value());
+            }
+            write_sampled_attribute<float>(
+                surface.ior, get_attribute_channels(material).ior, 1,
+                [](const glm::vec4& value) -> float { return value.x; }
+            );
         }
         if (is_local(material, Material::occlusion_texture_strength_property.get())) {
             surface.occlusion.set_value(material.get_animation_base_value(Material::occlusion_texture_strength_property));
@@ -4033,6 +4061,7 @@ private:
     void collect_attribute_channels()
     {
         using erhe::primitive::Material;
+        using erhe::scene::Camera;
         using erhe::scene::Light;
         for (const std::shared_ptr<erhe::scene::Animation>& animation : m_arguments.animations) {
             if (!animation) {
@@ -4076,6 +4105,30 @@ private:
                     target = &entry.metallic;
                 } else if (channel.property == Material::opacity_property.get_ptr()) {
                     target = &entry.opacity;
+                } else if (channel.property == Light::temperature_property.get_ptr()) {
+                    target = &entry.temperature;
+                } else if (channel.property == Light::outer_spot_angle_property.get_ptr()) {
+                    target = &entry.outer_spot;
+                } else if (channel.property == Light::inner_spot_angle_property.get_ptr()) {
+                    target = &entry.inner_spot;
+                } else if (channel.property == Material::emissive_property.get_ptr()) {
+                    target = &entry.emissive;
+                } else if (channel.property == Material::ior_property.get_ptr()) {
+                    target = &entry.ior;
+                } else if (channel.property == Camera::fov_x_property.get_ptr()) {
+                    target = &entry.fov_x;
+                } else if (channel.property == Camera::fov_y_property.get_ptr()) {
+                    target = &entry.fov_y;
+                } else if (channel.property == Camera::perspective_z_near_property.get_ptr()) {
+                    target = &entry.perspective_z_near;
+                } else if (channel.property == Camera::perspective_z_far_property.get_ptr()) {
+                    target = &entry.perspective_z_far;
+                } else if (channel.property == Camera::orthographic_z_near_property.get_ptr()) {
+                    target = &entry.orthographic_z_near;
+                } else if (channel.property == Camera::orthographic_z_far_property.get_ptr()) {
+                    target = &entry.orthographic_z_far;
+                } else if (channel.property == Camera::exposure_property.get_ptr()) {
+                    target = &entry.exposure;
                 } else {
                     skipped_property_names.insert(std::string{channel.property->get_name()});
                     continue;
@@ -4110,6 +4163,108 @@ private:
         return (i != m_attribute_channels.end()) ? i->second : Item_attribute_channels{};
     }
 
+    // The value of key `key` of a channel reading its own keys: a cubic
+    // sampler holds [in tangent, value, out tangent] per key, any other the
+    // value alone.
+    [[nodiscard]] static auto get_own_key_value(
+        const erhe::scene::Animation_sampler& sampler,
+        const std::size_t                     component_count,
+        const std::size_t                     key
+    ) -> glm::vec4
+    {
+        const bool        cubic  = (sampler.interpolation_mode == erhe::scene::Animation_interpolation_mode::CUBICSPLINE);
+        const std::size_t base   = cubic ? (((3 * key) + 1) * component_count) : (key * component_count);
+        glm::vec4         value{0.0f, 0.0f, 0.0f, 0.0f};
+        for (std::size_t component = 0; component < component_count; ++component) {
+            value[static_cast<glm::length_t>(component)] = sampler.data[base + component];
+        }
+        return value;
+    }
+
+    [[nodiscard]] static auto get_own_key_count(const erhe::scene::Animation_sampler& sampler, const std::size_t component_count) -> std::size_t
+    {
+        const bool        cubic  = (sampler.interpolation_mode == erhe::scene::Animation_interpolation_mode::CUBICSPLINE);
+        const std::size_t stride = cubic ? (3 * component_count) : component_count;
+        return (stride > 0) ? std::min(sampler.timestamps.size(), sampler.data.size() / stride) : std::size_t{0};
+    }
+
+    // A scalar channel at `time` seconds: held between keys of a STEP
+    // sampler, linear between the keys of any other (a cubic one on its key
+    // values, which USD time samples cannot bend).
+    [[nodiscard]] static auto evaluate_scalar_channel(const erhe::scene::Animation_sampler& sampler, const float time) -> float
+    {
+        const std::size_t key_count = get_own_key_count(sampler, 1);
+        if (key_count == 0) {
+            return 0.0f;
+        }
+        if (time <= sampler.timestamps.front()) {
+            return get_own_key_value(sampler, 1, 0).x;
+        }
+        for (std::size_t key = 1; key < key_count; ++key) {
+            if (time > sampler.timestamps[key]) {
+                continue;
+            }
+            const float before = get_own_key_value(sampler, 1, key - 1).x;
+            if (sampler.interpolation_mode == erhe::scene::Animation_interpolation_mode::STEP) {
+                return (time >= sampler.timestamps[key]) ? get_own_key_value(sampler, 1, key).x : before;
+            }
+            const float after = get_own_key_value(sampler, 1, key).x;
+            const float span  = sampler.timestamps[key] - sampler.timestamps[key - 1];
+            return glm::mix(before, after, (span > 0.0f) ? ((time - sampler.timestamps[key - 1]) / span) : 0.0f);
+        }
+        return get_own_key_value(sampler, 1, key_count - 1).x;
+    }
+
+    // The ascending key times, in seconds, of the scalar channels that exist.
+    [[nodiscard]] static auto get_union_of_key_times(
+        const std::initializer_list<const erhe::scene::Animation_sampler*> samplers
+    ) -> std::vector<float>
+    {
+        std::vector<float> times;
+        for (const erhe::scene::Animation_sampler* sampler : samplers) {
+            if (sampler != nullptr) {
+                times.insert(times.end(), sampler->timestamps.begin(), sampler->timestamps.begin() + get_own_key_count(*sampler, 1));
+            }
+        }
+        std::sort(times.begin(), times.end());
+        times.erase(std::unique(times.begin(), times.end()), times.end());
+        return times;
+    }
+
+    // One schema attribute written with samples a conversion computed from
+    // several channels, one per time of `times` (seconds), beside the default
+    // the caller already wrote. The counterpart of write_sampled_attribute()
+    // for an attribute that is not the straight image of one channel.
+    template <typename T, typename Value_at_time>
+    void write_computed_attribute(
+        lightusd::TypedAttributeWithFallback<lightusd::Animatable<T>>& attribute,
+        const std::vector<float>&                                      times,
+        Value_at_time&&                                                value_at_time
+    )
+    {
+        if (times.empty()) {
+            return;
+        }
+        const double time_codes_per_second = (m_arguments.time_codes_per_second > 0.0)
+            ? m_arguments.time_codes_per_second
+            : 24.0;
+        lightusd::Animatable<T> animatable;
+        if (attribute.authored() && attribute.get_value().has_value()) {
+            T scalar{};
+            if (attribute.get_value().get_scalar(&scalar)) {
+                animatable.set(scalar);
+            }
+        }
+        for (const float time : times) {
+            const double time_code = static_cast<double>(time) * time_codes_per_second;
+            animatable.add_sample(time_code, value_at_time(time));
+            m_first_time_code = m_wrote_time_samples ? std::min(m_first_time_code, time_code) : time_code;
+            m_last_time_code  = m_wrote_time_samples ? std::max(m_last_time_code,  time_code) : time_code;
+            m_wrote_time_samples = true;
+        }
+        attribute.set_value(animatable);
+    }
+
     // One schema attribute written with the samples of the channel driving it
     // (doc/erhe/usd.md, "Time samples"): one sample per key, at
     // `key time * timeCodesPerSecond`, beside the default the caller already
@@ -4126,10 +4281,7 @@ private:
         if ((sampler == nullptr) || (component_count == 0)) {
             return;
         }
-        const std::size_t key_count = std::min(
-            sampler->timestamps.size(),
-            sampler->data.size() / component_count
-        );
+        const std::size_t key_count = get_own_key_count(*sampler, component_count);
         if (key_count == 0) {
             return;
         }
@@ -4144,10 +4296,7 @@ private:
             }
         }
         for (std::size_t key = 0; key < key_count; ++key) {
-            glm::vec4 value{0.0f, 0.0f, 0.0f, 0.0f};
-            for (std::size_t component = 0; component < component_count; ++component) {
-                value[static_cast<glm::length_t>(component)] = sampler->data[(key * component_count) + component];
-            }
+            const glm::vec4 value = get_own_key_value(*sampler, component_count, key);
             const double time_code = static_cast<double>(sampler->timestamps[key]) * time_codes_per_second;
             animatable.add_sample(time_code, value_of_key(value));
             m_first_time_code = m_wrote_time_samples ? std::min(m_first_time_code, time_code) : time_code;
@@ -5974,12 +6123,36 @@ private:
         const bool                          orthographic    = (projection_type == erhe::scene::Projection::Type::orthographic);
         const erhe::property::Property<float>& z_near_property = orthographic ? Camera::orthographic_z_near_property : Camera::perspective_z_near_property;
         const erhe::property::Property<float>& z_far_property  = orthographic ? Camera::orthographic_z_far_property  : Camera::perspective_z_far_property;
-        if (is_local(camera, z_near_property.get()) || is_local(camera, z_far_property.get())) {
-            geom_camera.clippingRange.set_value(
-                lightusd::value::float2{
-                    camera.get_animation_base_value(z_near_property),
-                    camera.get_animation_base_value(z_far_property)
+        const Item_attribute_channels channels = get_attribute_channels(camera);
+        const erhe::scene::Animation_sampler* z_near_channel = orthographic ? channels.orthographic_z_near : channels.perspective_z_near;
+        const erhe::scene::Animation_sampler* z_far_channel  = orthographic ? channels.orthographic_z_far  : channels.perspective_z_far;
+        const float                           z_near_base    = camera.get_animation_base_value(z_near_property);
+        const float                           z_far_base     = camera.get_animation_base_value(z_far_property);
+        if (
+            is_local(camera, z_near_property.get()) || is_local(camera, z_far_property.get()) ||
+            (z_near_channel != nullptr) || (z_far_channel != nullptr)
+        ) {
+            geom_camera.clippingRange.set_value(lightusd::value::float2{z_near_base, z_far_base});
+            // Either plane keyed writes the pair at every key time.
+            write_computed_attribute<lightusd::value::float2>(
+                geom_camera.clippingRange, get_union_of_key_times({z_near_channel, z_far_channel}),
+                [&](const float time) -> lightusd::value::float2 {
+                    return lightusd::value::float2{
+                        (z_near_channel != nullptr) ? evaluate_scalar_channel(*z_near_channel, time) : z_near_base,
+                        (z_far_channel  != nullptr) ? evaluate_scalar_channel(*z_far_channel,  time) : z_far_base
+                    };
                 }
+            );
+        }
+        const bool unwritten_lens_channels = orthographic
+            ? ((channels.fov_x != nullptr) || (channels.fov_y != nullptr) || (channels.perspective_z_near != nullptr) || (channels.perspective_z_far != nullptr))
+            : ((channels.orthographic_z_near != nullptr) || (channels.orthographic_z_far != nullptr));
+        if (unwritten_lens_channels) {
+            add_warning(
+                fmt::format(
+                    "camera '{}' is {}, so the channels of the other projection's field of view and clip planes are not written",
+                    camera.get_name(), orthographic ? "orthographic" : "perspective"
+                )
             );
         }
         if (orthographic) {
@@ -5991,14 +6164,33 @@ private:
             if (is_local(camera, Camera::ortho_height_property.get())) {
                 geom_camera.verticalAperture.set_value(camera.get_animation_base_value(Camera::ortho_height_property) * 10.0f);
             }
-        } else if (is_local(camera, Camera::fov_x_property.get()) || is_local(camera, Camera::fov_y_property.get())) {
+        } else if (
+            is_local(camera, Camera::fov_x_property.get()) || is_local(camera, Camera::fov_y_property.get()) ||
+            (channels.fov_x != nullptr) || (channels.fov_y != nullptr)
+        ) {
             geom_camera.focalLength.set_value(c_export_focal_length);
             geom_camera.horizontalAperture.set_value(
-                2.0f * c_export_focal_length * std::tan(0.5f * camera.get_animation_base_value(Camera::fov_x_property))
+                aperture_from_fov(camera.get_animation_base_value(Camera::fov_x_property), c_export_focal_length)
             );
             geom_camera.verticalAperture.set_value(
-                2.0f * c_export_focal_length * std::tan(0.5f * camera.get_animation_base_value(Camera::fov_y_property))
+                aperture_from_fov(camera.get_animation_base_value(Camera::fov_y_property), c_export_focal_length)
             );
+            // A keyed field of view is keyed as its aperture, the focal length
+            // staying the fixed one.
+            if (channels.fov_x != nullptr) {
+                const erhe::scene::Animation_sampler* fov_x = channels.fov_x;
+                write_computed_attribute<float>(
+                    geom_camera.horizontalAperture, get_union_of_key_times({fov_x}),
+                    [fov_x](const float time) -> float { return aperture_from_fov(evaluate_scalar_channel(*fov_x, time), c_export_focal_length); }
+                );
+            }
+            if (channels.fov_y != nullptr) {
+                const erhe::scene::Animation_sampler* fov_y = channels.fov_y;
+                write_computed_attribute<float>(
+                    geom_camera.verticalAperture, get_union_of_key_times({fov_y}),
+                    [fov_y](const float time) -> float { return aperture_from_fov(evaluate_scalar_channel(*fov_y, time), c_export_focal_length); }
+                );
+            }
         }
         // USD states the exposure as a stop and erhe as the linear multiplier
         // that stop stands for, so the write is the import's inverse. Only a
@@ -6007,13 +6199,33 @@ private:
         if (is_local(camera, Camera::exposure_property.get())) {
             const float exposure = camera.get_animation_base_value(Camera::exposure_property);
             if (exposure > 0.0f) {
-                geom_camera.exposure.set_value(std::log2(exposure));
+                geom_camera.exposure.set_value(stops_from_exposure(exposure));
             } else {
                 add_warning(
                     fmt::format(
                         "camera '{}' has exposure {}, which USD's log base-2 `exposure` cannot express - it is not written",
                         camera.get_name(),
                         exposure
+                    )
+                );
+            }
+        }
+        if (channels.exposure != nullptr) {
+            const erhe::scene::Animation_sampler* exposure_channel = channels.exposure;
+            bool positive = true;
+            for (std::size_t key = 0, count = get_own_key_count(*exposure_channel, 1); key < count; ++key) {
+                positive = positive && (get_own_key_value(*exposure_channel, 1, key).x > 0.0f);
+            }
+            if (positive) {
+                write_computed_attribute<float>(
+                    geom_camera.exposure, get_union_of_key_times({exposure_channel}),
+                    [exposure_channel](const float time) -> float { return stops_from_exposure(evaluate_scalar_channel(*exposure_channel, time)); }
+                );
+            } else {
+                add_warning(
+                    fmt::format(
+                        "camera '{}' keys an exposure of zero or less, which USD's log base-2 `exposure` cannot express - its samples are not written",
+                        camera.get_name()
                     )
                 );
             }
@@ -6044,10 +6256,6 @@ private:
             const glm::vec3 color = light.get_animation_base_value(Light::color_property);
             usd_light.color.set_value(lightusd::value::color3f{color.x, color.y, color.z});
         }
-        if (is_local(light, Light::temperature_property.get())) {
-            usd_light.enableColorTemperature.set_value(true);
-            usd_light.colorTemperature.set_value(light.get_animation_base_value(Light::temperature_property));
-        }
         if (is_local(light, Light::cast_shadow_property.get())) {
             usd_light.shadowEnable.set_value(light.get_animation_base_value(Light::cast_shadow_property));
         }
@@ -6077,6 +6285,21 @@ private:
                 return lightusd::value::color3f{value.x, value.y, value.z};
             }
         );
+        const std::optional<float> temperature = is_local(light, Light::temperature_property.get())
+            ? std::optional<float>{light.get_animation_base_value(Light::temperature_property)}
+            : std::optional<float>{};
+        if (temperature.has_value() || (channels.temperature != nullptr)) {
+            usd_light.enableColorTemperature.set_value(true);
+        }
+        if (!write_spline_attribute(usd_light.props, "inputs:colorTemperature", channels.temperature, 1, temperature)) {
+            if (temperature.has_value()) {
+                usd_light.colorTemperature.set_value(temperature.value());
+            }
+            write_sampled_attribute<float>(
+                usd_light.colorTemperature, channels.temperature, 1,
+                [](const glm::vec4& value) -> float { return value.x; }
+            );
+        }
     }
 
     [[nodiscard]] auto write_light_prim(
@@ -6112,8 +6335,37 @@ private:
         if (light_type == Light_type::spot) {
             const float outer = light.get_animation_base_value(Light::outer_spot_angle_property);
             const float inner = light.get_animation_base_value(Light::inner_spot_angle_property);
-            sphere_light.shapingConeAngle.set_value(glm::degrees(outer));
-            sphere_light.shapingConeSoftness.set_value((outer > 0.0f) ? std::max(0.0f, 1.0f - (inner / outer)) : 0.0f);
+            float cone_angle{0.0f};
+            float softness  {0.0f};
+            cone_from_spot_angles(outer, inner, cone_angle, softness);
+            sphere_light.shapingConeAngle.set_value(cone_angle);
+            sphere_light.shapingConeSoftness.set_value(softness);
+            // Either spot angle keyed writes both attributes at every key time:
+            // the softness is the ratio of the two angles.
+            const Item_attribute_channels channels = get_attribute_channels(light);
+            if ((channels.outer_spot != nullptr) || (channels.inner_spot != nullptr)) {
+                const std::vector<float> times = get_union_of_key_times({channels.outer_spot, channels.inner_spot});
+                const auto angles_at = [&](const float time, float& out_angle, float& out_softness) {
+                    const float outer_at = (channels.outer_spot != nullptr) ? evaluate_scalar_channel(*channels.outer_spot, time) : outer;
+                    const float inner_at = (channels.inner_spot != nullptr) ? evaluate_scalar_channel(*channels.inner_spot, time) : inner;
+                    cone_from_spot_angles(outer_at, inner_at, out_angle, out_softness);
+                };
+                write_computed_attribute<float>(
+                    sphere_light.shapingConeAngle, times,
+                    [&](const float time) -> float { float a{0.0f}; float b{0.0f}; angles_at(time, a, b); return a; }
+                );
+                write_computed_attribute<float>(
+                    sphere_light.shapingConeSoftness, times,
+                    [&](const float time) -> float { float a{0.0f}; float b{0.0f}; angles_at(time, a, b); return b; }
+                );
+            }
+        } else {
+            const Item_attribute_channels channels = get_attribute_channels(light);
+            if ((channels.outer_spot != nullptr) || (channels.inner_spot != nullptr)) {
+                add_warning(
+                    fmt::format("light '{}' is not a spot light, so its spot angle channels are not written", light.get_name())
+                );
+            }
         }
         write_visibility_and_purpose(node, sphere_light);
         write_erhe_properties(node, sphere_light);

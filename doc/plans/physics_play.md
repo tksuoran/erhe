@@ -600,8 +600,8 @@ MCP replies) with one group per step that names it.
   records and the entry points (P1).
 - S2 Done: the record, `Play_end::keep` and `revert`, the "Physics play"
   entry and the three MCP tools (V1 - V6, T4 without `conflicts`), described
-  in `doc/editor/physics.md` "Play"; A2 holds. Not run: the xformOp stack
-  case, which needs a USD-enabled tree (H5).
+  in `doc/editor/physics.md` "Play"; A2 holds, for a node
+  with an xformOp stack too (run by hand in a USD tree, no check stays).
 - S3 Done: the gate at its two funnels (G1 - G3, G7), described in
   `doc/editor/operations.md` "While a scene plays" and `doc/editor/transform.md`
   "Edits while a scene plays". Keyed on `Scene_play`, so a scene simulating

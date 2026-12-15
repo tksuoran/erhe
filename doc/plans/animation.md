@@ -615,10 +615,11 @@ Part A, animatable properties (S1 - S10); none depends on part B.
   window and playback". Check that stays: `animation_verify.py --only-window`.
 - S9 Done: `ERHE_animation` (Z1, F11). Checks that stay: `Gltf_animation.*`
   in `erhe_gltf_tests`, `scene_roundtrip_verify.py --only-animation`.
-- S10 USD table (Z4). Files: `erhe_usd/usd_import.cpp`, `usd_export.cpp`,
-  `doc/erhe/usd.md`, `doc/erhe/usd_compatibility.md`. Checks: USD test cases
-  per new attribute, both directions, in a USD-enabled tree; reported as not
-  run where no such tree exists. Depends on S3, S4.
+- S10 Done: the light, camera and material values of the first tier that have a
+  USD attribute carry as time samples both ways (Z4), described in
+  `doc/erhe/usd.md` "Beyond the transform". Checks that stay:
+  `Lens_cone_samples.*` in `erhe_usd_tests`.
+
 Part B, the sequence (S11 - S20).
 
 - S11 Per-scene playback (P1, P2, P6): `Scene_animation` owned by

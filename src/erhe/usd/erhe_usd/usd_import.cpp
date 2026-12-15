@@ -1,4 +1,5 @@
 #include "erhe_usd/usd.hpp"
+#include "erhe_usd/usd_conversions.hpp"
 #include "erhe_usd/usd_impl.hpp"
 #include "erhe_usd/usd_log.hpp"
 
@@ -444,25 +445,39 @@ template <typename T>
 // (doc/erhe/usd.md, "Time samples"): every one of them is an attribute
 // the static conversion already reads one erhe property from, so the samples
 // and the pose the import gives the scene say the same thing.
-constexpr std::array<std::string_view, 7> c_sampled_attribute_names{
+constexpr std::array<std::string_view, 17> c_sampled_attribute_names{
     std::string_view{"visibility"},
     std::string_view{"inputs:intensity"},
     std::string_view{"inputs:color"},
+    std::string_view{"inputs:colorTemperature"},
+    std::string_view{"inputs:shaping:cone:angle"},
+    std::string_view{"inputs:shaping:cone:softness"},
     std::string_view{"inputs:diffuseColor"},
+    std::string_view{"inputs:emissiveColor"},
     std::string_view{"inputs:roughness"},
     std::string_view{"inputs:metallic"},
-    std::string_view{"inputs:opacity"}
+    std::string_view{"inputs:opacity"},
+    std::string_view{"inputs:ior"},
+    std::string_view{"focalLength"},
+    std::string_view{"horizontalAperture"},
+    std::string_view{"verticalAperture"},
+    std::string_view{"clippingRange"},
+    std::string_view{"exposure"}
 };
 
 // The attributes of c_sampled_attribute_names a `Ts` spline is carried on
 // (doc/erhe/usd.md, "Time samples"): a spline is a scalar value source
 // in USD, so the color-valued and token-valued attributes of the table cannot
-// author one.
-constexpr std::array<std::string_view, 4> c_spline_attribute_names{
+// author one, and the attributes whose erhe value is a conversion of several
+// USD values (the cone, the lens, the clipping range) or of a stop (the
+// camera exposure) carry samples alone.
+constexpr std::array<std::string_view, 6> c_spline_attribute_names{
     std::string_view{"inputs:intensity"},
+    std::string_view{"inputs:colorTemperature"},
     std::string_view{"inputs:roughness"},
     std::string_view{"inputs:metallic"},
-    std::string_view{"inputs:opacity"}
+    std::string_view{"inputs:opacity"},
+    std::string_view{"inputs:ior"}
 };
 
 // How one sample value of such an attribute fills the components of the erhe
@@ -471,6 +486,7 @@ enum class Sampled_attribute_kind
 {
     scalar,      // one number, into the one component the property has
     scalar_pair, // one number, into both components of a vec2 (roughness)
+    pair,        // two numbers, into the two components of a vec2 (clippingRange)
     color,       // three numbers
     visibility   // a token, as the boolean `visible`
 };
@@ -505,6 +521,17 @@ enum class Sampled_attribute_kind
             }
             return true;
         }
+        case Sampled_attribute_kind::pair: {
+            if (const nonstd::optional<lightusd::value::float2> as_float2 = value.get_value<lightusd::value::float2>()) {
+                out_value = glm::vec4{as_float2.value()[0], as_float2.value()[1], 0.0f, 0.0f};
+                return true;
+            }
+            if (const nonstd::optional<lightusd::value::double2> as_double2 = value.get_value<lightusd::value::double2>()) {
+                out_value = glm::vec4{static_cast<float>(as_double2.value()[0]), static_cast<float>(as_double2.value()[1]), 0.0f, 0.0f};
+                return true;
+            }
+            return false;
+        }
         case Sampled_attribute_kind::color: {
             if (const nonstd::optional<lightusd::value::color3f> as_color = value.get_value<lightusd::value::color3f>()) {
                 out_value = glm::vec4{as_color.value()[0], as_color.value()[1], as_color.value()[2], 0.0f};
@@ -534,6 +561,55 @@ enum class Sampled_attribute_kind
             return true;
         }
     }
+}
+
+// One attribute as a function of time for a conversion that combines several
+// attributes into one erhe value: its time samples, or one fixed value.
+class Attribute_series
+{
+public:
+    std::vector<double>    times;
+    std::vector<glm::vec4> values;
+    glm::vec4              fixed{0.0f, 0.0f, 0.0f, 0.0f};
+
+    [[nodiscard]] auto is_sampled() const -> bool
+    {
+        return !times.empty();
+    }
+
+    // Linear between two samples and held outside them, as USD evaluates.
+    [[nodiscard]] auto evaluate(const double time) const -> glm::vec4
+    {
+        if (times.empty()) {
+            return fixed;
+        }
+        if (time <= times.front()) {
+            return values.front();
+        }
+        if (time >= times.back()) {
+            return values.back();
+        }
+        for (std::size_t i = 1, end = times.size(); i < end; ++i) {
+            if (time <= times[i]) {
+                const double span = times[i] - times[i - 1];
+                const float  t    = (span > 0.0) ? static_cast<float>((time - times[i - 1]) / span) : 0.0f;
+                return glm::mix(values[i - 1], values[i], t);
+            }
+        }
+        return values.back();
+    }
+};
+
+// The sample times of every sampled series, ascending and without repeats.
+[[nodiscard]] auto get_union_of_times(const std::initializer_list<const Attribute_series*> series_list) -> std::vector<double>
+{
+    std::vector<double> result;
+    for (const Attribute_series* series : series_list) {
+        result.insert(result.end(), series->times.begin(), series->times.end());
+    }
+    std::sort(result.begin(), result.end());
+    result.erase(std::unique(result.begin(), result.end()), result.end());
+    return result;
 }
 
 // The time samples one attribute of a layer prim spec authors, or null.
@@ -1544,6 +1620,207 @@ private:
         );
     }
 
+    // One attribute of a prim as an Attribute_series: its time samples when it
+    // has any, else `fixed_value`. False, with a warning, when the samples are
+    // of a value type erhe does not read.
+    [[nodiscard]] auto read_attribute_series(
+        const lightusd::PrimSpec&    spec,
+        const std::string&           absolute_path,
+        const std::string_view       attribute_name,
+        const Sampled_attribute_kind kind,
+        const double                 time_codes_per_second,
+        const glm::vec4&             fixed_value,
+        Attribute_series&            out_series
+    ) -> bool
+    {
+        out_series.fixed = fixed_value;
+        const lightusd::value::TimeSamples* samples = find_spec_attribute_time_samples(spec, attribute_name);
+        if (samples == nullptr) {
+            return true;
+        }
+        for (const lightusd::value::TimeSamples::Sample& sample : samples->get_samples()) {
+            if (sample.blocked) {
+                continue;
+            }
+            glm::vec4 value{0.0f, 0.0f, 0.0f, 0.0f};
+            if (!read_sampled_attribute_value(sample.value, kind, value)) {
+                log_usd->warn(
+                    "USD prim '{}': the time samples of '{}' are of a value type erhe does not read - the attribute is not animated",
+                    absolute_path, attribute_name
+                );
+                out_series = Attribute_series{};
+                out_series.fixed = fixed_value;
+                return false;
+            }
+            out_series.times.push_back(sample.t / time_codes_per_second);
+            out_series.values.push_back(value);
+        }
+        return true;
+    }
+
+    // One channel whose keys a conversion computed from several attributes.
+    void add_computed_channel(
+        std::shared_ptr<erhe::scene::Animation>&   animation,
+        const std::shared_ptr<erhe::Item_base>&    target,
+        const erhe::property::Dependency_property* property,
+        std::vector<float>&&                       timestamps,
+        std::vector<float>&&                       values
+    )
+    {
+        ensure_animation(animation);
+        erhe::scene::Animation_sampler sampler{erhe::scene::get_default_interpolation_mode(*property)};
+        sampler.set(std::move(timestamps), std::move(values));
+        animation->samplers.push_back(std::move(sampler));
+        animation->channels.push_back(
+            erhe::scene::Animation_channel{
+                .property       = property,
+                .sampler_index  = animation->samplers.size() - 1,
+                .target         = target,
+                .start_position = 0,
+                .value_offset   = 0
+            }
+        );
+    }
+
+    // The two spot angles of a light, from the sampled `shaping:cone:angle`
+    // and `shaping:cone:softness` through spot_angles_from_cone(), the
+    // conversion the static value takes.
+    void add_cone_channels(
+        std::shared_ptr<erhe::scene::Animation>&        animation,
+        const double                                    time_codes_per_second,
+        const std::string&                              absolute_path,
+        const std::shared_ptr<erhe::scene::Light>&      light,
+        const Tydra_light&                              usd_light
+    )
+    {
+        const lightusd::PrimSpec* spec = find_layer_primspec(absolute_path);
+        if (spec == nullptr) {
+            return;
+        }
+        Attribute_series angle;
+        Attribute_series softness;
+        if (
+            !read_attribute_series(*spec, absolute_path, "inputs:shaping:cone:angle",    Sampled_attribute_kind::scalar, time_codes_per_second, glm::vec4{usd_light.shapingConeAngle,    0.0f, 0.0f, 0.0f}, angle) ||
+            !read_attribute_series(*spec, absolute_path, "inputs:shaping:cone:softness", Sampled_attribute_kind::scalar, time_codes_per_second, glm::vec4{usd_light.shapingConeSoftness, 0.0f, 0.0f, 0.0f}, softness)
+        ) {
+            return;
+        }
+        const std::vector<double> times = get_union_of_times({&angle, &softness});
+        if (times.empty()) {
+            return;
+        }
+        std::vector<float> outer_times;
+        std::vector<float> inner_times;
+        std::vector<float> outer_values;
+        std::vector<float> inner_values;
+        for (const double time : times) {
+            float outer{0.0f};
+            float inner{0.0f};
+            spot_angles_from_cone(angle.evaluate(time).x, softness.evaluate(time).x, outer, inner);
+            outer_times .push_back(static_cast<float>(time));
+            inner_times .push_back(static_cast<float>(time));
+            outer_values.push_back(outer);
+            inner_values.push_back(inner);
+        }
+        add_computed_channel(animation, light, erhe::scene::Light::outer_spot_angle_property.get_ptr(), std::move(outer_times), std::move(outer_values));
+        add_computed_channel(animation, light, erhe::scene::Light::inner_spot_angle_property.get_ptr(), std::move(inner_times), std::move(inner_values));
+    }
+
+    // The sampled lens, clipping range and exposure of the cameras. The field
+    // of view is fov_from_aperture() of the sampled apertures and focal
+    // length, evaluated at every time any of the three is keyed, the
+    // conversion the static value takes.
+    void add_camera_animation_channels(
+        std::shared_ptr<erhe::scene::Animation>& animation,
+        const double                             time_codes_per_second
+    )
+    {
+        using erhe::scene::Camera;
+        for (std::size_t camera_index = 0, end = m_scene->cameras.size(); camera_index < end; ++camera_index) {
+            if (camera_index >= m_result.data.cameras.size()) {
+                break;
+            }
+            const std::shared_ptr<erhe::scene::Camera>& camera = m_result.data.cameras[camera_index];
+            if (!camera) {
+                continue;
+            }
+            const Tydra_camera&       usd_camera = m_scene->cameras[camera_index];
+            const std::string&        path       = usd_camera.abs_path;
+            const lightusd::PrimSpec* spec       = find_layer_primspec(path);
+            if (spec == nullptr) {
+                continue;
+            }
+            const bool ortho = usd_camera.projection == lightusd::GeomCamera::Projection::Orthographic;
+            Attribute_series focal_length;
+            Attribute_series horizontal_aperture;
+            Attribute_series vertical_aperture;
+            Attribute_series clipping_range;
+            Attribute_series exposure;
+            const bool readable =
+                read_attribute_series(*spec, path, "focalLength",        Sampled_attribute_kind::scalar, time_codes_per_second, glm::vec4{usd_camera.focalLength,        0.0f, 0.0f, 0.0f}, focal_length) &&
+                read_attribute_series(*spec, path, "horizontalAperture", Sampled_attribute_kind::scalar, time_codes_per_second, glm::vec4{usd_camera.horizontalAperture, 0.0f, 0.0f, 0.0f}, horizontal_aperture) &&
+                read_attribute_series(*spec, path, "verticalAperture",   Sampled_attribute_kind::scalar, time_codes_per_second, glm::vec4{usd_camera.verticalAperture,   0.0f, 0.0f, 0.0f}, vertical_aperture) &&
+                read_attribute_series(*spec, path, "clippingRange",      Sampled_attribute_kind::pair,   time_codes_per_second, glm::vec4{usd_camera.znear, usd_camera.zfar, 0.0f, 0.0f}, clipping_range) &&
+                read_attribute_series(*spec, path, "exposure",           Sampled_attribute_kind::scalar, time_codes_per_second, glm::vec4{usd_camera.exposure,           0.0f, 0.0f, 0.0f}, exposure);
+            if (!readable) {
+                continue;
+            }
+            if (ortho) {
+                if (horizontal_aperture.is_sampled() || vertical_aperture.is_sampled()) {
+                    log_usd->warn(
+                        "USD prim '{}': the sampled apertures of an orthographic camera are not carried - its extents are not animated",
+                        path
+                    );
+                }
+            } else {
+                const std::vector<double> lens_times = get_union_of_times({&focal_length, &horizontal_aperture, &vertical_aperture});
+                if (!lens_times.empty()) {
+                    std::vector<float> timestamps;
+                    std::vector<float> fov_x_values;
+                    std::vector<float> fov_y_values;
+                    for (const double time : lens_times) {
+                        const float focal = focal_length.evaluate(time).x;
+                        timestamps  .push_back(static_cast<float>(time));
+                        fov_x_values.push_back(fov_from_aperture(horizontal_aperture.evaluate(time).x, focal));
+                        fov_y_values.push_back(fov_from_aperture(vertical_aperture  .evaluate(time).x, focal));
+                    }
+                    std::vector<float> timestamps_y = timestamps;
+                    add_computed_channel(animation, camera, Camera::fov_x_property.get_ptr(), std::move(timestamps),   std::move(fov_x_values));
+                    add_computed_channel(animation, camera, Camera::fov_y_property.get_ptr(), std::move(timestamps_y), std::move(fov_y_values));
+                }
+            }
+            if (clipping_range.is_sampled()) {
+                std::vector<float> timestamps;
+                std::vector<float> near_values;
+                std::vector<float> far_values;
+                for (const double time : clipping_range.times) {
+                    const glm::vec4 range = clipping_range.evaluate(time);
+                    timestamps .push_back(static_cast<float>(time));
+                    near_values.push_back(range.x);
+                    far_values .push_back(range.y);
+                }
+                std::vector<float> timestamps_far = timestamps;
+                add_computed_channel(
+                    animation, camera, (ortho ? Camera::orthographic_z_near_property : Camera::perspective_z_near_property).get_ptr(),
+                    std::move(timestamps), std::move(near_values)
+                );
+                add_computed_channel(
+                    animation, camera, (ortho ? Camera::orthographic_z_far_property : Camera::perspective_z_far_property).get_ptr(),
+                    std::move(timestamps_far), std::move(far_values)
+                );
+            }
+            if (exposure.is_sampled()) {
+                std::vector<float> timestamps;
+                std::vector<float> values;
+                for (std::size_t i = 0, count = exposure.times.size(); i < count; ++i) {
+                    timestamps.push_back(static_cast<float>(exposure.times[i]));
+                    values    .push_back(exposure_from_stops(exposure.values[i].x));
+                }
+                add_computed_channel(animation, camera, Camera::exposure_property.get_ptr(), std::move(timestamps), std::move(values));
+            }
+        }
+    }
+
     // The time samples of the attributes beyond the transform, as channels of
     // the file's animation: a UsdLux light's `inputs:intensity` and
     // `inputs:color`, a UsdPreviewSurface's `inputs:diffuseColor`,
@@ -1575,7 +1852,18 @@ private:
                 animation, time_codes_per_second, path, "inputs:color",
                 light, erhe::scene::Light::color_property.get_ptr(), Sampled_attribute_kind::color
             );
+            const Tydra_light& usd_light = m_scene->lights[light_index];
+            if (usd_light.enableColorTemperature) {
+                add_attribute_channel(
+                    animation, time_codes_per_second, path, "inputs:colorTemperature",
+                    light, erhe::scene::Light::temperature_property.get_ptr(), Sampled_attribute_kind::scalar
+                );
+            }
+            if (light->get_light_type() == erhe::scene::Light_type::spot) {
+                add_cone_channels(animation, time_codes_per_second, path, light, usd_light);
+            }
         }
+        add_camera_animation_channels(animation, time_codes_per_second);
         for (std::size_t material_index = 0, end = m_scene->materials.size(); material_index < end; ++material_index) {
             if (material_index >= m_result.data.materials.size()) {
                 break;
@@ -1604,6 +1892,14 @@ private:
             add_attribute_channel(
                 animation, time_codes_per_second, shader_path, "inputs:opacity",
                 material, Material::opacity_property.get_ptr(), Sampled_attribute_kind::scalar
+            );
+            add_attribute_channel(
+                animation, time_codes_per_second, shader_path, "inputs:emissiveColor",
+                material, Material::emissive_property.get_ptr(), Sampled_attribute_kind::color
+            );
+            add_attribute_channel(
+                animation, time_codes_per_second, shader_path, "inputs:ior",
+                material, Material::ior_property.get_ptr(), Sampled_attribute_kind::scalar
             );
         }
         for (const std::pair<const std::string, std::shared_ptr<erhe::scene::Node>>& entry : m_node_by_path) {
@@ -4886,8 +5182,8 @@ private:
                 }
             } else if (lens_authored) {
                 camera->set_value(erhe::scene::Camera::projection_type_property, erhe::scene::Projection::Type::perspective_vertical);
-                camera->set_value(erhe::scene::Camera::fov_y_property, usd_camera.yfov());
-                camera->set_value(erhe::scene::Camera::fov_x_property, usd_camera.xfov());
+                camera->set_value(erhe::scene::Camera::fov_y_property, fov_from_aperture(usd_camera.verticalAperture,   usd_camera.focalLength));
+                camera->set_value(erhe::scene::Camera::fov_x_property, fov_from_aperture(usd_camera.horizontalAperture, usd_camera.focalLength));
             }
             // A USD camera's `exposure` is a stop - a log base-2 adjustment
             // whose default 0 means "no adjustment" - while erhe's exposure is
@@ -4896,7 +5192,7 @@ private:
             // raises 2 to the authored stop, the way the light path folds
             // `inputs:exposure` into the intensity.
             if (is_authored(path, "exposure")) {
-                camera->set_exposure(std::pow(2.0f, usd_camera.exposure));
+                camera->set_exposure(exposure_from_stops(usd_camera.exposure));
             }
             m_result.data.cameras.push_back(camera);
         }
@@ -5008,9 +5304,11 @@ private:
                 light->set_temperature(usd_light.colorTemperature);
             }
             if ((light_type == erhe::scene::Light_type::spot) && is_authored(path, "inputs:shaping:cone:angle")) {
-                const float outer = glm::radians(usd_light.shapingConeAngle);
+                float outer{0.0f};
+                float inner{0.0f};
+                spot_angles_from_cone(usd_light.shapingConeAngle, usd_light.shapingConeSoftness, outer, inner);
                 light->set_outer_spot_angle(outer);
-                light->set_inner_spot_angle(outer * std::max(0.0f, 1.0f - usd_light.shapingConeSoftness));
+                light->set_inner_spot_angle(inner);
             }
             if (is_authored(path, "inputs:shadow:enable")) {
                 light->set_cast_shadow(usd_light.shadowEnable);

@@ -1263,6 +1263,24 @@ so the samples and the pose the import gives the scene say the same thing:
 | a material's `UsdPreviewSurface` | `inputs:metallic` | `Material.metallic` |
 | a material's `UsdPreviewSurface` | `inputs:opacity` | `Material.opacity` |
 | any prim | `visibility` | `Item_base.visible` |
+| a UsdLux light | `inputs:colorTemperature` (with `inputs:enableColorTemperature`) | `Light.temperature`, Kelvin |
+| a material's `UsdPreviewSurface` | `inputs:emissiveColor` | `Material.emissive` |
+| a material's `UsdPreviewSurface` | `inputs:ior` | `Material.ior` |
+
+Four erhe values are conversions of USD attributes, each through one function of
+`erhe_usd/usd_conversions.hpp` that the static value and the samples of both
+directions share. A computed channel is keyed at every time any of its source
+attributes is keyed, a source without samples holding its value, and USD
+interpolates each source linearly while erhe interpolates the converted value,
+so the two agree at the keys and differ between them where the conversion is
+not linear.
+
+| USD attributes | erhe channels | conversion |
+|---|---|---|
+| a spot light's `inputs:shaping:cone:angle` (degrees) and `inputs:shaping:cone:softness` | `Light.outer_spot_angle`, `Light.inner_spot_angle` (radians) | `spot_angles_from_cone()`: outer = angle, inner = outer * (1 - softness); a save writes both attributes at every key time of either channel, softness = 1 - inner / outer |
+| a camera's `focalLength`, `horizontalAperture`, `verticalAperture` | `Camera.fov_x`, `Camera.fov_y` | `fov_from_aperture()`, 2 atan(aperture / 2 focalLength); a save keeps the fixed focal length and keys the aperture as `aperture_from_fov()` |
+| a camera's `clippingRange` (`float2`, near and far) | the near and far plane of the camera's projection (perspective or orthographic, as the static value) | none; a save writes the pair at every key time of either plane |
+| a camera's `exposure` (a stop) | `Camera.exposure` (the multiplier) | `exposure_from_stops()` and its inverse; a save leaves a clip with a key of zero or less unwritten and says so |
 
 The samples are read raw off the composed layer's prim spec: LightUSD
 evaluates an attribute carrying both a `default` and samples at its `default`
@@ -1282,7 +1300,10 @@ one sample per key, at `key time * timeCodesPerSecond` and beside the default
 the writer already wrote from the item's own value. The samples extend the
 same `startTimeCode` / `endTimeCode` range the sampled `xformOp`s do. A
 channel driving any property outside the table is not written, and one
-warning per animation names the properties.
+warning per animation names the properties. A channel of the other projection's
+field of view or clip planes, or a spot angle channel on a light that is not a
+spot light, is named in one warning too. The orthographic extents, a sampled
+orthographic aperture and a sampled light `inputs:exposure` are not carried.
 
 Not carried: time samples on any attribute other than those above, an
 `xformOp` or a `SkelAnimation` array.
@@ -1290,8 +1311,10 @@ Not carried: time samples on any attribute other than those above, an
 #### Ts splines
 
 A `Ts` spline (`<type> <attr>.spline = { ... }`) is a scalar value source, so
-the four scalar attributes of the table above carry one: `inputs:intensity`,
-`inputs:roughness`, `inputs:metallic` and `inputs:opacity`. A spline on any
+the six plain scalar attributes of the table above carry one: `inputs:intensity`,
+`inputs:colorTemperature`, `inputs:roughness`, `inputs:metallic`, `inputs:opacity`
+and `inputs:ior`. The converted attributes (the cone, the lens, the clipping
+range, the camera exposure) carry samples alone. A spline on any
 other attribute is one warning per prim naming it, and the attribute keeps the
 `default` or `timeSamples` it also authors. An attribute authoring both samples
 and a spline keeps its samples, which is the order USD resolves them in, and
