@@ -32,7 +32,8 @@ const erhe::property::Owner_type c_owner = Light::property_owner_type();
 // Every field of KHR_lights_punctual plus ERHE_light's typed cast_shadow /
 // infinite_range: the glTF exporter writes these natively (temperature has
 // no glTF carrier and is not one of them).
-constexpr uint32_t c_native = Property_flags::serialize | Property_flags::native_gltf;
+constexpr uint32_t c_native            = Property_flags::serialize | Property_flags::native_gltf;
+constexpr uint32_t c_animatable_native = c_native | Property_flags::animatable;
 
 constexpr erhe::property::Enum_entry c_light_type_entries[] = {
     { "Directional", static_cast<int32_t>(Light_type::directional) },
@@ -119,11 +120,11 @@ const Property<Light_type> Light::light_type_property = Property<Light_type>::re
 );
 const Property<glm::vec3> Light::color_property = Property<glm::vec3>::register_property(
     "color", c_owner,
-    Property_metadata{.default_value = glm::vec3{1.0f, 1.0f, 1.0f}, .property_changed = Light::on_light_property_changed, .inherits = true, .flags = c_native, .ui = Property_ui{.presentation = Property_ui::Presentation::color, .tooltip = "Tint; modulated by the blackbody color while Temperature is positive", .label = "Color"}}
+    Property_metadata{.default_value = glm::vec3{1.0f, 1.0f, 1.0f}, .property_changed = Light::on_light_property_changed, .inherits = true, .flags = c_animatable_native, .ui = Property_ui{.presentation = Property_ui::Presentation::color, .tooltip = "Tint; modulated by the blackbody color while Temperature is positive", .label = "Color"}}
 );
 const Property<float> Light::intensity_property = Property<float>::register_property(
     "intensity", c_owner,
-    Property_metadata{.default_value = 1.0f, .property_changed = Light::on_light_property_changed, .inherits = true, .flags = c_native, .ui = log_slider(0.01f, 20000.0f, "Intensity", "KHR_lights_punctual units: lux for directional lights, candela for point and spot lights")}
+    Property_metadata{.default_value = 1.0f, .property_changed = Light::on_light_property_changed, .inherits = true, .flags = c_animatable_native, .ui = log_slider(0.01f, 20000.0f, "Intensity", "KHR_lights_punctual units: lux for directional lights, candela for point and spot lights")}
 );
 const Property<float> Light::flux_property = Property<float>::register_computed(
     "flux", c_owner,

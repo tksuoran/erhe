@@ -5,6 +5,9 @@
 #include "scene/animation_physics_exclusivity.hpp"
 #include "scene/node_physics.hpp"
 
+#include "erhe_physics/collision_filter.hpp"
+#include "erhe_physics/physics_joint_settings.hpp"
+#include "erhe_physics/physics_material.hpp"
 #include "erhe_primitive/material.hpp"
 #include "erhe_scene/animation.hpp"
 #include "erhe_scene/light.hpp"
@@ -97,6 +100,32 @@ TEST_F(Animation_physics_exclusivity, a_body_of_any_motion_mode_takes_no_channel
     middle->set_value(Node_physics::motion_mode_property, Motion_mode::e_none);
     EXPECT_EQ(editor::get_physics_binding(*middle), Physics_binding::none);
     EXPECT_EQ(refusal(*middle, Exclusivity_change::add_transform_channel), "");
+}
+
+// Catches: a value of a physics group that is declared animatable.
+TEST(Animation_physics_values, no_value_of_a_physics_group_is_animatable)
+{
+    // The item links the registrations of its type into this executable.
+    const erhe::physics::Physics_joint_settings joint_settings{"j"};
+    const erhe::property::Property_registry&    registry = erhe::property::Property_registry::get();
+    for (const erhe::property::Owner_type owner : {
+        Node_physics::property_owner_type(), Character::property_owner_type(), Pickup::property_owner_type(),
+        joint_settings.get_property_owner_type(), erhe::physics::Physics_material::property_owner_type(),
+        erhe::physics::Collision_filter::property_owner_type()
+    }) {
+        std::size_t count = 0;
+        for (std::size_t i = 0, end = registry.get_count(); i < end; ++i) {
+            const erhe::property::Dependency_property& property = registry.get(static_cast<uint16_t>(i));
+            if (property.get_owner_type() != owner) {
+                continue;
+            }
+            ++count;
+            EXPECT_EQ(property.get_default_metadata().flags & erhe::property::Property_flags::animatable, 0u) << registry.qualified_name(property);
+        }
+        EXPECT_GT(count, 0u) << erhe::property::get_owner_type_name(owner);
+    }
+    const erhe::scene::Xform node{"n"};
+    EXPECT_EQ(erhe::scene::get_animation_refusal(node, Node_physics::mass_property.get()), "it is not declared animatable");
 }
 
 // Catches: the body alone counts, not the two other value groups.

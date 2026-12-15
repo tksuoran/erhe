@@ -182,9 +182,9 @@ void clear_animated_values_of_dropped_channels(Animation& animation, const Anima
 ) -> bool;
 
 // Returns the channel animating (target, property), creating it if needed: a
-// new LINEAR sampler seeded with a single key at `time` holding the target's
-// current value of the property, plus the channel referencing it. The
-// property must have a sampler packing (is_animatable).
+// new sampler (get_default_interpolation_mode) seeded with a single key at
+// `time` holding the target's current value of the property, plus the channel
+// referencing it. The caller has asked get_animation_refusal().
 auto ensure_channel(
     Animation&                                 animation,
     const std::shared_ptr<erhe::Item_base>&    target,

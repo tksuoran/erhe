@@ -89,6 +89,8 @@ public:
     // and an external tool's edit of the native field always wins. Data
     // only, like the flags above: the library never reads it.
     static constexpr uint32_t native_gltf                  = (1u << 5);
+    // A write of the animated layer is complete without an operation, on any frame (doc/erhe/property_system.md D4).
+    static constexpr uint32_t animatable                   = (1u << 6);
 };
 
 // What the Properties window needs to draw the row. Data only.

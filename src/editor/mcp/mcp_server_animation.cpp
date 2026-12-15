@@ -188,7 +188,8 @@ auto Mcp_server::query_scene_animations(const json& args) -> std::string
                     {"interpolation", erhe::scene::c_str(sampler.interpolation_mode)},
                     {"sampler_index", channel.sampler_index},
                     {"keyframes",     sampler.timestamps.size()},
-                    {"animated",      is_channel_animated(*animation.get(), channel_index)}
+                    {"animated",      is_channel_animated(*animation.get(), channel_index)},
+                    {"refusal",       (channel.target && (channel.property != nullptr)) ? std::string{erhe::scene::get_animation_refusal(*channel.target, *channel.property)} : std::string{}}
                 });
             }
             animations.push_back({

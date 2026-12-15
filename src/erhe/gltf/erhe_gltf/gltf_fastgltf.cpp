@@ -4479,6 +4479,7 @@ private:
             if (!refusals.empty()) {
                 log_gltf->warn("ERHE_animation: animation '{}' loads without the channels it cannot make: {}", animation->get_name(), refusals);
             }
+            animation->report_refused_channels();
         }
     }
 

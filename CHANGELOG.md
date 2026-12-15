@@ -9,6 +9,7 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::property`: `Property_flags::animatable`: an animation channel may drive the property. `erhe::scene`: `get_animation_refusal(item, property)`, `is_step_valued()`, `get_default_interpolation_mode()` and `Animation::report_refused_channels()`; `is_animatable()` takes the item too and asks for the flag; `Animation_sampler::apply()` returns `Channel_apply_result`. A loaded channel on a property without the flag is kept and saved and does not play (`doc/erhe/scene.md` "Animation playback").
 - `erhe::scene`: `erhe_scene/animation_edit.hpp`, the keyframe edit helpers moved from the editor: insert, delete, retime and value edits of a sampler, `Animation_sampler_state` and `Animation_state` snapshots, and `find_channel()`, `ensure_channel()` and `set_key_from_target()` keyed on (item, property); `pack_property_value()` (`doc/erhe/scene.md` "Animation playback").
 - `erhe::item`: `Item_host::on_prim_moved()`, a virtual that does nothing by default: a prim got another parent in the same host (`doc/erhe/item.md` "Prim classes").
 - `erhe::physics`: `IRigid_body::clear_forces()`, a new pure virtual: drops the forces and torques applied since the last step (`doc/erhe/physics.md` "Public API").

@@ -1528,11 +1528,9 @@ private:
         }
         ensure_animation(animation);
         // USD interpolates the time samples of a floating-point attribute
-        // linearly and authors no per-attribute interpolation; a value with
-        // nothing between two keys - `visibility` - holds the previous key
-        // whatever the sampler says (doc/erhe/scene.md, "Animation
-        // playback").
-        erhe::scene::Animation_sampler sampler{erhe::scene::Animation_interpolation_mode::LINEAR};
+        // linearly and authors no per-attribute interpolation; `visibility`
+        // holds the previous sample.
+        erhe::scene::Animation_sampler sampler{erhe::scene::get_default_interpolation_mode(*property)};
         sampler.set(std::move(timestamps), std::move(values));
         animation->samplers.push_back(std::move(sampler));
         animation->channels.push_back(

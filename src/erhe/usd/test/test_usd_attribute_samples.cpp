@@ -198,6 +198,7 @@ TEST_F(Attribute_samples, keys_are_in_seconds_and_carry_the_sampled_values)
     // `visibility` is a token; the channel drives the boolean `visible`.
     const erhe::scene::Animation_sampler* visible = find_sampler(erhe::Item_base::visible_property.get_ptr(), "panel");
     ASSERT_NE(visible, nullptr);
+    EXPECT_EQ(visible->interpolation_mode, erhe::scene::Animation_interpolation_mode::STEP);
     ASSERT_EQ(visible->data.size(), 3u);
     EXPECT_FLOAT_EQ(visible->data[0], 1.0f);
     EXPECT_FLOAT_EQ(visible->data[1], 0.0f);

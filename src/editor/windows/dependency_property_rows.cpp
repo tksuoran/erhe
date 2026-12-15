@@ -758,6 +758,7 @@ void append_metadata_tooltip(std::string& tooltip, const Dependency_property& pr
     flag((metadata.flags & Property_flags::serialize) != 0,                   "serialize");
     flag((metadata.flags & Property_flags::writable_when_sealed) != 0,        "writable_when_sealed");
     flag((metadata.flags & Property_flags::native_gltf) != 0,                 "native_gltf");
+    flag((metadata.flags & Property_flags::animatable) != 0,                  "animatable");
     tooltip += "\nCallbacks:";
     flag(static_cast<bool>(metadata.property_changed), "property_changed");
     flag(static_cast<bool>(metadata.coerce),           "coerce");

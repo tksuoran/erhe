@@ -29,7 +29,9 @@ public:
 };
 
 // Appends the channel driving `property_name` of `target` with the sampler; returns the reason when the target has
-// no such property, its type has no packing or the sampler's keys do not fit it. Empty: the channel was appended.
+// no such property, its type has no packing or the sampler's keys do not fit it. Empty: the channel was appended. A
+// channel that get_animation_refusal() refuses is appended too: it does not play, and a save writes it back. The
+// caller ends its appends with Animation::report_refused_channels().
 [[nodiscard]] auto append_property_channel(
     erhe::scene::Animation&                 animation,
     const std::shared_ptr<erhe::Item_base>& target,

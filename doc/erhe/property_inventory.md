@@ -72,6 +72,14 @@ behavior; these are the registrations that have it:
   and drives, and the USD `PhysicsLimitAPI` / `PhysicsDriveAPI` instances
   spell the same axes.
 
+`Property_flags::animatable` (D4) marks a registration an animation channel
+may drive. These are the registrations that have it:
+
+- `Xformable`: translation, rotation, scale.
+- `Item_base`: visible.
+- `Light`: color, intensity.
+- `Material`: base_color, opacity, roughness, metallic.
+
 The Properties window tints a row's label by its value source (D12):
 member and bridge rows are blue, entry rows green / gray / cyan / orange /
 purple by layer, computed rows dim gray. Untinted rows are hand-written.

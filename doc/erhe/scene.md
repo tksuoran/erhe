@@ -195,13 +195,37 @@ stack next to the matrices.
 An `Animation_channel` names the property it drives: a target
 `std::shared_ptr<erhe::Item_base>` and the `erhe::property::Dependency_property`
 of it that the sampler feeds. The three local transform components of an
-`Xformable` are the common case; any registered property whose type the sampler
-packing covers (`is_animatable`: the scalars, the 2 / 3 / 4 component vectors
-and a quaternion) is driven the same way, and a value that has nothing between
-two keys - a boolean, an integer, an enumeration - holds the previous key
-whatever the sampler's interpolation mode says. `get_animation_path` classifies
-a channel back into `Animation_path` for the writers that have a carrier for
-the transform components only, and `make_transform_channel` builds one.
+`Xformable` are the common case; any other animatable property is driven the
+same way. `get_animation_path` classifies a channel back into `Animation_path`
+for the writers that have a carrier for the transform components only, and
+`make_transform_channel` builds one.
+
+`get_animation_refusal(item, property)` says why a channel may not drive a
+property of an item, and `is_animatable` is "the refusal is empty". The reasons:
+the type has no keyframe form (the sampler packing covers the scalars, the
+2 / 3 / 4 component vectors and a quaternion), the property is computed, it is
+read-only, or its metadata for the item's owner type does not carry
+`Property_flags::animatable` (`doc/erhe/property_system.md` D4;
+`doc/erhe/property_inventory.md` lists the declared ones). The answer is a
+static text, so the question a playing channel asks on every frame and the text
+the user reads are one function, without an allocation. `ensure_channel` is
+called only for a property without a refusal.
+
+A file may hold a channel with a refusal: one on a property that is not
+declared, a value of a physics group among them. The load keeps the channel,
+`Animation_sampler::apply` writes nothing for it, and a save writes it back, so
+no channel is lost. `Animation::report_refused_channels` names these channels in
+one warning for the animation, each property once; the glTF load calls it, and
+`Animation::apply` calls it for a channel nothing has named yet. MCP
+`get_scene_animations` gives each channel's `refusal`. What the load cannot make
+at all (a type with no keyframe form among them) is named in a warning of its
+own (`doc/gltf_extensions/ERHE_animation.md` "Loading (erhe)").
+
+A value that has nothing between two keys - a boolean, an integer, an
+enumeration, an integer vector (`is_step_valued`) - holds the previous key
+whatever the sampler's interpolation mode says. A new channel on such a
+property starts with a STEP sampler (`get_default_interpolation_mode`); a LINEAR
+or CUBICSPLINE sampler a file gives it is kept as it is and plays held.
 
 `erhe_scene/animation_edit.hpp` holds the edit helpers that touch only
 `Animation` storage, shared by the editor's Animation window, its undo
@@ -213,7 +237,7 @@ LINEAR, the in-tangent, value, out-tangent triplet for CUBICSPLINE;
 `Animation_channel::value_offset` points at the value element), and a
 structural edit ends in `reset_channel_seek_state`, which puts every channel
 cursor back at the first key. `find_channel` and `ensure_channel` are keyed on
-(target item, `Dependency_property`): `ensure_channel` creates a LINEAR sampler
+(target item, `Dependency_property`): `ensure_channel` creates a sampler
 with one key holding the target's current value of any animatable property (a
 transform component reads the node's local transform) and the channel;
 `set_key_from_target` writes the current value as a key. `Animation_sampler_state`

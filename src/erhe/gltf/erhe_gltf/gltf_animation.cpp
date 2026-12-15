@@ -21,7 +21,7 @@ auto append_property_channel(
     if (property == nullptr) {
         return fmt::format("{} has no such property", target->get_type_name());
     }
-    if (!erhe::scene::is_animatable(*property)) {
+    if (erhe::scene::get_component_count(*property) == 0) {
         return fmt::format("a {} value has no keyframe form", erhe::property::c_str(property->get_type()));
     }
     if (sampler_index >= animation.samplers.size()) {

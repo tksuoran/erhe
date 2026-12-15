@@ -8,6 +8,7 @@
 
 #include <memory>
 #include <string>
+#include <string_view>
 
 namespace erhe::scene {
 
@@ -39,6 +40,12 @@ enum class Animation_interpolation_mode : int {
 
 class Animation_channel;
 
+enum class Channel_apply_result : unsigned int {
+    applied = 0,
+    no_target,
+    refused      // get_animation_refusal() is not empty: nothing was written
+};
+
 class Animation_sampler
 {
 public:
@@ -53,7 +60,7 @@ public:
     // its own component order with the unused components left at zero.
     [[nodiscard]] auto evaluate(Animation_channel& channel, float time_current) const -> glm::vec4;
 
-    void apply(Animation_channel& channel, float time_current) const;
+    auto apply(Animation_channel& channel, float time_current) const -> Channel_apply_result;
     void seek (Animation_channel& channel, float time_current) const;
 
     Animation_interpolation_mode interpolation_mode{Animation_interpolation_mode::LINEAR};
@@ -63,10 +70,9 @@ public:
 
 // One driven property of one target object. The property is a registered
 // property of the target (doc/erhe/property_system.md): the transform components
-// of an Xformable are the common case, and any other property whose type the
-// sampler packing covers (is_animatable) is driven the same way. Playback
-// writes the animated layer (D5), so the authored value under it is what a
-// save writes.
+// of an Xformable are the common case, and any other animatable property
+// (is_animatable) is driven the same way. Playback writes the animated layer
+// (D5), so the authored value under it is what a save writes.
 class Animation_channel
 {
 public:
@@ -75,19 +81,24 @@ public:
     std::shared_ptr<erhe::Item_base>           target        {};
     std::size_t                                start_position{0};  // in sampler keyframes
     std::size_t                                value_offset  {0};  // in sampler data floats
-    // Set once the sampler has refused to write this channel, so a channel
-    // naming a property that carries no animatable value warns once rather
-    // than every frame.
+    // Set by Animation::report_refused_channels(), which names a channel once.
     bool                                       refusal_logged{false};
 };
 
 // Components a value of this property occupies in a sampler's data: 1 for a
 // scalar, 2 / 3 / 4 for the vectors and 4 for a quaternion. Zero for a type
-// no sampler can carry (string, object reference, asset path, matrix, array),
-// which is also what is_animatable() answers.
+// no sampler can carry (string, object reference, asset path, matrix, array).
 [[nodiscard]] auto get_component_count(const erhe::property::Dependency_property& property) -> std::size_t;
 [[nodiscard]] auto get_component_count(const Animation_channel& channel) -> std::size_t;
-[[nodiscard]] auto is_animatable      (const erhe::property::Dependency_property& property) -> bool;
+
+// Why a channel may not drive `property` of `item`; empty when it may (doc/erhe/scene.md "Animation playback").
+[[nodiscard]] auto get_animation_refusal(const erhe::Item_base& item, const erhe::property::Dependency_property& property) -> std::string_view;
+[[nodiscard]] auto is_animatable        (const erhe::Item_base& item, const erhe::property::Dependency_property& property) -> bool;
+
+// A boolean, an integer and an enumeration have no value between two keys: they hold the previous key.
+[[nodiscard]] auto is_step_valued(const erhe::property::Dependency_property& property) -> bool;
+// The mode a new channel of the property starts with: STEP for a step-valued property, else LINEAR.
+[[nodiscard]] auto get_default_interpolation_mode(const erhe::property::Dependency_property& property) -> Animation_interpolation_mode;
 
 // A property value in the packing Animation_sampler::evaluate() returns: a
 // quaternion as (x, y, z, w), anything else in its own component order.
@@ -156,6 +167,9 @@ public:
     // value it authored again. The player calls it when playback stops and
     // when it lets go of the animation.
     void clear_applied();
+
+    // Names in one warning every property whose channels do not play and that no earlier warning named.
+    void report_refused_channels();
 
     std::vector<Animation_sampler> samplers;
     std::vector<Animation_channel> channels;

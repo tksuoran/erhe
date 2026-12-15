@@ -3050,7 +3050,7 @@ def float_bits(values):
 
 def write_animation_source():
     """Two animations: "Mixed" has a translation channel and shares its sampler with a light color, "Properties"
-    has no transform channel."""
+    has no transform channel and one on a property that is not declared animatable (ambient_light)."""
     binary, views, accessors = bytearray(), [], []
 
     def add_accessor(bits, accessor_type, bounds):
@@ -3216,6 +3216,7 @@ def section_animation():
 
     # Scene path (load_scene of an erhe scene).
     reloaded = ANIMATION_GLB.stem
+    reload_log_start = len(read_log())
     mutate("load_scene", {"path": str(ANIMATION_GLB)})
     if not check(S, f"scene '{reloaded}' appears in list_scenes", wait_for_scene(reloaded)):
         return
@@ -3224,7 +3225,7 @@ def section_animation():
     check(S, "the reload makes every channel again", channels == expected_channels, str(channels))
 
     # The reloaded channels play on their targets and leave the authored values.
-    watched = {"Mixed": [("Lamp", "intensity"), ("Lamp", "color")], "Properties": [("Paint", "base_color"), (reloaded, "ambient_light")]}
+    watched = {"Mixed": [("Lamp", "intensity"), ("Lamp", "color")], "Properties": [("Paint", "base_color"), ("Paint", "roughness")]}
     for animation, items in watched.items():
         before = [animation_property(reloaded, item, prop) for item, prop in items]
         mutate("animation_playback", {"scene_name": reloaded, "animation": animation, "time": 1.0 / 3.0})
@@ -3234,6 +3235,19 @@ def section_animation():
         check(S, f"'{animation}' drives its targets at the playhead and stop returns them to their authored values",
               all(p[0] == "animated" for p in posed) and (after == before) and all(p[1] != b[1] for p, b in zip(posed, before)),
               f"{before} / {posed} / {after}")
+
+    # The channel on the undeclared property is kept (the save below), writes nothing and is named once.
+    before = animation_property(reloaded, reloaded, "ambient_light")
+    for time in (0.2, 1.0 / 3.0):
+        mutate("animation_playback", {"scene_name": reloaded, "animation": "Properties", "time": time})
+    posed = animation_property(reloaded, reloaded, "ambient_light")
+    mutate("animation_playback", {"scene_name": reloaded, "animation": "Properties", "action": "stop"})
+    warnings = [line for line in read_log()[reload_log_start:].splitlines() if "keeps channels that do not play" in line]
+    refusals = {channel["property"]: channel["refusal"]
+                for animation in call("get_scene_animations", {"scene_name": reloaded}).get("animations", []) for channel in animation["channels"] if channel["refusal"]}
+    check(S, "a channel on a property that is not animatable does not play and is named in one warning",
+          (posed == before) and (len(warnings) == 1) and ("animation 'Properties'" in warnings[0]) and ("'ambient_light' of" in warnings[0]) and
+          (refusals == {"ambient_light": "it is not declared animatable"}), f"{before} / {posed} / {refusals} {warnings}")
 
     saved = wait_for_save(call, mutate("save_scene", {"scene_name": reloaded, "path": str(ANIMATION_RESAVE_GLB)}))
     check(S, "second save_scene", bool(saved) and saved.get("saved"), str(saved))

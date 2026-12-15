@@ -54,6 +54,7 @@ constexpr uint32_t c_variant   = Property_flags::serialize | Property_flags::aff
 // and circular_brushed_metal_texgen_mode (only with the brushed metal block
 // on) - are deliberately NOT flagged.
 constexpr uint32_t c_native                  = Property_flags::serialize | Property_flags::native_gltf;
+constexpr uint32_t c_animatable_native       = c_native | Property_flags::animatable;
 constexpr uint32_t c_partition_native        = c_partition | Property_flags::native_gltf;
 constexpr uint32_t c_variant_native          = c_variant   | Property_flags::native_gltf;
 constexpr uint32_t c_partition_variant_native = c_partition | c_variant | Property_flags::native_gltf;
@@ -119,16 +120,16 @@ auto is_positive(const Property_value& v) -> bool
 } // anonymous namespace
 
 const Property<glm::vec3> Material::base_color_property = Property<glm::vec3>::register_property(
-    "base_color", c_owner, Property_metadata{.default_value = glm::vec3{1.0f, 1.0f, 1.0f}, .inherits = true, .flags = c_native, .ui = Property_ui{.presentation = Property_ui::Presentation::color, .label = "Base Color"}}
+    "base_color", c_owner, Property_metadata{.default_value = glm::vec3{1.0f, 1.0f, 1.0f}, .inherits = true, .flags = c_animatable_native, .ui = Property_ui{.presentation = Property_ui::Presentation::color, .label = "Base Color"}}
 );
 const Property<float> Material::opacity_property = Property<float>::register_property(
-    "opacity", c_owner, Property_metadata{.default_value = 1.0f, .inherits = true, .flags = c_native, .ui = slider(0.0f, 1.0f, "Opacity")}, unit_range
+    "opacity", c_owner, Property_metadata{.default_value = 1.0f, .inherits = true, .flags = c_animatable_native, .ui = slider(0.0f, 1.0f, "Opacity")}, unit_range
 );
 const Property<glm::vec2> Material::roughness_property = Property<glm::vec2>::register_property(
-    "roughness", c_owner, Property_metadata{.default_value = glm::vec2{0.5f, 0.5f}, .inherits = true, .flags = c_native, .ui = Property_ui{.min = 0.001f, .max = 1.0f, .step = 0.005f, .tooltip = "X and Y roughness; Y is used by anisotropic BxDF models", .label = "Roughness", .visible_when = is_lit}}
+    "roughness", c_owner, Property_metadata{.default_value = glm::vec2{0.5f, 0.5f}, .inherits = true, .flags = c_animatable_native, .ui = Property_ui{.min = 0.001f, .max = 1.0f, .step = 0.005f, .tooltip = "X and Y roughness; Y is used by anisotropic BxDF models", .label = "Roughness", .visible_when = is_lit}}
 );
 const Property<float> Material::metallic_property = Property<float>::register_property(
-    "metallic", c_owner, Property_metadata{.default_value = 0.0f, .inherits = true, .flags = c_native, .ui = slider(0.0f, 1.0f, "Metallic", {}, is_lit)}, unit_range
+    "metallic", c_owner, Property_metadata{.default_value = 0.0f, .inherits = true, .flags = c_animatable_native, .ui = slider(0.0f, 1.0f, "Metallic", {}, is_lit)}, unit_range
 );
 const Property<float> Material::reflectance_property = Property<float>::register_property(
     "reflectance", c_owner, Property_metadata{.default_value = 0.5f, .inherits = true, .flags = c_native, .ui = slider(0.35f, 1.0f, "Reflectance", {}, is_lit)}

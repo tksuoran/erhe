@@ -1225,6 +1225,7 @@ from the keys: one sample per key, at the key's time code and in the op's own
 value type and precision. USD interpolates the samples of a floating-point
 attribute linearly and authors no per-attribute interpolation, so a channel
 erhe holds as `STEP` or `CUBICSPLINE` writes its keys and reads back `LINEAR`.
+The samples of `visibility` hold and read as `STEP`.
 
 A stack the channels drive op by op takes the keys of the channel driving each
 op. A baked stack takes the composed pose instead: at each key time the pose

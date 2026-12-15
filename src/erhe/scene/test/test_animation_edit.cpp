@@ -167,12 +167,12 @@ TEST(animation_edit, ensure_channel_on_a_color_property)
 TEST(animation_edit, ensure_channel_on_a_bool_property)
 {
     auto light = std::make_shared<erhe::scene::Light>("l");
-    light->set_cast_shadow(true);
     Animation animation{"a"};
 
-    static_cast<void>(erhe::scene::ensure_channel(animation, light, *erhe::scene::Light::cast_shadow_property.get_ptr(), 0.0f));
+    static_cast<void>(erhe::scene::ensure_channel(animation, light, *erhe::Item_base::visible_property.get_ptr(), 0.0f));
     ASSERT_EQ(animation.samplers.size(), 1u);
     EXPECT_EQ(animation.samplers[0].data, std::vector<float>{1.0f});
+    EXPECT_EQ(animation.samplers[0].interpolation_mode, Animation_interpolation_mode::STEP);
 }
 
 TEST(animation_edit, ensure_channel_on_a_quaternion_property)

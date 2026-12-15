@@ -7,6 +7,8 @@
 
 #include <glm/gtc/quaternion.hpp>
 
+#include <fmt/format.h>
+
 #include <algorithm>
 
 namespace erhe::scene {
@@ -45,9 +47,48 @@ auto get_component_count(const Animation_channel& channel) -> std::size_t
     return (channel.property != nullptr) ? get_component_count(*channel.property) : 0;
 }
 
-auto is_animatable(const erhe::property::Dependency_property& property) -> bool
+// Runs per channel per frame: static texts only.
+auto get_animation_refusal(const erhe::Item_base& item, const erhe::property::Dependency_property& property) -> std::string_view
 {
-    return get_component_count(property) > 0;
+    if (get_component_count(property) == 0) {
+        return "its type has no keyframe form";
+    }
+    const erhe::property::Property_metadata& metadata = property.get_metadata(item.get_property_owner_type());
+    if (metadata.is_computed()) {
+        return "it is computed";
+    }
+    if (property.is_read_only()) {
+        return "it is read-only";
+    }
+    if ((metadata.flags & erhe::property::Property_flags::animatable) == 0u) {
+        return "it is not declared animatable";
+    }
+    return {};
+}
+
+auto is_animatable(const erhe::Item_base& item, const erhe::property::Dependency_property& property) -> bool
+{
+    return get_animation_refusal(item, property).empty();
+}
+
+auto is_step_valued(const erhe::property::Dependency_property& property) -> bool
+{
+    switch (property.get_type()) {
+        case erhe::property::Property_type::boolean:
+        case erhe::property::Property_type::integer:
+        case erhe::property::Property_type::enumeration:
+        case erhe::property::Property_type::ivec2:
+        case erhe::property::Property_type::ivec3:
+        case erhe::property::Property_type::ivec4:
+            return true;
+        default:
+            return false;
+    }
+}
+
+auto get_default_interpolation_mode(const erhe::property::Dependency_property& property) -> Animation_interpolation_mode
+{
+    return is_step_valued(property) ? Animation_interpolation_mode::STEP : Animation_interpolation_mode::LINEAR;
 }
 
 auto get_transform_property(const Animation_path path) -> const erhe::property::Dependency_property*
@@ -99,24 +140,6 @@ auto make_transform_channel(
         .start_position = 0,
         .value_offset   = value_offset
     };
-}
-
-// Whether the channel's value is held from key to key rather than
-// interpolated: a boolean, an integer and an enumeration have no value
-// between two keys, so they take STEP semantics whatever the sampler says.
-[[nodiscard]] static auto is_step_valued(const erhe::property::Dependency_property& property) -> bool
-{
-    switch (property.get_type()) {
-        case erhe::property::Property_type::boolean:
-        case erhe::property::Property_type::integer:
-        case erhe::property::Property_type::enumeration:
-        case erhe::property::Property_type::ivec2:
-        case erhe::property::Property_type::ivec3:
-        case erhe::property::Property_type::ivec4:
-            return true;
-        default:
-            return false;
-    }
 }
 
 auto pack_property_value(const erhe::property::Property_value& value) -> glm::vec4
@@ -455,7 +478,7 @@ auto Animation_sampler::evaluate(Animation_channel& channel, float time_current)
     return cubic.interpolate(start_value, start_out_tangent, next_in_tangent, next_value);
 }
 
-void Animation_sampler::apply(Animation_channel& channel, const float time_current) const
+auto Animation_sampler::apply(Animation_channel& channel, const float time_current) const -> Channel_apply_result
 {
     seek(channel, time_current);
 
@@ -468,22 +491,16 @@ void Animation_sampler::apply(Animation_channel& channel, const float time_curre
     // channels can target the same prim, so Animation::apply() does the
     // world-transform update and the scene notification once per target.
     if (!channel.target || (channel.property == nullptr)) {
-        return;
+        return Channel_apply_result::no_target;
     }
     const erhe::property::Dependency_property& property = *channel.property;
-    if (!is_animatable(property)) {
-        if (!channel.refusal_logged) {
-            channel.refusal_logged = true;
-            log->warn(
-                "animation channel on property '{}' of '{}': type {} carries no animatable value - the channel does nothing",
-                property.get_name(), channel.target->get_name(), erhe::property::c_str(property.get_type())
-            );
-        }
-        return;
+    if (!is_animatable(*channel.target, property)) {
+        return Channel_apply_result::refused;
     }
 
     const glm::vec4 value = evaluate(channel, time_current);
     channel.target->set_animated_value(property, unpack_value(property.get_type(), value));
+    return Channel_apply_result::applied;
 }
 
 //
@@ -584,6 +601,7 @@ void Animation::apply(float time_current)
     // A channel driving any other property of any other kind of item needs
     // nothing beyond the write: set_animated_value() notifies its readers.
     m_applied_nodes.clear();
+    bool has_unreported_refusal = false;
     for (auto& channel : channels) {
         // A channel can lose its target (the editor resets targets pointing
         // into a closing scene); the sampler data stays, the channel just no
@@ -592,7 +610,10 @@ void Animation::apply(float time_current)
             continue;
         }
         auto& sampler = samplers.at(channel.sampler_index);
-        sampler.apply(channel, time_current);
+        if (sampler.apply(channel, time_current) == Channel_apply_result::refused) {
+            has_unreported_refusal = has_unreported_refusal || !channel.refusal_logged;
+            continue;
+        }
         if (get_animation_path(channel) == Animation_path::INVALID) {
             continue;
         }
@@ -614,6 +635,48 @@ void Animation::apply(float time_current)
     for (Node* node : m_applied_nodes) {
         node->update_world_from_node();
         node->handle_transform_update(serial);
+    }
+    if (has_unreported_refusal) {
+        report_refused_channels();
+    }
+}
+
+void Animation::report_refused_channels()
+{
+    std::string text;
+    for (std::size_t i = 0, end = channels.size(); i < end; ++i) {
+        const Animation_channel& first = channels[i];
+        if (!first.target || (first.property == nullptr) || first.refusal_logged) {
+            continue;
+        }
+        const std::string_view refusal = get_animation_refusal(*first.target, *first.property);
+        if (refusal.empty()) {
+            continue;
+        }
+        bool        is_named = false;
+        std::size_t count    = 0;
+        for (Animation_channel& channel : channels) {
+            if (!channel.target || (channel.property != first.property) || is_animatable(*channel.target, *channel.property)) {
+                continue;
+            }
+            is_named               = is_named || channel.refusal_logged;
+            channel.refusal_logged = true;
+            ++count;
+        }
+        if (is_named) {
+            continue;
+        }
+        text += fmt::format(
+            "{}'{}' of '{}'{} ({})",
+            text.empty() ? "" : ", ",
+            erhe::property::Property_registry::get().qualified_name(*first.target, *first.property),
+            first.target->get_name(),
+            (count > 1) ? fmt::format(" and {} more", count - 1) : std::string{},
+            refusal
+        );
+    }
+    if (!text.empty()) {
+        log->warn("animation '{}' keeps channels that do not play: {}", get_name(), text);
     }
 }
 

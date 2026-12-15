@@ -89,7 +89,7 @@ const erhe::property::Property<std::string> Item_base::name_property = erhe::pro
 
 const erhe::property::Property<bool> Item_base::visible_property = erhe::property::Property<bool>::register_property(
     "visible", Item_base::property_owner_type(),
-    erhe::property::Property_metadata{.default_value = true, .property_changed = Item_base::on_flag_property_changed, .inherits = true, .ui = erhe::property::Property_ui{.label = "Visible"}}
+    erhe::property::Property_metadata{.default_value = true, .property_changed = Item_base::on_flag_property_changed, .inherits = true, .flags = erhe::property::Property_flags::serialize | erhe::property::Property_flags::animatable, .ui = erhe::property::Property_ui{.label = "Visible"}}
 );
 
 // USD prim `active` metadata (doc/erhe/usd_compatibility_design.md X2). Not

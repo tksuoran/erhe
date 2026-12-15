@@ -573,16 +573,12 @@ Part A, animatable properties (S1 - S10); none depends on part B.
   keyed on (item, property) (K1). Checks that stay: `animation_edit.*` in
   `erhe_scene_tests`. `ensure_channel()` seeds a value property from its
   effective value, the applied layer included: S6 decides with K2.
-- S2 The declaration (N1, N2): `Property_flags::animatable`,
-  `get_animation_refusal()`, the flag on the "now" column of N3, the STEP
-  rule of N5 at channel creation. Files: `erhe_property/
-  property_metadata.hpp`, `erhe_scene/animation.*`, the registrations of the
-  "now" column. Checks: unit cases for each refusal reason and for a
-  declared property; `test_animation_apply.cpp` still passes; the USD
-  attribute cases of F12.
-  A loaded channel on a value of the physics groups (the physics plan's E4) is
-  not refused by any code yet: say here what an import does with a channel on a
-  property without the flag.
+- S2 Done: `Property_flags::animatable` and `get_animation_refusal()` (N1, N2,
+  N5), described in `doc/erhe/scene.md` "Animation playback" and
+  `doc/erhe/property_system.md` D4. A loaded channel on a property without the
+  flag (a physics value, a tier 1 one before its step) is kept, saved back,
+  not played and named once. Not compiled: the changed lines of
+  `usd_import.cpp` (no USD tree here), which S10 meets first.
 - S3 Lights and cameras (N3 tier 1, A1): the flags, and what A1 finds
   missing in the change hooks. Checks: a unit case per property that the
   light snapshot or the camera projection reads the animated value and the
@@ -593,6 +589,9 @@ Part A, animatable properties (S1 - S10); none depends on part B.
   the material's uniform data; `--only-material` as S3's group.
 - S5 Scene and the rest of tier 1 (A3, A9): `Scene.ambient_light`,
   `Gprim.display_color`, and the settings A3 finds cheap. Checks: as S3.
+  `scene_roundtrip_verify.py --only-animation` expects the channel on
+  `ambient_light` to be refused: the step gives that check another undeclared
+  property.
 - S6 Keying funnel (K1, K2, K5, N6): `Keying_request`, `key_items()`,
   `adopt_playback_value()`, the expression refusals both ways, MCP
   `animation_create_key` / `animation_delete_key` with `properties`. Files:
@@ -606,6 +605,8 @@ Part A, animatable properties (S1 - S10); none depends on part B.
   The funnel asks the physics plan's E3 per property: a transform component
   with `Exclusivity_change::add_transform_channel`, every other value with
   `add_channel`, which a body below the node does not refuse.
+  `ensure_channel()` asserts an animatable property, so the funnel asks
+  `get_animation_refusal()` first.
 - S7 Properties rows (K3, K4): the key mark and its cache, the four context
   menu entries, autokey at the end of a row edit, adoption at its start.
   Files: `windows/dependency_property_rows.cpp`, `animation/

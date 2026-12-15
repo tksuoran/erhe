@@ -548,10 +548,10 @@ auto ensure_channel(
     }
 
     const std::size_t component_count = get_component_count(property);
-    ERHE_VERIFY(component_count > 0);
+    ERHE_VERIFY(is_animatable(*target, property));
     const glm::vec4 value = get_current_value(*target.get(), property);
 
-    Animation_sampler sampler{Animation_interpolation_mode::LINEAR};
+    Animation_sampler sampler{get_default_interpolation_mode(property)};
     sampler.timestamps.push_back(time);
     for (std::size_t component = 0; component < component_count; ++component) {
         sampler.data.push_back(value[static_cast<glm::vec4::length_type>(component)]);

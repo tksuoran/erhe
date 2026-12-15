@@ -118,6 +118,9 @@ item that did not come from the file. The channels of an animation follow its co
 file order.
 
 A channel is made for every property whose type has an accessor type above.
+One on a property that erhe does not declare animatable is made too: it is
+written back by a save and does not play, and one warning per animation names
+each such property once (`doc/erhe/scene.md` "Animation playback").
 A target that does not exist, a property the target does not have, a type
 with no keyframe form and a sampler that does not fit are named in one
 warning per animation; the other channels load. A file loaded as an asset

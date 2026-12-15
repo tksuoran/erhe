@@ -65,7 +65,7 @@ using erhe::property::Property_metadata;
 using erhe::property::Property_ui;
 using erhe::property::Property_value;
 
-constexpr uint32_t c_transform_flags = Property_flags::serialize | Property_flags::affects_transform;
+constexpr uint32_t c_transform_flags = Property_flags::serialize | Property_flags::affects_transform | Property_flags::animatable;
 
 // Names the registration the bridge belongs to. The three statics below are
 // still being initialized while the bridges are built, so the accessor is a

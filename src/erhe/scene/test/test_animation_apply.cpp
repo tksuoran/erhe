@@ -15,6 +15,7 @@
 #include "erhe_scene/light.hpp"
 #include "erhe_scene/scene.hpp"
 #include "erhe_scene/scene_host.hpp"
+#include "erhe_scene/scene_log.hpp"
 #include "erhe_scene/xform.hpp"
 #include "erhe_property/dependency_property.hpp"
 #include "erhe_scene/xform_op.hpp"
@@ -26,7 +27,10 @@
 #include <glm/gtc/constants.hpp>
 #include <glm/gtc/quaternion.hpp>
 
+#include <spdlog/sinks/ostream_sink.h>
+
 #include <memory>
+#include <sstream>
 
 namespace {
 
@@ -460,8 +464,80 @@ TEST(animation_property_channel, get_animation_path_classifies_the_driven_proper
         erhe::scene::get_animation_path(erhe::scene::make_transform_channel(node, erhe::scene::Animation_path::SCALE, 0)),
         erhe::scene::Animation_path::SCALE
     );
-    EXPECT_TRUE(erhe::scene::is_animatable(erhe::scene::Light::intensity_property.get()));
-    EXPECT_FALSE(erhe::scene::is_animatable(erhe::Item_base::name_property.get()));
+}
+
+// Catches: a "now" property of doc/plans/animation.md N3 without the flag, and a refusal with the wrong reason.
+TEST(animation_property_channel, a_property_is_animatable_when_its_registration_declares_it)
+{
+    using erhe::scene::Light;
+    using erhe::scene::Xformable;
+    const erhe::scene::Light light{"l"};
+    for (const erhe::property::Dependency_property* property : {
+        Xformable::translation_property.get_ptr(), Xformable::rotation_property.get_ptr(), Xformable::scale_property.get_ptr(),
+        erhe::Item_base::visible_property.get_ptr(), Light::color_property.get_ptr(), Light::intensity_property.get_ptr()
+    }) {
+        EXPECT_EQ(erhe::scene::get_animation_refusal(light, *property), "") << property->get_name();
+        EXPECT_TRUE(erhe::scene::is_animatable(light, *property)) << property->get_name();
+    }
+    EXPECT_EQ(erhe::scene::get_animation_refusal(light, erhe::Item_base::name_property.get()),           "its type has no keyframe form");
+    EXPECT_EQ(erhe::scene::get_animation_refusal(light, Light::flux_property.get()),                     "it is computed");
+    EXPECT_EQ(erhe::scene::get_animation_refusal(light, Xformable::world_translation_property.get()),    "it is computed");
+    EXPECT_EQ(erhe::scene::get_animation_refusal(light, Light::light_type_property.get()),                     "it is not declared animatable");
+    EXPECT_FALSE(erhe::scene::is_animatable(light, Light::light_type_property.get()));
+}
+
+// Catches: a declaration that is not read through the item's own owner type.
+TEST(animation_property_channel, an_owner_type_declares_for_itself)
+{
+    using namespace erhe::property;
+    static const Owner_type      s_owner    = allocate_owner_type(root_owner_type, "animatable_test");
+    static const Property<float> s_plain    = Property<float>::register_property("plain", s_owner);
+    static const Property<float> s_attached = Property<float>::register_attached(
+        "attached", s_owner, erhe::scene::Xformable::property_owner_type(),
+        Property_metadata{.flags = Property_flags::serialize | Property_flags::animatable}
+    );
+    static const Property<float> s_read_only = Property_key<float>::register_read_only(
+        "read_only", s_owner, Property_metadata{.flags = Property_flags::animatable}
+    ).get_property();
+    const_cast<Dependency_property&>(s_plain.get()).override_metadata(
+        erhe::scene::Light::property_owner_type(), Property_metadata{.flags = Property_flags::serialize | Property_flags::animatable}
+    );
+    const erhe::scene::Light light{"l"};
+    const erhe::scene::Xform node{"n"};
+    EXPECT_TRUE (erhe::scene::is_animatable(light, s_plain.get()));
+    EXPECT_FALSE(erhe::scene::is_animatable(node,  s_plain.get()));
+    EXPECT_TRUE (erhe::scene::is_animatable(light, s_attached.get()));
+    EXPECT_TRUE (erhe::scene::is_animatable(node,  s_attached.get()));
+    EXPECT_EQ(erhe::scene::get_animation_refusal(light, s_read_only.get()), "it is read-only");
+}
+
+// Catches: a write of a refused channel, and a warning per frame or per channel instead of per property.
+TEST(animation_property_channel, a_refused_channel_is_kept_and_writes_nothing)
+{
+    std::ostringstream                    logged;
+    const std::shared_ptr<spdlog::logger> scene_log = erhe::scene::log;
+    erhe::scene::log = std::make_shared<spdlog::logger>("captured", std::make_shared<spdlog::sinks::ostream_sink_mt>(logged));
+    erhe::scene::log->set_pattern("%v");
+    auto first  = std::make_shared<erhe::scene::Light>("first");
+    auto second = std::make_shared<erhe::scene::Light>("second");
+    erhe::scene::Animation animation{"refused channels"};
+    make_intensity_animation(animation, first);
+    for (const std::shared_ptr<erhe::scene::Light>& light : {first, second}) {
+        erhe::scene::Animation_channel channel{};
+        channel.property = erhe::scene::Light::cast_shadow_property.get_ptr();
+        channel.target   = light;
+        animation.channels.push_back(channel);
+    }
+    for (const float time : {0.0f, 0.5f, 1.0f}) {
+        animation.apply(time);
+    }
+    EXPECT_EQ(animation.channels.size(), 3u);
+    EXPECT_FLOAT_EQ(first->get_intensity(), 5.0f);
+    EXPECT_FALSE(first ->has_animated_value(erhe::scene::Light::cast_shadow_property.get()));
+    EXPECT_FALSE(second->has_animated_value(erhe::scene::Light::cast_shadow_property.get()));
+
+    EXPECT_EQ(logged.str(), "animation 'refused channels' keeps channels that do not play: 'cast_shadow' of 'first' and 1 more (it is not declared animatable)\n");
+    erhe::scene::log = scene_log;
 }
 
 } // anonymous namespace

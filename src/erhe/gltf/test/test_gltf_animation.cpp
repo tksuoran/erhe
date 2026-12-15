@@ -13,6 +13,7 @@
 #include "erhe_scene/light.hpp"
 #include "erhe_scene/node.hpp"
 #include "erhe_scene/scene.hpp"
+#include "erhe_scene/scene_log.hpp"
 #include "erhe_scene/xform.hpp"
 
 #include <gtest/gtest.h>
@@ -349,6 +350,59 @@ TEST(Gltf_animation, sampler_shared_by_two_component_counts)
             EXPECT_EQ(expected, actual) << "channel " << i << " time " << time;
         }
     }
+}
+
+// Catches: a material value of doc/plans/animation.md N3 "now" without the flag.
+TEST(Gltf_animation, declared_material_properties)
+{
+    using erhe::primitive::Material;
+    const Material material{"m"};
+    for (const Dependency_property* property : {
+        Material::base_color_property.get_ptr(), Material::opacity_property.get_ptr(), Material::roughness_property.get_ptr(), Material::metallic_property.get_ptr()
+    }) {
+        EXPECT_EQ(erhe::scene::get_animation_refusal(material, *property), "") << property->get_name();
+    }
+    EXPECT_EQ(erhe::scene::get_animation_refusal(material, Material::blending_mode_property.get()), "it is not declared animatable");
+}
+
+// Catches: a load that drops a channel on a property no animation may drive, a pose of it, and a second warning.
+TEST(Gltf_animation, refused_properties_load_and_save_whole_and_do_not_play)
+{
+    const spdlog::level::level_enum log_level = erhe::scene::log->level();
+    erhe::scene::log->set_level(spdlog::level::warn);
+    const Content                    content;
+    const std::shared_ptr<Animation> animation = make_animation("kept");
+    const Dependency_property* const cast_shadow = erhe::scene::Light::cast_shadow_property.get_ptr();
+    const Dependency_property* const flux        = erhe::scene::Light::flux_property.get_ptr();
+    const std::size_t                linear      = add_sampler(*animation, Animation_interpolation_mode::LINEAR, 1);
+    add_channel(*animation, content.light, erhe::scene::Light::intensity_property.get_ptr(), linear);
+    add_channel(*animation, content.light, cast_shadow,                                      linear);
+    add_channel(*animation, content.light, flux,                                             linear);
+
+    const std::string glb = content.export_glb({animation});
+    erhe::scene::Scene          loaded_scene{"loaded", nullptr};
+    const erhe::gltf::Gltf_data data = parse_file(write_temporary_file("animation_kept.glb", glb), loaded_scene);
+    ASSERT_EQ(data.animations.size(), 1u);
+    Animation& loaded = *data.animations[0];
+    expect_same_animation(*animation, loaded);
+
+    loaded.apply(0.2f);
+    loaded.apply(0.5f);
+    const Animation_channel* const refused = find_channel(loaded, "light-uid", cast_shadow);
+    ASSERT_NE(refused, nullptr);
+    EXPECT_TRUE (refused->target->has_animated_value(erhe::scene::Light::intensity_property.get()));
+    EXPECT_FALSE(refused->target->has_animated_value(*cast_shadow));
+    EXPECT_EQ(count_logged("animation 'kept' keeps channels that do not play: 'cast_shadow' of 'Lamp' (it is not declared animatable), 'flux' of 'Lamp' (it is computed)"), 1u);
+    EXPECT_EQ(count_logged("animation 'kept'"), 1u);
+
+    const std::string second_glb = erhe::gltf::export_gltf(
+        erhe::gltf::Gltf_export_arguments{.root_node = *loaded_scene.get_root_node(), .binary = true, .animations = data.animations, .extra_materials = data.materials}
+    );
+    erhe::scene::Scene          second_scene{"second", nullptr};
+    const erhe::gltf::Gltf_data second = parse_file(write_temporary_file("animation_kept_again.glb", second_glb), second_scene);
+    ASSERT_EQ(second.animations.size(), 1u);
+    expect_same_animation(*animation, *second.animations[0]);
+    erhe::scene::log->set_level(log_level);
 }
 
 // The scene item and a shared item exist only in the scene the content enters.

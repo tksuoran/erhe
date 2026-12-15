@@ -226,7 +226,7 @@ table, see D2a), and references to other objects (D28).
   Dependency_object&, const Property_value&)`), `bool inherits`, a
   `Property_flags` bitmask (R15: `affects_transform`,
   `affects_draw_list_partition`, `affects_shader_variant`, `serialize`;
-  `serialize` is set by default) and a `Property_ui` block (R17:
+  `serialize` is set by default; `animatable`, below) and a `Property_ui` block (R17:
   `std::optional<float> min, max, step`, `enum class Presentation { plain,
   color, angle_degrees, slider }`, `std::string_view group, tooltip, label`,
   `bool developer_only`, `Visible_when visible_when` - a predicate on the
@@ -238,6 +238,18 @@ table, see D2a), and references to other objects (D28).
   a base class applies to every derived class and a derived-class override
   wins. Override lists are short (usually empty), so each level is a
   linear scan with no cache.
+  `Property_flags::animatable` declares that an animation channel may drive
+  the property: a write of the animated layer (D5), on any frame, is complete
+  without an operation and costs what a uniform or a transform costs. The
+  declaration is per owner, as all metadata is: an override replaces the whole
+  metadata, so an override of an animatable property repeats the flag to keep
+  it, and one of an undeclared property can add it for its owner type. An
+  attached property and a secondary one (D30) are read the same way, through
+  the owner type of the object that holds the value, and so take the
+  registration's flag unless the holder's type has an override. The library
+  does not read the flag: `set_animated_value` accepts any writable property,
+  and `erhe::scene::get_animation_refusal()` asks for the flag
+  (`doc/erhe/scene.md` "Animation playback").
 - D5 Effective value store. `Dependency_object` owns
   `std::vector<Effective_value_entry>` sorted by property index and searched
   by binary search (WPF `EffectiveValueEntry` array). An entry holds: index,

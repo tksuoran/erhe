@@ -1175,6 +1175,9 @@ public:
         for (const std::string& warning : lost.get_warnings()) {
             log_parsers->warn("{}", warning);
         }
+        for (const erhe::gltf::Unresolved_animation_channel& entry : m_entries) {
+            entry.animation->report_refused_channels();
+        }
         m_scene_root->get_scene_exclusivity().mark_stale();
     }
 
