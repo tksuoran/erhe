@@ -362,25 +362,6 @@ auto Mcp_server::action_animation_create_key(const json& args) -> std::string
             animation->get_name(), scene_root->get_name()
         ));
     }
-    if (!animation) {
-        if (!library || (m_context.asset_manager == nullptr)) {
-            return make_error_content("No animation targeted and the keyed scene cannot host a new one");
-        }
-        animation = m_context.asset_manager->create<erhe::scene::Animation>(*scene_root, "Animation");
-        animation->enable_flag_bits(erhe::Item_flags::content | erhe::Item_flags::show_in_ui);
-        m_context.operation_stack->execute_now(
-            make_library_attach_operation(
-                m_context,
-                library,
-                animation,
-                Gltf_source_reference{
-                    .item_name = animation->get_name(),
-                    .item_type = "animation"
-                }
-            )
-        );
-        window->set_animation(animation);
-    }
 
     bool key_translation = true;
     bool key_rotation    = true;
@@ -403,10 +384,6 @@ auto Mcp_server::action_animation_create_key(const json& args) -> std::string
         }
     }
 
-    const float time = args.contains("time") && args["time"].is_number()
-        ? args["time"].get<float>()
-        : player->get_time();
-
     std::vector<Keying_request> requests;
     requests.reserve(nodes.size());
     for (const std::shared_ptr<erhe::scene::Node>& node : nodes) {
@@ -420,8 +397,37 @@ auto Mcp_server::action_animation_create_key(const json& args) -> std::string
         );
     }
 
+    std::string refusal = get_keying_refusal(requests);
+    if (!refusal.empty()) {
+        return make_error_content("animation_create_key: " + refusal + "; nothing was changed");
+    }
+
+    if (!animation) {
+        if (!library || (m_context.asset_manager == nullptr)) {
+            return make_error_content("No animation targeted and the keyed scene cannot host a new one");
+        }
+        animation = m_context.asset_manager->create<erhe::scene::Animation>(*scene_root, "Animation");
+        animation->enable_flag_bits(erhe::Item_flags::content | erhe::Item_flags::show_in_ui);
+        m_context.operation_stack->execute_now(
+            make_library_attach_operation(
+                m_context,
+                library,
+                animation,
+                Gltf_source_reference{
+                    .item_name = animation->get_name(),
+                    .item_type = "animation"
+                }
+            )
+        );
+        window->set_animation(animation);
+    }
+
+    const float time = args.contains("time") && args["time"].is_number()
+        ? args["time"].get<float>()
+        : player->get_time();
+
     const std::size_t channels_before = animation->channels.size();
-    std::shared_ptr<Operation> operation = key_nodes(animation, requests, time);
+    std::shared_ptr<Operation> operation = key_nodes(animation, requests, time, refusal);
     if (!operation) {
         return make_error_content("Nothing to key");
     }

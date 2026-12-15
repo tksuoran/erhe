@@ -5,6 +5,7 @@
 #include "editor_log.hpp"
 #include "app_settings.hpp"
 #include "items.hpp"
+#include "operations/exclusivity_refusal.hpp"
 #include "operations/mesh_primitive_swap.hpp"
 #include "scene/node_physics.hpp"
 #include "scene/node_physics_system.hpp"
@@ -82,6 +83,17 @@ void Mesh_operation::execute(App_context& context)
     if (!scene_lock.is_scene_open()) {
         set_refused("the scene closed before the operation applied");
         return;
+    }
+    // The node may have lost its body and got a channel while the result was computed.
+    for (const Entry& entry : m_entries) {
+        if (entry.after.motion_mode == erhe::physics::Motion_mode::e_none) {
+            continue;
+        }
+        std::string refusal = get_new_binding_refusal(context, *entry.scene_mesh, Physics_binding::rigid_body);
+        if (!refusal.empty()) {
+            set_refused(std::move(refusal));
+            return;
+        }
     }
 
     log_operations->trace("Op Execute Begin {}", describe());

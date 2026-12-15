@@ -4,14 +4,20 @@ add_executable(${_target}
     # The editor sources under test are compiled directly into the test
     # executable: the editor itself is an executable, so there is no editor
     # library to link against. The character types need erhe::physics and glm only; Bot_driver
-    # reads the navigation path result's header-only types.
+    # reads the navigation path result's header-only types. The exclusivity rule reads the three
+    # value groups; the test gives the characters' navigation defaults, which need a Scene_root.
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../scene/animation_physics_exclusivity.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../scene/node_physics.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../bot_driver.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../character_controller.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../character_properties.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../follow_camera.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../game.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../pickup_properties.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../player_driver.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../scripted_driver.cpp
     test_bot_driver.cpp
+    test_animation_physics_exclusivity.cpp
     test_character_controller.cpp
     test_follow_camera.cpp
     test_game.cpp
@@ -28,6 +34,8 @@ target_link_libraries(${_target}
         erhe::file
         erhe::item
         erhe::log
+        erhe::property
+        erhe::scene
         glm::glm-header-only
         GTest::gtest
 )

@@ -4,6 +4,7 @@
 #include "assets/asset_manager.hpp"
 #include "editor_log.hpp"
 #include "level/level_kits.hpp"
+#include "operations/exclusivity_refusal.hpp"
 #include "rig/bone_connect.hpp"
 #include "scene/item_lookup.hpp"
 #include "scene/scene_root.hpp"
@@ -215,7 +216,16 @@ void Property_set_operation::execute(App_context& context)
         return;
     }
     adopt_userships(context);
+    Physics_binding_write_guard guard{context};
+    if (m_item && !m_sub_object.has_value()) {
+        guard.watch(*m_item);
+    }
     const bool applied = apply(context, m_after);
+    if (std::string binding_refusal = guard.get_refusal(); !binding_refusal.empty()) {
+        static_cast<void>(apply(context, m_before));
+        set_refused(std::move(binding_refusal));
+        return;
+    }
     if (!m_follow_ups_recorded) {
         if (!applied) {
             return;
@@ -351,11 +361,20 @@ void Property_set_apply_operation::execute(App_context& context)
 {
     log_operations->trace("Op Execute {}", describe());
     adopt_userships(context);
+    Physics_binding_write_guard guard{context};
+    for (const Target& target : m_targets) {
+        guard.watch(*target.item);
+    }
     for (const Target& target : m_targets) {
         const erhe::property::Dependency_object::Change_batch batch{*target.item};
         for (const erhe::property::Property_set::Entry& entry : m_values.entries()) {
             apply_item_property(context, *target.item, *entry.property, erhe::property::Local_state{entry.value});
         }
+    }
+    if (std::string binding_refusal = guard.get_refusal(); !binding_refusal.empty()) {
+        restore_before(context);
+        set_refused(std::move(binding_refusal));
+        return;
     }
     if (!m_follow_ups_recorded) {
         m_follow_ups_recorded = true;

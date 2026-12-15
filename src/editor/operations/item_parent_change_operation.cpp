@@ -3,6 +3,7 @@
 #include "app_context.hpp"
 #include "app_message_bus.hpp"
 #include "editor_log.hpp"
+#include "operations/exclusivity_refusal.hpp"
 #include "tools/selection_tool.hpp"
 
 #include "erhe_scene/node.hpp"
@@ -56,6 +57,12 @@ void Item_parent_change_operation::execute(App_context& context)
     log_operations->trace("Op Execute {}", describe());
 
     ERHE_VERIFY(m_child->get_parent().lock() == m_parent_before);
+
+    std::string refusal = get_parent_change_refusal(context, *m_child, m_parent_after.get());
+    if (!refusal.empty()) {
+        set_refused(std::move(refusal));
+        return;
+    }
 
     m_parent_before_index = m_child->get_index_in_parent();
     const std::shared_ptr<erhe::scene::Xformable> xformable = std::dynamic_pointer_cast<erhe::scene::Xformable>(m_child);

@@ -1,5 +1,6 @@
 #include "operations/item_insert_remove_operation.hpp"
 #include "editor_item_bits.hpp"
+#include "operations/exclusivity_refusal.hpp"
 #include "operations/item_parent_change_operation.hpp"
 #include "erhe_item/item_host.hpp"
 
@@ -187,6 +188,14 @@ void Item_insert_remove_operation::queue_kit_piece_rows_refresh(App_context& con
 void Item_insert_remove_operation::execute(App_context& context)
 {
     log_operations->trace("Op Execute {}", describe());
+
+    if (m_mode == Mode::insert) {
+        std::string refusal = get_parent_change_refusal(context, *m_item, m_after_parent.get());
+        if (!refusal.empty()) {
+            set_refused(std::move(refusal));
+            return;
+        }
+    }
 
     erhe::Item_host_lock_guard scene_lock{m_item.get()};
 

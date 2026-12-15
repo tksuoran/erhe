@@ -34,6 +34,7 @@
 #include "geometry_graph/geometry_graph_node.hpp"
 #include "items.hpp"
 #include "operations/compound_operation.hpp"
+#include "operations/exclusivity_refusal.hpp"
 #include "operations/geometry_operations.hpp"
 #include "operations/item_insert_remove_operation.hpp"
 #include "operations/item_parent_change_operation.hpp"
@@ -2821,6 +2822,16 @@ auto Mcp_server::place_brush_instance(
 
     const std::string instance_name = args.value("name", "");
 
+    // Asked for a stand-in: the instance is made by the code that also queues its insert.
+    if (!skip_physics && parent) {
+        erhe::scene::Xform instance{instance_name.empty() ? std::string_view{brush.get_name()} : std::string_view{instance_name}};
+        instance.set_value(Node_physics::motion_mode_property, motion_mode);
+        const std::string refusal = get_scene_exclusivity_refusal(instance, Exclusivity_change::reparent, Exclusivity_details{.parent = parent.get()});
+        if (!refusal.empty()) {
+            return make_error_content("brush placement: " + refusal + "; motion_mode none places it without a body");
+        }
+    }
+
     // pose_node: insert an extra rigid (position + rotation, NO scale) node
     // and hang the scaled instance under it as a leaf. Node scale scales the
     // whole subtree, so children of a scaled instance would inherit it; the
@@ -4089,6 +4100,10 @@ auto Mcp_server::action_reparent_item(const json& args) -> std::string
         log_mcp->info("reparent_item refused: {}", refusal.value());
         return make_error_content(refusal.value());
     }
+    const std::string exclusivity_refusal = get_scene_exclusivity_refusal(*item, Exclusivity_change::reparent, Exclusivity_details{.parent = new_parent.get()});
+    if (!exclusivity_refusal.empty()) {
+        return make_error_content("reparent_item: " + exclusivity_refusal + "; nothing was changed");
+    }
 
     std::shared_ptr<Operation> parent_change = std::make_shared<Item_parent_change_operation>(
         new_parent,
@@ -4288,6 +4303,16 @@ auto Mcp_server::action_clipboard_paste(const json& args) -> std::string
     if (child_refusal.has_value()) {
         log_mcp->info("clipboard_paste refused: {}", child_refusal.value());
         return make_error_content(child_refusal.value());
+    }
+
+    for (const std::shared_ptr<erhe::Item_base>& item : m_context.clipboard->get_contents()) {
+        const erhe::Hierarchy* const hierarchy = dynamic_cast<const erhe::Hierarchy*>(item.get());
+        const std::string refusal = (hierarchy != nullptr)
+            ? get_scene_exclusivity_refusal(*hierarchy, Exclusivity_change::reparent, Exclusivity_details{.parent = parent_node.get()})
+            : std::string{};
+        if (!refusal.empty()) {
+            return make_error_content("clipboard_paste: " + refusal + "; nothing was changed");
+        }
     }
 
     const bool pasted = m_context.clipboard->try_paste(parent_node, parent_node->get_child_count());

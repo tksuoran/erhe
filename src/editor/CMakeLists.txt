@@ -275,6 +275,8 @@ erhe_target_sources_grouped(
     game/character_debug_shape.hpp
     game/character_driver.hpp
     game/character_input.hpp
+    game/character_navigation_defaults.cpp
+    game/character_navigation_defaults.hpp
     game/character_properties.cpp
     game/character_properties.hpp
     game/character_settings.hpp
@@ -641,6 +643,8 @@ erhe_target_sources_grouped(
     operations/separate_operation.hpp
     operations/flip_joint_operation.cpp
     operations/flip_joint_operation.hpp
+    operations/exclusivity_refusal.cpp
+    operations/exclusivity_refusal.hpp
     operations/fork_geometry_operation.cpp
     operations/fork_geometry_operation.hpp
     operations/item_set_flag_bits_operation.cpp
@@ -875,6 +879,8 @@ erhe_target_sources_grouped(
     scene/scene_commands.cpp
     scene/scene_commands.hpp
     scene/analytic_hover_provider.hpp
+    scene/animation_physics_exclusivity.cpp
+    scene/animation_physics_exclusivity.hpp
     scene/draw_list_scene_dependencies.cpp
     scene/draw_list_scene_dependencies.hpp
     scene/hover_placement.cpp

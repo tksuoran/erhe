@@ -105,6 +105,9 @@ void Animation_structure_operation::undo(App_context& context)
 
 void Animation_structure_operation::apply(App_context& context, const Animation_state& state)
 {
+    if ((context.animation_player != nullptr) && (context.animation_player->get_animation() == m_animation)) {
+        clear_animated_values_of_dropped_channels(*m_animation.get(), state);
+    }
     restore_animation_state(*m_animation.get(), state);
     if (context.animation_player != nullptr) {
         context.animation_player->on_animation_edited(m_animation);

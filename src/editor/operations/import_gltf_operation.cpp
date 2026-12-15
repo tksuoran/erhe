@@ -126,6 +126,9 @@ void Import_gltf_operation::execute(App_context& context)
         }
     }
     m_compound->execute(context);
+    if (m_compound->is_refused()) {
+        set_refused(m_compound->get_error());
+    }
     update_description();
 }
 

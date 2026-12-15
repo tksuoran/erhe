@@ -147,6 +147,7 @@ auto Operation_stack::queue(const std::shared_ptr<Operation>& operation) -> Oper
         end_recording(*operation);
         if (operation->is_refused()) {
             log_operations->warn("Operation {} refused, not recorded: {}", operation->describe(), operation->get_error());
+            m_refusal_notice = operation->get_error();
             return Operation_outcome::refused;
         }
         m_group.add(operation);
@@ -283,6 +284,7 @@ auto Operation_stack::execute_and_record(const std::shared_ptr<Operation>& opera
     end_recording(*operation);
     if (operation->is_refused()) {
         log_operations->warn("Operation {} refused, not recorded: {}", operation->describe(), operation->get_error());
+        m_refusal_notice = operation->get_error();
         return Operation_outcome::refused;
     }
     if (m_group.is_open()) {
@@ -381,6 +383,7 @@ auto Operation_stack::execute_in_live_edit(const Live_edit_token& token, const s
     end_recording(*operation);
     if (operation->is_refused()) {
         log_operations->warn("Operation {} refused, not recorded: {}", operation->describe(), operation->get_error());
+        m_refusal_notice = operation->get_error();
         return true;
     }
     m_live_edit.add(operation);
@@ -517,6 +520,7 @@ void Operation_stack::update()
         end_recording(*operation);
         if (operation->is_refused()) {
             log_operations->warn("Operation {} refused, not recorded: {}", operation->describe(), operation->get_error());
+            m_refusal_notice = operation->get_error();
             continue;
         }
         m_executed.push_back(std::move(operation));
@@ -742,9 +746,14 @@ auto Operation_stack::refuse_during_play(const std::string_view action) -> bool
     if (refusal.empty()) {
         return false;
     }
+    note_refusal(refusal);
+    return true;
+}
+
+void Operation_stack::note_refusal(const std::string& refusal)
+{
     log_operations->warn("{}", refusal);
     m_refusal_notice = refusal;
-    return true;
 }
 
 auto Operation_stack::refuse_gesture_during_play(const std::string_view action) -> bool

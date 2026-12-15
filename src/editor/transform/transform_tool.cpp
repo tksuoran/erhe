@@ -4000,8 +4000,15 @@ auto Transform_tool::record_transform_operation() -> std::string
                         .key_scale       = key_all || scale_changed
                     }
                 );
+                // The transform edit stands; a node that takes no channel stays without a key.
+                const std::string node_refusal = get_keying_refusal({requests.back()});
+                if (!node_refusal.empty()) {
+                    m_context.operation_stack->note_refusal("Autokey: " + node_refusal);
+                    requests.pop_back();
+                }
             }
-            std::shared_ptr<Operation> keying_operation = key_nodes(animation, requests, player->get_time());
+            std::string                refusal;
+            std::shared_ptr<Operation> keying_operation = key_nodes(animation, requests, player->get_time(), refusal);
             if (keying_operation) {
                 compompound_parameters.operations.push_back(std::move(keying_operation));
                 player->on_animation_edited(animation);

@@ -956,8 +956,11 @@ def section_build_scene():
         E2E_STATE["animation"] = animation_name
         targeted = mutate("set_animation_target", {"scene_name": scene, "animation": animation_name})
         check(S, "set_animation_target", bool(targeted) and targeted.get("target") == animation_name, str(targeted))
-        keyed_a = mutate("animation_create_key", {"nodes": ["P6 Sphere"], "time": 0.0, "paths": ["translation", "rotation"]})
-        keyed_b = mutate("animation_create_key", {"nodes": ["P6 Sphere"], "time": 0.5, "paths": ["translation", "rotation"]})
+        # A node of its own: the shapes carry bodies, and a node with a body takes no key.
+        mutate("create_node", {"scene_name": scene, "name": "P6 Keyed", "position": [2.0, 2.0, 0.0]})
+        check(S, "keyed node created", wait_for_scene_node(scene, "P6 Keyed"))
+        keyed_a = mutate("animation_create_key", {"nodes": ["P6 Keyed"], "time": 0.0, "paths": ["translation", "rotation"]})
+        keyed_b = mutate("animation_create_key", {"nodes": ["P6 Keyed"], "time": 0.5, "paths": ["translation", "rotation"]})
         check(S, "animation_create_key authored keys",
               bool(keyed_a) and keyed_a.get("channels_created") == 2 and bool(keyed_b) and keyed_b.get("keyed_nodes") == 1,
               f"{keyed_a} / {keyed_b}")

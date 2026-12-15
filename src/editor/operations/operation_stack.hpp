@@ -106,6 +106,8 @@ public:
     // refuse_during_play() for a gesture asked every frame: logs and notes once, until the next press clears the notice.
     [[nodiscard]] auto refuse_gesture_during_play(std::string_view action) -> bool;
     [[nodiscard]] auto get_play_hold() const -> Play_hold;
+    // A refusal of an action that made no operation: logged, and shown as the notice.
+    void               note_refusal(const std::string& refusal);
     // The last refusal that followed an action, for the status bar; the next press of any device and the end of the last play clear it.
     [[nodiscard]] auto get_refusal_notice() const -> const std::string&;
     void               clear_refusal_notice();

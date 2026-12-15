@@ -305,6 +305,72 @@ starts from in a first play, after a revert and after a save and reload. `script
 controls and `--only-gate` the refused edits, the held work and two scenes that
 play at once. `doc/plans/physics_play.md` holds what is not built yet.
 
+## Animation and physics on one node
+
+A node is animated or physics-bound, not both: the simulation and an animation
+would write one transform.
+
+- A node is physics-bound when the effective value of one of three properties
+  says so: `Node_physics.motion_mode` other than none (every mode, static and
+  kinematic among them), `Character.kind` other than none, or
+  `Pickup.enabled`. None of the three inherits, so a body binds its own node
+  alone, and a style holds no value of these groups; a reference instance takes
+  the value of its template. A joint binds nothing. A skin joint is a node like
+  any other.
+- A node is animated when an animation of its scene has a channel on it, for
+  any property, applied or not. The channel moves what is below the node when
+  it drives the translation, the rotation or the scale. A channel on a material
+  or the scene animates no node.
+- The rule: a physics-bound node has no channel, and no node above it has a
+  transform channel. A node below a body may be animated.
+- No channel drives a value of the three groups: the keying makes transform
+  channels only.
+
+`scene/animation_physics_exclusivity.hpp` states the rule over nodes and
+channels (`find_exclusivity_conflict()`, `get_exclusivity_refusal()`), with the
+text that names the node and the other side.
+`operations/exclusivity_refusal.hpp` asks it for an edit of a scene. An edit
+that would break the rule is refused and leaves nothing behind:
+
+| Edit | Where it is refused |
+|---|---|
+| a key ("+ Key", autokey, MCP `animation_create_key`) | `get_keying_refusal()`, before `key_nodes()` changes the animation |
+| a value, an expression, a cleared or a pasted value that binds the node, a variant's value, the binding of a geometry graph whose bake has a body | `Property_set_operation`, `Property_set_apply_operation`: the write is taken back |
+| placement (brush, kit, prefab, character, pickup), paste, duplicate, the paste of an animation | `Item_insert_remove_operation`, the insert |
+| a move in the Hierarchy, grouping | `Item_parent_change_operation` |
+| Merge, a mesh operation whose node lost its body meanwhile, Replace of a kit piece | `Merge_operation`, `Mesh_operation`, `Kit_piece_parameters_operation` |
+| MCP `create_physics_body`, which records no operation | the tool |
+| a play with a player behind an animated camera | `Game_play::play()` (`doc/editor/game.md` "Follow camera") |
+
+- A move and an insert answer for the nodes above the new place that are not
+  above the old one, and a value write for a node that was not bound: an edit
+  of a node that a file brought in with both is refused only for what it adds.
+- The operations ask during the first execute of a new undo entry alone
+  (`Operation_stack::is_recording()`). Undo and redo go back to states that
+  were admitted, the open of a file takes what the file holds, and a tool's
+  preview is asked when it is recorded (`doc/editor/operations.md` "Animation
+  or physics").
+- The undo of a key that made a channel takes the applied pose off its target
+  (`clear_animated_values_of_dropped_channels()`), so a node without a channel
+  holds no animated transform.
+- "+ Key" on a node with a body, or above bodies, opens a popup with the
+  refusal and "Remove Body and Insert Key": one undo entry that removes every
+  body in the way and records the keys, the new animation among them. It is not
+  offered when a character, a pickup or a node that cannot be edited is in the
+  way. Autokey records the transform edit and leaves the node without a key.
+- Nothing is asked per frame: the rows and buttons stay enabled, and the
+  refusal follows the press in the status bar.
+
+What brings the two together without one of these edits is not refused: a file
+that holds both, a prefab whose source changed, a geometry graph evaluated
+later, an expression whose input changed, an undo or redo beside MCP
+`create_physics_body`, which is not on the undo stack. `doc/plans/physics_play.md`
+holds the report of those and the refusal of their play.
+
+Checks: `editor_game_tests` `Animation_physics_exclusivity.*` (the rule), the
+`Mcp_test.physics_exclusivity_*` cases and
+`scripts/physics_play_verify.py --only-exclusivity`.
+
 ## Public API / Integration Points
 
 - `Physics_tool::acquire_target()` / `release_target()` -- begin/end physics interaction

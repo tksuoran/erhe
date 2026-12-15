@@ -17,6 +17,7 @@
 #include "content_library/style.hpp"
 #include "grid/grid.hpp"
 #include "grid/grid_tool.hpp"
+#include "operations/exclusivity_refusal.hpp"
 #include "operations/item_insert_remove_operation.hpp"
 #include "operations/library_attach_operation.hpp"
 #include "operations/operation_stack.hpp"
@@ -508,6 +509,12 @@ auto Mcp_server::action_set_item_property(const json& args) -> std::string
         const std::string refusal = m_context.level_kits->check_connector_switch_write(*item, *property, after.value());
         if (!refusal.empty()) {
             return make_error_content("set_item_property: " + refusal + "; nothing was changed (level_set_piece_connectors switches connectors)");
+        }
+    }
+    if (after.has_value() && !sub_object.has_value()) {
+        const std::string refusal = get_value_write_refusal(*item, *property, after.value());
+        if (!refusal.empty()) {
+            return make_error_content("set_item_property: " + refusal + "; nothing was changed");
         }
     }
     const std::optional<erhe::property::Local_state> before = target->read_local_state(*property);

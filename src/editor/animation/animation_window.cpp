@@ -517,15 +517,17 @@ void Animation_window::keying_toolbar()
     {
         const Play_gate_scope play_gate{*m_context.operation_stack, m_play_hold, "Create Key"};
         if (ImGui::SmallButton("+ Key")) {
-            create_key_for_selection();
+            create_key_for_selection(Keying_bodies::refuse);
         }
     }
     if (ImGui::IsItemHovered()) {
         ImGui::SetTooltip(
             "Create keys for the selected objects at the current time on the checked paths (T / R / S).\n"
-            "Missing channels are created; with no animation targeted, a new animation is created."
+            "Missing channels are created; with no animation targeted, a new animation is created.\n"
+            "A node with a rigid body is not keyed, nor one above a body: the press offers to remove the body."
         );
     }
+    key_refused_popup();
     ImGui::SameLine();
     {
         const Play_gate_scope play_gate{*m_context.operation_stack, m_play_hold, "Delete Key"};
@@ -817,7 +819,26 @@ void Animation_window::collect_selected_nodes(std::vector<std::shared_ptr<erhe::
     }
 }
 
-void Animation_window::create_key_for_selection()
+void Animation_window::key_refused_popup()
+{
+    if (!ImGui::BeginPopup("key_refused")) {
+        return;
+    }
+    ImGui::TextUnformatted(m_key_refusal.c_str());
+    if (!m_remove_body_label.empty()) {
+        if (ImGui::Button(m_remove_body_label.c_str())) {
+            create_key_for_selection(Keying_bodies::removed_by_entry);
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::SameLine();
+    }
+    if (ImGui::Button("Cancel")) {
+        ImGui::CloseCurrentPopup();
+    }
+    ImGui::EndPopup();
+}
+
+void Animation_window::create_key_for_selection(const Keying_bodies bodies)
 {
     Animation_player* player = m_context.animation_player;
     if ((player == nullptr) || (m_context.operation_stack == nullptr)) {
@@ -832,7 +853,36 @@ void Animation_window::create_key_for_selection()
         return;
     }
 
+    std::vector<Keying_request> requests;
+    requests.reserve(nodes.size());
+    for (const std::shared_ptr<erhe::scene::Node>& node : nodes) {
+        requests.push_back(
+            Keying_request{
+                .node            = node,
+                .key_translation = m_key_translation,
+                .key_rotation    = m_key_rotation,
+                .key_scale       = m_key_scale
+            }
+        );
+    }
+
+    // Asked before an animation is made for the keys: a refusal leaves nothing behind.
     Compound_operation::Parameters compound_parameters;
+    std::string refusal = get_keying_refusal(requests);
+    if (!refusal.empty()) {
+        compound_parameters.operations = make_remove_body_operations(requests);
+        const std::size_t body_count = compound_parameters.operations.size();
+        if ((bodies == Keying_bodies::refuse) || (body_count == 0)) {
+            m_context.operation_stack->note_refusal(refusal);
+            m_key_refusal = std::move(refusal);
+            m_remove_body_label =
+                (body_count == 0) ? std::string{} :
+                (body_count == 1) ? std::string{"Remove Body and Insert Key"} :
+                fmt::format("Remove {} Bodies and Insert Key", body_count);
+            ImGui::OpenPopup("key_refused");
+            return;
+        }
+    }
 
     // No animation targeted yet: create one in the scene's content library
     // (Unity-record-button style), undoably, and target it.
@@ -859,19 +909,7 @@ void Animation_window::create_key_for_selection()
         );
     }
 
-    std::vector<Keying_request> requests;
-    requests.reserve(nodes.size());
-    for (const std::shared_ptr<erhe::scene::Node>& node : nodes) {
-        requests.push_back(
-            Keying_request{
-                .node            = node,
-                .key_translation = m_key_translation,
-                .key_rotation    = m_key_rotation,
-                .key_scale       = m_key_scale
-            }
-        );
-    }
-    std::shared_ptr<Operation> keying_operation = key_nodes(animation, requests, player->get_time());
+    std::shared_ptr<Operation> keying_operation = key_nodes(animation, requests, player->get_time(), refusal, bodies);
     if (!keying_operation) {
         return;
     }

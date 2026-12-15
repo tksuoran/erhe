@@ -1,6 +1,7 @@
 #pragma once
 
 #include "animation/animation_edit.hpp"
+#include "animation/animation_keying.hpp"
 
 #include "app_message.hpp"
 #include "operations/live_edit.hpp"
@@ -126,7 +127,9 @@ private:
     void channel_row        (std::size_t channel_index);
     void curve_canvas       ();
 
-    void create_key_for_selection();
+    void create_key_for_selection(Keying_bodies bodies);
+    // Offers the removal of the bodies that refused "+ Key".
+    void key_refused_popup();
     void delete_key_for_selection();
     void collect_key_marker_times();
     // Seeks to the nearest key time before / after the current time among
@@ -195,6 +198,10 @@ private:
     bool m_key_translation{true};
     bool m_key_rotation   {true};
     bool m_key_scale      {true};
+
+    // Written where "+ Key" is refused; the popup only reads them.
+    std::string m_key_refusal;
+    std::string m_remove_body_label; // empty: no removal is offered
 
     // Timeline strip state
     Key_marker_source  m_key_marker_source{Key_marker_source::selected_objects};

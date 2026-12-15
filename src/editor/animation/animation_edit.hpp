@@ -164,6 +164,9 @@ public:
 [[nodiscard]] auto capture_animation_state(const erhe::scene::Animation& animation) -> Animation_state;
 void restore_animation_state(erhe::scene::Animation& animation, const Animation_state& state);
 
+// Before `state` is restored over an applied animation: no later apply or clear reaches the channels it drops.
+void clear_animated_values_of_dropped_channels(erhe::scene::Animation& animation, const Animation_state& state);
+
 // The node's current local (parent-from-node) value for an animation path,
 // in glTF component order: translation / scale in xyz, rotation quaternion
 // in xyzw.

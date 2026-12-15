@@ -3,7 +3,9 @@
 #include "app_context.hpp"
 #include "app_message_bus.hpp"
 #include "app_scenes.hpp"
+#include "content_library/content_library.hpp"
 #include "editor_log.hpp"
+#include "scene/animation_physics_exclusivity.hpp"
 #include "scene/scene_root.hpp"
 #include "scene/scene_save_service.hpp"
 #include "scene/viewport_scene_view.hpp"
@@ -13,6 +15,7 @@
 #include "erhe_commands/commands.hpp"
 #include "erhe_commands/input_arguments.hpp"
 #include "erhe_commands/state.hpp"
+#include "erhe_scene/animation.hpp"
 #include "erhe_scene/camera.hpp"
 #include "erhe_scene/node.hpp"
 #include "erhe_utility/thread_roles.hpp"
@@ -24,6 +27,7 @@
 
 #include <algorithm>
 #include <array>
+#include <mutex>
 
 namespace editor {
 
@@ -249,6 +253,10 @@ auto Game_play::play(Scene_root& scene_root, const Play_options& options) -> Sce
             refused.refusal = fmt::format("the player '{}' is not active", player->get_name());
             return refused;
         }
+        refused.refusal = get_camera_refusal(scene_root);
+        if (!refused.refusal.empty()) {
+            return refused;
+        }
     }
 
     const Scene_play_result result = play_scene(m_context, scene_root, options);
@@ -317,11 +325,10 @@ void Game_play::toggle_play()
     }
 }
 
-void Game_play::take_camera(Scene_root& scene_root)
+auto Game_play::find_play_camera(const Scene_root& scene_root) const -> std::shared_ptr<erhe::scene::Camera>
 {
-    m_camera_node.reset();
     if (m_context.scene_views == nullptr) {
-        return;
+        return {};
     }
     // The hovered viewport of the scene, else the last hovered one, else the first viewport that shows it.
     std::shared_ptr<erhe::scene::Camera> camera = camera_of_view(m_context.scene_views->hover_scene_view(), scene_root);
@@ -333,7 +340,28 @@ void Game_play::take_camera(Scene_root& scene_root)
             camera = camera_of_view(view, scene_root);
         }
     }
+    return camera;
+}
+
+auto Game_play::get_camera_refusal(const Scene_root& scene_root) const -> std::string
+{
+    const std::shared_ptr<erhe::scene::Camera> camera  = find_play_camera(scene_root);
+    const std::shared_ptr<Content_library>     library = scene_root.get_content_library();
+    if (!camera || !library) {
+        return {};
+    }
+    const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{library->mutex};
+    const erhe::scene::Animation* const animation = find_animation_of_node(library->get_all<erhe::scene::Animation>(), *camera, Channel_scope::transform);
+    return (animation != nullptr)
+        ? fmt::format("animation '{}' moves the viewport's camera '{}', which follows the player; show another camera", animation->get_name(), camera->get_name())
+        : std::string{};
+}
+
+void Game_play::take_camera(Scene_root& scene_root)
+{
+    const std::shared_ptr<erhe::scene::Camera> camera = find_play_camera(scene_root);
     if (!camera) {
+        m_camera_node.reset();
         log_game->info("play '{}': no viewport shows the scene, the follow camera drives no camera", scene_root.get_name());
         return;
     }

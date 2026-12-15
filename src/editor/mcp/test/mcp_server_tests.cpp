@@ -8925,3 +8925,272 @@ TEST_F(Mcp_test, physics_play_revert_leaves_animation_playback_alone)
     client.call_tool("close_scene", json{{"scene_name", scene}});
     advance_frames(client, 4);
 }
+
+namespace {
+
+// A new scene with a plain node, "free", one above a dynamic body, "group" - "box", and one below it, "leaf".
+class Exclusivity_scene : public Physics_play_scene
+{
+public:
+    explicit Exclusivity_scene(Mcp_client& client)
+        : Physics_play_scene{client, create_new_scene(client)}
+    {
+        EXPECT_FALSE(m_scene.empty());
+        build("create_node",  json{{"name", "free"},  {"position", {4.1, 1.3, 0.7}}});
+        build("create_node",  json{{"name", "group"}, {"position", {0.2, 1.0, 0.0}}});
+        build("create_shape", json{{"shape", "box"}, {"name", "box"}, {"parent_node_name", "group"}, {"position", {0.3, 2.1, -0.9}}, {"motion_mode", "dynamic"}});
+        build("create_node",  json{{"name", "leaf"},  {"parent_node_name", "box"}, {"position", {0.3, 3.1, -0.9}}});
+    }
+    ~Exclusivity_scene()
+    {
+        m_client.call_tool("animation_playback", json{{"autokey", "off"}});
+        m_client.call_tool("close_scene", json{{"scene_name", m_scene}});
+        advance_frames(m_client, 4);
+    }
+    Exclusivity_scene(const Exclusivity_scene&) = delete;
+    auto operator=(const Exclusivity_scene&) -> Exclusivity_scene& = delete;
+
+    void key(const char* const node, const json& paths, const double time = 0.0)
+    {
+        build("animation_create_key", json{{"nodes", {node}}, {"paths", paths}, {"time", time}});
+    }
+
+    // Everything a refused edit must leave as it was; the transforms are the exact values of their floats.
+    auto state() -> json
+    {
+        advance_frames(m_client, 2);
+        json result{{"stacks", stacks()}, {"animations", call("get_scene_animations", json::object())}};
+        for (const char* const name : {"free", "group", "box", "leaf"}) {
+            const json details = call("get_node_details", json{{"node_name", name}});
+            result[name] = json{{"parent", details.at("parent")}, {"local", details.at("local_transform")}, {"children", details.value("children", json::array())}};
+        }
+        return result;
+    }
+
+    void expect_refusal(const char* const tool, json arguments, const std::string& text)
+    {
+        const std::string before = state().dump();
+        arguments["scene_name"] = m_scene;
+        const Mcp_client::Tool_result result = m_client.call_tool(tool, arguments);
+        EXPECT_TRUE(result.is_error) << tool << " " << arguments.dump();
+        EXPECT_NE(result.text.find(text), std::string::npos) << tool << ": " << result.text;
+        EXPECT_EQ(state().dump(), before) << tool << " left something behind";
+    }
+
+    // For an edit whose operation refuses itself: the call reads as queued.
+    void expect_dropped(const char* const tool, const json& arguments)
+    {
+        const std::string before = state().dump();
+        call(tool, arguments);
+        EXPECT_EQ(state().dump(), before) << tool << " " << arguments.dump();
+    }
+
+    auto property(const char* const item, const std::string& name) -> std::string
+    {
+        const json properties = call("get_item_properties", json{{"item_name", item}}).at("properties");
+        for (const json& entry : properties) {
+            if (entry.value("name", "") == name) {
+                return entry.at("value").is_string() ? entry.at("value").get<std::string>() : entry.at("value").dump();
+            }
+        }
+        return {};
+    }
+};
+
+} // namespace
+
+// doc/editor/physics.md "Animation and physics on one node": no channel on a physics-bound node or above one.
+TEST_F(Mcp_test, physics_exclusivity_refuses_a_key_on_and_above_a_body)
+{
+    Mcp_client&       client = Mcp_env::get().client();
+    Exclusivity_scene scene{client};
+
+    scene.expect_refusal("animation_create_key", json{{"nodes", {"box"}}, {"time", 0.5}}, "'box' has a rigid body; remove the body to key it");
+    for (const char* const path : {"translation", "rotation", "scale"}) {
+        scene.expect_refusal(
+            "animation_create_key", json{{"nodes", {"group"}}, {"paths", {path}}},
+            "'box' has a rigid body and is below 'group'; remove the body to key the transform of 'group'"
+        );
+    }
+    // One refused node refuses the call whole.
+    scene.expect_refusal("animation_create_key", json{{"nodes", {"free", "box"}}}, "'box' has a rigid body");
+
+    scene.build("set_item_property", json{{"item_name", "free"}, {"property", "Character.kind"}, {"value", "bot"}});
+    scene.expect_refusal("animation_create_key", json{{"nodes", {"free"}}}, "'free' is a character; set its Character Kind to none to key it");
+    scene.build("set_item_property", json{{"item_name", "free"}, {"property", "Character.kind"}, {"value", "none"}});
+    scene.build("set_item_property", json{{"item_name", "free"}, {"property", "Pickup.enabled"}, {"value", true}});
+    scene.expect_refusal("animation_create_key", json{{"nodes", {"free"}}}, "'free' is a pickup; turn its Pickup off to key it");
+    scene.build("set_item_property", json{{"item_name", "free"}, {"property", "Pickup.enabled"}, {"value", nullptr}});
+
+    // No path names a physics value.
+    for (const char* const path : {"Node_physics.mass", "Node_physics.motion_mode", "Character.walk_speed", "Pickup.radius"}) {
+        scene.expect_refusal("animation_create_key", json{{"nodes", {"free"}}, {"paths", {path}}}, "Unknown path");
+    }
+
+    scene.key("leaf", json{"translation"});
+    scene.key("free", json{"translation", "rotation", "scale"});
+    EXPECT_EQ(scene.call("get_scene_animations", json::object()).at("animations").at(0).at("channels").size(), 4u);
+}
+
+// The other way: nothing gives a keyed node, or one below it, a body, a character or a pickup.
+TEST_F(Mcp_test, physics_exclusivity_refuses_a_body_on_and_below_a_keyed_node)
+{
+    Mcp_client&       client = Mcp_env::get().client();
+    Exclusivity_scene scene{client};
+    scene.build("create_node", json{{"name", "free_child"}, {"parent_node_name", "free"}, {"position", {4.1, 2.3, 0.7}}});
+    scene.key("free", json{"scale"});
+    const std::string animation = scene.call("get_scene_animations", json::object()).at("animations").at(0).at("name").get<std::string>();
+    const std::string on    = "'free' is animated by '" + animation + "'; remove its channels to ";
+    const std::string under = "'free_child' is below 'free', which '" + animation + "' moves; remove the transform channels of 'free' to ";
+
+    const json box = json{{"shape", "box"}, {"half_extents", {0.5, 0.5, 0.5}}};
+    for (const char* const motion_mode : {"static", "kinematic", "dynamic"}) {
+        json arguments = box;
+        arguments["motion_mode"] = motion_mode;
+        arguments["node_name"]   = "free";
+        scene.expect_refusal("create_physics_body", arguments, on + "give 'free' a rigid body");
+        arguments["node_name"]   = "free_child";
+        scene.expect_refusal("create_physics_body", arguments, under + "give 'free_child' a rigid body");
+    }
+    scene.expect_refusal("set_item_property", json{{"item_name", "free"},       {"property", "Node_physics.motion_mode"}, {"value", "Static"}}, on + "give 'free' a rigid body");
+    scene.expect_refusal("set_item_property", json{{"item_name", "free"},       {"property", "Character.kind"},           {"value", "player"}}, on + "make 'free' a character");
+    scene.expect_refusal("set_item_property", json{{"item_name", "free_child"}, {"property", "Pickup.enabled"},           {"value", true}},     under + "make 'free_child' a pickup");
+
+    const std::string moves = "'box' has a rigid body and '" + animation + "' moves 'free'; ";
+    scene.expect_refusal("reparent_item", json{{"item_name", "group"}, {"parent_name", "free_child"}}, moves + "'group' cannot go below 'free'");
+    const int box_id = scene.call("get_node_details", json{{"node_name", "box"}}).at("id").get<int>();
+    scene.call("clipboard_copy_nodes", json{{"node_ids", {box_id}}});
+    scene.expect_refusal("clipboard_paste", json{{"parent_name", "free"}}, moves + "'box' cannot go below 'free'");
+    scene.expect_refusal(
+        "create_shape", json{{"shape", "box"}, {"name", "placed"}, {"parent_node_name", "free"}, {"motion_mode", "static"}, {"pose_node", true}},
+        "'placed' has a rigid body and '" + animation + "' moves 'free'"
+    );
+    // Without a body the same placement goes in.
+    scene.build("create_shape", json{{"shape", "box"}, {"name", "placed"}, {"parent_node_name", "free"}, {"motion_mode", "none"}});
+
+    // Nothing moves the keyed node's siblings and what is above it.
+    scene.build("reparent_item", json{{"item_name", "free"}, {"parent_name", "leaf"}});
+    scene.build("set_item_property", json{{"item_name", "leaf"}, {"property", "Pickup.enabled"}, {"value", true}});
+}
+
+// What binds a node past its local value: an expression's result, which the operation sees after its write; a style
+// holds no value of the three groups.
+TEST_F(Mcp_test, physics_exclusivity_refuses_an_expression_that_binds_a_keyed_node)
+{
+    Mcp_client&       client = Mcp_env::get().client();
+    Exclusivity_scene scene{client};
+    scene.key("free", json{"translation"});
+    scene.expect_dropped("set_item_property", json{{"item_name", "free"}, {"property", "Pickup.enabled"}, {"expression", "1"}});
+    scene.build("set_item_property", json{{"item_name", "leaf"}, {"property", "Pickup.enabled"}, {"expression", "1"}});
+    EXPECT_EQ(scene.property("leaf", "Pickup.enabled"), "true");
+    // It binds nothing yet: what its inputs turn it into later is the play's refusal.
+    scene.build("set_item_property", json{{"item_name", "free"}, {"property", "Pickup.enabled"}, {"expression", "0"}});
+
+    const int style = scene.build("create_style", json{{"name", "physical"}}).at("style").at("id").get<int>();
+    for (const char* const property : {"Node_physics.motion_mode", "Character.kind", "Pickup.enabled"}) {
+        scene.expect_refusal("set_item_property", json{{"item_id", style}, {"property", property}, {"value", "none"}}, "has no property");
+    }
+}
+
+// Admitted edits with undo and redo meet no conflict, and an undone key leaves no pose on the node.
+TEST_F(Mcp_test, physics_exclusivity_follows_undo_and_redo)
+{
+    Mcp_client&       client = Mcp_env::get().client();
+    Exclusivity_scene scene{client};
+    const json authored = scene.local_transform("free");
+    const json body     = json{{"item_name", "free"}, {"property", "Node_physics.motion_mode"}, {"value", "Dynamic"}};
+    const auto step     = [&client](const char* const tool) {
+        ASSERT_FALSE(client.call_tool(tool, json::object()).is_error) << tool;
+        ASSERT_TRUE(wait_until_idle(client, 10000));
+    };
+
+    scene.key("free", json{"translation"});
+    scene.expect_refusal("set_item_property", body, "'free' is animated by");
+    step("undo");
+    EXPECT_EQ(scene.local_transform("free").dump(), authored.dump());
+    scene.build("set_item_property", body);
+    scene.expect_refusal("animation_create_key", json{{"nodes", {"free"}}}, "'free' has a rigid body");
+    step("undo");
+    step("redo");
+    scene.expect_refusal("animation_create_key", json{{"nodes", {"free"}}}, "'free' has a rigid body");
+    step("undo");
+    scene.key("free", json{"translation"});
+    scene.build("set_node_transform", json{{"node_name", "free"}, {"translation", {7.0, 1.0, 0.0}}});
+    scene.key("free", json{"translation"}, 1.0);
+    const json moved = scene.local_transform("free");
+
+    // Paused between the keys, then the keys are undone: the node holds its authored transform again.
+    ASSERT_FALSE(client.call_tool("animation_playback", json{{"action", "pause"}, {"time", 0.5}}).is_error);
+    advance_frames(client, 2);
+    EXPECT_NE(scene.local_transform("free").dump(), moved.dump());
+    step("undo"); // the key at 1 s
+    step("undo"); // the move
+    step("undo"); // the key at 0 s, and the channel
+    advance_frames(client, 2);
+    EXPECT_EQ(scene.local_transform("free").dump(), authored.dump()) << "the pose stays on a node without a channel";
+    scene.build("set_item_property", body);
+}
+
+// A pasted animation brings its channels back to the nodes they name.
+TEST_F(Mcp_test, physics_exclusivity_refuses_the_paste_of_an_animation_of_a_body)
+{
+    Mcp_client&       client = Mcp_env::get().client();
+    Exclusivity_scene scene{client};
+    scene.key("free", json{"translation"});
+    const json animation = scene.call("get_scene_animations", json::object()).at("animations").at(0);
+    EXPECT_EQ(scene.call("clipboard_copy_nodes", json{{"node_ids", {animation.at("id")}}}).at("copied_count"), 1);
+    scene.build("clipboard_paste", json::object());
+    EXPECT_EQ(scene.call("get_scene_animations", json::object()).at("animations").size(), 2u) << "a paste that breaks nothing";
+    for (int i = 0; i < 3; ++i) { // the paste, the key, the new animation
+        ASSERT_FALSE(client.call_tool("undo", json::object()).is_error);
+        ASSERT_TRUE(wait_until_idle(client, 10000));
+    }
+    EXPECT_TRUE(scene.call("get_scene_animations", json::object()).at("animations").empty());
+    scene.build("set_item_property", json{{"item_name", "free"}, {"property", "Pickup.enabled"}, {"value", true}});
+    scene.expect_refusal("clipboard_paste", json::object(), "'free' is a pickup; turn its Pickup off to key it");
+}
+
+// Autokey: the transform edit of a body is recorded, its key is not.
+TEST_F(Mcp_test, physics_exclusivity_autokey_leaves_a_body_without_a_key)
+{
+    Mcp_client&       client = Mcp_env::get().client();
+    Exclusivity_scene scene{client};
+    scene.key("free", json{"translation"});
+    ASSERT_FALSE(client.call_tool("animation_playback", json{{"autokey", "all"}, {"time", 1.0}}).is_error);
+    const json        animations = scene.call("get_scene_animations", json::object());
+    const std::size_t depth      = scene.stacks().at("undo").size();
+    const json        before     = scene.local_transform("box");
+
+    EXPECT_EQ(scene.call("select_items", json{{"paths", {"group/box"}}}).value("selected_count", 0), 1);
+    advance_frames(client, 2);
+    scene.build("transform_selection", json{{"translation", {1.0, 0.0, 0.0}}});
+    EXPECT_NE(scene.local_transform("box").dump(), before.dump());
+    EXPECT_EQ(scene.call("get_scene_animations", json::object()).dump(), animations.dump());
+    EXPECT_EQ(scene.stacks().at("undo").size(), depth + 1);
+
+    EXPECT_EQ(scene.call("select_items", json{{"paths", {"free"}}}).value("selected_count", 0), 1);
+    advance_frames(client, 2);
+    scene.build("transform_selection", json{{"translation", {1.0, 0.0, 0.0}}});
+    EXPECT_NE(scene.call("get_scene_animations", json::object()).dump(), animations.dump()) << "autokey keys nothing at all";
+}
+
+// doc/editor/game.md "Follow camera": the follow camera writes its camera node, so no animation moves it.
+TEST_F(Mcp_test, physics_exclusivity_refuses_a_player_play_behind_an_animated_camera)
+{
+    Mcp_client&       client = Mcp_env::get().client();
+    Exclusivity_scene scene{client};
+    const int         player = scene.build("character_create", json{{"name", "hero"}, {"position", {0.0, 0.0, 5.0}}}).at("node_id").get<int>();
+    const json        play   = json{{"player_node_id", player}, {"round", false}};
+    scene.call("game_play", play);
+    const json camera = scene.call("get_game_state", json::object()).at("camera").at("node_id");
+    scene.call("game_stop", json::object());
+    ASSERT_TRUE(camera.is_number()) << "no viewport shows the new scene";
+    ASSERT_TRUE(wait_until_idle(client, 10000));
+
+    const std::string name = scene.call("get_node_details", json{{"node_id", camera}}).at("name").get<std::string>();
+    scene.key(name.c_str(), json{"rotation"});
+    scene.expect_refusal("game_play", play, "moves the viewport's camera '" + name + "', which follows the player; show another camera");
+    // A play without a player has no follow camera.
+    scene.play_for(4);
+    scene.call("physics_stop", json{{"result", "revert"}});
+}

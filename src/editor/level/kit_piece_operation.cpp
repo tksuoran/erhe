@@ -10,6 +10,7 @@
 #include "editor_item_bits.hpp"
 #include "editor_log.hpp"
 #include "erhe_scene/scene.hpp"
+#include "operations/exclusivity_refusal.hpp"
 #include "operations/mesh_primitive_swap.hpp"
 #include "scene/node_physics.hpp"
 #include "scene/node_physics_system.hpp"
@@ -101,6 +102,13 @@ void Kit_piece_parameters_operation::apply(App_context& context, const Kit_piece
 void Kit_piece_parameters_operation::execute(App_context& context)
 {
     log_operations->trace("Op Execute {}", describe());
+    if (m_after.motion_mode != erhe::physics::Motion_mode::e_none) {
+        std::string refusal = get_new_binding_refusal(context, *m_mesh, Physics_binding::rigid_body);
+        if (!refusal.empty()) {
+            set_refused(std::move(refusal));
+            return;
+        }
+    }
     apply(context, m_after);
 }
 

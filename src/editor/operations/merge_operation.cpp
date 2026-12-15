@@ -7,6 +7,7 @@
 #include "tools/selection_tool.hpp"
 #include "scene/node_physics.hpp"
 #include "scene/node_physics_system.hpp"
+#include "operations/exclusivity_refusal.hpp"
 #include "operations/mesh_operation.hpp"
 #include "operations/mesh_primitive_swap.hpp"
 #include "scene/scene_root.hpp"
@@ -194,6 +195,15 @@ void Merge_operation::execute(App_context& context)
 
     auto* const scene_root = static_cast<Scene_root*>(m_sources.front().node->node_data.host);
     if (scene_root == nullptr) {
+        return;
+    }
+
+    // The merged node takes the sources' bodies as one.
+    std::string refusal = m_combined_collision_shape
+        ? get_new_binding_refusal(context, *m_sources.front().node, Physics_binding::rigid_body)
+        : std::string{};
+    if (!refusal.empty()) {
+        set_refused(std::move(refusal));
         return;
     }
 

@@ -451,6 +451,25 @@ before a save or a live edit:
   lightmap bake writes its tiles to files. Neither starts during a play, nor do
   Save All Tiles and Clear All Tiles.
 
+## Animation or physics
+
+A node is animated or physics-bound, not both (`doc/editor/physics.md`
+"Animation and physics on one node" has the rule and the operations that ask
+it). The operations ask `operations/exclusivity_refusal.hpp` in their first
+execute and refuse themselves (`set_refused()`), so a compound takes its
+earlier children back and nothing is recorded:
+
+- `get_parent_change_refusal()` before an insert or a parent change,
+  `get_new_binding_refusal()` before an operation gives a node a body, and
+  `Physics_binding_write_guard` around a property write, which compares what the
+  node's effective values say before and after it.
+- They answer only while the stack records a new entry
+  (`Operation_stack::is_recording()`): never in undo or redo, in the operations
+  a file's open executes, or in a tool's preview.
+- A refusal that follows an action, this one and every other operation's that
+  refuses itself, is the status bar's notice (`get_refusal_notice()`).
+  `note_refusal()` sets it for an action that made no operation.
+
 ## Public API / Integration Points
 
 - `Operation_stack::queue()` -- queue an operation for execution

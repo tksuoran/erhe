@@ -1,8 +1,6 @@
 #include "game/character_properties.hpp"
 
-#include "config/generated/navigation_settings.hpp"
-#include "config/generated/scene_export_settings.hpp"
-#include "scene/scene_root.hpp"
+#include "game/character_navigation_defaults.hpp"
 
 #include "erhe_property/attached_group.hpp"
 #include "erhe_property/enum_info.hpp"
@@ -75,21 +73,6 @@ namespace {
 
 const Character_settings c_defaults{};
 
-// The navigation settings the scene's characters default to (R4 of doc/plans/simple_game.md).
-[[nodiscard]] auto get_navigation_defaults(const Dependency_object& object) -> Navigation_settings
-{
-    const erhe::scene::Node* const node = dynamic_cast<const erhe::scene::Node*>(&object);
-    if (node == nullptr) {
-        return Navigation_settings{};
-    }
-    const Scene_root* const scene_root = dynamic_cast<const Scene_root*>(node->get_item_host());
-    if (scene_root == nullptr) {
-        return Navigation_settings{};
-    }
-    const std::optional<Scene_export_settings>& export_settings = scene_root->get_scene_settings().export_settings;
-    return export_settings.has_value() ? export_settings->navigation : Navigation_settings{};
-}
-
 // A setting is never below `min`, so a controller is always made from values its backend accepts.
 [[nodiscard]] auto make_setting_metadata(
     const float                                       default_value,
@@ -147,19 +130,19 @@ const Character_settings c_defaults{};
 
 const Property<float> Character::radius_property = register_setting(
     "radius", c_defaults.radius, 0.05f, {}, "Radius", "Capsule radius, meters; defaults to the scene's navigation agent radius",
-    [](const Dependency_object& object) -> Property_value { return get_navigation_defaults(object).agent_radius; }
+    [](const Dependency_object& object) -> Property_value { return get_character_navigation_defaults(object).radius; }
 );
 const Property<float> Character::height_property = register_setting(
     "height", c_defaults.height, 0.2f, {}, "Height", "Feet to the top of the capsule, meters, at least twice the radius; defaults to the scene's navigation agent height",
-    [](const Dependency_object& object) -> Property_value { return get_navigation_defaults(object).agent_height; }
+    [](const Dependency_object& object) -> Property_value { return get_character_navigation_defaults(object).height; }
 );
 const Property<float> Character::max_slope_property = register_setting(
     "max_slope", c_defaults.max_slope, 0.0f, 89.0f, "Max Slope", "Steepest walkable ground, degrees from up; defaults to the scene's navigation agent max slope",
-    [](const Dependency_object& object) -> Property_value { return get_navigation_defaults(object).agent_max_slope; }
+    [](const Dependency_object& object) -> Property_value { return get_character_navigation_defaults(object).max_slope; }
 );
 const Property<float> Character::max_climb_property = register_setting(
     "max_climb", c_defaults.max_climb, 0.0f, {}, "Max Climb", "Highest ledge stepped up, meters; defaults to the scene's navigation agent max climb",
-    [](const Dependency_object& object) -> Property_value { return get_navigation_defaults(object).agent_max_climb; }
+    [](const Dependency_object& object) -> Property_value { return get_character_navigation_defaults(object).max_climb; }
 );
 const Property<float> Character::mass_property                = register_setting("mass",                c_defaults.mass,                0.1f, {},   "Mass",                "kg; presses on what the character stands on");
 const Property<float> Character::max_push_force_property      = register_setting("max_push_force",      c_defaults.max_push_force,      0.0f, {},   "Max Push Force",      "N; the most the character pushes a dynamic body with");

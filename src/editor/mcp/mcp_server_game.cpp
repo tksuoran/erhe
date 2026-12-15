@@ -355,17 +355,18 @@ auto Mcp_server::action_character_create(const json& args) -> std::string
             glm::angleAxis(yaw, glm::vec3{0.0f, 1.0f, 0.0f})
         }
     );
-    m_context.operation_stack->execute_now(
-        std::make_shared<Item_insert_remove_operation>(
-            Item_insert_remove_operation::Parameters{
-                .context         = m_context,
-                .item            = node,
-                .parent          = std::static_pointer_cast<erhe::Hierarchy>(scene_root->get_scene().get_root_node()),
-                .mode            = Item_insert_remove_operation::Mode::insert,
-                .index_in_parent = std::numeric_limits<std::size_t>::max() // last child
-            }
-        )
+    const std::shared_ptr<Item_insert_remove_operation> insert = std::make_shared<Item_insert_remove_operation>(
+        Item_insert_remove_operation::Parameters{
+            .context         = m_context,
+            .item            = node,
+            .parent          = std::static_pointer_cast<erhe::Hierarchy>(scene_root->get_scene().get_root_node()),
+            .mode            = Item_insert_remove_operation::Mode::insert,
+            .index_in_parent = std::numeric_limits<std::size_t>::max() // last child
+        }
     );
+    if (m_context.operation_stack->execute_now(insert) == Operation_outcome::refused) {
+        return make_error_content("character_create: " + insert->get_error() + "; nothing was changed");
+    }
     log_mcp->info("character_create: '{}' ({}) in '{}'", node->get_name(), c_str(kind), scene_root->get_name());
     return make_json_content({
         {"scene_name", scene_root->get_name()},

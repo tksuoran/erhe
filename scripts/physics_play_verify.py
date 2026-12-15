@@ -42,8 +42,14 @@ their floats.
   selected by a click, its drag is refused. Controls that edit no scene stay enabled, and an empty block takes no space.
   The same controls work after the stop.
 
+- exclusivity: a node is animated or physics-bound, not both (doc/editor/physics.md "Animation and physics on one node"),
+  where the edit has no MCP tool that reports the refusal. The Animation window's "+ Key" on and above bodies: refused
+  with the text in its popup and the status bar, and "Remove Body and Insert Key" as one undo entry. The Hierarchy's
+  drag of a body under a keyed node, the binding of a geometry graph with a body to one, Merge onto a keyed mesh,
+  Replace of a keyed kit piece without a body: each leaves the scene as it was and names the refusal. A file with both on one node loads whole.
+
 Usage: python3 scripts/physics_play_verify.py [--editor <binary>] [--cwd <working directory>] [--only-default] [--only-ends] [--only-bodies]
-       [--only-controls] [--only-gate] [--only-affordances] [--screenshot-dir <directory>]
+       [--only-controls] [--only-gate] [--only-affordances] [--only-exclusivity] [--screenshot-dir <directory>]
 """
 
 import argparse
@@ -873,10 +879,10 @@ def run_gate(editor, work):
     check("gate: the group logs no warning or error but the refusals", lines == [], "; ".join(lines[:3])[:400])
 
 
-def notice_texts(editor):
+def notice_texts(editor, text=PROVOKED):
     """The status bar's refusal of the last action."""
     items = editor.call("get_imgui_items", {"limit": 5000})["items"]
-    return [item["label"] for item in items if ("StatusBar" in item.get("window", "")) and (PROVOKED in item.get("label", ""))]
+    return [item["label"] for item in items if ("StatusBar" in item.get("window", "")) and (text in item.get("label", ""))]
 
 
 def tooltip_texts(editor, text):
@@ -1204,6 +1210,179 @@ def run_affordances(editor, work, screenshot_dir):
     check("affordances: the group logs no warning or error but the refusals", lines == [], "; ".join(lines[:3])[:400])
 
 
+def motion_mode(scene, name):
+    properties = scene.call("get_item_properties", item_name=name)["properties"]
+    return {entry["name"]: entry["value"] for entry in properties}.get("Node_physics.motion_mode")
+
+
+def exclusivity_state(scene, names):
+    """What a refused edit leaves as it was."""
+    return (scene.transforms(names), {name: motion_mode(scene, name) for name in names}, scene.call("get_scene_animations"), undo_entries(scene.editor))
+
+
+def press_insert_key(editor, scene, name):
+    """Selects the node and presses "+ Key"; the labels of the popup a refusal opens."""
+    scene.call("select_items", paths=[name])
+    editor.call("set_window_visibility", {"title": "Animation", "visible": True, "focus": True})
+    editor.wait_frames(8)
+    editor.call("imgui_click", {"window": "Animation", "label": "+ Key"})
+    editor.wait_frames(4)
+    return [item["label"] for item in editor.call("get_imgui_items", {"limit": 5000})["items"] if item.get("window", "").startswith("##Popup")]
+
+
+def press_popup_button(editor, label):
+    item = popup_items(editor, label)[0]
+    click_at(editor, item)
+    editor.wait_idle()
+
+
+def check_exclusivity_insert_key(editor, screenshot_dir):
+    scene   = Scene(editor)
+    names   = NODES + ("Shelf", "Floor")
+    start   = exclusivity_state(scene, names)
+    refusal = "'Box' has a rigid body; remove the body to key it"
+
+    labels = press_insert_key(editor, scene, "Box")
+    check("exclusivity: + Key on a body keys nothing, makes no animation and offers the removal",
+          (exclusivity_state(scene, names) == start) and ("Remove Body and Insert Key" in labels) and ("Cancel" in labels), f"{labels}")
+    check("exclusivity: the refusal is in the status bar", len(notice_texts(editor, refusal)) == 1, f"{notice_texts(editor, 'rigid body')}")
+    if screenshot_dir:
+        editor.call("capture_screenshot", {"path": os.path.join(screenshot_dir, "exclusivity_insert_key.png")})
+    press_popup_button(editor, "Cancel")
+    check("exclusivity: Cancel changes nothing and the press clears the status bar", (exclusivity_state(scene, names) == start) and (notice_texts(editor, refusal) == []))
+
+    press_insert_key(editor, scene, "Box")
+    press_popup_button(editor, "Remove Body and Insert Key")
+    keyed      = exclusivity_state(scene, names)
+    animations = keyed[2]["animations"]
+    check("exclusivity: Remove Body and Insert Key removes the body and keys the node in one entry",
+          (motion_mode(scene, "Box") in (None, "None")) and (len(animations) == 1) and (len(animations[0]["channels"]) == 3)
+          and (keyed[0] == start[0]) and (len(keyed[3]) == len(start[3]) + 1), f"{motion_mode(scene, 'Box')} {animations} {keyed[3][len(start[3]):]}")
+    editor.call("undo")
+    editor.wait_idle()
+    check("exclusivity: its undo brings the body back and leaves no key", exclusivity_state(scene, names) == start, f"{motion_mode(scene, 'Box')}")
+    check("exclusivity: the body is at rest at its node", scene.bodies_rest_at_nodes() == [], f"{scene.bodies_rest_at_nodes()}")
+    editor.call("redo")
+    editor.wait_idle()
+    check("exclusivity: the redo gives the keyed node again", exclusivity_state(scene, names) == keyed)
+    editor.call("undo")
+    editor.wait_idle()
+
+    # The chain: a node with a body, a plain one and another body below it.
+    labels = press_insert_key(editor, scene, "Chain Top")
+    check("exclusivity: + Key above a second body offers the removal of both", "Remove 2 Bodies and Insert Key" in labels, f"{labels}")
+    press_popup_button(editor, "Remove 2 Bodies and Insert Key")
+    modes = [motion_mode(scene, name) for name in ("Chain Top", "Chain Bottom")]
+    check("exclusivity: both bodies are gone in one entry", all(mode in (None, "None") for mode in modes) and (len(undo_entries(editor)) == len(start[3]) + 1), f"{modes}")
+    editor.call("undo")
+    editor.wait_idle()
+    check("exclusivity: its undo gives both back", exclusivity_state(scene, names) == start)
+
+    scene.call("set_item_property", item_name="Shelf", property="Character.kind", value="bot")
+    editor.wait_idle()
+    labels = press_insert_key(editor, scene, "Shelf")
+    check("exclusivity: + Key on a character offers no removal", (len(notice_texts(editor, "'Shelf' is a character")) == 1) and ("Cancel" in labels) and not any("Insert Key" in label for label in labels), f"{labels}")
+    press_popup_button(editor, "Cancel")
+    editor.close(scene.name)
+
+
+def check_exclusivity_edits(editor):
+    """Edits of the user interface that would bring a body to a keyed node: each drops its operation."""
+    scene = Scene(editor)
+    scene.call("animation_create_key", nodes=["Shelf"], paths=["translation"], time=0.0)
+    editor.wait_idle()
+    names = NODES + ("Shelf",)
+    start = exclusivity_state(scene, names)
+    window, box = hierarchy_row(editor, "Box")
+    shelf = named_item(window_items(editor, window), "Shelf")
+    editor.call("mouse_drag", {"from": [box["center_x"], box["center_y"]], "to": [shelf["center_x"], shelf["center_y"]], "frames": 10})
+    editor.wait_frames(6)
+    moves = "'Box' has a rigid body and 'Animation' moves 'Shelf'; 'Box' cannot go below 'Shelf'"
+    check("exclusivity: a Hierarchy drag of a body under a keyed node moves nothing and names the refusal",
+          (exclusivity_state(scene, names) == start) and (len(notice_texts(editor, moves)) == 1), f"{scene.details('Box')['parent']} {notice_texts(editor, 'rigid body')}")
+
+    scene.call("create_shape", shape="box", name="Plate", position=[6.0, 1.0, 0.0], motion_mode="none")
+    scene.call("level_place_pieces", pieces=[{"shape": "nature.grass_tuft", "position": [0.0, 0.0, 8.0], "name": "Tuft"}])
+    editor.wait_idle()
+    for name in ("Plate", "Tuft"):
+        scene.call("animation_create_key", nodes=[name], paths=["translation"], time=0.0)
+        editor.wait_idle()
+    names += ("Plate", "Tuft")
+    start = exclusivity_state(scene, names)
+    # A geometry graph whose baked output has a body gives it to the node that is bound to it, in the write itself.
+    scene.call("create_graph_mesh", name="Solid")
+    ids = {kind: editor.call("geometry_graph_add_node", {"type": kind})["id"] for kind in ("box", "output")}
+    editor.call("geometry_graph_connect", {"source_node_id": ids["box"], "sink_node_id": ids["output"]})
+    editor.call("geometry_graph_set_parameter", {"node_id": ids["output"], "parameters": {"physics": True}})
+    scene.call("create_node", name="Bound", position=[-6.0, 1.0, 0.0])
+    editor.wait_idle()
+    scene.call("set_node_graph_mesh", node_name="Bound", graph_mesh="Solid")
+    editor.call("get_geometry_graph")
+    editor.wait_idle()
+    start = exclusivity_state(scene, names)
+    scene.call("set_item_property", item_name="Shelf", property="Geometry_graph_mesh.graph_mesh", value="Solid")
+    editor.wait_frames(8)
+    bound = "'Shelf' is animated by 'Animation'; remove its channels to give 'Shelf' a rigid body"
+    check("exclusivity: the binding of a graph with a body to a keyed node is taken back and names the refusal",
+          (motion_mode(scene, "Bound") == "Static") and (exclusivity_state(scene, names) == start) and (len(notice_texts(editor, bound)) == 1),
+          f"{motion_mode(scene, 'Bound')} {motion_mode(scene, 'Shelf')} {notice_texts(editor, 'rigid body')} {undo_entries(editor)[len(start[3]):]}")
+
+    # The merged node takes the sources' bodies as one; the last item is the one that stays.
+    scene.call("select_items", paths=["Box", "Plate"])
+    editor.wait_frames(4)
+    scene.call("Geometry.Merge")
+    editor.wait_idle()
+    merged = "'Plate' is animated by 'Animation'; remove its channels to give 'Plate' a rigid body"
+    check("exclusivity: Merge of a body onto a keyed mesh merges nothing and names the refusal",
+          (exclusivity_state(scene, names) == start) and (len(notice_texts(editor, merged)) == 1), f"{notice_texts(editor, 'rigid body')} {undo_entries(editor)[len(start[3]):]}")
+
+    refusal = scene.refusal("level_replace_pieces", node_ids=[scene.details("Tuft")["id"]], shape="nature.rock")
+    check("exclusivity: Replace of a keyed kit piece without a body by a shape with one is refused whole",
+          ("'Tuft' is animated by 'Animation'" in str(refusal)) and (exclusivity_state(scene, names) == start), f"{refusal}")
+    editor.close(scene.name)
+
+
+def check_exclusivity_file(editor, work):
+    """A file with a body and a channel on one node, as another program writes it: nothing is dropped."""
+    scene = Scene(editor)
+    scene.call("animation_create_key", nodes=["Shelf"], paths=["translation"], time=0.0)
+    editor.wait_idle()
+    path = os.path.join(work, "conflict.gltf")
+    editor.save(scene.name, path)
+    start = scene.transforms(("Box",))
+    editor.close(scene.name)
+    with open(path, "r", encoding="utf-8") as file:
+        document = json.load(file)
+    index = [node.get("name") for node in document["nodes"]].index("Box")
+    document["animations"][0]["channels"][0]["target"]["node"] = index
+    with open(path, "w", encoding="utf-8") as file:
+        json.dump(document, file)
+
+    def targets():
+        return [channel["target"] for channel in scene.call("get_scene_animations")["animations"][0]["channels"]]
+
+    scene.name = editor.load(path)
+    check("exclusivity: a file with a body and a channel on one node loads whole",
+          (motion_mode(scene, "Box") == "Dynamic") and (targets() == ["Box"]) and (scene.transforms(("Box",)) == start), f"{motion_mode(scene, 'Box')} {targets()}")
+    scene.call("reparent_item", item_name="Box", parent_name="Shelf")
+    editor.wait_idle()
+    check("exclusivity: a move that adds no animated node above the body runs", scene.details("Box")["parent"] == "Shelf")
+    refusal = scene.refusal("animation_create_key", nodes=["Box"])
+    check("exclusivity: a key on it is refused", "'Box' has a rigid body" in str(refusal), f"{refusal}")
+    editor.close(scene.name)
+
+
+def run_exclusivity(editor, work, screenshot_dir):
+    log_start = len(editor.read_log())
+    check_exclusivity_insert_key(editor, screenshot_dir)
+    check_exclusivity_edits(editor)
+    check_exclusivity_file(editor, work)
+    log = editor.read_log()[log_start:]
+    expected = ("rigid body", "is a character", "Used fallback smooth normal", "Background apply took")
+    lines = [line for line in log.splitlines() if (("] [W] [" in line) or ("] [E] [" in line)) and not any(text in line for text in expected)]
+    check("exclusivity: the group logs no warning or error but the refusals", lines == [], "; ".join(lines[:3])[:400])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--editor", default=None)
@@ -1214,6 +1393,7 @@ def main():
     parser.add_argument("--only-controls", action="store_true", help="run only the controls group")
     parser.add_argument("--only-gate", action="store_true", help="run only the gate group")
     parser.add_argument("--only-affordances", action="store_true", help="run only the affordances group")
+    parser.add_argument("--only-exclusivity", action="store_true", help="run only the exclusivity group")
     parser.add_argument("--screenshot-dir", default=None, help="where the controls group writes its screenshots")
     args = parser.parse_args()
 
@@ -1221,7 +1401,7 @@ def main():
     editor = None
     try:
         editor = Editor(args.editor or editor_build.default_editor(), workdir=args.cwd)
-        run_all = not (args.only_default or args.only_ends or args.only_bodies or args.only_controls or args.only_gate or args.only_affordances)
+        run_all = not (args.only_default or args.only_ends or args.only_bodies or args.only_controls or args.only_gate or args.only_affordances or args.only_exclusivity)
         if run_all or args.only_default:
             run_default(editor, work)
         if run_all or args.only_ends:
@@ -1234,6 +1414,8 @@ def main():
             run_gate(editor, work)
         if run_all or args.only_affordances:
             run_affordances(editor, work, args.screenshot_dir)
+        if run_all or args.only_exclusivity:
+            run_exclusivity(editor, work, args.screenshot_dir)
     finally:
         if editor is not None:
             editor.stop()

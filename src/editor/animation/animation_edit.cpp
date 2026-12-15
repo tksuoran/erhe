@@ -426,6 +426,27 @@ void restore_animation_state(erhe::scene::Animation& animation, const Animation_
     reset_channel_seek_state(animation);
 }
 
+void clear_animated_values_of_dropped_channels(erhe::scene::Animation& animation, const Animation_state& state)
+{
+    for (const erhe::scene::Animation_channel& channel : animation.channels) {
+        const bool is_kept = std::any_of(
+            state.channels.begin(), state.channels.end(),
+            [&channel](const erhe::scene::Animation_channel& kept) -> bool {
+                return (kept.target == channel.target) && (kept.property == channel.property);
+            }
+        );
+        if (is_kept || !channel.target || (channel.property == nullptr)) {
+            continue;
+        }
+        const std::shared_ptr<erhe::scene::Node> node = erhe::scene::get_target_node(channel);
+        if (node && (erhe::scene::get_animation_path(channel) != erhe::scene::Animation_path::INVALID)) {
+            node->clear_animated_local_transform(); // the three components together; the next apply writes the kept ones
+        } else {
+            channel.target->clear_animated_value(*channel.property);
+        }
+    }
+}
+
 auto get_node_path_value(const erhe::scene::Node& node, const erhe::scene::Animation_path path) -> glm::vec4
 {
     const erhe::scene::Trs_transform& transform = node.node_data.transforms.parent_from_node;

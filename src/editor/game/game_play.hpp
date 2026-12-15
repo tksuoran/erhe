@@ -15,6 +15,7 @@
 #include <cstddef>
 #include <memory>
 #include <optional>
+#include <string>
 #include <string_view>
 
 namespace erhe::commands {
@@ -22,6 +23,7 @@ namespace erhe::commands {
     struct Input_arguments;
 }
 namespace erhe::scene {
+    class Camera;
     class Xformable;
     using Node = Xformable;
 }
@@ -149,6 +151,9 @@ private:
     void push_controls       ();
     void update_follow_camera();
     void take_camera         (Scene_root& scene_root);
+    [[nodiscard]] auto find_play_camera  (const Scene_root& scene_root) const -> std::shared_ptr<erhe::scene::Camera>;
+    // The follow camera writes the authored transform of its camera, so no animation may move it; empty when none does.
+    [[nodiscard]] auto get_camera_refusal(const Scene_root& scene_root) const -> std::string;
     void release_held_controls();
     // The camera's transform goes back to its pose at play unless the scene is closing.
     enum class Camera_return : unsigned int { restore = 0, drop };

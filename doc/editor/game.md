@@ -169,7 +169,11 @@ person orbit (ruling G4 of `doc/plans/simple_game.md`):
 - `Game_play` drives an existing viewport camera node of the scene: the
   hovered viewport's camera, else the last hovered one's, else that of the
   first viewport showing the scene; with none, the follow camera computes
-  its pose and drives no node.
+  its pose and drives no node. A write to a node that an animation moves would
+  replace its authored transform under the pose, so the play is refused, with a
+  text that names the camera and the animation, while an animation has a
+  transform channel on it (`doc/editor/physics.md` "Animation and physics on one
+  node").
 - The pose is computed and written to the camera node (`set_world_from_node`
   with the node's world scale kept) at play, when a look drag turns it, and
   when the fixed steps' writeback changed the player's pose:

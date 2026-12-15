@@ -648,20 +648,15 @@ MCP replies) with one group per step that names it.
 - S9 Done: `toggle_physics`, `simulation_setting`, `Wake_on_attach` with the
   MCP `wake` argument, and the terrain chunk's rectangle of changed samples are
   removed (M2).
-- S10 Exclusivity predicate and authoring (E1 - E5, E7; A8 first): the
-  header, the refusals in the keying funnel, the body, character and pickup
-  operations, reparent and paste, the follow camera's refusal. Files: new
-  `scene/animation_physics_exclusivity.*`, `animation/animation_keying.cpp`,
-  `operations/item_parent_change_operation.cpp`, the operations of E5,
-  `game/game_play.cpp`; the "Remove Body and Insert Key" action of Q5 in the
-  Animation window. Checks: that action is one undo entry and its undo
-  brings the body back; unit cases for the predicate (self,
-  ancestor, descendant, scale-only channel, non-transform channel, a channel
-  on a material, each motion mode, a skin joint); MCP cases for each
-  refusal's text; no keying path makes a channel on a physics value (E4);
-  the open item's authoring half - a key on a node with a dynamic body, and
-  a body on a keyed node, are refused and the authored transform is
-  unchanged. `--only-exclusivity`. Depends on S1.
+- S10 Done: the predicate and its authoring refusals (E1 - E5, E7, Q5),
+  described in `doc/editor/physics.md` "Animation and physics on one node" and
+  `doc/editor/operations.md` "Animation or physics". A8 held: the follow camera
+  rewrote the authored transform of an animated camera, which E7 now refuses.
+  Checks that stay: `Animation_physics_exclusivity.*`,
+  `Mcp_test.physics_exclusivity_*`, `physics_play_verify.py
+  --only-exclusivity`. Known: autokey and "+ Key" can key a node of another
+  scene than the animation's, which no scan of one scene sees (A-S11 makes
+  playback per scene).
 - S11 Conflicts in loaded data (E6): the scan at load finish, the report,
   the list in the Physics window and `get_physics_play_state`, the two
   resolve operations, the play refusal of P6. Checks: a glTF with
@@ -670,6 +665,11 @@ MCP replies) with one group per step that names it.
   with the authored transform unchanged after its stop, saves back both, and
   plays physics after each resolution (each undone and redone). Depends on
   S2 and S10.
+  The scan and the play refusal cover what S10 does not refuse: a file, a
+  prefab reload, a terrain's chunks under a keyed scene root, a geometry graph
+  evaluated later, an expression whose input changed. Also in the step: MCP
+  `create_physics_body` records an undo entry, as its description says; until
+  then key, undo, `create_physics_body`, redo reaches a conflict.
 - S12 Documents: `doc/editor/physics.md` (play, gate, exclusivity, a "Future
   work" link to this plan and to `doc/plans/physics.md`),
   `doc/editor/game.md`, `doc/editor/character_controller.md`,

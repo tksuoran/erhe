@@ -9,6 +9,7 @@
 #include "app_context.hpp"
 #include "editor_log.hpp"
 #include "content_library/content_library.hpp"
+#include "operations/exclusivity_refusal.hpp"
 #include "operations/item_insert_remove_operation.hpp"
 #include "operations/library_attach_operation.hpp"
 #include "operations/operation_stack.hpp"
@@ -260,6 +261,9 @@ auto Mcp_server::action_create_physics_body(const json& args) -> std::string
     }
     if (carries_node_physics(*node.get())) {
         return make_error_content("Node already has a rigid body: " + node->get_name());
+    }
+    if (const std::string refusal = get_scene_exclusivity_refusal(*node, Exclusivity_change::add_body); !refusal.empty()) {
+        return make_error_content("create_physics_body: " + refusal + "; nothing was changed");
     }
     if (!sr->has_physics_world()) {
         return make_error_content("Scene has no physics world (physics is disabled in editor settings)");
