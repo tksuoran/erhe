@@ -620,6 +620,8 @@ MCP replies) with one group per step that names it.
   Checks: MCP cases - a body moved while stopped is found at its new place
   by a query with no play in between; a selected dynamic body falls in a
   play; `physics_node_pose_gate.py`. Depends on S3.
+  `Transform_tool::take_back_node_edit()` and `Scene_play::stop()` teleport
+  bodies themselves: the step decides which of them the pose pass replaces.
 - S7 The default (R1, P2, P4, M1, M2): `dynamic_enable` removed,
   `is_simulating()` is the play state, `has_physics_world()` replaces the
   `static_enable` reads, `toggle_physics` becomes the alias, the settings
@@ -627,6 +629,11 @@ MCP replies) with one group per step that names it.
   reference.md`. Checks: A1 with a scene file saved before the step; a new
   scene and a loaded scene report `stopped` and their bodies stay;
   `--only-default`; `character_verify.py --only-play`. Depends on S5 and S6.
+  Also in the step: `toggle_physics` joins `get_play_tools()`, since as the
+  alias it ends a play; `wake_physics_bodies` and `apply_physics_force` refuse
+  a scene that does not play (P3); `Physics_driven_drag::
+  is_pull_of_jointed_bodies()` and `take_back_node_edit()` ask the play state
+  in place of `App_scenes::is_simulating()`.
 - S8 Scripts and tests (M3 - M5): convert every use to `physics_play` /
   `physics_stop` by M4, in three commits - `terrain_verify.py`;
   `level_tools_verify.py` and `character_verify.py`; the rest with the
