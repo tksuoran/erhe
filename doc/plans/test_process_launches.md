@@ -156,6 +156,13 @@ where one brush serves (36 s -> 7 s).
 
 Considered and not done:
 
+- Fewer cycles in
+  `Mcp_test.scene_close_and_reset_with_mesh_operations_and_import_in_flight`:
+  it takes 2.8 s of the 36 s of `mcp_server_tests` (2026-12-15, Debug), and
+  its 8 cycles run each of the four combinations of close or reset and import
+  loading or published twice, to expose races. Beside `ctest -j 12` of the
+  deviceless set it takes about 10 s: its 1200 calls of one frame each slow
+  down with the CPU, as every editor test does.
 - Async MCP calls with handles (user, 2026-12-12). `level_tools_verify.py`
   makes about 60 000 calls of one frame each (4.5 ms in its scenes); the
   waits that remain wait for frames or for work, which handles do not
@@ -190,8 +197,6 @@ Considered and not done:
    (`editor_level_tests`, 210 of about 500 s of CPU time). A profile of them
    is flat: mesh generation and `check_kit_mesh()` without optimization.
    Less of it needs fewer value sets.
-8. `Mcp_test.scene_close_and_reset_with_mesh_operations_and_import_in_flight`
-   takes 26 s of the 70 s of the editor tests.
 10. Measured on 2026-12-14 (`verify_timings.py`, Debug): `navigation_verify`
    7 s, `mesh_modeling_verify` 12 s, `curve_verify` 35 s,
    `foliage_wind_verify` 36 s, `sdf_function_verify` 49 s (79 s before "The
