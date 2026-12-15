@@ -2,6 +2,7 @@
 
 #include "ai_driver.hpp"
 #include "app_context.hpp"
+#include "scene/scene_play_controls.hpp"
 #include "scene/scene_save_service.hpp"
 #include "time.hpp"
 
@@ -35,6 +36,15 @@ void Status_line::imgui(App_context& context)
         ImGui::Text("%.2f ms", frame_ms);
     }
     ImGui::SameLine();
+
+    // The scenes that play (Scene_play_controls rebuilds the text when a play starts or ends).
+    if (context.scene_play_controls != nullptr) {
+        const std::string& play_text = context.scene_play_controls->get_status_text();
+        if (!play_text.empty()) {
+            ImGui::TextUnformatted(play_text.c_str());
+            ImGui::SameLine();
+        }
+    }
 
     // A running or waiting scene save (scene_save_service.hpp).
     if ((context.scene_save_service != nullptr) && context.scene_save_service->imgui_status()) {

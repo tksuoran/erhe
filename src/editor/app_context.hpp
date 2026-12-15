@@ -93,6 +93,7 @@ class Render_settings;
 class Editor_windows;
 class Fly_camera_tool;
 class Game_play;
+class Scene_play_controls;
 class Frame_pacing_window;
 class Geometry_graph_window;
 class Grid_tool;
@@ -469,6 +470,7 @@ public:
     Scene_builder*                     scene_builder        {nullptr};
     Scene_commands*                    scene_commands       {nullptr};
     Game_play*                         game_play            {nullptr};
+    Scene_play_controls*               scene_play_controls  {nullptr};
     Selection*                         selection            {nullptr};
     Selection_tool*                    selection_tool       {nullptr};
     Settings_window*                   settings_window      {nullptr};

@@ -41,6 +41,7 @@ public:
     erhe::message_bus::Message_bus<Asset_load_failed_message,     sync>  asset_load_failed;
     erhe::message_bus::Message_bus<Create_scene_message,           queue> create_scene;
     erhe::message_bus::Message_bus<Close_scene_message,            queue> close_scene;
+    erhe::message_bus::Message_bus<Scene_play_message,             sync>  scene_play;
     erhe::message_bus::Message_bus<Home_tools_message,             queue> home_tools;
     erhe::message_bus::Message_bus<Release_tools_message,          queue> release_tools;
     erhe::message_bus::Message_bus<Tool_select_message,           sync>  tool_select;

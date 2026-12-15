@@ -886,6 +886,8 @@ erhe_target_sources_grouped(
     scene/scene_image_capture.cpp
     scene/scene_image_capture.hpp
     scene/scene_play.cpp
+    scene/scene_play_controls.cpp
+    scene/scene_play_controls.hpp
     scene/scene_play.hpp
     scene/scene_root.cpp
     scene/scene_root.hpp

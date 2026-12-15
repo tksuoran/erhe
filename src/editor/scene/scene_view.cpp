@@ -13,6 +13,7 @@
 #include "grid/grid.hpp"
 #include "grid/grid_tool.hpp"
 #include "rendergraph/shadow_render_node.hpp"
+#include "scene/scene_play_controls.hpp"
 #include "scene/scene_root.hpp"
 #include "scene/viewport_render_state.hpp"
 #include "terrain/terrain_system.hpp"
@@ -1087,7 +1088,9 @@ void Scene_view::viewport_toolbar()
         m_context.mesh_component_selection_tool->viewport_toolbar();
     }
     //// m_context.grid_tool->viewport_toolbar(hovered);
-    //// TODO m_physics_window.viewport_toolbar(hovered);
+    if (m_context.scene_play_controls != nullptr) {
+        m_context.scene_play_controls->imgui(get_scene_root(), Play_controls_style::icons);
+    }
 }
 
 namespace {

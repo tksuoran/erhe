@@ -31,7 +31,7 @@ Physics-related tools, UI, and collision shape generation for the editor.
 
   Regression check: `scripts/physics_drag_joint_sweep.py` builds the Newton's cradle (creation 21) in a running editor, drags its balls through `drag_selection` and `physics_drag` (slow, fast, out-of-plane, slack and diagonal targets) and fails when a hinge's two anchors separate by more than a threshold (default 1 mm) during a hold or after release. A passing run of its 16 cases with both tools measured at most 0.23 mm (Jolt) / 0.05 mm (Box3D) during a hold and 0.37 / 0.13 mm after release.
 
-- **`Physics_window`** -- ImGui window for the physics settings of the last used viewport's scene (simulation, debug draw, wind; undoable, `doc/editor/settings_codegen_scene_reference.md` "Scene settings and their defaults") and its trigger events.
+- **`Physics_window`** -- ImGui window for the physics settings of the last used viewport's scene (the play controls, simulation, debug draw, wind; undoable, `doc/editor/settings_codegen_scene_reference.md` "Scene settings and their defaults") and its trigger events.
 
 - **`Collision_volume_calculator`** / **`Collision_shape_generator`** -- Function types used by `Brush` to compute collision volumes and create `ICollision_shape` instances from geometry. Defined in `collision_generator.hpp`.
 
@@ -167,8 +167,38 @@ bodies get the upper body's fresh pose before the lower body's local transform
 is computed (`Node_physics_system::after_physics_simulation()`), so the local
 transforms a keep records compose to the world poses the play showed.
 
+### Controls
+
+`Scene_play_controls` (`scene/scene_play_controls.hpp`) holds everything a user
+touches:
+
+- The viewport toolbar's "Physics" group (`Scene_view::viewport_toolbar()`,
+  the headset view included) and the Physics window draw the same function,
+  `Scene_play_controls::imgui()`, for the view's own scene: Play when
+  stopped; Stop (keeps) and Revert when playing without a player; Stop, which
+  reverts, when playing with one. A control is disabled with the refusal as
+  its tooltip (`get_play_refusal()`, `get_stop_refusal()`, the same
+  functions `play_scene()` and `stop_scene()` start with); without a scene
+  the tooltip says so. The controls of a playing scene are drawn in the
+  accent color of an armed Autokey. A click is queued
+  (`Imgui_windows::queue()`) and runs in the prepare phase.
+- Commands > Physics holds `Physics.toggle_play` (Ctrl+F6: plays the scene of
+  the hovered viewport, else of the last hovered one; a playing scene stops,
+  keeping the result unless a player plays, which reverts) and
+  `Physics.revert` (Ctrl+Shift+F6). Both are user-editable. Masked key
+  bindings dispatch before mask-less ones (`doc/erhe/commands.md`), so
+  Ctrl+F6 does not also run `Game.toggle_play` (F6). While a player plays the
+  game holds the input focus, so these two commands take no input then: F6
+  stops it.
+- `Scene_play_message` (`App_message_bus::scene_play`) is sent where a play
+  starts, ends, or a playing scene closes. `Scene_play_controls` rebuilds the
+  status bar text from it ("Physics: <scene>", "Game: <scene>", comma
+  separated) and `Status_line` draws it.
+- A refusal of a command is logged (`log_game`), as `Game.toggle_play`'s is.
+
 `scripts/physics_play_verify.py --only-ends` and the `Mcp_test.physics_play_*`
-cases check both ends. `doc/plans/physics_play.md` holds what is not built yet.
+cases check both ends. `scripts/physics_play_verify.py --only-controls` drives the
+controls. `doc/plans/physics_play.md` holds what is not built yet.
 
 ## Public API / Integration Points
 

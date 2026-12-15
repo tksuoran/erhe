@@ -107,6 +107,7 @@ The game's commands are registered by `Game_play`, which is their
 | `Game.jump` | Space, press and release | one jump per press |
 | `Game.look` | right mouse drag | turns and pitches the follow camera |
 | `Game.toggle_play` | F6, and the menu entry | "Play and stop" |
+| `Physics.toggle_play` / `Physics.revert` | Ctrl+F6 / Ctrl+Shift+F6 | play without a player (`doc/editor/physics.md` "Controls") |
 
 - While a player plays, `Game_play` is the input focus host of
   `erhe::commands` (`Commands::set_input_focus_host()`,

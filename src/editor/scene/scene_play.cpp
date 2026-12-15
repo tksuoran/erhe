@@ -284,44 +284,63 @@ void Scene_play::restore_character(erhe::scene::Node& node)
     restore_node(character_start);
 }
 
-auto play_scene(App_context& context, Scene_root& scene_root, const Play_options& options) -> Scene_play_result
+auto get_play_refusal(App_context& context, const Scene_root& scene_root) -> const char*
 {
-    Scene_play_result result{};
     if (!scene_root.has_physics_world()) {
-        result.refusal = "the scene has no physics world";
-        return result;
+        return "the scene has no physics world";
     }
     // A save writes the scene from a worker; play would move the character nodes under it.
     if ((context.scene_save_service != nullptr) && context.scene_save_service->is_read_only(scene_root)) {
-        result.refusal = "a save or Export of the scene is running";
-        return result;
+        return "a save or Export of the scene is running";
     }
     // A playing scene simulates whatever the simulation setting (App_scenes::is_simulating()); static physics it needs.
-    const Physics_config& physics = scene_root.get_scene_settings().physics;
-    if (!physics.static_enable) {
-        result.refusal = "static physics is off (Physics settings, needs an editor restart)";
-        return result;
+    if (!scene_root.get_scene_settings().physics.static_enable) {
+        return "static physics is off (Physics settings, needs an editor restart)";
     }
     // The record is taken from a scene no work in flight still changes: what the start of a save waits for.
-    const char* const busy_reason = (context.scene_save_service != nullptr) ? context.scene_save_service->get_busy_reason() : nullptr;
-    if (busy_reason != nullptr) {
-        result.refusal = busy_reason;
+    return (context.scene_save_service != nullptr) ? context.scene_save_service->get_busy_reason() : nullptr;
+}
+
+auto get_stop_refusal(App_context& context, const Scene_root& scene_root, const Play_end end) -> const char*
+{
+    // The stop writes the character nodes, which a worker reading the scene must not see change.
+    if ((context.scene_save_service != nullptr) && context.scene_save_service->is_read_only(scene_root)) {
+        return "a save, Export or navigation build of the scene is running";
+    }
+    if ((end != Play_end::keep) || !scene_root.get_scene_play().is_playing()) {
+        return nullptr;
+    }
+    if (scene_root.get_scene_characters().get_player_node_id().has_value()) {
+        return "a play with a player ends with a revert";
+    }
+    // The kept result is recorded at once, so the stack must take it.
+    return context.operation_stack->get_undo_block_reason();
+}
+
+auto play_scene(App_context& context, Scene_root& scene_root, const Play_options& options) -> Scene_play_result
+{
+    Scene_play_result result{};
+    const char* const refusal = get_play_refusal(context, scene_root);
+    if (refusal != nullptr) {
+        result.refusal = refusal;
         return result;
     }
     end_drags(context, scene_root);
     result.started = scene_root.get_scene_play().play(options);
     if (!result.started) {
         result.refusal = "the scene has no physics world";
+        return result;
     }
+    context.app_message_bus->scene_play.send_message(Scene_play_message{.scene_root = scene_root.shared_from_this()});
     return result;
 }
 
 auto stop_scene(App_context& context, Scene_root& scene_root, const Play_end end) -> Scene_stop_result
 {
     Scene_stop_result result{};
-    // The stop writes the character nodes, which a worker reading the scene must not see change.
-    if ((context.scene_save_service != nullptr) && context.scene_save_service->is_read_only(scene_root)) {
-        result.refusal = "a save, Export or navigation build of the scene is running";
+    const char* const refusal = get_stop_refusal(context, scene_root, end);
+    if (refusal != nullptr) {
+        result.refusal = refusal;
         return result;
     }
     Scene_play& scene_play = scene_root.get_scene_play();
@@ -329,22 +348,9 @@ auto stop_scene(App_context& context, Scene_root& scene_root, const Play_end end
     if (!result.stopped) {
         return result;
     }
-    if (end == Play_end::keep) {
-        if (scene_root.get_scene_characters().get_player_node_id().has_value()) {
-            result.stopped = false;
-            result.refusal = "a play with a player ends with a revert";
-            return result;
-        }
-        // The kept result is recorded at once, so the stack must take it.
-        const char* const block_reason = context.operation_stack->get_undo_block_reason();
-        if (block_reason != nullptr) {
-            result.stopped = false;
-            result.refusal = block_reason;
-            return result;
-        }
-    }
     end_drags(context, scene_root);
     const std::vector<Play_node_start> changed = scene_play.stop(end);
+    context.app_message_bus->scene_play.send_message(Scene_play_message{.scene_root = scene_root.shared_from_this()});
     result.changed_node_count = changed.size();
     if (changed.empty()) {
         return result;

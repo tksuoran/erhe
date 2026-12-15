@@ -150,6 +150,7 @@
 #include "scene/scene_payload_release.hpp"
 #include "scene/scene_commands.hpp"
 #include "game/game_play.hpp"
+#include "scene/scene_play_controls.hpp"
 #include "scene/scene_root.hpp"
 #include "scene/scene_settings_defaults.hpp"
 #include "config/generated/sky_config.hpp"
@@ -3231,6 +3232,7 @@ public:
                 m_mesh_component_selection = std::make_unique<Mesh_component_selection>(app_message_bus);
                 m_scene_commands       = std::make_unique<Scene_commands>(commands, m_app_context, app_message_bus);
                 m_game_play            = std::make_unique<Game_play     >(commands, m_app_context, app_message_bus);
+                m_scene_play_controls  = std::make_unique<Scene_play_controls>(commands, m_app_context, app_message_bus);
             }
             // Drive view_count from the OpenXR session's multiview
             // capability. The session was created above (first-phase
@@ -4922,6 +4924,7 @@ public:
         m_app_context.scene_builder            = m_scene_builder         .get();
         m_app_context.scene_commands           = m_scene_commands        .get();
         m_app_context.game_play                = m_game_play             .get();
+        m_app_context.scene_play_controls      = m_scene_play_controls   .get();
         m_app_context.selection                = m_selection             .get();
         m_app_context.selection_tool           = m_selection_tool        .get();
         m_app_context.settings_window          = m_settings_window       .get();
@@ -5252,6 +5255,10 @@ public:
         // Out of the set first; the viewports let go of the scene below, in this
         // same handler, before any frame renders without the scene's snapshot.
         scene_root->unregister_from_editor_scenes(*m_app_scenes);
+        // The status text names playing scenes of the set: a playing scene leaves it here.
+        if (scene_root->get_scene_play().is_playing()) {
+            m_app_message_bus->scene_play.send_message(Scene_play_message{.scene_root = scene_root});
+        }
         {
             // Waits for a task inside the scene's locked section; every later one
             // finds the scene closed (doc/editor/coding_rules.md "Scenes and tasks").
@@ -6313,6 +6320,7 @@ public:
     std::unique_ptr<Scene_save_service              >        m_scene_save_service;
     std::unique_ptr<Scene_commands                  >        m_scene_commands;
     std::unique_ptr<Game_play                       >        m_game_play;
+    std::unique_ptr<Scene_play_controls             >        m_scene_play_controls;
     std::unique_ptr<Clipboard_window                >        m_clipboard_window;
     std::unique_ptr<Commands_window                 >        m_commands_window;
     std::unique_ptr<Input_bindings_window           >        m_input_bindings_window;

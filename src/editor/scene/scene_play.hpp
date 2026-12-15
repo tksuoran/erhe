@@ -120,6 +120,9 @@ public:
     std::string refusal;
 };
 
+// Why play_scene() refuses the scene, or nullptr; no side effects, so a disabled control and the start share it.
+[[nodiscard]] auto get_play_refusal(App_context& context, const Scene_root& scene_root) -> const char*;
+
 // Starts play in `scene_root`, which then simulates whatever the editor's simulation setting.
 [[nodiscard]] auto play_scene(App_context& context, Scene_root& scene_root, const Play_options& options) -> Scene_play_result;
 
@@ -130,6 +133,9 @@ public:
     std::size_t changed_node_count{0}; // the nodes the "Physics play" entry holds (keep), or that went back (revert)
     std::string refusal;
 };
+
+// Why stop_scene() refuses to end the play with `end`, or nullptr; no side effects.
+[[nodiscard]] auto get_stop_refusal(App_context& context, const Scene_root& scene_root, Play_end end) -> const char*;
 
 // Ends the play of `scene_root` (doc/editor/game.md "Play and stop"); a play with a player ends with a revert only.
 [[nodiscard]] auto stop_scene(App_context& context, Scene_root& scene_root, Play_end end) -> Scene_stop_result;

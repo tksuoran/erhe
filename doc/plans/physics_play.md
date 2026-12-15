@@ -605,11 +605,9 @@ MCP replies) with one group per step that names it.
   tools of G4, the menu code. Checks: `--only-affordances` drives a gizmo
   drag, a Properties row and a Hierarchy delete through the input tools
   during a play and reads no change and the refusal. Depends on S3.
-- S5 Controls (T1 - T3, T5): the toolbar entry, the two commands and their
-  bindings (A4), the Physics window controls, `Scene_play_message`. Checks:
-  `--only-controls` clicks the toolbar through `imgui_click`, reads
-  `get_physics_play_state` and a screenshot of a playing and a stopped
-  viewport. Depends on S2.
+- S5 Done: `Scene_play_controls` (`scene/scene_play_controls.*`, T1 - T3,
+  T5 without the conflict list of S11). Checks that stay:
+  `physics_play_verify.py --only-controls`.
 - S6 Stopped scenes follow edits (P3, P6's edge call, P7): the pose pass for
   stopped scenes (A3), the simulation-running edge moved into
   `play_scene()` / `stop_scene()`, the selection hold removed. Files:

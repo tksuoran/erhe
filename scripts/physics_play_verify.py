@@ -13,7 +13,12 @@ their floats.
   refused during a play; a node reparented or deleted during a play, for both ends; a held physics_drag ends with the
   play; a scene closed while playing leaves nothing behind.
 
-Usage: python3 scripts/physics_play_verify.py [--editor <binary>] [--cwd <working directory>] [--only-ends]
+- controls: the viewport toolbar's Play, Stop and Revert clicked through imgui_click, Ctrl+F6 and Ctrl+Shift+F6 pressed
+  over the viewport (Ctrl+F6 starts no game play), the state read through get_physics_play_state and the undo stack, the
+  Physics window's controls, and a screenshot of a playing and a stopped viewport (the status bar text is read there).
+
+Usage: python3 scripts/physics_play_verify.py [--editor <binary>] [--cwd <working directory>] [--only-ends] [--only-controls]
+       [--screenshot-dir <directory>]
 """
 
 import argparse
@@ -222,18 +227,116 @@ def run_ends(editor, work):
     check("ends: the group logs no warning or error", lines == [], "; ".join(lines[:3])[:400])
 
 
+def toolbar_item(editor, window, suffix):
+    """The viewport toolbar's control whose label ends with the id suffix; None while it is not drawn."""
+    items = editor.call("get_imgui_items", {"window": window, "visible_only": False, "limit": 400})["items"]
+    found = [item for item in items if item.get("label", "").endswith(suffix) and item["status"]["visible"]]
+    return found[0] if found else None
+
+
+def click_toolbar(editor, window, suffix):
+    item = toolbar_item(editor, window, suffix)
+    if item is None:
+        raise RuntimeError(f"no {suffix} in {window}")
+    editor.call("imgui_click", {"window": window, "id": item["id"]})
+    editor.wait_frames(3)
+
+
+def play_state(scene):
+    return scene.call("get_physics_play_state")["state"]
+
+
+def run_controls(editor, work, screenshot_dir):
+    scene = Scene(editor)
+    # The viewport that shows the scene, its dock tab in front, so it draws its toolbar.
+    viewport = [v for v in editor.call("get_viewports")["viewports"] if v.get("scene") == scene.name][0]
+    editor.call("set_window_visibility", {"title": viewport["title"], "visible": True, "focus": True})
+    editor.wait_frames(8)
+    windows = [w["name"] for w in editor.call("get_imgui_windows")["windows"] if w["name"].startswith(f"{scene.name}###Viewport_window") and ("/" not in w["name"])]
+    window = windows[0]
+    editor.wait_frames(4)
+    start = scene.transforms()
+    depth = len(editor.call("get_undo_redo_stack")["undo"])
+
+    # The toolbar.
+    check("controls: a stopped scene shows Play and no Stop", (toolbar_item(editor, window, "##physics_play") is not None) and (toolbar_item(editor, window, "##physics_stop") is None))
+    if screenshot_dir:
+        editor.call("capture_screenshot", {"path": os.path.join(screenshot_dir, "physics_controls_stopped.png")})
+    click_toolbar(editor, window, "##physics_play")
+    check("controls: Play starts the play", play_state(scene) == "playing", f"{play_state(scene)}")
+    check("controls: a playing scene shows Stop and Revert and no Play",
+          all(toolbar_item(editor, window, suffix) is not None for suffix in ("##physics_stop", "##physics_revert")) and (toolbar_item(editor, window, "##physics_play") is None))
+    editor.wait_frames(12)
+    if screenshot_dir:
+        editor.call("capture_screenshot", {"path": os.path.join(screenshot_dir, "physics_controls_playing.png")})
+    click_toolbar(editor, window, "##physics_revert")
+    check("controls: Revert ends the play and gives the nodes back", (play_state(scene) == "stopped") and (scene.transforms() == start))
+    check("controls: Revert records nothing", len(editor.call("get_undo_redo_stack")["undo"]) == depth)
+
+    click_toolbar(editor, window, "##physics_play")
+    editor.wait_frames(12)
+    click_toolbar(editor, window, "##physics_stop")
+    check("controls: Stop ends the play and keeps one 'Physics play' entry",
+          (play_state(scene) == "stopped") and (len(editor.call("get_undo_redo_stack")["undo"]) == depth + 1), f"{editor.call('get_undo_redo_stack')['undo'][depth:]}")
+    editor.call("undo")
+
+    # The keys, with the pointer over the viewport.
+    center = [item for item in editor.call("get_imgui_items", {"window": window, "visible_only": False, "limit": 400})["items"] if item.get("height", 0) > 500]
+    editor.call("imgui_hover", {"window": window, "id": center[0]["id"]})
+    editor.wait_frames(3)
+    editor.call("key_press", {"key": "f6", "modifiers": ["ctrl"]})
+    editor.wait_frames(3)
+    state = scene.call("get_physics_play_state")
+    check("controls: Ctrl+F6 starts the play and no game play", (state["state"] == "playing") and (state["player_node_id"] is None), f"{state}")
+    editor.wait_frames(12)
+    editor.call("key_press", {"key": "f6", "modifiers": ["ctrl"]})
+    editor.wait_frames(3)
+    check("controls: Ctrl+F6 on a playing scene stops it and keeps the result", (play_state(scene) == "stopped") and (len(editor.call("get_undo_redo_stack")["undo"]) == depth + 1))
+    editor.call("undo")
+    editor.call("key_press", {"key": "f6", "modifiers": ["ctrl"]})
+    editor.wait_frames(12)
+    editor.call("key_press", {"key": "f6", "modifiers": ["ctrl", "shift"]})
+    editor.wait_frames(3)
+    check("controls: Ctrl+Shift+F6 reverts", (play_state(scene) == "stopped") and (scene.transforms() == start) and (len(editor.call("get_undo_redo_stack")["undo"]) == depth))
+
+    # The Physics window shows the same controls.
+    editor.call("set_window_visibility", {"title": "Physics", "visible": True, "focus": True})
+    editor.wait_frames(8)
+    window_items = editor.call("get_imgui_items", {"window": "Physics", "visible_only": False, "limit": 100})["items"]
+    play = [item for item in window_items if item.get("label", "") == "Play##physics_play"]
+    check("controls: the Physics window shows Play", len(play) == 1, f"{[item.get('label') for item in window_items][:8]}")
+    editor.call("imgui_click", {"window": "Physics", "id": play[0]["id"]})
+    editor.wait_frames(3)
+    check("controls: the Physics window's Play starts the play", play_state(scene) == "playing")
+    editor.call("capture_screenshot", {"path": os.path.join(screenshot_dir, "physics_controls_window.png")}) if screenshot_dir else None
+    window_items = editor.call("get_imgui_items", {"window": "Physics", "visible_only": False, "limit": 100})["items"]
+    revert = [item for item in window_items if item.get("label", "") == "Revert##physics_revert"]
+    editor.call("imgui_click", {"window": "Physics", "id": revert[0]["id"]})
+    editor.wait_frames(3)
+    check("controls: the Physics window's Revert ends the play", (play_state(scene) == "stopped") and (scene.transforms() == start))
+
+    log = editor.read_log()
+    lines = [line for line in log.splitlines() if (("] [W] [" in line) or ("] [E] [" in line)) and ("Used fallback smooth normal" not in line) and ("no bearer token" not in line)]
+    check("controls: the group logs no warning or error", lines == [], "; ".join(lines[:3])[:400])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--editor", default=None)
     parser.add_argument("--cwd", default=None, help="the editor's working directory (config/, res/, logs/); the repository root by default")
     parser.add_argument("--only-ends", action="store_true", help="run only the ends group")
+    parser.add_argument("--only-controls", action="store_true", help="run only the controls group")
+    parser.add_argument("--screenshot-dir", default=None, help="where the controls group writes its screenshots")
     args = parser.parse_args()
 
     work = os.path.realpath(tempfile.mkdtemp(prefix="physics_play_verify_"))
     editor = None
     try:
         editor = Editor(args.editor or editor_build.default_editor(), workdir=args.cwd)
-        run_ends(editor, work)
+        if not args.only_controls:
+            run_ends(editor, work)
+        if not args.only_ends:
+            run_controls(editor, work, args.screenshot_dir)
     finally:
         if editor is not None:
             editor.stop()

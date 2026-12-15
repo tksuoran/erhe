@@ -2,6 +2,7 @@
 
 #include "app_context.hpp"
 #include "app_scenes.hpp"
+#include "scene/scene_play_controls.hpp"
 #include "scene/scene_root.hpp"
 #include "scene/viewport_scene_view.hpp"
 #include "scene/viewport_scene_views.hpp"
@@ -34,6 +35,7 @@ void Physics_window::scene_settings_imgui(Scene_root& scene_root)
     m_scene_settings_edit.begin(scene_root);
     const auto item = [this, &scene_root](const bool changed) { m_scene_settings_edit.item(scene_root, changed); };
     ImGui::Text("Scene: %s", scene_root.get_name().c_str());
+    m_context.scene_play_controls->imgui(scene_root.shared_from_this(), Play_controls_style::text);
     ImGui::BeginDisabled(!physics.static_enable);
     item(ImGui::Checkbox("Physics enabled", &physics.dynamic_enable));
     // A playing scene simulates whatever the setting (App_scenes::is_simulating(), doc/editor/game.md "Play and stop").
