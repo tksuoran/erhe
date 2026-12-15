@@ -397,8 +397,8 @@ private:
     {
         explicit Effective_value_entry(uint16_t index);
         Effective_value_entry(uint16_t index, Property_value local);
-        Effective_value_entry(const Effective_value_entry& other);
-        Effective_value_entry& operator=(const Effective_value_entry& other);
+        Effective_value_entry(const Effective_value_entry& other) = delete; // copy_authored_entries() copies
+        Effective_value_entry& operator=(const Effective_value_entry& other) = delete;
         Effective_value_entry(Effective_value_entry&& other) noexcept = default;
         Effective_value_entry& operator=(Effective_value_entry&& other) noexcept = default;
         ~Effective_value_entry() noexcept = default;
@@ -441,6 +441,8 @@ private:
     [[nodiscard]] auto find_entry          (uint16_t index) -> Effective_value_entry*;
     [[nodiscard]] auto find_or_create_entry(uint16_t index) -> Effective_value_entry&;
     void               remove_entry        (uint16_t index);
+    // What a copy of `source` holds (D10): its entries without the animated layer.
+    [[nodiscard]] static auto copy_authored_entries(const Dependency_object& source) -> std::vector<Effective_value_entry>;
 
     [[nodiscard]] auto get_metadata       (const Dependency_property& property) const -> const Property_metadata&;
     [[nodiscard]] auto get_base_value     (const Dependency_property& property, Value_source& out_source, Animated_layer layer = Animated_layer::applied) const -> Property_value;

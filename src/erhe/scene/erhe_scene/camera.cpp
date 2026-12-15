@@ -186,9 +186,9 @@ Camera::Camera(const std::string_view name)
 }
 
 Camera::Camera(const Camera& src, erhe::for_clone)
-    : Item        {src, erhe::for_clone{}} // the property entries copy with the base (D10)
-    , m_projection{src.m_projection}
+    : Item{src, erhe::for_clone{}} // the property entries copy with the base (D10)
 {
+    refresh_projection_mirror();
 }
 
 void Camera::on_property_changed(const erhe::property::Property_changed_args& args)

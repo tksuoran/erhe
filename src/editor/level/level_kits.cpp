@@ -2923,7 +2923,7 @@ auto Level_kits::duplicate(Scene_root& scene_root, const std::shared_ptr<erhe::s
     }
     clone->set_name(copy.name.empty() ? (node->get_name() + " Copy") : copy.name);
     remap_copied_surface_attachments(*node, *clone);
-    glm::mat4 world_from_node = node->world_from_node();
+    glm::mat4 world_from_node = clone->world_from_node(); // the authored one, where the source may show a pose
     const glm::vec3 source_position{world_from_node[3]};
     const glm::vec3 position = (copy.placement == Kit_copy_placement::position) ? copy.value : (source_position + copy.value);
     world_from_node[3] = glm::vec4{position, 1.0f};

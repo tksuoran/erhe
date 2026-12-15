@@ -267,6 +267,9 @@ Xformable::Xformable(const Xformable& src, for_clone)
     if (src.m_xform_op_stack) {
         m_xform_op_stack = std::make_unique<Xform_op_stack>(*src.m_xform_op_stack);
     }
+    if (src.is_local_transform_animated()) {
+        copy_authored_transform(src);
+    }
     set_derived_flag_bit(erhe::Item_flags::world_space, parent_from_node() == glm::mat4{1.0f});
 }
 
@@ -863,6 +866,25 @@ void Xformable::clear_animated_local_transform()
     clear_animated_value(scale_property);
     m_local_transform_write_deferred = false;
     handle_local_transform_written(World_transform_state::needs_update);
+}
+
+void Xformable::copy_authored_transform(const Xformable& src)
+{
+    const Trs_transform&             pose   = src.node_data.transforms.parent_from_node;
+    const std::shared_ptr<Xformable> parent = src.get_parent_node();
+    glm::mat4 world_from_parent{1.0f};
+    if (parent) {
+        world_from_parent = parent->world_from_node();
+    } else if ((src.world_from_node() != pose.get_matrix()) && (glm::determinant(glm::mat3{pose.get_matrix()}) != 0.0f)) {
+        // A node taken out of its scene keeps the world transform it had there.
+        world_from_parent = src.world_from_node() * pose.get_inverse_matrix();
+    }
+    node_data.transforms.parent_from_node = src.authored_parent_from_node_transform();
+    if (world_from_parent == glm::mat4{1.0f}) {
+        node_data.transforms.world_from_node = node_data.transforms.parent_from_node;
+    } else {
+        node_data.transforms.world_from_node.set(world_from_parent * parent_from_node());
+    }
 }
 
 void Xformable::write_animation_base_transform(const Trs_transform& transform)

@@ -277,6 +277,9 @@ private:
     // does. The setters call it in place of writing parent_from_node.
     void write_animation_base_transform(const Trs_transform& transform);
 
+    // Puts the authored local transform of `src`, which holds a pose, into this copy (doc/erhe/property_system.md D10).
+    void copy_authored_transform(const Xformable& src);
+
     // Allocated on the first add_transform_observer(); a prim nothing follows
     // carries a null pointer and handle_transform_update tests it once.
     std::shared_ptr<Transform_observer_list> m_transform_observers;

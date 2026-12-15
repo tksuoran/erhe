@@ -77,3 +77,25 @@ TEST(Material_authored_values, the_authored_values_leave_the_animated_layer_out)
     EXPECT_EQ(material.get_values().metallic, 0.75f);
     EXPECT_EQ(material.get_authored_values(), authored);
 }
+
+// A copy takes the authored values (doc/erhe/property_system.md D10): nothing would ever take the pose off it.
+TEST(Material_authored_values, a_copied_material_holds_the_authored_values)
+{
+    Material material{std::string_view{"Posed"}};
+    material.set_metallic(0.25f);
+    const Material_values authored = material.get_values();
+    ASSERT_TRUE(material.set_animated_value(Material::metallic_property, 0.75f));
+    ASSERT_TRUE(material.set_animated_value(Material::emissive_property, glm::vec3{1.0f, 2.0f, 3.0f}));
+    const Material_values posed = material.get_values();
+
+    const Material copy{material};
+    EXPECT_EQ(copy.get_values(), authored);
+    EXPECT_FALSE(copy.has_animated_value(Material::metallic_property.get()));
+    EXPECT_EQ(copy.get_value_source(Material::emissive_property.get()), Value_source::default_value);
+
+    const std::shared_ptr<Material> assigned = std::make_shared<Material>(std::string_view{"Other"});
+    ASSERT_TRUE(assigned->set_animated_value(Material::ior_property, 2.0f));
+    *assigned = material;
+    EXPECT_EQ(assigned->get_values(), authored);
+    EXPECT_EQ(material.get_values(), posed);
+}

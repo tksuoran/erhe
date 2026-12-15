@@ -338,8 +338,18 @@ table, see D2a), and references to other objects (D28).
   with the value before the batch and the value after. `Material::
   set_values` and `Property_set::apply` use it.
 - D10 Copy. `Dependency_object`'s copy constructor and assignment copy the
-  entries and nothing else (R11). `Item_base` and `Hierarchy` clone paths
-  keep working unchanged because they already copy-construct the base.
+  authored state (R11): the local values and expressions of the entries, the
+  style and the reference. The animated layer (D5) stays with the source, which
+  keeps its pose, because no channel names the copy and nothing would ever take
+  the layer off it; an assignment also drops the layer of the object it writes.
+  `copy_authored_entries` is the one place of the rule, and every copy
+  constructor and clone path of an item reaches it through `Item_base`. What an
+  owner stores beside the entries it fills from the copied properties (the
+  mirrors of `Light` and `Camera`), and the storage behind an animatable
+  bridged property (D18), which holds the pose, it fills from
+  `get_animation_base_value` of the source: `Xformable`, the one owner with
+  such a property, copies `authored_parent_from_node_transform()`, and its
+  world transform follows from that below the parent the source has.
 - D11 Editor undo. `Property_set_operation` in `src/editor/operations/`
   records the item (`std::shared_ptr<Item_base>`), the property, `before`
   as `std::optional<Local_state>` (the local value or expression text, or
@@ -1590,7 +1600,8 @@ objects only.
 `exposure` and `shadow_range` (logarithmic sliders 0..800000 and 1..1000)
 inherit the same way; `get_exposure()` / `set_exposure()` /
 `get_shadow_range()` / `set_shadow_range()` read and write the store. The
-clone constructor copies `m_projection`; the entries copy through D10.
+clone constructor fills `m_projection` from the entries, which copy through
+D10.
 `ERHE_camera` keeps writing every projection field explicitly and the
 `properties` map of local values; on load the map is the camera's
 complete local set, the same rule as `ERHE_light`

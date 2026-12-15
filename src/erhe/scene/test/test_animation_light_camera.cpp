@@ -297,3 +297,38 @@ TEST(animation_light_camera, the_values_the_defaults_and_the_ui_hold_do_not_chan
     EXPECT_FLOAT_EQ(light.get_outer_spot_angle(), glm::pi<float>());
     EXPECT_FLOAT_EQ(light.get_inner_spot_angle(), 0.0f);
 }
+
+// Catches: a copied light that keeps the pose, in its properties or in the values the renderer reads.
+TEST(animation_light_camera, a_copied_light_holds_the_authored_value)
+{
+    for (const Light_case& test_case : light_cases()) {
+        auto light = std::make_shared<erhe::scene::Light>("light");
+        light->set_light_type(erhe::scene::Light_type::spot);
+        light->set_value(test_case.property, test_case.authored);
+        ASSERT_TRUE(light->set_animated_value(test_case.property, test_case.to + 0.01f));
+
+        const auto copy = std::dynamic_pointer_cast<erhe::scene::Light>(light->clone());
+        ASSERT_TRUE(copy);
+        EXPECT_FALSE(copy->has_animated_value(test_case.property.get())) << test_case.property.get().get_name();
+        EXPECT_EQ(copy->get_value(test_case.property), test_case.authored) << test_case.property.get().get_name();
+        EXPECT_EQ(test_case.read(erhe::scene::Light_snapshot{*copy}), test_case.authored) << test_case.property.get().get_name();
+        EXPECT_EQ(light->get_value(test_case.property), test_case.to + 0.01f) << test_case.property.get().get_name();
+    }
+}
+
+// Catches: a copied camera that keeps the pose, in its properties or in the projection mirror.
+TEST(animation_light_camera, a_copied_camera_holds_the_authored_value)
+{
+    for (const Camera_case& test_case : camera_cases()) {
+        auto camera = std::make_shared<erhe::scene::Camera>("camera");
+        camera->set_value(test_case.property, test_case.authored);
+        ASSERT_TRUE(camera->set_animated_value(test_case.property, test_case.to + 0.01f));
+
+        const auto copy = std::dynamic_pointer_cast<erhe::scene::Camera>(camera->clone());
+        ASSERT_TRUE(copy);
+        EXPECT_FALSE(copy->has_animated_value(test_case.property.get())) << test_case.property.get().get_name();
+        EXPECT_EQ(copy->get_value(test_case.property), test_case.authored) << test_case.property.get().get_name();
+        EXPECT_EQ(test_case.read(erhe::scene::Camera_snapshot{*copy}), test_case.authored) << test_case.property.get().get_name();
+        EXPECT_EQ(camera->get_value(test_case.property), test_case.to + 0.01f) << test_case.property.get().get_name();
+    }
+}

@@ -571,3 +571,93 @@ TEST(animation_apply, time_range_and_counts_are_computed_properties)
     EXPECT_FLOAT_EQ(animation->get_value(erhe::scene::Animation::last_time_property), 3.0f);
     EXPECT_FALSE(animation->has_local_value(erhe::scene::Animation::last_time_property.get()));
 }
+
+// A copy takes the authored transform (doc/erhe/property_system.md D10), below the parent as it stands.
+TEST(animation_apply, a_copied_node_holds_the_authored_transform)
+{
+    Test_scene_host host;
+    auto parent = std::make_shared<erhe::scene::Xform>("animated parent");
+    auto node   = std::make_shared<erhe::scene::Xform>("animated node");
+    auto child  = std::make_shared<erhe::scene::Xform>("child");
+    parent->set_parent(host.scene.get_root_node());
+    node->set_parent(parent);
+    child->set_parent(node);
+    parent->set_parent_from_node(glm::rotate(glm::mat4{1.0f}, glm::half_pi<float>(), glm::vec3{0.0f, 1.0f, 0.0f}));
+    node->set_parent_from_node(erhe::scene::Trs_transform{glm::vec3{1.0f, 2.0f, 3.0f}, glm::angleAxis(0.5f, glm::vec3{0.0f, 0.0f, 1.0f}), glm::vec3{2.0f}});
+    child->set_parent_from_node(glm::translate(glm::mat4{1.0f}, glm::vec3{0.0f, 1.0f, 0.0f}));
+    host.scene.update_node_transforms();
+    const erhe::scene::Trs_transform authored       = node->parent_from_node_transform();
+    const glm::mat4                  authored_child = child->world_from_node();
+
+    erhe::scene::Animation animation{"test animation"};
+    make_translation_animation(animation, node);
+    animation.apply(0.5f);
+    host.scene.update_node_transforms();
+    const glm::mat4 posed = node->world_from_node();
+
+    const auto expect_near = [](const glm::mat4& lhs, const glm::mat4& rhs) {
+        for (int column = 0; column < 4; ++column) {
+            for (int row = 0; row < 4; ++row) {
+                EXPECT_NEAR(lhs[column][row], rhs[column][row], 1.0e-5f) << column << " " << row;
+            }
+        }
+    };
+    const auto check = [&]() {
+        const auto copy = std::dynamic_pointer_cast<erhe::scene::Xform>(node->clone());
+        ASSERT_TRUE(copy);
+        EXPECT_FALSE(copy->is_local_transform_animated());
+        EXPECT_TRUE(copy->parent_from_node_transform() == authored);
+        expect_near(copy->world_from_node(), parent->world_from_node() * authored.get_matrix());
+
+        // The insert keeps the world transform of the copy, so the local one has to come out of it again.
+        copy->set_parent(parent);
+        copy->adopt_orphan_children();
+        host.scene.update_node_transforms();
+        expect_near(copy->parent_from_node(), authored.get_matrix());
+        expect_near(std::dynamic_pointer_cast<erhe::scene::Xform>(copy->get_children().front())->world_from_node(), authored_child);
+        copy->set_parent_from_node(glm::mat4{1.0f});
+        EXPECT_EQ(copy->parent_from_node(), glm::mat4{1.0f});
+        copy->set_parent(std::shared_ptr<erhe::Hierarchy>{});
+    };
+    check();
+    EXPECT_EQ(node->world_from_node(), posed);
+    EXPECT_TRUE(node->is_local_transform_animated());
+
+    // A cut node is copied after it left its parent.
+    node->set_parent(std::shared_ptr<erhe::Hierarchy>{});
+    check();
+}
+
+// The xformOp stack of the copy and its local transform say the same.
+TEST(animation_apply, a_copied_node_keeps_its_authored_stack)
+{
+    auto node = std::make_shared<erhe::scene::Xform>("animated node");
+    erhe::scene::Xform_op_stack stack;
+    erhe::scene::Xform_op op{};
+    op.type  = erhe::scene::Xform_op_type::translate;
+    op.value = glm::dvec3{1.0, 2.0, 3.0};
+    stack.ops.push_back(op);
+    node->set_xform_op_stack(stack);
+    erhe::scene::Animation animation{"test animation"};
+    make_translation_animation(animation, node);
+    animation.apply(0.5f);
+
+    const auto copy = std::dynamic_pointer_cast<erhe::scene::Xform>(node->clone());
+    ASSERT_TRUE(copy->has_xform_op_stack());
+    EXPECT_TRUE(*copy->get_xform_op_stack() == stack);
+    EXPECT_EQ(copy->parent_from_node_transform().get_translation(), (glm::vec3{1.0f, 2.0f, 3.0f}));
+    EXPECT_EQ(node->parent_from_node_transform().get_translation(), (glm::vec3{5.0f, 0.0f, 0.0f}));
+}
+
+// An owner with an animatable bridged property copies its storage from the base (D10): the transform is the one there is.
+TEST(animation_property_channel, the_transform_is_the_only_animatable_bridged_property)
+{
+    const erhe::property::Property_registry& registry = erhe::property::Property_registry::get();
+    for (std::size_t i = 0, end = registry.get_count(); i < end; ++i) {
+        const erhe::property::Dependency_property& property = registry.get(static_cast<uint16_t>(i));
+        const erhe::property::Property_metadata&   metadata = property.get_default_metadata();
+        if (((metadata.flags & erhe::property::Property_flags::animatable) != 0u) && metadata.bridge.is_bound()) {
+            EXPECT_EQ(property.get_owner_type(), erhe::scene::Xformable::property_owner_type()) << registry.qualified_name(property);
+        }
+    }
+}

@@ -89,35 +89,35 @@ Dependency_object::Effective_value_entry::Effective_value_entry(const uint16_t i
 {
 }
 
-Dependency_object::Effective_value_entry::Effective_value_entry(const Effective_value_entry& other)
-    : index           {other.index}
-    , local           {other.local}
-    , coerced         {other.coerced}
-    , animated        {other.animated}
-    , animated_coerced{other.animated_coerced}
-    , expression      {other.expression ? other.expression->clone() : nullptr}
-{
-}
-
-Dependency_object::Effective_value_entry& Dependency_object::Effective_value_entry::operator=(const Effective_value_entry& other)
-{
-    if (this != &other) {
-        index            = other.index;
-        local            = other.local;
-        coerced          = other.coerced;
-        animated         = other.animated;
-        animated_coerced = other.animated_coerced;
-        expression       = other.expression ? other.expression->clone() : nullptr;
-    }
-    return *this;
-}
-
 // Dependency_object
 
 Dependency_object::Dependency_object() = default;
 
+// D10: an animated value stays with the object its channel drives. The base a bridged property keeps in its entry under
+// one is left out too: the owner copies it into the storage the bridge reads.
+auto Dependency_object::copy_authored_entries(const Dependency_object& source) -> std::vector<Effective_value_entry>
+{
+    std::vector<Effective_value_entry> entries;
+    entries.reserve(source.m_entries.size());
+    for (const Effective_value_entry& entry : source.m_entries) {
+        const bool storage_holds_the_local = entry.has_animated() && source.get_metadata(Property_registry::get().get(entry.index)).bridge.is_bound();
+        Effective_value_entry copy{entry.index};
+        if (!storage_holds_the_local) {
+            copy.local   = entry.local;
+            copy.coerced = entry.coerced;
+        }
+        if (entry.expression) {
+            copy.expression = entry.expression->clone();
+        }
+        if (copy.has_local() || copy.expression) {
+            entries.push_back(std::move(copy));
+        }
+    }
+    return entries;
+}
+
 Dependency_object::Dependency_object(const Dependency_object& other)
-    : m_entries  {other.m_entries}
+    : m_entries  {copy_authored_entries(other)}
     , m_style    {other.m_style}
     , m_reference{other.m_reference}
 {
@@ -135,7 +135,7 @@ Dependency_object& Dependency_object::operator=(const Dependency_object& other)
         for (Effective_value_entry& entry : m_entries) {
             detach_expression(entry);
         }
-        m_entries = other.m_entries;
+        m_entries = copy_authored_entries(other);
         if (m_style) {
             m_style->remove_style_user(*this);
         }

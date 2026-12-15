@@ -56,6 +56,7 @@ class Animated_bridged_object : public Test_object
 {
 public:
     Animated_bridged_object() : Test_object{type_e()} {}
+    Animated_bridged_object(const Animated_bridged_object& other);
     float offset{0.0f};
 };
 
@@ -69,6 +70,13 @@ const Property<float> an_bridged = Property<float>::register_property(
         }
     }
 );
+
+// The base, as the owner of a bridged property copies it (D10).
+Animated_bridged_object::Animated_bridged_object(const Animated_bridged_object& other)
+    : Test_object{other}
+    , offset     {other.get_animation_base_value(an_bridged)}
+{
+}
 
 [[nodiscard]] auto local_value_names(const Dependency_object& object) -> std::vector<std::string>
 {
@@ -329,4 +337,82 @@ TEST(Animated_layer, a_sealed_bridged_object_accepts_an_animated_value)
 TEST(Animated_layer, value_source_has_a_name)
 {
     EXPECT_STREQ(c_str(Value_source::animated), "animated");
+}
+
+// D10: a copy takes the authored state; the source keeps its layer.
+TEST(Animated_layer, a_copy_takes_the_authored_state)
+{
+    Test_object source{type_c()};
+    source.set_value(an_plain, 2.0f);
+    source.set_value(an_clamp, 20.0f);
+    ASSERT_TRUE(source.set_animated_value(an_plain, 5.0f));
+    ASSERT_TRUE(source.set_animated_value(an_clamp, 4.0f));
+    ASSERT_TRUE(source.set_animated_value(an_inh, 6.0f)); // no value of its own under it
+
+    const auto check = [](Test_object& copy) {
+        EXPECT_EQ(copy.get_value(an_plain), 2.0f);
+        EXPECT_EQ(copy.get_value_source(an_plain.get()), Value_source::local);
+        EXPECT_EQ(copy.get_value(an_clamp), 10.0f);
+        EXPECT_EQ(copy.read_local_value(an_clamp).value(), 20.0f);
+        EXPECT_EQ(copy.get_value(an_inh), 0.0f);
+        EXPECT_EQ(copy.get_value_source(an_inh.get()), Value_source::default_value);
+        for (const Property<float>* const property : {&an_plain, &an_clamp, &an_inh}) {
+            EXPECT_FALSE(copy.has_animated_value(property->get())) << property->get().get_name();
+        }
+        EXPECT_TRUE(copy.set_value(an_plain.get(), Property_value{3.0f}));
+        EXPECT_EQ(copy.get_value(an_plain), 3.0f);
+    };
+    Test_object constructed{source};
+    check(constructed);
+
+    // An assignment replaces the layer of the object it writes as well.
+    Test_object assigned{type_c()};
+    ASSERT_TRUE(assigned.set_animated_value(an_positive, 8.0f));
+    assigned = source;
+    check(assigned);
+    EXPECT_EQ(assigned.get_value(an_positive), 1.0f);
+
+    EXPECT_EQ(source.get_value(an_plain), 5.0f);
+    EXPECT_EQ(source.get_value(an_clamp), 4.0f);
+    EXPECT_EQ(source.get_value(an_inh), 6.0f);
+    EXPECT_TRUE(source.clear_animated_value(an_plain.get()));
+    EXPECT_EQ(source.get_value(an_plain), 2.0f);
+}
+
+TEST(Animated_layer, a_copy_keeps_the_expression_under_the_pose)
+{
+    Test_object source{type_c()};
+    ASSERT_TRUE(source.set_expression(an_plain.get(), "3"));
+    ASSERT_TRUE(source.set_animated_value(an_plain, 5.0f));
+    Animated_bridged_object bridged;
+    ASSERT_TRUE(bridged.set_expression(an_bridged.get(), "4"));
+    ASSERT_TRUE(bridged.set_animated_value(an_bridged, 9.0f));
+
+    const Test_object copy{source};
+    EXPECT_EQ(copy.get_value(an_plain), 3.0f);
+    EXPECT_EQ(copy.get_value_source(an_plain.get()), Value_source::expression);
+    const Animated_bridged_object bridged_copy{bridged};
+    EXPECT_EQ(bridged_copy.get_value(an_bridged), 4.0f);
+    EXPECT_EQ(bridged_copy.get_value_source(an_bridged.get()), Value_source::expression);
+    EXPECT_EQ(source.get_value(an_plain), 5.0f);
+    EXPECT_EQ(bridged.get_value(an_bridged), 9.0f);
+}
+
+// The owner copies the storage behind the bridge, the base of the value (D10); no entry stays on the copy to shadow it.
+TEST(Animated_layer, a_copy_of_a_bridged_object_takes_the_authored_state)
+{
+    Animated_bridged_object source;
+    source.set_value(an_bridged, 2.0f);
+    ASSERT_TRUE(source.set_animated_value(an_bridged, 9.0f));
+
+    Animated_bridged_object copy{source};
+    EXPECT_EQ(copy.offset, 2.0f);
+    EXPECT_EQ(copy.get_value(an_bridged), 2.0f);
+    EXPECT_FALSE(copy.has_animated_value(an_bridged.get()));
+    EXPECT_TRUE(copy.set_value(an_bridged.get(), Property_value{3.0f}));
+    EXPECT_EQ(copy.offset, 3.0f);
+    EXPECT_EQ(copy.read_local_value(an_bridged).value(), 3.0f);
+
+    EXPECT_EQ(source.offset, 9.0f);
+    EXPECT_EQ(source.get_animation_base_value(an_bridged), 2.0f);
 }

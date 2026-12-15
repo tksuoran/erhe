@@ -270,6 +270,10 @@ serializer and every transform writer relies on them:
   so a keyed edit during playback changes the authored pose and the next
   sampled frame still plays.
 
+A copy of a posed item holds the authored state and no pose
+(`doc/erhe/property_system.md` D10), so a duplicate, a paste and a prefab
+instance stand where the item stands after a stop.
+
 A pose is written one component at a time, so the per-component write only
 stores: `Animation::apply` runs the world-transform update and
 `handle_transform_update` once per `Xformable` target of a transform channel,

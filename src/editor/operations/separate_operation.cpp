@@ -164,10 +164,11 @@ Separate_selection_operation::Separate_selection_operation(Parameters&& paramete
         if (erhe::utility::test_bit_set(original_flags, erhe::Item_flags::lightmapped)) {
             separated->set_value(erhe::scene::Mesh::lightmapped_property, true);
         }
-        if (!original->is_visible()) {
+        // The authored state, as a copy takes it: no channel drives the new mesh.
+        if (!original->get_animation_base_value(erhe::Item_base::visible_property)) {
             separated->set_visible(false);
         }
-        separated->set_parent_from_node(original->parent_from_node_transform());
+        separated->set_parent_from_node(original->authored_parent_from_node_transform());
         if (erhe::utility::test_bit_set(original_flags, erhe::Item_flags::lock_edit)) {
             separated->enable_flag_bits(erhe::Item_flags::lock_edit);
         }

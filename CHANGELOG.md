@@ -697,6 +697,7 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Fixed
 
+- `erhe::property`: a copy or an assignment of a `Dependency_object` takes the authored state: the animated layer stays with the source. An owner that stores an animatable property behind a bridge copies `get_animation_base_value()` of the source into its storage, as `erhe::scene::Xformable` does (`doc/erhe/property_system.md` D10).
 - `erhe::geometry`: `compute_mesh_tangents()` gave corner 0 of every triangle and quad the facet center, facet normal and mean texture coordinate instead of its own, and used a facet normal that was not unit length; a facet without texture coordinates of the set now gets no tangent instead of an arbitrary one (`doc/erhe/geometry.md` "Tangents").
 - `erhe::geometry`: the subdivided `shapes::make_box(mesh, size, subdivisions, p)` maps every face unmirrored (several faces were mirrored) and upright on the sides, and its tangent frame follows the texcoords (it was an orthonormal basis unrelated to them) (`doc/erhe/geometry.md` "Shape texture coordinates").
 - `erhe::geometry`: `compute_mesh_tangents()` (and `process_flag_generate_tangents`, `generate_tangents`) makes the bitangent point at the image's top (`w = +1` on an unmirrored map), glTF's convention and the glTF importer's; it pointed at the image's bottom, inverting a normal map's green channel. The analytic tangent frames of `shapes::make_sphere()`, `make_capsule()` and the cone family follow the same convention (`doc/erhe/geometry.md` "Shape texture coordinates").
