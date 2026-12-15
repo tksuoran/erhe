@@ -1,6 +1,7 @@
 #pragma once
 
 #include "time.hpp"
+#include "operations/scene_settings_edit.hpp"
 #include "tools/tool.hpp"
 #include "tools/tool_window.hpp"
 #include "scene/frame_controller.hpp"
@@ -204,6 +205,7 @@ public:
 
     // API for commands
     void on_hover_viewport_change();
+    void on_camera_controls_changed(); // the controls of a scene, outside this tool's window
     auto try_ready               () -> bool;
     auto try_move                (int64_t timestamp_ns, Variable variable, erhe::math::Input_axis_control item, bool active) -> bool;
     auto adjust                  (int64_t timestamp_ns, Variable variable, float value) -> bool;
@@ -323,6 +325,8 @@ private:
     erhe::imgui::Graph<ImVec2> m_pz_graph;
     erhe::imgui::Graph<ImVec2> m_heading_graph;
     erhe::imgui::Graph_plotter m_graph_plotter;
+
+    Scene_settings_edit m_scene_settings_edit; // the window's Speed and Turn Speed
 
     Jitter m_jitter;
     float  m_synth_distance{1000.0f};

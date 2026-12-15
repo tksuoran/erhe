@@ -133,6 +133,7 @@ Properties::Properties(
     : Imgui_window{imgui_renderer, imgui_windows, title, ini_label}
     , m_context   {app_context}
     , m_dependency_rows{app_context}
+    , m_scene_settings_edit{app_context}
     , m_kit_piece_editor{app_context}
     , m_kit_layout_editor{app_context}
     , m_floor_connection_rows{app_context}
@@ -587,13 +588,19 @@ void Properties::scene_override_properties(erhe::scene::Scene& scene)
     Scene_settings&         scene_settings = scene_root->get_scene_settings();
     const bool              show_developer  = (m_context.developer_config != nullptr) && m_context.developer_config->enable;
 
+    // The rows write the scene's settings in place; each gesture is recorded at its end, when the
+    // operation runs what follows from it (Scene_settings_operation).
+    m_scene_settings_edit.begin(*scene_root);
+    const std::function<void(bool)> settings_item = [this, scene_root](const bool changed) { m_scene_settings_edit.item(*scene_root, changed); };
+
     // Whole-config-group override: an "Override" checkbox that engages the
     // scene's optional (seeded from the current editor value) or clears it,
     // followed by the group's editable fields when engaged.
-    auto override_struct = [this, show_developer](auto& optional_field, const auto& editor_value, const char* name, const std::function<void()>& on_edit = {}) {
-        add_entry({Property_row_id::properties_scene_override, reinterpret_cast<std::uintptr_t>(&optional_field)}, std::string{name}, [&optional_field, &editor_value, on_edit]() {
+    auto override_struct = [this, show_developer, settings_item](auto& optional_field, const auto& editor_value, const char* name, const std::function<void()>& on_edit = {}) {
+        add_entry({Property_row_id::properties_scene_override, reinterpret_cast<std::uintptr_t>(&optional_field)}, std::string{name}, [&optional_field, &editor_value, on_edit, settings_item]() {
             bool overridden = optional_field.has_value();
-            if (ImGui::Checkbox("##", &overridden)) {
+            const bool changed = ImGui::Checkbox("##", &overridden);
+            if (changed) {
                 if (overridden) {
                     optional_field = editor_value;
                 } else {
@@ -603,10 +610,11 @@ void Properties::scene_override_properties(erhe::scene::Scene& scene)
                     on_edit();
                 }
             }
+            settings_item(changed); // after the write: it may record the edit
         }, "Override this setting for this scene. Unchecked uses the editor-global default.");
         if (optional_field.has_value()) {
             const std::string section_label = std::string{name} + " (scene override)";
-            add_config_section(*this, show_developer, optional_field.value(), section_label.c_str(), on_edit);
+            add_config_section(*this, show_developer, optional_field.value(), section_label.c_str(), on_edit, {}, settings_item);
         }
     };
 
@@ -617,19 +625,12 @@ void Properties::scene_override_properties(erhe::scene::Scene& scene)
     override_struct(scene_settings.shadow_frustum_fit, settings.shadow_frustum_fit, "Shadow Frustum Fit");
     override_struct(scene_settings.camera_controls,    settings.camera_controls,    "Camera Controls");
 
-    add_entry(Property_row_id::properties_graph_bake_format, "Texture Graph Bakes", [this, &scene_settings, scene_root]() {
-        if (imgui_enum_combo("##", scene_settings.graph_bake_format) && (m_context.texture_graph_baker != nullptr)) {
-            m_context.texture_graph_baker->on_bake_format_changed(*scene_root);
-        }
-    }, "The version of the texture graph bakes the editor keeps on the GPU. A graph shown in a Texture Graph window is uncompressed. A prepared run is always compressed.");
+    add_entry(Property_row_id::properties_graph_bake_format, "Texture Graph Bakes", [&scene_settings, settings_item]() { settings_item(imgui_enum_combo("##", scene_settings.graph_bake_format)); }, "The version of the texture graph bakes the editor keeps on the GPU. A graph shown in a Texture Graph window is uncompressed. A prepared run is always compressed.");
     if (m_context.texture_graph_baker != nullptr) {
-        add_entry(Property_row_id::properties_graph_bake_block_family, "Compressed Bake Family", [this, &scene_settings, scene_root]() {
-            Texture_graph_baker&          baker   = *m_context.texture_graph_baker;
-            const Sampled_block_families& sampled = baker.get_sampled_block_families();
+        add_entry(Property_row_id::properties_graph_bake_block_family, "Compressed Bake Family", [this, &scene_settings, settings_item]() {
+            const Sampled_block_families& sampled = m_context.texture_graph_baker->get_sampled_block_families();
             if (sampled.bc && sampled.astc_4x4) {
-                if (imgui_enum_combo("##", scene_settings.graph_bake_block_family)) {
-                    baker.on_bake_family_changed(*scene_root);
-                }
+                settings_item(imgui_enum_combo("##", scene_settings.graph_bake_block_family));
                 return;
             }
             // The device leaves no choice: the row shows what it uses, and the stored choice stays.
@@ -653,12 +654,9 @@ void Properties::scene_override_properties(erhe::scene::Scene& scene)
                 to_string(scene_settings.graph_bake_block_family)
             );
         });
-        add_entry(Property_row_id::properties_graph_bake_encoder, "Compressed Bake Encoder", [this, &scene_settings, scene_root]() {
-            Texture_graph_baker& baker = *m_context.texture_graph_baker;
-            if (baker.has_gpu_block_encoder()) {
-                if (imgui_enum_combo("##", scene_settings.graph_bake_encoder)) {
-                    baker.on_bake_encoder_changed(*scene_root);
-                }
+        add_entry(Property_row_id::properties_graph_bake_encoder, "Compressed Bake Encoder", [this, &scene_settings, settings_item]() {
+            if (m_context.texture_graph_baker->has_gpu_block_encoder()) {
+                settings_item(imgui_enum_combo("##", scene_settings.graph_bake_encoder));
                 return;
             }
             // The backend leaves no choice: the row shows what it uses, and the stored choice stays.
@@ -674,17 +672,9 @@ void Properties::scene_override_properties(erhe::scene::Scene& scene)
             return fmt::format("\n\nThis graphics backend has no GPU block encoder, so the CPU encodes. The scene's choice, which a save keeps, is {}.", to_string(scene_settings.graph_bake_encoder));
         });
     }
-    add_entry(Property_row_id::properties_graph_evaluation, "Graph Evaluation", [this, &scene_settings, scene_root]() {
-        if (imgui_enum_combo("##", scene_settings.graph_evaluation) && (m_context.texture_graph_baker != nullptr)) {
-            m_context.texture_graph_baker->on_graph_evaluation_changed(*scene_root);
-        }
-    }, "How texture graph nodes that read an input many times per texel evaluate it (Multi Warp). Faster renders the input to a texture once, which changes detail finer than its texels. Exact computes the input at every read, as Material Maker does. A node's own Evaluation overrides this.");
-    const auto cache_limit = [this](int& limit_mib) -> void {
-        ImGui::DragInt("##", &limit_mib, 8.0f, 0, 1024 * 1024, "%d MiB", ImGuiSliderFlags_AlwaysClamp);
-        // At the release: applying a limit drops items.
-        if (ImGui::IsItemDeactivatedAfterEdit() && (m_context.texture_graph_baker != nullptr)) {
-            m_context.texture_graph_baker->get_bake_store().on_cache_limit_changed();
-        }
+    add_entry(Property_row_id::properties_graph_evaluation, "Graph Evaluation", [&scene_settings, settings_item]() { settings_item(imgui_enum_combo("##", scene_settings.graph_evaluation)); }, "How texture graph nodes that read an input many times per texel evaluate it (Multi Warp). Faster renders the input to a texture once, which changes detail finer than its texels. Exact computes the input at every read, as Material Maker does. A node's own Evaluation overrides this.");
+    const auto cache_limit = [settings_item](int& limit_mib) -> void {
+        settings_item(ImGui::DragInt("##", &limit_mib, 8.0f, 0, 1024 * 1024, "%d MiB", ImGuiSliderFlags_AlwaysClamp));
     };
     add_entry(Property_row_id::properties_cache_limit_pc,    "Cache Limit (PC)",    [cache_limit, &scene_settings]() { cache_limit(scene_settings.cache_limit_pc_mib); },
         "The size the cache database of computed data may reach when this scene runs from a prepared asset on a PC. 0 keeps only what the open scenes use.");
@@ -695,13 +685,12 @@ void Properties::scene_override_properties(erhe::scene::Scene& scene)
     std::optional<Scene_export_settings>& optional_export_settings = scene_settings.export_settings;
     push_group(Property_row_id::properties_export, "Export", ImGuiTreeNodeFlags_Framed);
     if (!optional_export_settings.has_value()) {
-        add_entry(Property_row_id::properties_export_settings, "Export Settings", [this, &optional_export_settings, &settings, scene_root]() {
+        add_entry(Property_row_id::properties_export_settings, "Export Settings", [&optional_export_settings, &settings, settings_item]() {
             ImGui::TextUnformatted("none");
             ImGui::SameLine();
             if (ImGui::Button("Add Export Settings")) {
                 optional_export_settings = settings.export_settings;
-                scene_root->on_export_settings_changed();
-                static_cast<void>(scene_root->get_terrain_system().on_export_settings_changed(m_context));
+                settings_item(true);
             }
         }, "The scene has no export settings, and Export refuses it. Adding them copies the editor's default export settings into the scene.");
         pop_group();
@@ -709,68 +698,44 @@ void Properties::scene_override_properties(erhe::scene::Scene& scene)
     }
     Scene_export_settings& export_settings = optional_export_settings.value();
     // The settings the World-space mesh keys and the bake's admission read (R8.6).
-    add_config_section(*this, show_developer, export_settings.lod, "LOD", [scene_root]() { scene_root->on_export_settings_changed(); });
-    add_entry(Property_row_id::properties_bake_static_to_world_space, "Bake Static To World Space", [&export_settings, scene_root]() {
-        if (ImGui::Checkbox("##", &export_settings.bake_static_to_world_space)) {
-            scene_root->on_export_settings_changed();
-        }
+    add_config_section(*this, show_developer, export_settings.lod, "LOD", {}, {}, settings_item);
+    add_entry(Property_row_id::properties_bake_static_to_world_space, "Bake Static To World Space", [&export_settings, settings_item]() {
+        settings_item(ImGui::Checkbox("##", &export_settings.bake_static_to_world_space));
     }, "Export writes the static mesh nodes under the World Space node with world-space vertices and identity transforms.");
-    add_entry(Property_row_id::properties_instancing, "Instancing", [&export_settings, scene_root]() {
-        if (imgui_enum_combo("##", export_settings.instancing)) {
-            scene_root->on_export_settings_changed();
-        }
+    add_entry(Property_row_id::properties_instancing, "Instancing", [&export_settings, settings_item]() {
+        settings_item(imgui_enum_combo("##", export_settings.instancing));
     }, "What the world-space bake does with a primitive several baked nodes share.");
     if (export_settings.instancing == Bake_instancing::duplicate_within_budget) {
-        add_entry(Property_row_id::properties_instancing_budget_mib, "Instancing Budget (MiB)", [&export_settings, scene_root]() {
-            ImGui::DragInt("##", &export_settings.instancing_budget_mib, 1.0f, 0, 4096);
-            if (ImGui::IsItemDeactivatedAfterEdit()) {
-                scene_root->on_export_settings_changed();
-            }
+        add_entry(Property_row_id::properties_instancing_budget_mib, "Instancing Budget (MiB)", [&export_settings, settings_item]() {
+            settings_item(ImGui::DragInt("##", &export_settings.instancing_budget_mib, 1.0f, 0, 4096));
         }, "Vertex and index bytes the bake may add by duplicating shared primitives.");
     }
     if (m_context.developer_mode) { // mothballed (doc/editor/pvs.md)
-        add_entry(Property_row_id::properties_pvs_region_min, "PVS Region Min", [&export_settings, scene_root]() {
-            ImGui::DragFloat3("##", &export_settings.pvs_region_min.x, 0.1f);
-            if (ImGui::IsItemDeactivatedAfterEdit()) {
-                scene_root->on_export_settings_changed();
-            }
+        add_entry(Property_row_id::properties_pvs_region_min, "PVS Region Min", [&export_settings, settings_item]() {
+            settings_item(ImGui::DragFloat3("##", &export_settings.pvs_region_min.x, 0.1f));
         }, "Minimum corner of the PVS bake region; both corners zero: the union of the baked entries' bounds.");
-        add_entry(Property_row_id::properties_pvs_region_max, "PVS Region Max", [&export_settings, scene_root]() {
-            ImGui::DragFloat3("##", &export_settings.pvs_region_max.x, 0.1f);
-            if (ImGui::IsItemDeactivatedAfterEdit()) {
-                scene_root->on_export_settings_changed();
-            }
+        add_entry(Property_row_id::properties_pvs_region_max, "PVS Region Max", [&export_settings, settings_item]() {
+            settings_item(ImGui::DragFloat3("##", &export_settings.pvs_region_max.x, 0.1f));
         }, "Maximum corner of the PVS bake region.");
-        add_entry(Property_row_id::properties_pvs_cell_size, "PVS Cell Size", [&export_settings, scene_root]() {
-            ImGui::DragFloat("##", &export_settings.pvs_cell_size, 0.05f, 0.05f, 100.0f, "%.2f m");
-            if (ImGui::IsItemDeactivatedAfterEdit()) {
-                scene_root->on_export_settings_changed();
-            }
+        add_entry(Property_row_id::properties_pvs_cell_size, "PVS Cell Size", [&export_settings, settings_item]() {
+            settings_item(ImGui::DragFloat("##", &export_settings.pvs_cell_size, 0.05f, 0.05f, 100.0f, "%.2f m"));
         }, "Edge length of one PVS bake grid cell.");
     }
-    add_entry(Property_row_id::properties_texture_supercompression, "Texture Supercompression", [&export_settings, scene_root]() {
-        if (imgui_enum_combo("##", export_settings.texture_supercompression)) {
-            scene_root->on_export_settings_changed();
-        }
+    add_entry(Property_row_id::properties_texture_supercompression, "Texture Supercompression", [&export_settings, settings_item]() {
+        settings_item(imgui_enum_combo("##", export_settings.texture_supercompression));
     }, "How the raw block images transcoded for a target are written: Zstandard supercompressed, or stored as they upload.");
-    add_entry(Property_row_id::properties_texture_encoding, "Texture Encoding", [&export_settings, scene_root]() {
-        if (imgui_enum_combo("##", export_settings.texture_encoding)) {
-            scene_root->on_export_settings_changed();
-        }
+    add_entry(Property_row_id::properties_texture_encoding, "Texture Encoding", [&export_settings, settings_item]() {
+        settings_item(imgui_enum_combo("##", export_settings.texture_encoding));
     }, "What the Texture item of a PNG / JPEG image holds: target encodes it to the target's block format by way of a Basis texture item; source keeps the image bytes and the prepared run decodes them at load.");
-    add_entry(Property_row_id::properties_raytrace_bvh, "Raytrace BVH", [&export_settings, scene_root]() {
-        if (ImGui::Checkbox("##", &export_settings.raytrace_bvh)) {
-            scene_root->on_export_settings_changed();
-        }
+    add_entry(Property_row_id::properties_raytrace_bvh, "Raytrace BVH", [&export_settings, settings_item]() {
+        settings_item(ImGui::Checkbox("##", &export_settings.raytrace_bvh));
     }, "A prepared asset carries the Raytrace BVH of its meshes; off leaves it out and a prepared run builds it in memory.");
     if (m_context.developer_mode) { // mothballed (doc/editor/pvs.md)
-        add_entry(Property_row_id::properties_pvs_mode, "PVS Mode", [&export_settings, scene_root]() {
-            if (imgui_enum_combo("##", export_settings.pvs_mode)) {
-                scene_root->on_export_settings_changed();
-            }
+        add_entry(Property_row_id::properties_pvs_mode, "PVS Mode", [&export_settings, settings_item]() {
+            settings_item(imgui_enum_combo("##", export_settings.pvs_mode));
         }, "What Export does about the PVS: off writes none; reuse copies the editor asset's PVS item as it is (unsafe: nothing checks it matches the exported geometry); rebake bakes it on the world-space form during every Export (needs the PVS region).");
     }
-    // The navigation mesh build settings (doc/editor/navigation.md "Settings"); a drag commits at its release.
+    // The navigation mesh build settings (doc/editor/navigation.md "Settings").
     Navigation_settings& navigation = export_settings.navigation;
     push_group(Property_row_id::properties_navigation, "Navigation", ImGuiTreeNodeFlags_Framed);
     const std::span<const erhe::codegen::Field_info> navigation_fields = get_fields(static_cast<const Navigation_settings*>(nullptr));
@@ -780,29 +745,23 @@ void Properties::scene_override_properties(erhe::scene::Scene& scene)
         }
         std::string tooltip = (field.long_desc != nullptr) ? std::string{field.long_desc} : std::string{};
         const Property_row_key field_key{Property_row_id::config_field, static_cast<uint64_t>(&field - navigation_fields.data())};
-        add_entry(field_key, std::string{(field.short_desc != nullptr) ? field.short_desc : field.name}, [this, &navigation, &field, scene_root]() {
+        add_entry(field_key, std::string{(field.short_desc != nullptr) ? field.short_desc : field.name}, [&navigation, &field, settings_item]() {
             using erhe::codegen::Field_type;
             void* const base    = static_cast<void*>(&navigation);
             const bool  changed = (field.field_type == Field_type::vec3)
                 ? ImGui::DragFloat3("##", static_cast<float*>(static_cast<void*>(static_cast<char*>(base) + field.offset)), 0.1f)
                 : imgui_field(base, field);
-            const bool immediate = (field.field_type == Field_type::bool_) || (field.field_type == Field_type::enum_ref);
-            if (immediate ? changed : ImGui::IsItemDeactivatedAfterEdit()) {
-                scene_root->on_export_settings_changed();
-                // The terrains' walkability overlay reads the slope limit and the slope radius.
-                static_cast<void>(scene_root->get_terrain_system().on_export_settings_changed(m_context));
-            }
+            settings_item(changed);
         }, std::move(tooltip));
     }
     navigation_seed_properties(*scene_root);
     navigation_mesh_properties(*scene_root);
     pop_group();
     // Last of the rows that read the settings: a removal leaves no later row reading them.
-    add_entry(Property_row_id::properties_export_settings_2, "Export Settings", [this, &optional_export_settings, scene_root]() {
+    add_entry(Property_row_id::properties_export_settings_2, "Export Settings", [&optional_export_settings, settings_item]() {
         if (ImGui::Button("Remove Export Settings")) {
             optional_export_settings.reset();
-            scene_root->on_export_settings_changed();
-            static_cast<void>(scene_root->get_terrain_system().on_export_settings_changed(m_context));
+            settings_item(true);
         }
     }, "Removes the scene's export settings; Export then refuses the scene until they are added again.");
     prepared_status_properties(*scene_root);
@@ -2120,6 +2079,7 @@ void Properties::hidden()
 {
     m_dependency_rows.abandon_edit();
     m_kit_layout_editor.abandon_edit();
+    m_scene_settings_edit.commit();
     cancel_terrain_blend_preview();
 }
 
@@ -2200,6 +2160,7 @@ void Properties::imgui()
     }
 
     show_entries();
+    m_scene_settings_edit.end();
     m_dependency_rows.end_lost_edit();
     end_lost_terrain_blend_edit();
     m_kit_layout_editor.end_lost_edit();

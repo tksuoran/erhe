@@ -68,6 +68,8 @@ auto imgui_enum_combo(const char* label, E& value) -> bool
 // site of settings whose consumers are not read per frame.
 // get_disabled_reason, when set, returns for a field that has no effect on
 // this platform the reason; the field is shown disabled with it as tooltip.
+// on_item, when set, runs after each field's widget with whether it changed
+// the value: ImGui's last item is the widget (Scene_settings_edit::item()).
 template <typename T>
 void add_config_section(
     Property_editor&             editor,
@@ -75,7 +77,8 @@ void add_config_section(
     T&                           section,
     const char*                  label_override = nullptr,
     const std::function<void()>& on_edit        = {},
-    const std::function<const char*(const erhe::codegen::Field_info&)>& get_disabled_reason = {}
+    const std::function<const char*(const erhe::codegen::Field_info&)>& get_disabled_reason = {},
+    const std::function<void(bool)>& on_item = {}
 )
 {
     const erhe::codegen::Struct_info& struct_info = get_struct_info(static_cast<const std::remove_reference_t<T>*>(nullptr));
@@ -116,8 +119,12 @@ void add_config_section(
             }, std::move(tooltip));
             continue;
         }
-        editor.add_entry({Property_row_id::config_field, static_cast<uint64_t>(&field - fields.data())}, std::string{entry_label}, [&section, &field, on_edit]() {
-            if (imgui_field(&section, field) && on_edit) {
+        editor.add_entry({Property_row_id::config_field, static_cast<uint64_t>(&field - fields.data())}, std::string{entry_label}, [&section, &field, on_edit, on_item]() {
+            const bool changed = imgui_field(&section, field);
+            if (on_item) {
+                on_item(changed);
+            }
+            if (changed && on_edit) {
                 on_edit();
             }
         }, std::move(tooltip));

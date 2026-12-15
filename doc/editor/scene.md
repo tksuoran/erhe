@@ -91,6 +91,28 @@ context menu on `Asset_file_gltf::extensions_used` the same way. Full
 reference (pipelines, parts map, limitations): `doc/editor/scene_serialization.md`;
 design record: `doc/editor/gltf_scene_roundtrip.md`.
 
+## Undo of scene settings
+
+State saved with the scene is undoable, so every write of `Scene_settings` by
+the user is a `Scene_settings_operation`
+(`src/editor/operations/scene_settings_operation.hpp`): it holds the whole
+settings before and after, writes one of them, and runs what follows from each
+difference (the graph baker, the wind, the export settings' readers, the level
+lengths, the fly camera, the lightmap partition). It keeps the `scene_id` the
+scene has, which is the identity of the saved file and not a setting. A load
+writes the settings directly.
+
+Windows whose widgets write the settings in place (the "Scene Overrides" group
+of Properties, the PVS window's region, the Fly Camera window's speeds) record
+through `Scene_settings_edit`: `begin()` before the widgets of a scene takes
+the state from before the frame's writes, `item()` after each widget ends the
+edit when that widget is released, and `end()` after all of them ends one that
+has no active widget left. A gesture is one undo entry, and what follows from
+the change runs at its end; a gesture that ends where it began records nothing.
+
+The per-feature lists are `Lightmap_tile_overrides_operation` and
+`Variant_select_operation`.
+
 ## Public API / Integration Points
 
 - `Scene_root::register_to_editor_scenes()` -- registers with `App_scenes`

@@ -3,6 +3,7 @@
 #include "app_message.hpp"
 #include "level/kit_layout_editor.hpp"
 #include "level/kit_parameter_rows.hpp"
+#include "operations/scene_settings_edit.hpp"
 #include "terrain/terrain_settings.hpp"
 #include "terrain/terrain_texture_map_job.hpp"
 #include "windows/property_editor.hpp"
@@ -219,6 +220,7 @@ private:
     App_context& m_context;
 
     Dependency_property_rows m_dependency_rows;
+    Scene_settings_edit      m_scene_settings_edit; // the "Scene Overrides" group's rows
 
     Selection_mode                     m_selection_mode{Selection_mode::combined};
 

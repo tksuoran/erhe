@@ -645,6 +645,10 @@ erhe_target_sources_grouped(
     operations/item_set_flag_bits_operation.hpp
     operations/lightmap_tile_overrides_operation.cpp
     operations/lightmap_tile_overrides_operation.hpp
+    operations/scene_settings_edit.cpp
+    operations/scene_settings_edit.hpp
+    operations/scene_settings_operation.cpp
+    operations/scene_settings_operation.hpp
     operations/node_transform_operation.cpp
     operations/node_transform_operation.hpp
     operations/operations_window.cpp

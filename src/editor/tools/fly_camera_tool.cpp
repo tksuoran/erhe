@@ -711,6 +711,7 @@ Fly_camera_tool::Fly_camera_tool(
     : Tool                            {app_context, tools, Tool_flags::background}
     , m_window                        {imgui_renderer, imgui_windows, "Fly Camera", "fly_camera", [this]() { window_imgui(); }}
     , m_headlamp                      {app_context}
+    , m_scene_settings_edit           {app_context}
     , m_turn_command                  {commands, app_context}
     , m_tumble_command                {commands, app_context}
     , m_track_command                 {commands, app_context}
@@ -1018,6 +1019,15 @@ auto Fly_camera_tool::get_writable_camera_controls() -> Camera_controls_config*
         }
     }
     return &m_context.editor_settings->camera_controls;
+}
+
+void Fly_camera_tool::on_camera_controls_changed()
+{
+    const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock_fly_camera{m_mutex};
+    // Without a hovered view, the next hover adopts them.
+    if (get_hover_scene_view() != nullptr) {
+        apply_camera_controls_from_scene();
+    }
 }
 
 void Fly_camera_tool::on_hover_viewport_change()
@@ -1682,6 +1692,16 @@ void Fly_camera_tool::window_imgui()
     // whenever the hovered scene view changes, so edits must be written back to
     // that settings source - otherwise hovering a viewport reverts them.
     Camera_controls_config* camera_controls = get_writable_camera_controls();
+    const std::shared_ptr<Scene_root> scene_root = get_scene_root();
+    if (scene_root) {
+        m_scene_settings_edit.begin(*scene_root);
+    }
+    // An edit of the editor's own controls leaves the scene's settings as they are, which records nothing.
+    const auto settings_item = [this, &scene_root]() {
+        if (scene_root) {
+            m_scene_settings_edit.item(*scene_root, ImGui::IsItemEdited());
+        }
+    };
 
     float speed = m_camera_controller->translate_z.max_delta();
     ImGui::SliderFloat("Speed",       &speed,         0.001f, 0.1f); //, "%.3f", logarithmic);
@@ -1695,11 +1715,14 @@ void Fly_camera_tool::window_imgui()
         m_camera_controller->translate_z.set_max_delta(speed);
         m_camera_controller->zoom.set_max_delta(speed);
     }
+    settings_item();
     ImGui::SliderFloat("Move Speed", &m_camera_controller->move_speed, 0.001f, 10.0f, "%.3f", ImGuiSliderFlags_Logarithmic);
     ImGui::SliderFloat("Turn Speed", &m_sensitivity, 0.2f, 2.0f);
     if (ImGui::IsItemEdited() && (camera_controls != nullptr)) {
         camera_controls->sensitivity = m_sensitivity;
     }
+    settings_item();
+    m_scene_settings_edit.end();
 
 #if ERHE_CAMERA_ROLL_DIAGNOSTICS
     camera_roll_imgui();

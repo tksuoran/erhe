@@ -45,6 +45,7 @@ auto find_pvs_viewport_camera(App_context& context, const Scene_root& scene_root
 Pvs_window::Pvs_window(erhe::imgui::Imgui_renderer& imgui_renderer, erhe::imgui::Imgui_windows& imgui_windows, App_context& app_context)
     : erhe::imgui::Imgui_window{imgui_renderer, imgui_windows, "PVS", "pvs", true}
     , m_context{app_context}
+    , m_scene_settings_edit{app_context}
 {
     // The window bakes with the conservative method at the plan's defaults
     // (doc/plans/pvs.md "Bake" 3).
@@ -86,16 +87,17 @@ void Pvs_window::imgui()
 void Pvs_window::region_imgui(Scene_root& scene_root)
 {
     // Scene settings (doc/plans/pvs.md D2): no render phase reads them, so
-    // the fields edit them in place.
+    // the fields edit them in place and Scene_settings_edit records each gesture.
     std::optional<Scene_export_settings>& optional_settings = scene_root.get_scene_settings().export_settings;
     if (!optional_settings.has_value()) {
         ImGui::TextWrapped("The scene has no export settings, which hold the region; add them in Properties > Export.");
         return;
     }
     Scene_export_settings& settings = optional_settings.value();
-    ImGui::DragFloat3("Region min", glm::value_ptr(settings.pvs_region_min), 0.1f);
-    ImGui::DragFloat3("Region max", glm::value_ptr(settings.pvs_region_max), 0.1f);
-    ImGui::DragFloat ("Cell size",  &settings.pvs_cell_size, 0.05f, 0.05f, 100.0f, "%.2f m");
+    m_scene_settings_edit.begin(scene_root);
+    m_scene_settings_edit.item(scene_root, ImGui::DragFloat3("Region min", glm::value_ptr(settings.pvs_region_min), 0.1f));
+    m_scene_settings_edit.item(scene_root, ImGui::DragFloat3("Region max", glm::value_ptr(settings.pvs_region_max), 0.1f));
+    m_scene_settings_edit.item(scene_root, ImGui::DragFloat ("Cell size",  &settings.pvs_cell_size, 0.05f, 0.05f, 100.0f, "%.2f m"));
     if (ImGui::Button("Fit to content bounds")) {
         erhe::math::Aabb bounds{};
         {
@@ -114,8 +116,10 @@ void Pvs_window::region_imgui(Scene_root& scene_root)
         if (bounds.is_valid_3d()) {
             settings.pvs_region_min = bounds.min;
             settings.pvs_region_max = bounds.max;
+            m_scene_settings_edit.item(scene_root, true);
         }
     }
+    m_scene_settings_edit.end();
     const glm::vec3 extent = settings.pvs_region_max - settings.pvs_region_min;
     if ((settings.pvs_cell_size > 0.0f) && glm::all(glm::greaterThan(extent, glm::vec3{0.0f}))) {
         const glm::uvec3 counts{

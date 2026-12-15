@@ -1,5 +1,6 @@
 #pragma once
 
+#include "operations/scene_settings_edit.hpp"
 #include "renderers/pvs_baker.hpp"
 
 #include "erhe_imgui/imgui_window.hpp"
@@ -50,6 +51,7 @@ private:
     void database_imgui   (Scene_root& scene_root);
 
     App_context&      m_context;
+    Scene_settings_edit m_scene_settings_edit;
     Pvs_bake_request  m_request{};
     bool              m_show_overlay{false};
     // database_imgui()'s scratch (capacity kept).

@@ -9,13 +9,20 @@ physics: `doc/editor/physics.md`.
 
 ## An agent can close
 
-- Property rows of authored item state that are still hand-written
-  (`doc/editor/properties_window.md` "Row ids"), one group per commit:
-  the terrain's surface settings (`properties_terrain.cpp`: they edit a copy,
-  commit on release through `Terrain_surface_operation` and preview into the
-  material, so the generic row first needs a way to do the same), then the
-  curve, the scene's export and bake settings (`properties.cpp`), and a graph
-  node's canvas position (`node_properties.cpp`: written through the window).
+- State saved with the scene is undoable (user, 2026-12-15); these edits
+  record nothing yet. Graph canvas, all graph editors: a node move and a
+  resize on the canvas, the Position row of Node Properties, a link's mid
+  points, tangents and curve (`node_properties.cpp`,
+  `Graph_editor_window_base::apply_node_resize` and
+  `sync_canvas_positions_with_model`), and the MCP `*_set_node_layout`,
+  `geometry_graph_set_link_*` tools. The raw flag checkboxes of Node
+  Properties (`item_flags`).
+- Property rows of authored item state that are still hand-written though
+  undoable (`doc/editor/properties_window.md` "Row ids"), one group per
+  commit: the terrain's surface settings (`properties_terrain.cpp`: they edit
+  a copy, commit on release through `Terrain_surface_operation` and preview
+  into the material, so the generic row first needs a way to do the same),
+  the curve, and the scene's settings (`scene_override_properties`).
 - A rigid body on an animated node rewrites the node's base transform
   each physics step, conflicting with the animated layer (seen
   2026-09-12; not checked since).
@@ -58,12 +65,6 @@ physics: `doc/editor/physics.md`.
 
 ## Needs the user
 
-- Property rows of settings and tools (Settings, Debug Visualizations, the
-  graph style, Move / Rotate / Transform; over half of `Property_row_id`):
-  a registered property row records an undo entry per edit, so migrating them
-  puts settings edits on the undo stack. Ruling needed: migrate them so, or
-  keep them as they are and keep `Property_row_id` for them and for the
-  read-only diagnostics.
 - Property system: the windowed checks of the 2026-09 property work
   (`doc/plans/property_system.md` "Interactive checks not yet made").
 - Input Bindings window in the windowed build: the feel of the capture
@@ -84,3 +85,9 @@ physics: `doc/editor/physics.md`.
   items (IK settings slice, pole picker and angle rows, live drag with pole,
   Move tool Effector Orientation combo, chain / root / pole visualization
   during drag) (`doc/plans/rigging/interactive_test_pass.md`).
+
+## On hold
+
+- Property rows of editor-global settings and tools (Settings, Debug
+  Visualizations, the graph style, Move / Rotate / Transform): deferred (user,
+  2026-12-15); they keep `Property_row_id`.

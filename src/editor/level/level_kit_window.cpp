@@ -17,6 +17,8 @@
 #include "brushes/brush_tool.hpp"
 #include "config/generated/editor_settings_config.hpp"
 #include "editor_log.hpp"
+#include "operations/operation_stack.hpp"
+#include "operations/scene_settings_operation.hpp"
 #include "scene/scene_root.hpp"
 #include "scene/viewport_scene_view.hpp"
 #include "scene/viewport_scene_views.hpp"
@@ -197,9 +199,11 @@ void Level_kit_window::level_settings_imgui(Scene_root& scene_root)
     m_lengths_editing = m_lengths_editing || ImGui::IsItemActive();
     commit = commit || ImGui::IsItemDeactivatedAfterEdit();
     if (commit) {
-        // As the Properties window and MCP set_scene_settings write Scene_settings: in place, not undoable.
-        scene_root.get_scene_settings().level = Level_settings{.module = m_module, .wall_height = m_wall_height};
-        m_context.level_kits->on_level_lengths_changed();
+        Scene_settings after = scene_root.get_scene_settings();
+        after.level = Level_settings{.module = m_module, .wall_height = m_wall_height};
+        m_context.operation_stack->queue(
+            std::make_shared<Scene_settings_operation>(scene_root.shared_from_this(), scene_root.get_scene_settings(), std::move(after), "Level lengths")
+        );
     }
 }
 

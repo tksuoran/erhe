@@ -7307,6 +7307,88 @@ TEST_F(Mcp_test, graph_material_name_resolves_in_the_scene_of_the_graph)
     advance_frames(client, 3);
 }
 
+// Scene settings are saved with the scene, so every write of them is undoable
+// (doc/editor/scene.md "Undo of scene settings"): the MCP tool's, and a
+// gesture of the Properties window's rows, one entry each.
+TEST_F(Mcp_test, scene_settings_edits_are_undoable)
+{
+    Mcp_env&          env    = Mcp_env::get();
+    Mcp_client&       client = env.client();
+    const std::string scene  = env.scene_name();
+
+    const auto settings = [&client, &scene]() -> json {
+        Mcp_client::Tool_result result = client.call_tool("get_scene_settings", json{{"scene_name", scene}});
+        EXPECT_FALSE(result.is_error) << result.text;
+        return result.payload.value("settings", json::object());
+    };
+    const auto undo_depth = [&client]() -> std::size_t {
+        return client.call_tool("get_undo_redo_stack", json::object()).payload.at("undo").size();
+    };
+    const auto step = [&client](const char* tool) {
+        ASSERT_FALSE(client.call_tool(tool, json::object()).is_error) << tool;
+        advance_frames(client, 2);
+    };
+
+    const json        original = settings();
+    const std::size_t depth    = undo_depth();
+    const json        change{
+        {"scene_name", scene},
+        {"merge",      true},
+        {"settings",   {{"_version", 10}, {"cache_limit_pc_mib", 777}, {"level", {{"_version", 1}, {"module", 2.0}, {"wall_height", 4.0}}}}}
+    };
+    Mcp_client::Tool_result set = client.call_tool("set_scene_settings", change);
+    ASSERT_FALSE(set.is_error) << set.text;
+    EXPECT_EQ(settings().value("cache_limit_pc_mib", 0), 777);
+    EXPECT_EQ(undo_depth(), depth + 1);
+    ASSERT_FALSE(client.call_tool("set_scene_settings", change).is_error);
+    EXPECT_EQ(undo_depth(), depth + 1) << "a call that changes nothing records nothing";
+    const json changed = settings();
+    step("undo");
+    EXPECT_EQ(settings(), original);
+    step("redo");
+    EXPECT_EQ(settings(), changed);
+    step("undo");
+
+    // The Properties window: the scene item's "Scene Overrides" rows.
+    ASSERT_FALSE(client.call_tool("set_window_visibility", json{{"title", "Properties"}, {"visible", true}}).is_error);
+    int scene_item_id = 0;
+    const Mcp_client::Tool_result scenes = client.call_tool("list_scenes", json::object());
+    for (const json& entry : scenes.payload.at("scenes")) {
+        if (entry.value("name", "") == scene) {
+            scene_item_id = entry.value("id", 0);
+        }
+    }
+    ASSERT_NE(scene_item_id, 0) << scenes.text;
+    Mcp_client::Tool_result selected = client.call_tool("select_items", json{{"scene_name", scene}, {"ids", json::array({scene_item_id})}});
+    ASSERT_FALSE(selected.is_error) << selected.text;
+    advance_frames(client, 3);
+    Mcp_client::Tool_result group = client.call_tool("imgui_click", json{{"window", "Properties"}, {"label", "Scene Overrides"}});
+    ASSERT_FALSE(group.is_error) << group.text;
+    advance_frames(client, 3);
+    const std::size_t ui_depth = undo_depth();
+    Mcp_client::Tool_result toggled = client.call_tool("imgui_click", json{{"window", "Properties"}, {"label", "Physics"}});
+    ASSERT_FALSE(toggled.is_error) << toggled.text;
+    advance_frames(client, 3);
+    EXPECT_TRUE (settings().contains("physics") && settings()["physics"].is_object()) << settings().dump();
+    EXPECT_EQ   (undo_depth(), ui_depth + 1);
+    step("undo");
+    EXPECT_EQ(settings(), original);
+
+    // A drag writes the settings in every step and is one entry.
+    Mcp_client::Tool_result rows = client.call_tool("get_imgui_items", json{{"window", "Properties"}, {"label_contains", "Cache Limit (PC)"}, {"visible_only", true}});
+    ASSERT_FALSE(rows.is_error) << rows.text;
+    ASSERT_FALSE(rows.payload.at("items").empty()) << "the Cache Limit (PC) row is not on screen";
+    const json  row = rows.payload.at("items").at(0);
+    const float x   = row.value("center_x", 0.0f);
+    const float y   = row.value("center_y", 0.0f);
+    ASSERT_FALSE(client.call_tool("mouse_drag", json{{"from", json::array({x, y})}, {"to", json::array({x + 40.0f, y})}, {"frames", 8}}).is_error);
+    advance_frames(client, 3);
+    EXPECT_NE(settings(), original);
+    EXPECT_EQ(undo_depth(), ui_depth + 1);
+    step("undo");
+    EXPECT_EQ(settings(), original);
+}
+
 // The canvas layout of a graph node is registered properties of
 // Graph_editor_node (doc/erhe/property_system.md section 4.5): a kind with
 // parameter properties (box) and one without (passthrough) list them, a write

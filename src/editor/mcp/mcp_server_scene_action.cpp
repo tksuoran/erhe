@@ -43,6 +43,7 @@
 #include "operations/operation_stack.hpp"
 #include "operations/operations_window.hpp"
 #include "operations/property_set_operation.hpp"
+#include "operations/scene_settings_operation.hpp"
 #include "physics/physics_tool.hpp"
 #include "level/kit_layout.hpp"
 #include "level/kit_piece.hpp"
@@ -484,45 +485,13 @@ auto Mcp_server::action_set_scene_settings(const json& args) -> std::string
             r["isError"] = true;
             return r.dump();
         }
-        // The change site of the export settings (R3.7): any field the keys or the bake read.
-        const auto export_text = [](const std::optional<Scene_export_settings>& export_settings) -> std::string {
-            return export_settings.has_value() ? serialize(export_settings.value(), 0) : std::string{};
-        };
-        const bool export_settings_changed = (export_text(sr->get_scene_settings().export_settings) != export_text(new_settings.export_settings));
-        const auto lengths_of = [](const std::optional<Level_settings>& level) -> glm::vec2 {
-            return level.has_value() ? glm::vec2{level.value().module, level.value().wall_height} : glm::vec2{-1.0f};
-        };
-        const bool level_lengths_changed = (lengths_of(sr->get_scene_settings().level) != lengths_of(new_settings.level));
-        const bool graph_bake_format_changed = (sr->get_scene_settings().graph_bake_format != new_settings.graph_bake_format);
-        const bool graph_bake_family_changed = (sr->get_scene_settings().graph_bake_block_family != new_settings.graph_bake_block_family);
-        const bool graph_bake_encoder_changed = (sr->get_scene_settings().graph_bake_encoder != new_settings.graph_bake_encoder);
-        const bool graph_evaluation_changed = (sr->get_scene_settings().graph_evaluation != new_settings.graph_evaluation);
-        const bool cache_limit_changed =
-            (sr->get_scene_settings().cache_limit_pc_mib    != new_settings.cache_limit_pc_mib) ||
-            (sr->get_scene_settings().cache_limit_quest_mib != new_settings.cache_limit_quest_mib);
-        sr->get_scene_settings() = new_settings;
-        if (graph_bake_format_changed && (m_context.texture_graph_baker != nullptr)) {
-            m_context.texture_graph_baker->on_bake_format_changed(*sr);
-        }
-        if (graph_bake_family_changed && (m_context.texture_graph_baker != nullptr)) {
-            m_context.texture_graph_baker->on_bake_family_changed(*sr);
-        }
-        if (graph_bake_encoder_changed && (m_context.texture_graph_baker != nullptr)) {
-            m_context.texture_graph_baker->on_bake_encoder_changed(*sr);
-        }
-        if (graph_evaluation_changed && (m_context.texture_graph_baker != nullptr)) {
-            m_context.texture_graph_baker->on_graph_evaluation_changed(*sr);
-        }
-        if (cache_limit_changed && (m_context.texture_graph_baker != nullptr)) {
-            m_context.texture_graph_baker->get_bake_store().on_cache_limit_changed();
-        }
-        sr->update_wind(*m_context.editor_settings);
-        if (export_settings_changed) {
-            sr->on_export_settings_changed();
-            static_cast<void>(sr->get_terrain_system().on_export_settings_changed(m_context));
-        }
-        if (level_lengths_changed && (m_context.level_kits != nullptr)) {
-            m_context.level_kits->on_level_lengths_changed();
+        if (!is_same_scene_settings(sr->get_scene_settings(), new_settings)) {
+            const std::shared_ptr<Scene_settings_operation> operation = std::make_shared<Scene_settings_operation>(
+                sr->shared_from_this(), sr->get_scene_settings(), std::move(new_settings), "Set settings"
+            );
+            if (m_context.operation_stack->execute_now(operation) == Operation_outcome::refused) {
+                return make_error_content("set_scene_settings: " + operation->get_error());
+            }
         }
         changed = true;
     }
