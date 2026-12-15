@@ -11,6 +11,7 @@
 #include "operations/compound_operation.hpp"
 #include "operations/library_attach_operation.hpp"
 #include "operations/operation_stack.hpp"
+#include "operations/play_gate_scope.hpp"
 #include "scene/scene_root.hpp"
 #include "tools/selection_tool.hpp"
 #include "windows/armed_accent.hpp"
@@ -513,8 +514,11 @@ void Animation_window::keying_toolbar()
     ImGui::SameLine();
     ImGui::Checkbox("S##key_s", &m_key_scale);
     ImGui::SameLine();
-    if (ImGui::SmallButton("+ Key")) {
-        create_key_for_selection();
+    {
+        const Play_gate_scope play_gate{*m_context.operation_stack, m_play_hold, "Create Key"};
+        if (ImGui::SmallButton("+ Key")) {
+            create_key_for_selection();
+        }
     }
     if (ImGui::IsItemHovered()) {
         ImGui::SetTooltip(
@@ -523,15 +527,21 @@ void Animation_window::keying_toolbar()
         );
     }
     ImGui::SameLine();
-    if (ImGui::SmallButton("- Key")) {
-        delete_key_for_selection();
+    {
+        const Play_gate_scope play_gate{*m_context.operation_stack, m_play_hold, "Delete Key"};
+        if (ImGui::SmallButton("- Key")) {
+            delete_key_for_selection();
+        }
     }
     if (ImGui::IsItemHovered()) {
         ImGui::SetTooltip("Delete the selected objects' keys at the current time");
     }
     ImGui::SameLine();
-    if (ImGui::SmallButton("Insert Key")) {
-        insert_keys_at_current_time();
+    {
+        const Play_gate_scope play_gate{*m_context.operation_stack, m_play_hold, "Insert key"};
+        if (ImGui::SmallButton("Insert Key")) {
+            insert_keys_at_current_time();
+        }
     }
     if (ImGui::IsItemHovered()) {
         ImGui::SetTooltip(
@@ -964,7 +974,7 @@ void Animation_window::channel_row(const std::size_t channel_index)
             // change together, as every sampler edit does.
             const erhe::scene::Animation_sampler& sampler = animation.samplers.at(channel.sampler_index);
             const erhe::scene::Animation_interpolation_mode current = sampler.interpolation_mode;
-            if (ImGui::BeginMenu("Interpolation")) {
+            if (ImGui::BeginMenu("Interpolation", m_play_hold == Play_hold::none)) {
                 const erhe::scene::Animation_interpolation_mode modes[3] = {
                     erhe::scene::Animation_interpolation_mode::STEP,
                     erhe::scene::Animation_interpolation_mode::LINEAR,
@@ -978,7 +988,7 @@ void Animation_window::channel_row(const std::size_t channel_index)
                 ImGui::EndMenu();
             }
             const bool cubic = current == erhe::scene::Animation_interpolation_mode::CUBICSPLINE;
-            if (ImGui::MenuItem("Smooth Tangents", nullptr, false, cubic)) {
+            if (ImGui::MenuItem("Smooth Tangents", nullptr, false, cubic && (m_play_hold == Play_hold::none))) {
                 smooth_channel_tangents(channel_index);
             }
             if (ImGui::IsItemHovered()) {
@@ -1689,7 +1699,7 @@ void Animation_window::curve_canvas()
             if (m_context.animation_player != nullptr) {
                 m_context.animation_player->seek(x_to_time(io.MousePos.x));
             }
-        } else if (m_hovered_handle >= 0) {
+        } else if ((m_hovered_handle >= 0) && !m_context.operation_stack->refuse_gesture_during_play("Key drag")) {
             m_dragged_handle = m_tangent_handles[static_cast<std::size_t>(m_hovered_handle)];
             m_edit_before.clear();
             if (m_animation) {
@@ -1699,7 +1709,7 @@ void Animation_window::curve_canvas()
             m_drag_mode     = Drag_mode::move_handle;
             m_drag_start_px = io.MousePos;
             m_drag_moved    = false;
-        } else if (m_hovered_point >= 0) {
+        } else if ((m_hovered_point >= 0) && !m_context.operation_stack->refuse_gesture_during_play("Key drag")) {
             const Curve_point pressed = m_visible_points[static_cast<std::size_t>(m_hovered_point)];
             m_pressed_point              = pressed;
             m_pressed_point_was_selected = is_point_selected(pressed);
@@ -2086,6 +2096,7 @@ void Animation_window::curve_canvas()
 
 void Animation_window::imgui()
 {
+    m_play_hold = m_context.operation_stack->get_play_hold(); // asked once per frame
     ensure_visibility_size();
     prune_stale_selection();
 

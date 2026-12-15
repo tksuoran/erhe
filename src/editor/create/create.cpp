@@ -28,6 +28,7 @@
 #include "erhe_imgui/imgui_renderer.hpp"
 #include "erhe_imgui/imgui_windows.hpp"
 #include "editor_log.hpp"
+#include "operations/play_gate_scope.hpp"
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_scene/mesh.hpp"
 #include "erhe_scene/scene.hpp"
@@ -186,6 +187,8 @@ void Create::window_imgui()
 
     const glm::mat4 world_from_node = parent->world_from_node();
 
+    const Play_gate_scope play_gate{*m_context.operation_stack, m_context.operation_stack->get_play_hold(), "Create", Play_gate_extent::group};
+
     ImGui::Text("Nodes");
     const auto button_size = get_button_size();
     if (ImGui::Button("Xform", button_size)) {
@@ -255,7 +258,7 @@ void Create::window_imgui()
         const bool create_instance = ImGui::Button("Create Instance", button_size);
         ImGui::InputText("Brush Name", &m_brush_name);
         const bool create_brush    = ImGui::Button("Create Brush", button_size);
-        if (create_instance || create_brush) {
+        if ((create_instance || create_brush) && !m_context.operation_stack->refuse_during_play(create_brush ? "Create Brush" : "Create Instance")) {
             Brush_data brush_create_info{
                 .context      = m_context,
                 .app_settings = *m_context.app_settings,
@@ -310,7 +313,7 @@ void Create::window_imgui()
             }
             m_create_shape = nullptr;
         }
-        if (m_brush && create_brush) {
+        if (m_brush && create_brush && !m_context.operation_stack->refuse_during_play("Create Brush")) {
             content_library->add(m_brush);
             m_brush.reset();
         }
@@ -354,7 +357,7 @@ void Create::window_imgui()
         }
 
         //// ImGui::Text("Selected Primitive: %s", source_geo_mesh->name.c_str());
-        if (ImGui::Button("Selected Mesh to Brush")) {
+        if (ImGui::Button("Selected Mesh to Brush") && !m_context.operation_stack->refuse_during_play("Selected Mesh to Brush")) {
             Brush_data brush_create_info{
                 .context      = m_context,
                 .app_settings = *m_context.app_settings,

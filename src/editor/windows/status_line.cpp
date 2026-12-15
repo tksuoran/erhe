@@ -3,6 +3,7 @@
 #include "ai_driver.hpp"
 #include "app_context.hpp"
 #include "scene/scene_play_controls.hpp"
+#include "operations/operation_stack.hpp"
 #include "scene/scene_save_service.hpp"
 #include "time.hpp"
 
@@ -44,6 +45,15 @@ void Status_line::imgui(App_context& context)
         const std::string& play_text = context.scene_play_controls->get_status_text();
         if (!play_text.empty()) {
             erhe::imgui::recorded_text(play_text);
+            ImGui::SameLine();
+        }
+    }
+
+    // The refusal of the last action, until the next key or mouse press (Operation_stack::get_refusal_notice()).
+    if (context.operation_stack != nullptr) {
+        const std::string& notice = context.operation_stack->get_refusal_notice();
+        if (!notice.empty()) {
+            erhe::imgui::recorded_text(notice);
             ImGui::SameLine();
         }
     }

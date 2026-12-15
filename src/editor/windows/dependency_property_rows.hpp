@@ -1,5 +1,6 @@
 #pragma once
 
+#include "operations/live_edit.hpp"
 #include "erhe_property/expression.hpp"
 #include "erhe_property/owner_type.hpp"
 #include "erhe_property/property_value.hpp"
@@ -193,6 +194,7 @@ private:
     // and a snapshot kept past the draw would hold the items of a closed
     // scene alive (the scene-close leak class, doc/editor/coding_rules.md).
     std::shared_ptr<const std::vector<std::shared_ptr<erhe::Item_base>>> m_items;
+    Play_hold                                                             m_play_hold{Play_hold::none}; // set by draw_rows()
     std::optional<std::size_t>                                            m_sub_object; // D29: rows address items' sub-object of this index
 
     // Drag / type session: `before` captured at widget activation, one per

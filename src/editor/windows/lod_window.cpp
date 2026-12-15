@@ -8,6 +8,7 @@
 #include "operations/async_raytrace_kickoff_operation.hpp"
 #include "operations/compound_operation.hpp"
 #include "operations/operation_stack.hpp"
+#include "operations/play_gate_scope.hpp"
 #include "operations/property_set_operation.hpp"
 #include "scene/scene_root.hpp"
 #include "scene/viewport_scene_view.hpp"
@@ -260,6 +261,7 @@ void Lod_window::imgui()
         m_edit_entries.clear();
     }
 
+    const Play_gate_scope play_gate{*m_context.operation_stack, m_context.operation_stack->get_play_hold(), "LOD edit", Play_gate_extent::group};
     if (ImGui::CollapsingHeader("Generation", ImGuiTreeNodeFlags_DefaultOpen)) {
         settings_imgui();
         generate_imgui(scene_root);

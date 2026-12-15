@@ -6,6 +6,7 @@
 #include "erhe_message_bus/message_bus.hpp"
 
 #include "operations/compound_operation.hpp"
+#include "operations/live_edit.hpp"
 
 #include "erhe_imgui/imgui_window.hpp"
 #include "erhe_item/item.hpp"
@@ -118,9 +119,14 @@ public:
     void clear_cached_rows              ();
     void set_item_callback              (std::function<bool(const std::shared_ptr<erhe::Item_base>&)> fun);
     void set_hover_callback             (std::function<void()> fun);
-    void add_item_context_menu_callback (Context_menu_callback fun);
+    // Whether a callback's entries change a scene or an asset: those are drawn disabled while a scene plays.
+    enum class Context_menu_effect : unsigned int {
+        edits = 0,
+        reads
+    };
+    void add_item_context_menu_callback (Context_menu_callback fun, Context_menu_effect effect = Context_menu_effect::edits);
     // Entries of the empty-area context menu; the callbacks get the root as item.
-    void add_root_context_menu_callback (Context_menu_callback fun);
+    void add_root_context_menu_callback (Context_menu_callback fun, Context_menu_effect effect = Context_menu_effect::edits);
 
     // The entries of a row's / the empty area's context menu, submitted into the popup the caller has begun.
     // placement is the point a viewport menu was opened at; Create and Paste place the item there.
@@ -302,6 +308,7 @@ private:
     std::shared_ptr<erhe::Item_base>                             m_header_item;
     std::function<bool(const std::shared_ptr<erhe::Item_base>&)> m_item_callback;
     std::function<void()>                                        m_hover_callback;
+    [[nodiscard]] auto wrap_context_menu_callback(Context_menu_callback fun, Context_menu_effect effect) -> Context_menu_callback;
     std::vector<Context_menu_callback>                           m_item_context_menu_callbacks;
     std::vector<Context_menu_callback>                           m_root_context_menu_callbacks;
 
@@ -318,6 +325,7 @@ private:
     Popup_target                       m_popup_target{Popup_target::none};
     // The item whose raw pointer the active drag payload carries, kept alive until the drag ends.
     std::shared_ptr<erhe::Item_base>   m_drag_payload_item;
+    Play_hold                          m_play_hold{Play_hold::none}; // the play state of this frame, set by imgui_tree()
     std::string                        m_popup_id_string;
     unsigned int                       m_popup_id{0};
     bool                               m_shift_down_range_selection_started{false};

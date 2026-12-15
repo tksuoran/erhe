@@ -99,7 +99,14 @@ public:
     [[nodiscard]] auto get_play_refusal(std::string_view action) const -> std::string;
     [[nodiscard]] auto is_any_scene_playing() const -> bool;
     // For a caller that would change a scene before it has an operation: logs the refusal and returns true while a scene plays.
-    [[nodiscard]] auto refuse_during_play(std::string_view action) const -> bool;
+    // It also sets the notice the status bar shows (get_refusal_notice()).
+    [[nodiscard]] auto refuse_during_play(std::string_view action) -> bool;
+    // refuse_during_play() for a gesture asked every frame: logs and notes once, until the next press clears the notice.
+    [[nodiscard]] auto refuse_gesture_during_play(std::string_view action) -> bool;
+    [[nodiscard]] auto get_play_hold() const -> Play_hold;
+    // The last refusal that followed an action, for the status bar; the next key or mouse press clears it.
+    [[nodiscard]] auto get_refusal_notice() const -> const std::string&;
+    void               clear_refusal_notice();
     // True while a scene save runs: queued operations, undo and redo wait.
     [[nodiscard]] auto is_held() const -> bool;
     // Refused, and dropped, while a scene plays.
@@ -251,6 +258,7 @@ private:
     std::vector<std::shared_ptr<Operation>> m_executed;
     std::vector<std::shared_ptr<Operation>> m_undone;
     std::vector<std::shared_ptr<Operation>> m_queued;
+    std::string                             m_refusal_notice;
     std::vector<std::shared_ptr<Operation>> m_refused_applied; // refused by queue_applied(), undone by update()
     bool                                    m_undo_requested{false};
     bool                                    m_redo_requested{false};

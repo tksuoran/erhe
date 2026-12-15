@@ -29,6 +29,7 @@
 #include "operations/move_mesh_vertices_operation.hpp"
 #include "operations/node_transform_operation.hpp"
 #include "operations/operation_stack.hpp"
+#include "operations/play_gate_scope.hpp"
 #include "operations/scene_open_operation.hpp"
 #include "operations/separate_operation.hpp"
 #include "parsers/gltf.hpp"
@@ -1289,6 +1290,7 @@ void Operations::imgui()
     if (scenes_open) {
         ImGui::Indent(20.0f);
         ERHE_DEFER( ImGui::Unindent(20.0f); );
+        const Play_gate_scope play_gate{*m_context.operation_stack, m_context.operation_stack->get_play_hold(), "Add to scene", Play_gate_extent::group};
         const auto button_size = ImVec2{ImGui::GetContentRegionAvail().x, 0.0f};
 #if 0
         if (erhe::imgui::make_button("Cubes", erhe::imgui::Item_mode::normal, button_size)) {
@@ -1339,6 +1341,7 @@ void Operations::imgui()
     const std::vector<std::shared_ptr<erhe::Item_base>>& selected_items = selection.get_selected_items();
 
     const auto button_size = ImVec2{ImGui::GetContentRegionAvail().x, 0.0f};
+    const Play_hold play_hold = operation_stack.get_play_hold(); // asked once per frame
 
     // Per-frame button enable/disable modes, computed once up front so every
     // collapsing section below can use them. All are cheap and allocation-free.
@@ -1408,6 +1411,7 @@ void Operations::imgui()
     };
 
     if (section("Edit")) {
+        const Play_gate_scope play_gate{operation_stack, play_hold, "Edit", Play_gate_extent::group};
         if (visible("Undo")   && make_button("Undo",   undo_mode,   button_size)) {
             operation_stack.queue_undo(); // served by Operation_stack::update (M2)
         }
@@ -1420,8 +1424,11 @@ void Operations::imgui()
     }
 
     if (section("Selection")) {
-        if (visible("Attach") && make_button("Attach", attach_mode, button_size)) {
-            attach_selection_to_active();
+        if (visible("Attach")) {
+            const Play_gate_scope play_gate{operation_stack, play_hold, "Attach"};
+            if (make_button("Attach", attach_mode, button_size)) {
+                attach_selection_to_active();
+            }
         }
         if (visible("Grow Selection") && make_button("Grow Selection", component_select_mode, button_size)) {
             grow_component_selection();
@@ -1429,12 +1436,16 @@ void Operations::imgui()
         if (visible("Shrink Selection") && make_button("Shrink Selection", component_select_mode, button_size)) {
             shrink_component_selection();
         }
-        if (visible("Merge Faces") && make_button("Merge Faces", face_component_mode, button_size)) {
-            merge_faces();
+        if (visible("Merge Faces")) {
+            const Play_gate_scope play_gate{operation_stack, play_hold, "Merge Faces"};
+            if (make_button("Merge Faces", face_component_mode, button_size)) {
+                merge_faces();
+            }
         }
     }
 
     if (section("Components")) {
+        const Play_gate_scope play_gate{operation_stack, play_hold, "Components", Play_gate_extent::group};
         if (visible("Delete Vertices") && make_button("Delete Vertices", vertex_component_mode, button_size)) {
             delete_components(erhe::geometry::Delete_context::vertices);
         }
@@ -1715,6 +1726,7 @@ void Operations::imgui()
     }
 
     if (section("Transform & Joints")) {
+        const Play_gate_scope play_gate{operation_stack, play_hold, "Transform & Joints", Play_gate_extent::group};
         if (visible("Merge") && operation_button("Merge", &m_merge_command, multi_select_meshes, button_size)) {
             merge();
         }
@@ -1754,6 +1766,7 @@ void Operations::imgui()
     }
 
     if (section("Subdivision")) {
+        const Play_gate_scope play_gate{operation_stack, play_hold, "Subdivision", Play_gate_extent::group};
         if (visible("Generate UVs")) {
             ImGui::Checkbox("Generate UVs", &m_subdivision_generate_texcoords);
             if (ImGui::IsItemHovered()) {
@@ -1772,6 +1785,7 @@ void Operations::imgui()
     }
 
     if (section("Conway")) {
+        const Play_gate_scope play_gate{operation_stack, play_hold, "Conway", Play_gate_extent::group};
         if (visible("Join") && operation_button("Join", &m_join_command, selection_aware_mode, button_size)) {
             join();
         }
@@ -1833,6 +1847,7 @@ void Operations::imgui()
         }
     }
     if (section("Remesh & Cleanup")) {
+        const Play_gate_scope play_gate{operation_stack, play_hold, "Remesh & Cleanup", Play_gate_extent::group};
         if (visible("Normalize") && operation_button("Normalize", &m_normalize_command, has_selection_mode, button_size)) {
             normalize();
         }
@@ -1898,6 +1913,7 @@ void Operations::imgui()
     }
 
     if (section("Attributes & Texturing")) {
+        const Play_gate_scope play_gate{operation_stack, play_hold, "Attributes & Texturing", Play_gate_extent::group};
         if (visible("Generate Texture Coordinates")) {
             ImGui::PushID("Atlas");
             {
@@ -1943,6 +1959,7 @@ void Operations::imgui()
     }
 
     if (section("Convert & Export")) {
+        const Play_gate_scope play_gate{operation_stack, play_hold, "Convert & Export", Play_gate_extent::group};
         if (visible("Make Geometry") && operation_button("Make Geometry", &m_make_geometry_command, has_selection_mode, button_size)) {
             make_geometry();
         }
@@ -4149,6 +4166,9 @@ void Operations::create_joint_settings()
 
 void Operations::create_brush()
 {
+    if (m_context.operation_stack->refuse_during_play("Create Brush")) {
+        return;
+    }
     // Find mesh: the active mesh (doc/editor/active_item.md D6), else the first
     // selected mesh or the mesh of a selected node.
     std::shared_ptr<erhe::scene::Mesh> mesh = m_context.selection->get_active_item_as<erhe::scene::Mesh>();

@@ -304,7 +304,9 @@ void Property_editor::show_entries(const char* label, ImVec2 cell_padding)
                     m_tooltip_scratch.clear(); // capacity kept; only a hovered row fills it
                     m_tooltip_scratch += entry.tooltip;
                     m_tooltip_scratch += entry.tooltip_extra();
-                    ImGui::SetTooltip("%s", m_tooltip_scratch.c_str());
+                    ImGui::BeginTooltip();
+                    erhe::imgui::recorded_text(m_tooltip_scratch); // readable through get_imgui_items
+                    ImGui::EndTooltip();
                 } else {
                     ImGui::SetTooltip("%s", entry.tooltip.c_str());
                 }

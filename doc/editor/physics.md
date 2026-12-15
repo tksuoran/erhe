@@ -204,7 +204,8 @@ touches:
   separated) and `Status_line` draws it.
 - A refusal of a command is logged (`log_game`), as `Game.toggle_play`'s is.
 
-`scripts/physics_play_verify.py --only-ends` and the `Mcp_test.physics_play_*`
+`scripts/physics_play_verify.py --only-affordances` drives the gestures and controls that a play
+refuses (doc/editor/operations.md "Where the user meets the refusal"). `scripts/physics_play_verify.py --only-ends` and the `Mcp_test.physics_play_*`
 cases check both ends. `scripts/physics_play_verify.py --only-controls` drives the
 controls and `--only-gate` the refused edits, the held work and two scenes that
 play at once. `doc/plans/physics_play.md` holds what is not built yet.

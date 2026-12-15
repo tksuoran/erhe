@@ -25,6 +25,7 @@
 #include "operations/mesh_material_assign_operation.hpp"
 #include "operations/library_attach_operation.hpp"
 #include "operations/operation_stack.hpp"
+#include "operations/play_gate_scope.hpp"
 #include "operations/property_set_operation.hpp"
 #include "level/kit_layout.hpp"
 #include "level/level_kits.hpp"
@@ -379,14 +380,25 @@ void Item_tree::set_hover_callback(std::function<void()> fun)
     m_hover_callback = fun;
 }
 
-void Item_tree::add_item_context_menu_callback(Context_menu_callback fun)
+auto Item_tree::wrap_context_menu_callback(Context_menu_callback fun, const Context_menu_effect effect) -> Context_menu_callback
 {
-    m_item_context_menu_callbacks.push_back(std::move(fun));
+    if (effect == Context_menu_effect::reads) {
+        return fun;
+    }
+    return [this, fun = std::move(fun)](const std::shared_ptr<erhe::Item_base>& item, std::vector<std::function<void()>>& deferred_operations, bool& close) {
+        const Play_gate_scope play_gate{*m_context.operation_stack, m_play_hold, "Edit", Play_gate_extent::group};
+        fun(item, deferred_operations, close);
+    };
 }
 
-void Item_tree::add_root_context_menu_callback(Context_menu_callback fun)
+void Item_tree::add_item_context_menu_callback(Context_menu_callback fun, const Context_menu_effect effect)
 {
-    m_root_context_menu_callbacks.push_back(std::move(fun));
+    m_item_context_menu_callbacks.push_back(wrap_context_menu_callback(std::move(fun), effect));
+}
+
+void Item_tree::add_root_context_menu_callback(Context_menu_callback fun, const Context_menu_effect effect)
+{
+    m_root_context_menu_callbacks.push_back(wrap_context_menu_callback(std::move(fun), effect));
 }
 
 void Item_tree::clear_selection()
@@ -750,6 +762,14 @@ void Item_tree::drag_and_drop_source(const std::shared_ptr<erhe::Item_base>& ite
     ERHE_PROFILE_SCOPE("drag_and_drop_source"); // named zone: no per-row callstack capture
 
     // log_tree_frame->trace("DnD source: '{}'", item->describe());
+
+    // A drag edits the hierarchy or a library: no drag starts while a scene plays.
+    if (m_play_hold == Play_hold::playing) {
+        if (ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left)) {
+            static_cast<void>(m_context.operation_stack->refuse_gesture_during_play("Drag"));
+        }
+        return;
+    }
 
     if (erhe::imgui::begin_drag_drop_source(ImGuiDragDropFlags_SourceAllowNullID)) {
         erhe::Item_base* item_raw = item.get();
@@ -1219,6 +1239,13 @@ auto Item_tree::drag_and_drop_target(const std::shared_ptr<erhe::Item_base>& ite
 
     const ImVec2 rect_min = ImGui::GetItemRectMin();
     const ImVec2 rect_max = ImGui::GetItemRectMax();
+    // A drop edits the hierarchy or a library: a payload from another window is refused at its release over the row.
+    if (m_play_hold == Play_hold::playing) {
+        if (ImGui::IsMouseReleased(ImGuiMouseButton_Left) && ImGui::IsMouseHoveringRect(rect_min, rect_max)) {
+            static_cast<void>(m_context.operation_stack->refuse_gesture_during_play("Drop"));
+        }
+        return false;
+    }
     const float  height   = rect_max.y - rect_min.y;
 
     const auto        id           = item->get_id();
@@ -1547,6 +1574,7 @@ void Item_tree::item_context_menu_entries(
 )
 {
     const std::shared_ptr<erhe::Hierarchy> hierarchy = std::dynamic_pointer_cast<erhe::Hierarchy>(item);
+    m_play_hold = m_context.operation_stack->get_play_hold(); // a viewport opens this menu outside imgui_tree()
 
     if (!m_item_context_menu_callbacks.empty()) {
         m_context_menu_placement = placement;
@@ -1563,10 +1591,13 @@ void Item_tree::item_context_menu_entries(
         // selection: with several items selected, the one added last.
         // A child of a locked kit layout node is not renamed (doc/editor/level_tools.md "Kit layout nodes").
         const std::optional<std::string> rename_refusal = read_only_part_refusal(*item);
-        if (ImGui::MenuItem("Rename", "F2", false, !rename_refusal.has_value())) {
-            begin_rename(item->is_selected() ? get_rename_target() : item);
+        {
+            const Play_gate_scope play_gate{*m_context.operation_stack, m_play_hold, "Rename"};
+            if (ImGui::MenuItem("Rename", "F2", false, !rename_refusal.has_value())) {
+                begin_rename(item->is_selected() ? get_rename_target() : item);
+            }
         }
-        if (rename_refusal.has_value() && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+        if (rename_refusal.has_value() && (m_play_hold == Play_hold::none) && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
             ImGui::SetTooltip("%s", rename_refusal.value().c_str());
         }
     }
@@ -1597,6 +1628,8 @@ void Item_tree::item_context_menu_entries(
     if (!can_cut) {
         ImGui::BeginDisabled();
     }
+    {
+    const Play_gate_scope cut_gate{*m_context.operation_stack, m_play_hold, "Cut"};
     if (ImGui::MenuItem(make_menu_label("Cut", target_text).c_str())) {
         if (item->is_selected()) {
             m_context.selection->cut_selection();
@@ -1612,6 +1645,7 @@ void Item_tree::item_context_menu_entries(
             );
             m_context.operation_stack->queue(op);
         }
+    }
     }
     if (!can_cut) {
         ImGui::EndDisabled();
@@ -1645,8 +1679,11 @@ void Item_tree::item_context_menu_entries(
     if (!can_paste) {
         ImGui::BeginDisabled();
     }
-    if (ImGui::MenuItem(make_menu_label("Paste", paste_text).c_str())) {
-        m_context.clipboard->try_paste(paste_target, paste_target->get_child_count(), placement);
+    {
+        const Play_gate_scope paste_gate{*m_context.operation_stack, m_play_hold, "Paste"};
+        if (ImGui::MenuItem(make_menu_label("Paste", paste_text).c_str())) {
+            m_context.clipboard->try_paste(paste_target, paste_target->get_child_count(), placement);
+        }
     }
     if (!can_paste) {
         ImGui::EndDisabled();
@@ -1655,6 +1692,8 @@ void Item_tree::item_context_menu_entries(
     if (!can_duplicate) {
         ImGui::BeginDisabled();
     }
+    {
+    const Play_gate_scope duplicate_gate{*m_context.operation_stack, m_play_hold, "Duplicate"};
     if (ImGui::MenuItem(make_menu_label("Duplicate", target_text).c_str())) {
         if (item->is_selected()) {
             m_context.selection->duplicate_selection();
@@ -1678,19 +1717,23 @@ void Item_tree::item_context_menu_entries(
             m_context.operation_stack->queue(op);
          }
     }
+    }
     if (!can_duplicate) {
         ImGui::EndDisabled();
     }
 
-    if (ImGui::MenuItem(make_menu_label("Delete", target_text).c_str())) {
-        if (item->is_selected()) {
-            m_context.selection->delete_selection();
-        } else {
-            // Same recursive delete as delete_selection: a bare remove
-            // operation would re-parent the item's children to the
-            // grandparent instead of deleting them (and orphan a prefab
-            // instance's sealed interior).
-            m_context.selection->delete_items({item});
+    {
+        const Play_gate_scope delete_gate{*m_context.operation_stack, m_play_hold, "Delete"};
+        if (ImGui::MenuItem(make_menu_label("Delete", target_text).c_str())) {
+            if (item->is_selected()) {
+                m_context.selection->delete_selection();
+            } else {
+                // Same recursive delete as delete_selection: a bare remove
+                // operation would re-parent the item's children to the
+                // grandparent instead of deleting them (and orphan a prefab
+                // instance's sealed interior).
+                m_context.selection->delete_items({item});
+            }
         }
     }
     ImGui::Separator();
@@ -1708,6 +1751,7 @@ void Item_tree::root_context_menu_entries(const std::optional<Hover_placement>& 
     if (!m_root) {
         return;
     }
+    m_play_hold = m_context.operation_stack->get_play_hold();
     m_context_menu_placement = placement;
     for (const Context_menu_callback& cb : m_root_context_menu_callbacks) {
         cb(m_root, m_operations, close);
@@ -1719,6 +1763,7 @@ void Item_tree::root_context_menu_entries(const std::optional<Hover_placement>& 
             ImGui::Separator();
         }
         const std::vector<std::shared_ptr<erhe::Item_base>>& clipboard_contents = m_context.clipboard->get_contents();
+        const Play_gate_scope paste_gate{*m_context.operation_stack, m_play_hold, "Paste"};
         if (ImGui::MenuItem(make_menu_label("Paste", describe_items(clipboard_contents)).c_str(), nullptr, false, !clipboard_contents.empty())) {
             m_context.clipboard->try_paste(m_root, m_root->get_child_count(), placement);
         }
@@ -1828,7 +1873,7 @@ auto Item_tree::get_rename_target() const -> std::shared_ptr<erhe::Item_base>
 
 void Item_tree::begin_rename(const std::shared_ptr<erhe::Item_base>& item)
 {
-    if (!item || !find_row_index(item.get()).has_value()) {
+    if (!item || !find_row_index(item.get()).has_value() || m_context.operation_stack->refuse_during_play("Rename")) {
         return;
     }
     m_rename_item   = item;
@@ -2536,6 +2581,7 @@ void Item_tree::imgui_tree(float ui_scale)
 
     m_hovered_item.reset();
     release_ended_drag_payload();
+    m_play_hold = m_context.operation_stack->get_play_hold(); // asked once per frame, read by the rows
 
     if (!m_root) {
         return;

@@ -708,6 +708,9 @@ auto Brush_tool::try_rotate(int direction) -> bool
 
 auto Brush_tool::try_insert_ready() -> bool
 {
+    if (is_enabled() && m_context.operation_stack->refuse_gesture_during_play("Brush placement")) {
+        return false;
+    }
     return is_enabled() &&
         (
             !m_hover.scene_mesh_weak.expired() ||
@@ -872,6 +875,11 @@ void Brush_tool::on_motion()
 {
     auto* scene_view = get_hover_scene_view();
     if (scene_view == nullptr) {
+        return;
+    }
+    // The preview is a node of the scene, which a play does not take edits to.
+    if (m_context.operation_stack->is_any_scene_playing()) {
+        remove_preview_mesh();
         return;
     }
 

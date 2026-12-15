@@ -232,6 +232,15 @@ simulation writes it, so where the drag left it belongs to the play, whose
 revert or kept entry covers it. That keeps the physics-driven drag of a jointed
 body usable during a play.
 
+A gizmo drag starts during a play only as the pull of a jointed body
+(`Physics_driven_drag::is_pull_of_jointed_bodies()`: a translate or rotate drag
+whose every moved node is a jointed dynamic body of a simulating scene); every
+other drag, a component edit among them, is refused at its start with the
+status bar notice, and the numeric fields are drawn disabled and refuse their
+edits (`apply_translation_edit()` and the others). Nothing is moved, so the
+take-back below is the guard of a drag that began in the stopped scene or of a
+scripted one.
+
 An edit adopts a paused playback pose as the authored one only while no scene
 plays (`can_adopt_playback_pose()`). An edit that begins after the stop adopts
 it then (`adopt_target_poses()`). A mesh component edit that ends during a play

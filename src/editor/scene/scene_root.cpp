@@ -1572,7 +1572,8 @@ auto Scene_root::make_browser_window(
                 static_cast<void>(request_close(*context.app_message_bus));
                 close = true;
             }
-        }
+        },
+        Item_tree::Context_menu_effect::reads
     );
     // Prefab instance root context menu: "Load '<source>'" opens the
     // instance's source glTF file as its own scene -- the same entry (and
@@ -1598,7 +1599,8 @@ auto Scene_root::make_browser_window(
                 );
                 close = true;
             }
-        }
+        },
+        Item_tree::Context_menu_effect::reads
     );
     // Issue #252: "Open Editor" (graph assets -> their graph editor; a scene ->
     // a new viewport) and "Open Properties" (any item -> a new pinned
@@ -1628,7 +1630,8 @@ auto Scene_root::make_browser_window(
                 );
                 close = true;
             }
-        }
+        },
+        Item_tree::Context_menu_effect::reads
     );
     return m_node_tree_window;
 }

@@ -1,6 +1,8 @@
 #include "windows/pvs_window.hpp"
 
 #include "app_context.hpp"
+#include "operations/operation_stack.hpp"
+#include "operations/play_gate_scope.hpp"
 #include "scene/scene_root.hpp"
 #include "scene/viewport_scene_view.hpp"
 #include "scene/viewport_scene_views.hpp"
@@ -70,6 +72,7 @@ void Pvs_window::imgui()
         return;
     }
     ImGui::Text("Scene: %s", scene_root->get_name().c_str());
+    const Play_gate_scope play_gate{*m_context.operation_stack, m_context.operation_stack->get_play_hold(), "PVS", Play_gate_extent::group};
     if (ImGui::CollapsingHeader("Region", ImGuiTreeNodeFlags_DefaultOpen)) {
         region_imgui(*scene_root);
     }
@@ -209,9 +212,9 @@ void Pvs_window::bake_imgui(const std::shared_ptr<Scene_root>& scene_root)
     if (ImGui::Button("Clear")) {
         const std::weak_ptr<Scene_root> weak_scene_root = scene_root;
         m_context.imgui_windows->queue(
-            [weak_scene_root]() {
+            [this, weak_scene_root]() {
                 const std::shared_ptr<Scene_root> target = weak_scene_root.lock();
-                if (target) {
+                if (target && !m_context.operation_stack->refuse_during_play("Clear PVS")) {
                     target->set_pvs_database({}, Mesh_form::source);
                 }
             }

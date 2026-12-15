@@ -756,6 +756,9 @@ auto Prefab_library::collect_affected_in_dependency_order(const std::vector<Pref
 
 auto Prefab_library::reload(const std::filesystem::path& path) -> bool
 {
+    if (m_context.operation_stack->refuse_during_play("Prefab reload")) { // it rebuilds the instances in every scene
+        return false;
+    }
     const std::filesystem::path canonical_path = canonical_prefab_path(path);
 
     // A file can hold several templates (one per referenced USD prim); a

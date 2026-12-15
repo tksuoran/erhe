@@ -391,6 +391,44 @@ before a save or a live edit:
   of those kinds is added to the table; startup verifies that each name is a
   dispatched tool.
 
+### Where the user meets the refusal
+
+- Gestures do not start. `refuse_gesture_during_play(action)` is for a gesture
+  asked every frame: it logs and notes the refusal once, until the next press.
+  The Transform tool's gizmo drag, numeric fields and `create_node_from_anchor()`,
+  the mesh component tools' slide, loop cut, knife, inset and bevel, the paint,
+  weight paint and material paint tools, the curve tool's edits, the brush tool's
+  insert (its preview node is not made) and the Hierarchy's drag and drop ask it;
+  the terrain, foliage and navigation paint strokes ask it in `begin()`, so their
+  refusal is the gate's own text. The exceptions stay open: the Transform tool's
+  pull of a jointed body (`Physics_driven_drag::is_pull_of_jointed_bodies()`),
+  selection, the Physics tool, cameras and the animation transport.
+- Controls are drawn disabled with the refusal as their tooltip. A window asks
+  `Operation_stack::get_play_hold()` once per frame and passes it to
+  `Play_gate_scope` (`operations/play_gate_scope.hpp`), an RAII scope around one
+  item or, with `Play_gate_extent::group`, a block; `play_gate_tooltip()` serves
+  a menu entry. The tooltip text is built only when the item is hovered. The
+  Properties rows are disabled by the one row path
+  (`Dependency_property_rows::row()`), the Hierarchy's context menu callbacks by
+  `Item_tree::Context_menu_effect::edits`, the Commands menu's Edit, Create,
+  Geometry, Mesh and File entries by their path, and the Operations, Create,
+  Lightmap, PVS, LOD and Level Kit windows and the Animation window's keying
+  buttons by a scope.
+- Code that changes a scene or an asset without the stack refuses in the code
+  that performs the action, so a greyed control is not the only guard: Create
+  Brush, `Operations::create_brush()`, Prepare World-Space Tiles and Revert
+  Tiling (the automatic re-prepare waits for the stop), `Pvs_baker::start_bake()`
+  and Clear PVS, `request_lod_generation()`, `Prefab_library::reload()`,
+  `make_material_external()` and `make_material_internal()`, the texture graph's
+  New Material.
+- A refusal that follows an action stays in `Operation_stack::get_refusal_notice()`,
+  which `Status_line` draws, until the next key or mouse press
+  (`Editor` clears it when the input events hold a press, before the commands
+  run). `refuse_during_play()`, a refused `queue()` and `execute_now()`, and a
+  declined undo or redo set it; a disabled control sets none, it has its tooltip.
+- `get_play_refusal(context, scene_root)` (`scene/scene_play.hpp`) also names a
+  running PVS bake, which reads the scene's meshes.
+
 ## Public API / Integration Points
 
 - `Operation_stack::queue()` -- queue an operation for execution

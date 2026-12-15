@@ -1,4 +1,6 @@
 #include "app_windows.hpp"
+#include "operations/operation_stack.hpp"
+#include "operations/play_gate_scope.hpp"
 #include "app_context.hpp"
 #include "app_rendering.hpp"
 #include "level/level_kit_create_menu.hpp"
@@ -61,8 +63,24 @@ void App_windows::builtin_imgui_window_menu()
     }
 }
 
+namespace {
+
+// Whether a Commands menu entry changes a scene or an asset, which a play refuses (doc/editor/operations.md "While a scene plays").
+[[nodiscard]] auto is_edit_menu_path(const std::string& menu_path) -> bool
+{
+    const std::size_t dot = menu_path.find('.');
+    const std::string top = menu_path.substr(0, dot);
+    if (top == "Edit") {
+        return (menu_path != "Edit.Clear Selection") && (menu_path != "Edit.Copy");
+    }
+    return (top == "Create") || (top == "Geometry") || (top == "Mesh") || (top == "File");
+}
+
+} // anonymous namespace
+
 void App_windows::viewport_menu(erhe::imgui::Imgui_host& imgui_host)
 {
+    const Play_hold play_hold = m_context.operation_stack->get_play_hold(); // asked once per frame
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2{10.0f, 10.0f});
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2{10.0f, 2.0f});
 
@@ -121,11 +139,15 @@ void App_windows::viewport_menu(erhe::imgui::Imgui_host& imgui_host)
                 }
                 bool activate = false;
                 size_t begin_menu_count = 0;
+                const bool edit_entry = (play_hold == Play_hold::playing) && is_edit_menu_path(menu_path);
                 for (size_t i = 0, end = menu_path_entries.size(); i < end; ++i) {
                     const std::string& label = menu_path_entries[i];
                     if (i == end - 1) {
                         const std::string& shortcut = menu_binding.get_shortcut_label();
-                        activate = ImGui::MenuItem(label.c_str(), shortcut.empty() ? nullptr : shortcut.c_str());
+                        activate = ImGui::MenuItem(label.c_str(), shortcut.empty() ? nullptr : shortcut.c_str(), false, !edit_entry);
+                        if (edit_entry) {
+                            play_gate_tooltip(*m_context.operation_stack, play_hold, label);
+                        }
                     } else {
                         if (!ImGui::BeginMenu(label.c_str())) {
                             break;
@@ -155,6 +177,7 @@ void App_windows::viewport_menu(erhe::imgui::Imgui_host& imgui_host)
             if (ImGui::BeginMenu("Create")) {
                 ImGui::Separator();
                 const std::shared_ptr<Scene_root> scene_root = (m_context.selection != nullptr) ? m_context.selection->get_active_scene_root() : std::shared_ptr<Scene_root>{};
+                const Play_gate_scope play_gate{*m_context.operation_stack, play_hold, "Create", Play_gate_extent::group};
                 static_cast<void>(level_kit_create_menu(m_context, scene_root, {}, std::nullopt));
                 ImGui::EndMenu();
             }

@@ -157,6 +157,13 @@ lifted through the same row and the same MCP call that set it.
 `Dependency_object::is_write_sealed` is the per-property check that the rows,
 the context menu and `set_item_property` share.
 
+While a scene plays every property row, the context menu's writing entries, the
+inline remove, the row actions and Add Property are drawn disabled and the row's
+tooltip ends with the gate's refusal (`Dependency_property_rows::draw_rows()` asks
+`Operation_stack::get_play_hold()` once per call; doc/editor/operations.md
+"While a scene plays"). The hand-written group rows are not disabled as a block:
+their edits are refused at the undo stack.
+
 Graph-node parameters (section 6 of the design record) are drawn by the Node
 Properties window, not this one.
 

@@ -55,6 +55,9 @@ public:
     // body may have moved since the entries were built).
     void begin(App_context& context, std::vector<Transform_entry>& entries, Transform_drag_kind kind);
 
+    // True when begin() would pull every entry through a spring: the drag of a play that changes nothing recorded (doc/editor/transform.md "Edits while a scene plays").
+    [[nodiscard]] static auto is_pull_of_jointed_bodies(App_context& context, const std::vector<Transform_entry>& entries, Transform_drag_kind kind) -> bool;
+
     // Called with the pose the gizmo asks for; returns true when the node is
     // pulled by a spring, so the caller must not write the node transform.
     auto drive(const erhe::scene::Node* node, const glm::mat4& world_from_node) -> bool;

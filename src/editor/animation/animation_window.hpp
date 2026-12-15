@@ -3,6 +3,7 @@
 #include "animation/animation_edit.hpp"
 
 #include "app_message.hpp"
+#include "operations/live_edit.hpp"
 #include "erhe_imgui/imgui_window.hpp"
 #include "erhe_message_bus/message_bus.hpp"
 
@@ -213,6 +214,7 @@ private:
 
     // Selection and drag state
     std::vector<Curve_point> m_selection;
+    Play_hold                m_play_hold{Play_hold::none}; // set by imgui()
     Drag_mode                m_drag_mode{Drag_mode::none};
     ImVec2                   m_drag_start_px{0.0f, 0.0f};
     bool                     m_drag_moved{false};

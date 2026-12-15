@@ -103,6 +103,9 @@ auto Navigation_paint_stroke::begin(const std::shared_ptr<Scene_root>& scene_roo
     if (m_context.operation_stack == nullptr) {
         return "there is no undo stack";
     }
+    if (m_context.operation_stack->refuse_gesture_during_play("Navigation paint stroke")) {
+        return m_context.operation_stack->get_play_refusal("Navigation paint stroke");
+    }
     std::string refusal;
     m_token = m_context.operation_stack->begin_live_edit(
         "a navigation paint stroke is in progress (finish or cancel it first)",

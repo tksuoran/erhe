@@ -83,6 +83,9 @@ auto Terrain_stroke::begin(
     if (!weights.has_value() && (settings.operation == Terrain_operation::material_smudge)) {
         return "a material_smudge stroke begins on the terrain: no quad is under its first point";
     }
+    if (m_context.operation_stack->refuse_gesture_during_play("Terrain stroke")) {
+        return m_context.operation_stack->get_play_refusal("Terrain stroke");
+    }
     std::string refusal;
     m_token = m_context.operation_stack->begin_live_edit(
         "a terrain stroke is in progress (finish or cancel it first)",

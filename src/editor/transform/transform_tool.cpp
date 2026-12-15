@@ -23,6 +23,7 @@
 #include "operations/item_insert_remove_operation.hpp"
 #include "operations/node_transform_operation.hpp"
 #include "operations/operation_stack.hpp"
+#include "operations/play_gate_scope.hpp"
 #include "erhe_scene_renderer/mesh_memory.hpp" // need to be able to pass to visualization
 #include "renderers/render_context.hpp"
 #include "scene/node_physics_system.hpp"
@@ -562,8 +563,11 @@ void Transform_tool::window_imgui()
     }
 
     if (settings.reference_mode == Transform_reference_mode::selection) {
-        if (erhe::imgui::make_button("Create node from frame", erhe::imgui::Item_mode::normal, button_size)) {
-            create_node_from_anchor();
+        {
+            const Play_gate_scope play_gate{*m_context.operation_stack, m_context.operation_stack->get_play_hold(), "Create node from frame"};
+            if (erhe::imgui::make_button("Create node from frame", erhe::imgui::Item_mode::normal, button_size)) {
+                create_node_from_anchor();
+            }
         }
     }
 
@@ -1965,6 +1969,9 @@ void Transform_tool::adjust_scale(const vec3 center_of_scale, const vec3 scale)
 
 void Transform_tool::apply_translation_edit(const glm::vec3 translation, const bool local)
 {
+    if (m_context.operation_stack->refuse_gesture_during_play("Transform")) { // numeric fields change nothing while a scene plays
+        return;
+    }
     if (shared.component_mode) {
         if (!is_component_edit_active()) {
             begin_component_edit(Component_edit_origin::value);
@@ -2003,6 +2010,9 @@ void Transform_tool::apply_translation_edit(const glm::vec3 translation, const b
 
 void Transform_tool::apply_rotation_edit(const glm::quat rotation, const bool local)
 {
+    if (m_context.operation_stack->refuse_gesture_during_play("Transform")) { // numeric fields change nothing while a scene plays
+        return;
+    }
     if (shared.component_mode) {
         if (!is_component_edit_active()) {
             begin_component_edit(Component_edit_origin::value);
@@ -2058,6 +2068,9 @@ void Transform_tool::apply_rotation_edit(const glm::quat rotation, const bool lo
 
 void Transform_tool::apply_scale_edit(const glm::vec3 scale, const bool local)
 {
+    if (m_context.operation_stack->refuse_gesture_during_play("Transform")) { // numeric fields change nothing while a scene plays
+        return;
+    }
     if (shared.component_mode) {
         if (!is_component_edit_active()) {
             begin_component_edit(Component_edit_origin::value);
@@ -2102,6 +2115,9 @@ void Transform_tool::apply_scale_edit(const glm::vec3 scale, const bool local)
 
 void Transform_tool::apply_skew_edit(const glm::vec3 skew, const bool local)
 {
+    if (m_context.operation_stack->refuse_gesture_during_play("Transform")) { // numeric fields change nothing while a scene plays
+        return;
+    }
     if (shared.component_mode) {
         if (!is_component_edit_active()) {
             begin_component_edit(Component_edit_origin::value);
@@ -2446,6 +2462,20 @@ auto Transform_tool::on_drag_ready() -> bool
     if (shared.entries.empty() && !shared.component_mode) {
         log_trs_tool->trace("drag not possible - no selection");
         return false;
+    }
+
+    // Only the pull of a jointed body starts during a play: it records nothing (P7).
+    if (m_context.operation_stack->is_any_scene_playing()) {
+        const Transform_drag_kind kind =
+            (m_active_tool == m_scale_subtool)  ? Transform_drag_kind::scale  :
+            (m_active_tool == m_rotate_subtool) ? Transform_drag_kind::rotate :
+                                                  Transform_drag_kind::translate;
+        if (shared.component_mode || !Physics_driven_drag::is_pull_of_jointed_bodies(m_context, shared.entries, kind)) {
+            static_cast<void>(m_context.operation_stack->refuse_gesture_during_play("Transform"));
+            m_active_handle = Handle::e_handle_none;
+            m_active_tool   = nullptr;
+            return false;
+        }
     }
 
     if (!shared.component_mode) {
@@ -4147,6 +4177,9 @@ auto Transform_tool::is_node_pulled_through_physics(const erhe::scene::Node* con
 
 void Transform_tool::create_node_from_anchor()
 {
+    if (m_context.operation_stack->refuse_during_play("Create node from frame")) {
+        return;
+    }
     // Resolve the scene root for the new node (handles selection / viewport /
     // single-scene fallbacks). The new node is parented to the scene root, so its
     // parent space equals world space and the gizmo anchor frame can be baked in
@@ -4456,6 +4489,7 @@ void Transform_tool::transform_properties()
         return;
     }
 
+    const Play_gate_scope play_gate{*m_context.operation_stack, m_context.operation_stack->get_play_hold(), "Transform", Play_gate_extent::group};
     m_edit_state = Edit_state(shared, *this, m_rotation, m_property_editor);
 }
 

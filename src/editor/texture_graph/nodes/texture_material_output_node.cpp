@@ -12,6 +12,7 @@
 #include "texture_graph/texture_renderer.hpp"
 
 #include "app_context.hpp"
+#include "operations/operation_stack.hpp"
 #include "app_scenes.hpp"
 #include "assets/asset_manager.hpp"
 #include "content_library/content_library.hpp"
@@ -1258,7 +1259,7 @@ void Texture_material_output_node::imgui()
         if (library) {
             graph_line();
         }
-        if (library && ImGui::Button("New Material")) {
+        if (library && ImGui::Button("New Material") && !m_context.operation_stack->refuse_during_play("New Material")) {
             std::shared_ptr<erhe::primitive::Material> new_material = m_context.asset_manager->create<erhe::primitive::Material>(
                 *selection_root,
                 erhe::primitive::Material_create_info{.name = m_base_name}

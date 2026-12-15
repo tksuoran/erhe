@@ -655,6 +655,8 @@ erhe_target_sources_grouped(
     operations/node_transform_operation.hpp
     operations/physics_play_operation.cpp
     operations/physics_play_operation.hpp
+    operations/play_gate_scope.cpp
+    operations/play_gate_scope.hpp
     operations/operations_window.cpp
     operations/operations_window.hpp
     operations/live_edit.cpp

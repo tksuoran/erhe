@@ -8,6 +8,7 @@
 #include "items.hpp"
 #include "operations/lightmap_tile_overrides_operation.hpp"
 #include "operations/operation_stack.hpp"
+#include "operations/play_gate_scope.hpp"
 #include "renderers/lightmap_baker.hpp"
 #include "renderers/lightmap_partitioner.hpp"
 #include "renderers/lightmap_report.hpp"
@@ -638,6 +639,9 @@ void Lightmap_window::on_tile_overrides_changed(Scene_root& scene_root)
 
 auto Lightmap_window::launch_prepare(std::shared_ptr<const Lightmap_partitioner::Params::Chart_order> chart_order) -> bool
 {
+    if (m_context.operation_stack->refuse_during_play("Prepare World-Space Tiles")) { // it replaces the scene's meshes
+        return false;
+    }
     if ((m_context.lightmap_partitioner == nullptr) || (m_context.editor_settings == nullptr)) {
         return false;
     }
@@ -678,7 +682,7 @@ void Lightmap_window::update()
     // The buttons' requests, in the order the buttons sit in the window.
     if (m_revert_tiling_requested) {
         m_revert_tiling_requested = false;
-        if (m_context.lightmap_partitioner != nullptr) {
+        if ((m_context.lightmap_partitioner != nullptr) && !m_context.operation_stack->refuse_during_play("Revert Tiling")) {
             m_context.lightmap_partitioner->revert();
         }
     }
@@ -765,7 +769,8 @@ void Lightmap_window::update()
             }
             const std::size_t async_ops =
                 m_context.get_async_in_flight_count();
-            if ((m_source_stable_frames >= c_stable_frames_to_reprepare) && (async_ops == 0) && (source_hash != m_launched_source_state_hash)) {
+            const bool playing = m_context.operation_stack->is_any_scene_playing(); // the re-prepare waits for the stop
+            if ((m_source_stable_frames >= c_stable_frames_to_reprepare) && (async_ops == 0) && (source_hash != m_launched_source_state_hash) && !playing) {
                 m_source_stable_frames = 0;
                 save_all_tiles();
                 if (launch_prepare()) {
@@ -795,6 +800,7 @@ void Lightmap_window::update()
 void Lightmap_window::imgui()
 {
     Lightmap_config& config = m_context.editor_settings->lightmap;
+    const Play_gate_scope play_gate{*m_context.operation_stack, m_context.operation_stack->get_play_hold(), "Lightmap", Play_gate_extent::group};
 
     // UV unwrap and atlas layout are CPU-only and stay usable; everything
     // that shoots rays (bakes and their tunables) is held when the baker's

@@ -94,6 +94,10 @@ auto make_material_external(
         out_error = "asset manager not available";
         return false;
     }
+    if (context.operation_stack->refuse_during_play("Make External")) {
+        out_error = context.operation_stack->get_play_refusal("Make External");
+        return false;
+    }
     // A prepared run holds derived data (raw block textures among it), which no glTF file carries.
     const std::string refusal = get_prepared_run_refusal(scene_root, "Make External");
     if (!refusal.empty()) {
@@ -150,6 +154,10 @@ auto make_material_internal(
 {
     if (context.asset_manager == nullptr) {
         out_error = "asset manager not available";
+        return {};
+    }
+    if (context.operation_stack->refuse_during_play("Make Internal")) {
+        out_error = context.operation_stack->get_play_refusal("Make Internal");
         return {};
     }
     ERHE_VERIFY(material);

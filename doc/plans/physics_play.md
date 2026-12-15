@@ -603,13 +603,13 @@ MCP replies) with one group per step that names it.
   the numeric Transform fields of a jointed body.
   Also S4's: a PVS bake in flight reads the scene while a play moves it, so
   `get_play_refusal()` names it as the navigation build's read hold is named.
-- S4 Affordances (G4, G5, G8): gesture-start refusals, disabled rows and
-  entries with tooltips, the status bar line. Files: `transform/
-  transform_tool.cpp`, `windows/dependency_property_rows.cpp`,
-  `windows/item_tree_window.cpp`, `animation/animation_window.cpp`, the
-  tools of G4, the menu code. Checks: `--only-affordances` drives a gizmo
-  drag, a Properties row and a Hierarchy delete through the input tools
-  during a play and reads no change and the refusal. Depends on S3.
+- S4 Done: affordances (G4, G5, G8), described in `doc/editor/operations.md`
+  "Where the user meets the refusal" and `doc/editor/transform.md`. Checks that
+  stay: `physics_play_verify.py --only-affordances`. Not covered by the gate yet
+  and left to the owners of those windows: the hand-written group rows of the
+  Properties window, the Terrain, Foliage and Curve windows' buttons (their edits
+  are refused at the stack or at the stroke's `begin()`), the Operations window's
+  scene-making buttons (Platonic Solids and the others make a new scene).
 - S5 Done: `Scene_play_controls` (`scene/scene_play_controls.*`, T1 - T3,
   T5 without the conflict list of S11). Checks that stay:
   `physics_play_verify.py --only-controls`.

@@ -5,6 +5,7 @@
 #include "editor_log.hpp"
 #include "items.hpp"
 #include "operations/mesh_operation.hpp"
+#include "operations/operation_stack.hpp"
 #include "parsers/gltf.hpp"
 #include "scene/scene_commit_queue.hpp"
 #include "app_scenes.hpp"
@@ -848,6 +849,9 @@ auto request_lod_generation(
 ) -> Lod_generation_result
 {
     Lod_generation_result result{};
+    if (context.operation_stack->refuse_during_play("Generate LODs")) {
+        return result;
+    }
 
     // The meshes among the items, and their host (callers pass one scene).
     std::vector<std::shared_ptr<erhe::scene::Mesh>> meshes;

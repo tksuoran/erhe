@@ -9,6 +9,7 @@
 #include "operations/physics_play_operation.hpp"
 #include "physics/physics_tool.hpp"
 #include "renderers/indirect_diffuse.hpp"
+#include "renderers/pvs_baker.hpp"
 #include "scene/node_physics_system.hpp"
 #include "scene/scene_root.hpp"
 #include "scene/scene_save_service.hpp"
@@ -230,6 +231,10 @@ auto get_play_refusal(App_context& context, const Scene_root& scene_root) -> con
     // A save writes the scene from a worker; play would move the character nodes under it.
     if ((context.scene_save_service != nullptr) && context.scene_save_service->is_read_only(scene_root)) {
         return "a save or Export of the scene is running";
+    }
+    // The bake reads the scene's meshes and transforms; the play would move them under it.
+    if ((context.pvs_baker != nullptr) && context.pvs_baker->is_running()) {
+        return "a PVS bake is running";
     }
     // A playing scene simulates whatever the simulation setting (App_scenes::is_simulating()); static physics it needs.
     if (!scene_root.get_scene_settings().physics.static_enable) {

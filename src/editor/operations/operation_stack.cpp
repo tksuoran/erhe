@@ -35,6 +35,9 @@ Undo_command::Undo_command(erhe::commands::Commands& commands, App_context& cont
 
 auto Undo_command::try_call() -> bool
 {
+    if (m_context.operation_stack->refuse_during_play("Undo")) {
+        return false;
+    }
     if (m_context.operation_stack->can_undo()) {
         m_context.operation_stack->undo();
         return true;
@@ -51,6 +54,9 @@ Redo_command::Redo_command(erhe::commands::Commands& commands, App_context& cont
 
 auto Redo_command::try_call() -> bool
 {
+    if (m_context.operation_stack->refuse_during_play("Redo")) {
+        return false;
+    }
     if (m_context.operation_stack->can_redo()) {
         m_context.operation_stack->redo();
         return true;
@@ -117,6 +123,7 @@ auto Operation_stack::queue(const std::shared_ptr<Operation>& operation) -> Oper
     if (admission == Operation_admission::refuse) {
         operation->set_refused(get_refusal_reason());
         log_operations->warn("Operation {} refused: {}", operation->describe(), operation->get_error());
+        m_refusal_notice = operation->get_error();
         return Operation_outcome::refused;
     }
 
@@ -225,6 +232,7 @@ auto Operation_stack::execute_now(const std::shared_ptr<Operation>& operation) -
         case Operation_admission::refuse: {
             operation->set_refused(get_refusal_reason());
             log_operations->warn("Operation {} refused: {}", operation->describe(), operation->get_error());
+            m_refusal_notice = operation->get_error();
             return Operation_outcome::refused;
         }
         case Operation_admission::hold: {
@@ -457,7 +465,8 @@ void Operation_stack::update()
         if (m_undo_requested || m_redo_requested) {
             m_undo_requested = false;
             m_redo_requested = false;
-            log_operations->info("Undo / redo declined: {}", get_refusal_reason());
+            m_refusal_notice = get_refusal_reason();
+            log_operations->info("Undo / redo declined: {}", m_refusal_notice);
         }
         return;
     }
@@ -551,6 +560,7 @@ void Operation_stack::undo()
     }
     if (const std::string refusal = get_play_refusal("Undo"); !refusal.empty()) {
         log_operations->info("{}", refusal);
+        m_refusal_notice = refusal;
         return;
     }
     // A live kit parameter drag ends first, so the operation finds the piece's committed state (D3.6).
@@ -674,6 +684,7 @@ void Operation_stack::redo()
     }
     if (const std::string refusal = get_play_refusal("Redo"); !refusal.empty()) {
         log_operations->info("{}", refusal);
+        m_refusal_notice = refusal;
         return;
     }
     // A live kit parameter drag ends first, so the operation finds the piece's committed state (D3.6).
@@ -704,14 +715,41 @@ auto Operation_stack::get_play_refusal(const std::string_view action) const -> s
     return {};
 }
 
-auto Operation_stack::refuse_during_play(const std::string_view action) const -> bool
+auto Operation_stack::refuse_during_play(const std::string_view action) -> bool
 {
     const std::string refusal = get_play_refusal(action);
     if (refusal.empty()) {
         return false;
     }
     log_operations->warn("{}", refusal);
+    m_refusal_notice = refusal;
     return true;
+}
+
+auto Operation_stack::refuse_gesture_during_play(const std::string_view action) -> bool
+{
+    if (!is_any_scene_playing()) {
+        return false;
+    }
+    if (m_refusal_notice.empty()) { // once per gesture: the next press clears the notice
+        refuse_during_play(action);
+    }
+    return true;
+}
+
+auto Operation_stack::get_play_hold() const -> Play_hold
+{
+    return is_any_scene_playing() ? Play_hold::playing : Play_hold::none;
+}
+
+auto Operation_stack::get_refusal_notice() const -> const std::string&
+{
+    return m_refusal_notice;
+}
+
+void Operation_stack::clear_refusal_notice()
+{
+    m_refusal_notice.clear();
 }
 
 auto Operation_stack::can_undo() const -> bool

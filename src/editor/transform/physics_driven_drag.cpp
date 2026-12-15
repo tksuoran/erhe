@@ -96,6 +96,32 @@ void Physics_driven_drag::begin(App_context& context, std::vector<Transform_entr
     }
 }
 
+auto Physics_driven_drag::is_pull_of_jointed_bodies(App_context& context, const std::vector<Transform_entry>& entries, const Transform_drag_kind kind) -> bool
+{
+    if (kind == Transform_drag_kind::scale) {
+        return false;
+    }
+    bool any = false;
+    for (const Transform_entry& entry : entries) {
+        const std::shared_ptr<erhe::scene::Node>& node = entry.node;
+        if (!node || erhe::utility::test_bit_set(node->get_flag_bits(), editor::Editor_item_flags::lock_viewport_transform)) {
+            continue; // the drag does not move it
+        }
+        const erhe::physics::IRigid_body* const rigid_body = get_node_rigid_body(*node.get());
+        Scene_root* const                       scene_root = dynamic_cast<Scene_root*>(node->get_item_host());
+        if (
+            (rigid_body == nullptr) || (rigid_body->get_motion_mode() != erhe::physics::Motion_mode::e_dynamic) ||
+            (scene_root == nullptr) || !scene_root->has_physics_world() ||
+            (context.app_scenes == nullptr) || !context.app_scenes->is_simulating(*scene_root, scene_root->get_scene_settings().physics) ||
+            !scene_root->is_jointed_rigid_body(rigid_body)
+        ) {
+            return false;
+        }
+        any = true;
+    }
+    return any;
+}
+
 auto Physics_driven_drag::drive(const erhe::scene::Node* const node, const glm::mat4& world_from_node) -> bool
 {
     for (Driven_node& driven_node : m_driven_nodes) {

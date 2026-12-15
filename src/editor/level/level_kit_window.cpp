@@ -18,6 +18,7 @@
 #include "config/generated/editor_settings_config.hpp"
 #include "editor_log.hpp"
 #include "operations/operation_stack.hpp"
+#include "operations/play_gate_scope.hpp"
 #include "operations/scene_settings_operation.hpp"
 #include "scene/scene_root.hpp"
 #include "scene/viewport_scene_view.hpp"
@@ -169,13 +170,16 @@ void Level_kit_window::imgui()
     ImGui::Text("Scene: %s", scene_root->get_name().c_str());
     tooltip("The scene of the last hovered viewport; the shape defaults follow its module and wall height.");
 
-    level_settings_imgui(*scene_root);
-    shapes_imgui(scene_root);
-    place_parameters_imgui(*scene_root);
-    placement_settings_imgui();
-    selection_imgui(scene_root);
-    layout_imgui(scene_root);
-    group_imgui(scene_root);
+    {
+        const Play_gate_scope play_gate{*m_context.operation_stack, m_context.operation_stack->get_play_hold(), "Level kit edit", Play_gate_extent::group};
+        level_settings_imgui(*scene_root);
+        shapes_imgui(scene_root);
+        place_parameters_imgui(*scene_root);
+        placement_settings_imgui();
+        selection_imgui(scene_root);
+        layout_imgui(scene_root);
+        group_imgui(scene_root);
+    }
     spatial_queries_imgui(scene_root);
 }
 

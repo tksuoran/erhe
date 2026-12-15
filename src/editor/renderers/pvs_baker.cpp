@@ -1,4 +1,6 @@
 #include "renderers/pvs_baker.hpp"
+
+#include "operations/operation_stack.hpp"
 #include "assets/prepared_keys.hpp"
 #include "renderers/pvs_bake_node.hpp"
 
@@ -172,6 +174,9 @@ auto Pvs_baker::start_bake(
         return begin(scene_root, request, Bake_mode::bake);
     }
     erhe::utility::Thread_roles::assert_main_thread_in_phase(erhe::utility::Frame_phase::m2_prepare);
+    if (std::string play_refusal = m_context.operation_stack->get_play_refusal("PVS bake"); !play_refusal.empty()) {
+        return play_refusal;
+    }
     if (m_status.state == Pvs_bake_state::running) {
         return fmt::format("a bake of scene '{}' is running", m_status.scene_name);
     }
@@ -350,6 +355,9 @@ auto Pvs_baker::begin(const std::shared_ptr<Scene_root>& scene_root, const Pvs_b
 {
     ERHE_PROFILE_FUNCTION();
     erhe::utility::Thread_roles::assert_main_thread_in_phase(erhe::utility::Frame_phase::m2_prepare);
+    if (std::string play_refusal = m_context.operation_stack->get_play_refusal("PVS bake"); !play_refusal.empty()) {
+        return play_refusal;
+    }
     if (m_status.state == Pvs_bake_state::running) {
         return fmt::format("a bake of scene '{}' is running", m_status.scene_name);
     }

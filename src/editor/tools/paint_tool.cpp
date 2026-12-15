@@ -408,6 +408,9 @@ auto Paint_tool::try_ready() -> bool
     if (!Command_host::is_enabled()) {
         return false;
     }
+    if (m_context.operation_stack->refuse_gesture_during_play("Paint")) {
+        return false;
+    }
 
     auto* scene_view = get_hover_scene_view();
 

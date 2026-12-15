@@ -385,6 +385,7 @@ auto Dependency_property_rows::target(const std::size_t i) const -> erhe::proper
 
 void Dependency_property_rows::draw_rows(Property_editor& editor)
 {
+    m_play_hold = m_context.operation_stack->get_play_hold(); // the rows are drawn disabled while a scene plays
     // Properties common to every selected item's type, in the first item's
     // registration order.
     const erhe::property::Property_registry& registry = erhe::property::Property_registry::get();
@@ -604,7 +605,8 @@ void Dependency_property_rows::add_property_row(Property_editor& editor)
             );
 
             const bool sealed = m_items->front()->is_sealed(); // D24
-            ImGui::BeginDisabled(sealed || m_add_candidates.empty());
+            const bool playing = (m_play_hold == Play_hold::playing);
+            ImGui::BeginDisabled(sealed || playing || m_add_candidates.empty());
             if (ImGui::Button("Add Property")) {
                 m_add_filter.clear();
                 m_add_focus_filter = true;
@@ -615,6 +617,7 @@ void Dependency_property_rows::add_property_row(Property_editor& editor)
                 ImGui::SetTooltip(
                     "%s",
                     sealed                   ? "Sealed (lock_edit)" :
+                    playing                  ? "A scene is playing: stop or revert the play first" :
                     m_add_candidates.empty() ? "Every attached property is already listed" :
                                                "Add an attached property to this item"
                 );
@@ -873,7 +876,8 @@ void Dependency_property_rows::row(Property_editor& editor, const Dependency_pro
             if (target(0) == nullptr) {
                 return; // the sub-object is gone (primitive list rebuilt)
             }
-            const bool inline_remove = !sealed && inline_remove_offered(property, metadata);
+            const bool playing       = (m_play_hold == Play_hold::playing);
+            const bool inline_remove = !sealed && !playing && inline_remove_offered(property, metadata);
             if (inline_remove) { // leave room for the "x" after the widget
                 ImGui::SetNextItemWidth(std::max(1.0f, ImGui::GetContentRegionAvail().x - ImGui::GetFrameHeight() - ImGui::GetStyle().ItemInnerSpacing.x));
             }
@@ -900,7 +904,7 @@ void Dependency_property_rows::row(Property_editor& editor, const Dependency_pro
                 value = m_edit_held.value();
                 mixed = 0u;
             }
-            const bool read_only = property.is_read_only() || sealed;
+            const bool read_only = property.is_read_only() || sealed || playing;
             ImGui::BeginDisabled(read_only);
             bool immediate = false;
             const bool changed = draw_widget(property, metadata, value, mixed, immediate);
@@ -970,14 +974,17 @@ void Dependency_property_rows::row(Property_editor& editor, const Dependency_pro
     // content of a closed scene alive. A sub-object row (D29) reads the
     // sub-object's own layers, which no file spells as a prim of its own, so
     // it gets no origin.
-    if (!m_sub_object.has_value()) {
+    // While a scene plays the extra also names the refusal of the disabled row.
+    const bool playing_row = (m_play_hold == Play_hold::playing);
+    if (!m_sub_object.has_value() || playing_row) {
         editor.set_entry_tooltip_extra(
-            [this, item = std::weak_ptr<erhe::Item_base>{m_items->front()}, &property]() -> std::string {
+            [this, item = std::weak_ptr<erhe::Item_base>{m_items->front()}, &property, playing_row, has_origin = !m_sub_object.has_value()]() -> std::string {
+                std::string text = playing_row ? ("\n" + m_context.operation_stack->get_play_refusal("Edit")) : std::string{};
                 const std::shared_ptr<erhe::Item_base> locked = item.lock();
-                if (!locked) {
-                    return {};
+                if (has_origin && locked) {
+                    text += property_origin_tooltip(describe_property_origin(m_context, *locked.get(), property));
                 }
-                return property_origin_tooltip(describe_property_origin(m_context, *locked.get(), property));
+                return text;
             }
         );
     }
@@ -989,8 +996,8 @@ void Dependency_property_rows::row(Property_editor& editor, const Dependency_pro
         editor.add_entry(
             Property_row_key{Property_row_key::Kind::property_action, static_cast<uint32_t>(&action - m_row_actions.data())},
             std::string{action.label},
-            [items = m_items, &action, sealed]() {
-                ImGui::BeginDisabled(sealed);
+            [items = m_items, &action, sealed, playing = (m_play_hold == Play_hold::playing)]() {
+                ImGui::BeginDisabled(sealed || playing);
                 if (ImGui::Button(action.button_text.c_str(), ImVec2{-FLT_MIN, 0.0f})) {
                     action.execute(*items);
                 }
@@ -1481,7 +1488,7 @@ void Dependency_property_rows::draw_expression(const Dependency_property& proper
     if (!error.empty()) {
         ImGui::PushStyleColor(ImGuiCol_FrameBg, ImVec4{0.55f, 0.15f, 0.15f, 0.6f});
     }
-    ImGui::BeginDisabled(property.is_read_only());
+    ImGui::BeginDisabled(property.is_read_only() || (m_play_hold == Play_hold::playing));
     const bool entered = ImGui::InputText("##", &buffer, ImGuiInputTextFlags_EnterReturnsTrue);
     ImGui::EndDisabled();
     if (!error.empty()) {
@@ -1781,7 +1788,8 @@ void Dependency_property_rows::context_menu(const Dependency_property& property,
     for (std::size_t i = 0; i < m_items->size(); ++i) {
         any_local = any_local || target(i)->has_local_value(property);
     }
-    const bool writable = !property.is_read_only() && !m_items->front()->is_write_sealed(property); // D24
+    const bool playing  = (m_play_hold == Play_hold::playing);
+    const bool writable = !property.is_read_only() && !m_items->front()->is_write_sealed(property) && !playing; // D24
     if (ImGui::MenuItem("Reset to default", nullptr, false, any_local && writable)) {
         reset_to_default(property);
     }
@@ -1807,7 +1815,7 @@ void Dependency_property_rows::context_menu(const Dependency_property& property,
     if (ImGui::MenuItem("Copy Properties", nullptr, false, (m_items->size() == 1) && (m_context.clipboard != nullptr))) {
         copy_properties();
     }
-    const bool can_paste = (m_context.clipboard != nullptr) && m_context.clipboard->has_property_contents() && !m_items->front()->is_sealed();
+    const bool can_paste = (m_context.clipboard != nullptr) && m_context.clipboard->has_property_contents() && !m_items->front()->is_sealed() && !playing;
     if (ImGui::MenuItem("Paste Properties", nullptr, false, can_paste)) {
         paste_properties();
     }
@@ -1820,7 +1828,7 @@ void Dependency_property_rows::context_menu(const Dependency_property& property,
     for (const std::shared_ptr<erhe::Item_base>& item : *m_items) {
         any_style = any_style || static_cast<bool>(item->get_style());
     }
-    if (ImGui::MenuItem("Clear Style", nullptr, false, any_style && !m_items->front()->is_sealed())) {
+    if (ImGui::MenuItem("Clear Style", nullptr, false, any_style && !m_items->front()->is_sealed() && !playing)) {
         clear_style();
     }
     ImGui::EndPopup();

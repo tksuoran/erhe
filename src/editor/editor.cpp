@@ -1755,6 +1755,15 @@ public:
         }
 #endif
         take_m2_term(m_phase_timing.m2_sim_us);
+        // The status bar's refusal belongs to the previous action: a press starts the next one.
+        for (const erhe::window::Input_event& input_event : input_events) {
+            const bool key_press    = (input_event.type == erhe::window::Input_event_type::key_event) && input_event.u.key_event.pressed;
+            const bool button_press = (input_event.type == erhe::window::Input_event_type::mouse_button_event) && input_event.u.mouse_button_event.pressed;
+            if (key_press || button_press) {
+                m_operation_stack->clear_refusal_notice();
+                break;
+            }
+        }
         erhe::log::set_breadcrumb("tick: imgui process_events + commands");
         m_imgui_windows->process_events(packet.host_system_dt_s, packet.host_system_time_ns);
         m_commands     ->tick(packet.host_system_time_ns, input_events);

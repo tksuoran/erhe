@@ -155,6 +155,10 @@ auto Scene_builder::make_camera(std::string_view name, vec3 position, vec3 look_
 
 auto Scene_builder::resolve_scene_target(const char* command_name) -> bool
 {
+    // The add_* commands make brushes in the content library before they queue an operation.
+    if (m_context.operation_stack->refuse_during_play(command_name)) {
+        return false;
+    }
     // The add_* commands build into the ACTIVE scene when one resolves
     // (MCP set_active_scene, viewport focus, or the single-open-scene
     // fallback inside Selection::get_active_scene_root). The builder's

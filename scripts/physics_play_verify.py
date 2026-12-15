@@ -25,8 +25,14 @@ their floats.
   job, a geometry graph that a simulated node drives (evaluated once at the stop), a background terrain solve that ends
   during the play (applied after it), and two scenes that play and stop on their own.
 
+- affordances: while a scene plays the gestures and controls that would edit it are refused where the user meets them
+  (doc/editor/operations.md "While a scene plays"). A gizmo drag, a Properties row, a Hierarchy drag, the Hierarchy's
+  context menu entries, the Undo key, the Operations window's Delete, the Create window's buttons and the Animation window's
+  keying buttons each leave the scene as it was and give the refusal as a tooltip or in the status bar until the next
+  press. A gizmo pull of a jointed body works. The same controls work after the stop.
+
 Usage: python3 scripts/physics_play_verify.py [--editor <binary>] [--cwd <working directory>] [--only-ends] [--only-controls]
-       [--only-gate] [--screenshot-dir <directory>]
+       [--only-gate] [--only-affordances] [--screenshot-dir <directory>]
 """
 
 import argparse
@@ -575,6 +581,219 @@ def run_gate(editor, work):
     check("gate: the group logs no warning or error but the refusals", lines == [], "; ".join(lines[:3])[:400])
 
 
+def notice_texts(editor):
+    """The status bar's refusal of the last action."""
+    items = editor.call("get_imgui_items", {"limit": 5000})["items"]
+    return [item["label"] for item in items if ("StatusBar" in item.get("window", "")) and (PROVOKED in item.get("label", ""))]
+
+
+def tooltip_texts(editor, text):
+    items = editor.call("get_imgui_items", {"label_contains": text, "limit": 100})["items"]
+    return [item["label"] for item in items if item.get("window", "").startswith("##Tooltip_")]
+
+
+def wait_tooltip(editor, window, item_id, text):
+    """Hovers the item and waits for the tooltip that holds the text; the tooltip comes after ImGui's hover delay."""
+    editor.call("imgui_hover", {"window": window, "id": item_id})
+    texts    = []
+    deadline = time.monotonic() + 30.0
+    while (not texts) and (time.monotonic() < deadline):
+        editor.wait_frames(2)
+        texts = tooltip_texts(editor, text)
+    return texts
+
+
+def window_items(editor, window, **filters):
+    return editor.call("get_imgui_items", {"window": window, "visible_only": False, "limit": 2000, **filters})["items"]
+
+
+def hierarchy_row(editor, name):
+    """The Hierarchy row that names the item."""
+    def names():
+        return [w["name"] for w in editor.call("get_imgui_windows")["windows"] if w["name"].startswith("Scene Hierarchy")]
+
+    def find(window):
+        rows = [item for item in window_items(editor, window, label_contains=name) if (item.get("label") == name) and item["status"]["visible"]]
+        return (window, rows[0]) if rows else (None, None)
+    for window in names():
+        # A group that ran before may have left another hierarchy in front.
+        editor.call("set_window_visibility", {"title": window, "visible": True, "focus": True})
+        editor.wait_frames(6)
+        found = find(window)
+        if found[0] is not None:
+            return found
+    return None, None
+
+
+def click_at(editor, item, button="left"):
+    editor.call("mouse_click", {"x": item["center_x"], "y": item["center_y"], "button": button})
+    editor.wait_frames(4)
+
+
+def popup_items(editor, prefix):
+    items = editor.call("get_imgui_items", {"limit": 400, "label_contains": prefix})["items"]
+    return [item for item in items if item.get("window", "").startswith("##Popup") and item.get("label", "").startswith(prefix)]
+
+
+def check_affordances_gizmo(editor, scene, viewport, stopped_check):
+    """A gizmo drag of a plain node: refused with the notice during the play, recorded after it."""
+    import level_tools_verify as ltv  # noqa: E402
+    start   = scene.transforms(("Shelf",))
+    entries = undo_entries(editor)
+    log_start = len(editor.read_log())
+    ltv.gizmo_drag(editor, viewport, ltv.TRANSLATE_X, [1.0, 0.0, 0.0])
+    editor.wait_frames(4)
+    log = editor.read_log()[log_start:]
+    if stopped_check:
+        moved = scene.transforms(("Shelf",)) != start
+        check("affordances: the same gizmo drag moves the node and is recorded once no scene plays", moved and (len(undo_entries(editor)) == len(entries) + 1), f"{undo_entries(editor)[len(entries):]}")
+        return
+    check("affordances: a gizmo drag of a plain node during a play moves nothing and records nothing",
+          (scene.transforms(("Shelf",)) == start) and (undo_entries(editor) == entries), f"{scene.transforms(('Shelf',))['Shelf']}")
+    check("affordances: the gizmo drag's refusal is logged and in the status bar", (PROVOKED in log) and (len(notice_texts(editor)) == 1), f"{notice_texts(editor)}")
+    editor.call("mouse_click", {"x": viewport["x"] + 10.0, "y": viewport["y"] + 10.0})
+    editor.wait_frames(4)
+    check("affordances: the next press clears the status bar's refusal", notice_texts(editor) == [], f"{notice_texts(editor)}")
+
+
+def check_affordances_properties(editor, scene, stopped_check):
+    scene.call("select_items", paths=["Lamp"])
+    editor.call("set_window_visibility", {"title": "Properties", "visible": True, "focus": True})
+    editor.wait_frames(8)
+    before = item_values(scene, "Lamp", ("range", "intensity"))
+    entries = undo_entries(editor)
+    if stopped_check:
+        drag_property_row(editor, "Range")
+        editor.wait_idle()
+        check("affordances: the Properties row edits once no scene plays", (item_values(scene, "Lamp", ("range",)) != {"range": before["range"]}) and (len(undo_entries(editor)) == len(entries) + 1))
+        return
+    rows = [item for item in window_items(editor, "Properties") if item.get("label", "").lstrip("* ") == "Range"]
+    widgets = [item for item in window_items(editor, "Properties") if item["status"]["disabled"] and (item["status"].get("inputable") or item["status"].get("active") is not None)]
+    check("affordances: the Properties rows are drawn disabled during a play", bool(rows) and bool(widgets), f"{len(rows)} rows, {len(widgets)} disabled items")
+    texts = wait_tooltip(editor, "Properties", rows[0]["id"], "the scene is playing")
+    check("affordances: a Properties row's tooltip is the refusal", bool(texts), f"{texts}")
+    drag_property_row(editor, "Range")
+    check("affordances: a drag of the disabled row changes nothing", (item_values(scene, "Lamp", ("range", "intensity")) == before) and (undo_entries(editor) == entries))
+
+
+def check_affordances_hierarchy(editor, scene, stopped_check):
+    window, shelf = hierarchy_row(editor, "Shelf")
+    if shelf is None:
+        raise RuntimeError("no Hierarchy row for Shelf")
+    parent  = scene.details("Shelf")["parent"]
+    entries = undo_entries(editor)
+    click_at(editor, shelf, "right")
+    entries_in_menu = {name: popup_items(editor, name) for name in ("Delete", "Cut", "Duplicate", "Paste")}
+    disabled = {name: bool(found) and found[0]["status"]["disabled"] for name, found in entries_in_menu.items()}
+    if stopped_check:
+        check("affordances: the Hierarchy's Delete, Cut and Duplicate are enabled once no scene plays", not (disabled["Delete"] or disabled["Cut"] or disabled["Duplicate"]) and bool(entries_in_menu["Delete"]), f"{disabled}")
+        editor.call("key_press", {"key": "escape"})
+        editor.wait_frames(3)
+        return
+    check("affordances: the Hierarchy's Delete, Cut, Duplicate and Paste entries are drawn disabled during a play", all(disabled.values()), f"{disabled}")
+    texts = wait_tooltip(editor, entries_in_menu["Delete"][0]["window"], entries_in_menu["Delete"][0]["id"], "the scene is playing")
+    check("affordances: the Delete entry's tooltip is the refusal", bool(texts), f"{texts}")
+    editor.call("key_press", {"key": "escape"})
+    editor.wait_frames(3)
+    # A drag of the row onto Floor.
+    window, shelf = hierarchy_row(editor, "Shelf")
+    _, floor = hierarchy_row(editor, "Floor")
+    editor.call("mouse_drag", {"from": [shelf["center_x"], shelf["center_y"]], "to": [floor["center_x"], floor["center_y"]], "frames": 10})
+    editor.wait_frames(6)
+    check("affordances: a Hierarchy drag during a play reparents nothing and names the refusal in the status bar",
+          (scene.details("Shelf")["parent"] == parent) and (undo_entries(editor) == entries) and (len(notice_texts(editor)) == 1), f"{scene.details('Shelf')['parent']} {notice_texts(editor)}")
+
+
+def check_affordances_undo_key(editor, window):
+    entries = undo_entries(editor)
+    center  = [item for item in window_items(editor, window) if item.get("height", 0) > 500]
+    editor.call("imgui_hover", {"window": window, "id": center[0]["id"]})
+    editor.wait_frames(3)
+    editor.call("key_press", {"key": "z", "modifiers": ["ctrl"]})
+    editor.wait_frames(4)
+    check("affordances: the Undo key during a play undoes nothing and names the refusal in the status bar",
+          (undo_entries(editor) == entries) and (len(notice_texts(editor)) == 1) and ("Undo" in notice_texts(editor)[0]), f"{notice_texts(editor)}")
+
+
+def check_affordances_windows(editor):
+    """The disabled buttons of the windows whose action does not go through the undo stack."""
+    for title, labels in (("Operations", ("Delete", "Undo", "Redo", "Platonic Solids")), ("Create", ("Xform",))):
+        editor.call("set_window_visibility", {"title": title, "visible": True, "focus": True})
+        editor.wait_frames(8)
+        names = [w["name"] for w in editor.call("get_imgui_windows")["windows"] if (w.get("display_name") == title) or w["name"].startswith(f"{title}###")]
+        items = window_items(editor, names[0]) if names else []
+        for label in labels:
+            found = [item for item in items if item.get("label", "") == label]
+            check(f"affordances: {title} window's {label} is drawn disabled during a play", bool(found) and found[0]["status"]["disabled"], f"{names} {len(items)} {[i.get('label') for i in items][:12]}")
+        found = [item for item in items if item.get("label", "") == labels[-1]]
+        texts = wait_tooltip(editor, names[0], found[0]["id"], "the scene is playing") if found else []
+        check(f"affordances: {title} window's {labels[-1]} carries the refusal as its tooltip", bool(texts), f"{texts}")
+
+
+def check_affordances_pull(editor):
+    """The gizmo pull of a jointed body works during a play and records nothing."""
+    import curve_verify as cv  # noqa: E402
+    import level_tools_verify as ltv  # noqa: E402
+    scene = Scene(editor)
+    scene.shape("Bob", [0.4, 0.4, 0.4], [6.0, 3.0, 0.0], "dynamic")
+    scene.call("create_physics_joint_settings", name="Slider", limits=[
+        {"linear_axes": [True, False, False], "min": -2.0, "max": 2.0}, {"linear_axes": [False, True, False], "min": 0.0, "max": 0.0},
+        {"linear_axes": [False, False, True], "min": 0.0, "max": 0.0}])
+    editor.wait_idle()
+    scene.call("create_joint", node_name="Bob", settings_name="Slider")
+    editor.wait_idle()
+    viewport = cv.frame_camera(editor, scene.name, [8.0, 5.0, 8.0], [6.0, 3.0, 0.0], [[4.5, 3.0, 0.0], [7.5, 3.0, 0.0], [6.0, 4.5, 0.0]])
+    scene.call("select_items", paths=["Bob"])
+    cv.choose_move_tool(editor, viewport)
+    start   = scene.transforms(("Bob",))
+    entries = undo_entries(editor)
+    scene.play(4)
+    ltv.gizmo_drag(editor, viewport, ltv.TRANSLATE_X, [1.0, 0.0, 0.0])
+    moved = scene.details("Bob")["world_transform"]["translation"]
+    check("affordances: a gizmo drag of a jointed body during a play pulls it and records nothing",
+          (abs(moved[0] - start["Bob"][2]["translation"][0]) > 0.05) and (undo_entries(editor) == entries) and (notice_texts(editor) == []), f"{start['Bob'][2]['translation']} -> {moved} {notice_texts(editor)}")
+    scene.stop("revert")
+    editor.close(scene.name)
+
+
+def run_affordances(editor, work, screenshot_dir):
+    import curve_verify as cv  # noqa: E402
+    log_start = len(editor.read_log())
+    scene = Scene(editor)
+    scene.call("create_light", name="Lamp", type="point", position=[0.0, 5.0, 0.0])
+    editor.wait_idle()
+    viewport = cv.frame_camera(editor, scene.name, [8.0, 5.0, 8.0], [4.0, 1.0, -3.0], [[2.5, 1.0, -3.0], [5.5, 1.0, -3.0], [4.0, 2.5, -3.0]])
+    window   = show_viewport(editor, scene.name)
+    viewport = cv.viewport_of(editor, scene.name)
+    scene.call("select_items", paths=["Shelf"])
+    cv.choose_move_tool(editor, viewport)
+    start = scene.transforms(NODES + ("Shelf", "Floor", "Lamp"))
+    scene.play(4)
+    check_affordances_gizmo(editor, scene, viewport, False)
+    check_affordances_properties(editor, scene, False)
+    check_affordances_hierarchy(editor, scene, False)
+    check_affordances_undo_key(editor, window)
+    check_affordances_windows(editor)
+    if screenshot_dir:
+        scene.call("select_items", paths=["Lamp"])
+        editor.wait_frames(8)
+        editor.call("capture_screenshot", {"path": os.path.join(screenshot_dir, "affordances_playing.png")})
+    scene.stop("revert")
+    check("affordances: after the revert every node is where it was", scene.transforms(NODES + ("Shelf", "Floor", "Lamp")) == start)
+    scene.call("select_items", paths=["Shelf"])
+    show_viewport(editor, scene.name)
+    cv.choose_move_tool(editor, cv.viewport_of(editor, scene.name))
+    check_affordances_gizmo(editor, scene, cv.viewport_of(editor, scene.name), True)
+    check_affordances_properties(editor, scene, True)
+    check_affordances_hierarchy(editor, scene, True)
+    editor.close(scene.name)
+    check_affordances_pull(editor)
+    log = editor.read_log()[log_start:]
+    lines = [line for line in log.splitlines()
+             if (("] [W] [" in line) or ("] [E] [" in line)) and (PROVOKED not in line) and ("Used fallback smooth normal" not in line)]
+    check("affordances: the group logs no warning or error but the refusals", lines == [], "; ".join(lines[:3])[:400])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--editor", default=None)
@@ -582,6 +801,7 @@ def main():
     parser.add_argument("--only-ends", action="store_true", help="run only the ends group")
     parser.add_argument("--only-controls", action="store_true", help="run only the controls group")
     parser.add_argument("--only-gate", action="store_true", help="run only the gate group")
+    parser.add_argument("--only-affordances", action="store_true", help="run only the affordances group")
     parser.add_argument("--screenshot-dir", default=None, help="where the controls group writes its screenshots")
     args = parser.parse_args()
 
@@ -589,13 +809,15 @@ def main():
     editor = None
     try:
         editor = Editor(args.editor or editor_build.default_editor(), workdir=args.cwd)
-        run_all = not (args.only_ends or args.only_controls or args.only_gate)
+        run_all = not (args.only_ends or args.only_controls or args.only_gate or args.only_affordances)
         if run_all or args.only_ends:
             run_ends(editor, work)
         if run_all or args.only_controls:
             run_controls(editor, work, args.screenshot_dir)
         if run_all or args.only_gate:
             run_gate(editor, work)
+        if run_all or args.only_affordances:
+            run_affordances(editor, work, args.screenshot_dir)
     finally:
         if editor is not None:
             editor.stop()
