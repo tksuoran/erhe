@@ -11,6 +11,8 @@ with ERHE_animation channels, one animation per animated property.
   it byte for byte (decoded pixels). The scene has no temporal effect, no indirect diffuse and no animation of the
   scene's lighting but the one played; two renders before any play must be equal, which proves it. A curve that
   overshoots the field of view is clamped at the property and the group logs no warning or error.
+- scene: the scene's ambient_light, the same three images at two playhead times and after the stop. A curve that
+  overshoots below zero is clamped per component at the property, and the group logs no warning or error.
 - material: materials, the same three images per property: base_color and emissive of an opaque cube, alpha_cutoff of a
   masked cube whose vertex alpha runs from 0 to 1, diffuse_transmission of a leaf panel that shades the floor through
   the tint maps. With the shadow map cache on, the clip of the opaque material redraws no shadow pass of the light and
@@ -18,7 +20,7 @@ with ERHE_animation channels, one animation per animated property.
   or error.
 
 Usage: python3 scripts/animation_verify.py [--editor <binary>] [--cwd <working directory>]
-                                           [--only-light-camera] [--only-material]
+                                           [--only-light-camera] [--only-material] [--only-scene]
 """
 
 import argparse
@@ -26,6 +28,7 @@ import base64
 import json
 import math
 import os
+import re
 import shutil
 import struct
 import sys
@@ -61,9 +64,10 @@ def cube_vertices():
     return positions, normals, indices
 
 
-def write_scene(path):
+def write_scene(path, scene_group=False):
     """The scene: a floor, a cube, a spot light above them and the camera. The animations, one per property:
-    (name, target uid, property, key at 0, key at 1) with the key at 0 the authored value."""
+    (name, target uid, property, key at 0, key at 1) with the key at 0 the authored value. The scene group has the
+    animations on the scene item (a target uid of None) instead."""
     binary, views, accessors = bytearray(), [], []
 
     def add(data, component_type, accessor_type, count, bounds=None):
@@ -99,17 +103,23 @@ def write_scene(path):
         ("Fov",         "cam",  "fov_y",            0.8,  0.3),
         ("Overshoot",   "cam",  "fov_y",            0.8,  4.0),
     ]
+    if scene_group:
+        channels = [
+            ("Ambient",           None, "ambient_light", [0.0, 0.0, 0.0], [0.9, 0.6, 0.3]),
+            ("Ambient overshoot", None, "ambient_light", [0.0, 0.0, 0.0], [-1.0, 0.5, -2.0]),
+        ]
     placeholder = add_floats([0.0, 0.0, 0.0], "VEC3")
     animations, entries = [], []
     for index, (name, uid, prop, first, last) in enumerate(channels):
-        output = add_floats([first, last], "SCALAR")
+        output = add_floats(first + last, "VEC3") if isinstance(first, list) else add_floats([first, last], "SCALAR")
+        target = {"scene": 0} if uid is None else {"uid": uid}
         animations.append({
             "name": name,
             "samplers": [{"input": times, "output": output, "interpolation": "LINEAR"},
                          {"input": add_floats([0.0], "SCALAR", {"min": [0.0], "max": [0.0]}), "output": placeholder, "interpolation": "STEP"}],
             "channels": [{"sampler": 1, "target": {"path": "translation"}}],
         })
-        entries.append({"animation": index, "placeholder_sampler": 1, "channels": [{"sampler": 0, "target": {"uid": uid}, "property": prop}]})
+        entries.append({"animation": index, "placeholder_sampler": 1, "channels": [{"sampler": 0, "target": target, "property": prop}]})
 
     half = 0.5 * math.atan2(3.0, 6.0)
     document = {
@@ -279,6 +289,49 @@ def run_light_camera(editor, work):
     editor.close(scene)
 
 
+def run_scene(editor, work):
+    log_start = len(editor.read_log())
+    path = os.path.join(work, "scene.gltf")
+    channels = write_scene(path, scene_group=True)
+    scene = editor.open_foreign(path)
+    editor.wait_idle()
+    editor.call("select_items", {"scene_name": scene, "ids": []})
+
+    def image(tag):
+        return render(editor, scene, os.path.join(work, f"{tag}.png"))
+
+    def ambient():
+        entry = next(p for p in editor.call("get_item_properties", {"scene_name": scene, "item_name": scene})["properties"] if p["name"] == "ambient_light")
+        return entry.get("source"), [float(v) for v in re.findall(r"-?\d+(?:\.\d+)?(?:e-?\d+)?", str(entry.get("value")))][:3]
+
+    animations = {animation["name"]: animation for animation in editor.call("get_scene_animations", {"scene_name": scene})["animations"]}
+    check("scene: every channel was made and none is refused",
+          sorted(animations) == sorted(name for name, _ in channels) and all(len(a["channels"]) == 1 and not a["channels"][0]["refusal"] for a in animations.values()),
+          json.dumps({name: [(c["property"], c["refusal"]) for c in a["channels"]] for name, a in animations.items()}))
+
+    base = image("scene_base")
+    check("scene: two renders before any play are equal", image("scene_base_again") == base)
+    playing = []
+    for time in TIMES:
+        editor.call("animation_playback", {"scene_name": scene, "animation": "Ambient", "time": time})
+        playing.append(image(f"scene_ambient_{time}"))
+    editor.call("animation_playback", {"action": "stop"})
+    after = image("scene_ambient_stop")
+    check("scene: ambient_light: the two playhead times differ from each other and from the image before the play",
+          (playing[0] != playing[1]) and (playing[0] != base) and (playing[1] != base))
+    check("scene: ambient_light: the image after the stop equals the image before the play byte for byte", after == base)
+
+    editor.call("animation_playback", {"scene_name": scene, "animation": "Ambient overshoot", "time": 1.0})
+    posed = ambient()
+    editor.call("animation_playback", {"action": "stop"})
+    restored = ambient()
+    check("scene: ambient_light: a curve below zero reads 0 per component while it plays and the authored value after the stop",
+          (posed[0] == "animated") and (len(posed[1]) == 3) and all(abs(a - b) < 1e-5 for a, b in zip(posed[1], [0.0, 0.5, 0.0])) and (restored[0] != "animated") and (restored[1] == [0.0, 0.0, 0.0]),
+          f"{posed} / {restored}")
+    check("scene: the group logs no warning or error", logged_problems(editor, log_start) == [], "; ".join(logged_problems(editor, log_start)[:3])[:400])
+    editor.close(scene)
+
+
 def run_material(editor, work):
     log_start = len(editor.read_log())
     path = os.path.join(work, "material.gltf")
@@ -356,17 +409,20 @@ def main():
     parser.add_argument("--cwd", default=None, help="the editor's working directory (config/, res/, logs/); the repository root by default")
     parser.add_argument("--only-light-camera", action="store_true", help="run only the light-camera group")
     parser.add_argument("--only-material", action="store_true", help="run only the material group")
+    parser.add_argument("--only-scene", action="store_true", help="run only the scene group")
     args = parser.parse_args()
 
     work = os.path.realpath(tempfile.mkdtemp(prefix="animation_verify_"))
     editor = None
     try:
         editor = Editor(args.editor or editor_build.default_editor(), workdir=args.cwd)
-        run_all = not (args.only_light_camera or args.only_material)
+        run_all = not (args.only_light_camera or args.only_material or args.only_scene)
         if run_all or args.only_light_camera:
             run_light_camera(editor, work)
         if run_all or args.only_material:
             run_material(editor, work)
+        if run_all or args.only_scene:
+            run_scene(editor, work)
     finally:
         if editor is not None:
             editor.stop()

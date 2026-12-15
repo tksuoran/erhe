@@ -16,11 +16,23 @@
 
 namespace erhe::scene {
 
+namespace {
+
+// A negative ambient color would subtract light in every reader; coerced on every write, the animated layer included.
+auto clamp_ambient_light(const erhe::property::Dependency_object&, const erhe::property::Property_value& value) -> erhe::property::Property_value
+{
+    return glm::max(std::get<glm::vec3>(value), glm::vec3{0.0f});
+}
+
+}
+
 const erhe::property::Property<glm::vec3> Scene::ambient_light_property = erhe::property::Property<glm::vec3>::register_property(
     "ambient_light", Scene::property_owner_type(),
     erhe::property::Property_metadata{
         .default_value = glm::vec3{0.0f, 0.0f, 0.0f},
+        .coerce        = clamp_ambient_light,
         .inherits      = false,
+        .flags         = erhe::property::Property_flags::serialize | erhe::property::Property_flags::animatable,
         .ui            = erhe::property::Property_ui{
             .presentation = erhe::property::Property_ui::Presentation::color,
             .tooltip      = "Scene-wide ambient light color",

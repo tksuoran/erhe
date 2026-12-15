@@ -87,6 +87,7 @@ may drive. These are the registrations that have it:
   diffuse_transmission_color, back_base_color, back_roughness,
   back_reflectance, normal_texture_scale, occlusion_texture_strength,
   occlusion_direct_strength, alpha_cutoff.
+- `Scene`: ambient_light.
 
 The Properties window tints a row's label by its value source (D12):
 member and bridge rows are blue, entry rows green / gray / cyan / orange /
@@ -169,7 +170,7 @@ purple by layer, computed rows dim gray. Untinted rows are hand-written.
 
 | Property | Storage | Notes |
 |---|---|---|
-| ambient_light | entry | does not inherit (a scene has no holder above it); mirrored into `m_ambient_light` by `on_property_changed`; color row |
+| ambient_light | entry | does not inherit (a scene has no holder above it); mirrored into `m_ambient_light` by `on_property_changed`; color row; animatable, coerced per component to 0 and up (the readers add the color as light: the light buffer, indirect diffuse, the radiance cascades, the ray tracer) |
 | graph_bake_format, graph_bake_block_family, graph_bake_encoder, graph_evaluation | bridge | registered by the editor (`src/editor/scene/scene_setting_properties.cpp`) over `Scene_settings`, group "Scene Settings"; enumerations |
 | cache_limit_pc_mib, cache_limit_quest_mib | bridge | as above; validated to 0 - 1048576 MiB |
 

@@ -595,10 +595,8 @@ Part A, animatable properties (S1 - S10); none depends on part B.
   shadows"). Checks that stay: `test_material_animation.cpp`,
   `animation_verify.py --only-material`, `shadow_map_cache_check.py
   --only-tint`.
-- S5 Scene and the rest of tier 1 (A3, A9): `Scene.ambient_light`. Checks: as S3.
-  `scene_roundtrip_verify.py --only-animation` expects the channel on
-  `ambient_light` to be refused: the step gives that check another undeclared
-  property.
+- S5 Done: `Scene.ambient_light`. Check that stays: `animation_verify.py
+  --only-scene`.
 - S6 Keying funnel (K1, K2, K5, N6): `Keying_request`, `key_items()`,
   `adopt_playback_value()`, the expression refusals both ways, MCP
   `animation_create_key` / `animation_delete_key` with `properties`. Files:

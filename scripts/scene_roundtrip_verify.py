@@ -3050,7 +3050,8 @@ def float_bits(values):
 
 def write_animation_source():
     """Two animations: "Mixed" has a translation channel and shares its sampler with a light color, "Properties"
-    has no transform channel and one on a property that is not declared animatable (ambient_light)."""
+    has no transform channel, one on the scene's ambient_light and one on a property that is not declared animatable
+    (the light's cast_shadow)."""
     binary, views, accessors = bytearray(), [], []
 
     def add_accessor(bits, accessor_type, bounds):
@@ -3080,7 +3081,8 @@ def write_animation_source():
         {
             "name": "Properties", "uid": "anim-properties",
             "samplers": [sampler([0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9], "VEC3", "LINEAR"), sampler([0.1, 0.2, 0.3, 0.4, 0.5, 0.6], "VEC2", "LINEAR"),
-                         {"input": add_accessor([0], "SCALAR", True), "output": add_accessor([0, 0, 0], "VEC3", False), "interpolation": "STEP"}],
+                         {"input": add_accessor([0], "SCALAR", True), "output": add_accessor([0, 0, 0], "VEC3", False), "interpolation": "STEP"},
+                         sampler([0.0, 1.0, 0.0], "SCALAR", "STEP")],
             "channels": [{"sampler": 2, "target": {"path": "translation"}}],
         },
     ]
@@ -3099,6 +3101,7 @@ def write_animation_source():
                     {"sampler": 0, "target": {"uid": "paint"}, "property": "base_color"},
                     {"sampler": 1, "target": {"uid": "paint"}, "property": "roughness"},
                     {"sampler": 0, "target": {"scene": 0},     "property": "ambient_light"},
+                    {"sampler": 3, "target": {"uid": "lamp"},  "property": "cast_shadow"},
                 ]},
             ]},
         },
@@ -3176,6 +3179,7 @@ def section_animation():
         ("Properties", "Paint",   "base_color",    3, "Linear",       3),
         ("Properties", "Paint",   "roughness",     2, "Linear",       3),
         ("Properties", "<scene>", "ambient_light", 3, "Linear",       3),
+        ("Properties", "Lamp",    "cast_shadow",   1, "Step",         3),
     ])
     source_keys = animation_file_channels(ANIMATION_SOURCE)
 
@@ -3236,18 +3240,27 @@ def section_animation():
               all(p[0] == "animated" for p in posed) and (after == before) and all(p[1] != b[1] for p, b in zip(posed, before)),
               f"{before} / {posed} / {after}")
 
-    # The channel on the undeclared property is kept (the save below), writes nothing and is named once.
+    # The ambient_light channel plays on the scene item and leaves the authored value.
     before = animation_property(reloaded, reloaded, "ambient_light")
+    mutate("animation_playback", {"scene_name": reloaded, "animation": "Properties", "time": 1.0 / 3.0})
+    posed = animation_property(reloaded, reloaded, "ambient_light")
+    mutate("animation_playback", {"scene_name": reloaded, "animation": "Properties", "action": "stop"})
+    after = animation_property(reloaded, reloaded, "ambient_light")
+    check(S, "'ambient_light' of the scene plays at the playhead and stop returns it to its authored value",
+          (posed[0] == "animated") and (after == before) and (posed[1] != before[1]), f"{before} / {posed} / {after}")
+
+    # The channel on the undeclared property is kept (the save below), writes nothing and is named once.
+    before = animation_property(reloaded, "Lamp", "cast_shadow")
     for time in (0.2, 1.0 / 3.0):
         mutate("animation_playback", {"scene_name": reloaded, "animation": "Properties", "time": time})
-    posed = animation_property(reloaded, reloaded, "ambient_light")
+    posed = animation_property(reloaded, "Lamp", "cast_shadow")
     mutate("animation_playback", {"scene_name": reloaded, "animation": "Properties", "action": "stop"})
     warnings = [line for line in read_log()[reload_log_start:].splitlines() if "keeps channels that do not play" in line]
     refusals = {channel["property"]: channel["refusal"]
                 for animation in call("get_scene_animations", {"scene_name": reloaded}).get("animations", []) for channel in animation["channels"] if channel["refusal"]}
     check(S, "a channel on a property that is not animatable does not play and is named in one warning",
-          (posed == before) and (len(warnings) == 1) and ("animation 'Properties'" in warnings[0]) and ("'ambient_light' of" in warnings[0]) and
-          (refusals == {"ambient_light": "it is not declared animatable"}), f"{before} / {posed} / {refusals} {warnings}")
+          (posed == before) and (len(warnings) == 1) and ("animation 'Properties'" in warnings[0]) and ("'cast_shadow' of 'Lamp'" in warnings[0]) and
+          (refusals == {"cast_shadow": "it is not declared animatable"}), f"{before} / {posed} / {refusals} {warnings}")
 
     saved = wait_for_save(call, mutate("save_scene", {"scene_name": reloaded, "path": str(ANIMATION_RESAVE_GLB)}))
     check(S, "second save_scene", bool(saved) and saved.get("saved"), str(saved))
