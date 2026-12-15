@@ -221,11 +221,6 @@ void Node_physics_system::create_body(erhe::scene::Node& node, Node_physics_entr
     observe_node_transform(entry);
     update_kinematic_physical_membership(entry);
 
-    if ((entry.wake_on_attach == Wake_on_attach::yes) && (entry.rigid_body->get_motion_mode() == Motion_mode::e_dynamic)) {
-        entry.rigid_body->begin_move();
-        entry.rigid_body->end_move();
-    }
-
     // The new body may be the missing body of a pending joint (scene load /
     // paste order); retry constraint creation.
     m_scene_root.get_joint_system().retry_pending_constraints();
@@ -376,10 +371,6 @@ void Node_physics_system::on_values_changed(erhe::scene::Node& node, const erhe:
         entry.node      = &node;
         entry.node_weak = std::static_pointer_cast<erhe::scene::Node>(node.shared_from_this());
         if (!entry.rigid_body) {
-            // A body the user (or a tool) just asked for starts simulating at
-            // once; one made while a node enters a scene stays asleep, which
-            // is what quiet scene loading wants.
-            entry.wake_on_attach = Wake_on_attach::yes;
             create_body(node, entry);
             return;
         }
@@ -495,12 +486,6 @@ void Node_physics_system::set_collision_shape(
     } else {
         create_body(node, entry);
     }
-    drop_if_empty(node);
-}
-
-void Node_physics_system::set_wake_on_attach(erhe::scene::Node& node, const Wake_on_attach wake_on_attach)
-{
-    get_or_create(node).wake_on_attach = wake_on_attach;
     drop_if_empty(node);
 }
 
@@ -694,8 +679,7 @@ void Node_physics_system::write_body_from_node(Node_physics_entry& entry)
 
 void Node_physics_system::set_static_collision_shape(
     erhe::scene::Node&                       node,
-    const std::shared_ptr<ICollision_shape>& collision_shape,
-    const erhe::math::Aabb&                  changed_bounds
+    const std::shared_ptr<ICollision_shape>& collision_shape
 )
 {
     Node_physics_entry& entry = get_or_create(node);
@@ -710,8 +694,10 @@ void Node_physics_system::set_static_collision_shape(
     if (!entry.collision_shape) {
         return;
     }
+    erhe::math::Aabb bounds = entry.rigid_body->get_world_bounds();
     entry.rigid_body->set_collision_shape(entry.collision_shape);
-    wake_around_static_body(changed_bounds);
+    bounds.include(entry.rigid_body->get_world_bounds());
+    wake_around_static_body(bounds);
 }
 
 void Node_physics_system::wake_around_static_body(const erhe::math::Aabb& bounds)

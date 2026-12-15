@@ -645,16 +645,9 @@ MCP replies) with one group per step that names it.
   known: whether it stood before this series, since the script's node lookup
   by name failed then. Not its cause: the fallen stones (deleted by id) and
   the scope of the wake (the cairn was always woken whole).
-- S9 `toggle_physics` and `simulation_setting` removed (M2);
-  `doc/agents/mcp_server_usage.md`. Checks: a grep finds no caller;
-  `test_editor_mcp.py`'s tool list case. Depends on S8.
-  Also in the step: `Wake_on_attach` and the MCP `wake` argument of
-  `create_physics_body` go, since a play refuses that tool and its start wakes
-  every body. The terrain chunk's rectangle of changed samples
-  (`collision_changed`, `get_changed_bounds()`) goes: a collision build wakes
-  over the chunk's bounds. The wakes around a changed static body stay: a
-  static body below a simulated or character node moves in a play
-  (`physics_play_verify.py --only-bodies`).
+- S9 Done: `toggle_physics`, `simulation_setting`, `Wake_on_attach` with the
+  MCP `wake` argument, and the terrain chunk's rectangle of changed samples are
+  removed (M2).
 - S10 Exclusivity predicate and authoring (E1 - E5, E7; A8 first): the
   header, the refusals in the keying funnel, the body, character and pickup
   operations, reparent and paste, the follow camera's refusal. Files: new

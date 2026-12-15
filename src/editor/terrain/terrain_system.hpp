@@ -116,8 +116,6 @@ private:
     [[nodiscard]] auto is_height_dirty_chunk(glm::ivec2 chunk, std::span<const erhe::terrain::Sample_rectangle> changed_samples) const -> bool;
     // The soup's surface with the index list of the terrain's collision level, from the build buffers.
     [[nodiscard]] auto make_collision_surface(const Terrain& terrain, std::shared_ptr<erhe::primitive::Triangle_soup> soup) const -> Terrain_collision_surface;
-    // The world box over changed chunk samples, at every height.
-    [[nodiscard]] auto get_changed_bounds(const Terrain& terrain, const erhe::terrain::Sample_rectangle& changed) const -> erhe::math::Aabb;
     // World height of the collision surface at the position's (x, z); empty where no chunk body is.
     [[nodiscard]] auto get_collision_surface_height(const Terrain& terrain, const glm::vec3& position) const -> std::optional<float>;
 

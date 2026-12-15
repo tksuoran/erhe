@@ -16,7 +16,7 @@ joint import, and teardown ownership. Run it over MCP on
 1. `create_shape` for box, sphere, capsule, tapered capsule, cylinder, tapered
    cylinder, convex hull and compound; `get_physics_items` confirms each shape
    type survived.
-2. `toggle_physics`, step, `capture_screenshot`, and READ the resulting PNG.
+2. `physics_play`, step, `capture_screenshot`, and READ the resulting PNG.
 3. The key comparison: run the identical scene under
    `ERHE_PHYSICS_LIBRARY=jolt` and compare resting heights and pile shape. This
    is the strongest single signal that shape attachment and mass properties are

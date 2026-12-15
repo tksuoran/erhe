@@ -312,9 +312,6 @@ auto Mcp_server::action_create_physics_body(const json& args) -> std::string
 
     Node_physics_system& system = sr->get_node_physics_system();
     system.set_collision_shape(*node.get(), create_info.collision_shape);
-    if (args.value("wake", false)) {
-        system.set_wake_on_attach(*node.get(), Wake_on_attach::yes);
-    }
     write_node_physics_create_info(*node.get(), create_info);
     return make_json_content({
         {"created",     true},

@@ -305,12 +305,9 @@ opening the file loads them ("Storage").
   of the start back and drops the dirty marks without a build
   (`discard_collision_changes()`), and a stroke's begin asserts that no
   chunk is dirty.
-- A chunk keeps the samples whose triangles changed since its body was
-  built (`collision_changed`: each changed sample rectangle grown by one
-  sample, within the chunk; a collision level change marks the whole
-  chunk). The build swaps the live body's shape in place with
-  `Node_physics_system::set_static_collision_shape()`, which wakes only
-  the bodies over those samples' columns, at every height; a removed chunk
+- The build swaps the live body's shape in place with
+  `Node_physics_system::set_static_collision_shape()`, which wakes the
+  bodies over the chunk's bounds before and after the swap; a removed chunk
   wakes what rested on it as any static body leaving does
   (`doc/editor/physics.md` "Static bodies wake what they leave").
 - Each build logs at info the chunk count and its time. After a resample
@@ -1927,8 +1924,8 @@ elsewhere in its chunk; boxes asleep on a static platform above the terrain,
 on a static slab 12 m under it and on a slope keep their exact positions
 through strokes elsewhere in their chunks; each of these sleeps again within
 120 frames of the play after the stroke and within 1 mm of its position (a
-stroke itself wakes the box on the slope only on Box3D, which wakes every
-body touching a changed static shape, `doc/erhe/physics.md`); the play after
+stroke in the chunk wakes the box on the slope: the build wakes over the
+chunk's bounds); the play after
 a 3 m rise under a resting box lifts it onto the raised surface with the box
 stacked on it; collision levels 1
 and 4 rebuild every body and no chunk while the boxes keep resting, a

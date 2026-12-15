@@ -58,8 +58,6 @@ public:
     Terrain_collision_surface          surface;
     // The heights changed since the body was built (or it has none).
     bool                               collision_dirty{true};
-    // The samples whose triangles changed since the body was built, in grid coordinates; the build wakes over them.
-    erhe::terrain::Sample_rectangle    collision_changed{};
     // Level 0's surface indices: the first of surface.soup's index list, the skirts after them.
     std::size_t                        level0_surface_index_count{0};
 };

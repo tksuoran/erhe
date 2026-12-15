@@ -905,7 +905,7 @@
     "name": "game_stop"
   },
   {
-    "description": "Read a scene's play state: {scene_name, playing, character_count, playing_count (characters with a controller), step_count (fixed steps since game_play), simulation_running and simulation_setting (both the same as playing: a scene simulates while it plays), player_node_id (null without a player), input_focus (the game's commands take the input), camera (null without a player: {node_id (the viewport camera node the follow camera drives, or null), position, rotation_xyzw, target (the pivot above the player's feet), boom_length, full_boom_length, shortened, yaw, pitch}), round (the collection game, doc/editor/game.md \"MCP\": {state (none, playing, won), score (pickups collected), pickup_count (in the round), pickups_left, caught_count (bot touches that sent the player back), start_position, player_driver (input or bot), pickups: [{node_id, name, position, in_round, collected, player_enter_count, other_enter_count (the sensor's enters by the player and by other characters this round)}], bots: [{node_id, name, playing, position, driver, state, goal, plan_count, plan_pending, remaining_length, arrival_radius}] (the bot fields null without a bot driver)})}.",
+    "description": "Read a scene's play state: {scene_name, playing, character_count, playing_count (characters with a controller), step_count (fixed steps since game_play), simulation_running (the same as playing: a scene simulates while it plays), player_node_id (null without a player), input_focus (the game's commands take the input), camera (null without a player: {node_id (the viewport camera node the follow camera drives, or null), position, rotation_xyzw, target (the pivot above the player's feet), boom_length, full_boom_length, shortened, yaw, pitch}), round (the collection game, doc/editor/game.md \"MCP\": {state (none, playing, won), score (pickups collected), pickup_count (in the round), pickups_left, caught_count (bot touches that sent the player back), start_position, player_driver (input or bot), pickups: [{node_id, name, position, in_round, collected, player_enter_count, other_enter_count (the sensor's enters by the player and by other characters this round)}], bots: [{node_id, name, playing, position, driver, state, goal, plan_count, plan_pending, remaining_length, arrival_radius}] (the bot fields null without a bot driver)})}.",
     "inputSchema": {
       "properties": {
         "scene_name": {
@@ -5706,23 +5706,6 @@
     "name": "edit_camera"
   },
   {
-    "description": "Start (enabled true) or end (enabled false) a physics play: physics_play, and physics_stop with result 'keep', under another name; prefer those two. Without scene_name it acts on every open scene; without 'enabled' it ends the plays when every scene plays, else it starts the missing ones. A scene already in the asked state is left alone. Refused as those tools are, and then no scene starts or stops; also when no scene is open.",
-    "inputSchema": {
-      "properties": {
-        "enabled": {
-          "description": "true plays, false stops and keeps the result; omit to toggle",
-          "type": "boolean"
-        },
-        "scene_name": {
-          "description": "Name of the scene; omit for every open scene",
-          "type": "string"
-        }
-      },
-      "type": "object"
-    },
-    "name": "toggle_physics"
-  },
-  {
     "description": "Control the editor simulation clock. 'seconds' queues that much simulation time to run deterministically at 'max_step_ms' (default 250) of simulation per rendered frame, bypassing the 25 ms wall-clock dilation cap and the hidden-window pause - the call returns immediately, poll with an empty call until pending_seconds is 0. 'mode' switches the clock source: wall_clock (normal), paused / manual (simulation frozen except queued advances). Physics settling recipe: build while the scene is stopped, mode=manual, physics_play, advance_time seconds=N, poll, then physics_stop with result 'keep'. The reply reports host_clock: 'deterministic' when the editor runs on its deterministic clock (ERHE_DETERMINISTIC_CLOCK=1: every frame advances the host clock, ImGui and animation by the same fixed step), else 'wall_clock'.",
     "inputSchema": {
       "properties": {
@@ -8898,10 +8881,6 @@
         "top_radius": {
           "description": "Tapered capsule / cylinder top radius (default 0.5)",
           "type": "number"
-        },
-        "wake": {
-          "description": "Wake the (dynamic) body as soon as it enters the world instead of starting asleep; replaces a follow-up wake_physics_bodies pass",
-          "type": "boolean"
         }
       },
       "required": [
@@ -9032,10 +9011,6 @@
         "top_radius": {
           "description": "Tapered capsule / cylinder top radius (default 0.5)",
           "type": "number"
-        },
-        "wake": {
-          "description": "Wake the (dynamic) body as soon as it enters the world instead of starting asleep; replaces a follow-up wake_physics_bodies pass",
-          "type": "boolean"
         }
       },
       "required": [

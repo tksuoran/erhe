@@ -432,8 +432,7 @@ auto Terrain::update_collision(App_context& context) -> std::size_t
 void Terrain::discard_collision_changes()
 {
     for (auto& [coordinate, chunk] : m_chunks) {
-        chunk.collision_dirty   = false;
-        chunk.collision_changed = erhe::terrain::Sample_rectangle{};
+        chunk.collision_dirty = false;
     }
 }
 

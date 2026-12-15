@@ -106,10 +106,10 @@ write that leaves its bounds as they were wakes nothing) and given a new
 shape by the scale pass, with `IWorld::activate_bodies_in_box()` over the
 old bounds grown by `c_static_wake_margin` (0.05 m), since a resting body
 only touches them. A new static body removes no support and wakes
-nothing. `set_static_collision_shape(node, shape, changed_bounds)` swaps a
-live static body's shape in place (`IRigid_body::set_collision_shape()`)
-and wakes only over `changed_bounds`, for a caller that knows where the
-new shape differs (a terrain chunk changed in part).
+nothing. `set_static_collision_shape(node, shape)` swaps a live static
+body's shape in place (`IRigid_body::set_collision_shape()`) and wakes over
+the body's bounds before and after the swap (a terrain chunk's collision
+build).
 The wake reaches only bodies whose bounds overlap: a body resting on a
 static body overlaps its bounds. Activation events of the wake reach the
 system as the backend dispatches them (Jolt: at the next step or body

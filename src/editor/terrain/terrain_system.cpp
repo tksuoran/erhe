@@ -465,11 +465,6 @@ auto Terrain_system::update_chunks(
             // The chunks rebuilt for the walkability reach alone keep their bodies.
             if ((change == Terrain_chunk_change::heights) && is_height_dirty_chunk(chunk, changed_samples)) {
                 kept.collision_dirty = true;
-                // A changed sample changes the triangles of the quads around it.
-                const erhe::terrain::Sample_rectangle chunk_samples = erhe::terrain::get_chunk_sample_rectangle(chunk);
-                for (const erhe::terrain::Sample_rectangle& changed : changed_samples) {
-                    kept.collision_changed.include(changed.expand(1).intersect(chunk_samples));
-                }
             }
             m_mesh_primitives.clear();
             continue;
@@ -497,7 +492,6 @@ auto Terrain_system::update_chunks(
                 .height_range               = build.height_range,
                 .surface                    = std::move(build.surface),
                 .collision_dirty            = true,
-                .collision_changed          = {},
                 .level0_surface_index_count = build.level0_surface_index_count
             }
         );
@@ -517,8 +511,7 @@ void Terrain_system::set_collision_indices(Terrain& terrain)
         ERHE_VERIFY(has_quads);
         chunk.surface                    = make_collision_surface(terrain, chunk.surface.soup);
         chunk.level0_surface_index_count = m_chunk_buffers.levels[0].surface_index_count;
-        chunk.collision_dirty   = true;
-        chunk.collision_changed = erhe::terrain::get_chunk_sample_rectangle(coordinate);
+        chunk.collision_dirty            = true;
     }
 }
 
@@ -665,11 +658,11 @@ auto Terrain_system::update_collision(App_context& context, Terrain& terrain) ->
         chunk.collision_dirty = false;
         {
             // Item host, then physics step, the order of Scene_root::apply_pending_shape_scales(). The node physics
-            // system wakes the bodies over the changed samples.
+            // system wakes the bodies around the chunk.
             const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> item_host_lock{m_scene_root.item_host_mutex};
             const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> physics_step_lock{m_scene_root.get_physics_step_mutex()};
             if (carries_node_physics(*chunk.mesh)) {
-                node_physics.set_static_collision_shape(*chunk.mesh, shape, get_changed_bounds(terrain, chunk.collision_changed));
+                node_physics.set_static_collision_shape(*chunk.mesh, shape);
             } else {
                 node_physics.set_collision_shape(*chunk.mesh, shape);
                 // The terrain's own write to its sealed part; the shape is set first, so the body is made from it.
@@ -678,7 +671,6 @@ auto Terrain_system::update_collision(App_context& context, Terrain& terrain) ->
                 chunk.mesh->set_lock_edit(true);
             }
         }
-        chunk.collision_changed = erhe::terrain::Sample_rectangle{};
     }
     const std::size_t built_count = m_collision_builds.size();
     m_collision_builds.clear();
@@ -687,20 +679,6 @@ auto Terrain_system::update_collision(App_context& context, Terrain& terrain) ->
         log_terrain->info("Terrain '{}': collision of {} chunks built in {:.2f} ms", terrain.get_name(), built_count, elapsed_ms);
     }
     return built_count;
-}
-
-auto Terrain_system::get_changed_bounds(const Terrain& terrain, const erhe::terrain::Sample_rectangle& changed) const -> erhe::math::Aabb
-{
-    if (changed.is_empty()) {
-        return erhe::math::Aabb{};
-    }
-    // Every height of the changed columns: a body anywhere above or below them may have lost or gained support.
-    // Grown by one cell of the collision level: a changed sample moves the triangles of its cell.
-    const float     spacing = terrain.get_data().get_sample_spacing();
-    const float     cell    = spacing * static_cast<float>(1 << terrain.get_collision_level());
-    const glm::vec3 low     = terrain.transform_point_from_local_to_world(glm::vec3{(changed.min.x * spacing) - cell, -max_terrain_height, (changed.min.y * spacing) - cell});
-    const glm::vec3 high    = terrain.transform_point_from_local_to_world(glm::vec3{((changed.max.x - 1) * spacing) + cell, max_terrain_height, ((changed.max.y - 1) * spacing) + cell});
-    return erhe::math::Aabb{.min = low, .max = high};
 }
 
 auto Terrain_system::get_collision_surface_height(const Terrain& terrain, const glm::vec3& position) const -> std::optional<float>

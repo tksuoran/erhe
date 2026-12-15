@@ -7,7 +7,7 @@ their floats.
 
 - default: physics is off until a scene plays. A new scene and a loaded one read stopped and their bodies stand at their
   nodes over many frames; a file that states the former simulation setting on opens the same way and saves without it; a play
-  with a player is not ended by toggle_physics.
+  with a player is not ended by physics_stop keep.
 
 - ends: a scene with a static floor, a dynamic box over it and a body - plain node - body chain. A revert gives
   every node back bit for bit and leaves the undo stack, the prepared status and the assets' dirty flags as they were; a body asleep before a play falls in it, in the
@@ -212,8 +212,8 @@ def run_default(editor, work):
     player = scene.call("character_create", position=[5.0, 0.1, 5.0])["node_id"]
     editor.wait_idle()
     scene.call("game_play", player_node_id=player)
-    refusal = scene.refusal("toggle_physics", enabled=False)
-    check("default: toggle_physics does not end a play with a player, as physics_stop keep does not",
+    refusal = scene.refusal("physics_stop", result="keep")
+    check("default: physics_stop keep does not end a play with a player",
           ("a play with a player ends with a revert" in str(refusal)) and (scene.call("get_physics_play_state")["state"] == "playing"), f"{refusal}")
     scene.call("game_stop")
     editor.close(scene.name)

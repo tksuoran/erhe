@@ -1374,11 +1374,11 @@ def run_collision(editor):
               and rests_again(under_played, under_before),
               f"before {under_before.get('position')} {under_before.get('is_active')}, after {under_after.get('position')} {under_after.get('is_active')}, "
               f"played {under_played.get('position')} {under_played.get('is_active')}")
-        # Box3D wakes every body touching a static shape that changes (doc/erhe/physics.md, the Box3D table).
+        # The collision build wakes over the chunk's bounds.
         slope_library = slope_before.get("physics_library")
-        check(f"collision: a sleeping box on a slope ({slope_library}) keeps its exact position through an unrelated stroke in its chunk, asleep except on "
-              f"box3d, and in the play after it sleeps again within {SLOPE_RESLEEP_FRAMES} frames and stays within {SLOPE_TOLERANCE} m",
-              (slope_before.get("is_active") is False) and ((slope_after.get("is_active") is False) or (slope_library == "box3d"))
+        check(f"collision: a sleeping box on a slope ({slope_library}) keeps its exact position through an unrelated stroke in its chunk, "
+              f"and in the play after it sleeps again within {SLOPE_RESLEEP_FRAMES} frames and stays within {SLOPE_TOLERANCE} m",
+              (slope_before.get("is_active") is False)
               and (slope_after.get("position") == slope_before.get("position")) and (slope_before["position"][1] > surface + BOX_HALF + 0.2)
               and rests_again(slope_played, slope_before),
               f"before {slope_before.get('position')} {slope_before.get('is_active')}, after {slope_after.get('position')} {slope_after.get('is_active')}, "
@@ -1599,10 +1599,10 @@ def run_collision_redo(editor, scene, surface):
     after = body_state(editor, scene, single)
     settled, frames = resleep(editor, scene, single)
     library = before.get("physics_library")
-    # Box3D wakes every body touching a changed static shape (doc/erhe/physics.md, the Box3D table).
-    check(f"collision: the lifted box ({library}) is not lifted again by an unrelated stroke in its chunk: it keeps its exact position, asleep except on "
-          f"box3d, and in the play after it sleeps again within {SLOPE_RESLEEP_FRAMES} frames and stays within {SLOPE_TOLERANCE} m",
-          (before.get("is_active") is False) and ((after.get("is_active") is False) or (library == "box3d")) and (after.get("position") == before.get("position"))
+    # The collision build wakes over the chunk's bounds.
+    check(f"collision: the lifted box ({library}) is not lifted again by an unrelated stroke in its chunk: it keeps its exact position, "
+          f"and in the play after it sleeps again within {SLOPE_RESLEEP_FRAMES} frames and stays within {SLOPE_TOLERANCE} m",
+          (before.get("is_active") is False) and (after.get("position") == before.get("position"))
           and rests_again(settled, before),
           f"before {before.get('position')} {before.get('is_active')}, after {after.get('position')} {after.get('is_active')}, "
           f"played {frames} frames {settled.get('position')} {settled.get('is_active')}")

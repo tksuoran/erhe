@@ -26,14 +26,6 @@ class Scene_root;
 // Metres around a static body's bounds whose dynamic bodies wake when it changes.
 static constexpr float c_static_wake_margin = 0.05f;
 
-// Whether a body created for a node starts simulating at once. Bodies enter
-// the world deactivated (quiet scene loading); a body the user just made is
-// woken right after it is added, so it needs no separate wake pass.
-enum class Wake_on_attach : unsigned int {
-    no = 0,
-    yes
-};
-
 // A body activation change the physics world reported (Jolt activation
 // listener events, dispatched by the world on the thread that steps it or
 // removes a body).
@@ -73,7 +65,6 @@ public:
     erhe::physics::IRigid_body_create_info           create_info{};
     // The motion mode the node holds.
     erhe::physics::Motion_mode                       motion_mode{erhe::physics::Motion_mode::e_none};
-    Wake_on_attach                                   wake_on_attach{Wake_on_attach::no};
     bool                                             in_world{false};
     erhe::property::Observer_token                   physics_material_observer{};
     erhe::property::Observer_token                   collision_filter_observer{};
@@ -133,16 +124,12 @@ public:
         const glm::vec3&                                        source_scale = glm::vec3{1.0f}
     );
 
-    // Swaps the live static body's shape in place and wakes only the bodies around changed_bounds, the world box where
-    // the new shape differs from the old (a terrain chunk whose heights changed in part); without a static body it
-    // is set_collision_shape().
+    // Swaps the live static body's shape in place and wakes the bodies around its old and new bounds; without a static
+    // body it is set_collision_shape().
     void set_static_collision_shape(
         erhe::scene::Node&                                      node,
-        const std::shared_ptr<erhe::physics::ICollision_shape>& collision_shape,
-        const erhe::math::Aabb&                                 changed_bounds
+        const std::shared_ptr<erhe::physics::ICollision_shape>& collision_shape
     );
-
-    void set_wake_on_attach(erhe::scene::Node& node, Wake_on_attach wake_on_attach);
 
     // The body at its node's world pose without velocity or applied force, its activation kept; a no-op for a body that
     // carries no velocity.

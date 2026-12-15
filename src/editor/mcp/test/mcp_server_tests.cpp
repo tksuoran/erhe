@@ -8317,12 +8317,11 @@ TEST_F(Mcp_test, physics_stopped_scenes_stand_still)
     Physics_play_scene scene{client, made};
     scene.build("create_shape", json{{"shape", "box"}, {"name", "still_box"},  {"position", {0.0, 20.0, 0.0}}, {"motion_mode", "dynamic"}});
     scene.build("create_node",  json{{"name", "still_node"}, {"position", {5.0, 20.0, 0.0}}});
-    scene.build("create_physics_body", json{{"node_name", "still_node"}, {"shape", "box"}, {"motion_mode", "dynamic"}, {"linear_velocity", {1.0, 0.0, 0.0}}, {"wake", true}});
+    scene.build("create_physics_body", json{{"node_name", "still_node"}, {"shape", "box"}, {"motion_mode", "dynamic"}, {"linear_velocity", {1.0, 0.0, 0.0}}});
     const auto expect_still = [&client](Physics_play_scene& still, const std::string& when) {
         EXPECT_EQ(still.call("get_physics_play_state", json::object()).at("state"), "stopped") << when;
         const json game_state = still.call("get_game_state", json::object());
         EXPECT_EQ(game_state.at("simulation_running"), false) << when;
-        EXPECT_EQ(game_state.at("simulation_setting"), false) << when;
         for (const std::pair<const char*, json>& refused : std::array<std::pair<const char*, json>, 3>{{
             {"wake_physics_bodies", json::object()},
             {"apply_physics_force", json{{"node_name", "still_box"}, {"impulse", {100.0, 0.0, 0.0}}}},
@@ -8353,47 +8352,6 @@ TEST_F(Mcp_test, physics_stopped_scenes_stand_still)
     }
     EXPECT_FALSE(client.call_tool("close_scene", json{{"scene_name", made}}).is_error);
     advance_frames(client, 4);
-}
-
-// toggle_physics is physics_play and physics_stop with "keep" under another name.
-TEST_F(Mcp_test, physics_play_by_toggle_physics_keeps_and_refuses)
-{
-    Mcp_env&           env    = Mcp_env::get();
-    Mcp_client&        client = env.client();
-    Physics_play_chain chain{client, env.scene_name()};
-    const json         before = chain.transforms();
-    const std::size_t  depth  = chain.stacks().at("undo").size();
-    const auto state = [&chain]() -> json { return chain.call("get_physics_play_state", json::object()).at("state"); };
-
-    EXPECT_EQ(chain.call("toggle_physics", json{{"enabled", false}}).at("dynamic_physics_enabled"), false);
-    EXPECT_EQ(state(), "stopped");
-    EXPECT_EQ(chain.call("toggle_physics", json{{"enabled", true}}).at("dynamic_physics_enabled"), true);
-    EXPECT_EQ(state(), "playing");
-    advance_frames(client, 20);
-    EXPECT_EQ(chain.call("toggle_physics", json{{"enabled", true}}).at("dynamic_physics_enabled"), true) << "a playing scene plays on";
-    EXPECT_EQ(chain.call("toggle_physics", json::object()).at("dynamic_physics_enabled"), false);
-    EXPECT_EQ(state(), "stopped");
-    chain.expect_bodies_at_rest_at_their_nodes("after the toggle");
-    EXPECT_NE(chain.transforms().at("play_top"), before.at("play_top"));
-    EXPECT_EQ(chain.stacks().at("undo").size(), depth + 1);
-    ASSERT_FALSE(client.call_tool("undo", json::object()).is_error);
-    EXPECT_EQ(chain.transforms().dump(), before.dump());
-
-    // Work in flight refuses it as it refuses physics_play.
-    const auto refusal_in_batch = [&client, &env](const char* const tool, json arguments) -> std::string {
-        arguments["scene_name"] = env.scene_name();
-        const Mcp_client::Tool_result batch = client.call_tool("batch", json{{"calls", json::array({
-            json{{"tool", "import_gltf"}, {"arguments", {{"scene_name", env.scene_name()}, {"path", c_textured_gltf}}}},
-            json{{"tool", tool},          {"arguments", arguments}}
-        })}});
-        EXPECT_TRUE(wait_until_idle(client, 10000));
-        return batch.text;
-    };
-    const std::string play_refused   = refusal_in_batch("physics_play",   json::object());
-    const std::string toggle_refused = refusal_in_batch("toggle_physics", json{{"enabled", true}});
-    EXPECT_NE(play_refused  .find("physics_play: "),                                   std::string::npos) << play_refused;
-    EXPECT_NE(toggle_refused.find("toggle_physics: '" + env.scene_name() + "': "), std::string::npos) << toggle_refused;
-    EXPECT_EQ(state(), "stopped");
 }
 
 // Every play's start gives the initial velocities, in world space; a stopped scene's body has none.

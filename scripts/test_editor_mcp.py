@@ -229,7 +229,7 @@ class UnitTestRunner:
         tools = self.client.tools_list()
         assert isinstance(tools, list), "tools should be a list"
         names = {t["name"] for t in tools}
-        expected = {"list_scenes", "get_scene_nodes", "get_scene_materials", "get_selection", "place_brush", "toggle_physics", "select_items"}
+        expected = {"list_scenes", "get_scene_nodes", "get_scene_materials", "get_selection", "place_brush", "physics_play", "physics_stop", "select_items"}
         missing = expected - names
         assert not missing, f"Missing tools: {missing}"
 

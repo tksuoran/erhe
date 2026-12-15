@@ -460,7 +460,6 @@ private:
     auto action_create_skin     (const nlohmann::json& args) -> std::string;
     auto action_edit_light      (const nlohmann::json& args) -> std::string;
     auto action_edit_camera     (const nlohmann::json& args) -> std::string;
-    auto action_toggle_physics  (const nlohmann::json& args) -> std::string;
     auto action_advance_time    (const nlohmann::json& args) -> std::string;
     auto action_wait_frames     (const nlohmann::json& args) -> std::string;
     auto action_set_log_levels  (const nlohmann::json& args) -> std::string;

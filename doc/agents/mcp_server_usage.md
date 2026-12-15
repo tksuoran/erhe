@@ -966,7 +966,7 @@ removes them and restores the character nodes' start poses, the dynamic
 bodies' nodes and the camera, leaving every body without velocity (refused while a save, Export or
 navigation build reads the scene), and
 `get_game_state` reads `playing`, the counts, `step_count`,
-`simulation_running` and `simulation_setting` (both the same as `playing`), `player_node_id`, `input_focus`,
+`simulation_running` (the same as `playing`), `player_node_id`, `input_focus`,
 the follow `camera` (position, target, boom length, whether the boom is
 shortened, yaw, pitch) and the `round` of the collection game (`state` none,
 playing or won, `score`, `pickup_count`, `pickups_left`, `caught_count`,
@@ -1185,22 +1185,6 @@ python3 scripts/mcp_call.py physics_play '{"scene_name":"Default Scene"}'
 python3 scripts/mcp_call.py physics_stop '{"scene_name":"Default Scene","result":"keep"}'
 # -> {..., "state": "stopped", "result": "keep", "changed_node_count": 3}
 ```
-
-### toggle_physics
-
-`physics_play` (`enabled: true`) and `physics_stop` with `result: "keep"`
-(`enabled: false`) under another name; use those two. Without `scene_name` it
-acts on every open scene, without `enabled` it ends the plays when every scene
-plays and else starts the missing ones. It is refused as those tools are, the
-scene named in the text, and then no scene starts or stops.
-
-```bash
-curl -X POST http://127.0.0.1:3743/mcp \
-  -H "Content-Type: application/json" \
-  -d '{"jsonrpc":"2.0","id":"1","method":"tools/call","params":{"name":"toggle_physics","arguments":{}}}'
-```
-
-Returns: `{dynamic_physics_enabled: true/false}`
 
 ### set_graphics_preset
 

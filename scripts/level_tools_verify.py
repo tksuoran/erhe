@@ -19398,7 +19398,7 @@ def check_collision_scale(editor, directory):
         faller = editor.call("level_place_pieces", {"scene_name": scene, "pieces": [
             {"shape": "basic.block", "position": [x, wall_top + 0.5, 0.0], "name": "faller", "parameters": block}]})["pieces"][0]
         editor.wait_idle()
-        editor.call("edit_physics_body", {"scene_name": scene, "node_id": faller["id"], "motion_mode": "dynamic", "wake": True})
+        editor.call("edit_physics_body", {"scene_name": scene, "node_id": faller["id"], "motion_mode": "dynamic"})
         editor.wait_idle()
         editor.call("advance_time", {"mode": "manual"})
         editor.call("physics_play", {"scene_name": scene})

@@ -298,7 +298,7 @@ it draws, so it keeps no copy of the round, and formats with
   that a `Bot_driver` without a listener walks, as a bot's; the game counts it
   as the player all the same. `game_stop` stops through `Game_play::stop()`.
 - `get_game_state` and the play and stop replies carry `simulation_running`
-  and `simulation_setting` (both the same as `playing`), `player_node_id` (null
+  (the same as `playing`), `player_node_id` (null
   without a player), `input_focus` (the game's commands hold the input) and
   `camera`: null without a player, else `{node_id` (the camera node driven,
   or null), `position`, `rotation_xyzw`, `target` (the pivot),
