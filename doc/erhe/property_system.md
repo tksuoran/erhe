@@ -1971,7 +1971,7 @@ public vectors edited in place by the animation editing functions and
 the glTF loader, so the values are always current on read and
 `Animation::notify_keyframes_changed()` is the push for expression
 readers: `reset_channel_seek_state` (the tail of every keyframe edit in
-`src/editor/animation/animation_edit.cpp`) and the channel creation
+`src/erhe/scene/erhe_scene/animation_edit.cpp`) and the channel creation
 call it. `Properties::animation_properties` keeps only the "Open in
 Animation Window" button; the generic section draws the four rows.
 

@@ -1210,12 +1210,12 @@ void Animation_window::set_channel_interpolation(const std::size_t channel_index
     }
     erhe::scene::Animation& animation = *m_animation.get();
     const std::size_t sampler_index = animation.channels.at(channel_index).sampler_index;
-    std::vector<Animation_sampler_state> before;
+    std::vector<erhe::scene::Animation_sampler_state> before;
     before.push_back(capture_sampler_state(animation, sampler_index));
     if (!set_sampler_interpolation_mode(animation, sampler_index, mode)) {
         return;
     }
-    std::vector<Animation_sampler_state> after;
+    std::vector<erhe::scene::Animation_sampler_state> after;
     after.push_back(capture_sampler_state(animation, sampler_index));
     m_context.operation_stack->queue(
         std::make_shared<Animation_edit_operation>(
@@ -1240,10 +1240,10 @@ void Animation_window::smooth_channel_tangents(const std::size_t channel_index)
     }
     erhe::scene::Animation& animation = *m_animation.get();
     const std::size_t sampler_index = animation.channels.at(channel_index).sampler_index;
-    std::vector<Animation_sampler_state> before;
+    std::vector<erhe::scene::Animation_sampler_state> before;
     before.push_back(capture_sampler_state(animation, sampler_index));
     recompute_sampler_tangents(animation, sampler_index);
-    std::vector<Animation_sampler_state> after;
+    std::vector<erhe::scene::Animation_sampler_state> after;
     after.push_back(capture_sampler_state(animation, sampler_index));
     m_context.operation_stack->queue(
         std::make_shared<Animation_edit_operation>(
@@ -1287,13 +1287,13 @@ void Animation_window::build_tangent_handles()
         const float fallback    = 0.1f * (m_view_time_max - m_view_time_min);
         const float reach_in    = ((span_before > 0.0f) ? span_before : ((span_after > 0.0f) ? span_after : fallback)) / 3.0f;
         const float reach_out   = ((span_after  > 0.0f) ? span_after  : ((span_before > 0.0f) ? span_before : fallback)) / 3.0f;
-        const float in_tangent  = get_keyframe_tangent(animation, point.channel_index, point.key_index, point.component, Tangent_side::in);
-        const float out_tangent = get_keyframe_tangent(animation, point.channel_index, point.key_index, point.component, Tangent_side::out);
+        const float in_tangent  = get_keyframe_tangent(animation, point.channel_index, point.key_index, point.component, erhe::scene::Tangent_side::in);
+        const float out_tangent = get_keyframe_tangent(animation, point.channel_index, point.key_index, point.component, erhe::scene::Tangent_side::out);
         const ImVec2 key_px{time_to_x(time), value_to_y(value)};
         m_tangent_handles.push_back(
             Tangent_handle{
                 .point  = point,
-                .side   = Tangent_side::in,
+                .side   = erhe::scene::Tangent_side::in,
                 .px     = ImVec2{time_to_x(time - reach_in), value_to_y(value - (in_tangent * reach_in))},
                 .key_px = key_px
             }
@@ -1301,7 +1301,7 @@ void Animation_window::build_tangent_handles()
         m_tangent_handles.push_back(
             Tangent_handle{
                 .point  = point,
-                .side   = Tangent_side::out,
+                .side   = erhe::scene::Tangent_side::out,
                 .px     = ImVec2{time_to_x(time + reach_out), value_to_y(value + (out_tangent * reach_out))},
                 .key_px = key_px
             }
@@ -1327,15 +1327,15 @@ void Animation_window::apply_handle_drag(const ImVec2 mouse_px)
     const float dv         = y_to_value(mouse_px.y) - key_value;
     // The handle stays on its side of the key: an in handle before it, an
     // out handle after it, so the slope keeps its sign convention.
-    const float side_dt = (m_dragged_handle.side == Tangent_side::in) ? std::min(dt, -1.0e-4f) : std::max(dt, 1.0e-4f);
+    const float side_dt = (m_dragged_handle.side == erhe::scene::Tangent_side::in) ? std::min(dt, -1.0e-4f) : std::max(dt, 1.0e-4f);
     const float slope   = dv / side_dt;
     // Aligned by default (both tangents follow); Alt frees the dragged side.
     const bool free_side = ImGui::GetIO().KeyAlt;
     if (free_side) {
         set_keyframe_tangent(animation, point.channel_index, point.key_index, point.component, m_dragged_handle.side, slope);
     } else {
-        set_keyframe_tangent(animation, point.channel_index, point.key_index, point.component, Tangent_side::in,  slope);
-        set_keyframe_tangent(animation, point.channel_index, point.key_index, point.component, Tangent_side::out, slope);
+        set_keyframe_tangent(animation, point.channel_index, point.key_index, point.component, erhe::scene::Tangent_side::in,  slope);
+        set_keyframe_tangent(animation, point.channel_index, point.key_index, point.component, erhe::scene::Tangent_side::out, slope);
     }
     if (m_context.animation_player != nullptr) {
         m_context.animation_player->on_animation_edited(m_animation);
@@ -1345,9 +1345,9 @@ void Animation_window::apply_handle_drag(const ImVec2 mouse_px)
 void Animation_window::finish_handle_drag(const bool moved)
 {
     if (moved && m_animation && !m_edit_before.empty() && (m_context.operation_stack != nullptr)) {
-        std::vector<Animation_sampler_state> after;
+        std::vector<erhe::scene::Animation_sampler_state> after;
         after.reserve(m_edit_before.size());
-        for (const Animation_sampler_state& state : m_edit_before) {
+        for (const erhe::scene::Animation_sampler_state& state : m_edit_before) {
             after.push_back(capture_sampler_state(*m_animation.get(), state.sampler_index));
         }
         m_context.operation_stack->queue_applied(
@@ -1377,9 +1377,9 @@ void Animation_window::begin_drag_movement()
 void Animation_window::finish_key_drag(const bool moved)
 {
     if (moved && m_animation && !m_edit_before.empty() && (m_context.operation_stack != nullptr)) {
-        std::vector<Animation_sampler_state> after;
+        std::vector<erhe::scene::Animation_sampler_state> after;
         after.reserve(m_edit_before.size());
-        for (const Animation_sampler_state& state : m_edit_before) {
+        for (const erhe::scene::Animation_sampler_state& state : m_edit_before) {
             after.push_back(capture_sampler_state(*m_animation.get(), state.sampler_index));
         }
         m_context.operation_stack->queue_applied(
@@ -1423,12 +1423,12 @@ void Animation_window::delete_selected_keys()
         }
     );
 
-    std::vector<Animation_sampler_state> before;
+    std::vector<erhe::scene::Animation_sampler_state> before;
     for (const std::pair<std::size_t, std::size_t>& entry : keys) {
         const bool captured = std::find_if(
             before.begin(),
             before.end(),
-            [&entry](const Animation_sampler_state& state) { return state.sampler_index == entry.first; }
+            [&entry](const erhe::scene::Animation_sampler_state& state) { return state.sampler_index == entry.first; }
         ) != before.end();
         if (!captured) {
             before.push_back(capture_sampler_state(animation, entry.first));
@@ -1445,9 +1445,9 @@ void Animation_window::delete_selected_keys()
         return;
     }
 
-    std::vector<Animation_sampler_state> after;
+    std::vector<erhe::scene::Animation_sampler_state> after;
     after.reserve(before.size());
-    for (const Animation_sampler_state& state : before) {
+    for (const erhe::scene::Animation_sampler_state& state : before) {
         after.push_back(capture_sampler_state(animation, state.sampler_index));
     }
     m_context.operation_stack->queue(
@@ -1479,10 +1479,10 @@ void Animation_window::insert_key_at(const float time, const ImVec2 mouse_px)
     erhe::scene::Animation& animation = *m_animation.get();
     const std::size_t sampler_index = animation.channels.at(channel_index).sampler_index;
 
-    std::vector<Animation_sampler_state> before;
+    std::vector<erhe::scene::Animation_sampler_state> before;
     before.push_back(capture_sampler_state(animation, sampler_index));
     const std::size_t key_index = insert_keyframe(animation, sampler_index, time);
-    std::vector<Animation_sampler_state> after;
+    std::vector<erhe::scene::Animation_sampler_state> after;
     after.push_back(capture_sampler_state(animation, sampler_index));
 
     m_context.operation_stack->queue(
@@ -1542,8 +1542,8 @@ void Animation_window::insert_keys_at_current_time()
         return;
     }
 
-    std::vector<Animation_sampler_state> before;
-    std::vector<Animation_sampler_state> after;
+    std::vector<erhe::scene::Animation_sampler_state> before;
+    std::vector<erhe::scene::Animation_sampler_state> after;
     for (const std::size_t sampler_index : sampler_indices) {
         before.push_back(capture_sampler_state(animation, sampler_index));
     }
@@ -1787,7 +1787,7 @@ void Animation_window::curve_canvas()
                     const bool captured = std::find_if(
                         m_edit_before.begin(),
                         m_edit_before.end(),
-                        [&channel](const Animation_sampler_state& state) { return state.sampler_index == channel.sampler_index; }
+                        [&channel](const erhe::scene::Animation_sampler_state& state) { return state.sampler_index == channel.sampler_index; }
                     ) != m_edit_before.end();
                     if (!captured) {
                         m_edit_before.push_back(capture_sampler_state(animation, channel.sampler_index));

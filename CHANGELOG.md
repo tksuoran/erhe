@@ -9,6 +9,7 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::scene`: `erhe_scene/animation_edit.hpp`, the keyframe edit helpers moved from the editor: insert, delete, retime and value edits of a sampler, `Animation_sampler_state` and `Animation_state` snapshots, and `find_channel()`, `ensure_channel()` and `set_key_from_target()` keyed on (item, property); `pack_property_value()` (`doc/erhe/scene.md` "Animation playback").
 - `erhe::item`: `Item_host::on_prim_moved()`, a virtual that does nothing by default: a prim got another parent in the same host (`doc/erhe/item.md` "Prim classes").
 - `erhe::physics`: `IRigid_body::clear_forces()`, a new pure virtual: drops the forces and torques applied since the last step (`doc/erhe/physics.md` "Public API").
 - `erhe::imgui`: `Imgui_renderer::is_value_edit_open()`: whether a held or focused widget of any host has changed its value (`doc/erhe/imgui.md`).

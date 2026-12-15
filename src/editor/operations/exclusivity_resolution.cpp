@@ -1,6 +1,6 @@
 #include "operations/exclusivity_resolution.hpp"
 
-#include "animation/animation_edit.hpp"
+#include "erhe_scene/animation_edit.hpp"
 #include "game/character_properties.hpp"
 #include "game/pickup_properties.hpp"
 #include "operations/animation_edit_operation.hpp"
@@ -147,8 +147,8 @@ auto make_resolution_operation(const Node_conflict& conflict, const Conflict_res
         return make_entry(std::move(operations), fmt::format("Remove physics of '{}'", bound_node->get_name()));
     }
     for (const std::shared_ptr<erhe::scene::Animation>& animation : get_animations(conflict)) {
-        Animation_state before = capture_animation_state(*animation);
-        Animation_state after  = before;
+        erhe::scene::Animation_state before = capture_animation_state(*animation);
+        erhe::scene::Animation_state after  = before;
         remove_channels(
             after,
             [&](const erhe::scene::Animation_channel& channel) { return is_conflict_channel(conflict, *bound_node, channel); }

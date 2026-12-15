@@ -3,7 +3,7 @@
 #include "assets/asset_reference.hpp"
 #include "operations/operation.hpp"
 
-#include "animation/animation_edit.hpp"
+#include "erhe_scene/animation_edit.hpp"
 #include "animation/animation_player.hpp"
 
 #include <memory>
@@ -26,8 +26,8 @@ public:
     Animation_edit_operation(
         std::string&&                           label,
         std::shared_ptr<erhe::scene::Animation> animation,
-        std::vector<Animation_sampler_state>&&  before,
-        std::vector<Animation_sampler_state>&&  after
+        std::vector<erhe::scene::Animation_sampler_state>&&  before,
+        std::vector<erhe::scene::Animation_sampler_state>&&  after
     );
 
     // Implements Operation
@@ -35,11 +35,11 @@ public:
     void undo   (App_context& context) override;
 
 private:
-    void apply(App_context& context, const std::vector<Animation_sampler_state>& states);
+    void apply(App_context& context, const std::vector<erhe::scene::Animation_sampler_state>& states);
 
     std::shared_ptr<erhe::scene::Animation> m_animation;
-    std::vector<Animation_sampler_state>    m_before;
-    std::vector<Animation_sampler_state>    m_after;
+    std::vector<erhe::scene::Animation_sampler_state>    m_before;
+    std::vector<erhe::scene::Animation_sampler_state>    m_after;
     // R5.4 declared usership (resolution 7 mechanism a); adopted at first
     // execute, m_animation carries the pin from construction on.
     Asset_reference                         m_usership;
@@ -56,8 +56,8 @@ public:
     Animation_structure_operation(
         std::string&&                           label,
         std::shared_ptr<erhe::scene::Animation> animation,
-        Animation_state&&                       before,
-        Animation_state&&                       after,
+        erhe::scene::Animation_state&&                       before,
+        erhe::scene::Animation_state&&                       after,
         Pose_after_edit                         pose = Pose_after_edit::sample
     );
 
@@ -66,11 +66,11 @@ public:
     void undo   (App_context& context) override;
 
 private:
-    void apply(App_context& context, const Animation_state& state);
+    void apply(App_context& context, const erhe::scene::Animation_state& state);
 
     std::shared_ptr<erhe::scene::Animation> m_animation;
-    Animation_state                         m_before;
-    Animation_state                         m_after;
+    erhe::scene::Animation_state                         m_before;
+    erhe::scene::Animation_state                         m_after;
     Pose_after_edit                         m_pose;
     // See Animation_edit_operation::m_usership.
     Asset_reference                         m_usership;

@@ -18,8 +18,8 @@ namespace editor {
 Animation_edit_operation::Animation_edit_operation(
     std::string&&                           label,
     std::shared_ptr<erhe::scene::Animation> animation,
-    std::vector<Animation_sampler_state>&&  before,
-    std::vector<Animation_sampler_state>&&  after
+    std::vector<erhe::scene::Animation_sampler_state>&&  before,
+    std::vector<erhe::scene::Animation_sampler_state>&&  after
 )
     : m_animation{std::move(animation)}
     , m_before   {std::move(before)}
@@ -52,9 +52,9 @@ void Animation_edit_operation::undo(App_context& context)
     apply(context, m_before);
 }
 
-void Animation_edit_operation::apply(App_context& context, const std::vector<Animation_sampler_state>& states)
+void Animation_edit_operation::apply(App_context& context, const std::vector<erhe::scene::Animation_sampler_state>& states)
 {
-    for (const Animation_sampler_state& state : states) {
+    for (const erhe::scene::Animation_sampler_state& state : states) {
         restore_sampler_state(*m_animation.get(), state);
     }
     if (context.animation_player != nullptr) {
@@ -70,8 +70,8 @@ void Animation_edit_operation::apply(App_context& context, const std::vector<Ani
 Animation_structure_operation::Animation_structure_operation(
     std::string&&                           label,
     std::shared_ptr<erhe::scene::Animation> animation,
-    Animation_state&&                       before,
-    Animation_state&&                       after,
+    erhe::scene::Animation_state&&                       before,
+    erhe::scene::Animation_state&&                       after,
     const Pose_after_edit                   pose
 )
     : m_animation{std::move(animation)}
@@ -107,7 +107,7 @@ void Animation_structure_operation::undo(App_context& context)
     apply(context, m_before);
 }
 
-void Animation_structure_operation::apply(App_context& context, const Animation_state& state)
+void Animation_structure_operation::apply(App_context& context, const erhe::scene::Animation_state& state)
 {
     if ((context.animation_player != nullptr) && (context.animation_player->get_animation() == m_animation)) {
         clear_animated_values_of_dropped_channels(*m_animation.get(), state);

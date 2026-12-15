@@ -203,6 +203,25 @@ whatever the sampler's interpolation mode says. `get_animation_path` classifies
 a channel back into `Animation_path` for the writers that have a carrier for
 the transform components only, and `make_transform_channel` builds one.
 
+`erhe_scene/animation_edit.hpp` holds the edit helpers that touch only
+`Animation` storage, shared by the editor's Animation window, its undo
+operations and the MCP tools. A key edit (`insert_keyframe`, `delete_keyframe`,
+`set_keyframe_time`, `set_keyframe_value`, `set_keyframe_tangent`,
+`set_sampler_interpolation_mode`) keeps the timestamps strictly increasing and
+the glTF key layout of the sampler (one value block per key for STEP and
+LINEAR, the in-tangent, value, out-tangent triplet for CUBICSPLINE;
+`Animation_channel::value_offset` points at the value element), and a
+structural edit ends in `reset_channel_seek_state`, which puts every channel
+cursor back at the first key. `find_channel` and `ensure_channel` are keyed on
+(target item, `Dependency_property`): `ensure_channel` creates a LINEAR sampler
+with one key holding the target's current value of any animatable property (a
+transform component reads the node's local transform) and the channel;
+`set_key_from_target` writes the current value as a key. `Animation_sampler_state`
+snapshots one sampler and `Animation_state` all samplers and channels, for undo;
+`remove_channels` and `clear_animated_values_of_dropped_channels` serve the
+exclusivity resolution. `pack_property_value` is the property-value to sampler
+packing. Tests: `test_animation_edit.cpp`.
+
 An animation plays through the animated layer of the driven property
 (`doc/erhe/property_system.md` D5), never over the value the item authored.
 `Animation_sampler::apply` writes each sampled value with `set_animated_value`,

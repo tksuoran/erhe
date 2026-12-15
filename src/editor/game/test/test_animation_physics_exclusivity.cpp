@@ -1,4 +1,4 @@
-#include "animation/animation_edit.hpp"
+#include "erhe_scene/animation_edit.hpp"
 #include "game/character_navigation_defaults.hpp"
 #include "game/character_properties.hpp"
 #include "game/pickup_properties.hpp"
@@ -359,7 +359,7 @@ TEST_F(Exclusivity_scan, the_text_names_every_side)
 // Catches: a kept channel that reads another channel's keys, a shared sampler that goes, an unused one that goes.
 TEST_F(Animation_physics_exclusivity, removed_channels_take_the_samplers_only_they_used)
 {
-    editor::Animation_state state;
+    erhe::scene::Animation_state state;
     for (int i = 0; i < 4; ++i) {
         erhe::scene::Animation_sampler sampler;
         sampler.timestamps = {static_cast<float>(i)};
@@ -372,7 +372,7 @@ TEST_F(Animation_physics_exclusivity, removed_channels_take_the_samplers_only_th
     channel(middle, Animation_path::SCALE,       1); // shares 1
     channel(other,  Animation_path::SCALE,       1);
     channel(other,  Animation_path::TRANSLATION, 3); // nothing uses 2
-    editor::remove_channels(state, [&](const Animation_channel& entry) { return entry.target == middle; });
+    erhe::scene::remove_channels(state, [&](const Animation_channel& entry) { return entry.target == middle; });
     ASSERT_EQ(state.channels.size(), 2u);
     ASSERT_EQ(state.samplers.size(), 3u);
     EXPECT_EQ(state.samplers[state.channels[0].sampler_index].timestamps.front(), 1.0f);

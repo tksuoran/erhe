@@ -1,6 +1,6 @@
 #include "animation/animation_keying.hpp"
 
-#include "animation/animation_edit.hpp"
+#include "erhe_scene/animation_edit.hpp"
 #include "game/character_properties.hpp"
 #include "game/pickup_properties.hpp"
 #include "operations/animation_edit_operation.hpp"
@@ -124,7 +124,7 @@ auto key_nodes(
         }
     }
 
-    Animation_state before = capture_animation_state(*animation.get());
+    erhe::scene::Animation_state before = capture_animation_state(*animation.get());
 
     for (const Keying_request& request : requests) {
         if (!request.node) {
@@ -146,12 +146,12 @@ auto key_nodes(
             if (!enabled[i]) {
                 continue;
             }
-            const std::size_t channel_index = ensure_channel(*animation.get(), request.node, paths[i], time);
-            static_cast<void>(set_key_from_node(*animation.get(), channel_index, time));
+            const std::size_t channel_index = erhe::scene::ensure_channel(*animation.get(), request.node, *erhe::scene::get_transform_property(paths[i]), time);
+            static_cast<void>(erhe::scene::set_key_from_target(*animation.get(), channel_index, time));
         }
     }
 
-    Animation_state after = capture_animation_state(*animation.get());
+    erhe::scene::Animation_state after = capture_animation_state(*animation.get());
     return std::make_shared<Animation_structure_operation>(
         "Key nodes",
         animation,
@@ -170,7 +170,7 @@ auto delete_keys(
         return {};
     }
 
-    Animation_state before = capture_animation_state(*animation.get());
+    erhe::scene::Animation_state before = capture_animation_state(*animation.get());
 
     bool any_deleted = false;
     for (std::size_t channel_index = 0; channel_index < animation->channels.size(); ++channel_index) {
@@ -192,7 +192,7 @@ auto delete_keys(
         return {};
     }
 
-    Animation_state after = capture_animation_state(*animation.get());
+    erhe::scene::Animation_state after = capture_animation_state(*animation.get());
     return std::make_shared<Animation_structure_operation>(
         "Delete keys",
         animation,

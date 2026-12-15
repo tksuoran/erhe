@@ -569,13 +569,10 @@ depends on whether physics runs by default.
 
 Part A, animatable properties (S1 - S10); none depends on part B.
 
-- S1 Edit API in `erhe::scene` (K1): move the helpers that touch only
-  `Animation` storage out of `src/editor/animation/animation_edit.*` into
-  `src/erhe/scene/erhe_scene/animation_edit.*`, keyed on (item, property);
-  no behavior change. Checks: new `test_animation_edit.cpp` - insert, delete
-  and retime keep sorted timestamps and the cubic triplet layout, a value
-  set per component, cursor reset after a structural edit, `ensure_channel`
-  on a float, a color, a bool and a quaternion property.
+- S1 Done: the keyframe edit helpers are in `erhe_scene/animation_edit.*`,
+  keyed on (item, property) (K1). Checks that stay: `animation_edit.*` in
+  `erhe_scene_tests`. `ensure_channel()` seeds a value property from its
+  effective value, the applied layer included: S6 decides with K2.
 - S2 The declaration (N1, N2): `Property_flags::animatable`,
   `get_animation_refusal()`, the flag on the "now" column of N3, the STEP
   rule of N5 at channel creation. Files: `erhe_property/

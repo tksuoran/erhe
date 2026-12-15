@@ -89,6 +89,10 @@ public:
 [[nodiscard]] auto get_component_count(const Animation_channel& channel) -> std::size_t;
 [[nodiscard]] auto is_animatable      (const erhe::property::Dependency_property& property) -> bool;
 
+// A property value in the packing Animation_sampler::evaluate() returns: a
+// quaternion as (x, y, z, w), anything else in its own component order.
+[[nodiscard]] auto pack_property_value(const erhe::property::Property_value& value) -> glm::vec4;
+
 // The local transform property a path names, and the classification back: a
 // channel driving translation_property / rotation_property / scale_property
 // is TRANSLATION / ROTATION / SCALE, and every other channel is INVALID.

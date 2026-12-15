@@ -119,9 +119,7 @@ auto make_transform_channel(
     }
 }
 
-// A property value in the packing Animation_sampler::evaluate() returns:
-// a quaternion as (x, y, z, w), anything else in its own component order.
-[[nodiscard]] static auto pack_value(const erhe::property::Property_value& value) -> glm::vec4
+auto pack_property_value(const erhe::property::Property_value& value) -> glm::vec4
 {
     using namespace erhe::property;
     switch (type_of(value)) {
@@ -144,7 +142,7 @@ auto make_transform_channel(
     }
 }
 
-// The inverse of pack_value(): the property value a sampled vec4 carries.
+// The inverse of pack_property_value(): the property value a sampled vec4 carries.
 // A quaternion is normalized - a sampled spline and a normalized-integer
 // accessor both come back not quite unit long.
 [[nodiscard]] static auto unpack_value(
@@ -185,9 +183,9 @@ auto make_transform_channel(
             ? channel.property->get_metadata(channel.target->get_property_owner_type())
             : channel.property->get_default_metadata();
     if (!metadata.default_value.has_value()) {
-        return pack_value(erhe::property::zero_value(channel.property->get_type()));
+        return pack_property_value(erhe::property::zero_value(channel.property->get_type()));
     }
-    return pack_value(metadata.default_value.value());
+    return pack_property_value(metadata.default_value.value());
 }
 
 [[nodiscard]] auto get_key_value_count(const Animation_interpolation_mode interpolation_mode) -> std::size_t

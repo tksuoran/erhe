@@ -1,4 +1,4 @@
-#include "animation/animation_edit.hpp"
+#include "erhe_scene/animation_edit.hpp"
 
 #include "erhe_math/hermite.hpp"
 #include "erhe_scene/animation.hpp"
@@ -9,7 +9,7 @@
 #include <cmath>
 #include <limits>
 
-namespace editor {
+namespace erhe::scene {
 
 namespace {
 
@@ -19,21 +19,21 @@ namespace {
 // collapsed pair would silently freeze that segment.
 constexpr float c_min_key_separation = 1.0e-4f;
 
-[[nodiscard]] auto get_key_value_count(const erhe::scene::Animation_interpolation_mode interpolation_mode) -> std::size_t
+[[nodiscard]] auto get_key_value_count(const Animation_interpolation_mode interpolation_mode) -> std::size_t
 {
     switch (interpolation_mode) {
-        case erhe::scene::Animation_interpolation_mode::STEP:        return 1;
-        case erhe::scene::Animation_interpolation_mode::LINEAR:      return 1;
-        case erhe::scene::Animation_interpolation_mode::CUBICSPLINE: return 3;
+        case Animation_interpolation_mode::STEP:        return 1;
+        case Animation_interpolation_mode::LINEAR:      return 1;
+        case Animation_interpolation_mode::CUBICSPLINE: return 3;
         default:                                                     return 0;
     }
 }
 
 } // anonymous namespace
 
-auto capture_sampler_state(const erhe::scene::Animation& animation, const std::size_t sampler_index) -> Animation_sampler_state
+auto capture_sampler_state(const Animation& animation, const std::size_t sampler_index) -> Animation_sampler_state
 {
-    const erhe::scene::Animation_sampler& sampler = animation.samplers.at(sampler_index);
+    const Animation_sampler& sampler = animation.samplers.at(sampler_index);
     return Animation_sampler_state{
         .sampler_index      = sampler_index,
         .interpolation_mode = sampler.interpolation_mode,
@@ -42,23 +42,23 @@ auto capture_sampler_state(const erhe::scene::Animation& animation, const std::s
     };
 }
 
-void restore_sampler_state(erhe::scene::Animation& animation, const Animation_sampler_state& state)
+void restore_sampler_state(Animation& animation, const Animation_sampler_state& state)
 {
-    erhe::scene::Animation_sampler& sampler = animation.samplers.at(state.sampler_index);
+    Animation_sampler& sampler = animation.samplers.at(state.sampler_index);
     sampler.interpolation_mode = state.interpolation_mode;
     sampler.timestamps         = state.timestamps;
     sampler.data               = state.data;
     // The value element sits after the in-tangent block in a CUBICSPLINE key.
-    const bool cubic = state.interpolation_mode == erhe::scene::Animation_interpolation_mode::CUBICSPLINE;
-    for (erhe::scene::Animation_channel& channel : animation.channels) {
+    const bool cubic = state.interpolation_mode == Animation_interpolation_mode::CUBICSPLINE;
+    for (Animation_channel& channel : animation.channels) {
         if (channel.sampler_index == state.sampler_index) {
-            channel.value_offset = cubic ? erhe::scene::get_component_count(channel) : 0;
+            channel.value_offset = cubic ? get_component_count(channel) : 0;
         }
     }
     reset_channel_seek_state(animation);
 }
 
-auto get_sampler_value_stride(const erhe::scene::Animation_sampler& sampler) -> std::size_t
+auto get_sampler_value_stride(const Animation_sampler& sampler) -> std::size_t
 {
     if (sampler.timestamps.empty()) {
         return 0;
@@ -67,52 +67,52 @@ auto get_sampler_value_stride(const erhe::scene::Animation_sampler& sampler) -> 
 }
 
 auto get_key_value_index(
-    const erhe::scene::Animation& animation,
+    const Animation& animation,
     const std::size_t             channel_index,
     const std::size_t             key_index,
     const std::size_t             component
 ) -> std::size_t
 {
-    const erhe::scene::Animation_channel& channel = animation.channels.at(channel_index);
-    const erhe::scene::Animation_sampler& sampler = animation.samplers.at(channel.sampler_index);
-    const std::size_t component_count = erhe::scene::get_component_count(channel);
+    const Animation_channel& channel = animation.channels.at(channel_index);
+    const Animation_sampler& sampler = animation.samplers.at(channel.sampler_index);
+    const std::size_t component_count = get_component_count(channel);
     const std::size_t stride          = component_count * get_key_value_count(sampler.interpolation_mode);
     return (key_index * stride) + channel.value_offset + component;
 }
 
 auto get_keyframe_value(
-    const erhe::scene::Animation& animation,
+    const Animation& animation,
     const std::size_t             channel_index,
     const std::size_t             key_index,
     const std::size_t             component
 ) -> float
 {
-    const erhe::scene::Animation_channel& channel = animation.channels.at(channel_index);
-    const erhe::scene::Animation_sampler& sampler = animation.samplers.at(channel.sampler_index);
+    const Animation_channel& channel = animation.channels.at(channel_index);
+    const Animation_sampler& sampler = animation.samplers.at(channel.sampler_index);
     return sampler.data.at(get_key_value_index(animation, channel_index, key_index, component));
 }
 
 void set_keyframe_value(
-    erhe::scene::Animation& animation,
+    Animation& animation,
     const std::size_t       channel_index,
     const std::size_t       key_index,
     const std::size_t       component,
     const float             value
 )
 {
-    const erhe::scene::Animation_channel& channel = animation.channels.at(channel_index);
-    erhe::scene::Animation_sampler&       sampler = animation.samplers.at(channel.sampler_index);
+    const Animation_channel& channel = animation.channels.at(channel_index);
+    Animation_sampler&       sampler = animation.samplers.at(channel.sampler_index);
     sampler.data.at(get_key_value_index(animation, channel_index, key_index, component)) = value;
 }
 
 auto set_keyframe_time(
-    erhe::scene::Animation& animation,
+    Animation& animation,
     const std::size_t       sampler_index,
     const std::size_t       key_index,
     const float             time
 ) -> float
 {
-    erhe::scene::Animation_sampler& sampler = animation.samplers.at(sampler_index);
+    Animation_sampler& sampler = animation.samplers.at(sampler_index);
     ERHE_VERIFY(key_index < sampler.timestamps.size());
 
     const float low = (key_index > 0)
@@ -129,12 +129,12 @@ auto set_keyframe_time(
 }
 
 auto insert_keyframe(
-    erhe::scene::Animation& animation,
+    Animation& animation,
     const std::size_t       sampler_index,
     const float             time
 ) -> std::size_t
 {
-    erhe::scene::Animation_sampler& sampler = animation.samplers.at(sampler_index);
+    Animation_sampler& sampler = animation.samplers.at(sampler_index);
     ERHE_VERIFY(!sampler.timestamps.empty());
 
     // Existing key at (or extremely near) the requested time: no insert.
@@ -153,12 +153,12 @@ auto insert_keyframe(
     // Evaluate every channel that reads this sampler at the insert time
     // BEFORE mutating the storage, and build the new key block.
     std::vector<float> key_block(stride, 0.0f);
-    const bool cubic = sampler.interpolation_mode == erhe::scene::Animation_interpolation_mode::CUBICSPLINE;
-    for (erhe::scene::Animation_channel& channel : animation.channels) {
+    const bool cubic = sampler.interpolation_mode == Animation_interpolation_mode::CUBICSPLINE;
+    for (Animation_channel& channel : animation.channels) {
         if (channel.sampler_index != sampler_index) {
             continue;
         }
-        const std::size_t component_count = erhe::scene::get_component_count(channel);
+        const std::size_t component_count = get_component_count(channel);
         channel.start_position = 0;
         const glm::vec4 value = sampler.evaluate(channel, time);
         for (std::size_t c = 0; c < component_count; ++c) {
@@ -200,12 +200,12 @@ auto insert_keyframe(
 }
 
 auto delete_keyframe(
-    erhe::scene::Animation& animation,
+    Animation& animation,
     const std::size_t       sampler_index,
     const std::size_t       key_index
 ) -> bool
 {
-    erhe::scene::Animation_sampler& sampler = animation.samplers.at(sampler_index);
+    Animation_sampler& sampler = animation.samplers.at(sampler_index);
     if (sampler.timestamps.size() <= 1) {
         return false;
     }
@@ -222,18 +222,18 @@ auto delete_keyframe(
 }
 
 auto set_sampler_interpolation_mode(
-    erhe::scene::Animation&                         animation,
+    Animation&                         animation,
     const std::size_t                               sampler_index,
-    const erhe::scene::Animation_interpolation_mode mode
+    const Animation_interpolation_mode mode
 ) -> bool
 {
-    erhe::scene::Animation_sampler& sampler = animation.samplers.at(sampler_index);
+    Animation_sampler& sampler = animation.samplers.at(sampler_index);
     if (sampler.interpolation_mode == mode) {
         return false;
     }
     const std::size_t key_count = sampler.timestamps.size();
-    const bool        was_cubic = sampler.interpolation_mode == erhe::scene::Animation_interpolation_mode::CUBICSPLINE;
-    const bool        is_cubic  = mode == erhe::scene::Animation_interpolation_mode::CUBICSPLINE;
+    const bool        was_cubic = sampler.interpolation_mode == Animation_interpolation_mode::CUBICSPLINE;
+    const bool        is_cubic  = mode == Animation_interpolation_mode::CUBICSPLINE;
     if ((was_cubic != is_cubic) && (key_count > 0)) {
         // Components per key: the value stride of the old layout divided by
         // its blocks per key.
@@ -256,9 +256,9 @@ auto set_sampler_interpolation_mode(
             }
         }
         sampler.data = std::move(converted);
-        for (erhe::scene::Animation_channel& channel : animation.channels) {
+        for (Animation_channel& channel : animation.channels) {
             if (channel.sampler_index == sampler_index) {
-                channel.value_offset = is_cubic ? erhe::scene::get_component_count(channel) : 0;
+                channel.value_offset = is_cubic ? get_component_count(channel) : 0;
             }
         }
     }
@@ -270,10 +270,10 @@ auto set_sampler_interpolation_mode(
     return true;
 }
 
-void recompute_sampler_tangents(erhe::scene::Animation& animation, const std::size_t sampler_index)
+void recompute_sampler_tangents(Animation& animation, const std::size_t sampler_index)
 {
-    erhe::scene::Animation_sampler& sampler = animation.samplers.at(sampler_index);
-    if (sampler.interpolation_mode != erhe::scene::Animation_interpolation_mode::CUBICSPLINE) {
+    Animation_sampler& sampler = animation.samplers.at(sampler_index);
+    if (sampler.interpolation_mode != Animation_interpolation_mode::CUBICSPLINE) {
         return;
     }
     const std::size_t key_count = sampler.timestamps.size();
@@ -301,17 +301,17 @@ void recompute_sampler_tangents(erhe::scene::Animation& animation, const std::si
 namespace {
 
 [[nodiscard]] auto get_key_tangent_index(
-    const erhe::scene::Animation& animation,
+    const Animation& animation,
     const std::size_t             channel_index,
     const std::size_t             key_index,
     const std::size_t             component,
     const Tangent_side            side
 ) -> std::size_t
 {
-    const erhe::scene::Animation_channel& channel = animation.channels.at(channel_index);
-    const erhe::scene::Animation_sampler& sampler = animation.samplers.at(channel.sampler_index);
-    ERHE_VERIFY(sampler.interpolation_mode == erhe::scene::Animation_interpolation_mode::CUBICSPLINE);
-    const std::size_t component_count = erhe::scene::get_component_count(channel);
+    const Animation_channel& channel = animation.channels.at(channel_index);
+    const Animation_sampler& sampler = animation.samplers.at(channel.sampler_index);
+    ERHE_VERIFY(sampler.interpolation_mode == Animation_interpolation_mode::CUBICSPLINE);
+    const std::size_t component_count = get_component_count(channel);
     const std::size_t stride          = component_count * 3;
     const std::size_t block           = (side == Tangent_side::in) ? 0 : (2 * component_count);
     return (key_index * stride) + block + component;
@@ -320,20 +320,20 @@ namespace {
 } // anonymous namespace
 
 auto get_keyframe_tangent(
-    const erhe::scene::Animation& animation,
+    const Animation& animation,
     const std::size_t             channel_index,
     const std::size_t             key_index,
     const std::size_t             component,
     const Tangent_side            side
 ) -> float
 {
-    const erhe::scene::Animation_channel& channel = animation.channels.at(channel_index);
-    const erhe::scene::Animation_sampler& sampler = animation.samplers.at(channel.sampler_index);
+    const Animation_channel& channel = animation.channels.at(channel_index);
+    const Animation_sampler& sampler = animation.samplers.at(channel.sampler_index);
     return sampler.data.at(get_key_tangent_index(animation, channel_index, key_index, component, side));
 }
 
 void set_keyframe_tangent(
-    erhe::scene::Animation& animation,
+    Animation& animation,
     const std::size_t       channel_index,
     const std::size_t       key_index,
     const std::size_t       component,
@@ -341,31 +341,31 @@ void set_keyframe_tangent(
     const float             tangent
 )
 {
-    const erhe::scene::Animation_channel& channel = animation.channels.at(channel_index);
-    erhe::scene::Animation_sampler&       sampler = animation.samplers.at(channel.sampler_index);
+    const Animation_channel& channel = animation.channels.at(channel_index);
+    Animation_sampler&       sampler = animation.samplers.at(channel.sampler_index);
     sampler.data.at(get_key_tangent_index(animation, channel_index, key_index, component, side)) = tangent;
 }
 
-void reset_channel_seek_state(erhe::scene::Animation& animation)
+void reset_channel_seek_state(Animation& animation)
 {
     // Every keyframe edit above ends here: the computed time range and
     // counts push to their expression readers (D26).
     animation.notify_keyframes_changed();
-    for (erhe::scene::Animation_channel& channel : animation.channels) {
+    for (Animation_channel& channel : animation.channels) {
         channel.start_position = 0;
     }
 }
 
 auto is_component_animated(
-    const erhe::scene::Animation& animation,
+    const Animation& animation,
     const std::size_t             channel_index,
     const std::size_t             component
 ) -> bool
 {
     constexpr float epsilon = 1.0e-6f;
 
-    const erhe::scene::Animation_channel& channel = animation.channels.at(channel_index);
-    const erhe::scene::Animation_sampler& sampler = animation.samplers.at(channel.sampler_index);
+    const Animation_channel& channel = animation.channels.at(channel_index);
+    const Animation_sampler& sampler = animation.samplers.at(channel.sampler_index);
     const std::size_t key_count = sampler.timestamps.size();
     if (key_count == 0) {
         return false;
@@ -381,8 +381,8 @@ auto is_component_animated(
     // Equal key values can still wiggle between keys through non-zero
     // CUBICSPLINE tangents (a single-key sampler always evaluates to the key
     // value, so tangents only matter with at least one segment).
-    if ((key_count >= 2) && (sampler.interpolation_mode == erhe::scene::Animation_interpolation_mode::CUBICSPLINE)) {
-        const std::size_t component_count = erhe::scene::get_component_count(channel);
+    if ((key_count >= 2) && (sampler.interpolation_mode == Animation_interpolation_mode::CUBICSPLINE)) {
+        const std::size_t component_count = get_component_count(channel);
         const std::size_t stride          = component_count * get_key_value_count(sampler.interpolation_mode);
         for (std::size_t key = 0; key < key_count; ++key) {
             const float in_tangent  = sampler.data.at((key * stride) + component);
@@ -397,12 +397,12 @@ auto is_component_animated(
 }
 
 auto is_channel_animated(
-    const erhe::scene::Animation& animation,
+    const Animation& animation,
     const std::size_t             channel_index
 ) -> bool
 {
-    const erhe::scene::Animation_channel& channel = animation.channels.at(channel_index);
-    const std::size_t component_count = erhe::scene::get_component_count(channel);
+    const Animation_channel& channel = animation.channels.at(channel_index);
+    const std::size_t component_count = get_component_count(channel);
     for (std::size_t component = 0; component < component_count; ++component) {
         if (is_component_animated(animation, channel_index, component)) {
             return true;
@@ -411,7 +411,7 @@ auto is_channel_animated(
     return false;
 }
 
-auto capture_animation_state(const erhe::scene::Animation& animation) -> Animation_state
+auto capture_animation_state(const Animation& animation) -> Animation_state
 {
     return Animation_state{
         .samplers = animation.samplers,
@@ -419,19 +419,19 @@ auto capture_animation_state(const erhe::scene::Animation& animation) -> Animati
     };
 }
 
-void restore_animation_state(erhe::scene::Animation& animation, const Animation_state& state)
+void restore_animation_state(Animation& animation, const Animation_state& state)
 {
     animation.samplers = state.samplers;
     animation.channels = state.channels;
     reset_channel_seek_state(animation);
 }
 
-void remove_channels(Animation_state& state, const std::function<bool(const erhe::scene::Animation_channel&)>& is_removed)
+void remove_channels(Animation_state& state, const std::function<bool(const Animation_channel&)>& is_removed)
 {
     std::vector<bool> used_by_removed(state.samplers.size(), false);
     std::vector<bool> used_by_kept   (state.samplers.size(), false);
-    std::vector<erhe::scene::Animation_channel> kept;
-    for (const erhe::scene::Animation_channel& channel : state.channels) {
+    std::vector<Animation_channel> kept;
+    for (const Animation_channel& channel : state.channels) {
         if (is_removed(channel)) {
             used_by_removed.at(channel.sampler_index) = true;
         } else {
@@ -439,7 +439,7 @@ void remove_channels(Animation_state& state, const std::function<bool(const erhe
             kept.push_back(channel);
         }
     }
-    std::vector<erhe::scene::Animation_sampler> samplers;
+    std::vector<Animation_sampler> samplers;
     std::vector<std::size_t>                    new_index(state.samplers.size(), 0);
     for (std::size_t i = 0, end = state.samplers.size(); i < end; ++i) {
         new_index[i] = samplers.size();
@@ -447,27 +447,27 @@ void remove_channels(Animation_state& state, const std::function<bool(const erhe
             samplers.push_back(state.samplers[i]);
         }
     }
-    for (erhe::scene::Animation_channel& channel : kept) {
+    for (Animation_channel& channel : kept) {
         channel.sampler_index = new_index[channel.sampler_index];
     }
     state.samplers = std::move(samplers);
     state.channels = std::move(kept);
 }
 
-void clear_animated_values_of_dropped_channels(erhe::scene::Animation& animation, const Animation_state& state)
+void clear_animated_values_of_dropped_channels(Animation& animation, const Animation_state& state)
 {
-    for (const erhe::scene::Animation_channel& channel : animation.channels) {
+    for (const Animation_channel& channel : animation.channels) {
         const bool is_kept = std::any_of(
             state.channels.begin(), state.channels.end(),
-            [&channel](const erhe::scene::Animation_channel& kept) -> bool {
+            [&channel](const Animation_channel& kept) -> bool {
                 return (kept.target == channel.target) && (kept.property == channel.property);
             }
         );
         if (is_kept || !channel.target || (channel.property == nullptr)) {
             continue;
         }
-        const std::shared_ptr<erhe::scene::Node> node = erhe::scene::get_target_node(channel);
-        if (node && (erhe::scene::get_animation_path(channel) != erhe::scene::Animation_path::INVALID)) {
+        const std::shared_ptr<Node> node = get_target_node(channel);
+        if (node && (get_animation_path(channel) != Animation_path::INVALID)) {
             node->clear_animated_local_transform(); // the three components together; the next apply writes the kept ones
         } else {
             channel.target->clear_animated_value(*channel.property);
@@ -475,18 +475,18 @@ void clear_animated_values_of_dropped_channels(erhe::scene::Animation& animation
     }
 }
 
-auto get_node_path_value(const erhe::scene::Node& node, const erhe::scene::Animation_path path) -> glm::vec4
+auto get_node_path_value(const Node& node, const Animation_path path) -> glm::vec4
 {
-    const erhe::scene::Trs_transform& transform = node.node_data.transforms.parent_from_node;
+    const Trs_transform& transform = node.node_data.transforms.parent_from_node;
     switch (path) {
-        case erhe::scene::Animation_path::TRANSLATION: {
+        case Animation_path::TRANSLATION: {
             return glm::vec4{transform.get_translation(), 0.0f};
         }
-        case erhe::scene::Animation_path::ROTATION: {
+        case Animation_path::ROTATION: {
             const glm::quat rotation = transform.get_rotation();
             return glm::vec4{rotation.x, rotation.y, rotation.z, rotation.w};
         }
-        case erhe::scene::Animation_path::SCALE: {
+        case Animation_path::SCALE: {
             return glm::vec4{transform.get_scale(), 0.0f};
         }
         default: {
@@ -495,16 +495,39 @@ auto get_node_path_value(const erhe::scene::Node& node, const erhe::scene::Anima
     }
 }
 
+namespace {
+
+[[nodiscard]] auto get_property_path(const erhe::property::Dependency_property& property) -> Animation_path
+{
+    if (&property == Xformable::translation_property.get_ptr()) { return Animation_path::TRANSLATION; }
+    if (&property == Xformable::rotation_property   .get_ptr()) { return Animation_path::ROTATION;    }
+    if (&property == Xformable::scale_property      .get_ptr()) { return Animation_path::SCALE;       }
+    return Animation_path::INVALID;
+}
+
+// The target's current value of the property packed as a sampler key. A
+// transform component reads the node's local transform, as the player writes it.
+[[nodiscard]] auto get_current_value(const erhe::Item_base& target, const erhe::property::Dependency_property& property) -> glm::vec4
+{
+    const Animation_path path = get_property_path(property);
+    if (path != Animation_path::INVALID) {
+        return get_node_path_value(static_cast<const Xformable&>(target), path);
+    }
+    return pack_property_value(target.get_value(property));
+}
+
+} // anonymous namespace
+
 auto find_channel(
-    const erhe::scene::Animation&     animation,
-    const erhe::scene::Node* const    target,
-    const erhe::scene::Animation_path path,
-    std::size_t&                      out_channel_index
+    const Animation&                           animation,
+    const erhe::Item_base* const               target,
+    const erhe::property::Dependency_property* property,
+    std::size_t&                               out_channel_index
 ) -> bool
 {
     for (std::size_t channel_index = 0; channel_index < animation.channels.size(); ++channel_index) {
-        const erhe::scene::Animation_channel& channel = animation.channels[channel_index];
-        if ((channel.target.get() == target) && (erhe::scene::get_animation_path(channel) == path)) {
+        const Animation_channel& channel = animation.channels[channel_index];
+        if ((channel.target.get() == target) && (channel.property == property)) {
             out_channel_index = channel_index;
             return true;
         }
@@ -513,22 +536,22 @@ auto find_channel(
 }
 
 auto ensure_channel(
-    erhe::scene::Animation&                   animation,
-    const std::shared_ptr<erhe::scene::Node>& target,
-    const erhe::scene::Animation_path         path,
-    const float                               time
+    Animation&                                 animation,
+    const std::shared_ptr<erhe::Item_base>&    target,
+    const erhe::property::Dependency_property& property,
+    const float                                time
 ) -> std::size_t
 {
     std::size_t channel_index = 0;
-    if (find_channel(animation, target.get(), path, channel_index)) {
+    if (find_channel(animation, target.get(), &property, channel_index)) {
         return channel_index;
     }
 
-    const std::size_t component_count = erhe::scene::get_component_count(path);
+    const std::size_t component_count = get_component_count(property);
     ERHE_VERIFY(component_count > 0);
-    const glm::vec4 value = get_node_path_value(*target.get(), path);
+    const glm::vec4 value = get_current_value(*target.get(), property);
 
-    erhe::scene::Animation_sampler sampler{erhe::scene::Animation_interpolation_mode::LINEAR};
+    Animation_sampler sampler{Animation_interpolation_mode::LINEAR};
     sampler.timestamps.push_back(time);
     for (std::size_t component = 0; component < component_count; ++component) {
         sampler.data.push_back(value[static_cast<glm::vec4::length_type>(component)]);
@@ -536,27 +559,33 @@ auto ensure_channel(
     animation.samplers.push_back(std::move(sampler));
 
     animation.channels.push_back(
-        erhe::scene::make_transform_channel(target, path, animation.samplers.size() - 1)
+        Animation_channel{
+            .property       = &property,
+            .sampler_index  = animation.samplers.size() - 1,
+            .target         = target,
+            .start_position = 0,
+            .value_offset   = 0
+        }
     );
     animation.notify_keyframes_changed();
     return animation.channels.size() - 1;
 }
 
-auto set_key_from_node(
-    erhe::scene::Animation& animation,
-    const std::size_t       channel_index,
-    const float             time
+auto set_key_from_target(
+    Animation&        animation,
+    const std::size_t channel_index,
+    const float       time
 ) -> std::size_t
 {
-    const erhe::scene::Animation_channel&      channel = animation.channels.at(channel_index);
-    const std::shared_ptr<erhe::scene::Node>   target  = erhe::scene::get_target_node(channel);
-    ERHE_VERIFY(target);
-    const std::size_t component_count = erhe::scene::get_component_count(channel);
-    const glm::vec4   value           = get_node_path_value(*target.get(), erhe::scene::get_animation_path(channel));
+    const Animation_channel& channel = animation.channels.at(channel_index);
+    ERHE_VERIFY(channel.target);
+    ERHE_VERIFY(channel.property != nullptr);
+    const std::size_t component_count = get_component_count(channel);
+    const glm::vec4   value           = get_current_value(*channel.target, *channel.property);
 
     // insert_keyframe() seeds the new key with the curve's evaluated value
     // (and estimated tangents for CUBICSPLINE); the value components are then
-    // overwritten with the node's current state.
+    // overwritten with the target's current state.
     const std::size_t key_index = insert_keyframe(animation, channel.sampler_index, time);
     for (std::size_t component = 0; component < component_count; ++component) {
         set_keyframe_value(animation, channel_index, key_index, component, value[static_cast<glm::vec4::length_type>(component)]);
@@ -565,15 +594,15 @@ auto set_key_from_node(
 }
 
 auto delete_key_at_time(
-    erhe::scene::Animation& animation,
+    Animation& animation,
     const std::size_t       channel_index,
     const float             time
 ) -> bool
 {
     constexpr float epsilon = 1.0e-3f;
 
-    const erhe::scene::Animation_channel& channel = animation.channels.at(channel_index);
-    const erhe::scene::Animation_sampler& sampler = animation.samplers.at(channel.sampler_index);
+    const Animation_channel& channel = animation.channels.at(channel_index);
+    const Animation_sampler& sampler = animation.samplers.at(channel.sampler_index);
 
     float       best_distance = epsilon;
     std::size_t best_key      = sampler.timestamps.size();
@@ -590,4 +619,4 @@ auto delete_key_at_time(
     return delete_keyframe(animation, channel.sampler_index, best_key);
 }
 
-}
+} // namespace erhe::scene

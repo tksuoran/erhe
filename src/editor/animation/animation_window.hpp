@@ -1,6 +1,6 @@
 #pragma once
 
-#include "animation/animation_edit.hpp"
+#include "erhe_scene/animation_edit.hpp"
 #include "animation/animation_keying.hpp"
 
 #include "app_message.hpp"
@@ -100,7 +100,7 @@ private:
     {
     public:
         Curve_point  point;
-        Tangent_side side{Tangent_side::out};
+        erhe::scene::Tangent_side side{erhe::scene::Tangent_side::out};
         ImVec2       px     {0.0f, 0.0f}; // handle end
         ImVec2       key_px {0.0f, 0.0f}; // the key it belongs to
     };
@@ -235,7 +235,7 @@ private:
     std::vector<ImVec2> m_drag_initial;
 
     // Undo snapshots of the samplers affected by the current gesture.
-    std::vector<Animation_sampler_state> m_edit_before;
+    std::vector<erhe::scene::Animation_sampler_state> m_edit_before;
 
     // Tangent handles of the selected cubic keys (rebuilt each frame,
     // capacity kept) and the one a move_handle drag holds.

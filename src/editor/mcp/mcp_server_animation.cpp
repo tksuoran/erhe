@@ -7,7 +7,7 @@
 #include "level/kit_layout.hpp"
 #include "mcp/mcp_server_shared.hpp"
 
-#include "animation/animation_edit.hpp"
+#include "erhe_scene/animation_edit.hpp"
 #include "animation/animation_keying.hpp"
 #include "animation/animation_player.hpp"
 #include "animation/animation_window.hpp"
@@ -531,11 +531,11 @@ auto Mcp_server::action_animation_set_interpolation(const json& args) -> std::st
         return make_error_content("Unknown mode: '" + mode_name + "' (use step, linear or cubicspline)");
     }
     const std::size_t sampler_index = animation->channels.at(channel_index).sampler_index;
-    std::vector<Animation_sampler_state> before;
+    std::vector<erhe::scene::Animation_sampler_state> before;
     before.push_back(capture_sampler_state(*animation.get(), sampler_index));
     const bool changed = set_sampler_interpolation_mode(*animation.get(), sampler_index, mode);
     if (changed) {
-        std::vector<Animation_sampler_state> after;
+        std::vector<erhe::scene::Animation_sampler_state> after;
         after.push_back(capture_sampler_state(*animation.get(), sampler_index));
         m_context.operation_stack->execute_now(
             std::make_shared<Animation_edit_operation>(
@@ -577,7 +577,7 @@ auto Mcp_server::action_animation_set_tangents(const json& args) -> std::string
         return make_error_content("The channel's sampler is not cubicspline (animation_set_interpolation first)");
     }
     const std::size_t key_count = animation->samplers.at(sampler_index).timestamps.size();
-    std::vector<Animation_sampler_state> before;
+    std::vector<erhe::scene::Animation_sampler_state> before;
     before.push_back(capture_sampler_state(*animation.get(), sampler_index));
     json result;
     if (args.value("smooth", false)) {
@@ -599,17 +599,17 @@ auto Mcp_server::action_animation_set_tangents(const json& args) -> std::string
             return make_error_content("component out of range for channel path");
         }
         if (args.contains("in_tangent") && args["in_tangent"].is_number()) {
-            set_keyframe_tangent(*animation.get(), channel_index, key_index, component, Tangent_side::in, args["in_tangent"].get<float>());
+            set_keyframe_tangent(*animation.get(), channel_index, key_index, component, erhe::scene::Tangent_side::in, args["in_tangent"].get<float>());
         }
         if (args.contains("out_tangent") && args["out_tangent"].is_number()) {
-            set_keyframe_tangent(*animation.get(), channel_index, key_index, component, Tangent_side::out, args["out_tangent"].get<float>());
+            set_keyframe_tangent(*animation.get(), channel_index, key_index, component, erhe::scene::Tangent_side::out, args["out_tangent"].get<float>());
         }
         result["key_index"]   = key_index;
         result["component"]   = component;
-        result["in_tangent"]  = get_keyframe_tangent(*animation.get(), channel_index, key_index, component, Tangent_side::in);
-        result["out_tangent"] = get_keyframe_tangent(*animation.get(), channel_index, key_index, component, Tangent_side::out);
+        result["in_tangent"]  = get_keyframe_tangent(*animation.get(), channel_index, key_index, component, erhe::scene::Tangent_side::in);
+        result["out_tangent"] = get_keyframe_tangent(*animation.get(), channel_index, key_index, component, erhe::scene::Tangent_side::out);
     }
-    std::vector<Animation_sampler_state> after;
+    std::vector<erhe::scene::Animation_sampler_state> after;
     after.push_back(capture_sampler_state(*animation.get(), sampler_index));
     // A read (no tangent given) changes nothing and records no undo entry.
     const bool changed = after.front().data != before.front().data;
@@ -660,7 +660,7 @@ auto Mcp_server::action_animation_edit_keyframe(const json& args) -> std::string
     erhe::scene::Animation_sampler&       sampler       = animation->samplers.at(sampler_index);
     const std::size_t                     key_count     = sampler.timestamps.size();
 
-    std::vector<Animation_sampler_state> before;
+    std::vector<erhe::scene::Animation_sampler_state> before;
     before.push_back(capture_sampler_state(*animation.get(), sampler_index));
 
     json result;
@@ -709,7 +709,7 @@ auto Mcp_server::action_animation_edit_keyframe(const json& args) -> std::string
         return make_error_content("Unknown edit: '" + edit + "' (use move, insert or delete)");
     }
 
-    std::vector<Animation_sampler_state> after;
+    std::vector<erhe::scene::Animation_sampler_state> after;
     after.push_back(capture_sampler_state(*animation.get(), sampler_index));
     m_context.operation_stack->execute_now(
         std::make_shared<Animation_edit_operation>(
