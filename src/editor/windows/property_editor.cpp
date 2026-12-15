@@ -11,6 +11,7 @@
 #include <imgui/imgui_internal.h>
 
 #include <algorithm>
+#include <cmath>
 
 namespace editor {
 
@@ -161,6 +162,31 @@ void Property_editor::property_group_drag_drop(const Entry& entry)
     }
 }
 
+namespace {
+
+// The diamond of a key, as the Animation window draws keys.
+void draw_label_mark(const Property_editor::Label_mark mark)
+{
+    const float  height = ImGui::GetTextLineHeight();
+    const float  radius = std::floor(0.3f * height);
+    const ImVec2 origin = ImGui::GetCursorScreenPos();
+    const ImVec2 center{std::floor(origin.x + radius + 1.0f) + 0.5f, std::floor(origin.y + (0.5f * height)) + 0.5f};
+    const ImVec2 points[4] = {
+        ImVec2{center.x, center.y - radius}, ImVec2{center.x + radius, center.y}, ImVec2{center.x, center.y + radius}, ImVec2{center.x - radius, center.y}
+    };
+    constexpr ImU32   color     = IM_COL32(235, 220, 120, 255);
+    ImDrawList* const draw_list = ImGui::GetWindowDrawList();
+    if (mark == Property_editor::Label_mark::filled) {
+        draw_list->AddConvexPolyFilled(points, 4, color);
+    } else {
+        draw_list->AddPolyline(points, 4, color, 1.0f, ImDrawFlags_Closed);
+    }
+    ImGui::Dummy(ImVec2{(2.0f * radius) + 2.0f, height});
+    ImGui::SameLine(0.0f, ImGui::GetStyle().ItemInnerSpacing.x);
+}
+
+} // anonymous namespace
+
 void Property_editor::show_entries(const char* label, ImVec2 cell_padding)
 {
     ERHE_PROFILE_FUNCTION();
@@ -266,6 +292,9 @@ void Property_editor::show_entries(const char* label, ImVec2 cell_padding)
                 ImGui::Button          (entry.label.c_str(), button_size);
                 ImGui::PopItemFlag     ();
             } else {
+                if (entry.label_mark != Label_mark::none) {
+                    draw_label_mark(entry.label_mark);
+                }
                 ImGui::TextUnformatted(entry.label.c_str());
             }
             bool row_hovered = ImGui::IsItemHovered();
@@ -340,6 +369,13 @@ void Property_editor::report_duplicate_ids()
                 m_entries[m_shown_ids[i - 1].entry_index].label, m_entries[m_shown_ids[i].entry_index].label, m_shown_ids[i].id
             );
         }
+    }
+}
+
+void Property_editor::set_entry_label_mark(const Label_mark mark)
+{
+    if (!m_entries.empty()) {
+        m_entries.back().label_mark = mark;
     }
 }
 

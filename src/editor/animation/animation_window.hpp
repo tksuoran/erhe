@@ -15,7 +15,8 @@
 #include <string>
 #include <vector>
 
-namespace erhe        { class Item_host; }
+namespace erhe        { class Item_base; class Item_host; }
+namespace erhe::property { class Dependency_property; }
 namespace erhe::imgui { class Imgui_windows; }
 namespace erhe::scene {
     class Animation;
@@ -59,6 +60,9 @@ public:
 
     // Frames all visible curves in the view on the next draw.
     void frame_all();
+
+    // Shows the window with the curves of the property of the items alone.
+    void show_channels(const std::vector<std::shared_ptr<erhe::Item_base>>& items, const erhe::property::Dependency_property& property);
 
     // Curve visibility (used by the UI and by MCP for deterministic
     // screenshots): one bit per component, bit index == component index.

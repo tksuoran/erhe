@@ -6,6 +6,9 @@
 #include "windows/property_editor.hpp"
 #include "windows/property_origin.hpp"
 
+#include "animation/animation_keying.hpp"
+#include "animation/animation_player.hpp"
+#include "animation/animation_window.hpp"
 #include "app_context.hpp"
 #include "app_settings.hpp"
 #include "brushes/brush_placement.hpp"
@@ -21,6 +24,7 @@
 #include "tools/clipboard.hpp"
 
 #include "erhe_defer/defer.hpp"
+#include "erhe_imgui/imgui_item_recorder.hpp"
 #include "erhe_item/item.hpp"
 #include "erhe_property/dependency_property.hpp"
 #include "erhe_property/enum_info.hpp"
@@ -29,6 +33,8 @@
 #include "erhe_property/property_set.hpp"
 #include "erhe_property/property_style.hpp"
 #include "erhe_property/property_string.hpp"
+#include "erhe_scene/animation.hpp"
+#include "erhe_scene/animation_edit.hpp"
 #include "erhe_scene/node.hpp"
 
 #include <fmt/format.h>
@@ -894,11 +900,11 @@ void Dependency_property_rows::row(Property_editor& editor, const Dependency_pro
             // components the items disagree on (shown as "mixed", no
             // preview value). A write applies only the components the
             // widget changed, over each item's own value.
-            const Property_value original = target(0)->get_value(property);
+            const Property_value original = is_session_row(property) ? get_edited_value(0, property) : target(0)->get_value(property);
             Property_value       value    = original;
             uint32_t             mixed    = 0u;
             for (std::size_t i = 1; i < m_items->size(); ++i) {
-                mixed |= mixed_mask(original, target(i)->get_value(property));
+                mixed |= mixed_mask(original, is_session_row(property) ? get_edited_value(i, property) : target(i)->get_value(property));
             }
             const bool hold = (metadata.ui.commit == Property_ui::Commit::on_release);
             if (hold && is_session_row(property) && m_edit_held.has_value()) {
@@ -941,7 +947,8 @@ void Dependency_property_rows::row(Property_editor& editor, const Dependency_pro
                         }
                     }
                     for (std::size_t i = 0; i < m_items->size(); ++i) {
-                        target(i)->set_value(property, merge_components(target(i)->get_value(property), original, value));
+                        adopt_shown_value(i);
+                        target(i)->set_value(property, merge_components(get_edited_value(i, property), original, value));
                     }
                     m_edit_written = true;
                     step_edit_hooks(property);
@@ -977,12 +984,24 @@ void Dependency_property_rows::row(Property_editor& editor, const Dependency_pro
     // it gets no origin.
     // While a scene plays the extra also names the refusal of the disabled row.
     const bool playing_row = (m_play_hold == Play_hold::playing);
+    const Key_mark mark = get_key_mark(property);
+    editor.set_entry_label_mark(
+        (mark == Key_mark::key)     ? Property_editor::Label_mark::filled :
+        (mark == Key_mark::channel) ? Property_editor::Label_mark::hollow :
+                                      Property_editor::Label_mark::none
+    );
     if (!m_sub_object.has_value() || playing_row) {
         editor.set_entry_tooltip_extra(
-            [this, item = std::weak_ptr<erhe::Item_base>{m_items->front()}, &property, playing_row, has_origin = !m_sub_object.has_value()]() -> std::string {
+            [this, item = std::weak_ptr<erhe::Item_base>{m_items->front()}, &property, playing_row, has_origin = !m_sub_object.has_value(), mark]() -> std::string {
                 std::string text = playing_row ? ("\n" + m_context.operation_stack->get_play_refusal("Edit")) : std::string{};
                 const std::shared_ptr<erhe::Item_base> locked = item.lock();
                 if (has_origin && locked) {
+                    if (locked->has_animated_value(property)) {
+                        text += "\nAuthored: " + erhe::property::to_string(property, locked->get_animation_base_value(property));
+                    }
+                    if (mark != Key_mark::none) {
+                        text += (mark == Key_mark::key) ? "\nKey: at the playhead" : "\nKey: none at the playhead";
+                    }
                     text += property_origin_tooltip(describe_property_origin(m_context, *locked.get(), property));
                 }
                 return text;
@@ -1541,6 +1560,7 @@ void Dependency_property_rows::begin_edit(const Dependency_property& property)
     for (std::size_t i = 0; i < m_items->size(); ++i) {
         m_edit_before.push_back(target(i)->read_local_state(recorded));
     }
+    m_edit_adopted.assign(m_items->size(), std::nullopt);
 }
 
 void Dependency_property_rows::clear_edit_session()
@@ -1573,12 +1593,67 @@ void Dependency_property_rows::restore_edit_values()
         return;
     }
     for (std::size_t i = 0; i < m_edit_items->size(); ++i) {
-        erhe::Item_base& item = *(*m_edit_items)[i];
-        erhe::property::Dependency_object* const object = m_edit_sub_object.has_value() ? item.get_property_sub_object(m_edit_sub_object.value()) : &item;
-        if ((object != nullptr) && (object->read_local_state(*m_edit_recorded) != m_edit_before[i])) {
-            static_cast<void>(apply_item_property(m_context, item, *object, *m_edit_recorded, m_edit_before[i]));
+        restore_edit_value(i);
+    }
+}
+
+void Dependency_property_rows::restore_edit_value(const std::size_t i)
+{
+    erhe::Item_base& item = *(*m_edit_items)[i];
+    erhe::property::Dependency_object* const object = m_edit_sub_object.has_value() ? item.get_property_sub_object(m_edit_sub_object.value()) : &item;
+    if ((object != nullptr) && (object->read_local_state(*m_edit_recorded) != m_edit_before[i])) {
+        static_cast<void>(apply_item_property(m_context, item, *object, *m_edit_recorded, m_edit_before[i]));
+    }
+    if (m_edit_adopted[i].has_value()) {
+        m_edit_adopted[i].reset();
+        m_context.animation_player->show_pose_again();
+    }
+}
+
+void Dependency_property_rows::adopt_shown_value(const std::size_t i)
+{
+    if (m_edit_sub_object.has_value()) {
+        return; // no channel drives a sub-object
+    }
+    erhe::Item_base& item = *(*m_edit_items)[i];
+    if (!item.has_animated_value(*m_edit_recorded) || !can_adopt_playback_pose(m_context)) {
+        return;
+    }
+    const Property_value shown = item.get_value(*m_edit_recorded);
+    if (adopt_playback_value(item, *m_edit_recorded) && !m_edit_adopted[i].has_value()) {
+        m_edit_adopted[i] = shown;
+    }
+}
+
+auto Dependency_property_rows::get_edited_value(const std::size_t i, const Dependency_property& property) const -> Property_value
+{
+    const erhe::property::Dependency_object& object = *target(i);
+    return (object.has_animated_value(property) && !can_adopt_playback_pose(m_context)) ? object.get_animation_base_value(property) : object.get_value(property);
+}
+
+auto Dependency_property_rows::is_autokeyed(const erhe::Item_base& item, const Dependency_property& property) const -> bool
+{
+    const Animation_player* const player = m_context.animation_player;
+    return
+        (player != nullptr) && (player->get_autokey_mode() != Autokey_mode::off) && player->get_animation() &&
+        !m_sub_object.has_value() && erhe::scene::is_animatable(item, property);
+}
+
+auto Dependency_property_rows::is_written_before_queue(const Dependency_property& property, const std::optional<erhe::property::Local_state>& after) const -> bool
+{
+    const auto is_expression = [](const std::optional<erhe::property::Local_state>& state) -> bool {
+        return state.has_value() && std::holds_alternative<erhe::property::Expression_text>(state.value());
+    };
+    if (m_sub_object.has_value() || is_expression(after)) {
+        return false;
+    }
+    for (std::size_t i = 0; i < m_items->size(); ++i) {
+        const erhe::Item_base& item = *(*m_items)[i];
+        if (!is_expression(m_edit_before[i]) && (item.has_animated_value(property) || is_autokeyed(item, property))) {
+            return true;
         }
     }
+    return false;
 }
 
 auto Dependency_property_rows::is_session_row(const Dependency_property& property) const -> bool
@@ -1612,14 +1687,17 @@ void Dependency_property_rows::release_edit_items(const std::function<bool(const
     // message's dispatch (end_lost_edit()).
     std::shared_ptr<std::vector<std::shared_ptr<erhe::Item_base>>> remaining = std::make_shared<std::vector<std::shared_ptr<erhe::Item_base>>>();
     std::vector<std::optional<erhe::property::Local_state>>         before;
+    std::vector<std::optional<Property_value>>                      adopted;
     for (std::size_t i = 0; i < m_edit_items->size(); ++i) {
         if (!gone(*(*m_edit_items)[i]) && (i < m_edit_before.size())) {
             remaining->push_back((*m_edit_items)[i]);
             before.push_back(m_edit_before[i]);
+            adopted.push_back(m_edit_adopted[i]);
         }
     }
     m_edit_items     = std::move(remaining);
     m_edit_before    = std::move(before);
+    m_edit_adopted   = std::move(adopted);
     m_edit_abandoned = true;
 }
 
@@ -1661,7 +1739,13 @@ void Dependency_property_rows::end_edit(const Dependency_property& property)
     std::vector<std::shared_ptr<Operation>> operations;
     for (std::size_t i = 0; i < m_items->size(); ++i) {
         const std::optional<erhe::property::Local_state> after = target(i)->read_local_state(recorded);
-        if (after == m_edit_before[i]) {
+        if (m_edit_adopted[i].has_value() && (after == erhe::property::Local_state{m_edit_adopted[i].value()})) {
+            restore_edit_value(i); // the edit ended at the pose it began with
+            continue;
+        }
+        // From a pose back to the authored value is no property change, but a key for autokey.
+        const bool keyed_alone = m_edit_adopted[i].has_value() && is_autokeyed(*(*m_items)[i], recorded);
+        if ((after == m_edit_before[i]) && !keyed_alone) {
             continue; // the object refused the value, or the edit ended where it began
         }
         if (refuse_kit_write(i, recorded, after)) {
@@ -1683,16 +1767,43 @@ void Dependency_property_rows::end_edit(const Dependency_property& property)
             std::static_pointer_cast<Property_set_operation>(operations[i])->set_follow_ups(Property_set_follow_ups::none);
         }
     }
-    Operation_outcome outcome = Operation_outcome::executed;
-    if (operations.size() == 1) {
-        outcome = m_context.operation_stack->queue(operations.front());
-    } else if (!operations.empty()) {
-        outcome = m_context.operation_stack->queue(std::make_shared<Compound_operation>(Compound_operation::Parameters{.operations = std::move(operations)}));
+    queue_edit(recorded, std::move(operations));
+    clear_edit_session();
+}
+
+void Dependency_property_rows::queue_edit(const Dependency_property& recorded, std::vector<std::shared_ptr<Operation>>&& operations)
+{
+    if (operations.empty()) {
+        return;
     }
+    std::vector<Keying_request> edits;
+    for (const std::shared_ptr<Operation>& operation : operations) {
+        const std::shared_ptr<Property_set_operation> write = std::dynamic_pointer_cast<Property_set_operation>(operation);
+        const bool is_edited = write && (&write->get_property() == &recorded) && (std::find(m_items->begin(), m_items->end(), write->get_item()) != m_items->end());
+        if (!is_edited || !is_autokeyed(*write->get_item(), recorded)) {
+            continue; // a hook's write on another item is no edit of the row
+        }
+        erhe::Item_base& item = *write->get_item();
+        if (item.has_animated_value(recorded)) {
+            // A playing pose covers the edit: the key takes the edited value, which the next sample then shows.
+            static_cast<void>(item.set_animated_value(recorded, item.get_animation_base_value(recorded)));
+        }
+        edits.push_back(Keying_request{.item = write->get_item(), .properties = {&recorded}});
+    }
+    const std::shared_ptr<Operation> keying = edits.empty() ? std::shared_ptr<Operation>{} : make_autokey_operation(m_context, std::move(edits));
+    if (keying) {
+        // First, because the keys are made already: a write that refuses itself takes them back with it.
+        operations.insert(operations.begin(), keying);
+    }
+    const Operation_outcome outcome = (operations.size() == 1)
+        ? m_context.operation_stack->queue(operations.front())
+        : m_context.operation_stack->queue(std::make_shared<Compound_operation>(Compound_operation::Parameters{.operations = std::move(operations)}));
     if (outcome == Operation_outcome::refused) {
+        if (keying) {
+            keying->undo(m_context);
+        }
         restore_edit_values();
     }
-    clear_edit_session();
 }
 
 // Queues after = `after` for every item, with the before values captured by
@@ -1705,26 +1816,25 @@ void Dependency_property_rows::queue_set(const Dependency_property& property, co
         return;
     }
     const Dependency_property& recorded = recorded_property(property);
-    if (&recorded != &property) {
+    const bool computed = (&recorded != &property);
+    if (computed || is_written_before_queue(property, after)) {
         const erhe::property::Property_value* value = after.has_value() ? std::get_if<erhe::property::Property_value>(&after.value()) : nullptr;
-        if (value == nullptr) {
+        if (computed && (value == nullptr)) {
             return; // no local layer to clear, no expression can drive it
         }
-        Compound_operation::Parameters parameters;
+        std::vector<std::shared_ptr<Operation>> operations;
         for (std::size_t i = 0; i < m_items->size(); ++i) {
-            if (target(i)->set_value(property, *value)) {
-                parameters.operations.push_back(std::make_shared<Property_set_operation>((*m_items)[i], m_sub_object, recorded, m_edit_before[i], target(i)->read_local_state(recorded)));
+            if (!computed && refuse_kit_write(i, property, after)) {
+                continue;
+            }
+            adopt_shown_value(i);
+            if (computed ? target(i)->set_value(property, *value) : target(i)->apply_local_state(property, after)) {
+                operations.push_back(std::make_shared<Property_set_operation>((*m_items)[i], m_sub_object, recorded, m_edit_before[i], target(i)->read_local_state(recorded)));
+            } else {
+                restore_edit_value(i);
             }
         }
-        Operation_outcome outcome = Operation_outcome::executed;
-        if (parameters.operations.size() == 1) {
-            outcome = m_context.operation_stack->queue(parameters.operations.front());
-        } else if (!parameters.operations.empty()) {
-            outcome = m_context.operation_stack->queue(std::make_shared<Compound_operation>(std::move(parameters)));
-        }
-        if (outcome == Operation_outcome::refused) {
-            restore_edit_values();
-        }
+        queue_edit(recorded, std::move(operations));
         return;
     }
     if (m_items->size() == 1) {
@@ -1809,9 +1919,11 @@ void Dependency_property_rows::context_menu(const Dependency_property& property,
         remove_expression(property);
     }
     if (m_sub_object.has_value()) {
-        ImGui::EndPopup(); // the bag entries below act on the item, not its sub-object
+        ImGui::EndPopup(); // the entries below act on the item, not its sub-object
         return;
     }
+    ImGui::Separator();
+    key_menu(property);
     ImGui::Separator();
     if (ImGui::MenuItem("Copy Properties", nullptr, false, (m_items->size() == 1) && (m_context.clipboard != nullptr))) {
         copy_properties();
@@ -1833,6 +1945,108 @@ void Dependency_property_rows::context_menu(const Dependency_property& property,
         clear_style();
     }
     ImGui::EndPopup();
+}
+
+auto Dependency_property_rows::get_key_mark(const Dependency_property& property) const -> Key_mark
+{
+    if (m_sub_object.has_value() || (m_context.animation_player == nullptr)) {
+        return Key_mark::none;
+    }
+    // A selection shows a key when every item has one there, a channel when any item has one.
+    Key_mark lowest  = Key_mark::key;
+    Key_mark highest = Key_mark::none;
+    for (const std::shared_ptr<erhe::Item_base>& item : *m_items) {
+        const Key_mark mark = m_context.animation_player->get_key_mark(*item, property);
+        lowest  = std::min(lowest, mark);
+        highest = std::max(highest, mark);
+    }
+    return (lowest == Key_mark::key) ? Key_mark::key : std::min(highest, Key_mark::channel);
+}
+
+auto Dependency_property_rows::make_keying_requests(const Dependency_property& property) const -> std::vector<Keying_request>
+{
+    std::vector<Keying_request> requests;
+    for (const std::shared_ptr<erhe::Item_base>& item : *m_items) {
+        requests.push_back(Keying_request{.item = item, .properties = {&property}});
+    }
+    return requests;
+}
+
+void Dependency_property_rows::open_key_menu(const Dependency_property& property)
+{
+    Insert_key_offer offer = get_insert_key_offer(m_context, make_keying_requests(property));
+    m_key_refusal              = std::move(offer.refusal);
+    m_key_removable_body_count = offer.removable_body_count;
+    m_key_menu_mark            = Key_mark::none;
+    m_key_removable            = false;
+    const std::shared_ptr<erhe::scene::Animation> animation = (m_context.animation_player != nullptr) ? m_context.animation_player->get_animation() : std::shared_ptr<erhe::scene::Animation>{};
+    if (!animation) {
+        return;
+    }
+    for (const std::shared_ptr<erhe::Item_base>& item : *m_items) {
+        const Key_mark mark = m_context.animation_player->get_key_mark(*item, property);
+        m_key_menu_mark = std::max(m_key_menu_mark, mark);
+        std::size_t channel_index = 0;
+        if ((mark == Key_mark::key) && erhe::scene::find_channel(*animation, item.get(), &property, channel_index)) {
+            m_key_removable = m_key_removable || (animation->samplers.at(animation->channels.at(channel_index).sampler_index).timestamps.size() > 1);
+        }
+    }
+}
+
+void Dependency_property_rows::key_menu(const Dependency_property& property)
+{
+    if (ImGui::IsWindowAppearing()) {
+        open_key_menu(property);
+    }
+    if (ImGui::MenuItem("Insert Key", nullptr, false, m_key_refusal.empty())) {
+        static_cast<void>(insert_keys(m_context, make_keying_requests(property), Keying_bodies::refuse));
+    }
+    if (!m_key_refusal.empty() && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+        ImGui::BeginTooltip();
+        erhe::imgui::recorded_text(m_key_refusal); // readable through get_imgui_items
+        ImGui::EndTooltip();
+    }
+    if ((m_key_removable_body_count > 0) && ImGui::MenuItem(get_remove_body_label(m_key_removable_body_count).c_str())) {
+        static_cast<void>(insert_keys(m_context, make_keying_requests(property), Keying_bodies::removed_by_entry));
+    }
+    if (ImGui::MenuItem("Remove Key", nullptr, false, m_key_removable)) {
+        remove_key(property);
+    }
+    if ((m_key_menu_mark == Key_mark::key) && !m_key_removable && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+        ImGui::SetTooltip("The only key of its channel: Remove Channel takes both away");
+    }
+    const bool has_channel = (m_key_menu_mark != Key_mark::none);
+    if (ImGui::MenuItem("Remove Channel", nullptr, false, has_channel)) {
+        remove_channel(property);
+    }
+    if (ImGui::MenuItem("Show in Animation Window", nullptr, false, has_channel && (m_context.animation_window != nullptr))) {
+        m_context.animation_window->show_channels(*m_items, property);
+    }
+}
+
+void Dependency_property_rows::remove_key(const Dependency_property& property)
+{
+    const std::shared_ptr<erhe::scene::Animation> animation = m_context.animation_player->get_animation();
+    std::string                                   refusal;
+    const std::shared_ptr<Operation>              operation = delete_keys(animation, make_keying_requests(property), m_context.animation_player->get_time(), refusal);
+    if (!refusal.empty()) {
+        m_context.operation_stack->note_refusal("Remove Key: " + refusal);
+    }
+    if (operation && (m_context.operation_stack->queue_applied(operation) != Operation_outcome::refused)) {
+        m_context.animation_player->on_animation_edited(animation);
+    }
+}
+
+void Dependency_property_rows::remove_channel(const Dependency_property& property)
+{
+    std::string                      refusal;
+    const std::shared_ptr<Operation> operation = make_remove_channels_operation(m_context.animation_player->get_animation(), make_keying_requests(property), refusal);
+    if (!refusal.empty()) {
+        m_context.operation_stack->note_refusal("Remove Channel: " + refusal);
+    }
+    if (operation) {
+        m_context.operation_stack->queue(operation);
+    }
 }
 
 void Dependency_property_rows::reset_to_default(const Dependency_property& property)

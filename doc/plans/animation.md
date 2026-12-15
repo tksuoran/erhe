@@ -603,19 +603,14 @@ Part A, animatable properties (S1 - S10); none depends on part B.
   the node transforms; they read `get_animation_base_value()` now. Checks that
   stay: the `Mcp_test` keying cases, `animation_verify.py --only-expression`.
   Not compiled with USD on: the edit in `parsers/usd.cpp`.
-- S7 Properties rows (K3, K4): the key mark and its cache, the four context
-  menu entries, autokey at the end of a row edit, adoption at its start.
-  Files: `windows/dependency_property_rows.cpp`, `animation/
-  animation_keying.*`. Checks: `--only-rows` drives Insert Key through the
-  context menu and an autokeyed slider drag through the input tools, reads
-  the keys through MCP and one undo entry per gesture, and a screenshot of
-  the three mark states. Depends on S6.
-  From S6: a row calls `adopt_playback_value()` at the edit's start (it has no
-  caller and no test yet) and adds `make_autokey_operation(context, {{item,
-  {property}}})` to the edit's entry at its end, while the item holds the
-  edited value. The adoption is outside the undo entry: take `before` first
-  where undo has to give back an unset value. Decide whether MCP
-  `set_item_property` adopts too.
+- S7 Done: the Properties rows key their property (K3, K4), described in
+  `doc/editor/properties_window.md` "Keying" and `doc/editor/editor.md`
+  "Keyframing". MCP `set_item_property` adopts no pose. Checks that stay:
+  `animation_verify.py --only-rows`, `Key_mark_cache_test.*`.
+  Open, older than the step: `Transform_tool::update_target_nodes()` adopts
+  the whole pose of a selected node at the selection and at every seek, with
+  no undo entry, so selecting a keyed node and scrubbing overwrites its
+  authored transform. K4 wants the adoption at the edit's start.
 - S8 Animation window for property channels: owner-qualified channel labels,
   component names by presentation (r g b a for a color), held display and
   STEP-only menu for the types of N5. Files: `animation/

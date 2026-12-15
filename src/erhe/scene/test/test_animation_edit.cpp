@@ -72,6 +72,21 @@ TEST(animation_edit, insert_delete_and_retime_keep_sorted_timestamps_linear)
     EXPECT_TRUE(is_sorted_strictly(sampler.timestamps));
 }
 
+// Catches: a key named at a time where delete_key_at_time() finds none, and the reverse.
+TEST(animation_edit, find_key_at_time_names_the_key_a_delete_takes)
+{
+    auto node = std::make_shared<erhe::scene::Xform>("n");
+    Animation animation{"a"};
+    make_animation(animation, Animation_interpolation_mode::LINEAR, node);
+
+    EXPECT_EQ(erhe::scene::find_key_at_time(animation, 0, 1.0f), std::optional<std::size_t>{1});
+    EXPECT_EQ(erhe::scene::find_key_at_time(animation, 0, 1.0005f), std::optional<std::size_t>{1});
+    EXPECT_FALSE(erhe::scene::find_key_at_time(animation, 0, 1.5f).has_value());
+    EXPECT_FALSE(erhe::scene::delete_key_at_time(animation, 0, 1.5f));
+    EXPECT_TRUE(erhe::scene::delete_key_at_time(animation, 0, 1.0f));
+    EXPECT_FALSE(erhe::scene::find_key_at_time(animation, 0, 1.0f).has_value());
+}
+
 TEST(animation_edit, cubic_edits_keep_the_triplet_layout)
 {
     auto node = std::make_shared<erhe::scene::Xform>("n");

@@ -179,7 +179,46 @@ one section in Combined mode, that dragging one mixed component changes
 only that component on every item, and that each edit is one undo entry;
 the user drives that check (doc/agents/editor_runs.md "Once the user starts testing").
 
-## 5. Row ids
+## 5. Keying
+
+A row keys its property into the edit target, the animation of the Animation
+window; which properties take a key, what a key holds and how the marks are
+kept are in `doc/editor/editor.md` "Keyframing". The rows of a sub-object
+take no key.
+
+- The mark is a diamond before the label: filled when the animation has a key
+  of the property at the playhead, hollow when it has a channel and no key
+  there, absent without a channel. The row of a selection is filled when every
+  item has the key and hollow when any item has a channel. The tooltip says the
+  same in words, and names the authored value while a pose covers it.
+- The context menu, each entry one undo entry: Insert Key, disabled with the
+  refusal as its tooltip when the property cannot be keyed; "Remove Body and
+  Insert Key" when a rigid body is all that stands in the way; Remove Key,
+  disabled on the only key of a channel; Remove Channel. Show in Animation
+  Window shows that window with the curves of the row's property alone. What
+  the entries offer is asked once, when the menu opens.
+- An edit while a pose is shown and the animation does not play starts from the
+  pose: its first write adopts the value (`adopt_playback_value()`), so the
+  edit shows, and the next seek or play samples the clip again. The undo gives
+  back the authored value from before the adoption, an unset one included. An
+  edit that is given up or ends at the pose it began with puts the authored
+  value and the pose back. For a transform row the other two components stay as
+  they are. A node selected in the Transform tool arrives here with its pose
+  adopted already, by that tool.
+- An edit while the animation plays writes the authored value under the pose:
+  the row shows the authored value while its widget is held and the pose
+  otherwise.
+- With autokey on, a finished edit of an animatable property keys it in the
+  same undo entry, for every item of the selection
+  (`make_autokey_operation()`), also when the edit goes from the pose back to
+  the authored value, which without autokey records nothing. The key holds the
+  edited value, also while the animation plays. An edit of a property that
+  takes no channel at all, a name for example, makes no key and no notice.
+- Reset to default, a checkbox and a combo commit at once and follow the same
+  rules. Paste Properties, Add Property and the expression entries write the
+  authored state and adopt and key nothing.
+
+## 6. Row ids
 
 Every row and group header a `Property_editor` draws (this window, Settings,
 Debug Visualizations, the tool and graph windows) has an ImGui id made of

@@ -1222,7 +1222,9 @@ python3 scripts/mcp_call.py animation_create_key '{"scene_name": "Default Scene"
 The value is the effective one: the pose while `animation_playback` shows one.
 A new key shows its pose, so a scripted sequence stops the playback before it
 sets the next value: `animation_playback {"action": "stop"}`, `set_item_property`,
-`animation_create_key`. A refusal is an error reply naming the item and the
+`animation_create_key`. `set_item_property` writes the authored value and leaves
+a shown pose as it is, so the value shows after the stop; a row of the
+Properties window adopts the pose instead. A refusal is an error reply naming the item and the
 cause, and nothing changes.
 
 ### set_graphics_preset

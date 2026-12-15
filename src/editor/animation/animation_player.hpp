@@ -1,6 +1,7 @@
 #pragma once
 
 #include "animation/animation_keying.hpp"
+#include "animation/key_mark_cache.hpp"
 
 #include "app_message.hpp"
 #include "erhe_message_bus/message_bus.hpp"
@@ -8,7 +9,8 @@
 #include <functional>
 #include <memory>
 
-namespace erhe        { class Item_host; }
+namespace erhe        { class Item_base; class Item_host; }
+namespace erhe::property { class Dependency_property; }
 namespace erhe::scene { class Animation; class Xformable; using Node = Xformable; }
 
 namespace editor {
@@ -86,13 +88,20 @@ public:
     // position in range and re-applies the current pose.
     void on_animation_edited(const std::shared_ptr<erhe::scene::Animation>& animation, Pose_after_edit pose = Pose_after_edit::sample);
 
-    // Autokey (LightWave-style): when not off, finished transform edits key
-    // the edited nodes into the active animation at the current time (see
-    // Transform_tool::record_transform_operation).
+    // What the active animation holds of the property at the playhead; read from a cache every change here reports to.
+    [[nodiscard]] auto get_key_mark(const erhe::Item_base& item, const erhe::property::Dependency_property& property) -> Key_mark;
+
+    // An edit that adopted a pose value and was given up: the targets show the pose they showed before it.
+    void show_pose_again();
+
+    // Autokey (LightWave-style): when not off, finished edits of the Transform
+    // tool and of the Properties rows key the edited properties into the active
+    // animation at the current time (make_autokey_operation()).
     void set_autokey_mode(Autokey_mode mode);
     [[nodiscard]] auto get_autokey_mode() const -> Autokey_mode;
 
 private:
+    void set_time(float time);
     void refresh_time_range();
     void apply();
 
@@ -109,6 +118,8 @@ private:
     erhe::message_bus::Subscription<Items_removed_message> m_items_removed_subscription;
 
     std::shared_ptr<erhe::scene::Animation> m_animation;
+
+    Key_mark_cache m_key_marks;
 
     Autokey_mode m_autokey_mode{Autokey_mode::off};
 

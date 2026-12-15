@@ -1247,7 +1247,7 @@ Each `Scene_root` owns a physics world and a `Node_physics_system`. A node carri
 
 ### Keyframing
 
-`animation/animation_keying.hpp` is the one place that makes and removes keys, for "+ Key" and "- Key" of the Animation window, autokey and MCP `animation_create_key` / `animation_delete_key`. A `Keying_request` is an item of any kind (a node, a light, a camera, a material, the scene) and the properties to key. `key_items()` writes a key of each property at a time and makes the missing channels; `delete_keys()` removes the keys at a time from the channels of the requested properties, or from every channel of an item whose request names none. Both apply at once and return one `Animation_structure_operation` (the samplers and channels before and after) for the undo. A key covers the whole property, never one component.
+`animation/animation_keying.hpp` is the one place that makes and removes keys, for "+ Key" and "- Key" of the Animation window, the rows of the Properties window, autokey and MCP `animation_create_key` / `animation_delete_key`. A `Keying_request` is an item of any kind (a node, a light, a camera, a material, the scene) and the properties to key. `key_items()` writes a key of each property at a time and makes the missing channels; `delete_keys()` removes the keys at a time from the channels of the requested properties, or from every channel of an item whose request names none. Both apply at once and return one `Animation_structure_operation` (the samplers and channels before and after) for the undo. A key covers the whole property, never one component.
 
 `get_keying_refusal()` asks every question before anything changes, and one refused property refuses the whole call:
 
@@ -1258,17 +1258,21 @@ Each `Scene_root` owns a physics world and a `Node_physics_system`. A node carri
 - the node is physics-bound, or above a node that is when the property moves it (`doc/editor/physics.md` "Animation and physics on one node");
 - the property has an expression (`doc/editor/operations.md` "Animation or expression").
 
-A refused "+ Key" shows the reason in a popup and the status bar, and MCP replies it.
+A refused "+ Key" shows the reason in a popup and the status bar, a row's Insert Key is disabled with it as the tooltip, and MCP replies it.
+
+The edit target is the animation of `Animation_player`, which is the Animation window's. `insert_keys()` is what "+ Key" and a row's Insert Key run: it keys at the playhead as one undo entry, which holds the new animation when there is no edit target and the removal of the bodies when the user chose it (`get_insert_key_offer()`, `doc/editor/physics.md` "Animation and physics on one node"). `make_remove_channels_operation()` takes whole channels out.
 
 The value of a key is the effective value, what the row and the viewport show:
 
 - while a pose is shown, a key takes the pose. An edit under the pose writes the authored value, which the pose covers, so it is not what a key takes until the pose is gone;
 - after a stop the layer is gone and a key takes the authored value, or the inherited, styled or default value the item reads;
-- an edit that has to show first adopts the pose: `adopt_playback_value()` makes the animated value of one property the authored value and drops the layer, `adopt_playback_pose()` does it for a node's translation, rotation and scale together. The Transform tool, the fly camera and MCP `set_node_transform` adopt the pose of a paused animation, so the key that follows a transform edit holds the edited transform. An expression is kept: a property that has one is not adopted.
+- an edit that has to show first adopts the pose: `adopt_playback_value()` makes the animated value of one property the authored value and drops its layer, for a Properties row (`doc/editor/properties_window.md` "Keying"); `adopt_playback_pose()` does it for a node's translation, rotation and scale together. The Transform tool, the fly camera and MCP `set_node_transform` adopt the pose of a paused animation, so the key that follows a transform edit holds the edited transform. A playing animation keeps its pose, and the edit writes the authored value under it (`can_adopt_playback_pose()`). An expression is kept: a property that has one is not adopted. MCP `set_item_property` adopts nothing (`doc/agents/mcp_server_usage.md` "animation_create_key, animation_delete_key").
 
 A new key shows the pose at the playhead, also after a stop (`Pose_after_edit::sample`). The undo of a key that made a channel takes the applied value off the property, so an item without a channel holds no pose.
 
 Autokey is `make_autokey_operation()`: a finished edit hands it the edited items with their changed properties while the items hold the edited values, and adds the returned operation to its own undo entry. It keys at the playhead into the player's animation: the changed properties in `Autokey_mode::modified_paths`, a node's translation, rotation and scale as well in `all_paths`, nothing without an active animation. The edit stands whatever the funnel says: a property that takes no key is left out, with a notice in the status bar.
+
+`Animation_player::get_key_mark()` says what the edit target holds of a property of an item at the playhead: a key, a channel without a key there, or nothing. It reads `Key_mark_cache` (`animation/key_mark_cache.hpp`), which the player marks stale where the change is made: the index of the channels when the edit target or its channels or keys change (`set_animation()`, `on_animation_edited()`, which every keying edit, undo and redo calls), the marks when the playhead moves. A mark is looked up again when it is next asked for, and a steady frame only reads.
 
 ### Scene Serialization
 

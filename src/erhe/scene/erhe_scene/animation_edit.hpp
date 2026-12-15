@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <vector>
 
 namespace erhe::scene {
@@ -200,6 +201,13 @@ auto set_key_from_target(
     std::size_t channel_index,
     float       time
 ) -> std::size_t;
+
+// The key of the channel's sampler at (approximately) `time`: the one delete_key_at_time() takes.
+[[nodiscard]] auto find_key_at_time(
+    const Animation& animation,
+    std::size_t      channel_index,
+    float            time
+) -> std::optional<std::size_t>;
 
 // Deletes the key at (approximately) `time` from the channel's sampler.
 // Returns false when there is no key at that time or it is the sampler's

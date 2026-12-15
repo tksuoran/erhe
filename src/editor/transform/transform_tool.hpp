@@ -528,8 +528,6 @@ private:
     void on_node_touched    (Node_touched_message& message);
     // While a scene plays only the pull of jointed bodies starts (it records nothing); empty when the drag may start.
     [[nodiscard]] auto get_drag_play_refusal(Transform_drag_kind kind) const -> std::string;
-    // Whether a paused playback pose may become the authored pose (adopt_playback_pose()).
-    [[nodiscard]] auto can_adopt_playback_pose() const -> bool;
     // At an edit's start: adopts the poses that a selection made during a play left as they were.
     void adopt_target_poses();
     // The end of a node edit while a scene plays: nothing is recorded (doc/editor/transform.md "Edits while a scene plays").

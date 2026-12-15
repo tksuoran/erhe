@@ -1,12 +1,17 @@
 #include "animation/animation_keying.hpp"
 
 #include "animation/animation_player.hpp"
+#include "animation/animation_window.hpp"
 #include "app_context.hpp"
+#include "assets/asset_manager.hpp"
+#include "content_library/content_library.hpp"
 #include "game/character_properties.hpp"
 #include "game/pickup_properties.hpp"
 #include "operations/animation_edit_operation.hpp"
+#include "operations/compound_operation.hpp"
 #include "operations/exclusivity_refusal.hpp"
 #include "operations/exclusivity_resolution.hpp"
+#include "operations/library_attach_operation.hpp"
 #include "operations/operation_stack.hpp"
 #include "scene/animation_physics_exclusivity.hpp"
 #include "scene/item_lookup.hpp"
@@ -185,16 +190,23 @@ auto adopt_playback_pose(erhe::scene::Node& node) -> bool
 
 auto adopt_playback_value(erhe::Item_base& item, const erhe::property::Dependency_property& property) -> bool
 {
-    erhe::scene::Node* const node = is_transform_property(property) ? dynamic_cast<erhe::scene::Node*>(&item) : nullptr;
-    if (node != nullptr) {
-        return adopt_playback_pose(*node);
-    }
     if (!item.has_animated_value(property) || item.is_write_sealed(property) || item.get_expression(property).has_value()) {
         return false;
     }
-    const erhe::property::Property_value value = item.get_value(property);
+    // The base first: dropping the layer then changes nothing that is shown.
+    if (!item.set_value(property, item.get_value(property))) {
+        return false;
+    }
     item.clear_animated_value(property);
-    return item.set_value(property, value);
+    return true;
+}
+
+auto can_adopt_playback_pose(const App_context& context) -> bool
+{
+    if ((context.animation_player != nullptr) && context.animation_player->is_playing()) {
+        return false;
+    }
+    return (context.operation_stack == nullptr) || !context.operation_stack->is_any_scene_playing();
 }
 
 auto key_items(
@@ -242,6 +254,103 @@ auto key_items(
     );
 }
 
+auto get_insert_key_offer(App_context& context, const std::vector<Keying_request>& requests) -> Insert_key_offer
+{
+    if ((context.animation_player == nullptr) || (context.operation_stack == nullptr)) {
+        return Insert_key_offer{.refusal = "there is no animation player"};
+    }
+    const erhe::scene::Animation* const animation = context.animation_player->get_animation().get();
+    // What the removal of the bodies does not resolve comes first.
+    std::string refusal = get_keying_refusal(context, animation, requests, Keying_bodies::removed_by_entry);
+    if (!refusal.empty()) {
+        return Insert_key_offer{.refusal = std::move(refusal)};
+    }
+    refusal = get_keying_refusal(context, animation, requests);
+    const std::size_t body_count = refusal.empty() ? 0 : make_remove_body_operations(requests).size();
+    return Insert_key_offer{.refusal = std::move(refusal), .removable_body_count = body_count};
+}
+
+auto get_remove_body_label(const std::size_t body_count) -> std::string
+{
+    return (body_count == 1) ? std::string{"Remove Body and Insert Key"} : fmt::format("Remove {} Bodies and Insert Key", body_count);
+}
+
+auto insert_keys(App_context& context, const std::vector<Keying_request>& requests, const Keying_bodies bodies) -> std::string
+{
+    const std::vector<Keying_request>::const_iterator first = std::find_if(requests.begin(), requests.end(), keys_anything);
+    if (first == requests.end()) {
+        return {};
+    }
+    if ((context.operation_stack != nullptr) && context.operation_stack->refuse_during_play("Insert Key")) {
+        return context.operation_stack->get_refusal_notice();
+    }
+    Insert_key_offer offer = get_insert_key_offer(context, requests);
+    const bool remove_bodies = (bodies == Keying_bodies::removed_by_entry) && (offer.removable_body_count > 0);
+    if (!offer.refusal.empty() && !remove_bodies) {
+        if (context.operation_stack != nullptr) {
+            context.operation_stack->note_refusal(offer.refusal);
+        }
+        return std::move(offer.refusal);
+    }
+
+    Compound_operation::Parameters compound_parameters;
+    if (remove_bodies) {
+        compound_parameters.operations = make_remove_body_operations(requests);
+    }
+
+    // No edit target: a new animation in the scene's content library becomes it.
+    Animation_player&                       player    = *context.animation_player;
+    std::shared_ptr<erhe::scene::Animation> animation = player.get_animation();
+    const bool                              is_new    = !animation;
+    if (is_new) {
+        Scene_root* const                      scene_root = find_scene_root_for_item(context, *first->item);
+        const std::shared_ptr<Content_library> library    = (scene_root != nullptr) ? scene_root->get_content_library() : std::shared_ptr<Content_library>{};
+        if (!library || (context.asset_manager == nullptr)) {
+            std::string refusal = fmt::format("the scene of '{}' cannot hold an animation", first->item->get_name());
+            context.operation_stack->note_refusal(refusal);
+            return refusal;
+        }
+        animation = context.asset_manager->create<erhe::scene::Animation>(*scene_root, "Animation");
+        animation->enable_flag_bits(erhe::Item_flags::content | erhe::Item_flags::show_in_ui);
+        compound_parameters.operations.push_back(
+            make_library_attach_operation(
+                context,
+                library,
+                animation,
+                Gltf_source_reference{
+                    .item_name = animation->get_name(),
+                    .item_type = "animation"
+                }
+            )
+        );
+    }
+
+    std::string                      refusal;
+    const std::shared_ptr<Operation> keying_operation = key_items(context, animation, requests, player.get_time(), refusal, bodies);
+    if (!keying_operation) {
+        return refusal;
+    }
+    compound_parameters.operations.push_back(keying_operation);
+
+    const Operation_outcome outcome = (compound_parameters.operations.size() == 1)
+        ? context.operation_stack->queue(keying_operation)
+        : context.operation_stack->queue(std::make_shared<Compound_operation>(std::move(compound_parameters)));
+    if (outcome == Operation_outcome::refused) {
+        keying_operation->undo(context);
+        return context.operation_stack->get_refusal_notice();
+    }
+
+    if (is_new) {
+        if (context.animation_window != nullptr) {
+            context.animation_window->set_animation(animation); // the window and the player
+        } else {
+            player.set_animation(animation);
+        }
+    }
+    player.on_animation_edited(animation);
+    return {};
+}
+
 auto make_autokey_operation(App_context& context, std::vector<Keying_request> edits) -> std::shared_ptr<Operation>
 {
     Animation_player* const player = context.animation_player;
@@ -284,6 +393,69 @@ auto make_autokey_operation(App_context& context, std::vector<Keying_request> ed
     return operation;
 }
 
+namespace {
+
+// Why keys or channels of the requested items cannot be taken out of the animation.
+[[nodiscard]] auto get_removal_refusal(const erhe::scene::Animation& animation, const std::vector<Keying_request>& requests) -> std::string
+{
+    if (animation.is_sealed()) {
+        return get_item_edit_refusal(animation);
+    }
+    for (const Keying_request& request : requests) {
+        std::string refusal = request.item ? get_item_edit_refusal(*request.item) : std::string{};
+        if (!refusal.empty()) {
+            return refusal;
+        }
+    }
+    return {};
+}
+
+// A request without properties names every channel of its item.
+[[nodiscard]] auto is_requested(const erhe::scene::Animation_channel& channel, const std::vector<Keying_request>& requests) -> bool
+{
+    return std::any_of(
+        requests.begin(), requests.end(),
+        [&channel](const Keying_request& request) -> bool {
+            return
+                request.item && (channel.target == request.item) &&
+                (
+                    request.properties.empty() ||
+                    (std::find(request.properties.begin(), request.properties.end(), channel.property) != request.properties.end())
+                );
+        }
+    );
+}
+
+} // anonymous namespace
+
+auto make_remove_channels_operation(
+    const std::shared_ptr<erhe::scene::Animation>& animation,
+    const std::vector<Keying_request>&             requests,
+    std::string&                                   out_refusal
+) -> std::shared_ptr<Operation>
+{
+    out_refusal.clear();
+    if (!animation || requests.empty()) {
+        return {};
+    }
+    out_refusal = get_removal_refusal(*animation, requests);
+    if (!out_refusal.empty()) {
+        return {};
+    }
+    erhe::scene::Animation_state before = capture_animation_state(*animation);
+    erhe::scene::Animation_state after  = before;
+    erhe::scene::remove_channels(
+        after,
+        [&requests](const erhe::scene::Animation_channel& channel) -> bool { return is_requested(channel, requests); }
+    );
+    if (after.channels.size() == before.channels.size()) {
+        return {};
+    }
+    return std::make_shared<Animation_structure_operation>(
+        "Remove channels", animation, std::move(before), std::move(after), Pose_after_edit::as_shown
+    );
+}
+
 auto delete_keys(
     const std::shared_ptr<erhe::scene::Animation>& animation,
     const std::vector<Keying_request>&             requests,
@@ -295,38 +467,16 @@ auto delete_keys(
     if (!animation || requests.empty()) {
         return {};
     }
-    if (animation->is_sealed()) {
-        out_refusal = get_item_edit_refusal(*animation);
+    out_refusal = get_removal_refusal(*animation, requests);
+    if (!out_refusal.empty()) {
         return {};
     }
-    for (const Keying_request& request : requests) {
-        if (request.item) {
-            out_refusal = get_item_edit_refusal(*request.item);
-            if (!out_refusal.empty()) {
-                return {};
-            }
-        }
-    }
-
-    const auto is_requested = [&requests](const erhe::scene::Animation_channel& channel) -> bool {
-        return std::any_of(
-            requests.begin(), requests.end(),
-            [&channel](const Keying_request& request) -> bool {
-                return
-                    request.item && (channel.target == request.item) &&
-                    (
-                        request.properties.empty() ||
-                        (std::find(request.properties.begin(), request.properties.end(), channel.property) != request.properties.end())
-                    );
-            }
-        );
-    };
 
     erhe::scene::Animation_state before = capture_animation_state(*animation.get());
 
     bool any_deleted = false;
     for (std::size_t channel_index = 0; channel_index < animation->channels.size(); ++channel_index) {
-        if (is_requested(animation->channels[channel_index])) {
+        if (is_requested(animation->channels[channel_index], requests)) {
             any_deleted = delete_key_at_time(*animation.get(), channel_index, time) || any_deleted;
         }
     }

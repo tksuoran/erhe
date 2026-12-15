@@ -50,6 +50,7 @@ void Animation_player::on_close_scene(erhe::Item_host* const closing_host)
         // (D5) goes with them; the player only has to let go of its own
         // references.
         m_animation.reset();
+        m_key_marks.on_channels_changed();
         m_playing         = false;
         m_apply_requested = false;
         m_pose_shown      = false;
@@ -67,27 +68,28 @@ void Animation_player::update(const float dt_s)
     if (m_playing) {
         const float length = m_end_time - m_start_time;
         if (length <= 0.0f) {
-            m_time = m_start_time;
+            set_time(m_start_time);
             m_playing = false;
         } else {
-            m_time += dt_s * m_speed;
+            float time = m_time + (dt_s * m_speed);
             if (m_looping) {
-                while (m_time < m_start_time) {
-                    m_time += length;
+                while (time < m_start_time) {
+                    time += length;
                 }
-                while (m_time > m_end_time) {
-                    m_time -= length;
+                while (time > m_end_time) {
+                    time -= length;
                 }
             } else {
-                if (m_time <= m_start_time) {
-                    m_time = m_start_time;
+                if (time <= m_start_time) {
+                    time = m_start_time;
                     m_playing = false;
                 }
-                if (m_time >= m_end_time) {
-                    m_time = m_end_time;
+                if (time >= m_end_time) {
+                    time = m_end_time;
                     m_playing = false;
                 }
             }
+            set_time(time);
         }
         m_apply_requested = true;
     }
@@ -111,16 +113,35 @@ void Animation_player::set_animation(const std::shared_ptr<erhe::scene::Animatio
         m_animation->clear_applied();
     }
     m_animation  = animation;
+    m_key_marks.on_channels_changed();
     m_playing    = false;
     m_pose_shown = false;
     refresh_time_range();
     // Keep the playhead where it is (the timeline range is independent of the
     // animation): Create Key on a fresh animation must not jump time back to
     // the start.
-    m_time = std::clamp(m_time, m_start_time, m_end_time);
+    set_time(std::clamp(m_time, m_start_time, m_end_time));
     if (m_animation) {
         m_apply_requested = true;
     }
+}
+
+void Animation_player::set_time(const float time)
+{
+    if (m_time != time) {
+        m_time = time;
+        m_key_marks.on_playhead_moved();
+    }
+}
+
+auto Animation_player::get_key_mark(const erhe::Item_base& item, const erhe::property::Dependency_property& property) -> Key_mark
+{
+    return m_key_marks.get(m_animation.get(), m_time, item, property);
+}
+
+void Animation_player::show_pose_again()
+{
+    m_apply_requested = m_apply_requested || m_pose_shown;
 }
 
 auto Animation_player::get_animation() const -> const std::shared_ptr<erhe::scene::Animation>&
@@ -134,7 +155,7 @@ void Animation_player::play()
         return;
     }
     if (!m_looping && (m_time >= m_end_time)) {
-        m_time = m_start_time;
+        set_time(m_start_time);
     }
     m_playing = true;
 }
@@ -162,7 +183,7 @@ auto Animation_player::stop_if_targeting(const std::function<bool(const erhe::sc
 void Animation_player::stop()
 {
     m_playing         = false;
-    m_time            = m_start_time;
+    set_time(m_start_time);
     m_apply_requested = false;
     m_pose_shown      = false;
     if (m_animation) {
@@ -175,7 +196,7 @@ void Animation_player::stop()
 
 void Animation_player::seek(const float time)
 {
-    m_time = std::clamp(time, m_start_time, m_end_time);
+    set_time(std::clamp(time, m_start_time, m_end_time));
     m_apply_requested = true;
 }
 
@@ -185,7 +206,7 @@ void Animation_player::set_start_time(const float time)
     if (m_end_time < m_start_time) {
         m_end_time = m_start_time;
     }
-    m_time = std::clamp(m_time, m_start_time, m_end_time);
+    set_time(std::clamp(m_time, m_start_time, m_end_time));
     m_apply_requested = true;
 }
 
@@ -195,7 +216,7 @@ void Animation_player::set_end_time(const float time)
     if (m_start_time > m_end_time) {
         m_start_time = m_end_time;
     }
-    m_time = std::clamp(m_time, m_start_time, m_end_time);
+    set_time(std::clamp(m_time, m_start_time, m_end_time));
     m_apply_requested = true;
 }
 
@@ -254,8 +275,9 @@ void Animation_player::on_animation_edited(const std::shared_ptr<erhe::scene::An
     if (!m_animation || (m_animation != animation)) {
         return;
     }
+    m_key_marks.on_channels_changed();
     refresh_time_range();
-    m_time = std::clamp(m_time, m_start_time, m_end_time);
+    set_time(std::clamp(m_time, m_start_time, m_end_time));
     m_apply_requested = m_apply_requested || m_pose_shown || (pose == Pose_after_edit::sample);
 }
 

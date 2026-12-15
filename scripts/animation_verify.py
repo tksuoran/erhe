@@ -21,10 +21,16 @@ with ERHE_animation channels, one animation per animated property.
 - expression: "Edit as expression" of a row in the Properties window, on a material value an animation has a channel on:
   refused when the write runs, with the reason in the status bar, no undo entry and the value as it was. The same entry
   goes in once the key is undone.
+- rows: keys from the rows of the Properties window, driven through the input tools. The row's context menu inserts and
+  removes a key and a channel, refuses a property that takes none, and offers the removal of a body; the tooltip names
+  the key mark, which follows the playhead, undo and redo. A slider drag, a checkbox on two items and Reset to default
+  at a paused pose adopt the pose, and their undo gives back the unset value; with autokey on the key is in the edit's
+  one undo entry; a drag that ends where it began leaves the pose. While the animation plays an edit writes the value
+  under the pose. MCP set_item_property adopts nothing. --shots <directory> keeps the screenshot of the three marks.
 
 Usage: python3 scripts/animation_verify.py [--editor <binary>] [--cwd <working directory>]
                                            [--only-light-camera] [--only-material] [--only-scene]
-                                           [--only-expression]
+                                           [--only-expression] [--only-rows] [--shots <directory>]
 """
 
 import argparse
@@ -457,6 +463,349 @@ def run_expression(editor):
     editor.close(scene)
 
 
+class Rows:
+    """The rows of the Properties window that follows the selection, driven through the input tools."""
+
+    def __init__(self, editor, scene):
+        self.editor = editor
+        self.scene  = scene
+
+    def select(self, *paths):
+        self.editor.call("select_items", {"scene_name": self.scene, "paths": list(paths)})
+        self.editor.wait_frames(3)
+
+    def pin(self, node):
+        """Drops the node's row of the Hierarchy on the window's Pin field and clears the selection."""
+        source = next(item for item in self.items() if (item.get("label") == node) and item["window"].startswith("Scene Hierarchy"))
+        target = next(item for item in self.items("Properties") if item.get("label") == "(selection)")
+        self.editor.call("mouse_drag", {"from": [source["x"] + 40.0, source["center_y"]], "to": [target["center_x"], target["center_y"]], "frames": 20})
+        self.settle()
+        self.select()
+
+    def items(self, window=None):
+        arguments = {"limit": 5000}
+        if window is not None:
+            arguments["window"] = window
+        return self.editor.call("get_imgui_items", arguments)["items"]
+
+    def row(self, label):
+        """The widget of a row; a label starts with "* " when the value differs from the default."""
+        found = [item for item in self.items("Properties") if item.get("label") in (label, "* " + label)]
+        if not found:
+            raise RuntimeError(f"no row {label} in the Properties window")
+        return found[0]
+
+    def open_group(self, label):
+        if not self.row(label)["status"]["opened"]:
+            self.editor.call("imgui_click", {"window": "Properties", "id": self.row(label)["id"]})
+            self.editor.wait_frames(2)
+
+    def open_menu(self, label):
+        self.editor.call("imgui_click", {"window": "Properties", "id": self.row(label)["id"], "button": "right"})
+        self.editor.wait_frames(2)
+
+    def entry(self, label):
+        """The entry of the open context menu; None when it has none."""
+        return next((item for item in self.items() if (item.get("label") == label) and item["window"].startswith("##Popup")), None)
+
+    def close_menu(self):
+        self.editor.call("key_press", {"key": "escape"})
+        self.editor.wait_frames(2)
+
+    def choose(self, label, entry):
+        self.open_menu(label)
+        found = self.entry(entry)
+        if (found is None) or found["status"]["disabled"]:
+            raise RuntimeError(f"no enabled '{entry}' in the context menu of {label}: {found}")
+        self.editor.call("imgui_click", {"window": found["window"], "id": found["id"]})
+        self.settle()
+
+    def settle(self):
+        self.editor.wait_frames(2)
+        self.editor.wait_idle()
+
+    def hover_text(self, window, item_id):
+        """Every text the tooltips show while the pointer is on the item."""
+        self.editor.call("imgui_hover", {"window": window, "id": item_id})
+        self.editor.wait_frames(2)
+        return "\n".join(item.get("label") or "" for item in self.items() if item["window"].startswith("##Tooltip"))
+
+    def mark(self, label):
+        """What the row's tooltip says of its key: "key", "channel" or "none"."""
+        text = self.hover_text("Properties", self.row(label)["id"])
+        return "key" if "Key: at the playhead" in text else "channel" if "Key: none at the playhead" in text else "none"
+
+    def drag_slider(self, label, start, end, hold=False):
+        """Drags from one fraction of the row's slider to another."""
+        rect  = self.row(label)
+        point = lambda fraction: [rect["x"] + fraction * rect["width"], rect["center_y"]]
+        self.editor.call("mouse_drag", {"from": point(start), "to": point(end), "hold": hold})
+        if not hold:
+            self.settle()
+
+    def click(self, label):
+        self.editor.call("imgui_click", {"window": "Properties", "id": self.row(label)["id"]})
+        self.settle()
+
+
+def run_rows(editor, shots):
+    before = set(editor.scene_names())
+    editor.call("create_scene")
+    editor.wait_idle()
+    scene = next(name for name in editor.scene_names() if name not in before)
+    rows  = Rows(editor, scene)
+    editor.call("create_material", {"scene_name": scene, "name": "Paint"})
+    for name in ("First", "Second"):
+        editor.call("create_node", {"scene_name": scene, "name": name, "position": [0.0, 0.0, 0.0]})
+    editor.call("create_shape", {"scene_name": scene, "shape": "box", "name": "Crate", "position": [3.0, 1.0, 0.0], "motion_mode": "dynamic"})
+    editor.wait_idle()
+
+    def value(item, name):
+        """(effective value, value source, authored value or None)"""
+        entries = editor.call("get_item_properties", {"scene_name": scene, "item_name": item})["properties"]
+        entry   = next(entry for entry in entries if entry["name"] == name)
+        return entry["value"], entry["source"], entry["local"]
+
+    def number(item, name):
+        return float(value(item, name)[0])
+
+    def set_value(item, name, new_value):
+        editor.call("set_item_property", {"scene_name": scene, "item_name": item, "property": name, "value": new_value})
+        editor.wait_idle()
+
+    def playback(**arguments):
+        editor.call("animation_playback", arguments)
+        editor.wait_frames(2)
+
+    def depth():
+        return len(editor.call("get_undo_redo_stack")["undo"])
+
+    def step(tool):
+        editor.call(tool)
+        rows.settle()
+
+    def key_counts():
+        """The number of keys of each channel of the scene's animations, by target and property."""
+        animations = editor.call("get_scene_animations", {"scene_name": scene})["animations"]
+        return {(channel["target"], channel["property"].split(".")[-1]): channel["keyframes"] for animation in animations for channel in animation["channels"]}
+
+    # Insert Key with no animation, its undo and redo.
+    rows.select("Paint")
+    set_value("Paint", "metallic", 0.25)
+    start = depth()
+    check("rows: a row of an unkeyed property has no mark", rows.mark("Metallic") == "none")
+    rows.choose("Metallic", "Insert Key")
+    check("rows: Insert Key makes the animation, the channel and the key in one undo entry",
+          (key_counts() == {("Paint", "metallic"): 1}) and (depth() == start + 1), f"{key_counts()} {depth() - start}")
+    check("rows: the mark is filled at the key", rows.mark("Metallic") == "key")
+    step("undo")
+    check("rows: the undo takes the key, the animation and the mark back",
+          (key_counts() == {}) and (depth() == start) and (rows.mark("Metallic") == "none"), f"{key_counts()} {depth() - start}")
+    step("redo")
+    animation = editor.call("get_scene_animations", {"scene_name": scene})["animations"][0]["name"]
+    editor.call("set_animation_target", {"animation": animation, "scene_name": scene})
+    editor.wait_frames(2)
+    check("rows: the redo brings them back", (key_counts() == {("Paint", "metallic"): 1}) and (rows.mark("Metallic") == "key"), str(key_counts()))
+
+    # A second key, 0.75 at 1 s, then no authored value under the curve.
+    playback(action="stop")
+    set_value("Paint", "metallic", 0.75)
+    playback(time=1.0)
+    playback(action="stop")
+    editor.call("animation_create_key", {"scene_name": scene, "items": ["Paint"], "properties": ["metallic"], "time": 1.0})
+    playback(action="stop")
+    set_value("Paint", "metallic", None)
+    playback(time=0.5)
+    pose = number("Paint", "metallic")
+    check("rows: the pose at 0.5 s is between the keys, over no authored value", (abs(pose - 0.5) < 0.01) and (value("Paint", "metallic")[2] is None), str(value("Paint", "metallic")))
+    check("rows: the mark is hollow between the keys", rows.mark("Metallic") == "channel")
+    text = rows.hover_text("Properties", rows.row("Metallic")["id"])
+    check("rows: the tooltip names the authored value under the pose", "Authored: 0" in text, text.replace("\n", " | ")[:300])
+
+    # MCP set_item_property writes under the pose.
+    start = depth()
+    set_value("Paint", "metallic", 0.9)
+    check("rows: set_item_property leaves the pose and writes the authored value",
+          (number("Paint", "metallic") == pose) and (value("Paint", "metallic")[1] == "animated") and (abs(float(value("Paint", "metallic")[2]) - 0.9) < 1e-6), str(value("Paint", "metallic")))
+    step("undo")
+
+    # A slider drag at a paused pose, autokey off.
+    start = depth()
+    rows.drag_slider("Metallic", 0.5, 0.8, hold=True)
+    held = value("Paint", "metallic")
+    check("rows: the drag at a paused pose shows its value before the release", (held[1] == "local") and (float(held[0]) > 0.7), str(held))
+    editor.call("mouse_release")
+    rows.settle()
+    edited = value("Paint", "metallic")
+    check("rows: the drag is one undo entry and makes no key", (edited == held) and (depth() == start + 1) and (key_counts() == {("Paint", "metallic"): 2}), f"{edited} {depth() - start} {key_counts()}")
+    step("undo")
+    check("rows: its undo gives back the unset value", (value("Paint", "metallic")[1:] == ("default", None)) and (depth() == start), str(value("Paint", "metallic")))
+    step("redo")
+    check("rows: its redo gives the edited value", value("Paint", "metallic") == edited, str(value("Paint", "metallic")))
+    step("undo")
+    playback(time=0.5)
+
+    # Autokey: the key is in the edit's entry.
+    playback(autokey="modified")
+    start = depth()
+    rows.drag_slider("Metallic", 0.5, 0.9)
+    keyed = number("Paint", "metallic")
+    check("rows: an autokeyed drag is one undo entry with one key", (keyed > 0.8) and (depth() == start + 1) and (key_counts() == {("Paint", "metallic"): 3}), f"{keyed} {depth() - start} {key_counts()}")
+    check("rows: the mark is filled at the new key", rows.mark("Metallic") == "key")
+    playback(time=0.0)
+    first = number("Paint", "metallic")
+    check("rows: the mark follows the playhead", rows.mark("Metallic") == "key")
+    playback(time=0.25)
+    check("rows: the mark is hollow off the keys", rows.mark("Metallic") == "channel")
+    playback(time=0.5)
+    check("rows: the curve has the edited value at the playhead", (number("Paint", "metallic") == keyed) and (abs(first - 0.25) < 0.01), f"{number('Paint', 'metallic')} {first}")
+    step("undo")
+    check("rows: one undo takes the key and the edit back",
+          (number("Paint", "metallic") == pose) and (value("Paint", "metallic")[2] is None) and (key_counts() == {("Paint", "metallic"): 2}) and (rows.mark("Metallic") == "channel"),
+          f"{value('Paint', 'metallic')} {key_counts()}")
+    step("redo")
+    check("rows: one redo brings both back", (number("Paint", "metallic") == keyed) and (key_counts() == {("Paint", "metallic"): 3}) and (rows.mark("Metallic") == "key"), f"{value('Paint', 'metallic')} {key_counts()}")
+    start = depth()
+    rows.choose("Metallic", "Remove Key")
+    check("rows: Remove Key is one undo entry and leaves the channel", (key_counts() == {("Paint", "metallic"): 2}) and (depth() == start + 1) and (rows.mark("Metallic") == "channel"), f"{key_counts()} {depth() - start}")
+    step("undo")
+    step("undo")
+
+    # While the animation plays (at speed 0, so the pose stands still) an edit writes the value under the pose.
+    playback(autokey="off", time=0.5, speed=0.0, action="play")
+    start = depth()
+    rows.drag_slider("Metallic", 0.5, 0.2)
+    playing = value("Paint", "metallic")
+    check("rows: a drag while the animation plays writes the authored value under the pose",
+          (float(playing[0]) == pose) and (playing[1] == "animated") and (float(playing[2]) < 0.3) and (depth() == start + 1), f"{playing} {depth() - start}")
+    step("undo")
+    check("rows: its undo gives back the unset value", value("Paint", "metallic")[2] is None, str(value("Paint", "metallic")))
+    playback(autokey="modified")
+    rows.drag_slider("Metallic", 0.5, 0.2)
+    playing = value("Paint", "metallic")
+    check("rows: an autokeyed drag while the animation plays keys the edited value",
+          (playing[0] == playing[2]) and (float(playing[0]) < 0.3) and (key_counts() == {("Paint", "metallic"): 3}) and (depth() == start + 1), f"{playing} {key_counts()}")
+    step("undo")
+    playback(autokey="off", action="pause", speed=1.0, time=0.5)
+
+    # Reset to default, a one-click commit.
+    set_value("Paint", "metallic", 0.9)
+    start = depth()
+    rows.choose("Metallic", "Reset to default")
+    check("rows: Reset to default at a paused pose shows the default", (value("Paint", "metallic")[1:] == ("default", None)) and (depth() == start + 1), str(value("Paint", "metallic")))
+    step("undo")
+    check("rows: its undo gives back the authored value", value("Paint", "metallic")[1] == "local" and abs(number("Paint", "metallic") - 0.9) < 1e-6, str(value("Paint", "metallic")))
+    step("undo")
+    playback(time=0.5)
+
+    # The three marks: Metallic hollow, Reflectance filled, the other rows without one.
+    editor.call("animation_create_key", {"scene_name": scene, "items": ["Paint"], "properties": ["reflectance"], "time": 0.5})
+    editor.wait_frames(2)
+    check("rows: two rows have their own marks", (rows.mark("Metallic"), rows.mark("Reflectance")) == ("channel", "key"))
+    if shots:
+        os.makedirs(shots, exist_ok=True)
+        editor.call("capture_screenshot", {"path": os.path.abspath(os.path.join(shots, "rows_marks.png"))})
+    rows.open_menu("Reflectance")
+    removal = rows.entry("Remove Key")
+    check("rows: Remove Key is disabled on the only key of a channel", removal["status"]["disabled"], str(removal["status"]))
+    rows.close_menu()
+    start = depth()
+    rows.choose("Reflectance", "Remove Channel")
+    check("rows: Remove Channel is one undo entry", (("Paint", "reflectance") not in key_counts()) and (depth() == start + 1) and (rows.mark("Reflectance") == "none"), f"{key_counts()} {depth() - start}")
+    step("undo")
+    check("rows: its undo brings the channel and the mark back", (key_counts().get(("Paint", "reflectance")) == 1) and (rows.mark("Reflectance") == "key"), str(key_counts()))
+    rows.choose("Reflectance", "Show in Animation Window")
+    if shots:
+        editor.call("capture_screenshot", {"path": os.path.abspath(os.path.join(shots, "rows_window.png"))})
+    rows.open_menu("Name")
+    insert = rows.entry("Insert Key")
+    reason = rows.hover_text(insert["window"], insert["id"]) if insert else ""
+    check("rows: Insert Key of a property that takes none is disabled, with the reason as its tooltip", (insert is not None) and insert["status"]["disabled"] and ("takes no key" in reason), f"{insert} {reason}"[:400])
+    rows.close_menu()
+
+    # A checkbox on two items.
+    playback(time=0.0)
+    editor.call("animation_create_key", {"scene_name": scene, "items": ["First", "Second"], "properties": ["visible"], "time": 0.0})
+    playback(time=0.5)
+    rows.select("First", "Second")
+    check("rows: the combined row of two keyed items has a hollow mark", rows.mark("Visible") == "channel")
+    visible = lambda: [value(name, "visible") for name in ("First", "Second")]
+    posed   = visible()
+    start   = depth()
+    rows.click("Visible")
+    check("rows: a checkbox at a paused pose edits every item in one undo entry", ([v[:2] for v in visible()] == [("false", "local")] * 2) and (depth() == start + 1), f"{visible()} {depth() - start}")
+    step("undo")
+    check("rows: its undo gives every item its unset value back", [v[2] for v in visible()] == [v[2] for v in posed] == [None, None], str(visible()))
+    playback(time=0.5, autokey="modified")
+    rows.click("Visible")
+    counts = key_counts()
+    check("rows: an autokeyed checkbox keys every item in the same entry",
+          ([v[0] for v in visible()] == ["false"] * 2) and (counts[("First", "visible")] == 2) and (counts[("Second", "visible")] == 2) and (depth() == start + 1), f"{visible()} {counts} {depth() - start}")
+    check("rows: the mark is filled when every item has the key", rows.mark("Visible") == "key")
+    step("undo")
+    check("rows: one undo takes both keys back", (key_counts()[("First", "visible")] == 1) and (visible() == posed), f"{visible()} {key_counts()}")
+    set_value("First", "visible", False)
+    playback(time=0.5)
+    rows.select("First")
+    start = depth()
+    rows.click("Visible")
+    check("rows: an autokeyed checkbox from the pose back to the authored value is keyed",
+          (value("First", "visible") == ("false", "animated", "false")) and (key_counts()[("First", "visible")] == 2) and (depth() == start + 1), f"{value('First', 'visible')} {key_counts()} {depth() - start}")
+    step("undo")
+    check("rows: its undo leaves the authored value and shows the pose", (value("First", "visible") == ("true", "animated", "false")) and (key_counts()[("First", "visible")] == 1), str(value("First", "visible")))
+    playback(autokey="off")
+
+    # A node with a body: the physics plan's Q5.
+    editor.call("select_items", {"scene_name": scene, "paths": ["Crate"]})
+    editor.wait_frames(3)
+    rows.open_group("Local Transform")
+    start = depth()
+    rows.open_menu("Translation.z")
+    insert = rows.entry("Insert Key")
+    check("rows: Insert Key on a node with a body is disabled", insert["status"]["disabled"], str(insert["status"]))
+    rows.close_menu()
+    rows.choose("Translation.z", "Remove Body and Insert Key")
+    bodies = [entry["name"] for entry in editor.call("get_item_properties", {"scene_name": scene, "item_name": "Crate"})["properties"] if (entry["name"] == "Node_physics.motion_mode") and entry["local"]]
+    check("rows: Remove Body and Insert Key is one undo entry", (key_counts().get(("Crate", "translation")) == 1) and (bodies == []) and (depth() == start + 1), f"{key_counts()} {bodies} {depth() - start}")
+    step("undo")
+    check("rows: its undo takes the key back", ("Crate", "translation") not in key_counts(), str(key_counts()))
+
+    # A transform row: the adoption of one component leaves the rest of the pose, and a drag back to its start leaves all of it.
+    # The window is pinned to the node, since the Transform tool adopts the whole pose of a selected node by itself.
+    set_value("First", "translation", "4 0 0")
+    editor.call("animation_create_key", {"scene_name": scene, "items": ["First"], "time": 0.0})
+    playback(action="stop")
+    set_value("First", "translation", "0 0 0")
+    set_value("First", "scale", "2 2 2")
+    rows.pin("First")
+    rows.open_group("Local Transform")
+    playback(time=0.5)
+    transform = lambda: [value("First", name) for name in ("translation", "rotation", "scale")]
+    posed     = transform()
+    check("rows: the transform rows show the pose over the authored transform", posed[0] == ("4 0 0", "animated", "0 0 0"), str(posed))
+    drag  = rows.row("Translation.x")
+    point = [drag["center_x"], drag["center_y"]]
+    start = depth()
+    moves = [{"type": "mouse_move", "x": point[0] + dx, "y": point[1], "dx": step_dx, "dy": 0.0, "frame": frame}
+             for frame, dx, step_dx in ((4, 10.0, 10.0), (5, 20.0, 10.0), (8, 10.0, -10.0), (9, 0.0, -10.0))]
+    editor.call("inject_input_events", {"events": [
+        {"type": "mouse_move", "x": point[0], "y": point[1], "dx": 0.0, "dy": 0.0, "frame": 0},
+        {"type": "mouse_button", "x": point[0], "y": point[1], "button": "left", "pressed": True, "frame": 2}] + moves + [
+        {"type": "mouse_button", "x": point[0], "y": point[1], "button": "left", "pressed": False, "frame": 12}]})
+    rows.settle()
+    check("rows: a drag that ends where it began records nothing and leaves the pose", (transform() == posed) and (depth() == start), f"{transform()} {depth() - start}")
+    editor.call("mouse_drag", {"from": point, "to": [point[0] + 60.0, point[1]]})
+    rows.settle()
+    moved = transform()
+    check("rows: a translation drag at a paused pose adopts the translation alone",
+          (moved[0][1] == "local") and (float(moved[0][0].split()[0]) > 4.0) and (moved[1:] == posed[1:]) and (depth() == start + 1), f"{moved} {depth() - start}")
+    step("undo")
+    check("rows: its undo gives the authored transform back", [v[2] for v in transform()] == [v[2] for v in posed], str(transform()))
+    playback(action="stop")
+    check("rows: the stop leaves the authored transform", [v[0] for v in transform()] == [v[2] for v in posed], str(transform()))
+    editor.close(scene)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--editor", default=None)
@@ -465,13 +814,15 @@ def main():
     parser.add_argument("--only-material", action="store_true", help="run only the material group")
     parser.add_argument("--only-scene", action="store_true", help="run only the scene group")
     parser.add_argument("--only-expression", action="store_true", help="run only the expression group")
+    parser.add_argument("--only-rows", action="store_true", help="run only the rows group")
+    parser.add_argument("--shots", default=None, help="directory the rows group writes its screenshots to")
     args = parser.parse_args()
 
     work = os.path.realpath(tempfile.mkdtemp(prefix="animation_verify_"))
     editor = None
     try:
         editor = Editor(args.editor or editor_build.default_editor(), workdir=args.cwd)
-        run_all = not (args.only_light_camera or args.only_material or args.only_scene or args.only_expression)
+        run_all = not (args.only_light_camera or args.only_material or args.only_scene or args.only_expression or args.only_rows)
         if run_all or args.only_light_camera:
             run_light_camera(editor, work)
         if run_all or args.only_material:
@@ -480,6 +831,8 @@ def main():
             run_scene(editor, work)
         if run_all or args.only_expression:
             run_expression(editor)
+        if run_all or args.only_rows:
+            run_rows(editor, args.shots)
     finally:
         if editor is not None:
             editor.stop()

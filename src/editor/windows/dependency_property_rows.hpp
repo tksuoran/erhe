@@ -21,8 +21,10 @@ namespace erhe::property { class Dependency_property; class Property_metadata; }
 namespace editor {
 
 class App_context;
+class Keying_request;
 class Operation;
 class Property_editor;
+enum class Key_mark : unsigned int;
 
 // Generic Properties-window rows for the registered properties of one or
 // more items (doc/erhe/property_system.md D12): one widget per
@@ -145,14 +147,31 @@ private:
     [[nodiscard]] auto is_session_row(const erhe::property::Dependency_property& property) const -> bool;
     void end_edit   (const erhe::property::Dependency_property& property);
     void end_held_edit(const erhe::property::Dependency_property& property); // Property_ui::Commit::on_release
+    // The edit's operations as one entry, with the autokey of the items whose property they write; a refused one is taken back.
+    void queue_edit (const erhe::property::Dependency_property& recorded, std::vector<std::shared_ptr<Operation>>&& operations);
     void queue_set  (const erhe::property::Dependency_property& property, const std::optional<erhe::property::Local_state>& after);
     // D3.9: a Kit_layout write of item i its node cannot take is taken back here and not queued; true when refused.
     [[nodiscard]] auto refuse_kit_write(std::size_t i, const erhe::property::Dependency_property& property, const std::optional<erhe::property::Local_state>& after) -> bool;
+    // Item i's shown pose value becomes its authored value before the session's write, when the pose may be adopted (K4).
+    void adopt_shown_value(std::size_t i);
+    void restore_edit_value(std::size_t i);
+    // The value an edit of item i starts from: the authored one under a pose the edit may not adopt, else the shown one.
+    [[nodiscard]] auto get_edited_value(std::size_t i, const erhe::property::Dependency_property& property) const -> erhe::property::Property_value;
+    // Whether a one-click commit is written before it is queued: it adopts a pose, or autokey reads the edited value.
+    [[nodiscard]] auto is_written_before_queue(const erhe::property::Dependency_property& property, const std::optional<erhe::property::Local_state>& after) const -> bool;
+    [[nodiscard]] auto is_autokeyed(const erhe::Item_base& item, const erhe::property::Dependency_property& property) const -> bool;
     // The property an edit of `property` records: `property` itself, or
     // for a writable computed property (D26) the stored property its
     // setter writes.
     [[nodiscard]] auto recorded_property(const erhe::property::Dependency_property& property) const -> const erhe::property::Dependency_property&;
     void context_menu(const erhe::property::Dependency_property& property, const erhe::property::Property_metadata& metadata);
+    // Keying (doc/editor/properties_window.md "Keying").
+    [[nodiscard]] auto get_key_mark        (const erhe::property::Dependency_property& property) const -> Key_mark;
+    [[nodiscard]] auto make_keying_requests(const erhe::property::Dependency_property& property) const -> std::vector<Keying_request>;
+    void open_key_menu (const erhe::property::Dependency_property& property);
+    void key_menu      (const erhe::property::Dependency_property& property);
+    void remove_key    (const erhe::property::Dependency_property& property);
+    void remove_channel(const erhe::property::Dependency_property& property);
     void reset_to_default  (const erhe::property::Dependency_property& property);
     void edit_as_expression(const erhe::property::Dependency_property& property);
     void remove_expression (const erhe::property::Dependency_property& property);
@@ -201,6 +220,7 @@ private:
     // item, committed as an operation at deactivation.
     const erhe::property::Dependency_property*               m_edit_property{nullptr};
     std::vector<std::optional<erhe::property::Local_state>>  m_edit_before;
+    std::vector<std::optional<erhe::property::Property_value>> m_edit_adopted;           // per item, the pose value the session made authored
     glm::vec3                                                m_edit_euler_degrees{0.0f}; // quaternion rows edit in Euler space
     bool                                                     m_edit_hooks_begun{false};  // the session's first live write reached the hooks
     const erhe::property::Dependency_property*               m_edit_recorded{nullptr};
@@ -211,6 +231,11 @@ private:
     int                                                      m_edit_seen_frame{0};       // ImGui frame the session's row was last drawn in
     bool                                                     m_edit_written{false};      // a live write changed the items
     bool                                                     m_edit_abandoned{false};    // release_edit_items() gave the session up
+    // What the open context menu offers for keys, asked once when it appears.
+    std::string                                              m_key_refusal;
+    std::size_t                                              m_key_removable_body_count{0};
+    Key_mark                                                 m_key_menu_mark{};
+    bool                                                     m_key_removable{false}; // a key at the playhead that is not the last of its channel
     std::string                                              m_text_scratch;
     // Array rows (D34): the element fields edit these, cleared and refilled
     // from the row's value each frame so no steady frame allocates.

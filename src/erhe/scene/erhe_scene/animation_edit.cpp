@@ -593,11 +593,11 @@ auto set_key_from_target(
     return key_index;
 }
 
-auto delete_key_at_time(
-    Animation& animation,
-    const std::size_t       channel_index,
-    const float             time
-) -> bool
+auto find_key_at_time(
+    const Animation&  animation,
+    const std::size_t channel_index,
+    const float       time
+) -> std::optional<std::size_t>
 {
     constexpr float epsilon = 1.0e-3f;
 
@@ -613,10 +613,17 @@ auto delete_key_at_time(
             best_key      = key;
         }
     }
-    if (best_key == sampler.timestamps.size()) {
-        return false;
-    }
-    return delete_keyframe(animation, channel.sampler_index, best_key);
+    return (best_key == sampler.timestamps.size()) ? std::optional<std::size_t>{} : std::optional<std::size_t>{best_key};
+}
+
+auto delete_key_at_time(
+    Animation& animation,
+    const std::size_t       channel_index,
+    const float             time
+) -> bool
+{
+    const std::optional<std::size_t> key = find_key_at_time(animation, channel_index, time);
+    return key.has_value() && delete_keyframe(animation, animation.channels.at(channel_index).sampler_index, key.value());
 }
 
 } // namespace erhe::scene

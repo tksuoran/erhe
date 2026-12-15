@@ -852,7 +852,7 @@ void Transform_tool::update_target_nodes(erhe::scene::Node* node_filter)
         // A paused playback pose becomes the authored pose the drag starts
         // from, so the drag shows (adopt_playback_pose); a playing animation
         // keeps its pose and the drag edits the base under it.
-        if (can_adopt_playback_pose() && ((node_filter == nullptr) || (node.get() == node_filter) || node->is_ancestor(node_filter))) {
+        if (can_adopt_playback_pose(m_context) && ((node_filter == nullptr) || (node.get() == node_filter) || node->is_ancestor(node_filter))) {
             static_cast<void>(adopt_playback_pose(*node));
         }
         if (node_filter == nullptr) {
@@ -3867,23 +3867,13 @@ auto Transform_tool::get_drag_play_refusal(const Transform_drag_kind kind) const
     return m_context.operation_stack->get_play_refusal("Transform");
 }
 
-auto Transform_tool::can_adopt_playback_pose() const -> bool
-{
-    const Animation_player* const player = m_context.animation_player;
-    if ((player != nullptr) && player->is_playing()) {
-        return false;
-    }
-    // The adoption writes the authored pose, which a play freezes.
-    return (m_context.operation_stack == nullptr) || !m_context.operation_stack->is_any_scene_playing();
-}
-
 void Transform_tool::adopt_target_poses()
 {
     const bool animated = std::any_of(
         shared.entries.begin(), shared.entries.end(),
         [](const Transform_entry& entry) -> bool { return entry.node && entry.node->is_local_transform_animated(); }
     );
-    if (animated && can_adopt_playback_pose()) {
+    if (animated && can_adopt_playback_pose(m_context)) {
         update_target_nodes(nullptr);
     }
 }

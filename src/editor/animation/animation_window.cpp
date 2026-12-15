@@ -9,7 +9,6 @@
 #include "content_library/content_library.hpp"
 #include "operations/animation_edit_operation.hpp"
 #include "operations/compound_operation.hpp"
-#include "operations/library_attach_operation.hpp"
 #include "operations/operation_stack.hpp"
 #include "operations/play_gate_scope.hpp"
 #include "scene/scene_root.hpp"
@@ -166,6 +165,23 @@ auto Animation_window::get_animation() const -> const std::shared_ptr<erhe::scen
 void Animation_window::frame_all()
 {
     m_frame_all_queued = true;
+}
+
+void Animation_window::show_channels(const std::vector<std::shared_ptr<erhe::Item_base>>& items, const erhe::property::Dependency_property& property)
+{
+    if (!m_animation) {
+        return;
+    }
+    ensure_visibility_size();
+    for (std::size_t channel_index = 0, end = m_animation->channels.size(); channel_index < end; ++channel_index) {
+        const erhe::scene::Animation_channel& channel = m_animation->channels[channel_index];
+        const bool shown = (channel.property == &property) && (std::find(items.begin(), items.end(), channel.target) != items.end());
+        m_channel_visibility[channel_index] = shown ? 0xffffffffu : 0u;
+    }
+    m_channel_filter.Clear();
+    m_frame_all_queued = true;
+    show_window();
+    request_window_focus();
 }
 
 void Animation_window::set_channel_visibility(const std::size_t channel_index, const uint32_t component_mask)
@@ -863,74 +879,12 @@ void Animation_window::create_key_for_selection(const Keying_bodies bodies)
         requests.push_back(Keying_request{.item = node, .properties = properties});
     }
 
-    // Asked before an animation is made for the keys: a refusal leaves nothing behind.
-    const auto show_refusal = [this](std::string&& refusal, const std::size_t removable_body_count) {
-        m_context.operation_stack->note_refusal(refusal);
-        m_key_refusal = std::move(refusal);
-        m_remove_body_label =
-            (removable_body_count == 0) ? std::string{} :
-            (removable_body_count == 1) ? std::string{"Remove Body and Insert Key"} :
-            fmt::format("Remove {} Bodies and Insert Key", removable_body_count);
+    const std::size_t body_count = get_insert_key_offer(m_context, requests).removable_body_count;
+    m_key_refusal = insert_keys(m_context, requests, bodies);
+    if (!m_key_refusal.empty()) {
+        m_remove_body_label = (body_count > 0) ? get_remove_body_label(body_count) : std::string{};
         ImGui::OpenPopup("key_refused");
-    };
-    // What the removal of the bodies does not resolve comes first.
-    std::string refusal = get_keying_refusal(m_context, m_animation.get(), requests, Keying_bodies::removed_by_entry);
-    if (!refusal.empty()) {
-        show_refusal(std::move(refusal), 0);
-        return;
     }
-    Compound_operation::Parameters compound_parameters;
-    refusal = get_keying_refusal(m_context, m_animation.get(), requests);
-    if (!refusal.empty()) {
-        compound_parameters.operations = make_remove_body_operations(requests);
-        const std::size_t body_count = compound_parameters.operations.size();
-        if ((bodies == Keying_bodies::refuse) || (body_count == 0)) {
-            show_refusal(std::move(refusal), body_count);
-            return;
-        }
-    }
-
-    // No animation targeted yet: create one in the scene's content library
-    // (Unity-record-button style), undoably, and target it.
-    std::shared_ptr<erhe::scene::Animation> animation = m_animation;
-    if (!animation) {
-        erhe::scene::Scene* scene = nodes.front()->get_scene();
-        Scene_root* scene_root = (scene != nullptr) ? static_cast<Scene_root*>(scene->get_item_host()) : nullptr;
-        const std::shared_ptr<Content_library> library = (scene_root != nullptr) ? scene_root->get_content_library() : std::shared_ptr<Content_library>{};
-        if (!library) {
-            return;
-        }
-        animation = m_context.asset_manager->create<erhe::scene::Animation>(*scene_root, "Animation");
-        animation->enable_flag_bits(erhe::Item_flags::content | erhe::Item_flags::show_in_ui);
-        compound_parameters.operations.push_back(
-            make_library_attach_operation(
-                m_context,
-                library,
-                animation,
-                Gltf_source_reference{
-                    .item_name = animation->get_name(),
-                    .item_type = "animation"
-                }
-            )
-        );
-    }
-
-    std::shared_ptr<Operation> keying_operation = key_items(m_context, animation, requests, player->get_time(), refusal, bodies);
-    if (!keying_operation) {
-        return;
-    }
-    compound_parameters.operations.push_back(std::move(keying_operation));
-
-    if (compound_parameters.operations.size() == 1) {
-        m_context.operation_stack->queue(compound_parameters.operations.front());
-    } else {
-        m_context.operation_stack->queue(std::make_shared<Compound_operation>(std::move(compound_parameters)));
-    }
-
-    if (animation != m_animation) {
-        set_animation(animation);
-    }
-    player->on_animation_edited(animation);
 }
 
 void Animation_window::delete_key_for_selection()

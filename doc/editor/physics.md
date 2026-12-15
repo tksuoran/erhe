@@ -359,9 +359,11 @@ that would break the rule is refused and leaves nothing behind:
   body in the way and records the keys, the new animation among them. It is not
   offered when a character, a pickup or a node that cannot be edited is in the
   way, nor when the key is refused for another reason as well (a lock, an
-  expression). Autokey records the transform edit and leaves the node without a key.
+  expression). A row's context menu in the Properties window offers the same
+  entry. Autokey records the transform edit and leaves the node without a key.
 - Nothing is asked per frame: the rows and buttons stay enabled, and the
-  refusal follows the press in the status bar.
+  refusal follows the press in the status bar. A row's Insert Key asks when the
+  menu opens and is disabled with the refusal.
 
 ### Conflicts in loaded data
 

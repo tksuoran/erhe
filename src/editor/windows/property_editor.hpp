@@ -49,6 +49,13 @@ public:
     // (doc/erhe/usd_compatibility_design.md X5) costs an ancestor walk and a few
     // strings, which no frame should pay for every row.
     void set_entry_tooltip_extra(std::function<std::string()> provider);
+    // A diamond before the label of the entry just added (a row's key mark, doc/editor/properties_window.md "Keying").
+    enum class Label_mark : unsigned int {
+        none = 0,
+        hollow,
+        filled
+    };
+    void set_entry_label_mark   (Label_mark mark);
     // Opt in to the text search filter row drawn at the top of show_entries().
     // Only windows that ask for it get the row; the filter text is owned by
     // this Property_editor, so it survives across frames.
@@ -73,6 +80,7 @@ protected:
         float                   indent{0.0f};
         std::optional<uint32_t> label_text_color{};
         std::optional<uint32_t> label_background_color{};
+        Label_mark              label_mark{Label_mark::none};
         bool*                   open_state{nullptr};
         Property_group_states*  group_states{nullptr}; // set for a shared property group header
     };

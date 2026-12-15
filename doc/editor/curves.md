@@ -226,7 +226,7 @@ the handle rule of `erhe::math::set_curve_point_kind()` (to corner zeroes the
 handles, from corner gives Catmull-Rom handles, free to smooth aligns the in
 handle); a handle edit of a smooth point turns the other handle opposite
 (`erhe::math::set_curve_handle()`). The rows use the key-based row ids
-(`doc/editor/properties_window.md` section 5), the point index as the
+(`doc/editor/properties_window.md` "Row ids"), the point index as the
 instance. The prim's `Gprim` rows (`Rendering`) are listed as for every
 geometric prim. A curve inside a reference instance refuses every path edit
 (`Scene_root::get_curve_write_refusal()`): its point rows are disabled.

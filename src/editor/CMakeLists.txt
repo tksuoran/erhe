@@ -102,6 +102,8 @@ erhe_target_sources_grouped(
     animation/animation_player.hpp
     animation/animation_window.cpp
     animation/animation_window.hpp
+    animation/key_mark_cache.cpp
+    animation/key_mark_cache.hpp
     ai_driver.cpp
     ai_driver.hpp
     app_context.cpp
