@@ -238,6 +238,9 @@ public:
     // (R10, R11).
     [[nodiscard]] auto get_write_count     () const -> std::size_t;
     [[nodiscard]] auto get_written_byte_count() const -> std::size_t;
+    // Moves with every update() that wrote another record of a material a tint caster may read (doc/erhe/shadows.md
+    // "Transparent shadows").
+    [[nodiscard]] auto get_tint_caster_serial() const -> uint64_t;
 
     // Lookups. Const, and none of them assigns a slot.
     [[nodiscard]] auto find          (const erhe::primitive::Material* material) const -> Material_slot_id;
@@ -281,6 +284,8 @@ private:
     // own layers go.
     void release_slot_if_unreferenced(uint32_t index);
     void release_layer_slots         (uint32_t index);
+    // Whether a tint caster material in object use, or a layer of one, changed since its last record write.
+    [[nodiscard]] auto has_tint_caster_change() const -> bool;
 
     std::vector<Material_slot>                                     m_materials;   // holes: alive == false
     std::vector<uint32_t>                                          m_free_slots;
@@ -296,6 +301,7 @@ private:
     std::vector<Pending_op>                                        m_flushing;
 
     bool                                                           m_membership_dirty{true};
+    uint64_t                                                       m_tint_caster_serial{0};
 
     // Null for a membership-only set.
     std::unique_ptr<Gpu>                                           m_gpu;

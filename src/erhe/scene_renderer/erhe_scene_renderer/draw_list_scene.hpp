@@ -1666,6 +1666,7 @@ private:
     // entry of the object is in a shadow list; the bounds the object's
     // entries carry as a changed box; one changed box.
     [[nodiscard]] auto has_shadow_entries(const Draw_list_object& object) const -> bool;
+    [[nodiscard]] auto has_shadow_entries(const Draw_list_object& object, Shadow_caster_class caster_class) const -> bool;
     void record_changed_object_bounds(const Draw_list_object& object);
     void record_changed_bounds(const erhe::math::Aabb& aabb);
     void record_flags_change(const Draw_list_object& object, uint64_t old_flag_bits, uint64_t new_flag_bits);

@@ -1481,6 +1481,10 @@ auto Draw_list_scene::try_material_slot_update(const uint32_t object_index) -> b
 
     sync_object_materials(object_index);
     write_object_gpu_slots(object_index);
+    // A tint caster draws with the new material; an occluder reads none.
+    if (has_shadow_entries(object, Shadow_caster_class::tint)) {
+        record_changed_object_bounds(object);
+    }
     return true;
 }
 
@@ -2220,6 +2224,17 @@ auto Draw_list_scene::has_shadow_entries(const Draw_list_object& object) const -
 {
     for (const Draw_list_entry_location& location : object.locations) {
         if (m_draw_lists[location.draw_list_index].key.purpose == Draw_purpose::shadow) {
+            return true;
+        }
+    }
+    return false;
+}
+
+auto Draw_list_scene::has_shadow_entries(const Draw_list_object& object, const Shadow_caster_class caster_class) const -> bool
+{
+    for (const Draw_list_entry_location& location : object.locations) {
+        const Draw_list_key& key = m_draw_lists[location.draw_list_index].key;
+        if ((key.purpose == Draw_purpose::shadow) && (key.caster_class == caster_class)) {
             return true;
         }
     }

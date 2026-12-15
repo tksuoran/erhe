@@ -15,9 +15,15 @@ light in turn:
     their product;
   - an edit of the leaf's transmission color changes the floor's color on
     the next frame (the shadow map cache redraws the passes);
+  - an edit of a material no tint caster uses (the floor's opaque one, a leaf
+    material on no mesh) keeps every cached pass of the light, a leaf that
+    gets another material of the same draw lists and a pane whose blending
+    mode ends or begins the tint redraw them (get_scene_lights
+    shadow_draw_count / shadow_cube_face_draw_counts; not with --bucket-path,
+    which keeps no pass);
   - with the casters parked the floor is lit as without the tint maps.
 
-    python3 scripts/shadow_tint_verify.py [--editor <path>] [--only-<light type>] [--bucket-path]
+    python3 scripts/shadow_tint_verify.py [--editor <path>] [--only-<light type>] [--bucket-path] [--cwd <directory>]
 
 --bucket-path runs the same checks with the draw lists off.
 
@@ -83,7 +89,12 @@ def write_scene(directory):
                  "KHR_materials_diffuse_transmission": {"diffuseTransmissionFactor": TRANSMISSION, "diffuseTransmissionColorFactor": TRANSMISSION_COLOR},
                  "KHR_materials_volume": {"thicknessFactor": 0.025}}},
             {"name": "Pane Material", "alphaMode": "BLEND",
-             "pbrMetallicRoughness": {"baseColorFactor": PANE_COLOR + [PANE_ALPHA], "metallicFactor": 0.0, "roughnessFactor": 0.2}}
+             "pbrMetallicRoughness": {"baseColorFactor": PANE_COLOR + [PANE_ALPHA], "metallicFactor": 0.0, "roughnessFactor": 0.2}},
+            {"name": "Spare Leaf Material",
+             "pbrMetallicRoughness": {"baseColorFactor": [0.1, 0.3, 0.1, 1.0], "metallicFactor": 0.0, "roughnessFactor": 0.5},
+             "extensions": {
+                 "KHR_materials_diffuse_transmission": {"diffuseTransmissionFactor": TRANSMISSION, "diffuseTransmissionColorFactor": EDITED_COLOR},
+                 "KHR_materials_volume": {"thicknessFactor": 0.025}}}
         ],
         "accessors": builder.accessors, "bufferViews": builder.views
     }
@@ -98,7 +109,8 @@ def write_scene(directory):
 
 
 class Session:
-    def __init__(self, editor, work_dir, scene):
+    def __init__(self, editor, work_dir, scene, bucket_path):
+        self.bucket_path = bucket_path
         self.e = editor
         self.work_dir = work_dir
         self.scene = scene
@@ -124,6 +136,25 @@ class Session:
         self.e.call("set_node_transform", {"scene_name": self.scene, "node_name": node, "translation": PARKED})
         self.e.wait_idle()
 
+    def edit_material(self, name, **fields):
+        self.e.call("edit_material", {"scene_name": self.scene, "material_name": name, **fields})
+        self.e.wait_idle()
+
+    def pass_draw_counts(self):
+        """How often each shadow pass of the light was drawn (cumulative), once a frame kept every pass."""
+        def read():
+            self.e.wait_frames(8)
+            lights = self.e.call("get_scene_lights", {"scene_name": self.scene})["lights"]
+            light  = next(entry for entry in lights if entry["name"] == "Light")
+            return light.get("shadow_draw_count"), light.get("shadow_cube_face_draw_counts")
+        counts = read()
+        for _ in range(20):
+            again = read()
+            if again == counts:
+                break
+            counts = again
+        return counts
+
     def tint(self, enabled):
         reply = self.e.call("set_graphics_preset", {"shadow_tint": enabled})
         self.e.wait_idle()
@@ -133,6 +164,33 @@ class Session:
 def check_color(label, measured, expected, scale):
     ok = all(abs(m - x) < TOLERANCE * scale for m, x in zip(measured, expected))
     check(label, ok, f"{fmt(measured)}, expected {fmt(expected)}")
+
+
+def run_cache_key(s, tag, expected, leaf_transmittance, spare_transmittance, scale):
+    """What redraws the kept shadow passes (doc/erhe/shadows.md "Transparent shadows"); the leaf stands over the floor."""
+    before = s.pass_draw_counts()
+    check(tag + "the light has counted shadow passes", (before[0] or 0) + sum(before[1] or []) > 0, str(before))
+    s.edit_material("Floor Material", base_color=[0.3, 0.8, 0.3])
+    s.edit_material("Floor Material", base_color=[0.8, 0.8, 0.8])
+    after = s.pass_draw_counts()
+    check(tag + "an edit of an opaque material keeps every pass", after == before, f"{before} / {after}")
+    s.edit_material("Spare Leaf Material", thickness=0.03)
+    after = s.pass_draw_counts()
+    check(tag + "an edit of a leaf material no mesh uses keeps every pass", after == before, f"{before} / {after}")
+    s.edit_material("Leaf Material", diffuse_transmission_color=EDITED_COLOR)
+    after = s.pass_draw_counts()
+    check(tag + "an edit of the leaf's material redraws the passes", after != before, f"{before} / {after}")
+    check_color(tag + "the floor under the leaf takes the edited color", s.floor(), expected(spare_transmittance), scale)
+    s.edit_material("Leaf Material", diffuse_transmission_color=TRANSMISSION_COLOR)
+    check_color(tag + "the floor under the leaf takes the first color again", s.floor(), expected(leaf_transmittance), scale)
+    before = s.pass_draw_counts()
+    for material, transmittance in (("Spare Leaf Material", spare_transmittance), ("Leaf Material", leaf_transmittance)):
+        s.e.call("assign_mesh_material", {"scene_name": s.scene, "mesh_name": "Leaf", "material_name": material, "render_preview": False})
+        s.e.wait_idle()
+        after = s.pass_draw_counts()
+        check(tag + f"a leaf that gets '{material}' redraws the passes it reaches", after != before, f"{before} / {after}")
+        check_color(tag + f"the floor under the leaf takes the color of '{material}'", s.floor(), expected(transmittance), scale)
+        before = after
 
 
 def run(s, light_type):
@@ -163,10 +221,22 @@ def run(s, light_type):
     s.e.call("edit_material", {"scene_name": s.scene, "material_name": "Leaf Material", "diffuse_transmission_color": TRANSMISSION_COLOR})
     s.e.wait_idle()
 
+    if not s.bucket_path:
+        run_cache_key(s, tag, expected, leaf_transmittance, edited_transmittance, scale)
+
     s.place("Pane", PANE_Y)
     check_color(tag + "a leaf and a pane multiply", s.floor(), expected([a * b for a, b in zip(leaf_transmittance, pane_transmittance)]), scale)
     s.park("Leaf")
     check_color(tag + "the floor under the alpha_blend pane takes its transmittance", s.floor(), expected(pane_transmittance), scale)
+    if not s.bucket_path:
+        before = s.pass_draw_counts()
+        s.edit_material("Pane Material", blending_mode="add")
+        check(tag + "a pane that stops filtering light redraws the passes", s.pass_draw_counts() != before)
+        check_color(tag + "the floor under it is lit as open", s.floor(), open_floor, scale)
+        before = s.pass_draw_counts()
+        s.edit_material("Pane Material", blending_mode="alpha_blend")
+        check(tag + "a pane that filters light again redraws the passes", s.pass_draw_counts() != before)
+        check_color(tag + "the floor under it takes its transmittance again", s.floor(), expected(pane_transmittance), scale)
     s.park("Pane")
     check_color(tag + "with the casters parked the floor is lit as without the tint maps", s.floor(), open_floor, scale)
     s.tint(False)
@@ -175,6 +245,7 @@ def run(s, light_type):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--editor", default=DEFAULT_EDITOR)
+    parser.add_argument("--cwd", default=None, help="the editor's working directory (config/, res/, logs/); the repository root by default")
     for light_type in LIGHT_TYPES:
         parser.add_argument(f"--only-{light_type}", action="store_true")
     parser.add_argument("--bucket-path", action="store_true", help="draw with the draw lists off (the render bucket path)")
@@ -182,7 +253,7 @@ def main():
     selected = [t for t in LIGHT_TYPES if getattr(args, f"only_{t}")] or list(LIGHT_TYPES)
 
     work_dir = tempfile.mkdtemp(prefix="shadow_tint_verify_")
-    editor = Editor(args.editor)
+    editor = Editor(args.editor, workdir=args.cwd)
     try:
         scene_path = write_scene(work_dir)
         for light_type in selected:
@@ -199,7 +270,7 @@ def main():
             editor.wait_idle()
             editor.call("set_node_transform", {"scene_name": scene, "node_name": "Light", "rotation_xyzw": DOWN})
             editor.wait_idle()
-            run(Session(editor, work_dir, scene), light_type)
+            run(Session(editor, work_dir, scene, args.bucket_path), light_type)
             editor.close(scene)
     finally:
         editor.stop()

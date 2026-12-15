@@ -403,7 +403,7 @@ public:
         std::shared_ptr<erhe::graphics::Texture>                           tint_texture{};
         std::shared_ptr<erhe::graphics::Texture>                           tint_depth_texture{};
         // Moves when a material the tint casters read changes (the caller:
-        // Material_set::get_write_count()); a moved value redraws every pass.
+        // Material_set::get_tint_caster_serial()); a moved value redraws every pass.
         uint64_t                                                           tint_material_serial{0};
 
         // Omnidirectional point-light shadows. point_cube_texture is the R32F

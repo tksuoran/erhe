@@ -957,12 +957,11 @@ void Shadow_render_node::pre_execute_rendergraph_node(erhe::graphics::Command_bu
     const erhe::Item_filter caster_filter = get_view_filter(erhe::scene_renderer::shadow_caster_filter, m_scene_view.get_render_mesh_form());
     m_frame_passes.scene_root       = scene_root;
     m_frame_passes.draw_list_layers = { scene_root->layers().content()->id }; // content layer only, as the bucket path
-    // The tint casters read their materials: a record write of the set the
-    // passes bind redraws every pass (doc/erhe/shadows.md "Shadow map cache").
+    // The tint casters read their materials (doc/erhe/shadows.md "Shadow map cache").
     const erhe::scene_renderer::Material_set& caster_material_set = (draw_list_scene != nullptr)
         ? draw_list_scene->get_material_set()
         : scene_root->get_material_set();
-    const uint64_t tint_material_serial = static_cast<uint64_t>(caster_material_set.get_write_count());
+    const uint64_t tint_material_serial = caster_material_set.get_tint_caster_serial();
     // The SDF casters this frame's prepare phase captured (prepare_casters()).
     erhe::scene_renderer::IShadow_extra_casters* extra_casters = nullptr;
     if (!m_caster_slots.empty()) {

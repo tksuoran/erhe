@@ -20,6 +20,7 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 - `erhe::property`: `Property_ui::commit` (`Commit::every_step` by default, `Commit::on_release`): when an edit of the property's row writes the value (`doc/editor/properties_window.md` "Where rows come from").
 - `erhe::window`: `Device_input`, `Window_configuration::device_input`, `Context_window::set_device_input()` and `get_device_input()`: a window that ignores the input of its user and reports injected events only (`doc/erhe/window.md` "Device input").
 - `erhe::raytrace`: with the `bvh` backend a ray tests the bounding box of a recently modified instance before it enters it; `commit()` reads the boxes (`doc/erhe/raytrace.md` "Backends").
+- `erhe::scene_renderer`: `Material_set::get_tint_caster_serial()`, for `Shadow_renderer::Render_parameters::tint_material_serial`: it moves only with a change of a material a tint caster may read (`doc/erhe/shadows.md` "Transparent shadows").
 - `erhe::scene_renderer`: `Forward_renderer::Prewarm_parameters::ddgi`, `lightmap` and `flat_draw_color`: the prewarmed values of those axes (`doc/erhe/shader_variants.md` "Environment key").
 - `erhe::log`: the environment variable `ERHE_LOG_FILE` names the main log file in place of `logs/log.txt` (`doc/erhe/log.md`).
 - `erhe::raytrace`: with the `bvh` backend a ray through an edge two triangles share hits one of them at any distance (`doc/erhe/raytrace.md` "Shared edges").

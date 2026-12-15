@@ -419,8 +419,10 @@ publishes, set `unbounded` instead. An entry without bounds (a mesh
 without a valid AABB) is the no-bounds sentinel, which every view keeps.
 Joint and material slot rewrites change nothing an occluder draw reads (its
 shaders read no material; the joint slot only names where the frame's poses
-are); the tint casters read their materials, which the configuration's
-material serial covers.
+are). A tint caster reads its material: an object with a tint entry that gets
+another material of the same draw lists records its bounds
+(`try_material_slot_update`), and the configuration's material serial covers a
+change of the material itself.
 
 **Skinned casters.** A skinned object's entries carry no bounds and are
 never culled: a pass draws whatever of them its clip volume holds, posed by
@@ -495,8 +497,8 @@ only) - in practice a camera move redraws them anyway.
 
 The bucket path (no draw-list scene) draws every pass.
 `Shadow_render_node::reconfigure()` clears the cache with the textures. The
-occluders' shaders read no material, so without tint maps a material edit
-keeps the maps; with them a material record write redraws every pass
+occluders' shaders read no material, so a material edit redraws the passes
+only with tint maps, and only an edit of a material a tint caster may read
 ("Transparent shadows").
 
 `Shadow_draw_statistics` reports the kept passes (`shadow_map_2d_cached`,
@@ -507,7 +509,8 @@ each pass (`shadow_map_2d_draw_counts`, `point_cube_face_draw_counts`), MCP
 `set_shadow_map_cache_enabled` switches the cache for a session (default
 on). `scripts/shadow_map_cache_check.py` is the image gate: captures with
 the cache on equal captures with every pass drawn after caster, light,
-cone and camera edits; a drag, an add, a removal and a move of casters
+cone and camera edits, and in its tint group (`--only-tint`) after every
+kind of material change; a drag, an add, a removal and a move of casters
 beside one of two point lights redraw only the faces of the light they
 reach, and a static skinned figure keeps every face while a joint rotation
 or a vertex drag on it redraws only the faces of the light beside it.
@@ -1661,11 +1664,30 @@ the preset field on during a run compiles them at first use.
 
 **Shadow map cache.** The tint maps and
 `Render_parameters::tint_material_serial` are part of the cache
-configuration. The serial is `Material_set::get_write_count()` of the set
-the passes bind: the tint casters read their materials, so a material
-record write (an edit of any material of the scene) forgets every pass.
-A change of blending mode or BxDF model rebuilds the draw lists, which
-forgets every pass as well.
+configuration. The serial is `Material_set::get_tint_caster_serial()` of the
+set the passes bind. `Material_set::update()` moves it when it writes the
+records, if the change serial of one of these materials differs from the one
+of its last written record:
+
+- a material a registered object uses whose caster class is `tint`
+  (`get_shadow_caster_class()`);
+- a layer material of such a material (the caster reads the layers' records).
+
+The change serial covers every input of a record, also the texture object a
+texture graph's bake lands behind a slot later. A bake that renders new contents into
+the same texture object announces nothing (`doc/editor/graph_texture.md` "Bake
+notification") and keeps the passes. An edit or an animation of any other material - an
+opaque one that is not a leaf, an `add` or `subtract` one, one that no object
+uses - keeps every pass. The test runs only in a frame that writes the records
+anyway. The serial belongs to the set, not to a pass or a light: an edit of a
+tint caster's material redraws the passes of every light, also when no pass
+draws its object (a mesh out of reach or without `shadow_cast`).
+
+What decides which materials those are is a draw list change, which the passes
+see through the changed bounds: a blending mode or BxDF model that makes a
+material a tint caster's or ends that is part of its variant key, so
+`Draw_list_scene::check_material_changes()` registers its users again, and an
+object that gets another material is registered again or records its bounds.
 
 **Verification.** `Shadow_tint_gpu_test` (`test_shadow_tint_gpu.cpp`, the
 station of the shadow sampling tests, spot and directional lights, both
@@ -1681,7 +1703,8 @@ covers the classification. Two headless scripts check the editor:
 surfaces nearest the light lit as without the maps) and
 `scripts/shadow_tint_verify.py` (a directional, a spot and a point light
 in turn: a leaf, an `alpha_blend` pane and both over a floor, a
-transmission color edit reaching the cached passes; the draw-list path,
+transmission color edit reaching the cached passes, and the pass draw counts
+after an edit, a reassignment and a class change of a material; the draw-list path,
 and with `--bucket-path` the render bucket path). The GPU tests pass on
 Vulkan (RADV, with the validation layer) and OpenGL (radeonsi); the
 scripts on Vulkan. See "Future work" for the open backends.

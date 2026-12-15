@@ -53,6 +53,14 @@ the GPU completed it, frames in flight late: a level change redraws the
 passes that many frames after it happened. Every step waits far longer
 (--settle-frames), so the step expectations are the same.
 
+The tint group (alone with --only-tint) checks what redraws the passes with
+the tint maps (doc/erhe/shadows.md "Transparent shadows"): a leaf slab under
+Spot T, its material edited, replaced by another leaf material of the same
+draw lists, made alpha tested with a moved cutoff, made an occluder and a leaf
+again, and the slab moved, each redraw Spot T's pass; an edit of the material
+of an opaque box, of an additive pane or of a leaf material no mesh uses keeps
+it. The captures with the cache on and off must be identical in each step.
+
 Needs Pillow and numpy. Example:
   python3 scripts/shadow_map_cache_check.py --editor build_xcode_metal/bin/Release/editor
 Without --editor it launches the editor of this platform's build tree.
@@ -109,11 +117,13 @@ def main():
     parser.add_argument("--lod", action="store_true", help="automatic level of detail selection on, LOD chains on the default scene's meshes, and the level test sequence")
     parser.add_argument("--lod-cpu-selection", choices=("every_frame", "on_demand"), default="every_frame",
                         help="with --lod: the graphics preset's lod_cpu_selection")
+    parser.add_argument("--cwd", default=None, help="the editor's working directory (config/, res/, logs/); the repository root by default")
+    parser.add_argument("--only-tint", action="store_true", help="run only the tint group")
     args = parser.parse_args()
 
     out_dir = args.out or tempfile.mkdtemp(prefix="shadow_map_cache_")
     os.makedirs(out_dir, exist_ok=True)
-    editor = prepared_asset_verify.Editor(args.editor)
+    editor = prepared_asset_verify.Editor(args.editor, workdir=args.cwd)
     try:
         failed = run(editor, args, out_dir)
     finally:
@@ -143,6 +153,8 @@ def run(editor, args, out_dir):
          intensity=20.0, outer_spot_angle=0.9, inner_spot_angle=0.6)
     call("create_light", scene_name=scene, type="point", name="Point T", position=[0.5, 1.0, 1.2], range=8.0, intensity=10.0)
     call("set_node_transform", scene_name=scene, node_name="Spot T", space="world", translation=[0.0, 2.0, 0.0], rotation_xyzw=down)
+    if args.only_tint:
+        return run_tint(call, settle, scene, out_dir)
     nodes = call("get_scene_nodes", scene_name=scene)["nodes"]
     camera_name = call("get_viewports")["viewports"][0]["camera"]
     camera = next(node for node in nodes if node.get("name") == camera_name)
@@ -382,6 +394,74 @@ def run(editor, args, out_dir):
     if (mismatch != 0) or not ok:
         failed.append("fit_move_point_a")
 
+    return failed + run_tint(call, settle, scene, out_dir)
+
+
+def run_tint(call, settle, scene, out_dir):
+    """The tint group; returns the tags of the failed steps."""
+    call("set_graphics_preset", shadow_tint=True)
+    settle(2)
+    leaf = {"bxdf_model": "leaf", "diffuse_transmission": 0.6, "thickness": 0.03}
+    call("create_material", scene_name=scene, name="T Leaf",        base_color=[0.2, 0.6, 0.2], diffuse_transmission_color=[0.2, 1.0, 0.2], **leaf)
+    call("create_material", scene_name=scene, name="T Other Leaf",  base_color=[0.6, 0.2, 0.2], diffuse_transmission_color=[1.0, 0.2, 0.2], **leaf)
+    call("create_material", scene_name=scene, name="T Unused Leaf", base_color=[0.2, 0.2, 0.6], diffuse_transmission_color=[0.2, 0.2, 1.0], **leaf)
+    call("create_material", scene_name=scene, name="T Opaque",      base_color=[0.6, 0.6, 0.6])
+    call("create_material", scene_name=scene, name="T Additive",    base_color=[0.1, 0.1, 0.1], blending_mode="add")
+    for name, material, size, position in (
+        ("T Slab", "T Leaf",     [0.8, 0.02, 0.8], [0.3, 1.2, 0.0]),
+        ("T Box",  "T Opaque",   [0.2, 0.2, 0.2],  [-0.6, 0.4, 0.4]),
+        ("T Pane", "T Additive", [0.2, 0.2, 0.2],  [-0.3, 0.8, 0.6])
+    ):
+        call("create_shape", scene_name=scene, shape="box", name=name, size=size, position=position, motion_mode="none")
+        settle()
+        call("assign_mesh_material", scene_name=scene, mesh_name=name, material_name=material, render_preview=False)
+    settle(4)
+
+    def material_edit(name, **fields):
+        return lambda: call("edit_material", scene_name=scene, material_name=name, **fields)
+
+    def assign(name):
+        return lambda: call("assign_mesh_material", scene_name=scene, mesh_name="T Slab", material_name=name, render_preview=False)
+
+    def spot_draw_count():
+        return next(light for light in call("get_scene_lights", scene_name=scene)["lights"] if light["name"] == "Spot T").get("shadow_draw_count")
+
+    # (tag, edit, whether Spot T's pass redraws)
+    steps = [
+        ("tint_static",       lambda: None,                                                           False),
+        ("tint_opaque_edit",  material_edit("T Opaque", base_color=[0.9, 0.5, 0.1]),                   False),
+        ("tint_add_edit",     material_edit("T Additive", base_color=[0.3, 0.1, 0.3]),                 False),
+        ("tint_unused_edit",  material_edit("T Unused Leaf", diffuse_transmission=0.9),                False),
+        ("tint_leaf_edit",    material_edit("T Leaf", diffuse_transmission_color=[0.2, 0.2, 1.0]),     True),
+        ("tint_other_leaf",   assign("T Other Leaf"),                                                  True),
+        ("tint_first_leaf",   assign("T Leaf"),                                                        True),
+        ("tint_alpha_test",   material_edit("T Leaf", blending_mode="alpha_test", opacity=0.5),        True),
+        ("tint_cutoff",       material_edit("T Leaf", alpha_cutoff=0.8),                               True),
+        ("tint_occluder",     material_edit("T Leaf", blending_mode="opaque", bxdf_model="isotropic_brdf"), True),
+        ("tint_leaf_again",   material_edit("T Leaf", bxdf_model="leaf"),                              True),
+        ("tint_move",         lambda: call("set_node_transform", scene_name=scene, node_name="T Slab", space="world", translation=[0.0, 1.3, 0.2], rotation_xyzw=[0.0, 0.0, 0.0, 1.0]), True),
+    ]
+    failed = []
+    previous = None
+    for tag, edit, redraws in steps:
+        call("set_shadow_map_cache_enabled", enabled=True)
+        settle(2)
+        before = spot_draw_count()
+        edit()
+        settle(2)
+        after = spot_draw_count()
+        with_cache    = os.path.join(out_dir, f"{tag}_cache.png")
+        without_cache = os.path.join(out_dir, f"{tag}_no_cache.png")
+        call("capture_screenshot", path=with_cache)
+        call("set_shadow_map_cache_enabled", enabled=False)
+        settle()
+        call("capture_screenshot", path=without_cache)
+        mismatch = pixel_diff(with_cache, without_cache)
+        changed  = pixel_diff(previous, without_cache) if previous else None
+        print(f"{tag:16s} cache vs no cache: {mismatch} differing pixels; changed against the previous step: {changed}; Spot T's pass drawn {before} -> {after}")
+        if (mismatch != 0) or not before or ((after != before) != redraws):
+            failed.append(tag)
+        previous = without_cache
     return failed
 
 

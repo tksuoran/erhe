@@ -14,6 +14,7 @@
 // Draw_list_scene to reference its objects' materials into its set.
 
 #include "gpu_test_fixture.hpp"
+#include "scene_renderer_test_logging.hpp"
 
 #include "erhe_scene_renderer/material_buffer.hpp"
 #include "erhe_scene_renderer/material_set.hpp"
@@ -80,6 +81,7 @@ class Material_set_gpu_test : public Gpu_test
 protected:
     void SetUp() override
     {
+        initialize_scene_renderer_test_logging();
         Gpu_test::SetUp();
         build_environment();
     }
@@ -599,6 +601,89 @@ TEST_F(Material_set_gpu_test, vertex_colored_default_slot_carries_a_white_base_c
     EXPECT_FLOAT_EQ(base_color.r, 1.0f);
     EXPECT_FLOAT_EQ(base_color.g, 1.0f);
     EXPECT_FLOAT_EQ(base_color.b, 1.0f);
+}
+
+// Catches: a write that no tint caster reads moving the shadow map cache's key (doc/erhe/shadows.md "Transparent shadows").
+TEST_F(Material_set_gpu_test, tint_caster_serial_ignores_the_materials_no_tint_caster_uses)
+{
+    const std::shared_ptr<Material> opaque   = make_material("Opaque",   glm::vec3{1.0f, 0.0f, 0.0f});
+    const std::shared_ptr<Material> additive = make_material("Additive", glm::vec3{1.0f, 0.0f, 0.0f});
+    const std::shared_ptr<Material> unused   = make_material("Unused",   glm::vec3{1.0f, 0.0f, 0.0f});
+    const std::shared_ptr<Material> leaf     = make_material("Leaf",     glm::vec3{1.0f, 0.0f, 0.0f});
+    additive->set_blending_mode(erhe::primitive::Material_blending_mode::add);
+    unused  ->set_bxdf_model   (erhe::primitive::Bxdf_model::leaf);
+    leaf    ->set_bxdf_model   (erhe::primitive::Bxdf_model::leaf);
+
+    Material_set set{make_create_info("set")};
+    const Material_list library{opaque, additive, unused, leaf};
+    const Material_list used   {opaque, additive, leaf};
+    set.sync_library(std::span<const std::shared_ptr<Material>>{library});
+    set.sync_object_materials(1u, std::span<const std::shared_ptr<Material>>{used});
+    update(set);
+
+    const uint64_t serial = set.get_tint_caster_serial();
+    for (const std::shared_ptr<Material>& material : {opaque, additive, unused}) {
+        const std::size_t write_count = set.get_write_count();
+        material->set_base_color(glm::vec3{0.0f, 1.0f, 0.0f});
+        update(set);
+        EXPECT_EQ(set.get_write_count(), write_count + 1) << material->get_name();
+        EXPECT_EQ(set.get_tint_caster_serial(), serial) << material->get_name();
+    }
+    update(set);
+    EXPECT_EQ(set.get_tint_caster_serial(), serial);
+
+    leaf->set_base_color(glm::vec3{0.0f, 1.0f, 0.0f});
+    update(set);
+    EXPECT_EQ(set.get_tint_caster_serial(), serial + 1);
+    update(set);
+    EXPECT_EQ(set.get_tint_caster_serial(), serial + 1);
+}
+
+// Catches: a missed invalidation of the cached tint maps, per way a tint caster's records can change.
+TEST_F(Material_set_gpu_test, tint_caster_serial_moves_with_every_record_a_tint_caster_reads)
+{
+    const std::shared_ptr<Material> material = make_material("Material", glm::vec3{1.0f, 0.0f, 0.0f});
+    const std::shared_ptr<Material> layer    = make_material("Layer",    glm::vec3{1.0f, 0.0f, 0.0f});
+    const std::shared_ptr<Material> late     = make_material("Late",     glm::vec3{1.0f, 0.0f, 0.0f});
+    late->set_blending_mode(erhe::primitive::Material_blending_mode::alpha_blend);
+
+    Material_set set{make_create_info("set")};
+    const Material_list library{material, layer, late};
+    const Material_list used   {material};
+    set.sync_library(std::span<const std::shared_ptr<Material>>{library});
+    set.sync_object_materials(1u, std::span<const std::shared_ptr<Material>>{used});
+    update(set);
+
+    uint64_t serial = set.get_tint_caster_serial();
+    const auto expect_moved = [&](const char* what) {
+        update(set);
+        EXPECT_GT(set.get_tint_caster_serial(), serial) << what;
+        serial = set.get_tint_caster_serial();
+    };
+
+    material->set_blending_mode(erhe::primitive::Material_blending_mode::alpha_test);
+    expect_moved("an opaque material becomes a tint caster's");
+    material->set_alpha_cutoff(0.75f);
+    expect_moved("alpha cutoff");
+    material->notify_texture_rebaked();
+    expect_moved("a texture behind a slot changed");
+
+    erhe::primitive::Layer_materials layers{};
+    layers[0] = layer;
+    material->set_layer_materials(layers);
+    expect_moved("the layer list");
+    layer->set_opacity(0.25f);
+    expect_moved("an opaque layer material of a tint caster's material");
+
+    late->set_opacity(0.5f);
+    update(set);
+    EXPECT_EQ(set.get_tint_caster_serial(), serial) << "a material no object uses";
+    set.sync_object_materials(2u, std::span<const std::shared_ptr<Material>>{Material_list{late}});
+    late->set_opacity(0.25f);
+    expect_moved("an edit in the frame an object takes the material");
+
+    set.invalidate();
+    expect_moved("invalidate()");
 }
 
 } // namespace erhe::scene_renderer::test

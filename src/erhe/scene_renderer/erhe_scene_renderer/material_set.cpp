@@ -1,6 +1,7 @@
 #include "erhe_scene_renderer/material_set.hpp"
 
 #include "erhe_scene_renderer/material_buffer.hpp"
+#include "erhe_scene_renderer/shadow_caster_class.hpp"
 
 #include "erhe_graphics/command_buffer.hpp"
 #include "erhe_graphics/compute_command_encoder.hpp"
@@ -209,6 +210,35 @@ auto Material_set::get_written_byte_count() const -> std::size_t
     return m_gpu ? m_gpu->written_byte_count : 0;
 }
 
+auto Material_set::get_tint_caster_serial() const -> uint64_t
+{
+    return m_tint_caster_serial;
+}
+
+auto Material_set::has_tint_caster_change() const -> bool
+{
+    const auto is_changed = [](const Material_slot& slot) -> bool {
+        return slot.recorded_serial != slot.material->get_change_serial();
+    };
+    for (const Material_slot& slot : m_materials) {
+        if (!slot.alive || !slot.material || (slot.use_count == 0)) {
+            continue;
+        }
+        if (get_shadow_caster_class(slot.material.get(), Shadow_tint::enabled) != Shadow_caster_class::tint) {
+            continue;
+        }
+        if (is_changed(slot)) {
+            return true;
+        }
+        for (const uint32_t layer_index : slot.layer_slots) {
+            if ((layer_index != Material_slot_id::invalid_index) && is_changed(m_materials[layer_index])) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 void Material_set::invalidate()
 {
     if (m_gpu) {
@@ -247,6 +277,11 @@ void Material_set::update(erhe::graphics::Command_buffer& command_buffer)
         // The copy and heap already current serve this frame too.
         m_gpu->publish();
         return;
+    }
+
+    // Before the loop below records the serials.
+    if (m_gpu->force_dirty || has_tint_caster_change()) {
+        ++m_tint_caster_serial;
     }
 
     m_membership_dirty = false;
