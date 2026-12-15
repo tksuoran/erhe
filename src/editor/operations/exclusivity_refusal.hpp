@@ -41,6 +41,12 @@ class Physics_binding_write_guard
 public:
     explicit Physics_binding_write_guard(const App_context& context);
 
+    // Before the write: a plain value is refused without touching the item; empty for what only the write can tell.
+    [[nodiscard]] auto get_refusal_of(
+        const erhe::Item_base&                     item,
+        const erhe::property::Dependency_property& property,
+        const erhe::property::Property_value&      value
+    ) const -> std::string;
     void watch(const erhe::Item_base& item);
     [[nodiscard]] auto get_refusal() const -> std::string;
 

@@ -583,6 +583,9 @@ Part A, animatable properties (S1 - S10); none depends on part B.
   "now" column. Checks: unit cases for each refusal reason and for a
   declared property; `test_animation_apply.cpp` still passes; the USD
   attribute cases of F12.
+  A loaded channel on a value of the physics groups (the physics plan's E4) is
+  not refused by any code yet: say here what an import does with a channel on a
+  property without the flag.
 - S3 Lights and cameras (N3 tier 1, A1): the flags, and what A1 finds
   missing in the change hooks. Checks: a unit case per property that the
   light snapshot or the camera projection reads the animated value and the
@@ -603,6 +606,9 @@ Part A, animatable properties (S1 - S10); none depends on part B.
   expression refusals with their text; a target of another scene refused; a
   save made at a paused pose and its reload give the keys and the authored
   values (A11, Z2). Depends on S1, S2, S9.
+  The funnel asks the physics plan's E3 per property: a transform component
+  with `Exclusivity_change::add_transform_channel`, every other value with
+  `add_channel`, which a body below the node does not refuse.
 - S7 Properties rows (K3, K4): the key mark and its cache, the four context
   menu entries, autokey at the end of a row edit, adoption at its start.
   Files: `windows/dependency_property_rows.cpp`, `animation/
@@ -630,6 +636,9 @@ Part B, the sequence (S11 - S20).
   the transport and read tools are in it. Checks: MCP cases - two scenes
   play different animations at once and stop independently; N frames of play twice from
   stop give identical poses; the two existing target-clearing cases.
+  `Animation_structure_operation::apply()` takes the pose of a dropped channel
+  off only when the one `Animation_player` holds the animation; the test
+  becomes "applied in its scene".
 - S12 Sequence model (C1 - C5, C8): `Animation_sequence`, tracks, clips as
   sub-objects, `get_clip_local_time()`, the lane build and the placement
   refusal. Files: new `erhe_scene/animation_sequence.*`, `erhe_item/

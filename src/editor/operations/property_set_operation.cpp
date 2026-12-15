@@ -215,11 +215,19 @@ void Property_set_operation::execute(App_context& context)
     if (!m_refusal.empty()) {
         return;
     }
-    adopt_userships(context);
     Physics_binding_write_guard guard{context};
     if (m_item && !m_sub_object.has_value()) {
+        const erhe::property::Property_value* const value = m_after.has_value() ? std::get_if<erhe::property::Property_value>(&m_after.value()) : nullptr;
+        if (value != nullptr) {
+            std::string value_refusal = guard.get_refusal_of(*m_item, m_property, *value);
+            if (!value_refusal.empty()) {
+                set_refused(std::move(value_refusal));
+                return;
+            }
+        }
         guard.watch(*m_item);
     }
+    adopt_userships(context);
     const bool applied = apply(context, m_after);
     if (std::string binding_refusal = guard.get_refusal(); !binding_refusal.empty()) {
         static_cast<void>(apply(context, m_before));
@@ -360,11 +368,18 @@ void Property_set_apply_operation::adopt_userships(App_context& context)
 void Property_set_apply_operation::execute(App_context& context)
 {
     log_operations->trace("Op Execute {}", describe());
-    adopt_userships(context);
     Physics_binding_write_guard guard{context};
     for (const Target& target : m_targets) {
+        for (const erhe::property::Property_set::Entry& entry : m_values.entries()) {
+            std::string value_refusal = guard.get_refusal_of(*target.item, *entry.property, entry.value);
+            if (!value_refusal.empty()) {
+                set_refused(std::move(value_refusal));
+                return;
+            }
+        }
         guard.watch(*target.item);
     }
+    adopt_userships(context);
     for (const Target& target : m_targets) {
         const erhe::property::Dependency_object::Change_batch batch{*target.item};
         for (const erhe::property::Property_set::Entry& entry : m_values.entries()) {

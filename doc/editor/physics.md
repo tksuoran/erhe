@@ -336,7 +336,7 @@ that would break the rule is refused and leaves nothing behind:
 | Edit | Where it is refused |
 |---|---|
 | a key ("+ Key", autokey, MCP `animation_create_key`) | `get_keying_refusal()`, before `key_nodes()` changes the animation |
-| a value, an expression, a cleared or a pasted value that binds the node, a variant's value, the binding of a geometry graph whose bake has a body | `Property_set_operation`, `Property_set_apply_operation`: the write is taken back |
+| a value, an expression, a cleared or a pasted value that binds the node, a variant's value, the binding of a geometry graph whose bake has a body | `Property_set_operation`, `Property_set_apply_operation`: a plain value before the write; what only the write can tell is taken back |
 | placement (brush, kit, prefab, character, pickup), paste, duplicate, the paste of an animation | `Item_insert_remove_operation`, the insert |
 | a move in the Hierarchy, grouping | `Item_parent_change_operation` |
 | Merge, a mesh operation whose node lost its body meanwhile, Replace of a kit piece | `Merge_operation`, `Mesh_operation`, `Kit_piece_parameters_operation` |

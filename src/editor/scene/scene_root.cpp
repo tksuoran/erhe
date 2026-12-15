@@ -3833,9 +3833,10 @@ void Scene_root::unregister_prim(const std::shared_ptr<erhe::Typed>& prim)
     }
 }
 
-void Scene_root::on_prim_moved(erhe::Typed&)
+void Scene_root::on_prim_moved(erhe::Typed& prim)
 {
-    if (m_scene_exclusivity) {
+    // Only a physics-bound node meets the channels above it, so no other move changes a conflict.
+    if (m_scene_exclusivity && (find_physics_bound_node(prim) != nullptr)) {
         m_scene_exclusivity->mark_stale();
     }
 }

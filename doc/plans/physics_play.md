@@ -415,8 +415,9 @@ This section is the one statement of the rule for both plans.
   values) take no channel. The editor's keying makes no such channel today
   (F6), and the animation plan's N1 keeps it so: none of them is declared
   animatable. This plan adds a check of it and no code.
-- E5 One predicate states E3, `get_exclusivity_refusal(scene, node, change)`
-  with `Exclusivity_change::add_channel | add_body | reparent`
+- E5 One predicate states E3, `get_exclusivity_refusal(animations, item,
+  change, details)` with `Exclusivity_change::add_channel |
+  add_transform_channel | add_body | reparent`
   (`src/editor/scene/animation_physics_exclusivity.hpp`), and one scan built
   on it lists a scene's conflicts, `collect_exclusivity_conflicts(scene,
   out_conflicts)`. They are applied:

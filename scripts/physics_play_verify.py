@@ -1538,8 +1538,12 @@ def check_conflicts_playback_and_ends(editor, work, scene):
     start = scene.transforms(names)
     scene.call("animation_playback", animation="Clip", action="play")
     editor.wait_frames(20)
-    shown = scene.transforms(names)
-    check("conflicts: the animation plays and the bodies follow", (shown["Hit"] != start["Hit"]) and (shown["Load"][2] != start["Load"][2]), "")
+    scene.call("animation_playback", animation="Clip", action="pause")
+    editor.wait_frames(3)
+    shown   = scene.transforms(names)
+    strayed = scene.bodies_rest_at_nodes(("Hit", "Load"))
+    check("conflicts: the animation plays and the bodies follow",
+          (shown["Hit"] != start["Hit"]) and (shown["Load"][2] != start["Load"][2]) and (strayed == []), f"{strayed}")
     editor.call("animation_playback", {"action": "stop"})
     editor.wait_frames(3)
     check("conflicts: its stop leaves the authored transforms and the bodies at their nodes",

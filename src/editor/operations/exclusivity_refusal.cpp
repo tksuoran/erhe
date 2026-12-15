@@ -84,9 +84,13 @@ auto get_scene_exclusivity_refusal(const erhe::Hierarchy& item, const Exclusivit
     if (!library) {
         return {};
     }
-    const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{library->mutex};
-    const Animation_span animations{library->get_all<erhe::scene::Animation>()};
-    std::string          refusal = get_exclusivity_refusal(animations, item, change, details);
+    // Copied: the questions read effective values, which may run handlers that take the library's mutex.
+    std::vector<std::shared_ptr<erhe::scene::Animation>> animations;
+    {
+        const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{library->mutex};
+        animations = library->get_all<erhe::scene::Animation>();
+    }
+    std::string refusal = get_exclusivity_refusal(animations, item, change, details);
     if (!refusal.empty() || (change != Exclusivity_change::reparent)) {
         return refusal;
     }
@@ -129,6 +133,15 @@ auto get_value_write_refusal(const erhe::Item_base& item, const erhe::property::
 Physics_binding_write_guard::Physics_binding_write_guard(const App_context& context)
     : m_recording{is_authoring(context)}
 {
+}
+
+auto Physics_binding_write_guard::get_refusal_of(
+    const erhe::Item_base&                     item,
+    const erhe::property::Dependency_property& property,
+    const erhe::property::Property_value&      value
+) const -> std::string
+{
+    return m_recording ? get_value_write_refusal(item, property, value) : std::string{};
 }
 
 void Physics_binding_write_guard::watch(const erhe::Item_base& item)
