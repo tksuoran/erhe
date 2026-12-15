@@ -69,11 +69,8 @@ public:
         Terrain_chunk_change                         change
     ) -> std::size_t;
 
-    // Takes every chunk out of the terrain and its mesh out of the scene, its body with it; returns the chunks.
-    [[nodiscard]] auto detach_chunks(App_context& context, Terrain& terrain) -> Terrain_chunk_map;
-    // update_collision() after Terrain::swap_data(): a body's previous surface is that of `previous_chunks`, the detached
-    // chunks of the previous sample spacing.
-    auto update_swapped_collision(App_context& context, Terrain& terrain, const Terrain_chunk_map& previous_chunks, float previous_spacing) -> std::size_t;
+    // Takes every chunk out of the terrain and its mesh out of the scene, its body with it.
+    void detach_chunks(App_context& context, Terrain& terrain);
 
     // Takes every chunk's surface indices of the terrain's collision level and marks its collision dirty.
     void set_collision_indices(Terrain& terrain);
@@ -123,12 +120,6 @@ private:
     [[nodiscard]] auto get_changed_bounds(const Terrain& terrain, const erhe::terrain::Sample_rectangle& changed) const -> erhe::math::Aabb;
     // World height of the collision surface at the position's (x, z); empty where no chunk body is.
     [[nodiscard]] auto get_collision_surface_height(const Terrain& terrain, const glm::vec3& position) const -> std::optional<float>;
-    // Builds the dirty chunks' bodies and, while the scene simulates, lifts what they buried; returns the bodies built.
-    // previous_height(local x, z) is the surface before, empty where none was.
-    template <typename Previous_height>
-    auto build_collision(App_context& context, Terrain& terrain, const Previous_height& previous_height) -> std::size_t;
-    template <typename Previous_height>
-    auto lift_buried_bodies(const Terrain& terrain, const Previous_height& previous_height) -> std::size_t;
 
     Scene_root&                              m_scene_root;
     std::vector<Terrain*>                    m_terrains;
@@ -155,15 +146,7 @@ private:
     // terrain enters and at each export settings change.
     erhe::terrain::Walkability_parameters    m_walkability_parameters{};
     std::size_t                              m_walkability_view_count{0};
-    // The chunks update_collision() builds, with the surface their previous body was built from.
-    class Built_chunk
-    {
-    public:
-        glm::ivec2                coordinate{0, 0};
-        Terrain_collision_surface previous_surface;
-    };
-    std::vector<Built_chunk>                 m_collision_built;
-    // A body shape build_collision() makes, valid during the call.
+    // A body shape update_collision() makes, valid during the call.
     class Collision_build
     {
     public:

@@ -197,9 +197,7 @@ The final pass ran on 2026-11-29 ("Final pass" below); what it left open:
   Tool Properties widgets during an open stroke; the ID renderer's hover
   normal on a chunk (`Scene_view::get_raytrace_normal()`, needs
   `id_renderer.enabled`).
-- Known limits: a stack of bodies taller than a rise is lifted only as far
-  as the new surface reaches; a body on a platform above a stroke is woken
-  though not moved; undoing a region add leaves a navigation mesh stale;
+- Known limits: undoing a region add leaves a navigation mesh stale;
   the open of a 1024 x 1024 sample terrain takes about 2.2 s on the main
   thread (1.7 s chunks, 0.47 s collision bodies), which under machine
   load passes the 5 s MCP timeout of `list_scenes` after `load_scene`;

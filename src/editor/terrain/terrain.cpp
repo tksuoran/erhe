@@ -432,8 +432,7 @@ auto Terrain::update_collision(App_context& context) -> std::size_t
 void Terrain::discard_collision_changes()
 {
     for (auto& [coordinate, chunk] : m_chunks) {
-        chunk.collision_dirty = false;
-        chunk.body_surface    = chunk.surface; // the same heights, and the previous soup is released
+        chunk.collision_dirty   = false;
         chunk.collision_changed = erhe::terrain::Sample_rectangle{};
     }
 }
@@ -747,9 +746,8 @@ auto Terrain::swap_data(App_context& context, std::unique_ptr<erhe::terrain::Ter
     ERHE_VERIFY(data);
     Terrain_system* const system = find_terrain_system(*this);
     ERHE_VERIFY(system != nullptr);
-    const float previous_spacing = m_data->get_sample_spacing();
-    // The chunk grid follows the sample spacing, so no chunk is kept; the detached ones hold the surface bodies rested on.
-    const Terrain_chunk_map previous_chunks = system->detach_chunks(context, *this);
+    // The chunk grid follows the sample spacing, so no chunk is kept.
+    system->detach_chunks(context, *this);
     std::swap(m_data, data);
     ++m_height_serial;
     // The container holds the regions at the other resolution.
@@ -764,7 +762,7 @@ auto Terrain::swap_data(App_context& context, std::unique_ptr<erhe::terrain::Ter
     write_terrain_uv_scale();
     Terrain_surface_rebuild rebuild{};
     rebuild.chunks = update_all_chunks(context);
-    rebuild.bodies = system->update_swapped_collision(context, *this, previous_chunks, previous_spacing);
+    rebuild.bodies = system->update_collision(context, *this);
     return rebuild;
 }
 

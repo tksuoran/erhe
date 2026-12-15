@@ -21,10 +21,8 @@ user's answers to "Questions for the user".
   root; a navigation seed is a flagged node. A sculpt stroke, a region
   remove, a resample and a move of the terrain leave all of them at their
   world poses; a height change makes the navigation mesh stale.
-- Dynamic bodies follow by the lift rule of `doc/editor/terrain.md`
-  "Collision" at every collision build (a stroke's end, its undo and redo,
-  region operations, a resample); the lift is physics state, recomputed at
-  each side and in no undo entry. A lowered or removed surface wakes them.
+- Dynamic bodies stay at their nodes while the scene is stopped; each play's
+  start lifts those below the surface (`doc/editor/terrain.md` "Collision").
 - `Terrain_stroke::end()` runs one `Terrain_stroke_operation` in the
   stroke's live edit; its record holds both sides of the changed 32 x 32
   sample tiles. Height reads: `Terrain::get_world_height()`,
@@ -108,7 +106,7 @@ Content becomes a child of the terrain item or of a chunk.
 - Orientation: upright (the pose's rotation kept) or tilted to the new
   normal as Snap To Surface orients. A knows which pieces were oriented; B
   can only compare the node's up axis with the old normal.
-- Live or at the end: the collision surface and the body lift follow at
+- Live or at the end: the collision surface follows at
   the stroke's end (E2). Following per dab moves nodes on every frame of a
   drag (transform observers, the foliage index queue, raytrace instances)
   and needs the cancel to put them back.
@@ -119,8 +117,8 @@ Content becomes a child of the terrain item or of a chunk.
 - Chains: a node below a node that follows rides the scene graph (S3.1),
   so the walk tests a node and descends only where the node does not
   follow. A crate on a table on the terrain rides the table.
-- Physics: a node with a dynamic body is moved by the lift rule and by
-  the simulation alone; a node with a static or kinematic body follows as
+- Physics: a node with a dynamic body is moved by a play alone (its start's
+  lift and the simulation); a node with a static or kinematic body follows as
   a node and its body with it.
 
 ## Recommendation

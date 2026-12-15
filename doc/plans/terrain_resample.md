@@ -109,8 +109,8 @@ coder chose, each written into the document that holds the behavior:
   mean is `(a + b) * 0.5f`. The `get_height()` comparison of S4.1 allows 8
   epsilon of the quad's largest height (`doc/erhe/terrain.md` "Resampling").
 - The operation swaps whole `Terrain_data` objects and rebuilds every chunk
-  and body, since the chunk grid follows the spacing; the bodies the new
-  surface buried are lifted against the detached chunks' surfaces
+  and body, since the chunk grid follows the spacing; the next play's start
+  lifts the bodies the new surface buried
   (`doc/editor/terrain.md` "Operations", "Collision").
 - Storage: each swap marks every region dirty in both stored sets
   (`doc/editor/terrain.md` "Storage").

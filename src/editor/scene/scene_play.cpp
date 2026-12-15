@@ -285,6 +285,8 @@ auto play_scene(App_context& context, Scene_root& scene_root, const Play_options
         return result;
     }
     end_drags(context, scene_root);
+    // A terrain setting an undo of this frame wrote: no body may be built after the play's start has lifted the sunken ones.
+    scene_root.get_terrain_system().apply_written_surfaces(context);
     scene_root.get_scene_play().play(options);
     result.started = true;
     context.app_message_bus->scene_play.send_message(Scene_play_message{.scene_root = scene_root.shared_from_this()});

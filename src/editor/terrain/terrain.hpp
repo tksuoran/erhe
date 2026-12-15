@@ -37,7 +37,6 @@ class Texture_map_job;
 class Terrain_collision_surface
 {
 public:
-    [[nodiscard]] auto is_empty   () const -> bool;
     [[nodiscard]] auto get_indices() const -> const std::uint32_t*;
     // The height at a position relative to the chunk's first sample; empty outside the triangles.
     [[nodiscard]] auto get_height (glm::vec2 chunk_position) const -> std::optional<float>;
@@ -49,7 +48,7 @@ public:
     std::size_t                                       index_count{0};
 };
 
-// One chunk: its mesh, the extremes of the heights its surface draws and its collision surfaces.
+// One chunk: its mesh, the extremes of the heights its surface draws and its collision surface.
 class Terrain_chunk
 {
 public:
@@ -57,8 +56,6 @@ public:
     glm::vec2                          height_range{0.0f, 0.0f};
     // The collision surface of the current heights and collision level.
     Terrain_collision_surface          surface;
-    // The surface the body was built from; empty before the first build.
-    Terrain_collision_surface          body_surface;
     // The heights changed since the body was built (or it has none).
     bool                               collision_dirty{true};
     // The samples whose triangles changed since the body was built, in grid coordinates; the build wakes over them.

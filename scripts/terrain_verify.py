@@ -33,12 +33,14 @@ Launches a headless editor (ERHE_AI_DRIVER=1, stopped by its own pid) and checks
   within 1 mm, those from above at the distance of raycast on the chunk meshes; a removed region takes its quads out
   of the ray and undo brings them back; a moved terrain is hit at its new place and not at the old one; the tool
   refuses invalid arguments; the group logs no warning or error;
-- collision: a new terrain has one static body per chunk, which the body tools refuse; a dynamic box dropped on the
-  flat terrain rests at the surface and sleeps, one beside it falls; a box on a raised plateau rests on it; a stroke
-  lowering the ground under the sleeping box wakes it onto the lowered surface at the stroke's end and the undo pushes
-  it back up; a 3 m rise lifts a resting box onto it; a long box over a neighbour chunk wakes; collision levels 1 and 4
-  rebuild every body and no chunk, the boxes keep resting, a small box under the higher level 4 surface is lifted,
-  undo restores the level; removing a region drops the box resting on it while the box beside keeps resting; a moved
+- collision: the scene is edited while stopped and plays to show the bodies. A new terrain has one static body per
+  chunk, which the body tools refuse; a dynamic box dropped on the
+  flat terrain rests at the surface and sleeps, one beside it falls; a box on a raised plateau rests on it; after a stroke
+  lowers the ground under the box the play brings it onto the lowered surface, undo and redo of both give each side back,
+  and ground raised back into it pushes it up; the play after a 3 m rise lifts a resting box onto it, a stack as one;
+  boxes a stroke does not bury keep their positions; collision levels 1 and 4
+  rebuild every body and no chunk, the boxes keep resting, a small box under the higher level 4 surface is lifted, also
+  when a redo writes the level in the frame of the play's start, undo restores the level; removing a region drops the box resting on it while the box beside keeps resting; a moved
   terrain carries its collision, also moved down under a sleeping box; a box on a deleted static slab falls; deleting
   the terrain drops its box and its undo restores the bodies; the terrain item refuses a rigid body; the glTF file holds no chunk and only the box's physics; the opened terrain has its level and bodies and
   holds a dropped box; closing the scene releases its items; the group logs no warning or error;
@@ -193,7 +195,7 @@ Launches a headless editor (ERHE_AI_DRIVER=1, stopped by its own pid) and checks
   follows), a box beyond the stroke and an empty stay; joined blocks and a row of three joined walls move rigidly with
   their first piece, joins kept, and a raise under the middle wall alone moves none; a prefab instance with an empty
   root follows as one node with its parts' local transforms unchanged; the static box's
-  body follows its node; a dynamic box is lifted by the lift rule alone; undo and redo put the heights and every pose
+  body follows its node; a dynamic box stays until a play's start lifts it; undo and redo put the heights and every pose
   back together; a lower moves the same boxes back; move_content false and a walkability stroke move nothing; the
   Terrain tool's release follows, its Escape and Move Content off move nothing; the walk over about 2,000 meshes is
   logged with its time; the log has no warning or error besides the GPU timer pool warning;
@@ -213,6 +215,7 @@ Usage: python3 scripts/terrain_verify.py [--editor <binary>] [--only-create] [--
 """
 
 import argparse
+import contextlib
 import json
 import math
 import re
@@ -1189,7 +1192,7 @@ FLAT_POINT       = (12.0, 100.0)
 RAISE_POINT      = (44.0, 100.0)
 # A gentle hill in chunk (1, 1), clear of the boxes of the region checks.
 SLOPE_POINT      = (88.0, 80.0)
-# Box3D's slope box: frames per poll, the bound on frames until it sleeps again and how far it may move meanwhile.
+# A box woken by a play: frames per poll, the bound on frames until it sleeps again and how far it may move meanwhile.
 SLOPE_POLL_FRAMES     = 6
 SLOPE_RESLEEP_FRAMES  = 120
 SLOPE_TOLERANCE       = 1.0e-3
@@ -1205,7 +1208,7 @@ REDO_POINT           = (104.5, 48.0)
 REDO_STACK_POINT     = (107.5, 48.0)
 REDO_RISE            = 2.0
 REDO_UNRELATED_POINT = (80.0, 24.0)
-# The lift rule's resting_contact_depth (terrain_system.cpp): a resting box settles up to 0.004 m in (Jolt), 0.005 m above (Box3D).
+# How far from the surface a resting box may be: it settles up to 0.004 m in (Jolt), 0.005 m above (Box3D).
 RESTING_CONTACT_DEPTH = 0.02
 
 
@@ -1219,6 +1222,45 @@ def settle(editor, seconds):
     editor.wait_idle()
 
 
+@contextlib.contextmanager
+def playing(editor, scene, end="keep"):
+    """The scene plays inside the block. `end`: "keep" records the moved nodes as one undo entry, "revert" puts them
+    back and records nothing."""
+    editor.wait_idle()
+    editor.call("physics_play", {"scene_name": scene})
+    try:
+        yield
+    finally:
+        editor.call("physics_stop", {"scene_name": scene, "result": end})
+        editor.wait_idle()
+
+
+def play_for(editor, scene, seconds, end="keep"):
+    with playing(editor, scene, end):
+        settle(editor, seconds)
+
+
+def play_until_asleep(editor, scene, node_id, end="keep"):
+    """Plays until the box sleeps, at most 40 s; returns its state at the end of the play."""
+    with playing(editor, scene, end):
+        state = {}
+        for _ in range(40):
+            settle(editor, 1.0)
+            state = body_state(editor, scene, node_id)
+            if state.get("is_active") is False:
+                break
+    return state
+
+
+def moved_by(state, reference):
+    return max(abs(p - q) for p, q in zip(state.get("position", [math.inf] * 3), reference.get("position", [0.0] * 3)))
+
+
+def rests_again(state, reference):
+    """A play wakes every body: it sleeps again where it lay."""
+    return (state.get("is_active") is False) and (moved_by(state, reference) <= SLOPE_TOLERANCE)
+
+
 def drop_box(editor, scene, name, x, y, z, half=BOX_HALF):
     reply = editor.call("create_shape", {"scene_name": scene, "shape": "box", "size": [2.0 * half] * 3, "position": [x, y, z],
                                          "motion_mode": "dynamic", "name": name})
@@ -1226,9 +1268,6 @@ def drop_box(editor, scene, name, x, y, z, half=BOX_HALF):
     node_id = reply.get("node_id", reply.get("id"))
     if node_id is None:
         node_id = next(n["id"] for n in editor.call("get_scene_nodes", {"scene_name": scene})["nodes"] if n["name"] == name)
-    # A body made by a tool enters the world asleep.
-    editor.call("wake_physics_bodies", {"scene_name": scene, "node_ids": [node_id]})
-    editor.wait_idle()
     return node_id
 
 
@@ -1250,8 +1289,8 @@ def check_rest(label, y, expected, tolerance=0.05):
 
 
 def run_collision(editor):
-    """Chunk collision bodies (doc/editor/terrain.md "Collision"): dynamic boxes rest on the terrain surface and follow
-    strokes, undo, region removal, a moved terrain, the collision level and a save and open."""
+    """Chunk collision bodies (doc/editor/terrain.md "Collision"): in the plays between the edits, dynamic boxes rest on
+    the terrain surface and follow strokes, undo, region removal, a moved terrain, the collision level and a save and open."""
     scene = create_scene(editor)
     editor.call("terrain_create", dict(COLLISION_ARGS, scene_name=scene))
     editor.wait_idle()
@@ -1276,12 +1315,11 @@ def run_collision(editor):
     check("collision: a chunk's body is static and the body tools refuse the chunk",
           (chunk_body.get("motion_mode") == "static") and (refusal is not None), f"body {chunk_body}, refusal {str(refusal)[:160]}")
 
-    editor.call("toggle_physics", {"enabled": True})
     editor.call("advance_time", {"mode": "manual"})
     try:
         flat_box = drop_box(editor, scene, "flat box", FLAT_POINT[0], surface + 5.0, FLAT_POINT[1])
         beside_box = drop_box(editor, scene, "beside box", -10.0, surface + 5.0, 20.0)
-        settle(editor, 3.0)
+        play_for(editor, scene, 3.0)
         check_rest("a box dropped on the flat terrain rests at the surface plus its half size", body_y(editor, scene, flat_box), surface + BOX_HALF)
         beside_y = body_y(editor, scene, beside_box)
         check("collision: a box dropped beside the terrain falls past its surface", (beside_y is not None) and (beside_y < surface - 10.0), f"y {beside_y}")
@@ -1294,7 +1332,7 @@ def run_collision(editor):
         bodies, chunks, dirty, _ = collision_counts(editor, scene)
         check("collision: after a stroke every chunk has its body and none is dirty", (bodies == chunks) and (dirty == 0), f"{bodies}, {chunks}, {dirty}")
         plateau_box = drop_box(editor, scene, "plateau box", 40.0, surface + rise + 5.0, 40.0)
-        settle(editor, 3.0)
+        play_for(editor, scene, 3.0)
         check_rest("a box dropped on the raised plateau rests on the plateau", body_y(editor, scene, plateau_box), surface + rise + BOX_HALF)
 
         # Bodies a stroke does not bury stay untouched: a box on a static slab under the terrain and a box on a gentle
@@ -1303,7 +1341,8 @@ def run_collision(editor):
                                                   "motion_mode": "static", "name": "slab under"})
         editor.wait_idle()
         slab_under_id = slab_under.get("node_id", slab_under.get("id"))
-        under_box = drop_box(editor, scene, "under box", 20.0, surface - 10.0, 30.0)
+        # On the slab from the start: a body below the surface that rests on nothing is lifted at a play's start.
+        under_box = drop_box(editor, scene, "under box", 20.0, surface - 12.0 + 0.25 + BOX_HALF, 30.0)
         platform = editor.call("create_shape", {"scene_name": scene, "shape": "box", "size": [4.0, 0.5, 4.0], "position": [55.0, surface + 20.0, 55.0],
                                                 "motion_mode": "static", "name": "platform"})
         editor.wait_idle()
@@ -1311,7 +1350,7 @@ def run_collision(editor):
         platform_box = drop_box(editor, scene, "platform box", 55.0, surface + 22.0, 55.0)
         stroke(editor, scene, COLLISION_NAME, "raise", [list(SLOPE_POINT)], radius=15.0, strength=3.0, falloff=1.0, time_step=1.0)
         slope_box = drop_box(editor, scene, "slope box", SLOPE_POINT[0] + 6.0, surface + 4.0, SLOPE_POINT[1])
-        settle(editor, 4.0)
+        play_for(editor, scene, 4.0)
         under_before = body_state(editor, scene, under_box)
         platform_before = body_state(editor, scene, platform_box)
         slope_before = body_state(editor, scene, slope_box)
@@ -1320,59 +1359,55 @@ def run_collision(editor):
         under_after = body_state(editor, scene, under_box)
         slope_after = body_state(editor, scene, slope_box)
         platform_after = body_state(editor, scene, platform_box)
-        check("collision: a sleeping box on a static platform 20 m above the terrain keeps its position through a raise right below it",
+        with playing(editor, scene, "revert"):
+            settle(editor, SLOPE_RESLEEP_FRAMES / 60.0)
+            under_played, slope_played, platform_played = [body_state(editor, scene, box) for box in (under_box, slope_box, platform_box)]
+        check("collision: a sleeping box on a static platform 20 m above the terrain keeps its position through a raise right below it, and through the play after it",
               (platform_before.get("is_active") is False)
-              and (platform_after.get("position") == platform_before.get("position")) and (abs(platform_before["position"][1] - (surface + 20.0 + 0.25 + BOX_HALF)) <= 0.05),
-              f"before {platform_before.get('position')} {platform_before.get('is_active')}, after {platform_after.get('position')} {platform_after.get('is_active')}")
-        check("collision: a sleeping box on a static slab 12 m under the terrain keeps its position and sleeps through a raise 42 m away in its chunk",
+              and (platform_after.get("position") == platform_before.get("position")) and (abs(platform_before["position"][1] - (surface + 20.0 + 0.25 + BOX_HALF)) <= 0.05)
+              and rests_again(platform_played, platform_before),
+              f"before {platform_before.get('position')} {platform_before.get('is_active')}, after {platform_after.get('position')} {platform_after.get('is_active')}, "
+              f"played {platform_played.get('position')} {platform_played.get('is_active')}")
+        check("collision: a sleeping box on a static slab 12 m under the terrain keeps its position and sleeps through a raise 42 m away in its chunk, and stays there in the play after it",
               (under_before.get("is_active") is False) and (under_after.get("is_active") is False)
-              and (under_after.get("position") == under_before.get("position")) and (abs(under_before["position"][1] - (surface - 12.0 + 0.25 + BOX_HALF)) <= 0.05),
-              f"before {under_before.get('position')} {under_before.get('is_active')}, after {under_after.get('position')} {under_after.get('is_active')}")
-        if slope_before.get("physics_library") == "box3d":
-            # Box3D wakes every body touching a static shape that changes (doc/erhe/physics.md, the Box3D table): the box
-            # wakes, keeps its position and sleeps again.
-            slope_frames, slope_settled = 0, slope_after
-            while (slope_settled.get("is_active") is not False) and (slope_frames < SLOPE_RESLEEP_FRAMES):
-                settle(editor, SLOPE_POLL_FRAMES / 60.0)
-                slope_frames += SLOPE_POLL_FRAMES
-                slope_settled = body_state(editor, scene, slope_box)
-            moved = max(abs(p - q) for p, q in zip(slope_settled.get("position", [math.inf] * 3), slope_before.get("position", [0.0] * 3)))
-            check(f"collision: a sleeping box on a slope (box3d) is woken by an unrelated stroke in its chunk, sleeps again within {SLOPE_RESLEEP_FRAMES} "
-                  f"frames and stays within {SLOPE_TOLERANCE} m of its position",
-                  (slope_before.get("is_active") is False) and (slope_after.get("is_active") is True) and (slope_settled.get("is_active") is False)
-                  and (moved <= SLOPE_TOLERANCE) and (slope_before["position"][1] > surface + BOX_HALF + 0.2),
-                  f"before {slope_before.get('position')} {slope_before.get('is_active')}, after {slope_after.get('is_active')}, "
-                  f"asleep again after {slope_frames} frames {slope_settled.get('is_active')}, moved {moved} m")
-        else:
-            check(f"collision: a sleeping box on a slope ({slope_before.get('physics_library')}) keeps its exact position and sleeps through an unrelated stroke in its chunk",
-                  (slope_before.get("is_active") is False) and (slope_after.get("is_active") is False) and (slope_after.get("position") == slope_before.get("position"))
-                  and (slope_before["position"][1] > surface + BOX_HALF + 0.2),
-                  f"before {slope_before.get('position')} {slope_before.get('is_active')}, after {slope_after.get('position')} {slope_after.get('is_active')}")
-        # A static body made next to a sleeping box removes no support: the box sleeps on.
-        flat_asleep = body_state(editor, scene, flat_box)
-        beside_static = editor.call("create_shape", {"scene_name": scene, "shape": "box", "size": [1.0, 1.0, 1.0],
-                                                     "position": [FLAT_POINT[0] + 2.0 * BOX_HALF, surface + BOX_HALF, FLAT_POINT[1]],
-                                                     "motion_mode": "static", "name": "beside static"})
-        editor.wait_idle()
-        beside_static_id = beside_static.get("node_id", beside_static.get("id"))
-        flat_after_static = body_state(editor, scene, flat_box)
-        check("collision: a static box created touching a sleeping box leaves it asleep where it was",
-              (flat_asleep.get("is_active") is False) and (flat_after_static.get("is_active") is False)
-              and (flat_after_static.get("position") == flat_asleep.get("position")), f"{flat_asleep.get('is_active')} -> {flat_after_static.get('is_active')}")
-        editor.call("delete_nodes", {"scene_name": scene, "ids": [beside_static_id, slab_under_id, under_box, slope_box, platform_id, platform_box]})
+              and (under_after.get("position") == under_before.get("position")) and (abs(under_before["position"][1] - (surface - 12.0 + 0.25 + BOX_HALF)) <= 0.05)
+              and rests_again(under_played, under_before),
+              f"before {under_before.get('position')} {under_before.get('is_active')}, after {under_after.get('position')} {under_after.get('is_active')}, "
+              f"played {under_played.get('position')} {under_played.get('is_active')}")
+        # Box3D wakes every body touching a static shape that changes (doc/erhe/physics.md, the Box3D table).
+        slope_library = slope_before.get("physics_library")
+        check(f"collision: a sleeping box on a slope ({slope_library}) keeps its exact position through an unrelated stroke in its chunk, asleep except on "
+              f"box3d, and in the play after it sleeps again within {SLOPE_RESLEEP_FRAMES} frames and stays within {SLOPE_TOLERANCE} m",
+              (slope_before.get("is_active") is False) and ((slope_after.get("is_active") is False) or (slope_library == "box3d"))
+              and (slope_after.get("position") == slope_before.get("position")) and (slope_before["position"][1] > surface + BOX_HALF + 0.2)
+              and rests_again(slope_played, slope_before),
+              f"before {slope_before.get('position')} {slope_before.get('is_active')}, after {slope_after.get('position')} {slope_after.get('is_active')}, "
+              f"played {slope_played.get('position')} {slope_played.get('is_active')}")
+        editor.call("delete_nodes", {"scene_name": scene, "ids": [slab_under_id, under_box, slope_box, platform_id, platform_box]})
         editor.wait_idle()
 
-        # Lowering the ground under the sleeping flat box: the box wakes and comes to rest on the new surface.
+        # Lowering the ground under the resting flat box: the box comes to rest on the new surface.
         sink = 0.4
         lowered = stroke(editor, scene, COLLISION_NAME, "lower", [list(FLAT_POINT)], radius=10.0, strength=sink, falloff=0.25, time_step=1.0)
-        settle(editor, 3.0)
+        play_for(editor, scene, 3.0)
         check_rest("after a stroke lowers the ground under the resting box, it rests on the lowered surface",
                    body_y(editor, scene, flat_box), surface - sink + BOX_HALF)
-        # Undo raises the ground into the box again: the solver pushes it back up onto the old surface.
+        # The undo of the play and of the stroke: the box is back on the old surface, which the bodies follow.
+        editor.call("undo")
         editor.call("undo")
         editor.wait_idle()
-        settle(editor, 3.0)
-        check_rest("after the undo of that stroke the ground pushes the box back up onto the old surface", body_y(editor, scene, flat_box), surface + BOX_HALF)
+        with playing(editor, scene, "revert"):
+            settle(editor, 3.0)
+            undone_y = body_y(editor, scene, flat_box)
+        check_rest("after the undo of the play and of that stroke the box rests on the old surface", undone_y, surface + BOX_HALF)
+        editor.call("redo")
+        editor.call("redo")
+        editor.wait_idle()
+        check_rest("after the redo of both it is back on the lowered surface", body_y(editor, scene, flat_box), surface - sink + BOX_HALF)
+        # Ground raised into the box by less than half its height: the solver pushes it up onto the surface.
+        stroke(editor, scene, COLLISION_NAME, "raise", [list(FLAT_POINT)], radius=10.0, strength=sink, falloff=0.25, time_step=1.0)
+        play_for(editor, scene, 3.0)
+        check_rest("after a stroke raises the ground back into the box, the play pushes it up onto the surface", body_y(editor, scene, flat_box), surface + BOX_HALF)
         check("collision: the lowering stroke was one recorded entry", lowered.get("recorded") is True, str(lowered.get("recorded")))
 
         run_collision_redo(editor, scene, surface)
@@ -1383,57 +1418,62 @@ def run_collision(editor):
         # Beside the rise, where collision level 4 lies 0.56 m above the sample grid (a cell corner is raised): more
         # than this box's height, so the box would end below that surface.
         level_box = drop_box(editor, scene, "level box", LEVEL_POINT[0], surface + 5.0, LEVEL_POINT[1], LEVEL_BOX_HALF)
-        # Centred over chunk (1, 0), reaching into chunk (0, 0).
-        long_box = editor.call("create_shape", {"scene_name": scene, "shape": "box", "size": [14.0, 0.5, 1.0], "position": [66.0, surface + 2.0, 10.0],
-                                                "motion_mode": "dynamic", "name": "long box"})
-        editor.wait_idle()
-        long_id = long_box.get("node_id", long_box.get("id"))
-        editor.call("wake_physics_bodies", {"scene_name": scene, "node_ids": [long_id]})
-        settle(editor, 3.0)
+        play_for(editor, scene, 3.0)
         check_rest("a box dropped where the rise will be rests on the flat ground", body_y(editor, scene, rise_box), surface + BOX_HALF)
         stroke(editor, scene, COLLISION_NAME, "raise", [list(RAISE_POINT)], radius=8.0, strength=3.0, falloff=0.25, time_step=1.0)
-        settle(editor, 3.0)
+        play_for(editor, scene, 3.0)
         check_rest("after a 3 m rise under the resting box it rests on the raised surface", body_y(editor, scene, rise_box), surface + 3.0 + BOX_HALF)
         check_rest("the box stacked on it stays stacked, one box higher", body_y(editor, scene, top_box), surface + 3.0 + 3.0 * BOX_HALF)
-        long_asleep = body_state(editor, scene, long_id).get("is_active")
-        stroke(editor, scene, COLLISION_NAME, "lower", [[56.0, 10.0]], radius=5.0, strength=0.2, falloff=0.25, time_step=1.0)
-        long_woken = body_state(editor, scene, long_id).get("is_active")
-        check("collision: a sleeping long box centred over chunk (1, 0) wakes when a stroke rebuilds only chunk (0, 0) under its end",
-              (long_asleep is False) and (long_woken is True), f"active before {long_asleep}, after {long_woken}")
 
         # Collision level 1 on the plateau, level 4 on the flat ground, then back.
         for level, tolerance in ((1, 0.1), (4, 0.05)):
             reply = editor.call("terrain_set_surface", {"scene_name": scene, "terrain_name": COLLISION_NAME, "collision_level": level})
             editor.wait_idle()
-            settle(editor, 2.0)
+            with playing(editor, scene, "revert"):
+                settle(editor, 2.0)
+                flat_y, level_y, plateau_y = [body_y(editor, scene, box) for box in (flat_box, level_box, plateau_box)]
             check(f"collision: collision level {level} rebuilds every body and no chunk mesh",
                   (reply.get("rebuilt_bodies") == reply.get("chunk_count")) and (reply.get("rebuilt_chunks") == 0) and (reply.get("collision_level") == level),
                   f"bodies {reply.get('rebuilt_bodies')}, chunks {reply.get('rebuilt_chunks')} / {reply.get('chunk_count')}, level {reply.get('collision_level')}")
-            check_rest(f"at collision level {level} the flat box still rests on the flat ground", body_y(editor, scene, flat_box), surface + BOX_HALF, 0.05)
+            check_rest(f"at collision level {level} the flat box still rests on the flat ground", flat_y, surface + BOX_HALF, 0.05)
             if level == 4:
                 check_rest("at collision level 4, whose surface lies above the box, the box is lifted and rests on it",
-                           body_y(editor, scene, level_box), surface + LEVEL_RISE + LEVEL_BOX_HALF, 0.15)
+                           level_y, surface + LEVEL_RISE + LEVEL_BOX_HALF, 0.15)
             if level == 1:
                 check_rest("at collision level 1 the plateau box rests on the plateau within the level's error",
-                           body_y(editor, scene, plateau_box), surface + rise + BOX_HALF, tolerance)
+                           plateau_y, surface + rise + BOX_HALF, tolerance)
         editor.call("undo")
         editor.wait_idle()
         check("collision: undo of the collision level gives level 1 back", terrain_get_named(editor, scene, COLLISION_NAME).get("collision_level") == 1)
+        # A level that a redo writes in the frame of the play's start: its bodies are built before the start lifts.
+        terrain_id = terrain_get_named(editor, scene, COLLISION_NAME)["id"]
+        editor.call("set_item_property", {"scene_name": scene, "item_id": terrain_id, "property": "collision_level", "value": 4})
+        editor.wait_idle()
+        editor.call("undo")
+        editor.wait_idle()
+        replies = editor.call("batch", {"calls": [{"tool": "redo"}, {"tool": "physics_play", "arguments": {"scene_name": scene}}]})
+        level_start_y = body_y(editor, scene, level_box)
+        editor.call("physics_stop", {"scene_name": scene, "result": "revert"})
+        editor.wait_idle()
+        check("collision: a play started in the frame of a redo of collision level 4 lifts the box onto the level 4 surface",
+              (replies.get("error_count") == 0) and (abs(level_start_y - (surface + LEVEL_RISE + LEVEL_BOX_HALF)) <= 0.05), f"y {level_start_y}, errors {replies.get('error_count')}")
+        editor.call("undo")
+        editor.wait_idle()
 
         # A removed region takes its bodies; a box resting there falls, a box on the region beside keeps resting.
         removed_box = drop_box(editor, scene, "removed box", 100.0, surface + 5.0, 100.0)
         kept_box = drop_box(editor, scene, "kept box", 100.0, surface + 5.0, 30.0)
-        settle(editor, 3.0)
+        play_for(editor, scene, 3.0)
         check_rest("a box dropped on region (1, 1) rests on it", body_y(editor, scene, removed_box), surface + BOX_HALF)
         region_call_named = editor.call("terrain_remove_region", {"scene_name": scene, "terrain_name": COLLISION_NAME, "region": [1, 1]})
         editor.wait_idle()
-        settle(editor, 2.0)
+        play_for(editor, scene, 2.0)
         removed_y = body_y(editor, scene, removed_box)
         bodies, chunks, dirty, _ = collision_counts(editor, scene)
         check("collision: after region (1, 1) is removed the box on it falls, the box on region (1, 0) rests, one body per chunk",
               (removed_y is not None) and (removed_y < surface - 10.0) and (abs(body_y(editor, scene, kept_box) - (surface + BOX_HALF)) <= 0.05)
               and (bodies == chunks == 3) and (region_call_named.get("chunk_count") == 3), f"fallen y {removed_y}, bodies {bodies}, chunks {chunks}")
-        editor.call("delete_nodes", {"scene_name": scene, "ids": [flat_box, beside_box, plateau_box, removed_box, kept_box, rise_box, top_box, level_box, long_id]})
+        editor.call("delete_nodes", {"scene_name": scene, "ids": [flat_box, beside_box, plateau_box, removed_box, kept_box, rise_box, top_box, level_box]})
         editor.wait_idle()
 
         # A moved terrain carries its collision.
@@ -1441,12 +1481,12 @@ def run_collision(editor):
         editor.call("set_node_transform", {"scene_name": scene, "node_name": COLLISION_NAME, "translation": [0.0, COLLISION_ORIGIN[1] + lift, 0.0]})
         editor.wait_idle()
         moved_box = drop_box(editor, scene, "moved box", 20.0, surface + lift + 5.0, 50.0)
-        settle(editor, 3.0)
+        play_for(editor, scene, 3.0)
         check_rest("after the terrain moved up by 10 m, a box dropped on it rests on the moved surface", body_y(editor, scene, moved_box), surface + lift + BOX_HALF)
         lift = 5.0
         editor.call("set_node_transform", {"scene_name": scene, "node_name": COLLISION_NAME, "translation": [0.0, COLLISION_ORIGIN[1] + lift, 0.0]})
         editor.wait_idle()
-        settle(editor, 3.0)
+        play_for(editor, scene, 3.0)
         check_rest("after the terrain moved down by 5 m, the sleeping box on it follows down onto it", body_y(editor, scene, moved_box), surface + lift + BOX_HALF)
 
         # A static slab removed from under a resting box: the box falls.
@@ -1455,11 +1495,11 @@ def run_collision(editor):
         editor.wait_idle()
         slab_id = slab.get("node_id", slab.get("id"))
         slab_box = drop_box(editor, scene, "slab box", -200.0, 52.0, 0.0)
-        settle(editor, 3.0)
+        play_for(editor, scene, 3.0)
         check_rest("a box dropped on a static slab rests on it", body_y(editor, scene, slab_box), 50.25 + BOX_HALF)
         editor.call("delete_nodes", {"scene_name": scene, "ids": [slab_id]})
         editor.wait_idle()
-        settle(editor, 2.0)
+        play_for(editor, scene, 2.0)
         slab_y = body_y(editor, scene, slab_box)
         check("collision: the sleeping box falls when the static slab under it is deleted", (slab_y is not None) and (slab_y < 40.0), f"y {slab_y}")
         editor.call("delete_nodes", {"scene_name": scene, "ids": [slab_box]})
@@ -1469,22 +1509,22 @@ def run_collision(editor):
         terrain_id = terrain_get_named(editor, scene, COLLISION_NAME).get("id")
         editor.call("delete_nodes", {"scene_name": scene, "ids": [terrain_id]})
         editor.wait_idle()
-        settle(editor, 2.0)
-        fallen_y = body_y(editor, scene, moved_box)
+        with playing(editor, scene, "revert"):
+            settle(editor, 2.0)
+            fallen_y = body_y(editor, scene, moved_box)
         check("collision: deleting the terrain drops the box resting on it", (fallen_y is not None) and (fallen_y < surface + lift - 5.0), f"y {fallen_y}")
         editor.call("undo")
         editor.wait_idle()
         editor.call("delete_nodes", {"scene_name": scene, "ids": [moved_box]})
         editor.wait_idle()
         saved_box = drop_box(editor, scene, "saved box", 20.0, surface + lift + 5.0, 50.0)
-        settle(editor, 3.0)
+        play_for(editor, scene, 3.0)
         bodies, chunks, dirty, _ = collision_counts(editor, scene)
         check_rest("after the undo of the delete a box dropped on the terrain rests on it", body_y(editor, scene, saved_box), surface + lift + BOX_HALF)
         check("collision: after the undo of the delete every chunk has its body", (bodies == chunks == 3) and (dirty == 0), f"{bodies}, {chunks}, {dirty}")
 
         # Save and open: the collision level is stored and the bodies are built at the open.
         path = os.path.join(OUTPUT_DIR, "collision.gltf")
-        editor.call("toggle_physics", {"enabled": False})
         editor.save(scene, path)
         with open(path, "r", encoding="utf-8") as handle:
             gltf = json.load(handle)
@@ -1498,73 +1538,74 @@ def run_collision(editor):
         bodies, chunks, dirty, state = collision_counts(editor, scene)
         check("collision: the opened terrain has its collision level 1 and one body per chunk",
               (state.get("collision_level") == 1) and (bodies == chunks == 3) and (dirty == 0), f"level {state.get('collision_level')}, {bodies}, {chunks}, {dirty}")
-        editor.call("toggle_physics", {"enabled": True})
         reopened_box = drop_box(editor, scene, "reopened box", 20.0, surface + lift + 5.0, 20.0)
-        settle(editor, 3.0)
+        play_for(editor, scene, 3.0)
         check_rest("on the opened terrain a dropped box rests on the surface", body_y(editor, scene, reopened_box), surface + lift + BOX_HALF)
     finally:
-        editor.call("toggle_physics", {"enabled": False})
         editor.call("advance_time", {"mode": "wall_clock"})
         editor.wait_idle()
     check_close_released_named(editor, scene, "collision")
 
 
-def resleep(editor, scene, node_id, state):
-    """Polls a woken body until it sleeps again or SLOPE_RESLEEP_FRAMES pass; returns its state and the frames run."""
+def resleep(editor, scene, node_id):
+    """Plays until the body sleeps again or SLOPE_RESLEEP_FRAMES pass, and reverts; returns its state and the frames run."""
     frames = 0
-    while (state.get("is_active") is not False) and (frames < SLOPE_RESLEEP_FRAMES):
-        settle(editor, SLOPE_POLL_FRAMES / 60.0)
-        frames += SLOPE_POLL_FRAMES
+    with playing(editor, scene, "revert"):
         state = body_state(editor, scene, node_id)
+        while (state.get("is_active") is not False) and (frames < SLOPE_RESLEEP_FRAMES):
+            settle(editor, SLOPE_POLL_FRAMES / 60.0)
+            frames += SLOPE_POLL_FRAMES
+            state = body_state(editor, scene, node_id)
     return state, frames
 
 
 def run_collision_redo(editor, scene, surface):
-    """The lift rule through raise, undo and redo (doc/editor/terrain.md "Collision"): on the paused manual clock undo
-    leaves the lifted bodies on the raised position, and redo must not lift them a second time."""
+    """The lift of a play's start through raise, undo and redo (doc/editor/terrain.md "Collision"): the bodies keep their
+    places while the scene is stopped, and a redo that gives back both the raise and the lift leaves nothing to lift."""
     rise = REDO_RISE
     single = drop_box(editor, scene, "redo box", REDO_POINT[0], surface + 5.0, REDO_POINT[1])
     bottom = drop_box(editor, scene, "stack bottom", REDO_STACK_POINT[0], surface + 5.0, REDO_STACK_POINT[1])
     top = drop_box(editor, scene, "stack top", REDO_STACK_POINT[0], surface + 7.0, REDO_STACK_POINT[1])
-    settle(editor, 3.0)
-    depth = (surface + BOX_HALF) - body_y(editor, scene, single)
-    check(f"collision: a resting box sits within the lift rule's resting contact depth {RESTING_CONTACT_DEPTH} m of the surface",
-          abs(depth) < RESTING_CONTACT_DEPTH, f"depth {depth} (negative: above the surface)")
+    play_for(editor, scene, 3.0)
+    nodes = {"single": single, "bottom": bottom, "top": top}
+    ground_ys = {name: body_y(editor, scene, node_id) for name, node_id in nodes.items()}
     stroke(editor, scene, COLLISION_NAME, "raise", [list(REDO_CENTRE)], radius=9.0, strength=rise, falloff=0.25, time_step=1.0)
     raised = surface + rise
 
     def rests(label):
-        ys = {name: body_y(editor, scene, node_id) for name, node_id in (("single", single), ("bottom", bottom), ("top", top))}
+        ys = {name: body_y(editor, scene, node_id) for name, node_id in nodes.items()}
         expected = {"single": raised + BOX_HALF, "bottom": raised + BOX_HALF, "top": raised + 3.0 * BOX_HALF}
         off = {name: abs(ys[name] - expected[name]) for name in ys}
         check(f"collision: {label}: the box and the stack of two rest on the raised surface within the resting contact depth",
               all(value <= RESTING_CONTACT_DEPTH for value in off.values()), f"y {ys}, expected {expected}")
 
-    rests("after a 2 m raise")
-    editor.call("undo")
-    editor.wait_idle()
-    editor.call("redo")
-    editor.wait_idle()
-    rests("after the undo and the redo of the raise, no simulation between")
-    settle(editor, 3.0)
-    rests("after the redo and 3 s of simulation (the stack stays a stack)")
+    stroke_ys = {name: body_y(editor, scene, node_id) for name, node_id in nodes.items()}
+    check("collision: a 2 m raise under a box and a stack of two moves none of them while the scene is stopped", stroke_ys == ground_ys, f"{ground_ys} -> {stroke_ys}")
+    with playing(editor, scene):
+        rests("at the start of the play after a 2 m raise, no simulation yet")
+        settle(editor, 3.0)
+        rests("after 3 s of that play (the stack stays a stack)")
+    for tool in ("undo", "undo", "redo", "redo"):
+        editor.call(tool)
+        editor.wait_idle()
+    rests("after the undo and the redo of the raise and of the play, stopped")
+    with playing(editor, scene):
+        rests("at the start of the next play, not lifted a second time")
+        settle(editor, 3.0)
+        rests("after 3 s of that play (the stack stays a stack)")
 
     before = body_state(editor, scene, single)
     stroke(editor, scene, COLLISION_NAME, "raise", [list(REDO_UNRELATED_POINT)], radius=3.0, strength=0.5, falloff=0.25, time_step=1.0)
     after = body_state(editor, scene, single)
-    if before.get("physics_library") == "box3d":
-        # Box3D wakes every body touching a changed static shape (doc/erhe/physics.md, the Box3D table).
-        settled, frames = resleep(editor, scene, single, after)
-        moved = max(abs(p - q) for p, q in zip(settled.get("position", [math.inf] * 3), before.get("position", [0.0] * 3)))
-        check(f"collision: the lifted box (box3d) is not lifted again by an unrelated stroke in its chunk: it sleeps again within "
-              f"{SLOPE_RESLEEP_FRAMES} frames and stays within {SLOPE_TOLERANCE} m of its position",
-              (before.get("is_active") is False) and (settled.get("is_active") is False) and (moved <= SLOPE_TOLERANCE),
-              f"before {before.get('position')} {before.get('is_active')}, after {frames} frames {settled.get('position')} {settled.get('is_active')}")
-    else:
-        check(f"collision: the lifted box ({before.get('physics_library')}) is not lifted again by an unrelated stroke in its chunk: "
-              f"it keeps its exact position and sleeps",
-              (before.get("is_active") is False) and (after.get("is_active") is False) and (after.get("position") == before.get("position")),
-              f"before {before.get('position')} {before.get('is_active')}, after {after.get('position')} {after.get('is_active')}")
+    settled, frames = resleep(editor, scene, single)
+    library = before.get("physics_library")
+    # Box3D wakes every body touching a changed static shape (doc/erhe/physics.md, the Box3D table).
+    check(f"collision: the lifted box ({library}) is not lifted again by an unrelated stroke in its chunk: it keeps its exact position, asleep except on "
+          f"box3d, and in the play after it sleeps again within {SLOPE_RESLEEP_FRAMES} frames and stays within {SLOPE_TOLERANCE} m",
+          (before.get("is_active") is False) and ((after.get("is_active") is False) or (library == "box3d")) and (after.get("position") == before.get("position"))
+          and rests_again(settled, before),
+          f"before {before.get('position')} {before.get('is_active')}, after {after.get('position')} {after.get('is_active')}, "
+          f"played {frames} frames {settled.get('position')} {settled.get('is_active')}")
     editor.call("delete_nodes", {"scene_name": scene, "ids": [single, bottom, top]})
     editor.wait_idle()
 
@@ -2543,19 +2584,12 @@ def run_tool(editor, scene):
 
         # The strokes cancelled above left no chunk collision dirty, and the bodies hold a box on the surface.
         cancel_dirty = terrain_get(editor, scene).get("collision_dirty_count")
-        editor.call("toggle_physics", {"enabled": True})
         editor.call("advance_time", {"mode": "manual"})
         try:
             cancel_box = drop_box(editor, scene, "cancel box", x0, height_at(editor, scene, x0, z0)["height"] + 2.0, z0)
-            cancel_state = {}
-            for _ in range(40): # simulated seconds, until the box sleeps
-                settle(editor, 1.0)
-                cancel_state = body_state(editor, scene, cancel_box)
-                if cancel_state.get("is_active") is False:
-                    break
+            cancel_state = play_until_asleep(editor, scene, cancel_box)
             position = cancel_state.get("position")
         finally:
-            editor.call("toggle_physics", {"enabled": False})
             editor.call("advance_time", {"mode": "wall_clock"})
             editor.wait_idle()
         ground = height_at(editor, scene, position[0], position[2]) if position else {}
@@ -5686,28 +5720,23 @@ def run_paint_tool(editor, scene):
 
 def run_paint_box(editor, scene):
     """A paint stroke under a sleeping box rebuilds no body and leaves the box asleep where it lay."""
-    editor.call("toggle_physics", {"enabled": True})
     editor.call("advance_time", {"mode": "manual"})
     try:
         box = drop_box(editor, scene, "paint box", PAINT_BOX[0], 2.0, PAINT_BOX[1])
-        state = {}
-        for _ in range(40):  # simulated seconds, until the box sleeps
-            settle(editor, 1.0)
-            state = body_state(editor, scene, box)
-            if state.get("is_active") is False:
-                break
+        play_until_asleep(editor, scene, box)
+        state = body_state(editor, scene, box)
         log_start = len(pav.read_log())
         stroke_reply = paint_stroke(editor, scene, "paint", [PAINT_BOX], entry=2, radius=5.0)
-        settle(editor, 0.5)
         after = body_state(editor, scene, box)
+        played = play_until_asleep(editor, scene, box, "revert")
     finally:
-        editor.call("toggle_physics", {"enabled": False})
         editor.call("advance_time", {"mode": "wall_clock"})
         editor.wait_idle()
-    check("paint: a paint stroke under a sleeping box rebuilds 0 collision bodies (none logged) and the box stays asleep at its position",
+    check("paint: a paint stroke under a sleeping box rebuilds 0 collision bodies (none logged) and the box stays asleep at its position, and stays there in the play after it",
           (state.get("is_active") is False) and stroke_reply.get("recorded") and (stroke_reply.get("rebuilt_bodies") == 0)
-          and ("collision of" not in pav.read_log()[log_start:]) and (after.get("is_active") is False) and (after.get("position") == state.get("position")),
-          f"asleep before {state.get('is_active') is False}, rebuilt {stroke_reply.get('rebuilt_bodies')}, after {after.get('is_active')} {after.get('position')} / {state.get('position')}")
+          and ("collision of" not in pav.read_log()[log_start:]) and (after.get("is_active") is False) and (after.get("position") == state.get("position"))
+          and rests_again(played, state),
+          f"asleep before {state.get('is_active') is False}, rebuilt {stroke_reply.get('rebuilt_bodies')}, played {played.get('is_active')} {played.get('position')}, after {after.get('is_active')} {after.get('position')} / {state.get('position')}")
 
 
 def run_paint_storage(editor, scene, names):
@@ -5902,11 +5931,10 @@ def run_resample(editor):
           f"undone painted {unpainted.get('painted_sample_count')} spacing {unpainted.get('sample_spacing')}, redone {resample_state(repainted)}")
 
     # A box resting on the flat region.
-    editor.call("toggle_physics", {"enabled": True})
     editor.call("advance_time", {"mode": "manual"})
     try:
         box = drop_box(editor, scene, "resample box", RESAMPLE_BOX_POINT[0], RESAMPLE_FLAT_HEIGHT + 3.0, RESAMPLE_BOX_POINT[1])
-        settle(editor, 3.0)
+        play_for(editor, scene, 3.0)
         rest = body_state(editor, scene, box)
         check("resample: the box rests asleep on the flat region",
               (abs(rest["position"][1] - (RESAMPLE_FLAT_HEIGHT + BOX_HALF)) < 0.05) and (rest.get("is_active") is False), str(rest)[:200])
@@ -5947,10 +5975,11 @@ def run_resample(editor):
         editor.wait_idle()
         check("resample: (the stroke's undo gives the upsampled hash back)", terrain_get_named(editor, scene, RESAMPLE_NAME).get("hash") == up.get("hash"))
 
-        settle(editor, 2.0)
-        after = body_state(editor, scene, box)
-        moved = max(abs(a - b) for a, b in zip(after["position"], rest["position"]))
-        check("resample: the box resting on the terrain stays at rest over the upsample (within 1 cm, asleep again)",
+        with playing(editor, scene, "revert"):
+            settle(editor, 2.0)
+            after = body_state(editor, scene, box)
+        moved = moved_by(after, rest)
+        check("resample: the box resting on the terrain stays at rest in a play after the upsample (within 1 cm, asleep again)",
               (moved < 0.01) and (after.get("is_active") is False), f"moved {moved:.5f} m, {str(after)[:160]}")
 
         # Undo, redo, then downsample after the upsample gives the original back bit for bit.
@@ -5991,7 +6020,6 @@ def run_resample(editor):
         check("resample: undo of the downsample restores the original and its 128 checker cells",
               (resample_state(restored) == resample_state(original)) and (restored.get("checker_cells") == 128), f"{resample_state(restored)}")
     finally:
-        editor.call("toggle_physics", {"enabled": False})
         editor.call("advance_time", {"mode": "wall_clock"})
         editor.wait_idle()
 
@@ -7173,31 +7201,26 @@ def overlay_log_lines(log_start):
 
 def run_walkability_box(editor, scene):
     """A mark_blocked stroke under a sleeping box rebuilds no body and leaves the box asleep where it lay."""
-    editor.call("toggle_physics", {"enabled": True})
     editor.call("advance_time", {"mode": "manual"})
     try:
         box = drop_box(editor, scene, "walk box", WALK_BOX[0], 2.0, WALK_BOX[1])
-        state = {}
-        for _ in range(40):  # simulated seconds, until the box sleeps
-            settle(editor, 1.0)
-            state = body_state(editor, scene, box)
-            if state.get("is_active") is False:
-                break
+        play_until_asleep(editor, scene, box)
+        state = body_state(editor, scene, box)
         log_start = len(pav.read_log())
         stroke_reply = walk_stroke(editor, scene, "mark_blocked", [WALK_BOX], radius=5.0)
-        settle(editor, 0.5)
         after = body_state(editor, scene, box)
+        played = play_until_asleep(editor, scene, box, "revert")
         walk_call(editor, scene, "undo")
-        settle(editor, 0.5)
         after_undo = body_state(editor, scene, box)
+        played_undo = play_until_asleep(editor, scene, box, "revert")
     finally:
-        editor.call("toggle_physics", {"enabled": False})
         editor.call("advance_time", {"mode": "wall_clock"})
         editor.wait_idle()
-    check("walkability: a mark_blocked stroke under a sleeping box and its undo rebuild 0 collision bodies (none logged) and the box stays asleep at its position",
+    check("walkability: a mark_blocked stroke under a sleeping box and its undo rebuild 0 collision bodies (none logged) and the box stays asleep at its position, and stays there in the play after it",
           (state.get("is_active") is False) and stroke_reply.get("recorded") and (stroke_reply.get("rebuilt_bodies") == 0)
           and ("collision of" not in pav.read_log()[log_start:]) and (after.get("is_active") is False) and (after.get("position") == state.get("position"))
-          and (after_undo.get("is_active") is False) and (after_undo.get("position") == state.get("position")),
+          and (after_undo.get("is_active") is False) and (after_undo.get("position") == state.get("position"))
+          and rests_again(played, state) and rests_again(played_undo, state),
           f"asleep before {state.get('is_active') is False}, rebuilt {stroke_reply.get('rebuilt_bodies')}, after {after.get('is_active')} {after.get('position')}, "
           f"after undo {after_undo.get('is_active')} {after_undo.get('position')} / {state.get('position')}")
 
@@ -7581,11 +7604,10 @@ def run_follow(editor):
     followers = ("rest", "static", "sunk", "locked child")
     stayers   = ("hover", "locked", "far", "empty", "edit locked")
 
-    editor.call("toggle_physics", {"enabled": True})
     editor.call("advance_time", {"mode": "manual"})
     try:
         dynamic = drop_box(editor, scene, "dynamic box", cx, s + 3.0, cz - 3.0)
-        settle(editor, 3.0)
+        play_for(editor, scene, 3.0)
         dynamic_y0 = body_y(editor, scene, dynamic)
         check("follow setup: the dynamic box rests on the flat ground", (dynamic_y0 is not None) and (abs(dynamic_y0 - (s + BOX_HALF)) <= 0.05), f"y {dynamic_y0}")
 
@@ -7615,8 +7637,11 @@ def run_follow(editor):
         check("follow: the static box's body followed its node", (static_body[1] is not None) and (abs(static_body[1] - p1["static"][1]) <= 1.0e-3),
               f"body {static_body}, node {p1['static']}")
         dynamic_y1 = body_y(editor, scene, dynamic)
-        check("follow: the dynamic box was lifted by the lift rule alone, by the rise under it and not twice",
-              (dynamic_y1 is not None) and (abs(dynamic_y1 - (dynamic_y0 + 2.0)) <= 0.05), f"y {dynamic_y0} -> {dynamic_y1}")
+        with playing(editor, scene, "revert"):
+            dynamic_start_y = body_y(editor, scene, dynamic)
+        check("follow: the dynamic box stays at the stroke's end and the play's start alone lifts it, by the rise under it and not twice",
+              (dynamic_y1 == dynamic_y0) and (dynamic_start_y is not None) and (abs(dynamic_start_y - (dynamic_y0 + 2.0)) <= 0.05),
+              f"y {dynamic_y0} -> {dynamic_y1}, play start {dynamic_start_y}")
         line = follow_last_line(log_start)
         check("follow: the stroke's end logs the walk with its node count, candidates and 4 moved", ("4 moved" in line) and ("nodes walked" in line), line[-200:])
 
@@ -7633,6 +7658,7 @@ def run_follow(editor):
         check("follow: redo puts the raised heights and the followed poses back together", (h_redo == h1["rest"]) and (p_redo == p1),
               f"height {h_redo} / {h1['rest']}, poses {[(n, p_redo[n], p1[n]) for n in nodes if p_redo[n] != p1[n]]}")
 
+        play_for(editor, scene, 3.0)  # keeps the dynamic box on the raised ground
         dynamic_y2 = body_y(editor, scene, dynamic)
         lowered = follow_call(editor, scene, "terrain_stroke", operation="lower", points=[FOLLOW_CENTRE], **FOLLOW_STROKE)
         p2 = follow_positions(editor, scene, nodes)
@@ -7647,8 +7673,12 @@ def run_follow(editor):
         for name in stayers:
             check(f"follow: the {name} node stays through the lower", p2[name] == p0[name], f"{p0[name]} -> {p2[name]}")
         dynamic_y3 = body_y(editor, scene, dynamic)
-        check("follow: the lower leaves the dynamic box to the simulation (not moved at the stroke's end)",
-              (dynamic_y2 is not None) and (dynamic_y3 == dynamic_y2), f"y {dynamic_y2} -> {dynamic_y3}")
+        with playing(editor, scene, "revert"):
+            settle(editor, 3.0)
+            dynamic_fallen_y = body_y(editor, scene, dynamic)
+        check("follow: the lower leaves the dynamic box to the play: it stays on the raised position at the stroke's end and falls onto the lowered ground in the play",
+              (dynamic_y2 is not None) and (abs(dynamic_y2 - (dynamic_y0 + 2.0)) <= 0.05) and (dynamic_y3 == dynamic_y2)
+              and (dynamic_fallen_y is not None) and (abs(dynamic_fallen_y - dynamic_y0) <= 0.05), f"y {dynamic_y2} -> {dynamic_y3}, played {dynamic_fallen_y}")
 
         off = follow_call(editor, scene, "terrain_stroke", operation="raise", points=[FOLLOW_CENTRE], move_content=False, **FOLLOW_STROKE)
         p3 = follow_positions(editor, scene, nodes)
@@ -7698,7 +7728,6 @@ def run_follow(editor):
 
         run_follow_tool(editor, scene, nodes)
     finally:
-        editor.call("toggle_physics", {"enabled": False})
         editor.call("advance_time", {"mode": "wall_clock"})
     run_follow_cost(editor)
 
@@ -8094,31 +8123,26 @@ def run_tint(editor):
 
 def run_tint_box(editor, scene):
     """A tint stroke under a sleeping box rebuilds no body and leaves the box asleep where it lay."""
-    editor.call("toggle_physics", {"enabled": True})
     editor.call("advance_time", {"mode": "manual"})
     try:
         box = drop_box(editor, scene, "tint box", TINT_BOX[0], 2.0, TINT_BOX[1])
-        state = {}
-        for _ in range(40):  # simulated seconds, until the box sleeps
-            settle(editor, 1.0)
-            state = body_state(editor, scene, box)
-            if state.get("is_active") is False:
-                break
+        play_until_asleep(editor, scene, box)
+        state = body_state(editor, scene, box)
         log_start = len(pav.read_log())
         stroke_reply = tint_stroke(editor, scene, TINT_COLOR_C, [TINT_BOX], radius=5.0)
-        settle(editor, 0.5)
         after = body_state(editor, scene, box)
+        played = play_until_asleep(editor, scene, box, "revert")
         tint_call(editor, scene, "undo")
-        settle(editor, 0.5)
         after_undo = body_state(editor, scene, box)
+        played_undo = play_until_asleep(editor, scene, box, "revert")
     finally:
-        editor.call("toggle_physics", {"enabled": False})
         editor.call("advance_time", {"mode": "wall_clock"})
         editor.wait_idle()
-    check("tint: a tint stroke under a sleeping box and its undo rebuild 0 collision bodies (none logged) and the box stays asleep at its position",
+    check("tint: a tint stroke under a sleeping box and its undo rebuild 0 collision bodies (none logged) and the box stays asleep at its position, and stays there in the play after it",
           (state.get("is_active") is False) and stroke_reply.get("recorded") and (stroke_reply.get("rebuilt_bodies") == 0)
           and ("collision of" not in pav.read_log()[log_start:]) and (after.get("is_active") is False) and (after.get("position") == state.get("position"))
-          and (after_undo.get("is_active") is False) and (after_undo.get("position") == state.get("position")),
+          and (after_undo.get("is_active") is False) and (after_undo.get("position") == state.get("position"))
+          and rests_again(played, state) and rests_again(played_undo, state),
           f"asleep before {state.get('is_active') is False}, rebuilt {stroke_reply.get('rebuilt_bodies')}, after {after.get('is_active')} {after.get('position')}, "
           f"after undo {after_undo.get('is_active')} {after_undo.get('position')} / {state.get('position')}")
 

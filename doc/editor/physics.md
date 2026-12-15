@@ -177,7 +177,8 @@ player is `doc/editor/game.md` "Play and stop".
   intended motion mode dynamic and every character node, the node, its
   authored local transform and its xformOp stack.
 - The start applies the edits of the frame to the bodies
-  (`Scene_root::update_stopped_bodies()`) before it takes the record, and
+  (`Terrain_system::apply_written_surfaces()`,
+  `Scene_root::update_stopped_bodies()`) before it takes the record, and
   prepares the bodies after it ("What a play starts from"). The
   start and both ends call `Scene_root::set_physics_simulation_running()`,
   which decides whether an awake dynamic body owns its node's world transform

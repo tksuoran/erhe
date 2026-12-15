@@ -353,7 +353,7 @@ auto Terrain_system::make_collision_surface(const Terrain& terrain, std::shared_
 {
     const erhe::terrain::Chunk_level& level = m_chunk_buffers.levels[static_cast<std::size_t>(terrain.get_collision_level())];
     Terrain_collision_surface surface{.soup = std::move(soup), .indices = {}, .index_count = level.surface_index_count};
-    // Level 0 reads the soup's own index list. A new list each time: the body surface may still hold the previous one.
+    // Level 0 reads the soup's own index list.
     if (terrain.get_collision_level() != 0) {
         surface.indices = std::make_shared<const std::vector<std::uint32_t>>(
             level.indices.begin(), level.indices.begin() + static_cast<std::ptrdiff_t>(level.surface_index_count)
@@ -496,7 +496,6 @@ auto Terrain_system::update_chunks(
                 .mesh                       = std::move(mesh),
                 .height_range               = build.height_range,
                 .surface                    = std::move(build.surface),
-                .body_surface               = Terrain_collision_surface{},
                 .collision_dirty            = true,
                 .collision_changed          = {},
                 .level0_surface_index_count = build.level0_surface_index_count
@@ -523,7 +522,7 @@ void Terrain_system::set_collision_indices(Terrain& terrain)
     }
 }
 
-auto Terrain_system::detach_chunks(App_context& context, Terrain& terrain) -> Terrain_chunk_map
+void Terrain_system::detach_chunks(App_context& context, Terrain& terrain)
 {
     ERHE_VERIFY(terrain.get_item_host() == &m_scene_root);
     Terrain_chunk_map detached = std::move(terrain.m_chunks);
@@ -537,7 +536,6 @@ auto Terrain_system::detach_chunks(App_context& context, Terrain& terrain) -> Te
         chunk.mesh->set_parent(std::shared_ptr<erhe::Hierarchy>{});
     }
     log_terrain->debug("Terrain '{}': {} chunks detached", terrain.get_name(), detached.size());
-    return detached;
 }
 
 auto Terrain_system::get_walkability_parameters() const -> erhe::terrain::Walkability_parameters
@@ -634,51 +632,6 @@ auto Terrain_system::is_height_dirty_chunk(const glm::ivec2 chunk, const std::sp
 
 auto Terrain_system::update_collision(App_context& context, Terrain& terrain) -> std::size_t
 {
-    const float chunk_size = static_cast<float>(erhe::terrain::chunk_quad_count) * terrain.get_data().get_sample_spacing();
-    // The surface the rebuilt chunk's previous body was built from.
-    return build_collision(
-        context,
-        terrain,
-        [this, chunk_size](const glm::vec2 local) -> std::optional<float> {
-            const glm::ivec2 coordinate{static_cast<int>(std::floor(local.x / chunk_size)), static_cast<int>(std::floor(local.y / chunk_size))};
-            const std::vector<Built_chunk>::const_iterator built = std::find_if(
-                m_collision_built.begin(), m_collision_built.end(),
-                [coordinate](const Built_chunk& candidate) -> bool { return candidate.coordinate == coordinate; }
-            );
-            if ((built == m_collision_built.end()) || built->previous_surface.is_empty()) {
-                return {}; // a first build buries nothing
-            }
-            return built->previous_surface.get_height(local - (glm::vec2{coordinate} * chunk_size));
-        }
-    );
-}
-
-auto Terrain_system::update_swapped_collision(
-    App_context&             context,
-    Terrain&                 terrain,
-    const Terrain_chunk_map& previous_chunks,
-    const float              previous_spacing
-) -> std::size_t
-{
-    const float chunk_size = static_cast<float>(erhe::terrain::chunk_quad_count) * previous_spacing;
-    // Every chunk is new, so the previous surface is that of the detached chunk of the previous grid.
-    return build_collision(
-        context,
-        terrain,
-        [&previous_chunks, chunk_size](const glm::vec2 local) -> std::optional<float> {
-            const glm::ivec2 coordinate{static_cast<int>(std::floor(local.x / chunk_size)), static_cast<int>(std::floor(local.y / chunk_size))};
-            const Terrain_chunk_map::const_iterator previous = previous_chunks.find(coordinate);
-            if ((previous == previous_chunks.end()) || previous->second.body_surface.is_empty()) {
-                return {};
-            }
-            return previous->second.body_surface.get_height(local - (glm::vec2{coordinate} * chunk_size));
-        }
-    );
-}
-
-template <typename Previous_height>
-auto Terrain_system::build_collision(App_context& context, Terrain& terrain, const Previous_height& previous_height) -> std::size_t
-{
     ERHE_VERIFY(terrain.get_item_host() == &m_scene_root);
     if (!m_scene_root.has_physics_world()) {
         // A scene without a physics world has no bodies to build.
@@ -687,7 +640,6 @@ auto Terrain_system::build_collision(App_context& context, Terrain& terrain, con
     }
     const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
     Node_physics_system& node_physics = m_scene_root.get_node_physics_system();
-    m_collision_built.clear();
     m_collision_builds.clear();
     for (auto& [coordinate, chunk] : terrain.m_chunks) {
         if (chunk.collision_dirty) {
@@ -727,19 +679,12 @@ auto Terrain_system::build_collision(App_context& context, Terrain& terrain, con
             }
         }
         chunk.collision_changed = erhe::terrain::Sample_rectangle{};
-        m_collision_built.push_back(Built_chunk{.coordinate = build.coordinate, .previous_surface = std::move(chunk.body_surface)});
-        chunk.body_surface = chunk.surface;
     }
+    const std::size_t built_count = m_collision_builds.size();
     m_collision_builds.clear();
-    // A stopped scene's bodies stand at their nodes: the next play's start lifts them (lift_sunken_bodies()).
-    const std::size_t lifted_count = m_scene_root.is_physics_simulation_running() ? lift_buried_bodies(terrain, previous_height) : 0;
-    const std::size_t built_count  = m_collision_built.size();
-    m_collision_built.clear(); // releases the previous surfaces
     if (built_count > 0) {
         const double elapsed_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
-        log_terrain->info(
-            "Terrain '{}': collision of {} chunks built in {:.2f} ms, {} bodies lifted", terrain.get_name(), built_count, elapsed_ms, lifted_count
-        );
+        log_terrain->info("Terrain '{}': collision of {} chunks built in {:.2f} ms", terrain.get_name(), built_count, elapsed_ms);
     }
     return built_count;
 }
@@ -758,77 +703,16 @@ auto Terrain_system::get_changed_bounds(const Terrain& terrain, const erhe::terr
     return erhe::math::Aabb{.min = low, .max = high};
 }
 
-template <typename Previous_height>
-auto Terrain_system::lift_buried_bodies(const Terrain& terrain, const Previous_height& previous_height) -> std::size_t
-{
-    if (m_collision_built.empty()) {
-        return 0;
-    }
-    // A one-sided surface raised past a resting body lets it fall. A dynamic body whose bounds' centre was above the
-    // previous collision surface of a rebuilt chunk rises by as much as the surface rose under that centre.
-    constexpr float min_rise   = 1.0e-4f;
-    // Deepest a resting body sits in a surface: Jolt's penetration slop (0.02 m); Box3D's linear slop is 0.005 m.
-    constexpr float resting_contact_depth = 0.02f;
-    const float     chunk_size = static_cast<float>(erhe::terrain::chunk_quad_count) * terrain.get_data().get_sample_spacing();
-    std::size_t     lifted_count = 0;
-    erhe::physics::IWorld& world = m_scene_root.get_physics_world();
-    const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> physics_step_lock{m_scene_root.get_physics_step_mutex()};
-    for (Node_physics_entry* const entry : m_scene_root.get_node_physics_system().get_bodies()) {
-        erhe::physics::IRigid_body* const body = entry->rigid_body.get();
-        if ((body == nullptr) || (body->get_motion_mode() != erhe::physics::Motion_mode::e_dynamic)) {
-            continue;
-        }
-        const erhe::math::Aabb bounds = body->get_world_bounds();
-        if (!bounds.is_valid_3d()) {
-            continue;
-        }
-        const glm::vec3  centre = bounds.center();
-        const glm::vec3  local  = terrain.transform_point_from_world_to_local(centre);
-        const glm::ivec2 chunk_coordinate{
-            static_cast<int>(std::floor(local.x / chunk_size)),
-            static_cast<int>(std::floor(local.z / chunk_size))
-        };
-        const Terrain_chunk_map::const_iterator chunk = terrain.m_chunks.find(chunk_coordinate);
-        if (chunk == terrain.m_chunks.end()) {
-            continue;
-        }
-        const glm::vec2 chunk_position{local.x - (chunk_coordinate.x * chunk_size), local.z - (chunk_coordinate.y * chunk_size)};
-        const std::optional<float> previous = previous_height(glm::vec2{local.x, local.z});
-        const std::optional<float> current  = chunk->second.surface.get_height(chunk_position);
-        if (!previous.has_value() || !current.has_value() || (local.y <= previous.value())) {
-            continue;
-        }
-        const float rise = current.value() - previous.value();
-        if (rise <= min_rise) {
-            continue;
-        }
-        // A body whose underside is clear of the new surface, or rests on it (a box an undo left on the raised position), stays;
-        // a buried one rises by the whole rise, so a stack stays a stack.
-        const float surface_world_y = current.value() + (centre.y - local.y);
-        if (bounds.min.y >= (surface_world_y - resting_contact_depth)) {
-            continue;
-        }
-        glm::mat4 transform = body->get_world_transform();
-        transform[3].y += rise; // the terrain keeps world axes and unit scale
-        body->teleport(erhe::physics::Transform{transform});
-        body->set_linear_velocity (glm::vec3{0.0f});
-        body->set_angular_velocity(glm::vec3{0.0f});
-        world.activate_bodies_in_box(body->get_world_bounds());
-        ++lifted_count;
-    }
-    return lifted_count;
-}
-
 auto Terrain_system::get_collision_surface_height(const Terrain& terrain, const glm::vec3& position) const -> std::optional<float>
 {
     const float      chunk_size = static_cast<float>(erhe::terrain::chunk_quad_count) * terrain.get_data().get_sample_spacing();
     const glm::vec3  local      = terrain.transform_point_from_world_to_local(position);
     const glm::ivec2 coordinate{static_cast<int>(std::floor(local.x / chunk_size)), static_cast<int>(std::floor(local.z / chunk_size))};
     const Terrain_chunk_map::const_iterator chunk = terrain.m_chunks.find(coordinate);
-    if ((chunk == terrain.m_chunks.end()) || chunk->second.body_surface.is_empty() || (get_node_rigid_body(*chunk->second.mesh) == nullptr)) {
+    if ((chunk == terrain.m_chunks.end()) || (get_node_rigid_body(*chunk->second.mesh) == nullptr)) {
         return {};
     }
-    const std::optional<float> height = chunk->second.body_surface.get_height(glm::vec2{local.x, local.z} - (glm::vec2{coordinate} * chunk_size));
+    const std::optional<float> height = chunk->second.surface.get_height(glm::vec2{local.x, local.z} - (glm::vec2{coordinate} * chunk_size));
     // The terrain keeps world axes and unit scale.
     return height.has_value() ? std::optional<float>{height.value() + (position.y - local.y)} : std::optional<float>{};
 }
@@ -985,11 +869,6 @@ auto Terrain_system::lift_sunken_bodies() -> std::size_t
         log_terrain->info("Scene '{}': {} bodies below a terrain's surface lifted onto it", m_scene_root.get_name(), lifted_count);
     }
     return lifted_count;
-}
-
-auto Terrain_collision_surface::is_empty() const -> bool
-{
-    return !soup;
 }
 
 auto Terrain_collision_surface::get_indices() const -> const std::uint32_t*

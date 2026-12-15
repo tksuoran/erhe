@@ -313,45 +313,18 @@ opening the file loads them ("Storage").
   the bodies over those samples' columns, at every height; a removed chunk
   wakes what rested on it as any static body leaving does
   (`doc/editor/physics.md` "Static bodies wake what they leave").
+- Each build logs at info the chunk count and its time. After a resample
+  every chunk is new, so every body is built.
 - The surface is one-sided and hollow: ground raised past a resting body
-  would leave it below the surface, where it falls. Each chunk keeps the
-  surface its body was built from (`body_surface`: the soup and the level's
-  surface indices) beside the current one (`surface`); they share their
-  data while the chunk is clean, so the cost is the previous soup (about
-  215 KB) and index list (up to 98 KB) of each chunk rebuilt since its last
-  collision build, held until that build. In a scene that simulates, after
-  the shapes are built, a dynamic body whose bounds' centre lies over a rebuilt chunk, above the
-  chunk's previous collision surface at its (x, z), and whose bounds'
-  underside is more than the resting contact depth (0.02 m, Jolt's
-  penetration slop; Box3D's linear slop is 0.005 m) below the new surface
-  there, rises by as much as the surface rose there (the collision level's
-  triangles, so a coarser level that lies higher counts too), with its
-  velocities zeroed and woken. A body below the previous surface, one where
-  the surface did not rise, one whose underside is clear of the new surface
-  (on a platform above the terrain) or within the resting contact depth of
-  it, and any body over a chunk's first build stay as they are; a body
-  stacked on a lifted body rises with it while the surface rose past its
-  own underside. The lift keeps the body's contact depth, so a lifted body
-  rests on the new surface as it rested on the previous one. Undo and redo
-  build the collision as the stroke's end does and lift nothing on their
-  own: undo of a raise leaves the lifted bodies on the raised position for
-  the simulation, and a redo that raises the surface back under them finds
-  them resting on it (within the contact depth) and leaves them there; a
-  body the simulation brought down to the lower surface meanwhile is lifted
-  again by the whole rise. Lifting by the penetration of the underside
-  instead would end a stacked body inside the body below it, which rises by
-  the whole rise. The bodies over the changed samples, grown by one
-  cell of the collision level, are woken at every height. Each
-  build logs at info the chunk count, its time and the lifted body count.
-  After a resample every chunk is new, so the previous surface under a body
-  is that of the detached chunk of the previous grid, at the previous
-  spacing (`update_swapped_collision()`): an upsample keeps the surface and
-  lifts nothing, a downsample lifts what its surface buried as a stroke
-  would; the bodies the removed chunks held up wake as the chunks leave.
-- In a stopped scene a collision build lifts nothing: a dynamic body stays at
-  its node. Each play's start lifts what stands below a surface
+  leaves it below the surface, where it would fall in a play.
+- A collision build moves no dynamic body: the bodies of a stopped scene stay
+  at their nodes, and a playing scene refuses the edits that change the
+  terrain. Each play's start applies the settings written in its frame
+  (`apply_written_surfaces()`) and then lifts what stands below a surface
   (`lift_sunken_bodies()`, `doc/editor/physics.md` "What a play starts from"),
-  by the current surfaces alone, since an opened scene has no previous ones. A
+  by the current surfaces alone (`Terrain_chunk::surface`). The one build in a
+  play is that of a Collision Level driven by an expression on a simulated
+  node: what its surface buries falls until the next play's start. A
   dynamic body is sunken when its bounds' centre is below the collision
   surface at its (x, z), the next one above it with several terrains: one sunk
   by less is pushed out by the solver. Its rise puts its bounds' underside on
@@ -373,7 +346,7 @@ opening the file loads them ("Storage").
 - Threads: the build runs on the main thread at those change sites. It
   takes the scene's item host mutex and then the physics step mutex (the
   order of `Scene_root::apply_pending_shape_scales()`) around the body
-  change, and the physics step mutex around either lift.
+  change; the lift takes the physics step mutex.
 - A scene without a physics world builds nothing and drops the dirty
   marks: no body, no error. With the null backend the shapes and bodies
   are the null backend's.
@@ -437,8 +410,8 @@ stroke, region operations, a resample and a moved terrain move no content.
   stroke's scene from the root's children down. It does not enter a
   `session_only`, render proxy or draw mode proxy node, a terrain, a kit
   layout node (its generated elements stay, F10 a), a surface attached
-  piece (it rides its support) or a node with a dynamic body (the lift rule
-  of "Collision" and the simulation move it). Every other node is tested,
+  piece (it rides its support) or a node with a dynamic body (a play
+  moves it, its start by the lift of "Collision"). Every other node is tested,
   and the walk descends only below a node that does not follow: a node that
   follows carries its subtree along the scene graph.
 - A node follows when it is a content mesh (`Item_flags::content`) without
@@ -694,7 +667,7 @@ before the library sees a value (the library aborts on invalid input):
   The chunk grid follows the sample spacing, so a swap detaches every chunk
   (`Terrain_system::detach_chunks()`: the meshes leave the scene and their
   bodies the world) and builds the chunks of the new data as a new terrain's
-  (`update_all_chunks()`), then every body (`update_swapped_collision()`,
+  (`update_all_chunks()`), then every body (`update_collision()`,
   "Collision"); the height range and the region layout follow, navigation
   sees the chunks leave and enter its input, and the content on the terrain
   stays where it is, as over a height stroke. Execute clamps the checker
@@ -1941,27 +1914,27 @@ static body per chunk and the body tools refuse a chunk; `create_physics_body`,
 on the terrain item are refused and it has no body; a dynamic box
 dropped on the flat terrain rests at the surface plus its half size and
 sleeps, one beside the terrain falls; a box on a raised plateau rests on
-it; a stroke lowering the ground under the sleeping box wakes it onto the
-lowered surface at the stroke's end, and the stroke's undo pushes it back
-up onto the old surface; a resting box sits within the resting contact
-depth of the surface, and a box and a stack of two rest on a 2 m raise
-within that depth after the stroke's end, after its undo and redo with no
-simulation between, and after 3 s of simulation, and the lifted box keeps
-its exact position and sleeps through a stroke elsewhere in its chunk (on
-Box3D it sleeps again within 120 frames and within 1 mm of its position);
-a box asleep on a static slab 12 m under the
-terrain and a box asleep on a slope keep their exact positions and sleep
-through strokes elsewhere in their chunks, except that on Box3D, which
-wakes every body touching a changed static shape (`doc/erhe/physics.md`),
-the slope box wakes, sleeps again within 120 frames and stays within
-1 mm of its position (the backend is the `physics_library` of
-`get_physics_state`); a static box created touching
-a sleeping box leaves it asleep; a 3 m rise under a resting box lifts it
-onto the raised surface with the box stacked on it; a sleeping long box centred over a neighbour chunk wakes
-when a stroke rebuilds only the chunk under its end; collision levels 1
+it (the scene is stopped for every edit and played to see the bodies); after
+a stroke lowers the ground under the box the play brings it onto the lowered
+surface, the undo of the play and the stroke has it resting on the old
+surface, their redo on the lowered one, and a stroke raising the ground back
+into it by less than half its height has the solver push it up; a 2 m raise
+moves neither a box nor a stack of two while the scene is stopped, they rest
+on the raised surface within 0.02 m at the play's start, after 3 s of it,
+after the undo and redo of both entries, and at the start and after 3 s of
+the next play, and the lifted box keeps its exact position through a stroke
+elsewhere in its chunk; boxes asleep on a static platform above the terrain,
+on a static slab 12 m under it and on a slope keep their exact positions
+through strokes elsewhere in their chunks; each of these sleeps again within
+120 frames of the play after the stroke and within 1 mm of its position (a
+stroke itself wakes the box on the slope only on Box3D, which wakes every
+body touching a changed static shape, `doc/erhe/physics.md`); the play after
+a 3 m rise under a resting box lifts it onto the raised surface with the box
+stacked on it; collision levels 1
 and 4 rebuild every body and no chunk while the boxes keep resting, a
 0.2 m box where level 4 lies 0.56 m above the sample grid is lifted onto
-it, and undo restores the level;
+it, also by a play started in the frame of a redo of the level, and undo
+restores the level;
 removing a region drops the box resting on it while the box on the region
 beside keeps resting; a terrain moved up by 10 m holds a box at its new
 surface and its sleeping box follows it down 5 m; a box resting on a
@@ -2189,7 +2162,7 @@ clearing the painted entry from the palette draws its samples by the rule
 and rebuilds every chunk, its undo paints them again; removing the painted
 region and undoing keeps the painting; a height stroke keeps the surface
 hash; a paint stroke under a sleeping box rebuilds no body, logs no collision
-build and leaves the box asleep where it lay; the first save writes a
+build and leaves the box asleep where it lay, also in the play after it; the first save writes a
 surface item per painted region, a save after only a height stroke writes
 one region and no surface item, after only a paint stroke one surface item
 and no region, unpainting a region removes its surface item, save and reopen
@@ -2225,7 +2198,7 @@ range; `terrain_get_height` at 15 points agrees within 0.1 mm and the world
 positions of a down-angled view (Shader Debug 36) within 5 cm in all but
 0.5% of the pixels, while those after a downsample, the control, do not; a
 stroke records on the upsampled terrain; a box asleep on the flat region
-stays within 1 cm and asleep again; undo and redo restore the states; a
+stays within 1 cm and asleep again in a play after the upsample; undo and redo restore the states; a
 downsample after the upsample is the original bit for bit; a downsample of
 the original clamps the checker cells to 64 and its undo restores 128; the
 refusals of a 0.25 m spacing, a region size of 64, a bad or missing
@@ -2322,7 +2295,7 @@ after it, current after its undo and stale after its redo; `clear_walkability` g
 back; `mark_blocked` makes the disk blocked with score -1, a repeat records
 nothing; one undo entry per stroke, three undos and redos restore each
 walkability hash in turn; a `mark_blocked` stroke and its undo under a
-sleeping box build no body and the box stays asleep where it lay; region
+sleeping box build no body and the box stays asleep where it lay, also in the plays after them; region
 remove drops the region's painted samples and its undo restores the hash;
 Upsample quadruples the blocked count with the brush centre still blocked,
 its undo restores the hash and a Downsample after it gives the original
@@ -2354,8 +2327,8 @@ entry with `moved_content` 3; a box 2.5 m clear above the ground, a resting
 box with `lock_translation_y`, a box beyond the stroke, an empty and a box
 locked by `lock_items` stay, while that box's unlocked child standing on
 the ground follows its own rise;
-the static box's body follows its node; a dynamic box rises by the lift rule
-alone, once; undo and redo give the heights and every pose back together;
+the static box's body follows its node; a dynamic box stays at the stroke's
+end and rises once, by the lift of a play's start; undo and redo give the heights and every pose back together;
 a lower moves the same boxes back; `move_content` false and a walkability
 stroke move nothing, a non-boolean `move_content` is refused; of two blocks
 joined by a connector, the first follows its own rise and the joined one

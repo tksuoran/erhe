@@ -635,27 +635,25 @@ MCP replies) with one group per step that names it.
   `physics_play_by_toggle_physics_keeps_and_refuses`. Not run: a USD-enabled
   tree (`parsers/usd.cpp` lost one initializer).
 - S8 Scripts and tests (M3 - M5): convert every use to `physics_play` /
-  `physics_stop` by M4, in three commits - `terrain_verify.py`;
-  `level_tools_verify.py` and `character_verify.py`; the rest with the
-  creations and the skill reference. Checks: each script's groups that the
-  commit touched (`--only-<group>`). The `terrain_verify.py` commit also
-  removes the lift of a stroke in a simulating scene, which nothing reaches
-  once a playing scene refuses strokes: `Terrain_system::lift_buried_bodies()`,
-  the `previous_height` callbacks and the previous chunks of
-  `update_swapped_collision()`; the script's lift checks then play the scene
-  after the stroke (`lift_sunken_bodies()`). That commit's coder: `opus`.
-  Found by S7: `character_verify.py --only-play` wakes the bodies of a stopped
-  scene, expects `simulation_setting` to stay off in a play and checks a box
-  that falls through the setting alone; `physics_node_pose_gate.py` wakes and
-  edits while simulating. `Wake_on_attach`, the MCP `wake` argument of
-  `create_physics_body` and the wakes around a changed static body have an
-  effect only in a play, which refuses the edits that use them: the
-  `terrain_verify.py` commit's coder states whether anything reaches them, and
-  they go in S9 if nothing does.
-  Then the pass of O4. Depends on S7.
+  `physics_stop` by M4, in three commits. Checks: each script's groups that the
+  commit touched (`--only-<group>`). Then the pass of O4. Depends on S7.
+  - Done: `terrain_verify.py`, with the lift of a stroke removed
+    (`doc/editor/terrain.md` "Collision"). Accepted there: a Collision Level
+    driven by an expression on a simulated node builds bodies during the play,
+    and what its surface buries falls until the next play's start.
+  - `level_tools_verify.py` and `character_verify.py`. Found by S7:
+    `character_verify.py --only-play` wakes the bodies of a stopped scene,
+    expects `simulation_setting` to stay off in a play and checks a box that
+    falls through the setting alone.
+  - The rest with the creations and the skill reference. Found by S7:
+    `physics_node_pose_gate.py` wakes and edits while simulating.
 - S9 `toggle_physics` and `simulation_setting` removed (M2);
   `doc/agents/mcp_server_usage.md`. Checks: a grep finds no caller;
   `test_editor_mcp.py`'s tool list case. Depends on S8.
+  Also in the step: `Wake_on_attach` and the MCP `wake` argument of
+  `create_physics_body` go, since a play refuses that tool and its start wakes
+  every body. The wakes around a changed static body stay: a static body
+  below a simulated or character node moves in a play.
 - S10 Exclusivity predicate and authoring (E1 - E5, E7; A8 first): the
   header, the refusals in the keying funnel, the body, character and pickup
   operations, reparent and paste, the follow camera's refusal. Files: new
