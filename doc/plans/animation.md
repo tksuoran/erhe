@@ -1,6 +1,6 @@
 # Animation: animatable properties and the scene sequence
 
-Status: proposed
+Status: in progress
 
 Two pieces of work. Part A: more registered properties can be keyed and
 played, from the Properties window as well as from the Animation window, and
@@ -38,6 +38,7 @@ User, 2026-12-15:
   placed, so that several animations play in sequence.
 - R3 For now an object has animation and no physics, or physics and no
   animation; combining them is future work (`doc/plans/physics_play.md` R4).
+- R4 The recommended answers of Q1 - Q6 ("Decisions").
 
 ## How it works today
 
@@ -510,10 +511,11 @@ Each is checked by the step that depends on it, before that step's code.
   standing, and a scene that holds a conflict plays its sequence as any
   stopped scene does (the physics plan's E6).
 
-## Open decisions
+## Decisions
 
-None is answered. Each design label above states the recommended answer so
-that the steps can be read; H6 names the steps that wait for each answer.
+Answered (user, 2026-12-15: "Proceed as recommended"): the recommendation of
+each is the ruling, and the design labels above state it. The alternatives
+stay listed as what a later request could pick up.
 
 - Q1 How many sequences a scene has. Recommended: C2 - sequences are library
   items, any number, and the scene names the one it plays in

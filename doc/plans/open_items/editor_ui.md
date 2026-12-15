@@ -11,7 +11,7 @@ physics: `doc/editor/physics.md`.
 
 - Physics play and animation, one series of steps in two plans:
   `doc/plans/physics_play.md` (its "Combined order" is the order of both) and
-  `doc/plans/animation.md`. Steps that wait for a decision are named there.
+  `doc/plans/animation.md`. Every decision is answered.
   The series closes the defect that a rigid body on an animated node rewrites
   the node's authored transform each physics step.
 - With nothing explicitly active and several scenes open, the hovered
@@ -53,8 +53,6 @@ physics: `doc/editor/physics.md`.
 
 ## Needs the user
 
-- The open decisions of `doc/plans/physics_play.md` (Q1 - Q5) and
-  `doc/plans/animation.md` (Q1 - Q6).
 - On Quest, a scene saved with its sky on shows the sky and hides the camera
   passthrough; new scenes start with the sky off
   (`doc/editor/settings_codegen_scene_reference.md` "Scene settings and their

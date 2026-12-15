@@ -1,6 +1,6 @@
 # Physics play
 
-Status: proposed
+Status: in progress
 
 Physics in the editor is off until the user plays a scene. Play is started
 and ended from the viewport toolbar, the end either keeps what the simulation
@@ -26,7 +26,7 @@ plan is written "the animation plan's P1".
 
 Labels: R rulings, F facts of the present code, A assumptions, P play state,
 T toolbar and controls, V revert and keep, G gate, E exclusivity, B physics
-play beside animation playback, M migration, Q open decisions, S steps, O
+play beside animation playback, M migration, Q decisions, S steps, O
 combined order, H harness, X risks.
 
 ## Rulings
@@ -40,6 +40,7 @@ User, 2026-12-15:
   refused.
 - R4 For now an object has animation and no physics, or physics and no
   animation. Combining them is future work ("Out of scope").
+- R5 The recommended answers of Q1 - Q5 ("Decisions").
 
 ## How it works today
 
@@ -514,10 +515,11 @@ plan's playback state is its P1 - P4.
   physics drift (`doc/plans/scene_roundtrip_failures.md`); S8 re-reads it,
   since a stopped scene no longer moves between a save and a load.
 
-## Open decisions
+## Decisions
 
-None is answered. Each design label above states the recommended answer so
-that the steps can be read; H6 names the steps that wait for each answer.
+Answered (user, 2026-12-15: "Proceed as recommended"): the recommendation of
+each is the ruling, and the design labels above state it. The alternatives
+stay listed as what a later request could pick up.
 
 - Q1 Scope of the freeze. Recommended: G1, every recorded edit refused while
   any scene plays. It is one rule with no per-operation classification, undo
@@ -638,7 +640,9 @@ MCP replies) with one group per step that names it.
   operations, reparent and paste, the follow camera's refusal. Files: new
   `scene/animation_physics_exclusivity.*`, `animation/animation_keying.cpp`,
   `operations/item_parent_change_operation.cpp`, the operations of E5,
-  `game/game_play.cpp`. Checks: unit cases for the predicate (self,
+  `game/game_play.cpp`; the "Remove Body and Insert Key" action of Q5 in the
+  Animation window. Checks: that action is one undo entry and its undo
+  brings the body back; unit cases for the predicate (self,
   ancestor, descendant, scale-only channel, non-transform channel, a channel
   on a material, each motion mode, a skin joint); MCP cases for each
   refusal's text; no keying path makes a channel on a physics value (E4);
@@ -665,26 +669,21 @@ MCP replies) with one group per step that names it.
 
 The one statement of the order of both plans' steps; the animation plan
 refers here. "P-S3" is S3 of this plan, "A-S9" is S9 of
-`doc/plans/animation.md`, and "P-Q1", "A-Q1" name the open decisions the
-same way. Each step is one commit, S8 three.
+`doc/plans/animation.md`. Each step is one commit, S8 three.
 
-- O1 Steps that wait for no open decision, in their order:
+- O1 The order:
   1. A-S9: a save of a glTF-backed scene keeps every channel. It repairs a
      loss that exists today (the animation plan's F11) and comes before any
      step that lets the user key a property.
   2. P-S1, P-S2, P-S5: the play state, its two ends, the controls.
-  3. A-S1 - A-S8, A-S10, A-S11, A-S16: animatable properties, keying, the
-     rows, the USD table, per-scene playback, the shared time axis.
-  Group 3 has no dependency on group 2 and may come first.
-- O2 Steps that wait for an answer (H6 of each plan), in their order once it
-  is given:
-  - P-Q1 and P-Q2: P-S3, P-S4, P-S6, P-S7, P-S8, P-S9. These finish R1 - R3
-    and come before group 3 of O1 when the answers are there.
-  - P-Q4 and P-Q5, then P-Q3: P-S10, P-S11.
-  - A-Q1, A-Q2 and A-Q5: A-S12, A-S13, A-S14; with A-Q4 also A-S15; with
-    A-Q6 also A-S17, A-S18, A-S19.
-  - A-S20 after P-S4 and A-S18.
-  - P-S12 and A-S21, the documents, each when its plan's other steps are in.
+  3. P-S3, P-S4, P-S6, P-S7, P-S8, P-S9: the gate, the default, the scripts.
+     These finish R1 - R3.
+  4. P-S10, P-S11: exclusivity (R4).
+  5. A-S1 - A-S8, A-S10: animatable properties, keying, the rows, the USD
+     table.
+  6. A-S11 - A-S19: per-scene playback, the sequence, the Timeline window.
+  7. A-S20, then P-S12 and A-S21, the documents.
+- O2 P-S12 may land earlier, once the other steps of this plan are in.
 - O3 Dependencies across the plans, beside those each step names in its own
   plan:
   - A-S6 after A-S9: a keyed property channel is saved from the first commit
@@ -751,9 +750,7 @@ specific to the two plans (H1, H7) and to this one.
   with an xformOp stack, and that check is reported as not run where no such
   tree exists. When the animation plan's S21 lands in the same series, one
   pass runs both plans' lists.
-- H6 The user's answers are recorded under "Rulings" before the steps they
-  shape start: Q1 and Q2 before S3, Q4 and Q5 before S10, Q3 before S11. S1, S2 and
-  S5 wait for none.
+- H6 Every decision that shapes a step is answered ("Decisions").
 - H7 A brief names the step and the labels to read and copies no rule text;
   it states that the coder runs the step's own checks only.
 
