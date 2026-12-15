@@ -17,6 +17,13 @@ them, so a session loads this page, one topic file and that topic's documents.
   belongs here), "Needs another platform or hardware",
   "Needs the user" (a windowed test, a ruling, a review), "On hold" (until the
   user asks).
+- Before picking a new item, check how much context the session has used (the
+  status line shows it; an agent that cannot see the status line reads the
+  token usage of the last reply in its session transcript). Above 400,000
+  tokens, do not start the item: prepare the context reset instead. Commit the
+  finished work, write the state and the next step where the next session
+  looks for them (the topic file, the task's document), and suggest to the
+  user that the context is reset.
 - Read a file's groups from the top, the items of "An agent can close" in
   order. Do not read the other topic files to choose: the table is for that.
 - A new item goes into the topic whose documents it needs, beside the items of
