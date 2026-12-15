@@ -637,11 +637,11 @@ public:
 
     // Per-scene setting overrides (issue #239). Each field is an optional; a
     // disengaged optional means "use the editor-global default". Effective values
-    // are resolved by the helpers in scene/scene_settings_resolve.hpp.
+    // are resolved by the helpers in scene/scene_settings_defaults.hpp.
     [[nodiscard]] auto get_scene_settings()       -> Scene_settings&;
     [[nodiscard]] auto get_scene_settings() const -> const Scene_settings&;
     // Recomputes the wind from the effective Wind_config; called where it changes (registration, settings edits).
-    void update_wind(const Editor_settings_config& editor_settings);
+    void update_wind();
 
     // M2 (App_scenes::snapshot_render_settings): resolves the overrides the
     // render phase reads into the copy get_render_settings() returns, so
@@ -655,7 +655,6 @@ public:
     // frames_in_flight, which no other frame in flight reads.
     // wind_time_ns: Time::get_smooth_simulation_time_ns() of the frame.
     void               snapshot_render_settings(
-        const Editor_settings_config& editor_settings,
         const Render_settings&        render_settings,
         int64_t                       wind_time_ns,
         uint64_t                      frame_index,
@@ -911,7 +910,7 @@ private:
     [[nodiscard]] auto get_render_snapshot_slot(uint64_t frame_index, std::size_t frames_in_flight) -> Render_snapshot_slot&;
     // Fills out from the live scene and the effective settings (the
     // per-scene overrides of editor_settings).
-    void capture_render_settings(const Editor_settings_config& editor_settings, int64_t wind_time_ns, Scene_render_settings& out) const;
+    void capture_render_settings(int64_t wind_time_ns, Scene_render_settings& out) const;
     // M2: carries the gust and leaf patterns by the wind from the last frame's wind time to wind_time_ns.
     void advance_wind(int64_t wind_time_ns);
     // Resolves slot's light set from the light layer under
@@ -946,7 +945,7 @@ private:
     std::shared_ptr<erhe::scene::Scene>             m_scene;
     Scene_layers                                    m_layers;
     Scene_settings                                  m_scene_settings;
-    // The wind of the effective Wind_config without its time (update_wind()).
+    // The wind of the scene's Wind_config without its time (update_wind()).
     erhe::scene_renderer::Wind_parameters           m_wind_parameters{};
     // The gust and leaf patterns' advection (advance_wind()), main thread; the wind time it last advanced to.
     erhe::scene_renderer::Wind_advection            m_wind_advection{};

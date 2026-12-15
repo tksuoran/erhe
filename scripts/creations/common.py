@@ -890,8 +890,8 @@ class Creation:
         return PartBatch(self)
 
     def _send_scene_settings(self, new_entries, ambient=None):
-        """Send per-scene setting overrides. merge=True (server-side deep
-        merge, 2026-08-08) keeps earlier overrides - no client accumulator."""
+        """Send scene settings. merge=True (server-side deep merge,
+        2026-08-08) keeps the other settings - no client accumulator."""
         args = {"scene_name": self.scene}
         if ambient is not None:
             args["ambient_light"] = [float(v) for v in ambient]
@@ -941,7 +941,7 @@ class Creation:
     def set_physics(self, enabled):
         """Set the dynamic physics simulation on/off (toggle_physics takes
         an explicit 'enabled' since 2026-08-08)."""
-        self.mutate("toggle_physics", {"enabled": bool(enabled)})
+        self.mutate("toggle_physics", {"scene_name": self.scene, "enabled": bool(enabled)})
 
     def wake_physics(self, node_name=None, node_ids=None):
         """Wake dynamic bodies (they enter the world deactivated). Scoped

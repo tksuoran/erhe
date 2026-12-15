@@ -7,7 +7,7 @@
 #endif
 #include "scene/world_space_form.hpp"
 #include "renderers/ray_trace_scene.hpp"
-#include "scene/scene_settings_resolve.hpp"
+#include "scene/scene_settings_defaults.hpp"
 #include "editor_item_bits.hpp"
 #include "physics/physics_drag_constraint.hpp"
 #include "scene/item_lookup.hpp"
@@ -3250,10 +3250,10 @@ auto Scene_root::get_render_snapshot_slot(const uint64_t frame_index, const std:
     return m_render_snapshot_slots[frame_index % frames_in_flight];
 }
 
-void Scene_root::update_wind(const Editor_settings_config& editor_settings)
+void Scene_root::update_wind()
 {
     erhe::utility::Thread_roles::assert_main_thread();
-    const Wind_config& wind = get_effective_wind(editor_settings, *this);
+    const Wind_config& wind = m_scene_settings.wind;
     m_wind_parameters = erhe::scene_renderer::Wind_parameters{};
     if (wind.enabled) {
         // At most the top of the Wind_config ranges.
@@ -3298,14 +3298,14 @@ void Scene_root::advance_wind(const int64_t wind_time_ns)
     erhe::scene_renderer::advance_wind_advection(m_wind_advection, m_wind_parameters, dt_s);
 }
 
-void Scene_root::capture_render_settings(const Editor_settings_config& editor_settings, const int64_t wind_time_ns, Scene_render_settings& out) const
+void Scene_root::capture_render_settings(const int64_t wind_time_ns, Scene_render_settings& out) const
 {
-    out.sky                = get_effective_sky               (editor_settings, *this);
+    out.sky                = m_scene_settings.sky;
     out.wind_parameters    = m_wind_parameters;
     out.wind_parameters.wind_time = erhe::scene_renderer::make_wind_time(static_cast<double>(wind_time_ns) * 1.0e-9);
     erhe::scene_renderer::set_wind_advection_phases(out.wind_parameters, m_wind_advection);
-    out.shadow_frustum_fit = get_effective_shadow_frustum_fit(editor_settings, *this);
-    out.clear_color        = get_effective_clear_color       (editor_settings, *this);
+    out.shadow_frustum_fit = m_scene_settings.shadow_frustum_fit;
+    out.clear_color        = m_scene_settings.clear_color;
     const erhe::scene::Scene& scene = get_scene();
     const std::vector<std::shared_ptr<erhe::scene::Camera>>& cameras = scene.get_cameras();
     out.has_trace_camera = !cameras.empty();
@@ -3356,11 +3356,10 @@ void Scene_root::resolve_light_set(
 }
 
 void Scene_root::snapshot_render_settings(
-    const Editor_settings_config& editor_settings,
-    const Render_settings&        render_settings,
-    const int64_t                 wind_time_ns,
-    const uint64_t                frame_index,
-    const std::size_t             frames_in_flight
+    const Render_settings& render_settings,
+    const int64_t          wind_time_ns,
+    const uint64_t         frame_index,
+    const std::size_t      frames_in_flight
 )
 {
     ERHE_PROFILE_FUNCTION();
@@ -3370,7 +3369,7 @@ void Scene_root::snapshot_render_settings(
     // its own.
     Render_snapshot_slot& slot = get_render_snapshot_slot(frame_index, frames_in_flight);
     advance_wind(wind_time_ns);
-    capture_render_settings(editor_settings, wind_time_ns, slot.render_settings);
+    capture_render_settings(wind_time_ns, slot.render_settings);
 
     // The lights: the resolved set under the active graphics preset's per
     // light type limits (the shadow limits are also what the shadow node
@@ -3406,7 +3405,11 @@ auto Scene_root::snapshot_preview_render_settings(
     ERHE_PROFILE_FUNCTION();
     Render_snapshot_slot& slot = get_render_snapshot_slot(frame_index, frames_in_flight);
     // A preview root is never registered, so its wind stays zero (rest pose).
-    capture_render_settings(editor_settings, 0, slot.render_settings);
+    capture_render_settings(0, slot.render_settings);
+    // A preview is no scene of the user's: it follows the editor settings.
+    slot.render_settings.sky                = editor_settings.sky;
+    slot.render_settings.shadow_frustum_fit = editor_settings.shadow_frustum_fit;
+    slot.render_settings.clear_color        = editor_settings.clear_color;
     resolve_light_set(slot, light_count_limits, light_array_capacity);
     slot.frame_index = frame_index;
     return *slot.light_set;

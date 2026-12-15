@@ -35,6 +35,7 @@
 #include "scene/rig_properties.hpp"
 #include "scene/scene_builder.hpp"
 #include "scene/scene_root.hpp"
+#include "scene/scene_settings_defaults.hpp"
 #include "scene/viewport_scene_view.hpp"
 #include "scene/viewport_scene_views.hpp"
 #include "texture_graph/bake_compression.hpp"
@@ -572,6 +573,7 @@ auto Scene_commands::create_new_scene() -> std::shared_ptr<Scene_root>
         &draw_list_dependencies,
         make_scene_root_material_set_create_info(m_context, "Scene forward material set")
     );
+    reset_scene_settings_groups(scene_root->get_scene_settings(), *m_context.editor_settings);
 
     // The only scene content: a default camera matching the default scene's
     // "Camera A" (Scene_builder::make_camera with the Add_cameras_args

@@ -2924,6 +2924,25 @@ def section_scene_ambient_light():
     check(S, "set_scene_settings writes the scene's LOCAL ambient value",
           (state[0] == "local") and (state[1] == local_text), str(state))
 
+    # The settings a scene starts with, changed so that none equals the editor's default.
+    def scene_settings(name):
+        return call("get_scene_settings", {"scene_name": name}).get("settings") or {}
+    def setting_groups(name):
+        return {key: scene_settings(name).get(key) for key in ("sky", "wind", "grid", "physics", "shadow_frustum_fit", "camera_controls", "clear_color")}
+    started = scene_settings(scene_name)
+    def with_change(group, field, value):
+        return {"_version": 1, **started[group], field: value}
+    mutate("set_scene_settings", {"scene_name": scene_name, "merge": True, "settings": {
+        "sky":                with_change("sky", "sun_elevation_deg", started["sky"]["sun_elevation_deg"] + 7.0),
+        "wind":               with_change("wind", "speed", started["wind"]["speed"] + 1.0),
+        "grid":               with_change("grid", "cell_size", started["grid"]["cell_size"] + 0.5),
+        "physics":            with_change("physics", "dynamic_enable", not started["physics"]["dynamic_enable"]),
+        "shadow_frustum_fit": with_change("shadow_frustum_fit", "texel_snap", not started["shadow_frustum_fit"]["texel_snap"]),
+        "camera_controls":    with_change("camera_controls", "sensitivity", started["camera_controls"]["sensitivity"] + 0.25),
+        "clear_color":        [0.25, 0.5, 0.75, 1.0]}})
+    written = setting_groups(scene_name)
+    check(S, "set_scene_settings changes every setting group", all(written[key] != started[key] for key in written), str(written)[:400])
+
     answer = wait_for_save(call, mutate("save_scene", {"scene_name": scene_name, "path": str(AMBIENT_LOCAL_GLB)}))
     check(S, "save_scene wrote the .glb", AMBIENT_LOCAL_GLB.is_file() and bool(answer) and answer.get("saved"), str(answer))
     mutate("close_scene", {"scene_name": scene_name})
@@ -2934,6 +2953,8 @@ def section_scene_ambient_light():
     if not check(S, f"scene '{reloaded}' appears in list_scenes", wait_for_scene(reloaded)):
         return
     state = scene_ambient_state(reloaded)
+    check(S, "glTF: every setting group reloads as the scene had it, not as the editor's default", setting_groups(reloaded) == written,
+          str(setting_groups(reloaded))[:400])
     check(S, "glTF: a local ambient color reloads as a LOCAL value",
           (state[0] == "local") and (state[1] == local_text) and (state[2] == local_text), str(state))
 

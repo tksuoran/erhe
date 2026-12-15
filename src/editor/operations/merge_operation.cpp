@@ -150,7 +150,7 @@ Merge_operation::Merge_operation(Parameters&& parameters)
             compound_shape_create_info
         );
 
-        if (m_parameters.context.editor_settings->physics.static_enable) {
+        if (scene_root->get_scene_settings().physics.static_enable) {
             m_combined_collision_shape = combined_collision_shape;
         }
     }

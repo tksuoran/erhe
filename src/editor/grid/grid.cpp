@@ -3,12 +3,10 @@
 #include "app_context.hpp"
 #include "app_rendering.hpp"
 #include "app_settings.hpp"
-#include "editor_settings_store.hpp"
 #include "config/generated/grid_config.hpp"
 #include "config/generated/editor_settings_config.hpp"
 #include "renderers/render_context.hpp"
 #include "scene/scene_root.hpp"
-#include "scene/scene_settings_resolve.hpp"
 #include "scene/scene_view.hpp"
 #include "scene/viewport_scene_view.hpp"
 
@@ -109,24 +107,6 @@ const Property<float> Grid::rotation_property = Property<float>::register_proper
     Property_metadata{.default_value = 0.0f, .inherits = true, .ui = Property_ui{.min = -180.0f, .max = 180.0f, .step = 0.05f, .tooltip = "Degrees around the plane normal", .label = "Rotation", .visible_when = is_free_plane}}
 );
 const Property<bool>      Grid::intersect_enable_property    = ERHE_GRID_PROPERTY(bool,      intersect_enable,    (true), (Property_ui{.tooltip = "The grid takes part in hover and placement ray tests", .label = "Intersect Enable"}));
-const Property<bool>      Grid::snap_enabled_property        = ERHE_GRID_PROPERTY(bool,      snap_enabled,        (true), (Property_ui{.label = "Snap Enable"}));
-const Property<bool>      Grid::behind_content_property      = ERHE_GRID_PROPERTY(bool,      behind_content,      (false), (Property_ui{.tooltip = "Draw the grid behind all scene content instead of depth testing it at its plane", .label = "Behind Content"}));
-const Property<float>     Grid::cell_size_property           = ERHE_GRID_PROPERTY(float,     cell_size,           (1.0f), (slider(0.01f, 10.0f, "Cell Size", {}, true)));
-const Property<int>       Grid::cell_div_property            = ERHE_GRID_PROPERTY(int,       cell_div,            (2), (slider(1.0f, 10.0f, "Cell Div", "Minor cells per major cell")));
-const Property<int>       Grid::cell_count_property          = ERHE_GRID_PROPERTY(int,       cell_count,          (0), (Property_ui{.min = 0.0f, .max = 10000.0f, .tooltip = "Cells per axis that bound the ray intersection (snap) region; 0 leaves it unbounded. The rendered grid is always infinite", .label = "Cell Count"}));
-const Property<glm::vec4> Grid::level0_color_property        = ERHE_GRID_PROPERTY(glm::vec4, level0_color, (glm::vec4{0.0f, 0.0f, 0.01f, 1.0f}), (color("Level 0 Color", c_lines)));
-const Property<glm::vec4> Grid::level1_color_property        = ERHE_GRID_PROPERTY(glm::vec4, level1_color, (glm::vec4{0.0f, 0.0f, 0.0f, 1.0f}), (color("Level 1 Color", c_lines)));
-const Property<glm::vec4> Grid::level2_color_property        = ERHE_GRID_PROPERTY(glm::vec4, level2_color, (glm::vec4{0.01f, 0.0f, 0.0f, 1.0f}), (color("Level 2 Color", c_lines)));
-const Property<glm::vec4> Grid::level3_color_property        = ERHE_GRID_PROPERTY(glm::vec4, level3_color, (glm::vec4{0.0f, 0.01f, 0.0f, 1.0f}), (color("Level 3 Color", c_lines)));
-const Property<float>     Grid::level0_width_property        = ERHE_GRID_PROPERTY(float, level0_width, (0.006f), (Property_ui{.min = 0.0f, .max = 0.5f, .presentation = Property_ui::Presentation::slider, .logarithmic = true, .group = c_lines, .tooltip = "Line width as a fraction of the level cell size", .label = "Level 0 Width"}));
-const Property<float>     Grid::level1_width_property        = ERHE_GRID_PROPERTY(float, level1_width, (0.02f), (Property_ui{.min = 0.0f, .max = 0.5f, .presentation = Property_ui::Presentation::slider, .logarithmic = true, .group = c_lines, .label = "Level 1 Width"}));
-const Property<float>     Grid::level2_width_property        = ERHE_GRID_PROPERTY(float, level2_width, (0.02f), (Property_ui{.min = 0.0f, .max = 0.5f, .presentation = Property_ui::Presentation::slider, .logarithmic = true, .group = c_lines, .label = "Level 2 Width"}));
-const Property<float>     Grid::level3_width_property        = ERHE_GRID_PROPERTY(float, level3_width, (0.02f), (Property_ui{.min = 0.0f, .max = 0.5f, .presentation = Property_ui::Presentation::slider, .logarithmic = true, .group = c_lines, .label = "Level 3 Width"}));
-const Property<bool>      Grid::label_enable_property        = ERHE_GRID_PROPERTY(bool,      label_enable,        (true), (Property_ui{.group = c_labels, .tooltip = "Axis coordinate labels in the grid shader", .label = "Enable"}));
-const Property<float>     Grid::label_text_fraction_property = ERHE_GRID_PROPERTY(float,     label_text_fraction, (0.15f), (Property_ui{.min = 0.05f, .max = 0.5f, .presentation = Property_ui::Presentation::slider, .group = c_labels, .tooltip = "Text height as a fraction of the label spacing", .label = "Size"}));
-const Property<float>     Grid::label_spacing_property       = ERHE_GRID_PROPERTY(float,     label_spacing,       (1.0f), (Property_ui{.min = 1.0f, .max = 100.0f, .presentation = Property_ui::Presentation::slider, .group = c_labels, .tooltip = "World units between labels", .label = "Spacing"}));
-const Property<float>     Grid::label_fade_property          = ERHE_GRID_PROPERTY(float,     label_fade,          (4.0f), (Property_ui{.min = 0.5f, .max = 24.0f, .presentation = Property_ui::Presentation::slider, .group = c_labels, .tooltip = "Glyph size in pixels at which labels are fully visible; smaller keeps labels visible further away", .label = "Fade"}));
-const Property<glm::vec4> Grid::label_color_property         = ERHE_GRID_PROPERTY(glm::vec4, label_color,         (glm::vec4{0.0f, 0.0f, 0.0f, 1.0f}), (color("Color", c_labels)));
 
 #undef ERHE_GRID_PROPERTY
 
@@ -148,7 +128,6 @@ void Grid::on_property_changed(const erhe::property::Property_changed_args& args
     ) {
         update();
     }
-    touch_settings(); // D19: every Grid property change schedules the settings autosave
 }
 
 void Grid::refresh_mirror()
@@ -158,38 +137,6 @@ void Grid::refresh_mirror()
     m_center              = get_value(center_property);
     m_rotation            = get_value(rotation_property);
     m_intersect_enable    = get_value(intersect_enable_property);
-    m_snap_enabled        = get_value(snap_enabled_property);
-    m_behind_content      = get_value(behind_content_property);
-    m_cell_size           = get_value(cell_size_property);
-    m_cell_div            = get_value(cell_div_property);
-    m_cell_count          = get_value(cell_count_property);
-    m_level_colors[0]     = get_value(level0_color_property);
-    m_level_colors[1]     = get_value(level1_color_property);
-    m_level_colors[2]     = get_value(level2_color_property);
-    m_level_colors[3]     = get_value(level3_color_property);
-    m_level_widths[0]     = get_value(level0_width_property);
-    m_level_widths[1]     = get_value(level1_width_property);
-    m_level_widths[2]     = get_value(level2_width_property);
-    m_level_widths[3]     = get_value(level3_width_property);
-    m_label_enable        = get_value(label_enable_property);
-    m_label_text_fraction = get_value(label_text_fraction_property);
-    m_label_spacing       = get_value(label_spacing_property);
-    m_label_fade          = get_value(label_fade_property);
-    m_label_color         = get_value(label_color_property);
-}
-
-void Grid::touch_settings()
-{
-    if (m_settings_store != nullptr) {
-        m_settings_store->touch();
-    }
-}
-
-void Grid::handle_flag_bits_update(const uint64_t old_flag_bits, const uint64_t new_flag_bits)
-{
-    if (((old_flag_bits ^ new_flag_bits) & erhe::Item_flags::visible) != 0) {
-        touch_settings();
-    }
 }
 
 Grid::Grid()
@@ -223,94 +170,6 @@ void Grid::set_frame_node(const std::shared_ptr<erhe::scene::Node>& node)
     set_value(frame_node_property, Weak_object_reference{node});
 }
 
-void Grid::read_config(const Grid_config& config)
-{
-    // The config is the grid's authored state: local values, written
-    // through the store so the mirror and every observer follow.
-    set_visible(config.visible);
-    const Dependency_object::Change_batch batch{*this};
-    set_value(snap_enabled_property,        config.snap_enabled);
-    set_value(behind_content_property,      config.behind_content);
-    set_value(cell_size_property,           config.cell_size);
-    set_value(cell_div_property,            config.cell_div);
-    set_value(cell_count_property,          config.cell_count);
-    set_value(label_enable_property,        config.label_enable);
-    set_value(label_text_fraction_property, config.label_text_fraction);
-    set_value(label_spacing_property,       config.label_spacing);
-    set_value(label_fade_property,          config.label_fade);
-    set_value(label_color_property,         config.label_color);
-    set_value(level0_color_property,        config.level0_color);
-    set_value(level1_color_property,        config.level1_color);
-    set_value(level2_color_property,        config.level2_color);
-    set_value(level3_color_property,        config.level3_color);
-    set_value(level0_width_property,        config.level0_width);
-    set_value(level1_width_property,        config.level1_width);
-    set_value(level2_width_property,        config.level2_width);
-    set_value(level3_width_property,        config.level3_width);
-}
-
-void Grid::write_config(Grid_config& config) const
-{
-    config.visible             = is_visible();
-    config.snap_enabled        = m_snap_enabled;
-    config.behind_content      = m_behind_content;
-    config.cell_size           = m_cell_size;
-    config.cell_div            = m_cell_div;
-    config.cell_count          = m_cell_count;
-    config.label_enable        = m_label_enable;
-    config.label_text_fraction = m_label_text_fraction;
-    config.label_spacing       = m_label_spacing;
-    config.label_fade          = m_label_fade;
-    config.label_color         = m_label_color;
-    config.level0_color        = m_level_colors[0];
-    config.level1_color        = m_level_colors[1];
-    config.level2_color        = m_level_colors[2];
-    config.level3_color        = m_level_colors[3];
-    config.level0_width        = m_level_widths[0];
-    config.level1_width        = m_level_widths[1];
-    config.level2_width        = m_level_widths[2];
-    config.level3_width        = m_level_widths[3];
-}
-
-auto Grid::snap_world_position(const glm::vec3& position_in_world) const -> glm::vec3
-{
-    return snap_world_position(get_frame(), position_in_world);
-}
-
-auto Grid::snap_world_position(const Grid_frame& frame, const glm::vec3& position_in_world) const -> glm::vec3
-{
-    if (!m_snap_enabled) {
-        return position_in_world;
-    }
-    const float     snap_size        = m_cell_size / static_cast<float>(std::max(1, m_cell_div));
-    const glm::vec3 position_in_grid = glm::vec3{frame.grid_from_world * glm::vec4{position_in_world, 1.0}};
-    const glm::vec3 snapped_position_in_grid{
-        std::floor((position_in_grid.x + snap_size * 0.5) / snap_size) * snap_size,
-        std::floor((position_in_grid.y + snap_size * 0.5) / snap_size) * snap_size,
-        std::floor((position_in_grid.z + snap_size * 0.5) / snap_size) * snap_size
-    };
-
-    return glm::vec3{
-        frame.world_from_grid * glm::vec4{snapped_position_in_grid, 1.0}
-    };
-}
-
-auto Grid::snap_grid_position(const glm::vec3& position_in_grid) const -> glm::vec3
-{
-    if (!m_snap_enabled) {
-        return position_in_grid;
-    }
-
-    const float     snap_size        = m_cell_size / static_cast<float>(std::max(1, m_cell_div));
-    const glm::vec3 snapped_position_in_grid{
-        std::floor((position_in_grid.x + snap_size * 0.5f) / snap_size) * snap_size,
-        std::floor((position_in_grid.y + snap_size * 0.5f) / snap_size) * snap_size,
-        std::floor((position_in_grid.z + snap_size * 0.5f) / snap_size) * snap_size
-    };
-
-    return snapped_position_in_grid;
-}
-
 auto Grid::world_from_grid() const -> glm::mat4
 {
     return m_world_from_grid;
@@ -323,38 +182,17 @@ auto Grid::grid_from_world() const -> glm::mat4
 
 void Grid::render(const Render_context& context)
 {
-    // Grid appearance / sizing looks up the Grid_config effective for this
-    // viewport's scene (#239: per-scene override, else the editor-global default).
-    // Falls back to this grid's own cached members when no editor settings are
-    // available. The grid's placement (transform / plane) stays per-grid.
+    // The appearance is the scene's; only the placement is the grid's own.
     const App_context& app_context = context.app_context;
-    const Grid_config* cfg = nullptr;
-    if (app_context.editor_settings != nullptr) {
-        const std::shared_ptr<Scene_root>& scene_root = context.scene_root;
-        cfg = (scene_root != nullptr)
-            ? &get_effective_grid(*app_context.editor_settings, *scene_root)
-            : &app_context.editor_settings->grid;
-    }
+    const Grid_config& config = context.scene_root
+        ? context.scene_root->get_scene_settings().grid
+        : app_context.editor_settings->grid;
 
     // Graphics_settings::grid_visible is the session-only capture override
     // (MCP set_graphics_settings); it hides the grid without touching the
     // stored Grid_config.
-    const bool  session_grid  = (app_context.app_settings == nullptr) || app_context.app_settings->graphics.grid_visible;
-    const bool  visible       = session_grid && ((cfg != nullptr) ? cfg->visible : is_visible());
-    const bool  label_enable  = (cfg != nullptr) ? cfg->label_enable        : m_label_enable;
-    const bool  behind        = (cfg != nullptr) ? cfg->behind_content      : m_behind_content;
-    const float label_text_fr = (cfg != nullptr) ? cfg->label_text_fraction : m_label_text_fraction;
-    const float label_spacing = (cfg != nullptr) ? cfg->label_spacing       : m_label_spacing;
-    const float label_fade    = (cfg != nullptr) ? cfg->label_fade          : m_label_fade;
-    const glm::vec4 label_color = (cfg != nullptr) ? cfg->label_color       : m_label_color;
-    const std::array<glm::vec4, 4> level_colors = (cfg != nullptr)
-        ? std::array<glm::vec4, 4>{cfg->level0_color, cfg->level1_color, cfg->level2_color, cfg->level3_color}
-        : m_level_colors;
-    const std::array<float, 4> level_widths = (cfg != nullptr)
-        ? std::array<float, 4>{cfg->level0_width, cfg->level1_width, cfg->level2_width, cfg->level3_width}
-        : m_level_widths;
-    const int   cell_div  = (cfg != nullptr) ? cfg->cell_div  : m_cell_div;
-    const float cell_size = (cfg != nullptr) ? cfg->cell_size : m_cell_size;
+    const bool session_grid = (app_context.app_settings == nullptr) || app_context.app_settings->graphics.grid_visible;
+    const bool visible      = session_grid && config.visible && is_visible();
 
     // Derive the 4 grid LOD level cell sizes from cell size and cell div,
     // preserving the old CPU grid semantics: level1 = cell size (major
@@ -362,8 +200,8 @@ void Grid::render(const Render_context& context)
     // extended geometrically to level0 (super-major) and level3
     // (sub-minor). Defaults (size 1, div 10) reproduce the historical
     // shader level sizes {10, 1, 0.1, 0.01}.
-    const float div  = static_cast<float>(std::max(1, cell_div));
-    const float size = std::max(0.001f, cell_size);
+    const float div  = static_cast<float>(std::max(1, config.cell_div));
+    const float size = std::max(0.001f, config.cell_size);
 
     const Grid_frame frame = get_view_frame(context.camera);
     Grid_pass_state grid{};
@@ -372,18 +210,18 @@ void Grid::render(const Render_context& context)
     grid.parameters.grid_flags      = glm::vec4{
         frame.label_sign.x,
         frame.label_sign.y,
-        behind ? 1.0f : 0.0f,
+        config.behind_content ? 1.0f : 0.0f,
         0.0f
     };
     grid.parameters.grid_label = glm::vec4{
-        label_enable ? 1.0f : 0.0f,
-        label_text_fr,
-        std::max(1.0f, std::round(label_spacing)), // shader formats integer values only
-        label_fade
+        config.label_enable ? 1.0f : 0.0f,
+        config.label_text_fraction,
+        std::max(1.0f, std::round(config.label_spacing)), // shader formats integer values only
+        config.label_fade
     };
-    grid.parameters.grid_color       = level_colors;
-    grid.parameters.grid_label_color = label_color;
-    grid.parameters.grid_line_width  = glm::vec4{level_widths[0], level_widths[1], level_widths[2], level_widths[3]};
+    grid.parameters.grid_color       = {config.level0_color, config.level1_color, config.level2_color, config.level3_color};
+    grid.parameters.grid_label_color = config.label_color;
+    grid.parameters.grid_line_width  = glm::vec4{config.level0_width, config.level1_width, config.level2_width, config.level3_width};
     grid.parameters.grid_size        = glm::vec4{size * div, size, size / div, size / (div * div)};
 
     // A viewport records its grid into its render state for the frame being
@@ -416,11 +254,11 @@ void Grid::update()
     m_grid_from_world = glm::inverse(m_world_from_grid); // orientation * inverse_rotation * inverse_offset;
 }
 
-auto Grid::imgui() -> bool
+void Grid::imgui()
 {
     // The Frame Node picker is a generic object-reference row of
     // frame_node_property, drawn by the caller with the other property rows.
-    return ImGui::InputText("Name", &m_name);
+    ImGui::InputText("Name", &m_name);
 }
 
 auto Grid::normal_in_world() const -> glm::vec3
@@ -448,17 +286,7 @@ auto Grid::bitangent_in_world() const -> glm::vec3
     return unit_bitangent_in_world;
 }
 
-auto Grid::get_cell_size() const -> float
-{
-    return m_cell_size;
-}
-
-auto Grid::intersect_ray(const glm::vec3& ray_origin_in_world, const glm::vec3& ray_direction_in_world) -> std::optional<glm::vec3>
-{
-    return intersect_ray(get_frame(), ray_origin_in_world, ray_direction_in_world);
-}
-
-auto Grid::intersect_ray(const Grid_frame& frame, const glm::vec3& ray_origin_in_world, const glm::vec3& ray_direction_in_world) const -> std::optional<glm::vec3>
+auto Grid::intersect_ray(const Grid_frame& frame, const Grid_config& config, const glm::vec3& ray_origin_in_world, const glm::vec3& ray_direction_in_world) const -> std::optional<glm::vec3>
 {
     if (!m_intersect_enable) {
         return {};
@@ -478,8 +306,8 @@ auto Grid::intersect_ray(const Grid_frame& frame, const glm::vec3& ray_origin_in
     const glm::vec3 position_in_grid = ray_origin_in_grid + intersection.value() * ray_direction_in_grid;
 
     // Cell count 0 leaves the intersection region unbounded
-    if (m_cell_count > 0) {
-        const float extent = m_cell_size * static_cast<float>(m_cell_count);
+    if (config.cell_count > 0) {
+        const float extent = config.cell_size * static_cast<float>(config.cell_count);
         if ((std::abs(position_in_grid.x) > extent) || (std::abs(position_in_grid.z) > extent)) {
             return {};
         }

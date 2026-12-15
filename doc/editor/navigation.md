@@ -204,7 +204,7 @@ of an earlier version read them.
 The settings are edited at two change sites, both of which call
 `Scene_root::on_export_settings_changed()`:
 
-- the scene's Properties, "Scene Overrides" > "Export" > "Navigation": one
+- the scene's Properties, "Scene Settings" > "Export" > "Navigation": one
   row per field; a drag commits at its release, a combo at its selection;
 - MCP `set_scene_settings` with `settings.export_settings.navigation`,
   which merges over the scene's navigation settings as every
@@ -242,7 +242,7 @@ Change sites, each one undoable `Item_set_flag_bits_operation`
 already has the requested state):
 
 - the node's Properties: the "Navigation Seed" checkbox;
-- the scene's Properties, "Scene Overrides" > "Export" > "Navigation" (so
+- the scene's Properties, "Scene Settings" > "Export" > "Navigation" (so
   with export settings): "Seeds" shows the count, "Mark Selected As Seeds"
   and "Unmark Selected" act on the selected nodes of the scene, "Select
   Seeds" replaces the selection with the seed nodes, and "Add Seed At

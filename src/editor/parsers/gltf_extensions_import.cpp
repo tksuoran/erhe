@@ -1,5 +1,5 @@
 #include "parsers/gltf_extensions_import.hpp"
-#include "scene/scene_settings_resolve.hpp"
+#include "scene/scene_settings_defaults.hpp"
 #include "editor_item_bits.hpp"
 
 #include "parsers/gltf_extensions_names.hpp"

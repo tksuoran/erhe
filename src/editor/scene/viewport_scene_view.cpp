@@ -26,7 +26,7 @@
 #include "rendergraph/post_processing.hpp"
 #include "rendergraph/shadow_render_node.hpp"
 #include "scene/scene_root.hpp"
-#include "scene/scene_settings_resolve.hpp"
+#include "scene/scene_settings_defaults.hpp"
 #include "scene/viewport_scene_views.hpp"
 #include "time.hpp"
 #include "tools/mesh_component_selection_tool.hpp"
@@ -196,7 +196,7 @@ void Viewport_scene_view::prepare_render(erhe::graphics::Command_buffer& upload_
     state.projection_viewport   = m_projection_viewport;
     state.msaa_sample_count     = m_msaa_sample_count;
     if (state.scene_root && (m_context.editor_settings != nullptr)) {
-        const glm::vec4& clear_color = get_effective_clear_color(*m_context.editor_settings, *state.scene_root);
+        const glm::vec4& clear_color = state.scene_root->get_scene_settings().clear_color;
         state.clear_color = {clear_color.r * clear_color.a, clear_color.g * clear_color.a, clear_color.b * clear_color.a, clear_color.a};
     }
     state.shader_debug          = m_shader_debug;

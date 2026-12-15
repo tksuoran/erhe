@@ -68,7 +68,7 @@
 #include "scene/item_lookup.hpp"
 #include "scene/scene_root.hpp"
 #include "terrain/terrain_system.hpp"
-#include "scene/scene_settings_resolve.hpp"
+#include "scene/scene_settings_defaults.hpp"
 #include "scene/viewport_scene_view.hpp"
 #include "scene/viewport_scene_views.hpp"
 #include "tools/clipboard.hpp"
@@ -425,7 +425,7 @@ auto Mcp_server::action_set_scene_settings(const json& args) -> std::string
     if (args.contains("settings")) {
         const json& value = args["settings"];
         if (!value.is_object()) {
-            json r = make_text_content("settings must be an object (Scene_settings shape; {} resets every override)");
+            json r = make_text_content("settings must be an object (Scene_settings shape; {} resets every group to the editor settings)");
             r["isError"] = true;
             return r.dump();
         }
@@ -445,11 +445,10 @@ auto Mcp_server::action_set_scene_settings(const json& args) -> std::string
             }
         }
         // Default: replace semantics - the whole Scene_settings is rebuilt
-        // from the given object, so omitted fields return to "use the
-        // editor-global default" ({} clears every override). With
-        // merge: true the given fields are deep-merged (RFC 7386) over the
-        // CURRENT settings instead: omitted fields keep their values and a
-        // null deletes an override - no client-side accumulator needed.
+        // from the given object, and a group it omits is reset to the editor
+        // settings. With merge: true the given fields are deep-merged
+        // (RFC 7386) over the CURRENT settings instead: an omitted field keeps
+        // its value and a null resets its group - no client-side accumulator needed.
         json settings_value = value;
         migrate_scene_settings_json(settings_value);
         // Adding export settings copies the editor's defaults (R7.1): a given
@@ -470,7 +469,14 @@ auto Mcp_server::action_set_scene_settings(const json& args) -> std::string
                 settings_value = std::move(current);
             }
         }
+        for (const char* const group : {"sky", "wind", "grid", "physics", "shadow_frustum_fit", "camera_controls", "clear_color"}) {
+            const json::iterator i = settings_value.find(group);
+            if ((i != settings_value.end()) && i->is_null()) {
+                settings_value.erase(i);
+            }
+        }
         Scene_settings new_settings{};
+        reset_scene_settings_groups(new_settings, *m_context.editor_settings);
         const std::string            settings_text = settings_value.dump();
         simdjson::ondemand::parser   settings_parser;
         simdjson::padded_string      settings_padded{settings_text};
@@ -2220,7 +2226,7 @@ auto Mcp_server::action_physics_drag(const json& args) -> std::string
         if (!scene_root->has_physics_world()) {
             return make_error_content("Scene has no physics world");
         }
-        const Physics_config& physics = get_effective_physics(*m_context.editor_settings, *scene_root);
+        const Physics_config& physics = scene_root->get_scene_settings().physics;
         if (!m_context.app_scenes->is_simulating(*scene_root, physics)) {
             return make_error_content("The scene's physics simulation is not running (enable static and dynamic physics, or play the scene)");
         }
@@ -3928,29 +3934,53 @@ auto Mcp_server::action_edit_camera(const json& args) -> std::string
 
 auto Mcp_server::action_toggle_physics(const json& args) -> std::string
 {
-    if (!m_context.app_settings) {
-        json r = make_text_content("Settings not available");
-        r["isError"] = true;
-        return r.dump();
+    std::vector<std::shared_ptr<Scene_root>> scene_roots;
+    const auto scene_it = args.find("scene_name");
+    if (scene_it != args.end()) {
+        Scene_root* const scene_root = scene_it->is_string() ? find_scene(scene_it->get<std::string>()) : nullptr;
+        if (scene_root == nullptr) {
+            return make_error_content("toggle_physics: scene not found: " + scene_it->dump());
+        }
+        scene_roots.push_back(scene_root->shared_from_this());
+    } else {
+        scene_roots = m_context.app_scenes->get_scene_roots();
+    }
+    if (scene_roots.empty()) {
+        return make_error_content("toggle_physics: no scene is open; the simulation setting belongs to a scene");
     }
 
-    // Optional explicit state; omitted = toggle. Scripts that need a known
-    // state (settle-then-freeze loops) pass enabled instead of reading the
-    // state first and toggling conditionally.
-    bool enabled = !m_context.editor_settings->physics.dynamic_enable;
+    // Optional explicit state; omitted = toggle: off when every scene is on, else on.
+    bool enabled = false;
+    for (const std::shared_ptr<Scene_root>& scene_root : scene_roots) {
+        enabled = enabled || !scene_root->get_scene_settings().physics.dynamic_enable;
+    }
     const auto enabled_it = args.find("enabled");
     if (enabled_it != args.end()) {
         if (!enabled_it->is_boolean()) {
-            json r = make_text_content("enabled must be a boolean");
-            r["isError"] = true;
-            return r.dump();
+            return make_error_content("enabled must be a boolean");
         }
         enabled = enabled_it->get<bool>();
     }
 
-    m_context.editor_settings->physics.dynamic_enable = enabled;
-    m_context.app_settings->settings_store().touch();
-
+    Compound_operation::Parameters parameters;
+    for (const std::shared_ptr<Scene_root>& scene_root : scene_roots) {
+        Scene_settings after = scene_root->get_scene_settings();
+        if (after.physics.dynamic_enable == enabled) {
+            continue;
+        }
+        after.physics.dynamic_enable = enabled;
+        parameters.operations.push_back(
+            std::make_shared<Scene_settings_operation>(scene_root, scene_root->get_scene_settings(), std::move(after), enabled ? "Start physics" : "Stop physics")
+        );
+    }
+    if (!parameters.operations.empty()) {
+        const std::shared_ptr<Operation> operation = (parameters.operations.size() == 1)
+            ? parameters.operations.front()
+            : std::make_shared<Compound_operation>(std::move(parameters));
+        if (m_context.operation_stack->execute_now(operation) == Operation_outcome::refused) {
+            return make_error_content("toggle_physics: " + operation->get_error());
+        }
+    }
     return make_json_content({
         {"dynamic_physics_enabled", enabled}
     }).dump();

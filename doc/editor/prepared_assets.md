@@ -626,7 +626,7 @@ Export, status and bakes run without "Add Export Settings"; the scene does not
 become dirty from it, and the file holds them after its next Save. They are
 added and removed at two change sites:
 
-- the scene's Properties, group "Scene Overrides" > "Export": "Add Export
+- the scene's Properties, group "Scene Settings" > "Export": "Add Export
   Settings" while the scene has none, else the fields and "Remove Export
   Settings";
 - MCP `set_scene_settings`: an `export_settings` object in `settings`
@@ -685,7 +685,7 @@ where to add them) refuses a scene without export settings with the third
 message (`get_export_settings_refusal()`; action `PVS bake`).
 
 Older settings: `migrate_scene_settings_json()`
-(`scene/scene_settings_resolve.cpp`) rewrites a settings object before its
+(`scene/scene_settings_defaults.cpp`) rewrites a settings object before its
 codegen parse (an `ERHE_scene` file, USD `customLayerData`, MCP
 `set_scene_settings`). A v1 object carries the PVS grid at the top level,
 which moves into `export_settings`; a v1 object without the grid has no
@@ -925,7 +925,7 @@ Item drops remove in one write transaction and then `VACUUM`
 pure parts (`measure_store_items`, `measure_catalog_items`, `select_drop_keys`,
 `drop_store_items`, `compare_prepared_items`) are tested in `editor_asset_tests`.
 
-The scene's Properties, group "Scene Overrides" > "Export", show the status
+The scene's Properties, group "Scene Settings" > "Export", show the status
 `Prepared_keys` keeps (`Scene_root::get_prepared_status()`): "Prepared Status"
 ("current", "out of date" after a change, "not computed" before the first
 update, "checking..." while a requested update runs, or the error), with

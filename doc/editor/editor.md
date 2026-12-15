@@ -359,7 +359,7 @@ In order:
     after its own M2, so the latest is its frame's). The DDGI, radiance
     cascades and ray trace renderers fetch their config sections through it
     at each use and keep no reference into a copy. Every scene
-    root resolves its overrides into its `Scene_render_settings` copy
+    root copies its own settings into its `Scene_render_settings`
     (`App_scenes::snapshot_render_settings`), which also copies the scene
     facts the render phase reads: the ambient light, whether the light and
     content layers are empty (the shadow node's headlight and early-out

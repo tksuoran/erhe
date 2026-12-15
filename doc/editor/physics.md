@@ -31,7 +31,7 @@ Physics-related tools, UI, and collision shape generation for the editor.
 
   Regression check: `scripts/physics_drag_joint_sweep.py` builds the Newton's cradle (creation 21) in a running editor, drags its balls through `drag_selection` and `physics_drag` (slow, fast, out-of-plane, slack and diagonal targets) and fails when a hinge's two anchors separate by more than a threshold (default 1 mm) during a hold or after release. A passing run of its 16 cases with both tools measured at most 0.23 mm (Jolt) / 0.05 mm (Box3D) during a hold and 0.37 / 0.13 mm after release.
 
-- **`Physics_window`** -- ImGui window for physics simulation settings (gravity, time step, debug visualization toggles).
+- **`Physics_window`** -- ImGui window for the physics settings of the last used viewport's scene (simulation, debug draw, wind; undoable, `doc/editor/settings_codegen_scene_reference.md` "Scene settings and their defaults") and its trigger events.
 
 - **`Collision_volume_calculator`** / **`Collision_shape_generator`** -- Function types used by `Brush` to compute collision volumes and create `ICollision_shape` instances from geometry. Defined in `collision_generator.hpp`.
 

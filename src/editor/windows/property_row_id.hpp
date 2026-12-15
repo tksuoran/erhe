@@ -17,7 +17,9 @@ enum class Property_row_id : uint32_t
     // properties
     properties_item,
     properties_combined_items,
-    properties_scene_override,
+    properties_scene_settings_reset,
+    properties_background,
+    properties_clear_color,
     properties_prepared_item_kind,
     properties_variant_set,
     properties_skin_joint,

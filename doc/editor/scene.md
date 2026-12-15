@@ -102,8 +102,9 @@ lengths, the fly camera, the lightmap partition). It keeps the `scene_id` the
 scene has, which is the identity of the saved file and not a setting. A load
 writes the settings directly.
 
-Windows whose widgets write the settings in place (the "Scene Overrides" group
-of Properties, the PVS window's region, the Fly Camera window's speeds) record
+Windows whose widgets write the settings in place (the "Scene Settings"
+group of Properties, the Physics window, the PVS window's region, the Fly Camera
+window's speeds) record
 through `Scene_settings_edit`: `begin()` before the widgets of a scene takes
 the state from before the frame's writes, `item()` after each widget ends the
 edit when that widget is released, and `end()` after all of them ends one that
@@ -116,8 +117,10 @@ properties of the `Scene` item, bridged over `Scene_settings`
 (`src/editor/scene/scene_setting_properties.cpp`, group "Scene Settings"): a
 row or `set_item_property` records a `Property_set_operation`, and
 `on_scene_setting_changed()` runs what follows from either operation. The
-overrides of editor settings and the export settings, each a block that is
-present or absent as a whole, stay hand-written rows.
+groups with a default in the editor settings
+(`doc/editor/settings_codegen_scene_reference.md` "Scene settings and their
+defaults") and the export settings, a block that is present or absent as a
+whole, are hand-written rows of the same group.
 
 The per-feature lists are `Lightmap_tile_overrides_operation` and
 `Variant_select_operation`.

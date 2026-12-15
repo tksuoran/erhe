@@ -19,7 +19,7 @@
 #include "erhe_commands/commands.hpp"
 #include "config/generated/camera_controls_config.hpp"
 #include "config/generated/editor_settings_config.hpp"
-#include "scene/scene_settings_resolve.hpp"
+#include "scene/scene_settings_defaults.hpp"
 #include "config/generated/fly_camera_config.hpp"
 #include "config/generated/fly_camera_config_serialization.hpp"
 #include "erhe_codegen/config_io.hpp"
@@ -988,7 +988,7 @@ void Fly_camera_tool::apply_camera_controls_from_scene()
         ? scene_view->get_scene_root()
         : std::shared_ptr<Scene_root>{};
     const Camera_controls_config& camera_controls = (scene_root != nullptr)
-        ? get_effective_camera_controls(*m_context.editor_settings, *scene_root)
+        ? scene_root->get_scene_settings().camera_controls
         : m_context.editor_settings->camera_controls;
 
     config.invert_x           = camera_controls.invert_x;
@@ -1013,10 +1013,7 @@ auto Fly_camera_tool::get_writable_camera_controls() -> Camera_controls_config*
     }
     const std::shared_ptr<Scene_root> scene_root = get_scene_root();
     if (scene_root) {
-        Scene_settings& overrides = scene_root->get_scene_settings();
-        if (overrides.camera_controls.has_value()) {
-            return &overrides.camera_controls.value();
-        }
+        return &scene_root->get_scene_settings().camera_controls;
     }
     return &m_context.editor_settings->camera_controls;
 }
@@ -1696,7 +1693,6 @@ void Fly_camera_tool::window_imgui()
     if (scene_root) {
         m_scene_settings_edit.begin(*scene_root);
     }
-    // An edit of the editor's own controls leaves the scene's settings as they are, which records nothing.
     const auto settings_item = [this, &scene_root]() {
         if (scene_root) {
             m_scene_settings_edit.item(*scene_root, ImGui::IsItemEdited());

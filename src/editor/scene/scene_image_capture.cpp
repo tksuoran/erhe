@@ -18,7 +18,7 @@
 #include "erhe_scene_renderer/draw_list_scene.hpp"
 #include "erhe_scene_renderer/forward_renderer.hpp"
 #include "erhe_scene_renderer/joint_buffer.hpp"
-#include "scene/scene_settings_resolve.hpp"
+#include "scene/scene_settings_defaults.hpp"
 #include "scene/viewport_render_state.hpp"
 #include "scene/viewport_scene_views.hpp"
 #include "renderers/viewport_config.hpp"

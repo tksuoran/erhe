@@ -2,7 +2,7 @@
 
 #include "app_context.hpp"
 #include "app_scenes.hpp"
-#include "scene/scene_settings_resolve.hpp"
+#include "scene/scene_settings_defaults.hpp"
 #include "scene/scene_view.hpp"
 #include "editor_log.hpp"
 #include "app_message_bus.hpp"
@@ -190,7 +190,7 @@ auto Physics_tool::is_hovered_scene_simulating() const -> bool
     if (!scene_root || (m_context.app_scenes == nullptr)) {
         return false;
     }
-    return m_context.app_scenes->is_simulating(*scene_root, get_effective_physics(*m_context.editor_settings, *scene_root));
+    return m_context.app_scenes->is_simulating(*scene_root, scene_root->get_scene_settings().physics);
 }
 
 auto Physics_tool::acquire_target() -> bool

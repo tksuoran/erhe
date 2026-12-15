@@ -38,7 +38,7 @@ JSON, erhe state attaches at three levels:
 | Level | Extensions |
 |---|---|
 | per object (node / camera / material / mesh primitive) | `ERHE_node`, `ERHE_camera`, `ERHE_light`, `ERHE_material`, `ERHE_geometry` |
-| the glTF `scene` object | `ERHE_scene` (per-scene setting overrides, ambient light, the scene item's local property values and style, enable_physics) |
+| the glTF `scene` object | `ERHE_scene` (the scene's settings, ambient light, the scene item's local property values and style, enable_physics) |
 | asset root (`extensions`) | `ERHE_brushes`, `ERHE_node_graphs`, `ERHE_collections`, plus the Khronos physics extensions' shape/material/filter tables |
 
 A glTF node with a `mesh`, a `camera` or a `KHR_lights_punctual` light IS
@@ -238,9 +238,9 @@ The same functions write the Scene item of an Export
    - per node: node bindings for graph meshes;
    - scene level: `ERHE_scene` - ambient light, the scene item's own
      `properties` map and `style`, `enable_physics`, and the
-     per-scene `Scene_settings` overrides, serialized through
+     scene's `Scene_settings`, serialized through
      the codegen struct (`scene/definitions/scene_settings.py`). One field
-     of it is scene content rather than a setting override:
+     of it is scene content rather than a setting:
      `variant_selections`, which variant each variant set of the scene has
      selected (`{prim_path, set_name, enclosing_set_name,
      enclosing_variant_name, variant_name}` per switched set,
@@ -447,8 +447,8 @@ JSON-only, no buffer decode) and branches on
      animations / graphs; nothing leaks in from other scenes.
   3. Apply the rest of the `ERHE_scene` payload: ambient light, the scene
      item's `properties` map (its complete local set, so a style-held
-     ambient color does not become local) and the per-scene
-     `Scene_settings` overrides (codegen deserialize). The `style` member
+     ambient color does not become local) and the scene's
+     `Scene_settings` (codegen deserialize). The `style` member
      is assigned further down, once the file's style items exist.
   4. `finalize_imported_meshes()` - build GPU vertex/index buffers
      (skinned variant when needed), build edges for wireframe rendering
@@ -498,7 +498,7 @@ keep their state on import.
 | physics export / import | `src/editor/parsers/physics_export.cpp` / `physics_import.cpp` (`gltf_physics_import.cpp` = the glTF entry) | format-neutral physics description <-> erhe::physics |
 | `export_gltf`, `parse_gltf` + library `ERHE_*` writers/readers | `src/erhe/gltf/erhe_gltf/gltf_fastgltf.cpp` | core glTF I/O (fastgltf fork: physics extensions, glTF 2.1 externalAssets, generic extension passthrough) |
 | prefab externalAssets | `src/editor/prefabs/prefab_library.cpp` | collect on save, resolve + instantiate on open |
-| `Scene_settings` / `Gltf_source_reference` codegen | `src/editor/scene/definitions/*.py` | per-scene overrides payload (its `Scene_export_settings` is in `src/editor/config/definitions/`); content-library item -> source-file back-references |
+| `Scene_settings` / `Gltf_source_reference` codegen | `src/editor/scene/definitions/*.py` | the scene's settings payload (its `Scene_export_settings` is in `src/editor/config/definitions/`); content-library item -> source-file back-references |
 | `Load_scene_file_message` handler | `src/editor/operations/operations_window.cpp` | single load entry, erhe-vs-foreign branch, UI wiring |
 | `Scene_open_operation` | `src/editor/operations/scene_open_operation.cpp` | undoable "open foreign glTF as new scene" |
 | MCP tools (`save_scene`, `load_scene`, `open_scene`, `export_gltf`, `import_gltf`) | `src/editor/mcp/mcp_server_file_io.cpp` | scripted access to the same paths |

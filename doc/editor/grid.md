@@ -6,11 +6,15 @@ The editor grid (`src/editor/grid/`) is an infinite reference plane with four
 levels of lines and axis coordinate labels, used for display, hover and
 snapping. `Grid_tool` owns every grid; `Grid` is an item of its own
 (`erhe::Item<Item_base, Item_base, Grid>`), in no scene hierarchy and never
-cloned, because a grid is editor-settings content that outlives every scene.
-Its registered properties (plane, frame node, offset, rotation, cell sizes,
-colors, labels, snap, Behind Content) are edited in the Grid window and persist
-through `Grid_config` in `editor_settings.json` (per-scene overrides apply to
-the appearance).
+cloned. Its registered properties (plane, frame node, offset, rotation,
+Intersect Enable) place it, are edited in the Grid window and last for the
+session.
+
+Everything else - visibility, snapping, cell sizes, colors, labels, Behind
+Content - is the `Grid_config` of the scene a view shows
+(`Scene_settings::grid`, Properties of the scene > Scene Settings > Grid), for
+drawing, hover and snapping alike; a grid is drawn when both the scene's grid
+and the grid's own `visible` are on.
 
 ## Frame
 
@@ -22,8 +26,7 @@ observer token (`doc/erhe/scene.md` "Transform observers") on that node when
 `frame_node` changes and re-derives `world_from_grid` / `grid_from_world` on
 each notification, so nothing is recomputed per frame.
 
-`frame_node` is session state: a grid lives in the editor settings, which have
-no scene to name a node in, so the value carries no serialize flag and starts
+`frame_node` is session state: a grid is in no scene to name a node in, so the value carries no serialize flag and starts
 unset in every session. `Grid_tool` subscribes to `App_message_bus::close_scene`
 and `items_removed` and clears `frame_node` on the grids naming content that
 leaves (doc/editor/coding_rules.md "Scene-hosted references in editor parts"); the
@@ -96,10 +99,13 @@ default grid parameters: the world XZ plane.
 for the hovering `Scene_view`'s camera. The grid `Hover_entry` carries that
 `Grid_frame` (`grid_frame`) next to `grid_weak`; consumers acting on a grid
 hover (`Brush_tool`, `Reference_frame`, `Hover_tool`) take the plane, its
-normal / tangent / bitangent and `Grid::snap_world_position(frame, ...)` from
+normal / tangent / bitangent and `Grid_frame::snap_world_position()` from
 the entry, so placement lands on the plane the view shows.
 
-`Grid.cell_count` bounds the intersection region to that many cells from the
+`Grid_frame` also carries the cell size and the snap step of the scene's
+`Grid_config`, taken when `Scene_view::update_grid_hover()` made the hover.
+
+`Grid_config::cell_count` bounds the intersection region to that many cells from the
 grid origin along each plane axis; 0, the default, leaves it unbounded, so
 hover and placement reach the whole plane.
 
@@ -107,8 +113,8 @@ hover and placement reach the whole plane.
 
 The grid pipeline tests depth and never writes it. `Grid_depth_mode` selects
 where the grid sits: `depth_tested` (default) at its plane, so content in
-front of the plane covers the lines; `behind_content` (the Behind Content
-property, `Grid_config::behind_content`) at far depth, where the
+front of the plane covers the lines; `behind_content` (`Grid_config::behind_content`,
+Behind Content) at far depth, where the
 `less_or_equal` test passes only on pixels no content has drawn.
 
 ## Future work

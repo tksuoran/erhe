@@ -8,7 +8,7 @@
 #include "editor_log.hpp"
 #include "renderers/render_context.hpp"
 #include "scene/scene_root.hpp"
-#include "scene/scene_settings_resolve.hpp"
+#include "scene/scene_settings_defaults.hpp"
 #include "scene/scene_view.hpp"
 
 #include "erhe_graphics/bind_group_layout.hpp"

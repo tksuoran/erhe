@@ -9,7 +9,7 @@
 #include "config/generated/editor_settings_config.hpp"
 #include "config/generated/navigation_mesh_visualization.hpp"
 #include "config/generated/sky_config.hpp"
-#include "scene/scene_settings_resolve.hpp"
+#include "scene/scene_settings_defaults.hpp"
 #include "editor_log.hpp"
 #include "app_message_bus.hpp"
 #include "app_settings.hpp"

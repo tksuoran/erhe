@@ -1,5 +1,5 @@
 #include "parsers/usd.hpp"
-#include "scene/scene_settings_resolve.hpp"
+#include "scene/scene_settings_defaults.hpp"
 
 #include "editor_log.hpp"
 
@@ -3333,6 +3333,7 @@ auto open_scene_usd(App_context& context, const std::filesystem::path& path) -> 
         &draw_list_dependencies,
         make_scene_root_material_set_create_info(context, "Scene forward material set")
     );
+    reset_scene_settings_groups(scene_root->get_scene_settings(), *context.editor_settings);
     {
         std::error_code error_code;
         const std::filesystem::path canonical_path = std::filesystem::weakly_canonical(path, error_code);
@@ -3394,7 +3395,7 @@ auto open_scene_usd(App_context& context, const std::filesystem::path& path) -> 
             (settings_document.get_object().get(settings_object) == simdjson::SUCCESS) &&
             (deserialize(settings_object, scene_root->get_scene_settings()) == simdjson::SUCCESS)
         ) {
-            log_parsers->info("open_scene_usd: applied per-scene setting overrides");
+            log_parsers->info("open_scene_usd: applied the scene's settings");
         } else {
             log_parsers->error("open_scene_usd: failed to deserialize the customLayerData settings payload");
         }
@@ -4040,16 +4041,13 @@ auto save_scene_usd(App_context& context, Scene_root& scene_root, const std::fil
                 scene_json["graph_meshes"] = graph_meshes;
             }
         }
-        const Scene_settings& scene_settings = scene_root.get_scene_settings();
-        if (!is_default(scene_settings)) {
-            Scene_settings written_settings = scene_settings;
-            apply_planned_paths_to_variant_selections(scene_root, planned_paths, written_settings);
-            const nlohmann::json settings_json = nlohmann::json::parse(serialize(written_settings, 0), nullptr, false);
-            if (!settings_json.is_discarded()) {
-                scene_json["settings"] = settings_json;
-            } else {
-                log_parsers->error("save_scene_usd: Scene_settings serialization did not parse - settings not written");
-            }
+        Scene_settings written_settings = scene_root.get_scene_settings();
+        apply_planned_paths_to_variant_selections(scene_root, planned_paths, written_settings);
+        const nlohmann::json settings_json = nlohmann::json::parse(serialize(written_settings, 0), nullptr, false);
+        if (!settings_json.is_discarded()) {
+            scene_json["settings"] = settings_json;
+        } else {
+            log_parsers->error("save_scene_usd: Scene_settings serialization did not parse - settings not written");
         }
         save_arguments.custom_layer_data[c_usd_scene_state_key] = scene_json.dump();
         save_arguments.custom_layer_data[c_usd_version_key]     = c_usd_version_value;

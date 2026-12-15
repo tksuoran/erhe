@@ -137,7 +137,7 @@ which they assert.
   refuses a scene without a physics world, with static physics off, and a
   scene a save, Export or navigation build is reading
   (`Scene_save_service::is_read_only()`). A playing scene simulates whatever
-  the editor's simulation setting (`doc/editor/game.md` "Play and stop").
+  the scene's simulation setting (`doc/editor/game.md` "Play and stop").
 - `stop()` destroys the controllers and drivers, restores the dynamic bodies
   (`doc/editor/game.md` "Play and stop") and writes each recorded
   start pose back as the node's world transform, through whatever parent

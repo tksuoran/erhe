@@ -25,7 +25,6 @@ struct Grid_config;
 namespace editor {
 
 class App_message_bus;
-class Editor_settings_store;
 class Grid;
 class Icon_set;
 class Tools;
@@ -42,12 +41,10 @@ class Grid_tool : public Tool
 {
 public:
     Grid_tool(
-        const Grid_config&           grid_config,
         erhe::imgui::Imgui_renderer& imgui_renderer,
         erhe::imgui::Imgui_windows&  imgui_windows,
         App_context&                 context,
         App_message_bus&             app_message_bus,
-        Editor_settings_store&       settings_store,
         Icon_set&                    icon_set,
         Tools&                       tools
     );
@@ -58,12 +55,8 @@ public:
     // Public API
     //void viewport_toolbar(bool& hovered);
 
-    auto update_hover(const erhe::scene::Camera* camera, glm::vec3 ray_origin, glm::vec3 ray_direction) const -> Grid_hover_position;
-
-    // Copies the currently selected grid's settings into config.
-    // Persistence is owned by Editor_settings_store, which calls this
-    // through a registered collect callback.
-    void write_config(Grid_config& config) const;
+    // config: the Grid_config of the scene the camera views.
+    auto update_hover(const Grid_config& config, const erhe::scene::Camera* camera, glm::vec3 ray_origin, glm::vec3 ray_direction) const -> Grid_hover_position;
 
     // The grids the tool owns, in the order the Grid window lists them. The
     // MCP item resolver addresses a grid through this (a grid is in no scene).
@@ -77,7 +70,6 @@ private:
     void on_items_removed(const Removed_items& removed);
 
     Tool_window                        m_window;
-    Editor_settings_store&             m_settings_store;
     Property_editor                    m_property_editor;
     Dependency_property_rows           m_property_rows;
     std::vector<std::shared_ptr<Grid>> m_grids;

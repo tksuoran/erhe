@@ -135,7 +135,7 @@ private:
     // (Dependency_property_rows::add_group_rows in the constructor):
     // "Scene Overrides", "Variants", "Skin", "Primitives", "Mesh Raytrace",
     // "Texture" and "Polygons"; each draws the rows of its group only.
-    void scene_override_properties    (erhe::scene::Scene& scene);
+    void scene_settings_properties    (erhe::scene::Scene& scene);
     void scene_bake_device_properties ();
     void variant_properties           (Scene_root& scene_root);
     void skin_properties              (erhe::scene::Skin& skin);

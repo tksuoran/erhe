@@ -1105,8 +1105,7 @@ auto Brush_tool::update_hover_frame_from_grid() -> bool
         return false;
     }
 
-    const Grid& grid = *hover_grid.get();
-    Reference_frame hover_frame{grid, m_hover.grid_frame, to_geo_vec3f(m_hover.position.value())};
+    Reference_frame hover_frame{m_hover.grid_frame, to_geo_vec3f(m_hover.position.value())};
 
     m_world_from_hover = m_hover.grid_frame.world_from_grid;
     m_hover_frame      = hover_frame;
@@ -1230,7 +1229,7 @@ auto Brush_tool::get_grid_point(const Hover_placement_hit& placement) const -> g
         return placement.position;
     }
     const glm::vec3 position_in_grid0 = glm::vec3{placement.grid_frame.grid_from_world * glm::vec4{placement.position, 1.0f}};
-    const glm::vec3 position_in_grid  = m_snap_to_grid ? placement.grid->snap_grid_position(position_in_grid0) : position_in_grid0;
+    const glm::vec3 position_in_grid  = m_snap_to_grid ? placement.grid_frame.snap_grid_position(position_in_grid0) : position_in_grid0;
     return glm::vec3{placement.grid_frame.world_from_grid * glm::vec4{position_in_grid, 1.0f}};
 }
 

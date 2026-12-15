@@ -33,7 +33,7 @@
 #include "renderers/sky_renderer.hpp"
 #include "rendergraph/shadow_render_node.hpp"
 #include "scene/scene_root.hpp"
-#include "scene/scene_settings_resolve.hpp"
+#include "scene/scene_settings_defaults.hpp"
 #include "time.hpp"
 #include "xr/headset_overdraw_visualization.hpp"
 #include "init_status_display.hpp"

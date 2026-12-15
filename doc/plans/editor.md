@@ -31,15 +31,6 @@ of tracks. Cosmetic.
 `Item_flags::index_layout` and `index_layout_item` have no `icon_set` glyph, so
 they render without a type icon.
 
-## Per-scene overrides whose consumers read their setting once
-
-`src/editor/scene/scene_settings_resolve.hpp` resolves every override, but a
-consumer that reads its setting once at init time never sees one. The viewport
-clear color (`get_effective_clear_color`) and post processing
-(`get_effective_post_processing`) have no caller at all; refactor those
-consumers to ask per scene, per frame or on a settings message, so the
-overrides take effect.
-
 ## Select-menu entries keyed off the active item
 
 Blender's Select menu entries that key off the active object, now that

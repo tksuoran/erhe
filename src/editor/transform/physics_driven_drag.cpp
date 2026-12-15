@@ -8,7 +8,7 @@
 #include "physics/physics_drag_constraint.hpp"
 #include "scene/node_physics_system.hpp"
 #include "scene/scene_root.hpp"
-#include "scene/scene_settings_resolve.hpp"
+#include "scene/scene_settings_defaults.hpp"
 #include "transform/transform_tool.hpp"
 
 #include "config/generated/editor_settings_config.hpp"
@@ -54,7 +54,7 @@ void Physics_driven_drag::begin(App_context& context, std::vector<Transform_entr
         if ((scene_root == nullptr) || !scene_root->has_physics_world()) {
             continue;
         }
-        const Physics_config& physics = get_effective_physics(*context.editor_settings, *scene_root);
+        const Physics_config& physics = scene_root->get_scene_settings().physics;
         if ((context.app_scenes == nullptr) || !context.app_scenes->is_simulating(*scene_root, physics)) {
             continue; // the simulation is not stepping: the node write carries the body on resume
         }

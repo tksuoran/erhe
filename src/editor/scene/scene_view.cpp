@@ -637,7 +637,9 @@ void Scene_view::update_grid_hover()
     const glm::vec3 ray_origin    = origin_opt.value();
     const glm::vec3 ray_direction = direction_opt.value();
 
-    const Grid_hover_position hover_position = m_context.grid_tool->update_hover(get_camera().get(), ray_origin, ray_direction);
+    const std::shared_ptr<Scene_root> scene_root = get_scene_root();
+    const Grid_config& grid_config = scene_root ? scene_root->get_scene_settings().grid : m_context.editor_settings->grid;
+    const Grid_hover_position hover_position = m_context.grid_tool->update_hover(grid_config, get_camera().get(), ray_origin, ray_direction);
     Hover_entry entry;
     entry.valid = (hover_position.grid != nullptr);
     if (entry.valid) {

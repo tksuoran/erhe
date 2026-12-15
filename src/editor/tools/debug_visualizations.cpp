@@ -8,6 +8,8 @@
 
 #include "animation/animation_player.hpp"
 #include "app_context.hpp"
+#include "operations/operation_stack.hpp"
+#include "operations/scene_settings_operation.hpp"
 #include "app_message_bus.hpp"
 #include "app_rendering.hpp"
 #include "app_settings.hpp"
@@ -25,7 +27,7 @@
 #include "scene/node_raytrace.hpp"
 #include "scene/rig_properties.hpp"
 #include "scene/scene_root.hpp"
-#include "scene/scene_settings_resolve.hpp"
+#include "scene/scene_settings_defaults.hpp"
 #include "scene/scene_view.hpp"
 #include "scene/viewport_scene_view.hpp"
 #include "tools/bone_visualization.hpp"
@@ -2316,7 +2318,7 @@ void Debug_visualizations::physics_nodes_visualization(const Render_context& con
 
     App_context& app_context = context.app_context;
     // Resolve per scene (#239): physics debug draw follows the scene's override.
-    if (scene_root->has_physics_world() && get_effective_physics(*app_context.editor_settings, *scene_root).debug_draw) {
+    if (scene_root->has_physics_world() && scene_root->get_scene_settings().physics.debug_draw) {
         Physics_debug_draw     physics_debug_draw{line_renderer};
         erhe::physics::IWorld& world = scene_root->get_physics_world();
         world.debug_draw(physics_debug_draw, glm::vec3{camera->position_in_world()});
@@ -3409,15 +3411,19 @@ void Debug_visualizations::imgui(Scene_view& scene_view, App_context& app_contex
         const std::shared_ptr<Scene_root> shadow_fit_scene_root = scene_view.get_scene_root();
         p.push_group(Property_row_id::debug_shadow_fit_3, "Shadow Fit", ImGuiTreeNodeFlags_None);
         // Master switch for the fit's debug-data collection
-        // (Shadow_frustum_fit_settings::collect_debug; the same setting as in
-        // the Settings window, edited live). Every element below renders from
+        // (Shadow_frustum_fit_settings::collect_debug of the scene; the same
+        // setting as in the scene's Properties). Every element below renders from
         // the collected data, so they are all empty while this is off. Keep it
         // off when profiling: with collection off the fit performs no
         // debug-related work at all.
-        Editor_settings_config* const editor_settings = app_context.editor_settings;
-        if (editor_settings != nullptr) {
-            p.add_entry(Property_row_id::debug_collect_debug_data, "Collect Debug Data", [editor_settings]() {
-                ImGui::Checkbox("##", &editor_settings->shadow_frustum_fit.collect_debug);
+        if (shadow_fit_scene_root) {
+            p.add_entry(Property_row_id::debug_collect_debug_data, "Collect Debug Data", [&app_context, shadow_fit_scene_root]() {
+                Scene_settings after = shadow_fit_scene_root->get_scene_settings();
+                if (ImGui::Checkbox("##", &after.shadow_frustum_fit.collect_debug)) {
+                    app_context.operation_stack->queue(
+                        std::make_shared<Scene_settings_operation>(shadow_fit_scene_root, shadow_fit_scene_root->get_scene_settings(), std::move(after), "Edit settings")
+                    );
+                }
             });
         }
         // Dump the current view's fit debug geometry once to the log (also

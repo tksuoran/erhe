@@ -15,7 +15,7 @@
 #include "scene/draw_mode_system.hpp"
 #include "scene/scene_commit_queue.hpp"
 #include "scene/scene_root.hpp"
-#include "scene/scene_settings_resolve.hpp"
+#include "scene/scene_settings_defaults.hpp"
 #include "terrain/terrain_system.hpp"
 #include "game/scene_characters.hpp"
 #include "time.hpp"
@@ -104,9 +104,7 @@ void App_scenes::register_scene_root(const std::shared_ptr<Scene_root>& scene_ro
         m_scene_roots.push_back(scene_root);
     }
 
-    if (m_context.editor_settings != nullptr) {
-        scene_root->update_wind(*m_context.editor_settings);
-    }
+    scene_root->update_wind();
 
     // A root re-registered after a close (undo) keeps the Draw_list_scene it
     // had, with the setting of that time.
@@ -189,10 +187,10 @@ void App_scenes::update_physics_simulation_fixed_step(const Time_context& time_c
 {
     ERHE_PROFILE_FUNCTION();
 
-    // Physics enable is resolved per scene (#239): a scene may override it off
+    // Physics enable is resolved per scene (#239): a scene may have it off
     // while others keep simulating, so the gate is inside the per-scene loop.
     for (const auto& scene_root : m_scene_roots) {
-        const Physics_config& physics = get_effective_physics(*m_context.editor_settings, *scene_root);
+        const Physics_config& physics = scene_root->get_scene_settings().physics;
         if (!is_simulating(*scene_root, physics) || is_saving(*scene_root)) {
             continue;
         }
@@ -208,7 +206,7 @@ void App_scenes::before_physics_simulation_steps()
     // pause / resume edge and the node flag edits are M2
     // (after_physics_simulation_steps()).
     for (const auto& scene_root : m_scene_roots) {
-        const Physics_config& physics = get_effective_physics(*m_context.editor_settings, *scene_root);
+        const Physics_config& physics = scene_root->get_scene_settings().physics;
         if (!physics.static_enable || is_saving(*scene_root)) {
             continue;
         }
@@ -771,14 +769,6 @@ void App_scenes::update_node_transforms()
     }
 }
 
-void App_scenes::update_wind()
-{
-    erhe::utility::Thread_roles::assert_main_thread();
-    for (const std::shared_ptr<Scene_root>& scene_root : m_scene_roots) {
-        scene_root->update_wind(*m_context.editor_settings);
-    }
-}
-
 void App_scenes::snapshot_render_settings()
 {
     ERHE_PROFILE_FUNCTION();
@@ -828,7 +818,7 @@ void App_scenes::snapshot_render_settings()
         // Order: the joint pose capture assigns the skins' joint slots, the
         // publish bakes them into the draw list records and copies the
         // changed lists (doc/editor/editor.md "Frame phases").
-        scene_root->snapshot_render_settings(*m_context.editor_settings, *m_context.render_settings, wind_time_ns, frame_index, frames_in_flight);
+        scene_root->snapshot_render_settings(*m_context.render_settings, wind_time_ns, frame_index, frames_in_flight);
         scene_root->prepare_shadow_bounds(frame_index, frames_in_flight);
         scene_root->publish_draw_lists(frame_index, frames_in_flight, cull_classification, occlusion_culling, pvs_culling, lod_settings);
     }
@@ -880,7 +870,7 @@ void App_scenes::after_physics_simulation_steps()
         if (is_saving(*scene_root)) {
             continue;
         }
-        const Physics_config& physics = get_effective_physics(*m_context.editor_settings, *scene_root);
+        const Physics_config& physics = scene_root->get_scene_settings().physics;
         const bool running = is_simulating(*scene_root, physics);
         // Edge-triggered: clears no_transform_update from body-driven nodes
         // on pause and restores it on resume, so paused bodies follow

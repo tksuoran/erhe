@@ -70,6 +70,7 @@ auto imgui_enum_combo(const char* label, E& value) -> bool
 // this platform the reason; the field is shown disabled with it as tooltip.
 // on_item, when set, runs after each field's widget with whether it changed
 // the value: ImGui's last item is the widget (Scene_settings_edit::item()).
+// add_last_rows, when set, adds more entries at the end of the section.
 template <typename T>
 void add_config_section(
     Property_editor&             editor,
@@ -78,7 +79,8 @@ void add_config_section(
     const char*                  label_override = nullptr,
     const std::function<void()>& on_edit        = {},
     const std::function<const char*(const erhe::codegen::Field_info&)>& get_disabled_reason = {},
-    const std::function<void(bool)>& on_item = {}
+    const std::function<void(bool)>& on_item = {},
+    const std::function<void()>&     add_last_rows = {}
 )
 {
     const erhe::codegen::Struct_info& struct_info = get_struct_info(static_cast<const std::remove_reference_t<T>*>(nullptr));
@@ -128,6 +130,9 @@ void add_config_section(
                 on_edit();
             }
         }, std::move(tooltip));
+    }
+    if (add_last_rows) {
+        add_last_rows();
     }
     editor.pop_group();
 }

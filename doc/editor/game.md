@@ -16,17 +16,17 @@ owns the player's side of play.
 
 A scene plays with a player or without one, and one player plays at a time.
 
-- A playing scene's physics steps while it plays, whatever the editor's
+- A playing scene's physics steps while it plays, whatever the scene's
   simulation setting (`Physics_config::dynamic_enable`, ruling G7 of
-  `doc/plans/simple_game.md`); every other open scene steps as the setting
-  says. `App_scenes::is_simulating()` is the one rule the steps, the node
+  `doc/plans/simple_game.md`); every other open scene steps as its own
+  setting says. `App_scenes::is_simulating()` is the one rule the steps, the node
   -> body pass, the writeback edges, the Physics tool's and the Transform
   tool's physics drags and MCP `physics_drag` read. Play and stop do not write
   the setting; the Physics window shows a playing scene that simulates with
   the setting off next to its checkbox. The setting itself is read only where
   it is shown or edited (the Physics window, MCP `toggle_physics` and
-  `get_game_state`'s `simulation_setting`) and where startup clears it
-  without static physics.
+  `get_game_state`'s `simulation_setting`) and where startup clears the
+  default of new scenes without static physics.
 - `Game_play::play(scene, player, options)` starts play through
   `play_scene_characters()` (`doc/editor/character_controller.md` "Play").
   `Play_options` holds `round` (`Round_rules::on`, the default: with a player
@@ -326,7 +326,7 @@ it draws, so it keeps no copy of the round, and formats with
   as the player all the same. `game_stop` stops through `Game_play::stop()`.
 - `get_game_state` and the play and stop replies carry `simulation_running`
   (the scene steps: `App_scenes::is_simulating()`), `simulation_setting`
-  (the editor's `Physics_config::dynamic_enable`), `player_node_id` (null
+  (the scene's `Physics_config::dynamic_enable`), `player_node_id` (null
   without a player), `input_focus` (the game's commands hold the input) and
   `camera`: null without a player, else `{node_id` (the camera node driven,
   or null), `position`, `rotation_xyzw`, `target` (the pivot),

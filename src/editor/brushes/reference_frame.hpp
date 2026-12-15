@@ -30,7 +30,7 @@ public:
     Reference_frame(const GEO::Mesh& mesh, GEO::index_t facet, GEO::index_t face_offset, GEO::index_t corner_offset,
         Frame_orientation frame_orientation);
 
-    Reference_frame(const Grid& grid, const Grid_frame& grid_frame, const GEO::vec3f& position);
+    Reference_frame(const Grid_frame& grid_frame, const GEO::vec3f& position);
 
     // The tangent is the hint made orthogonal to the normal.
     Reference_frame(const GEO::vec3f& position, const GEO::vec3f& normal, const GEO::vec3f& tangent_hint);

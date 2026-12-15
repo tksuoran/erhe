@@ -1,5 +1,7 @@
 #pragma once
 
+#include "operations/scene_settings_edit.hpp"
+
 #include "erhe_imgui/imgui_window.hpp"
 
 namespace erhe::imgui { class Imgui_windows; }
@@ -7,6 +9,7 @@ namespace erhe::imgui { class Imgui_windows; }
 namespace editor {
 
 class App_context;
+class Scene_root;
 class Selection_tool;
 class Tools;
 class Scene_views;
@@ -25,13 +28,14 @@ public:
     //// void tool_render(const Render_context& context) override;
 
     // Implements Window
-    void imgui() override;
-
-    // Public API
-    void viewport_toolbar(bool& hovered);
+    void imgui () override;
+    void hidden() override;
 
 private:
-    App_context& m_context;
+    void scene_settings_imgui(Scene_root& scene_root);
+
+    App_context&        m_context;
+    Scene_settings_edit m_scene_settings_edit;
 };
 
 }

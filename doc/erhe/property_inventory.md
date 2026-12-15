@@ -181,12 +181,9 @@ Attached properties of `erhe::scene::Node`, UI group `Rigid Body`, keyed on
 |---|---|---|
 | plane_type, center, rotation | entry | inherits (D30, through the grid's style); on_property_changed re-derives the transform |
 | frame_node | entry | weak object reference (D28) to the node the Node plane follows; does not inherit, not serialized (session state); re-takes the transform observer token on change |
-| intersect_enable, snap_enabled, cell_size, cell_div, cell_count | entry | inherits |
-| level0_color .. level3_color, level0_width .. level3_width | entry | inherits; the two mirror arrays follow |
-| label_enable, label_text_fraction, label_spacing, label_fade, label_color | entry | inherits |
+| intersect_enable | entry | inherits; the appearance and the snapping are the scene's `Grid_config` (`doc/editor/grid.md`) |
 
-The members are a mirror of the effective values; every Grid property
-change touches the settings store from on_property_changed.
+The members are a mirror of the effective values.
 
 ### Physics_material (`src/erhe/physics/erhe_physics/physics_material.cpp`, section 4.12)
 

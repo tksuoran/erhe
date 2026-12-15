@@ -532,14 +532,13 @@ void add_gltf_editor_state(
                 }
             }
         }
-        if (!is_default(scene_settings)) {
-            // The codegen serializer pretty-prints; minify through nlohmann.
-            const nlohmann::json settings_json = nlohmann::json::parse(serialize(scene_settings, 0), nullptr, false);
-            if (!settings_json.is_discarded()) {
-                scene_json["settings"] = settings_json;
-            } else {
-                log_parsers->error("add_gltf_editor_state: Scene_settings serialization did not parse - settings not exported");
-            }
+        // Always written: a file that states none would read as the editor's defaults of that time.
+        // The codegen serializer pretty-prints; minify through nlohmann.
+        const nlohmann::json settings_json = nlohmann::json::parse(serialize(scene_settings, 0), nullptr, false);
+        if (!settings_json.is_discarded()) {
+            scene_json["settings"] = settings_json;
+        } else {
+            log_parsers->error("add_gltf_editor_state: Scene_settings serialization did not parse - settings not exported");
         }
         // styles (doc/editor/style_library.md D4): every style item with its local
         // values and the style it uses itself, before the folders that may

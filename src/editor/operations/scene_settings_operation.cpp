@@ -37,6 +37,12 @@ template <typename T>
     return !lhs.has_value() || (serialize(lhs.value(), 0) == serialize(rhs.value(), 0));
 }
 
+template <typename T>
+[[nodiscard]] auto is_same(const T& lhs, const T& rhs) -> bool
+{
+    return serialize(lhs, 0) == serialize(rhs, 0);
+}
+
 [[nodiscard]] auto is_same_tile_overrides(const Scene_settings& lhs, const Scene_settings& rhs) -> bool
 {
     if (lhs.lightmap_tile_overrides.size() != rhs.lightmap_tile_overrides.size()) {
@@ -112,8 +118,8 @@ void Scene_settings_operation::apply(App_context& context, const Scene_settings&
     if (from.cache_limit_quest_mib != to.cache_limit_quest_mib) {
         on_scene_setting_changed(context, scene_root, Scene_setting_properties::cache_limit_quest_property.get());
     }
-    if (!is_same(from.wind, to.wind) && (context.editor_settings != nullptr)) {
-        scene_root.update_wind(*context.editor_settings);
+    if (!is_same(from.wind, to.wind)) {
+        scene_root.update_wind();
     }
     if (!is_same(from.export_settings, to.export_settings)) {
         scene_root.on_export_settings_changed();

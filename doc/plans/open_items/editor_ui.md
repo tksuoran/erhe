@@ -51,11 +51,6 @@ physics: `doc/editor/physics.md`.
 
 ## Needs the user
 
-- The scene's override blocks (Sky, Wind, Grid, Physics, Shadow Frustum Fit,
-  Camera Controls; `Properties::scene_override_properties`) as registered
-  properties: a ruling on overriding each field on its own, the editor's value
-  as the default, in place of a whole block at once. The saved format may
-  change without a migration (user, 2026-12-15).
 - Property system: the windowed checks of the 2026-09 property work
   (`doc/plans/property_system.md` "Interactive checks not yet made").
 - Input Bindings window in the windowed build: the feel of the capture

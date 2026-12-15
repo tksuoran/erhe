@@ -2434,17 +2434,12 @@ auto Mcp_server::query_scene_settings(const json& args) -> std::string
     }
     const erhe::scene::Scene& scene          = sr->get_scene();
     const Scene_settings&     scene_settings = sr->get_scene_settings();
-    // Per-scene setting overrides (#239): null when every field is at its
-    // "use the editor-global default" state, else the codegen-serialized
-    // Scene_settings object (same shape ERHE_scene persists).
-    json settings_json{};
-    if (!is_default(scene_settings)) {
-        settings_json = json::parse(serialize(scene_settings, 0), nullptr, false);
-        if (settings_json.is_discarded()) {
-            json r = make_text_content("Scene_settings serialization did not parse");
-            r["isError"] = true;
-            return r.dump();
-        }
+    // The codegen-serialized Scene_settings object, as ERHE_scene persists it.
+    const json settings_json = json::parse(serialize(scene_settings, 0), nullptr, false);
+    if (settings_json.is_discarded()) {
+        json r = make_text_content("Scene_settings serialization did not parse");
+        r["isError"] = true;
+        return r.dump();
     }
     return make_json_content({
         {"scene_name",     sr->get_name()},

@@ -12,6 +12,7 @@
 #include "operations/operation_stack.hpp"
 #include "parsers/gltf.hpp"
 #include "scene/scene_root.hpp"
+#include "scene/scene_settings_defaults.hpp"
 #include "scene/viewport_scene_views.hpp"
 #include "windows/item_tree_window.hpp"
 #include "windows/window_placement.hpp"
@@ -55,6 +56,7 @@ void Scene_open_operation::execute(App_context& context)
             &draw_list_dependencies,
             make_scene_root_material_set_create_info(context, "Scene forward material set")
         );
+        reset_scene_settings_groups(m_scene_root->get_scene_settings(), *context.editor_settings);
         // Remember which glTF file the scene came from (canonical, matching
         // Prefab_library keys): Save Scene writes back here and propagates
         // prefab edits to instances when the file is a loaded prefab.

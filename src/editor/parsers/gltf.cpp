@@ -2,7 +2,7 @@
 
 #include "parsers/gltf.hpp"
 #include "level/level_kits.hpp"
-#include "scene/scene_settings_resolve.hpp"
+#include "scene/scene_settings_defaults.hpp"
 #include "scene/world_space_bake.hpp"
 #include "windows/lod_window.hpp"
 #include "editor_item_bits.hpp"
@@ -2460,6 +2460,7 @@ auto finish_open_scene_gltf(
         &draw_list_dependencies,
         make_scene_root_material_set_create_info(context, "Scene forward material set")
     );
+    reset_scene_settings_groups(scene_root->get_scene_settings(), *context.editor_settings);
     // Remember where the scene came from (same as Scene_open_operation does
     // for foreign glTF): Save Scene writes back here, without confirmation.
     {
@@ -2493,7 +2494,7 @@ auto finish_open_scene_gltf(
             (settings_document.get_object().get(settings_object) == simdjson::SUCCESS) &&
             (deserialize(settings_object, scene_root->get_scene_settings()) == simdjson::SUCCESS)
         ) {
-            log_parsers->info("open_scene_gltf: applied per-scene setting overrides");
+            log_parsers->info("open_scene_gltf: applied the scene's settings");
         } else {
             log_parsers->error("open_scene_gltf: failed to deserialize ERHE_scene settings payload");
         }

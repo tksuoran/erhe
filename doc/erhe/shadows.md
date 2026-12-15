@@ -1824,8 +1824,8 @@ The axes: light type; `shadow_filter` (hard, `pcf_2x2`, `pcf_4x4`,
 depth convention (reverse-Z, forward-Z via `ERHE_FORCE_DISABLE_REVERSE_DEPTH`);
 `use_draw_lists`; `shadow_resolution` / `point_shadow_resolution` (512,
 2048); the directional fit's `depth_clamp` with `near_from_main_frustum` (on,
-off). Every config pins the directional fit as a session-only per-scene
-override (`set_scene_settings`), `depth_clamp` on unless the config turns it
+off). Every config pins the directional fit as settings of the
+station scene (`set_scene_settings`), `depth_clamp` on unless the config turns it
 off.
 
 - **Core matrix** (`--matrix core`): the committed presets plus one-axis

@@ -35,11 +35,11 @@ plain interchange exports never do.
   open of the file and an Export that reads it as a prefab source or a
   material container look for the editor asset there first. A prepared file
   and a Scene item carry none.
-- `settings` (optional): per-scene overrides of editor-global settings
-  (erhe #239) and per-scene editor data as a `Scene_settings` JSON object
+- `settings` (optional): the settings of the scene and per-scene editor
+  data as a `Scene_settings` JSON object
   (the erhe_codegen schema in
-  `src/editor/scene/definitions/scene_settings.py`; each absent / null
-  override means "use the editor-global default"). The data fields are the
+  `src/editor/scene/definitions/scene_settings.py`; a group that is absent
+  takes the editor settings of the editor that opens the file). The data fields are the
   scene id, the lightmap tile overrides, the variant selections and
   `export_settings` (`Scene_export_settings`, what Export writes
   the scene with: the LOD request, the world-space bake switch and its

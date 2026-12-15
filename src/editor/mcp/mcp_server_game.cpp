@@ -12,7 +12,7 @@
 #include "operations/item_insert_remove_operation.hpp"
 #include "operations/operation_stack.hpp"
 #include "scene/scene_root.hpp"
-#include "scene/scene_settings_resolve.hpp"
+#include "scene/scene_settings_defaults.hpp"
 
 #include "erhe_physics/icharacter.hpp"
 #include "erhe_scene/node.hpp"
@@ -241,7 +241,7 @@ namespace {
 [[nodiscard]] auto make_game_state_json(App_context& context, Scene_root& scene_root) -> json
 {
     const Scene_characters&                characters     = scene_root.get_scene_characters();
-    const Physics_config&                  physics        = get_effective_physics(*context.editor_settings, scene_root);
+    const Physics_config&                  physics        = scene_root.get_scene_settings().physics;
     const std::optional<std::size_t>       player_node_id = characters.get_player_node_id();
     const bool                             player_scene   = (context.game_play != nullptr) && context.game_play->is_player_scene(scene_root);
     json camera = nullptr;
@@ -266,7 +266,7 @@ namespace {
         {"playing_count",      characters.get_playing_count()},
         {"step_count",         characters.get_step_count()},
         {"simulation_running", (context.app_scenes != nullptr) && context.app_scenes->is_simulating(scene_root, physics)},
-        {"simulation_setting", context.editor_settings->physics.dynamic_enable},
+        {"simulation_setting", physics.dynamic_enable},
         {"player_node_id",     player_node_id.has_value() ? json(player_node_id.value()) : json(nullptr)},
         {"input_focus",        player_scene && context.game_play->has_input_focus()},
         {"camera",             camera},

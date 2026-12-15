@@ -5,6 +5,7 @@
 #include "app_settings.hpp"
 #include "editor_log.hpp"
 #include "operations/mesh_primitive_swap.hpp"
+#include "scene/scene_settings_defaults.hpp"
 #include "scene/scene_root.hpp"
 
 #include "erhe_geometry/geometry.hpp"
@@ -66,7 +67,6 @@ Separate_selection_operation::Separate_selection_operation(Parameters&& paramete
     : m_parameters{std::move(parameters)}
 {
     set_description("Separate");
-    const bool physics_enabled = m_parameters.context.editor_settings->physics.static_enable;
 
     for (const std::shared_ptr<erhe::Item_base>& item : m_parameters.items) {
         if (!item || !erhe::utility::test_bit_set(item->get_flag_bits(), erhe::Item_flags::content)) {
@@ -131,14 +131,14 @@ Separate_selection_operation::Separate_selection_operation(Parameters&& paramete
 
         // Physics (see the class comment).
         entry.original_physics_before = Mesh_operation::capture_physics(*original);
-        if (physics_enabled && (entry.original_physics_before.motion_mode != erhe::physics::Motion_mode::e_none)) {
+        if (is_static_physics_enabled(item_host) && (entry.original_physics_before.motion_mode != erhe::physics::Motion_mode::e_none)) {
             std::shared_ptr<erhe::physics::ICollision_shape> shape = Mesh_operation::make_convex_hull_collision_shape(*first_kept);
             if (shape) {
                 entry.original_physics_after.collision_shape = shape;
                 entry.original_physics_after.motion_mode     = entry.original_physics_before.motion_mode;
             }
         }
-        if (physics_enabled && (entry.original_physics_before.motion_mode == erhe::physics::Motion_mode::e_static)) {
+        if (is_static_physics_enabled(item_host) && (entry.original_physics_before.motion_mode == erhe::physics::Motion_mode::e_static)) {
             std::shared_ptr<erhe::physics::ICollision_shape> shape = Mesh_operation::make_convex_hull_collision_shape(*first_extracted);
             if (shape) {
                 entry.separated_physics.collision_shape = shape;

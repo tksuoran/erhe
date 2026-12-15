@@ -8,7 +8,7 @@
 #include "content_library/content_library.hpp"
 #include "prefabs/instance_structure.hpp"
 #include "prefabs/prefab_library.hpp"
-#include "scene/scene_settings_resolve.hpp"
+#include "scene/scene_settings_defaults.hpp"
 #include "scene/generated/scene_settings.hpp"
 #include "scene/generated/scene_settings_serialization.hpp"
 #include "config/generated/scene_export_settings_serialization.hpp"

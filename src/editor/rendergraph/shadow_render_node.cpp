@@ -13,7 +13,7 @@
 #include "erhe_scene_renderer/shader_key.hpp"
 #include "geometry_graph/geometry_graph_mesh_system.hpp"
 #include "scene/scene_root.hpp"
-#include "scene/scene_settings_resolve.hpp"
+#include "scene/scene_settings_defaults.hpp"
 #include "renderers/render_context.hpp"
 #include "scene/scene_view.hpp"
 #include "scene/viewport_scene_view.hpp"

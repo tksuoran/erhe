@@ -151,7 +151,7 @@
 #include "scene/scene_commands.hpp"
 #include "game/game_play.hpp"
 #include "scene/scene_root.hpp"
-#include "scene/scene_settings_resolve.hpp"
+#include "scene/scene_settings_defaults.hpp"
 #include "config/generated/sky_config.hpp"
 #include "scene/viewport_scene_view.hpp"
 #include "scene/viewport_scene_views.hpp"
@@ -2166,7 +2166,7 @@ public:
                 // (ensure_luts), and the baker's lighting hash resets
                 // accumulation when this state changes.
                 {
-                    const Sky_config& sky_config = get_effective_sky(*m_app_context.editor_settings, *lightmap_scene_root);
+                    const Sky_config& sky_config = lightmap_scene_root->get_scene_settings().sky;
                     Lightmap_baker::Sky_lighting sky{};
                     sky.enabled =
                         sky_config.enabled &&
@@ -4110,12 +4110,10 @@ public:
                     *m_tools.get()
                 );
                 m_grid_tool = std::make_unique<Grid_tool>(
-                    m_editor_settings.grid,
                     *m_imgui_renderer.get(),
                     *m_imgui_windows.get(),
                     m_app_context,
                     *m_app_message_bus.get(),
-                    m_app_settings.settings_store(),
                     *m_icon_set.get(),
                     *m_tools.get()
                 );
@@ -4947,11 +4945,6 @@ public:
         // edited directly in the config structs (Settings window) need no
         // callback.
         m_app_settings.settings_store().register_collect_callback(
-            [this](Editor_settings_config& settings, User_state_config&) {
-                m_grid_tool->write_config(settings.grid);
-            }
-        );
-        m_app_settings.settings_store().register_collect_callback(
             [this](Editor_settings_config&, User_state_config& user_state) {
                 m_inventory_window->write_config(user_state.inventory);
             }
@@ -5077,6 +5070,7 @@ public:
             &draw_list_dependencies,
             make_scene_root_material_set_create_info(m_app_context, "Scene forward material set")
         );
+        reset_scene_settings_groups(m_default_scene->get_scene_settings(), m_editor_settings);
         // A from-scratch scene has no source path, so its tile-set
         // directory is the shared untitled.lightmap/ - whatever a previous
         // unsaved scene left there is foreign to this one (mismatched

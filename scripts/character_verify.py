@@ -1701,10 +1701,9 @@ def run_play(editor, level_path, work):
     import creation_27_character_test_level as asset
     from mcp_viewport_isolation import isolate_viewport
 
-    # The editor's simulation setting off: the playing scene steps anyway, another open scene does not (ruling G7).
-    setting_before = editor.call("get_game_state", {"scene_name": editor.scene_names()[0]})["simulation_setting"]
-    editor.call("toggle_physics", {"enabled": False})
+    # Every scene's simulation setting off: the playing scene steps anyway, another open scene does not (ruling G7).
     other_scene = create_scene(editor)
+    editor.call("toggle_physics", {"enabled": False})
     other = editor.call("create_shape", {"scene_name": other_scene, "shape": "box", "size": [0.5, 0.5, 0.5], "position": [0.0, 5.0, 0.0],
                                          "motion_mode": "dynamic", "name": "Idle Box"})
     editor.wait_idle()
@@ -1713,6 +1712,8 @@ def run_play(editor, level_path, work):
         other_id = node_id_by_name(editor, other_scene, "Idle Box")
 
     scene = editor.load(level_path)
+    setting_before = editor.call("get_game_state", {"scene_name": scene})["simulation_setting"]
+    editor.call("toggle_physics", {"scene_name": scene, "enabled": False})
     navigation = editor.scene_settings(scene)["export_settings"]["navigation"]
     level = asset.make_level(navigation)
     wall_face_x = level.slide_wall_x + (0.5 * asset.WALL_THICKNESS)
@@ -2028,7 +2029,7 @@ def run_play(editor, level_path, work):
     check("play: the simulation setting reads as the script set it, before and after play",
           before[2]["result"]["simulation_setting"] and after[0]["result"]["simulation_setting"], "")
 
-    editor.call("toggle_physics", {"enabled": setting_before})
+    editor.call("toggle_physics", {"scene_name": scene, "enabled": setting_before})
 
     # Exit while a player plays, through the window close path: the editor ends the player's play in its teardown.
     replay = editor.call("game_play", {"scene_name": scene, "player_node_id": player_id})

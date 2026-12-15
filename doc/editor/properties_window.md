@@ -37,7 +37,7 @@ migrated" table lists the hand-written rows that are authored state; section
    pole to pole, as Material Maker's preview sphere (`uv1_scale` 4 x 2).
 3. Hand-written groups (`Property_group_rows`, registered in the
    `Properties` constructor) draw rows inside a named property group: the
-   read-back state of a "Rigid Body", a scene's "Scene Overrides" and
+   read-back state of a "Rigid Body", a scene's "Scene Settings" and
    "Variants", a mesh's "Skin" and "Primitives", a curve's "Curve", a kit
    piece's "Kit Piece" group, whose parameter rows stand for the
    developer-only raw record (`doc/editor/level_tools.md` "Parameter rows"),
@@ -132,7 +132,7 @@ migrated" table lists the hand-written rows that are authored state; section
   phase (`doc/editor/editor.md` "Frame phases and the render thread").
 - R5 List-valued state with no `Property_value` form (the record list
   editors: samplers, animation channels and samplers) and the
-  scene's settings-override block keep their hand-written editor, drawn per
+  scene's setting groups keep their hand-written editor, drawn per
   item, and are the documented exception. So do a kit piece's parameter rows:
   the parameters are one canonical text value, and each row commits through
   `Level_kits::set_parameters()`, which swaps the piece's mesh with it. A list of scalars has a form: it

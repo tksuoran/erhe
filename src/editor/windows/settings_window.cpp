@@ -923,7 +923,9 @@ void Settings_window::imgui()
                 apply_mouse_wheel_direction(*m_context.context_window, settings.mouse_wheel_direction);
             }
         }, "Which way a mouse wheel step counts, for the tools and the user interface alike. The platform default inverts it on macOS.");
-        add_config_section(settings.camera_controls);
+        // "(new scenes)": the defaults a scene starts with or is reset to; what a scene uses is in its Properties
+        // (doc/editor/settings_codegen_scene_reference.md "Scene settings and their defaults").
+        add_config_section(settings.camera_controls, "Camera Controls (new scenes)");
         // Default Visual Style for new viewports - shown near the top since it
         // is one of the more commonly edited sections.
         add_config_section(settings.viewport);
@@ -945,11 +947,9 @@ void Settings_window::imgui()
         push_group(Property_row_id::settings_viewport, "Viewport", ImGuiTreeNodeFlags_Framed);
         add_entry(
             Property_row_id::settings_clear_color,
-            "Clear Color",
+            "Clear Color (new scenes)",
             [&settings](){
-                ImGui::BeginDisabled(settings.sky.enabled);
                 ImGui::ColorEdit4("##", &settings.clear_color.x, ImGuiColorEditFlags_Float | ImGuiColorEditFlags_AlphaBar);
-                ImGui::EndDisabled();
             },
             "Viewport background where the Sky is off. With alpha below 1 and window transparency on, the desktop shows through."
         );
@@ -984,7 +984,7 @@ void Settings_window::imgui()
         add_config_section(settings.ddgi);
         add_config_section(settings.radiance_cascades);
         add_config_section(settings.developer);
-        add_config_section(settings.grid);
+        add_config_section(settings.grid, "Grid (new scenes)");
         add_config_section(settings.headset);
         add_config_section(settings.hotbar);
         add_config_section(settings.hud);
@@ -994,11 +994,11 @@ void Settings_window::imgui()
         add_config_section(settings.load);
         add_config_section(settings.id_renderer);
         add_config_section(settings.network);
-        add_config_section(settings.physics);
+        add_config_section(settings.physics, "Physics (new scenes)");
         add_config_section(settings.scene);
-        add_config_section(settings.shadow_frustum_fit);
-        add_config_section(settings.sky);
-        add_config_section(settings.wind, nullptr, [this]() { m_context.app_scenes->update_wind(); });
+        add_config_section(settings.shadow_frustum_fit, "Shadow Frustum Fit (new scenes)");
+        add_config_section(settings.sky, "Sky (new scenes)");
+        add_config_section(settings.wind, "Wind (new scenes)");
         add_config_section(settings.thumbnails);
         add_config_section(settings.transform_tool);
 

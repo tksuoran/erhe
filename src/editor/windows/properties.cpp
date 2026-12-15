@@ -41,6 +41,7 @@
 #include "scene/node_physics_system.hpp"
 #include "scene/scene_commands.hpp"
 #include "scene/scene_root.hpp"
+#include "scene/scene_settings_defaults.hpp"
 #include "scene/scene_save_service.hpp"
 #include "terrain/terrain.hpp"
 #include "terrain/terrain_system.hpp"
@@ -229,20 +230,12 @@ Properties::Properties(
         Property_group_rows{
             .group    = "Scene Settings",
             .applies  = {},
-            .add_rows = [this](Property_editor&, const std::vector<std::shared_ptr<erhe::Item_base>>&) {
+            .add_rows = [this, single](Property_editor&, const std::vector<std::shared_ptr<erhe::Item_base>>& items) {
                 scene_bake_device_properties();
-            }
-        }
-    );
-    m_dependency_rows.add_group_rows(
-        Property_group_rows{
-            .group    = "Scene Overrides",
-            .applies  = [this, single](const std::vector<std::shared_ptr<erhe::Item_base>>& items) {
                 erhe::scene::Scene* const scene = dynamic_cast<erhe::scene::Scene*>(single(items));
-                return (scene != nullptr) && (scene->get_item_host() != nullptr) && (m_context.editor_settings != nullptr);
-            },
-            .add_rows = [this](Property_editor&, const std::vector<std::shared_ptr<erhe::Item_base>>& items) {
-                scene_override_properties(*dynamic_cast<erhe::scene::Scene*>(items.front().get()));
+                if (scene != nullptr) {
+                    scene_settings_properties(*scene);
+                }
             }
         }
     );
@@ -590,7 +583,7 @@ void Properties::scene_bake_device_properties()
     }
 }
 
-void Properties::scene_override_properties(erhe::scene::Scene& scene)
+void Properties::scene_settings_properties(erhe::scene::Scene& scene)
 {
     ERHE_PROFILE_FUNCTION();
 
@@ -599,11 +592,7 @@ void Properties::scene_override_properties(erhe::scene::Scene& scene)
         return;
     }
 
-    // Per-scene setting overrides (issues #239 / #240). Each group can override
-    // the matching editor-global setting; an unchecked override falls back to
-    // the editor default, a checked one edits the scene's own copy (saved with
-    // the scene). Moved here from the Settings window so it is keyed on the
-    // selected scene.
+    // The scene's own settings, below the rows of the registered ones.
     if (m_context.editor_settings == nullptr) {
         return;
     }
@@ -616,37 +605,31 @@ void Properties::scene_override_properties(erhe::scene::Scene& scene)
     m_scene_settings_edit.begin(*scene_root);
     const std::function<void(bool)> settings_item = [this, scene_root](const bool changed) { m_scene_settings_edit.item(*scene_root, changed); };
 
-    // Whole-config-group override: an "Override" checkbox that engages the
-    // scene's optional (seeded from the current editor value) or clears it,
-    // followed by the group's editable fields when engaged.
-    auto override_struct = [this, show_developer, settings_item](auto& optional_field, const auto& editor_value, const char* name, const std::function<void()>& on_edit = {}) {
-        add_entry({Property_row_id::properties_scene_override, reinterpret_cast<std::uintptr_t>(&optional_field)}, std::string{name}, [&optional_field, &editor_value, on_edit, settings_item]() {
-            bool overridden = optional_field.has_value();
-            const bool changed = ImGui::Checkbox("##", &overridden);
-            if (changed) {
-                if (overridden) {
-                    optional_field = editor_value;
-                } else {
-                    optional_field.reset();
-                }
-                if (on_edit) {
-                    on_edit();
-                }
+    // The groups with a default in the editor settings; Reset to Default copies that default in again.
+    const auto reset_row = [this, &settings, &scene_settings, settings_item](const Scene_settings_group group) {
+        add_entry({Property_row_id::properties_scene_settings_reset, static_cast<uint64_t>(group)}, "Defaults", [&settings, &scene_settings, settings_item, group]() {
+            const bool pressed = ImGui::Button("Reset to Default");
+            if (pressed) {
+                reset_scene_settings_group(scene_settings, settings, group);
             }
-            settings_item(changed); // after the write: it may record the edit
-        }, "Override this setting for this scene. Unchecked uses the editor-global default.");
-        if (optional_field.has_value()) {
-            const std::string section_label = std::string{name} + " (scene override)";
-            add_config_section(*this, show_developer, optional_field.value(), section_label.c_str(), on_edit, {}, settings_item);
-        }
+            settings_item(pressed);
+        }, "Copies the editor settings of this group (Settings window) into the scene. Later changes of the editor settings do not reach the scene.");
     };
-
-    override_struct(scene_settings.sky,                settings.sky,                "Sky");
-    override_struct(scene_settings.wind,               settings.wind,               "Wind", [scene_root, &settings]() { scene_root->update_wind(settings); });
-    override_struct(scene_settings.grid,               settings.grid,               "Grid");
-    override_struct(scene_settings.physics,            settings.physics,            "Physics");
-    override_struct(scene_settings.shadow_frustum_fit, settings.shadow_frustum_fit, "Shadow Frustum Fit");
-    override_struct(scene_settings.camera_controls,    settings.camera_controls,    "Camera Controls");
+    const auto group_section = [this, show_developer, settings_item, reset_row](auto& section, const char* const label, const Scene_settings_group group, const std::function<void()>& on_edit = {}) {
+        add_config_section(*this, show_developer, section, label, on_edit, {}, settings_item, [reset_row, group]() { reset_row(group); });
+    };
+    group_section(scene_settings.sky,                "Sky",                Scene_settings_group::sky);
+    group_section(scene_settings.wind,               "Wind",               Scene_settings_group::wind, [scene_root]() { scene_root->update_wind(); });
+    group_section(scene_settings.grid,               "Grid",               Scene_settings_group::grid);
+    group_section(scene_settings.physics,            "Physics",            Scene_settings_group::physics);
+    group_section(scene_settings.shadow_frustum_fit, "Shadow Frustum Fit", Scene_settings_group::shadow_frustum_fit);
+    group_section(scene_settings.camera_controls,    "Camera Controls",    Scene_settings_group::camera_controls);
+    push_group(Property_row_id::properties_background, "Background", ImGuiTreeNodeFlags_Framed);
+    add_entry(Property_row_id::properties_clear_color, "Clear Color", [&scene_settings, settings_item]() {
+        settings_item(ImGui::ColorEdit4("##", &scene_settings.clear_color.x, ImGuiColorEditFlags_Float | ImGuiColorEditFlags_AlphaBar));
+    }, "Viewport background where the Sky is off. With alpha below 1 and window transparency on, the desktop shows through.");
+    reset_row(Scene_settings_group::clear_color);
+    pop_group();
 
     // The scene's export settings, present or absent (doc/editor/prepared_assets.md "Export settings").
     std::optional<Scene_export_settings>& optional_export_settings = scene_settings.export_settings;
@@ -733,11 +716,6 @@ void Properties::scene_override_properties(erhe::scene::Scene& scene)
     }, "Removes the scene's export settings; Export then refuses the scene until they are added again.");
     prepared_status_properties(*scene_root);
     pop_group();
-
-    // Clear Color and Post Processing per-scene overrides are intentionally not
-    // surfaced here for now (the Scene_settings fields remain and still
-    // serialize). Re-add add_entry rows for scene_settings.clear_color /
-    // .post_processing when their per-scene effect is wired up.
 }
 
 namespace {

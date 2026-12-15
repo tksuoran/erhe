@@ -8,7 +8,7 @@
 #include "scene/node_physics_system.hpp"
 #include "scene/scene_save_service.hpp"
 #include "scene/scene_root.hpp"
-#include "scene/scene_settings_resolve.hpp"
+#include "scene/scene_settings_defaults.hpp"
 #if defined(ERHE_USE_DETOUR)
 #   include "scene/scene_navigation.hpp"
 #endif
@@ -1270,7 +1270,7 @@ auto play_scene_characters(App_context& context, Scene_root& scene_root, const e
         return result;
     }
     // A playing scene simulates whatever the simulation setting (App_scenes::is_simulating()); static physics it needs.
-    const Physics_config& physics = get_effective_physics(*context.editor_settings, scene_root);
+    const Physics_config& physics = scene_root.get_scene_settings().physics;
     if (!physics.static_enable) {
         result.refusal = "static physics is off (Physics settings, needs an editor restart)";
         return result;

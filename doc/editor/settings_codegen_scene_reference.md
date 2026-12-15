@@ -30,13 +30,13 @@ saved to `config/editor/editor_settings.json`.
   `App_context`, `src/editor/app_context.hpp`; assigned in `editor.cpp` after part
   construction - do NOT read it from a part constructor).
 
-### Top-level fields and per-scene classification
+### Top-level fields
 
-Classification is from issue #239: which settings are useful to override per scene.
-"Scene" = the eight settings moved to per-scene overrides; "Global" = stays editor
-global.
+"Scene" marks a group every scene has of its own: the editor settings hold the
+default a new scene starts with (section 4). "Global" is one value for the
+editor.
 
-| Field | Config struct | Purpose | #239 |
+| Field | Config struct | Purpose | Scope |
 |-------|---------------|---------|------|
 | `camera_controls` | Camera_controls_config | sensitivity, invert X/Y, move/turn speed, damping | Scene |
 | `debug_visualizations_style` | Debug_visualizations_style | editor-global colors/widths for debug vis (~50 fields) | Global |
@@ -198,27 +198,36 @@ same build pass. Build twice, or the binary is stale.
 
 ---
 
-## 4. Per-scene setting overrides
+## 4. Scene settings and their defaults
 
-`Scene_settings` holds one `Optional(StructRef(...))` or `Optional(scalar)` per
-overridable setting: disengaged means "use the editor global". It is stored on
-`Scene_root` and the override UI is in the Properties window for the selected
-Scene, which is also where a scene's ambient light is edited.
+`Scene_settings` (`src/editor/scene/definitions/scene_settings.py`), stored on
+`Scene_root`, is always complete: what a scene uses is there and nowhere else.
+The groups sky, wind, grid, physics, shadow frustum fit, camera controls and
+clear color have a counterpart in the editor settings, which is a default only
+(user, 2026-12-15). It is copied into a scene
 
-`src/editor/scene/scene_settings_resolve.hpp` is the single place that resolves
-an effective value - the scene's override when it is engaged, the editor
-setting otherwise: `get_effective_sky`, `get_effective_grid`,
-`get_effective_wind`, `get_effective_physics`, `get_effective_shadow_frustum_fit`,
-`get_effective_camera_controls`, `get_effective_clear_color`,
-`get_effective_post_processing`. A consumer that reads its setting once at init
-time has to be refactored to ask per scene before the corresponding override
-can take effect. The render phase does not call these helpers: it reads
-`Scene_root::get_render_settings(frame_index)`, the per-scene copy (sky,
-wind, shadow frustum fit, clear color; one per frame in flight) that
-`Scene_root::snapshot_render_settings` resolves in M2
-(`doc/editor/editor.md` "Frame phases and the render thread"), beside the
-editor-global `Render_settings` copy of `App_context::render_settings` (also
-one per frame in flight).
+- when the scene is made: a new scene, a foreign file opened as one, a file
+  that states no settings (`reset_scene_settings_groups()`,
+  `src/editor/scene/scene_settings_defaults.hpp`);
+- when the user resets the group: the "Reset to Default" button of the group in
+  the scene's Properties, or a null group in MCP `set_scene_settings`
+  (`reset_scene_settings_group()`), one undo entry.
+
+An edit of the editor settings (Settings window, the sections marked "(new
+scenes)") changes no open scene. A save always writes the settings. Every
+consumer reads `Scene_root::get_scene_settings()`; the editor settings serve
+where there is no scene: a view without one and the previews
+(`Scene_root::snapshot_preview_render_settings()`). The render phase reads
+`Scene_root::get_render_settings(frame_index)`, the copy (sky, wind, shadow
+frustum fit, clear color; one per frame in flight) that
+`Scene_root::snapshot_render_settings` makes in M2 (`doc/editor/editor.md`
+"Frame phases and the render thread"), beside the editor-global
+`Render_settings` copy of `App_context::render_settings`.
+
+Physics belongs to the scene as well: the Physics window edits the scene of the
+last used viewport, and MCP `toggle_physics` the named scene or every open one.
+On OpenXR the editor's default has the sky off, so new scenes show the camera
+passthrough; a loaded scene shows the sky when its own settings have it on.
 
 ### Wind
 
@@ -233,25 +242,22 @@ wave, so the size of the gust patches; `Wind_config` version 2 adds the two).
 An edit of `speed`, `direction_deg`, `turbulence` or `gust_strength` keeps
 the gust and leaf patterns in place and changes the motion in proportion to
 the edit; an edit of `gust_size` rescales the gust pattern about the world
-origin (`doc/erhe/scene_renderer.md` "Gusts"). The editor-global default is
-`Editor_settings_config::wind` (Settings window, "Wind"); `Scene_settings::wind`
-(scene settings `_version` 5) overrides it per scene (Properties window of
-the Scene, MCP `get_scene_settings` / `set_scene_settings` `settings.wind`).
+origin (`doc/erhe/scene_renderer.md` "Gusts"). The wind of a scene
+is `Scene_settings::wind` (Properties window of the Scene, MCP
+`get_scene_settings` / `set_scene_settings` `settings.wind`).
 
 `Scene_root::update_wind()` derives the time-independent part of the camera
 block `Wind_parameters` (`doc/erhe/scene_renderer.md` "Wind") from the
-scene's effective wind: velocity `speed * (cos d, 0, sin d)`, the
+scene's wind: velocity `speed * (cos d, 0, sin d)`, the
 turbulence and the gust waves (`set_wind_gusts()`), all zero when disabled, the
 speed, turbulence and gust strength clamped to the config's ranges
 (`erhe::scene::c_wind_bound_speed`, `c_wind_bound_turbulence`,
 `c_wind_bound_gust_strength`). At the same change it sets the scene's
 `Wind_bound` and refreshes the render bounds of the swaying meshes, which
 follow the configured wind (`doc/erhe/scene_renderer.md` "Wind
-response"). It runs where the effective wind
-changes: `App_scenes::register_scene_root()` (a new or loaded scene), an
-edit of the Settings window section (`App_scenes::update_wind()`, every
-scene), an edit of the scene's override in the Properties window and MCP
-`set_scene_settings`. A preview root is never registered and keeps zero
+response"). It runs where the wind changes:
+`App_scenes::register_scene_root()` (a new or loaded scene), an edit in the
+scene's Properties and `Scene_settings_operation`. A preview root is never registered and keeps zero
 wind. `capture_render_settings()` (M2) copies it into the frame's
 `Scene_render_settings::wind_parameters` with the wind time and the gust and
 leaf phases that `Scene_root::advance_wind()` advanced to it
@@ -264,10 +270,3 @@ the simulation time plus the fixed-step accumulator remainder, so it
 advances by each frame's simulation advance rather than in whole 1/240 s
 steps; paused and manual time freeze it, MCP `advance_time` steps it, and
 under `ERHE_DETERMINISTIC_CLOCK` it is an exact multiple of the frame step.
-
----
-
-## Future work
-
-- [plans/editor.md](../plans/editor.md) - the per-scene overrides whose consumers
-  still read their setting once at init time.

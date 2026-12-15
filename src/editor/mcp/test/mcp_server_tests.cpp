@@ -7376,7 +7376,7 @@ TEST_F(Mcp_test, scene_settings_edits_are_undoable)
     EXPECT_EQ(settings(), changed);
     step("undo");
 
-    // The Properties window: the scene item's "Scene Overrides" rows.
+    // The Properties window: the scene item's "Scene Settings" group.
     ASSERT_FALSE(client.call_tool("set_window_visibility", json{{"title", "Properties"}, {"visible", true}}).is_error);
     int scene_item_id = 0;
     const Mcp_client::Tool_result scenes = client.call_tool("list_scenes", json::object());
@@ -7389,15 +7389,52 @@ TEST_F(Mcp_test, scene_settings_edits_are_undoable)
     Mcp_client::Tool_result selected = client.call_tool("select_items", json{{"scene_name", scene}, {"ids", json::array({scene_item_id})}});
     ASSERT_FALSE(selected.is_error) << selected.text;
     advance_frames(client, 3);
-    Mcp_client::Tool_result group = client.call_tool("imgui_click", json{{"window", "Properties"}, {"label", "Scene Overrides"}});
-    ASSERT_FALSE(group.is_error) << group.text;
-    advance_frames(client, 3);
+    // A null group is reset to the editor settings, which are what a scene starts with.
+    const json default_sky = original.at("sky");
     const std::size_t ui_depth = undo_depth();
-    Mcp_client::Tool_result toggled = client.call_tool("imgui_click", json{{"window", "Properties"}, {"label", "Physics"}});
-    ASSERT_FALSE(toggled.is_error) << toggled.text;
-    advance_frames(client, 3);
-    EXPECT_TRUE (settings().contains("physics") && settings()["physics"].is_object()) << settings().dump();
-    EXPECT_EQ   (undo_depth(), ui_depth + 1);
+    const auto set_sky = [&client, &scene](const json& sky) {
+        EXPECT_FALSE(client.call_tool("set_scene_settings", json{{"scene_name", scene}, {"merge", true}, {"settings", {{"_version", 11}, {"sky", sky}}}}).is_error);
+    };
+    json changed_sky = default_sky;
+    changed_sky["sun_elevation_deg"] = default_sky.value("sun_elevation_deg", 0.0) + 11.0;
+    set_sky(changed_sky);
+    EXPECT_EQ(settings().at("sky"), changed_sky);
+    set_sky(nullptr);
+    EXPECT_EQ(settings(), original);
+    EXPECT_EQ(undo_depth(), ui_depth + 2);
+    step("undo");
+    EXPECT_EQ(settings().at("sky"), changed_sky);
+    step("undo");
+    EXPECT_EQ(settings(), original);
+
+    const auto show_row = [&client](const char* const label) {
+        Mcp_client::Tool_result scrolled = client.call_tool("imgui_scroll_to_item", json{{"window", "Properties"}, {"label", label}});
+        ASSERT_FALSE(scrolled.is_error) << scrolled.text;
+        advance_frames(client, 3);
+    };
+    const auto click_row = [&client, &show_row](const char* const label) {
+        show_row(label);
+        ASSERT_FALSE(client.call_tool("imgui_click", json{{"window", "Properties"}, {"label", label}}).is_error) << label;
+        advance_frames(client, 3);
+    };
+    click_row("Scene Settings");
+
+    // The Reset to Default button of a group.
+    changed_sky["enabled"] = !default_sky.value("enabled", true);
+    set_sky(changed_sky);
+    click_row("Sky");
+    click_row("Defaults");
+    EXPECT_EQ(settings(), original);
+    EXPECT_EQ(undo_depth(), ui_depth + 2);
+    step("undo");
+    EXPECT_EQ(settings().at("sky"), changed_sky);
+    step("undo");
+    EXPECT_EQ(settings(), original);
+
+    // The simulation switch is the scene's too.
+    ASSERT_FALSE(client.call_tool("toggle_physics", json{{"scene_name", scene}}).is_error);
+    EXPECT_NE(settings().at("physics").at("dynamic_enable"), original.at("physics").at("dynamic_enable"));
+    EXPECT_EQ(undo_depth(), ui_depth + 1);
     step("undo");
     EXPECT_EQ(settings(), original);
 
@@ -7411,15 +7448,7 @@ TEST_F(Mcp_test, scene_settings_edits_are_undoable)
     EXPECT_TRUE(client.call_tool("set_item_property", json{{"item_id", scene_item_id}, {"property", "cache_limit_pc_mib"}, {"value", -1}}).is_error);
 
     // A drag of a property row writes the setting in every step and is one entry.
-    for (const char* const label : {"Scene Settings", "Cache Limit (PC)"}) {
-        Mcp_client::Tool_result scrolled = client.call_tool("imgui_scroll_to_item", json{{"window", "Properties"}, {"label", label}});
-        ASSERT_FALSE(scrolled.is_error) << scrolled.text;
-        advance_frames(client, 3);
-        if (std::string_view{label} == "Scene Settings") {
-            ASSERT_FALSE(client.call_tool("imgui_click", json{{"window", "Properties"}, {"label", label}}).is_error);
-            advance_frames(client, 3);
-        }
-    }
+    show_row("Cache Limit (PC)");
     Mcp_client::Tool_result rows = client.call_tool("get_imgui_items", json{{"window", "Properties"}, {"label_contains", "Cache Limit (PC)"}, {"visible_only", true}});
     ASSERT_FALSE(rows.is_error) << rows.text;
     ASSERT_FALSE(rows.payload.at("items").empty()) << "the Cache Limit (PC) row is not on screen";

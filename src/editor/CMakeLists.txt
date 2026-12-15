@@ -889,7 +889,7 @@ erhe_target_sources_grouped(
     scene/scene_save_service.hpp
     scene/scene_setting_properties.cpp
     scene/scene_setting_properties.hpp
-    scene/scene_settings_resolve.cpp
+    scene/scene_settings_defaults.cpp
     scene/static_mesh_set.cpp
     scene/static_mesh_set.hpp
     scene/world_space_bake.cpp
@@ -899,7 +899,7 @@ erhe_target_sources_grouped(
     scene/world_space_form.hpp
     scene/world_space_validity.cpp
     scene/world_space_validity.hpp
-    scene/scene_settings_resolve.hpp
+    scene/scene_settings_defaults.hpp
     scene/variant_table.cpp
     scene/variant_table.hpp
     scene/scene_view.cpp
