@@ -11,6 +11,7 @@
 #include "game/scene_characters.hpp"
 #include "operations/item_insert_remove_operation.hpp"
 #include "operations/operation_stack.hpp"
+#include "scene/scene_play.hpp"
 #include "scene/scene_root.hpp"
 #include "scene/scene_settings_defaults.hpp"
 
@@ -241,6 +242,7 @@ namespace {
 [[nodiscard]] auto make_game_state_json(App_context& context, Scene_root& scene_root) -> json
 {
     const Scene_characters&                characters     = scene_root.get_scene_characters();
+    const Scene_play&                      scene_play     = scene_root.get_scene_play();
     const Physics_config&                  physics        = scene_root.get_scene_settings().physics;
     const std::optional<std::size_t>       player_node_id = characters.get_player_node_id();
     const bool                             player_scene   = (context.game_play != nullptr) && context.game_play->is_player_scene(scene_root);
@@ -261,10 +263,10 @@ namespace {
     }
     return json{
         {"scene_name",         scene_root.get_name()},
-        {"playing",            characters.is_playing()},
+        {"playing",            scene_play.is_playing()},
         {"character_count",    characters.get_character_count()},
         {"playing_count",      characters.get_playing_count()},
-        {"step_count",         characters.get_step_count()},
+        {"step_count",         scene_play.get_step_count()},
         {"simulation_running", (context.app_scenes != nullptr) && context.app_scenes->is_simulating(scene_root, physics)},
         {"simulation_setting", physics.dynamic_enable},
         {"player_node_id",     player_node_id.has_value() ? json(player_node_id.value()) : json(nullptr)},
@@ -525,18 +527,17 @@ auto Mcp_server::action_game_play(const json& args) -> std::string
     if (!scene_root) {
         return make_error_content(error);
     }
-    erhe::scene::Node* player = nullptr;
+    Play_options options{};
     if (args.contains("player_node_id")) {
         if (!args.at("player_node_id").is_number_integer()) {
             return make_error_content("'player_node_id' must be an integer");
         }
         const std::size_t player_node_id = args.at("player_node_id").get<std::size_t>();
-        player = scene_root->get_scene_characters().find_character_node(player_node_id);
-        if (player == nullptr) {
+        options.player = scene_root->get_scene_characters().find_character_node(player_node_id);
+        if (options.player == nullptr) {
             return make_error_content(fmt::format("game_play: node {} is not a character of '{}'", player_node_id, scene_root->get_name()));
         }
     }
-    Play_options options{};
     if (args.contains("round")) {
         if (!args.at("round").is_boolean()) {
             return make_error_content("'round' must be true or false");
@@ -554,7 +555,7 @@ auto Mcp_server::action_game_play(const json& args) -> std::string
     } else {
         return make_error_content("'player_driver' must be 'input' or 'bot'; got '" + player_driver + "'");
     }
-    const Scene_play_result result = m_context.game_play->play(*scene_root, player, options);
+    const Scene_play_result result = m_context.game_play->play(*scene_root, options);
     if (!result.started) {
         return make_error_content("game_play: " + result.refusal);
     }

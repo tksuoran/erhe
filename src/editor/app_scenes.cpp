@@ -14,10 +14,10 @@
 #include "tools/selection_tool.hpp"
 #include "scene/draw_mode_system.hpp"
 #include "scene/scene_commit_queue.hpp"
+#include "scene/scene_play.hpp"
 #include "scene/scene_root.hpp"
 #include "scene/scene_settings_defaults.hpp"
 #include "terrain/terrain_system.hpp"
-#include "game/scene_characters.hpp"
 #include "time.hpp"
 #include "config/generated/physics_config.hpp"
 
@@ -180,7 +180,7 @@ auto App_scenes::is_saving(const Scene_root& scene_root) const -> bool
 
 auto App_scenes::is_simulating(const Scene_root& scene_root, const Physics_config& physics) const -> bool
 {
-    return physics.static_enable && (physics.dynamic_enable || scene_root.get_scene_characters().is_playing());
+    return physics.static_enable && (physics.dynamic_enable || scene_root.get_scene_play().is_playing());
 }
 
 void App_scenes::update_physics_simulation_fixed_step(const Time_context& time_context)

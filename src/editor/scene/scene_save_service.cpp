@@ -4,7 +4,6 @@
 #include "app_scenes.hpp"
 #include "assets/prepared_keys.hpp"
 #include "editor_log.hpp"
-#include "game/scene_characters.hpp"
 #include "texture_graph/texture_graph_baker.hpp"
 #include "operations/operation_stack.hpp"
 #include "parsers/usd.hpp"

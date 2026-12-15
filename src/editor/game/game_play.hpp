@@ -4,6 +4,7 @@
 #include "game/follow_camera.hpp"
 #include "game/player_driver.hpp"
 #include "game/scene_characters.hpp"
+#include "scene/scene_play.hpp"
 
 #include "erhe_commands/command.hpp"
 #include "erhe_message_bus/message_bus.hpp"
@@ -115,8 +116,8 @@ public:
     Game_play(erhe::commands::Commands& commands, App_context& context, App_message_bus& app_message_bus);
     ~Game_play() noexcept override;
 
-    // Main thread, prepare phase. `player` is a character node of the scene, or nullptr for play without a player.
-    [[nodiscard]] auto play(Scene_root& scene_root, erhe::scene::Node* player, const Play_options& options = Play_options{}) -> Scene_play_result;
+    // Main thread, prepare phase. `options.player` is a character node of the scene, or nullptr for play without a player.
+    [[nodiscard]] auto play(Scene_root& scene_root, const Play_options& options) -> Scene_play_result;
     [[nodiscard]] auto stop(Scene_root& scene_root) -> Scene_stop_result;
     // Stops the player's play, or plays the hovered (else the last hovered) viewport's scene with its first player.
     void toggle_play();

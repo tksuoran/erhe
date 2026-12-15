@@ -117,9 +117,15 @@ load workers too, and the render phase reads them for the visualization.
 
 ## Play
 
-The play state belongs to the scene's `Scene_characters`; `play()`,
-`stop()` and the node writeback run on the main thread's prepare phase,
-which they assert.
+The play state belongs to the scene's `Scene_play` (`scene/scene_play.hpp`),
+one per scene, owned by `Scene_root` (`get_scene_play()`): whether the scene
+plays, the fixed step count and the recorded start poses of the characters
+and the dynamic bodies. It drives `Scene_characters` through `begin_play()`,
+`end_play()` and `abandon_play()`. `play()`, `stop()` and the node writeback
+run on the main thread's prepare phase, which they assert. `Scene_characters`
+calls `record_character()` and `restore_character()` under its mutex, so the
+mutex of `Scene_play` is the inner one and no call into `Scene_characters`
+holds it.
 
 - `play()` records each character node's start pose - its world transform,
   once per play - and creates a `Character_controller` at the node's world
@@ -132,7 +138,7 @@ which they assert.
   during play loses its controller and keeps its start pose, and a
   reactivated one gets a new controller at its node's pose without
   recording another start pose.
-- `play_scene_characters()` is the entry point of `Game_play::play()` (MCP
+- `play_scene()` is the entry point of `Game_play::play()` (MCP
   `game_play`, `doc/editor/game.md`): it
   refuses a scene without a physics world, with static physics off, and a
   scene a save, Export or navigation build is reading
@@ -142,7 +148,7 @@ which they assert.
   (`doc/editor/game.md` "Play and stop") and writes each recorded
   start pose back as the node's world transform, through whatever parent
   the node has at the stop, whether or not the character has a controller.
-  `stop_scene_characters()` (`Game_play::stop()`, MCP
+  `stop_scene()` (`Game_play::stop()`, MCP
   `game_stop`) refuses while a save, Export or navigation build reads the
   scene, since the stop writes the character nodes.
 - A character added while playing (a create, an insert, the undo of a
@@ -151,7 +157,7 @@ which they assert.
   its controller and its node is written back to its start pose as it
   leaves, so an undo of the delete brings it back there.
 - A scene that closes or is destroyed while playing ends play without
-  writing its nodes (`abandon_play()`); a close is refused while a save
+  writing its nodes (`Scene_play::abandon()`); a close is refused while a save
   reads the scene (`Scene_root::request_close()`), and a closed scene is
   never saved again.
 - The settings are read when a controller is made: an override edited

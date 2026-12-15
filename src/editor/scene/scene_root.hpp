@@ -99,6 +99,7 @@ class Rig_system;
 class Geometry_graph_mesh_system;
 class Node_physics_system;
 class Scene_characters;
+class Scene_play;
 class Foliage_system;
 class Joint_system;
 class Terrain;
@@ -452,7 +453,11 @@ public:
     // sites, so no pass scans the tree for bodies.
     [[nodiscard]] auto get_node_physics_system() -> Node_physics_system&;
 
-    // The scene's game characters and its play state (doc/editor/character_controller.md "Scene"),
+    // The scene's play state and the record a stop restores (doc/editor/game.md "Play and stop").
+    [[nodiscard]] auto get_scene_play() -> Scene_play&;
+    [[nodiscard]] auto get_scene_play() const -> const Scene_play&;
+
+    // The scene's game characters (doc/editor/character_controller.md "Scene"),
     // driven from the node-system change sites and stepped in the physics fixed step.
     [[nodiscard]] auto get_scene_characters() -> Scene_characters&;
     [[nodiscard]] auto get_scene_characters() const -> const Scene_characters&;
@@ -856,6 +861,7 @@ private:
     std::unique_ptr<Rig_system>                     m_rig_system;
     std::unique_ptr<Geometry_graph_mesh_system>     m_geometry_graph_mesh_system;
     std::unique_ptr<Node_physics_system>            m_node_physics_system;
+    std::unique_ptr<Scene_play>                     m_scene_play; // outlives m_scene_characters, which records into it
     std::unique_ptr<Scene_characters>               m_scene_characters;
     std::unique_ptr<Foliage_system>                 m_foliage_system;
     std::unique_ptr<Joint_system>                   m_joint_system;

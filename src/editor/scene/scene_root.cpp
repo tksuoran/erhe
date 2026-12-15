@@ -60,6 +60,7 @@
 #include "scene/node_physics.hpp"
 #include "scene/node_physics_system.hpp"
 #include "game/scene_characters.hpp"
+#include "scene/scene_play.hpp"
 #include "level/foliage_system.hpp"
 #include "scene/scene_commands.hpp"
 #include "scene/scene_payload_release.hpp"
@@ -294,6 +295,7 @@ Scene_root::Scene_root(
     m_scene->add_node_system(*m_geometry_graph_mesh_system.get());
     m_node_physics_system = std::make_unique<Node_physics_system>(*this);
     m_scene->add_node_system(*m_node_physics_system.get());
+    m_scene_play = std::make_unique<Scene_play>(*this);
     m_scene_characters = std::make_unique<Scene_characters>(*this);
     m_scene->add_node_system(*m_scene_characters.get());
     m_rig_system = std::make_unique<Rig_system>(m_app_message_bus);
@@ -483,7 +485,7 @@ Scene_root::~Scene_root() noexcept
     }
     // The scene goes away: its characters leave play without writing their nodes.
     if (m_scene_characters) {
-        m_scene_characters->abandon_play();
+        m_scene_play->abandon();
     }
     if (m_scene) {
         m_scene->sever_host();
@@ -2676,6 +2678,16 @@ auto Scene_root::get_geometry_graph_mesh_system() -> Geometry_graph_mesh_system&
     return *m_geometry_graph_mesh_system.get();
 }
 
+auto Scene_root::get_scene_play() -> Scene_play&
+{
+    return *m_scene_play.get();
+}
+
+auto Scene_root::get_scene_play() const -> const Scene_play&
+{
+    return *m_scene_play.get();
+}
+
 auto Scene_root::get_scene_characters() -> Scene_characters&
 {
     return *m_scene_characters.get();
@@ -2820,6 +2832,7 @@ void Scene_root::update_physics_simulation_fixed_step(const double dt, const Phy
     for (Physics_drag_constraint* const drag : m_physics_drags) {
         drag->on_fixed_step(static_cast<float>(dt));
     }
+    m_scene_play->on_fixed_step();
     // The characters push dynamic bodies, which the world step integrates (doc/editor/character_controller.md "Step order").
     m_scene_characters->update_fixed_step(static_cast<float>(dt));
     // Activation events the step dispatches are queued for M2.
@@ -3176,7 +3189,7 @@ void Scene_root::on_export_settings_changed()
 
 auto get_scene_play_refusal(const Scene_root& scene_root, const std::string_view action) -> std::string
 {
-    if (!scene_root.get_scene_characters().is_playing()) {
+    if (!scene_root.get_scene_play().is_playing()) {
         return {};
     }
     return fmt::format(

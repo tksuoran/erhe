@@ -230,9 +230,10 @@ auto Game_play::has_input_focus() const -> bool
     return m_commands.get_input_focus_host() == this;
 }
 
-auto Game_play::play(Scene_root& scene_root, erhe::scene::Node* const player, const Play_options& options) -> Scene_play_result
+auto Game_play::play(Scene_root& scene_root, const Play_options& options) -> Scene_play_result
 {
     erhe::utility::Thread_roles::assert_main_thread_in_phase(erhe::utility::Frame_phase::m2_prepare);
+    const erhe::scene::Node* const player = options.player;
     if (player != nullptr) {
         Scene_play_result refused{};
         const std::shared_ptr<Scene_root> player_scene = m_scene.lock();
@@ -240,7 +241,7 @@ auto Game_play::play(Scene_root& scene_root, erhe::scene::Node* const player, co
             refused.refusal = fmt::format("the player plays in '{}'; stop it first", player_scene->get_name());
             return refused;
         }
-        if (scene_root.get_scene_characters().is_playing()) {
+        if (scene_root.get_scene_play().is_playing()) {
             refused.refusal = "the scene plays without a player; stop it first";
             return refused;
         }
@@ -254,7 +255,7 @@ auto Game_play::play(Scene_root& scene_root, erhe::scene::Node* const player, co
         }
     }
 
-    const Scene_play_result result = play_scene_characters(m_context, scene_root, player, options);
+    const Scene_play_result result = play_scene(m_context, scene_root, options);
     if (!result.started || (player == nullptr)) {
         return result;
     }
@@ -283,7 +284,7 @@ auto Game_play::play(Scene_root& scene_root, erhe::scene::Node* const player, co
 auto Game_play::stop(Scene_root& scene_root) -> Scene_stop_result
 {
     erhe::utility::Thread_roles::assert_main_thread_in_phase(erhe::utility::Frame_phase::m2_prepare);
-    const Scene_stop_result result = stop_scene_characters(m_context, scene_root);
+    const Scene_stop_result result = stop_scene(m_context, scene_root);
     if (result.refusal.empty() && is_player_scene(scene_root)) {
         end_player_play(Camera_return::restore);
     }
@@ -314,7 +315,7 @@ void Game_play::toggle_play()
         log_game->warn("Play of '{}' refused: the scene has no character of kind player", scene_root->get_name());
         return;
     }
-    const Scene_play_result played = play(*scene_root.get(), player);
+    const Scene_play_result played = play(*scene_root.get(), Play_options{.player = player});
     if (!played.started) {
         log_game->warn("Play of '{}' refused: {}", scene_root->get_name(), played.refusal);
     }

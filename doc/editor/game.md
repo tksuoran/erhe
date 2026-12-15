@@ -7,7 +7,7 @@ commands, `Player_driver`, the follow camera, the round of the collection
 game (ruling G2 of `doc/plans/simple_game.md`) with its pickups and HUD, and
 what a stop gives back. The
 characters, their controllers and the play state they share with every play
-are [character_controller.md](character_controller.md); the level that proves
+(`Scene_play`) are [character_controller.md](character_controller.md); the level that proves
 them is [character_test_level.md](character_test_level.md). The code lives in
 `src/editor/game/`; `Game_play` (`game_play.hpp`) is the editor part that
 owns the player's side of play.
@@ -27,9 +27,9 @@ A scene plays with a player or without one, and one player plays at a time.
   it is shown or edited (the Physics window, MCP `toggle_physics` and
   `get_game_state`'s `simulation_setting`) and where startup clears the
   default of new scenes without static physics.
-- `Game_play::play(scene, player, options)` starts play through
-  `play_scene_characters()` (`doc/editor/character_controller.md` "Play").
-  `Play_options` holds `round` (`Round_rules::on`, the default: with a player
+- `Game_play::play(scene, options)` starts play through
+  `play_scene()` (`doc/editor/character_controller.md` "Play").
+  `Play_options` holds `player` (a character node, or none), `round` (`Round_rules::on`, the default: with a player
   a round runs, "Rules") and `player_driver` (`Player_driver_kind::input`, the
   default, or `bot`: a script gives the player goals, "MCP"). With
   a player it is refused while a player plays in any scene, while the scene
@@ -41,16 +41,17 @@ A scene plays with a player or without one, and one player plays at a time.
   The player is remembered by node id for the play: a player character
   deactivated and reactivated, or deleted and restored by an undo, gets a
   `Player_driver` again.
-- `Scene_characters::play()` records, besides the characters' start poses,
+- `Scene_play::play()` records, besides the characters' start poses,
   every node with a dynamic rigid body (`Node_physics_system::get_bodies()`,
   intended motion mode dynamic): its parent, its local and world transforms
   and the body's linear and angular velocity. A body created or made dynamic
   during play is not recorded and stays as play left it.
-- `Game_play::stop(scene)` stops through `stop_scene_characters()`. The stop
-  destroys the controllers under the system's mutex and takes the recorded
-  poses out; the writes run after the mutex is released, since the scene's
-  transform propagation takes the item host mutex, which the change sites hold
-  when they take the system's. The recorded bodies are restored in three
+- `Game_play::stop(scene)` stops through `stop_scene()`. The stop
+  (`Scene_play::stop()`) destroys the controllers under the mutex of
+  `Scene_characters` and takes the recorded poses out under its own; the
+  writes run with both released, since the scene's transform propagation
+  takes the item host mutex, which the change sites hold when they take
+  these two. The recorded bodies are restored in three
   passes, so no restore moves another restored node and none reads a stale
   world transform:
   1. Each node under its recorded parent, or with no parent (taken out by a
@@ -77,7 +78,7 @@ A scene plays with a player or without one, and one player plays at a time.
   the stop, at the scene's close (`Close_scene_message`, camera not
   restored), when the scene is destroyed while playing
   (`Play_observer::on_play_abandoned()` from
-  `Scene_characters::abandon_play()`) and at editor exit, where the teardown
+  `Scene_characters::abandon_play()`, called by `Scene_play::abandon()`) and at editor exit, where the teardown
   of `Editor` calls `Game_play::shutdown()` before any part is destroyed (the
   focus change walks every command). The destructor of `Game_play` verifies
   that nothing is left to release. An undo that removes the camera node
@@ -221,7 +222,7 @@ pickup count, the caught count and the player's start point. It knows no
 scene; `Scene_characters` owns one per scene and tells it what the trigger
 events and the play changes mean, under the system's mutex.
 
-- Start, in `Scene_characters::play()` before the controllers are made: each
+- Start, in `Scene_characters::begin_play()` before the controllers are made: each
   pickup node that is active and visible gets its sensor ("Pickups") and
   counts; the player's start point is its node's pose at play. Each bot (kind
   `bot`, not the player) then gets a controller with a touch sensor 0.05 m

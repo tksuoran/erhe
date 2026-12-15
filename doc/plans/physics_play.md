@@ -576,12 +576,8 @@ cases into the test beside `test_operation_group.cpp`, MCP cases into
 (headless, `ERHE_DETERMINISTIC_CLOCK=1`, `ERHE_DEFAULT_LAYOUT=1`, waits on
 MCP replies) with one group per step that names it.
 
-- S1 `Scene_play` (P1): move the play state, the body and character records
-  and the entry points out of `Scene_characters`; no behavior change. Files:
-  new `scene/scene_play.*`, `game/scene_characters.*`, `game/game_play.cpp`,
-  `scene/scene_root.*`, `operations/operation_stack.cpp`,
-  `scene/scene_save_service.cpp`, `mcp/mcp_server_game.cpp`. Checks:
-  `editor_game_tests`, `character_verify.py --only-play`.
+- S1 Done: `Scene_play` (`scene/scene_play.*`) owns the play state, the
+  records and the entry points (P1).
 - S2 The record and the two ends (V1 - V6): xformOp stack in the record,
   `restore_local_transform()`, `Play_end`, the "Physics play" entry, zero
   velocity at stop; MCP `physics_play`, `physics_stop`,
@@ -591,8 +587,11 @@ MCP replies) with one group per step that names it.
   transforms and whose redo gives the kept ones; a body under a body; no
   entry when nothing moved; an animation playing on a node without a body
   keeps its playhead and pose across a revert (B2); A2.
-  `physics_play_verify.py --only-ends`. Depends on S1.
-- S3 The gate at its two funnels (G1 - G3, G7): `Play_hold` in
+  `physics_play_verify.py --only-ends`. Depends on S1. Edits during a play are
+  still possible until S3, so the restore of a node that was reparented or
+  deleted during the play stays until S3 removes it.
+- S3 The gate at its two funnels (G1 - G3, G7): the restore passes for a
+  reparented node go (V2), `Play_hold` in
   `get_operation_admission()`, `get_undo_block_reason()`, `get_play_tools()`
   with its startup check; reads A5, A6, A7 first. Keyed on `Scene_play`, so
   a scene simulating through `dynamic_enable` alone is not gated yet. Files:

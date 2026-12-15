@@ -7,7 +7,7 @@
 #include "level/level_kits.hpp"
 #include "operations/compound_operation.hpp"
 #include "operations/operation.hpp"
-#include "game/scene_characters.hpp"
+#include "scene/scene_play.hpp"
 #include "scene/scene_root.hpp"
 #include "scene/scene_save_service.hpp"
 #include "tools/mesh_component_selection_tool.hpp"
@@ -628,7 +628,7 @@ auto Operation_stack::get_play_refusal(const std::string_view action) const -> s
         return {};
     }
     for (const std::shared_ptr<Scene_root>& scene_root : m_context.app_scenes->get_scene_roots()) {
-        if (scene_root->get_scene_characters().is_playing()) {
+        if (scene_root->get_scene_play().is_playing()) {
             return get_scene_play_refusal(*scene_root.get(), action);
         }
     }
@@ -655,7 +655,7 @@ auto Operation_stack::is_any_scene_playing() const -> bool
         return false;
     }
     for (const std::shared_ptr<Scene_root>& scene_root : m_context.app_scenes->get_scene_roots()) {
-        if (scene_root->get_scene_characters().is_playing()) {
+        if (scene_root->get_scene_play().is_playing()) {
             return true;
         }
     }
