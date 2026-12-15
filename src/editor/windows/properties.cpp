@@ -302,17 +302,15 @@ Properties::Properties(
             }
         }
     );
-    // A curve prim's "Curve" group (doc/editor/curves.md "Properties"): closed, counts, length and
-    // the point list, each edit one undo entry.
+    // Below a curve prim's Closed row (doc/editor/curves.md "Properties"): counts, length and the point
+    // list, each edit one undo entry.
     m_dependency_rows.add_group_rows(
         Property_group_rows{
             .group    = "Curve",
-            .applies  = [single](const std::vector<std::shared_ptr<erhe::Item_base>>& items) {
-                const erhe::scene::Curve* const curve = dynamic_cast<const erhe::scene::Curve*>(single(items));
-                return (curve != nullptr) && (curve->get_item_host() != nullptr);
-            },
+            .applies  = {},
             .add_rows = [this, single](Property_editor&, const std::vector<std::shared_ptr<erhe::Item_base>>& items) {
-                if (single(items) != nullptr) {
+                const erhe::Item_base* const item = single(items);
+                if ((item != nullptr) && (item->get_item_host() != nullptr)) {
                     curve_properties(std::dynamic_pointer_cast<erhe::scene::Curve>(items.front()));
                 }
             }
@@ -1525,14 +1523,6 @@ void Properties::curve_properties(const std::shared_ptr<erhe::scene::Curve>& cur
     if (!curve) {
         return;
     }
-    add_entry(Property_row_id::properties_curve_closed, "Closed", [this, curve]() {
-        bool closed = (curve->get_path().closure == erhe::math::Curve_closure::closed);
-        if (ImGui::Checkbox("##", &closed)) {
-            erhe::math::Curve_path after = curve->get_path();
-            after.closure = closed ? erhe::math::Curve_closure::closed : erhe::math::Curve_closure::open;
-            m_context.operation_stack->queue(std::make_shared<Curve_set_operation>(curve, curve->get_path(), after, closed ? "close" : "open"));
-        }
-    });
     add_entry(Property_row_id::properties_curve_point_count, "Points", [curve]() {
         ImGui::Text("%zu", curve->get_path().points.size());
     });
@@ -1580,41 +1570,51 @@ void Properties::curve_properties(const std::shared_ptr<erhe::scene::Curve>& cur
         });
     }
     const std::size_t point_count = curve->get_path().points.size();
+    const Scene_root* const scene_root = dynamic_cast<const Scene_root*>(curve->get_item_host());
+    const bool              refused    = (scene_root != nullptr) && !scene_root->get_curve_write_refusal(*curve).empty();
     for (std::size_t i = 0; i < point_count; ++i) {
         while (m_curve_point_labels.size() <= i) {
             m_curve_point_labels.push_back(fmt::format("Point {}", m_curve_point_labels.size()));
         }
         push_group({Property_row_id::properties_curve_point, i}, m_curve_point_labels.at(i).c_str(), ImGuiTreeNodeFlags_DefaultOpen, m_indent);
-        add_entry({Property_row_id::properties_curve_position, i}, "Position", [this, curve, i]() {
+        add_entry({Property_row_id::properties_curve_position, i}, "Position", [this, curve, i, refused]() {
             erhe::math::Curve_path after = curve->get_path();
             if (i >= after.points.size()) {
                 return;
             }
+            ImGui::BeginDisabled(refused);
             ImGui::DragFloat3("##", &after.points[i].position.x, 0.01f);
+            ImGui::EndDisabled();
             curve_edit(curve, after, "point position");
         });
-        add_entry({Property_row_id::properties_curve_kind, i}, "Kind", [this, curve, i]() {
+        add_entry({Property_row_id::properties_curve_kind, i}, "Kind", [this, curve, i, refused]() {
             const erhe::math::Curve_path& before = curve->get_path();
             if (i >= before.points.size()) {
                 return;
             }
             static constexpr const char* c_kind_strings[] = { "Corner", "Smooth", "Free" };
             int kind = static_cast<int>(before.points[i].kind);
-            if (ImGui::Combo("##", &kind, c_kind_strings, 3)) {
+            ImGui::BeginDisabled(refused);
+            const bool changed = ImGui::Combo("##", &kind, c_kind_strings, 3);
+            ImGui::EndDisabled();
+            if (changed) {
                 erhe::math::Curve_path after = before;
                 erhe::math::set_curve_point_kind(after.points, i, after.closure, static_cast<erhe::math::Curve_point_kind>(kind));
                 m_context.operation_stack->queue(std::make_shared<Curve_set_operation>(curve, before, after, "point kind"));
             }
         });
         if (curve->get_path().points[i].kind != erhe::math::Curve_point_kind::corner) {
-            const auto handle_row = [this, curve, i](const erhe::math::Curve_handle handle) {
+            const auto handle_row = [this, curve, i, refused](const erhe::math::Curve_handle handle) {
                 erhe::math::Curve_path after = curve->get_path();
                 if (i >= after.points.size()) {
                     return;
                 }
                 erhe::math::Curve_point& point = after.points[i];
                 glm::vec3 offset = (handle == erhe::math::Curve_handle::in) ? point.in_handle : point.out_handle;
-                if (ImGui::DragFloat3("##", &offset.x, 0.01f)) {
+                ImGui::BeginDisabled(refused);
+                const bool changed = ImGui::DragFloat3("##", &offset.x, 0.01f);
+                ImGui::EndDisabled();
+                if (changed) {
                     erhe::math::set_curve_handle(point, handle, offset);
                 }
                 curve_edit(curve, after, "point handle");

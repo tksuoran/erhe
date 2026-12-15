@@ -1783,6 +1783,14 @@ void Scene_root::get_curves(std::vector<std::shared_ptr<erhe::scene::Curve>>& ou
     out_curves.insert(out_curves.end(), m_curves.begin(), m_curves.end());
 }
 
+auto Scene_root::get_curve_write_refusal(const erhe::scene::Curve& curve) const -> std::string
+{
+    if (!is_instance_structure_protected(curve)) {
+        return {};
+    }
+    return fmt::format("curve '{}' is inside a reference instance; its path is not an override", curve.get_name());
+}
+
 void Scene_root::on_curve_changed(const std::shared_ptr<erhe::scene::Curve>& curve, const erhe::scene::Curve_change change)
 {
     if (!curve) {

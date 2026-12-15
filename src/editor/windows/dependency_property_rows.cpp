@@ -1645,6 +1645,9 @@ void Dependency_property_rows::end_edit(const Dependency_property& property)
     std::vector<std::shared_ptr<Operation>> operations;
     for (std::size_t i = 0; i < m_items->size(); ++i) {
         const std::optional<erhe::property::Local_state> after = target(i)->read_local_state(recorded);
+        if (after == m_edit_before[i]) {
+            continue; // the object refused the value, or the edit ended where it began
+        }
         if (refuse_kit_write(i, recorded, after)) {
             continue;
         }

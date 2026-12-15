@@ -337,6 +337,7 @@ public:
     void on_light_changed          (const std::shared_ptr<erhe::scene::Light>& light) override;
     // Any thread, enqueue only; App_scenes::flush_curve_changes() announces the queue once per frame.
     void on_curve_changed          (const std::shared_ptr<erhe::scene::Curve>& curve, erhe::scene::Curve_change change) override;
+    [[nodiscard]] auto get_curve_write_refusal(const erhe::scene::Curve& curve) const -> std::string override;
 
     // The registered meshes of this scene that reference any Primitive of
     // mesh_primitives, read from the shape-to-meshes index: out_meshes is

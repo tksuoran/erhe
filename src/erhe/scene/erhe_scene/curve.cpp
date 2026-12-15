@@ -1,7 +1,53 @@
 #include "erhe_scene/curve.hpp"
 #include "erhe_scene/scene_host.hpp"
 
+#include "erhe_property/dependency_property.hpp"
+
+#include <string>
+#include <utility>
+#include <variant>
+
 namespace erhe::scene {
+
+const erhe::property::Property<bool> Curve::closed_property = erhe::property::Property<bool>::register_property(
+    "closed", Curve::property_owner_type(),
+    erhe::property::Property_metadata{
+        .default_value = false,
+        .ui            = erhe::property::Property_ui{
+            .group   = "Curve",
+            .tooltip = "The last point connects back to the first",
+            .label   = "Closed"
+        },
+        .bridge = erhe::property::Property_bridge{
+            .get = [](const erhe::property::Dependency_object& object) -> erhe::property::Property_value {
+                return static_cast<const Curve&>(object).get_path().closure == erhe::math::Curve_closure::closed;
+            },
+            .set = [](erhe::property::Dependency_object& object, const erhe::property::Property_value& value) {
+                Curve&                          curve   = static_cast<Curve&>(object);
+                const erhe::math::Curve_closure closure = std::get<bool>(value) ? erhe::math::Curve_closure::closed : erhe::math::Curve_closure::open;
+                if (curve.get_path().closure == closure) {
+                    return;
+                }
+                erhe::math::Curve_path path = curve.get_path();
+                path.closure = closure;
+                curve.set_path(path);
+            },
+            .validate = [](const erhe::property::Dependency_object& object, const erhe::property::Property_value&, std::string& out_error) -> bool {
+                const Curve&            curve      = static_cast<const Curve&>(object);
+                const Scene_host* const scene_host = static_cast<const Scene_host*>(curve.get_item_host());
+                if (scene_host == nullptr) {
+                    return true;
+                }
+                std::string refusal = scene_host->get_curve_write_refusal(curve);
+                if (refusal.empty()) {
+                    return true;
+                }
+                out_error = std::move(refusal);
+                return false;
+            }
+        }
+    }
+);
 
 Curve::Curve()
 {

@@ -211,9 +211,14 @@ curve is the activation, as a lattice designation is for the lattice tool.
 
 ## Properties
 
-A curve's Properties section has the `Curve` group
-(`Properties::curve_properties`): `Closed` (a checkbox), `Points` and
-`Length` (read-only), and one `Point i` group per control point with its
+A curve's Properties section has the `Curve` group. `Closed` is the
+registered property `Curve.closed`, bridged over the path's closure: its row
+writes every selected curve, `set_item_property` and Paste Properties write it
+too, and a write of a locked path layout lays its children out again in the
+same undo entry, as a `Curve_set_operation` does
+(`Level_kits::append_curve_closed_follow_ups()`). The rest of the group is
+drawn for a single curve by `Properties::curve_properties`: `Points` and
+`Length` (read-only), the curve tool's rows, and one `Point i` group per control point with its
 `Position`, `Kind` and, for a smooth or free point, its `In Handle` and `Out
 Handle`, each edited as numbers. A drag applies live and its release records
 one undo entry from the path at the start of the drag; a kind change applies
@@ -223,7 +228,8 @@ handle); a handle edit of a smooth point turns the other handle opposite
 (`erhe::math::set_curve_handle()`). The rows use the key-based row ids
 (`doc/editor/properties_window.md` section 5), the point index as the
 instance. The prim's `Gprim` rows (`Rendering`) are listed as for every
-geometric prim.
+geometric prim. A curve inside a reference instance refuses every path edit
+(`Scene_root::get_curve_write_refusal()`): its point rows are disabled.
 
 ## MCP
 

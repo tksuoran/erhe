@@ -42,6 +42,8 @@ enum class Property_set_follow_ups : unsigned int {
 // (Level_kits::append_layout_value_follow_ups(), doc/editor/level_tools.md);
 // a node translation, rotation or scale runs the kit layout move hook
 // (Level_kits::append_layout_transform_follow_ups());
+// Curve.closed of a locked path layout lays it out again
+// (Level_kits::append_curve_closed_follow_ups());
 // a redo runs them again after the write and an undo undoes them before
 // restoring the value, so the edit and its consequences are one undo step.
 class Property_set_operation : public Operation

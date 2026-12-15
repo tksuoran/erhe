@@ -233,6 +233,7 @@ void Property_set_operation::execute(App_context& context)
                     return;
                 }
                 context.level_kits->append_layout_transform_follow_ups(std::span<const std::shared_ptr<erhe::Item_base>>{&m_item, 1}, m_property, m_follow_ups);
+                context.level_kits->append_curve_closed_follow_ups(*m_item, m_property, m_before, m_follow_ups);
                 // Step 41: a raw write of a piece's record moves its connectors; its attachments follow.
                 context.level_kits->append_kit_piece_record_follow_ups(std::span<const std::shared_ptr<erhe::Item_base>>{&m_item, 1}, m_property, m_follow_ups);
             }
@@ -385,9 +386,17 @@ void Property_set_apply_operation::record_follow_ups(App_context& context)
     if (context.level_kits == nullptr) {
         return;
     }
+    // A curve whose closing lays its children out again needs no move hook: the layout is made at the pasted transform.
+    std::vector<std::shared_ptr<Operation>>       curve_follow_ups;
     std::vector<std::shared_ptr<erhe::Item_base>> items;
     for (const Target& target : m_targets) {
-        items.push_back(target.item);
+        const std::size_t count_before = curve_follow_ups.size();
+        for (std::size_t i = 0, end = m_values.entries().size(); i < end; ++i) {
+            context.level_kits->append_curve_closed_follow_ups(*target.item, *m_values.entries()[i].property, to_local_state(target.before[i]), curve_follow_ups);
+        }
+        if (curve_follow_ups.size() == count_before) {
+            items.push_back(target.item);
+        }
     }
     // A pasted transform runs the kit layout move hook once for every target: the first entry that regenerates stands for all.
     for (const erhe::property::Property_set::Entry& entry : m_values.entries()) {
@@ -405,6 +414,9 @@ void Property_set_apply_operation::record_follow_ups(App_context& context)
         }
     }
     for (std::shared_ptr<Operation>& operation : record_follow_ups) {
+        m_follow_ups.push_back(std::move(operation));
+    }
+    for (std::shared_ptr<Operation>& operation : curve_follow_ups) {
         m_follow_ups.push_back(std::move(operation));
     }
 }

@@ -61,7 +61,9 @@ migrated" table lists the hand-written rows that are authored state; section
    A property registered with `Property_ui::Commit::on_release` is not written
    during its edit: the row shows the edited value, the write and its one undo
    entry are made when the edit ends, and no hook runs.
-5. An edit the window gives up records nothing: the live-written values go
+5. An edit that ends at the value it began with, or whose value the object
+   refuses, records nothing.
+   An edit the window gives up records nothing: the live-written values go
    back to the ones from before the edit and the hooks end. Every owner of
    a `Dependency_property_rows` (the Properties window, the Node Properties
    window, the Grid tool) calls `end_lost_edit()` after drawing its rows,

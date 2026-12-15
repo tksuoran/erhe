@@ -11,6 +11,11 @@ void Scene_host::on_curve_changed(const std::shared_ptr<Curve>&, Curve_change)
 {
 }
 
+auto Scene_host::get_curve_write_refusal(const Curve&) const -> std::string
+{
+    return {};
+}
+
 auto Scene_host::find_hosted_item(const std::string_view name_or_path) -> erhe::Item_base*
 {
     Scene* const scene = get_hosted_scene();

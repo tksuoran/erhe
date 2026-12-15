@@ -1890,6 +1890,8 @@ TEST_F(Mcp_test, document_edits_record_one_undo_entry_each)
         check_one_entry("curve_set_point_kind", json{{"scene_name", scene}, {"curve_id", curve_id}, {"index", 1}, {"kind", "smooth"}});
         check_one_entry("curve_add_point", json{{"scene_name", scene}, {"curve_id", curve_id}, {"at", "curve"}, {"distance", 1.0}});
         check_one_entry("curve_remove_points", json{{"scene_name", scene}, {"curve_id", curve_id}, {"indices", {1}}});
+        check_one_entry("set_item_property", json{{"item_id", curve_id}, {"property", "closed"}, {"value", false}});
+        EXPECT_FALSE(client.call_tool("get_curve", json{{"scene_name", scene}, {"curve_id", curve_id}}).payload.at("closed").get<bool>());
     }
     check_one_entry("lightmap_subdivide_tile", json{{"level", 0}, {"ix", 0}, {"iz", 0}});
     check_one_entry("lightmap_merge_tile",     json{{"level", 1}, {"ix", 0}, {"iz", 0}});
@@ -1978,6 +1980,30 @@ TEST_F(Mcp_test, document_edits_record_one_undo_entry_each)
                 json{{"position", {4.0, 0.0, 4.0}}}
             })}}
         );
+        // Closing the curve by its property lays the layout out again, in the same entry.
+        auto layout_child_positions = [&]() -> json {
+            json positions = json::array();
+            const Mcp_client::Tool_result layouts = client.call_tool("level_get_layouts", json{{"scene_name", scene}});
+            for (const json& layout : layouts.payload.at("layouts")) {
+                if (layout.at("id").get<std::size_t>() == path_curve_id) {
+                    for (const json& child : layout.at("children")) {
+                        positions.push_back(child.at("position"));
+                    }
+                }
+            }
+            return positions;
+        };
+        const json open_positions = layout_child_positions();
+        EXPECT_EQ(open_positions.size(), 3u);
+        check_one_entry("set_item_property", json{{"item_id", path_curve_id}, {"property", "closed"}, {"value", true}});
+        const json closed_positions = layout_child_positions();
+        EXPECT_NE(closed_positions, open_positions);
+        ASSERT_FALSE(client.call_tool("undo", json::object()).is_error);
+        ASSERT_TRUE(wait_until_idle(client, 30000));
+        EXPECT_EQ(layout_child_positions(), open_positions);
+        ASSERT_FALSE(client.call_tool("redo", json::object()).is_error);
+        ASSERT_TRUE(wait_until_idle(client, 30000));
+        EXPECT_EQ(layout_child_positions(), closed_positions);
         check_one_entry("level_set_layout", json{{"scene_name", scene}, {"layout_id", path_layout.at("id")}, {"pattern", {{"orientation", "tangent"}}}});
         // A plain curve node made a path layout in place.
         json plain_curve;

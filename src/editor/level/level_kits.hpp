@@ -1222,6 +1222,13 @@ public:
     // curve edit's operations (Curve_set_operation). A layout the new curve refuses keeps its children (a warning).
     // before: the curve's path before the edit (a floor's shared corners move with it in its connected floors).
     void append_curve_follow_ups(const erhe::scene::Curve& curve, const erhe::math::Curve_path& before, std::vector<std::shared_ptr<Operation>>& out_operations);
+    // append_curve_follow_ups() of a Curve.closed write already applied; `before` is the value it replaced.
+    void append_curve_closed_follow_ups(
+        const erhe::Item_base&                            item,
+        const erhe::property::Dependency_property&        property,
+        const std::optional<erhe::property::Local_state>& before,
+        std::vector<std::shared_ptr<Operation>>&          out_operations
+    );
     // The corner edits of the floors connected to the floor by floor connectors: each corner that shared a moved corner's
     // place moves with it (not executed; each edit's own follow-ups carry it on through the connected floors).
     void append_shared_corner_moves(Scene_root& scene_root, const erhe::scene::Curve& curve, const erhe::math::Curve_path& before, std::vector<std::shared_ptr<Operation>>& out_operations);

@@ -3,6 +3,7 @@
 #include "erhe_item/item_host.hpp"
 
 #include <memory>
+#include <string>
 #include <string_view>
 
 namespace erhe::scene {
@@ -91,6 +92,9 @@ public:
     // doc/editor/curves.md "Change notification"). May arrive several times in
     // one frame for one curve; a host without curve users ignores it.
     virtual void on_curve_changed(const std::shared_ptr<Curve>& curve, Curve_change change);
+
+    // Why a property write may not change the curve's path; empty when it may.
+    [[nodiscard]] virtual auto get_curve_write_refusal(const Curve& curve) const -> std::string;
 };
 
 } // namespace erhe::scene

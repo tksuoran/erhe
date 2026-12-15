@@ -114,6 +114,12 @@ purple by layer, computed rows dim gray. Untinted rows are hand-written.
 | Mesh | shadow_cast, lightmapped | entry | inherits (a node or a style holds Mesh.shadow_cast, D30); flag mirrors, group Rendering |
 | Mesh_primitive (sub-object) | material | member | object reference, Material |
 
+### Curve (`src/erhe/scene/erhe_scene/curve.cpp`)
+
+| Property | Storage | Notes |
+|---|---|---|
+| closed | bridge | over the path's closure, group "Curve"; the scene host may refuse a write; the points stay a list editor (`doc/editor/curves.md` "Properties") |
+
 ### Material (`src/erhe/primitive/erhe_primitive/material.cpp`, section 4.1)
 
 | Property | Storage | Notes |

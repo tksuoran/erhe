@@ -517,6 +517,29 @@ def check_properties(editor, scene):
         editor.wait_idle()
         check("a click on Closed closes the curve in one undo entry",
               get_curve(editor, scene, curve_id)["closed"] and (undo_depth(editor) == depth + 1), f"undo {depth} -> {undo_depth(editor)}")
+        editor.call("undo")
+        editor.wait_idle()
+        check("undo of the click on Closed opens the curve", not get_curve(editor, scene, curve_id)["closed"])
+
+    # Two curves selected: the one Closed row writes both.
+    other_id = editor.call("create_curve", {"scene_name": scene, "name": "properties curve 2", "points": [point((0, 0, 0)), point((1, 0, 0)), point((1, 0, 1))]})["id"]
+    editor.wait_idle()
+    editor.call("select_items", {"scene_name": scene, "ids": [curve_id, other_id]})
+    editor.wait_idle()
+    checkbox = next((i for i in find_items(editor, window) if i.get("display_label") == "Closed"), None)
+    if checkbox is None:
+        check("two selected curves show a Closed row", False)
+    else:
+        depth = undo_depth(editor)
+        editor.call("imgui_scroll_to_item", {"window": window, "id": checkbox["id"]})
+        editor.call("imgui_click", {"window": window, "id": checkbox["id"]})
+        editor.wait_idle()
+        check("a click on Closed with two curves selected closes both in one undo entry",
+              all(get_curve(editor, scene, i)["closed"] for i in (curve_id, other_id)) and (undo_depth(editor) == depth + 1), f"undo {depth} -> {undo_depth(editor)}")
+        editor.call("undo")
+        editor.wait_idle()
+    editor.call("select_items", {"scene_name": scene, "ids": [curve_id]})
+    editor.wait_idle()
 
     # Point 0 Position x: ctrl+click to type a value.
     items = find_items(editor, window)

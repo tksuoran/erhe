@@ -51,7 +51,6 @@ enum class Property_row_id : uint32_t
     properties_kit_layout_setting,
     properties_kit_layout_lock,
     properties_kit_layout_message,
-    properties_curve_closed,
     properties_curve_point_count,
     properties_curve_length,
     properties_curve_point,

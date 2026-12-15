@@ -12,6 +12,7 @@
 #include <gtest/gtest.h>
 
 #include <memory>
+#include <string>
 #include <vector>
 
 namespace {
@@ -57,7 +58,10 @@ public:
         }
     }
 
+    auto get_curve_write_refusal(const erhe::scene::Curve&) const -> std::string override { return refusal; }
+
     erhe::scene::Scene scene;
+    std::string        refusal;
     int                shape_count    {0};
     int                transform_count{0};
 };
@@ -141,5 +145,30 @@ TEST(Curve_prims, the_host_hears_shape_and_transform_changes)
     // A curve outside a scene tells nobody.
     auto loose = std::make_shared<erhe::scene::Curve>("loose");
     loose->set_path(make_polyline());
+    EXPECT_EQ(host.shape_count, 1);
+}
+
+TEST(Curve_prims, closed_property_writes_the_path)
+{
+    Test_scene_host host;
+    auto curve = std::make_shared<erhe::scene::Curve>("curve");
+    erhe::scene::set_prim_parent(curve, host.scene.get_root_node());
+    curve->set_path(make_polyline());
+    EXPECT_FALSE(curve->get_value(erhe::scene::Curve::closed_property));
+    host.shape_count = 0;
+
+    curve->set_value(erhe::scene::Curve::closed_property, true);
+    EXPECT_EQ(curve->get_path().closure, erhe::math::Curve_closure::closed);
+    EXPECT_EQ(curve->get_path().points.size(), 3u);
+    EXPECT_FLOAT_EQ(curve->get_table().get_length(), 12.0f);
+    EXPECT_EQ(host.shape_count, 1);
+
+    // The value it already has is no change of the path.
+    curve->set_value(erhe::scene::Curve::closed_property, true);
+    EXPECT_EQ(host.shape_count, 1);
+
+    host.refusal = "refused";
+    curve->set_value(erhe::scene::Curve::closed_property, false);
+    EXPECT_EQ(curve->get_path().closure, erhe::math::Curve_closure::closed);
     EXPECT_EQ(host.shape_count, 1);
 }

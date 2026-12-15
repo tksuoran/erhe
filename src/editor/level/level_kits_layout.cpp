@@ -1823,6 +1823,29 @@ void Level_kits::append_curve_follow_ups(const erhe::scene::Curve& curve, const 
     }
 }
 
+void Level_kits::append_curve_closed_follow_ups(
+    const erhe::Item_base&                            item,
+    const erhe::property::Dependency_property&        property,
+    const std::optional<erhe::property::Local_state>& before,
+    std::vector<std::shared_ptr<Operation>>&          out_operations
+)
+{
+    if (&property != &erhe::scene::Curve::closed_property.get()) {
+        return;
+    }
+    const erhe::scene::Curve* const             curve = dynamic_cast<const erhe::scene::Curve*>(&item);
+    const erhe::property::Property_value* const value = before.has_value() ? std::get_if<erhe::property::Property_value>(&before.value()) : nullptr;
+    if ((curve == nullptr) || (value == nullptr)) {
+        return;
+    }
+    erhe::math::Curve_path path_before = curve->get_path();
+    path_before.closure = std::get<bool>(*value) ? erhe::math::Curve_closure::closed : erhe::math::Curve_closure::open;
+    if (path_before.closure == curve->get_path().closure) {
+        return;
+    }
+    append_curve_follow_ups(*curve, path_before, out_operations);
+}
+
 void Level_kits::begin_layout_preview(const std::shared_ptr<erhe::scene::Node>& layout)
 {
     begin_layout_preview(std::span<const std::shared_ptr<erhe::scene::Node>>{&layout, 1});

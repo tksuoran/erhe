@@ -9,7 +9,6 @@
 #include "level/level_repeat.hpp"
 #include "operations/curve_set_operation.hpp"
 #include "operations/operation_stack.hpp"
-#include "prefabs/instance_structure.hpp"
 #include "scene/scene_root.hpp"
 #include "scene/viewport_scene_view.hpp"
 #include "tools/selection_tool.hpp"
@@ -55,10 +54,8 @@ namespace {
 
 [[nodiscard]] auto edit_refusal(const erhe::scene::Curve& curve) -> std::string
 {
-    if (is_instance_structure_protected(curve)) {
-        return fmt::format("curve '{}' is inside a reference instance; its path is not an override", curve.get_name());
-    }
-    return {};
+    const Scene_root* const scene_root = dynamic_cast<const Scene_root*>(curve.get_item_host());
+    return (scene_root != nullptr) ? scene_root->get_curve_write_refusal(curve) : std::string{};
 }
 
 [[nodiscard]] auto make_operation(const std::shared_ptr<erhe::scene::Curve>& curve, Curve_path after, std::string what) -> std::shared_ptr<Curve_set_operation>

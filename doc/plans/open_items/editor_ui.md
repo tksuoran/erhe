@@ -10,10 +10,9 @@ physics: `doc/editor/physics.md`.
 ## An agent can close
 
 - Property rows of authored item state that are still hand-written though
-  undoable (`doc/editor/properties_window.md` "Row ids"), one group per
-  commit: the curve (`curve_properties`) and the scene's settings
-  (`scene_override_properties`). The terrain's palette and surface rule stay
-  list editors.
+  undoable (`doc/editor/properties_window.md` "Row ids"): the scene's settings
+  (`scene_override_properties`). The terrain's palette and surface rule and a
+  curve's points stay list editors.
 - A rigid body on an animated node rewrites the node's base transform
   each physics step, conflicting with the animated layer (seen
   2026-09-12; not checked since).

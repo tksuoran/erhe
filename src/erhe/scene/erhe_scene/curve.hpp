@@ -45,6 +45,9 @@ public:
         return Gprim::get_static_type() | erhe::Item_type::curve;
     }
 
+    // Whether the path returns to its first point; a write is a set_path().
+    static const erhe::property::Property<bool> closed_property;
+
     // Overrides Typed: the class fixes the token.
     [[nodiscard]] auto get_class_type_name() const -> std::string_view override { return "Curve"; }
 

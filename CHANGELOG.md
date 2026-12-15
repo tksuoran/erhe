@@ -9,6 +9,7 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::scene`: `Curve::closed_property`, and `Scene_host::get_curve_write_refusal()`, a virtual that is empty by default: why a property write may not change a curve's path (`doc/editor/curves.md` "Properties").
 - `erhe::property`: `Property_ui::commit` (`Commit::every_step` by default, `Commit::on_release`): when an edit of the property's row writes the value (`doc/editor/properties_window.md` "Where rows come from").
 - `erhe::window`: `Device_input`, `Window_configuration::device_input`, `Context_window::set_device_input()` and `get_device_input()`: a window that ignores the input of its user and reports injected events only (`doc/erhe/window.md` "Device input").
 - `erhe::raytrace`: with the `bvh` backend a ray tests the bounding box of a recently modified instance before it enters it; `commit()` reads the boxes (`doc/erhe/raytrace.md` "Backends").
