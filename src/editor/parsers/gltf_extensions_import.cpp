@@ -450,7 +450,6 @@ void import_brushes(
 
         const Brush_data create_info{
             .context      = context,
-            .app_settings = *context.app_settings,
             .name         = name,
             .build_info   = brush_build_info,
             .normal_style = normal_style_from_name(entry.value("normal_style", std::string{"corner_normals"})),

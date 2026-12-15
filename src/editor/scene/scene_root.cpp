@@ -3580,6 +3580,12 @@ auto get_hosting_scene_root(const erhe::Item_base* const item) -> std::shared_pt
     return scene_root->shared_from_this();
 }
 
+auto has_physics_world(const erhe::Item_host* const item_host) -> bool
+{
+    const Scene_root* const scene_root = dynamic_cast<const Scene_root*>(item_host);
+    return (scene_root != nullptr) && scene_root->has_physics_world();
+}
+
 auto get_navigation_seed_point(const Scene_root& scene_root, const erhe::scene::Node& node) -> glm::vec3
 {
     const std::shared_ptr<erhe::scene::Node> root = scene_root.get_scene().get_root_node();

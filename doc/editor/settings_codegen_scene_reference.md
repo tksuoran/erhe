@@ -56,8 +56,8 @@ editor.
 | `id_renderer` | Id_renderer_config | ID-buffer picking renderer | Global |
 | `inventory` | Inventory_config | VR inventory grid | Global |
 | `network` | Network_config | up/downstream address+port | Global |
-| `physics` | Physics_config | static/dynamic enable, debug draw | Scene |
-| `scene` | Scene_config | defaults for CREATING new scenes (instance count/gap, brush sets) | Global |
+| `physics` | Physics_config | debug draw, the wind on rigid bodies | Scene |
+| `scene` | Scene_config | defaults for CREATING new scenes (physics world, instance count/gap, brush sets) | Global |
 | `shadow_frustum_fit` | Shadow_frustum_fit_config | shadow frustum fit toggles + quantize step | Scene |
 | `sky` | Sky_config | gradient/atmosphere sky, horizon/zenith colors, sun params | Scene |
 | `thumbnails` | Thumbnails_config | thumbnail render cache capacity + size | Global |
@@ -224,8 +224,10 @@ frustum fit, clear color; one per frame in flight) that
 "Frame phases and the render thread"), beside the editor-global
 `Render_settings` copy of `App_context::render_settings`.
 
-Physics belongs to the scene as well: the Physics window edits the scene of the
-last used viewport, and MCP `toggle_physics` the named scene or every open one.
+The Physics window edits the physics group of the last used viewport's scene. No
+setting makes a scene simulate: it does while it plays (`doc/editor/physics.md`
+"Play"). Whether a scene has a physics world is fixed when it is made, from the
+editor's `scene.enable_physics` or the scene file's `enable_physics`.
 On OpenXR the editor's default has the sky off, so new scenes show the camera
 passthrough; a loaded scene shows the sky when its own settings have it on.
 

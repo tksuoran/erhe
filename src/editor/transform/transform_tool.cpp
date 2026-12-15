@@ -11,7 +11,6 @@
 #include "animation/animation_player.hpp"
 #include "app_context.hpp"
 #include "app_message_bus.hpp"
-#include "app_scenes.hpp"
 #include "app_settings.hpp"
 #include "editor_log.hpp"
 #include "input_state.hpp"
@@ -27,6 +26,7 @@
 #include "erhe_scene_renderer/mesh_memory.hpp" // need to be able to pass to visualization
 #include "renderers/render_context.hpp"
 #include "scene/node_physics_system.hpp"
+#include "scene/scene_play.hpp"
 #include "scene/node_raytrace.hpp"
 #include "scene/scene_commands.hpp"
 #include "scene/scene_root.hpp"
@@ -46,7 +46,6 @@
 #include "erhe_commands/commands.hpp"
 #include "erhe_commands/input_arguments.hpp"
 #include "config/generated/editor_settings_config.hpp"
-#include "config/generated/physics_config.hpp"
 #include "config/generated/transform_tool_config.hpp"
 #include "erhe_imgui/imgui_helpers.hpp"
 #include "erhe_imgui/imgui_renderer.hpp"
@@ -2490,7 +2489,7 @@ auto Transform_tool::on_drag_ready() -> bool
         m_drag_scene_view = scene_view;
     }
     if (started && !shared.component_mode) {
-        m_physics_drag.begin(m_context, shared.entries, drag_kind);
+        m_physics_drag.begin(shared.entries, drag_kind);
         m_drag_surface = Surface_options{};
         m_drag_surface_direction = Surface_drag_direction::explicit_vector;
         m_drag_orient_half_turn.reset();
@@ -3862,7 +3861,7 @@ void Transform_tool::finish_drag_step()
 
 auto Transform_tool::get_drag_play_refusal(const Transform_drag_kind kind) const -> std::string
 {
-    if (!shared.component_mode && Physics_driven_drag::is_pull_of_jointed_bodies(m_context, shared.entries, kind)) {
+    if (!shared.component_mode && Physics_driven_drag::is_pull_of_jointed_bodies(shared.entries, kind)) {
         return {};
     }
     return m_context.operation_stack->get_play_refusal("Transform");
@@ -3896,20 +3895,26 @@ auto Transform_tool::is_moved_by_drag(const Transform_entry& entry) const -> boo
         (m_ik_entries_appended || !erhe::utility::test_bit_set(entry.node->get_flag_bits(), editor::Editor_item_flags::lock_viewport_transform));
 }
 
+namespace {
+
+// The simulation writes the node of a dynamic body (one the drag pulls included): where it is belongs to the play.
+auto is_simulated(const erhe::scene::Node& node) -> bool
+{
+    const erhe::physics::IRigid_body* const rigid_body = get_node_rigid_body(node);
+    const std::shared_ptr<Scene_root>       scene_root = get_hosting_scene_root(&node);
+    return
+        (rigid_body != nullptr) && (rigid_body->get_motion_mode() == erhe::physics::Motion_mode::e_dynamic) &&
+        scene_root && scene_root->get_scene_play().is_playing();
+}
+
+} // anonymous namespace
+
 auto Transform_tool::take_back_node_edit(const std::string& refusal) -> Take_back
 {
     const auto is_moved = [](const Transform_entry& entry) -> bool {
         return
             (entry.node->authored_parent_from_node_transform() != entry.authored_from_node_before) ||
             (entry.node->copy_xform_op_stack() != entry.xform_op_stack_before);
-    };
-    // The simulation writes the node of a dynamic body (one the drag pulls included): where it is belongs to the play.
-    const auto is_simulated = [this](const erhe::scene::Node& node) -> bool {
-        const erhe::physics::IRigid_body* const rigid_body = get_node_rigid_body(node);
-        const std::shared_ptr<Scene_root>       scene_root = get_hosting_scene_root(&node);
-        return
-            (rigid_body != nullptr) && (rigid_body->get_motion_mode() == erhe::physics::Motion_mode::e_dynamic) &&
-            scene_root && m_context.app_scenes->is_simulating(*scene_root, scene_root->get_scene_settings().physics);
     };
     std::vector<std::shared_ptr<erhe::scene::Node>> restored;
     for (const Transform_entry& entry : shared.entries) {
@@ -3953,18 +3958,12 @@ auto Transform_tool::record_transform_operation() -> std::string
 
     Compound_operation::Parameters compompound_parameters;
     for (auto& entry : shared.entries) {
-        // A node pulled through physics already sits where the simulation
-        // released it, and its body is moving: the operation records that
-        // pose without snapping the body to rest.
-        const bool spring_driven = m_physics_drag.is_spring_driven(entry.node.get());
         auto node_operation = std::make_shared<Node_transform_operation>(
             Node_transform_operation::Parameters{
                 .node                    = entry.node,
                 .parent_from_node_before = entry.parent_from_node_before,
                 .parent_from_node_after  = entry.node->parent_from_node_transform(),
-                .xform_op_stack_before   = entry.xform_op_stack_before,
-                .first_execute           = spring_driven ? Node_transform_first_execute::record_only : Node_transform_first_execute::apply,
-                .xform_op_stack_after    = spring_driven ? entry.node->copy_xform_op_stack() : std::optional<erhe::scene::Xform_op_stack>{}
+                .xform_op_stack_before   = entry.xform_op_stack_before
             }
         );
         compompound_parameters.operations.push_back(node_operation);
@@ -4076,7 +4075,7 @@ auto Transform_tool::begin_scripted_drag(
         (kind == Transform_drag_kind::scale)  ? static_cast<Subtool*>(m_context.scale_tool)  :
         (kind == Transform_drag_kind::rotate) ? static_cast<Subtool*>(m_context.rotate_tool) :
                                                 static_cast<Subtool*>(m_context.move_tool);
-    m_physics_drag.begin(m_context, shared.entries, kind);
+    m_physics_drag.begin(shared.entries, kind);
     m_drag_surface           = (kind == Transform_drag_kind::translate) ? surface : Surface_options{};
     m_drag_surface_direction = surface_direction_mode;
     m_drag_orient_half_turn.reset();
@@ -4127,19 +4126,8 @@ auto Transform_tool::cancel_node_drag() -> bool
     m_physics_drag.end();
     m_connector_snap.end();
     for (const Transform_entry& entry : shared.entries) {
-        if (is_moved_by_drag(entry)) {
+        if (is_moved_by_drag(entry) && !is_simulated(*entry.node)) {
             entry.node->restore_local_transform(entry.parent_from_node_before, entry.xform_op_stack_before);
-        }
-    }
-    // After every entry is restored (an IK drag's entries are a joint chain): bodies at rest at the start pose, as an undo leaves them.
-    for (const Transform_entry& entry : shared.entries) {
-        if (!is_moved_by_drag(entry)) {
-            continue;
-        }
-        Node_physics_system* const system = find_node_physics_system(*entry.node.get());
-        if (system != nullptr) {
-            refresh_world_from_root(entry.node.get());
-            system->teleport_to_node(*entry.node.get());
         }
     }
     m_scripted_drag_active = false;

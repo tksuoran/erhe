@@ -5,9 +5,12 @@ Launches a headless editor through prepared_asset_verify.Editor (deterministic c
 own pid) and checks over MCP. Every wait reads a reply; nothing sleeps. Transforms are compared as the exact values of
 their floats.
 
-- ends: a scene with a static floor, a dynamic box over it and a body - plain node - body chain, its simulation setting
-  off. A revert gives every node back bit for bit and leaves the undo stack, the prepared status and the assets' dirty
-  flags as they were; a body asleep before a play falls in it, in the
+- default: physics is off until a scene plays. A new scene and a loaded one read stopped and their bodies stand at their
+  nodes over many frames; a file that states the former simulation setting on opens the same way and saves without it; a play
+  with a player is not ended by toggle_physics.
+
+- ends: a scene with a static floor, a dynamic box over it and a body - plain node - body chain. A revert gives
+  every node back bit for bit and leaves the undo stack, the prepared status and the assets' dirty flags as they were; a body asleep before a play falls in it, in the
   first play and in the next one after a revert; a keep records one
   "Physics play" entry whose undo and redo give both states exactly with the bodies at rest at their nodes; a save is
   refused during a play; a held physics_drag ends with the
@@ -34,7 +37,7 @@ their floats.
   selected by a click, its drag is refused. Controls that edit no scene stay enabled, and an empty block takes no space.
   The same controls work after the stop.
 
-Usage: python3 scripts/physics_play_verify.py [--editor <binary>] [--cwd <working directory>] [--only-ends] [--only-controls]
+Usage: python3 scripts/physics_play_verify.py [--editor <binary>] [--cwd <working directory>] [--only-default] [--only-ends] [--only-controls]
        [--only-gate] [--only-affordances] [--screenshot-dir <directory>]
 """
 
@@ -74,7 +77,6 @@ class Scene:
     def __init__(self, editor):
         self.editor = editor
         self.name = create_scene(editor)
-        self.call("toggle_physics", enabled=False)
         self.shape("Floor", [20.0, 1.0, 20.0], [0.0, -0.5, 0.0], "static")
         self.shape("Box", [0.5, 0.5, 0.5], [2.0, 1.1, 0.4], "dynamic")
         self.shape("Chain Top", [0.5, 0.5, 0.5], [-2.0, 2.0, 0.0], "dynamic")
@@ -151,6 +153,68 @@ def check_close(editor, name, label):
     ended = log.find(f"play of '{name}' abandoned after")
     check(f"{label} ends its play in the close", 0 <= ended < log.find(f"Closed scene '{name}'"), f"at {ended}")
     check(f"{label} is released", "scene-close leak" not in log)
+
+
+def check_stands_still(editor, scene, start, label):
+    """The scene reads stopped, and after many frames its nodes are bit for bit where they were, the bodies at rest at them."""
+    editor.wait_frames(120)
+    state = scene.call("get_physics_play_state")
+    game  = scene.call("get_game_state")
+    check(f"default: {label} is stopped and its bodies stand still",
+          (state["state"] == "stopped") and (not game["simulation_running"]) and (scene.transforms() == start) and (scene.bodies_rest_at_nodes() == []),
+          f"{state} {scene.bodies_rest_at_nodes()}")
+
+
+def scene_extensions(path):
+    with open(path, "r", encoding="utf-8") as file:
+        document = json.load(file)
+    return document, [scene["extensions"]["ERHE_scene"] for scene in document["scenes"]]
+
+
+def run_default(editor, work):
+    log_start = len(editor.read_log())
+    scene = Scene(editor)
+    start = scene.transforms()
+    check_stands_still(editor, scene, start, "a new scene")
+    physics = editor.scene_settings(scene.name)["physics"]
+    check("default: the scene's physics settings hold no switch", not ({"static_enable", "dynamic_enable"} & set(physics)), f"{sorted(physics)}")
+
+    # A file as the editor wrote it while the simulation was a setting of the scene.
+    path = os.path.join(work, "former.gltf")
+    editor.save(scene.name, path)
+    editor.close(scene.name)
+    document, extensions = scene_extensions(path)
+    for extension in extensions:
+        group = extension["settings"]["physics"]
+        group.pop("_version")
+        group.update({"static_enable": True, "dynamic_enable": True, "wind_speed": 4.5})
+    with open(path, "w", encoding="utf-8") as file:
+        json.dump(document, file)
+    scene.name = editor.load(path)
+    check("default: a file with the former setting on opens with its other values", editor.scene_settings(scene.name)["physics"]["wind_speed"] == 4.5)
+    check_stands_still(editor, scene, scene.transforms(), "a loaded scene whose file states the former setting on")
+    far = max(abs(a - b) for name in NODES for a, b in zip(scene.details(name)["world_transform"]["translation"], start[name][2]["translation"]))
+    check("default: its nodes are at their authored places", far < 1e-5, f"{far}")
+    saved = os.path.join(work, "saved.gltf")
+    editor.save(scene.name, saved)
+    groups = [extension["settings"]["physics"] for extension in scene_extensions(saved)[1]]
+    check("default: a save writes the group without the former switches",
+          all((group["_version"] == 2) and not ({"static_enable", "dynamic_enable"} & set(group)) for group in groups), f"{groups}")
+    scene.play(12)
+    check("default: it falls in a play", scene.details("Box")["world_transform"]["translation"][1] < (start["Box"][2]["translation"][1] - 0.01))
+    scene.stop("revert")
+
+    player = scene.call("character_create", position=[5.0, 0.1, 5.0])["node_id"]
+    editor.wait_idle()
+    scene.call("game_play", player_node_id=player)
+    refusal = scene.refusal("toggle_physics", enabled=False)
+    check("default: toggle_physics does not end a play with a player, as physics_stop keep does not",
+          ("a play with a player ends with a revert" in str(refusal)) and (scene.call("get_physics_play_state")["state"] == "playing"), f"{refusal}")
+    scene.call("game_stop")
+    editor.close(scene.name)
+    lines = [line for line in editor.read_log()[log_start:].splitlines()
+             if (("] [W] [" in line) or ("] [E] [" in line)) and ("Used fallback smooth normal" not in line) and ("a play with a player ends with a revert" not in line)]
+    check("default: the group logs no warning or error", lines == [], "; ".join(lines[:3])[:400])
 
 
 def run_ends(editor, work):
@@ -464,7 +528,7 @@ def run_controls(editor, work, screenshot_dir):
     editor.wait_frames(8)
     window_items = editor.call("get_imgui_items", {"window": "Physics", "visible_only": False, "limit": 100})["items"]
     play = [item for item in window_items if item.get("label", "") == "Play##physics_play"]
-    check("controls: the Physics window shows Play", len(play) == 1, f"{[item.get('label') for item in window_items][:8]}")
+    check("controls: the Physics window shows Play and no other switch", (len(play) == 1) and not any("enabled" in item.get("label", "") for item in window_items), f"{[item.get('label') for item in window_items][:8]}")
     editor.call("imgui_click", {"window": "Physics", "id": play[0]["id"]})
     editor.wait_frames(3)
     check("controls: the Physics window's Play starts the play", play_state(scene) == "playing")
@@ -1030,6 +1094,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--editor", default=None)
     parser.add_argument("--cwd", default=None, help="the editor's working directory (config/, res/, logs/); the repository root by default")
+    parser.add_argument("--only-default", action="store_true", help="run only the default group")
     parser.add_argument("--only-ends", action="store_true", help="run only the ends group")
     parser.add_argument("--only-controls", action="store_true", help="run only the controls group")
     parser.add_argument("--only-gate", action="store_true", help="run only the gate group")
@@ -1041,7 +1106,9 @@ def main():
     editor = None
     try:
         editor = Editor(args.editor or editor_build.default_editor(), workdir=args.cwd)
-        run_all = not (args.only_ends or args.only_controls or args.only_gate or args.only_affordances)
+        run_all = not (args.only_default or args.only_ends or args.only_controls or args.only_gate or args.only_affordances)
+        if run_all or args.only_default:
+            run_default(editor, work)
         if run_all or args.only_ends:
             run_ends(editor, work)
         if run_all or args.only_controls:

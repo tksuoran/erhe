@@ -990,15 +990,13 @@ class Creation:
     def wind(self, enabled=True, direction=(1.0, 0.0, 0.3), speed=3.5,
              gust_amplitude=2.5, gust_frequency=0.35, turbulence=0.4,
              wavelength=10.0):
-        """Per-scene wind (Physics_config v2 override). Wind applies
+        """Per-scene wind (Physics_config v2). Wind applies
         force = wind_receptivity * (wind_velocity - body_velocity) to every
         dynamic body with wind_receptivity > 0, each fixed step. The
         "_version": 2 is REQUIRED - a versionless physics object parses as
         v1 and the wind fields are silently dropped."""
         self._send_scene_settings({"physics": {
             "_version": 2,
-            "static_enable": True,
-            "dynamic_enable": True,
             "debug_draw": False,
             "wind_enable": bool(enabled),
             "wind_direction": [float(v) for v in direction],

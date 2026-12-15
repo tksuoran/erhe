@@ -6,7 +6,6 @@
 #include "app_settings.hpp"
 #include "items.hpp"
 #include "operations/mesh_primitive_swap.hpp"
-#include "scene/scene_settings_defaults.hpp"
 #include "scene/node_physics.hpp"
 #include "scene/node_physics_system.hpp"
 #include "scene/scene_root.hpp"
@@ -336,7 +335,7 @@ void Mesh_operation::make_entry(
         // Only a mesh that has a body gets its shape rebuilt; a mesh
         // without one gets none. A result with no hull leaves it without.
         const bool has_body = (motion_mode != erhe::physics::Motion_mode::e_none) && entry.before.collision_shape;
-        if (has_body && is_static_physics_enabled(entry.scene_mesh->get_item_host())) {
+        if (has_body && has_physics_world(entry.scene_mesh->get_item_host())) {
             std::shared_ptr<erhe::physics::ICollision_shape> collision_shape = make_convex_hull_collision_shape(*after_geometry);
             if (collision_shape) {
                 entry.after.collision_shape       = collision_shape;

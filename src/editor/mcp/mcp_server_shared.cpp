@@ -14,6 +14,7 @@
 #include "physics/physics_tool.hpp"
 #include "prefabs/instance_structure.hpp"
 #include "scene/collision_shape_from_mesh.hpp"
+#include "scene/scene_play.hpp"
 #include "scene/scene_root.hpp"
 #include "tools/material_paint_tool.hpp"
 #include "tools/mesh_component_selection.hpp"
@@ -132,6 +133,14 @@ auto make_error_content(const std::string& message) -> std::string
     json r = make_text_content(message);
     r["isError"] = true;
     return r.dump();
+}
+
+auto get_stopped_scene_refusal(const Scene_root& scene_root) -> std::string
+{
+    if (scene_root.get_scene_play().is_playing()) {
+        return {};
+    }
+    return fmt::format("'{}' is not playing: the bodies of a stopped scene stand at their nodes; start a play first (physics_play)", scene_root.get_name());
 }
 
 auto get_vec3(const json& args, const char* key, const glm::vec3 fallback) -> glm::vec3

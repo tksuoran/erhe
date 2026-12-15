@@ -212,11 +212,9 @@ Each is checked by the step that depends on it, before that step's code.
   edit does nothing. So collision queries used while editing (Align, the kit
   reports, brush placement, MCP queries) read current poses. Invariant: every
   body of a stopped scene has zero velocity; `stop_scene()` establishes it.
-- P4 `static_enable` stays the editor's switch for "scenes get a physics
-  world" (needs a restart). The one question code asks about a scene is
-  `Scene_root::has_physics_world()`; the reads of the scene's and the
-  editor's `static_enable` listed in F1 become that call, and the field
-  leaves the scene's copy of the group.
+- P4 `Scene_config.enable_physics` is the editor's switch for "new scenes and
+  foreign files get a physics world"; an erhe scene file states its own. The
+  one question code asks about a scene is `Scene_root::has_physics_world()`.
 - P5 Each scene plays or stops on its own, and several may play. One player
   plays at a time (`doc/editor/game.md`).
 - P6 `play_scene()` refuses, with a text that names the cause, when the scene
@@ -630,28 +628,12 @@ MCP replies) with one group per step that names it.
   surface - described in `doc/editor/physics.md` "What a play starts from" and
   `doc/editor/terrain.md` "Collision". Checks that stay:
   `Mcp_test.physics_stopped_*`. Not run: a USD save and reload.
-- S7 The default (R1, P2, P4, M1, M2): `dynamic_enable` removed,
-  `is_simulating()` is the play state, `has_physics_world()` replaces the
-  `static_enable` reads, `toggle_physics` becomes the alias, the settings
-  case of `mcp_server_tests.cpp`, `doc/editor/settings_codegen_scene_
-  reference.md`. Checks: A1 with a scene file saved before the step; a new
-  scene and a loaded scene report `stopped` and their bodies stay;
-  `--only-default`; `character_verify.py --only-play`. Depends on S5 and S6.
-  Also in the step: `toggle_physics` joins `get_play_tools()`, since as the
-  alias it ends a play; `wake_physics_bodies` and `apply_physics_force` refuse
-  a scene that does not play (P3); `Physics_driven_drag::
-  is_pull_of_jointed_bodies()` and `take_back_node_edit()` ask the play state
-  in place of `App_scenes::is_simulating()`.
-  What S6 left for a scene that simulates through `dynamic_enable` alone, and
-  S7 removes: the `set_physics_simulation_running()` call in
-  `App_scenes::after_physics_simulation_steps()`; the `teleport_to_node()`
-  calls of `Node_transform_operation` and `Transform_tool::cancel_node_drag()`,
-  which the pose pass replaces (those of `Joint_system` stay); the kinematic
-  hold of `Physics_driven_drag::begin()` / `release()` with
-  `Node_physics_system::begin_interaction()` / `end_interaction()`.
-  What S6b left for such a scene: `Node_physics_system::create_body()` reads
-  `dynamic_enable` to decide on the velocities at creation, and
-  `give_initial_velocities()` skips a zero velocity.
+- S7 Done: a scene simulates exactly while it plays (R1, P2, P4, M1, M2),
+  described in `doc/editor/physics.md` "Bodies of a stopped scene" and "Play".
+  A1 holds. Checks that stay: `physics_play_verify.py --only-default`,
+  `Mcp_test.physics_stopped_scenes_stand_still` and
+  `physics_play_by_toggle_physics_keeps_and_refuses`. Not run: a USD-enabled
+  tree (`parsers/usd.cpp` lost one initializer).
 - S8 Scripts and tests (M3 - M5): convert every use to `physics_play` /
   `physics_stop` by M4, in three commits - `terrain_verify.py`;
   `level_tools_verify.py` and `character_verify.py`; the rest with the
@@ -662,6 +644,14 @@ MCP replies) with one group per step that names it.
   the `previous_height` callbacks and the previous chunks of
   `update_swapped_collision()`; the script's lift checks then play the scene
   after the stroke (`lift_sunken_bodies()`). That commit's coder: `opus`.
+  Found by S7: `character_verify.py --only-play` wakes the bodies of a stopped
+  scene, expects `simulation_setting` to stay off in a play and checks a box
+  that falls through the setting alone; `physics_node_pose_gate.py` wakes and
+  edits while simulating. `Wake_on_attach`, the MCP `wake` argument of
+  `create_physics_body` and the wakes around a changed static body have an
+  effect only in a play, which refuses the edits that use them: the
+  `terrain_verify.py` commit's coder states whether anything reaches them, and
+  they go in S9 if nothing does.
   Then the pass of O4. Depends on S7.
 - S9 `toggle_physics` and `simulation_setting` removed (M2);
   `doc/agents/mcp_server_usage.md`. Checks: a grep finds no caller;

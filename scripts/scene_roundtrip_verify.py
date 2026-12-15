@@ -2942,7 +2942,7 @@ def section_scene_ambient_light():
         "sky":                with_change("sky", "sun_elevation_deg", started["sky"]["sun_elevation_deg"] + 7.0),
         "wind":               with_change("wind", "speed", started["wind"]["speed"] + 1.0),
         "grid":               with_change("grid", "cell_size", started["grid"]["cell_size"] + 0.5),
-        "physics":            with_change("physics", "dynamic_enable", not started["physics"]["dynamic_enable"]),
+        "physics":            with_change("physics", "wind_enable", not started["physics"]["wind_enable"]),
         "shadow_frustum_fit": with_change("shadow_frustum_fit", "texel_snap", not started["shadow_frustum_fit"]["texel_snap"]),
         "camera_controls":    with_change("camera_controls", "sensitivity", started["camera_controls"]["sensitivity"] + 0.25),
         "clear_color":        [0.25, 0.5, 0.75, 1.0]}})

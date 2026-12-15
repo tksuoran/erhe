@@ -1,8 +1,7 @@
 #include "scene/scene_settings_defaults.hpp"
 
-#include "scene/scene_root.hpp"
-
 #include "config/generated/editor_settings_config.hpp"
+#include "scene/generated/scene_settings.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -34,12 +33,6 @@ void reset_scene_settings_groups(Scene_settings& settings, const Editor_settings
     }) {
         reset_scene_settings_group(settings, defaults, group);
     }
-}
-
-auto is_static_physics_enabled(const erhe::Item_host* const item_host) -> bool
-{
-    const Scene_root* const scene_root = dynamic_cast<const Scene_root*>(item_host);
-    return (scene_root != nullptr) && scene_root->get_scene_settings().physics.static_enable;
 }
 
 void migrate_scene_settings_json(nlohmann::json& settings)

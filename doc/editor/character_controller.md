@@ -137,10 +137,9 @@ holds it.
   false) gets no controller.
 - `play_scene()` is the entry point of `Game_play::play()` (MCP
   `game_play`, `doc/editor/game.md`): it
-  refuses a scene without a physics world, with static physics off or
+  refuses a scene without a physics world or
   already playing, and while a save, Export or navigation build runs or work is in flight
-  (`doc/editor/physics.md` "Play"). A playing scene simulates whatever
-  the scene's simulation setting (`doc/editor/game.md` "Play and stop").
+  (`doc/editor/physics.md` "Play").
 - `stop()` destroys the controllers and drivers and, for a revert, writes
   each recorded local transform back, whether or not the character has a
   controller (`doc/editor/physics.md` "Play").
@@ -202,9 +201,8 @@ In a scene, under `Scene_root::get_physics_step_mutex()` (`doc/editor/editor.md`
   observer ignores these writes, as `Node_physics_system`'s does its body
   writeback.
 
-The steps run only while the scene's simulation runs
-(`App_scenes::is_simulating()`, which a playing scene always does), and the
-step count counts the steps since `play()`.
+The steps run only while the scene plays, and the step count counts the steps
+since `play()`.
 
 Every value the controller keeps between steps is a member, so a step
 holds no container and allocates nothing. The floor probe of the character

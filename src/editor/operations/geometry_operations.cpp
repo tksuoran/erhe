@@ -5,7 +5,6 @@
 #include "app_settings.hpp"
 #include "renderers/lightmap_report.hpp"
 #include "tools/selection_tool.hpp"
-#include "scene/scene_settings_defaults.hpp"
 #include "scene/node_physics.hpp"
 #include "scene/node_physics_system.hpp"
 #include "scene/scene_root.hpp"
@@ -1222,7 +1221,7 @@ auto Binary_mesh_operation::make_operations(
 
     // Rebuild the collision shape from the result (same policy as
     // Mesh_operation::make_entries: convex hull of the new geometry).
-    if ((physics_before.motion_mode != erhe::physics::Motion_mode::e_none) && is_static_physics_enabled(target_mesh->get_item_host())) {
+    if ((physics_before.motion_mode != erhe::physics::Motion_mode::e_none) && has_physics_world(target_mesh->get_item_host())) {
         GEO::Mesh convex_hull{};
         const bool convex_hull_ok = erhe::geometry::make_convex_hull(out_geometry->get_mesh(), convex_hull);
         if (convex_hull_ok) {

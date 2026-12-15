@@ -510,7 +510,7 @@ public:
     void unregister_physics_drag(Physics_drag_constraint* drag);
 
     void before_physics_simulation_steps     ();
-    // Each frame with static physics, before the steps and whether or not they run (Node_physics_system).
+    // Each frame, before the steps and whether or not they run (Node_physics_system).
     void apply_pending_shape_scales          ();
     // Each frame in place of before_physics_simulation_steps() while the scene does not simulate.
     void place_pending_bodies                ();
@@ -983,6 +983,9 @@ private:
 // any library, or a shared prefab template resource (reference entries are
 // deliberately non-hosted).
 [[nodiscard]] auto get_hosting_scene_root(const erhe::Item_base* item) -> std::shared_ptr<Scene_root>;
+
+// Scene_root::has_physics_world() of the scene `item_host` is; false for an item in no scene.
+[[nodiscard]] auto has_physics_world(const erhe::Item_host* item_host) -> bool;
 
 // A navigation seed point: the node's origin in the scene root's space.
 [[nodiscard]] auto get_navigation_seed_point(const Scene_root& scene_root, const erhe::scene::Node& node) -> glm::vec3;

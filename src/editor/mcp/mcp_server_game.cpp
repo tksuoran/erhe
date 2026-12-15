@@ -4,7 +4,6 @@
 #include "mcp/mcp_server_shared.hpp"
 #include "app_context.hpp"
 #include "app_scenes.hpp"
-#include "config/generated/editor_settings_config.hpp"
 #include "editor_log.hpp"
 #include "game/character_properties.hpp"
 #include "game/game_play.hpp"
@@ -13,7 +12,6 @@
 #include "operations/operation_stack.hpp"
 #include "scene/scene_play.hpp"
 #include "scene/scene_root.hpp"
-#include "scene/scene_settings_defaults.hpp"
 
 #include "erhe_physics/icharacter.hpp"
 #include "erhe_scene/node.hpp"
@@ -24,12 +22,14 @@
 #include <glm/gtc/quaternion.hpp>
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <limits>
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace editor {
@@ -256,7 +256,6 @@ namespace {
 {
     const Scene_characters&                characters     = scene_root.get_scene_characters();
     const Scene_play&                      scene_play     = scene_root.get_scene_play();
-    const Physics_config&                  physics        = scene_root.get_scene_settings().physics;
     const std::optional<std::size_t>       player_node_id = characters.get_player_node_id();
     const bool                             player_scene   = (context.game_play != nullptr) && context.game_play->is_player_scene(scene_root);
     json camera = nullptr;
@@ -280,8 +279,8 @@ namespace {
         {"character_count",    characters.get_character_count()},
         {"playing_count",      characters.get_playing_count()},
         {"step_count",         scene_play.get_step_count()},
-        {"simulation_running", (context.app_scenes != nullptr) && context.app_scenes->is_simulating(scene_root, physics)},
-        {"simulation_setting", physics.dynamic_enable},
+        {"simulation_running", scene_play.is_playing()},
+        {"simulation_setting", scene_play.is_playing()},
         {"player_node_id",     player_node_id.has_value() ? json(player_node_id.value()) : json(nullptr)},
         {"input_focus",        player_scene && context.game_play->has_input_focus()},
         {"camera",             camera},
@@ -640,6 +639,66 @@ auto Mcp_server::action_physics_stop(const json& args) -> std::string
     reply["result"]             = c_str(end);
     reply["changed_node_count"] = result.changed_node_count;
     return make_json_content(reply).dump();
+}
+
+// physics_play and physics_stop with "keep" under the name the scripts use; S9 of doc/plans/physics_play.md removes it.
+auto Mcp_server::action_toggle_physics(const json& args) -> std::string
+{
+    std::vector<std::shared_ptr<Scene_root>> scene_roots;
+    const auto scene_it = args.find("scene_name");
+    if (scene_it != args.end()) {
+        Scene_root* const scene_root = scene_it->is_string() ? find_scene(scene_it->get<std::string>()) : nullptr;
+        if (scene_root == nullptr) {
+            return make_error_content("toggle_physics: scene not found: " + scene_it->dump());
+        }
+        scene_roots.push_back(scene_root->shared_from_this());
+    } else {
+        scene_roots = m_context.app_scenes->get_scene_roots();
+    }
+    if (scene_roots.empty()) {
+        return make_error_content("toggle_physics: no scene is open");
+    }
+
+    // Omitted = toggle: off when every scene plays, else on.
+    bool enabled = std::any_of(
+        scene_roots.begin(), scene_roots.end(),
+        [](const std::shared_ptr<Scene_root>& scene_root) { return !scene_root->get_scene_play().is_playing(); }
+    );
+    const auto enabled_it = args.find("enabled");
+    if (enabled_it != args.end()) {
+        if (!enabled_it->is_boolean()) {
+            return make_error_content("enabled must be a boolean");
+        }
+        enabled = enabled_it->get<bool>();
+    }
+    std::erase_if(
+        scene_roots,
+        [enabled](const std::shared_ptr<Scene_root>& scene_root) { return scene_root->get_scene_play().is_playing() == enabled; }
+    );
+
+    const auto make_refusal = [](const Scene_root& scene_root, const std::string_view refusal) -> std::string {
+        return make_error_content(fmt::format("toggle_physics: '{}': {}", scene_root.get_name(), refusal));
+    };
+    // Nothing starts or stops unless every scene can.
+    for (const std::shared_ptr<Scene_root>& scene_root : scene_roots) {
+        const char* const refusal = enabled
+            ? get_play_refusal(m_context, *scene_root, Play_refusal_use::start)
+            : get_stop_refusal(m_context, *scene_root, Play_end::keep);
+        if (refusal != nullptr) {
+            return make_refusal(*scene_root, refusal);
+        }
+    }
+    for (const std::shared_ptr<Scene_root>& scene_root : scene_roots) {
+        const std::string refusal = enabled
+            ? play_scene(m_context, *scene_root, Play_options{}).refusal
+            : stop_scene(m_context, *scene_root, Play_end::keep).refusal;
+        if (!refusal.empty()) {
+            return make_refusal(*scene_root, refusal);
+        }
+    }
+    return make_json_content({
+        {"dynamic_physics_enabled", enabled}
+    }).dump();
 }
 
 auto Mcp_server::query_physics_play_state(const json& args) -> std::string

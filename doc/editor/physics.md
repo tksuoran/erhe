@@ -31,7 +31,7 @@ Physics-related tools, UI, and collision shape generation for the editor.
 
   Regression check: `scripts/physics_drag_joint_sweep.py` builds the Newton's cradle (creation 21) in a running editor, drags its balls through `drag_selection` and `physics_drag` (slow, fast, out-of-plane, slack and diagonal targets) and fails when a hinge's two anchors separate by more than a threshold (default 1 mm) during a hold or after release. A passing run of its 16 cases with both tools measured at most 0.23 mm (Jolt) / 0.05 mm (Box3D) during a hold and 0.37 / 0.13 mm after release.
 
-- **`Physics_window`** -- ImGui window for the physics settings of the last used viewport's scene (the play controls, simulation, debug draw, wind; undoable, `doc/editor/settings_codegen_scene_reference.md` "Scene settings and their defaults") and its trigger events.
+- **`Physics_window`** -- ImGui window for the physics settings of the last used viewport's scene (the play controls, debug draw, wind; undoable, `doc/editor/settings_codegen_scene_reference.md` "Scene settings and their defaults") and its trigger events.
 
 - **`Collision_volume_calculator`** / **`Collision_shape_generator`** -- Function types used by `Brush` to compute collision volumes and create `ICollision_shape` instances from geometry. Defined in `collision_generator.hpp`.
 
@@ -117,20 +117,25 @@ removal), so the node flags follow on the frame's usual path.
 
 ## Bodies of a stopped scene
 
-A scene that does not simulate keeps its bodies, shapes and joints, and they
-follow every edit, so a collision query made while editing reads the poses the
-scene shows.
+Physics is off until a scene plays ("Play"). A stopped scene keeps its bodies,
+shapes and joints, and they follow every edit, so a collision query made while
+editing reads the poses the scene shows. A scene has a physics world or has none
+from its creation (`Scene_root::has_physics_world()`): the editor setting
+`Scene_config.enable_physics` decides for a new scene and a foreign file, and an
+erhe scene file states its own (`enable_physics` of `ERHE_scene`). A scene
+without one has no bodies, and brush placement and mesh operations give its
+nodes none.
 
 - Every write of a node's transform, its own or one an ancestor's edit
   propagates to it, queues the node's body (the transform observer). A frame
   without an edit has an empty queue and does nothing.
 - The pose pass of a stopped scene (`Node_physics_system::place_pending_bodies()`,
-  in the overlap phase after the shape pass, where a simulating scene runs
+  in the overlap phase after the shape pass, where a playing scene runs
   `apply_pending_node_poses()`) places each queued body at its node, parents
   first. A dynamic or kinematic physical body is teleported and its
   velocity set to zero; the write that gives a kinematic physical body a
   velocity towards its node (`IRigid_body::set_world_transform()`), and its
-  repeat in every pass, belong to the simulating pass alone.
+  repeat in every pass, belong to the pass of a playing scene alone.
 - An edit made in the prepare phase reaches the bodies in the overlap phase of
   the next frame. What reads body poses earlier in the frame of the edit calls
   `Scene_root::update_stopped_bodies()` first, which propagates the
@@ -144,7 +149,9 @@ scene shows.
   without a body is anchored in the world where the constraint was built, and
   a frame node moved under its body leaves the frame as it was, until a play's
   start builds the constraint again ("What a play starts from").
-- A body has no velocity. One made while the scene does not simulate leaves out
+- A body has no velocity and does not move, whatever tool touched it: the
+  Physics tool does not start, and MCP `wake_physics_bodies`,
+  `apply_physics_force` and `physics_drag` are refused. A body made in it leaves out
   its node's `Node_physics.initial_linear_velocity` and
   `initial_angular_velocity` and enters the world asleep.
 - A terrain stroke moves no dynamic body; one it buries stands below the
@@ -152,14 +159,15 @@ scene shows.
 
 ## Play
 
-`Scene_play` (`scene/scene_play.hpp`, one per `Scene_root`) owns a scene's
-play state. `play_scene()` starts a play and `stop_scene(context, scene_root,
-Play_end)` ends it; the MCP tools `physics_play`, `physics_stop` and
+A scene simulates exactly while it plays. `Scene_play` (`scene/scene_play.hpp`,
+one per `Scene_root`) owns the play state, which is session state: no file holds
+it and no undo entry records it. `play_scene()` starts a play and
+`stop_scene(context, scene_root, Play_end)` ends it; the MCP tools `physics_play`, `physics_stop` and
 `get_physics_play_state` are `doc/agents/mcp_server_usage.md`, a play with a
 player is `doc/editor/game.md` "Play and stop".
 
 - A play is refused, with a text naming the cause, for a scene without a
-  physics world or with static physics off, for one that already plays (the
+  physics world, for one that already plays (the
   refusal ends no drag), while a save or Export runs, and
   while the scenes are not quiescent (`Scene_save_service::get_busy_reason()`,
   the test the start of a save makes: queued or running operations, commits
@@ -277,7 +285,8 @@ touches:
 - A refusal of a command is logged (`log_game`), as `Game.toggle_play`'s is.
 
 `scripts/physics_play_verify.py --only-affordances` drives the gestures and controls that a play
-refuses (doc/editor/operations.md "Where the user meets the refusal"). `scripts/physics_play_verify.py --only-ends` and the `Mcp_test.physics_play_*`
+refuses (doc/editor/operations.md "Where the user meets the refusal"). `scripts/physics_play_verify.py --only-default` checks that new and loaded scenes
+stand still, a file that states the former simulation setting among them. `scripts/physics_play_verify.py --only-ends` and the `Mcp_test.physics_play_*`
 cases check both ends; the `Mcp_test.physics_stopped_*` cases check what a play
 starts from in a first play, after a revert and after a save and reload. `scripts/physics_play_verify.py --only-controls` drives the
 controls and `--only-gate` the refused edits, the held work and two scenes that

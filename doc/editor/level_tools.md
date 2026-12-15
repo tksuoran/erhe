@@ -1862,7 +1862,7 @@ Across a bodiless shape the piece gets what a fresh placement of the new
 shape gets: replaced by a shape without a body it loses its body and gains
 `pass_through`; a piece of a shape without a body replaced by one with a body
 gets the body a placed piece of it gets (static with the brush's collision
-shape, none when the brush has no collision shape, as without static physics)
+shape, none when the brush has no collision shape or the scene no physics world)
 and loses the flag. Between two shapes with bodies the piece keeps its own
 motion mode and flag, so a piece whose body the user removed stays without
 one; taken through a bodiless shape and back it gets a fresh body

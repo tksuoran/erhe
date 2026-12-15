@@ -89,6 +89,9 @@ auto make_json_content(const json& data) -> json;
 // Error result for tools/call: a text content block with isError set.
 auto make_error_content(const std::string& message) -> std::string;
 
+// Why a tool that moves bodies refuses the scene: it does not play (doc/editor/physics.md "Bodies of a stopped scene"); else empty.
+[[nodiscard]] auto get_stopped_scene_refusal(const Scene_root& scene_root) -> std::string;
+
 // The reply fields of get_lod_selection for a captured frame (also render_scene_image lod_nodes).
 [[nodiscard]] auto make_lod_level_capture_json(const erhe::scene_renderer::Lod_level_capture& capture) -> json;
 

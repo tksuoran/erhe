@@ -961,13 +961,12 @@ kind, settings}` inserts a character node (undoable, executed at once) with
 {scene_name, player_node_id}` gives every character a controller with the scripted driver
 - the `player_node_id` character the player's driver, whose `Game.*` commands
 (W A S D, Space, right drag) then take the input from the tools while the
-follow camera drives a viewport camera; the playing scene simulates whatever
-the editor's simulation setting, which play leaves as it is - and `game_stop`
+follow camera drives a viewport camera - and `game_stop`
 removes them and restores the character nodes' start poses, the dynamic
 bodies' nodes and the camera, leaving every body without velocity (refused while a save, Export or
 navigation build reads the scene), and
 `get_game_state` reads `playing`, the counts, `step_count`,
-`simulation_running`, `simulation_setting`, `player_node_id`, `input_focus`,
+`simulation_running` and `simulation_setting` (both the same as `playing`), `player_node_id`, `input_focus`,
 the follow `camera` (position, target, boom length, whether the boom is
 shortened, yaw, pitch) and the `round` of the collection game (`state` none,
 playing or won, `score`, `pickup_count`, `pickups_left`, `caught_count`,
@@ -1189,7 +1188,11 @@ python3 scripts/mcp_call.py physics_stop '{"scene_name":"Default Scene","result"
 
 ### toggle_physics
 
-Toggle dynamic physics simulation on/off.
+`physics_play` (`enabled: true`) and `physics_stop` with `result: "keep"`
+(`enabled: false`) under another name; use those two. Without `scene_name` it
+acts on every open scene, without `enabled` it ends the plays when every scene
+plays and else starts the missing ones. It is refused as those tools are, the
+scene named in the text, and then no scene starts or stops.
 
 ```bash
 curl -X POST http://127.0.0.1:3743/mcp \
@@ -1771,7 +1774,9 @@ curl -X POST http://127.0.0.1:3743/mcp \
 
 ### wake_physics_bodies
 
-Activate all dynamic rigid bodies in a scene (bodies enter the world deactivated).
+Activate the sleeping dynamic rigid bodies of a playing scene. This and
+`apply_physics_force` are refused for a stopped scene, whose bodies stand at
+their nodes (`doc/editor/physics.md` "Bodies of a stopped scene").
 
 ```bash
 curl -X POST http://127.0.0.1:3743/mcp \

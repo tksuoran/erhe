@@ -2,11 +2,21 @@ from erhe_codegen import *
 
 struct("Scene_config",
     reflect=True,
-    version=1,
+    version=2,
     short_desc="Default Scene Configuration",
     long_desc="Used to configure Default Scene",
     developer=False,
     fields=[
+        field(
+            "enable_physics",
+            Bool,
+            added_in=2,
+            default="true",
+            short_desc="Physics World",
+            long_desc="Scenes made or opened from a foreign file get a physics world. A scene without one has no bodies and cannot play. An erhe scene file states its own.",
+            visible=True,
+            developer=False
+        ),
         field(
             "imgui_window_scene_view",
             Bool,

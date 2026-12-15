@@ -3889,7 +3889,6 @@ public:
                         !m_app_context.force_post_processing_off, //bool                          enable_post_processing
                     m_default_content_library,                //std::shared_ptr<Content_library>   content_library
                     m_app_context,                            //App_context&                       app_context
-                    m_app_settings,                           //App_settings&                      app_settings
                     *m_mesh_memory.get(),                     //erhe::scene_renderer::Mesh_memory& mesh_memory
                     *m_background_executor.get()              //tf::Executor&                      brush_geometry_executor
                 );
@@ -4257,12 +4256,6 @@ public:
         // Start MCP server (exposes editor commands over HTTP)
         m_mcp_server = std::make_unique<Mcp_server>(*m_commands.get(), m_app_context);
         m_mcp_server->start();
-
-        // Enforce the physics invariant on the single (config-owned) copy:
-        // dynamic simulation requires static collision world.
-        if (!m_editor_settings.physics.static_enable) {
-            m_editor_settings.physics.dynamic_enable = false;
-        }
 
         m_hotbar->get_all_tools();
         m_inventory_window->collect_tools();
@@ -5056,7 +5049,7 @@ public:
             log_startup->warn("scene.create: a scene already exists ('{}'); ignoring", m_default_scene->get_name());
             return;
         }
-        const bool enable_physics = m_editor_settings.physics.static_enable;
+        const bool enable_physics = m_editor_settings.scene.enable_physics;
         // The default scene gets its own content library, seeded exactly like
         // Scene_commands::create_new_scene: brushes copied from the
         // Scene_builder template library (per-scene Brush items, shared

@@ -802,6 +802,7 @@ auto Mcp_server::get_play_tools() -> std::span<const std::string_view>
         "physics_play",
         "physics_stop",
         "get_physics_play_state",
+        "toggle_physics",
         "game_play",
         "game_stop",
         "get_game_state",

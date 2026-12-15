@@ -6,7 +6,6 @@
 #include "editor_log.hpp"
 #include "operations/async_raytrace_kickoff_operation.hpp"
 #include "operations/mesh_primitive_swap.hpp"
-#include "scene/scene_settings_defaults.hpp"
 #include "scene/node_physics.hpp"
 #include "scene/node_physics_system.hpp"
 #include "operations/mesh_operation.hpp"
@@ -202,7 +201,7 @@ void Move_mesh_vertices_operation::execute(App_context& context)
     ERHE_VERIFY(renderable_ok && raytrace_ok);
 
     // Shared convex-hull collision shape (same Geometry -> same local-space hull),
-    // built lazily on the first referencing mesh that actually has static physics.
+    // built lazily on the first referencing mesh that has a body in a scene with a physics world.
     std::shared_ptr<erhe::physics::ICollision_shape> shared_collision_shape;
     const GEO::Mesh&                                 geo_mesh = m_parameters.geometry->get_mesh();
 
@@ -216,7 +215,7 @@ void Move_mesh_vertices_operation::execute(App_context& context)
             const Mesh_operation::Entry::Version physics_before = Mesh_operation::capture_physics(mesh);
             m_before_physics.push_back(physics_before);
             Mesh_operation::Entry::Version       physics_after{};
-            if (is_static_physics_enabled(mesh.get_item_host()) && (physics_before.motion_mode != erhe::physics::Motion_mode::e_none)) {
+            if (has_physics_world(mesh.get_item_host()) && (physics_before.motion_mode != erhe::physics::Motion_mode::e_none)) {
                 if (!shared_collision_shape) {
                     GEO::Mesh convex_hull{};
                     // A moved-vertex result with no volume has no convex hull;

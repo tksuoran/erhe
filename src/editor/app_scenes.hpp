@@ -152,11 +152,6 @@ public:
     [[nodiscard]] auto get_single_scene_root() -> std::shared_ptr<Scene_root>;
     [[nodiscard]] auto scene_combo(const char* label, std::shared_ptr<Scene_root>& in_out_selected_entry, bool empty_option) const -> bool;
 
-
-    // The scene's physics steps: static physics is on, and the simulation setting is on or the scene plays
-    // (doc/editor/game.md "Play and stop").
-    [[nodiscard]] auto is_simulating(const Scene_root& scene_root, const Physics_config& physics) const -> bool;
-
 private:
     [[nodiscard]] auto is_saving(const Scene_root& scene_root) const -> bool;
     // The PVS page streamers of the open scenes, summed (owner pvs_page_streamer).

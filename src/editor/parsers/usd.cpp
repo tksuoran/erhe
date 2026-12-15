@@ -1040,7 +1040,6 @@ void resolve_usd_brushes(
     for (const erhe::usd::Usd_brush_prim& record : usd_data.brushes) {
         const Brush_data create_info{
             .context      = context,
-            .app_settings = *context.app_settings,
             .name         = record.name,
             .build_info   = brush_build_info,
             .normal_style = normal_style_from_name(

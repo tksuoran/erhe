@@ -71,8 +71,7 @@ public:
     bool                                             inexact_scale{false};
     std::shared_ptr<erhe::physics::IRigid_body>      rigid_body{};
     erhe::physics::IRigid_body_create_info           create_info{};
-    // The intended motion mode: always the value the node holds, even while
-    // the body is temporarily overridden to kinematic for an interaction.
+    // The motion mode the node holds.
     erhe::physics::Motion_mode                       motion_mode{erhe::physics::Motion_mode::e_none};
     Wake_on_attach                                   wake_on_attach{Wake_on_attach::no};
     bool                                             in_world{false};
@@ -145,11 +144,6 @@ public:
 
     void set_wake_on_attach(erhe::scene::Node& node, Wake_on_attach wake_on_attach);
 
-    // Temporarily overrides the body to kinematic for user interaction; the
-    // node's motion mode value is unchanged.
-    void begin_interaction(const erhe::scene::Node& node);
-    void end_interaction  (const erhe::scene::Node& node);
-
     // Snaps the body instantly to the node's current world pose with zero
     // velocities (and wakes it if dynamic), so the simulation does not react
     // with a corrective impulse. A no-op for a body that cannot produce such a
@@ -175,7 +169,7 @@ public:
     // MCP, undo, animation or the propagation of an ancestor's edit; the
     // transform observer of each body's node queues them, so the pass costs
     // the changes, not the scene - parents before children, then re-targets
-    // every kinematic physical body (a dragged body, or one authored so):
+    // every kinematic physical body:
     // Jolt keeps the velocity of the last MoveKinematic, so a body whose node
     // stopped moving must be told to stay.
     void apply_pending_node_poses();

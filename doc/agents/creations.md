@@ -104,7 +104,7 @@ per node.
 | `create_collision_filter` (self-denylist groups) | Jolt collision layers/filters - e.g. sibling sway spines that must not collide with each other |
 | Scene wind (`common.wind`, `wind_*` settings) | Per-step force `receptivity * (wind_velocity - body_velocity)` on every receptive body, with gusts, turbulence and a wavelength phase field |
 | `advance_time` (manual simulation clock: queue exact simulated seconds, `wall_clock`/`paused`/`manual` modes) | The editor's simulation time source - deterministic settles regardless of frame rate, window visibility or wall clock; ~10 simulated seconds settle in under a second |
-| `toggle_physics {enabled}`, `wake_physics_bodies` (scoped: `node_ids` or a `node_name`/`node_id` subtree) | The dynamic-simulation enable and Jolt body activation; scoping keeps `--only` re-settles from waking (and toppling) already-settled structures elsewhere |
+| `toggle_physics {enabled}`, `wake_physics_bodies` (scoped: `node_ids` or a `node_name`/`node_id` subtree) | Start and stop of the scene's physics play, and Jolt body activation while it plays; scoping keeps `--only` re-settles from waking (and toppling) already-settled structures elsewhere |
 | `apply_physics_force` (force/torque/impulse at a point) | Direct Jolt body pokes - shove tests for balance rigs |
 
 The combination enables **staged construction**: with the sim frozen

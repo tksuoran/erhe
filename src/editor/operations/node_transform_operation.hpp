@@ -15,14 +15,9 @@ namespace editor {
 
 // What the first execute() does with the node.
 enum class Node_transform_first_execute : unsigned int {
-    // Writes parent_from_node_after and snaps the node's rigid body to it at
-    // rest (a discrete move).
+    // Writes parent_from_node_after.
     apply       = 0,
-    // The node already sits at parent_from_node_after, placed there by the
-    // physics simulation during a drag that pulled its dynamic body: record
-    // the xformOp stack only, leaving the node and its moving body alone so
-    // the body keeps the velocity it was released with. Undo and redo snap
-    // as usual.
+    // The simulation left the node at parent_from_node_after (a kept physics play): records without writing.
     record_only = 1
 };
 
@@ -46,7 +41,7 @@ public:
         float                              time_duration{0.0f};
         Node_transform_first_execute       first_execute{Node_transform_first_execute::apply};
         // record_only: the node's stack next to parent_from_node_after, taken
-        // when the drag ended (no value when the node has no stack).
+        // when the play ended (no value when the node has no stack).
         std::optional<erhe::scene::Xform_op_stack> xform_op_stack_after{};
     };
 

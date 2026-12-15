@@ -2673,7 +2673,7 @@ void Item_tree::imgui_tree(float ui_scale)
     if (ImGui::Button("Create Scene")) {
         auto content_library = std::make_shared<Content_library>();
         content_library->make<erhe::primitive::Material>("Default");
-        const bool enable_physics = m_context.editor_settings->physics.static_enable;
+        const bool enable_physics = m_context.editor_settings->scene.enable_physics;
         auto scene_root = std::make_shared<Scene_root>(
             nullptr,
             content_library,

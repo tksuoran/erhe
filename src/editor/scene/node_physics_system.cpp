@@ -206,8 +206,7 @@ void Node_physics_system::create_body(erhe::scene::Node& node, Node_physics_entr
         entry.create_info.debug_label = node.get_name();
     }
     // A stopped scene's bodies have no velocity: a play's start gives the initial ones (give_initial_velocities()).
-    const bool is_simulating = m_scene_root.get_scene_play().is_playing() || m_scene_root.get_scene_settings().physics.dynamic_enable;
-    if (!is_simulating) {
+    if (!m_scene_root.get_scene_play().is_playing()) {
         entry.create_info.linear_velocity  = glm::vec3{0.0f};
         entry.create_info.angular_velocity = glm::vec3{0.0f};
     }
@@ -505,28 +504,6 @@ void Node_physics_system::set_wake_on_attach(erhe::scene::Node& node, const Wake
     drop_if_empty(node);
 }
 
-void Node_physics_system::begin_interaction(const erhe::scene::Node& node)
-{
-    Node_physics_entry* const entry = find(node);
-    if ((entry == nullptr) || !entry->rigid_body) {
-        return;
-    }
-    // entry->motion_mode already holds the intended mode - no need to re-read
-    // from the rigid body, which may already be kinematic from a prior call.
-    set_body_motion_mode(*entry, Motion_mode::e_kinematic_physical);
-    entry->rigid_body->begin_move();
-}
-
-void Node_physics_system::end_interaction(const erhe::scene::Node& node)
-{
-    Node_physics_entry* const entry = find(node);
-    if ((entry == nullptr) || !entry->rigid_body) {
-        return;
-    }
-    set_body_motion_mode(*entry, get_effective_motion_mode(*entry));
-    entry->rigid_body->end_move();
-}
-
 void Node_physics_system::place_body_at_rest(Node_physics_entry& entry)
 {
     const erhe::scene::Trs_transform& world_from_node = entry.node->world_from_node_transform();
@@ -576,15 +553,8 @@ void Node_physics_system::give_initial_velocities()
         if (!entry->rigid_body || (entry->node == nullptr) || (entry->rigid_body->get_motion_mode() != Motion_mode::e_dynamic)) {
             continue;
         }
-        const glm::vec3 linear_velocity  = entry->node->get_value(Node_physics::initial_linear_velocity_property);
-        const glm::vec3 angular_velocity = entry->node->get_value(Node_physics::initial_angular_velocity_property);
-        // A body without them keeps its motion in a scene that already simulated through dynamic_enable.
-        if (linear_velocity != glm::vec3{0.0f}) {
-            entry->rigid_body->set_linear_velocity(linear_velocity);
-        }
-        if (angular_velocity != glm::vec3{0.0f}) {
-            entry->rigid_body->set_angular_velocity(angular_velocity);
-        }
+        entry->rigid_body->set_linear_velocity (entry->node->get_value(Node_physics::initial_linear_velocity_property));
+        entry->rigid_body->set_angular_velocity(entry->node->get_value(Node_physics::initial_angular_velocity_property));
     }
 }
 

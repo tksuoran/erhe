@@ -2237,9 +2237,8 @@ auto Mcp_server::action_physics_drag(const json& args) -> std::string
         if (!scene_root->has_physics_world()) {
             return make_error_content("Scene has no physics world");
         }
-        const Physics_config& physics = scene_root->get_scene_settings().physics;
-        if (!m_context.app_scenes->is_simulating(*scene_root, physics)) {
-            return make_error_content("The scene's physics simulation is not running (enable static and dynamic physics, or play the scene)");
+        if (const std::string refusal = get_stopped_scene_refusal(*scene_root); !refusal.empty()) {
+            return make_error_content("physics_drag: " + refusal);
         }
 
         std::string parse_error;
@@ -3157,7 +3156,6 @@ auto Mcp_server::action_create_shape(const json& args) -> std::string
 
     Brush_data brush_create_info{
         .context      = m_context,
-        .app_settings = *m_context.app_settings,
         .name         = args.value("name", shape),
         .build_info   = erhe::primitive::Build_info{
             .primitive_types = {
@@ -3940,60 +3938,6 @@ auto Mcp_server::action_edit_camera(const json& args) -> std::string
         {"camera_id",   camera->get_id()},
         {"camera_name", camera->get_name()},
         {"changed",     changed}
-    }).dump();
-}
-
-auto Mcp_server::action_toggle_physics(const json& args) -> std::string
-{
-    std::vector<std::shared_ptr<Scene_root>> scene_roots;
-    const auto scene_it = args.find("scene_name");
-    if (scene_it != args.end()) {
-        Scene_root* const scene_root = scene_it->is_string() ? find_scene(scene_it->get<std::string>()) : nullptr;
-        if (scene_root == nullptr) {
-            return make_error_content("toggle_physics: scene not found: " + scene_it->dump());
-        }
-        scene_roots.push_back(scene_root->shared_from_this());
-    } else {
-        scene_roots = m_context.app_scenes->get_scene_roots();
-    }
-    if (scene_roots.empty()) {
-        return make_error_content("toggle_physics: no scene is open; the simulation setting belongs to a scene");
-    }
-
-    // Optional explicit state; omitted = toggle: off when every scene is on, else on.
-    bool enabled = false;
-    for (const std::shared_ptr<Scene_root>& scene_root : scene_roots) {
-        enabled = enabled || !scene_root->get_scene_settings().physics.dynamic_enable;
-    }
-    const auto enabled_it = args.find("enabled");
-    if (enabled_it != args.end()) {
-        if (!enabled_it->is_boolean()) {
-            return make_error_content("enabled must be a boolean");
-        }
-        enabled = enabled_it->get<bool>();
-    }
-
-    Compound_operation::Parameters parameters;
-    for (const std::shared_ptr<Scene_root>& scene_root : scene_roots) {
-        Scene_settings after = scene_root->get_scene_settings();
-        if (after.physics.dynamic_enable == enabled) {
-            continue;
-        }
-        after.physics.dynamic_enable = enabled;
-        parameters.operations.push_back(
-            std::make_shared<Scene_settings_operation>(scene_root, scene_root->get_scene_settings(), std::move(after), enabled ? "Start physics" : "Stop physics")
-        );
-    }
-    if (!parameters.operations.empty()) {
-        const std::shared_ptr<Operation> operation = (parameters.operations.size() == 1)
-            ? parameters.operations.front()
-            : std::make_shared<Compound_operation>(std::move(parameters));
-        if (m_context.operation_stack->execute_now(operation) == Operation_outcome::refused) {
-            return make_error_content("toggle_physics: " + operation->get_error());
-        }
-    }
-    return make_json_content({
-        {"dynamic_physics_enabled", enabled}
     }).dump();
 }
 

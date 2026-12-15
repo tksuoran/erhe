@@ -169,23 +169,16 @@ auto App_scenes::is_saving(const Scene_root& scene_root) const -> bool
     return (m_context.scene_save_service != nullptr) && m_context.scene_save_service->is_read_only(scene_root);
 }
 
-auto App_scenes::is_simulating(const Scene_root& scene_root, const Physics_config& physics) const -> bool
-{
-    return physics.static_enable && (physics.dynamic_enable || scene_root.get_scene_play().is_playing());
-}
-
 void App_scenes::update_physics_simulation_fixed_step(const Time_context& time_context)
 {
     ERHE_PROFILE_FUNCTION();
 
-    // Physics enable is resolved per scene (#239): a scene may have it off
-    // while others keep simulating, so the gate is inside the per-scene loop.
+    // A scene simulates exactly while it plays (doc/editor/physics.md "Play").
     for (const auto& scene_root : m_scene_roots) {
-        const Physics_config& physics = scene_root->get_scene_settings().physics;
-        if (!is_simulating(*scene_root, physics) || is_saving(*scene_root)) {
+        if (!scene_root->get_scene_play().is_playing() || is_saving(*scene_root)) {
             continue;
         }
-        scene_root->update_physics_simulation_fixed_step(time_context.simulation_dt_s, physics);
+        scene_root->update_physics_simulation_fixed_step(time_context.simulation_dt_s, scene_root->get_scene_settings().physics);
     }
 }
 
@@ -196,13 +189,12 @@ void App_scenes::before_physics_simulation_steps()
     // Overlap phase (M1): reads node transforms into the bodies. The node
     // flag edits are M2 (after_physics_simulation_steps()).
     for (const auto& scene_root : m_scene_roots) {
-        const Physics_config& physics = scene_root->get_scene_settings().physics;
-        if (!physics.static_enable || is_saving(*scene_root)) {
+        if (!scene_root->has_physics_world() || is_saving(*scene_root)) {
             continue;
         }
         // Shapes and bodies follow their nodes in a stopped scene too (doc/editor/physics.md).
         scene_root->apply_pending_shape_scales();
-        if (is_simulating(*scene_root, physics)) {
+        if (scene_root->get_scene_play().is_playing()) {
             scene_root->before_physics_simulation_steps();
         } else {
             scene_root->place_pending_bodies();
@@ -861,15 +853,9 @@ void App_scenes::after_physics_simulation_steps()
         if (is_saving(*scene_root)) {
             continue;
         }
-        const Physics_config& physics = scene_root->get_scene_settings().physics;
-        const bool running = is_simulating(*scene_root, physics);
-        // S7 of doc/plans/physics_play.md removes this: a scene that simulates through dynamic_enable alone has no play to make its edges.
-        if (!scene_root->get_scene_play().is_playing()) {
-            scene_root->set_physics_simulation_running(running);
-        }
         // The node flag edits of the activation changes the steps reported.
         scene_root->apply_queued_body_activations();
-        if (!running) {
+        if (!scene_root->get_scene_play().is_playing()) {
             continue;
         }
         scene_root->after_physics_simulation_steps();

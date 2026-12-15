@@ -15,7 +15,6 @@
 #include "scene/node_physics_system.hpp"
 #include "scene/scene_root.hpp"
 #include "scene/scene_save_service.hpp"
-#include "scene/scene_settings_defaults.hpp"
 #include "terrain/terrain_system.hpp"
 #include "transform/transform_tool.hpp"
 
@@ -255,10 +254,6 @@ auto get_play_refusal(App_context& context, const Scene_root& scene_root, const 
     // A bake gathers light against the scene's meshes and transforms and writes its tiles to files.
     if ((context.lightmap_baker != nullptr) && (context.lightmap_baker->is_baking_enabled() || context.lightmap_baker->is_offline_bake_active())) {
         return "a lightmap bake is running";
-    }
-    // A playing scene simulates whatever the simulation setting (App_scenes::is_simulating()); static physics it needs.
-    if (!scene_root.get_scene_settings().physics.static_enable) {
-        return "static physics is off (Physics settings, needs an editor restart)";
     }
     // The record is taken from a scene no work in flight still changes: what the start of a save waits for.
     const Open_value_edit open_value_edit = (use == Play_refusal_use::control) ? Open_value_edit::ignored : Open_value_edit::busy;

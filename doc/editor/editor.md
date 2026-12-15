@@ -1233,7 +1233,7 @@ Initialization is serial: `Editor::Editor()` constructs the parts in 25 named st
 
 ### Physics Integration
 
-Each `Scene_root` owns a physics world and a `Node_physics_system`. A node carries a rigid body through the `Node_physics.*` values of the node itself (`doc/erhe/property_system.md` section 4.26); the system owns the body, the collision shape and the world registration (`doc/editor/scene.md`). Physics callbacks (`on_body_activated`/`on_body_deactivated`) set `no_transform_update` flags to let physics drive transforms for active bodies; `Node_physics_system::on_body_activation` queues the changes reported during the simulation steps (M1) and `Scene_root::apply_queued_body_activations` applies them in M2 ("Frame phases and the render thread"). The owner pointer on a rigid body names the system's `Node_physics_entry`. Dynamic physics can be toggled at runtime via `App_settings::physics.dynamic_enable`.
+Each `Scene_root` owns a physics world and a `Node_physics_system`. A node carries a rigid body through the `Node_physics.*` values of the node itself (`doc/erhe/property_system.md` section 4.26); the system owns the body, the collision shape and the world registration (`doc/editor/scene.md`). Physics callbacks (`on_body_activated`/`on_body_deactivated`) set `no_transform_update` flags to let physics drive transforms for active bodies; `Node_physics_system::on_body_activation` queues the changes reported during the simulation steps (M1) and `Scene_root::apply_queued_body_activations` applies them in M2 ("Frame phases and the render thread"). The owner pointer on a rigid body names the system's `Node_physics_entry`. A scene simulates while it plays and stands still otherwise (`doc/editor/physics.md` "Play").
 
 ### Brush Placement
 

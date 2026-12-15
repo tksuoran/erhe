@@ -861,7 +861,7 @@
     "name": "get_character_state"
   },
   {
-    "description": "Start play in a scene (doc/editor/character_controller.md \"Play\", doc/editor/game.md): each character node's and each dynamic body's node transform is recorded, and each character gets a controller at its node's position and yaw with the scripted driver - the player_node_id character with the player's driver instead, whose keys and mouse look (Game.* commands) then take the input exclusively while the follow camera drives a viewport camera of the scene. The playing scene simulates whatever the editor's simulation setting, which play does not change; other scenes simulate as the setting says. With a player and round true (the default) a round of the collection game runs (doc/editor/game.md \"Rules\"): each active Pickup node of the scene gets a sensor, the player collects a pickup by walking through it, every bot chases the player and a bot's touch sends the player back to its start; collecting every pickup wins the round. Refused for a scene without a physics world or with static physics off, one that is already playing, while a save or Export runs, while operations, loads or a live edit are in flight (wait for get_async_status), and with a player while a player plays in any scene, for a node that is not a character of the scene and for an inactive player. While a scene plays every tool that edits is refused, undo, redo and saves of any scene among them (doc/editor/operations.md \"While a scene plays\"). Returns the get_game_state fields.",
+    "description": "Start play in a scene (doc/editor/character_controller.md \"Play\", doc/editor/game.md): each character node's and each dynamic body's node transform is recorded, and each character gets a controller at its node's position and yaw with the scripted driver - the player_node_id character with the player's driver instead, whose keys and mouse look (Game.* commands) then take the input exclusively while the follow camera drives a viewport camera of the scene. The scene simulates while it plays; every other scene stands still unless it plays too. With a player and round true (the default) a round of the collection game runs (doc/editor/game.md \"Rules\"): each active Pickup node of the scene gets a sensor, the player collects a pickup by walking through it, every bot chases the player and a bot's touch sends the player back to its start; collecting every pickup wins the round. Refused for a scene without a physics world, one that is already playing, while a save or Export runs, while operations, loads or a live edit are in flight (wait for get_async_status), and with a player while a player plays in any scene, for a node that is not a character of the scene and for an inactive player. While a scene plays every tool that edits is refused, undo, redo and saves of any scene among them (doc/editor/operations.md \"While a scene plays\"). Returns the get_game_state fields.",
     "inputSchema": {
       "properties": {
         "scene_name": {
@@ -905,7 +905,7 @@
     "name": "game_stop"
   },
   {
-    "description": "Read a scene's play state: {scene_name, playing, character_count, playing_count (characters with a controller), step_count (fixed steps since game_play), simulation_running (the scene's physics steps: static physics on, and the scene's simulation setting on or the scene playing), simulation_setting (the scene's Physics_config::dynamic_enable), player_node_id (null without a player), input_focus (the game's commands take the input), camera (null without a player: {node_id (the viewport camera node the follow camera drives, or null), position, rotation_xyzw, target (the pivot above the player's feet), boom_length, full_boom_length, shortened, yaw, pitch}), round (the collection game, doc/editor/game.md \"MCP\": {state (none, playing, won), score (pickups collected), pickup_count (in the round), pickups_left, caught_count (bot touches that sent the player back), start_position, player_driver (input or bot), pickups: [{node_id, name, position, in_round, collected, player_enter_count, other_enter_count (the sensor's enters by the player and by other characters this round)}], bots: [{node_id, name, playing, position, driver, state, goal, plan_count, plan_pending, remaining_length, arrival_radius}] (the bot fields null without a bot driver)})}.",
+    "description": "Read a scene's play state: {scene_name, playing, character_count, playing_count (characters with a controller), step_count (fixed steps since game_play), simulation_running and simulation_setting (both the same as playing: a scene simulates while it plays), player_node_id (null without a player), input_focus (the game's commands take the input), camera (null without a player: {node_id (the viewport camera node the follow camera drives, or null), position, rotation_xyzw, target (the pivot above the player's feet), boom_length, full_boom_length, shortened, yaw, pitch}), round (the collection game, doc/editor/game.md \"MCP\": {state (none, playing, won), score (pickups collected), pickup_count (in the round), pickups_left, caught_count (bot touches that sent the player back), start_position, player_driver (input or bot), pickups: [{node_id, name, position, in_round, collected, player_enter_count, other_enter_count (the sensor's enters by the player and by other characters this round)}], bots: [{node_id, name, playing, position, driver, state, goal, plan_count, plan_pending, remaining_length, arrival_radius}] (the bot fields null without a bot driver)})}.",
     "inputSchema": {
       "properties": {
         "scene_name": {
@@ -921,7 +921,7 @@
     "name": "get_game_state"
   },
   {
-    "description": "Start a play without a player in a scene (doc/editor/physics.md \"Play\"): the authored transform of each dynamic body's and each character's node is recorded, every dynamic body wakes, and the scene simulates until physics_stop. Refused for a scene without a physics world or with static physics off, one that is already playing, while a save or Export runs, and while operations, loads or a live edit are in flight (wait for get_async_status). While a scene plays every tool that edits is refused, undo, redo, saves of any scene and editor commands called by name among them (doc/editor/operations.md \"While a scene plays\"). Returns the get_physics_play_state fields.",
+    "description": "Start a play without a player in a scene (doc/editor/physics.md \"Play\"): the authored transform of each dynamic body's and each character's node is recorded, every dynamic body wakes, and the scene simulates until physics_stop. Refused for a scene without a physics world, one that is already playing, while a save or Export runs, and while operations, loads or a live edit are in flight (wait for get_async_status). While a scene plays every tool that edits is refused, undo, redo, saves of any scene and editor commands called by name among them (doc/editor/operations.md \"While a scene plays\"). Returns the get_physics_play_state fields.",
     "inputSchema": {
       "properties": {
         "scene_name": {
@@ -1660,7 +1660,7 @@
     "name": "drag_selection"
   },
   {
-    "description": "Cancel the Transform tool's node drag the way Escape cancels a gizmo drag: a pointer gizmo drag of nodes (any handle - translate, rotate, scale - held with mouse_drag hold=true) or a held drag_selection drag (release=false). Every dragged node returns to its drag-start transform (snaps to the surface and orients undone), its rigid body rests there, a moved locked kit layout gets its children from before the drag back, and no operation is recorded. After a pointer drag the still-held button moves nothing and its release records nothing. Refused while a drag_selection drag is still stepping. Returns cancelled (false when no node drag was active) and drag: 'pointer', 'drag_selection' or 'none'. Mesh component and point edits cancel with cancel_component_edit.",
+    "description": "Cancel the Transform tool's node drag the way Escape cancels a gizmo drag: a pointer gizmo drag of nodes (any handle - translate, rotate, scale - held with mouse_drag hold=true) or a held drag_selection drag (release=false). Every dragged node returns to its drag-start transform (snaps to the surface and orients undone), its rigid body rests there (a body pulled in a playing scene is let go where it is), a moved locked kit layout gets its children from before the drag back, and no operation is recorded. After a pointer drag the still-held button moves nothing and its release records nothing. Refused while a drag_selection drag is still stepping. Returns cancelled (false when no node drag was active) and drag: 'pointer', 'drag_selection' or 'none'. Mesh component and point edits cancel with cancel_component_edit.",
     "inputSchema": {
       "properties": {},
       "type": "object"
@@ -5706,11 +5706,11 @@
     "name": "edit_camera"
   },
   {
-    "description": "Toggle the dynamic physics simulation of a scene, or set it explicitly with 'enabled'. The setting belongs to the scene (Scene_settings physics.dynamic_enable): without scene_name every open scene is set, and a toggle turns them off when all are on, else on. One undo entry; none when nothing changes. Refused when no scene is open.",
+    "description": "Start (enabled true) or end (enabled false) a physics play: physics_play, and physics_stop with result 'keep', under another name; prefer those two. Without scene_name it acts on every open scene; without 'enabled' it ends the plays when every scene plays, else it starts the missing ones. A scene already in the asked state is left alone. Refused as those tools are, and then no scene starts or stops; also when no scene is open.",
     "inputSchema": {
       "properties": {
         "enabled": {
-          "description": "Explicit state; omit to toggle",
+          "description": "true plays, false stops and keeps the result; omit to toggle",
           "type": "boolean"
         },
         "scene_name": {
@@ -5723,7 +5723,7 @@
     "name": "toggle_physics"
   },
   {
-    "description": "Control the editor simulation clock. 'seconds' queues that much simulation time to run deterministically at 'max_step_ms' (default 250) of simulation per rendered frame, bypassing the 25 ms wall-clock dilation cap and the hidden-window pause - the call returns immediately, poll with an empty call until pending_seconds is 0. 'mode' switches the clock source: wall_clock (normal), paused / manual (simulation frozen except queued advances). Physics settling recipe: build with physics disabled, toggle_physics enabled + wake, mode=manual, advance_time seconds=N, poll, then freeze. The reply reports host_clock: 'deterministic' when the editor runs on its deterministic clock (ERHE_DETERMINISTIC_CLOCK=1: every frame advances the host clock, ImGui and animation by the same fixed step), else 'wall_clock'.",
+    "description": "Control the editor simulation clock. 'seconds' queues that much simulation time to run deterministically at 'max_step_ms' (default 250) of simulation per rendered frame, bypassing the 25 ms wall-clock dilation cap and the hidden-window pause - the call returns immediately, poll with an empty call until pending_seconds is 0. 'mode' switches the clock source: wall_clock (normal), paused / manual (simulation frozen except queued advances). Physics settling recipe: build while the scene is stopped, mode=manual, physics_play, advance_time seconds=N, poll, then physics_stop with result 'keep'. The reply reports host_clock: 'deterministic' when the editor runs on its deterministic clock (ERHE_DETERMINISTIC_CLOCK=1: every frame advances the host clock, ImGui and animation by the same fixed step), else 'wall_clock'.",
     "inputSchema": {
       "properties": {
         "max_step_ms": {
@@ -5783,7 +5783,7 @@
     "name": "set_log_levels"
   },
   {
-    "description": "Create a new typed child prim (undoable, executes on the next frame). 'type' is a child prim catalog key: mesh, camera, light, joint or curve (the default curve; create_curve takes points), inserted as the last child of the addressed prim, which may be any prim (Xform, Scope, Material, ...); refused under a reference instance. A joint created this way names the nearest node at or above the addressed prim as its first frame node (use create_joint to name both frame nodes). A rigid body is a node value group: set the node property Node_physics.motion_mode (set_item_property) or use toggle_physics. Verify with get_node_details / get_scene_nodes.",
+    "description": "Create a new typed child prim (undoable, executes on the next frame). 'type' is a child prim catalog key: mesh, camera, light, joint or curve (the default curve; create_curve takes points), inserted as the last child of the addressed prim, which may be any prim (Xform, Scope, Material, ...); refused under a reference instance. A joint created this way names the nearest node at or above the addressed prim as its first frame node (use create_joint to name both frame nodes). A rigid body is a node value group: set the node property Node_physics.motion_mode (set_item_property) or use create_physics_body. Verify with get_node_details / get_scene_nodes.",
     "inputSchema": {
       "properties": {
         "node_id": {
@@ -8671,7 +8671,7 @@
     "name": "reference_indirect_diffuse"
   },
   {
-    "description": "Activate dynamic rigid bodies (bodies enter the world deactivated). Scoped since 2026-08-09: node_ids wakes exactly those nodes' bodies, node_id/node_name wakes the SUBTREE under that node (union when combined); no filter wakes the whole scene. Scope iterative re-settles (--only rebuilds) so already-settled structures elsewhere stay asleep.",
+    "description": "Activate sleeping dynamic rigid bodies of a playing scene; refused for a stopped scene, whose bodies stand at their nodes (physics_play wakes every dynamic body). Scoped since 2026-08-09: node_ids wakes exactly those nodes' bodies, node_id/node_name wakes the SUBTREE under that node (union when combined); no filter wakes the whole scene. Scope iterative re-settles (--only rebuilds) so already-settled structures elsewhere stay asleep.",
     "inputSchema": {
       "properties": {
         "node_id": {
@@ -8702,7 +8702,7 @@
     "name": "wake_physics_bodies"
   },
   {
-    "description": "Apply an external force / torque / impulse to a dynamic rigid body (world space, activates the body). Forces and torques accumulate for the next fixed step only (re-apply for a sustained push); impulses change velocity immediately. 'point' (world position) makes force / impulse act at that point instead of the center of mass.",
+    "description": "Apply an external force / torque / impulse to a dynamic rigid body of a playing scene (world space, activates the body); refused for a stopped scene, whose bodies stand at their nodes. Forces and torques accumulate for the next fixed step only (re-apply for a sustained push); impulses change velocity immediately. 'point' (world position) makes force / impulse act at that point instead of the center of mass.",
     "inputSchema": {
       "properties": {
         "force": {
@@ -8782,7 +8782,7 @@
     "inputSchema": {
       "properties": {
         "angular_velocity": {
-          "description": "Initial angular velocity [x, y, z] (world space, given at each play's start, and at body creation in a scene that simulates)",
+          "description": "Initial angular velocity [x, y, z] (world space, given at each play's start)",
           "items": {
             "type": "number"
           },
@@ -8838,7 +8838,7 @@
           "type": "number"
         },
         "linear_velocity": {
-          "description": "Initial linear velocity [x, y, z] (world space, given at each play's start, and at body creation in a scene that simulates)",
+          "description": "Initial linear velocity [x, y, z] (world space, given at each play's start)",
           "items": {
             "type": "number"
           },
@@ -8916,7 +8916,7 @@
     "inputSchema": {
       "properties": {
         "angular_velocity": {
-          "description": "Initial angular velocity [x, y, z] (world space, given at each play's start, and at body creation in a scene that simulates)",
+          "description": "Initial angular velocity [x, y, z] (world space, given at each play's start)",
           "items": {
             "type": "number"
           },
@@ -8972,7 +8972,7 @@
           "type": "number"
         },
         "linear_velocity": {
-          "description": "Initial linear velocity [x, y, z] (world space, given at each play's start, and at body creation in a scene that simulates)",
+          "description": "Initial linear velocity [x, y, z] (world space, given at each play's start)",
           "items": {
             "type": "number"
           },

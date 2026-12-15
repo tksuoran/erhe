@@ -1160,10 +1160,10 @@ auto Level_kits::make_default_values(const Scene_root& scene_root, const Kit_sha
 namespace {
 
 // The body and the ground flag a fresh placement of a shape gives its piece; Replace across a bodiless shape gives the same.
-auto get_placed_motion_mode(const Brush::Scaled& scaled) -> erhe::physics::Motion_mode
+auto get_placed_motion_mode(const Scene_root& scene_root, const Brush::Scaled& scaled) -> erhe::physics::Motion_mode
 {
-    // Brush::make_instance() gives a body exactly when the scale has a collision shape (none without static physics).
-    return scaled.collision_shape ? erhe::physics::Motion_mode::e_static : erhe::physics::Motion_mode::e_none;
+    // As Brush::make_instance() decides.
+    return (scaled.collision_shape && scene_root.has_physics_world()) ? erhe::physics::Motion_mode::e_static : erhe::physics::Motion_mode::e_none;
 }
 
 auto get_placed_ground(const Kit_shape_definition& shape) -> Kit_piece_ground
@@ -1198,7 +1198,6 @@ auto Level_kits::make_brush(const Kit_parameter_values& values, const Kit_tangen
     const Kit_tangents whole_tangents = has_parts ? Kit_tangents::none : tangents;
     Brush_data brush_data{
         .context      = m_context,
-        .app_settings = *m_context.app_settings,
         .name         = shape.display_name,
         .build_info   = erhe::primitive::Build_info{
             .primitive_types = {
@@ -1326,7 +1325,6 @@ auto Level_kits::make_generated_child_insert(
     set_kit_tangents(*geometry.get(), get_flow_tangents());
     Brush_data brush_data{
         .context      = m_context,
-        .app_settings = *m_context.app_settings,
         .name         = child.name,
         .build_info   = erhe::primitive::Build_info{
             .primitive_types = {
@@ -3707,7 +3705,7 @@ auto Level_kits::replace_shape(
         const bool was_bodiless = (old_shape != nullptr) && (old_shape->collision == Kit_collision::none);
         const bool is_bodiless  = (shape.collision == Kit_collision::none);
         const bool fresh        = was_bodiless || is_bodiless;
-        const erhe::physics::Motion_mode motion_mode = fresh ? get_placed_motion_mode(scaled) : before.motion_mode;
+        const erhe::physics::Motion_mode motion_mode = fresh ? get_placed_motion_mode(scene_root, scaled) : before.motion_mode;
         const Kit_piece_ground navigation = fresh ? get_placed_ground(shape) : before.ground;
         // Across a change of whether the shape states wind the piece animates as a fresh placement; else it keeps its flag.
         const bool was_wind = (old_shape != nullptr) && old_shape->wind.has_value();
@@ -3912,7 +3910,7 @@ void Level_kits::append_record_mesh_follow_up(const std::shared_ptr<erhe::scene:
     Kit_piece_mesh_state after = before;
     after.primitives  = with_brush_primitives(before.primitives, *scaled);
     after.brush       = brush;
-    after.motion_mode = fresh ? get_placed_motion_mode(*scaled) : before.motion_mode;
+    after.motion_mode = fresh ? get_placed_motion_mode(*scene_root, *scaled) : before.motion_mode;
     after.ground      = fresh ? get_placed_ground(shape) : before.ground;
     if (after.motion_mode != erhe::physics::Motion_mode::e_none) {
         after.collision_shape = scaled->collision_shape;

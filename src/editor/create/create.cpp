@@ -262,7 +262,6 @@ void Create::window_imgui()
         if ((create_instance || create_brush) && !m_context.operation_stack->refuse_during_play(create_brush ? "Create Brush" : "Create Instance")) {
             Brush_data brush_create_info{
                 .context      = m_context,
-                .app_settings = *m_context.app_settings,
                 .name         = m_brush_name,
                 .build_info   = erhe::primitive::Build_info{
                     .primitive_types = {
@@ -361,7 +360,6 @@ void Create::window_imgui()
         if (gated_button("Selected Mesh to Brush", operation_stack, play_hold, "Selected Mesh to Brush") && !m_context.operation_stack->refuse_during_play("Selected Mesh to Brush")) {
             Brush_data brush_create_info{
                 .context      = m_context,
-                .app_settings = *m_context.app_settings,
                 .name         = m_brush_name,
                 .build_info   = erhe::primitive::Build_info{
                     .primitive_types = {

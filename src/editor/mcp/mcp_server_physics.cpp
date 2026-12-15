@@ -62,6 +62,10 @@ auto Mcp_server::action_wake_physics_bodies(const json& args) -> std::string
         return r.dump();
     }
 
+    if (const std::string refusal = get_stopped_scene_refusal(*sr); !refusal.empty()) {
+        return make_error_content("wake_physics_bodies: " + refusal);
+    }
+
     // Scoped wake (2026-08-09): node_ids wakes exactly those nodes' bodies,
     // node_id / node_name wakes the whole SUBTREE under that node, and the
     // two combine as a union; no filter wakes the whole scene. Iterating one
@@ -137,6 +141,9 @@ auto Mcp_server::action_apply_physics_force(const json& args) -> std::string
     Scene_root* sr = find_scene(scene_name);
     if (sr == nullptr) {
         return make_error_content("Scene not found: " + scene_name);
+    }
+    if (const std::string refusal = get_stopped_scene_refusal(*sr); !refusal.empty()) {
+        return make_error_content("apply_physics_force: " + refusal);
     }
     const std::shared_ptr<erhe::scene::Node> node = find_node_in_scene(*sr, args, "node_id", "node_name");
     if (!node) {

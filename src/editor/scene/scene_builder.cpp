@@ -84,7 +84,6 @@ Scene_builder::Scene_builder(
     const bool                         enable_post_processing,
     std::shared_ptr<Content_library>   content_library,
     App_context&                       context,
-    App_settings&                      app_settings,
     erhe::scene_renderer::Mesh_memory& mesh_memory,
     tf::Executor&                      brush_geometry_executor
 )
@@ -115,7 +114,7 @@ Scene_builder::Scene_builder(
     // make_curved_brushes) in editor_settings.json. mass_scale / detail
     // use the member defaults; ensure_brushes() becomes a no-op for any
     // later scene.add_* invocation because m_brushes_built is set here.
-    make_brushes(app_settings, mesh_memory);
+    make_brushes(mesh_memory);
     m_brushes_built = true;
 }
 
@@ -304,7 +303,6 @@ auto Scene_builder::build_info(erhe::scene_renderer::Mesh_memory& mesh_memory) -
 }
 
 void Scene_builder::make_platonic_solid_brushes(
-    App_settings&                      app_settings,
     const erhe::primitive::Build_info& brush_build_info
 )
 {
@@ -332,7 +330,7 @@ void Scene_builder::make_platonic_solid_brushes(
     // its inputs by value (the name, the mesh builder and the flags), never
     // this builder and never a reference to a local, so it stays valid however
     // long after make_brushes() it runs (R6).
-    auto make_platonic_solid = [this, &folder, &app_settings, &brush_build_info, flags](
+    auto make_platonic_solid = [this, &folder, &brush_build_info, flags](
         const std::string&                               name,
         std::function<void(GEO::Mesh&)>                  builder,
         std::shared_ptr<erhe::physics::ICollision_shape> collision_shape
@@ -350,7 +348,6 @@ void Scene_builder::make_platonic_solid_brushes(
                 folder,
                 Brush_data{
                     .context            = m_context,
-                    .app_settings       = app_settings,
                     .name               = name,
                     .build_info         = brush_build_info,
                     .normal_style       = Normal_style::polygon_normals,
@@ -375,16 +372,14 @@ void Scene_builder::make_platonic_solid_brushes(
 }
 
 void Scene_builder::make_sphere_brushes(
-    App_settings&                      app_settings,
     const erhe::primitive::Build_info& brush_build_info
 )
 {
     const glm::vec2 default_uv_scale = Make_mesh_config{}.sphere_uv_scale;
-    m_sphere_brushes.emplace_back(default_uv_scale, make_sphere_brush(app_settings, brush_build_info, default_uv_scale));
+    m_sphere_brushes.emplace_back(default_uv_scale, make_sphere_brush(brush_build_info, default_uv_scale));
 }
 
 auto Scene_builder::make_sphere_brush(
-    App_settings&                      app_settings,
     const erhe::primitive::Build_info& brush_build_info,
     const glm::vec2                    uv_scale
 ) -> std::shared_ptr<Brush>
@@ -417,7 +412,6 @@ auto Scene_builder::make_sphere_brush(
         brushes,
         Brush_data{
             .context            = m_context,
-            .app_settings       = app_settings,
             .name               = (uv_scale == Make_mesh_config{}.sphere_uv_scale) ? std::string{"sphere"} : fmt::format("sphere uv {}x{}", uv_scale.x, uv_scale.y),
             .build_info         = brush_build_info,
             .normal_style       = Normal_style::corner_normals,
@@ -440,15 +434,13 @@ auto Scene_builder::get_sphere_brush(const glm::vec2 uv_scale) -> std::shared_pt
             return entry.second;
         }
     }
-    ERHE_VERIFY(m_context.app_settings != nullptr);
-    ERHE_VERIFY(m_context.mesh_memory  != nullptr);
-    std::shared_ptr<Brush> brush = make_sphere_brush(*m_context.app_settings, build_info(*m_context.mesh_memory), uv_scale);
+    ERHE_VERIFY(m_context.mesh_memory != nullptr);
+    std::shared_ptr<Brush> brush = make_sphere_brush(build_info(*m_context.mesh_memory), uv_scale);
     m_sphere_brushes.emplace_back(uv_scale, brush);
     return brush;
 }
 
 void Scene_builder::make_torus_brushes(
-    App_settings&                      app_settings,
     const erhe::primitive::Build_info& brush_build_info
 )
 {
@@ -529,7 +521,6 @@ void Scene_builder::make_torus_brushes(
         brushes,
         Brush_data{
             .context                     = m_context,
-            .app_settings                = app_settings,
             .name                        = "torus",
             .build_info                  = brush_build_info,
             .normal_style                = Normal_style::corner_normals,
@@ -542,7 +533,6 @@ void Scene_builder::make_torus_brushes(
 }
 
 void Scene_builder::make_cylinder_brushes(
-    App_settings&                      app_settings,
     const erhe::primitive::Build_info& brush_build_info
 )
 {
@@ -580,7 +570,6 @@ void Scene_builder::make_cylinder_brushes(
             brushes,
             Brush_data{
                 .context            = m_context,
-                .app_settings       = app_settings,
                 .name               = "cylinder",
                 .build_info         = brush_build_info,
                 .normal_style       = Normal_style::corner_normals,
@@ -596,7 +585,6 @@ void Scene_builder::make_cylinder_brushes(
 }
 
 void Scene_builder::make_cone_brushes(
-    App_settings&                      app_settings,
     const erhe::primitive::Build_info& brush_build_info
 )
 {
@@ -632,7 +620,6 @@ void Scene_builder::make_cone_brushes(
         brushes,
         Brush_data{
             .context            = m_context,
-            .app_settings       = app_settings,
             .name               = "cone",
             .build_info         = brush_build_info,
             .normal_style       = Normal_style::corner_normals,
@@ -649,7 +636,6 @@ void Scene_builder::make_cone_brushes(
 }
 
 void Scene_builder::make_capsule_brushes(
-    App_settings&                      app_settings,
     const erhe::primitive::Build_info& brush_build_info
 )
 {
@@ -684,7 +670,6 @@ void Scene_builder::make_capsule_brushes(
         brushes,
         Brush_data{
             .context            = m_context,
-            .app_settings       = app_settings,
             .name               = "capsule",
             .build_info         = brush_build_info,
             .normal_style       = Normal_style::corner_normals,
@@ -700,7 +685,6 @@ void Scene_builder::make_capsule_brushes(
 }
 
 void Scene_builder::make_json_brushes(
-    App_settings&                      app_settings,
     const erhe::primitive::Build_info&         brush_build_info,
     const std::shared_ptr<const Json_library>& library
 )
@@ -747,7 +731,6 @@ void Scene_builder::make_json_brushes(
                 folder,
                 Brush_data{
                     .context            = m_context,
-                    .app_settings       = app_settings,
                     .name               = brush_name,
                     .build_info         = brush_build_info,
                     .normal_style       = Normal_style::polygon_normals,
@@ -766,7 +749,6 @@ auto Scene_builder::get_brushes() -> erhe::Scope&
 }
 
 void Scene_builder::make_brushes(
-    App_settings&                      app_settings,
     erhe::scene_renderer::Mesh_memory& mesh_memory
 )
 {
@@ -790,20 +772,20 @@ void Scene_builder::make_brushes(
     const erhe::primitive::Build_info brush_build_info = build_info(mesh_memory);
 
     if (make_platonic_solid_brushes_) {
-        make_platonic_solid_brushes(app_settings, brush_build_info);
+        make_platonic_solid_brushes(brush_build_info);
     }
     if (make_curved_brushes) {
-        make_sphere_brushes        (app_settings, brush_build_info);
-        make_torus_brushes         (app_settings, brush_build_info);
-        make_cylinder_brushes      (app_settings, brush_build_info);
-        make_cone_brushes          (app_settings, brush_build_info);
-        make_capsule_brushes       (app_settings, brush_build_info);
+        make_sphere_brushes        (brush_build_info);
+        make_torus_brushes         (brush_build_info);
+        make_cylinder_brushes      (brush_build_info);
+        make_cone_brushes          (brush_build_info);
+        make_capsule_brushes       (brush_build_info);
     }
     if (make_johnson_solid_brushes) {
         // Parsed only when the Johnson brushes are created, and kept alive by
         // their generators for as long as any of them may still run.
         m_json_library = std::make_shared<const Json_library>("res/editor/polyhedra/johnson.json");
-        make_json_brushes(app_settings, brush_build_info, m_json_library);
+        make_json_brushes(brush_build_info, m_json_library);
     }
 
     auto sort_folder = [](erhe::Scope& scope)
@@ -863,12 +845,10 @@ auto Scene_builder::add_room(const Add_room_args& args) -> bool
         erhe::geometry::Geometry::process_flag_generate_facet_texture_coordinates;
     floor_geometry->process({.flags = flags});
 
-    ERHE_VERIFY(m_context.app_settings != nullptr);
-    ERHE_VERIFY(m_context.mesh_memory  != nullptr);
+    ERHE_VERIFY(m_context.mesh_memory != nullptr);
     std::shared_ptr<Brush> floor_brush = std::make_shared<Brush>(
         Brush_data{
             .context         = m_context,
-            .app_settings    = *m_context.app_settings,
             .build_info      = build_info(*m_context.mesh_memory),
             .normal_style    = Normal_style::polygon_normals,
             .geometry        = floor_geometry,
@@ -963,9 +943,8 @@ void Scene_builder::ensure_brushes(const float mass_scale, const int detail)
     m_detail        = detail;
     m_brushes_built = true;
 
-    ERHE_VERIFY(m_context.app_settings != nullptr);
-    ERHE_VERIFY(m_context.mesh_memory  != nullptr);
-    make_brushes(*m_context.app_settings, *m_context.mesh_memory);
+    ERHE_VERIFY(m_context.mesh_memory != nullptr);
+    make_brushes(*m_context.mesh_memory);
 }
 
 auto Scene_builder::add_platonic_solids(const Make_mesh_config& config) -> bool

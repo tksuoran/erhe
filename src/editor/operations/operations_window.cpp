@@ -4245,7 +4245,6 @@ void Operations::create_brush()
             *scene_root,
             Brush_data{
                 .context      = m_context,
-                .app_settings = *m_context.app_settings,
                 .name         = brush_name,
                 .build_info   = brush_build_info,
                 .normal_style = erhe::primitive::Normal_style::polygon_normals,

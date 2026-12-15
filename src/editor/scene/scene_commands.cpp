@@ -565,7 +565,7 @@ auto Scene_commands::create_new_scene() -> std::shared_ptr<Scene_root>
     // shared, read-only brushes) so material edits stay scene-local.
     add_default_materials(*content_library);
     add_default_physics_materials(*content_library);
-    const bool enable_physics = m_context.editor_settings->physics.static_enable;
+    const bool enable_physics = m_context.editor_settings->scene.enable_physics;
     const Draw_list_scene_dependencies draw_list_dependencies = make_draw_list_scene_dependencies(m_context);
     std::shared_ptr<Scene_root> scene_root = std::make_shared<Scene_root>(
         m_context.app_message_bus,

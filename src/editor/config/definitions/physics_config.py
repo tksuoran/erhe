@@ -2,31 +2,15 @@ from erhe_codegen import *
 
 struct("Physics_config",
     reflect=True,
-    version=1,
+    version=2,
     short_desc="Physics",
     long_desc="",
     developer=False,
     fields=[
-        field(
-            "static_enable",
-            Bool,
-            added_in=1,
-            default="true",
-            short_desc="Static Enable",
-            long_desc="Changing value required editor restart. If not enabled, dynamic enable is not possible",
-            visible=True,
-            developer=False
-        ),
-        field(
-            "dynamic_enable",
-            Bool,
-            added_in=1,
-            default="true",
-            short_desc="Dynamic Enable",
-            long_desc="Value can be changed at runtime",
-            visible=True,
-            developer=False
-        ),
+        # static_enable and dynamic_enable (v1) left in v2: whether new scenes get a physics
+        # world is Scene_config.enable_physics, and a scene simulates while it plays
+        # (doc/editor/physics.md "Play"). An older file's keys are ignored on load. (Deleted
+        # rather than marked removed_in, as in load_config.py.)
         field(
             "debug_draw",
             Bool,

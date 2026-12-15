@@ -4,7 +4,6 @@
 #include "editor_log.hpp"
 #include "app_message_bus.hpp"
 #include "renderers/indirect_diffuse.hpp"
-#include "scene/node_physics_system.hpp"
 #include "time.hpp"
 
 #include "erhe_log/log_glm.hpp"
@@ -33,11 +32,9 @@ void Node_transform_operation::execute(App_context& context)
             // Redo: restore the recorded transform and stack verbatim.
             m_parameters.node->restore_local_transform(m_parameters.parent_from_node_after, m_xform_op_stack_after);
         } else if (m_parameters.first_execute == Node_transform_first_execute::record_only) {
-            // A physics-driven drag: the simulation placed the node and its
-            // body is moving; record without writing or snapping.
             m_xform_op_stack_after          = m_parameters.xform_op_stack_after;
             m_xform_op_stack_after_recorded = true;
-            // The drag ends here: its pose is committed.
+            // The play ends here: its pose is committed.
             announce_committed_node_transform(*context.app_message_bus, *m_parameters.node);
             return;
         } else {
@@ -52,13 +49,6 @@ void Node_transform_operation::execute(App_context& context)
             }
         );
         announce_committed_node_transform(*context.app_message_bus, *m_parameters.node);
-        // Snap the node's rigid body to the new pose at rest so the simulation does
-        // not react to this discrete (non-interactive) move with a kinematic velocity
-        // injection or corrective impulse.
-        Node_physics_system* const system = find_node_physics_system(*m_parameters.node.get());
-        if (system != nullptr) {
-            system->teleport_to_node(*m_parameters.node.get());
-        }
     } else {
         context.time->begin_transform_animation(
             m_parameters.node,
@@ -80,11 +70,6 @@ void Node_transform_operation::undo(App_context& context)
         }
     );
     announce_committed_node_transform(*context.app_message_bus, *m_parameters.node);
-    // Snap the node's rigid body to the restored pose at rest (see execute()).
-    Node_physics_system* const system = find_node_physics_system(*m_parameters.node.get());
-    if (system != nullptr) {
-        system->teleport_to_node(*m_parameters.node.get());
-    }
 }
 
 }

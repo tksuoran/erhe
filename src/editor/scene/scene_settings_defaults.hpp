@@ -5,8 +5,6 @@
 struct Editor_settings_config; // generated into the global namespace by erhe_codegen
 struct Scene_settings;
 
-namespace erhe { class Item_host; }
-
 namespace editor {
 
 // The groups of Scene_settings that have a default in the editor settings
@@ -26,9 +24,6 @@ void reset_scene_settings_group(Scene_settings& settings, const Editor_settings_
 
 // Every group: what a new scene starts with, and what a file that states no settings gets.
 void reset_scene_settings_groups(Scene_settings& settings, const Editor_settings_config& defaults);
-
-// Physics_config::static_enable of the scene; false for an item in no scene.
-[[nodiscard]] auto is_static_physics_enabled(const erhe::Item_host* item_host) -> bool;
 
 // Rewrites a serialized Scene_settings object of an older schema in place
 // before it is deserialized: v1 kept the PVS bake grid at the top level (v2

@@ -60,7 +60,7 @@ private:
     Parameters                                                 m_parameters;
     std::vector<Entry>                                         m_sources;
     // The compound shape the merged mesh's body is made from; empty when the
-    // sources carried no body or the simulation is off.
+    // sources carried no body or the scene has no physics world.
     std::shared_ptr<erhe::physics::ICollision_shape>           m_combined_collision_shape;
     std::vector<erhe::scene::Mesh_primitive>                   m_first_mesh_primitives_before{};
     std::vector<erhe::scene::Mesh_primitive>                   m_first_mesh_primitives_after{};

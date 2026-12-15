@@ -36,13 +36,7 @@ void Physics_window::scene_settings_imgui(Scene_root& scene_root)
     const auto item = [this, &scene_root](const bool changed) { m_scene_settings_edit.item(scene_root, changed); };
     ImGui::Text("Scene: %s", scene_root.get_name().c_str());
     m_context.scene_play_controls->imgui(scene_root.shared_from_this(), Play_controls_style::text);
-    ImGui::BeginDisabled(!physics.static_enable);
-    item(ImGui::Checkbox("Physics enabled", &physics.dynamic_enable));
-    // A playing scene simulates whatever the setting (App_scenes::is_simulating(), doc/editor/game.md "Play and stop").
-    if (!physics.dynamic_enable && m_context.app_scenes->is_simulating(scene_root, physics)) {
-        ImGui::SameLine();
-        ImGui::TextDisabled("(simulates: it plays)");
-    }
+    ImGui::BeginDisabled(!scene_root.has_physics_world());
     item(ImGui::Checkbox("Debug draw", &physics.debug_draw));
     if (ImGui::CollapsingHeader("Wind")) {
         item(ImGui::Checkbox   ("Enable##wind",    &physics.wind_enable));
@@ -55,8 +49,8 @@ void Physics_window::scene_settings_imgui(Scene_root& scene_root)
     }
     ImGui::EndDisabled();
     m_scene_settings_edit.end();
-    if (!physics.static_enable) {
-        ImGui::TextDisabled("Static Enable is off in the scene's Physics settings");
+    if (!scene_root.has_physics_world()) {
+        ImGui::TextDisabled("The scene has no physics world");
     }
 }
 
@@ -106,10 +100,8 @@ void Physics_window::imgui()
             continue;
         }
 
-        // No physics world is created when physics is disabled (static_enable =
-        // false); the scene then has no world to describe.
         if (!listed_scene_root->has_physics_world()) {
-            ImGui::TextUnformatted("(physics disabled - no world)");
+            ImGui::TextUnformatted("(no physics world)");
             ImGui::TreePop();
             continue;
         }
@@ -122,11 +114,7 @@ void Physics_window::imgui()
         ImGui::TreePop();
     }
 
-    if (!scene_root) {
-        return;
-    }
-    // Physics disabled (static_enable = false) -> no world to edit.
-    if (!scene_root->has_physics_world()) {
+    if (!scene_root || !scene_root->has_physics_world()) {
         return;
     }
 

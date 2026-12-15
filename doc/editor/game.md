@@ -16,18 +16,11 @@ owns the player's side of play.
 
 A scene plays with a player or without one, and one player plays at a time.
 
-- A playing scene's physics steps while it plays, whatever the scene's
-  simulation setting (`Physics_config::dynamic_enable`, ruling G7 of
-  `doc/plans/simple_game.md`); every other open scene steps as its own
-  setting says. `App_scenes::is_simulating()` is the one rule the steps, the form of
-  the node -> body pass (`doc/editor/physics.md` "Bodies of a stopped scene"),
-  the writeback, the Physics tool's and the Transform
-  tool's physics drags and MCP `physics_drag` read. Play and stop do not write
-  the setting; the Physics window shows a playing scene that simulates with
-  the setting off next to its checkbox. The setting itself is read only where
-  it is shown or edited (the Physics window, MCP `toggle_physics` and
-  `get_game_state`'s `simulation_setting`) and where startup clears the
-  default of new scenes without static physics.
+- A scene simulates exactly while it plays (`doc/editor/physics.md` "Play");
+  every other open scene stands still. `Scene_play::is_playing()` is the one
+  rule the steps, the form of the node -> body pass, the writeback, the Physics
+  tool's and the Transform tool's physics drags and the MCP tools that move
+  bodies read.
 - `Game_play::play(scene, options)` starts play through
   `play_scene()` (`doc/editor/character_controller.md` "Play").
   `Play_options` holds `player` (a character node, or none), `round` (`Round_rules::on`, the default: with a player
@@ -305,8 +298,7 @@ it draws, so it keeps no copy of the round, and formats with
   that a `Bot_driver` without a listener walks, as a bot's; the game counts it
   as the player all the same. `game_stop` stops through `Game_play::stop()`.
 - `get_game_state` and the play and stop replies carry `simulation_running`
-  (the scene steps: `App_scenes::is_simulating()`), `simulation_setting`
-  (the scene's `Physics_config::dynamic_enable`), `player_node_id` (null
+  and `simulation_setting` (both the same as `playing`), `player_node_id` (null
   without a player), `input_focus` (the game's commands hold the input) and
   `camera`: null without a player, else `{node_id` (the camera node driven,
   or null), `position`, `rotation_xyzw`, `target` (the pivot),
@@ -363,11 +355,11 @@ ImGui and `erhe::commands` to the game's commands, `Game_play` and the
   and `Binding_overrides.focus_only_command_takes_input_only_with_the_focus_and_conflicts_with_its_host_only`.
 - `scripts/character_verify.py --only-play` (doc/editor/character_controller.md
   "Verification" for the script): a second open scene with a dynamic box in
-  the air, then the character test level, with the simulation setting off; a
+  the air, then the character test level; a
   player 1.375 m east of the Slide Wall facing +X, a scripted pusher at
   `push_light`, and a dynamic box under a moved and turned parent; real input
   events over the viewport. It checks that play takes the input and simulates
-  the level while the setting stays off and the other scene's box does not
+  the level and the other scene's box does not
   move; that a click and the Delete key do not reach the selection tool and
   undo and redo are refused; that the follow camera drives the viewport's
   camera node, looks at the pivot, and its boom ends the probe at the wall's

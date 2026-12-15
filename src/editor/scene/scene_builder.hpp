@@ -64,7 +64,6 @@ class App_context;
 class App_message_bus;
 class App_rendering;
 class App_scenes;
-class App_settings;
 class Fly_camera_tool;
 class Json_library;
 class Post_processing;
@@ -83,7 +82,6 @@ public:
         bool                               enable_post_processing,
         std::shared_ptr<Content_library>   content_library,
         App_context&                       app_context,
-        App_settings&                      app_settings,
         erhe::scene_renderer::Mesh_memory& mesh_memory,
         tf::Executor&                      brush_geometry_executor
     );
@@ -215,18 +213,18 @@ private:
     // so the Build_info is built once here and the makers receive it by const
     // reference instead of a Mesh_memory.
     void ensure_brushes             (float mass_scale, int detail);
-    void make_brushes               (App_settings& app_settings, erhe::scene_renderer::Mesh_memory& mesh_memory);
-    void make_platonic_solid_brushes(App_settings& app_settings, const erhe::primitive::Build_info& brush_build_info);
-    void make_sphere_brushes        (App_settings& app_settings, const erhe::primitive::Build_info& brush_build_info);
-    [[nodiscard]] auto make_sphere_brush(App_settings& app_settings, const erhe::primitive::Build_info& brush_build_info, glm::vec2 uv_scale) -> std::shared_ptr<Brush>;
+    void make_brushes               (erhe::scene_renderer::Mesh_memory& mesh_memory);
+    void make_platonic_solid_brushes(const erhe::primitive::Build_info& brush_build_info);
+    void make_sphere_brushes        (const erhe::primitive::Build_info& brush_build_info);
+    [[nodiscard]] auto make_sphere_brush(const erhe::primitive::Build_info& brush_build_info, glm::vec2 uv_scale) -> std::shared_ptr<Brush>;
     // The sphere brush of this texture coordinate scale, made on first use;
     // nullptr when the curved brushes were not made.
     [[nodiscard]] auto get_sphere_brush (glm::vec2 uv_scale) -> std::shared_ptr<Brush>;
-    void make_torus_brushes         (App_settings& app_settings, const erhe::primitive::Build_info& brush_build_info);
-    void make_cylinder_brushes      (App_settings& app_settings, const erhe::primitive::Build_info& brush_build_info);
-    void make_cone_brushes          (App_settings& app_settings, const erhe::primitive::Build_info& brush_build_info);
-    void make_capsule_brushes       (App_settings& app_settings, const erhe::primitive::Build_info& brush_build_info);
-    void make_json_brushes          (App_settings& app_settings, const erhe::primitive::Build_info& brush_build_info, const std::shared_ptr<const Json_library>& library);
+    void make_torus_brushes         (const erhe::primitive::Build_info& brush_build_info);
+    void make_cylinder_brushes      (const erhe::primitive::Build_info& brush_build_info);
+    void make_cone_brushes          (const erhe::primitive::Build_info& brush_build_info);
+    void make_capsule_brushes       (const erhe::primitive::Build_info& brush_build_info);
+    void make_json_brushes          (const erhe::primitive::Build_info& brush_build_info, const std::shared_ptr<const Json_library>& library);
     void make_mesh_nodes            (const Make_mesh_config& config, std::vector<std::shared_ptr<Brush>>& brushes);
 
     App_context&          m_context;

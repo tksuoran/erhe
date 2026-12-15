@@ -525,8 +525,7 @@
         "downstream_port": 34567
     },
     "physics": {
-        "static_enable": true,
-        "dynamic_enable": true,
+        "_version": 2,
         "debug_draw": false,
         "wind_enable": false,
         "wind_direction": [1,0,0],
@@ -537,6 +536,8 @@
         "wind_wavelength": 8
     },
     "scene": {
+        "_version": 2,
+        "enable_physics": true,
         "imgui_window_scene_view": true,
         "instance_count": 1,
         "instance_gap": 0.5,

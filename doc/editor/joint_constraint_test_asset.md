@@ -11,8 +11,8 @@ and `IK_CASES` tables are the definition of every case below.
 
 ## Opening it
 
-1. File > Load Scene, pick the file. The scene opens with the simulation
-   paused (Physics window, "Physics enabled" off).
+1. File > Load Scene, pick the file. The scene opens stopped; Play in
+   the viewport toolbar starts its physics.
 2. In the viewport's Debug Visualizations popup set **Joint Constraints** to
    **All**; leave **Physics Joints** and **IK Limits** checked. **Contract
    Level** (on by default) draws what each joint's settings mean in

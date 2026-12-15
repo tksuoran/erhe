@@ -4,7 +4,6 @@
 #include "brushes/brush_placement.hpp"
 
 #include "app_context.hpp"
-#include "app_settings.hpp"
 #include "operations/item_insert_remove_operation.hpp"
 #include "operations/operation_stack.hpp"
 #include "scene/node_physics.hpp"
@@ -194,7 +193,6 @@ void Brush::late_initialize()
     }
 
     if (
-        m_data.app_settings.config().physics.static_enable &&
         (m_data.body == Brush_body::from_geometry) &&
         !m_data.collision_shape &&
         !m_data.collision_shape_generator
@@ -339,32 +337,30 @@ auto Brush::create_scaled(const int scale_key) -> Scaled
     const float scale = static_cast<float>(scale_key) / c_scale_factor;
     if (scale == 1.0f) {
         glm::mat4 local_inertia{0.0f};
-        if (m_data.app_settings.config().physics.static_enable) {
-            if (m_data.collision_shape) {
-                ERHE_VERIFY(m_data.collision_shape->is_convex());
-                const float mass = m_data.density * m_data.volume;
-                m_data.collision_shape->calculate_local_inertia(mass, local_inertia);
-                return Scaled{
-                    .scale_key       = scale_key,
-                    .primitive       = m_primitive,
-                    .collision_shape = m_data.collision_shape,
-                    .volume          = m_data.volume,
-                    .local_inertia   = local_inertia,
-                    .part_primitives = make_part_primitives(scale, m_primitive)
-                };
-            } else if (m_data.collision_shape_generator) {
-                const std::shared_ptr<erhe::physics::ICollision_shape> generated_collision_shape = m_data.collision_shape_generator(scale);
-                const float mass = m_data.density * m_data.volume;
-                generated_collision_shape->calculate_local_inertia(mass, local_inertia);
-                return Scaled{
-                    .scale_key       = scale_key,
-                    .primitive       = m_primitive,
-                    .collision_shape = generated_collision_shape,
-                    .volume          = m_data.volume,
-                    .local_inertia   = local_inertia,
-                    .part_primitives = make_part_primitives(scale, m_primitive)
-                };
-            }
+        if (m_data.collision_shape) {
+            ERHE_VERIFY(m_data.collision_shape->is_convex());
+            const float mass = m_data.density * m_data.volume;
+            m_data.collision_shape->calculate_local_inertia(mass, local_inertia);
+            return Scaled{
+                .scale_key       = scale_key,
+                .primitive       = m_primitive,
+                .collision_shape = m_data.collision_shape,
+                .volume          = m_data.volume,
+                .local_inertia   = local_inertia,
+                .part_primitives = make_part_primitives(scale, m_primitive)
+            };
+        } else if (m_data.collision_shape_generator) {
+            const std::shared_ptr<erhe::physics::ICollision_shape> generated_collision_shape = m_data.collision_shape_generator(scale);
+            const float mass = m_data.density * m_data.volume;
+            generated_collision_shape->calculate_local_inertia(mass, local_inertia);
+            return Scaled{
+                .scale_key       = scale_key,
+                .primitive       = m_primitive,
+                .collision_shape = generated_collision_shape,
+                .volume          = m_data.volume,
+                .local_inertia   = local_inertia,
+                .part_primitives = make_part_primitives(scale, m_primitive)
+            };
         }
         return Scaled{
             .scale_key       = scale_key,
@@ -390,40 +386,38 @@ auto Brush::create_scaled(const int scale_key) -> Scaled
     );
 
     glm::mat4 local_inertia{0.0f};
-    if (m_data.app_settings.config().physics.static_enable) {
-        if (m_data.collision_shape) {
-            ERHE_VERIFY(m_data.collision_shape->is_convex());
-            const auto scaled_volume          = m_data.volume * scale * scale * scale;
-            const auto mass                   = m_data.density * scaled_volume;
-            auto       scaled_collision_shape = erhe::physics::ICollision_shape::create_uniform_scaling_shape_shared(
-                m_data.collision_shape,
-                scale
-            );
-            scaled_collision_shape->calculate_local_inertia(mass, local_inertia);
-            return Scaled{
-                .scale_key       = scale_key,
-                .primitive       = scaled_primitive,
-                .collision_shape = scaled_collision_shape,
-                .volume          = scaled_volume,
-                .local_inertia   = local_inertia,
-                .part_primitives = make_part_primitives(scale, scaled_primitive)
-            };
-        } else if (m_data.collision_shape_generator) {
-            const std::shared_ptr<erhe::physics::ICollision_shape> scaled_collision_shape = m_data.collision_shape_generator(scale);
-            const float scaled_volume = m_data.collision_volume_calculator
-                ? m_data.collision_volume_calculator(scale)
-                : m_data.volume * scale * scale * scale;
-            const float mass = m_data.density * scaled_volume;
-            scaled_collision_shape->calculate_local_inertia(mass, local_inertia);
-            return Scaled{
-                .scale_key       = scale_key,
-                .primitive       = scaled_primitive,
-                .collision_shape = scaled_collision_shape,
-                .volume          = scaled_volume,
-                .local_inertia   = local_inertia,
-                .part_primitives = make_part_primitives(scale, scaled_primitive)
-            };
-        }
+    if (m_data.collision_shape) {
+        ERHE_VERIFY(m_data.collision_shape->is_convex());
+        const auto scaled_volume          = m_data.volume * scale * scale * scale;
+        const auto mass                   = m_data.density * scaled_volume;
+        auto       scaled_collision_shape = erhe::physics::ICollision_shape::create_uniform_scaling_shape_shared(
+            m_data.collision_shape,
+            scale
+        );
+        scaled_collision_shape->calculate_local_inertia(mass, local_inertia);
+        return Scaled{
+            .scale_key       = scale_key,
+            .primitive       = scaled_primitive,
+            .collision_shape = scaled_collision_shape,
+            .volume          = scaled_volume,
+            .local_inertia   = local_inertia,
+            .part_primitives = make_part_primitives(scale, scaled_primitive)
+        };
+    } else if (m_data.collision_shape_generator) {
+        const std::shared_ptr<erhe::physics::ICollision_shape> scaled_collision_shape = m_data.collision_shape_generator(scale);
+        const float scaled_volume = m_data.collision_volume_calculator
+            ? m_data.collision_volume_calculator(scale)
+            : m_data.volume * scale * scale * scale;
+        const float mass = m_data.density * scaled_volume;
+        scaled_collision_shape->calculate_local_inertia(mass, local_inertia);
+        return Scaled{
+            .scale_key       = scale_key,
+            .primitive       = scaled_primitive,
+            .collision_shape = scaled_collision_shape,
+            .volume          = scaled_volume,
+            .local_inertia   = local_inertia,
+            .part_primitives = make_part_primitives(scale, scaled_primitive)
+        };
     }
     return Scaled{
         .scale_key       = scale_key,
@@ -529,7 +523,7 @@ auto Brush::make_instance(const Instance_create_info& instance_create_info) -> s
     node->set_world_from_node(instance_create_info.world_from_node);
     node->enable_flag_bits   (instance_create_info.node_flags & ~sealing_flags);
 
-    if (m_data.app_settings.config().physics.static_enable) {
+    if (instance_create_info.scene_root->has_physics_world()) {
         if (m_data.collision_shape || m_data.collision_shape_generator) {
             ERHE_PROFILE_SCOPE("make brush node physics");
 

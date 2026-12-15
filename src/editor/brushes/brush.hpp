@@ -57,7 +57,6 @@ public:
     [[nodiscard]] auto get_name() const -> const std::string&;
 
     App_context&                                     context;
-    App_settings&                                    app_settings;
     std::string                                      name                       {};
     erhe::primitive::Build_info                      build_info;
     erhe::primitive::Normal_style                    normal_style               {erhe::primitive::Normal_style::corner_normals};
