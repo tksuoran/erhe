@@ -84,7 +84,11 @@ void collect_clipboard_pins(const std::shared_ptr<erhe::Item_base>& item, std::u
     if (!item) {
         return;
     }
+    const auto insert = [&out_pinned](const erhe::Item_base& kept_item) {
+        out_pinned.insert(&kept_item);
+    };
     out_pinned.insert(item.get());
+    visit_items_kept_by(*item, insert);
     {
         const std::shared_ptr<erhe::scene::Mesh> mesh = std::dynamic_pointer_cast<erhe::scene::Mesh>(item);
         if (mesh) {
@@ -97,13 +101,7 @@ void collect_clipboard_pins(const std::shared_ptr<erhe::Item_base>& item, std::u
                     continue;
                 }
                 out_pinned.insert(material.get());
-                const erhe::primitive::Material_texture_samplers& samplers = material->get_data().texture_samplers;
-                for (const erhe::primitive::Material_texture_sampler* sampler : {&samplers.base_color, &samplers.metallic_roughness, &samplers.normal, &samplers.occlusion, &samplers.emissive, &samplers.detail_blend}) {
-                    const erhe::Item_base* const texture_item = dynamic_cast<const erhe::Item_base*>(sampler->texture_reference.get());
-                    if (texture_item != nullptr) {
-                        out_pinned.insert(texture_item);
-                    }
-                }
+                visit_items_kept_by(*material, insert);
             }
         }
     }

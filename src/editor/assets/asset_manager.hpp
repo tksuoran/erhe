@@ -678,4 +678,7 @@ private:
     std::map<std::string, Asset_reference>                                         m_debug_holds;
 };
 
+// Visits the items an item keeps alive that no Asset_reference declares: a material's textures and the item's style chain.
+void visit_items_kept_by(const erhe::Item_base& item, const std::function<void(const erhe::Item_base&)>& visitor);
+
 }

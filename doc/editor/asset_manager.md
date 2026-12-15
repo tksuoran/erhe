@@ -341,7 +341,10 @@ from hosting or from a library listing. Consequences and rules:
 - **Textures stay scene-hosted** in the current model: a surviving
   manager-owned material keeps its texture references alive as a
   transitive pin (blessed by the watchdog); rendering stays correct, GPU
-  memory stays resident until the container unloads.
+  memory stays resident until the container unloads. Styles are a
+  transitive pin in the same way: a surviving material keeps its style
+  chain. `visit_items_kept_by()` states what an asset keeps, for the
+  records and for the clipboard.
 
 ## Wire format
 

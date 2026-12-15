@@ -2077,6 +2077,29 @@ auto Asset_manager::inspect_containers() const -> std::vector<Asset_container_in
     return result;
 }
 
+void visit_items_kept_by(const erhe::Item_base& item, const std::function<void(const erhe::Item_base&)>& visitor)
+{
+    const erhe::primitive::Material* const material = dynamic_cast<const erhe::primitive::Material*>(&item);
+    if (material != nullptr) {
+        const erhe::primitive::Material_texture_samplers& samplers = material->get_data().texture_samplers;
+        for (const erhe::primitive::Material_texture_sampler* sampler :
+             {&samplers.base_color, &samplers.metallic_roughness, &samplers.normal, &samplers.occlusion, &samplers.emissive, &samplers.detail_blend})
+        {
+            const erhe::Item_base* const texture_item = dynamic_cast<const erhe::Item_base*>(sampler->texture_reference.get());
+            if (texture_item != nullptr) {
+                visitor(*texture_item);
+            }
+        }
+    }
+    // A style may have a style of its own; a style that is not an item (Property_style) is not reported.
+    for (const erhe::property::Dependency_object* style = item.get_style().get(); style != nullptr; style = style->get_style().get()) {
+        const erhe::Item_base* const style_item = dynamic_cast<const erhe::Item_base*>(style);
+        if (style_item != nullptr) {
+            visitor(*style_item);
+        }
+    }
+}
+
 auto Asset_manager::is_pinned(const erhe::Item_base* item) const -> bool
 {
     if (item == nullptr) {
@@ -2090,10 +2113,13 @@ auto Asset_manager::is_pinned(const erhe::Item_base* item) const -> bool
         return true;
     }
     bool pinned = false;
+    const auto match = [item, &pinned](const erhe::Item_base& kept_item) {
+        pinned = pinned || (&kept_item == item);
+    };
     for (const auto& [container_id, record] : m_containers) {
         visit_record_assets(
             *record,
-            [item, &pinned](const Asset_type_info& info, const std::shared_ptr<erhe::Item_base>& record_item) {
+            [item, &pinned, &match](const Asset_type_info&, const std::shared_ptr<erhe::Item_base>& record_item) {
                 if (pinned) {
                     return;
                 }
@@ -2101,29 +2127,8 @@ auto Asset_manager::is_pinned(const erhe::Item_base* item) const -> bool
                     pinned = true;
                     return;
                 }
-                // Resolution 6 (material -> scene-hosted texture seam):
-                // textures referenced by a record-held material are blessed
-                // as record-transitive pins - the surviving material keeps
-                // them alive and rendering stays correct; the memory stays
-                // resident until the container unloads. (The D5 end state
-                // resolves textures within the defining container.)
-                if (info.type != Asset_type::material) {
-                    return;
-                }
-                const erhe::primitive::Material* const material = dynamic_cast<const erhe::primitive::Material*>(record_item.get());
-                if (material == nullptr) {
-                    return;
-                }
-                const erhe::primitive::Material_texture_samplers& samplers = material->get_data().texture_samplers;
-                for (const erhe::primitive::Material_texture_sampler* sampler :
-                     {&samplers.base_color, &samplers.metallic_roughness, &samplers.normal, &samplers.occlusion, &samplers.emissive, &samplers.detail_blend})
-                {
-                    const erhe::Item_base* const texture_item = dynamic_cast<const erhe::Item_base*>(sampler->texture_reference.get());
-                    if ((texture_item != nullptr) && (texture_item == item)) {
-                        pinned = true;
-                        return;
-                    }
-                }
+                // Record-transitive pins (doc/editor/asset_manager.md "The ownership flip").
+                visit_items_kept_by(*record_item, match);
             }
         );
         if (pinned) {

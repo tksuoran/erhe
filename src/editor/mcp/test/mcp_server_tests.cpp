@@ -156,6 +156,8 @@ private:
 void advance_frames(Mcp_client& client, int frames);
 [[nodiscard]] auto scene_names(Mcp_client& client) -> std::vector<std::string>;
 [[nodiscard]] auto wait_until_idle(Mcp_client& client, int timeout_ms) -> bool;
+void finish_scene_close_checks(Mcp_client& client);
+[[nodiscard]] auto read_log_from(const std::filesystem::path& log_path, std::uintmax_t offset) -> std::string;
 [[nodiscard]] auto save_and_wait(Mcp_client& client, const char* tool, const json& arguments, int timeout_ms) -> Mcp_client::Tool_result;
 
 // The scene every test runs in is created by Mcp_env::prepare(), from
@@ -1101,7 +1103,7 @@ TEST_F(Mcp_test, close_scene_with_hidden_viewport_releases_the_scene)
         {"visible", false}
     });
     ASSERT_FALSE(hidden.is_error) << hidden.text;
-    advance_frames(client, 4);
+    ASSERT_NO_FATAL_FAILURE(finish_scene_close_checks(client));
 
     const std::filesystem::path log_path = std::filesystem::path{ERHE_MCP_TEST_REPO_ROOT} / "logs" / "log.txt";
     std::error_code size_error;
@@ -1111,20 +1113,60 @@ TEST_F(Mcp_test, close_scene_with_hidden_viewport_releases_the_scene)
     Mcp_client::Tool_result close = client.call_tool("close_scene", json{{"scene_name", scene}});
     ASSERT_FALSE(close.is_error) << close.text;
 
-    // The watchdog checks 60 frames after the close.
     const std::string released_line = "tracked items of closed scene '" + scene + "' released";
     const std::string leak_line     = "scene-close leak: Scene_root '" + scene + "'";
-    std::string       log_tail;
-    for (int attempt = 0; attempt < 400; ++attempt) {
-        advance_frames(client, 1);
-        std::ifstream log_file{log_path, std::ios::binary};
-        log_file.seekg(static_cast<std::streamoff>(log_offset));
-        log_tail.assign(std::istreambuf_iterator<char>{log_file}, std::istreambuf_iterator<char>{});
-        if ((log_tail.find(released_line) != std::string::npos) || (log_tail.find(leak_line) != std::string::npos)) {
-            break;
-        }
-    }
+    ASSERT_NO_FATAL_FAILURE(finish_scene_close_checks(client));
+    const std::string log_tail = read_log_from(log_path, log_offset);
     EXPECT_EQ(log_tail.find(leak_line), std::string::npos) << "the closed scene's Scene_root outlived the close (" << log_path.string() << ")";
+    EXPECT_NE(log_tail.find(released_line), std::string::npos) << "no scene-close check line for '" << scene << "' in " << log_path.string();
+}
+
+// A clipboard copy keeps its material, so the closed scene's asset record
+// stays loaded and the styles of its materials stay with it: the watchdog
+// reports them as pins (doc/editor/asset_manager.md "The ownership flip").
+TEST_F(Mcp_test, close_scene_with_a_copied_styled_material_reports_no_leak)
+{
+    Mcp_env&          env    = Mcp_env::get();
+    Mcp_client&       client = env.client();
+    const std::string scene  = env.scene_name();
+
+    Mcp_client::Tool_result shape = client.call_tool("create_shape", json{
+        {"scene_name",  scene},
+        {"shape",       "box"},
+        {"name",        "styled box"},
+        {"motion_mode", "none"}
+    });
+    ASSERT_FALSE(shape.is_error) << shape.text;
+    ASSERT_TRUE(wait_until_idle(client, 30000));
+    Mcp_client::Tool_result assign = client.call_tool("assign_mesh_material", json{
+        {"scene_name",    scene},
+        {"mesh_name",     "styled box"},
+        {"material_name", "Titanium"}
+    });
+    ASSERT_FALSE(assign.is_error) << assign.text;
+    Mcp_client::Tool_result details = client.call_tool("get_node_details", json{{"scene_name", scene}, {"node_name", "styled box"}});
+    ASSERT_FALSE(details.is_error) << details.text;
+    Mcp_client::Tool_result copy = client.call_tool("clipboard_copy_nodes", json{
+        {"scene_name", scene},
+        {"node_ids",   json::array({details.payload.at("id")})}
+    });
+    ASSERT_FALSE(copy.is_error) << copy.text;
+    ASSERT_NO_FATAL_FAILURE(finish_scene_close_checks(client));
+
+    const std::filesystem::path log_path = std::filesystem::path{ERHE_MCP_TEST_REPO_ROOT} / "logs" / "log.txt";
+    std::error_code size_error;
+    const std::uintmax_t log_offset = std::filesystem::file_size(log_path, size_error);
+    ASSERT_FALSE(size_error) << "cannot read " << log_path.string();
+
+    Mcp_client::Tool_result close = client.call_tool("close_scene", json{{"scene_name", scene}});
+    ASSERT_FALSE(close.is_error) << close.text;
+
+    const std::string released_line = "tracked items of closed scene '" + scene + "' released";
+    ASSERT_NO_FATAL_FAILURE(finish_scene_close_checks(client));
+    const std::string log_tail = read_log_from(log_path, log_offset);
+    EXPECT_NE(log_tail.find("Style 'Brushed metal' of closed scene '" + scene + "' intentionally pinned"), std::string::npos)
+        << "the copied material did not keep its style (" << log_path.string() << ")";
+    EXPECT_EQ(log_tail.find("scene-close leak:"), std::string::npos) << "a pinned item is reported as a leak (" << log_path.string() << ")";
     EXPECT_NE(log_tail.find(released_line), std::string::npos) << "no scene-close check line for '" << scene << "' in " << log_path.string();
 }
 
@@ -1138,6 +1180,8 @@ TEST_F(Mcp_test, scene_close_and_reset_with_mesh_operations_and_import_in_flight
     Mcp_env&    env    = Mcp_env::get();
     Mcp_client& client = env.client();
 
+    ASSERT_NO_FATAL_FAILURE(finish_scene_close_checks(client));
+
     const std::filesystem::path log_path = std::filesystem::path{ERHE_MCP_TEST_REPO_ROOT} / "logs" / "log.txt";
     std::error_code size_error;
     const std::uintmax_t log_offset = std::filesystem::file_size(log_path, size_error);
@@ -1145,7 +1189,6 @@ TEST_F(Mcp_test, scene_close_and_reset_with_mesh_operations_and_import_in_flight
 
     constexpr int cycle_count = 8;
     constexpr int box_count   = 8;
-    std::vector<std::string> closed_scenes;
     for (int cycle = 0; cycle < cycle_count; ++cycle) {
         std::string scene = env.scene_name();
         if (cycle > 0) {
@@ -1223,7 +1266,6 @@ TEST_F(Mcp_test, scene_close_and_reset_with_mesh_operations_and_import_in_flight
             Mcp_client::Tool_result close = client.call_tool("close_scene", json{{"scene_name", scene}});
             ASSERT_FALSE(close.is_error) << close.text;
         }
-        closed_scenes.push_back(scene);
 
         ASSERT_TRUE(wait_until_idle(client, 60000)) << "cycle " << cycle << ": work did not settle after the close";
         const std::vector<std::string> names = scene_names(client);
@@ -1266,24 +1308,15 @@ TEST_F(Mcp_test, scene_close_and_reset_with_mesh_operations_and_import_in_flight
     EXPECT_GT(facets_before, 0);
     EXPECT_EQ(facet_count(), 4 * facets_before) << "the subdivision of a box in the new scene did not apply";
 
-    // Every closed scene is released once its in-flight tasks are done (the watchdog checks 60 frames after a close).
-    std::string log_tail;
-    for (int attempt = 0; attempt < 400; ++attempt) {
-        advance_frames(client, 1);
-        std::ifstream log_file{log_path, std::ios::binary};
-        log_file.seekg(static_cast<std::streamoff>(log_offset));
-        log_tail.assign(std::istreambuf_iterator<char>{log_file}, std::istreambuf_iterator<char>{});
-        bool all_checked = true;
-        for (const std::string& closed : closed_scenes) {
-            const bool released = log_tail.find("tracked items of closed scene '" + closed + "' released") != std::string::npos;
-            const bool leaked   = log_tail.find("scene-close leak: Scene_root '" + closed + "'") != std::string::npos;
-            all_checked = all_checked && (released || leaked);
-        }
-        if (all_checked) {
-            break;
-        }
-    }
+    // Every closed scene is released once its in-flight tasks are done.
+    ASSERT_NO_FATAL_FAILURE(finish_scene_close_checks(client));
+    const std::string log_tail = read_log_from(log_path, log_offset);
     EXPECT_EQ(log_tail.find("scene-close leak:"), std::string::npos) << "a closed scene outlived its close (" << log_path.string() << ")";
+    int released_count = 0;
+    for (std::size_t at = log_tail.find("tracked items of closed scene"); at != std::string::npos; at = log_tail.find("tracked items of closed scene", at + 1)) {
+        ++released_count;
+    }
+    EXPECT_EQ(released_count, cycle_count) << "one scene-close check line per closed scene (" << log_path.string() << ")";
 }
 
 // The active item (doc/editor/active_item.md): the last item a select_items
@@ -2552,6 +2585,22 @@ void advance_frames(Mcp_client& client, int frames)
     for (int i = 0; i < frames; ++i) {
         client.call_tool("advance_time", json{{"seconds", 0.016}});
     }
+}
+
+// Runs the frames after which the scene-close watchdog has reported every
+// scene closed so far. Scene names repeat between tests, so a test calls this
+// before its own close as well: an earlier scene's line is not its verdict.
+void finish_scene_close_checks(Mcp_client& client)
+{
+    ASSERT_TRUE(wait_until_idle(client, 60000));
+    advance_frames(client, 64); // the watchdog checks 60 idle frames after a close
+}
+
+[[nodiscard]] auto read_log_from(const std::filesystem::path& log_path, const std::uintmax_t offset) -> std::string
+{
+    std::ifstream log_file{log_path, std::ios::binary};
+    log_file.seekg(static_cast<std::streamoff>(offset));
+    return std::string{std::istreambuf_iterator<char>{log_file}, std::istreambuf_iterator<char>{}};
 }
 
 // True once get_async_status reports nothing in flight on two consecutive
