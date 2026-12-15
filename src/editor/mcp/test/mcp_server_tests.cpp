@@ -8147,6 +8147,35 @@ TEST_F(Mcp_test, physics_stopped_joint_bodies_moved_apart_play_without_a_kick)
     expect_body_at(chain, "apart_bob", {35.0, 8.0, 0.0}, "after the revert");
 }
 
+// create_shape with add_brush gives the node and its brush one name; a node name names the node.
+TEST_F(Mcp_test, node_details_by_name_prefer_the_node_to_its_brush)
+{
+    Mcp_env&           env    = Mcp_env::get();
+    Mcp_client&        client = env.client();
+    // A new scene holds its brushes before its nodes in the tree.
+    const std::vector<std::string> before = scene_names(client);
+    client.call_tool("create_scene", json::object());
+    advance_frames(client, 6);
+    std::string name;
+    for (const std::string& candidate : scene_names(client)) {
+        if (std::find(before.begin(), before.end(), candidate) == before.end()) {
+            name = candidate;
+        }
+    }
+    ASSERT_FALSE(name.empty());
+    Physics_play_scene scene{client, name};
+    scene.build("create_node",  json{{"name", "lookup_group"}});
+    scene.build("create_shape", json{
+        {"shape", "convex_hull"}, {"add_brush", true}, {"name", "lookup_shape"}, {"points", {{0.0, 0.0, 0.0}, {1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.3}}},
+        {"position", {1.0, 2.0, 3.0}}, {"parent_node_name", "lookup_group"}
+    });
+    const json details = scene.call("get_node_details", json{{"node_name", "lookup_shape"}});
+    ASSERT_TRUE(details.contains("world_transform")) << details.dump();
+    EXPECT_NEAR(details.at("world_transform").at("translation")[1].get<double>(), 2.0, 1.0e-4);
+    client.call_tool("close_scene", json{{"scene_name", name}});
+    advance_frames(client, 4);
+}
+
 // A joint side without a body is anchored where its node stands at the play's start (doc/editor/physics.md "What a play starts from").
 TEST_F(Mcp_test, physics_stopped_world_anchored_joint_moves_its_anchor_at_the_play)
 {

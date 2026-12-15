@@ -1582,7 +1582,11 @@ auto Mcp_server::query_node_details(const json& args) -> std::string
     // prims below it - is found too (C5). The caller's own arguments are what
     // the lookup reads, so `node_id` addresses the prim as readily as
     // `node_name` does.
-    const std::shared_ptr<erhe::Hierarchy> found_prim = find_prim_in_scene(*sr, args, "node_id", "node_name");
+    // A node goes before a brush of the same name.
+    std::shared_ptr<erhe::Hierarchy> found_prim = find_node_in_scene(*sr, args, "node_id", "node_name");
+    if (!found_prim) {
+        found_prim = find_prim_in_scene(*sr, args, "node_id", "node_name");
+    }
     if (!found_prim) {
         const std::size_t node_id = args.value("node_id", std::size_t{0});
         json r = make_text_content(
