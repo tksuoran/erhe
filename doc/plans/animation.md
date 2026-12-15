@@ -669,11 +669,21 @@ Part B, the sequence (S11 - S20).
 - S16 `Time_axis` factored out of `Animation_window` (T3); no behavior
   change. Checks: `--only-window`, a screenshot of the curve canvas equal to
   the one before the step.
+  The canvas shows clip-local time while the sequence is the source, so the axis
+  takes its scrub through the inverse of `get_clip_local_time()`.
 - S17 Timeline window, display and transport (T1, T2, T6, T8): toolbar,
   headers, canvas, playhead, scrub, selection, the inspector strip. Checks:
   `--only-timeline` clicks play and scrubs the ruler through the input
   tools, reads the playhead through MCP and screenshots a sequence with two
   tracks. Depends on S14, S16.
+  From the review after S15: the track and clip edits of
+  `mcp_server_sequence.cpp` move into functions both callers share, the first
+  one of them; selecting a clip sets the edit clip before the Animation window's
+  target, which otherwise turns the source to the preview; the scene pick of
+  P6 is private to the Animation window and is shared; a selection of several
+  clips follows `on_clips_changed()` as the edit clip does; the window builds
+  the lanes itself while the preview is the source; a loaded scene starts with
+  the preview as its source, and the window's Play chooses the sequence.
 - S18 Timeline window, direct manipulation (T4, T5, T7; A8 first). Checks:
   `--only-timeline-edit` drives a drop, a move, a trim, a retime, a
   duplicate and a split, reads each result and its one undo entry, reads a
@@ -682,6 +692,9 @@ Part B, the sequence (S11 - S20).
   From S14: no track mute or rename edit exists; a live drag needs the operation
   to take its "before" snapshot from the drag, and calls `on_clips_changed()` when
   it changes the clip count.
+  From the review after S15: a placement refusal names the blocking clip as
+  data, so a drag can stop at it; a drag step copies the arrangement twice and
+  builds the lanes once, which is the cost to look at with many clips.
 - S19 Frames (C2's `frame_rate`): the frame fields and snap to frame in
   both windows. Checks: `--only-timeline-frames`. Depends on S18.
 - S20 The sequence under the physics gate (E2, E3; the physics plan's B3,
