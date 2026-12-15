@@ -34,7 +34,6 @@ class Box3d_rigid_body;
 // | nested offset-center-of-mass         | ignored, errors           | Box3D carries the center of mass on the body
 // | rotated mesh inside a compound       | rotation ignored, warns   | b3CreateMeshShape takes a scale but no transform
 // | mesh on a dynamic body               | forced static, errors     | Box3D has no b3ComputeMeshMass
-// | penetration tolerance versus meshes  | ignored (boolean overlap) | no public hull-versus-mesh manifold
 // | non-uniform scale on sphere/capsule  | inscribed hull            | an ellipsoid is not representable
 // | non-uniform scale over a rotation    | approximated, warns       | the exact result is a shear; same as Jolt
 // | collision systems per world          | 64                        | interned into a uint64 bitset

@@ -34,10 +34,10 @@ a specific engine.
   shapes keep Jolt's default convex radius. `get_penetration_depth()`, the
   greatest penetration depth of two shapes at node-space transforms without a world or a body
   (0 when apart or touching). The Jolt backend runs `CollisionDispatch::sCollideShapeVsShape()`
-  and has no answer for two shapes that both hold a triangle surface (mesh, height field),
-  which Jolt does not collide; against one triangle mesh the depth is the deepest penetration
-  through one of its triangles. The Box3D and null backends have no answer for any pair (Box3D
-  geometry exists only on a body)
+  and the Box3D backend its own separation test (`doc/erhe/box3d_physics.md` "Overlap queries").
+  Neither has an answer for two shapes that both hold a triangle surface (mesh, height field),
+  which the engines do not collide; against one triangle mesh the depth is the deepest penetration
+  through one of its triangles. The null backend has no answer for any pair
 - `IConstraint` -- joint constraints: point-to-point and the generic six-DOF constraint
   (`Six_dof_constraint_settings`: per-axis limits incl. translation soft limits, position /
   velocity motors; frames in body node space, axes 0..2 translation, 3..5 rotation).
@@ -439,7 +439,6 @@ anything non-trivial here.
 | nested offset-center-of-mass         | ignored, errors           | Box3D carries the center of mass on the body |
 | rotated mesh inside a compound       | rotation ignored, warns   | `b3CreateMeshShape` takes a scale but no transform |
 | mesh on a dynamic body               | forced static, errors     | Box3D has no `b3ComputeMeshMass` |
-| penetration tolerance versus meshes  | ignored (boolean overlap) | no public hull-versus-mesh manifold |
 | non-uniform scale on sphere/capsule  | inscribed hull            | an ellipsoid is not representable |
 | non-uniform scale over a rotation    | approximated, warns       | the exact result is a shear; same as Jolt |
 | collision systems per world          | 64                        | interned into a uint64 bitset |
@@ -476,9 +475,8 @@ Backend-specific design notes:
   bits, since erhe's collision-system allow/deny lists cannot be expressed as bits. Per-pair
   collision exclusion (joint `enableCollision = false`) uses Box3D filter joints, which exist
   for exactly that.
-- **Trial-placement queries use the pairwise manifold functions.** Box3D's overlap queries are
-  boolean and `b3ShapeDistance` reports 0 for any overlap, so neither can express a penetration
-  tolerance; `b3ManifoldPoint::separation` can. See `box3d_overlap_query.hpp`.
+- **Trial-placement queries and `get_penetration_depth()` measure the separation themselves**
+  (`box3d_overlap_query.hpp`, `doc/erhe/box3d_physics.md` "Overlap queries").
 - **Shape geometry is read back from the live shapes** (`b3Shape_GetHull` and friends) rather
   than kept alongside: Box3D bakes a shape's creation transform and scale into the shape, so
   the getters return geometry already in the body frame.

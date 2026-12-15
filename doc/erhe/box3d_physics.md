@@ -241,17 +241,7 @@ bite.
 - **No Box3D query answers "would this penetrate by more than X".**
   `b3Body_OverlapShape` and the `b3Overlap*` family are boolean, and
   `b3ShapeDistance` reports distance 0 for ANY overlap however deep
-  (`b3DistanceOutput::distance`, "zero if overlapped"). The pairwise manifold
-  functions do: `b3ManifoldPoint::separation` is negative when penetrating.
-- **The manifold functions fix the argument order by shape type**: the sphere
-  is always B, the hull always A. The dispatch ranks the kinds and swaps the
-  pair (inverting the transform) when needed.
-- `b3LocalManifold::points` is a POINTER into a caller-owned buffer; set it and
-  pass the capacity.
-- **There is no public hull-versus-mesh manifold** (only
-  `b3CollideHullAndTriangle`, with no public way to iterate a mesh's
-  triangles), so a mesh can only be tested with the boolean `b3OverlapMesh`,
-  and the tolerance is ignored there. Warned once.
+  (`b3DistanceOutput::distance`, "zero if overlapped"). See "Overlap queries".
 - **The mover queries report less than a contact.** `b3World_CollideMover()`
   reports only shapes within the capsule's radius (separation at most zero)
   and `b3World_CastMover()` returns a fraction with no normal and ignores
@@ -271,6 +261,29 @@ bite.
   normal).
 - A `b3ShapeProxy` holds up to `B3_MAX_SHAPE_CAST_POINTS` points, which is
   `B3_MAX_HULL_VERTICES` (128), so every hull fits its proxy.
+
+### Overlap queries
+
+`get_separation()` (`box3d_overlap_query.hpp`) gives the signed separation of
+two shapes; the trial-placement queries compare it against their tolerance and
+`ICollision_shape::get_penetration_depth()` returns its negation.
+
+- **The pairwise manifold functions are not a depth query.** `b3CollideHulls()`
+  and `b3CollideTriangleAndHull()` clip and reduce contact points for the
+  solver: at deep or edge-on poses the points carry less than the real depth,
+  or there is no point at all while the shapes overlap by 10 cm
+  (`Penetration_depth.random_boxes*` in `test/test_penetration_depth.cpp`
+  compares against the separating axis depth).
+- A shape is a convex core and a radius (a sphere is a point, a capsule a
+  segment). Cores that are apart are measured with `b3ShapeDistance()`,
+  overlapping ones with the separating axis theorem over the faces and edge
+  pairs; the radii are subtracted.
+- A mesh is tested triangle by triangle (`b3QueryMesh()`), from either side of
+  the triangle. A shape wholly inside a closed mesh touches no triangle and does
+  not overlap it, as on Jolt.
+- `get_penetration_depth()` has no body, so it places the pieces of the two
+  shape descriptors itself (`append_cast_proxies()`, `append_meshes()`), with
+  the hull transform `b3CreateTransformedHullShape()` uses.
 
 ## Solver configuration
 

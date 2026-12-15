@@ -68,13 +68,18 @@ public:
 // Rotation carrying erhe's Axis onto Box3D's canonical +Y axis of revolution.
 [[nodiscard]] auto axis_rotation(Axis axis) -> b3Quat;
 
-// One convex piece of a shape for b3World_CastShape(): points in the cast's frame and a radius.
+// One convex piece of a shape: points in the query's frame and a radius, as b3World_CastShape() takes it.
 class Box3d_cast_proxy
 {
 public:
     std::array<b3Vec3, B3_MAX_SHAPE_CAST_POINTS> points{};
     int                                          count {0};
     float                                        radius{0.0f};
+
+    // The hull the points come from and its placement; null for a sphere (one point) or a capsule (two points).
+    const b3HullData* hull          {nullptr};
+    b3Transform       hull_transform{};
+    b3Vec3            hull_scale    {};
 };
 
 // Appends the hull's points placed as attach_hull_to_body() places them; nothing for a null hull.
@@ -113,6 +118,9 @@ public:
         const b3Transform&             transform,
         const glm::vec3&               scale
     ) const;
+
+    // The triangle meshes of this shape as attach_to_body() attaches them: with a scale and no transform.
+    virtual void append_meshes(std::vector<b3Mesh>& meshes, const glm::vec3& scale) const;
 
     // Mass, center and inertia in the shape's own local frame at the given
     // density. Mesh shapes report zero mass: Box3D has no b3ComputeMeshMass,

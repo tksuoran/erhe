@@ -19310,12 +19310,20 @@ def check_collision_scale(editor, directory):
                                           "position": [0.0, 1.0, -30.0], "motion_mode": "static"})
     editor.wait_idle()
     sphere_id = sphere.get("node_id", sphere.get("id"))
+    # Inside the sphere only once it reaches x 1.
+    sphere_probe = editor.call("level_place_pieces", {"scene_name": scene, "pieces": [
+        {"shape": "basic.block", "position": [1.1, 0.75, -30.0], "name": "sphere probe", "parameters": block}]})["pieces"][0]
+    editor.wait_idle()
+    sphere_before = overlaps(sphere_id, sphere_probe["id"])
     base_before = details(sphere_id)["physics"]["body_shape_base"]
     set_scale(sphere_id, [2.0, 1.0, 1.0])
     ok, detail = follows(sphere_id)
     base_after = details(sphere_id)["physics"]["body_shape_base"]
-    check("a sphere brush scaled (2, 1, 1), which a sphere shape cannot take: the body is the hull of its mesh at that scale",
-          ok and ("sphere" in base_before) and ("convex_hull" in base_after), f"{detail}, {base_before} -> {base_after}")
+    # Jolt's sphere takes no such scale, so the node gets the hull of its mesh; Box3D's takes it and attaches a hull itself.
+    check("a sphere brush scaled (2, 1, 1): the body is a hull at that scale, which reaches a probe the unscaled sphere did not",
+          ok and ("sphere" in base_before) and (("convex_hull" in base_after) or ("Box3d_sphere" in base_after))
+          and (not sphere_before) and overlaps(sphere_id, sphere_probe["id"]),
+          f"{detail}, {base_before} -> {base_after}")
     set_scale(sphere_id, [2.0, 2.0, 2.0])
     ok, detail = follows(sphere_id)
     check("the sphere scaled uniformly (2, 2, 2): the body is the sphere shape again", ok and ("sphere" in details(sphere_id)["physics"]["body_shape_base"]), detail)

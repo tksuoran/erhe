@@ -10,12 +10,11 @@
 #include <glm/gtc/constants.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 
+#include <array>
 #include <memory>
 
-// Trial-placement overlap queries. Box3D's own overlap entry points are
-// boolean, so these run the pairwise manifold functions and compare
-// b3ManifoldPoint::separation against the tolerance -- the tolerance behavior
-// is therefore the part most worth pinning down.
+// Trial-placement overlap queries. Physics engines answer overlap with a
+// boolean, so the tolerance behavior is the part most worth pinning down.
 
 namespace {
 
@@ -127,6 +126,18 @@ TEST_F(Overlap_query_fixture, mixed_shape_types_dispatch_in_either_argument_orde
 
     EXPECT_TRUE (m_world->would_bodies_intersect(*sphere_body, at(glm::vec3{0.0f}), *capsule_body, at(overlapping), tolerance));
     EXPECT_FALSE(m_world->would_bodies_intersect(*sphere_body, at(glm::vec3{0.0f}), *capsule_body, at(far_away), tolerance));
+}
+
+TEST_F(Overlap_query_fixture, touching_a_mesh_is_not_an_intersection)
+{
+    // The trial body rests on a floor quad at y = 0.
+    const std::array<float, 12>   points {-4.0f, 0.0f, -4.0f,   -4.0f, 0.0f, 4.0f,   4.0f, 0.0f, 4.0f,   4.0f, 0.0f, -4.0f};
+    const std::array<uint32_t, 6> indices{0, 1, 2,  0, 2, 3};
+    IRigid_body* floor_body = add_body(ICollision_shape::create_mesh_shape_shared(points.data(), 4, 3 * sizeof(float), indices.data(), 2));
+    IRigid_body* box_body   = add_body(ICollision_shape::create_box_shape_shared(glm::vec3{1.0f, 1.0f, 1.0f}));
+
+    EXPECT_FALSE(m_world->would_bodies_intersect(*box_body, at(glm::vec3{0.3f, 1.0f, 0.2f}), *floor_body, at(glm::vec3{0.0f}), tolerance));
+    EXPECT_TRUE (m_world->would_bodies_intersect(*box_body, at(glm::vec3{0.3f, 1.0f - (10.0f * tolerance), 0.2f}), *floor_body, at(glm::vec3{0.0f}), tolerance));
 }
 
 TEST_F(Overlap_query_fixture, rotation_of_the_trial_transform_is_respected)

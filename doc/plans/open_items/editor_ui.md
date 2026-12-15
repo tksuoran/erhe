@@ -21,12 +21,6 @@ physics: `doc/editor/physics.md`.
   `Active_scene_changed_message` (`Selection::get_active_scene_root()`,
   `doc/editor/selection.md` "The active scene"); no defect is known from
   it.
-- Box3D: `erhe_physics_tests` pass on it (177, Linux, 2026-12-14), body
-  shape swaps included. Left is a pass of its editor (a tree configured with
-  `-DERHE_PHYSICS_LIBRARY=box3d`): `physics_drag_joint_sweep.py --box3d`,
-  `physics_node_pose_gate.py`, `character_verify.py` and the scaling and
-  physics groups of `level_tools_verify.py`, each with `--editor`
-  (the gate takes the editor as its first argument).
 - `erhe::raytrace` hit filters (`doc/erhe/raytrace.md` "Hit filters"): the
   tinybvh and embree paths are verified only by `erhe_raytrace_tests` in
   macOS arm64 Debug scratch builds (tinybvh 55/55, embree 36/36 without the

@@ -1,175 +1,236 @@
 #include "erhe_physics/box3d/box3d_overlap_query.hpp"
-#include "erhe_physics/physics_log.hpp"
 
 #include <box3d/collision.h>
 
 #include <algorithm>
 #include <cfloat>
+#include <span>
+#include <vector>
 
 namespace erhe::physics {
 
 namespace {
 
-// b3LocalManifold points into a caller owned buffer. Four points is the most a
-// convex pair produces (B3_MAX_MANIFOLD_POINTS); Box3D's own contact solver
-// passes 32 because it also feeds mesh shapes through here, so this keeps the
-// same slack rather than assuming the tight bound.
-constexpr int manifold_point_capacity = 32;
-
-// Box3D fixes the argument order of its manifold functions by shape type: the
-// sphere is always B, the hull is always A. Ranking the kinds reproduces that
-// order, and the pair is swapped (with the transform inverted) when needed.
-[[nodiscard]] auto get_collide_rank(const Body_shape_geometry::Kind kind) -> int
-{
-    switch (kind) {
-        case Body_shape_geometry::Kind::sphere:  return 0;
-        case Body_shape_geometry::Kind::capsule: return 1;
-        case Body_shape_geometry::Kind::hull:    return 2;
-        default:                                 return 3;
-    }
-}
-
-// Minimum separation over the manifold, or FLT_MAX when the shapes produce no
-// manifold at all (fully separated). Negative means penetrating.
-[[nodiscard]] auto compute_min_separation(
-    const Body_shape_geometry& geometry_a,
-    const Body_shape_geometry& geometry_b,
-    const b3Transform          b_to_a
-) -> float
-{
-    b3LocalManifoldPoint points[manifold_point_capacity] = {};
-    b3LocalManifold      manifold                        = {};
-    manifold.points = points;
-
-    // These caches are pure inputs to the incremental solver; a zeroed cache
-    // means "no previous frame", which is what a one-shot query wants.
-    b3SimplexCache simplex_cache = {};
-    b3SATCache     sat_cache     = {};
-
-    switch (geometry_a.kind) {
-        case Body_shape_geometry::Kind::sphere: {
-            b3CollideSpheres(&manifold, manifold_point_capacity, &geometry_a.sphere, &geometry_b.sphere, b_to_a);
-            break;
-        }
-        case Body_shape_geometry::Kind::capsule: {
-            if (geometry_b.kind == Body_shape_geometry::Kind::sphere) {
-                b3CollideCapsuleAndSphere(&manifold, manifold_point_capacity, &geometry_a.capsule, &geometry_b.sphere, b_to_a);
-            } else {
-                b3CollideCapsules(&manifold, manifold_point_capacity, &geometry_a.capsule, &geometry_b.capsule, b_to_a);
-            }
-            break;
-        }
-        case Body_shape_geometry::Kind::hull: {
-            switch (geometry_b.kind) {
-                case Body_shape_geometry::Kind::sphere: {
-                    b3CollideHullAndSphere(&manifold, manifold_point_capacity, geometry_a.hull, &geometry_b.sphere, b_to_a, &simplex_cache);
-                    break;
-                }
-                case Body_shape_geometry::Kind::capsule: {
-                    b3CollideHullAndCapsule(&manifold, manifold_point_capacity, geometry_a.hull, &geometry_b.capsule, b_to_a, &simplex_cache);
-                    break;
-                }
-                default: {
-                    b3CollideHulls(&manifold, manifold_point_capacity, geometry_a.hull, geometry_b.hull, b_to_a, &sat_cache);
-                    break;
-                }
-            }
-            break;
-        }
-        default: {
-            return FLT_MAX;
-        }
-    }
-
-    float min_separation = FLT_MAX;
-    for (int i = 0; i < manifold.pointCount; ++i) {
-        min_separation = std::min(min_separation, manifold.points[i].separation);
-    }
-    return min_separation;
-}
-
-// Point cloud approximating a convex shape, for the boolean mesh fallback.
-class Convex_proxy_points
+// An edge of a core. A hull edge is the support of the hull exactly for the directions between its two face normals.
+class Core_edge
 {
 public:
-    b3Vec3 points[B3_MAX_SHAPE_CAST_POINTS] = {};
-    int    count                            {0};
-    float  radius                           {0.0f};
+    b3Vec3 point;
+    b3Vec3 direction;
+    b3Vec3 normal_1{};
+    b3Vec3 normal_2{};
+    bool   is_hull_edge{false};
 };
 
-// Builds the proxy in the frame given by to_mesh_frame, since b3OverlapMesh
-// compares the mesh (at identity) against the proxy as handed in.
-[[nodiscard]] auto make_convex_proxy_points(
-    const Body_shape_geometry& geometry,
-    const b3Transform          to_mesh_frame
-) -> Convex_proxy_points
+// The convex set a shape is after its radius is taken off: a point, a segment, a triangle or a hull.
+class Convex_core
 {
-    Convex_proxy_points proxy;
+public:
+    void clear()
+    {
+        points.clear();
+        planes.clear();
+        edges.clear();
+        radius = 0.0f;
+    }
+
+    std::vector<b3Vec3>    points;
+    std::vector<b3Plane>   planes;
+    std::vector<Core_edge> edges;
+    float                  radius{0.0f};
+};
+
+void set_triangle_core(Convex_core& core, const b3Vec3& a, const b3Vec3& b, const b3Vec3& c)
+{
+    core.clear();
+    core.points.insert(core.points.end(), {a, b, c});
+    const b3Vec3 normal = b3Normalize(b3Cross(b3Sub(b, a), b3Sub(c, a)));
+    const float  offset = b3Dot(normal, a);
+    core.planes.push_back(b3Plane{.normal = normal,        .offset =  offset});
+    core.planes.push_back(b3Plane{.normal = b3Neg(normal), .offset = -offset});
+    core.edges.push_back(Core_edge{.point = a, .direction = b3Normalize(b3Sub(b, a))});
+    core.edges.push_back(Core_edge{.point = b, .direction = b3Normalize(b3Sub(c, b))});
+    core.edges.push_back(Core_edge{.point = c, .direction = b3Normalize(b3Sub(a, c))});
+}
+
+// The core of a sphere, capsule or hull, placed by the transform; empty for any other kind.
+void set_convex_core(Convex_core& core, const Body_shape_geometry& geometry, const b3Transform& transform)
+{
+    core.clear();
     switch (geometry.kind) {
         case Body_shape_geometry::Kind::sphere: {
-            proxy.points[0] = b3TransformPoint(to_mesh_frame, geometry.sphere.center);
-            proxy.count     = 1;
-            proxy.radius    = geometry.sphere.radius;
+            core.points.push_back(b3TransformPoint(transform, geometry.sphere.center));
+            core.radius = geometry.sphere.radius;
             break;
         }
         case Body_shape_geometry::Kind::capsule: {
-            proxy.points[0] = b3TransformPoint(to_mesh_frame, geometry.capsule.center1);
-            proxy.points[1] = b3TransformPoint(to_mesh_frame, geometry.capsule.center2);
-            proxy.count     = 2;
-            proxy.radius    = geometry.capsule.radius;
+            const b3Vec3 a = b3TransformPoint(transform, geometry.capsule.center1);
+            const b3Vec3 b = b3TransformPoint(transform, geometry.capsule.center2);
+            core.points.push_back(a);
+            core.points.push_back(b);
+            core.edges.push_back(Core_edge{.point = a, .direction = b3Normalize(b3Sub(b, a))});
+            core.radius = geometry.capsule.radius;
             break;
         }
         case Body_shape_geometry::Kind::hull: {
-            const b3Vec3* hull_points = b3GetHullPoints(geometry.hull);
-            if (hull_points == nullptr) {
-                break;
+            const b3HullData&      hull       = *geometry.hull;
+            const b3Vec3*          points     = b3GetHullPoints(&hull);
+            const b3Plane*         planes     = b3GetHullPlanes(&hull);
+            const b3HullHalfEdge*  half_edges = b3GetHullEdges(&hull);
+            for (int i = 0; i < hull.vertexCount; ++i) {
+                core.points.push_back(b3TransformPoint(transform, points[i]));
             }
-            static_assert(B3_MAX_SHAPE_CAST_POINTS >= B3_MAX_HULL_VERTICES, "every hull fits a shape proxy");
-            for (int i = 0; i < geometry.hull->vertexCount; ++i) {
-                proxy.points[i] = b3TransformPoint(to_mesh_frame, hull_points[i]);
+            for (int i = 0; i < hull.faceCount; ++i) {
+                const b3Vec3 normal = b3RotateVector(transform.q, planes[i].normal);
+                core.planes.push_back(b3Plane{.normal = normal, .offset = planes[i].offset + b3Dot(normal, transform.p)});
             }
-            proxy.count = geometry.hull->vertexCount;
+            // The two half edges of an edge are adjacent.
+            for (int i = 0; (i + 1) < hull.edgeCount; i += 2) {
+                const b3HullHalfEdge& edge = half_edges[i];
+                const b3HullHalfEdge& twin = half_edges[i + 1];
+                const b3Vec3&         a    = core.points[edge.origin];
+                const b3Vec3&         b    = core.points[twin.origin];
+                core.edges.push_back(
+                    Core_edge{
+                        .point        = a,
+                        .direction    = b3Normalize(b3Sub(b, a)),
+                        .normal_1     = core.planes[edge.face].normal,
+                        .normal_2     = core.planes[twin.face].normal,
+                        .is_hull_edge = true
+                    }
+                );
+            }
             break;
         }
         default: {
             break;
         }
     }
-    return proxy;
 }
 
-bool g_mesh_tolerance_warning_logged = false;
+[[nodiscard]] auto get_min_projection(const std::span<const b3Vec3> points, const b3Vec3& axis) -> float
+{
+    float result = FLT_MAX;
+    for (const b3Vec3& point : points) {
+        result = std::min(result, b3Dot(axis, point));
+    }
+    return result;
+}
 
-// Box3D publishes no hull-versus-mesh manifold (only b3CollideHullAndTriangle,
-// with no public way to iterate a mesh's triangles), so a mesh can only be
-// tested with the boolean b3OverlapMesh. That ignores the penetration
-// tolerance: a touching contact reads as an intersection. Rarely reached --
-// meshes are static or kinematic here, and trial placement moves a dynamic
-// body.
-[[nodiscard]] auto mesh_overlaps_convex(
+[[nodiscard]] auto get_max_plane_separation(const Convex_core& planes_of, const Convex_core& points_of) -> float
+{
+    float result = -FLT_MAX;
+    for (const b3Plane& plane : planes_of.planes) {
+        result = std::max(result, get_min_projection(points_of.points, plane.normal) - plane.offset);
+    }
+    return result;
+}
+
+// Whether the edge is the support of its core in the direction of the axis, which is perpendicular to the edge.
+[[nodiscard]] auto is_support(const Core_edge& edge, const b3Vec3& axis) -> bool
+{
+    // Between the normals: the axis is on the second normal's side of the first one, and the other way round.
+    const b3Vec3 side_1 = b3Cross(edge.normal_1, edge.direction);
+    const b3Vec3 side_2 = b3Cross(edge.normal_2, edge.direction);
+    const float  span_1 = b3Dot(side_1, edge.normal_2);
+    const float  span_2 = b3Dot(side_2, edge.normal_1);
+    return ((b3Dot(side_1, axis) * span_1) >= 0.0f) && ((b3Dot(side_2, axis) * span_2) >= 0.0f);
+}
+
+// Separation along one axis that points from A to B, or -FLT_MAX when a hull edge is not the support along it.
+[[nodiscard]] auto get_edge_separation(
+    const Convex_core& a, const Core_edge& edge_a,
+    const Convex_core& b, const Core_edge& edge_b,
+    const b3Vec3&      axis
+) -> float
+{
+    const b3Vec3 opposite = b3Neg(axis);
+    if ((edge_a.is_hull_edge && !is_support(edge_a, axis)) || (edge_b.is_hull_edge && !is_support(edge_b, opposite))) {
+        return -FLT_MAX;
+    }
+    const float max_a = edge_a.is_hull_edge ? b3Dot(axis, edge_a.point) : -get_min_projection(a.points, opposite);
+    const float min_b = edge_b.is_hull_edge ? b3Dot(axis, edge_b.point) :  get_min_projection(b.points, axis);
+    return min_b - max_a;
+}
+
+// Separating axis theorem on the cores without their radii: the negated penetration depth when they overlap.
+[[nodiscard]] auto get_core_axis_separation(const Convex_core& a, const Convex_core& b) -> float
+{
+    constexpr float parallel_edges = 1.0e-3f; // sine of the angle below which two edges give no axis of their own
+
+    float result = std::max(get_max_plane_separation(a, b), get_max_plane_separation(b, a));
+    if (result > 0.0f) {
+        return result;
+    }
+    for (const Core_edge& edge_a : a.edges) {
+        for (const Core_edge& edge_b : b.edges) {
+            const b3Vec3 cross  = b3Cross(edge_a.direction, edge_b.direction);
+            const float  length = b3Length(cross);
+            if (length < parallel_edges) {
+                continue;
+            }
+            const b3Vec3 axis = b3MulSV(1.0f / length, cross);
+            result = std::max(result, get_edge_separation(a, edge_a, b, edge_b, axis));
+            result = std::max(result, get_edge_separation(a, edge_a, b, edge_b, b3Neg(axis)));
+        }
+    }
+    return (result == -FLT_MAX) ? 0.0f : result; // no axis: two points or parallel segments that meet
+}
+
+[[nodiscard]] auto get_core_separation(const Convex_core& a, const Convex_core& b) -> float
+{
+    if (a.points.empty() || b.points.empty()) {
+        return FLT_MAX;
+    }
+    const float radius = a.radius + b.radius;
+    if (radius > 0.0f) {
+        // Cores that are apart are separated by their distance, which no face or edge axis need have.
+        const b3DistanceInput input{
+            .proxyA    = b3ShapeProxy{.points = a.points.data(), .count = static_cast<int>(a.points.size()), .radius = 0.0f},
+            .proxyB    = b3ShapeProxy{.points = b.points.data(), .count = static_cast<int>(b.points.size()), .radius = 0.0f},
+            .transform = b3Transform_identity,
+            .useRadii  = false
+        };
+        b3SimplexCache cache    = {};
+        const float    distance = b3ShapeDistance(&input, &cache, nullptr, 0).distance;
+        if (distance > 1.0e-5f) {
+            return distance - radius;
+        }
+    }
+    return get_core_axis_separation(a, b) - radius;
+}
+
+class Mesh_query_context
+{
+public:
+    const Convex_core& convex;
+    Convex_core&       triangle;
+    float              min_separation{FLT_MAX};
+};
+
+auto mesh_triangle_callback(const b3Vec3 a, const b3Vec3 b, const b3Vec3 c, const int triangle_index, void* context) -> bool
+{
+    static_cast<void>(triangle_index);
+    Mesh_query_context& query = *static_cast<Mesh_query_context*>(context);
+    set_triangle_core(query.triangle, a, b, c);
+    query.min_separation = std::min(query.min_separation, get_core_separation(query.triangle, query.convex));
+    return true;
+}
+
+static thread_local Convex_core t_core_a;
+static thread_local Convex_core t_core_b;
+
+[[nodiscard]] auto get_mesh_separation(
     const Body_shape_geometry& mesh_geometry,
     const Body_shape_geometry& convex_geometry,
-    const b3Transform          convex_to_mesh
-) -> bool
+    const b3Transform&         convex_to_mesh
+) -> float
 {
-    const Convex_proxy_points proxy_points = make_convex_proxy_points(convex_geometry, convex_to_mesh);
-    if (proxy_points.count == 0) {
-        return false;
-    }
-    if (!g_mesh_tolerance_warning_logged) {
-        log_physics->warn(
-            "box3d: trial-placement overlap against a mesh shape is a boolean test and ignores the "
-            "penetration tolerance; Box3D publishes no hull-versus-mesh manifold"
-        );
-        g_mesh_tolerance_warning_logged = true;
-    }
-
-    const b3ShapeProxy proxy{
-        .points = proxy_points.points,
-        .count  = proxy_points.count,
-        .radius = proxy_points.radius
-    };
-    return b3OverlapMesh(&mesh_geometry.mesh, b3Transform_identity, &proxy);
+    set_convex_core(t_core_b, convex_geometry, convex_to_mesh);
+    Mesh_query_context context{.convex = t_core_b, .triangle = t_core_a};
+    const b3AABB bounds = b3AABB_Transform(convex_to_mesh, get_local_aabb(convex_geometry));
+    b3QueryMesh(&mesh_geometry.mesh, bounds, mesh_triangle_callback, &context);
+    return context.min_separation;
 }
 
 } // anonymous namespace
@@ -236,34 +297,26 @@ auto get_local_aabb(const Body_shape_geometry& geometry) -> b3AABB
     }
 }
 
-auto shapes_intersect(
+auto get_separation(
     const Body_shape_geometry& geometry_a,
     const Body_shape_geometry& geometry_b,
-    const b3Transform          b_to_a,
-    const float                penetration_tolerance
-) -> bool
+    const b3Transform&         b_to_a
+) -> float
 {
     const bool a_is_mesh = (geometry_a.kind == Body_shape_geometry::Kind::mesh);
     const bool b_is_mesh = (geometry_b.kind == Body_shape_geometry::Kind::mesh);
     if (a_is_mesh && b_is_mesh) {
-        // Box3D never collides two meshes either (both are static geometry).
-        return false;
+        return FLT_MAX; // Box3D never collides two meshes either (both are static geometry)
     }
     if (a_is_mesh) {
-        return mesh_overlaps_convex(geometry_a, geometry_b, b_to_a);
+        return get_mesh_separation(geometry_a, geometry_b, b_to_a);
     }
     if (b_is_mesh) {
-        return mesh_overlaps_convex(geometry_b, geometry_a, b3InvertTransform(b_to_a));
+        return get_mesh_separation(geometry_b, geometry_a, b3InvertTransform(b_to_a));
     }
-
-    // Box3D fixes the type order, so swap the pair (and the transform with it)
-    // when B outranks A.
-    const bool  swap           = get_collide_rank(geometry_b.kind) > get_collide_rank(geometry_a.kind);
-    const float min_separation = swap
-        ? compute_min_separation(geometry_b, geometry_a, b3InvertTransform(b_to_a))
-        : compute_min_separation(geometry_a, geometry_b, b_to_a);
-
-    return min_separation < -penetration_tolerance;
+    set_convex_core(t_core_a, geometry_a, b3Transform_identity);
+    set_convex_core(t_core_b, geometry_b, b_to_a);
+    return get_core_separation(t_core_a, t_core_b);
 }
 
 } // namespace erhe::physics

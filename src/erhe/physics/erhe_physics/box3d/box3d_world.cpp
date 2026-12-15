@@ -541,7 +541,8 @@ auto Box3d_world::bodies_intersect_at(
         const Body_shape_geometry geometry_a = get_body_shape_geometry(shape_id_a);
         for (const b3ShapeId shape_id_b : body_b.get_shape_ids()) {
             const Body_shape_geometry geometry_b = get_body_shape_geometry(shape_id_b);
-            if (shapes_intersect(geometry_a, geometry_b, b_to_a, penetration_tolerance)) {
+            // Touching shapes (separation >= -tolerance) do not intersect.
+            if (get_separation(geometry_a, geometry_b, b_to_a) < -penetration_tolerance) {
                 return true;
             }
         }

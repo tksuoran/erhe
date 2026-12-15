@@ -103,6 +103,13 @@ void Box3d_mesh_shape::attach_to_body(
     context.shape_ids->push_back(shape_id);
 }
 
+void Box3d_mesh_shape::append_meshes(std::vector<b3Mesh>& meshes, const glm::vec3& scale) const
+{
+    if (m_mesh != nullptr) {
+        meshes.push_back(b3Mesh{.data = m_mesh, .scale = to_box3d(scale)});
+    }
+}
+
 auto Box3d_mesh_shape::is_convex() const -> bool
 {
     return false;

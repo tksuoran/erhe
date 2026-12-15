@@ -1,4 +1,5 @@
 #include "erhe_physics/box3d/box3d_collision_shape.hpp"
+#include "erhe_physics/box3d/box3d_overlap_query.hpp"
 #include "erhe_physics/box3d/glm_conversions.hpp"
 #include "erhe_physics/physics_log.hpp"
 
@@ -78,6 +79,10 @@ auto Box3d_collision_shape::contains_mesh() const -> bool
 }
 
 void Box3d_collision_shape::append_cast_proxies(std::vector<Box3d_cast_proxy>&, const b3Transform&, const glm::vec3&) const
+{
+}
+
+void Box3d_collision_shape::append_meshes(std::vector<b3Mesh>&, const glm::vec3&) const
 {
 }
 
@@ -165,6 +170,9 @@ void append_hull_cast_proxy(
     const b3Vec3* points = b3GetHullPoints(hull);
     proxy.count  = std::min(hull->vertexCount, static_cast<int>(proxy.points.size()));
     proxy.radius = 0.0f;
+    proxy.hull           = hull;
+    proxy.hull_transform = transform;
+    proxy.hull_scale     = to_box3d(scale);
     for (int i = 0; i < proxy.count; ++i) {
         // Scale before rotation, as b3CreateTransformedHullShape() applies it.
         const b3Vec3 scaled = to_box3d(scale * from_box3d(points[i]));
@@ -612,17 +620,68 @@ auto ICollision_shape::create_tapered_cylinder_shape_shared(
     return std::make_shared<Box3d_tapered_cylinder_shape>(axis, bottom_radius, top_radius, length);
 }
 
+namespace {
+
+// The geometry of a shape in its node's frame, as a body of that shape would hold it.
+class Placed_shape_geometry
+{
+public:
+    explicit Placed_shape_geometry(const Box3d_collision_shape& shape)
+    {
+        std::vector<Box3d_cast_proxy> proxies;
+        std::vector<b3Mesh>           meshes;
+        shape.append_cast_proxies(proxies, b3Transform_identity, glm::vec3{1.0f});
+        shape.append_meshes(meshes, glm::vec3{1.0f});
+        pieces.reserve(proxies.size() + meshes.size());
+        for (const Box3d_cast_proxy& proxy : proxies) {
+            Body_shape_geometry& piece = pieces.emplace_back();
+            if (proxy.hull != nullptr) {
+                const Box3d_hull& hull = m_hulls.emplace_back(b3CloneAndTransformHull(proxy.hull, proxy.hull_transform, proxy.hull_scale));
+                piece.kind = hull.is_valid() ? Body_shape_geometry::Kind::hull : Body_shape_geometry::Kind::unsupported;
+                piece.hull = hull.get();
+            } else if (proxy.count == 1) {
+                piece.kind   = Body_shape_geometry::Kind::sphere;
+                piece.sphere = b3Sphere{.center = proxy.points[0], .radius = proxy.radius};
+            } else {
+                piece.kind    = Body_shape_geometry::Kind::capsule;
+                piece.capsule = b3Capsule{.center1 = proxy.points[0], .center2 = proxy.points[1], .radius = proxy.radius};
+            }
+        }
+        for (const b3Mesh& mesh : meshes) {
+            Body_shape_geometry& piece = pieces.emplace_back();
+            piece.kind = Body_shape_geometry::Kind::mesh;
+            piece.mesh = mesh;
+        }
+    }
+
+    std::vector<Body_shape_geometry> pieces;
+
+private:
+    std::vector<Box3d_hull> m_hulls;
+};
+
+} // anonymous namespace
+
 auto ICollision_shape::get_penetration_depth(
     const ICollision_shape& shape_a, const Transform& transform_a,
     const ICollision_shape& shape_b, const Transform& transform_b
 ) -> std::optional<float>
 {
-    // A shape's Box3D geometry exists only once it is attached to a body (box3d_collision_shape.hpp).
-    static_cast<void>(shape_a);
-    static_cast<void>(transform_a);
-    static_cast<void>(shape_b);
-    static_cast<void>(transform_b);
-    return std::nullopt;
+    const Box3d_collision_shape& box3d_a = static_cast<const Box3d_collision_shape&>(shape_a);
+    const Box3d_collision_shape& box3d_b = static_cast<const Box3d_collision_shape&>(shape_b);
+    if (box3d_a.contains_mesh() && box3d_b.contains_mesh()) {
+        return std::nullopt;
+    }
+    const Placed_shape_geometry geometry_a{box3d_a};
+    const Placed_shape_geometry geometry_b{box3d_b};
+    const b3Transform           b_to_a = b3InvMulTransforms(to_box3d(transform_a), to_box3d(transform_b));
+    float depth = 0.0f;
+    for (const Body_shape_geometry& piece_a : geometry_a.pieces) {
+        for (const Body_shape_geometry& piece_b : geometry_b.pieces) {
+            depth = std::max(depth, -get_separation(piece_a, piece_b, b_to_a));
+        }
+    }
+    return depth;
 }
 
 } // namespace erhe::physics

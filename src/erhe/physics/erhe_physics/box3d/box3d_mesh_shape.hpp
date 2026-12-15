@@ -26,6 +26,7 @@ public:
     Box3d_mesh_shape& operator=(const Box3d_mesh_shape&) = delete;
 
     void attach_to_body(Shape_attach_context& context, const b3Transform& local_transform, const glm::vec3& scale) const override;
+    void append_meshes(std::vector<b3Mesh>& meshes, const glm::vec3& scale) const override;
 
     [[nodiscard]] auto is_convex     () const -> bool                 override;
     [[nodiscard]] auto contains_mesh () const -> bool                 override;
