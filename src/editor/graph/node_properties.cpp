@@ -264,15 +264,6 @@ void Node_properties_window::graph_editor_node_properties(Graph_editor_window_ba
 {
     m_property_editor.push_group({Property_row_id::graph_editor_node, reinterpret_cast<std::uintptr_t>(node.get())}, fmt::format("Node {}", node->get_name()), ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_Framed, 0.0f);
 
-    m_property_editor.add_entry(Property_row_id::graph_name, "Name", [node]() {
-        std::string name = node->get_name();
-        const bool enter_pressed = ImGui::InputText("##name", &name, ImGuiInputTextFlags_EnterReturnsTrue);
-        if (enter_pressed || ImGui::IsItemDeactivatedAfterEdit()) {
-            if (name != node->get_name()) {
-                node->set_name(name);
-            }
-        }
-    });
     m_property_editor.add_entry(Property_row_id::graph_type, "Type",   [node]() { ImGui::TextUnformatted(node->get_factory_type_name().c_str()); });
     m_property_editor.add_entry(Property_row_id::graph_id_2, "Id",     [node]() { ImGui::Text("%u", static_cast<unsigned int>(node->get_id())); });
     m_property_editor.add_entry(Property_row_id::graph_window, "Window", [&window]() { ImGui::TextUnformatted(window.get_title().c_str()); });
@@ -281,63 +272,6 @@ void Node_properties_window::graph_editor_node_properties(Graph_editor_window_ba
         float xy[2] = {position.x, position.y};
         if (ImGui::DragFloat2("##position", xy, 1.0f)) {
             window.set_node_position(*node.get(), ImVec2{xy[0], xy[1]});
-        }
-    });
-    m_property_editor.add_entry(Property_row_id::graph_size_2, "Size", [&window, node]() {
-        // Requested node size in canvas units; automatic (content-derived)
-        // when unset, in which case the drags start from the actual on-canvas
-        // extent. Content is not scaled - the node just gets more room (a
-        // wider center column, empty space below the content).
-        const ImVec2 actual_size = window.get_node_size(*node.get());
-        float size[2] = {
-            (node->get_ui_width()  > 0.0f) ? node->get_ui_width()  : actual_size.x,
-            (node->get_ui_height() > 0.0f) ? node->get_ui_height() : actual_size.y
-        };
-        const float auto_button_width = ImGui::CalcTextSize("Auto").x + (2.0f * ImGui::GetStyle().FramePadding.x);
-        ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - auto_button_width - ImGui::GetStyle().ItemSpacing.x);
-        if (ImGui::DragFloat2("##size", size, 1.0f, 0.0f, 4096.0f, "%.0f")) {
-            node->set_ui_size(size[0], size[1]);
-        }
-        ImGui::SameLine();
-        const bool is_automatic = (node->get_ui_width() <= 0.0f) && (node->get_ui_height() <= 0.0f);
-        ImGui::BeginDisabled(is_automatic);
-        if (ImGui::Button("Auto")) {
-            node->set_ui_size(0.0f, 0.0f);
-        }
-        ImGui::EndDisabled();
-    });
-    m_property_editor.add_entry(Property_row_id::graph_pin_labels, "Pin labels", [node]() {
-        // Width of the pin label columns on the node edges (canvas units);
-        // labels wider than this clip. 0 shows the labels on pin hover only.
-        float width = node->get_pin_label_width();
-        if (ImGui::DragFloat("##pin_label_width", &width, 1.0f, 0.0f, 400.0f, (width > 0.0f) ? "%.0f" : "On hover")) {
-            node->set_pin_label_width(width);
-        }
-    });
-    // Pin layout: only left / right are implemented by the node renderer, so
-    // the combos offer just those two edges (unlike the shader graph's).
-    m_property_editor.add_entry(Property_row_id::graph_inputs_2, "Inputs", [node]() {
-        if (ImGui::BeginCombo("##inputs", get_node_edge_name(node->get_input_pin_edge()))) {
-            for (int edge : {Node_edge::left, Node_edge::right}) {
-                bool selected = (node->get_input_pin_edge() == edge);
-                ImGui::Selectable(get_node_edge_name(edge), &selected, ImGuiSelectableFlags_None);
-                if (selected) {
-                    node->set_input_pin_edge(edge);
-                }
-            }
-            ImGui::EndCombo();
-        }
-    });
-    m_property_editor.add_entry(Property_row_id::graph_outputs_2, "Outputs", [node]() {
-        if (ImGui::BeginCombo("##outputs", get_node_edge_name(node->get_output_pin_edge()))) {
-            for (int edge : {Node_edge::left, Node_edge::right}) {
-                bool selected = (node->get_output_pin_edge() == edge);
-                ImGui::Selectable(get_node_edge_name(edge), &selected, ImGuiSelectableFlags_None);
-                if (selected) {
-                    node->set_output_pin_edge(edge);
-                }
-            }
-            ImGui::EndCombo();
         }
     });
     // Ports that grow (doc/editor/texture_graph.md): the change is an undoable operation, run out of the ImGui iteration.
@@ -363,20 +297,15 @@ void Node_properties_window::graph_editor_node_properties(Graph_editor_window_ba
             }
         });
     }
-    if (node->get_property_owner_type() != Graph_editor_node::property_owner_type()) {
-        // Registered parameter properties (D27) draw as generic rows: value
-        // source, reset to default, expressions, Property_set_operation
-        // undo. What is not a property (Asset_reference combos, stats)
-        // draws through unregistered_parameters_imgui().
-        m_dependency_rows.add_rows(m_property_editor, std::vector<std::shared_ptr<erhe::Item_base>>{node});
-        if (node->has_unregistered_parameters()) {
-            m_property_editor.add_entry(Property_row_id::graph_extra, "Extra", [this, node]() {
-                node->unregistered_parameters_imgui(m_context);
-            });
-        }
-    } else {
+    // The name, the node layout and the kind's registered parameters (D27).
+    m_dependency_rows.add_rows(m_property_editor, std::vector<std::shared_ptr<erhe::Item_base>>{node});
+    if (node->get_property_owner_type() == Graph_editor_node::property_owner_type()) { // a kind without parameter properties
         m_property_editor.add_entry(Property_row_id::graph_parameters, "Parameters", [this, node]() {
             node->properties_imgui(m_context);
+        });
+    } else if (node->has_unregistered_parameters()) {
+        m_property_editor.add_entry(Property_row_id::graph_extra, "Extra", [this, node]() {
+            node->unregistered_parameters_imgui(m_context);
         });
     }
 

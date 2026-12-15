@@ -7307,6 +7307,75 @@ TEST_F(Mcp_test, graph_material_name_resolves_in_the_scene_of_the_graph)
     advance_frames(client, 3);
 }
 
+// The canvas layout of a graph node is registered properties of
+// Graph_editor_node (doc/erhe/property_system.md section 4.5): a kind with
+// parameter properties (box) and one without (passthrough) list them, a write
+// reaches the node, and undo takes it back.
+TEST_F(Mcp_test, graph_node_layout_is_undoable_properties)
+{
+    Mcp_env&    env    = Mcp_env::get();
+    Mcp_client& client = env.client();
+
+    ASSERT_FALSE(client.call_tool("create_graph_mesh", json{{"name", "layout graph"}, {"scene_name", env.scene_name()}}).is_error);
+    for (const char* const type : {"box", "passthrough"}) {
+        Mcp_client::Tool_result added = client.call_tool("geometry_graph_add_node", json{{"type", type}});
+        ASSERT_FALSE(added.is_error) << added.text;
+        const int node_id = added.payload.value("id", 0);
+        advance_frames(client, 2);
+
+        const auto layout = [&client, node_id]() -> json {
+            Mcp_client::Tool_result result = client.call_tool("geometry_graph_set_node_layout", json{{"node_id", node_id}});
+            EXPECT_FALSE(result.is_error) << result.text;
+            return result.payload;
+        };
+        const auto undo_depth = [&client]() -> std::size_t {
+            return client.call_tool("get_undo_redo_stack", json::object()).payload.at("undo").size();
+        };
+        const json        layout_before = layout();
+        const std::size_t depth_before  = undo_depth();
+
+        const std::pair<const char*, const char*> writes[] = {
+            {"node_size",       "420 260"},
+            {"pin_label_width", "90"},
+            {"input_pin_edge",  "Right"},
+            {"output_pin_edge", "Left"}
+        };
+        for (const auto& [name, value] : writes) {
+            Mcp_client::Tool_result set = client.call_tool("set_item_property", json{{"item_id", node_id}, {"property", name}, {"value", value}});
+            ASSERT_FALSE(set.is_error) << type << " " << name << ": " << set.text;
+            advance_frames(client, 2);
+        }
+        const json layout_after = layout();
+        EXPECT_FLOAT_EQ(layout_after.value("width",           0.0f), 420.0f) << type;
+        EXPECT_FLOAT_EQ(layout_after.value("height",          0.0f), 260.0f) << type;
+        EXPECT_FLOAT_EQ(layout_after.value("pin_label_width", 0.0f),  90.0f) << type;
+        EXPECT_EQ(layout_after.value("input_edge",  ""), "right") << type;
+        EXPECT_EQ(layout_after.value("output_edge", ""), "left")  << type;
+        EXPECT_EQ(undo_depth(), depth_before + std::size(writes)) << type;
+
+        for (std::size_t i = 0; i < std::size(writes); ++i) {
+            ASSERT_FALSE(client.call_tool("undo", json::object()).is_error);
+            advance_frames(client, 2);
+        }
+        EXPECT_EQ(layout(), layout_before) << type;
+
+        // The window draws the registered rows, the name once.
+        ASSERT_FALSE(client.call_tool("geometry_graph_select_nodes", json{{"node_ids", json::array({node_id})}}).is_error);
+        advance_frames(client, 4);
+        Mcp_client::Tool_result items = client.call_tool("get_imgui_items", json{{"window", "Node Properties"}, {"visible_only", false}, {"limit", 200}});
+        ASSERT_FALSE(items.is_error) << items.text;
+        int  name_rows    = 0;
+        bool layout_group = false;
+        for (const json& item : items.payload.at("items")) {
+            const std::string label = item.value("display_label", item.value("label", ""));
+            name_rows    += ((label == "Name") || (label == "* Name")) ? 1 : 0; // "*": differs from the default
+            layout_group = layout_group || (label.find("Node Layout") != std::string::npos);
+        }
+        EXPECT_EQ(name_rows, 1) << type << ": " << items.text;
+        EXPECT_TRUE(layout_group) << type << ": " << items.text;
+    }
+}
+
 // A registered mesh mirrored by its scale moves to the draw lists of the other
 // winding and back (doc/erhe/draw_list_renderer.md R10b).
 TEST_F(Mcp_test, a_mirrored_scale_moves_a_mesh_to_the_lists_of_the_other_winding)

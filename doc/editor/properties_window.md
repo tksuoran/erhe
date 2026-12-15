@@ -217,5 +217,6 @@ its caller (`Properties::buffer_mesh_properties`, `add_config_section`).
 
 ## Future work
 
-- The hand-written rows become registered properties, after which
-  `Property_row_id` goes away (`doc/plans/open_items/editor_ui.md`).
+- The hand-written rows of authored item state become registered properties;
+  the rows of settings and tools wait for a ruling
+  (`doc/plans/open_items/editor_ui.md`).

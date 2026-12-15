@@ -3,6 +3,7 @@
 #include "graph_editor/node_edge.hpp"
 
 #include "erhe_graph/node.hpp"
+#include "erhe_property/dependency_property.hpp"
 
 #include <imgui/imgui.h>
 #include <nlohmann/json_fwd.hpp>
@@ -44,6 +45,18 @@ class Graph_editor_node : public erhe::graph::Node
 public:
     explicit Graph_editor_node(const char* label);
 
+    // The node edges the renderer lays pins out on (the Node_edge values it implements).
+    enum class Pin_edge : int {
+        left  = Node_edge::left,
+        right = Node_edge::right
+    };
+
+    // Canvas layout, bridged to the accessors below; the graph JSON is the serializer.
+    static const erhe::property::Property<glm::vec2> node_size_property;
+    static const erhe::property::Property<float>     pin_label_width_property;
+    static const erhe::property::Property<Pin_edge>  input_pin_edge_property;
+    static const erhe::property::Property<Pin_edge>  output_pin_edge_property;
+
     // ax::NodeEditor rendering of the whole node (header row, pins, content,
     // and the parameter-edit gesture -> undo commit). header_color fills the
     // title row (IM_COL32; 0 = no fill).
@@ -82,8 +95,8 @@ public:
     // Node size: requested node extent in canvas units; <= 0 = automatic
     // (content-derived). Content is NOT scaled - a wider node stretches the
     // center column, a taller node pads with empty space below the content,
-    // and content larger than the request wins. Adjusted from the Node
-    // Properties window "Size" row; persisted in the graph JSON next to the
+    // and content larger than the request wins. Edited as
+    // node_size_property or by a resize on the canvas; persisted in the graph JSON next to the
     // node's parameters.
     [[nodiscard]] auto get_ui_width () const -> float;
     [[nodiscard]] auto get_ui_height() const -> float;
@@ -103,18 +116,16 @@ public:
     // Pin label column width in canvas units: the space reserved on each pin
     // edge for the pin labels (labels wider than this clip). 0 hides the
     // labels and shows those of a whole edge while one of its pins is hovered.
-    // Adjusted from the Node Properties window "Pin labels" row; persisted in
-    // the graph JSON next to the node size.
+    // Persisted in the graph JSON next to the node size.
     static constexpr float default_pin_label_width = 0.0f;
     static constexpr float min_pin_label_width     = 20.0f;
+    static constexpr float max_pin_label_width     = 400.0f;
     [[nodiscard]] auto get_pin_label_width() const -> float;
     void set_pin_label_width(float width);
 
     // Pin layout: which node edge the input / output pins are laid out on
     // (Node_edge::left / right; the renderer implements only those two, so
-    // the setters clamp anything else back to the default edge). Adjusted
-    // from the Node Properties window "Inputs" / "Outputs" combos; persisted
-    // in the graph JSON next to the node's parameters.
+    // the setters clamp anything else back to the default edge). Persisted in the graph JSON next to the node's parameters.
     [[nodiscard]] auto get_input_pin_edge () const -> int;
     [[nodiscard]] auto get_output_pin_edge() const -> int;
     void set_input_pin_edge (int edge);

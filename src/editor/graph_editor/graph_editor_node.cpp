@@ -14,6 +14,110 @@
 
 namespace editor {
 
+namespace {
+
+using erhe::property::Dependency_object;
+using erhe::property::Property;
+using erhe::property::Property_bridge;
+using erhe::property::Property_metadata;
+using erhe::property::Property_ui;
+using erhe::property::Property_value;
+
+constexpr std::string_view c_layout_group = "Node Layout";
+
+constexpr erhe::property::Enum_entry c_pin_edge_entries[] = {
+    {"Left",  static_cast<int32_t>(Graph_editor_node::Pin_edge::left)},
+    {"Right", static_cast<int32_t>(Graph_editor_node::Pin_edge::right)}
+};
+const erhe::property::Enum_info c_pin_edge_enum_info{"Pin_edge", c_pin_edge_entries};
+
+} // anonymous namespace
+
+const Property<glm::vec2> Graph_editor_node::node_size_property = Property<glm::vec2>::register_property(
+    "node_size", Graph_editor_node::property_owner_type(),
+    Property_metadata{
+        .default_value = glm::vec2{0.0f, 0.0f},
+        .flags         = erhe::property::Property_flags::none, // the graph JSON is the serializer
+        .ui            = Property_ui{
+            .min     = 0.0f,
+            .max     = 4096.0f,
+            .step    = 1.0f,
+            .group   = c_layout_group,
+            .tooltip = "Requested node width and height in canvas units; 0 is automatic, and content larger than the request wins. The content is not scaled.",
+            .label   = "Size"
+        },
+        .bridge        = Property_bridge{
+            .get = [](const Dependency_object& object) -> Property_value {
+                const Graph_editor_node& node = static_cast<const Graph_editor_node&>(object);
+                return glm::vec2{node.get_ui_width(), node.get_ui_height()};
+            },
+            .set = [](Dependency_object& object, const Property_value& value) {
+                const glm::vec2 size = std::get<glm::vec2>(value);
+                static_cast<Graph_editor_node&>(object).set_ui_size(size.x, size.y);
+            }
+        }
+    }
+);
+
+// A slider: the setter takes a width below min_pin_label_width as 0, which a drag field could not leave.
+const Property<float> Graph_editor_node::pin_label_width_property = Property<float>::register_property(
+    "pin_label_width", Graph_editor_node::property_owner_type(),
+    Property_metadata{
+        .default_value = Graph_editor_node::default_pin_label_width,
+        .flags         = erhe::property::Property_flags::none,
+        .ui            = Property_ui{
+            .min          = 0.0f,
+            .max          = Graph_editor_node::max_pin_label_width,
+            .presentation = Property_ui::Presentation::slider,
+            .group        = c_layout_group,
+            .tooltip      = "Width of the pin label columns in canvas units; wider labels clip. 0 shows the labels of a node edge while one of its pins is hovered.",
+            .label        = "Pin labels"
+        },
+        .bridge        = Property_bridge{
+            .get = [](const Dependency_object& object) -> Property_value {
+                return static_cast<const Graph_editor_node&>(object).get_pin_label_width();
+            },
+            .set = [](Dependency_object& object, const Property_value& value) {
+                static_cast<Graph_editor_node&>(object).set_pin_label_width(std::get<float>(value));
+            }
+        }
+    }
+);
+
+const Property<Graph_editor_node::Pin_edge> Graph_editor_node::input_pin_edge_property = Property<Graph_editor_node::Pin_edge>::register_property(
+    "input_pin_edge", Graph_editor_node::property_owner_type(), c_pin_edge_enum_info,
+    Property_metadata{
+        .default_value = erhe::property::make_value(Pin_edge::left),
+        .flags         = erhe::property::Property_flags::none,
+        .ui            = Property_ui{.group = c_layout_group, .tooltip = "The node edge the input pins are on", .label = "Inputs"},
+        .bridge        = Property_bridge{
+            .get = [](const Dependency_object& object) -> Property_value {
+                return erhe::property::make_value(static_cast<Pin_edge>(static_cast<const Graph_editor_node&>(object).get_input_pin_edge()));
+            },
+            .set = [](Dependency_object& object, const Property_value& value) {
+                static_cast<Graph_editor_node&>(object).set_input_pin_edge(static_cast<int>(erhe::property::get_as<Pin_edge>(value)));
+            }
+        }
+    }
+);
+
+const Property<Graph_editor_node::Pin_edge> Graph_editor_node::output_pin_edge_property = Property<Graph_editor_node::Pin_edge>::register_property(
+    "output_pin_edge", Graph_editor_node::property_owner_type(), c_pin_edge_enum_info,
+    Property_metadata{
+        .default_value = erhe::property::make_value(Pin_edge::right),
+        .flags         = erhe::property::Property_flags::none,
+        .ui            = Property_ui{.group = c_layout_group, .tooltip = "The node edge the output pins are on", .label = "Outputs"},
+        .bridge        = Property_bridge{
+            .get = [](const Dependency_object& object) -> Property_value {
+                return erhe::property::make_value(static_cast<Pin_edge>(static_cast<const Graph_editor_node&>(object).get_output_pin_edge()));
+            },
+            .set = [](Dependency_object& object, const Property_value& value) {
+                static_cast<Graph_editor_node&>(object).set_output_pin_edge(static_cast<int>(erhe::property::get_as<Pin_edge>(value)));
+            }
+        }
+    }
+);
+
 Graph_editor_node::Graph_editor_node(const char* label)
     : erhe::graph::Node{label}
 {
@@ -144,7 +248,7 @@ auto Graph_editor_node::get_pin_label_width() const -> float
 
 void Graph_editor_node::set_pin_label_width(const float width)
 {
-    m_pin_label_width = (width < min_pin_label_width) ? 0.0f : std::min(width, 400.0f);
+    m_pin_label_width = (width < min_pin_label_width) ? 0.0f : std::min(width, max_pin_label_width);
 }
 
 auto Graph_editor_node::get_input_pin_edge() const -> int

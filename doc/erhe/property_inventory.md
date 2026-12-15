@@ -303,6 +303,18 @@ Attached to `erhe::scene::Node` (section 4.25), group "Geometry Graph Mesh".
 |---|---|---|
 | Geometry_graph_mesh.graph_mesh | attached | KEY property; strong object reference, a Graph_mesh asset; no serialize flag (the native carriers hold the binding); a write reaches the scene's Geometry_graph_mesh_system, which releases the old products and applies the new bake |
 
+### Graph_editor_node (`src/editor/graph_editor/graph_editor_node.cpp`, section 4.5)
+
+Every geometry and texture graph node kind, and the proxy nodes of the
+rendergraph viewer. Group "Node Layout", no serialize flag (the graph JSON
+holds them).
+
+| Property | Storage | Notes |
+|---|---|---|
+| node_size | bridge | vec2 canvas units, 0 = automatic; clamped to 4096 |
+| pin_label_width | bridge | slider 0 - 400; below 20 is 0 (labels on hover) |
+| input_pin_edge, output_pin_edge | bridge | enumeration Left / Right |
+
 ### Geometry graph nodes (`src/editor/geometry_graph/nodes/`, section 4.5)
 
 One owner type per node kind; every parameter is `member` with

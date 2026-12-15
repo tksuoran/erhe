@@ -1630,12 +1630,18 @@ cycle when its own write reaches the funnel. A canvas drag on an expression-driv
 overwritten at the next delivery, the same way the gizmo behaves on a
 driven translation (D22).
 
-The Node Properties window draws the generic rows (D12) for any node
-whose owner type id is not `Graph_editor_node`'s own (a kind with
-registered properties); what cannot be a property - `Asset_reference`
+The canvas layout is four properties of `Graph_editor_node` itself, bridged
+to its accessors and shown in the group "Node Layout" on every kind:
+`node_size`, `pin_label_width`, `input_pin_edge` and `output_pin_edge`. They
+carry no serialize flag either: the graph JSON holds them beside the
+parameters, and a write does not mark the node dirty.
+
+The Node Properties window draws the generic rows (D12) for every node: the
+name and the other `Item_base` rows, the layout, and the parameters of a kind
+that registers them; what cannot be a property - `Asset_reference`
 pickers, the lattice control point editing - draws through the node's
 `unregistered_parameters_imgui` override in an `Extra` row, and nodes
-with no registered properties (transform_from_node, passthrough, join,
+with no registered parameters (transform_from_node, passthrough, join,
 unary-op, groups, brush source) keep the hand-rolled `Parameters` entry.
 
 Texture graph: the parameters are per *descriptor*, not per C++ type

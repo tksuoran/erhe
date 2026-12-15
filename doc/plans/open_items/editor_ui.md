@@ -9,10 +9,13 @@ physics: `doc/editor/physics.md`.
 
 ## An agent can close
 
-- Property rows: migrate the remaining hand-written `Property_editor` rows
-  (each named by a `Property_row_id` enumerator) into registered properties,
-  so every row is identified by its property; then remove `Property_row_id`
-  (`doc/editor/properties_window.md` "Row ids").
+- Property rows of authored item state that are still hand-written
+  (`doc/editor/properties_window.md` "Row ids"), one group per commit:
+  the terrain's surface settings (`properties_terrain.cpp`: they edit a copy,
+  commit on release through `Terrain_surface_operation` and preview into the
+  material, so the generic row first needs a way to do the same), then the
+  curve, the scene's export and bake settings (`properties.cpp`), and a graph
+  node's canvas position (`node_properties.cpp`: written through the window).
 - A rigid body on an animated node rewrites the node's base transform
   each physics step, conflicting with the animated layer (seen
   2026-09-12; not checked since).
@@ -55,6 +58,12 @@ physics: `doc/editor/physics.md`.
 
 ## Needs the user
 
+- Property rows of settings and tools (Settings, Debug Visualizations, the
+  graph style, Move / Rotate / Transform; over half of `Property_row_id`):
+  a registered property row records an undo entry per edit, so migrating them
+  puts settings edits on the undo stack. Ruling needed: migrate them so, or
+  keep them as they are and keep `Property_row_id` for them and for the
+  read-only diagnostics.
 - Property system: the windowed checks of the 2026-09 property work
   (`doc/plans/property_system.md` "Interactive checks not yet made").
 - Input Bindings window in the windowed build: the feel of the capture
